@@ -345,15 +345,7 @@ public sealed class NotificationCenter(ElementPoolService elementPoolService, Ev
         }
     }
 
-    /// <summary>
-    /// TextWindow renders one flat string with one font -- no per-section styling exists yet
-    /// -- so an achievement's structured fields (kept separate on Notification/AchievementNotificationDetails
-    /// for future consumers, e.g. an achievement log) get flattened into one displayed block
-    /// here. Sections are joined with " \n\n " (space-padded) rather than bare "\n\n": TextWindow's
-    /// word-wrap only splits on spaces (see StringUtility.WordWrapWithHyphenation), so an
-    /// un-padded "\n\n" would get glued onto the end of the previous word as one unbroken chunk
-    /// instead of standing alone as its own forced-break token.
-    /// </summary>
+    /// <summary>The notification's text; an achievement's is followed by its requirement, its loot box and any reward text, a blank line apart.</summary>
     private static string BuildDisplayText(Notification notification)
     {
         if (notification.Achievement is not { } achievement)
@@ -369,9 +361,9 @@ public sealed class NotificationCenter(ElementPoolService elementPoolService, Ev
         // an achievement that just grants its loot box has none, and gets no Reward line at all.
         var rewardSection = string.IsNullOrWhiteSpace(achievement.RewardText)
             ? string.Empty
-            : $" \n\n Reward: {achievement.RewardText}";
+            : $"\n\nReward: {achievement.RewardText}";
 
-        return $"{notification.Text} \n\n Requirement fulfilled: {achievement.RequirementText} \n\n {lootboxLine}{rewardSection}";
+        return $"{notification.Text}\n\nRequirement fulfilled: {achievement.RequirementText}\n\n{lootboxLine}{rewardSection}";
     }
 
     private UnreadCategory UnreadCategoryFor(NotificationCategory category)

@@ -2199,7 +2199,7 @@ from `EffectFormatting.FormatEntry(entry, EffectTextNames, DetailsMode, previews
   through `AuraDefinition.MagnitudeAt`, the tick's own rule) and gives a change stamp, so Item Details rebuilds only
   when the player's modifiers or ability scores change.
 - Advanced mode shows a changed value's change after it, "(+7)" or "(x2)", green for a rise and red for a fall,
-  drawn as its own element (`LineStyle`, `ActivatableDetailsSections.AddStatLine`).
+  in the same formatted line (`LineStyle`, `ActivatableDetailsSections.AddStatLine`).
 - Its tooltip is "Base" and each step, with no total, which the line already shows; a damage range changed by the same steps is one list, "Base: 10-14" then each step (`PreviewedValueText`).
 
 **Comparison.** A better line shows its difference from the best of the others ("(+25%)", in its `StatUnit`). Worse,
@@ -2899,7 +2899,7 @@ GameLoop code) -- built in a past session, just never reflected back into the TO
    place menu-window exclusivity does apply.
 3. `MapWindow.IsPaused` (Space) stays separate and non-dimming -- a tactical freeze, not "a panel is
    open"; conflating the two would block using the hotbar/inventory while paused.
-4. No `UiLayer` tier above `ContextMenu` is needed for menu mode -- every menu window is treated
+4. No `UiLayer` tier that can be hit is needed above `ContextMenu` for menu mode -- every menu window is treated
    equally.
 
 **Test coverage**: `Tests/Presentation/UiLayerStackTests.cs` + additions to `UiInputControllerTests.cs`
@@ -3719,7 +3719,7 @@ FontStashSharp; Presentation, the exe and Tests reference it.
   touches `TestFonts` must be `[DoNotParallelize]` -- `MapRendererTests` and `WindupTelegraphTests` weren't, and the shared
   FontStashSharp atlas threw under parallel access once the moved tests changed the scheduling.
 - **Measuring text allocates nothing per call.** `ITextMeasurer.MeasureWidth` takes a `ReadOnlySpan<char>`, so
-  `StringUtility` measures words, prefixes and lines as spans of the original text (word-wrap no longer slices a string
+  layout (`TextLayout`, since 2026-12-01) measures words, prefixes and lines as spans of the original text (word-wrap no longer slices a string
   per word; truncation's binary search no longer slices one per probe). FontStashSharp measures only a `string` or a
   `StringBuilder` (no public span or `StringSegment` overload -- checked against the installed package), so
   `FontStashTextMeasurer` copies the span into one reused `StringBuilder`. `FontService.GetTextMeasurer(font)` hands out
@@ -4175,6 +4175,103 @@ with SwiftUI's menu (a checkbox row is a toggle in a menu).
 - **Tabs are buttons.** The game's `TabbedContent`, the Workshop's tab strip, its command tiles and bottom panel, and the
   Debug tab's switches (`DebugTabElements.CreateTile`) are `Button`s, so they darken on hover with every other control.
 
+### Formatted text (2026-12-01)
+
+(`PLAN-formatted-text.md`.) One text can hold bold, italic, underlined, struck-through and coloured parts, on one line or
+wrapped, in every UIEngine control.
+
+- **The value is `FormattedText`** (`Engine.Text`): immutable, the plain characters (`.Text`) plus sorted style ranges.
+  Searching, sorting, saving and copying use `.Text`. A `string` converts to one and **is never read as markup**, so a
+  name or typed text is safe anywhere. `null` stays null only through `FormattedText?`: where a `FormattedText` meets
+  `null` in `?:`, `??` or a `switch`, write `default(FormattedText?)` (the nullable warning fails the build otherwise).
+- **Markup is asked for.** `Parse` reads authored text. `Format($"...")` reads the literal parts and inserts each value
+  as it is (a `FormattedText` value keeps its formatting). `FormattedTextBuilder` needs no markup. When the result is
+  itself kept as markup, such as a generated description, put names in with `EscapeMarkup` (tomes, loot boxes).
+- **The tags** are BBCode: `[b]`, `[i]`, `[u]`, `[s]`, `[color=Name]`, `[color=#RRGGBB]` or `#RRGGBBAA`, each closed by its
+  own name, the last opened first; `[[` is one `[`. A mistake is shown as written and never throws. `TryParse` lists them.
+- **A colour name stays a name** until it is drawn, when `TextColorPalette` (`ElementServices.TextColors`) gives its
+  colour. A name with none is drawn in the text's own colour and reported once. So a palette change needs no new layout.
+- **`TextLayout` is the one layout**: single line, cut with "...", hyphenated wrap (read-only text) or exact wrap
+  (`TextBox`). Every line is as tall as the regular face's, a change of style is never a place to break, and no line,
+  click or caret lands inside a character (`TextCharacters`: Unicode grapheme clusters). It maps points to characters
+  and back. A holder keeps it in a `TextLayoutCache`, so nothing is parsed or laid out per frame.
+- **Faces** are `FontFamilyFiles`, the host's (`GameFontFamily`): Droid Sans, Droid Sans Bold, and either slanted for
+  italic, because Droid Sans has no italic. A face falls back to the regular face first, then Japanese and Symbola. The
+  bold file has only 207 characters, so bold text can show one letter at normal weight. Faces share a baseline.
+- **`TextLayoutRenderer` draws every layout**, snapped to whole pixels once for the block, all outlines before any
+  fill. A disabled control ignores the text's colours.
+- **Controls take `FormattedText` wherever they show words** (`ControlsTakeFormattedTextArchitectureTests` lists each
+  `string` left, with why).
+- **The spaces that end a paragraph stay on its last line**, however many there are, so they can run past the box. A
+  multiline `TextBox` draws its caret and highlights no further than its right edge, while every index stays its own,
+  and a `TextWindow`'s sideways scroll range leaves them out (`TextLayout.DrawnWidthWithoutTrailingSpaces`).
+- **Text boxes** keep their formatting through edits and undo. Typed and pasted text is never read as tags, and takes
+  the style of the character before it. Copy and Cut give plain text. A frame's typed text arrives as one string with no
+  half of a surrogate pair: FNA raises each `char` on its own, and measuring half an emoji throws in FontStashSharp.
+- **Content**: an action's or item's Description and Summary, and an aura's Description, are `ContentField.Markup`. They
+  are stored and held as strings, and what shows one calls `Parse`. Names stay plain.
+  - `GameTextColorNames` lists the colour names (damage types, Positive, Negative, Emphasis and the loot box rarities).
+    Core declares them (`ContentTypeDeclarations.DeclareTextColor`), and Presentation's `GameTextColors` gives each its
+    colour. `ContentMarkupTests` holds the two equal and requires a name for every damage type.
+  - `ContentObject` checks every Markup field as a record is read, before its codec runs, so no codec can skip it. A
+    mistake, an unknown colour name included, fails the record at its line and column, whatever is escaped before it
+    (`JsonStringText`). Only the record's first mistake is reported: a layer's left-out count is its number of failures.
+  - The Workshop lists every mistake at its field, with its line and character in the text.
+  - `ContentMarkupValidation` is the same rule for definitions made in code, in every build and in `ContentChecks`. A
+    crafted definition with a mistake becomes a draft, not a saved record the next session can't read.
+- **A stat line is one element** (`ActivatableDetailsSections.AddStatLine`): its text and its coloured suffix. It was
+  the only line built from several text elements. Left alone: an ability score row, which cuts the name in its middle,
+  and floating text, which draws its critical marker on the map itself.
+- **Measured** (Release, a 5,000-row `ListView`): plain rows 0.34 ms a frame (0.32-0.33 before), fully formatted rows
+  0.92-1.22 ms, and setting the rows 0.02-0.04 ms (42-46 ms before). The `phase-performance-testing` A/B was not run.
+
+### Tab order (2026-12-01)
+
+Tab from a focused control often went to the window's first control instead of the next one, for four reasons:
+
+- **A press changed the order.** It raised the nearest `Window` to the end of its parent's child list, so a clicked text
+  box became the last tab stop. `Element.RaiseToFront` now moves only an element the user can move or resize, and never
+  in a tiled parent. `UiInputController.RaiseToFront` offers it to what was hit and every element above, so a press
+  inside a movable child raises that child. A fixed child keeps its place in the draw order too.
+- **Focus went past the control.** `SetFocus` goes from a container to its first focusable child, and it treated a
+  button, toggle or filter button as a container, so its `Label` got the focus. Now a tab stop keeps the focus itself,
+  and a `Label` never takes it, so Tab into a window and Enter in a text box skip captions. A press on a plain label
+  clears focus, as a press on an icon does.
+- **Some controls take focus but aren't tab stops.** Tab from a read-only text box or a `ListView` changed windows.
+  `Element.IsTabStart` (every tab stop, plus those two) is where Tab can move on from. `CollectTabStops` takes the
+  focused control as `start`, which puts it in its own place among the tab stops. Tab still skips both, and from the
+  map or a plain window it still changes windows.
+- **A click on a `ToggleList` toggle cleared focus.** It now focuses the toggle. A `GridControl`'s toggles still don't
+  take focus from a click: the first focusable control in a game window's grid row must stay its search box.
+
+A click on a button still leaves focus where it was, so Tab goes on from there.
+
+Tests: `ControlGalleryTabTests` (clicks every tab stop a click can focus, with Tab and Shift+Tab from each, and walks
+them all) and `RaiseToFrontTests`.
+
+### Tooltips are only to be read (2026-12-01)
+
+- **`UiLayer.Tooltip` is the topmost layer**, above `User` and `ContextMenu`, so a context menu row's tooltip isn't hidden
+  behind the menu. Menus must stay above drag feedback and cursor text, so those are now under a tooltip too. Most
+  tooltips hide during a drag; the armed hotkey's summary doesn't, so a dragged item passes under it.
+- **While a menu is open, only a tooltip for something in it is visible**, so none covers a menu it isn't for (the armed
+  slot's summary was over that slot's own menu). `TooltipController` keeps any other as last shown, and shows it again
+  once the menu closes; `UiInputController` has it check every update. It lays out a hidden tooltip without showing it
+  first, because each change of `IsVisible` hit-tests the cursor again. A popup of its own (`ResourceBarHoverPopup`)
+  reads `UiLayerStack.HasOpenMenu`. The hotbar also gives its summary up while a menu is open, so it comes back even
+  after a menu row's tooltip has replaced it.
+- **A tooltip added in menu mode is never a menu window**, or Escape would stop at it and leave the real one open.
+- **Nothing in it is ever hit** (`UiLayerStack.HitTestLayersDescending` leaves it out). A menu row's tooltip can cover the
+  rows below it, and they can still be hovered and clicked.
+- **A tooltip has no controls, context menu or tooltip of its own** (`TooltipContentRule`). `UiLayerStack.Add` accepts
+  only a `Tooltip`, or a plain `Window` or `TextWindow`, and throws if it has children, title buttons, `TooltipText` or
+  `OnRightClicked`, or can be focused, moved, resized, closed or minimized. Until it leaves the layer, adding any of the
+  first four to it throws. A tooltip that shows more than text hosts an `IElementContent` that draws itself, as
+  `ResourceBarHoverPopup` does.
+- **The rule follows the layer, not the name.** Item Details and Action Details open on hover too, but they are windows
+  in `DynamicHud` with controls and tooltips of their own, so it doesn't apply to them.
+- Tests: `TooltipLayerTests`, `HotbarControllerTests` and `PlayerHealthBarContentTests`.
+
 ### Tooltip indicators (2026-11-24)
 
 An element that has a tooltip can say so with a "*" just after its text, for menus and panels where nothing else says
@@ -4193,8 +4290,8 @@ one is there.
   that follow it) and `PressableElement` (its filling label, else its first: a menu row, a button's text). An element
   with no text (null) puts it in its top-right corner.
 - **Who opts in**: `FieldRow` and `FieldSectionHeader` (the Workshop inspector, Admin Mode's edit rows), every
-  `Dropdown` row (context menus, dropdown lists, the filter menu), and Item Details' lines with a tooltip (stat lines --
-  on the suffix when a line is split for its colours, so it is marked once --, tags and restrictions).
+  `Dropdown` row (context menus, dropdown lists, the filter menu), and Item Details' lines with a tooltip (stat lines,
+  tags and restrictions).
 - **Never** on item grids, the hotbar, HUD buttons, the map, browser row symbols or chips: what the player hovers anyway.
 
 ### Keys for lists and the Workshop browser (2026-11-17)

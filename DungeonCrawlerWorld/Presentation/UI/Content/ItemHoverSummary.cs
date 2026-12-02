@@ -1,3 +1,4 @@
+using Engine.Text;
 using Game.Modules.Actions.Activators;
 using Game.Modules.Inventory;
 
@@ -9,31 +10,32 @@ public static class ItemHoverSummary
 {
     /// <param name="showCharges">False where the tooltip stands for several stacks that could hold different charges (a merged cell), so no single number would be true.</param>
     /// <param name="names">Names what a cost line mentions; null falls back to raw names (EffectTextNames.None).</param>
-    public static string For(ItemDefinition definition, bool showCharges, EffectTextNames? names = null)
+    public static FormattedText For(ItemDefinition definition, bool showCharges, EffectTextNames? names = null)
     {
-        var summary = definition.Summary;
+        var lines = new List<FormattedText>();
         if (ToggleText.IsLit(definition))
         {
-            summary = $"{ToggleText.Active}\n{summary}";
+            lines.Add(ToggleText.Active);
         }
 
+        lines.Add(FormattedText.Parse(definition.Summary));
         if (definition.Activator is not { } activator)
         {
-            return summary;
+            return FormattedText.Join("\n", lines);
         }
 
-        summary = $"{summary}\nTarget: {activator.Targeting.Shape}";
+        lines.Add($"Target: {activator.Targeting.Shape}");
 
         if (showCharges && activator is WandActivator wandActivator)
         {
-            summary += $"\nCharges: {wandActivator.Charges}/{wandActivator.MaxCharges}";
+            lines.Add($"Charges: {wandActivator.Charges}/{wandActivator.MaxCharges}");
         }
 
         foreach (var line in CostText.Lines(definition, names ?? EffectTextNames.None))
         {
-            summary += $"\n{line}";
+            lines.Add(line);
         }
 
-        return summary;
+        return FormattedText.Join("\n", lines);
     }
 }

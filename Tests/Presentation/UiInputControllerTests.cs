@@ -207,7 +207,7 @@ public sealed class UiInputControllerTests
             return true;
         }
         public void HandleHotkeys(KeyboardState keyboardState, KeyboardState previousKeyboardState) => HotkeyCallCount++;
-        public void HandleTextInput(char character) => TypedCharacters.Add(character);
+        public void HandleTextInput(string text) => TypedCharacters.AddRange(text);
     }
 
     /// <summary>A plain titled window with a RecordingKeyContent attached, for focus/key-routing tests.</summary>
@@ -1170,8 +1170,8 @@ public sealed class UiInputControllerTests
 
         // Selection made after focusing (a left-click, like MoveCaretTo generally, always
         // collapses any existing selection) -- matches the real order of events.
-        textBox.HandleTextInput('h');
-        textBox.HandleTextInput('i');
+        textBox.HandleTextInput("h");
+        textBox.HandleTextInput("i");
         textBox.HandleHotkeys(new KeyboardState(Keys.LeftControl, Keys.A), new KeyboardState());
 
         controller.Update(NoKeys, MouseAtWithRightButton(textBoxCenter.X, textBoxCenter.Y, ButtonState.Released));
@@ -1265,8 +1265,8 @@ public sealed class UiInputControllerTests
         controller.Update(NoKeys, MouseAt(textBoxCenter.X, textBoxCenter.Y, ButtonState.Pressed));
         controller.Update(NoKeys, MouseAt(textBoxCenter.X, textBoxCenter.Y, ButtonState.Released));
 
-        textBox.HandleTextInput('h');
-        textBox.HandleTextInput('i');
+        textBox.HandleTextInput("h");
+        textBox.HandleTextInput("i");
         textBox.HandleHotkeys(new KeyboardState(Keys.LeftControl, Keys.A), new KeyboardState());
 
         controller.Update(NoKeys, MouseAtWithRightButton(textBoxCenter.X, textBoxCenter.Y, ButtonState.Released));

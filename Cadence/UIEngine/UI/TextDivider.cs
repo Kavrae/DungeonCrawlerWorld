@@ -1,3 +1,4 @@
+using Engine.Text;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
 using UIEngine.Fonts;
@@ -21,26 +22,23 @@ public sealed class TextDivider(ElementServices services)
 {
     private const float LineHeight = 1f;
 
-    private string _text = string.Empty;
+    private TextLayout _textLayout = TextLayout.Blank;
     private Color _color;
     private float _widthFraction;
     private float _textPosition;
-    private SpriteFontBase _font = null!;
-
-    /// <summary>The label's width in _font, measured when Configure sets them rather than every draw.</summary>
-    private float _textWidth;
+    private FontStashTextMeasurer _fontMeasurer = null!;
 
     // fontSize's default can't reference FontChrome.DefaultFontSize directly -- a default
     // parameter value must be a compile-time constant, and FontChrome's fields are plain mutable
     // statics (see its own doc comment) -- so it resolves inside the method body instead.
-    public void Configure(string text, Color color, float widthFraction, float textPosition, int? fontSize = null)
+    /// <param name="color">The colour of the line, and of text with none of its own.</param>
+    public void Configure(FormattedText text, Color color, float widthFraction, float textPosition, int? fontSize = null)
     {
-        _text = text;
         _color = color;
         _widthFraction = widthFraction;
         _textPosition = textPosition;
-        _font = FontService.GetFont(fontSize ?? FontChrome.DefaultFontSize);
-        _textWidth = _font.MeasureString(_text).X;
+        _fontMeasurer = FontService.GetTextMeasurer(FontService.GetFont(fontSize ?? FontChrome.DefaultFontSize));
+        _textLayout = _fontMeasurer.LayOut(text, float.PositiveInfinity, TextLayoutMode.SingleLine);
     }
 
     /// <summary>Shows an unbroken line with no label, spanning widthFraction of the content width, centred -- between groups of rows, say.</summary>
@@ -50,17 +48,17 @@ public sealed class TextDivider(ElementServices services)
     {
         var margin = (1f - _widthFraction) / 2f * ContentSize.X;
         var textStart = margin + _textPosition * ContentSize.X;
-        var textEnd = textStart + _textWidth;
+        var textEnd = textStart + _textLayout.DrawnWidth;
         var rightEdge = ContentSize.X - margin;
         var lineY = (ContentSize.Y - LineHeight) / 2f;
 
-        if (_text.Length == 0)
+        if (_textLayout.Text.IsEmpty)
         {
             DrawLine(margin, rightEdge - margin, lineY);
             return;
         }
 
-        // MeasureString's bounding box runs right up against the last glyph's own ink -- without
+        // The text's width runs right up against the last glyph's own ink -- without
         // this gap the right-side line rendered as if it were touching/overlapping the text.
         var rightLineStart = textEnd + WindowChrome.Gap;
 
@@ -74,12 +72,10 @@ public sealed class TextDivider(ElementServices services)
             DrawLine(rightLineStart, rightEdge - rightLineStart, lineY);
         }
 
-        // LineHeight, not the measured height -- MeasureString's bounding box tightens to whichever
-        // glyphs this label has, so labels with and without descenders would sit at different heights.
-        // The font's line height keeps every label's baseline in one place and leaves room for a
-        // descender inside this row, short of a scrollable parent's clip boundary.
-        var textY = (ContentSize.Y - _font.LineHeight) / 2f;
-        LabelRenderer.Draw(Render.Batch, _font, _text, new Vector2(textStart, textY), _color);
+        // The font's line height keeps every label's baseline in one place, whichever glyphs it has, and
+        // leaves room for a descender inside this row, short of a scrollable parent's clip boundary.
+        var textY = (ContentSize.Y - _fontMeasurer.Font.LineHeight) / 2f;
+        DrawTextLayout(_fontMeasurer, _textLayout, new Vector2(textStart, textY), _color);
     }
 
     private void DrawLine(float startX, float width, float y)

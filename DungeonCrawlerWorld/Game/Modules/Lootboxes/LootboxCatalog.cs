@@ -1,4 +1,5 @@
 using Engine.Modules;
+using Engine.Text;
 using Game.Modules.Inventory;
 using Game.Tags;
 using Microsoft.Xna.Framework;
@@ -61,7 +62,7 @@ public sealed class LootboxCatalog(ItemCatalog itemCatalog) : Catalog<LootboxTyp
             type.GlyphColor ?? DefaultGlyphColor,
             Tags: [GameTags.ItemLootbox],
             Effects: [],
-            Description: $"A {kind.Rarity} {type.Name} loot box. Opening any loot box opens every loot box you're holding.",
+            Description: $"A [color={kind.Rarity}]{kind.Rarity}[/color] {FormattedText.EscapeMarkup(type.Name)} loot box. Opening any loot box opens every loot box you're holding.",
             Summary: "Open to receive its rewards.",
             Contents: RandomSingleStackContents.Instance,
             CanTrade: false);

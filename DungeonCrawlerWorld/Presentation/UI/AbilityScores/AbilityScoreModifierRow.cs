@@ -1,4 +1,4 @@
-using Engine.Utilities;
+using Engine.Text;
 using FontStashSharp;
 using Game.World;
 using Microsoft.Xna.Framework;
@@ -67,7 +67,7 @@ public sealed class AbilityScoreModifierRow(ElementServices services)
     }
 
     /// <summary>The line unchanged when it fits width, else with the source name shortened by an ellipsis so the value after it still shows; a line with no source is shortened as a whole.</summary>
-    internal static string FitToWidth(ITextMeasurer textMeasurer, string text, string? sourceName, string? modifierText, float width)
+    internal static string FitToWidth(FontStashTextMeasurer textMeasurer, string text, string? sourceName, string? modifierText, float width)
     {
         if (textMeasurer.MeasureWidth(text) <= width)
         {
@@ -76,10 +76,10 @@ public sealed class AbilityScoreModifierRow(ElementServices services)
 
         if (sourceName is null || modifierText is null)
         {
-            return StringUtility.TruncateWithEllipsis(textMeasurer, text, width);
+            return textMeasurer.LayOut(text, width, TextLayoutMode.SingleLineEllipsis).ShownText;
         }
 
         var valueSuffix = $" : {modifierText}";
-        return StringUtility.TruncateWithEllipsis(textMeasurer, sourceName, width - textMeasurer.MeasureWidth(valueSuffix)) + valueSuffix;
+        return textMeasurer.LayOut(sourceName, width - textMeasurer.MeasureWidth(valueSuffix), TextLayoutMode.SingleLineEllipsis).ShownText + valueSuffix;
     }
 }

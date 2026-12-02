@@ -1,6 +1,7 @@
 using Engine.Content;
 using Engine.ECS.Components;
 using Engine.Tags;
+using Engine.Text;
 using Engine.Tiles;
 using Game.Effects;
 using Game.Modules.Actions;
@@ -43,19 +44,23 @@ public static class Tomes
     public static Guid ItemIdFor(Guid spellId) => ContentGuid.Derive(TomeItemIdNamespace, spellId.ToByteArray());
 
     /// <summary>The tome that teaches spell.</summary>
-    public static ItemDefinition Create(ActionDefinition spell) => new(
-        ItemIdFor(spell.Id),
-        $"Tome of {spell.Name}",
-        SpriteName,
-        Glyph,
-        GlyphColor,
-        TomeTags,
-        [new Effect([new SpellGrant(spell)])],
-        Description: $"A heavy tome that teaches its reader {spell.Name}, then crumbles to dust.\n{spell.Name}: {spell.Description}",
-        Summary: $"Teaches {spell.Name}.",
-        Activator: TomeActivator,
-        GoldValue: GoldValue,
-        MaximumShopStock: MaximumShopStock);
+    public static ItemDefinition Create(ActionDefinition spell)
+    {
+        var spellNameMarkup = FormattedText.EscapeMarkup(spell.Name);
+        return new ItemDefinition(
+            ItemIdFor(spell.Id),
+            $"Tome of {spell.Name}",
+            SpriteName,
+            Glyph,
+            GlyphColor,
+            TomeTags,
+            [new Effect([new SpellGrant(spell)])],
+            Description: $"A heavy tome that teaches its reader {spellNameMarkup}, then crumbles to dust.\n{spellNameMarkup}: {spell.Description}",
+            Summary: $"Teaches {spellNameMarkup}.",
+            Activator: TomeActivator,
+            GoldValue: GoldValue,
+            MaximumShopStock: MaximumShopStock);
+    }
 
     /// <summary>Adds quantity tomes of spell to entityId's inventory.</summary>
     /// <returns>The StackInstanceId of the stack the last tome landed in.</returns>

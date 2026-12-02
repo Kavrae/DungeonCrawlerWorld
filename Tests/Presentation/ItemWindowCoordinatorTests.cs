@@ -360,7 +360,7 @@ public sealed class ItemWindowCoordinatorTests
         var slainBy = window.ChildElements.OfType<TextWindow>().Single(line => line.OriginalText.StartsWith("Slain by:"));
         var diedAt = window.ChildElements.OfType<TextWindow>().Single(line => line.OriginalText.StartsWith("Died at tick:"));
         var header = window.ChildElements.OfType<TextWindow>().Single(line => line.OriginalText.Contains('/') && !line.OriginalText.StartsWith("Slain by:"));
-        Assert.IsGreaterThan(1, slainBy.DisplayText.LineCount);
+        Assert.IsGreaterThan(1, slainBy.TextLayout.LineCount);
         Assert.IsGreaterThanOrEqualTo(slainBy.Rectangle.Bottom, diedAt.Rectangle.Top);
         Assert.IsGreaterThanOrEqualTo(diedAt.Rectangle.Bottom, header.Rectangle.Top);
         Assert.IsGreaterThanOrEqualTo(header.Rectangle.Bottom, grid.Rectangle.Top);

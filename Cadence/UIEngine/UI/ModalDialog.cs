@@ -1,21 +1,23 @@
+using Engine.Text;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using UIEngine.Fonts;
 using UIEngine.UI.Chrome;
 using UIEngine.UI.ColorPalettes;
+using TextStyle = Engine.Text.TextStyle;
 
 namespace UIEngine.UI;
 
 /// <summary>A ModalDialog button: its label and what choosing it does.</summary>
-public sealed record DialogButton(string Label, Action OnChosen);
+public sealed record DialogButton(FormattedText Label, Action OnChosen);
 
 /// <summary>What a ModalDialog asks: its title, its buttons (the cancel one is what Escape or the close button means), and its body -- a message, or content the caller fills.</summary>
 /// <param name="CancelButtonIndex">The button closing the dialog any other way counts as.</param>
-public sealed record ModalDialogRequest(string Title, IReadOnlyList<DialogButton> Buttons, int CancelButtonIndex)
+public sealed record ModalDialogRequest(FormattedText Title, IReadOnlyList<DialogButton> Buttons, int CancelButtonIndex)
 {
     /// <summary>Text shown as the body when FillBody is null.</summary>
-    public string? Message { get; init; }
+    public FormattedText? Message { get; init; }
 
     /// <summary>The size of the body above the buttons.</summary>
     public Vector2 BodySize { get; init; } = new(360, 80);
@@ -97,7 +99,12 @@ public sealed class ModalDialog(ElementServices services)
         base.Initialize();
 
         _buttons.Clear();
-        var buttonWidths = _request.Buttons.Select(button => System.Math.Max(ButtonMinimumWidth, _font.MeasureString(button.Label).X + ButtonTextPadding)).ToArray();
+        var fontMeasurer = FontService.GetTextMeasurer(_font);
+        var buttonWidths = _request.Buttons.Select((button, buttonIndex) =>
+        {
+            var labelStyle = buttonIndex == _request.DefaultButtonIndex ? new TextStyle(TextEmphasis.Bold) : TextStyle.Plain;
+            return System.Math.Max(ButtonMinimumWidth, fontMeasurer.MeasureLineWidth(button.Label, labelStyle) + ButtonTextPadding);
+        }).ToArray();
         var buttonRowWidth = buttonWidths.Sum() + ButtonGap * (buttonWidths.Length - 1);
         var contentSize = new Vector2(System.Math.Max(_request.BodySize.X, buttonRowWidth), _request.BodySize.Y + BodyGap + ButtonHeight);
         SetSize(contentSize + (CurrentSize - ContentSize));
@@ -137,7 +144,7 @@ public sealed class ModalDialog(ElementServices services)
         }
     }
 
-    private void AddMessage(string message, float width)
+    private void AddMessage(FormattedText message, float width)
     {
         var text = ElementPoolService.CreateElement<TextWindow>(Body, new ElementOptions
         {

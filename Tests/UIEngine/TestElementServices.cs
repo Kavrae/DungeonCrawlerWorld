@@ -16,7 +16,7 @@ internal static class TestElementServices
         var poolServices = ServicesByPool.GetValue(pool, static _ => new PoolServices());
         if (!poolServices.ServicesByFonts.TryGetValue(fontService, out var services))
         {
-            services = new ElementServices(fontService, pool, poolServices.RenderService);
+            services = new ElementServices(fontService, TestTextColors.Empty, pool, poolServices.RenderService);
             poolServices.ServicesByFonts.Add(fontService, services);
         }
 

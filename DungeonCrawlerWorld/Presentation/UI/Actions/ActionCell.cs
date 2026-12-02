@@ -1,4 +1,4 @@
-using Engine.Utilities;
+using Engine.Text;
 using FontStashSharp;
 using Game.Modules.Actions;
 using Microsoft.Xna.Framework;
@@ -46,7 +46,7 @@ public sealed class ActionCell(ElementServices services, SpriteSheetService spri
     private SpriteFontBase _nameFont = null!;
 
     /// <summary>The name as drawn in Card view, shortened to the cell.</summary>
-    private readonly KeyedCache<(string Name, float Width, SpriteFontBase Font), string> _truncatedName = new();
+    private readonly TextLayoutCache _nameLayout = new();
 
     public ActionCellSubject Subject { get; private set; }
 
@@ -141,7 +141,7 @@ public sealed class ActionCell(ElementServices services, SpriteSheetService spri
         if (IsCard)
         {
             costsLeft = iconBounds.Right + BadgePadding;
-            DrawCardName(spriteBatch, bounds, costsLeft, isGreyedOut);
+            DrawCardName(bounds, costsLeft, isGreyedOut);
         }
 
         if (!Costs.IsFree)
@@ -166,11 +166,13 @@ public sealed class ActionCell(ElementServices services, SpriteSheetService spri
     }
 
     /// <summary>Card view's name, in the top half from left (beside the icon), cut with "..." to fit.</summary>
-    private void DrawCardName(SpriteEffectBatch spriteBatch, Rectangle bounds, float left, bool isGreyedOut)
+    private void DrawCardName(Rectangle bounds, float left, bool isGreyedOut)
     {
         var width = System.Math.Max(0f, bounds.Right - left - BadgePadding);
-        var shownName = _truncatedName.Get((Name, width, _nameFont), FontService, static (key, fontService) => StringUtility.TruncateWithEllipsis(fontService.GetTextMeasurer(key.Font), key.Name, key.Width));
-        LabelRenderer.DrawLeftAligned(spriteBatch, _nameFont, shownName, new Vector2(left, bounds.Y + BadgePadding), new Vector2(width, bounds.Height / 2f - BadgePadding), isGreyedOut ? Color.Gray : Color.White);
+        var nameMeasurer = FontService.GetTextMeasurer(_nameFont);
+        var nameLayout = _nameLayout.Get(nameMeasurer, Name, width, TextLayoutMode.SingleLineEllipsis);
+        var namePosition = LabelRenderer.GetLeftAlignedPosition(_nameFont, new Vector2(left, bounds.Y + BadgePadding), new Vector2(width, bounds.Height / 2f - BadgePadding));
+        DrawTextLayout(nameMeasurer, nameLayout, namePosition, isGreyedOut ? Color.Gray : Color.White);
     }
 
     /// <summary>One resource's amount at x along the bottom edge, to one decimal place, or nothing when it is 0. Returns where the next one starts.</summary>

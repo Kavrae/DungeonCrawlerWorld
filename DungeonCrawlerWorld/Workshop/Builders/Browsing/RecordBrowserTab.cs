@@ -1064,7 +1064,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
             {
                 if (filter.Selection.IsChecked(choiceIndex))
                 {
-                    reasons.Add(filter.Choices[choiceIndex].Label);
+                    reasons.Add(filter.Choices[choiceIndex].Label.Text);
                 }
             }
         }

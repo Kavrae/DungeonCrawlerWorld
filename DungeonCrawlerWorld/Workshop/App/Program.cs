@@ -2,6 +2,8 @@ using Builders;
 using DungeonCrawlerWorld.Workshop;
 using Engine.Settings;
 using Presentation.Rendering;
+using Presentation.UI.Chrome;
+using Presentation.UI.ColorPalettes;
 using Workshop;
 using Workshop.Debug;
 using Workshop.Sprites;
@@ -29,6 +31,7 @@ var gameShellOutputDirectory = RepositoryPaths.GameShellOutputDirectory();
 var options = new WorkshopHostOptions(
     WindowTitle: "Cadence Workshop - DungeonCrawlerWorld",
     FontsDirectory: "Fonts",
+    FontFamilyFiles: GameFontFamily.Files,
     SpritesheetsDirectory: spritesheetsDirectory,
     SpriteManifestFileName: spriteManifestFileName,
     EffectsDirectory: "Effects",
@@ -47,6 +50,7 @@ var options = new WorkshopHostOptions(
         return new WorkshopTabSet(tabs, editing.LoadProblems) { Editing = editing };
     })
 {
+    TextColorsByName = GameTextColors.ByName,
     GameOutputLogPath = gameOutputLogPath,
     DebugLaunchOptionsPath = DebugLaunchOptionsStore.FilePathForGame("DungeonCrawlerWorld"),
     BrowserFiltersPath = Workshop.Browsing.BrowserFilterStore.FilePathForGame("DungeonCrawlerWorld"),

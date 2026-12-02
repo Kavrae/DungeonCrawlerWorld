@@ -145,7 +145,7 @@ public sealed class DebugReportsTests
         var list = reports.Viewer.ReportViews.ListFor(LiveView.FrameCosts);
         var aura = list.RowsInDisplayOrder.First(static row => row.Cells[2] == "AuraSystem");
         Assert.AreEqual("0.5000", aura.Cells[3]);
-        StringAssert.StartsWith(reports.Viewer.Window.TitleText, "Report: benchmark-");
+        StringAssert.StartsWith(reports.Viewer.Window.TitleText.Text, "Report: benchmark-");
         Assert.AreEqual(string.Empty, reports.Viewer.ConnectionText);
         Assert.AreEqual("Milliseconds per frame.", reports.Viewer.ViewMessageText);
 
@@ -265,7 +265,7 @@ public sealed class DebugReportsTests
         Assert.AreSame(row, reports.ReportList.SelectedRow);
         Assert.IsTrue(harness.ContextMenus.IsOpen);
         var options = reports.MenuOptionsFor((DiagnosticsReportEntry)row.Tag!);
-        CollectionAssert.AreEqual(new[] { "Open", "Use as baseline", "Compare with baseline" }, options.Select(static option => option.Label).ToArray());
+        CollectionAssert.AreEqual(new[] { "Open", "Use as baseline", "Compare with baseline" }, options.Select(static option => option.Label.Text).ToArray());
         Assert.IsTrue(options[0].Enabled);
         Assert.IsTrue(options[1].Enabled);
         Assert.IsFalse(options[2].Enabled, "No baseline yet.");

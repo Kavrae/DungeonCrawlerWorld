@@ -1,8 +1,10 @@
+using Engine.Text;
+
 namespace UIEngine.UI.Filtering;
 
 /// <summary>One row of a filter's menu: a group's heading, or a choice with the count of items a flip of it would leave.</summary>
 /// <param name="ChoiceIndex">The choice's index in the selection; -1 for a heading.</param>
-public readonly record struct ListFilterMenuRow(string Label, int ChoiceIndex, int CountIfFlipped)
+public readonly record struct ListFilterMenuRow(FormattedText Label, int ChoiceIndex, int CountIfFlipped)
 {
     public bool IsHeading => ChoiceIndex < 0;
 
@@ -10,7 +12,7 @@ public readonly record struct ListFilterMenuRow(string Label, int ChoiceIndex, i
     public GlyphIcon? Icon { get; init; }
 
     /// <summary>The choice's tooltip; none for a heading or a choice without one.</summary>
-    public string? TooltipText { get; init; }
+    public FormattedText? TooltipText { get; init; }
 }
 
 /// <summary>What a filter button's menu reads, whatever the type of item the filter tests: the selection it flips, and its rows with their counts.</summary>
@@ -22,11 +24,11 @@ public interface IListFilterMenuSource
     IReadOnlyList<ListFilterMenuRow> MenuRows();
 
     /// <summary>The label of the choice at choiceIndex, as the menu and a chip show it.</summary>
-    string ChoiceLabel(int choiceIndex);
+    FormattedText ChoiceLabel(int choiceIndex);
 
     /// <summary>The icon of the choice at choiceIndex, as the menu and a chip show it; null for none.</summary>
     GlyphIcon? ChoiceIcon(int choiceIndex);
 
     /// <summary>The tooltip of the choice at choiceIndex, as the menu and a chip show it; null for none.</summary>
-    string? ChoiceTooltip(int choiceIndex);
+    FormattedText? ChoiceTooltip(int choiceIndex);
 }

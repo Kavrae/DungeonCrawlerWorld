@@ -1,3 +1,4 @@
+using Engine.Text;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
@@ -113,7 +114,7 @@ public sealed class Button(ElementServices services)
     }
 
     /// <summary>Shows text centred in the button, in ContentFont and TextColor (grey while disabled); a later call changes the text shown.</summary>
-    public Label SetText(string text)
+    public Label SetText(FormattedText text)
     {
         if (_textLabel is { } label)
         {

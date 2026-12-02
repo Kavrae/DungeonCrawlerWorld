@@ -54,8 +54,8 @@ public sealed class ToggleTextTests
         var unlit = TestContent.Item(BuiltInItemIds.ToxicIdol);
         var lit = unlit with { Activator = LitActivator };
 
-        Assert.StartsWith(ToggleText.Active + "\n", ItemHoverSummary.For(lit, showCharges: true));
-        Assert.DoesNotContain(ToggleText.Active, ItemHoverSummary.For(unlit, showCharges: true));
+        Assert.StartsWith(ToggleText.Active + "\n", ItemHoverSummary.For(lit, showCharges: true).Text);
+        Assert.DoesNotContain(ToggleText.Active, ItemHoverSummary.For(unlit, showCharges: true).Text);
     }
 
     [TestMethod]
@@ -63,7 +63,19 @@ public sealed class ToggleTextTests
     {
         var item = TestContent.Item(BuiltInItemIds.ToxicIdol) with { Toggle = new ToggleSpec(new TogglePeriodicEffects([new Effect([new ManaDrain(2)])], IntervalFrames: 30)) };
 
-        Assert.Contains("While on, every 0.5s: Drains 2 mana", ItemHoverSummary.For(item, showCharges: true));
+        Assert.Contains("While on, every 0.5s: Drains 2 mana", ItemHoverSummary.For(item, showCharges: true).Text);
+    }
+
+    [TestMethod]
+    public void ItemHoverSummary_KeepsTheSummarysFormatting_AndAddsPlainLines()
+    {
+        var item = TestContent.Item(BuiltInItemIds.HealthPotion) with { Summary = "Heals [b]you[/b]" };
+
+        var summary = ItemHoverSummary.For(item, showCharges: true);
+
+        Assert.StartsWith("Heals you\nTarget: ", summary.Text);
+        Assert.AreEqual(Engine.Text.TextEmphasis.Bold, summary.StyleAt("Heals ".Length).Emphasis);
+        Assert.IsTrue(summary.StyleAt(summary.Length - 1).IsPlain);
     }
 
     [TestMethod]

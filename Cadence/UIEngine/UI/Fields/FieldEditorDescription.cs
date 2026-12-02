@@ -1,3 +1,4 @@
+using Engine.Text;
 using Microsoft.Xna.Framework;
 
 namespace UIEngine.UI.Fields;
@@ -38,7 +39,7 @@ public enum FieldValueKind : byte
 
 /// <summary>What one FieldRow shows and edits: its label and control, the limits or choices the control takes, and whether the value is set or only a default.</summary>
 /// <remarks>Names nothing about where the value comes from -- a content record's field or a component's property map onto it the same way.</remarks>
-public sealed record FieldEditorDescription(string Label, FieldValueKind Kind)
+public sealed record FieldEditorDescription(FormattedText Label, FieldValueKind Kind)
 {
     /// <summary>How far the label is indented: one step per level of nesting.</summary>
     public int Depth { get; init; }
@@ -54,7 +55,7 @@ public sealed record FieldEditorDescription(string Label, FieldValueKind Kind)
     public double Step { get; init; } = 1d;
 
     /// <summary>For Choice, SearchableChoice and MultiChoice: the labels to choose from.</summary>
-    public IReadOnlyList<string> Choices { get; init; } = [];
+    public IReadOnlyList<FormattedText> Choices { get; init; } = [];
 
     /// <summary>For SearchableChoice: typed text that matches no choice is a value of its own.</summary>
     public bool AllowsFreeText { get; init; }
@@ -66,10 +67,10 @@ public sealed record FieldEditorDescription(string Label, FieldValueKind Kind)
     public bool IsLabelOnly { get; init; }
 
     /// <summary>What the label's tooltip says beyond the problem and the hint, if anything: what an unset value means.</summary>
-    public string? Tooltip { get; init; }
+    public FormattedText? Tooltip { get; init; }
 
     /// <summary>What explains the value beyond its label -- its unit, what a special value means -- shown first in the label's tooltip, set or not.</summary>
-    public string? Hint { get; init; }
+    public FormattedText? Hint { get; init; }
 }
 
 /// <summary>A FieldRow's value, in the shape its kind takes: Text, Number, Boolean, the chosen index (with Text for free text), the chosen indices, or a Color.</summary>

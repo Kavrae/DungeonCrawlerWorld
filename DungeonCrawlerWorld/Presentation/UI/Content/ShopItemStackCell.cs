@@ -1,4 +1,4 @@
-using Engine.Utilities;
+using Engine.Text;
 using FontStashSharp;
 using Game.Modules.Shops;
 using Microsoft.Xna.Framework;
@@ -60,7 +60,7 @@ public class ShopItemStackCell(ElementServices services, SpriteSheetService spri
     protected int _quantity;
 
     /// <summary>The name as drawn, shortened to the cell -- see DrawContent.</summary>
-    private readonly KeyedCache<(string Name, float Width, SpriteFontBase Font), string> _truncatedName = new();
+    private readonly TextLayoutCache _nameLayout = new();
 
     /// <summary>The total price as drawn, rebuilt only when it changes.</summary>
     private readonly KeyedCache<int, string> _totalPriceText = new();
@@ -133,8 +133,10 @@ public class ShopItemStackCell(ElementServices services, SpriteSheetService spri
         var textWidth = System.Math.Max(0f, ContentSize.X - spriteSize.X - TextPadding);
         var halfHeight = ContentSize.Y / 2f;
 
-        var truncatedName = _truncatedName.Get((_itemName, textWidth, _badgeFont), FontService, static (key, fontService) => StringUtility.TruncateWithEllipsis(fontService.GetTextMeasurer(key.Font), key.Name, key.Width));
-        LabelRenderer.DrawLeftAligned(spriteBatch, _badgeFont, truncatedName, new Vector2(textLeft, NameTopPadding), new Vector2(textWidth, halfHeight - NameTopPadding), textColor);
+        var nameMeasurer = FontService.GetTextMeasurer(_badgeFont);
+        var nameLayout = _nameLayout.Get(nameMeasurer, _itemName, textWidth, TextLayoutMode.SingleLineEllipsis);
+        var namePosition = LabelRenderer.GetLeftAlignedPosition(_badgeFont, new Vector2(textLeft, NameTopPadding), new Vector2(textWidth, halfHeight - NameTopPadding));
+        DrawTextLayout(nameMeasurer, nameLayout, namePosition, textColor);
 
         var priceColor = isGreyedOut ? Color.Gray : PriceIsFavorable ? FavorableColor : PriceIsUnfavorable ? UnfavorableColor : textColor;
 

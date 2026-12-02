@@ -20,6 +20,9 @@ public sealed class ContentTypeDeclarations
         set => _registry.SetContentVersion(_moduleName, value);
     }
 
+    /// <summary>Declares a colour name markup can use. The name only: the host gives it a colour (UIEngine's TextColorPalette).</summary>
+    public void DeclareTextColor(string name) => _registry.AddTextColorName(name, _moduleName);
+
     /// <summary>Registers the codec for a plain (non-polymorphic) value type, such as a definition or a spec it holds.</summary>
     public void RegisterValue<T>(ContentCodec<T> codec)
         where T : notnull =>

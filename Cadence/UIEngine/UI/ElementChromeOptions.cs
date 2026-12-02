@@ -1,3 +1,4 @@
+using Engine.Text;
 using Microsoft.Xna.Framework;
 
 namespace UIEngine.UI;
@@ -16,7 +17,7 @@ public sealed class ElementChromeOptions
     /// <summary>Whether the title bar still shows when the window is minimized (so title-less windows don't disappear entirely).</summary>
     public bool? ShowTitleWhenMinimized { get; init; }
 
-    public string? TitleText { get; init; }
+    public FormattedText? TitleText { get; init; }
 
     public Color? TitleColor { get; init; }
     public Color? TitleTextColor { get; init; }

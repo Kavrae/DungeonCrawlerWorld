@@ -1,3 +1,4 @@
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using UIEngine.Fonts;
 using UIEngine.Rendering;
@@ -15,14 +16,17 @@ public static class UiEngineBootstrapper
 {
     /// <param name="spriteManifestFileName">The sprite manifest, relative to the exe's output directory; loaded and checked here, so a broken file stops startup naming its entry.</param>
     /// <param name="effectsDirectory">Content effects, relative to the exe's output directory (SpriteEffectService); need not exist. A refused override of the sprite effect is reported to Console.Error.</param>
-    public static UiEngineContext Build(GraphicsDevice graphicsDevice, string fontsDirectory, string spritesheetsDirectory, string spriteManifestFileName, string effectsDirectory)
+    /// <param name="fontFamilyFiles">The fonts everything is drawn in, within fontsDirectory.</param>
+    /// <param name="textColorsByName">The colours formatted text can name; a name it lacks is reported to Console.Error.</param>
+    public static UiEngineContext Build(GraphicsDevice graphicsDevice, string fontsDirectory, FontFamilyFiles fontFamilyFiles, IReadOnlyDictionary<string, Color> textColorsByName, string spritesheetsDirectory, string spriteManifestFileName, string effectsDirectory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fontsDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(spritesheetsDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(spriteManifestFileName);
         ArgumentException.ThrowIfNullOrWhiteSpace(effectsDirectory);
 
-        var fontService = new FontService(fontsDirectory);
+        var fontService = new FontService(fontsDirectory, fontFamilyFiles);
+        var textColors = new TextColorPalette(textColorsByName, Console.Error);
         var spriteEffectService = new SpriteEffectService(graphicsDevice, effectsDirectory, Console.Error);
         var spriteEffectBatch = new SpriteEffectBatch(graphicsDevice, spriteEffectService.SpriteEffect);
         var sprites = SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, spriteManifestFileName));
@@ -30,6 +34,6 @@ public static class UiEngineBootstrapper
         var renderService = new UiRenderService();
         var elementPoolService = new ElementPoolService();
 
-        return new UiEngineContext(fontService, spriteEffectService, spriteEffectBatch, renderService, spriteSheetService, elementPoolService);
+        return new UiEngineContext(fontService, textColors, spriteEffectService, spriteEffectBatch, renderService, spriteSheetService, elementPoolService);
     }
 }

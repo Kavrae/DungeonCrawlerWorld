@@ -1,5 +1,5 @@
+using Engine.Text;
 using Engine.Utilities;
-using FontStashSharp;
 using Microsoft.Xna.Framework;
 using UIEngine.Fonts;
 using UIEngine.Geometry;
@@ -46,22 +46,23 @@ public sealed class CursorTextContent(PointerState pointerState, FontService fon
 
     private static readonly Color TextColor = Color.White;
 
-    private readonly SpriteFontBase _messageFont = fontService.GetFont(FontChrome.CursorTextFontSize);
-    private readonly SpriteFontBase _labelFont = fontService.GetFont(FontChrome.DefaultFontSize);
+    private readonly FontStashTextMeasurer _messageFontMeasurer = fontService.GetTextMeasurer(fontService.GetFont(FontChrome.CursorTextFontSize));
+    private readonly FontStashTextMeasurer _labelFontMeasurer = fontService.GetTextMeasurer(fontService.GetFont(FontChrome.DefaultFontSize));
+    private readonly TextLayoutCache _messageLayout = new();
+    private readonly TextLayoutCache _labelLayout = new();
 
     private Window _hostWindow = null!;
 
-    private string _messageText = string.Empty;
+    private FormattedText _messageText;
     private int _messageRemainingFrames;
     private PopupOwnership _heldMessageOwnership;
 
-    private string _labelText = string.Empty;
-    private Vector2 _labelTextSize;
+    private FormattedText _labelText;
     private PopupOwnership _labelOwnership;
 
     /// <summary>Starts (or restarts) the display/fade countdown with the given text -- e.g. TextBox calling Show("Copied") after a successful Ctrl+C/Ctrl+X.</summary>
     /// <remarks>Ends a held message early: the two share the one line.</remarks>
-    public void Show(string text)
+    public void Show(FormattedText text)
     {
         _messageText = text;
         _messageRemainingFrames = DisplayFrames;
@@ -69,7 +70,7 @@ public sealed class CursorTextContent(PointerState pointerState, FontService fon
     }
 
     /// <summary>Shows text beside the cursor on owner's behalf, with no countdown or fade, until that owner's HidePersistent or the next Show.</summary>
-    public void ShowPersistent(object owner, string text)
+    public void ShowPersistent(object owner, FormattedText text)
     {
         _messageText = text;
         _heldMessageOwnership.Take(owner);
@@ -85,26 +86,20 @@ public sealed class CursorTextContent(PointerState pointerState, FontService fon
     }
 
     /// <summary>The message showing now, or empty -- for tests.</summary>
-    internal string ShownText => _heldMessageOwnership.IsHeld || _messageRemainingFrames > 0 ? _messageText : string.Empty;
+    internal string ShownText => _heldMessageOwnership.IsHeld || _messageRemainingFrames > 0 ? _messageText.Text : string.Empty;
 
     /// <summary>Shows text above the cursor on owner's behalf, taking the label over from whoever showed it before.</summary>
-    public void ShowLabel(object owner, string text)
+    public void ShowLabel(object owner, FormattedText text)
     {
         _labelOwnership.Take(owner);
-        if (text == _labelText)
-        {
-            return;
-        }
-
         _labelText = text;
-        _labelTextSize = _labelFont.MeasureString(text);
     }
 
     /// <summary>Hides the label if owner is the one showing it; nothing happens otherwise.</summary>
     public void HideLabel(object owner) => _labelOwnership.TryRelease(owner);
 
     /// <summary>The label showing now, or empty -- for tests.</summary>
-    public string ShownLabelText => _labelOwnership.IsHeld ? _labelText : string.Empty;
+    public string ShownLabelText => _labelOwnership.IsHeld ? _labelText.Text : string.Empty;
 
     public void Initialize(Window hostWindow) => _hostWindow = hostWindow;
 
@@ -137,17 +132,18 @@ public sealed class CursorTextContent(PointerState pointerState, FontService fon
         var alpha = !_heldMessageOwnership.IsHeld && _messageRemainingFrames < FadeFrames ? (float)_messageRemainingFrames / FadeFrames : 1f;
         var cursor = pointerState.CursorPosition;
         var position = _hostWindow.ToContentLocal(new Vector2(cursor.X, cursor.Y)) + MessageOffset;
-        LabelRenderer.Draw(_hostWindow.Render.Batch, _messageFont, _messageText, position, TextColor * alpha);
+        DrawText(_messageFontMeasurer, LayOut(_messageLayout, _messageFontMeasurer, _messageText), position, alpha);
     }
 
     private void DrawLabel()
     {
-        if (!_labelOwnership.IsHeld || _labelText.Length == 0)
+        if (!_labelOwnership.IsHeld || _labelText.IsEmpty)
         {
             return;
         }
 
-        var backgroundSize = _labelTextSize + LabelTextPadding * 2;
+        var labelLayout = LayOut(_labelLayout, _labelFontMeasurer, _labelText);
+        var backgroundSize = new Vector2(labelLayout.DrawnWidth, labelLayout.Height) + LabelTextPadding * 2;
         var cursor = pointerState.CursorPosition;
         var screenPosition = new Vector2(cursor.X - backgroundSize.X / 2f, cursor.Y - LabelGapAboveCursor - backgroundSize.Y);
         screenPosition = RectangleClamp.ClampInside(screenPosition, backgroundSize, _hostWindow.Render.ScreenSize);
@@ -155,6 +151,13 @@ public sealed class CursorTextContent(PointerState pointerState, FontService fon
         var position = _hostWindow.ToContentLocal(screenPosition);
         var background = new Rectangle((int)position.X, (int)position.Y, (int)backgroundSize.X, (int)backgroundSize.Y);
         _hostWindow.Render.Batch.FillRectangle(background, WindowPalette.PanelBackgroundColor);
-        LabelRenderer.Draw(_hostWindow.Render.Batch, _labelFont, _labelText, position + LabelTextPadding, TextColor);
+        DrawText(_labelFontMeasurer, labelLayout, position + LabelTextPadding, alphaMultiplier: 1f);
     }
+
+    /// <summary>Lays text out, breaking lines only where it does.</summary>
+    private static TextLayout LayOut(TextLayoutCache textLayoutCache, FontStashTextMeasurer fontMeasurer, FormattedText text) =>
+        textLayoutCache.Get(fontMeasurer, text, float.PositiveInfinity, TextLayoutMode.WrapHyphenated);
+
+    private void DrawText(FontStashTextMeasurer fontMeasurer, TextLayout textLayout, Vector2 position, float alphaMultiplier) =>
+        TextLayoutRenderer.Draw(_hostWindow.Render.Batch, fontMeasurer, _hostWindow.Services.TextColors, textLayout, position, TextColor, alphaMultiplier: alphaMultiplier);
 }

@@ -1,3 +1,4 @@
+using Engine.Text;
 using Microsoft.Xna.Framework;
 using UIEngine.Rendering;
 using UIEngine.UI.ColorPalettes;
@@ -16,7 +17,8 @@ namespace UIEngine.UI;
 /// current row of a table without colouring its text. A TooltipRowsElement draws it at GlowAnimation's
 /// strength, its pulse restarting whenever its rows change; a Tooltip draws it steady.
 /// </summary>
-public readonly record struct TooltipRow(string LeftText, string RightText, Color Color, bool IsDivider = false, Color? GlowColor = null, string MiddleText = "", GlowAnimation GlowAnimation = default)
+/// <remarks>Color is the colour of text with none of its own.</remarks>
+public readonly record struct TooltipRow(FormattedText LeftText, FormattedText RightText, Color Color, bool IsDivider = false, Color? GlowColor = null, FormattedText MiddleText = default, GlowAnimation GlowAnimation = default)
 {
     public static TooltipRow Divider(Color color) => new(string.Empty, string.Empty, color, IsDivider: true);
 }
@@ -33,9 +35,10 @@ public readonly record struct TooltipRow(string LeftText, string RightText, Colo
 /// screen position, and a root is offered exactly its MaximumSize, the position-independent cap
 /// TooltipController.Show sets.
 ///
-/// Added to UiLayer.Tooltip, not DynamicHud -- Tooltip sits structurally above DynamicHud and
-/// below User (see UiLayer's own doc comment), so this always draws over whatever window it's
-/// describing without needing to reorder itself against that window's own tier.
+/// Added to UiLayer.Tooltip, the topmost tier, so this always draws over whatever window or menu
+/// it's describing without needing to reorder itself against that tier. It is only to be read: the
+/// pointer passes through it, and it has no controls, context menu or tooltip of its own (see
+/// TooltipContentRule).
 /// </summary>
 public sealed class Tooltip(ElementServices services)
     : TextWindow(services)
@@ -69,14 +72,21 @@ public sealed class Tooltip(ElementServices services)
     /// when the position changed -- both relayout the whole popup, and callers repeat the same call every frame (with
     /// freshly built strings and rows, so the comparison is by value).
     /// </remarks>
-    public void ShowNear(Rectangle target, PopupAnchor anchor, Vector2 gap, string bodyText, string? titleText = null, IReadOnlyList<TooltipRow>? rows = null, Rectangle? screenBounds = null)
+    public void ShowNear(Rectangle target, PopupAnchor anchor, Vector2 gap, FormattedText bodyText, FormattedText? titleText = null, IReadOnlyList<TooltipRow>? rows = null, Rectangle? screenBounds = null)
+    {
+        PlaceNear(target, anchor, gap, bodyText, titleText, rows, screenBounds);
+        IsVisible = true;
+    }
+
+    /// <summary>Lays out and places the popup as ShowNear does, leaving whether it is visible as it was.</summary>
+    internal void PlaceNear(Rectangle target, PopupAnchor anchor, Vector2 gap, FormattedText bodyText, FormattedText? titleText, IReadOnlyList<TooltipRow>? rows, Rectangle? screenBounds)
     {
         if (!IsLaidOutFor(bodyText, titleText, rows))
         {
             _headerState.ShowHeader = titleText is not null;
-            TitleText = titleText ?? string.Empty;
-            _rowBlock.Set(ContentFont, rows);
-            OriginalText = bodyText;
+            TitleText = titleText ?? FormattedText.Empty;
+            _rowBlock.Set(FontService.GetTextMeasurer(ContentFont), rows);
+            FormattedText = bodyText;
 
             // Not UpdateText: the body may be unchanged while the title, rows or sizing changed, and this is the one
             // layout for all of them.
@@ -88,20 +98,18 @@ public sealed class Tooltip(ElementServices services)
         {
             SetRelativePosition(position);
         }
-
-        IsVisible = true;
     }
 
     public void Hide() => IsVisible = false;
 
     /// <summary>Whether the last layout already shows exactly this text, title and rows at the current maximum size and width mode.</summary>
-    private bool IsLaidOutFor(string bodyText, string? titleText, IReadOnlyList<TooltipRow>? rows) =>
+    private bool IsLaidOutFor(FormattedText bodyText, FormattedText? titleText, IReadOnlyList<TooltipRow>? rows) =>
         _hasLaidOut &&
         _laidOutMaximumSize == EffectiveMaximumSize &&
         _laidOutUseFixedWidth == UseFixedWidth &&
         _headerState.ShowHeader == (titleText is not null) &&
-        TitleText == (titleText ?? string.Empty) &&
-        OriginalText == bodyText &&
+        TitleText == (titleText ?? FormattedText.Empty) &&
+        FormattedText == bodyText &&
         _rowBlock.Shows(rows);
 
     private bool _hasLaidOut;
@@ -113,9 +121,8 @@ public sealed class Tooltip(ElementServices services)
 
     /// <summary>
     /// Extra lines drawn below the wrapped body text, one per TooltipRow, each in its own color -- a table
-    /// under a description, say. Drawn directly via LabelRenderer in DrawContent below, not
-    /// through DisplayText/TextColor's own single-color pipeline (TextWindow has no notion of a
-    /// second color). null (or empty) clears them. Normally set via ShowNear,
+    /// under a description, say. Drawn by the row block in DrawContent below, not with the body
+    /// text, since a row has columns. null (or empty) clears them. Normally set via ShowNear,
     /// not called directly -- exposed separately so RecalculateWrapContentSize/DrawContent below
     /// have one clear source of truth to read. Re-lays-out the popup when the rows differ from
     /// those shown, since they change its size.
@@ -127,7 +134,7 @@ public sealed class Tooltip(ElementServices services)
             return;
         }
 
-        _rowBlock.Set(ContentFont, rows);
+        _rowBlock.Set(FontService.GetTextMeasurer(ContentFont), rows);
         RelayoutText();
     }
 
@@ -200,15 +207,14 @@ public sealed class Tooltip(ElementServices services)
     /// more line per row directly beneath it, each RowPadding-inset from the block's own left/right
     /// edges: LeftText/RightText flush to either inset edge for a plain row (RightText empty draws
     /// as a single-column line), a thin horizontal rule for IsDivider, and an inner-fade glow around
-    /// the row's own bounds when GlowColor is set. See SetRows' own doc comment for why this bypasses
-    /// TextWindow's single-TextColor DrawContent pipeline instead of extending it.
+    /// the row's own bounds when GlowColor is set.
     /// </summary>
     public override void DrawContent(GameTime gameTime)
     {
         base.DrawContent(gameTime);
 
-        var blockTopLeft = new Vector2(LinePadding + RowPadding, ContentFont.LineHeight * DisplayText.LineCount + LinePadding + RowPadding);
+        var blockTopLeft = new Vector2(LinePadding + RowPadding, TextLayout.Height + LinePadding + RowPadding);
         var rowWidth = System.Math.Max(0f, _contentState.Size.X - (LinePadding + RowPadding) * 2);
-        _rowBlock.Draw(Render.Batch, ContentFont, blockTopLeft, rowWidth, elapsedSinceRowGlowPulseStart: null);
+        _rowBlock.Draw(Render.Batch, FontService.GetTextMeasurer(ContentFont), Services.TextColors, blockTopLeft, rowWidth, elapsedSinceRowGlowPulseStart: null);
     }
 }

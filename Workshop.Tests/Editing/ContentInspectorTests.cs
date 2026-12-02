@@ -42,7 +42,7 @@ public sealed class ContentInspectorTests
             var render = new UiRenderService();
             Pool = new ElementPoolService();
             Layers = new UiLayerStack();
-            var services = new ElementServices(SharedFonts, Pool, render);
+            var services = new ElementServices(SharedFonts, TestTextColors.Empty, Pool, render);
             var dropdowns = new DropdownController(Pool, render) { ScreenBoundsOverrideForTests = new Rectangle(0, 0, (int)ScreenSize.X, (int)ScreenSize.Y) };
             Pool.RegisterFactory(() => new Window(services));
             Pool.RegisterFactory(() => new TextWindow(services));
@@ -159,7 +159,7 @@ public sealed class ContentInspectorTests
 
         harness.Inspector.Show(record, []);
 
-        CollectionAssert.AreEqual(new[] { "Id", "Name", "Count", "Weight", "Sealed", "Shade", "Part", "Type", "Length", "Note" }, harness.FieldRows.Select(row => row.Description.Label).ToArray());
+        CollectionAssert.AreEqual(new[] { "Id", "Name", "Count", "Weight", "Sealed", "Shade", "Part", "Type", "Length", "Note" }, harness.FieldRows.Select(row => row.Description.Label.Text).ToArray());
         CollectionAssert.AreEqual(new[] { "Lid (none)", "Parts (1)", "[0] Peg" }, harness.Headers.Select(HeaderTitle).ToArray());
         Assert.AreEqual(FieldValueKind.ReadOnlyText, harness.Row("Id").Description.Kind);
         Assert.AreEqual(FieldValueKind.Integer, harness.Row("Count").Description.Kind);
@@ -217,7 +217,7 @@ public sealed class ContentInspectorTests
 
         Assert.IsTrue(Assert.ContainsSingle(harness.Edits).ChangesShape);
         CollectionAssert.Contains(harness.Headers.Select(header => header.Title).ToArray(), "Lid");
-        CollectionAssert.Contains(harness.FieldRows.Select(row => row.Description.Label).ToArray(), "Height");
+        CollectionAssert.Contains(harness.FieldRows.Select(row => row.Description.Label.Text).ToArray(), "Height");
         Assert.IsFalse(harness.FieldRows.Any(row => row.ChildElements.OfType<Button>().Any(button => button.IsVisible)));
     }
 
@@ -259,7 +259,7 @@ public sealed class ContentInspectorTests
         harness.Inspector.Show(record, []);
 
         Assert.AreEqual("How many in the box", harness.Row("Count").Description.Hint);
-        StringAssert.StartsWith(harness.Row("Count").TooltipText, "How many in the box");
+        StringAssert.StartsWith(harness.Row("Count").TooltipText?.Text, "How many in the box");
         Assert.AreEqual(FieldValueKind.MultilineText, harness.Row("Note").Description.Kind);
         Assert.AreEqual(FieldRow.MultilineRowHeight, harness.Row("Note").CurrentSize.Y);
     }
@@ -574,7 +574,7 @@ public sealed class ContentInspectorTests
         var removed = harness.Row("[0] DirectHeal (removed)");
         Assert.IsTrue(removed.IsChangeMarked);
         var remaining = harness.Headers.Single(header => header.Title.StartsWith("[0] ", StringComparison.Ordinal));
-        StringAssert.Contains(remaining.TooltipText, "Added: Master doesn't have it");
+        StringAssert.Contains(remaining.TooltipText?.Text, "Added: Master doesn't have it");
         var order = harness.Host.ChildElements.ToList();
         Assert.IsLessThan(order.IndexOf(remaining), order.IndexOf(removed));
     }
@@ -601,7 +601,7 @@ public sealed class ContentInspectorTests
 
         StringAssert.EndsWith(row.DrawnLabel, "...");
         Assert.IsLessThan(longLabel.Length, row.DrawnLabel.Length);
-        StringAssert.StartsWith(row.TooltipText, longLabel);
+        StringAssert.StartsWith(row.TooltipText?.Text, longLabel);
         Assert.AreEqual("Name", shortRow.DrawnLabel);
         Assert.IsNull(shortRow.TooltipText);
     }
@@ -680,7 +680,7 @@ public sealed class ContentInspectorTests
         harness.Inspector.ShowsChangedOnly = true;
         harness.Frame();
 
-        string[] Shown() => [.. harness.Host.ChildElements.Where(child => child.IsVisible).Select(child => child switch { FieldSectionHeader header => header.Title, FieldRow row => row.Description.Label, _ => child.GetType().Name })];
+        string[] Shown() => [.. harness.Host.ChildElements.Where(child => child.IsVisible).Select(child => child switch { FieldSectionHeader header => header.Title, FieldRow row => row.Description.Label.Text, _ => child.GetType().Name })];
         CollectionAssert.AreEqual(new[] { "Count", "Parts (2)", "[1] Hook (removed)", "[1] Peg", "Length" }, Shown(), string.Join(" | ", Shown()));
 
         harness.Inspector.ShowsChangedOnly = false;
@@ -718,13 +718,13 @@ public sealed class ContentInspectorTests
 
         var count = harness.Row("Count");
         Assert.IsTrue(count.IsChangeMarked);
-        StringAssert.Contains(count.TooltipText, "Master: 3");
+        StringAssert.Contains(count.TooltipText?.Text, "Master: 3");
         Assert.IsTrue(count.RevertButton.IsVisible);
         Assert.IsFalse(harness.Row("Name").IsChangeMarked);
 
         var hookLength = harness.FieldRows.Where(row => row.Description.Label == "Length").ElementAt(1);
         Assert.IsTrue(hookLength.IsChangeMarked);
-        StringAssert.Contains(hookLength.TooltipText, "Master: 2");
+        StringAssert.Contains(hookLength.TooltipText?.Text, "Master: 2");
 
         var parts = harness.Headers.Single(header => header.Title == "Parts (3)");
         var hook = harness.Headers.Single(header => header.Title == "[1] Hook");
@@ -789,7 +789,7 @@ public sealed class ContentInspectorTests
 
         Assert.AreEqual("Revert Parts[1] to Master", harness.Edits[^1].Description);
         Assert.IsEmpty(ContentRecordDiff.Compare(baseline, record.Json, typeof(Box), Types));
-        Assert.IsFalse(harness.FieldRows.Any(row => row.Description.Label.EndsWith("(removed)", StringComparison.Ordinal)));
+        Assert.IsFalse(harness.FieldRows.Any(row => row.Description.Label.Text.EndsWith("(removed)", StringComparison.Ordinal)));
     }
 
     [TestMethod]
@@ -799,7 +799,7 @@ public sealed class ContentInspectorTests
         var (harness, record) = ShowCompared(baseline, BoxWith(",\"pr\":[{\"$\":\"Peg\",\"ln\":1},{\"$\":\"Hook\",\"ln\":4}]"));
         var added = harness.Headers.Single(header => header.Title == "[1] Hook");
 
-        StringAssert.Contains(added.TooltipText, "Added: Master doesn't have it");
+        StringAssert.Contains(added.TooltipText?.Text, "Added: Master doesn't have it");
         harness.Click(added.RevertButton.Rectangle.Center);
 
         Assert.AreEqual(baseline, record.Json);
@@ -812,7 +812,7 @@ public sealed class ContentInspectorTests
         var baseline = BoxWith(",\"c\":3,\"sh\":\"Dark\"");
         var (harness, record) = ShowCompared(baseline, BoxWith(",\"c\":5"));
         var shade = harness.Row("Shade");
-        StringAssert.Contains(shade.TooltipText, "Master: Dark");
+        StringAssert.Contains(shade.TooltipText?.Text, "Master: Dark");
 
         harness.Click(harness.Row("Count").RevertButton.Rectangle.Center);
         harness.Click(harness.Row("Shade").RevertButton.Rectangle.Center);

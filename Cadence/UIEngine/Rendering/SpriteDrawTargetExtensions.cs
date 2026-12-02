@@ -32,9 +32,9 @@ public static class SpriteDrawTargetExtensions
         where TTarget : ISpriteDrawTarget =>
         target.Draw(texture, position, source, color, rotation, origin, scale, effects, SpriteDrawStyle.Plain);
 
-    public static void DrawString<TTarget>(this TTarget target, SpriteFontBase font, string text, Vector2 position, Color color)
+    public static void DrawString<TTarget>(this TTarget target, SpriteFontBase font, string text, Vector2 position, Color color, SpriteDrawStyle style = default)
         where TTarget : ISpriteDrawTarget =>
-        target.DrawString(font, text, position, color, SpriteDrawStyle.Plain);
+        target.DrawString(font, text, position, color, style, GlyphSynthesis.None);
 
     public static void FillRectangle<TTarget>(this TTarget target, Rectangle destination, Color color)
         where TTarget : ISpriteDrawTarget =>

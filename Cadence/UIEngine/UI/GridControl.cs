@@ -1,3 +1,4 @@
+using Engine.Text;
 using Engine.Utilities;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
@@ -51,15 +52,16 @@ public sealed class GridControl(ElementServices services)
 
     private readonly DebouncedTextFilter _searchFilter = new(SearchDebounceFrames);
 
-    private IReadOnlyList<string> _sortOptionLabels = [];
-    private IReadOnlyList<(string Label, bool DefaultOn, Action<bool> OnToggled)> _toggleDefinitions = [];
+    private IReadOnlyList<FormattedText> _sortOptionLabels = [];
+    private IReadOnlyList<(FormattedText Label, bool DefaultOn, Action<bool> OnToggled)> _toggleDefinitions = [];
 
     /// <summary>The toggles built, in the order of _toggleDefinitions.</summary>
     private readonly List<Toggle> _toggles = [];
-    private string _searchGhostText = string.Empty;
+    private FormattedText _searchGhostText;
     private int _sortOptionIndex;
 
     private SpriteFontBase _font = null!;
+    private FontStashTextMeasurer _fontMeasurer = null!;
     private TextWindow _countLabel = null!;
     private Button _sortButton = null!;
     private TextBox _searchBox = null!;
@@ -83,7 +85,7 @@ public sealed class GridControl(ElementServices services)
     }
 
     /// <summary>Must be called after CreateElement but before Initialize (the usual Configure contract) -- sortOptionLabels must be non-empty, since the sort button always shows whichever one is currently selected. toggles may be empty (no toggles at all).</summary>
-    public void Configure(IReadOnlyList<string> sortOptionLabels, IReadOnlyList<(string Label, bool DefaultOn, Action<bool> OnToggled)> toggles, string searchGhostText)
+    public void Configure(IReadOnlyList<FormattedText> sortOptionLabels, IReadOnlyList<(FormattedText Label, bool DefaultOn, Action<bool> OnToggled)> toggles, FormattedText searchGhostText)
     {
         if (sortOptionLabels.Count == 0)
         {
@@ -109,6 +111,7 @@ public sealed class GridControl(ElementServices services)
         base.OnChildrenInitialized();
 
         _font = FontService.GetFont((int)(RowHeight * FontChrome.GridControlLabelFontFraction));
+        _fontMeasurer = FontService.GetTextMeasurer(_font);
 
         // ContentPadding is already zeroed by Build (see its own doc comment) -- LeftMargin below
         // restores this control's own original left inset now that it's no longer automatic.
@@ -142,7 +145,7 @@ public sealed class GridControl(ElementServices services)
 
         foreach (var (label, defaultOn, onToggled) in _toggleDefinitions)
         {
-            var toggleWidth = Toggle.CheckboxSize + Toggle.LabelGap + _font.MeasureString(label).X;
+            var toggleWidth = Toggle.CheckboxSize + Toggle.LabelGap + _fontMeasurer.MeasureLineWidth(label);
             var toggle = ElementPoolService.CreateElement<Toggle>(this, new ElementOptions
             {
                 Hierarchy = new ElementHierarchyOptions { CanContainChildren = false },
@@ -211,7 +214,7 @@ public sealed class GridControl(ElementServices services)
     }
 
     /// <summary>Widest of a set of labels, in the same units MeasureTileWidth returns -- used to size the sort button once for its widest possible label, so cycling through shorter/longer labels never resizes it (see CreateTile's own MinimumSize == MaximumSize pinning).</summary>
-    private float MeasureWidest(IReadOnlyList<string> labels)
+    private float MeasureWidest(IReadOnlyList<FormattedText> labels)
     {
         var widest = 0f;
         foreach (var label in labels)
@@ -222,7 +225,7 @@ public sealed class GridControl(ElementServices services)
         return widest;
     }
 
-    private float MeasureTileWidth(string text) => _font.MeasureString(text).X + TileTextPadding * 2;
+    private float MeasureTileWidth(FormattedText text) => _fontMeasurer.MeasureLineWidth(text) + TileTextPadding * 2;
 
     /// <summary>
     /// A plain TextWindow tile, the same shape TabbedContent's own tab tiles use -- MinimumSize

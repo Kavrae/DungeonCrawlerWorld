@@ -58,11 +58,11 @@ public sealed class TooltipTests
         var tooltip = Build();
         var longBody = string.Join(' ', Enumerable.Repeat("word", 60));
         tooltip.ShowNear(new Rectangle(100, 100, 10, 10), PopupAnchor.East, Vector2.Zero, longBody, "Title", screenBounds: ScreenBounds);
-        var wrappedText = tooltip.DisplayText.FormattedText;
+        var wrappedText = tooltip.TextLayout.ShownText;
 
         tooltip.ShowNear(new Rectangle(100, 100, 10, 10), PopupAnchor.East, Vector2.Zero, string.Join(' ', Enumerable.Repeat("word", 60)), "Title", screenBounds: ScreenBounds);
 
-        Assert.AreSame(wrappedText, tooltip.DisplayText.FormattedText);
+        Assert.AreSame(wrappedText, tooltip.TextLayout.ShownText);
     }
 
     [TestMethod]

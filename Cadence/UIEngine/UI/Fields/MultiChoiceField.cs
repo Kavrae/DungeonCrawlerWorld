@@ -1,3 +1,4 @@
+using Engine.Text;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using UIEngine.UI.Chrome;
@@ -18,15 +19,15 @@ public sealed class MultiChoiceField(ElementServices services, DropdownControlle
 
     private readonly SortedSet<int> _chosen = [];
 
-    private IReadOnlyList<string> _choices = [];
-    private string _chosenLabel = string.Empty;
-    private string _placeholder = string.Empty;
+    private IReadOnlyList<FormattedText> _choices = [];
+    private FormattedText _chosenLabel;
+    private FormattedText _placeholder;
 
     /// <summary>What the field shows -- the chosen labels, else the placeholder -- left of the arrow, cut with "..." to the room there.</summary>
     private Label? _shownText;
 
     /// <summary>Shown when nothing is chosen.</summary>
-    public string Placeholder
+    public FormattedText Placeholder
     {
         get => _placeholder;
         set
@@ -56,20 +57,20 @@ public sealed class MultiChoiceField(ElementServices services, DropdownControlle
     {
         base.Build(parent, options);
 
-        _placeholder = string.Empty;
+        _placeholder = FormattedText.Empty;
         _shownText = null;
         _canContainChildren = true;
         _childrenTileMode = ChildElementTileMode.Horizontal;
         ContentPadding = Vector2.Zero;
     }
 
-    public void Configure(IReadOnlyList<string> choices, IEnumerable<int> chosenIndices)
+    public void Configure(IReadOnlyList<FormattedText> choices, IEnumerable<int> chosenIndices)
     {
         _choices = choices;
         _chosen.Clear();
         _chosen.UnionWith(chosenIndices.Where(index => index >= 0 && index < choices.Count));
         _chosenLabel = BuildChosenLabel();
-        Placeholder = string.Empty;
+        Placeholder = FormattedText.Empty;
     }
 
     protected override bool OnContentClickAction(Point mousePosition)
@@ -134,7 +135,7 @@ public sealed class MultiChoiceField(ElementServices services, DropdownControlle
         ChoicesChanged?.Invoke(ChosenIndices);
     }
 
-    private string BuildChosenLabel() => string.Join(", ", _chosen.Select(index => _choices[index]));
+    private FormattedText BuildChosenLabel() => FormattedText.Join(", ", _chosen.Select(index => _choices[index]));
 
     /// <summary>Shows the chosen labels, else the placeholder in ghost colour, in the text label -- built the first time there is something to show.</summary>
     private void ShowChosen()
@@ -142,7 +143,7 @@ public sealed class MultiChoiceField(ElementServices services, DropdownControlle
         var text = _chosen.Count == 0 ? _placeholder : _chosenLabel;
         if (_shownText is null)
         {
-            if (text.Length == 0)
+            if (text.IsEmpty)
             {
                 return;
             }

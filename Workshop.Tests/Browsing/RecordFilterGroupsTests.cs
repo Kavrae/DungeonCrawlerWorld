@@ -28,7 +28,7 @@ public sealed class RecordFilterGroupsTests
 
         Assert.AreEqual(ListFilterGroupMatch.AnyOf, group.Match);
         Assert.AreEqual("Source: any of", group.Heading);
-        CollectionAssert.AreEqual(new[] { RecordFilterGroups.MasterLabel, "Another Mod", "ExampleMod" }, group.Choices.Select(choice => choice.Label).ToArray());
+        CollectionAssert.AreEqual(new[] { RecordFilterGroups.MasterLabel, "Another Mod", "ExampleMod" }, group.Choices.Select(choice => choice.Label.Text).ToArray());
         CollectionAssert.AreEqual(new[] { RecordFilterGroups.MasterChoiceId, "source:mod:Another Mod", "source:mod:ExampleMod" }, group.Choices.Select(choice => choice.Id).ToArray());
     }
 

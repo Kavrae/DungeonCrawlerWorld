@@ -85,8 +85,45 @@ public sealed class ItemDetailsModeTests
         var strongerTexts = TextsOf(Open(elementPool, stronger, weaker));
         var weakerTexts = TextsOf(Open(elementPool, weaker, stronger));
 
-        CollectionAssert.Contains(strongerTexts, "(+25%)");
-        Assert.IsFalse(weakerTexts.Any(static text => text.StartsWith("(+") || text.StartsWith("(-")), string.Join(" | ", weakerTexts));
+        Assert.ContainsSingle(static text => text.EndsWith(" (+25%)", StringComparison.Ordinal), strongerTexts);
+        Assert.IsFalse(weakerTexts.Any(static text => text.Contains("(+") || text.Contains("(-")), string.Join(" | ", weakerTexts));
+    }
+
+    /// <summary>A tag in a stat's text or suffix is shown as written: neither is markup.</summary>
+    [TestMethod]
+    public void AStatLine_IsOneElement_ItsSuffixInItsOwnColour_WithOneTooltip()
+    {
+        var elementPool = CreateElementPool();
+        var parent = elementPool.CreateElement<Window>(null, new ElementOptions
+        {
+            Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
+            Layout = new ElementLayoutOptions { Size = new Vector2(ContentWidth, 100), DisplayMode = ElementDisplayMode.Fixed },
+        });
+        parent.Initialize();
+        var stat = new ItemComparisonStat("key", "[b]Fire[/b] damage: 13", 13, HigherIsBetter: true, TooltipText: "Base: 6");
+        var sections = new ActivatableDetailsSections(elementPool, TestFonts.Shared, EffectTextNames.None);
+
+        sections.AddStatLine(parent, Vector2.Zero, ContentWidth, stat, new LineStyle(Color.Wheat, "([i]+7[/i])", Color.Tomato));
+
+        var line = (TextWindow)Assert.ContainsSingle(parent.ChildElements);
+        Assert.AreEqual("[b]Fire[/b] damage: 13 ([i]+7[/i])", line.OriginalText);
+        Assert.AreEqual(Color.Wheat, line.TextColor);
+        Assert.IsTrue(line.FormattedText.StyleAt(stat.DisplayText.Length - 1).IsPlain);
+        Assert.AreEqual(Color.Tomato.PackedValue, line.FormattedText.StyleAt(stat.DisplayText.Length + 1).Color.PackedRgba);
+        Assert.AreEqual("Base: 6", line.TooltipText?.Text);
+        Assert.IsTrue(line.ShowsTooltipIndicator);
+    }
+
+    [TestMethod]
+    public void ItemDetails_FormatsTheDescription_AndShowsANameAsWritten()
+    {
+        var item = Build.Value.Context.Items.Get(BuiltInItemIds.HealthPotion) with { Name = "[b]Potion", Description = "Tastes of [color=Fire]fire[/color]" };
+
+        var lines = Descendants(Open(CreateElementPool(), item, DetailsMode.Simple)).OfType<TextWindow>().ToList();
+
+        Assert.IsFalse(lines.Single(static line => line.OriginalText == "[b]Potion").FormattedText.HasFormatting);
+        var description = lines.Single(static line => line.OriginalText == "Tastes of fire").FormattedText;
+        Assert.AreEqual("Fire", description.StyleAt(description.Length - 1).Color.Name);
     }
 
     [TestMethod]

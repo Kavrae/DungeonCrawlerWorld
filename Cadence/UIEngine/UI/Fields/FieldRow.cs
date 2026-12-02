@@ -1,4 +1,4 @@
-using Engine.Utilities;
+using Engine.Text;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
 using UIEngine.Fonts;
@@ -54,7 +54,7 @@ public sealed class FieldRow(ElementServices services)
     private readonly FontStashTextMeasurer _labelMeasurer = services.FontService.GetTextMeasurer(services.FontService.GetFont(FontChrome.DefaultFontSize));
 
     /// <summary>The label as drawn: cut with "..." to the label column, so it never runs under the control.</summary>
-    private string _drawnLabel = string.Empty;
+    private TextLayout _labelLayout = TextLayout.Blank;
 
     private FieldEditorDescription _description = new(string.Empty, FieldValueKind.Text);
     private FieldValue _value;
@@ -64,7 +64,7 @@ public sealed class FieldRow(ElementServices services)
     private Button _revertButton = null!;
     private bool _revertRequested;
     private bool _isChangeMarked;
-    private string? _changeNote;
+    private FormattedText? _changeNote;
 
     public FieldEditorDescription Description => _description;
 
@@ -105,19 +105,21 @@ public sealed class FieldRow(ElementServices services)
     private void FitLabel()
     {
         var label = _description.Label;
-        var fitsWithoutMark = StringUtility.TruncateWithEllipsis(_labelMeasurer, label, LabelWidth) == label;
-        _drawnLabel = fitsWithoutMark && !HasTooltipBesideLabel
-            ? label
-            : StringUtility.TruncateWithEllipsis(_labelMeasurer, label, System.Math.Max(1f, LabelWidth - TooltipIndicatorRoom));
+        _labelLayout = _labelMeasurer.LayOut(label, LabelWidth, TextLayoutMode.SingleLineEllipsis);
+        if (_labelLayout.IsCut || HasTooltipBesideLabel)
+        {
+            _labelLayout = _labelMeasurer.LayOut(label, System.Math.Max(1f, LabelWidth - TooltipIndicatorRoom), TextLayoutMode.SingleLineEllipsis);
+        }
+
         TooltipText = ComposeTooltip();
     }
 
     /// <summary>Fits the label again after what its tooltip holds changed, and moves a label-only row's revert button to the new end of the label when the drawn label changed.</summary>
     private void RefitLabel()
     {
-        var drawnBefore = _drawnLabel;
+        var drawnBefore = DrawnLabel;
         FitLabel();
-        if (_description.IsLabelOnly && _drawnLabel != drawnBefore && _revertButton is not null)
+        if (_description.IsLabelOnly && DrawnLabel != drawnBefore && _revertButton is not null)
         {
             LayOut();
         }
@@ -125,12 +127,12 @@ public sealed class FieldRow(ElementServices services)
 
     /// <summary>Whether the row has a tooltip whatever room its label has: a problem, a change note, a hint or what an unset value means.</summary>
     private bool HasTooltipBesideLabel =>
-        !string.IsNullOrEmpty(_problem) || !string.IsNullOrEmpty(_changeNote) || !string.IsNullOrEmpty(_description.Hint) || !string.IsNullOrEmpty(_description.Tooltip);
+        _problem is { IsEmpty: false } || _changeNote is { IsEmpty: false } || _description.Hint is { IsEmpty: false } || _description.Tooltip is { IsEmpty: false };
 
-    private string? _problem;
+    private FormattedText? _problem;
 
     /// <summary>Colours the label for a problem with the value (null for none), and puts it in the label's tooltip.</summary>
-    public void SetProblem(string? problem, bool isWarning)
+    public void SetProblem(FormattedText? problem, bool isWarning)
     {
         _problem = problem;
         _labelColor = LabelColorFor(problem, isWarning);
@@ -138,7 +140,7 @@ public sealed class FieldRow(ElementServices services)
     }
 
     /// <summary>Marks the row as differing (a bar at its left edge) with note in its tooltip, and shows the revert button with revertTooltip -- none for null; unmarks it for isMarked false.</summary>
-    public void SetChangeMarker(bool isMarked, string? note, string? revertTooltip)
+    public void SetChangeMarker(bool isMarked, FormattedText? note, FormattedText? revertTooltip)
     {
         _isChangeMarked = isMarked;
         _changeNote = isMarked ? note : null;
@@ -152,24 +154,20 @@ public sealed class FieldRow(ElementServices services)
     }
 
     /// <summary>The label as drawn: the whole label, or its start with "..." when the label column can't hold it.</summary>
-    public string DrawnLabel => _drawnLabel;
-
-    /// <summary>The drawn label's width, kept until it changes.</summary>
-    private readonly KeyedCache<string, float> _drawnLabelWidth = new();
+    public string DrawnLabel => _labelLayout.ShownText;
 
     /// <summary>The right end of the drawn label, at its line's top, where DrawContent puts it.</summary>
     protected internal override Vector2? TextEndPosition
     {
         get
         {
-            if (_drawnLabel.Length == 0)
+            if (_labelLayout.Text.IsEmpty)
             {
                 return null;
             }
 
-            var labelWidth = _drawnLabelWidth.Get(_drawnLabel, _labelMeasurer, static (label, measurer) => measurer.MeasureWidth(label));
             var lineTop = (System.Math.Min(ContentSize.Y, RowHeight) - _font.LineHeight) / 2f;
-            return ContentDrawOrigin + new Vector2(LabelLeft + labelWidth, lineTop);
+            return ContentDrawOrigin + new Vector2(LabelLeft + _labelLayout.DrawnWidth, lineTop);
         }
     }
 
@@ -186,12 +184,8 @@ public sealed class FieldRow(ElementServices services)
     private const float ButtonsWidth = FieldSectionHeader.ButtonWidth + Gap;
 
     /// <summary>The whole label when it is drawn cut, then the problem, what it is compared with, the hint and what an unset value means -- whichever there are.</summary>
-    private string? ComposeTooltip()
-    {
-        string?[] parts = [_drawnLabel != _description.Label ? _description.Label : null, _problem, _changeNote, _description.Hint, _description.Tooltip];
-        var present = parts.Where(part => !string.IsNullOrEmpty(part)).ToArray();
-        return present.Length == 0 ? null : string.Join("\n", present);
-    }
+    private FormattedText? ComposeTooltip() =>
+        FieldTooltipText.Compose(_labelLayout.IsCut ? _description.Label : default(FormattedText?), _problem, _changeNote, _description.Hint, _description.Tooltip);
 
     /// <summary>Shows the value as set from now on -- the owner wrote the first value of a field that was only its default.</summary>
     public void MarkSet()
@@ -239,7 +233,7 @@ public sealed class FieldRow(ElementServices services)
     }
 
     /// <summary>Replaces what explains the value in the label's tooltip, for a value whose meaning changes with time (a frame shown as seconds from now).</summary>
-    public void SetHint(string? hint)
+    public void SetHint(FormattedText? hint)
     {
         if (_description.Hint == hint)
         {
@@ -262,7 +256,7 @@ public sealed class FieldRow(ElementServices services)
         switch (_editor)
         {
             case SearchableChoiceField searchable:
-                searchable.Configure(_description.Choices, value.ChoiceIndex, _description.AllowsFreeText, value.Text);
+                searchable.SetValue(value.ChoiceIndex, value.Text);
                 break;
             case NumericField numeric:
                 numeric.SetValue(value.Number);
@@ -313,7 +307,7 @@ public sealed class FieldRow(ElementServices services)
 
     private string FormatNumber(double value) => value.ToString("F" + NumberDecimalPlaces.ToString(System.Globalization.CultureInfo.InvariantCulture), System.Globalization.CultureInfo.InvariantCulture);
 
-    private Color LabelColorFor(string? problem, bool isWarning) =>
+    private Color LabelColorFor(FormattedText? problem, bool isWarning) =>
         problem is not null ? isWarning ? Color.Goldenrod : Color.IndianRed
         : _description.IsSet ? WindowPalette.ControlLabelTextColor : WindowPalette.DimmedLabelTextColor;
 
@@ -358,7 +352,7 @@ public sealed class FieldRow(ElementServices services)
         var buttonSize = new Vector2(FieldSectionHeader.ButtonWidth, FieldSectionHeader.ButtonHeight);
         if (_description.IsLabelOnly)
         {
-            var labelRight = LabelLeft + _font.MeasureString(_drawnLabel).X;
+            var labelRight = LabelLeft + _labelLayout.DrawnWidth;
             _revertButton.SetBounds(new Vector2(labelRight + Gap, buttonTop), buttonSize);
             return;
         }
@@ -381,7 +375,7 @@ public sealed class FieldRow(ElementServices services)
             return;
         }
 
-        var lineCount = System.Math.Max(1, label.DisplayText.LineCount);
+        var lineCount = System.Math.Max(1, label.TextLayout.LineCount);
         var contentHeight = System.Math.Max(RowHeight, TextWindow.SingleLineHeight(label.ContentFont) + label.ContentFont.LineHeight * (lineCount - 1));
         var height = contentHeight + (CurrentSize.Y - ContentSize.Y);
         if (System.MathF.Abs(height - CurrentSize.Y) < 0.5f)
@@ -490,7 +484,7 @@ public sealed class FieldRow(ElementServices services)
         var field = ElementPoolService.CreateElement<DropdownField>(this, EditorOptions());
         field.SetOptions(_description.Choices, _value.ChoiceIndex);
         field.Placeholder = NoSelectionPlaceholder;
-        field.SelectionChanged += index => Committed?.Invoke(FieldValue.OfChoice(index, _description.Choices[index]));
+        field.SelectionChanged += index => Committed?.Invoke(FieldValue.OfChoice(index, _description.Choices[index].Text));
         return field;
     }
 
@@ -539,6 +533,7 @@ public sealed class FieldRow(ElementServices services)
             Render.Batch.FillRectangle(new Rectangle(0, 0, WindowPalette.ChangedValueMarkerWidth, (int)ContentSize.Y), WindowPalette.ChangedValueMarkerColor);
         }
 
-        LabelRenderer.DrawLeftAligned(Render.Batch, _font, _drawnLabel, new Vector2(LabelLeft, 0), new Vector2(LabelWidth, System.Math.Min(ContentSize.Y, RowHeight)), _labelColor);
+        var labelPosition = LabelRenderer.GetLeftAlignedPosition(_font, new Vector2(LabelLeft, 0), new Vector2(LabelWidth, System.Math.Min(ContentSize.Y, RowHeight)));
+        DrawTextLayout(_labelMeasurer, _labelLayout, labelPosition, _labelColor);
     }
 }

@@ -33,7 +33,7 @@ public sealed class DodgesTests
     public void ADodgeSteppingFartherThanOneTile_FailsItsChecks_AndOneSteppingOneTileDoesNot()
     {
         var context = BuiltInTestModules.Build(new Map(new Vector3Int(5, 5, 1))).Context;
-        var checks = new ContentChecks(context.GameplayTags, context.Auras, context.Terrain, context.StatusEffectAppliers);
+        var checks = new ContentChecks(context.GameplayTags, context.ContentTypes.TextColorNames, context.Auras, context.Terrain, context.StatusEffectAppliers);
 
         Assert.IsTrue(checks.ProblemsOf(LongStep(range: 2)).Any(problem => problem.Contains("a dodge steps 1 tile", StringComparison.Ordinal)));
         Assert.IsFalse(checks.ProblemsOf(LongStep(range: 1)).Any(problem => problem.Contains("dodge", StringComparison.Ordinal)));

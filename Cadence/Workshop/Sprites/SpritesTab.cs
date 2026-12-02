@@ -156,7 +156,7 @@ public sealed class SpritesTab : IIdeTab
         y += SummaryHeight + FieldGap;
         CreateText(_detailsWindow, new Vector2(0, y), new Vector2(FieldLabelWidth, FieldHeight), "Footprint");
         _footprintChoice = CreateChild<DropdownField>(_detailsWindow, new Vector2(FieldLabelWidth, y), new Vector2(100, FieldHeight), showBorder: true);
-        _footprintChoice.SetOptions(FootprintOptions, 0);
+        _footprintChoice.SetOptions([.. FootprintOptions], 0);
         _footprintChoice.SelectionChanged += index => _placementPreview.FootprintTiles = index + 1;
         y += FieldHeight + FieldGap;
         _placementPreview = CreateChild<SpritePlacementPreview>(_detailsWindow, new Vector2(0, y), new Vector2(width, PlacementPreviewHeight), showBorder: true);

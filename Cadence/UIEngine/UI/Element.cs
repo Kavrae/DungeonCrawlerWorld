@@ -1,3 +1,4 @@
+using Engine.Text;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
@@ -270,6 +271,10 @@ public class Element(ElementServices services)
     /// <summary>Whether Tab stops here: a control the player edits or chooses with, enabled and not read-only. None by default.</summary>
     /// <remarks>Tab from one tab stop moves focus to the next in the same root window, in tree order, skipping labels, disabled and read-only controls and anything hidden.</remarks>
     public virtual bool IsTabStop => false;
+
+    /// <summary>Whether Tab, pressed while this has focus, goes to the tab stop after it (Shift+Tab, before it) rather than to the next window. Every tab stop by default.</summary>
+    /// <remarks>Also true of a control a click focuses but Tab skips: a read-only text box, a list.</remarks>
+    public virtual bool IsTabStart => IsTabStop;
 
     private static readonly BorderThickness FocusIndicatorThickness = BorderThickness.Uniform(new Vector2(2, 2));
 
@@ -547,7 +552,34 @@ public class Element(ElementServices services)
     public bool CanUserFocus { get; set; }
 
     /// <summary>Shown in the shared tooltip once the pointer has rested on this element for PopupChrome.HoverTooltipDelayFrames (UiInputController); null shows nothing.</summary>
-    public string? TooltipText { get; set; }
+    /// <exception cref="InvalidOperationException">Set while this element is in the Tooltip layer.</exception>
+    public FormattedText? TooltipText
+    {
+        get => _tooltipText;
+        set
+        {
+            if (value is not null)
+            {
+                ThrowIfInTooltipLayer("a tooltip of its own");
+            }
+
+            _tooltipText = value;
+        }
+    }
+
+    private FormattedText? _tooltipText;
+
+    /// <summary>Whether this is a root in UiLayer.Tooltip, set by UiLayerStack; see TooltipContentRule.</summary>
+    internal bool IsInTooltipLayer { get; set; }
+
+    /// <param name="addition">What was about to be added, to finish "A tooltip can't have ...".</param>
+    private protected void ThrowIfInTooltipLayer(string addition)
+    {
+        if (IsInTooltipLayer)
+        {
+            throw new InvalidOperationException($"A tooltip can't have {addition}: it is only to be read.");
+        }
+    }
 
     /// <summary>Whether a "*" just after this element's text (TextEndPosition; its top-right corner when it has none) says it has a tooltip, drawn while TooltipText is set.</summary>
     /// <remarks>Opted into per use, for menus and panels where nothing else says a tooltip is there; never on what the player hovers anyway (item grids, the hotbar, the map).</remarks>
@@ -614,6 +646,7 @@ public class Element(ElementServices services)
         // used for -- see Tag's own doc comment.
         Tag = null;
         DropTarget = null;
+        IsInTooltipLayer = false;
         TooltipText = null;
         ShowsTooltipIndicator = false;
 
@@ -1047,6 +1080,10 @@ public class Element(ElementServices services)
     /// </remarks>
     public virtual void DrawContent(GameTime gameTime) { }
 
+    /// <summary>Draws a layout through this element's batch, its named colours found in this element's palette -- see TextLayoutRenderer.Draw.</summary>
+    protected void DrawTextLayout(FontStashTextMeasurer fontMeasurer, TextLayout textLayout, Vector2 position, Color color, bool outline = false, float alphaMultiplier = 1f, bool usesTextColors = true) =>
+        TextLayoutRenderer.Draw(Render.Batch, fontMeasurer, Services.TextColors, textLayout, position, color, outline, alphaMultiplier, usesTextColors: usesTextColors);
+
     /// <summary>Where DrawContent's (0, 0) is on screen: the content area's top-left, less the scroll for a scrollable element.</summary>
     public Vector2 ContentDrawOrigin => RequiresContentViewport
         ? new Vector2(_contentState.Rectangle.X - _scrollOffset.X, _contentState.Rectangle.Y - _scrollOffset.Y)
@@ -1076,15 +1113,15 @@ public class Element(ElementServices services)
     /// <remarks>A settable hook like OnRightClicked, cleared when the element closes.</remarks>
     public Func<Keys, bool>? OnKeyPressed { get; set; }
 
-    /// <summary>Every tab stop (IsTabStop) in this element's tree, itself included, in tree order -- the order Tab walks -- through visible, unminimized elements only.</summary>
-    public void CollectTabStops(List<Element> tabStops)
+    /// <summary>Every tab stop (IsTabStop) in this element's tree, itself included, in tree order -- the order Tab walks -- through visible, unminimized elements only; start too, in its own place, whether or not it is one.</summary>
+    public void CollectTabStops(List<Element> tabStops, Element? start = null)
     {
         if (!IsVisible)
         {
             return;
         }
 
-        if (IsTabStop)
+        if (IsTabStop || this == start)
         {
             tabStops.Add(this);
         }
@@ -1096,7 +1133,7 @@ public class Element(ElementServices services)
 
         foreach (var child in ChildElements)
         {
-            child.CollectTabStops(tabStops);
+            child.CollectTabStops(tabStops, start);
         }
     }
 
@@ -1166,7 +1203,22 @@ public class Element(ElementServices services)
     /// invokes this; a subclass with genuinely custom right-click logic (TextBox)
     /// still overrides OnRightClickTapAction directly instead and never touches this field.
     /// </summary>
-    public Action<Point>? OnRightClicked { get; set; }
+    /// <exception cref="InvalidOperationException">Set while this element is in the Tooltip layer.</exception>
+    public Action<Point>? OnRightClicked
+    {
+        get => _onRightClicked;
+        set
+        {
+            if (value is not null)
+            {
+                ThrowIfInTooltipLayer("a right-click action");
+            }
+
+            _onRightClicked = value;
+        }
+    }
+
+    private Action<Point>? _onRightClicked;
 
     /// <summary>Invokes OnRightClicked; handled exactly when there is one. An override that does something returns true.</summary>
     protected virtual bool OnRightClickTapAction(Point position)
@@ -1213,14 +1265,15 @@ public class Element(ElementServices services)
     protected virtual void OnPointerDragEndedAction() { }
 
     /// <summary>
-    /// Routes an actual typed character (shifted case, punctuation, OS keyboard layout) to
-    /// this window while it holds focus -- see UiInputController.RouteTextInputToFocusedWindow.
+    /// Routes the text typed in a frame (shifted case, punctuation, OS keyboard layout) to
+    /// this element while it holds focus -- see UiInputController.RouteTextInputToFocusedElement.
+    /// It all arrives at once and never holds half a surrogate pair, so an emoji is never seen in part.
     /// Neither HandleKeyPress (raw Keys values) nor HandleHotkeys (modifier-aware combos) can
     /// deliver real characters; this is fed from FNA's TextInputEXT.
     /// </summary>
-    internal void HandleTextInput(char character) => OnTextInputAction(character);
+    internal void HandleTextInput(string text) => OnTextInputAction(text);
 
-    protected virtual void OnTextInputAction(char character) { }
+    protected virtual void OnTextInputAction(string text) { }
 
     /// <summary>
     /// Finds the next focusable (CanUserFocus) element among this window's direct children,
@@ -1488,18 +1541,20 @@ public class Element(ElementServices services)
             ? ElementInteraction.PressableClick(hitElement, self)
             : childInteraction;
 
-    /// <summary>
-    /// Moves this window to the end of its parent's child list, so it draws last (on top) and
-    /// wins future overlapping hit-tests against its siblings. No-op for a root window (no
-    /// parent) -- UiInputController is responsible for raising a root window to the front of
-    /// whichever shared tier list (BaseWindows/StaticHudWindows/DynamicHudWindows/UserWindows)
-    /// it belongs to, since Window itself has no knowledge of those. Also a no-op inside a
-    /// Horizontal or Vertical parent: tiled children never overlap, so z-order means nothing
-    /// there, while the child list's order IS the tiling order -- raising a pressed row moved it
-    /// to the end of its list the next time the list was arranged.
-    /// </summary>
+    /// <summary>Moves an element the user can move or resize to the end of its parent's child list, so it draws on top of its siblings and wins hit tests against them; does nothing for any other.</summary>
+    /// <remarks>
+    /// An element that stays where it was put keeps its place in the list, which is also the order its siblings were meant
+    /// to be drawn in and the order Tab walks. A tiled (Horizontal or Vertical) parent's children keep theirs even when
+    /// they can be moved: the list's order is the tiling order, and tiled children never overlap. A root has no parent
+    /// to be raised in: UiInputController raises it within its layer (UiLayerStack.RaiseToFront).
+    /// </remarks>
     internal void RaiseToFront()
     {
+        if (!CanUserMove && !CanUserResize)
+        {
+            return;
+        }
+
         if (_parent is null || _parent._childrenTileMode != ChildElementTileMode.Floating)
         {
             return;
@@ -1571,8 +1626,11 @@ public class Element(ElementServices services)
     /// An element that can't contain children closes newChild instead, back to its pool, so a refused child is never
     /// left held by nobody (as Window.AddTitleButton does for a window with no title bar).
     /// </summary>
+    /// <exception cref="InvalidOperationException">This element is in the Tooltip layer.</exception>
     public void AddChild(Element newChild, int? insertIndex = null)
     {
+        ThrowIfInTooltipLayer("child elements");
+
         if (!_canContainChildren)
         {
             ElementPoolService.CloseElement(newChild);

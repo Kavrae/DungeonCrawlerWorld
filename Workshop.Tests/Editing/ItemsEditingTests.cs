@@ -93,6 +93,41 @@ public sealed class ItemsEditingTests
     }
 
     [TestMethod]
+    public void EveryMarkupMistake_IsOneErrorAtItsField_SayingWhereInTheTextItIs()
+    {
+        var (_, items) = Open();
+        var potion = Named(items, "Health Potion");
+
+        SetText(items, potion, "d", "Tastes of [color=Fier]fire[/color]\nand [b]smoke");
+
+        var errors = items.Problems().Where(problem => problem.RecordId == potion.Id && problem.Severity == WorkshopProblemSeverity.Error).ToList();
+        Assert.HasCount(2, errors);
+        Assert.IsTrue(errors.All(static error => error.FieldPath == "d" && error.Description.StartsWith("Health Potion: Description: ", StringComparison.Ordinal)));
+        StringAssert.Contains(errors[0].Description, "line 1, character 11: No colour is named \"Fier\"");
+        StringAssert.Contains(errors[1].Description, "line 2, character 5: [b] is never closed");
+        Assert.IsTrue(potion.HasErrors);
+
+        SetText(items, potion, "d", "Tastes of [color=Fire]fire[/color]\nand [b]smoke[/b]");
+
+        Assert.IsFalse(potion.HasErrors);
+        Assert.AreEqual("Tastes of [color=Fire]fire[/color]\nand [b]smoke[/b]", potion.LastGood.Description);
+    }
+
+    private static void SetText(ContentEditingTable<ItemDefinition> items, ContentRecordDocument<ItemDefinition> document, string key, string text) =>
+        items.Apply(document, new ContentInspectorEdit($"Change {key}", record => record.SetField(ContentPath.Root, SchemaOf(typeof(ItemDefinition)), key, JsonValue.Create(text)), key, ChangesShape: false));
+
+    [TestMethod]
+    public void ADescription_IsEditedOnSeveralLines_AndASummaryOnOne()
+    {
+        var schema = SchemaOf(typeof(ItemDefinition));
+
+        Assert.AreEqual(global::UIEngine.UI.Fields.FieldValueKind.MultilineText, KindOf(schema.FieldOf("d")));
+        Assert.AreEqual(global::UIEngine.UI.Fields.FieldValueKind.Text, KindOf(schema.FieldOf("su")));
+
+        static global::UIEngine.UI.Fields.FieldValueKind KindOf(ContentField field) => ContentFieldValues.For(field, field.Kind, null, [], []).Kind;
+    }
+
+    [TestMethod]
     public void AVersionOfARecord_DecodesThroughTheTable_OrSaysWhyItDoesNot()
     {
         var (_, items) = Open();

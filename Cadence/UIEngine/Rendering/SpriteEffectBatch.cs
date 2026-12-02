@@ -67,6 +67,10 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
     /// <summary>The style IFontStashRenderer.Draw gives the glyphs of the string DrawString or DrawOutlinedString is drawing.</summary>
     private SpriteDrawStyle _textStyle;
 
+    /// <summary>How far those glyphs lean, and the screen y their slant leaves in place.</summary>
+    private float _textSlant;
+    private float _textSlantBaselineY;
+
     public SpriteEffectBatch(GraphicsDevice graphicsDevice, Effect spriteEffect)
     {
         GraphicsDevice = graphicsDevice;
@@ -205,19 +209,24 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
     public void FillRectangle(Vector2 position, Vector2 size, float rotation, Vector2 normalizedOrigin, Color color, SpriteDrawStyle style) =>
         AddQuad(_whiteTexture, position, size, rotation, normalizedOrigin, SpriteEffectQuads.NormalizedSource(null, new Point(1, 1)), color, SpriteEffects.None, style);
 
+    public Vector2 SnapToWholePixel(Vector2 position) => SpriteEffectQuads.OnWholeScreenPixel(position, _drawOffset);
+
     /// <summary>Draws text starting on a whole screen pixel -- see OnWholeScreenPixel; its glyphs keep their own places within the string.</summary>
     /// <remarks>Rounded once for the string, after DrawOffset: the atlas is point sampled, so text at a fractional screen position -- inside a window placed on a half pixel -- loses a row of its ink, while rounding each glyph apart would scatter them by a pixel.</remarks>
-    public void DrawString(SpriteFontBase font, string text, Vector2 position, Color color, SpriteDrawStyle style)
+    public void DrawString(SpriteFontBase font, string text, Vector2 position, Color color, SpriteDrawStyle style, GlyphSynthesis glyphSynthesis)
     {
-        position = SpriteEffectQuads.OnWholeScreenPixel(position, _drawOffset);
+        position = SnapToWholePixel(position);
         _textStyle = style;
-        font.DrawText(this, text, position, color);
+        _textSlant = glyphSynthesis.Slant;
+        _textSlantBaselineY = position.Y + _drawOffset.Y + glyphSynthesis.BaselineY;
+        font.DrawText(this, text, position, color, characterSpacing: glyphSynthesis.CharacterSpacing);
         _textStyle = default;
+        _textSlant = 0f;
     }
 
     public void DrawOutlinedString(SpriteFontBase font, string text, Vector2 position, Color fillColor, float alphaMultiplier, SpriteDrawStyle style)
     {
-        position = SpriteEffectQuads.OnWholeScreenPixel(position, _drawOffset);
+        position = SnapToWholePixel(position);
         _textStyle = style with { OutlineOnly = true };
         font.DrawText(this, text, position, ContrastTextRenderer.OutlineColor * alphaMultiplier);
         _textStyle = style;
@@ -246,6 +255,11 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
 
         var corners = ReserveQuad(texture);
         SpriteEffectQuads.Write(corners, position + _drawOffset, size, rotation, normalizedOrigin, normalizedSource, color, effects, style.ToVertexStyle(), _vertexClip);
+        if (_textSlant != 0f)
+        {
+            SpriteEffectQuads.Slant(corners, _textSlant, _textSlantBaselineY);
+        }
+
         if (_clipRectangle is { } clip && SpriteEffectQuads.LiesOutside(corners, clip))
         {
             _quadCount--;

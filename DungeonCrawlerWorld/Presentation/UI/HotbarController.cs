@@ -100,11 +100,12 @@ public sealed class HotbarController
     /// <remarks>
     /// Rebuilt when the shown slot, whether it holds anything, or its ActivationBlocker changes, so the reason appears and
     /// clears while the popup stays open. Checking that costs a binding read and a blocker (TryGetSlotBlocker), not the
-    /// summary text -- that is built only when the popup is actually shown or rebuilt.
+    /// summary text -- that is built only when the popup is actually shown or rebuilt. An open menu hides the summary.
+    /// Giving it up here means it is shown again when the menu closes, even if a menu row's tooltip took its place.
     /// </remarks>
     private void UpdateSummary()
     {
-        var slotToShow = _mapViewState.HoverSlot ?? _mapViewState.ArmedSlot;
+        var slotToShow = _contextMenuController.IsOpen ? null : _mapViewState.HoverSlot ?? _mapViewState.ArmedSlot;
         var blocker = ActivationBlocker.None;
         var isBound = slotToShow is { } candidateSlot && _hotbarContent.TryGetSlotBlocker(candidateSlot, out blocker);
 

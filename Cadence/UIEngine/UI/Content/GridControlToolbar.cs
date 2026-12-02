@@ -1,3 +1,4 @@
+using Engine.Text;
 using Microsoft.Xna.Framework;
 
 namespace UIEngine.UI.Content;
@@ -10,9 +11,9 @@ namespace UIEngine.UI.Content;
 /// </remarks>
 public sealed class GridControlToolbar(
     ElementPoolService elementPoolService,
-    IReadOnlyList<string> sortOptionLabels,
-    IReadOnlyList<(string Label, bool DefaultOn)> toggles,
-    string searchGhostText) : IElementContent
+    IReadOnlyList<FormattedText> sortOptionLabels,
+    IReadOnlyList<(FormattedText Label, bool DefaultOn)> toggles,
+    FormattedText searchGhostText) : IElementContent
 {
     private readonly bool[] _toggleStates = [.. toggles.Select(static toggle => toggle.DefaultOn)];
 
@@ -58,7 +59,7 @@ public sealed class GridControlToolbar(
             Content = new ElementContentOptions { ContentColor = ColorPalettes.WindowPalette.PanelBackgroundColor },
         });
 
-        var toggleDefinitions = new List<(string Label, bool DefaultOn, Action<bool> OnToggled)>(toggles.Count);
+        var toggleDefinitions = new List<(FormattedText Label, bool DefaultOn, Action<bool> OnToggled)>(toggles.Count);
         for (var index = 0; index < toggles.Count; index++)
         {
             var toggleIndex = index;

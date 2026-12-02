@@ -28,7 +28,7 @@ public sealed class KeyboardControlTests
     {
         foreach (var character in text)
         {
-            textBox.HandleTextInput(character);
+            textBox.HandleTextInput(character.ToString());
         }
     }
 
@@ -85,7 +85,7 @@ public sealed class KeyboardControlTests
         PressInTextBox(textBox, Keys.LeftControl, Keys.A);
 
         Assert.AreEqual("secret word", textBox.OriginalText);
-        Assert.AreEqual("***********", textBox.DisplayText.FormattedText);
+        Assert.AreEqual("***********", textBox.TextLayout.ShownText);
         var options = textBox.BuildContextMenuOptions();
         Assert.IsFalse(options.Single(option => option.Label == "Copy").Enabled);
         Assert.IsFalse(options.Single(option => option.Label == "Cut").Enabled);
@@ -110,9 +110,9 @@ public sealed class KeyboardControlTests
         Type(textBox, "abc");
 
         PressInTextBox(textBox, Keys.PageUp);
-        textBox.HandleTextInput('x');
+        textBox.HandleTextInput("x");
         PressInTextBox(textBox, Keys.PageDown);
-        textBox.HandleTextInput('y');
+        textBox.HandleTextInput("y");
 
         Assert.AreEqual("xabcy", textBox.OriginalText);
     }
@@ -178,7 +178,7 @@ public sealed class KeyboardControlTests
     public void DropdownField_UpAndDown_ChooseWithoutOpeningTheList()
     {
         var harness = new ControlTestHarness();
-        var field = harness.AddRoot<DropdownField>(new Vector2(100, 100), new Vector2(180, 24), field => field.SetOptions(Colours, 0));
+        var field = harness.AddRoot<DropdownField>(new Vector2(100, 100), new Vector2(180, 24), field => field.SetOptions([.. Colours], 0));
         var chosen = new List<int>();
         field.SelectionChanged += chosen.Add;
         harness.Input.FocusElement(field);
@@ -197,7 +197,7 @@ public sealed class KeyboardControlTests
     public void DropdownField_HomeAndEnd_MoveTheOpenListsHighlightToItsEnds()
     {
         var harness = new ControlTestHarness();
-        var field = harness.AddRoot<DropdownField>(new Vector2(100, 100), new Vector2(180, 24), field => field.SetOptions(Colours, 1));
+        var field = harness.AddRoot<DropdownField>(new Vector2(100, 100), new Vector2(180, 24), field => field.SetOptions([.. Colours], 1));
         harness.Input.FocusElement(field);
         harness.Press(Keys.Space);
 

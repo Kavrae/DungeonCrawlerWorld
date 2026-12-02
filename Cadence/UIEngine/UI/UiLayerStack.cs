@@ -42,6 +42,8 @@ public sealed class UiLayerStack
 
     private static readonly UiLayer[] DescendingLayers = [.. Enumerable.Reverse(AscendingLayers)];
 
+    private static readonly UiLayer[] DescendingHitTestLayers = [.. DescendingLayers.Where(static layer => layer != UiLayer.Tooltip)];
+
     /// <summary>Changes whenever a root element is added, removed or raised, or a menu window opens or closes -- for a reader that keeps what it found in the layers (UiInputController's hovered element).</summary>
     public int Version { get; private set; }
 
@@ -178,6 +180,23 @@ public sealed class UiLayerStack
     /// <summary>True while any menu window is open -- a host may pause its simulation on it.</summary>
     public bool IsMenuModeActive => _menuWindows.Count > 0;
 
+    /// <summary>Whether a context menu or a dropdown list is open. A closed one can stay in its layer, hidden.</summary>
+    public bool HasOpenMenu
+    {
+        get
+        {
+            foreach (var menu in ElementsIn(UiLayer.ContextMenu))
+            {
+                if (menu.IsVisible)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     public IReadOnlyList<Element> this[UiLayer layer] => ElementsIn(layer);
 
     /// <summary>
@@ -191,15 +210,27 @@ public sealed class UiLayerStack
     /// each folder's own persistent tile/icon) are unaffected -- IsMenuModeActive is false then.
     /// An element already marked menu-mode-exempt is never promoted: exempt means reachable during
     /// menu mode without being a menu window, so it can't hold menu mode (and the simulation's
-    /// pause) open after the menu windows it opened beside have closed.
+    /// pause) open after the menu windows it opened beside have closed. Neither is anything in the
+    /// Tooltip layer, which is only to be read.
     /// </summary>
+    /// <exception cref="ArgumentException">layer is Tooltip and element breaks TooltipContentRule.</exception>
     public void Add(UiLayer layer, Element element)
     {
+        if (layer == UiLayer.Tooltip)
+        {
+            if (TooltipContentRule.FindProblem(element) is { } problem)
+            {
+                throw new ArgumentException($"A tooltip is only to be read, so this element can't be in the Tooltip layer: {problem}.", nameof(element));
+            }
+
+            element.IsInTooltipLayer = true;
+        }
+
         ElementsIn(layer).Add(element);
         _layerByElement[element] = layer;
         Version++;
 
-        if (IsMenuModeActive && !IsMenuModeExempt(element))
+        if (IsMenuModeActive && layer != UiLayer.Tooltip && !IsMenuModeExempt(element))
         {
             OpenMenuWindow(element);
         }
@@ -215,6 +246,11 @@ public sealed class UiLayerStack
         if (_layerByElement.TryGetValue(element, out var recordedLayer) && recordedLayer == layer && !ElementsIn(layer).Contains(element))
         {
             _layerByElement.Remove(element);
+        }
+
+        if (layer == UiLayer.Tooltip)
+        {
+            element.IsInTooltipLayer = false;
         }
 
         Version++;
@@ -300,6 +336,9 @@ public sealed class UiLayerStack
     /// <summary>Every declared UiLayer, bottom to top -- Draw/Update/LoadContent order.</summary>
     public static ReadOnlySpan<UiLayer> LayersAscending() => AscendingLayers;
 
-    /// <summary>Every declared UiLayer, top to bottom -- hit-test order (a higher tier always wins over a lower one, regardless of screen position, see UiInputController's own doc comment).</summary>
+    /// <summary>Every declared UiLayer, top to bottom.</summary>
     public static ReadOnlySpan<UiLayer> LayersDescending() => DescendingLayers;
+
+    /// <summary>Every UiLayer that can be hit, top to bottom: all but Tooltip. A higher tier always wins over a lower one, regardless of screen position (see UiInputController's own doc comment).</summary>
+    public static ReadOnlySpan<UiLayer> HitTestLayersDescending() => DescendingHitTestLayers;
 }

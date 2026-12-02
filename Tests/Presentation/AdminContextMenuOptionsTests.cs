@@ -22,13 +22,13 @@ public sealed class AdminContextMenuOptionsTests
         adminContextMenuOptions.AddTileOptions(options, new Vector3Int(5, 6, 0));
 
         Assert.IsTrue(options[0].IsHeader);
-        StringAssert.StartsWith(options[0].Label, "Neighborhood (0, 0)");
-        StringAssert.StartsWith(options[1].Label, "Regenerate");
+        StringAssert.StartsWith(options[0].Label.Text, "Neighborhood (0, 0)");
+        StringAssert.StartsWith(options[1].Label.Text, "Regenerate");
         Assert.IsTrue(options[2].IsHeader);
         Assert.AreEqual("Tile (5, 6)", options[2].Label);
         Assert.AreEqual("Spawn here", options[3].Label);
         Assert.IsNotEmpty(options[3].Submenu!);
-        StringAssert.StartsWith(options[4].Label, "Build stone wall");
+        StringAssert.StartsWith(options[4].Label.Text, "Build stone wall");
         Assert.AreEqual("Teleport here", options[5].Label);
         Assert.HasCount(6, options);
     }
@@ -67,7 +67,7 @@ public sealed class AdminContextMenuOptionsTests
 
         adminContextMenuOptions.AddTileOptions(options, tile);
 
-        var build = options.Single(option => option.Label.StartsWith("Build stone wall", StringComparison.Ordinal));
+        var build = options.Single(option => option.Label.Text.StartsWith("Build stone wall", StringComparison.Ordinal));
         Assert.IsFalse(build.Enabled);
         Assert.AreEqual("Build stone wall (occupied)", build.Label);
     }
@@ -80,7 +80,7 @@ public sealed class AdminContextMenuOptionsTests
 
         adminContextMenuOptions.AddEntityOptions(options, entityId: 0);
 
-        CollectionAssert.AreEqual(new[] { "Apply", "Grant loot box" }, options.Select(option => option.Label).ToArray());
+        CollectionAssert.AreEqual(new[] { "Apply", "Grant loot box" }, options.Select(option => option.Label.Text).ToArray());
         Assert.IsTrue(options.All(option => option.Submenu is { Count: > 0 }));
     }
 

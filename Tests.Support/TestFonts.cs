@@ -12,5 +12,8 @@ namespace TestSupport;
 [SerialTestResource("Fonts")]
 public static class TestFonts
 {
-    public static readonly FontService Shared = new("Fonts");
+    /// <summary>The game's own font files (GameFontFamily, which this project can't reference; GameFontFamilyTests holds the two equal).</summary>
+    public static readonly FontFamilyFiles Files = new("DroidSans.ttf", ["DroidSansJapanese.ttf", "Symbola-Emoji.ttf"]) { Bold = "droid-sans.bold.ttf" };
+
+    public static readonly FontService Shared = new("Fonts", Files);
 }

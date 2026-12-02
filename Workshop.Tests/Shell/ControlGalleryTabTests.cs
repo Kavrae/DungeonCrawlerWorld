@@ -27,19 +27,21 @@ public sealed class ControlGalleryTabTests
     {
         private MouseState _mouse;
 
-        public Harness()
+        /// <param name="tabHeight">How tall the gallery's tab is: less, with the Workshop's bottom panel open.</param>
+        public Harness(int tabHeight = 870)
         {
             var render = new UiRenderService();
             var pool = new ElementPoolService();
             var sprites = new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, "SpriteManifest.json")));
-            var uiEngine = new UiEngineContext(SharedFonts, null!, null!, render, sprites, pool);
+            var uiEngine = new UiEngineContext(SharedFonts, TestTextColors.Empty, null!, null!, render, sprites, pool);
             Layers = new UiLayerStack();
             var dropdowns = new DropdownController(pool, render) { ScreenBoundsOverrideForTests = new Rectangle(0, 0, (int)ScreenSize.X, (int)ScreenSize.Y) };
             var contextMenus = new ContextMenuController(dropdowns);
             uiEngine.RegisterFrameworkElementFactories(contextMenus);
             dropdowns.Initialize(Layers);
             pool.RegisterFactory(() => new WorkshopBottomPanel(uiEngine.ElementServices));
-            Input = new UiInputController(Layers, ScreenSize, new PointerState(), [], [], dropdowns) { StartTextInput = static () => { }, StopTextInput = static () => { } };
+            var pointerState = new PointerState();
+            Input = new UiInputController(Layers, ScreenSize, pointerState, [], [], dropdowns) { StartTextInput = static () => { }, StopTextInput = static () => { } };
 
             var navigator = new TabNavigator([Tab], _ => { }, Status);
             var bottomPanel = pool.CreateElement<WorkshopBottomPanel>(null, new ElementOptions
@@ -50,7 +52,7 @@ public sealed class ControlGalleryTabTests
             bottomPanel.Configure(navigator, contextMenus);
             bottomPanel.Initialize();
 
-            Tab.Open(new WorkshopTabContext(uiEngine, Layers, contextMenus, Status, Input, navigator, bottomPanel), new Rectangle(0, 30, (int)ScreenSize.X, (int)ScreenSize.Y - 30));
+            Tab.Open(new WorkshopTabContext(uiEngine, Layers, contextMenus, Status, Input, navigator, bottomPanel, pointerState), new Rectangle(0, 30, (int)ScreenSize.X, tabHeight));
             Frame();
         }
 
@@ -76,21 +78,42 @@ public sealed class ControlGalleryTabTests
             }
         }
 
-        public void Click(Point position)
+        public void Hover(Point position)
         {
             _mouse = new MouseState(position.X, position.Y, 0, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
             Frame();
+        }
+
+        public void Press(params Keys[] keys)
+        {
+            Input.Update(new KeyboardState(keys), _mouse);
+            Frame();
+        }
+
+        public void Click(Point position)
+        {
+            Hover(position);
             _mouse = new MouseState(position.X, position.Y, 0, ButtonState.Pressed, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
             Frame();
             _mouse = new MouseState(position.X, position.Y, 0, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
             Frame();
         }
 
-        /// <summary>The control in the row captioned caption.</summary>
+        /// <summary>The gallery's tab stops, in the order Tab walks them.</summary>
+        public List<Element> TabStops()
+        {
+            var tabStops = new List<Element>();
+            Gallery.CollectTabStops(tabStops);
+            return tabStops;
+        }
+
+        /// <summary>The control in the row captioned caption, scrolled into view.</summary>
         public Element ControlCaptioned(string caption)
         {
             var captionLabel = Gallery.ChildElements.OfType<Label>().Single(label => label.Text == caption);
-            return Gallery.ChildElements.First(element => element is not Label && element.Rectangle.Top == captionLabel.Rectangle.Top);
+            var control = Gallery.ChildElements.First(element => element is not Label && element.Rectangle.Top == captionLabel.Rectangle.Top);
+            control.BringIntoView();
+            return control;
         }
     }
 
@@ -101,8 +124,107 @@ public sealed class ControlGalleryTabTests
 
         var headingCount = harness.Gallery.ChildElements.OfType<TextDivider>().Count();
 
-        Assert.AreEqual(7, headingCount, "six group headings and the Text divider row");
+        Assert.AreEqual(10, headingCount, "eight group headings, the Text divider row and the Styled divider row");
     }
+
+    /// <summary>The pointer on the cut label finds it, through the real input, with its whole text as its tooltip -- whether or not the gallery was laid out again after the label was added, which is when its scrollbar appears.</summary>
+    [TestMethod]
+    [DataRow(870)]
+    [DataRow(600)]
+    [DataRow(400)]
+    public void CutShort_Hovered_HasItsWholeTextAsItsTooltip(int tabHeight)
+    {
+        var harness = new Harness(tabHeight);
+        var caption = harness.Gallery.ChildElements.OfType<Label>().Single(label => label.Text == "Cut short");
+        var cutLabel = harness.Gallery.ChildElements.OfType<Label>().Single(label => label != caption && label.Rectangle.Top == caption.Rectangle.Top);
+        cutLabel.BringIntoView();
+
+        harness.Hover(cutLabel.Rectangle.Center);
+
+        Assert.IsTrue(cutLabel.IsCut);
+        Assert.IsTrue(cutLabel.IsPointerOver);
+        Assert.AreEqual(cutLabel.FormattedText, cutLabel.TooltipText);
+    }
+
+    /// <summary>A mistake in markup is shown as written, so the gallery's own text must show no tag but in the row that means to.</summary>
+    [TestMethod]
+    public void FormattedText_ShowsNoTagsButWhereItMeansTo()
+    {
+        var harness = new Harness();
+
+        var textsShowingTags = DescendantsOf(harness.Gallery)
+            .Select(element => element switch
+            {
+                Label label => label.Text,
+                TextWindow textWindow => textWindow.OriginalText,
+                _ => string.Empty,
+            })
+            .Where(text => text.Contains("[/", StringComparison.Ordinal))
+            .ToArray();
+
+        CollectionAssert.AreEqual(new[] { "[b]A string is never read as markup[/b]" }, textsShowingTags);
+    }
+
+    [TestMethod]
+    public void StyledTextBoxes_ShowTheirFormatting_WithinTheirRows()
+    {
+        var harness = new Harness();
+
+        foreach (var caption in new[] { "Styled text box", "Styled, too long", "Styled multiline", "Styled read-only" })
+        {
+            Assert.IsTrue(((TextBox)harness.ControlCaptioned(caption)).FormattedText.HasFormatting, caption);
+        }
+
+        var multiline = harness.ControlCaptioned("Styled multiline");
+        var below = harness.ControlCaptioned("Styled read-only");
+        Assert.IsLessThanOrEqualTo(below.Rectangle.Top, multiline.Rectangle.Bottom, "The multiline box fits above the row below it.");
+    }
+
+    /// <summary>Each popup is opened by the button in its row, through the real input.</summary>
+    [TestMethod]
+    public void StyledTitleAndRows_Clicked_ShowsThenHidesATooltipWithATitle()
+    {
+        var harness = new Harness();
+        var button = harness.ControlCaptioned("Styled title and rows");
+        var tooltip = harness.Layers[UiLayer.Tooltip].OfType<Tooltip>().Single();
+
+        harness.Click(button.Rectangle.Center);
+
+        Assert.IsTrue(tooltip.IsVisible);
+        Assert.IsTrue(tooltip.TitleText.HasFormatting);
+        Assert.IsTrue(tooltip.FormattedText.HasFormatting);
+
+        harness.Click(button.Rectangle.Center);
+
+        Assert.IsFalse(tooltip.IsVisible);
+    }
+
+    [TestMethod]
+    public void StyledDialog_Clicked_OpensADialogWithAFormattedTitle()
+    {
+        var harness = new Harness();
+
+        harness.Click(harness.ControlCaptioned("Styled dialog").Rectangle.Center);
+
+        var dialog = harness.Layers[UiLayer.DynamicHud].OfType<ModalDialog>().Single();
+        Assert.AreEqual("Disable Fireball?", dialog.TitleText.Text);
+        Assert.IsTrue(dialog.TitleText.HasFormatting);
+    }
+
+    [TestMethod]
+    public void Close_TakesItsPopupsAwayToo()
+    {
+        var harness = new Harness();
+
+        harness.Tab.Close();
+
+        Assert.IsFalse(harness.Layers[UiLayer.Base].OfType<Window>().Any(window => window.TitleText == ControlGalleryTab.TabTitle));
+        Assert.IsFalse(harness.Layers[UiLayer.Tooltip].OfType<Tooltip>().Any());
+        Assert.IsFalse(harness.Layers[UiLayer.User].Any());
+    }
+
+    private static IEnumerable<Element> DescendantsOf(Element element) =>
+        element.ChildElements.SelectMany(child => DescendantsOf(child).Prepend(child));
 
     [TestMethod]
     [DataRow("Button", "Button: pressed", DisplayName = "Button_Click_ShowsOnTheStatusLine")]
@@ -114,6 +236,99 @@ public sealed class ControlGalleryTabTests
         harness.Click(harness.ControlCaptioned(caption).Rectangle.Center);
 
         CollectionAssert.Contains(harness.Status.Messages, expectedMessage);
+    }
+
+    /// <summary>Every tab stop that a click focuses is clicked in turn: Tab goes to the next one, and Shift+Tab twice from there to the one before.</summary>
+    [TestMethod]
+    public void Tab_FromAClickedControl_GoesToTheNextOne_AndShiftTabToTheOneBefore()
+    {
+        var harness = new Harness();
+        var tabStops = harness.TabStops();
+        var clickedCount = 0;
+
+        for (var index = 0; index < tabStops.Count; index++)
+        {
+            var clicked = tabStops[index];
+            if (clicked is Button || !clicked.CanUserFocus)
+            {
+                continue;
+            }
+
+            clicked.BringIntoView();
+            harness.Click(clicked.Rectangle.Center);
+            Assert.AreSame(clicked, harness.Input.FocusedElement, $"Control {index}, a {clicked.GetType().Name}, is focused by a click.");
+            clickedCount++;
+
+            harness.Press(Keys.Tab);
+            Assert.AreSame(tabStops[(index + 1) % tabStops.Count], harness.Input.FocusedElement, $"Tab from control {index}, a {clicked.GetType().Name}.");
+
+            harness.Press(Keys.Tab, Keys.LeftShift);
+            harness.Press(Keys.Tab, Keys.LeftShift);
+            Assert.AreSame(tabStops[(index - 1 + tabStops.Count) % tabStops.Count], harness.Input.FocusedElement, $"Shift+Tab from control {index}, a {clicked.GetType().Name}.");
+        }
+
+        Assert.IsGreaterThan(20, clickedCount);
+        CollectionAssert.AreEqual(tabStops, harness.TabStops(), "Clicking never changes the order Tab walks.");
+    }
+
+    [TestMethod]
+    public void Tab_Repeated_ReachesEveryControlInOrder_AndWraps()
+    {
+        var harness = new Harness();
+        var tabStops = harness.TabStops();
+        harness.Input.FocusElement(tabStops[0]);
+
+        foreach (var expected in tabStops.Skip(1).Append(tabStops[0]))
+        {
+            harness.Press(Keys.Tab);
+            Assert.AreSame(expected, harness.Input.FocusedElement);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("Read-only text box")]
+    [DataRow("Styled read-only")]
+    [DataRow("List view")]
+    public void Tab_FromAControlItDoesNotStopAt_GoesToItsNeighbours(string caption)
+    {
+        var harness = new Harness();
+        var control = harness.ControlCaptioned(caption);
+        var elements = DescendantsOf(harness.Gallery).ToList();
+        var position = elements.IndexOf(control);
+        var before = elements.Take(position).Last(element => element.IsTabStop);
+        var after = elements.Skip(position).First(element => element.IsTabStop);
+        Assert.IsFalse(control.IsTabStop);
+
+        harness.Click(control.Rectangle.Center);
+        Assert.AreSame(control, harness.Input.FocusedElement);
+        harness.Press(Keys.Tab);
+        Assert.AreSame(after, harness.Input.FocusedElement);
+
+        control.BringIntoView();
+        harness.Click(control.Rectangle.Center);
+        harness.Press(Keys.Tab, Keys.LeftShift);
+        Assert.AreSame(before, harness.Input.FocusedElement);
+    }
+
+    [TestMethod]
+    public void Tab_WithNothingFocused_GoesToTheFirstControl_NotACaption()
+    {
+        var harness = new Harness();
+
+        harness.Press(Keys.Tab);
+
+        Assert.AreSame(harness.TabStops()[0], harness.Input.FocusedElement);
+    }
+
+    [TestMethod]
+    public void ToggleInAToggleList_Click_FocusesIt()
+    {
+        var harness = new Harness();
+        var toggle = harness.ControlCaptioned("Toggle list").ChildElements.OfType<Toggle>().ElementAt(1);
+
+        harness.Click(toggle.Rectangle.Center);
+
+        Assert.AreSame(toggle, harness.Input.FocusedElement);
     }
 
     [TestMethod]

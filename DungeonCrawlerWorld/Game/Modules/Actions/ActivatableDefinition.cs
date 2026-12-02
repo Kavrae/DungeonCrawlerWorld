@@ -13,6 +13,8 @@ namespace Game.Modules.Actions;
 /// Summary is a short, concrete statement of exact effect meant to be read at a glance in a small
 /// window (see HotbarContent.TryGetSlotSummary); Description is longer flavor/detail text for
 /// future, larger text boxes elsewhere -- deliberately separate fields, not one reused for both.
+/// Both are markup: what shows one calls FormattedText.Parse, and code that puts a name in one
+/// escapes it (FormattedText.EscapeMarkup). Name is plain text.
 /// Effects lives here (not on IActionActivator) so a future passive, on-equip, or condition-
 /// triggered effect can reuse the same list/vocabulary without needing to fake a Targeting/Timing
 /// it doesn't have just to qualify as an activator.

@@ -197,7 +197,7 @@ public abstract class ContainerInventoryWindow(
         {
             var line = CreateTextLine(new Vector2(textX, textHeight), new Vector2(textWidth, TextLineHeight), text);
             AddChild(line);
-            var lineHeight = TextLineHeight + (line.DisplayText.LineCount - 1) * line.ContentFont.LineHeight;
+            var lineHeight = TextLineHeight + (line.TextLayout.LineCount - 1) * line.ContentFont.LineHeight;
             textLines.Add((line, lineHeight));
             textHeight += lineHeight;
         }

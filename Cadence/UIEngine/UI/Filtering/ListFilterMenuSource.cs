@@ -1,3 +1,5 @@
+using Engine.Text;
+
 namespace UIEngine.UI.Filtering;
 
 /// <summary>A filter's menu over a host's items: each choice counted over itemsToFilter, the items whatever else narrows the list (a search) has left.</summary>
@@ -6,11 +8,11 @@ public sealed class ListFilterMenuSource<TItem>(ListFilter<TItem> filter, Func<I
 {
     public ListFilterSelection Selection => filter.Selection;
 
-    public string ChoiceLabel(int choiceIndex) => filter.Choices[choiceIndex].Label;
+    public FormattedText ChoiceLabel(int choiceIndex) => filter.Choices[choiceIndex].Label;
 
     public GlyphIcon? ChoiceIcon(int choiceIndex) => filter.Choices[choiceIndex].Icon;
 
-    public string? ChoiceTooltip(int choiceIndex) => filter.Choices[choiceIndex].TooltipText;
+    public FormattedText? ChoiceTooltip(int choiceIndex) => filter.Choices[choiceIndex].TooltipText;
 
     public IReadOnlyList<ListFilterMenuRow> MenuRows()
     {

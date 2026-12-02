@@ -127,9 +127,10 @@ internal sealed class ControlTestHarness
         Frame();
     }
 
-    public void Press(Keys key)
+    /// <summary>Presses keys together for a frame, then releases them.</summary>
+    public void Press(params Keys[] keys)
     {
-        _keyboard = new KeyboardState(key);
+        _keyboard = new KeyboardState(keys);
         Frame();
         _keyboard = new KeyboardState();
         Frame();

@@ -1,3 +1,4 @@
+using Engine.Text;
 using Microsoft.Xna.Framework;
 using UIEngine.UI.Chrome;
 
@@ -10,16 +11,20 @@ namespace UIEngine.UI;
 /// class does no polling or delay-gating of its own) -- the only thing this adds is an ownership
 /// check on Hide, so one consumer's routine "nothing hovered" Hide() never hides what another is showing.
 /// </summary>
+/// <remarks>Tooltips are drawn over menus, so while a menu is open only one for something in it is visible. Any other is kept as its owner last showed it, and is visible again once the menu closes.</remarks>
 public sealed class TooltipController
 {
     private Tooltip _tooltip = null!;
+    private UiLayerStack _layers = null!;
     private PopupOwnership _ownership;
+    private bool _isForOpenMenu;
 
     /// <summary>Stands in for the graphics device's viewport, which a headless test has none of -- the same seam as ContextMenuController.ScreenBoundsOverrideForTests.</summary>
     internal Rectangle? ScreenBoundsOverrideForTests { get; set; }
 
     public void Initialize(ElementPoolService elementPoolService, UiLayerStack layers)
     {
+        _layers = layers;
         _tooltip = elementPoolService.CreateElement<Tooltip>(null, new ElementOptions
         {
             Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, MaximumSize = PopupChrome.HoverPopupMaximumSize, DisplayMode = ElementDisplayMode.WrapContent, IsVisible = false },
@@ -38,12 +43,25 @@ public sealed class TooltipController
     /// "whatever it was already set to" default would silently leak one consumer's sizing into
     /// another's call.
     /// </summary>
-    public void Show(object owner, Rectangle target, PopupAnchor anchor, Vector2 gap, Vector2 maximumSize, string bodyText, string? titleText = null, IReadOnlyList<TooltipRow>? rows = null, bool useFixedWidth = false)
+    /// <param name="isForOpenMenu">Whether it describes something in the open menu, the only kind visible while one is open.</param>
+    public void Show(object owner, Rectangle target, PopupAnchor anchor, Vector2 gap, Vector2 maximumSize, FormattedText bodyText, FormattedText? titleText = null, IReadOnlyList<TooltipRow>? rows = null, bool useFixedWidth = false, bool isForOpenMenu = false)
     {
         _ownership.Take(owner);
+        _isForOpenMenu = isForOpenMenu;
         _tooltip.SetMaximumSize(maximumSize);
         _tooltip.UseFixedWidth = useFixedWidth;
-        _tooltip.ShowNear(target, anchor, gap, bodyText, titleText, rows, ScreenBoundsOverrideForTests);
+        _tooltip.PlaceNear(target, anchor, gap, bodyText, titleText, rows, ScreenBoundsOverrideForTests);
+        UpdateVisibility();
+    }
+
+    /// <summary>Hides what is being shown while a menu it isn't for is open, and shows it again once none is.</summary>
+    /// <remarks>UiInputController calls it every update, since an owner may call Show only when its content changes.</remarks>
+    internal void UpdateVisibility()
+    {
+        if (_ownership.IsHeld)
+        {
+            _tooltip.IsVisible = _isForOpenMenu || !_layers.HasOpenMenu;
+        }
     }
 
     /// <summary>

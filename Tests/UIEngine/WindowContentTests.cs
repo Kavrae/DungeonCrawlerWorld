@@ -34,7 +34,7 @@ public sealed class WindowContentTests
             return true;
         }
         public void HandleHotkeys(KeyboardState keyboardState, KeyboardState previousKeyboardState) => HandleHotkeysCount++;
-        public void HandleTextInput(char character) => TypedCharacters.Add(character);
+        public void HandleTextInput(string text) => TypedCharacters.AddRange(text);
     }
 
     private static ElementPoolService CreateWindowService() => TestElementPoolServiceFactory.Create(TestFonts.Shared);
@@ -138,7 +138,7 @@ public sealed class WindowContentTests
         window.SetContent(content);
         window.Initialize();
 
-        window.HandleTextInput('a');
+        window.HandleTextInput("a");
 
         CollectionAssert.AreEqual(new[] { 'a' }, content.TypedCharacters);
     }
@@ -150,7 +150,7 @@ public sealed class WindowContentTests
         var window = windowService.CreateElement<Window>(null, new ElementOptions());
         window.Initialize();
 
-        window.HandleTextInput('a');
+        window.HandleTextInput("a");
     }
 
     [TestMethod]

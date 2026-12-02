@@ -1,6 +1,7 @@
 using Engine.Utilities;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
+using System.Text;
 using UIEngine.Geometry;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
@@ -10,9 +11,9 @@ namespace UIEngine.Input;
 /// <summary>
 /// Translates raw keyboard/mouse state into the app's UI-level interactions. Elements live in
 /// UiLayer tiers (see its own doc comment for what each one holds); a higher tier always wins
-/// hit-testing over a lower one, regardless of screen position -- User (drag feedback) is
-/// deliberately excluded from that priority mattering in practice, since nothing placed there
-/// today is itself interactive.
+/// hit-testing over a lower one, regardless of screen position -- except Tooltip, the topmost,
+/// which is never hit, so the pointer reaches whatever a tooltip covers. User (drag feedback)
+/// holds nothing interactive today, so its priority doesn't matter in practice.
 /// </summary>
 public sealed class UiInputController
 {
@@ -172,6 +173,9 @@ public sealed class UiInputController
     /// ones tests construct -- only ever sees characters typed while it itself is subscribed.
     /// </summary>
     private readonly List<char> _pendingTextInput = [];
+
+    /// <summary>Whether _pendingTextInput starts with a surrogate pair's first half kept from the last update; see TakeTypedText.</summary>
+    private bool _isFirstHalfWaiting;
 
     /// <summary>
     /// Wraps TextInputEXT.StartTextInput/StopTextInput (see SetFocus) -- swappable in tests,
@@ -433,6 +437,7 @@ public sealed class UiInputController
         UpdateCursor();
         UpdateElementTooltip(mouseState);
         NotifyInputHandlersOfPointer();
+        _tooltipController?.UpdateVisibility();
 
         if (_contentDrag is { } contentDrag)
         {
@@ -507,11 +512,11 @@ public sealed class UiInputController
         focused.HandleHotkeys(keyboardState, _previousKeyboardState);
     }
 
-    /// <summary>Whether element -- via its root ancestor, the granularity UiLayerStack's own menu-window/exempt registries track -- is part of what's currently interactive while menu mode is active: an open menu window, a menu-mode-exempt element, or already in the always-reachable Tooltip/User tier. Shared by TryHitTestInteraction (mouse) and RouteHotkeysToFocusedElement (keyboard) so the two can't drift out of sync about what "reachable during menu mode" means.</summary>
+    /// <summary>Whether element -- via its root ancestor, the granularity UiLayerStack's own menu-window/exempt registries track -- is part of what's currently interactive while menu mode is active: an open menu window, a menu-mode-exempt element, or already in the always-reachable User tier. Shared by TryHitTestInteraction (mouse) and RouteHotkeysToFocusedElement (keyboard) so the two can't drift out of sync about what "reachable during menu mode" means.</summary>
     private bool IsReachableDuringMenuMode(Element element)
     {
         var root = element.RootElement;
-        return _layers.IsMenuWindow(root) || _layers.IsMenuModeExempt(root) || _layers.LayerOf(root) is UiLayer.Tooltip or UiLayer.User;
+        return _layers.IsMenuWindow(root) || _layers.IsMenuModeExempt(root) || _layers.LayerOf(root) == UiLayer.User;
     }
 
     /// <summary>Tab itself must stay unconditional -- it's how focus moves in the first place, so it can never be gated behind already holding focus.</summary>
@@ -867,7 +872,8 @@ public sealed class UiInputController
         }
 
         var cursor = new Rectangle(_tooltipCursorPosition.X, _tooltipCursorPosition.Y, 0, (int)PopupChrome.CursorHeight);
-        _tooltipController.Show(this, cursor, PopupAnchor.SouthEast, PopupChrome.ElementTooltipGap, PopupChrome.HoverPopupMaximumSize, tooltipText);
+        var isInMenu = _layers.LayerOf(_tooltipHoveredElement.RootElement) == UiLayer.ContextMenu;
+        _tooltipController.Show(this, cursor, PopupAnchor.SouthEast, PopupChrome.ElementTooltipGap, PopupChrome.HoverPopupMaximumSize, tooltipText, isForOpenMenu: isInMenu);
     }
 
     /// <summary>Whose tooltip the pointer over interaction shows: inside a pressable control, the deepest element from what was hit up to the control that has one, else the control; a title button itself; otherwise what was hit.</summary>
@@ -1348,16 +1354,13 @@ public sealed class UiInputController
     private static Element? FindScrollableAncestor(Element element) =>
         element.FirstSelfOrAncestor(false, static (candidate, _) => candidate.CanUserScrollVertical || candidate.CanUserScrollHorizontal);
 
-    /// <summary>Tooltip/User both sit structurally above DynamicHud, where every menu window lives today -- see the menu-mode branch of TryHitTestInteraction for why hit-testing still reaches them while menu mode is active. Dropdown is deliberately not in this array -- see TryHitTestInteraction's own doc comment for why it needs checking even earlier than this.</summary>
-    private static readonly UiLayer[] LayersAboveMenuMode = [UiLayer.User, UiLayer.Tooltip];
-
-    /// <summary>User tier first, then DynamicHUD, then StaticHUD, then Base -- a higher tier can never lose to a lower one. Each tier topmost (last-raised) first. User is checked first purely for consistency (see the class's own doc comment) -- nothing placed there today is ever actually hit, since DragGhostContent's host window has no clickable content.</summary>
+    /// <summary>ContextMenu tier first, then User, then DynamicHUD, then StaticHUD, then Base -- a higher tier can never lose to a lower one. Each tier topmost (last-raised) first. Nothing in User is ever actually hit today, since a drag ghost has no clickable content.</summary>
     private ElementInteraction TryHitTestInteraction(Point position)
     {
         if (_layers.IsMenuModeActive)
         {
-            // Dropdown is checked before even IsMenuWindow -- it's always the true topmost
-            // tier (see UiLayer.ContextMenu's own doc comment), but a menu opened from something
+            // Dropdown is checked before even IsMenuWindow -- it's always the topmost tier
+            // that can be hit (see UiLayer.ContextMenu's own doc comment), but a menu opened from something
             // inside a menu window (a search box) commonly renders
             // overlapping that same menu window's own bounds. TryHitTestWhere(IsMenuWindow) below
             // would otherwise resolve a click there to the menu window's own content underneath,
@@ -1374,13 +1377,10 @@ public sealed class UiInputController
                 return menuInteraction;
             }
 
-            foreach (var layer in LayersAboveMenuMode)
+            var userInteraction = TryHitTestInList(_layers[UiLayer.User], position);
+            if (userInteraction.Element is not null)
             {
-                var interaction = TryHitTestInList(_layers[layer], position);
-                if (interaction.Element is not null)
-                {
-                    return interaction;
-                }
+                return userInteraction;
             }
 
             return TryHitTestWhere(position, _isMenuModeExempt);
@@ -1389,7 +1389,7 @@ public sealed class UiInputController
         return TryHitTestEveryLayer(position);
     }
 
-    /// <summary>The topmost element at position in any layer, whatever menu mode allows.</summary>
+    /// <summary>The topmost element at position in any layer that can be hit, whatever menu mode allows.</summary>
     private ElementInteraction TryHitTestEveryLayer(Point position) => TryHitTestWhere(position, predicate: null);
 
     /// <summary>What a content drag at position would land on: the hovered element, or -- where menu mode leaves nothing hovered -- whatever is drawn there.</summary>
@@ -1397,10 +1397,10 @@ public sealed class UiInputController
     private Element? DropElementAt(Element? hoveredElement, Point position) =>
         hoveredElement ?? (_layers.IsMenuModeActive ? TryHitTestEveryLayer(position).Element : null);
 
-    /// <summary>Hit-tests every layer descending, topmost-drawn-first within each, but only elements matching predicate -- a non-matching sibling sharing the same layer (a folder icon beside the popup it opened, both DynamicHud) is skipped entirely, never even hit-tested into its own children. Shared by TryHitTestInteraction's two menu-mode cases: UiLayerStack.IsMenuWindow (the open menu-window set) and UiLayerStack.IsMenuModeExempt (everything opted out of menu mode's blocking without itself being a menu window).</summary>
+    /// <summary>Hit-tests every layer but Tooltip descending, topmost-drawn-first within each, but only elements matching predicate -- a non-matching sibling sharing the same layer (a folder icon beside the popup it opened, both DynamicHud) is skipped entirely, never even hit-tested into its own children. Shared by TryHitTestInteraction's two menu-mode cases: UiLayerStack.IsMenuWindow (the open menu-window set) and UiLayerStack.IsMenuModeExempt (everything opted out of menu mode's blocking without itself being a menu window).</summary>
     private ElementInteraction TryHitTestWhere(Point position, Func<Element, bool>? predicate)
     {
-        foreach (var layer in UiLayerStack.LayersDescending())
+        foreach (var layer in UiLayerStack.HitTestLayersDescending())
         {
             var interaction = TryHitTestInList(_layers[layer], position, predicate);
             if (interaction.Element is not null)
@@ -1432,32 +1432,18 @@ public sealed class UiInputController
         return ElementInteraction.NotHit;
     }
 
-    /// <summary>Raises the nearest window holding element within its parent's children, and element's root within its layer; marks that root the active window.</summary>
-    /// <remarks>
-    /// Only a window is raised, never what was hit inside it: a control's content is composed in order (a button's icon
-    /// under its key label), so raising a hit child would draw it over what was meant to cover it. Runs on every click
-    /// that hits anything at all, whether or not SetFocus goes on to change keyboard focus.
-    /// </remarks>
+    /// <summary>Raises each element from element up that the user can move or resize (Element.RaiseToFront) within its parent's children, and element's root within its layer; marks that root the active window.</summary>
+    /// <remarks>Runs on every click that hits anything at all, whether or not SetFocus goes on to change keyboard focus.</remarks>
     private void RaiseToFront(Element element)
     {
-        NearestWindowOf(element)?.RaiseToFront();
+        for (Element? candidate = element; candidate is not null; candidate = candidate.ParentElement)
+        {
+            candidate.RaiseToFront();
+        }
 
         var rootAncestor = element.RootElement;
         _layers.RaiseToFront(rootAncestor);
         SetActiveWindow(rootAncestor);
-    }
-
-    private static Window? NearestWindowOf(Element element)
-    {
-        for (Element? candidate = element; candidate is not null; candidate = candidate.ParentElement)
-        {
-            if (candidate is Window window)
-            {
-                return window;
-            }
-        }
-
-        return null;
     }
 
     /// <summary>
@@ -1509,7 +1495,8 @@ public sealed class UiInputController
     /// <remarks>
     /// Redirects into newElement.NextFocusableDescendant(null) first, if it has any focusable
     /// (CanUserFocus) children -- a container with a focusable child is never itself the
-    /// terminal focus target, its first focusable child is. For every element without a
+    /// terminal focus target, its first focusable child is. A control (a tab stop) is not a
+    /// container, whatever it is composed of: focusing one focuses the control itself. For every element without a
     /// focusable child (every plain window/tile, which all explicitly opt out via
     /// CanUserFocus = false) this resolves to newElement itself, unchanged. Falls back to
     /// _defaultFocusElement when that still leaves no target at all (newElement itself null, e.g.
@@ -1517,7 +1504,9 @@ public sealed class UiInputController
     /// </remarks>
     private void SetFocus(Element? newElement)
     {
-        var target = newElement?.NextFocusableDescendant(null) ?? newElement ?? _defaultFocusElement;
+        var target = newElement is { IsTabStop: true }
+            ? newElement
+            : newElement?.NextFocusableDescendant(null) ?? newElement ?? _defaultFocusElement;
 
         if (_focusedElement == target && !IsFocusedElementPooledSince())
         {
@@ -1731,17 +1720,17 @@ public sealed class UiInputController
         SetFocus(focusableElements[nextIndex]);
     }
 
-    /// <summary>From a focused tab stop (Element.IsTabStop), moves focus to the next (direction 1) or previous (-1) one in the same root window, in tree order, wrapping, and brings it into view; false when focus isn't on a tab stop or its window has no other.</summary>
-    /// <remarks>Only from a tab stop, so Tab from the map or a plain window still cycles windows, and never lands in a form the player wasn't in.</remarks>
+    /// <summary>From a focused control Tab can start from (Element.IsTabStart), moves focus to the next (direction 1) or previous (-1) tab stop in the same root window, in tree order, wrapping, and brings it into view; false when focus isn't on such a control or its window has no other tab stop.</summary>
+    /// <remarks>Only from a control, so Tab from the map or a plain window still cycles windows, and never lands in a form the player wasn't in.</remarks>
     private bool TryCycleTabStops(int direction)
     {
-        if (_focusedElement is not { IsTabStop: true } focused)
+        if (_focusedElement is not { IsTabStart: true } focused)
         {
             return false;
         }
 
         var tabStops = new List<Element>();
-        focused.RootElement.CollectTabStops(tabStops);
+        focused.RootElement.CollectTabStops(tabStops, start: focused);
         var index = tabStops.IndexOf(focused);
         if (tabStops.Count < 2 || index < 0)
         {
@@ -1807,16 +1796,52 @@ public sealed class UiInputController
     /// subscription) to whichever element holds focus. A separate buffer-then-drain step,
     /// unlike RouteKeyPressesToFocusedElement's direct poll of KeyboardState, because
     /// TextInputEXT.TextInput is an event, not a per-frame state snapshot -- characters can
-    /// arrive between Update calls and need to be collected rather than read live.
+    /// arrive between Update calls and need to be collected rather than read live. They go on
+    /// as one text: the event raises each half of an emoji's surrogate pair on its own, and a
+    /// font can't measure half of one.
     /// </summary>
     private void RouteTextInputToFocusedElement()
     {
-        foreach (var character in _pendingTextInput)
+        if (_pendingTextInput.Count == 0)
         {
-            _focusedElement?.HandleTextInput(character);
+            return;
         }
 
+        var typedText = TakeTypedText();
+        if (typedText.Length > 0)
+        {
+            _focusedElement?.HandleTextInput(typedText);
+        }
+    }
+
+    /// <summary>Takes the pending text. A surrogate pair's first half at its end waits for one more update, in case its second arrives by then; any other half is dropped.</summary>
+    private string TakeTypedText()
+    {
+        var typedText = new StringBuilder(_pendingTextInput.Count);
+        for (var index = 0; index < _pendingTextInput.Count; index++)
+        {
+            var character = _pendingTextInput[index];
+            if (!char.IsSurrogate(character))
+            {
+                typedText.Append(character);
+            }
+            else if (index + 1 < _pendingTextInput.Count && char.IsSurrogatePair(character, _pendingTextInput[index + 1]))
+            {
+                typedText.Append(character).Append(_pendingTextInput[index + 1]);
+                index++;
+            }
+        }
+
+        var lastCharacter = _pendingTextInput[^1];
+        var hasLastCharacterWaited = _isFirstHalfWaiting && _pendingTextInput.Count == 1;
         _pendingTextInput.Clear();
+        _isFirstHalfWaiting = char.IsHighSurrogate(lastCharacter) && !hasLastCharacterWaited;
+        if (_isFirstHalfWaiting)
+        {
+            _pendingTextInput.Add(lastCharacter);
+        }
+
+        return typedText.ToString();
     }
 
     /// <summary>

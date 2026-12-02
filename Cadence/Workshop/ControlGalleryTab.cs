@@ -1,3 +1,4 @@
+using Engine.Text;
 using Microsoft.Xna.Framework;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
@@ -13,7 +14,7 @@ namespace Workshop;
 /// editable control is light (WindowPalette.EditableControlBackground) under WindowPalette.BodyTextColor. Every caption is one width
 /// and every one-line control one row tall; a taller control is a whole number of rows.
 /// </remarks>
-public sealed class ControlGalleryTab : IIdeTab
+public sealed partial class ControlGalleryTab : IIdeTab
 {
     public const string TabTitle = "Controls";
 
@@ -29,6 +30,17 @@ public sealed class ControlGalleryTab : IIdeTab
     private const float GroupHeadingGap = 14f;
     private const int FractionBarMaximum = 20;
     private const char PasswordMaskCharacter = '*';
+
+    private static readonly int[] FormattedTextFontSizes = [12, 14, 18];
+    private static readonly Vector2 FormattedTextDialogBodySize = new(320, 150);
+
+    private static readonly FormattedText EveryStyle = FormattedText.Parse(
+        "Plain [b]bold[/b] [i]italic[/i] [b][i]both[/i][/b] [u]under[b]line[/b][/u] [s]struck[/s] [color=#FFB040]orange [u]half[/u][/color]");
+
+    private static readonly FormattedText WrappedText = FormattedText.Parse(
+        "Deals [b]12[/b] [color=#C03000]fire[/color] damage, then [i]burns everything it touches for [b]3 seconds[/b][/i], " +
+        "which [u]wraps in the middle of a style[/u] and keeps [s]going[/s].\n[b][i]A new line[/i][/b] with un[b]believ[/b]able, " +
+        "[color=#0060C0][u]incomprehensibilities[/u][/color] and plain words to finish.");
 
     private static readonly string[] Shapes = ["Single", "Line", "Cone", "Circle", "Square"];
     private static readonly string[] ManyOptions = [.. Enumerable.Range(1, 40).Select(index => $"Option {index}")];
@@ -67,6 +79,8 @@ public sealed class ControlGalleryTab : IIdeTab
 
         var y = 0f;
         AddTextEntryGroup(ref y);
+        AddFormattedTextGroup(ref y);
+        AddFormattedControlsGroup(ref y);
         AddChoiceGroup(ref y);
         AddListsGroup(ref y);
         AddLayoutGroup(ref y);
@@ -96,7 +110,7 @@ public sealed class ControlGalleryTab : IIdeTab
         });
 
         var limitedTextBox = Add<TextBox>(ref y, "Limited to 12", new Vector2(FieldWidth, RowHeight), EditableLook, box => box.MaximumLength = 12);
-        limitedTextBox.TextChanged += text => _context.Status.Show($"Limited text box: {text.Length} of 12");
+        limitedTextBox.TextChanged += text => _context.Status.Show($"Limited text box: {TextCharacters.Count(text)} of 12");
 
         var passwordTextBox = Add<TextBox>(ref y, "Password", new Vector2(FieldWidth, RowHeight), EditableLook, box => box.MaskCharacter = PasswordMaskCharacter);
         passwordTextBox.TextSubmitted += text => _context.Status.Show($"Password submitted: {text.Length} characters");
@@ -115,11 +129,73 @@ public sealed class ControlGalleryTab : IIdeTab
 
         var freeText = Add<SearchableChoiceField>(ref y, "Searchable, free text", new Vector2(FieldWidth, RowHeight), EditableLook, field =>
         {
-            field.Configure(Shapes, -1, allowsFreeText: true, "Hexagon");
+            field.Configure([.. Shapes], -1, allowsFreeText: true, "Hexagon");
             field.GhostTextColor = WindowPalette.GhostTextOnLightColor;
         });
         freeText.Chosen += (index, text) => _context.Status.Show($"Searchable, free text: {text} ({index})");
     }
+
+    private void AddFormattedTextGroup(ref float y)
+    {
+        AddGroupHeading(ref y, "Formatted text");
+
+        foreach (var fontSize in FormattedTextFontSizes)
+        {
+            AddFormattedLabel(ref y, $"Every style, {fontSize} px", EveryStyle, label => label.SetFont(_context.UiEngine.FontService.GetFont(fontSize)));
+        }
+
+        AddFormattedLabel(ref y, "One word", FormattedText.Parse("un[b]believ[/b]able H[b]H[/b]H[i]H[/i]H x[b][i]x[/i][/b]x"), label => label.SetFont(_context.UiEngine.FontService.GetFont(14)));
+        AddFormattedLabel(ref y, "Missing from bold", FormattedText.Parse("[b]Жук, Ωμέγα, Łódź, 日本 ★ and English[/b]"));
+        AddFormattedLabel(ref y, "Outlined", EveryStyle, label => label.IsOutlined = true);
+        AddFormattedLabel(ref y, "Centred", EveryStyle, label => label.IsCentered = true);
+        AddFormattedLabel(ref y, "Bold throughout", FormattedText.Parse("All bold, with [i]italic[/i] and [color=#FFB040]colour[/color]"), label => label.IsBold = true);
+        AddFormattedLabel(ref y, "Cut short", EveryStyle, label => label.ShowsFullTextWhenCut = true, width: FieldWidth / 2);
+        AddFormattedLabel(ref y, "Unknown colour", FormattedText.Parse("A colour [color=NoSuchColour]nobody named[/color] is drawn as usual"));
+        AddFormattedLabel(ref y, "Markup as written", "[b]A string is never read as markup[/b]");
+
+        var disabledButton = Add<Button>(ref y, "Disabled button", new Vector2(FieldWidth, RowHeight), EditableLook);
+        disabledButton.SetText(FormattedText.Parse("[b]Grey[/b], even [color=#E04040]this[/color]"));
+        disabledButton.Enabled = false;
+
+        var wrappingPane = Add<SplitPane>(ref y, "Drag to wrap", new Vector2(WideControlWidth, RowHeight * 7), FramedLook, pane => pane.Configure(SplitOrientation.SideBySide, SplitSizedPane.First, 240));
+        AddWrappedFormattedText(wrappingPane.FirstPane, ElementDisplayMode.Fill, Vector2.Zero);
+
+        var dialogButton = Add<Button>(ref y, "Movable dialog", new Vector2(FieldWidth / 2, RowHeight), EditableLook, control => control.SetText("Open dialog"));
+        dialogButton.Clicked += _ => OpenFormattedTextDialog();
+    }
+
+    private void AddFormattedLabel(ref float y, string caption, FormattedText text, Action<Label>? configure = null, float width = WideControlWidth)
+    {
+        AddCaption(y, caption);
+        var label = CreateLabel(_window, new Vector2(CaptionWidth, y), new Vector2(width, RowHeight), text, WindowPalette.ControlLabelTextColor);
+        configure?.Invoke(label);
+        y += RowHeight + RowGap;
+    }
+
+    private void AddWrappedFormattedText(Window parent, ElementDisplayMode displayMode, Vector2 size)
+    {
+        var text = _context.UiEngine.ElementPoolService.CreateElement<TextWindow>(parent, new ElementOptions
+        {
+            Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, Size = size, DisplayMode = displayMode, IsTransparent = true },
+            Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
+            Text = new TextOptions { Text = WrappedText, TextColor = WindowPalette.BodyTextColor },
+        });
+        parent.AddChild(text);
+    }
+
+    private void OpenFormattedTextDialog() =>
+        ModalDialog.Show(_context.UiEngine.ElementPoolService, _context.Layers, _tabArea, new ModalDialogRequest(
+            "Drag this dialog",
+            [
+                new DialogButton("Default, so bold", () => _context.Status.Show("Formatted text dialog: default")),
+                new DialogButton("Close", () => _context.Status.Show("Formatted text dialog: closed")),
+            ],
+            CancelButtonIndex: 1)
+        {
+            DefaultButtonIndex = 0,
+            BodySize = FormattedTextDialogBodySize,
+            FillBody = body => AddWrappedFormattedText(body, ElementDisplayMode.Fixed, FormattedTextDialogBodySize),
+        });
 
     private void AddChoiceGroup(ref float y)
     {
@@ -142,18 +218,18 @@ public sealed class ControlGalleryTab : IIdeTab
         });
 
         var shape = Add<DropdownField>(ref y, "Dropdown", new Vector2(FieldWidth, RowHeight), EditableLook);
-        shape.SetOptions(Shapes, 0);
+        shape.SetOptions([.. Shapes], 0);
         shape.SelectionChanged += index => _context.Status.Show($"Dropdown: {Shapes[index]}");
 
         var longDropdown = Add<DropdownField>(ref y, "Long dropdown", new Vector2(FieldWidth, RowHeight), EditableLook);
         longDropdown.Placeholder = "Choose one";
-        longDropdown.SetOptions(ManyOptions, -1);
+        longDropdown.SetOptions([.. ManyOptions], -1);
         longDropdown.SelectionChanged += index => _context.Status.Show($"Long dropdown: {ManyOptions[index]}");
 
-        var searchable = Add<SearchableChoiceField>(ref y, "Searchable choice", new Vector2(FieldWidth, RowHeight), EditableLook, field => field.Configure(ManyOptions, 2, allowsFreeText: false));
+        var searchable = Add<SearchableChoiceField>(ref y, "Searchable choice", new Vector2(FieldWidth, RowHeight), EditableLook, field => field.Configure([.. ManyOptions], 2, allowsFreeText: false));
         searchable.Chosen += (index, text) => _context.Status.Show($"Searchable choice: {text} ({index})");
 
-        var multiChoice = Add<MultiChoiceField>(ref y, "Multi-choice", new Vector2(FieldWidth, RowHeight), EditableLook, field => field.Configure(Shapes, [1, 3]));
+        var multiChoice = Add<MultiChoiceField>(ref y, "Multi-choice", new Vector2(FieldWidth, RowHeight), EditableLook, field => field.Configure([.. Shapes], [1, 3]));
         multiChoice.ChoicesChanged += indices => _context.Status.Show($"Multi-choice: {string.Join(", ", indices.Select(index => Shapes[index]))}");
 
         var labelFont = _context.UiEngine.FontService.GetFont(FontChrome.DefaultFontSize);
@@ -238,7 +314,7 @@ public sealed class ControlGalleryTab : IIdeTab
         AddFieldRow(ref y, new FieldEditorDescription("Field row: text", FieldValueKind.Text), FieldValue.OfText("Wand of Fireball"));
         AddFieldRow(ref y, new FieldEditorDescription("Field row: unset", FieldValueKind.Integer) { Depth = 1, Minimum = 0, IsSet = false }, FieldValue.OfNumber(0));
         AddFieldRow(ref y, new FieldEditorDescription("Field row: yes or no", FieldValueKind.Boolean) { Depth = 1 }, FieldValue.OfBoolean(true));
-        var problemRow = AddFieldRow(ref y, new FieldEditorDescription("Field row: problem", FieldValueKind.Choice) { Depth = 2, Choices = Shapes }, FieldValue.OfChoice(0));
+        var problemRow = AddFieldRow(ref y, new FieldEditorDescription("Field row: problem", FieldValueKind.Choice) { Depth = 2, Choices = [.. Shapes] }, FieldValue.OfChoice(0));
         problemRow.SetProblem("A problem with this value", isWarning: false);
     }
 
@@ -411,17 +487,7 @@ public sealed class ControlGalleryTab : IIdeTab
         var listedFruit = CreateLabel(_window, new Vector2(CaptionWidth + FilterButtonWidth + BesideGap, rowTop), new Vector2(WideControlWidth - FilterButtonWidth - BesideGap, RowHeight), ListedFruit(filter), WindowPalette.ControlLabelTextColor);
         listedFruit.ShowsFullTextWhenCut = true;
 
-        AddCaption(y, "List filter chips");
-        var chips = _context.UiEngine.ElementPoolService.CreateElement<ListFilterChips>(_window, new ElementOptions
-        {
-            Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
-            Layout = new ElementLayoutOptions { RelativePosition = new Vector2(CaptionWidth, y), Size = new Vector2(FieldWidth, 0), MaximumSize = new Vector2(FieldWidth, ChipsSpace), DisplayMode = ElementDisplayMode.Fixed, IsTransparent = true },
-            Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
-        });
-        chips.ContentPadding = Vector2.Zero;
-        chips.Configure(new ListFilterMenuSource<GalleryFruit>(filter, () => GalleryBasket), FieldWidth);
-        _window.AddChild(chips);
-        y += System.Math.Max(ChipsSpace, RowHeight) + RowGap;
+        AddFilterChips(ref y, "List filter chips", new ListFilterMenuSource<GalleryFruit>(filter, () => GalleryBasket));
 
         filter.Selection.Changed += selection =>
         {
@@ -430,11 +496,26 @@ public sealed class ControlGalleryTab : IIdeTab
         };
     }
 
+    private void AddFilterChips(ref float y, string caption, IListFilterMenuSource menuSource)
+    {
+        AddCaption(y, caption);
+        var chips = _context.UiEngine.ElementPoolService.CreateElement<ListFilterChips>(_window, new ElementOptions
+        {
+            Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
+            Layout = new ElementLayoutOptions { RelativePosition = new Vector2(CaptionWidth, y), Size = new Vector2(FieldWidth, 0), MaximumSize = new Vector2(FieldWidth, ChipsSpace), DisplayMode = ElementDisplayMode.Fixed, IsTransparent = true },
+            Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
+        });
+        chips.ContentPadding = Vector2.Zero;
+        chips.Configure(menuSource, FieldWidth);
+        _window.AddChild(chips);
+        y += System.Math.Max(ChipsSpace, RowHeight) + RowGap;
+    }
+
     /// <summary>A grid's toolbar: the matching fruit's count, a sort button that cycles, two toggles and a search box.</summary>
     private void AddGridControl(ref float y)
     {
         var gridControl = Add<GridControl>(ref y, "Grid control", new Vector2(WideControlWidth, RowHeight), FramedLook, control => control.Configure(
-            SortOrders,
+            [.. SortOrders],
             [
                 ("Ripe", false, isOn => _context.Status.Show($"Grid control: Ripe {(isOn ? "on" : "off")}")),
                 ("Bruised", true, isOn => _context.Status.Show($"Grid control: Bruised {(isOn ? "on" : "off")}")),
@@ -495,7 +576,7 @@ public sealed class ControlGalleryTab : IIdeTab
         : $"{value.Number} / {value.Boolean}";
 
     /// <summary>A labelled line across the panel opening a group of rows.</summary>
-    private void AddGroupHeading(ref float y, string text)
+    private void AddGroupHeading(ref float y, FormattedText text)
     {
         if (y > 0)
         {
@@ -544,7 +625,7 @@ public sealed class ControlGalleryTab : IIdeTab
         label.ShowsFullTextWhenCut = true;
     }
 
-    private Label CreateLabel(Element parent, Vector2 position, Vector2 size, string text, Color textColor)
+    private Label CreateLabel(Element parent, Vector2 position, Vector2 size, FormattedText text, Color textColor)
     {
         var label = _context.UiEngine.ElementPoolService.CreateElement<Label>(parent, new ElementOptions
         {
@@ -598,6 +679,7 @@ public sealed class ControlGalleryTab : IIdeTab
 
     public void Close()
     {
+        CloseFormattedPopups();
         _context.Layers.Remove(UiLayer.Base, _window);
         _window.Close();
     }

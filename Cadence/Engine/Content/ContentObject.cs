@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Text.Json;
+using Engine.Json;
 using Engine.Tags;
+using Engine.Text;
 
 namespace Engine.Content;
 
@@ -79,9 +81,28 @@ public readonly struct ContentObject
             {
                 throw new ContentFormatException($"{schema.TypeName} needs \"{field.Key}\" ({field.DisplayName}).");
             }
+
+            if (field.Kind == ContentFieldKind.Markup && element.TryGetProperty(field.Key, out var markup) && markup.ValueKind == JsonValueKind.String)
+            {
+                CheckMarkup(markup, field, schema, types, element);
+            }
         }
 
         return codec.Read(new ContentObject(element, types, references, schema));
+    }
+
+    /// <summary>Throws for the first mistake in the markup value holds, at its place in the file.</summary>
+    /// <remarks>Here rather than in String, so no codec can read a Markup field unchecked.</remarks>
+    private static void CheckMarkup(JsonElement value, ContentField field, ContentSchema schema, ContentTypeRegistry types, JsonElement element)
+    {
+        if (FormattedText.TryParse(value.GetString()!, out _, out var problems, types.TextColorNames))
+        {
+            return;
+        }
+
+        var valueText = value.GetRawText();
+        var moreProblems = problems.Count == 1 ? string.Empty : $" (and {problems.Count - 1} more in this text)";
+        throw new ContentFormatException($"{schema.TypeName}'s \"{field.Key}\": {problems[0].Message}{moreProblems}", field.Key, valueText, element.GetRawText(), JsonStringText.IndexOfCharacter(valueText, problems[0].Position));
     }
 
     public string String(string key, string defaultValue = "")

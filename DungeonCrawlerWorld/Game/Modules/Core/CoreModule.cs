@@ -50,6 +50,7 @@ public sealed class CoreModule : IGameModule
         EffectEntryCodecs.Register(contentTypes);
         Auras.AuraContentCodecs.RegisterDefinitions(contentTypes);
         contentTypes.RegisterValue(new Content.ContentRedirectCodec());
+        Content.GameTextColorNames.Declare(contentTypes);
     }
 
     /// <summary>Registers core components with their appropriate component pools.</summary>

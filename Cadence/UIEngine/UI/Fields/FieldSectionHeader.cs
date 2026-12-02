@@ -1,5 +1,7 @@
+using Engine.Text;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
+using UIEngine.Fonts;
 using UIEngine.Rendering;
 using UIEngine.UI.Chrome;
 using UIEngine.UI.ColorPalettes;
@@ -35,23 +37,23 @@ public sealed class FieldSectionHeader(ElementServices services)
     private readonly SpriteFontBase _font = services.FontService.GetFont(FontChrome.DefaultFontSize);
     private readonly List<Button> _buttons = [];
 
-    private string _title = string.Empty;
-    private string? _hint;
+    private FormattedText _title;
+    private FormattedText? _hint;
     private bool _buttonsFollowTitle;
 
     /// <summary>A gap between the title and buttons that follow it.</summary>
     private const float TitleButtonsGap = 8f;
     private int _depth;
     private bool _isCollapsible;
-    private IReadOnlyList<string> _buttonLabels = [];
+    private IReadOnlyList<FormattedText> _buttonLabels = [];
     private IReadOnlyList<bool> _buttonsEnabled = [];
     private float _buttonsWidth;
     private Color _titleColor = WindowPalette.ControlLabelTextColor;
     private Action? _pendingRequest;
     private Button _revertButton = null!;
-    private string? _problem;
+    private FormattedText? _problem;
     private bool _isChangeMarked;
-    private string? _changeNote;
+    private FormattedText? _changeNote;
     private string _changeCountSuffix = string.Empty;
 
     public bool IsExpanded { get; private set; }
@@ -59,8 +61,15 @@ public sealed class FieldSectionHeader(ElementServices services)
     /// <summary>Whether the heading is marked as differing, itself or in what it holds.</summary>
     public bool IsChangeMarked => _isChangeMarked;
 
-    /// <summary>The title as drawn: the title, and while closed how many changes it hides.</summary>
-    public string DrawnTitle => _title + _changeCountSuffix;
+    /// <summary>The characters of the title as drawn: the title, and while closed how many changes it hides.</summary>
+    public string DrawnTitle => DrawnTitleLayout.Text.Text;
+
+    private readonly KeyedCache<(FormattedText Title, string ChangeCountSuffix, FontStashTextMeasurer FontMeasurer), TextLayout> _drawnTitleLayout = new();
+
+    private TextLayout DrawnTitleLayout =>
+        _drawnTitleLayout.Get(
+            (_title, _changeCountSuffix, FontService.GetTextMeasurer(_font)),
+            static key => key.FontMeasurer.LayOut(FormattedText.Format($"{key.Title}{key.ChangeCountSuffix}"), float.PositiveInfinity, TextLayoutMode.SingleLine));
 
     /// <summary>The revert button at the row's right edge: hidden unless SetChangeMarker offers one.</summary>
     public Button RevertButton => _revertButton;
@@ -68,7 +77,8 @@ public sealed class FieldSectionHeader(ElementServices services)
     /// <summary>Raised when the player presses the revert button.</summary>
     public event Action? RevertRequested;
 
-    public string Title => _title;
+    /// <summary>The title's characters alone.</summary>
+    public string Title => _title.Text;
 
     /// <summary>The buttons at the right, in the order Configure was given their labels.</summary>
     public IReadOnlyList<Button> Buttons => _buttons;
@@ -83,7 +93,7 @@ public sealed class FieldSectionHeader(ElementServices services)
     /// <param name="buttonsEnabled">Whether each button can be pressed; null for all of them.</param>
     /// <param name="hint">What explains the group beyond its title, shown in its tooltip; null for none.</param>
     /// <param name="buttonsFollowTitle">The buttons sit just right of the title (a list element's move and remove, beside what they act on) rather than at the row's right edge.</param>
-    public void Configure(string title, int depth, bool isCollapsible, bool isExpanded, IReadOnlyList<string> buttonLabels, IReadOnlyList<bool>? buttonsEnabled = null, string? hint = null, bool buttonsFollowTitle = false)
+    public void Configure(FormattedText title, int depth, bool isCollapsible, bool isExpanded, IReadOnlyList<FormattedText> buttonLabels, IReadOnlyList<bool>? buttonsEnabled = null, FormattedText? hint = null, bool buttonsFollowTitle = false)
     {
         _title = title;
         _buttonsFollowTitle = buttonsFollowTitle;
@@ -106,7 +116,7 @@ public sealed class FieldSectionHeader(ElementServices services)
     }
 
     /// <summary>Colours the title for a problem in what the heading holds (null for none), and puts it in the tooltip.</summary>
-    public void SetProblem(string? problem, bool isWarning)
+    public void SetProblem(FormattedText? problem, bool isWarning)
     {
         _problem = problem;
         _titleColor = problem is null ? WindowPalette.ControlLabelTextColor : isWarning ? Color.Goldenrod : Color.IndianRed;
@@ -118,7 +128,7 @@ public sealed class FieldSectionHeader(ElementServices services)
     /// hiddenChangeCount changes inside; the revert button is shown with revertTooltip, none for null. isMarked false
     /// unmarks it.
     /// </summary>
-    public void SetChangeMarker(bool isMarked, string? note, int hiddenChangeCount, string? revertTooltip)
+    public void SetChangeMarker(bool isMarked, FormattedText? note, int hiddenChangeCount, FormattedText? revertTooltip)
     {
         _isChangeMarked = isMarked;
         _changeNote = isMarked ? note : null;
@@ -132,12 +142,7 @@ public sealed class FieldSectionHeader(ElementServices services)
         }
     }
 
-    private string? ComposeTooltip()
-    {
-        string?[] parts = [_problem, _changeNote, _hint];
-        var present = parts.Where(part => !string.IsNullOrEmpty(part)).ToArray();
-        return present.Length == 0 ? null : string.Join("\n", present);
-    }
+    private FormattedText? ComposeTooltip() => FieldTooltipText.Compose(_problem, _changeNote, _hint);
 
     public override void Initialize()
     {
@@ -173,7 +178,7 @@ public sealed class FieldSectionHeader(ElementServices services)
         LayOutButtons();
     }
 
-    private static float WidthOf(string label) => label.Length <= 1 ? ButtonWidth : WideButtonWidth;
+    private static float WidthOf(FormattedText label) => label.Length <= 1 ? ButtonWidth : WideButtonWidth;
 
     /// <summary>The revert button's place at the right edge, kept whether it is shown or not; the other buttons follow the title or stand left of it.</summary>
     private void LayOutButtons()
@@ -181,7 +186,7 @@ public sealed class FieldSectionHeader(ElementServices services)
         _revertButton.SetBounds(new Vector2(ContentSize.X - ButtonWidth, ButtonTop), new Vector2(ButtonWidth, ButtonHeight));
         if (_buttonsFollowTitle)
         {
-            var left = System.Math.Min(TitleLeft + _font.MeasureString(_title).X + TitleButtonsGap, System.Math.Max(TitleLeft, ContentSize.X - ButtonsWidth));
+            var left = System.Math.Min(TitleLeft + FontService.GetTextMeasurer(_font).MeasureLineWidth(_title) + TitleButtonsGap, System.Math.Max(TitleLeft, ContentSize.X - ButtonsWidth));
             foreach (var (button, label) in _buttons.Zip(_buttonLabels))
             {
                 var width = WidthOf(label);
@@ -250,28 +255,25 @@ public sealed class FieldSectionHeader(ElementServices services)
             LabelRenderer.DrawLeftAligned(Render.Batch, _font, IsExpanded ? ExpandedMarker : CollapsedMarker, new Vector2(TextInset + _depth * IndentWidth, 0), new Vector2(MarkerWidth, ContentSize.Y), _titleColor);
         }
 
-        LabelRenderer.DrawLeftAligned(Render.Batch, _font, DrawnTitle, new Vector2(x, 0), new Vector2(System.Math.Max(1f, TitleRight - x), ContentSize.Y), _titleColor);
+        DrawTextLayout(FontService.GetTextMeasurer(_font), DrawnTitleLayout, new Vector2(x, (ContentSize.Y - _font.LineHeight) / 2f), _titleColor);
     }
 
     /// <summary>Where the title's room ends: before the buttons that follow it, else before the buttons at the row's right.</summary>
     private float TitleRight => _buttonsFollowTitle && _buttons.Count > 0 ? _buttons[0].RelativePosition.X - ButtonGap : ContentSize.X - ButtonsWidth;
 
-    /// <summary>The drawn title's width, kept until it changes.</summary>
-    private readonly KeyedCache<string, float> _drawnTitleWidth = new();
 
     /// <summary>The right end of the drawn title, at its line's top, where DrawContent puts it -- held short of the buttons that follow it.</summary>
     protected internal override Vector2? TextEndPosition
     {
         get
         {
-            var drawnTitle = DrawnTitle;
-            if (drawnTitle.Length == 0)
+            var drawnTitleLayout = DrawnTitleLayout;
+            if (drawnTitleLayout.Text.IsEmpty)
             {
                 return null;
             }
 
-            var titleWidth = _drawnTitleWidth.Get(drawnTitle, FontService.GetTextMeasurer(_font), static (title, measurer) => measurer.MeasureWidth(title));
-            var titleEnd = System.MathF.Min(TitleLeft + titleWidth, TitleRight - WindowChrome.TooltipIndicatorGap - WindowChrome.TooltipIndicatorSize);
+            var titleEnd = System.MathF.Min(TitleLeft + drawnTitleLayout.DrawnWidth, TitleRight - WindowChrome.TooltipIndicatorGap - WindowChrome.TooltipIndicatorSize);
             return ContentDrawOrigin + new Vector2(titleEnd, (ContentSize.Y - _font.LineHeight) / 2f);
         }
     }

@@ -1,3 +1,4 @@
+using Engine.Text;
 using Microsoft.Xna.Framework;
 
 namespace UIEngine.UI;
@@ -10,14 +11,14 @@ namespace UIEngine.UI;
 /// </summary>
 public sealed class TextOptions
 {
-    /// <summary>Text to display, formatted by StringUtility before rendering.</summary>
-    public string? Text { get; init; }
+    /// <summary>Text to display; a string is shown as written.</summary>
+    public FormattedText? Text { get; init; }
 
     public Color? TextColor { get; init; }
 
     /// <summary>TextBox only -- whether Shift+Enter inserts a newline (true) or is treated the same as a plain Enter (false, the default). See TextBox.OnHotkeysAction.</summary>
     public bool? Multiline { get; init; }
 
-    /// <summary>TextWindow only -- see TextWindow.Bold's own doc comment for how this renders without a real bold font asset.</summary>
+    /// <summary>TextWindow only -- see TextWindow.Bold.</summary>
     public bool? Bold { get; init; }
 }

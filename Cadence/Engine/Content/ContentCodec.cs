@@ -47,6 +47,14 @@ public sealed class ContentFormatException(string message) : Exception(message)
         ObjectText = objectText;
     }
 
+    /// <summary>A failure inside a value, valueOffset characters into valueText; the rest is as for a failure at the value.</summary>
+    public ContentFormatException(string message, string key, string valueText, string objectText, int valueOffset)
+        : this(message, key, valueText, objectText) =>
+        ValueOffset = valueOffset;
+
+    /// <summary>How far into ValueText the failure is; 0 for its start.</summary>
+    public int ValueOffset { get; }
+
     /// <summary>The JSON text of the object whose key holds the value -- the record, or an object nested in it; null when Key is.</summary>
     public string? ObjectText { get; }
 

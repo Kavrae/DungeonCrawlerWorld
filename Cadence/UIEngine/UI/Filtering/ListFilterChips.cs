@@ -1,3 +1,4 @@
+using Engine.Text;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
 using UIEngine.UI.Chrome;
@@ -161,7 +162,7 @@ public sealed class ListFilterChips(ElementServices services)
 
     /// <summary>A chip at position, or at the start of the next line when it doesn't fit what is left of this one; returns where the next chip starts.</summary>
     /// <remarks>A chip is a button as wide as what it holds -- the choice's icon, its label, then the remove marker -- and ChipHeight tall.</remarks>
-    private Vector2 AddChip(string label, GlyphIcon? icon, string? marker, string tooltip, int removal, Vector2 position)
+    private Vector2 AddChip(FormattedText label, GlyphIcon? icon, string? marker, FormattedText tooltip, int removal, Vector2 position)
     {
         var chip = ElementPoolService.CreateElement<Button>(this, new ElementOptions
         {
@@ -200,7 +201,7 @@ public sealed class ListFilterChips(ElementServices services)
         return position + new Vector2(width + ChipGap, 0f);
     }
 
-    private void AddChipLabel(Button chip, string text, float spacingAfter)
+    private void AddChipLabel(Button chip, FormattedText text, float spacingAfter)
     {
         var label = ElementPoolService.CreateElement<Label>(chip, new ElementOptions
         {

@@ -1,5 +1,6 @@
 using Engine.Modules;
 using Engine.Tags;
+using Engine.Text;
 
 namespace Engine.Content;
 
@@ -18,6 +19,7 @@ public sealed class ContentTypeRegistry
     private readonly Dictionary<Type, PolymorphicFamily> _familiesByBaseType = [];
     private readonly Dictionary<IContentCodec, string> _moduleNamesByCodec = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, int> _contentVersionsByModuleName = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _textColorNames = new(StringComparer.Ordinal);
 
     private ContentTypeRegistry(GameplayTagRegistry tags) => Tags = tags;
 
@@ -36,6 +38,9 @@ public sealed class ContentTypeRegistry
 
     /// <summary>The build's gameplay tags and domains: what a Tag or TagSet field's values are checked against on read.</summary>
     public GameplayTagRegistry Tags { get; }
+
+    /// <summary>The colour names markup can use: what a Markup field's colour tags are checked against on read.</summary>
+    public IReadOnlySet<string> TextColorNames => _textColorNames;
 
     /// <summary>The plain value types with a codec.</summary>
     public IEnumerable<Type> ValueTypes => _valueCodecsByType.Keys;
@@ -95,6 +100,19 @@ public sealed class ContentTypeRegistry
         }
 
         _contentVersionsByModuleName[moduleName] = version;
+    }
+
+    internal void AddTextColorName(string name, string moduleName)
+    {
+        if (!TextColorReference.IsValidName(name))
+        {
+            throw new InvalidOperationException($"{moduleName} declares the text colour '{name}', which isn't a name a tag can use: ASCII letters and digits, starting with a letter.");
+        }
+
+        if (!_textColorNames.Add(name))
+        {
+            throw new InvalidOperationException($"{moduleName} declares the text colour '{name}', which is already declared.");
+        }
     }
 
     internal void AddValueCodec(IContentCodec codec, string moduleName)

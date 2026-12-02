@@ -1,3 +1,4 @@
+using Engine.Text;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
 using UIEngine.Rendering;
@@ -94,7 +95,7 @@ public sealed class Toggle(ElementServices services)
     }
 
     /// <summary>Shows text from the left of the space after the checkbox, in font and color (dimmed while disabled); a later call changes the text shown.</summary>
-    public Label SetLabel(string text, SpriteFontBase font, Color color)
+    public Label SetLabel(FormattedText text, SpriteFontBase font, Color color)
     {
         if (_label is { } label)
         {

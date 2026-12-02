@@ -422,13 +422,13 @@ Changes and Compare Previews (its first column named for the mod).
 Read-only limits editing, never copying: read-only text can be selected and copied like any text box's. First user:
 the Workshop inspector's read-only rows (the Id, a value of the wrong kind), which are labels today
 (`FieldRow.CreateValueLabel`) and can't be selected at all.
-- `TextBox`'s selection machinery (hit-testing, double/triple-click, click-drag, Ctrl+A, Ctrl+C) is built against
-  `TextWindow`'s wrap and display, not anything editing-specific -- none of it needs a caret or typing. Move selection
-  and copy up onto `TextWindow` (opt-in, so a plain label never takes a press), leaving `TextBox` to add the caret and
-  editing.
+- **Only the input half is left.** `TextWindow`'s `TextLayout` already maps points to characters and gives the
+  rectangles of a range, for formatted text too. `TextBox`'s selection input (double/triple-click, click-drag, Ctrl+A,
+  Ctrl+C) needs no caret or typing. Move it and copying up onto `TextWindow` (opt-in, so a plain label never takes a
+  press), leaving `TextBox` to add the caret and editing.
 - Selectable read-only text still draws as a label (no box, no caret), takes focus for Ctrl+C, and is never a Tab stop.
-- Not `Window.TitleText`: title text is a separate raw-string mechanism, not built on `TextWindow`, and rebuilding it to
-  copy short static labels costs more than it gives.
+- Not `Window.TitleText`: it isn't built on `TextWindow`, and rebuilding it to copy short static labels costs more than
+  it gives.
 
 #### Workshop Error List: columns, severity and filters
 
@@ -715,6 +715,24 @@ already updates. Investigate the pros and cons of adding events.
 - **Decide with:** a count of today's `IsPointerOver` readers and what each does per update, and whether any of them
   would get simpler or cheaper. The outcome may be "keep polling".
 
+#### Title bar buttons centred in the title bar
+
+A title bar's buttons (close, minimize, any a host adds) sit too high. They should have equal space above and below.
+- **Cause:** `Window.RepositionTitleButtons` already centres each button by height (`(HeaderSize.Y - height) / 2`), but
+  passes `AbsolutePosition`, the window's outer corner, to `Button.PositionInHeader`. The title bar starts inside the
+  border (`HeaderAbsolutePosition`, which is `AbsolutePosition + BorderInset`), so every button is too high by the top
+  border's thickness, and too far left by the left border's.
+- **Fix:** pass `HeaderAbsolutePosition`, which adds the missing space above for any border thickness; a fixed top padding
+  would fit only one. First check that it is up to date wherever `RepositionTitleButtons` runs, while a window moves and
+  when a button is added before the first layout. Buttons also move right by the left border's thickness, so check
+  that the gap on the right still looks right (`TitleButtonGap`).
+- An odd difference in height leaves a button on a half pixel. Round that down so its edges stay sharp.
+- **Tests:** with no border, the default border and a thick one, each button has equal space above and below it (within
+  1 px) and stays inside the title bar. This also holds after a move, a resize, and minimizing and restoring. A click on
+  its centre still presses it.
+- **In-game and Workshop check:** look at the buttons on the Inventory, Item Details, notification and dialog windows,
+  both open and minimized.
+
 ### Low Priority
 
 #### Workshop Test Preview
@@ -889,6 +907,28 @@ developer and are tracked in one place.
   title and description, and each card can be deleted.
 - Saved to a JSON file of its own (not content: no layer, codec or Error List entry), written as cards change.
 - Built on the editing tabs' controls (the multi-line text box, the search box), not a widget set of its own.
+
+#### Copy With Formatting
+
+Copying formatted text can either keep the formatting or leave it out. Offer both:
+- **Copy** (Ctrl+C) stays the default and copies without formatting: plain text, as today. It's just called "Copy",
+  never "Copy Without Formatting". Cut leaves the formatting out too.
+- **Copy With Formatting** is a second context menu option, and also copies the formatting. Show it only where the
+  control can hold formatted text. Enable it under Copy's rules (a selection, not masked), but only if the selection
+  has formatting. Both options share one copy path and differ only in what they put on the clipboard.
+- **Decide what goes on the clipboard:** our own markup as text (simple, but other programs would show the tags), or
+  plain text plus a formatted version (HTML for other programs, our own format for ours), so each program pastes the
+  best version it can read. The second needs SDL's clipboard data API (`SDL_SetClipboardData`), not
+  `SDL_SetClipboardText`; check that FNA.NET's SDL3 wrapper exposes it. Colours saved by name need a real colour for
+  other programs.
+- **Decide what Paste does with formatting.** It pastes plain text today. Keeping the formatting could need its own
+  option, and must never read tags in ordinary clipboard text.
+- **Decide on a hotkey** for Copy With Formatting, or leave it in the menu only.
+- `FormattedText.Slice` keeps the selection's styles. Also applies to "Selectable read-only text" (Engine, Medium) once
+  that exists.
+
+Checks: Copy and Ctrl+C on formatted text give plain text in Notepad, with no tags. Copy With Formatting keeps the
+formatting in whatever the clipboard decision covers. On unformatted text, Copy With Formatting is disabled.
 
 ## Game
 
@@ -4194,27 +4234,60 @@ falling off quickly on the far side -- a rounded look, the cheap form of the nor
 
 #### Rich text
 
-All text is plain strings drawn in one colour per label (`LabelRenderer`, `ContrastTextRenderer`).
-Wanted by: the chat log and speech ("Chat and speech", Low), item tooltips and details (rarity-coloured
-names, green/red stat deltas in "Equipped-item comparison"), notifications and achievements, "Ability
-score buffs name where they come from", floating text variants, and the Health window's per-target
-formatting.
-- **Markup** in `DisplayText`: colour, bold (a second font weight), inline icons (an item, a status
-  effect, a currency coin, a key glyph for "press F"), and links (hover for a tooltip, click to open
-  an item or entity).
-- **Parsed once** when the text is set, into runs (text, style, icon) measured with the existing
-  `ITextMeasurer`; drawing iterates runs, never re-parses.
-- **Wrapping** across runs, with icons as unbreakable glyphs sized to the line height.
-- **Localization-safe** ("Localization", Global): markup lives in the translated string, so a
-  translator can move a coloured word, and arguments are formatted before markup is parsed.
-- Later: per-run effects (shake, wave, a rainbow for legendary items) for flavour text.
+Builds on formatted text (IMPLEMENTATION-NOTES "Formatted text": bold, italic, underline, strikethrough and colour within
+one text, in every control). What is left is user-entered formatting, the content mistake work, inline icons, links and
+per-run effects.
 
-**Godot reference:** `RichTextLabel` with BBCode: `[color=red]`, `[b]`, `[i]`, `[img]` for inline
-textures, `[url=...]` with a `meta_clicked` signal for links, `[table]`, and `fit_content`. Custom tags
-come from `RichTextEffect` subclasses (`_process_custom_fx` moves or recolours each character per
-frame), and `visible_characters` gives a typewriter reveal. Text shaping, BiDi and font fallback are
-handled by the `TextServer`, which is the part hardest to replicate; for Latin-script languages,
-FontStashSharp's measuring is enough.
+**User-entered formatting:**
+- **Opt-in for each text input:** a boolean on the control (`AllowsUserFormatting`, off by default) says whether the
+  user can add formatting. When it's off, there is no button and the formatting hotkeys do nothing. Either way, the box
+  still shows and keeps formatting it was given. Masked, numeric, read-only and disabled inputs never offer it.
+- **A small format button** appears when the user types into an input that allows formatting. Clicking it opens the
+  advanced formatting options; clicking it again closes them. Decide when the button goes away (likely when the input
+  loses focus, but not when focus moves to its own formatting options), and where it sits so it never covers the text.
+- **The formatting options work like Microsoft Teams**, whose Format button opens a row of buttons above the message.
+  Each type has its own button: bold, italic, underline, strikethrough and colour (which opens a choice of colours).
+  - **With text selected,** a button changes the selected text. The selection stays, so another type can be added.
+  - **With nothing selected,** it applies to whatever is typed next, until it's turned off. Text already there doesn't
+    change. Decide whether moving the caret clears this choice (usual in editors).
+  - Each button shows as on when its formatting applies to the selection or to what is typed next. Decide how a partly
+    formatted selection looks and acts (usually: shown as off, the first press formats all of it, the next clears it).
+  - Using the buttons never takes focus from the input or loses its caret or selection. Each has a tooltip with its
+    name and hotkey, and can be used from the keyboard.
+- **Standard hotkeys:** Ctrl+B for bold, Ctrl+I for italic and Ctrl+U for underline, whether or not the options are
+  open. Choose one for strikethrough (Ctrl+Shift+X is a candidate; check it against Teams and against Cut, which is
+  Ctrl+X and doesn't check Shift today). A button and its hotkey run the same code. A focused text box keeps its keys,
+  so Ctrl+I must never open the inventory.
+- **Formatting is part of undo.** Each change to selected text is one undo step and changes none of the characters. An
+  edit to the formatting tells listeners that the value changed, even when its text is the same.
+- **Typed or pasted tags stay ordinary text.** Only the buttons and hotkeys add formatting. Code that wants it reads the
+  box's `FormattedText`, and `.Text` is still plain. Saving it needs a writer that turns `FormattedText` into markup and
+  escapes typed `[`, so reading it back gives the same text and formatting.
+- **Decide:** which colours users can pick (named colours, so a colour-blind palette still works, or any colour),
+  whether an input can allow only some types, and a "clear formatting" button. Pairs with "Copy With Formatting"
+  (Engine, Low) for pasting formatting, and "Chat and speech" (Low), a likely first user.
+- **Checks, in the Control Gallery:** with the setting off, there is no button and Ctrl+B does nothing. With it on,
+  typing shows the button, and each type works from its button, and from its hotkey if it has one, on a selection and on
+  text typed next. Clicking a button keeps the selection. Undo removes one formatting change at a time. Typing
+  `[b]hi[/b]` shows exactly that. The options work near each edge of the screen and in single- and multi-line inputs.
+
+**Content markup mistakes:** a markup mistake fails its record, like any other content mistake. Reading a file reports
+only a record's first one, at its line and column; the Workshop lists them all. Explore this further: clearer errors for authors and modders (such as suggesting the nearest colour name), showing each
+mistake where it is in the Workshop's description field, whether any kind of mistake should only be a warning, and how
+the rule should cover new tags as they are added (icons, links and effects).
+
+**Icons, links and effects.** Wanted by the chat log and speech ("Chat and speech", Low), item tooltips and details,
+notifications and achievements, and "Ability score buffs name where they come from":
+- **Inline icons** (an item, a status effect, a currency coin, a key glyph for "press F"), each laid out as one
+  unbreakable character sized to the line height.
+- **Links**: hover for a tooltip, click to open an item or entity.
+- Later: per-run effects (shake, wave, a rainbow for legendary items) for flavour text, and a typewriter reveal.
+- Content in a tooltip stays read-only (IMPLEMENTATION-NOTES "Tooltips are only to be read"), so a link in one can't be
+  used there.
+
+**Godot reference:** `RichTextLabel` with BBCode: `[img]` for inline textures and `[url=...]` with a `meta_clicked`
+signal for links. Custom tags come from `RichTextEffect` subclasses (`_process_custom_fx` moves or recolours each
+character per frame), and `visible_characters` gives a typewriter reveal.
 
 #### Investigate one rule set for what can be dragged and where it can drop
 

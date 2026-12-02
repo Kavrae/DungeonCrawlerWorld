@@ -1,3 +1,4 @@
+using Engine.Text;
 using Engine.Utilities;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
@@ -29,9 +30,9 @@ public sealed class DropdownField(ElementServices services, DropdownController d
     /// <summary>The room a field's text leaves at its right for the list arrow (DrawArrow): the text's inset, the arrow and the arrow's inset. Shared by every field that opens a list.</summary>
     internal static float ArrowReserve => HorizontalTextInset + ArrowWidth + ArrowRightInset;
 
-    private IReadOnlyList<string> _labels = [];
+    private IReadOnlyList<FormattedText> _labels = [];
     private DropdownOption[] _options = [];
-    private string _placeholder = string.Empty;
+    private FormattedText _placeholder;
 
     /// <summary>What the field shows -- the chosen label, else the placeholder -- left of the arrow, cut with "..." to the room there.</summary>
     private Label? _shownText;
@@ -39,10 +40,10 @@ public sealed class DropdownField(ElementServices services, DropdownController d
     /// <summary>The chosen option's index into the labels SetOptions was given, or -1 for none.</summary>
     public int SelectedIndex { get; private set; } = -1;
 
-    public string? SelectedLabel => SelectedIndex >= 0 ? _labels[SelectedIndex] : null;
+    public FormattedText? SelectedLabel => SelectedIndex >= 0 ? _labels[SelectedIndex] : default(FormattedText?);
 
     /// <summary>Shown in place of a label when nothing is chosen.</summary>
-    public string Placeholder
+    public FormattedText Placeholder
     {
         get => _placeholder;
         set
@@ -68,7 +69,7 @@ public sealed class DropdownField(ElementServices services, DropdownController d
         _labels = [];
         _options = [];
         SelectedIndex = -1;
-        _placeholder = string.Empty;
+        _placeholder = FormattedText.Empty;
         _shownText = null;
         _contentState.BackgroundColor = options.Content?.ContentColor ?? Color.White;
         _canContainChildren = true;
@@ -82,7 +83,7 @@ public sealed class DropdownField(ElementServices services, DropdownController d
         var text = SelectedLabel ?? _placeholder;
         if (_shownText is null)
         {
-            if (text.Length == 0)
+            if (text.IsEmpty)
             {
                 return;
             }
@@ -101,7 +102,7 @@ public sealed class DropdownField(ElementServices services, DropdownController d
     }
 
     /// <summary>Replaces the choices, with selectedIndex chosen (-1 for none).</summary>
-    public void SetOptions(IReadOnlyList<string> labels, int selectedIndex)
+    public void SetOptions(IReadOnlyList<FormattedText> labels, int selectedIndex)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(selectedIndex, -1);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(selectedIndex, labels.Count);

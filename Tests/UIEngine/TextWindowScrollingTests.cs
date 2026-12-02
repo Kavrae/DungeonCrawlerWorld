@@ -126,7 +126,7 @@ public sealed class TextWindowScrollingTests
         // LinePadding is 3 (TextWindow's own private constant, mirrored here) -- once at the
         // top (matching DrawContent's drawing origin) and once at the bottom, not once per
         // line (the bug: LinePadding * (lineCount + 1), i.e. a gap between every line).
-        var expectedTextHeight = window.ContentFont.LineHeight * window.DisplayText.LineCount + 3 * 2;
+        var expectedTextHeight = window.ContentFont.LineHeight * window.TextLayout.LineCount + 3 * 2;
         var expectedMaxScrollY = expectedTextHeight - window.ContentSize.Y;
 
         Assert.AreEqual(expectedMaxScrollY, window.MaxScrollOffset.Y, 0.01f);

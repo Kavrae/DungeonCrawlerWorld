@@ -1,3 +1,4 @@
+using Engine.Text;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
 using UIEngine.Rendering;
@@ -273,7 +274,7 @@ public sealed class Dropdown(ElementServices services)
         return row;
     }
 
-    private Label AddRowLabel(Element row, string text, bool fillsRemaining, float spacingAfter)
+    private Label AddRowLabel(Element row, FormattedText text, bool fillsRemaining, float spacingAfter)
     {
         var label = ElementPoolService.CreateElement<Label>(row, new ElementOptions
         {

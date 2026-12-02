@@ -11,7 +11,7 @@ public sealed class DropdownTests
     private static readonly string[] Colours = ["Red", "Green", "Blue"];
 
     private static DropdownField AddField(ControlTestHarness harness, Vector2 position, IReadOnlyList<string> labels, int selectedIndex = 0) =>
-        harness.AddRoot<DropdownField>(position, new Vector2(180, 24), field => field.SetOptions(labels, selectedIndex));
+        harness.AddRoot<DropdownField>(position, new Vector2(180, 24), field => field.SetOptions([.. labels], selectedIndex));
 
     private static PressableElement Row(ControlTestHarness harness, int optionIndex) => harness.Dropdowns.Menu.OptionRows[optionIndex]!;
 

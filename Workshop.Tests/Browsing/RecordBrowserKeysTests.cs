@@ -126,14 +126,15 @@ public sealed class RecordBrowserKeysTests
             var render = new UiRenderService();
             var pool = new ElementPoolService();
             var sprites = new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, "SpriteManifest.json")));
-            var uiEngine = new UiEngineContext(SharedFonts, null!, null!, render, sprites, pool);
+            var uiEngine = new UiEngineContext(SharedFonts, TestTextColors.Empty, null!, null!, render, sprites, pool);
             Layers = new UiLayerStack();
             var dropdowns = new DropdownController(pool, render) { ScreenBoundsOverrideForTests = new Rectangle(0, 0, (int)ScreenSize.X, (int)ScreenSize.Y) };
             var contextMenus = new ContextMenuController(dropdowns);
             uiEngine.RegisterFrameworkElementFactories(contextMenus);
             dropdowns.Initialize(Layers);
             pool.RegisterFactory(() => new WorkshopBottomPanel(uiEngine.ElementServices));
-            Input = new UiInputController(Layers, ScreenSize, new PointerState(), [], [], dropdowns) { StartTextInput = static () => { }, StopTextInput = static () => { } };
+            var pointerState = new PointerState();
+            Input = new UiInputController(Layers, ScreenSize, pointerState, [], [], dropdowns) { StartTextInput = static () => { }, StopTextInput = static () => { } };
 
             var navigator = new TabNavigator([Tab], _ => { }, Status);
             var bottomPanel = pool.CreateElement<WorkshopBottomPanel>(null, new ElementOptions
@@ -144,7 +145,7 @@ public sealed class RecordBrowserKeysTests
             bottomPanel.Configure(navigator, contextMenus);
             bottomPanel.Initialize();
 
-            Tab.Open(new WorkshopTabContext(uiEngine, Layers, contextMenus, Status, Input, navigator, bottomPanel), new Rectangle(0, 30, (int)ScreenSize.X, (int)ScreenSize.Y - 30));
+            Tab.Open(new WorkshopTabContext(uiEngine, Layers, contextMenus, Status, Input, navigator, bottomPanel, pointerState), new Rectangle(0, 30, (int)ScreenSize.X, (int)ScreenSize.Y - 30));
             Frame();
         }
 
@@ -188,7 +189,7 @@ public sealed class RecordBrowserKeysTests
             Frame();
         }
 
-        public Window Browser => Layers[UiLayer.Base].OfType<Window>().First(window => window.TitleText.StartsWith("Things", StringComparison.Ordinal));
+        public Window Browser => Layers[UiLayer.Base].OfType<Window>().First(window => window.TitleText.Text.StartsWith("Things", StringComparison.Ordinal));
 
         public Window Inspector => Layers[UiLayer.Base].OfType<Window>().First(window => window.TitleText == "Inspector");
 

@@ -1,4 +1,5 @@
 using Engine.Math;
+using Engine.Text;
 using Game.Admin;
 using Game.Modules.Lootboxes;
 using Game.World;
@@ -8,7 +9,7 @@ namespace Presentation.UI;
 
 /// <summary>The Admin Mode entries the map's right-click menu offers, built from the session's AdminTools.</summary>
 /// <remarks>Adds its entries unconditionally; the caller decides whether Admin Mode is on. showRefusal puts a refused command's reason where the player sees it (the cursor).</remarks>
-public sealed class AdminContextMenuOptions(AdminTools adminTools, Action<string> showRefusal)
+public sealed class AdminContextMenuOptions(AdminTools adminTools, Action<FormattedText> showRefusal)
 {
     /// <summary>Appends the tile's admin entries: the neighborhood under it with "Regenerate", then a heading naming the tile with "Spawn here", "Build stone wall" or "Remove wall", and "Teleport here".</summary>
     public void AddTileOptions(List<DropdownOption> options, Vector3Int tilePosition)

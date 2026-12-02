@@ -24,7 +24,9 @@ public sealed class StrokeRendererTests
         public void FillRectangle(Vector2 position, Vector2 size, float rotation, Vector2 normalizedOrigin, Color color, SpriteDrawStyle style) =>
             Strips.Add((position, size, rotation, normalizedOrigin, color));
 
-        public void DrawString(SpriteFontBase font, string text, Vector2 position, Color color, SpriteDrawStyle style) => throw new AssertFailedException("A stroke draws no text.");
+        public Vector2 SnapToWholePixel(Vector2 position) => throw new AssertFailedException("A stroke draws no text.");
+
+        public void DrawString(SpriteFontBase font, string text, Vector2 position, Color color, SpriteDrawStyle style, GlyphSynthesis glyphSynthesis) => throw new AssertFailedException("A stroke draws no text.");
 
         public void DrawOutlinedString(SpriteFontBase font, string text, Vector2 position, Color fillColor, float alphaMultiplier, SpriteDrawStyle style) => throw new AssertFailedException("A stroke draws no text.");
 

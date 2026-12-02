@@ -109,12 +109,12 @@ public static class HotkeySlotLayout
         return globalIndex > unlockedExpansionSlots;
     }
 
-    /// <summary>Display label for a slot's bind key -- e.g. "Q", "1", "↑1" for a Shift-page Expansion slot. Digit keys (D1-D5) print as their digit, not "D1".</summary>
+    /// <summary>Display label for a slot's bind key -- e.g. "Q", "1", "⬆1" for a Shift-page Expansion slot. Digit keys (D1-D5) print as their digit, not "D1".</summary>
     public static string GetKeyLabel(HotkeySlot slot)
     {
         var entry = EntryBySlot[slot];
         var keyLabel = KeyDisplayName(entry.Key);
-        return entry.RequiresShift ? $"↑{keyLabel}" : keyLabel;
+        return entry.RequiresShift ? $"⬆{keyLabel}" : keyLabel;
     }
 
     private static string KeyDisplayName(Keys key) => key switch

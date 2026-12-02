@@ -1,5 +1,5 @@
 using System.Globalization;
-using Engine.Utilities;
+using Engine.Text;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
@@ -13,10 +13,10 @@ using UIEngine.UI.ColorPalettes;
 namespace UIEngine.UI;
 
 /// <summary>A ListView column: its header, its width, and whether clicking the header sorts by it. The last column fills whatever width is left, never less than its own.</summary>
-public sealed record ListViewColumn(string Header, float Width, bool Sortable = true);
+public sealed record ListViewColumn(FormattedText Header, float Width, bool Sortable = true);
 
 /// <summary>A ListView row: one text per column, an optional icon glyph and its colour, and whatever the owner wants back when it is selected or activated.</summary>
-public sealed record ListViewRow(IReadOnlyList<string> Cells, string? IconGlyph = null, Color? IconColor = null, object? Tag = null);
+public sealed record ListViewRow(IReadOnlyList<FormattedText> Cells, string? IconGlyph = null, Color? IconColor = null, object? Tag = null);
 
 /// <summary>
 /// Rows under column headers -- the Error List, Dependents, a record picker. Clicking a sortable header sorts by it, and
@@ -26,8 +26,9 @@ public sealed record ListViewRow(IReadOnlyList<string> Cells, string? IconGlyph 
 /// </summary>
 /// <remarks>
 /// Drawn by itself rather than from child elements, so a list of thousands costs only the rows on screen. A cell too long
-/// for its column ends in an ellipsis, cut once when the rows or the widths change, never per frame. Sorting compares two
-/// cells as numbers when both read as one, and as text otherwise; rows that compare equal keep the order SetRows gave.
+/// for its column ends in an ellipsis, cut once when the rows or the widths change, never per frame. Sorting and copying
+/// ignore formatting. Sorting compares two cells as numbers when both read as one, and as text otherwise; rows that
+/// compare equal keep the order SetRows gave.
 /// The selection is the row itself, so it survives a sort, and SetRows keeps it when the new rows still hold it.
 /// </remarks>
 public sealed class ListView(ElementServices services)
@@ -56,13 +57,11 @@ public sealed class ListView(ElementServices services)
     /// <summary>Indices into _rows in the order shown.</summary>
     private int[] _order = [];
 
-    /// <summary>Each row's cells as drawn -- cut to its column's width -- indexed like _rows.</summary>
-    private string[][] _displayCells = [];
+    /// <summary>Each row's cells as drawn -- cut to its column's width -- indexed like _rows; null until the row is first drawn.</summary>
+    private TextLayout[]?[] _cellLayouts = [];
 
-    private string[] _displayHeaders = [];
-
-    /// <summary>The headers as drawn: _displayHeaders with the sort column's direction marker.</summary>
-    private string[] _drawnHeaders = [];
+    /// <summary>The headers as drawn, each cut to leave room for the sort marker after it.</summary>
+    private TextLayout[] _headerLayouts = [];
     private float[] _columnWidths = [];
 
     private int _sortColumnIndex = -1;
@@ -101,9 +100,8 @@ public sealed class ListView(ElementServices services)
         _showIconColumn = false;
         _rows = [];
         _order = [];
-        _displayCells = [];
-        _displayHeaders = [];
-        _drawnHeaders = [];
+        _cellLayouts = [];
+        _headerLayouts = [];
         _columnWidths = [];
         _sortColumnIndex = -1;
         _sortAscending = true;
@@ -129,7 +127,7 @@ public sealed class ListView(ElementServices services)
     {
         _rows = rows;
         _lastClickedRow = null;
-        CutCells();
+        ClearCellLayouts();
         Sort();
         UpdateScrollBounds();
         SettleScrollbarsOutsideMeasure();
@@ -214,7 +212,6 @@ public sealed class ListView(ElementServices services)
 
     private void Sort()
     {
-        RefreshDrawnHeaders();
         _order = [.. Enumerable.Range(0, _rows.Count)];
         if (_sortColumnIndex < 0 || _sortColumnIndex >= _columns.Count)
         {
@@ -225,21 +222,12 @@ public sealed class ListView(ElementServices services)
         var direction = _sortAscending ? 1 : -1;
         Array.Sort(_order, (left, right) =>
         {
-            var comparison = CompareCells(CellOf(_rows[left], column), CellOf(_rows[right], column));
+            var comparison = CompareCells(CellOf(_rows[left], column).Text, CellOf(_rows[right], column).Text);
             return comparison != 0 ? comparison * direction : left.CompareTo(right);
         });
     }
 
-    private void RefreshDrawnHeaders()
-    {
-        _drawnHeaders = new string[_displayHeaders.Length];
-        for (var columnIndex = 0; columnIndex < _displayHeaders.Length; columnIndex++)
-        {
-            _drawnHeaders[columnIndex] = columnIndex == _sortColumnIndex ? _displayHeaders[columnIndex] + (_sortAscending ? " ^" : " v") : _displayHeaders[columnIndex];
-        }
-    }
-
-    private static string CellOf(ListViewRow row, int columnIndex) => columnIndex < row.Cells.Count ? row.Cells[columnIndex] : string.Empty;
+    private static FormattedText CellOf(ListViewRow row, int columnIndex) => columnIndex < row.Cells.Count ? row.Cells[columnIndex] : FormattedText.Empty;
 
     private static int CompareCells(string left, string right) =>
         double.TryParse(left, NumberStyles.Float, CultureInfo.InvariantCulture, out var leftNumber) &&
@@ -275,35 +263,37 @@ public sealed class ListView(ElementServices services)
             _columnWidths[^1] += System.Math.Max(0f, ContentSize.X - used);
         }
 
-        _displayHeaders = new string[_columns.Count];
+        _headerLayouts = new TextLayout[_columns.Count];
         for (var columnIndex = 0; columnIndex < _columns.Count; columnIndex++)
         {
-            _displayHeaders[columnIndex] = CutToWidth(_columns[columnIndex].Header, _columnWidths[columnIndex] - CellInset * 2 - SortMarkerWidth);
+            _headerLayouts[columnIndex] = LayOutCut(_columns[columnIndex].Header, _columnWidths[columnIndex] - CellInset * 2 - SortMarkerWidth);
         }
 
-        RefreshDrawnHeaders();
-
-        CutCells();
+        ClearCellLayouts();
     }
 
-    private float SortMarkerWidth => _font.MeasureString(" v").X;
+    /// <summary>What follows the sort column's header, sorted ascending and descending.</summary>
+    private const string AscendingSortMarker = " ^";
+    private const string DescendingSortMarker = " v";
 
-    private void CutCells()
+    private float SortMarkerWidth => _font.MeasureString(DescendingSortMarker).X;
+
+    private void ClearCellLayouts() => _cellLayouts = new TextLayout[]?[_rows.Count];
+
+    private TextLayout[] CellLayoutsOf(int rowIndex) => _cellLayouts[rowIndex] ??= LayOutCells(_rows[rowIndex]);
+
+    private TextLayout[] LayOutCells(ListViewRow row)
     {
-        _displayCells = new string[_rows.Count][];
-        for (var rowIndex = 0; rowIndex < _rows.Count; rowIndex++)
+        var cellLayouts = new TextLayout[_columns.Count];
+        for (var columnIndex = 0; columnIndex < cellLayouts.Length; columnIndex++)
         {
-            var cells = new string[_columns.Count];
-            for (var columnIndex = 0; columnIndex < _columns.Count; columnIndex++)
-            {
-                cells[columnIndex] = CutToWidth(CellOf(_rows[rowIndex], columnIndex), _columnWidths.Length > columnIndex ? _columnWidths[columnIndex] - CellInset * 2 : 0f);
-            }
-
-            _displayCells[rowIndex] = cells;
+            cellLayouts[columnIndex] = LayOutCut(CellOf(row, columnIndex), _columnWidths[columnIndex] - CellInset * 2);
         }
+
+        return cellLayouts;
     }
 
-    private string CutToWidth(string text, float width) => text.Length == 0 ? text : StringUtility.TruncateWithEllipsis(_textMeasurer, text, width);
+    private TextLayout LayOutCut(FormattedText text, float width) => _textMeasurer.LayOut(text, width, TextLayoutMode.SingleLineEllipsis);
 
     private void UpdateScrollBounds() => SetMaxScrollOffset(new Vector2(0, System.Math.Max(0, HeaderHeight + _rows.Count * RowHeight - ContentSize.Y)));
 
@@ -369,7 +359,7 @@ public sealed class ListView(ElementServices services)
     }
 
     /// <summary>The text Ctrl+C puts on the clipboard for row: its cells in column order, a tab between each.</summary>
-    public static string ClipboardTextOf(ListViewRow row) => string.Join('\t', row.Cells);
+    public static string ClipboardTextOf(ListViewRow row) => string.Join('\t', row.Cells.Select(static cell => cell.Text));
 
     protected override void OnHotkeysAction(KeyboardState keyboardState, KeyboardState previousKeyboardState)
     {
@@ -379,6 +369,8 @@ public sealed class ListView(ElementServices services)
             SDL.SDL_SetClipboardText(ClipboardTextOf(selected));
         }
     }
+
+    public override bool IsTabStart => Enabled;
 
     /// <summary>The list's moves (ListKeyNavigation), a page being the rows the list shows at once; Enter activates the selected row.</summary>
     protected override bool OnKeyPressAction(Keys key)
@@ -445,15 +437,13 @@ public sealed class ListView(ElementServices services)
                 x += IconColumnWidth;
             }
 
-            var cells = _displayCells[rowIndex];
-            for (var columnIndex = 0; columnIndex < cells.Length; columnIndex++)
+            var cellLayouts = CellLayoutsOf(rowIndex);
+            for (var columnIndex = 0; columnIndex < cellLayouts.Length; columnIndex++)
             {
-                if (cells[columnIndex].Length > 0)
-                {
-                    LabelRenderer.DrawLeftAligned(spriteBatch, _font, cells[columnIndex], new Vector2(x + CellInset, top), new Vector2(_columnWidths[columnIndex] - CellInset * 2, RowHeight), WindowPalette.BodyTextColor);
-                }
-
-                x += _columnWidths[columnIndex];
+                var columnWidth = _columnWidths[columnIndex];
+                var cellPosition = LabelRenderer.GetLeftAlignedPosition(_font, new Vector2(x + CellInset, top), new Vector2(columnWidth - CellInset * 2, RowHeight));
+                DrawTextLayout(_textMeasurer, cellLayouts[columnIndex], cellPosition, WindowPalette.BodyTextColor);
+                x += columnWidth;
             }
         }
 
@@ -470,7 +460,14 @@ public sealed class ListView(ElementServices services)
         for (var columnIndex = 0; columnIndex < _columns.Count; columnIndex++)
         {
             var columnWidth = _columnWidths[columnIndex];
-            LabelRenderer.DrawLeftAligned(spriteBatch, _font, _drawnHeaders[columnIndex], new Vector2(x + CellInset, top), new Vector2(columnWidth - CellInset * 2, HeaderHeight), HeaderTextColor);
+            var headerLayout = _headerLayouts[columnIndex];
+            var headerPosition = LabelRenderer.GetLeftAlignedPosition(_font, new Vector2(x + CellInset, top), new Vector2(columnWidth - CellInset * 2, HeaderHeight));
+            DrawTextLayout(_textMeasurer, headerLayout, headerPosition, HeaderTextColor);
+            if (columnIndex == _sortColumnIndex)
+            {
+                LabelRenderer.Draw(spriteBatch, _font, _sortAscending ? AscendingSortMarker : DescendingSortMarker, headerPosition + new Vector2(headerLayout.DrawnWidth, 0), HeaderTextColor);
+            }
+
             spriteBatch.FillRectangle(new Rectangle((int)(x + columnWidth) - 1, (int)top + 3, 1, (int)HeaderHeight - 6), WindowPalette.ScrollbarThumbColor);
             x += columnWidth;
         }

@@ -50,8 +50,8 @@ public sealed class TextBoxTests
     {
         var textBox = CreateTextBox(CreateWindowService());
 
-        textBox.HandleTextInput('h');
-        textBox.HandleTextInput('i');
+        textBox.HandleTextInput("h");
+        textBox.HandleTextInput("i");
 
         Assert.AreEqual("hi", textBox.OriginalText);
     }
@@ -61,8 +61,8 @@ public sealed class TextBoxTests
     {
         var textBox = CreateTextBox(CreateWindowService());
 
-        textBox.HandleTextInput('\r');
-        textBox.HandleTextInput('a');
+        textBox.HandleTextInput("\r");
+        textBox.HandleTextInput("a");
 
         Assert.AreEqual("a", textBox.OriginalText);
     }
@@ -71,8 +71,8 @@ public sealed class TextBoxTests
     public void PressingBackspace_RemovesLastCharacter()
     {
         var textBox = CreateTextBox(CreateWindowService());
-        textBox.HandleTextInput('h');
-        textBox.HandleTextInput('i');
+        textBox.HandleTextInput("h");
+        textBox.HandleTextInput("i");
 
         textBox.HandleHotkeys(new KeyboardState(Keys.Back), new KeyboardState());
 
@@ -93,8 +93,8 @@ public sealed class TextBoxTests
     public void PressingEnter_RaisesTextSubmittedWithCurrentText()
     {
         var textBox = CreateTextBox(CreateWindowService());
-        textBox.HandleTextInput('h');
-        textBox.HandleTextInput('i');
+        textBox.HandleTextInput("h");
+        textBox.HandleTextInput("i");
         string? submitted = null;
         textBox.TextSubmitted += text => submitted = text;
 
@@ -107,7 +107,7 @@ public sealed class TextBoxTests
     public void PressingShiftEnter_OnMultilineBox_InsertsNewlineInsteadOfSubmitting()
     {
         var textBox = CreateTextBox(CreateWindowService(), multiline: true);
-        textBox.HandleTextInput('h');
+        textBox.HandleTextInput("h");
         var submitted = false;
         textBox.TextSubmitted += _ => submitted = true;
 
@@ -121,7 +121,7 @@ public sealed class TextBoxTests
     public void PressingShiftEnter_OnSingleLineBox_SubmitsInsteadOfInsertingNewline()
     {
         var textBox = CreateTextBox(CreateWindowService());
-        textBox.HandleTextInput('h');
+        textBox.HandleTextInput("h");
         string? submitted = null;
         textBox.TextSubmitted += text => submitted = text;
 
@@ -132,21 +132,18 @@ public sealed class TextBoxTests
     }
 
     /// <summary>
-    /// Regression guard for the confirmed StringUtility gap (see
-    /// StringUtilityTests.SimpleWordWrap_EmbeddedNewlineNotAtChunkBoundary...): TextBox's own
-    /// ReformatDisplayText override must keep a manually-typed line break exactly where it was
-    /// typed, not let it drift mid-chunk.
+    /// A manually typed line break stays exactly where it was typed.
     /// </summary>
     [TestMethod]
     public void TypingAcrossAManualNewline_KeepsTheLineBreakExactlyWhereItWasTyped()
     {
         var textBox = CreateTextBox(CreateWindowService(), multiline: true);
 
-        textBox.HandleTextInput('h');
+        textBox.HandleTextInput("h");
         textBox.HandleHotkeys(new KeyboardState(Keys.Enter, Keys.LeftShift), new KeyboardState());
-        textBox.HandleTextInput('i');
+        textBox.HandleTextInput("i");
 
-        Assert.AreEqual("h\ni", textBox.DisplayText.FormattedText);
+        Assert.AreEqual("h\ni", textBox.TextLayout.ShownText);
     }
 
     [TestMethod]
@@ -204,9 +201,9 @@ public sealed class TextBoxTests
         var textBox = CreateTextBox(CreateWindowService());
         var initialHeight = textBox.CurrentSize.Y;
 
-        textBox.HandleTextInput('a');
-        textBox.HandleTextInput('b');
-        textBox.HandleTextInput('c');
+        textBox.HandleTextInput("a");
+        textBox.HandleTextInput("b");
+        textBox.HandleTextInput("c");
 
         Assert.AreEqual(initialHeight, textBox.CurrentSize.Y);
     }
@@ -285,7 +282,7 @@ public sealed class TextBoxTests
         textBox.SetText("fixed");
         textBox.IsReadOnly = true;
 
-        textBox.HandleTextInput('x');
+        textBox.HandleTextInput("x");
         textBox.HandleHotkeys(new KeyboardState(Keys.Back), new KeyboardState());
         textBox.HandleHotkeys(new KeyboardState(Keys.Home), new KeyboardState());
         textBox.HandleHotkeys(new KeyboardState(Keys.Delete), new KeyboardState());
@@ -302,7 +299,7 @@ public sealed class TextBoxTests
         textBox.SetText("fixed");
         textBox.Enabled = false;
 
-        textBox.HandleTextInput('x');
+        textBox.HandleTextInput("x");
         textBox.HandleHotkeys(new KeyboardState(Keys.Back), new KeyboardState());
         textBox.HandleHotkeys(new KeyboardState(Keys.Home), new KeyboardState());
         textBox.HandleHotkeys(new KeyboardState(Keys.Delete), new KeyboardState());
@@ -341,8 +338,8 @@ public sealed class TextBoxTests
     public void BuildContextMenuOptions_WithSelection_CutAndCopyEnabled()
     {
         var textBox = CreateTextBox(CreateWindowService());
-        textBox.HandleTextInput('h');
-        textBox.HandleTextInput('i');
+        textBox.HandleTextInput("h");
+        textBox.HandleTextInput("i");
         textBox.HandleHotkeys(new KeyboardState(Keys.LeftControl, Keys.A), new KeyboardState());
 
         var options = textBox.BuildContextMenuOptions();
@@ -356,8 +353,8 @@ public sealed class TextBoxTests
     public void BuildContextMenuOptions_CutOption_DeletesTheSelection()
     {
         var textBox = CreateTextBox(CreateWindowService());
-        textBox.HandleTextInput('h');
-        textBox.HandleTextInput('i');
+        textBox.HandleTextInput("h");
+        textBox.HandleTextInput("i");
         textBox.HandleHotkeys(new KeyboardState(Keys.LeftControl, Keys.A), new KeyboardState());
 
         textBox.BuildContextMenuOptions()[0].OnSelect();
@@ -369,8 +366,8 @@ public sealed class TextBoxTests
     public void BuildContextMenuOptions_SelectAllOption_SelectsEntireTextSoCutRemovesAllOfIt()
     {
         var textBox = CreateTextBox(CreateWindowService());
-        textBox.HandleTextInput('h');
-        textBox.HandleTextInput('i');
+        textBox.HandleTextInput("h");
+        textBox.HandleTextInput("i");
 
         textBox.BuildContextMenuOptions()[3].OnSelect(); // Select All
         textBox.BuildContextMenuOptions()[0].OnSelect(); // Cut -- only removes everything if Select All actually selected the whole text.

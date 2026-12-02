@@ -338,5 +338,5 @@ public sealed class ScrollbarLayoutTests
     }
 
     private static float TextWidestLineWidth(TextWindow window) =>
-        window.DisplayText.FormattedText.Split('\n').Max(line => window.ContentFont.MeasureString(line).X);
+        window.TextLayout.ShownText.Split('\n').Max(line => window.ContentFont.MeasureString(line).X);
 }

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Engine.Content;
+using Engine.Text;
 using Microsoft.Xna.Framework;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
@@ -375,7 +376,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         }
 
         var path = ContentPath.Root.Key(ContentTable.ReplacementKey);
-        var row = AddFieldRow(path, new FieldEditorDescription("Replacement", FieldValueKind.SearchableChoice) { Depth = 1, Choices = labels, IsSet = hasReplacement, Hint = ReplacementHint }, FieldValue.OfChoice(selected));
+        var row = AddFieldRow(path, new FieldEditorDescription("Replacement", FieldValueKind.SearchableChoice) { Depth = 1, Choices = [.. labels], IsSet = hasReplacement, Hint = ReplacementHint }, FieldValue.OfChoice(selected));
         row.Committed += chosen =>
         {
             if (chosen.ChoiceIndex == selected || chosen.ChoiceIndex > choices.Count)
@@ -484,7 +485,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
 
         var isSet = value is not null;
         var isExpanded = isSet && !_collapsed.Contains(path.Text);
-        string[] buttons = isSet ? field.IsRequired ? [] : [RemoveLabel] : [AddLabel];
+        FormattedText[] buttons = isSet ? field.IsRequired ? [] : [RemoveLabel] : [AddLabel];
         var (label, hint) = ContentFieldLabels.Split(field.DisplayName);
         var header = AddHeader(path, label + (isSet ? string.Empty : " (none)"), depth, isCollapsible: isSet, isExpanded, buttons, hint: hint);
         header.ButtonClicked += _ => Request(isSet
@@ -512,7 +513,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         var oldSchema = value is { } oldJson ? ContentSchemas.MemberSchema(types, field.ValueType!, oldJson) : null;
 
         var (label, hint) = ContentFieldLabels.Split(field.DisplayName);
-        var row = AddFieldRow(path, new FieldEditorDescription(label, FieldValueKind.Choice) { Depth = depth, Choices = choices, IsSet = value is not null, Hint = hint }, FieldValue.OfChoice(selected));
+        var row = AddFieldRow(path, new FieldEditorDescription(label, FieldValueKind.Choice) { Depth = depth, Choices = [.. choices], IsSet = value is not null, Hint = hint }, FieldValue.OfChoice(selected));
         var confirmation = value is null ? null : source.TypeChangeConfirmation(schema, field);
         row.Committed += chosen =>
         {
@@ -635,7 +636,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         var oldSchema = ContentSchemas.MemberSchema(types, field.ValueType!, element);
         var name = ContentSchemas.DiscriminatorOf(element);
         var typePath = path.Key(ContentWriter.DiscriminatorKey);
-        var row = AddFieldRow(typePath, new FieldEditorDescription("Type", FieldValueKind.Choice) { Depth = depth, Choices = choices }, FieldValue.OfChoice(name is null ? -1 : choices.IndexOf(name)));
+        var row = AddFieldRow(typePath, new FieldEditorDescription("Type", FieldValueKind.Choice) { Depth = depth, Choices = [.. choices] }, FieldValue.OfChoice(name is null ? -1 : choices.IndexOf(name)));
         row.Committed += chosen =>
         {
             var chosenName = choices[chosen.ChoiceIndex];
@@ -733,7 +734,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         return row;
     }
 
-    private FieldSectionHeader AddHeader(ContentPath path, string title, int depth, bool isCollapsible, bool isExpanded, IReadOnlyList<string> buttons, IReadOnlyList<bool>? buttonsEnabled = null, string? hint = null, bool buttonsFollowTitle = false)
+    private FieldSectionHeader AddHeader(ContentPath path, FormattedText title, int depth, bool isCollapsible, bool isExpanded, IReadOnlyList<FormattedText> buttons, IReadOnlyList<bool>? buttonsEnabled = null, FormattedText? hint = null, bool buttonsFollowTitle = false)
     {
         var host = _host!;
         var header = elementPool.CreateElement<FieldSectionHeader>(host, RowOptions(FieldRow.RowHeight, WindowPalette.HeaderBackground));

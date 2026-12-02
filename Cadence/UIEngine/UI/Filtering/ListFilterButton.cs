@@ -1,7 +1,9 @@
 using System.Globalization;
+using Engine.Text;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
+using UIEngine.Fonts;
 using UIEngine.Rendering;
 using UIEngine.UI.Chrome;
 using UIEngine.UI.ColorPalettes;
@@ -34,22 +36,25 @@ public sealed class ListFilterButton(ElementServices services, DropdownControlle
     public const string ClearFiltersLabel = "Clear filters";
 
     private IListFilterMenuSource? _source;
-    private string _drawnLabel = DefaultLabel;
+    private FormattedText _drawnLabel = DefaultLabel;
+    private readonly TextLayoutCache _drawnLabelLayout = new();
 
     public SpriteFontBase ContentFont { get; set; } = services.FontService.GetFont(FontChrome.DefaultFontSize);
 
     /// <summary>What the button reads before its count.</summary>
-    public string Label { get; private set; } = DefaultLabel;
+    public FormattedText Label { get; private set; } = DefaultLabel;
 
     /// <summary>What the button reads now: its label, then the count checked while any are.</summary>
-    internal string DrawnLabel => _drawnLabel;
+    internal string DrawnLabel => _drawnLabel.Text;
+
+    private FontStashTextMeasurer FontMeasurer => FontService.GetTextMeasurer(ContentFont);
 
     public bool IsMenuOpen => dropdowns.IsOpen && ReferenceEquals(dropdowns.Owner, this);
 
     public override bool IsTabStop => Enabled;
 
     /// <summary>The widest the button reads with label and a count of checkedCount, for a host sizing it.</summary>
-    public float MeasureWidth(int checkedCount) => ContentFont.MeasureString(LabelFor(Label, checkedCount)).X;
+    public float MeasureWidth(int checkedCount) => FontMeasurer.MeasureLineWidth(LabelFor(Label, checkedCount));
 
     /// <summary>Reads as a Button does: its background the options' content colour, else WindowPalette.PanelContentColor, under body text.</summary>
     public override void Build(Element? parent, ElementOptions options)
@@ -58,13 +63,14 @@ public sealed class ListFilterButton(ElementServices services, DropdownControlle
         SetContentColor(options.Content?.ContentColor ?? WindowPalette.PanelContentColor);
     }
 
-    public void Configure(IListFilterMenuSource source, string label = DefaultLabel)
+    /// <param name="label">What the button reads before its count; DefaultLabel for null.</param>
+    public void Configure(IListFilterMenuSource source, FormattedText? label = null)
     {
         Release();
         _source = source;
-        Label = label;
+        Label = label ?? DefaultLabel;
         source.Selection.Changed += OnSelectionChanged;
-        _drawnLabel = LabelFor(label, source.Selection.CheckedCount);
+        _drawnLabel = LabelFor(Label, source.Selection.CheckedCount);
     }
 
     /// <summary>Reads the open menu's rows again -- after the host's items changed; nothing while it is closed.</summary>
@@ -161,13 +167,13 @@ public sealed class ListFilterButton(ElementServices services, DropdownControlle
     }
 
     /// <summary>What a button labelled label reads with checkedCount choices checked: the label alone, else the label and the count ("⛛ 2").</summary>
-    public static string LabelFor(string label, int checkedCount) => checkedCount == 0 ? label : $"{label} {checkedCount}";
+    public static FormattedText LabelFor(FormattedText label, int checkedCount) => checkedCount == 0 ? label : FormattedText.Format($"{label} {checkedCount}");
 
     /// <summary>Room either side of the button's widest label.</summary>
     private const float LabelPadding = 2f;
 
     /// <summary>How wide a host makes the button in font for a filter of choiceCount choices: its widest label (every choice checked) and a little room either side.</summary>
-    public static float WidthFor(SpriteFontBase font, int choiceCount) => font.MeasureString(LabelFor(DefaultLabel, choiceCount)).X + LabelPadding * 2;
+    public static float WidthFor(SpriteFontBase font, int choiceCount) => font.MeasureString(LabelFor(DefaultLabel, choiceCount).Text).X + LabelPadding * 2;
 
     /// <summary>Draws the focus mark over everything else while focused.</summary>
     public override void Draw(GameTime gameTime)
@@ -182,8 +188,8 @@ public sealed class ListFilterButton(ElementServices services, DropdownControlle
 
     public override void DrawContent(GameTime gameTime)
     {
-        var textWidth = ContentFont.MeasureString(_drawnLabel).X;
-        var left = System.Math.Max(0f, (ContentSize.X - textWidth) / 2f);
-        LabelRenderer.DrawLeftAligned(Render.Batch, ContentFont, _drawnLabel, new Vector2(left, 0), new Vector2(ContentSize.X - left, ContentSize.Y), Enabled ? WindowPalette.BodyTextColor : Color.Gray);
+        var labelLayout = _drawnLabelLayout.Get(FontMeasurer, _drawnLabel, float.PositiveInfinity, TextLayoutMode.SingleLine);
+        var left = System.Math.Max(0f, (ContentSize.X - labelLayout.DrawnWidth) / 2f);
+        DrawTextLayout(FontMeasurer, labelLayout, new Vector2(left, (ContentSize.Y - ContentFont.LineHeight) / 2f), Enabled ? WindowPalette.BodyTextColor : Color.Gray, usesTextColors: Enabled);
     }
 }

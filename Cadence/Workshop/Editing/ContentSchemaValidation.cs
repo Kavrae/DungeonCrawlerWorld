@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Engine.Content;
 using Engine.Tags;
+using Engine.Text;
 
 namespace Workshop.Editing;
 
@@ -205,6 +206,9 @@ public static class ContentSchemaValidation
                     }
 
                     break;
+                case ContentFieldKind.Markup:
+                    Markup(value, owner, path, displayPath);
+                    break;
                 case ContentFieldKind.Integer:
                     if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt64(out var integer))
                     {
@@ -317,6 +321,23 @@ public static class ContentSchemaValidation
             }
 
             Object(value, member, path, $"{displayPath} ({name})", allowsEnvelope: false, allowsDiscriminator: true);
+        }
+
+        /// <summary>Every mistake in the markup, each where it is in the text: the record being edited has no file to give a column in.</summary>
+        private void Markup(JsonElement value, string owner, ContentPath path, string displayPath)
+        {
+            if (value.ValueKind != JsonValueKind.String)
+            {
+                Error(path, displayPath, $"{owner} must be text.");
+                return;
+            }
+
+            var markup = value.GetString()!;
+            FormattedText.TryParse(markup, out _, out var markupProblems, types.TextColorNames);
+            foreach (var markupProblem in markupProblems)
+            {
+                Error(path, displayPath, $"{owner}, {markupProblem.DescribeIn(markup)}");
+            }
         }
 
         private void Tag(JsonElement value, ContentField field, string owner, ContentPath path, string displayPath)

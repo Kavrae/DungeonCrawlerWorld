@@ -9,14 +9,15 @@ using Game.Terrain;
 
 namespace Game.Content;
 
-/// <summary>The build's content checks for one definition at a time, for a definition made or overridden during a session: declared tags, toggle and targeting rules, the auras and terrain it names.</summary>
+/// <summary>The build's content checks for one definition at a time, for a definition made or overridden during a session: declared tags, markup, toggle and targeting rules, the auras and terrain it names.</summary>
 /// <remarks>
 /// The same rules the build runs over its whole content after every Configure (ContentTagValidation,
-/// ToggleContentValidation, TargetingContentValidation, AuraContentRegistration, TerrainReferenceValidation, StatusEffectContentValidation): each
+/// ContentMarkupValidation, ToggleContentValidation, TargetingContentValidation, AuraContentRegistration, TerrainReferenceValidation, StatusEffectContentValidation): each
 /// whole-build check is its per-record form run over every definition, so the two can't disagree. Each problem is a
 /// sentence naming the definition and the rule; none means it passes.
 /// </remarks>
-public sealed class ContentChecks(GameplayTagRegistry gameplayTags, AuraCatalog auras, TerrainRegistry terrain, StatusEffectApplierRegistry statusEffectAppliers)
+/// <param name="textColorNames">The colour names markup can use (ContentTypeRegistry.TextColorNames).</param>
+public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet<string> textColorNames, AuraCatalog auras, TerrainRegistry terrain, StatusEffectApplierRegistry statusEffectAppliers)
 {
     public IReadOnlyList<string> ProblemsOf(ActionDefinition action)
     {
@@ -24,6 +25,7 @@ public sealed class ContentChecks(GameplayTagRegistry gameplayTags, AuraCatalog 
         return
         [
             .. ContentTagValidation.ProblemsOf(gameplayTags, action, heldBy),
+            .. ContentMarkupValidation.ProblemsOf(textColorNames, action, heldBy),
             .. ToggleContentValidation.ProblemsOf(action),
             .. TargetingContentValidation.ProblemsOf(action),
             .. Dodges.ProblemsOf(action, heldBy),
@@ -37,6 +39,7 @@ public sealed class ContentChecks(GameplayTagRegistry gameplayTags, AuraCatalog 
         return
         [
             .. ContentTagValidation.ProblemsOf(gameplayTags, item, heldBy),
+            .. ContentMarkupValidation.ProblemsOf(textColorNames, item, heldBy),
             .. ToggleContentValidation.ProblemsOf(item),
             .. TargetingContentValidation.ProblemsOf(item),
             .. ItemCooldownContentValidation.ProblemsOf(item),
@@ -52,6 +55,7 @@ public sealed class ContentChecks(GameplayTagRegistry gameplayTags, AuraCatalog 
         return
         [
             .. ContentTagValidation.ProblemsOf(gameplayTags, aura, heldBy),
+            .. ContentMarkupValidation.ProblemsOf(textColorNames, aura, heldBy),
             .. ReferenceProblemsOf(entries => EffectEntries.ForEach(aura.Effects, entries), heldBy),
         ];
     }

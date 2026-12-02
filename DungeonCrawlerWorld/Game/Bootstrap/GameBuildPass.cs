@@ -6,6 +6,7 @@ using Engine.Math;
 using Engine.Modules;
 using Engine.Settings;
 using Game.Areas;
+using Game.Content;
 using Game.Modules;
 using Game.Modules.Actions;
 using Game.Modules.Auras;
@@ -148,6 +149,7 @@ public static class GameBuildPass
 
         AuraContentRegistration.RegisterAll(context);
         ContentTagValidation.EnsureDeclared(context);
+        ContentMarkupValidation.EnsureValid(context);
         ToggleContentValidation.EnsureValid(context);
         TargetingContentValidation.EnsureValid(context);
         ItemCooldownContentValidation.EnsureValid(context);

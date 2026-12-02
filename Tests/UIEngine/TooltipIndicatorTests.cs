@@ -1,3 +1,4 @@
+using Engine.Text;
 using Microsoft.Xna.Framework;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
@@ -9,6 +10,8 @@ namespace Tests.UIEngine;
 [DoNotParallelize]
 public sealed class TooltipIndicatorTests
 {
+    private static readonly FormattedText SlantedText = FormattedText.Parse("a [i]half[/i]");
+
     [TestMethod]
     public void AnElement_ShowsNoIndicator_UnlessItOptsIn()
     {
@@ -68,14 +71,63 @@ public sealed class TooltipIndicatorTests
         var text = harness.AddRoot<TextWindow>(new Vector2(100, 100), new Vector2(120, 200), configure: window =>
         {
             window.OriginalText = "Grants a size 3 Light aura with strength 8 for 11s";
-            window.ReformatDisplayText();
+            window.UpdateTextLayout();
         });
 
         var textEnd = text.TextEndPosition!.Value;
 
-        Assert.IsGreaterThan(1, text.DisplayText.LineCount);
+        Assert.IsGreaterThan(1, text.TextLayout.LineCount);
         Assert.IsGreaterThan(text.ContentAbsolutePosition.Y + text.ContentFont.LineHeight, textEnd.Y);
         Assert.IsLessThan(text.Rectangle.Right, textEnd.X);
+    }
+
+    [TestMethod]
+    [DataRow(false, DisplayName = "From the left")]
+    [DataRow(true, DisplayName = "Centred")]
+    public void ASlantedLabelsText_EndsPastItsLean(bool isCentered)
+    {
+        var harness = new ControlTestHarness();
+        var label = harness.AddRoot<Label>(new Vector2(100, 100), new Vector2(200, 24), label =>
+        {
+            label.IsCentered = isCentered;
+            label.SetText(SlantedText);
+        });
+        var measurer = TestFonts.Shared.GetTextMeasurer(label.Font);
+        var textLayout = measurer.LayOut(SlantedText, float.PositiveInfinity, TextLayoutMode.SingleLine);
+        var textLeft = isCentered ? label.ContentSize.X / 2f - measurer.MeasureInkCenter(textLayout).X : 0f;
+
+        var textEnd = label.TextEndPosition!.Value.X - label.ContentDrawOrigin.X;
+
+        Assert.IsGreaterThan(textLayout.Width, textLayout.DrawnWidth, "Precondition: the text leans past its width.");
+        Assert.AreEqual(textLeft + textLayout.DrawnWidth, textEnd, 0.01f);
+    }
+
+    [TestMethod]
+    public void ASlantedTextWindowsText_EndsPastItsLastLinesLean()
+    {
+        var harness = new ControlTestHarness();
+        var text = harness.AddRoot<TextWindow>(new Vector2(100, 100), new Vector2(200, 100), window => window.FormattedText = FormattedText.Parse("A much longer first line\n[i]half[/i]"));
+        var lastLine = text.TextLayout.Lines[^1];
+
+        var textEnd = text.TextEndPosition!.Value.X - text.ContentDrawOrigin.X;
+
+        Assert.IsGreaterThan(0f, lastLine.Overhang, "Precondition: the last line leans past its width.");
+        Assert.AreEqual(WindowChrome.ControlTextInset + lastLine.Width + lastLine.Overhang, textEnd, 0.01f);
+    }
+
+    [TestMethod]
+    public void AFieldRowsSlantedLabel_EndsPastItsLean_AndItsRevertButtonIsClearOfIt()
+    {
+        var harness = new ControlTestHarness();
+        harness.Pool.RegisterFactory(() => new FieldRow(TestElementServices.For(harness.Pool, TestFonts.Shared)));
+        var row = harness.AddRoot<FieldRow>(new Vector2(100, 100), new Vector2(600, FieldRow.RowHeight), row =>
+            row.Configure(new FieldEditorDescription(SlantedText, FieldValueKind.ReadOnlyText) { IsLabelOnly = true }, FieldValue.OfText(string.Empty)));
+        var measurer = TestFonts.Shared.GetTextMeasurer(TestFonts.Shared.GetFont(FontChrome.DefaultFontSize));
+
+        var textEnd = row.TextEndPosition!.Value.X - row.ContentDrawOrigin.X;
+
+        Assert.AreEqual(FieldSectionHeader.TextInset + measurer.MeasureLineWidth(SlantedText), textEnd, 0.01f);
+        Assert.IsGreaterThan(textEnd, row.RevertButton.RelativePosition.X);
     }
 
     [TestMethod]

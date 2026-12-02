@@ -1,4 +1,4 @@
-using Engine.Utilities;
+using Engine.Text;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
@@ -61,21 +61,21 @@ public class Window : Element
     /// <summary>Measures TitleFont for truncating the title -- FontService's one measurer for that font, since TitleFont itself never changes after construction (see TitleFont's own doc comment).</summary>
     private readonly FontStashTextMeasurer _titleFontMeasurer;
 
-    /// <summary>The title as drawn, shortened with "..." to fit the header (StringUtility.TruncateWithEllipsis) -- truncating measures a prefix per probe and builds a string, so it's redone only when the title or the room for it changes.</summary>
-    private readonly KeyedCache<(string Title, float AvailableWidth), string> _drawnTitle = new();
+    /// <summary>The title as drawn, cut with "..." to fit the header.</summary>
+    private readonly TextLayoutCache _titleLayout = new();
 
     /// <summary>The geometry title (the title plus this window's position and size, WindowDebugChrome), rebuilt only when one of those changes -- see GeometryTitleText.</summary>
-    private readonly KeyedCache<(string Title, Vector2 Position, Vector2 Size), string> _geometryTitle = new();
+    private readonly KeyedCache<(FormattedText Title, Vector2 Position, Vector2 Size), FormattedText> _geometryTitle = new();
 
-    /// <summary>The title's measured size, kept until the title changes: every WrapContent or Minimized measure asks for it.</summary>
-    private readonly TextSizeCache _titleTextSize = new();
+    /// <summary>The whole title on one line, for the width it needs: every WrapContent or Minimized measure asks for it.</summary>
+    private readonly TextLayoutCache _wholeTitleLayout = new();
 
     public Vector2 TitlePadding { get; set; } = new(5, 2);
 
-    private string _titleText = string.Empty;
+    private FormattedText _titleText;
 
     /// <remarks>A window whose width follows its title (WrapContent, Minimized) is laid out again when the title changes.</remarks>
-    public string TitleText
+    public FormattedText TitleText
     {
         get => _titleText;
         set
@@ -136,7 +136,7 @@ public class Window : Element
 
         var chrome = options.Chrome;
 
-        _titleText = chrome?.TitleText ?? string.Empty;
+        _titleText = chrome?.TitleText ?? FormattedText.Empty;
         _titleColor = chrome?.TitleColor ?? WindowPalette.HeaderBackground;
         _titleTextColor = chrome?.TitleTextColor ?? WindowPalette.TitleTextColor;
         _titleButtons = [];
@@ -237,7 +237,7 @@ public class Window : Element
 
     protected override void OnHotkeysAction(KeyboardState keyboardState, KeyboardState previousKeyboardState) => _content?.HandleHotkeys(keyboardState, previousKeyboardState);
 
-    protected override void OnTextInputAction(char character) => _content?.HandleTextInput(character);
+    protected override void OnTextInputAction(string text) => _content?.HandleTextInput(text);
 
     /// <summary>
     /// Attaches what this window draws in its content area (see IElementContent), instead of
@@ -343,12 +343,8 @@ public class Window : Element
         // no-op for them -- but a fixed-width popup (Tooltip.UseFixedWidth) can be
         // handed a title wider than its own header, so it is truncated with an ellipsis.
         var availableTextWidth = HeaderSize.X - TitlePadding.X * 2 - TotalTitleButtonsWidth();
-        var drawnTitleText = _drawnTitle.Get((titleText, availableTextWidth), _titleFontMeasurer, static (key, measurer) => StringUtility.TruncateWithEllipsis(measurer, key.Title, key.AvailableWidth));
-
-        // Routed through LabelRenderer.Draw, not a direct DrawString call, so the title bar gets
-        // the same whole-pixel-rounding fix every other UI text draw does -- see its own doc
-        // comment for the "bottom of the text is cut off" bug this closes.
-        LabelRenderer.Draw(spriteBatch, TitleFont, drawnTitleText, HeaderAbsolutePosition + TitlePadding, _titleTextColor);
+        var titleLayout = _titleLayout.Get(_titleFontMeasurer, titleText, availableTextWidth, TextLayoutMode.SingleLineEllipsis);
+        DrawTextLayout(_titleFontMeasurer, titleLayout, HeaderAbsolutePosition + TitlePadding, _titleTextColor);
 
         foreach (var button in _titleButtons)
         {
@@ -402,16 +398,16 @@ public class Window : Element
     /// shared by every IChromeBehavior that builds one, a host's included, since construction, sizing and
     /// font are the same for all of them and only the click handler differs.
     /// </summary>
-    public static Button BuildTitleButton(Window window, string? text = null)
+    public static Button BuildTitleButton(Window window, FormattedText? text = null)
     {
         var button = window.ElementPoolService.CreateElement<Button>(null, new ElementOptions
         {
             Layout = new ElementLayoutOptions { Size = DefaultTitleButtonSize(window) },
         });
         button.ContentFont = window.TitleFont;
-        if (text is not null)
+        if (text is { } shownText)
         {
-            button.SetText(text).VerticalCentering = LabelVerticalCentering.TextInk;
+            button.SetText(shownText).VerticalCentering = LabelVerticalCentering.TextInk;
         }
 
         return button;
@@ -428,8 +424,11 @@ public class Window : Element
     /// this window's own AbsolutePosition, the header-relative equivalent of what
     /// SetRelativePosition/MeasureAndArrange do for an ordinary parented child.
     /// </summary>
+    /// <exception cref="InvalidOperationException">This window is in the Tooltip layer.</exception>
     public void AddTitleButton(Button newButton, int? insertIndex = null)
     {
+        ThrowIfInTooltipLayer("title buttons");
+
         if (!ShowHeader)
         {
             ElementPoolService.CloseElement(newButton);
@@ -516,8 +515,8 @@ public class Window : Element
     }
 
     /// <summary>The title with this window's position and size after it, as WindowDebugChrome shows it -- rebuilt only when the title, position or size changes, not every frame.</summary>
-    private string GeometryTitleText() =>
-        _geometryTitle.Get((_titleText, RelativePosition, CurrentSize), static key => $"{key.Title} ({key.Position.X:0}, {key.Position.Y:0}) {key.Size.X:0}x{key.Size.Y:0}");
+    private FormattedText GeometryTitleText() =>
+        _geometryTitle.Get((_titleText, RelativePosition, CurrentSize), static key => FormattedText.Format($"{key.Title} ({key.Position.X:0}, {key.Position.Y:0}) {key.Size.X:0}x{key.Size.Y:0}"));
 
     /// <summary>Total width every title button needs, tiled with the same 3px gaps RepositionTitleButtons itself uses -- see MinimumHeaderWidth, which combines this with the title text's own width.</summary>
     private float TotalTitleButtonsWidth()
@@ -543,6 +542,6 @@ public class Window : Element
     /// </summary>
     protected override float MinimumHeaderWidth()
     {
-        return _titleTextSize.SizeOf(TitleFont, _titleText).X + TitlePadding.X * 2 + TotalTitleButtonsWidth();
+        return _wholeTitleLayout.Get(_titleFontMeasurer, _titleText, float.PositiveInfinity, TextLayoutMode.SingleLine).DrawnWidth + TitlePadding.X * 2 + TotalTitleButtonsWidth();
     }
 }

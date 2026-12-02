@@ -374,8 +374,8 @@ public static class ActivatableContent
 
     public static IReadOnlyList<ContentField> TrailingFields { get; } =
     [
-        ContentField.Text("d", "Description") with { IsMultiline = true },
-        ContentField.Text("su", "Summary"),
+        ContentField.Markup("d", "Description") with { IsMultiline = true },
+        ContentField.Markup("su", "Summary"),
         ContentField.Object<ToggleSpec>("tog", "Toggle"),
         ContentField.ListOf<Effect>(ActivationEffectsKey, "Activation effects (the costs on the user to activate it: applied to whoever uses it, all or nothing, before anything else -- a mana drain, a health drain)", ContentFieldKind.Object),
     ];

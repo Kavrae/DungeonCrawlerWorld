@@ -1,3 +1,4 @@
+using Engine.Text;
 using UIEngine.UI.Content;
 
 namespace UIEngine.UI.Fields;
@@ -16,7 +17,7 @@ namespace UIEngine.UI.Fields;
 public sealed class SearchableChoiceField(ElementServices services, DropdownController dropdowns, CursorTextContent? cursorTextContent = null, ContextMenuController? contextMenuController = null)
     : TextBox(services, cursorTextContent, contextMenuController)
 {
-    private IReadOnlyList<string> _choices = [];
+    private IReadOnlyList<FormattedText> _choices = [];
     private bool _allowsFreeText;
     private string _committedText = string.Empty;
     private bool _isSettingText;
@@ -43,15 +44,32 @@ public sealed class SearchableChoiceField(ElementServices services, DropdownCont
 
     /// <param name="selectedIndex">The chosen choice, or -1 for none.</param>
     /// <param name="freeText">With selectedIndex -1 and allowsFreeText: the text the field holds.</param>
-    public void Configure(IReadOnlyList<string> choices, int selectedIndex, bool allowsFreeText, string? freeText = null)
+    public void Configure(IReadOnlyList<FormattedText> choices, int selectedIndex, bool allowsFreeText, string? freeText = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(selectedIndex, -1);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(selectedIndex, choices.Count);
 
         _choices = choices;
         _allowsFreeText = allowsFreeText;
+        SetCommitted(selectedIndex, freeText);
+    }
+
+    /// <summary>Shows another value among the same choices, once initialized, in place of anything typed, without raising Chosen -- the owner's own data changed.</summary>
+    /// <param name="selectedIndex">See Configure.</param>
+    /// <param name="freeText">See Configure.</param>
+    public void SetValue(int selectedIndex, string? freeText = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(selectedIndex, -1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(selectedIndex, _choices.Count);
+
+        SetCommitted(selectedIndex, freeText);
+        ShowCommitted();
+    }
+
+    private void SetCommitted(int selectedIndex, string? freeText)
+    {
         SelectedIndex = selectedIndex;
-        _committedText = selectedIndex >= 0 ? choices[selectedIndex] : allowsFreeText ? freeText ?? string.Empty : string.Empty;
+        _committedText = selectedIndex >= 0 ? _choices[selectedIndex].Text : _allowsFreeText ? freeText ?? string.Empty : string.Empty;
         _hasTypedText = false;
     }
 
@@ -59,7 +77,7 @@ public sealed class SearchableChoiceField(ElementServices services, DropdownCont
     {
         base.Initialize();
 
-        ShowText(_committedText);
+        ShowCommitted();
     }
 
     /// <summary>Puts the committed text back over anything typed and closes the list; false when nothing was typed.</summary>
@@ -72,7 +90,7 @@ public sealed class SearchableChoiceField(ElementServices services, DropdownCont
 
         _hasTypedText = false;
         CloseList();
-        ShowText(_committedText);
+        ShowCommitted();
         return true;
     }
 
@@ -134,14 +152,14 @@ public sealed class SearchableChoiceField(ElementServices services, DropdownCont
         var markedIndex = -1;
         for (var index = 0; index < _choices.Count; index++)
         {
-            if (filter.Length > 0 && !_choices[index].Contains(filter, StringComparison.OrdinalIgnoreCase))
+            if (filter.Length > 0 && !_choices[index].Text.Contains(filter, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
             var isMarked = filter.Length == 0
                 ? index == SelectedIndex
-                : string.Equals(_choices[index], filter, StringComparison.OrdinalIgnoreCase);
+                : string.Equals(_choices[index].Text, filter, StringComparison.OrdinalIgnoreCase);
             if (isMarked)
             {
                 markedIndex = options.Count;
@@ -172,7 +190,7 @@ public sealed class SearchableChoiceField(ElementServices services, DropdownCont
     {
         _hasTypedText = false;
         ShowText(_choices[index]);
-        Commit(index, _choices[index]);
+        Commit(index, _choices[index].Text);
     }
 
     /// <summary>Typed text becomes the choice it names exactly, else free text when allowed, else the committed text comes back.</summary>
@@ -187,7 +205,7 @@ public sealed class SearchableChoiceField(ElementServices services, DropdownCont
         var typed = OriginalText;
         for (var index = 0; index < _choices.Count; index++)
         {
-            if (string.Equals(_choices[index], typed, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(_choices[index].Text, typed, StringComparison.OrdinalIgnoreCase))
             {
                 Choose(index);
                 return;
@@ -196,12 +214,20 @@ public sealed class SearchableChoiceField(ElementServices services, DropdownCont
 
         if (_allowsFreeText)
         {
+            if (FormattedText.HasFormatting)
+            {
+                ShowText(typed);
+            }
+
             Commit(-1, typed);
             return;
         }
 
-        ShowText(_committedText);
+        ShowCommitted();
     }
+
+    /// <summary>Shows the chosen choice with its formatting, or the free text, which has none.</summary>
+    private void ShowCommitted() => ShowText(SelectedIndex >= 0 ? _choices[SelectedIndex] : _committedText);
 
     private void Commit(int index, string text)
     {
@@ -215,7 +241,7 @@ public sealed class SearchableChoiceField(ElementServices services, DropdownCont
         Chosen?.Invoke(index, text);
     }
 
-    private void ShowText(string text)
+    private void ShowText(FormattedText text)
     {
         _isSettingText = true;
         try

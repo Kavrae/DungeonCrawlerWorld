@@ -1,3 +1,4 @@
+using Engine.Text;
 using Game.Modules.Inventory;
 using Game.Modules.Lootboxes;
 using Microsoft.Xna.Framework;
@@ -37,7 +38,7 @@ public sealed class LootboxResultsContent(
     private int _hoveredFrames;
 
     /// <summary>The hovered reward's summary, built once per definition rather than every frame the popup is up.</summary>
-    private readonly KeyedCache<ItemDefinition, string> _hoverSummary = new();
+    private readonly KeyedCache<ItemDefinition, FormattedText> _hoverSummary = new();
     private bool _isRebuilding;
     private bool _isRebuildRequestedDuringRebuild;
 

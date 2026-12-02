@@ -114,6 +114,7 @@ public sealed class AuraView(AuraField auraField, AuraPulseSources pulses, AuraC
     public string NameOf(byte auraId) => auras.Get(auraId).Name;
 
     /// <summary>What being in the aura does, for the player, read from its current definition; empty for none.</summary>
+    /// <remarks>Markup (FormattedText.Parse).</remarks>
     public string DescriptionOf(byte auraId) => auras.Get(auraId).Description;
 
     /// <summary>The colour the aura glows, read from its current definition.</summary>

@@ -33,7 +33,7 @@ public sealed class ListViewAndModalDialogTests
     private static Point RowAt(ListView list, int displayIndex) =>
         new(list.ContentRectangle.X + 60, list.ContentRectangle.Y + (int)(ListView.HeaderHeight + displayIndex * ListView.RowHeight + ListView.RowHeight / 2));
 
-    private static string[] FirstCells(ListView list) => [.. list.RowsInDisplayOrder.Select(row => row.Cells[0])];
+    private static string[] FirstCells(ListView list) => [.. list.RowsInDisplayOrder.Select(row => row.Cells[0].Text)];
 
     [TestMethod]
     public void ClickingAHeader_SortsByIt_AndAgainReversesIt()

@@ -39,11 +39,11 @@ public sealed class PlayerHealthBarContentTests
     private const int PlayerEntityId = 1;
     private static readonly Rectangle ScreenBounds = new(0, 0, 1920, 1080);
 
-    private static (PlayerResourceBarContent Content, Window HostWindow, UiInputController Input) Build(bool complexHealth, bool hasHealth = true)
+    private static (PlayerResourceBarContent Content, Window HostWindow, UiInputController Input) Build(bool complexHealth, bool hasHealth = true, UiLayerStack? layers = null)
     {
+        layers ??= new UiLayerStack();
         var world = TestWorlds.Create(new Game.World.Map(new Vector3Int(20, 20, 1)), playerEntityId: PlayerEntityId);
         var fontService = TestFonts.Shared;
-        var layers = new UiLayerStack();
         var windowService = TestElementPoolServiceFactory.Create(fontService);
 
         var componentManager = BuiltInTestComponents.RegisterAll(new ComponentManager(20, 10));
@@ -143,6 +143,27 @@ public sealed class PlayerHealthBarContentTests
         }
 
         Assert.IsTrue(content.HoverPopup.IsVisible, "Popup must be visible once the hover delay threshold is reached.");
+    }
+
+    [TestMethod]
+    public void Update_WhileAMenuIsOpen_PopupIsHidden()
+    {
+        var layers = new UiLayerStack();
+        var (content, hostWindow, input) = Build(complexHealth: true, layers: layers);
+        var dropdowns = TestElementPoolServiceFactory.CreateDropdownController(hostWindow.ElementPoolService, layers);
+        var insidePoint = InsideBar(hostWindow);
+        for (var frame = 0; frame < PopupChrome.HoverTooltipDelayFrames; frame++)
+        {
+            Frame(input, content, insidePoint);
+        }
+
+        dropdowns.OpenAt(new Vector2(300, 300), [new DropdownOption("Option", null, Enabled: true, () => { })]);
+        Frame(input, content, insidePoint);
+        Assert.IsFalse(content.HoverPopup.IsVisible);
+
+        dropdowns.Close();
+        Frame(input, content, insidePoint);
+        Assert.IsTrue(content.HoverPopup.IsVisible);
     }
 
     [TestMethod]

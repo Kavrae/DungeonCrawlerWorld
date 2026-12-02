@@ -6,6 +6,8 @@ using Engine.Settings;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Presentation.Rendering;
+using Presentation.UI.Chrome;
+using Presentation.UI.ColorPalettes;
 using System.Net;
 using UIEngine.Bootstrap;
 
@@ -112,7 +114,7 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
 
         using (EngineHooks.DiagnosticScope("Presentation Bootstrap"))
         {
-            _uiEngine = UiEngineBootstrapper.Build(GraphicsDevice, "Fonts", "Spritesheets", "SpriteManifest.json", "Effects");
+            _uiEngine = UiEngineBootstrapper.Build(GraphicsDevice, "Fonts", GameFontFamily.Files, GameTextColors.ByName, "Spritesheets", "SpriteManifest.json", "Effects");
             _uiEngine.SpriteSheetService.Sprites.ReportManifestProblems(Console.Error);
             MissingSpriteCheck.Report(_worldSession.GameSession.Views.ContentSpriteNames, _uiEngine.SpriteSheetService.Sprites, Console.Error);
         }

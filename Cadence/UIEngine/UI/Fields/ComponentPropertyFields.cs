@@ -1,5 +1,6 @@
 using System.Globalization;
 using Engine.ECS.Properties;
+using Engine.Text;
 using Microsoft.Xna.Framework;
 
 namespace UIEngine.UI.Fields;
@@ -20,7 +21,7 @@ public static class ComponentPropertyFields
     /// <summary>The row for one property: its control, limits and choices; read-only text when it can't be edited.</summary>
     /// <param name="shownValue">The value as inspection shows it (resolved through its meaning), for a read-only row and as the hint of an edited one.</param>
     /// <param name="choices">The values the property's meaning offers to pick from, or null.</param>
-    public static FieldEditorDescription Describe(ComponentPropertyDescriptor? property, string label, int depth, string shownValue, ComponentPropertyValue raw, bool isEditable, bool isHeading, IReadOnlyList<ComponentPropertyChoice>? choices)
+    public static FieldEditorDescription Describe(ComponentPropertyDescriptor? property, FormattedText label, int depth, string shownValue, ComponentPropertyValue raw, bool isEditable, bool isHeading, IReadOnlyList<ComponentPropertyChoice>? choices)
     {
         if (isHeading)
         {
@@ -37,11 +38,11 @@ public static class ComponentPropertyFields
         var hint = shownValue != RawText(raw, property?.ValueType) ? shownValue : null;
         return kind switch
         {
-            FieldValueKind.SearchableChoice => description with { Choices = choices!.Select(static choice => choice.Label).ToList(), Hint = hint },
+            FieldValueKind.SearchableChoice => description with { Choices = [.. choices!.Select(static choice => choice.Label)], Hint = hint },
             FieldValueKind.Integer => WithIntegerLimits(description, property!.ValueType) with { Hint = hint },
             FieldValueKind.Number => description with { DecimalPlaces = 3, Minimum = -LargestExactInteger, Maximum = LargestExactInteger, Hint = hint },
-            FieldValueKind.Choice => description with { Choices = EnumChoices(property!) },
-            FieldValueKind.MultiChoice => description with { Choices = FlagNames(property!.ValueType) },
+            FieldValueKind.Choice => description with { Choices = [.. EnumChoices(property!)] },
+            FieldValueKind.MultiChoice => description with { Choices = [.. FlagNames(property!.ValueType)] },
             _ => description with { Hint = hint },
         };
     }

@@ -383,7 +383,7 @@ public sealed class DebugTabTests
         var list = harness.View.Live.ReportViews.ListFor(LiveView.FrameCosts);
         Assert.IsTrue(list.IsVisible);
         Assert.IsFalse(harness.View.Live.GaugeList.IsVisible);
-        var rows = list.RowsInDisplayOrder.Select(row => row.Cells).ToArray();
+        var rows = list.RowsInDisplayOrder.Select(row => row.Cells.Select(static cell => cell.Text)).ToArray();
         CollectionAssert.AreEqual(new[] { "Update", "SystemManager", "AuraSystem", "24.5", "+4.5" }, rows[0].ToArray());
         CollectionAssert.AreEqual(new[] { "Draw", "GameLoop", "Shell.Draw", "12.0", "new" }, rows[1].ToArray());
         CollectionAssert.AreEqual(new[] { "Update", "SystemManager", "MovementSystem", "10.0", "-20.0" }, rows[2].ToArray());
@@ -400,7 +400,7 @@ public sealed class DebugTabTests
 
         harness.Click(harness.View.Live.TileFor(LiveView.Memory));
 
-        var rows = harness.View.Live.ReportViews.ListFor(LiveView.Memory).RowsInDisplayOrder.Select(row => row.Cells).ToArray();
+        var rows = harness.View.Live.ReportViews.ListFor(LiveView.Memory).RowsInDisplayOrder.Select(row => row.Cells.Select(static cell => cell.Text)).ToArray();
         CollectionAssert.AreEqual(new[] { "TransformComponent", "4000", "4.00", "1049", "Every entity" }, rows[0].ToArray());
         CollectionAssert.AreEqual(new[] { "HealthComponent", "1000", "0.09", "96", "Built" }, rows[1].ToArray());
     }
@@ -417,7 +417,7 @@ public sealed class DebugTabTests
 
         harness.Click(harness.View.Live.TileFor(LiveView.Startup));
 
-        var phases = harness.View.Live.ReportViews.ListFor(LiveView.Startup).RowsInDisplayOrder.Select(row => row.Cells[0]).ToArray();
+        var phases = harness.View.Live.ReportViews.ListFor(LiveView.Startup).RowsInDisplayOrder.Select(row => row.Cells[0].Text).ToArray();
         CollectionAssert.AreEqual(new[] { "World Session Setup", "    Configure", "        Configure (Health)" }, phases);
         StringAssert.Contains(harness.View.Live.ViewMessageText, "4,321 ms");
     }

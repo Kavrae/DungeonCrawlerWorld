@@ -1,3 +1,4 @@
+using Engine.Text;
 using Engine.Utilities;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
@@ -19,7 +20,7 @@ namespace UIEngine.UI;
 /// click-drag via UiInputController, Ctrl+A), Ctrl+word-deletion, key-repeat on held
 /// Backspace/Delete/arrows, typing/Backspace/Delete replacing an active selection, and
 /// Ctrl+C/Ctrl+X/Ctrl+V clipboard support (via FNA.NET's own SDL3 clipboard wrapper -- no
-/// new dependency), Ctrl+Z undo and Ctrl+Y/Ctrl+Shift+Z redo (a run of typing or deleting is
+/// new dependency; always the characters alone, without formatting), Ctrl+Z undo and Ctrl+Y/Ctrl+Shift+Z redo (a run of typing or deleting is
 /// one step), Page Up/Page Down (a page of lines, or the start and end of a single line), an
 /// optional MaximumLength and an optional MaskCharacter. Enter submits
 /// (TextSubmitted) and, if a sibling TextBox exists under the same parent, asks
@@ -27,6 +28,12 @@ namespace UIEngine.UI;
 /// instead (replacing any active selection first), but only when Multiline -- a
 /// single-line box treats Shift+Enter the same as a plain Enter.
 /// </summary>
+/// <remarks>
+/// SetText can show formatted text, and editing keeps it: what is typed or pasted is never read as markup, and takes the
+/// style of the character before it (none at the very start). Deleting shortens a style, and undo restores both text and
+/// styles. A masked box ignores formatting. The caret and the ends of the selection are never inside a character
+/// (TextCharacters), so an emoji made of several chars is moved over, selected and deleted as one.
+/// </remarks>
 public class TextBox(ElementServices services, CursorTextContent? cursorTextContent = null, ContextMenuController? contextMenuController = null) : TextWindow(services)
 {
     /// <summary>Multiline boxes start tall enough for exactly this many lines and never shrink below it, regardless of how little text is in the box. See AutoSizeToContent.</summary>
@@ -50,16 +57,6 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
 
     private bool _multiline;
 
-    /// <summary>
-    /// Visual-line spans over OriginalText (Start/Length are OriginalText indices, not
-    /// FormattedText indices) -- the caret/selection/click-hit-testing infrastructure the Text
-    /// Input Enhanced Features TODO calls for needs an index-aligned mapping from a visual line
-    /// back to OriginalText, which TextWindow's inherited hyphenating wrap can't provide (it
-    /// inserts hyphen characters and '\n' breaks that don't exist in OriginalText). A real text
-    /// *input* field shouldn't hyphenate what's actively being edited anyway -- hyphenation
-    /// belongs to read-only body text (TextWindow), not this class. See ReformatDisplayText.
-    /// </summary>
-    private readonly List<(int Start, int Length)> _lineSpans = [];
 
     /// <summary>OriginalText index the caret currently sits at, 0..OriginalText.Length. See MoveCaretTo.</summary>
     private int _caretIndex;
@@ -105,7 +102,7 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     private const int MaximumUndoSteps = 100;
 
     /// <summary>The text, caret and selection one edit and its undo restore.</summary>
-    private readonly record struct TextEditSnapshot(string Text, int CaretIndex, int? SelectionAnchor);
+    private readonly record struct TextEditSnapshot(FormattedText Text, int CaretIndex, int? SelectionAnchor);
 
     /// <summary>What an edit was, so a run of typing or of deleting at one place undoes as one step.</summary>
     private enum TextEditKind : byte
@@ -125,18 +122,30 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     /// <summary>Raised when Enter (or Shift+Enter on a non-multiline box) submits the current text.</summary>
     public event Action<string>? TextSubmitted;
 
-    /// <summary>Raised whenever the text changes, typed or set from outside the box, with the new text.</summary>
+    /// <summary>Raised whenever the characters change, typed or set from outside the box, with the new ones; a change of formatting alone isn't one.</summary>
     public event Action<string>? TextChanged;
 
-    /// <summary>Placeholder text shown whenever the box is both empty and unfocused (see DrawContent) -- null (the default) draws nothing, so every existing TextBox usage is unaffected.</summary>
-    public string? GhostText { get; set; }
+    /// <summary>The OS clipboard, swappable in tests so they never read or replace the user's.</summary>
+    internal Func<string?> ReadClipboard = static () => SDL.SDL_GetClipboardText();
 
+    /// <summary>See ReadClipboard.</summary>
+    internal Action<string> WriteClipboard = static text => SDL.SDL_SetClipboardText(text);
+
+    /// <summary>See ReadClipboard.</summary>
+    internal Func<bool> HasClipboardText = static () => SDL.SDL_HasClipboardText();
+
+    /// <summary>Placeholder text shown whenever the box is both empty and unfocused (see DrawContent) -- null (the default) draws nothing, so every existing TextBox usage is unaffected.</summary>
+    public FormattedText? GhostText { get; set; }
+
+    /// <summary>The colour of ghost text with none of its own.</summary>
     public Color GhostTextColor { get; set; } = WindowPalette.GhostText;
+
+    private readonly TextLayoutCache _ghostTextLayout = new();
 
     /// <summary>True to show text the user can select and copy but not change: typing, Backspace, Delete, Cut and Paste do nothing, and SetText still replaces it.</summary>
     public bool IsReadOnly { get; set; }
 
-    /// <summary>The most characters typing and pasting may leave in the box; null for no limit. SetText is not limited.</summary>
+    /// <summary>The most characters typing and pasting may leave in the box, counting an emoji as one (TextCharacters); null for no limit. SetText is not limited.</summary>
     public int? MaximumLength { get; set; }
 
     /// <summary>
@@ -154,7 +163,7 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
             }
 
             field = value;
-            ReformatDisplayText();
+            UpdateTextLayout();
         }
     }
 
@@ -164,10 +173,10 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     /// <summary>Whether Ctrl+Y has an undone edit to put back.</summary>
     public bool CanRedo => AcceptsEdits && _redoSnapshots.Count > 0;
 
-    /// <summary>The text as drawn and measured: OriginalText, or as many mask characters when masked, so every index lines up with OriginalText's.</summary>
-    private string ShownText => MaskCharacter is { } mask
+    /// <summary>The text as drawn and measured: the box's own with its formatting, or when masked as many plain mask characters as it has chars, so every index lines up with OriginalText's.</summary>
+    private FormattedText ShownText => MaskCharacter is { } mask
         ? _maskedText.Get((OriginalText.Length, mask), 0, static (key, _) => new string(key.Mask, key.Length))
-        : OriginalText;
+        : FormattedText;
 
     /// <summary>ShownText's mask characters, kept until the length or the mask changes.</summary>
     private readonly KeyedCache<(int Length, char Mask), string> _maskedText = new();
@@ -179,6 +188,8 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     protected override bool IsHitTestable => base.IsHitTestable && Enabled;
 
     public override bool IsTabStop => AcceptsEdits;
+
+    public override bool IsTabStart => Enabled;
 
     protected override Color ContentBackgroundColor => Enabled ? base.ContentBackgroundColor : WindowPalette.DisabledBackground(base.ContentBackgroundColor);
 
@@ -245,30 +256,82 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
         _caretVisible = !_caretVisible;
     }
 
-    protected override void OnTextInputAction(char character)
+    protected override void OnTextInputAction(string text) =>
+        InsertText(KeepAcceptedCharacters(text, keepsLineBreaks: false), TextEditKind.Typing);
+
+    /// <summary>Puts text in place of the selection, or at the caret, and the caret after it: as much of it as MaximumLength allows, as one edit, in the style of the character before it.</summary>
+    private void InsertText(string text, TextEditKind kind)
     {
-        if (!AcceptsEdits || char.IsControl(character) || !AcceptsCharacter(character) || RoomForInsertedCharacters() < 1)
+        if (!AcceptsEdits)
+        {
+            return;
+        }
+
+        var selectionStart = SelectionStart;
+        var insertedText = CutToMaximumLength(text, selectionStart, SelectionEnd);
+        if (insertedText.Length == 0)
         {
             return;
         }
 
         BeginEdit();
-        TryDeleteSelection();
+        SetTextAndAutoSize(FormattedText.ReplaceText(selectionStart, SelectionEnd - selectionStart, insertedText));
 
-        var insertIndex = _caretIndex;
-        SetTextAndAutoSize(OriginalText[..insertIndex] + character + OriginalText[insertIndex..]);
-        MoveCaretTo(insertIndex + 1);
-        EndEdit(TextEditKind.Typing);
+        // The text after it may have joined it into one character; the caret goes past that too.
+        MoveCaretTo(TextCharacters.EndOf(OriginalText, selectionStart + insertedText.Length));
+        EndEdit(kind);
     }
 
-    /// <summary>How many characters may be inserted in place of the selection before MaximumLength is reached.</summary>
-    private int RoomForInsertedCharacters() => MaximumLength is { } maximumLength
-        ? System.Math.Max(0, maximumLength - (OriginalText.Length - SelectionLength))
-        : int.MaxValue;
+    /// <summary>As many of text's characters, from its start, as can replace those from start up to end within MaximumLength.</summary>
+    private string CutToMaximumLength(string text, int start, int end)
+    {
+        if (MaximumLength is not { } maximumLength)
+        {
+            return text;
+        }
 
-    private int SelectionLength => _selectionAnchor is { } anchor ? System.Math.Abs(anchor - _caretIndex) : 0;
+        var textKept = OriginalText.Remove(start, end - start);
+        var insertedEnd = TextCharacters.IndexAfter(text, System.Math.Max(0, maximumLength - TextCharacters.Count(textKept)));
 
-    private TextEditSnapshot CurrentSnapshot() => new(OriginalText, _caretIndex, _selectionAnchor);
+        // One that joins a character beside it, such as an accent, takes no room of its own.
+        while (insertedEnd < text.Length)
+        {
+            var nextEnd = TextCharacters.Next(text, insertedEnd);
+            if (TextCharacters.Count(textKept.Insert(start, text[..nextEnd])) > maximumLength)
+            {
+                break;
+            }
+
+            insertedEnd = nextEnd;
+        }
+
+        return text[..insertedEnd];
+    }
+
+    /// <summary>text without its control characters and those AcceptsCharacter refuses; its "\n"s are kept when keepsLineBreaks.</summary>
+    private string KeepAcceptedCharacters(string text, bool keepsLineBreaks)
+    {
+        var accepted = new StringBuilder(text.Length);
+        foreach (var character in text)
+        {
+            if (character == '\n' ? keepsLineBreaks : !char.IsControl(character) && AcceptsCharacter(character))
+            {
+                accepted.Append(character);
+            }
+        }
+
+        return accepted.ToString();
+    }
+
+    private bool HasSelection => _selectionAnchor is { } anchor && anchor != _caretIndex;
+
+    /// <summary>Where the selection starts; the caret when nothing is selected.</summary>
+    private int SelectionStart => System.Math.Min(_selectionAnchor ?? _caretIndex, _caretIndex);
+
+    /// <summary>Where the selection ends; the caret when nothing is selected.</summary>
+    private int SelectionEnd => System.Math.Max(_selectionAnchor ?? _caretIndex, _caretIndex);
+
+    private TextEditSnapshot CurrentSnapshot() => new(FormattedText, _caretIndex, _selectionAnchor);
 
     /// <summary>Remembers the text before an edit, for EndEdit to keep as an undo step if the edit changes it.</summary>
     private void BeginEdit() => _snapshotBeforeEdit = CurrentSnapshot();
@@ -286,7 +349,7 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
         }
 
         _snapshotBeforeEdit = null;
-        if (before.Text == OriginalText)
+        if (before.Text == FormattedText)
         {
             return;
         }
@@ -316,7 +379,7 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
         snapshots.Add(snapshot);
     }
 
-    /// <summary>Takes back the last edit (Ctrl+Z), restoring its text, caret and selection.</summary>
+    /// <summary>Takes back the last edit (Ctrl+Z), restoring its text and styles, caret and selection.</summary>
     public void Undo() => StepThroughHistory(_undoSnapshots, _redoSnapshots);
 
     /// <summary>Puts back the last edit Undo took back (Ctrl+Y or Ctrl+Shift+Z).</summary>
@@ -362,17 +425,7 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
         {
             if (shiftHeld && _multiline)
             {
-                if (!AcceptsEdits || RoomForInsertedCharacters() < 1)
-                {
-                    return;
-                }
-
-                BeginEdit();
-                TryDeleteSelection();
-                var insertIndex = _caretIndex;
-                SetTextAndAutoSize(OriginalText[..insertIndex] + "\n" + OriginalText[insertIndex..]);
-                MoveCaretTo(insertIndex + 1);
-                EndEdit(TextEditKind.Typing);
+                InsertText("\n", TextEditKind.Typing);
             }
             else
             {
@@ -465,12 +518,12 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
 
         if (ShouldFire(Keys.Left, keyboardState))
         {
-            MoveCaretPossiblyExtendingSelection(ctrlHeld ? FindPreviousWordBoundary(_caretIndex) : System.Math.Max(0, _caretIndex - 1), shiftHeld);
+            MoveCaretPossiblyExtendingSelection(ctrlHeld ? FindPreviousWordBoundary(_caretIndex) : TextCharacters.Previous(OriginalText, _caretIndex), shiftHeld);
         }
 
         if (ShouldFire(Keys.Right, keyboardState))
         {
-            MoveCaretPossiblyExtendingSelection(ctrlHeld ? FindNextWordBoundary(_caretIndex) : System.Math.Min(OriginalText.Length, _caretIndex + 1), shiftHeld);
+            MoveCaretPossiblyExtendingSelection(ctrlHeld ? FindNextWordBoundary(_caretIndex) : NextCharacter(_caretIndex), shiftHeld);
         }
 
         if (_multiline && ShouldFire(Keys.Up, keyboardState))
@@ -507,6 +560,16 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     /// <summary>How many lines Page Up and Page Down move a multiline box's caret: the lines it shows at once, at least one.</summary>
     private int LinesPerPage => System.Math.Max(1, (int)((_contentState.Size.Y - LinePadding * 2) / ContentFont.LineHeight));
 
+    /// <summary>The index after the character at index, or the end of the text.</summary>
+    private int NextCharacter(int index) => index >= OriginalText.Length ? OriginalText.Length : TextCharacters.Next(OriginalText, index);
+
+    /// <summary>Deletes the characters from start up to end, leaving the caret where they were.</summary>
+    private void DeleteRange(int start, int end)
+    {
+        SetTextAndAutoSize(FormattedText.ReplaceText(start, end - start, string.Empty));
+        MoveCaretTo(start);
+    }
+
     /// <summary>Backspace: deletes the character before the caret, or with Ctrl the word.</summary>
     private void DeleteBeforeCaret(bool wholeWord)
     {
@@ -515,9 +578,7 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
             return;
         }
 
-        var deleteStart = wholeWord ? FindPreviousWordBoundary(_caretIndex) : _caretIndex - 1;
-        SetTextAndAutoSize(OriginalText[..deleteStart] + OriginalText[_caretIndex..]);
-        MoveCaretTo(deleteStart);
+        DeleteRange(wholeWord ? FindPreviousWordBoundary(_caretIndex) : TextCharacters.Previous(OriginalText, _caretIndex), _caretIndex);
     }
 
     /// <summary>Delete: deletes the character after the caret, or with Ctrl the word.</summary>
@@ -528,9 +589,7 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
             return;
         }
 
-        var deleteEnd = wholeWord ? FindNextWordBoundary(_caretIndex) : _caretIndex + 1;
-        SetTextAndAutoSize(OriginalText[.._caretIndex] + OriginalText[deleteEnd..]);
-        MoveCaretTo(_caretIndex);
+        DeleteRange(_caretIndex, wholeWord ? FindNextWordBoundary(_caretIndex) : NextCharacter(_caretIndex));
     }
 
     /// <summary>Copies the selection to the clipboard and deletes it, as one undo step; nothing when the box takes no edits or nothing could be copied.</summary>
@@ -571,18 +630,15 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
         _selectionAnchor = anchor;
     }
 
-    /// <summary>Deletes the current selection (if any) and collapses the caret to where it started -- the shared "typing/Backspace/Delete/Shift+Enter replaces an active selection" behavior every text field has. Returns false (no-op) when there's no selection, so callers can fall through to their own single-character/word behavior.</summary>
+    /// <summary>Deletes the current selection (if any) and collapses the caret to where it started, for Backspace, Delete and Cut; InsertText replaces it itself. Returns false (no-op) when there's no selection, so callers can fall through to their own single-character/word behavior.</summary>
     private bool TryDeleteSelection()
     {
-        if (_selectionAnchor is not { } anchor || anchor == _caretIndex)
+        if (!HasSelection)
         {
             return false;
         }
 
-        var selectionStart = System.Math.Min(anchor, _caretIndex);
-        var selectionEnd = System.Math.Max(anchor, _caretIndex);
-        SetTextAndAutoSize(OriginalText[..selectionStart] + OriginalText[selectionEnd..]);
-        MoveCaretTo(selectionStart);
+        DeleteRange(SelectionStart, SelectionEnd);
         return true;
     }
 
@@ -597,76 +653,26 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     /// </summary>
     private bool CopySelectionToClipboard()
     {
-        if (MaskCharacter is not null || _selectionAnchor is not { } anchor || anchor == _caretIndex)
+        if (MaskCharacter is not null || !HasSelection)
         {
             return false;
         }
 
-        var selectionStart = System.Math.Min(anchor, _caretIndex);
-        var selectionEnd = System.Math.Max(anchor, _caretIndex);
-        SDL.SDL_SetClipboardText(OriginalText[selectionStart..selectionEnd]);
+        WriteClipboard(OriginalText[SelectionStart..SelectionEnd]);
         cursorTextContent?.Show("Copied");
         return true;
     }
 
     /// <summary>
     /// Inserts the OS clipboard's text at the caret, replacing the current selection first if
-    /// any. Filters the same way OnTextInputAction filters typed characters (char.IsControl), plus
-    /// '\r' is always dropped (Windows clipboard text carries CRLF line endings, and nothing in
-    /// this codebase's font rendering has a glyph for a bare carriage return -- see
-    /// StringUtility.LineBreak's own doc comment for the same issue elsewhere) and '\n' is kept
-    /// only when Multiline, dropped otherwise -- a single-line box should never end up with an
-    /// embedded newline no matter what's on the clipboard.
+    /// any. Filters the same way OnTextInputAction filters typed characters, so '\r' is always
+    /// dropped (Windows clipboard text carries CRLF line endings, and nothing in this codebase's
+    /// font rendering has a glyph for a bare carriage return), but '\n' is kept when Multiline --
+    /// a single-line box should never end up with an embedded newline no matter what's on the
+    /// clipboard.
     /// </summary>
-    private void PasteFromClipboard()
-    {
-        var clipboardText = SDL.SDL_GetClipboardText();
-        if (string.IsNullOrEmpty(clipboardText))
-        {
-            return;
-        }
-
-        var filtered = new StringBuilder(clipboardText.Length);
-        foreach (var character in clipboardText)
-        {
-            if (character == '\r')
-            {
-                continue;
-            }
-            if (character == '\n')
-            {
-                if (_multiline)
-                {
-                    filtered.Append(character);
-                }
-                continue;
-            }
-            if (!char.IsControl(character) && AcceptsCharacter(character))
-            {
-                filtered.Append(character);
-            }
-        }
-
-        var room = RoomForInsertedCharacters();
-        if (filtered.Length > room)
-        {
-            filtered.Length = room;
-        }
-
-        if (filtered.Length == 0)
-        {
-            return;
-        }
-
-        BeginEdit();
-        TryDeleteSelection();
-
-        var insertIndex = _caretIndex;
-        var insertedText = filtered.ToString();
-        SetTextAndAutoSize(OriginalText[..insertIndex] + insertedText + OriginalText[insertIndex..]);
-        MoveCaretTo(insertIndex + insertedText.Length);
-        EndEdit(TextEditKind.Other);
-    }
+    private void PasteFromClipboard() =>
+        InsertText(KeepAcceptedCharacters(ReadClipboard() ?? string.Empty, keepsLineBreaks: _multiline), TextEditKind.Other);
 
     /// <summary>Opens an Undo/Redo/Cut/Copy/Paste/Select All context menu at mousePosition -- see BuildContextMenuOptions for the actual option list. No-op if no ContextMenuController was wired (test setups that don't build one, matching cursorTextContent's own optional-dependency convention above).</summary>
     protected override bool OnRightClickTapAction(Point mousePosition)
@@ -687,7 +693,7 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     /// </summary>
     internal IReadOnlyList<DropdownOption> BuildContextMenuOptions()
     {
-        var hasCopyableSelection = _selectionAnchor is { } anchor && anchor != _caretIndex && MaskCharacter is null;
+        var hasCopyableSelection = HasSelection && MaskCharacter is null;
 
         return
         [
@@ -695,7 +701,7 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
             new DropdownOption("Redo", "Ctrl+Y", CanRedo, Redo),
             new DropdownOption("Cut", "Ctrl+X", hasCopyableSelection && AcceptsEdits, CutSelection),
             new DropdownOption("Copy", "Ctrl+C", hasCopyableSelection, () => CopySelectionToClipboard()),
-            new DropdownOption("Paste", "Ctrl+V", AcceptsEdits && SDL.SDL_HasClipboardText(), PasteFromClipboard),
+            new DropdownOption("Paste", "Ctrl+V", AcceptsEdits && HasClipboardText(), PasteFromClipboard),
             new DropdownOption("Select All", "Ctrl+A", OriginalText.Length > 0, () =>
             {
                 MoveCaretTo(OriginalText.Length);
@@ -783,7 +789,7 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     /// contract) to an OriginalText index. Multiline reads in local (Viewport-relative)
     /// coordinates -- it's drawn through RequiresContentViewport's CameraTransform, which
     /// translates by -ScrollOffset, so a click needs the same offset added back to land in the
-    /// same coordinate space _lineSpans was measured in. Single-line has no such transform (see
+    /// same coordinate space the layout is in. Single-line has no such transform (see
     /// the class doc comment on why it deliberately avoids RequiresContentViewport) and measures
     /// from _visibleStartIndex instead, since that's where drawing actually starts.
     /// </summary>
@@ -794,13 +800,11 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
         {
             var localX = mousePosition.X - ContentAbsolutePosition.X + ScrollOffset.X - LinePadding;
             var localY = mousePosition.Y - ContentAbsolutePosition.Y + ScrollOffset.Y - LinePadding;
-            var lineIndex = System.Math.Clamp((int)(localY / ContentFont.LineHeight), 0, _lineSpans.Count - 1);
-            var (lineStart, lineLength) = _lineSpans[lineIndex];
-            return lineStart + FindColumnForPixelX(lineStart, lineLength, localX, roundToNearest);
+            return TextLayout.IndexAt(localX, localY, roundToNearest);
         }
 
         var visibleX = mousePosition.X - ContentAbsolutePosition.X - LinePadding;
-        return _visibleStartIndex + FindColumnForPixelX(_visibleStartIndex, OriginalText.Length - _visibleStartIndex, visibleX, roundToNearest);
+        return TextMeasurement.FindIndexAt(ContentTextMeasurer, ShownText, _visibleStartIndex, OriginalText.Length, visibleX, roundToNearest);
     }
 
     /// <summary>
@@ -830,42 +834,43 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     /// <remarks>A click past the end of a line (on its '\n' or past the end of the text) selects the run the line ends with.</remarks>
     private void SelectWord(int clickedCharacterIndex)
     {
+        var shownText = ShownText.Text;
         var index = clickedCharacterIndex;
-        if (index > 0 && (index >= ShownText.Length || ShownText[index] == '\n') && ShownText[index - 1] != '\n')
+        if (index > 0 && (index >= shownText.Length || shownText[index] == '\n') && shownText[index - 1] != '\n')
         {
             index--;
         }
 
-        if (index >= ShownText.Length || ShownText[index] == '\n')
+        if (index >= shownText.Length || shownText[index] == '\n')
         {
             MoveCaretTo(index);
             return;
         }
 
-        var isWhiteSpace = char.IsWhiteSpace(ShownText[index]);
+        var isWhiteSpace = char.IsWhiteSpace(shownText[index]);
         var wordStart = index;
-        while (wordStart > 0 && IsSameRun(ShownText[wordStart - 1], isWhiteSpace))
+        while (wordStart > 0 && IsSameRun(shownText[wordStart - 1], isWhiteSpace))
         {
             wordStart--;
         }
 
         var wordEnd = index + 1;
-        while (wordEnd < ShownText.Length && IsSameRun(ShownText[wordEnd], isWhiteSpace))
+        while (wordEnd < shownText.Length && IsSameRun(shownText[wordEnd], isWhiteSpace))
         {
             wordEnd++;
         }
 
-        MoveCaretTo(wordEnd);
-        _selectionAnchor = wordStart;
+        MoveCaretTo(TextCharacters.EndOf(OriginalText, wordEnd));
+        _selectionAnchor = TextCharacters.StartOf(OriginalText, wordStart);
     }
 
     private static bool IsSameRun(char character, bool runIsWhiteSpace) => character != '\n' && char.IsWhiteSpace(character) == runIsWhiteSpace;
 
     private void SelectLine(int clickedIndex)
     {
-        var (start, length) = _lineSpans[FindLineIndexFor(clickedIndex)];
-        MoveCaretTo(start + length);
-        _selectionAnchor = start;
+        var line = TextLayout.Lines[TextLayout.LineIndexOf(clickedIndex)];
+        MoveCaretTo(line.End);
+        _selectionAnchor = TextCharacters.StartOf(OriginalText, line.Start);
     }
 
     /// <summary>
@@ -877,9 +882,8 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     /// </summary>
     internal void BeginSelectionDrag(Point pressPosition)
     {
-        var index = HitTestCaretIndex(pressPosition, roundToNearest: true);
-        MoveCaretTo(index);
-        _selectionAnchor = index;
+        MoveCaretTo(HitTestCaretIndex(pressPosition, roundToNearest: true));
+        _selectionAnchor = _caretIndex;
     }
 
     /// <summary>Extends the selection anchored by BeginSelectionDrag to currentPosition -- called every frame the drag continues, the click-drag equivalent of Shift+click's own anchor-capture/MoveCaretTo/anchor-restore shape.</summary>
@@ -891,7 +895,8 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     }
 
     /// <summary>
-    /// Moves the caret, clamping to OriginalText's bounds, and resets the blink timer to a
+    /// Moves the caret to newIndex, within OriginalText's bounds and back to the start of the
+    /// character there when it is inside one, and resets the blink timer to a
     /// solid, visible caret -- otherwise it could sit invisible for up to half the blink interval
     /// right after an edit or a navigation key, reading as unresponsive. preserveDesiredPixelX is
     /// true only for the Up/Down callers immediately below (see _desiredCaretPixelX's own doc
@@ -901,7 +906,7 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     /// </summary>
     private void MoveCaretTo(int newIndex, bool preserveDesiredPixelX = false)
     {
-        _caretIndex = System.Math.Clamp(newIndex, 0, OriginalText.Length);
+        _caretIndex = TextCharacters.StartOf(OriginalText, System.Math.Clamp(newIndex, 0, OriginalText.Length));
         _selectionAnchor = null;
 
         if (!preserveDesiredPixelX)
@@ -931,13 +936,16 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     /// wider box never leaves earlier text hidden beside empty space.
     /// Single-line only; see _visibleStartIndex's own doc comment.
     /// </summary>
-    /// <remarks>Also runs from ReformatDisplayText, between an edit's UpdateText and its MoveCaretTo, so the caret is clamped to the new text here.</remarks>
+    /// <remarks>
+    /// Also runs from UpdateTextLayout, between an edit's UpdateText and its MoveCaretTo, so the caret and the visible start
+    /// are fitted to the new text here. A visible start found inside a character moves past it, so what is shown still fits.
+    /// </remarks>
     private void EnsureCaretVisible()
     {
         var textLength = OriginalText.Length;
-        var caretIndex = System.Math.Min(_caretIndex, textLength);
+        var caretIndex = TextCharacters.StartOf(OriginalText, System.Math.Min(_caretIndex, textLength));
         var maximumWidth = TextAreaWidth;
-        _visibleStartIndex = System.Math.Clamp(_visibleStartIndex, 0, textLength);
+        _visibleStartIndex = TextCharacters.StartOf(OriginalText, System.Math.Clamp(_visibleStartIndex, 0, textLength));
 
         if (caretIndex < _visibleStartIndex)
         {
@@ -960,7 +968,7 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
                 }
             }
 
-            _visibleStartIndex = low;
+            _visibleStartIndex = TextCharacters.EndOf(OriginalText, low);
             return;
         }
 
@@ -984,14 +992,13 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
             }
         }
 
-        _visibleStartIndex = retreatLow;
+        _visibleStartIndex = TextCharacters.EndOf(OriginalText, retreatLow);
     }
 
     /// <summary>Multiline analogue of EnsureCaretVisible -- scrolls vertically (ScrollBy) just far enough to keep the caret's own visual line, with the LinePadding it is drawn inside, within the currently visible content height.</summary>
     private void EnsureCaretVisibleMultiline()
     {
-        var lineIndex = FindLineIndexFor(_caretIndex);
-        var caretTop = ContentFont.LineHeight * lineIndex;
+        var caretTop = ContentFont.LineHeight * TextLayout.LineIndexOf(_caretIndex);
         var caretBottom = caretTop + ContentFont.LineHeight + LinePadding * 2;
 
         if (caretTop < ScrollOffset.Y)
@@ -1004,126 +1011,66 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
         }
     }
 
-    /// <summary>Index into _lineSpans of the visual line containing index. A position sitting exactly on a wrap boundary resolves to the earlier line (its own end) rather than the next line's start -- an arbitrary but consistent choice, since nothing currently distinguishes the two positions visually (no hyphen/break glyph is ever inserted, see ReformatDisplayText).</summary>
-    private int FindLineIndexFor(int index)
-    {
-        for (var lineIndex = 0; lineIndex < _lineSpans.Count - 1; lineIndex++)
-        {
-            var (start, length) = _lineSpans[lineIndex];
-            if (index <= start + length)
-            {
-                return lineIndex;
-            }
-        }
+    private int CurrentLineStart() => TextLayout.Lines[TextLayout.LineIndexOf(_caretIndex)].Start;
 
-        return _lineSpans.Count - 1;
-    }
-
-    private int CurrentLineStart() => _lineSpans[FindLineIndexFor(_caretIndex)].Start;
-
-    private int CurrentLineEnd()
-    {
-        var (start, length) = _lineSpans[FindLineIndexFor(_caretIndex)];
-        return start + length;
-    }
+    private int CurrentLineEnd() => TextLayout.Lines[TextLayout.LineIndexOf(_caretIndex)].End;
 
     /// <summary>
     /// Where the caret should land after an Up/Down press: the same desired pixel X (see its own
-    /// doc comment) mapped onto the target line via FindColumnForPixelX. Returns the current
+    /// doc comment) mapped onto the target line. Returns the current
     /// caret position unchanged if already on the first/last line -- Up/Down doesn't wrap or hand
     /// off to anything else.
     /// </summary>
     private int ComputeVerticalCaretMove(int lineDelta)
     {
-        var lineIndex = FindLineIndexFor(_caretIndex);
-        var targetLineIndex = System.Math.Clamp(lineIndex + lineDelta, 0, _lineSpans.Count - 1);
+        var lineIndex = TextLayout.LineIndexOf(_caretIndex);
+        var targetLineIndex = System.Math.Clamp(lineIndex + lineDelta, 0, TextLayout.LineCount - 1);
 
         if (targetLineIndex == lineIndex)
         {
             return _caretIndex;
         }
 
-        var desiredX = _desiredCaretPixelX ?? CaretPixelXWithinLine(lineIndex, _caretIndex);
+        var desiredX = _desiredCaretPixelX ?? TextLayout.XOf(_caretIndex);
         _desiredCaretPixelX = desiredX;
 
-        var (targetStart, targetLength) = _lineSpans[targetLineIndex];
-        return targetStart + FindColumnForPixelX(targetStart, targetLength, desiredX, roundToNearest: true);
-    }
-
-    private float CaretPixelXWithinLine(int lineIndex, int caretIndex)
-    {
-        var lineStart = _lineSpans[lineIndex].Start;
-        return MeasureShownText(lineStart, caretIndex);
-    }
-
-    /// <summary>
-    /// The column (0..lineLength) within [lineStart, lineStart + lineLength) at targetX -- the
-    /// inverse of CaretPixelXWithinLine. roundToNearest picks the column boundary nearest targetX
-    /// (caret placement); otherwise the furthest column whose width is still &lt;= targetX, i.e.
-    /// the character under it. Binary search rather than a linear scan -- called on every
-    /// click/Up/Down, and width is monotonically non-decreasing as the substring grows.
-    /// </summary>
-    private int FindColumnForPixelX(int lineStart, int lineLength, float targetX, bool roundToNearest)
-    {
-        var low = 0;
-        var high = lineLength;
-
-        while (low < high)
-        {
-            var mid = low + (high - low + 1) / 2;
-            if (MeasureShownText(lineStart, lineStart + mid) > targetX)
-            {
-                high = mid - 1;
-            }
-            else
-            {
-                low = mid;
-            }
-        }
-
-        if (!roundToNearest || low >= lineLength)
-        {
-            return low;
-        }
-
-        var widthBefore = MeasureShownText(lineStart, lineStart + low);
-        var widthAfter = MeasureShownText(lineStart, lineStart + low + 1);
-        return targetX - widthBefore > widthAfter - targetX ? low + 1 : low;
+        return TextLayout.IndexOnLine(targetLineIndex, desiredX, roundToNearest: true);
     }
 
     /// <summary>Skips any whitespace immediately before fromIndex, then the contiguous non-whitespace run before that -- the standard Ctrl+Left word-jump shape, also shared by Ctrl+Backspace.</summary>
     private int FindPreviousWordBoundary(int fromIndex)
     {
+        var shownText = ShownText.Text;
         var index = fromIndex;
 
-        while (index > 0 && char.IsWhiteSpace(ShownText[index - 1]))
+        while (index > 0 && char.IsWhiteSpace(shownText[index - 1]))
         {
             index--;
         }
-        while (index > 0 && !char.IsWhiteSpace(ShownText[index - 1]))
+        while (index > 0 && !char.IsWhiteSpace(shownText[index - 1]))
         {
             index--;
         }
 
-        return index;
+        return TextCharacters.StartOf(OriginalText, index);
     }
 
     /// <summary>Mirrors FindPreviousWordBoundary forward -- skips whitespace at fromIndex, then the contiguous non-whitespace run after that.</summary>
     private int FindNextWordBoundary(int fromIndex)
     {
+        var shownText = ShownText.Text;
         var index = fromIndex;
-        var length = ShownText.Length;
 
-        while (index < length && char.IsWhiteSpace(ShownText[index]))
+        while (index < shownText.Length && char.IsWhiteSpace(shownText[index]))
         {
             index++;
         }
-        while (index < length && !char.IsWhiteSpace(ShownText[index]))
+        while (index < shownText.Length && !char.IsWhiteSpace(shownText[index]))
         {
             index++;
         }
 
-        return index;
+        return TextCharacters.EndOf(OriginalText, index);
     }
 
     /// <summary>How wide the text may be drawn: the content width less what TrailingReservedWidth keeps at the right.</summary>
@@ -1132,11 +1079,11 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     /// <summary>Width kept free of text at the content's right edge, for something a derived box draws there (a number field's spinner); none by default.</summary>
     protected virtual float TrailingReservedWidth => 0f;
 
-    /// <summary>Whether a typed or pasted character goes into the text -- every printable one by default; a number field takes only what a number is written with.</summary>
+    /// <summary>Whether a typed or pasted char goes into the text -- every printable one by default, both halves of a surrogate pair included; a number field takes only what a number is written with.</summary>
     protected virtual bool AcceptsCharacter(char character) => true;
 
-    /// <summary>Replaces the whole text, clearing any selection, the undo history and putting the caret at the end -- for a value set from outside the box.</summary>
-    public void SetText(string text)
+    /// <summary>Replaces the whole text and its formatting, clearing any selection, the undo history and putting the caret at the end -- for a value set from outside the box.</summary>
+    public void SetText(FormattedText text)
     {
         SetTextAndAutoSize(text);
         MoveCaretTo(text.Length);
@@ -1144,21 +1091,21 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     }
 
     /// <summary>Replaces the whole text as SetText does, but with the caret at the start, so a value too long for the box shows its beginning -- for a field showing a value rather than text being typed on.</summary>
-    public void SetTextShowingStart(string text)
+    public void SetTextShowingStart(FormattedText text)
     {
         SetTextAndAutoSize(text);
         MoveCaretTo(0);
         ClearUndoHistory();
     }
 
-    private void SetTextAndAutoSize(string newText)
+    private void SetTextAndAutoSize(FormattedText newText)
     {
-        var changed = newText != OriginalText;
+        var charactersChanged = newText.Text != OriginalText;
         UpdateText(newText);
         AutoSizeToContent();
-        if (changed)
+        if (charactersChanged)
         {
-            TextChanged?.Invoke(newText);
+            TextChanged?.Invoke(newText.Text);
         }
     }
 
@@ -1166,7 +1113,7 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     /// Ghost text hides the moment the box has real content OR gains focus (not just once
     /// something's typed) -- click a search box and the placeholder is
     /// gone immediately, even before the first keystroke. A single-line box with overflowing real
-    /// text draws only the window starting at _visibleStartIndex that fits (GetVisibleWindowText)
+    /// text draws only the window starting at _visibleStartIndex that fits (VisibleTextLayout)
     /// instead of the full line, so it clips at its own left edge and keeps scrolling to follow
     /// the caret -- matching standard text-input behavior. The caret itself (DrawCaretIfFocused)
     /// draws last so it's never hidden behind either branch's text.
@@ -1182,23 +1129,22 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     {
         var spriteBatch = Render.Batch;
 
-        if (string.IsNullOrEmpty(OriginalText) && !IsFocused && !string.IsNullOrEmpty(GhostText))
+        if (string.IsNullOrEmpty(OriginalText) && !IsFocused && GhostText is { IsEmpty: false } ghostText)
         {
-            LabelRenderer.Draw(spriteBatch, ContentFont, GhostText, new Vector2(LinePadding, LinePadding), GhostTextColor);
+            var ghostTextLayout = _ghostTextLayout.Get(ContentTextMeasurer, ghostText, float.PositiveInfinity, TextLayoutMode.WrapExact);
+            DrawTextLayout(ContentTextMeasurer, ghostTextLayout, new Vector2(LinePadding, LinePadding), GhostTextColor);
             return;
         }
 
         DrawSelectionIfAny(spriteBatch);
 
-        if (_multiline || string.IsNullOrEmpty(DisplayText.FormattedText))
+        if (_multiline)
         {
             base.DrawContent(gameTime);
         }
         else
         {
-            var maximumWidth = TextAreaWidth;
-            var visibleText = GetVisibleWindowText(DisplayText.FormattedText, _visibleStartIndex, maximumWidth);
-            LabelRenderer.Draw(spriteBatch, ContentFont, visibleText, new Vector2(LinePadding, LinePadding), TextColor);
+            DrawTextLayout(ContentTextMeasurer, VisibleTextLayout, new Vector2(LinePadding, LinePadding), TextColor);
         }
 
         DrawCaretIfFocused(spriteBatch);
@@ -1208,26 +1154,24 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     /// <remarks>Drawn in DrawContent's local coordinates. The rectangles are kept until the text, its wrapping, the selection, the scroll, the width or the font changes.</remarks>
     private void DrawSelectionIfAny(SpriteEffectBatch spriteBatch)
     {
-        if (_selectionAnchor is not { } anchor || anchor == _caretIndex)
-        {
-            return;
-        }
-
-        var selectionStart = System.Math.Min(anchor, _caretIndex);
-        var selectionEnd = System.Math.Max(anchor, _caretIndex);
-        var maximumWidth = TextAreaWidth;
-        var selectionRectangles = _selectionRectangles.Get(
-            (OriginalText, DisplayText.FormattedText, _multiline, _visibleStartIndex, selectionStart, selectionEnd, maximumWidth, ContentFont),
-            this,
-            static (key, textBox) => key.Multiline
-                ? textBox.BuildMultilineSelectionRectangles(key.SelectionStart, key.SelectionEnd)
-                : textBox.BuildSingleLineSelectionRectangles(key.SelectionStart, key.SelectionEnd, key.MaximumWidth));
-
-        foreach (var rectangle in selectionRectangles)
+        foreach (var rectangle in SelectionRectangles)
         {
             spriteBatch.FillRectangle(rectangle, SelectionColor);
         }
     }
+
+    /// <summary>The selection's highlights as drawn, relative to the content origin; none when nothing is selected.</summary>
+    internal Rectangle[] SelectionRectangles => HasSelection
+        ? _selectionRectangles.Get(
+            (TextLayout, _multiline, _visibleStartIndex, SelectionStart, SelectionEnd, _multiline ? MultilineRightEdge : TextAreaWidth),
+            this,
+            static (key, textBox) => key.Multiline
+                ? textBox.BuildMultilineSelectionRectangles(key.SelectionStart, key.SelectionEnd, key.MaximumWidth)
+                : textBox.BuildSingleLineSelectionRectangles(key.SelectionStart, key.SelectionEnd, key.MaximumWidth))
+        : [];
+
+    /// <summary>The furthest right a multiline box shows, scrolled as far as it can be, from the content origin; the spaces that end a paragraph can run past it.</summary>
+    private float MultilineRightEdge => _contentState.Size.X + (CanUserScrollHorizontal ? MaxScrollOffset.X : 0f);
 
     /// <summary>The current selection's highlight relative to the content origin -- none, or one rectangle clipped to the visible window.</summary>
     private Rectangle[] BuildSingleLineSelectionRectangles(int selectionStart, int selectionEnd, float maximumWidth)
@@ -1249,78 +1193,37 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
         return [new Rectangle((int)(LinePadding + startX), LinePadding, (int)(endX - startX), (int)ContentFont.LineHeight)];
     }
 
-    /// <summary>One highlight rectangle per spanned visual line -- the first line from selectionStart to its own end, middle lines full width, the last line from its own start to selectionEnd -- relative to the content origin.</summary>
-    private Rectangle[] BuildMultilineSelectionRectangles(int selectionStart, int selectionEnd)
+    /// <summary>One highlight rectangle for each line that shows any of the selection, relative to the content origin and ending by rightEdge.</summary>
+    private Rectangle[] BuildMultilineSelectionRectangles(int selectionStart, int selectionEnd, float rightEdge)
     {
-        var startLine = FindLineIndexFor(selectionStart);
-        var endLine = FindLineIndexFor(selectionEnd);
-        var rectangles = new List<Rectangle>(endLine - startLine + 1);
-
-        for (var lineIndex = startLine; lineIndex <= endLine; lineIndex++)
+        var lineHeight = ContentFont.LineHeight;
+        var selectionRectangles = new List<Rectangle>();
+        foreach (var part in TextLayout.GetRangeParts(selectionStart, selectionEnd))
         {
-            var (lineStart, lineLength) = _lineSpans[lineIndex];
-            var rangeStart = lineIndex == startLine ? selectionStart : lineStart;
-            var rangeEnd = lineIndex == endLine ? selectionEnd : lineStart + lineLength;
-
-            if (rangeEnd <= rangeStart)
+            var left = LinePadding + part.StartX;
+            var right = System.Math.Min(LinePadding + part.EndX, rightEdge);
+            if (right > left)
             {
-                continue;
-            }
-
-            var startX = MeasureShownText(lineStart, rangeStart);
-            var endX = MeasureShownText(lineStart, rangeEnd);
-            var y = ContentFont.LineHeight * lineIndex;
-
-            rectangles.Add(new Rectangle((int)(LinePadding + startX), (int)(LinePadding + y), (int)(endX - startX), (int)ContentFont.LineHeight));
-        }
-
-        return [.. rectangles];
-    }
-
-    /// <summary>DrawSelectionIfAny's last rectangles, keyed on what they were built from.</summary>
-    private readonly KeyedCache<(string Text, string FormattedText, bool Multiline, int VisibleStartIndex, int SelectionStart, int SelectionEnd, float MaximumWidth, SpriteFontBase Font), Rectangle[]> _selectionRectangles = new();
-
-    /// <summary>
-    /// The longest substring of line starting at startIndex that still fits within maximumWidth
-    /// -- the rest of the line if it already fits. Unlike a tail-anchored clip, startIndex is
-    /// caller-controlled (EnsureCaretVisible), so this naturally shows whatever window currently
-    /// contains the caret rather than always the very end of the text. Binary search rather than
-    /// a linear scan, measuring spans.
-    /// </summary>
-    /// <remarks>Called every DrawContent frame a single-line box is visible, so the answer is kept until the line, the start index, the width or the font changes.</remarks>
-    private string GetVisibleWindowText(string line, int startIndex, float maximumWidth)
-    {
-        if (startIndex >= line.Length)
-        {
-            return string.Empty;
-        }
-
-        return _visibleWindowText.Get((line, startIndex, maximumWidth, ContentFont), FontService, static (key, fontService) => ComputeVisibleWindowText(fontService.GetTextMeasurer(key.Font), key.Line, key.StartIndex, key.MaximumWidth));
-    }
-
-    private static string ComputeVisibleWindowText(FontStashTextMeasurer textMeasurer, string line, int startIndex, float maximumWidth)
-    {
-        var low = startIndex;
-        var high = line.Length;
-
-        while (low < high)
-        {
-            var mid = low + (high - low + 1) / 2;
-            if (textMeasurer.MeasureWidth(line.AsSpan(startIndex, mid - startIndex)) > maximumWidth)
-            {
-                high = mid - 1;
-            }
-            else
-            {
-                low = mid;
+                selectionRectangles.Add(new Rectangle((int)left, LinePadding + lineHeight * part.LineIndex, (int)(right - left), lineHeight));
             }
         }
 
-        return line[startIndex..low];
+        return [.. selectionRectangles];
     }
 
-    /// <summary>GetVisibleWindowText's last answer, keyed on what it was computed from.</summary>
-    private readonly KeyedCache<(string Line, int StartIndex, float MaximumWidth, SpriteFontBase Font), string> _visibleWindowText = new();
+    /// <summary>DrawSelectionIfAny's last rectangles, keyed on what they were built from; a layout stands for its text and font.</summary>
+    private readonly KeyedCache<(TextLayout TextLayout, bool Multiline, int VisibleStartIndex, int SelectionStart, int SelectionEnd, float MaximumWidth), Rectangle[]> _selectionRectangles = new();
+
+    /// <summary>A single line's text from _visibleStartIndex on, as much of it as fits: whichever part holds the caret (EnsureCaretVisible), rather than always the text's start.</summary>
+    internal TextLayout VisibleTextLayout => _visibleTextLayout.Get(
+        (ShownText, _visibleStartIndex, TextAreaWidth, ContentTextMeasurer),
+        static key =>
+        {
+            var end = TextMeasurement.FindIndexAt(key.FontMeasurer, key.Text, key.VisibleStartIndex, key.Text.Length, key.MaximumWidth, roundToNearest: false);
+            return key.FontMeasurer.LayOut(key.Text.Slice(key.VisibleStartIndex, end - key.VisibleStartIndex), float.PositiveInfinity, TextLayoutMode.SingleLine);
+        });
+
+    private readonly KeyedCache<(FormattedText Text, int VisibleStartIndex, float MaximumWidth, FontStashTextMeasurer FontMeasurer), TextLayout> _visibleTextLayout = new();
 
     /// <summary>ContentFont's text measurer, looked up again only when ContentFont changes.</summary>
     private FontStashTextMeasurer ContentTextMeasurer
@@ -1340,9 +1243,9 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     private SpriteFontBase? _contentTextMeasurerFont;
     private FontStashTextMeasurer? _contentTextMeasurer;
 
-    /// <summary>Pixel width of ShownText[startIndex..endIndex], measured as a span so no substring is allocated.</summary>
+    /// <summary>Pixel width of ShownText[startIndex..endIndex], without allocating the substring.</summary>
     private float MeasureShownText(int startIndex, int endIndex) =>
-        ContentTextMeasurer.MeasureWidth(ShownText.AsSpan(startIndex, endIndex - startIndex));
+        TextMeasurement.MeasureRange(ContentTextMeasurer, ShownText, startIndex, endIndex);
 
     /// <summary>
     /// A thin vertical bar at the caret's current pixel position, only while focused and mid-blink
@@ -1358,13 +1261,20 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
             return;
         }
 
-        var caretOffset = _caretOffset.Get(
-            (OriginalText, DisplayText.FormattedText, _multiline, _visibleStartIndex, _caretIndex, ContentFont),
-            this,
-            static (_, textBox) => textBox.ComputeCaretOffset());
-        var position = caretOffset;
-        var caretRectangle = new Rectangle((int)MathF.Round(position.X), (int)MathF.Round(position.Y), CaretWidth, (int)ContentFont.LineHeight);
-        spriteBatch.FillRectangle(caretRectangle, TextColor);
+        spriteBatch.FillRectangle(CaretRectangle, TextColor);
+    }
+
+    /// <summary>Where the caret is drawn, relative to the content origin.</summary>
+    internal Rectangle CaretRectangle
+    {
+        get
+        {
+            var position = _caretOffset.Get(
+                (TextLayout, _multiline, _visibleStartIndex, _caretIndex, MultilineRightEdge),
+                this,
+                static (key, textBox) => textBox.ComputeCaretOffset(key.MultilineRightEdge));
+            return new Rectangle((int)MathF.Round(position.X), (int)MathF.Round(position.Y), CaretWidth, (int)ContentFont.LineHeight);
+        }
     }
 
     /// <summary>
@@ -1372,34 +1282,33 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     /// the text it sits in; single-line measures from
     /// _visibleStartIndex (the window's own scrolled start) rather than 0 -- a caret past the
     /// visible window's start needs its X measured from where drawing actually begins, not from
-    /// the start of the whole line.
+    /// the start of the whole line. Multiline is held inside multilineRightEdge, so the caret is
+    /// still seen among the spaces that run past it.
     /// </summary>
-    private Vector2 ComputeCaretOffset()
+    private Vector2 ComputeCaretOffset(float multilineRightEdge)
     {
         if (_multiline)
         {
-            var lineIndex = FindLineIndexFor(_caretIndex);
-            var lineStart = _lineSpans[lineIndex].Start;
-            var x = MeasureShownText(lineStart, _caretIndex);
-            var y = ContentFont.LineHeight * lineIndex;
-            return new Vector2(LinePadding + x, LinePadding + y);
+            var x = System.Math.Min(LinePadding + TextLayout.XOf(_caretIndex), multilineRightEdge - CaretWidth);
+            var y = ContentFont.LineHeight * TextLayout.LineIndexOf(_caretIndex);
+            return new Vector2(System.Math.Max(0f, x), LinePadding + y);
         }
 
         var visibleX = MeasureShownText(_visibleStartIndex, _caretIndex);
         return new Vector2(LinePadding + visibleX, LinePadding);
     }
 
-    /// <summary>DrawCaretIfFocused's last offset, keyed on what it was computed from.</summary>
-    private readonly KeyedCache<(string Text, string FormattedText, bool Multiline, int VisibleStartIndex, int CaretIndex, SpriteFontBase Font), Vector2> _caretOffset = new();
+    /// <summary>DrawCaretIfFocused's last offset, keyed on what it was computed from; a layout stands for its text and font.</summary>
+    private readonly KeyedCache<(TextLayout TextLayout, bool Multiline, int VisibleStartIndex, int CaretIndex, float MultilineRightEdge), Vector2> _caretOffset = new();
 
     /// <summary>
     /// Grows/shrinks a multiline box's own window height, one line at a time, to exactly fit
-    /// DisplayText.LineCount -- never below MinimumVisibleLines, capped by the window's own
+    /// its lines -- never below MinimumVisibleLines, capped by the window's own
     /// WindowMaximumSize (already enforced by RecalculateFixedWindowSize's existing min/max
     /// clamp; CanUserScrollVertical, set by whoever constructs a multiline TextBox, is what
     /// makes content beyond the cap still reachable). Deliberately not called from within
-    /// ReformatDisplayText itself -- SetSize triggers a fresh MeasureAndArrange (and so a
-    /// fresh ReformatDisplayText) of its own, which would make that call re-entrant. Called
+    /// UpdateTextLayout itself -- SetSize triggers a fresh MeasureAndArrange (and so a
+    /// fresh UpdateTextLayout) of its own, which would make that call re-entrant. Called
     /// once after Initialize and again after every edit instead.
     /// </summary>
     /// <remarks>Only the height changes: the width stays the one the box was given (OriginalSize), never a width a measure clamped it to. SetSize re-fits a WrapContent parent itself.</remarks>
@@ -1410,7 +1319,7 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
             return;
         }
 
-        var desiredContentHeight = ContentFont.LineHeight * System.Math.Max(MinimumVisibleLines, DisplayText.LineCount) + LinePadding * 2;
+        var desiredContentHeight = ContentFont.LineHeight * System.Math.Max(MinimumVisibleLines, TextLayout.LineCount) + LinePadding * 2;
         var desiredWindowHeight = desiredContentHeight + BorderInsetDoubled.Y + HeaderInsetHeight;
 
         if (desiredWindowHeight != OriginalSize.Y)
@@ -1419,174 +1328,21 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
         }
     }
 
-    /// <summary>
-    /// Builds _lineSpans (OriginalText-index-aligned visual lines, never hyphenated) and derives
-    /// DisplayText from them for drawing -- the reverse of TextWindow's approach, deliberately:
-    /// trying to reconstruct OriginalText offsets from an already-wrapped/hyphenated string is
-    /// fragile (a hyphen or an inserted '\n' shifts every later index), so _lineSpans is treated
-    /// as the source of truth and FormattedText is just its '\n'-joined rendering. Segments are
-    /// still split on this box's own embedded '\n' (Shift+Enter) first, same reasoning as before:
-    /// word-wrap only breaks on spaces, never treats '\n' as a break on its own.
-    /// </summary>
-    public override void ReformatDisplayText()
+    /// <summary>Lays out ShownText: wrapped to the box when Multiline, otherwise on one line, which the box scrolls along.</summary>
+    /// <remarks>Never hyphenated: an editable box shows only characters its text holds, so every index is one in OriginalText.</remarks>
+    public override void UpdateTextLayout()
     {
         // Single-line boxes (every search box today) never wrap onto a second visual line
         // regardless of width -- matching every standard single-line text input, which
         // overflows/scrolls horizontally instead of growing taller. Multiline is the only mode
-        // that word-wraps at all; OriginalText can't contain '\n' outside it either way (Shift+Enter
-        // is gated behind _multiline, see OnHotkeysAction), so the segment loop below still only
-        // ever produces one segment for a single-line box.
-        var maximumWidth = _multiline ? TextAreaWidth : float.MaxValue;
-        DisplayText = _wrappedLines.Get(
-            (OriginalText, MaskCharacter, ContentFont, maximumWidth),
-            this,
-            static (key, textBox) => textBox.WrapOriginalText(key.MaximumWidth));
+        // that word-wraps at all.
+        var maximumWidth = _multiline ? TextAreaWidth : float.PositiveInfinity;
+        TextLayout = TextLayoutCache.Get(ContentTextMeasurer, ShownText, maximumWidth, TextLayoutMode.WrapExact);
 
         if (!_multiline)
         {
             EnsureCaretVisible();
         }
-    }
-
-    /// <summary>ReformatDisplayText's last wrap, kept with the _lineSpans it filled until the text, the font or the width changes.</summary>
-    private readonly KeyedCache<(string Text, char? MaskCharacter, SpriteFontBase Font, float MaximumWidth), DisplayText> _wrappedLines = new();
-
-    /// <summary>Refills _lineSpans from OriginalText wrapped to maximumWidth and returns the lines joined for drawing.</summary>
-    private DisplayText WrapOriginalText(float maximumWidth)
-    {
-        _lineSpans.Clear();
-
-        var spaceWidth = ContentTextMeasurer.MeasureWidth(" ");
-        var segmentStart = 0;
-
-        while (true)
-        {
-            var newlineIndex = OriginalText.IndexOf('\n', segmentStart);
-            var segmentEnd = newlineIndex < 0 ? OriginalText.Length : newlineIndex;
-            WrapSegment(segmentStart, segmentEnd, maximumWidth, spaceWidth);
-
-            if (newlineIndex < 0)
-            {
-                break;
-            }
-            segmentStart = newlineIndex + 1;
-        }
-
-        var stringBuilder = new StringBuilder();
-        for (var index = 0; index < _lineSpans.Count; index++)
-        {
-            if (index > 0)
-            {
-                stringBuilder.Append('\n');
-            }
-            var (start, length) = _lineSpans[index];
-            stringBuilder.Append(ShownText, start, length);
-        }
-
-        return new DisplayText(stringBuilder.ToString(), _lineSpans.Count);
-    }
-
-    /// <summary>
-    /// Wraps one '\n'-free segment of OriginalText on word (space) boundaries only, appending one
-    /// entry to _lineSpans per resulting visual line. A word too wide for the box even alone is
-    /// hard-broken character by character (FindHardBreakIndex) rather than hyphenated -- unlike
-    /// TextWindow's read-only wrap, inserting a character that doesn't exist in OriginalText
-    /// would break every OriginalText-index caret/selection this exists to support.
-    /// </summary>
-    private void WrapSegment(int segmentStart, int segmentEnd, float maximumWidth, float spaceWidth)
-    {
-        if (segmentStart >= segmentEnd)
-        {
-            _lineSpans.Add((segmentStart, 0));
-            return;
-        }
-
-        var lineStart = segmentStart;
-        var lineWidth = 0f;
-        var wordStart = segmentStart;
-
-        while (wordStart < segmentEnd)
-        {
-            var spaceIndex = OriginalText.IndexOf(' ', wordStart, segmentEnd - wordStart);
-            var wordEnd = spaceIndex < 0 ? segmentEnd : spaceIndex;
-            var isFirstWordOnLine = wordStart == lineStart;
-            var wordWidth = MeasureShownText(wordStart, wordEnd);
-
-            if (!isFirstWordOnLine)
-            {
-                if (lineWidth + spaceWidth + wordWidth > maximumWidth)
-                {
-                    // Doesn't fit alongside what's already on this line -- close the line
-                    // before the single space (at wordStart - 1) that would have joined this
-                    // word to it, and re-evaluate this same word against a fresh line.
-                    _lineSpans.Add((lineStart, wordStart - 1 - lineStart));
-                    lineStart = wordStart;
-                    lineWidth = 0f;
-                    isFirstWordOnLine = true;
-                }
-                else
-                {
-                    lineWidth += spaceWidth + wordWidth;
-                }
-            }
-
-            if (isFirstWordOnLine)
-            {
-                if (wordWidth > maximumWidth)
-                {
-                    var breakIndex = FindHardBreakIndex(wordStart, wordEnd, maximumWidth);
-                    _lineSpans.Add((lineStart, breakIndex - lineStart));
-                    lineStart = breakIndex;
-                    wordStart = breakIndex;
-                    continue;
-                }
-
-                lineWidth = wordWidth;
-            }
-
-            if (spaceIndex < 0)
-            {
-                _lineSpans.Add((lineStart, segmentEnd - lineStart));
-                return;
-            }
-
-            wordStart = spaceIndex + 1;
-        }
-
-        // The segment ends exactly on the trailing space just consumed above (wordStart now
-        // equals segmentEnd, so the while condition is false without ever reaching the
-        // spaceIndex < 0 return) -- e.g. "abc " with nothing typed after the space yet. Without
-        // this, the current line (up to and including that trailing space) would never be
-        // flushed to _lineSpans at all, making the whole line vanish from DisplayText until a
-        // non-space character gave the loop something to flush on.
-        _lineSpans.Add((lineStart, segmentEnd - lineStart));
-    }
-
-    /// <summary>
-    /// Finds the furthest index in [wordStart, wordEnd] whose substring from wordStart still
-    /// fits within maximumWidth -- always at least wordStart + 1, so a single glyph wider than
-    /// the whole box still makes forward progress instead of looping forever. Binary search
-    /// rather than a linear scan -- width is monotonically non-decreasing as the substring grows.
-    /// </summary>
-    private int FindHardBreakIndex(int wordStart, int wordEnd, float maximumWidth)
-    {
-        var low = wordStart + 1;
-        var high = wordEnd;
-
-        while (low < high)
-        {
-            var mid = low + (high - low + 1) / 2;
-            if (MeasureShownText(wordStart, mid) > maximumWidth)
-            {
-                high = mid - 1;
-            }
-            else
-            {
-                low = mid;
-            }
-        }
-
-        return low;
     }
 
     public override void Draw(GameTime gameTime)

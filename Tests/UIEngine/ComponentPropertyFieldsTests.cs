@@ -77,7 +77,7 @@ public sealed class ComponentPropertyFieldsTests
         var description = ComponentPropertyFields.Describe(property, "Kind", 0, "Phasing", ComponentPropertyValue.FromEnum((long)NonBlockingKind.Phasing), isEditable: true, isHeading: false, choices: null);
         var value = ComponentPropertyFields.ValueOf(description, property, "Phasing", ComponentPropertyValue.FromEnum((long)NonBlockingKind.Phasing), null);
 
-        CollectionAssert.AreEqual(new[] { "Tiny", "Phasing" }, description.Choices.ToArray());
+        CollectionAssert.AreEqual(new[] { "Tiny", "Phasing" }, description.Choices.Select(static choice => choice.Text).ToArray());
         CollectionAssert.AreEqual(new[] { 1 }, value.ChoiceIndices!.ToArray());
         Assert.IsTrue(ComponentPropertyFields.TryRead(description, property, FieldValue.OfChoices([0, 1]), null, out var both));
         Assert.AreEqual((long)(NonBlockingKind.Tiny | NonBlockingKind.Phasing), both.Integer);

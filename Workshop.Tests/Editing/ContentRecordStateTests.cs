@@ -223,7 +223,7 @@ public sealed class ContentRecordStateTests
         }
 
         Assert.IsNull(choices["show:differs"].Icon);
-        Assert.DoesNotContain("Scroll", choices["show:replaced"].TooltipText!);
+        Assert.DoesNotContain("Scroll", choices["show:replaced"].TooltipText!.Value.Text);
     }
 
     [TestMethod]

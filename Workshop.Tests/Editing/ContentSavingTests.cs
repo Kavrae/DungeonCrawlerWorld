@@ -549,12 +549,14 @@ public sealed class ContentSavingTests
     }
 
     [TestMethod]
-    public void PublishingARecordWithAnError_LeavesMasterAlone_AndSavesItAsADraft()
+    [DataRow("n", "")]
+    [DataRow("d", "[color=Fier]fire[/color]")]
+    public void PublishingARecordWithAnError_LeavesMasterAlone_AndSavesItAsADraft(string key, string text)
     {
         var (editing, items) = Open();
         var wand = Named(items, "Wand of Fireball");
         var master = File.ReadAllBytes(MasterItemsPath);
-        SetField(items, editing.Workspace, wand, "n", JsonValue.Create(string.Empty));
+        SetField(items, editing.Workspace, wand, key, JsonValue.Create(text));
 
         StringAssert.StartsWith(editing.Publish(items, wand.Id), "Not published, saved as a draft");
 

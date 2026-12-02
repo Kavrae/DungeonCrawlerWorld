@@ -1,10 +1,11 @@
-using Engine.Utilities;
+using Engine.Text;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
 using UIEngine.Fonts;
 using UIEngine.Rendering;
 using UIEngine.UI.Chrome;
 using UIEngine.UI.ColorPalettes;
+using TextStyle = Engine.Text.TextStyle;
 
 namespace UIEngine.UI;
 
@@ -17,19 +18,24 @@ namespace UIEngine.UI;
 /// </remarks>
 public sealed class Label(ElementServices services) : Element(services)
 {
-    private string _text = string.Empty;
+    private FormattedText _text;
     private SpriteFontBase _font = services.FontService.GetFont(FontChrome.DefaultFontSize);
+    private bool _isBold;
+    private bool _showsFullTextWhenCut;
 
-    /// <summary>The text's full width in its font, kept until either changes.</summary>
-    private readonly KeyedCache<(string Text, SpriteFontBase Font), float> _textWidth = new();
+    /// <summary>The whole text on one line, for the width it needs.</summary>
+    private readonly TextLayoutCache _wholeLayout = new();
 
-    /// <summary>The text as drawn, kept until the text, the font or the width changes.</summary>
-    private readonly KeyedCache<(string Text, SpriteFontBase Font, float Width), string> _shownText = new();
+    private readonly TextLayoutCache _shownLayout = new();
 
-    /// <summary>The shown text's width in its font, kept until either changes.</summary>
-    private readonly KeyedCache<(string Text, SpriteFontBase Font), float> _shownTextWidth = new();
+    /// <summary>The centre of the shown text's ink, kept until the layout or the font changes.</summary>
+    private readonly KeyedCache<(TextLayout ShownLayout, FontStashTextMeasurer FontMeasurer), Vector2> _inkCenter = new();
 
-    public string Text => _text;
+    /// <summary>The text's characters alone.</summary>
+    public string Text => _text.Text;
+
+    /// <summary>The text with its formatting.</summary>
+    public FormattedText FormattedText => _text;
 
     public SpriteFontBase Font => _font;
 
@@ -47,24 +53,54 @@ public sealed class Label(ElementServices services) : Element(services)
     /// <summary>Whether the text is outlined to read over any background (a key label over an icon); faded rather than recoloured while its control is disabled.</summary>
     public bool IsOutlined { get; set; }
 
-    /// <summary>Whether the text is drawn bold, as a second copy a pixel to the right (a menu's heading); the label is a pixel wider for it.</summary>
-    public bool IsBold { get; set; }
+    /// <summary>Whether all the text is bold, whatever its own formatting (a dialog's default button); changing it re-lays out the label.</summary>
+    public bool IsBold
+    {
+        get => _isBold;
+        set
+        {
+            if (value != _isBold)
+            {
+                _isBold = value;
+                MeasureAndArrange();
+            }
+        }
+    }
 
     /// <summary>Whether the label shows its whole text as its own tooltip while it cuts it short, and no tooltip otherwise (a browser row's name).</summary>
-    public bool ShowsFullTextWhenCut { get; set; }
+    /// <remarks>Takes effect at once, and again at every layout; turned off, it leaves the label with no tooltip.</remarks>
+    public bool ShowsFullTextWhenCut
+    {
+        get => _showsFullTextWhenCut;
+        set
+        {
+            if (value == _showsFullTextWhenCut)
+            {
+                return;
+            }
+
+            _showsFullTextWhenCut = value;
+            TooltipText = value && IsCut ? _text : default(FormattedText?);
+        }
+    }
 
     /// <summary>The text as drawn at the label's current width: Text itself, or its longest start that fits followed by "...".</summary>
-    public string ShownText => _shownText.Get(
-        (_text, _font, ContentSize.X),
-        FontService,
-        static (key, fontService) => StringUtility.TruncateWithEllipsis(fontService.GetTextMeasurer(key.Font), key.Text, key.Width));
+    public string ShownText => ShownLayout.ShownText;
 
     /// <summary>Whether the label cuts its text short at its current width.</summary>
-    public bool IsCut => !ReferenceEquals(ShownText, _text);
+    public bool IsCut => ShownLayout.IsCut;
+
+    private FontStashTextMeasurer FontMeasurer => FontService.GetTextMeasurer(_font);
+
+    private TextStyle BaseStyle => _isBold ? new TextStyle(TextEmphasis.Bold) : TextStyle.Plain;
+
+    private TextLayout ShownLayout => _shownLayout.Get(FontMeasurer, _text, ContentSize.X, TextLayoutMode.SingleLineEllipsis, BaseStyle);
 
     public override void Build(Element? parent, ElementOptions options)
     {
         base.Build(parent, options);
+
+        CanUserFocus = false;
 
         if (options.Layout?.DisplayMode is null)
         {
@@ -73,21 +109,21 @@ public sealed class Label(ElementServices services) : Element(services)
 
         _canContainChildren = false;
         _isTransparent = options.Layout?.IsTransparent ?? true;
-        _text = options.Text?.Text ?? string.Empty;
+        _text = options.Text?.Text ?? FormattedText.Empty;
         TextColor = options.Text?.TextColor ?? WindowPalette.BodyTextColor;
         DisabledTextColor = Color.Gray;
         IsCentered = false;
         VerticalCentering = LabelVerticalCentering.FontInkBand;
         IsOutlined = false;
-        IsBold = false;
-        ShowsFullTextWhenCut = false;
+        _isBold = false;
+        _showsFullTextWhenCut = false;
         _font = FontService.GetFont(FontChrome.DefaultFontSize);
     }
 
     /// <summary>Shows text, re-laying out the label; the text already shown does nothing, so a caller may push the same text every refresh.</summary>
-    public void SetText(string text)
+    public void SetText(FormattedText text)
     {
-        if (string.Equals(text, _text, StringComparison.Ordinal))
+        if (text == _text)
         {
             return;
         }
@@ -110,12 +146,9 @@ public sealed class Label(ElementServices services) : Element(services)
 
     protected override void RecalculateWrapContentSize()
     {
-        var textWidth = _textWidth.Get(
-            (_text, _font),
-            FontService,
-            static (key, fontService) => fontService.GetTextMeasurer(key.Font).MeasureWidth(key.Text));
+        var textWidth = _wholeLayout.Get(FontMeasurer, _text, float.PositiveInfinity, TextLayoutMode.SingleLine, BaseStyle).DrawnWidth;
 
-        var naturalSize = new Vector2(MathF.Ceiling(textWidth) + (IsBold ? 1f : 0f), MathF.Ceiling(_font.LineHeight)) + BorderInsetDoubled;
+        var naturalSize = new Vector2(MathF.Ceiling(textWidth), MathF.Ceiling(_font.LineHeight)) + BorderInsetDoubled;
         _geometry.CurrentSize = Vector2.Max(Vector2.Zero, Vector2.Min(Vector2.Max(naturalSize, _geometry.MinimumSize), EffectiveMaximumSize));
         _contentState.BackgroundSize = Vector2.Max(Vector2.Zero, _geometry.CurrentSize - BorderInsetDoubled);
         _contentState.Size = _contentState.BackgroundSize;
@@ -137,16 +170,16 @@ public sealed class Label(ElementServices services) : Element(services)
     /// <summary>Sets the tooltip to the whole text while it is cut at the size just measured, when ShowsFullTextWhenCut asks for it.</summary>
     private void ShowFullTextWhenCut()
     {
-        if (ShowsFullTextWhenCut)
+        if (_showsFullTextWhenCut)
         {
-            TooltipText = IsCut ? _text : null;
+            TooltipText = IsCut ? _text : default(FormattedText?);
         }
     }
 
     public override void DrawContent(GameTime gameTime)
     {
-        var shownText = ShownText;
-        if (shownText.Length == 0)
+        var shownLayout = ShownLayout;
+        if (shownLayout.Text.IsEmpty)
         {
             return;
         }
@@ -154,19 +187,7 @@ public sealed class Label(ElementServices services) : Element(services)
         var isDisabled = PressableElement.IsHeldByDisabledControl(this);
         var color = isDisabled && !IsOutlined ? DisabledTextColor : TextColor;
         var alphaMultiplier = isDisabled && IsOutlined ? DisabledOutlineOpacity : 1f;
-        if (IsCentered)
-        {
-            LabelRenderer.Draw(Render.Batch, _font, shownText, GetCenteredPosition(shownText), color, IsOutlined, alphaMultiplier);
-            return;
-        }
-
-        var position = new Vector2(0, System.Math.Max(0f, MathF.Floor((ContentSize.Y - _font.LineHeight) / 2f)));
-        if (IsBold)
-        {
-            LabelRenderer.Draw(Render.Batch, _font, shownText, position + new Vector2(1, 0), color, IsOutlined, alphaMultiplier);
-        }
-
-        LabelRenderer.Draw(Render.Batch, _font, shownText, position, color, IsOutlined, alphaMultiplier);
+        DrawTextLayout(FontMeasurer, shownLayout, GetTextPosition(shownLayout), color, IsOutlined, alphaMultiplier, usesTextColors: !isDisabled || IsOutlined);
     }
 
     /// <summary>The right end of the shown text, at its line's top, where DrawContent puts it.</summary>
@@ -174,33 +195,27 @@ public sealed class Label(ElementServices services) : Element(services)
     {
         get
         {
-            var shownText = ShownText;
-            if (shownText.Length == 0)
+            var shownLayout = ShownLayout;
+            if (shownLayout.Text.IsEmpty)
             {
                 return null;
             }
 
-            var textWidth = _shownTextWidth.Get(
-                (shownText, _font),
-                FontService,
-                static (key, fontService) => fontService.GetTextMeasurer(key.Font).MeasureWidth(key.Text)) + (IsBold ? 1f : 0f);
-            var localEnd = IsCentered
-                ? new Vector2((ContentSize.X + textWidth) / 2f, GetCenteredPosition(shownText).Y)
-                : new Vector2(textWidth, System.Math.Max(0f, MathF.Floor((ContentSize.Y - _font.LineHeight) / 2f)));
-            return ContentDrawOrigin + localEnd;
+            return ContentDrawOrigin + GetTextPosition(shownLayout) + new Vector2(shownLayout.DrawnWidth, 0);
         }
     }
 
-    /// <summary>Where a centred label draws shownText: its ink centred across, and down it as VerticalCentering says.</summary>
-    private Vector2 GetCenteredPosition(string shownText)
+    /// <summary>Where shownLayout is drawn: from the left with its line centred down the label, or, centred, with its ink centred across it and down it as VerticalCentering says.</summary>
+    private Vector2 GetTextPosition(TextLayout shownLayout)
     {
-        var fontMeasurer = FontService.GetTextMeasurer(_font);
-        if (VerticalCentering == LabelVerticalCentering.TextInk)
+        if (IsCentered)
         {
-            return LabelRenderer.GetCenteredPosition(fontMeasurer, shownText, Vector2.Zero, ContentSize);
+            var inkCenter = _inkCenter.Get((shownLayout, FontMeasurer), static key => key.FontMeasurer.MeasureInkCenter(key.ShownLayout));
+            var inkCenterY = VerticalCentering == LabelVerticalCentering.TextInk ? inkCenter.Y : FontMeasurer.LineInkCenterYAtOrigin;
+            return ContentSize / 2f - new Vector2(inkCenter.X, inkCenterY);
         }
 
-        return LabelRenderer.GetTextCenteredPosition(fontMeasurer, shownText, Vector2.Zero, ContentSize);
+        return new Vector2(0, System.Math.Max(0f, MathF.Floor((ContentSize.Y - _font.LineHeight) / 2f)));
     }
 
     /// <summary>How opaque an outlined label is while its control is disabled.</summary>

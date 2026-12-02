@@ -51,7 +51,8 @@ public sealed class ContentFieldValues
     {
         ContentFieldKind.Text when textChoices is not null => new(field, FieldValueKind.SearchableChoice, textChoices, []),
         ContentFieldKind.Text when field.IsMultiline && field.Kind == ContentFieldKind.Text => new(field, FieldValueKind.MultilineText, [], []),
-        ContentFieldKind.Text => new(field, FieldValueKind.Text, [], []),
+        ContentFieldKind.Markup when field.IsMultiline => new(field, FieldValueKind.MultilineText, [], []),
+        ContentFieldKind.Text or ContentFieldKind.Markup => new(field, FieldValueKind.Text, [], []),
         ContentFieldKind.Integer => new(field, FieldValueKind.Integer, [], []),
         ContentFieldKind.Number => new(field, FieldValueKind.Number, [], []),
         ContentFieldKind.Boolean => new(field, FieldValueKind.Boolean, [], []),
@@ -79,7 +80,7 @@ public sealed class ContentFieldValues
             Maximum = maximum,
             DecimalPlaces = isWholeNumber ? 0 : NumberDecimalPlaces,
             Step = !isWholeNumber && maximum - minimum <= 1d ? 0.05d : 1d,
-            Choices = choicesOverride ?? _choiceLabels,
+            Choices = [.. choicesOverride ?? _choiceLabels],
             AllowsFreeText = _field.Kind == ContentFieldKind.Text || (_field.Kind == ContentFieldKind.List && _field.ElementKind == ContentFieldKind.Text),
             IsSet = isSet,
             Tooltip = isSet ? null : $"Unset: {ContentSchema.DescribeDefault(_field.Default)}",

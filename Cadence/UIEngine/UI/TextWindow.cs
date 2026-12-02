@@ -1,21 +1,35 @@
-using Engine.Utilities;
+using Engine.Text;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
-using UIEngine.Fonts;
 using UIEngine.Rendering;
 using UIEngine.UI.Chrome;
 using UIEngine.UI.ColorPalettes;
+using TextStyle = Engine.Text.TextStyle;
 
 namespace UIEngine.UI;
 
 public class TextWindow(ElementServices services) : Window(services)
 {
-    public string OriginalText { get; set; } = string.Empty;
-    public DisplayText DisplayText { get; set; }
+    /// <summary>The text shown, with its formatting; laid out at the next measure, or at once through UpdateText.</summary>
+    public FormattedText FormattedText { get; set; }
+
+    /// <summary>FormattedText's characters alone; setting it shows a string as written.</summary>
+    public string OriginalText
+    {
+        get => FormattedText.Text;
+        set => FormattedText = value;
+    }
+
+    /// <summary>The text as laid out at the last measure; Blank, with no lines, when it is only whitespace.</summary>
+    public TextLayout TextLayout { get; protected set; } = TextLayout.Blank;
+
+    /// <summary>Keeps TextLayout, so a measure that changes none of what it is made from lays out nothing.</summary>
+    protected TextLayoutCache TextLayoutCache { get; } = new();
+
     public SpriteFontBase ContentFont { get; set; } = services.FontService.GetFont(FontChrome.DefaultFontSize);
     public Color TextColor { get; set; }
 
-    /// <summary>No bold font asset exists in this codebase (see FontService -- DroidSans regular only), so Bold renders as a cheap 1px-offset double-draw instead of a real bold weight -- close enough for a UI label (e.g. Dropdown's own header rows) without needing a second font file.</summary>
+    /// <summary>Whether all the text is bold, whatever its own formatting; set it before the next measure, which lays the text out.</summary>
     public bool Bold { get; set; }
 
     protected static int LinePadding => WindowChrome.ControlTextInset;
@@ -24,7 +38,7 @@ public class TextWindow(ElementServices services) : Window(services)
     {
         base.Build(parent, options);
 
-        OriginalText = options.Text?.Text ?? string.Empty;
+        FormattedText = options.Text?.Text ?? FormattedText.Empty;
         TextColor = options.Text?.TextColor ?? WindowPalette.BodyTextColor;
         Bold = options.Text?.Bold ?? false;
         // ElementOptions/TextOptions carries no font-size field -- every consumer that wants a
@@ -33,24 +47,12 @@ public class TextWindow(ElementServices services) : Window(services)
         // previous consumer doesn't leak into a differently-sized pooled reuse.
         ContentFont = FontService.GetFont(FontChrome.DefaultFontSize);
         _canContainChildren = false;
+        TextLayout = TextLayout.Blank;
     }
 
-    /// <summary>See LabelRenderer.Draw's own doc comment for why this routes through it (which rounds to a whole pixel before drawing) instead of calling DrawString on the batch directly, as it used to -- the fix for the same "bottom of the text is cut off" bug every other UI text draw already gets from that method.</summary>
     public override void DrawContent(GameTime gameTime)
     {
-        if (string.IsNullOrWhiteSpace(DisplayText.FormattedText))
-        {
-            return;
-        }
-
-        var origin = new Vector2(LinePadding, LinePadding);
-
-        if (Bold)
-        {
-            LabelRenderer.Draw(Render.Batch, ContentFont, DisplayText.FormattedText, origin + new Vector2(1, 0), TextColor);
-        }
-
-        LabelRenderer.Draw(Render.Batch, ContentFont, DisplayText.FormattedText, origin, TextColor);
+        DrawTextLayout(FontService.GetTextMeasurer(ContentFont), TextLayout, new Vector2(LinePadding, LinePadding), TextColor);
     }
 
     /// <summary>The right end of the last wrapped line, at its top, where DrawContent puts it.</summary>
@@ -58,29 +60,22 @@ public class TextWindow(ElementServices services) : Window(services)
     {
         get
         {
-            var formattedText = DisplayText.FormattedText;
-            if (string.IsNullOrWhiteSpace(formattedText))
+            if (string.IsNullOrWhiteSpace(TextLayout.Text.Text))
             {
                 return null;
             }
 
-            var lastLineWidth = _lastLineWidth.Get(
-                (ContentFont, formattedText),
-                FontService,
-                static (key, fontService) => fontService.GetTextMeasurer(key.Font).MeasureWidth(key.FormattedText.AsSpan(key.FormattedText.LastIndexOf('\n') + 1))) + (Bold ? 1f : 0f);
-            var lastLineTop = LinePadding + ContentFont.LineHeight * System.Math.Max(0, DisplayText.LineCount - 1);
-            return ContentDrawOrigin + new Vector2(LinePadding + lastLineWidth, lastLineTop);
+            var lastLine = TextLayout.Lines[^1];
+            var lastLineTop = LinePadding + TextLayout.LineHeight * (TextLayout.LineCount - 1);
+            return ContentDrawOrigin + new Vector2(LinePadding + lastLine.Width + lastLine.Overhang, lastLineTop);
         }
     }
-
-    /// <summary>The last wrapped line's width, kept until the wrapped text or the font changes.</summary>
-    private readonly KeyedCache<(SpriteFontBase Font, string FormattedText), float> _lastLineWidth = new();
 
     protected override void RecalculateFixedSize()
     {
         base.RecalculateFixedSize();
 
-        ReformatDisplayText();
+        UpdateTextLayout();
         UpdateScrollBounds();
     }
 
@@ -88,7 +83,7 @@ public class TextWindow(ElementServices services) : Window(services)
     {
         base.RecalculateFillSize();
 
-        ReformatDisplayText();
+        UpdateTextLayout();
         UpdateScrollBounds();
     }
 
@@ -108,13 +103,11 @@ public class TextWindow(ElementServices services) : Window(services)
         var maximumContentHeight = System.Math.Max(0, effectiveMaximumSize.Y - BorderInsetDoubled.Y - HeaderInsetHeight - scrollbarGutterSize.Y);
 
         // Wrap against the maximum first (this is the width word-wrap decisions need), then
-        // shrink the window itself to the widest line that wrapping actually produced --
-        // StringUtility.FormatText already returns text unwrapped (i.e. at its own natural
-        // width) whenever it fits within maximumContentWidth, so most short notifications
-        // need far less than the full maximum and shouldn't claim it.
+        // shrink the window itself to the widest line that wrapping actually produced: most
+        // short notifications need far less than the full maximum and shouldn't claim it.
         _contentState.Size.X = maximumContentWidth;
-        ReformatDisplayText();
-        _contentState.Size.X = System.Math.Min(WidestLineWidth() + ContentPadding.X * 2, maximumContentWidth);
+        UpdateTextLayout();
+        _contentState.Size.X = System.Math.Min(TextLayout.DrawnWidth + ContentPadding.X * 2, maximumContentWidth);
 
         if (_headerState.ShowHeader)
         {
@@ -153,70 +146,47 @@ public class TextWindow(ElementServices services) : Window(services)
         UpdateScrollBounds();
     }
 
-    private float WidestLineWidth() => _widestLineWidth.Get(
-        (ContentFont, DisplayText.FormattedText),
-        FontService,
-        static (key, fontService) => StringUtility.WidestLineWidth(fontService.GetTextMeasurer(key.Font), key.FormattedText));
-
-    /// <summary>WidestLineWidth's last answer, kept until the wrapped text or the font changes.</summary>
-    private readonly KeyedCache<(SpriteFontBase Font, string FormattedText), float> _widestLineWidth = new();
 
     private void UpdateScrollBounds()
     {
         var maxScrollY = System.Math.Max(0, TextContentHeight() - _contentState.Size.Y);
 
-        // Word-wrap already keeps lines within the content width, but a single word too long
-        // to break still overflows one line horizontally -- so this isn't always zero.
-        var maxScrollX = System.Math.Max(0, WidestLineWidth() + ContentPadding.X * 2 - _contentState.Size.X);
+        // Wrapping keeps what a line draws within the content width, but a single character can
+        // be wider than it -- so this isn't always zero. The spaces that end a paragraph can run
+        // past it too, but draw nothing to scroll to.
+        var maxScrollX = System.Math.Max(0, TextLayout.DrawnWidthWithoutTrailingSpaces + ContentPadding.X * 2 - _contentState.Size.X);
 
         SetMaxScrollOffset(new Vector2(maxScrollX, maxScrollY));
     }
 
     /// <summary>Protected, not private -- TextBox uses this same formula (with an enforced minimum line count) to auto-size its own height to content. See TextBox.AutoSizeToContent.</summary>
-    protected float TextContentHeight() => ContentFont.LineHeight * DisplayText.LineCount + LinePadding * 2;
+    protected float TextContentHeight() => TextLayout.Height + LinePadding * 2;
 
     /// <summary>The height a TextWindow needs to show one line in font, its padding included -- what a fixed-size one-line TextWindow is given.</summary>
     public static float SingleLineHeight(SpriteFontBase font) => font.LineHeight + LinePadding * 2;
 
-    /// <summary>
-    /// Virtual so TextBox can override it: StringUtility.WordWrapWithHyphenation treats a
-    /// pre-existing '\n' (a multi-line dump, say) as a forced break, but
-    /// StringUtility.SimpleWordWrap -- used only below the hyphenation width threshold -- still
-    /// doesn't (confirmed by StringUtilityTests.SimpleWordWrap_EmbeddedNewlineNotAtChunkBoundary,
-    /// a deliberate, documented limitation, not a bug). TextBox needs its own override
-    /// regardless of either: it must reconstruct OriginalText-index-aligned line spans for caret
-    /// positioning, which an already-wrapped/hyphenated string can't give it back reliably.
-    /// </summary>
-    public virtual void ReformatDisplayText()
+    /// <summary>Lays out FormattedText at the content width, hyphenating words too long for a line; TextBox lays out what it edits its own way.</summary>
+    public virtual void UpdateTextLayout()
     {
-        // Clamped to 0, not left possibly negative -- a collapsed or negative-width window (a
-        // real transient state during resize, not just theoretical) would otherwise feed a
-        // negative MaximumPixelWidth into word-wrap, same class of degenerate input
-        // RecalculateWrapContentSize's own maximumContentWidth/maximumContentHeight already
-        // guard against.
-        var maximumPixelWidth = System.Math.Max(0f, _contentState.Size.X - ContentPadding.X * 2);
-        DisplayText = _wrappedText.Get(
-            (OriginalText, ContentFont, maximumPixelWidth),
-            FontService,
-            static (key, fontService) => StringUtility.FormatText(new FormatTextCriteria(
-                fontService.GetTextMeasurer(key.Font),
-                key.MaximumPixelWidth,
-                key.Text,
-                FormatTextMode.Wordwrap)));
+        if (string.IsNullOrWhiteSpace(OriginalText))
+        {
+            TextLayout = TextLayout.Blank;
+            return;
+        }
+
+        var baseStyle = Bold ? new TextStyle(TextEmphasis.Bold) : TextStyle.Plain;
+        TextLayout = TextLayoutCache.Get(FontService.GetTextMeasurer(ContentFont), FormattedText, _contentState.Size.X - ContentPadding.X * 2, TextLayoutMode.WrapHyphenated, baseStyle);
     }
 
-    /// <summary>ReformatDisplayText's last wrap, kept until the text, the font or the width changes: a measure that changes none of them wraps nothing.</summary>
-    private readonly KeyedCache<(string Text, SpriteFontBase Font, float MaximumPixelWidth), DisplayText> _wrappedText = new();
-
     /// <summary>Shows newText, re-wrapping and re-laying-out the window -- a no-op when it's the text already shown, so a caller can push the same text every refresh without paying for the layout.</summary>
-    public void UpdateText(string newText)
+    public void UpdateText(FormattedText newText)
     {
-        if (newText == OriginalText)
+        if (newText == FormattedText)
         {
             return;
         }
 
-        OriginalText = newText;
+        FormattedText = newText;
         RelayoutText();
     }
 

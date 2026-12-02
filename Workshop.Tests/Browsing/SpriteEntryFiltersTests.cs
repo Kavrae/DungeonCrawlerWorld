@@ -58,7 +58,7 @@ public sealed class SpriteEntryFiltersTests
     [TestMethod]
     public void TheGroups_AreShowOnlyThenKind()
     {
-        CollectionAssert.AreEqual(new[] { "Show only", "Kind: any of" }, SpriteEntryFilters.Groups.Select(group => group.Heading).ToArray());
-        CollectionAssert.AreEqual(new[] { "Options", "Linked set", "Wall" }, SpriteEntryFilters.Groups[1].Choices.Select(choice => choice.Label).ToArray());
+        CollectionAssert.AreEqual(new[] { "Show only", "Kind: any of" }, SpriteEntryFilters.Groups.Select(group => group.Heading.Text).ToArray());
+        CollectionAssert.AreEqual(new[] { "Options", "Linked set", "Wall" }, SpriteEntryFilters.Groups[1].Choices.Select(choice => choice.Label.Text).ToArray());
     }
 }

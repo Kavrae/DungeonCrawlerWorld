@@ -1,3 +1,4 @@
+using Engine.Text;
 using Microsoft.Xna.Framework;
 using UIEngine.UI.Chrome;
 
@@ -27,7 +28,10 @@ public sealed class ListEditor(ElementServices services)
     public const string RemoveLabel = "X";
 
     private float _rowHeight = 24f;
-    private string _addLabel = "Add";
+    /// <summary>What the add button says unless Configure is given something else.</summary>
+    private const string DefaultAddLabel = "Add";
+
+    private FormattedText _addLabel = DefaultAddLabel;
     private int _rowCount;
     private Action<Window, int>? _fillRow;
     private Action? _pendingRequest;
@@ -58,10 +62,11 @@ public sealed class ListEditor(ElementServices services)
     /// <summary>Raised with the row to move and where it goes.</summary>
     public event Action<int, int>? MoveRequested;
 
-    public void Configure(float rowHeight, string addLabel = "Add")
+    /// <param name="addLabel">What the add button says; "Add" for null.</param>
+    public void Configure(float rowHeight, FormattedText? addLabel = null)
     {
         _rowHeight = rowHeight;
-        _addLabel = addLabel;
+        _addLabel = addLabel ?? DefaultAddLabel;
         _rowCount = 0;
         _fillRow = null;
         _pendingRequest = null;
@@ -199,7 +204,7 @@ public sealed class ListEditor(ElementServices services)
         }
     }
 
-    private Button CreateButton(Element parent, string label, bool enabled, Action request)
+    private Button CreateButton(Element parent, FormattedText label, bool enabled, Action request)
     {
         var button = ElementPoolService.CreateElement<Button>(parent, new ElementOptions
         {

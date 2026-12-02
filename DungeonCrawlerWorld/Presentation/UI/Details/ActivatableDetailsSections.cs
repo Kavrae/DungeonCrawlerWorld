@@ -1,4 +1,5 @@
 using Engine.Tags;
+using Engine.Text;
 using FontStashSharp;
 using Game.Effects;
 using Engine.Tiles;
@@ -14,6 +15,7 @@ using UIEngine.Fonts;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
 using UIEngine.UI.ColorPalettes;
+using TextStyle = Engine.Text.TextStyle;
 
 namespace Presentation.UI.Details;
 
@@ -55,11 +57,8 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
     /// <summary>A change against the user, and Item Details Comparison's worse value. LightCoral, not IndianRed: IndianRed read too dark against the panel, hard to tell from BodyTextColor.</summary>
     public static readonly Color DebuffColor = Color.LightCoral;
 
-    /// <summary>Room a TextWindow keeps around its text, added to the measured width of a line followed by a suffix.</summary>
+    /// <summary>Room a TextWindow keeps around its text, added to a stat line's measured width.</summary>
     private const float LinePadding = 8f;
-
-    /// <summary>Space between a line's text and its suffix.</summary>
-    private const float SuffixGap = 2f;
 
     public SpriteFontBase BodyFont { get; } = fontService.GetFont(FontChrome.DefaultFontSize);
 
@@ -292,7 +291,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
 
         if (mode == DetailsMode.Advanced && !string.IsNullOrWhiteSpace(aura.Description))
         {
-            BuildWrappingTextLine(host, width, aura.Description);
+            BuildWrappingTextLine(host, width, FormattedText.Parse(aura.Description));
         }
     }
 
@@ -311,8 +310,8 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
     {
         var row = CreateRowWindow(host, width, RowHeight);
         row.ContentPadding = Vector2.Zero;
-        AddText(row, Vector2.Zero, RowHeight, AuraSwatchGlyph, aura.GlowColor, tooltip: null, showsTooltipIndicator: false);
-        AddText(row, new Vector2(RowHeight, 0), width - RowHeight, $"{aura.Name} aura", GameWindowPalette.HeaderTextColor, tooltip: null, showsTooltipIndicator: false);
+        AddText(row, Vector2.Zero, RowHeight, AuraSwatchGlyph, aura.GlowColor);
+        AddText(row, new Vector2(RowHeight, 0), width - RowHeight, $"{aura.Name} aura", GameWindowPalette.HeaderTextColor);
     }
 
     /// <summary>lines in a column on the left, and the aura's reach to their right: its source's station in a diamond of its size, shaded by its strength, with its radius.</summary>
@@ -461,15 +460,22 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         AddSchematic(row, schematic, schematicOrigin, labels);
     }
 
-    /// <summary>How wide AddStatLine draws stat in style when given all the room it needs: its text, then style's suffix, then its tooltip indicator when it has a tooltip.</summary>
-    private float StatLineWidth(ItemComparisonStat stat, LineStyle style)
+    /// <summary>stat's text, then style's suffix in its own colour.</summary>
+    private static FormattedText StatLineText(ItemComparisonStat stat, LineStyle style)
     {
-        var width = BodyFont.MeasureString(stat.DisplayText).X + LinePadding;
-        if (style.Suffix is { } suffix)
+        if (style.Suffix is not { } suffix)
         {
-            width += SuffixGap + BodyFont.MeasureString(suffix).X + LinePadding;
+            return stat.DisplayText;
         }
 
+        var suffixStyle = new TextStyle(TextEmphasis.None, TextColorReference.FromPackedRgba(style.SuffixColor.PackedValue));
+        return new FormattedTextBuilder().Append(stat.DisplayText).Append(" ").Append(suffix, suffixStyle).Build();
+    }
+
+    /// <summary>How wide AddStatLine draws stat in style when given all the room it needs: its text with style's suffix, then its tooltip indicator when it has a tooltip.</summary>
+    private float StatLineWidth(ItemComparisonStat stat, LineStyle style)
+    {
+        var width = fontService.GetTextMeasurer(BodyFont).MeasureLineWidth(StatLineText(stat, style)) + LinePadding;
         return stat.TooltipText is null ? width : width + WindowChrome.TooltipIndicatorGap + WindowChrome.TooltipIndicatorSize;
     }
 
@@ -499,7 +505,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         }
 
         BuildDivider(host, width);
-        BuildWrappingTextLine(host, width, definition.Description);
+        BuildWrappingTextLine(host, width, FormattedText.Parse(definition.Description));
     }
 
     /// <summary>A plain divider and the tags' display names, comma-separated, each tag's description in the line's tooltip.</summary>
@@ -519,23 +525,12 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         line.ShowsTooltipIndicator = true;
     }
 
-    /// <summary>stat's line at position in parent, at most width wide, in style: its text, then style's suffix in its own colour; stat's tooltip over both.</summary>
-    /// <remarks>A TextWindow draws in one colour, so the suffix is its own element, placed after the text's measured width.</remarks>
-    public void AddStatLine(Window parent, Vector2 position, float width, ItemComparisonStat stat, LineStyle style)
-    {
-        if (style.Suffix is not { } suffix)
-        {
-            AddText(parent, position, width, stat.DisplayText, style.TextColor, stat.TooltipText, showsTooltipIndicator: true);
-            return;
-        }
+    /// <summary>stat's line at position in parent, at most width wide, in style: its text, then style's suffix in its own colour, with stat's tooltip.</summary>
+    public void AddStatLine(Window parent, Vector2 position, float width, ItemComparisonStat stat, LineStyle style) =>
+        AddText(parent, position, width, StatLineText(stat, style), style.TextColor, stat.TooltipText);
 
-        var textWidth = System.MathF.Min(width, BodyFont.MeasureString(stat.DisplayText).X + LinePadding);
-        AddText(parent, position, textWidth, stat.DisplayText, style.TextColor, stat.TooltipText, showsTooltipIndicator: false);
-        AddText(parent, position + new Vector2(textWidth + SuffixGap, 0), System.MathF.Max(0f, width - textWidth - SuffixGap), suffix, style.SuffixColor, stat.TooltipText, showsTooltipIndicator: true);
-    }
-
-    /// <param name="showsTooltipIndicator">Whether this element marks the line's tooltip: the line's last element, so a line split for its colours marks it once, at its right.</param>
-    private void AddText(Window parent, Vector2 position, float width, string text, Color color, string? tooltip, bool showsTooltipIndicator)
+    /// <summary>One line of text, marked with the tooltip indicator when it has a tooltip.</summary>
+    private void AddText(Window parent, Vector2 position, float width, FormattedText text, Color color, string? tooltip = null)
     {
         var line = elementPoolService.CreateElement<TextWindow>(parent, new ElementOptions
         {
@@ -547,7 +542,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         });
         line.ContentFont = BodyFont;
         line.TooltipText = tooltip;
-        line.ShowsTooltipIndicator = showsTooltipIndicator;
+        line.ShowsTooltipIndicator = true;
         parent.AddChild(line);
     }
 
@@ -567,7 +562,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
     }
 
     /// <summary>Description/Tags -- length varies, so these wrap and auto-size rather than clipping at a fixed RowHeight (mirrors InspectionWindowContent.BuildDescriptionRow).</summary>
-    public TextWindow BuildWrappingTextLine(Window host, float width, string text)
+    public TextWindow BuildWrappingTextLine(Window host, float width, FormattedText text)
     {
         var line = elementPoolService.CreateElement<TextWindow>(host, new ElementOptions
         {

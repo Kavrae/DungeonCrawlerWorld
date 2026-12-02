@@ -28,8 +28,8 @@ public interface IElementContent
     /// <summary>Default-implemented as a no-op so existing content types don't need to change.</summary>
     void HandleHotkeys(KeyboardState keyboardState, KeyboardState previousKeyboardState) { }
 
-    /// <summary>Default-implemented as a no-op so existing content types don't need to change.</summary>
-    void HandleTextInput(char character) { }
+    /// <summary>The text typed in a frame while the host window holds focus (see Element.HandleTextInput). Default-implemented as a no-op so existing content types don't need to change.</summary>
+    void HandleTextInput(string text) { }
 
     /// <summary>Called when this content is swapped out of its host window (e.g. TabbedContent switching tabs) so it can tear down whatever child Elements it created. Default-implemented as a no-op so existing content types don't need to change.</summary>
     void Deactivate() { }

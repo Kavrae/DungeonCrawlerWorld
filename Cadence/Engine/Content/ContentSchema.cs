@@ -6,6 +6,10 @@ namespace Engine.Content;
 public enum ContentFieldKind : byte
 {
     Text,
+
+    /// <summary>Text holding formatting tags (Engine.Text.FormattedText.Parse), read and written as Text is; a mistake in them, an unknown colour name included, fails the record.</summary>
+    Markup,
+
     Integer,
     Number,
     Boolean,
@@ -42,12 +46,12 @@ public enum ContentFieldKind : byte
 /// <param name="ReferencedTable">For a Reference (or a List of them): the table the Guid names a record in.</param>
 /// <param name="TagDomain">For a Tag or TagSet: the domain every tag it holds must be in -- the reader fails a record holding any other.</param>
 /// <param name="Default">
-/// What an omitted field means: a string for Text, a long for Integer and Color, a float for Number, a bool for Boolean,
+/// What an omitted field means: a string for Text and Markup, a long for Integer and Color, a float for Number, a bool for Boolean,
 /// the enum's member for Enum. Null when an omitted field holds no value at all -- an optional Text or Integer, and every
 /// Guid, Reference, Tag, TagSet, Object, Polymorphic and List. The codec passes the same value to the writer and the reader,
 /// and both check it against this one (the writer always, the reader in Debug), so it is never a second, drifting copy.
 /// </param>
-/// <param name="IsMultiline">For Text: prose an editor shows on several lines (a description); reading and writing are the same either way.</param>
+/// <param name="IsMultiline">For Text and Markup: prose an editor shows on several lines (a description); reading and writing are the same either way.</param>
 /// <remarks>A DisplayName may end in a hint in parentheses -- "Action lock in frames (none: the entity's own)" -- which an editor shows in the field's tooltip rather than its label.</remarks>
 public sealed record ContentField(
     string Key,
@@ -64,6 +68,10 @@ public sealed record ContentField(
     bool IsMultiline = false)
 {
     public static ContentField Text(string key, string displayName, bool isRequired = false, string defaultValue = "") => new(key, displayName, ContentFieldKind.Text, IsRequired: isRequired, Default: defaultValue);
+
+    /// <summary>A Markup field: the codec reads and writes it as a string, and what shows it calls FormattedText.Parse.</summary>
+    /// <remarks>Only a field of its own: the elements of a List can't be markup.</remarks>
+    public static ContentField Markup(string key, string displayName) => new(key, displayName, ContentFieldKind.Markup, Default: string.Empty);
 
     /// <summary>A Text field whose omission means no text at all, rather than an empty one.</summary>
     public static ContentField OptionalText(string key, string displayName) => new(key, displayName, ContentFieldKind.Text);
@@ -109,6 +117,11 @@ public sealed class ContentSchema
         _fieldsByKey = new Dictionary<string, ContentField>(StringComparer.Ordinal);
         foreach (var field in fields)
         {
+            if (field.ElementKind == ContentFieldKind.Markup)
+            {
+                throw new ArgumentException($"{typeName}'s '{field.Key}' is a list of markup, whose tags nothing would check.", nameof(fields));
+            }
+
             if (!_fieldsByKey.TryAdd(field.Key, field))
             {
                 throw new ArgumentException($"{typeName} declares the key '{field.Key}' twice.", nameof(fields));

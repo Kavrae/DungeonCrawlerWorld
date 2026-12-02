@@ -21,7 +21,12 @@ public interface ISpriteDrawTarget
     /// <param name="normalizedOrigin">The point of the rectangle position names and rotation turns about, as a fraction of its size.</param>
     void FillRectangle(Vector2 position, Vector2 size, float rotation, Vector2 normalizedOrigin, Color color, SpriteDrawStyle style);
 
-    void DrawString(SpriteFontBase font, string text, Vector2 position, Color color, SpriteDrawStyle style);
+    /// <summary>position moved to where its point lands on a whole pixel of the screen.</summary>
+    /// <remarks>For what is drawn as several strings: moved once, and each placed whole pixels from there, they keep their places beside each other.</remarks>
+    Vector2 SnapToWholePixel(Vector2 position);
+
+    /// <param name="glyphSynthesis">What is done to each glyph's place and shape; None leaves them as the font has them.</param>
+    void DrawString(SpriteFontBase font, string text, Vector2 position, Color color, SpriteDrawStyle style, GlyphSynthesis glyphSynthesis);
 
     /// <summary>text in fillColor with a one-pixel black outline, fill and outline faded together by alphaMultiplier -- ContrastTextRenderer's look, drawn however the target draws it best.</summary>
     /// <param name="position">Already a whole pixel (ContrastTextRenderer rounds it).</param>

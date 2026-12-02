@@ -41,7 +41,7 @@ public sealed class HotbarControllerTests
     private static readonly Vector3Int PlayerPosition = new(5, 5, 0);
     private static readonly Guid TestActionId = new("55555555-6666-7777-8888-999999999999");
 
-    private sealed record Parts(HotbarController Controller, MapViewState MapViewState, ComponentManager ComponentManager, HotbarContent HotbarContent, ContextMenuController ContextMenuController, ActionTargetingController ActionTargeting);
+    private sealed record Parts(HotbarController Controller, MapViewState MapViewState, ComponentManager ComponentManager, HotbarContent HotbarContent, ContextMenuController ContextMenuController, ActionTargetingController ActionTargeting, Tooltip Tooltip);
 
     private static (HotbarController Controller, MapViewState MapViewState, ComponentManager ComponentManager, HotbarContent HotbarContent, ContextMenuController ContextMenuController) Build()
     {
@@ -104,11 +104,31 @@ public sealed class HotbarControllerTests
         var tooltipPool = TestElementPoolServiceFactory.Create(fontService);
         tooltipPool.RegisterFactory<Tooltip>(() => new Tooltip(TestElementServices.For(tooltipPool, fontService)));
         var tooltipController = new TooltipController { ScreenBoundsOverrideForTests = new Rectangle(0, 0, 2000, 2000) };
-        tooltipController.Initialize(tooltipPool, new UiLayerStack());
-        var contextMenuController = TestElementPoolServiceFactory.CreateContextMenuController(tooltipPool, new UiLayerStack());
+        var popupLayers = new UiLayerStack();
+        tooltipController.Initialize(tooltipPool, popupLayers);
+        var contextMenuController = TestElementPoolServiceFactory.CreateContextMenuController(tooltipPool, popupLayers);
         var hotbarController = new HotbarController(mapViewState, hotbarContent, actionTargeting, tooltipController, contextMenuController);
 
-        return new Parts(hotbarController, mapViewState, componentManager, hotbarContent, contextMenuController, actionTargeting);
+        return new Parts(hotbarController, mapViewState, componentManager, hotbarContent, contextMenuController, actionTargeting, popupLayers[UiLayer.Tooltip].OfType<Tooltip>().Single());
+    }
+
+    [TestMethod]
+    public void TheArmedSlotsMenu_HidesItsSummary_WhichIsShownAgainOnceTheMenuCloses()
+    {
+        var parts = BuildParts(new MenuCommandCatalog());
+        parts.Controller.OnSlotClicked(HotkeySlot.Slot1);
+        parts.Controller.UpdateHover(null);
+        Assert.IsTrue(parts.Tooltip.IsVisible);
+
+        parts.Controller.OnSlotRightClicked(HotkeySlot.Slot1, new Point(100, 100));
+        parts.Controller.UpdateHover(null);
+        Assert.AreEqual(HotkeySlot.Slot1, parts.MapViewState.ArmedSlot, "The slot is still armed.");
+        Assert.IsFalse(parts.Tooltip.IsVisible);
+
+        parts.ContextMenuController.Close();
+        parts.Controller.UpdateHover(null);
+        Assert.IsTrue(parts.Tooltip.IsVisible);
+        Assert.AreEqual("Test Self Spell", parts.Tooltip.TitleText.Text);
     }
 
     private static Button MenuOption(ContextMenuController contextMenuController, string label) =>

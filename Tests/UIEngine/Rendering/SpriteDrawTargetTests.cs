@@ -25,7 +25,9 @@ public sealed class SpriteDrawTargetTests
             TransformedDraws.Add((position, source, color, rotation, origin, scale, effects, style));
 public void FillRectangle(Rectangle destination, Color color, SpriteDrawStyle style) =>            Rectangles.Add((destination, null, color, style));        public void FillRectangle(Vector2 position, Vector2 size, float rotation, Vector2 normalizedOrigin, Color color, SpriteDrawStyle style) =>            TransformedDraws.Add((position, null, color, rotation, normalizedOrigin, size, SpriteEffects.None, style));
 
-        public void DrawString(SpriteFontBase font, string text, Vector2 position, Color color, SpriteDrawStyle style) =>
+        public Vector2 SnapToWholePixel(Vector2 position) => position;
+
+        public void DrawString(SpriteFontBase font, string text, Vector2 position, Color color, SpriteDrawStyle style, GlyphSynthesis glyphSynthesis) =>
             Strings.Add((text, position, color, style));
 
         public void DrawOutlinedString(SpriteFontBase font, string text, Vector2 position, Color fillColor, float alphaMultiplier, SpriteDrawStyle style) =>

@@ -6,7 +6,7 @@ namespace Workshop;
 
 /// <summary>The shell's services a tab builds its windows with, one per tab.</summary>
 /// <remarks>A tab registers its input handlers through AddInputHandler, so the shell can remove every one of them when the tab closes (RemoveAllInputHandlers) and a closed tab never handles input.</remarks>
-public sealed class WorkshopTabContext(UiEngineContext uiEngine, UiLayerStack layers, ContextMenuController contextMenuController, IWorkshopStatus status, UiInputController inputController, TabNavigator navigator, WorkshopBottomPanel bottomPanel)
+public sealed class WorkshopTabContext(UiEngineContext uiEngine, UiLayerStack layers, ContextMenuController contextMenuController, IWorkshopStatus status, UiInputController inputController, TabNavigator navigator, WorkshopBottomPanel bottomPanel, PointerState pointerState)
 {
     private readonly List<IUiInputHandler> _inputHandlers = [];
 
@@ -15,6 +15,9 @@ public sealed class WorkshopTabContext(UiEngineContext uiEngine, UiLayerStack la
     public UiLayerStack Layers { get; } = layers;
 
     public ContextMenuController ContextMenuController { get; } = contextMenuController;
+
+    /// <summary>Where the pointer is, for a tab drawing at the cursor.</summary>
+    public PointerState PointerState { get; } = pointerState;
 
     /// <summary>The shell's status line.</summary>
     public IWorkshopStatus Status { get; } = status;

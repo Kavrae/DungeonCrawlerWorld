@@ -1,3 +1,4 @@
+using Engine.Text;
 using Microsoft.Xna.Framework;
 using Presentation.UI.Content;
 using UIEngine.UI;
@@ -13,12 +14,12 @@ namespace Presentation.UI.Actions;
 public sealed class ActionsTabContent(ElementPoolService elementPoolService, ActionGridContent gridContent, GridControlToolbar toolbar, GridViewSetting viewSetting) : IElementContent
 {
     /// <summary>The sort labels the toolbar shows, by ActionSortOrder.</summary>
-    public static readonly IReadOnlyList<string> SortOptionLabels = ["A-Z", "Z-A"];
+    public static readonly IReadOnlyList<FormattedText> SortOptionLabels = ["A-Z", "Z-A"];
 
     public const string SearchGhostText = "Search Actions";
 
     /// <summary>The toolbar's one toggle, "Card view" (index 0), on when viewSetting -- the Actions window's, held for the session -- shows cards.</summary>
-    public static IReadOnlyList<(string Label, bool DefaultOn)> TogglesFor(GridViewSetting viewSetting) => [(InventoryTabContent.CardViewToggleLabel, viewSetting.ShowsCards)];
+    public static IReadOnlyList<(FormattedText Label, bool DefaultOn)> TogglesFor(GridViewSetting viewSetting) => [(InventoryTabContent.CardViewToggleLabel, viewSetting.ShowsCards)];
 
     private Window _hostWindow = null!;
     private Window _gridWindow = null!;

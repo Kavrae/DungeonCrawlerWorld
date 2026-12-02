@@ -63,6 +63,16 @@ internal static class SpriteEffectQuads
         corners[3] = new SpriteEffectVertex { Position = new Vector2(right, bottom), Color = color, TextureCoordinate = new Vector2(sourceRight, sourceBottom), Style = style, Clip = clip };
     }
 
+    /// <summary>Leans a quad over: each corner moves right by slant for every pixel it is above baselineY, and left below it.</summary>
+    /// <remarks>Depends only on where a corner is, so a glyph and its grown outline quad lean together.</remarks>
+    public static void Slant(Span<SpriteEffectVertex> corners, float slant, float baselineY)
+    {
+        foreach (ref var corner in corners)
+        {
+            corner.Position.X += (baselineY - corner.Position.Y) * slant;
+        }
+    }
+
     /// <summary>Whether a quad's corners lie wholly outside clip, so the effect would discard every pixel of it.</summary>
     public static bool LiesOutside(ReadOnlySpan<SpriteEffectVertex> corners, Rectangle clip)
     {

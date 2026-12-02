@@ -117,12 +117,13 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
         BuildTabStrip();
 
         IUiInputHandler[] commandHotkeys = [.. _commands.Select(command => new KeyPressInputHandler(command.Hotkey, () => command.Run(this), firesWhileTyping: true, command.Modifiers))];
-        _inputController = new UiInputController(_layers, screenSize, new PointerState(), commandHotkeys, [], _contextMenuController.Dropdowns, tooltipController);
+        var pointerState = new PointerState();
+        _inputController = new UiInputController(_layers, screenSize, pointerState, commandHotkeys, [], _contextMenuController.Dropdowns, tooltipController);
         _layerHost = new UiLayerHost(_layers, uiEngine.RenderService);
         _tabNavigator = new TabNavigator(tabs, OpenTab, this);
         _loadProblems = tabSet.LoadProblems;
         _bottomPanel = BuildBottomPanel(tabSet.LoadProblems);
-        _tabContexts = [.. tabs.Select(_ => new WorkshopTabContext(uiEngine, _layers, _contextMenuController, this, _inputController, _tabNavigator, _bottomPanel) { BrowserFilters = browserFilters })];
+        _tabContexts = [.. tabs.Select(_ => new WorkshopTabContext(uiEngine, _layers, _contextMenuController, this, _inputController, _tabNavigator, _bottomPanel, pointerState) { BrowserFilters = browserFilters })];
 
         LayOutTabStrip();
         LayOutBottomPanel();

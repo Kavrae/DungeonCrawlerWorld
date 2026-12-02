@@ -1,5 +1,6 @@
 using Engine.ECS.Systems;
 using Engine.Tags;
+using Engine.Text;
 using FontStashSharp;
 using Game.Modules.Actions;
 using Game.Modules.Actions.Activators;
@@ -446,7 +447,7 @@ public sealed class HotbarContent(
     /// ActionDefinition/ItemDefinition's own doc comments on the Summary vs Description split) --
     /// Description is reserved for future, larger text boxes elsewhere. blocker is why the player
     /// can't use it right now, or None.</summary>
-    internal bool TryGetSlotSummary(HotkeySlot slot, out string title, out string summary, out ActivationBlocker blocker)
+    internal bool TryGetSlotSummary(HotkeySlot slot, out string title, out FormattedText summary, out ActivationBlocker blocker)
     {
         var playerEntityId = world.PlayerEntityId;
 
@@ -454,7 +455,7 @@ public sealed class HotbarContent(
             actionStateView.TryGetEffectiveAction(playerEntityId, actionId, out var action))
         {
             title = action.Name;
-            summary = WithStateAndCostLines(action.Summary, action, actionStateView.IsActionToggledOn(playerEntityId, actionId));
+            summary = SummaryWithStateAndCostLines(action, actionStateView.IsActionToggledOn(playerEntityId, actionId));
             blocker = actionStateView.GetActionBlocker(playerEntityId, actionId);
             return true;
         }
@@ -463,7 +464,7 @@ public sealed class HotbarContent(
             TryResolveBoundItem(playerEntityId, stackInstanceId, out var item, out _))
         {
             title = item.Name;
-            summary = WithStateAndCostLines(item.Summary, item, ToggleText.IsLit(item));
+            summary = SummaryWithStateAndCostLines(item, ToggleText.IsLit(item));
             blocker = actionStateView.GetItemBlocker(playerEntityId, stackInstanceId);
             return true;
         }
@@ -477,23 +478,27 @@ public sealed class HotbarContent(
         }
 
         title = string.Empty;
-        summary = string.Empty;
+        summary = FormattedText.Empty;
         blocker = ActivationBlocker.None;
         return false;
     }
 
-    /// <summary>A summary with "Active" ahead of it while a toggle is on, and what using it takes after it (CostText).</summary>
-    private string WithStateAndCostLines(string summary, ActivatableDefinition definition, bool isOn)
+    /// <summary>definition's summary, with "Active" ahead of it while a toggle is on, and what using it takes after it (CostText).</summary>
+    private FormattedText SummaryWithStateAndCostLines(ActivatableDefinition definition, bool isOn)
     {
-        var lines = new List<string>();
+        var lines = new List<FormattedText>();
         if (definition.Toggle is not null && isOn)
         {
             lines.Add(ToggleText.Active);
         }
 
-        lines.Add(summary);
-        lines.AddRange(CostText.Lines(definition, _effectTextNames));
-        return lines.Count == 1 ? summary : string.Join('\n', lines);
+        lines.Add(FormattedText.Parse(definition.Summary));
+        foreach (var line in CostText.Lines(definition, _effectTextNames))
+        {
+            lines.Add(line);
+        }
+
+        return FormattedText.Join("\n", lines);
     }
 
     /// <summary>slot's on-screen bounds -- its element's, or empty when it isn't laid out.</summary>
@@ -890,7 +895,7 @@ public sealed class HotbarContent(
         ContrastTextRenderer.Draw(spriteBatch, _countdownFont, text, textPosition);
     }
 
-    /// <summary>Top-left of every slot -- the bind key from HotkeySlotLayout (e.g. "Q", "1", "↑1" for a Shift-page Expansion slot). Drawn even on a locked slot (dimmed like everything else there), a preview of what the key will do once unlocked.</summary>
+    /// <summary>Top-left of every slot -- the bind key from HotkeySlotLayout (e.g. "Q", "1", "⬆1" for a Shift-page Expansion slot). Drawn even on a locked slot (dimmed like everything else there), a preview of what the key will do once unlocked.</summary>
     private void DrawKeyLabel(SpriteEffectBatch spriteBatch, Rectangle bounds, HotkeySlot slot, float alpha) =>
         HotkeyKeyLabel.Draw(spriteBatch, _overlayFont, HotkeySlotLayout.GetKeyLabel(slot), bounds, alpha);
 

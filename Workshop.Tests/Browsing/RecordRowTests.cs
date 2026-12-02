@@ -32,7 +32,7 @@ public sealed class RecordRowTests
         var render = new UiRenderService();
         _pool = new ElementPoolService();
         _layers = new UiLayerStack();
-        var services = new ElementServices(SharedFonts, _pool, render);
+        var services = new ElementServices(SharedFonts, TestTextColors.Empty, _pool, render);
         var spriteSheets = new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, "SpriteManifest.json")));
         _pool.RegisterFactory(() => new Window(services));
         _pool.RegisterFactory(() => new TextWindow(services));
@@ -99,7 +99,7 @@ public sealed class RecordRowTests
         Assert.IsLessThanOrEqualTo(symbols[0].Rectangle.Left, name.Rectangle.Right);
         foreach (var symbol in symbols)
         {
-            Assert.IsTrue(row.Rectangle.Contains(symbol.Rectangle), symbol.TooltipText);
+            Assert.IsTrue(row.Rectangle.Contains(symbol.Rectangle), symbol.TooltipText?.Text);
         }
 
         for (var index = 1; index < symbols.Count; index++)

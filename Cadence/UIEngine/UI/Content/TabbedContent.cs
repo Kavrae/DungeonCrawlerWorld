@@ -1,3 +1,4 @@
+using Engine.Text;
 using Engine.Utilities;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
@@ -40,7 +41,7 @@ public sealed class TabbedContent(IReadOnlyList<TabbedContent.TabDefinition> tab
 {
     /// <summary>One tab: its label and what it shows.</summary>
     /// <param name="StartsGroup">Whether the header leaves TabGroupGap before this tab, marking it the first of a different kind of tab.</param>
-    public sealed record TabDefinition(string Label, IElementContent Content, bool StartsGroup = false);
+    public sealed record TabDefinition(FormattedText Label, IElementContent Content, bool StartsGroup = false);
 
     /// <summary>The space the header leaves before a tab that starts a group.</summary>
     public const float TabGroupGap = 14f;
@@ -178,7 +179,7 @@ public sealed class TabbedContent(IReadOnlyList<TabbedContent.TabDefinition> tab
     /// </summary>
     public void SetTabs(IReadOnlyList<TabDefinition> newTabs)
     {
-        var previousLabel = _activeTabIndex >= 0 ? _tabs[_activeTabIndex].Label : null;
+        var previousLabel = _activeTabIndex >= 0 ? _tabs[_activeTabIndex].Label.Text : null;
 
         if (_activeTabIndex >= 0)
         {
@@ -197,7 +198,7 @@ public sealed class TabbedContent(IReadOnlyList<TabbedContent.TabDefinition> tab
     {
         for (var i = 0; i < _tabs.Count; i++)
         {
-            if (_tabs[i].Label == label)
+            if (_tabs[i].Label.Text == label)
             {
                 return i;
             }
@@ -286,7 +287,7 @@ public sealed class TabbedContent(IReadOnlyList<TabbedContent.TabDefinition> tab
         for (var tabIndex = 0; tabIndex < _tabs.Count; tabIndex++)
         {
             var tab = _tabs[tabIndex];
-            if (tabIndex != defaultTabIndex && _searchFilter.AppliedText.Length > 0 && !tab.Label.Contains(_searchFilter.AppliedText, StringComparison.OrdinalIgnoreCase))
+            if (tabIndex != defaultTabIndex && _searchFilter.AppliedText.Length > 0 && !tab.Label.Text.Contains(_searchFilter.AppliedText, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -296,7 +297,7 @@ public sealed class TabbedContent(IReadOnlyList<TabbedContent.TabDefinition> tab
                 x += TabGroupGap;
             }
 
-            var width = _font.MeasureString(tab.Label).X + TabHorizontalPadding * 2;
+            var width = fontService.GetTextMeasurer(_font).MeasureLineWidth(tab.Label) + TabHorizontalPadding * 2;
 
             var tileSize = new Vector2(width, TabHeaderHeight);
             var tile = elementPoolService.CreateElement<Button>(_tabHeaderWindow, new ElementOptions

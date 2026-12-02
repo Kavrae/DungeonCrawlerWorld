@@ -1,4 +1,5 @@
 using Engine.Tags;
+using Engine.Text;
 using Microsoft.Xna.Framework;
 using Game.Bootstrap;
 using Game.Modules;
@@ -93,7 +94,7 @@ public sealed class DetailsWindowsTests
 
         if (!string.IsNullOrWhiteSpace(definition.Description))
         {
-            expected.Add(definition.Description);
+            expected.Add(FormattedText.Parse(definition.Description).Text);
         }
 
         var searchFrom = 0;
@@ -168,7 +169,7 @@ public sealed class DetailsWindowsTests
         Assert.IsFalse(TextsInOrder(window).Any(static text => text.StartsWith("Shape:") || text.StartsWith("Range:") || text.StartsWith("Area Size:")));
 
         var schematic = Descendants(window).OfType<global::Presentation.UI.Targeting.TargetSchematicElement>().Single();
-        var range = DescendantTextWindows(window).Single(static line => line.TooltipText?.StartsWith("Range:") == true);
+        var range = DescendantTextWindows(window).Single(static line => line.TooltipText?.Text.StartsWith("Range:") == true);
         Assert.AreEqual(wand.Activator.Targeting.MaximumRange.ToString(), range.OriginalText);
         Assert.AreSame(schematic.ParentElement, range.ParentElement, "The range label sits in the schematic's row.");
     }

@@ -1,3 +1,5 @@
+using Engine.Text;
+
 namespace UIEngine.UI;
 
 /// <summary>
@@ -8,7 +10,7 @@ namespace UIEngine.UI;
 /// build one with plain positional construction for an ordinary clickable option, or via Header
 /// for a section label.
 /// </summary>
-public sealed record DropdownOption(string Label, string? HotkeyText, bool Enabled, Action OnSelect, bool IsHeader = false)
+public sealed record DropdownOption(FormattedText Label, string? HotkeyText, bool Enabled, Action OnSelect, bool IsHeader = false)
 {
     /// <summary>
     /// A non-interactive section-label row -- e.g. a subject's name ahead of its own
@@ -16,7 +18,7 @@ public sealed record DropdownOption(string Label, string? HotkeyText, bool Enabl
     /// between one contributor's group and the next in a stacked menu, so no separate blank-
     /// divider row concept is needed.
     /// </summary>
-    public static DropdownOption Header(string text) => new(text, null, Enabled: false, OnSelect: static () => { }, IsHeader: true);
+    public static DropdownOption Header(FormattedText text) => new(text, null, Enabled: false, OnSelect: static () => { }, IsHeader: true);
 
     /// <summary>A checkbox row, checked or not -- one of a list where several can be chosen (MultiChoiceField); null for an ordinary option. Choosing one turns it and keeps the list open.</summary>
     public bool? IsChecked { get; init; }
@@ -25,12 +27,12 @@ public sealed record DropdownOption(string Label, string? HotkeyText, bool Enabl
     public GlyphIcon? Icon { get; init; }
 
     /// <summary>What the row says when hovered; null for nothing.</summary>
-    public string? TooltipText { get; init; }
+    public FormattedText? TooltipText { get; init; }
 
     /// <summary>The options choosing this one opens beside the menu, in place of running OnSelect -- a submenu. Null for an ordinary option.</summary>
     public IReadOnlyList<DropdownOption>? Submenu { get; init; }
 
     /// <summary>An option that opens submenu beside its menu, marked as leading somewhere (see Dropdown.SubmenuMarker). Disabled when submenu has nothing to choose.</summary>
-    public static DropdownOption Opening(string label, IReadOnlyList<DropdownOption> submenu) =>
+    public static DropdownOption Opening(FormattedText label, IReadOnlyList<DropdownOption> submenu) =>
         new(label, Dropdown.SubmenuMarker, Enabled: submenu.Count > 0, OnSelect: static () => { }) { Submenu = submenu };
 }

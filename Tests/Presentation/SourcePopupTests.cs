@@ -23,7 +23,7 @@ public sealed class SourcePopupTests
         var (body, rows) = ModifierDisplayFormatting.SourcePopupShowingSeconds(naming, source, PlayerEntityId, "+10% Health Regen", remainingSeconds: null);
 
         Assert.AreEqual("+10% Health Regen\nPermanent", body);
-        CollectionAssert.AreEqual(new[] { ("Source", "Self"), ("Class", "Tank") }, rows.Select(static row => (row.LeftText, row.RightText)).ToArray());
+        CollectionAssert.AreEqual(new[] { ("Source", "Self"), ("Class", "Tank") }, rows.Select(static row => (row.LeftText.Text, row.RightText.Text)).ToArray());
     }
 
     [TestMethod]
@@ -34,7 +34,7 @@ public sealed class SourcePopupTests
 
         var (_, rows) = ModifierDisplayFormatting.SourcePopupShowingSeconds(naming, source, PlayerEntityId, "Poison x2", remainingSeconds: 4);
 
-        CollectionAssert.AreEqual(new[] { ("Source", "Goblin"), ("Spell", "Toxic Strike") }, rows.Select(static row => (row.LeftText, row.RightText)).ToArray());
+        CollectionAssert.AreEqual(new[] { ("Source", "Goblin"), ("Spell", "Toxic Strike") }, rows.Select(static row => (row.LeftText.Text, row.RightText.Text)).ToArray());
     }
 
     [TestMethod]
@@ -45,7 +45,7 @@ public sealed class SourcePopupTests
 
         var (_, rows) = ModifierDisplayFormatting.SourcePopupShowingSeconds(naming, source, PlayerEntityId, "+1 Strength", remainingSeconds: null);
 
-        CollectionAssert.AreEqual(new[] { ("Source", "Self") }, rows.Select(static row => (row.LeftText, row.RightText)).ToArray());
+        CollectionAssert.AreEqual(new[] { ("Source", "Self") }, rows.Select(static row => (row.LeftText.Text, row.RightText.Text)).ToArray());
     }
 
     [TestMethod]
@@ -56,7 +56,7 @@ public sealed class SourcePopupTests
 
         var (_, rows) = ModifierDisplayFormatting.SourcePopupShowingSeconds(TestActionSources.Naming(terrain), ActionSource.FromTerrain(holyGroundId), PlayerEntityId, "50% Damage Resistance", remainingSeconds: null);
 
-        CollectionAssert.AreEqual(new[] { ("Source", "Holy Ground") }, rows.Select(static row => (row.LeftText, row.RightText)).ToArray());
+        CollectionAssert.AreEqual(new[] { ("Source", "Holy Ground") }, rows.Select(static row => (row.LeftText.Text, row.RightText.Text)).ToArray());
     }
 
     private static (Game.Views.ActionSourceNaming Naming, ComponentManager Components, EntityKeys Keys) Setup()

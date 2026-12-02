@@ -3,6 +3,7 @@ using Engine.ECS.Components.Stores;
 using Engine.ECS.Entities;
 using Engine.ECS.Properties;
 using Engine.Math;
+using Engine.Text;
 using Engine.Utilities;
 using Game.Blueprints;
 using Game.Modules.Class.Components;
@@ -586,7 +587,7 @@ public sealed class InspectionWindowContent(
     {
         var nameAndStrength = $"Aura: {auraView.NameOf(aura.AuraId)}\nStrength: {aura.Power}";
         AddTextBlock(aura.Credit.Kind == ActionSourceKind.Aura ? nameAndStrength : $"{nameAndStrength}\nFrom: {actionSourceNaming.Describe(aura.Credit)}", blockWidth);
-        AddTextBlock(auraView.DescriptionOf(aura.AuraId), blockWidth);
+        AddTextBlock(FormattedText.Parse(auraView.DescriptionOf(aura.AuraId)), blockWidth);
         BuildSpacer(blockWidth);
     }
 
@@ -748,9 +749,9 @@ public sealed class InspectionWindowContent(
     }
 
     /// <summary>Text across the block, wrapped to its width -- a description, or an aura's or a shadow's lines; nothing for blank text.</summary>
-    private void AddTextBlock(string text, float blockWidth)
+    private void AddTextBlock(FormattedText text, float blockWidth)
     {
-        if (string.IsNullOrWhiteSpace(text))
+        if (string.IsNullOrWhiteSpace(text.Text))
         {
             return;
         }

@@ -1,3 +1,4 @@
+using Engine.Text;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
 using UIEngine.Fonts;
@@ -6,7 +7,7 @@ using UIEngine.UI.Chrome;
 namespace UIEngine.UI;
 
 /// <summary>One checkbox in a ToggleList: its label and whether it starts ticked.</summary>
-public sealed record ToggleListItem(string Label, bool IsOn);
+public sealed record ToggleListItem(FormattedText Label, bool IsOn);
 
 /// <summary>A column of checkboxes, optionally headed by an "All" checkbox that the others sit indented under.</summary>
 /// <remarks>
@@ -25,7 +26,7 @@ public sealed class ToggleList(ElementServices services)
 
     private readonly List<Toggle> _itemToggles = [];
     private IReadOnlyList<ToggleListItem> _items = [];
-    private string? _allLabel;
+    private FormattedText? _allLabel;
     private Color _labelColor;
     private Color _onColor;
     private Color _offColor;
@@ -56,7 +57,7 @@ public sealed class ToggleList(ElementServices services)
 
     /// <summary>Must be called after CreateElement but before Initialize, the usual Configure contract.</summary>
     /// <param name="allLabel">The All checkbox's label, or null for no All checkbox.</param>
-    public void Configure(IReadOnlyList<ToggleListItem> items, string? allLabel, Color labelColor, Color onColor, Color offColor, float rowHeight = DefaultRowHeight)
+    public void Configure(IReadOnlyList<ToggleListItem> items, FormattedText? allLabel, Color labelColor, Color onColor, Color offColor, float rowHeight = DefaultRowHeight)
     {
         _items = items;
         _allLabel = allLabel;
@@ -89,9 +90,9 @@ public sealed class ToggleList(ElementServices services)
 
         var font = FontService.GetFont(FontChrome.DefaultFontSize);
         var y = 0f;
-        if (_allLabel is not null)
+        if (_allLabel is { } allLabel)
         {
-            AllToggle = CreateToggle(font, _allLabel, false, new Vector2(0, y), OnAllToggled);
+            AllToggle = CreateToggle(font, allLabel, false, new Vector2(0, y), OnAllToggled);
             y += _rowHeight;
         }
 
@@ -105,13 +106,13 @@ public sealed class ToggleList(ElementServices services)
         ShowAllToggleState();
     }
 
-    private Toggle CreateToggle(SpriteFontBase font, string label, bool isOn, Vector2 position, Action<bool> onToggled)
+    private Toggle CreateToggle(SpriteFontBase font, FormattedText label, bool isOn, Vector2 position, Action<bool> onToggled)
     {
         var toggle = ElementPoolService.CreateElement<Toggle>(this, new ElementOptions
         {
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = false },
             Layout = new ElementLayoutOptions { RelativePosition = position, Size = new Vector2(System.Math.Max(1, ContentSize.X - position.X), _rowHeight), DisplayMode = ElementDisplayMode.Fixed },
-            Chrome = new ElementChromeOptions { ShowBorder = false, CanUserFocus = false },
+            Chrome = new ElementChromeOptions { ShowBorder = false },
             Content = new ElementContentOptions { ContentColor = Color.Transparent },
         });
         toggle.Configure(isOn, _onColor, _offColor, onToggled);

@@ -16,11 +16,6 @@ public readonly record struct BodyPartView(int PartId, string Name, BodyPartType
 {
     /// <summary>True while this part is still inside its regen lockout as of now.</summary>
     public bool IsRegenLockedOut(long now) => !FrameDeadline.IsReached(RegenLockedUntilFrame, now);
-
-    public override string ToString() =>
-        BaseMaximumHealth > 0
-            ? $"{Engine.Utilities.StringUtility.BuildPercentageBar(Name, (int)CurrentHealth, (int)BaseMaximumHealth, 20)} {(int)CurrentHealth}/{(int)BaseMaximumHealth}"
-            : $"Invalid BaseMaximumHealth: {BaseMaximumHealth}";
 }
 
 /// <summary>

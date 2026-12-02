@@ -1,3 +1,4 @@
+using Engine.Text;
 using Microsoft.Xna.Framework;
 using UIEngine.UI;
 using UIEngine.UI.Content;
@@ -14,10 +15,10 @@ namespace Presentation.UI.Content;
 public sealed class InventoryTabContent(ElementPoolService elementPoolService, InventoryGridContent gridContent, GridControlToolbar toolbar, Func<GridViewSetting> viewSetting) : IElementContent
 {
     /// <summary>The sort labels the toolbar shows, by InventorySortOrder.</summary>
-    public static readonly IReadOnlyList<string> SortOptionLabels = ["A-Z", "Z-A", "Qty Hi", "Qty Lo", "New"];
+    public static readonly IReadOnlyList<FormattedText> SortOptionLabels = ["A-Z", "Z-A", "Qty Hi", "Qty Lo", "New"];
 
     /// <summary>The toggles the toolbar shows: "Stack Diverged" (index 0, InventoryGridContent.GroupDivergedStacks), then "Card view" (index 1), on when viewSetting -- the window kind's, held for the session -- shows cards. The window keeps it showing the view in effect, the shop's while a shop is open (InventoryManagementWindow.ViewSettingInEffect), which is also what it switches.</summary>
-    public static IReadOnlyList<(string Label, bool DefaultOn)> TogglesFor(GridViewSetting viewSetting) => [("Stack Diverged", true), (CardViewToggleLabel, viewSetting.ShowsCards)];
+    public static IReadOnlyList<(FormattedText Label, bool DefaultOn)> TogglesFor(GridViewSetting viewSetting) => [("Stack Diverged", true), (CardViewToggleLabel, viewSetting.ShowsCards)];
 
     /// <summary>The switch between Icon and Card views (GridView), on every grid window's toolbar.</summary>
     public const string CardViewToggleLabel = "Card view";

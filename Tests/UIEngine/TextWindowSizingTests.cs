@@ -63,11 +63,11 @@ public sealed class TextWindowSizingTests
         var longText = string.Join(' ', Enumerable.Repeat("word", 100));
         var window = CreateWrapContentTextWindow(windowService, longText, new Vector2(400, 300));
         window.Initialize();
-        var wrappedText = window.DisplayText.FormattedText;
+        var wrappedText = window.TextLayout.ShownText;
 
         window.UpdateText(string.Join(' ', Enumerable.Repeat("word", 100)));
 
-        Assert.AreSame(wrappedText, window.DisplayText.FormattedText);
+        Assert.AreSame(wrappedText, window.TextLayout.ShownText);
     }
 
     [TestMethod]
@@ -176,7 +176,7 @@ public sealed class TextWindowSizingTests
         window.Initialize();
 
         var closeButton = window.TitleButtons[0];
-        var titleTextWidth = window.TitleFont.MeasureString(window.TitleText).X;
+        var titleTextWidth = window.TitleFont.MeasureString(window.TitleText.Text).X;
 
         Assert.IsGreaterThanOrEqualTo(window.TitlePadding.X + titleTextWidth, closeButton.RelativePosition.X);
     }
@@ -209,7 +209,7 @@ public sealed class TextWindowSizingTests
         });
         window.AddTitleButton(extraButton);
 
-        var titleTextWidth = window.TitleFont.MeasureString(window.TitleText).X;
+        var titleTextWidth = window.TitleFont.MeasureString(window.TitleText.Text).X;
         Assert.IsGreaterThanOrEqualTo(window.TitlePadding.X + titleTextWidth, extraButton.RelativePosition.X);
     }
 }

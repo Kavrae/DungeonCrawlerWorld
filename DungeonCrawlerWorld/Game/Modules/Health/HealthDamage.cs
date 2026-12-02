@@ -121,9 +121,8 @@ public static class HealthDamage
         }
 
         // EntityDamagedEvent's Current/MaximumHealth are short -- it's a display/logging event (see
-        // its own doc comment), not simulation state, so it truncates the same way SimpleHealthComponent.
-        // ToString() does rather than widening its contract to float for a fractional value
-        // nothing reading this event needs.
+        // its own doc comment), not simulation state, so it truncates rather than widening its
+        // contract to float for a fractional value nothing reading this event needs.
         var effectiveMaximumHealthForEvent = MathUtility.ClampUShort(StatModifierMath.GetEffectiveValue(statModifiers, entityId, StatModifierTarget.MaximumHealth, updatedHealth.BaseMaximumHealth), 0, ushort.MaxValue);
         eventBus.Publish(new EntityDamagedEvent(entityId, effectiveAmount, source, (ushort)updatedHealth.CurrentHealth, effectiveMaximumHealthForEvent, damageType));
     }

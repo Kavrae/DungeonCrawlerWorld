@@ -205,12 +205,12 @@ public sealed class LayoutPassEfficiencyTests
         var pool = CreatePool();
         var root = CreateContainer(pool, null, new Vector2(120, 400));
         var row = AddTextRow(pool, root, "A line of text long enough to wrap onto more than one line", width: 120f);
-        var wrappedText = row.DisplayText.FormattedText;
+        var wrappedText = row.TextLayout.ShownText;
 
         root.SetRelativePosition(new Vector2(30, 40));
         root.SetSize(new Vector2(120, 400));
 
-        Assert.AreSame(wrappedText, row.DisplayText.FormattedText);
+        Assert.AreSame(wrappedText, row.TextLayout.ShownText);
     }
 
     [TestMethod]
@@ -336,7 +336,7 @@ public sealed class LayoutPassEfficiencyTests
     [TestMethod]
     public void GetInkCenterAtOrigin_MoreStringsThanAreKept_ForgetsThemAndStillAnswersTheSame()
     {
-        var measurer = new FontStashTextMeasurer(TestFonts.Shared.GetFont(16));
+        var measurer = new FontStashTextMeasurer(TestFonts.Shared.GetFont(16), static (font, isBold, isItalic) => new TextFace(font, isBold, isItalic));
         var firstAnswer = measurer.GetInkCenterAtOrigin("0");
 
         for (var number = 1; number <= FontStashTextMeasurer.MaximumKeptInkCenters + 10; number++)
@@ -351,7 +351,7 @@ public sealed class LayoutPassEfficiencyTests
     [TestMethod]
     public void GetInkCenterAtOrigin_AnEqualStringOfAnotherInstance_AnswersTheSame()
     {
-        var measurer = new FontStashTextMeasurer(TestFonts.Shared.GetFont(16));
+        var measurer = new FontStashTextMeasurer(TestFonts.Shared.GetFont(16), static (font, isBold, isItalic) => new TextFace(font, isBold, isItalic));
         var firstInstance = new string(['A', 'b']);
         var secondInstance = new string(['A', 'b']);
 
