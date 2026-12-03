@@ -1,3 +1,5 @@
+using Engine.Text;
+
 namespace Presentation.UI;
 
 /// <summary>What a stat line's ComparableValue counts in, for showing a difference between two of them.</summary>
@@ -29,7 +31,7 @@ public enum StatUnit : byte
 /// <param name="ValueWhenAbsent">The value a compared definition with no such line has -- 0 for a cooldown or a cost, so having none is best; null when lacking the line is the other's loss (an effect it doesn't have).</param>
 public readonly record struct ItemComparisonStat(
     string Key,
-    string DisplayText,
+    FormattedText DisplayText,
     double? ComparableValue,
     bool HigherIsBetter,
     string? TooltipText = null,

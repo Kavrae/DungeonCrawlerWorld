@@ -12,7 +12,7 @@ namespace Game.Content;
 /// <summary>The build's content checks for one definition at a time, for a definition made or overridden during a session: declared tags, markup, toggle and targeting rules, the auras and terrain it names.</summary>
 /// <remarks>
 /// The same rules the build runs over its whole content after every Configure (ContentTagValidation,
-/// ContentMarkupValidation, ToggleContentValidation, TargetingContentValidation, AuraContentRegistration, TerrainReferenceValidation, StatusEffectContentValidation): each
+/// ContentMarkupValidation, ToggleContentValidation, TargetingContentValidation, PotionTargetingContentValidation, AuraContentRegistration, TerrainReferenceValidation, StatusEffectContentValidation): each
 /// whole-build check is its per-record form run over every definition, so the two can't disagree. Each problem is a
 /// sentence naming the definition and the rule; none means it passes.
 /// </remarks>
@@ -42,6 +42,7 @@ public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet
             .. ContentMarkupValidation.ProblemsOf(textColorNames, item, heldBy),
             .. ToggleContentValidation.ProblemsOf(item),
             .. TargetingContentValidation.ProblemsOf(item),
+            .. PotionTargetingContentValidation.ProblemsOf(item),
             .. ItemCooldownContentValidation.ProblemsOf(item),
             .. ScrollContentValidation.ProblemsOf(item),
             .. Dodges.ProblemsOf(item, heldBy),

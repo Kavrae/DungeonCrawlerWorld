@@ -19,7 +19,7 @@ public sealed class DiagnosticsWindowController(ElementPoolService elementPoolSe
     {
         if (Window is { } openWindow)
         {
-            openWindow.Close();
+            layers.RaiseToFrontOrClose(openWindow);
             return;
         }
 

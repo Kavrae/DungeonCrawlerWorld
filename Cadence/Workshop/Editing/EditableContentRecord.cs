@@ -207,15 +207,16 @@ public sealed class EditableContentRecord
         MarkChanged();
     }
 
-    /// <summary>Makes the polymorphic value at objectPath's key a member named memberName, keeping each of its keys newSchema declares with the same kind as oldSchema.</summary>
-    public void ChangeType(ContentPath objectPath, ContentSchema containerSchema, string key, string memberName, ContentSchema? oldSchema, ContentSchema newSchema)
+    /// <summary>Makes the polymorphic value at objectPath's key a member named memberName, starting with start's fields and keeping each other key newSchema declares with the same kind as oldSchema.</summary>
+    public void ChangeType(ContentPath objectPath, ContentSchema containerSchema, string key, string memberName, ContentSchema? oldSchema, ContentSchema newSchema, JsonObject? start = null)
     {
-        var replacement = new JsonObject { [ContentWriter.DiscriminatorKey] = memberName };
+        var replacement = start?.DeepClone().AsObject() ?? [];
+        replacement[ContentWriter.DiscriminatorKey] = memberName;
         if (Find(objectPath.Key(key)) is JsonObject old && oldSchema is not null)
         {
             foreach (var field in newSchema.Fields)
             {
-                if (old[field.Key] is { } kept && oldSchema.TryGetField(field.Key, out var oldField) && oldField.Kind == field.Kind && oldField.ValueType == field.ValueType)
+                if (!replacement.ContainsKey(field.Key) && old[field.Key] is { } kept && oldSchema.TryGetField(field.Key, out var oldField) && oldField.Kind == field.Kind && oldField.ValueType == field.ValueType)
                 {
                     replacement[field.Key] = kept.DeepClone();
                 }

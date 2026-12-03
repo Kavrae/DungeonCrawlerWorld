@@ -74,6 +74,12 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
 
     private const string MergedStackBadgeText = "+";
 
+    /// <summary>As wide as the largest stack count can be: 1000, once Obsessive Collector raises the cap.</summary>
+    private const string WidestQuantityText = "0000";
+
+    /// <summary>The shadow drawn one pixel to the left of the count.</summary>
+    private const float QuantityShadowWidth = 1f;
+
     /// <summary>MergedStackBadgeText's width in _badgeFont, measured when the font is set, not per draw.</summary>
     private float _mergedStackBadgeWidth;
 
@@ -209,10 +215,19 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
         _groupBorderLeft = false;
         _groupBorderRight = false;
         _iconGlyphFontMeasurer = FontService.GetTextMeasurer(FontService.GetFont((int)(cellSize.Y * GameFontChrome.InventoryStackIconGlyphFontFraction)));
-        _quantityFont = FontService.GetFont((int)(cellSize.Y * GameFontChrome.InventoryStackQuantityFontFraction));
+        _quantityFont = QuantityFontFittingWidestCount(cellSize);
         _badgeFont = FontService.GetFont((int)(cellSize.Y * GameFontChrome.InventoryStackBadgeFontFraction));
         _keyLabelFont = FontService.GetFont((int)(cellSize.Y * GameFontChrome.HotbarOverlayFontFraction));
         _mergedStackBadgeWidth = _badgeFont.MeasureString(MergedStackBadgeText).X;
+    }
+
+    /// <summary>The stack count's font: the chrome's fraction of the cell's height, made smaller only as far as the widest count needs to fit the cell's width.</summary>
+    private SpriteFontBase QuantityFontFittingWidestCount(Vector2 cellSize)
+    {
+        var fontSize = (int)(cellSize.Y * GameFontChrome.InventoryStackQuantityFontFraction);
+        var font = FontService.GetFont(fontSize);
+        var widestCountWidth = font.MeasureString(WidestQuantityText).X + QuantityShadowWidth;
+        return widestCountWidth <= cellSize.X ? font : FontService.GetFont((int)(fontSize * cellSize.X / widestCountWidth));
     }
 
     /// <summary>

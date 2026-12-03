@@ -1724,6 +1724,67 @@ public sealed class MapWindowTests
     private static void RegisterTestNonConsumableItem(ItemCatalog itemCatalog) =>
         itemCatalog.Register(new ItemDefinition(TestNonConsumableItemId, "Test Hammer", null, "h", Color.Gray, Tags: [], Effects: []));
 
+    /// <summary>Makes the player, at position, size tiles wide and deep, on the map as a whole footprint.</summary>
+    private static void GrowPlayer(Game.World.World world, ComponentManager componentManager, Vector3Int position, Vector2Byte size)
+    {
+        var transforms = componentManager.GetDirectPool<TransformComponent>();
+        var transform = transforms.GetReadonly(PlayerEntityId);
+        world.RemoveEntityFromMap(PlayerEntityId, ref transform);
+        transform = transform with { Size = size };
+        world.PlaceEntityOnMap(PlayerEntityId, position, ref transform);
+        transforms.TrySet(PlayerEntityId, transform);
+    }
+
+    private static Vector3Int[] FootprintOf(Vector3Int position, int width, int depth) =>
+        [.. Enumerable.Range(0, depth).SelectMany(offsetY => Enumerable.Range(0, width).Select(offsetX => new Vector3Int(position.X + offsetX, position.Y + offsetY, position.Z)))];
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void UpdateHoveredTile_InTargetMode_HoveringAnyTileOfALargePlayer_HighlightsTheirWholeFootprint(bool selfTagged)
+    {
+        var playerPosition = new Vector3Int(100, 100, 0);
+        var (world, mapViewState, mapWindow, componentManager, itemCatalog) = BuildMapWindowWithPlayerAndItems(300, 300, 1, playerPosition);
+        GrowPlayer(world, componentManager, playerPosition, new Vector2Byte(2, 2));
+        mapViewState.TargetingMode = TargetingMode.Target;
+        RegisterTestPotion(itemCatalog);
+        RegisterTestNonSelfPotion(itemCatalog);
+        var stackInstanceId = InventoryActions.AddItem(componentManager, PlayerEntityId, selfTagged ? TestPotionId : TestNonSelfPotionId, quantity: 1);
+        componentManager.Merge(PlayerEntityId, new ItemHotkeyBindingComponent(HotkeySlot.Slot1, stackInstanceId));
+        PressKeys(mapWindow, new KeyboardState(Keys.D1), new KeyboardState());
+
+        foreach (var hovered in FootprintOf(playerPosition, 2, 2))
+        {
+            mapWindow.UpdateHoveredTile(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, hovered));
+
+            foreach (var footprintTile in FootprintOf(playerPosition, 2, 2))
+            {
+                Assert.IsTrue(mapWindow.HoveredFootprint.Contains(footprintTile), $"Hovering {hovered}: {footprintTile} is part of the player.");
+            }
+        }
+    }
+
+    [TestMethod]
+    public void UpdateHoveredTile_InTargetMode_HoveringALargeCreature_HighlightsItsWholeFootprint()
+    {
+        var (world, mapViewState, mapWindow, componentManager, itemCatalog) = BuildMapWindowWithPlayerAndItems(300, 300, 1, new Vector3Int(100, 100, 0));
+        mapViewState.TargetingMode = TargetingMode.Target;
+        RegisterTestPotion(itemCatalog);
+        var creaturePosition = new Vector3Int(102, 100, 0);
+        world.EntityKeys.Issue(2);
+        var creatureTransform = new TransformComponent(creaturePosition, new Vector2Byte(2, 2));
+        componentManager.Merge(2, creatureTransform);
+        world.PlaceEntityOnMap(2, creaturePosition, ref creatureTransform);
+        componentManager.Merge(2, new SimpleHealthComponent(100, 100));
+        var stackInstanceId = InventoryActions.AddItem(componentManager, PlayerEntityId, TestPotionId, quantity: 1);
+        componentManager.Merge(PlayerEntityId, new ItemHotkeyBindingComponent(HotkeySlot.Slot1, stackInstanceId));
+        PressKeys(mapWindow, new KeyboardState(Keys.D1), new KeyboardState());
+
+        mapWindow.UpdateHoveredTile(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(103, 101, 0)));
+
+        CollectionAssert.AreEquivalent(FootprintOf(creaturePosition, 2, 2), mapWindow.HoveredFootprint.ToArray());
+    }
+
     [TestMethod]
     public void HandleHotkeys_PressingBoundItemSlot_ArmsIt()
     {

@@ -76,11 +76,11 @@ public sealed class TargetResolution(
 
         if (spec.IsSelfOnly)
         {
-            return Mark(casterEntityId, spec, aimedTile, casterEntityId);
+            return Mark(spec, aimedTile, casterEntityId);
         }
 
         return PickMarked(aimedTile, now) is { } markedEntityId
-            ? Mark(casterEntityId, spec, aimedTile, markedEntityId)
+            ? Mark(spec, aimedTile, markedEntityId)
             : new TargetSelection(TargetingMode.Target, aimedTile, EntityKey.None, default, TargetSelection.ClampToUShort(spec.MaximumRange), TargetSelection.ClampToUShort(spec.AreaSize));
     }
 
@@ -92,7 +92,7 @@ public sealed class TargetResolution(
 
         return spec.Modes == TargetingModes.GroundOnly
             ? TargetSelection.Ground(position, spec)
-            : Mark(casterEntityId, spec, position, targetEntityId);
+            : Mark(spec, position, targetEntityId);
     }
 
     /// <summary>Fills tiles with where selection lands for casterEntityId under spec's shape, metric and modes (its range and area are the selection's), and says what it centred on and reached.</summary>
@@ -253,10 +253,10 @@ public sealed class TargetResolution(
         return null;
     }
 
-    private TargetSelection Mark(int casterEntityId, TargetingSpec spec, Vector3Int aimedTile, int markedEntityId)
+    private TargetSelection Mark(TargetingSpec spec, Vector3Int aimedTile, int markedEntityId)
     {
         var offset = default(Vector2Byte);
-        if (markedEntityId != casterEntityId && transforms.TryGetReadonly(markedEntityId, out var markedTransform))
+        if (transforms.TryGetReadonly(markedEntityId, out var markedTransform))
         {
             offset = new Vector2Byte(
                 (byte)System.Math.Clamp(aimedTile.X - markedTransform.Position.X, 0, markedTransform.Size.X - 1),

@@ -4,7 +4,7 @@ using Game.Modules.Inventory;
 
 namespace Presentation.UI.Content;
 
-/// <summary>The body text of an item's hover tooltip: whether it is on, its summary, its target shape if it's activated, a wand's charges, and what using it takes (CostText).</summary>
+/// <summary>The body text of an item's hover tooltip: whether it is on, its summary, a wand's charges, and what using it takes (CostText).</summary>
 /// <cleanupVersion>1</cleanupVersion>
 public static class ItemHoverSummary
 {
@@ -23,8 +23,6 @@ public static class ItemHoverSummary
         {
             return FormattedText.Join("\n", lines);
         }
-
-        lines.Add($"Target: {activator.Targeting.Shape}");
 
         if (showCharges && activator is WandActivator wandActivator)
         {

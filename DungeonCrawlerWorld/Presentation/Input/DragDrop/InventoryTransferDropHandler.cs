@@ -87,7 +87,7 @@ public sealed class InventoryTransferDropHandler : IContentDropHandler
         }
 
         var newStackCount = context.ItemStackInstanceId is not null ? 1 : context.MergedItemDefinitionId is { } itemDefinitionId ? CountStacksOf(context.OriginEntityId, itemDefinitionId) : 0;
-        return newStackCount == 0 || InventoryCapacity.NonPlayerHasRoomForNewStacks(_inventoryView.CountStacks(destinationEntityId), newStackCount);
+        return newStackCount == 0 || InventoryCapacity.NonPlayerHasRoomForNewStacks(_inventoryView.CountStacks(destinationEntityId), newStackCount, _inventoryView.StackCapacityOf(destinationEntityId));
     }
 
     private readonly List<InventoryItemStackComponent> _originStacks = [];

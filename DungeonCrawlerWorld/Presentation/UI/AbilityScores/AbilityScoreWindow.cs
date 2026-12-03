@@ -1,3 +1,4 @@
+using Engine.Text;
 using Presentation.Input;
 using Engine.ECS.Systems;
 using Game.Modules.AbilityScores;
@@ -71,7 +72,7 @@ public sealed class AbilityScoreWindow(ElementServices services, AbilityScoreVie
     private int _hoveredFrames;
 
     /// <summary>The hovered modifier row's source popup, rebuilt only when its source, whether that source is this window's entity itself, its effect or its shown remaining seconds change.</summary>
-    private readonly KeyedCache<(ActionSource Source, bool IsOwnSource, string ModifierText, int? RemainingSeconds), (string Body, IReadOnlyList<TooltipRow> Rows)> _sourcePopup = new();
+    private readonly KeyedCache<(ActionSource Source, bool IsOwnSource, string ModifierText, int? RemainingSeconds), (FormattedText Body, IReadOnlyList<TooltipRow> Rows)> _sourcePopup = new();
 
     /// <summary>Mirrors AdminMode.IsOn as of the last BuildColumns -- Update rebuilds (not just refreshes) whenever this goes stale, since toggling admin mode changes the column *count*, not just their contents.</summary>
     private bool _lastAdminModeOn;

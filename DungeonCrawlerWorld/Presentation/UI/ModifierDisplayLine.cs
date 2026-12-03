@@ -1,3 +1,4 @@
+using Engine.Text;
 using Game;
 using Game.Modules.StatModifiers;
 using Game.Views;
@@ -33,11 +34,11 @@ public static class ModifierDisplayFormatting
     /// <summary>The hover popup for one effect and where it came from: the effect and how long it has left, then a labelled row for the source entity ("Self" for the entity's own) and one for what it came through, when recorded ("Class: Tank").</summary>
     /// <param name="describedEntityId">The entity the effect is on -- its own source reads "Self".</param>
     /// <param name="effectText">The effect alone, with no source and no duration.</param>
-    public static (string Body, IReadOnlyList<TooltipRow> Rows) SourcePopup(ActionSourceNaming actionSourceNaming, ActionSource source, int describedEntityId, string effectText, int? remainingDurationFrames) =>
+    public static (FormattedText Body, IReadOnlyList<TooltipRow> Rows) SourcePopup(ActionSourceNaming actionSourceNaming, ActionSource source, int describedEntityId, FormattedText effectText, int? remainingDurationFrames) =>
         SourcePopupShowingSeconds(actionSourceNaming, source, describedEntityId, effectText, RemainingSecondsShown(remainingDurationFrames));
 
     /// <summary>SourcePopup from the remaining duration as shown (RemainingSecondsShown) -- for a caller that keys a cache on it, so the popup is rebuilt once a second rather than every frame.</summary>
-    public static (string Body, IReadOnlyList<TooltipRow> Rows) SourcePopupShowingSeconds(ActionSourceNaming actionSourceNaming, ActionSource source, int describedEntityId, string effectText, int? remainingSeconds)
+    public static (FormattedText Body, IReadOnlyList<TooltipRow> Rows) SourcePopupShowingSeconds(ActionSourceNaming actionSourceNaming, ActionSource source, int describedEntityId, FormattedText effectText, int? remainingSeconds)
     {
         var rows = new List<TooltipRow> { new("Source", actionSourceNaming.DescribeEntity(source, describedEntityId), WindowPalette.TitleTextColor) };
         if (source.Cause is { Kind: not SourceCauseKind.None, Name: { } causeName } cause)
@@ -45,7 +46,7 @@ public static class ModifierDisplayFormatting
             rows.Add(new TooltipRow(ActionSourceNaming.CauseLabel(cause.Kind), causeName, WindowPalette.TitleTextColor));
         }
 
-        return ($"{effectText}\n{FormatRemainingSeconds(remainingSeconds)}", rows);
+        return (new FormattedTextBuilder().Append(effectText).Append($"\n{FormatRemainingSeconds(remainingSeconds)}").Build(), rows);
     }
 
     /// <summary>"Permanent" when null (a StatModifierComponent whose ExpiresAtFrame is FrameDeadline.Never), else "{n}s remaining" -- n = Ceiling(frames / GameFrameRate.FramesPerSecond), the same rounding convention PotionCooldownEffects.RemainingSeconds already uses.</summary>

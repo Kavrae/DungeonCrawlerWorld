@@ -1,3 +1,5 @@
+using Engine.Tags;
+using Engine.Text;
 using Engine.Tiles;
 using Game;
 using Game.Effects;
@@ -52,30 +54,36 @@ public static class ItemComparisonStatExtraction
     }
 
     /// <summary>
-    /// The Cost section's lines, one per entry: what using it takes ("To use: ...", "To turn on: ..." for a toggle), then
-    /// what a toggle takes while on ("While on, every 1s: ..."), each as the player would pay it when previewed. A
-    /// resource drain compares only with a drain of the same resource at the same point (its Key names both), lower being
-    /// better and none best; anything else a use takes is shown but never ranked.
+    /// The Cost section's lines, one per entry: what using it takes (a toggle: turning it on), then what a toggle takes
+    /// while on, each as the player would pay it when previewed, with no prefix: the section's own labels say when
+    /// (IsUpkeep tells the two apart). A resource drain compares only with a drain of the same resource at the same point
+    /// (its Key names both), lower being better and none best; anything else a use takes is shown but never ranked.
     /// </summary>
     public static IReadOnlyList<ItemComparisonStat> ExtractCostStats(ActivatableDefinition definition, EffectTextNames names, ActivatablePreview? preview = null)
     {
         var stats = new List<ItemComparisonStat>();
-        AddCostStats(stats, definition.ActivationEffects, definition.Toggle is null ? "To use" : "To turn on", "use", names, preview);
+        AddCostStats(stats, definition.ActivationEffects, UseCostKeyPoint, names, preview, definition.Tags);
         if (definition.Toggle?.Periodic is { } periodic)
         {
-            AddCostStats(stats, periodic.Effects, $"While on, every {TimingText.Seconds(periodic.IntervalFrames)}", "upkeep", names, preview);
+            AddCostStats(stats, periodic.Effects, UpkeepCostKeyPoint, names, preview, definition.Tags);
         }
 
         return stats;
     }
 
-    private static void AddCostStats(List<ItemComparisonStat> stats, IReadOnlyList<Effect> effects, string prefix, string keyPoint, EffectTextNames names, ActivatablePreview? preview)
+    private const string UseCostKeyPoint = "use";
+    private const string UpkeepCostKeyPoint = "upkeep";
+
+    /// <summary>Whether a cost stat (ExtractCostStats) is what a toggle takes while on, not what using it takes.</summary>
+    public static bool IsUpkeep(ItemComparisonStat costStat) => costStat.Key.StartsWith($"cost:{UpkeepCostKeyPoint}:", StringComparison.Ordinal);
+
+    private static void AddCostStats(List<ItemComparisonStat> stats, IReadOnlyList<Effect> effects, string keyPoint, EffectTextNames names, ActivatablePreview? preview, GameplayTagSet tags)
     {
         foreach (var effect in effects)
         {
             foreach (var entry in effect.Entries)
             {
-                var text = $"{prefix}: {EffectFormatting.FormatEntry(entry, names, DetailsMode.Simple, preview?.Entries)}";
+                var text = EffectFormatting.FormatEntry(entry, new EffectTextContext(names, DetailsMode.Simple, preview?.Entries, tags));
                 if (entry is IResourceDrain drain)
                 {
                     var amount = preview?.Of(entry)?.ValueOr(EffectAmount.ResourceDrained, drain.Amount) ?? drain.Amount;
@@ -90,10 +98,10 @@ public static class ItemComparisonStatExtraction
 
     /// <summary>Just the Effects-section half -- ItemDetailsWindow.BuildEffectsSection's own line source, since Effects and Activation render as separate sections with their own headers.</summary>
     public static IReadOnlyList<ItemComparisonStat> ExtractEffectStats(ActivatableDefinition definition, EffectTextNames names, DetailsMode mode, ActivatablePreview? preview = null) =>
-        ExtractEffectStats(definition.Effects, names, mode, preview?.Entries);
+        ExtractEffectStats(definition.Effects, names, mode, preview?.Entries, definition.Tags);
 
     /// <summary>One or more lines per entry of effects -- what an action or item holds, or an aura applies -- each with its amounts as previews holds them, when it does.</summary>
-    public static IReadOnlyList<ItemComparisonStat> ExtractEffectStats(IReadOnlyList<Effect> effects, EffectTextNames names, DetailsMode mode, IReadOnlyDictionary<IEffectEntry, EffectAmountPreview>? previews = null)
+    public static IReadOnlyList<ItemComparisonStat> ExtractEffectStats(IReadOnlyList<Effect> effects, EffectTextNames names, DetailsMode mode, IReadOnlyDictionary<IEffectEntry, EffectAmountPreview>? previews = null, GameplayTagSet tags = default)
     {
         var stats = new List<ItemComparisonStat>();
 
@@ -101,7 +109,7 @@ public static class ItemComparisonStatExtraction
         {
             foreach (var entry in effect.Entries)
             {
-                AddEffectStats(stats, entry, names, mode, previews);
+                AddEffectStats(stats, entry, names, mode, previews, tags);
             }
         }
 
@@ -109,34 +117,35 @@ public static class ItemComparisonStatExtraction
     }
 
     /// <summary>One entry's lines, as ExtractEffectStats gives them for each entry in turn.</summary>
-    public static IReadOnlyList<ItemComparisonStat> ExtractEntryStats(IEffectEntry entry, EffectTextNames names, DetailsMode mode, IReadOnlyDictionary<IEffectEntry, EffectAmountPreview>? previews = null)
+    public static IReadOnlyList<ItemComparisonStat> ExtractEntryStats(IEffectEntry entry, EffectTextNames names, DetailsMode mode, IReadOnlyDictionary<IEffectEntry, EffectAmountPreview>? previews = null, GameplayTagSet tags = default)
     {
         var stats = new List<ItemComparisonStat>();
-        AddEffectStats(stats, entry, names, mode, previews);
+        AddEffectStats(stats, entry, names, mode, previews, tags);
         return stats;
     }
 
-    /// <summary>One line per entry, then, in advanced mode, the entry's qualifier lines ("Locked Duration"), keyed under it.</summary>
-    private static void AddEffectStats(List<ItemComparisonStat> stats, IEffectEntry entry, EffectTextNames names, DetailsMode mode, IReadOnlyDictionary<IEffectEntry, EffectAmountPreview>? previews)
+    /// <summary>One line per entry, its breakdown in the tooltip when its amounts changed, then, in advanced mode, the change after it and the entry's qualifier lines ("Locked Duration"), keyed under it.</summary>
+    private static void AddEffectStats(List<ItemComparisonStat> stats, IEffectEntry entry, EffectTextNames names, DetailsMode mode, IReadOnlyDictionary<IEffectEntry, EffectAmountPreview>? previews, GameplayTagSet tags)
     {
-        var stat = ExtractEffectStat(entry, names, mode, previews);
-
-        if (mode != DetailsMode.Advanced)
-        {
-            stats.Add(stat);
-            return;
-        }
+        var stat = ExtractEffectStat(entry, new EffectTextContext(names, mode, previews, tags));
 
         if (previews?.GetValueOrDefault(entry) is { } amounts)
         {
             var shown = ShownValuesOf(entry, amounts, names);
             if (PreviewedValueText.Change(shown) is var (changeText, isBuff))
             {
-                stat = stat with { ChangeText = changeText, ChangeIsBuff = isBuff, TooltipText = PreviewedValueText.Tooltip(shown, names) };
+                stat = mode == DetailsMode.Advanced
+                    ? stat with { ChangeText = changeText, ChangeIsBuff = isBuff, TooltipText = PreviewedValueText.Tooltip(shown, names) }
+                    : stat with { TooltipText = PreviewedValueText.Tooltip(shown, names) };
             }
         }
 
         stats.Add(stat);
+        if (mode != DetailsMode.Advanced)
+        {
+            return;
+        }
+
         foreach (var (text, tooltip) in EffectFormatting.AdvancedQualifiers(entry))
         {
             stats.Add(new ItemComparisonStat($"{stat.Key}:{text}", text, null, HigherIsBetter: true, tooltip));
@@ -183,10 +192,10 @@ public static class ItemComparisonStatExtraction
         _ => static value => $"{value:0.#}",
     };
 
-    private static ItemComparisonStat ExtractEffectStat(IEffectEntry entry, EffectTextNames names, DetailsMode mode, IReadOnlyDictionary<IEffectEntry, EffectAmountPreview>? previews)
+    private static ItemComparisonStat ExtractEffectStat(IEffectEntry entry, in EffectTextContext context)
     {
-        var displayText = EffectFormatting.FormatEntry(entry, names, mode, previews);
-        var amounts = previews?.GetValueOrDefault(entry);
+        var displayText = EffectFormatting.FormatEntry(entry, context);
+        var amounts = context.Previews?.GetValueOrDefault(entry);
         double AsUsed(EffectAmount amount, float own) => amounts?.ValueOr(amount, own) ?? own;
 
         return entry switch
@@ -212,8 +221,8 @@ public static class ItemComparisonStatExtraction
     /// <summary>Just the Activation-section half -- ItemDetailsWindow.BuildActivationSection's own line source (targeting/timing/per-activator-type fields), excluding the shape-preview grid itself, which is a separate visual, not a text line.</summary>
     /// <param name="preview">The activation as the player would use it: a scroll's range and area with their Intelligence applied, and the lock its timing tooltip names. Null shows them as declared.</param>
     /// <param name="mode">
-    /// Simple shows the timing as a word on its own only when it isn't Immediate; Advanced shows "Timing: X" with its
-    /// tooltip. Targeting is never a line: it is the schematic's labels (ExtractTargetingStats).
+    /// Simple shows the timing as a word on its own only when it isn't Immediate; Advanced shows "Timing: X". Both
+    /// carry the same tooltips. Targeting is never a line: it is the schematic's labels (ExtractTargetingStats).
     /// </param>
     public static IReadOnlyList<ItemComparisonStat> ExtractActivatorStats(IActionActivator activator, ActivatablePreview? preview = null, DetailsMode mode = DetailsMode.Advanced, EffectTextNames? names = null)
     {
@@ -222,11 +231,11 @@ public static class ItemComparisonStatExtraction
 
         if (mode == DetailsMode.Advanced)
         {
-            stats.Add(new ItemComparisonStat("activator:timingCategory", $"Timing: {TimingText.Word(category)}", null, HigherIsBetter: true, TimingText.Tooltip(category, preview?.ActionLockFrames ?? activator.Timing.ActionLockFrames)));
+            stats.Add(new ItemComparisonStat("activator:timingCategory", $"Timing: {TimingText.Word(category)}", null, HigherIsBetter: true, TimingText.Tooltip(category)));
         }
         else if (category != ActionTimingCategory.Immediate)
         {
-            stats.Add(new ItemComparisonStat("activator:timingCategory", TimingText.Word(category), null, HigherIsBetter: true));
+            stats.Add(new ItemComparisonStat("activator:timingCategory", TimingText.Word(category), null, HigherIsBetter: true, TimingText.Tooltip(category)));
         }
 
         if (activator.Timing.ReleasesActionLock)
@@ -247,10 +256,9 @@ public static class ItemComparisonStatExtraction
         }
         else if (activator.Timing.CooldownMatchesActionLock)
         {
-            var tooltip = mode == DetailsMode.Advanced ? CooldownMatchesActionLockTooltip : null;
             stats.Add((preview?.ActionLockFrames ?? activator.Timing.ActionLockFrames) is { } lockFrames
-                ? CooldownStat(lockFrames, TimingText.Seconds(lockFrames), tooltip)
-                : new ItemComparisonStat("activator:cooldown", "Cooldown: your action lock", null, HigherIsBetter: false, tooltip, ValueWhenAbsent: 0));
+                ? CooldownStat(lockFrames, TimingText.Seconds(lockFrames), CooldownMatchesActionLockTooltip)
+                : new ItemComparisonStat("activator:cooldown", "Cooldown: your action lock", null, HigherIsBetter: false, CooldownMatchesActionLockTooltip, ValueWhenAbsent: 0));
         }
 
         switch (activator)
@@ -271,29 +279,40 @@ public static class ItemComparisonStatExtraction
         _ => [],
     };
 
-    /// <summary>The target schematic's labels, as used when previewed: its range ("10") when it has a path, and its shape's size ("r 3") when the shape has one.</summary>
-    /// <param name="mode">Advanced adds a scaled value's change and its breakdown to the tooltip, which otherwise names the value ("Range: 10", "Circle radius: 3").</param>
+    /// <summary>
+    /// The targeting's values, as used when previewed: its range when it has a path, and its shape's size when the shape
+    /// has one. Advanced gives them as the target schematic's labels ("10", "r 3", plus the cone's width, a ring's inner
+    /// radius and the callouts); Simple, which draws no schematic, as lines ("Range 10", "Radius 3", "Cone 4").
+    /// </summary>
+    /// <param name="mode">Advanced puts a scaled value's change after it. The tooltip is the same in both: it names the value ("Range: 10", "Circle radius: 3"), adds a scaled value's breakdown, and the range's says what its path does (TargetPathText).</param>
     public static IReadOnlyList<ItemComparisonStat> ExtractTargetingStats(IActionActivator activator, ActivatablePreview? preview = null, DetailsMode mode = DetailsMode.Advanced, EffectTextNames? names = null)
     {
         var declared = activator.Targeting;
         var targeting = preview?.Targeting ?? declared;
+        var simple = mode == DetailsMode.Simple;
         var stats = new List<ItemComparisonStat>(2);
         if (TargetSchematicPlanner.ShowsRange(targeting))
         {
-            stats.Add(TargetingStat(TargetingRangeKey, "Range", string.Empty, declared.MaximumRange, preview?.Range, mode, names ?? EffectTextNames.None));
+            var range = TargetingStat(TargetingRangeKey, "Range", simple ? "Range " : string.Empty, declared.MaximumRange, preview?.Range, mode, names ?? EffectTextNames.None);
+            stats.Add(range with { TooltipText = $"{range.TooltipText}\n{TargetPathText.Of(targeting)}" });
         }
 
         if (TargetSchematicPlanner.AreaMeasureOf(targeting) is { } measure)
         {
             var splashes = measure == TargetSchematicAreaMeasure.Radius && targeting.TargetModeAffects == TargetModeAffects.MarkedOnly;
-            var (label, prefix) = measure switch
+            var (label, prefix, simplePrefix) = measure switch
             {
-                TargetSchematicAreaMeasure.Radius when splashes => ("Splash radius", "Splash "),
-                TargetSchematicAreaMeasure.Radius => ($"{targeting.Shape} radius", "r "),
-                TargetSchematicAreaMeasure.Length => ($"{targeting.Shape} length", string.Empty),
-                _ => ($"{targeting.Shape} width", string.Empty),
+                TargetSchematicAreaMeasure.Radius when splashes => ("Splash radius", "Splash ", "Splash radius "),
+                TargetSchematicAreaMeasure.Radius => ($"{targeting.Shape} radius", "r ", "Radius "),
+                TargetSchematicAreaMeasure.Length => ($"{targeting.Shape} length", string.Empty, $"{targeting.Shape} "),
+                _ => ($"{targeting.Shape} width", string.Empty, $"{targeting.Shape} width "),
             };
-            stats.Add(TargetingStat(TargetingAreaSizeKey, label, prefix, declared.AreaSize, preview?.AreaSize, mode, names ?? EffectTextNames.None));
+            stats.Add(TargetingStat(TargetingAreaSizeKey, label, simple ? simplePrefix : prefix, declared.AreaSize, preview?.AreaSize, mode, names ?? EffectTextNames.None));
+        }
+
+        if (simple)
+        {
+            return stats;
         }
 
         if (targeting.Shape.HasFlag(TargetShape.Cone))
@@ -307,12 +326,9 @@ public static class ItemComparisonStatExtraction
             stats.Add(new ItemComparisonStat(TargetingKeyOf(TargetSchematicLabel.InnerRadius), $"r {innerRadius}", null, HigherIsBetter: true, $"Ring inner radius: {innerRadius}"));
         }
 
-        if (mode == DetailsMode.Advanced)
+        foreach (var callout in TargetSchematicPlanner.CalloutsOf(targeting))
         {
-            foreach (var callout in TargetSchematicPlanner.CalloutsOf(targeting))
-            {
-                stats.Add(CalloutStat(callout, targeting));
-            }
+            stats.Add(CalloutStat(callout, targeting));
         }
 
         return stats;
@@ -365,23 +381,27 @@ public static class ItemComparisonStatExtraction
         },
     };
 
-    /// <summary>prefix and the value as used, named by label in its tooltip; in Advanced mode, its change and breakdown when it differs from declared.</summary>
+    /// <summary>prefix and the value as used, named by label in its tooltip with its breakdown when it differs from declared; in Advanced mode, its change after it.</summary>
     private static ItemComparisonStat TargetingStat(string key, string label, string prefix, int declared, PreviewedValue? asUsed, DetailsMode mode, EffectTextNames names)
     {
         var value = asUsed?.Value ?? declared;
         var stat = new ItemComparisonStat(key, $"{prefix}{value}", value, HigherIsBetter: true, $"{label}: {value}");
-        if (asUsed is null || mode != DetailsMode.Advanced)
+        if (asUsed is null)
         {
             return stat;
         }
 
         ShownValue[] shown = [new ShownValue(label, asUsed, static amount => $"{amount:0.#}")];
-        return PreviewedValueText.Change(shown) is var (changeText, isBuff)
-            ? stat with { ChangeText = changeText, ChangeIsBuff = isBuff, TooltipText = $"{stat.TooltipText}\n{PreviewedValueText.Tooltip(shown, names)}" }
-            : stat;
+        if (PreviewedValueText.Change(shown) is var (changeText, isBuff))
+        {
+            var withBreakdown = stat with { TooltipText = $"{stat.TooltipText}\n{PreviewedValueText.Tooltip(shown, names)}" };
+            return mode == DetailsMode.Advanced ? withBreakdown with { ChangeText = changeText, ChangeIsBuff = isBuff } : withBreakdown;
+        }
+
+        return stat;
     }
 
-    /// <summary>Advanced mode's tooltip over a cooldown that is as long as its user's action lock (ActionTiming.CooldownMatchesActionLock): Dodge's.</summary>
+    /// <summary>The tooltip over a cooldown that is as long as its user's action lock (ActionTiming.CooldownMatchesActionLock): Dodge's.</summary>
     public const string CooldownMatchesActionLockTooltip = "As long as your action lock";
 
     /// <summary>"Cooldown: 3s": lower is better, and none is best (ValueWhenAbsent 0).</summary>

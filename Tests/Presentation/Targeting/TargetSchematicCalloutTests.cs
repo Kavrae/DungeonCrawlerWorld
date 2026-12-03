@@ -213,10 +213,10 @@ public sealed class TargetSchematicCalloutTests
         Assert.AreEqual("Blocked by walls", CalloutText(Fireball, TargetSchematicLabel.ShapeSight));
         Assert.AreEqual("Set distance", CalloutText(BouncingBolt, TargetSchematicLabel.PathEnd));
         Assert.AreEqual("Hits every target in its path", Stat(BouncingBolt, TargetSchematicLabel.HitCount).TooltipText);
-        Assert.AreEqual("Splash 1", Stat(Potion, TargetSchematicLabel.AreaSize).DisplayText);
-        Assert.AreEqual("r 3", Stat(Fireball, TargetSchematicLabel.AreaSize).DisplayText);
-        Assert.AreEqual("r 2", Stat(new TargetingSpec(TargetShape.Ring, 10, 3), TargetSchematicLabel.InnerRadius).DisplayText);
-        Assert.AreEqual("4", Stat(new TargetingSpec(TargetShape.Cone, 0, 4, Anchor: TargetAnchor.Caster), TargetSchematicLabel.ConeWidth).DisplayText);
+        Assert.AreEqual("Splash 1", Stat(Potion, TargetSchematicLabel.AreaSize).DisplayText.Text);
+        Assert.AreEqual("r 3", Stat(Fireball, TargetSchematicLabel.AreaSize).DisplayText.Text);
+        Assert.AreEqual("r 2", Stat(new TargetingSpec(TargetShape.Ring, 10, 3), TargetSchematicLabel.InnerRadius).DisplayText.Text);
+        Assert.AreEqual("4", Stat(new TargetingSpec(TargetShape.Cone, 0, 4, Anchor: TargetAnchor.Caster), TargetSchematicLabel.ConeWidth).DisplayText.Text);
         Assert.AreEqual("hits 2", CalloutText(Fireball with { ProjectileHitCount = 2 }, TargetSchematicLabel.HitCount));
         Assert.AreEqual("hits none", CalloutText(Fireball with { ProjectileHitCount = 0 }, TargetSchematicLabel.HitCount));
         Assert.AreEqual("hits all", CalloutText(BouncingBolt, TargetSchematicLabel.HitCount));
@@ -226,7 +226,7 @@ public sealed class TargetSchematicCalloutTests
         Assert.AreEqual("min 3", CalloutText(new TargetingSpec(TargetShape.Circle, 10, 2, MinimumRange: 3), TargetSchematicLabel.MinimumRange));
     }
 
-    private static string CalloutText(TargetingSpec spec, TargetSchematicLabel callout) => Stat(spec, callout).DisplayText;
+    private static string CalloutText(TargetingSpec spec, TargetSchematicLabel callout) => Stat(spec, callout).DisplayText.Text;
 
     private static ItemComparisonStat Stat(TargetingSpec spec, TargetSchematicLabel label)
     {

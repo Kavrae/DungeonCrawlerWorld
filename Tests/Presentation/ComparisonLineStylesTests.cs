@@ -45,7 +45,7 @@ public sealed class ComparisonLineStylesTests
     [TestMethod]
     public void CostsOfDifferentResources_AreNeverCompared_EachIsAgainstNoneOfItsOwnKind()
     {
-        var health = new ItemComparisonStat("cost:use:Health", "To use: Drains 5 health", 5, HigherIsBetter: false, ValueWhenAbsent: 0);
+        var health = new ItemComparisonStat("cost:use:Health", "Health Drain 5", 5, HigherIsBetter: false, ValueWhenAbsent: 0);
         var styles = ComparedAgainst(BuiltInActionIds.Heal);
 
         Assert.AreEqual(ActivatableDetailsSections.DebuffColor, styles.Resolve(health).TextColor, "Heal drains mana, not health: none of this kind is better.");
@@ -57,12 +57,12 @@ public sealed class ComparisonLineStylesTests
     {
         var fireball = ItemComparisonStatExtraction.ExtractActivatorStats(TestContent.Action(BuiltInActionIds.Fireball).Activator).ToList();
 
-        CollectionAssert.Contains(fireball.Select(stat => stat.DisplayText).ToList(), "Windup: 3s");
+        CollectionAssert.Contains(fireball.Select(stat => stat.DisplayText.Text).ToList(), "Windup: 3s");
         Assert.IsFalse(fireball.Any(stat => stat.Key == "activator:actionLock"), "Its lock is its windup: nothing locks after it.");
     }
 
     [TestMethod]
-    public void DodgesCooldown_IsTheUsersActionLock_WithItsReasonInAdvancedModesTooltip()
+    public void DodgesCooldown_IsTheUsersActionLock_WithItsReasonInTheTooltip_InBothModes()
     {
         var dodge = TestContent.Action(BuiltInActionIds.Dodge).Activator;
         var preview = new Game.Views.ActivatablePreview(new Dictionary<Game.Effects.IEffectEntry, Game.Effects.EffectAmountPreview>(), dodge.Targeting, Range: null, AreaSize: null, ActionLockFrames: 30);
@@ -70,10 +70,23 @@ public sealed class ComparisonLineStylesTests
         var advanced = ItemComparisonStatExtraction.ExtractActivatorStats(dodge, preview, DetailsMode.Advanced).Single(stat => stat.Key == "activator:cooldown");
         var simple = ItemComparisonStatExtraction.ExtractActivatorStats(dodge, preview, DetailsMode.Simple).Single(stat => stat.Key == "activator:cooldown");
 
-        Assert.AreEqual("Cooldown: 0.5s", advanced.DisplayText);
+        Assert.AreEqual("Cooldown: 0.5s", advanced.DisplayText.Text);
         Assert.AreEqual(30.0, advanced.ComparableValue);
         Assert.AreEqual(ItemComparisonStatExtraction.CooldownMatchesActionLockTooltip, advanced.TooltipText);
-        Assert.IsNull(simple.TooltipText);
+        Assert.AreEqual(ItemComparisonStatExtraction.CooldownMatchesActionLockTooltip, simple.TooltipText);
         StringAssert.DoesNotMatch(TestContent.Action(BuiltInActionIds.Dodge).Description, new System.Text.RegularExpressions.Regex("action lock"));
+    }
+
+    [TestMethod]
+    public void TheTimingLine_CarriesTheSameTooltip_InBothModes()
+    {
+        var fireball = TestContent.Action(BuiltInActionIds.Fireball).Activator;
+
+        var advanced = ItemComparisonStatExtraction.ExtractActivatorStats(fireball, mode: DetailsMode.Advanced).Single(static stat => stat.Key == "activator:timingCategory");
+        var simple = ItemComparisonStatExtraction.ExtractActivatorStats(fireball, mode: DetailsMode.Simple).Single(static stat => stat.Key == "activator:timingCategory");
+
+        Assert.AreEqual("Delayed", simple.DisplayText.Text);
+        Assert.IsNotNull(simple.TooltipText);
+        Assert.AreEqual(advanced.TooltipText, simple.TooltipText);
     }
 }

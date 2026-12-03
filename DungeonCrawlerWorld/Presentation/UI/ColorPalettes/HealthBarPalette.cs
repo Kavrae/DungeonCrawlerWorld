@@ -10,6 +10,9 @@ internal static class HealthBarPalette
     /// <summary>The regeneration rate in the HUD bar's hover popup.</summary>
     public static readonly Color RegenerationTextColor = Color.LimeGreen;
 
+    /// <summary>Health and healing in text: the bar's colour at full health, lightened so it reads on the dark panels.</summary>
+    public static readonly Color TextColor = Color.Lerp(FractionColor(1f), Color.White, 0.45f);
+
     /// <summary>Green at full health, yellow at half, red at empty -- two linear segments (100%-50% and 50%-0%) rather than one 100%-0% lerp, so the midpoint lands exactly on yellow instead of a muddy green-red blend.</summary>
     public static Color FractionColor(float healthFraction) =>
         healthFraction >= 0.5f

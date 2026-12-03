@@ -49,6 +49,44 @@ internal static class EffectAmountModifierText
         _ => target.ToString(),
     };
 
+    /// <summary>What a modifier on target changes, in the fewest words an effect line can use ("damage", "Heal", "Mana costs"); NameOf is the full name, for a tooltip.</summary>
+    public static string ShortNameOf(StatModifierTarget target) => target switch
+    {
+        StatModifierTarget.OutgoingDamage => "damage",
+        StatModifierTarget.IncomingDamage => "damage taken",
+        StatModifierTarget.MaximumHealth => "max Health",
+        StatModifierTarget.HealthRegen => "Health regen",
+        StatModifierTarget.MaximumMana => "max Mana",
+        StatModifierTarget.ManaRegen => "Mana regen",
+        StatModifierTarget.CritChance => "crit chance",
+        StatModifierTarget.CritMultiplier => "crit damage",
+        StatModifierTarget.MovementLockFrames => "move delay",
+        StatModifierTarget.ActionLockFrames => "action lock",
+        StatModifierTarget.OutgoingHealing => "Heal",
+        StatModifierTarget.IncomingHealing => "Heal received",
+        StatModifierTarget.OutgoingBuffDuration => "buff duration",
+        StatModifierTarget.IncomingBuffDuration => "buff duration received",
+        StatModifierTarget.OutgoingDebuffDuration => "debuff duration",
+        StatModifierTarget.IncomingDebuffDuration => "debuff duration received",
+        StatModifierTarget.OutgoingManaRestore => "Mana restored",
+        StatModifierTarget.IncomingManaRestore => "Mana received",
+        StatModifierTarget.OutgoingManaDrain => "Mana drained",
+        StatModifierTarget.IncomingManaDrain => "Mana costs",
+        StatModifierTarget.OutgoingHealthDrain => "Health drained",
+        StatModifierTarget.IncomingHealthDrain => "Health costs",
+        StatModifierTarget.OutgoingStatusStacks => "status stacks",
+        StatModifierTarget.IncomingStatusStacks => "status stacks received",
+        StatModifierTarget.OutgoingProcChance => "proc chance",
+        StatModifierTarget.IncomingProcChance => "proc chance against you",
+        StatModifierTarget.OutgoingAuraPower => "aura strength",
+        StatModifierTarget.IncomingAuraPower => "aura strength received",
+        StatModifierTarget.OutgoingAuraSize => "aura size",
+        StatModifierTarget.IncomingAuraSize => "aura size received",
+        StatModifierTarget.BehaviorAggression => "Aggression",
+        StatModifierTarget.BehaviorCaution => "Caution",
+        _ => target.ToString(),
+    };
+
     /// <summary>The modifier's amount: a Multiplicative one that at least doubles as a multiplier ("x2"), any other Multiplicative one as a percentage ("-50%"), an Additive one as a signed amount ("+2").</summary>
     public static string FormatAmount(StatModifierOperation operation, float magnitude)
     {

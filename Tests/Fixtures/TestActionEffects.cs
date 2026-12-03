@@ -137,6 +137,7 @@ internal static class TestActionEffects
             abilityScores ?? EmptyPools.Packed<AbilityScoresComponent>(),
             mana ?? EmptyPools.Packed<ManaComponent>(),
             hotkeyExpansionUnlocks ?? EmptyPools.Packed<HotkeyExpansionUnlockComponent>(),
+            new InventoryStackExpansion(),
             actionCatalog,
             entityActions,
             statusEffectAppliers ?? new StatusEffectApplierRegistry(),

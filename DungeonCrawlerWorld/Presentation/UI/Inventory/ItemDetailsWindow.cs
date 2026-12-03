@@ -248,16 +248,11 @@ public sealed class ItemDetailsWindow(
 
         _sections.BuildEffectsSection(this, _definition, mode, width, _comparisonStyles.Resolve, preview, activationPreviews.PreviewAura);
 
-        if (ToggleText.IsToggleItem(_definition))
-        {
-            _sections.BuildFixedTextLine(this, width, ToggleText.ItemPlacement, ActivatableDetailsSections.BodyTextColor);
-        }
-
         _sections.BuildCostSection(this, _definition, width, _comparisonStyles.Resolve, preview);
 
         if (_definition.Activator is { } activator)
         {
-            _sections.BuildActivationSection(this, activator, mode, width, _comparisonStyles.Resolve, preview, isToggle: _definition.Toggle is not null, auras: ActivatableDetailsSections.AurasPlacedBy(_definition, preview));
+            _sections.BuildActivationSection(this, _definition, activator, mode, width, _comparisonStyles.Resolve, preview, isToggle: _definition.Toggle is not null, auras: ActivatableDetailsSections.AurasPlacedBy(_definition, preview));
             _sections.BuildResourcesSection(this, activator, width, _comparisonStyles.Resolve);
         }
 
@@ -273,7 +268,7 @@ public sealed class ItemDetailsWindow(
         _sections.BuildDescriptionSection(this, _definition, width);
 
         _sections.BuildDivider(this, width);
-        _sections.BuildIconTextRow(this, "Currency-Gold", "G", Color.Gold, CurrencyText(mode), width);
+        _sections.BuildIconTextRow(this, "Currency-Gold", "G", Color.Gold, CurrencyLines(mode), width);
 
         _displayedShopPricingRows = ComputeShopPricingRows();
         if (_displayedShopPricingRows is { Count: > 0 } shopPricingRows)
@@ -293,16 +288,20 @@ public sealed class ItemDetailsWindow(
     }
 
     /// <summary>
-    /// The value beside the gold icon: the sell price in simple mode, the buy and sell prices in advanced. With a shop
+    /// The lines beside the gold icon, each a label and its price: "Sell: 6g" in simple mode, "Buy: 6g" then "Sell: 6g" in advanced. With a shop
     /// open they are its flat prices for this item (IItemShopPricingSource.ReferencePricesFor), otherwise the item's
     /// GoldValue both ways.
     /// </summary>
-    private string CurrencyText(DetailsMode mode)
+    private (string Label, string Value)[] CurrencyLines(DetailsMode mode)
     {
         var stackInstanceId = _currentStackInstanceId == NoStackInstanceId ? (uint?)null : _currentStackInstanceId;
         var (buy, sell) = ShopPricing?.ReferencePricesFor(new ItemHoverTarget(_currentEntityId, stackInstanceId, _definition!)) ?? (_definition!.GoldValue, _definition.GoldValue);
-        return mode == DetailsMode.Simple ? $"Sell price {sell}G" : $"Buy price {buy}G, sell price {sell}G";
+        return mode == DetailsMode.Simple ? [SellLine(sell)] : [BuyLine(buy), SellLine(sell)];
     }
+
+    internal static (string Label, string Value) BuyLine(int price) => ("Buy:", $"{price}g");
+
+    internal static (string Label, string Value) SellLine(int price) => ("Sell:", $"{price}g");
 
     /// <summary>The buttons the name row carries, left to right: Stop Comparison while comparing, otherwise Compare (anchor pane, for a stack that can be compared) and the mode button.</summary>
     private List<(string Label, Action OnClicked)> ComputeButtons()

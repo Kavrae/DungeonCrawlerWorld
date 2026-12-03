@@ -349,6 +349,26 @@ public sealed class ItemsEditingTests
     }
 
     [TestMethod]
+    public void MakingAWandAPotion_StartsItThrown_AndPassesThePotionRules()
+    {
+        var (editing, items) = Open();
+        var wand = items.Documents.First(document => document.LastGood.Activator is Game.Modules.Actions.Activators.WandActivator);
+        var itemSchema = SchemaOf(typeof(ItemDefinition));
+        var source = new GameInspectorSource(editing.Workspace, new UIEngine.UI.ElementPoolService(), null!);
+        Assert.IsTrue(itemSchema.TryGetField("ac", out var activatorField));
+        Assert.IsTrue(editing.Workspace.Types.TryGetMember(typeof(Game.Modules.Actions.IActionActivator), "Wand", out var wandCodec));
+        Assert.IsTrue(editing.Workspace.Types.TryGetMember(typeof(Game.Modules.Actions.IActionActivator), "Potion", out var potionCodec));
+
+        items.Apply(wand, new ContentInspectorEdit("Make Activator Potion", record => record.ChangeType(ContentPath.Root, itemSchema, "ac", "Potion", wandCodec.Schema, potionCodec.Schema, source.MemberStart(itemSchema, activatorField, "Potion")), null, ChangesShape: true));
+
+        Assert.IsNull(wand.DecodeFailure);
+        var potion = (Game.Modules.Actions.Activators.PotionActivator)wand.LastGood.Activator!;
+        Assert.AreEqual(Engine.Tiles.TargetPath.Lobbed, potion.Targeting.Path);
+        Assert.AreEqual(0, potion.Targeting.MinimumRange);
+        Assert.IsNull(source.MemberStart(itemSchema, activatorField, "Wand"));
+    }
+
+    [TestMethod]
     public void ChangingAnItemsActivator_AsksFirst_WhileOtherTypeChangesDoNot()
     {
         var itemSchema = SchemaOf(typeof(ItemDefinition));

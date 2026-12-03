@@ -17,7 +17,10 @@ public static class GameTextColors
         {
             [GameTextColorNames.Fire] = new Color(255, 130, 70),
             [GameTextColorNames.Poison] = new Color(170, 220, 60),
-            [GameTextColorNames.Energy] = new Color(120, 200, 255),
+            [GameTextColorNames.Energy] = new Color(255, 225, 80),
+            [GameTextColorNames.Magic] = new Color(195, 160, 255),
+            [GameTextColorNames.Health] = HealthBarPalette.TextColor,
+            [GameTextColorNames.Mana] = ManaBarPalette.TextColor,
             [GameTextColorNames.Positive] = ActivatableDetailsSections.BuffColor,
             [GameTextColorNames.Negative] = ActivatableDetailsSections.DebuffColor,
             [GameTextColorNames.Emphasis] = new Color(255, 235, 150),

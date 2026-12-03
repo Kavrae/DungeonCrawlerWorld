@@ -18,16 +18,44 @@ public sealed class TargetingStatsTests
     [TestMethod]
     public void Fireball_LabelsItsRange_AndItsRadius_EachNamedInItsTooltip()
     {
-        var stats = ItemComparisonStatExtraction.ExtractTargetingStats(Fireball.Activator, mode: DetailsMode.Simple);
+        var stats = ItemComparisonStatExtraction.ExtractTargetingStats(Fireball.Activator, mode: DetailsMode.Advanced);
 
         var range = stats.Single(static stat => stat.Key == ItemComparisonStatExtraction.TargetingRangeKey);
-        Assert.AreEqual("10", range.DisplayText);
-        Assert.AreEqual("Range: 10", range.TooltipText);
+        Assert.AreEqual("10", range.DisplayText.Text);
+        Assert.AreEqual($"Range: 10\n{TargetPathText.Of(Fireball.Activator.Targeting)}", range.TooltipText);
         Assert.AreEqual(10.0, range.ComparableValue);
 
         var radius = stats.Single(static stat => stat.Key == ItemComparisonStatExtraction.TargetingAreaSizeKey);
-        Assert.AreEqual("r 3", radius.DisplayText);
+        Assert.AreEqual("r 3", radius.DisplayText.Text);
         Assert.AreEqual("Circle radius: 3", radius.TooltipText);
+    }
+
+    [TestMethod]
+    public void SimpleMode_ListsRangeAndSizeAsLines_WithNoSchematicOnlyLabels()
+    {
+        var fireball = ItemComparisonStatExtraction.ExtractTargetingStats(Fireball.Activator, mode: DetailsMode.Simple);
+        CollectionAssert.AreEqual(new[] { "Range 10", "Radius 3" }, fireball.Select(static stat => stat.DisplayText.Text).ToArray());
+
+        var cone = new SpellActivator(new TargetingSpec(TargetShape.Cone, 0, 4, Anchor: TargetAnchor.Caster), Fireball.Activator.Timing);
+        CollectionAssert.AreEqual(new[] { "Cone 4" }, ItemComparisonStatExtraction.ExtractTargetingStats(cone, mode: DetailsMode.Simple).Select(static stat => stat.DisplayText.Text).ToArray());
+    }
+
+    [TestMethod]
+    [DataRow(TargetPath.Placed, (ushort)1, TargetPathText.Placed)]
+    [DataRow(TargetPath.Lobbed, (ushort)1, TargetPathText.Lobbed)]
+    [DataRow(TargetPath.Projectile, (ushort)1, TargetPathText.Direct)]
+    [DataRow(TargetPath.Projectile, (ushort)3, TargetPathText.Direct + " Passes through up to 2 creatures.")]
+    [DataRow(TargetPath.Projectile, (ushort)2, TargetPathText.Direct + " Passes through up to 1 creature.")]
+    [DataRow(TargetPath.Projectile, TargetingSpec.AllEntitiesOnPath, TargetPathText.Direct + " Passes through every creature.")]
+    public void TheRangesTooltip_SaysWhatItsPathDoes_InBothModes(TargetPath path, ushort hitCount, string pathText)
+    {
+        var activator = new SpellActivator(Fireball.Activator.Targeting with { Path = path, ProjectileHitCount = hitCount }, Fireball.Activator.Timing);
+
+        foreach (var mode in new[] { DetailsMode.Simple, DetailsMode.Advanced })
+        {
+            var range = ItemComparisonStatExtraction.ExtractTargetingStats(activator, mode: mode).Single(static stat => stat.Key == ItemComparisonStatExtraction.TargetingRangeKey);
+            Assert.AreEqual($"Range: 10\n{pathText}", range.TooltipText, mode.ToString());
+        }
     }
 
     [TestMethod]
@@ -38,7 +66,7 @@ public sealed class TargetingStatsTests
         var length = ItemComparisonStatExtraction.ExtractTargetingStats(cone).Single(static stat => stat.Key == ItemComparisonStatExtraction.TargetingAreaSizeKey);
 
         Assert.AreEqual(ItemComparisonStatExtraction.TargetingAreaSizeKey, length.Key);
-        Assert.AreEqual("4", length.DisplayText);
+        Assert.AreEqual("4", length.DisplayText.Text);
         Assert.AreEqual("Cone length: 4", length.TooltipText);
     }
 

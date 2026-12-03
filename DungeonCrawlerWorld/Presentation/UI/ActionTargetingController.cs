@@ -306,8 +306,25 @@ public sealed class ActionTargetingController(
 
         _hoveredFootprintKey = key;
         _resolvedTilesBuffer.Clear();
-        targetingView.Resolve(world.PlayerEntityId, activator, selection, _resolvedTilesBuffer);
+        var resolved = targetingView.Resolve(world.PlayerEntityId, activator, selection, _resolvedTilesBuffer);
+        if (resolved.MarkedEntityId is { } markedEntityId && transformView.TryGetTransform(markedEntityId, out var marked) && marked.Position.Z == casterPosition.Z)
+        {
+            AddFootprintTiles(_resolvedTilesBuffer, marked.Position, marked.Size);
+        }
+
         _hoveredFootprint.SetTo(CollectionsMarshal.AsSpan(_resolvedTilesBuffer));
+    }
+
+    /// <summary>Adds every tile of the footprint of size at position: an entity Target mode marked is shown whole, whichever of its tiles was aimed at.</summary>
+    private static void AddFootprintTiles(List<Vector3Int> tiles, Vector3Int position, Vector2Byte size)
+    {
+        for (var offsetY = 0; offsetY < size.Y; offsetY++)
+        {
+            for (var offsetX = 0; offsetX < size.X; offsetX++)
+            {
+                tiles.Add(new Vector3Int(position.X + offsetX, position.Y + offsetY, position.Z));
+            }
+        }
     }
 
     /// <summary>
@@ -926,9 +943,9 @@ public sealed class ActionTargetingController(
     /// offers no other) lands on cursorTile when it is in reach -- a potion splashes there -- or, with
     /// fallsBackFromUntargetableTile, when cursorTile is one nothing may target (TargetingView.IsTargetableTile: a wall),
     /// on the tile in reach nearest it within MapViewState.TargetSearchDistanceTiles, ties going to the one nearer the
-    /// player. Target mode marks the target on cursorTile when it is in reach; else, for a TargetingSelf map click, the
+    /// player. Target mode marks the target on cursorTile when it is in reach, the player included; else, for a TargetingSelf map click, the
     /// player; else the target in reach nearest cursorTile, or nearest the player with the cursor off
-    /// the map, within MapViewState.TargetSearchDistanceTiles of it -- among equally near ones a Blocking target, then a
+    /// the map, within MapViewState.TargetSearchDistanceTiles of it, never the player -- among equally near ones a Blocking target, then a
     /// Tiny one, then a Phasing one (NearestTargetTile). False when there is nothing to land on.
     /// </remarks>
     /// <param name="fallsBackFromUntargetableTile">False for a tile that is a direction rather than the cursor (Dodge's WASD step), which lands there or nowhere.</param>
@@ -988,7 +1005,7 @@ public sealed class ActionTargetingController(
             return true;
         }
 
-        if (cursorTileInReach is { } hoveredTile && TargetPriorityAt(hoveredTile) is not null)
+        if (cursorTileInReach is { } hoveredTile && targetingView.MarkingPriorityAt(hoveredTile) is not null)
         {
             aimedTile = hoveredTile;
             selection = targetingView.Select(playerEntityId, activator, mode, hoveredTile, now);

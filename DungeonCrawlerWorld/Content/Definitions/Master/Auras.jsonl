@@ -4,7 +4,7 @@
 {"id":"xKH22S6LOk-cHQAAAAADAw","n":"Light","d":"Light cast by a torch. It does nothing to whoever stands in it."}
 {"id":"xKH22S6LOk-cHQAAAAADBA","n":"Healing","d":"The warmth of a healing shrine. Every second you stand in it heals your most wounded body part; the nearer the shrine, the more it heals.","fx":[{"e":[{"$":"DirectHeal","fl":1,"bm":"LowestPercentage"}]}]}
 {"id":"xKH22S6LOk-cHQAAAAADBQ","n":"Holy Ground","d":"The blessing of holy ground. Every second you stand in it heals your most wounded body part; the nearer its heart, the more it heals.","fx":[{"e":[{"$":"DirectHeal","fl":1,"bm":"LowestPercentage"}]}]}
-{"id":"xKH22S6LOk-cHQAAAAADBg","n":"Toxic Aura","d":"A cloud of toxins. Every second you stand in it poisons you, keeping your poison topped up while you stay.","gc":4278215680,"fx":[{"e":[{"$":"StatusEffectGrant","ty":"Poison","md":"TopUpTo"}]}]}
+{"id":"xKH22S6LOk-cHQAAAAADBg","n":"Toxic","d":"A cloud of toxins. Continuously poisons anyone stuck inside it.","gc":4278215680,"fx":[{"e":[{"$":"StatusEffectGrant","ty":"Poison","md":"TopUpTo"}]}]}
 {"id":"xKH22S6LOk-cHQAAAAADBw","n":"Radiant Steady","d":"Radiant light, as bright at its edge as at its heart. It does nothing to whoever stands in it.","gc":4278245375,"fo":"None"}
 {"id":"xKH22S6LOk-cHQAAAAADCA","n":"Radiant Fading","d":"Radiant light that fades with distance. It does nothing to whoever stands in it.","gc":4294967040}
 {"id":"xKH22S6LOk-cHQAAAAADCQ","n":"Lantern","d":"Light cast by a lantern. It does nothing to whoever stands in it.","gc":4292016890}

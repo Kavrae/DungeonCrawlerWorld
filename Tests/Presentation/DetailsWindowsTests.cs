@@ -1,5 +1,8 @@
 using Engine.Tags;
 using Engine.Text;
+using Game;
+using Game.Effects;
+using Game.Effects.Entries;
 using Microsoft.Xna.Framework;
 using Game.Bootstrap;
 using Game.Modules;
@@ -84,12 +87,12 @@ public sealed class DetailsWindowsTests
         var context = Build.Value.Context;
         var expected = new List<string> { definition.Name };
 
-        var effectLines = ItemComparisonStatExtraction.ExtractEffectStats(definition, NamesOf(context), detailsMode).Select(stat => stat.DisplayText).ToList();
+        var effectLines = ItemComparisonStatExtraction.ExtractEffectStats(definition, NamesOf(context), detailsMode).Select(stat => stat.DisplayText.Text).ToList();
         expected.AddRange(effectLines.Count > 0 ? effectLines : ["None"]);
 
         if (activator is not null)
         {
-            expected.AddRange(ItemComparisonStatExtraction.ExtractActivatorStats(activator, preview: null, detailsMode).Select(stat => stat.DisplayText));
+            expected.AddRange(ItemComparisonStatExtraction.ExtractActivatorStats(activator, preview: null, detailsMode).Select(stat => stat.DisplayText.Text));
         }
 
         if (!string.IsNullOrWhiteSpace(definition.Description))
@@ -112,9 +115,9 @@ public sealed class DetailsWindowsTests
     }
 
     [TestMethod]
-    [DataRow(DetailsMode.Simple, "Sell price {0}G")]
-    [DataRow(DetailsMode.Advanced, "Buy price {0}G, sell price {0}G")]
-    public void ItemDetails_ShowsEveryBuiltInItem_SharedSectionsInOrder_ThenGoldThenTags(DetailsMode mode, string goldFormat)
+    [DataRow(DetailsMode.Simple, "Sell:")]
+    [DataRow(DetailsMode.Advanced, "Buy:")]
+    public void ItemDetails_ShowsEveryBuiltInItem_SharedSectionsInOrder_ThenGoldThenTags(DetailsMode mode, string firstPriceLabel)
     {
         var elementPool = CreateElementPool();
         foreach (var item in Build.Value.Context.Items.Definitions)
@@ -126,15 +129,45 @@ public sealed class DetailsWindowsTests
 
             var texts = TextsInOrder(window);
             var lastSharedLine = AssertSharedSectionsInOrder(texts, item, item.Activator, mode);
-            var goldLine = texts.IndexOf(string.Format(goldFormat, item.GoldValue), lastSharedLine + 1);
+            var goldLine = texts.IndexOf(firstPriceLabel, lastSharedLine + 1);
             Assert.IsGreaterThan(lastSharedLine, goldLine, $"{item.Name}: the gold value is missing or comes before the shared sections.");
+            Assert.AreEqual($"{item.GoldValue}g", texts[goldLine + 1], $"{item.Name}: the price is not beside its label.");
+            if (mode == DetailsMode.Advanced)
+            {
+                CollectionAssert.AreEqual(new[] { "Sell:", $"{item.GoldValue}g" }, texts.Skip(goldLine + 2).Take(2).ToArray(), $"{item.Name}: the sell price is not on the line under the buy price.");
+            }
 
             window.Close();
         }
     }
 
     [TestMethod]
-    public void ItemDetails_SimpleMode_LeavesOutShapeRangeAndAreaLines_AndShowsTimingAsOneWordUnlessImmediate()
+    public void ItemDetails_AToggleCost_IsListedUnderItsTurnOnAndUpkeepLabels_WithNoPrefixOnTheLines()
+    {
+        var elementPool = CreateElementPool();
+        var item = TestContent.Item(BuiltInItemIds.ToxicIdol) with
+        {
+            ActivationEffects = [new Effect([new ManaDrain(5)])],
+            Toggle = new ToggleSpec(new TogglePeriodicEffects([new Effect([new ManaDrain(1)])], IntervalFrames: (ushort)GameFrameRate.FramesPerSecond)),
+        };
+        var window = elementPool.CreateElement<ItemDetailsWindow>(null, DetailsWindowOptions());
+        window.ChosenMode = () => DetailsMode.Simple;
+        window.Configure(-1, ItemDetailsWindow.NoStackInstanceId, item, ContentWidth);
+        window.Initialize();
+
+        var texts = TextsInOrder(window);
+        var cost = texts.IndexOf("To turn on:");
+
+        Assert.IsGreaterThanOrEqualTo(0, cost, $"No turn-on label in [{string.Join(" | ", texts)}].");
+        CollectionAssert.AreEqual(new[] { "To turn on:", "Mana Drain 5", "Each second:", "Mana Drain 1" }, texts.Skip(cost).Take(4).ToArray());
+        var lines = DescendantTextWindows(window).Where(static line => line.OriginalText is "Mana Drain 5" or "Each second:" or "Mana Drain 1").ToDictionary(static line => line.OriginalText, static line => line.AbsolutePosition.X);
+        Assert.AreEqual(lines["Each second:"] + ActivatableDetailsSections.GroupIndent, lines["Mana Drain 1"], 0.01f, "The upkeep's lines sit indented under its label.");
+        Assert.AreEqual(lines["Each second:"], lines["Mana Drain 5"], 0.01f, "What turning it on takes isn't indented.");
+        window.Close();
+    }
+
+    [TestMethod]
+    public void ItemDetails_SimpleMode_DrawsNoSchematic_LeavesOutShapeLines_AndShowsTimingAsOneWordUnlessImmediate()
     {
         var elementPool = CreateElementPool();
         foreach (var item in Build.Value.Context.Items.Definitions.Where(static item => item.Activator is not null))
@@ -148,6 +181,7 @@ public sealed class DetailsWindowsTests
             Assert.IsFalse(texts.Any(static text => text.StartsWith("Shape:") || text.StartsWith("Range:") || text.StartsWith("Area Size:") || text.StartsWith("Timing:")), $"{item.Name}: [{string.Join(" | ", texts)}]");
             var timingWord = TimingText.Word(item.Activator!.Timing.Category);
             Assert.AreEqual(item.Activator.Timing.Category != ActionTimingCategory.Immediate, texts.Contains(timingWord), $"{item.Name}: \"{timingWord}\".");
+            Assert.IsFalse(HasSchematic(window), $"{item.Name}: Simple draws no target schematic.");
 
             window.Close();
         }
@@ -165,7 +199,7 @@ public sealed class DetailsWindowsTests
 
         var timing = DescendantTextWindows(window).Single(static line => line.OriginalText.StartsWith("Timing:"));
         Assert.AreEqual($"Timing: {TimingText.Word(wand.Activator!.Timing.Category)}", timing.OriginalText);
-        Assert.AreEqual(TimingText.Tooltip(wand.Activator.Timing.Category, wand.Activator.Timing.ActionLockFrames), timing.TooltipText);
+        Assert.AreEqual(TimingText.Tooltip(wand.Activator.Timing.Category), timing.TooltipText);
         Assert.IsFalse(TextsInOrder(window).Any(static text => text.StartsWith("Shape:") || text.StartsWith("Range:") || text.StartsWith("Area Size:")));
 
         var schematic = Descendants(window).OfType<global::Presentation.UI.Targeting.TargetSchematicElement>().Single();
@@ -185,6 +219,9 @@ public sealed class DetailsWindowsTests
             }
         }
     }
+
+    private static bool HasSchematic(Element element) =>
+        element.ChildElements.Any(static child => child is global::Presentation.UI.Targeting.TargetSchematicElement || HasSchematic(child));
 
     private static IEnumerable<TextWindow> DescendantTextWindows(Element element)
     {
@@ -235,7 +272,7 @@ public sealed class DetailsWindowsTests
             window.Initialize();
 
             var texts = TextsInOrder(window);
-            var effectLines = ItemComparisonStatExtraction.ExtractEffectStats(aura.Effects, NamesOf(context), DetailsMode.Advanced).Select(stat => stat.DisplayText).ToList();
+            var effectLines = ItemComparisonStatExtraction.ExtractEffectStats(aura.Effects, NamesOf(context), DetailsMode.Advanced).Select(stat => stat.DisplayText.Text).ToList();
             List<string> expected = [aura.Name, .. AuraDetailsWindow.StrengthLines(aura), .. effectLines.Count > 0 ? effectLines : ["None"]];
 
             var searchFrom = 0;

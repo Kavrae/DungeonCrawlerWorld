@@ -123,6 +123,7 @@ public sealed class InventoryGridContent(
     private InventorySortOrder _sortOrder = InventorySortOrder.NameAscending;
     private string _nameFilter = string.Empty;
     private bool _groupDivergedStacks = true;
+    private bool _showsTrailingEmptyRow;
 
     /// <summary>Which single ItemDefinitionId (if any) is currently shown expanded -- ungrouped into its individual member cells -- instead of merged into one badged cell. Cleared by any filter/sort/grouping-toggle change and by Deactivate (tab switch); set/cleared by OnCellClicked.</summary>
     private Guid? _expandedItemDefinitionId;
@@ -200,6 +201,22 @@ public sealed class InventoryGridContent(
 
             _groupDivergedStacks = value;
             _expandedItemDefinitionId = null;
+            RebuildIfInitialized();
+        }
+    }
+
+    /// <summary>Whether a full last row is followed by an empty one in the scrolled content, so a scrolling grid with room for another stack always has a row to drop into (ContainerInventoryWindow).</summary>
+    public bool ShowsTrailingEmptyRow
+    {
+        get => _showsTrailingEmptyRow;
+        set
+        {
+            if (_showsTrailingEmptyRow == value)
+            {
+                return;
+            }
+
+            _showsTrailingEmptyRow = value;
             RebuildIfInitialized();
         }
     }
@@ -1311,6 +1328,24 @@ public sealed class InventoryGridContent(
                 });
                 _hostWindow.AddChild(emptyCell);
             }
+        }
+
+        if (_showsTrailingEmptyRow && _reusableCellEntries.Count % columns == 0)
+        {
+            var emptyRow = elementPoolService.CreateElement<Window>(_hostWindow, new ElementOptions
+            {
+                Hierarchy = new ElementHierarchyOptions { CanContainChildren = false },
+                Layout = new ElementLayoutOptions
+                {
+                    RelativePosition = new Vector2(0, _reusableCellEntries.Count / columns * (cellSize.Y + CellGap)),
+                    Size = new Vector2(columns * (cellSize.X + CellGap) - CellGap, cellSize.Y),
+                    DisplayMode = ElementDisplayMode.Fixed,
+                    IsTransparent = true,
+                },
+                Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
+                Content = new ElementContentOptions { ContentColor = Color.Transparent },
+            });
+            _hostWindow.AddChild(emptyRow);
         }
 
         // A freshly created/pooled-and-reused cell's own CompareState defaults to (or still

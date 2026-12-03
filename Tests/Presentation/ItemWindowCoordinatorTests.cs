@@ -435,6 +435,85 @@ public sealed class ItemWindowCoordinatorTests
         Assert.AreEqual("20/20", HeaderText(window));
     }
 
+    [TestMethod]
+    public void ALootWindow_ShowsEachStackOfOneItemInACellOfItsOwn()
+    {
+        var harness = Build();
+        var potion = harness.ItemCatalog.Get(PotionItemId);
+        InventoryActions.AddItem(harness.ComponentManager, CorpseEntityId, PotionItemId, quantity: 1);
+        InventoryActions.AddDivergentItem(harness.ComponentManager, CorpseEntityId, potion with { Name = "Odd Potion" });
+        InventoryActions.AddDivergentItem(harness.ComponentManager, CorpseEntityId, potion with { Name = "Odder Potion" });
+
+        var (window, grid) = OpenCorpseLoot(harness);
+        window.Update(new GameTime());
+
+        Assert.AreEqual("3/20", HeaderText(window));
+        Assert.HasCount(3, grid.ChildElements);
+    }
+
+    [TestMethod]
+    public void AFullLootWindow_AddsNoEmptyRow_WhileOneWithRoomDoes()
+    {
+        var harness = Build();
+        harness.ComponentManager.Merge(CorpseEntityId, new Game.Modules.Inventory.Components.InventoryStackCapacityBonusComponent(-10));
+        AddDifferentItems(harness, 10);
+        var (window, grid) = OpenCorpseLoot(harness);
+        window.Update(new GameTime());
+
+        Assert.AreEqual("10/10", HeaderText(window));
+        Assert.AreEqual(2, RowsShown(grid), "Full: its two rows of cells, no empty row to drop into.");
+
+        harness.ComponentManager.GetPackedPool<Game.Modules.Inventory.Components.InventoryStackCapacityBonusComponent>().Remove(CorpseEntityId);
+        window.Update(new GameTime());
+
+        Assert.AreEqual("10/20", HeaderText(window));
+        Assert.AreEqual(3, RowsShown(grid), "Room for more: an empty row to drop into.");
+    }
+
+    [TestMethod]
+    [DataRow(15)]
+    [DataRow(16)]
+    [DataRow(17)]
+    [DataRow(19)]
+    [DataRow(20)]
+    public void ALootWindowWithinFourRows_ShowsNoScrollbar_AndKeepsFiveColumns(int cellCount)
+    {
+        var harness = Build();
+        AddDifferentItems(harness, cellCount);
+        var (window, grid) = OpenCorpseLoot(harness);
+        window.Update(new GameTime());
+        window.Update(new GameTime());
+
+        Assert.IsFalse(grid.ShowVerticalScrollbar);
+        Assert.AreEqual(5, grid.ChildElements.Select(cell => cell.RelativePosition.X).Distinct().Count());
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ALootWindowPastFourRows_WidensByItsScrollbar_AndKeepsFiveColumns(bool filledBeforeOpening)
+    {
+        var harness = Build();
+        if (filledBeforeOpening)
+        {
+            AddDifferentItems(harness, 23);
+        }
+
+        var (window, grid) = OpenCorpseLoot(harness);
+        if (!filledBeforeOpening)
+        {
+            AddDifferentItems(harness, 23);
+        }
+
+        window.Update(new GameTime());
+        window.Update(new GameTime());
+
+        var fiveColumns = 5 * InventoryGridContent.CellSize.X + 4 * InventoryGridContent.CellGap;
+        Assert.IsTrue(grid.ShowVerticalScrollbar);
+        Assert.AreEqual(fiveColumns + global::UIEngine.UI.Chrome.WindowChrome.ScrollbarThickness, grid.CurrentSize.X);
+        Assert.AreEqual(5, grid.ChildElements.Select(cell => cell.RelativePosition.X).Distinct().Count());
+    }
+
     private static (ShopWindow Window, Window Grid) OpenShop(Harness harness)
     {
         harness.Coordinator.Inventory.OpenInventoryWindow();

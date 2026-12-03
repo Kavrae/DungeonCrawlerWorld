@@ -392,6 +392,44 @@ public sealed class TargetResolutionTests
     }
 
     [TestMethod]
+    [DataRow(TargetShape.Circle, 1)]
+    [DataRow(TargetShape.SingleTarget, 0)]
+    public void ALobbedPotion_AimedAtItsUsersOwnTile_LandsOnItsUserInBothModes(TargetShape shape, int areaSize)
+    {
+        var session = BuildSession();
+        var lobbedPotion = Immediate(new TargetingSpec(shape, MaximumRange: 3, AreaSize: areaSize, TargetModeAffects: TargetModeAffects.MarkedOnly, Path: TargetPath.Lobbed));
+
+        var (_, targeted) = session.Resolve(lobbedPotion, session.Resolution.Select(session.CasterId, lobbedPotion, TargetingMode.Target, CasterPosition, Now));
+        var (_, drunk) = session.Resolve(lobbedPotion, session.Resolution.SelectEntity(session.CasterId, lobbedPotion, session.CasterId));
+        var (groundTiles, grounded) = session.Resolve(lobbedPotion, session.Resolution.Select(session.CasterId, lobbedPotion, TargetingMode.Ground, CasterPosition, Now));
+
+        Assert.AreEqual(session.CasterId, targeted.MarkedEntityId);
+        Assert.AreEqual(session.CasterId, drunk.MarkedEntityId);
+        Assert.AreEqual(CasterPosition, grounded.Centre);
+        CollectionAssert.Contains(groundTiles, CasterPosition);
+    }
+
+    [TestMethod]
+    [DataRow(0, 0)]
+    [DataRow(1, 0)]
+    [DataRow(0, 1)]
+    [DataRow(1, 1)]
+    public void ALobbedPotion_AimedInTargetModeAtAnyTileOfALargeUsersFootprint_LandsOnThatTile(int offsetX, int offsetY)
+    {
+        var smallSession = BuildSession();
+        var largeCasterPosition = new Vector3Int(15, 15, Ground);
+        var session = smallSession with { CasterId = smallSession.Spawn(Goblin.Id, largeCasterPosition, new Vector2Byte(2, 2)) };
+        var lobbedPotion = Immediate(new TargetingSpec(TargetShape.Circle, MaximumRange: 3, AreaSize: 1, TargetModeAffects: TargetModeAffects.MarkedOnly, Path: TargetPath.Lobbed));
+        var aimedTile = new Vector3Int(largeCasterPosition.X + offsetX, largeCasterPosition.Y + offsetY, Ground);
+
+        var (tiles, targeted) = session.Resolve(lobbedPotion, session.Resolution.Select(session.CasterId, lobbedPotion, TargetingMode.Target, aimedTile, Now));
+
+        Assert.AreEqual(session.CasterId, targeted.MarkedEntityId);
+        Assert.AreEqual(aimedTile, targeted.Centre);
+        CollectionAssert.AreEqual(new[] { aimedTile }, tiles);
+    }
+
+    [TestMethod]
     public void ImmediateActivation_LandsTheSameInBothModes_ForAnAreaSpec()
     {
         var session = BuildSession();

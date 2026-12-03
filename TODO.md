@@ -934,6 +934,49 @@ formatting in whatever the clipboard decision covers. On unformatted text, Copy 
 
 ### High Priority
 
+#### Actions and items that ignore self targeting
+
+In Target mode, hovering any tile of the player's footprint marks the player for every action and item
+(`ActionTargetingController.TrySelectActivationTarget`, through `TargetingView.MarkingPriorityAt`), so an attack hovered
+over yourself marks you. That is right for Heal, potions and the Lantern, but not for something meant only for others.
+Let a definition say it ignores its user as a target: a field on `TargetingSpec` (content, in its codec and schema, so
+the Workshop shows it), read by the one marking rule in Game (`TargetResolution`), never by Presentation alone. While
+it is set, the player's footprint marks nothing in Target mode and resolves as Ground, as an empty tile does; NPC aiming
+(`TargetResolution.IsAimable`) and the nearest-target pick (which already never picks the player) follow the same rule.
+Decide which built-ins set it (attacks, Magic Missile, Fireball) and hold the rule for actions and items alike.
+
+#### Advanced damage types
+
+Today a hit with no `Damage.*` tag is physical by fallback, and only Burning, Poison, Fireball (`Damage.Fire`) and
+Magic Missile (`Damage.Energy`) name a type. Make every damage type explicit, allow mixtures, and show them.
+
+- **Physical is a type, never a fallback.** `Damage.Physical`, split into `Damage.Physical.Slashing`,
+  `Damage.Physical.Piercing` and `Damage.Physical.Blunt` (each always physical, so they nest; a resistance to
+  `Damage.Physical` covers all three, parent-aware `Has`).
+- **`Damage` alone is no longer allowed.** A definition that deals damage names at least one type; a content check
+  (beside `ContentTagValidation`) fails a record that deals damage with none, or that carries the bare `Damage` tag.
+- **A hit can be several types at once**, e.g. Physical + Magic + Lightning. It is each of them for anything that
+  checks: a buff, debuff, resistance, vulnerability or other effect conditioned on Physical, Magic or Lightning
+  matches it (stat modifiers conditioned on a tag, in the Incoming/Outgoing passes `EffectModifiers` already runs).
+  Several matching resistances multiply: 50% Fire and 50% Magic resistance against a Fire + Magic hit take 25% of
+  it, never 0%, so no stack of resistances makes a hit vanish.
+- **New type: Blast** (`Damage.Blast`), coloured halfway between white and the Energy yellow.
+- **Content:** Magic Missile becomes Magic + Energy; Fireball becomes Fire + Blast. Give every physical attack its
+  sub-type (Power Attack, melee, thrown) as it is touched.
+- **Text colour is a horizontal split** of the types' colours, in equal bands by text length: Physical + Magic +
+  Lightning is white on the left third, purple in the middle and yellow on the right. Through
+  `EffectKeywords.DamageColorOf` (PLAN-details-simplification), which returns the ordered colours instead of one;
+  the bands are runs of the keyword's `FormattedText`, split by character count. Physical is white (bold, as now).
+- **Magic stays the top-level `Magic` tag** (combine, don't nest): it counts as a damage type for colour and for
+  checks, but is never `Damage.Magic`, so "magic resistance" still matches every spell. Lightning is `Damage.Energy`.
+
+Follows IMPLEMENTATION-NOTES "Gameplay tags". A mod adds `Damage.Void` without touching Game. Related: "Damage
+mitigation (armor)" below (one armor value, or a resistance per type).
+
+**Unreal Engine reference:** Unreal's old `UDamageType` classes were one class per type with no hierarchy or data;
+GAS projects replaced them with damage-type gameplay tags on the effect spec, read by the damage execution
+calculation to look up a matching resistance attribute. The tag approach is the one to follow.
+
 #### Damage mitigation (armor)
 
 Armor reduces the damage an entity takes by a share that grows with armor, never reaches 100%, and never makes a weak
@@ -960,7 +1003,7 @@ system.
 - **Where it applies.** Presumably at `HealthDamage`, with Incoming modifiers, so DoTs share it. Health costs
   (`HealthDrain`) are never reduced by damage reduction and stay that way.
 - **Damage with no attacker.** Terrain and auras have no source entity and so no level. Use K alone, or an area level.
-- **How it relates to "Damage types".** One armor value, or a resistance per type on the same formula.
+- **How it relates to "Advanced damage types".** One armor value, or a resistance per type on the same formula.
 - **How it relates to "Defensive buff spell -- damage reduction + healing over time".** Whether that buff grants armor
   or a flat Incoming modifier.
 
@@ -1557,6 +1600,20 @@ Built on the senses in "Field of view and perception" above.
   block them; anyone in range with hearing perceives the location, not the entity.
 
 ### Medium Priority
+
+#### Potion lob distance from weight and Strength
+
+Every potion is thrown (`PotionTargetingContentValidation`: Lobbed, from no minimum range, with a range), and every
+potion's range is 3 -- a placeholder, set in content and by the Workshop when a Potion activator is chosen
+(`ActivatablePlaceholder.ThrownPotionStart`). How far a potion is lobbed should come from what is thrown and who throws
+it: a lighter or heavier bottle (the item's weight, "Item weight and carry capacity scaling with Strength") and a
+stronger character (Strength), so the range is worked out per throw rather than declared per potion.
+- Decide the curve (weight against Strength) and whether it is a stat modifier on `MaximumRange` like spell scaling's
+  (`SpellScalingEffects`) or a range computed from the two.
+- When it lands, remove the Workshop setting a potion's range (`ThrownPotionStart`'s `"r"`), and the fixed range from
+  every potion record and the "has a range" rule, if the range no longer comes from the record.
+- The general case, any lobbed action's range growing with Strength and throwing skills, is "Lobbed paths: the arc and
+  throwing range" (Low).
 
 #### Auras granted by spells: Intelligence scaling and spell tags
 
@@ -2205,7 +2262,8 @@ usual choice for anything thrown:
   landing telegraph on the ground), so a thrown potion or grenade reads as thrown, not fired.
 - **Throwing range from the thrower.** A lobbed action's maximum range grows with Strength and with throwing skills
   ("Skills", High), through a stat modifier on range like scroll scaling's -- `MaximumRange` only, never
-  `MinimumRange`. Decide the curve and whether it depends on what is thrown (an item's weight, "Item weight").
+  `MinimumRange`. Decide the curve and whether it depends on what is thrown (an item's weight, "Item weight"). Potions
+  come first: "Potion lob distance from weight and Strength" (Medium).
 
 #### Terrain contact as a range-0 aura -- revisit if contact needs to come from entities
 
@@ -2775,7 +2833,7 @@ back -- and drops as an item onto the ground on the entity's own tile, through t
 improvised weapon.
 
 Ties into "Body part disablement that lasts" (Medium Priority), whose *Severed/Destroyed* injury state and
-"slashing severs" entry rule this is, and "Damage types" for what counts as slashing.
+"slashing severs" entry rule this is, and "Advanced damage types" (High) for what counts as slashing.
 
 #### Enchantment
 
@@ -2824,6 +2882,18 @@ Infra landed (`IMPLEMENTATION-NOTES.md`). Remaining:
 - Level-up modifies Core scores (Hidden excluded). See the matching Presentation stats item.
 - Once luck affects item drops, item drops and other improvements that are gained via luck should be indicated as being "lucky" in some way.
 
+#### Every crawler gets the updated inventory system
+
+Only the player has an unlimited inventory (`InventoryCapacity`: the player or `UnlimitedStackCountComponent`);
+every other crawler (`SpawnFlags.Crawler`) is on the old system, capped at `MaxNonPlayerStackCount` like any NPC. In
+lore crawlers all have the updated system, so give it to every crawler -- which also makes the Hotkey Expansion
+Potion add hotkey slots to them rather than stack capacity (PLAN-details-simplification, Phase 6).
+- Decide the marker: `UnlimitedStackCountComponent` on crawlers at build, or a crawler rule in `InventoryCapacity`.
+- **Test it doesn't cost performance**: NPC looting (`LootNearby`) with no cap lets a crawler's stacks grow without
+  bound -- benchmark a long seeded run (`phase-performance-testing`) for the inventory stack pool's size, loot
+  decisions' cost and gen-1 GC, against a baseline. If it grows, a soft cap or NPC loot preferences ("Mobs looting
+  corpses by preference") come first.
+
 #### Item weight and carry capacity scaling with Strength
 
 No item has weight; storage is unlimited. Add a carry-capacity limit off `AbilityScoreComponent.Total`
@@ -2834,26 +2904,6 @@ field itself.
 
 Duration-based effects (buffs, DoTs) should scale with caster Intelligence, same shape as
 Constitution->potion-cooldown. Needs an `Effect` duration field as a real concept first.
-
-#### Damage types
-
-Only Burning (`Damage.Fire`), Poison (`Damage.Poison`), the Fireball wand (`Damage.Fire`) and Magic
-Missile (`Damage.Energy`) carry a damage type; every other hit is undifferentiated. Starting set to
-add: Blunt, Explosive, Slashing.
-
-Damage types are `Damage.*` gameplay tags (IMPLEMENTATION-NOTES "Gameplay tags"), and follow its
-combine-don't-nest rule: `Damage.*` names only what the hit is made of (`Damage.Blunt`,
-`Damage.Slashing`, `Damage.Fire`), and magic is the separate top-level `Magic` tag carried alongside --
-a fireball is `Damage.Fire` + `Magic`, a torch `Damage.Fire`. So there is no `Damage.Magic`; a
-"magic resistance" conditions on `Magic`, a fire resistance on `Damage.Fire`, and a mod adds
-`Damage.Void` without touching Game. A grouping that really is always-true can still nest
-(`Damage.Fire.Lava`). Resistances and vulnerabilities are stat modifiers conditioned on a tag, applied
-in the Incoming pass every effect amount runs (`EffectModifiers`).
-
-**Unreal Engine reference:** Unreal's old `UDamageType` classes (passed to `ApplyDamage`) were one class
-per type with no hierarchy or data; GAS projects replaced them with damage-type gameplay tags on the
-effect spec, read by the damage execution calculation to look up a matching resistance attribute.
-The tag approach is the one to follow.
 
 #### Level collapse timer
 
@@ -3092,7 +3142,7 @@ To settle when designing it:
   entity per tile. Any terrain change goes through the existing announced path (`TerrainChangedEvent`),
   never a second silent one.
 - **What triggers it.** Attacks resolve tiles through `TargetResolution`; damage types/tags
-  (`Damage.Fire`, Ice, Water -- see "Damage types") decide which mark is left. Huge-entity steps read
+  (`Damage.Fire`, Ice, Water -- see "Advanced damage types") decide which mark is left. Huge-entity steps read
   the frame's moves.
 - **Gameplay or cosmetic.** Whether a puddle or crack does anything (a terrain contact, slows
   movement, conducts lightning) or is purely visual, and whether marks fade over time.
@@ -3104,6 +3154,19 @@ To settle when designing it:
 ## Presentation
 
 ### High Priority
+
+#### Remove stack merging and divergent item stacking
+
+A failed experiment: merging every stack of an item into one Merged Stack cell, badged "+" when one of them diverges,
+and expanding a badged cell into its stacks on click. Remove it and show one cell per stack everywhere, as loot and
+shop windows already do.
+- Presentation: `InventoryGridContent.GroupDivergedStacks` and its grouping, the expanded group and its border
+  (`SetGroupBorderEdges`), the "+" badge and `MergedStackBadgeVisible` (`InventoryItemStackCell`), and every rule
+  written for a Merged Stack -- its context menu, hotbar binding (`DragPayload.CanBindToHotbar`), drag and drop, the
+  disabled cell when every stack in it is blocked, a lit stack never joining one.
+- Game: the divergent stacking behind it (`InventoryItemStackComponent.IsDivergent`, `InventoryActions.AddDivergentItem`)
+  -- keep what per-unit state (a wand's charges, a lit toggle, a cooldown) still needs to keep two stacks apart.
+- CLAUDE.md and IMPLEMENTATION-NOTES name Merged Stacks in several places; take them out with it.
 
 #### Vertically centred text centres on its body, not its descenders
 

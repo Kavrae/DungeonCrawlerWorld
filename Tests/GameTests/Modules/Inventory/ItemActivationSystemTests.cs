@@ -87,7 +87,8 @@ public sealed class ItemActivationSystemTests
     }
 
     /// <param name="withProcessingTiers">Also registers ProcessingTierComponent and gives the system its ProcessingTierQuery, as InventoryModule does.</param>
-    private static (ItemActivationSystem System, ComponentManager ComponentManager, FakeMapQuery MapQuery, EventBus EventBus) Build(bool withProcessingTiers = false)
+    /// <param name="casterIsPlayer">Makes the caster the player, for effects only the player takes (a hotkey expansion).</param>
+    private static (ItemActivationSystem System, ComponentManager ComponentManager, FakeMapQuery MapQuery, EventBus EventBus) Build(bool withProcessingTiers = false, bool casterIsPlayer = false)
     {
         var componentManager = BuiltInTestComponents.RegisterAll(new ComponentManager(initialEntityCapacity: 20, initialComponentCapacity: 10));
         TestTransforms.Set(componentManager, CasterEntityId, new TransformComponent(new Vector3Int(1, 1, 0), new Vector2Byte(1, 1)));
@@ -135,7 +136,7 @@ public sealed class ItemActivationSystemTests
             hotkeyExpansionUnlocks: componentManager.GetPackedPool<HotkeyExpansionUnlockComponent>(),
             abilityScores: null,
             statusEffectAppliers: CreatePoisonAppliers(componentManager, eventBus),
-            playerQuery: null,
+            playerQuery: casterIsPlayer ? new TestPlayerQuery(CasterEntityId) : null,
             auraSources: null,
             itemHotkeyBindings: componentManager.GetMultiPool<ItemHotkeyBindingComponent>(),
             bodyParts: BodyPartTestWorld.PartsOf(componentManager),
@@ -670,7 +671,7 @@ public sealed class ItemActivationSystemTests
     [TestMethod]
     public void HotkeyExpansionPotion_SelfShaped_GrantsTheCasterFiveMoreUnlockedSlotsWhereverAimed()
     {
-        var (system, componentManager, mapQuery, _) = Build();
+        var (system, componentManager, mapQuery, _) = Build(casterIsPlayer: true);
         mapQuery.SetOccupant(new Vector3Int(1, 1, 0), CasterEntityId);
         componentManager.Merge(CasterEntityId, new SimpleHealthComponent(currentHealth: 20, baseMaximumHealth: 100));
         componentManager.GetPackedPool<HotkeyExpansionUnlockComponent>().Add(CasterEntityId, new HotkeyExpansionUnlockComponent(unlockedSlotCount: 10));
@@ -686,7 +687,7 @@ public sealed class ItemActivationSystemTests
     [TestMethod]
     public void HotkeyExpansionPotion_WouldExceedCap_ClampsToMaxUnlockedSlots()
     {
-        var (system, componentManager, mapQuery, _) = Build();
+        var (system, componentManager, mapQuery, _) = Build(casterIsPlayer: true);
         mapQuery.SetOccupant(new Vector3Int(1, 1, 0), CasterEntityId);
         componentManager.Merge(CasterEntityId, new SimpleHealthComponent(currentHealth: 20, baseMaximumHealth: 100));
         componentManager.GetPackedPool<HotkeyExpansionUnlockComponent>().Add(CasterEntityId, new HotkeyExpansionUnlockComponent(unlockedSlotCount: 18));

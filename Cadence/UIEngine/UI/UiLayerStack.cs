@@ -291,6 +291,40 @@ public sealed class UiLayerStack
         Version++;
     }
 
+    /// <summary>What a toggle does to an open element: brings it to the front when another element in its layer covers part of it (IsCoveredWithinItsLayer), otherwise closes it.</summary>
+    public void RaiseToFrontOrClose(Element element)
+    {
+        if (IsCoveredWithinItsLayer(element))
+        {
+            RaiseToFront(element);
+        }
+        else
+        {
+            element.Close();
+        }
+    }
+
+    /// <summary>Whether a visible element after element in its own layer overlaps it, so part of element is drawn over. False for an element in no layer.</summary>
+    public bool IsCoveredWithinItsLayer(Element element)
+    {
+        if (LayerOf(element) is not { } layer)
+        {
+            return false;
+        }
+
+        var elements = ElementsIn(layer);
+        for (var index = elements.IndexOf(element) + 1; index < elements.Count; index++)
+        {
+            var later = elements[index];
+            if (later.IsVisible && later.Rectangle.Intersects(element.Rectangle))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// Closes every currently-open Window with CanUserClose true, across every layer --
     /// unconditional: no menu-mode short-circuit (a held Escape or an item activation both clear a

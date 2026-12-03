@@ -1,8 +1,11 @@
 using Engine.Tags;
+using Engine.Text;
 using Game.Bootstrap;
+using Game.Content;
 using Game.Effects;
 using Game.Effects.Entries;
 using Game.Modules;
+using Game.Modules.Actions;
 using Game.Modules.Actions.Effects;
 using Game.Modules.Auras;
 using Game.Modules.Health;
@@ -16,7 +19,7 @@ using Presentation.UI.Details;
 
 namespace Tests.Presentation;
 
-/// <summary>Every effect entry reads as what it does, in simple and advanced mode, with the names a session's catalogs give.</summary>
+/// <summary>Every effect entry reads as one short line, its keyword bold in its colour, the same in either mode, with the names a session's catalogs give.</summary>
 [TestClass]
 public sealed class EffectFormattingTests
 {
@@ -26,9 +29,25 @@ public sealed class EffectFormattingTests
 
     private static EffectTextNames Names => new(Context.GameplayTags, Context.Terrain, Context.StatusEffectDisplays);
 
-    private static string Simple(IEffectEntry entry) => EffectFormatting.FormatEntry(entry, Names, DetailsMode.Simple);
+    private static FormattedText Simple(IEffectEntry entry, GameplayTagSet tags = default) => EffectFormatting.FormatEntry(entry, new EffectTextContext(Names, DetailsMode.Simple, Tags: tags));
 
-    private static string Advanced(IEffectEntry entry) => EffectFormatting.FormatEntry(entry, Names, DetailsMode.Advanced);
+    private static FormattedText Advanced(IEffectEntry entry) => EffectFormatting.FormatEntry(entry, new EffectTextContext(Names, DetailsMode.Advanced));
+
+    private static string SimpleText(IEffectEntry entry) => Simple(entry).Text;
+
+    private static string AdvancedText(IEffectEntry entry) => Advanced(entry).Text;
+
+    /// <summary>The style of the first character of keyword in line.</summary>
+    private static TextStyle StyleOf(FormattedText line, string keyword)
+    {
+        var index = line.Text.IndexOf(keyword, StringComparison.Ordinal);
+        Assert.IsGreaterThanOrEqualTo(0, index, $"'{keyword}' is not in '{line.Text}'.");
+        return line.StyleAt(index);
+    }
+
+    private static TextStyle Keyword(string? colorName) => EffectKeywords.Style(colorName);
+
+    private static ActionDefinition Action(string name) => Context.Actions.Definitions.Single(action => action.Name == name);
 
     private static IEnumerable<(IEffectEntry Entry, string HeldBy)> EveryBuiltInEntry()
     {
@@ -69,8 +88,17 @@ public sealed class EffectFormattingTests
         foreach (var (entry, heldBy) in entries)
         {
             var typeName = entry.GetType().Name;
-            Assert.AreNotEqual(typeName, Simple(entry), $"{heldBy}: {typeName} has no simple text.");
-            Assert.AreNotEqual(typeName, Advanced(entry), $"{heldBy}: {typeName} has no advanced text.");
+            Assert.AreNotEqual(typeName, SimpleText(entry), $"{heldBy}: {typeName} has no simple text.");
+            Assert.AreNotEqual(typeName, AdvancedText(entry), $"{heldBy}: {typeName} has no advanced text.");
+        }
+    }
+
+    [TestMethod]
+    public void BothModes_WordAndColourEveryLineTheSame()
+    {
+        foreach (var (entry, heldBy) in EveryBuiltInEntry())
+        {
+            Assert.AreEqual(Simple(entry), Advanced(entry), heldBy);
         }
     }
 
@@ -79,27 +107,28 @@ public sealed class EffectFormattingTests
     {
         var entries = TestContent.Item(BuiltInItemIds.CurePoisonPotion).Effects[0].Entries;
 
-        Assert.AreEqual("Cures Poison", Simple(entries[0]));
-        Assert.AreEqual("Poison immunity for 5m", Simple(entries[1]));
+        Assert.AreEqual("Cures Poison", SimpleText(entries[0]));
+        Assert.AreEqual("Poison Immunity (5m)", SimpleText(entries[1]));
+        Assert.AreEqual(Keyword(GameTextColorNames.Poison), StyleOf(Simple(entries[1]), "Poison"));
+        Assert.IsTrue(StyleOf(Simple(entries[1]), "Immunity").IsPlain);
     }
 
     [TestMethod]
     public void AnImmunityWithNoDuration_SaysNone()
     {
-        Assert.AreEqual("Poison immunity", Simple(new StatusEffectImmunityGrant(StatusEffectType.Poison)));
+        Assert.AreEqual("Poison Immunity", SimpleText(new StatusEffectImmunityGrant(StatusEffectType.Poison)));
     }
 
     [TestMethod]
-    public void TheNullZones_PreventTheirTagsByTheirPlurals_ForTheirDuration_InEitherMode()
+    public void TheNullZones_PreventTheirTagsByTheirPlurals_ForTheirDuration()
     {
         var antiMagic = TestContent.Aura(BuiltInAuraIds.AntiMagic).Effects[0].Entries[0];
 
-        Assert.AreEqual("Prevents spells for 2s", Simple(antiMagic));
-        Assert.AreEqual("Prevents spells for 2s", Advanced(antiMagic));
+        Assert.AreEqual("No spells (2s)", SimpleText(antiMagic));
 
         var scrollsAndTomes = new ActivationDisableGrant(GameplayTagQuery.Any([GameTags.ItemConsumableScroll, GameTags.ItemConsumableTome]), DurationFrames: 90);
-        var simple = Simple(scrollsAndTomes);
-        Assert.IsTrue(simple is "Prevents scrolls and tomes for 2s" or "Prevents tomes and scrolls for 2s", simple);
+        var simple = SimpleText(scrollsAndTomes);
+        Assert.IsTrue(simple is "No scrolls and tomes (2s)" or "No tomes and scrolls (2s)", simple);
     }
 
     [TestMethod]
@@ -107,67 +136,104 @@ public sealed class EffectFormattingTests
     {
         var disable = new ActivationDisableGrant(new GameplayTagQuery(requireAny: [GameTags.Magic], exclude: [GameTags.ItemWand]), DurationFrames: 600);
 
-        Assert.AreEqual("Prevents magic except wands for 10s", Simple(disable));
+        Assert.AreEqual("No magic except wands (10s)", SimpleText(disable));
     }
 
     [TestMethod]
-    public void ATerrainChange_NamesTheTerrain()
+    public void ATerrainChange_NamesTheTerrain_InItsContactsDamageColour()
     {
-        var ringOfLava = Context.Actions.Definitions.Single(action => action.Name == "Ring of Lava").Effects[0].Entries[0];
+        var ringOfLava = Action("Ring of Lava").Effects[0].Entries[0];
 
-        Assert.AreEqual("Turns the ground to Lava", Simple(ringOfLava));
-        Assert.AreEqual("Turns the ground to core:unknown", EffectFormatting.FormatEntry(new TerrainChange("core:unknown"), EffectTextNames.None, DetailsMode.Simple));
+        Assert.AreEqual("Ground becomes Lava", SimpleText(ringOfLava));
+        Assert.AreEqual(Keyword(GameTextColorNames.Fire), StyleOf(Simple(ringOfLava), "Lava"));
+        Assert.AreEqual("Ground becomes core:unknown", EffectFormatting.FormatEntry(new TerrainChange("core:unknown"), new EffectTextContext(EffectTextNames.None, DetailsMode.Simple)).Text);
     }
 
     [TestMethod]
-    public void Dodge_DodgesMostAttacksWithAStep()
+    public void Dodge_StepsOneTile()
     {
-        Assert.AreEqual("Dodges most attacks with a step", Simple(new DodgeActivation()));
+        Assert.AreEqual("Dodge one tile", SimpleText(new DodgeActivation()));
     }
 
     [TestMethod]
-    public void AStatusGrant_SaysTopUp_AndItsDurationInSeconds_AndAdvancedAddsItsBodyPart()
+    public void AStatusGrant_AddsItsStacks_ATopUpNamesItsCap_AndADurationGoesLast()
     {
         var topUp = new StatusEffectGrant(StatusEffectType.Poison, StackCount: 5, Mode: StatusEffectGrantMode.TopUpTo, BodyPart: BodyPartTargeting.Random, DurationTicks: 6);
 
-        Assert.AreEqual("Tops Poison up to 5 stacks for 6s", Simple(topUp));
-        Assert.AreEqual("Tops Poison up to 5 stacks on a random body part for 6s", Advanced(topUp));
-        Assert.AreEqual("Applies 1 stack of Burning", Advanced(new StatusEffectGrant(StatusEffectType.Burning)));
-        Assert.AreEqual("Applies 2 stacks of Poison for 6 ticks", EffectFormatting.FormatEntry(new StatusEffectGrant(StatusEffectType.Poison, 2, DurationTicks: 6), EffectTextNames.None, DetailsMode.Simple));
+        Assert.AreEqual("+5 Poison (max 5, 6s)", SimpleText(topUp));
+        Assert.AreEqual("+5 Poison (max 5)", SimpleText(topUp with { DurationTicks = null }));
+        Assert.AreEqual("+1 Burning", SimpleText(new StatusEffectGrant(StatusEffectType.Burning)));
+        Assert.AreEqual("+2 Poison (6 ticks)", EffectFormatting.FormatEntry(new StatusEffectGrant(StatusEffectType.Poison, 2, DurationTicks: 6), new EffectTextContext(EffectTextNames.None, DetailsMode.Simple)).Text);
+        Assert.AreEqual(Keyword(GameTextColorNames.Fire), StyleOf(Simple(new StatusEffectGrant(StatusEffectType.Burning)), "Burning"));
     }
 
     [TestMethod]
-    public void Damage_ShowsItsPercentage_AndAdvancedAddsWhereItLands()
+    public void Damage_ShowsItsAmounts_AndNeverWhereItLands()
     {
-        Assert.AreEqual("Deals 35-40 damage", Simple(new DirectDamage(35, 40)));
-        Assert.AreEqual("Deals 35-40 damage to a random body part", Advanced(new DirectDamage(35, 40)));
-        Assert.AreEqual("Deals 5 damage + 10% of max health", Simple(new DirectDamage(5, 5, PercentageDamage: 0.1f)));
-        Assert.AreEqual("Deals 10% of max health as damage", Simple(new DirectDamage(0, 0, PercentageDamage: 0.1f)));
-        Assert.AreEqual("Deals 3 damage to the foot", Advanced(new DirectDamage(3, 3, BodyPart: BodyPartTargeting.Of(BodyPartType.Foot))));
-        Assert.AreEqual("Deals 3 damage split across every body part", Advanced(new DirectDamage(3, 3, BodyPartTargetMode: BodyPartTargetMode.All)));
+        Assert.AreEqual("35-40 damage", SimpleText(new DirectDamage(35, 40)));
+        Assert.AreEqual("5 + 10% max health damage", SimpleText(new DirectDamage(5, 5, PercentageDamage: 0.1f)));
+        Assert.AreEqual("10% max health damage", SimpleText(new DirectDamage(0, 0, PercentageDamage: 0.1f)));
+        Assert.AreEqual("3 damage", AdvancedText(new DirectDamage(3, 3, BodyPart: BodyPartTargeting.Of(BodyPartType.Foot))));
+        Assert.AreEqual("3 damage", AdvancedText(new DirectDamage(3, 3, BodyPartTargetMode: BodyPartTargetMode.All)));
     }
 
     [TestMethod]
-    public void Healing_AdvancedAddsWhereItLands()
+    public void Damage_NamesItsType_InTheTypesColour_ThenDamage()
+    {
+        AssertDamageLine(Action("Fire Fan"), "fire", GameTextColorNames.Fire);
+        AssertDamageLine(Action("Lightning Bolt"), "energy", GameTextColorNames.Energy);
+
+        var physical = ItemComparisonStatExtraction.ExtractEffectStats(Action("Power Attack"), Names, DetailsMode.Simple).Single(stat => stat.Key == "effect:damage").DisplayText;
+        Assert.IsFalse(physical.Text.Contains("physical"), physical.Text);
+        Assert.AreEqual(Keyword(null), StyleOf(physical, "damage"));
+
+        var magic = Simple(new DirectDamage(3, 3), [GameTags.Spell, GameTags.Magic]);
+        Assert.AreEqual("3 magic damage", magic.Text);
+        Assert.AreEqual(Keyword(GameTextColorNames.Magic), StyleOf(magic, "magic"));
+        Assert.IsTrue(StyleOf(magic, "3").IsPlain);
+    }
+
+    private static void AssertDamageLine(ActionDefinition action, string typeWord, string colorName)
+    {
+        var line = ItemComparisonStatExtraction.ExtractEffectStats(action, Names, DetailsMode.Simple).Single(stat => stat.Key == "effect:damage").DisplayText;
+        StringAssert.EndsWith(line.Text, $" {typeWord} damage", action.Name);
+        Assert.AreEqual(Keyword(colorName), StyleOf(line, typeWord), action.Name);
+        Assert.AreEqual(Keyword(null), StyleOf(line, "damage"), action.Name);
+    }
+
+    [TestMethod]
+    public void Healing_IsHealInTheHealthColour_AndNeverWhereItLands()
     {
         var heal = new DirectHeal(0.5f);
 
-        Assert.AreEqual("Heals 50% of max health", Simple(heal));
-        Assert.AreEqual("Heals 50% of max health split across every body part", Advanced(heal));
-        Assert.AreEqual("Heals 50% of max health to the most hurt body part", Advanced(heal with { BodyPartTargetMode = BodyPartTargetMode.LowestPercentage }));
+        Assert.AreEqual("50% Heal", SimpleText(heal));
+        Assert.AreEqual("50% Heal", AdvancedText(heal with { BodyPartTargetMode = BodyPartTargetMode.LowestPercentage }));
+        Assert.AreEqual("16 Heal", SimpleText(new DirectHeal(0f, FlatAmount: 16f)));
+        Assert.AreEqual(Keyword(GameTextColorNames.Health), StyleOf(Simple(heal), "Heal"));
     }
 
     [TestMethod]
-    public void AStatModifier_IsAPlainSentence_ItsDurationLast_InEitherMode()
+    public void Costs_NameTheResource_InItsColour()
+    {
+        var manaDrain = Simple(new ManaDrain(3));
+        Assert.AreEqual("Mana Drain 3", manaDrain.Text);
+        Assert.AreEqual(Keyword(GameTextColorNames.Mana), StyleOf(manaDrain, "Mana"));
+        Assert.AreEqual("Health Drain 2", SimpleText(new HealthDrain(2)));
+        Assert.AreEqual("25% Mana", SimpleText(new DirectManaRestore(0.25f)));
+    }
+
+    [TestMethod]
+    public void AStatModifier_IsItsAmountAndShortSubject_ItsDurationLast()
     {
         var dread = TestContent.Aura(BuiltInAuraIds.DreadAura).Effects[0].Entries[0];
-
-        Assert.AreEqual("x4 Caution for 2s", Simple(dread));
-        Assert.AreEqual("x4 Caution for 2s", Advanced(dread));
+        Assert.AreEqual("x4 Caution (2s)", SimpleText(dread));
+        Assert.AreEqual(Keyword(null), StyleOf(Simple(dread), "Caution"));
 
         var fireDamage = new StatModifierGrant(StatModifierTarget.OutgoingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, CanModify: true, Magnitude: 1f, DurationFrames: 7200, ConditionTag: GameTags.DamageFire);
-        Assert.AreEqual("x2 Fire Damage Dealt for 2m", Simple(fireDamage));
-        Assert.AreEqual("+3 Strength permanently", Simple(fireDamage with { Target = StatModifierTarget.Strength, Operation = StatModifierOperation.Additive, Magnitude = 3f, DurationFrames = null, ConditionTag = default }));
+        Assert.AreEqual("x2 Fire damage (2m)", SimpleText(fireDamage));
+        Assert.AreEqual(Keyword(GameTextColorNames.Fire), StyleOf(Simple(fireDamage), "Fire damage"));
+        Assert.AreEqual("+50% damage (10s)", SimpleText(fireDamage with { Magnitude = 0.5f, DurationFrames = 600, ConditionTag = default }));
+        Assert.AreEqual("+3 Strength (permanent)", SimpleText(fireDamage with { Target = StatModifierTarget.Strength, Operation = StatModifierOperation.Additive, Magnitude = 3f, DurationFrames = null, ConditionTag = default }));
     }
 
     [TestMethod]
@@ -192,32 +258,48 @@ public sealed class EffectFormattingTests
 
         var advanced = ItemComparisonStatExtraction.ExtractEffectStats(dread.Effects, Names, DetailsMode.Advanced);
         Assert.AreEqual(2, advanced.Count);
-        Assert.AreEqual("x4 Caution for 2s", advanced[0].DisplayText);
-        Assert.AreEqual(EffectFormatting.LockedDuration, advanced[1].DisplayText);
+        Assert.AreEqual("x4 Caution (2s)", advanced[0].DisplayText.Text);
+        Assert.AreEqual(EffectFormatting.LockedDuration, advanced[1].DisplayText.Text);
         Assert.AreEqual(EffectFormatting.LockedDurationTooltip, advanced[1].TooltipText);
 
         Assert.AreEqual(1, ItemComparisonStatExtraction.ExtractEffectStats(dread.Effects, Names, DetailsMode.Simple).Count);
     }
 
     [TestMethod]
-    public void ADamageReduction_ReadsAsAReduction_WithItsDuration()
+    public void ADamageReduction_ReadsAsAResist_InTheTypesColour()
     {
-        var insulation = TestContent.Item(BuiltInItemIds.ResistanceTestPotion).Effects[0].Entries[0];
+        var insulation = Simple(TestContent.Item(BuiltInItemIds.ResistanceTestPotion).Effects[0].Entries[0]);
 
-        Assert.AreEqual("50% Fire Damage Reduction for 10m", Simple(insulation));
+        Assert.AreEqual("50% Fire Resist (10m)", insulation.Text);
+        Assert.AreEqual(Keyword(GameTextColorNames.Fire), StyleOf(insulation, "Fire"));
     }
 
     [TestMethod]
-    public void AnAuraGrant_IsOneLine_SizeThenAuraThenStrength_EverywhereItShows()
+    public void AnAuraGrant_IsOneLine_ItsDotAndNameInItsGlowColour()
     {
         var torch = TestContent.Item(BuiltInItemIds.ScrollOfTorch);
-        Assert.AreEqual("Grants a size 3 Light aura with strength 8 for 10s", Simple(torch.Effects[0].Entries[0]));
+        var torchLine = Simple(torch.Effects[0].Entries[0]);
+        Assert.AreEqual("● Size 3 Light Aura (10s)", torchLine.Text);
+        var glow = TestContent.Aura(BuiltInAuraIds.TorchLight).GlowColor.PackedValue;
+        Assert.AreEqual(glow, StyleOf(torchLine, "●").Color.PackedRgba);
+        Assert.AreEqual(new TextStyle(TextEmphasis.Bold, TextColorReference.FromPackedRgba(glow)), StyleOf(torchLine, "Light"));
+        Assert.IsTrue(StyleOf(torchLine, "Size").IsPlain);
 
         var toxicIdol = TestContent.Item(BuiltInItemIds.ToxicIdol);
         var itemDetailsLines = ItemComparisonStatExtraction.ExtractEffectStats(toxicIdol, Names, DetailsMode.Simple);
         Assert.AreEqual(1, itemDetailsLines.Count);
-        Assert.AreEqual("Grants a size 4 Poison aura with strength 16", itemDetailsLines[0].DisplayText);
+        Assert.AreEqual("● Size 4 Poison Aura", itemDetailsLines[0].DisplayText.Text);
         Assert.AreEqual(16, itemDetailsLines[0].ComparableValue);
+    }
+
+    [TestMethod]
+    public void AChainedEffect_IsItsChanceThenItsEntries()
+    {
+        var chained = new ChainedEffect(0.25f, [new Effect([new StatusEffectGrant(StatusEffectType.Burning, 3)])]);
+        var line = Simple(chained);
+
+        Assert.AreEqual("25%: +3 Burning", line.Text);
+        Assert.AreEqual(Keyword(GameTextColorNames.Fire), StyleOf(line, "Burning"));
     }
 
     [TestMethod]

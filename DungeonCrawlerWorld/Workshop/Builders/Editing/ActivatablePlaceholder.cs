@@ -19,6 +19,12 @@ public static class ActivatablePlaceholder
         ["tm"] = new JsonObject(),
     };
 
+    /// <summary>What a Potion activator starts with when one is chosen: thrown (Lobbed) at a single target 3 tiles away, reaching only whom it marks -- so it may be thrown at its user's own tile and drunk.</summary>
+    public static JsonObject ThrownPotionStart() => new()
+    {
+        ["tg"] = new JsonObject { ["sh"] = "SingleTarget", ["r"] = 3, ["ta"] = "MarkedOnly", ["pa"] = "Lobbed" },
+    };
+
     /// <summary>record's stand-in: its Guid, its name ("{kindName} {Guid}" when it has none) and its glyph, plus withActivator's activator when the kind requires one (an action).</summary>
     public static string JsonOf(EditableContentRecord record, string kindName, bool withActivator)
     {

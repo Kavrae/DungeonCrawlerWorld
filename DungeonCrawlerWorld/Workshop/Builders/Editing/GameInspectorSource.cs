@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Engine.Content;
 using Game.Content;
 using Game.Effects.Entries;
@@ -26,6 +27,7 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
     private const string ActivatorKey = ActivatableContent.ActivatorKey;
     private const string ActivationEffectsKey = ActivatableContent.ActivationEffectsKey;
     private const string ScrollSpellKey = ActivatableContent.ScrollSpellKey;
+    private const string PotionMemberName = "Potion";
     private const float IconSize = 32f;
 
     private static readonly HashSet<string> ActivatableTypeNames = new(StringComparer.Ordinal) { nameof(ActionDefinition), nameof(Game.Modules.Inventory.ItemDefinition) };
@@ -183,7 +185,13 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
     /// <summary>Changing an action's or item's activator asks first: it changes how the thing is used, and the settings the new activator has no field for go.</summary>
     public string? TypeChangeConfirmation(ContentSchema schema, ContentField field) =>
         field.Key == ActivatorKey && ActivatableTypeNames.Contains(schema.TypeName)
-            ? "Changing the activator changes how this is used. Settings the new activator has no field for are dropped (targeting and timing are kept where it has them). Undo puts them back. Change it?"
+            ? "Changing the activator changes how this is used. Settings the new activator has no field for are dropped (targeting and timing are kept where it has them; a potion starts thrown). Undo puts them back. Change it?"
+            : null;
+
+    /// <summary>A Potion activator, newly chosen, starts thrown (ActivatablePlaceholder.ThrownPotionStart), as every potion must be.</summary>
+    public JsonObject? MemberStart(ContentSchema schema, ContentField field, string memberName) =>
+        field.Key == ActivatorKey && ActivatableTypeNames.Contains(schema.TypeName) && memberName == PotionMemberName
+            ? ActivatablePlaceholder.ThrownPotionStart()
             : null;
 
     public ContentInspectorDecoration? DecorationFor(ContentSchema schema) =>

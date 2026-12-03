@@ -32,6 +32,10 @@ public sealed record EffectTextNames(GameplayTagRegistry? Tags = null, TerrainRe
     public string TerrainNameOf(string key) =>
         Terrain is not null && Terrain.TryGetId(key, out var typeId) && Terrain.TryGet(typeId, out var definition) ? definition.Name : key;
 
+    /// <summary>The colour name of the terrain registered under key: its contact's damage type (Lava is Fire), or null for one with none.</summary>
+    public string? TerrainColorOf(string key) =>
+        Terrain is not null && Terrain.TryGetId(key, out var typeId) && Terrain.TryGet(typeId, out var definition) && definition.Contact is { } contact ? EffectKeywords.DamageColorOf(contact.Tags) : null;
+
     /// <summary>How long one duration tick of effectType lasts, in frames, or null when it isn't known.</summary>
     public ushort? FramesPerDurationTickOf(StatusEffectType effectType) =>
         StatusEffects is not null && StatusEffects.TryGet(effectType, out var display) ? display.FramesPerDurationTick : null;

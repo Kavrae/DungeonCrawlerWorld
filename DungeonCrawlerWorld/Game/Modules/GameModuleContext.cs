@@ -105,7 +105,7 @@ public sealed class GameModuleContext
         FloatingTextFeed = new FloatingTextFeed(eventBus, tiers, transforms);
         EntityFactory = new EntityFactory(Definitions, Auras, Actions, Items, world, entityManager, componentManager, MovedEntities, SimulationClock, ProcessingTierEvents, ProcessingTierResolver, crawlerNumbers, RandomStreams.SeedFor(EntityFactory.RuntimeSeedStream), loadsContentById ? ContentCatalogLoader : null);
         _effectServices = new Lazy<EffectServices>(() => EffectServices.For(componentManager, EntityKeys, eventBus, RandomStreams.Get(EffectServices.RandomStream), PlayerQuery, Definitions, Actions, StatusEffectAppliers, Auras, FloatingTextFeed,
-            entityManager, world, position => EntityFactory.Spawn(SpawnRequest.At(Definitions.GetId(AuraAnchor.Id), position))));
+            entityManager, world, InventoryStackExpansion, position => EntityFactory.Spawn(SpawnRequest.At(Definitions.GetId(AuraAnchor.Id), position))));
         _toggles = new Lazy<Toggles>(() => new Toggles(componentManager.GetMultiPool<ActiveToggleComponent>(), EffectServices));
         _targetResolution = new Lazy<TargetResolution>(() => new TargetResolution(world, world, transforms, EntityKeys, EffectServices.DeadEntities, componentManager.GetMultiPool<NonBlockingComponent>(), EffectServices.AbilityScores));
     }
@@ -255,6 +255,9 @@ public sealed class GameModuleContext
 
     /// <summary>What puts a toggle item lit in Ground mode down on its holder's tile, registered during RegisterBehavior by the feature that owns dropping.</summary>
     public ToggleItemGroundPlacement ToggleItemGroundPlacement { get; } = new();
+
+    /// <summary>What grows the inventory of anything but the player a Hotkey Expansion Potion reaches, registered during RegisterBehavior by the feature that owns inventories.</summary>
+    public InventoryStackExpansion InventoryStackExpansion { get; } = new();
 
     /// <summary>Switches an entity's toggles on and off, for every feature that owns a kind of toggle (an action, an item).</summary>
     /// <remarks>Made on first use, like EffectServices, which it applies effects through: a module that reads this lists EffectServices.RequiredModuleIds in Requires.</remarks>

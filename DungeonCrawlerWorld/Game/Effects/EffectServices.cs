@@ -47,6 +47,7 @@ public sealed record EffectServices(
     PackedComponentPool<AbilityScoresComponent> AbilityScores,
     PackedComponentPool<ManaComponent> Mana,
     PackedComponentPool<HotkeyExpansionUnlockComponent> HotkeyExpansionUnlocks,
+    InventoryStackExpansion InventoryStackExpansion,
     ActionCatalog ActionCatalog,
     EntityActions Actions,
     StatusEffectApplierRegistry StatusEffectAppliers,
@@ -70,6 +71,7 @@ public sealed record EffectServices(
 
     /// <summary>The services over a build's registered pools.</summary>
     /// <param name="world">The build's world, through which an effect changes terrain (World.SetTerrain).</param>
+    /// <param name="inventoryStackExpansion">What grows the inventory of anything but the player a hotkey expansion reaches.</param>
     /// <param name="spawnAuraAnchor">Spawns an AuraAnchor at a tile, for an aura placed there (AuraAnchors).</param>
     public static EffectServices For(
         ComponentManager componentManager,
@@ -84,6 +86,7 @@ public sealed record EffectServices(
         FloatingTextFeed floatingTextFeed,
         EntityManager entityManager,
         World.World world,
+        InventoryStackExpansion inventoryStackExpansion,
         Func<Vector3Int, int> spawnAuraAnchor)
     {
         var auraSources = new AuraSources(componentManager.GetMultiPool<AuraSourceComponent>(), auras, eventBus);
@@ -102,6 +105,7 @@ public sealed record EffectServices(
             componentManager.GetPackedPool<AbilityScoresComponent>(),
             componentManager.GetPackedPool<ManaComponent>(),
             componentManager.GetPackedPool<HotkeyExpansionUnlockComponent>(),
+            inventoryStackExpansion,
             actionCatalog,
             EntityActions.For(componentManager, actionCatalog, definitions),
             statusEffectAppliers,

@@ -56,6 +56,10 @@ public sealed class InventoryModule : IGameModule
         // Shops only, a few per neighborhood.
         componentManager.RegisterPackedPool<UnlimitedStackCountComponent>(static (ref existing, incoming) => existing = incoming, initialCapacity: 8);
 
+        // Only what a Hotkey Expansion Potion was thrown at.
+        componentManager.RegisterPackedPool<InventoryStackCapacityBonusComponent>(
+            static (ref existing, incoming) => existing.ExtraStackCount += incoming.ExtraStackCount, initialCapacity: 4);
+
         // Player-only, 24 hotkey slots total -- dense capacity matches the slot count.
         componentManager.RegisterMultiPool<ItemHotkeyBindingComponent>(initialCapacity: 24);
 
@@ -100,5 +104,6 @@ public sealed class InventoryModule : IGameModule
             componentManager);
         context.Toggles.RegisterOwner(ActivatableKind.Item, toggleItemHolderSync);
         context.WindupResolvers.RegisterItemResolver(itemActivationSystem);
+        context.InventoryStackExpansion.RegisterGrowth(new InventoryStackGrowth(componentManager, context.PlayerQuery));
     }
 }

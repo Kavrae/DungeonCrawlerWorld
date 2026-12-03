@@ -18,7 +18,10 @@ public sealed class ToggleTextTests
     [TestMethod]
     public void ASpellThatIsNotAToggle_DescribesItsCostAsWhatUsingItTakes()
     {
-        Assert.AreEqual("To use: Drains 15 mana", CostText.ActivationLine(TestContent.Action(BuiltInActionIds.Fireball), EffectTextNames.None));
+        var line = CostText.ActivationLine(TestContent.Action(BuiltInActionIds.Fireball), EffectTextNames.None);
+
+        Assert.AreEqual("Mana Drain 15", line?.Text);
+        Assert.AreEqual(Engine.Text.TextColorReference.FromName(Game.Content.GameTextColorNames.Mana), line!.Value.StyleAt(0).Color);
         Assert.IsNull(CostText.UpkeepLine(TestContent.Action(BuiltInActionIds.Fireball), EffectTextNames.None));
     }
 
@@ -27,7 +30,7 @@ public sealed class ToggleTextTests
     {
         var action = TestContent.Action(BuiltInActionIds.Fireball) with { ActivationEffects = [new Effect([new ManaDrain(5), new HealthDrain(3)])] };
 
-        Assert.AreEqual("To use: Drains 5 mana; Drains 3 health", CostText.ActivationLine(action, EffectTextNames.None));
+        Assert.AreEqual("Mana Drain 5; Health Drain 3", CostText.ActivationLine(action, EffectTextNames.None)?.Text);
     }
 
     [TestMethod]
@@ -36,7 +39,7 @@ public sealed class ToggleTextTests
         var action = TestContent.Action(BuiltInActionIds.ToxicAura);
 
         Assert.IsNull(CostText.ActivationLine(action, EffectTextNames.None));
-        Assert.AreEqual("While on, every 1s: Drains 1 mana", CostText.UpkeepLine(action, EffectTextNames.None));
+        Assert.AreEqual("Every 1s: Mana Drain 1", CostText.UpkeepLine(action, EffectTextNames.None)?.Text);
     }
 
     [TestMethod]
@@ -44,7 +47,7 @@ public sealed class ToggleTextTests
     {
         var item = TestContent.Item(BuiltInItemIds.ToxicIdol) with { ActivationEffects = [new Effect([new ManaDrain(5)])] };
 
-        Assert.AreEqual("To turn on: Drains 5 mana", CostText.ActivationLine(item, EffectTextNames.None));
+        Assert.AreEqual("On: Mana Drain 5", CostText.ActivationLine(item, EffectTextNames.None)?.Text);
         Assert.IsNull(CostText.UpkeepLine(item, EffectTextNames.None));
     }
 
@@ -63,17 +66,17 @@ public sealed class ToggleTextTests
     {
         var item = TestContent.Item(BuiltInItemIds.ToxicIdol) with { Toggle = new ToggleSpec(new TogglePeriodicEffects([new Effect([new ManaDrain(2)])], IntervalFrames: 30)) };
 
-        Assert.Contains("While on, every 0.5s: Drains 2 mana", ItemHoverSummary.For(item, showCharges: true).Text);
+        Assert.Contains("Every 0.5s: Mana Drain 2", ItemHoverSummary.For(item, showCharges: true).Text);
     }
 
     [TestMethod]
-    public void ItemHoverSummary_KeepsTheSummarysFormatting_AndAddsPlainLines()
+    public void ItemHoverSummary_KeepsTheSummarysFormatting_AndAddsItsCostLines_WithNoTargetShape()
     {
-        var item = TestContent.Item(BuiltInItemIds.HealthPotion) with { Summary = "Heals [b]you[/b]" };
+        var item = TestContent.Item(BuiltInItemIds.HealthPotion) with { Summary = "Heals [b]you[/b]", ActivationEffects = [new Effect([new ManaDrain(2)])] };
 
         var summary = ItemHoverSummary.For(item, showCharges: true);
 
-        Assert.StartsWith("Heals you\nTarget: ", summary.Text);
+        Assert.AreEqual("Heals you\nMana Drain 2", summary.Text);
         Assert.AreEqual(Engine.Text.TextEmphasis.Bold, summary.StyleAt("Heals ".Length).Emphasis);
         Assert.IsTrue(summary.StyleAt(summary.Length - 1).IsPlain);
     }
@@ -81,8 +84,8 @@ public sealed class ToggleTextTests
     [TestMethod]
     public void AToggleHeldAura_IsNotDescribedAsPermanent()
     {
-        var line = EffectFormatting.FormatEntry(TestContent.Item(BuiltInItemIds.ToxicIdol).Effects[0].Entries[0], EffectTextNames.None, DetailsMode.Simple);
+        var line = EffectFormatting.FormatEntry(TestContent.Item(BuiltInItemIds.ToxicIdol).Effects[0].Entries[0], new EffectTextContext(EffectTextNames.None, DetailsMode.Simple));
 
-        Assert.AreEqual("Grants a size 4 Poison aura with strength 16", line);
+        Assert.AreEqual("● Size 4 Poison Aura", line.Text);
     }
 }

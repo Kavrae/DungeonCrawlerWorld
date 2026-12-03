@@ -2,6 +2,7 @@ using Engine.Tags;
 using Engine.Text;
 using FontStashSharp;
 using Game.Effects;
+using Game.Effects.Entries;
 using Engine.Tiles;
 using Game.Modules.Actions;
 using Game.Modules.Auras;
@@ -33,6 +34,16 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
     public const float RowHeight = 18f;
     public const float RowTextGap = 6f;
 
+    /// <summary>How far the lines under an "Each second:" label sit in from it.</summary>
+    public const float GroupIndent = 12f;
+
+    /// <summary>A section divider's line spans the whole row, so its left end lines up with the sprite and the text under it.</summary>
+    private const float DividerWidthFraction = 1f;
+
+    public const string EachSecondLabel = "Each second:";
+
+    public const string ToggleEffectsHeading = "Toggle - While On";
+
     /// <summary>A wrapping text line's height cap: taller than any screen, so a long line grows with its column, which scrolls, rather than stopping at the screen's height (an element's default cap).</summary>
     public const float MaximumTextRowHeight = 10000f;
 
@@ -44,7 +55,6 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
 
     private static readonly TargetSchematicLabel[] SchematicLabels = Enum.GetValues<TargetSchematicLabel>();
 
-    private const string AuraSwatchGlyph = "●";
 
     /// <summary>A row with a picture beside its lines divides its width into this many equal zones: the lines in the first, the picture in the rest (the target schematic) or the last (an aura's reach).</summary>
     private const float TargetingRowZoneCount = 3f;
@@ -139,20 +149,41 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         return row;
     }
 
-    /// <summary>An icon beside one line of body text, as tall as the icon -- the name row's shape without the doubled font (Item Details' gold value).</summary>
-    public void BuildIconTextRow(Window host, string? spriteName, string glyph, Color glyphColor, string text, float width)
+    /// <summary>An icon beside lines of a label and a value, stacked and centred against it, the labels in one column and the values right-aligned in the next -- the name row's shape without the doubled font (Item Details' prices).</summary>
+    public void BuildIconTextRow(Window host, string? spriteName, string glyph, Color glyphColor, IReadOnlyList<(string Label, string Value)> lines, float width)
     {
-        var rowContentHeight = System.Math.Max(IconSize, RowHeight);
+        var linesHeight = lines.Count * RowHeight;
+        var rowContentHeight = System.Math.Max(IconSize, linesHeight);
         var row = CreateRowWindow(host, width, rowContentHeight + host.ContentPadding.Y * 2);
 
         AddIcon(row, spriteName, glyph, glyphColor, rowContentHeight);
 
-        var textX = IconSize + RowTextGap;
-        var availableWidth = width;
+        var labelWidth = 0f;
+        var valueWidth = 0f;
+        foreach (var (label, value) in lines)
+        {
+            labelWidth = System.Math.Max(labelWidth, BodyFont.MeasureString(label).X + LinePadding);
+            valueWidth = System.Math.Max(valueWidth, BodyFont.MeasureString(value).X + LinePadding);
+        }
+
+        var labelX = IconSize + RowTextGap;
+        var valuesRight = labelX + labelWidth + valueWidth;
+        var textTop = MathF.Floor((rowContentHeight - linesHeight) / 2f);
+        for (var index = 0; index < lines.Count; index++)
+        {
+            var y = textTop + index * RowHeight;
+            AddIconRowText(row, lines[index].Label, new Vector2(labelX, y), labelWidth);
+            var lineValueWidth = BodyFont.MeasureString(lines[index].Value).X + LinePadding;
+            AddIconRowText(row, lines[index].Value, new Vector2(MathF.Floor(valuesRight - lineValueWidth), y), lineValueWidth);
+        }
+    }
+
+    private void AddIconRowText(Window row, string text, Vector2 position, float textWidth)
+    {
         var line = elementPoolService.CreateElement<TextWindow>(row, new ElementOptions
         {
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = false },
-            Layout = new ElementLayoutOptions { RelativePosition = new Vector2(textX, (rowContentHeight - RowHeight) / 2f), Size = new Vector2(System.Math.Max(0f, availableWidth - textX), RowHeight), DisplayMode = ElementDisplayMode.Fixed },
+            Layout = new ElementLayoutOptions { RelativePosition = position, Size = new Vector2(textWidth, RowHeight), DisplayMode = ElementDisplayMode.Fixed },
             Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
             Content = new ElementContentOptions { ContentColor = Color.Transparent },
             Text = new TextOptions { Text = text, TextColor = BodyTextColor },
@@ -161,13 +192,12 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         row.AddChild(line);
     }
 
-    /// <summary>"Effects" (or "While on" for a toggle, whose own effects are what it holds while on), then one line per effect entry, or "None".</summary>
-    /// <summary>"Effects" (or "While on" for a toggle), one line per effect entry, each aura grant followed by its aura's section (BuildAuraSection), or "None".</summary>
+    /// <summary>"Effects" (or "Toggle - While On" for a toggle, whose own effects are what it holds while on), one line per effect entry, each aura grant followed by its aura's section (BuildAuraSection), or "None".</summary>
     /// <param name="preview">The definition as the player would use it; null shows its own amounts.</param>
     /// <param name="auraPreviews">An aura's effects at a strength (Game.Views.ActivationPreviews.PreviewAura); null shows them per point of strength, as content gives them.</param>
     /// <remarks>An activation that places its auras draws their reach in its Activation schematic (AurasPlacedBy), so their sections show no reach of their own; a toggle's, or one with no activator, does.</remarks>
     public void BuildEffectsSection(Window host, ActivatableDefinition definition, DetailsMode mode, float width, Func<ItemComparisonStat, LineStyle> lineStyle, ActivatablePreview? preview = null, AuraEffectPreviews? auraPreviews = null) =>
-        BuildEffectsSection(host, definition.Effects, definition.Toggle is null ? "Effects" : "While on", mode, width, lineStyle, preview?.Entries, auraPreviews, showsAuraSections: true, showsAuraReach: !PlacesAurasInActivation(definition));
+        BuildEffectsSection(host, definition.Effects, definition.Toggle is null ? "Effects" : ToggleEffectsHeading, mode, width, lineStyle, preview?.Entries, auraPreviews, showsAuraSections: true, showsAuraReach: !PlacesAurasInActivation(definition), tags: definition.Tags);
 
     /// <summary>Whether definition's Activation schematic draws the auras it grants where they land: it is used, not held, and has an activator to draw.</summary>
     private static bool PlacesAurasInActivation(ActivatableDefinition definition) => definition.Toggle is null && definition.ActivatorOrNone is not null;
@@ -204,7 +234,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
     /// <summary>heading, then one line per entry of effects -- with showsAuraSections, each aura grant followed by its aura's section -- or "None".</summary>
     /// <param name="previews">Each entry's amounts as used; null shows the entries' own.</param>
     /// <param name="showsAuraReach">Whether each aura section draws its own reach; false when the Activation schematic draws it where it lands.</param>
-    public void BuildEffectsSection(Window host, IReadOnlyList<Effect> effects, string heading, DetailsMode mode, float width, Func<ItemComparisonStat, LineStyle> lineStyle, IReadOnlyDictionary<IEffectEntry, EffectAmountPreview>? previews = null, AuraEffectPreviews? auraPreviews = null, bool showsAuraSections = false, bool showsAuraReach = true)
+    public void BuildEffectsSection(Window host, IReadOnlyList<Effect> effects, string heading, DetailsMode mode, float width, Func<ItemComparisonStat, LineStyle> lineStyle, IReadOnlyDictionary<IEffectEntry, EffectAmountPreview>? previews = null, AuraEffectPreviews? auraPreviews = null, bool showsAuraSections = false, bool showsAuraReach = true, GameplayTagSet tags = default)
     {
         BuildDivider(host, width, heading, 0.125f);
 
@@ -213,7 +243,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         {
             foreach (var entry in effect.Entries)
             {
-                foreach (var stat in ItemComparisonStatExtraction.ExtractEntryStats(entry, names, mode, previews))
+                foreach (var stat in ItemComparisonStatExtraction.ExtractEntryStats(entry, names, mode, previews, tags))
                 {
                     BuildStatRow(host, width, stat, lineStyle(stat));
                     anyLine = true;
@@ -233,17 +263,18 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
     }
 
     /// <summary>
-    /// What an aura grant's aura does, under the line that grants it: a heading with its glow, its effects each second at
-    /// the grant's strength, and -- with showsReach -- its reach: its source's station in a diamond of the grant's size,
-    /// shaded by its strength, and its radius. Advanced adds the strength at the source and the edge, the Strength lines
-    /// (AuraDetailsWindow.StrengthLines), the effects at the edge too where they differ, and the aura's description.
+    /// What an aura grant's aura does, under the line that grants it (which names it in its glow colour): in Simple, one
+    /// line per effect at the grant's strength, leaving out a status topped up to a level (the grant line sums it up),
+    /// then the aura's description. Advanced puts "Each second:" over every effect, indented under it, adds the effects
+    /// at the edge too where they differ, and draws the reach (with showsReach: its source's station in a diamond of the
+    /// grant's size, shaded by its strength, and its radius).
     /// </summary>
     /// <remarks>
     /// Strength and size are the grant's as used (grantAmounts). The effects' lines carry no change in parentheses: an
     /// aura's amounts are given per point of strength, so the "change" would only restate it; their tooltips still show
-    /// the breakdown. A glow-only aura (no effects) shows its heading and reach alone.
+    /// the breakdown. A glow-only aura (no effects) shows its reach alone (the grant line above it names it).
     /// </remarks>
-    /// <param name="showsReach">False when the Activation schematic draws the reach where the activation places it.</param>
+    /// <param name="showsReach">False when the Activation schematic draws the reach where the activation places it. Only Advanced draws a reach; Simple, which has no schematics, never does.</param>
     public void BuildAuraSection(Window host, AuraSourceGrant grant, EffectAmountPreview? grantAmounts, DetailsMode mode, float width, AuraEffectPreviews? auraPreviews, bool showsReach = true)
     {
         var used = AuraAsUsed(grant, grantAmounts);
@@ -253,69 +284,58 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         var edgePower = aura.Falloff.ValueAt(power, size, size);
         var effectsDifferAtEdge = mode == DetailsMode.Advanced && aura.Magnitude == AuraMagnitude.Power && edgePower != power && auraPreviews is not null;
 
-        BuildAuraHeading(host, aura, width);
-
-        var lines = new List<(ItemComparisonStat Stat, LineStyle Style)>();
-        void AddPlain(string key, string text) => lines.Add((new ItemComparisonStat(key, text, null, HigherIsBetter: true), new LineStyle(BodyTextColor)));
-
-        if (mode == DetailsMode.Advanced)
-        {
-            AddPlain("aura:strength", edgePower == power ? $"Strength {power} to the edge" : $"Strength {power} at the source, {edgePower} at the edge");
-            foreach (var strengthLine in AuraDetailsWindow.StrengthLines(aura))
-            {
-                AddPlain("aura:strengthRule", strengthLine);
-            }
-        }
+        var lines = new List<(ItemComparisonStat Stat, LineStyle Style, float Indent)>();
 
         if (aura.HasEffects)
         {
-            AddPlain("aura:eachSecond", "Each second:");
-            AddAuraEffectLines(lines, aura, auraPreviews?.Invoke(aura, power), mode, effectsDifferAtEdge ? " at the source" : string.Empty);
+            var effectIndent = 0f;
+            if (mode == DetailsMode.Advanced)
+            {
+                lines.Add((new ItemComparisonStat("aura:eachSecond", EachSecondLabel, null, HigherIsBetter: true), new LineStyle(BodyTextColor), 0f));
+                effectIndent = GroupIndent;
+            }
+
+            AddAuraEffectLines(lines, aura, auraPreviews?.Invoke(aura, power), mode, effectsDifferAtEdge ? " at the source" : string.Empty, showsToppedUpStatuses: mode == DetailsMode.Advanced, effectIndent);
             if (effectsDifferAtEdge)
             {
-                AddAuraEffectLines(lines, aura, auraPreviews!.Invoke(aura, edgePower), DetailsMode.Simple, " at the edge");
+                AddAuraEffectLines(lines, aura, auraPreviews!.Invoke(aura, edgePower), DetailsMode.Simple, " at the edge", showsToppedUpStatuses: true, effectIndent);
             }
         }
 
-        if (showsReach)
+        if (showsReach && mode == DetailsMode.Advanced)
         {
             BuildLinesBesideReach(host, width, lines, used);
         }
         else
         {
-            foreach (var (stat, style) in lines)
+            foreach (var (stat, style, indent) in lines)
             {
-                BuildStatRow(host, width, stat, style);
+                BuildStatRow(host, width, stat, style, indent);
             }
         }
 
-        if (mode == DetailsMode.Advanced && !string.IsNullOrWhiteSpace(aura.Description))
+        if (!string.IsNullOrWhiteSpace(aura.Description))
         {
             BuildWrappingTextLine(host, width, FormattedText.Parse(aura.Description));
         }
     }
 
-    private void AddAuraEffectLines(List<(ItemComparisonStat Stat, LineStyle Style)> lines, AuraDefinition aura, IReadOnlyDictionary<IEffectEntry, EffectAmountPreview>? previews, DetailsMode mode, string suffix)
+    /// <summary>aura's effect lines, each with suffix; without showsToppedUpStatuses (Simple), a status topped up to a level is left out, since the grant line above already sums it up.</summary>
+    private void AddAuraEffectLines(List<(ItemComparisonStat Stat, LineStyle Style, float Indent)> lines, AuraDefinition aura, IReadOnlyDictionary<IEffectEntry, EffectAmountPreview>? previews, DetailsMode mode, string suffix, bool showsToppedUpStatuses, float indent)
     {
-        foreach (var stat in ItemComparisonStatExtraction.ExtractEffectStats(aura.Effects, names, mode, previews))
+        var shownEffects = showsToppedUpStatuses
+            ? aura.Effects
+            : aura.Effects.Select(static effect => new Effect(effect.Entries.Where(static entry => entry is not StatusEffectGrant { Mode: StatusEffectGrantMode.TopUpTo }).ToArray())).ToArray();
+        foreach (var stat in ItemComparisonStatExtraction.ExtractEffectStats(shownEffects, names, mode, previews, aura.Tags))
         {
             var isQualifier = stat.Key.EndsWith($":{EffectFormatting.LockedDuration}", StringComparison.Ordinal);
-            var shown = stat with { DisplayText = isQualifier ? stat.DisplayText : stat.DisplayText + suffix, ChangeText = null };
-            lines.Add((shown, new LineStyle(BodyTextColor)));
+            var shown = stat with { DisplayText = isQualifier ? stat.DisplayText : new FormattedTextBuilder().Append(stat.DisplayText).Append(suffix).Build(), ChangeText = null };
+            lines.Add((shown, new LineStyle(BodyTextColor), indent));
         }
     }
 
-    /// <summary>A row with the aura's glow swatch and "Poison aura".</summary>
-    private void BuildAuraHeading(Window host, AuraDefinition aura, float width)
-    {
-        var row = CreateRowWindow(host, width, RowHeight);
-        row.ContentPadding = Vector2.Zero;
-        AddText(row, Vector2.Zero, RowHeight, AuraSwatchGlyph, aura.GlowColor);
-        AddText(row, new Vector2(RowHeight, 0), width - RowHeight, $"{aura.Name} aura", GameWindowPalette.HeaderTextColor);
-    }
-
     /// <summary>lines in a column on the left, and the aura's reach to their right: its source's station in a diamond of its size, shaded by its strength, with its radius.</summary>
-    private void BuildLinesBesideReach(Window host, float width, IReadOnlyList<(ItemComparisonStat Stat, LineStyle Style)> lines, TargetSchematicAura aura)
+    private void BuildLinesBesideReach(Window host, float width, IReadOnlyList<(ItemComparisonStat Stat, LineStyle Style, float Indent)> lines, TargetSchematicAura aura)
     {
         var radius = ItemComparisonStatExtraction.AuraRadiusStat(aura);
         var radiusStyle = LineStyle.Of(radius);
@@ -328,7 +348,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         var textTop = MathF.Floor((rowHeight - lines.Count * RowHeight) / 2f);
         for (var index = 0; index < lines.Count; index++)
         {
-            AddStatLine(row, new Vector2(0, textTop + index * RowHeight), textWidth, lines[index].Stat, lines[index].Style);
+            AddStatLine(row, new Vector2(lines[index].Indent, textTop + index * RowHeight), System.Math.Max(0f, textWidth - lines[index].Indent), lines[index].Stat, lines[index].Style);
         }
 
         var origin = new Vector2(MathF.Floor(width - schematic.Size.X), MathF.Floor((rowHeight - schematic.Size.Y) / 2f));
@@ -363,14 +383,15 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         }
     }
 
-    private void BuildStatRow(Window host, float width, ItemComparisonStat stat, LineStyle style)
+    private void BuildStatRow(Window host, float width, ItemComparisonStat stat, LineStyle style, float indent = 0f)
     {
         var row = CreateRowWindow(host, width, RowHeight);
         row.ContentPadding = Vector2.Zero;
-        AddStatLine(row, Vector2.Zero, width, stat, style);
+        AddStatLine(row, new Vector2(indent, 0f), System.Math.Max(0f, width - indent), stat, style);
     }
 
     /// <summary>"Cost" and one line per cost entry (ItemComparisonStatExtraction.ExtractCostStats), coloured by lineStyle against what it is compared with -- nothing at all when using it costs nothing.</summary>
+    /// <remarks>A toggle's lines sit under two labels, "To turn on:" and "Each second:" (the upkeep, its lines indented under it), which carry the timing so no line has to.</remarks>
     public void BuildCostSection(Window host, ActivatableDefinition definition, float width, Func<ItemComparisonStat, LineStyle> lineStyle, ActivatablePreview? preview = null)
     {
         var stats = ItemComparisonStatExtraction.ExtractCostStats(definition, names, preview);
@@ -380,9 +401,36 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         }
 
         BuildDivider(host, width, "Cost", 0.125f);
+        if (definition.Toggle is not { } toggle)
+        {
+            foreach (var stat in stats)
+            {
+                BuildStatRow(host, width, stat, lineStyle(stat));
+            }
+
+            return;
+        }
+
+        BuildCostGroup(host, width, CostText.TurnOnLabel, stats.Where(static stat => !ItemComparisonStatExtraction.IsUpkeep(stat)), lineStyle);
+        if (toggle.Periodic is { } periodic)
+        {
+            BuildCostGroup(host, width, CostText.UpkeepLabel(periodic.IntervalFrames), stats.Where(ItemComparisonStatExtraction.IsUpkeep), lineStyle, GroupIndent);
+        }
+    }
+
+    /// <summary>label in the dimmed label colour, then stats under it, indent in from it -- nothing when there are none.</summary>
+    private void BuildCostGroup(Window host, float width, string label, IEnumerable<ItemComparisonStat> stats, Func<ItemComparisonStat, LineStyle> lineStyle, float indent = 0f)
+    {
+        var labelShown = false;
         foreach (var stat in stats)
         {
-            BuildStatRow(host, width, stat, lineStyle(stat));
+            if (!labelShown)
+            {
+                BuildStatRow(host, width, new ItemComparisonStat($"cost:label:{label}", label, null, HigherIsBetter: true), new LineStyle(WindowPalette.DimmedLabelTextColor));
+                labelShown = true;
+            }
+
+            BuildStatRow(host, width, stat, lineStyle(stat), indent);
         }
     }
 
@@ -392,21 +440,35 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
     /// stat (ItemComparisonStatExtraction.ExtractTargetingStats) placed at its slot as a stat line, styled by lineStyle like
     /// any other line. Everything is sized up front, before the row is created.
     /// </summary>
+    /// <param name="definition">What holds activator: its body-part line (BodyPartText) follows the activator's lines.</param>
     /// <param name="preview">The activation as the player would use it: the schematic and its labels show its targeting (a scroll's scaled by Intelligence). Null shows the activator's own.</param>
-    /// <param name="mode">Which lines show, and whether a label carries its change; the schematic shows in both.</param>
-    /// <param name="isToggle">A toggle's reach is its aura's (BuildAuraSection), so it gets no schematic; with no lines to show either, no section at all.</param>
+    /// <param name="mode">Which lines show, and whether a label carries its change. Only Advanced draws the schematic; Simple lists its range and size as lines ahead of the others, and shows no section when it has no lines.</param>
+    /// <param name="isToggle">A toggle's reach is its aura's (BuildAuraSection), so it gets no schematic; a toggle item's lines end with where each mode puts it (ToggleText.ItemPlacement), and with no lines to show, no section at all.</param>
     /// <param name="auras">The auras the activation places where it lands (AurasPlacedBy), drawn there in the schematic with the first one's radius.</param>
-    public void BuildActivationSection(Window host, IActionActivator activator, DetailsMode mode, float width, Func<ItemComparisonStat, LineStyle> lineStyle, ActivatablePreview? preview = null, bool isToggle = false, IReadOnlyList<TargetSchematicAura>? auras = null)
+    public void BuildActivationSection(Window host, ActivatableDefinition definition, IActionActivator activator, DetailsMode mode, float width, Func<ItemComparisonStat, LineStyle> lineStyle, ActivatablePreview? preview = null, bool isToggle = false, IReadOnlyList<TargetSchematicAura>? auras = null)
     {
-        var stats = ItemComparisonStatExtraction.ExtractActivatorStats(activator, preview, mode, names);
-        if (isToggle)
+        var stats = new List<ItemComparisonStat>();
+        if (mode == DetailsMode.Simple && !isToggle)
         {
-            if (stats.Count > 0)
+            stats.AddRange(ItemComparisonStatExtraction.ExtractTargetingStats(activator, preview, mode, names));
+        }
+
+        stats.AddRange(ItemComparisonStatExtraction.ExtractActivatorStats(activator, preview, mode, names));
+        stats.AddRange(BodyPartText.StatsOf(definition));
+        if (isToggle || mode == DetailsMode.Simple)
+        {
+            var showsItemPlacement = ToggleText.IsToggleItem(definition);
+            if (stats.Count > 0 || showsItemPlacement)
             {
                 BuildDivider(host, width, "Activation", 0.125f);
                 foreach (var stat in stats)
                 {
                     BuildStatRow(host, width, stat, lineStyle(stat));
+                }
+
+                if (showsItemPlacement)
+                {
+                    BuildFixedTextLine(host, width, ToggleText.ItemPlacement, BodyTextColor);
                 }
             }
 
@@ -577,7 +639,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         return line;
     }
 
-    /// <summary>Section-opening divider -- a single TextDivider row, always 95% width, in GameWindowPalette.HeaderTextColor. Plain (mirroring InspectionWindowContent.BuildSpacer) when label/textPosition are left at their defaults; labeled, with the line broken at textPosition, when a section has its own label.</summary>
+    /// <summary>Section-opening divider -- a single TextDivider row, its line the row's whole width so it starts where the sprite and every line start, in GameWindowPalette.HeaderTextColor. Plain (mirroring InspectionWindowContent.BuildSpacer) when label/textPosition are left at their defaults; labeled, with the line broken at textPosition, when a section has its own label.</summary>
     public void BuildDivider(Window host, float width, string label = "", float textPosition = 0f)
     {
         var divider = elementPoolService.CreateElement<TextDivider>(host, new ElementOptions
@@ -588,7 +650,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
             Content = new ElementContentOptions { ContentColor = Color.Transparent },
         });
         host.AddChild(divider);
-        divider.Configure(label, GameWindowPalette.HeaderTextColor, 0.95f, textPosition);
+        divider.Configure(label, GameWindowPalette.HeaderTextColor, DividerWidthFraction, textPosition);
     }
 
     /// <summary>tags' display names, comma-separated.</summary>

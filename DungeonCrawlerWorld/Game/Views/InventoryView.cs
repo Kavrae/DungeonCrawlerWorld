@@ -11,6 +11,7 @@ public sealed class InventoryView(ComponentManager componentManager, ItemCatalog
 {
     private readonly MultiComponentPool<InventoryItemStackComponent> _stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
     private readonly PackedComponentPool<InventoryDisabledComponent> _disabled = componentManager.GetPackedPool<InventoryDisabledComponent>();
+    private readonly PackedComponentPool<InventoryStackCapacityBonusComponent> _capacityBonuses = componentManager.GetPackedPool<InventoryStackCapacityBonusComponent>();
 
     /// <summary>entityId's stack stackInstanceId, if it holds one.</summary>
     public bool TryGetStack(int entityId, uint stackInstanceId, out InventoryItemStackComponent stack) =>
@@ -29,6 +30,9 @@ public sealed class InventoryView(ComponentManager componentManager, ItemCatalog
 
     /// <summary>How many stacks entityId holds.</summary>
     public int CountStacks(int entityId) => _stacks.CountForEntity(entityId);
+
+    /// <inheritdoc cref="InventoryCapacity.StackCapacityOf"/>
+    public int StackCapacityOf(int entityId) => InventoryCapacity.StackCapacityOf(_capacityBonuses, entityId);
 
     /// <summary>Changes whenever any of entityId's stacks is added, updated or removed.</summary>
     public uint GetVersion(int entityId) => _stacks.GetEntityVersion(entityId);

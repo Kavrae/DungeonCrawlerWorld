@@ -35,6 +35,9 @@ public interface IContentInspectorSource
     /// <summary>What to ask before field of schema changes which family member it holds (an item's activator); null to change it at once.</summary>
     string? TypeChangeConfirmation(ContentSchema schema, ContentField field) => null;
 
+    /// <summary>The fields a member newly chosen for field of schema starts with, ahead of any kept from the member it replaces (a potion's thrown targeting); null for none.</summary>
+    JsonObject? MemberStart(ContentSchema schema, ContentField field, string memberName) => null;
+
     /// <summary>The records of tableName a disabled record recordId may be replaced by -- every record of it but itself, unless the source narrows it (published and enabled only).</summary>
     IReadOnlyList<ContentReferenceChoice> ReplacementChoices(string tableName, Guid recordId) =>
         [.. ReferenceChoices(tableName).Where(choice => choice.Id != recordId)];
@@ -529,7 +532,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
                 return;
             }
 
-            Request(new ContentInspectorEdit($"Make {ContentFieldLabels.LabelOf(field)} {chosenName}", record => record.ChangeType(objectPath, schema, field.Key, chosenName, oldSchema, codec.Schema), null, ChangesShape: true) { Confirmation = confirmation, FieldPath = path.Text });
+            Request(new ContentInspectorEdit($"Make {ContentFieldLabels.LabelOf(field)} {chosenName}", record => record.ChangeType(objectPath, schema, field.Key, chosenName, oldSchema, codec.Schema, source.MemberStart(schema, field, chosenName)), null, ChangesShape: true) { Confirmation = confirmation, FieldPath = path.Text });
         };
 
         if (value is { } memberJson && oldSchema is not null && !_collapsed.Contains(path.Text))

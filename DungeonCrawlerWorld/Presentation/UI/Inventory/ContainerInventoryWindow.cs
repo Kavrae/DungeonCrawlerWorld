@@ -16,11 +16,11 @@ namespace Presentation.UI.Inventory;
 /// <remarks>
 /// Every position and size is explicit -- fixed offsets and a fixed column count -- never ambient ContentSize
 /// propagation or auto-tiling, which jumble a window built by hand this way.
-/// The window is exactly as wide as its grid's columns, unless it has a FixedWindowWidth. The grid shows one row more than its cells fill (a full grid
-/// always has an empty row to drop into), from MinimumGridRows to MaximumGridRows; it gains the row the moment its last
+/// The window is exactly as wide as its grid's columns, unless it has a FixedWindowWidth. While the inventory has room for another stack (StackCapacity) the grid shows one row more than its cells fill (a full grid
+/// always has an empty row to drop into), and once it is full no more than its cells fill, from MinimumGridRows to MaximumGridRows; it gains the row the moment its last
 /// one fills and loses it once a row and one more cell have emptied, so the two mirror each other. Past
-/// MaximumGridRows it scrolls, and widens by the scrollbar so no column is lost. Rows follow the cells shown -- identical
-/// stacks share a cell -- while the header counts stacks, which is what an inventory's capacity limits. The player can't
+/// MaximumGridRows it scrolls, its empty row the last one scrolled to (InventoryGridContent.ShowsTrailingEmptyRow), and widens by the scrollbar so no column is lost; until then it shows no scrollbar, so cells laid out before the grid has its rows never take a column away. Each stack is a cell of its own (never a Merged Stack, so
+/// the cells always match the header's stack count, which is what an inventory's capacity limits). The player can't
 /// resize it; the subclass says what the summary reads and how the grid is shaped.
 /// </remarks>
 public abstract class ContainerInventoryWindow(
@@ -149,8 +149,12 @@ public abstract class ContainerInventoryWindow(
     private void FitGridToCells()
     {
         var cellCount = _gridContent.VisibleItemCount;
-        var rows = System.Math.Clamp(cellCount / GridColumns + 1, MinimumGridRows, MaximumGridRows);
-        var scrolls = cellCount > MaximumGridRows * GridColumns;
+        var rowsFilled = (cellCount + GridColumns - 1) / GridColumns;
+        var hasRoomForAnotherStack = HasRoomForAnotherStack();
+        var rowsWanted = hasRoomForAnotherStack ? cellCount / GridColumns + 1 : rowsFilled;
+        var rows = System.Math.Clamp(rowsWanted, MinimumGridRows, MaximumGridRows);
+        var scrolls = rowsWanted > MaximumGridRows;
+        _gridContent.ShowsTrailingEmptyRow = scrolls && hasRoomForAnotherStack;
         if (rows == _gridRows && scrolls == _gridScrolls && GridColumns == _gridColumns)
         {
             return;
@@ -159,10 +163,15 @@ public abstract class ContainerInventoryWindow(
         _gridColumns = GridColumns;
         _gridRows = rows;
         _gridScrolls = scrolls;
+        _gridWindow.ScrollbarVisibility = scrolls ? ScrollbarVisibility.Auto : ScrollbarVisibility.Hidden;
         SetWindowSize();
         _gridWindow.SetBounds(new Vector2(0, GridTop), new Vector2(GridWidth, rows * RowHeight));
         _gridHeader.SetBounds(new Vector2(0, _summaryHeight + Padding), new Vector2(GridWidth, TextLineHeight));
     }
+
+    /// <summary>Whether the inventory can take one more stack: always without a StackCapacity (a shop), else while it holds fewer.</summary>
+    private bool HasRoomForAnotherStack() =>
+        StackCapacity is not { } capacity || inventoryServices.InventoryView.CountStacks(EntityId) < capacity;
 
     /// <summary>The content area holds the summary, header and grid at their current size; ContentInset adds the chrome and the footer.</summary>
     private void SetWindowSize()
@@ -237,7 +246,7 @@ public abstract class ContainerInventoryWindow(
         {
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
             Layout = new ElementLayoutOptions { RelativePosition = new Vector2(0, GridTop), Size = new Vector2(GridWidth, _gridRows * RowHeight), DisplayMode = ElementDisplayMode.Fixed },
-            Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserScrollVertical = true, CanUserFocus = false },
+            Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserScrollVertical = true, ScrollbarVisibility = ScrollbarVisibility.Hidden, CanUserFocus = false },
             Content = new ElementContentOptions { ContentColor = WindowPalette.PanelContentColor },
         });
 
@@ -246,6 +255,7 @@ public abstract class ContainerInventoryWindow(
 
         // Activate is player-inventory-only (InventoryGridContent.CanActivate), so it is never reached here.
         _gridContent = new InventoryGridContent(world, inventoryServices, ElementPoolService, contextMenuController, EntityId, filterTag: GameplayTag.None, () => EntityId, mapViewState, _onItemSelected, static (_, _) => { }, static _ => { }, viewSetting: GridViewSetting);
+        _gridContent.GroupDivergedStacks = false;
         _gridWindow.SetContent(_gridContent);
         AddChild(_gridWindow);
     }

@@ -1,47 +1,50 @@
+using Engine.Tags;
+using Engine.Text;
 using Game;
+using Game.Content;
 using Game.Effects;
 using Game.Effects.Entries;
 using Game.Modules.Actions.Effects;
 using Game.Modules.Auras;
-using Game.Modules.Health;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatusEffects;
 
 namespace Presentation.UI;
 
-/// <summary>One readable line per IEffectEntry: the one place an effect entry becomes text a player reads.</summary>
+/// <summary>One short line per IEffectEntry: the one place an effect entry becomes text a player reads.</summary>
 /// <remarks>
 /// Every built-in entry has a case; the type name is only a fallback for one that doesn't, and
-/// EffectFormattingTests fails while any built-in content reaches it. Every line is a plain sentence, its duration last
-/// ("Poison immunity for 5m"). Simple mode says what the entry does and its amounts; Advanced adds the body part it
-/// lands on, and AdvancedQualifiers gives the lines Item Details shows under it ("Locked Duration").
-/// ChainedEffect is the only recursive case: its trigger chance and every nested entry, on the one line every entry gets.
+/// EffectFormattingTests fails while any built-in content reaches it. A line says what the entry does in as few words
+/// as it can ("12-16 damage", "+5 Burning (10s)"): its keyword bold in its colour (EffectKeywords), the rest plain, a
+/// duration last in brackets. Both modes word a line the same; AdvancedQualifiers gives the lines Item Details shows
+/// under it in advanced mode ("Locked Duration"). ChainedEffect is the only recursive case: its trigger chance and every
+/// nested entry, on the one line every entry gets.
 /// </remarks>
 public static class EffectFormatting
 {
-    /// <param name="previews">Each entry's amounts as used (Game.Views.ActivationPreviews), shown in place of the entry's own; null, or an entry it doesn't hold, shows the entry's own amounts.</param>
-    public static string FormatEntry(IEffectEntry entry, EffectTextNames names, DetailsMode mode, IReadOnlyDictionary<IEffectEntry, EffectAmountPreview>? previews = null)
+    public static FormattedText FormatEntry(IEffectEntry entry, in EffectTextContext context)
     {
-        var amounts = new Amounts(previews?.GetValueOrDefault(entry));
+        var amounts = new Amounts(context.Previews?.GetValueOrDefault(entry));
+        var names = context.Names;
         return entry switch
         {
-            DirectDamage damage => FormatDirectDamage(damage, mode, amounts),
-            DirectHeal heal => FormatDirectHeal(heal, mode, amounts),
-            DirectManaRestore mana => $"Restores {amounts.Of(EffectAmount.ManaRestoredFraction, mana.Fraction):P0} of max mana",
-            ManaDrain drain => $"Drains {FormatAmount(amounts.Of(EffectAmount.ResourceDrained, drain.Amount))} mana",
-            HealthDrain drain => $"Drains {FormatAmount(amounts.Of(EffectAmount.ResourceDrained, drain.Amount))} health",
-            StatusEffectGrant status => FormatStatusEffectGrant(status, names, mode, amounts),
-            StatusEffectImmunityGrant immunity => WithDuration($"{StatusEffectTypeFacts.DisplayNameOf(immunity.Type)} immunity", amounts.Whole(EffectAmount.Duration, immunity.DurationFrames)),
-            StatusEffectRemoval removal => $"Cures {StatusEffectTypeFacts.DisplayNameOf(removal.Type)}",
+            DirectDamage damage => FormatDirectDamage(damage, names, context.Tags, amounts),
+            DirectHeal heal => FormatDirectHeal(heal, amounts),
+            DirectManaRestore mana => Line($"{amounts.Of(EffectAmount.ManaRestoredFraction, mana.Fraction):P0} ", "Mana", GameTextColorNames.Mana),
+            ManaDrain drain => Line("", "Mana", GameTextColorNames.Mana, $" Drain {FormatAmount(amounts.Of(EffectAmount.ResourceDrained, drain.Amount))}"),
+            HealthDrain drain => Line("", "Health", GameTextColorNames.Health, $" Drain {FormatAmount(amounts.Of(EffectAmount.ResourceDrained, drain.Amount))}"),
+            StatusEffectGrant status => FormatStatusEffectGrant(status, names, amounts),
+            StatusEffectImmunityGrant immunity => Line("", StatusEffectTypeFacts.DisplayNameOf(immunity.Type), EffectKeywords.StatusColorOf(immunity.Type), $" Immunity{DurationSuffix(amounts.Whole(EffectAmount.Duration, immunity.DurationFrames))}"),
+            StatusEffectRemoval removal => Line("Cures ", StatusEffectTypeFacts.DisplayNameOf(removal.Type), EffectKeywords.StatusColorOf(removal.Type)),
             ActivationDisableGrant disable => FormatActivationDisableGrant(disable, names, amounts),
-            TerrainChange terrainChange => $"Turns the ground to {names.TerrainNameOf(terrainChange.TerrainKey)}",
-            DodgeActivation => "Dodges most attacks with a step",
+            TerrainChange terrainChange => Line("Ground becomes ", names.TerrainNameOf(terrainChange.TerrainKey), names.TerrainColorOf(terrainChange.TerrainKey)),
+            DodgeActivation => Line("", "Dodge", null, " one tile"),
             StatModifierGrant modifier when IsDamageReduction(modifier) => FormatDamageReduction(modifier, names, amounts),
             StatModifierGrant modifier => FormatStatModifierGrant(modifier, names, amounts),
             AuraSourceGrant aura => FormatAuraSourceGrant(aura, amounts),
-            HotkeyExpansionGrant expansion => $"Unlocks {expansion.Slots} additional hotkey slot{(expansion.Slots == 1 ? "" : "s")}",
-            SpellGrant spell => $"Teaches {spell.Spell.Name}",
-            ChainedEffect chained => FormatChainedEffect(chained, names, mode, previews, amounts),
+            HotkeyExpansionGrant expansion => Line($"+{expansion.Slots} ", expansion.Slots == 1 ? "hotkey slot" : "hotkey slots", null),
+            SpellGrant spell => Line("Teaches ", spell.Spell.Name, EffectKeywords.DamageColorOf(spell.Spell.Tags)),
+            ChainedEffect chained => FormatChainedEffect(chained, context, amounts),
             _ => entry.GetType().Name,
         };
     }
@@ -53,6 +56,10 @@ public static class EffectFormatting
 
         public int? Whole(EffectAmount amount, int? own) => own is { } value ? (int)MathF.Round(Of(amount, (float)value)) : null;
     }
+
+    /// <summary>before, then keyword bold in the colour colorName names (bold alone when null), then after.</summary>
+    private static FormattedText Line(string before, string keyword, string? colorName, string after = "") =>
+        new FormattedTextBuilder().Append(before).Append(keyword, EffectKeywords.Style(colorName)).Append(after).Build();
 
     /// <summary>A health or mana amount: whole numbers as they are, anything else to one decimal place.</summary>
     private static string FormatAmount(float amount) => $"{amount:0.#}";
@@ -89,81 +96,73 @@ public static class EffectFormatting
         return minutes < 60 ? $"{minutes}m" : $"{(int)System.Math.Ceiling(minutes / 60f)}h";
     }
 
-    private static string FormatDirectDamage(DirectDamage damage, DetailsMode mode, Amounts amounts)
+    /// <summary>" (10s)" for a duration, nothing without one -- a grant with none lasts while what holds it does, which its section already says.</summary>
+    private static string DurationSuffix(int? durationFrames) => durationFrames is { } frames ? $" ({FormatDuration(frames)})" : string.Empty;
+
+    /// <summary>"12-16 fire damage", "10% max health damage" or both: the damage's type (EffectKeywords.DamageTypeOf over tags) in its colour, none for physical, then "damage".</summary>
+    private static FormattedText FormatDirectDamage(DirectDamage damage, EffectTextNames names, GameplayTagSet tags, Amounts amounts)
     {
         var minimum = FormatAmount(amounts.Of(EffectAmount.DamageMinimum, damage.MinFlatDamage));
         var maximum = FormatAmount(amounts.Of(EffectAmount.DamageMaximum, damage.MaxFlatDamage));
         var flat = minimum == maximum ? minimum : $"{minimum}-{maximum}";
         var percentage = amounts.Of(EffectAmount.DamagePercentOfMaximumHealth, damage.PercentageDamage);
-        var text = (damage.MaxFlatDamage, damage.PercentageDamage) switch
+        var amount = (damage.MaxFlatDamage, damage.PercentageDamage) switch
         {
-            (0, > 0f) => $"Deals {percentage:P0} of max health as damage",
-            (_, > 0f) => $"Deals {flat} damage + {percentage:P0} of max health",
-            _ => $"Deals {flat} damage",
+            (0, > 0f) => $"{percentage:P0} max health ",
+            (_, > 0f) => $"{flat} + {percentage:P0} max health ",
+            _ => $"{flat} ",
         };
 
-        return mode == DetailsMode.Advanced ? $"{text} {BodyPartText(damage.BodyPart, damage.BodyPartTargetMode)}" : text;
+        var type = EffectKeywords.DamageTypeOf(tags);
+        if (type.IsNone)
+        {
+            return Line(amount, "damage", null);
+        }
+
+        return new FormattedTextBuilder()
+            .Append(amount)
+            .Append(names.DisplayNameOf(type).ToLowerInvariant(), EffectKeywords.Style(EffectKeywords.DamageTypeColorOf(type)))
+            .Append(" ")
+            .Append("damage", EffectKeywords.Style((string?)null))
+            .Build();
     }
 
-    /// <summary>"Heals 16 health", "Heals 50% of max health" or both -- the flat part as used includes the user's ability-score bonus, so a percentage heal can gain one.</summary>
-    private static string FormatDirectHeal(DirectHeal heal, DetailsMode mode, Amounts amounts)
+    /// <summary>"16 Heal", "20% Heal" or "16 + 20% Heal" -- the flat part as used includes the user's ability-score bonus, so a percentage heal can gain one.</summary>
+    private static FormattedText FormatDirectHeal(DirectHeal heal, Amounts amounts)
     {
         var flat = amounts.Of(EffectAmount.HealFlat, heal.FlatAmount);
         var percentage = amounts.Of(EffectAmount.HealPercentOfMaximumHealth, heal.PercentOfMaxHealth);
-        var text = (flat > 0, percentage > 0) switch
+        var amount = (flat > 0, percentage > 0) switch
         {
-            (true, true) => $"Heals {FormatAmount(flat)} + {percentage:P0} of max health",
-            (true, false) => $"Heals {FormatAmount(flat)} health",
-            _ => $"Heals {percentage:P0} of max health",
+            (true, true) => $"{FormatAmount(flat)} + {percentage:P0} ",
+            (true, false) => $"{FormatAmount(flat)} ",
+            _ => $"{percentage:P0} ",
         };
 
-        return mode == DetailsMode.Advanced ? $"{text} {BodyPartText(heal.BodyPart, heal.BodyPartTargetMode)}" : text;
+        return Line(amount, "Heal", GameTextColorNames.Health);
     }
 
-    /// <summary>Where damage or healing lands: the part an entry names, otherwise its mode's rule.</summary>
-    private static string BodyPartText(BodyPartTargeting bodyPart, BodyPartTargetMode targetMode) =>
-        BodyPartTargetingText(bodyPart, "to") ?? targetMode switch
-        {
-            BodyPartTargetMode.SingleTarget => "to a random body part",
-            BodyPartTargetMode.LowestPercentage => "to the most hurt body part",
-            _ => "split across every body part",
-        };
-
-    /// <summary>Where an entry that names a body part lands, after preposition ("to" an amount, "on" what is held), or null when it names none.</summary>
-    private static string? BodyPartTargetingText(BodyPartTargeting bodyPart, string preposition) => bodyPart.Kind switch
+    /// <summary>"+5 Burning (10s)"; a TopUpTo "+5 Poison (max 5)", its duration after the cap ("(max 5, 10s)").</summary>
+    private static FormattedText FormatStatusEffectGrant(StatusEffectGrant status, EffectTextNames names, Amounts amounts)
     {
-        BodyPartTargetingKind.GroundContact => $"{preposition} the body part touching the ground",
-        BodyPartTargetingKind.Random => $"{preposition} a random body part",
-        BodyPartTargetingKind.Type => $"{preposition} the {bodyPart.PartType.ToString().ToLowerInvariant()}",
-        _ => null,
-    };
-
-    private static string FormatStatusEffectGrant(StatusEffectGrant status, EffectTextNames names, DetailsMode mode, Amounts amounts)
-    {
-        var effectName = StatusEffectTypeFacts.DisplayNameOf(status.Type);
         var stackCount = amounts.Whole(EffectAmount.Stacks, status.StackCount) ?? status.StackCount;
-        var stacks = $"{stackCount} stack{(stackCount == 1 ? "" : "s")}";
-        var text = status.Mode == StatusEffectGrantMode.TopUpTo
-            ? $"Tops {effectName} up to {stacks}"
-            : $"Applies {stacks} of {effectName}";
-
-        if (mode == DetailsMode.Advanced && BodyPartTargetingText(status.BodyPart, "on") is { } bodyPartText)
+        string? duration = null;
+        if (amounts.Whole(EffectAmount.Duration, status.DurationTicks) is { } durationTicks)
         {
-            text = $"{text} {bodyPartText}";
+            duration = names.FramesPerDurationTickOf(status.Type) is { } framesPerTick
+                ? FormatDuration(durationTicks * framesPerTick)
+                : $"{durationTicks} ticks";
         }
 
-        if (amounts.Whole(EffectAmount.Duration, status.DurationTicks) is not { } durationTicks)
-        {
-            return text;
-        }
+        var bracketed = status.Mode == StatusEffectGrantMode.TopUpTo
+            ? $"max {stackCount}{(duration is null ? "" : $", {duration}")}"
+            : duration;
 
-        return names.FramesPerDurationTickOf(status.Type) is { } framesPerTick
-            ? WithDuration(text, durationTicks * framesPerTick)
-            : $"{text} for {durationTicks} ticks";
+        return Line($"+{stackCount} ", StatusEffectTypeFacts.DisplayNameOf(status.Type), EffectKeywords.StatusColorOf(status.Type), bracketed is null ? "" : $" ({bracketed})");
     }
 
-    /// <summary>"Prevents spells for 2s": every tag the query names, by its plural, joined with "and"; the tags it excludes after "except".</summary>
-    private static string FormatActivationDisableGrant(ActivationDisableGrant disable, EffectTextNames names, Amounts amounts)
+    /// <summary>"No spells (2s)": every tag the query names, by its plural, joined with "and"; the tags it excludes after "except".</summary>
+    private static FormattedText FormatActivationDisableGrant(ActivationDisableGrant disable, EffectTextNames names, Amounts amounts)
     {
         var prevented = new List<string>();
         foreach (var tag in disable.Query.RequireAll)
@@ -176,7 +175,7 @@ public static class EffectFormatting
             prevented.Add(names.PluralDisplayNameOf(tag).ToLowerInvariant());
         }
 
-        var text = $"Prevents {JoinWithAnd(prevented)}";
+        var after = string.Empty;
         if (!disable.Query.Exclude.IsEmpty)
         {
             var excluded = new List<string>();
@@ -185,10 +184,10 @@ public static class EffectFormatting
                 excluded.Add(names.PluralDisplayNameOf(tag).ToLowerInvariant());
             }
 
-            text += $" except {JoinWithAnd(excluded)}";
+            after = $" except {JoinWithAnd(excluded)}";
         }
 
-        return WithDuration(text, amounts.Whole(EffectAmount.Duration, disable.DurationFrames));
+        return Line("No ", JoinWithAnd(prevented), null, after + DurationSuffix(amounts.Whole(EffectAmount.Duration, disable.DurationFrames)));
     }
 
     private static string JoinWithAnd(IReadOnlyList<string> parts) => parts.Count switch
@@ -198,57 +197,77 @@ public static class EffectFormatting
         _ => $"{string.Join(", ", parts.Take(parts.Count - 1))} and {parts[^1]}",
     };
 
-    /// <summary>A Multiplicative, negative IncomingDamage modifier: "50% Fire Damage Reduction" rather than the generic "-50% Fire Damage Taken".</summary>
+    /// <summary>A Multiplicative, negative IncomingDamage modifier: "50% Fire Resist" rather than the generic "-50% Fire damage taken".</summary>
     private static bool IsDamageReduction(StatModifierGrant modifier) =>
-        modifier.Target == StatModifierTarget.IncomingDamage && modifier.Operation == StatModifierOperation.Multiplicative && modifier.Magnitude < 0;
+        IsDamageReduction(modifier.Target, modifier.Operation, modifier.Magnitude);
 
-    /// <summary>"50% Fire Damage Reduction for 10m": ConditionTag named when present -- an unscoped reduction applies to every damage source, so naming one would mislead.</summary>
-    private static string FormatDamageReduction(StatModifierGrant modifier, EffectTextNames names, Amounts amounts)
+    private static bool IsDamageReduction(StatModifierTarget target, StatModifierOperation operation, float magnitude) =>
+        target == StatModifierTarget.IncomingDamage && operation == StatModifierOperation.Multiplicative && magnitude < 0;
+
+    /// <summary>"50% Fire Resist (10m)", the type in its colour; an unscoped reduction applies to every damage source, so it names none: "50% Resist".</summary>
+    private static FormattedText FormatDamageReduction(StatModifierGrant modifier, EffectTextNames names, Amounts amounts) =>
+        FormatModifier(modifier.Target, modifier.Operation, modifier.Magnitude, modifier.ConditionTag, names, DurationSuffix(amounts.Whole(EffectAmount.Duration, modifier.DurationFrames)));
+
+    /// <summary>"+50% damage (10s)", "x4 Caution (2s)": the amount (EffectAmountModifierText.FormatAmount), the condition tag before what it changes, then its duration, or "(permanent)".</summary>
+    private static FormattedText FormatStatModifierGrant(StatModifierGrant modifier, EffectTextNames names, Amounts amounts)
     {
-        var tagPrefix = modifier.ConditionTag.IsNone ? string.Empty : $"{names.DisplayNameOf(modifier.ConditionTag)} ";
-        return WithDuration($"{-modifier.Magnitude:P0} {tagPrefix}Damage Reduction", amounts.Whole(EffectAmount.Duration, modifier.DurationFrames));
+        var duration = modifier.DurationFrames is null ? " (permanent)" : DurationSuffix(amounts.Whole(EffectAmount.Duration, modifier.DurationFrames));
+        return FormatModifier(modifier.Target, modifier.Operation, modifier.Magnitude, modifier.ConditionTag, names, duration);
     }
 
-    /// <summary>"x2 Fire Damage Dealt for 2m": the amount (EffectAmountModifierText.FormatAmount), the condition tag before what it changes, then its duration.</summary>
-    private static string FormatStatModifierGrant(StatModifierGrant modifier, EffectTextNames names, Amounts amounts)
+    /// <summary>A modifier as every view words it, wherever it is granted or held, followed by after: "+50% damage", "x4 Caution", "50% Fire Resist" -- the keyword (what it changes, with its condition tag) bold in its colour.</summary>
+    public static FormattedText FormatModifier(StatModifierTarget target, StatModifierOperation operation, float magnitude, GameplayTag conditionTag, EffectTextNames names, string after = "")
     {
-        var subject = EffectAmountModifierText.NameOf(modifier.Target);
-        if (!modifier.ConditionTag.IsNone)
+        if (IsDamageReduction(target, operation, magnitude))
         {
-            subject = $"{names.DisplayNameOf(modifier.ConditionTag)} {subject}";
+            var reduction = $"{-magnitude:P0} ";
+            return conditionTag.IsNone
+                ? Line(reduction, "Resist", null, after)
+                : Line(reduction, names.DisplayNameOf(conditionTag), EffectKeywords.DamageTypeColorOf(conditionTag), $" Resist{after}");
         }
 
-        var text = $"{EffectAmountModifierText.FormatAmount(modifier.Operation, modifier.Magnitude)} {subject}";
-        return modifier.DurationFrames is null ? $"{text} permanently" : WithDuration(text, amounts.Whole(EffectAmount.Duration, modifier.DurationFrames));
+        var subject = EffectAmountModifierText.ShortNameOf(target);
+        var colorName = EffectKeywords.ModifierColorOf(target);
+        if (!conditionTag.IsNone)
+        {
+            subject = $"{names.DisplayNameOf(conditionTag)} {subject}";
+            colorName = EffectKeywords.DamageTypeColorOf(conditionTag) ?? colorName;
+        }
+
+        return Line($"{EffectAmountModifierText.FormatAmount(operation, magnitude)} ", subject, colorName, after);
     }
 
-    /// <summary>"Grants a size 4 Poison aura with strength 16", wherever an aura grant is shown. No duration for a grant without one: the only such grant is a toggle's, which lasts while the toggle is on, not for good.</summary>
-    private static string FormatAuraSourceGrant(AuraSourceGrant aura, Amounts amounts) =>
-        WithDuration(
-            $"Grants a size {amounts.Whole(EffectAmount.AuraSize, aura.Size)} {aura.Aura.Name} aura with strength {amounts.Whole(EffectAmount.AuraPower, aura.Power)}",
-            amounts.Whole(EffectAmount.Duration, aura.DurationFrames));
+    /// <summary>A status effect as every view names it -- "+5 Burning", "Poison Immunity" -- its name bold in its colour (EffectKeywords.StatusColorOf), between before and after.</summary>
+    public static FormattedText FormatStatusEffect(string before, StatusEffectType type, string after = "") =>
+        Line(before, StatusEffectTypeFacts.DisplayNameOf(type), EffectKeywords.StatusColorOf(type), after);
 
-    /// <summary>text, then "for 10m" when it has a duration -- a grant with none lasts while what holds it does, which its section already says.</summary>
-    private static string WithDuration(string text, int? durationFrames) =>
-        durationFrames is { } frames ? $"{text} {FormatForDuration(frames)}" : text;
-
-    private static string FormatChainedEffect(ChainedEffect chained, EffectTextNames names, DetailsMode mode, IReadOnlyDictionary<IEffectEntry, EffectAmountPreview>? previews, Amounts amounts)
+    /// <summary>"● Size 3 Light Aura", the dot and the aura's name in its glow colour. No duration for a grant without one: the only such grant is a toggle's, which lasts while the toggle is on, not for good.</summary>
+    private static FormattedText FormatAuraSourceGrant(AuraSourceGrant aura, Amounts amounts)
     {
-        var nestedLines = new List<string>();
+        var glow = EffectKeywords.Style(aura.Aura.GlowColor);
+        return new FormattedTextBuilder()
+            .Append("● ", glow with { Emphasis = TextEmphasis.None })
+            .Append($"Size {amounts.Whole(EffectAmount.AuraSize, aura.Size)} ")
+            .Append(aura.Aura.Name, glow)
+            .Append($" Aura{DurationSuffix(amounts.Whole(EffectAmount.Duration, aura.DurationFrames))}")
+            .Build();
+    }
+
+    /// <summary>"25%: +3 Burning (5s)", each nested entry after the chance, joined with "; ".</summary>
+    private static FormattedText FormatChainedEffect(ChainedEffect chained, in EffectTextContext context, Amounts amounts)
+    {
+        var nestedLines = new List<FormattedText>();
         foreach (var triggeredEffect in chained.TriggeredEffects)
         {
             foreach (var nestedEntry in triggeredEffect.Entries)
             {
-                nestedLines.Add(FormatEntry(nestedEntry, names, mode, previews));
+                nestedLines.Add(FormatEntry(nestedEntry, context));
             }
         }
 
         var chance = amounts.Of(EffectAmount.ProcChance, chained.TriggerChance);
         return nestedLines.Count == 0
-            ? $"{chance:P0} chance to trigger a further effect"
-            : $"{chance:P0} chance to also: {string.Join("; ", nestedLines)}";
+            ? $"{chance:P0}: a further effect"
+            : new FormattedTextBuilder().Append($"{chance:P0}: ").Append(FormattedText.Join("; ", nestedLines)).Build();
     }
-
-    /// <summary>"for 10m" -- these lines describe what an effect would grant, not something already counting down.</summary>
-    private static string FormatForDuration(int frames) => $"for {FormatDuration(frames)}";
 }

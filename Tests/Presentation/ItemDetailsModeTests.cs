@@ -1,6 +1,7 @@
 using Game.Bootstrap;
 using Game.Effects;
 using Game.Effects.Entries;
+using Game.Modules.Auras;
 using Game.Modules.Inventory;
 using Game.Modules.Lootboxes;
 using Game.Modules.StatModifiers;
@@ -135,34 +136,60 @@ public sealed class ItemDetailsModeTests
         var window = Open(CreateElementPool(), idol, mode);
 
         var texts = TextsOf(window);
-        var grantLine = texts.IndexOf("Grants a size 4 Poison aura with strength 16");
+        var grantLine = texts.IndexOf("● Size 4 Poison Aura");
         Assert.IsGreaterThanOrEqualTo(0, grantLine, string.Join(" | ", texts));
-        Assert.IsGreaterThan(grantLine, texts.IndexOf("Poison aura"), "The aura's heading follows its grant.");
-        CollectionAssert.Contains(texts, "Each second:");
+        CollectionAssert.DoesNotContain(texts, "Poison aura", "The grant line names the aura; no heading repeats it.");
         Assert.IsFalse(texts.Any(static text => text.StartsWith("Shape:") || text.StartsWith("Range:")), string.Join(" | ", texts));
-        Assert.AreEqual(1, Descendants(window).OfType<global::Presentation.UI.Targeting.TargetSchematicElement>().Count(), "Only the aura's reach is drawn; a toggle has no activation schematic.");
+        Assert.AreEqual(mode == DetailsMode.Advanced ? 1 : 0, Descendants(window).OfType<global::Presentation.UI.Targeting.TargetSchematicElement>().Count(), "Only Advanced draws the aura's reach; a toggle has no activation schematic.");
 
         if (mode == DetailsMode.Simple)
         {
-            CollectionAssert.Contains(texts, "Tops Poison up to 16 stacks");
+            CollectionAssert.DoesNotContain(texts, "Each second:");
+            Assert.IsFalse(texts.Any(static text => text.Contains("(max ")), "A topped-up status is summed up by the grant line: " + string.Join(" | ", texts));
             return;
         }
 
-        CollectionAssert.Contains(texts, "Strength 16 at the source, 4 at the edge");
-        CollectionAssert.Contains(texts, "Strength fading to the edge of its reach");
-        CollectionAssert.Contains(texts, "Tops Poison up to 16 stacks at the source");
-        CollectionAssert.Contains(texts, "Tops Poison up to 4 stacks at the edge");
+        Assert.IsFalse(texts.Any(static text => text.StartsWith("Strength") || text.EndsWith(" Effect")), "The lines each second say how strong it is where: " + string.Join(" | ", texts));
+        var eachSecond = texts.IndexOf(ActivatableDetailsSections.EachSecondLabel);
+        CollectionAssert.AreEqual(new[] { ActivatableDetailsSections.EachSecondLabel, "+16 Poison (max 16) at the source", "+4 Poison (max 4) at the edge" }, texts.Skip(eachSecond).Take(3).ToArray());
+        var lines = Descendants(window).OfType<TextWindow>().ToList();
+        var labelX = lines.Single(static line => line.OriginalText == ActivatableDetailsSections.EachSecondLabel).AbsolutePosition.X;
+        Assert.AreEqual(labelX + ActivatableDetailsSections.GroupIndent, lines.Single(static line => line.OriginalText == "+16 Poison (max 16) at the source").AbsolutePosition.X, 0.01f);
     }
 
     [TestMethod]
-    public void TheScrollOfTorch_ShowsItsGlowOnlyAura_AfterItsGrant_WithNoEffects()
+    [DataRow(DetailsMode.Simple)]
+    [DataRow(DetailsMode.Advanced)]
+    public void AnAurasDescription_ShowsInBothModes(DetailsMode mode)
+    {
+        var texts = TextsOf(Open(CreateElementPool(), Build.Value.Context.Items.Get(BuiltInItemIds.ToxicIdol), mode));
+
+        CollectionAssert.Contains(texts, TestContent.Aura(BuiltInAuraIds.ToxicIdolPoison).Description, string.Join(" | ", texts));
+    }
+
+    [TestMethod]
+    [DataRow(DetailsMode.Simple)]
+    [DataRow(DetailsMode.Advanced)]
+    public void AToggleItemsPlacementLine_EndsItsActivationLines(DetailsMode mode)
+    {
+        var texts = TextsOf(Open(CreateElementPool(), Build.Value.Context.Items.Get(BuiltInItemIds.ToxicIdol), mode));
+        var placementIndex = texts.IndexOf(ToggleText.ItemPlacement);
+
+        Assert.IsTrue(placementIndex > 0, string.Join(" | ", texts));
+        Assert.IsTrue(placementIndex > texts.IndexOf(TestContent.Aura(BuiltInAuraIds.ToxicIdolPoison).Description), string.Join(" | ", texts));
+        StringAssert.Contains(texts[placementIndex - 1], "Delayed", string.Join(" | ", texts));
+    }
+
+    [TestMethod]
+    public void TheScrollOfTorch_ShowsItsGlowOnlyAura_ByItsGrantLineAlone_WithNoEffects()
     {
         var torch = Build.Value.Context.Items.Get(BuiltInItemIds.ScrollOfTorch);
         var texts = TextsOf(Open(CreateElementPool(), torch, DetailsMode.Advanced));
 
-        var grantLine = texts.FindIndex(static text => text.StartsWith("Grants a size 3 Light aura"));
+        var grantLine = texts.FindIndex(static text => text.StartsWith("● Size 3 Light Aura"));
         Assert.IsGreaterThanOrEqualTo(0, grantLine, string.Join(" | ", texts));
-        Assert.AreEqual(grantLine + 2, texts.IndexOf("Light aura"), "The heading (swatch, then name) follows the grant line.");
+        CollectionAssert.DoesNotContain(texts, "Light aura", "The grant line names the aura; no heading repeats it.");
+        Assert.IsFalse(texts.Any(static text => text.StartsWith("Strength")), string.Join(" | ", texts));
         CollectionAssert.DoesNotContain(texts, "Each second:");
     }
 
@@ -172,11 +199,31 @@ public sealed class ItemDetailsModeTests
         var dreadIdol = Build.Value.Context.Items.Get(BuiltInItemIds.DreadIdol);
         var texts = TextsOf(Open(CreateElementPool(), dreadIdol, DetailsMode.Advanced));
 
-        CollectionAssert.Contains(texts, "Strength 8 to the edge");
-        CollectionAssert.Contains(texts, "x4 Caution for 2s");
+        Assert.IsFalse(texts.Any(static text => text.StartsWith("Strength") || text.EndsWith(" Effect")), "A flat aura has no indicator: " + string.Join(" | ", texts));
+        CollectionAssert.Contains(texts, "x4 Caution (2s)");
         Assert.IsFalse(texts.Any(static text => text.EndsWith(" at the edge") && !text.StartsWith("Strength")), string.Join(" | ", texts));
     }
 
+    [TestMethod]
+    public void InSimple_AnAurasEffectsFollowItsGrantLine_WithNoStrengthOrEachSecondLines()
+    {
+        var texts = TextsOf(Open(CreateElementPool(), Build.Value.Context.Items.Get(BuiltInItemIds.DreadIdol), DetailsMode.Simple));
+
+        var grantLine = texts.FindIndex(static text => text.StartsWith("● Size"));
+        Assert.IsGreaterThanOrEqualTo(0, grantLine, string.Join(" | ", texts));
+        Assert.AreEqual("x4 Caution (2s)", texts[grantLine + 1], string.Join(" | ", texts));
+        Assert.IsFalse(texts.Any(static text => text.StartsWith("Strength") || text == "Each second:"), string.Join(" | ", texts));
+    }
+
+    [TestMethod]
+    public void InSimple_AGlowOnlyAura_IsItsGrantLineAndItsDescription()
+    {
+        var texts = TextsOf(Open(CreateElementPool(), Build.Value.Context.Items.Get(BuiltInItemIds.ScrollOfTorch), DetailsMode.Simple));
+
+        var grantLine = texts.FindIndex(static text => text.StartsWith("● Size 3 Light Aura"));
+        Assert.IsGreaterThanOrEqualTo(0, grantLine, string.Join(" | ", texts));
+        CollectionAssert.AreEqual(new[] { TestContent.Aura(BuiltInAuraIds.TorchLight).Description, "Range 6" }, texts.Skip(grantLine + 1).Take(2).ToArray(), string.Join(" | ", texts));
+    }
     [TestMethod]
     [DataRow(DetailsMode.Simple)]
     [DataRow(DetailsMode.Advanced)]

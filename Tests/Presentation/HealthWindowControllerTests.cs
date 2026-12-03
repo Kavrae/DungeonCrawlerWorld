@@ -130,7 +130,7 @@ public sealed class HealthWindowControllerTests
         harness.ComponentManager.GetMultiPool<StatModifierComponent>().Add(PlayerEntityId, new StatModifierComponent(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff,
             canModify: true, magnitude: -0.5f, expiresAtFrame: FrameDeadline.Never, ActionSource.FromTerrain(holyGroundId)));
         var window = OpenWindow(harness);
-        var row = FindRow(window, "Resistance");
+        var row = FindRow(window, "Resist");
         var tooltip = FindTooltip(harness.Layers);
 
         HoverFor(harness, window, row.Rectangle.Center, 1);
@@ -142,7 +142,7 @@ public sealed class HealthWindowControllerTests
         HoverFor(harness, window, row.Rectangle.Center, 1);
         Assert.IsTrue(tooltip.IsVisible);
         Assert.AreEqual(string.Empty, tooltip.TitleText);
-        Assert.AreEqual("50% Damage Resistance\nPermanent", tooltip.OriginalText);
+        Assert.AreEqual("50% Resist\nPermanent", tooltip.OriginalText);
 
         HoverFor(harness, window, new Point(1999, 1999), 1);
         Assert.IsFalse(tooltip.IsVisible);
@@ -158,7 +158,7 @@ public sealed class HealthWindowControllerTests
             canModify: true, magnitude: -0.5f, expiresAtFrame: FrameDeadline.Never, selfSource));
         var window = OpenWindow(harness);
 
-        HoverFor(harness, window, FindRow(window, "Resistance").Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
+        HoverFor(harness, window, FindRow(window, "Resist").Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
 
         var tooltip = FindTooltip(harness.Layers);
         Assert.IsTrue(tooltip.IsVisible);
@@ -185,6 +185,18 @@ public sealed class HealthWindowControllerTests
     }
 
     [TestMethod]
+    public void ABodyPartsBurningLine_StartsItsGlyphAtItsBarsLeftEdge()
+    {
+        var harness = BuildHarness();
+        harness.ComponentManager.GetMultiPool<BodyPartBurningTimerComponent>().Add(PlayerEntityId, new BodyPartBurningTimerComponent(partId: 0, stackCount: 3, nextTickFrame: 60, ActionSource.Admin));
+        var window = OpenWindow(harness);
+        var bodyPartBurningRow = SelfAndDescendants(window).OfType<TextWindow>().First(row => row.OriginalText.Contains("Burning"));
+        var bar = SelfAndDescendants(window).OfType<FractionBarElement>().First();
+
+        Assert.AreEqual(bar.AbsolutePosition.X, bodyPartBurningRow.AbsolutePosition.X + global::UIEngine.UI.Chrome.WindowChrome.ControlTextInset, 0.01f);
+    }
+
+    [TestMethod]
     public void ClosingTheWindowMidHover_HidesThePopup()
     {
         var harness = BuildHarness();
@@ -192,7 +204,7 @@ public sealed class HealthWindowControllerTests
             canModify: true, magnitude: -0.5f, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin));
         var window = OpenWindow(harness);
         var tooltip = FindTooltip(harness.Layers);
-        HoverFor(harness, window, FindRow(window, "Resistance").Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
+        HoverFor(harness, window, FindRow(window, "Resist").Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
         Assert.IsTrue(tooltip.IsVisible);
 
         harness.Health.ToggleHealthWindow();

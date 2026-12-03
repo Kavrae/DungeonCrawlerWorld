@@ -1,3 +1,4 @@
+using Engine.Text;
 using Engine.ECS.Systems;
 using FontStashSharp;
 using Game.Modules.Actions.Activators;
@@ -71,7 +72,7 @@ public sealed class PlayerStatusEffectsContent(World world, ActionStateView acti
     private int _hoveredFrames;
 
     /// <summary>The hovered icon's popup -- see StatusEffectSourcePopup.Key.</summary>
-    private readonly KeyedCache<StatusEffectSourcePopup.Key, (string Body, IReadOnlyList<TooltipRow> Rows)> _sourcePopup = new();
+    private readonly KeyedCache<StatusEffectSourcePopup.Key, (FormattedText Body, IReadOnlyList<TooltipRow> Rows)> _sourcePopup = new();
 
     private Window _hostWindow = null!;
     private FontStashTextMeasurer _glyphFontMeasurer = null!;
@@ -167,7 +168,7 @@ public sealed class PlayerStatusEffectsContent(World world, ActionStateView acti
         return cursor.X - index * stride < iconSize ? index : null;
     }
 
-    private (string Body, IReadOnlyList<TooltipRow> Rows) BuildSourcePopup(StatusEffectSourcePopup.Key key) =>
+    private (FormattedText Body, IReadOnlyList<TooltipRow> Rows) BuildSourcePopup(StatusEffectSourcePopup.Key key) =>
         StatusEffectSourcePopup.Build(key, statusEffectDisplays, actionSourceNaming);
 
     private Rectangle IconScreenRectangle(int index)

@@ -96,7 +96,7 @@ public sealed class ActivationPreviewTests
     }
 
     [TestMethod]
-    public void AnAdvancedLine_ShowsItsChangeAndBreakdown_AndASimpleOneShowsOnlyTheValue()
+    public void AnAdvancedLine_ShowsItsChange_AndBothModesTheSameBreakdown()
     {
         var session = BuildSession();
         session.Modify(session.UserId, StatModifierTarget.OutgoingDamage, StatModifierOperation.Multiplicative, 1f);
@@ -106,13 +106,13 @@ public sealed class ActivationPreviewTests
         var advanced = ItemComparisonStatExtraction.ExtractEffectStats(action, EffectTextNames.None, DetailsMode.Advanced, preview).Single();
         var simple = ItemComparisonStatExtraction.ExtractEffectStats(action, EffectTextNames.None, DetailsMode.Simple, preview).Single();
 
-        Assert.AreEqual("Deals 14 damage to a random body part", advanced.DisplayText);
+        Assert.AreEqual("14 damage", advanced.DisplayText.Text);
         Assert.AreEqual("(+7)", advanced.ChangeText);
         Assert.IsTrue(advanced.ChangeIsBuff);
         Assert.AreEqual("Base: 7\nModifier: x2", advanced.TooltipText);
-        Assert.AreEqual("Deals 14 damage", simple.DisplayText);
+        Assert.AreEqual("14 damage", simple.DisplayText.Text);
         Assert.IsNull(simple.ChangeText);
-        Assert.IsNull(simple.TooltipText);
+        Assert.AreEqual(advanced.TooltipText, simple.TooltipText);
     }
 
     [TestMethod]
@@ -179,8 +179,8 @@ public sealed class ActivationPreviewTests
         EffectSequence.Apply(aura.Effects, session.AuraTickContext(aura, shrineStrength, session.TargetId));
 
         Assert.AreEqual(session.HealthOf(session.TargetId) - healthBefore, previews[heal].ValueOr(EffectAmount.HealFlat, 0f), 0.001f);
-        Assert.AreEqual("Heals 16 health", EffectFormatting.FormatEntry(heal, EffectTextNames.None, DetailsMode.Simple, previews));
-        Assert.AreEqual("Heals 1 health", EffectFormatting.FormatEntry(heal, EffectTextNames.None, DetailsMode.Simple));
+        Assert.AreEqual("16 Heal", EffectFormatting.FormatEntry(heal, new EffectTextContext(EffectTextNames.None, DetailsMode.Simple, previews)).Text);
+        Assert.AreEqual("1 Heal", EffectFormatting.FormatEntry(heal, new EffectTextContext(EffectTextNames.None, DetailsMode.Simple)).Text);
     }
 
     [TestMethod]
@@ -205,8 +205,8 @@ public sealed class ActivationPreviewTests
         var dread = TestContent.Aura(BuiltInAuraIds.DreadAura);
         var entry = dread.Effects[0].Entries[0];
 
-        var weak = EffectFormatting.FormatEntry(entry, EffectTextNames.None, DetailsMode.Simple, session.Previews.PreviewAura(dread, 1f));
-        var strong = EffectFormatting.FormatEntry(entry, EffectTextNames.None, DetailsMode.Simple, session.Previews.PreviewAura(dread, 10f));
+        var weak = EffectFormatting.FormatEntry(entry, new EffectTextContext(EffectTextNames.None, DetailsMode.Simple, session.Previews.PreviewAura(dread, 1f)));
+        var strong = EffectFormatting.FormatEntry(entry, new EffectTextContext(EffectTextNames.None, DetailsMode.Simple, session.Previews.PreviewAura(dread, 10f)));
 
         Assert.AreEqual(weak, strong);
     }

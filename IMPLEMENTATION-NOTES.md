@@ -2177,10 +2177,29 @@ FF14 and WoW.
   - Shape, Range and Area Size, which the grid shows;
   - Immediate timing (Delayed and Freecast show as one word);
   - body parts, "Locked Duration", the aura's edge strength and description;
-  - every change and breakdown tooltip.
+  - every change after a value.
+- The mode decides which sections and rows show, never which tooltips: a row shown in both carries the same tooltip,
+  breakdown included (PLAN-details-simplification.md).
 
-**Wording.** Every effect is one sentence with its duration last ("Poison immunity for 5m", "x4 Caution for 2s"),
-from `EffectFormatting.FormatEntry(entry, EffectTextNames, DetailsMode, previews)`:
+**Wording** (PLAN-details-simplification.md, complete 2026-12-02, has the full line grammar). Every effect is one short
+line, its keyword coloured, from `EffectFormatting.FormatEntry(entry, EffectTextContext)` (names, mode, previews and
+the using definition's tags, one record so a new input widens no call site):
+- Lines are `FormattedText`, built with `FormattedTextBuilder`, never strings with markup; search, sort, comparison
+  keys and tests read `.Text`. No view words an effect itself: costs (`CostText`), the hover and hotbar summaries and
+  the Health window's modifier and status rows use the same phrases.
+- **Colour the keyword, not the line**, in both modes: body text stays white, the word saying *what* ("fire damage",
+  "Heal", "Mana", "Burning", "Caution", "Lava") is bold in its colour. The palette is one table, `EffectKeywords`:
+  Health (`HealthBarPalette.TextColor`, a lighter tint of the full bar), Mana (the mana bar's full colour), Fire,
+  Poison, Energy (yellow, apart from Mana), Magic (light purple); physical damage and a modifier's subject are bold
+  with no colour; an aura's name and dot take its glow colour; a terrain its contact's damage colour
+  (`EffectTextNames.TerrainColorOf`). Every colour is also a markup name (`GameTextColorNames`).
+- **A damage keyword's colour comes only from `EffectKeywords.DamageColorOf`** (the definition's tags and its
+  activator's implied tags, or an aura's or contact's own): the one place a mixture of damage types changes.
+- Shapes: "12-16 **fire** damage", "20% **Heal**", "**Mana** Drain 3", "+5 **Burning** (10s)", "+5 **Poison** (max 5)",
+  "**Poison** Immunity (5m)", "+50% **damage** (10s)", "No **spells** (2s)", "● Size 3 **Light** Aura",
+  "Ground becomes **Lava**", "25%: +3 **Burning**". A duration is a parenthesised suffix; a held grant shows none.
+- Simple says what, Advanced adds how (body-part rules other than the body-part line, flat versus falloff, the target
+  schematic, breakdowns); the advanced change suffix keeps its green and red.
 - An entry with no case prints its type name, and `EffectFormattingTests` fails any built-in record that does.
 - `EffectTextNames` carries tags (with plural names, `GameplayTagRegistry.GetPluralDisplayName`), terrain, status
   tick lengths (`IStatusEffectDisplay.FramesPerDurationTick`), modifier sources and items. Each is optional, with a

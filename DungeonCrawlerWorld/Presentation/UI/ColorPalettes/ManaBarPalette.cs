@@ -10,5 +10,8 @@ internal static class ManaBarPalette
     /// <summary>The regeneration rate in the HUD bar's hover popup.</summary>
     public static readonly Color RegenerationTextColor = Color.LightBlue;
 
+    /// <summary>Mana in text: the bar's colour at full mana.</summary>
+    public static readonly Color TextColor = FractionColor(1f);
+
     public static Color FractionColor(float manaFraction) => Color.Lerp(Color.DarkBlue, Color.SkyBlue, manaFraction);
 }

@@ -142,6 +142,22 @@ public sealed class NpcDecisionSystemTests
     }
 
     [TestMethod]
+    public void HurtGoblinWithoutMana_DrinkingItsLobbedPotion_HealsItself()
+    {
+        var session = BuildSession();
+        var goblin = session.Spawn(Goblin.Id, CreaturePosition);
+        InventoryActions.AddItem(session.Components, goblin, BuiltInItemIds.HealthPotion, 1);
+        session.HurtBelowHalf(goblin);
+        session.SetMana(goblin, 0);
+        var hurtFraction = session.HealthFractionOf(goblin);
+
+        session.RunFrames(2 * FramesPerSecond);
+
+        Assert.AreEqual(BuiltInItemIds.HealthPotion, session.UsedBy(goblin).First().DefinitionId);
+        Assert.IsGreaterThan(hurtFraction, session.HealthFractionOf(goblin));
+    }
+
+    [TestMethod]
     public void HurtGoblinWithNothingElse_CastsHealOnceWithItsTwoMana()
     {
         var session = BuildSession();

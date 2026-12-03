@@ -29,11 +29,12 @@ public sealed class WindowLifecycle<TWindow>(Func<TWindow> createAndConfigure, F
         Window = window;
     }
 
+    /// <summary>Opens the window, or, while it is open, closes it -- unless another window in its layer covers part of it, when it is brought to the front instead.</summary>
     public void Toggle()
     {
         if (Window is not null)
         {
-            Window.Close();
+            layers.RaiseToFrontOrClose(Window);
         }
         else
         {

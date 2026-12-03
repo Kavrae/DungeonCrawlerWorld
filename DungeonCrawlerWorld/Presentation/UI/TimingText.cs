@@ -18,18 +18,13 @@ public static class TimingText
     };
 
     /// <summary>What category means for whoever uses it.</summary>
-    /// <param name="actionLockFrames">The lock it sets, or the windup a Delayed one waits -- the user's as used, or the activation's own; null when neither is known (no user), which reads as "your action lock".</param>
-    public static string Tooltip(ActionTimingCategory category, ushort? actionLockFrames)
+    public static string Tooltip(ActionTimingCategory category) => category switch
     {
-        var lockLength = actionLockFrames is { } frames ? Seconds(frames) : "your action lock";
-        return category switch
-        {
-            ActionTimingCategory.Immediate => $"Instant, then locks you for {lockLength}",
-            ActionTimingCategory.Delayed => actionLockFrames is null ? "Winds up for your action lock, can be cancelled" : $"{lockLength} windup, can be cancelled",
-            ActionTimingCategory.FreeCast => "Instant, no action lock",
-            _ => category.ToString(),
-        };
-    }
+        ActionTimingCategory.Immediate => "Activates immediately with no windup.",
+        ActionTimingCategory.Delayed => "Activates after a set windup. Can be cancelled or interrupted.",
+        ActionTimingCategory.FreeCast => "Activates immediately while ignoring the action lock.",
+        _ => category.ToString(),
+    };
 
     /// <summary>frames in seconds to two decimal places at most ("0.5s", "0.25s", "5s").</summary>
     public static string Seconds(int frames) => $"{frames / (float)GameFrameRate.FramesPerSecond:0.##}s";
