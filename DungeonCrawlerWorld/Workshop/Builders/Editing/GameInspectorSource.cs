@@ -99,7 +99,7 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
         {
             return field.Key switch
             {
-                TagsKey => ImpliedTagsOf(definition) is { Count: > 0 } implied ? $"Implied by the activator: {string.Join(", ", implied)}" : null,
+                TagsKey => ImpliedTagsOf(definition) is { Count: > 0 } implied ? $"Implied by the activator and damage: {string.Join(", ", implied)}" : null,
                 ActivationEffectsKey => CostText(ActivationCosts.Declared(definition)) is { } cost ? $"Costs {cost}" : null,
                 _ => null,
             };
@@ -141,22 +141,13 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
 
     private static IReadOnlyList<string> ImpliedTagsOf(ActivatableDefinition definition)
     {
-        IActionActivator? activator = definition switch
-        {
-            ActionDefinition action => action.Activator,
-            Game.Modules.Inventory.ItemDefinition item => item.Activator,
-            _ => null,
-        };
-
-        if (activator is null)
-        {
-            return [];
-        }
-
         var names = new List<string>();
-        foreach (var tag in activator.ImpliedTags)
+        foreach (var tag in definition.Tags)
         {
-            names.Add(tag.Name);
+            if (!definition.DeclaredTags.HasExact(tag))
+            {
+                names.Add(tag.Name);
+            }
         }
 
         names.Sort(StringComparer.Ordinal);

@@ -3,15 +3,33 @@ using Engine.Math;
 namespace Game.Effects;
 
 /// <summary>Applies an ordered list of Effect, in list order.</summary>
-/// <remarks>The one loop everything that applies effects shares: an action's or item's activation (split by placement into ApplyOnEachTarget, ApplyOnce and ApplyOnEachTile), and everything that applies to a single entity (an aura's tick, a terrain contact, ChainedEffect's triggered effects).</remarks>
+/// <remarks>
+/// The one loop everything that applies effects shares: an action's or item's activation (split by placement into ApplyOnEachTarget, ApplyOnce and ApplyOnEachTile), and everything that applies to a single entity (an aura's tick, a terrain contact, ChainedEffect's triggered effects).
+/// A refusal is announced once per application: once an entry is refused (an immunity), the rest of the same application to the
+/// same target runs with EffectContext.AnnouncesRefusal off (MutesNext, Muted: the muted context is built once, when the first refusal comes), so a hazard whose damage and status a target
+/// is immune to shows one "Immune", not one per entry.
+/// </remarks>
 public static class EffectSequence
 {
+    /// <summary>Whether an application under context whose outcome so far is outcome goes on with refusals unannounced (Muted): it announces them, and one was refused.</summary>
+    internal static bool MutesNext(in EffectContext context, EffectOutcome outcome) => context.AnnouncesRefusal && outcome.WasRefused();
+
+    /// <summary>context with its refusals unannounced, built once per application by the loop that first needs it.</summary>
+    internal static EffectContext Muted(in EffectContext context) => context with { AnnouncesRefusal = false };
+
     public static EffectOutcome Apply(IReadOnlyList<Effect> effects, in EffectContext context)
     {
         var outcome = EffectOutcome.NoEffect;
+        var muted = false;
+        EffectContext mutedContext = default;
         for (var index = 0; index < effects.Count; index++)
         {
-            outcome = EffectOutcomes.Combine(outcome, effects[index].Apply(in context));
+            outcome = EffectOutcomes.Combine(outcome, muted ? effects[index].Apply(in mutedContext) : effects[index].Apply(in context));
+            if (!muted && MutesNext(in context, outcome))
+            {
+                mutedContext = Muted(in context);
+                muted = true;
+            }
         }
 
         return outcome;
@@ -21,6 +39,8 @@ public static class EffectSequence
     public static EffectOutcome ApplyOnEachTarget(IReadOnlyList<Effect> effects, in EffectContext context)
     {
         var outcome = EffectOutcome.NoEffect;
+        var muted = false;
+        EffectContext mutedContext = default;
         for (var effectIndex = 0; effectIndex < effects.Count; effectIndex++)
         {
             var entries = effects[effectIndex].Entries;
@@ -29,7 +49,12 @@ public static class EffectSequence
                 var entry = entries[entryIndex];
                 if (entry.Placement == EffectPlacement.OnEachTarget)
                 {
-                    outcome = EffectOutcomes.Combine(outcome, entry.Apply(in context));
+                    outcome = EffectOutcomes.Combine(outcome, muted ? entry.Apply(in mutedContext) : entry.Apply(in context));
+                    if (!muted && MutesNext(in context, outcome))
+                    {
+                        mutedContext = Muted(in context);
+                        muted = true;
+                    }
                 }
             }
         }

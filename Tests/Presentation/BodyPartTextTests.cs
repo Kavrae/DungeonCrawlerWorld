@@ -5,6 +5,7 @@ using Game.Modules.Health;
 using Game.Modules.Health.Components;
 using Game.Modules.StatusEffects;
 using Presentation.UI;
+using Game.Tags;
 
 namespace Tests.Presentation;
 
@@ -26,18 +27,18 @@ public sealed class BodyPartTextTests
     [TestMethod]
     public void DamageToOnePart_IsASingleBodyPart_ItsRuleInTheTooltip()
     {
-        Assert.AreEqual("Lands on a random body part.", BodyPartText.StatsOf(With(new DirectDamage(3, 5))).Single().TooltipText);
-        Assert.AreEqual("Lands on the most hurt body part.", BodyPartText.StatsOf(With(new DirectDamage(3, 5, BodyPartTargetMode: BodyPartTargetMode.LowestPercentage))).Single().TooltipText);
-        Assert.AreEqual("Lands on the head.", BodyPartText.StatsOf(With(new DirectDamage(3, 5, BodyPart: BodyPartTargeting.Of(BodyPartType.Head)))).Single().TooltipText);
-        Assert.AreEqual(BodyPartText.Single, BodyPartText.StatsOf(With(new DirectDamage(3, 5))).Single().DisplayText.Text);
+        Assert.AreEqual("Lands on a random body part.", BodyPartText.StatsOf(With(new DirectDamage(GameTags.DamagePhysical, 3, 5))).Single().TooltipText);
+        Assert.AreEqual("Lands on the most hurt body part.", BodyPartText.StatsOf(With(new DirectDamage(GameTags.DamagePhysical, 3, 5, bodyPartTargetMode: BodyPartTargetMode.LowestPercentage))).Single().TooltipText);
+        Assert.AreEqual("Lands on the head.", BodyPartText.StatsOf(With(new DirectDamage(GameTags.DamagePhysical, 3, 5, bodyPart: BodyPartTargeting.Of(BodyPartType.Head)))).Single().TooltipText);
+        Assert.AreEqual(BodyPartText.Single, BodyPartText.StatsOf(With(new DirectDamage(GameTags.DamagePhysical, 3, 5))).Single().DisplayText.Text);
     }
 
     [TestMethod]
     public void EntriesThatAgree_ShowOneLine_AndOnesThatDont_OnePerRule_LedByTheirKeyword()
     {
-        Assert.HasCount(1, BodyPartText.StatsOf(With(new DirectDamage(3, 5), new StatusEffectGrant(StatusEffectType.Burning, 2, BodyPart: BodyPartTargeting.Random))));
+        Assert.HasCount(1, BodyPartText.StatsOf(With(new DirectDamage(GameTags.DamagePhysical, 3, 5), new StatusEffectGrant(StatusEffectType.Burning, 2, BodyPart: BodyPartTargeting.Random))));
 
-        var mixed = BodyPartText.StatsOf(With(new DirectDamage(3, 5), new DirectHeal(10, 0f)));
+        var mixed = BodyPartText.StatsOf(With(new DirectDamage(GameTags.DamagePhysical, 3, 5), new DirectHeal(10, 0f)));
 
         CollectionAssert.AreEqual(new[] { $"Damage: {BodyPartText.Single}", $"Heal: {BodyPartText.Split}" }, mixed.Select(static stat => stat.DisplayText.Text).ToArray());
     }

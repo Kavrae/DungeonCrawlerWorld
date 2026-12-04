@@ -6,8 +6,10 @@ using Game.Effects;
 using Game.Effects.Entries;
 using Game.Modules.Actions.Effects;
 using Game.Modules.Auras;
+using Game.Modules.Immunity;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatusEffects;
+using Game.Tags;
 
 namespace Presentation.UI;
 
@@ -28,13 +30,13 @@ public static class EffectFormatting
         var names = context.Names;
         return entry switch
         {
-            DirectDamage damage => FormatDirectDamage(damage, names, context.Tags, amounts),
+            DirectDamage damage => FormatDirectDamage(damage, names, amounts),
             DirectHeal heal => FormatDirectHeal(heal, amounts),
             DirectManaRestore mana => Line($"{amounts.Of(EffectAmount.ManaRestoredFraction, mana.Fraction):P0} ", "Mana", GameTextColorNames.Mana),
             ManaDrain drain => Line("", "Mana", GameTextColorNames.Mana, $" Drain {FormatAmount(amounts.Of(EffectAmount.ResourceDrained, drain.Amount))}"),
             HealthDrain drain => Line("", "Health", GameTextColorNames.Health, $" Drain {FormatAmount(amounts.Of(EffectAmount.ResourceDrained, drain.Amount))}"),
             StatusEffectGrant status => FormatStatusEffectGrant(status, names, amounts),
-            StatusEffectImmunityGrant immunity => Line("", StatusEffectTypeFacts.DisplayNameOf(immunity.Type), EffectKeywords.StatusColorOf(immunity.Type), $" Immunity{DurationSuffix(amounts.Whole(EffectAmount.Duration, immunity.DurationFrames))}"),
+            ImmunityGrant immunity => FormatImmunityGrant(immunity, names, amounts),
             StatusEffectRemoval removal => Line("Cures ", StatusEffectTypeFacts.DisplayNameOf(removal.Type), EffectKeywords.StatusColorOf(removal.Type)),
             ActivationDisableGrant disable => FormatActivationDisableGrant(disable, names, amounts),
             TerrainChange terrainChange => Line("Ground becomes ", names.TerrainNameOf(terrainChange.TerrainKey), names.TerrainColorOf(terrainChange.TerrainKey)),
@@ -43,7 +45,7 @@ public static class EffectFormatting
             StatModifierGrant modifier => FormatStatModifierGrant(modifier, names, amounts),
             AuraSourceGrant aura => FormatAuraSourceGrant(aura, amounts),
             HotkeyExpansionGrant expansion => Line($"+{expansion.Slots} ", expansion.Slots == 1 ? "hotkey slot" : "hotkey slots", null),
-            SpellGrant spell => Line("Teaches ", spell.Spell.Name, EffectKeywords.DamageColorOf(spell.Spell.Tags)),
+            SpellGrant spell => Line("Teaches ", spell.Spell.Name, EffectKeywords.FirstDamageColorOf(spell.Spell.Effects)),
             ChainedEffect chained => FormatChainedEffect(chained, context, amounts),
             _ => entry.GetType().Name,
         };
@@ -53,6 +55,9 @@ public static class EffectFormatting
     private readonly record struct Amounts(EffectAmountPreview? Preview)
     {
         public float Of(EffectAmount amount, float own) => Preview?.ValueOr(amount, own) ?? own;
+
+        public float OfPortion(EffectAmount amount, float own, int portion) =>
+            Preview is not null && Preview.TryGet(amount, out var value, portion) ? value.Value : own;
 
         public int? Whole(EffectAmount amount, int? own) => own is { } value ? (int)MathF.Round(Of(amount, (float)value)) : null;
     }
@@ -84,9 +89,11 @@ public static class EffectFormatting
     }
 
     /// <summary>frames as a player reads a length of time: seconds under a minute, then minutes, then hours, each rounded up ("90s" is "2m").</summary>
-    public static string FormatDuration(int frames)
+    public static string FormatDuration(int frames) => FormatDurationSeconds((int)System.Math.Ceiling(frames / (float)GameFrameRate.FramesPerSecond));
+
+    /// <summary>FormatDuration of a length already in whole seconds.</summary>
+    public static string FormatDurationSeconds(int seconds)
     {
-        var seconds = (int)System.Math.Ceiling(frames / (float)GameFrameRate.FramesPerSecond);
         if (seconds < 60)
         {
             return $"{seconds}s";
@@ -99,32 +106,70 @@ public static class EffectFormatting
     /// <summary>" (10s)" for a duration, nothing without one -- a grant with none lasts while what holds it does, which its section already says.</summary>
     private static string DurationSuffix(int? durationFrames) => durationFrames is { } frames ? $" ({FormatDuration(frames)})" : string.Empty;
 
-    /// <summary>"12-16 fire damage", "10% max health damage" or both: the damage's type (EffectKeywords.DamageTypeOf over tags) in its colour, none for physical, then "damage".</summary>
-    private static FormattedText FormatDirectDamage(DirectDamage damage, EffectTextNames names, GameplayTagSet tags, Amounts amounts)
-    {
-        var minimum = FormatAmount(amounts.Of(EffectAmount.DamageMinimum, damage.MinFlatDamage));
-        var maximum = FormatAmount(amounts.Of(EffectAmount.DamageMaximum, damage.MaxFlatDamage));
-        var flat = minimum == maximum ? minimum : $"{minimum}-{maximum}";
-        var percentage = amounts.Of(EffectAmount.DamagePercentOfMaximumHealth, damage.PercentageDamage);
-        var amount = (damage.MaxFlatDamage, damage.PercentageDamage) switch
-        {
-            (0, > 0f) => $"{percentage:P0} max health ",
-            (_, > 0f) => $"{flat} + {percentage:P0} max health ",
-            _ => $"{flat} ",
-        };
+    /// <summary>" (12s)" for what is left of something held, nothing for one held for good -- the bracket every effect line puts its duration in.</summary>
+    public static string RemainingSuffix(int? remainingSeconds) => remainingSeconds is { } seconds ? $" ({FormatDurationSeconds(seconds)})" : string.Empty;
 
-        var type = EffectKeywords.DamageTypeOf(tags);
-        if (type.IsNone)
+    /// <summary>A hit on one line, where only one line fits (a chained effect, a cost): each portion's line (FormatDamagePortion), joined by ", ".</summary>
+    private static FormattedText FormatDirectDamage(DirectDamage damage, EffectTextNames names, Amounts amounts)
+    {
+        if (damage.Portions.Count == 1)
+        {
+            return FormatDamagePortion(damage, 0, names, amounts);
+        }
+
+        var builder = new FormattedTextBuilder();
+        for (var index = 0; index < damage.Portions.Count; index++)
+        {
+            if (index > 0)
+            {
+                builder.Append(", ");
+            }
+
+            builder.Append(FormatDamagePortion(damage, index, names, amounts));
+        }
+
+        return builder.Build();
+    }
+
+    /// <summary>One damage type's share of a hit, as used: "12-16 fire damage", "4 blunt damage", "10% max health damage" or both: its type in its colour -- a physical subtype bold with none, plain Physical not named at all.</summary>
+    public static FormattedText FormatDamagePortion(DirectDamage damage, int portionIndex, in EffectTextContext context) =>
+        FormatDamagePortion(damage, portionIndex, context.Names, new Amounts(context.Previews?.GetValueOrDefault(damage)));
+
+    private static FormattedText FormatDamagePortion(DirectDamage damage, int portionIndex, EffectTextNames names, Amounts amounts)
+    {
+        var portion = damage.Portions[portionIndex];
+        var amount = DamageAmountText(
+            amounts.OfPortion(EffectAmount.DamageMinimum, portion.MinFlatDamage, portionIndex),
+            amounts.OfPortion(EffectAmount.DamageMaximum, portion.MaxFlatDamage, portionIndex),
+            portion.MaxFlatDamage,
+            amounts.OfPortion(EffectAmount.DamagePercentOfMaximumHealth, portion.PercentageDamage, portionIndex),
+            portion.PercentageDamage);
+
+        if (portion.Type == GameTags.DamagePhysical)
         {
             return Line(amount, "damage", null);
         }
 
         return new FormattedTextBuilder()
             .Append(amount)
-            .Append(names.DisplayNameOf(type).ToLowerInvariant(), EffectKeywords.Style(EffectKeywords.DamageTypeColorOf(type)))
+            .Append(names.DisplayNameOf(portion.Type).ToLowerInvariant(), EffectKeywords.Style(EffectKeywords.DamageTypeColorOf(portion.Type)))
             .Append(" ")
             .Append("damage", EffectKeywords.Style((string?)null))
             .Build();
+    }
+
+    /// <summary>"12-16 ", "10% max health " or "12-16 + 10% max health ": the flat range, as used, unless none was declared, then the share of maximum health, if any was.</summary>
+    private static string DamageAmountText(float minimum, float maximum, int declaredMaximum, float percentage, float declaredPercentage)
+    {
+        var minimumText = FormatAmount(minimum);
+        var maximumText = FormatAmount(maximum);
+        var flat = minimumText == maximumText ? minimumText : $"{minimumText}-{maximumText}";
+        return (declaredMaximum, declaredPercentage) switch
+        {
+            (0, > 0f) => $"{percentage:P0} max health ",
+            (_, > 0f) => $"{flat} + {percentage:P0} max health ",
+            _ => $"{flat} ",
+        };
     }
 
     /// <summary>"16 Heal", "20% Heal" or "16 + 20% Heal" -- the flat part as used includes the user's ability-score bonus, so a percentage heal can gain one.</summary>
@@ -240,6 +285,41 @@ public static class EffectFormatting
     /// <summary>A status effect as every view names it -- "+5 Burning", "Poison Immunity" -- its name bold in its colour (EffectKeywords.StatusColorOf), between before and after.</summary>
     public static FormattedText FormatStatusEffect(string before, StatusEffectType type, string after = "") =>
         Line(before, StatusEffectTypeFacts.DisplayNameOf(type), EffectKeywords.StatusColorOf(type), after);
+
+    /// <summary>"Fire Immunity (5m)": the immunity's name in its colour (EffectKeywords.ImmunityColorOf), its Guid when the names hold no catalog.</summary>
+    private static FormattedText FormatImmunityGrant(ImmunityGrant grant, EffectTextNames names, Amounts amounts) =>
+        Line("", names.ImmunityNameOf(grant.ImmunityId), names.ImmunityColorOf(grant.ImmunityId), $" Immunity{DurationSuffix(amounts.Whole(EffectAmount.Duration, grant.DurationFrames))}");
+
+    /// <summary>"Fire Immunity" as an ImmunityGrant line words it, the name in its colour (EffectKeywords.ImmunityColorOf), then after.</summary>
+    public static FormattedText FormatImmunity(ImmunityDefinition immunity, string after = "") =>
+        Line("", immunity.Name, EffectKeywords.ImmunityColorOf(immunity), $" Immunity{after}");
+
+    /// <summary>A status effect something holds, as a StatusEffectGrant line words a grant of it: "5 Poison (18s)", the count once above 1; never Burning's duration, since its stack count already is its duration (one stack burns a second).</summary>
+    public static FormattedText FormatHeldStatusEffect(StatusEffectType type, int stackCount, int? remainingSeconds) =>
+        FormatStatusEffect(stackCount > 1 ? $"{stackCount} " : string.Empty, type, type == StatusEffectType.Burning ? string.Empty : RemainingSuffix(remainingSeconds));
+
+    /// <summary>The tooltip an immunity carries wherever it is named, a grant's line or a held one's row: what it stops, the damage types on one line ("Damage: Fire") and the status effects on the next ("Status effects: Burning"), each only when it stops any.</summary>
+    public static FormattedText DescribeImmunity(ImmunityDefinition immunity, EffectTextNames names)
+    {
+        var damageTypeNames = new List<string>(immunity.DamageTypes.Count);
+        foreach (var damageType in immunity.DamageTypes)
+        {
+            damageTypeNames.Add(names.DisplayNameOf(damageType));
+        }
+
+        var lines = new List<string>(2);
+        if (damageTypeNames.Count > 0)
+        {
+            lines.Add($"Damage: {string.Join(", ", damageTypeNames)}");
+        }
+
+        if (immunity.StatusEffects.Count > 0)
+        {
+            lines.Add($"Status effects: {string.Join(", ", immunity.StatusEffects.Select(StatusEffectTypeFacts.DisplayNameOf))}");
+        }
+
+        return string.Join("\n", lines);
+    }
 
     /// <summary>"● Size 3 Light Aura", the dot and the aura's name in its glow colour. No duration for a grant without one: the only such grant is a toggle's, which lasts while the toggle is on, not for good.</summary>
     private static FormattedText FormatAuraSourceGrant(AuraSourceGrant aura, Amounts amounts)

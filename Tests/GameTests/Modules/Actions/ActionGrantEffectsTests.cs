@@ -7,6 +7,7 @@ using Game.Modules.Actions;
 using Game.Modules.Actions.Activators;
 using Game.Modules.Actions.Components;
 using Game.Modules.Mana.Components;
+using Game.Tags;
 
 namespace Tests.GameTests.Modules.Actions;
 
@@ -22,7 +23,7 @@ public sealed class ActionGrantEffectsTests
 
     private static readonly ActionDefinition TestActionDefinition = new(
         ActionId, "Test Action", null, "#", default, [],
-        Effects: [new Effect([new DirectDamage(MinFlatDamage: 0, MaxFlatDamage: 0)])],
+        Effects: [new Effect([new DirectDamage(GameTags.DamagePhysical, 0, 0)])],
         Activator: new SpellActivator(new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 1), new ActionTiming(ActionTimingCategory.Immediate, ActionLockFrames: 30, CooldownFrames: null)));
 
     private static readonly ActionDefinition DrainingActionDefinition = TestActionDefinition with { ActivationEffects = [new Effect([new ManaDrain(2)])] };
@@ -44,7 +45,7 @@ public sealed class ActionGrantEffectsTests
     public void Grant_AlwaysMergesActionInstanceComponent()
     {
         var manager = CreateRegisteredManager();
-        var overrideDefinition = ActionOverrideEffects.OverrideFlatDamage(TestActionDefinition, flatDamage: 7);
+        var overrideDefinition = ActionOverrideEffects.OverrideFlatDamage(TestActionDefinition, GameTags.DamagePhysical, flatDamage: 7);
 
         ActionGrantEffects.Grant(manager, CatalogWith(TestActionDefinition), 0, ActionId, overrideDefinition);
 

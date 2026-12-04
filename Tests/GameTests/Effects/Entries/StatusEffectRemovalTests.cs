@@ -1,4 +1,6 @@
 using Engine.ECS.Components;
+using Game.Modules.Immunity;
+using Game.Modules.Immunity.Components;
 using Engine.ECS.Entities;
 using Engine.ECS.Systems;
 using Engine.Events;
@@ -12,7 +14,6 @@ using Game.Modules.Poison;
 using Game.Modules.Poison.Components;
 using Game.Modules.StatModifiers.Components;
 using Game.Modules.StatusEffects;
-using Game.Modules.StatusEffects.Components;
 using Game.World;
 
 namespace Tests.GameTests.Effects.Entries;
@@ -23,9 +24,9 @@ public sealed class StatusEffectRemovalTests
     private const int SourceEntityId = 1;
     private const int TargetEntityId = 2;
 
-    private readonly struct PoisonImmunityMatcher : IComponentMatcher<StatusEffectImmunityComponent>
+    private readonly struct PoisonImmunityMatcher : IComponentMatcher<ImmunityComponent>
     {
-        public bool Matches(in StatusEffectImmunityComponent immunity) => immunity.EffectType == StatusEffectType.Poison;
+        public bool Matches(in ImmunityComponent immunity) => TestImmunities.Catalog.Get(immunity.ImmunityId).Id == BuiltInImmunityIds.Poison;
     }
 
     private sealed record Setup(ComponentManager ComponentManager, StatusEffectApplierRegistry Appliers, EntityKeys EntityKeys)
@@ -113,7 +114,7 @@ public sealed class StatusEffectRemovalTests
         setup.Poison(stacks: 1);
         Assert.AreEqual(0, setup.PoisonStacks, "Immune right after drinking.");
 
-        var immunity = setup.ComponentManager.GetMultiPool<StatusEffectImmunityComponent>();
+        var immunity = setup.ComponentManager.GetMultiPool<ImmunityComponent>();
         Assert.IsTrue(immunity.TryGetFirst(TargetEntityId, new PoisonImmunityMatcher(), out var poisonImmunity));
         Assert.AreEqual(FrameDeadline.After(100, 5 * 60 * GameFrameRate.FramesPerSecond), poisonImmunity.ExpiresAtFrame);
     }

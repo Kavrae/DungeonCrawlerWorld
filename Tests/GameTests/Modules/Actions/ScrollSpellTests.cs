@@ -155,7 +155,7 @@ public sealed class ScrollSpellTests
     {
         var build = BuiltInTestModules.Build(new Map(new Vector3Int(5, 5, 1)));
         var context = build.Context;
-        var checks = new ContentChecks(context.GameplayTags, context.ContentTypes.TextColorNames, context.Auras, context.Terrain, context.StatusEffectAppliers);
+        var checks = new ContentChecks(context.GameplayTags, context.ContentTypes.TextColorNames, context.Auras, context.Terrain, context.StatusEffectAppliers, context.Immunities);
         var toggleSpell = TestActivatables.Spell(new TargetingSpec(TargetShape.Self, MaximumRange: 0, Anchor: TargetAnchor.Caster)) with { Toggle = ToggleSpec.HoldsEffectsOnly };
         var scrollOfToggle = TestContent.Item(BuiltInItemIds.ScrollOfHealing) with { Activator = TestActivatables.Scroll(toggleSpell) };
         var scrollOfAbility = TestContent.Item(BuiltInItemIds.ScrollOfHealing) with { Activator = TestActivatables.Scroll(TestContent.Action(BuiltInActionIds.QuickAttack)) };

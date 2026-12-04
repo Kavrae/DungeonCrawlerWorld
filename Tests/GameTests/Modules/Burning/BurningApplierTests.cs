@@ -1,10 +1,11 @@
 using Engine.ECS.Components;
+using Game.Modules.Immunity;
+using Game.Modules.Immunity.Components;
 using Engine.Events;
 using Game.Modules.Burning;
 using Game.Modules.Burning.Components;
 using Game.Modules.Health.Components;
 using Game.Modules.StatusEffects;
-using Game.Modules.StatusEffects.Components;
 using Game.World;
 
 namespace Tests.GameTests.Modules.Burning;
@@ -146,7 +147,7 @@ public sealed class BurningApplierTests
     {
         var componentManager = CreateComponentManager();
         var applier = CreateApplier(componentManager, AddComplexBodyParts(componentManager));
-        StatusEffectImmunityEffects.GrantPermanent(componentManager.GetMultiPool<StatusEffectImmunityComponent>(), EntityId, StatusEffectType.Burning);
+        TestImmunities.GrantPermanent(componentManager, EntityId, BuiltInImmunityIds.Fire);
 
         var landed = applier.ApplyStacks(EntityId, count: 3, ActionSource.Admin, now: 0, bodyPartId: FootPartId);
 

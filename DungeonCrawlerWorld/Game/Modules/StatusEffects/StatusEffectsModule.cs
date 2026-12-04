@@ -1,17 +1,15 @@
 using Engine.Modules;
-using Game.Modules.StatusEffects.Components;
-using Game.Modules.StatusEffects.Systems;
+using Game.Modules.Immunity.Components;
+using Game.Modules.Immunity.Systems;
 
 namespace Game.Modules.StatusEffects;
 
 /// <summary>
-/// Shared status-effect immunity storage, plus StatusEffectImmunityExpirySystem (the one system
-/// every immunity, regardless of which effect it targets, expires through). Individual effects
-/// (BurningModule, ...) are their own separate modules depending on this one plus whatever else
-/// they specifically need, rather than every effect's system and requirements accumulating into
-/// one ever-growing module. Active-effect/stack-count querying (StatusEffectQueries) goes
-/// through StatusEffectDisplayRegistry instead -- each effect's own StackCount already lives on
-/// its own timer component, so no shared storage is needed for that.
+/// Shared immunity storage (ImmunityComponent: named immunities to damage types and status effects), plus
+/// ImmunityExpirySystem, the one system every timed immunity expires through. Individual effects (BurningModule, ...)
+/// are their own separate modules depending on this one plus whatever else they specifically need. Active-effect and
+/// stack-count querying (StatusEffectQueries) goes through StatusEffectDisplayRegistry instead -- each effect's own
+/// StackCount already lives on its own timer component.
 /// </summary>
 public sealed class StatusEffectsModule : IGameModule
 {
@@ -23,7 +21,7 @@ public sealed class StatusEffectsModule : IGameModule
     {
         var componentManager = registration.ComponentManager;
 
-        componentManager.RegisterMultiPool<StatusEffectImmunityComponent>();
+        componentManager.RegisterMultiPool<ImmunityComponent>();
     }
 
     public void RegisterBehavior(BehaviorRegistration<GameModuleContext> registration)
@@ -32,8 +30,8 @@ public sealed class StatusEffectsModule : IGameModule
         var systemManager = registration.SystemManager;
         var componentManager = registration.ComponentManager;
 
-        systemManager.Register(new StatusEffectImmunityExpirySystem(
-            componentManager.GetMultiPool<StatusEffectImmunityComponent>(),
+        systemManager.Register(new ImmunityExpirySystem(
+            componentManager.GetMultiPool<ImmunityComponent>(),
             context.SimulationScope));
     }
 }

@@ -204,6 +204,7 @@ public sealed class FloatingTextControllerTests
     [TestMethod]
     [DataRow(FloatingTextKind.Dodged, 1)]
     [DataRow(FloatingTextKind.Immune, 1)]
+    [DataRow(FloatingTextKind.DamageImmune, 1)]
     [DataRow(FloatingTextKind.DamageTaken, -1)]
     [DataRow(FloatingTextKind.StatusEffectStacksAdded, -1)]
     [DataRow(FloatingTextKind.Regenerated, -1)]

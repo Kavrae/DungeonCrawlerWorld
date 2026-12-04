@@ -22,7 +22,7 @@ public sealed class GameViews
         ShopView = new ShopView(componentManager);
         CurrencyView = new CurrencyView(componentManager);
         HotkeyBindingView = new HotkeyBindingView(componentManager);
-        HealthView = new HealthView(componentManager, EntityBodyParts);
+        HealthView = new HealthView(componentManager, EntityBodyParts, context.Immunities);
         StatModifierView = new StatModifierView(componentManager);
         AbilityScoreView = new AbilityScoreView(componentManager);
         ActionStateView = new ActionStateView(componentManager, EntityActions, context.Items, localTierRoster, context.EffectServices, context.Toggles, context.SimulationClock);

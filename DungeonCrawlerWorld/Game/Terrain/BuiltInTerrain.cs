@@ -42,7 +42,7 @@ public static class BuiltInTerrain
         Contact: new TerrainContact(
             [new Effect(
             [
-                new DirectDamage(MinFlatDamage: 10, MaxFlatDamage: 10, BodyPart: BodyPartTargeting.GroundContact),
+                new DirectDamage(GameTags.DamageFire, 10, 10, bodyPart: BodyPartTargeting.GroundContact),
                 new StatusEffectGrant(StatusEffectType.Burning, LavaContactBurningStacks, StatusEffectGrantMode.TopUpTo, BodyPartTargeting.GroundContact),
             ])],
             Tags: [GameTags.DamageFire],

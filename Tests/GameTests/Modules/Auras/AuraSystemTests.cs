@@ -1,4 +1,6 @@
 using Engine.ECS.Entities;
+using Game.Modules.Immunity;
+using Game.Modules.Immunity.Components;
 using Engine.ECS.Components;
 using Engine.ECS.Systems;
 using Engine.Events;
@@ -11,7 +13,6 @@ using Game.Effects;
 using Game.Effects.Entries;
 using Game.Modules.Death.Components;
 using Game.Modules.StatModifiers;
-using Game.Modules.StatusEffects.Components;
 using Game.Modules.Health.Components;
 using Game.Modules.StatModifiers.Components;
 using Game.Modules.Poison;
@@ -24,6 +25,7 @@ using Game.Modules.StatusEffects;
 using Game.Terrain;
 using Game.World;
 using Microsoft.Xna.Framework;
+using Game.Tags;
 
 namespace Tests.GameTests.Modules.Auras;
 
@@ -641,7 +643,7 @@ public sealed class AuraSystemTests
     {
         var floatingText = new TestFloatingText().Place(ObserverEntityId, ProcessingTierLevel.Local);
         var (system, componentManager, _, movedEntities, _) = Build(floatingTextFeed: floatingText.Feed);
-        StatusEffectImmunityEffects.GrantPermanent(componentManager.GetMultiPool<StatusEffectImmunityComponent>(), ObserverEntityId, StatusEffectType.Poison);
+        TestImmunities.GrantPermanent(componentManager, ObserverEntityId, BuiltInImmunityIds.Poison);
         AddSource(componentManager, SourceEntityId, SourcePosition, TestAuras.PoisonId, power: 8, size: 3);
 
         EnterAndTick(system, componentManager, movedEntities, new Vector3Int(0, 0, 0), SourcePosition);
@@ -653,11 +655,47 @@ public sealed class AuraSystemTests
         Assert.IsTrue(exposures.GetReadonlyByDenseIndex(exposures.GetFirstDenseIndex(ObserverEntityId)).Refused);
     }
 
+
+    [TestMethod]
+    public void AuraWhoseDamageAndStatusAreBothRefused_ShowsOneImmune()
+    {
+        var floatingText = new TestFloatingText().Place(ObserverEntityId, ProcessingTierLevel.Local);
+        var (system, componentManager, _, movedEntities, _) = Build(floatingTextFeed: floatingText.Feed);
+        componentManager.GetPackedPool<SimpleHealthComponent>().Add(ObserverEntityId, new SimpleHealthComponent(currentHealth: 100, baseMaximumHealth: 100));
+        TestImmunities.GrantPermanent(componentManager, ObserverEntityId, BuiltInImmunityIds.Fire);
+        var auraId = _auras.Register(new AuraDefinition(CustomAuraGuid, "Blaze", Color.Red,
+            [new Effect([new DirectDamage(GameTags.DamageFire, 1, 1), new StatusEffectGrant(StatusEffectType.Burning, StackCount: 1, StatusEffectGrantMode.TopUpTo)])]));
+        AddSource(componentManager, SourceEntityId, SourcePosition, auraId, power: 8, size: 3);
+
+        EnterAndTick(system, componentManager, movedEntities, new Vector3Int(0, 0, 0), SourcePosition);
+
+        Assert.AreEqual(1, floatingText.Published.Count(text => text.Kind is FloatingTextKind.Immune or FloatingTextKind.DamageImmune));
+    }
+    [TestMethod]
+    public void AuraWhosePoisonDamageIsRefusedButWhoseBurningLands_ReportsTheRefusalOncePerStay()
+    {
+        var floatingText = new TestFloatingText().Place(ObserverEntityId, ProcessingTierLevel.Local);
+        var (system, componentManager, _, movedEntities, _) = Build(floatingTextFeed: floatingText.Feed);
+        componentManager.GetPackedPool<SimpleHealthComponent>().Add(ObserverEntityId, new SimpleHealthComponent(currentHealth: 100, baseMaximumHealth: 100));
+        TestImmunities.GrantPermanent(componentManager, ObserverEntityId, BuiltInImmunityIds.Poison);
+        var auraId = _auras.Register(new AuraDefinition(CustomAuraGuid, "Venom Fire", Color.Red,
+            [new Effect([new DirectDamage(GameTags.DamagePoison, 1, 1), new StatusEffectGrant(StatusEffectType.Burning, StackCount: 1, StatusEffectGrantMode.TopUpTo)])]));
+        AddSource(componentManager, SourceEntityId, SourcePosition, auraId, power: 8, size: 3);
+
+        EnterAndTick(system, componentManager, movedEntities, new Vector3Int(0, 0, 0), SourcePosition);
+        RunFrames(system, movedEntities, 4 * AuraEffects.TickIntervalFrames);
+
+        Assert.AreEqual(1, floatingText.Published.Count(text => text.Kind == FloatingTextKind.DamageImmune));
+        Assert.IsGreaterThan(0, StackCountOf(componentManager, ObserverEntityId));
+        var exposures = componentManager.GetMultiPool<AuraExposureComponent>();
+        Assert.IsTrue(exposures.GetReadonlyByDenseIndex(exposures.GetFirstDenseIndex(ObserverEntityId)).Refused);
+    }
+
     [TestMethod]
     public void EntityInThreeAuras_HoldsOneTickAndThreeExposures_AndEachAppliesOncePerSecond()
     {
         var (system, componentManager, _, movedEntities, _) = Build();
-        var scorchId = _auras.Register(new AuraDefinition(CustomAuraGuid, "Scorch", Color.Red, [new Effect([new DirectDamage(1, 1)])]));
+        var scorchId = _auras.Register(new AuraDefinition(CustomAuraGuid, "Scorch", Color.Red, [new Effect([new DirectDamage(GameTags.DamagePhysical, 1, 1)])]));
         var health = componentManager.GetPackedPool<SimpleHealthComponent>();
         health.Add(ObserverEntityId, new SimpleHealthComponent(currentHealth: 100, baseMaximumHealth: 100));
         AddSource(componentManager, SourceEntityId, SourcePosition, TestAuras.BurningId, power: 8, size: 3);
@@ -703,7 +741,7 @@ public sealed class AuraSystemTests
     {
         var floatingText = new TestFloatingText().Place(ObserverEntityId, ProcessingTierLevel.Local);
         var (system, componentManager, _, movedEntities, _) = Build(floatingTextFeed: floatingText.Feed);
-        StatusEffectImmunityEffects.GrantPermanent(componentManager.GetMultiPool<StatusEffectImmunityComponent>(), ObserverEntityId, StatusEffectType.Poison);
+        TestImmunities.GrantPermanent(componentManager, ObserverEntityId, BuiltInImmunityIds.Poison);
         AddSource(componentManager, SourceEntityId, SourcePosition, TestAuras.PoisonId, power: 8, size: 3);
         AddSource(componentManager, SourceEntityId + 1, SourcePosition, TestAuras.BurningId, power: 8, size: 3);
 
@@ -773,8 +811,8 @@ public sealed class AuraSystemTests
     public void ImmunityLost_TheNextTickLandsAndClearsTheRefusal()
     {
         var (system, componentManager, _, movedEntities, _) = Build();
-        var immunities = componentManager.GetMultiPool<StatusEffectImmunityComponent>();
-        StatusEffectImmunityEffects.GrantPermanent(immunities, ObserverEntityId, StatusEffectType.Poison);
+        var immunities = componentManager.GetMultiPool<ImmunityComponent>();
+        TestImmunities.GrantPermanent(componentManager, ObserverEntityId, BuiltInImmunityIds.Poison);
         AddSource(componentManager, SourceEntityId, SourcePosition, TestAuras.PoisonId, power: 8, size: 3);
         EnterAndTick(system, componentManager, movedEntities, new Vector3Int(0, 0, 0), SourcePosition);
 
@@ -793,7 +831,7 @@ public sealed class AuraSystemTests
     public void AuraHoldingDirectDamage_DamagesByItsPowerAtTheEntity()
     {
         var (system, componentManager, _, movedEntities, _) = Build();
-        var auraId = _auras.Register(new AuraDefinition(CustomAuraGuid, "Scorch", Color.Red, [new Effect([new DirectDamage(1, 1)])]));
+        var auraId = _auras.Register(new AuraDefinition(CustomAuraGuid, "Scorch", Color.Red, [new Effect([new DirectDamage(GameTags.DamagePhysical, 1, 1)])]));
         componentManager.GetPackedPool<SimpleHealthComponent>().Add(ObserverEntityId, new SimpleHealthComponent(currentHealth: 100, baseMaximumHealth: 100));
         AddSource(componentManager, SourceEntityId, SourcePosition, auraId, power: 8, size: 3);
         var beside = new Vector3Int(SourcePosition.X + 1, SourcePosition.Y, SourcePosition.Z);
@@ -808,7 +846,7 @@ public sealed class AuraSystemTests
     public void FlatAura_AppliesItsEffectsUnscaled()
     {
         var (system, componentManager, _, movedEntities, _) = Build();
-        var auraId = _auras.Register(new AuraDefinition(CustomAuraGuid, "Chill", Color.Blue, [new Effect([new DirectDamage(3, 3)])], Magnitude: AuraMagnitude.Flat));
+        var auraId = _auras.Register(new AuraDefinition(CustomAuraGuid, "Chill", Color.Blue, [new Effect([new DirectDamage(GameTags.DamagePhysical, 3, 3)])], Magnitude: AuraMagnitude.Flat));
         componentManager.GetPackedPool<SimpleHealthComponent>().Add(ObserverEntityId, new SimpleHealthComponent(currentHealth: 100, baseMaximumHealth: 100));
         AddSource(componentManager, SourceEntityId, SourcePosition, auraId, power: 8, size: 3);
 
@@ -1192,7 +1230,7 @@ public sealed class AuraSystemTests
         var floatingText = new TestFloatingText().Place(ObserverEntityId, ProcessingTierLevel.Local, SourcePosition.X, SourcePosition.Y);
         var (system, componentManager, _, movedEntities, _) = Build(floatingTextFeed: floatingText.Feed);
         AddSource(componentManager, SourceEntityId, SourcePosition, TestAuras.BurningId, power: 8, size: 3);
-        componentManager.GetMultiPool<Game.Modules.StatusEffects.Components.StatusEffectImmunityComponent>().Add(ObserverEntityId, new Game.Modules.StatusEffects.Components.StatusEffectImmunityComponent(StatusEffectType.Burning, uint.MaxValue));
+        TestImmunities.GrantPermanent(componentManager, ObserverEntityId, BuiltInImmunityIds.Fire);
 
         EnterAndTick(system, componentManager, movedEntities, new Vector3Int(0, 0, 0), SourcePosition);
 

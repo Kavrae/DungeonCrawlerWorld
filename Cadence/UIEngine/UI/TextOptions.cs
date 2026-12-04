@@ -21,4 +21,7 @@ public sealed class TextOptions
 
     /// <summary>TextWindow only -- see TextWindow.Bold.</summary>
     public bool? Bold { get; init; }
+
+    /// <summary>TextWindow only -- see TextWindow.SingleLine.</summary>
+    public bool? SingleLine { get; init; }
 }

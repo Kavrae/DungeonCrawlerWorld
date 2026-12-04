@@ -17,6 +17,7 @@ public enum ContentRecordKind : byte
     Area,
     AreaPalette,
     AreaPlacement,
+    Immunity,
 }
 
 /// <summary>What a reference means, read from the side that holds it.</summary>

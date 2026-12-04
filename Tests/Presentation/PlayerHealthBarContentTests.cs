@@ -59,7 +59,7 @@ public sealed class PlayerHealthBarContentTests
             componentManager.Merge(PlayerEntityId, new SimpleHealthComponent(50, 100));
         }
 
-        var content = PlayerResourceBarContent.ForHealth(world, new HealthView(componentManager, BodyPartTestWorld.PartsOf(componentManager)), BodyPartTestWorld.PartsOf(componentManager), new StatModifierView(componentManager), fontService, layers);
+        var content = PlayerResourceBarContent.ForHealth(world, new HealthView(componentManager, BodyPartTestWorld.PartsOf(componentManager), TestContent.Immunities), BodyPartTestWorld.PartsOf(componentManager), new StatModifierView(componentManager), fontService, layers);
         var hostWindow = windowService.CreateElement<Window>(null, new ElementOptions
         {
             Layout = new ElementLayoutOptions
@@ -246,7 +246,7 @@ public sealed class PlayerHealthBarContentTests
         bodyPartWorld.Components.GetMultiPool<StatModifierComponent>().Add(PlayerEntityId, new StatModifierComponent(StatModifierTarget.MaximumHealth, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff,
             canModify: true, magnitude: 0.5f, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin));
         var world = TestWorlds.Create(new Game.World.Map(new Vector3Int(5, 5, 1)), playerEntityId: PlayerEntityId);
-        var hoverContent = new PlayerHealthHoverContent(world, new HealthView(bodyPartWorld.Components, bodyParts), bodyParts, TestFonts.Shared, new StatModifierView(bodyPartWorld.Components));
+        var hoverContent = new PlayerHealthHoverContent(world, new HealthView(bodyPartWorld.Components, bodyParts, TestContent.Immunities), bodyParts, TestFonts.Shared, new StatModifierView(bodyPartWorld.Components));
 
         var rows = new List<PlayerHealthHoverContent.RowData>();
         hoverContent.BuildRows(rows);
@@ -274,7 +274,7 @@ public sealed class PlayerHealthBarContentTests
         bodyPartWorld.Components.GetMultiPool<StatModifierComponent>().Add(PlayerEntityId, new StatModifierComponent(StatModifierTarget.HealthRegen, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff,
             canModify: true, magnitude: 0.1f, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin));
         var world = TestWorlds.Create(new Game.World.Map(new Vector3Int(5, 5, 1)), playerEntityId: PlayerEntityId);
-        var hoverContent = new PlayerHealthHoverContent(world, new HealthView(bodyPartWorld.Components, bodyPartWorld.BodyParts), bodyPartWorld.BodyParts, TestFonts.Shared, new StatModifierView(bodyPartWorld.Components));
+        var hoverContent = new PlayerHealthHoverContent(world, new HealthView(bodyPartWorld.Components, bodyPartWorld.BodyParts, TestContent.Immunities), bodyPartWorld.BodyParts, TestFonts.Shared, new StatModifierView(bodyPartWorld.Components));
 
         Assert.AreEqual("+2.2/s", hoverContent.RegenerationText());
     }
@@ -287,7 +287,7 @@ public sealed class PlayerHealthBarContentTests
         bodyPartWorld.Components.GetMultiPool<StatModifierComponent>().Add(PlayerEntityId, new StatModifierComponent(StatModifierTarget.IncomingHealing, StatModifierOperation.Additive, StatModifierPolarity.Buff,
             canModify: true, magnitude: 1f, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin));
         var world = TestWorlds.Create(new Game.World.Map(new Vector3Int(5, 5, 1)), playerEntityId: PlayerEntityId);
-        var hoverContent = new PlayerHealthHoverContent(world, new HealthView(bodyPartWorld.Components, bodyPartWorld.BodyParts), bodyPartWorld.BodyParts, TestFonts.Shared, new StatModifierView(bodyPartWorld.Components));
+        var hoverContent = new PlayerHealthHoverContent(world, new HealthView(bodyPartWorld.Components, bodyPartWorld.BodyParts, TestContent.Immunities), bodyPartWorld.BodyParts, TestFonts.Shared, new StatModifierView(bodyPartWorld.Components));
 
         Assert.AreEqual("+3.0/s", hoverContent.RegenerationText());
     }

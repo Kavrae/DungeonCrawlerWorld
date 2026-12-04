@@ -1,6 +1,7 @@
 using Engine.ECS.Components;
 using Engine.ECS.Systems;
 using Engine.Events;
+using Game.Modules.Immunity;
 using Game.Modules.Poison.Components;
 using Game.Modules.StatusEffects;
 using Game.World;
@@ -36,7 +37,7 @@ public static class PoisonEffects
     /// <param name="immunityAlreadyChecked">True when the caller has just found the entity not immune: no second check.</param>
     public static StatusEffectStacksApplied ApplyStacks(ComponentManager componentManager, int entityId, int count, ActionSource source, ushort? durationTicks, long now, EventBus eventBus, IPlayerQuery playerQuery, bool announcesRefusal = true, bool immunityAlreadyChecked = false)
     {
-        if (!immunityAlreadyChecked && StatusEffectImmunity.IsImmune(componentManager, entityId, StatusEffectType.Poison, source, eventBus, playerQuery, announcesRefusal))
+        if (!immunityAlreadyChecked && Immunities.IsImmuneToStatus(componentManager, entityId, StatusEffectType.Poison, source, eventBus, playerQuery, announcesRefusal))
         {
             return StatusEffectStacksApplied.Refused;
         }

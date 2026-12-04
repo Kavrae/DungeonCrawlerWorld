@@ -446,7 +446,7 @@ public static class ContentTable
                 continue;
             }
 
-            var valueEnd = text[valueStart] == '[' ? text.IndexOf(']', valueStart) : valueStart + valueText.Length;
+            var valueEnd = text[valueStart] == '[' ? System.Math.Max(text.IndexOf(']', valueStart) + 1, valueStart + valueText.Length) : valueStart + valueText.Length;
             var foundIndex = valueEnd < 0 ? -1 : text.IndexOf(valueText, valueStart, System.Math.Min(valueEnd, text.Length) - valueStart, StringComparison.Ordinal);
             if (foundIndex >= 0)
             {

@@ -14,10 +14,10 @@ public static class StatModifierMath
     /// <param name="entityId">The ID of the entity.</param>
     /// <param name="target">The target stat.</param>
     /// <param name="baseValue">The base value of the stat.</param>
-    /// <param name="activeTags">The current activation's own Tags (e.g. EffectContext.ActivatorTags) -- a modifier with a ConditionTag only contributes when activeTags has it (parent-aware); empty (the default) means only unconditional modifiers apply.</param>
+    /// <param name="conditionTags">What a modifier's ConditionTag is matched against (ModifierConditionTags): the activation's tags (EffectContext.ActivatorTags) and, for a portion of a hit, its damage type; the default matches only unconditional modifiers.</param>
     /// <param name="contributions">Receives each modifier that counted, in chain order, when given -- how a preview shows what changed a value (EffectAmountPreview).</param>
     /// <returns>The effective value of the stat.</returns>
-    public static float GetEffectiveValue(MultiComponentPool<StatModifierComponent> pool, int entityId, StatModifierTarget target, float baseValue, GameplayTagSet activeTags = default, List<ValueContribution>? contributions = null)
+    public static float GetEffectiveValue(MultiComponentPool<StatModifierComponent> pool, int entityId, StatModifierTarget target, float baseValue, ModifierConditionTags conditionTags = default, List<ValueContribution>? contributions = null)
     {
         var additiveSum = 0f;
         var multiplicativeSum = 0f;
@@ -30,7 +30,7 @@ public static class StatModifierMath
                 continue;
             }
 
-            if (!modifier.ConditionTag.IsNone && !activeTags.Has(modifier.ConditionTag))
+            if (!conditionTags.Matches(modifier.ConditionTag))
             {
                 continue;
             }
@@ -50,6 +50,47 @@ public static class StatModifierMath
         return CalculateTotal(baseValue, additiveSum, multiplicativeSum);
     }
 
+    /// <summary>One portion of a hit after the target's IncomingDamage modifiers, where resistances multiply rather than add up.</summary>
+    /// <remarks>
+    /// (amount + additive sum) x (1 + sum of positive multiplicative magnitudes) x the product of (1 + each negative one),
+    /// each factor at least 0: a 50% Physical and a 50% Slashing resistance on a Slashing portion leave 25%, never 0, while
+    /// vulnerabilities still add up. The IncomingDamage rule alone; every other stat sums as GetEffectiveValue does. Not
+    /// floored: HealthDamage.IncomingDamageOf takes away a negative result. An interim rule until armour replaces it.
+    /// </remarks>
+    /// <param name="contributions">Receives each modifier that counted, in chain order, when given.</param>
+    public static float GetIncomingDamage(MultiComponentPool<StatModifierComponent> pool, int entityId, float amount, ModifierConditionTags conditionTags, List<ValueContribution>? contributions = null)
+    {
+        var additiveSum = 0f;
+        var vulnerabilitySum = 0f;
+        var resistanceProduct = 1f;
+
+        for (var denseIndex = pool.GetFirstDenseIndex(entityId); denseIndex != -1; denseIndex = pool.GetNextDenseIndex(denseIndex))
+        {
+            ref readonly var modifier = ref pool.GetReadonlyByDenseIndex(denseIndex);
+            if (modifier.Target != StatModifierTarget.IncomingDamage || !conditionTags.Matches(modifier.ConditionTag))
+            {
+                continue;
+            }
+
+            if (modifier.Operation == StatModifierOperation.Additive)
+            {
+                additiveSum += modifier.Magnitude;
+            }
+            else if (modifier.Magnitude >= 0f)
+            {
+                vulnerabilitySum += modifier.Magnitude;
+            }
+            else
+            {
+                resistanceProduct *= MathF.Max(0f, 1f + modifier.Magnitude);
+            }
+
+            contributions?.Add(new ValueContribution(ValueContributionKind.Modifier, modifier.Operation, modifier.Magnitude, modifier.Source, ConditionTag: modifier.ConditionTag));
+        }
+
+        return (amount + additiveSum) * MathF.Max(0f, 1f + vulnerabilitySum) * resistanceProduct;
+    }
+
     /// <summary>Same as GetEffectiveValue, but for any number of targets in a single walk of the entity's modifier chain -- for callers (e.g. SimpleHealthRegenSystem, needing both HealthRegen and MaximumHealth) that would otherwise walk the same chain once per target per cycle.</summary>
     /// <remarks>
     /// destination receives each pairs entry's effective value at the same index -- a
@@ -62,8 +103,8 @@ public static class StatModifierMath
     /// <param name="entityId">The ID of the entity.</param>
     /// <param name="pairs">Each target stat and its base value.</param>
     /// <param name="destination">Receives each pairs entry's effective value, at the same index.</param>
-    /// <param name="activeTags">Same meaning as GetEffectiveValue's own activeTags parameter, applied uniformly across every pair.</param>
-    public static void GetEffectiveValues(MultiComponentPool<StatModifierComponent> pool, int entityId, ReadOnlySpan<(StatModifierTarget Target, float BaseValue)> pairs, Span<float> destination, GameplayTagSet activeTags = default)
+    /// <param name="conditionTags">Same meaning as GetEffectiveValue's own conditionTags parameter, applied uniformly across every pair.</param>
+    public static void GetEffectiveValues(MultiComponentPool<StatModifierComponent> pool, int entityId, ReadOnlySpan<(StatModifierTarget Target, float BaseValue)> pairs, Span<float> destination, ModifierConditionTags conditionTags = default)
     {
         ArgumentOutOfRangeException.ThrowIfNotEqual(pairs.Length, destination.Length);
 
@@ -74,7 +115,7 @@ public static class StatModifierMath
         {
             ref readonly var modifier = ref pool.GetReadonlyByDenseIndex(denseIndex);
 
-            if (!modifier.ConditionTag.IsNone && !activeTags.Has(modifier.ConditionTag))
+            if (!conditionTags.Matches(modifier.ConditionTag))
             {
                 continue;
             }
@@ -104,6 +145,144 @@ public static class StatModifierMath
             destination[i] = CalculateTotal(pairs[i].BaseValue, additiveSums[i], multiplicativeSums[i]);
         }
     }
+
+    /// <summary>GetEffectiveValue for every portion of a hit in one walk of the entity's modifiers: amounts[i], the portion of damageTypes[i], becomes what GetEffectiveValue(target, amounts[i], new ModifierConditionTags(activationTags, damageTypes[i])) gives.</summary>
+    /// <remarks>A modifier that isn't conditioned on a damage type is matched once and counts for every portion; one that is counts for each portion of that type or a descendant (ModifierConditionTags).</remarks>
+    public static void GetEffectiveValues(MultiComponentPool<StatModifierComponent> pool, int entityId, StatModifierTarget target, GameplayTagSet activationTags, ReadOnlySpan<GameplayTag> damageTypes, Span<float> amounts)
+    {
+        ArgumentOutOfRangeException.ThrowIfNotEqual(damageTypes.Length, amounts.Length);
+
+        var firstDenseIndex = pool.GetFirstDenseIndex(entityId);
+        if (firstDenseIndex == -1)
+        {
+            return;
+        }
+
+        var portionCount = damageTypes.Length;
+        Span<float> portionSums = portionCount <= MaximumStackPortions ? stackalloc float[2 * portionCount] : new float[2 * portionCount];
+        portionSums.Clear();
+        var sharedAdditive = 0f;
+        var sharedMultiplicative = 0f;
+
+        for (var denseIndex = firstDenseIndex; denseIndex != -1; denseIndex = pool.GetNextDenseIndex(denseIndex))
+        {
+            ref readonly var modifier = ref pool.GetReadonlyByDenseIndex(denseIndex);
+            if (modifier.Target != target)
+            {
+                continue;
+            }
+
+            var isAdditive = modifier.Operation == StatModifierOperation.Additive;
+            if (!ModifierConditionTags.IsDamageCondition(modifier.ConditionTag))
+            {
+                if (ModifierConditionTags.MatchesActivation(modifier.ConditionTag, activationTags))
+                {
+                    if (isAdditive)
+                    {
+                        sharedAdditive += modifier.Magnitude;
+                    }
+                    else
+                    {
+                        sharedMultiplicative += modifier.Magnitude;
+                    }
+                }
+
+                continue;
+            }
+
+            for (var portion = 0; portion < portionCount; portion++)
+            {
+                if (damageTypes[portion].IsSelfOrDescendantOf(modifier.ConditionTag))
+                {
+                    portionSums[2 * portion + (isAdditive ? 0 : 1)] += modifier.Magnitude;
+                }
+            }
+        }
+
+        for (var portion = 0; portion < portionCount; portion++)
+        {
+            amounts[portion] = CalculateTotal(amounts[portion], sharedAdditive + portionSums[2 * portion], sharedMultiplicative + portionSums[2 * portion + 1]);
+        }
+    }
+
+    /// <summary>GetIncomingDamage for every portion of a hit in one walk of the entity's modifiers: amounts[i], the portion of damageTypes[i], becomes what GetIncomingDamage(amounts[i], new ModifierConditionTags(activationTags, damageTypes[i])) gives.</summary>
+    /// <remarks>As GetEffectiveValues for a hit's portions: a modifier not conditioned on a damage type is matched once for them all.</remarks>
+    public static void GetIncomingDamage(MultiComponentPool<StatModifierComponent> pool, int entityId, GameplayTagSet activationTags, ReadOnlySpan<GameplayTag> damageTypes, Span<float> amounts)
+    {
+        ArgumentOutOfRangeException.ThrowIfNotEqual(damageTypes.Length, amounts.Length);
+
+        var firstDenseIndex = pool.GetFirstDenseIndex(entityId);
+        if (firstDenseIndex == -1)
+        {
+            return;
+        }
+
+        var portionCount = damageTypes.Length;
+        Span<float> portionTerms = portionCount <= MaximumStackPortions ? stackalloc float[3 * portionCount] : new float[3 * portionCount];
+        for (var portion = 0; portion < portionCount; portion++)
+        {
+            portionTerms[3 * portion] = 0f;
+            portionTerms[3 * portion + 1] = 0f;
+            portionTerms[3 * portion + 2] = 1f;
+        }
+
+        var sharedAdditive = 0f;
+        var sharedVulnerability = 0f;
+        var sharedResistance = 1f;
+
+        for (var denseIndex = firstDenseIndex; denseIndex != -1; denseIndex = pool.GetNextDenseIndex(denseIndex))
+        {
+            ref readonly var modifier = ref pool.GetReadonlyByDenseIndex(denseIndex);
+            if (modifier.Target != StatModifierTarget.IncomingDamage)
+            {
+                continue;
+            }
+
+            if (!ModifierConditionTags.IsDamageCondition(modifier.ConditionTag))
+            {
+                if (ModifierConditionTags.MatchesActivation(modifier.ConditionTag, activationTags))
+                {
+                    AddIncomingTerm(in modifier, ref sharedAdditive, ref sharedVulnerability, ref sharedResistance);
+                }
+
+                continue;
+            }
+
+            for (var portion = 0; portion < portionCount; portion++)
+            {
+                if (damageTypes[portion].IsSelfOrDescendantOf(modifier.ConditionTag))
+                {
+                    AddIncomingTerm(in modifier, ref portionTerms[3 * portion], ref portionTerms[3 * portion + 1], ref portionTerms[3 * portion + 2]);
+                }
+            }
+        }
+
+        for (var portion = 0; portion < portionCount; portion++)
+        {
+            amounts[portion] = (amounts[portion] + sharedAdditive + portionTerms[3 * portion])
+                * MathF.Max(0f, 1f + sharedVulnerability + portionTerms[3 * portion + 1])
+                * sharedResistance * portionTerms[3 * portion + 2];
+        }
+    }
+
+    private static void AddIncomingTerm(in StatModifierComponent modifier, ref float additiveSum, ref float vulnerabilitySum, ref float resistanceProduct)
+    {
+        if (modifier.Operation == StatModifierOperation.Additive)
+        {
+            additiveSum += modifier.Magnitude;
+        }
+        else if (modifier.Magnitude >= 0f)
+        {
+            vulnerabilitySum += modifier.Magnitude;
+        }
+        else
+        {
+            resistanceProduct *= MathF.Max(0f, 1f + modifier.Magnitude);
+        }
+    }
+
+    /// <summary>The most portions of a hit worked out on the stack; more take an array.</summary>
+    private const int MaximumStackPortions = 16;
 
     /// <summary>The entity's accumulated additive and multiplicative sums for one target, before any base value is folded in.</summary>
     /// <remarks>

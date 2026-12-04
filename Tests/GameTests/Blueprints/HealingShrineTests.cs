@@ -44,9 +44,9 @@ public sealed class HealingShrineTests
 
         public void Damage(int entityId, ushort amount, bool fire = false, BodyPartTargetRule? targetRule = null) =>
             HealthDamage.Apply(
-                Components.GetPackedPool<SimpleHealthComponent>(), Build.EcsContext.EventBus, entityId, amount, ActionSource.Admin, Build.World, "Test", Build.Context.SimulationClock.CurrentFrame,
-                Components.GetMultiPool<StatModifierComponent>(), EntityBodyParts.For(Components, Build.Context.Definitions), Build.Context.RandomStreams.Get(Game.Effects.EffectServices.RandomStream),
-                Components.GetPackedPool<DeadComponent>(), Build.Context.EffectServices.DamageLedger, Build.Context.FloatingTextFeed, ResourceLossCategory.Direct, targetRule, damageTags: fire ? [GameTags.DamageFire] : default);
+                Components.GetPackedPool<SimpleHealthComponent>(), Build.EcsContext.EventBus, entityId, [new DamagePortionAmount(fire ? GameTags.DamageFire : GameTags.DamagePhysical, amount)], ActionSource.Admin, Build.World, "Test", Build.Context.SimulationClock.CurrentFrame,
+                Components.GetMultiPool<StatModifierComponent>(), Build.Context.EffectServices.DamageImmunities, EntityBodyParts.For(Components, Build.Context.Definitions), Build.Context.RandomStreams.Get(Game.Effects.EffectServices.RandomStream),
+                Components.GetPackedPool<DeadComponent>(), Build.Context.EffectServices.DamageLedger, Build.Context.FloatingTextFeed, ResourceLossCategory.Direct, targetRule);
 
         public void RunFrames(int count)
         {

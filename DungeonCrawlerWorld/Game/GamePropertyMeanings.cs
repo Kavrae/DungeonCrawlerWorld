@@ -10,6 +10,9 @@ public static class GamePropertyMeanings
     /// <summary>A session-local aura id (AuraCatalog), saved as its Guid.</summary>
     public const string AuraId = nameof(AuraId);
 
+    /// <summary>A session-local immunity id (ImmunityCatalog), saved as its Guid.</summary>
+    public const string ImmunityId = nameof(ImmunityId);
+
     /// <summary>A session-local item handle (ItemIds), saved as its Guid.</summary>
     public const string ItemId = nameof(ItemId);
 

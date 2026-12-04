@@ -1,4 +1,6 @@
 using Engine.Events;
+using Game.Modules.Immunity;
+using Game.Modules.Immunity.Components;
 using Engine.ECS.Systems;
 using Engine.ECS.Components;
 using Game.Modules.Poison;
@@ -6,7 +8,6 @@ using Game.Modules.Poison.Components;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatModifiers.Components;
 using Game.Modules.StatusEffects;
-using Game.Modules.StatusEffects.Components;
 using Game.World;
 
 namespace Tests.GameTests.Modules.Poison;
@@ -33,7 +34,7 @@ public sealed class PoisonEffectsTests
     public void ApplyStacks_EntityImmuneToPoison_IsRefusedAndAddsNothing()
     {
         var componentManager = CreateComponentManager();
-        componentManager.GetMultiPool<StatusEffectImmunityComponent>().Add(0, new StatusEffectImmunityComponent(StatusEffectType.Poison, expiresAtFrame: FrameDeadline.Never));
+        componentManager.GetMultiPool<ImmunityComponent>().Add(0, TestImmunities.Permanent(BuiltInImmunityIds.Poison));
 
         var applied = Poison(componentManager, durationTicks: 5);
 
@@ -45,7 +46,7 @@ public sealed class PoisonEffectsTests
     public void ApplyStacks_EntityImmuneToBurningOnly_StillGetsPoisoned()
     {
         var componentManager = CreateComponentManager();
-        componentManager.GetMultiPool<StatusEffectImmunityComponent>().Add(0, new StatusEffectImmunityComponent(StatusEffectType.Burning, expiresAtFrame: FrameDeadline.Never));
+        componentManager.GetMultiPool<ImmunityComponent>().Add(0, TestImmunities.Permanent(BuiltInImmunityIds.Fire));
 
         Poison(componentManager, durationTicks: 5);
 

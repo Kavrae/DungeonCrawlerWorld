@@ -326,6 +326,33 @@ public sealed class ContentInspectorTests
     }
 
     [TestMethod]
+    public void AddingASection_ScrollsItToTheTopOfTheRows()
+    {
+        var harness = new Harness();
+        var parts = string.Join(",", Enumerable.Range(0, 40).Select(index => $"{{\"$\":\"Hook\",\"ln\":{index}}}"));
+        var record = new EditableContentRecord(TableName, typeof(Box), $"{{\"id\":\"{ContentGuid.Format(BoxId)}\",\"n\":\"Crate\",\"pr\":[{parts}]}}");
+        harness.Inspector.EditRequested += edit =>
+        {
+            edit.Apply(record);
+            harness.Inspector.RequestRebuild([]);
+        };
+        harness.Inspector.Show(record, []);
+        harness.Frame();
+
+        harness.Click(harness.Headers.Single(header => header.Title == "Lid (none)").Buttons[0].Rectangle.Center);
+
+        var lid = harness.Headers.Single(header => header.Title == "Lid");
+        Assert.AreEqual(harness.Host.ContentAbsolutePosition.Y, lid.AbsolutePosition.Y, 1f);
+
+        harness.Host.ScrollTo(Vector2.Zero);
+        harness.Click(harness.Headers.Single(header => header.Title == "Parts (40)").Buttons[0].Rectangle.Center);
+
+        var added = harness.Headers.Single(header => header.Title.StartsWith("[40] ", StringComparison.Ordinal));
+        Assert.AreEqual(harness.Host.MaxScrollOffset.Y, harness.Host.ScrollOffset.Y, "The last part can go no higher than the end of the rows.");
+        Assert.IsLessThan(harness.Host.ContentAbsolutePosition.Y + harness.Host.ContentSize.Y, added.AbsolutePosition.Y + added.CurrentSize.Y);
+    }
+
+    [TestMethod]
     public void AMultiChoiceList_DrawsACheckboxOnEveryChoice()
     {
         var harness = new Harness();
@@ -569,6 +596,7 @@ public sealed class ContentInspectorTests
         harness.Click(harness.Headers.Single(header => header.Title == "Entries (1)").Buttons[0].Rectangle.Center);
         var added = harness.Headers.Single(header => header.Title.StartsWith("[1] ", StringComparison.Ordinal));
         Assert.AreNotEqual("[1] DirectHeal", added.Title);
+        harness.Host.ScrollTo(Vector2.Zero);
         harness.Click(harness.Headers.Single(header => header.Title == "[0] DirectHeal").Buttons[2].Rectangle.Center);
 
         var removed = harness.Row("[0] DirectHeal (removed)");

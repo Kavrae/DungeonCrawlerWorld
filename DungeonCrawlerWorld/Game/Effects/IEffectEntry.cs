@@ -10,7 +10,7 @@ namespace Game.Effects;
 /// another entry, or anything that applies effects: an action, an item, a terrain contact and an
 /// aura all hold the same lists and apply them through the same call. An entry knows nothing about
 /// what applied it -- everything it needs arrives in the EffectContext. The same goes for checking
-/// a build's content: an entry says what it names (ReferencedTags, ReferencedAuras,
+/// a build's content: an entry says what it names (ReferencedTags, ReferencedAuras, ReferencedImmunities,
 /// ReferencedTerrainKeys, NestedEffects) and the checks never look at what kind of entry it is.
 /// </remarks>
 public interface IEffectEntry
@@ -20,6 +20,15 @@ public interface IEffectEntry
 
     /// <summary>The auras this entry names, which the build registers so each has an id before anything radiates it.</summary>
     IEnumerable<AuraDefinition> ReferencedAuras => [];
+
+    /// <summary>The immunities this entry names by Guid, each of which the content's Immunities table must hold (ImmunityContentValidation).</summary>
+    IEnumerable<Guid> ReferencedImmunities => [];
+
+    /// <summary>The damage types this entry names, each of which the Damage type domain must accept (GameTagDomains.DamageType).</summary>
+    IEnumerable<GameplayTag> ReferencedDamageTypes => [];
+
+    /// <summary>The tags an action or item holding this entry carries because of it, beside the ones it declares: a hit's damage types.</summary>
+    IEnumerable<GameplayTag> ImpliedTags => [];
 
     /// <summary>The terrain keys this entry names, each of which the build's TerrainRegistry must hold.</summary>
     IEnumerable<string> ReferencedTerrainKeys => [];

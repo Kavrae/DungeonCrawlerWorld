@@ -48,7 +48,8 @@ public sealed class HealthWindowControllerTests
         TerrainRegistry Terrain,
         AuraCatalog Auras,
         ElementPoolService Pool,
-        ContextMenuController ContextMenus);
+        ContextMenuController ContextMenus,
+        SimulationClock Clock);
 
     private static (HealthWindowController Health, UiLayerStack Layers) Build()
     {
@@ -84,7 +85,8 @@ public sealed class HealthWindowControllerTests
         var tooltipController = new TooltipController { ScreenBoundsOverrideForTests = new Rectangle(0, 0, 2000, 2000) };
         tooltipController.Initialize(pool, layers);
 
-        pool.RegisterFactory<HealthWindow>(() => new HealthWindow(TestElementServices.For(pool, fontService), new HealthView(componentManager, BodyPartTestWorld.PartsOf(componentManager)), new StatModifierView(componentManager), TestActionStateViews.Over(componentManager), BodyPartTestWorld.PartsOf(componentManager), statusEffectDisplays, itemCatalog, TestGameplayTags.BuiltIn, simulationClock: new SimulationClock(),
+        var clock = new SimulationClock();
+        pool.RegisterFactory<HealthWindow>(() => new HealthWindow(TestElementServices.For(pool, fontService), new HealthView(componentManager, BodyPartTestWorld.PartsOf(componentManager), TestContent.Immunities), new StatModifierView(componentManager), TestActionStateViews.Over(componentManager), BodyPartTestWorld.PartsOf(componentManager), statusEffectDisplays, itemCatalog, TestGameplayTags.BuiltIn, simulationClock: clock,
             TestActionSources.Naming(terrain, auras, componentManager.Keys), tooltipController));
         pool.RegisterFactory<TextDivider>(() => new TextDivider(TestElementServices.For(pool, fontService)));
         pool.RegisterFactory<FractionBarElement>(() => new FractionBarElement(TestElementServices.For(pool, fontService)));
@@ -95,7 +97,7 @@ public sealed class HealthWindowControllerTests
 
         var input = TestUiInputController.Create(layers, new Vector2(2000, 2000), componentManager, world, new EventBus(), itemCatalog, pointerState: pointerState, contextMenuController: contextMenuController);
 
-        return new Harness(health, layers, componentManager, input, terrain, auras, pool, contextMenuController);
+        return new Harness(health, layers, componentManager, input, terrain, auras, pool, contextMenuController, clock);
     }
 
     private static MouseState MouseAt(Point position) =>
@@ -165,6 +167,32 @@ public sealed class HealthWindowControllerTests
         Assert.AreEqual(ModifierDisplayFormatting.SourcePopupMaximumSize.X, tooltip.CurrentSize.X);
     }
 
+
+    [TestMethod]
+    public void HoveringAnImmunityHeldFromTwoSources_ListsEach_AndCountsTheTimedOneDown()
+    {
+        var harness = BuildHarness();
+        var immunities = harness.ComponentManager.GetMultiPool<Game.Modules.Immunity.Components.ImmunityComponent>();
+        var fireId = TestImmunities.Catalog.GetId(Game.Modules.Immunity.BuiltInImmunityIds.Fire);
+        var framesPerSecond = Game.GameFrameRate.FramesPerSecond;
+        Game.Modules.Immunity.Immunities.GrantPermanent(immunities, TestImmunities.Catalog, PlayerEntityId, fireId, ActionSource.Admin);
+        Game.Modules.Immunity.Immunities.Grant(immunities, TestImmunities.Catalog, PlayerEntityId, fireId, expiresAtFrame: (uint)(10 * framesPerSecond), ActionSource.AI);
+        var window = OpenWindow(harness);
+        var row = FindRow(window, "Immunity");
+
+        HoverFor(harness, window, row.Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
+
+        var tooltip = FindTooltip(harness.Layers);
+        Assert.IsTrue(tooltip.IsVisible);
+        Assert.HasCount(2, tooltip.Rows);
+        Assert.AreEqual(ModifierDisplayFormatting.FormatDuration(null), tooltip.Rows[0].RightText.Text);
+        Assert.AreEqual(ModifierDisplayFormatting.FormatDuration(10 * framesPerSecond), tooltip.Rows[1].RightText.Text);
+
+        harness.Clock.Advance(3 * framesPerSecond);
+        HoverFor(harness, window, row.Rectangle.Center, 1);
+
+        Assert.AreEqual(ModifierDisplayFormatting.FormatDuration(7 * framesPerSecond), tooltip.Rows[1].RightText.Text);
+    }
     [TestMethod]
     public void HoveringAnAuraSourcedBodyPartBurn_ShowsTheEffectWithNoTitle_AndMovingOffHidesIt()
     {
@@ -178,7 +206,7 @@ public sealed class HealthWindowControllerTests
         HoverFor(harness, window, bodyPartBurningRow.Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
         Assert.IsTrue(tooltip.IsVisible);
         Assert.AreEqual(string.Empty, tooltip.TitleText);
-        StringAssert.Contains(tooltip.OriginalText, "Burning x3");
+        StringAssert.Contains(tooltip.OriginalText, "3 Burning");
 
         HoverFor(harness, window, new Point(1999, 1999), 1);
         Assert.IsFalse(tooltip.IsVisible);

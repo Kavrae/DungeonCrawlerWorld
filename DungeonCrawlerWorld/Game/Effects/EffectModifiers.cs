@@ -1,4 +1,5 @@
 using Engine.Math;
+using Engine.Tags;
 using Game.Modules.StatModifiers;
 
 namespace Game.Effects;
@@ -40,6 +41,12 @@ public static class EffectModifiers
     public static float ScaleOutgoing(in EffectContext context, float amount, StatModifierTarget outgoing) =>
         context.SourceEntityId is { } sourceEntityId
             ? StatModifierMath.GetEffectiveValue(context.Services.StatModifiers, sourceEntityId, outgoing, amount, context.ActivatorTags, context.AmountPreview?.Contributions)
+            : amount;
+
+    /// <summary>Scales one portion of a hit through Outgoing modifiers on context.SourceEntityId: a Damage-conditioned modifier counts when it matches damageType, any other when the activator's tags match it (ModifierConditionTags).</summary>
+    public static float ScaleOutgoing(in EffectContext context, float amount, StatModifierTarget outgoing, GameplayTag damageType) =>
+        context.SourceEntityId is { } sourceEntityId
+            ? StatModifierMath.GetEffectiveValue(context.Services.StatModifiers, sourceEntityId, outgoing, amount, new ModifierConditionTags(context.ActivatorTags, damageType), context.AmountPreview?.Contributions)
             : amount;
 
     /// <summary>amount rounded to the nearest whole number and clamped to 0..ushort.MaxValue: how every scaled whole-number amount is made one.</summary>

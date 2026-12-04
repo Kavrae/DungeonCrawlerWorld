@@ -25,24 +25,25 @@ public sealed class AreaStampTests
     private static readonly Guid TestAreaId = new("6b8f3d52-04e9-4a1f-9c37-2d4e0f1a5b01");
     private static readonly Guid TestPlacementId = new("6b8f3d52-04e9-4a1f-9c37-2d4e0f1a5b02");
 
-    /// <summary>The fixtures TestMapBuilder.BuildFixtureEntities spawned before the starting area replaced it, in its order: blueprint, cell from the neighborhood's origin, and size (null: the blueprint's own), each on its blueprint's own layer.</summary>
-    private static readonly (Guid Blueprint, int X, int Y, Vector2Byte? Size)[] FixturesBeforeTheStartingArea =
+    /// <summary>The fixtures TestMapBuilder.BuildFixtureEntities spawned before the starting area replaced it, in its order: blueprint, cell from the neighborhood's origin, and size (null: the blueprint's own), each on its blueprint's own layer unless one is given (Layer: a fixture added since, placed on another).</summary>
+    private static readonly (Guid Blueprint, int X, int Y, Vector2Byte? Size, MapLayer? Layer)[] FixturesBeforeTheStartingArea =
     [
-        (LongDescriptionGoblin.Id, 2, 2, new Vector2Byte(2, 2)),
-        (GoblinEngineer.Id, 5, 5, new Vector2Byte(3, 3)),
-        (StationaryFairyEngineer.Id, 1, 1, null),
-        (Fairy.Id, 17, 16, null),
-        (GoblinFairy.Id, 17, 9, null),
-        (GoblinEngineerTank.Id, 11, 2, null),
-        .. Enumerable.Repeat<(Guid, int, int, Vector2Byte?)>((TinyGoblin.Id, 3, 5, null), 4),
-        .. Enumerable.Repeat<(Guid, int, int, Vector2Byte?)>((TinyGoblin.Id, 7, 5, null), 11),
-        (PhasingFairy.Id, 17, 16, null),
-        (GeneralShop.Id, 21, 13, null),
-        (PotionShop.Id, 24, 13, null),
-        (GoblinForeman.Id, 13, 5, null),
-        (HealingShrine.Id, 19, 11, null),
-        (AntiMagicShrine.Id, 6, 13, null),
-        (AntiLiteracyShrine.Id, 13, 7, null),
+        (LongDescriptionGoblin.Id, 2, 2, new Vector2Byte(2, 2), null),
+        (GoblinEngineer.Id, 5, 5, new Vector2Byte(3, 3), null),
+        (StationaryFairyEngineer.Id, 1, 1, null, null),
+        (Fairy.Id, 17, 16, null, null),
+        (GoblinFairy.Id, 17, 9, null, null),
+        (GoblinEngineerTank.Id, 11, 2, null, null),
+        (Ghost.Id, 12, 14, null, MapLayer.Ground),
+        .. Enumerable.Repeat<(Guid, int, int, Vector2Byte?, MapLayer?)>((TinyGoblin.Id, 3, 5, null, null), 4),
+        .. Enumerable.Repeat<(Guid, int, int, Vector2Byte?, MapLayer?)>((TinyGoblin.Id, 7, 5, null, null), 11),
+        (PhasingFairy.Id, 17, 16, null, null),
+        (GeneralShop.Id, 21, 13, null, null),
+        (PotionShop.Id, 24, 13, null, null),
+        (GoblinForeman.Id, 13, 5, null, null),
+        (HealingShrine.Id, 19, 11, null, null),
+        (AntiMagicShrine.Id, 6, 13, null, null),
+        (AntiLiteracyShrine.Id, 13, 7, null, null),
     ];
 
     private static GameBuildPassResult Build(MapBounds bounds) =>
@@ -113,7 +114,7 @@ public sealed class AreaStampTests
         var plan = BuilderFor(pass).Plan(pass.World.Map, new NeighborhoodRecord(0, 0, seed: 42), populationSeed: 7);
 
         var expected = FixturesBeforeTheStartingArea
-            .Select(fixture => (definitions.GetId(fixture.Blueprint), fixture.X, fixture.Y, fixture.Size, definitions.Resolve(definitions.GetId(fixture.Blueprint)).Layer))
+            .Select(fixture => (definitions.GetId(fixture.Blueprint), fixture.X, fixture.Y, fixture.Size, fixture.Layer ?? definitions.Resolve(definitions.GetId(fixture.Blueprint)).Layer))
             .ToList();
         var actual = plan.Areas.Spawns
             .Select(spawn => (spawn.Request.BlueprintId, spawn.Request.X, spawn.Request.Y, spawn.Request.Size, spawn.Request.Layer!.Value))

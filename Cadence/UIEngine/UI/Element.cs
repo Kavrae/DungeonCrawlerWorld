@@ -305,6 +305,20 @@ public class Element(ElementServices services)
         }
     }
 
+    /// <summary>Scrolls the nearest ancestor that scrolls vertically so this element's top is the top of its view, as far as that ancestor can scroll.</summary>
+    public void BringToTopOfView()
+    {
+        for (var ancestor = _parent; ancestor is not null; ancestor = ancestor._parent)
+        {
+            if (ancestor.CanUserScrollVertical)
+            {
+                var top = AbsolutePosition.Y - ancestor.ContentAbsolutePosition.Y + ancestor.ScrollOffset.Y;
+                ancestor.ScrollTo(new Vector2(ancestor.ScrollOffset.X, top));
+                return;
+            }
+        }
+    }
+
     /// <summary>Scrolls horizontally as little as it takes so the content between left and right is in view, left winning when it can't all fit.</summary>
     public void ScrollIntoViewHorizontally(float left, float right)
     {

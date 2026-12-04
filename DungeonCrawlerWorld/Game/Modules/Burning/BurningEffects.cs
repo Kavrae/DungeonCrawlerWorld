@@ -1,6 +1,7 @@
 using Engine.ECS.Components;
 using Engine.ECS.Systems;
 using Engine.Events;
+using Game.Modules.Immunity;
 using Game.Modules.Burning.Components;
 using Game.Modules.StatusEffects;
 using Game.World;
@@ -22,7 +23,7 @@ public static class BurningEffects
     public static void ApplyStack(ComponentManager componentManager, int entityId, ActionSource source, long now, EventBus eventBus, IPlayerQuery playerQuery) =>
         ApplyStacks(componentManager, entityId, count: 1, source, now, eventBus, playerQuery);
 
-    /// <summary>Adds up to count stacks, stopping at MaxStacks, and returns how many landed. None land on an entity currently immune to Burning (StatusEffectImmunity), reported as refused.</summary>
+    /// <summary>Adds up to count stacks, stopping at MaxStacks, and returns how many landed. None land on an entity currently immune to Burning (Immunities), reported as refused.</summary>
     /// <param name="now">The simulation frame the stacks land on. A new burn's first tick is TickIntervalFrames after it; a top-off leaves the running tick alone.</param>
     /// <param name="announcesRefusal">False to leave an immunity's blocked event unpublished.</param>
     /// <param name="immunityAlreadyChecked">True when the caller has just found the entity not immune: no second check.</param>
@@ -33,7 +34,7 @@ public static class BurningEffects
             return StatusEffectStacksApplied.Landed(0);
         }
 
-        if (!immunityAlreadyChecked && StatusEffectImmunity.IsImmune(componentManager, entityId, StatusEffectType.Burning, source, eventBus, playerQuery, announcesRefusal))
+        if (!immunityAlreadyChecked && Immunities.IsImmuneToStatus(componentManager, entityId, StatusEffectType.Burning, source, eventBus, playerQuery, announcesRefusal))
         {
             return StatusEffectStacksApplied.Refused;
         }

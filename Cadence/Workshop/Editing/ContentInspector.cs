@@ -117,6 +117,9 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
     private bool _rebuildRequested;
     private ContentPath? _pendingFocus;
 
+    /// <summary>The section an Add just asked for, scrolled to the top of the rows once they are rebuilt with it.</summary>
+    private ContentPath? _pendingTopRow;
+
     /// <summary>The record whose closed headings (_collapsed) and scroll position (_rememberedScroll) are kept.</summary>
     private EditableContentRecord? _stateRecord;
     private Vector2 _rememberedScroll;
@@ -343,6 +346,14 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
 
         RefillDecorations();
         host.ScrollTo(_rememberedScroll);
+        if (_pendingTopRow is { } topRow)
+        {
+            _pendingTopRow = null;
+            if (_rowsByPath.TryGetValue(topRow.Text, out var row))
+            {
+                row.BringToTopOfView();
+            }
+        }
     }
 
     /// <summary>What the removed rows were built for: every Removed difference's place in the baseline, so a refresh that removes or brings back something rebuilds.</summary>
@@ -491,9 +502,17 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         FormattedText[] buttons = isSet ? field.IsRequired ? [] : [RemoveLabel] : [AddLabel];
         var (label, hint) = ContentFieldLabels.Split(field.DisplayName);
         var header = AddHeader(path, label + (isSet ? string.Empty : " (none)"), depth, isCollapsible: isSet, isExpanded, buttons, hint: hint);
-        header.ButtonClicked += _ => Request(isSet
-            ? new ContentInspectorEdit($"Remove {ContentFieldLabels.LabelOf(field)}", record => record.RemoveField(objectPath, field.Key), null, ChangesShape: true) { FieldPath = path.Text }
-            : new ContentInspectorEdit($"Add {ContentFieldLabels.LabelOf(field)}", record => record.SetField(objectPath, schema, field.Key, new JsonObject()), null, ChangesShape: true) { FieldPath = path.Text });
+        header.ButtonClicked += _ =>
+        {
+            if (!isSet)
+            {
+                _pendingTopRow = path;
+            }
+
+            Request(isSet
+                ? new ContentInspectorEdit($"Remove {ContentFieldLabels.LabelOf(field)}", record => record.RemoveField(objectPath, field.Key), null, ChangesShape: true) { FieldPath = path.Text }
+                : new ContentInspectorEdit($"Add {ContentFieldLabels.LabelOf(field)}", record => record.SetField(objectPath, schema, field.Key, new JsonObject()), null, ChangesShape: true) { FieldPath = path.Text });
+        };
 
         if (isExpanded && value is { } objectJson && ContentSchemas.OfValue(types, field, objectJson) is { } childSchema)
         {
@@ -558,6 +577,8 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         {
             if (NewElement(field) is { } element)
             {
+                _collapsed.Remove(path.Text);
+                _pendingTopRow = path.Element(count);
                 Request(new ContentInspectorEdit($"Add to {ContentFieldLabels.LabelOf(field)}", record => record.InsertElement(objectPath, schema, field.Key, -1, element), null, ChangesShape: true) { FieldPath = path.Text });
             }
         };

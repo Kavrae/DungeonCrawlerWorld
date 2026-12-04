@@ -105,7 +105,7 @@ public sealed class PlayerStatusEffectsContentTests
 
         HoverFor(harness, IconCentre(harness.HostWindow, 0), 1);
         Assert.IsTrue(tooltip.IsVisible);
-        Assert.AreEqual($"{PoisonEffects.Glyph} Poison x3\n3s remaining", tooltip.OriginalText);
+        Assert.AreEqual("3 Poison\n3s remaining", tooltip.OriginalText);
     }
 
     [TestMethod]

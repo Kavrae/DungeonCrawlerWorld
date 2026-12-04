@@ -18,6 +18,7 @@ public static class AntiMagicShrine
     public static readonly BlueprintDefinition Definition = new(Id, Name)
     {
         Build = ShrineDurability.Build,
+        Immunities = ShrineDurability.Immunities,
         Auras = [new AuraGrant(BuiltInAuraIds.AntiMagic, Power: 1, AntiMagicAuraSize)],
         Appearance = new() { Name = Name, Description = Description, Glyph = "+", GlyphColor = Color.MediumPurple, SpriteName = "Shrine-AntiMagic" }
     };

@@ -81,7 +81,7 @@ public sealed class DirectDamageTests
     {
         var (componentManager, context) = Build([GameTags.ActionAttack]);
 
-        new DirectDamage(MinFlatDamage: 10, MaxFlatDamage: 10, PercentageDamage: 0.2f).Apply(context);
+        new DirectDamage(GameTags.DamagePhysical, 10, 10, percentageDamage: 0.2f).Apply(context);
 
         Assert.AreEqual(70f, componentManager.GetPackedPool<SimpleHealthComponent>().GetReadonly(TargetEntityId).CurrentHealth, "10 flat + 20% of 100 max health = 30 damage.");
     }
@@ -92,13 +92,13 @@ public sealed class DirectDamageTests
         var (melee, meleeContext) = Build([GameTags.DeliveryMelee, GameTags.ActionAttack]);
         melee.GetMultiPool<StatModifierComponent>().Add(SourceEntityId, new StatModifierComponent(
             StatModifierTarget.OutgoingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, canModify: false, magnitude: 0.10f, expiresAtFrame: FrameDeadline.Never, TestSources.Entity(SourceEntityId), GameTags.DeliveryMelee));
-        new DirectDamage(MinFlatDamage: 20, MaxFlatDamage: 20).Apply(meleeContext);
+        new DirectDamage(GameTags.DamagePhysical, 20, 20).Apply(meleeContext);
         Assert.AreEqual(78f, melee.GetPackedPool<SimpleHealthComponent>().GetReadonly(TargetEntityId).CurrentHealth, "20 * 1.10 = 22 melee damage.");
 
         var (spell, spellContext) = Build([GameTags.Spell, GameTags.ActionAttack]);
         spell.GetMultiPool<StatModifierComponent>().Add(SourceEntityId, new StatModifierComponent(
             StatModifierTarget.OutgoingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, canModify: false, magnitude: 0.10f, expiresAtFrame: FrameDeadline.Never, TestSources.Entity(SourceEntityId), GameTags.DeliveryMelee));
-        new DirectDamage(MinFlatDamage: 20, MaxFlatDamage: 20).Apply(spellContext);
+        new DirectDamage(GameTags.DamagePhysical, 20, 20).Apply(spellContext);
         Assert.AreEqual(80f, spell.GetPackedPool<SimpleHealthComponent>().GetReadonly(TargetEntityId).CurrentHealth, "A non-melee action must be untouched by the melee-only buff -- full 20 damage.");
     }
 
@@ -108,13 +108,13 @@ public sealed class DirectDamageTests
         var (melee, meleeContext) = Build([GameTags.DeliveryMelee, GameTags.ActionAttack]);
         melee.GetMultiPool<StatModifierComponent>().Add(TargetEntityId, new StatModifierComponent(
             StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, canModify: false, magnitude: -0.30f, expiresAtFrame: FrameDeadline.Never, TestSources.Entity(TargetEntityId), GameTags.DeliveryMelee));
-        new DirectDamage(MinFlatDamage: 20, MaxFlatDamage: 20).Apply(meleeContext);
+        new DirectDamage(GameTags.DamagePhysical, 20, 20).Apply(meleeContext);
         Assert.AreEqual(86f, melee.GetPackedPool<SimpleHealthComponent>().GetReadonly(TargetEntityId).CurrentHealth, "20 * 0.70 = 14 melee damage taken.");
 
         var (spell, spellContext) = Build([GameTags.Spell, GameTags.ActionAttack]);
         spell.GetMultiPool<StatModifierComponent>().Add(TargetEntityId, new StatModifierComponent(
             StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, canModify: false, magnitude: -0.30f, expiresAtFrame: FrameDeadline.Never, TestSources.Entity(TargetEntityId), GameTags.DeliveryMelee));
-        new DirectDamage(MinFlatDamage: 20, MaxFlatDamage: 20).Apply(spellContext);
+        new DirectDamage(GameTags.DamagePhysical, 20, 20).Apply(spellContext);
         Assert.AreEqual(80f, spell.GetPackedPool<SimpleHealthComponent>().GetReadonly(TargetEntityId).CurrentHealth, "A non-melee hit must take the melee-only reduction's full, unreduced 20 damage.");
     }
 
@@ -124,13 +124,13 @@ public sealed class DirectDamageTests
         var (melee, meleeContext) = Build([GameTags.DeliveryMelee, GameTags.ActionAttack]);
         melee.GetMultiPool<StatModifierComponent>().Add(TargetEntityId, new StatModifierComponent(
             StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, canModify: false, magnitude: -0.05f, expiresAtFrame: FrameDeadline.Never, TestSources.Entity(TargetEntityId)));
-        new DirectDamage(MinFlatDamage: 20, MaxFlatDamage: 20).Apply(meleeContext);
+        new DirectDamage(GameTags.DamagePhysical, 20, 20).Apply(meleeContext);
         Assert.AreEqual(81f, melee.GetPackedPool<SimpleHealthComponent>().GetReadonly(TargetEntityId).CurrentHealth, "20 * 0.95 = 19 melee damage taken.");
 
         var (spell, spellContext) = Build([GameTags.Spell, GameTags.ActionAttack]);
         spell.GetMultiPool<StatModifierComponent>().Add(TargetEntityId, new StatModifierComponent(
             StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, canModify: false, magnitude: -0.05f, expiresAtFrame: FrameDeadline.Never, TestSources.Entity(TargetEntityId)));
-        new DirectDamage(MinFlatDamage: 20, MaxFlatDamage: 20).Apply(spellContext);
+        new DirectDamage(GameTags.DamagePhysical, 20, 20).Apply(spellContext);
         Assert.AreEqual(81f, spell.GetPackedPool<SimpleHealthComponent>().GetReadonly(TargetEntityId).CurrentHealth, "Unconditional -- a non-melee hit is reduced the same way.");
     }
 
@@ -142,7 +142,7 @@ public sealed class DirectDamageTests
             ("Head", BodyPartType.Head, 40, 40, true),
             ("Torso", BodyPartType.Torso, 60, 60, true));
 
-        new DirectDamage(MinFlatDamage: 20, MaxFlatDamage: 20, BodyPartTargetMode: BodyPartTargetMode.All).Apply(context);
+        new DirectDamage(GameTags.DamagePhysical, 20, 20, bodyPartTargetMode: BodyPartTargetMode.All).Apply(context);
 
         var bodyParts = context.Services.BodyParts;
         HealthQueries.TryGetTotals(componentManager.GetPackedPool<SimpleHealthComponent>(), bodyParts, componentManager.GetMultiPool<StatModifierComponent>(), TargetEntityId, out var current, out _);
@@ -157,7 +157,7 @@ public sealed class DirectDamageTests
         componentManager.GetMultiPool<StatModifierComponent>().Add(SourceEntityId, new StatModifierComponent(
             StatModifierTarget.OutgoingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Debuff, canModify: false, magnitude: -0.5f, expiresAtFrame: FrameDeadline.Never, TestSources.Entity(SourceEntityId), GameTags.DeliveryMelee));
 
-        new DirectDamage(MinFlatDamage: 20, MaxFlatDamage: 20).Apply(context);
+        new DirectDamage(GameTags.DamagePhysical, 20, 20).Apply(context);
 
         Assert.AreEqual(90f, componentManager.GetPackedPool<SimpleHealthComponent>().GetReadonly(TargetEntityId).CurrentHealth, "20 base damage * 0.5x = 10 damage.");
     }
@@ -169,7 +169,7 @@ public sealed class DirectDamageTests
         componentManager.GetMultiPool<StatModifierComponent>().Add(SourceEntityId, new StatModifierComponent(
             StatModifierTarget.OutgoingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Debuff, canModify: false, magnitude: -0.5f, expiresAtFrame: FrameDeadline.Never, TestSources.Entity(SourceEntityId), GameTags.DeliveryMelee));
 
-        new DirectDamage(MinFlatDamage: 20, MaxFlatDamage: 20).Apply(context);
+        new DirectDamage(GameTags.DamagePhysical, 20, 20).Apply(context);
 
         Assert.AreEqual(80f, componentManager.GetPackedPool<SimpleHealthComponent>().GetReadonly(TargetEntityId).CurrentHealth, "A non-melee action's damage must be untouched by a GameTags.DeliveryMelee-conditional modifier -- full 20 damage.");
     }
@@ -195,10 +195,40 @@ public sealed class DirectDamageTests
             },
         };
 
-        new DirectDamage(MinFlatDamage: 10, MaxFlatDamage: 10).Apply(context);
+        new DirectDamage(GameTags.DamagePhysical, 10, 10).Apply(context);
 
         var published = floatingText.Published.Single();
         Assert.AreEqual(isCritical ? FloatingTextFlags.Critical : FloatingTextFlags.None, published.Flags);
         Assert.AreEqual(isCritical ? 10 * CritMath.BaseCritMultiplier : 10, published.Amount, 0.001f);
+    }
+
+    [TestMethod]
+    [DataRow(true, 1)]
+    [DataRow(false, 0)]
+    public void Apply_AHitEveryPortionOfWhichAnImmunityStops_IsRefused_AndReportedOnlyWhenItAnnouncesRefusal(bool announcesRefusal, int expectedBlockedEvents)
+    {
+        var (componentManager, context) = Build([]);
+        TestImmunities.GrantPermanent(componentManager, TargetEntityId, Game.Modules.Immunity.BuiltInImmunityIds.Fire);
+        var blockedEvents = 0;
+        context.Services.EventBus.Subscribe<Game.Modules.Immunity.DamageImmunityBlockedEvent>(_ => blockedEvents++);
+        context = context with { Services = context.Services with { PlayerQuery = new TestPlayerQuery(TargetEntityId) }, AnnouncesRefusal = announcesRefusal };
+
+        var outcome = new DirectDamage(GameTags.DamageFire, 10, 10).Apply(context);
+
+        Assert.AreEqual(EffectOutcome.Refused, outcome);
+        Assert.AreEqual(expectedBlockedEvents, blockedEvents);
+        Assert.AreEqual(100f, componentManager.GetPackedPool<SimpleHealthComponent>().GetReadonly(TargetEntityId).CurrentHealth);
+    }
+
+    [TestMethod]
+    public void Apply_AHitWithAPortionTheTargetIsntImmuneTo_IsApplied_AndLandsOnlyThatPortion()
+    {
+        var (componentManager, context) = Build([]);
+        TestImmunities.GrantPermanent(componentManager, TargetEntityId, Game.Modules.Immunity.BuiltInImmunityIds.Fire);
+
+        var outcome = new DirectDamage([new DamagePortion(GameTags.DamageFire, 10, 10), new DamagePortion(GameTags.DamagePhysicalBlunt, 4, 4)]).Apply(context);
+
+        Assert.AreEqual(EffectOutcome.Applied, outcome);
+        Assert.AreEqual(96f, componentManager.GetPackedPool<SimpleHealthComponent>().GetReadonly(TargetEntityId).CurrentHealth);
     }
 }

@@ -133,16 +133,17 @@ public sealed class StatModifierMathTests
         new(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, canModify: false, -0.5f, FrameDeadline.Never, ActionSource.Admin, conditionTag);
 
     [TestMethod]
-    public void AFireConditionedModifier_AppliesToFireAndItsDescendants_WithOrWithoutMagic()
+    public void AFireConditionedModifier_AppliesToAFirePortionAndItsDescendants_WithOrWithoutMagic()
     {
         var pool = CreatePool();
         pool.Add(0, HalvedIncomingDamage(GameTags.DamageFire));
 
-        Assert.AreEqual(50f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, [GameTags.DamageFire]), "A torch's plain fire.");
-        Assert.AreEqual(50f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, [GameTags.DamageFire, GameTags.Magic]), "A fireball's magical fire.");
-        Assert.AreEqual(50f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, [LavaDamage]), "A child of Damage.Fire.");
-        Assert.AreEqual(100f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, [GameTags.DamagePoison]));
-        Assert.AreEqual(100f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f));
+        Assert.AreEqual(50f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, new ModifierConditionTags(GameplayTagSet.Empty, GameTags.DamageFire)), "A torch's plain fire.");
+        Assert.AreEqual(50f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, new ModifierConditionTags([GameTags.Magic], GameTags.DamageFire)), "A fireball's magical fire.");
+        Assert.AreEqual(50f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, new ModifierConditionTags(GameplayTagSet.Empty, LavaDamage)), "A child of Damage.Fire.");
+        Assert.AreEqual(100f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, new ModifierConditionTags(GameplayTagSet.Empty, GameTags.DamagePoison)));
+        Assert.AreEqual(100f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, new ModifierConditionTags([GameTags.DamageFire], GameTags.DamagePoison)), "A Damage condition is matched against the portion's type, never the activation's tags.");
+        Assert.AreEqual(100f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, new ModifierConditionTags([GameTags.DamageFire])), "No portion: not damage.");
     }
 
     [TestMethod]
@@ -151,9 +152,74 @@ public sealed class StatModifierMathTests
         var pool = CreatePool();
         pool.Add(0, HalvedIncomingDamage(GameTags.Magic));
 
-        Assert.AreEqual(50f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, [GameTags.DamageFire, GameTags.Magic]), "A fireball.");
+        Assert.AreEqual(50f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, new ModifierConditionTags([GameTags.Magic], GameTags.DamageFire)), "A fireball.");
         Assert.AreEqual(50f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, TestContent.Action(BuiltInActionIds.MagicMissile).Tags), "Magic Missile: Damage.Energy + Magic.");
-        Assert.AreEqual(100f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, [GameTags.DamageFire]), "A torch.");
+        Assert.AreEqual(100f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, new ModifierConditionTags(GameplayTagSet.Empty, GameTags.DamageFire)), "A torch.");
+    }
+
+    private static readonly GameplayTag[] MixedHitTypes = [GameTags.DamageFire, GameTags.DamagePhysicalSlashing, GameTags.DamageLightning, GameTags.DamagePoison, LavaDamage];
+
+    private static readonly float[] MixedHitAmounts = [100f, 40f, 30f, 10f, 25f];
+
+    private static StatModifierComponent ConditionedModifier(StatModifierTarget target, StatModifierOperation operation, float magnitude, GameplayTag conditionTag) =>
+        new(target, operation, magnitude >= 0 ? StatModifierPolarity.Buff : StatModifierPolarity.Debuff, canModify: false, magnitude, FrameDeadline.Never, ActionSource.Admin, conditionTag);
+
+    private static MultiComponentPool<StatModifierComponent> PoolWithMixedConditions(StatModifierTarget target)
+    {
+        var pool = CreatePool();
+        pool.Add(0, Modifier(target, StatModifierOperation.Additive, 3f));
+        pool.Add(0, Modifier(target, StatModifierOperation.Multiplicative, -0.1f));
+        pool.Add(0, ConditionedModifier(target, StatModifierOperation.Multiplicative, -0.5f, GameTags.Magic));
+        pool.Add(0, ConditionedModifier(target, StatModifierOperation.Multiplicative, -0.25f, GameTags.DamageFire));
+        pool.Add(0, ConditionedModifier(target, StatModifierOperation.Multiplicative, -0.5f, GameTags.DamageFire));
+        pool.Add(0, ConditionedModifier(target, StatModifierOperation.Multiplicative, 0.5f, GameTags.DamagePhysical));
+        pool.Add(0, ConditionedModifier(target, StatModifierOperation.Multiplicative, 0.25f, GameTags.DamagePhysical));
+        pool.Add(0, ConditionedModifier(target, StatModifierOperation.Additive, 2f, GameTags.DamageLightning));
+        pool.Add(0, ConditionedModifier(target, StatModifierOperation.Additive, 7f, GameTags.Spell));
+        pool.Add(0, Modifier(StatModifierTarget.HealthRegen, StatModifierOperation.Additive, 999f));
+        return pool;
+    }
+
+    [TestMethod]
+    public void GetEffectiveValues_ForAHitsPortions_MatchesGetEffectiveValuePerPortion()
+    {
+        var pool = PoolWithMixedConditions(StatModifierTarget.OutgoingDamage);
+        GameplayTagSet activationTags = [GameTags.Magic];
+        var amounts = (float[])MixedHitAmounts.Clone();
+
+        StatModifierMath.GetEffectiveValues(pool, 0, StatModifierTarget.OutgoingDamage, activationTags, MixedHitTypes, amounts);
+
+        for (var portion = 0; portion < MixedHitTypes.Length; portion++)
+        {
+            var expected = StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.OutgoingDamage, MixedHitAmounts[portion], new ModifierConditionTags(activationTags, MixedHitTypes[portion]));
+            Assert.AreEqual(expected, amounts[portion], 0.0001f, MixedHitTypes[portion].ToString());
+        }
+    }
+
+    [TestMethod]
+    public void GetIncomingDamage_ForAHitsPortions_MatchesGetIncomingDamagePerPortion()
+    {
+        var pool = PoolWithMixedConditions(StatModifierTarget.IncomingDamage);
+        GameplayTagSet activationTags = [GameTags.Magic];
+        var amounts = (float[])MixedHitAmounts.Clone();
+
+        StatModifierMath.GetIncomingDamage(pool, 0, activationTags, MixedHitTypes, amounts);
+
+        for (var portion = 0; portion < MixedHitTypes.Length; portion++)
+        {
+            var expected = StatModifierMath.GetIncomingDamage(pool, 0, MixedHitAmounts[portion], new ModifierConditionTags(activationTags, MixedHitTypes[portion]));
+            Assert.AreEqual(expected, amounts[portion], 0.0001f, MixedHitTypes[portion].ToString());
+        }
+    }
+
+    [TestMethod]
+    public void GetIncomingDamage_ForAHitsPortions_LeavesAmountsAsTheyAre_WithNoModifiers()
+    {
+        var amounts = (float[])MixedHitAmounts.Clone();
+
+        StatModifierMath.GetIncomingDamage(CreatePool(), 0, [GameTags.Magic], MixedHitTypes, amounts);
+
+        CollectionAssert.AreEqual(MixedHitAmounts, amounts);
     }
 
     [TestMethod]

@@ -1,4 +1,6 @@
 using Engine.ECS.Components;
+using Game.Modules.Immunity;
+using Game.Modules.Immunity.Components;
 using Game.Effects;
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Entities;
@@ -19,7 +21,6 @@ using Game.Modules.StatModifiers.Components;
 using Game.Modules.Auras;
 using Game.Modules.Auras.Components;
 using Game.Modules.StatusEffects;
-using Game.Modules.StatusEffects.Components;
 using Game.Spawning;
 using Game.World;
 using Microsoft.Xna.Framework;
@@ -141,7 +142,8 @@ internal static class TestActionEffects
             actionCatalog,
             entityActions,
             statusEffectAppliers ?? new StatusEffectApplierRegistry(),
-            componentManager.IsRegistered<StatusEffectImmunityComponent>() ? componentManager.GetMultiPool<StatusEffectImmunityComponent>() : EmptyPools.Multi<StatusEffectImmunityComponent>(),
+            componentManager.IsRegistered<ImmunityComponent>() ? componentManager.GetMultiPool<ImmunityComponent>() : EmptyPools.Multi<ImmunityComponent>(),
+            TestContent.Immunities,
             sources,
             new AuraAnchors(componentManager, new EntityManager(componentManager, initialCapacity: 16), sources, NoAnchorSpawner),
             floatingTextFeed ?? EmptyPools.FloatingTextFeed(),

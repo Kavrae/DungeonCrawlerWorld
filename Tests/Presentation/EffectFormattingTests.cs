@@ -1,4 +1,6 @@
 using Engine.Tags;
+using Game.Modules.Immunity;
+using Game.Modules.Immunity.Components;
 using Engine.Text;
 using Game.Bootstrap;
 using Game.Content;
@@ -27,9 +29,9 @@ public sealed class EffectFormattingTests
 
     private static GameModuleContext Context => Build.Value.Context;
 
-    private static EffectTextNames Names => new(Context.GameplayTags, Context.Terrain, Context.StatusEffectDisplays);
+    private static EffectTextNames Names => new(Context.GameplayTags, Context.Terrain, Context.StatusEffectDisplays, Immunities: Context.Immunities);
 
-    private static FormattedText Simple(IEffectEntry entry, GameplayTagSet tags = default) => EffectFormatting.FormatEntry(entry, new EffectTextContext(Names, DetailsMode.Simple, Tags: tags));
+    private static FormattedText Simple(IEffectEntry entry) => EffectFormatting.FormatEntry(entry, new EffectTextContext(Names, DetailsMode.Simple));
 
     private static FormattedText Advanced(IEffectEntry entry) => EffectFormatting.FormatEntry(entry, new EffectTextContext(Names, DetailsMode.Advanced));
 
@@ -114,9 +116,20 @@ public sealed class EffectFormattingTests
     }
 
     [TestMethod]
+    public void AnImmunityGrantsLine_CarriesTheTooltipItsHeldRowShows()
+    {
+        var grant = new ImmunityGrant(BuiltInImmunityIds.Fire, 300);
+
+        var stat = ItemComparisonStatExtraction.ExtractEntryStats(grant, Names, DetailsMode.Simple).Single();
+
+        Assert.AreEqual(EffectFormatting.DescribeImmunity(Context.Immunities.Get(Context.Immunities.GetId(BuiltInImmunityIds.Fire)), Names).Text, stat.TooltipText);
+        Assert.AreEqual("Damage: Fire\nStatus effects: Burning", stat.TooltipText);
+    }
+
+    [TestMethod]
     public void AnImmunityWithNoDuration_SaysNone()
     {
-        Assert.AreEqual("Poison Immunity", SimpleText(new StatusEffectImmunityGrant(StatusEffectType.Poison)));
+        Assert.AreEqual("Poison Immunity", SimpleText(new ImmunityGrant(BuiltInImmunityIds.Poison)));
     }
 
     [TestMethod]
@@ -170,32 +183,62 @@ public sealed class EffectFormattingTests
     [TestMethod]
     public void Damage_ShowsItsAmounts_AndNeverWhereItLands()
     {
-        Assert.AreEqual("35-40 damage", SimpleText(new DirectDamage(35, 40)));
-        Assert.AreEqual("5 + 10% max health damage", SimpleText(new DirectDamage(5, 5, PercentageDamage: 0.1f)));
-        Assert.AreEqual("10% max health damage", SimpleText(new DirectDamage(0, 0, PercentageDamage: 0.1f)));
-        Assert.AreEqual("3 damage", AdvancedText(new DirectDamage(3, 3, BodyPart: BodyPartTargeting.Of(BodyPartType.Foot))));
-        Assert.AreEqual("3 damage", AdvancedText(new DirectDamage(3, 3, BodyPartTargetMode: BodyPartTargetMode.All)));
+        Assert.AreEqual("35-40 damage", SimpleText(new DirectDamage(GameTags.DamagePhysical, 35, 40)));
+        Assert.AreEqual("5 + 10% max health damage", SimpleText(new DirectDamage(GameTags.DamagePhysical, 5, 5, percentageDamage: 0.1f)));
+        Assert.AreEqual("10% max health damage", SimpleText(new DirectDamage(GameTags.DamagePhysical, 0, 0, percentageDamage: 0.1f)));
+        Assert.AreEqual("3 damage", AdvancedText(new DirectDamage(GameTags.DamagePhysical, 3, 3, bodyPart: BodyPartTargeting.Of(BodyPartType.Foot))));
+        Assert.AreEqual("3 damage", AdvancedText(new DirectDamage(GameTags.DamagePhysical, 3, 3, bodyPartTargetMode: BodyPartTargetMode.All)));
     }
 
     [TestMethod]
     public void Damage_NamesItsType_InTheTypesColour_ThenDamage()
     {
         AssertDamageLine(Action("Fire Fan"), "fire", GameTextColorNames.Fire);
-        AssertDamageLine(Action("Lightning Bolt"), "energy", GameTextColorNames.Energy);
+        AssertDamageLine(Action("Lightning Bolt"), "lightning", GameTextColorNames.Lightning);
 
-        var physical = ItemComparisonStatExtraction.ExtractEffectStats(Action("Power Attack"), Names, DetailsMode.Simple).Single(stat => stat.Key == "effect:damage").DisplayText;
+        var physical = ItemComparisonStatExtraction.ExtractEffectStats(Action("Power Attack"), Names, DetailsMode.Simple).Single(stat => stat.Key.StartsWith("effect:damage:", StringComparison.Ordinal)).DisplayText;
         Assert.IsFalse(physical.Text.Contains("physical"), physical.Text);
         Assert.AreEqual(Keyword(null), StyleOf(physical, "damage"));
 
-        var magic = Simple(new DirectDamage(3, 3), [GameTags.Spell, GameTags.Magic]);
+        var magic = Simple(new DirectDamage(GameTags.DamageMagic, 3, 3));
         Assert.AreEqual("3 magic damage", magic.Text);
         Assert.AreEqual(Keyword(GameTextColorNames.Magic), StyleOf(magic, "magic"));
         Assert.IsTrue(StyleOf(magic, "3").IsPlain);
     }
 
+    [TestMethod]
+    public void APhysicalSubtype_IsNamed_InWhite()
+    {
+        var blunt = Simple(new DirectDamage(GameTags.DamagePhysicalBlunt, 4, 4));
+
+        Assert.AreEqual("4 blunt damage", blunt.Text);
+        Assert.AreEqual(Keyword(null), StyleOf(blunt, "blunt"));
+        Assert.AreEqual("4 damage", SimpleText(new DirectDamage(GameTags.DamagePhysical, 4, 4)));
+    }
+
+    [TestMethod]
+    public void AHitOfSeveralTypes_OnOneLine_IsEachTypesLine_InItsOwnColour()
+    {
+        var line = Simple(new DirectDamage([new DamagePortion(GameTags.DamageFire, 2, 3), new DamagePortion(GameTags.DamageBlast, 1, 1)]));
+
+        Assert.AreEqual("2-3 fire damage, 1 blast damage", line.Text);
+        Assert.AreEqual(Keyword(GameTextColorNames.Fire), StyleOf(line, "fire"));
+        Assert.AreEqual(Keyword(GameTextColorNames.Blast), StyleOf(line, "blast"));
+    }
+
+    [TestMethod]
+    public void WhatIsColouredByItsDamage_TakesTheColourOfTheFirstHitsFirstType()
+    {
+        var fireball = Action("Fireball");
+        Assert.AreEqual(Keyword(GameTextColorNames.Fire), StyleOf(Simple(new SpellGrant(fireball)), fireball.Name));
+        Assert.IsTrue(StyleOf(Simple(new SpellGrant(Action("Heal"))), "Heal").Color.IsNone);
+        Assert.AreEqual(GameTextColorNames.Fire, Names.TerrainColorOf(Game.Terrain.BuiltInTerrain.LavaKey));
+        Assert.AreEqual(Keyword(GameTextColorNames.Lightning), StyleOf(Simple(new StatusEffectGrant(StatusEffectType.Paralysis)), "Paralysis"));
+    }
+
     private static void AssertDamageLine(ActionDefinition action, string typeWord, string colorName)
     {
-        var line = ItemComparisonStatExtraction.ExtractEffectStats(action, Names, DetailsMode.Simple).Single(stat => stat.Key == "effect:damage").DisplayText;
+        var line = ItemComparisonStatExtraction.ExtractEffectStats(action, Names, DetailsMode.Simple).Single(stat => stat.Key.StartsWith("effect:damage:", StringComparison.Ordinal)).DisplayText;
         StringAssert.EndsWith(line.Text, $" {typeWord} damage", action.Name);
         Assert.AreEqual(Keyword(colorName), StyleOf(line, typeWord), action.Name);
         Assert.AreEqual(Keyword(null), StyleOf(line, "damage"), action.Name);
@@ -248,7 +291,7 @@ public sealed class EffectFormattingTests
         var antiMagic = TestContent.Aura(BuiltInAuraIds.AntiMagic).Effects[0].Entries[0];
         CollectionAssert.AreEqual(new[] { (EffectFormatting.LockedDuration, (string?)EffectFormatting.LockedDurationTooltip) }, EffectFormatting.AdvancedQualifiers(antiMagic).ToList());
 
-        Assert.IsEmpty(EffectFormatting.AdvancedQualifiers(new DirectDamage(1, 1)));
+        Assert.IsEmpty(EffectFormatting.AdvancedQualifiers(new DirectDamage(GameTags.DamagePhysical, 1, 1)));
     }
 
     [TestMethod]

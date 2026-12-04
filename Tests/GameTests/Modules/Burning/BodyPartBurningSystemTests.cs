@@ -36,6 +36,26 @@ public sealed class BodyPartBurningSystemTests
     }
 
     [TestMethod]
+    public void Update_TargetImmuneToFireDamage_LandsNothing_AndStillCountsDown()
+    {
+        var timers = CreateTimerPool();
+        var bodyParts = BodyPartTestWorld.WithParts(0, ("Torso", BodyPartType.Torso, 60, 60, true)).BodyParts;
+        timers.Add(0, new BodyPartBurningTimerComponent(partId: 0, stackCount: 4, nextTickFrame: 1, ActionSource.Admin));
+        var immunityPool = new MultiComponentPool<Game.Modules.Immunity.Components.ImmunityComponent>(entityCapacity: 10, initialCapacity: 4);
+        immunityPool.Add(0, TestImmunities.Permanent(Game.Modules.Immunity.BuiltInImmunityIds.Fire));
+        var eventBus = new EventBus();
+        var damagedEvents = 0;
+        eventBus.Subscribe<EntityDamagedEvent>(_ => damagedEvents++);
+        var system = TestSystems.BodyPartBurningSystem(timers, bodyParts, CreateHealthPool(), eventBus, new TestPlayerQuery(0), immunities: new Game.Modules.Immunity.DamageImmunities(immunityPool, TestImmunities.Catalog));
+
+        system.Update(Frame(1), 0);
+
+        Assert.AreEqual(60f, PartHealth(bodyParts, 0, "Torso"));
+        Assert.AreEqual(0, damagedEvents);
+        Assert.AreEqual(3, FindPartStackCount(timers, 0, 0));
+    }
+
+    [TestMethod]
     public void Update_LastStackConsumed_RemovesTimerAndStacks()
     {
         var timers = CreateTimerPool();

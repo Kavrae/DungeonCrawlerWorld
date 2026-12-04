@@ -126,6 +126,7 @@
     {"pid":"moving-fairy","x":17,"y":16,"l":"Flying","bp":"OWMvwlYKKEW4GBAFKoMdxQ","d":"An ordinary moving Fairy, for contrast with the stationary one."},
     {"pid":"multi-race","x":17,"y":9,"bp":"xKH22S6LOk-cHQAAAAABIQ","d":"Two races in one entity's race slots (Goblin with Fairy layered on top); stationary, since the hybrid has no single movement mode."},
     {"pid":"multi-class","x":11,"y":2,"bp":"xKH22S6LOk-cHQAAAAABIg","d":"Two classes in one entity's class slots (Engineer and Tank on one Goblin)."},
+    {"pid":"ground-ghost","x":12,"y":14,"bp":"Omptfo9rCk-fKnybHm8qPQ","d":"A Ghost on Ground rather than UnderGround, for testing its immunities (Physical, Fire, Poison) beside the spawn."},
     {"pid":"tiny-goblin-four-1","x":3,"y":5,"bp":"xKH22S6LOk-cHQAAAAABGA","d":"Four Tiny goblins partly fill the map's 3x3 tiny grid."},
     {"pid":"tiny-goblin-four-2","x":3,"y":5,"bp":"xKH22S6LOk-cHQAAAAABGA","d":"Four Tiny goblins partly fill the map's 3x3 tiny grid."},
     {"pid":"tiny-goblin-four-3","x":3,"y":5,"bp":"xKH22S6LOk-cHQAAAAABGA","d":"Four Tiny goblins partly fill the map's 3x3 tiny grid."},

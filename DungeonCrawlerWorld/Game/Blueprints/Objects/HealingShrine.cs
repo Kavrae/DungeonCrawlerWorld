@@ -30,6 +30,7 @@ public static class HealingShrine
     public static readonly BlueprintDefinition Definition = new(Id, Name)
     {
         Build = ShrineDurability.Build,
+        Immunities = ShrineDurability.Immunities,
         Auras = [new AuraGrant(BuiltInAuraIds.HealingShrine, HealingAuraPower, HealingAuraSize)],
         Appearance = new() { Name = Name, Description = Description, Glyph = "+", GlyphColor = Color.White, SpriteName = "Shrine" }
     };

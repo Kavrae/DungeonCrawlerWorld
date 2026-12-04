@@ -21,7 +21,8 @@ using Game.Modules.Race;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatModifiers.Components;
 using Game.Modules.StatusEffects;
-using Game.Modules.StatusEffects.Components;
+using Game.Modules.Immunity;
+using Game.Modules.Immunity.Components;
 using Game.World;
 
 namespace Game.Effects;
@@ -51,7 +52,8 @@ public sealed record EffectServices(
     ActionCatalog ActionCatalog,
     EntityActions Actions,
     StatusEffectApplierRegistry StatusEffectAppliers,
-    MultiComponentPool<StatusEffectImmunityComponent> StatusEffectImmunities,
+    MultiComponentPool<ImmunityComponent> Immunities,
+    ImmunityCatalog ImmunityCatalog,
     AuraSources AuraSources,
     AuraAnchors AuraAnchors,
     FloatingTextFeed FloatingTextFeed,
@@ -60,6 +62,9 @@ public sealed record EffectServices(
 {
     /// <summary>The stream every effect entry rolls from: damage variance, crits, procs, and the body part an effect lands on.</summary>
     public static readonly RandomStreamKey RandomStream = new(CoreModule.ModuleId, "Effects");
+
+    /// <summary>What a hit's portions are checked against before the target's IncomingDamage modifiers (HealthDamage).</summary>
+    public DamageImmunities DamageImmunities => new(Immunities, ImmunityCatalog);
 
     /// <summary>The modules whose pools the services are made from. A module that applies effects (reads GameModuleContext.EffectServices) lists these in its Requires.</summary>
     public static IReadOnlyList<Guid> RequiredModuleIds { get; } =
@@ -83,6 +88,7 @@ public sealed record EffectServices(
         ActionCatalog actionCatalog,
         StatusEffectApplierRegistry statusEffectAppliers,
         AuraCatalog auras,
+        ImmunityCatalog immunityCatalog,
         FloatingTextFeed floatingTextFeed,
         EntityManager entityManager,
         World.World world,
@@ -109,7 +115,8 @@ public sealed record EffectServices(
             actionCatalog,
             EntityActions.For(componentManager, actionCatalog, definitions),
             statusEffectAppliers,
-            componentManager.GetMultiPool<StatusEffectImmunityComponent>(),
+            componentManager.GetMultiPool<ImmunityComponent>(),
+            immunityCatalog,
             auraSources,
             new AuraAnchors(componentManager, entityManager, auraSources, spawnAuraAnchor),
             floatingTextFeed,

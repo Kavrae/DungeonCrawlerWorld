@@ -404,6 +404,12 @@ public readonly struct ContentObject
     private long GetInteger(string key, JsonElement value) =>
         value.TryGetInt64(out var result) ? result : throw Malformed(key, "an integer");
 
+    /// <summary>A failure of the value at key, for a rule its codec checks beyond its schema; located at that value when the object holds it.</summary>
+    public ContentFormatException Problem(string key, string message) =>
+        _element.TryGetProperty(key, out var value)
+            ? new ContentFormatException($"{TypeName}'s \"{key}\": {message}", key, value.GetRawText(), _element.GetRawText())
+            : new ContentFormatException($"{TypeName}: {message}");
+
     private ContentFormatException Malformed(string key, string expected) =>
         new($"{TypeName}'s \"{key}\" must be {expected}.");
 

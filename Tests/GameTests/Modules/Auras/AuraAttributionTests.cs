@@ -17,6 +17,7 @@ using Game.Modules.Poison.Components;
 using Game.Spawning;
 using Game.World;
 using Microsoft.Xna.Framework;
+using Game.Tags;
 
 namespace Tests.GameTests.Modules.Auras;
 
@@ -31,7 +32,7 @@ public sealed class AuraAttributionTests
     private static readonly Vector3Int VictimPosition = new(11, 10, Ground);
 
     private static readonly AuraDefinition Deadly = new(new Guid("00000000-0000-0000-0000-0000000000d1"), "Deadly", Color.Black,
-        [new Effect([new DirectDamage(MinFlatDamage: 1000, MaxFlatDamage: 1000)])], Magnitude: AuraMagnitude.Flat);
+        [new Effect([new DirectDamage(GameTags.DamagePhysical, 1000, 1000)])], Magnitude: AuraMagnitude.Flat);
 
     private sealed record Session(GameBuildPassResult Build)
     {

@@ -10,6 +10,7 @@ using Game.Modules.Health;
 using Game.Modules.Health.Components;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatModifiers.Components;
+using Game.Tags;
 
 using Tests.GameTests.Blueprints;
 
@@ -59,7 +60,7 @@ public sealed class EffectTests
         health.Add(TargetEntityId, new SimpleHealthComponent(100, 100));
         var mathUtility = new MathUtility(new NeverCritRandom());
 
-        new DirectDamage(MinFlatDamage: 10, MaxFlatDamage: 10).Apply(Context(componentManager, health, eventBus, mathUtility));
+        new DirectDamage(GameTags.DamagePhysical, 10, 10).Apply(Context(componentManager, health, eventBus, mathUtility));
 
         Assert.AreEqual(90, health.GetReadonly(TargetEntityId).CurrentHealth);
     }
@@ -71,7 +72,7 @@ public sealed class EffectTests
         health.Add(TargetEntityId, new SimpleHealthComponent(100, 100));
         var mathUtility = new MathUtility(new AlwaysCritRandom());
 
-        new DirectDamage(MinFlatDamage: 10, MaxFlatDamage: 10).Apply(Context(componentManager, health, eventBus, mathUtility));
+        new DirectDamage(GameTags.DamagePhysical, 10, 10).Apply(Context(componentManager, health, eventBus, mathUtility));
 
         // 10 base * CritMath.BaseCritMultiplier (3x) = 30.
         Assert.AreEqual(70, health.GetReadonly(TargetEntityId).CurrentHealth);
@@ -84,7 +85,7 @@ public sealed class EffectTests
         health.Add(TargetEntityId, new SimpleHealthComponent(100, 100));
         var mathUtility = new MathUtility(new NeverCritRandom());
 
-        new DirectDamage(MinFlatDamage: 0, MaxFlatDamage: 0).Apply(Context(componentManager, health, eventBus, mathUtility));
+        new DirectDamage(GameTags.DamagePhysical, 0, 0).Apply(Context(componentManager, health, eventBus, mathUtility));
 
         Assert.AreEqual(100, health.GetReadonly(TargetEntityId).CurrentHealth);
     }
@@ -98,7 +99,7 @@ public sealed class EffectTests
         var context0 = Context(componentManager, health, eventBus, mathUtility);
         var context = context0 with { Services = context0.Services with { BodyParts = bodyParts } };
 
-        new DirectDamage(MinFlatDamage: 10, MaxFlatDamage: 10).Apply(context);
+        new DirectDamage(GameTags.DamagePhysical, 10, 10).Apply(context);
 
         bodyParts.TryGet(TargetEntityId, 0, out var part);
         Assert.AreEqual("Torso", part.Name);
@@ -115,7 +116,7 @@ public sealed class EffectTests
         var context0 = Context(componentManager, health, eventBus, mathUtility);
         var context = context0 with { Services = context0.Services with { BodyParts = bodyParts } };
 
-        new DirectDamage(MinFlatDamage: 10, MaxFlatDamage: 10, BodyPart: BodyPartTargeting.Of(BodyPartType.Head)).Apply(context);
+        new DirectDamage(GameTags.DamagePhysical, 10, 10, bodyPart: BodyPartTargeting.Of(BodyPartType.Head)).Apply(context);
 
         bodyParts.TryGet(TargetEntityId, BodyPartSelection.PickByType(bodyParts, TargetEntityId, BodyPartType.Head), out var head);
         Assert.AreEqual(20, head.CurrentHealth);
@@ -194,7 +195,7 @@ public sealed class EffectTests
         var (componentManager, health, eventBus) = Build();
         health.Add(TargetEntityId, new SimpleHealthComponent(100, 100));
         var mathUtility = new MathUtility(new NeverCritRandom());
-        Effect[] triggered = [new([new DirectDamage(5, 5)])];
+        Effect[] triggered = [new([new DirectDamage(GameTags.DamagePhysical, 5, 5)])];
 
         new ChainedEffect(TriggerChance: 0.5f, TriggeredEffects: triggered).Apply(Context(componentManager, health, eventBus, mathUtility));
 
@@ -223,7 +224,7 @@ public sealed class EffectTests
         var (componentManager, health, eventBus) = Build();
         health.Add(TargetEntityId, new SimpleHealthComponent(100, 100));
         var mathUtility = new MathUtility(new NeverCritRandom());
-        Effect[] effects = [new([new DirectDamage(5, 5)]), new([new DirectDamage(5, 5)])];
+        Effect[] effects = [new([new DirectDamage(GameTags.DamagePhysical, 5, 5)]), new([new DirectDamage(GameTags.DamagePhysical, 5, 5)])];
 
         EffectSequence.Apply(effects, Context(componentManager, health, eventBus, mathUtility));
 

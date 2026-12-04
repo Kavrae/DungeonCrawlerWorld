@@ -4,6 +4,8 @@ using Game.Modules.Burning.Components;
 using Game.Modules.Burning.Systems;
 using Game.Modules.Death.Components;
 using Game.Modules.Health;
+using Game.Modules.Immunity;
+using Game.Modules.Immunity.Components;
 using Game.Modules.Health.Components;
 using Game.Modules.StatModifiers.Components;
 using Game.Modules.StatusEffects;
@@ -60,6 +62,7 @@ public sealed class BurningModule : IGameModule
         var componentManager = registration.ComponentManager;
 
         var statModifiers = componentManager.GetMultiPool<StatModifierComponent>();
+        var immunities = new DamageImmunities(componentManager.GetMultiPool<ImmunityComponent>(), context.Immunities);
         var bodyParts = EntityBodyParts.For(componentManager, context.Definitions);
         var deadEntities = componentManager.GetPackedPool<DeadComponent>();
         var damageLedger = DamageLedger.For(componentManager, context.EntityKeys);
@@ -71,6 +74,7 @@ public sealed class BurningModule : IGameModule
             context.PlayerQuery,
             context.RandomStreams.Get(TickRandomStream),
             statModifiers,
+            immunities,
             bodyParts,
             deadEntities,
             damageLedger,
@@ -83,6 +87,7 @@ public sealed class BurningModule : IGameModule
             context.EventBus,
             context.PlayerQuery,
             statModifiers,
+            immunities,
             deadEntities,
             damageLedger,
             context.FloatingTextFeed));

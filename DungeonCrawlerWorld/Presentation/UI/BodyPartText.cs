@@ -56,7 +56,7 @@ public static class BodyPartText
                 switch (entry)
                 {
                     case DirectDamage damage:
-                        rules.Add(Rule(damage.BodyPartTargetMode, damage.BodyPart, "Damage", EffectKeywords.DamageColorOf(tags)));
+                        rules.Add(Rule(damage.BodyPartTargetMode, damage.BodyPart, "Damage", EffectKeywords.DamageTypeColorOf(damage.Portions[0].Type)));
                         break;
                     case DirectHeal heal:
                         rules.Add(Rule(heal.BodyPartTargetMode, heal.BodyPart, "Heal", Game.Content.GameTextColorNames.Health));

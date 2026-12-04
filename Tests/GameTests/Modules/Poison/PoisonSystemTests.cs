@@ -4,6 +4,8 @@ using Engine.Events;
 using Engine.Math;
 using Game.Modules.Health;
 using Game.Modules.Health.Components;
+using Game.Modules.Immunity;
+using Game.Modules.Immunity.Components;
 using Game.Modules.Poison;
 using Game.Modules.Poison.Components;
 using Game.Modules.Poison.Systems;
@@ -248,6 +250,29 @@ public sealed class PoisonSystemTests
             Assert.AreEqual(65f, GetPartHealth(bodyParts, 0, "Torso"), $"Seed {seed}: Torso must be untouched.");
             Assert.AreEqual(12f, GetPartHealth(bodyParts, 0, "Internal"), $"Seed {seed}: Internal must always take the hit.");
         }
+    }
+
+    [TestMethod]
+    public void Update_ComplexTargetImmuneToPoisonDamage_LandsNothing_AndStillCountsDown()
+    {
+        var timers = CreateTimerPool();
+        var health = CreateHealthPool();
+        var bodyParts = BodyPartTestWorld.WithParts(0, ("Torso", BodyPartType.Torso, 65, 65, true), ("Internal", BodyPartType.Internal, 15, 15, true)).BodyParts;
+        timers.Add(0, new PoisonTimerComponent(1, stackCount: 3, remainingDurationTicks: 5, ActionSource.Admin));
+        var immunityPool = new MultiComponentPool<ImmunityComponent>(entityCapacity: 10, initialCapacity: 4);
+        immunityPool.Add(0, TestImmunities.Permanent(BuiltInImmunityIds.Poison));
+        var eventBus = new EventBus();
+        var publishedEvents = 0;
+        eventBus.Subscribe<EntityDamagedEvent>(_ => publishedEvents++);
+        eventBus.Subscribe<DamageImmunityBlockedEvent>(_ => publishedEvents++);
+        var system = TestSystems.PoisonSystem(timers, health, eventBus, new TestPlayerQuery(0), new MathUtility(), bodyParts: bodyParts, immunities: new DamageImmunities(immunityPool, TestImmunities.Catalog));
+
+        system.Update(Frame(1), 0);
+
+        Assert.AreEqual(15f, GetPartHealth(bodyParts, 0, "Internal"));
+        Assert.AreEqual(65f, GetPartHealth(bodyParts, 0, "Torso"));
+        Assert.AreEqual(0, publishedEvents);
+        Assert.AreEqual(4, timers.GetReadonly(0).RemainingDurationTicks);
     }
 
     private static float GetPartHealth(EntityBodyParts bodyParts, int entityId, string name)

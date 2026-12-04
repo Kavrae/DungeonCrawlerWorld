@@ -74,7 +74,7 @@ public sealed class ActionActivationSystemTests
         var mapQuery = new FakeMapQuery();
         var eventBus = new EventBus();
         var mathUtility = new MathUtility();
-        var damageEffects = new Effect[] { new([new DirectDamage(MinFlatDamage: 0, MaxFlatDamage: 0)]) };
+        var damageEffects = new Effect[] { new([new DirectDamage(GameTags.DamagePhysical, 0, 0)]) };
         var targeting = new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 10);
 
         var actionCatalog = new ActionCatalog();
@@ -152,12 +152,12 @@ public sealed class ActionActivationSystemTests
     private static EntityActions ActionsOf(ComponentManager componentManager, ActionCatalog actionCatalog) =>
         EntityActions.For(componentManager, actionCatalog, new BlueprintRegistry());
 
-    /// <summary>Grants an action whose Override pins the catalog action's shared DirectDamage entry to a fixed flat value, mirroring how a real race grant (see ActionOverrideEffects) makes damage deterministic instead of rolling MinFlatDamage..MaxFlatDamage (0..0 for every test fixture action here).</summary>
+    /// <summary>Grants an action whose Override pins the catalog action's physical damage to a fixed flat value (no Override for 0, which some fixture actions deal none of), mirroring how a real race grant (see ActionOverrideEffects) makes damage deterministic instead of rolling MinFlatDamage..MaxFlatDamage (0..0 for every test fixture action here).</summary>
     /// <param name="cooldownFramesRemaining">Cooldown still running as of frame 0 -- the frame every test here runs at (`default` EngineTime) unless it says otherwise.</param>
     private static void GrantAction(ComponentManager componentManager, ActionCatalog actionCatalog, int entityId, Guid actionId, ushort damageAmount, ushort cooldownFramesRemaining = 0)
     {
         actionCatalog.TryGet(actionId, out var baseAction);
-        componentManager.Merge(entityId, new ActionInstanceComponent(actionId, ActionOverrideEffects.OverrideFlatDamage(baseAction!, damageAmount)));
+        componentManager.Merge(entityId, new ActionInstanceComponent(actionId, damageAmount == 0 ? null : ActionOverrideEffects.OverrideFlatDamage(baseAction!, GameTags.DamagePhysical, damageAmount)));
 
         if (cooldownFramesRemaining > 0)
         {
@@ -650,7 +650,7 @@ public sealed class ActionActivationSystemTests
         var actionCatalog = new ActionCatalog();
         actionCatalog.Register(new ActionDefinition(
             meleeActionId, "Test Punch", null, "#", default, actionTags,
-            [new Effect([new DirectDamage(MinFlatDamage: 0, MaxFlatDamage: 0)])],
+            [new Effect([new DirectDamage(GameTags.DamagePhysical, 0, 0)])],
             new SpellActivator(new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 10), new ActionTiming(ActionTimingCategory.Immediate, ActionLockFrames: 30, CooldownFrames: null))));
 
         var meleeDisabled = componentManager.GetPackedPool<Game.Modules.BodyPartEffects.Components.MeleeDisabledComponent>();

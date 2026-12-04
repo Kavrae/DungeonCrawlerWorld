@@ -715,24 +715,6 @@ already updates. Investigate the pros and cons of adding events.
 - **Decide with:** a count of today's `IsPointerOver` readers and what each does per update, and whether any of them
   would get simpler or cheaper. The outcome may be "keep polling".
 
-#### Title bar buttons centred in the title bar
-
-A title bar's buttons (close, minimize, any a host adds) sit too high. They should have equal space above and below.
-- **Cause:** `Window.RepositionTitleButtons` already centres each button by height (`(HeaderSize.Y - height) / 2`), but
-  passes `AbsolutePosition`, the window's outer corner, to `Button.PositionInHeader`. The title bar starts inside the
-  border (`HeaderAbsolutePosition`, which is `AbsolutePosition + BorderInset`), so every button is too high by the top
-  border's thickness, and too far left by the left border's.
-- **Fix:** pass `HeaderAbsolutePosition`, which adds the missing space above for any border thickness; a fixed top padding
-  would fit only one. First check that it is up to date wherever `RepositionTitleButtons` runs, while a window moves and
-  when a button is added before the first layout. Buttons also move right by the left border's thickness, so check
-  that the gap on the right still looks right (`TitleButtonGap`).
-- An odd difference in height leaves a button on a half pixel. Round that down so its edges stay sharp.
-- **Tests:** with no border, the default border and a thick one, each button has equal space above and below it (within
-  1 px) and stays inside the title bar. This also holds after a move, a resize, and minimizing and restoring. A click on
-  its centre still presses it.
-- **In-game and Workshop check:** look at the buttons on the Inventory, Item Details, notification and dialog windows,
-  both open and minimized.
-
 ### Low Priority
 
 #### Workshop Test Preview
@@ -945,37 +927,38 @@ it is set, the player's footprint marks nothing in Target mode and resolves as G
 (`TargetResolution.IsAimable`) and the nearest-target pick (which already never picks the player) follow the same rule.
 Decide which built-ins set it (attacks, Magic Missile, Fireball) and hold the rule for actions and items alike.
 
-#### Advanced damage types
+#### Player status icons v2
 
-Today a hit with no `Damage.*` tag is physical by fallback, and only Burning, Poison, Fireball (`Damage.Fire`) and
-Magic Missile (`Damage.Energy`) name a type. Make every damage type explicit, allow mixtures, and show them.
+Improve the status icons beneath the player's health and mana bars (`PlayerStatusEffectsContent`). Supersedes the
+former Medium "Buff and debuff icons below the mana bar" entry.
 
-- **Physical is a type, never a fallback.** `Damage.Physical`, split into `Damage.Physical.Slashing`,
-  `Damage.Physical.Piercing` and `Damage.Physical.Blunt` (each always physical, so they nest; a resistance to
-  `Damage.Physical` covers all three, parent-aware `Has`).
-- **`Damage` alone is no longer allowed.** A definition that deals damage names at least one type; a content check
-  (beside `ContentTagValidation`) fails a record that deals damage with none, or that carries the bare `Damage` tag.
-- **A hit can be several types at once**, e.g. Physical + Magic + Lightning. It is each of them for anything that
-  checks: a buff, debuff, resistance, vulnerability or other effect conditioned on Physical, Magic or Lightning
-  matches it (stat modifiers conditioned on a tag, in the Incoming/Outgoing passes `EffectModifiers` already runs).
-  Several matching resistances multiply: 50% Fire and 50% Magic resistance against a Fire + Magic hit take 25% of
-  it, never 0%, so no stack of resistances makes a hit vanish.
-- **New type: Blast** (`Damage.Blast`), coloured halfway between white and the Energy yellow.
-- **Content:** Magic Missile becomes Magic + Energy; Fireball becomes Fire + Blast. Give every physical attack its
-  sub-type (Power Attack, melee, thrown) as it is touched.
-- **Text colour is a horizontal split** of the types' colours, in equal bands by text length: Physical + Magic +
-  Lightning is white on the left third, purple in the middle and yellow on the right. Through
-  `EffectKeywords.DamageColorOf` (PLAN-details-simplification), which returns the ordered colours instead of one;
-  the bands are runs of the keyword's `FormattedText`, split by character count. Physical is white (bold, as now).
-- **Magic stays the top-level `Magic` tag** (combine, don't nest): it counts as a damage type for colour and for
-  checks, but is never `Damage.Magic`, so "magic resistance" still matches every spell. Lightning is `Damage.Energy`.
-
-Follows IMPLEMENTATION-NOTES "Gameplay tags". A mod adds `Damage.Void` without touching Game. Related: "Damage
-mitigation (armor)" below (one armor value, or a resistance per type).
-
-**Unreal Engine reference:** Unreal's old `UDamageType` classes were one class per type with no hierarchy or data;
-GAS projects replaced them with damage-type gameplay tags on the effect spec, read by the damage execution
-calculation to look up a matching resistance attribute. The tag approach is the one to follow.
+- **Two rows: buffs on top, debuffs on the bottom** (`StatusEffectTypeFacts.PolarityOf`, `StatModifierPolarity`).
+  With no buffs, the debuffs take the top row until a buff arrives. Stat modifiers join the matching row beside the
+  status effects (an icon per modifier needs a glyph or sprite, which a `StatModifierComponent` doesn't have: the
+  grant names one, or it is derived from the modifier's target and polarity; modifiers that are the same thing from
+  one source share an icon, as stacks do).
+- **Immunities** show as the icon or glyph of the damage type or status effect they prevent, with a diagonal red line
+  across it.
+- **Tooltips** on every icon: the same tooltips as the Health window's rows (`StatusEffectSourcePopup`,
+  `ModifierDisplayFormatting.SourcePopupShowingSeconds`). An immunity's shows its name, remaining duration, source,
+  and the effects and damage types it stops (`EffectFormatting.DescribeImmunity`).
+- **Give those tooltips a one-sentence description** of the effect, beside the line, source and duration: what
+  Burning, Poison, Paralysis or a modifier does. An immunity's lists what it stops instead, damage types on one line
+  and status effects on the next (`EffectFormatting.DescribeImmunity`, 2026-12-04): its content `Description` only
+  repeated them.
+- **Tooltip headers.** A status effect's, buff's or debuff's tooltip shows its name as the tooltip's title, in a
+  header apart from the details text it holds (line, description, source, duration), wherever it is shown.
+- **A glyph or sprite before every status effect name** in the Health window, Item Details, the Actions window and
+  Action Details, and every tooltip that describes one -- the effect's own icon, the one its HUD icon uses. An
+  accessibility accommodation: a player who can't tell the status effects' name colours apart tells them by icon.
+- **One wording everywhere.** Status effect, modifier and immunity lines and their tooltips are the same in the
+  Health window, Item Details, the Actions window and Action Details, the status bar, and anywhere else they are
+  shown: each through `EffectFormatting` (the line) and one shared tooltip builder. The Health window and the details
+  lines already share the line and an immunity's tooltip (2026-12-04); the HUD icons, the headers, the icons before
+  names, and the descriptions for status effects and modifiers, are what's left.
+- `HudChrome` positions everything below this row (the inspection window) from its height, so a second row moves
+  those with it. "Vertical status effect list under HP and mana" (Medium) is the alternative layout; decide between
+  them here.
 
 #### Damage mitigation (armor)
 
@@ -1003,7 +986,10 @@ system.
 - **Where it applies.** Presumably at `HealthDamage`, with Incoming modifiers, so DoTs share it. Health costs
   (`HealthDrain`) are never reduced by damage reduction and stay that way.
 - **Damage with no attacker.** Terrain and auras have no source entity and so no level. Use K alone, or an area level.
-- **How it relates to "Advanced damage types".** One armor value, or a resistance per type on the same formula.
+- **How it relates to damage types** (IMPLEMENTATION-NOTES "Damage types and immunities"). It replaces the interim
+  Incoming rule there: each resistance is its own factor, so resistances multiply and only an immunity reaches 0.
+  Decide whether armor mitigates physical damage only (the other types keeping their resistances), or each type
+  has its own armor value on this formula. Immunity stays a hard gate before it either way.
 - **How it relates to "Defensive buff spell -- damage reduction + healing over time".** Whether that buff grants armor
   or a flat Incoming modifier.
 
@@ -1845,6 +1831,121 @@ Re-plan it from the state model up:
 Open questions: how many states, and whether they're a ladder (each worse than the last) or independent
 flags; whether Simple-health entities get any of it; how a state interacts with Maximum Health changes
 (`MaximumHealthShift`).
+
+#### Limb requirements -- what an action needs from arms, hands, legs and feet, for any number of them
+
+Today `BodyPartEffectsSystem` decides limb effects with two blanket rules, and its modifiers carry the wrong
+name. Replace all three with one declared, count-aware model. Reopens the confirmed limb decisions
+(memory "Body part gameplay effects landed": multiplicative compounding, block only when every part is
+disabled, a Wing suppresses the leg rule) -- they were made for two-armed, two-legged humanoids with no
+equipment, and this entry supersedes them once settled.
+
+**What is wrong today**
+- **The label.** `SyncModifier` grants both penalties from `ActionSource.Admin`, so a tooltip reads
+  "Admin (melee): -100%" and "Admin" beside real admin bonuses. Each penalty needs its own source that
+  names it ("Injured arms (melee)", "Injured legs"), through `ActionSourceNaming` -- a new `ActionSource`
+  kind (body part effects, or the part itself once a requirement names the acting part) rather than a
+  name special-cased in Presentation.
+- **The arm rule.** `SyncArmPenalty` multiplies every Arm's and Hand's health fraction into one melee
+  OutgoingDamage multiplier: one destroyed hand is a 0% multiplier (-100%), so a goblin with a broken
+  left hand and a whole right arm can hit for nothing, while `MeleeDisabledComponent` -- the hard block --
+  needs every Arm and Hand at 0. The penalty and the block disagree, and neither knows which hand acts.
+- **The leg rule.** `SyncLegPenalty` multiplies `2 - fraction` per Leg and Foot into MovementLockFrames
+  (each part up to x2, so four injured parts compound to x16 on a humanoid, and a spider's eight legs to
+  x256 long before any is gone), and `MovementDisabledComponent` needs every Leg and Foot at 0. More legs
+  makes a creature *more* fragile, the opposite of what more legs should mean. Any working Wing cancels
+  all of it, though nothing yet says the creature is flying.
+- Arms and hands, legs and feet are separate parts with no link between them (`BodyPartTemplate` has no
+  parent), so "a hand at the end of a destroyed arm" can't be asked.
+
+**Model: capacities, not part counts** (the research below agrees on this)
+- **Limbs are chains.** A body plan template names each part's parent (Hand → Arm, Foot → Leg, a claw
+  → a tentacle), so a *limb* is a root part and what hangs off it. A limb's working fraction is the
+  product along the chain, or the weakest link -- to decide (the weakest link reads more plainly: a
+  severed hand means a useless grasp whatever the arm's health).
+- **Each limb provides capacities.** A part template declares what it gives: `Grasp` (hands, claws that
+  hold, a prehensile tail), `Manipulate` (fine work: fingers -- scrolls, wands, lock picks, potions),
+  `Strike` (anything that can hit: fists, claws, tail, horns, head), `Stance` (support: legs, feet,
+  tentacles, a slime's base), `Flight` (wings, which also need a state: flying -- the Flying layer --
+  before they replace stance). A limb's capacity is the declared amount scaled by its working fraction.
+- **An entity's capacity is pooled across limbs, best first.** Sort the limbs by working fraction and
+  take what an action needs from the best ones; spares are used only when the best are hurt. So a
+  four-armed creature with one broken arm still wields a two-handed weapon at full strength, and a spider
+  missing two legs of eight still walks normally.
+- **An action declares what it needs** (on `ActivatableDefinition` or its activator, decoded content):
+  per capacity, a `Required` count, an optional `Improved` count, and how the count's quality maps to
+  effect. The kinds the user listed, as declarations:
+  - *No limbs* (most spells, shouts, auras, breath): needs nothing; limbs never penalise it. Somatic
+    spells (gestures) can opt in with `Manipulate 1`.
+  - *One-handed* (dagger, Quick Attack, a thrown potion, reading a scroll, a wand): `Grasp 1`. Uses the
+    single best grasping limb; others are irrelevant. Penalty = that limb's fraction, never the product
+    of all of them.
+  - *Two-handed required* (great weapon, bow, Power Attack if it becomes a two-handed swing): `Grasp 2`.
+    Uses the two best; blocked when fewer than two limbs can grasp at all. Penalty from the worse of the
+    two (or their average -- to decide).
+  - *One-handed, better with two* (bastard sword, a staff, a heavy lift): `Grasp 1, Improved 2` -- works
+    with one, gains a bonus (damage, accuracy, a faster lock) when a second working limb is free. The
+    bonus scales with the second limb's fraction; a creature with more limbs gains nothing past
+    `Improved`.
+  - *Dual / off-hand* (an off-hand punch, dual wielding once Equipment exists): `Grasp 1` naming a
+    *different* limb from the main action's, so the two can't use one hand.
+  - *Limbs in parallel* (a multi-armed flurry, a spider's leg sweep): `Strike N, scales with count` --
+    hits once per working limb up to N, each at its limb's fraction.
+  - *Feet / stance* (Kick, Dodge, Charge, Jump, Stomp): `Stance N`, where N is a fraction of the body
+    plan's stance limbs, not a fixed count ("half my legs"), so a quadruped kicks with one leg while
+    three hold it up, and a biped kicking needs the other one sound. Kick also uses the kicking leg's
+    `Strike`.
+  - *Movement itself* is a stance requirement on every step: speed (MovementLockFrames) follows the
+    entity's stance capacity as a fraction of its plan's (`working stance / total stance`, best first),
+    with a floor where it can't stand (below half its stance limbs: it crawls -- slow, no Dodge -- and
+    at none it can't move). Flying replaces stance with flight while airborne, not merely because a wing
+    exists.
+- **Damaged vs disabled.** Damaged scales (by the limb's fraction, through the action's declared
+  curve -- linear, or flat above a threshold); disabled removes the limb from the pool entirely. With
+  "Body part disablement that lasts" (above), a requirement can name a state ("needs a grasp not
+  Broken") or a threshold ("Power Attack refuses below 50%"), so a hurt arm refuses the heavy swing
+  before the light one.
+- **Blocking is per action, from its declaration.** An action whose requirement can't be met at all is
+  blocked with its own `ActivationBlocker` (and text naming the part: "Right hand is broken", "Needs two
+  hands"), replacing `MeleeDisabledComponent` and `ActivationQueries.GetBlocker`'s hard-wired
+  "`Delivery.Melee` + every Arm/Hand disabled" rule. `MovementDisabledComponent` becomes "stance capacity
+  below the crawl floor and not flying".
+- **Penalties are per action, not per entity.** A blanket melee OutgoingDamage modifier can't express
+  "one hand matters for this, two for that". The scaling is computed at activation from the acting
+  limbs (like `EffectModifiers.Scale`) and shown in the breakdown as its own row ("Injured right hand:
+  -40%"). Movement stays a modifier, since every step uses it.
+- **Equipment** (when it lands) binds to specific limbs: a weapon held in the right hand makes that hand
+  the acting limb for its attacks and occupies it, so `Grasp` pooling counts only free limbs. Until then,
+  pooling chooses.
+- **Simple-health entities** have no parts: they meet every requirement at full strength. A body plan
+  with no grasping limb (a slime, a wolf) can't use `Grasp` actions at all -- content must give it
+  `Strike`-based attacks (bite) instead, checked by a content validation like `TargetingContentValidation`.
+
+**Research leads**
+- RimWorld capacities: Manipulation and Moving are computed from parts (each hand/arm contributes, a lost
+  part's share drops, with a minimum floor), and the pawn's abilities read the capacity, not the parts --
+  the model above.
+- Dwarf Fortress: parts carry `GRASP` and `STANCE` tokens; a creature falls over when it loses too many
+  stance parts and can still crawl; two-handed weapons need two grasp parts free; multi-limbed creatures
+  just have more grasp/stance parts. Source of the count-based rule.
+- Cataclysm: DDA limb scores: each limb type contributes named scores (manipulator, block, balance,
+  footing, movement speed) scaled by its health and encumbrance, summed per character; actions read the
+  scores they need. Source of "scores per capacity, scaled by health".
+- D&D-style "two-handed / versatile / light" weapon properties: the vocabulary for `Grasp 2`,
+  `Grasp 1, Improved 2` and dual wielding.
+
+**Open questions**
+- Weakest link or product along a limb chain; worse-of or average for a two-limb requirement.
+- Whether `Improved` is a bonus on top of the normal amount or the normal amount with a penalty for one
+  limb (content reads the first more plainly).
+- How Strike pools for creatures whose head or tail attacks (does a destroyed head stop a bite before
+  death, or is the head vital and moot).
+- Where the declaration lives: on the activator, the definition, or a new `IEffectEntry`-like
+  requirement list with codecs (the Workshop inspector would then edit it for free).
+
+Folds in "Melee actions should declare which body parts perform them" (Low Priority, delete it when
+this lands) and the "Stop actions at thresholds" part of "Body part disablement that lasts" above;
+"Severed limbs" (Low Priority) is the disabled state this pools around.
 
 #### Component size audit
 
@@ -2833,7 +2934,7 @@ back -- and drops as an item onto the ground on the entity's own tile, through t
 improvised weapon.
 
 Ties into "Body part disablement that lasts" (Medium Priority), whose *Severed/Destroyed* injury state and
-"slashing severs" entry rule this is, and "Advanced damage types" (High) for what counts as slashing.
+"slashing severs" entry rule this is, and IMPLEMENTATION-NOTES "Damage types and immunities" for what counts as slashing (`Damage.Physical.Slashing`).
 
 #### Enchantment
 
@@ -3142,7 +3243,7 @@ To settle when designing it:
   entity per tile. Any terrain change goes through the existing announced path (`TerrainChangedEvent`),
   never a second silent one.
 - **What triggers it.** Attacks resolve tiles through `TargetResolution`; damage types/tags
-  (`Damage.Fire`, Ice, Water -- see "Advanced damage types") decide which mark is left. Huge-entity steps read
+  (`Damage.Fire`, Ice, Water -- see IMPLEMENTATION-NOTES "Damage types and immunities") decide which mark is left. Huge-entity steps read
   the frame's moves.
 - **Gameplay or cosmetic.** Whether a puddle or crack does anything (a terrain contact, slows
   movement, conducts lightning) or is purely visual, and whether marks fade over time.
@@ -3701,6 +3802,42 @@ as if a key were pressed, a ready shape for "Replay by recording input" and "In-
 
 ### Medium Priority
 
+#### Side-by-side comparison in one window
+
+Compare mode (`ItemComparisonController`, `ActionComparisonController`) shows two Item Details or Action Details windows
+today: the pinned anchor and a second popup kept just below it, each colouring its own lines against the other
+(`ComparisonLineStyles`). Replace them with one comparison window that shows the two side by side, a column each:
+
+- **Matching lines on one row**, by the stat key both columns already share (`ItemComparisonStat.Key`): the same damage
+  type, cost, cooldown or range across from each other, a line only one side has across from a blank, so what differs
+  reads along a row instead of between two windows.
+- **One window's lifecycle**: opened by Compare, filled by the hovered item or action, closed by Stop Comparison, a
+  right press, Escape or the anchor going -- the rules compare mode has now, on one window instead of two.
+- **Keep the colours and differences** ("(+53)") and each line's tooltip; the column headers name each side.
+- Fit on one screen, as Item Details does; decide what happens to sections only one side has (a toggle's upkeep, an
+  aura's reach) and to the target schematic.
+
+Items and actions alike: they share the details lifecycle (`DetailsPopupController`), so one window serves both.
+
+#### Damage type icons before their keyword
+
+Follows the damage types (IMPLEMENTATION-NOTES "Damage types and immunities"). Give every damage type a small sprite, with a glyph
+for when the manifest has none, and draw it just before the type's keyword wherever the type is named: effect lines
+in Item Details and Action Details (simple, advanced, hover, comparison), hotbar and sidebar summaries, the Health
+window's resistances and immunities, and tooltips.
+- **Where the icon is chosen:** one table, beside `EffectKeywords.DamageTypeColorOf`, keyed by the `Damage.*` tag. A
+  sub-type falls back to its parent's icon (Slashing to Physical), and a mod's type with no entry shows none. Sprite
+  names are content, never code-only.
+- **How it is drawn:** inline in the `FormattedText` line, so it wraps, is cut with "..." and is measured with the
+  text. Decide whether that is an inline sprite run in `FormattedText`/`TextLayout` (UIEngine: an image run sized to
+  the line height, which `.Text` ignores so search, sort and copy are unchanged) or a glyph from the font. The inline
+  run is the general answer and would serve status effects and immunities next.
+- **Immunity icons:** an immunity's icon is its first damage type's, else its status's.
+- Physical's icon matters most, because its keyword has no colour.
+
+Checks: every damage line shows its type's icon before the keyword, in both modes; a cut line keeps the icon; search
+and copy of a line give the same text as before.
+
 #### Target schematic: what's left
 
 The target schematic (PLAN-target-schematic.md, complete 2026-11-27) replaced the shape grid. These pieces of the
@@ -3878,26 +4015,6 @@ keep them inside it once they step past its edge.
   to centre), and check for anything that assumes the player is at the view's centre.
 - Smoothing the scroll (see the screen-shake note, which also needs a camera offset) is a separate
   question; decide whether the two share the same offset first.
-
-#### Buff and debuff icons below the mana bar
-
-The row under the player's mana bar (`PlayerStatusEffectsContent`) shows status effects only
-(Burning, Poison, Paralysis). Stat modifiers -- Holy Ground's blessing, a resistance potion, a
-body-part penalty -- are visible only as text rows in the Health window.
-
-- **Icons for stat modifiers** in the same place, in two rows: buffs on top, debuffs on the bottom
-  (`StatModifierPolarity`). Decide where the existing status-effect icons go: each is a buff or a
-  debuff too, so they most likely join the matching row rather than keep a row of their own.
-- **Tooltips** on every icon, buff and debuff alike, through the shared `TooltipController`: what it
-  is, what it does (the modifier's target, operation and magnitude, as the Health window already
-  formats them), how long is left, and what gave it (`ActionSource` -- an entity, a terrain, an
-  aura). The existing status-effect icons get tooltips too.
-- **An icon per modifier needs a glyph or sprite**, which a `StatModifierComponent` doesn't have.
-  Either the grant names one (`StatModifierGrant`), or it is derived from the modifier's target and
-  polarity. Modifiers that are the same thing from one source should share an icon with a count,
-  as stacks do.
-- `HudChrome` positions everything below this row (the inspection window) from its height, so a
-  second row moves those with it.
 
 #### Player status window
 

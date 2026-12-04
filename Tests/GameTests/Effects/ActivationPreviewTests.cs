@@ -23,6 +23,7 @@ using Game.Views;
 using Game.World;
 using Microsoft.Xna.Framework;
 using Presentation.UI;
+using Game.Tags;
 
 namespace Tests.GameTests.Effects;
 
@@ -56,7 +57,7 @@ public sealed class ActivationPreviewTests
             HealthQueries.TryGetTotals(Services.Health, Services.BodyParts, Services.StatModifiers, entityId, out var current, out _) ? current : 0f;
 
         public void Wound(int entityId, short damage) =>
-            new DirectDamage(damage, damage).Apply(new EffectContext(Services, ActionSource.Admin, SourceEntityId: null, entityId, "Test", default, Build.Context.SimulationClock.CurrentFrame));
+            new DirectDamage(GameTags.DamagePhysical, damage, damage).Apply(new EffectContext(Services, ActionSource.Admin, SourceEntityId: null, entityId, "Test", default, Build.Context.SimulationClock.CurrentFrame));
     }
 
     private static Session BuildSession()
@@ -82,7 +83,7 @@ public sealed class ActivationPreviewTests
         var session = BuildSession();
         session.Modify(session.UserId, StatModifierTarget.OutgoingDamage, StatModifierOperation.Multiplicative, 1f);
         session.Modify(session.UserId, StatModifierTarget.CritChance, StatModifierOperation.Additive, -1f);
-        var damage = new DirectDamage(7, 7);
+        var damage = new DirectDamage(GameTags.DamagePhysical, 7, 7);
         var action = ActionWith(damage);
 
         var preview = session.Previews.Preview(session.UserId, action).Of(damage)!;
@@ -100,7 +101,7 @@ public sealed class ActivationPreviewTests
     {
         var session = BuildSession();
         session.Modify(session.UserId, StatModifierTarget.OutgoingDamage, StatModifierOperation.Multiplicative, 1f);
-        var action = ActionWith(new DirectDamage(7, 7));
+        var action = ActionWith(new DirectDamage(GameTags.DamagePhysical, 7, 7));
         var preview = session.Previews.Preview(session.UserId, action);
 
         var advanced = ItemComparisonStatExtraction.ExtractEffectStats(action, EffectTextNames.None, DetailsMode.Advanced, preview).Single();
@@ -113,6 +114,38 @@ public sealed class ActivationPreviewTests
         Assert.AreEqual("14 damage", simple.DisplayText.Text);
         Assert.IsNull(simple.ChangeText);
         Assert.AreEqual(advanced.TooltipText, simple.TooltipText);
+    }
+
+    [TestMethod]
+    public void AHitOfSeveralTypes_IsALinePerType_EachWithItsOwnBreakdown_AndNoTotal()
+    {
+        var session = BuildSession();
+        session.Modify(session.UserId, StatModifierTarget.OutgoingDamage, StatModifierOperation.Multiplicative, 1f);
+        var action = ActionWith(new DirectDamage([new DamagePortion(GameTags.DamageFire, 4, 4), new DamagePortion(GameTags.DamageMagic, 6, 6)]));
+        var preview = session.Previews.Preview(session.UserId, action);
+
+        var lines = ItemComparisonStatExtraction.ExtractEffectStats(action, EffectTextNames.None, DetailsMode.Advanced, preview);
+
+        CollectionAssert.AreEqual(new[] { "8 fire damage", "12 magic damage" }, lines.Select(static line => line.DisplayText.Text).ToArray());
+        CollectionAssert.AreEqual(new[] { "effect:damage:Damage.Fire", "effect:damage:Damage.Magic" }, lines.Select(static line => line.Key).ToArray());
+        CollectionAssert.AreEqual(new[] { "(+4)", "(+6)" }, lines.Select(static line => line.ChangeText).ToArray());
+        Assert.AreEqual("Base: 4\nModifier: x2", lines[0].TooltipText);
+        Assert.AreEqual("Base: 6\nModifier: x2", lines[1].TooltipText);
+    }
+
+    [TestMethod]
+    public void ASingleAmount_WithABonus_IsOneNumber_ItsBaseOneNumber()
+    {
+        var session = BuildSession();
+        session.Modify(session.UserId, StatModifierTarget.OutgoingDamage, StatModifierOperation.Additive, 2f);
+        var action = ActionWith(new DirectDamage([new DamagePortion(GameTags.DamagePhysicalBlunt, 2, null)]));
+        var preview = session.Previews.Preview(session.UserId, action);
+
+        var line = ItemComparisonStatExtraction.ExtractEffectStats(action, EffectTextNames.None, DetailsMode.Advanced, preview).Single();
+
+        Assert.AreEqual("4 blunt damage", line.DisplayText.Text);
+        Assert.AreEqual("(+2)", line.ChangeText);
+        Assert.AreEqual("Base: 2\nModifier: +2", line.TooltipText);
     }
 
     [TestMethod]
@@ -228,7 +261,7 @@ public sealed class ActivationPreviewTests
         var session = BuildSession();
         var grant = new StatusEffectGrant(StatusEffectType.Poison, StackCount: 3);
 
-        session.Previews.Preview(session.UserId, ActionWith(grant, new DirectDamage(5, 5)));
+        session.Previews.Preview(session.UserId, ActionWith(grant, new DirectDamage(GameTags.DamagePhysical, 5, 5)));
 
         Assert.IsFalse(session.Components.GetPackedPool<PoisonTimerComponent>().Has(session.TargetId));
         Assert.IsFalse(session.Components.GetPackedPool<PoisonTimerComponent>().Has(session.UserId));

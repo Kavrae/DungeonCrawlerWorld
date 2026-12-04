@@ -1,4 +1,7 @@
+using Game.Effects;
+using Game.Effects.Entries;
 using Game.Modules.Actions;
+using Game.Tags;
 using Presentation.UI;
 using Presentation.UI.Details;
 
@@ -88,5 +91,20 @@ public sealed class ComparisonLineStylesTests
         Assert.AreEqual("Delayed", simple.DisplayText.Text);
         Assert.IsNotNull(simple.TooltipText);
         Assert.AreEqual(advanced.TooltipText, simple.TooltipText);
+    }
+
+    [TestMethod]
+    public void AHitsLines_CompareEachDamageTypeWithTheSameType()
+    {
+        var fireOnly = TestActivatables.Action() with { Effects = [new Effect([new DirectDamage(GameTags.DamageFire, 10, 10)])] };
+        var fireAndMagic = TestActivatables.Action() with { Effects = [new Effect([new DirectDamage([new DamagePortion(GameTags.DamageFire, 4, 4), new DamagePortion(GameTags.DamageMagic, 4, 4)])])] };
+        var styles = new ComparisonLineStyles(EffectTextNames.None);
+        styles.Add(fireOnly, preview: null);
+
+        var lines = ItemComparisonStatExtraction.ExtractEffectStats(fireAndMagic, EffectTextNames.None, DetailsMode.Simple);
+
+        Assert.AreEqual(ActivatableDetailsSections.DebuffColor, styles.Resolve(lines[0]).TextColor, "4 fire against 10 fire.");
+        Assert.AreEqual(ActivatableDetailsSections.BuffColor, styles.Resolve(lines[1]).TextColor, "The other deals no magic damage.");
+        Assert.HasCount(2, lines);
     }
 }

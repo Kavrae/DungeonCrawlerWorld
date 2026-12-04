@@ -9,10 +9,10 @@ using Game.Modules.Burning;
 using Game.Modules.Burning.Components;
 using Game.Modules.Health;
 using Game.Modules.Inventory;
+using Game.Modules.Immunity;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatModifiers.Components;
 using Game.Modules.StatusEffects;
-using Game.Modules.StatusEffects.Components;
 using Game.Views;
 using Game.World;
 using Microsoft.Xna.Framework;
@@ -38,21 +38,21 @@ namespace Presentation.UI;
 /// potion cooldown, then the debuff modifiers -- a status effect's column is its polarity
 /// (StatusEffectTypeFacts.PolarityOf), so no row is coloured for it: every row is white body text in
 /// Item Details' words (EffectFormatting.FormatModifier/FormatStatusEffect), only its keyword coloured,
-/// and every header is white. A status effect's glyph and name are coloured but not bold. Buffs and Debuffs list permanent effects first, then a gap, then temporary ones (ColumnOrder). Section-divider
+/// and every header is white. Every row is one line, cut with "..." if the column can't hold it, and reads as the line Item Details grants the same effect with, its duration in brackets ("5 Poison (18s)", "Fire Immunity (5m)"). Buffs and Debuffs list permanent effects first, then a gap, then temporary ones (ColumnOrder). Section-divider
 /// style borrowed from ItemDetailsWindow (dark PanelBackgroundColor background,
 /// TextDivider headers), the same template every future detail window in this
 /// codebase should reach for. The Debuffs column's status effects are the entity-scoped effects
 /// (StatusEffectQueries/StatusEffectDisplayRegistry -- Poison, Paralysis, entity-scoped Burning)
 /// plus, appended after them, an active potion cooldown (PotionCooldownComponent isn't a
 /// StatusEffectType/stacking status effect at all -- see PlayerStatusEffectsContent's own doc
-/// comment -- so it gets its own line, keyed to the Health Potion's glyph/color, rather than a
+/// comment -- so it gets its own line, keyed to the Health Potion's colour, rather than a
 /// StatusEffectRow); a body-part-scoped Burning instead shows its own line under that one part's own bar,
 /// not repeated under every part. Buffs/Debuffs list every active StatModifierComponent on the
 /// entity except one targeting an ability score -- those are AbilityScoreWindow's own territory
 /// (see AbilityScoreModifierFormatter), shown there instead of duplicated here. The Buffs section
-/// also lists every active StatusEffectImmunityComponent (immunity has no Debuffs-section
+/// also lists every immunity the entity holds, once each, with the time its longest-lasting instance has left; its popup says what it stops (EffectFormatting.DescribeImmunity, the tooltip its grant's line carries) and lists every source holding it, each with its own time left (BuildImmunitySourceRows) (immunity has no Debuffs-section
 /// counterpart -- it's unconditionally beneficial). The Buffs and Debuffs headers are always shown,
-/// even with nothing active under them. Hovering a stat-modifier row or a status-effect row (a body part's burning line
+/// even with nothing active under them. Hovering a stat-modifier, status-effect or immunity row (a body part's burning line
 /// included) shows where it came from, in the popup AbilityScoreWindow shows for a modifier.
 /// </summary>
 /// <param name="simulationClock">"CurrentFrame" for every remaining-duration line -- timers store absolute deadlines.</param>
@@ -111,7 +111,7 @@ public sealed class HealthWindow(
 
     private readonly List<StatModifierComponent> _statModifiersScratch = [];
     private readonly List<BodyPartBurningTimerComponent> _bodyPartBurningTimersScratch = [];
-    private readonly List<StatusEffectImmunityComponent> _statusEffectImmunitiesScratch = [];
+    private readonly List<ActiveImmunity> _immunitiesScratch = [];
 
     private readonly List<BodyPartRow> _bodyPartRows = [];
     private readonly List<StatusEffectRow> _buffStatusEffectRows = [];
@@ -136,8 +136,8 @@ public sealed class HealthWindow(
     private readonly List<byte> _previousActiveBurningPartIds = [];
     private readonly List<ModifierSignature> _activeModifierSignatureScratch = [];
     private readonly List<ModifierSignature> _previousModifierSignature = [];
-    private readonly List<StatusEffectType> _activeImmunityTypesScratch = [];
-    private readonly List<StatusEffectType> _previousActiveImmunityTypes = [];
+    private readonly List<Guid> _activeImmunityTypesScratch = [];
+    private readonly List<Guid> _previousActiveImmunityTypes = [];
     private bool _previousHasPotionCooldown;
 
     private Window _healthColumn = null!;
@@ -145,6 +145,15 @@ public sealed class HealthWindow(
     private Window _debuffColumn = null!;
 
     private int _entityId;
+
+    private const long NotRead = -1;
+
+    /// <summary>How many times Update has run: what the immunity reads below are kept for, so each is read once an update however many rows and popups ask.</summary>
+    private long _updateCount;
+
+    private long _immunitiesReadOnUpdate = NotRead;
+
+    private long _immunityRowsBuiltOnUpdate = NotRead;
     private int _framesSinceLastTextRefresh;
 
     private HoveredRow? _hoveredRow;
@@ -159,10 +168,9 @@ public sealed class HealthWindow(
         Buff,
         Debuff,
 
-        /// <summary>Highlighted on hover, but records no source, so it has no popup.</summary>
         Immunity,
 
-        /// <inheritdoc cref="Immunity"/>
+        /// <summary>Highlighted on hover, but records no source, so it has no popup.</summary>
         PotionCooldown,
     }
 
@@ -173,7 +181,12 @@ public sealed class HealthWindow(
     private readonly record struct HoveredRow(HoveredRowKind Kind, int Index);
 
     /// <summary>Just records entityId -- must be called after CreateElement but before Initialize, same contract as AbilityScoreWindow.Configure.</summary>
-    public void Configure(int entityId) => _entityId = entityId;
+    public void Configure(int entityId)
+    {
+        _entityId = entityId;
+        _immunitiesReadOnUpdate = NotRead;
+        _immunityRowsBuiltOnUpdate = NotRead;
+    }
 
     private IReadOnlyList<StatModifierComponent> ReadStatModifiers()
     {
@@ -187,10 +200,15 @@ public sealed class HealthWindow(
         return _bodyPartBurningTimersScratch;
     }
 
-    private IReadOnlyList<StatusEffectImmunityComponent> ReadStatusEffectImmunities()
+    private IReadOnlyList<ActiveImmunity> ReadImmunities()
     {
-        healthView.CopyStatusEffectImmunities(_entityId, _statusEffectImmunitiesScratch);
-        return _statusEffectImmunitiesScratch;
+        if (_immunitiesReadOnUpdate != _updateCount)
+        {
+            healthView.CopyImmunities(_entityId, _immunitiesScratch);
+            _immunitiesReadOnUpdate = _updateCount;
+        }
+
+        return _immunitiesScratch;
     }
 
     private PotionCooldownComponent? ReadPotionCooldown() => actionStateView.TryGetPotionCooldown(_entityId, out var potionCooldown) ? potionCooldown : null;
@@ -212,7 +230,7 @@ public sealed class HealthWindow(
         StatusEffectQueries.GetActiveEffectTypes(statusEffectDisplays, _entityId, _previousActiveEffectTypes);
         BuildBurningPartIds(_previousActiveBurningPartIds, _bodyParts, ReadBodyPartBurningTimers(), _entityId, CurrentFrame);
         BuildModifierSignature(_previousModifierSignature, ReadStatModifiers());
-        BuildActiveImmunityTypes(_previousActiveImmunityTypes, ReadStatusEffectImmunities());
+        BuildActiveImmunityTypes(_previousActiveImmunityTypes, ReadImmunities());
         _previousHasPotionCooldown = TryGetPotionCooldownLine(ReadPotionCooldown(), itemCatalog, CurrentFrame, out _);
     }
 
@@ -300,6 +318,7 @@ public sealed class HealthWindow(
     public override void Update(GameTime gameTime)
     {
         base.Update(gameTime);
+        _updateCount++;
 
         RefreshContent();
         UpdateHover();
@@ -310,7 +329,7 @@ public sealed class HealthWindow(
         StatusEffectQueries.GetActiveEffectTypes(statusEffectDisplays, _entityId, _activeEffectTypesScratch);
         BuildBurningPartIds(_activeBurningPartIdsScratch, _bodyParts, ReadBodyPartBurningTimers(), _entityId, CurrentFrame);
         BuildModifierSignature(_activeModifierSignatureScratch, ReadStatModifiers());
-        BuildActiveImmunityTypes(_activeImmunityTypesScratch, ReadStatusEffectImmunities());
+        BuildActiveImmunityTypes(_activeImmunityTypesScratch, ReadImmunities());
         var hasPotionCooldownNow = TryGetPotionCooldownLine(ReadPotionCooldown(), itemCatalog, CurrentFrame, out _);
 
         var statusEffectsChanged = !SequenceEqual(_activeEffectTypesScratch, _previousActiveEffectTypes);
@@ -449,16 +468,44 @@ public sealed class HealthWindow(
     }
 
     /// <summary>Everything the source popup for a row is built from: the entity the window shows, the row's source, whether that source is the entity itself, the effect with no duration (a modifier row or a status effect row), and the remaining duration as shown -- the cache key for that popup, so it's rebuilt once a second, not every frame.</summary>
-    private readonly record struct SourcePopupKey(int EntityId, ActionSource Source, ModifierRow? Modifier, StatusEffectRow? StatusEffect, int? RemainingSeconds, bool IsOwnSource);
+    private readonly record struct SourcePopupKey(int EntityId, ActionSource Source, ModifierRow? Modifier, StatusEffectRow? StatusEffect, int? RemainingSeconds, bool IsOwnSource, ImmunityRow? Immunity = null, long ShownSecond = 0);
 
     private (FormattedText Body, IReadOnlyList<TooltipRow> Rows) BuildSourcePopup(SourcePopupKey key)
     {
+        if (key.Immunity is { } immunityRow)
+        {
+            return BuildImmunitySourcesPopup(key.EntityId, immunityRow with { RemainingSeconds = key.RemainingSeconds });
+        }
+
         if (key.Modifier is not { } modifierRow)
         {
             return StatusEffectSourcePopup.Build(new StatusEffectSourcePopup.Key(key.EntityId, key.Source, key.StatusEffect!.Value, key.RemainingSeconds, key.IsOwnSource), statusEffectDisplays, actionSourceNaming);
         }
 
         return ModifierDisplayFormatting.SourcePopupShowingSeconds(actionSourceNaming, key.Source, key.EntityId, FormatModifierRow(modifierRow, _names), key.RemainingSeconds);
+    }
+
+    private readonly List<ActiveImmunity> _immunityInstancesScratch = [];
+
+    /// <summary>An immunity row's popup: its line and what it stops, then every source holding it, each with its own time left, longest-lasting first.</summary>
+    private (FormattedText Body, IReadOnlyList<TooltipRow> Rows) BuildImmunitySourcesPopup(int entityId, ImmunityRow row)
+    {
+        healthView.CopyImmunityInstances(entityId, row.Immunity.Id, _immunityInstancesScratch);
+        var body = new FormattedTextBuilder().Append(FormatImmunityRow(row)).Append("\n").Append(EffectFormatting.DescribeImmunity(row.Immunity, _names));
+        return (body.Build(), BuildImmunitySourceRows(_immunityInstancesScratch, actionSourceNaming, entityId, CurrentFrame));
+    }
+
+    /// <summary>One tooltip row per instance of an immunity, in the order given: its source as ActionSourceNaming.Describe names it, and its time left ("Permanent" for one held for good or by a toggle).</summary>
+    internal static List<TooltipRow> BuildImmunitySourceRows(IReadOnlyList<ActiveImmunity> instances, ActionSourceNaming actionSourceNaming, int entityId, long now)
+    {
+        var rows = new List<TooltipRow>(instances.Count);
+        foreach (var instance in instances)
+        {
+            var remainingFrames = instance.ExpiresAtFrame == FrameDeadline.Never ? (int?)null : (int)FrameDeadline.Remaining(instance.ExpiresAtFrame, now);
+            rows.Add(new TooltipRow(actionSourceNaming.Describe(instance.Source, entityId), ModifierDisplayFormatting.FormatDuration(remainingFrames), WindowPalette.TitleTextColor));
+        }
+
+        return rows;
     }
 
     private SourcePopupKey SourcePopupKeyFor(ActionSource source, ModifierRow? Modifier, StatusEffectRow? StatusEffect, int? remainingSeconds) =>
@@ -506,6 +553,19 @@ public sealed class HealthWindow(
                     }
 
                     key = new SourcePopupKey(statusEffectKey.EntityId, statusEffectKey.Source, Modifier: null, statusEffectKey.Effect, statusEffectKey.RemainingSeconds, statusEffectKey.IsOwnSource);
+                    return true;
+                }
+
+            case HoveredRowKind.Immunity:
+                {
+                    ReadImmunityRows();
+                    if (row.Index >= _immunityRows.Count)
+                    {
+                        return false;
+                    }
+
+                    var immunityRow = _immunityRows[row.Index];
+                    key = SourcePopupKeyFor(immunityRow.Source, Modifier: null, StatusEffect: null, immunityRow.RemainingSeconds) with { Immunity = immunityRow with { RemainingSeconds = null }, ShownSecond = CurrentFrame / GameFrameRate.FramesPerSecond };
                     return true;
                 }
 
@@ -686,11 +746,17 @@ public sealed class HealthWindow(
         SortForColumn(statusEffectRows, static row => ColumnOrderKeyOf(row));
     }
 
-    /// <summary>The immunities as the Buffs column lists them, in ColumnOrder.</summary>
+    /// <summary>The immunities as the Buffs column lists them, in ColumnOrder., built once an update.</summary>
     private void ReadImmunityRows()
     {
-        BuildImmunityRows(_immunityRows, ReadStatusEffectImmunities(), CurrentFrame);
+        if (_immunityRowsBuiltOnUpdate == _updateCount)
+        {
+            return;
+        }
+
+        BuildImmunityRows(_immunityRows, ReadImmunities(), CurrentFrame);
         SortForColumn(_immunityRows, static row => ColumnOrderKeyOf(row));
+        _immunityRowsBuiltOnUpdate = _updateCount;
     }
 
     /// <summary>Orders rows by ColumnOrder, keeping rows that tie in the order they came, so every read of the same rows orders them the same way.</summary>
@@ -751,7 +817,7 @@ public sealed class HealthWindow(
         new(row.RemainingSeconds * GameFrameRate.FramesPerSecond, StatusEffectTypeFacts.DisplayNameOf(row.Type), StatModifierOperation.Additive, row.StackCount);
 
     internal static ColumnOrderKey ColumnOrderKeyOf(ImmunityRow row) =>
-        new(row.RemainingSeconds * GameFrameRate.FramesPerSecond, $"{StatusEffectTypeFacts.DisplayNameOf(row.EffectType)} Immunity", StatModifierOperation.Additive, 0f);
+        new(row.RemainingSeconds * GameFrameRate.FramesPerSecond, $"{row.Immunity.Name} Immunity", StatModifierOperation.Additive, 0f);
 
     private void BuildBodyPartSection(Window parent)
     {
@@ -886,7 +952,7 @@ public sealed class HealthWindow(
             Layout = layout,
             Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
             Content = new ElementContentOptions { ContentColor = Color.Transparent },
-            Text = new TextOptions { Text = text, TextColor = BodyTextColor },
+            Text = new TextOptions { Text = text, TextColor = BodyTextColor, SingleLine = true },
         });
         row.ContentFont = _bodyFont; // Must match the font Size/MaximumSize above were computed for -- see _bodyFont's own doc comment for why this can't be left to TextWindow's own default.
         return row;
@@ -932,8 +998,6 @@ public sealed class HealthWindow(
         return bar;
     }
 
-    private FormattedText FormatStatusEffectRow(StatusEffectRow row) => FormatStatusEffectRow(row, statusEffectDisplays);
-
     private void RefreshStatusEffectRows(StatModifierPolarity polarity, List<StatusEffectRow> rows, List<TextWindow> rowWindows)
     {
         ReadStatusEffectRows(rows, polarity);
@@ -944,44 +1008,17 @@ public sealed class HealthWindow(
         }
     }
 
-    /// <summary>"Burning x5", "Poison (x21): 18s" after the effect's glyph: the glyph and name in the effect's colour, not bold, the stack count once above 1, then the remaining duration -- never Burning's, since its stack count already is its duration (one stack burns a second).</summary>
-    internal static FormattedText FormatStatusEffectRow(StatusEffectRow row, StatusEffectDisplayRegistry statusEffectDisplays)
-    {
-        var seconds = row.Type == StatusEffectType.Burning ? null : row.RemainingSeconds;
-        var after = row.StackCount <= 1
-            ? seconds is { } secondsOnly ? $": {secondsOnly}s" : string.Empty
-            : seconds is { } secondsWithStack ? $" (x{row.StackCount}): {secondsWithStack}s" : $" x{row.StackCount}";
-        return StatusEffectLine(GetGlyph(row.Type, statusEffectDisplays), row.Type, after);
-    }
+    /// <summary>"5 Poison (18s)", "Burning" -- the words a StatusEffectGrant line grants it with (EffectFormatting.FormatHeldStatusEffect).</summary>
+    internal static FormattedText FormatStatusEffectRow(StatusEffectRow row) =>
+        EffectFormatting.FormatHeldStatusEffect(row.Type, row.StackCount, row.RemainingSeconds);
 
-    /// <summary>glyph and the effect's name in type's colour, not bold (a bold name reads poorly beside its glyph), then after.</summary>
-    private static FormattedText StatusEffectLine(string glyph, StatusEffectType type, string after)
-    {
-        var colour = EffectKeywords.Style(EffectKeywords.StatusColorOf(type)) with { Emphasis = TextEmphasis.None };
-        return new FormattedTextBuilder()
-            .Append($"{glyph} {StatusEffectTypeFacts.DisplayNameOf(type)}", colour)
-            .Append(after)
-            .Build();
-    }
-
-    /// <summary>Looks up each effect module's own registered glyph (see IStatusEffectDisplay). Same fallback philosophy as PlayerStatusEffectsContent.GetGlyph -- "?" is an intentionally-visible stand-in for any active effect type with no registered display, rather than throwing mid-build.</summary>
-    private static string GetGlyph(StatusEffectType effectType, StatusEffectDisplayRegistry statusEffectDisplays) => statusEffectDisplays.TryGet(effectType, out var display) ? display.Glyph : "?";
-
-    /// <summary>A held modifier in the words Item Details grants it with (EffectFormatting.FormatModifier), then its remaining duration: "+50% damage: 12s", "50% Fire Resist: 10m".</summary>
+    /// <summary>A held modifier in the words Item Details grants it with (EffectFormatting.FormatModifier), then its remaining duration: "+50% damage (12s)", "50% Fire Resist (10m)".</summary>
     internal static FormattedText FormatModifierRow(ModifierRow row, EffectTextNames names) =>
-        EffectFormatting.FormatModifier(row.Target, row.Operation, row.Magnitude, row.ConditionTag, names, RemainingSuffix(row.RemainingSeconds));
+        EffectFormatting.FormatModifier(row.Target, row.Operation, row.Magnitude, row.ConditionTag, names, EffectFormatting.RemainingSuffix(row.RemainingSeconds));
 
-    /// <summary>": 12s", ": 10m" once a duration reaches a full minute, or nothing for a permanent one.</summary>
-    private static string RemainingSuffix(int? remainingSeconds) => remainingSeconds is { } seconds ? $": {FormatRemainingDuration(seconds)}" : string.Empty;
-
-    private static string FormatRemainingDuration(int seconds) =>
-        seconds >= 60
-            ? $"{(int)System.MathF.Round(seconds / 60f)}m"
-            : $"{seconds}s";
-
-    /// <summary>"Poison Immunity: 10m", the effect's name in its colour, as Item Details grants it.</summary>
+    /// <summary>"Fire Immunity (5m)", as an ImmunityGrant line words it; what it stops is its tooltip (EffectFormatting.DescribeImmunity).</summary>
     internal static FormattedText FormatImmunityRow(ImmunityRow row) =>
-        EffectFormatting.FormatStatusEffect(string.Empty, row.EffectType, $" Immunity{RemainingSuffix(row.RemainingSeconds)}");
+        EffectFormatting.FormatImmunity(row.Immunity, EffectFormatting.RemainingSuffix(row.RemainingSeconds));
 
     internal readonly record struct BodyPartRow(string Name, float CurrentHealth, float MaximumHealth, byte PartId);
 
@@ -993,7 +1030,7 @@ public sealed class HealthWindow(
     /// <summary>Identity used only to detect a modifier appearing/disappearing (see Update's own comment on why RemainingSeconds is excluded here -- ticking down every frame would otherwise look like a structural change every frame).</summary>
     private readonly record struct ModifierSignature(StatModifierTarget Target, StatModifierOperation Operation, StatModifierPolarity Polarity, float Magnitude, GameplayTag ConditionTag, ActionSource Source);
 
-    internal readonly record struct ImmunityRow(StatusEffectType EffectType, int? RemainingSeconds);
+    internal readonly record struct ImmunityRow(ImmunityDefinition Immunity, int? RemainingSeconds, ActionSource Source = default);
 
     /// <summary>
     /// Pure data assembly, no rendering -- split out so a test can assert row assembly headlessly,
@@ -1027,7 +1064,7 @@ public sealed class HealthWindow(
         }
     }
 
-    /// <summary>True (with a formatted line, same glyph+name+duration format FormatStatusEffectRow already uses for the entity-scoped section) if entityId's partId currently has an active body-part-scoped Burning timer.</summary>
+    /// <summary>True (with "5 Burning", as FormatStatusEffectRow words the entity-scoped effect) if entityId's partId currently has an active body-part-scoped Burning timer.</summary>
     /// <remarks>
     /// Pure data assembly, no rendering -- see BuildBodyPartRows' own doc comment for why (static,
     /// explicit parameters, directly testable). Reads BodyPartBurningTimerComponent's own
@@ -1046,9 +1083,7 @@ public sealed class HealthWindow(
                 continue;
             }
 
-            var remainingFrames = BurningModule.RemainingFrames(timer.NextTickFrame, timer.StackCount, now);
-            var remainingSeconds = (int)System.Math.Ceiling(remainingFrames / (float)GameFrameRate.FramesPerSecond);
-            text = StatusEffectLine(BurningEffects.Glyph, StatusEffectType.Burning, $": {remainingSeconds}s");
+            text = EffectFormatting.FormatHeldStatusEffect(StatusEffectType.Burning, timer.StackCount, remainingSeconds: null);
             return true;
         }
 
@@ -1056,14 +1091,13 @@ public sealed class HealthWindow(
     }
 
     /// <summary>
-    /// True (with a formatted line) if entityId currently has an active potion cooldown.
+    /// True, with "Potion Cooldown (12s)", if entityId currently has an active potion cooldown.
     /// PotionCooldownComponent isn't a StatusEffectType/stacking status effect at all -- see
     /// PlayerStatusEffectsContent's own doc comment for why it gets its own icon there rather
-    /// than folding into StatusEffectQueries -- so this reads it directly and keys its glyph/
-    /// color to the Health Potion's own ItemDefinition, same fixed choice
+    /// than folding into StatusEffectQueries -- so this reads it directly and keys its keyword's
+    /// colour to the Health Potion's own ItemDefinition, same fixed choice
     /// PlayerStatusEffectsContent.DrawPotionCooldownIcon already makes (the cooldown is shared
-    /// across every PotionActivator, not per-potion). Only the glyph takes that colour; the words
-    /// stay body text, as every row's do.
+    /// across every PotionActivator, not per-potion).
     /// </summary>
     internal static bool TryGetPotionCooldownLine(PotionCooldownComponent? potionCooldown, ItemCatalog itemCatalog, long now, out FormattedText text)
     {
@@ -1080,12 +1114,10 @@ public sealed class HealthWindow(
             return false;
         }
 
-        var hasHealthPotion = itemCatalog.TryGet(BuiltInItemIds.HealthPotion, out var healthPotion);
-        var glyph = hasHealthPotion ? healthPotion.Glyph : "?";
-        var glyphColor = hasHealthPotion ? healthPotion.GlyphColor : BodyTextColor;
+        var color = itemCatalog.TryGet(BuiltInItemIds.HealthPotion, out var healthPotion) ? healthPotion.GlyphColor : BodyTextColor;
         text = new FormattedTextBuilder()
-            .Append($"{glyph} ", new Engine.Text.TextStyle(TextEmphasis.None, TextColorReference.FromPackedRgba(glyphColor.PackedValue)))
-            .Append($"Potion Cooldown: {PotionCooldownEffects.RemainingSeconds(framesRemaining)}s")
+            .Append(PotionCooldownSubject, new Engine.Text.TextStyle(TextEmphasis.Bold, TextColorReference.FromPackedRgba(color.PackedValue)))
+            .Append(EffectFormatting.RemainingSuffix(PotionCooldownEffects.RemainingSeconds(framesRemaining)))
             .Build();
         return true;
     }
@@ -1155,28 +1187,28 @@ public sealed class HealthWindow(
         }
     }
 
-    /// <summary>Pure data assembly, no rendering -- see BuildBodyPartRows' own doc comment for why. One row per active StatusEffectImmunityComponent (an entity is either immune to a type or it isn't -- no polarity/magnitude to filter or format beyond which type and how long).</summary>
-    internal static void BuildImmunityRows(List<ImmunityRow> destination, IReadOnlyList<StatusEffectImmunityComponent> statusEffectImmunities, long now)
+    /// <summary>Pure data assembly, no rendering -- see BuildBodyPartRows' own doc comment for why. One row per immunity the entity holds (it is immune or it isn't -- nothing to filter or format beyond which immunity and how long).</summary>
+    internal static void BuildImmunityRows(List<ImmunityRow> destination, IReadOnlyList<ActiveImmunity> immunities, long now)
     {
         destination.Clear();
 
-        foreach (var immunity in statusEffectImmunities)
+        foreach (var immunity in immunities)
         {
             var remainingSeconds = immunity.ExpiresAtFrame == FrameDeadline.Never
                 ? (int?)null
                 : (int)System.Math.Ceiling(FrameDeadline.Remaining(immunity.ExpiresAtFrame, now) / (float)GameFrameRate.FramesPerSecond);
-            destination.Add(new ImmunityRow(immunity.EffectType, remainingSeconds));
+            destination.Add(new ImmunityRow(immunity.Immunity, remainingSeconds, immunity.Source));
         }
     }
 
     /// <summary>Signature-only counterpart to BuildImmunityRows -- see BuildBurningPartIds' own doc comment for why a separate, RemainingSeconds-free pass is needed for Update's own frame-to-frame structural-change comparison.</summary>
-    private static void BuildActiveImmunityTypes(List<StatusEffectType> destination, IReadOnlyList<StatusEffectImmunityComponent> statusEffectImmunities)
+    private static void BuildActiveImmunityTypes(List<Guid> destination, IReadOnlyList<ActiveImmunity> immunities)
     {
         destination.Clear();
 
-        foreach (var immunity in statusEffectImmunities)
+        foreach (var immunity in immunities)
         {
-            destination.Add(immunity.EffectType);
+            destination.Add(immunity.Immunity.Id);
         }
     }
 }

@@ -68,7 +68,7 @@ public sealed class SpawnRecordRebuilderTests
     /// <summary>A builder into session's own world that runs every step the session's builds run, as its factory's does.</summary>
     private static EntityBuilder SessionBuilder(GameSession session)
     {
-        var builder = new EntityBuilder(session.Catalogs.Definitions, session.Catalogs.Auras, session.Catalogs.ActionCatalog, session.Catalogs.ItemCatalog, session.EcsContext.EntityManager.Keys);
+        var builder = new EntityBuilder(session.Catalogs.Definitions, session.Catalogs.Auras, session.Catalogs.Immunities, session.Catalogs.ActionCatalog, session.Catalogs.ItemCatalog, session.EcsContext.EntityManager.Keys);
         foreach (var step in session.Internals.Factory.BuildSteps)
         {
             builder.AddStep(step);

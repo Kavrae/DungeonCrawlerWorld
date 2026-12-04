@@ -5,6 +5,8 @@ using Game.Blueprints;
 using Game.Modules.Death.Components;
 using Game.Modules.Health;
 using Game.Modules.Health.Components;
+using Game.Modules.Immunity;
+using Game.Modules.Immunity.Components;
 using Game.Modules.ProcessingTier;
 using Game.Modules.ProcessingTier.Components;
 using Engine.Events;
@@ -49,6 +51,8 @@ internal static class EmptyPools
             deadEntities ?? Packed<DeadComponent>(), new EntityKeys());
 
     /// <summary>A feed over empty pools: no entity is Local, so it publishes nothing.</summary>
+    public static DamageImmunities DamageImmunities() => new(Multi<ImmunityComponent>(), TestContent.Immunities);
+
     public static FloatingTextFeed FloatingTextFeed() =>
         new(new EventBus(), Direct<ProcessingTierComponent>(), Direct<TransformComponent>());
 }

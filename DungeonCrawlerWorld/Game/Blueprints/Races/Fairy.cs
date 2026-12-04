@@ -1,3 +1,4 @@
+using Game.Tags;
 using Engine.Utilities;
 using Game.Blueprints.NPCs;
 using Game.Modules.AbilityScores;
@@ -54,8 +55,8 @@ public static class Fairy
     /// </remarks>
     public static readonly ActionGrant[] ActionGrants =
     [
-        ActionGrant.Derived(BuiltInActionIds.QuickAttack, "Fairy.QuickAttack", static action => ActionOverrideEffects.OverrideFlatDamage(action, QuickAttackDamage)),
-        ActionGrant.Derived(BuiltInActionIds.PowerAttack, "Fairy.PowerAttack", static action => ActionOverrideEffects.OverrideFlatDamage(action, PowerAttackDamage)),
+        ActionGrant.Derived(BuiltInActionIds.QuickAttack, "Fairy.QuickAttack", static action => ActionOverrideEffects.OverrideFlatDamage(action, GameTags.DamagePhysicalBlunt, QuickAttackDamage)),
+        ActionGrant.Derived(BuiltInActionIds.PowerAttack, "Fairy.PowerAttack", static action => ActionOverrideEffects.OverrideFlatDamage(action, GameTags.DamagePhysicalBlunt, PowerAttackDamage)),
         new(BuiltInActionIds.Dodge),
         new(BuiltInActionIds.Heal),
         ActionGrant.Derived(BuiltInActionIds.MagicMissile, "Fairy.MagicMissile", BuildMagicMissileOverride),
@@ -63,7 +64,7 @@ public static class Fairy
 
     private static ActionDefinition BuildMagicMissileOverride(ActionDefinition magicMissile)
     {
-        var catalogSpell = ActionOverrideEffects.OverrideFlatDamage(magicMissile, MagicMissileDamage);
+        var catalogSpell = ActionOverrideEffects.OverrideFlatDamage(magicMissile, GameTags.DamageEnergy, MagicMissileDamage);
         var spell = (SpellActivator)catalogSpell.Activator;
         return catalogSpell with
         {

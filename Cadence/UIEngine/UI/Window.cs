@@ -385,10 +385,14 @@ public class Window : Element
     /// <summary>Inset from the title bar's own height a title button's default square size shrinks by, leaving a small margin above/below it -- shared by every chrome behavior that builds a standard-looking title button.</summary>
     private const float DefaultTitleButtonSizeInset = 4;
 
-    /// <summary>Default square size for a title button, derived from this window's own title bar height -- see DefaultTitleButtonSizeInset.</summary>
+    /// <summary>The least space a default title button leaves above and below itself inside the title bar, however thick the window's border.</summary>
+    private const float MinimumTitleButtonMargin = 1;
+
+    /// <summary>Default square size for a title button, derived from this window's own title bar height -- see DefaultTitleButtonSizeInset -- and never taller than the bar inside the top border leaves room for.</summary>
     internal static Vector2 DefaultTitleButtonSize(Window window)
     {
-        var side = window.OriginalHeaderSize.Y - DefaultTitleButtonSizeInset;
+        var titleBarHeight = window.OriginalHeaderSize.Y - window.BorderInset.Y;
+        var side = System.MathF.Min(window.OriginalHeaderSize.Y - DefaultTitleButtonSizeInset, titleBarHeight - MinimumTitleButtonMargin * 2);
         return new Vector2(side, side);
     }
 
@@ -421,7 +425,7 @@ public class Window : Element
     /// resolved by different code paths), so the ordinary parent-relative Measure/Arrange
     /// pipeline -- which positions everything relative to a parent's *content* area -- would
     /// place it wrong. RepositionTitleButtons instead calls Button.PositionInHeader directly with
-    /// this window's own AbsolutePosition, the header-relative equivalent of what
+    /// this window's HeaderAbsolutePosition, the header-relative equivalent of what
     /// SetRelativePosition/MeasureAndArrange do for an ordinary parented child.
     /// </summary>
     /// <exception cref="InvalidOperationException">This window is in the Tooltip layer.</exception>
@@ -484,7 +488,7 @@ public class Window : Element
             }
 
             right -= button.CurrentSize.X + TitleButtonGap;
-            button.PositionInHeader(new Vector2(right, System.MathF.Max(0f, (HeaderSize.Y - button.CurrentSize.Y) / 2f)), AbsolutePosition);
+            button.PositionInHeader(new Vector2(right, System.MathF.Max(0f, System.MathF.Floor((HeaderSize.Y - button.CurrentSize.Y) / 2f))), HeaderAbsolutePosition);
         }
     }
 
@@ -504,11 +508,11 @@ public class Window : Element
         ApplyMinimizedSize(headerWidth, MathHelper.Clamp(headerWidth + BorderInsetDoubled.X, _geometry.MinimumSize.X, EffectiveMaximumSize.X));
     }
 
-    /// <summary>Collapses this window to its title bar: a header headerWidth wide and as tall as the expanded title bar, the window windowWidth wide and as tall as the header plus its border.</summary>
+    /// <summary>Collapses this window to its title bar: a header headerWidth wide and as tall as the expanded title bar inside its top border, the window windowWidth wide and as tall as the header plus its border.</summary>
     /// <remarks>For a RecalculateMinimizedSize override that sizes the collapsed bar its own way.</remarks>
     protected void ApplyMinimizedSize(float headerWidth, float windowWidth)
     {
-        _headerState.Size = new Vector2(headerWidth, _headerState.OriginalSize.Y);
+        _headerState.Size = new Vector2(headerWidth, _headerState.OriginalSize.Y - BorderInset.Y);
         _contentState.Size = Vector2.Zero;
         _contentState.BackgroundSize = Vector2.Zero;
         _geometry.CurrentSize = new Vector2(windowWidth, _headerState.Size.Y + BorderInsetDoubled.Y);

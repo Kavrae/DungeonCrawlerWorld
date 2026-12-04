@@ -18,6 +18,7 @@ using Game.Modules.Health.Components;
 using Game.Modules.StatusEffects;
 using Game.World;
 using Game.Blueprints;
+using Game.Tags;
 
 namespace Tests.GameTests.Modules.Actions;
 
@@ -67,7 +68,7 @@ public sealed class DelayedActionSystemTests
         var actionCatalog = new ActionCatalog();
         actionCatalog.Register(new ActionDefinition(
             ActionId, "Test Delayed Attack", null, "#", default, [],
-            Effects: [new Effect([new DirectDamage(MinFlatDamage: 0, MaxFlatDamage: 0)])],
+            Effects: [new Effect([new DirectDamage(GameTags.DamagePhysical, 0, 0)])],
             Activator: new SpellActivator(new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 10), new ActionTiming(ActionTimingCategory.Delayed, ActionLockFrames: 30, CooldownFrames: null))));
 
         var tierEvents = new ProcessingTierEvents();
@@ -100,7 +101,7 @@ public sealed class DelayedActionSystemTests
     private static ActionInstanceComponent FixedDamageInstance(ActionCatalog actionCatalog, Guid actionId, ushort damageAmount)
     {
         actionCatalog.TryGet(actionId, out var baseAction);
-        return new ActionInstanceComponent(actionId, ActionOverrideEffects.OverrideFlatDamage(baseAction!, damageAmount));
+        return new ActionInstanceComponent(actionId, ActionOverrideEffects.OverrideFlatDamage(baseAction!, GameTags.DamagePhysical, damageAmount));
     }
 
     /// <summary>Sets up a caster mid-windup, its effect due on ReadyAtFrame.</summary>

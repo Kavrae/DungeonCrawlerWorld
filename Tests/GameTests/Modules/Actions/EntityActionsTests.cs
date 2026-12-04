@@ -8,6 +8,7 @@ using Game.Modules.Actions;
 using Game.Modules.Actions.Activators;
 using Game.Modules.Actions.Components;
 using Game.Modules.Class.Components;
+using Game.Tags;
 
 namespace Tests.GameTests.Modules.Actions;
 
@@ -48,7 +49,7 @@ public sealed class EntityActionsTests
     }
 
     private static ActionDefinition ActionWithDamage(Guid actionId, string name, short flatDamage, ushort? cooldownFrames = null) =>
-        new(actionId, name, null, "#", default, [], [new Effect([new DirectDamage(MinFlatDamage: flatDamage, MaxFlatDamage: flatDamage)])],
+        new(actionId, name, null, "#", default, [], [new Effect([new DirectDamage(GameTags.DamagePhysical, flatDamage, flatDamage)])],
             new SpellActivator(new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 1), new ActionTiming(ActionTimingCategory.Immediate, ActionLockFrames: 0, CooldownFrames: cooldownFrames)));
 
     /// <summary>A race and a class, a trait that grants an action of its own, the creature they make, and a champion of it that overrides the racial attack.</summary>
@@ -84,7 +85,7 @@ public sealed class EntityActionsTests
     }
 
     private static short? FlatDamageOf(ActionDefinition action) =>
-        action.Effects.SelectMany(effect => effect.Entries).OfType<DirectDamage>().First().MinFlatDamage;
+        action.Effects.SelectMany(effect => effect.Entries).OfType<DirectDamage>().First().Portions[0].MinFlatDamage;
 
     [TestMethod]
     public void BlueprintGrants_AreUsableWithoutAnyComponentPerEntity()

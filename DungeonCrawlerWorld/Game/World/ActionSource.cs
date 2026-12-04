@@ -86,6 +86,12 @@ public readonly record struct ActionSource
         ArgumentNullException.ThrowIfNull(componentManager);
         ArgumentNullException.ThrowIfNull(entityKeys);
 
+        return new ActionSource(ActionSourceKind.Entity, entityKeys.GetKey(entityId), EntityIdentities.Intern(IdentityOf(componentManager, creatures, entityId, cause)));
+    }
+
+    /// <summary>Who entityId is now, acting through cause: the identity FromEntity records.</summary>
+    internal static EntityIdentity IdentityOf(ComponentManager componentManager, BlueprintRegistry creatures, int entityId, SourceCause cause)
+    {
         var name = EntityNaming.TryResolveName(componentManager, creatures, entityId, out var resolved)
             ? resolved
             : null;
@@ -93,8 +99,11 @@ public readonly record struct ActionSource
             ? crawler.CrawlerNumber
             : null;
 
-        return new ActionSource(ActionSourceKind.Entity, entityKeys.GetKey(entityId), EntityIdentities.Intern(new EntityIdentity(name, crawlerNumber, cause)));
+        return new EntityIdentity(name, crawlerNumber, cause);
     }
+
+    /// <summary>A source for the entity key names, with an identity handle EntityIdentities.Intern already issued.</summary>
+    internal static ActionSource FromEntityIdentity(EntityKey key, int identityHandle) => new(ActionSourceKind.Entity, key, identityHandle);
 
     public static ActionSource FromTerrain(ushort terrainTypeId) => new(ActionSourceKind.Terrain, EntityKey.None, terrainTypeId);
 

@@ -159,6 +159,101 @@ public sealed class WindowChromeButtonTests
         Assert.IsFalse(closeButton.Rectangle.Intersects(minimizeRestoreButton.Rectangle));
     }
 
+    private static Window CreateWindowWithBorder(ElementPoolService windowService, bool showBorder, Vector2? borderSize)
+    {
+        var window = windowService.CreateElement<Window>(null, new ElementOptions
+        {
+            Layout = new ElementLayoutOptions { Size = new Vector2(200, 100), DisplayMode = ElementDisplayMode.Fixed },
+            Chrome = new ElementChromeOptions
+            {
+                ShowTitle = true,
+                TitleText = "Test Window",
+                CanUserClose = true,
+                CanUserMinimize = true,
+                ShowBorder = showBorder,
+                BorderSize = borderSize,
+            },
+        });
+        window.Initialize();
+        return window;
+    }
+
+    private static void AssertTitleButtonsCentredInTitleBar(Window window)
+    {
+        var headerTop = window.HeaderAbsolutePosition.Y;
+        var headerBottom = headerTop + window.HeaderSize.Y;
+        var headerLeft = window.HeaderAbsolutePosition.X;
+        var headerRight = headerLeft + window.HeaderSize.X;
+
+        foreach (var button in window.TitleButtons)
+        {
+            var buttonTop = button.AbsolutePosition.Y;
+            var buttonBottom = buttonTop + button.CurrentSize.Y;
+            var spaceAbove = buttonTop - headerTop;
+            var spaceBelow = headerBottom - buttonBottom;
+
+            Assert.IsLessThanOrEqualTo(1f, System.MathF.Abs(spaceAbove - spaceBelow));
+            Assert.AreEqual(System.MathF.Floor(buttonTop), buttonTop);
+            Assert.IsGreaterThanOrEqualTo(headerTop, buttonTop);
+            Assert.IsLessThanOrEqualTo(headerBottom, buttonBottom);
+            Assert.IsGreaterThanOrEqualTo(headerLeft, button.AbsolutePosition.X);
+            Assert.IsLessThanOrEqualTo(headerRight, button.AbsolutePosition.X + button.CurrentSize.X);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(false, 0f)]
+    [DataRow(true, -1f)]
+    [DataRow(true, 7f)]
+    public void TitleButtons_HaveEqualSpaceAboveAndBelow_ThroughMoveResizeMinimizeAndRestore(bool showBorder, float borderThickness)
+    {
+        var borderSize = borderThickness < 0f ? (Vector2?)null : new Vector2(borderThickness);
+        var window = CreateWindowWithBorder(CreateWindowService(), showBorder, borderSize);
+
+        AssertTitleButtonsCentredInTitleBar(window);
+
+        window.SetRelativePosition(new Vector2(37, 53));
+        AssertTitleButtonsCentredInTitleBar(window);
+
+        window.SetSize(new Vector2(260, 140));
+        AssertTitleButtonsCentredInTitleBar(window);
+
+        window.SetDisplayMode(ElementDisplayMode.Minimized);
+        AssertTitleButtonsCentredInTitleBar(window);
+
+        window.SetDisplayMode(ElementDisplayMode.Fixed);
+        AssertTitleButtonsCentredInTitleBar(window);
+    }
+
+    [TestMethod]
+    [DataRow(false, 0f)]
+    [DataRow(true, -1f)]
+    [DataRow(true, 7f)]
+    public void MinimizedTitleBar_IsAsTallAsTheOpenOne(bool showBorder, float borderThickness)
+    {
+        var borderSize = borderThickness < 0f ? (Vector2?)null : new Vector2(borderThickness);
+        var window = CreateWindowWithBorder(CreateWindowService(), showBorder, borderSize);
+        var openHeaderHeight = window.HeaderSize.Y;
+        var openHeaderTop = window.HeaderAbsolutePosition.Y;
+
+        window.SetDisplayMode(ElementDisplayMode.Minimized);
+
+        Assert.AreEqual(openHeaderHeight, window.HeaderSize.Y);
+        Assert.AreEqual(openHeaderTop, window.HeaderAbsolutePosition.Y);
+        Assert.AreEqual(window.HeaderAbsolutePosition.Y + window.HeaderSize.Y + (window.HeaderAbsolutePosition.Y - window.AbsolutePosition.Y), window.AbsolutePosition.Y + window.CurrentSize.Y);
+    }
+
+    [TestMethod]
+    public void ThickBorder_ClickOnTitleButtonCentre_PressesIt()
+    {
+        var window = CreateWindowWithBorder(CreateWindowService(), showBorder: true, borderSize: new Vector2(7f));
+        var minimizeRestoreButton = window.TitleButtons[1];
+
+        window.HandleClick(minimizeRestoreButton.Rectangle.Center);
+
+        Assert.AreEqual(ElementDisplayMode.Minimized, window.DisplayMode);
+    }
+
     /// <summary>
     /// Regression test: WindowService pools and reuses Window instances (CloseWindow pushes
     /// back to the pool instead of destroying), and WindowMinimizeRestoreBehavior.Attach used

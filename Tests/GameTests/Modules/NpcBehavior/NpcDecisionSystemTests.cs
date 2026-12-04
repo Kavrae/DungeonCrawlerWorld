@@ -16,6 +16,7 @@ using Game.Modules.Mana.Components;
 using Game.Modules.Movement.Components;
 using Game.Modules.NpcBehavior.Components;
 using Game.Spawning;
+using Game.Tags;
 using Game.Views;
 using Game.World;
 
@@ -69,8 +70,8 @@ public sealed class NpcDecisionSystemTests
 
         public void Hurt(int entityId, BodyPartType partType, ushort amount) =>
             HealthDamage.Apply(
-                Components.GetPackedPool<SimpleHealthComponent>(), Build.EcsContext.EventBus, entityId, amount, ActionSource.Admin, Build.World, "Test", Build.Context.SimulationClock.CurrentFrame,
-                Components.GetMultiPool<Game.Modules.StatModifiers.Components.StatModifierComponent>(), EntityBodyParts.For(Components, Build.Context.Definitions), Build.Context.RandomStreams.Get(Game.Effects.EffectServices.RandomStream),
+                Components.GetPackedPool<SimpleHealthComponent>(), Build.EcsContext.EventBus, entityId, [new DamagePortionAmount(GameTags.DamagePhysical, amount)], ActionSource.Admin, Build.World, "Test", Build.Context.SimulationClock.CurrentFrame,
+                Components.GetMultiPool<Game.Modules.StatModifiers.Components.StatModifierComponent>(), Build.Context.EffectServices.DamageImmunities, EntityBodyParts.For(Components, Build.Context.Definitions), Build.Context.RandomStreams.Get(Game.Effects.EffectServices.RandomStream),
                 Components.GetPackedPool<Game.Modules.Death.Components.DeadComponent>(), Build.Context.EffectServices.DamageLedger, Build.Context.FloatingTextFeed, Game.Resources.ResourceLossCategory.Direct,
                 new BodyPartTargetRule(partType, BodyPartFallback.Topmost));
 

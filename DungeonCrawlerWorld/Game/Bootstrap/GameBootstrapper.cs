@@ -149,7 +149,7 @@ public static class GameBootstrapper
     /// <summary>A builder into the staging world keyed by stagingKeys, over the session's own definitions and with every step the session's builds run, so a rebuilt record holds what the live entity was built with.</summary>
     private static EntityBuilder CreateRebuildBuilder(GameModuleContext context, EntityFactory sessionFactory, EntityKeys stagingKeys)
     {
-        var builder = new EntityBuilder(context.Definitions, context.Auras, context.Actions, context.Items, stagingKeys);
+        var builder = new EntityBuilder(context.Definitions, context.Auras, context.Immunities, context.Actions, context.Items, stagingKeys);
         foreach (var step in sessionFactory.BuildSteps)
         {
             builder.AddStep(step);

@@ -4,6 +4,8 @@ using Engine.Modules;
 using Game.Modules.Death;
 using Game.Modules.Death.Components;
 using Game.Modules.Health;
+using Game.Modules.Immunity;
+using Game.Modules.Immunity.Components;
 using Game.Modules.Health.Components;
 using Game.Modules.Poison.Components;
 using Game.Modules.Poison.Systems;
@@ -66,6 +68,7 @@ public sealed class PoisonModule : IGameModule
         var componentManager = registration.ComponentManager;
 
         var statModifiers = componentManager.GetMultiPool<StatModifierComponent>();
+        var immunities = new DamageImmunities(componentManager.GetMultiPool<ImmunityComponent>(), context.Immunities);
         var bodyParts = EntityBodyParts.For(componentManager, context.Definitions);
 
         systemManager.Register(new PoisonSystem(
@@ -75,6 +78,7 @@ public sealed class PoisonModule : IGameModule
             context.PlayerQuery,
             context.RandomStreams.Get(TickRandomStream),
             statModifiers,
+            immunities,
             bodyParts,
             componentManager.GetPackedPool<DeadComponent>(),
             DamageLedger.For(componentManager, context.EntityKeys),

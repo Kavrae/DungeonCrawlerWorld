@@ -1,4 +1,6 @@
 using Engine.ECS.Components;
+using Game.Modules.Immunity;
+using Game.Modules.Immunity.Components;
 using Game.Effects;
 using Game.Effects.Entries;
 using Engine.ECS.Entities;
@@ -7,7 +9,6 @@ using Engine.Math;
 using Game.Modules.Health.Components;
 using Game.Modules.ProcessingTier.Components;
 using Game.Modules.StatusEffects;
-using Game.Modules.StatusEffects.Components;
 using Game.World;
 
 namespace Tests.GameTests.Modules.StatusEffects;
@@ -32,7 +33,7 @@ public sealed class StatusEffectGrantFloatingTextTests
 
         public StatusEffectStacksApplied ApplyStacks(int entityId, int count, ActionSource source, long now, bool announcesRefusal = true, byte? bodyPartId = null, bool immunityAlreadyChecked = false, ushort? durationTicks = null)
         {
-            if (StatusEffectImmunity.HasImmunity(componentManager, entityId, EffectType))
+            if (Game.Modules.Immunity.Immunities.HasStatusImmunity(componentManager, entityId, EffectType))
             {
                 return StatusEffectStacksApplied.Refused;
             }
@@ -108,7 +109,7 @@ public sealed class StatusEffectGrantFloatingTextTests
     public void Apply_ImmuneTarget_PublishesOneImmune()
     {
         var (componentManager, floatingText, context) = Build();
-        componentManager.GetMultiPool<StatusEffectImmunityComponent>().Add(TargetEntityId, new StatusEffectImmunityComponent(StatusEffectType.Burning, uint.MaxValue));
+        componentManager.GetMultiPool<ImmunityComponent>().Add(TargetEntityId, TestImmunities.Permanent(BuiltInImmunityIds.Fire));
 
         new StatusEffectGrant(StatusEffectType.Burning, StackCount: 3).Apply(context);
 

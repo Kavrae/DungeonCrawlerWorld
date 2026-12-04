@@ -24,13 +24,21 @@ public sealed record Effect(IReadOnlyList<IEffectEntry> Entries)
         return hash.ToHashCode();
     }
 
+    /// <summary>Applies every entry to context's target, in order, announcing a refusal once (EffectSequence.MutesNext).</summary>
     public EffectOutcome Apply(in EffectContext context)
     {
         var outcome = EffectOutcome.NoEffect;
+        var muted = false;
+        EffectContext mutedContext = default;
         var entries = Entries;
         for (var index = 0; index < entries.Count; index++)
         {
-            outcome = EffectOutcomes.Combine(outcome, entries[index].Apply(in context));
+            outcome = EffectOutcomes.Combine(outcome, muted ? entries[index].Apply(in mutedContext) : entries[index].Apply(in context));
+            if (!muted && EffectSequence.MutesNext(in context, outcome))
+            {
+                mutedContext = EffectSequence.Muted(in context);
+                muted = true;
+            }
         }
 
         return outcome;

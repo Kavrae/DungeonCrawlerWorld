@@ -1,4 +1,6 @@
 using Engine.ECS.Components;
+using Game.Modules.Immunity;
+using Game.Modules.Immunity.Components;
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Entities;
 using Engine.ECS.Systems;
@@ -18,8 +20,8 @@ using Game.Modules.ProcessingTier.Components;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatModifiers.Components;
 using Game.Modules.StatusEffects;
-using Game.Modules.StatusEffects.Components;
 using Game.World;
+using Game.Tags;
 
 namespace Tests.GameTests.Effects;
 
@@ -90,7 +92,7 @@ public sealed class EffectOriginTests
         var fixture = WithSimpleHealth();
         fixture.StatModifiers.Add(SourceEntityId, new StatModifierComponent(StatModifierTarget.OutgoingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, canModify: true, 1f, FrameDeadline.Never, ActionSource.Admin));
 
-        var outcome = new DirectDamage(MinFlatDamage: 10, MaxFlatDamage: 10).Apply(fixture.Sourceless());
+        var outcome = new DirectDamage(GameTags.DamagePhysical, 10, 10).Apply(fixture.Sourceless());
 
         Assert.AreEqual(EffectOutcome.Applied, outcome);
         Assert.AreEqual(90, fixture.Health.GetReadonly(TargetEntityId).CurrentHealth);
@@ -102,7 +104,7 @@ public sealed class EffectOriginTests
     {
         var fixture = WithSimpleHealth();
 
-        new DirectDamage(MinFlatDamage: 10, MaxFlatDamage: 10).Apply(fixture.FromEntity());
+        new DirectDamage(GameTags.DamagePhysical, 10, 10).Apply(fixture.FromEntity());
 
         Assert.AreEqual(100 - 10 * CritMath.BaseCritMultiplier, fixture.Health.GetReadonly(TargetEntityId).CurrentHealth);
     }
@@ -112,7 +114,7 @@ public sealed class EffectOriginTests
     {
         var fixture = WithSimpleHealth();
 
-        new DirectDamage(MinFlatDamage: 2, MaxFlatDamage: 2).Apply(fixture.Sourceless(magnitude: 8));
+        new DirectDamage(GameTags.DamagePhysical, 2, 2).Apply(fixture.Sourceless(magnitude: 8));
 
         Assert.AreEqual(84, fixture.Health.GetReadonly(TargetEntityId).CurrentHealth);
     }
@@ -160,7 +162,7 @@ public sealed class EffectOriginTests
         var fixture = WithHeadTorsoAndFeet();
         var context = fixture.Sourceless() with { GroundContactBodyPartRule = BottommostPart };
 
-        new DirectDamage(MinFlatDamage: 10, MaxFlatDamage: 10, BodyPart: BodyPartTargeting.GroundContact).Apply(context);
+        new DirectDamage(GameTags.DamagePhysical, 10, 10, bodyPart: BodyPartTargeting.GroundContact).Apply(context);
 
         Assert.AreEqual(40, PartHealth(fixture, FeetPartId));
         Assert.AreEqual(50, PartHealth(fixture, HeadPartId));
@@ -174,7 +176,7 @@ public sealed class EffectOriginTests
         var fixture = WithHeadTorsoAndFeet();
         var context = fixture.Sourceless() with { GroundContactBodyPartRule = BottommostPart };
 
-        new DirectDamage(MinFlatDamage: 10, MaxFlatDamage: 10, BodyPart: BodyPartTargeting.Of(BodyPartType.Head)).Apply(context);
+        new DirectDamage(GameTags.DamagePhysical, 10, 10, bodyPart: BodyPartTargeting.Of(BodyPartType.Head)).Apply(context);
 
         Assert.AreEqual(40, PartHealth(fixture, HeadPartId));
         Assert.AreEqual(50, PartHealth(fixture, FeetPartId));
@@ -404,10 +406,10 @@ public sealed class EffectOriginTests
     public void StatusEffectGrant_ImmuneTarget_IsRefusedWithOneBlockedEventHoweverManyStacks()
     {
         var fixture = WithSimpleHealth();
-        StatusEffectImmunityEffects.GrantPermanent(fixture.ComponentManager.GetMultiPool<StatusEffectImmunityComponent>(), TargetEntityId, StatusEffectType.Burning);
+        TestImmunities.GrantPermanent(fixture.ComponentManager, TargetEntityId, BuiltInImmunityIds.Fire);
         var blockedEvents = 0;
         var appliedEvents = 0;
-        fixture.EventBus.Subscribe<StatusEffectImmunityBlockedEvent>(_ => blockedEvents++);
+        fixture.EventBus.Subscribe<ImmunityBlockedEvent>(_ => blockedEvents++);
         fixture.EventBus.Subscribe<StatusEffectAppliedEvent>(_ => appliedEvents++);
 
         var outcome = new StatusEffectGrant(StatusEffectType.Burning, StackCount: 1, StatusEffectGrantMode.TopUpTo).Apply(fixture.Sourceless(magnitude: 8));
@@ -424,7 +426,7 @@ public sealed class EffectOriginTests
     {
         var fixture = WithSimpleHealth();
         BurningEffects.ApplyStacks(fixture.ComponentManager, TargetEntityId, count: 8, ActionSource.Admin, now: 0, fixture.EventBus, TestPlayerQuery.NoPlayer);
-        StatusEffectImmunityEffects.GrantPermanent(fixture.ComponentManager.GetMultiPool<StatusEffectImmunityComponent>(), TargetEntityId, StatusEffectType.Burning);
+        TestImmunities.GrantPermanent(fixture.ComponentManager, TargetEntityId, BuiltInImmunityIds.Fire);
 
         var outcome = new StatusEffectGrant(StatusEffectType.Burning, StackCount: 1, StatusEffectGrantMode.TopUpTo).Apply(fixture.Sourceless(magnitude: 8));
 
@@ -436,9 +438,9 @@ public sealed class EffectOriginTests
     public void StatusEffectGrant_ImmuneTargetAlreadyReported_IsRefusedSilently()
     {
         var fixture = WithSimpleHealth();
-        StatusEffectImmunityEffects.GrantPermanent(fixture.ComponentManager.GetMultiPool<StatusEffectImmunityComponent>(), TargetEntityId, StatusEffectType.Burning);
+        TestImmunities.GrantPermanent(fixture.ComponentManager, TargetEntityId, BuiltInImmunityIds.Fire);
         var blockedEvents = 0;
-        fixture.EventBus.Subscribe<StatusEffectImmunityBlockedEvent>(_ => blockedEvents++);
+        fixture.EventBus.Subscribe<ImmunityBlockedEvent>(_ => blockedEvents++);
 
         var outcome = new StatusEffectGrant(StatusEffectType.Burning, StackCount: 8).Apply(fixture.Sourceless() with { AnnouncesRefusal = false });
 
@@ -530,16 +532,18 @@ public sealed class EffectOriginTests
     }
 
     [TestMethod]
-    public void Outcome_OfSeveralEntries_IsAppliedIfAnyLandedOtherwiseRefusedIfAnyWasRefused()
+    public void Outcome_OfSeveralEntries_HoldsEveryRefusalAndEveryLanding()
     {
         var fixture = WithSimpleHealth();
-        StatusEffectImmunityEffects.GrantPermanent(fixture.ComponentManager.GetMultiPool<StatusEffectImmunityComponent>(), TargetEntityId, StatusEffectType.Burning);
+        TestImmunities.GrantPermanent(fixture.ComponentManager, TargetEntityId, BuiltInImmunityIds.Fire);
         var refused = new StatusEffectGrant(StatusEffectType.Burning);
         var nothing = new DirectHeal(PercentOfMaxHealth: 0.5f);
         var lands = new StatusEffectGrant(StatusEffectType.Poison);
 
         Assert.AreEqual(EffectOutcome.Refused, new Effect([nothing, refused]).Apply(fixture.Sourceless()));
-        Assert.AreEqual(EffectOutcome.Applied, EffectSequence.Apply([new Effect([refused]), new Effect([lands])], fixture.Sourceless()));
+        var refusedBesideALanding = EffectSequence.Apply([new Effect([refused]), new Effect([lands])], fixture.Sourceless());
+        Assert.AreEqual(EffectOutcome.Applied | EffectOutcome.Refused, refusedBesideALanding);
+        Assert.IsTrue(refusedBesideALanding.WasRefused());
         Assert.AreEqual(EffectOutcome.Applied, new Effect([new ChainedEffect(1f, [new Effect([lands])])]).Apply(fixture.Sourceless()));
     }
 

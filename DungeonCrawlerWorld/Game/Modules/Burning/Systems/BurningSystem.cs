@@ -6,6 +6,7 @@ using Engine.Math;
 using Engine.Tags;
 using Game.Modules.Burning.Components;
 using Game.Modules.Health;
+using Game.Modules.Immunity;
 using Game.Modules.Health.Components;
 using Game.Modules.StatModifiers.Components;
 using Game.Modules.StatusEffects;
@@ -29,15 +30,13 @@ namespace Game.Modules.Burning.Systems;
 /// </remarks>
 public sealed class BurningSystem : ISystem
 {
-    /// <summary>Passed as HealthDamage.Apply's damageTags on every tick -- lets a ConditionTag: GameTags.DamageFire-scoped IncomingDamage modifier reduce burning damage specifically. Cached once rather than allocated fresh per tick.</summary>
-    private static readonly GameplayTagSet BurningDamageTags = [GameTags.DamageFire];
-
     /// <summary>Every frame; the wheel only touches burns actually due.</summary>
     public byte StripeCount => 1;
 
     private readonly PackedComponentPool<BurningTimerComponent> _timers;
     private readonly PackedComponentPool<SimpleHealthComponent> _health;
     private readonly MultiComponentPool<StatModifierComponent> _statModifiers;
+    private readonly DamageImmunities _immunities;
     private readonly EventBus _eventBus;
     private readonly IPlayerQuery _playerQuery;
     private readonly FloatingTextFeed _floatingTextFeed;
@@ -58,6 +57,7 @@ public sealed class BurningSystem : ISystem
         IPlayerQuery playerQuery,
         MathUtility mathUtility,
         MultiComponentPool<StatModifierComponent> statModifiers,
+        DamageImmunities immunities,
         EntityBodyParts bodyParts,
         PackedComponentPool<DeadComponent> deadEntities,
         DamageLedger damageLedger,
@@ -66,6 +66,7 @@ public sealed class BurningSystem : ISystem
         _timers = timers;
         _health = health;
         _statModifiers = statModifiers;
+        _immunities = immunities;
         _eventBus = eventBus;
         _playerQuery = playerQuery;
         _mathUtility = mathUtility;
@@ -88,7 +89,7 @@ public sealed class BurningSystem : ISystem
             return true;
         }
 
-        HealthDamage.Apply(_health, _eventBus, entityId, stackCount, timer.Source, _playerQuery, StatusEffectLabel.Describe(StatusEffectType.Burning), now, _statModifiers, _bodyParts, _mathUtility, _deadEntities, _damageLedger, _floatingTextFeed, ResourceLossCategory.StatusEffect, damageTags: BurningDamageTags);
+        HealthDamage.Apply(_health, _eventBus, entityId, [new DamagePortionAmount(GameTags.DamageFire, stackCount)], timer.Source, _playerQuery, StatusEffectLabel.Describe(StatusEffectType.Burning), now, _statModifiers, _immunities, _bodyParts, _mathUtility, _deadEntities, _damageLedger, _floatingTextFeed, ResourceLossCategory.StatusEffect, announcesRefusal: false);
 
         var remainingStacks = (byte)(stackCount - 1);
         if (remainingStacks == 0)

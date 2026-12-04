@@ -47,7 +47,7 @@ public static class CostText
     private static FormattedText? Join(IReadOnlyList<Effect> effects, EffectTextNames names, ActivatableDefinition definition)
     {
         var lines = effects.SelectMany(static effect => effect.Entries)
-            .Select(entry => EffectFormatting.FormatEntry(entry, new EffectTextContext(names, DetailsMode.Simple, Tags: definition.Tags)))
+            .Select(entry => EffectFormatting.FormatEntry(entry, new EffectTextContext(names, DetailsMode.Simple)))
             .Where(static line => line.Text.Length > 0)
             .ToList();
         return lines.Count == 0 ? (FormattedText?)null : FormattedText.Join("; ", lines);

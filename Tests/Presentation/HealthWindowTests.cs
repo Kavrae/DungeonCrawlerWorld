@@ -1,4 +1,6 @@
 using Engine.Text;
+using Game.Modules.Immunity;
+using Game.Modules.Immunity.Components;
 using Game.Content;
 using Engine.ECS.Systems;
 using Game.Tags;
@@ -17,7 +19,6 @@ using Game.Modules.Poison.Components;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatModifiers.Components;
 using Game.Modules.StatusEffects;
-using Game.Modules.StatusEffects.Components;
 using Game.World;
 using Microsoft.Xna.Framework;
 using Presentation.UI;
@@ -37,7 +38,7 @@ public sealed class HealthWindowTests
     private const int EntityId = 0;
 
     private static void BuildBodyPartRows(List<HealthWindow.BodyPartRow> rows, BodyPartTestWorld bodyPartWorld) =>
-        HealthWindow.BuildBodyPartRows(rows, EntityId, new HealthView(bodyPartWorld.Components, bodyPartWorld.BodyParts), bodyPartWorld.BodyParts, new StatModifierView(bodyPartWorld.Components));
+        HealthWindow.BuildBodyPartRows(rows, EntityId, new HealthView(bodyPartWorld.Components, bodyPartWorld.BodyParts, TestContent.Immunities), bodyPartWorld.BodyParts, new StatModifierView(bodyPartWorld.Components));
 
     [TestMethod]
     public void BuildBodyPartRows_ComplexFixture_OneRowPerBodyPart()
@@ -184,23 +185,23 @@ public sealed class HealthWindowTests
     }
 
     [TestMethod]
-    [DataRow(5, " Burning x5", DisplayName = "FormatStatusEffectRow_BurningWithMultipleStacks_ShowsStackCountNoDuration")]
-    [DataRow(1, " Burning", DisplayName = "FormatStatusEffectRow_BurningWithOneStack_OmitsStackCountAndDuration")]
-    public void FormatStatusEffectRow_Burning_ShowsMoreThanOneStackAndNoDuration(int stackCount, string expectedAfterGlyph)
+    [DataRow(5, "5 Burning", DisplayName = "FormatStatusEffectRow_BurningWithMultipleStacks_ShowsStackCountNoDuration")]
+    [DataRow(1, "Burning", DisplayName = "FormatStatusEffectRow_BurningWithOneStack_OmitsStackCountAndDuration")]
+    public void FormatStatusEffectRow_Burning_ShowsMoreThanOneStackAndNoDuration(int stackCount, string expected)
     {
         var row = new HealthWindow.StatusEffectRow(StatusEffectType.Burning, RemainingSeconds: 5, StackCount: stackCount);
 
-        Assert.AreEqual($"{BurningEffects.Glyph}{expectedAfterGlyph}", HealthWindow.FormatStatusEffectRow(row, CreateStatusEffectDisplayRegistry(CreateComponentManagerWithStatusEffectPools())).Text);
+        Assert.AreEqual(expected, HealthWindow.FormatStatusEffectRow(row).Text);
     }
 
     [TestMethod]
-    [DataRow(21, " Poison (x21): 18s", DisplayName = "FormatStatusEffectRow_PoisonWithMultipleStacksAndDuration_ShowsParenthesizedStackCountThenDuration")]
-    [DataRow(1, " Poison: 18s", DisplayName = "FormatStatusEffectRow_PoisonWithOneStack_OmitsStackCount")]
-    public void FormatStatusEffectRow_Poison_ShowsMoreThanOneStackThenTheDuration(int stackCount, string expectedAfterGlyph)
+    [DataRow(21, "21 Poison (18s)", DisplayName = "FormatStatusEffectRow_PoisonWithMultipleStacksAndDuration_ShowsStackCountThenBracketedDuration")]
+    [DataRow(1, "Poison (18s)", DisplayName = "FormatStatusEffectRow_PoisonWithOneStack_OmitsStackCount")]
+    public void FormatStatusEffectRow_Poison_ShowsMoreThanOneStackThenTheDuration(int stackCount, string expected)
     {
         var row = new HealthWindow.StatusEffectRow(StatusEffectType.Poison, RemainingSeconds: 18, StackCount: stackCount);
 
-        Assert.AreEqual($"{PoisonEffects.Glyph}{expectedAfterGlyph}", HealthWindow.FormatStatusEffectRow(row, CreateStatusEffectDisplayRegistry(CreateComponentManagerWithStatusEffectPools())).Text);
+        Assert.AreEqual(expected, HealthWindow.FormatStatusEffectRow(row).Text);
     }
 
     /// <summary>Paralysis's own StackCount is always exactly 1 (never a stacking effect -- see ParalysisTimerComponent), so it never enters the stack-count-shown branch at all.</summary>
@@ -209,18 +210,18 @@ public sealed class HealthWindowTests
     {
         var row = new HealthWindow.StatusEffectRow(StatusEffectType.Paralysis, RemainingSeconds: 2, StackCount: 1);
 
-        Assert.AreEqual($"{ParalysisEffects.Glyph} Paralysis: 2s", HealthWindow.FormatStatusEffectRow(row, CreateStatusEffectDisplayRegistry(CreateComponentManagerWithStatusEffectPools())).Text);
+        Assert.AreEqual("Paralysis (2s)", HealthWindow.FormatStatusEffectRow(row).Text);
     }
 
     [TestMethod]
-    public void FormatStatusEffectRow_ColoursTheGlyphAndTheName_NotBold_AndLeavesTheRestPlain()
+    public void FormatStatusEffectRow_StylesItsNameAsAStatusEffectGrantLineDoes()
     {
         var row = new HealthWindow.StatusEffectRow(StatusEffectType.Poison, RemainingSeconds: 18, StackCount: 3);
-        var text = HealthWindow.FormatStatusEffectRow(row, CreateStatusEffectDisplayRegistry(CreateComponentManagerWithStatusEffectPools()));
-        var poison = EffectKeywords.Style(GameTextColorNames.Poison) with { Emphasis = TextEmphasis.None };
+        var text = HealthWindow.FormatStatusEffectRow(row);
+        var granted = EffectFormatting.FormatStatusEffect("+3 ", StatusEffectType.Poison);
 
-        Assert.AreEqual(poison, text.StyleAt(0));
-        Assert.AreEqual(poison, text.StyleAt(text.Text.IndexOf("Poison", StringComparison.Ordinal)));
+        Assert.AreEqual(granted.StyleAt(granted.Text.IndexOf("Poison", StringComparison.Ordinal)), text.StyleAt(text.Text.IndexOf("Poison", StringComparison.Ordinal)));
+        Assert.AreEqual(TextStyle.Plain, text.StyleAt(0));
         Assert.AreEqual(TextStyle.Plain, text.StyleAt(text.Length - 1));
     }
 
@@ -268,8 +269,7 @@ public sealed class HealthWindowTests
         var found = HealthWindow.TryGetBodyPartBurningLine(bodyPartBurningTimers, partId: 1, now: 0, out var text);
 
         Assert.IsTrue(found);
-        Assert.Contains("2s", text.Text);
-        Assert.Contains(BurningEffects.Glyph, text.Text);
+        Assert.AreEqual("2 Burning", text.Text);
     }
 
     [TestMethod]
@@ -322,13 +322,13 @@ public sealed class HealthWindowTests
         var found = HealthWindow.TryGetPotionCooldownLine(potionCooldown, CreateItemCatalogWithHealthPotion(), now: 0, out var text);
 
         Assert.IsTrue(found);
-        Assert.AreEqual("h Potion Cooldown: 3s", text.Text);
-        Assert.AreEqual(TextColorReference.FromPackedRgba(Color.Green.PackedValue), text.StyleAt(0).Color);
+        Assert.AreEqual("Potion Cooldown (3s)", text.Text);
+        Assert.AreEqual(new TextStyle(TextEmphasis.Bold, TextColorReference.FromPackedRgba(Color.Green.PackedValue)), text.StyleAt(0));
         Assert.AreEqual(TextStyle.Plain, text.StyleAt(text.Length - 1));
     }
 
     [TestMethod]
-    public void TryGetPotionCooldownLine_HealthPotionNotInCatalog_UsesFallbackGlyphAndColor()
+    public void TryGetPotionCooldownLine_HealthPotionNotInCatalog_UsesTheBodyTextColour()
     {
         PotionCooldownComponent? potionCooldown = null;
         potionCooldown = new PotionCooldownComponent(totalFrames: 1200, expiresAtFrame: 60);
@@ -336,7 +336,7 @@ public sealed class HealthWindowTests
         var found = HealthWindow.TryGetPotionCooldownLine(potionCooldown, new ItemCatalog(), now: 0, out var text);
 
         Assert.IsTrue(found);
-        Assert.AreEqual("? Potion Cooldown: 1s", text.Text);
+        Assert.AreEqual("Potion Cooldown (1s)", text.Text);
         Assert.AreEqual(TextColorReference.FromPackedRgba(Color.White.PackedValue), text.StyleAt(0).Color);
     }
 
@@ -450,9 +450,9 @@ public sealed class HealthWindowTests
         new(target, operation, magnitude >= 0 ? StatModifierPolarity.Buff : StatModifierPolarity.Debuff, magnitude, conditionTag, remainingSeconds);
 
     [TestMethod]
-    [DataRow(600, "50% Poison Resist: 10m", DisplayName = "FormatModifierRow_TaggedIncomingDamageReduction_TenMinutes")]
-    [DataRow(45, "50% Poison Resist: 45s", DisplayName = "FormatModifierRow_DurationUnderSixtySeconds_StaysInSeconds")]
-    [DataRow(60, "50% Poison Resist: 1m", DisplayName = "FormatModifierRow_DurationExactlySixtySeconds_SwitchesToMinutes")]
+    [DataRow(600, "50% Poison Resist (10m)", DisplayName = "FormatModifierRow_TaggedIncomingDamageReduction_TenMinutes")]
+    [DataRow(45, "50% Poison Resist (45s)", DisplayName = "FormatModifierRow_DurationUnderSixtySeconds_StaysInSeconds")]
+    [DataRow(60, "50% Poison Resist (1m)", DisplayName = "FormatModifierRow_DurationExactlySixtySeconds_SwitchesToMinutes")]
     public void FormatModifierRow_ADamageReduction_ReadsAsItsResistWithItsDuration(int remainingSeconds, string expected)
     {
         var row = ModifierRow(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, -0.5f, GameTags.DamagePoison, remainingSeconds);
@@ -466,7 +466,7 @@ public sealed class HealthWindowTests
         var row = ModifierRow(StatModifierTarget.OutgoingDamage, StatModifierOperation.Multiplicative, 0.5f, remainingSeconds: 12);
         var granted = EffectFormatting.FormatModifier(row.Target, row.Operation, row.Magnitude, row.ConditionTag, Names);
 
-        Assert.AreEqual($"{granted.Text}: 12s", HealthWindow.FormatModifierRow(row, Names).Text);
+        Assert.AreEqual($"{granted.Text} (12s)", HealthWindow.FormatModifierRow(row, Names).Text);
     }
 
     [TestMethod]
@@ -503,7 +503,9 @@ public sealed class HealthWindowTests
         Assert.AreEqual(TextStyle.Plain, text.StyleAt(text.Length - 1));
     }
 
-    private static List<StatusEffectImmunityComponent> CreateImmunities() => [];
+    private static List<ActiveImmunity> CreateImmunities() => [];
+
+    private static ImmunityDefinition Immunity(Guid immunityId) => TestImmunities.Catalog.Get(TestImmunities.Catalog.GetId(immunityId));
 
     [TestMethod]
     public void BuildImmunityRows_NoActiveImmunities_Empty()
@@ -516,13 +518,12 @@ public sealed class HealthWindowTests
         Assert.IsEmpty(rows);
     }
 
-    /// <summary>Matches ImmunityTestPotion's own real grant (Game/Modules/Inventory/Definitions/ImmunityTestPotion.cs) -- Burning + Poison, 10-minute duration each.</summary>
     [TestMethod]
     public void BuildImmunityRows_TwoActiveImmunities_OneRowEach()
     {
         var immunities = CreateImmunities();
-        immunities.Add(new StatusEffectImmunityComponent(StatusEffectType.Burning, expiresAtFrame: 36_000));
-        immunities.Add(new StatusEffectImmunityComponent(StatusEffectType.Poison, expiresAtFrame: 36_000));
+        immunities.Add(new ActiveImmunity(Immunity(BuiltInImmunityIds.Fire), ExpiresAtFrame: 36_000));
+        immunities.Add(new ActiveImmunity(Immunity(BuiltInImmunityIds.Poison), ExpiresAtFrame: 36_000));
 
         List<HealthWindow.ImmunityRow> rows = [];
         HealthWindow.BuildImmunityRows(rows, immunities, now: 0);
@@ -534,7 +535,7 @@ public sealed class HealthWindowTests
     public void BuildImmunityRows_PermanentImmunity_RemainingSecondsIsNull()
     {
         var immunities = CreateImmunities();
-        immunities.Add(new StatusEffectImmunityComponent(StatusEffectType.Paralysis, expiresAtFrame: FrameDeadline.Never));
+        immunities.Add(new ActiveImmunity(Immunity(BuiltInImmunityIds.Electrical), FrameDeadline.Never));
 
         List<HealthWindow.ImmunityRow> rows = [];
         HealthWindow.BuildImmunityRows(rows, immunities, now: 0);
@@ -544,14 +545,66 @@ public sealed class HealthWindowTests
     }
 
     [TestMethod]
-    [DataRow(StatusEffectType.Burning, 600, "Burning Immunity: 10m")]
-    [DataRow(StatusEffectType.Poison, 600, "Poison Immunity: 10m")]
-    [DataRow(StatusEffectType.Paralysis, null, "Paralysis Immunity")]
-    public void FormatImmunityRow_ReadsAsItemDetailsGrantsIt(StatusEffectType type, int? remainingSeconds, string expected)
+    public void BuildImmunitySourceRows_NamesEachSourceWithItsOwnTimeLeft()
     {
-        var text = HealthWindow.FormatImmunityRow(new HealthWindow.ImmunityRow(type, remainingSeconds));
+        var componentManager = BuiltInTestComponents.RegisterAll(new ComponentManager(initialEntityCapacity: 10, initialComponentCapacity: 10));
+        componentManager.Keys.Issue(1);
+        var playerSource = ActionSource.FromEntity(componentManager, componentManager.Keys, 1, new Game.Blueprints.BlueprintRegistry(), new SourceCause(SourceCauseKind.Race, "Player"));
+        var potionSource = ActionSource.FromEntity(componentManager, componentManager.Keys, 1, new Game.Blueprints.BlueprintRegistry(), new SourceCause(SourceCauseKind.Item, "Fire Ward"));
+        List<ActiveImmunity> instances =
+        [
+            new(Immunity(BuiltInImmunityIds.Fire), FrameDeadline.Never, playerSource),
+            new(Immunity(BuiltInImmunityIds.Fire), ExpiresAtFrame: 700, potionSource),
+        ];
 
-        Assert.AreEqual(expected, text.Text);
-        Assert.AreEqual(EffectKeywords.Style(EffectKeywords.StatusColorOf(type)), text.StyleAt(0));
+        var rows = HealthWindow.BuildImmunitySourceRows(instances, TestActionSources.Naming(entityKeys: componentManager.Keys), entityId: 1, now: 100);
+
+        Assert.HasCount(2, rows);
+        Assert.AreEqual("Player", rows[0].LeftText.Text);
+        Assert.AreEqual(ModifierDisplayFormatting.FormatDuration(null), rows[0].RightText.Text);
+        Assert.AreEqual("Fire Ward", rows[1].LeftText.Text);
+        Assert.AreEqual(ModifierDisplayFormatting.FormatDuration(600), rows[1].RightText.Text);
+    }
+
+    [TestMethod]
+    public void FormatImmunityRow_ReadsAsAnImmunityGrantLine_WithHowLongItLasts()
+    {
+        var text = HealthWindow.FormatImmunityRow(new HealthWindow.ImmunityRow(Immunity(BuiltInImmunityIds.Fire), 300));
+
+        Assert.AreEqual("Fire Immunity (5m)", text.Text);
+        Assert.AreEqual(EffectKeywords.Style(GameTextColorNames.Fire), text.StyleAt(0));
+    }
+
+    [TestMethod]
+    public void FormatImmunityRow_APermanentImmunity_HasNoDuration()
+    {
+        Assert.AreEqual("Electrical Immunity", HealthWindow.FormatImmunityRow(new HealthWindow.ImmunityRow(Immunity(BuiltInImmunityIds.Electrical), null)).Text);
+    }
+
+    [TestMethod]
+    public void FormatImmunityRow_AStatusOnlyImmunity_TakesItsStatusColour()
+    {
+        var statusOnly = new ImmunityDefinition(Guid.NewGuid(), "Paralysis", default, [StatusEffectType.Paralysis]);
+        var text = HealthWindow.FormatImmunityRow(new HealthWindow.ImmunityRow(statusOnly, null));
+
+        Assert.AreEqual(EffectKeywords.Style(EffectKeywords.StatusColorOf(StatusEffectType.Paralysis)), text.StyleAt(0));
+    }
+
+    [TestMethod]
+    public void FormatImmunityRow_Electrical_TakesLightningsColour()
+    {
+        var text = HealthWindow.FormatImmunityRow(new HealthWindow.ImmunityRow(Immunity(BuiltInImmunityIds.Electrical), null));
+
+        Assert.AreEqual(EffectKeywords.Style(GameTextColorNames.Lightning), text.StyleAt(0));
+    }
+
+    [TestMethod]
+    public void DescribeImmunity_ListsTheDamageItStops_ThenTheStatusEffects()
+    {
+        var names = new EffectTextNames(TestGameplayTags.BuiltIn);
+
+        var text = EffectFormatting.DescribeImmunity(Immunity(BuiltInImmunityIds.Electrical), names);
+
+        Assert.AreEqual("Damage: Lightning\nStatus effects: Paralysis", text.Text);
     }
 }

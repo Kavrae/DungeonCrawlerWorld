@@ -1,4 +1,6 @@
 using Game.Blueprints;
+using Game.Modules.Immunity;
+using Game.Modules.Immunity.Components;
 ﻿using Engine.ECS.Components;
 using Engine.ECS.Entities;
 using Engine.ECS.Systems;
@@ -363,7 +365,7 @@ public sealed class PlayerActivityLogTests
     }
 
     [TestMethod]
-    public void StatusEffectImmunityBlocked_ForPlayer_IsLoggedWithTypeAndSource()
+    public void ImmunityBlocked_ForPlayer_IsLoggedWithTypeAndSource()
     {
         var world = CreateWorld(playerEntityId: 0);
         var eventBus = new EventBus();
@@ -374,7 +376,7 @@ public sealed class PlayerActivityLogTests
             var log = new PlayerActivityLog(world, CreateComponentManager(), eventBus, simulationClock, logPath, creatures: new BlueprintRegistry(), actionSourceNaming: TestActionSources.Naming());
             simulationClock.Advance(9);
 
-            eventBus.Publish(new StatusEffectImmunityBlockedEvent(0, StatusEffectType.Burning, ActionSource.FromEntity(CreateComponentManager(), IssueKeys(new EntityKeys()), 7, creatures: new BlueprintRegistry())));
+            eventBus.Publish(new ImmunityBlockedEvent(0, StatusEffectType.Burning, ActionSource.FromEntity(CreateComponentManager(), IssueKeys(new EntityKeys()), 7, creatures: new BlueprintRegistry())));
             log.Dispose();
 
             var contents = File.ReadAllText(log.FilePath);
@@ -389,7 +391,7 @@ public sealed class PlayerActivityLogTests
     }
 
     [TestMethod]
-    public void StatusEffectImmunityBlocked_ForNonPlayer_IsNotLogged()
+    public void ImmunityBlocked_ForNonPlayer_IsNotLogged()
     {
         var world = CreateWorld(playerEntityId: 0);
         var eventBus = new EventBus();
@@ -400,7 +402,7 @@ public sealed class PlayerActivityLogTests
             using var log = new PlayerActivityLog(world, CreateComponentManager(), eventBus, simulationClock, logPath, creatures: new BlueprintRegistry(), actionSourceNaming: TestActionSources.Naming());
             simulationClock.Advance(1);
 
-            eventBus.Publish(new StatusEffectImmunityBlockedEvent(1, StatusEffectType.Poison, ActionSource.Admin));
+            eventBus.Publish(new ImmunityBlockedEvent(1, StatusEffectType.Poison, ActionSource.Admin));
 
             Assert.AreEqual(0L, new FileInfo(log.FilePath).Length);
         }
@@ -412,7 +414,7 @@ public sealed class PlayerActivityLogTests
 
     /// <summary>Mirrors EntityDamaged_PlayerIsSourceOfDamageToNonPlayer_IsLoggedWithTarget -- the player attempting (and being blocked) to inflict an effect on an immune NPC must still be logged.</summary>
     [TestMethod]
-    public void StatusEffectImmunityBlocked_PlayerIsSourceOnNonPlayerTarget_IsLoggedWithTarget()
+    public void ImmunityBlocked_PlayerIsSourceOnNonPlayerTarget_IsLoggedWithTarget()
     {
         var world = CreateWorld(playerEntityId: 0);
         var eventBus = new EventBus();
@@ -423,7 +425,7 @@ public sealed class PlayerActivityLogTests
             var log = new PlayerActivityLog(world, CreateComponentManager(), eventBus, simulationClock, logPath, creatures: new BlueprintRegistry(), actionSourceNaming: TestActionSources.Naming());
             simulationClock.Advance(3);
 
-            eventBus.Publish(new StatusEffectImmunityBlockedEvent(5, StatusEffectType.Poison, ActionSource.FromEntity(CreateComponentManager(), IssueKeys(new EntityKeys()), 0, creatures: new BlueprintRegistry())));
+            eventBus.Publish(new ImmunityBlockedEvent(5, StatusEffectType.Poison, ActionSource.FromEntity(CreateComponentManager(), IssueKeys(new EntityKeys()), 0, creatures: new BlueprintRegistry())));
             log.Dispose();
 
             var contents = File.ReadAllText(log.FilePath);

@@ -7,6 +7,8 @@ using Game.Blueprints;
 using Game.Modules.Actions;
 using Game.Modules.Auras;
 using Game.Modules.Auras.Components;
+using Game.Modules.Immunity;
+using Game.Modules.Immunity.Components;
 using Game.Modules.Class;
 using Game.Modules.Class.Components;
 using Game.Modules.Core.Components;
@@ -36,6 +38,7 @@ public sealed class EntityBuilder
 
     private readonly BlueprintRegistry _definitions;
     private readonly AuraCatalog _auras;
+    private readonly ImmunityCatalog _immunities;
     private readonly ActionCatalog _actions;
     private readonly ItemCatalog _items;
     private readonly EntityKeys _entityKeys;
@@ -43,10 +46,14 @@ public sealed class EntityBuilder
     private readonly MathUtility _rolls;
     private readonly List<IEntityBuildStep> _steps = [];
 
-    public EntityBuilder(BlueprintRegistry definitions, AuraCatalog auras, ActionCatalog actions, ItemCatalog items, EntityKeys entityKeys)
+    /// <summary>The identity handles blueprint immunities have been credited to, so building another of the same creature takes no lock (EntityIdentities.Intern); a crawler's, unique to it, is never kept.</summary>
+    private readonly Dictionary<World.EntityIdentity, int> _identityHandles = [];
+
+    public EntityBuilder(BlueprintRegistry definitions, AuraCatalog auras, ImmunityCatalog immunities, ActionCatalog actions, ItemCatalog items, EntityKeys entityKeys)
     {
         _definitions = definitions;
         _auras = auras;
+        _immunities = immunities;
         _actions = actions;
         _items = items;
         _entityKeys = entityKeys;
@@ -101,6 +108,10 @@ public sealed class EntityBuilder
 
         GrantManaIfAnyActionDrainsIt(componentManager, entityId, resolved.Actions);
         GrantAuras(componentManager, entityId, resolved.Auras);
+        for (var index = 0; index < buildOrder.Count; index++)
+        {
+            GrantImmunities(componentManager, entityId, _definitions.Get(buildOrder[index]));
+        }
 
         var actionLocks = componentManager.GetPackedPool<ActionLockComponent>();
         if (actionLocks.Has(entityId))
@@ -149,6 +160,7 @@ public sealed class EntityBuilder
             appliedParts.Add(entityId, new AppliedBlueprintComponent(partId, (ushort)appliedParts.CountForEntity(entityId)));
             GrantManaIfAnyActionDrainsIt(componentManager, entityId, definition.Actions);
             GrantAuras(componentManager, entityId, definition.Auras);
+            GrantImmunities(componentManager, entityId, definition);
         }
 
         foreach (var step in _steps)
@@ -210,6 +222,35 @@ public sealed class EntityBuilder
             {
                 sources.Add(entityId, new AuraSourceComponent(auraId, grants[index].Power, grants[index].Size));
             }
+        }
+    }
+
+    /// <summary>Makes entityId immune for good to each immunity part grants, credited to the entity through that part ("Ghost"); one it already holds for good is left as it is, keeping the part that granted it first.</summary>
+    private void GrantImmunities(ComponentManager componentManager, int entityId, BlueprintDefinition part)
+    {
+        var immunityIds = part.Immunities;
+        if (immunityIds.Count == 0)
+        {
+            return;
+        }
+
+        var immunities = componentManager.GetMultiPool<ImmunityComponent>();
+        var identity = World.ActionSource.IdentityOf(componentManager, _definitions, entityId, World.SourceCause.Of(part));
+        int identityHandle;
+        if (identity.CrawlerNumber is not null)
+        {
+            identityHandle = World.EntityIdentities.Intern(identity);
+        }
+        else if (!_identityHandles.TryGetValue(identity, out identityHandle))
+        {
+            identityHandle = World.EntityIdentities.Intern(identity);
+            _identityHandles.Add(identity, identityHandle);
+        }
+
+        var source = World.ActionSource.FromEntityIdentity(_entityKeys.GetKey(entityId), identityHandle);
+        for (var index = 0; index < immunityIds.Count; index++)
+        {
+            Immunities.GrantPermanent(immunities, _immunities, entityId, _immunities.GetId(immunityIds[index]), source);
         }
     }
 

@@ -20,5 +20,5 @@ public static class FloatingTextLayout
 
     /// <summary>-1 rises, 1 falls: a hit that didn't land falls, everything else rises.</summary>
     public static sbyte GetVerticalDirection(FloatingTextKind kind) =>
-        kind is FloatingTextKind.Dodged or FloatingTextKind.Immune ? (sbyte)1 : (sbyte)-1;
+        kind is FloatingTextKind.Dodged or FloatingTextKind.Immune or FloatingTextKind.DamageImmune ? (sbyte)1 : (sbyte)-1;
 }

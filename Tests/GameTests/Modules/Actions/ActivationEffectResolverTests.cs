@@ -34,7 +34,7 @@ public sealed class ActivationEffectResolverTests
     private static readonly Vector3Int TargetTile = new(5, 5, 0);
     private static readonly ActionDefinition Action = new(
         Guid.NewGuid(), "Test Attack", null, "#", default, [],
-        Effects: [new Effect([new DirectDamage(MinFlatDamage: 15, MaxFlatDamage: 15)])],
+        Effects: [new Effect([new DirectDamage(GameTags.DamagePhysical, 15, 15)])],
         Activator: new SpellActivator(new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 10), new ActionTiming(ActionTimingCategory.Immediate, ActionLockFrames: 30, CooldownFrames: null)));
 
     /// <summary>Records every stack ApplyStacks is asked for instead of touching any real component pool -- keeps these tests independent of any concrete effect (Burning/Poison/Paralysis).</summary>
@@ -180,7 +180,7 @@ public sealed class ActivationEffectResolverTests
 
     private static readonly ActionDefinition StrengthTaggedAction = new(
         Guid.NewGuid(), "Test Strength Attack", null, "#", default, [GameTags.StatsAbilityScoreStrength],
-        Effects: [new Effect([new DirectDamage(MinFlatDamage: 15, MaxFlatDamage: 15)])],
+        Effects: [new Effect([new DirectDamage(GameTags.DamagePhysical, 15, 15)])],
         Activator: new SpellActivator(new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 10), new ActionTiming(ActionTimingCategory.Immediate, ActionLockFrames: 30, CooldownFrames: null)));
 
     [TestMethod]
@@ -317,7 +317,7 @@ public sealed class ActivationEffectResolverTests
 
     private static readonly ActionDefinition DodgeableAction = new(
         Guid.NewGuid(), "Test Dodgeable Attack", null, "#", default, [GameTags.TraitDodgeable],
-        Effects: [new Effect([new DirectDamage(MinFlatDamage: 15, MaxFlatDamage: 15)])],
+        Effects: [new Effect([new DirectDamage(GameTags.DamagePhysical, 15, 15)])],
         Activator: new SpellActivator(new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 10), new ActionTiming(ActionTimingCategory.Immediate, ActionLockFrames: 30, CooldownFrames: null)));
 
     [TestMethod]

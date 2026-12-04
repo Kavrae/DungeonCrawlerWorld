@@ -18,6 +18,7 @@ public static class AntiLiteracyShrine
     public static readonly BlueprintDefinition Definition = new(Id, Name)
     {
         Build = ShrineDurability.Build,
+        Immunities = ShrineDurability.Immunities,
         Auras = [new AuraGrant(BuiltInAuraIds.AntiLiteracy, Power: 1, AntiLiteracyAuraSize)],
         Appearance = new() { Name = Name, Description = Description, Glyph = "+", GlyphColor = Color.Tan, SpriteName = "Shrine-AntiLiteracy" }
     };

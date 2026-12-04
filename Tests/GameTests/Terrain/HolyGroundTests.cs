@@ -12,6 +12,7 @@ using Game.Modules.StatModifiers;
 using Game.Modules.StatModifiers.Components;
 using Game.Resources;
 using Game.Spawning;
+using Game.Tags;
 using Game.Terrain;
 using Game.World;
 
@@ -43,8 +44,8 @@ public sealed class HolyGroundTests
 
         public void Damage(int entityId, ushort amount) =>
             HealthDamage.Apply(
-                Components.GetPackedPool<SimpleHealthComponent>(), Build.EcsContext.EventBus, entityId, amount, ActionSource.Admin, Build.World, "Test", Now,
-                Components.GetMultiPool<StatModifierComponent>(), EntityBodyParts.For(Components, Build.Context.Definitions), Build.Context.RandomStreams.Get(Game.Effects.EffectServices.RandomStream),
+                Components.GetPackedPool<SimpleHealthComponent>(), Build.EcsContext.EventBus, entityId, [new DamagePortionAmount(GameTags.DamagePhysical, amount)], ActionSource.Admin, Build.World, "Test", Now,
+                Components.GetMultiPool<StatModifierComponent>(), Build.Context.EffectServices.DamageImmunities, EntityBodyParts.For(Components, Build.Context.Definitions), Build.Context.RandomStreams.Get(Game.Effects.EffectServices.RandomStream),
                 Components.GetPackedPool<DeadComponent>(), Build.Context.EffectServices.DamageLedger, Build.Context.FloatingTextFeed, ResourceLossCategory.Direct);
 
         /// <summary>Every modifier Holy Ground has given entityId.</summary>

@@ -8,6 +8,7 @@ using Game.Modules.Actions;
 using Game.Modules.Achievements;
 using Game.Modules.Auras;
 using Game.Modules.Health;
+using Game.Modules.Immunity;
 using Game.Modules.Inventory;
 using Game.Spawning;
 using Game.Terrain;
@@ -24,6 +25,7 @@ public static class GameComponentPropertyMeanings
         meanings.Register(ComponentPropertyMeaningNames.EntityId, new EntityIdResolver(context.Definitions));
         meanings.Register(GamePropertyMeanings.BlueprintId, new BlueprintResolver(context.Definitions));
         meanings.Register(GamePropertyMeanings.AuraId, new AuraResolver(context.Auras));
+        meanings.Register(GamePropertyMeanings.ImmunityId, new ImmunityResolver(context.Immunities));
         meanings.Register(GamePropertyMeanings.ItemId, new ItemResolver(context.Items, byHandle: true));
         meanings.Register(GamePropertyMeanings.ItemDefinitionId, new ItemResolver(context.Items, byHandle: false));
         meanings.Register(GamePropertyMeanings.ActionId, new ActionResolver(context.Actions));
@@ -91,6 +93,20 @@ public static class GameComponentPropertyMeanings
         {
             choices = Enumerable.Range(0, auras.Count)
                 .Select(id => new ComponentPropertyChoice($"{auras.Get((byte)id).Name} ({id})", ComponentPropertyValue.FromInteger(id)))
+                .ToList();
+            return true;
+        }
+    }
+
+    private sealed class ImmunityResolver(ImmunityCatalog immunities) : IComponentPropertyMeaningResolver
+    {
+        public string? DescribeInteger(in ComponentPropertyContext context, long value) =>
+            value >= 0 && value < immunities.Count ? $"{immunities.Get((byte)value).Name} ({value})" : null;
+
+        public bool TryGetChoices(in ComponentPropertyContext context, out IReadOnlyList<ComponentPropertyChoice> choices)
+        {
+            choices = Enumerable.Range(0, immunities.Count)
+                .Select(id => new ComponentPropertyChoice($"{immunities.Get((byte)id).Name} ({id})", ComponentPropertyValue.FromInteger(id)))
                 .ToList();
             return true;
         }

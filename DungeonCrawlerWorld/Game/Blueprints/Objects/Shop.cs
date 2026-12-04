@@ -2,8 +2,7 @@ using Engine.Math;
 using Game.Modules.Containers.Components;
 using Game.Modules.Currency.Components;
 using Game.Modules.Health;
-using Game.Modules.StatusEffects;
-using Game.Modules.StatusEffects.Components;
+using Game.Modules.Immunity;
 using Microsoft.Xna.Framework;
 
 namespace Game.Blueprints.Objects;
@@ -31,6 +30,7 @@ public static class Shop
     public static readonly BlueprintDefinition Definition = new(Id, Name)
     {
         Build = Build,
+        Immunities = [BuiltInImmunityIds.Poison, BuiltInImmunityIds.Electrical],
         Appearance = new() { Name = Name, Description = Description, Glyph = "S", GlyphColor = Color.DarkBlue, SpriteName = "shop-stand" },
         Size = new Vector2Byte(2, 2)
     };
@@ -43,9 +43,5 @@ public static class Shop
         MaximumHealthShift.MergeBaseMaximum(componentManager, entityId, MaximumHealth);
         componentManager.Merge(entityId, new ContainerComponent());
         componentManager.Merge(entityId, new CurrencyComponent(StartingGold, credits: 0));
-
-        var immunities = componentManager.GetMultiPool<StatusEffectImmunityComponent>();
-        StatusEffectImmunityEffects.GrantPermanent(immunities, entityId, StatusEffectType.Poison);
-        StatusEffectImmunityEffects.GrantPermanent(immunities, entityId, StatusEffectType.Paralysis);
     }
 }

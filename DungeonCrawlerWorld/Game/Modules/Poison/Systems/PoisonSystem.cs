@@ -5,6 +5,7 @@ using Engine.Events;
 using Engine.Math;
 using Engine.Tags;
 using Game.Modules.Health;
+using Game.Modules.Immunity;
 using Game.Modules.Health.Components;
 using Game.Modules.Poison.Components;
 using Game.Modules.StatModifiers.Components;
@@ -23,19 +24,20 @@ namespace Game.Modules.Poison.Systems;
 /// </summary>
 /// <remarks>
 /// Driven by a timer wheel (PackedTimerWheel), the same shape as BurningSystem: only poisonings due
-/// this frame are touched, on their exact frame at every processing tier.
+/// this frame are touched, on their exact frame at every processing tier. A tick on an entity immune to poison damage
+/// (one that gained the immunity while already poisoned) lands nothing -- HealthDamage.Apply stops it before any damage,
+/// ledger record, regen lockout or event, and a DoT's refusal is never announced -- and the tick still counts down, as a
+/// burning part's does (BodyPartBurningSystem).
 /// </remarks>
 public sealed class PoisonSystem : ISystem
 {
     /// <summary>Every frame; the wheel only touches poisonings actually due.</summary>
     public byte StripeCount => 1;
 
-    /// <summary>Passed as HealthDamage.Apply's damageTags on every tick -- lets a ConditionTag: GameTags.DamagePoison-scoped IncomingDamage modifier reduce poison damage specifically. Cached once rather than allocated fresh per tick.</summary>
-    private static readonly GameplayTagSet PoisonDamageTags = [GameTags.DamagePoison];
-
     private readonly PackedComponentPool<PoisonTimerComponent> _timers;
     private readonly PackedComponentPool<SimpleHealthComponent> _health;
     private readonly MultiComponentPool<StatModifierComponent> _statModifiers;
+    private readonly DamageImmunities _immunities;
     private readonly EventBus _eventBus;
     private readonly IPlayerQuery _playerQuery;
     private readonly FloatingTextFeed _floatingTextFeed;
@@ -56,6 +58,7 @@ public sealed class PoisonSystem : ISystem
         IPlayerQuery playerQuery,
         MathUtility mathUtility,
         MultiComponentPool<StatModifierComponent> statModifiers,
+        DamageImmunities immunities,
         EntityBodyParts bodyParts,
         PackedComponentPool<DeadComponent> deadEntities,
         DamageLedger damageLedger,
@@ -64,6 +67,7 @@ public sealed class PoisonSystem : ISystem
         _timers = timers;
         _health = health;
         _statModifiers = statModifiers;
+        _immunities = immunities;
         _eventBus = eventBus;
         _playerQuery = playerQuery;
         _mathUtility = mathUtility;
@@ -85,8 +89,8 @@ public sealed class PoisonSystem : ISystem
             return true;
         }
 
-        HealthDamage.Apply(_health, _eventBus, entityId, timer.StackCount, timer.Source, _playerQuery, StatusEffectLabel.Describe(StatusEffectType.Poison), now, _statModifiers, _bodyParts, _mathUtility, _deadEntities, _damageLedger, _floatingTextFeed, ResourceLossCategory.StatusEffect,
-            targetRule: new BodyPartTargetRule(BodyPartType.Internal, BodyPartFallback.Random), damageTags: PoisonDamageTags);
+        HealthDamage.Apply(_health, _eventBus, entityId, [new DamagePortionAmount(GameTags.DamagePoison, timer.StackCount)], timer.Source, _playerQuery, StatusEffectLabel.Describe(StatusEffectType.Poison), now, _statModifiers, _immunities, _bodyParts, _mathUtility, _deadEntities, _damageLedger, _floatingTextFeed, ResourceLossCategory.StatusEffect,
+            targetRule: new BodyPartTargetRule(BodyPartType.Internal, BodyPartFallback.Random), announcesRefusal: false);
 
         return TimedStatusEffectStacks.CountDownAfterTick(_timers, entityId, timer, PoisonEffects.TickIntervalFrames);
     }

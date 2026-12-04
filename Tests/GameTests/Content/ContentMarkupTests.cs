@@ -141,7 +141,7 @@ public sealed class ContentMarkupTests
     }
 
     private static ContentChecks ChecksOf(Game.Modules.GameModuleContext context) =>
-        new(context.GameplayTags, context.ContentTypes.TextColorNames, context.Auras, context.Terrain, context.StatusEffectAppliers);
+        new(context.GameplayTags, context.ContentTypes.TextColorNames, context.Auras, context.Terrain, context.StatusEffectAppliers, context.Immunities);
 
     private static AuraDefinition WithDescription(AuraDefinition aura, string description) =>
         new(aura.Id, aura.Name, aura.GlowColor, aura.Effects, aura.Tags, aura.Magnitude, aura.Falloff, aura.GlowOpacityMultiplier, description);
@@ -194,9 +194,9 @@ public sealed class ContentMarkupTests
     }
 
     [TestMethod]
-    public void EveryDamageType_HasAColourName()
+    public void EveryDamageTypeButPhysical_HasAColourName()
     {
-        var damageTypes = TestContent.Types.Tags.DeclaredTags.Where(static tag => tag != GameTags.Damage && tag.Name.StartsWith(GameTags.Damage.Name + ".", StringComparison.Ordinal)).ToList();
+        var damageTypes = TestContent.Types.Tags.DeclaredTags.Where(static tag => tag != GameTags.Damage && !tag.IsSelfOrDescendantOf(GameTags.DamagePhysical) && tag.Name.StartsWith(GameTags.Damage.Name + ".", StringComparison.Ordinal)).ToList();
 
         Assert.IsNotEmpty(damageTypes);
         foreach (var damageType in damageTypes)

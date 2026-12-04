@@ -144,7 +144,7 @@ public sealed class FloatingTextRenderer(
     private string GetLabel(FloatingTextKind kind, ushort amount) => kind switch
     {
         FloatingTextKind.Dodged => DodgedLabel,
-        FloatingTextKind.Immune => ImmuneLabel,
+        FloatingTextKind.Immune or FloatingTextKind.DamageImmune => ImmuneLabel,
         FloatingTextKind.Healed or FloatingTextKind.Regenerated or FloatingTextKind.StatusEffectStacksAdded => GetAmountText(_plusAmountTexts, amount, "+"),
         _ => GetAmountText(_amountTexts, amount, string.Empty),
     };

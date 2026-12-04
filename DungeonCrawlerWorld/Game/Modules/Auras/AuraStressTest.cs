@@ -7,6 +7,7 @@ using Game.Effects;
 using Game.Effects.Entries;
 using Game.Modules.Auras.Components;
 using Game.Modules.Health;
+using Game.Modules.Immunity;
 using Game.Modules.Race.Components;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatusEffects;
@@ -92,13 +93,13 @@ public static class AuraStressTest
         ("Burning", Color.OrangeRed, [new StatusEffectGrant(StatusEffectType.Burning, Mode: StatusEffectGrantMode.TopUpTo, BodyPart: BodyPartTargeting.Random)], AuraMagnitude.Power, AuraFalloff.Linear),
         ("Poison", Color.LimeGreen, [new StatusEffectGrant(StatusEffectType.Poison, Mode: StatusEffectGrantMode.TopUpTo)], AuraMagnitude.Power, AuraFalloff.Linear),
         ("Heal", Color.LightGreen, [new DirectHeal(0f, FlatAmount: 1f, BodyPartTargetMode: BodyPartTargetMode.LowestPercentage)], AuraMagnitude.Power, AuraFalloff.Linear),
-        ("Damage", Color.Red, [new DirectDamage(1, 1)], AuraMagnitude.Power, AuraFalloff.Linear),
+        ("Damage", Color.Red, [new DirectDamage(GameTags.DamagePhysical, 1, 1)], AuraMagnitude.Power, AuraFalloff.Linear),
         ("Mana Restore", Color.Blue, [new DirectManaRestore(0.01f)], AuraMagnitude.Power, AuraFalloff.Linear),
         ("Mana Drain", Color.Purple, [new ManaDrain(1)], AuraMagnitude.Power, AuraFalloff.Linear),
         ("Health Drain", Color.DarkRed, [new HealthDrain(1)], AuraMagnitude.Power, AuraFalloff.Linear),
         ("Might", Color.Gold, [new StatModifierGrant(StatModifierTarget.OutgoingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, false, 0.1f, 120, Stacking: StatModifierStacking.RefreshFromAnySource, FixedDuration: true)], AuraMagnitude.Flat, AuraFalloff.None),
         ("Frailty", Color.Gray, [new StatModifierGrant(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Debuff, false, 0.1f, 120, Stacking: StatModifierStacking.RefreshFromAnySource, FixedDuration: true)], AuraMagnitude.Flat, AuraFalloff.None),
-        ("Fireproof", Color.SteelBlue, [new StatusEffectImmunityGrant(StatusEffectType.Burning, 90)], AuraMagnitude.Flat, AuraFalloff.None),
+        ("Fireproof", Color.SteelBlue, [new ImmunityGrant(BuiltInImmunityIds.Fire, 90)], AuraMagnitude.Flat, AuraFalloff.None),
         ("Cleanse", Color.White, [new StatusEffectRemoval(StatusEffectType.Poison)], AuraMagnitude.Flat, AuraFalloff.None),
         ("Silence", Color.Magenta, [new ActivationDisableGrant(GameplayTagQuery.Any([GameTags.Spell]), 90, FixedDuration: true)], AuraMagnitude.Flat, AuraFalloff.None),
         ("Dread", Color.DarkSlateGray, [new StatModifierGrant(StatModifierTarget.BehaviorCaution, StatModifierOperation.Multiplicative, StatModifierPolarity.Debuff, false, 3f, 120, Stacking: StatModifierStacking.RefreshFromAnySource, FixedDuration: true)], AuraMagnitude.Flat, AuraFalloff.None),

@@ -2,8 +2,7 @@ using Game.Modules.Containers.Components;
 using Game.Modules.Currency.Components;
 using Game.Modules.Health;
 using Game.Modules.Inventory;
-using Game.Modules.StatusEffects;
-using Game.Modules.StatusEffects.Components;
+using Game.Modules.Immunity;
 using Microsoft.Xna.Framework;
 
 namespace Game.Blueprints.Objects;
@@ -14,9 +13,8 @@ namespace Game.Blueprints.Objects;
 /// + object-specific components, no creature identity), but marked ContainerComponent so it's
 /// lootable via the map's "Loot" context menu option even while alive, unlike a corpse. 100
 /// starting health -- high enough that a stray AOE hit won't randomly destroy one. Immune to
-/// Poison and Paralysis (permanent StatusEffectImmunityComponent grants, the same mechanism every
-/// status effect's own ApplyStack already checks) but not to Burning, so it can still be destroyed
-/// by fire. Starts with 1-10 random items (stack sizes 1-5, see LootTable) and 0-5 Gold, 0-1
+/// Poison and Electrical (their damage included: poison, lightning), declared on its definition, but not to Fire, so it
+/// can still be destroyed by fire. Starts with 1-10 random items (stack sizes 1-5, see LootTable) and 0-5 Gold, 0-1
 /// Credits -- a much smaller Gold roll than a creature's own 1-10 starting Gold
 /// (StartingCurrencyGrant), since a chest's Gold is found loot, not a personal purse. If destroyed, ContainerDestructionSystem
 /// clears its inventory and renames it "Destroyed" -- see that system's own doc comment.
@@ -59,6 +57,7 @@ public static class TreasureChest
     {
         Build = Build,
         UsesItems = LootTable,
+        Immunities = [BuiltInImmunityIds.Poison, BuiltInImmunityIds.Electrical],
         Appearance = new() { Name = Name, Description = Description, Glyph = "T", GlyphColor = Color.Gold, SpriteName = "Inventory" }
     };
 
@@ -72,10 +71,6 @@ public static class TreasureChest
         componentManager.Merge(entityId, new CurrencyComponent(
             context.Rolls.Next(MinimumStartingGold, MaximumStartingGold + 1),
             context.Rolls.Next(MinimumStartingCredits, MaximumStartingCredits + 1)));
-
-        var immunities = componentManager.GetMultiPool<StatusEffectImmunityComponent>();
-        StatusEffectImmunityEffects.GrantPermanent(immunities, entityId, StatusEffectType.Poison);
-        StatusEffectImmunityEffects.GrantPermanent(immunities, entityId, StatusEffectType.Paralysis);
 
         var itemCount = context.Rolls.Next(MinimumItemCount, MaximumItemCount + 1);
         for (var i = 0; i < itemCount; i++)

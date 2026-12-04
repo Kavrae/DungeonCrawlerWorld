@@ -1,3 +1,4 @@
+using Engine.Tags;
 using Game.Modules.Actions;
 
 namespace Game.Effects;
@@ -15,6 +16,21 @@ public static class EffectEntries
         {
             ForEach(periodic.Effects, visit);
         }
+    }
+
+    /// <summary>The tags effects' entries imply (IEffectEntry.ImpliedTags), nested ones included: what an action or item holding them carries beside its declared tags.</summary>
+    public static GameplayTagSet ImpliedTagsOf(IReadOnlyList<Effect> effects)
+    {
+        List<GameplayTag>? implied = null;
+        ForEach(effects, entry =>
+        {
+            foreach (var tag in entry.ImpliedTags)
+            {
+                (implied ??= []).Add(tag);
+            }
+        });
+
+        return implied is null ? GameplayTagSet.Empty : GameplayTagSet.Create([.. implied]);
     }
 
     /// <summary>Visits every entry of effects, each nested entry after the entry holding it.</summary>

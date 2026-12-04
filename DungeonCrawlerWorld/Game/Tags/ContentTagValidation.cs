@@ -12,14 +12,17 @@ namespace Game.Tags;
 /// Run once every module is configured, so a mod whose content names an undeclared tag (a typo, or one it forgot to
 /// declare) fails its dry run instead of silently never matching. Covers the tags of every action, item, terrain
 /// contact and aura registered by then, and every tag an effect entry any of them holds names -- all of them
-/// Activation tags (GameTagDomains) -- and the tags code holds in one role (AbilityScoreTagBonus's table). Content read
-/// from a file is checked against its fields' domains as it is read; these checks cover what code declares too. The
+/// Activation tags (GameTagDomains) -- every damage type a hit deals (a Damage type tag), and the tags code holds in one role (AbilityScoreTagBonus's table). Content read
+/// from a file is checked against its fields' domains as it is read; these checks cover what code declares too, and refuse the Damage root
+/// itself anywhere: it is never a type. The
 /// per-record forms (ProblemsOf) are the same rules for one definition, which a definition made at runtime is checked
 /// with (Game.Content.ContentChecks).
 /// </remarks>
 /// <cleanupVersion>1</cleanupVersion>
 internal static class ContentTagValidation
 {
+    private const string BareDamageProblem = "'Damage', the root of the damage types, which is never a type itself: name one (Damage.Fire).";
+
     /// <exception cref="InvalidOperationException">A definition uses a tag no module declared or that its field's domain doesn't accept, naming both.</exception>
     public static void EnsureDeclared(GameModuleContext context)
     {
@@ -104,6 +107,10 @@ internal static class ContentTagValidation
             {
                 problems.Add($"{heldBy}: {problem}");
             }
+            else if (tag == GameTags.Damage)
+            {
+                problems.Add($"{heldBy} uses {BareDamageProblem}");
+            }
         }
     }
 
@@ -120,6 +127,24 @@ internal static class ContentTagValidation
             if (gameplayTags.ProblemWith(GameTagDomains.Activation, tag) is { } problem)
             {
                 problems.Add($"{heldBy} has an effect that names a tag outside its domain: {problem}");
+            }
+            else if (tag == GameTags.Damage)
+            {
+                problems.Add($"{heldBy} has an effect that names {BareDamageProblem}");
+            }
+        }
+
+        foreach (var damageType in entry.ReferencedDamageTypes)
+        {
+            if (!gameplayTags.IsDeclared(damageType))
+            {
+                problems.Add($"{heldBy} has an effect that deals damage of type '{damageType}', which no module in this build declares.");
+                continue;
+            }
+
+            if (gameplayTags.ProblemWith(GameTagDomains.DamageType, damageType) is { } problem)
+            {
+                problems.Add($"{heldBy} has an effect that deals damage of a type outside its domain: {problem}");
             }
         }
     }

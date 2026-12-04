@@ -63,7 +63,7 @@ public sealed class ItemActivationSystemTests
     /// <summary>Catalog placeholder only -- Charges/MaxCharges always come from the specific Override each test's own AddItemWithOverride call constructs, mirroring how WandGrantEffects.Grant never grants the bare catalog entry directly. DirectDamage only (no StatusEffectGrant) -- only Poison's applier is wired in this fixture (for the abuse poison), and these tests are about charge/peel/repoint mechanics, not status effects, which DirectDamage/HealthOf already exercises well enough on its own.</summary>
     private static ItemDefinition CreateWandDefinition(ushort charges, ushort maxCharges) =>
         new(WandId, "Test Wand", null, "w", Color.OrangeRed, Tags: [],
-            Effects: [new Effect([new DirectDamage(10, 10)])],
+            Effects: [new Effect([new DirectDamage(GameTags.DamagePhysical, 10, 10)])],
             Activator: new WandActivator(new TargetingSpec(TargetShape.Circle, MaximumRange: 3, AreaSize: 1), new ActionTiming(ActionTimingCategory.Immediate, 60, null), charges, maxCharges));
 
     private sealed class FakeMapQuery : IMapQuery
@@ -702,7 +702,7 @@ public sealed class ItemActivationSystemTests
 
     private static ActionDefinition RuntimeSpell() => new(
         Guid.NewGuid(), "Ember Lance", null, "e", Color.OrangeRed, Tags: [],
-        Effects: [new Effect([new DirectDamage(4, 6)])],
+        Effects: [new Effect([new DirectDamage(GameTags.DamagePhysical, 4, 6)])],
         Activator: new SpellActivator(new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 6), new ActionTiming(ActionTimingCategory.Immediate)),
         Description: "A spear of flame.");
 

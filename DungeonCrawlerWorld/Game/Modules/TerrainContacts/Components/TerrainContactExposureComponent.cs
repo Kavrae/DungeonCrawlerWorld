@@ -27,7 +27,7 @@ public partial struct TerrainContactExposureComponent(uint nextTickFrame, ushort
     [PropertyMeaning(GamePropertyMeanings.TerrainTypeId)]
     public ushort TerrainTypeId { get; set; } = terrainTypeId;
 
-    /// <summary>Whether the contact's latest application landed nothing because the entity refused it (an immunity). While set, the refusal is not reported again.</summary>
+    /// <summary>Whether the entity refused any of the contact's latest application (an immunity), whatever else in it landed. While set, the refusal is not reported again.</summary>
     public bool Refused { get; set; }
 
     readonly int IKeyedScheduledTimer.TimerKey => TerrainTypeId;

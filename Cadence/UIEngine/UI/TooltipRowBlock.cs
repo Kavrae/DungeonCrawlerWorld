@@ -18,6 +18,9 @@ public sealed class TooltipRowBlock
 
     public int Count => _rows.Count;
 
+    /// <summary>The rows shown, in order.</summary>
+    public IReadOnlyList<TooltipRow> Rows => _rows;
+
     /// <summary>Whether rows are exactly the rows shown; null counts as none.</summary>
     public bool Shows(IReadOnlyList<TooltipRow>? rows)
     {

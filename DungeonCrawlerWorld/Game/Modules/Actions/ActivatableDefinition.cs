@@ -20,9 +20,9 @@ namespace Game.Modules.Actions;
 /// it doesn't have just to qualify as an activator.
 /// </summary>
 /// <remarks>
-/// Tags holds the tags a definition declares plus whatever its activator implies (see
-/// IActionActivator.ImpliedTags): ActionDefinition and ItemDefinition add those at construction. A
-/// with-expression that swaps the activator for another kind therefore keeps the old kind's implied tags.
+/// Tags holds the tags a definition declares plus whatever its activator implies (see IActionActivator.ImpliedTags)
+/// and its effects imply (IEffectEntry.ImpliedTags: a hit's damage types): ActionDefinition and ItemDefinition add
+/// those at construction. A with-expression that swaps the activator or the effects therefore keeps the old implied tags.
 /// Toggle makes the definition a toggle, whatever its activator: the activator still says how it is
 /// triggered, and Effects become what is held while it is on (see ToggleSpec).
 /// </remarks>
@@ -51,7 +51,7 @@ public abstract record ActivatableDefinition(
     /// </remarks>
     public IReadOnlyList<Effect> ActivationEffects { get; init; } = [];
 
-    /// <summary>The tags the definition itself declares, without its activator's implied ones -- what a content file holds, so implied tags never outlive a change of activator.</summary>
+    /// <summary>The tags the definition itself declares, without the ones its activator and effects imply -- what a content file holds, so implied tags never outlive a change of activator or effects.</summary>
     public abstract GameplayTagSet DeclaredTags { get; }
 
     /// <summary>How it is activated: an action always has an activator, an item may have none.</summary>

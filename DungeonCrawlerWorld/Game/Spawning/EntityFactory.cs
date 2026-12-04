@@ -7,6 +7,7 @@ using Game.Blueprints;
 using Game.Content;
 using Game.Modules.Actions;
 using Game.Modules.Auras;
+using Game.Modules.Immunity;
 using Game.Modules.Class.Components;
 using Game.Modules.Core.Components;
 using Game.Modules.Crawler.Components;
@@ -74,6 +75,7 @@ public sealed class EntityFactory
     public EntityFactory(
         BlueprintRegistry definitions,
         AuraCatalog auras,
+        ImmunityCatalog immunities,
         ActionCatalog actions,
         ItemCatalog items,
         World.World world,
@@ -89,7 +91,7 @@ public sealed class EntityFactory
     {
         _definitions = definitions;
         _contentLoader = contentLoader;
-        _builder = new EntityBuilder(definitions, auras, actions, items, entityManager.Keys);
+        _builder = new EntityBuilder(definitions, auras, immunities, actions, items, entityManager.Keys);
         _world = world;
         _entityManager = entityManager;
         _componentManager = componentManager;
@@ -254,12 +256,13 @@ public sealed class EntityFactory
     public void BuildSkeleton(ComponentManager componentManager, int entityId, ushort blueprintId, uint seed, SpawnFlags flags = SpawnFlags.None) =>
         _builder.BuildSkeleton(componentManager, entityId, blueprintId, seed, flags);
 
-    /// <summary>Builds everything but the skeleton (see EntityBuilder.BuildComplete), then, for a crawler, its crawler number.</summary>
+    /// <summary>Gives a crawler its crawler number, then builds everything but the skeleton (see EntityBuilder.BuildComplete).</summary>
+    /// <remarks>The number comes first, so whatever the build credits to the entity (a blueprint's immunity, "Ghost") names it with its number.</remarks>
     /// <param name="now">The frame it is built on -- the action-lock stagger counts from it.</param>
     public void BuildComplete(ComponentManager componentManager, int entityId, ushort blueprintId, uint seed, long now)
     {
-        _builder.BuildComplete(componentManager, entityId, blueprintId, seed, now);
         AssignCrawlerNumber(componentManager, entityId);
+        _builder.BuildComplete(componentManager, entityId, blueprintId, seed, now);
     }
 
     /// <summary>Gives entityId the session's next crawler number if its spawn record makes it a crawler and it has none yet.</summary>

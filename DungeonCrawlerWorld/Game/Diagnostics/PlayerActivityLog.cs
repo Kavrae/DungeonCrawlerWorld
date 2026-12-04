@@ -3,6 +3,7 @@ using Engine.ECS.Components;
 using Engine.ECS.Systems;
 using Engine.Events;
 using Game.Blueprints;
+using Game.Modules.Immunity;
 using Game.Spawning;
 using Game.Views;
 using Game.World;
@@ -38,7 +39,8 @@ public sealed class PlayerActivityLog : IDisposable
         eventBus.Subscribe<EntityMovedEvent>(OnEntityMoved);
         eventBus.Subscribe<EntityDamagedEvent>(OnEntityDamaged);
         eventBus.Subscribe<EntityHealedEvent>(OnEntityHealed);
-        eventBus.Subscribe<StatusEffectImmunityBlockedEvent>(OnStatusEffectImmunityBlocked);
+        eventBus.Subscribe<ImmunityBlockedEvent>(OnImmunityBlocked);
+        eventBus.Subscribe<DamageImmunityBlockedEvent>(OnDamageImmunityBlocked);
         eventBus.Subscribe<ToggleEndedEvent>(OnToggleEnded);
     }
 
@@ -89,8 +91,8 @@ public sealed class PlayerActivityLog : IDisposable
         Write($"HEAL amount={healed.Amount:0.##} type={healed.HealType} source={DescribeHealer(healed)} target={DescribeEntity(healed.EntityId)} currentHealth={healed.CurrentHealth:0.##} maximumHealth={healed.MaximumHealth:0.##}");
     }
 
-    /// <summary>Mirrors OnEntityDamaged/OnEntityHealed exactly -- StatusEffectImmunity.IsImmune already gates the publish itself on player-involvement, so this handler's own check is defense in depth, not the only guard.</summary>
-    private void OnStatusEffectImmunityBlocked(StatusEffectImmunityBlockedEvent blocked)
+    /// <summary>Mirrors OnEntityDamaged/OnEntityHealed exactly -- Immunities.IsImmuneToStatus already gates the publish itself on player-involvement, so this handler's own check is defense in depth, not the only guard.</summary>
+    private void OnImmunityBlocked(ImmunityBlockedEvent blocked)
     {
         var playerIsTarget = blocked.EntityId == _world.PlayerEntityId;
         var playerIsSource = blocked.Source.IsEntity(_world.PlayerEntityKey);
@@ -101,6 +103,16 @@ public sealed class PlayerActivityLog : IDisposable
         }
 
         Write($"BLOCKED type={blocked.EffectType} source={_actionSourceNaming.Describe(blocked.Source, blocked.EntityId)} target={DescribeEntity(blocked.EntityId)} (immune)");
+    }
+
+    private void OnDamageImmunityBlocked(DamageImmunityBlockedEvent blocked)
+    {
+        if (blocked.EntityId != _world.PlayerEntityId && !blocked.Source.IsEntity(_world.PlayerEntityKey))
+        {
+            return;
+        }
+
+        Write($"BLOCKED type={blocked.DamageType} source={_actionSourceNaming.Describe(blocked.Source, blocked.EntityId)} target={DescribeEntity(blocked.EntityId)} (immune)");
     }
 
     /// <summary>One of the player's toggles was switched off without the player asking: its upkeep couldn't be met, or the player died.</summary>

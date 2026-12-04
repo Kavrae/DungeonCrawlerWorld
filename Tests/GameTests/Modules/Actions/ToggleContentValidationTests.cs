@@ -1,4 +1,6 @@
 using Engine.Modules;
+using Game.Modules.Immunity;
+using Game.Modules.Immunity.Components;
 using Engine.Tags;
 using Game.Effects;
 using Game.Effects.Entries;
@@ -60,7 +62,7 @@ public sealed class ToggleContentValidationTests
     [TestMethod]
     public void ToggleHoldingAPermanentImmunity_Builds()
     {
-        BuildsWith(ToggleItem("Ward Charm", [new Effect([new StatusEffectImmunityGrant(StatusEffectType.Poison)])]));
+        BuildsWith(ToggleItem("Ward Charm", [new Effect([new ImmunityGrant(BuiltInImmunityIds.Poison)])]));
     }
 
     [TestMethod]

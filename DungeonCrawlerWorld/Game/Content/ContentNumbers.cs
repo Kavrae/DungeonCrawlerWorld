@@ -8,6 +8,8 @@ public static class ContentNumbers
     public static short Int16(long value, string key) =>
         value is >= short.MinValue and <= short.MaxValue ? (short)value : throw OutOfRange(key, value, short.MinValue, short.MaxValue);
 
+    public static short? Int16(long? value, string key) => value is { } present ? Int16(present, key) : null;
+
     public static ushort UInt16(long value, string key) =>
         value is >= ushort.MinValue and <= ushort.MaxValue ? (ushort)value : throw OutOfRange(key, value, ushort.MinValue, ushort.MaxValue);
 

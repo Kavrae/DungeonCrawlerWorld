@@ -40,7 +40,7 @@ public sealed record ItemDefinition(
     IItemContents? Contents = null,
     bool CanTrade = true,
     ToggleSpec? Toggle = null)
-    : ActivatableDefinition(Id, Name, SpriteName, Glyph, GlyphColor, Activator is null ? Tags : Tags.Union(Activator.ImpliedTags), Effects, Description, Summary, Toggle)
+    : ActivatableDefinition(Id, Name, SpriteName, Glyph, GlyphColor, (Activator is null ? Tags : Tags.Union(Activator.ImpliedTags)).Union(EffectEntries.ImpliedTagsOf(Effects)), Effects, Description, Summary, Toggle)
 {
     /// <summary>The item's effects; a scroll's are always its spell's (ScrollActivator), read from the activator it holds now, so a copy with another scroll activator applies that one's spell.</summary>
     public override IReadOnlyList<Effect> Effects

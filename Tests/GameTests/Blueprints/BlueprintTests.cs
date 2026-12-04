@@ -1,4 +1,6 @@
 using Engine.ECS.Components;
+using Game.Modules.Immunity;
+using Game.Modules.Immunity.Components;
 using Engine.ECS.Context;
 using Engine.Math;
 using Engine.Tiles;
@@ -23,7 +25,6 @@ using Game.Modules.Shops.Components;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatModifiers.Components;
 using Game.Modules.StatusEffects;
-using Game.Modules.StatusEffects.Components;
 using Game.Tags;
 using Game.World;
 
@@ -34,7 +35,7 @@ public sealed class BlueprintTests
 {
     /// <summary>Reads the flat damage a grant's Override pins its DirectDamage entry to (Min == Max, same convention ActionOverrideEffects.OverrideFlatDamage produces) -- null when the instance carries no Override at all.</summary>
     private static short? FlatDamageOf(ActionDefinition action) =>
-        action.Effects.SelectMany(effect => effect.Entries).OfType<Game.Effects.Entries.DirectDamage>().First().MinFlatDamage;
+        action.Effects.SelectMany(effect => effect.Entries).OfType<Game.Effects.Entries.DirectDamage>().First().Portions[0].MinFlatDamage;
 
     private static EcsContext BuildEcsContext() =>
         BuiltInTestModules.Build(new Map(new Vector3Int(5, 5, 1))).EcsContext;
@@ -63,13 +64,13 @@ public sealed class BlueprintTests
 
         Assert.IsTrue(ecsContext.ComponentManager.GetPackedPool<ContainerComponent>().Has(entityId));
 
-        var immunities = ecsContext.ComponentManager.GetMultiPool<StatusEffectImmunityComponent>();
-        var immuneTypes = new List<StatusEffectType>();
+        var immunities = ecsContext.ComponentManager.GetMultiPool<ImmunityComponent>();
+        var immuneTo = new List<Guid>();
         for (var denseIndex = immunities.GetFirstDenseIndex(entityId); denseIndex != -1; denseIndex = immunities.GetNextDenseIndex(denseIndex))
         {
-            immuneTypes.Add(immunities.GetReadonlyByDenseIndex(denseIndex).EffectType);
+            immuneTo.Add(TestImmunities.Catalog.Get(immunities.GetReadonlyByDenseIndex(denseIndex).ImmunityId).Id);
         }
-        CollectionAssert.AreEquivalent(new[] { StatusEffectType.Poison, StatusEffectType.Paralysis }, immuneTypes);
+        CollectionAssert.AreEquivalent(new[] { BuiltInImmunityIds.Poison, BuiltInImmunityIds.Electrical }, immuneTo);
 
         var stacks = new List<InventoryItemStackComponent>();
         InventoryQueries.CopyStacksForEntity(ecsContext.ComponentManager.GetMultiPool<InventoryItemStackComponent>(), entityId, stacks);
@@ -125,13 +126,13 @@ public sealed class BlueprintTests
         InventoryQueries.CopyStacksForEntity(ecsContext.ComponentManager.GetMultiPool<InventoryItemStackComponent>(), entityId, stacks);
         Assert.IsEmpty(stacks, "Shop by itself grants no stock -- that's each concrete shop type's own composed-in stock part.");
 
-        var immunities = ecsContext.ComponentManager.GetMultiPool<StatusEffectImmunityComponent>();
-        var immuneTypes = new List<StatusEffectType>();
+        var immunities = ecsContext.ComponentManager.GetMultiPool<ImmunityComponent>();
+        var immuneTo = new List<Guid>();
         for (var denseIndex = immunities.GetFirstDenseIndex(entityId); denseIndex != -1; denseIndex = immunities.GetNextDenseIndex(denseIndex))
         {
-            immuneTypes.Add(immunities.GetReadonlyByDenseIndex(denseIndex).EffectType);
+            immuneTo.Add(TestImmunities.Catalog.Get(immunities.GetReadonlyByDenseIndex(denseIndex).ImmunityId).Id);
         }
-        CollectionAssert.AreEquivalent(new[] { StatusEffectType.Poison, StatusEffectType.Paralysis }, immuneTypes);
+        CollectionAssert.AreEquivalent(new[] { BuiltInImmunityIds.Poison, BuiltInImmunityIds.Electrical }, immuneTo);
     }
 
     [TestMethod]
@@ -353,10 +354,11 @@ public sealed class BlueprintTests
         // ActionActivator plan's concrete test content. Plus a batch of 10 Wands of Fireball and
         // one TEMPORARY divergent Adjacent-targeting test wand -- two separate stacks sharing
         // BuiltInItemIds.WandOfFireball, since the divergent one carries its own Override -- see the per-slot
-        // item divergence work. Plus the TEMPORARY test tomes: one of Fireball, two of a composed spell.
+        // item divergence work. Plus the TEMPORARY test tomes: one of Fireball, two of a composed spell, and five Draughts of Dampening.
         var stacks = new List<InventoryItemStackComponent>();
         InventoryQueries.CopyStacksForEntity(ecsContext.ComponentManager.GetMultiPool<InventoryItemStackComponent>(), entityId, stacks);
-        Assert.HasCount(19, stacks);
+        Assert.HasCount(20, stacks);
+        Assert.AreEqual(5, stacks.Single(stack => stack.ItemDefinitionId == BuiltInItemIds.DraughtOfDampening).Quantity);
 
         var healthPotionStack = stacks.Single(stack => stack.ItemDefinitionId == BuiltInItemIds.HealthPotion);
         Assert.AreEqual(5, healthPotionStack.Quantity);

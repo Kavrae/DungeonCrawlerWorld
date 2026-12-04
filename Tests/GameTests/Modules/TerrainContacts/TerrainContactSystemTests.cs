@@ -1,4 +1,6 @@
 using Engine.ECS.Components;
+using Game.Modules.Immunity;
+using Game.Modules.Immunity.Components;
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Entities;
 using Engine.ECS.Systems;
@@ -16,7 +18,6 @@ using Game.Modules.Poison.Components;
 using Game.Modules.ProcessingTier.Components;
 using Game.Modules.StatModifiers.Components;
 using Game.Modules.StatusEffects;
-using Game.Modules.StatusEffects.Components;
 using Game.Tags;
 using Game.Terrain;
 using Game.Effects;
@@ -99,7 +100,7 @@ public sealed class TerrainContactSystemTests
     private static TerrainDefinition HazardTerrain(string key, BodyPartType? preferredTargetType = null) =>
         new(key, "Test hazard", "", "~", default, Contact: new TerrainContact([Damage(10)], RepeatEveryFrames: TickIntervalFrames, GroundContactBodyPart: preferredTargetType));
 
-    private static Effect Damage(short amount) => new([new DirectDamage(amount, amount, BodyPart: BodyPartTargeting.GroundContact)]);
+    private static Effect Damage(short amount) => new([new DirectDamage(GameTags.DamagePhysical, amount, amount, bodyPart: BodyPartTargeting.GroundContact)]);
 
     private static DirectComponentPool<TransformComponent> CreateTransformPool() =>
         new(200, static (ref existing, incoming) => existing = incoming);
@@ -162,12 +163,15 @@ public sealed class TerrainContactSystemTests
     /// <summary>Where a 3x3 mover's footprint has its far corner on OnHazard and every other tile off it.</summary>
     private static readonly Vector3Int HugeCornerOnHazard = new(3, 3, 0);
 
+    /// <summary>Where a 3x3 mover's footprint covers no tile near the hazard, to walk in from.</summary>
+    private static readonly Vector3Int FarOffHazard = new(12, 12, 0);
+
     [TestMethod]
     public void HugeMover_WithOneCornerOnTheHazard_TakesItsContact_AndKeepsRepeating()
     {
         var (harness, _, exposures, health, _, _) = Build();
 
-        harness.Move(OffHazard, HugeCornerOnHazard, HugeSize);
+        harness.Move(FarOffHazard, HugeCornerOnHazard, HugeSize);
         harness.Step();
 
         Assert.AreEqual(90, health.GetReadonly(MoverEntityId).CurrentHealth);
@@ -179,16 +183,40 @@ public sealed class TerrainContactSystemTests
     }
 
     [TestMethod]
-    public void HugeMover_OverTwoTilesOfOneHazard_TakesItOnce()
+    public void HugeMover_OverTwoTilesOfOneHazard_TakesItOncePerTile_AndRepeatsOnce()
     {
         var (harness, _, exposures, health, mapQuery, _) = Build();
         mapQuery.SetTerrain(new Vector3Int(4, 5, 0), mapQuery.GetTerrainAt(OnHazard).TypeId);
 
-        harness.Move(OffHazard, HugeCornerOnHazard, HugeSize);
+        harness.Move(FarOffHazard, HugeCornerOnHazard, HugeSize);
         harness.Step();
 
-        Assert.AreEqual(90, health.GetReadonly(MoverEntityId).CurrentHealth);
+        Assert.AreEqual(80, health.GetReadonly(MoverEntityId).CurrentHealth);
         Assert.AreEqual(1, exposures.CountForEntity(MoverEntityId));
+
+        harness.StepThrough(harness.Frame + FirstTickDelay);
+        Assert.AreEqual(70, health.GetReadonly(MoverEntityId).CurrentHealth);
+    }
+
+    /// <summary>Only a tile the footprint didn't cover before is stepped onto: keeping a hazard tile under it while moving isn't stepping onto it again, bringing another under it is.</summary>
+    [TestMethod]
+    public void HugeMover_IsHitOnlyForHazardTilesNewlyUnderItsFootprint()
+    {
+        var (harness, _, _, health, mapQuery, _) = Build();
+        var hazard = mapQuery.GetTerrainAt(OnHazard).TypeId;
+        harness.Move(FarOffHazard, HugeCornerOnHazard, HugeSize);
+        harness.Step();
+        Assert.AreEqual(90, health.GetReadonly(MoverEntityId).CurrentHealth);
+
+        harness.Move(HugeCornerOnHazard, new Vector3Int(3, 4, 0), HugeSize);
+        harness.Step();
+        Assert.AreEqual(90, health.GetReadonly(MoverEntityId).CurrentHealth, "OnHazard stayed under the footprint.");
+
+        mapQuery.SetTerrain(new Vector3Int(4, 7, 0), hazard);
+        mapQuery.SetTerrain(new Vector3Int(5, 7, 0), hazard);
+        harness.Move(new Vector3Int(3, 4, 0), new Vector3Int(3, 5, 0), HugeSize);
+        harness.Step();
+        Assert.AreEqual(70, health.GetReadonly(MoverEntityId).CurrentHealth, "Two hazard tiles came under the new row.");
     }
 
     [TestMethod]
@@ -198,7 +226,7 @@ public sealed class TerrainContactSystemTests
         var otherHazard = terrain.Register(HazardTerrain("test:other-hazard"));
         mapQuery.SetTerrain(new Vector3Int(3, 3, 0), otherHazard);
 
-        harness.Move(OffHazard, HugeCornerOnHazard, HugeSize);
+        harness.Move(FarOffHazard, HugeCornerOnHazard, HugeSize);
         harness.Step();
 
         Assert.AreEqual(80, health.GetReadonly(MoverEntityId).CurrentHealth);
@@ -492,11 +520,11 @@ public sealed class TerrainContactSystemTests
         Assert.HasCount(2, applications);
     }
 
-    /// <summary>Contact damage carries its terrain's tags, so a resistance conditioned on one of them reduces it and an unrelated one doesn't.</summary>
+    /// <summary>Contact damage is typed by its portion, so a resistance conditioned on that type reduces it and one conditioned on another doesn't.</summary>
     [TestMethod]
     [DataRow(true, 95)]
     [DataRow(false, 90)]
-    public void ContactDamageTags_LetAConditionedResistanceReduceIt(bool damageIsFire, int expectedHealth)
+    public void ContactDamagePortionType_LetsAResistanceToItReduceIt(bool damageIsFire, int expectedHealth)
     {
         var terrain = new TerrainRegistry();
         var health = CreateHealthPool();
@@ -506,7 +534,7 @@ public sealed class TerrainContactSystemTests
         health.Add(MoverEntityId, new SimpleHealthComponent(currentHealth: 100, baseMaximumHealth: 100));
         statModifiers.Add(MoverEntityId, new StatModifierComponent(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, canModify: true, magnitude: -0.5f, FrameDeadline.Never, ActionSource.Admin, GameTags.DamageFire));
         mapQuery.SetTerrain(OnHazard, terrain.Register(new TerrainDefinition("test:hazard", "Test hazard", "", ".", default,
-            Contact: new TerrainContact([Damage(10)], Tags: damageIsFire ? [GameTags.DamageFire] : [GameTags.DamagePoison]))));
+            Contact: new TerrainContact([new Effect([new DirectDamage(damageIsFire ? GameTags.DamageFire : GameTags.DamagePoison, 10, 10)])]))));
         var transforms = CreateTransformPool();
         var harness = new Harness(
             TestSystems.TerrainContactSystem(terrain, CreateExposurePool(), health, new EventBus(), mapQuery, new TestPlayerQuery(MoverEntityId), movedEntities, new MathUtility(), new SimulationClock(), statModifiers: statModifiers, transforms: transforms),
@@ -581,6 +609,65 @@ public sealed class TerrainContactSystemTests
 
         fixture.Harness.StepThrough(fixture.Harness.Frame + 2 * TickIntervalFrames);
         Assert.AreEqual(70, fixture.Health.GetReadonly(MoverEntityId).CurrentHealth);
+    }
+
+    private static List<Vector3Int> StandHuge(ChangeFixture fixture, Vector3Int origin)
+    {
+        fixture.Components.Merge(MoverEntityId, new TransformComponent(origin, HugeSize));
+        var footprint = new List<Vector3Int>();
+        for (var deltaY = 0; deltaY < HugeSize.Y; deltaY++)
+        {
+            for (var deltaX = 0; deltaX < HugeSize.X; deltaX++)
+            {
+                var tile = origin + new Vector3Int(deltaX, deltaY, 0);
+                footprint.Add(tile);
+                fixture.MapQuery.Occupants[(tile.X, tile.Y, tile.Z)] = [MoverEntityId];
+            }
+        }
+
+        return footprint;
+    }
+
+    /// <summary>Terrain laid under a large creature is worth more against it: each tile is a step of its own (Ring of Lava against a boss), while the repeat stays one per terrain.</summary>
+    [TestMethod]
+    public void HazardLaidUnderSeveralTilesOfAFootprintAtOnce_AppliesOncePerTile_AndRepeatsOnce()
+    {
+        var fixture = BuildForChanges();
+        var hazard = fixture.Terrain.Register(HazardTerrain("test:hazard"));
+        var footprint = StandHuge(fixture, HugeCornerOnHazard);
+        fixture.Harness.Step();
+
+        foreach (var tile in footprint.Take(3))
+        {
+            fixture.ChangeTerrain(tile, hazard);
+        }
+
+        Assert.AreEqual(70, fixture.Health.GetReadonly(MoverEntityId).CurrentHealth);
+        Assert.AreEqual(1, fixture.Exposures.CountForEntity(MoverEntityId));
+
+        fixture.Harness.StepThrough(fixture.Harness.Frame + TickIntervalFrames);
+        Assert.AreEqual(60, fixture.Health.GetReadonly(MoverEntityId).CurrentHealth);
+    }
+
+    [TestMethod]
+    public void HazardLaidUnderAFootprintAlreadyOnIt_HitsAgain_AndTakingOneTileAwayHitsNothing()
+    {
+        var fixture = BuildForChanges();
+        var hazard = fixture.Terrain.Register(HazardTerrain("test:hazard"));
+        var footprint = StandHuge(fixture, HugeCornerOnHazard);
+        fixture.ChangeTerrain(footprint[0], hazard);
+        fixture.Harness.Step();
+        Assert.AreEqual(90, fixture.Health.GetReadonly(MoverEntityId).CurrentHealth);
+
+        fixture.ChangeTerrain(footprint[4], hazard);
+        Assert.AreEqual(80, fixture.Health.GetReadonly(MoverEntityId).CurrentHealth);
+
+        fixture.ChangeTerrain(footprint[0], fixture.Plain);
+        Assert.AreEqual(80, fixture.Health.GetReadonly(MoverEntityId).CurrentHealth);
+        Assert.AreEqual(1, fixture.Exposures.CountForEntity(MoverEntityId), "Still on the hazard by another tile.");
+
+        fixture.ChangeTerrain(footprint[4], fixture.Plain);
+        Assert.IsFalse(fixture.Exposures.Has(MoverEntityId));
     }
 
     [TestMethod]
@@ -659,11 +746,11 @@ public sealed class TerrainContactSystemTests
         var components = fixture.Components;
         appliers.Register(new TimerBasedStatusEffectApplier<PoisonTimerComponent>(StatusEffectType.Poison, components.GetPackedPool<PoisonTimerComponent>(), PoisonEffects.MaxStacks, takesDuration: true,
             (entityId, count, source, now, announcesRefusal, immunityAlreadyChecked, durationTicks) => PoisonEffects.ApplyStacks(components, entityId, count, source, durationTicks ?? (ushort)5, now, fixture.EventBus, new TestPlayerQuery(MoverEntityId), announcesRefusal, immunityAlreadyChecked)));
-        StatusEffectImmunityEffects.GrantPermanent(components.GetMultiPool<StatusEffectImmunityComponent>(), MoverEntityId, StatusEffectType.Poison);
+        TestImmunities.GrantPermanent(components, MoverEntityId, BuiltInImmunityIds.Poison);
         fixture.MapQuery.SetTerrain(OnHazard, fixture.Terrain.Register(new TerrainDefinition("test:swamp", "Swamp", "", "~", default,
             Contact: new TerrainContact([new Effect([new StatusEffectGrant(StatusEffectType.Poison, StackCount: 3)])], RepeatEveryFrames: TickIntervalFrames))));
         var blockedEvents = 0;
-        fixture.EventBus.Subscribe<StatusEffectImmunityBlockedEvent>(_ => blockedEvents++);
+        fixture.EventBus.Subscribe<ImmunityBlockedEvent>(_ => blockedEvents++);
 
         fixture.Harness.Move(OffHazard, OnHazard);
         fixture.Harness.Step();

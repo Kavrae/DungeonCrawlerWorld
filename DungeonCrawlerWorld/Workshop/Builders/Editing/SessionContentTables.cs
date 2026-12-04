@@ -24,6 +24,9 @@ public static class SessionContentTables
             (session, id) => session.Catalogs.Auras.TryGetId(id, out var auraId) ? session.Catalogs.Auras.Get(auraId).Name
                 : session.Content.TryLoadAura(id, out var aura) ? aura.Name : null,
             session => Enumerable.Range(0, session.Catalogs.Auras.Count).Select(id => session.Catalogs.Auras.Get((byte)id)).Select(aura => new ContentReferenceChoice(aura.Id, aura.Name))),
+        new(GameContent.ImmunitiesTable, ContentRecordKind.Immunity,
+            (session, id) => session.Catalogs.Immunities.TryGet(id, out var immunity) ? immunity.Name : null,
+            session => Enumerable.Range(0, session.Catalogs.Immunities.Count).Select(id => session.Catalogs.Immunities.Get((byte)id)).Select(immunity => new ContentReferenceChoice(immunity.Id, immunity.Name))),
         new(GameContent.AreasTable, ContentRecordKind.Area,
             (session, id) => session.Catalogs.Areas.Areas.TryGet(id, out var area) ? area.Name : null,
             session => session.Catalogs.Areas.Areas.Definitions.Select(area => new ContentReferenceChoice(area.Id, area.Name))),

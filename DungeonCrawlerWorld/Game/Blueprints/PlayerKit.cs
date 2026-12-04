@@ -1,3 +1,4 @@
+using Game.Tags;
 using Engine.ECS.Systems;
 using Engine.Tiles;
 using Game.Effects;
@@ -58,7 +59,7 @@ public static class PlayerKit
     {
         Build = Build,
         UsesActions = [BuiltInActionIds.Heal, BuiltInActionIds.MagicMissile, BuiltInActionIds.ToxicStrike, BuiltInActionIds.ToxicAura, BuiltInActionIds.Lantern, BuiltInActionIds.Fireball, BuiltInActionIds.LightningBolt, BuiltInActionIds.FireFan, BuiltInActionIds.WallOfFire, BuiltInActionIds.RingOfLava, BuiltInActionIds.BattleFury, BuiltInActionIds.Torch, BuiltInActionIds.Dodge, BuiltInActionIds.PowerAttack, BuiltInActionIds.QuickAttack],
-        UsesItems = [BuiltInItemIds.WandOfFireball, BuiltInItemIds.HealthPotion, BuiltInItemIds.ManaPotion, BuiltInItemIds.HotkeyExpansionPotion, BuiltInItemIds.DamagePotion, BuiltInItemIds.ToxicPotion, BuiltInItemIds.ToxicIdol, BuiltInItemIds.DreadIdol, BuiltInItemIds.ScrollOfHealing, BuiltInItemIds.ScrollOfTorch, BuiltInItemIds.ImmunityTestPotion, BuiltInItemIds.ResistanceTestPotion, BuiltInItemIds.DraughtOfPlenty, BuiltInItemIds.DraughtOfThrift, BuiltInItemIds.DraughtOfVenom, BuiltInItemIds.DraughtOfRadiance],
+        UsesItems = [BuiltInItemIds.WandOfFireball, BuiltInItemIds.HealthPotion, BuiltInItemIds.ManaPotion, BuiltInItemIds.HotkeyExpansionPotion, BuiltInItemIds.DamagePotion, BuiltInItemIds.ToxicPotion, BuiltInItemIds.ToxicIdol, BuiltInItemIds.DreadIdol, BuiltInItemIds.ScrollOfHealing, BuiltInItemIds.ScrollOfTorch, BuiltInItemIds.ImmunityTestPotion, BuiltInItemIds.ResistanceTestPotion, BuiltInItemIds.DraughtOfPlenty, BuiltInItemIds.DraughtOfThrift, BuiltInItemIds.DraughtOfVenom, BuiltInItemIds.DraughtOfRadiance, BuiltInItemIds.DraughtOfDampening],
         Appearance = new() { Name = PlayerName, Description = PlayerDescription, Glyph = "@", GlyphColor = Color.White, SpriteName = "Player" },
     };
 
@@ -100,7 +101,7 @@ public static class PlayerKit
         InventoryActions.AddDivergentItem(componentManager, entityId, adjacentTargetingWand);
 
         var actions = context.Actions;
-        var magicMissileOverride = ActionOverrideEffects.OverrideFlatDamage(actions.Get(BuiltInActionIds.MagicMissile), MagicMissileDamage);
+        var magicMissileOverride = ActionOverrideEffects.OverrideFlatDamage(actions.Get(BuiltInActionIds.MagicMissile), GameTags.DamageEnergy, MagicMissileDamage);
         ActionGrantEffects.Grant(componentManager, actions, entityId, BuiltInActionIds.Heal, overrideDefinition: null);
         ActionGrantEffects.Grant(componentManager, actions, entityId, BuiltInActionIds.MagicMissile, overrideDefinition: magicMissileOverride);
         ActionGrantEffects.Grant(componentManager, actions, entityId, BuiltInActionIds.ToxicStrike, overrideDefinition: null);
@@ -178,6 +179,7 @@ public static class PlayerKit
         InventoryActions.AddItem(componentManager, entityId, BuiltInItemIds.ScrollOfTorch, quantity: 5);
         InventoryActions.AddItem(componentManager, entityId, BuiltInItemIds.ImmunityTestPotion, quantity: 5);
         InventoryActions.AddItem(componentManager, entityId, BuiltInItemIds.ResistanceTestPotion, quantity: 5);
+        InventoryActions.AddItem(componentManager, entityId, BuiltInItemIds.DraughtOfDampening, quantity: 5);
 
         // TEMPORARY test tomes: one of a spell the player already knows (refused, never used up), and two of a spell
         // composed here from Fireball's effects, which the player learns from the first. Remove once tomes drop as loot.

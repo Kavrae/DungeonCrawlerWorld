@@ -1,4 +1,5 @@
 using Engine.ECS.Components.Stores;
+using Game.Modules.Immunity;
 using Engine.Events;
 using Engine.Math;
 using Engine.Tags;
@@ -29,19 +30,21 @@ internal static class TestHealth
         MathUtility? mathUtility = null,
         PackedComponentPool<DeadComponent>? deadEntities = null,
         BodyPartTargetRule? targetRule = null,
-        GameplayTagSet damageTags = default,
+        GameplayTag portionType = default,
         BodyPartTargetMode targetMode = BodyPartTargetMode.SingleTarget,
         FloatingTextFeed? floatingTextFeed = null,
         ResourceLossCategory damageCategory = ResourceLossCategory.Direct,
-        DamageLedger? damageLedger = null) =>
-        HealthDamage.Apply(health, eventBus, entityId, amount, source, playerQuery ?? TestPlayerQuery.NoPlayer, damageType, now,
+        DamageLedger? damageLedger = null,
+        DamageImmunities? immunities = null) =>
+        HealthDamage.Apply(health, eventBus, entityId, [new DamagePortionAmount(portionType, amount)], source, playerQuery ?? TestPlayerQuery.NoPlayer, damageType, now,
             statModifiers ?? EmptyPools.Multi<StatModifierComponent>(),
+            immunities ?? EmptyPools.DamageImmunities(),
             bodyParts ?? EmptyPools.BodyParts(),
             mathUtility,
             deadEntities ?? EmptyPools.Packed<DeadComponent>(),
             damageLedger ?? EmptyPools.DamageLedger(deadEntities),
             floatingTextFeed ?? EmptyPools.FloatingTextFeed(), damageCategory,
-            targetRule, damageTags, targetMode);
+            targetRule, targetMode: targetMode);
 
     public static void Heal(
         PackedComponentPool<SimpleHealthComponent> health,

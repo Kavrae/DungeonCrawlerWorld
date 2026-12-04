@@ -1,11 +1,12 @@
 using Engine.Events;
+using Game.Modules.Immunity;
+using Game.Modules.Immunity.Components;
 using Engine.ECS.Systems;
 using Engine.ECS.Components;
 using Game.Modules.Core.Components;
 using Game.Modules.Paralysis;
 using Game.Modules.Paralysis.Components;
 using Game.Modules.StatusEffects;
-using Game.Modules.StatusEffects.Components;
 using Game.World;
 
 namespace Tests.GameTests.Modules.Paralysis;
@@ -33,7 +34,7 @@ public sealed class ParalysisEffectsTests
     public void Apply_EntityImmuneToParalysis_DoesNotAddAStackOrLockActions()
     {
         var componentManager = CreateComponentManager();
-        componentManager.GetMultiPool<StatusEffectImmunityComponent>().Add(0, new StatusEffectImmunityComponent(StatusEffectType.Paralysis, expiresAtFrame: FrameDeadline.Never));
+        componentManager.GetMultiPool<ImmunityComponent>().Add(0, TestImmunities.Permanent(BuiltInImmunityIds.Electrical));
 
         ParalysisEffects.Apply(componentManager, 0, ActionSource.Admin, now: 0, new EventBus(), TestPlayerQuery.NoPlayer);
 
@@ -46,7 +47,7 @@ public sealed class ParalysisEffectsTests
     public void Apply_EntityImmuneToPoisonOnly_StillGetsParalyzed()
     {
         var componentManager = CreateComponentManager();
-        componentManager.GetMultiPool<StatusEffectImmunityComponent>().Add(0, new StatusEffectImmunityComponent(StatusEffectType.Poison, expiresAtFrame: FrameDeadline.Never));
+        componentManager.GetMultiPool<ImmunityComponent>().Add(0, TestImmunities.Permanent(BuiltInImmunityIds.Poison));
 
         ParalysisEffects.Apply(componentManager, 0, ActionSource.Admin, now: 0, new EventBus(), TestPlayerQuery.NoPlayer);
 

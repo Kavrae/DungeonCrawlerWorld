@@ -6,11 +6,12 @@ using Game.Effects;
 using Game.Effects.Entries;
 using Game.Modules.Actions;
 using Game.Modules.Auras;
+using Game.Modules.Immunity;
 using Game.Modules.Inventory;
 
 namespace Tests.Fixtures;
 
-/// <summary>The built-in actions, items and auras as the game loads them: the master manifest copied into the test output, read once through the built-in modules' codecs.</summary>
+/// <summary>The built-in actions, items, auras and immunities as the game loads them: the master manifest copied into the test output, read once through the built-in modules' codecs.</summary>
 /// <remarks>What a test that once called a definition's own Build() now reads -- so tests run against the shipped content, not a C# copy of it. One instance per Guid for the whole run, as within a session.</remarks>
 internal static class TestContent
 {
@@ -47,6 +48,11 @@ internal static class TestContent
         {
             [GameContent.AurasFileName] = string.Join('\n', [ContentTable.Header(GameContent.AurasTable), .. auras.Select(aura => ContentTable.WriteLine(aura, Types))]) + "\n",
         }));
+
+    /// <summary>The built-in immunities, as a session's catalog holds them.</summary>
+    public static ImmunityCatalog Immunities => LazyImmunities.Value;
+
+    private static readonly Lazy<ImmunityCatalog> LazyImmunities = new(() => new ImmunityCatalog(Master.Value.Immunities.Select(record => record.Value)));
 
     public static AuraDefinition Aura(Guid auraId) =>
         Master.Value.Auras.FirstOrDefault(aura => aura.Id == auraId) ?? throw new InvalidOperationException($"The master manifest has no aura {auraId}.");

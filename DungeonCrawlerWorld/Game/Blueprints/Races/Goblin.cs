@@ -1,3 +1,4 @@
+using Game.Tags;
 using Engine.ECS.Systems;
 using Game.Blueprints.NPCs;
 using Game.Modules.AbilityScores;
@@ -69,8 +70,8 @@ public static class Goblin
     /// <remarks>Each override is made from the session's own definition and shared by every creature of this race (ActionGrant.Derived): an ActionDefinition is never changed in place, only replaced, and building it per creature was most of what a creature allocated.</remarks>
     public static readonly ActionGrant[] ActionGrants =
     [
-        ActionGrant.Derived(BuiltInActionIds.QuickAttack, "Goblin.QuickAttack", static action => ActionOverrideEffects.OverrideFlatDamage(action, QuickAttackDamage)),
-        ActionGrant.Derived(BuiltInActionIds.PowerAttack, "Goblin.PowerAttack", static action => ActionOverrideEffects.OverrideFlatDamage(action, PowerAttackDamage)),
+        ActionGrant.Derived(BuiltInActionIds.QuickAttack, "Goblin.QuickAttack", static action => ActionOverrideEffects.OverrideFlatDamage(action, GameTags.DamagePhysicalBlunt, QuickAttackDamage)),
+        ActionGrant.Derived(BuiltInActionIds.PowerAttack, "Goblin.PowerAttack", static action => ActionOverrideEffects.OverrideFlatDamage(action, GameTags.DamagePhysicalBlunt, PowerAttackDamage)),
         new(BuiltInActionIds.Dodge),
         new(BuiltInActionIds.Heal),
     ];

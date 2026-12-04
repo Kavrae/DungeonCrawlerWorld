@@ -6,6 +6,7 @@ using Engine.Tags;
 using Game.Modules.Burning.Components;
 using Game.Modules.Death.Components;
 using Game.Modules.Health;
+using Game.Modules.Immunity;
 using Game.Modules.Health.Components;
 using Game.Modules.StatModifiers.Components;
 using Game.Modules.StatusEffects;
@@ -26,13 +27,12 @@ namespace Game.Modules.Burning.Systems;
 /// <remarks>
 /// Driven by a keyed timer wheel (MultiTimerWheel) -- several concurrently-burning parts per
 /// entity are possible, told apart by PartId (the component's TimerKey). Only parts due this frame
-/// are touched, on their exact frame at every processing tier.
+/// are touched, on their exact frame at every processing tier. A tick on an entity immune to fire damage
+/// (one that gained the immunity while already burning) lands nothing -- no damage, ledger record, regen lockout
+/// or event, as HealthDamage does for a stopped hit -- and only counts its stack down.
 /// </remarks>
 public sealed class BodyPartBurningSystem : ISystem
 {
-    /// <summary>Passed as StatModifierMath.GetEffectiveValue's activeTags below -- lets a ConditionTag: GameTags.DamageFire-scoped IncomingDamage modifier reduce burning damage specifically, the same as BurningSystem's own entity-scoped tick. Cached once rather than allocated fresh per tick.</summary>
-    private static readonly GameplayTagSet BurningDamageTags = [GameTags.DamageFire];
-
     /// <summary>Every frame; the wheel only touches parts actually due.</summary>
     public byte StripeCount => 1;
 
@@ -40,6 +40,7 @@ public sealed class BodyPartBurningSystem : ISystem
     private readonly EntityBodyParts _bodyParts;
     private readonly PackedComponentPool<SimpleHealthComponent> _health;
     private readonly MultiComponentPool<StatModifierComponent> _statModifiers;
+    private readonly DamageImmunities _immunities;
     private readonly EventBus _eventBus;
     private readonly IPlayerQuery _playerQuery;
     private readonly FloatingTextFeed _floatingTextFeed;
@@ -58,6 +59,7 @@ public sealed class BodyPartBurningSystem : ISystem
         EventBus eventBus,
         IPlayerQuery playerQuery,
         MultiComponentPool<StatModifierComponent> statModifiers,
+        DamageImmunities immunities,
         PackedComponentPool<DeadComponent> deadEntities,
         DamageLedger damageLedger,
         FloatingTextFeed floatingTextFeed)
@@ -66,6 +68,7 @@ public sealed class BodyPartBurningSystem : ISystem
         _bodyParts = bodyParts;
         _health = health;
         _statModifiers = statModifiers;
+        _immunities = immunities;
         _eventBus = eventBus;
         _playerQuery = playerQuery;
         _deadEntities = deadEntities;
@@ -88,9 +91,9 @@ public sealed class BodyPartBurningSystem : ISystem
 
         var source = timer.Source;
 
-        if (_bodyParts.TryGet(entityId, timer.PartId, out _))
+        if (_bodyParts.TryGet(entityId, timer.PartId, out _) && !_immunities.IsImmuneTo(entityId, GameTags.DamageFire))
         {
-            var effectiveAmount = HealthDamage.IncomingDamageOf(_statModifiers, entityId, stackCount, BurningDamageTags);
+            var effectiveAmount = HealthDamage.ReducedByModifiers(_statModifiers, entityId, new DamagePortionAmount(GameTags.DamageFire, stackCount), GameplayTagSet.Empty);
             var wasDead = _deadEntities.Has(entityId);
 
             var healthRemoved = BodyPartDamageEffects.ApplyToPart(_bodyParts, entityId, timer.PartId, _statModifiers, effectiveAmount, now);

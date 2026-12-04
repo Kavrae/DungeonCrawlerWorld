@@ -567,7 +567,7 @@ public sealed class AuraSystem : ISystem
             AnnouncesRefusal = !exposure.Refused,
         };
 
-        var refused = EffectSequence.Apply(definition.Effects, in context) == EffectOutcome.Refused;
+        var refused = EffectSequence.Apply(definition.Effects, in context).WasRefused();
         if (refused == exposure.Refused)
         {
             return;

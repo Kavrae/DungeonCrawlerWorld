@@ -5,6 +5,7 @@ using Game.Areas;
 using Game.Effects;
 using Game.Modules.Actions;
 using Game.Modules.Auras;
+using Game.Modules.Immunity;
 using Game.Modules.Inventory;
 
 namespace Game.Content;
@@ -33,6 +34,7 @@ public sealed class GameContent
     public const string ActionsTable = "Actions";
     public const string ItemsTable = "Items";
     public const string AurasTable = "Auras";
+    public const string ImmunitiesTable = "Immunities";
 
     public const string AreasTable = "Areas";
     public const string AreaPalettesTable = "AreaPalettes";
@@ -42,6 +44,7 @@ public sealed class GameContent
     public const string ActionsFileName = "Actions.jsonl";
     public const string ItemsFileName = "Items.jsonl";
     public const string AurasFileName = "Auras.jsonl";
+    public const string ImmunitiesFileName = "Immunities.jsonl";
     public const string AreaPalettesFileName = "AreaPalettes.jsonl";
     public const string AreaPlacementsFileName = "AreaPlacements.jsonl";
     public const string RedirectsFileName = "Redirects.jsonl";
@@ -75,6 +78,7 @@ public sealed class GameContent
     private bool _hasStoppingFailure;
 
     private LayeredRecords<AreaDefinition>? _areas;
+    private LayeredRecords<ImmunityDefinition>? _immunities;
     private LayeredRecords<AreaPalette>? _areaPalettes;
     private LayeredRecords<AreaPlacement>? _areaPlacements;
     private LayeredRecords<ContentRedirect>? _redirects;
@@ -98,7 +102,7 @@ public sealed class GameContent
     public static ContentLayers MasterOnly(string directory) => new([MasterLayer(directory)]);
 
     /// <summary>Every table, in the order the game reads them.</summary>
-    public static IReadOnlyList<string> TableNames { get; } = [AurasTable, ActionsTable, ItemsTable, AreaPalettesTable, AreaPlacementsTable, AreasTable, RedirectsTable];
+    public static IReadOnlyList<string> TableNames { get; } = [AurasTable, ImmunitiesTable, ActionsTable, ItemsTable, AreaPalettesTable, AreaPlacementsTable, AreasTable, RedirectsTable];
 
     /// <summary>The layers this content is read across, lowest first.</summary>
     public ContentLayers Layers => _layers;
@@ -120,6 +124,12 @@ public sealed class GameContent
 
     /// <summary>Every enabled area, one per file of the Areas folder (in file name order within a layer), with where it was read from.</summary>
     public IReadOnlyList<LocatedRecord<AreaDefinition>> Areas => Located(_areas ??= ReadAreas());
+
+    /// <summary>Every enabled immunity, in order, with where it was read from: read whole the first time it is asked for, the table being small and every build needing all of it.</summary>
+    public IReadOnlyList<LocatedRecord<ImmunityDefinition>> Immunities => Located(_immunities ??= ReadTable<ImmunityDefinition>(ImmunitiesFileName, ImmunitiesTable));
+
+    /// <summary>Each disabled immunity that names a replacement, from its Guid to the replacement's.</summary>
+    public IReadOnlyDictionary<Guid, Guid> ImmunityRedirects => (_immunities ??= ReadTable<ImmunityDefinition>(ImmunitiesFileName, ImmunitiesTable)).Redirects;
 
     /// <summary>Every enabled area palette, in order, with where it was read from.</summary>
     public IReadOnlyList<LocatedRecord<AreaPalette>> AreaPalettes => Located(_areaPalettes ??= ReadTable<AreaPalette>(AreaPalettesFileName, AreaPalettesTable));
@@ -184,6 +194,7 @@ public sealed class GameContent
     {
         var content = new GameContent(layers, types, throwsOnFailure: false);
         _ = content.Auras;
+        _ = content.Immunities;
         _ = content.Actions;
         _ = content.Items;
         _ = content.AreaPalettes;
@@ -301,6 +312,7 @@ public sealed class GameContent
         ActionsTable => ActionsFileName,
         ItemsTable => ItemsFileName,
         AurasTable => AurasFileName,
+        ImmunitiesTable => ImmunitiesFileName,
         AreaPalettesTable => AreaPalettesFileName,
         AreaPlacementsTable => AreaPlacementsFileName,
         RedirectsTable => RedirectsFileName,
@@ -313,6 +325,7 @@ public sealed class GameContent
         ActionsTable => file == ActionsFileName,
         ItemsTable => file == ItemsFileName,
         AurasTable => file == AurasFileName,
+        ImmunitiesTable => file == ImmunitiesFileName,
         AreaPalettesTable => file == AreaPalettesFileName,
         AreaPlacementsTable => file == AreaPlacementsFileName,
         RedirectsTable => file == RedirectsFileName,

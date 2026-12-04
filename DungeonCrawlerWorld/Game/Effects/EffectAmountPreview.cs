@@ -21,7 +21,8 @@ public enum EffectAmount : byte
 }
 
 /// <summary>A value as it would be when used, its base, and every step between them, in order.</summary>
-public sealed record PreviewedValue(float Base, float Value, IReadOnlyList<ValueContribution> Contributions)
+/// <param name="Portion">Which portion of a hit the value is (DirectDamage.Portions), by index; 0 for an amount that isn't split.</param>
+public sealed record PreviewedValue(float Base, float Value, IReadOnlyList<ValueContribution> Contributions, int Portion = 0)
 {
     /// <summary>Whether anything changed the value from its base.</summary>
     public bool IsModified => Value != Base;
@@ -39,6 +40,7 @@ public sealed class EffectAmountPreview
     private List<ValueContribution>? _contributions;
     private EffectAmount _amount;
     private float _base;
+    private int _portion;
 
     /// <summary>Every amount worked out, in the order the entry worked them out.</summary>
     public IReadOnlyList<(EffectAmount Amount, PreviewedValue Value)> Values => _values;
@@ -47,10 +49,12 @@ public sealed class EffectAmountPreview
     internal List<ValueContribution>? Contributions => _contributions;
 
     /// <summary>Starts amount from baseValue, recording magnitude as a strength when it isn't 1.</summary>
-    public void Begin(EffectAmount amount, float baseValue, float magnitude = 1f)
+    /// <param name="portion">Which portion of a hit the amount belongs to, by index: each damage type's share is worked out on its own.</param>
+    public void Begin(EffectAmount amount, float baseValue, float magnitude = 1f, int portion = 0)
     {
         _amount = amount;
         _base = baseValue;
+        _portion = portion;
         _contributions = [];
         if (magnitude != 1f)
         {
@@ -78,16 +82,17 @@ public sealed class EffectAmountPreview
     /// <summary>Ends the amount Begin started at value, and returns value.</summary>
     public float End(float value)
     {
-        _values.Add((_amount, new PreviewedValue(_base, value, _contributions ?? [])));
+        _values.Add((_amount, new PreviewedValue(_base, value, _contributions ?? [], _portion)));
         _contributions = null;
         return value;
     }
 
-    public bool TryGet(EffectAmount amount, [MaybeNullWhen(false)] out PreviewedValue value)
+    /// <summary>amount of the given portion (the first, or the only one, by default).</summary>
+    public bool TryGet(EffectAmount amount, [MaybeNullWhen(false)] out PreviewedValue value, int portion = 0)
     {
         foreach (var (recordedAmount, recordedValue) in _values)
         {
-            if (recordedAmount == amount)
+            if (recordedAmount == amount && recordedValue.Portion == portion)
             {
                 value = recordedValue;
                 return true;
@@ -98,6 +103,20 @@ public sealed class EffectAmountPreview
         return false;
     }
 
-    /// <summary>amount as used, or fallback when this entry carries no such amount.</summary>
-    public float ValueOr(EffectAmount amount, float fallback) => TryGet(amount, out var value) ? value.Value : fallback;
+    /// <summary>amount as used, every portion of it together, or fallback when this entry carries no such amount.</summary>
+    public float ValueOr(EffectAmount amount, float fallback)
+    {
+        var found = false;
+        var total = 0f;
+        foreach (var (recordedAmount, recordedValue) in _values)
+        {
+            if (recordedAmount == amount)
+            {
+                found = true;
+                total += recordedValue.Value;
+            }
+        }
+
+        return found ? total : fallback;
+    }
 }

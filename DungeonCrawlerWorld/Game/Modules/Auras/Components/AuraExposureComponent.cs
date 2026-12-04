@@ -19,7 +19,7 @@ public partial struct AuraExposureComponent(byte auraId)
     [PropertyMeaning(GamePropertyMeanings.AuraId)]
     public byte AuraId { get; set; } = auraId;
 
-    /// <summary>Whether the aura's latest tick landed nothing because the entity refused it (an immunity). While set, the refusal is not reported again.</summary>
+    /// <summary>Whether the entity refused any of the aura's latest tick (an immunity), whatever else in it landed. While set, the refusal is not reported again.</summary>
     public bool Refused { get; set; }
 
     /// <summary>The strongest value a pulse source of the aura gave the entity while its record is live (PulseExpiresAtFrame); the tick takes it or the field's value, whichever is stronger.</summary>

@@ -2,6 +2,7 @@ using Engine.ECS.Components;
 using Engine.ECS.Systems;
 using Engine.Events;
 using Engine.Utilities;
+using Game.Modules.Immunity;
 using Game.Modules.Core.Components;
 using Game.Modules.Paralysis.Components;
 using Game.Modules.StatusEffects;
@@ -30,7 +31,7 @@ public static class ParalysisEffects
     public const string Glyph = "⚡";
 
     /// <summary>
-    /// No-ops entirely if entityId is currently immune to Paralysis (StatusEffectImmunity).
+    /// No-ops entirely if entityId is currently immune to Paralysis (Immunities).
     /// Otherwise not a stacking effect -- reapplying while already active pushes the expiry out to
     /// the later of what it already was and DurationFrames from now (never additive, same rule
     /// TimedStatusEffectStacks uses for Poison's duration).
@@ -41,7 +42,7 @@ public static class ParalysisEffects
     /// <returns>Whether it was applied.</returns>
     public static bool Apply(ComponentManager componentManager, int entityId, ActionSource source, long now, EventBus eventBus, IPlayerQuery playerQuery, bool announcesRefusal = true, bool immunityAlreadyChecked = false)
     {
-        if (!immunityAlreadyChecked && StatusEffectImmunity.IsImmune(componentManager, entityId, StatusEffectType.Paralysis, source, eventBus, playerQuery, announcesRefusal))
+        if (!immunityAlreadyChecked && Immunities.IsImmuneToStatus(componentManager, entityId, StatusEffectType.Paralysis, source, eventBus, playerQuery, announcesRefusal))
         {
             return false;
         }

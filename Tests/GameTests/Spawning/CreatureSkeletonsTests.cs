@@ -8,6 +8,7 @@ using Game.Blueprints.Races;
 using Game.Bootstrap;
 using Game.Spawning;
 using Game.Floors;
+using Game.Modules.Actions;
 using Game.Modules.Core.Components;
 using Game.Views;
 using Game.World;
@@ -358,6 +359,22 @@ public sealed class CreatureSkeletonsTests
         session.Ecs.SystemManager.Register(new ProbeSystem(() => actionLocks.Has(goblinId)));
 
         Assert.ThrowsExactly<InvalidOperationException>(() => RunFrames(session, 1));
+    }
+
+    [TestMethod]
+    public void TargetingDuringAFrame_NeitherMarksNorMeetsAnUnbuiltSkeleton()
+    {
+        var session = BuildSession();
+        var goblinId = FirstSkeletonOf(session, Goblin.Id);
+        var goblinTile = session.Ecs.ComponentManager.GetDirectPool<TransformComponent>().GetReadonly(goblinId).Position;
+        var targeting = session.Result.Views.TargetingView;
+        MarkingPriority? priority = MarkingPriority.Blocking;
+        session.Ecs.SystemManager.Register(new ProbeSystem(() => priority = targeting.MarkingPriorityAt(goblinTile)));
+
+        RunFrames(session, 1);
+
+        Assert.IsNull(priority);
+        Assert.IsTrue(session.Skeletons.IsSkeleton(goblinId));
     }
 
     [TestMethod]

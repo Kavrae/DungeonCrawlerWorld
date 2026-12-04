@@ -9,6 +9,7 @@ using Game.Modules.Inventory;
 using Game.Modules.Lootboxes;
 using Game.Modules.Auras;
 using Game.Modules.StatusEffects;
+using Game.Modules.Immunity;
 using Game.Terrain;
 
 namespace Game.Bootstrap;
@@ -31,6 +32,9 @@ public sealed class GameCatalogs(GameModuleContext context)
 
     /// <summary>Every aura definition: its name and the colour it glows.</summary>
     public AuraCatalog Auras { get; } = context.Auras;
+
+    /// <summary>Every immunity: its name and what it stops.</summary>
+    public ImmunityCatalog Immunities { get; } = context.Immunities;
 
     /// <summary>Every gameplay tag this session's modules declared, and each one's display name.</summary>
     public GameplayTagRegistry GameplayTags { get; } = context.GameplayTags;

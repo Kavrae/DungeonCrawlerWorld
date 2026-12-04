@@ -19,7 +19,7 @@ public sealed class TomesTests
 
     private static ActionDefinition Spell(Guid id) => new(
         id, "Ember Lance", null, "e", Color.OrangeRed, Tags: [GameTags.DamageFire],
-        Effects: [new Effect([new DirectDamage(17, 23)])],
+        Effects: [new Effect([new DirectDamage(GameTags.DamagePhysical, 17, 23)])],
         Activator: new SpellActivator(new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 6), new ActionTiming(ActionTimingCategory.Immediate)),
         Description: "A spear of flame.",
         Summary: "Fire damage to one target.");

@@ -78,4 +78,15 @@ public sealed class GameContentLayersTests
         var savedId = GameContent.Open(Over(save), Types).Actions[0].Id;
         Assert.AreEqual("Saved Action", build.Context.Actions.Get(savedId).Name);
     }
+
+    [TestMethod]
+    public void EveryTableButAreas_IsReadFromTheOneFileItNames()
+    {
+        foreach (var tableName in GameContent.TableNames.Where(name => name != GameContent.AreasTable))
+        {
+            var fileName = GameContent.FileNameOf(tableName);
+
+            Assert.IsTrue(GameContent.IsFileOf(tableName, fileName), tableName);
+        }
+    }
 }

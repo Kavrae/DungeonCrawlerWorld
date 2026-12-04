@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Entities;
+using Engine.ECS.Systems;
 using Engine.Math;
 using Engine.Tiles;
 using Game.Modules.AbilityScores;
@@ -19,8 +20,9 @@ namespace Game.Modules.Actions;
 /// Select builds a selection when an activation is confirmed: the effective range and area (a
 /// spell's scaled by the caster's Intelligence, SpellScalingEffects), and in Target mode the entity
 /// marked on the aimed tile -- a Blocking one, else a Tiny one (picked by a roll seeded from the tile
-/// and frame, so the same input picks the same one), else a Phasing one. Dead entities are never
-/// marked. With nothing to mark, a Target selection resolves as Ground.
+/// and frame, so the same input picks the same one), else a Phasing one. Dead entities, and ones
+/// that aren't simulated, are never marked or met by a path. With nothing to mark, a Target
+/// selection resolves as Ground.
 /// </para>
 /// <para>
 /// Resolve lands it: on the marked entity's current tile (the footprint tile that was aimed at), or
@@ -37,7 +39,8 @@ public sealed class TargetResolution(
     EntityKeys entityKeys,
     PackedComponentPool<DeadComponent> deadEntities,
     MultiComponentPool<NonBlockingComponent> nonBlocking,
-    PackedComponentPool<AbilityScoresComponent> abilityScores) : IPathOccupants
+    PackedComponentPool<AbilityScoresComponent> abilityScores,
+    SimulationScope simulation) : IPathOccupants
 {
     private const int MarkingCandidateBufferLength = 16;
 
@@ -151,12 +154,16 @@ public sealed class TargetResolution(
     }
 
     /// <inheritdoc cref="IPathOccupants.EntityMetAt"/>
-    /// <remarks>A living Blocking entity other than the caster whose path is being traced. Tiny and Phasing entities are too hard to hit with a projectile: an area is how to reach them.</remarks>
+    /// <remarks>A living, simulated Blocking entity other than the caster whose path is being traced. Tiny and Phasing entities are too hard to hit with a projectile: an area is how to reach them.</remarks>
     int IPathOccupants.EntityMetAt(Vector3Int tile)
     {
         var entityId = map.GetEntityIdAt(tile);
-        return entityId == -1 || entityId == _pathCasterEntityId || deadEntities.Has(entityId) ? -1 : entityId;
+        return entityId == -1 || entityId == _pathCasterEntityId || !IsLivingAndSimulated(entityId) ? -1 : entityId;
     }
+
+    /// <summary>Whether entityId can be marked or met by a path: alive, and simulated, since no activation reaches across the simulated/frozen seam (ActivationEffectResolver).</summary>
+    /// <remarks>Simulation is asked first: a frozen creature may be an unbuilt skeleton, whose pools the simulation never reads.</remarks>
+    private bool IsLivingAndSimulated(int entityId) => simulation.IsSimulated(entityId) && !deadEntities.Has(entityId);
 
     /// <summary>
     /// Fills aimableTiles with every tile spec can be aimed at from a caster whose footprint is at origin, whatever the aim --
@@ -199,7 +206,7 @@ public sealed class TargetResolution(
     public MarkingPriority? MarkingPriorityAt(Vector3Int tile)
     {
         var blockingEntityId = map.GetEntityIdAt(tile);
-        if (blockingEntityId != -1 && !deadEntities.Has(blockingEntityId))
+        if (blockingEntityId != -1 && IsLivingAndSimulated(blockingEntityId))
         {
             return MarkingPriority.Blocking;
         }
@@ -207,7 +214,7 @@ public sealed class TargetResolution(
         var kinds = NonBlockingKind.None;
         foreach (var occupantId in map.GetOccupantEntityIdSpanAt(tile))
         {
-            if (!deadEntities.Has(occupantId))
+            if (IsLivingAndSimulated(occupantId))
             {
                 kinds |= NonBlockingQueries.CombinedKind(nonBlocking, occupantId);
             }
@@ -225,7 +232,7 @@ public sealed class TargetResolution(
     public int? PickMarked(Vector3Int tile, long now)
     {
         var blockingEntityId = map.GetEntityIdAt(tile);
-        if (blockingEntityId != -1 && !deadEntities.Has(blockingEntityId))
+        if (blockingEntityId != -1 && IsLivingAndSimulated(blockingEntityId))
         {
             return blockingEntityId;
         }
@@ -238,7 +245,7 @@ public sealed class TargetResolution(
             var candidateCount = 0;
             foreach (var occupantId in occupantIds)
             {
-                if (candidateCount < candidateBuffer.Length && !deadEntities.Has(occupantId) && (NonBlockingQueries.CombinedKind(nonBlocking, occupantId) & kind) != 0)
+                if (candidateCount < candidateBuffer.Length && IsLivingAndSimulated(occupantId) && (NonBlockingQueries.CombinedKind(nonBlocking, occupantId) & kind) != 0)
                 {
                     candidateBuffer[candidateCount++] = occupantId;
                 }

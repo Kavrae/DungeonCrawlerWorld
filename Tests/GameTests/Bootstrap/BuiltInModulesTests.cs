@@ -115,7 +115,7 @@ public sealed class BuiltInModulesTests
             "ActionActivationSystem",
             "ToggleUpkeepSystem",
             "DisabledActivationSystem",
-            "StatusEffectImmunityExpirySystem",
+            "ImmunityExpirySystem",
             "StatModifierExpirySystem",
             "BodyPartEffectsSystem",
             "BurningSystem",

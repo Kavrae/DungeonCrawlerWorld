@@ -197,7 +197,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
     /// <param name="auraPreviews">An aura's effects at a strength (Game.Views.ActivationPreviews.PreviewAura); null shows them per point of strength, as content gives them.</param>
     /// <remarks>An activation that places its auras draws their reach in its Activation schematic (AurasPlacedBy), so their sections show no reach of their own; a toggle's, or one with no activator, does.</remarks>
     public void BuildEffectsSection(Window host, ActivatableDefinition definition, DetailsMode mode, float width, Func<ItemComparisonStat, LineStyle> lineStyle, ActivatablePreview? preview = null, AuraEffectPreviews? auraPreviews = null) =>
-        BuildEffectsSection(host, definition.Effects, definition.Toggle is null ? "Effects" : ToggleEffectsHeading, mode, width, lineStyle, preview?.Entries, auraPreviews, showsAuraSections: true, showsAuraReach: !PlacesAurasInActivation(definition), tags: definition.Tags);
+        BuildEffectsSection(host, definition.Effects, definition.Toggle is null ? "Effects" : ToggleEffectsHeading, mode, width, lineStyle, preview?.Entries, auraPreviews, showsAuraSections: true, showsAuraReach: !PlacesAurasInActivation(definition));
 
     /// <summary>Whether definition's Activation schematic draws the auras it grants where they land: it is used, not held, and has an activator to draw.</summary>
     private static bool PlacesAurasInActivation(ActivatableDefinition definition) => definition.Toggle is null && definition.ActivatorOrNone is not null;
@@ -234,7 +234,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
     /// <summary>heading, then one line per entry of effects -- with showsAuraSections, each aura grant followed by its aura's section -- or "None".</summary>
     /// <param name="previews">Each entry's amounts as used; null shows the entries' own.</param>
     /// <param name="showsAuraReach">Whether each aura section draws its own reach; false when the Activation schematic draws it where it lands.</param>
-    public void BuildEffectsSection(Window host, IReadOnlyList<Effect> effects, string heading, DetailsMode mode, float width, Func<ItemComparisonStat, LineStyle> lineStyle, IReadOnlyDictionary<IEffectEntry, EffectAmountPreview>? previews = null, AuraEffectPreviews? auraPreviews = null, bool showsAuraSections = false, bool showsAuraReach = true, GameplayTagSet tags = default)
+    public void BuildEffectsSection(Window host, IReadOnlyList<Effect> effects, string heading, DetailsMode mode, float width, Func<ItemComparisonStat, LineStyle> lineStyle, IReadOnlyDictionary<IEffectEntry, EffectAmountPreview>? previews = null, AuraEffectPreviews? auraPreviews = null, bool showsAuraSections = false, bool showsAuraReach = true)
     {
         BuildDivider(host, width, heading, 0.125f);
 
@@ -243,7 +243,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         {
             foreach (var entry in effect.Entries)
             {
-                foreach (var stat in ItemComparisonStatExtraction.ExtractEntryStats(entry, names, mode, previews, tags))
+                foreach (var stat in ItemComparisonStatExtraction.ExtractEntryStats(entry, names, mode, previews))
                 {
                     BuildStatRow(host, width, stat, lineStyle(stat));
                     anyLine = true;
@@ -326,7 +326,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         var shownEffects = showsToppedUpStatuses
             ? aura.Effects
             : aura.Effects.Select(static effect => new Effect(effect.Entries.Where(static entry => entry is not StatusEffectGrant { Mode: StatusEffectGrantMode.TopUpTo }).ToArray())).ToArray();
-        foreach (var stat in ItemComparisonStatExtraction.ExtractEffectStats(shownEffects, names, mode, previews, aura.Tags))
+        foreach (var stat in ItemComparisonStatExtraction.ExtractEffectStats(shownEffects, names, mode, previews))
         {
             var isQualifier = stat.Key.EndsWith($":{EffectFormatting.LockedDuration}", StringComparison.Ordinal);
             var shown = stat with { DisplayText = isQualifier ? stat.DisplayText : new FormattedTextBuilder().Append(stat.DisplayText).Append(suffix).Build(), ChangeText = null };

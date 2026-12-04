@@ -69,7 +69,7 @@ public sealed class CrossTableDisableTests
     private static (ContentRecordDocument<ActionDefinition> Bolt, ContentRecordDocument<ItemDefinition> Scroll) PublishBoltAndScroll(ContentEditing editing, ContentEditingTable<ActionDefinition> actions, ContentEditingTable<ItemDefinition> items)
     {
         var boltId = Guid.NewGuid();
-        var bolt = actions.CreateNew($"{{\"id\":\"{ContentGuid.Format(boltId)}\",\"n\":\"Test Bolt\",\"g\":\"b\",\"fx\":[{{\"e\":[{{\"$\":\"DirectDamage\",\"mn\":3,\"mx\":3}}]}}],\"ac\":{{\"$\":\"Spell\",\"tg\":{{\"sh\":\"SingleTarget\",\"r\":5}},\"tm\":{{}}}}}}", "New Test Bolt")!;
+        var bolt = actions.CreateNew($"{{\"id\":\"{ContentGuid.Format(boltId)}\",\"n\":\"Test Bolt\",\"g\":\"b\",\"fx\":[{{\"e\":[{{\"$\":\"DirectDamage\",\"p\":[{{\"ty\":\"Damage.Physical\",\"mn\":3,\"mx\":3}}]}}]}}],\"ac\":{{\"$\":\"Spell\",\"tg\":{{\"sh\":\"SingleTarget\",\"r\":5}},\"tm\":{{}}}}}}", "New Test Bolt")!;
         var scroll = items.CreateNew($"{{\"id\":\"{ContentGuid.Format(Guid.NewGuid())}\",\"n\":\"Scroll of Test Bolt\",\"g\":\"s\",\"ac\":{{\"$\":\"Scroll\",\"sp\":\"{ContentGuid.Format(boltId)}\"}}}}", "New Scroll of Test Bolt")!;
         StringAssert.StartsWith(editing.PublishAll(), "Saved 2 to master");
         return (bolt, scroll);

@@ -62,10 +62,10 @@ public static class ItemComparisonStatExtraction
     public static IReadOnlyList<ItemComparisonStat> ExtractCostStats(ActivatableDefinition definition, EffectTextNames names, ActivatablePreview? preview = null)
     {
         var stats = new List<ItemComparisonStat>();
-        AddCostStats(stats, definition.ActivationEffects, UseCostKeyPoint, names, preview, definition.Tags);
+        AddCostStats(stats, definition.ActivationEffects, UseCostKeyPoint, names, preview);
         if (definition.Toggle?.Periodic is { } periodic)
         {
-            AddCostStats(stats, periodic.Effects, UpkeepCostKeyPoint, names, preview, definition.Tags);
+            AddCostStats(stats, periodic.Effects, UpkeepCostKeyPoint, names, preview);
         }
 
         return stats;
@@ -77,13 +77,13 @@ public static class ItemComparisonStatExtraction
     /// <summary>Whether a cost stat (ExtractCostStats) is what a toggle takes while on, not what using it takes.</summary>
     public static bool IsUpkeep(ItemComparisonStat costStat) => costStat.Key.StartsWith($"cost:{UpkeepCostKeyPoint}:", StringComparison.Ordinal);
 
-    private static void AddCostStats(List<ItemComparisonStat> stats, IReadOnlyList<Effect> effects, string keyPoint, EffectTextNames names, ActivatablePreview? preview, GameplayTagSet tags)
+    private static void AddCostStats(List<ItemComparisonStat> stats, IReadOnlyList<Effect> effects, string keyPoint, EffectTextNames names, ActivatablePreview? preview)
     {
         foreach (var effect in effects)
         {
             foreach (var entry in effect.Entries)
             {
-                var text = EffectFormatting.FormatEntry(entry, new EffectTextContext(names, DetailsMode.Simple, preview?.Entries, tags));
+                var text = EffectFormatting.FormatEntry(entry, new EffectTextContext(names, DetailsMode.Simple, preview?.Entries));
                 if (entry is IResourceDrain drain)
                 {
                     var amount = preview?.Of(entry)?.ValueOr(EffectAmount.ResourceDrained, drain.Amount) ?? drain.Amount;
@@ -98,10 +98,10 @@ public static class ItemComparisonStatExtraction
 
     /// <summary>Just the Effects-section half -- ItemDetailsWindow.BuildEffectsSection's own line source, since Effects and Activation render as separate sections with their own headers.</summary>
     public static IReadOnlyList<ItemComparisonStat> ExtractEffectStats(ActivatableDefinition definition, EffectTextNames names, DetailsMode mode, ActivatablePreview? preview = null) =>
-        ExtractEffectStats(definition.Effects, names, mode, preview?.Entries, definition.Tags);
+        ExtractEffectStats(definition.Effects, names, mode, preview?.Entries);
 
     /// <summary>One or more lines per entry of effects -- what an action or item holds, or an aura applies -- each with its amounts as previews holds them, when it does.</summary>
-    public static IReadOnlyList<ItemComparisonStat> ExtractEffectStats(IReadOnlyList<Effect> effects, EffectTextNames names, DetailsMode mode, IReadOnlyDictionary<IEffectEntry, EffectAmountPreview>? previews = null, GameplayTagSet tags = default)
+    public static IReadOnlyList<ItemComparisonStat> ExtractEffectStats(IReadOnlyList<Effect> effects, EffectTextNames names, DetailsMode mode, IReadOnlyDictionary<IEffectEntry, EffectAmountPreview>? previews = null)
     {
         var stats = new List<ItemComparisonStat>();
 
@@ -109,7 +109,7 @@ public static class ItemComparisonStatExtraction
         {
             foreach (var entry in effect.Entries)
             {
-                AddEffectStats(stats, entry, names, mode, previews, tags);
+                AddEffectStats(stats, entry, names, mode, previews);
             }
         }
 
@@ -117,27 +117,27 @@ public static class ItemComparisonStatExtraction
     }
 
     /// <summary>One entry's lines, as ExtractEffectStats gives them for each entry in turn.</summary>
-    public static IReadOnlyList<ItemComparisonStat> ExtractEntryStats(IEffectEntry entry, EffectTextNames names, DetailsMode mode, IReadOnlyDictionary<IEffectEntry, EffectAmountPreview>? previews = null, GameplayTagSet tags = default)
+    public static IReadOnlyList<ItemComparisonStat> ExtractEntryStats(IEffectEntry entry, EffectTextNames names, DetailsMode mode, IReadOnlyDictionary<IEffectEntry, EffectAmountPreview>? previews = null)
     {
         var stats = new List<ItemComparisonStat>();
-        AddEffectStats(stats, entry, names, mode, previews, tags);
+        AddEffectStats(stats, entry, names, mode, previews);
         return stats;
     }
 
     /// <summary>One line per entry, its breakdown in the tooltip when its amounts changed, then, in advanced mode, the change after it and the entry's qualifier lines ("Locked Duration"), keyed under it.</summary>
-    private static void AddEffectStats(List<ItemComparisonStat> stats, IEffectEntry entry, EffectTextNames names, DetailsMode mode, IReadOnlyDictionary<IEffectEntry, EffectAmountPreview>? previews, GameplayTagSet tags)
+    private static void AddEffectStats(List<ItemComparisonStat> stats, IEffectEntry entry, EffectTextNames names, DetailsMode mode, IReadOnlyDictionary<IEffectEntry, EffectAmountPreview>? previews)
     {
-        var stat = ExtractEffectStat(entry, new EffectTextContext(names, mode, previews, tags));
+        if (entry is DirectDamage damage)
+        {
+            AddDamageStats(stats, damage, new EffectTextContext(names, mode, previews));
+            return;
+        }
+
+        var stat = ExtractEffectStat(entry, new EffectTextContext(names, mode, previews)) with { TooltipText = DescriptionOf(entry, names) };
 
         if (previews?.GetValueOrDefault(entry) is { } amounts)
         {
-            var shown = ShownValuesOf(entry, amounts, names);
-            if (PreviewedValueText.Change(shown) is var (changeText, isBuff))
-            {
-                stat = mode == DetailsMode.Advanced
-                    ? stat with { ChangeText = changeText, ChangeIsBuff = isBuff, TooltipText = PreviewedValueText.Tooltip(shown, names) }
-                    : stat with { TooltipText = PreviewedValueText.Tooltip(shown, names) };
-            }
+            stat = WithChange(stat, ShownValuesOf(entry, amounts, names), mode, names);
         }
 
         stats.Add(stat);
@@ -150,6 +150,58 @@ public static class ItemComparisonStatExtraction
         {
             stats.Add(new ItemComparisonStat($"{stat.Key}:{text}", text, null, HigherIsBetter: true, tooltip));
         }
+    }
+
+    /// <summary>The key of a hit's line for one damage type: "effect:damage:Damage.Fire".</summary>
+    public static string DamageTypeKeyOf(GameplayTag damageType) => $"effect:damage:{damageType.Name}";
+
+    /// <summary>A hit's lines, one per damage type (DirectDamage.Portions), each with its own amounts as used and its own breakdown and change, compared only with the same type's (DamageTypeKeyOf). There is no total line.</summary>
+    private static void AddDamageStats(List<ItemComparisonStat> stats, DirectDamage damage, in EffectTextContext context)
+    {
+        var amounts = context.Previews?.GetValueOrDefault(damage);
+        for (var index = 0; index < damage.Portions.Count; index++)
+        {
+            var portion = damage.Portions[index];
+            var minimum = PortionValue(amounts, EffectAmount.DamageMinimum, portion.MinFlatDamage, index);
+            var maximum = PortionValue(amounts, EffectAmount.DamageMaximum, portion.MaxFlatDamage, index);
+            var stat = new ItemComparisonStat(DamageTypeKeyOf(portion.Type), EffectFormatting.FormatDamagePortion(damage, index, context), (minimum.Value + maximum.Value) / 2.0, HigherIsBetter: true);
+            if (amounts is not null)
+            {
+                var shown = new List<ShownValue>(3);
+                foreach (var (amount, value) in amounts.Values)
+                {
+                    if (value.Portion == index)
+                    {
+                        shown.Add(new ShownValue(LabelOf(amount), value, FormatOf(amount, framesPerDurationUnit: 1)));
+                    }
+                }
+
+                stat = WithChange(stat, shown, context.Mode, context.Names);
+            }
+
+            stats.Add(stat);
+        }
+    }
+
+    /// <summary>A portion's amount as its preview worked it out, else as declared.</summary>
+    private static PreviewedValue PortionValue(EffectAmountPreview? amounts, EffectAmount amount, float declared, int portion) =>
+        amounts is not null && amounts.TryGet(amount, out var value, portion) ? value : new PreviewedValue(declared, declared, [], portion);
+
+    /// <summary>stat with its breakdown in its tooltip when shown changed, and, in advanced mode, the change after it.</summary>
+    private static ItemComparisonStat WithChange(ItemComparisonStat stat, IReadOnlyList<ShownValue> shown, DetailsMode mode, EffectTextNames names)
+    {
+        if (PreviewedValueText.Change(shown) is not { } change)
+        {
+            return stat;
+        }
+
+        var (changeText, isBuff) = change;
+
+        var breakdown = PreviewedValueText.Tooltip(shown, names);
+        var tooltip = stat.TooltipText is { } description ? $"{description}\n{breakdown}" : breakdown;
+        return mode == DetailsMode.Advanced
+            ? stat with { ChangeText = changeText, ChangeIsBuff = isBuff, TooltipText = tooltip }
+            : stat with { TooltipText = tooltip };
     }
 
     /// <summary>Every amount entry's line shows, as its preview worked them out, each with its name and how one amount of it is written.</summary>
@@ -192,6 +244,12 @@ public static class ItemComparisonStatExtraction
         _ => static value => $"{value:0.#}",
     };
 
+    /// <summary>What entry's line says on hover before any breakdown -- the tooltip the same effect carries where something holds it (the Health window): an immunity's description and what it stops.</summary>
+    private static string? DescriptionOf(IEffectEntry entry, EffectTextNames names) =>
+        entry is ImmunityGrant grant && names.Immunities is { } immunities && immunities.TryGet(grant.ImmunityId, out var immunity)
+            ? EffectFormatting.DescribeImmunity(immunity, names).Text
+            : null;
+
     private static ItemComparisonStat ExtractEffectStat(IEffectEntry entry, in EffectTextContext context)
     {
         var displayText = EffectFormatting.FormatEntry(entry, context);
@@ -200,7 +258,6 @@ public static class ItemComparisonStatExtraction
 
         return entry switch
         {
-            DirectDamage damage => new ItemComparisonStat("effect:damage", displayText, (AsUsed(EffectAmount.DamageMinimum, damage.MinFlatDamage) + AsUsed(EffectAmount.DamageMaximum, damage.MaxFlatDamage)) / 2.0, HigherIsBetter: true),
             DirectHeal heal => new ItemComparisonStat("effect:heal", displayText, AsUsed(EffectAmount.HealPercentOfMaximumHealth, heal.PercentOfMaxHealth) * 100 + AsUsed(EffectAmount.HealFlat, heal.FlatAmount), HigherIsBetter: true, Unit: heal.FlatAmount > 0 ? StatUnit.Number : StatUnit.Percent),
             DirectManaRestore mana => new ItemComparisonStat("effect:manaRestore", displayText, AsUsed(EffectAmount.ManaRestoredFraction, mana.Fraction) * 100, HigherIsBetter: true, Unit: StatUnit.Percent),
             StatusEffectGrant status => new ItemComparisonStat($"effect:status:{status.Type}", displayText, AsUsed(EffectAmount.Stacks, status.StackCount), HigherIsBetter: true),
@@ -208,7 +265,7 @@ public static class ItemComparisonStatExtraction
             StatModifierGrant modifier => new ItemComparisonStat($"effect:statmod:{modifier.Target}", displayText, modifier.Polarity == StatModifierPolarity.Buff ? modifier.Magnitude : -modifier.Magnitude, HigherIsBetter: true),
             HotkeyExpansionGrant expansion => new ItemComparisonStat("effect:hotkeySlots", displayText, expansion.Slots, HigherIsBetter: true),
             ChainedEffect chained => new ItemComparisonStat("effect:chained", displayText, AsUsed(EffectAmount.ProcChance, chained.TriggerChance) * 100, HigherIsBetter: true, Unit: StatUnit.Percent),
-            StatusEffectImmunityGrant immunity => new ItemComparisonStat($"effect:immunity:{immunity.Type}", displayText, immunity.DurationFrames is { } durationFrames ? AsUsed(EffectAmount.Duration, durationFrames) : null, HigherIsBetter: true, Unit: StatUnit.Frames),
+            ImmunityGrant immunity => new ItemComparisonStat($"effect:immunity:{immunity.ImmunityId}", displayText, immunity.DurationFrames is { } durationFrames ? AsUsed(EffectAmount.Duration, durationFrames) : null, HigherIsBetter: true, Unit: StatUnit.Frames),
             StatusEffectRemoval removal => new ItemComparisonStat($"effect:removal:{removal.Type}", displayText, null, HigherIsBetter: true),
             ActivationDisableGrant => new ItemComparisonStat("effect:disable", displayText, null, HigherIsBetter: true),
             TerrainChange terrainChange => new ItemComparisonStat($"effect:terrain:{terrainChange.TerrainKey}", displayText, null, HigherIsBetter: true),

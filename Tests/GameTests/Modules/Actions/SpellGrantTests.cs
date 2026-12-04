@@ -10,6 +10,7 @@ using Game.Modules.Actions.Activators;
 using Game.Modules.Actions.Components;
 using Game.Modules.Actions.Effects;
 using Microsoft.Xna.Framework;
+using Game.Tags;
 
 namespace Tests.GameTests.Modules.Actions;
 
@@ -21,7 +22,7 @@ public sealed class SpellGrantTests
 
     private static ActionDefinition Spell(Guid id, string name = "Ember Lance") => new(
         id, name, null, "e", Color.OrangeRed, Tags: [],
-        Effects: [new Effect([new DirectDamage(4, 6)])],
+        Effects: [new Effect([new DirectDamage(GameTags.DamagePhysical, 4, 6)])],
         Activator: new SpellActivator(new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 6), new ActionTiming(ActionTimingCategory.Immediate)),
         Description: "A spear of flame.");
 

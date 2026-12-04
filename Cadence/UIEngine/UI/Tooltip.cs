@@ -119,6 +119,9 @@ public sealed class Tooltip(ElementServices services)
     /// <summary>The rows shown below the body text, with what was measured from them.</summary>
     private readonly TooltipRowBlock _rowBlock = new();
 
+    /// <summary>The rows shown under the body, in order.</summary>
+    internal IReadOnlyList<TooltipRow> Rows => _rowBlock.Rows;
+
     /// <summary>
     /// Extra lines drawn below the wrapped body text, one per TooltipRow, each in its own color -- a table
     /// under a description, say. Drawn by the row block in DrawContent below, not with the body

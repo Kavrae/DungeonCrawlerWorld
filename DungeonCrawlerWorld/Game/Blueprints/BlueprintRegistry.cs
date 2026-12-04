@@ -183,6 +183,7 @@ public sealed class BlueprintRegistry
         var classes = new List<ushort>();
         var actions = new List<ActionGrant>();
         var auras = new List<AuraGrant>();
+        var immunities = new List<Guid>();
         var nonBlocking = new List<NonBlockingKind>();
         var contentActionIds = new HashSet<Guid>();
         var contentItemIds = new HashSet<Guid>();
@@ -233,6 +234,14 @@ public sealed class BlueprintRegistry
                 }
             }
 
+            foreach (var immunity in part.Immunities)
+            {
+                if (!immunities.Contains(immunity))
+                {
+                    immunities.Add(immunity);
+                }
+            }
+
             foreach (var grant in part.Auras)
             {
                 var existing = auras.FindIndex(held => held.AuraId == grant.AuraId);
@@ -266,7 +275,7 @@ public sealed class BlueprintRegistry
         var resolvedSize = size ?? new Vector2Byte(1, 1);
         ResolvedBlueprint.RequireFootprintWithinCap(resolvedSize, $"Blueprint '{Get(id).Name}'");
 
-        return new ResolvedBlueprint(Get(id), [.. buildOrder], [.. races], [.. classes], [.. actions], [.. auras], [.. nonBlocking], appearance.Build(), layer ?? MapLayer.Ground, resolvedSize, lootbox, [.. contentActionIds], [.. contentItemIds], [.. behaviorGrantLists], [.. behaviorModifiers]);
+        return new ResolvedBlueprint(Get(id), [.. buildOrder], [.. races], [.. classes], [.. actions], [.. auras], [.. immunities], [.. nonBlocking], appearance.Build(), layer ?? MapLayer.Ground, resolvedSize, lootbox, [.. contentActionIds], [.. contentItemIds], [.. behaviorGrantLists], [.. behaviorModifiers]);
     }
 
     /// <summary>Appends id's includes depth-first, then id itself, skipping any already appended.</summary>

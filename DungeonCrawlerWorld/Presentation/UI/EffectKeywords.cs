@@ -1,6 +1,9 @@
 using Engine.Tags;
 using Engine.Text;
 using Game.Content;
+using Game.Effects;
+using Game.Effects.Entries;
+using Game.Modules.Immunity;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatusEffects;
 using Game.Tags;
@@ -19,24 +22,33 @@ public static class EffectKeywords
     /// <summary>A keyword in a colour of its own: an aura's name in its glow colour.</summary>
     public static TextStyle Style(Color color) => new(TextEmphasis.Bold, TextColorReference.FromPackedRgba(color.PackedValue));
 
-    /// <summary>The type of damage with tags, as its line names it: its first Damage type tag, else Magic for magic, else None -- physical.</summary>
-    /// <remarks>A hit with several Damage types takes the first; TODO "Advanced damage types" names each.</remarks>
-    public static GameplayTag DamageTypeOf(GameplayTagSet tags)
+    /// <summary>The colour of the first damage effects deal: its first hit's first portion's type (DamageTypeColorOf), or null when they deal none, or physical damage.</summary>
+    /// <remarks>What a spell taught or a terrain stepped on is coloured by: Fireball and Lava are Fire.</remarks>
+    public static string? FirstDamageColorOf(IReadOnlyList<Effect> effects)
     {
-        var prefix = GameTags.Damage.Name + ".";
-        foreach (var tag in tags)
+        foreach (var effect in effects)
         {
-            if (tag.Name.StartsWith(prefix, StringComparison.Ordinal))
+            foreach (var entry in effect.Entries)
             {
-                return tag;
+                if (entry is DirectDamage damage)
+                {
+                    return DamageTypeColorOf(damage.Portions[0].Type);
+                }
             }
         }
 
-        return tags.Has(GameTags.Magic) ? GameTags.Magic : default;
+        return null;
     }
 
-    /// <summary>The colour of damage with tags: its type's (DamageTypeOf, DamageTypeColorOf), or none -- physical.</summary>
-    public static string? DamageColorOf(GameplayTagSet tags) => DamageTypeOf(tags) is { IsNone: false } type ? DamageTypeColorOf(type) : null;
+    private static string? FirstDamageTypeColorOf(GameplayTagSet damageTypes)
+    {
+        foreach (var damageType in damageTypes)
+        {
+            return DamageTypeColorOf(damageType);
+        }
+
+        return null;
+    }
 
     /// <summary>The colour of a Damage type tag ("Damage.Fire" is Fire, "Damage.Fire.Lava" too), or null for any other tag or a type with no colour name.</summary>
     public static string? DamageTypeColorOf(GameplayTag tag)
@@ -53,14 +65,18 @@ public static class EffectKeywords
         return GameTextColorNames.All.Contains(colorName) ? colorName : null;
     }
 
-    /// <summary>A status effect's colour: Burning is Fire, Poison is Poison, Paralysis is Energy; any other has none.</summary>
+    /// <summary>A status effect's colour: Burning is Fire, Poison is Poison, Paralysis is Lightning; any other has none.</summary>
     public static string? StatusColorOf(StatusEffectType type) => type switch
     {
         StatusEffectType.Burning => GameTextColorNames.Fire,
         StatusEffectType.Poison => GameTextColorNames.Poison,
-        StatusEffectType.Paralysis => GameTextColorNames.Energy,
+        StatusEffectType.Paralysis => GameTextColorNames.Lightning,
         _ => null,
     };
+
+    /// <summary>An immunity's colour: that of the first damage type it stops, else of its first status effect.</summary>
+    public static string? ImmunityColorOf(ImmunityDefinition immunity) =>
+        FirstDamageTypeColorOf(immunity.DamageTypes) ?? (immunity.StatusEffects.Count > 0 ? StatusColorOf(immunity.StatusEffects[0]) : null);
 
     /// <summary>The colour of what a modifier on target changes: Health for health and healing, Mana for mana, else none.</summary>
     public static string? ModifierColorOf(StatModifierTarget target) => target switch

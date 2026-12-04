@@ -1,19 +1,16 @@
+using Game.Tags;
 using Game.Blueprints.NPCs;
 using Game.Modules.AbilityScores;
 using Game.Modules.Actions;
 using Game.Modules.Core.Components;
 using Game.Modules.Movement.Components;
-using Game.Modules.StatusEffects;
-using Game.Modules.StatusEffects.Components;
+using Game.Modules.Health;
+using Game.Modules.Immunity;
 using Microsoft.Xna.Framework;
 
 namespace Game.Blueprints.Races;
 
-/// <summary>
-/// A test fixture race for exercising melee status effects, deliberately with no
-/// SimpleHealthComponent.
-/// </summary>
-/// <remarks>Permanently immune to Burning and Poison: with no health they could only tick against nothing, and the UnderGround layer's lava kept every Ghost in it burning for good.</remarks>
+/// <summary>A test fixture race for immunities: simple health, and permanently immune to Physical, Fire and Poison -- no physical form to strike -- so only Magic, Energy, Lightning and Blast hurt it.</summary>
 public static class Ghost
 {
     public static readonly Guid Id = new("7e6d6a3a-6b8f-4f0a-9f2a-7c9b1e6f2a3d");
@@ -21,7 +18,9 @@ public static class Ghost
 
     private static readonly string[] PersonalNameOptions = ["Ghost1", "Ghost2"];
 
-    private const string Description = "A wandering spirit with no physical form. Used to test melee status effects against a target with no Health to damage.";
+    private const string Description = "A wandering spirit with no physical form: weapons, fire and poison pass through it, but magic and raw energy still hurt it.";
+
+    private const ushort MaximumHealth = 50;
 
     private static readonly string[] DisplayNames = DisplayNameCache.BuildDisplayNames(PersonalNameOptions, Name);
 
@@ -43,8 +42,8 @@ public static class Ghost
     /// <remarks>Each override is made from the session's own definition and shared by every creature of this race (ActionGrant.Derived): an ActionDefinition is never changed in place, only replaced, and building it per creature was most of what a creature allocated.</remarks>
     public static readonly ActionGrant[] ActionGrants =
     [
-        ActionGrant.Derived(BuiltInActionIds.QuickAttack, "Ghost.QuickAttack", static action => ActionOverrideEffects.OverrideFlatDamage(action, QuickAttackDamage)),
-        ActionGrant.Derived(BuiltInActionIds.PowerAttack, "Ghost.PowerAttack", static action => ActionOverrideEffects.OverrideFlatDamage(action, PowerAttackDamage)),
+        ActionGrant.Derived(BuiltInActionIds.QuickAttack, "Ghost.QuickAttack", static action => ActionOverrideEffects.OverrideFlatDamage(action, GameTags.DamagePhysicalBlunt, QuickAttackDamage)),
+        ActionGrant.Derived(BuiltInActionIds.PowerAttack, "Ghost.PowerAttack", static action => ActionOverrideEffects.OverrideFlatDamage(action, GameTags.DamagePhysicalBlunt, PowerAttackDamage)),
         new(BuiltInActionIds.Dodge),
     ];
 
@@ -55,6 +54,7 @@ public static class Ghost
         Appearance = Appearance,
         Race = new RaceFacet(),
         NonBlocking = NonBlockingKind.Phasing,
+        Immunities = [BuiltInImmunityIds.Physical, BuiltInImmunityIds.Fire, BuiltInImmunityIds.Poison],
         Actions = ActionGrants,
         Behaviors = StandardBehaviors.Grants,
         Layer = MapLayer.UnderGround
@@ -65,15 +65,12 @@ public static class Ghost
         var componentManager = context.ComponentManager;
         var entityId = context.EntityId;
 
+        MaximumHealthShift.MergeBaseMaximum(componentManager, entityId, MaximumHealth);
         componentManager.Merge(entityId, new MovementComponent(null, null));
         componentManager.Merge(entityId, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
 
         TemporaryNpcLootGrant.GrantRandomStartingLoot(componentManager, entityId, context.Rolls, context.Items);
 
         AbilityScoreEffects.GrantDefaults(componentManager, entityId, DefaultAbilityScoreBaseValue);
-
-        var immunities = componentManager.GetMultiPool<StatusEffectImmunityComponent>();
-        StatusEffectImmunityEffects.GrantPermanent(immunities, entityId, StatusEffectType.Burning);
-        StatusEffectImmunityEffects.GrantPermanent(immunities, entityId, StatusEffectType.Poison);
     }
 }

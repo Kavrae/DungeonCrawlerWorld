@@ -1,3 +1,4 @@
+using Game.Modules.Immunity;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatusEffects;
 using Game.World;
@@ -95,7 +96,7 @@ public sealed record StatusEffectGrant(
             return EffectOutcome.NoEffect;
         }
 
-        if (StatusEffectImmunity.IsImmune(services.StatusEffectImmunities, targetEntityId, Type, context.Source, services.EventBus, services.PlayerQuery, context.AnnouncesRefusal))
+        if (Immunities.IsImmuneToStatus(services.Immunities, targetEntityId, Type, context.Source, services.EventBus, services.PlayerQuery, context.AnnouncesRefusal))
         {
             StatusEffectGrantFloatingText.Publish(services.FloatingTextFeed, Type, targetEntityId, StatusEffectStacksApplied.Refused, context.AnnouncesRefusal);
             return EffectOutcome.Refused;

@@ -91,7 +91,7 @@ public sealed class AuraDetailsWindow(
             }
         }
 
-        _sections.BuildEffectsSection(this, _definition.Effects, "Each tick", DetailsMode.Advanced, width, PlainLineStyle, tags: _definition.Tags);
+        _sections.BuildEffectsSection(this, _definition.Effects, "Each tick", DetailsMode.Advanced, width, PlainLineStyle);
         _sections.BuildTagsSection(this, _definition.Tags, width);
     }
 

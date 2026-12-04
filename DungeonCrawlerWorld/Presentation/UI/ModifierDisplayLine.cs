@@ -38,7 +38,8 @@ public static class ModifierDisplayFormatting
         SourcePopupShowingSeconds(actionSourceNaming, source, describedEntityId, effectText, RemainingSecondsShown(remainingDurationFrames));
 
     /// <summary>SourcePopup from the remaining duration as shown (RemainingSecondsShown) -- for a caller that keys a cache on it, so the popup is rebuilt once a second rather than every frame.</summary>
-    public static (FormattedText Body, IReadOnlyList<TooltipRow> Rows) SourcePopupShowingSeconds(ActionSourceNaming actionSourceNaming, ActionSource source, int describedEntityId, FormattedText effectText, int? remainingSeconds)
+    /// <param name="description">What the effect is, under its line -- the tooltip its line carries in Item Details (EffectFormatting.DescribeImmunity); null for none.</param>
+    public static (FormattedText Body, IReadOnlyList<TooltipRow> Rows) SourcePopupShowingSeconds(ActionSourceNaming actionSourceNaming, ActionSource source, int describedEntityId, FormattedText effectText, int? remainingSeconds, FormattedText? description = null)
     {
         var rows = new List<TooltipRow> { new("Source", actionSourceNaming.DescribeEntity(source, describedEntityId), WindowPalette.TitleTextColor) };
         if (source.Cause is { Kind: not SourceCauseKind.None, Name: { } causeName } cause)
@@ -46,10 +47,16 @@ public static class ModifierDisplayFormatting
             rows.Add(new TooltipRow(ActionSourceNaming.CauseLabel(cause.Kind), causeName, WindowPalette.TitleTextColor));
         }
 
-        return (new FormattedTextBuilder().Append(effectText).Append($"\n{FormatRemainingSeconds(remainingSeconds)}").Build(), rows);
+        var body = new FormattedTextBuilder().Append(effectText);
+        if (description is { } shownDescription)
+        {
+            body.Append("\n").Append(shownDescription);
+        }
+
+        return (body.Append($"\n{FormatRemainingSeconds(remainingSeconds)}").Build(), rows);
     }
 
-    /// <summary>"Permanent" when null (a StatModifierComponent whose ExpiresAtFrame is FrameDeadline.Never), else "{n}s remaining" -- n = Ceiling(frames / GameFrameRate.FramesPerSecond), the same rounding convention PotionCooldownEffects.RemainingSeconds already uses.</summary>
+    /// <summary>"Permanent" when null (a StatModifierComponent whose ExpiresAtFrame is FrameDeadline.Never), else "{n}s remaining" ("5m remaining" from a minute, EffectFormatting.FormatDurationSeconds) -- n = Ceiling(frames / GameFrameRate.FramesPerSecond), the same rounding convention PotionCooldownEffects.RemainingSeconds already uses.</summary>
     public static string FormatDuration(int? remainingDurationFrames) => FormatRemainingSeconds(RemainingSecondsShown(remainingDurationFrames));
 
     /// <summary>The whole seconds a remaining duration is shown as (see FormatDuration) -- null for a permanent one.</summary>
@@ -57,5 +64,5 @@ public static class ModifierDisplayFormatting
         remainingDurationFrames is { } frames ? (int)System.Math.Ceiling(frames / (float)GameFrameRate.FramesPerSecond) : null;
 
     private static string FormatRemainingSeconds(int? remainingSeconds) =>
-        remainingSeconds is not { } seconds ? "Permanent" : $"{seconds}s remaining";
+        remainingSeconds is not { } seconds ? "Permanent" : $"{EffectFormatting.FormatDurationSeconds(seconds)} remaining";
 }

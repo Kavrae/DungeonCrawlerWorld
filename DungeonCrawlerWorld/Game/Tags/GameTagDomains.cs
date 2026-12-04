@@ -4,7 +4,7 @@ namespace Game.Tags;
 
 /// <summary>The roles a built-in tag field plays: every field that holds tags names one, and holds only tags it accepts.</summary>
 /// <remarks>
-/// Activation, Item category, Action category and Ability score are CoreModule's, over the roots it owns (GameTags); Area is AreasModule's
+/// Activation, Item category, Action category, Ability score and Damage type are CoreModule's, over the roots it owns (GameTags); Area is AreasModule's
 /// (AreaTags), Behavior NpcBehaviorModule's (NpcDrives). A field that conditions something on an activation (a stat modifier's condition, a disable rule's query)
 /// takes Activation tags too: a condition can only name something an activation can carry, so it can always match.
 /// </remarks>
@@ -21,6 +21,9 @@ public static class GameTagDomains
 
     /// <summary>The ability scores a use scales with (AbilityScoreTagBonus).</summary>
     public static readonly GameplayTagDomain AbilityScore = new("Ability score");
+
+    /// <summary>The type of one portion of a hit (DamagePortion): a tag under Damage, never Damage itself. Extensible: a mod adds a type of its own with AddToDomain.</summary>
+    public static readonly GameplayTagDomain DamageType = new("Damage type");
 
     /// <summary>What a map area is.</summary>
     public static readonly GameplayTagDomain Area = new("Area");

@@ -13,6 +13,7 @@ internal static class EffectEntryCodecs
 {
     public static void Register(ContentTypeDeclarations contentTypes)
     {
+        contentTypes.RegisterValue(new DamagePortionCodec());
         contentTypes.RegisterPolymorphic<IEffectEntry, DirectDamage>(nameof(DirectDamage), new DirectDamageCodec());
         contentTypes.RegisterPolymorphic<IEffectEntry, DirectHeal>(nameof(DirectHeal), new DirectHealCodec());
         contentTypes.RegisterPolymorphic<IEffectEntry, DirectManaRestore>(nameof(DirectManaRestore), new DirectManaRestoreCodec());
@@ -20,7 +21,7 @@ internal static class EffectEntryCodecs
         contentTypes.RegisterPolymorphic<IEffectEntry, ManaDrain>(nameof(ManaDrain), new ManaDrainCodec());
         contentTypes.RegisterPolymorphic<IEffectEntry, StatModifierGrant>(nameof(StatModifierGrant), new StatModifierGrantCodec());
         contentTypes.RegisterPolymorphic<IEffectEntry, StatusEffectGrant>(nameof(StatusEffectGrant), new StatusEffectGrantCodec());
-        contentTypes.RegisterPolymorphic<IEffectEntry, StatusEffectImmunityGrant>(nameof(StatusEffectImmunityGrant), new StatusEffectImmunityGrantCodec());
+        contentTypes.RegisterPolymorphic<IEffectEntry, ImmunityGrant>(nameof(ImmunityGrant), new ImmunityGrantCodec());
         contentTypes.RegisterPolymorphic<IEffectEntry, ActivationDisableGrant>(nameof(ActivationDisableGrant), new ActivationDisableGrantCodec());
         contentTypes.RegisterPolymorphic<IEffectEntry, StatusEffectRemoval>(nameof(StatusEffectRemoval), new StatusEffectRemovalCodec());
         contentTypes.RegisterPolymorphic<IEffectEntry, ChainedEffect>(nameof(ChainedEffect), new ChainedEffectCodec());
@@ -31,28 +32,51 @@ internal static class EffectEntryCodecs
     {
         public override ContentSchema Schema { get; } = new(nameof(DirectDamage),
         [
-            ContentField.Integer("mn", "Minimum flat damage", short.MinValue, short.MaxValue),
-            ContentField.Integer("mx", "Maximum flat damage", short.MinValue, short.MaxValue),
-            ContentField.Number("pct", "Percentage damage"),
+            ContentField.ListOf<DamagePortion>("p", "Portions", ContentFieldKind.Object),
             BodyPartTargetingContent.Field,
             ContentField.Enum("bm", "Body part target mode", BodyPartTargetMode.SingleTarget),
         ]);
 
         public override void WriteProperties(ContentWriter writer, DirectDamage value)
         {
-            writer.Integer("mn", value.MinFlatDamage);
-            writer.Integer("mx", value.MaxFlatDamage);
-            writer.Number("pct", value.PercentageDamage);
+            writer.List("p", value.Portions);
             BodyPartTargetingContent.Write(writer, value.BodyPart);
             writer.Enum("bm", value.BodyPartTargetMode, BodyPartTargetMode.SingleTarget);
         }
 
-        public override DirectDamage Read(ContentObject element) => new(
-            ContentNumbers.Int16(element.Integer("mn"), "mn"),
-            ContentNumbers.Int16(element.Integer("mx"), "mx"),
-            element.Number("pct"),
-            BodyPartTargetingContent.Read(element),
-            element.Enum("bm", BodyPartTargetMode.SingleTarget));
+        public override DirectDamage Read(ContentObject element)
+        {
+            var portions = element.List<DamagePortion>("p");
+            if (DamagePortions.ProblemWith(portions) is { } problem)
+            {
+                throw element.Problem("p", problem);
+            }
+
+            return new(portions, BodyPartTargetingContent.Read(element), element.Enum("bm", BodyPartTargetMode.SingleTarget));
+        }
+    }
+
+    /// <summary>One damage type's share of a hit, as {"ty", "mn", "mx", "pct"}, either end left out for none (DamagePortion); one with no type fails the hit holding it (DamagePortions).</summary>
+    private sealed class DamagePortionCodec : ContentCodec<DamagePortion>
+    {
+        public override ContentSchema Schema { get; } = new(nameof(DamagePortion),
+        [
+            ContentField.Tag("ty", "Damage type", GameTagDomains.DamageType),
+            ContentField.OptionalInteger("mn", "Minimum flat damage (alone: one amount)", short.MinValue, short.MaxValue),
+            ContentField.OptionalInteger("mx", "Maximum flat damage (none: the minimum alone)", short.MinValue, short.MaxValue),
+            ContentField.Number("pct", "Percentage damage"),
+        ]);
+
+        public override void WriteProperties(ContentWriter writer, DamagePortion value)
+        {
+            writer.Tag("ty", value.Type);
+            writer.OptionalInteger("mn", value.Minimum);
+            writer.OptionalInteger("mx", value.Maximum);
+            writer.Number("pct", value.PercentageDamage);
+        }
+
+        public override DamagePortion Read(ContentObject element) =>
+            new(element.Tag("ty"), ContentNumbers.Int16(element.OptionalInteger("mn"), "mn"), ContentNumbers.Int16(element.OptionalInteger("mx"), "mx"), element.Number("pct"));
     }
 
     private sealed class DirectHealCodec : ContentCodec<DirectHeal>
@@ -184,22 +208,23 @@ internal static class EffectEntryCodecs
             ContentNumbers.UInt16(element.OptionalInteger("d"), "d"));
     }
 
-    private sealed class StatusEffectImmunityGrantCodec : ContentCodec<StatusEffectImmunityGrant>
+    /// <summary>The immunity is its Guid in the Immunities table, checked once the build has read it (ImmunityContentValidation).</summary>
+    private sealed class ImmunityGrantCodec : ContentCodec<ImmunityGrant>
     {
-        public override ContentSchema Schema { get; } = new(nameof(StatusEffectImmunityGrant),
+        public override ContentSchema Schema { get; } = new(nameof(ImmunityGrant),
         [
-            ContentField.Enum<StatusEffectType>("ty", "Status effect", isRequired: true),
+            ContentField.Reference("im", "Immunity", GameContent.ImmunitiesTable, isRequired: true),
             ContentField.OptionalInteger("d", "Duration in frames (none: until revoked)", 0, ushort.MaxValue),
         ]);
 
-        public override void WriteProperties(ContentWriter writer, StatusEffectImmunityGrant value)
+        public override void WriteProperties(ContentWriter writer, ImmunityGrant value)
         {
-            writer.Enum("ty", value.Type);
+            writer.Guid("im", value.ImmunityId);
             writer.OptionalInteger("d", value.DurationFrames);
         }
 
-        public override StatusEffectImmunityGrant Read(ContentObject element) =>
-            new(element.Enum<StatusEffectType>("ty"), ContentNumbers.UInt16(element.OptionalInteger("d"), "d"));
+        public override ImmunityGrant Read(ContentObject element) =>
+            new(element.Guid("im"), ContentNumbers.UInt16(element.OptionalInteger("d"), "d"));
     }
 
     /// <summary>The query is three tag lists -- all of, any of, none of -- each omitted when empty; it is read into one shared instance per entry.</summary>

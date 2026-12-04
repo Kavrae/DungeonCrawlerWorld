@@ -7,6 +7,7 @@ using Engine.Modules;
 using Engine.Settings;
 using Game.Areas;
 using Game.Content;
+using Game.Modules.Immunity;
 using Game.Modules;
 using Game.Modules.Actions;
 using Game.Modules.Auras;
@@ -157,6 +158,7 @@ public static class GameBuildPass
         ScrollContentValidation.EnsureValid(context);
         Dodges.EnsureValid(context);
         TerrainReferenceValidation.EnsureRegistered(context);
+        ImmunityContentValidation.EnsureValid(context);
         StatusEffectContentValidation.EnsureValid(context);
         AreaContentValidation.EnsureValid(context);
         _ = context.Content.Redirects;

@@ -54,7 +54,7 @@ public readonly record struct EffectContext(
     /// <summary>The part touching the ground the effects came from, for an entry aimed at it (BodyPartTargeting.GroundContact). Set only by a terrain contact; null everywhere else, where such an entry names no part.</summary>
     public BodyPartTargetRule? GroundContactBodyPartRule { get; init; }
 
-    /// <summary>Whether a refusal is reported: the "Immune" text and StatusEffectImmunityBlockedEvent.</summary>
+    /// <summary>Whether a refusal is reported: the "Immune" text and ImmunityBlockedEvent.</summary>
     /// <remarks>False from something that keeps applying the same effects to the same target and has already reported this stay's refusal (an aura's tick, a contact's repeat).</remarks>
     public bool AnnouncesRefusal { get; init; } = true;
 

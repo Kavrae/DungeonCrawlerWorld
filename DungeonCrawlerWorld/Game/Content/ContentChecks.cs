@@ -1,5 +1,6 @@
 using Engine.Tags;
 using Game.Effects;
+using Game.Modules.Immunity;
 using Game.Modules.Actions;
 using Game.Modules.Auras;
 using Game.Modules.Inventory;
@@ -12,12 +13,12 @@ namespace Game.Content;
 /// <summary>The build's content checks for one definition at a time, for a definition made or overridden during a session: declared tags, markup, toggle and targeting rules, the auras and terrain it names.</summary>
 /// <remarks>
 /// The same rules the build runs over its whole content after every Configure (ContentTagValidation,
-/// ContentMarkupValidation, ToggleContentValidation, TargetingContentValidation, PotionTargetingContentValidation, AuraContentRegistration, TerrainReferenceValidation, StatusEffectContentValidation): each
+/// ContentMarkupValidation, ToggleContentValidation, TargetingContentValidation, PotionTargetingContentValidation, AuraContentRegistration, TerrainReferenceValidation, StatusEffectContentValidation, ImmunityContentValidation): each
 /// whole-build check is its per-record form run over every definition, so the two can't disagree. Each problem is a
 /// sentence naming the definition and the rule; none means it passes.
 /// </remarks>
 /// <param name="textColorNames">The colour names markup can use (ContentTypeRegistry.TextColorNames).</param>
-public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet<string> textColorNames, AuraCatalog auras, TerrainRegistry terrain, StatusEffectApplierRegistry statusEffectAppliers)
+public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet<string> textColorNames, AuraCatalog auras, TerrainRegistry terrain, StatusEffectApplierRegistry statusEffectAppliers, ImmunityCatalog immunities)
 {
     public IReadOnlyList<string> ProblemsOf(ActionDefinition action)
     {
@@ -70,6 +71,7 @@ public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet
         {
             problems.AddRange(TerrainReferenceValidation.ProblemsOf(terrain, entry, heldBy));
             problems.AddRange(StatusEffectContentValidation.ProblemsOf(statusEffectAppliers, entry, heldBy));
+            problems.AddRange(ImmunityContentValidation.ProblemsOf(immunities, entry, heldBy));
             namedAuras.AddRange(entry.ReferencedAuras);
         });
 

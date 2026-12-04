@@ -18,7 +18,7 @@ public sealed class CoreModule : IGameModule
 
     public Guid Id => ModuleId;
 
-    /// <summary>Declares every built-in activation tag with the roots it owns, and the Activation, Item category and Ability score domains over them.</summary>
+    /// <summary>Declares every built-in activation tag with the roots it owns, and the Activation, Item category, Action category, Ability score and Damage type domains over them.</summary>
     /// <remarks>Declared here, on a module every build has, rather than by each module that uses a tag: a tag shared between modules would otherwise make one require the other, and content every build decodes names them (GameTags).</remarks>
     public void DeclareTags(GameplayTagDeclarations tags)
     {
@@ -36,6 +36,7 @@ public sealed class CoreModule : IGameModule
         tags.DeclareDomain(GameTagDomains.ItemCategory, "The categories an item falls in.", extensible: false, [GameTags.Item]);
         tags.DeclareDomain(GameTagDomains.ActionCategory, "The categories an action falls in.", extensible: false, [GameTags.Action, GameTags.Spell]);
         tags.DeclareDomain(GameTagDomains.AbilityScore, "The ability score a use scales with.", extensible: false, [GameTags.StatsAbilityScore]);
+        tags.DeclareDomain(GameTagDomains.DamageType, "The type of one portion of a hit.", extensible: true, GameTags.DamageTypes);
     }
 
     /// <summary>Nothing to configure -- kept because IGameModule requires it, and because Core is still a game module by every other measure.</summary>
@@ -46,9 +47,11 @@ public sealed class CoreModule : IGameModule
     /// <summary>Registers the content codecs for the serialized types this module owns.</summary>
     public void DeclareContentTypes(ContentTypeDeclarations contentTypes)
     {
+        contentTypes.ContentVersion = 3;
         EffectContentCodecs.Register(contentTypes);
         EffectEntryCodecs.Register(contentTypes);
         Auras.AuraContentCodecs.RegisterDefinitions(contentTypes);
+        Immunity.ImmunityContentCodecs.Register(contentTypes);
         contentTypes.RegisterValue(new Content.ContentRedirectCodec());
         Content.GameTextColorNames.Declare(contentTypes);
     }

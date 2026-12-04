@@ -62,6 +62,10 @@ public sealed record BlueprintDefinition(Guid Id, string Name)
     /// <remarks>Declared rather than written by Build: an aura is the same for every entity of the definition, and declaring it lets a build that names an unregistered aura fail when it is configured rather than at its first spawn.</remarks>
     public IReadOnlyList<AuraGrant> Auras { get; init; } = [];
 
+    /// <summary>The immunities every entity built with this definition holds for good, by Guid in the content's Immunities table.</summary>
+    /// <remarks>Declared rather than written by Build, as auras are, so a build that names an immunity no content holds fails when it is configured (ImmunityContentValidation).</remarks>
+    public IReadOnlyList<Guid> Immunities { get; init; } = [];
+
     /// <summary>What every entity built with this definition can decide to do: a later part's grant of a behavior replaces an earlier one's, and Rank 0 takes it away (BehaviorSet).</summary>
     /// <remarks>Declared rather than built, like Actions: every entity of a composition shares one resolved set (NpcBehaviorSets), so an entity stores only which set it decides with.</remarks>
     public IReadOnlyList<NpcBehaviorGrant> Behaviors { get; init; } = [];

@@ -93,7 +93,7 @@ public sealed class ComplexHealthDamageTests
     }
 
     [TestMethod]
-    public void Apply_IncomingDamageModifierReducesAmount()
+    public void HealthDamage_ReducesAComplexHitByIncomingModifiers_BeforeItReachesAPart()
     {
         var bodyParts = BodyPartTestWorld.WithParts(0, ("Torso", BodyPartType.Torso, 60, 60, true)).BodyParts;
         var mathUtility = new MathUtility(new FirstPartRandom());
@@ -101,7 +101,7 @@ public sealed class ComplexHealthDamageTests
         statModifiers.Add(0, new StatModifierComponent(StatModifierTarget.IncomingDamage, StatModifierOperation.Additive, StatModifierPolarity.Buff,
             canModify: false, magnitude: -5f, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin));
 
-        ComplexHealthDamage.Apply(CreateHealthPool(), bodyParts, new EventBus(), 0, 10, ActionSource.Admin, playerQuery: TestPlayerQuery.NoPlayer, "Test", statModifiers, mathUtility, deadEntities: EmptyPools.Packed<DeadComponent>(), damageLedger: EmptyPools.DamageLedger(), now: 0);
+        TestHealth.Damage(CreateHealthPool(), new EventBus(), 0, 10, ActionSource.Admin, TestPlayerQuery.NoPlayer, "Test", now: 0, statModifiers, bodyParts, mathUtility);
 
         bodyParts.TryGet(0, 0, out var part);
         Assert.AreEqual(55, part.CurrentHealth);

@@ -369,6 +369,21 @@ public sealed class ItemsEditingTests
     }
 
     [TestMethod]
+    public void AHitsPortion_OffersOnlyTheDamageTypes_AndAnImmunityGrant_TheImmunitiesByName()
+    {
+        var types = Session.Value.Catalogs.ContentTypes;
+        Assert.IsTrue(SchemaOf(typeof(Game.Effects.Entries.DamagePortion)).TryGetField("ty", out var portionType));
+        Assert.IsTrue(types.TryGetMember(typeof(Game.Effects.IEffectEntry), nameof(Game.Effects.Entries.ImmunityGrant), out var immunityGrant));
+        Assert.IsTrue(immunityGrant.Schema.TryGetField("im", out var immunity));
+        var source = new GameInspectorSource(new ContentWorkspace(Session.Value), new UIEngine.UI.ElementPoolService(), null!);
+
+        var typeNames = ContentSchemas.TagNames(types, portionType.TagDomain);
+        CollectionAssert.IsSubsetOf(Game.Tags.GameTags.DamageTypes.Select(static type => type.Name).ToArray(), typeNames.ToArray());
+        Assert.IsTrue(typeNames.All(static name => Game.Tags.GameTags.DamageTypes.Any(type => Engine.Tags.GameplayTag.Get(name).IsSelfOrDescendantOf(type))), string.Join(", ", typeNames));
+        CollectionAssert.IsSubsetOf(new[] { "Electrical", "Energy", "Fire", "Physical", "Poison" }, source.ReferenceChoices(immunity.ReferencedTable!).Select(static choice => choice.Label).ToArray());
+    }
+
+    [TestMethod]
     public void ChangingAnItemsActivator_AsksFirst_WhileOtherTypeChangesDoNot()
     {
         var itemSchema = SchemaOf(typeof(ItemDefinition));

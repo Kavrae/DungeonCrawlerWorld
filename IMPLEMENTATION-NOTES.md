@@ -2182,19 +2182,29 @@ FF14 and WoW.
   breakdown included (PLAN-details-simplification.md).
 
 **Wording** (PLAN-details-simplification.md, complete 2026-12-02, has the full line grammar). Every effect is one short
-line, its keyword coloured, from `EffectFormatting.FormatEntry(entry, EffectTextContext)` (names, mode, previews and
-the using definition's tags, one record so a new input widens no call site):
+line, its keyword coloured, from `EffectFormatting.FormatEntry(entry, EffectTextContext)` (names, mode and previews, one
+record so a new input widens no call site):
 - Lines are `FormattedText`, built with `FormattedTextBuilder`, never strings with markup; search, sort, comparison
   keys and tests read `.Text`. No view words an effect itself: costs (`CostText`), the hover and hotbar summaries and
   the Health window's modifier and status rows use the same phrases.
 - **Colour the keyword, not the line**, in both modes: body text stays white, the word saying *what* ("fire damage",
   "Heal", "Mana", "Burning", "Caution", "Lava") is bold in its colour. The palette is one table, `EffectKeywords`:
   Health (`HealthBarPalette.TextColor`, a lighter tint of the full bar), Mana (the mana bar's full colour), Fire,
-  Poison, Energy (yellow, apart from Mana), Magic (light purple); physical damage and a modifier's subject are bold
+  Poison, Energy, Lightning (yellow, apart from Mana), Blast, Magic (light purple); physical damage and a modifier's subject are bold
   with no colour; an aura's name and dot take its glow colour; a terrain its contact's damage colour
   (`EffectTextNames.TerrainColorOf`). Every colour is also a markup name (`GameTextColorNames`).
-- **A damage keyword's colour comes only from `EffectKeywords.DamageColorOf`** (the definition's tags and its
-  activator's implied tags, or an aura's or contact's own): the one place a mixture of damage types changes.
+- **A damage keyword's colour is its portion's type** (`EffectKeywords.DamageTypeColorOf`), never guessed from a
+  definition's tags: **a hit is one line per damage type** ("12-15 **magic** damage", "8-10 **energy** damage"), each with
+  its own amounts as used, breakdown and change, and no total line (`ItemComparisonStatExtraction.AddDamageStats`);
+  a comparison sets a type's line against the same type's (`effect:damage:Damage.Fire`). A portion's flat damage is
+  one amount unless it is a range (`DamagePortion`: either end may be left out; a minimum alone or a
+  maximum alone is one amount, equal ends too; a minimum of 0 or more with a higher maximum is a range, and a minimum
+  above its maximum fails the record), and one
+  amount stays one with a bonus: "4 damage", its tooltip "Base: 2" and the bonus. Plain Physical is "4 damage"; a physical subtype is named, bold with no colour (white): "4 blunt
+  damage". Where one line must hold the hit (a chained effect, a cost) the
+  type lines are joined by ", " (`EffectFormatting.FormatEntry`). What is coloured by damage it deals -- a spell taught,
+  a terrain -- takes its first hit's first type (`EffectKeywords.FirstDamageColorOf`); an immunity its first damage
+  type, else its first status effect; Paralysis is Lightning.
 - Shapes: "12-16 **fire** damage", "20% **Heal**", "**Mana** Drain 3", "+5 **Burning** (10s)", "+5 **Poison** (max 5)",
   "**Poison** Immunity (5m)", "+50% **damage** (10s)", "No **spells** (2s)", "● Size 3 **Light** Aura",
   "Ground becomes **Lava**", "25%: +3 **Burning**". A duration is a parenthesised suffix; a held grant shows none.
@@ -3370,8 +3380,9 @@ Replaced the flat `Tag` enum (the plan, now deleted, landed in four phases on 20
 - **Combine, don't nest:** a tag has a parent only if every child always is that parent
   (`Delivery.Melee.Unarmed`). A property that applies to unrelated things is top-level and combined:
   `Magic` goes with anything, `Damage.*` is only the damage type. A fireball hit is `Damage.Fire` +
-  `Magic`, a torch hit `Damage.Fire`, Magic Missile `Damage.Energy` + `Magic`; "magical fire only" is a
-  query, not a tag.
+  `Damage.Blast` + `Magic`, a torch hit `Damage.Fire`; "magical fire only" is a query, not a tag.
+  `Damage.Magic` (a share of a hit that is magic damage) and `Magic` (the use was magical) are two tags
+  for two questions -- see "Damage types and immunities".
 - **Implied tags:** `IActionActivator.ImpliedTags` (Spell → `Spell` + `Magic`, Scroll →
   `Item.Consumable.Scroll` + `Spell` + `Magic`, Potion → `Item.Consumable.Potion`, Wand → `Item.Wand` + `Magic`)
   are unioned in by `ActionDefinition`/`ItemDefinition` at construction, so every copy of a definition
@@ -3386,6 +3397,63 @@ Replaced the flat `Tag` enum (the plan, now deleted, landed in four phases on 20
 - **Cost:** headless A/B against the enum build (2026-09-30, seed 1, frames 600-3600): same world
   fingerprint, no system beyond noise; `ComplexHealthRegenSystem` -0.3%, `SimpleHealthRegenSystem`
   -0.4%, `EcsContext.Update` -0.3%.
+
+### Damage types and immunities
+
+Landed 2026-12-04 (PLAN-advanced-damage-types.md, five phases). Every point of damage has exactly one type, a hit
+may carry several, and everything that reacts to a type reacts to that type's share of the hit and nothing else.
+
+- **A hit is one `DirectDamage` made of portions** (`DamagePortion(Type, Minimum, Maximum, PercentageDamage)`):
+  one body part chosen, one crit roll, one dodge, one floating number, one ledger record, one
+  `EntityDamagedEvent`. A portion's flat damage may leave either end out: one number alone is one amount, a
+  minimum of 0 or more with a maximum above 0 a range (`MinFlatDamage`/`MaxFlatDamage`/`IsSingleAmount`).
+  `DamagePortions.ProblemWith` is the one rule for a portion list (none, untyped, a type twice): the codec
+  fails the record at `"p"`, and `DirectDamage` refuses the same lists in code.
+- **Types are a tag domain** (`GameTagDomains.DamageType`): `Damage.Physical` (with `.Slashing`, `.Piercing`,
+  `.Blunt`), `Damage.Magic`, `Damage.Lightning`, `Damage.Energy` (raw, rare), `Damage.Fire`, `Damage.Poison`,
+  `Damage.Blast`. Bare `Damage` is never a type and nothing may carry it; physical is never a fallback. A mod
+  declares `Damage.Void` under the `Damage` root and adds it to the domain. A definition's tags include its
+  portions' types (`IEffectEntry.ImpliedTags`), so tag rules and browser filters still see "a Fire attack".
+- **`Damage.Magic` and `Magic` answer different questions.** `Damage.Magic` is a share of a hit ("magic
+  resistance" reduces only it); `Magic` is the activation's ("spells hit you softer" reduces every portion of a
+  spell). To be revisited when other magic systems arrive.
+- **One matching rule** (`ModifierConditionTags`, `StatModifierMath`): a condition under `Damage` is matched
+  against the portion's type only, parent-aware; any other condition against the activation's tags. Non-damage
+  targets pass no type, so a `Damage.*` condition never matches them.
+- **Order for one hit:** base per portion (roll, percentage, x Magnitude) -> the ability bonus added once to the
+  hit and split back by each portion's share of the flat rolls (the first takes it all when none has one; a
+  percentage of maximum health takes no share, so a preview splits it as the hit does) -> Outgoing per portion -> one crit for the hit -> immunity per
+  portion (zeroed) -> Incoming per portion, where each resistance (negative multiplicative) is its own factor, so
+  resistances multiply and only immunity reaches 0. Then the portions are summed and land as one hit. Nothing
+  rounds before the health write: every amount is a float, and only the display rounds, once per hit. The
+  resistance rule is interim, until TODO "Damage mitigation (armor)".
+  Most actions deal several types, so each per-portion step is one walk for the whole hit, not one per portion:
+  Outgoing (`StatModifierMath.GetEffectiveValues` over the portions), immunity (`Immunities.FindStoppedDamage`) and
+  Incoming (`StatModifierMath.GetIncomingDamage` over the portions) each read the entity's modifiers or immunities
+  once, matching a condition that isn't a damage type once for every portion; up to 16 portions use the stack.
+- **Immunities are named content**, never inferred: an `ImmunityDefinition` (Guid, name, description,
+  `DamageTypes` parent-aware, `StatusEffects`) in `Immunities.jsonl`, `ImmunityCatalog` with session-local ids,
+  fixed for the session like an aura. Fire stops fire damage and Burning, Poison poison damage and Poison,
+  Electrical lightning damage and Paralysis, Physical all physical damage, Energy energy damage. They replaced
+  status-effect immunity: `ImmunityComponent` (Multi pool: a held instance per toggle key, else one per immunity and
+  source, numbered by `Instance` so each is a timer of its own, a second grant from the same source extending it), `Immunities` (`IsImmuneToStatus`, the damage check in `DamageImmunities`),
+  `ImmunityGrant` (an `IReversibleEffectEntry`). A blueprint declares its immunities on the definition
+  (`Immunities`), never in `Build`. A hit an immunity stops entirely lands nothing and publishes
+  `DamageImmunityBlockedEvent` (logged `BLOCKED`); a refused status publishes `ImmunityBlockedEvent`.
+- **Display** is a line per portion, coloured by its own type (Item Details, "Effect text"); an immunity's tooltip
+  lists the damage types it stops on one line and the status effects on the next (`EffectFormatting.DescribeImmunity`).
+  The Health window shows an immunity held several times (a race's, a potion's, a toggle's) as one row with its
+  longest-lasting instance's time (`HealthView.CopyImmunities`); hovering it lists every source and its own time left,
+  longest first (`HealthView.CopyImmunityInstances`, `HealthWindow.BuildImmunitySourceRows`) -- the non-stacking
+  buffs of other games, with the sources in the tooltip; one grantor (an entity through one cause, whatever it was
+  called then) holds one instance (`Immunities.IsSameGrantor`). A blocked hit shows "Immune" where its number would be
+  (`FloatingTextKind.DamageImmune`), and a refusal is announced once per application (`EffectSequence.ApplyEntry`): lava
+  whose fire damage and Burning are both refused shows one "Immune".
+- **Content as of 2026-12-04:** Magic Missile Magic + Energy (+ a little Blunt); Lightning Bolt Lightning;
+  Fireball and Wand of Fireball Fire + Blast, about 60/40; Quick and Power Attack Physical.Blunt (races' overrides
+  name the portion they override by type, `ActionOverrideEffects.OverrideFlatDamage`); Volatile Concoction Blast +
+  Fire + Poison; Ghost immune to Physical, Fire and Poison; shrines to Fire, Poison and Electrical; Draught of
+  Dampening (Energy) and Vial of Warding (Fire, Poison) last 5 minutes.
 
 ### Auras, terrain contact, Healing Shrine, Holy Ground
 
@@ -3995,6 +4063,10 @@ any table with a codec.
   4. Anything only the game knows about its records (sprite pickers, notes, decorations) goes in `GameInspectorSource`,
      naming fields by the codec's own key constants (`ActivatableContent.*Key`), never a literal.
   5. A table records can name that isn't in `SessionContentTables` yet gets its entry there.
+- **Adding a section scrolls it to the top** (2026-12-04): an Add on a list (its new element's heading, "[1]
+  DirectDamage") or on an optional object (its heading) is scrolled to the top of the inspector's rows once they are
+  rebuilt with it (`ContentInspector._pendingTopRow`, `Element.BringToTopOfView`), as far as the rows can scroll; a
+  closed list opens first.
 
 ### Scrolls cast their spell; Intelligence scales spells; dodges and disabled grants (2026-11-26)
 

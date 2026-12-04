@@ -40,9 +40,19 @@ public static class GameTags
     public static readonly GameplayTag ItemToggle = GameplayTag.Get("Item.Toggle");
 
     public static readonly GameplayTag Damage = GameplayTag.Get("Damage");
+    public static readonly GameplayTag DamagePhysical = GameplayTag.Get("Damage.Physical");
+    public static readonly GameplayTag DamagePhysicalSlashing = GameplayTag.Get("Damage.Physical.Slashing");
+    public static readonly GameplayTag DamagePhysicalPiercing = GameplayTag.Get("Damage.Physical.Piercing");
+    public static readonly GameplayTag DamagePhysicalBlunt = GameplayTag.Get("Damage.Physical.Blunt");
+    public static readonly GameplayTag DamageMagic = GameplayTag.Get("Damage.Magic");
+    public static readonly GameplayTag DamageLightning = GameplayTag.Get("Damage.Lightning");
     public static readonly GameplayTag DamageFire = GameplayTag.Get("Damage.Fire");
     public static readonly GameplayTag DamagePoison = GameplayTag.Get("Damage.Poison");
     public static readonly GameplayTag DamageEnergy = GameplayTag.Get("Damage.Energy");
+    public static readonly GameplayTag DamageBlast = GameplayTag.Get("Damage.Blast");
+
+    /// <summary>The built-in damage types: what the Damage type domain accepts, each with the tags under it.</summary>
+    public static readonly IReadOnlyList<GameplayTag> DamageTypes = [DamagePhysical, DamageMagic, DamageLightning, DamageEnergy, DamageFire, DamagePoison, DamageBlast];
 
     public static readonly GameplayTag Magic = GameplayTag.Get("Magic");
 
@@ -69,7 +79,7 @@ public static class GameTags
         (Delivery, "How a use reaches its target: in melee or at range.", false),
         (Targeting, "Who or what a use is aimed at.", false),
         (Item, "An item's category; each category is an inventory tab.", true),
-        (Damage, "The kind of damage a use deals.", true),
+        (Damage, "The kinds of damage: each part of a hit is one of them.", true),
         (Magic, "Done by magic: a spell, a scroll or a wand.", false),
         (Trait, "A property of a use that other rules react to.", true),
         (Stats, "The statistics a use draws on.", false),
@@ -91,9 +101,16 @@ public static class GameTags
         (ItemWand, "A wand: casts its spell for a charge."),
         (ItemLootbox, "A loot box: opened for what is inside."),
         (ItemToggle, "Switched on and off, holding its effects while on."),
+        (DamagePhysical, "Physical damage: a blow, a cut or a stab."),
+        (DamagePhysicalSlashing, "Physical damage from a cut."),
+        (DamagePhysicalPiercing, "Physical damage from a stab or a point."),
+        (DamagePhysicalBlunt, "Physical damage from a blow."),
+        (DamageMagic, "Magic damage."),
+        (DamageLightning, "Lightning damage."),
+        (DamageEnergy, "Raw, non-elemental energy damage."),
         (DamageFire, "Fire damage."),
         (DamagePoison, "Poison damage."),
-        (DamageEnergy, "Raw magical energy."),
+        (DamageBlast, "Blast damage: the force of an explosion."),
         (TraitDodgeable, "Can be dodged when it lands."),
         (TraitStaggering, "Staggers what it hits, interrupting its windup."),
         (StatsAbilityScore, "Scales with one of its user's ability scores."),

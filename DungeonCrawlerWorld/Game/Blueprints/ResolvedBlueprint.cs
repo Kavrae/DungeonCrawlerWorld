@@ -13,7 +13,7 @@ public sealed class ResolvedBlueprint
 {
     private readonly ActionGrant[] _actions;
 
-    internal ResolvedBlueprint(BlueprintDefinition definition, ushort[] buildOrder, ushort[] races, ushort[] classes, ActionGrant[] actions, AuraGrant[] auras, NonBlockingKind[] nonBlocking, EntityAppearance appearance, MapLayer layer, Vector2Byte size, LootboxReward? lootbox, Guid[] contentActionIds, Guid[] contentItemIds, NpcBehaviorGrant[][] behaviorGrantLists, BehaviorModifier[] behaviorModifiers)
+    internal ResolvedBlueprint(BlueprintDefinition definition, ushort[] buildOrder, ushort[] races, ushort[] classes, ActionGrant[] actions, AuraGrant[] auras, Guid[] immunities, NonBlockingKind[] nonBlocking, EntityAppearance appearance, MapLayer layer, Vector2Byte size, LootboxReward? lootbox, Guid[] contentActionIds, Guid[] contentItemIds, NpcBehaviorGrant[][] behaviorGrantLists, BehaviorModifier[] behaviorModifiers)
     {
         BehaviorGrantLists = behaviorGrantLists;
         BehaviorModifiers = behaviorModifiers;
@@ -28,6 +28,7 @@ public sealed class ResolvedBlueprint
         Classes = classes;
         _actions = actions;
         Auras = auras;
+        Immunities = immunities;
         NonBlocking = nonBlocking;
         Appearance = appearance;
     }
@@ -54,6 +55,9 @@ public sealed class ResolvedBlueprint
 
     /// <summary>Every aura its definitions grant, one per aura: a later definition's grant of an aura replaces an earlier one's.</summary>
     public IReadOnlyList<AuraGrant> Auras { get; }
+
+    /// <summary>Every immunity its definitions grant, each once, in build order.</summary>
+    public IReadOnlyList<Guid> Immunities { get; }
 
     /// <summary>Each part's behavior grants, in build order, for every part that grants any: what NpcBehaviorSets resolves into the set an entity of it decides with.</summary>
     public IReadOnlyList<IReadOnlyList<NpcBehaviorGrant>> BehaviorGrantLists { get; }

@@ -2,6 +2,7 @@ using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Systems;
 using Engine.Events;
+using Game.Modules.Immunity;
 using Game.Blueprints;
 using Game.Modules.Burning.Components;
 using Game.Modules.Health;
@@ -63,7 +64,7 @@ public sealed class BurningApplier(ComponentManager componentManager, BlueprintR
             return StatusEffectStacksApplied.Landed(0);
         }
 
-        if (!immunityAlreadyChecked && StatusEffectImmunity.IsImmune(componentManager, entityId, StatusEffectType.Burning, source, eventBus, playerQuery, announcesRefusal))
+        if (!immunityAlreadyChecked && Immunities.IsImmuneToStatus(componentManager, entityId, StatusEffectType.Burning, source, eventBus, playerQuery, announcesRefusal))
         {
             return StatusEffectStacksApplied.Refused;
         }

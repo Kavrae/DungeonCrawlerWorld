@@ -8,6 +8,7 @@ using Game.Modules.Health;
 using Game.Modules.Health.Components;
 using Game.Modules.ProcessingTier.Components;
 using Game.Resources;
+using Game.Tags;
 using Game.World;
 
 namespace Tests.GameTests.Modules.Health;
@@ -190,8 +191,8 @@ public sealed class HealthFloatingTextTests
     {
         var floatingText = LocalEntity();
 
-        HealthDamage.Apply(CreateHealthPool(), new EventBus(), EntityId, 30, ActionSource.Admin, TestPlayerQuery.NoPlayer, "Test", now: 0,
-            EmptyPools.Multi<Game.Modules.StatModifiers.Components.StatModifierComponent>(), EmptyPools.BodyParts(), null, EmptyPools.Packed<DeadComponent>(), EmptyPools.DamageLedger(),
+        HealthDamage.Apply(CreateHealthPool(), new EventBus(), EntityId, [new DamagePortionAmount(GameTags.DamagePhysical, 30)], ActionSource.Admin, TestPlayerQuery.NoPlayer, "Test", now: 0,
+            EmptyPools.Multi<Game.Modules.StatModifiers.Components.StatModifierComponent>(), EmptyPools.DamageImmunities(), EmptyPools.BodyParts(), null, EmptyPools.Packed<DeadComponent>(), EmptyPools.DamageLedger(),
             floatingText.Feed, ResourceLossCategory.Direct, isCritical: true);
 
         Assert.AreEqual(FloatingTextFlags.Critical, floatingText.Published.Single().Flags);

@@ -169,7 +169,7 @@ public sealed class BodyPartEffectsSystemTests
 
         system.Update(default, 0);
 
-        Assert.AreEqual(50f, StatModifierMath.GetEffectiveValue(statModifiers, 0, StatModifierTarget.OutgoingDamage, 100f, [GameTags.DeliveryMelee]), 0.01f, "50% HP arm -> 0.5x melee damage.");
+        Assert.AreEqual(50f, StatModifierMath.GetEffectiveValue(statModifiers, 0, StatModifierTarget.OutgoingDamage, 100f, new ModifierConditionTags([GameTags.DeliveryMelee])), 0.01f, "50% HP arm -> 0.5x melee damage.");
         Assert.AreEqual(100f, StatModifierMath.GetEffectiveValue(statModifiers, 0, StatModifierTarget.OutgoingDamage, 100f), 0.01f, "Untouched without GameTags.DeliveryMelee in the active tags -- this grant is melee-conditional.");
     }
 
@@ -194,7 +194,7 @@ public sealed class BodyPartEffectsSystemTests
 
         system.Update(default, 0);
 
-        Assert.AreEqual(25f, StatModifierMath.GetEffectiveValue(statModifiers, 0, StatModifierTarget.OutgoingDamage, 100f, [GameTags.DeliveryMelee]), 0.01f, "0.5 * 0.5 = 0.25x, not 0.5x.");
+        Assert.AreEqual(25f, StatModifierMath.GetEffectiveValue(statModifiers, 0, StatModifierTarget.OutgoingDamage, 100f, new ModifierConditionTags([GameTags.DeliveryMelee])), 0.01f, "0.5 * 0.5 = 0.25x, not 0.5x.");
     }
 
     [TestMethod]

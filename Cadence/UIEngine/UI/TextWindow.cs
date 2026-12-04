@@ -32,6 +32,9 @@ public class TextWindow(ElementServices services) : Window(services)
     /// <summary>Whether all the text is bold, whatever its own formatting; set it before the next measure, which lays the text out.</summary>
     public bool Bold { get; set; }
 
+    /// <summary>Whether the text is kept to one line, cut short with "..." where the content width can't hold it, rather than wrapped; set it before the next measure.</summary>
+    public bool SingleLine { get; set; }
+
     protected static int LinePadding => WindowChrome.ControlTextInset;
 
     public override void Build(Element? parent, ElementOptions options)
@@ -41,6 +44,7 @@ public class TextWindow(ElementServices services) : Window(services)
         FormattedText = options.Text?.Text ?? FormattedText.Empty;
         TextColor = options.Text?.TextColor ?? WindowPalette.BodyTextColor;
         Bold = options.Text?.Bold ?? false;
+        SingleLine = options.Text?.SingleLine ?? false;
         // ElementOptions/TextOptions carries no font-size field -- every consumer that wants a
         // non-default size sets ContentFont imperatively after CreateElement returns. Reset to the default here, on
         // every Build (pooled reuse included, not just first construction), so a size set by a
@@ -165,7 +169,7 @@ public class TextWindow(ElementServices services) : Window(services)
     /// <summary>The height a TextWindow needs to show one line in font, its padding included -- what a fixed-size one-line TextWindow is given.</summary>
     public static float SingleLineHeight(SpriteFontBase font) => font.LineHeight + LinePadding * 2;
 
-    /// <summary>Lays out FormattedText at the content width, hyphenating words too long for a line; TextBox lays out what it edits its own way.</summary>
+    /// <summary>Lays out FormattedText at the content width, hyphenating words too long for a line (or on one line cut with "...", SingleLine); TextBox lays out what it edits its own way.</summary>
     public virtual void UpdateTextLayout()
     {
         if (string.IsNullOrWhiteSpace(OriginalText))
@@ -175,7 +179,7 @@ public class TextWindow(ElementServices services) : Window(services)
         }
 
         var baseStyle = Bold ? new TextStyle(TextEmphasis.Bold) : TextStyle.Plain;
-        TextLayout = TextLayoutCache.Get(FontService.GetTextMeasurer(ContentFont), FormattedText, _contentState.Size.X - ContentPadding.X * 2, TextLayoutMode.WrapHyphenated, baseStyle);
+        TextLayout = TextLayoutCache.Get(FontService.GetTextMeasurer(ContentFont), FormattedText, _contentState.Size.X - ContentPadding.X * 2, SingleLine ? TextLayoutMode.SingleLineEllipsis : TextLayoutMode.WrapHyphenated, baseStyle);
     }
 
     /// <summary>Shows newText, re-wrapping and re-laying-out the window -- a no-op when it's the text already shown, so a caller can push the same text every refresh without paying for the layout.</summary>

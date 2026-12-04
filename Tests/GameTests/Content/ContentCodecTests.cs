@@ -7,6 +7,7 @@ using Game.Effects.Entries;
 using Game.Modules.Actions;
 using Game.Modules.Auras;
 using Game.Modules.Inventory;
+using Game.Tags;
 
 namespace Tests.GameTests.Content;
 
@@ -123,9 +124,9 @@ public sealed class ContentCodecTests
     [TestMethod]
     public void FieldsAtTheirDefault_AreOmitted()
     {
-        var text = Encoding.UTF8.GetString(ContentWriter.WriteRecord(Types, new Effect([new DirectDamage(3, 5)])));
+        var text = Encoding.UTF8.GetString(ContentWriter.WriteRecord(Types, new Effect([new DirectDamage(GameTags.DamagePhysical, 3, 5)])));
 
-        Assert.AreEqual("{\"e\":[{\"$\":\"DirectDamage\",\"mn\":3,\"mx\":5}]}", text);
+        Assert.AreEqual("{\"e\":[{\"$\":\"DirectDamage\",\"p\":[{\"ty\":\"Damage.Physical\",\"mn\":3,\"mx\":5}]}]}", text);
     }
 
     [TestMethod]
@@ -211,7 +212,7 @@ public sealed class ContentCodecTests
     [TestMethod]
     public void AnOutOfRangeNumber_FailsTheRecord()
     {
-        var text = "{\"e\":[{\"$\":\"DirectDamage\",\"mn\":3,\"mx\":40000}]}";
+        var text = "{\"e\":[{\"$\":\"DirectDamage\",\"p\":[{\"ty\":\"Damage.Fire\",\"mn\":3,\"mx\":40000}]}]}";
         using var document = JsonDocument.Parse(text);
 
         Assert.Throws<ContentFormatException>(() => ContentObject.Read<Effect>(document.RootElement, Types, References));

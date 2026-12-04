@@ -1,4 +1,6 @@
 using Engine.ECS.Components;
+using Game.Modules.Immunity;
+using Game.Modules.Immunity.Components;
 using Engine.ECS.Systems;
 using Engine.Math;
 using Engine.Tiles;
@@ -124,13 +126,23 @@ public sealed class EffectModifierTests
     public void StatusStacks_TagConditionedModifier_AppliesOnlyToActivatorsCarryingTheTag()
     {
         var session = BuildSession();
-        session.Double(session.SourceId, StatModifierTarget.OutgoingStatusStacks, GameTags.DamageFire);
+        session.Double(session.SourceId, StatModifierTarget.OutgoingStatusStacks, GameTags.Magic);
 
         new StatusEffectGrant(StatusEffectType.Poison, StackCount: 2).Apply(session.Context());
-        Assert.AreEqual(2, session.PoisonStacksOf(session.TargetId), "Not a fire activator.");
+        Assert.AreEqual(2, session.PoisonStacksOf(session.TargetId), "Not a magical activator.");
+
+        new StatusEffectGrant(StatusEffectType.Poison, StackCount: 2).Apply(session.Context([GameTags.Magic]));
+        Assert.AreEqual(6, session.PoisonStacksOf(session.TargetId), "2, then 4 more from a magical activator.");
+    }
+
+    [TestMethod]
+    public void StatusStacks_ADamageConditionedModifier_NeverAppliesToStacks_EvenFromAnActivatorDealingThatDamage()
+    {
+        var session = BuildSession();
+        session.Double(session.SourceId, StatModifierTarget.OutgoingStatusStacks, GameTags.DamageFire);
 
         new StatusEffectGrant(StatusEffectType.Poison, StackCount: 2).Apply(session.Context([GameTags.DamageFire]));
-        Assert.AreEqual(6, session.PoisonStacksOf(session.TargetId), "2, then 4 more from a fire activator.");
+        Assert.AreEqual(2, session.PoisonStacksOf(session.TargetId), "A Damage condition is matched against a portion's type, and stacks are no portion.");
     }
 
     [TestMethod]
@@ -257,7 +269,7 @@ public sealed class EffectModifierTests
         health.Add(plainTargetId, new Game.Modules.Health.Components.SimpleHealthComponent(10, 10));
         StatModifierEffects.Apply(session.Components, plainTargetId, StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, canModify: true, magnitude: -0.6f, FrameDeadline.Never, ActionSource.Admin);
 
-        new DirectDamage(1, 1).Apply(session.SourcelessContext() with { TargetEntityId = plainTargetId });
+        new DirectDamage(GameTags.DamagePhysical, 1, 1).Apply(session.SourcelessContext() with { TargetEntityId = plainTargetId });
 
         Assert.AreEqual(9.6f, health.GetReadonly(plainTargetId).CurrentHealth, 0.001f, "1 cut by 60% is 0.4, which is what lands.");
     }
@@ -276,9 +288,9 @@ public sealed class EffectModifierTests
     {
         IEffectEntry[] withAmounts =
         [
-            new DirectDamage(1, 1), new DirectHeal(0.1f), new DirectManaRestore(0.1f), new ManaDrain(1), new HealthDrain(1),
+            new DirectDamage(GameTags.DamagePhysical, 1, 1), new DirectHeal(0.1f), new DirectManaRestore(0.1f), new ManaDrain(1), new HealthDrain(1),
             new StatusEffectGrant(StatusEffectType.Poison), new ChainedEffect(0.5f, []), new AuraSourceGrant(Glow, 8, 3),
-            new StatusEffectImmunityGrant(StatusEffectType.Poison, DurationFrames: 60),
+            new ImmunityGrant(BuiltInImmunityIds.Poison, DurationFrames: 60),
             new StatModifierGrant(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, CanModify: true, -0.1f, DurationFrames: 60),
         ];
 
@@ -288,6 +300,6 @@ public sealed class EffectModifierTests
         }
 
         Assert.IsEmpty(((IEffectEntry)new StatusEffectRemoval(StatusEffectType.Poison)).AmountModifiers);
-        Assert.IsEmpty(new StatusEffectImmunityGrant(StatusEffectType.Poison).AmountModifiers, "A permanent immunity has no duration to scale.");
+        Assert.IsEmpty(new ImmunityGrant(BuiltInImmunityIds.Poison).AmountModifiers, "A permanent immunity has no duration to scale.");
     }
 }

@@ -22,6 +22,7 @@ using Game.Modules.Lootboxes;
 using Game.Modules.ProcessingTier;
 using Game.Modules.ProcessingTier.Components;
 using Game.Modules.Auras;
+using Game.Modules.Immunity;
 using Game.Modules.StatusEffects;
 using Game.Spawning;
 using Game.World;
@@ -82,6 +83,7 @@ public sealed class GameModuleContext
         EntityKeys = services.EntityKeys;
         SimulationClock = services.Clock;
         Terrain = world.Terrain;
+        Immunities = new ImmunityCatalog(() => Content.Immunities.Select(record => record.Value), () => Content.ImmunityRedirects);
         AuraField = new AuraField(world, Terrain, Auras, eventBus);
         AuraPulses = new AuraPulseSources(componentManager, EntityKeys, Definitions, world, Auras);
 
@@ -94,7 +96,7 @@ public sealed class GameModuleContext
         // catch-all behind ProcessingTierResolver.CreateEntityAt. See that class's own remarks.
         world.EntityPlaced += ProcessingTierResolver.EnsureTiered;
 
-        ContentCatalogLoader = new ContentCatalogLoader(() => Content, Actions, Items, Auras, () => new ContentChecks(GameplayTags, ContentTypes.TextColorNames, Auras, Terrain, StatusEffectAppliers), failure => ReportContentFailures([failure]));
+        ContentCatalogLoader = new ContentCatalogLoader(() => Content, Actions, Items, Auras, () => new ContentChecks(GameplayTags, ContentTypes.TextColorNames, Auras, Terrain, StatusEffectAppliers, Immunities), failure => ReportContentFailures([failure]));
 
         NpcDecisions = new Modules.NpcBehavior.NpcDecisionState(Definitions);
         Lootboxes = new LootboxCatalog(Items);
@@ -103,11 +105,11 @@ public sealed class GameModuleContext
 
         SimulationScope = new SimulationScope(new ProcessingTierQuery(tiers).IsSimulated);
         FloatingTextFeed = new FloatingTextFeed(eventBus, tiers, transforms);
-        EntityFactory = new EntityFactory(Definitions, Auras, Actions, Items, world, entityManager, componentManager, MovedEntities, SimulationClock, ProcessingTierEvents, ProcessingTierResolver, crawlerNumbers, RandomStreams.SeedFor(EntityFactory.RuntimeSeedStream), loadsContentById ? ContentCatalogLoader : null);
-        _effectServices = new Lazy<EffectServices>(() => EffectServices.For(componentManager, EntityKeys, eventBus, RandomStreams.Get(EffectServices.RandomStream), PlayerQuery, Definitions, Actions, StatusEffectAppliers, Auras, FloatingTextFeed,
+        EntityFactory = new EntityFactory(Definitions, Auras, Immunities, Actions, Items, world, entityManager, componentManager, MovedEntities, SimulationClock, ProcessingTierEvents, ProcessingTierResolver, crawlerNumbers, RandomStreams.SeedFor(EntityFactory.RuntimeSeedStream), loadsContentById ? ContentCatalogLoader : null);
+        _effectServices = new Lazy<EffectServices>(() => EffectServices.For(componentManager, EntityKeys, eventBus, RandomStreams.Get(EffectServices.RandomStream), PlayerQuery, Definitions, Actions, StatusEffectAppliers, Auras, Immunities, FloatingTextFeed,
             entityManager, world, InventoryStackExpansion, position => EntityFactory.Spawn(SpawnRequest.At(Definitions.GetId(AuraAnchor.Id), position))));
         _toggles = new Lazy<Toggles>(() => new Toggles(componentManager.GetMultiPool<ActiveToggleComponent>(), EffectServices));
-        _targetResolution = new Lazy<TargetResolution>(() => new TargetResolution(world, world, transforms, EntityKeys, EffectServices.DeadEntities, componentManager.GetMultiPool<NonBlockingComponent>(), EffectServices.AbilityScores));
+        _targetResolution = new Lazy<TargetResolution>(() => new TargetResolution(world, world, transforms, EntityKeys, EffectServices.DeadEntities, componentManager.GetMultiPool<NonBlockingComponent>(), EffectServices.AbilityScores, SimulationScope));
     }
 
     private readonly Lazy<EffectServices> _effectServices;
@@ -184,6 +186,9 @@ public sealed class GameModuleContext
 
     /// <summary>Every aura definition, filled during Configure by whichever module owns each aura -- same reasoning as StatusEffectAppliers above.</summary>
     public AuraCatalog Auras { get; } = new();
+
+    /// <summary>Every immunity the content holds, read whole the first time it is asked for.</summary>
+    public ImmunityCatalog Immunities { get; }
 
     /// <summary>Where every aura reaches, for the aura system to apply and the map to draw the glow from. Follows the map's terrain itself; AurasModule's system puts entity sources into it.</summary>
     public AuraField AuraField { get; }

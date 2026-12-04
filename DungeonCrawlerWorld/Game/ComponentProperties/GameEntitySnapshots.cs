@@ -7,6 +7,7 @@ using Game.Modules.AbilityScores;
 using Game.Modules.Actions;
 using Game.Modules.Auras;
 using Game.Modules.Core.Components;
+using Game.Modules.Immunity;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
 using Game.Modules.Lootboxes;
@@ -53,6 +54,7 @@ public sealed class GameEntitySnapshots(GameModuleContext context, World.World w
         persistence.Register(GamePropertyMeanings.BlueprintId, blueprints);
         persistence.Register(GamePropertyMeanings.BehaviorSetId, blueprints);
         persistence.Register(GamePropertyMeanings.AuraId, new AuraPersistence(context));
+        persistence.Register(GamePropertyMeanings.ImmunityId, new ImmunityPersistence(context.Immunities));
         persistence.Register(GamePropertyMeanings.ItemId, new ItemHandlePersistence());
         persistence.Register(GamePropertyMeanings.TerrainTypeId, new TerrainPersistence(context.Terrain));
         persistence.Register(ComponentPropertyMeaningNames.BehaviorId, new BehaviorPersistence(context));
@@ -232,6 +234,38 @@ public sealed class GameEntitySnapshots(GameModuleContext context, World.World w
             }
 
             value = ComponentPropertyValue.FromInteger(auraId);
+            return true;
+        }
+    }
+
+    /// <summary>An immunity by its Guid.</summary>
+    private sealed class ImmunityPersistence(ImmunityCatalog immunities) : IComponentPropertyMeaningPersistence
+    {
+        public bool TryWrite(Utf8JsonWriter json, ComponentPropertyDescriptor property, in ComponentPropertyValue value, EntitySnapshotCapture capture)
+        {
+            if ((ulong)value.Integer >= (ulong)immunities.Count)
+            {
+                return false;
+            }
+
+            json.WriteStringValue(ContentGuid.Format(immunities.Get((byte)value.Integer).Id));
+            return true;
+        }
+
+        public bool TryRead(JsonElement element, ComponentPropertyDescriptor property, EntitySnapshotRestore restore, out ComponentPropertyValue value, out string? problem)
+        {
+            if (TryReadGuid(element, out var guid, out problem, ifNull: null, out value) || problem is not null)
+            {
+                return problem is null;
+            }
+
+            if (!immunities.TryGetId(guid, out var immunityId))
+            {
+                problem = $"no immunity {guid} is in this session's content";
+                return false;
+            }
+
+            value = ComponentPropertyValue.FromInteger(immunityId);
             return true;
         }
     }

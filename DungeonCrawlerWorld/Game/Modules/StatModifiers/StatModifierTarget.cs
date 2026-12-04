@@ -34,10 +34,10 @@ public enum StatModifierTarget : byte
     /// <summary>Heal amount an entity receives, consumed at HealthHeal.Apply -- the healing counterpart to IncomingDamage, applying uniformly to every heal source unless scoped via ConditionTag.</summary>
     IncomingHealing,
 
-    /// <summary>Scales a newly-granted Buff-polarity StatModifierComponent's own DurationFrames, consumed at StatModifierGrant.Apply against the caster (context.SourceEntityId) -- e.g. "buffs you cast on others last longer". Also scales a StatusEffectImmunityGrant's own DurationFrames, since granting immunity is unambiguously a Buff.</summary>
+    /// <summary>Scales a newly-granted Buff-polarity StatModifierComponent's own DurationFrames, consumed at StatModifierGrant.Apply against the caster (context.SourceEntityId) -- e.g. "buffs you cast on others last longer". Also scales an ImmunityGrant's own DurationFrames, since granting immunity is unambiguously a Buff.</summary>
     OutgoingBuffDuration,
 
-    /// <summary>Scales a newly-granted Buff-polarity StatModifierComponent's own DurationFrames, consumed at StatModifierGrant.Apply against the target (context.TargetEntityId) -- e.g. "buffs you receive last longer". Also scales a StatusEffectImmunityGrant's own DurationFrames.</summary>
+    /// <summary>Scales a newly-granted Buff-polarity StatModifierComponent's own DurationFrames, consumed at StatModifierGrant.Apply against the target (context.TargetEntityId) -- e.g. "buffs you receive last longer". Also scales an ImmunityGrant's own DurationFrames.</summary>
     IncomingBuffDuration,
 
     /// <summary>Scales a newly-granted Debuff-polarity StatModifierComponent's own DurationFrames, consumed at StatModifierGrant.Apply against the caster (context.SourceEntityId) -- e.g. "debuffs you inflict last longer". Also scales the duration a StatusEffectGrant names for a Debuff status effect (EffectDurations.Scale), against the source entity and conditional on the activator's tags; a grant naming none (an aura's Poison) keeps the effect's own default, unscaled.</summary>

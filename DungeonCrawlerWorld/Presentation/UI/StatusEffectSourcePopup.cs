@@ -29,5 +29,5 @@ internal static class StatusEffectSourcePopup
     }
 
     public static (FormattedText Body, IReadOnlyList<TooltipRow> Rows) Build(Key key, StatusEffectDisplayRegistry statusEffectDisplays, ActionSourceNaming actionSourceNaming) =>
-        ModifierDisplayFormatting.SourcePopupShowingSeconds(actionSourceNaming, key.Source, key.EntityId, HealthWindow.FormatStatusEffectRow(key.Effect, statusEffectDisplays), key.RemainingSeconds);
+        ModifierDisplayFormatting.SourcePopupShowingSeconds(actionSourceNaming, key.Source, key.EntityId, HealthWindow.FormatStatusEffectRow(key.Effect), key.RemainingSeconds);
 }

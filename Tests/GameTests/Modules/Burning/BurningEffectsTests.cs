@@ -1,10 +1,11 @@
 using Engine.Events;
+using Game.Modules.Immunity;
+using Game.Modules.Immunity.Components;
 using Engine.ECS.Systems;
 using Engine.ECS.Components;
 using Game.Modules.Burning;
 using Game.Modules.Burning.Components;
 using Game.Modules.StatusEffects;
-using Game.Modules.StatusEffects.Components;
 using Game.World;
 
 namespace Tests.GameTests.Modules.Burning;
@@ -31,7 +32,7 @@ public sealed class BurningEffectsTests
     public void ApplyStack_EntityImmuneToBurning_DoesNotAddAStack()
     {
         var componentManager = CreateComponentManager();
-        componentManager.GetMultiPool<StatusEffectImmunityComponent>().Add(0, new StatusEffectImmunityComponent(StatusEffectType.Burning, expiresAtFrame: FrameDeadline.Never));
+        componentManager.GetMultiPool<ImmunityComponent>().Add(0, TestImmunities.Permanent(BuiltInImmunityIds.Fire));
 
         BurningEffects.ApplyStack(componentManager, 0, ActionSource.Admin, now: 0, new EventBus(), TestPlayerQuery.NoPlayer);
 
@@ -43,7 +44,7 @@ public sealed class BurningEffectsTests
     public void ApplyStack_EntityImmuneToPoisonOnly_StillCatchesFire()
     {
         var componentManager = CreateComponentManager();
-        componentManager.GetMultiPool<StatusEffectImmunityComponent>().Add(0, new StatusEffectImmunityComponent(StatusEffectType.Poison, expiresAtFrame: FrameDeadline.Never));
+        componentManager.GetMultiPool<ImmunityComponent>().Add(0, TestImmunities.Permanent(BuiltInImmunityIds.Poison));
 
         BurningEffects.ApplyStack(componentManager, 0, ActionSource.Admin, now: 0, new EventBus(), TestPlayerQuery.NoPlayer);
 

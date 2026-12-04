@@ -1,4 +1,5 @@
 using Engine.ECS.Components;
+using Game.Modules.Immunity;
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Entities;
 using Engine.ECS.Systems;
@@ -109,9 +110,10 @@ internal static class TestSystems
         MultiComponentPool<StatModifierComponent>? statModifiers = null,
         EntityBodyParts? bodyParts = null,
         FloatingTextFeed? floatingTextFeed = null,
-        DamageLedger? damageLedger = null) =>
+        DamageLedger? damageLedger = null,
+        DamageImmunities? immunities = null) =>
         new(timers, health, eventBus, playerQuery ?? TestPlayerQuery.NoPlayer, mathUtility,
-            statModifiers ?? EmptyPools.Multi<StatModifierComponent>(),
+            statModifiers ?? EmptyPools.Multi<StatModifierComponent>(), immunities ?? EmptyPools.DamageImmunities(),
             bodyParts ?? EmptyPools.BodyParts(),
             EmptyPools.Packed<DeadComponent>(), damageLedger ?? EmptyPools.DamageLedger(), floatingTextFeed ?? EmptyPools.FloatingTextFeed());
 
@@ -124,9 +126,10 @@ internal static class TestSystems
         MultiComponentPool<StatModifierComponent>? statModifiers = null,
         EntityBodyParts? bodyParts = null,
         PackedComponentPool<DeadComponent>? deadEntities = null,
-        FloatingTextFeed? floatingTextFeed = null) =>
+        FloatingTextFeed? floatingTextFeed = null,
+        DamageImmunities? immunities = null) =>
         new(timers, health, eventBus, playerQuery ?? TestPlayerQuery.NoPlayer, mathUtility,
-            statModifiers ?? EmptyPools.Multi<StatModifierComponent>(),
+            statModifiers ?? EmptyPools.Multi<StatModifierComponent>(), immunities ?? EmptyPools.DamageImmunities(),
             bodyParts ?? EmptyPools.BodyParts(),
             deadEntities ?? EmptyPools.Packed<DeadComponent>(), EmptyPools.DamageLedger(deadEntities), floatingTextFeed ?? EmptyPools.FloatingTextFeed());
 
@@ -138,9 +141,10 @@ internal static class TestSystems
         IPlayerQuery? playerQuery,
         MultiComponentPool<StatModifierComponent>? statModifiers = null,
         PackedComponentPool<DeadComponent>? deadEntities = null,
-        FloatingTextFeed? floatingTextFeed = null) =>
+        FloatingTextFeed? floatingTextFeed = null,
+        DamageImmunities? immunities = null) =>
         new(timers, bodyParts, health, eventBus, playerQuery ?? TestPlayerQuery.NoPlayer,
-            statModifiers ?? EmptyPools.Multi<StatModifierComponent>(),
+            statModifiers ?? EmptyPools.Multi<StatModifierComponent>(), immunities ?? EmptyPools.DamageImmunities(),
             deadEntities ?? EmptyPools.Packed<DeadComponent>(), EmptyPools.DamageLedger(deadEntities), floatingTextFeed ?? EmptyPools.FloatingTextFeed());
 
     public static TerrainContactSystem TerrainContactSystem(
@@ -289,7 +293,7 @@ internal static class TestSystems
             componentManager.IsRegistered<TransformComponent>() ? componentManager.GetDirectPool<TransformComponent>() : EmptyPools.Direct<TransformComponent>(),
             services.EntityKeys, services.DeadEntities,
             componentManager.IsRegistered<NonBlockingComponent>() ? componentManager.GetMultiPool<NonBlockingComponent>() : EmptyPools.Multi<NonBlockingComponent>(),
-            services.AbilityScores);
+            services.AbilityScores, Engine.ECS.Systems.SimulationScope.Unscoped);
     }
 
     public static DeathSystem DeathSystem(

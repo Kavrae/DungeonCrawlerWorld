@@ -10,4 +10,5 @@ public enum FloatingTextKind : byte
     StatusEffectStacksAdded,
     Dodged,
     Immune,
+    DamageImmune,
 }

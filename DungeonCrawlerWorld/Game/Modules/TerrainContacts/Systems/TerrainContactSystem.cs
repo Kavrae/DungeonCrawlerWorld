@@ -104,14 +104,20 @@ public sealed class TerrainContactSystem : ISystem
     {
         foreach (var moved in _movedEntities.ItemSpan)
         {
-            StepOnto(moved.EntityId, moved.NewPosition, moved.Size, time.FrameCount);
+            StepOnto(moved.EntityId, moved.NewPosition, moved.Size, time.FrameCount, moved.OldPosition);
         }
 
         _wheel.Tick(time.FrameCount, _tick);
     }
 
-    /// <summary>Applies the contact of each distinct terrain under the footprint at position to entityId as one stepping onto it, and starts, restarts or ends each repeat to match.</summary>
-    private void StepOnto(int entityId, Vector3Int position, Vector2Byte size, long now)
+    /// <summary>Ends each repeat whose terrain is no longer under the footprint at position, then applies contacts to entityId as stepping onto it and starts or restarts their repeats.</summary>
+    /// <remarks>
+    /// A move (fromPosition given) applies a terrain's contact once for every tile of the new footprint the old one didn't
+    /// cover, so a large creature walking onto lava with three tiles at once is hit three times, and one keeping a tile on
+    /// lava while it moves isn't hit for that tile again. A spawn, a build or a change of layer covers every tile anew.
+    /// With no fromPosition (an entity resuming) each terrain under the footprint applies once. The repeat stays one per terrain.
+    /// </remarks>
+    private void StepOnto(int entityId, Vector3Int position, Vector2Byte size, long now, Vector3Int? fromPosition = null)
     {
         if (_deadEntities.Has(entityId))
         {
@@ -136,11 +142,43 @@ public sealed class TerrainContactSystem : ISystem
             _exposures.RemoveFirst(entityId, new TimerKeyMatcher<TerrainContactExposureComponent>(staleTerrainTypeId));
         }
 
-        foreach (var terrainTypeId in contactTerrains)
+        if (fromPosition is not { } from)
+        {
+            foreach (var terrainTypeId in contactTerrains)
+            {
+                StepOntoTerrain(entityId, terrainTypeId, now);
+            }
+
+            return;
+        }
+
+        Span<ushort> newTileTerrains = stackalloc ushort[MaximumFootprintTerrains];
+        var newTileCount = 0;
+        var everyTileIsNew = from == position;
+        for (var deltaY = 0; deltaY < size.Y; deltaY++)
+        {
+            for (var deltaX = 0; deltaX < size.X; deltaX++)
+            {
+                var tile = position + new Vector3Int(deltaX, deltaY, 0);
+                var terrainTypeId = _mapQuery.GetTerrainAt(tile).TypeId;
+                if ((everyTileIsNew || !IsInFootprint(tile, from, size)) && _terrain.TryGetContact(terrainTypeId, out _))
+                {
+                    newTileTerrains[newTileCount++] = terrainTypeId;
+                }
+            }
+        }
+
+        foreach (var terrainTypeId in newTileTerrains[..newTileCount])
         {
             StepOntoTerrain(entityId, terrainTypeId, now);
         }
     }
+
+    /// <summary>Whether tile is one of the tiles of a footprint of size at position.</summary>
+    private static bool IsInFootprint(Vector3Int tile, Vector3Int position, Vector2Byte size) =>
+        tile.Z == position.Z &&
+        (uint)(tile.X - position.X) < size.X &&
+        (uint)(tile.Y - position.Y) < size.Y;
 
     /// <summary>Applies one terrain's contact to entityId as one stepping onto it, and starts or restarts its repeat, or ends it for a contact that doesn't repeat.</summary>
     private void StepOntoTerrain(int entityId, ushort terrainTypeId, long now)
@@ -160,7 +198,7 @@ public sealed class TerrainContactSystem : ISystem
         }
 
         var nextTickFrame = FrameDeadline.AfterStaggered(now, repeatEveryFrames, entityId);
-        var refused = outcome == EffectOutcome.Refused;
+        var refused = outcome.WasRefused();
 
         using (var heldExposure = _exposures.TryWriteFirst(entityId, matcher))
         {
@@ -252,7 +290,7 @@ public sealed class TerrainContactSystem : ISystem
         using var heldExposure = _exposures.TryWriteFirst(entityId, new TimerKeyMatcher<TerrainContactExposureComponent>(terrainTypeId));
         if (heldExposure.Found)
         {
-            heldExposure.Value.Refused = outcome == EffectOutcome.Refused;
+            heldExposure.Value.Refused = outcome.WasRefused();
             heldExposure.Value.AdvanceOnePeriod(repeatEveryFrames);
         }
 
@@ -273,19 +311,17 @@ public sealed class TerrainContactSystem : ISystem
         }
     }
 
-    /// <summary>A cell's terrain changed: whoever stands on it has just stepped onto the terrain under its footprint.</summary>
-    private void OnTerrainChanged(TerrainChangedEvent changed) =>
-        StepOccupantsOnto(new Vector3Int(changed.X, changed.Y, (int)changed.TerrainLayer), _clock.CurrentFrame);
-
-    private void StepOccupantsOnto(Vector3Int position, long now)
+    /// <summary>A cell's terrain changed: whoever stands on it has stepped onto the new terrain, and off the old one if no other tile of its footprint is on it.</summary>
+    /// <remarks>Each tile changed under a footprint is a step of its own, whatever else the footprint stands on: lava laid under three tiles of a large creature at once hits it three times, so terrain laid under a big target is worth more against it. Its repeat is still one per terrain.</remarks>
+    private void OnTerrainChanged(TerrainChangedEvent changed)
     {
+        var position = new Vector3Int(changed.X, changed.Y, (int)changed.TerrainLayer);
         if (!_mapQuery.IsOnMap(position))
         {
             return;
         }
 
-        // Copied first, into a buffer of this call's own: applying a contact can change who occupies the cell, or change
-        // terrain again, which steps occupants onto it before this loop has finished.
+        var now = _clock.CurrentFrame;
         var occupantSpan = _mapQuery.GetOccupantEntityIdSpanAt(position);
         Span<int> occupantIds = occupantSpan.Length <= MaximumStackOccupants ? stackalloc int[MaximumStackOccupants] : new int[occupantSpan.Length];
         occupantIds = occupantIds[..occupantSpan.Length];
@@ -293,11 +329,24 @@ public sealed class TerrainContactSystem : ISystem
 
         foreach (var occupantId in occupantIds)
         {
-            // A frozen occupant is left alone: it steps onto whatever it stands on when it resumes (OnEntityResumed).
-            if (_simulationScope.IsSimulated(occupantId) && _transforms.TryGetReadonly(occupantId, out var occupantTransform))
+            if (_simulationScope.IsSimulated(occupantId) && !_deadEntities.Has(occupantId) && _transforms.TryGetReadonly(occupantId, out var occupantTransform))
             {
-                StepOnto(occupantId, occupantTransform.Position, occupantTransform.Size, now);
+                StepOntoChangedTile(occupantId, occupantTransform.Position, occupantTransform.Size, changed.PreviousTypeId, changed.TypeId, now);
             }
+        }
+    }
+
+    /// <summary>One occupant's side of a tile under its footprint changing from previousTypeId to typeId: the old terrain's exposure ends if no tile of the footprint is on it any more, and the new terrain is stepped onto.</summary>
+    private void StepOntoChangedTile(int entityId, Vector3Int position, Vector2Byte size, ushort previousTypeId, ushort typeId, long now)
+    {
+        if (!FootprintStandsOn(position, size, previousTypeId))
+        {
+            _exposures.RemoveFirst(entityId, new TimerKeyMatcher<TerrainContactExposureComponent>(previousTypeId));
+        }
+
+        if (_terrain.TryGetContact(typeId, out _))
+        {
+            StepOntoTerrain(entityId, typeId, now);
         }
     }
 
