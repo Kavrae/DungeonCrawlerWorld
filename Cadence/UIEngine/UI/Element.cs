@@ -4,6 +4,7 @@ using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using System.Diagnostics;
 using UIEngine.Fonts;
+using UIEngine.Geometry;
 using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.UI.Chrome;
@@ -2692,6 +2693,124 @@ public class Element(ElementServices services)
         MeasureAndArrange();
     }
 
+    /// <summary>The temporary placement this element holds, if any (PlaceTemporarily).</summary>
+    private TemporaryPlacement? _temporaryPlacement;
+
+    /// <summary>Whether this element holds a temporary placement: something else decides its size until it ends, so it shouldn't resize itself meanwhile.</summary>
+    public bool IsTemporarilyPlaced => _temporaryPlacement is not null;
+
+    /// <summary>Records where this element sits, how big it is, whether the user may change that, and whether it scrolls vertically (ElementPlacement).</summary>
+    public ElementPlacement CapturePlacement() => new(
+        _geometry.RelativePosition,
+        _geometry.DisplayMode,
+        _geometry.PreviousDisplayMode,
+        _geometry.OriginalSize,
+        _geometry.MinimumSize,
+        _geometry.AuthoredMaximumSize,
+        CanUserMove,
+        CanUserResize,
+        CanUserScrollVertical,
+        ScrollbarVisibility);
+
+    /// <summary>Puts all of placement back in one layout pass, so Moved and Resized fire at most once and the parent is told once.</summary>
+    /// <remarks>A root is kept on screen: a placement recorded on a larger screen is moved inside the one there is now. An element that no longer scrolls vertically is scrolled back to its top.</remarks>
+    public void RestorePlacement(in ElementPlacement placement)
+    {
+        var displayModeChanged = placement.DisplayMode != _geometry.DisplayMode;
+        CanUserMove = placement.CanUserMove;
+        CanUserResize = placement.CanUserResize;
+        CanUserScrollVertical = placement.CanUserScrollVertical;
+        ScrollbarVisibility = placement.ScrollbarVisibility;
+        _geometry.MinimumSize = placement.MinimumSize;
+        _geometry.AuthoredMaximumSize = placement.AuthoredMaximumSize;
+        _geometry.OriginalSize = placement.FixedSize;
+        _geometry.DisplayMode = placement.DisplayMode;
+        _geometry.PreviousDisplayMode = placement.PreviousDisplayMode;
+        SetRelativePositionField(_parent is null ? RectangleClamp.ClampInside(placement.RelativePosition, RestoredSizeEstimate(placement), Render.ScreenSize) : placement.RelativePosition);
+        MeasureAndArrange();
+        TryApplyScrollOffset(_scrollOffset);
+
+        if (displayModeChanged)
+        {
+            DisplayModeChanged?.Invoke(this);
+        }
+    }
+
+    /// <summary>The size placement will give this element, for keeping a root on screen before it is measured: its Fixed size, else the size it has now.</summary>
+    private Vector2 RestoredSizeEstimate(in ElementPlacement placement) =>
+        placement.DisplayMode == ElementDisplayMode.Fixed ? placement.FixedSize : _geometry.CurrentSize;
+
+    /// <summary>Makes this element Fixed at size, at position, until the returned handle is disposed, which restores the placement it had.</summary>
+    /// <remarks>
+    /// The minimum size is lowered only as far as size needs, and the authored maximum raised as far; with
+    /// locksUserPlacement the user can't move or resize it meanwhile, and with scrollsVertically content that no longer
+    /// fits scrolls, its scrollbar shown while it overflows. The handle can place it again (MoveTo). An element that
+    /// closes while placed lets go of the handle without restoring.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">This element already holds a temporary placement: two features stacking placements on one element is a design error.</exception>
+    public TemporaryPlacement PlaceTemporarily(Vector2 position, Vector2 size, bool locksUserPlacement, bool scrollsVertically = false)
+    {
+        if (_temporaryPlacement is not null)
+        {
+            throw new InvalidOperationException("This element already holds a temporary placement; dispose it before placing the element again.");
+        }
+
+        var handle = new TemporaryPlacement(this, CapturePlacement());
+        _temporaryPlacement = handle;
+        if (locksUserPlacement)
+        {
+            CanUserMove = false;
+            CanUserResize = false;
+        }
+
+        if (scrollsVertically)
+        {
+            CanUserScrollVertical = true;
+            ScrollbarVisibility = ScrollbarVisibility.Auto;
+        }
+
+        ApplyTemporaryBounds(position, size);
+        return handle;
+    }
+
+    /// <summary>Fixed at size, at position, in one layout pass, the minimum and the authored maximum moved only as far as size needs.</summary>
+    internal void ApplyTemporaryBounds(Vector2 position, Vector2 size)
+    {
+        var displayModeChanged = _geometry.DisplayMode != ElementDisplayMode.Fixed;
+        _geometry.MinimumSize = Vector2.Min(_geometry.MinimumSize, size);
+        if (_geometry.AuthoredMaximumSize is { } authoredMaximum)
+        {
+            _geometry.AuthoredMaximumSize = Vector2.Max(authoredMaximum, size);
+        }
+
+        if (displayModeChanged)
+        {
+            _geometry.PreviousDisplayMode = _geometry.DisplayMode;
+            _geometry.DisplayMode = ElementDisplayMode.Fixed;
+        }
+
+        SetRelativePositionField(position);
+        _geometry.OriginalSize = size;
+        MeasureAndArrange();
+
+        if (displayModeChanged)
+        {
+            DisplayModeChanged?.Invoke(this);
+        }
+    }
+
+    /// <summary>handle was disposed: the placement it recorded goes back.</summary>
+    internal void EndTemporaryPlacement(TemporaryPlacement handle)
+    {
+        if (!ReferenceEquals(_temporaryPlacement, handle))
+        {
+            return;
+        }
+
+        _temporaryPlacement = null;
+        RestorePlacement(handle.Original);
+    }
+
     /// <summary>
     /// Extension point for a subclass's own pluggable/swappable state that neither Build (which
     /// only resets what ElementOptions itself covers) nor ClearEventSubscriptions (events only)
@@ -2722,6 +2841,8 @@ public class Element(ElementServices services)
     {
         OnRightClicked = null;
         OnKeyPressed = null;
+        _temporaryPlacement?.Abandon();
+        _temporaryPlacement = null;
     }
 
     /// <summary>True from the moment Close starts until the element is back in its pool.</summary>

@@ -7,7 +7,7 @@ public interface IComparisonMode
 {
     bool IsComparing { get; }
 
-    /// <summary>Ends compare mode and closes its popups -- a no-op outside it.</summary>
+    /// <summary>Ends compare mode and closes the Comparison window -- a no-op outside it.</summary>
     void ClearComparison();
 
     /// <summary>Whether hoveredElement is a cell compare mode greyed out, which shows the refusal cursor.</summary>

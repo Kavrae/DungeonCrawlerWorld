@@ -24,6 +24,15 @@ public interface IDetailsPopup<TTarget, in TContext>
 
     /// <summary>Opens the popup at the cursor showing target.</summary>
     void OpenAtCursor(in TTarget target, TContext context);
+
+    /// <summary>Shows target at once, in place of the delayed popup -- compare mode's preview; false when nothing previews it, and hovering goes on as usual.</summary>
+    bool TryPreview(in TTarget target, TContext context);
+
+    /// <summary>The hover a preview showed has left its cell without a click.</summary>
+    void EndPreview();
+
+    /// <summary>target's cell was clicked -- compare mode chooses it.</summary>
+    void Choose(in TTarget target, TContext context);
 }
 
 /// <summary>The details popups' delay timing.</summary>
@@ -37,14 +46,19 @@ public static class HoverDetailsTiming
 /// <remarks>
 /// Every grid reports its hovered cell each update, with how long it has been hovered; the label is owner-checked, so
 /// one grid's routine end of hover never hides another's. The popup is wired after construction, since the grids are
-/// built before it. A hover opens the popup once: closed while the cell is still hovered (Escape, Stop Comparison), it
-/// stays closed until the hover ends or starts over. Updates hovered while the popup is held back (a drag) don't count
-/// toward the delay, so a hover still on its cell when a drag ends waits the whole delay again.
+/// built before it. A hover opens the popup once: closed while the cell is still hovered (Escape), it stays closed until
+/// the hover ends or starts over. Updates hovered while the popup is held back (a drag) don't count toward the delay, so
+/// a hover still on its cell when a drag ends waits the whole delay again. While compare mode previews
+/// (IDetailsPopup.TryPreview), a hover shows its cell at once with no name, the preview ending when the grid that started
+/// it hovers nothing; a click chooses it (Choose).
 /// </remarks>
 public class HoverDetails<TTarget, TContext, TPopup>(CursorTextContent cursorLabel)
     where TTarget : struct, IHoverTarget<TTarget>
     where TPopup : class, IDetailsPopup<TTarget, TContext>
 {
+    /// <summary>The owner whose hover the popup is previewing.</summary>
+    private object? _previewOwner;
+
     /// <summary>The owner and cell whose current hover has already opened the popup.</summary>
     private (object Owner, TTarget Target)? _openedHover;
 
@@ -59,6 +73,18 @@ public class HoverDetails<TTarget, TContext, TPopup>(CursorTextContent cursorLab
     /// <summary>owner's hovered cell this update, hovered for hoveredFrames updates so far (1 on the first).</summary>
     public void Hover(object owner, in TTarget target, int hoveredFrames, TContext context)
     {
+        if (!IsPopupHeldBack && Popup is { } previewingPopup && previewingPopup.TryPreview(target, context))
+        {
+            _previewOwner = owner;
+            cursorLabel.HideLabel(owner);
+            return;
+        }
+
+        if (ReferenceEquals(_previewOwner, owner))
+        {
+            _previewOwner = null;
+        }
+
         hoveredFrames = FramesCountingTowardDetails(owner, hoveredFrames);
         if (hoveredFrames < HoverDetailsTiming.DetailsDelayFrames)
         {
@@ -85,6 +111,12 @@ public class HoverDetails<TTarget, TContext, TPopup>(CursorTextContent cursorLab
     /// <summary>owner hovers no cell this update.</summary>
     public void EndHover(object owner)
     {
+        if (ReferenceEquals(_previewOwner, owner))
+        {
+            _previewOwner = null;
+            Popup?.EndPreview();
+        }
+
         ForgetOpenedHover(owner);
         if (_heldBackHover is { } heldBack && ReferenceEquals(heldBack.Owner, owner))
         {
@@ -93,6 +125,9 @@ public class HoverDetails<TTarget, TContext, TPopup>(CursorTextContent cursorLab
 
         cursorLabel.HideLabel(owner);
     }
+
+    /// <summary>A click on target's cell, hovered in context.</summary>
+    public void Choose(in TTarget target, TContext context) => Popup?.Choose(target, context);
 
     /// <summary>hoveredFrames less the updates owner's hover spent with the popup held back -- 0 while it is held back.</summary>
     private int FramesCountingTowardDetails(object owner, int hoveredFrames)

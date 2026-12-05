@@ -4,6 +4,7 @@ using Builders.References;
 using Engine.Content;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
+using Presentation.UI.Details;
 using UIEngine.UI;
 using UIEngine.UI.ColorPalettes;
 using UIEngine.UI.Fields;
@@ -87,6 +88,12 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
 
     /// <summary>Shows definition in the preview, every row built to contentWidth.</summary>
     protected abstract void ShowDefinition(TPreview preview, T definition, float contentWidth);
+
+    /// <summary>What a column of Compare Previews shows for definition: the preview's own content, built a section at a time beside the other versions'.</summary>
+    protected abstract IDetailsContent DetailsContentOf(T definition);
+
+    /// <summary>What every element the tab builds takes.</summary>
+    protected ElementServices ElementServices => Context.UiEngine.ElementServices;
 
     protected override string BrowserTitle => $"{Title} ({Table.Documents.Count})";
 
@@ -256,16 +263,11 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
     private const string CompareLabel = "Compare";
     private const string CompareTooltip = "Master, the saved draft and the record as it is now, previewed side by side";
     private const string ComparePreviewsTitle = "Compare Previews";
-    private const float CompareColumnGap = 8f;
-    private const float CompareMessageHeight = 64f;
-
-    /// <summary>How tall a preview in Compare Previews may grow before it scrolls -- past any item's details, so the window's own scroll is the one used.</summary>
-    private const float ComparePreviewMaximumHeight = 4096f;
     private const float CompareWindowScreenMargin = 40f;
     private const float TitleButtonTextPadding = 12f;
 
     /// <summary>The Compare Previews window while it is open; null otherwise.</summary>
-    private Window? _compareWindow;
+    private ComparisonWindow? _compareWindow;
 
     /// <summary>Whether Compare Previews is open for the tab -- kept while the tab's windows are rebuilt (a session swapped, the tab reopened), which closes and reopens it.</summary>
     private bool _comparesPreviews;
@@ -287,13 +289,14 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         }
 
         var screen = Context.UiEngine.RenderService.ScreenSize;
-        var window = Context.UiEngine.ElementPoolService.CreateElement<Window>(null, new ElementOptions
+        var window = Context.UiEngine.ElementPoolService.CreateElement<ComparisonWindow>(null, new ElementOptions
         {
-            Hierarchy = new ElementHierarchyOptions { CanContainChildren = true, ChildrenTileMode = ChildElementTileMode.Floating },
+            Hierarchy = new ElementHierarchyOptions { CanContainChildren = true, ChildrenTileMode = ChildElementTileMode.Vertical },
             Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, MaximumSize = screen - new Vector2(CompareWindowScreenMargin * 2), DisplayMode = ElementDisplayMode.WrapContent },
             Chrome = new ElementChromeOptions { ShowTitle = true, TitleText = ComparePreviewsTitle, ShowBorder = true, CanUserClose = true, CanUserMove = true, CanUserScrollVertical = true, CanUserScrollHorizontal = true, CanUserFocus = true },
             Content = new ElementContentOptions { ContentColor = WindowPalette.PanelBackgroundColor },
         });
+        window.ShowsTopRow = false;
         window.Closed += _ =>
         {
             Context.Layers.Remove(UiLayer.DynamicHud, window);
@@ -313,10 +316,11 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
 
     /// <summary>
     /// Fills Compare Previews with document: its preview as master has it, as the draft holds it and as it is now, left
-    /// to right, each column always there and headed with its name. A version that doesn't exist, doesn't decode, or is
-    /// the same as one shown to its left says so in its place -- so every preview drawn differs from the others -- and
-    /// the draft's and unsaved preview's lines are coloured better or worse against master's, as Item Details colours a
-    /// comparison; master, the baseline, is never coloured.
+    /// to right, each column always there and headed with its name, every section starting at the same height in all
+    /// three (ComparisonWindow). A version that doesn't exist, doesn't decode, or is the same as one shown to its left
+    /// says so in its place -- so every preview drawn differs from the others -- and the draft's and unsaved preview's
+    /// lines are numbered and marked better or worse against master's, as the game's Comparison window does; master, the
+    /// baseline, is never marked.
     /// </summary>
     private void ShowComparePreviews(ContentRecordDocument<T> document)
     {
@@ -325,8 +329,6 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
             return;
         }
 
-        var elementPool = Context.UiEngine.ElementPoolService;
-        elementPool.CloseAllChildren(window);
         window.TitleText = $"{ComparePreviewsTitle}: {Table.NameOf(document.Id)}";
 
         var master = document.MasterLine is { } masterLine ? VersionColumn(MasterBaselineName, masterLine) : (MasterBaselineName, null, "Not in master.");
@@ -338,10 +340,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
             : document.MasterLine is { } nowMaster && IsSameRecord(nowMaster, document.Record.Json) ? (nowTitle, null, "Same as Master.")
             : (nowTitle, document.LastGood, (string?)null);
 
-        IReadOnlyList<T> againstMaster = master.Definition is { } masterDefinition ? [masterDefinition] : [];
-        AddCompareColumn(window, 0, master, []);
-        AddCompareColumn(window, 1, draft, againstMaster);
-        AddCompareColumn(window, 2, now, againstMaster);
+        window.Configure(ComparisonColumnOf(master), [ComparisonColumnOf(draft), ComparisonColumnOf(now)], PreviewWidth);
     }
 
     private const string UnsavedColumnTitle = "Unsaved";
@@ -353,39 +352,9 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
     private (string Title, T? Definition, string? Message) VersionColumn(string name, string json) =>
         Table.Decode(json, out var failure) is { } definition ? (name, definition, null) : (name, null, $"Doesn't decode: {failure}");
 
-    /// <summary>Shows definition in a Compare Previews column, its lines coloured against comparedAgainst (master's version; none for master's own) where the preview can; ShowDefinition by default.</summary>
-    protected virtual void ShowComparedDefinition(TPreview preview, T definition, float contentWidth, IReadOnlyList<T> comparedAgainst) =>
-        ShowDefinition(preview, definition, contentWidth);
-
-    /// <summary>Column index of Compare Previews: the version's preview, its lines coloured against comparedAgainst (master, for the other two; nothing, for master itself), or the line it shows instead.</summary>
-    private void AddCompareColumn(Window window, int index, (string Title, T? Definition, string? Message) column, IReadOnlyList<T> comparedAgainst)
-    {
-        var elementPool = Context.UiEngine.ElementPoolService;
-        var position = new Vector2(index * (PreviewWidth + CompareColumnGap), 0f);
-        if (column.Definition is { } definition)
-        {
-            var preview = elementPool.CreateElement<TPreview>(window, new ElementOptions
-            {
-                Hierarchy = new ElementHierarchyOptions { CanContainChildren = true, ChildrenTileMode = ChildElementTileMode.Vertical },
-                Layout = new ElementLayoutOptions { RelativePosition = position, MaximumSize = new Vector2(PreviewWidth, ComparePreviewMaximumHeight), DisplayMode = ElementDisplayMode.WrapContent },
-                Chrome = new ElementChromeOptions { ShowTitle = true, TitleText = column.Title, ShowBorder = true, CanUserFocus = false },
-                Content = new ElementContentOptions { ContentColor = WindowPalette.PanelBackgroundColor },
-            });
-            ShowComparedDefinition(preview, definition, PreviewWidth, comparedAgainst);
-            window.AddChild(preview);
-            return;
-        }
-
-        var size = new Vector2(PreviewWidth, CompareMessageHeight);
-        var message = elementPool.CreateElement<TextWindow>(window, new ElementOptions
-        {
-            Layout = new ElementLayoutOptions { RelativePosition = position, Size = size, DisplayMode = ElementDisplayMode.Fixed },
-            Chrome = new ElementChromeOptions { ShowTitle = true, TitleText = column.Title, ShowBorder = true, CanUserFocus = false },
-            Content = new ElementContentOptions { ContentColor = WindowPalette.PanelBackgroundColor },
-            Text = new TextOptions { Text = column.Message ?? string.Empty, TextColor = WindowPalette.DimmedLabelTextColor, Multiline = true },
-        });
-        window.AddChild(message);
-    }
+    /// <summary>A version's column of Compare Previews: its definition's content under its title, or the line it shows instead.</summary>
+    private ComparisonColumn ComparisonColumnOf((string Title, T? Definition, string? Message) column) =>
+        new(column.Definition is { } definition ? DetailsContentOf(definition) : null, column.Title, column.Message);
 
     /// <summary>"Compare" on the preview's title bar, the size of a button among the rows rather than the bar's own: what the record command of that name does.</summary>
     private void AddCompareTitleButton()

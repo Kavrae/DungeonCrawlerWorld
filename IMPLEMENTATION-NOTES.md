@@ -2112,22 +2112,13 @@ Level Up and Skill Up join later as new `FloatingTextKind` values.
   for another stack within the window.
 - Shop pricing (band table, "Shop will not buy", receipt) is Item Details' "Shop" section while a shop is
   open: the grid the item was hovered in is its `IItemShopPricingSource` (it knows its side and stock),
-  polled each update and rebuilt only when its cached rows change -- cached per cell, since the pinned
-  Item Details and the comparison popup poll the same grid for different cells every update; drawn by
+  polled each update and rebuilt only when its cached rows change -- cached per cell, since Item Details and both
+  sides of the Comparison window poll the same grid for different cells every update; drawn by
   `TooltipRowsElement` / `TooltipRowDrawing`, shared with `Tooltip`. An item cell's "Compare" goes through
-  `ItemHoverDetails.Compare` with its grid as the pricing source, so the pinned anchor keeps its Shop
-  section.
-- Comparison (`ItemComparisonController`, which routes every hover): Compare pins Item Details beside the
-  window holding the item (right, else left, wherever it overlaps no other item window). Hovering a
-  comparable item -- one stack, same `Activator` type, the rule the grids grey the rest out by -- opens a
-  second Item Details popup kept just below the pinned one, each coloured against the other
-  (`ItemComparisonStatExtraction`/`ItemComparisonHighlighting`, whole-line colour only); anything else gets
-  the refusal cursor and its name only. Stop Comparison, a right press or Escape (`TryConsumeEscape`,
-  ahead of any window closing) ends it and closes both. The second popup has no light dismiss, or a right
-  press outside would close only it and never reach the comparison, and doesn't close when the pointer
-  leaves its item: it sits below the anchor, too far to reach within the 0.3s grace, so it stays until
-  another comparable item replaces it or the comparison ends. Replaced click-to-add columns, which
-  overlapped unreadably once title bars went and took too many clicks.
+  `ItemHoverDetails.Compare` with its grid as the pricing source, so the comparison's left side keeps its
+  Shop section.
+- Comparison is the Comparison window: see "Comparison window" below. It replaced a pinned Item Details with a second
+  popup below it, and before that click-to-add columns, which overlapped unreadably once title bars went.
 - `DisplayMode.WrapContent` (not `Fixed`) is required for correct re-measure across rebuilds -- a
   shrinking `Fixed` window re-measures against its own stale small size (was a real bug: Tags rendered
   over Description).
@@ -2170,8 +2161,8 @@ FF14 and WoW.
   is labelled with the mode it switches to.
 - The choice is `ShellServices.DetailsMode` (`ItemDetailsModeSetting`), shared by both Item Details popups and Action Details
   for the session; a user setting is a TODO.
-- Comparison is always simple: `ItemDetailsWindow.ShownMode` is Simple while comparing, and the comparison popup is
-  `AlwaysSimple`.
+- The Comparison window has both modes: its own mode button reads and switches the same setting, and both sides follow
+  it.
 - The Workshop's details are always advanced.
 - Simple leaves out:
   - Shape, Range and Area Size, which the grid shows;
@@ -2231,8 +2222,9 @@ record so a new input widens no call site):
   in the same formatted line (`LineStyle`, `ActivatableDetailsSections.AddStatLine`).
 - Its tooltip is "Base" and each step, with no total, which the line already shows; a damage range changed by the same steps is one list, "Base: 10-14" then each step (`PreviewedValueText`).
 
-**Comparison.** A better line shows its difference from the best of the others ("(+25%)", in its `StatUnit`). Worse,
-tied and exclusive lines show none.
+**Comparison.** The compared side shows its difference from the baseline in both directions ("(+25%)", "(-3s)", in
+its `StatUnit`), and a mark column holds a green plus or a red minus beside it; the baseline is plain (see
+"Comparison window").
 
 **Sections, top to bottom:**
 - the name, with the buttons top-right;
@@ -2251,8 +2243,71 @@ tied and exclusive lines show none.
 - the restrictions (`ItemRestrictions.Of`, today only "Untradable");
 - the tags.
 
-**One screen.** Every built-in item fits a 1600x900 window with about half to spare (tallest 456 px). A stacked
-comparison of two Wands of Fireball is about 886 px. Side-by-side comparison panes are the fix if that ever overflows.
+**One screen.** Every built-in item fits a 1600x900 window with about half to spare (tallest 456 px). Every built-in
+comparable pair, in both modes, fits the Comparison window's budget below the shrunk grid windows (see "Comparison
+window").
+
+### Comparison window (2026-12-05)
+
+PLAN-side-by-side-comparison.md has the decisions, Phase 1's measurements and each phase as built.
+
+**One window, built from the details content.** Item Details and Action Details have no comparison mode. What they show
+is content any host builds a section at a time (`IDetailsContent`: `ItemDetailsContent`, `ActionDetailsContent`;
+`DetailsSection` in `DetailsSections.InOrder`; `Build(section, host, width, DetailsColumn)` builds nothing for a section
+it lacks). The details windows build every section into themselves; `ComparisonWindow` builds each section into a row
+of columns.
+- **Columns.** One baseline and one or more compared (`ComparisonColumn`: content, or a message in its place, under an
+  optional title; a title row only when a column has one). The game compares one column at a time; the Workshop's
+  Compare Previews compare Draft and Unsaved against Master (`ContentEditingTab.DetailsContentOf`, `ShowsTopRow` off).
+- **Sections line up; lines within a section don't.** Each section row is as tall as its tallest column, so every
+  section starts at the same height in every column. A section no column has takes no row. Lines aren't paired by key:
+  pulling them out of their groups would stop each column reading as its details window.
+- **The baseline is plain; each compared column is numbered and marked against it** (`ComparisonLineStyles`, one per
+  compared column, `SetBaseline` from the baseline's definition and preview in the mode shown). Every line keeps its
+  own text colours (damage types and status effects are coloured, so better and worse can't be a colour); its suffix is
+  its difference in both directions, never the advanced change, and a narrow column before it (`MarkColumnWidth`)
+  holds a green plus or a red minus level with each better or worse line (`LineStyle.Mark`, `ComparisonMark`, carried
+  on the line as its `Tag`, drawn in `DrawContent`). Nothing for an equal or uncomparable line, nor with no baseline
+  content. A line the baseline lacks is better unless `ItemComparisonStat.ValueWhenAbsent` makes it comparable: a
+  cooldown, a windup or an action lock against none is worse.
+- **Both modes.** The window's mode button switches the session's one setting (`ShellServices.DetailsMode`); both
+  sides follow it. Tooltips are each side's own, breakdowns included.
+
+**Compare mode** (`ItemComparisonController`, `ActionComparisonController`, one `ComparisonWindowController`):
+- Compare (a details popup's button or a cell's option) closes every details popup and opens the window with the
+  anchor on the left and the right saying how to choose. Starting one compare mode ends the other.
+- **Hover previews, click chooses.** A comparable cell (the same activator type) previews on the right at once; a click
+  keeps it; when the grid that previewed hovers nothing the chosen one comes back (`IDetailsPopup.TryPreview`/
+  `EndPreview`/`Choose`, through `HoverDetails`), so the player can cross to the window's tooltips. Anything else is
+  greyed, under the refusal cursor, with only its name. No details popup opens while comparing.
+- It ends on Stop Comparison, the window's close button, a right press, Escape, or the window holding the anchor
+  closing. A side whose stack goes keeps its definition; a chosen one that is gone is let go at the next hover-out.
+
+**Placement** (`ComparisonLayout.Plan`, pure; numbers in `ComparisonChrome`). Laid out once as compare mode starts and
+never re-laid on a hover or click, so nothing moves under the pointer:
+- The open grid windows -- the Inventory, the loot window, the trade window and the shop, in their order on screen; for
+  actions the Actions window -- go in one row along the top of the usable area (right of the sidebar, above the
+  hotbar fully expanded), centred, each its own width and shrunk to the height left above the comparison's budget
+  (`HeightBudget` 500, the worst built-in pair with its top row) in whole icon rows, never fewer than
+  `MinimumGridRows` (3; at 1600x900, 229 px). One the row has no room for is left where it is; the anchor's window is
+  always taken.
+- The Comparison window goes centred below, a `Gap` under the row, and grows downward to the hotbar, scrolling past it.
+- Each grid window holds a locked, scrolling `TemporaryPlacement` (`Element.PlaceTemporarily`): no move or resize
+  meanwhile, a scrollbar when its content no longer fits, widened by the bar's thickness and the row planned again so
+  its grid keeps its width. The anchor's cell is brought into view. A shop or loot window that gains a row meanwhile
+  resizes only its grid (`Element.IsTemporarilyPlaced`) and fits itself afterwards.
+- Ending the comparison any way disposes every placement: each window is back exactly where and as big as it was. A
+  window closed meanwhile is let go (its placement ended with it, never written to the pooled element after).
+- `ComparisonSizeMeasurementTests` opens the real window on every built-in comparable pair in both modes and fails one
+  taller than the budget. Not covered: a live player's status lines and a shop item's Shop section, which can push a
+  pair past it (the window then scrolls).
+
+**Recording and restoring a placement is UIEngine's, for any element** (`ElementPlacement`, `CapturePlacement`/
+`RestorePlacement`, `TemporaryPlacement`; `ElementPlacementTests`): position, display mode (and the one a minimized
+element restores to), Fixed size, minimum, authored maximum, `CanUserMove`/`CanUserResize` and vertical scrolling --
+never content (the scroll offset, focus, tree order). A restore is one layout pass; a root is kept on screen. One
+temporary placement per element at a time (a second throws); `MoveTo` re-places without re-capturing. A tiled child's
+position is restored but tiling decides it.
 
 ### Actions window, menu commands and the sidebar (2026-11-25)
 
@@ -2288,11 +2343,11 @@ for the player's actions, and the precursor to the Workshop's Actions editor.
   commands are never bindable.
 
 **Action Details and Compare:** one lifecycle for both details popups, extracted from Item Details:
-- `DetailsPopupController<TWindow>` (placement, the pointer-away grace, pinning, light dismiss), with
+- `DetailsPopupController<TWindow>` (placement, the pointer-away grace, light dismiss), with
   `ItemDetailsWindowController` and `ActionDetailsWindowController` thin subclasses.
 - `HoverDetails<TTarget, TContext, TPopup>`: the name at once, the popup after `HoverDetailsTiming.DetailsDelayFrames`
   (1 s), held back during a drag. `ItemHoverDetails` and `ActionHoverDetails` derive from it.
-- `ComparisonLineStyles` colours lines and shape tiles for both windows; `ComparisonInputHandler` over
+- `ComparisonLineStyles` numbers and marks the Comparison window's compared lines; `ComparisonInputHandler` over
   `IComparisonMode` ends either compare mode.
 - `ActionComparisonController` mirrors `ItemComparisonController` with its own
   `MapViewState.CompareRequiredActionActivatorType`, so an action comparison never greys items; starting either compare

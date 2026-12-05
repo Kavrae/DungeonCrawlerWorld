@@ -3769,23 +3769,6 @@ as if a key were pressed, a ready shape for "Replay by recording input" and "In-
 
 ### Medium Priority
 
-#### Side-by-side comparison in one window
-
-Compare mode (`ItemComparisonController`, `ActionComparisonController`) shows two Item Details or Action Details windows
-today: the pinned anchor and a second popup kept just below it, each colouring its own lines against the other
-(`ComparisonLineStyles`). Replace them with one comparison window that shows the two side by side, a column each:
-
-- **Matching lines on one row**, by the stat key both columns already share (`ItemComparisonStat.Key`): the same damage
-  type, cost, cooldown or range across from each other, a line only one side has across from a blank, so what differs
-  reads along a row instead of between two windows.
-- **One window's lifecycle**: opened by Compare, filled by the hovered item or action, closed by Stop Comparison, a
-  right press, Escape or the anchor going -- the rules compare mode has now, on one window instead of two.
-- **Keep the colours and differences** ("(+53)") and each line's tooltip; the column headers name each side.
-- Fit on one screen, as Item Details does; decide what happens to sections only one side has (a toggle's upkeep, an
-  aura's reach) and to the target schematic.
-
-Items and actions alike: they share the details lifecycle (`DetailsPopupController`), so one window serves both.
-
 #### Damage type icons before their keyword
 
 Follows the damage types (IMPLEMENTATION-NOTES "Damage types and immunities"). Give every damage type a small sprite, with a glyph

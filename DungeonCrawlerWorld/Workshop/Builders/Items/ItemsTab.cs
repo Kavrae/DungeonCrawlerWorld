@@ -2,6 +2,8 @@ using Builders.Browsing;
 using Builders.Editing;
 using Game.Modules.Actions;
 using Game.Modules.Inventory;
+using Presentation.UI;
+using Presentation.UI.Details;
 using Presentation.UI.Inventory;
 using System.Text.Json.Nodes;
 using UIEngine.UI;
@@ -44,9 +46,14 @@ public sealed class ItemsTab(ContentEditingTable<ItemDefinition> table, ContentE
     protected override void ShowDefinition(ItemDetailsWindow preview, ItemDefinition item, float contentWidth) =>
         preview.Configure(NoWorkshopPlayer.NoPlayerEntityId, ItemDetailsWindow.NoStackInstanceId, item, contentWidth);
 
-    /// <summary>Item Details' own comparison colouring: each line better or worse than the other versions'.</summary>
-    protected override void ShowComparedDefinition(ItemDetailsWindow preview, ItemDefinition item, float contentWidth, IReadOnlyList<ItemDefinition> comparedAgainst) =>
-        preview.Configure(NoWorkshopPlayer.NoPlayerEntityId, ItemDetailsWindow.NoStackInstanceId, item, contentWidth, comparedAgainst);
+    /// <summary>Item Details' content for item, with no stack and no player, for a column of Compare Previews.</summary>
+    protected override IDetailsContent DetailsContentOf(ItemDefinition item)
+    {
+        var session = Workspace.Session;
+        var content = new ItemDetailsContent(ElementServices, EffectTextNames.Of(session.Catalogs), session.Views.ActionStateView, session.Views.ActivationPreviews, NoWorkshopPlayer.Instance);
+        content.Configure(NoWorkshopPlayer.NoPlayerEntityId, ItemDetailsWindow.NoStackInstanceId, item, shopPricing: null);
+        return content;
+    }
 
     /// <summary>A record standing in for one that doesn't decode: its own name and glyph when it has them as text.</summary>
     public static string PlaceholderJsonOf(EditableContentRecord record) => ActivatablePlaceholder.JsonOf(record, "Item", withActivator: false);

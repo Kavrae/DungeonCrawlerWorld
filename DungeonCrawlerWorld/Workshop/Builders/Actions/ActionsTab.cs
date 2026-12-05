@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Builders.Browsing;
 using Builders.Editing;
 using Game.Modules.Actions;
+using Presentation.UI;
 using Presentation.UI.Details;
 using UIEngine.UI;
 using UIEngine.UI.Filtering;
@@ -52,9 +53,14 @@ public sealed class ActionsTab(ContentEditingTable<ActionDefinition> table, Cont
     protected override void ShowDefinition(ActionDetailsWindow preview, ActionDefinition action, float contentWidth) =>
         preview.Configure(action, contentWidth);
 
-    /// <summary>Action Details' own comparison colouring: each line better or worse than the other versions'.</summary>
-    protected override void ShowComparedDefinition(ActionDetailsWindow preview, ActionDefinition action, float contentWidth, IReadOnlyList<ActionDefinition> comparedAgainst) =>
-        preview.Configure(action, contentWidth, comparedAgainst);
+    /// <summary>Action Details' content for action, with no user, for a column of Compare Previews.</summary>
+    protected override IDetailsContent DetailsContentOf(ActionDefinition action)
+    {
+        var session = Workspace.Session;
+        var content = new ActionDetailsContent(ElementServices, EffectTextNames.Of(session.Catalogs, session.Views.ActionSourceNaming), session.Views.ActivationPreviews, user: null);
+        content.Configure(action);
+        return content;
+    }
 
     /// <summary>A record standing in for one that doesn't decode: its own name and glyph when it has them as text, and an activator, which an action requires.</summary>
     public static string PlaceholderJsonOf(EditableContentRecord record) => ActivatablePlaceholder.JsonOf(record, "Action", withActivator: true);

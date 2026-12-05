@@ -4,94 +4,83 @@ using Microsoft.Xna.Framework;
 
 namespace Presentation.UI.Details;
 
-/// <summary>How a details window colours its lines, the target schematic's labels among them, against the items or actions it is compared with: Item Details' and Action Details' one rule.</summary>
+/// <summary>How the compared side of a comparison marks its lines, the target schematic's labels among them, against one baseline: Item Details' and Action Details' one rule.</summary>
 /// <remarks>
-/// Fill it with every compared definition (Add, each as the player would use it), then ask Resolve per line. Empty, every
-/// line keeps its own style.
+/// Set the baseline (SetBaseline, as the player would use it, in the mode shown), then ask Resolve per line. With no baseline,
+/// every line keeps its own style. The baseline's own lines are plain (Plain): in a comparison the suffix is the difference
+/// from the baseline, never a line's advanced-mode change. Better and worse are a line's Mark, which the Comparison window
+/// shows beside it, never its text colour: a line's own colours (damage types, status effects) stay readable.
 /// </remarks>
 public sealed class ComparisonLineStyles(EffectTextNames names)
 {
     private static readonly Color BodyTextColor = ActivatableDetailsSections.BodyTextColor;
 
-    /// <summary>Advantage -- a better value, or a line some compared definition lacks.</summary>
-    private static readonly Color BetterColor = ActivatableDetailsSections.BuffColor;
+    private IReadOnlyList<ItemComparisonStat>? _baselineStats;
 
-    private static readonly Color WorseColor = ActivatableDetailsSections.DebuffColor;
+    /// <summary>Whether a baseline is set.</summary>
+    public bool IsComparing => _baselineStats is not null;
 
-    private readonly List<IReadOnlyList<ItemComparisonStat>> _comparedStats = [];
+    public void Clear() => _baselineStats = null;
 
-    /// <summary>Whether anything is compared against.</summary>
-    public bool IsComparing => _comparedStats.Count > 0;
+    /// <summary>Compares against definition, as preview says the player would use it (null: its own values), its lines as mode shows them.</summary>
+    public void SetBaseline(ActivatableDefinition definition, ActivatablePreview? preview, DetailsMode mode = DetailsMode.Simple) =>
+        _baselineStats = ItemComparisonStatExtraction.Extract(definition, names, preview, mode);
 
-    public void Clear() => _comparedStats.Clear();
+    /// <summary>Compares against baselineStats, the lines a baseline shows.</summary>
+    public void SetBaseline(IReadOnlyList<ItemComparisonStat> baselineStats) => _baselineStats = baselineStats;
 
-    /// <summary>Compares against definition, as preview says the player would use it (null: its own values).</summary>
-    public void Add(ActivatableDefinition definition, ActivatablePreview? preview) =>
-        _comparedStats.Add(ItemComparisonStatExtraction.Extract(definition, names, preview));
+    /// <summary>A baseline line's style: body text, with no suffix or mark.</summary>
+    public static LineStyle Plain(ItemComparisonStat stat) => new(BodyTextColor);
 
     /// <summary>
-    /// A line's style: its own (its advanced-mode change, if any) with nothing compared. Better/Green when at least one
-    /// compared definition lacks a line with the same Key -- an advantage marker, the whole line coloured -- unless the
-    /// line says what lacking it is worth (ItemComparisonStat.ValueWhenAbsent: no cooldown or cost is 0), which is then
-    /// compared like any other value, so a cooldown against none is worse. Otherwise, when
-    /// every compared definition has the Key and every value (this line's included) is comparable, coloured by magnitude
-    /// (ItemComparisonHighlighting), a Better line followed by its difference from the best of the others in green ("156
-    /// (+53)"); ties and non-numeric shared lines stay plain.
+    /// A line's style: its own (its advanced-mode change, if any) with no baseline. Against one, every line is body text; a
+    /// line the baseline lacks is marked Better, unless the line says what lacking it is worth (ItemComparisonStat.ValueWhenAbsent:
+    /// no cooldown, cost or action lock is 0), which is then compared like any other value, so a cooldown against none is
+    /// worse. A line both have, with both values comparable, is marked Better or Worse and followed by its difference
+    /// ("156 (+53)", "103 (-53)"); equal and non-numeric lines have neither.
     /// </summary>
     public LineStyle Resolve(ItemComparisonStat stat)
     {
-        if (!IsComparing)
+        if (_baselineStats is not { } baselineStats)
         {
             return LineStyle.Of(stat);
         }
 
-        var otherValues = new List<double>();
-        foreach (var otherStats in _comparedStats)
+        double? baselineValue = null;
+        var found = false;
+        foreach (var baselineStat in baselineStats)
         {
-            var found = false;
-            foreach (var otherStat in otherStats)
+            if (baselineStat.Key == stat.Key)
             {
-                if (otherStat.Key != stat.Key)
-                {
-                    continue;
-                }
-
                 found = true;
-                if (otherStat.ComparableValue is { } otherValue)
-                {
-                    otherValues.Add(otherValue);
-                }
-
+                baselineValue = baselineStat.ComparableValue;
                 break;
             }
-
-            if (found)
-            {
-                continue;
-            }
-
-            if (stat.ValueWhenAbsent is not { } absentValue)
-            {
-                return new LineStyle(BetterColor);
-            }
-
-            otherValues.Add(absentValue);
         }
 
-        if (stat.ComparableValue is not { } ownValue)
+        if (!found)
+        {
+            if (stat.ValueWhenAbsent is not { } absentValue)
+            {
+                return new LineStyle(BodyTextColor, Mark: ComparisonMark.Better);
+            }
+
+            baselineValue = absentValue;
+        }
+
+        if (stat.ComparableValue is not { } ownValue || baselineValue is not { } otherValue)
         {
             return new LineStyle(BodyTextColor);
         }
 
-        var bestOther = otherValues.Count == 0 ? (double?)null : stat.HigherIsBetter ? otherValues.Max() : otherValues.Min();
-        otherValues.Add(ownValue);
-        var highlight = ItemComparisonHighlighting.ComputeHighlight(ownValue, otherValues, stat.HigherIsBetter);
-        return highlight switch
+        var difference = ownValue - otherValue;
+        if (difference == 0)
         {
-            ComparisonHighlight.Better => new LineStyle(BetterColor, bestOther is { } best ? DifferenceText(ownValue - best, stat.Unit) : null, BetterColor),
-            ComparisonHighlight.Worse => new LineStyle(WorseColor),
-            _ => new LineStyle(BodyTextColor),
-        };
+            return new LineStyle(BodyTextColor);
+        }
+
+        var isBetter = stat.HigherIsBetter ? difference > 0 : difference < 0;
+        return new LineStyle(BodyTextColor, DifferenceText(difference, stat.Unit), BodyTextColor, isBetter ? ComparisonMark.Better : ComparisonMark.Worse);
     }
 
     /// <summary>A difference between two compared values, in their unit, in parentheses: "(+53)", "(+25%)", "(-3s)".</summary>

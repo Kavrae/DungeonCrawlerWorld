@@ -16,6 +16,7 @@ using Presentation.UI.AbilityScores;
 using Presentation.UI.Actions;
 using Presentation.UI.Chrome;
 using Presentation.UI.Content;
+using Presentation.UI.Details;
 using Presentation.UI.Diagnostics;
 using Presentation.UI.Inventory;
 using Presentation.UI.Menus;
@@ -89,7 +90,9 @@ public static class ShellBootstrapper
         _ = new PausedActivationCursorText(shellServices.CursorTextContent, actionTargetingController);
         var actionWindows = new ElementGroup();
         ActionsWindowController? actionsController = null;
-        var actionDetails = new ActionDetailsCoordinator(uiEngine.ElementPoolService, screenSize, pointerState, shellServices.CursorTextContent, actionWindows, shellServices.DetailsMode, mapViewState, views.ActionStateView, views.HotkeyBindingView, menuCommands, world, () => actionsController?.Window);
+        var detailsContents = new DetailsContentFactory(uiEngine.ElementServices, EffectTextNames.Of(catalogs, views.ActionSourceNaming), views.ActionStateView, views.ActivationPreviews, world);
+        var comparisonWindow = new ComparisonWindowController(uiEngine.ElementPoolService, () => screenSize, shellServices.DetailsMode);
+        var actionDetails = new ActionDetailsCoordinator(uiEngine.ElementPoolService, screenSize, pointerState, shellServices.CursorTextContent, actionWindows, shellServices.DetailsMode, mapViewState, views.ActionStateView, views.HotkeyBindingView, menuCommands, world, comparisonWindow, detailsContents, () => actionsController?.Window);
         var dragGhostContent = new DragGhostContent(pointerState, actionTargetingController, world, catalogs.ActionCatalog, catalogs.ItemCatalog, views.InventoryView, uiEngine.FontService, uiEngine.SpriteSheetService, menuCommands);
 
         ElementFactoryRegistry.RegisterAll(uiEngine, gameSession, worldSession.AdminTools, shellServices, actionTargetingController, playerMovementController, playerItemDrops, menuCommands, actionDetails.HoverDetails);
@@ -97,19 +100,28 @@ public static class ShellBootstrapper
         contextMenuController.Dropdowns.Initialize(uiLayers);
         tooltipController.Initialize(uiEngine.ElementPoolService, uiLayers);
         actionDetails.Initialize(uiLayers);
+        comparisonWindow.Initialize(uiLayers);
 
         var mapWindow = BuildBaseWindows(uiEngine, uiLayers);
         var (questTriggerWindow, hotbarContent, inspectionWindow) = BuildStaticHudWindows(uiEngine, gameSession, screenSize, mapViewState, uiLayers, tooltipController, contextMenuController, pointerState, worldSession.AdminTools.ComponentPropertyEdits, menuCommands);
         mapWindow.OnInspectionOpened = () => inspectionWindow.SetDisplayMode(ElementDisplayMode.Fixed);
         var (notificationCenter, healthController) = BuildDynamicHudWindows(uiEngine, world, ecsContext.EventBus, contextMenuController, uiLayers);
-        var itemWindows = new ItemWindowCoordinator(uiEngine.ElementPoolService, shellServices, world, mapWindow, actionTargetingController, views.InventoryView, catalogs.ItemCatalog, catalogs.LootboxCatalog, commands.LootCommands, commands.LootboxCommands, worldSession.ReservedEntityIds);
+        var itemWindows = new ItemWindowCoordinator(uiEngine.ElementPoolService, shellServices, world, mapWindow, actionTargetingController, views.InventoryView, catalogs.ItemCatalog, catalogs.LootboxCatalog, commands.LootCommands, commands.LootboxCommands, worldSession.ReservedEntityIds, comparisonWindow, detailsContents);
         var hotbarController = BuildHotbarController(mapViewState, hotbarContent, actionTargetingController, tooltipController, contextMenuController);
         BuildUserWindows(uiEngine, [dragGhostContent, shellServices.CursorTextContent], uiLayers);
 
         var abilityScoreController = BuildAbilityScoreWindowController(uiEngine, world, views.InventoryView, itemWindows.Inventory, mapWindow, contextMenuController, uiLayers, tooltipController);
         actionsController = new ActionsWindowController(uiEngine.ElementPoolService, world, mapWindow, itemWindows.Inventory, contextMenuController, actionWindows, mapViewState);
-        itemWindows.ItemComparison.OnComparisonStarting = actionDetails.Comparison.ClearComparison;
-        actionDetails.Comparison.OnComparisonStarting = itemWindows.ItemComparison.ClearComparison;
+        itemWindows.ItemComparison.OnComparisonStarting = () =>
+        {
+            actionDetails.Comparison.ClearComparison();
+            actionDetails.ActionDetails.Close();
+        };
+        actionDetails.Comparison.OnComparisonStarting = () =>
+        {
+            itemWindows.ItemComparison.ClearComparison();
+            itemWindows.ItemDetails.Close();
+        };
         actionsController.Initialize(uiLayers);
         var diagnosticsController = BuildDiagnosticsWindowController(uiEngine, ecsContext, diagnostics, uiLayers);
 

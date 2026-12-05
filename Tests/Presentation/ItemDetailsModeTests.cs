@@ -75,21 +75,6 @@ public sealed class ItemDetailsModeTests
         Assert.AreEqual(expected, ComparisonLineStyles.DifferenceText(difference, unit));
     }
 
-    [TestMethod]
-    public void AComparison_ShowsTheDifferenceOnTheBetterSideOnly()
-    {
-        var context = Build.Value.Context;
-        var stronger = context.Items.Get(BuiltInItemIds.HealthPotion);
-        var weaker = stronger with { Id = Guid.NewGuid(), Effects = [new Effect([new DirectHeal(0.25f)])] };
-        var elementPool = CreateElementPool();
-
-        var strongerTexts = TextsOf(Open(elementPool, stronger, weaker));
-        var weakerTexts = TextsOf(Open(elementPool, weaker, stronger));
-
-        Assert.ContainsSingle(static text => text.EndsWith(" (+25%)", StringComparison.Ordinal), strongerTexts);
-        Assert.IsFalse(weakerTexts.Any(static text => text.Contains("(+") || text.Contains("(-")), string.Join(" | ", weakerTexts));
-    }
-
     /// <summary>A tag in a stat's text or suffix is shown as written: neither is markup.</summary>
     [TestMethod]
     public void AStatLine_IsOneElement_ItsSuffixInItsOwnColour_WithOneTooltip()
@@ -303,20 +288,6 @@ public sealed class ItemDetailsModeTests
         elementPool.RegisterFactory(() => new global::Presentation.UI.Targeting.TargetSchematicElement(TestElementServices.For(elementPool, fontService)));
         elementPool.RegisterFactory(() => new ItemDetailsWindow(TestElementServices.For(elementPool, fontService), new EffectTextNames(context.GameplayTags, context.Terrain, context.StatusEffectDisplays), actionStateView, new ActivationPreviews(context.EffectServices, context.SimulationClock), TestPlayerQuery.NoPlayer));
         return elementPool;
-    }
-
-    private static ItemDetailsWindow Open(ElementPoolService elementPool, ItemDefinition shown, ItemDefinition comparedAgainst)
-    {
-        var window = elementPool.CreateElement<ItemDetailsWindow>(null, new ElementOptions
-        {
-            Hierarchy = new ElementHierarchyOptions { CanContainChildren = true, ChildrenTileMode = ChildElementTileMode.Vertical },
-            Layout = new ElementLayoutOptions { MaximumSize = new Vector2(ContentWidth, 2000), DisplayMode = ElementDisplayMode.WrapContent },
-            Chrome = new ElementChromeOptions { ShowTitle = true, ShowBorder = true },
-        });
-        window.AlwaysSimple = true;
-        window.Configure(-1, ItemDetailsWindow.NoStackInstanceId, shown, ContentWidth, [comparedAgainst]);
-        window.Initialize();
-        return window;
     }
 
     private static List<string> TextsOf(Element element)

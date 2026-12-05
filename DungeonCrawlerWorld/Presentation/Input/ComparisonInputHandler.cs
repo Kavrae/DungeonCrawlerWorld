@@ -5,7 +5,7 @@ using UIEngine.UI;
 
 namespace Presentation.Input;
 
-/// <summary>A compare mode's input -- Item Details' or Action Details': a right press or Escape ends it and closes both popups, Escape then closing nothing else; a cell it can't compare shows the refusal cursor.</summary>
+/// <summary>A compare mode's input -- items' or actions': a right press or Escape ends it and closes the Comparison window, Escape then closing nothing else; a cell it can't compare shows the refusal cursor.</summary>
 public sealed class ComparisonInputHandler(IComparisonMode comparisonMode) : IUiInputHandler
 {
     public void OnRightPress(Element? pressedElement, Point position) => comparisonMode.ClearComparison();

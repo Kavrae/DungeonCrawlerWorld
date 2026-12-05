@@ -43,6 +43,7 @@ public abstract class ContainerInventoryWindow(
     private int _gridRows;
     private int _gridColumns;
     private bool _gridScrolls;
+    private bool _windowSizeStale;
     private float _summaryHeight;
     private CurrencyRowContent _currencyRow = null!;
     private readonly KeyedCache<(int StackCount, int? Capacity), string> _stackCountText = new();
@@ -93,6 +94,7 @@ public abstract class ContainerInventoryWindow(
         _gridRows = 0;
         _gridColumns = 0;
         _gridScrolls = false;
+        _windowSizeStale = false;
         _summaryHeight = IconSize.Y;
         OnConfigured();
 
@@ -146,6 +148,7 @@ public abstract class ContainerInventoryWindow(
         _gridHeader.UpdateText(_stackCountText.Get((inventoryServices.InventoryView.CountStacks(EntityId), StackCapacity), static key => key.Capacity is { } capacity ? $"{key.StackCount}/{capacity}" : $"{key.StackCount}/{UnlimitedCapacityText}"));
 
     /// <summary>Resizes the window and its grid when the cells shown need another row or leave one spare, or the view changes its column count -- never otherwise.</summary>
+    /// <remarks>While something else holds the window's size (a comparison: Element.IsTemporarilyPlaced) only the grid is resized, inside a window that scrolls; the window is fitted once that ends.</remarks>
     private void FitGridToCells()
     {
         var cellCount = _gridContent.VisibleItemCount;
@@ -157,6 +160,12 @@ public abstract class ContainerInventoryWindow(
         _gridContent.ShowsTrailingEmptyRow = scrolls && hasRoomForAnotherStack;
         if (rows == _gridRows && scrolls == _gridScrolls && GridColumns == _gridColumns)
         {
+            if (_windowSizeStale && !IsTemporarilyPlaced)
+            {
+                _windowSizeStale = false;
+                SetWindowSize();
+            }
+
             return;
         }
 
@@ -164,7 +173,15 @@ public abstract class ContainerInventoryWindow(
         _gridRows = rows;
         _gridScrolls = scrolls;
         _gridWindow.ScrollbarVisibility = scrolls ? ScrollbarVisibility.Auto : ScrollbarVisibility.Hidden;
-        SetWindowSize();
+        if (IsTemporarilyPlaced)
+        {
+            _windowSizeStale = true;
+        }
+        else
+        {
+            SetWindowSize();
+        }
+
         _gridWindow.SetBounds(new Vector2(0, GridTop), new Vector2(GridWidth, rows * RowHeight));
         _gridHeader.SetBounds(new Vector2(0, _summaryHeight + Padding), new Vector2(GridWidth, TextLineHeight));
     }

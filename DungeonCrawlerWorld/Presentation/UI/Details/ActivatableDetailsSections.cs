@@ -117,25 +117,46 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
     /// <summary>The name row with buttons right-aligned at its top, left to right, the name shortened to leave them room -- Item Details' and Action Details' Compare, Stop Comparison and mode buttons.</summary>
     public Window BuildNameRowWithButtons(Window host, string? spriteName, string glyph, Color glyphColor, string name, float width, IReadOnlyList<(string Label, Action OnClicked)> buttons)
     {
-        var buttonWidths = new float[buttons.Count];
+        var row = BuildNameRow(host, spriteName, glyph, glyphColor, name, width, reservedRightWidth: ButtonsWidth(buttons));
+        AddRightAlignedButtons(row, width, buttons);
+        return row;
+    }
+
+    /// <summary>A row of buttons right-aligned, left to right, with text on its left, shortened to leave them room -- the Comparison window's top row.</summary>
+    public Window BuildButtonRow(Window host, float width, string text, IReadOnlyList<(string Label, Action OnClicked)> buttons)
+    {
+        var row = CreateRowWindow(host, width, System.Math.Max(NameRowButtonHeight, RowHeight) + host.ContentPadding.Y * 2);
+        AddText(row, Vector2.Zero, System.Math.Max(0f, width - ButtonsWidth(buttons)), text, WindowPalette.DimmedLabelTextColor);
+        AddRightAlignedButtons(row, width, buttons);
+        return row;
+    }
+
+    private float ButtonWidth(string label) => BodyFont.MeasureString(label).X + NameRowButtonGap * 2;
+
+    /// <summary>The room buttons take at a row's right, the gap before each included.</summary>
+    private float ButtonsWidth(IReadOnlyList<(string Label, Action OnClicked)> buttons)
+    {
         var buttonsWidth = 0f;
-        for (var index = 0; index < buttons.Count; index++)
+        foreach (var (label, _) in buttons)
         {
-            buttonWidths[index] = BodyFont.MeasureString(buttons[index].Label).X + NameRowButtonGap * 2;
-            buttonsWidth += buttonWidths[index] + NameRowButtonGap;
+            buttonsWidth += ButtonWidth(label) + NameRowButtonGap;
         }
 
-        var row = BuildNameRow(host, spriteName, glyph, glyphColor, name, width, reservedRightWidth: buttonsWidth);
+        return buttonsWidth;
+    }
 
+    private void AddRightAlignedButtons(Window row, float width, IReadOnlyList<(string Label, Action OnClicked)> buttons)
+    {
         var buttonX = width;
         for (var index = buttons.Count - 1; index >= 0; index--)
         {
-            buttonX -= buttonWidths[index];
             var (label, onClicked) = buttons[index];
+            var buttonWidth = ButtonWidth(label);
+            buttonX -= buttonWidth;
             var button = elementPoolService.CreateElement<Button>(row, new ElementOptions
             {
                 Hierarchy = new ElementHierarchyOptions { CanContainChildren = false },
-                Layout = new ElementLayoutOptions { RelativePosition = new Vector2(buttonX, 0), Size = new Vector2(buttonWidths[index], NameRowButtonHeight), DisplayMode = ElementDisplayMode.Fixed },
+                Layout = new ElementLayoutOptions { RelativePosition = new Vector2(buttonX, 0), Size = new Vector2(buttonWidth, NameRowButtonHeight), DisplayMode = ElementDisplayMode.Fixed },
                 Chrome = new ElementChromeOptions { ShowBorder = true },
                 Content = new ElementContentOptions { ContentColor = WindowPalette.ControlBackground },
                 Text = new TextOptions { TextColor = WindowPalette.ControlLabelTextColor },
@@ -145,8 +166,6 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
             row.AddChild(button);
             buttonX -= NameRowButtonGap;
         }
-
-        return row;
     }
 
     /// <summary>An icon beside lines of a label and a value, stacked and centred against it, the labels in one column and the values right-aligned in the next -- the name row's shape without the doubled font (Item Details' prices).</summary>
@@ -541,6 +560,25 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         return stat.TooltipText is null ? width : width + WindowChrome.TooltipIndicatorGap + WindowChrome.TooltipIndicatorSize;
     }
 
+    /// <summary>"Active" for a toggle that is on, why it can't be used now, and how long its cooldown has left -- nothing when none applies.</summary>
+    public void BuildStatusSection(Window host, float width, bool isActive, ActivationBlocker blocker, int cooldownSeconds)
+    {
+        if (isActive)
+        {
+            BuildFixedTextLine(host, width, ToggleText.Active, GameWindowPalette.ToggleActiveText);
+        }
+
+        if (blocker != ActivationBlocker.None)
+        {
+            BuildFixedTextLine(host, width, ActivationBlockerText.Describe(blocker), ActivationBlockerText.ReasonColor);
+        }
+
+        if (cooldownSeconds > 0)
+        {
+            BuildFixedTextLine(host, width, $"Cooling down: {cooldownSeconds}s", ActivationBlockerText.ReasonColor);
+        }
+    }
+
     /// <summary>"Resources", then what using it spends that it holds itself -- a wand's charges, later ammunition -- or nothing at all when it holds none.</summary>
     public void BuildResourcesSection(Window host, IActionActivator activator, float width, Func<ItemComparisonStat, LineStyle> lineStyle)
     {
@@ -587,12 +625,18 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         line.ShowsTooltipIndicator = true;
     }
 
-    /// <summary>stat's line at position in parent, at most width wide, in style: its text, then style's suffix in its own colour, with stat's tooltip.</summary>
-    public void AddStatLine(Window parent, Vector2 position, float width, ItemComparisonStat stat, LineStyle style) =>
-        AddText(parent, position, width, StatLineText(stat, style), style.TextColor, stat.TooltipText, stat.TooltipTitle);
+    /// <summary>stat's line at position in parent, at most width wide, in style: its text, then style's suffix in its own colour, with stat's tooltip and, in a comparison, its mark as the line's Tag.</summary>
+    public void AddStatLine(Window parent, Vector2 position, float width, ItemComparisonStat stat, LineStyle style)
+    {
+        var line = AddText(parent, position, width, StatLineText(stat, style), style.TextColor, stat.TooltipText, stat.TooltipTitle);
+        if (style.Mark != ComparisonMark.None)
+        {
+            line.Tag = style.Mark;
+        }
+    }
 
     /// <summary>One line of text, marked with the tooltip indicator when it has a tooltip.</summary>
-    private void AddText(Window parent, Vector2 position, float width, FormattedText text, Color color, string? tooltip = null, FormattedText? tooltipTitle = null)
+    private TextWindow AddText(Window parent, Vector2 position, float width, FormattedText text, Color color, string? tooltip = null, FormattedText? tooltipTitle = null)
     {
         var line = elementPoolService.CreateElement<TextWindow>(parent, new ElementOptions
         {
@@ -607,6 +651,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         line.TooltipTitle = tooltip is null ? null : tooltipTitle;
         line.ShowsTooltipIndicator = true;
         parent.AddChild(line);
+        return line;
     }
 
     public TextWindow BuildFixedTextLine(Window host, float width, string text, Color color)

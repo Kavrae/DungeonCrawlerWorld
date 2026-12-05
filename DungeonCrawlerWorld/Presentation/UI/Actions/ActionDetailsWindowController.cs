@@ -13,9 +13,9 @@ namespace Presentation.UI.Actions;
 
 /// <summary>Owns one Action Details popup, on the details popups' shared lifecycle (DetailsPopupController): one action or menu command at a time, shown as the player would use it.</summary>
 /// <remarks>
-/// The game has two, as for items: Action Details itself and, while comparing, the hovered action's comparison
-/// (ActionComparisonController routes hovers between them). It stays open while the pointer is over the shown cell. Its
-/// width is the Actions window's; its mode is Item Details' setting, so the player's choice holds across both.
+/// It stays open while the pointer is over the shown cell. Its width is the Actions window's; its mode is Item Details'
+/// setting, so the player's choice holds across both. While actions are compared it doesn't open (ActionComparisonController
+/// routes hovers to the Comparison window).
 /// </remarks>
 public sealed class ActionDetailsWindowController(
     ElementPoolService elementPoolService,
@@ -26,11 +26,8 @@ public sealed class ActionDetailsWindowController(
     ActionStateView actionStateView,
     HotkeyBindingView hotkeyBindingView,
     MenuCommandCatalog menuCommands,
-    IPlayerQuery playerQuery,
-    bool closesOnPressOutside = true,
-    bool closesWhenPointerLeaves = true,
-    bool isComparisonPane = false)
-    : DetailsPopupController<ActionDetailsWindow>(elementPoolService, pointerState, actionWindows, () => screenSize, closesOnPressOutside, closesWhenPointerLeaves)
+    IPlayerQuery playerQuery)
+    : DetailsPopupController<ActionDetailsWindow>(elementPoolService, pointerState, actionWindows, () => screenSize)
 {
     /// <summary>The Actions window the open popup takes its width from.</summary>
     private Window? _widthSourceWindow;
@@ -38,19 +35,16 @@ public sealed class ActionDetailsWindowController(
     /// <summary>What the open popup shows, if anything.</summary>
     public ActionCellSubject? Shown { get; private set; }
 
-    /// <summary>The action shown, if any -- the comparison's anchor identity while pinned.</summary>
+    /// <summary>The action shown, if any.</summary>
     public ActionDefinition? CurrentAction => Window?.Definition;
 
     /// <summary>Settable late-bound callback for the window's own "Compare" button -- none on a popup that leaves it unset.</summary>
     public Action<Guid>? OnCompareRequested { get; set; }
 
-    /// <summary>Settable late-bound callback for the window's "Stop Comparison" button, shown while pinned.</summary>
-    public Action? OnStopComparisonRequested { get; set; }
-
     public bool IsShowing(in ActionHoverTarget target) => Window is not null && Shown == target.Subject;
 
-    /// <summary>Shows subject at the cursor, its width widthSourceWindow's, its lines coloured against comparedAgainst -- a no-op when the player no longer has the action or no command claims its Guid.</summary>
-    public void OpenAtCursor(ActionCellSubject subject, Window widthSourceWindow, IReadOnlyList<ActionDefinition> comparedAgainst)
+    /// <summary>Shows subject at the cursor, its width widthSourceWindow's -- a no-op when the player no longer has the action or no command claims its Guid.</summary>
+    public void OpenAtCursor(ActionCellSubject subject, Window widthSourceWindow)
     {
         if (!CanShow(subject))
         {
@@ -59,16 +53,7 @@ public sealed class ActionDetailsWindowController(
 
         _widthSourceWindow = widthSourceWindow;
         Shown = subject;
-        Show(widthSourceWindow, window => Configure(window, subject, widthSourceWindow.ContentSize.X, comparedAgainst), Wire);
-    }
-
-    /// <summary>Re-Configures the open window with the action it already shows, its lines coloured against comparedAgainst instead -- a no-op if nothing is open.</summary>
-    public void UpdateComparedAgainst(IReadOnlyList<ActionDefinition> comparedAgainst)
-    {
-        if (Window is { } window && Shown is { } shown && _widthSourceWindow is { } widthSourceWindow)
-        {
-            Configure(window, shown, widthSourceWindow.ContentSize.X, comparedAgainst);
-        }
+        Show(widthSourceWindow, window => Configure(window, subject, widthSourceWindow.ContentSize.X), Wire);
     }
 
     protected override bool IsPointerOverShown(Element element) => element is ActionCell cell && cell.Subject == Shown;
@@ -83,7 +68,7 @@ public sealed class ActionDetailsWindowController(
         subject.MenuCommandId is { } menuCommandId ? menuCommands.TryGet(menuCommandId, out _)
         : subject.ActionId is { } actionId && actionStateView.TryGetEffectiveAction(playerQuery.PlayerEntityId, actionId, out _);
 
-    private void Configure(ActionDetailsWindow window, ActionCellSubject subject, float width, IReadOnlyList<ActionDefinition> comparedAgainst)
+    private void Configure(ActionDetailsWindow window, ActionCellSubject subject, float width)
     {
         if (subject.MenuCommandId is { } menuCommandId && menuCommands.TryGet(menuCommandId, out var command))
         {
@@ -93,18 +78,15 @@ public sealed class ActionDetailsWindowController(
 
         if (subject.ActionId is { } actionId && actionStateView.TryGetEffectiveAction(playerQuery.PlayerEntityId, actionId, out var action))
         {
-            window.Configure(action, width, comparedAgainst);
+            window.Configure(action, width);
         }
     }
 
     private void Wire(ActionDetailsWindow window)
     {
-        window.OnCompareRequested = OnCompareRequested is null || isComparisonPane ? null : actionId => OnCompareRequested?.Invoke(actionId);
-        window.IsComparing = () => IsPinned;
-        window.OnStopComparisonRequested = () => OnStopComparisonRequested?.Invoke();
+        window.OnCompareRequested = OnCompareRequested is null ? null : actionId => OnCompareRequested?.Invoke(actionId);
         window.ChosenMode = () => modeSetting.Chosen;
         window.OnModeToggleRequested = modeSetting.Toggle;
-        window.AlwaysSimple = isComparisonPane;
     }
 
     /// <summary>"Bound to Y, P" -- the keys of every slot holding the command -- or that no slot holds it.</summary>

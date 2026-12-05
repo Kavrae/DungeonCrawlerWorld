@@ -26,6 +26,7 @@ using Presentation.Input.DragDrop;
 using Presentation.UI;
 using Presentation.UI.Chrome;
 using Presentation.UI.Content;
+using Presentation.UI.Details;
 using Presentation.UI.Inventory;
 using Presentation.UI.Looting;
 using Presentation.UI.Shops;
@@ -51,7 +52,7 @@ public sealed class ItemWindowCoordinatorTests
 
     private static readonly Guid PotionItemId = Guid.NewGuid();
 
-    private sealed record Harness(ItemWindowCoordinator Coordinator, MapWindow MapWindow, MapViewState MapViewState, Engine.ECS.Components.ComponentManager ComponentManager, UiLayerStack Layers, ItemCatalog ItemCatalog, ContextMenuController ContextMenuController, Game.Terrain.TerrainRegistry Terrain, PointerState PointerState, ItemHoverDetails HoverDetails);
+    private sealed record Harness(ItemWindowCoordinator Coordinator, MapWindow MapWindow, MapViewState MapViewState, Engine.ECS.Components.ComponentManager ComponentManager, UiLayerStack Layers, ItemCatalog ItemCatalog, ContextMenuController ContextMenuController, Game.Terrain.TerrainRegistry Terrain, PointerState PointerState, ItemHoverDetails HoverDetails, ComparisonWindowController ComparisonWindow);
 
     private static Harness Build()
     {
@@ -116,6 +117,12 @@ public sealed class ItemWindowCoordinatorTests
         elementPool.RegisterFactory<ShopWindow>(() => new ShopWindow(TestElementServices.For(elementPool, fontService), inventoryServices, world, contextMenuController, mapViewState, entityNaming: entityNaming));
         elementPool.RegisterFactory<TradeWindow>(() => new TradeWindow(TestElementServices.For(elementPool, fontService), inventoryServices, world, contextMenuController, mapViewState));
 
+        var effectTextNames = new EffectTextNames(TestGameplayTags.BuiltIn);
+        elementPool.RegisterFactory<ComparisonWindow>(() => new ComparisonWindow(TestElementServices.For(elementPool, fontService), effectTextNames));
+        var detailsContents = new DetailsContentFactory(TestElementServices.For(elementPool, fontService), effectTextNames, inventoryServices.ActionStateView, TestActionStateViews.Previews(componentManager), world);
+        var comparisonWindow = new ComparisonWindowController(elementPool, () => new Vector2(2000, 2000), shellServices.DetailsMode);
+        comparisonWindow.Initialize(layers);
+
         tooltipController.Initialize(elementPool, layers);
 
         var lootboxCatalog = new LootboxCatalog(itemCatalog);
@@ -130,9 +137,11 @@ public sealed class ItemWindowCoordinatorTests
             lootboxCatalog,
             new LootCommands(componentManager, itemCatalog, world),
             new LootboxCommands(new LootboxOpener(componentManager, lootboxCatalog, itemCatalog, seed: 1)),
-            mapViewState.ReservedEntityIds);
+            mapViewState.ReservedEntityIds,
+            comparisonWindow,
+            detailsContents);
 
-        return new Harness(coordinator, mapHarness.MapWindow, mapViewState, componentManager, layers, itemCatalog, contextMenuController, terrain, pointerState, shellServices.ItemHoverDetails);
+        return new Harness(coordinator, mapHarness.MapWindow, mapViewState, componentManager, layers, itemCatalog, contextMenuController, terrain, pointerState, shellServices.ItemHoverDetails, comparisonWindow);
     }
 
     private static int? OpenSecondaryTarget(Harness harness) => harness.Coordinator.Inventory.GetSecondaryTargetEntityId!();
@@ -671,11 +680,21 @@ public sealed class ItemWindowCoordinatorTests
             contextMenuController: harness.ContextMenuController, itemComparisonController: harness.Coordinator.ItemComparison,
             mapViewState: harness.MapViewState, inventoryWindowController: harness.Coordinator.Inventory);
 
-    private static void HoverOtherPotion(Harness harness, uint otherStackId)
-    {
-        var definition = harness.ItemCatalog.Get(PotionItemId);
-        harness.Coordinator.ItemComparison.OpenAtCursor(new ItemHoverTarget(PlayerEntityId, otherStackId, definition), new NoShopPricing());
-    }
+    private static ItemHoverTarget PotionTarget(Harness harness, uint stackInstanceId) =>
+        new(PlayerEntityId, stackInstanceId, harness.ItemCatalog.Get(PotionItemId));
+
+    /// <summary>The player's grid hovering the potion stackInstanceId, as InventoryGridContent reports it each update.</summary>
+    private static void HoverPotion(Harness harness, uint stackInstanceId) =>
+        harness.HoverDetails.Hover(harness.Coordinator.Inventory, PotionTarget(harness, stackInstanceId), 1, new NoShopPricing());
+
+    /// <summary>The player's grid hovering nothing.</summary>
+    private static void EndHover(Harness harness) => harness.HoverDetails.EndHover(harness.Coordinator.Inventory);
+
+    private static ComparisonWindow? OpenComparisonWindow(Harness harness) =>
+        harness.Layers[UiLayer.DynamicHud].OfType<ComparisonWindow>().SingleOrDefault();
+
+    /// <summary>The stack the Comparison window's right side shows, or null while it shows nothing.</summary>
+    private static uint? ComparedStackId(Harness harness) => (OpenComparisonWindow(harness)?.Compared as ItemDetailsContent)?.StackInstanceId;
 
     [TestMethod]
     public void ClosingTheInventoryWindow_ClearsTheSelectedItem()
@@ -692,34 +711,70 @@ public sealed class ItemWindowCoordinatorTests
     }
 
     [TestMethod]
-    public void Compare_PinsItemDetailsBesideTheInventoryWindow_WithoutOverlappingIt()
+    public void Compare_ClosesItemDetails_AndOpensTheComparisonWindow_TheAnchorOnTheLeft_NothingOnTheRight()
     {
-        var (harness, _, _) = BuildComparingTwoPotions();
+        var harness = Build();
+        OpenItemDetailsOnAPlayerPotion(harness, out var stackInstanceId);
 
-        var inventoryRectangle = harness.Coordinator.Inventory.PlayerInventoryWindow!.Rectangle;
-        Assert.IsTrue(harness.Coordinator.ItemDetails.IsPinned);
-        Assert.IsFalse(harness.Coordinator.ItemDetails.Rectangle.Intersects(inventoryRectangle));
+        harness.Coordinator.ItemComparison.Arm(PlayerEntityId, stackInstanceId);
+
+        Assert.IsFalse(harness.Coordinator.ItemDetails.IsOpen);
+        var window = OpenComparisonWindow(harness);
+        Assert.IsNotNull(window);
+        Assert.AreEqual(stackInstanceId, (window.Baseline as ItemDetailsContent)?.StackInstanceId);
+        Assert.IsNull(window.Compared);
+        Assert.AreEqual(ItemComparisonController.EmptyComparedText, window.EmptyComparedText);
     }
 
     [TestMethod]
-    public void HoveringAnotherPotionWhileComparing_OpensItsComparisonBelowTheAnchor_AndKeepsTheAnchorWhereItIs()
+    public void WhileComparing_AHoverPreviewsAtOnce_AClickChooses_AndLeavingTheGridPutsTheChosenOneBack()
     {
         var (harness, anchorStackId, otherStackId) = BuildComparingTwoPotions();
-        var anchorPosition = harness.Coordinator.ItemDetails.Rectangle.Location;
 
-        HoverOtherPotion(harness, otherStackId);
+        HoverPotion(harness, otherStackId);
+        Assert.AreEqual(otherStackId, ComparedStackId(harness), "A hover shows at once, with no delay.");
+        Assert.IsFalse(harness.Coordinator.ItemDetails.IsOpen, "No details popup opens while comparing.");
 
-        Assert.HasCount(2, harness.Layers[UiLayer.DynamicHud].OfType<ItemDetailsWindow>().ToList());
-        Assert.AreEqual(anchorStackId, harness.Coordinator.ItemDetails.CurrentStackInstanceId);
-        Assert.AreEqual(anchorPosition, harness.Coordinator.ItemDetails.Rectangle.Location);
-        var anchor = harness.Coordinator.ItemDetails.Rectangle;
-        var comparison = harness.Layers[UiLayer.DynamicHud].OfType<ItemDetailsWindow>().Single(window => window.Rectangle != anchor).Rectangle;
-        Assert.AreEqual(anchor.Left, comparison.Left);
-        Assert.IsGreaterThanOrEqualTo(anchor.Bottom, comparison.Top);
+        EndHover(harness);
+        Assert.IsNull(ComparedStackId(harness), "Nothing was chosen, so the right side empties again.");
+
+        HoverPotion(harness, otherStackId);
+        harness.HoverDetails.Choose(PotionTarget(harness, otherStackId), new NoShopPricing());
+        HoverPotion(harness, anchorStackId);
+        Assert.AreEqual(anchorStackId, ComparedStackId(harness), "Crossing another cell previews it.");
+
+        EndHover(harness);
+        Assert.AreEqual(otherStackId, ComparedStackId(harness), "Leaving the grid puts the chosen one back.");
     }
 
     [TestMethod]
-    public void HoveringAnItemWithNoActivatorWhileComparing_OpensNothing_AndItsCellRefusesTheCursor()
+    public void AnotherGridHoveringNothing_LeavesThePreview()
+    {
+        var (harness, _, otherStackId) = BuildComparingTwoPotions();
+
+        HoverPotion(harness, otherStackId);
+        harness.HoverDetails.EndHover(new object());
+
+        Assert.AreEqual(otherStackId, ComparedStackId(harness));
+    }
+
+    [TestMethod]
+    public void AChosenItemWhoseStackGoes_IsLetGoAtTheNextHoverOut()
+    {
+        var (harness, anchorStackId, otherStackId) = BuildComparingTwoPotions();
+        HoverPotion(harness, otherStackId);
+        harness.HoverDetails.Choose(PotionTarget(harness, otherStackId), new NoShopPricing());
+
+        InventoryActions.RemoveOneUnit(harness.ComponentManager, PlayerEntityId, otherStackId);
+        HoverPotion(harness, anchorStackId);
+        EndHover(harness);
+
+        Assert.IsNull(ComparedStackId(harness));
+        Assert.IsTrue(harness.Coordinator.ItemComparison.IsComparing);
+    }
+
+    [TestMethod]
+    public void HoveringAnItemWithNoActivatorWhileComparing_PreviewsNothing_OnlyNamesIt_AndItsCellRefusesTheCursor()
     {
         var (harness, _, _) = BuildComparingTwoPotions();
         var trinket = new ItemDefinition(Guid.NewGuid(), "Trinket", null, "t", Color.White, Tags: [], Effects: []);
@@ -727,48 +782,48 @@ public sealed class ItemWindowCoordinatorTests
         var trinketStackId = InventoryActions.AddItem(harness.ComponentManager, PlayerEntityId, trinket.Id, quantity: 1);
         var target = new ItemHoverTarget(PlayerEntityId, trinketStackId, trinket);
 
-        Assert.IsFalse(harness.Coordinator.ItemComparison.OpensFor(target));
-        harness.Coordinator.ItemComparison.OpenAtCursor(target, new NoShopPricing());
-        Assert.HasCount(1, harness.Layers[UiLayer.DynamicHud].OfType<ItemDetailsWindow>().ToList(), "Only the pinned anchor is open.");
+        harness.HoverDetails.Hover(harness.Coordinator.Inventory, target, ItemHoverDetails.DetailsDelayFrames * 2, new NoShopPricing());
 
+        Assert.IsNull(ComparedStackId(harness));
+        Assert.IsFalse(harness.Coordinator.ItemDetails.IsOpen);
         var cell = DescendantsOf(harness.Coordinator.Inventory.PlayerInventoryWindow!).OfType<InventoryItemStackCell>().First();
         cell.CompareState = CellCompareState.Ineligible;
         Assert.IsTrue(new global::Presentation.Input.ComparisonInputHandler(harness.Coordinator.ItemComparison).IsInputRefusedAt(cell, Point.Zero));
     }
 
     [TestMethod]
-    public void EscapeWhileComparing_EndsItAndClosesBothDetailsWindows_AndNothingElse()
+    public void EscapeWhileComparing_EndsIt_AndClosesTheComparisonWindow_AndNothingElse()
     {
         var (harness, _, otherStackId) = BuildComparingTwoPotions();
-        HoverOtherPotion(harness, otherStackId);
+        HoverPotion(harness, otherStackId);
         var controller = ComparisonController(harness);
 
         controller.Update(new KeyboardState(Keys.Escape), new MouseState());
 
         Assert.IsFalse(harness.Coordinator.ItemComparison.IsComparing);
-        Assert.IsFalse(harness.Layers[UiLayer.DynamicHud].OfType<ItemDetailsWindow>().Any());
+        Assert.IsNull(OpenComparisonWindow(harness));
         Assert.IsNotNull(harness.Coordinator.Inventory.PlayerInventoryWindow);
     }
 
     [TestMethod]
-    public void ARightPressWhileComparing_EndsItAndClosesBothDetailsWindows()
+    public void ARightPressWhileComparing_EndsIt_AndClosesTheComparisonWindow()
     {
         var (harness, _, otherStackId) = BuildComparingTwoPotions();
-        HoverOtherPotion(harness, otherStackId);
+        HoverPotion(harness, otherStackId);
         var controller = ComparisonController(harness);
 
         controller.Update(new KeyboardState(), new MouseState(1990, 1990, 0, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released));
         controller.Update(new KeyboardState(), new MouseState(1990, 1990, 0, ButtonState.Released, ButtonState.Released, ButtonState.Pressed, ButtonState.Released, ButtonState.Released));
 
         Assert.IsFalse(harness.Coordinator.ItemComparison.IsComparing);
-        Assert.IsFalse(harness.Layers[UiLayer.DynamicHud].OfType<ItemDetailsWindow>().Any());
+        Assert.IsNull(OpenComparisonWindow(harness));
     }
 
     [TestMethod]
     public void HoldingEscape_WhileComparing_ClosesEveryMenuWindowAndLeavesMenuMode()
     {
         var (harness, _, otherStackId) = BuildComparingTwoPotions();
-        HoverOtherPotion(harness, otherStackId);
+        HoverPotion(harness, otherStackId);
         var controller = ComparisonController(harness);
 
         var escapeHeld = new KeyboardState(Keys.Escape);
@@ -778,9 +833,103 @@ public sealed class ItemWindowCoordinatorTests
         }
 
         Assert.IsNull(harness.Coordinator.Inventory.PlayerInventoryWindow);
-        Assert.IsFalse(harness.Layers[UiLayer.DynamicHud].OfType<ItemDetailsWindow>().Any(), "No Item Details window may be left in the DynamicHud layer.");
+        Assert.IsNull(OpenComparisonWindow(harness));
         Assert.IsNull(harness.Layers.BottommostMenuWindow, "No menu window may be left in a layer to draw the dim under.");
         Assert.IsFalse(harness.Layers.IsMenuModeActive, "Menu mode, and the game's pause with it, must end once every menu window has closed.");
+    }
+
+    [TestMethod]
+    public void Comparing_PlacesTheInventoryAlongTheTop_Locked_AndPutsItBackExactly_AfterThePlayerMovedAndResizedIt()
+    {
+        var harness = Build();
+        var anchorStackId = InventoryActions.AddItem(harness.ComponentManager, PlayerEntityId, PotionItemId, quantity: 1);
+        harness.Coordinator.Inventory.OpenInventoryWindow();
+        var inventory = harness.Coordinator.Inventory.PlayerInventoryWindow!;
+        inventory.SetBounds(new Vector2(300, 420), inventory.CurrentSize + new Vector2(40, 60));
+        var before = inventory.CapturePlacement();
+
+        harness.Coordinator.ItemComparison.Arm(PlayerEntityId, anchorStackId);
+
+        Assert.AreEqual(ComparisonChrome.UsableArea(new Vector2(2000, 2000)).Top, inventory.AbsolutePosition.Y);
+        Assert.IsFalse(inventory.CanUserMove);
+        Assert.IsFalse(inventory.CanUserResize);
+        Assert.AreEqual(inventory.AbsolutePosition.Y + inventory.CurrentSize.Y + ComparisonChrome.Gap, OpenComparisonWindow(harness)!.AbsolutePosition.Y, 1f);
+
+        harness.Coordinator.ItemComparison.ClearComparison();
+
+        Assert.AreEqual(before, inventory.CapturePlacement());
+        Assert.IsTrue(inventory.CanUserMove);
+        Assert.IsTrue(inventory.CanUserResize);
+    }
+
+    [TestMethod]
+    public void Comparing_WithLootOpen_PutsBothInOneRow_AndClosingTheLoot_KeepsTheComparisonAndTheInventorysPlace()
+    {
+        var harness = Build();
+        var anchorStackId = InventoryActions.AddItem(harness.ComponentManager, PlayerEntityId, PotionItemId, quantity: 1);
+        var (lootWindow, _) = OpenCorpseLoot(harness);
+        var inventory = harness.Coordinator.Inventory.PlayerInventoryWindow!;
+        var inventoryBefore = inventory.CapturePlacement();
+
+        harness.Coordinator.ItemComparison.Arm(PlayerEntityId, anchorStackId);
+
+        Assert.AreEqual(inventory.AbsolutePosition.Y, lootWindow.AbsolutePosition.Y);
+        Assert.AreEqual(inventory.AbsolutePosition.X + inventory.CurrentSize.X + ComparisonChrome.Gap, lootWindow.AbsolutePosition.X, 1f);
+        var inventoryWhileComparing = inventory.CapturePlacement();
+
+        harness.Coordinator.ReleaseEntity(CorpseEntityId);
+
+        Assert.IsTrue(harness.Coordinator.ItemComparison.IsComparing);
+        Assert.AreEqual(inventoryWhileComparing, inventory.CapturePlacement());
+
+        harness.Coordinator.ItemComparison.ClearComparison();
+
+        Assert.AreEqual(inventoryBefore, inventory.CapturePlacement());
+    }
+
+    [TestMethod]
+    public void Comparing_WithAShopOpen_KeepsTheWindowsInTheirOrder_InventoryThenTradeThenShop()
+    {
+        var harness = Build();
+        var anchorStackId = InventoryActions.AddItem(harness.ComponentManager, PlayerEntityId, PotionItemId, quantity: 1);
+        var (shopWindow, _) = OpenShop(harness);
+        var tradeWindow = harness.Layers[UiLayer.DynamicHud].OfType<global::Presentation.UI.Trade.TradeWindow>().Single();
+        var inventory = harness.Coordinator.Inventory.PlayerInventoryWindow!;
+
+        harness.Coordinator.ItemComparison.Arm(PlayerEntityId, anchorStackId);
+
+        Assert.IsLessThan(tradeWindow.AbsolutePosition.X, inventory.AbsolutePosition.X);
+        Assert.IsLessThan(shopWindow.AbsolutePosition.X, tradeWindow.AbsolutePosition.X);
+        Assert.AreEqual(inventory.AbsolutePosition.Y, tradeWindow.AbsolutePosition.Y);
+        Assert.AreEqual(inventory.AbsolutePosition.Y, shopWindow.AbsolutePosition.Y);
+    }
+
+    [TestMethod]
+    public void ClosingTheWindowHoldingTheAnchor_EndsTheComparison()
+    {
+        var (harness, _, _) = BuildComparingTwoPotions();
+
+        harness.Coordinator.Inventory.PlayerInventoryWindow!.Close();
+
+        Assert.IsFalse(harness.Coordinator.ItemComparison.IsComparing);
+        Assert.IsNull(OpenComparisonWindow(harness));
+    }
+
+    [TestMethod]
+    public void ComparingACorpsesItem_EndsWhenTheCorpseIsReleased_AndTheInventoryStays()
+    {
+        var harness = Build();
+        harness.Coordinator.Inventory.OpenInventoryWindow();
+        harness.Coordinator.OpenLoot(CorpseEntityId);
+        var stackInstanceId = InventoryActions.AddItem(harness.ComponentManager, CorpseEntityId, PotionItemId, quantity: 1);
+        harness.Coordinator.ItemComparison.Arm(CorpseEntityId, stackInstanceId);
+        Assert.IsTrue(harness.Coordinator.ItemComparison.IsComparing);
+
+        harness.Coordinator.ReleaseEntity(CorpseEntityId);
+
+        Assert.IsFalse(harness.Coordinator.ItemComparison.IsComparing);
+        Assert.IsNull(OpenComparisonWindow(harness));
+        Assert.IsNotNull(harness.Coordinator.Inventory.PlayerInventoryWindow);
     }
 
     private static IEnumerable<Element> DescendantsOf(Element element)
@@ -863,21 +1012,6 @@ public sealed class ItemWindowCoordinatorTests
     }
 
     [TestMethod]
-    public void TheComparedItem_HasNoButtons_WhileTheAnchorHasStopComparison()
-    {
-        var (harness, _, otherStackId) = BuildComparingTwoPotions();
-        HoverOtherPotion(harness, otherStackId);
-
-        var anchor = harness.Coordinator.ItemDetails.Window!;
-        var compared = harness.Layers[UiLayer.DynamicHud].OfType<ItemDetailsWindow>().Single(window => !ReferenceEquals(window, anchor));
-        anchor.Update(new GameTime());
-        compared.Update(new GameTime());
-
-        CollectionAssert.AreEqual(new[] { "Stop Comparison" }, ButtonLabels(anchor).ToArray());
-        Assert.IsFalse(ButtonLabels(compared).Any(), string.Join(", ", ButtonLabels(compared)));
-    }
-
-    [TestMethod]
     public void TheModeButton_SwitchesToTheModeItNames_AndTheChoiceSurvivesReopening()
     {
         var harness = Build();
@@ -897,54 +1031,47 @@ public sealed class ItemWindowCoordinatorTests
     }
 
     [TestMethod]
-    public void Comparing_ShowsSimple_AndHidesTheModeButton_ThenStoppingRestoresTheChoice()
+    public void Comparing_KeepsTheChosenMode_OnBothSides()
     {
         var harness = Build();
         harness.Coordinator.ItemDetailsMode.Toggle();
-        var window = OpenItemDetailsOnAPlayerPotion(harness, out var stackInstanceId);
-        Assert.AreEqual(DetailsMode.Advanced, window.ShownMode);
+        OpenItemDetailsOnAPlayerPotion(harness, out var stackInstanceId);
 
         harness.Coordinator.ItemComparison.Arm(PlayerEntityId, stackInstanceId);
-        window.Update(new GameTime());
 
-        Assert.AreEqual(DetailsMode.Simple, window.ShownMode);
-        CollectionAssert.DoesNotContain(ButtonLabels(window).ToList(), "Simple");
-        Assert.AreEqual(DetailsMode.Advanced, harness.Coordinator.ItemDetailsMode.Chosen);
+        Assert.AreEqual(DetailsMode.Advanced, OpenComparisonWindow(harness)!.ShownMode);
     }
 
     [TestMethod]
-    public void ItemDetails_WhileComparing_HasOnlyStopComparison_AndItEndsTheComparisonAndCloses()
+    public void TheComparisonWindow_HasStopComparisonAndTheModeButton_AndStopComparisonEndsIt()
     {
-        var harness = Build();
-        var window = OpenItemDetailsOnAPlayerPotion(harness, out var stackInstanceId);
-        harness.Coordinator.ItemComparison.Arm(PlayerEntityId, stackInstanceId);
-        window.Update(new GameTime());
+        var (harness, _, otherStackId) = BuildComparingTwoPotions();
+        HoverPotion(harness, otherStackId);
+        var window = OpenComparisonWindow(harness)!;
 
         var buttons = DescendantsOf(window).OfType<Button>().ToList();
-        CollectionAssert.AreEqual(new[] { "Stop Comparison" }, buttons.Select(ButtonContent.TextOf).ToArray());
+        CollectionAssert.AreEquivalent(new[] { ComparisonWindow.StopComparisonLabel, "Advanced" }, buttons.Select(ButtonContent.TextOf).ToArray(), "Neither side has buttons of its own.");
 
-        buttons[0].HandleClick(buttons[0].Rectangle.Center);
+        var stop = buttons.Single(button => ButtonContent.TextOf(button) == ComparisonWindow.StopComparisonLabel);
+        stop.HandleClick(stop.Rectangle.Center);
 
         Assert.IsFalse(harness.Coordinator.ItemComparison.IsComparing);
-        Assert.IsFalse(harness.Coordinator.ItemDetails.IsOpen, "Stopping closes Item Details too.");
+        Assert.IsNull(OpenComparisonWindow(harness));
+        Assert.IsNull(harness.MapViewState.CompareRequiredActivatorType);
     }
-
 
     private static ItemDragDetailsDismissal DragDismissal(Harness harness) => new(harness.Coordinator, harness.HoverDetails);
 
-    private static int ItemDetailsWindowsOpen(Harness harness) => harness.Layers[UiLayer.DynamicHud].OfType<ItemDetailsWindow>().Count();
-
     [TestMethod]
-    public void StartingToDragAnItem_WhileComparing_EndsTheComparison_AndClosesBothItemDetailsWindows()
+    public void StartingToDragAnItem_WhileComparing_EndsTheComparison_AndClosesTheComparisonWindow()
     {
         var (harness, _, otherStackId) = BuildComparingTwoPotions();
-        HoverOtherPotion(harness, otherStackId);
-        Assert.AreEqual(2, ItemDetailsWindowsOpen(harness), "Sanity check: the anchor and the comparison popup are open.");
+        HoverPotion(harness, otherStackId);
 
         DragDismissal(harness).OnDragStarted(new DragPayload(DragPayloadOrigin.InventoryCell, ItemStackInstanceId: otherStackId, OriginEntityId: PlayerEntityId));
 
         Assert.IsFalse(harness.Coordinator.ItemComparison.IsComparing);
-        Assert.AreEqual(0, ItemDetailsWindowsOpen(harness));
+        Assert.IsNull(OpenComparisonWindow(harness));
         Assert.IsNull(harness.MapViewState.CompareRequiredActivatorType);
     }
 
@@ -971,7 +1098,7 @@ public sealed class ItemWindowCoordinatorTests
     }
 
     [TestMethod]
-    public void StartingToDragCurrencyOrAnAction_LeavesItemDetailsAndTheComparisonAlone()
+    public void StartingToDragCurrencyOrAnAction_LeavesTheComparisonAlone()
     {
         var (harness, _, _) = BuildComparingTwoPotions();
         var dismissal = DragDismissal(harness);
@@ -980,7 +1107,7 @@ public sealed class ItemWindowCoordinatorTests
         dismissal.OnDragStarted(new DragPayload(DragPayloadOrigin.HotbarSlot, ActionId: BuiltInActionIds.Heal));
 
         Assert.IsTrue(harness.Coordinator.ItemComparison.IsComparing);
-        Assert.IsTrue(harness.Coordinator.ItemDetails.IsOpen);
+        Assert.IsNotNull(OpenComparisonWindow(harness));
         Assert.IsFalse(harness.HoverDetails.IsPopupHeldBack);
     }
 
@@ -1029,15 +1156,30 @@ public sealed class ItemWindowCoordinatorTests
     }
 
     [TestMethod]
-    public void ItemDetails_WhileComparing_StaysOpenWhereverThePointerIs()
+    public void WhileComparing_ADelayedHoverOnAnItemThatCantBeCompared_OpensNoItemDetails()
     {
-        var harness = Build();
-        var window = OpenItemDetailsOnAPlayerPotion(harness, out var stackInstanceId);
-        harness.Coordinator.ItemComparison.Arm(PlayerEntityId, stackInstanceId);
-        harness.PointerState.HoveredElement = null;
+        var (harness, _, _) = BuildComparingTwoPotions();
+        var trinket = new ItemDefinition(Guid.NewGuid(), "Trinket", null, "t", Color.White, Tags: [], Effects: []);
+        harness.ItemCatalog.Register(trinket);
+        var trinketStackId = InventoryActions.AddItem(harness.ComponentManager, PlayerEntityId, trinket.Id, quantity: 1);
+        var target = new ItemHoverTarget(PlayerEntityId, trinketStackId, trinket);
 
-        window.Update(new GameTime());
+        for (var frame = 1; frame <= ItemHoverDetails.DetailsDelayFrames * 2; frame++)
+        {
+            harness.HoverDetails.Hover(harness.Coordinator.Inventory, target, frame, new NoShopPricing());
+        }
 
-        Assert.IsTrue(harness.Coordinator.ItemDetails.IsOpen);
+        Assert.IsFalse(harness.Coordinator.ItemDetails.IsOpen);
+    }
+
+    [TestMethod]
+    public void ReleaseEntity_ForTheAnchorsHolder_EndsTheComparison()
+    {
+        var (harness, _, _) = BuildComparingTwoPotions();
+
+        harness.Coordinator.ItemComparison.ReleaseEntity(PlayerEntityId);
+
+        Assert.IsFalse(harness.Coordinator.ItemComparison.IsComparing);
+        Assert.IsNull(OpenComparisonWindow(harness));
     }
 }

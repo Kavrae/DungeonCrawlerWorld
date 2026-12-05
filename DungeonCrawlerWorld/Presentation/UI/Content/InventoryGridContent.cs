@@ -114,7 +114,7 @@ public sealed class InventoryGridContent(
     private InventoryItemStackCell? _hoveredCell;
     private int _hoveredFrames;
 
-    /// <summary>The shop pricing rows each cell's Item Details last asked for, rebuilt only when what they're built from changes -- one cache per cell, since Item Details and the comparison popup can both ask every update for different cells of this grid.</summary>
+    /// <summary>The shop pricing rows each cell's Item Details last asked for, rebuilt only when what they're built from changes -- one cache per cell, since Item Details and the Comparison window can ask for different cells of this grid.</summary>
     private readonly Dictionary<(int EntityId, uint? StackInstanceId, Guid DefinitionId), KeyedCache<ShopPricingRowsKey, IReadOnlyList<TooltipRow>>> _shopPricingRowsByCell = [];
     private bool _closeHookupSubscribed;
     private bool _isRebuildingCells;
@@ -808,6 +808,10 @@ public sealed class InventoryGridContent(
         if (cell.StackInstanceId is { } stackInstanceId)
         {
             onItemSelected(cell.EntityId, stackInstanceId);
+            if (TryResolveHoverTarget(cell, out var target))
+            {
+                inventoryServices.ItemHoverDetails.Choose(target, this);
+            }
         }
 
         var isExpandedMember = _expandedItemDefinitionId is not null && cell.ItemDefinitionId == _expandedItemDefinitionId;

@@ -32,6 +32,33 @@ public sealed class ItemHoverDetailsTests
         public void Compare(int entityId, uint stackInstanceId, IItemShopPricingSource shopPricing)
         {
         }
+
+        public bool Previews { get; set; }
+
+        public ItemHoverTarget? Previewed { get; private set; }
+
+        public ItemHoverTarget? Chosen { get; private set; }
+
+        public int EndPreviewCount { get; private set; }
+
+        public bool TryPreview(in ItemHoverTarget target, IItemShopPricingSource shopPricing)
+        {
+            if (!Previews)
+            {
+                return false;
+            }
+
+            Previewed = target;
+            return true;
+        }
+
+        public void EndPreview()
+        {
+            Previewed = null;
+            EndPreviewCount++;
+        }
+
+        public void Choose(in ItemHoverTarget target, IItemShopPricingSource shopPricing) => Chosen = target;
     }
 
     private sealed class NoShopPricing : IItemShopPricingSource
@@ -147,5 +174,46 @@ public sealed class ItemHoverDetailsTests
         hover.EndHover(new object());
 
         Assert.AreEqual("Test Potion", label.ShownLabelText);
+    }
+
+    [TestMethod]
+    public void WhilePreviewing_AHoverShowsTheItemAtOnce_WithNoName()
+    {
+        var (hover, label, popup) = Build();
+        popup.Previews = true;
+
+        hover.Hover(this, Potion, 1, new NoShopPricing());
+
+        Assert.AreEqual(Potion, popup.Previewed);
+        Assert.IsNull(popup.Shown, "Nothing opens in place of the preview.");
+        Assert.AreEqual(string.Empty, label.ShownLabelText);
+    }
+
+    [TestMethod]
+    public void APreview_EndsOnlyWhenTheGridThatStartedItHoversNothing()
+    {
+        var (hover, _, popup) = Build();
+        popup.Previews = true;
+        var otherGrid = new object();
+
+        hover.Hover(this, Potion, 1, new NoShopPricing());
+        hover.EndHover(otherGrid);
+        Assert.AreEqual(0, popup.EndPreviewCount, "Another grid hovering nothing, as every grid reports each update, leaves it.");
+
+        hover.EndHover(this);
+        Assert.AreEqual(1, popup.EndPreviewCount);
+
+        hover.EndHover(this);
+        Assert.AreEqual(1, popup.EndPreviewCount, "Ended once.");
+    }
+
+    [TestMethod]
+    public void AClick_GoesToThePopupToChoose()
+    {
+        var (hover, _, popup) = Build();
+
+        hover.Choose(Potion, new NoShopPricing());
+
+        Assert.AreEqual(Potion, popup.Chosen);
     }
 }

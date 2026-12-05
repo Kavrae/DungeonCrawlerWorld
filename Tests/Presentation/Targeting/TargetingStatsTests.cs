@@ -94,21 +94,21 @@ public sealed class TargetingStatsTests
     public void ALongerRange_IsBetter_WhateverTheShapesCompared()
     {
         var styles = new ComparisonLineStyles(EffectTextNames.None);
-        styles.Add(FireballWith(new TargetingSpec(TargetShape.SingleTarget, 6)), preview: null);
+        styles.SetBaseline(FireballWith(new TargetingSpec(TargetShape.SingleTarget, 6)), preview: null);
 
         var range = ItemComparisonStatExtraction.ExtractTargetingStats(Fireball.Activator).Single(static stat => stat.Key == ItemComparisonStatExtraction.TargetingRangeKey);
 
-        Assert.AreEqual(ActivatableDetailsSections.BuffColor, styles.Resolve(range).TextColor);
+        Assert.AreEqual(ComparisonMark.Better, styles.Resolve(range).Mark);
     }
 
     [TestMethod]
     public void ASmallerRadius_IsWorse()
     {
         var styles = new ComparisonLineStyles(EffectTextNames.None);
-        styles.Add(FireballWith(Fireball.Activator.Targeting with { AreaSize = 5 }), preview: null);
+        styles.SetBaseline(FireballWith(Fireball.Activator.Targeting with { AreaSize = 5 }), preview: null);
 
         var radius = ItemComparisonStatExtraction.ExtractTargetingStats(Fireball.Activator).Single(static stat => stat.Key == ItemComparisonStatExtraction.TargetingAreaSizeKey);
 
-        Assert.AreEqual(ActivatableDetailsSections.DebuffColor, styles.Resolve(radius).TextColor);
+        Assert.AreEqual(ComparisonMark.Worse, styles.Resolve(radius).Mark);
     }
 }

@@ -278,11 +278,15 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
         services.ActionHoverDetails.EndHover(this);
     }
 
-    /// <summary>A click on cell selects it, as a click on an inventory cell does: it and every hotbar slot bound to it glow until another is selected or the Actions window closes.</summary>
+    /// <summary>A click on cell selects it, as a click on an inventory cell does: it and every hotbar slot bound to it glow until another is selected or the Actions window closes -- and while comparing, chooses it.</summary>
     private void SelectCell(ActionCell cell)
     {
         services.MapViewState.SelectedActionId = cell.Subject.ActionId;
         services.MapViewState.SelectedMenuCommandId = cell.Subject.MenuCommandId;
+        if (_rootWindow is { } rootWindow)
+        {
+            services.ActionHoverDetails.Choose(new ActionHoverTarget(cell.Subject, cell.Name), rootWindow);
+        }
     }
 
     /// <summary>Whether the open context menu is about what cell shows: opened for cell, or for anything else showing it (a hotbar slot bound to it).</summary>

@@ -5,7 +5,7 @@ using Game.Modules.Inventory;
 using Game.Modules.Lootboxes;
 using Game.Views;
 using Game.World;
-using Microsoft.Xna.Framework;
+using Presentation.UI.Details;
 using Presentation.UI.Lootboxes;
 using Presentation.UI.Looting;
 using Presentation.UI.Shops;
@@ -21,14 +21,13 @@ namespace Presentation.UI.Inventory;
 ///   at once would overlap. Opening either closes the other first.
 /// - The trade window opens and closes with the shop.
 /// - Hovering an item opens it in Item Details at the cursor (ItemHoverDetails); clicking one selects it until the
-///   player's Inventory window closes. Compare pins
-///   Item Details beside the window holding the item, and until it ends a hover opens the hovered item's comparison
-///   instead (ItemComparisonController).
+///   player's Inventory window closes. Compare closes Item Details and opens the Comparison window on the item, and until
+///   it ends a hover previews the hovered item there instead and a click chooses it (ItemComparisonController).
 /// - Activate arms the item's action; opening loot boxes shows their results, where a reward opens in Item Details
 ///   on the stack it landed in while that still exists, otherwise read-only from its definition.
 /// - A destroyed entity's id is reused straight away, so every window open for it closes (see ReleaseEntity).
 /// - Every item window joins one ElementGroup while open; a press on any of them leaves Item Details open.
-/// - Dragging an item closes Item Details and the comparison popup and ends compare mode as the drag starts, and no
+/// - Dragging an item closes Item Details and ends compare mode as the drag starts, and no
 ///   hover opens Item Details until it ends (ItemDragDetailsDismissal).
 /// </remarks>
 public sealed class ItemWindowCoordinator
@@ -36,9 +35,6 @@ public sealed class ItemWindowCoordinator
     private readonly MapViewState _mapViewState;
     private readonly SecondaryInventoryWindowController _secondaryInventory;
     private readonly ShopWindowController _shop;
-
-    /// <summary>The hovered item's comparison while comparing -- a second Item Details popup (see ItemComparisonController).</summary>
-    private readonly ItemDetailsWindowController _comparisonPopup;
 
     public ItemWindowCoordinator(
         ElementPoolService elementPoolService,
@@ -51,7 +47,9 @@ public sealed class ItemWindowCoordinator
         LootboxCatalog lootboxCatalog,
         LootCommands lootCommands,
         LootboxCommands lootboxCommands,
-        ReservedEntityIds reservedEntityIds)
+        ReservedEntityIds reservedEntityIds,
+        ComparisonWindowController comparisonWindow,
+        DetailsContentFactory contents)
     {
         ItemDetailsMode = shellServices.DetailsMode;
         var layers = shellServices.Layers;
@@ -83,16 +81,10 @@ public sealed class ItemWindowCoordinator
 
         ItemDetails = new ItemDetailsWindowController(elementPoolService, inventoryView, itemCatalog, Inventory, mapWindow, shellServices.PointerState, itemWindows, ItemDetailsMode);
         ItemDetails.Initialize(layers);
-        _comparisonPopup = new ItemDetailsWindowController(elementPoolService, inventoryView, itemCatalog, Inventory, mapWindow, shellServices.PointerState, itemWindows, ItemDetailsMode, closesOnPressOutside: false, closesWhenPointerLeaves: false, isComparisonPane: true);
-        _comparisonPopup.Initialize(layers);
 
-        ItemComparison = new ItemComparisonController(_mapViewState, ItemDetails, _comparisonPopup, shellServices.CursorTextContent, entityId => WindowHoldingItemsOf(entityId, trade));
+        ItemComparison = new ItemComparisonController(_mapViewState, ItemDetails, comparisonWindow, contents, inventoryView, itemCatalog, () => OpenGridWindows(trade), entityId => WindowHoldingItemsOf(entityId, trade));
         shellServices.ItemHoverDetails.Popup = ItemComparison;
-        ItemDetails.OnClosed = ItemComparison.ClearComparison;
-        ItemDetails.OnStopComparisonRequested = ItemComparison.ClearComparison;
         ItemDetails.OnCompareRequested = (entityId, stackInstanceId) => ItemComparison.Arm(entityId, stackInstanceId);
-        _comparisonPopup.OnClosed = ItemComparison.HandleComparisonPopupClosed;
-        _comparisonPopup.FixedPosition = () => new Vector2(ItemDetails.Rectangle.Left, ItemDetails.Rectangle.Bottom + WindowCascadePlacement.Gap);
 
         Inventory.OnItemSelected = OnItemClicked;
         _secondaryInventory.OnItemSelected = OnItemClicked;
@@ -113,7 +105,7 @@ public sealed class ItemWindowCoordinator
             }
 
             var playerEntityId = world.PlayerEntityId;
-            ItemComparison.ClearIfAnchorChanging(playerEntityId, reward.StackInstanceId);
+            ItemComparison.ClearComparison();
             if (inventoryView.TryGetStack(playerEntityId, reward.StackInstanceId, out _))
             {
                 ItemDetails.Open(playerEntityId, reward.StackInstanceId, resultsWindow);
@@ -129,7 +121,7 @@ public sealed class ItemWindowCoordinator
 
     public ItemDetailsWindowController ItemDetails { get; }
 
-    /// <summary>The mode the player chose for Item Details, shared by Item Details, the comparison popup and Action Details for the session (ShellServices.DetailsMode).</summary>
+    /// <summary>The mode the player chose for Item Details, shared by Item Details, Action Details and the Comparison window for the session (ShellServices.DetailsMode).</summary>
     public ItemDetailsModeSetting ItemDetailsMode { get; }
 
     public ItemComparisonController ItemComparison { get; }
@@ -162,11 +154,10 @@ public sealed class ItemWindowCoordinator
         _shop.OpenShop(entityId);
     }
 
-    /// <summary>An item drag has started: ends compare mode and closes Item Details and the comparison popup.</summary>
+    /// <summary>An item drag has started: ends compare mode and closes Item Details.</summary>
     public void CloseItemDetailsForDrag()
     {
         ItemComparison.ClearComparison();
-        _comparisonPopup.Close();
         ItemDetails.Close();
     }
 
@@ -188,10 +179,7 @@ public sealed class ItemWindowCoordinator
             _shop.CloseIfOpen();
         }
 
-        if (_comparisonPopup.CurrentEntityId == entityId)
-        {
-            _comparisonPopup.Close();
-        }
+        ItemComparison.ReleaseEntity(entityId);
 
         if (ItemDetails.CurrentEntityId == entityId)
         {
@@ -200,6 +188,33 @@ public sealed class ItemWindowCoordinator
     }
 
     private void OnItemClicked(int entityId, uint stackInstanceId) => _mapViewState.SelectedItemStackInstanceId = stackInstanceId;
+
+    /// <summary>The open item grid windows, in the order they sit on screen: the player's Inventory, the loot window, then the trade window and the shop beside it.</summary>
+    private List<Window> OpenGridWindows(TradeWindowController trade)
+    {
+        var windows = new List<Window>(3);
+        if (Inventory.PlayerInventoryWindow is { } inventoryWindow)
+        {
+            windows.Add(inventoryWindow);
+        }
+
+        if (_secondaryInventory.Window is { } lootWindow)
+        {
+            windows.Add(lootWindow);
+        }
+
+        if (trade.Window is { } tradeWindow)
+        {
+            windows.Add(tradeWindow);
+        }
+
+        if (_shop.Window is { } shopWindow)
+        {
+            windows.Add(shopWindow);
+        }
+
+        return windows;
+    }
 
     /// <summary>The open window showing entityId's items: the shop's, the loot window's, the trade window for a trade offer, else the player's Inventory window.</summary>
     private Window? WindowHoldingItemsOf(int entityId, TradeWindowController trade)

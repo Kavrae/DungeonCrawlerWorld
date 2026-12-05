@@ -27,19 +27,20 @@ namespace Presentation.UI;
 /// </summary>
 public static class ItemComparisonStatExtraction
 {
-    /// <summary>Every line a comparison compares, in simple mode -- the mode comparison always shows -- for an item or an action.</summary>
+    /// <summary>Every line a comparison compares, as mode shows them, for an item or an action.</summary>
     /// <param name="preview">The item or action as the player would use it (Game.Views.ActivationPreviews); null shows its own values.</param>
-    public static IReadOnlyList<ItemComparisonStat> Extract(ActivatableDefinition definition, EffectTextNames names, ActivatablePreview? preview = null)
+    public static IReadOnlyList<ItemComparisonStat> Extract(ActivatableDefinition definition, EffectTextNames names, ActivatablePreview? preview = null, DetailsMode mode = DetailsMode.Simple)
     {
-        var stats = new List<ItemComparisonStat>(ExtractEffectStats(definition, names, DetailsMode.Simple, preview));
+        var stats = new List<ItemComparisonStat>(ExtractEffectStats(definition, names, mode, preview));
         stats.AddRange(ExtractCostStats(definition, names, preview));
 
         if (definition.ActivatorOrNone is { } activator)
         {
-            stats.AddRange(ExtractActivatorStats(activator, preview, DetailsMode.Simple, names));
+            stats.AddRange(ExtractActivatorStats(activator, preview, mode, names));
+            stats.AddRange(BodyPartText.StatsOf(definition));
             if (definition.Toggle is null)
             {
-                stats.AddRange(ExtractTargetingStats(activator, preview, DetailsMode.Simple, names));
+                stats.AddRange(ExtractTargetingStats(activator, preview, mode, names));
             }
 
             if (ActivatableDetailsSections.AurasPlacedBy(definition, preview) is [var measuredAura, ..])
@@ -315,8 +316,8 @@ public static class ItemComparisonStatExtraction
             var windupText = $"Windup: {FormatSeconds(actionLockFrames)}";
             var actionLockText = $"Action Lock: {FormatSeconds(actionLockFrames)}";
             stats.Add(category == ActionTimingCategory.Delayed
-                ? new ItemComparisonStat("activator:windup", windupText, actionLockFrames, HigherIsBetter: false, TimingText.WindupTooltip, Unit: StatUnit.Frames, TooltipTitle: windupText)
-                : new ItemComparisonStat("activator:actionLock", actionLockText, actionLockFrames, HigherIsBetter: false, TimingText.ActionLockTooltip, Unit: StatUnit.Frames, TooltipTitle: actionLockText));
+                ? new ItemComparisonStat("activator:windup", windupText, actionLockFrames, HigherIsBetter: false, TimingText.WindupTooltip, Unit: StatUnit.Frames, ValueWhenAbsent: 0, TooltipTitle: windupText)
+                : new ItemComparisonStat("activator:actionLock", actionLockText, actionLockFrames, HigherIsBetter: false, TimingText.ActionLockTooltip, Unit: StatUnit.Frames, ValueWhenAbsent: 0, TooltipTitle: actionLockText));
         }
 
         if (activator.Timing.CooldownFrames is { } cooldownFrames)

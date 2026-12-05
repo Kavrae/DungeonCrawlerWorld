@@ -78,6 +78,7 @@ public static class BuilderTabs
 
         Register(elementPool, replaces, () => new ItemDetailsWindow(services, EffectTextNames.Of(catalogs), session.Views.ActionStateView, session.Views.ActivationPreviews, NoWorkshopPlayer.Instance));
         Register(elementPool, replaces, () => new ActionDetailsWindow(services, EffectTextNames.Of(catalogs, session.Views.ActionSourceNaming), session.Views.ActivationPreviews));
+        Register(elementPool, replaces, () => new ComparisonWindow(services, EffectTextNames.Of(catalogs, session.Views.ActionSourceNaming)));
         Register(elementPool, replaces, () => new AuraDetailsWindow(services, EffectTextNames.Of(catalogs)));
         Register(elementPool, replaces, () => new MapPreviewWindow(services, previews, catalogs));
         Register(elementPool, replaces, () => new MapDetailsWindow(services, catalogs));

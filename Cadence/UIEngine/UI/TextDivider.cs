@@ -28,12 +28,16 @@ public sealed class TextDivider(ElementServices services)
     private float _textPosition;
     private FontStashTextMeasurer _fontMeasurer = null!;
 
+    /// <summary>The label Configure was last given; empty for a plain line.</summary>
+    public FormattedText Text { get; private set; } = string.Empty;
+
     // fontSize's default can't reference FontChrome.DefaultFontSize directly -- a default
     // parameter value must be a compile-time constant, and FontChrome's fields are plain mutable
     // statics (see its own doc comment) -- so it resolves inside the method body instead.
     /// <param name="color">The colour of the line, and of text with none of its own.</param>
     public void Configure(FormattedText text, Color color, float widthFraction, float textPosition, int? fontSize = null)
     {
+        Text = text;
         _color = color;
         _widthFraction = widthFraction;
         _textPosition = textPosition;

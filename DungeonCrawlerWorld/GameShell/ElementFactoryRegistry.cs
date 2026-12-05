@@ -106,6 +106,7 @@ public static class ElementFactoryRegistry
 
         elementPool.RegisterFactory(() => new InspectionWindow(services));
         elementPool.RegisterFactory(() => new ItemDetailsWindow(services, EffectTextNames.Of(catalogs, views.ActionSourceNaming), views.ActionStateView, views.ActivationPreviews, world));
+        elementPool.RegisterFactory(() => new ComparisonWindow(services, EffectTextNames.Of(catalogs, views.ActionSourceNaming)));
         elementPool.RegisterFactory(() => new CurrencyElement(services, sprites));
         elementPool.RegisterFactory(() => new TargetSchematicElement(services));
     }

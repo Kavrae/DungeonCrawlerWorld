@@ -20,6 +20,7 @@ using Presentation.Rendering;
 using Presentation.UI;
 using Presentation.UI.Actions;
 using Presentation.UI.Content;
+using Presentation.UI.Chrome;
 using Presentation.UI.Details;
 using Presentation.UI.Inventory;
 using Presentation.UI.Menus;
@@ -104,7 +105,12 @@ public sealed class ActionsWindowTests
         var detailsMode = new ItemDetailsModeSetting();
         var actionWindows = new ElementGroup();
         ActionsWindow? actionsWindow = null;
-        var actionDetails = new ActionDetailsCoordinator(pool, ControlTestHarness.ScreenSize, ui.Pointer, cursorLabel, actionWindows, detailsMode, mapViewState, actionStateView, new HotkeyBindingView(componentManager), menuCommands, world, () => actionsWindow);
+        var effectTextNames = new EffectTextNames(TestGameplayTags.BuiltIn);
+        pool.RegisterFactory(() => new ComparisonWindow(TestElementServices.For(pool, fontService), effectTextNames));
+        var comparisonWindow = new ComparisonWindowController(pool, () => ControlTestHarness.ScreenSize, detailsMode);
+        comparisonWindow.Initialize(ui.Layers);
+        var detailsContents = new DetailsContentFactory(TestElementServices.For(pool, fontService), effectTextNames, actionStateView, TestActionStateViews.Previews(componentManager), world);
+        var actionDetails = new ActionDetailsCoordinator(pool, ControlTestHarness.ScreenSize, ui.Pointer, cursorLabel, actionWindows, detailsMode, mapViewState, actionStateView, new HotkeyBindingView(componentManager), menuCommands, world, comparisonWindow, detailsContents, () => actionsWindow);
         actionDetails.Initialize(ui.Layers);
         var gridView = new GridViewSetting(GridView.Icon);
         var services = new ActionsWindowServices(actionStateView, new HotkeyBindingView(componentManager), TestActionStateViews.EntityActions(componentManager, actionCatalog), menuCommands, TestGameplayTags.BuiltIn, new SimulationClock(), actionTargeting, mapViewState, contextMenus, actionDetails.HoverDetails, gridView);
@@ -546,76 +552,128 @@ public sealed class ActionsWindowTests
         harness.Window.Update(new GameTime());
     }
 
+    private static ComparisonWindow? OpenComparisonWindow(Harness harness) =>
+        harness.Ui.Layers[UiLayer.DynamicHud].OfType<ComparisonWindow>().SingleOrDefault();
+
+    private static string? ComparedName(Harness harness) => OpenComparisonWindow(harness)?.Compared?.Definition.Name;
+
     [TestMethod]
-    public void CompareOnAnAction_PinsItsDetailsBesideTheWindow_AndGreysEveryActionOfAnotherKind()
+    public void CompareOnAnAction_OpensTheComparisonWindowOnIt_AndGreysEveryActionOfAnotherKind()
     {
         var harness = Build(BuiltInActionIds.Fireball, BuiltInActionIds.MagicMissile, BuiltInActionIds.Lantern);
 
         CompareFromMenu(harness, "Fireball");
 
         Assert.IsTrue(harness.Details.Comparison.IsComparing);
-        Assert.AreEqual("Fireball", harness.ActionDetails.Window?.Definition?.Name);
-        Assert.IsTrue(harness.ActionDetails.IsPinned);
+        Assert.IsNull(harness.ActionDetails.Window);
+        Assert.AreEqual("Fireball", OpenComparisonWindow(harness)?.Baseline?.Definition.Name);
+        Assert.IsNull(ComparedName(harness));
         Assert.AreEqual(CellCompareState.Eligible, CellNamed(harness.Window, "Magic Missile").CompareState, "Spells compare with spells.");
         Assert.AreEqual(CellCompareState.Ineligible, CellNamed(harness.Window, "Lantern").CompareState);
         Assert.IsNull(harness.MapViewState.CompareRequiredActivatorType, "An action comparison never greys inventory items.");
     }
 
     [TestMethod]
-    public void WhileComparing_HoveringALikeAction_OpensItsComparisonBelowTheAnchor_AndAnUnlikeOneIsRefused()
+    public void WhileComparing_HoveringALikeAction_PreviewsItAtOnce_AndAnUnlikeOneIsRefused()
     {
         var harness = Build(BuiltInActionIds.Fireball, BuiltInActionIds.MagicMissile, BuiltInActionIds.Lantern);
         CompareFromMenu(harness, "Fireball");
-        var anchor = harness.ActionDetails.Window!;
         var input = new ComparisonInputHandler(harness.Details.Comparison);
 
-        HoverUntilDetailsOpen(harness, CellNamed(harness.Window, "Magic Missile"));
+        harness.Ui.MoveTo(CellNamed(harness.Window, "Magic Missile").Rectangle.Center);
+        Frames(harness, 1);
 
-        var comparison = harness.Ui.Layers[UiLayer.DynamicHud].OfType<ActionDetailsWindow>().Single(window => !ReferenceEquals(window, anchor));
-        Assert.AreEqual("Magic Missile", comparison.Definition?.Name);
-        Assert.AreEqual(DetailsMode.Simple, comparison.ShownMode, "A comparison is always simple.");
-        Assert.AreSame(anchor, harness.ActionDetails.Window, "The anchor stays pinned.");
-
+        Assert.AreEqual("Magic Missile", ComparedName(harness));
+        Assert.IsNull(harness.ActionDetails.Window, "No details popup opens while comparing.");
+        Assert.AreEqual(harness.DetailsMode.Chosen, OpenComparisonWindow(harness)!.ShownMode);
         Assert.IsTrue(input.IsInputRefusedAt(CellNamed(harness.Window, "Lantern"), Point.Zero));
         Assert.IsFalse(input.IsInputRefusedAt(CellNamed(harness.Window, "Magic Missile"), Point.Zero));
     }
 
     [TestMethod]
-    public void EscapeEndsActionCompareMode_ClosingBothPopups_AndStartingItTellsTheOtherCompareModeToEnd()
+    public void WhileComparing_AClickChoosesAnAction_AndLeavingTheGridPutsItBack()
+    {
+        var harness = Build(BuiltInActionIds.Fireball, BuiltInActionIds.MagicMissile);
+        CompareFromMenu(harness, "Fireball");
+
+        harness.Ui.Click(CellNamed(harness.Window, "Magic Missile"));
+        harness.Ui.MoveTo(CellNamed(harness.Window, "Fireball").Rectangle.Center);
+        Frames(harness, 1);
+        Assert.AreEqual("Fireball", ComparedName(harness), "Crossing another cell previews it.");
+
+        harness.Ui.MoveTo(new Point(1800, 1000));
+        Frames(harness, 1);
+        Assert.AreEqual("Magic Missile", ComparedName(harness));
+    }
+
+    [TestMethod]
+    public void EscapeEndsActionCompareMode_ClosingTheComparisonWindow_AndStartingItTellsTheOtherCompareModeToEnd()
     {
         var harness = Build(BuiltInActionIds.Fireball, BuiltInActionIds.MagicMissile);
         var otherCompareModeEnded = false;
         harness.Details.Comparison.OnComparisonStarting = () => otherCompareModeEnded = true;
         CompareFromMenu(harness, "Fireball");
-        HoverUntilDetailsOpen(harness, CellNamed(harness.Window, "Magic Missile"));
+        harness.Ui.MoveTo(CellNamed(harness.Window, "Magic Missile").Rectangle.Center);
+        Frames(harness, 1);
         Assert.IsTrue(otherCompareModeEnded);
 
         Assert.IsTrue(new ComparisonInputHandler(harness.Details.Comparison).TryConsumeEscape());
 
         Assert.IsFalse(harness.Details.Comparison.IsComparing);
-        Assert.IsEmpty(harness.Ui.Layers[UiLayer.DynamicHud].OfType<ActionDetailsWindow>());
+        Assert.IsNull(OpenComparisonWindow(harness));
         Assert.IsNull(harness.MapViewState.CompareRequiredActionActivatorType);
         harness.Window.Update(new GameTime());
         Assert.AreEqual(CellCompareState.None, CellNamed(harness.Window, "Magic Missile").CompareState);
     }
 
     [TestMethod]
-    public void ActionDetails_OffersCompare_AndTheAnchorOffersStopComparison()
+    public void Comparing_PlacesTheActionsWindowAlongTheTop_Locked_AndPutsItBackExactly()
+    {
+        var harness = Build(BuiltInActionIds.Fireball, BuiltInActionIds.MagicMissile);
+        harness.Window.CanUserMove = true;
+        harness.Window.CanUserResize = true;
+        var before = harness.Window.CapturePlacement();
+
+        CompareFromMenu(harness, "Fireball");
+
+        Assert.AreEqual(ComparisonChrome.UsableArea(ControlTestHarness.ScreenSize).Top, harness.Window.AbsolutePosition.Y);
+        Assert.IsFalse(harness.Window.CanUserMove);
+        Assert.IsFalse(harness.Window.CanUserResize);
+        Assert.AreEqual(harness.Window.AbsolutePosition.Y + harness.Window.CurrentSize.Y + ComparisonChrome.Gap, OpenComparisonWindow(harness)!.AbsolutePosition.Y, 1f);
+
+        harness.Details.Comparison.ClearComparison();
+
+        Assert.AreEqual(before, harness.Window.CapturePlacement());
+    }
+
+    [TestMethod]
+    public void ClosingTheActionsWindow_EndsActionCompareMode()
+    {
+        var harness = Build(BuiltInActionIds.Fireball, BuiltInActionIds.MagicMissile);
+        CompareFromMenu(harness, "Fireball");
+
+        harness.Window.Close();
+
+        Assert.IsFalse(harness.Details.Comparison.IsComparing);
+        Assert.IsNull(OpenComparisonWindow(harness));
+    }
+
+    [TestMethod]
+    public void ActionDetails_OffersCompare_AndTheComparisonWindowOffersStopComparison()
     {
         var harness = Build(BuiltInActionIds.Fireball);
         HoverUntilDetailsOpen(harness, CellNamed(harness.Window, "Fireball"));
         var details = harness.ActionDetails.Window!;
-        Button ButtonLabelled(string label) => SelfAndDescendants(details).OfType<Button>().Single(button => button.Text == label);
 
-        var compare = ButtonLabelled("Compare");
+        var compare = SelfAndDescendants(details).OfType<Button>().Single(button => button.Text == "Compare");
         compare.HandleClick(compare.Rectangle.Center);
         Assert.IsTrue(harness.Details.Comparison.IsComparing);
+        Assert.IsNull(harness.ActionDetails.Window, "Compare closes every details window.");
 
-        details.Update(new GameTime());
-        var stop = ButtonLabelled("Stop Comparison");
+        var stop = SelfAndDescendants(OpenComparisonWindow(harness)!).OfType<Button>().Single(button => button.Text == ComparisonWindow.StopComparisonLabel);
         stop.HandleClick(stop.Rectangle.Center);
         Assert.IsFalse(harness.Details.Comparison.IsComparing);
-        Assert.IsNull(harness.ActionDetails.Window);
+        Assert.IsNull(OpenComparisonWindow(harness));
     }
 
     [TestMethod]
