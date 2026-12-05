@@ -46,7 +46,7 @@ public sealed class ItemActivationSystemTests
     private static StatusEffectDisplayRegistry CreateStatusEffectDisplays(ComponentManager componentManager)
     {
         var displays = new StatusEffectDisplayRegistry();
-        displays.Register(new TimerBasedStatusEffectDisplay<PoisonTimerComponent>(StatusEffectType.Poison, PoisonEffects.Glyph, PoisonEffects.MaxStacks, componentManager.GetPackedPool<PoisonTimerComponent>(),
+        displays.Register(new TimerBasedStatusEffectDisplay<PoisonTimerComponent>(StatusEffectType.Poison, PoisonEffects.MaxStacks, componentManager.GetPackedPool<PoisonTimerComponent>(),
             (poison, now) => TimedStatusEffectStacks.RemainingFrames(poison, now, PoisonEffects.TickIntervalFrames)));
         return displays;
     }
@@ -310,7 +310,7 @@ public sealed class ItemActivationSystemTests
     {
         var (system, componentManager, mapQuery, eventBus) = Build();
         var staggered = new List<int>();
-        eventBus.Subscribe<EntityStaggeredEvent>(staggeredEvent => staggered.Add(staggeredEvent.EntityId));
+        eventBus.Subscribe<EntityInterruptedEvent>(staggeredEvent => staggered.Add(staggeredEvent.EntityId));
         mapQuery.SetOccupant(TargetTile, TargetEntityId);
         componentManager.Merge(TargetEntityId, new SimpleHealthComponent(currentHealth: 20, baseMaximumHealth: 100));
         var stackInstanceId = GrantPotionTagged(componentManager, [GameTags.TraitStaggering]);

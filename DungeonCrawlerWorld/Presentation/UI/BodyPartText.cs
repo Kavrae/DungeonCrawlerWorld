@@ -26,7 +26,7 @@ public static class BodyPartText
     /// <summary>The lines for definition: none when nothing it does names a body part.</summary>
     public static IReadOnlyList<ItemComparisonStat> StatsOf(ActivatableDefinition definition)
     {
-        var rules = new List<(string Text, string Tooltip, string Keyword, string? ColorName)>();
+        var rules = new List<(string Text, string Tooltip, FormattedText Keyword)>();
         Collect(definition.Effects, definition.Tags, rules);
         if (rules.Count == 0)
         {
@@ -41,13 +41,13 @@ public static class BodyPartText
 
         return distinct.Select((rule, index) => new ItemComparisonStat(
             $"bodyPart:{index}",
-            new FormattedTextBuilder().Append(rule.Keyword, EffectKeywords.Style(rule.ColorName)).Append($": {rule.Text}").Build(),
+            new FormattedTextBuilder().Append(rule.Keyword).Append($": {rule.Text}").Build(),
             null,
             HigherIsBetter: true,
             rule.Tooltip)).ToList();
     }
 
-    private static void Collect(IReadOnlyList<Effect> effects, GameplayTagSet tags, List<(string Text, string Tooltip, string Keyword, string? ColorName)> rules)
+    private static void Collect(IReadOnlyList<Effect> effects, GameplayTagSet tags, List<(string Text, string Tooltip, FormattedText Keyword)> rules)
     {
         foreach (var effect in effects)
         {
@@ -62,7 +62,7 @@ public static class BodyPartText
                         rules.Add(Rule(heal.BodyPartTargetMode, heal.BodyPart, "Heal", Game.Content.GameTextColorNames.Health));
                         break;
                     case StatusEffectGrant status when status.BodyPart.Kind != BodyPartTargetingKind.Unspecified:
-                        rules.Add((Single, SingleTooltip(status.BodyPart, BodyPartTargetMode.SingleTarget), StatusEffectTypeFacts.DisplayNameOf(status.Type), EffectKeywords.StatusColorOf(status.Type)));
+                        rules.Add((Single, SingleTooltip(status.BodyPart, BodyPartTargetMode.SingleTarget), EffectFormatting.FormatStatusEffect(string.Empty, status.Type)));
                         break;
                 }
 
@@ -71,10 +71,13 @@ public static class BodyPartText
         }
     }
 
-    private static (string Text, string Tooltip, string Keyword, string? ColorName) Rule(BodyPartTargetMode mode, BodyPartTargeting bodyPart, string keyword, string? colorName) =>
+    private static (string Text, string Tooltip, FormattedText Keyword) Rule(BodyPartTargetMode mode, BodyPartTargeting bodyPart, string keyword, string? colorName) =>
         mode == BodyPartTargetMode.All
-            ? (Split, SplitTooltip, keyword, colorName)
-            : (Single, SingleTooltip(bodyPart, mode), keyword, colorName);
+            ? (Split, SplitTooltip, KeywordOf(keyword, colorName))
+            : (Single, SingleTooltip(bodyPart, mode), KeywordOf(keyword, colorName));
+
+    private static FormattedText KeywordOf(string keyword, string? colorName) =>
+        new FormattedTextBuilder().Append(keyword, EffectKeywords.Style(colorName)).Build();
 
     /// <summary>Which one part it lands on: the part bodyPart names, else mode's pick.</summary>
     private static string SingleTooltip(BodyPartTargeting bodyPart, BodyPartTargetMode mode) => bodyPart.Kind switch

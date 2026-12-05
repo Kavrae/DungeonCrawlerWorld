@@ -37,7 +37,7 @@ public sealed class ImmunitiesTests
         Assert.IsTrue(Game.Modules.Immunity.Immunities.HasStatusImmunity(components, EntityId, StatusEffectType.Burning));
         Assert.IsFalse(Game.Modules.Immunity.Immunities.HasStatusImmunity(components, EntityId, StatusEffectType.Poison));
         Assert.IsTrue(Game.Modules.Immunity.Immunities.IsImmuneToDamage(immunities, Catalog, EntityId, GameTags.DamageFire));
-        Assert.IsFalse(Game.Modules.Immunity.Immunities.IsImmuneToDamage(immunities, Catalog, EntityId, GameTags.DamagePoison));
+        Assert.IsFalse(Game.Modules.Immunity.Immunities.IsImmuneToDamage(immunities, Catalog, EntityId, GameTags.DamageToxic));
     }
 
     [TestMethod]
@@ -46,7 +46,7 @@ public sealed class ImmunitiesTests
         var (components, immunities) = Build();
         TestImmunities.GrantPermanent(components, EntityId, BuiltInImmunityIds.Fire);
         TestImmunities.GrantPermanent(components, EntityId, BuiltInImmunityIds.Physical);
-        GameplayTag[] damageTypes = [GameTags.DamageFire, GameTags.DamagePhysicalSlashing, GameTags.DamageLightning, GameTags.DamagePoison];
+        GameplayTag[] damageTypes = [GameTags.DamageFire, GameTags.DamagePhysicalSlashing, GameTags.DamageLightning, GameTags.DamageToxic];
         var stopped = new bool[damageTypes.Length];
 
         var anyStopped = Game.Modules.Immunity.Immunities.FindStoppedDamage(immunities, Catalog, EntityId, damageTypes, stopped);
@@ -65,7 +65,7 @@ public sealed class ImmunitiesTests
         TestImmunities.GrantPermanent(components, EntityId, BuiltInImmunityIds.Fire);
         var stopped = new[] { true, true };
 
-        var anyStopped = Game.Modules.Immunity.Immunities.FindStoppedDamage(immunities, Catalog, EntityId, [GameTags.DamageLightning, GameTags.DamagePoison], stopped);
+        var anyStopped = Game.Modules.Immunity.Immunities.FindStoppedDamage(immunities, Catalog, EntityId, [GameTags.DamageLightning, GameTags.DamageToxic], stopped);
 
         Assert.IsFalse(anyStopped);
         CollectionAssert.AreEqual(new[] { false, false }, stopped);
@@ -127,7 +127,7 @@ public sealed class ImmunitiesTests
     public void HeldImmunity_LastsUntilRevokedUnderItsKey()
     {
         var (components, immunities) = Build();
-        var poison = Catalog.GetId(BuiltInImmunityIds.Poison);
+        var poison = Catalog.GetId(BuiltInImmunityIds.Toxic);
 
         Game.Modules.Immunity.Immunities.GrantHeld(immunities, Catalog, EntityId, poison, heldGrantKey: 7, ActionSource.Admin);
         Assert.IsTrue(IsImmuneToPoison(components));
@@ -143,7 +143,7 @@ public sealed class ImmunitiesTests
     public void RevokingAHeldImmunity_LeavesATimedOneOfTheSameImmunity()
     {
         var (components, immunities) = Build();
-        var poison = Catalog.GetId(BuiltInImmunityIds.Poison);
+        var poison = Catalog.GetId(BuiltInImmunityIds.Toxic);
         Game.Modules.Immunity.Immunities.Grant(immunities, Catalog, EntityId, poison, FrameDeadline.After(0, 600), ActionSource.Admin);
         Game.Modules.Immunity.Immunities.GrantHeld(immunities, Catalog, EntityId, poison, heldGrantKey: 7, ActionSource.Admin);
 
@@ -157,7 +157,7 @@ public sealed class ImmunitiesTests
     public void TimedGrant_IsAnInstanceBesideAHeldOne()
     {
         var (_, immunities) = Build();
-        var poison = Catalog.GetId(BuiltInImmunityIds.Poison);
+        var poison = Catalog.GetId(BuiltInImmunityIds.Toxic);
         Game.Modules.Immunity.Immunities.GrantHeld(immunities, Catalog, EntityId, poison, heldGrantKey: 7, ActionSource.Admin);
 
         Game.Modules.Immunity.Immunities.Grant(immunities, Catalog, EntityId, poison, FrameDeadline.After(0, 600), ActionSource.Admin);

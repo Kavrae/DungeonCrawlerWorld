@@ -16,7 +16,7 @@ public static class GameTextColors
         var colorsByName = new Dictionary<string, Color>(StringComparer.Ordinal)
         {
             [GameTextColorNames.Fire] = new Color(255, 130, 70),
-            [GameTextColorNames.Poison] = new Color(170, 220, 60),
+            [GameTextColorNames.Toxic] = new Color(170, 220, 60),
             [GameTextColorNames.Energy] = new Color(255, 225, 80),
             [GameTextColorNames.Lightning] = new Color(255, 225, 80),
             [GameTextColorNames.Blast] = new Color(255, 240, 168),

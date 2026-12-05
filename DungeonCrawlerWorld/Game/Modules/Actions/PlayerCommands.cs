@@ -37,8 +37,8 @@ namespace Game.Modules.Actions;
 /// arrives, so an activation that fails (on cooldown, say) never moves the player, and a move taken while it waited
 /// never turns it into a longer one. A request the game consumed without that event drops its step.
 ///
-/// A Stagger (EntityStaggeredEvent on the player) drops the buffered command. A Dodge's step waiting on its activation
-/// is kept: a Staggering hit can't land on a dodging player, and the step is taken at once.
+/// An interruption (EntityInterruptedEvent on the player: a Stagger or Paralysis) drops the buffered command. A Dodge's step waiting on its activation
+/// is kept: a Staggering hit can't land on a dodging player, and the step is taken at once (or, held in place, dropped then).
 ///
 /// With nothing buffered, the held direction is written instead, but only while the player is at rest and has no
 /// activation request pending -- holding a key is not a new command, so it never replaces one.
@@ -107,7 +107,7 @@ public sealed class PlayerCommands
         _entityActions = entityActions;
 
         eventBus.Subscribe<ActivationUsedEvent>(OnActivationUsed);
-        eventBus.Subscribe<EntityStaggeredEvent>(OnEntityStaggered);
+        eventBus.Subscribe<EntityInterruptedEvent>(OnEntityInterrupted);
     }
 
     /// <summary>Buffers a one-tile move in <paramref name="direction"/>, replacing any buffered command.</summary>
@@ -225,15 +225,15 @@ public sealed class PlayerCommands
         }
 
         _pendingActivationStep = null;
-        if (_transformPool.TryGetReadonly(used.EntityId, out var transform))
+        if (!ActionLockGate.IsHeldInPlace(_actionLocks, used.EntityId, _simulationClock.CurrentFrame) && _transformPool.TryGetReadonly(used.EntityId, out var transform))
         {
             _intents.StepFromActivation(used.EntityId, transform.Position + step.Direction);
         }
     }
 
-    private void OnEntityStaggered(EntityStaggeredEvent staggered)
+    private void OnEntityInterrupted(EntityInterruptedEvent interrupted)
     {
-        if (staggered.EntityId == _world.PlayerEntityId)
+        if (interrupted.EntityId == _world.PlayerEntityId)
         {
             Clear();
         }
@@ -323,11 +323,12 @@ public sealed class PlayerCommands
         _intents.Step(playerEntityId, target);
     }
 
-    /// <summary>Whether the player could step one tile in <paramref name="direction"/> from where it stands now, by the rule MovementSystem takes a step by (MovementCandidates.CanStep).</summary>
+    /// <summary>Whether the player could step one tile in <paramref name="direction"/> from where it stands now, by the rule MovementSystem takes a step by (MovementCandidates.CanStep); never while it is held in place (ActionLockGate.IsHeldInPlace: Paralysis).</summary>
     public bool CanStepToward(Vector3Int direction)
     {
         var playerEntityId = _world.PlayerEntityId;
-        return _transformPool.TryGetReadonly(playerEntityId, out var transform) &&
+        return !ActionLockGate.IsHeldInPlace(_actionLocks, playerEntityId, _simulationClock.CurrentFrame) &&
+            _transformPool.TryGetReadonly(playerEntityId, out var transform) &&
             MovementCandidates.CanStep(_world, transform.Position, transform.Position + direction, transform.Size, playerEntityId, _world.IsBlocking(playerEntityId));
     }
 

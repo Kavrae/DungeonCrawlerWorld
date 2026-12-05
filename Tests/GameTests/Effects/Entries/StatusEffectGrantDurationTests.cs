@@ -242,7 +242,7 @@ public sealed class StatusEffectGrantDurationTests
         public StatusEffectStacksApplied ApplyStacks(int entityId, int count, ActionSource source, long now, bool announcesRefusal = true, byte? bodyPartId = null, bool immunityAlreadyChecked = false, ushort? durationTicks = null) =>
             StatusEffectStacksApplied.Landed(count);
 
-        public bool RemoveAllStacks(int entityId) => false;
+        public bool RemoveAllStacks(int entityId, long now) => false;
     }
 
     private sealed class RegisteringModule(Action<GameModuleContext> configure) : IGameModule

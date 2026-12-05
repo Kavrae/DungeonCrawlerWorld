@@ -22,13 +22,15 @@ namespace Game.Modules.Paralysis;
 /// FreeCast-category ability. This is intentional, not a gap -- it's what lets a debuff-removal
 /// spell/item (a FreeCast ability, usable during an Action Lock by design) actually be cast
 /// while paralyzed, which is the entire point of a cleanse mechanic existing.
+///
+/// It holds the entity in place (ActionLockGate.HoldInPlace), not just locks it: a dodge used while paralyzed
+/// (a FreeCast) dodges where the entity stands -- no step -- and its ReleasesActionLock frees nothing, so nothing
+/// a paralyzed entity does ends Paralysis's lock early. Being paralysed also interrupts it as a Stagger does (EntityInterruptedEvent:
+/// its windup is cancelled, keeping its lock, and the player's buffered command dropped), and curing it (StatusEffectRemoval) ends the hold and frees the lock it set (Cure).
 /// </summary>
 public static class ParalysisEffects
 {
     public static readonly ushort DurationFrames = GameTiming.FramesForSeconds(5f);
-
-    /// <summary>⚡ (U+26A1, "high voltage"). Requires Symbola-Emoji.ttf loaded as a fallback font (see FontService).</summary>
-    public const string Glyph = "⚡";
 
     /// <summary>
     /// No-ops entirely if entityId is currently immune to Paralysis (Immunities).
@@ -59,9 +61,18 @@ public static class ParalysisEffects
             timers.Add(entityId, new ParalysisTimerComponent(expiresAtFrame));
         }
 
-        ActionLockGate.Lock(componentManager.GetPackedPool<ActionLockComponent>(), entityId, now, DurationFrames);
+        if (ActionLockGate.HoldInPlace(componentManager.GetPackedPool<ActionLockComponent>(), entityId, now, DurationFrames))
+        {
+            eventBus.Publish(new EntityInterruptedEvent(entityId, source, InterruptionCause.HeldInPlace));
+        }
+
         return true;
     }
+
+    /// <summary>Ends the hold Paralysis put entityId under, once its timer has been removed before it ran out (a cure), freeing the lock the hold set.</summary>
+    /// <param name="now">The simulation frame it is cured on.</param>
+    public static void Cure(ComponentManager componentManager, int entityId, long now) =>
+        ActionLockGate.EndHold(componentManager.GetPackedPool<ActionLockComponent>(), entityId, now);
 
     private readonly struct ExtendUpdate(uint expiresAtFrame) : IComponentUpdater<ParalysisTimerComponent>
     {

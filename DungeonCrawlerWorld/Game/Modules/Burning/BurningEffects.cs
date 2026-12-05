@@ -16,9 +16,6 @@ public static class BurningEffects
     /// <summary>Once per second -- literally GameFrameRate.FramesPerSecond, not a converted duration.</summary>
     public const ushort TickIntervalFrames = GameFrameRate.FramesPerSecond;
 
-    /// <summary>🔥 (U+1F525, "fire"). Requires Symbola-Emoji.ttf loaded as a fallback font (see FontService).</summary>
-    public const string Glyph = "🔥";
-
     /// <summary>Applies one stack -- see ApplyStacks.</summary>
     public static void ApplyStack(ComponentManager componentManager, int entityId, ActionSource source, long now, EventBus eventBus, IPlayerQuery playerQuery) =>
         ApplyStacks(componentManager, entityId, count: 1, source, now, eventBus, playerQuery);

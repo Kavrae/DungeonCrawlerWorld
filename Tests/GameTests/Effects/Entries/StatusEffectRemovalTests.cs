@@ -26,7 +26,7 @@ public sealed class StatusEffectRemovalTests
 
     private readonly struct PoisonImmunityMatcher : IComponentMatcher<ImmunityComponent>
     {
-        public bool Matches(in ImmunityComponent immunity) => TestImmunities.Catalog.Get(immunity.ImmunityId).Id == BuiltInImmunityIds.Poison;
+        public bool Matches(in ImmunityComponent immunity) => TestImmunities.Catalog.Get(immunity.ImmunityId).Id == BuiltInImmunityIds.Toxic;
     }
 
     private sealed record Setup(ComponentManager ComponentManager, StatusEffectApplierRegistry Appliers, EntityKeys EntityKeys)

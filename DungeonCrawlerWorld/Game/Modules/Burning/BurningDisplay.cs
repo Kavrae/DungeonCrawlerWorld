@@ -18,8 +18,6 @@ public sealed class BurningDisplay(
 {
     public StatusEffectType EffectType => StatusEffectType.Burning;
 
-    public string Glyph => BurningEffects.Glyph;
-
     public int MaxStacks => BurningEffects.MaxStacks;
 
     public ushort? FramesPerDurationTick => null;

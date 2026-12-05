@@ -13,11 +13,11 @@ public static class HudChrome
     private const float ManaBarGap = 3f;
     private const float InspectionWindowGap = 8f;
 
+    /// <summary>The gap between the held-effect rows (PlayerStatusEffectsContent) and the inspection window below them, wider than InspectionWindowGap so the window doesn't crowd the icons.</summary>
+    private const float HeldEffectsToInspectionWindowGap = 28f;
+
     /// <summary>The inspection window's width: room for a field row's label column (FieldRow.LabelColumnWidth) and a control wide enough for a value such as "Multiplicative", wider than the health bar above it, whose right edge it keeps.</summary>
     private const float InspectionWindowWidth = 420f;
-
-    /// <summary>Room above InspectionWindow for the stack counts PlayerStatusEffectsContent draws below its icons, which hang past its own height.</summary>
-    private const float StatusEffectCountClearance = 10f;
 
     /// <summary>Empty headroom left between InspectionWindow's bottom edge and the hotbar's worst-case (fully expanded) top edge -- no minimap exists yet, this just keeps the corner free for one, per the Inspection V2 request.</summary>
     private const float MinimapReserve = 140f;
@@ -49,7 +49,7 @@ public static class HudChrome
         ActionLockPosition = new Vector2(screenSize.X - PlayerResourceBarContent.Size.X - Margin.X - ActionLockContent.Size.X - ActionLockGap, Margin.Y);
         PlayerStatusEffectsPosition = new Vector2(screenSize.X - PlayerResourceBarContent.Size.X - Margin.X, Margin.Y + PlayerResourceBarContent.Size.Y + ManaBarGap + PlayerResourceBarContent.Size.Y);
 
-        var inspectionWindowTop = Margin.Y + PlayerResourceBarContent.Size.Y + ManaBarGap + PlayerResourceBarContent.Size.Y + PlayerStatusEffectsContent.Size.Y + StatusEffectCountClearance + InspectionWindowGap;
+        var inspectionWindowTop = Margin.Y + PlayerResourceBarContent.Size.Y + ManaBarGap + PlayerResourceBarContent.Size.Y + PlayerStatusEffectsContent.Size.Y + HeldEffectsToInspectionWindowGap;
         var hotbarClearanceTop = screenSize.Y - HotbarContent.MaximumSize.Y - Margin.Y * 1.5f;
         var inspectionWindowBottom = hotbarClearanceTop - InspectionWindowGap - MinimapReserve;
         InspectionWindowSize = new Vector2(System.Math.Max(PlayerResourceBarContent.Size.X, InspectionWindowWidth), System.Math.Max(0f, inspectionWindowBottom - inspectionWindowTop));

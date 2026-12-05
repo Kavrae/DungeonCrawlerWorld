@@ -50,6 +50,7 @@ public sealed class Tooltip(ElementServices services)
 
         TextColor = options.Text?.TextColor ?? WindowPalette.TitleTextColor;
         SetContentColor(options.Content?.ContentColor ?? WindowPalette.PanelBackgroundColor);
+        SetGlow(true, WindowPalette.TooltipGlow, GlowMode.ExteriorFade, GlowAnimation.Static);
 
         // Forces RequiresContentViewport for every Tooltip, whatever chrome the caller passed: the
         // body text and rows are then clipped to the viewport, the path multi-line TextWindows

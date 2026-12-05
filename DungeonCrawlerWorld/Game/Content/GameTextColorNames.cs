@@ -8,7 +8,7 @@ namespace Game.Content;
 public static class GameTextColorNames
 {
     public const string Fire = nameof(Fire);
-    public const string Poison = nameof(Poison);
+    public const string Toxic = nameof(Toxic);
     public const string Energy = nameof(Energy);
 
     /// <summary>Lightning damage.</summary>
@@ -34,7 +34,7 @@ public static class GameTextColorNames
     /// <summary>Something worth noticing, good or bad.</summary>
     public const string Emphasis = nameof(Emphasis);
 
-    public static IReadOnlyList<string> All { get; } = [Fire, Poison, Energy, Lightning, Blast, Magic, Health, Mana, Positive, Negative, Emphasis, .. Enum.GetNames<LootboxRarity>()];
+    public static IReadOnlyList<string> All { get; } = [Fire, Toxic, Energy, Lightning, Blast, Magic, Health, Mana, Positive, Negative, Emphasis, .. Enum.GetNames<LootboxRarity>()];
 
     internal static void Declare(ContentTypeDeclarations contentTypes)
     {

@@ -927,39 +927,6 @@ it is set, the player's footprint marks nothing in Target mode and resolves as G
 (`TargetResolution.IsAimable`) and the nearest-target pick (which already never picks the player) follow the same rule.
 Decide which built-ins set it (attacks, Magic Missile, Fireball) and hold the rule for actions and items alike.
 
-#### Player status icons v2
-
-Improve the status icons beneath the player's health and mana bars (`PlayerStatusEffectsContent`). Supersedes the
-former Medium "Buff and debuff icons below the mana bar" entry.
-
-- **Two rows: buffs on top, debuffs on the bottom** (`StatusEffectTypeFacts.PolarityOf`, `StatModifierPolarity`).
-  With no buffs, the debuffs take the top row until a buff arrives. Stat modifiers join the matching row beside the
-  status effects (an icon per modifier needs a glyph or sprite, which a `StatModifierComponent` doesn't have: the
-  grant names one, or it is derived from the modifier's target and polarity; modifiers that are the same thing from
-  one source share an icon, as stacks do).
-- **Immunities** show as the icon or glyph of the damage type or status effect they prevent, with a diagonal red line
-  across it.
-- **Tooltips** on every icon: the same tooltips as the Health window's rows (`StatusEffectSourcePopup`,
-  `ModifierDisplayFormatting.SourcePopupShowingSeconds`). An immunity's shows its name, remaining duration, source,
-  and the effects and damage types it stops (`EffectFormatting.DescribeImmunity`).
-- **Give those tooltips a one-sentence description** of the effect, beside the line, source and duration: what
-  Burning, Poison, Paralysis or a modifier does. An immunity's lists what it stops instead, damage types on one line
-  and status effects on the next (`EffectFormatting.DescribeImmunity`, 2026-12-04): its content `Description` only
-  repeated them.
-- **Tooltip headers.** A status effect's, buff's or debuff's tooltip shows its name as the tooltip's title, in a
-  header apart from the details text it holds (line, description, source, duration), wherever it is shown.
-- **A glyph or sprite before every status effect name** in the Health window, Item Details, the Actions window and
-  Action Details, and every tooltip that describes one -- the effect's own icon, the one its HUD icon uses. An
-  accessibility accommodation: a player who can't tell the status effects' name colours apart tells them by icon.
-- **One wording everywhere.** Status effect, modifier and immunity lines and their tooltips are the same in the
-  Health window, Item Details, the Actions window and Action Details, the status bar, and anywhere else they are
-  shown: each through `EffectFormatting` (the line) and one shared tooltip builder. The Health window and the details
-  lines already share the line and an immunity's tooltip (2026-12-04); the HUD icons, the headers, the icons before
-  names, and the descriptions for status effects and modifiers, are what's left.
-- `HudChrome` positions everything below this row (the inspection window) from its height, so a second row moves
-  those with it. "Vertical status effect list under HP and mana" (Medium) is the alternative layout; decide between
-  them here.
-
 #### Damage mitigation (armor)
 
 Armor reduces the damage an entity takes by a share that grows with armor, never reaches 100%, and never makes a weak
@@ -4103,16 +4070,6 @@ authored as a second cell per sprite. That keeps the manifest at one cell per sp
 anything added later. Same family of problem as mask-based recoloring (Low, below) -- one base
 sprite, many runtime variants. If walk/action frames get authored at the same time (see Walking and
 action animations, High), plan the sheet layout for them up front.
-
-#### Vertical status effect list under HP and mana
-
-Inspired by Dungeon Settlers. Supersedes the former Low "Status effect stack count on the player's
-status bar" entry. `PlayerStatusEffectsContent` draws one icon per effect type in a horizontal row
-under the health bar, with Poison/Burning stack counts (and the potion cooldown's seconds) drawn
-*below* each icon. As the number of effect types grows, switch to a vertical list below HP and mana:
-one row per effect, icon on the left, number to its right. That frees the number from the
-below-the-icon position and gives room for every effect's count, not just Poison/Burning's. The host
-window's fixed `Size` (one icon row tall) would need to grow with the active effect count.
 
 #### Party inventory UI -- compare Dungeon Settlers and Elden Ring
 

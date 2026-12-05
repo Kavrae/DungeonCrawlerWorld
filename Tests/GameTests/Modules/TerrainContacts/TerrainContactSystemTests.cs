@@ -534,7 +534,7 @@ public sealed class TerrainContactSystemTests
         health.Add(MoverEntityId, new SimpleHealthComponent(currentHealth: 100, baseMaximumHealth: 100));
         statModifiers.Add(MoverEntityId, new StatModifierComponent(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, canModify: true, magnitude: -0.5f, FrameDeadline.Never, ActionSource.Admin, GameTags.DamageFire));
         mapQuery.SetTerrain(OnHazard, terrain.Register(new TerrainDefinition("test:hazard", "Test hazard", "", ".", default,
-            Contact: new TerrainContact([new Effect([new DirectDamage(damageIsFire ? GameTags.DamageFire : GameTags.DamagePoison, 10, 10)])]))));
+            Contact: new TerrainContact([new Effect([new DirectDamage(damageIsFire ? GameTags.DamageFire : GameTags.DamageToxic, 10, 10)])]))));
         var transforms = CreateTransformPool();
         var harness = new Harness(
             TestSystems.TerrainContactSystem(terrain, CreateExposurePool(), health, new EventBus(), mapQuery, new TestPlayerQuery(MoverEntityId), movedEntities, new MathUtility(), new SimulationClock(), statModifiers: statModifiers, transforms: transforms),
@@ -746,7 +746,7 @@ public sealed class TerrainContactSystemTests
         var components = fixture.Components;
         appliers.Register(new TimerBasedStatusEffectApplier<PoisonTimerComponent>(StatusEffectType.Poison, components.GetPackedPool<PoisonTimerComponent>(), PoisonEffects.MaxStacks, takesDuration: true,
             (entityId, count, source, now, announcesRefusal, immunityAlreadyChecked, durationTicks) => PoisonEffects.ApplyStacks(components, entityId, count, source, durationTicks ?? (ushort)5, now, fixture.EventBus, new TestPlayerQuery(MoverEntityId), announcesRefusal, immunityAlreadyChecked)));
-        TestImmunities.GrantPermanent(components, MoverEntityId, BuiltInImmunityIds.Poison);
+        TestImmunities.GrantPermanent(components, MoverEntityId, BuiltInImmunityIds.Toxic);
         fixture.MapQuery.SetTerrain(OnHazard, fixture.Terrain.Register(new TerrainDefinition("test:swamp", "Swamp", "", "~", default,
             Contact: new TerrainContact([new Effect([new StatusEffectGrant(StatusEffectType.Poison, StackCount: 3)])], RepeatEveryFrames: TickIntervalFrames))));
         var blockedEvents = 0;

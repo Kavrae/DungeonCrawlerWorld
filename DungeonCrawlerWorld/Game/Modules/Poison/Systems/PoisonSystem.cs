@@ -11,7 +11,6 @@ using Game.Modules.Poison.Components;
 using Game.Modules.StatModifiers.Components;
 using Game.Modules.StatusEffects;
 using Game.Resources;
-using Game.Tags;
 using Game.World;
 using Game.Modules.Death.Components;
 
@@ -24,7 +23,7 @@ namespace Game.Modules.Poison.Systems;
 /// </summary>
 /// <remarks>
 /// Driven by a timer wheel (PackedTimerWheel), the same shape as BurningSystem: only poisonings due
-/// this frame are touched, on their exact frame at every processing tier. A tick on an entity immune to poison damage
+/// this frame are touched, on their exact frame at every processing tier. A tick on an entity immune to toxic damage
 /// (one that gained the immunity while already poisoned) lands nothing -- HealthDamage.Apply stops it before any damage,
 /// ledger record, regen lockout or event, and a DoT's refusal is never announced -- and the tick still counts down, as a
 /// burning part's does (BodyPartBurningSystem).
@@ -89,8 +88,8 @@ public sealed class PoisonSystem : ISystem
             return true;
         }
 
-        HealthDamage.Apply(_health, _eventBus, entityId, [new DamagePortionAmount(GameTags.DamagePoison, timer.StackCount)], timer.Source, _playerQuery, StatusEffectLabel.Describe(StatusEffectType.Poison), now, _statModifiers, _immunities, _bodyParts, _mathUtility, _deadEntities, _damageLedger, _floatingTextFeed, ResourceLossCategory.StatusEffect,
-            targetRule: new BodyPartTargetRule(BodyPartType.Internal, BodyPartFallback.Random), announcesRefusal: false);
+        HealthDamage.Apply(_health, _eventBus, entityId, [new DamagePortionAmount(StatusEffectTypeFacts.DamageTypeOf(StatusEffectType.Poison), timer.StackCount)], timer.Source, _playerQuery, StatusEffectLabel.Describe(StatusEffectType.Poison), now, _statModifiers, _immunities, _bodyParts, _mathUtility, _deadEntities, _damageLedger, _floatingTextFeed, ResourceLossCategory.StatusEffect,
+            targetRule: new BodyPartTargetRule(BodyPartType.Internal, BodyPartFallback.Random), announcesRefusal: false, minimumDamage: HealthDamage.MinimumStatusEffectTickDamage);
 
         return TimedStatusEffectStacks.CountDownAfterTick(_timers, entityId, timer, PoisonEffects.TickIntervalFrames);
     }

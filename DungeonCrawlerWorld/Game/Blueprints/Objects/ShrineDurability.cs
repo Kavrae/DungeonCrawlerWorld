@@ -14,7 +14,7 @@ public static class ShrineDurability
     private const float DamageResistance = 0.5f;
 
     /// <summary>What every shrine's definition declares it immune to.</summary>
-    public static readonly Guid[] Immunities = [BuiltInImmunityIds.Fire, BuiltInImmunityIds.Poison, BuiltInImmunityIds.Electrical];
+    public static readonly Guid[] Immunities = [BuiltInImmunityIds.Fire, BuiltInImmunityIds.Toxic, BuiltInImmunityIds.Electrical];
 
     public static void Build(BlueprintContext context)
     {

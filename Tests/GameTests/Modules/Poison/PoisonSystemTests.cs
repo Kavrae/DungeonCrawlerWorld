@@ -207,12 +207,29 @@ public sealed class PoisonSystemTests
         timers.Add(0, new PoisonTimerComponent(1, stackCount: 10, remainingDurationTicks: 5, ActionSource.Admin));
         var statModifiers = new MultiComponentPool<StatModifierComponent>(entityCapacity: 10, initialCapacity: 4);
         statModifiers.Add(0, new StatModifierComponent(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff,
-            canModify: false, magnitude: -0.5f, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin, GameTags.DamagePoison));
+            canModify: false, magnitude: -0.5f, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin, GameTags.DamageToxic));
         var system = TestSystems.PoisonSystem(timers, health, new EventBus(), new TestPlayerQuery(0), new MathUtility(), statModifiers);
 
         system.Update(Frame(1), 0);
 
         Assert.AreEqual(95, health.GetReadonly(0).CurrentHealth, "10 * 0.5 = 5 damage taken.");
+    }
+
+    [TestMethod]
+    public void Update_APoisonResistanceReducingATickBelowOne_StillDealsOne()
+    {
+        var timers = CreateTimerPool();
+        var health = CreateHealthPool();
+        health.Add(0, new SimpleHealthComponent(currentHealth: 100, baseMaximumHealth: 100));
+        timers.Add(0, new PoisonTimerComponent(1, stackCount: 3, remainingDurationTicks: 5, ActionSource.Admin));
+        var statModifiers = new MultiComponentPool<StatModifierComponent>(entityCapacity: 10, initialCapacity: 4);
+        statModifiers.Add(0, new StatModifierComponent(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff,
+            canModify: false, magnitude: -0.9f, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin, GameTags.DamageToxic));
+        var system = TestSystems.PoisonSystem(timers, health, new EventBus(), new TestPlayerQuery(0), new MathUtility(), statModifiers);
+
+        system.Update(Frame(1), 0);
+
+        Assert.AreEqual(99, health.GetReadonly(0).CurrentHealth, "3 stacks at 90% resist would be 0.3; a tick deals at least 1 in all.");
     }
 
     [TestMethod]
@@ -260,7 +277,7 @@ public sealed class PoisonSystemTests
         var bodyParts = BodyPartTestWorld.WithParts(0, ("Torso", BodyPartType.Torso, 65, 65, true), ("Internal", BodyPartType.Internal, 15, 15, true)).BodyParts;
         timers.Add(0, new PoisonTimerComponent(1, stackCount: 3, remainingDurationTicks: 5, ActionSource.Admin));
         var immunityPool = new MultiComponentPool<ImmunityComponent>(entityCapacity: 10, initialCapacity: 4);
-        immunityPool.Add(0, TestImmunities.Permanent(BuiltInImmunityIds.Poison));
+        immunityPool.Add(0, TestImmunities.Permanent(BuiltInImmunityIds.Toxic));
         var eventBus = new EventBus();
         var publishedEvents = 0;
         eventBus.Subscribe<EntityDamagedEvent>(_ => publishedEvents++);

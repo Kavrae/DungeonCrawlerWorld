@@ -22,7 +22,7 @@ public sealed class SourcePopupTests
 
         var (body, rows) = ModifierDisplayFormatting.SourcePopupShowingSeconds(naming, source, PlayerEntityId, "+10% Health Regen", remainingSeconds: null);
 
-        Assert.AreEqual("+10% Health Regen\nPermanent", body);
+        Assert.AreEqual("+10% Health Regen\nPermanent\n", body);
         CollectionAssert.AreEqual(new[] { ("Source", "Self"), ("Class", "Tank") }, rows.Select(static row => (row.LeftText.Text, row.RightText.Text)).ToArray());
     }
 

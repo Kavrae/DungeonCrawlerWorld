@@ -18,9 +18,6 @@ public static class PoisonEffects
     /// <summary>Once per second -- literally GameFrameRate.FramesPerSecond, not a converted duration.</summary>
     public const ushort TickIntervalFrames = GameFrameRate.FramesPerSecond;
 
-    /// <summary>☠ (U+2620, "skull and crossbones"). Requires Symbola-Emoji.ttf loaded as a fallback font (see FontService).</summary>
-    public const string Glyph = "☠";
-
     /// <summary>The ticks a grant naming no duration gives: two, so an aura re-granting it every second (TopUpTo) keeps it running while the entity stays exposed, and it ends at most two ticks after the entity leaves.</summary>
     /// <remarks>
     /// One would not be enough: a new poisoning's first tick lands up to one and a half intervals after it starts

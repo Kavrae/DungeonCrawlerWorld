@@ -180,6 +180,7 @@ public static class PlayerKit
         InventoryActions.AddItem(componentManager, entityId, BuiltInItemIds.ImmunityTestPotion, quantity: 5);
         InventoryActions.AddItem(componentManager, entityId, BuiltInItemIds.ResistanceTestPotion, quantity: 5);
         InventoryActions.AddItem(componentManager, entityId, BuiltInItemIds.DraughtOfDampening, quantity: 5);
+        InventoryActions.AddItem(componentManager, entityId, BuiltInItemIds.DraughtOfStillness, quantity: 5);
 
         // TEMPORARY test tomes: one of a spell the player already knows (refused, never used up), and two of a spell
         // composed here from Fireball's effects, which the player learns from the first. Remove once tomes drop as loot.

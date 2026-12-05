@@ -191,6 +191,23 @@ public sealed class ActionTargetingControllerDodgeTests
     }
 
     [TestMethod]
+    public void HeldInPlace_ArmingDodge_OffersOnlyTheFootprint_AndClaimsNoMovementKey()
+    {
+        var (actionTargeting, mapViewState, componentManager, _, _, _) = Build();
+        ActionLockGate.HoldInPlace(componentManager.GetPackedPool<ActionLockComponent>(), PlayerEntityId, now: 0, framesToHold: 300);
+
+        actionTargeting.HandleHotkeySlotPress(HotkeySlot.DefaultAttack);
+        var claimedKeys = new HashSet<Keys>();
+        actionTargeting.TryClaimDodgeDirectionalKey(new KeyboardState(Keys.D), new KeyboardState(), claimedKeys);
+
+        Assert.AreEqual(BuiltInActionIds.Dodge, mapViewState.ArmedActionId);
+        Assert.IsNotNull(mapViewState.TargetableTiles);
+        CollectionAssert.AreEquivalent(new[] { PlayerPosition }, mapViewState.TargetableTiles.ToArray(), "Held in place, a dodge dodges where it stands.");
+        Assert.IsEmpty(claimedKeys);
+        Assert.IsFalse(componentManager.GetPackedPool<PendingActionActivationComponent>().Has(PlayerEntityId));
+    }
+
+    [TestMethod]
     public void TryClaimDodgeDirectionalKey_IntoAWall_QueuesNothing_AndStaysArmed()
     {
         var (actionTargeting, mapViewState, componentManager, _, _, _) = Build(new Vector3Int(6, 5, 0));

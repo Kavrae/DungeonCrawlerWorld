@@ -3,14 +3,22 @@ using Game.Modules.Actions;
 
 namespace Presentation.UI;
 
-/// <summary>How an activation's path reads in a details window: the line its range's tooltip adds.</summary>
+/// <summary>How an activation's path reads in a details window: the word its range's tooltip is titled by ("Lobbed 3") and the sentence saying what the path does.</summary>
 public static class TargetPathText
 {
-    public const string Placed = "Placed -- appears where you aim, ignoring everything in between.";
+    public const string Placed = "Appears where you aim, ignoring everything in between.";
 
-    public const string Direct = "Direct -- flies in a straight line until it hits something.";
+    public const string Direct = "Flies in a straight line until it hits something.";
 
-    public const string Lobbed = "Lobbed -- arcs over creatures and obstacles to land where you aim, but hits walls.";
+    public const string Lobbed = "Arcs over creatures and obstacles to land where you aim, but hits walls.";
+
+    /// <summary>"Placed", "Direct" or "Lobbed".</summary>
+    public static string Word(TargetingSpec spec) => spec.Path switch
+    {
+        TargetPath.Projectile => "Direct",
+        TargetPath.Lobbed => "Lobbed",
+        _ => "Placed",
+    };
 
     /// <summary>What spec's path does on the way to its aim; a Direct one adds what its hit count lets it pass.</summary>
     public static string Of(TargetingSpec spec) => spec.Path switch

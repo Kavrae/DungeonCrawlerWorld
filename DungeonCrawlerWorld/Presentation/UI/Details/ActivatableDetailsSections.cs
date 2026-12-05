@@ -589,10 +589,10 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
 
     /// <summary>stat's line at position in parent, at most width wide, in style: its text, then style's suffix in its own colour, with stat's tooltip.</summary>
     public void AddStatLine(Window parent, Vector2 position, float width, ItemComparisonStat stat, LineStyle style) =>
-        AddText(parent, position, width, StatLineText(stat, style), style.TextColor, stat.TooltipText);
+        AddText(parent, position, width, StatLineText(stat, style), style.TextColor, stat.TooltipText, stat.TooltipTitle);
 
     /// <summary>One line of text, marked with the tooltip indicator when it has a tooltip.</summary>
-    private void AddText(Window parent, Vector2 position, float width, FormattedText text, Color color, string? tooltip = null)
+    private void AddText(Window parent, Vector2 position, float width, FormattedText text, Color color, string? tooltip = null, FormattedText? tooltipTitle = null)
     {
         var line = elementPoolService.CreateElement<TextWindow>(parent, new ElementOptions
         {
@@ -604,6 +604,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         });
         line.ContentFont = BodyFont;
         line.TooltipText = tooltip;
+        line.TooltipTitle = tooltip is null ? null : tooltipTitle;
         line.ShowsTooltipIndicator = true;
         parent.AddChild(line);
     }

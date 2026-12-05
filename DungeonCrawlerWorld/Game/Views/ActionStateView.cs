@@ -41,6 +41,9 @@ public sealed class ActionStateView(ComponentManager componentManager, EntityAct
     /// <inheritdoc cref="ActionLockGate.IsBlocked"/>
     public bool IsActionLocked(int entityId, long now) => ActionLockGate.IsBlocked(_actionLocks, entityId, now);
 
+    /// <inheritdoc cref="ActionLockGate.IsHeldInPlace"/>
+    public bool IsHeldInPlace(int entityId, long now) => ActionLockGate.IsHeldInPlace(_actionLocks, entityId, now);
+
     /// <inheritdoc cref="ItemDropRefusals.GetRefusal"/>
     public ItemDropRefusal GetDropRefusal(int entityId, in ItemDrop drop) => _dropRefusals.GetRefusal(entityId, in drop);
 

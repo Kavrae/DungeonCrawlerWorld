@@ -9,8 +9,8 @@ public static class BuiltInImmunityIds
     /// <summary>Fire damage and Burning.</summary>
     public static readonly Guid Fire = new("d9f6a1c4-8b2e-4f3a-9c1d-000000000402");
 
-    /// <summary>Poison damage and Poison.</summary>
-    public static readonly Guid Poison = new("d9f6a1c4-8b2e-4f3a-9c1d-000000000403");
+    /// <summary>Toxic damage and Poison.</summary>
+    public static readonly Guid Toxic = new("d9f6a1c4-8b2e-4f3a-9c1d-000000000403");
 
     /// <summary>Lightning damage and Paralysis.</summary>
     public static readonly Guid Electrical = new("d9f6a1c4-8b2e-4f3a-9c1d-000000000404");

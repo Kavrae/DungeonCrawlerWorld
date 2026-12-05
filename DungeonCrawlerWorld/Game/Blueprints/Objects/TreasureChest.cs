@@ -57,7 +57,7 @@ public static class TreasureChest
     {
         Build = Build,
         UsesItems = LootTable,
-        Immunities = [BuiltInImmunityIds.Poison, BuiltInImmunityIds.Electrical],
+        Immunities = [BuiltInImmunityIds.Toxic, BuiltInImmunityIds.Electrical],
         Appearance = new() { Name = Name, Description = Description, Glyph = "T", GlyphColor = Color.Gold, SpriteName = "Inventory" }
     };
 

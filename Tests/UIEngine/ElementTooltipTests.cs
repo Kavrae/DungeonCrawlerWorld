@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework.Input;
 using UIEngine.Input;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
+using UIEngine.UI.ColorPalettes;
 
 namespace Tests.UIEngine;
 
@@ -40,6 +41,32 @@ public sealed class ElementTooltipTests
         Hover(button.Rectangle.Center, 1);
         Assert.IsTrue(_tooltip.IsVisible);
         Assert.AreEqual("Inventory", _tooltip.OriginalText);
+    }
+
+    [TestMethod]
+    public void EveryTooltip_HasAWhiteOuterGlow_SoItStandsApartFromAWindowOfItsOwnColours()
+    {
+        Assert.IsTrue(_tooltip.IsGlowing);
+        Assert.AreEqual(WindowPalette.TooltipGlow, _tooltip.GlowColor);
+        Assert.AreEqual(GlowMode.ExteriorFade, _tooltip.GlowMode);
+    }
+
+    [TestMethod]
+    public void AnElementsTooltipTitle_ShowsAboveItsText_AndAnElementWithoutOneShowsNoTitle()
+    {
+        var titled = AddButton("Opens your bag.");
+        titled.TooltipTitle = "Inventory";
+
+        Hover(titled.Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
+
+        Assert.AreEqual("Inventory", _tooltip.TitleText.Text);
+        Assert.AreEqual("Opens your bag.", _tooltip.OriginalText);
+
+        titled.TooltipTitle = null;
+        Hover(new Point(1000, 1000), 1);
+        Hover(titled.Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
+
+        Assert.AreEqual(string.Empty, _tooltip.TitleText.Text);
     }
 
     [TestMethod]

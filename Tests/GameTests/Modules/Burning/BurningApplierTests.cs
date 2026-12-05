@@ -177,7 +177,7 @@ public sealed class BurningApplierTests
         applier.ApplyStacks(EntityId, count: 2, ActionSource.Admin, now: 0, bodyPartId: HeadPartId);
         applier.ApplyStacks(EntityId, count: 1, ActionSource.Admin, now: 0);
 
-        Assert.IsTrue(applier.RemoveAllStacks(EntityId));
+        Assert.IsTrue(applier.RemoveAllStacks(EntityId, now: 0));
 
         Assert.IsFalse(componentManager.GetPackedPool<BurningTimerComponent>().Has(EntityId));
         Assert.IsFalse(componentManager.GetMultiPool<BodyPartBurningTimerComponent>().Has(EntityId));
@@ -190,7 +190,7 @@ public sealed class BurningApplierTests
         var applier = CreateApplier(componentManager, AddComplexBodyParts(componentManager));
         applier.ApplyStacks(EntityId, count: 4, ActionSource.Admin, now: 0, bodyPartId: FootPartId);
 
-        Assert.IsTrue(applier.RemoveAllStacks(EntityId));
+        Assert.IsTrue(applier.RemoveAllStacks(EntityId, now: 0));
 
         Assert.IsFalse(componentManager.GetMultiPool<BodyPartBurningTimerComponent>().Has(EntityId));
     }
@@ -201,6 +201,6 @@ public sealed class BurningApplierTests
         var componentManager = CreateComponentManager();
         var applier = CreateApplier(componentManager, AddComplexBodyParts(componentManager));
 
-        Assert.IsFalse(applier.RemoveAllStacks(EntityId));
+        Assert.IsFalse(applier.RemoveAllStacks(EntityId, now: 0));
     }
 }

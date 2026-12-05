@@ -268,7 +268,7 @@ public static class ShellBootstrapper
             },
             Chrome = new ElementChromeOptions { ShowTitle = false, ShowBorder = false, CanUserFocus = false },
         });
-        playerStatusEffectsWindow.SetContent(new PlayerStatusEffectsContent(world, gameSession.Views.ActionStateView, catalogs.ItemCatalog, uiEngine.FontService, catalogs.StatusEffectDisplays, simulationClock, gameSession.Views.ActionSourceNaming, tooltipController, pointerState));
+        playerStatusEffectsWindow.SetContent(new PlayerStatusEffectsContent(world, gameSession.Views.HealthView, gameSession.Views.StatModifierView, gameSession.Views.ActionStateView, catalogs.ItemCatalog, catalogs.GameplayTags, uiEngine.FontService, uiEngine.SpriteSheetService, catalogs.StatusEffectDisplays, simulationClock, gameSession.Views.ActionSourceNaming, tooltipController, pointerState));
         playerStatusEffectsWindow.Initialize();
         layers.Add(UiLayer.StaticHud, playerStatusEffectsWindow);
 

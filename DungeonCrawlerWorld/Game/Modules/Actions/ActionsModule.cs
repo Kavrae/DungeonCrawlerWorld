@@ -103,7 +103,7 @@ public sealed class ActionsModule : IGameModule
 
         systemManager.Register(new DodgeExpirySystem(dodgingEntities));
 
-        WireStagger(componentManager, context);
+        WireInterruptions(componentManager, context);
 
         systemManager.Register(new DelayedActionSystem(
             componentManager.GetPackedPool<PendingWindupComponent>(),
@@ -154,13 +154,13 @@ public sealed class ActionsModule : IGameModule
             context.SimulationScope));
     }
 
-    /// <summary>A staggered entity loses its windup, and with it the time the windup already cost: the lock it set is kept.</summary>
-    private static void WireStagger(ComponentManager componentManager, GameModuleContext context)
+    /// <summary>An interrupted entity (a Stagger, or held in place by Paralysis) loses its windup, and with it the time the windup already cost: the lock it set is kept.</summary>
+    private static void WireInterruptions(ComponentManager componentManager, GameModuleContext context)
     {
         var pendingWindups = componentManager.GetPackedPool<PendingWindupComponent>();
         var actionLocks = componentManager.GetPackedPool<ActionLockComponent>();
 
-        context.EventBus.Subscribe<EntityStaggeredEvent>(staggered =>
-            WindupCancel.TryCancel(pendingWindups, actionLocks, staggered.EntityId, context.SimulationClock.CurrentFrame, releaseLock: false));
+        context.EventBus.Subscribe<EntityInterruptedEvent>(interrupted =>
+            WindupCancel.TryCancel(pendingWindups, actionLocks, interrupted.EntityId, context.SimulationClock.CurrentFrame, releaseLock: false));
     }
 }

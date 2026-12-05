@@ -98,11 +98,11 @@ public sealed class HealthWindowTests
     private static StatusEffectDisplayRegistry CreateStatusEffectDisplayRegistry(ComponentManager componentManager)
     {
         var registry = new StatusEffectDisplayRegistry();
-        registry.Register(new TimerBasedStatusEffectDisplay<PoisonTimerComponent>(StatusEffectType.Poison, PoisonEffects.Glyph, PoisonEffects.MaxStacks, componentManager.GetPackedPool<PoisonTimerComponent>(),
+        registry.Register(new TimerBasedStatusEffectDisplay<PoisonTimerComponent>(StatusEffectType.Poison, PoisonEffects.MaxStacks, componentManager.GetPackedPool<PoisonTimerComponent>(),
             (poison, now) => TimedStatusEffectStacks.RemainingFrames(poison, now, PoisonEffects.TickIntervalFrames)));
-        registry.Register(new TimerBasedStatusEffectDisplay<BurningTimerComponent>(StatusEffectType.Burning, BurningEffects.Glyph, BurningEffects.MaxStacks, componentManager.GetPackedPool<BurningTimerComponent>(),
+        registry.Register(new TimerBasedStatusEffectDisplay<BurningTimerComponent>(StatusEffectType.Burning, BurningEffects.MaxStacks, componentManager.GetPackedPool<BurningTimerComponent>(),
             (burning, now) => FrameDeadline.Remaining(burning.NextTickFrame, now) + (burning.StackCount - 1) * BurningEffects.TickIntervalFrames));
-        registry.Register(new TimerBasedStatusEffectDisplay<ParalysisTimerComponent>(StatusEffectType.Paralysis, ParalysisEffects.Glyph, maxStacks: 1, componentManager.GetPackedPool<ParalysisTimerComponent>(),
+        registry.Register(new TimerBasedStatusEffectDisplay<ParalysisTimerComponent>(StatusEffectType.Paralysis, maxStacks: 1, componentManager.GetPackedPool<ParalysisTimerComponent>(),
             (paralysis, now) => FrameDeadline.Remaining(paralysis.ExpiresAtFrame, now)));
         return registry;
     }
@@ -185,8 +185,8 @@ public sealed class HealthWindowTests
     }
 
     [TestMethod]
-    [DataRow(5, "5 Burning", DisplayName = "FormatStatusEffectRow_BurningWithMultipleStacks_ShowsStackCountNoDuration")]
-    [DataRow(1, "Burning", DisplayName = "FormatStatusEffectRow_BurningWithOneStack_OmitsStackCountAndDuration")]
+    [DataRow(5, "5 🔥 Burning", DisplayName = "FormatStatusEffectRow_BurningWithMultipleStacks_ShowsStackCountNoDuration")]
+    [DataRow(1, "🔥 Burning", DisplayName = "FormatStatusEffectRow_BurningWithOneStack_OmitsStackCountAndDuration")]
     public void FormatStatusEffectRow_Burning_ShowsMoreThanOneStackAndNoDuration(int stackCount, string expected)
     {
         var row = new HealthWindow.StatusEffectRow(StatusEffectType.Burning, RemainingSeconds: 5, StackCount: stackCount);
@@ -195,8 +195,8 @@ public sealed class HealthWindowTests
     }
 
     [TestMethod]
-    [DataRow(21, "21 Poison (18s)", DisplayName = "FormatStatusEffectRow_PoisonWithMultipleStacksAndDuration_ShowsStackCountThenBracketedDuration")]
-    [DataRow(1, "Poison (18s)", DisplayName = "FormatStatusEffectRow_PoisonWithOneStack_OmitsStackCount")]
+    [DataRow(21, "21 ☠ Poison (18s)", DisplayName = "FormatStatusEffectRow_PoisonWithMultipleStacksAndDuration_ShowsStackCountThenBracketedDuration")]
+    [DataRow(1, "☠ Poison (18s)", DisplayName = "FormatStatusEffectRow_PoisonWithOneStack_OmitsStackCount")]
     public void FormatStatusEffectRow_Poison_ShowsMoreThanOneStackThenTheDuration(int stackCount, string expected)
     {
         var row = new HealthWindow.StatusEffectRow(StatusEffectType.Poison, RemainingSeconds: 18, StackCount: stackCount);
@@ -210,7 +210,7 @@ public sealed class HealthWindowTests
     {
         var row = new HealthWindow.StatusEffectRow(StatusEffectType.Paralysis, RemainingSeconds: 2, StackCount: 1);
 
-        Assert.AreEqual("Paralysis (2s)", HealthWindow.FormatStatusEffectRow(row).Text);
+        Assert.AreEqual("⚡ Paralysis (2s)", HealthWindow.FormatStatusEffectRow(row).Text);
     }
 
     [TestMethod]
@@ -226,7 +226,7 @@ public sealed class HealthWindowTests
     }
 
     [TestMethod]
-    public void ColumnOrder_PermanentFirst_ByWhatTheyChangeThenAdditiveThenAmount_ThenTemporaryBySoonestToEnd()
+    public void ColumnOrder_PermanentThenTemporary_EachByWhatTheyChangeThenAdditiveThenAmount_NeverByTimeLeft()
     {
         HealthWindow.ColumnOrderKey Permanent(string subject, StatModifierOperation operation, float magnitude) => new(null, subject, operation, magnitude);
         HealthWindow.ColumnOrderKey Temporary(int frames, string subject) => new(frames, subject, StatModifierOperation.Additive, 1f);
@@ -238,10 +238,10 @@ public sealed class HealthWindowTests
             Permanent("damage", StatModifierOperation.Additive, 2f),
             Permanent("Damage", StatModifierOperation.Multiplicative, 0.5f),
             Permanent("max Health", StatModifierOperation.Additive, 5f),
-            Temporary(60, "Poison"),
+            Temporary(600, "Caution"),
             Temporary(120, "damage"),
             Temporary(120, "max Health"),
-            Temporary(600, "Caution"),
+            Temporary(60, "Poison"),
         };
 
         var shuffled = new[] { expected[7], expected[3], expected[5], expected[0], expected[8], expected[2], expected[6], expected[4], expected[1] };
@@ -252,11 +252,11 @@ public sealed class HealthWindowTests
     [TestMethod]
     public void ColumnOrderKeyOf_AModifier_IsWhatItsRowNamesAfterTheAmount()
     {
-        var resist = ModifierRow(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, -0.5f, GameTags.DamagePoison);
+        var resist = ModifierRow(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, -0.5f, GameTags.DamageToxic);
         var timed = ModifierRow(StatModifierTarget.OutgoingDamage, StatModifierOperation.Additive, 2f) with { RemainingDurationFrames = 90 };
 
-        Assert.AreEqual(new HealthWindow.ColumnOrderKey(null, "Poison Resist", StatModifierOperation.Multiplicative, -0.5f), HealthWindow.ColumnOrderKeyOf(resist, Names));
-        Assert.AreEqual(new HealthWindow.ColumnOrderKey(90, "damage", StatModifierOperation.Additive, 2f), HealthWindow.ColumnOrderKeyOf(timed, Names));
+        Assert.AreEqual(new HealthWindow.ColumnOrderKey(null, "Toxic Resist", StatModifierOperation.Multiplicative, -0.5f), HealthWindow.ColumnOrderKeyOf(resist, Names));
+        Assert.AreEqual(new HealthWindow.ColumnOrderKey(90, "Damage", StatModifierOperation.Additive, 2f), HealthWindow.ColumnOrderKeyOf(timed, Names));
     }
 
     [TestMethod]
@@ -269,7 +269,7 @@ public sealed class HealthWindowTests
         var found = HealthWindow.TryGetBodyPartBurningLine(bodyPartBurningTimers, partId: 1, now: 0, out var text);
 
         Assert.IsTrue(found);
-        Assert.AreEqual("2 Burning", text.Text);
+        Assert.AreEqual("2 🔥 Burning", text.Text);
     }
 
     [TestMethod]
@@ -435,13 +435,13 @@ public sealed class HealthWindowTests
     {
         var statModifiers = CreateStatModifiers();
         statModifiers.Add(new StatModifierComponent(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff,
-            canModify: false, magnitude: -0.5f, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin, conditionTag: GameTags.DamagePoison));
+            canModify: false, magnitude: -0.5f, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin, conditionTag: GameTags.DamageToxic));
 
         List<HealthWindow.ModifierRow> rows = [];
         HealthWindow.BuildModifierRows(rows, statModifiers, StatModifierPolarity.Buff, now: 0);
 
         Assert.HasCount(1, rows);
-        Assert.AreEqual(GameTags.DamagePoison, rows[0].ConditionTag);
+        Assert.AreEqual(GameTags.DamageToxic, rows[0].ConditionTag);
     }
 
     private static readonly EffectTextNames Names = new(TestGameplayTags.BuiltIn);
@@ -450,12 +450,12 @@ public sealed class HealthWindowTests
         new(target, operation, magnitude >= 0 ? StatModifierPolarity.Buff : StatModifierPolarity.Debuff, magnitude, conditionTag, remainingSeconds);
 
     [TestMethod]
-    [DataRow(600, "50% Poison Resist (10m)", DisplayName = "FormatModifierRow_TaggedIncomingDamageReduction_TenMinutes")]
-    [DataRow(45, "50% Poison Resist (45s)", DisplayName = "FormatModifierRow_DurationUnderSixtySeconds_StaysInSeconds")]
-    [DataRow(60, "50% Poison Resist (1m)", DisplayName = "FormatModifierRow_DurationExactlySixtySeconds_SwitchesToMinutes")]
+    [DataRow(600, "50% 🛡 Toxic Resist (10m)", DisplayName = "FormatModifierRow_TaggedIncomingDamageReduction_TenMinutes")]
+    [DataRow(45, "50% 🛡 Toxic Resist (45s)", DisplayName = "FormatModifierRow_DurationUnderSixtySeconds_StaysInSeconds")]
+    [DataRow(60, "50% 🛡 Toxic Resist (1m)", DisplayName = "FormatModifierRow_DurationExactlySixtySeconds_SwitchesToMinutes")]
     public void FormatModifierRow_ADamageReduction_ReadsAsItsResistWithItsDuration(int remainingSeconds, string expected)
     {
-        var row = ModifierRow(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, -0.5f, GameTags.DamagePoison, remainingSeconds);
+        var row = ModifierRow(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, -0.5f, GameTags.DamageToxic, remainingSeconds);
 
         Assert.AreEqual(expected, HealthWindow.FormatModifierRow(row, Names).Text);
     }
@@ -470,15 +470,15 @@ public sealed class HealthWindowTests
     }
 
     [TestMethod]
-    [DataRow(StatModifierTarget.OutgoingDamage, StatModifierOperation.Multiplicative, 0.5f, "+50% damage")]
-    [DataRow(StatModifierTarget.OutgoingDamage, StatModifierOperation.Additive, -1f, "-1 damage")]
-    [DataRow(StatModifierTarget.OutgoingDamage, StatModifierOperation.Additive, 2.3333333f, "+2.3 damage")]
-    [DataRow(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, -0.3f, "30% Resist")]
-    [DataRow(StatModifierTarget.MaximumHealth, StatModifierOperation.Multiplicative, -0.25f, "-25% max Health")]
-    [DataRow(StatModifierTarget.ActionLockFrames, StatModifierOperation.Multiplicative, -0.1f, "-10% action lock")]
-    [DataRow(StatModifierTarget.MovementLockFrames, StatModifierOperation.Multiplicative, 9f, "x10 move delay")]
-    [DataRow(StatModifierTarget.IncomingManaDrain, StatModifierOperation.Multiplicative, -0.5f, "-50% Mana costs")]
-    [DataRow(StatModifierTarget.CritChance, StatModifierOperation.Additive, 5f, "+5 crit chance")]
+    [DataRow(StatModifierTarget.OutgoingDamage, StatModifierOperation.Multiplicative, 0.5f, "+50% 🗡 Damage")]
+    [DataRow(StatModifierTarget.OutgoingDamage, StatModifierOperation.Additive, -1f, "-1 🗡 Damage")]
+    [DataRow(StatModifierTarget.OutgoingDamage, StatModifierOperation.Additive, 2.3333333f, "+2.3 🗡 Damage")]
+    [DataRow(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, -0.3f, "30% 🛡 Damage Resist")]
+    [DataRow(StatModifierTarget.MaximumHealth, StatModifierOperation.Multiplicative, -0.25f, "-25% ♥ Max Health")]
+    [DataRow(StatModifierTarget.ActionLockFrames, StatModifierOperation.Multiplicative, -0.1f, "-10% ⏱ Action Lock")]
+    [DataRow(StatModifierTarget.MovementLockFrames, StatModifierOperation.Multiplicative, 9f, "x10 👣 Move Delay")]
+    [DataRow(StatModifierTarget.IncomingManaDrain, StatModifierOperation.Multiplicative, -0.5f, "-50% 💧 Mana Costs")]
+    [DataRow(StatModifierTarget.CritChance, StatModifierOperation.Additive, 5f, "+5 🎯 Crit Chance")]
     public void FormatModifierRow_UsesTheShortEffectWords(StatModifierTarget target, StatModifierOperation operation, float magnitude, string expected)
     {
         Assert.AreEqual(expected, HealthWindow.FormatModifierRow(ModifierRow(target, operation, magnitude), Names).Text);
@@ -489,14 +489,14 @@ public sealed class HealthWindowTests
     {
         var row = ModifierRow(StatModifierTarget.OutgoingDamage, StatModifierOperation.Multiplicative, -1f, GameTags.DeliveryMelee);
 
-        Assert.AreEqual("-100% Melee damage", HealthWindow.FormatModifierRow(row, Names).Text);
+        Assert.AreEqual("-100% 🗡 Melee Damage", HealthWindow.FormatModifierRow(row, Names).Text);
     }
 
     [TestMethod]
     public void FormatModifierRow_OnlyTheKeywordIsStyled()
     {
         var text = HealthWindow.FormatModifierRow(ModifierRow(StatModifierTarget.MaximumHealth, StatModifierOperation.Multiplicative, 0.5f, remainingSeconds: 12), Names);
-        var keywordStart = text.Text.IndexOf("max Health", StringComparison.Ordinal);
+        var keywordStart = text.Text.IndexOf("Max Health", StringComparison.Ordinal);
 
         Assert.AreEqual(TextStyle.Plain, text.StyleAt(0));
         Assert.AreEqual(EffectKeywords.Style(GameTextColorNames.Health), text.StyleAt(keywordStart));
@@ -523,7 +523,7 @@ public sealed class HealthWindowTests
     {
         var immunities = CreateImmunities();
         immunities.Add(new ActiveImmunity(Immunity(BuiltInImmunityIds.Fire), ExpiresAtFrame: 36_000));
-        immunities.Add(new ActiveImmunity(Immunity(BuiltInImmunityIds.Poison), ExpiresAtFrame: 36_000));
+        immunities.Add(new ActiveImmunity(Immunity(BuiltInImmunityIds.Toxic), ExpiresAtFrame: 36_000));
 
         List<HealthWindow.ImmunityRow> rows = [];
         HealthWindow.BuildImmunityRows(rows, immunities, now: 0);
@@ -567,18 +567,30 @@ public sealed class HealthWindowTests
     }
 
     [TestMethod]
+    public void AnImmunitysTooltip_IsTitledByItsRow_ThenWhatItStopsAndItsTimeLeft_ThenAnEmptyLineBeforeItsSources()
+    {
+        var sourceRows = new List<global::UIEngine.UI.TooltipRow> { new("Player", "Permanent", Microsoft.Xna.Framework.Color.White) };
+
+        var tooltip = HeldEffectTooltip.Immunity(Immunity(BuiltInImmunityIds.Fire), 300, sourceRows, EffectTextNames.None);
+
+        Assert.AreEqual("🔥 Fire Immunity", tooltip.Title.Text);
+        Assert.AreEqual("Damage: Fire\nStatus effects: 🔥 Burning\n5m remaining\n", tooltip.Body.Text);
+        Assert.AreSame<object>(sourceRows, tooltip.Rows);
+    }
+
+    [TestMethod]
     public void FormatImmunityRow_ReadsAsAnImmunityGrantLine_WithHowLongItLasts()
     {
         var text = HealthWindow.FormatImmunityRow(new HealthWindow.ImmunityRow(Immunity(BuiltInImmunityIds.Fire), 300));
 
-        Assert.AreEqual("Fire Immunity (5m)", text.Text);
-        Assert.AreEqual(EffectKeywords.Style(GameTextColorNames.Fire), text.StyleAt(0));
+        Assert.AreEqual("🔥 Fire Immunity (5m)", text.Text);
+        Assert.AreEqual(EffectKeywords.Style(GameTextColorNames.Fire), text.StyleAt(text.Text.IndexOf("Fire", StringComparison.Ordinal)));
     }
 
     [TestMethod]
     public void FormatImmunityRow_APermanentImmunity_HasNoDuration()
     {
-        Assert.AreEqual("Electrical Immunity", HealthWindow.FormatImmunityRow(new HealthWindow.ImmunityRow(Immunity(BuiltInImmunityIds.Electrical), null)).Text);
+        Assert.AreEqual("⚡ Electrical Immunity", HealthWindow.FormatImmunityRow(new HealthWindow.ImmunityRow(Immunity(BuiltInImmunityIds.Electrical), null)).Text);
     }
 
     [TestMethod]
@@ -587,7 +599,7 @@ public sealed class HealthWindowTests
         var statusOnly = new ImmunityDefinition(Guid.NewGuid(), "Paralysis", default, [StatusEffectType.Paralysis]);
         var text = HealthWindow.FormatImmunityRow(new HealthWindow.ImmunityRow(statusOnly, null));
 
-        Assert.AreEqual(EffectKeywords.Style(EffectKeywords.StatusColorOf(StatusEffectType.Paralysis)), text.StyleAt(0));
+        Assert.AreEqual(EffectKeywords.Style(EffectKeywords.StatusColorOf(StatusEffectType.Paralysis)), text.StyleAt(text.Text.IndexOf("Paralysis", StringComparison.Ordinal)));
     }
 
     [TestMethod]
@@ -595,7 +607,7 @@ public sealed class HealthWindowTests
     {
         var text = HealthWindow.FormatImmunityRow(new HealthWindow.ImmunityRow(Immunity(BuiltInImmunityIds.Electrical), null));
 
-        Assert.AreEqual(EffectKeywords.Style(GameTextColorNames.Lightning), text.StyleAt(0));
+        Assert.AreEqual(EffectKeywords.Style(GameTextColorNames.Lightning), text.StyleAt(text.Text.IndexOf("Electrical", StringComparison.Ordinal)));
     }
 
     [TestMethod]
@@ -605,6 +617,6 @@ public sealed class HealthWindowTests
 
         var text = EffectFormatting.DescribeImmunity(Immunity(BuiltInImmunityIds.Electrical), names);
 
-        Assert.AreEqual("Damage: Lightning\nStatus effects: Paralysis", text.Text);
+        Assert.AreEqual("Damage: Lightning\nStatus effects: ⚡ Paralysis", text.Text);
     }
 }

@@ -101,7 +101,7 @@ internal static class TestMapWindows
         var auraView = TestAuraViews.Over(new AuraField(world, terrain, auras, eventBus), auras);
 
         var floatingTextController = new FloatingTextController(eventBus, new SimulationClock());
-        var floatingTextRenderer = new FloatingTextRenderer(floatingTextController, camera, fontService, new Game.Modules.StatusEffects.StatusEffectDisplayRegistry(), new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver));
+        var floatingTextRenderer = new FloatingTextRenderer(floatingTextController, camera, fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver));
 
         var services = TestElementServices.For(windowService, fontService);
         var mapRenderer = new MapRenderer(mapView, auraView, camera, services.RenderService, fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver));

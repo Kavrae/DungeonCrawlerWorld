@@ -141,8 +141,8 @@ public sealed class StatModifierMathTests
         Assert.AreEqual(50f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, new ModifierConditionTags(GameplayTagSet.Empty, GameTags.DamageFire)), "A torch's plain fire.");
         Assert.AreEqual(50f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, new ModifierConditionTags([GameTags.Magic], GameTags.DamageFire)), "A fireball's magical fire.");
         Assert.AreEqual(50f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, new ModifierConditionTags(GameplayTagSet.Empty, LavaDamage)), "A child of Damage.Fire.");
-        Assert.AreEqual(100f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, new ModifierConditionTags(GameplayTagSet.Empty, GameTags.DamagePoison)));
-        Assert.AreEqual(100f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, new ModifierConditionTags([GameTags.DamageFire], GameTags.DamagePoison)), "A Damage condition is matched against the portion's type, never the activation's tags.");
+        Assert.AreEqual(100f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, new ModifierConditionTags(GameplayTagSet.Empty, GameTags.DamageToxic)));
+        Assert.AreEqual(100f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, new ModifierConditionTags([GameTags.DamageFire], GameTags.DamageToxic)), "A Damage condition is matched against the portion's type, never the activation's tags.");
         Assert.AreEqual(100f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, new ModifierConditionTags([GameTags.DamageFire])), "No portion: not damage.");
     }
 
@@ -157,7 +157,7 @@ public sealed class StatModifierMathTests
         Assert.AreEqual(100f, StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.IncomingDamage, 100f, new ModifierConditionTags(GameplayTagSet.Empty, GameTags.DamageFire)), "A torch.");
     }
 
-    private static readonly GameplayTag[] MixedHitTypes = [GameTags.DamageFire, GameTags.DamagePhysicalSlashing, GameTags.DamageLightning, GameTags.DamagePoison, LavaDamage];
+    private static readonly GameplayTag[] MixedHitTypes = [GameTags.DamageFire, GameTags.DamagePhysicalSlashing, GameTags.DamageLightning, GameTags.DamageToxic, LavaDamage];
 
     private static readonly float[] MixedHitAmounts = [100f, 40f, 30f, 10f, 25f];
 

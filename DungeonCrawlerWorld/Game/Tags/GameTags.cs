@@ -47,12 +47,12 @@ public static class GameTags
     public static readonly GameplayTag DamageMagic = GameplayTag.Get("Damage.Magic");
     public static readonly GameplayTag DamageLightning = GameplayTag.Get("Damage.Lightning");
     public static readonly GameplayTag DamageFire = GameplayTag.Get("Damage.Fire");
-    public static readonly GameplayTag DamagePoison = GameplayTag.Get("Damage.Poison");
+    public static readonly GameplayTag DamageToxic = GameplayTag.Get("Damage.Toxic");
     public static readonly GameplayTag DamageEnergy = GameplayTag.Get("Damage.Energy");
     public static readonly GameplayTag DamageBlast = GameplayTag.Get("Damage.Blast");
 
     /// <summary>The built-in damage types: what the Damage type domain accepts, each with the tags under it.</summary>
-    public static readonly IReadOnlyList<GameplayTag> DamageTypes = [DamagePhysical, DamageMagic, DamageLightning, DamageEnergy, DamageFire, DamagePoison, DamageBlast];
+    public static readonly IReadOnlyList<GameplayTag> DamageTypes = [DamagePhysical, DamageMagic, DamageLightning, DamageEnergy, DamageFire, DamageToxic, DamageBlast];
 
     public static readonly GameplayTag Magic = GameplayTag.Get("Magic");
 
@@ -109,7 +109,7 @@ public static class GameTags
         (DamageLightning, "Lightning damage."),
         (DamageEnergy, "Raw, non-elemental energy damage."),
         (DamageFire, "Fire damage."),
-        (DamagePoison, "Poison damage."),
+        (DamageToxic, "Toxic damage: venom, rot and corrosive chemicals."),
         (DamageBlast, "Blast damage: the force of an explosion."),
         (TraitDodgeable, "Can be dodged when it lands."),
         (TraitStaggering, "Staggers what it hits, interrupting its windup."),

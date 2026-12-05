@@ -11,7 +11,6 @@ using Game.Modules.Health.Components;
 using Game.Modules.StatModifiers.Components;
 using Game.Modules.StatusEffects;
 using Game.Resources;
-using Game.Tags;
 using Game.World;
 
 namespace Game.Modules.Burning.Systems;
@@ -91,9 +90,9 @@ public sealed class BodyPartBurningSystem : ISystem
 
         var source = timer.Source;
 
-        if (_bodyParts.TryGet(entityId, timer.PartId, out _) && !_immunities.IsImmuneTo(entityId, GameTags.DamageFire))
+        if (_bodyParts.TryGet(entityId, timer.PartId, out _) && !_immunities.IsImmuneTo(entityId, StatusEffectTypeFacts.DamageTypeOf(StatusEffectType.Burning)))
         {
-            var effectiveAmount = HealthDamage.ReducedByModifiers(_statModifiers, entityId, new DamagePortionAmount(GameTags.DamageFire, stackCount), GameplayTagSet.Empty);
+            var effectiveAmount = MathF.Max(HealthDamage.MinimumStatusEffectTickDamage, HealthDamage.ReducedByModifiers(_statModifiers, entityId, new DamagePortionAmount(StatusEffectTypeFacts.DamageTypeOf(StatusEffectType.Burning), stackCount), GameplayTagSet.Empty));
             var wasDead = _deadEntities.Has(entityId);
 
             var healthRemoved = BodyPartDamageEffects.ApplyToPart(_bodyParts, entityId, timer.PartId, _statModifiers, effectiveAmount, now);

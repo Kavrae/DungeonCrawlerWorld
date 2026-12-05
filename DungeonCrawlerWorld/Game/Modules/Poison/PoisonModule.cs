@@ -47,7 +47,7 @@ public sealed class PoisonModule : IGameModule
             PoisonEffects.MaxStacks,
             takesDuration: true,
             (entityId, count, source, now, announcesRefusal, immunityAlreadyChecked, durationTicks) => PoisonEffects.ApplyStacks(componentManager, entityId, count, source, durationTicks, now, eventBus, playerQuery, announcesRefusal, immunityAlreadyChecked)));
-        context.StatusEffectDisplays.Register(new TimerBasedStatusEffectDisplay<PoisonTimerComponent>(StatusEffectType.Poison, PoisonEffects.Glyph, PoisonEffects.MaxStacks,
+        context.StatusEffectDisplays.Register(new TimerBasedStatusEffectDisplay<PoisonTimerComponent>(StatusEffectType.Poison, PoisonEffects.MaxStacks,
             timers,
             static (poison, now) => TimedStatusEffectStacks.RemainingFrames(poison, now, PoisonEffects.TickIntervalFrames),
             static poison => poison.Source,

@@ -380,7 +380,7 @@ public sealed class ItemsEditingTests
         var typeNames = ContentSchemas.TagNames(types, portionType.TagDomain);
         CollectionAssert.IsSubsetOf(Game.Tags.GameTags.DamageTypes.Select(static type => type.Name).ToArray(), typeNames.ToArray());
         Assert.IsTrue(typeNames.All(static name => Game.Tags.GameTags.DamageTypes.Any(type => Engine.Tags.GameplayTag.Get(name).IsSelfOrDescendantOf(type))), string.Join(", ", typeNames));
-        CollectionAssert.IsSubsetOf(new[] { "Electrical", "Energy", "Fire", "Physical", "Poison" }, source.ReferenceChoices(immunity.ReferencedTable!).Select(static choice => choice.Label).ToArray());
+        CollectionAssert.IsSubsetOf(new[] { "Electrical", "Energy", "Fire", "Physical", "Toxic" }, source.ReferenceChoices(immunity.ReferencedTable!).Select(static choice => choice.Label).ToArray());
     }
 
     [TestMethod]

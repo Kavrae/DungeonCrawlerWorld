@@ -60,7 +60,7 @@ public sealed class ImmunityGrantTests
     {
         var componentManager = Build();
 
-        new ImmunityGrant(BuiltInImmunityIds.Poison).Apply(BuildContext(componentManager));
+        new ImmunityGrant(BuiltInImmunityIds.Toxic).Apply(BuildContext(componentManager));
 
         Assert.AreEqual(FrameDeadline.Never, GetGrantedImmunity(componentManager).ExpiresAtFrame);
     }
@@ -91,7 +91,7 @@ public sealed class ImmunityGrantTests
     public void HeldByAToggle_IsRevertedUnderItsKey()
     {
         var componentManager = Build();
-        var entry = new ImmunityGrant(BuiltInImmunityIds.Poison);
+        var entry = new ImmunityGrant(BuiltInImmunityIds.Toxic);
         var context = BuildContext(componentManager, heldGrantKey: 9);
 
         entry.Apply(context);

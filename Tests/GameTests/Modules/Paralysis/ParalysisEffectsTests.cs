@@ -25,7 +25,7 @@ public sealed class ParalysisEffectsTests
     private static StatusEffectDisplayRegistry CreateStatusEffectDisplays(ComponentManager componentManager)
     {
         var displays = new StatusEffectDisplayRegistry();
-        displays.Register(new TimerBasedStatusEffectDisplay<ParalysisTimerComponent>(StatusEffectType.Paralysis, ParalysisEffects.Glyph, maxStacks: 1, componentManager.GetPackedPool<ParalysisTimerComponent>(),
+        displays.Register(new TimerBasedStatusEffectDisplay<ParalysisTimerComponent>(StatusEffectType.Paralysis, maxStacks: 1, componentManager.GetPackedPool<ParalysisTimerComponent>(),
             (paralysis, now) => FrameDeadline.Remaining(paralysis.ExpiresAtFrame, now)));
         return displays;
     }
@@ -47,7 +47,7 @@ public sealed class ParalysisEffectsTests
     public void Apply_EntityImmuneToPoisonOnly_StillGetsParalyzed()
     {
         var componentManager = CreateComponentManager();
-        componentManager.GetMultiPool<ImmunityComponent>().Add(0, TestImmunities.Permanent(BuiltInImmunityIds.Poison));
+        componentManager.GetMultiPool<ImmunityComponent>().Add(0, TestImmunities.Permanent(BuiltInImmunityIds.Toxic));
 
         ParalysisEffects.Apply(componentManager, 0, ActionSource.Admin, now: 0, new EventBus(), TestPlayerQuery.NoPlayer);
 

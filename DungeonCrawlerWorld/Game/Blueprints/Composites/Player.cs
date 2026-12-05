@@ -1,7 +1,6 @@
 using Engine.Math;
 using Game.Blueprints.Classes;
 using Game.Blueprints.Races;
-using Game.Modules.Immunity;
 
 namespace Game.Blueprints.Composites;
 
@@ -18,8 +17,5 @@ public static class Player
 
         // TEMPORARY, for testing how creatures flee something larger than a tile: remove to make the player 1x1 again.
         Size = new Vector2Byte(3, 3),
-
-        // TEMPORARY, for testing an immunity held from several sources (this, a potion, a toggle): remove to make the player vulnerable to fire again.
-        Immunities = [BuiltInImmunityIds.Fire],
     };
 }

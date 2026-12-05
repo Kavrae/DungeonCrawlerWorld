@@ -151,10 +151,10 @@ public sealed class ItemDetailsModeTests
 
         Assert.IsFalse(texts.Any(static text => text.StartsWith("Strength") || text.EndsWith(" Effect")), "The lines each second say how strong it is where: " + string.Join(" | ", texts));
         var eachSecond = texts.IndexOf(ActivatableDetailsSections.EachSecondLabel);
-        CollectionAssert.AreEqual(new[] { ActivatableDetailsSections.EachSecondLabel, "+16 Poison (max 16) at the source", "+4 Poison (max 4) at the edge" }, texts.Skip(eachSecond).Take(3).ToArray());
+        CollectionAssert.AreEqual(new[] { ActivatableDetailsSections.EachSecondLabel, "+16 ☠ Poison (max 16) at the source", "+4 ☠ Poison (max 4) at the edge" }, texts.Skip(eachSecond).Take(3).ToArray());
         var lines = Descendants(window).OfType<TextWindow>().ToList();
         var labelX = lines.Single(static line => line.OriginalText == ActivatableDetailsSections.EachSecondLabel).AbsolutePosition.X;
-        Assert.AreEqual(labelX + ActivatableDetailsSections.GroupIndent, lines.Single(static line => line.OriginalText == "+16 Poison (max 16) at the source").AbsolutePosition.X, 0.01f);
+        Assert.AreEqual(labelX + ActivatableDetailsSections.GroupIndent, lines.Single(static line => line.OriginalText == "+16 ☠ Poison (max 16) at the source").AbsolutePosition.X, 0.01f);
     }
 
     [TestMethod]
@@ -200,7 +200,7 @@ public sealed class ItemDetailsModeTests
         var texts = TextsOf(Open(CreateElementPool(), dreadIdol, DetailsMode.Advanced));
 
         Assert.IsFalse(texts.Any(static text => text.StartsWith("Strength") || text.EndsWith(" Effect")), "A flat aura has no indicator: " + string.Join(" | ", texts));
-        CollectionAssert.Contains(texts, "x4 Caution (2s)");
+        CollectionAssert.Contains(texts, "x4 😨 Caution (2s)");
         Assert.IsFalse(texts.Any(static text => text.EndsWith(" at the edge") && !text.StartsWith("Strength")), string.Join(" | ", texts));
     }
 
@@ -211,7 +211,7 @@ public sealed class ItemDetailsModeTests
 
         var grantLine = texts.FindIndex(static text => text.StartsWith("● Size"));
         Assert.IsGreaterThanOrEqualTo(0, grantLine, string.Join(" | ", texts));
-        Assert.AreEqual("x4 Caution (2s)", texts[grantLine + 1], string.Join(" | ", texts));
+        Assert.AreEqual("x4 😨 Caution (2s)", texts[grantLine + 1], string.Join(" | ", texts));
         Assert.IsFalse(texts.Any(static text => text.StartsWith("Strength") || text == "Each second:"), string.Join(" | ", texts));
     }
 

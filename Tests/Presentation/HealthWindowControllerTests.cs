@@ -70,10 +70,10 @@ public sealed class HealthWindowControllerTests
         componentManager.Merge(PlayerEntityId, new SimpleHealthComponent(50, 100));
 
         var statusEffectDisplays = new StatusEffectDisplayRegistry();
-        statusEffectDisplays.Register(new TimerBasedStatusEffectDisplay<PoisonTimerComponent>(StatusEffectType.Poison, PoisonEffects.Glyph, PoisonEffects.MaxStacks, componentManager.GetPackedPool<PoisonTimerComponent>(),
+        statusEffectDisplays.Register(new TimerBasedStatusEffectDisplay<PoisonTimerComponent>(StatusEffectType.Poison, PoisonEffects.MaxStacks, componentManager.GetPackedPool<PoisonTimerComponent>(),
             (poison, now) => TimedStatusEffectStacks.RemainingFrames(poison, now, PoisonEffects.TickIntervalFrames)));
         statusEffectDisplays.Register(new BurningDisplay(componentManager.GetPackedPool<BurningTimerComponent>(), componentManager.GetMultiPool<BodyPartBurningTimerComponent>()));
-        statusEffectDisplays.Register(new TimerBasedStatusEffectDisplay<ParalysisTimerComponent>(StatusEffectType.Paralysis, ParalysisEffects.Glyph, maxStacks: 1, componentManager.GetPackedPool<ParalysisTimerComponent>(),
+        statusEffectDisplays.Register(new TimerBasedStatusEffectDisplay<ParalysisTimerComponent>(StatusEffectType.Paralysis, maxStacks: 1, componentManager.GetPackedPool<ParalysisTimerComponent>(),
             (paralysis, now) => FrameDeadline.Remaining(paralysis.ExpiresAtFrame, now)));
 
         var itemCatalog = new ItemCatalog();
@@ -125,7 +125,7 @@ public sealed class HealthWindowControllerTests
         SelfAndDescendants(window).OfType<TextWindow>().Last(row => row.OriginalText.Contains(textFragment));
 
     [TestMethod]
-    public void HoveringATerrainSourcedModifierRow_ShowsTheEffectWithNoTitle_AndMovingOffHidesIt()
+    public void HoveringATerrainSourcedModifierRow_ShowsItsTitledTooltip_AndMovingOffHidesIt()
     {
         var harness = BuildHarness();
         var holyGroundId = harness.Terrain.Register(new TerrainDefinition("test:holy", "Holy Ground", "", ".", default));
@@ -143,8 +143,8 @@ public sealed class HealthWindowControllerTests
 
         HoverFor(harness, window, row.Rectangle.Center, 1);
         Assert.IsTrue(tooltip.IsVisible);
-        Assert.AreEqual(string.Empty, tooltip.TitleText);
-        Assert.AreEqual("50% Resist\nPermanent", tooltip.OriginalText);
+        Assert.AreEqual("50% 🛡 Damage Resist", tooltip.TitleText.Text);
+        Assert.AreEqual("Takes less damage, including status effects (min 1).\nPermanent\n", tooltip.OriginalText);
 
         HoverFor(harness, window, new Point(1999, 1999), 1);
         Assert.IsFalse(tooltip.IsVisible);
@@ -194,7 +194,7 @@ public sealed class HealthWindowControllerTests
         Assert.AreEqual(ModifierDisplayFormatting.FormatDuration(7 * framesPerSecond), tooltip.Rows[1].RightText.Text);
     }
     [TestMethod]
-    public void HoveringAnAuraSourcedBodyPartBurn_ShowsTheEffectWithNoTitle_AndMovingOffHidesIt()
+    public void HoveringAnAuraSourcedBodyPartBurn_ShowsItsTitledTooltip_AndMovingOffHidesIt()
     {
         var harness = BuildHarness();
         var auraId = harness.Auras.Register(new AuraDefinition(new Guid("00000000-0000-0000-0000-00000000b002"), "Lava", Color.OrangeRed));
@@ -205,8 +205,8 @@ public sealed class HealthWindowControllerTests
 
         HoverFor(harness, window, bodyPartBurningRow.Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
         Assert.IsTrue(tooltip.IsVisible);
-        Assert.AreEqual(string.Empty, tooltip.TitleText);
-        StringAssert.Contains(tooltip.OriginalText, "3 Burning");
+        Assert.AreEqual("3 🔥 Burning", tooltip.TitleText.Text);
+        StringAssert.StartsWith(tooltip.OriginalText, StatusEffectTypeFacts.DescriptionOf(StatusEffectType.Burning));
 
         HoverFor(harness, window, new Point(1999, 1999), 1);
         Assert.IsFalse(tooltip.IsVisible);

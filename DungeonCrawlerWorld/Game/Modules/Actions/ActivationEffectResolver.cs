@@ -48,7 +48,7 @@ public readonly struct EveryTargetRule : IActivationTargetRule
 ///
 /// A target is reached unless it is across the simulated/frozen seam, or dodging a use tagged GameTags.TraitDodgeable
 /// (a whole-target skip, not a per-entry concern -- see DodgingComponent), or its rule doesn't admit it. Dead targets
-/// are reached: a corpse can be acted on. A GameTags.TraitStaggering use publishes EntityStaggeredEvent for each
+/// are reached: a corpse can be acted on. A GameTags.TraitStaggering use publishes EntityInterruptedEvent (Stagger) for each
 /// target it reached other than its source -- after the dodge skip, so a dodged hit never staggers.
 ///
 /// The entries placed once per use follow the marked entity's fate: one the use doesn't reach receives none of them,
@@ -214,7 +214,7 @@ public static class ActivationEffectResolver
 
             if (isStaggering && targetEntityId != Context.SourceEntityId)
             {
-                effectServices.EventBus.Publish(new EntityStaggeredEvent(targetEntityId, Context.Source));
+                effectServices.EventBus.Publish(new EntityInterruptedEvent(targetEntityId, Context.Source, InterruptionCause.Stagger));
             }
 
             targetRule.AfterEffects(targetEntityId);

@@ -22,7 +22,7 @@ public sealed class PoisonEffectsTests
     private static StatusEffectDisplayRegistry CreateStatusEffectDisplays(ComponentManager componentManager)
     {
         var displays = new StatusEffectDisplayRegistry();
-        displays.Register(new TimerBasedStatusEffectDisplay<PoisonTimerComponent>(StatusEffectType.Poison, PoisonEffects.Glyph, PoisonEffects.MaxStacks, componentManager.GetPackedPool<PoisonTimerComponent>(),
+        displays.Register(new TimerBasedStatusEffectDisplay<PoisonTimerComponent>(StatusEffectType.Poison, PoisonEffects.MaxStacks, componentManager.GetPackedPool<PoisonTimerComponent>(),
             (poison, now) => TimedStatusEffectStacks.RemainingFrames(poison, now, PoisonEffects.TickIntervalFrames)));
         return displays;
     }
@@ -34,7 +34,7 @@ public sealed class PoisonEffectsTests
     public void ApplyStacks_EntityImmuneToPoison_IsRefusedAndAddsNothing()
     {
         var componentManager = CreateComponentManager();
-        componentManager.GetMultiPool<ImmunityComponent>().Add(0, TestImmunities.Permanent(BuiltInImmunityIds.Poison));
+        componentManager.GetMultiPool<ImmunityComponent>().Add(0, TestImmunities.Permanent(BuiltInImmunityIds.Toxic));
 
         var applied = Poison(componentManager, durationTicks: 5);
 

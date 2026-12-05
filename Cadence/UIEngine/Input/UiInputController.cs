@@ -862,7 +862,7 @@ public sealed class UiInputController
 
         if (keyboardFocusedElement is not null)
         {
-            _tooltipController.Show(this, keyboardFocusedElement.Rectangle, PopupAnchor.South, PopupChrome.ElementTooltipGap, PopupChrome.HoverPopupMaximumSize, tooltipText);
+            _tooltipController.Show(this, keyboardFocusedElement.Rectangle, PopupAnchor.South, PopupChrome.ElementTooltipGap, PopupChrome.HoverPopupMaximumSize, tooltipText, keyboardFocusedElement.TooltipTitle);
             return;
         }
 
@@ -873,7 +873,7 @@ public sealed class UiInputController
 
         var cursor = new Rectangle(_tooltipCursorPosition.X, _tooltipCursorPosition.Y, 0, (int)PopupChrome.CursorHeight);
         var isInMenu = _layers.LayerOf(_tooltipHoveredElement.RootElement) == UiLayer.ContextMenu;
-        _tooltipController.Show(this, cursor, PopupAnchor.SouthEast, PopupChrome.ElementTooltipGap, PopupChrome.HoverPopupMaximumSize, tooltipText, isForOpenMenu: isInMenu);
+        _tooltipController.Show(this, cursor, PopupAnchor.SouthEast, PopupChrome.ElementTooltipGap, PopupChrome.HoverPopupMaximumSize, tooltipText, _tooltipHoveredElement.TooltipTitle, isForOpenMenu: isInMenu);
     }
 
     /// <summary>Whose tooltip the pointer over interaction shows: inside a pressable control, the deepest element from what was hit up to the control that has one, else the control; a title button itself; otherwise what was hit.</summary>

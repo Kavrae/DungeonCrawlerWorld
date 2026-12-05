@@ -14,7 +14,8 @@ public delegate StatusEffectStacksApplied StatusEffectStackApplication(int entit
 /// from that effect's own Configure instead of writing a new class per effect. Held on the entity as
 /// a whole: a body part named by a grant is ignored.
 /// </summary>
-public sealed class TimerBasedStatusEffectApplier<T>(StatusEffectType effectType, PackedComponentPool<T> timers, int maxStacks, bool takesDuration, StatusEffectStackApplication applyStacks) : IStatusEffectApplier where T : struct, IStatusEffectStackCount
+/// <param name="removed">What else ends with the effect when it is removed before it runs out (Paralysis's hold), given the entity and the frame it is removed on; null when the timer is the whole effect.</param>
+public sealed class TimerBasedStatusEffectApplier<T>(StatusEffectType effectType, PackedComponentPool<T> timers, int maxStacks, bool takesDuration, StatusEffectStackApplication applyStacks, Action<int, long>? removed = null) : IStatusEffectApplier where T : struct, IStatusEffectStackCount
 {
     public StatusEffectType EffectType { get; } = effectType;
 
@@ -28,6 +29,15 @@ public sealed class TimerBasedStatusEffectApplier<T>(StatusEffectType effectType
     public StatusEffectStacksApplied ApplyStacks(int entityId, int count, ActionSource source, long now, bool announcesRefusal = true, byte? bodyPartId = null, bool immunityAlreadyChecked = false, ushort? durationTicks = null) =>
         applyStacks(entityId, count, source, now, announcesRefusal, immunityAlreadyChecked, durationTicks);
 
-    /// <remarks>Removing the timer component is the whole effect: its stack count lives on it, and the effect's timer wheel drops a removed timer's scheduled tick on its own.</remarks>
-    public bool RemoveAllStacks(int entityId) => timers.Remove(entityId);
+    /// <remarks>Removing the timer component is the whole effect, but for what <c>removed</c> ends: its stack count lives on it, and the effect's timer wheel drops a removed timer's scheduled tick on its own.</remarks>
+    public bool RemoveAllStacks(int entityId, long now)
+    {
+        if (!timers.Remove(entityId))
+        {
+            return false;
+        }
+
+        removed?.Invoke(entityId, now);
+        return true;
+    }
 }

@@ -14,7 +14,7 @@ public sealed record StatusEffectRemoval(StatusEffectType Type) : IEffectEntry
 {
     public EffectOutcome Apply(in EffectContext context)
     {
-        return context.Services.StatusEffectAppliers.TryGet(Type, out var applier) && applier.RemoveAllStacks(context.TargetEntityId)
+        return context.Services.StatusEffectAppliers.TryGet(Type, out var applier) && applier.RemoveAllStacks(context.TargetEntityId, context.Now)
             ? EffectOutcome.Applied
             : EffectOutcome.NoEffect;
     }

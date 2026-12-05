@@ -47,8 +47,9 @@ public sealed class ParalysisModule : IGameModule
                 return ParalysisEffects.Apply(componentManager, entityId, source, now, eventBus, playerQuery, announcesRefusal, immunityAlreadyChecked)
                     ? StatusEffectStacksApplied.Landed(wasParalyzed ? 0 : 1)
                     : StatusEffectStacksApplied.Refused;
-            }));
-        context.StatusEffectDisplays.Register(new TimerBasedStatusEffectDisplay<ParalysisTimerComponent>(StatusEffectType.Paralysis, ParalysisEffects.Glyph, maxStacks: 1,
+            },
+            (entityId, now) => ParalysisEffects.Cure(componentManager, entityId, now)));
+        context.StatusEffectDisplays.Register(new TimerBasedStatusEffectDisplay<ParalysisTimerComponent>(StatusEffectType.Paralysis, maxStacks: 1,
             timers,
             static (paralysis, now) => FrameDeadline.Remaining(paralysis.ExpiresAtFrame, now)));
     }

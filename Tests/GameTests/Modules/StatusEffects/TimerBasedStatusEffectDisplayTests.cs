@@ -19,7 +19,7 @@ public sealed class TimerBasedStatusEffectDisplayTests
     }
 
     private static TimerBasedStatusEffectDisplay<PoisonTimerComponent> CreatePoisonDisplay(ComponentManager componentManager) =>
-        new(StatusEffectType.Poison, PoisonEffects.Glyph, PoisonEffects.MaxStacks, componentManager.GetPackedPool<PoisonTimerComponent>(),
+        new(StatusEffectType.Poison, PoisonEffects.MaxStacks, componentManager.GetPackedPool<PoisonTimerComponent>(),
             (poison, now) => TimedStatusEffectStacks.RemainingFrames(poison, now, PoisonEffects.TickIntervalFrames));
 
     [TestMethod]

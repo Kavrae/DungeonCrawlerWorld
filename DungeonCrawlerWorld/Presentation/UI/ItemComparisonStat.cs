@@ -23,7 +23,7 @@ public enum StatUnit : byte
 /// "effect:damage" entry never is to a "effect:heal" one) -- see ItemComparisonStatExtraction for
 /// the exact key scheme. ComparableValue is null for stats with no meaningful ranking (an enum like
 /// Shape, or two Scrolls casting different named spells) -- HigherIsBetter is meaningless in that
-/// case and should be ignored. TooltipText, when set, is shown over the line.
+/// case and should be ignored. TooltipText, when set, is shown over the line, under TooltipTitle when that is set too.
 /// </summary>
 /// <param name="ChangeText">Advanced mode's total change from the line's base values, shown after it ("(+7)"); null when nothing changed them.</param>
 /// <param name="ChangeIsBuff">Whether ChangeText is to the user's advantage (green) or not (red).</param>
@@ -38,4 +38,5 @@ public readonly record struct ItemComparisonStat(
     string? ChangeText = null,
     bool ChangeIsBuff = true,
     StatUnit Unit = StatUnit.Number,
-    double? ValueWhenAbsent = null);
+    double? ValueWhenAbsent = null,
+    FormattedText? TooltipTitle = null);

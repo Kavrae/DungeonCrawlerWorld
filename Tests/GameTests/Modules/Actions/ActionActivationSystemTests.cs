@@ -18,6 +18,7 @@ using Game.Modules.Core.Components;
 using Game.Modules.Death.Components;
 using Game.Modules.Health.Components;
 using Game.Modules.Mana.Components;
+using Game.Modules.Paralysis;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatModifiers.Components;
 using Game.Modules.StatusEffects;
@@ -305,6 +306,42 @@ public sealed class ActionActivationSystemTests
 
         Assert.AreEqual(100, HealthOf(componentManager, TargetEntityId), "Blocked -- no damage should be applied.");
         Assert.IsFalse(componentManager.GetPackedPool<PendingActionActivationComponent>().Has(CasterEntityId), "Still dropped -- a blocked activation is a one-shot failure, not something retried next frame.");
+    }
+
+    [TestMethod]
+    public void Paralyzed_FreeCastStillLands_ImmediateDoesNot()
+    {
+        var (system, componentManager, actionCatalog, mapQuery) = Build();
+        mapQuery.SetOccupant(TargetTile, TargetEntityId);
+        componentManager.Merge(TargetEntityId, new SimpleHealthComponent(100, 100));
+        GrantAction(componentManager, actionCatalog, CasterEntityId, FreeCastActionId, 20);
+        GrantAction(componentManager, actionCatalog, CasterEntityId, ImmediateActionId, 15);
+        componentManager.Merge(CasterEntityId, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
+        ParalysisEffects.Apply(componentManager, CasterEntityId, ActionSource.Admin, now: 0, new EventBus(), TestPlayerQuery.NoPlayer);
+
+        componentManager.Merge(CasterEntityId, new PendingActionActivationComponent(ImmediateActionId, TestSelections.At(TargetTile)));
+        system.Update(default, 0);
+        Assert.AreEqual(100, HealthOf(componentManager, TargetEntityId), "Paralysis holds the action lock, so an Immediate action waits.");
+
+        componentManager.Merge(CasterEntityId, new PendingActionActivationComponent(FreeCastActionId, TestSelections.At(TargetTile)));
+        system.Update(default, 0);
+        Assert.AreEqual(80, HealthOf(componentManager, TargetEntityId), "A FreeCast ignores the action lock, so it lands while paralyzed.");
+    }
+
+    [TestMethod]
+    public void Paralyzed_ALockReleasingFreeCast_Fires_ButLeavesParalysisLockInPlace()
+    {
+        var (system, componentManager, actionCatalog, _) = Build();
+        GrantAction(componentManager, actionCatalog, CasterEntityId, FreeCastReleasingLockActionId, 0);
+        componentManager.Merge(CasterEntityId, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
+        ParalysisEffects.Apply(componentManager, CasterEntityId, ActionSource.Admin, now: 0, new EventBus(), TestPlayerQuery.NoPlayer);
+        componentManager.Merge(CasterEntityId, new PendingActionActivationComponent(FreeCastReleasingLockActionId, TestSelections.At(TargetTile)));
+
+        system.Update(new EngineTime(default, default, false, 10), 0);
+
+        Assert.AreEqual((ushort)40, CooldownOf(componentManager, actionCatalog, CasterEntityId, FreeCastReleasingLockActionId, now: 10), "It fired.");
+        Assert.IsTrue(ActionLockGate.IsBlocked(componentManager.GetPackedPool<ActionLockComponent>(), CasterEntityId, now: 10), "Its release doesn't end Paralysis's lock.");
+        Assert.IsFalse(ActionLockGate.IsBlocked(componentManager.GetPackedPool<ActionLockComponent>(), CasterEntityId, now: ParalysisEffects.DurationFrames));
     }
 
     [TestMethod]

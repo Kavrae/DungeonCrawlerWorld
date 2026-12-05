@@ -41,8 +41,12 @@ namespace Game.Modules.Health;
 /// </remarks>
 public static class HealthDamage
 {
+    /// <summary>The least a status effect's tick deals, however far resistances reduce it: only an immunity stops one.</summary>
+    public const float MinimumStatusEffectTickDamage = 1f;
+
     /// <returns>False when the target's immunities stopped every portion carrying damage, so nothing landed; true otherwise.</returns>
     /// <param name="announcesRefusal">False to leave the "Immune" floating text and DamageImmunityBlockedEvent unpublished: the caller keeps hitting the same target with the same thing and has already reported it (EffectContext.AnnouncesRefusal, a DoT's tick).</param>
+    /// <param name="minimumDamage">The least the hit deals once an immunity hasn't stopped it, however far IncomingDamage modifiers reduce it (MinimumStatusEffectTickDamage for a status effect's tick).</param>
     public static bool Apply(
         PackedComponentPool<SimpleHealthComponent> health,
         EventBus eventBus,
@@ -64,7 +68,8 @@ public static class HealthDamage
         GameplayTagSet activationTags = default,
         BodyPartTargetMode targetMode = BodyPartTargetMode.SingleTarget,
         bool isCritical = false,
-        bool announcesRefusal = true)
+        bool announcesRefusal = true,
+        float minimumDamage = 0f)
     {
         if (!TryGetIncomingDamage(statModifiers, immunities, entityId, portions, activationTags, out var effectiveAmount))
         {
@@ -81,6 +86,7 @@ public static class HealthDamage
             return false;
         }
 
+        effectiveAmount = MathF.Max(minimumDamage, effectiveAmount);
         var wasDead = deadEntities.Has(entityId);
 
         var healthDenseIndex = health.GetDenseIndex(entityId);

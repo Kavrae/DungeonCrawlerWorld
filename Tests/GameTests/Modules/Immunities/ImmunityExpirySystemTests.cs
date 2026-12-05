@@ -86,15 +86,15 @@ public sealed class ImmunityExpirySystemTests
     {
         var immunities = CreatePool();
         Grant(immunities, BuiltInImmunityIds.Fire, expiresAtFrame: 30);
-        Grant(immunities, BuiltInImmunityIds.Poison, expiresAtFrame: 90);
+        Grant(immunities, BuiltInImmunityIds.Toxic, expiresAtFrame: 90);
         var system = CreateSystem(immunities);
 
         Run(system, 0, 30);
         Assert.IsFalse(Holds(immunities, BuiltInImmunityIds.Fire));
-        Assert.IsTrue(Holds(immunities, BuiltInImmunityIds.Poison));
+        Assert.IsTrue(Holds(immunities, BuiltInImmunityIds.Toxic));
 
         Run(system, 31, 90);
-        Assert.IsFalse(Holds(immunities, BuiltInImmunityIds.Poison));
+        Assert.IsFalse(Holds(immunities, BuiltInImmunityIds.Toxic));
     }
 
     [TestMethod]
@@ -118,22 +118,22 @@ public sealed class ImmunityExpirySystemTests
     public void AShorterGrant_KeepsTheLongerDeadline()
     {
         var immunities = CreatePool();
-        Grant(immunities, BuiltInImmunityIds.Poison, FrameDeadline.Never);
+        Grant(immunities, BuiltInImmunityIds.Toxic, FrameDeadline.Never);
         var system = CreateSystem(immunities);
 
-        Grant(immunities, BuiltInImmunityIds.Poison, expiresAtFrame: 10);
+        Grant(immunities, BuiltInImmunityIds.Toxic, expiresAtFrame: 10);
 
         Run(system, 0, 100);
 
-        Assert.IsTrue(Holds(immunities, BuiltInImmunityIds.Poison));
+        Assert.IsTrue(Holds(immunities, BuiltInImmunityIds.Toxic));
     }
 
     [TestMethod]
     public void HeldAndTimedInstancesOfOneImmunity_ExpireApart()
     {
         var immunities = CreatePool();
-        Grant(immunities, BuiltInImmunityIds.Poison, expiresAtFrame: 20);
-        Game.Modules.Immunity.Immunities.GrantHeld(immunities, Catalog, EntityId, Catalog.GetId(BuiltInImmunityIds.Poison), heldGrantKey: 3, ActionSource.Admin);
+        Grant(immunities, BuiltInImmunityIds.Toxic, expiresAtFrame: 20);
+        Game.Modules.Immunity.Immunities.GrantHeld(immunities, Catalog, EntityId, Catalog.GetId(BuiltInImmunityIds.Toxic), heldGrantKey: 3, ActionSource.Admin);
         var system = CreateSystem(immunities);
 
         Run(system, 0, 100);

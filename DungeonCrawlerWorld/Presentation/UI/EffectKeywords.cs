@@ -65,11 +65,11 @@ public static class EffectKeywords
         return GameTextColorNames.All.Contains(colorName) ? colorName : null;
     }
 
-    /// <summary>A status effect's colour: Burning is Fire, Poison is Poison, Paralysis is Lightning; any other has none.</summary>
+    /// <summary>A status effect's colour: Burning is Fire, Poison is Toxic, Paralysis is Lightning; any other has none.</summary>
     public static string? StatusColorOf(StatusEffectType type) => type switch
     {
         StatusEffectType.Burning => GameTextColorNames.Fire,
-        StatusEffectType.Poison => GameTextColorNames.Poison,
+        StatusEffectType.Poison => GameTextColorNames.Toxic,
         StatusEffectType.Paralysis => GameTextColorNames.Lightning,
         _ => null,
     };

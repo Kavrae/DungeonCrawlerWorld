@@ -4,8 +4,10 @@ using Game;
 using Game.Content;
 using Game.Effects;
 using Game.Effects.Entries;
+using Game.Modules.AbilityScores;
 using Game.Modules.Actions.Effects;
 using Game.Modules.Auras;
+using Game.Modules.Health;
 using Game.Modules.Immunity;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatusEffects;
@@ -37,7 +39,7 @@ public static class EffectFormatting
             HealthDrain drain => Line("", "Health", GameTextColorNames.Health, $" Drain {FormatAmount(amounts.Of(EffectAmount.ResourceDrained, drain.Amount))}"),
             StatusEffectGrant status => FormatStatusEffectGrant(status, names, amounts),
             ImmunityGrant immunity => FormatImmunityGrant(immunity, names, amounts),
-            StatusEffectRemoval removal => Line("Cures ", StatusEffectTypeFacts.DisplayNameOf(removal.Type), EffectKeywords.StatusColorOf(removal.Type)),
+            StatusEffectRemoval removal => FormatStatusEffect("Cures ", removal.Type),
             ActivationDisableGrant disable => FormatActivationDisableGrant(disable, names, amounts),
             TerrainChange terrainChange => Line("Ground becomes ", names.TerrainNameOf(terrainChange.TerrainKey), names.TerrainColorOf(terrainChange.TerrainKey)),
             DodgeActivation => Line("", "Dodge", null, " one tile"),
@@ -131,7 +133,7 @@ public static class EffectFormatting
         return builder.Build();
     }
 
-    /// <summary>One damage type's share of a hit, as used: "12-16 fire damage", "4 blunt damage", "10% max health damage" or both: its type in its colour -- a physical subtype bold with none, plain Physical not named at all.</summary>
+    /// <summary>One damage type's share of a hit, as used: "12-16 🔥 fire damage", "4 ⚔ blunt damage", "10% max health damage" or both: its type's glyph (HeldEffectIcons.DamageType, never bold) and name in its colour -- a physical subtype bold with none, plain Physical neither named nor marked.</summary>
     public static FormattedText FormatDamagePortion(DirectDamage damage, int portionIndex, in EffectTextContext context) =>
         FormatDamagePortion(damage, portionIndex, context.Names, new Amounts(context.Previews?.GetValueOrDefault(damage)));
 
@@ -150,13 +152,19 @@ public static class EffectFormatting
             return Line(amount, "damage", null);
         }
 
+        var style = EffectKeywords.Style(EffectKeywords.DamageTypeColorOf(portion.Type));
         return new FormattedTextBuilder()
             .Append(amount)
-            .Append(names.DisplayNameOf(portion.Type).ToLowerInvariant(), EffectKeywords.Style(EffectKeywords.DamageTypeColorOf(portion.Type)))
+            .Append($"{HeldEffectIcons.DamageType(portion.Type).Glyph} ", style with { Emphasis = TextEmphasis.None })
+            .Append(names.DisplayNameOf(portion.Type).ToLowerInvariant(), style)
             .Append(" ")
             .Append("damage", EffectKeywords.Style((string?)null))
             .Build();
     }
+
+    /// <summary>What a damage type is, as its tag declares it ("Toxic damage: venom, rot and corrosive chemicals.") -- the tooltip over a hit's line for it; null when the names hold no tag registry.</summary>
+    public static FormattedText? DescribeDamageType(GameplayTag damageType, EffectTextNames names) =>
+        names.Tags is null ? null : names.DescriptionOf(damageType);
 
     /// <summary>"12-16 ", "10% max health " or "12-16 + 10% max health ": the flat range, as used, unless none was declared, then the share of maximum health, if any was.</summary>
     private static string DamageAmountText(float minimum, float maximum, int declaredMaximum, float percentage, float declaredPercentage)
@@ -203,7 +211,7 @@ public static class EffectFormatting
             ? $"max {stackCount}{(duration is null ? "" : $", {duration}")}"
             : duration;
 
-        return Line($"+{stackCount} ", StatusEffectTypeFacts.DisplayNameOf(status.Type), EffectKeywords.StatusColorOf(status.Type), bracketed is null ? "" : $" ({bracketed})");
+        return FormatStatusEffect($"+{stackCount} ", status.Type, bracketed is null ? "" : $" ({bracketed})");
     }
 
     /// <summary>"No spells (2s)": every tag the query names, by its plural, joined with "and"; the tags it excludes after "except".</summary>
@@ -260,17 +268,54 @@ public static class EffectFormatting
         return FormatModifier(modifier.Target, modifier.Operation, modifier.Magnitude, modifier.ConditionTag, names, duration);
     }
 
-    /// <summary>A modifier as every view words it, wherever it is granted or held, followed by after: "+50% damage", "x4 Caution", "50% Fire Resist" -- the keyword (what it changes, with its condition tag) bold in its colour.</summary>
+    /// <summary>A modifier as every view words it, wherever it is granted or held, followed by after: "+50% 🗡 Damage", "x4 😨 Caution", "50% 🛡 Fire Resist" -- the amount, its icon's glyph (HeldEffectIcons.Modifier, never bold) and its name (ModifierNameOf) bold, both in its colour.</summary>
     public static FormattedText FormatModifier(StatModifierTarget target, StatModifierOperation operation, float magnitude, GameplayTag conditionTag, EffectTextNames names, string after = "")
+    {
+        var (name, colorName) = ModifierNameOf(target, operation, magnitude, conditionTag, names);
+        var style = EffectKeywords.Style(colorName);
+        return new FormattedTextBuilder()
+            .Append($"{ModifierAmountOf(target, operation, magnitude)} ")
+            .Append($"{HeldEffectIcons.Modifier(target, StatModifierPolarity.Buff, conditionTag).Glyph} ", style with { Emphasis = TextEmphasis.None })
+            .Append(name, style)
+            .Append(after)
+            .Build();
+    }
+
+    /// <summary>A modifier's amount as its line starts: "+2", "+50%", or "50%" for a damage reduction (which its name calls a Resist).</summary>
+    public static string ModifierAmountOf(StatModifierTarget target, StatModifierOperation operation, float magnitude) =>
+        IsDamageReduction(target, operation, magnitude) ? $"{-magnitude:P0}" : EffectAmountModifierText.FormatAmount(operation, magnitude);
+
+    /// <summary>What a modifier is called, every word capitalised: "Fire Resist", "Damage Resist", "Damage", "Fire Damage Taken", "Max Health" -- its line's name, after the amount and icon -- with its keyword's colour.</summary>
+    public static (string Name, string? ColorName) ModifierNameOf(StatModifierTarget target, StatModifierOperation operation, float magnitude, GameplayTag conditionTag, EffectTextNames names)
     {
         if (IsDamageReduction(target, operation, magnitude))
         {
-            var reduction = $"{-magnitude:P0} ";
             return conditionTag.IsNone
-                ? Line(reduction, "Resist", null, after)
-                : Line(reduction, names.DisplayNameOf(conditionTag), EffectKeywords.DamageTypeColorOf(conditionTag), $" Resist{after}");
+                ? ("Damage Resist", null)
+                : ($"{names.DisplayNameOf(conditionTag)} Resist", EffectKeywords.DamageTypeColorOf(conditionTag));
         }
 
+        var (subject, colorName) = ModifierSubjectOf(target, conditionTag, names);
+        return (CapitaliseEachWord(subject), colorName);
+    }
+
+    private static string CapitaliseEachWord(string text)
+    {
+        var words = text.Split(' ');
+        for (var index = 0; index < words.Length; index++)
+        {
+            if (words[index].Length > 0)
+            {
+                words[index] = char.ToUpperInvariant(words[index][0]) + words[index][1..];
+            }
+        }
+
+        return string.Join(' ', words);
+    }
+
+    /// <summary>A modifier's keyword: what it changes ("damage"), its condition tag first ("Fire damage"), in the condition's damage colour or else the target's.</summary>
+    private static (string Subject, string? ColorName) ModifierSubjectOf(StatModifierTarget target, GameplayTag conditionTag, EffectTextNames names)
+    {
         var subject = EffectAmountModifierText.ShortNameOf(target);
         var colorName = EffectKeywords.ModifierColorOf(target);
         if (!conditionTag.IsNone)
@@ -279,26 +324,49 @@ public static class EffectFormatting
             colorName = EffectKeywords.DamageTypeColorOf(conditionTag) ?? colorName;
         }
 
-        return Line($"{EffectAmountModifierText.FormatAmount(operation, magnitude)} ", subject, colorName, after);
+        return (subject, colorName);
     }
 
-    /// <summary>A status effect as every view names it -- "+5 Burning", "Poison Immunity" -- its name bold in its colour (EffectKeywords.StatusColorOf), between before and after.</summary>
+    /// <summary>A status effect as every view names it -- "+5 🔥 Burning", "Cures ☠ Poison" -- between before and after: its name as AppendStatusEffectName writes it.</summary>
     public static FormattedText FormatStatusEffect(string before, StatusEffectType type, string after = "") =>
-        Line(before, StatusEffectTypeFacts.DisplayNameOf(type), EffectKeywords.StatusColorOf(type), after);
+        AppendStatusEffectName(new FormattedTextBuilder().Append(before), type, isBold: true).Append(after).Build();
 
-    /// <summary>"Fire Immunity (5m)": the immunity's name in its colour (EffectKeywords.ImmunityColorOf), its Guid when the names hold no catalog.</summary>
-    private static FormattedText FormatImmunityGrant(ImmunityGrant grant, EffectTextNames names, Amounts amounts) =>
-        Line("", names.ImmunityNameOf(grant.ImmunityId), names.ImmunityColorOf(grant.ImmunityId), $" Immunity{DurationSuffix(amounts.Whole(EffectAmount.Duration, grant.DurationFrames))}");
+    /// <summary>Appends a status effect's name wherever one is written: its glyph (HeldEffectIcons.StatusEffect) in its colour, a space, then the name in its colour (EffectKeywords.StatusColorOf), bold as a line's keyword or plain in a list.</summary>
+    /// <remarks>The glyph is never bold: the bold face has no fallback for it. It lets a player who can't tell the names' colours apart tell the effects apart.</remarks>
+    public static FormattedTextBuilder AppendStatusEffectName(FormattedTextBuilder builder, StatusEffectType type, bool isBold)
+    {
+        var icon = HeldEffectIcons.StatusEffect(type);
+        var nameStyle = EffectKeywords.Style(icon.ColorName);
+        return builder
+            .Append($"{icon.Glyph} ", nameStyle with { Emphasis = TextEmphasis.None })
+            .Append(StatusEffectTypeFacts.DisplayNameOf(type), isBold ? nameStyle : nameStyle with { Emphasis = TextEmphasis.None });
+    }
 
-    /// <summary>"Fire Immunity" as an ImmunityGrant line words it, the name in its colour (EffectKeywords.ImmunityColorOf), then after.</summary>
-    public static FormattedText FormatImmunity(ImmunityDefinition immunity, string after = "") =>
-        Line("", immunity.Name, EffectKeywords.ImmunityColorOf(immunity), $" Immunity{after}");
+    /// <summary>"🔥 Fire Immunity (5m)" as FormatImmunity words it; the bare Guid when the names hold no catalog.</summary>
+    private static FormattedText FormatImmunityGrant(ImmunityGrant grant, EffectTextNames names, Amounts amounts)
+    {
+        var duration = DurationSuffix(amounts.Whole(EffectAmount.Duration, grant.DurationFrames));
+        return names.Immunities is not null && names.Immunities.TryGet(grant.ImmunityId, out var immunity)
+            ? FormatImmunity(immunity, duration)
+            : Line("", names.ImmunityNameOf(grant.ImmunityId), null, $" Immunity{duration}");
+    }
+
+    /// <summary>"🔥 Fire Immunity" as an ImmunityGrant line or a held immunity's row words it: its icon's glyph (HeldEffectIcons.Immunity, never bold) and its name in its colour (EffectKeywords.ImmunityColorOf), then after.</summary>
+    public static FormattedText FormatImmunity(ImmunityDefinition immunity, string after = "")
+    {
+        var style = EffectKeywords.Style(EffectKeywords.ImmunityColorOf(immunity));
+        return new FormattedTextBuilder()
+            .Append($"{HeldEffectIcons.Immunity(immunity).Glyph} ", style with { Emphasis = TextEmphasis.None })
+            .Append(immunity.Name, style)
+            .Append($" Immunity{after}")
+            .Build();
+    }
 
     /// <summary>A status effect something holds, as a StatusEffectGrant line words a grant of it: "5 Poison (18s)", the count once above 1; never Burning's duration, since its stack count already is its duration (one stack burns a second).</summary>
     public static FormattedText FormatHeldStatusEffect(StatusEffectType type, int stackCount, int? remainingSeconds) =>
         FormatStatusEffect(stackCount > 1 ? $"{stackCount} " : string.Empty, type, type == StatusEffectType.Burning ? string.Empty : RemainingSuffix(remainingSeconds));
 
-    /// <summary>The tooltip an immunity carries wherever it is named, a grant's line or a held one's row: what it stops, the damage types on one line ("Damage: Fire") and the status effects on the next ("Status effects: Burning"), each only when it stops any.</summary>
+    /// <summary>The tooltip an immunity carries wherever it is named, a grant's line or a held one's row: what it stops, the damage types on one line ("Damage: Fire") and the status effects on the next ("Status effects: 🔥 Burning"), each only when it stops any.</summary>
     public static FormattedText DescribeImmunity(ImmunityDefinition immunity, EffectTextNames names)
     {
         var damageTypeNames = new List<string>(immunity.DamageTypes.Count);
@@ -307,18 +375,102 @@ public static class EffectFormatting
             damageTypeNames.Add(names.DisplayNameOf(damageType));
         }
 
-        var lines = new List<string>(2);
+        var description = new FormattedTextBuilder();
         if (damageTypeNames.Count > 0)
         {
-            lines.Add($"Damage: {string.Join(", ", damageTypeNames)}");
+            description.Append($"Damage: {string.Join(", ", damageTypeNames)}");
         }
 
         if (immunity.StatusEffects.Count > 0)
         {
-            lines.Add($"Status effects: {string.Join(", ", immunity.StatusEffects.Select(StatusEffectTypeFacts.DisplayNameOf))}");
+            description.Append(damageTypeNames.Count > 0 ? "\nStatus effects: " : "Status effects: ");
+            for (var index = 0; index < immunity.StatusEffects.Count; index++)
+            {
+                AppendStatusEffectName(index == 0 ? description : description.Append(", "), immunity.StatusEffects[index], isBold: false);
+            }
         }
 
-        return string.Join("\n", lines);
+        return description.Build();
+    }
+
+    /// <summary>The sentence a status effect's tooltip says it does with (StatusEffectTypeFacts.DescriptionOf).</summary>
+    public static FormattedText DescribeStatusEffect(StatusEffectType type) => StatusEffectTypeFacts.DescriptionOf(type);
+
+    /// <summary>One sentence saying what a modifier does to whoever holds it, by whether it raises or lowers what it changes: "Takes less fire damage.", "Moves slower.", "Deals more damage (Melee only)."</summary>
+    /// <remarks>A damage-type condition on a damage target names the type ("fire damage"); any other condition follows in brackets.</remarks>
+    public static FormattedText DescribeModifier(StatModifierTarget target, float magnitude, GameplayTag conditionTag, EffectTextNames names)
+    {
+        var raises = magnitude > 0f;
+        var isDamageTarget = target is StatModifierTarget.OutgoingDamage or StatModifierTarget.IncomingDamage;
+        var damageCondition = isDamageTarget && !conditionTag.IsNone && conditionTag.Name.StartsWith(GameTags.Damage.Name + ".", StringComparison.Ordinal);
+        var damage = damageCondition ? $"{names.DisplayNameOf(conditionTag).ToLowerInvariant()} damage" : "damage";
+        var more = raises ? "more" : "less";
+
+        var sentence = target switch
+        {
+            StatModifierTarget.OutgoingDamage => $"Deals {more} {damage}",
+            StatModifierTarget.IncomingDamage => $"Takes {more} {damage}",
+            StatModifierTarget.MaximumHealth => $"Has {more} maximum health",
+            StatModifierTarget.HealthRegen => $"Regenerates health {(raises ? "faster" : "slower")}",
+            StatModifierTarget.MaximumMana => $"Has {more} maximum mana",
+            StatModifierTarget.ManaRegen => $"Regenerates mana {(raises ? "faster" : "slower")}",
+            StatModifierTarget.CritChance => $"Lands critical hits {more} often",
+            StatModifierTarget.CritMultiplier => $"Critical hits deal {more} damage",
+            StatModifierTarget.MovementLockFrames => raises ? "Moves slower" : "Moves faster",
+            StatModifierTarget.ActionLockFrames => raises ? "Acts slower" : "Acts faster",
+            StatModifierTarget.OutgoingHealing => $"Heals for {more}, its own regeneration included",
+            StatModifierTarget.IncomingHealing => $"Is healed for {more}, regeneration included",
+            StatModifierTarget.OutgoingBuffDuration => $"Buffs it gives last {(raises ? "longer" : "shorter")}",
+            StatModifierTarget.IncomingBuffDuration => $"Buffs it receives last {(raises ? "longer" : "shorter")}",
+            StatModifierTarget.OutgoingDebuffDuration => $"Debuffs it inflicts last {(raises ? "longer" : "shorter")}",
+            StatModifierTarget.IncomingDebuffDuration => $"Debuffs on it last {(raises ? "longer" : "shorter")}",
+            StatModifierTarget.OutgoingManaRestore => $"Restores {more} mana",
+            StatModifierTarget.IncomingManaRestore => $"Receives {more} mana from restores",
+            StatModifierTarget.OutgoingManaDrain => $"Drains {more} mana",
+            StatModifierTarget.IncomingManaDrain => $"Pays {more} mana for costs and drains",
+            StatModifierTarget.OutgoingHealthDrain => $"Drains {more} health",
+            StatModifierTarget.IncomingHealthDrain => $"Pays {more} health for costs and drains",
+            StatModifierTarget.OutgoingStatusStacks => $"Applies {(raises ? "more" : "fewer")} status effect stacks",
+            StatModifierTarget.IncomingStatusStacks => $"Receives {(raises ? "more" : "fewer")} status effect stacks",
+            StatModifierTarget.OutgoingProcChance => $"Triggers chained effects {more} often",
+            StatModifierTarget.IncomingProcChance => $"Chained effects trigger on it {more} often",
+            StatModifierTarget.OutgoingAuraPower => $"Its auras are {(raises ? "stronger" : "weaker")}",
+            StatModifierTarget.IncomingAuraPower => $"Auras it carries are {(raises ? "stronger" : "weaker")}",
+            StatModifierTarget.OutgoingAuraSize => $"Its auras reach {(raises ? "farther" : "less far")}",
+            StatModifierTarget.IncomingAuraSize => $"Auras it carries reach {(raises ? "farther" : "less far")}",
+            StatModifierTarget.BehaviorAggression => $"Is {more} likely to choose an aggressive action",
+            StatModifierTarget.BehaviorCaution => $"Is {more} likely to choose a cautious action",
+            _ when AbilityScoreMath.FromStatModifierTarget(target) is not null => $"{(raises ? "Raises" : "Lowers")} {target}",
+            _ => $"Changes {EffectAmountModifierText.ShortNameOf(target)}",
+        };
+
+        if (target == StatModifierTarget.IncomingDamage && (conditionTag.IsNone || damageCondition) && DescribeDamageTakenWithStatusEffects(conditionTag, more, raises, names) is { } withStatusEffects)
+        {
+            return withStatusEffects;
+        }
+
+        var condition = conditionTag.IsNone || damageCondition ? string.Empty : $" ({names.DisplayNameOf(conditionTag)} only)";
+        return $"{sentence}{condition}.";
+    }
+
+    /// <summary>A damage-taken modifier that reaches status effects' ticks: "Takes less fire damage, including status effects (min 1).", "Takes less damage, including status effects (min 1)." -- a resistance never taking a tick below HealthDamage.MinimumStatusEffectTickDamage. Null when it reaches none.</summary>
+    private static FormattedText? DescribeDamageTakenWithStatusEffects(GameplayTag conditionTag, string more, bool raises, EffectTextNames names)
+    {
+        var reachesStatusEffects = false;
+        foreach (var type in Enum.GetValues<StatusEffectType>())
+        {
+            var damageType = StatusEffectTypeFacts.DamageTypeOf(type);
+            reachesStatusEffects |= !damageType.IsNone && (conditionTag.IsNone || damageType.IsSelfOrDescendantOf(conditionTag));
+        }
+
+        if (!reachesStatusEffects)
+        {
+            return null;
+        }
+
+        var damage = conditionTag.IsNone ? "damage" : $"{names.DisplayNameOf(conditionTag).ToLowerInvariant()} damage";
+        var ending = raises ? "." : $" (min {HealthDamage.MinimumStatusEffectTickDamage:0}).";
+        return $"Takes {more} {damage}, including status effects{ending}";
     }
 
     /// <summary>"● Size 3 Light Aura", the dot and the aura's name in its glow colour. No duration for a grant without one: the only such grant is a toggle's, which lasts while the toggle is on, not for good.</summary>

@@ -667,7 +667,7 @@ Decisions (confirmed in the plan's reviews, not to be reopened):
   radiate it. The effect still has no source entity. Kill credit follows it.
 - **An anchor reaches its placer.** Only sources an entity carries leave it alone; an aura that
   shouldn't hit its placer grants an immunity first -- what makes droppable healing auras and
-  explosives work. Toxic Aura holds a Poison immunity on its user while on.
+  explosives work. Toxic Aura holds a Toxic immunity on its user while on.
 - **Modifiers are read live, at application**, not snapshotted at the start of a windup. CPU is the
   same either way (one chain walk per amount); snapshotting would add bytes or an allocation to every
   windup -- NPC combat has over 10,000 in flight -- and a capture step beside every entry's apply.
@@ -967,7 +967,7 @@ buffer). Decisions, so they aren't re-asked:
 - `MovementSystem` moves the player every frame (`BeginFrame`) and skips them in its tiered buckets --
   otherwise the player was only visited every 15 frames and a step (Dodge's included) landed up to 0.25s late.
 - Stagger = cancelling a buffered action. `Tag.Staggering` (PowerAttack only; keep it rare) makes
-  `ActivationEffectResolver.Apply` publish `EntityStaggeredEvent` per target hit, after the dodge skip and never
+  `ActivationEffectResolver.Apply` publish `EntityInterruptedEvent` (`InterruptionCause.Stagger`; Paralysis publishes it as `HeldInPlace`, handled the same way) per target hit, after the dodge skip and never
   for the source. `ActionsModule` cancels the target's windup and **keeps** its lock (the windup's time is
   lost -- that cost is what justifies windup attacks' power); `PlayerCommands` clears its slot. A pending
   Dodge step survives a Stagger, and held movement isn't staggered (a deliberate choice for now: a key held
@@ -2899,6 +2899,56 @@ like a tube map with a dimension drawing's numbers.
   inside the diamond (`PlanAuraReachToFit`). Bands step outermost first, in the aura's glow at its strength there, up to
   6 (`AuraBandColor`); `None` falloff is one flat band.
 
+### Held effect icons and tooltips (2026-12-04)
+
+`PLAN-player-status-icons-v2.md`. Everything an entity holds -- a status effect, a stat modifier, an immunity, the
+potion cooldown -- is drawn and described from one answer per question, so the Health window, the HUD and the details
+views can't disagree.
+
+- **Icons.** `HeldEffectIcons` gives a `HeldEffectIcon` (glyph, colour name, `HeldEffectIconMark`):
+  - a status effect's glyph comes from Game's `StatusEffectTypeFacts.GlyphOf`, in `EffectKeywords.StatusColorOf`;
+  - each built-in damage type has a glyph, and a type with none takes its nearest ancestor's;
+  - a modifier's glyph is derived from its target group, coloured by its condition's damage type or its target, and
+    marked Buff or Debuff;
+  - an immunity shows what it stops (its first status effect, else its first damage type), struck through.
+  Every glyph is in Symbola-Emoji.ttf, the font family's fallback. A glyph is never bold: the bold face has no fallback.
+- **Names and descriptions.** Every status effect name is written with its glyph first (`AppendStatusEffectName`), and
+  every named damage type in a hit's line too ("12-16 🔥 fire damage"; plain Physical stays unnamed and unmarked), its
+  line titled "🔥 Fire Damage" over the tag's description. Paralysis holds the action lock, so a Freecast action or item
+  still works while paralysed -- deliberately, as a quality-of-life rule, and its description says so. Paralysis holds
+  the entity in place (`ActionLockGate.HoldInPlace`, `ActionLockComponent.HeldInPlaceUntilFrame`): until the hold ends
+  no lock it is given ends sooner, so Dodge's `ReleasesActionLock` frees nothing; a dodge takes no step
+  (`PlayerCommands.CanStepToward` is false and a used dodge's step is dropped), so an armed Dodge offers only the
+  player's footprint, its WASD hints are gone and the keys don't confirm it -- the player dodges where it stands.
+  A hold never shortens a lock already running past its end. Being held interrupts the entity as a Stagger does -- one
+  event, `EntityInterruptedEvent` with its `InterruptionCause`: ActionsModule cancels its windup, keeping the lock, and
+  PlayerCommands drops the player's buffered command. Under a hold, `ActionLockComponent.UnlockedWithoutHoldAtFrame`
+  keeps the lock as it would be without it (the one running when the hold began, then any `Lock` or `Release` given
+  during it); curing Paralysis (`StatusEffectRemoval`, at its `now`, through the applier's `removed` hook:
+  `ParalysisEffects.Cure`) ends the hold and puts that lock back (`ActionLockGate.EndHold`), keeping one running past it.
+  A status effect's description is `StatusEffectTypeFacts.DescriptionOf`; a modifier's is `DescribeModifier`, worded by
+  whether the magnitude raises or lowers what it changes; an immunity's is `DescribeImmunity`.
+- **One tooltip.** `HeldEffectTooltip` builds every held effect's tooltip: its Health window row without the duration as
+  the title ("3 ☠ Poison", "+2 🗡 Damage", "🔥 Fire Immunity", "Potion Cooldown"), then the description, the time left,
+  an empty line, and the sources as rows. The row and the title come from the same `EffectFormatting` call. Item Details
+  grant lines carry the same title and description, with no time or source. Every tooltip has a white exterior glow
+  (`WindowPalette.TooltipGlow`); buttons keep their plain tooltips.
+- **The HUD** (`PlayerStatusEffectsContent`) is always two rows tall: buffs on top, debuffs below, and the debuffs on
+  top while no buff is held. Within a row the order is status effects, modifiers, then immunities or the potion
+  cooldown, each in the Health window's `ColumnOrder` (permanent before temporary, then alphabetical -- never by time
+  left, so nothing shuffles as it runs down). Modifiers share an icon by target, operation, condition and polarity
+  from any source (`HudHeldEffect.IsGroupOf`); several in one icon get `HeldEffectTooltip.ModifierGroup`, a row per source with its own
+  amount and time left. Stacks above one and the cooldown's seconds are a corner badge. A row past its width ends in a
+  "+N" tile whose tooltip lists the rest. The rows are regrouped only when a signature of what is held changes; badges
+  refresh in place. One hit-test covers both rows -- the tooltip path already takes a title and rows, so no element per
+  icon. Icons are 24 px, each drawn from its sprite where the manifest has one (`HeldEffectIcon.SpriteName`, as floating
+  text does), else its glyph; badge text is a `KeyedCache` per icon slot.
+- **Status effect damage.** A status effect deals its own damage type (`StatusEffectTypeFacts.DamageTypeOf`: Burning
+  Fire, Poison Toxic -- the type was renamed from Poison so the two read apart), read by the tick systems. Resistances
+  reduce a tick once, through the same IncomingDamage path as any hit, and never below
+  `HealthDamage.MinimumStatusEffectTickDamage` (1, the tick's total); only an immunity stops it. A damage-taken modifier
+  that reaches a status effect's type says so: "Takes less fire damage, including status effects (min 1)."
+
 ## Pause modality
 
 `UiLayerStack`'s "menu mode" already implements the generalized modal concept TODO.md's old "Pause
@@ -3410,7 +3460,7 @@ may carry several, and everything that reacts to a type reacts to that type's sh
   `DamagePortions.ProblemWith` is the one rule for a portion list (none, untyped, a type twice): the codec
   fails the record at `"p"`, and `DirectDamage` refuses the same lists in code.
 - **Types are a tag domain** (`GameTagDomains.DamageType`): `Damage.Physical` (with `.Slashing`, `.Piercing`,
-  `.Blunt`), `Damage.Magic`, `Damage.Lightning`, `Damage.Energy` (raw, rare), `Damage.Fire`, `Damage.Poison`,
+  `.Blunt`), `Damage.Magic`, `Damage.Lightning`, `Damage.Energy` (raw, rare), `Damage.Fire`, `Damage.Toxic` (what Poison deals, as Burning deals `Damage.Fire`),
   `Damage.Blast`. Bare `Damage` is never a type and nothing may carry it; physical is never a fallback. A mod
   declares `Damage.Void` under the `Damage` root and adds it to the domain. A definition's tags include its
   portions' types (`IEffectEntry.ImpliedTags`), so tag rules and browser filters still see "a Fire attack".
@@ -3433,7 +3483,7 @@ may carry several, and everything that reacts to a type reacts to that type's sh
   once, matching a condition that isn't a damage type once for every portion; up to 16 portions use the stack.
 - **Immunities are named content**, never inferred: an `ImmunityDefinition` (Guid, name, description,
   `DamageTypes` parent-aware, `StatusEffects`) in `Immunities.jsonl`, `ImmunityCatalog` with session-local ids,
-  fixed for the session like an aura. Fire stops fire damage and Burning, Poison poison damage and Poison,
+  fixed for the session like an aura. Fire stops fire damage and Burning, Toxic toxic damage and Poison,
   Electrical lightning damage and Paralysis, Physical all physical damage, Energy energy damage. They replaced
   status-effect immunity: `ImmunityComponent` (Multi pool: a held instance per toggle key, else one per immunity and
   source, numbered by `Instance` so each is a timer of its own, a second grant from the same source extending it), `Immunities` (`IsImmuneToStatus`, the damage check in `DamageImmunities`),

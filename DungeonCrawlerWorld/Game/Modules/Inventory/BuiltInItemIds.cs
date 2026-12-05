@@ -22,4 +22,5 @@ public static class BuiltInItemIds
     public static readonly Guid DraughtOfVenom = new("f1a4c7e2-3b9d-4e6f-8a2c-000000000043");
     public static readonly Guid DraughtOfRadiance = new("f1a4c7e2-3b9d-4e6f-8a2c-000000000044");
     public static readonly Guid DraughtOfDampening = new("f1a4c7e2-3b9d-4e6f-8a2c-000000000045");
+    public static readonly Guid DraughtOfStillness = new("f1a4c7e2-3b9d-4e6f-8a2c-000000000046");
 }

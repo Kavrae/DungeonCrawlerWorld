@@ -49,7 +49,7 @@ public sealed class BurningApplier(ComponentManager componentManager, BlueprintR
             : BurningEffects.ApplyStacks(componentManager, entityId, count, source, now, eventBus, playerQuery, announcesRefusal, immunityAlreadyChecked);
 
     /// <summary>Puts out every burn on entityId: the entity-scoped one and every body part's.</summary>
-    public bool RemoveAllStacks(int entityId)
+    public bool RemoveAllStacks(int entityId, long now)
     {
         var removedFromEntity = _entityTimers.Remove(entityId);
         var removedFromBodyParts = _bodyPartTimers.Remove(entityId);

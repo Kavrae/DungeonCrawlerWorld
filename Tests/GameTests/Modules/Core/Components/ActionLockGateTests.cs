@@ -77,4 +77,115 @@ public sealed class ActionLockGateTests
         Assert.AreEqual(0, ActionLockGate.FramesRemaining(actionLock, now: 100));
         Assert.AreEqual(0, ActionLockGate.FramesRemaining(actionLock, now: 500), "Never negative.");
     }
+
+    [TestMethod]
+    public void HoldInPlace_LocksForItsDuration_AndReleaseFreesNothingUntilItEnds()
+    {
+        var pool = PoolLockedUntil(0);
+
+        ActionLockGate.HoldInPlace(pool, 0, now: 10, framesToHold: 300);
+        ActionLockGate.Release(pool, 0, now: 20);
+
+        Assert.IsTrue(ActionLockGate.IsHeldInPlace(pool, 0, now: 20));
+        Assert.IsTrue(ActionLockGate.IsBlocked(pool, 0, now: 309), "A release while held leaves the hold's lock.");
+        Assert.IsFalse(ActionLockGate.IsBlocked(pool, 0, now: 310));
+        Assert.IsFalse(ActionLockGate.IsHeldInPlace(pool, 0, now: 310));
+    }
+
+    [TestMethod]
+    public void Lock_WhileHeld_NeverEndsSoonerThanTheHold_ButMayEndLater()
+    {
+        var pool = PoolLockedUntil(0);
+        ActionLockGate.HoldInPlace(pool, 0, now: 0, framesToHold: 100);
+
+        ActionLockGate.Lock(pool, 0, now: 10, framesToWait: 30);
+        Assert.AreEqual(100u, pool.GetReadonly(0).UnlockedAtFrame);
+
+        ActionLockGate.Lock(pool, 0, now: 10, framesToWait: 200);
+        Assert.AreEqual(210u, pool.GetReadonly(0).UnlockedAtFrame);
+    }
+
+    [TestMethod]
+    public void HoldInPlace_Again_ExtendsTheHold_NeverShortensIt()
+    {
+        var pool = PoolLockedUntil(0);
+        ActionLockGate.HoldInPlace(pool, 0, now: 0, framesToHold: 300);
+
+        ActionLockGate.HoldInPlace(pool, 0, now: 100, framesToHold: 100);
+        Assert.AreEqual(300u, pool.GetReadonly(0).HeldInPlaceUntilFrame);
+
+        ActionLockGate.HoldInPlace(pool, 0, now: 250, framesToHold: 300);
+        Assert.AreEqual(550u, pool.GetReadonly(0).HeldInPlaceUntilFrame);
+        Assert.AreEqual(550u, pool.GetReadonly(0).UnlockedAtFrame);
+    }
+
+    [TestMethod]
+    public void HoldInPlace_KeepsALockAlreadyRunningPastItsEnd()
+    {
+        var pool = PoolLockedUntil(600, totalFrames: 600);
+
+        ActionLockGate.HoldInPlace(pool, 0, now: 100, framesToHold: 300);
+
+        Assert.AreEqual(400u, pool.GetReadonly(0).HeldInPlaceUntilFrame);
+        Assert.AreEqual(600u, pool.GetReadonly(0).UnlockedAtFrame);
+        Assert.AreEqual((ushort)600, pool.GetReadonly(0).CurrentLockTotalFrames);
+    }
+
+    [TestMethod]
+    public void HoldInPlace_WithNoActionLock_HoldsNothing()
+    {
+        Assert.IsFalse(ActionLockGate.HoldInPlace(CreatePool(), 0, now: 0, framesToHold: 300));
+    }
+
+    [TestMethod]
+    public void EndHold_FreesTheLockTheHoldSet_AtOnce()
+    {
+        var pool = PoolLockedUntil(0);
+        ActionLockGate.HoldInPlace(pool, 0, now: 0, framesToHold: 300);
+
+        ActionLockGate.EndHold(pool, 0, now: 50);
+
+        Assert.IsFalse(ActionLockGate.IsHeldInPlace(pool, 0, now: 50));
+        Assert.IsFalse(ActionLockGate.IsBlocked(pool, 0, now: 50));
+    }
+
+    [TestMethod]
+    public void EndHold_PutsBackTheLockRunningWhenTheHoldBegan()
+    {
+        var pool = PoolLockedUntil(200);
+        ActionLockGate.HoldInPlace(pool, 0, now: 100, framesToHold: 300);
+
+        ActionLockGate.EndHold(pool, 0, now: 150);
+
+        Assert.AreEqual(200u, pool.GetReadonly(0).UnlockedAtFrame, "A Stagger's lock under the hold still runs once it is cured.");
+    }
+
+    [TestMethod]
+    public void EndHold_PutsBackTheLastLockGivenDuringTheHold_AReleaseIncluded()
+    {
+        var pool = PoolLockedUntil(200);
+        ActionLockGate.HoldInPlace(pool, 0, now: 100, framesToHold: 300);
+        ActionLockGate.Lock(pool, 0, now: 110, framesToWait: 50);
+        Assert.AreEqual(400u, pool.GetReadonly(0).UnlockedAtFrame);
+        ActionLockGate.EndHold(pool, 0, now: 120);
+        Assert.AreEqual(160u, pool.GetReadonly(0).UnlockedAtFrame);
+
+        ActionLockGate.HoldInPlace(pool, 0, now: 130, framesToHold: 300);
+        ActionLockGate.Release(pool, 0, now: 140);
+        ActionLockGate.EndHold(pool, 0, now: 150);
+        Assert.IsFalse(ActionLockGate.IsBlocked(pool, 0, now: 150));
+    }
+
+    [TestMethod]
+    public void EndHold_KeepsALockRunningPastTheHold()
+    {
+        var pool = PoolLockedUntil(0);
+        ActionLockGate.HoldInPlace(pool, 0, now: 0, framesToHold: 300);
+        ActionLockGate.Lock(pool, 0, now: 10, framesToWait: 500);
+
+        ActionLockGate.EndHold(pool, 0, now: 50);
+
+        Assert.IsFalse(ActionLockGate.IsHeldInPlace(pool, 0, now: 50));
+        Assert.AreEqual(510u, pool.GetReadonly(0).UnlockedAtFrame);
+    }
 }

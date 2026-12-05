@@ -37,5 +37,6 @@ public interface IStatusEffectApplier
     StatusEffectStacksApplied ApplyStacks(int entityId, int count, ActionSource source, long now, bool announcesRefusal = true, byte? bodyPartId = null, bool immunityAlreadyChecked = false, ushort? durationTicks = null);
 
     /// <summary>Removes every stack of EffectType from entityId, ending the effect wherever it is held -- on the entity as a whole and on every body part. Returns whether there was anything to remove.</summary>
-    bool RemoveAllStacks(int entityId);
+    /// <param name="now">The simulation frame it is removed on: what else ends with it (Paralysis's hold) ends then.</param>
+    bool RemoveAllStacks(int entityId, long now);
 }

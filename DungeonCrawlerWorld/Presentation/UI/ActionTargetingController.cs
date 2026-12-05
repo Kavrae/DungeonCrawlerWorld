@@ -378,11 +378,14 @@ public sealed class ActionTargetingController(
     /// side of the player's footprint (DodgeFootprint.SideTile), instead of moving normally -- adds the key to claimedKeys so PlayerMovementController.
     /// HandleInput skips it this frame (see that class's own doc comment on the claimed-keys
     /// mechanism). Called by MapWindow.OnHotkeysAction before PlayerMovementController.HandleInput,
-    /// every frame, whether or not Dodge is actually armed -- a no-op the rest of the time.
+    /// every frame, whether or not Dodge is actually armed -- a no-op the rest of the time, and while the player is held in
+    /// place (Paralysis: ActionStateView.IsHeldInPlace), when a dodge can't step and only its own footprint is offered.
     /// </summary>
     public void TryClaimDodgeDirectionalKey(KeyboardState keyboardState, KeyboardState previousKeyboardState, HashSet<Keys> claimedKeys)
     {
-        if (!mapViewState.ArmedActionIsDodge || !transformView.TryGetTransform(world.PlayerEntityId, out var transform))
+        if (!mapViewState.ArmedActionIsDodge
+            || actionStateView.IsHeldInPlace(world.PlayerEntityId, simulationClock.CurrentFrame)
+            || !transformView.TryGetTransform(world.PlayerEntityId, out var transform))
         {
             return;
         }
@@ -852,7 +855,8 @@ public sealed class ActionTargetingController(
     /// again only when something the tiles depend on changed (ReachableAreaKey): the caster's position or size, the
     /// effective targeting (a range modifier or scroll scaling that starts or ends mid-arm), or the walls and map edge.
     /// An armed Dodge offers only the player's footprint and the tiles around it whose step the player could take
-    /// (DodgeFootprint.StepDirection, PlayerCommands.CanStepToward), and resolves every call: who stands where isn't in
+    /// (DodgeFootprint.StepDirection, PlayerCommands.CanStepToward -- none while the player is held in place, so a
+    /// paralysed player dodges where it stands), and resolves every call: who stands where isn't in
     /// the key, and its area is only the footprint's ring.
     /// </remarks>
     private void RefreshTargetableTiles(TargetingSpec targeting, Vector3Int currentPosition, Vector2Byte currentSize)

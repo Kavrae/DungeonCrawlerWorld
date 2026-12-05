@@ -1,6 +1,6 @@
 {"fmt":1,"table":"Immunities","ver":{"CoreModule":3}}
 {"id":"xKH22S6LOk-cHQAAAAAEAQ","n":"Physical","d":"Takes no physical damage: slashing, piercing or blunt.","dt":["Damage.Physical"]}
 {"id":"xKH22S6LOk-cHQAAAAAEAg","n":"Fire","d":"Takes no [color=Fire]fire[/color] damage and never burns.","dt":["Damage.Fire"],"se":["Burning"]}
-{"id":"xKH22S6LOk-cHQAAAAAEAw","n":"Poison","d":"Takes no [color=Poison]poison[/color] damage and is never poisoned.","dt":["Damage.Poison"],"se":["Poison"]}
+{"id":"xKH22S6LOk-cHQAAAAAEAw","n":"Toxic","d":"Takes no [color=Toxic]toxic[/color] damage and is never poisoned.","dt":["Damage.Toxic"],"se":["Poison"]}
 {"id":"xKH22S6LOk-cHQAAAAAEBA","n":"Electrical","d":"Takes no [color=Lightning]lightning[/color] damage and is never paralysed.","dt":["Damage.Lightning"],"se":["Paralysis"]}
 {"id":"xKH22S6LOk-cHQAAAAAEBQ","n":"Energy","d":"Takes no [color=Energy]energy[/color] damage.","dt":["Damage.Energy"]}

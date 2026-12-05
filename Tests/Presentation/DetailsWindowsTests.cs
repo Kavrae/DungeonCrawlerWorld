@@ -200,10 +200,12 @@ public sealed class DetailsWindowsTests
         var timing = DescendantTextWindows(window).Single(static line => line.OriginalText.StartsWith("Timing:"));
         Assert.AreEqual($"Timing: {TimingText.Word(wand.Activator!.Timing.Category)}", timing.OriginalText);
         Assert.AreEqual(TimingText.Tooltip(wand.Activator.Timing.Category), timing.TooltipText);
+        Assert.AreEqual(timing.OriginalText, timing.TooltipTitle?.Text);
         Assert.IsFalse(TextsInOrder(window).Any(static text => text.StartsWith("Shape:") || text.StartsWith("Range:") || text.StartsWith("Area Size:")));
 
         var schematic = Descendants(window).OfType<global::Presentation.UI.Targeting.TargetSchematicElement>().Single();
-        var range = DescendantTextWindows(window).Single(static line => line.TooltipText?.Text.StartsWith("Range:") == true);
+        var rangeTitle = $"{TargetPathText.Word(wand.Activator.Targeting)} {wand.Activator.Targeting.MaximumRange}";
+        var range = DescendantTextWindows(window).Single(line => line.TooltipTitle?.Text == rangeTitle);
         Assert.AreEqual(wand.Activator.Targeting.MaximumRange.ToString(), range.OriginalText);
         Assert.AreSame(schematic.ParentElement, range.ParentElement, "The range label sits in the schematic's row.");
     }

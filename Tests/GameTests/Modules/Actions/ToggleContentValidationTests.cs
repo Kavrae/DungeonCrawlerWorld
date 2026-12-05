@@ -62,7 +62,7 @@ public sealed class ToggleContentValidationTests
     [TestMethod]
     public void ToggleHoldingAPermanentImmunity_Builds()
     {
-        BuildsWith(ToggleItem("Ward Charm", [new Effect([new ImmunityGrant(BuiltInImmunityIds.Poison)])]));
+        BuildsWith(ToggleItem("Ward Charm", [new Effect([new ImmunityGrant(BuiltInImmunityIds.Toxic)])]));
     }
 
     [TestMethod]

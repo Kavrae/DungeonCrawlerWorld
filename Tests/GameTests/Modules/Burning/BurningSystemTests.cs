@@ -125,6 +125,23 @@ public sealed class BurningSystemTests
     }
 
     [TestMethod]
+    public void AFireResistanceReducingATickBelowOne_StillDealsOne()
+    {
+        var timers = CreateTimerPool();
+        var health = CreateHealthPool();
+        health.Add(0, new SimpleHealthComponent(currentHealth: 100, baseMaximumHealth: 100));
+        timers.Add(0, new BurningTimerComponent(nextTickFrame: 1, stackCount: 2, ActionSource.Admin));
+        var statModifiers = new MultiComponentPool<StatModifierComponent>(entityCapacity: 10, initialCapacity: 4);
+        statModifiers.Add(0, new StatModifierComponent(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff,
+            canModify: false, magnitude: -1f, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin, GameTags.DamageFire));
+        var system = CreateSystem(timers, health, statModifiers: statModifiers);
+
+        system.Update(Frame(1), 0);
+
+        Assert.AreEqual(99, health.GetReadonly(0).CurrentHealth, "A full resistance still leaves the tick its 1 damage: only an immunity stops it.");
+    }
+
+    [TestMethod]
     public void UnconditionalIncomingDamageDebuff_StillReducesBurningDamage()
     {
         var timers = CreateTimerPool();

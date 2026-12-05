@@ -54,7 +54,7 @@ public static class Ghost
         Appearance = Appearance,
         Race = new RaceFacet(),
         NonBlocking = NonBlockingKind.Phasing,
-        Immunities = [BuiltInImmunityIds.Physical, BuiltInImmunityIds.Fire, BuiltInImmunityIds.Poison],
+        Immunities = [BuiltInImmunityIds.Physical, BuiltInImmunityIds.Fire, BuiltInImmunityIds.Toxic],
         Actions = ActionGrants,
         Behaviors = StandardBehaviors.Grants,
         Layer = MapLayer.UnderGround

@@ -30,7 +30,7 @@ public static class Shop
     public static readonly BlueprintDefinition Definition = new(Id, Name)
     {
         Build = Build,
-        Immunities = [BuiltInImmunityIds.Poison, BuiltInImmunityIds.Electrical],
+        Immunities = [BuiltInImmunityIds.Toxic, BuiltInImmunityIds.Electrical],
         Appearance = new() { Name = Name, Description = Description, Glyph = "S", GlyphColor = Color.DarkBlue, SpriteName = "shop-stand" },
         Size = new Vector2Byte(2, 2)
     };

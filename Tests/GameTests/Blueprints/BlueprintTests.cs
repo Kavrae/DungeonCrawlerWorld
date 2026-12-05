@@ -70,7 +70,7 @@ public sealed class BlueprintTests
         {
             immuneTo.Add(TestImmunities.Catalog.Get(immunities.GetReadonlyByDenseIndex(denseIndex).ImmunityId).Id);
         }
-        CollectionAssert.AreEquivalent(new[] { BuiltInImmunityIds.Poison, BuiltInImmunityIds.Electrical }, immuneTo);
+        CollectionAssert.AreEquivalent(new[] { BuiltInImmunityIds.Toxic, BuiltInImmunityIds.Electrical }, immuneTo);
 
         var stacks = new List<InventoryItemStackComponent>();
         InventoryQueries.CopyStacksForEntity(ecsContext.ComponentManager.GetMultiPool<InventoryItemStackComponent>(), entityId, stacks);
@@ -132,7 +132,7 @@ public sealed class BlueprintTests
         {
             immuneTo.Add(TestImmunities.Catalog.Get(immunities.GetReadonlyByDenseIndex(denseIndex).ImmunityId).Id);
         }
-        CollectionAssert.AreEquivalent(new[] { BuiltInImmunityIds.Poison, BuiltInImmunityIds.Electrical }, immuneTo);
+        CollectionAssert.AreEquivalent(new[] { BuiltInImmunityIds.Toxic, BuiltInImmunityIds.Electrical }, immuneTo);
     }
 
     [TestMethod]
@@ -354,11 +354,12 @@ public sealed class BlueprintTests
         // ActionActivator plan's concrete test content. Plus a batch of 10 Wands of Fireball and
         // one TEMPORARY divergent Adjacent-targeting test wand -- two separate stacks sharing
         // BuiltInItemIds.WandOfFireball, since the divergent one carries its own Override -- see the per-slot
-        // item divergence work. Plus the TEMPORARY test tomes: one of Fireball, two of a composed spell, and five Draughts of Dampening.
+        // item divergence work. Plus the TEMPORARY test tomes: one of Fireball, two of a composed spell, five Draughts of Dampening and five Draughts of Stillness (Paralysis).
         var stacks = new List<InventoryItemStackComponent>();
         InventoryQueries.CopyStacksForEntity(ecsContext.ComponentManager.GetMultiPool<InventoryItemStackComponent>(), entityId, stacks);
-        Assert.HasCount(20, stacks);
+        Assert.HasCount(21, stacks);
         Assert.AreEqual(5, stacks.Single(stack => stack.ItemDefinitionId == BuiltInItemIds.DraughtOfDampening).Quantity);
+        Assert.AreEqual(5, stacks.Single(stack => stack.ItemDefinitionId == BuiltInItemIds.DraughtOfStillness).Quantity);
 
         var healthPotionStack = stacks.Single(stack => stack.ItemDefinitionId == BuiltInItemIds.HealthPotion);
         Assert.AreEqual(5, healthPotionStack.Quantity);

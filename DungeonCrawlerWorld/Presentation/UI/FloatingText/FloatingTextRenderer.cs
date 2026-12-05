@@ -17,7 +17,7 @@ namespace Presentation.UI.FloatingText;
 /// above the entity's footprint; falling text has its top edge there, so it starts just below. The row is an optional status effect icon (stacks added, Immune), an optional yellow "!" (a critical hit),
 /// then the label. Heals read "+N", stacks "+N", damage a plain "N". A critical hit's row starts CritPopScale times its
 /// size and shrinks back over CritPopFrames. A status effect's icon is its "StatusEffect-&lt;Type&gt;" sprite when the
-/// manifest has one, otherwise its registered glyph in the effect's color. Amount strings are cached up to
+/// manifest has one, otherwise its glyph (HeldEffectIcons) in the effect's color. Amount strings are cached up to
 /// MaxCachedAmount so drawing a text allocates nothing. Texts are published for the whole Local tier, far wider than the
 /// viewport, so a text more than ViewportMarginTiles outside the visible tiles is skipped before any measuring. Borough zoom draws nothing: its tiles are too small for the text
 /// to belong to anything.
@@ -26,7 +26,6 @@ public sealed class FloatingTextRenderer(
     FloatingTextController controller,
     MapCamera camera,
     FontService fontService,
-    StatusEffectDisplayRegistry statusEffectDisplays,
     SpriteSheetService spriteSheetService)
 {
     private const int MaxCachedAmount = 9999;
@@ -39,7 +38,6 @@ public sealed class FloatingTextRenderer(
     private readonly FloatingTextController _controller = controller;
     private readonly MapCamera _camera = camera;
     private readonly FontService _fontService = fontService;
-    private readonly StatusEffectDisplayRegistry _statusEffectDisplays = statusEffectDisplays;
     private readonly SpriteSheetService _spriteSheetService = spriteSheetService;
 
     private readonly string?[] _amountTexts = new string?[MaxCachedAmount + 1];
@@ -120,7 +118,7 @@ public sealed class FloatingTextRenderer(
 
     private void DrawStatusEffectIcon(SpriteEffectBatch spriteBatch, SpriteFontBase font, StatusEffectType effectType, Vector2 topLeft, float size, float alpha)
     {
-        var glyph = _statusEffectDisplays.TryGet(effectType, out var display) ? display.Glyph : "?";
+        var glyph = HeldEffectIcons.StatusEffect(effectType).Glyph;
         SpriteOrGlyphRenderer.Draw(spriteBatch, _spriteSheetService, GetStatusEffectSprite(effectType), _fontService.GetTextMeasurer(font), glyph, FloatingTextPalette.GetStatusEffectColor(effectType), topLeft, new Vector2(size, size), SpriteFit.Contain, Color.White, alpha, outline: true);
     }
 
@@ -128,7 +126,7 @@ public sealed class FloatingTextRenderer(
     {
         if (!_statusEffectSprites.TryGetValue(effectType, out var sprite))
         {
-            sprite = _spriteSheetService.Sprites.TryGetFirst($"StatusEffect-{effectType}", out var found) ? found : null;
+            sprite = _spriteSheetService.Sprites.TryGetFirst(HeldEffectIcons.StatusEffectSpriteNameOf(effectType), out var found) ? found : null;
             _statusEffectSprites[effectType] = sprite;
         }
 

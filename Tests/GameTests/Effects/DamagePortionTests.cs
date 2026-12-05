@@ -191,7 +191,7 @@ public sealed class DamagePortionTests
         var session = BuildSessionWithAnUnmodifiedComplexTarget();
         var before = session.PartHealthOf(session.ComplexTargetId);
 
-        Hit(Portion(GameTags.DamageFire, 2), Portion(GameTags.DamagePoison, 1)).Apply(session.SourcelessContext(session.ComplexTargetId));
+        Hit(Portion(GameTags.DamageFire, 2), Portion(GameTags.DamageToxic, 1)).Apply(session.SourcelessContext(session.ComplexTargetId));
 
         var after = session.PartHealthOf(session.ComplexTargetId);
         var changed = Enumerable.Range(0, before.Length).Where(partId => before[partId] != after[partId]).ToArray();

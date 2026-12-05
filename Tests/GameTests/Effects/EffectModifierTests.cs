@@ -290,7 +290,7 @@ public sealed class EffectModifierTests
         [
             new DirectDamage(GameTags.DamagePhysical, 1, 1), new DirectHeal(0.1f), new DirectManaRestore(0.1f), new ManaDrain(1), new HealthDrain(1),
             new StatusEffectGrant(StatusEffectType.Poison), new ChainedEffect(0.5f, []), new AuraSourceGrant(Glow, 8, 3),
-            new ImmunityGrant(BuiltInImmunityIds.Poison, DurationFrames: 60),
+            new ImmunityGrant(BuiltInImmunityIds.Toxic, DurationFrames: 60),
             new StatModifierGrant(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, CanModify: true, -0.1f, DurationFrames: 60),
         ];
 
@@ -300,6 +300,6 @@ public sealed class EffectModifierTests
         }
 
         Assert.IsEmpty(((IEffectEntry)new StatusEffectRemoval(StatusEffectType.Poison)).AmountModifiers);
-        Assert.IsEmpty(new ImmunityGrant(BuiltInImmunityIds.Poison).AmountModifiers, "A permanent immunity has no duration to scale.");
+        Assert.IsEmpty(new ImmunityGrant(BuiltInImmunityIds.Toxic).AmountModifiers, "A permanent immunity has no duration to scale.");
     }
 }

@@ -42,8 +42,8 @@ public sealed class ImmunityContentTests
     {
         Assert.IsTrue(Immunity(BuiltInImmunityIds.Fire).StopsDamage(GameTags.DamageFire));
         Assert.IsTrue(Immunity(BuiltInImmunityIds.Fire).StopsStatus(StatusEffectType.Burning));
-        Assert.IsTrue(Immunity(BuiltInImmunityIds.Poison).StopsDamage(GameTags.DamagePoison));
-        Assert.IsTrue(Immunity(BuiltInImmunityIds.Poison).StopsStatus(StatusEffectType.Poison));
+        Assert.IsTrue(Immunity(BuiltInImmunityIds.Toxic).StopsDamage(GameTags.DamageToxic));
+        Assert.IsTrue(Immunity(BuiltInImmunityIds.Toxic).StopsStatus(StatusEffectType.Poison));
         Assert.IsTrue(Immunity(BuiltInImmunityIds.Physical).StopsDamage(GameTags.DamagePhysicalSlashing));
         Assert.IsFalse(Immunity(BuiltInImmunityIds.Physical).StopsStatus(StatusEffectType.Burning));
         Assert.IsTrue(Immunity(BuiltInImmunityIds.Electrical).StopsStatus(StatusEffectType.Paralysis));
@@ -81,9 +81,9 @@ public sealed class ImmunityContentTests
     [TestMethod]
     public void TheHoldingBlueprints_DeclareTheirImmunities()
     {
-        CollectionAssert.AreEquivalent(new[] { BuiltInImmunityIds.Physical, BuiltInImmunityIds.Fire, BuiltInImmunityIds.Poison }, Ghost.Definition.Immunities.ToArray());
-        CollectionAssert.AreEquivalent(new[] { BuiltInImmunityIds.Fire, BuiltInImmunityIds.Poison, BuiltInImmunityIds.Electrical }, HealingShrine.Definition.Immunities.ToArray());
-        CollectionAssert.AreEquivalent(new[] { BuiltInImmunityIds.Poison, BuiltInImmunityIds.Electrical }, Shop.Definition.Immunities.ToArray());
+        CollectionAssert.AreEquivalent(new[] { BuiltInImmunityIds.Physical, BuiltInImmunityIds.Fire, BuiltInImmunityIds.Toxic }, Ghost.Definition.Immunities.ToArray());
+        CollectionAssert.AreEquivalent(new[] { BuiltInImmunityIds.Fire, BuiltInImmunityIds.Toxic, BuiltInImmunityIds.Electrical }, HealingShrine.Definition.Immunities.ToArray());
+        CollectionAssert.AreEquivalent(new[] { BuiltInImmunityIds.Toxic, BuiltInImmunityIds.Electrical }, Shop.Definition.Immunities.ToArray());
     }
 
     [TestMethod]
@@ -268,7 +268,7 @@ public sealed class ImmunityContentTests
         immunities.Add(0, TestImmunities.Component(BuiltInImmunityIds.Fire, expiresAtFrame: 100));
         immunities.Add(0, TestImmunities.Permanent(BuiltInImmunityIds.Fire));
         immunities.Add(0, TestImmunities.Component(BuiltInImmunityIds.Fire, expiresAtFrame: 200));
-        immunities.Add(0, TestImmunities.Component(BuiltInImmunityIds.Poison, expiresAtFrame: 50));
+        immunities.Add(0, TestImmunities.Component(BuiltInImmunityIds.Toxic, expiresAtFrame: 50));
         var view = new Game.Views.HealthView(componentManager, EntityBodyParts.For(componentManager, BlueprintTestContext.Definitions), TestImmunities.Catalog);
         var shown = new List<Game.Views.ActiveImmunity>();
 
@@ -276,7 +276,7 @@ public sealed class ImmunityContentTests
 
         Assert.HasCount(2, shown);
         Assert.AreEqual(FrameDeadline.Never, shown.Single(immunity => immunity.Immunity.Id == BuiltInImmunityIds.Fire).ExpiresAtFrame);
-        Assert.AreEqual(50u, shown.Single(immunity => immunity.Immunity.Id == BuiltInImmunityIds.Poison).ExpiresAtFrame);
+        Assert.AreEqual(50u, shown.Single(immunity => immunity.Immunity.Id == BuiltInImmunityIds.Toxic).ExpiresAtFrame);
     }
 
     [TestMethod]
@@ -285,7 +285,7 @@ public sealed class ImmunityContentTests
         var componentManager = Components();
         var immunities = componentManager.GetMultiPool<ImmunityComponent>();
         immunities.Add(0, TestImmunities.Component(BuiltInImmunityIds.Fire, expiresAtFrame: 100));
-        immunities.Add(0, TestImmunities.Component(BuiltInImmunityIds.Poison, expiresAtFrame: 500));
+        immunities.Add(0, TestImmunities.Component(BuiltInImmunityIds.Toxic, expiresAtFrame: 500));
         immunities.Add(0, TestImmunities.Permanent(BuiltInImmunityIds.Fire));
         immunities.Add(0, TestImmunities.Component(BuiltInImmunityIds.Fire, expiresAtFrame: 200));
         var view = new Game.Views.HealthView(componentManager, EntityBodyParts.For(componentManager, BlueprintTestContext.Definitions), TestImmunities.Catalog);

@@ -33,7 +33,8 @@ public static class GameFontChrome
     public static float ActionLockGlyphFontFraction = 0.75f;
 
     public static float PlayerStatusGlyphFontFraction = 0.75f;
-    public static float PlayerStatusCountdownFontFraction = 0.6f;
+    public static float PlayerStatusBadgeFontFraction = 0.55f;
+    public static float PlayerStatusMarkFontFraction = 0.45f;
 
     public static float DragGhostGlyphFontFraction = 0.6f;
 

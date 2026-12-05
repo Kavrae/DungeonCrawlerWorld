@@ -133,7 +133,8 @@ public static class ItemComparisonStatExtraction
             return;
         }
 
-        var stat = ExtractEffectStat(entry, new EffectTextContext(names, mode, previews)) with { TooltipText = DescriptionOf(entry, names) };
+        var (title, description) = DescriptionOf(entry, names);
+        var stat = ExtractEffectStat(entry, new EffectTextContext(names, mode, previews)) with { TooltipText = description, TooltipTitle = title };
 
         if (previews?.GetValueOrDefault(entry) is { } amounts)
         {
@@ -164,7 +165,8 @@ public static class ItemComparisonStatExtraction
             var portion = damage.Portions[index];
             var minimum = PortionValue(amounts, EffectAmount.DamageMinimum, portion.MinFlatDamage, index);
             var maximum = PortionValue(amounts, EffectAmount.DamageMaximum, portion.MaxFlatDamage, index);
-            var stat = new ItemComparisonStat(DamageTypeKeyOf(portion.Type), EffectFormatting.FormatDamagePortion(damage, index, context), (minimum.Value + maximum.Value) / 2.0, HigherIsBetter: true);
+            var stat = new ItemComparisonStat(DamageTypeKeyOf(portion.Type), EffectFormatting.FormatDamagePortion(damage, index, context), (minimum.Value + maximum.Value) / 2.0, HigherIsBetter: true,
+                EffectFormatting.DescribeDamageType(portion.Type, context.Names)?.Text, TooltipTitle: HeldEffectTooltip.TitleOfDamageType(portion.Type, context.Names));
             if (amounts is not null)
             {
                 var shown = new List<ShownValue>(3);
@@ -244,11 +246,18 @@ public static class ItemComparisonStatExtraction
         _ => static value => $"{value:0.#}",
     };
 
-    /// <summary>What entry's line says on hover before any breakdown -- the tooltip the same effect carries where something holds it (the Health window): an immunity's description and what it stops.</summary>
-    private static string? DescriptionOf(IEffectEntry entry, EffectTextNames names) =>
-        entry is ImmunityGrant grant && names.Immunities is { } immunities && immunities.TryGet(grant.ImmunityId, out var immunity)
-            ? EffectFormatting.DescribeImmunity(immunity, names).Text
-            : null;
+    /// <summary>What entry's line says on hover before any breakdown -- the title and description the same effect's tooltip carries where something holds it (HeldEffectTooltip): a status effect's or modifier's sentence, an immunity's what it stops; none for any other entry.</summary>
+    private static (FormattedText? Title, string? Description) DescriptionOf(IEffectEntry entry, EffectTextNames names) => entry switch
+    {
+        StatusEffectGrant status => (HeldEffectTooltip.TitleOfStatusEffect(status.Type), EffectFormatting.DescribeStatusEffect(status.Type).Text),
+        StatusEffectRemoval removal => (HeldEffectTooltip.TitleOfStatusEffect(removal.Type), EffectFormatting.DescribeStatusEffect(removal.Type).Text),
+        StatModifierGrant modifier => (
+            HeldEffectTooltip.TitleOfModifier(modifier.Target, modifier.Operation, modifier.Magnitude, modifier.ConditionTag, names),
+            EffectFormatting.DescribeModifier(modifier.Target, modifier.Magnitude, modifier.ConditionTag, names).Text),
+        ImmunityGrant grant when names.Immunities is { } immunities && immunities.TryGet(grant.ImmunityId, out var immunity) =>
+            (HeldEffectTooltip.TitleOfImmunity(immunity), EffectFormatting.DescribeImmunity(immunity, names).Text),
+        _ => default,
+    };
 
     private static ItemComparisonStat ExtractEffectStat(IEffectEntry entry, in EffectTextContext context)
     {
@@ -286,42 +295,46 @@ public static class ItemComparisonStatExtraction
         var stats = new List<ItemComparisonStat>();
         var category = activator.Timing.Category;
 
+        var timingTitle = $"Timing: {TimingText.Word(category)}";
         if (mode == DetailsMode.Advanced)
         {
-            stats.Add(new ItemComparisonStat("activator:timingCategory", $"Timing: {TimingText.Word(category)}", null, HigherIsBetter: true, TimingText.Tooltip(category)));
+            stats.Add(new ItemComparisonStat("activator:timingCategory", timingTitle, null, HigherIsBetter: true, TimingText.Tooltip(category), TooltipTitle: timingTitle));
         }
         else if (category != ActionTimingCategory.Immediate)
         {
-            stats.Add(new ItemComparisonStat("activator:timingCategory", TimingText.Word(category), null, HigherIsBetter: true, TimingText.Tooltip(category)));
+            stats.Add(new ItemComparisonStat("activator:timingCategory", TimingText.Word(category), null, HigherIsBetter: true, TimingText.Tooltip(category), TooltipTitle: timingTitle));
         }
 
         if (activator.Timing.ReleasesActionLock)
         {
-            stats.Add(new ItemComparisonStat("activator:releasesActionLock", TimingText.ReleasesActionLock, null, HigherIsBetter: true));
+            stats.Add(new ItemComparisonStat("activator:releasesActionLock", TimingText.ReleasesActionLock, null, HigherIsBetter: true, TimingText.ReleasesActionLockTooltip, TooltipTitle: TimingText.ReleasesActionLock));
         }
 
         if (activator.Timing.ActionLockFrames is { } actionLockFrames)
         {
+            var windupText = $"Windup: {FormatSeconds(actionLockFrames)}";
+            var actionLockText = $"Action Lock: {FormatSeconds(actionLockFrames)}";
             stats.Add(category == ActionTimingCategory.Delayed
-                ? new ItemComparisonStat("activator:windup", $"Windup: {FormatSeconds(actionLockFrames)}", actionLockFrames, HigherIsBetter: false, Unit: StatUnit.Frames)
-                : new ItemComparisonStat("activator:actionLock", $"Action Lock: {FormatSeconds(actionLockFrames)}", actionLockFrames, HigherIsBetter: false, Unit: StatUnit.Frames));
+                ? new ItemComparisonStat("activator:windup", windupText, actionLockFrames, HigherIsBetter: false, TimingText.WindupTooltip, Unit: StatUnit.Frames, TooltipTitle: windupText)
+                : new ItemComparisonStat("activator:actionLock", actionLockText, actionLockFrames, HigherIsBetter: false, TimingText.ActionLockTooltip, Unit: StatUnit.Frames, TooltipTitle: actionLockText));
         }
 
         if (activator.Timing.CooldownFrames is { } cooldownFrames)
         {
-            stats.Add(CooldownStat(cooldownFrames, FormatSeconds(cooldownFrames), tooltip: null));
+            stats.Add(CooldownStat(cooldownFrames, FormatSeconds(cooldownFrames), TimingText.CooldownTooltip));
         }
         else if (activator.Timing.CooldownMatchesActionLock)
         {
             stats.Add((preview?.ActionLockFrames ?? activator.Timing.ActionLockFrames) is { } lockFrames
                 ? CooldownStat(lockFrames, TimingText.Seconds(lockFrames), CooldownMatchesActionLockTooltip)
-                : new ItemComparisonStat("activator:cooldown", "Cooldown: your action lock", null, HigherIsBetter: false, CooldownMatchesActionLockTooltip, ValueWhenAbsent: 0));
+                : new ItemComparisonStat("activator:cooldown", "Cooldown: your action lock", null, HigherIsBetter: false, CooldownMatchesActionLockTooltip, ValueWhenAbsent: 0, TooltipTitle: "Cooldown: your action lock"));
         }
 
         switch (activator)
         {
             case ScrollActivator scroll:
-                stats.Add(new ItemComparisonStat("activator:casts", $"Casts: {scroll.Spell.Name}", null, HigherIsBetter: true));
+                var castsText = $"Casts: {scroll.Spell.Name}";
+                stats.Add(new ItemComparisonStat("activator:casts", castsText, null, HigherIsBetter: true, $"Reading it casts {scroll.Spell.Name}, without the spell's own costs.", TooltipTitle: castsText));
                 break;
 
         }
@@ -332,7 +345,7 @@ public static class ItemComparisonStatExtraction
     /// <summary>The Resources section's lines: what using it spends that it holds itself -- a wand's charges, later ammunition. Empty for anything that holds none.</summary>
     public static IReadOnlyList<ItemComparisonStat> ExtractResourceStats(IActionActivator activator) => activator switch
     {
-        WandActivator wand => [new ItemComparisonStat("resource:charges", $"Charges: {wand.Charges}/{wand.MaxCharges}", wand.MaxCharges, HigherIsBetter: true)],
+        WandActivator wand => [new ItemComparisonStat("resource:charges", $"Charges: {wand.Charges}/{wand.MaxCharges}", wand.MaxCharges, HigherIsBetter: true, "Each use spends one charge.", TooltipTitle: $"Charges: {wand.Charges}/{wand.MaxCharges}")],
         _ => [],
     };
 
@@ -341,30 +354,32 @@ public static class ItemComparisonStatExtraction
     /// has one. Advanced gives them as the target schematic's labels ("10", "r 3", plus the cone's width, a ring's inner
     /// radius and the callouts); Simple, which draws no schematic, as lines ("Range 10", "Radius 3", "Cone 4").
     /// </summary>
-    /// <param name="mode">Advanced puts a scaled value's change after it. The tooltip is the same in both: it names the value ("Range: 10", "Circle radius: 3"), adds a scaled value's breakdown, and the range's says what its path does (TargetPathText).</param>
+    /// <param name="mode">Advanced puts a scaled value's change after it. The tooltip is the same in both: it is titled by the value ("Lobbed 3", "Splash 2") over what it means, then a scaled value's breakdown; the range's says what its path does (TargetPathText).</param>
     public static IReadOnlyList<ItemComparisonStat> ExtractTargetingStats(IActionActivator activator, ActivatablePreview? preview = null, DetailsMode mode = DetailsMode.Advanced, EffectTextNames? names = null)
     {
         var declared = activator.Targeting;
         var targeting = preview?.Targeting ?? declared;
         var simple = mode == DetailsMode.Simple;
+        var shownNames = names ?? EffectTextNames.None;
         var stats = new List<ItemComparisonStat>(2);
         if (TargetSchematicPlanner.ShowsRange(targeting))
         {
-            var range = TargetingStat(TargetingRangeKey, "Range", simple ? "Range " : string.Empty, declared.MaximumRange, preview?.Range, mode, names ?? EffectTextNames.None);
-            stats.Add(range with { TooltipText = $"{range.TooltipText}\n{TargetPathText.Of(targeting)}" });
+            var pathText = TargetPathText.Of(targeting);
+            stats.Add(TargetingStat(TargetingRangeKey, "Range", simple ? "Range " : string.Empty, TargetPathText.Word(targeting), value => $"{pathText}\nCan be aimed up to {value} tiles away.", declared.MaximumRange, preview?.Range, mode, shownNames));
         }
 
         if (TargetSchematicPlanner.AreaMeasureOf(targeting) is { } measure)
         {
             var splashes = measure == TargetSchematicAreaMeasure.Radius && targeting.TargetModeAffects == TargetModeAffects.MarkedOnly;
-            var (label, prefix, simplePrefix) = measure switch
+            var shape = ShapeWordOf(targeting.Shape);
+            var (label, prefix, simplePrefix, titleWord) = measure switch
             {
-                TargetSchematicAreaMeasure.Radius when splashes => ("Splash radius", "Splash ", "Splash radius "),
-                TargetSchematicAreaMeasure.Radius => ($"{targeting.Shape} radius", "r ", "Radius "),
-                TargetSchematicAreaMeasure.Length => ($"{targeting.Shape} length", string.Empty, $"{targeting.Shape} "),
-                _ => ($"{targeting.Shape} width", string.Empty, $"{targeting.Shape} width "),
+                TargetSchematicAreaMeasure.Radius when splashes => ("Splash radius", "Splash ", "Splash radius ", "Splash"),
+                TargetSchematicAreaMeasure.Radius => ($"{shape} radius", "r ", "Radius ", shape),
+                TargetSchematicAreaMeasure.Length => ($"{shape} length", string.Empty, $"{shape} ", shape),
+                _ => ($"{shape} width", string.Empty, $"{shape} width ", shape),
             };
-            stats.Add(TargetingStat(TargetingAreaSizeKey, label, simple ? simplePrefix : prefix, declared.AreaSize, preview?.AreaSize, mode, names ?? EffectTextNames.None));
+            stats.Add(TargetingStat(TargetingAreaSizeKey, label, simple ? simplePrefix : prefix, titleWord, value => AreaDescriptionOf(targeting, splashes, value), declared.AreaSize, preview?.AreaSize, mode, shownNames));
         }
 
         if (simple)
@@ -374,13 +389,14 @@ public static class ItemComparisonStatExtraction
 
         if (targeting.Shape.HasFlag(TargetShape.Cone))
         {
-            stats.Add(TargetingStat(TargetingKeyOf(TargetSchematicLabel.ConeWidth), "Cone width", string.Empty, declared.AreaSize, preview?.AreaSize, mode, names ?? EffectTextNames.None));
+            stats.Add(TargetingStat(TargetingKeyOf(TargetSchematicLabel.ConeWidth), "Cone width", string.Empty, "Cone Width", static value => $"The cone is {value} tiles wide at its far end.", declared.AreaSize, preview?.AreaSize, mode, shownNames));
         }
 
         if (targeting.Shape.HasFlag(TargetShape.Ring))
         {
             var innerRadius = System.Math.Max(0, (int)(preview?.AreaSize?.Value ?? declared.AreaSize) - 1);
-            stats.Add(new ItemComparisonStat(TargetingKeyOf(TargetSchematicLabel.InnerRadius), $"r {innerRadius}", null, HigherIsBetter: true, $"Ring inner radius: {innerRadius}"));
+            stats.Add(new ItemComparisonStat(TargetingKeyOf(TargetSchematicLabel.InnerRadius), $"r {innerRadius}", null, HigherIsBetter: true,
+                $"The ring leaves everything within {innerRadius} tiles of its centre untouched.", TooltipTitle: $"Ring Inner Radius {innerRadius}"));
         }
 
         foreach (var callout in TargetSchematicPlanner.CalloutsOf(targeting))
@@ -391,39 +407,70 @@ public static class ItemComparisonStatExtraction
         return stats;
     }
 
+    /// <summary>The shape a targeting's area size measures, as its tooltip's title names it: "Circle", "Cone".</summary>
+    private static string ShapeWordOf(TargetShape shape)
+    {
+        foreach (var named in (ReadOnlySpan<TargetShape>)[TargetShape.Circle, TargetShape.Ring, TargetShape.Square, TargetShape.Cross, TargetShape.Line, TargetShape.Cone, TargetShape.Wall])
+        {
+            if (shape.HasFlag(named))
+            {
+                return named.ToString();
+            }
+        }
+
+        return shape.ToString();
+    }
+
+    /// <summary>What a targeting's area size covers: "Affects everything within 2 tiles of where it lands."</summary>
+    private static string AreaDescriptionOf(TargetingSpec targeting, bool splashes, string value)
+    {
+        var atCaster = targeting.Anchor == TargetAnchor.Caster;
+        var centre = atCaster ? "you" : "where it lands";
+        var shape = targeting.Shape;
+        return splashes ? $"Affects everything within {value} tiles of where it lands. In Target mode, only the creature you mark."
+            : shape.HasFlag(TargetShape.Circle) ? $"Affects everything within {value} tiles of {centre}."
+            : shape.HasFlag(TargetShape.Ring) ? $"Affects a band one tile thick, {value} tiles out from {centre}."
+            : shape.HasFlag(TargetShape.Square) ? $"Affects a square reaching {value} tiles out from {centre} on every side."
+            : shape.HasFlag(TargetShape.Cross) ? $"Affects a plus sign around {centre}, its arms {value} tiles long."
+            : shape.HasFlag(TargetShape.Line) ? $"Affects a straight line {value} tiles long, {(atCaster ? "from you toward where you aim" : "onward from where it lands")}."
+            : shape.HasFlag(TargetShape.Cone) ? $"Affects a cone {value} tiles long that widens as it goes, {(atCaster ? "from you toward where you aim" : "onward from where it lands")}."
+            : $"Affects a line {value} tiles long across your aim, centred on {(atCaster ? "the tile beside you" : "where it lands")}.";
+    }
+
     public const string TargetingRangeKey = "targeting:Range";
 
     public const string TargetingAreaSizeKey = "targeting:AreaSize";
 
-    /// <summary>The label an aura's radius dimension shows: "r 4", its tooltip naming the aura.</summary>
+    /// <summary>The label an aura's radius dimension shows: "r 4", its tooltip titled by the aura.</summary>
     public static ItemComparisonStat AuraRadiusStat(TargetSchematicAura aura) =>
-        new(TargetingKeyOf(TargetSchematicLabel.AuraRadius), $"r {aura.Size}", aura.Size, HigherIsBetter: true, $"{aura.Aura.Name} aura radius: {aura.Size}");
+        new(TargetingKeyOf(TargetSchematicLabel.AuraRadius), $"r {aura.Size}", aura.Size, HigherIsBetter: true,
+            $"The {aura.Aura.Name} aura reaches {aura.Size} tiles from where it is held or placed.", TooltipTitle: $"{aura.Aura.Name} Aura {aura.Size}");
 
     /// <summary>The key of the targeting stat a schematic's label slot shows.</summary>
     public static string TargetingKeyOf(TargetSchematicLabel label) => $"targeting:{label}";
 
-    /// <summary>An Advanced callout's text and its tooltip; a callout is never compared.</summary>
+    /// <summary>An Advanced callout's text, its tooltip's title and its tooltip; a callout is never compared.</summary>
     private static ItemComparisonStat CalloutStat(TargetSchematicLabel callout, TargetingSpec targeting)
     {
-        var (text, tooltip) = callout switch
+        var (text, title, tooltip) = callout switch
         {
-            TargetSchematicLabel.MinimumRange => ($"min {targeting.MinimumRange}", $"Minimum range: {targeting.MinimumRange}. It can't be aimed nearer than that."),
+            TargetSchematicLabel.MinimumRange => ($"min {targeting.MinimumRange}", $"Minimum Range {targeting.MinimumRange}", $"It can't be aimed nearer than {targeting.MinimumRange} tiles away."),
             TargetSchematicLabel.HitCount => HitCountText(targeting.ProjectileHitCount),
-            TargetSchematicLabel.PathEnd => ("Set distance", "Unless something stops it, it flies on past the aimed tile to its full range."),
-            TargetSchematicLabel.Walls when targeting.PathWalls == PathWallRule.BouncesOffWalls => ($"bounces ×{targeting.WallBounceCount}", $"It bounces off walls, up to {targeting.WallBounceCount} {(targeting.WallBounceCount == 1 ? "time" : "times")}."),
-            TargetSchematicLabel.Walls => ("through walls", "It goes on through walls."),
-            TargetSchematicLabel.AimSight => ("Required LoS", "Line of Sight to the targeted tile is required."),
-            TargetSchematicLabel.ShapeSight => ("Blocked by walls", "Walls block it from reaching what they hide from where it lands."),
-            _ => ("one target", "In Target mode it affects only the creature you mark."),
+            TargetSchematicLabel.PathEnd => ("Set distance", "Set Distance", "Unless something stops it, it flies on past the aimed tile to its full range."),
+            TargetSchematicLabel.Walls when targeting.PathWalls == PathWallRule.BouncesOffWalls => ($"bounces ×{targeting.WallBounceCount}", $"Bounces ×{targeting.WallBounceCount}", $"It bounces off walls, up to {targeting.WallBounceCount} {(targeting.WallBounceCount == 1 ? "time" : "times")}."),
+            TargetSchematicLabel.Walls => ("through walls", "Through Walls", "It goes on through walls."),
+            TargetSchematicLabel.AimSight => ("Required LoS", "Line of Sight Required", "You must be able to see the tile you aim at."),
+            TargetSchematicLabel.ShapeSight => ("Blocked by walls", "Blocked by Walls", "Walls block it from reaching what they hide from where it lands."),
+            _ => ("one target", "One Target", "In Target mode it affects only the creature you mark."),
         };
-        return new ItemComparisonStat(TargetingKeyOf(callout), text, null, HigherIsBetter: true, tooltip);
+        return new ItemComparisonStat(TargetingKeyOf(callout), text, null, HigherIsBetter: true, tooltip, TooltipTitle: title);
     }
 
-    private static (string Text, string Tooltip) HitCountText(ushort hitCount) => hitCount switch
+    private static (string Text, string Title, string Tooltip) HitCountText(ushort hitCount) => hitCount switch
     {
-        0 => ("hits none", "It passes over every creature on the way."),
-        TargetingSpec.AllEntitiesOnPath => ("hits all", "Hits every target in its path"),
-        _ => ($"hits {hitCount}", $"It hits the creatures on the way, stopping on the {Ordinal(hitCount)}."),
+        0 => ("hits none", "Hits None", "It passes over every creature on the way."),
+        TargetingSpec.AllEntitiesOnPath => ("hits all", "Hits All", "It hits every creature in its path."),
+        _ => ($"hits {hitCount}", $"Hits {hitCount}", $"It hits the creatures on the way, stopping on the {Ordinal(hitCount)}."),
     };
 
     private static string Ordinal(int number) => (number % 100) switch
@@ -438,11 +485,11 @@ public static class ItemComparisonStatExtraction
         },
     };
 
-    /// <summary>prefix and the value as used, named by label in its tooltip with its breakdown when it differs from declared; in Advanced mode, its change after it.</summary>
-    private static ItemComparisonStat TargetingStat(string key, string label, string prefix, int declared, PreviewedValue? asUsed, DetailsMode mode, EffectTextNames names)
+    /// <summary>prefix and the value as used, its tooltip titled "{titleWord} {value}" over what describe says of the value, then its breakdown (named by label) when it differs from declared; in Advanced mode, its change after it.</summary>
+    private static ItemComparisonStat TargetingStat(string key, string label, string prefix, string titleWord, Func<string, string> describe, int declared, PreviewedValue? asUsed, DetailsMode mode, EffectTextNames names)
     {
         var value = asUsed?.Value ?? declared;
-        var stat = new ItemComparisonStat(key, $"{prefix}{value}", value, HigherIsBetter: true, $"{label}: {value}");
+        var stat = new ItemComparisonStat(key, $"{prefix}{value}", value, HigherIsBetter: true, describe($"{value}"), TooltipTitle: $"{titleWord} {value}");
         if (asUsed is null)
         {
             return stat;
@@ -459,11 +506,11 @@ public static class ItemComparisonStatExtraction
     }
 
     /// <summary>The tooltip over a cooldown that is as long as its user's action lock (ActionTiming.CooldownMatchesActionLock): Dodge's.</summary>
-    public const string CooldownMatchesActionLockTooltip = "As long as your action lock";
+    public const string CooldownMatchesActionLockTooltip = "How long after using it before it can be used again: as long as your action lock.";
 
     /// <summary>"Cooldown: 3s": lower is better, and none is best (ValueWhenAbsent 0).</summary>
-    private static ItemComparisonStat CooldownStat(ushort frames, string seconds, string? tooltip) =>
-        new("activator:cooldown", $"Cooldown: {seconds}", frames, HigherIsBetter: false, tooltip, Unit: StatUnit.Frames, ValueWhenAbsent: 0);
+    private static ItemComparisonStat CooldownStat(ushort frames, string seconds, string tooltip) =>
+        new("activator:cooldown", $"Cooldown: {seconds}", frames, HigherIsBetter: false, tooltip, Unit: StatUnit.Frames, ValueWhenAbsent: 0, TooltipTitle: $"Cooldown: {seconds}");
 
     /// <summary>Same Ceiling(frames / GameFrameRate.FramesPerSecond) idiom ActionActivatorFormatting/ModifierDisplayFormatting already use.</summary>
     private static string FormatSeconds(ushort frames) => $"{(int)System.Math.Ceiling(frames / (float)GameFrameRate.FramesPerSecond)}s";

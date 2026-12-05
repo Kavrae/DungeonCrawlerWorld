@@ -11,7 +11,6 @@ using Game.Modules.Health.Components;
 using Game.Modules.StatModifiers.Components;
 using Game.Modules.StatusEffects;
 using Game.Resources;
-using Game.Tags;
 using Game.World;
 using Game.Modules.Death.Components;
 
@@ -89,7 +88,7 @@ public sealed class BurningSystem : ISystem
             return true;
         }
 
-        HealthDamage.Apply(_health, _eventBus, entityId, [new DamagePortionAmount(GameTags.DamageFire, stackCount)], timer.Source, _playerQuery, StatusEffectLabel.Describe(StatusEffectType.Burning), now, _statModifiers, _immunities, _bodyParts, _mathUtility, _deadEntities, _damageLedger, _floatingTextFeed, ResourceLossCategory.StatusEffect, announcesRefusal: false);
+        HealthDamage.Apply(_health, _eventBus, entityId, [new DamagePortionAmount(StatusEffectTypeFacts.DamageTypeOf(StatusEffectType.Burning), stackCount)], timer.Source, _playerQuery, StatusEffectLabel.Describe(StatusEffectType.Burning), now, _statModifiers, _immunities, _bodyParts, _mathUtility, _deadEntities, _damageLedger, _floatingTextFeed, ResourceLossCategory.StatusEffect, announcesRefusal: false, minimumDamage: HealthDamage.MinimumStatusEffectTickDamage);
 
         var remainingStacks = (byte)(stackCount - 1);
         if (remainingStacks == 0)

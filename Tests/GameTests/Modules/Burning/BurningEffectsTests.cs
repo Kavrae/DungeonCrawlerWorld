@@ -23,7 +23,7 @@ public sealed class BurningEffectsTests
     private static StatusEffectDisplayRegistry CreateStatusEffectDisplays(ComponentManager componentManager)
     {
         var displays = new StatusEffectDisplayRegistry();
-        displays.Register(new TimerBasedStatusEffectDisplay<BurningTimerComponent>(StatusEffectType.Burning, BurningEffects.Glyph, BurningEffects.MaxStacks, componentManager.GetPackedPool<BurningTimerComponent>(),
+        displays.Register(new TimerBasedStatusEffectDisplay<BurningTimerComponent>(StatusEffectType.Burning, BurningEffects.MaxStacks, componentManager.GetPackedPool<BurningTimerComponent>(),
             (burning, now) => FrameDeadline.Remaining(burning.NextTickFrame, now) + (burning.StackCount - 1) * BurningEffects.TickIntervalFrames));
         return displays;
     }
@@ -44,7 +44,7 @@ public sealed class BurningEffectsTests
     public void ApplyStack_EntityImmuneToPoisonOnly_StillCatchesFire()
     {
         var componentManager = CreateComponentManager();
-        componentManager.GetMultiPool<ImmunityComponent>().Add(0, TestImmunities.Permanent(BuiltInImmunityIds.Poison));
+        componentManager.GetMultiPool<ImmunityComponent>().Add(0, TestImmunities.Permanent(BuiltInImmunityIds.Toxic));
 
         BurningEffects.ApplyStack(componentManager, 0, ActionSource.Admin, now: 0, new EventBus(), TestPlayerQuery.NoPlayer);
 

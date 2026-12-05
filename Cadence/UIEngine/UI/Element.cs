@@ -583,6 +583,9 @@ public class Element(ElementServices services)
 
     private FormattedText? _tooltipText;
 
+    /// <summary>The title its tooltip shows above TooltipText, in the tooltip's header; null for none. Shown only while TooltipText is set.</summary>
+    public FormattedText? TooltipTitle { get; set; }
+
     /// <summary>Whether this is a root in UiLayer.Tooltip, set by UiLayerStack; see TooltipContentRule.</summary>
     internal bool IsInTooltipLayer { get; set; }
 
@@ -662,6 +665,7 @@ public class Element(ElementServices services)
         DropTarget = null;
         IsInTooltipLayer = false;
         TooltipText = null;
+        TooltipTitle = null;
         ShowsTooltipIndicator = false;
 
         /*========Display========*/

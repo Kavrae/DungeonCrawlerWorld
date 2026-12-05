@@ -14,7 +14,7 @@ using Game.World;
 
 namespace Tests.GameTests.Modules.Actions;
 
-/// <summary>Drives ActionsModule's own EntityStaggeredEvent subscription, wired by the module build the same way the game wires it.</summary>
+/// <summary>Drives ActionsModule's own EntityInterruptedEvent subscription (a Stagger), wired by the module build the same way the game wires it.</summary>
 [TestClass]
 public sealed class StaggerTests
 {
@@ -37,7 +37,7 @@ public sealed class StaggerTests
         var componentManager = ecsContext.ComponentManager;
         componentManager.Merge(targetEntityId, PendingWindupComponent.ForAction(TestContent.Action(BuiltInActionIds.QuickAttack), TestSelections.At(new Vector3Int(2, 2, 0)), LockedUntilFrame));
 
-        eventBus.Publish(new EntityStaggeredEvent(targetEntityId, ActionSource.Admin));
+        eventBus.Publish(new EntityInterruptedEvent(targetEntityId, ActionSource.Admin, InterruptionCause.Stagger));
 
         Assert.IsFalse(componentManager.GetPackedPool<PendingWindupComponent>().Has(targetEntityId));
         Assert.AreEqual(LockedUntilFrame, componentManager.GetPackedPool<ActionLockComponent>().GetReadonly(targetEntityId).UnlockedAtFrame, "The time the windup already cost is lost, not given back.");
@@ -48,7 +48,7 @@ public sealed class StaggerTests
     {
         var (ecsContext, eventBus, targetEntityId) = Build();
 
-        eventBus.Publish(new EntityStaggeredEvent(targetEntityId, ActionSource.Admin));
+        eventBus.Publish(new EntityInterruptedEvent(targetEntityId, ActionSource.Admin, InterruptionCause.Stagger));
 
         Assert.AreEqual(LockedUntilFrame, ecsContext.ComponentManager.GetPackedPool<ActionLockComponent>().GetReadonly(targetEntityId).UnlockedAtFrame);
     }

@@ -59,7 +59,7 @@ public sealed class ActivationEffectResolverTests
             return StatusEffectStacksApplied.Landed(count);
         }
 
-        public bool RemoveAllStacks(int entityId) => AppliedCalls.RemoveAll(call => call.EntityId == entityId) > 0;
+        public bool RemoveAllStacks(int entityId, long now) => AppliedCalls.RemoveAll(call => call.EntityId == entityId) > 0;
     }
 
     /// <summary>Never rolls a crit -- NextDouble always returns 1.0, comfortably above any crit chance -- so damage-amount assertions in these orchestration tests stay deterministic.</summary>
@@ -399,7 +399,7 @@ public sealed class ActivationEffectResolverTests
     private static List<int> RecordStaggers(EventBus eventBus)
     {
         var staggered = new List<int>();
-        eventBus.Subscribe<EntityStaggeredEvent>(e => staggered.Add(e.EntityId));
+        eventBus.Subscribe<EntityInterruptedEvent>(e => staggered.Add(e.EntityId));
         return staggered;
     }
 

@@ -362,12 +362,14 @@ public sealed class PlayerCommandsTests
     }
 
     [TestMethod]
-    public void Stagger_DropsTheBufferedAction()
+    [DataRow(InterruptionCause.Stagger)]
+    [DataRow(InterruptionCause.HeldInPlace)]
+    public void AnInterruption_DropsTheBufferedAction(InterruptionCause cause)
     {
         var harness = Build();
 
         harness.ConfirmSelfAction(50);
-        harness.EventBus.Publish(new EntityStaggeredEvent(PlayerEntityId, ActionSource.AI));
+        harness.EventBus.Publish(new EntityInterruptedEvent(PlayerEntityId, ActionSource.AI, cause));
         harness.Frame(LockEndsAtFrame);
 
         Assert.IsFalse(harness.HasPendingAction);
@@ -380,7 +382,7 @@ public sealed class PlayerCommandsTests
 
         harness.Frame(50, Keys.W);
         harness.Frame(51);
-        harness.EventBus.Publish(new EntityStaggeredEvent(PlayerEntityId, ActionSource.AI));
+        harness.EventBus.Publish(new EntityInterruptedEvent(PlayerEntityId, ActionSource.AI, InterruptionCause.Stagger));
         harness.Frame(LockEndsAtFrame);
 
         Assert.IsNull(harness.NextMapPosition);
@@ -392,7 +394,7 @@ public sealed class PlayerCommandsTests
         var harness = Build();
 
         harness.Frame(50, Keys.W);
-        harness.EventBus.Publish(new EntityStaggeredEvent(PlayerEntityId, ActionSource.AI));
+        harness.EventBus.Publish(new EntityInterruptedEvent(PlayerEntityId, ActionSource.AI, InterruptionCause.Stagger));
         harness.Frame(55, Keys.W);
         harness.Frame(LockEndsAtFrame, Keys.W);
 
@@ -405,7 +407,7 @@ public sealed class PlayerCommandsTests
         var harness = Build();
 
         harness.ConfirmSelfAction(50);
-        harness.EventBus.Publish(new EntityStaggeredEvent(PlayerEntityId + 1, ActionSource.AI));
+        harness.EventBus.Publish(new EntityInterruptedEvent(PlayerEntityId + 1, ActionSource.AI, InterruptionCause.Stagger));
         harness.Frame(LockEndsAtFrame);
 
         Assert.AreEqual(SelfActionId, harness.PendingActionId);
@@ -419,7 +421,7 @@ public sealed class PlayerCommandsTests
         harness.ActionTargeting.HandleHotkeySlotPress(HotkeySlot.DefaultAttack);
         harness.ActionTargeting.TryClaimDodgeDirectionalKey(new KeyboardState(Keys.D), new KeyboardState(), []);
 
-        harness.EventBus.Publish(new EntityStaggeredEvent(PlayerEntityId, ActionSource.AI));
+        harness.EventBus.Publish(new EntityInterruptedEvent(PlayerEntityId, ActionSource.AI, InterruptionCause.Stagger));
         harness.ComponentManager.GetPackedPool<PendingActionActivationComponent>().Remove(PlayerEntityId);
         harness.EventBus.Publish(new ActivationUsedEvent(PlayerEntityId, ActivatableKind.Action, BuiltInActionIds.Dodge, TestContent.Action(BuiltInActionIds.Dodge).Tags));
 
@@ -438,5 +440,23 @@ public sealed class PlayerCommandsTests
         harness.EventBus.Publish(new ActivationUsedEvent(PlayerEntityId, ActivatableKind.Action, BuiltInActionIds.Dodge, TestContent.Action(BuiltInActionIds.Dodge).Tags));
 
         Assert.AreEqual(new Vector3Int(6, 4, 0), harness.NextMapPosition);
+    }
+
+    [TestMethod]
+    public void HeldInPlace_ADodgeTakesNoStep_AndItsMovementKeysConfirmNothing()
+    {
+        var harness = Build();
+        harness.Clock.Advance(50);
+        harness.ActionTargeting.HandleHotkeySlotPress(HotkeySlot.DefaultAttack);
+        var startedAt = harness.NextMapPosition;
+        ActionLockGate.HoldInPlace(harness.ComponentManager.GetPackedPool<ActionLockComponent>(), PlayerEntityId, now: 50, framesToHold: 300);
+
+        var claimedKeys = new HashSet<Keys>();
+        harness.ActionTargeting.TryClaimDodgeDirectionalKey(new KeyboardState(Keys.D), new KeyboardState(), claimedKeys);
+        Assert.AreEqual(0, claimedKeys.Count, "Movement keys don't confirm a dodge step while held in place.");
+        Assert.IsFalse(harness.Buffer.CanStepToward(new Vector3Int(1, 0, 0)));
+
+        harness.EventBus.Publish(new ActivationUsedEvent(PlayerEntityId, ActivatableKind.Action, BuiltInActionIds.Dodge, TestContent.Action(BuiltInActionIds.Dodge).Tags));
+        Assert.AreEqual(startedAt, harness.NextMapPosition, "A dodge used while held stays where it is.");
     }
 }

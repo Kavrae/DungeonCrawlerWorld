@@ -85,6 +85,9 @@ public static class WindowPalette
     /// <summary>What an open context menu acts on (an item cell, a hotbar slot): distinct from the gold of selection and the white of hover.</summary>
     public static Color ContextMenuTargetGlow = Color.DeepSkyBlue;
 
+    /// <summary>Around every tooltip, so one over a window of its own colours still stands apart from it.</summary>
+    public static Color TooltipGlow = Color.White;
+
     /// <summary>Generic label text drawn on ControlBackground -- GridControl's count label, sort button, and toggle labels.</summary>
     public static Color ControlLabelTextColor = Color.White;
 

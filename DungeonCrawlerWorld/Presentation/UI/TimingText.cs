@@ -9,6 +9,18 @@ public static class TimingText
     /// <summary>The line for an activation that cancels its user's windup and frees their action lock (ActionTiming.ReleasesActionLock).</summary>
     public const string ReleasesActionLock = "Cancels your current windup";
 
+    /// <summary>The tooltip over ReleasesActionLock.</summary>
+    public const string ReleasesActionLockTooltip = "Using it ends a windup you are in the middle of, so you can act again at once.";
+
+    /// <summary>The tooltip over a Delayed activation's windup.</summary>
+    public const string WindupTooltip = "How long it takes to land once you start it. You can't act in the meantime.";
+
+    /// <summary>The tooltip over an activation's action lock.</summary>
+    public const string ActionLockTooltip = "How long after using it before you can act again.";
+
+    /// <summary>The tooltip over an activation's cooldown.</summary>
+    public const string CooldownTooltip = "How long after using it before it can be used again.";
+
     public static string Word(ActionTimingCategory category) => category switch
     {
         ActionTimingCategory.Immediate => "Immediate",

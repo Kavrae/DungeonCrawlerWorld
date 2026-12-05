@@ -43,7 +43,7 @@ public sealed class StatusEffectGrantFloatingTextTests
             return StatusEffectStacksApplied.Landed(_stacksByEntityId[entityId] - stacksBefore);
         }
 
-        public bool RemoveAllStacks(int entityId) => _stacksByEntityId.Remove(entityId);
+        public bool RemoveAllStacks(int entityId, long now) => _stacksByEntityId.Remove(entityId);
     }
 
     private static (ComponentManager ComponentManager, TestFloatingText FloatingText, Game.Effects.EffectContext Context) Build(int maxStacks = 10)

@@ -126,7 +126,7 @@ public sealed class ActivationPreviewTests
 
         var lines = ItemComparisonStatExtraction.ExtractEffectStats(action, EffectTextNames.None, DetailsMode.Advanced, preview);
 
-        CollectionAssert.AreEqual(new[] { "8 fire damage", "12 magic damage" }, lines.Select(static line => line.DisplayText.Text).ToArray());
+        CollectionAssert.AreEqual(new[] { "8 🔥 fire damage", "12 ✦ magic damage" }, lines.Select(static line => line.DisplayText.Text).ToArray());
         CollectionAssert.AreEqual(new[] { "effect:damage:Damage.Fire", "effect:damage:Damage.Magic" }, lines.Select(static line => line.Key).ToArray());
         CollectionAssert.AreEqual(new[] { "(+4)", "(+6)" }, lines.Select(static line => line.ChangeText).ToArray());
         Assert.AreEqual("Base: 4\nModifier: x2", lines[0].TooltipText);
@@ -143,7 +143,7 @@ public sealed class ActivationPreviewTests
 
         var line = ItemComparisonStatExtraction.ExtractEffectStats(action, EffectTextNames.None, DetailsMode.Advanced, preview).Single();
 
-        Assert.AreEqual("4 blunt damage", line.DisplayText.Text);
+        Assert.AreEqual("4 ⚔ blunt damage", line.DisplayText.Text);
         Assert.AreEqual("(+2)", line.ChangeText);
         Assert.AreEqual("Base: 2\nModifier: +2", line.TooltipText);
     }

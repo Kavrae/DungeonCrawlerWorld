@@ -16,18 +16,20 @@ public sealed class TargetingStatsTests
         Fireball with { Activator = new SpellActivator(targeting, Fireball.Activator.Timing) };
 
     [TestMethod]
-    public void Fireball_LabelsItsRange_AndItsRadius_EachNamedInItsTooltip()
+    public void Fireball_LabelsItsRange_AndItsRadius_EachTitledAndExplainedInItsTooltip()
     {
         var stats = ItemComparisonStatExtraction.ExtractTargetingStats(Fireball.Activator, mode: DetailsMode.Advanced);
 
         var range = stats.Single(static stat => stat.Key == ItemComparisonStatExtraction.TargetingRangeKey);
         Assert.AreEqual("10", range.DisplayText.Text);
-        Assert.AreEqual($"Range: 10\n{TargetPathText.Of(Fireball.Activator.Targeting)}", range.TooltipText);
+        Assert.AreEqual("Direct 10", range.TooltipTitle?.Text);
+        Assert.AreEqual($"{TargetPathText.Of(Fireball.Activator.Targeting)}\nCan be aimed up to 10 tiles away.", range.TooltipText);
         Assert.AreEqual(10.0, range.ComparableValue);
 
         var radius = stats.Single(static stat => stat.Key == ItemComparisonStatExtraction.TargetingAreaSizeKey);
         Assert.AreEqual("r 3", radius.DisplayText.Text);
-        Assert.AreEqual("Circle radius: 3", radius.TooltipText);
+        Assert.AreEqual("Circle 3", radius.TooltipTitle?.Text);
+        Assert.AreEqual("Affects everything within 3 tiles of where it lands.", radius.TooltipText);
     }
 
     [TestMethod]
@@ -54,7 +56,8 @@ public sealed class TargetingStatsTests
         foreach (var mode in new[] { DetailsMode.Simple, DetailsMode.Advanced })
         {
             var range = ItemComparisonStatExtraction.ExtractTargetingStats(activator, mode: mode).Single(static stat => stat.Key == ItemComparisonStatExtraction.TargetingRangeKey);
-            Assert.AreEqual($"Range: 10\n{pathText}", range.TooltipText, mode.ToString());
+            Assert.AreEqual($"{TargetPathText.Word(activator.Targeting)} 10", range.TooltipTitle?.Text, mode.ToString());
+            Assert.AreEqual($"{pathText}\nCan be aimed up to 10 tiles away.", range.TooltipText, mode.ToString());
         }
     }
 
@@ -67,7 +70,8 @@ public sealed class TargetingStatsTests
 
         Assert.AreEqual(ItemComparisonStatExtraction.TargetingAreaSizeKey, length.Key);
         Assert.AreEqual("4", length.DisplayText.Text);
-        Assert.AreEqual("Cone length: 4", length.TooltipText);
+        Assert.AreEqual("Cone 4", length.TooltipTitle?.Text);
+        Assert.AreEqual("Affects a cone 4 tiles long that widens as it goes, from you toward where you aim.", length.TooltipText);
     }
 
     [TestMethod]

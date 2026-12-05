@@ -6,6 +6,9 @@ using Game.Modules.Burning.Systems;
 using Game.Modules.Health;
 using Game.Modules.Burning.Components;
 using Game.Modules.Health.Components;
+using Game.Modules.StatModifiers;
+using Game.Modules.StatModifiers.Components;
+using Game.Tags;
 using Game.World;
 
 namespace Tests.GameTests.Modules.Burning;
@@ -33,6 +36,22 @@ public sealed class BodyPartBurningSystemTests
         Assert.AreEqual(30f, PartHealth(bodyParts, 0, "Head"), "Head must be untouched -- the burn is scoped to Torso's own PartId.");
         Assert.AreEqual(56f, PartHealth(bodyParts, 0, "Torso"));
         Assert.AreEqual(3, FindPartStackCount(timers, 0, 1), "One stack removed by this tick, leaving 3 of the original 4.");
+    }
+
+    [TestMethod]
+    public void Update_AFireResistanceReducingATickBelowOne_StillDealsOne()
+    {
+        var timers = CreateTimerPool();
+        var bodyParts = BodyPartTestWorld.WithParts(0, ("Torso", BodyPartType.Torso, 60, 60, true)).BodyParts;
+        timers.Add(0, new BodyPartBurningTimerComponent(partId: 0, stackCount: 2, nextTickFrame: 1, ActionSource.Admin));
+        var statModifiers = new MultiComponentPool<StatModifierComponent>(entityCapacity: 10, initialCapacity: 4);
+        statModifiers.Add(0, new StatModifierComponent(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff,
+            canModify: false, magnitude: -0.9f, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin, GameTags.DamageFire));
+        var system = TestSystems.BodyPartBurningSystem(timers, bodyParts, CreateHealthPool(), new EventBus(), new TestPlayerQuery(0), statModifiers);
+
+        system.Update(Frame(1), 0);
+
+        Assert.AreEqual(59f, PartHealth(bodyParts, 0, "Torso"), "2 stacks at 90% resist would be 0.2; a tick deals at least 1 in all.");
     }
 
     [TestMethod]

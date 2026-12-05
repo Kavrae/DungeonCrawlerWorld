@@ -643,7 +643,7 @@ public sealed class AuraSystemTests
     {
         var floatingText = new TestFloatingText().Place(ObserverEntityId, ProcessingTierLevel.Local);
         var (system, componentManager, _, movedEntities, _) = Build(floatingTextFeed: floatingText.Feed);
-        TestImmunities.GrantPermanent(componentManager, ObserverEntityId, BuiltInImmunityIds.Poison);
+        TestImmunities.GrantPermanent(componentManager, ObserverEntityId, BuiltInImmunityIds.Toxic);
         AddSource(componentManager, SourceEntityId, SourcePosition, TestAuras.PoisonId, power: 8, size: 3);
 
         EnterAndTick(system, componentManager, movedEntities, new Vector3Int(0, 0, 0), SourcePosition);
@@ -677,9 +677,9 @@ public sealed class AuraSystemTests
         var floatingText = new TestFloatingText().Place(ObserverEntityId, ProcessingTierLevel.Local);
         var (system, componentManager, _, movedEntities, _) = Build(floatingTextFeed: floatingText.Feed);
         componentManager.GetPackedPool<SimpleHealthComponent>().Add(ObserverEntityId, new SimpleHealthComponent(currentHealth: 100, baseMaximumHealth: 100));
-        TestImmunities.GrantPermanent(componentManager, ObserverEntityId, BuiltInImmunityIds.Poison);
+        TestImmunities.GrantPermanent(componentManager, ObserverEntityId, BuiltInImmunityIds.Toxic);
         var auraId = _auras.Register(new AuraDefinition(CustomAuraGuid, "Venom Fire", Color.Red,
-            [new Effect([new DirectDamage(GameTags.DamagePoison, 1, 1), new StatusEffectGrant(StatusEffectType.Burning, StackCount: 1, StatusEffectGrantMode.TopUpTo)])]));
+            [new Effect([new DirectDamage(GameTags.DamageToxic, 1, 1), new StatusEffectGrant(StatusEffectType.Burning, StackCount: 1, StatusEffectGrantMode.TopUpTo)])]));
         AddSource(componentManager, SourceEntityId, SourcePosition, auraId, power: 8, size: 3);
 
         EnterAndTick(system, componentManager, movedEntities, new Vector3Int(0, 0, 0), SourcePosition);
@@ -741,7 +741,7 @@ public sealed class AuraSystemTests
     {
         var floatingText = new TestFloatingText().Place(ObserverEntityId, ProcessingTierLevel.Local);
         var (system, componentManager, _, movedEntities, _) = Build(floatingTextFeed: floatingText.Feed);
-        TestImmunities.GrantPermanent(componentManager, ObserverEntityId, BuiltInImmunityIds.Poison);
+        TestImmunities.GrantPermanent(componentManager, ObserverEntityId, BuiltInImmunityIds.Toxic);
         AddSource(componentManager, SourceEntityId, SourcePosition, TestAuras.PoisonId, power: 8, size: 3);
         AddSource(componentManager, SourceEntityId + 1, SourcePosition, TestAuras.BurningId, power: 8, size: 3);
 
@@ -812,7 +812,7 @@ public sealed class AuraSystemTests
     {
         var (system, componentManager, _, movedEntities, _) = Build();
         var immunities = componentManager.GetMultiPool<ImmunityComponent>();
-        TestImmunities.GrantPermanent(componentManager, ObserverEntityId, BuiltInImmunityIds.Poison);
+        TestImmunities.GrantPermanent(componentManager, ObserverEntityId, BuiltInImmunityIds.Toxic);
         AddSource(componentManager, SourceEntityId, SourcePosition, TestAuras.PoisonId, power: 8, size: 3);
         EnterAndTick(system, componentManager, movedEntities, new Vector3Int(0, 0, 0), SourcePosition);
 

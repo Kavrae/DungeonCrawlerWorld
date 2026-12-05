@@ -209,10 +209,10 @@ public sealed class TargetSchematicCalloutTests
     {
         Assert.AreEqual("hits 1", CalloutText(Fireball, TargetSchematicLabel.HitCount));
         Assert.AreEqual("Required LoS", CalloutText(Fireball, TargetSchematicLabel.AimSight));
-        Assert.AreEqual("Line of Sight to the targeted tile is required.", Stat(Fireball, TargetSchematicLabel.AimSight).TooltipText);
+        Assert.AreEqual("You must be able to see the tile you aim at.", Stat(Fireball, TargetSchematicLabel.AimSight).TooltipText);
         Assert.AreEqual("Blocked by walls", CalloutText(Fireball, TargetSchematicLabel.ShapeSight));
         Assert.AreEqual("Set distance", CalloutText(BouncingBolt, TargetSchematicLabel.PathEnd));
-        Assert.AreEqual("Hits every target in its path", Stat(BouncingBolt, TargetSchematicLabel.HitCount).TooltipText);
+        Assert.AreEqual("It hits every creature in its path.", Stat(BouncingBolt, TargetSchematicLabel.HitCount).TooltipText);
         Assert.AreEqual("Splash 1", Stat(Potion, TargetSchematicLabel.AreaSize).DisplayText.Text);
         Assert.AreEqual("r 3", Stat(Fireball, TargetSchematicLabel.AreaSize).DisplayText.Text);
         Assert.AreEqual("r 2", Stat(new TargetingSpec(TargetShape.Ring, 10, 3), TargetSchematicLabel.InnerRadius).DisplayText.Text);

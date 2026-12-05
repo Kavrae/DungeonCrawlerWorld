@@ -15,7 +15,7 @@ namespace Game.Modules.StatusEffects;
 /// <param name="getRemainingDurationFrames">(timer, now) -> frames remaining as of now.</param>
 /// <param name="getSource">The source the timer records; null for an effect whose timer records none.</param>
 /// <param name="framesPerDurationTick">How long one tick of a granted duration lasts, for an effect that takes one; null otherwise.</param>
-public sealed class TimerBasedStatusEffectDisplay<T>(StatusEffectType effectType, string glyph, int maxStacks, PackedComponentPool<T> timers, Func<T, long, int> getRemainingDurationFrames, Func<T, Game.World.ActionSource>? getSource = null, ushort? framesPerDurationTick = null) : IStatusEffectDisplay where T : struct, IStatusEffectStackCount
+public sealed class TimerBasedStatusEffectDisplay<T>(StatusEffectType effectType, int maxStacks, PackedComponentPool<T> timers, Func<T, long, int> getRemainingDurationFrames, Func<T, Game.World.ActionSource>? getSource = null, ushort? framesPerDurationTick = null) : IStatusEffectDisplay where T : struct, IStatusEffectStackCount
 {
     public ushort? FramesPerDurationTick { get; } = framesPerDurationTick;
 
@@ -23,7 +23,6 @@ public sealed class TimerBasedStatusEffectDisplay<T>(StatusEffectType effectType
         getSource is not null && timers.TryGetReadonly(entityId, out var timer) ? getSource(timer) : null;
 
     public StatusEffectType EffectType { get; } = effectType;
-    public string Glyph { get; } = glyph;
     public int MaxStacks { get; } = maxStacks;
 
     public int? GetRemainingDurationFrames(int entityId, long now) =>
