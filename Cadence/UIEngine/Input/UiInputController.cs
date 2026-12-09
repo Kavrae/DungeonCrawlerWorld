@@ -178,7 +178,7 @@ public sealed class UiInputController
     private bool _isFirstHalfWaiting;
 
     /// <summary>
-    /// Wraps TextInputEXT.StartTextInput/StopTextInput (see SetFocus) -- swappable in tests,
+    /// Wraps TextInputEXT.StartTextInput/StopTextInput (see SyncTextInput) -- swappable in tests,
     /// since SDL_IsTextInputActive's real state isn't reliably observable in a headless test
     /// environment with no actual SDL window backing it (it reads false even right after a real
     /// StartTextInput() call). Tests substitute a
@@ -212,8 +212,8 @@ public sealed class UiInputController
         _isMenuModeExempt = layers.IsMenuModeExempt;
 
         // Subscribing is safe to do unconditionally and permanently -- SDL simply never raises
-        // SDL_TEXTINPUT while text input is stopped (see SetFocus's Start/StopTextInput calls
-        // below), so this just never fires until a TextBox is actually focused.
+        // SDL_TEXTINPUT while text input is stopped (see SyncTextInput's Start/StopTextInput calls
+        // below), so this never fires until something takes typed text.
         TextInputEXT.TextInput += OnTextInput;
     }
 
@@ -293,13 +293,11 @@ public sealed class UiInputController
     /// <summary>The element currently holding keyboard focus, if any -- see SetFocus/RouteKeyPressesToFocusedElement/CycleFocus.</summary>
     internal Element? FocusedElement => _focusedElement;
 
-    /// <summary>
-    /// Whether a TextBox currently holds keyboard focus -- public (unlike FocusedElement) so
-    /// consumers in other assemblies (a map view that must not treat typed
-    /// keys as hotkeys) can check without needing the actual
-    /// focused-element reference.
-    /// </summary>
-    public bool IsTextBoxFocused => _focusedElement is TextBox;
+    /// <summary>Whether typed characters are going somewhere -- the focused element takes them (Element.TakesTypedText) or an open list searches by them (DropdownController.TakesTypedText) -- so a printable key is typing, not a hotkey.</summary>
+    public bool IsTakingTypedText => _focusedElement is { TakesTypedText: true } || _dropdownController is { TakesTypedText: true };
+
+    /// <summary>Whether the operating system's text input is started -- see SyncTextInput.</summary>
+    private bool _isTextInputStarted;
 
     /// <summary>Focuses an element from outside -- a host calls this at startup to focus its main view, since an element's own hotkeys (see RouteHotkeysToFocusedElement) only fire while it holds focus.</summary>
     public void FocusElement(Element element) => SetFocus(element);
@@ -461,6 +459,7 @@ public sealed class UiInputController
         _pointerState.CursorPosition = CurrentMousePosition;
         _pointerState.ContentDrag = new ContentDragState(ContentDragGhostVisible, _contentDrag?.Payload, _contentDragSourceSize, CurrentMousePosition);
         _pointerState.HoveredElement = _hoveredInteraction.Element;
+        SyncTextInput();
     }
 
     /// <summary>Up, Down and Enter pressed this frame go to an open dropdown before the focused element sees them -- a TextBox under a DropdownField's list must not also move its caret -- and Left and Right when they open or close a submenu. Returns whether one did.</summary>
@@ -545,7 +544,7 @@ public sealed class UiInputController
     {
         foreach (var handler in _inputHandlers)
         {
-            handler.HandleKeys(keyboardState, _previousKeyboardState, IsTextBoxFocused);
+            handler.HandleKeys(keyboardState, _previousKeyboardState, IsTakingTypedText);
         }
     }
 
@@ -1513,22 +1512,6 @@ public sealed class UiInputController
             return;
         }
 
-        // SDL's text-input mode is meant to bracket the lifetime of whatever widget is actually
-        // receiving typed characters, not run for the whole app session -- left on permanently,
-        // every keystroke (movement hotkeys included) gets fed through
-        // any active OS IME, popping up composition/candidate UI during ordinary gameplay, and
-        // on touch/mobile SDL backends StartTextInput is also what raises the on-screen
-        // keyboard. Only toggled on an actual TextBox <-> non-TextBox edge, not every focus
-        // change, so tabbing between two ordinary elements doesn't touch it at all.
-        if (target is TextBox && _focusedElement is not TextBox)
-        {
-            StartTextInput();
-        }
-        else if (_focusedElement is TextBox && target is not TextBox)
-        {
-            StopTextInput();
-        }
-
         UnsubscribeFocusTracking();
         _focusedElement?.SetFocused(false);
 
@@ -1549,6 +1532,35 @@ public sealed class UiInputController
                 _focusedElementAncestorChain.Add(ancestor);
                 ancestor.Closed += OnFocusedElementClosed;
             }
+        }
+
+        SyncTextInput();
+    }
+
+    /// <summary>Starts the operating system's text input when something takes typed text (IsTakingTypedText) and stops it when nothing does.</summary>
+    /// <remarks>
+    /// SDL's text input is meant to bracket the lifetime of whatever is receiving typed characters, not run for the whole
+    /// session: left on, every keystroke -- movement hotkeys included -- goes through any active IME, popping up its
+    /// composition window during ordinary play, and on touch backends it raises the on-screen keyboard. Called when focus
+    /// changes and at the end of every update, since a list opening or closing changes it too; it calls SDL only when the
+    /// answer changes.
+    /// </remarks>
+    private void SyncTextInput()
+    {
+        var isWanted = IsTakingTypedText;
+        if (isWanted == _isTextInputStarted)
+        {
+            return;
+        }
+
+        _isTextInputStarted = isWanted;
+        if (isWanted)
+        {
+            StartTextInput();
+        }
+        else
+        {
+            StopTextInput();
         }
     }
 
@@ -1586,16 +1598,11 @@ public sealed class UiInputController
             return;
         }
 
-        var wasTextBox = _focusedElement is TextBox;
         UnsubscribeFocusTracking();
         _focusedElement = null;
         _focusedElementSiblings = null;
-        if (wasTextBox)
-        {
-            StopTextInput();
-        }
-
         SetFocus(null);
+        SyncTextInput();
     }
 
     /// <summary>
@@ -1793,7 +1800,8 @@ public sealed class UiInputController
 
     /// <summary>
     /// Drains characters buffered by OnTextInput (see the constructor's TextInputEXT
-    /// subscription) to whichever element holds focus. A separate buffer-then-drain step,
+    /// subscription) to an open list searching by them (DropdownController.TakesTypedText), else
+    /// to whichever element holds focus. A separate buffer-then-drain step,
     /// unlike RouteKeyPressesToFocusedElement's direct poll of KeyboardState, because
     /// TextInputEXT.TextInput is an event, not a per-frame state snapshot -- characters can
     /// arrive between Update calls and need to be collected rather than read live. They go on
@@ -1808,10 +1816,18 @@ public sealed class UiInputController
         }
 
         var typedText = TakeTypedText();
-        if (typedText.Length > 0)
+        if (typedText.Length == 0)
         {
-            _focusedElement?.HandleTextInput(typedText);
+            return;
         }
+
+        if (_dropdownController is { TakesTypedText: true } dropdownController)
+        {
+            dropdownController.HandleTypedText(typedText, Environment.TickCount64);
+            return;
+        }
+
+        _focusedElement?.HandleTextInput(typedText);
     }
 
     /// <summary>Takes the pending text. A surrogate pair's first half at its end waits for one more update, in case its second arrives by then; any other half is dropped.</summary>

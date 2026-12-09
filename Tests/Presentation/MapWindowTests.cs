@@ -105,7 +105,7 @@ public sealed class MapWindowTests
         mapWindow.HandleHotkeys(current, previous);
         if (HotbarKeysByMapWindow.TryGetValue(mapWindow, out var hotbarKeys))
         {
-            hotbarKeys.HandleKeys(current, previous, isTextBoxFocused: false);
+            hotbarKeys.HandleKeys(current, previous, isTakingTypedText: false);
         }
     }
 

@@ -21,11 +21,11 @@ Compared against WPF, WinForms, Qt and HTML form controls (2026-11-17). Landed f
 box undo/redo, paging, maximum length and mask; Enter on buttons and a dialog default button; an
 indeterminate toggle; dropdown Up/Down while closed and Home/End in the list; number-field spinner and
 keys; tooltips on keyboard focus (IMPLEMENTATION-NOTES "Keyboard and editing basics for UIEngine
-controls"). Still open:
+controls"); type-ahead in open lists, closed dropdown fields and list views (IMPLEMENTATION-NOTES "Type-ahead").
+Still open:
 - **TextBox**: IME composition (a candidate window for languages typed through one) and spell-check.
 - **Button**: access keys (Alt+letter, the letter underlined).
-- **DropdownField**: type-ahead while closed (a letter jumps to the next option starting with it); in the open list it is "Dropdown type-ahead while open" (Low Priority).
-- **ListView**: Ctrl/Shift multi-select, resizing a column by dragging its header edge, reordering columns, and type-ahead.
+- **ListView**: Ctrl/Shift multi-select, resizing a column by dragging its header edge, and reordering columns.
 - **ListEditor**: drag to reorder, and keys (Ctrl+Up/Down to move the focused row, Delete to remove it).
 - **SplitPane**: moving the splitter from the keyboard, collapsing a pane with a double-click on it, and remembering its size.
 - **Folder**: opening and closing from the keyboard (Enter/Space on a focused icon), and an open/close animation.
@@ -917,16 +917,6 @@ hold where it is.
   Fallback shown only for a part type. That changes the content format (a codec version step, existing lines read
   as before). Look for the same shape in every schema (a kind field and fields only one kind reads) and fold each
   the same way, or show the dependent fields only when they apply.
-
-#### Dropdown type-ahead while open
-
-While a dropdown's list is open (`DropdownField`, a context menu, a submenu), typing scrolls to and highlights the first
-option whose text starts with what was typed. What is typed is never displayed. Each key adds to the match; a pause
-resets it after the platform's standard type-ahead delay (WPF's `TextSearch` and Win32 list boxes reset after about a
-second, read from the OS's double-click time rather than a constant), and repeating one letter steps through the
-options starting with it. Matching ignores case and markup (`FormattedText.Text`). Folds in the `DropdownField`
-type-ahead bullet of "UIEngine controls: what standard toolkits have that ours don't" (High Priority); type-ahead
-while the dropdown is closed stays there.
 
 ## Game
 

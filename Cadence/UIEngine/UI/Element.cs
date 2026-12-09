@@ -1294,6 +1294,9 @@ public class Element(ElementServices services)
 
     protected virtual void OnTextInputAction(string text) { }
 
+    /// <summary>Whether typed characters go to this element while it holds focus: the operating system's text input is started for it, and printable hotkeys are held back (UiInputController.IsTakingTypedText).</summary>
+    public virtual bool TakesTypedText => false;
+
     /// <summary>
     /// Finds the next focusable (CanUserFocus) element among this window's direct children,
     /// starting right after `after` and wrapping around (after: null means "the first one").

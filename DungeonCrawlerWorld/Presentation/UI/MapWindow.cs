@@ -56,15 +56,16 @@ public sealed class MapWindow : Window, IContentDropTarget
     public bool IsPaused => _mapViewState.IsGamePaused;
 
     /// <summary>
-    /// Lets Space's pause toggle (see OnHotkeysAction) check whether a TextBox is currently
-    /// focused elsewhere and skip if so -- e.g. typing a space into a search box or the Quest
-    /// Composer must never also pause the game. Settable rather than a constructor dependency
+    /// Lets Space's pause toggle (see OnHotkeysAction) check whether typed characters are going
+    /// somewhere else (UiInputController.IsTakingTypedText) and skip if so -- e.g. typing a space
+    /// into a search box, or into an open list's type-ahead search, must never also pause the
+    /// game. Settable rather than a constructor dependency
     /// since UiInputController (the actual source of truth for "what's focused") is built after
     /// MapWindow -- see ShellBootstrapper.Build's own ordering notes. Null (before that
     /// wiring runs, and in tests that construct a MapWindow directly) means "assume nothing else
     /// is focused," matching today's unconditional behavior.
     /// </summary>
-    public Func<bool>? IsTextInputFocused { get; set; }
+    public Func<bool>? IsTakingTypedText { get; set; }
 
     /// <summary>Opens an entity's items in the window they open in, once TryOpenContainer has allowed it -- ItemWindowCoordinator.OpenContainer.</summary>
     /// <remarks>Settable because the coordinator is built after MapWindow. Null (in tests that build a MapWindow alone) offers no "Loot" or "Shop" and opens nothing.</remarks>
@@ -558,7 +559,7 @@ public sealed class MapWindow : Window, IContentDropTarget
     /// <summary>The map's own hotkeys -- only invoked while this window holds focus (see UiInputController.RouteHotkeysToFocusedWindow).</summary>
     protected override void OnHotkeysAction(KeyboardState keyboardState, KeyboardState previousKeyboardState)
     {
-        if (WasKeyPressed(keyboardState, previousKeyboardState, Keys.Space) && !(IsTextInputFocused?.Invoke() ?? false))
+        if (WasKeyPressed(keyboardState, previousKeyboardState, Keys.Space) && !(IsTakingTypedText?.Invoke() ?? false))
         {
             _mapViewState.IsPausedByPlayer = !_mapViewState.IsPausedByPlayer;
         }

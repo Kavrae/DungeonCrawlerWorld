@@ -13,12 +13,17 @@ namespace UIEngine.UI;
 /// <summary>
 /// A control showing the chosen one of a list of choices, which opens the shared Dropdown under itself to choose another
 /// -- an enum, a type picker or a reference to another record. A press on it opens the list, and a press on it while its
-/// list is open closes it. Focused, Space or Enter opens it too and Up/Down choose the previous or next option without
-/// opening it; in the open list, Up/Down/Home/End move the highlight and Enter chooses.
+/// list is open closes it. Focused, Space or Enter opens it too, Up/Down choose the previous or next option without
+/// opening it, and typing chooses the option the typed text finds (TypeAheadSearch); in the open list, Up/Down/Home/End
+/// move the highlight, typing moves it to what it finds, and Enter chooses.
 /// </summary>
-/// <remarks>Its choices are set with SetOptions, before or after Initialize.</remarks>
+/// <remarks>
+/// Its choices are set with SetOptions, before or after Initialize. Its own type-ahead search starts again when its list
+/// opens, when Up/Down choose, when its choices change and when it loses focus; Space is a search character while a
+/// search is under way, and opens the list otherwise.
+/// </remarks>
 public sealed class DropdownField(ElementServices services, DropdownController dropdowns)
-    : Element(services)
+    : Element(services), ITypeAheadItems
 {
     /// <summary>How tall the open list may grow before it scrolls.</summary>
     public const float ListMaximumHeight = 300f;
@@ -36,6 +41,9 @@ public sealed class DropdownField(ElementServices services, DropdownController d
 
     /// <summary>What the field shows -- the chosen label, else the placeholder -- left of the arrow, cut with "..." to the room there.</summary>
     private Label? _shownText;
+
+    /// <summary>The closed field's type-ahead; its open list's is the DropdownController's.</summary>
+    private readonly TypeAheadSearch _typeAhead = new();
 
     /// <summary>The chosen option's index into the labels SetOptions was given, or -1 for none.</summary>
     public int SelectedIndex { get; private set; } = -1;
@@ -75,6 +83,8 @@ public sealed class DropdownField(ElementServices services, DropdownController d
         _canContainChildren = true;
         _childrenTileMode = ChildElementTileMode.Horizontal;
         ContentPadding = Vector2.Zero;
+        _typeAhead.Reset();
+        FocusChanged += ResetTypeAheadOnFocusLost;
     }
 
     /// <summary>Shows the chosen label, else the placeholder in ghost colour, in the text label -- built the first time there is something to show.</summary>
@@ -116,6 +126,7 @@ public sealed class DropdownField(ElementServices services, DropdownController d
         }
 
         SelectedIndex = selectedIndex;
+        _typeAhead.Reset();
         ShowSelection();
     }
 
@@ -132,6 +143,38 @@ public sealed class DropdownField(ElementServices services, DropdownController d
     public bool IsListOpen => dropdowns.IsOpen && ReferenceEquals(dropdowns.Owner, this);
 
     public override bool IsTabStop => Enabled;
+
+    /// <summary>Typed characters search its choices while it is focused and enabled and has some.</summary>
+    public override bool TakesTypedText => Enabled && _labels.Count > 0;
+
+    int ITypeAheadItems.TypeAheadItemCount => _labels.Count;
+
+    string ITypeAheadItems.TypeAheadTextOf(int index) => _labels[index].Text;
+
+    bool ITypeAheadItems.CanTypeAheadMoveTo(int index) => true;
+
+    /// <summary>Chooses the option the typed text finds, as Up/Down choose: at once, raising SelectionChanged when it differs.</summary>
+    protected override void OnTextInputAction(string text)
+    {
+        if (!TakesTypedText)
+        {
+            return;
+        }
+
+        var found = _typeAhead.Type(text, Environment.TickCount64, this, SelectedIndex);
+        if (found >= 0)
+        {
+            Choose(found);
+        }
+    }
+
+    private void ResetTypeAheadOnFocusLost(Element element)
+    {
+        if (!IsFocused)
+        {
+            _typeAhead.Reset();
+        }
+    }
 
     private void Choose(int optionIndex)
     {
@@ -160,10 +203,13 @@ public sealed class DropdownField(ElementServices services, DropdownController d
 
         switch (key)
         {
+            case Keys.Space when _typeAhead.IsSearchingAt(Environment.TickCount64):
+                return true;
             case Keys.Space or Keys.Enter:
                 ToggleList();
                 return true;
             case Keys.Up or Keys.Down:
+                _typeAhead.Reset();
                 if (_options.Length > 0)
                 {
                     Choose(System.Math.Clamp(SelectedIndex + (key == Keys.Down ? 1 : -1), 0, _options.Length - 1));
@@ -188,6 +234,7 @@ public sealed class DropdownField(ElementServices services, DropdownController d
             return;
         }
 
+        _typeAhead.Reset();
         dropdowns.OpenBelow(this, _options, SelectedIndex, ListMaximumHeight);
     }
 

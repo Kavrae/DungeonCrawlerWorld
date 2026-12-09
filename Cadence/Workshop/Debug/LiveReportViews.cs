@@ -48,6 +48,7 @@ public sealed class LiveReportViews(DebugTabServices services)
         _shownStartupReport = null;
         _selectedFrameCost = null;
         _lists[LiveView.FrameCosts] = CreateList(parent, FrameCostColumns(arePerFrame: false));
+        _lists[LiveView.FrameCosts].TypeAheadColumnIndex = FrameCostItemColumn;
         _frameCostsArePerFrame = false;
         _lists[LiveView.FrameCosts].SelectionChanged += OnFrameCostSelected;
         _lists[LiveView.Memory] = CreateList(parent, [new("Component", 260), new("Holders", 90), new("MB", 80), new("Bytes/holder", 100), new("Population", 110)]);
@@ -201,6 +202,9 @@ public sealed class LiveReportViews(DebugTabServices services)
             list.SortBy(column);
         }
     }
+
+    /// <summary>The frame costs' Item column, which typing searches: the system or event a row measures, where Category would only cycle a few kinds.</summary>
+    private const int FrameCostItemColumn = 2;
 
     /// <summary>The frame costs' columns: milliseconds per second for a game's report, per frame for a benchmark's.</summary>
     private static IReadOnlyList<ListViewColumn> FrameCostColumns(bool arePerFrame) =>

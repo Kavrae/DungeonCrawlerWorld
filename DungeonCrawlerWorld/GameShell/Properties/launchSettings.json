@@ -1,8 +1,7 @@
 {
   "profiles": {
     "DungeonCrawlerWorld": {
-      "commandName": "Project",
-      "commandLineArgs": "--setting=AurasModule.StressAuraCreaturePercent=100"
+      "commandName": "Project"
     }
   }
 }

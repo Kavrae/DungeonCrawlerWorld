@@ -18,8 +18,8 @@ public sealed class KeyPressInputHandlerTests
         var presses = 0;
         var handler = new KeyPressInputHandler(Keys.F5, () => presses++);
 
-        handler.HandleKeys(new KeyboardState(Keys.F5), NoKeys, isTextBoxFocused: false);
-        handler.HandleKeys(new KeyboardState(Keys.F5, Keys.LeftControl), NoKeys, isTextBoxFocused: false);
+        handler.HandleKeys(new KeyboardState(Keys.F5), NoKeys, isTakingTypedText: false);
+        handler.HandleKeys(new KeyboardState(Keys.F5, Keys.LeftControl), NoKeys, isTakingTypedText: false);
 
         Assert.AreEqual(2, presses);
     }
@@ -34,8 +34,8 @@ public sealed class KeyPressInputHandlerTests
 
         foreach (var pressed in new[] { new KeyboardState(Keys.F5), new KeyboardState(Keys.F5, Keys.RightControl), new KeyboardState(Keys.F5, Keys.LeftControl, Keys.LeftShift) })
         {
-            plain.HandleKeys(pressed, NoKeys, isTextBoxFocused: false);
-            control.HandleKeys(pressed, NoKeys, isTextBoxFocused: false);
+            plain.HandleKeys(pressed, NoKeys, isTakingTypedText: false);
+            control.HandleKeys(pressed, NoKeys, isTakingTypedText: false);
         }
 
         Assert.AreEqual(1, plainPresses);

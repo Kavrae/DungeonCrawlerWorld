@@ -10,7 +10,8 @@ namespace UIEngine.UI;
 /// to the caller (a right-click's context menu through ContextMenuController, a DropdownField's choices). One list is
 /// open at a time, with its open submenus: opening another replaces them all. UiInputController applies the framework
 /// rules while one is open -- Escape closes the deepest menu, a press outside every menu closes them all, and
-/// Up/Down/Enter/Left/Right reach the deepest menu before anything else (see HandleNavigationKey).
+/// Up/Down/Enter/Left/Right reach the deepest menu before anything else (see HandleNavigationKey), and typed characters
+/// move its highlight to the option they find, unless a text box owns the list (see HandleTypedText).
 /// </summary>
 /// <remarks>
 /// The root list is positioned with the same PopupPositioning math Tooltip uses: at a point it is anchored SouthEast of
@@ -50,7 +51,13 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
     /// <summary>_target's PoolReturnCount when it became the target -- a different count is the instance's later use.</summary>
     private int _targetPoolReturnCount;
 
+    /// <summary>The deepest open menu's type-ahead, reset whenever that menu or its highlight changes some other way.</summary>
+    private readonly TypeAheadSearch _typeAhead = new();
+
     public bool IsOpen => _openMenus.Count > 0 && _root.IsVisible;
+
+    /// <summary>Whether typed characters go to the open list (HandleTypedText): a list is open and isn't owned by a text box, whose typing is its own.</summary>
+    public bool TakesTypedText => IsOpen && Owner is not TextBox;
 
     /// <summary>The root popup itself.</summary>
     internal Dropdown Menu => _root;
@@ -149,12 +156,14 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
     {
         if (IsOpen && ReferenceEquals(Owner, owner))
         {
+            _typeAhead.Reset();
             _root.ReplaceOptions(options);
         }
     }
 
     private void PlaceRoot(IReadOnlyList<DropdownOption> options, int markedIndex)
     {
+        _typeAhead.Reset();
         ReturnClosedSubmenus();
         CloseSubmenusFrom(1);
 
@@ -174,6 +183,7 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
     /// <summary>Opens options beside the row at optionIndex of parent, closing whatever was open below parent; a submenu opened by a key highlights its first choosable option.</summary>
     private void OpenSubmenu(Dropdown parent, int optionIndex, IReadOnlyList<DropdownOption> options, bool fromKey)
     {
+        _typeAhead.Reset();
         ReturnClosedSubmenus();
         CloseMenusBelow(parent);
 
@@ -219,6 +229,7 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
             return;
         }
 
+        _typeAhead.Reset();
         CloseSubmenusFrom(level + 1);
         menu.ReturnFromSubmenu();
     }
@@ -261,6 +272,7 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
 
     public void Close()
     {
+        _typeAhead.Reset();
         CloseSubmenusFrom(1);
         _root.Hide();
         _openMenus.Clear();
@@ -290,6 +302,22 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
 
     public void Dismiss() => Close();
 
+    /// <summary>Moves the deepest open menu's highlight to the option the typed text finds (TypeAheadSearch), choosing nothing; nothing when typed text isn't the open list's (TakesTypedText).</summary>
+    internal void HandleTypedText(string typedText, long nowMilliseconds)
+    {
+        if (!TakesTypedText)
+        {
+            return;
+        }
+
+        var deepest = _openMenus[^1];
+        var found = _typeAhead.Type(typedText, nowMilliseconds, deepest, deepest.HighlightedIndex);
+        if (found >= 0)
+        {
+            deepest.HighlightOption(found);
+        }
+    }
+
     /// <summary>Up/Down move the deepest open menu's highlight, Home/End move it to the first or last option, and Enter chooses it; Right opens the highlighted option's submenu and Left closes the deepest submenu. Returns whether the key was the dropdown's; nothing is when none is open.</summary>
     /// <remarks>Enter with nothing highlighted in a list opened under an owner is the owner's (a searchable field resolves what was typed); a context menu keeps it. Left and Right are taken only when they open or close a submenu, so a field's text box under its list keeps them otherwise; Home and End are never taken from a text box owning the list.</remarks>
     internal bool HandleNavigationKey(Keys key)
@@ -299,6 +327,7 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
             return false;
         }
 
+        _typeAhead.Reset();
         var deepest = _openMenus[^1];
         switch (key)
         {

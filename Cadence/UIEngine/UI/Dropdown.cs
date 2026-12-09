@@ -31,7 +31,7 @@ namespace UIEngine.UI;
 /// its left edge.
 /// </remarks>
 public sealed class Dropdown(ElementServices services)
-    : Window(services)
+    : Window(services), ITypeAheadItems
 {
     private const float RowHeight = 22f;
 
@@ -359,6 +359,24 @@ public sealed class Dropdown(ElementServices services)
             }
         }
     }
+
+    /// <summary>Highlights the option at optionIndex, scrolling it into view, as Up/Down do; nothing when it can't be chosen.</summary>
+    public void HighlightOption(int optionIndex)
+    {
+        if (!IsChoosable(optionIndex))
+        {
+            return;
+        }
+
+        SetHighlight(optionIndex);
+        ScrollOptionIntoView(optionIndex);
+    }
+
+    int ITypeAheadItems.TypeAheadItemCount => _options.Count;
+
+    string ITypeAheadItems.TypeAheadTextOf(int index) => _options[index].Label.Text;
+
+    bool ITypeAheadItems.CanTypeAheadMoveTo(int index) => IsChoosable(index);
 
     /// <summary>Chooses the highlighted option as a click on it would. Returns whether one was highlighted.</summary>
     public bool ChooseHighlighted()

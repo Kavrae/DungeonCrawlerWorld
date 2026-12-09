@@ -2432,7 +2432,8 @@ centred on its anchor tile rather than its footprint's middle (`AuraSystem.Sourc
     menu closes them all (the controller is the one `ILightDismissable`; every open menu counts as inside), and a right
     press closes them and goes on.
   - Keys go to the deepest menu (`HandleNavigationKey`). Left and Right are taken only when they close or open a
-    submenu, so a field's text box under its list keeps them.
+    submenu, so a field's text box under its list keeps them. Typed characters search the deepest menu and move its
+    highlight, choosing nothing (see "Type-ahead").
   - The root is one `Dropdown` kept for the controller's life. A submenu is taken from the element pool when it opens
     and added to the `ContextMenu` layer last, so it draws and is hit above its parent. A closed submenu is hidden at
     once and taken out of the layer and returned to the pool when the next menu opens -- never inside the click that
@@ -4565,6 +4566,44 @@ A browser's list and its inspector take keys, as gestures for what a click or a 
 - **The inspector**: its window's `OnKeyPressed` takes Home and End, focusing its first or last tab stop
   (`Element.CollectTabStops`, the order Tab walks, shared with `UiInputController`) and bringing it into view -- from a
   focused toggle or dropdown in it, or the inspector itself; a focused text box keeps them for its caret.
+- **Typing** in a focused `ListView` selects the row it finds (see "Type-ahead"). The record browsers have none: they
+  draw their own rows and have a search box beside them.
+
+### Type-ahead (2026-12-08)
+
+Typing finds an item by the start of its text in an open list, a closed `DropdownField` and a `ListView`
+(`PLAN-dropdown-type-ahead.md`), as WPF's `TextSearch`, Chromium's `<select>` and the WAI-ARIA listbox do.
+
+- **One search, `TypeAheadSearch`** (UIEngine), owned once per user -- the `DropdownController`, each `DropdownField`,
+  each `ListView` -- over its items through `ITypeAheadItems` (count, text, whether it may move there). A single
+  character, or a run of the same one, cycles: the next item after the current one starting with it. Any other search
+  is a prefix looked for from the current item inclusive, so "gr" stays on Green while it matches. Both wrap. No match
+  moves nothing and keeps the character until the reset. Matching is a prefix of the item's text without markup
+  (`FormattedText.Text`), leading whitespace ignored, case- and accent-insensitive in the current culture. A space is
+  part of a search under way, otherwise ignored (so Space keeps its meaning). No Backspace; nothing typed is shown.
+- **Reset**: after twice the OS double-click time with no character (`TypeAheadSearch.StandardResetMilliseconds`,
+  WPF's rule; 1 s at Windows' default), in real milliseconds; and by each user when what it searches changes.
+- **What a match does**: an open list highlights it (`Dropdown.HighlightOption`), never chooses or opens a submenu
+  -- Win32's access-key rule (a unique letter chooses) was rejected as an unexpected action; a closed field chooses it
+  at once, as its Up/Down do, raising `SelectionChanged` only for a different option (an edit, so an undo step, in the
+  Workshop); a `ListView` selects it as Up/Down do, searching the order shown by `TypeAheadColumnIndex` (the first
+  column by default; the Debug tab's frame costs search Item), never activating or clicking it.
+- **Which**: every open list but one owned by a text box (`SearchableChoiceField`, whose typing narrows it), and the
+  deepest menu of a chain; an enabled `DropdownField` with choices; an enabled `ListView` with rows. Not a
+  `MultiChoiceField` (no one choice to move to) or a filter button.
+- **Resets by user**: the open list on its opening or closing, a submenu opening or closing, replaced options and the
+  navigation keys (the pointer moving the highlight doesn't; the next character searches from it); the field on its
+  list opening, Up/Down, new choices and focus lost; the list view on new rows, columns or sort, the navigation keys
+  and focus lost.
+- **Typed text** comes from `TextInputEXT`, so layout, Shift and accents are the OS's. "Something takes typed text" is
+  one rule, `UiInputController.IsTakingTypedText`: the focused element's `Element.TakesTypedText` (a `TextBox`, the
+  field, the list view) or `DropdownController.TakesTypedText` (a type-ahead list is open). `SyncTextInput` starts and
+  stops the OS's text input by it, on focus changes and at the end of every update. Typed text goes to an open
+  type-ahead list before the focused element, so a context menu over a focused text box takes it, as in Windows.
+- **Hotkeys**: `IUiInputHandler.HandleKeys`'s `isTakingTypedText` holds printable hotkeys back while anything takes
+  typed text (a `firesWhileTyping` one still fires: F12, the Workshop's shell commands), and `MapWindow.IsTakingTypedText`
+  keeps Space from pausing. A field or list view keeps focus after a click, so letters stay typing until focus moves.
+- Tests: `TypeAheadSearchTests`, `DropdownTypeAheadTests`, and `ListViewAndModalDialogTests`' typing cases.
 
 ### The Workshop Controls tab (2026-11-17)
 
@@ -4625,6 +4664,7 @@ toolkits have that ours don't". `Tests/UIEngine/KeyboardControlTests` covers eac
 - **DropdownField**: closed, Space or Enter opens it and Up/Down choose the previous or next option (clamped,
   raising `SelectionChanged`); Down no longer opens it. In any open list Home/End highlight the first or last
   choosable option (`Dropdown.MoveHighlightToEnd`), except under a text box owner, which keeps them for its caret.
+  Typing, closed or open, is "Type-ahead".
 - **NumericField**: focused, Up/Down step (repeating), Home sets the minimum and End the maximum (with Shift they
   select text); optional spinner buttons (`Configure(..., showsSpinnerButtons: true)`) step from their top and
   bottom halves. A step reads what is typed first, wheel included.

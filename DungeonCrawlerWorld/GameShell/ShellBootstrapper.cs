@@ -165,10 +165,9 @@ public static class ShellBootstrapper
         inputController.SetDefaultFocusElement(mapWindow);
         inputController.FocusElement(mapWindow);
 
-        // See MapWindow.IsTextInputFocused's own doc comment -- Space must not pause the game
-        // while a TextBox (search box, Quest Composer, ...) is focused and receiving the space
-        // character as ordinary typed text.
-        mapWindow.IsTextInputFocused = () => inputController.IsTextBoxFocused;
+        // See MapWindow.IsTakingTypedText's own doc comment -- Space must not pause the game
+        // while typed characters are going to a text box or an open list's type-ahead search.
+        mapWindow.IsTakingTypedText = () => inputController.IsTakingTypedText;
 
         // A notification popping up (fresh, or promoted from the unread queue) takes focus --
         // see NotificationCenter.ActiveNotificationOpened.

@@ -13,8 +13,8 @@ namespace UIEngine.Input;
 /// </remarks>
 public interface IUiInputHandler
 {
-    /// <summary>Every frame, after focus cycling and Escape and before the focused element's key presses.</summary>
-    void HandleKeys(KeyboardState current, KeyboardState previous, bool isTextBoxFocused) { }
+    /// <summary>Every frame, after focus cycling and Escape and before the focused element's key presses; isTakingTypedText while a printable key is typing rather than a hotkey (UiInputController.IsTakingTypedText).</summary>
+    void HandleKeys(KeyboardState current, KeyboardState previous, bool isTakingTypedText) { }
 
     /// <summary>A fresh Escape press, after an open context menu takes it and before any window is closed -- true consumes it, so no window closes (a mode the application ends on Escape).</summary>
     bool TryConsumeEscape() => false;

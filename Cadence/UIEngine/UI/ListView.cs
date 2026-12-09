@@ -21,8 +21,9 @@ public sealed record ListViewRow(IReadOnlyList<FormattedText> Cells, string? Ico
 /// <summary>
 /// Rows under column headers -- the Error List, Dependents, a record picker. Clicking a sortable header sorts by it, and
 /// again reverses it; a click selects a row and a second click on it within the double-click window activates it, as do
-/// Enter and a double-click. Focused, Up/Down, Page Up/Down and Home/End move the selection (ListKeyNavigation) and Ctrl+C copies the selected row. The header stays put while the rows scroll, and
-/// the row under the pointer is highlighted.
+/// Enter and a double-click. Focused, Up/Down, Page Up/Down and Home/End move the selection (ListKeyNavigation), typing
+/// selects the row the typed text finds (TypeAheadSearch) and Ctrl+C copies the selected row. The header stays put while
+/// the rows scroll, and the row under the pointer is highlighted.
 /// </summary>
 /// <remarks>
 /// Drawn by itself rather than from child elements, so a list of thousands costs only the rows on screen. A cell too long
@@ -30,9 +31,12 @@ public sealed record ListViewRow(IReadOnlyList<FormattedText> Cells, string? Ico
 /// ignore formatting. Sorting compares two cells as numbers when both read as one, and as text otherwise; rows that
 /// compare equal keep the order SetRows gave.
 /// The selection is the row itself, so it survives a sort, and SetRows keeps it when the new rows still hold it.
+/// Typing searches the rows in the order shown by their TypeAheadColumnIndex cell, from the selected row, and selects
+/// as Up/Down do -- never activating or clicking a row. The search starts again when the rows, the columns or the sort
+/// change, when a navigation key moves the selection, and when the list loses focus.
 /// </remarks>
 public sealed class ListView(ElementServices services)
-    : Element(services)
+    : Element(services), ITypeAheadItems
 {
     public const float RowHeight = 20f;
     public const float HeaderHeight = 22f;
@@ -73,7 +77,21 @@ public sealed class ListView(ElementServices services)
     /// <summary>Rows drawn on a colour of their owner's choosing, by the row itself; the selected row's highlight wins.</summary>
     private readonly Dictionary<ListViewRow, Color> _rowColors = new(ReferenceEqualityComparer.Instance);
 
+    private readonly TypeAheadSearch _typeAhead = new();
+
     public ListViewRow? SelectedRow { get; private set; }
+
+    /// <summary>The column whose cells typing searches; the first by default.</summary>
+    public int TypeAheadColumnIndex
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+            _typeAhead.Reset();
+        }
+    }
 
     /// <summary>The column the rows are sorted by, or -1 for SetRows's order.</summary>
     public int SortColumnIndex => _sortColumnIndex;
@@ -108,8 +126,10 @@ public sealed class ListView(ElementServices services)
         _lastClickedRow = null;
         _rowColors.Clear();
         SelectedRow = null;
+        TypeAheadColumnIndex = 0;
         CanUserScrollVertical = true;
         _contentState.BackgroundColor = options.Content?.ContentColor ?? Color.White;
+        FocusChanged += ResetTypeAheadOnFocusLost;
     }
 
     public void SetColumns(IReadOnlyList<ListViewColumn> columns, bool showIconColumn)
@@ -212,6 +232,7 @@ public sealed class ListView(ElementServices services)
 
     private void Sort()
     {
+        _typeAhead.Reset();
         _order = [.. Enumerable.Range(0, _rows.Count)];
         if (_sortColumnIndex < 0 || _sortColumnIndex >= _columns.Count)
         {
@@ -372,7 +393,42 @@ public sealed class ListView(ElementServices services)
 
     public override bool IsTabStart => Enabled;
 
-    /// <summary>The list's moves (ListKeyNavigation), a page being the rows the list shows at once; Enter activates the selected row.</summary>
+    /// <summary>Typed characters search its rows while it is focused and enabled and has some.</summary>
+    public override bool TakesTypedText => Enabled && _order.Length > 0;
+
+    int ITypeAheadItems.TypeAheadItemCount => _order.Length;
+
+    string ITypeAheadItems.TypeAheadTextOf(int index) => CellOf(_rows[_order[index]], TypeAheadColumnIndex).Text;
+
+    bool ITypeAheadItems.CanTypeAheadMoveTo(int index) => true;
+
+    /// <summary>Selects the row the typed text finds, as Up/Down select.</summary>
+    protected override void OnTextInputAction(string text)
+    {
+        if (!TakesTypedText)
+        {
+            return;
+        }
+
+        var found = _typeAhead.Type(text, Environment.TickCount64, this, SelectedDisplayIndex);
+        if (found >= 0)
+        {
+            Select(_rows[_order[found]]);
+        }
+    }
+
+    private void ResetTypeAheadOnFocusLost(Element element)
+    {
+        if (!IsFocused)
+        {
+            _typeAhead.Reset();
+        }
+    }
+
+    /// <summary>The selected row's place in the order shown, or -1 for none.</summary>
+    private int SelectedDisplayIndex => SelectedRow is { } selected ? Array.IndexOf(_order, IndexOfRow(selected)) : -1;
+
+    /// <summary>The list's moves (ListKeyNavigation), a page being the rows the list shows at once; Enter activates the selected row; Space during a type-ahead search is part of it.</summary>
     protected override bool OnKeyPressAction(Keys key)
     {
         if (key == Keys.Enter && SelectedRow is { } activated)
@@ -381,13 +437,18 @@ public sealed class ListView(ElementServices services)
             return true;
         }
 
-        var current = SelectedRow is { } selected ? Array.IndexOf(_order, IndexOfRow(selected)) : -1;
+        if (key == Keys.Space && _typeAhead.IsSearchingAt(Environment.TickCount64))
+        {
+            return true;
+        }
+
         var rowsPerPage = (int)((ContentSize.Y - HeaderHeight) / RowHeight);
-        if (!ListKeyNavigation.TryMove(key, current, _order.Length, rowsPerPage, out var target))
+        if (!ListKeyNavigation.TryMove(key, SelectedDisplayIndex, _order.Length, rowsPerPage, out var target))
         {
             return base.OnKeyPressAction(key);
         }
 
+        _typeAhead.Reset();
         if (target >= 0)
         {
             Select(_rows[_order[target]]);

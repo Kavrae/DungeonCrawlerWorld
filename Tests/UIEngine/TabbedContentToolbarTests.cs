@@ -87,7 +87,7 @@ public sealed class TabbedContentToolbarTests
         Assert.AreEqual("fire", searchBox.OriginalText);
         Assert.AreEqual("fire", second.AppliedFilter);
         Assert.IsTrue(searchBox.IsFocused);
-        Assert.IsTrue(harness.Input.IsTextBoxFocused);
+        Assert.IsTrue(harness.Input.IsTakingTypedText);
     }
 
     [TestMethod]
@@ -103,12 +103,12 @@ public sealed class TabbedContentToolbarTests
         var reused = AddTextBox(harness, window);
         harness.Frame();
 
-        Assert.IsFalse(harness.Input.IsTextBoxFocused, "Focus lets go of a text box that went back to its pool.");
+        Assert.IsFalse(harness.Input.IsTakingTypedText, "Focus lets go of a text box that went back to its pool.");
 
         harness.Click(reused);
 
         Assert.IsTrue(reused.IsFocused);
-        Assert.IsTrue(harness.Input.IsTextBoxFocused);
+        Assert.IsTrue(harness.Input.IsTakingTypedText);
     }
 
     private static TextBox AddTextBox(ControlTestHarness harness, Window window)

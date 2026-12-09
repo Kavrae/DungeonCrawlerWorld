@@ -124,6 +124,77 @@ public sealed class ListViewAndModalDialogTests
         Assert.AreEqual(list.MaxScrollOffset.Y, list.ScrollOffset.Y);
     }
 
+    [TestMethod]
+    public void Typing_SelectsTheFirstMatchingRowInTheOrderShown_WithoutActivatingOrClickingIt()
+    {
+        var harness = new ControlTestHarness();
+        var list = AddList(harness);
+        var selections = new List<ListViewRow?>();
+        var activatedOrClicked = 0;
+        list.SelectionChanged += selections.Add;
+        list.RowActivated += _ => activatedOrClicked++;
+        list.RowClicked += _ => activatedOrClicked++;
+        harness.Input.FocusElement(list);
+
+        harness.Type("g");
+
+        Assert.AreSame(Rows[2], list.SelectedRow);
+        CollectionAssert.AreEqual(new[] { Rows[2] }, selections);
+        Assert.AreEqual(0, activatedOrClicked);
+    }
+
+    [TestMethod]
+    public void ASort_StartsTheSearchAgain_AndTypingSearchesTheNewOrder()
+    {
+        var harness = new ControlTestHarness();
+        var list = AddList(harness);
+        harness.Input.FocusElement(list);
+        list.SortBy(0);
+
+        harness.Type("a");
+        Assert.AreSame(Rows[1], list.SelectedRow);
+        list.SortBy(0);
+        harness.Type("b");
+
+        Assert.AreSame(Rows[0], list.SelectedRow, "A fresh B finds beta; the search \"ab\" would have found nothing.");
+    }
+
+    [TestMethod]
+    public void TypeAheadColumnIndex_PicksTheColumnTypingSearches()
+    {
+        var harness = new ControlTestHarness();
+        var list = AddList(harness);
+        list.TypeAheadColumnIndex = 2;
+        harness.Input.FocusElement(list);
+
+        harness.Type("z");
+
+        Assert.AreSame(Rows[2], list.SelectedRow);
+    }
+
+    [TestMethod]
+    public void TypingARowOffScreen_SelectsIt_AndScrollsItIntoView()
+    {
+        var harness = new ControlTestHarness();
+        var rows = Enumerable.Range(0, 100).Select(index => new ListViewRow([$"Row {index}", index.ToString(), ""])).ToArray();
+        var list = AddList(harness, rows);
+        harness.Input.FocusElement(list);
+
+        harness.Type("row 99");
+
+        Assert.AreSame(rows[99], list.SelectedRow);
+        Assert.AreEqual(list.MaxScrollOffset.Y, list.ScrollOffset.Y);
+    }
+
+    [TestMethod]
+    public void AnEmptyList_TakesNoTypedText()
+    {
+        var harness = new ControlTestHarness();
+        var list = AddList(harness, []);
+
+        Assert.IsFalse(list.TakesTypedText);
+    }
+
     private static ModalDialog ShowDialog(ControlTestHarness harness, List<string> answers) =>
         ModalDialog.Show(harness.Pool, harness.Layers, ControlTestHarness.ScreenBounds, new ModalDialogRequest(
             "Disable record",

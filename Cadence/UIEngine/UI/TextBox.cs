@@ -256,6 +256,8 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
         _caretVisible = !_caretVisible;
     }
 
+    public override bool TakesTypedText => true;
+
     protected override void OnTextInputAction(string text) =>
         InsertText(KeepAcceptedCharacters(text, keepsLineBreaks: false), TextEditKind.Typing);
 

@@ -32,7 +32,7 @@ public sealed class ToggleModeSwitchTests
             var frameDuration = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / FramesPerSecond);
             for (var index = 0; index < count; index++)
             {
-                HotbarKeys.HandleKeys(new KeyboardState(), new KeyboardState(), isTextBoxFocused: false);
+                HotbarKeys.HandleKeys(new KeyboardState(), new KeyboardState(), isTakingTypedText: false);
                 var frame = Game.SimulationClock.CurrentFrame + 1;
                 Game.EcsContext.SystemManager.Update(new EngineTime(frameDuration * frame, frameDuration, false, frame));
             }

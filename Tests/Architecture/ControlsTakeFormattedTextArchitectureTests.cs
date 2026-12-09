@@ -51,6 +51,7 @@ public sealed class ControlsTakeFormattedTextArchitectureTests
         ["FieldSectionHeader.DrawnTitle"] = CharactersAlone,
         ["FieldSectionHeader.Title"] = CharactersAlone,
         ["Label.ShownText"] = CharactersAlone,
+        ["ITypeAheadItems.TypeAheadTextOf"] = CharactersAlone,
         ["Label.Text"] = CharactersAlone,
         ["ListView.ClipboardTextOf"] = CharactersAlone,
         ["TextWindow.OriginalText"] = CharactersAlone,
@@ -77,6 +78,7 @@ public sealed class ControlsTakeFormattedTextArchitectureTests
         ["IElementContent.HandleTextInput(text)"] = TypedText,
         ["TextBox.TextChanged"] = TypedText,
         ["TextBox.TextSubmitted"] = TypedText,
+        ["TypeAheadSearch.Type(typedText)"] = TypedText,
     };
 
     private const string SpriteName = "Names a sprite; never shown.";
