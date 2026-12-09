@@ -28,11 +28,12 @@ public sealed class ItemsTab(ContentEditingTable<ItemDefinition> table, ContentE
 
     protected override string PreviewTitle => "Item Details";
 
-    protected override string SingularName => "item";
+    protected override string SingularName => NewRecords.SingularName;
 
-    protected override string NameKey => ItemNameKey;
+    protected override string NameKey => NewRecords.NameKey;
 
-    protected override JsonObject NewRecordFields(string name) => new() { [ItemNameKey] = name, [GlyphKey] = ActivatablePlaceholder.Glyph };
+    /// <summary>A new item: a name and the placeholder glyph.</summary>
+    public static ContentNewRecords NewRecords { get; } = new("item", ItemNameKey, static name => new JsonObject { [ItemNameKey] = name, [GlyphKey] = ActivatablePlaceholder.Glyph });
 
     protected override IReadOnlyList<RecordBrowserSection<ItemDefinition>> SectionsOf(IEnumerable<ItemDefinition> definitions, string search) =>
         ItemBrowserSections.Build(definitions, search, Workspace.Session.Catalogs.GameplayTags);

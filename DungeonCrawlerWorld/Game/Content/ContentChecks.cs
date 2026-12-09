@@ -18,8 +18,15 @@ namespace Game.Content;
 /// sentence naming the definition and the rule; none means it passes.
 /// </remarks>
 /// <param name="textColorNames">The colour names markup can use (ContentTypeRegistry.TextColorNames).</param>
-public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet<string> textColorNames, AuraCatalog auras, TerrainRegistry terrain, StatusEffectApplierRegistry statusEffectAppliers, ImmunityCatalog immunities)
+/// <param name="heldAuraOf">What an aura's Guid means where a record is checked, for the shared-Guid rule; the catalog's registered definition when null.</param>
+public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet<string> textColorNames, AuraCatalog auras, TerrainRegistry terrain, StatusEffectApplierRegistry statusEffectAppliers, ImmunityCatalog immunities, Func<Guid, AuraDefinition?>? heldAuraOf = null)
 {
+    private readonly Func<Guid, AuraDefinition?> _heldAuraOf = heldAuraOf ?? AuraContentRegistration.CatalogDefinitionOf(auras);
+
+    /// <summary>These checks, with every aura a record names compared against heldAuraOf's definition rather than the catalog's -- the Workshop's held records, as edited.</summary>
+    public ContentChecks ResolvingAurasThrough(Func<Guid, AuraDefinition?> heldAuraOf) =>
+        new(gameplayTags, textColorNames, auras, terrain, statusEffectAppliers, immunities, heldAuraOf);
+
     public IReadOnlyList<string> ProblemsOf(ActionDefinition action)
     {
         var heldBy = $"Action '{action.Name}'";
@@ -58,6 +65,7 @@ public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet
         [
             .. ContentTagValidation.ProblemsOf(gameplayTags, aura, heldBy),
             .. ContentMarkupValidation.ProblemsOf(textColorNames, aura, heldBy),
+            .. AuraContentValidation.ProblemsOf(aura),
             .. ReferenceProblemsOf(entries => EffectEntries.ForEach(aura.Effects, entries), heldBy),
         ];
     }
@@ -75,7 +83,7 @@ public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet
             namedAuras.AddRange(entry.ReferencedAuras);
         });
 
-        problems.AddRange(AuraContentRegistration.ProblemsOf(auras, namedAuras, heldBy));
+        problems.AddRange(AuraContentRegistration.ProblemsOf(auras, _heldAuraOf, namedAuras, heldBy));
         return problems;
     }
 }

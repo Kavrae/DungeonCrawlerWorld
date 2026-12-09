@@ -369,9 +369,9 @@ public sealed class EffectFormattingTests
     [TestMethod]
     public void AnAurasStrengthLines_DescribeItsStrength_AndAGlowOnlyAuraHasNone()
     {
-        CollectionAssert.AreEqual(new[] { "Effects scale with its strength", "Strength fading to the edge of its reach" }, AuraDetailsWindow.StrengthLines(TestContent.Aura(BuiltInAuraIds.ToxicIdolPoison)).ToList());
-        CollectionAssert.AreEqual(new[] { "Full strength to the edge of its reach" }, AuraDetailsWindow.StrengthLines(TestContent.Aura(BuiltInAuraIds.DreadAura)).ToList());
-        Assert.IsEmpty(AuraDetailsWindow.StrengthLines(TestContent.Aura(BuiltInAuraIds.TorchLight)));
+        CollectionAssert.AreEqual(new[] { "Effects scale with its strength", "Strength fading to the edge of its reach" }, AuraDetailsContent.StrengthLines(TestContent.Aura(BuiltInAuraIds.ToxicIdolPoison)).ToList());
+        CollectionAssert.AreEqual(new[] { "Full strength to the edge of its reach" }, AuraDetailsContent.StrengthLines(TestContent.Aura(BuiltInAuraIds.DreadAura)).ToList());
+        Assert.IsEmpty(AuraDetailsContent.StrengthLines(TestContent.Aura(BuiltInAuraIds.TorchLight)));
     }
 
     [TestMethod]

@@ -71,6 +71,15 @@ public sealed record FieldEditorDescription(FormattedText Label, FieldValueKind 
 
     /// <summary>What explains the value beyond its label -- its unit, what a special value means -- shown first in the label's tooltip, set or not.</summary>
     public FormattedText? Hint { get; init; }
+
+    /// <summary>The label of a button between the control and the revert button ("New..."), which raises FieldRow.ActionRequested; null for none.</summary>
+    public FormattedText? ActionLabel { get; init; }
+
+    /// <summary>The action button's tooltip.</summary>
+    public FormattedText? ActionTooltip { get; init; }
+
+    /// <summary>Whether the action button can be pressed now; its tooltip says why not.</summary>
+    public bool ActionEnabled { get; init; } = true;
 }
 
 /// <summary>A FieldRow's value, in the shape its kind takes: Text, Number, Boolean, the chosen index (with Text for free text), the chosen indices, or a Color.</summary>

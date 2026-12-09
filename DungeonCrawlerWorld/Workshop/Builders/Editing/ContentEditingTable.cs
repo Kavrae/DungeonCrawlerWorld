@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Text.Json;
 using Engine.Content;
 using Workshop;
@@ -78,6 +79,21 @@ public interface IContentEditingTable
     /// <summary>Whether master holds id as saved, and the record is still held.</summary>
     bool IsPublished(Guid id);
 
+    /// <summary>The most records a game can hold at once; null for a table with no limit.</summary>
+    int? Capacity { get; }
+
+    /// <summary>The records that count toward Capacity: every one held that isn't disabled, a draft included -- a disabled record's replacement is what a game registers.</summary>
+    int CountTowardCapacity { get; }
+
+    /// <summary>How this table makes a new record; null for one that makes none.</summary>
+    ContentNewRecords? NewRecords { get; }
+
+    /// <summary>A new record of this table as written: a fresh id and NewRecords' fields (fieldsOf's, when given), its name "New {singular}", numbered past any already called that.</summary>
+    string NewRecordJson(out Guid id, out string name, Func<string, JsonObject>? fieldsOf = null);
+
+    /// <summary>Moves whenever a record is evaluated, added or taken away -- so with any change to CountTowardCapacity.</summary>
+    int ProblemsVersion { get; }
+
     /// <summary>Whether id is deleted and its deletion isn't final yet -- a master record not yet published so, a draft not yet saved so: listed as Deleted, and restorable.</summary>
     bool IsDeleted(Guid id);
 
@@ -133,6 +149,9 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
     private readonly Func<T, ContentAppearance>? _appearanceOf;
     private readonly ContentAppearanceFields? _appearanceFields;
     private readonly Func<EditableContentRecord, string>? _placeholderJsonOf;
+
+    /// <summary>What is wrong with a record that its tree alone can say, at the field it is about, decoded or not -- a choice the record can't hold shown the moment it is made; null for none.</summary>
+    private readonly Func<EditableContentRecord, IReadOnlyList<ContentFieldProblem>>? _treeProblemsOf;
     private readonly List<ContentRecordDocument<T>> _documents = [];
     private readonly Dictionary<Guid, ContentRecordDocument<T>> _documentsById = [];
 
@@ -143,9 +162,12 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
     /// <param name="appearanceOf">How a definition looks, for the warning that two records look the same; null for a table whose records have no look.</param>
     /// <param name="appearanceFields">Where that look is held in a record, for appearanceOf.</param>
     /// <param name="placeholderJsonOf">A record that decodes, standing in for one that doesn't (its name and glyph, read from it): what the browser and preview show of it until it decodes.</param>
-    public ContentEditingTable(ContentWorkspace workspace, string tableName, string tabTitle, IEnumerable<T> definitions, Func<T, string> nameOf, Func<T, string?> modNameOf, Func<T, IReadOnlyList<string>> checks, Func<T, ContentAppearance>? appearanceOf = null, ContentAppearanceFields? appearanceFields = null, Func<EditableContentRecord, string>? placeholderJsonOf = null)
+    public ContentEditingTable(ContentWorkspace workspace, string tableName, string tabTitle, IEnumerable<T> definitions, Func<T, string> nameOf, Func<T, string?> modNameOf, Func<T, IReadOnlyList<string>> checks, Func<T, ContentAppearance>? appearanceOf = null, ContentAppearanceFields? appearanceFields = null, Func<EditableContentRecord, string>? placeholderJsonOf = null, int? capacity = null, Func<EditableContentRecord, IReadOnlyList<ContentFieldProblem>>? treeProblemsOf = null, ContentNewRecords? newRecords = null)
     {
         _workspace = workspace;
+        Capacity = capacity;
+        NewRecords = newRecords;
+        _treeProblemsOf = treeProblemsOf;
         TableName = tableName;
         TabTitle = tabTitle;
         _nameOf = nameOf;
@@ -214,6 +236,39 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
     public bool Contains(Guid id) => _documentsById.ContainsKey(id);
 
     public bool IsPublished(Guid id) => Find(id) is { IsInMaster: true };
+
+    public int? Capacity { get; }
+
+    public int CountTowardCapacity => _documents.Count(static document => !document.IsDisabled);
+
+    public ContentNewRecords? NewRecords { get; }
+
+    public string NewRecordJson(out Guid id, out string name, Func<string, JsonObject>? fieldsOf = null)
+    {
+        var newRecords = NewRecords ?? throw new InvalidOperationException($"{TableName} makes no new records.");
+        id = Guid.NewGuid();
+        var record = new JsonObject { [ContentTable.IdKey] = ContentGuid.Format(id) };
+        name = UnusedName($"New {newRecords.SingularName}");
+        foreach (var (key, value) in (fieldsOf ?? newRecords.FieldsOf)(name))
+        {
+            record[key] = value?.DeepClone();
+        }
+
+        return record.ToJsonString();
+    }
+
+    /// <summary>name, or name numbered past every record already called it.</summary>
+    public string UnusedName(string name)
+    {
+        var names = _documents.Select(document => NameOf(document.Id)).ToHashSet(StringComparer.Ordinal);
+        var unused = name;
+        for (var number = 2; names.Contains(unused); number++)
+        {
+            unused = $"{name} {number}";
+        }
+
+        return unused;
+    }
 
     public bool IsDeleted(Guid id) => _removed.TryGetValue(id, out var document) && IsDeletionPending(document);
 
@@ -809,14 +864,15 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
     private void EvaluateAlone(ContentRecordDocument<T> document)
     {
         ProblemsVersion++;
-        document.SchemaProblems = ContentSchemaValidation.Validate(document.Record, _workspace.Types, _workspace);
+        var treeProblems = _treeProblemsOf?.Invoke(document.Record) ?? [];
+        document.SchemaProblems = [.. ContentSchemaValidation.Validate(document.Record, _workspace.Types, _workspace), .. treeProblems];
         try
         {
             using var json = JsonDocument.Parse(document.Record.Json);
             var decoded = ContentObject.Read<T>(json.RootElement, _workspace.Types, _workspace, EnvelopeKeys);
             document.LastGood = decoded;
             document.DecodeFailure = null;
-            document.CheckProblems = _checks(decoded);
+            document.CheckProblems = [.. _checks(decoded).Where(problem => !treeProblems.Any(shown => shown.Message == problem))];
         }
         catch (Exception exception) when (exception is ContentFormatException or InvalidOperationException or ArgumentException or FormatException or OverflowException or JsonException)
         {

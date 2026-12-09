@@ -109,6 +109,28 @@ public sealed class ModContentTests
     private static readonly Guid ExampleSparkId = new("ebe307c4-8130-4405-aab0-56c94f8d1a48");
     private static readonly Guid ExampleLongStepId = new("e1d469ef-58da-40d3-bb7f-7474af2064ef");
     private static readonly Guid ScrollOfExampleSparkId = new("4821d424-9673-4d90-a6fe-2c056c3a11f9");
+    private static readonly Guid ExampleChillId = new("e8b8760d-d991-4ace-b99d-d0870c06eeb0");
+    private static readonly Guid ExampleChillStoneId = new("f8ac2436-f316-4052-bfdd-6d5ea356f718");
+
+    [TestMethod]
+    public void AModsAuras_ReplaceLanternsLight_EverywhereItIsGranted_AndAModItemGrantsTheModsOwnAura()
+    {
+        CopyModFolder("Mods.ExampleMod", "ExampleMod");
+
+        var validated = ModValidation.Validate(_modsDirectory, TestContent.Layers, []);
+        var session = BuildWithMods(validated);
+
+        Assert.IsEmpty(validated.Failures);
+        var lanternGrant = session.Catalogs.ActionCatalog.Get(Game.Modules.Actions.BuiltInActionIds.Lantern).Effects.SelectMany(static effect => effect.Entries).OfType<Game.Modules.Auras.AuraSourceGrant>().Single();
+        Assert.AreEqual(new Microsoft.Xna.Framework.Color(0x40, 0xE0, 0x60), lanternGrant.Aura.GlowColor, "Master's Lantern action lights the mod's green.");
+        Assert.IsTrue(session.Content.TryGetLocation(GameContent.AurasTable, Game.Modules.Auras.BuiltInAuraIds.Lantern, out var location));
+        Assert.AreEqual("Mod ExampleMod", location.Layer.Name);
+
+        var stoneGrant = session.Catalogs.ItemCatalog.Get(ExampleChillStoneId).Effects.SelectMany(static effect => effect.Entries).OfType<Game.Modules.Auras.AuraSourceGrant>().Single();
+        Assert.AreEqual(ExampleChillId, stoneGrant.Aura.Id);
+        Assert.AreEqual("Example Chill", stoneGrant.Aura.Name);
+        Assert.IsTrue(session.Catalogs.Auras.TryGetId(ExampleChillId, out _), "The mod's aura is registered as its item names it.");
+    }
 
     [TestMethod]
     public void AModWhoseRecordFails_IsDropped_NamingItsLayerFileAndLine_AndTheGameStillBuilds()

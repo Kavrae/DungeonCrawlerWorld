@@ -41,7 +41,22 @@ public interface IContentInspectorSource
     /// <summary>The records of tableName a disabled record recordId may be replaced by -- every record of it but itself, unless the source narrows it (published and enabled only).</summary>
     IReadOnlyList<ContentReferenceChoice> ReplacementChoices(string tableName, Guid recordId) =>
         [.. ReferenceChoices(tableName).Where(choice => choice.Id != recordId)];
+
+    /// <summary>Whether field of schema, a reference, offers "New..." -- a new record of its table, named by the reference -- and why it is refused now; null for no button.</summary>
+    ContentInspectorNewOffer? NewRecordOffer(ContentSchema schema, ContentField field) => null;
+
+    /// <summary>Changes whenever a NewRecordOffer answer may have (a record made, deleted, disabled), so the inspector asks again; 0, the default, for answers that never change.</summary>
+    int NewRecordOffersVersion => 0;
 }
+
+/// <summary>A reference row's "New..." button: its tooltip, and why it can't be pressed now (null when it can).</summary>
+/// <param name="FieldsOf">The new record's fields besides its id, given its name, when the reference needs other than its table's own (a scroll's spell is a spell); null for the table's.</param>
+public sealed record ContentInspectorNewOffer(string Tooltip, string? Refusal, Func<string, JsonObject>? FieldsOf = null);
+
+/// <summary>A "New..." the inspector asks for: a new record of TableName, and the edit pointing the reference at it, given the new record's id.</summary>
+/// <param name="FieldPath">The reference's field, which undo and redo focus again.</param>
+/// <param name="FieldsOf">The new record's fields given its name (ContentInspectorNewOffer.FieldsOf); null for its table's own.</param>
+public sealed record ContentInspectorNewReference(string TableName, Func<Guid, Action<EditableContentRecord>> PointAt, string FieldPath, Func<string, JsonObject>? FieldsOf = null);
 
 /// <summary>A preview among an object's rows: a heading, then a host of Height filled from the object's JSON, placed before BeforeKey's row (first, when null) and filled again after every edit.</summary>
 public sealed record ContentInspectorDecoration(string Title, string? BeforeKey, float Height, Action<Window, JsonElement, float> Fill);
@@ -107,6 +122,10 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
     private readonly List<(Window Host, ContentInspectorDecoration Decoration, ContentPath ObjectPath)> _decorations = [];
     private readonly Dictionary<Element, ContentFieldDifference> _ownDifferences = [];
     private readonly HashSet<Element> _removedRows = [];
+
+    /// <summary>Each row showing "New...", with the field it offers it for: asked again whenever the source's NewRecordOffersVersion moves.</summary>
+    private readonly List<(FieldRow Row, ContentSchema Schema, ContentField Field)> _newOfferRows = [];
+    private int _newOffersVersion;
     private bool _showsChangedOnly;
 
     private Window? _host;
@@ -126,6 +145,12 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
 
     /// <summary>Raised with every edit the player makes; the owner applies it.</summary>
     public event Action<ContentInspectorEdit>? EditRequested;
+
+    /// <summary>Raised when the player presses "New..." on a reference row; the owner makes the record and points the reference at it.</summary>
+    public event Action<ContentInspectorNewReference>? NewReferenceRequested;
+
+    /// <summary>A reference row's button that makes a new record for it to name.</summary>
+    public const string NewReferenceLabel = "New...";
     public EditableContentRecord? Record => _record;
 
     /// <summary>What a record shown is compared with, asked each time its rows are built or refreshed; null (or no answer) marks nothing.</summary>
@@ -158,6 +183,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         _record = null;
         _rebuildRequested = false;
         _rowsByPath.Clear();
+        _newOfferRows.Clear();
         _decorations.Clear();
     }
 
@@ -218,6 +244,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         _record = null;
         _rebuildRequested = false;
         _rowsByPath.Clear();
+        _newOfferRows.Clear();
         _decorations.Clear();
         _ownDifferences.Clear();
         _removedRows.Clear();
@@ -276,6 +303,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
 
     public void Update()
     {
+        RefreshNewOffers();
         if (!_rebuildRequested)
         {
             return;
@@ -296,6 +324,26 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
                 case { } heading:
                     heading.BringIntoView();
                     break;
+            }
+        }
+    }
+
+    /// <summary>Each "New..." button enabled, with its tooltip, as the source answers now -- only once its NewRecordOffersVersion has moved.</summary>
+    private void RefreshNewOffers()
+    {
+        var version = source.NewRecordOffersVersion;
+        if (version == _newOffersVersion)
+        {
+            return;
+        }
+
+        _newOffersVersion = version;
+        foreach (var (row, schema, field) in _newOfferRows)
+        {
+            if (row.ActionButton is { } button && source.NewRecordOffer(schema, field) is { } offer)
+            {
+                button.Enabled = offer.Refusal is null;
+                button.TooltipText = offer.Refusal ?? offer.Tooltip;
             }
         }
     }
@@ -328,6 +376,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
 
         elementPool.CloseAllChildren(host);
         _rowsByPath.Clear();
+        _newOfferRows.Clear();
         _decorations.Clear();
         _removedRows.Clear();
         _comparison = ComparisonOf?.Invoke(record);
@@ -707,7 +756,22 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
             description = description with { Kind = FieldValueKind.ReadOnlyText, Hint = IdHint };
         }
 
+        var newOffer = kind == ContentFieldKind.Reference && field.ReferencedTable is not null ? source.NewRecordOffer(schema, field) : null;
+        if (newOffer is not null)
+        {
+            description = description with { ActionLabel = NewReferenceLabel, ActionTooltip = newOffer.Refusal ?? newOffer.Tooltip, ActionEnabled = newOffer.Refusal is null };
+        }
+
         var row = AddFieldRow(path, description, values.ValueOf(value));
+        if (newOffer is not null)
+        {
+            var tableName = field.ReferencedTable!;
+            _newOffersVersion = source.NewRecordOffersVersion;
+            _newOfferRows.Add((row, schema, field));
+            row.ActionRequested += () => NewReferenceRequested?.Invoke(new ContentInspectorNewReference(tableName,
+                id => record => record.SetField(objectPath, schema, field.Key, JsonValue.Create(ContentGuid.Format(id))), path.Text, newOffer.FieldsOf));
+        }
+
         row.Committed += committed =>
         {
 

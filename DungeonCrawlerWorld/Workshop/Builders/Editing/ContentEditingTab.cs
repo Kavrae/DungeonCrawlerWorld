@@ -58,6 +58,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         Editing = editing;
         _inspector = new ContentInspector(elementPool, editing.Workspace.Types, inspectorSource, element => Context.FocusElement(element));
         _inspector.EditRequested += OnEditRequested;
+        _inspector.NewReferenceRequested += OnNewReferenceRequested;
         _inspector.ComparisonOf = record => SelectedRecord is { } document && ReferenceEquals(document.Record, record) ? MasterComparisonOf(document) : null;
         Table.DocumentChanged += OnDocumentChanged;
         Table.DocumentRemoved += OnDocumentRemoved;
@@ -77,9 +78,6 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
     /// <summary>The key of a record's name, which a duplicate's is written to.</summary>
     protected abstract string NameKey { get; }
 
-    /// <summary>A new record's fields besides its id, named name: what it needs to decode.</summary>
-    protected abstract JsonObject NewRecordFields(string name);
-
     /// <summary>The browser's sections over definitions, filtered by search.</summary>
     protected abstract IReadOnlyList<RecordBrowserSection<T>> SectionsOf(IEnumerable<T> definitions, string search);
 
@@ -95,13 +93,20 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
     /// <summary>What every element the tab builds takes.</summary>
     protected ElementServices ElementServices => Context.UiEngine.ElementServices;
 
-    protected override string BrowserTitle => $"{Title} ({Table.Documents.Count})";
+    protected override string BrowserTitle => BrowserTitleSuffix is { } suffix ? Title + suffix : $"{Title} ({Table.Documents.Count})";
+
+    /// <summary>A table with a limit: how many of it a game would hold, over the limit (" 12/256").</summary>
+    protected override string? BrowserTitleSuffix => Table.Capacity is { } capacity ? $" {Table.CountTowardCapacity}/{capacity}" : null;
 
     protected override bool HasInspector => true;
 
     protected override string? NewRecordLabel => "New";
 
-    protected override string? NewRecordTooltip => $"Make a new {SingularName}: Ctrl+S saves it as a draft, Publish puts it in master";
+    protected override string? NewRecordTooltip => Table.Capacity is { } capacity
+        ? $"Make a new {SingularName}: Ctrl+S saves it as a draft, Publish puts it in master. A game holds at most {capacity}, counted in the title -- a save's crafted {Table.TableName.ToLowerInvariant()} among them, which the count can't see, so a game can reach the limit with fewer."
+        : $"Make a new {SingularName}: Ctrl+S saves it as a draft, Publish puts it in master";
+
+    protected override string? NewRecordRefusal => Workspace.NewRefusal(Table);
 
     protected override IEnumerable<ContentRecordDocument<T>> AllRecords => [.. Table.Documents, .. Table.DeletedDocuments];
 
@@ -160,27 +165,8 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
     /// <summary>A record with only its starting fields, named "New {singular}", numbered past any already called that -- made through the workspace's log, so undo takes it away.</summary>
     protected override ContentRecordDocument<T>? CreateNewRecord()
     {
-        var name = UnusedName($"New {SingularName}");
-        var record = new JsonObject { [ContentTable.IdKey] = ContentGuid.Format(Guid.NewGuid()) };
-        foreach (var (key, value) in NewRecordFields(name))
-        {
-            record[key] = value?.DeepClone();
-        }
-
-        return Table.CreateNew(record.ToJsonString(), $"New {SingularName} {name}");
-    }
-
-    /// <summary>name, or name numbered past every record already called it.</summary>
-    private string UnusedName(string name)
-    {
-        var names = Table.Documents.Select(document => Table.NameOf(document.Id)).ToHashSet(StringComparer.Ordinal);
-        var unused = name;
-        for (var number = 2; names.Contains(unused); number++)
-        {
-            unused = $"{name} {number}";
-        }
-
-        return unused;
+        var json = Table.NewRecordJson(out _, out var name);
+        return Table.CreateNew(json, $"New {SingularName} {name}");
     }
 
     protected override IReadOnlyList<RecordBrowserSection<ContentRecordDocument<T>>> BuildSections(string search)
@@ -239,6 +225,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         var isPublishedAsIs = document.IsInMaster && !document.IsDraft && !document.IsChanged;
         var isSavedAsIs = !document.IsChanged;
         var disableRefusal = Workspace.DisableRefusal(Table, document.Id);
+        var enableRefusal = document.IsDisabled ? Workspace.EnableRefusal(Table, document.Id) : null;
         var deleteRefusal = Workspace.DeleteRefusal(Table, document.Id);
         RecordCommand[] reloadMaster = document.MasterMovedTo is null
             ? []
@@ -250,9 +237,9 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
             new RecordCommand("Save as Draft", isSavedAsIs ? (document.IsDraft ? "Already saved in drafts." : "Nothing to save: it is as published.") : "Save to a draft file. Master will not be updated.", !isSavedAsIs, () => Context.Status.Show(Editing.SaveAsDraft(Table, document.Id))),
             RevertAllCommand(document),
             document.IsDisabled
-                ? new RecordCommand("Enable", "Load it again: the game sees it on the next publish; Ctrl+Z disables it again.", true, () => Context.Status.Show(Editing.Enable(Table, document.Id)))
+                ? new RecordCommand("Enable", enableRefusal is { } enableBlocked ? $"Can't enable: {enableBlocked}" : "Load it again: the game sees it on the next publish; Ctrl+Z disables it again.", enableRefusal is null, () => Context.Status.Show(Editing.Enable(Table, document.Id)))
                 : new RecordCommand("Disable", disableRefusal ?? "Keep it whole in master but never load it -- asking first what to do about whatever names it.", disableRefusal is null, () => Disable(document)),
-            new RecordCommand("Duplicate", "Make a copy under a new Guid.", true, () => Duplicate(document)),
+            DuplicateCommand(document),
             CompareCommand,
             new RecordCommand("Delete", deleteRefusal is { } refusal ? $"Can't delete: {refusal}" : document.IsInMaster ? "Take it out of master on the next publish; Ctrl+Z brings it back." : "Take the draft away; Ctrl+Z brings it back.", deleteRefusal is null, () => Delete(document)) { Key = Keys.Delete },
         ];
@@ -415,8 +402,10 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
             new RecordCommand("Publish", $"Take it out of {where} for good: it can't be restored after.", true, () => Context.Status.Show(Editing.Publish(Table, document.Id))),
             new RecordCommand("Save as Draft", !isDeletionUnsaved ? "The deletion is already saved in drafts." : document.IsInMaster ? "Save the deletion to a draft file. Master keeps it until a publish." : $"Take it out of Drafts for good: it can't be restored after.", isDeletionUnsaved, () => Context.Status.Show(Editing.SaveAsDraft(Table, document.Id))),
             new RecordCommand("Disable", $"A deleted {SingularName} can't be disabled; restore it first.", false, () => { }),
-            new RecordCommand("Duplicate", "Make a copy under a new Guid.", true, () => Duplicate(document)),
-            new RecordCommand("Restore", "Bring it back as it was; Ctrl+Z deletes it again.", true, () => RestoreDeleted(document)),
+            DuplicateCommand(document),
+            Workspace.RestoreRefusal(Table, document.IsDisabled) is { } restoreRefusal
+                ? new RecordCommand("Restore", $"Can't restore: {restoreRefusal}", false, () => RestoreDeleted(document))
+                : new RecordCommand("Restore", "Bring it back as it was; Ctrl+Z deletes it again.", true, () => RestoreDeleted(document)),
         ];
     }
 
@@ -527,7 +516,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         }
 
         var original = Table.NameOf(document.Id);
-        var name = UnusedName(original + CopySuffix);
+        var name = Table.UnusedName(original + CopySuffix);
         copy[ContentTable.IdKey] = ContentGuid.Format(Guid.NewGuid());
         copy[NameKey] = name;
         copy.Remove(ContentTable.DisabledKey);
@@ -546,9 +535,21 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
     private void Delete(ContentRecordDocument<T> document) =>
         Context.Status.Show(Editing.Delete(Table, document.Id));
 
+    /// <summary>Duplicate, refused while the table is at its limit (ContentWorkspace.NewRefusal).</summary>
+    private RecordCommand DuplicateCommand(ContentRecordDocument<T> document) =>
+        Workspace.NewRefusal(Table) is { } newRefusal
+            ? new RecordCommand("Duplicate", $"Can't duplicate: {newRefusal}", false, () => Duplicate(document))
+            : new RecordCommand("Duplicate", "Make a copy under a new Guid.", true, () => Duplicate(document));
+
     private void RestoreDeleted(ContentRecordDocument<T> document)
     {
         var name = Table.NameOf(document.Id);
+        if (Workspace.RestoreRefusal(Table, document.IsDisabled) is { } refusal)
+        {
+            Context.Status.Show($"Can't restore {name}: {refusal}");
+            return;
+        }
+
         if (!Table.RestoreDeleted(document, $"Restore {name}"))
         {
             return;
@@ -712,6 +713,33 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         }
 
         Table.Apply(document, edit);
+    }
+
+    /// <summary>Makes the record a "New..." asked for and points the selected record's reference at it, as one step; a refusal goes to the status line.</summary>
+    private void OnNewReferenceRequested(ContentInspectorNewReference request)
+    {
+        if (SelectedRecord is not { IsReadOnly: false } document || Table.IsDeleted(document.Id))
+        {
+            return;
+        }
+
+        if (Workspace.CreateReferenced(Table, document.Id, request.TableName, request.PointAt, request.FieldPath, out var createdId, request.FieldsOf) is { } refusal)
+        {
+            Context.Status.Show(refusal);
+            return;
+        }
+
+        var madeIn = Workspace.TableNamed(request.TableName)!;
+        var nameField = ContentPath.Root.Key(madeIn.NewRecords!.NameKey).Text;
+        Context.Status.Show($"Made {madeIn.NameOf(createdId)} for {Table.NameOf(document.Id)}; Ctrl+Z takes both back.");
+        if (madeIn == Table)
+        {
+            ShowRecord(createdId, rebuildInspector: true);
+            FocusField(nameField);
+            return;
+        }
+
+        Context.Navigator.RequestOpenRecord(madeIn.TabTitle, createdId, nameField);
     }
 
     /// <summary>Asks question in a dialog: confirm runs apply, Cancel (or closing it) shows document's rows again as they were.</summary>

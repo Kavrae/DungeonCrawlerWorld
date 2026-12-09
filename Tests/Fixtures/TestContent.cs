@@ -28,6 +28,9 @@ internal static class TestContent
         return content;
     });
 
+    /// <summary>Every aura the master manifest holds, in its order.</summary>
+    public static IReadOnlyList<AuraDefinition> Auras => Master.Value.Auras;
+
     /// <summary>Every item the master manifest holds, in its order.</summary>
     public static IReadOnlyList<ItemDefinition> Items => Master.Value.Items;
 

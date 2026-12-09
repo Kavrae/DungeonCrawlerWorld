@@ -435,8 +435,9 @@ From the review of auras against the item and action changes. Each is filed in T
 - **Placement in an aura's effects.** An aura tick applies every entry to each entity. Entries placed once
   (`AuraSourceGrant`) or per tile (`TerrainChange`) mean nothing there, and nothing refuses them in aura content.
 - **Inline aura definitions.** An action or item would define its aura in place, with a Guid derived from its content.
-  A standalone editor would remain for shared auras (terrain, shrines, blueprints). This belongs to
-  TODO "Workshop: edit Auras".
+  A standalone editor would remain for shared auras (terrain, shrines, blueprints). Answered by
+  `PLAN-workshop-edit-auras.md` Decision 6: not built; every aura stays a record, and a grant's Aura row offers
+  "New...".
 
 ## Order against other plans
 

@@ -16,7 +16,10 @@ public sealed record TerrainChange(string TerrainKey) : IEffectEntry
 {
     public IEnumerable<string> ReferencedTerrainKeys => [TerrainKey];
 
-    public EffectPlacement Placement => EffectPlacement.OnEachTile;
+    /// <summary>Where every TerrainChange lands, known before one is decoded.</summary>
+    public const EffectPlacement PlacedAs = EffectPlacement.OnEachTile;
+
+    public EffectPlacement Placement => PlacedAs;
 
     public EffectOutcome Apply(in EffectContext context)
     {

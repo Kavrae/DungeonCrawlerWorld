@@ -19,7 +19,7 @@ public sealed class AuraBrowserSectionsTests
     }
 
     private static IReadOnlyList<Builders.Browsing.RecordBrowserSection<AuraDefinition>> Build(string search) =>
-        AuraBrowserSections.Build(AllAuras(), Index.Value, search, Session.Value.Catalogs.GameplayTags);
+        AuraBrowserSections.Build(AllAuras(), id => Index.Value.UsedBy(ContentRecordKind.Aura, id).Select(static reference => reference.From.Kind), search, Session.Value.Catalogs.GameplayTags);
 
     [TestMethod]
     public void EmptySearch_ListsEveryAuraOnce()

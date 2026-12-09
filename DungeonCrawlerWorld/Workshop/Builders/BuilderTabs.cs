@@ -2,6 +2,7 @@ using Builders.Actions;
 using Builders.Editing;
 using Game.Content;
 using Game.Modules.Actions;
+using Game.Modules.Auras;
 using Game.Modules.Inventory;
 using Builders.Auras;
 using Builders.Items;
@@ -35,6 +36,19 @@ public static class BuilderTabs
         RegisterElementFactories(uiEngine, workspace.Session, new AreaPreviewCache(buildPreviewSession), replaces: false);
         var editing = new ContentEditing(workspace, session => RegisterElementFactories(uiEngine, session, new AreaPreviewCache(buildPreviewSession), replaces: true));
 
+        var auras = new ContentEditingTable<AuraDefinition>(
+            workspace,
+            GameContent.AurasTable,
+            AurasTab.TabTitle,
+            workspace.Session.Content.Auras,
+            aura => aura.Name,
+            aura => workspace.Origins.ModOf(GameContent.AurasTable, aura.Id),
+            aura => workspace.Checks.ProblemsOf(aura),
+            placeholderJsonOf: AurasTab.PlaceholderJsonOf,
+            capacity: AuraCatalog.Capacity,
+            treeProblemsOf: record => AurasTab.TickPlacementProblemsOf(record, workspace.Types),
+            newRecords: AurasTab.NewRecords);
+        auras.EvaluateAll();
         var actions = new ContentEditingTable<ActionDefinition>(
             workspace,
             GameContent.ActionsTable,
@@ -42,10 +56,11 @@ public static class BuilderTabs
             workspace.Session.Catalogs.ActionCatalog.Definitions,
             action => action.Name,
             action => workspace.Origins.ModOf(GameContent.ActionsTable, action.Id),
-            action => workspace.Session.ContentChecks.ProblemsOf(action),
+            action => workspace.Checks.ProblemsOf(action),
             ActivatableAppearance.Of,
             ActivatableAppearance.Fields,
-            ActionsTab.PlaceholderJsonOf);
+            ActionsTab.PlaceholderJsonOf,
+            newRecords: ActionsTab.NewRecords);
         var items = new ContentEditingTable<ItemDefinition>(
             workspace,
             GameContent.ItemsTable,
@@ -53,10 +68,11 @@ public static class BuilderTabs
             workspace.Session.Catalogs.ItemCatalog.Definitions,
             item => item.Name,
             item => workspace.Origins.ModOf(GameContent.ItemsTable, item.Id),
-            item => workspace.Session.ContentChecks.ProblemsOf(item),
+            item => workspace.Checks.ProblemsOf(item),
             ActivatableAppearance.Of,
             ActivatableAppearance.Fields,
-            ItemsTab.PlaceholderJsonOf);
+            ItemsTab.PlaceholderJsonOf,
+            newRecords: ItemsTab.NewRecords);
         actions.EvaluateAll();
         items.EvaluateAll();
         var inspectorSource = new GameInspectorSource(workspace, uiEngine.ElementPoolService, uiEngine.SpriteSheetService.Sprites);
@@ -64,7 +80,7 @@ public static class BuilderTabs
         [
             new ItemsTab(items, editing, inspectorSource, uiEngine.ElementPoolService),
             new ActionsTab(actions, editing, inspectorSource, uiEngine.ElementPoolService),
-            new AurasTab(workspace),
+            new AurasTab(auras, editing, inspectorSource, uiEngine.ElementPoolService),
             new MapTab(workspace),
         ], editing);
     }

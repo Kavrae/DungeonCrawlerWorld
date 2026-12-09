@@ -10,18 +10,15 @@ public readonly record struct DetailsColumn(
     Func<ItemComparisonStat, LineStyle> LineStyle,
     IReadOnlyList<(string Label, Action OnClicked)> HeaderButtons);
 
-/// <summary>What a details view shows for one item or action, built a section at a time into whatever host asks for it.</summary>
+/// <summary>What a details view shows for one record -- an item, an action, an aura -- built a section at a time into whatever host asks for it.</summary>
 /// <remarks>
 /// Refresh reads everything the sections show now -- the values as used, the blocker, the cooldown -- and keeps it, so
 /// every section of one build shows the same moment and HasChanged can tell when a rebuild is due.
 /// </remarks>
 public interface IDetailsContent
 {
-    /// <summary>What is shown.</summary>
-    ActivatableDefinition Definition { get; }
-
-    /// <summary>What is shown, as the user would use it when Refresh last read it; null with no user.</summary>
-    ActivatablePreview? Preview { get; }
+    /// <summary>The lines a comparison measures what is shown by, as Refresh last read them, in mode.</summary>
+    IReadOnlyList<ItemComparisonStat> ComparisonStats(DetailsMode mode);
 
     /// <summary>Reads everything the sections show now and keeps it for Build and HasChanged.</summary>
     void Refresh();

@@ -140,7 +140,7 @@ public sealed class EffectContentValidationTests
     [TestMethod]
     public void AuraNamedOnlyByAnotherAurasEffects_HasItsOwnEffectsChecked()
     {
-        var exception = BuildWithBogRadiating(new AuraDefinition(HolderAuraGuid, "Miasma", Color.Green, [GrantOf(AuraWithAnUndeclaredTagInside)]), AuraWithAnUndeclaredTagInside);
+        var exception = BuildWithBogRadiating(new AuraDefinition(HolderAuraGuid, "Miasma", Color.Green, [new Effect([new ChainedEffect(1f, [GrantOf(AuraWithAnUndeclaredTagInside)])])]), AuraWithAnUndeclaredTagInside);
 
         Assert.Contains("Aura 'Hidden Blight'", exception.Message);
     }

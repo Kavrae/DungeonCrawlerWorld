@@ -1,0 +1,3 @@
+{"fmt":1,"table":"Auras","ver":{"CoreModule":3}}
+{"id":"xKH22S6LOk-cHQAAAAADCQ","n":"Lantern","d":"Light cast by a lantern -- green, since ExampleMod replaced it. It does nothing to whoever stands in it.","gc":4284538944}
+{"id":"DXa46JHZzkq5ndCHDAbusA","n":"Example Chill","d":"A biting cold ExampleMod adds. While you stand in it your steps come slower, and the chill lingers about two seconds after you leave.","gc":4294955152,"fx":[{"e":[{"$":"StatModifierGrant","tg":"MovementLockFrames","op":"Multiplicative","pol":"Debuff","m":0.5,"d":120,"st":"RefreshFromAnySource","fd":true}]}],"mg":"Flat"}

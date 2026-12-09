@@ -301,7 +301,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         var power = used.Power;
         var size = used.Size;
         var edgePower = aura.Falloff.ValueAt(power, size, size);
-        var effectsDifferAtEdge = mode == DetailsMode.Advanced && aura.Magnitude == AuraMagnitude.Power && edgePower != power && auraPreviews is not null;
+        var effectsDifferAtEdge = mode == DetailsMode.Advanced && aura.Magnitude == AuraMagnitude.Scaling && edgePower != power && auraPreviews is not null;
 
         var lines = new List<(ItemComparisonStat Stat, LineStyle Style, float Indent)>();
 
@@ -399,6 +399,21 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
                     break;
                 }
             }
+        }
+    }
+
+    /// <summary>A divider labelled heading and one line per stat, styled by lineStyle -- nothing when stats is empty.</summary>
+    public void BuildStatSection(Window host, float width, string heading, IReadOnlyList<ItemComparisonStat> stats, Func<ItemComparisonStat, LineStyle> lineStyle)
+    {
+        if (stats.Count == 0)
+        {
+            return;
+        }
+
+        BuildDivider(host, width, heading, 0.125f);
+        foreach (var stat in stats)
+        {
+            BuildStatRow(host, width, stat, lineStyle(stat));
         }
     }
 
@@ -597,15 +612,18 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
     }
 
     /// <summary>A plain divider and the full description -- nothing when the description is blank.</summary>
-    public void BuildDescriptionSection(Window host, ActivatableDefinition definition, float width)
+    public void BuildDescriptionSection(Window host, ActivatableDefinition definition, float width) => BuildDescriptionSection(host, definition.Description, width);
+
+    /// <summary>A plain divider and description, read as markup -- nothing when it is blank.</summary>
+    public void BuildDescriptionSection(Window host, string description, float width)
     {
-        if (string.IsNullOrWhiteSpace(definition.Description))
+        if (string.IsNullOrWhiteSpace(description))
         {
             return;
         }
 
         BuildDivider(host, width);
-        BuildWrappingTextLine(host, width, FormattedText.Parse(definition.Description));
+        BuildWrappingTextLine(host, width, FormattedText.Parse(description));
     }
 
     /// <summary>A plain divider and the tags' display names, comma-separated, each tag's description in the line's tooltip.</summary>

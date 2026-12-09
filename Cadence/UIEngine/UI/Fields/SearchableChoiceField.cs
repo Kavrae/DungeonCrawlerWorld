@@ -107,6 +107,16 @@ public sealed class SearchableChoiceField(ElementServices services, DropdownCont
         return true;
     }
 
+    /// <summary>The list arrow's room at the right, as every field that opens a list keeps (DropdownField.ArrowReserve), so the text never runs under it.</summary>
+    protected override float TrailingReservedWidth => DropdownField.ArrowReserve;
+
+    /// <summary>The text, then the list arrow every field that opens a list draws.</summary>
+    public override void DrawContent(Microsoft.Xna.Framework.GameTime gameTime)
+    {
+        base.DrawContent(gameTime);
+        DropdownField.DrawArrow(Render.Batch, LocalContentRectangle);
+    }
+
     protected override bool OnContentClickAction(Microsoft.Xna.Framework.Point mousePosition)
     {
         base.OnContentClickAction(mousePosition);

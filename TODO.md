@@ -24,7 +24,7 @@ keys; tooltips on keyboard focus (IMPLEMENTATION-NOTES "Keyboard and editing bas
 controls"). Still open:
 - **TextBox**: IME composition (a candidate window for languages typed through one) and spell-check.
 - **Button**: access keys (Alt+letter, the letter underlined).
-- **DropdownField**: type-ahead (a letter jumps to the next option starting with it), in the list and while closed.
+- **DropdownField**: type-ahead while closed (a letter jumps to the next option starting with it); in the open list it is "Dropdown type-ahead while open" (Low Priority).
 - **ListView**: Ctrl/Shift multi-select, resizing a column by dragging its header edge, reordering columns, and type-ahead.
 - **ListEditor**: drag to reorder, and keys (Ctrl+Up/Down to move the focused row, Delete to remove it).
 - **SplitPane**: moving the splitter from the keyboard, collapsing a pane with a double-click on it, and remembering its size.
@@ -65,22 +65,6 @@ effect, turn survivors into explicit permanent grants whose source names the res
 membership. Dependencies, out of scope here: a floor-end event (see EndOfLevelStairs),
 class-selection UI, the advancement rules themselves, the residue roll. Ends with an in-game test and
 a `phase-performance-testing` A/B.
-
-#### Workshop: edit Auras
-
-On the Items tab's machinery, as the Actions tab is (`PLAN-workshop-edit-actions.md`; the template check of 2026-11-14
-already ran an Auras table through editing, publishing and the disable plan). The reference rule holds as it is (a
-published item can't name an aura that is only a draft). Already built by the Actions tab: a record that decodes
-through another is re-evaluated when that one changes, and the decode resolves through the held tables first
-(`ContentWorkspace.TryResolve`, a disabled record's replacement followed) -- so an item's or action's aura grant follows
-the aura as edited once the Auras table is held; build that table before Actions and Items in `BuilderTabs.Create`.
-Checks: change the Toxic Idol's aura power and
-see it in the game; save it as a draft and see the game keep the old one; disabling the aura asks first with the Idol as its dependent; Confirm With Replacement redirects
-it to another aura, and the Idol radiates that one in the game. Afterwards the data-driven plan's "indented copy for
-reading" can go.
-Also decide inline aura definitions (`PLAN-aura-scaling.md` "Not built by this plan"): an action or item defines its aura
-in place, with a Guid derived from its content, and the standalone editor keeps the shared ones (terrain, shrines,
-blueprints).
 
 #### Workshop: edit map areas
 
@@ -911,6 +895,38 @@ Copying formatted text can either keep the formatting or leave it out. Offer bot
 
 Checks: Copy and Ctrl+C on formatted text give plain text in Notepad, with no tags. Copy With Formatting keeps the
 formatting in whatever the clipboard decision covers. On unformatted text, Copy With Formatting is disabled.
+
+#### Workshop: offer only valid choices
+
+The inspector offers every option a field's type allows, then reports the invalid ones as errors once chosen: an
+`AuraSourceGrant` or `TerrainChange` in an aura's effects (an aura's tick places neither, `AuraContentValidation`),
+`Both` targeting modes for Melee or Dodge (`TargetingContentValidation`), a shape beside Self on a toggle action
+(`ToggleContentValidation`), a non-spell action for a scroll (`ScrollContentValidation`), a tag outside its field's
+domain. Stop offering them: a dropdown, a polymorphic member list or a reference picker lists only what the record can
+hold where it is.
+- The validity comes from the same rule the check uses, asked before a choice instead of after (as
+  `AuraContentValidation.PlacementOfEntryType` already answers for an entry type), never a copy of it kept in the
+  inspector.
+- An option offered nowhere stays reachable through the record's JSON, so **the errors stay**, as the safety net for
+  hand-edited lines, mods and drafts written before a rule changed.
+- Decide whether a value already held that a rule now refuses is shown greyed in the list or only as its error.
+- **Fields that only matter for another field's value**, everywhere in the content: stop showing a field the record
+  never reads. The first case is body-part targeting (`BodyPartTargeting`): Part type and Fallback are read only when
+  Kind is Type, yet always shown, Part type reading Head (the enum's first value, since `BodyPartType` has no "none").
+  Replace Kind and Part type with one choice -- Unspecified, Ground contact, Random, Head, Torso, Arm, ... -- with
+  Fallback shown only for a part type. That changes the content format (a codec version step, existing lines read
+  as before). Look for the same shape in every schema (a kind field and fields only one kind reads) and fold each
+  the same way, or show the dependent fields only when they apply.
+
+#### Dropdown type-ahead while open
+
+While a dropdown's list is open (`DropdownField`, a context menu, a submenu), typing scrolls to and highlights the first
+option whose text starts with what was typed. What is typed is never displayed. Each key adds to the match; a pause
+resets it after the platform's standard type-ahead delay (WPF's `TextSearch` and Win32 list boxes reset after about a
+second, read from the OS's double-click time rather than a constant), and repeating one letter steps through the
+options starting with it. Matching ignores case and markup (`FormattedText.Text`). Folds in the `DropdownField`
+type-ahead bullet of "UIEngine controls: what standard toolkits have that ours don't" (High Priority); type-ahead
+while the dropdown is closed stays there.
 
 ## Game
 
@@ -2150,6 +2166,10 @@ in C#, so the Workshop can't edit it and has to treat what it names as code-held
 - Checks: a master Terrain table written from today's C# definitions (`GameContent.WriteMaster`'s way) loads to the
   same world fingerprint; change lava's burn in the Workshop and
   see it in the game; disabling the lava aura lists lava as a content dependent, not code.
+- With the Auras tab built (`PLAN-workshop-edit-auras.md`), terrain's auras are the last code-held aura dependents
+  besides blueprints: Lava's and Holy Ground's auras refuse Delete and Cascade today and take a replacement through
+  `AuraCatalog`'s redirects. This plan lifts the terrain half; blueprints' auras (the shrines', Radiant's) wait for
+  "Blueprints as content".
 
 #### Blueprints as content
 

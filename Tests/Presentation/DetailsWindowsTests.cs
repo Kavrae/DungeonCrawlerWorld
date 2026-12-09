@@ -260,6 +260,26 @@ public sealed class DetailsWindowsTests
     }
 
     [TestMethod]
+    public void AuraDetailsContent_ComparedWithAnEditOfItself_LinesUpEveryLine_AndNeverRanksItsStrength()
+    {
+        var context = Build.Value.Context;
+        var services = TestElementServices.For(CreateElementPool(), TestFonts.Shared);
+        var master = TestContent.Aura(Game.Modules.Auras.BuiltInAuraIds.ToxicIdolPoison);
+        var baseline = new AuraDetailsContent(services, NamesOf(context));
+        baseline.Configure(master);
+        var edited = new AuraDetailsContent(services, NamesOf(context));
+        edited.Configure(master with { Falloff = Engine.Tiles.AuraFalloff.None, Magnitude = Game.Modules.Auras.AuraMagnitude.Flat });
+        var styles = new ComparisonLineStyles(NamesOf(context));
+        styles.SetBaseline(baseline.ComparisonStats(DetailsMode.Advanced));
+
+        var compared = edited.ComparisonStats(DetailsMode.Advanced);
+
+        Assert.IsNotEmpty(compared);
+        Assert.IsTrue(compared.All(stat => styles.Resolve(stat).Mark == ComparisonMark.None), string.Join(" | ", compared.Select(stat => $"{stat.Key}: {styles.Resolve(stat).Mark}")));
+        CollectionAssert.IsSubsetOf(compared.Where(static stat => stat.Key.StartsWith("effect", StringComparison.Ordinal)).Select(static stat => stat.Key).ToList(), baseline.ComparisonStats(DetailsMode.Advanced).Select(static stat => stat.Key).ToList(), "Each tick's lines line up with the baseline's.");
+    }
+
+    [TestMethod]
     public void AuraDetails_ShowsEveryAura_NameStrengthEffectsThenTags()
     {
         var context = Build.Value.Context;
@@ -275,7 +295,7 @@ public sealed class DetailsWindowsTests
 
             var texts = TextsInOrder(window);
             var effectLines = ItemComparisonStatExtraction.ExtractEffectStats(aura.Effects, NamesOf(context), DetailsMode.Advanced).Select(stat => stat.DisplayText.Text).ToList();
-            List<string> expected = [aura.Name, .. AuraDetailsWindow.StrengthLines(aura), .. effectLines.Count > 0 ? effectLines : ["None"]];
+            List<string> expected = [aura.Name, .. AuraDetailsContent.StrengthLines(aura), .. effectLines.Count > 0 ? effectLines : ["None"]];
 
             var searchFrom = 0;
             foreach (var line in expected)

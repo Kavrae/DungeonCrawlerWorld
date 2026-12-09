@@ -219,6 +219,12 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
 
     protected virtual string? NewRecordTooltip => null;
 
+    /// <summary>Why New can't make a record now -- the New button disabled with it as its tooltip, Insert putting it on the status line -- or null, the default, when it can.</summary>
+    protected virtual string? NewRecordRefusal => null;
+
+    /// <summary>What follows the browser's title whether or not the list is narrowed (" 12/256"); null, the default, for nothing.</summary>
+    protected virtual string? BrowserTitleSuffix => null;
+
     /// <summary>Makes a new record for the New button, returning it to be selected; null when none was made.</summary>
     protected virtual TRecord? CreateNewRecord() => null;
 
@@ -379,6 +385,12 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
             if (NewRecordLabel is null)
             {
                 return false;
+            }
+
+            if (NewRecordRefusal is { } refusal)
+            {
+                _context.Status.Show(refusal);
+                return true;
             }
 
             _newRecordRequested = true;
@@ -676,7 +688,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         if (_newRecordRequested)
         {
             _newRecordRequested = false;
-            if (CreateNewRecord() is { } created)
+            if (NewRecordRefusal is null && CreateNewRecord() is { } created)
             {
                 RebuildRows();
                 Select(created);
@@ -751,7 +763,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
                 Layout = new ElementLayoutOptions { RelativePosition = NewRecordButtonPosition(), Size = new Vector2(NewRecordButtonWidth, SearchBoxHeight), DisplayMode = ElementDisplayMode.Fixed },
             });
             _newRecordButton.SetText(newRecordLabel);
-            _newRecordButton.TooltipText = NewRecordTooltip;
+            ShowNewRecordRefusal();
             _newRecordButton.Clicked += _ => _newRecordRequested = true;
             _browserWindow.AddChild(_newRecordButton);
         }
@@ -1044,9 +1056,25 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         return listedSections;
     }
 
-    /// <summary>The browser's own title while nothing narrows the list; "Items (4 of 13)" while anything does.</summary>
-    private void ShowBrowserTitle() =>
-        _browserWindow.TitleText = IsListNarrowed ? $"{Title} ({_rowsListed} of {AllRecords.Count()})" : BrowserTitle;
+    /// <summary>The browser's own title while nothing narrows the list; "Items (4 of 13)" while anything does, then BrowserTitleSuffix -- and the New button as NewRecordRefusal says.</summary>
+    private void ShowBrowserTitle()
+    {
+        _browserWindow.TitleText = IsListNarrowed ? $"{Title} ({_rowsListed} of {AllRecords.Count()}){BrowserTitleSuffix}" : BrowserTitle;
+        ShowNewRecordRefusal();
+    }
+
+    /// <summary>The New button enabled, with its tooltip, or disabled with NewRecordRefusal as its tooltip.</summary>
+    private void ShowNewRecordRefusal()
+    {
+        if (_newRecordButton is not { } button)
+        {
+            return;
+        }
+
+        var refusal = NewRecordRefusal;
+        button.Enabled = refusal is null;
+        button.TooltipText = refusal ?? NewRecordTooltip;
+    }
 
     /// <summary>A list narrowed to nothing: what narrowed it -- the search text, quoted, then each checked filter -- and Clear filters while any is checked.</summary>
     private void AddEmptyListRows(float rowWidth)

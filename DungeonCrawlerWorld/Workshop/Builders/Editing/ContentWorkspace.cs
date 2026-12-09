@@ -45,6 +45,7 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
     private readonly List<IContentEditingTable> _tables = [];
     private ContentReferenceIndex? _references;
     private ContentOrigins? _origins;
+    private ContentChecks? _checks;
     private Task<GameSession>? _rebuild;
     private bool _isRebuildPending;
 
@@ -54,6 +55,9 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
     public int SessionVersion { get; private set; }
 
     public ContentTypeRegistry Types => Session.Catalogs.ContentTypes;
+
+    /// <summary>The session's per-record checks, an aura a record names held to the one the workspace resolves (TryResolve) -- so a record naming an aura edited and not yet published isn't told the catalog holds another.</summary>
+    public ContentChecks Checks => _checks ??= Session.ContentChecks.ResolvingAurasThrough(id => TryResolve<AuraDefinition>(id, out var aura) ? aura : null);
 
     /// <summary>What names what in the session's content.</summary>
     public ContentReferenceIndex References => _references ??= new ContentReferenceIndex(Session.Catalogs);
@@ -79,6 +83,21 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
     public event Action? SessionReplaced;
 
     public IReadOnlyList<IContentEditingTable> Tables => _tables;
+
+    /// <summary>Moves whenever any held table's records are evaluated, added or taken away (IContentEditingTable.ProblemsVersion), so with any table's count.</summary>
+    public int TablesVersion
+    {
+        get
+        {
+            var version = 0;
+            foreach (var table in _tables)
+            {
+                version += table.ProblemsVersion;
+            }
+
+            return version;
+        }
+    }
 
     public void Register(IContentEditingTable table) => _tables.Add(table);
 
@@ -263,9 +282,19 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
         return table.IsDisabled(id) ? "It is already disabled." : null;
     }
 
-    /// <summary>Why table's id can't be enabled now -- it isn't disabled -- or null when it can.</summary>
+    /// <summary>Why table's id can't be enabled now -- it isn't disabled, or the table is at its limit (NewRefusal) -- or null when it can.</summary>
     public string? EnableRefusal(IContentEditingTable table, Guid id) =>
-        table.Contains(id) && table.IsDisabled(id) && !table.IsReadOnly(id) ? null : "It isn't disabled.";
+        !table.Contains(id) || !table.IsDisabled(id) || table.IsReadOnly(id) ? "It isn't disabled." : NewRefusal(table);
+
+    /// <summary>Why a deleted record of table can't be restored now -- it counts toward the table's limit (a disabled one doesn't) and the table is at it (NewRefusal) -- or null when it can.</summary>
+    public string? RestoreRefusal(IContentEditingTable table, bool isDisabled) =>
+        isDisabled ? null : NewRefusal(table);
+
+    /// <summary>Why table can't take another record now -- it holds as many as a game can (IContentEditingTable.Capacity) -- or null when it can.</summary>
+    public string? NewRefusal(IContentEditingTable table) =>
+        table.Capacity is { } capacity && table.CountTowardCapacity >= capacity
+            ? $"The game holds at most {capacity} {table.TableName.ToLowerInvariant()} in a session; disable or delete one to add another."
+            : null;
 
     /// <summary>Takes table's id away as one step; returns why it couldn't (DeleteRefusal), or null once it is deleted.</summary>
     public string? Delete(IContentEditingTable table, Guid id)
@@ -382,6 +411,47 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
         {
             record.RemoveField(ContentPath.Root, ContentTable.ReplacementKey);
         }
+    }
+
+    /// <summary>Why a new record of tableName can't be made from a reference to it now -- the table makes none, or is at its limit (NewRefusal) -- or null when it can.</summary>
+    public string? NewReferencedRefusal(string tableName) => TableNamed(tableName) switch
+    {
+        null or { NewRecords: null } => $"{tableName} records can't be made here.",
+        var table => NewRefusal(table),
+    };
+
+    /// <summary>
+    /// Makes a new record of tableName and points originTable's originId at it (pointAt, given the new record's id) as
+    /// one step: undone, the reference is back as it was and the new record gone. Returns why it couldn't
+    /// (NewReferencedRefusal, or a new record that doesn't decode -- then nothing changes and nothing is logged), or null
+    /// with createdId the new record's.
+    /// </summary>
+    /// <param name="originFieldPath">The reference's field, which undo and redo go back to.</param>
+    /// <param name="fieldsOf">The new record's fields given its name, when the reference needs other than its table's own; null for the table's.</param>
+    public string? CreateReferenced(IContentEditingTable originTable, Guid originId, string tableName, Func<Guid, Action<EditableContentRecord>> pointAt, string originFieldPath, out Guid createdId, Func<string, JsonObject>? fieldsOf = null)
+    {
+        createdId = Guid.Empty;
+        if (NewReferencedRefusal(tableName) is { } refusal)
+        {
+            return refusal;
+        }
+
+        var table = TableNamed(tableName)!;
+        var json = table.NewRecordJson(out var id, out var name, fieldsOf);
+        table.Restore(id, json);
+        if (!table.Contains(id))
+        {
+            return $"The new {table.NewRecords!.SingularName} doesn't decode, so nothing was made: {json}";
+        }
+
+        var before = originTable.JsonOf(originId);
+        originTable.Change(originId, pointAt(id));
+        Log.Record(new ContentEditStep($"New {table.NewRecords!.SingularName} {name} for {originTable.NameOf(originId)}", originTable.TableName, originId,
+            [new ContentEditChange(table.TableName, id, null, json), new ContentEditChange(originTable.TableName, originId, before, originTable.JsonOf(originId))],
+            OriginFieldPath: originFieldPath));
+        Log.SealMerging();
+        createdId = id;
+        return null;
     }
 
     /// <summary>Applies each change to its record, in order, as one step of the log whose origin is originTable's originId.</summary>
@@ -517,6 +587,7 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
         Session = rebuilt;
         _references = null;
         _origins = null;
+        _checks = null;
         SessionVersion++;
         foreach (var table in _tables)
         {
@@ -526,7 +597,7 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
         SessionReplaced?.Invoke();
     }
 
-    /// <summary>Undoes the latest step -- each record it changed put back -- and returns it; null when there is none.</summary>
+    /// <summary>Undoes the latest step -- each record it changed put back, last first, so a record made in the step outlasts what named it -- and returns it; null when there is none.</summary>
     public ContentEditStep? Undo()
     {
         if (Log.Undo() is not { } step)
@@ -534,8 +605,9 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
             return null;
         }
 
-        foreach (var change in step.Changes)
+        for (var index = step.Changes.Count - 1; index >= 0; index--)
         {
+            var change = step.Changes[index];
             TableNamed(change.TableName)?.Restore(change.RecordId, change.Before);
         }
 

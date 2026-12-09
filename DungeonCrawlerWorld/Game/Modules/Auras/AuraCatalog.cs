@@ -28,6 +28,7 @@ public sealed class AuraCatalog
 
     private readonly object _registrationLock = new();
     private readonly Dictionary<Guid, byte> _auraIdsByGuid = [];
+    private readonly Dictionary<Guid, Guid> _redirects = [];
     private AuraDefinition[] _definitions = [];
 
     public int Count => _definitions.Length;
@@ -58,11 +59,36 @@ public sealed class AuraCatalog
 
     public AuraDefinition Get(byte auraId) => _definitions[auraId];
 
+    /// <summary>Makes from name whatever to names, whenever nothing is registered under from: a disabled record's replacement (GameContent.AuraRedirects), so terrain and blueprints, which hold Guids, radiate the replacement.</summary>
+    public void AddRedirect(Guid from, Guid to)
+    {
+        lock (_registrationLock)
+        {
+            _redirects[from] = to;
+        }
+    }
+
+    /// <summary>The id registered under auraGuid, or under the end of its redirects -- the first registered Guid on the way.</summary>
     public bool TryGetId(Guid auraGuid, out byte auraId)
     {
         lock (_registrationLock)
         {
-            return _auraIdsByGuid.TryGetValue(auraGuid, out auraId);
+            var current = auraGuid;
+            for (var hops = 0; hops <= _redirects.Count; hops++)
+            {
+                if (_auraIdsByGuid.TryGetValue(current, out auraId))
+                {
+                    return true;
+                }
+
+                if (!_redirects.TryGetValue(current, out current))
+                {
+                    break;
+                }
+            }
+
+            auraId = 0;
+            return false;
         }
     }
 

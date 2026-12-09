@@ -149,6 +149,7 @@ public static class GameBuildPass
         }
 
         AuraContentRegistration.RegisterAll(context);
+        AuraContentValidation.EnsureValid(context);
         ContentTagValidation.EnsureDeclared(context);
         ContentMarkupValidation.EnsureValid(context);
         ToggleContentValidation.EnsureValid(context);

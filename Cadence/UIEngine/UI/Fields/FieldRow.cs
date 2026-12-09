@@ -62,7 +62,9 @@ public sealed class FieldRow(ElementServices services)
     private Color _labelColor = WindowPalette.ControlLabelTextColor;
     private Element _editor = null!;
     private Button _revertButton = null!;
+    private Button? _actionButton;
     private bool _revertRequested;
+    private bool _actionRequested;
     private bool _isChangeMarked;
     private FormattedText? _changeNote;
 
@@ -76,6 +78,12 @@ public sealed class FieldRow(ElementServices services)
 
     /// <summary>Raised when the player presses the revert button, shown while SetChangeMarker offers one.</summary>
     public event Action? RevertRequested;
+
+    /// <summary>Raised when the player presses the row's action button (FieldEditorDescription.ActionLabel).</summary>
+    public event Action? ActionRequested;
+
+    /// <summary>The action button beside the control; null for a row without one.</summary>
+    public Button? ActionButton => _actionButton;
 
     /// <summary>Whether the row is marked as differing from what it is compared with.</summary>
     public bool IsChangeMarked => _isChangeMarked;
@@ -94,6 +102,7 @@ public sealed class FieldRow(ElementServices services)
         _value = value;
         _committedText = IsTextKind ? value.Text : string.Empty;
         _revertRequested = false;
+        _actionRequested = false;
         _isChangeMarked = false;
         _changeNote = null;
         _problem = null;
@@ -179,6 +188,11 @@ public sealed class FieldRow(ElementServices services)
 
     /// <summary>What the tooltip mark takes after the label: its gap and its own width.</summary>
     private static float TooltipIndicatorRoom => WindowChrome.TooltipIndicatorGap + WindowChrome.TooltipIndicatorSize;
+
+    /// <summary>An action button's width: its label and room either side of it.</summary>
+    private float ActionButtonWidth(FormattedText label) => _font.MeasureString(label.Text).X + 2f * ActionButtonTextPadding;
+
+    private const float ActionButtonTextPadding = 6f;
 
     /// <summary>The revert button's place, which is kept whether it is shown or not.</summary>
     private const float ButtonsWidth = FieldSectionHeader.ButtonWidth + Gap;
@@ -331,6 +345,21 @@ public sealed class FieldRow(ElementServices services)
         _revertButton.Clicked += _ => _revertRequested = true;
         AddChild(_revertButton);
         _revertButton.IsVisible = false;
+        _actionButton = null;
+        if (_description.ActionLabel is { } actionLabel && !_description.IsLabelOnly)
+        {
+            _actionButton = ElementPoolService.CreateElement<Button>(this, new ElementOptions
+            {
+                Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, Size = new Vector2(ActionButtonWidth(actionLabel), FieldSectionHeader.ButtonHeight), DisplayMode = ElementDisplayMode.Fixed },
+            });
+            _actionButton.SetText(actionLabel);
+            _actionButton.TooltipText = _description.ActionTooltip;
+            _actionButton.TakesTabFocus = false;
+            _actionButton.Enabled = _description.ActionEnabled;
+            _actionButton.Clicked += _ => _actionRequested = true;
+            AddChild(_actionButton);
+        }
+
         if (_description.IsLabelOnly)
         {
             _editor.IsVisible = false;
@@ -358,12 +387,21 @@ public sealed class FieldRow(ElementServices services)
         }
 
         var editorX = LabelColumnWidth;
-        var availableWidth = System.Math.Max(1f, ContentSize.X - editorX - ButtonsWidth);
+        var actionWidth = _actionButton is null ? 0f : _actionButton.CurrentSize.X + Gap;
+        var availableWidth = System.Math.Max(1f, ContentSize.X - editorX - ButtonsWidth - actionWidth);
         var editorWidth = System.Math.Min(availableWidth, PreferredEditorWidth() ?? availableWidth);
         var editorSize = new Vector2(editorWidth, ContentSize.Y);
         _editor.SetMaximumSize(editorSize);
         _editor.SetBounds(new Vector2(editorX, 0), editorSize);
-        _revertButton.SetBounds(new Vector2(editorX + editorWidth + Gap, buttonTop), buttonSize);
+        var afterEditor = editorX + editorWidth + Gap;
+        if (_actionButton is not null)
+        {
+            var actionSize = new Vector2(_actionButton.CurrentSize.X, FieldSectionHeader.ButtonHeight);
+            _actionButton.SetBounds(new Vector2(afterEditor, buttonTop), actionSize);
+            afterEditor += actionSize.X + Gap;
+        }
+
+        _revertButton.SetBounds(new Vector2(afterEditor, buttonTop), buttonSize);
         FitHeightToValue();
     }
 
@@ -523,6 +561,12 @@ public sealed class FieldRow(ElementServices services)
         {
             _revertRequested = false;
             RevertRequested?.Invoke();
+        }
+
+        if (_actionRequested)
+        {
+            _actionRequested = false;
+            ActionRequested?.Invoke();
         }
     }
 

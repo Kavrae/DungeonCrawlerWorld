@@ -183,7 +183,7 @@ public sealed class ComparisonWindow(ElementServices services, EffectTextNames n
             styles.Clear();
             if (_baseline.Content is { } baseline)
             {
-                styles.SetBaseline(baseline.Definition, baseline.Preview, _displayedMode);
+                styles.SetBaseline(baseline.ComparisonStats(_displayedMode));
             }
 
             columns[index + 1] = new DetailsColumn(_displayedMode, _baseline.Content is null ? ComparisonLineStyles.Plain : styles.Resolve, []);

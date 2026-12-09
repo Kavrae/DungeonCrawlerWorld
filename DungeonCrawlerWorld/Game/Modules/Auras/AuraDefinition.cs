@@ -9,7 +9,7 @@ namespace Game.Modules.Auras;
 public enum AuraMagnitude : byte
 {
     /// <summary>Effects are scaled by the aura's value there (EffectContext.Magnitude), so they follow its falloff; where sources overlap, the strongest one's value is used.</summary>
-    Power,
+    Scaling,
 
     /// <summary>Effects apply at their own amounts anywhere the aura reaches, however strong it is there.</summary>
     Flat,
@@ -43,7 +43,7 @@ public sealed record AuraDefinition(
     Color GlowColor,
     IReadOnlyList<Effect>? Effects = null,
     GameplayTagSet Tags = default,
-    AuraMagnitude Magnitude = AuraMagnitude.Power,
+    AuraMagnitude Magnitude = AuraMagnitude.Scaling,
     AuraFalloff Falloff = AuraFalloff.Linear,
     float GlowOpacityMultiplier = 0.5f,
     string Description = "")

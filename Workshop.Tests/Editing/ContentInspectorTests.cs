@@ -37,7 +37,7 @@ public sealed class ContentInspectorTests
     {
         private KeyboardState _keyboard;
 
-        public Harness(ContentTypeRegistry? types = null)
+        public Harness(ContentTypeRegistry? types = null, IContentInspectorSource? source = null)
         {
             var render = new UiRenderService();
             Pool = new ElementPoolService();
@@ -71,7 +71,7 @@ public sealed class ContentInspectorTests
             Host.Initialize();
             Layers.Add(UiLayer.Base, Host);
 
-            Inspector = new ContentInspector(Pool, types ?? Types, new NoAdditions(), element => Input.FocusElement(element));
+            Inspector = new ContentInspector(Pool, types ?? Types, source ?? new NoAdditions(), element => Input.FocusElement(element));
             Inspector.Attach(Host);
             Inspector.EditRequested += edit => Edits.Add(edit);
         }
@@ -576,6 +576,104 @@ public sealed class ContentInspectorTests
         Assert.AreEqual("Remove Entries[0]", harness.Edits[^1].Description, record.Json);
         var titles = string.Join(" | ", harness.Host.ChildElements.Select(child => child switch { FieldSectionHeader header => header.DrawnTitle, FieldRow row => row.Description.Label, _ => child.GetType().Name }));
         Assert.IsTrue(harness.FieldRows.Any(row => row.Description.Label == "[0] DirectHeal (removed)"), titles);
+    }
+
+    private sealed class OffersNewAuras(string? refusal) : IContentInspectorSource
+    {
+        public IReadOnlyList<ContentReferenceChoice> ReferenceChoices(string tableName) => [];
+
+        public IReadOnlyList<string>? TextChoices(ContentSchema schema, ContentField field) => null;
+
+        public string? NoteFor(ContentSchema schema, ContentField field, EditableContentRecord record) => null;
+
+        public ContentInspectorDecoration? DecorationFor(ContentSchema schema) => null;
+
+        public string? Refusal { get; set; } = refusal;
+
+        public int NewRecordOffersVersion { get; set; }
+
+        public ContentInspectorNewOffer? NewRecordOffer(ContentSchema schema, ContentField field) => field.ReferencedTable == GameContent.AurasTable ? new ContentInspectorNewOffer("Make a new aura", Refusal) : null;
+    }
+
+    private static (Harness Harness, EditableContentRecord Record, List<ContentInspectorNewReference> Requests) ShowTorch(string? refusal) =>
+        ShowTorch(new OffersNewAuras(refusal));
+
+    private static (Harness Harness, EditableContentRecord Record, List<ContentInspectorNewReference> Requests) ShowTorch(OffersNewAuras source)
+    {
+        var types = ItemSession.Value.Catalogs.ContentTypes;
+        var torch = File.ReadAllLines(Path.Combine(GameContent.DefaultMasterDirectory, GameContent.ActionsFileName)).Single(line => line.Contains("\"n\":\"Torch\"", StringComparison.Ordinal));
+        var harness = new Harness(types, source);
+        var record = new EditableContentRecord(GameContent.ActionsTable, typeof(Game.Modules.Actions.ActionDefinition), torch);
+        var requests = new List<ContentInspectorNewReference>();
+        harness.Inspector.NewReferenceRequested += requests.Add;
+        harness.Inspector.Show(record, []);
+        return (harness, record, requests);
+    }
+
+    [TestMethod]
+    public void TheTorchGrantsAuraRow_OffersNew_WhichAsksForAnAura_AndPointsTheGrantAtIt()
+    {
+        var (harness, record, requests) = ShowTorch(refusal: null);
+        var auraRow = harness.Row("Aura");
+        var newButton = auraRow.ActionButton;
+        Assert.IsNotNull(newButton);
+        Assert.AreEqual(ContentInspector.NewReferenceLabel, newButton.Text);
+        Assert.IsTrue(newButton.Enabled);
+        Assert.IsLessThan(auraRow.RevertButton.Rectangle.Left, newButton.Rectangle.Right, "New... sits before the revert button's place.");
+        Assert.IsLessThanOrEqualTo(newButton.Rectangle.Left, auraRow.Editor.Rectangle.Right, "The picker ends before New....");
+        Assert.IsTrue(harness.FieldRows.Where(row => row != auraRow).All(row => row.ActionButton is null), "Only a reference to a table that makes records offers New....");
+
+        harness.Click(newButton.Rectangle.Center);
+
+        var request = Assert.ContainsSingle(requests);
+        Assert.AreEqual(GameContent.AurasTable, request.TableName);
+        Assert.AreEqual("fx[0].e[0].au", request.FieldPath);
+        Assert.IsEmpty(harness.Edits);
+        var made = Guid.NewGuid();
+        request.PointAt(made)(record);
+        StringAssert.Contains(record.Json, $"\"au\":\"{ContentGuid.Format(made)}\"");
+    }
+
+    [TestMethod]
+    public void NewRefused_IsADisabledButton_SayingWhy_AndAPressOnItAsksForNothing()
+    {
+        var (harness, _, requests) = ShowTorch(refusal: "The game holds at most 256 auras");
+        var newButton = harness.Row("Aura").ActionButton!;
+
+        Assert.IsFalse(newButton.Enabled);
+        Assert.AreEqual("The game holds at most 256 auras", newButton.TooltipText?.Text);
+
+        harness.Click(newButton.Rectangle.Center);
+
+        Assert.IsEmpty(requests);
+    }
+
+    [TestMethod]
+    public void NewRefused_ThenAllowedOnceTheSourcesVersionMoves_IsEnabledWithItsTooltip_WithoutTheRowsRebuilt()
+    {
+        var source = new OffersNewAuras("The game holds at most 256 auras");
+        var (harness, _, _) = ShowTorch(source);
+        var auraRow = harness.Row("Aura");
+        var newButton = auraRow.ActionButton!;
+
+        source.Refusal = null;
+        harness.Inspector.Update();
+
+        Assert.IsFalse(newButton.Enabled, "Nothing is asked again until the version moves.");
+
+        source.NewRecordOffersVersion++;
+        harness.Inspector.Update();
+
+        Assert.AreSame(auraRow, harness.Row("Aura"));
+        Assert.IsTrue(newButton.Enabled);
+        Assert.AreEqual("Make a new aura", newButton.TooltipText?.Text);
+
+        source.Refusal = "The game holds at most 256 auras";
+        source.NewRecordOffersVersion++;
+        harness.Inspector.Update();
+
+        Assert.IsFalse(newButton.Enabled);
+        Assert.AreEqual("The game holds at most 256 auras", newButton.TooltipText?.Text);
     }
 
     [TestMethod]

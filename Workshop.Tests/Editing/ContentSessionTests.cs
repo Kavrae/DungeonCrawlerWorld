@@ -185,6 +185,19 @@ public sealed class ContentSessionTests
 
             Assert.AreEqual("Health Potion [ExampleMod]", origins.Label(GameContent.ItemsTable, Game.Modules.Inventory.BuiltInItemIds.HealthPotion, "Health Potion"));
             Assert.AreEqual("Mana Potion", origins.Label(GameContent.ItemsTable, Game.Modules.Inventory.BuiltInItemIds.ManaPotion, "Mana Potion"));
+
+            var saving = new Builders.Editing.ContentSaving(
+                table => new Workshop.Editing.ContentTableFiles(table, Path.Combine(MasterManifestDirectory(), GameContent.FileNameOf(table)), Path.Combine(modsDirectory.FullName, "Drafts", GameContent.FileNameOf(table))),
+                () => ContentSession.ReadMasterFiles(MasterManifestDirectory()),
+                files => ContentSession.TrialBuild(files, []),
+                () => session);
+            var workspace = new Builders.Editing.ContentWorkspace(session, saving);
+            var auras = new Builders.Editing.ContentEditingTable<Game.Modules.Auras.AuraDefinition>(workspace, GameContent.AurasTable, Builders.Auras.AurasTab.TabTitle, session.Content.Auras, aura => aura.Name, aura => workspace.Origins.ModOf(GameContent.AurasTable, aura.Id), aura => workspace.Checks.ProblemsOf(aura), placeholderJsonOf: Builders.Auras.AurasTab.PlaceholderJsonOf, capacity: Game.Modules.Auras.AuraCatalog.Capacity);
+            var lantern = auras.Documents.Single(document => document.Id == Game.Modules.Auras.BuiltInAuraIds.Lantern);
+            var chill = auras.Documents.Single(document => document.Original.Name == "Example Chill");
+            Assert.AreEqual(("ExampleMod", false), (lantern.ReplacedInGameBy, lantern.IsReadOnly), "Master's Lantern is edited as master's, the mod's loaded in its place.");
+            Assert.AreEqual(("ExampleMod", true), (chill.ModName, chill.IsReadOnly));
+            Assert.AreEqual(13, auras.CountTowardCapacity, "Master's 12, the replaced Lantern once, and Example Chill.");
         }
         finally
         {

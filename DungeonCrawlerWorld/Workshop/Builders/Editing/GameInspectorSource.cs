@@ -35,6 +35,20 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
     private IReadOnlyList<string>? _spriteNames;
     private IReadOnlyList<string>? _terrainKeys;
 
+    /// <summary>"New..." on a reference to a held table that makes new records, refused while it is at its limit; a scroll's spell starts as a spell.</summary>
+    public ContentInspectorNewOffer? NewRecordOffer(ContentSchema schema, ContentField field) =>
+        field.ReferencedTable is { } tableName && workspace.TableNamed(tableName) is { NewRecords: { } newRecords } table
+            ? new ContentInspectorNewOffer(
+                $"Make a new {newRecords.SingularName} and name it here, in one step: Ctrl+Z takes both back. It is listed on the {table.TabTitle} tab.",
+                workspace.NewReferencedRefusal(tableName) is { } refusal ? $"Can't make a new {newRecords.SingularName}: {refusal}" : null,
+                IsScrollSpell(schema, field) ? Builders.Actions.ActionsTab.NewSpellFields : null)
+            : null;
+
+    public int NewRecordOffersVersion => workspace.TablesVersion;
+
+    private static bool IsScrollSpell(ContentSchema schema, ContentField field) =>
+        schema.TypeName == nameof(ScrollActivator) && field.Key == ActivatableContent.ScrollSpellKey;
+
     /// <summary>A held table's published, enabled records but recordId; for a table not held, every record but it.</summary>
     public IReadOnlyList<ContentReferenceChoice> ReplacementChoices(string tableName, Guid recordId) =>
         workspace.TableNamed(tableName) is { } table

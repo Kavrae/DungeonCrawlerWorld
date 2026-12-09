@@ -26,6 +26,10 @@ internal static class AuraContentRegistration
         var terrain = context.Terrain;
         var content = context.Content;
         var definitionsByGuid = new Dictionary<Guid, AuraDefinition>();
+        foreach (var (from, to) in content.AuraRedirects)
+        {
+            auras.AddRedirect(from, to);
+        }
 
         AuraDefinition Load(Guid auraId, string heldBy) =>
             content.TryLoadAura(auraId, out var aura)
@@ -87,23 +91,21 @@ internal static class AuraContentRegistration
         while (auras.Count != registeredBefore);
     }
 
-    /// <summary>Every aura of named that the catalog already holds a different definition of under its Guid, or that it has no room left for, as a sentence naming heldBy.</summary>
-    /// <remarks>The per-record form of the shared-Guid rule, for a definition made at runtime: its auras are checked against the session's catalog rather than the content around it.</remarks>
-    public static IReadOnlyList<string> ProblemsOf(AuraCatalog auras, IEnumerable<AuraDefinition> named, string heldBy)
+    /// <summary>Every aura of named that heldDefinitionOf holds a different definition of under its Guid, or that the catalog has no room left for, as a sentence naming heldBy.</summary>
+    /// <remarks>The per-record form of the shared-Guid rule, for a definition made at runtime: its auras are checked against what the session holds (the catalog, CatalogDefinitionOf) rather than the content around it. The Workshop passes its own held records, so an aura edited there is never a clash with the definition its session started with.</remarks>
+    /// <param name="heldDefinitionOf">The definition a Guid means where the record is checked; null for a Guid nothing holds yet.</param>
+    public static IReadOnlyList<string> ProblemsOf(AuraCatalog auras, Func<Guid, AuraDefinition?> heldDefinitionOf, IEnumerable<AuraDefinition> named, string heldBy)
     {
         var problems = new List<string>();
         var newGuids = new HashSet<Guid>();
         foreach (var aura in named)
         {
-            if (auras.TryGetId(aura.Id, out var auraId))
+            if (heldDefinitionOf(aura.Id) is { } held && !ReferenceEquals(held, aura) && !held.Equals(aura))
             {
-                var registered = auras.Get(auraId);
-                if (!ReferenceEquals(registered, aura) && !registered.Equals(aura))
-                {
-                    problems.Add($"{heldBy} names an aura the session already holds another definition of: {SharedGuidProblem(aura, registered)}");
-                }
+                problems.Add($"{heldBy} names an aura the session already holds another definition of: {SharedGuidProblem(aura, held)}");
             }
-            else
+
+            if (!auras.TryGetId(aura.Id, out _))
             {
                 newGuids.Add(aura.Id);
             }
@@ -116,6 +118,10 @@ internal static class AuraContentRegistration
 
         return problems;
     }
+
+    /// <summary>What a Guid means in the session: the definition the catalog registered under it, or null.</summary>
+    public static Func<Guid, AuraDefinition?> CatalogDefinitionOf(AuraCatalog auras) =>
+        auraGuid => auras.TryGetId(auraGuid, out var auraId) ? auras.Get(auraId) : null;
 
     private static string SharedGuidProblem(AuraDefinition aura, AuraDefinition registered) =>
         $"Aura '{aura.Name}' and aura '{registered.Name}' are different definitions sharing the Guid {aura.Id}. Two sources of one aura share one definition; two different auras need their own Guids.";

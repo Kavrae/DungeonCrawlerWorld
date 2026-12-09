@@ -35,9 +35,7 @@ public sealed class ItemDetailsContent(
     /// <summary>The item shown.</summary>
     public ItemDefinition ItemDefinition => _definition!;
 
-    public ActivatableDefinition Definition => _definition!;
-
-    public ActivatablePreview? Preview => _preview;
+    public IReadOnlyList<ItemComparisonStat> ComparisonStats(DetailsMode mode) => ItemComparisonStatExtraction.Extract(_definition!, names, _preview, mode);
 
     /// <summary>The entity holding the stack shown.</summary>
     public int EntityId { get; private set; }

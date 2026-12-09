@@ -19,6 +19,14 @@ public static class ActivatablePlaceholder
         ["tm"] = new JsonObject(),
     };
 
+    /// <summary>SelfActivator as a Spell: what a new action a scroll names starts with, since a scroll casts only a spell.</summary>
+    public static JsonObject SelfSpellActivator()
+    {
+        var activator = SelfActivator();
+        activator["$"] = "Spell";
+        return activator;
+    }
+
     /// <summary>What a Potion activator starts with when one is chosen: thrown (Lobbed) at a single target 3 tiles away, reaching only whom it marks -- so it may be thrown at its user's own tile and drunk.</summary>
     public static JsonObject ThrownPotionStart() => new()
     {

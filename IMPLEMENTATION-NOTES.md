@@ -3775,6 +3775,14 @@ lava burns creatures less deep in a field, so more stay alive and exposed: +4.5%
 11-13 -> 6-8 ms. Aura totals 650 -> 56 MB at 100% (110 -> 56 MB without). Windowed at 100% the game keeps real time: 11.7
 ms update, 0.70 ms draw.
 
+**The stress benchmark picks from the content since 2026-12-08** (`PLAN-workshop-edit-auras.md`, Decision 9): its 42 code-built
+auras are gone, and each creature radiates three different auras of `Auras.jsonl` (12, five of them glow-only or
+healing). New baseline (headless Release, seed 1, frames 600-3600, 100%): 8.15 ms a frame, `AuraSystem` 5.70 -- not
+comparable with the figures above, which stressed 42 distinct auras. Fewer distinct auras means fewer exposures per
+creature, so `AuraSystem` fell (20.9 -> 5.7 against the last saved run); the shipped mix is heavier in Burning,
+Poison and the null zones, so `PoisonSystem`, `BurningSystem`, `BodyPartBurningSystem` and `DisabledActivationSystem`
+rose; nothing damages directly, so deaths and `AuraSourceRemovedEvent` all but vanished.
+
 Measured and left: a per-chunk list of the field's auras for `StartExposures` (0.07 ms a frame without stress, 0.2 at
 100%: not worth it now that only stationary auras are in the field); pulse scans on workers (~3.9 ms at 100%, ~0 without
 stress) wait for `PLAN-multithreading.md`'s fork-join, workers scanning and the main thread writing records in order.
@@ -4159,8 +4167,10 @@ any table with a codec.
   1. A `ContentEditingTable<T>` in `BuilderTabs.Create` over the session's definitions: name, mod origin, the per-record
      checks (`ContentChecks.ProblemsOf`), and optionally its look (for the same-look warning) and a stand-in for a
      record that doesn't decode (`ActivatablePlaceholder` for actions and items; an action's holds an activator, which
-     it requires). Build it before any table whose records decode through it.
-  2. A tab deriving `ContentEditingTab<T, TPreview>`: title, nouns, the name key, a new record's starting fields,
+     it requires), a limit (`capacity`, the auras' 256), problems its tree alone can show (`treeProblemsOf`), and how it
+     makes a new record (`ContentNewRecords`: the noun and starting fields, the tab's static `NewRecords`, which
+     "New..." reads too). Build it before any table whose records decode through it.
+  2. A tab deriving `ContentEditingTab<T, TPreview>`: title, the name key,
      browser sections, the row's look and the preview. About forty lines. Its Uses and Used By (the bottom panel) come
      from the workspace: the documents' reference walk joined with the index.
   3. Its preview window's factory in `BuilderTabs.RegisterElementFactories` if it reads the session (so it is
@@ -4168,6 +4178,47 @@ any table with a codec.
   4. Anything only the game knows about its records (sprite pickers, notes, decorations) goes in `GameInspectorSource`,
      naming fields by the codec's own key constants (`ActivatableContent.*Key`), never a literal.
   5. A table records can name that isn't in `SessionContentTables` yet gets its entry there.
+- **The Auras tab is the third user** (2026-12-08, `PLAN-workshop-edit-auras.md`), and the first whose preview isn't an
+  activatable's: `IDetailsContent` asks a content only for its comparison stats (`ComparisonStats(mode)`), so
+  `AuraDetailsContent` (Strength, then Each tick, Description, Tags) compares in Compare Previews as an item does,
+  magnitude and falloff marked changed only. Its table is built first: actions and items decode their grants through
+  it. Its title counts toward the game's limit ("Auras 12/256"; `IContentEditingTable.Capacity`), and New, Duplicate
+  and Enable are refused at it (`ContentWorkspace.NewRefusal`), as is restoring a deleted record that isn't disabled
+  (`ContentWorkspace.RestoreRefusal`: a disabled one doesn't count toward the limit).
+- **"New..." on a reference** (2026-12-08): a `Reference` row to a held table that makes records
+  (`IContentInspectorSource.NewRecordOffer`; the game's: every held table with `ContentNewRecords`) carries a "New..."
+  button between its picker and its revert (`FieldEditorDescription.ActionLabel`, `FieldRow.ActionRequested`), disabled
+  with the refusal as its tooltip at the table's limit -- asked again, without rebuilding the rows, whenever the
+  source's `NewRecordOffersVersion` moves (the game's: `ContentWorkspace.TablesVersion`, the held tables'
+  `ProblemsVersion`s, which move with every record added, evaluated or taken away). The offer is asked per field
+  (`NewRecordOffer(schema, field)`), so a field may choose the new record's starting fields
+  (`ContentInspectorNewOffer.FieldsOf`): a scroll's Spell row makes a spell (`ActionsTab.NewSpellFields`), where the
+  Actions table's own fields would make a Direct action the scroll can't cast. Pressed, the inspector asks its owner
+  (`ContentInspector.NewReferenceRequested`) and the workspace makes the record and points the reference at it as one
+  step (`ContentWorkspace.CreateReferenced`): undone, both are gone -- undo puts a step's records back last first, so a
+  record made in it outlasts what named it. A new record that doesn't decode is refused before anything changes or is
+  logged. Then its own tab opens with it selected and its name field focused
+  (`TabNavigator.RequestOpenRecord`, `ContentNewRecords.NameKey`). It is
+  what inline aura definitions would have bought (below), for any reference: a scroll's Spell row has it too.
+
+### Auras as edited content (2026-12-08)
+
+`PLAN-workshop-edit-auras.md`.
+- **The Workshop checks a named aura against the held one.** `AuraContentRegistration.ProblemsOf` takes a lookup, not
+  the catalog: the game passes its catalog, the Workshop `ContentWorkspace.TryResolve` (`ContentWorkspace.Checks`,
+  `ContentChecks.ResolvingAurasThrough`), so an edit never reads as two definitions under one Guid. That rule still
+  fires where it exists to: a definition made in code.
+- **The aura catalog follows replacements**, as `Catalog<T>.Get` does: `AuraCatalog` resolves a Guid through the
+  content's aura redirects before matching, so terrain and blueprints, which hold Guids in code, radiate a disabled
+  aura's replacement. Delete and Cascade stay refused for what they name ("code"); Confirm With Replacement works.
+- **An aura's effects hold only entries placed on each target.** An aura tick applies every entry to each entity it
+  reaches, so an entry placed once or per tile (`AuraSourceGrant`, `TerrainChange`: `IEffectEntry.Placement`) is
+  refused at its field (`AuraContentValidation.ProblemsOf`, in `ContentChecks` and the build), and the Workshop shows
+  it the moment the entry is chosen, before the record decodes (`AurasTab.TickPlacementProblemsOf` over the tree,
+  `AuraContentValidation.PlacementOfEntryType`).
+- **No inline aura definitions.** A Guid derived from an aura's content would make every edit a different aura, merge
+  two holders' identical auras into one (the stronger winning), and leave it unable to be disabled, replaced or listed
+  on its own -- and spend the 256 per variant. "New..." on a grant's Aura row gives what inline would have.
 - **Adding a section scrolls it to the top** (2026-12-04): an Add on a list (its new element's heading, "[1]
   DirectDamage") or on an optional object (its heading) is scrolled to the top of the inspector's rows once they are
   rebuilt with it (`ContentInspector._pendingTopRow`, `Element.BringToTopOfView`), as far as the rows can scroll; a

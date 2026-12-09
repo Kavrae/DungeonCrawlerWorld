@@ -25,16 +25,24 @@ public sealed class ActionsTab(ContentEditingTable<ActionDefinition> table, Cont
 
     protected override string PreviewTitle => "Action Details";
 
-    protected override string SingularName => "action";
+    protected override string SingularName => NewRecords.SingularName;
 
-    protected override string NameKey => ActionNameKey;
+    protected override string NameKey => NewRecords.NameKey;
 
-    /// <summary>A name, the placeholder glyph and a Direct activator on the caster -- an action's activator is required, so a new one decodes and passes every check at once.</summary>
-    protected override JsonObject NewRecordFields(string name) => new()
+    /// <summary>A new action: a name, the placeholder glyph and a Direct activator on the caster -- an action's activator is required, so a new one decodes and passes every check at once.</summary>
+    public static ContentNewRecords NewRecords { get; } = new("action", ActionNameKey, static name => new JsonObject
     {
         [ActionNameKey] = name,
         [ActivatableContent.GlyphKey] = ActivatablePlaceholder.Glyph,
         [ActivatableContent.ActivatorKey] = ActivatablePlaceholder.SelfActivator(),
+    });
+
+    /// <summary>A new action a scroll names: NewRecords' fields with a Spell activator, so the scroll holding it passes its checks at once.</summary>
+    public static JsonObject NewSpellFields(string name) => new()
+    {
+        [ActionNameKey] = name,
+        [ActivatableContent.GlyphKey] = ActivatablePlaceholder.Glyph,
+        [ActivatableContent.ActivatorKey] = ActivatablePlaceholder.SelfSpellActivator(),
     };
 
     protected override IReadOnlyList<RecordBrowserSection<ActionDefinition>> SectionsOf(IEnumerable<ActionDefinition> definitions, string search) =>

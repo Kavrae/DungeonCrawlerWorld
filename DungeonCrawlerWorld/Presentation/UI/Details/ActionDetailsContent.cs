@@ -25,9 +25,7 @@ public sealed class ActionDetailsContent(
     /// <summary>The action shown.</summary>
     public ActionDefinition ActionDefinition => _definition!;
 
-    public ActivatableDefinition Definition => _definition!;
-
-    public ActivatablePreview? Preview => _preview;
+    public IReadOnlyList<ItemComparisonStat> ComparisonStats(DetailsMode mode) => ItemComparisonStatExtraction.Extract(_definition!, names, _preview, mode);
 
     public void Configure(ActionDefinition definition) => _definition = definition;
 

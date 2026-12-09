@@ -31,7 +31,7 @@ internal static class AuraContentCodecs
             ContentColors.Field("gc", "Glow colour"),
             ContentField.ListOf<Effect>("fx", "Effects each tick", ContentFieldKind.Object),
             ContentField.TagSet("t", "Tags", GameTagDomains.Activation),
-            ContentField.Enum("mg", "Magnitude", AuraMagnitude.Power),
+            ContentField.Enum("mg", "Magnitude", AuraMagnitude.Scaling),
             ContentField.Enum("fo", "Falloff", AuraFalloff.Linear),
             ContentField.Number("go", "Glow opacity multiplier", 0, 1, 0.5f),
         ]);
@@ -44,7 +44,7 @@ internal static class AuraContentCodecs
             writer.Color("gc", value.GlowColor);
             writer.List("fx", value.Effects);
             writer.Tags("t", value.Tags);
-            writer.Enum("mg", value.Magnitude, AuraMagnitude.Power);
+            writer.Enum("mg", value.Magnitude, AuraMagnitude.Scaling);
             writer.Enum("fo", value.Falloff, AuraFalloff.Linear);
             writer.Number("go", value.GlowOpacityMultiplier, 0.5f);
         }
@@ -55,7 +55,7 @@ internal static class AuraContentCodecs
             element.Color("gc"),
             element.List<Effect>("fx"),
             element.Tags("t"),
-            element.Enum("mg", AuraMagnitude.Power),
+            element.Enum("mg", AuraMagnitude.Scaling),
             element.Enum("fo", AuraFalloff.Linear),
             element.Number("go", 0.5f),
             element.String("d"));

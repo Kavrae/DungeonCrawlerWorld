@@ -14,27 +14,42 @@ namespace Tests.GameTests.Modules.Auras;
 public class AuraStressTestTests
 {
     [TestMethod]
-    public void WithTheBenchmarkOff_NoStressAuraIsRegistered_AndACreatureRadiatesNothing()
+    public void WithTheBenchmarkOff_ACreatureRadiatesNothing()
     {
         var result = Build(creaturePercent: null);
         var goblin = SpawnGoblin(result, 5);
 
-        Assert.IsFalse(result.Context.Auras.TryGetId(AuraStressTest.GuidOf(0, 0), out _));
         Assert.IsFalse(result.EcsContext.ComponentManager.GetMultiPool<AuraSourceComponent>().Has(goblin));
     }
 
     [TestMethod]
-    public void AtOneHundredPercent_EveryStressAuraIsRegistered_AndABuiltCreatureRadiatesOneOfEachSize()
+    public void AtOneHundredPercent_EveryContentAuraIsRegistered_AndABuiltCreatureRadiatesThreeOfThemOneOfEachSize()
     {
         var result = Build(creaturePercent: 100);
         var goblin = SpawnGoblin(result, 5);
+        var pickable = AuraStressTest.PickableAuras(result.Context);
 
-        for (var index = 0; index < AuraStressTest.AuraCount; index++)
+        Assert.AreEqual(TestContent.Auras.Count, pickable.Count);
+        foreach (var aura in pickable)
         {
-            Assert.IsTrue(result.Context.Auras.TryGetId(AuraStressTest.GuidOf(index / 3, index % 3), out _), $"Stress aura {index} is registered.");
+            Assert.IsTrue(result.Context.Auras.TryGetId(aura.Id, out _), $"{aura.Name} is registered.");
         }
 
         CollectionAssert.AreEqual(new byte[] { 3, 8, 15 }, SourceSizesOf(result, goblin));
+        var guids = SourceGuidsOf(result, goblin);
+        Assert.AreEqual(3, guids.Distinct().Count());
+        Assert.IsTrue(guids.All(guid => TestContent.Auras.Any(aura => aura.Id == guid)));
+    }
+
+    [TestMethod]
+    public void ManySpawnSeeds_EachPickThreeDifferentAuras()
+    {
+        var result = Build(creaturePercent: 100);
+
+        for (uint seed = 1; seed <= 40; seed++)
+        {
+            Assert.AreEqual(3, SourceGuidsOf(result, SpawnGoblin(result, seed, x: 2 + (int)seed % 8 * 3, y: 2 + (int)seed / 8 * 3)).Distinct().Count(), $"Seed {seed}");
+        }
     }
 
     [TestMethod]
@@ -81,9 +96,9 @@ public class AuraStressTestTests
         return GameBuildPass.Run(GameBootstrapper.BuiltInModules(), [], new Map(new Vector3Int(32, 32, 3)), TestContent.Layers, 0, [new CommandLineSettingsSource([.. arguments])], 100, 50);
     }
 
-    private static int SpawnGoblin(GameBuildPassResult result, uint seed)
+    private static int SpawnGoblin(GameBuildPassResult result, uint seed, int x = 5, int y = 5)
     {
-        var goblin = result.Factory.Spawn(new SpawnRequest(result.Context.Definitions.GetId(Goblin.Id), 5, 5) { Seed = seed });
+        var goblin = result.Factory.Spawn(new SpawnRequest(result.Context.Definitions.GetId(Goblin.Id), x, y) { Seed = seed });
         result.Factory.Skeletons.EnsureBuilt(goblin);
         return goblin;
     }

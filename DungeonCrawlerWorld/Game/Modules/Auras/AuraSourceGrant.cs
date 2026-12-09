@@ -53,7 +53,10 @@ public sealed record AuraSourceGrant(
 
     public IEnumerable<AuraDefinition> ReferencedAuras => [Aura];
 
-    public EffectPlacement Placement => EffectPlacement.OncePerActivation;
+    /// <summary>Where every AuraSourceGrant lands, known before one is decoded.</summary>
+    public const EffectPlacement PlacedAs = EffectPlacement.OncePerActivation;
+
+    public EffectPlacement Placement => PlacedAs;
 
     /// <remarks>Power and size, and a timed grant's duration as a Buff's (EffectDurations.Scale). Incoming is skipped for an anchor, which has no target entity.</remarks>
     public IReadOnlyList<(StatModifierTarget Outgoing, StatModifierTarget Incoming)> AmountModifiers => DurationFrames is null ? PermanentModifiers : TimedModifiers;

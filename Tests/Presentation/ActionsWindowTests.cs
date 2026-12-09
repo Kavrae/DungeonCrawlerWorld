@@ -555,7 +555,7 @@ public sealed class ActionsWindowTests
     private static ComparisonWindow? OpenComparisonWindow(Harness harness) =>
         harness.Ui.Layers[UiLayer.DynamicHud].OfType<ComparisonWindow>().SingleOrDefault();
 
-    private static string? ComparedName(Harness harness) => OpenComparisonWindow(harness)?.Compared?.Definition.Name;
+    private static string? ComparedName(Harness harness) => OpenComparisonWindow(harness)?.Compared is ActionDetailsContent compared ? compared.ActionDefinition.Name : null;
 
     [TestMethod]
     public void CompareOnAnAction_OpensTheComparisonWindowOnIt_AndGreysEveryActionOfAnotherKind()
@@ -566,7 +566,7 @@ public sealed class ActionsWindowTests
 
         Assert.IsTrue(harness.Details.Comparison.IsComparing);
         Assert.IsNull(harness.ActionDetails.Window);
-        Assert.AreEqual("Fireball", OpenComparisonWindow(harness)?.Baseline?.Definition.Name);
+        Assert.AreEqual("Fireball", (OpenComparisonWindow(harness)?.Baseline as ActionDetailsContent)?.ActionDefinition.Name);
         Assert.IsNull(ComparedName(harness));
         Assert.AreEqual(CellCompareState.Eligible, CellNamed(harness.Window, "Magic Missile").CompareState, "Spells compare with spells.");
         Assert.AreEqual(CellCompareState.Ineligible, CellNamed(harness.Window, "Lantern").CompareState);
