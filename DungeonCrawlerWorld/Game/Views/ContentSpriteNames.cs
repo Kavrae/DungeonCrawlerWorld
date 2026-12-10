@@ -44,7 +44,7 @@ public sealed class ContentSpriteNames(BlueprintRegistry blueprints, TerrainRegi
         {
             if (terrain.TryGet(id, out var definition))
             {
-                Add(definition.SpriteName, $"terrain {definition.Key}");
+                Add(definition.SpriteName, $"terrain '{definition.Name}' ({definition.Id})");
             }
         }
 

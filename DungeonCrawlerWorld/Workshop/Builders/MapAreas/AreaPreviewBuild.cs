@@ -17,8 +17,11 @@ namespace Builders.MapAreas;
 /// </remarks>
 public sealed class AreaPreviewBuild : IMapPreviewScene
 {
-    public const string GroundFillKey = BuiltInTerrain.GrassKey;
-    public const string UnderGroundFillKey = BuiltInTerrain.DirtKey;
+    public static readonly Guid GroundFillTerrain = BuiltInTerrainIds.Grass;
+    public static readonly Guid UnderGroundFillTerrain = BuiltInTerrainIds.Dirt;
+
+    /// <summary>Every terrain a preview lays around its area, named in code: the Workshop lists the previews among each one's users.</summary>
+    public static readonly IReadOnlyList<Guid> TerrainUsed = [GroundFillTerrain, UnderGroundFillTerrain];
 
     /// <summary>The tiles of plain fill around the area on every side, the area stamped at (Margin, Margin).</summary>
     public const int Margin = 1;
@@ -69,8 +72,8 @@ public sealed class AreaPreviewBuild : IMapPreviewScene
     /// <summary>The plain fill the area is stamped over.</summary>
     public static void Fill(NeighborhoodLayout layout, TerrainRegistry terrain)
     {
-        var ground = new TerrainCell(terrain.GetId(GroundFillKey));
-        var underGround = new TerrainCell(terrain.GetId(UnderGroundFillKey));
+        var ground = new TerrainCell(terrain.GetId(GroundFillTerrain));
+        var underGround = new TerrainCell(terrain.GetId(UnderGroundFillTerrain));
         for (var y = layout.MinY; y < layout.MaxY; y++)
         {
             for (var x = layout.MinX; x < layout.MaxX; x++)

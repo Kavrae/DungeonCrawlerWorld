@@ -1,6 +1,7 @@
 using Engine.Events;
 using Engine.Math;
 using Engine.Tiles;
+using Game.Effects;
 using Game.Modules.Auras;
 using Game.Modules.Auras.Components;
 using Game.Modules.Core.Components;
@@ -23,9 +24,9 @@ public sealed class AuraFieldTests
     private static readonly Vector3Int MapSize = new(100, 100, 1);
     private static readonly Vector3Int SourcePosition = new(10, 10, 0);
 
-    private static readonly TerrainDefinition GlowingTerrain = new(
+    private static readonly TerrainDefinition GlowingTerrain = TestTerrain.Define(
         "test:glowing", "Glowing", "", "~", default,
-        Aura: new TerrainAura(OrangeAuraGuid, 8, 3));
+        Aura: new AuraSourceGrant(OrangeAura, 8, 3));
 
     private static AuraCatalog BuildAuras()
     {
@@ -179,7 +180,7 @@ public sealed class AuraFieldTests
         var eventBus = new EventBus();
         var terrain = new TerrainRegistry();
         var glowing = new TerrainCell(terrain.Register(GlowingTerrain));
-        var plain = new TerrainCell(terrain.Register(new TerrainDefinition("test:plain", "Plain", "", ".", default)));
+        var plain = new TerrainCell(terrain.Register(TestTerrain.Define("test:plain", "Plain", "", ".", default)));
         var world = TestWorlds.Create(new Map(MapSize), eventBus: eventBus);
         world.PopulateTerrain(SourcePosition.X, SourcePosition.Y, TerrainLayer.UnderGround, glowing);
         world.PopulateTerrain(SourcePosition.X + 1, SourcePosition.Y, TerrainLayer.UnderGround, glowing);
@@ -197,7 +198,7 @@ public sealed class AuraFieldTests
 
     private static AuraSourceComponent GlowingSource(TerrainRegistry terrain, ushort glowingTypeId)
     {
-        Assert.IsTrue(TerrainAuraSources.TryGetAura(terrain, BuildAuras(), glowingTypeId, out var aura));
+        var aura = Assert.ContainsSingle(TerrainAuraSources.AurasOf(terrain, BuildAuras(), glowingTypeId));
         return aura;
     }
 
@@ -277,7 +278,7 @@ public sealed class AuraFieldTests
         var eventBus = new EventBus();
         var terrain = new TerrainRegistry();
         var glowing = terrain.Register(GlowingTerrain);
-        var plain = terrain.Register(new TerrainDefinition("test:plain", "Plain", "", ".", default));
+        var plain = terrain.Register(TestTerrain.Define("test:plain", "Plain", "", ".", default));
         var world = TestWorlds.Create(new Map(MapSize), eventBus: eventBus);
         world.PopulateTerrain(SourcePosition.X, SourcePosition.Y, TerrainLayer.UnderGround, new TerrainCell(glowing));
         var field = BuildField(world, terrain, eventBus);
@@ -319,7 +320,7 @@ public sealed class AuraFieldTests
 
         world.Map.LoadNeighborhood(1, 0);
         world.PopulateTerrain(1024, 5, TerrainLayer.UnderGround, glowing);
-        Assert.IsTrue(TerrainAuraSources.TryGetAura(terrain, auras, glowing.TypeId, out var aura));
+        var aura = Assert.ContainsSingle(TerrainAuraSources.AurasOf(terrain, auras, glowing.TypeId));
         eventBus.Publish(new TerrainLoadedEvent(Neighborhoods.AreaOf(1, 0, 1), [new TerrainAuraCell(new Vector3Int(1024, 5, (int)MapLayer.UnderGround), aura)]));
 
         Assert.AreEqual(powerBefore, field.GetTotalPowerAt(acrossTheBorder, OrangeAuraId));
@@ -392,7 +393,7 @@ public sealed class AuraFieldTests
         var auras = BuildAuras();
         var field = new AuraField(world, terrain, auras, eventBus);
         field.EnsureBuilt();
-        Assert.IsTrue(TerrainAuraSources.TryGetAura(terrain, auras, glowing.TypeId, out var aura));
+        var aura = Assert.ContainsSingle(TerrainAuraSources.AurasOf(terrain, auras, glowing.TypeId));
 
         return (world, field, eventBus, glowing, aura);
     }
@@ -478,13 +479,43 @@ public sealed class AuraFieldTests
         return ActionSource.FromEntity(components, keys, entityId, new Game.Blueprints.BlueprintRegistry());
     }
 
+    /// <summary>A terrain's effects may hold several aura grants: every cell of it radiates each, at its own power and size.</summary>
+    [TestMethod]
+    public void ATerrainRadiatingTwoAuras_ReachesWithBoth_AndChangingItAwayClearsBoth()
+    {
+        var red = new AuraDefinition(new Guid("00000000-0000-0000-0000-0000000000a3"), "Red", Color.Red);
+        var terrain = new TerrainRegistry();
+        var twoAuras = terrain.Register(GlowingTerrain with
+        {
+            Id = TestTerrain.IdOf("test:two-auras"),
+            Effects = [new Effect([new AuraSourceGrant(OrangeAura, 8, 3)]), new Effect([new AuraSourceGrant(red, 6, 2)])],
+        });
+        var plain = terrain.Register(TestTerrain.Define("test:plain", "Plain"));
+        var eventBus = new EventBus();
+        var world = TestWorlds.Create(new Map(MapSize), eventBus: eventBus);
+        world.PopulateTerrain(SourcePosition.X, SourcePosition.Y, TerrainLayer.UnderGround, new TerrainCell(twoAuras));
+        var field = BuildField(world, terrain, eventBus);
+        field.EnsureBuilt();
+
+        Assert.AreEqual(8, field.GetTotalPowerAt(SourcePosition, OrangeAuraId));
+        Assert.AreEqual(6, field.GetTotalPowerAt(SourcePosition, RedAuraId));
+        Assert.IsTrue(field.AnyAuraReaches(SourcePosition + new Vector3Int(3, 0, 0)));
+        Assert.AreEqual(0, field.GetTotalPowerAt(SourcePosition + new Vector3Int(3, 0, 0), RedAuraId), "Red reaches two tiles, Orange three.");
+
+        world.SetTerrain(SourcePosition.X, SourcePosition.Y, TerrainLayer.UnderGround, new TerrainCell(plain));
+
+        Assert.AreEqual(0, field.GetTotalPowerAt(SourcePosition, OrangeAuraId));
+        Assert.AreEqual(0, field.GetTotalPowerAt(SourcePosition, RedAuraId));
+    }
+
     private static (AuraField Field, ushort GlowingTypeId, TerrainRegistry Terrain, Game.World.World World) BuildFieldWithGlowingTerrainAt(Vector3Int position)
     {
         var terrain = new TerrainRegistry();
         var glowing = terrain.Register(GlowingTerrain);
-        var world = TestWorlds.Create(new Map(MapSize));
+        var eventBus = new EventBus();
+        var world = TestWorlds.Create(new Map(MapSize), eventBus: eventBus);
         world.PopulateTerrain(position.X, position.Y, TerrainLayer.UnderGround, new TerrainCell(glowing));
-        var field = new AuraField(world, terrain, BuildAuras(), new EventBus());
+        var field = BuildField(world, terrain, eventBus);
         field.EnsureBuilt();
         return (field, glowing, terrain, world);
     }
@@ -522,7 +553,7 @@ public sealed class AuraFieldTests
     public void Attribute_TwoTerrainTypesRadiateTheAura_CreditsTheAura()
     {
         var (field, _, terrain, world) = BuildFieldWithGlowingTerrainAt(SourcePosition);
-        var otherGlowing = terrain.Register(GlowingTerrain with { Key = "test:glowing-too" });
+        var otherGlowing = terrain.Register(GlowingTerrain with { Id = TestTerrain.IdOf("test:glowing-too") });
         world.SetTerrain(SourcePosition.X + 1, SourcePosition.Y, TerrainLayer.UnderGround, new TerrainCell(otherGlowing));
 
         Assert.AreEqual(ActionSource.FromAura(OrangeAuraId), field.Attribute(SourcePosition, OrangeAuraId, entityId: 9));

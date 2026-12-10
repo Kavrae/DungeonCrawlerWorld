@@ -151,7 +151,7 @@ public sealed class PlayerStatusEffectsContentTests
     public void ModifiersOfOneTargetConditionAndPolarity_FromTwoSources_ShareAnIcon_WhoseTooltipListsEachSource()
     {
         var harness = Build(withStatusEffects: false);
-        var holyGroundId = harness.Terrain.Register(new TerrainDefinition("test:holy", "Holy Ground", "", ".", default));
+        var holyGroundId = harness.Terrain.Register(TestTerrain.Define("test:holy", "Holy Ground", "", ".", default));
         AddModifier(harness, StatModifierTarget.IncomingDamage, -0.5f, StatModifierPolarity.Buff, ActionSource.Admin, GameTags.DamageFire);
         AddModifier(harness, StatModifierTarget.IncomingDamage, -0.25f, StatModifierPolarity.Buff, ActionSource.FromTerrain(holyGroundId), GameTags.DamageFire);
         AddModifier(harness, StatModifierTarget.IncomingDamage, -0.25f, StatModifierPolarity.Buff, ActionSource.Admin, GameTags.DamageToxic);

@@ -1,3 +1,4 @@
+using Engine.Content;
 using Game.Bootstrap;
 using Game.Effects;
 using Game.Modules.Actions;
@@ -18,6 +19,9 @@ public enum ContentRecordKind : byte
     AreaPalette,
     AreaPlacement,
     Immunity,
+
+    /// <summary>Code that names content by Guid: world generation, Admin Mode's commands, the Map tab's previews.</summary>
+    Code,
 }
 
 /// <summary>What a reference means, read from the side that holds it.</summary>
@@ -32,7 +36,7 @@ public enum ContentReferenceKind : byte
     /// <summary>Terrain or a blueprint radiates an aura of its own.</summary>
     RadiatesAura,
 
-    /// <summary>An area or palette lays a terrain as a floor or a wall.</summary>
+    /// <summary>An area or palette lays a terrain as a floor or a wall, or an effect entry lays one (TerrainChange).</summary>
     UsesTerrain,
 
     /// <summary>An area or palette spawns a blueprint -- a placement, a symbol's spawn, a choice or a fallback.</summary>
@@ -52,9 +56,12 @@ public enum ContentReferenceKind : byte
 
     /// <summary>A blueprint gives every entity built from it its own version of an action, derived from the catalog's (ActionGrant.Derived: a race's Quick Attack with its own damage) -- in code.</summary>
     DerivesAction,
+
+    /// <summary>Code lays a terrain, named by its Guid (TestMapBuilder.TerrainUsed, StructureAdminCommands.TerrainUsed, AreaPreviewBuild.TerrainUsed).</summary>
+    LaysTerrainInCode,
 }
 
-/// <summary>One record of the session's content: what kind, its Guid (Guid.Empty for terrain, which is keyed by name), and its name.</summary>
+/// <summary>One record of the session's content: what kind, its Guid, and its name.</summary>
 public readonly record struct ContentRecord(ContentRecordKind Kind, Guid Id, string Name);
 
 /// <summary>From names To, in the way Kind says.</summary>
@@ -87,7 +94,7 @@ public sealed class ContentReferenceIndex
         {
             var aura = catalogs.Auras.Get((byte)auraId);
             var from = AuraRecord(aura);
-            EffectEntries.ForEach(aura.Effects, entry => AddAuraReferences(from, entry, ContentReferenceKind.GrantsAura));
+            EffectEntries.ForEach(aura.Effects, entry => AddEntryReferences(from, entry, catalogs));
         }
 
         var terrain = catalogs.Terrain;
@@ -98,16 +105,20 @@ public sealed class ContentReferenceIndex
                 continue;
             }
 
-            var from = new ContentRecord(ContentRecordKind.Terrain, Guid.Empty, terrainDefinition.Name);
-            if (terrainDefinition.Aura is { } terrainAura)
+            var from = new ContentRecord(ContentRecordKind.Terrain, terrainDefinition.Id, terrainDefinition.Name);
+            foreach (var grant in terrainDefinition.Auras)
             {
-                Add(new ContentReference(from, AuraRecord(catalogs.Auras, terrainAura.AuraId), ContentReferenceKind.RadiatesAura));
+                Add(new ContentReference(from, AuraRecord(grant.Aura), ContentReferenceKind.RadiatesAura));
             }
 
-            if (terrainDefinition.Contact is { } contact)
+            var radiated = terrainDefinition.Auras;
+            EffectEntries.ForEach(terrainDefinition.Effects, entry =>
             {
-                EffectEntries.ForEach(contact.Effects, entry => AddAuraReferences(from, entry, ContentReferenceKind.GrantsAura));
-            }
+                if (!radiated.Any(grant => ReferenceEquals(grant, entry)))
+                {
+                    AddEntryReferences(from, entry, catalogs);
+                }
+            });
         }
 
         var blueprints = catalogs.Definitions;
@@ -142,6 +153,9 @@ public sealed class ContentReferenceIndex
         }
 
         AddAreaReferences(catalogs);
+        AddCodeTerrainReferences(WorldGenerationRecord, Game.TestMapBuilder.TerrainUsed, catalogs);
+        AddCodeTerrainReferences(AdminCommandsRecord, Game.Admin.StructureAdminCommands.TerrainUsed, catalogs);
+        AddCodeTerrainReferences(MapPreviewsRecord, Builders.MapAreas.AreaPreviewBuild.TerrainUsed, catalogs);
     }
 
     /// <summary>What the record names, in the order found.</summary>
@@ -151,6 +165,12 @@ public sealed class ContentReferenceIndex
     /// <summary>What names the record, in the order found.</summary>
     public IReadOnlyList<ContentReference> UsedBy(ContentRecordKind kind, Guid id) =>
         _usedByByRecord.TryGetValue((kind, id), out var references) ? references : [];
+
+    private static readonly ContentRecord WorldGenerationRecord = new(ContentRecordKind.Code, new Guid("6f1d2c8a-3b4e-4d5f-9a6b-7c8d9e0f1001"), "World generation");
+
+    private static readonly ContentRecord AdminCommandsRecord = new(ContentRecordKind.Code, new Guid("6f1d2c8a-3b4e-4d5f-9a6b-7c8d9e0f1002"), "Admin Mode commands");
+
+    private static readonly ContentRecord MapPreviewsRecord = new(ContentRecordKind.Code, new Guid("6f1d2c8a-3b4e-4d5f-9a6b-7c8d9e0f1003"), "Map tab previews");
 
     private static ContentRecord AuraRecord(AuraDefinition aura) => new(ContentRecordKind.Aura, aura.Id, aura.Name);
 
@@ -224,13 +244,17 @@ public sealed class ContentReferenceIndex
         }
     }
 
-    private void AddTerrainReference(ContentRecord from, string? terrainKey, GameCatalogs catalogs)
+    private void AddTerrainReference(ContentRecord from, Guid? terrainId, GameCatalogs catalogs)
     {
-        if (terrainKey is not null && catalogs.Terrain.TryGetId(terrainKey, out var typeId) && catalogs.Terrain.TryGet(typeId, out var terrain))
+        if (terrainId is { } id)
         {
-            Add(new ContentReference(from, new ContentRecord(ContentRecordKind.Terrain, Guid.Empty, terrain.Name), ContentReferenceKind.UsesTerrain));
+            Add(new ContentReference(from, TerrainRecord(catalogs, id), ContentReferenceKind.UsesTerrain));
         }
     }
+
+    /// <summary>The record of the terrain terrainId names; its name is its own record's, or its Guid when the session holds no record of its own under it (left out, or disabled and redirected).</summary>
+    private static ContentRecord TerrainRecord(GameCatalogs catalogs, Guid terrainId) =>
+        new(ContentRecordKind.Terrain, terrainId, catalogs.Terrain.TryGet(terrainId, out var terrain) && terrain.Id == terrainId ? terrain.Name : ContentGuid.Format(terrainId));
 
     private void AddBlueprintReference(ContentRecord from, Guid blueprintId, GameCatalogs catalogs)
     {
@@ -247,7 +271,7 @@ public sealed class ContentReferenceIndex
             Add(new ContentReference(from, new ContentRecord(ContentRecordKind.Action, scroll.Spell.Id, scroll.Spell.Name), ContentReferenceKind.CastsSpell));
         }
 
-        EffectEntries.ForEach(definition, entry => AddAuraReferences(from, entry, ContentReferenceKind.GrantsAura));
+        EffectEntries.ForEach(definition, entry => AddEntryReferences(from, entry, catalogs));
     }
 
     private static IActionActivator? ActivatorOf(ActivatableDefinition definition) => definition switch
@@ -257,11 +281,25 @@ public sealed class ContentReferenceIndex
         _ => null,
     };
 
-    private void AddAuraReferences(ContentRecord from, IEffectEntry entry, ContentReferenceKind kind)
+    /// <summary>The auras entry grants and the terrain it lays.</summary>
+    private void AddEntryReferences(ContentRecord from, IEffectEntry entry, GameCatalogs catalogs)
     {
         foreach (var aura in entry.ReferencedAuras)
         {
-            Add(new ContentReference(from, AuraRecord(aura), kind));
+            Add(new ContentReference(from, AuraRecord(aura), ContentReferenceKind.GrantsAura));
+        }
+
+        foreach (var terrainId in entry.ReferencedTerrain)
+        {
+            Add(new ContentReference(from, TerrainRecord(catalogs, terrainId), ContentReferenceKind.UsesTerrain));
+        }
+    }
+
+    private void AddCodeTerrainReferences(ContentRecord from, IReadOnlyList<Guid> terrainIds, GameCatalogs catalogs)
+    {
+        foreach (var terrainId in terrainIds)
+        {
+            Add(new ContentReference(from, TerrainRecord(catalogs, terrainId), ContentReferenceKind.LaysTerrainInCode));
         }
     }
 

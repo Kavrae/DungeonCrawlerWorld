@@ -284,7 +284,7 @@ public sealed class ItemWindowCoordinatorTests
     public void ACorpseKilledByTerrain_IsSlainByTheTerrainsName()
     {
         var harness = Build();
-        var lavaId = harness.Terrain.Register(new Game.Terrain.TerrainDefinition("test:lava", "Lava", "", "~", default));
+        var lavaId = harness.Terrain.Register(TestTerrain.Define("test:lava", "Lava", "", "~", default));
         harness.ComponentManager.Merge(CorpseEntityId, new DeadComponent(ActionSource.FromTerrain(lavaId), DiedAtFrame: 0));
 
         var (window, _) = OpenCorpseLoot(harness);
@@ -361,7 +361,7 @@ public sealed class ItemWindowCoordinatorTests
     public void ALongSummaryLine_WrapsAndPushesTheLinesAndGridBelowItDown()
     {
         var harness = Build();
-        var longTerrainId = harness.Terrain.Register(new Game.Terrain.TerrainDefinition("test:long", "A very long terrain name that cannot fit on one summary line at all", "", "~", default));
+        var longTerrainId = harness.Terrain.Register(TestTerrain.Define("test:long", "A very long terrain name that cannot fit on one summary line at all", "", "~", default));
         harness.ComponentManager.Merge(CorpseEntityId, new DeadComponent(ActionSource.FromTerrain(longTerrainId), DiedAtFrame: 0));
 
         var (window, grid) = OpenCorpseLoot(harness);

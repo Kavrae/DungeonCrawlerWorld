@@ -41,13 +41,13 @@ public sealed record SpellGrant(ActionDefinition Spell) : IEffectEntry
         }
     }
 
-    public IEnumerable<string> ReferencedTerrainKeys
+    public IEnumerable<Guid> ReferencedTerrain
     {
         get
         {
-            var terrainKeys = new List<string>();
-            EffectEntries.ForEach(Spell, entry => terrainKeys.AddRange(entry.ReferencedTerrainKeys));
-            return terrainKeys;
+            var terrain = new List<Guid>();
+            EffectEntries.ForEach(Spell, entry => terrain.AddRange(entry.ReferencedTerrain));
+            return terrain;
         }
     }
 

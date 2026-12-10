@@ -41,7 +41,7 @@ public sealed class ActionTargetingControllerDodgeTests
         var world = TestWorlds.Create(new Game.World.Map(new Vector3Int(20, 20, 1)), playerEntityId: PlayerEntityId);
         if (wallTiles.Length > 0)
         {
-            var wall = world.Terrain.Register(new Game.Terrain.TerrainDefinition("test:wall", "Wall", "", "#", Microsoft.Xna.Framework.Color.Gray, BlocksMovement: true));
+            var wall = world.Terrain.Register(TestTerrain.Define("test:wall", "Wall", "", "#", Microsoft.Xna.Framework.Color.Gray, BlocksMovement: true));
             foreach (var wallPosition in wallTiles)
             {
                 world.SetStructure(wallPosition, new Game.Terrain.TerrainCell(wall));

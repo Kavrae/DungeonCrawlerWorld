@@ -49,7 +49,7 @@ public sealed class AuraContentChecksTests
     [TestMethod]
     public void AnAuraHoldingATerrainChange_FailsPlacedOnEachTile()
     {
-        var problem = Assert.ContainsSingle(ChecksOf(Context()).ProblemsOf(AuraHolding(new TerrainChange(BuiltInTerrain.LavaKey))));
+        var problem = Assert.ContainsSingle(ChecksOf(Context()).ProblemsOf(AuraHolding(new TerrainChange(BuiltInTerrainIds.Lava))));
 
         Assert.Contains("TerrainChange in its effects each tick, placed on each tile", problem);
     }
@@ -57,12 +57,11 @@ public sealed class AuraContentChecksTests
     [TestMethod]
     public void ABuildWhoseTerrainRadiatesAnAuraHoldingAnAuraSourceGrant_Throws()
     {
-        var bog = new TerrainModule(context => context.Terrain.Register(new TerrainDefinition("test:bog", "Bog", "", "~", default, Aura: new TerrainAura(HolderAuraGuid, 4, 2))));
         var aura = AuraHolding(new AuraSourceGrant(TestContent.Aura(BuiltInAuraIds.TorchLight), Power: 4, Size: 2));
 
         var exception = Assert.ThrowsExactly<InvalidOperationException>(() => GameBuildPass.BuildModules(
-            [.. GameBootstrapper.BuiltInModules(), .. BuiltInTestModules.Factories<GameModuleContext>([bog])], [], GameBuildPass.CreatePlaceholderMap(),
-            TestContent.WithAuras(aura), sessionSeed: 0, [], initialEntityCapacity: 10, initialComponentCapacity: 10));
+            GameBootstrapper.BuiltInModules(), [], GameBuildPass.CreatePlaceholderMap(),
+            TestContent.WithContent([aura], [TestTerrain.Define("test:bog", "Bog", "", "~", default, Aura: new AuraSourceGrant(aura, 4, 2))]), sessionSeed: 0, [], initialEntityCapacity: 10, initialComponentCapacity: 10));
 
         Assert.Contains("Aura 'Odd Aura' holds a AuraSourceGrant", exception.Message);
     }
@@ -77,18 +76,5 @@ public sealed class AuraContentChecksTests
 
         Assert.IsTrue(ChecksOf(context).ProblemsOf(idolNamingTheEdit).Any(problem => problem.Contains("already holds another definition", StringComparison.Ordinal)));
         Assert.IsEmpty(ChecksOf(context).ResolvingAurasThrough(guid => guid == edited.Id ? edited : null).ProblemsOf(idolNamingTheEdit));
-    }
-
-    private sealed class TerrainModule(Action<GameModuleContext> configure) : IGameModule
-    {
-        public void RegisterComponents(Engine.Modules.ComponentRegistration registration)
-        {
-        }
-
-        public void Configure(GameModuleContext context) => configure(context);
-
-        public void RegisterBehavior(Engine.Modules.BehaviorRegistration<GameModuleContext> registration)
-        {
-        }
     }
 }

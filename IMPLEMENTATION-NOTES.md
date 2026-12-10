@@ -4145,7 +4145,7 @@ any table with a codec.
   Cascade is one step over several records (`ContentWorkspace.ApplyStep`). Cross-record problems -- a replacement that
   isn't published or comes back round, an enabled record naming one disabled with nothing replacing it -- are worked
   out after every change (`RefreshCrossRecordProblems`). What only code names (blueprints' `UsesItems`/`UsesActions`,
-  terrain) refuses Delete and Cascade; Replacement still works.
+  the terrain world generation and Admin Mode lay) refuses Delete and Cascade; Replacement still works.
 - **The session.** The Workshop's own session is rebuilt on a worker after each save, its mods validated again against
   master as saved (`WorkshopContentBuilds`, App; previews use the mods the latest build validated), and swapped between
   frames in one order (`ContentEditing.Update`): window factories bound to the old session are replaced first
@@ -4157,7 +4157,7 @@ any table with a codec.
 - **Records that decode through another** (2026-11-26, with the Actions tab): a scroll holds its decoded spell, so an
   edit, undo, add or removal of any held record re-evaluates every held record of any table that names it, one step
   out (`ContentWorkspace.ReevaluateRecordsNaming` over `IContentEditingTable.ReevaluateRecordsNaming`), and its tab
-  shows it at once -- before anything is saved. The decode resolves through the workspace (`TryResolve`): a held
+  shows it at once -- before anything is saved. The Map tab's previews follow the same rule (2026-12-09): each is built with every held record that differs from master on top, as a Drafts layer (`ContentWorkspace.HeldEditsFiles`, `GameBootstrapper.Build(..., drafts:)`), and is built again when those change (`AreaPreviewCache.FollowHeldEdits`). The decode resolves through the workspace (`TryResolve`): a held
   record as it last decoded, a disabled one's replacement as the game resolves it, else the session's content. A table
   a record decodes through is built first in `BuilderTabs.Create` (Actions before Items).
 - **The Workshop shows plain values.** A details window there has no user (`NoWorkshopPlayer`): each definition's own
@@ -4186,6 +4186,20 @@ any table with a codec.
   it. Its title counts toward the game's limit ("Auras 12/256"; `IContentEditingTable.Capacity`), and New, Duplicate
   and Enable are refused at it (`ContentWorkspace.NewRefusal`), as is restoring a deleted record that isn't disabled
   (`ContentWorkspace.RestoreRefusal`: a disabled one doesn't count toward the limit).
+- **The Terrain tab is the fourth user** (2026-12-09, `PLAN-terrain-as-content.md`). Its table is built after Auras,
+  because a terrain decodes its `AuraSourceGrant`s through the Auras table, so an aura edit shows on the terrain at once.
+  Its sections are Floors and Structures, and its filter is what the effects hold (contacts, auras, both, neither).
+  - **Terrain Details** (`TerrainDetailsContent`, Presentation) shows, in order:
+    - a 3x3 sample drawn as the map draws it (`TerrainSampleElement`: a structure joined, with tops raised over its
+      faces);
+    - the contacts, under "On stepping on" and its repeat;
+    - each aura grant, with its aura's section;
+    - the description and the contact tags.
+  - A terrain may name only an entry a cell can apply. An entry of any other type is an error the moment it is chosen
+    (`TerrainTab.EntryTypeProblemsOf`, over `TerrainContentValidation.AllowsEntryType`).
+  - The sprite picker and the appearance preview are the ones items use (`GameInspectorSource.AppearanceTypeNames`).
+  - A terrain held in the Workshop and not yet published may be named by an action
+    (`ContentChecks.ResolvingTerrainThrough`, `ContentWorkspace.TryResolve`).
 - **"New..." on a reference** (2026-12-08): a `Reference` row to a held table that makes records
   (`IContentInspectorSource.NewRecordOffer`; the game's: every held table with `ContentNewRecords`) carries a "New..."
   button between its picker and its revert (`FieldEditorDescription.ActionLabel`, `FieldRow.ActionRequested`), disabled
@@ -4212,6 +4226,8 @@ any table with a codec.
 - **The aura catalog follows replacements**, as `Catalog<T>.Get` does: `AuraCatalog` resolves a Guid through the
   content's aura redirects before matching, so terrain and blueprints, which hold Guids in code, radiate a disabled
   aura's replacement. Delete and Cascade stay refused for what they name ("code"); Confirm With Replacement works.
+  Since `PLAN-terrain-as-content.md`, terrain is a content dependent of its auras (a Terrain record that "radiates it"),
+  and the aura definitions' codec is `AurasModule`'s. Blueprints are what is left as code.
 - **An aura's effects hold only entries placed on each target.** An aura tick applies every entry to each entity it
   reaches, so an entry placed once or per tile (`AuraSourceGrant`, `TerrainChange`: `IEffectEntry.Placement`) is
   refused at its field (`AuraContentValidation.ProblemsOf`, in `ContentChecks` and the build), and the Workshop shows
@@ -4224,6 +4240,24 @@ any table with a codec.
   DirectDamage") or on an optional object (its heading) is scrolled to the top of the inspector's rows once they are
   rebuilt with it (`ContentInspector._pendingTopRow`, `Element.BringToTopOfView`), as far as the rows can scroll; a
   closed list opens first.
+
+### Terrain as content (2026-12-09)
+
+`PLAN-terrain-as-content.md`.
+- **Identity is the Guid.** Terrain is the `Terrain.jsonl` table, read by TerrainModule's codec and named by Guid
+  everywhere: `BuiltInTerrainIds`, `TerrainChange`'s `"tr"`, an area cell's `"ter"`/`"st"`. The built-ins' Guids sort in
+  their old registration order, so runtime type ids, and the seeded world, didn't move. `TerrainRegistry` is filled
+  once from the content's winning records and follows redirects. Registering a Guid twice throws: a terrain's
+  definition is fixed for the session.
+- **One effects list.** An `OnEachTarget` entry is a contact. An `AuraSourceGrant` is an aura every cell radiates,
+  untimed, at most one per aura (`TerrainContentValidation`). The contact's tags, repeat and ground-contact body part
+  stay per terrain. A cell may radiate several auras (`AuraField` keeps a list per terrain type).
+- **The format changed with no reader for the old one.** Core's content version went to 4 and Areas' to 2. Master and
+  the ExampleMod were rewritten, and the ExampleMod adds Moss, laid by its Example room.
+- **Code-held users are declared.** World generation, Admin Mode's wall commands and the Map tab's previews each list
+  the terrain they lay (`TerrainUsed`; an architecture test holds Game's to its source). The Workshop shows them as
+  "Code" in Used By, which refuses Delete and Cascade for those terrains.
+- **The aura definitions' codec is `AurasModule`'s.** Aura registration runs only in a build declaring it.
 
 ### Scrolls cast their spell; Intelligence scales spells; dodges and disabled grants (2026-11-26)
 

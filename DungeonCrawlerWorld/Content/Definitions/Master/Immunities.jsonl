@@ -1,4 +1,4 @@
-{"fmt":1,"table":"Immunities","ver":{"CoreModule":3}}
+{"fmt":1,"table":"Immunities","ver":{"CoreModule":4}}
 {"id":"xKH22S6LOk-cHQAAAAAEAQ","n":"Physical","d":"Takes no physical damage: slashing, piercing or blunt.","dt":["Damage.Physical"]}
 {"id":"xKH22S6LOk-cHQAAAAAEAg","n":"Fire","d":"Takes no [color=Fire]fire[/color] damage and never burns.","dt":["Damage.Fire"],"se":["Burning"]}
 {"id":"xKH22S6LOk-cHQAAAAAEAw","n":"Toxic","d":"Takes no [color=Toxic]toxic[/color] damage and is never poisoned.","dt":["Damage.Toxic"],"se":["Poison"]}

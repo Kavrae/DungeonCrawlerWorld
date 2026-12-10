@@ -59,7 +59,7 @@ public sealed class MissingSpriteCheckTests
         blueprints.Register(Blueprint("Goblin-ish", "Goblin"));
         blueprints.Register(Blueprint("Glyph only", AppearanceFacet.NoSprite));
         var terrain = new TerrainRegistry();
-        terrain.Register(new TerrainDefinition("test:glyph", "Glyph", "", "~", Color.White));
+        terrain.Register(TestTerrain.Define("test:glyph", "Glyph", "", "~", Color.White));
 
         var missing = MissingSpriteCheck.Report(NamesOf(blueprints, terrain), TestSprites.Resolver, TextWriter.Null);
 
@@ -84,10 +84,10 @@ public sealed class MissingSpriteCheckTests
     public void Report_TerrainAndActionNames_AreChecked()
     {
         var terrain = new TerrainRegistry();
-        terrain.Register(new TerrainDefinition("test:mire", "Mire", "", "~", Color.White, SpriteName: "No such floor"));
+        terrain.Register(TestTerrain.Define("test:mire", "Mire", "", "~", Color.White, SpriteName: "No such floor"));
 
         var missing = MissingSpriteCheck.Report(NamesOf(new BlueprintRegistry(), terrain), TestSprites.Resolver, TextWriter.Null);
 
-        CollectionAssert.AreEqual(new[] { new DeclaredSpriteName("No such floor", "terrain test:mire") }, missing.ToArray());
+        CollectionAssert.AreEqual(new[] { new DeclaredSpriteName("No such floor", $"terrain 'Mire' ({TestTerrain.IdOf("test:mire")})") }, missing.ToArray());
     }
 }

@@ -26,7 +26,11 @@ public sealed class AreasModule : IGameModule
         tags.DeclareDomain(GameTagDomains.Area, "What a map area is.", extensible: false, [AreaTags.Area]);
     }
 
-    public void DeclareContentTypes(ContentTypeDeclarations contentTypes) => AreaContentCodecs.Register(contentTypes);
+    public void DeclareContentTypes(ContentTypeDeclarations contentTypes)
+    {
+        contentTypes.ContentVersion = 2;
+        AreaContentCodecs.Register(contentTypes);
+    }
 
     public void Configure(GameModuleContext context) => context.Areas.RegisterAll(context.Content);
 

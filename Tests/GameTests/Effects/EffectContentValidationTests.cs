@@ -6,6 +6,7 @@ using Game.Modules;
 using Game.Modules.Auras;
 using Game.Modules.Inventory;
 using Game.Modules.StatModifiers;
+using Game.Bootstrap;
 using Game.Terrain;
 using Microsoft.Xna.Framework;
 
@@ -41,23 +42,24 @@ public sealed class EffectContentValidationTests
     /// <summary>An aura nothing registers: only an effect entry names it, and its own effects use an undeclared tag.</summary>
     private static readonly AuraDefinition AuraWithAnUndeclaredTagInside = new(NamedOnlyByAnEffectAuraGuid, "Hidden Blight", Color.Purple, [ModifierConditionedOn(UndeclaredTag)]);
 
-    private static InvalidOperationException BuildWith(Action<GameModuleContext> configure, Engine.Content.ContentLayers? content = null) =>
-        Assert.ThrowsExactly<InvalidOperationException>(() => BuiltInTestModules.BuildModules([new RegisteringModule(configure)], content: content));
+    /// <summary>Every built-in module and one registering what configure does, over content: auras and terrain are content, read through AurasModule's and TerrainModule's codecs.</summary>
+    private static GameModuleBuild BuildAll(Action<GameModuleContext> configure, Engine.Content.ContentLayers? content = null) =>
+        GameBuildPass.BuildModules(
+            [.. GameBootstrapper.BuiltInModules(), .. BuiltInTestModules.Factories<GameModuleContext>([new RegisteringModule(configure)])], [], GameBuildPass.CreatePlaceholderMap(),
+            content ?? TestContent.Layers, sessionSeed: 0, [], initialEntityCapacity: 10, initialComponentCapacity: 10);
 
-    /// <summary>Builds every built-in module and a terrain radiating the aura HolderAuraGuid names, with auras -- that one among them -- in the content: an aura's effects can name another aura, which only AurasModule's codec reads.</summary>
-    private static InvalidOperationException BuildWithBogRadiating(params AuraDefinition[] auras)
-    {
-        var bog = new RegisteringModule(context => context.Terrain.Register(new TerrainDefinition("test:bog", "Bog", "", "~", default, Aura: new TerrainAura(HolderAuraGuid, 4, 2))));
-        return Assert.ThrowsExactly<InvalidOperationException>(() => Game.Bootstrap.GameBuildPass.BuildModules(
-            [.. Game.Bootstrap.GameBootstrapper.BuiltInModules(), .. BuiltInTestModules.Factories<GameModuleContext>([bog])], [], Game.Bootstrap.GameBuildPass.CreatePlaceholderMap(),
-            TestContent.WithAuras(auras), sessionSeed: 0, [], initialEntityCapacity: 10, initialComponentCapacity: 10));
-    }
+    private static InvalidOperationException BuildWith(Action<GameModuleContext> configure, Engine.Content.ContentLayers? content = null) =>
+        Assert.ThrowsExactly<InvalidOperationException>(() => BuildAll(configure, content));
+
+    /// <summary>Builds with a terrain in the content radiating the aura HolderAuraGuid names, and auras -- that one among them -- in the content too: an aura's effects can name another aura.</summary>
+    private static InvalidOperationException BuildWithBogRadiating(params AuraDefinition[] auras) =>
+        BuildWith(_ => { }, TestContent.WithContent(auras, [TestTerrain.Define("test:bog", "Bog", "", "~", default, Aura: new AuraSourceGrant(auras.Single(aura => aura.Id == HolderAuraGuid), 4, 2))]));
 
     [TestMethod]
     public void TerrainContact_WhoseEffectNamesAnUndeclaredTag_ThrowsNamingTheTerrainAndTag()
     {
-        var exception = BuildWith(context => context.Terrain.Register(new TerrainDefinition("test:bog", "Bog", "", "~", default,
-            Contact: new TerrainContact([ModifierConditionedOn(UndeclaredTag)]))));
+        var exception = BuildWith(context => context.Terrain.Register(TestTerrain.Define("test:bog", "Bog", "", "~", default,
+            Contact: new TestTerrainContact([ModifierConditionedOn(UndeclaredTag)]))));
 
         Assert.Contains("Terrain 'Bog'", exception.Message);
         Assert.Contains(UndeclaredTag.Name, exception.Message);
@@ -88,7 +90,7 @@ public sealed class EffectContentValidationTests
         var harmless = new AuraDefinition(NamedOnlyByAnEffectAuraGuid, "Quiet Glow", Color.Yellow);
         var chained = new Effect([new ChainedEffect(1f, [new Effect([new ChainedEffect(1f, [GrantOf(harmless)])])])]);
 
-        var build = BuiltInTestModules.BuildModules([new RegisteringModule(context => context.Items.Register(new ItemDefinition(Guid.NewGuid(), "Charm", null, "?", Color.White, [], [chained])))]);
+        var build = BuildAll(context => context.Items.Register(new ItemDefinition(Guid.NewGuid(), "Charm", null, "?", Color.White, [], [chained])));
 
         Assert.IsTrue(build.Context.Auras.TryGetId(NamedOnlyByAnEffectAuraGuid, out var auraId));
         Assert.AreSame(harmless, build.Context.Auras.Get(auraId));
@@ -118,19 +120,19 @@ public sealed class EffectContentValidationTests
     {
         var shared = new AuraDefinition(HolderAuraGuid, "Glimmer", Color.White);
 
-        BuiltInTestModules.BuildModules([new RegisteringModule(context =>
+        BuildAll(context =>
         {
             context.Items.Register(new ItemDefinition(Guid.NewGuid(), "Lamp", null, "?", Color.White, [], [GrantOf(shared)]));
             context.Items.Register(new ItemDefinition(Guid.NewGuid(), "Lantern", null, "?", Color.White, [], [GrantOf(shared)]));
-        })]);
+        });
     }
 
     /// <summary>An aura found that way is content like any other: what its own effects name is checked too.</summary>
     [TestMethod]
-    public void AuraNamedOnlyByATerrainContact_HasItsOwnEffectsChecked()
+    public void AuraATerrainRadiates_HasItsOwnEffectsChecked()
     {
-        var exception = BuildWith(context => context.Terrain.Register(new TerrainDefinition("test:bog", "Bog", "", "~", default,
-            Contact: new TerrainContact([GrantOf(AuraWithAnUndeclaredTagInside)]))));
+        var exception = BuildWith(context => context.Terrain.Register(TestTerrain.Define("test:bog", "Bog", "", "~", default,
+            Aura: new AuraSourceGrant(AuraWithAnUndeclaredTagInside, 4, 2))));
 
         Assert.Contains("Aura 'Hidden Blight'", exception.Message);
         Assert.Contains(UndeclaredTag.Name, exception.Message);

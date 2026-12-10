@@ -49,6 +49,8 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
     private Task<GameSession>? _rebuild;
     private bool _isRebuildPending;
 
+    public const string HeldEditsLayerName = "Workshop edits";
+
     public GameSession Session { get; private set; } = session;
 
     /// <summary>Changes each time a rebuilt session is swapped in.</summary>
@@ -56,8 +58,10 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
 
     public ContentTypeRegistry Types => Session.Catalogs.ContentTypes;
 
-    /// <summary>The session's per-record checks, an aura a record names held to the one the workspace resolves (TryResolve) -- so a record naming an aura edited and not yet published isn't told the catalog holds another.</summary>
-    public ContentChecks Checks => _checks ??= Session.ContentChecks.ResolvingAurasThrough(id => TryResolve<AuraDefinition>(id, out var aura) ? aura : null);
+    /// <summary>The session's per-record checks, an aura a record names held to the one the workspace resolves (TryResolve) -- so a record naming an aura edited and not yet published isn't told the catalog holds another, and a terrain found among the held records as well as the session's, so one made here and not yet published can be named.</summary>
+    public ContentChecks Checks => _checks ??= Session.ContentChecks
+        .ResolvingAurasThrough(id => TryResolve<AuraDefinition>(id, out var aura) ? aura : null)
+        .ResolvingTerrainThrough(id => TryResolve<Game.Terrain.TerrainDefinition>(id, out _));
 
     /// <summary>What names what in the session's content.</summary>
     public ContentReferenceIndex References => _references ??= new ContentReferenceIndex(Session.Catalogs);
@@ -186,7 +190,7 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
 
         if (SessionContentTables.Named(table.TableName) is { } tableOfSession)
         {
-            uses.AddRange(ContentLinks.UsesOf(References, tableOfSession.Kind, id).Where(use => use.RecordId is not { } usedId || !named.Contains(usedId)));
+            uses.AddRange(ContentLinks.UsesOf(References.Uses(tableOfSession.Kind, id).Where(reference => !named.Contains(reference.To.Id))));
         }
 
         return uses;
@@ -648,6 +652,21 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
         return SessionContentTables.Named(tableName) is { } sessionTable && sessionTable.NameOf(Session, id) is not null;
     }
 
+    /// <summary>Every held record that differs from master and would load as it stands, by table file -- a Drafts layer over a build (HeldEditsLayerName) is how a preview built from the session's content shows the edits; empty when nothing differs.</summary>
+    public IReadOnlyDictionary<string, string> HeldEditsFiles()
+    {
+        var textByPath = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var table in _tables)
+        {
+            if (table.HeldEditsText() is { } text)
+            {
+                textByPath[GameContent.FileNameOf(table.TableName)] = text;
+            }
+        }
+
+        return textByPath;
+    }
+
     /// <summary>The definition id stands for: a held record's as it last decoded -- a disabled one's replacement, as the game resolves it -- else (an aura, or a scroll's spell) the session's content.</summary>
     public bool TryResolve<T>(Guid id, out T value)
         where T : class
@@ -675,6 +694,12 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
         if (typeof(T) == typeof(ActionDefinition) && Session.Content.TryLoadAction(id, out var action))
         {
             value = (T)(object)action;
+            return true;
+        }
+
+        if (typeof(T) == typeof(Game.Terrain.TerrainDefinition) && Session.Catalogs.Terrain.TryGet(id, out var terrain))
+        {
+            value = (T)(object)terrain;
             return true;
         }
 

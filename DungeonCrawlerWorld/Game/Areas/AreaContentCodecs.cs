@@ -139,8 +139,8 @@ internal static class AreaContentCodecs
         public override ContentSchema Schema { get; } = new(nameof(AreaCell),
         [
             ContentField.Text("s", "Symbol", isRequired: true),
-            ContentField.OptionalText("ter", "Floor terrain"),
-            ContentField.OptionalText("st", "Wall"),
+            ContentField.Reference("ter", "Floor terrain", GameContent.TerrainTable),
+            ContentField.Reference("st", "Wall", GameContent.TerrainTable),
             ContentField.Boolean("clr", "Clears the wall"),
             ContentField.ListOf<AreaSpawn>("sp", "Spawns", ContentFieldKind.Object),
         ]);
@@ -148,8 +148,8 @@ internal static class AreaContentCodecs
         public override void WriteProperties(ContentWriter writer, AreaCell value)
         {
             writer.String("s", value.Symbol.ToString());
-            writer.OptionalString("ter", value.Terrain);
-            writer.OptionalString("st", value.Structure);
+            writer.OptionalGuid("ter", value.Terrain);
+            writer.OptionalGuid("st", value.Structure);
             writer.Boolean("clr", value.ClearsStructure);
             writer.List("sp", value.SpawnList);
         }
@@ -163,7 +163,7 @@ internal static class AreaContentCodecs
             }
 
             var spawns = element.List<AreaSpawn>("sp");
-            return new AreaCell(symbol[0], element.OptionalString("ter"), element.OptionalString("st"), element.Boolean("clr"), spawns.Count == 0 ? null : spawns);
+            return new AreaCell(symbol[0], element.OptionalGuid("ter"), element.OptionalGuid("st"), element.Boolean("clr"), spawns.Count == 0 ? null : spawns);
         }
     }
 

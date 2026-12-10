@@ -1,9 +1,6 @@
 using Engine.Text;
-using Engine.Utilities;
-using FontStashSharp;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
-using UIEngine.Fonts;
 using UIEngine.Rendering;
 using UIEngine.UI.Chrome;
 using UIEngine.UI.ColorPalettes;

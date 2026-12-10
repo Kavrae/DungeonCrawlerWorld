@@ -16,13 +16,14 @@ public sealed class ContentLinksTests
     private static readonly Lazy<ContentReferenceIndex> Index = new(() => new ContentReferenceIndex(Session.Value.Catalogs));
 
     [TestMethod]
-    public void EveryKindWithATab_OpensThatTab_AndTerrainAndBlueprintsOpenNone()
+    public void EveryKindWithATab_OpensThatTab_AndBlueprintsAndCodeOpenNone()
     {
         Assert.AreEqual(ActionsTab.TabTitle, ContentLinks.TabTitleFor(ContentRecordKind.Action));
         Assert.AreEqual(ItemsTab.TabTitle, ContentLinks.TabTitleFor(ContentRecordKind.Item));
         Assert.AreEqual(AurasTab.TabTitle, ContentLinks.TabTitleFor(ContentRecordKind.Aura));
-        Assert.IsNull(ContentLinks.TabTitleFor(ContentRecordKind.Terrain));
+        Assert.AreEqual(Builders.Terrain.TerrainTab.TabTitle, ContentLinks.TabTitleFor(ContentRecordKind.Terrain));
         Assert.IsNull(ContentLinks.TabTitleFor(ContentRecordKind.Blueprint));
+        Assert.IsNull(ContentLinks.TabTitleFor(ContentRecordKind.Code));
     }
 
     [TestMethod]
@@ -54,13 +55,22 @@ public sealed class ContentLinksTests
     }
 
     [TestMethod]
-    public void AnAurasUsedBy_IncludeWhatNoTabShows_WithNothingToOpen()
+    public void AnAurasUsedBy_ListTheTerrainRadiatingIt_OpeningItInTheTerrainTab()
     {
-        var terrainReference = Index.Value.UsedBy(ContentRecordKind.Aura, Game.Modules.Auras.BuiltInAuraIds.Lava).First(reference => reference.From.Kind == ContentRecordKind.Terrain);
+        var dependent = ContentLinks.UsedByOf(Index.Value, ContentRecordKind.Aura, Game.Modules.Auras.BuiltInAuraIds.Lava).Single(dependent => dependent.Kind == nameof(ContentRecordKind.Terrain));
 
-        var dependent = ContentLinks.UsedByOf(Index.Value, ContentRecordKind.Aura, Game.Modules.Auras.BuiltInAuraIds.Lava).Single(dependent => dependent.Name == terrainReference.From.Name);
-
+        Assert.AreEqual("Lava", dependent.Name);
         Assert.AreEqual("radiates it", dependent.Relationship);
+        Assert.AreEqual(Builders.Terrain.TerrainTab.TabTitle, dependent.TabTitle);
+        Assert.AreEqual(Game.Terrain.BuiltInTerrainIds.Lava, dependent.RecordId);
+    }
+
+    [TestMethod]
+    public void ATerrainsUsedBy_IncludeWhatNoTabShows_WithNothingToOpen()
+    {
+        var dependent = ContentLinks.UsedByOf(Index.Value, ContentRecordKind.Terrain, Game.Terrain.BuiltInTerrainIds.Lava).Single(dependent => dependent.Name == "World generation");
+
+        Assert.AreEqual("lays it, in code", dependent.Relationship);
         Assert.IsNull(dependent.TabTitle);
         Assert.IsNull(dependent.RecordId);
     }

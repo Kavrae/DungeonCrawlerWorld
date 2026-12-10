@@ -133,11 +133,11 @@ internal static class EffectEntryCodecs
 
     private sealed class TerrainChangeCodec : ContentCodec<TerrainChange>
     {
-        public override ContentSchema Schema { get; } = new(nameof(TerrainChange), [ContentField.Text(TerrainChangeContent.TerrainKey, "Terrain key", isRequired: true)]);
+        public override ContentSchema Schema { get; } = new(nameof(TerrainChange), [ContentField.Reference(TerrainChangeContent.TerrainKey, "Terrain", GameContent.TerrainTable, isRequired: true)]);
 
-        public override void WriteProperties(ContentWriter writer, TerrainChange value) => writer.String(TerrainChangeContent.TerrainKey, value.TerrainKey);
+        public override void WriteProperties(ContentWriter writer, TerrainChange value) => writer.Guid(TerrainChangeContent.TerrainKey, value.TerrainId);
 
-        public override TerrainChange Read(ContentObject element) => new(element.String(TerrainChangeContent.TerrainKey));
+        public override TerrainChange Read(ContentObject element) => new(element.Guid(TerrainChangeContent.TerrainKey));
     }
 
     private sealed class StatModifierGrantCodec : ContentCodec<StatModifierGrant>

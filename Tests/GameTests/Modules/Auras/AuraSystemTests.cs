@@ -294,9 +294,9 @@ public sealed class AuraSystemTests
     private static (TerrainRegistry Terrain, ushort GlowingTypeId) CreateGlowingTerrain()
     {
         var terrain = new TerrainRegistry();
-        var typeId = terrain.Register(new TerrainDefinition(
+        var typeId = terrain.Register(TestTerrain.Define(
             "test:glowing", "Glowing", "", "~", default,
-            Aura: new TerrainAura(TestAuras.Burning.Id, 8, 3)));
+            Aura: new AuraSourceGrant(TestAuras.Burning, 8, 3)));
         return (terrain, typeId);
     }
 
@@ -379,7 +379,7 @@ public sealed class AuraSystemTests
         MoveObserverTo(system, movedEntities, new Vector3Int(0, 0, 0), new Vector3Int(30, 30, 0));
 
         mapQuery.SetTerrain(SourcePosition, glowingTypeId);
-        Assert.IsTrue(TerrainAuraSources.TryGetAura(terrain, TestAuras.Catalog(), glowingTypeId, out var aura));
+        var aura = Assert.ContainsSingle(TerrainAuraSources.AurasOf(terrain, TestAuras.Catalog(), glowingTypeId));
         eventBus.Publish(new TerrainLoadedEvent(Neighborhoods.AreaOf(0, 0, 3), [new TerrainAuraCell(SourcePosition, aura)]));
         EnterAndTick(system, componentManager, movedEntities, new Vector3Int(30, 30, 0), new Vector3Int(SourcePosition.X + 1, SourcePosition.Y, SourcePosition.Z));
 

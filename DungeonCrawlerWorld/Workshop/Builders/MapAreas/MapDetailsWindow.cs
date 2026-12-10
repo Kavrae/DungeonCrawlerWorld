@@ -141,14 +141,14 @@ public sealed class MapDetailsWindow(ElementServices services, GameCatalogs cata
     private string DescribeCell(AreaCell cell)
     {
         var parts = new List<string>();
-        if (cell.Terrain is { } terrainKey)
+        if (cell.Terrain is { } terrainId)
         {
-            parts.Add($"floor {TerrainName(terrainKey)}");
+            parts.Add($"floor {TerrainName(terrainId)}");
         }
 
-        if (cell.Structure is { } structureKey)
+        if (cell.Structure is { } structureId)
         {
-            parts.Add($"wall {TerrainName(structureKey)}");
+            parts.Add($"wall {TerrainName(structureId)}");
         }
 
         if (cell.ClearsStructure)
@@ -167,8 +167,8 @@ public sealed class MapDetailsWindow(ElementServices services, GameCatalogs cata
         return $"'{cell.Symbol}': {(parts.Count == 0 ? "keeps what generation made" : string.Join(", ", parts))}";
     }
 
-    private string TerrainName(string key) =>
-        catalogs.Terrain.TryGetId(key, out var typeId) && catalogs.Terrain.TryGet(typeId, out var definition) ? definition.Name : key;
+    private string TerrainName(Guid terrainId) =>
+        catalogs.Terrain.TryGet(terrainId, out var definition) ? definition.Name : ContentGuid.Format(terrainId);
 
     private string BlueprintName(Guid blueprint) =>
         catalogs.Definitions.TryGetId(blueprint, out var id) ? catalogs.Definitions.Get(id).Name ?? ContentGuid.Format(blueprint) : ContentGuid.Format(blueprint);

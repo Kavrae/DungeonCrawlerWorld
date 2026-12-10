@@ -1,0 +1,2 @@
+{"fmt":1,"table":"Terrain","ver":{"CoreModule":4}}
+{"id":"V3qVZLdHuEO8m_pVaT4qfg","n":"Moss","d":"Thick, damp moss ExampleMod adds. It soaks up each step, so whoever walks on it moves a little slower for a moment after.","g":",,","gc":4281305941,"fx":[{"e":[{"$":"StatModifierGrant","tg":"MovementLockFrames","op":"Multiplicative","pol":"Debuff","m":0.25,"d":90,"st":"RefreshFromSameSource"}]}],"re":60}

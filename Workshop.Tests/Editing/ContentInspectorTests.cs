@@ -261,8 +261,37 @@ public sealed class ContentInspectorTests
         Assert.AreEqual("How many in the box", harness.Row("Count").Description.Hint);
         StringAssert.StartsWith(harness.Row("Count").TooltipText?.Text, "How many in the box");
         Assert.AreEqual(FieldValueKind.MultilineText, harness.Row("Note").Description.Kind);
-        Assert.AreEqual(FieldRow.MultilineRowHeight, harness.Row("Note").CurrentSize.Y);
+        Assert.AreEqual(TwoLineRowHeight(harness.Row("Note")), harness.Row("Note").CurrentSize.Y, "An empty note is two lines tall.");
     }
+
+    [TestMethod]
+    public void AMultilineRow_FitsItsLines_WhenShown_AsItIsTypedOn_AndWhenShownAgain()
+    {
+        var harness = new Harness();
+        var longNote = string.Join(" ", Enumerable.Repeat("A note long enough to wrap onto more lines than two.", 4));
+        var record = new EditableContentRecord(TableName, typeof(Box), BoxJson.TrimEnd('}') + ",\"nt\":\"" + longNote + "\"}");
+
+        harness.Inspector.Show(record, []);
+        var shownTall = harness.Row("Note").CurrentSize.Y;
+        var box = (TextBox)harness.Row("Note").Editor;
+
+        Assert.IsGreaterThan(TwoLineRowHeight(harness.Row("Note")), shownTall, "A long note is taller than two lines from the start.");
+        Assert.IsLessThanOrEqualTo(box.HeightForLines(FieldRow.MultilineMaximumLines) + RowChrome(harness.Row("Note")) + 0.5f, shownTall);
+        Assert.AreEqual(harness.Row("Note").ContentSize.Y, box.CurrentSize.Y, 0.5f, "The box fills its row.");
+
+        box.SetText("Short.");
+
+        Assert.AreEqual(TwoLineRowHeight(harness.Row("Note")), harness.Row("Note").CurrentSize.Y, 0.5f);
+        Assert.AreEqual(harness.Row("Note").ContentSize.Y, box.CurrentSize.Y, 0.5f);
+
+        harness.Inspector.Show(record, []);
+
+        Assert.AreEqual(shownTall, harness.Row("Note").CurrentSize.Y, 0.5f, "Shown again, the row is the height it was first shown at.");
+    }
+
+    private static float RowChrome(FieldRow row) => row.CurrentSize.Y - row.ContentSize.Y;
+
+    private static float TwoLineRowHeight(FieldRow row) => System.Math.Max(FieldRow.RowHeight, ((TextBox)row.Editor).HeightForLines(2)) + RowChrome(row);
 
     [TestMethod]
     public void APressOnADisabledButton_IsTaken_AndNeverReachesTheHeadingBehindIt()

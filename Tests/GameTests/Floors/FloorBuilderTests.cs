@@ -103,7 +103,7 @@ public sealed class FloorBuilderTests
 
         FloorBuilder.PopulateFloor(world, ecsContext, new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber), pass.Factory, context.Terrain, context.Auras, context.Definitions, context.Areas, context.UniqueEntities);
 
-        var wallId = context.Terrain.GetId(BuiltInTerrain.StoneWallKey);
+        var wallId = context.Terrain.GetId(BuiltInTerrainIds.StoneWall);
         Assert.AreEqual(wallId, world.GetStructureAt(new Vector3Int(10, 2, (int)MapLayer.Ground)).TypeId);
         Assert.IsTrue(world.GetStructureAt(new Vector3Int(0, 5, (int)MapLayer.Ground)).IsEmpty, "No border walls: the world has no edge.");
         Assert.IsTrue(world.GetStructureAt(new Vector3Int(0, 5, (int)MapLayer.UnderGround)).IsEmpty);
@@ -359,7 +359,7 @@ public sealed class FloorBuilderTests
 
         Generate(builder, world, new NeighborhoodRecord(0, 0, seed: 42));
 
-        var holyGround = world.Terrain.GetId(BuiltInTerrain.HolyGroundKey);
+        var holyGround = world.Terrain.GetId(BuiltInTerrainIds.HolyGround);
         var holyGroundCells = new List<(int X, int Y)>();
         for (var y = 0; y < 30; y++)
         {

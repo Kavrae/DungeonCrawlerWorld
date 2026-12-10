@@ -176,6 +176,22 @@ public readonly struct ContentObject
             : throw new ContentFormatException($"{TypeName}'s \"{key}\" is \"{name}\", which isn't a {typeof(TEnum).Name}.");
     }
 
+    /// <summary>An enum by name whose omission means none at all, rather than its default member.</summary>
+    public TEnum? OptionalEnum<TEnum>(string key)
+        where TEnum : struct, System.Enum
+    {
+        CheckNoDefault(key);
+        if (!TryGet(key, JsonValueKind.String, out var value))
+        {
+            return null;
+        }
+
+        var name = value.GetString()!;
+        return System.Enum.TryParse<TEnum>(name, ignoreCase: false, out var result) && IsDefinedName(result, name)
+            ? result
+            : throw new ContentFormatException($"{TypeName}'s \"{key}\" is \"{name}\", which isn't a {typeof(TEnum).Name}.");
+    }
+
     public Guid Guid(string key)
     {
         CheckNoDefault(key);

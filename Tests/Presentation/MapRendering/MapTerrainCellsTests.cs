@@ -98,10 +98,8 @@ public sealed class MapTerrainCellsTests
     public void TopMasks_AnExplicitLinkGroup_JoinsDifferentSprites()
     {
         var map = new FakeMapView();
-        map.AddWall(4, 5, Stone);
-        map.AddWall(5, 5, Brick);
-        map.Terrain.Register(map.Terrain.TryGet(map.Terrain.GetId($"test:{Stone}"), out var stone) ? stone with { LinkGroup = "masonry" } : throw new AssertFailedException());
-        map.Terrain.Register(map.Terrain.TryGet(map.Terrain.GetId($"test:{Brick}"), out var brick) ? brick with { LinkGroup = "masonry" } : throw new AssertFailedException());
+        map.AddWall(4, 5, Stone, linkGroup: "masonry");
+        map.AddWall(5, 5, Brick, linkGroup: "masonry");
 
         var cells = Read(map);
 

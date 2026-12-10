@@ -60,13 +60,13 @@ public sealed class MapViewQueryTests
 
         public void PlaceTerrain(int x, int y, TerrainLayer layer, string glyph = "~", Color glyphColor = default)
         {
-            var typeId = Terrain.Register(new TerrainDefinition($"test:terrain-{Terrain.Count}", "Sand", "Loose and warm.", glyph, glyphColor));
+            var typeId = Terrain.Register(TestTerrain.Define($"test:terrain-{Terrain.Count}", "Sand", "Loose and warm.", glyph, glyphColor));
             World.PopulateTerrain(x, y, layer, new TerrainCell(typeId));
         }
 
         public void PlaceStructure(Vector3Int position)
         {
-            var typeId = Terrain.Register(new TerrainDefinition($"test:structure-{Terrain.Count}", "Pillar", "Holds up the ceiling.", "#", Color.Gray, BlocksMovement: true));
+            var typeId = Terrain.Register(TestTerrain.Define($"test:structure-{Terrain.Count}", "Pillar", "Holds up the ceiling.", "#", Color.Gray, BlocksMovement: true));
             World.PopulateStructure(position, new TerrainCell(typeId));
         }
 
@@ -125,8 +125,8 @@ public sealed class MapViewQueryTests
     {
         var components = BuiltInTestComponents.RegisterAll(new ComponentManager(32, 16));
         var terrain = new TerrainRegistry();
-        var grass = terrain.Register(new TerrainDefinition("test:grass", "Grass", "", ",", Color.Green));
-        var wall = terrain.Register(new TerrainDefinition("test:wall", "Wall", "", "#", Color.Gray, BlocksMovement: true));
+        var grass = terrain.Register(TestTerrain.Define("test:grass", "Grass", "", ",", Color.Green));
+        var wall = terrain.Register(TestTerrain.Define("test:wall", "Wall", "", "#", Color.Gray, BlocksMovement: true));
         var map = Map.Unbounded(depth: 3);
         map.LoadNeighborhood(map.CreateLayout(0, 0, layoutSeed: 11));
         map.LoadNeighborhood(map.CreateLayout(1, 0, layoutSeed: 12));

@@ -25,16 +25,18 @@ public sealed class TerrainReferenceValidationTests
         }
     }
 
+    private static readonly Guid Quicksand = new("0b9d5e2c-7a41-4f63-b8d0-2e6c91f4a357");
+
     [TestMethod]
-    public void UnregisteredTerrainKey_Throws_NamingTheActionAndTheKey()
+    public void UnregisteredTerrain_Throws_NamingTheActionAndTheTerrain()
     {
-        var action = new ActionDefinition(Guid.NewGuid(), "Quicksand", null, "?", default, [], Effects: [new Effect([new TerrainChange("test:quicksand")])],
+        var action = new ActionDefinition(Guid.NewGuid(), "Quicksand", null, "?", default, [], Effects: [new Effect([new TerrainChange(Quicksand)])],
             Activator: new DirectAction(new TargetingSpec(TargetShape.Circle, MaximumRange: 5, AreaSize: 1), new ActionTiming(ActionTimingCategory.Immediate)));
 
         var exception = Assert.ThrowsExactly<InvalidOperationException>(() =>
             BuiltInTestModules.BuildModules([new RegisteringModule(context => context.Actions.Register(action))]));
 
         Assert.Contains("Action 'Quicksand'", exception.Message);
-        Assert.Contains("test:quicksand", exception.Message);
+        Assert.Contains(Quicksand.ToString(), exception.Message);
     }
 }

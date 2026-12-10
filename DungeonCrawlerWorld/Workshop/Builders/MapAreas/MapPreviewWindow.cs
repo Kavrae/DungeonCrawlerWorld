@@ -75,6 +75,7 @@ public sealed class MapPreviewWindow(ElementServices services, AreaPreviewCache 
     private int _worldSeed = DefaultWorldSeed;
     private (int CellX, int CellY)? _neighborhoodCell;
     private NeighborhoodPreviewKey? _requestedNeighborhood;
+    private int _previewGeneration;
 
     /// <summary>Where the hover readout is shown -- the tab's Cell Details panel.</summary>
     public CellDetailsWindow? CellDetails { get; set; }
@@ -130,10 +131,21 @@ public sealed class MapPreviewWindow(ElementServices services, AreaPreviewCache 
         mapView.ClearHover();
     }
 
-    /// <summary>Takes each worker build that has finished: kept in the cache, and shown when it is the neighborhood asked for last.</summary>
+    /// <summary>Builds the scene again when the cache dropped its builds for new edits; then takes each worker build that has finished: kept in the cache, and shown when it is the neighborhood asked for last.</summary>
     public override void Update(GameTime gameTime)
     {
         base.Update(gameTime);
+
+        previews.FollowHeldEdits();
+        if (previews.Generation != _previewGeneration)
+        {
+            _previewGeneration = previews.Generation;
+            _neighborhoodBuildsAwaited.Clear();
+            if (_childrenReady)
+            {
+                ShowScene();
+            }
+        }
 
         for (var index = _neighborhoodBuildsAwaited.Count - 1; index >= 0; index--)
         {

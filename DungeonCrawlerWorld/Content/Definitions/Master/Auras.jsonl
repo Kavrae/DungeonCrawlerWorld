@@ -1,4 +1,4 @@
-{"fmt":1,"table":"Auras","ver":{"CoreModule":3}}
+{"fmt":1,"table":"Auras","ver":{"CoreModule":4}}
 {"id":"xKH22S6LOk-cHQAAAAADAQ","n":"Lava","d":"Heat rising from lava. Every second you stand in it sets one of your body parts burning; the nearer the lava, the hotter it burns.","gc":4278226175,"fx":[{"e":[{"$":"StatusEffectGrant","ty":"Burning","md":"TopUpTo","bp":{"k":"Random"}}]}],"go":0.75}
 {"id":"xKH22S6LOk-cHQAAAAADAg","n":"Poison","d":"Toxic fumes. Every second you stand in them poisons you, keeping your poison topped up while you stay; the nearer their source, the stronger the poison.","gc":4278215680,"fx":[{"e":[{"$":"StatusEffectGrant","ty":"Poison","md":"TopUpTo"}]}]}
 {"id":"xKH22S6LOk-cHQAAAAADAw","n":"Light","d":"Light cast by a torch. It does nothing to whoever stands in it."}

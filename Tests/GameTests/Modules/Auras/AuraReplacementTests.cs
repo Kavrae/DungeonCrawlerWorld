@@ -36,7 +36,7 @@ public sealed class AuraReplacementTests
         var build = BuildWithDisabled((BuiltInAuraIds.Lava, BuiltInAuraIds.HolyGround));
         var terrain = build.Context.Terrain;
 
-        Assert.IsTrue(TerrainAuraSources.TryGetAura(terrain, build.Context.Auras, terrain.GetId(BuiltInTerrain.LavaKey), out var aura));
+        var aura = Assert.ContainsSingle(TerrainAuraSources.AurasOf(terrain, build.Context.Auras, terrain.GetId(BuiltInTerrainIds.Lava)));
         Assert.AreEqual(build.Context.Auras.GetId(BuiltInAuraIds.HolyGround), aura.AuraId);
     }
 

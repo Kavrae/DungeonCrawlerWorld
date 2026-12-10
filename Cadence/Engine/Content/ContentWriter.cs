@@ -154,6 +154,17 @@ public sealed class ContentWriter
         }
     }
 
+    /// <summary>By name, omitted when value is null; any member, the first included, is written.</summary>
+    public void OptionalEnum<TEnum>(string key, TEnum? value)
+        where TEnum : struct, System.Enum
+    {
+        CheckNoDefault(key);
+        if (value is { } present)
+        {
+            _json.WriteString(key, present.ToString());
+        }
+    }
+
     /// <summary>Always written: a Guid field is an identity or a reference, never optional by default.</summary>
     public void Guid(string key, Guid value)
     {

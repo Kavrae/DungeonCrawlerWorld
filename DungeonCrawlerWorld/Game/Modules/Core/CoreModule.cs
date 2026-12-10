@@ -47,10 +47,9 @@ public sealed class CoreModule : IGameModule
     /// <summary>Registers the content codecs for the serialized types this module owns.</summary>
     public void DeclareContentTypes(ContentTypeDeclarations contentTypes)
     {
-        contentTypes.ContentVersion = 3;
+        contentTypes.ContentVersion = 4;
         EffectContentCodecs.Register(contentTypes);
         EffectEntryCodecs.Register(contentTypes);
-        Auras.AuraContentCodecs.RegisterDefinitions(contentTypes);
         Immunity.ImmunityContentCodecs.Register(contentTypes);
         contentTypes.RegisterValue(new Content.ContentRedirectCodec());
         Content.GameTextColorNames.Declare(contentTypes);

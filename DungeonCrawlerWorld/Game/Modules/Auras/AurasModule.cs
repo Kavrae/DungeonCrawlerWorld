@@ -36,9 +36,10 @@ public sealed class AurasModule : IGameModule
     /// <summary>Declares the aura stress benchmark's settings (AuraStressTest), off by default.</summary>
     public void DeclareSettings(Engine.Settings.SettingsDeclarations settings) => AuraStressTest.Declare(settings);
 
-    /// <summary>Registers the content codecs for the serialized types this module owns.</summary>
+    /// <summary>Registers the content codecs for the serialized types this module owns: the Auras table's records and the entry that grants one.</summary>
     public void DeclareContentTypes(ContentTypeDeclarations contentTypes)
     {
+        AuraContentCodecs.RegisterDefinitions(contentTypes);
         AuraContentCodecs.RegisterEntries(contentTypes);
     }
 

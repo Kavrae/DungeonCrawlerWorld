@@ -26,8 +26,8 @@ public static class RecordFilterGroups
     /// <summary>The choice id naming the mod modName.</summary>
     public static string ModChoiceId(string modName) => ModChoicePrefix + modName;
 
-    /// <summary>A group of the values a record can have, in values' order, each choice the records whose valueOf is it; ids "{groupId}:{value}", lower case.</summary>
+    /// <summary>A group of the values a record can have, alphabetically as every Workshop menu lists its choices, each choice the records whose valueOf is it; ids "{groupId}:{value}", lower case.</summary>
     public static ListFilterGroup<TRecord> OneOf<TRecord>(string groupId, string heading, IReadOnlyList<string> values, Func<TRecord, string> valueOf) =>
         new(groupId, heading + AnyOfSuffix, ListFilterGroupMatch.AnyOf,
-            [.. values.Select(value => new ListFilterChoice<TRecord>($"{groupId}:{value.ToLowerInvariant()}", value, record => string.Equals(valueOf(record), value, StringComparison.Ordinal)))]);
+            [.. values.Order(StringComparer.OrdinalIgnoreCase).Select(value => new ListFilterChoice<TRecord>($"{groupId}:{value.ToLowerInvariant()}", value, record => string.Equals(valueOf(record), value, StringComparison.Ordinal)))]);
 }

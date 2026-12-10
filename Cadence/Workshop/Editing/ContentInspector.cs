@@ -422,7 +422,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         }
 
         AddHeader(ContentPath.Root.Key(ContentTable.DisabledKey), "Disabled", 0, isCollapsible: false, isExpanded: true, [], hint: DisabledHint);
-        var choices = source.ReplacementChoices(record.TableName, record.Id);
+        var choices = source.ReplacementChoices(record.TableName, record.Id).OrderBy(static choice => choice.Label, ContentFieldValues.ChoiceOrder).ToList();
         List<string> labels = [NoneChoice, .. choices.Select(choice => choice.Label)];
         var selected = 0;
         var hasReplacement = root.TryGetProperty(ContentTable.ReplacementKey, out var replacement);
@@ -578,7 +578,8 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         }
 
         var members = types.MembersOf(field.ValueType!);
-        var choices = field.IsRequired ? members.Select(member => member.Name).ToList() : [NoneChoice, .. members.Select(member => member.Name)];
+        var memberNames = ContentFieldValues.Alphabetical(members.Select(member => member.Name));
+        var choices = field.IsRequired ? memberNames.ToList() : [NoneChoice, .. memberNames];
         var name = value is { } json ? ContentSchemas.DiscriminatorOf(json) : null;
         var selected = name is null ? (field.IsRequired ? -1 : 0) : choices.IndexOf(name);
         var oldSchema = value is { } oldJson ? ContentSchemas.MemberSchema(types, field.ValueType!, oldJson) : null;
@@ -705,7 +706,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
     private void BuildElementTypePicker(JsonElement element, ContentField field, ContentPath objectPath, ContentPath path, int index, int depth)
     {
         var members = types.MembersOf(field.ValueType!);
-        var choices = members.Select(member => member.Name).ToList();
+        var choices = ContentFieldValues.Alphabetical(members.Select(member => member.Name)).ToList();
         var oldSchema = ContentSchemas.MemberSchema(types, field.ValueType!, element);
         var name = ContentSchemas.DiscriminatorOf(element);
         var typePath = path.Key(ContentWriter.DiscriminatorKey);
@@ -774,6 +775,15 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
 
         row.Committed += committed =>
         {
+            if (values.ClearsOptionalText(committed))
+            {
+                if (isSet)
+                {
+                    Request(new ContentInspectorEdit($"Remove {ContentFieldLabels.LabelOf(field)}", record => record.RemoveField(objectPath, field.Key), path.Text, ChangesShape: false));
+                }
+
+                return;
+            }
 
             if (values.JsonOf(committed) is not { } node)
             {

@@ -12,13 +12,13 @@ using Game.World;
 
 namespace Game.Modules.TerrainContacts.Systems;
 
-/// <summary>Applies a terrain's contact (TerrainDefinition.Contact) to whatever stands on it: on stepping on, and again at the contact's interval for as long as the entity stays.</summary>
+/// <summary>Applies a terrain's contacts -- its entries placed on each target (TerrainDefinition.HasContact) -- to whatever stands on it: on stepping on, and again at its ContactRepeatEveryFrames for as long as the entity stays.</summary>
 /// <remarks>
 /// <para>
-/// Knows no particular effect: a contact is a list of Effect, the same lists an action or item
+/// Knows no particular effect: a contact is the entries of the terrain's effects placed on each target, the same lists an action or item
 /// holds, applied with no source entity and attributed to the terrain. Terrain cells are not
-/// entities, so everything comes from the terrain's definition, read every time it is needed -- a
-/// definition replaced during a session takes effect on the next application.
+/// entities, so everything comes from the terrain's definition, read every time it is needed; a
+/// definition is fixed for the session once registered.
 /// </para>
 /// <para>
 /// Stepping on is detected by draining MovementSystem's shared FrameEventBuffer&lt;EntityMovedEvent&gt;
@@ -183,15 +183,15 @@ public sealed class TerrainContactSystem : ISystem
     /// <summary>Applies one terrain's contact to entityId as one stepping onto it, and starts or restarts its repeat, or ends it for a contact that doesn't repeat.</summary>
     private void StepOntoTerrain(int entityId, ushort terrainTypeId, long now)
     {
-        if (!_terrain.TryGet(terrainTypeId, out var definition) || definition.Contact is not { } contact)
+        if (!_terrain.TryGetContact(terrainTypeId, out var contact))
         {
             return;
         }
 
-        var outcome = ApplyContact(entityId, terrainTypeId, definition, contact, now, announcesRefusal: true);
+        var outcome = ApplyContact(entityId, terrainTypeId, contact, now, announcesRefusal: true);
         var matcher = new TimerKeyMatcher<TerrainContactExposureComponent>(terrainTypeId);
 
-        if (contact.RepeatEveryFrames is not { } repeatEveryFrames)
+        if (contact.ContactRepeatEveryFrames is not { } repeatEveryFrames)
         {
             _exposures.RemoveFirst(entityId, matcher);
             return;
@@ -250,15 +250,15 @@ public sealed class TerrainContactSystem : ISystem
         return false;
     }
 
-    private EffectOutcome ApplyContact(int entityId, ushort terrainTypeId, TerrainDefinition definition, TerrainContact contact, long now, bool announcesRefusal)
+    private EffectOutcome ApplyContact(int entityId, ushort terrainTypeId, TerrainDefinition contact, long now, bool announcesRefusal)
     {
-        var context = new EffectContext(_effectServices, ActionSource.FromTerrain(terrainTypeId), SourceEntityId: null, entityId, definition.Name, contact.Tags, now)
+        var context = new EffectContext(_effectServices, ActionSource.FromTerrain(terrainTypeId), SourceEntityId: null, entityId, contact.Name, contact.ContactTags, now)
         {
             GroundContactBodyPartRule = new BodyPartTargetRule(contact.GroundContactBodyPart, BodyPartFallback.Bottommost),
             AnnouncesRefusal = announcesRefusal,
         };
 
-        return EffectSequence.Apply(contact.Effects, in context);
+        return EffectSequence.ApplyOnEachTarget(contact.Effects, in context);
     }
 
     /// <summary>Applies one repeat of the exposure's terrain contact, or ends the exposure. Returns whether the exposure should be removed -- see TimerFired's contract; the wheel removes that one instance, by terrain.</summary>
@@ -280,12 +280,12 @@ public sealed class TerrainContactSystem : ISystem
             return true;
         }
 
-        if (!_terrain.TryGet(terrainTypeId, out var definition) || definition.Contact is not { } contact || contact.RepeatEveryFrames is not { } repeatEveryFrames)
+        if (!_terrain.TryGetContact(terrainTypeId, out var contact) || contact.ContactRepeatEveryFrames is not { } repeatEveryFrames)
         {
             return true;
         }
 
-        var outcome = ApplyContact(entityId, terrainTypeId, definition, contact, now, announcesRefusal: !exposure.Refused);
+        var outcome = ApplyContact(entityId, terrainTypeId, contact, now, announcesRefusal: !exposure.Refused);
 
         using var heldExposure = _exposures.TryWriteFirst(entityId, new TimerKeyMatcher<TerrainContactExposureComponent>(terrainTypeId));
         if (heldExposure.Found)
@@ -303,7 +303,7 @@ public sealed class TerrainContactSystem : ISystem
         Span<ushort> contactTerrains = stackalloc ushort[MaximumFootprintTerrains];
         foreach (var terrainTypeId in contactTerrains[..CollectContactTerrainsUnder(position, size, contactTerrains)])
         {
-            if (_terrain.TryGetContact(terrainTypeId, out var contact) && contact.RepeatEveryFrames is not null
+            if (_terrain.TryGetContact(terrainTypeId, out var contact) && contact.ContactRepeatEveryFrames is not null
                 && _exposures.CountMatching(entityId, new TimerKeyMatcher<TerrainContactExposureComponent>(terrainTypeId)) == 0)
             {
                 StepOntoTerrain(entityId, terrainTypeId, now);
@@ -367,7 +367,7 @@ public sealed class TerrainContactSystem : ISystem
         var exposuresMatch = true;
         foreach (var terrainTypeId in contactTerrains[..CollectContactTerrainsUnder(transform.Position, transform.Size, contactTerrains)])
         {
-            if (_terrain.TryGetContact(terrainTypeId, out var contact) && contact.RepeatEveryFrames is not null)
+            if (_terrain.TryGetContact(terrainTypeId, out var contact) && contact.ContactRepeatEveryFrames is not null)
             {
                 repeatingTerrainCount++;
                 exposuresMatch &= _exposures.CountMatching(entityId, new TimerKeyMatcher<TerrainContactExposureComponent>(terrainTypeId)) > 0;
@@ -386,7 +386,7 @@ public sealed class TerrainContactSystem : ISystem
         for (var denseIndex = _exposures.GetFirstDenseIndex(entityId); denseIndex != -1; denseIndex = _exposures.GetNextDenseIndex(denseIndex))
         {
             var exposure = _exposures.GetReadonlyByDenseIndex(denseIndex);
-            if (_terrain.TryGetContact(exposure.TerrainTypeId, out var contact) && contact.RepeatEveryFrames is { } repeatEveryFrames)
+            if (_terrain.TryGetContact(exposure.TerrainTypeId, out var contact) && contact.ContactRepeatEveryFrames is { } repeatEveryFrames)
             {
                 _exposures.UpdateByDenseIndex(denseIndex, new SkipOwedPeriodsUpdate<TerrainContactExposureComponent>(repeatEveryFrames, now));
             }

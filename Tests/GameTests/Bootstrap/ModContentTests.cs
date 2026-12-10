@@ -4,6 +4,7 @@ using Engine.Modules;
 using Game.Bootstrap;
 using Game.Content;
 using Game.Modules;
+using Game.Modules.Core.Components;
 using Game.Modules.Inventory;
 using Game.World;
 
@@ -183,6 +184,27 @@ public sealed class ModContentTests
     }
 
     [TestMethod]
+    public void AModsTerrain_IsLaidByItsArea_AndKnowsItCameFromTheMod()
+    {
+        CopyModFolder("Mods.ExampleMod", "ExampleMod");
+        var validated = ModValidation.Validate(_modsDirectory, TestContent.Layers, []);
+        var pass = GameBuildPass.Run(GameBootstrapper.BuiltInModules(), validated.Mods, new Map(new Engine.Tiles.MapBounds(0, 0, 80, 40, 3)), ValidatedLayers(validated), sessionSeed: 1, [], initialEntityCapacity: 5000, initialComponentCapacity: 5000, new UniqueNumberAllocator(1, 1, 24));
+        var context = pass.Context;
+        var builder = new Game.TestMapBuilder(pass.EcsContext.EntityManager, pass.Factory, context.Terrain, context.Auras, context.Definitions, context.Areas, context.UniqueEntities);
+
+        var plan = builder.Plan(pass.World.Map, new NeighborhoodRecord(0, 0, seed: 42), populationSeed: 7);
+
+        Assert.IsEmpty(validated.Failures);
+        Assert.IsTrue(context.Terrain.TryGet(MossId, out var moss));
+        Assert.AreEqual("Moss", moss.Name);
+        Assert.IsTrue(moss.HasContact);
+        Assert.AreEqual(context.Terrain.GetId(MossId), plan.Layout.GetTerrain(37, 11, TerrainLayer.Ground).TypeId, "Example room's moss at its offset (36, 10) plus (1, 1).");
+        Assert.AreNotEqual(context.Terrain.GetId(MossId), plan.Layout.GetTerrain(39, 11, TerrainLayer.Ground).TypeId, "(3, 1) of the room is plain floor.");
+        Assert.IsTrue(context.Content.TryGetLocation(GameContent.TerrainTable, MossId, out var location));
+        Assert.AreEqual("Mod ExampleMod", location.Layer.Name);
+    }
+
+    [TestMethod]
     public void AModWhoseAreaHasAnUndefinedSymbol_IsDropped_NamingItsFileRowAndColumn()
     {
         CopyModFolder("Mods.TestFixtures", "BrokenAreaMod", "BrokenAreaMod");
@@ -198,10 +220,11 @@ public sealed class ModContentTests
     [TestMethod]
     public void AModsPlacementOverTheStartingArea_IsRefused_AndTheStartingAreaKeepsItsPlace()
     {
-        var area = File.ReadAllText(Path.Combine(Path.GetDirectoryName(GameBootstrapperTests.FindAssemblyPath("Mods.ExampleMod"))!, "Definitions", "Areas", "example-room.json"));
+        var definitions = Path.Combine(Path.GetDirectoryName(GameBootstrapperTests.FindAssemblyPath("Mods.ExampleMod"))!, "Definitions");
         var mod = ContentLayer.FromText("Mod Overlapping", ContentLayerKind.Mod, new Dictionary<string, string>
         {
-            [$"{GameContent.AreasDirectoryName}/example-room.json"] = area,
+            [$"{GameContent.AreasDirectoryName}/example-room.json"] = File.ReadAllText(Path.Combine(definitions, "Areas", "example-room.json")),
+            [GameContent.TerrainFileName] = File.ReadAllText(Path.Combine(definitions, GameContent.TerrainFileName)),
             [GameContent.AreaPlacementsFileName] = ContentTable.Header(GameContent.AreaPlacementsTable) + "\n" +
                 $"{{\"id\":\"{ContentGuid.Format(ExampleRoomPlacementId)}\",\"ar\":\"{ContentGuid.Format(ExampleRoomId)}\"}}\n",
         });
@@ -246,6 +269,7 @@ public sealed class ModContentTests
 
     private static readonly Guid ExampleRoomId = new("e6f2a017-4b3d-4a1e-9c72-000000000202");
     private static readonly Guid ExampleRoomPlacementId = new("e6f2a017-4b3d-4a1e-9c72-000000000203");
+    private static readonly Guid MossId = new("64957a57-47b7-43b8-bc9b-fa55693e2a7e");
 
     private static ContentLayers ValidatedLayers(ValidatedMods validated)
     {

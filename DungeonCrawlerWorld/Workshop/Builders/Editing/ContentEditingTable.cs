@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.Json;
 using Engine.Content;
@@ -96,6 +97,9 @@ public interface IContentEditingTable
 
     /// <summary>Whether id is deleted and its deletion isn't final yet -- a master record not yet published so, a draft not yet saved so: listed as Deleted, and restorable.</summary>
     bool IsDeleted(Guid id);
+
+    /// <summary>The table file of every record held here that differs from master and would load as it stands -- each written as the codec writes it, disabled ones with their replacement -- and a disabled line for each master record deleted and not yet published, so a build over it leaves that record out; null when none.</summary>
+    string? HeldEditsText();
 
     /// <summary>After a save wrote the files: each record is what it was saved as, each removal is gone from them, and each of removalLines is saved as deleted -- kept out of master by a publish when removalReasons gives why.</summary>
     void CompleteSave(IReadOnlyList<ContentSaveResult> results, IReadOnlyList<Guid> removed, IReadOnlyList<Guid> removalLines, IReadOnlyDictionary<Guid, IReadOnlyList<string>> removalReasons);
@@ -271,6 +275,50 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
     }
 
     public bool IsDeleted(Guid id) => _removed.TryGetValue(id, out var document) && IsDeletionPending(document);
+
+    public string? HeldEditsText()
+    {
+        var modulesUsed = new HashSet<string>(StringComparer.Ordinal);
+        var lines = new StringBuilder();
+        foreach (var document in _documents)
+        {
+            if (document.IsReadOnly || document.HasErrors || (document.IsInMaster && !document.IsChanged && !document.IsDraft))
+            {
+                continue;
+            }
+
+            var line = Encoding.UTF8.GetString(document.IsDisabled
+                ? ContentWriter.WriteRecord(_workspace.Types, document.LastGood, envelope: json =>
+                {
+                    json.WriteBoolean(ContentTable.DisabledKey, true);
+                    if (document.Replacement is { } replacementId)
+                    {
+                        json.WriteString(ContentTable.ReplacementKey, ContentGuid.Format(replacementId));
+                    }
+                }, modulesUsed: modulesUsed)
+                : ContentWriter.WriteRecord(_workspace.Types, document.LastGood, modulesUsed: modulesUsed));
+            if (line != document.MasterLine)
+            {
+                lines.Append(line).Append('\n');
+            }
+        }
+
+        foreach (var removed in _removed.Values)
+        {
+            if (removed.IsInMaster && IsDeleted(removed.Id))
+            {
+                lines.Append($"{{\"{ContentTable.IdKey}\":\"{ContentGuid.Format(removed.Id)}\",\"{ContentTable.DisabledKey}\":true}}").Append('\n');
+            }
+        }
+
+        if (lines.Length == 0)
+        {
+            return null;
+        }
+
+        var moduleVersions = modulesUsed.ToDictionary(moduleName => moduleName, _workspace.Types.ContentVersionOf, StringComparer.Ordinal);
+        return ContentTable.Header(TableName, moduleVersions) + "\n" + lines;
+    }
 
     /// <summary>Whether the deletion of a deleted record (IsDeleted) is unsaved: a save would still write it.</summary>
     public bool IsDeletionUnsaved(ContentRecordDocument<T> document) => _removed.ContainsKey(document.Id) && IsRemovalUnsaved(document);

@@ -34,8 +34,11 @@ public sealed class FieldRow(ElementServices services)
 
     public const float RowHeight = 26f;
 
-    /// <summary>A multi-line text row's height: about four lines.</summary>
+    /// <summary>A multi-line text row's height before its text is laid out: about four lines. The row then fits its lines (FitHeightToText).</summary>
     public const float MultilineRowHeight = 84f;
+
+    /// <summary>The most lines a multi-line text row grows to; past them its box scrolls.</summary>
+    public const int MultilineMaximumLines = 8;
     public const float LabelColumnWidth = 200f;
     private const float Gap = 4f;
 
@@ -334,6 +337,10 @@ public sealed class FieldRow(ElementServices services)
         if (IsTextKind && _editor is TextBox textBox)
         {
             textBox.SetTextShowingStart(_value.Text);
+            if (_description.Kind == FieldValueKind.MultilineText)
+            {
+                textBox.TextChanged += _ => FitHeightToText();
+            }
         }
 
         _revertButton = ElementPoolService.CreateElement<Button>(this, new ElementOptions
@@ -403,6 +410,27 @@ public sealed class FieldRow(ElementServices services)
 
         _revertButton.SetBounds(new Vector2(afterEditor, buttonTop), buttonSize);
         FitHeightToValue();
+        FitHeightToText();
+    }
+
+    /// <summary>Grows or shrinks a multi-line text row to the lines its box holds at its width -- at least two, at most MultilineMaximumLines -- when it is laid out and after every change to its text, so the row is the same height whichever came first.</summary>
+    private void FitHeightToText()
+    {
+        if (_description.Kind != FieldValueKind.MultilineText || _editor is not TextBox textBox)
+        {
+            return;
+        }
+
+        var height = System.Math.Max(RowHeight, textBox.HeightForLines(MultilineMaximumLines)) + (CurrentSize.Y - ContentSize.Y);
+        if (System.MathF.Abs(height - CurrentSize.Y) < 0.5f)
+        {
+            return;
+        }
+
+        var size = new Vector2(CurrentSize.X, height);
+        SetMinimumSize(size);
+        SetMaximumSize(size);
+        SetFixedSize(size);
     }
 
     /// <summary>Grows or shrinks the row to the lines a read-only value wraps to -- a multi-line value (a definition, a list) takes as many as it needs, one line takes RowHeight. Any other kind keeps the height it was given.</summary>

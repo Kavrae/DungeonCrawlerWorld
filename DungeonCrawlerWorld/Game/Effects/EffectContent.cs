@@ -31,10 +31,10 @@ internal static class EffectContent
         var terrain = context.Terrain;
         for (var terrainTypeId = 1; terrainTypeId <= terrain.Count; terrainTypeId++)
         {
-            if (terrain.TryGet((ushort)terrainTypeId, out var terrainDefinition) && terrainDefinition.Contact is { } contact)
+            if (terrain.TryGet((ushort)terrainTypeId, out var terrainDefinition) && terrainDefinition.Effects.Count > 0)
             {
                 var heldBy = $"Terrain '{terrainDefinition.Name}'";
-                EffectEntries.ForEach(contact.Effects, entry => visit(entry, heldBy));
+                EffectEntries.ForEach(terrainDefinition.Effects, entry => visit(entry, heldBy));
             }
         }
 

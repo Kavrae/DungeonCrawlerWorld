@@ -84,14 +84,17 @@ public sealed class ContentReferenceIndexTests
         var checkedAny = false;
         for (var typeId = 1; typeId <= terrain.Count; typeId++)
         {
-            if (!terrain.TryGet((ushort)typeId, out var definition) || definition.Aura is not { } terrainAura)
+            if (!terrain.TryGet((ushort)typeId, out var definition))
             {
                 continue;
             }
 
-            checkedAny = true;
-            Assert.IsTrue(Index.Value.UsedBy(ContentRecordKind.Aura, terrainAura.AuraId).Any(reference =>
-                reference.From.Kind == ContentRecordKind.Terrain && reference.From.Name == definition.Name && reference.Kind == ContentReferenceKind.RadiatesAura), $"{definition.Name} doesn't radiate its aura.");
+            foreach (var grant in definition.Auras)
+            {
+                checkedAny = true;
+                Assert.IsTrue(Index.Value.UsedBy(ContentRecordKind.Aura, grant.Aura.Id).Any(reference =>
+                    reference.From.Kind == ContentRecordKind.Terrain && reference.From.Id == definition.Id && reference.Kind == ContentReferenceKind.RadiatesAura), $"{definition.Name} doesn't radiate its aura.");
+            }
         }
 
         Assert.IsTrue(checkedAny, "No built-in terrain radiates an aura.");
@@ -137,6 +140,43 @@ public sealed class ContentReferenceIndexTests
         foreach (var reference in everyUse)
         {
             CollectionAssert.Contains(Index.Value.UsedBy(reference.To.Kind, reference.To.Id).ToList(), reference);
+        }
+    }
+
+    [TestMethod]
+    public void RingOfLava_LaysLava_AndLavaIsUsedByIt_AndByWorldGeneration_InCode()
+    {
+        var ringOfLava = Catalogs.ActionCatalog.Definitions.Single(action => action.Name == "Ring of Lava");
+        var lava = new ContentRecord(ContentRecordKind.Terrain, Game.Terrain.BuiltInTerrainIds.Lava, "Lava");
+
+        Assert.Contains(new ContentReference(new ContentRecord(ContentRecordKind.Action, ringOfLava.Id, ringOfLava.Name), lava, ContentReferenceKind.UsesTerrain), Index.Value.Uses(ContentRecordKind.Action, ringOfLava.Id));
+        var usedBy = Index.Value.UsedBy(ContentRecordKind.Terrain, lava.Id);
+        Assert.IsTrue(usedBy.Any(reference => reference.From.Id == ringOfLava.Id && reference.Kind == ContentReferenceKind.UsesTerrain), string.Join(", ", usedBy.Select(reference => reference.From.Name)));
+        Assert.IsTrue(usedBy.Any(reference => reference.From is { Kind: ContentRecordKind.Code, Name: "World generation" } && reference.Kind == ContentReferenceKind.LaysTerrainInCode), string.Join(", ", usedBy.Select(reference => reference.From.Name)));
+        Assert.AreEqual("lays it, in code", ContentLinks.UsedByText(ContentReferenceKind.LaysTerrainInCode));
+    }
+
+    [TestMethod]
+    public void HolyGround_IsUsedByTheStartingArea_AndStoneWallByItsPalette_AndTheAdminCommands()
+    {
+        var holyGroundUsers = Index.Value.UsedBy(ContentRecordKind.Terrain, Game.Terrain.BuiltInTerrainIds.HolyGround);
+        Assert.IsTrue(holyGroundUsers.Any(reference => reference.From is { Kind: ContentRecordKind.Area, Name: "Starting area" }), string.Join(", ", holyGroundUsers.Select(reference => reference.From.Name)));
+
+        var stoneWallUsers = Index.Value.UsedBy(ContentRecordKind.Terrain, Game.Terrain.BuiltInTerrainIds.StoneWall);
+        Assert.IsTrue(stoneWallUsers.Any(reference => reference.From is { Kind: ContentRecordKind.AreaPalette, Name: "Core" }), string.Join(", ", stoneWallUsers.Select(reference => reference.From.Name)));
+        Assert.IsTrue(stoneWallUsers.Any(reference => reference.From is { Kind: ContentRecordKind.Code, Name: "Admin Mode commands" }), string.Join(", ", stoneWallUsers.Select(reference => reference.From.Name)));
+    }
+
+    [TestMethod]
+    public void TheMapTabsPreviews_DeclareEveryBuiltInTerrainTheyLay_AndAreListedAsItsUsers()
+    {
+        var source = File.ReadAllText(Path.Combine(TestRepository.Root, "DungeonCrawlerWorld", "Workshop", "Builders", "MapAreas", "AreaPreviewBuild.cs"));
+        var named = System.Text.RegularExpressions.Regex.Matches(source, @"\bBuiltInTerrainIds\.(\w+)").Select(match => (Guid)typeof(Game.Terrain.BuiltInTerrainIds).GetField(match.Groups[1].Value)!.GetValue(null)!).ToHashSet();
+
+        CollectionAssert.AreEquivalent(named.ToList(), Builders.MapAreas.AreaPreviewBuild.TerrainUsed.ToList());
+        foreach (var terrainId in named)
+        {
+            Assert.IsTrue(Index.Value.UsedBy(ContentRecordKind.Terrain, terrainId).Any(reference => reference.From is { Kind: ContentRecordKind.Code, Name: "Map tab previews" }));
         }
     }
 

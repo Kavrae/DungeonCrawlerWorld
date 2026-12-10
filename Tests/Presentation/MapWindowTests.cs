@@ -979,7 +979,7 @@ public sealed class MapWindowTests
         actionCatalog.Register(new ActionDefinition(sightedActionId, "Test Sighted", null, "*", default, [], Effects: [Effect.None], Activator: new DirectAction(new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 5, AimLineOfSight: LineOfSightRule.Required), new ActionTiming(ActionTimingCategory.Immediate, ActionLockFrames: 30, CooldownFrames: null))));
         componentManager.Merge(PlayerEntityId, new ActionInstanceComponent(sightedActionId, overrideDefinition: null));
         componentManager.Merge(PlayerEntityId, new ActionHotkeyBindingComponent(HotkeySlot.Slot5, sightedActionId));
-        var wall = world.Terrain.Register(new Game.Terrain.TerrainDefinition("test:wall", "Wall", "", "#", Color.Gray, BlocksMovement: true));
+        var wall = world.Terrain.Register(TestTerrain.Define("test:wall", "Wall", "", "#", Color.Gray, BlocksMovement: true));
 
         PressKeys(mapWindow, new KeyboardState(Keys.D5), new KeyboardState());
         Assert.IsNotNull(mapViewState.TargetableTiles);
@@ -1121,7 +1121,7 @@ public sealed class MapWindowTests
         actionCatalog.Register(new ActionDefinition(burstActionId, "Test Burst", null, "*", default, [], Effects: [Effect.None], Activator: new DirectAction(new TargetingSpec(TargetShape.Circle, MaximumRange: 5, AreaSize: 1), new ActionTiming(ActionTimingCategory.Immediate, ActionLockFrames: 30, CooldownFrames: null))));
         componentManager.Merge(PlayerEntityId, new ActionInstanceComponent(burstActionId, overrideDefinition: null));
         componentManager.Merge(PlayerEntityId, new ActionHotkeyBindingComponent(HotkeySlot.Slot4, burstActionId));
-        var wall = world.Terrain.Register(new Game.Terrain.TerrainDefinition("test:wall", "Wall", "", "#", Color.Gray, BlocksMovement: true));
+        var wall = world.Terrain.Register(TestTerrain.Define("test:wall", "Wall", "", "#", Color.Gray, BlocksMovement: true));
         world.SetStructure(new Vector3Int(103, 100, 0), new Game.Terrain.TerrainCell(wall));
         mapViewState.TargetingMode = TargetingMode.Ground;
         PressKeys(mapWindow, new KeyboardState(Keys.D4), new KeyboardState());

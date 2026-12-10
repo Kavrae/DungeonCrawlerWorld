@@ -38,9 +38,12 @@ public sealed class AuraBrowserSectionsTests
 
         for (var typeId = 1; typeId <= terrain.Count; typeId++)
         {
-            if (terrain.TryGet((ushort)typeId, out var definition) && definition.Aura is { } terrainAura)
+            if (terrain.TryGet((ushort)typeId, out var definition))
             {
-                Assert.IsTrue(terrainSection.Records.Any(aura => aura.Id == terrainAura.AuraId), $"{definition.Name}'s aura isn't under Terrain.");
+                foreach (var grant in definition.Auras)
+                {
+                    Assert.IsTrue(terrainSection.Records.Any(aura => aura.Id == grant.Aura.Id), $"{definition.Name}'s aura isn't under Terrain.");
+                }
             }
         }
     }

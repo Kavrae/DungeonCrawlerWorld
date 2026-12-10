@@ -27,6 +27,12 @@ public static class SessionContentTables
         new(GameContent.ImmunitiesTable, ContentRecordKind.Immunity,
             (session, id) => session.Catalogs.Immunities.TryGet(id, out var immunity) ? immunity.Name : null,
             session => Enumerable.Range(0, session.Catalogs.Immunities.Count).Select(id => session.Catalogs.Immunities.Get((byte)id)).Select(immunity => new ContentReferenceChoice(immunity.Id, immunity.Name))),
+        new(GameContent.TerrainTable, ContentRecordKind.Terrain,
+            (session, id) => session.Catalogs.Terrain.TryGet(id, out var terrain) ? terrain.Name : null,
+            session => Enumerable.Range(1, session.Catalogs.Terrain.Count)
+                .Select(typeId => session.Catalogs.Terrain.TryGet((ushort)typeId, out var terrain) ? terrain : null)
+                .OfType<Game.Terrain.TerrainDefinition>()
+                .Select(terrain => new ContentReferenceChoice(terrain.Id, terrain.Name))),
         new(GameContent.AreasTable, ContentRecordKind.Area,
             (session, id) => session.Catalogs.Areas.Areas.TryGet(id, out var area) ? area.Name : null,
             session => session.Catalogs.Areas.Areas.Definitions.Select(area => new ContentReferenceChoice(area.Id, area.Name))),

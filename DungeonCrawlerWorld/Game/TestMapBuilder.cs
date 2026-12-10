@@ -29,6 +29,9 @@ namespace Game;
 /// </remarks>
 public sealed class TestMapBuilder
 {
+    /// <summary>Every terrain generation lays, named in code: the Workshop lists generation among each one's users.</summary>
+    public static readonly IReadOnlyList<Guid> TerrainUsed = [BuiltInTerrainIds.Dirt, BuiltInTerrainIds.Lava, BuiltInTerrainIds.Grass];
+
     // TEMPORARY: halved once already from the original values (10/5/5) to reduce the creature
     // population -- Movement/HealthRegen/TerrainContacts/Auras all iterate this
     // population every frame, and at the original density the game was effectively
@@ -83,9 +86,9 @@ public sealed class TestMapBuilder
         _uniqueEntities = uniqueEntities;
         _areaStamp = new AreaStamp(areas, terrain, definitions);
 
-        _dirt = terrain.GetId(BuiltInTerrain.DirtKey);
-        _lava = terrain.GetId(BuiltInTerrain.LavaKey);
-        _grass = terrain.GetId(BuiltInTerrain.GrassKey);
+        _dirt = terrain.GetId(BuiltInTerrainIds.Dirt);
+        _lava = terrain.GetId(BuiltInTerrainIds.Lava);
+        _grass = terrain.GetId(BuiltInTerrainIds.Grass);
         _goblin = definitions.GetId(Goblin.Id);
         _fairy = definitions.GetId(Fairy.Id);
         _ghost = definitions.GetId(Ghost.Id);

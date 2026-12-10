@@ -291,7 +291,7 @@ public sealed class GameEntitySnapshots(GameModuleContext context, World.World w
         }
     }
 
-    /// <summary>A terrain type by its key; none as null.</summary>
+    /// <summary>A terrain type by its Guid; none as null.</summary>
     private sealed class TerrainPersistence(Terrain.TerrainRegistry terrain) : IComponentPropertyMeaningPersistence
     {
         public bool TryWrite(Utf8JsonWriter json, ComponentPropertyDescriptor property, in ComponentPropertyValue value, EntitySnapshotCapture capture)
@@ -307,7 +307,7 @@ public sealed class GameEntitySnapshots(GameModuleContext context, World.World w
                 return false;
             }
 
-            json.WriteStringValue(definition.Key);
+            json.WriteStringValue(definition.Id);
             return true;
         }
 
@@ -320,7 +320,9 @@ public sealed class GameEntitySnapshots(GameModuleContext context, World.World w
                 return true;
             }
 
-            return TryResolve(terrain.TryGetId(element.GetString() ?? string.Empty, out var id), id, $"no terrain \"{element.GetString()}\" is registered", out value, out problem);
+            ushort id = 0;
+            var found = element.ValueKind == JsonValueKind.String && element.TryGetGuid(out var terrainId) && terrain.TryGetId(terrainId, out id);
+            return TryResolve(found, id, $"no terrain {element.GetRawText()} is registered", out value, out problem);
         }
     }
 

@@ -7,7 +7,7 @@ namespace Tests.GameTests.Terrain;
 public sealed class TerrainRegistryTests
 {
     private static TerrainDefinition Definition(string key, string name = "Sand", string? spriteName = null) =>
-        new(key, name, "", "~", Color.White, SpriteName: spriteName);
+        TestTerrain.Define(key, name, "", "~", Color.White, SpriteName: spriteName);
 
     private const string WallSpriteName = "wall-stone";
 
@@ -40,16 +40,14 @@ public sealed class TerrainRegistryTests
     }
 
     [TestMethod]
-    public void GetLinkGroup_ReplacingADefinition_ReReadsItsGroup()
+    public void GetLinkGroup_ADefinitionWithNoGroupOrSprite_JoinsOnlyItself()
     {
         var registry = new TerrainRegistry();
-        var wall = registry.Register(Definition("test:wall", spriteName: WallSpriteName));
-        var stone = registry.Register(Definition("test:stone", spriteName: WallSpriteName));
-        Assert.AreEqual(registry.GetLinkGroup(stone), registry.GetLinkGroup(wall));
+        var pillar = registry.Register(Definition("test:pillar"));
+        var otherPillar = registry.Register(Definition("test:other-pillar"));
 
-        registry.Register(Definition("test:wall", spriteName: "Dirt"));
-
-        Assert.AreNotEqual(registry.GetLinkGroup(stone), registry.GetLinkGroup(wall));
+        Assert.AreNotEqual(0, registry.GetLinkGroup(pillar));
+        Assert.AreNotEqual(registry.GetLinkGroup(pillar), registry.GetLinkGroup(otherPillar));
     }
 
     [TestMethod]
@@ -67,34 +65,53 @@ public sealed class TerrainRegistryTests
     }
 
     [TestMethod]
-    public void Register_SameKeyAgain_ReplacesTheDefinitionAndKeepsItsId()
+    public void Register_TheSameGuidAgain_Throws_ADefinitionIsFixedOnceRegistered()
     {
         var registry = new TerrainRegistry();
-        var id = registry.Register(Definition("test:a", name: "Sand"));
+        registry.Register(Definition("test:a", name: "Sand"));
 
-        var replacedId = registry.Register(Definition("test:a", name: "Glass"));
-
-        Assert.AreEqual(id, replacedId);
+        Assert.ThrowsExactly<InvalidOperationException>(() => registry.Register(Definition("test:a", name: "Glass")));
         Assert.AreEqual(1, registry.Count);
-        Assert.IsTrue(registry.TryGet(id, out var definition));
-        Assert.AreEqual("Glass", definition.Name);
     }
 
     [TestMethod]
-    public void BlocksMovement_FollowsTheDefinition_IncludingAReplacement()
+    public void BlocksMovement_FollowsTheDefinition()
     {
         var registry = new TerrainRegistry();
-        var id = registry.Register(Definition("test:a") with { BlocksMovement = true });
-        Assert.IsTrue(registry.BlocksMovement(id));
+        var wall = registry.Register(Definition("test:a") with { BlocksMovement = true });
+        var floor = registry.Register(Definition("test:b"));
 
-        registry.Register(Definition("test:a"));
-
-        Assert.IsFalse(registry.BlocksMovement(id));
+        Assert.IsTrue(registry.BlocksMovement(wall));
+        Assert.IsFalse(registry.BlocksMovement(floor));
         Assert.IsFalse(registry.BlocksMovement(TerrainRegistry.None));
         Assert.IsFalse(registry.BlocksMovement(99));
     }
 
     [TestMethod]
-    public void GetId_UnknownKey_Throws() =>
-        Assert.ThrowsExactly<KeyNotFoundException>(() => new TerrainRegistry().GetId("test:missing"));
+    public void TryGetId_ADisabledTerrain_ResolvesToItsReplacement_ThroughEveryHop()
+    {
+        var registry = new TerrainRegistry();
+        var glass = registry.Register(Definition("test:glass", name: "Glass"));
+        registry.AddRedirect(TestTerrain.IdOf("test:sand"), TestTerrain.IdOf("test:quartz"));
+        registry.AddRedirect(TestTerrain.IdOf("test:quartz"), TestTerrain.IdOf("test:glass"));
+
+        Assert.IsTrue(registry.TryGetId(TestTerrain.IdOf("test:sand"), out var resolved));
+        Assert.AreEqual(glass, resolved);
+        Assert.IsTrue(registry.TryGet(TestTerrain.IdOf("test:sand"), out var definition));
+        Assert.AreEqual("Glass", definition.Name);
+    }
+
+    [TestMethod]
+    public void TryGetId_ARedirectCycle_FindsNothing()
+    {
+        var registry = new TerrainRegistry();
+        registry.AddRedirect(TestTerrain.IdOf("test:a"), TestTerrain.IdOf("test:b"));
+        registry.AddRedirect(TestTerrain.IdOf("test:b"), TestTerrain.IdOf("test:a"));
+
+        Assert.IsFalse(registry.TryGetId(TestTerrain.IdOf("test:a"), out _));
+    }
+
+    [TestMethod]
+    public void GetId_UnknownGuid_Throws() =>
+        Assert.ThrowsExactly<KeyNotFoundException>(() => new TerrainRegistry().GetId(TestTerrain.IdOf("test:missing")));
 }

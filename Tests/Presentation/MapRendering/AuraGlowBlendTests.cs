@@ -95,7 +95,7 @@ public sealed class AuraGlowBlendTests
     {
         var terrain = new TerrainRegistry();
         var world = TestWorlds.Create(new Map(MapSize));
-        var glowing = terrain.Register(new TerrainDefinition("test:glowing", "Glowing", "", "~", default, Aura: new TerrainAura(OrangeAuraGuid, 8, 3)));
+        var glowing = terrain.Register(TestTerrain.Define("test:glowing", "Glowing", "", "~", default, Aura: new AuraSourceGrant(OrangeAura, 8, 3)));
         world.PopulateTerrain(SourcePosition.X, SourcePosition.Y, TerrainLayer.UnderGround, new TerrainCell(glowing));
         var (_, _, blend) = Build(world, terrain);
 

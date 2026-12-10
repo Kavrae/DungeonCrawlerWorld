@@ -53,9 +53,9 @@ public static class ContentSession
         return gameSession;
     }
 
-    /// <summary>A session over map with the same mods, content and settings as the IDE's own, for a preview built on it (an area, or a neighborhood, as the game builds it) -- with crawler numbers, since generation spawns crawlers.</summary>
-    public static GameSession BuildPreview(ValidatedMods validatedMods, ContentLayers content, Map map, IReadOnlyList<ISettingsSource> settingsSources) =>
-        GameBootstrapper.Build(validatedMods, map, content, sessionSeed: 0, PreviewEntityCapacity, PreviewComponentCapacity, new UniqueNumberAllocator(PreviewCrawlerNumberSeed, MinimumPreviewCrawlerNumber, PreviewCrawlerNumberBits), settingsSources: settingsSources, buildsStagingWorldOnFirstRebuild: true, collectsContentFailures: true, loadsContentById: false);
+    /// <summary>A session over map with the same mods, content and settings as the IDE's own, with heldEdits (the Workshop's unpublished edits) on top, for a preview built on it (an area, or a neighborhood, as the game builds it) -- with crawler numbers, since generation spawns crawlers.</summary>
+    public static GameSession BuildPreview(ValidatedMods validatedMods, ContentLayers content, Map map, IReadOnlyList<ISettingsSource> settingsSources, ContentLayer? heldEdits = null) =>
+        GameBootstrapper.Build(validatedMods, map, content, sessionSeed: 0, PreviewEntityCapacity, PreviewComponentCapacity, new UniqueNumberAllocator(PreviewCrawlerNumberSeed, MinimumPreviewCrawlerNumber, PreviewCrawlerNumberBits), settingsSources: settingsSources, buildsStagingWorldOnFirstRebuild: true, collectsContentFailures: true, loadsContentById: false, drafts: heldEdits);
 
     /// <summary>The Error List's lines for a session: each mod dropped, each setting override refused, and each content record the session's build left out -- one that didn't load, or that its area checks refused.</summary>
     /// <remarks>A failure in an area, palette or placement file is the Map tab's, and names its record when it has one.</remarks>
@@ -109,12 +109,13 @@ public static class ContentSession
         }
     }
 
-    /// <summary>The tab that shows records of file, for a failure to open them: the Map tab for an area, palette or placement, the Items tab for an item, the Actions tab for an action, the Auras tab for an aura.</summary>
+    /// <summary>The tab that shows records of file, for a failure to open them: the Map tab for an area, palette or placement, the Items tab for an item, the Actions tab for an action, the Auras tab for an aura, the Terrain tab for a terrain.</summary>
     private static string? TabTitleOf(string file) =>
         IsAreaFile(file) ? MapTab.TabTitle
         : file == GameContent.ItemsFileName ? Builders.Items.ItemsTab.TabTitle
         : file == GameContent.ActionsFileName ? Builders.Actions.ActionsTab.TabTitle
         : file == GameContent.AurasFileName ? Builders.Auras.AurasTab.TabTitle
+        : file == GameContent.TerrainFileName ? Builders.Terrain.TerrainTab.TabTitle
         : null;
 
     private static bool IsAreaFile(string file) =>

@@ -46,14 +46,14 @@ public sealed class AdminContextMenuOptionsTests
         Assert.IsTrue(build.Enabled);
         build.OnSelect();
 
-        Assert.AreEqual(gameSession.World.Terrain.GetId(Game.Terrain.BuiltInTerrain.StoneWallKey), gameSession.World.GetStructureAt(tile).TypeId);
+        Assert.AreEqual(gameSession.World.Terrain.GetId(Game.Terrain.BuiltInTerrainIds.StoneWall), gameSession.World.GetStructureAt(tile).TypeId);
 
         options.Clear();
         adminContextMenuOptions.AddTileOptions(options, tile);
         options.Single(option => option.Label == "Remove wall").OnSelect();
 
         Assert.IsTrue(gameSession.World.GetStructureAt(tile).IsEmpty);
-        Assert.AreEqual(gameSession.World.Terrain.GetId(Game.Terrain.BuiltInTerrain.GrassKey), gameSession.World.GetTerrainAt(tile).TypeId);
+        Assert.AreEqual(gameSession.World.Terrain.GetId(Game.Terrain.BuiltInTerrainIds.Grass), gameSession.World.GetTerrainAt(tile).TypeId);
     }
 
     [TestMethod]

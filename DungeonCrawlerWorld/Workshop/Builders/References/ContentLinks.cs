@@ -2,6 +2,7 @@ using Builders.Actions;
 using Builders.Auras;
 using Builders.Items;
 using Builders.MapAreas;
+using Builders.Terrain;
 using Workshop;
 
 namespace Builders.References;
@@ -12,7 +13,11 @@ public static class ContentLinks
 {
     /// <summary>Everything the record names, with its kind and how -- "casts", "grants".</summary>
     public static IReadOnlyList<WorkshopRelatedRecord> UsesOf(ContentReferenceIndex index, ContentRecordKind kind, Guid id) =>
-        [.. index.Uses(kind, id).Select(reference => RowOf(reference.To, UsesText(reference.Kind)))];
+        UsesOf(index.Uses(kind, id));
+
+    /// <summary>The Uses lines of references, each the record it names with its kind and how.</summary>
+    public static IReadOnlyList<WorkshopRelatedRecord> UsesOf(IEnumerable<ContentReference> references) =>
+        [.. references.Select(reference => RowOf(reference.To, UsesText(reference.Kind)))];
 
     /// <summary>Everything that names the record, with its kind and how -- "casts it", "grants it".</summary>
     public static IReadOnlyList<WorkshopRelatedRecord> UsedByOf(ContentReferenceIndex index, ContentRecordKind kind, Guid id) =>
@@ -31,6 +36,7 @@ public static class ContentLinks
         ContentRecordKind.Action => ActionsTab.TabTitle,
         ContentRecordKind.Item => ItemsTab.TabTitle,
         ContentRecordKind.Aura => AurasTab.TabTitle,
+        ContentRecordKind.Terrain => TerrainTab.TabTitle,
         ContentRecordKind.Area or ContentRecordKind.AreaPalette or ContentRecordKind.AreaPlacement => MapTab.TabTitle,
         _ => null,
     };
@@ -41,6 +47,7 @@ public static class ContentLinks
         ContentReferenceKind.BuildsWith => "builds with it, in code",
         ContentReferenceKind.GrantsAction => "grants it, in code",
         ContentReferenceKind.DerivesAction => "derives its own from it, in code",
+        ContentReferenceKind.LaysTerrainInCode => "lays it, in code",
         _ => $"{VerbFor(kind)} it",
     };
 
@@ -50,6 +57,7 @@ public static class ContentLinks
         ContentReferenceKind.BuildsWith => "builds with, in code",
         ContentReferenceKind.GrantsAction => "grants, in code",
         ContentReferenceKind.DerivesAction => "derives its own from, in code",
+        ContentReferenceKind.LaysTerrainInCode => "lays, in code",
         _ => VerbFor(kind),
     };
 
@@ -65,6 +73,7 @@ public static class ContentLinks
         ContentReferenceKind.BuildsWith => "builds with",
         ContentReferenceKind.GrantsAction => "grants",
         ContentReferenceKind.DerivesAction => "derives its own from",
+        ContentReferenceKind.LaysTerrainInCode => "lays",
         _ => kind.ToString(),
     };
 }

@@ -41,10 +41,10 @@ internal static class ContentTagValidation
         var terrain = context.Terrain;
         for (var terrainTypeId = 1; terrainTypeId <= terrain.Count; terrainTypeId++)
         {
-            if (terrain.TryGet((ushort)terrainTypeId, out var terrainDefinition) && terrainDefinition.Contact is { } contact)
+            if (terrain.TryGet((ushort)terrainTypeId, out var terrainDefinition))
             {
                 var heldBy = $"Terrain '{terrainDefinition.Name}'";
-                ThrowFirst(ProblemsOf(gameplayTags, contact.Tags, contact.Effects, heldBy));
+                ThrowFirst(ProblemsOf(gameplayTags, terrainDefinition, heldBy));
             }
         }
 
@@ -70,6 +70,10 @@ internal static class ContentTagValidation
     /// <summary>Every tag aura or an entry of its effects uses that no module declared or that isn't an Activation tag, as a sentence naming heldBy.</summary>
     public static IReadOnlyList<string> ProblemsOf(GameplayTagRegistry gameplayTags, AuraDefinition aura, string heldBy) =>
         ProblemsOf(gameplayTags, aura.Tags, aura.Effects, heldBy);
+
+    /// <summary>Every tag terrain's contact tags or an entry of its effects uses that no module declared or that isn't an Activation tag, as a sentence naming heldBy.</summary>
+    public static IReadOnlyList<string> ProblemsOf(GameplayTagRegistry gameplayTags, Game.Terrain.TerrainDefinition terrain, string heldBy) =>
+        ProblemsOf(gameplayTags, terrain.ContactTags, terrain.Effects, heldBy);
 
     private static IReadOnlyList<string> ProblemsOf(GameplayTagRegistry gameplayTags, GameplayTagSet tags, IReadOnlyList<Effect> effects, string heldBy)
     {

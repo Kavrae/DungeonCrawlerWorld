@@ -93,7 +93,7 @@ public sealed class ComponentInspectionViewTests
     {
         var session = Bootstrap();
         var components = session.EcsContext.ComponentManager;
-        Assert.IsTrue(session.Catalogs.Terrain.TryGetId(BuiltInTerrain.LavaKey, out var lava));
+        Assert.IsTrue(session.Catalogs.Terrain.TryGetId(BuiltInTerrainIds.Lava, out var lava));
         var owner = session.Internals.Factory.Spawn(SpawnRequest.At(session.Catalogs.Definitions.GetId(Goblin.Id), new Vector3Int(3, 3, (int)MapLayer.Ground)) with { Seed = 1 });
         var corpse = session.EcsContext.EntityManager.CreateEntity();
         components.GetPackedPool<DeadComponent>().Add(corpse, new DeadComponent(ActionSource.FromTerrain(lava), 10, session.EcsContext.ComponentManager.Keys.GetKey(owner)));

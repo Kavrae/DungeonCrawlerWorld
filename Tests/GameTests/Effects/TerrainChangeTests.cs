@@ -21,7 +21,7 @@ public sealed class TerrainChangeTests
 {
     private const int Ground = (int)MapLayer.Ground;
     private static readonly Vector3Int CasterPosition = new(5, 5, Ground);
-    private static readonly IReadOnlyList<Effect> LavaEffects = [new Effect([new TerrainChange(BuiltInTerrain.LavaKey)])];
+    private static readonly IReadOnlyList<Effect> LavaEffects = [new Effect([new TerrainChange(BuiltInTerrainIds.Lava)])];
 
     private sealed record Session(GameBuildPassResult Build, int CasterId)
     {
@@ -32,9 +32,9 @@ public sealed class TerrainChangeTests
         public EffectContext Context() =>
             EffectContext.FromEntity(Build.Context.EffectServices, CasterId, CasterId, TestActivatables.Action(), Build.Context.SimulationClock.CurrentFrame);
 
-        public bool IsLava(Vector3Int tile) => World.Map.GetTerrain(tile.X, tile.Y, TerrainLayer.Ground).TypeId == World.Terrain.GetId(BuiltInTerrain.LavaKey);
+        public bool IsLava(Vector3Int tile) => World.Map.GetTerrain(tile.X, tile.Y, TerrainLayer.Ground).TypeId == World.Terrain.GetId(BuiltInTerrainIds.Lava);
 
-        public void BuildWall(Vector3Int tile) => World.SetStructure(tile, new TerrainCell(World.Terrain.GetId(BuiltInTerrain.StoneWallKey)));
+        public void BuildWall(Vector3Int tile) => World.SetStructure(tile, new TerrainCell(World.Terrain.GetId(BuiltInTerrainIds.StoneWall)));
     }
 
     private static Session BuildSession()
@@ -92,7 +92,7 @@ public sealed class TerrainChangeTests
     {
         var session = BuildSession();
 
-        Assert.AreEqual(EffectOutcome.NoEffect, new TerrainChange(BuiltInTerrain.LavaKey).Apply(session.Context()));
+        Assert.AreEqual(EffectOutcome.NoEffect, new TerrainChange(BuiltInTerrainIds.Lava).Apply(session.Context()));
     }
 
     [TestMethod]

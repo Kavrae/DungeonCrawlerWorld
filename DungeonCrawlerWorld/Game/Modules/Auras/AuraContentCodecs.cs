@@ -8,9 +8,8 @@ namespace Game.Modules.Auras;
 
 /// <summary>Codecs for AuraDefinition (its own table) and AuraSourceGrant, which names its aura by Guid.</summary>
 /// <remarks>
-/// AuraDefinition's is registered by CoreModule: every build reads the Auras table, since terrain and blueprints name
-/// their auras in it and the catalog they resolve through is the build's own, whatever modules it holds.
-/// AuraSourceGrant's is AurasModule's, the module that applies it.
+/// Both are AurasModule's, the module that radiates and applies auras: a build without it can't radiate one, so it
+/// reads no Auras table and registers no aura (GameBuildPass reads the table only when this codec is declared).
 /// </remarks>
 internal static class AuraContentCodecs
 {

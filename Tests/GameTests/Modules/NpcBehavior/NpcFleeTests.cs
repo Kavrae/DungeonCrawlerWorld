@@ -118,7 +118,7 @@ public sealed class NpcFleeTests
         var session = BuildSession(playerPosition: CreaturePosition with { X = CreaturePosition.X + 2 });
         var goblin = Spawn(session, Goblin.Id, CreaturePosition);
         var world = session.Build.World;
-        world.SetStructure(CreaturePosition with { X = CreaturePosition.X + 1 }, new TerrainCell(world.Terrain.GetId(BuiltInTerrain.StoneWallKey)));
+        world.SetStructure(CreaturePosition with { X = CreaturePosition.X + 1 }, new TerrainCell(world.Terrain.GetId(BuiltInTerrainIds.StoneWall)));
         var dummy = Spawn(session, TestDummyBlueprint.Id, CreaturePosition with { Y = CreaturePosition.Y + 2 });
 
         var transform = session.Components.GetDirectPool<TransformComponent>().GetReadonly(goblin);

@@ -200,9 +200,8 @@ public sealed class World(
     /// <inheritdoc cref="IMapQuery"/>
     public bool IsCellBlocked(Vector3Int position) => IsOnMap(position) && IsCellBlockedOnMap(position);
 
-    /// <summary>Changes whenever BlocksSight may answer differently somewhere: a structure written, a neighborhood loaded or unloaded, or a terrain definition replaced.</summary>
-    /// <remarks>Both counts only go up, so their sum changes with either.</remarks>
-    public int SightVersion => unchecked(Map.StructureVersion + Terrain.Version);
+    /// <summary>Changes whenever BlocksSight may answer differently somewhere: a structure written, or a neighborhood loaded or unloaded.</summary>
+    public int SightVersion => Map.StructureVersion;
 
     int ISightBlockers.Version => SightVersion;
 

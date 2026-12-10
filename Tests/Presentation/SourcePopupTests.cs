@@ -52,7 +52,7 @@ public sealed class SourcePopupTests
     public void ATerrainSource_HasOnlyTheTerrainsRow()
     {
         var terrain = new TerrainRegistry();
-        var holyGroundId = terrain.Register(new TerrainDefinition("test:holy", "Holy Ground", "", ".", default));
+        var holyGroundId = terrain.Register(TestTerrain.Define("test:holy", "Holy Ground", "", ".", default));
 
         var (_, rows) = ModifierDisplayFormatting.SourcePopupShowingSeconds(TestActionSources.Naming(terrain), ActionSource.FromTerrain(holyGroundId), PlayerEntityId, "50% Damage Resistance", remainingSeconds: null);
 

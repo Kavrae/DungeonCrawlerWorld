@@ -49,21 +49,33 @@ public sealed class ContentFieldValues
     /// <param name="tagNames">For Tag and TagSet: the tags the field's domain accepts.</param>
     public static ContentFieldValues For(ContentField field, ContentFieldKind kind, IReadOnlyList<string>? textChoices, IReadOnlyList<ContentReferenceChoice> references, IReadOnlyList<string> tagNames) => kind switch
     {
-        ContentFieldKind.Text when textChoices is not null => new(field, FieldValueKind.SearchableChoice, textChoices, []),
+        ContentFieldKind.Text when textChoices is not null => new(field, FieldValueKind.SearchableChoice, Alphabetical(textChoices), []),
         ContentFieldKind.Text when field.IsMultiline && field.Kind == ContentFieldKind.Text => new(field, FieldValueKind.MultilineText, [], []),
         ContentFieldKind.Markup when field.IsMultiline => new(field, FieldValueKind.MultilineText, [], []),
         ContentFieldKind.Text or ContentFieldKind.Markup => new(field, FieldValueKind.Text, [], []),
         ContentFieldKind.Integer => new(field, FieldValueKind.Integer, [], []),
         ContentFieldKind.Number => new(field, FieldValueKind.Number, [], []),
         ContentFieldKind.Boolean => new(field, FieldValueKind.Boolean, [], []),
-        ContentFieldKind.Enum when field.ValueType is { IsEnum: true } flagsType && IsFlagsEnum(flagsType) => new(field, FieldValueKind.MultiChoice, FlagNames(flagsType), []),
-        ContentFieldKind.Enum => new(field, FieldValueKind.Choice, field.ValueType is { IsEnum: true } enumType ? Enum.GetNames(enumType) : [], []),
+        ContentFieldKind.Enum when field.ValueType is { IsEnum: true } flagsType && IsFlagsEnum(flagsType) => new(field, FieldValueKind.MultiChoice, Alphabetical(FlagNames(flagsType)), []),
+        ContentFieldKind.Enum => new(field, FieldValueKind.Choice, field.ValueType is { IsEnum: true } enumType ? Alphabetical(Enum.GetNames(enumType)) : [], []),
         ContentFieldKind.Color => new(field, FieldValueKind.Color, [], []),
-        ContentFieldKind.Reference => new(field, FieldValueKind.SearchableChoice, [.. references.Select(reference => reference.Label)], references),
-        ContentFieldKind.Tag => new(field, FieldValueKind.SearchableChoice, tagNames, []),
-        ContentFieldKind.TagSet => new(field, FieldValueKind.MultiChoice, tagNames, []),
+        ContentFieldKind.Reference => AlphabeticalReferences(field, references),
+        ContentFieldKind.Tag => new(field, FieldValueKind.SearchableChoice, Alphabetical(tagNames), []),
+        ContentFieldKind.TagSet => new(field, FieldValueKind.MultiChoice, Alphabetical(tagNames), []),
         _ => new(field, FieldValueKind.ReadOnlyText, [], []),
     };
+
+    /// <summary>Choices as every Workshop dropdown lists them: alphabetically, case ignored.</summary>
+    public static IReadOnlyList<string> Alphabetical(IEnumerable<string> labels) => [.. labels.Order(ChoiceOrder)];
+
+    /// <summary>The order every Workshop dropdown lists its choices in.</summary>
+    public static readonly StringComparer ChoiceOrder = StringComparer.OrdinalIgnoreCase;
+
+    private static ContentFieldValues AlphabeticalReferences(ContentField field, IReadOnlyList<ContentReferenceChoice> references)
+    {
+        IReadOnlyList<ContentReferenceChoice> ordered = [.. references.OrderBy(static reference => reference.Label, ChoiceOrder)];
+        return new(field, FieldValueKind.SearchableChoice, [.. ordered.Select(static reference => reference.Label)], ordered);
+    }
 
     /// <summary>The row's description for this field at depth, labelled label -- less a trailing "(hint)", which goes to the tooltip -- set or not.</summary>
     public FieldEditorDescription Describe(string label, int depth, bool isSet, IReadOnlyList<string>? choicesOverride = null)
@@ -183,6 +195,13 @@ public sealed class ContentFieldValues
         },
     };
 
+    /// <summary>Whether value empties an optional text field (one with no default, ContentField.OptionalText), which is then left out rather than written as "": the codec reads an absent field as none, and "" as a value.</summary>
+    public bool ClearsOptionalText(FieldValue value) =>
+        _field.Kind == ContentFieldKind.Text && !_field.IsRequired && _field.Default is null
+        && Kind is FieldValueKind.Text or FieldValueKind.MultilineText or FieldValueKind.SearchableChoice
+        && (Kind != FieldValueKind.SearchableChoice || value.ChoiceIndex < 0)
+        && string.IsNullOrEmpty(value.Text);
+
     /// <summary>The JSON a committed row value is written as; null when it names nothing that can be written (a missing record still chosen).</summary>
     public JsonNode? JsonOf(FieldValue value) => IsFlags ? FlagsJsonOf(value) : Kind switch
     {
@@ -200,7 +219,8 @@ public sealed class ContentFieldValues
     /// <summary>The chosen flags' names in value order, joined as Enum.ToString joins them; the zero member's name, or nothing, when none is chosen.</summary>
     private JsonNode? FlagsJsonOf(FieldValue value)
     {
-        var chosen = (value.ChoiceIndices ?? []).Order().Select(index => _choiceLabels[index]).ToList();
+        var flagsType = _field.ValueType!;
+        var chosen = (value.ChoiceIndices ?? []).Select(index => _choiceLabels[index]).OrderBy(name => Convert.ToUInt64(Enum.Parse(flagsType, name), System.Globalization.CultureInfo.InvariantCulture)).ToList();
         if (chosen.Count > 0)
         {
             return JsonValue.Create(string.Join(", ", chosen));

@@ -16,8 +16,8 @@ public sealed class WorldTests
     private static (Game.World.World World, ushort WallId, ushort OpenArchId) CreateWorldWithStructures()
     {
         var world = CreateWorld();
-        var wallId = world.Terrain.Register(new TerrainDefinition("test:wall", "Wall", "", "#", Color.Gray, BlocksMovement: true));
-        var archId = world.Terrain.Register(new TerrainDefinition("test:arch", "Arch", "", "n", Color.Gray));
+        var wallId = world.Terrain.Register(TestTerrain.Define("test:wall", "Wall", "", "#", Color.Gray, BlocksMovement: true));
+        var archId = world.Terrain.Register(TestTerrain.Define("test:arch", "Arch", "", "n", Color.Gray));
         return (world, wallId, archId);
     }
 

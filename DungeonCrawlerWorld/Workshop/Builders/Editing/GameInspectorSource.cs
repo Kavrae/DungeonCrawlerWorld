@@ -13,7 +13,7 @@ using Workshop.Editing;
 namespace Builders.Editing;
 
 /// <summary>
-/// What the game adds to the Workshop's generated inspectors: records to pick by name, sprite names and terrain keys to
+/// What the game adds to the Workshop's generated inspectors: records to pick by name, sprite names to
 /// pick from, the tags an activator implies under the declared ones, and an icon drawn among the rows over a definition's
 /// appearance (sprite, glyph and colour).
 /// </summary>
@@ -23,7 +23,6 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
     private const string GlyphKey = ActivatableContent.GlyphKey;
     private const string GlyphColorKey = ActivatableContent.GlyphColorKey;
     private const string TagsKey = ActivatableContent.TagsKey;
-    private const string TerrainKey = TerrainChangeContent.TerrainKey;
     private const string ActivatorKey = ActivatableContent.ActivatorKey;
     private const string ActivationEffectsKey = ActivatableContent.ActivationEffectsKey;
     private const string ScrollSpellKey = ActivatableContent.ScrollSpellKey;
@@ -32,8 +31,9 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
 
     private static readonly HashSet<string> ActivatableTypeNames = new(StringComparer.Ordinal) { nameof(ActionDefinition), nameof(Game.Modules.Inventory.ItemDefinition) };
 
+    private static readonly HashSet<string> AppearanceTypeNames = new(StringComparer.Ordinal) { nameof(ActionDefinition), nameof(Game.Modules.Inventory.ItemDefinition), nameof(Game.Terrain.TerrainDefinition) };
+
     private IReadOnlyList<string>? _spriteNames;
-    private IReadOnlyList<string>? _terrainKeys;
 
     /// <summary>"New..." on a reference to a held table that makes new records, refused while it is at its limit; a scroll's spell starts as a spell.</summary>
     public ContentInspectorNewOffer? NewRecordOffer(ContentSchema schema, ContentField field) =>
@@ -69,32 +69,12 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
 
     public IReadOnlyList<string>? TextChoices(ContentSchema schema, ContentField field)
     {
-        if (field.Key == SpriteNameKey && ActivatableTypeNames.Contains(schema.TypeName))
+        if (field.Key == SpriteNameKey && AppearanceTypeNames.Contains(schema.TypeName))
         {
             return _spriteNames ??= sprites.Names;
         }
 
-        if (field.Key == TerrainKey && schema.TypeName == nameof(TerrainChange))
-        {
-            return _terrainKeys ??= TerrainKeys();
-        }
-
         return null;
-    }
-
-    private IReadOnlyList<string> TerrainKeys()
-    {
-        var terrain = workspace.Session.Catalogs.Terrain;
-        var keys = new List<string>();
-        for (var typeId = 1; typeId <= terrain.Count; typeId++)
-        {
-            if (terrain.TryGet((ushort)typeId, out var definition))
-            {
-                keys.Add(definition.Key);
-            }
-        }
-
-        return [.. keys.Order(StringComparer.Ordinal)];
     }
 
     /// <summary>
@@ -200,7 +180,7 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
             : null;
 
     public ContentInspectorDecoration? DecorationFor(ContentSchema schema) =>
-        ActivatableTypeNames.Contains(schema.TypeName)
+        AppearanceTypeNames.Contains(schema.TypeName)
             ? new ContentInspectorDecoration("Appearance", SpriteNameKey, IconSize, FillAppearancePreview)
             : null;
 

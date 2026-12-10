@@ -44,26 +44,34 @@ public static class TerrainAuraSources
                     }
 
                     var typeId = map.GetTerrainAt(position).TypeId;
-                    if (typeId < aurasByTypeId.Length && aurasByTypeId[typeId] is { } aura)
+                    if (typeId < aurasByTypeId.Length && aurasByTypeId[typeId] is { } typeAuras)
                     {
-                        visit(position, aura);
+                        foreach (var aura in typeAuras)
+                        {
+                            visit(position, aura);
+                        }
                     }
                 }
             }
         }
     }
 
-    /// <summary>The aura typeId radiates, if any.</summary>
-    public static bool TryGetAura(TerrainRegistry registry, AuraCatalog auras, ushort typeId, out AuraSourceComponent aura)
+    /// <summary>The auras typeId radiates, one source per AuraSourceGrant in its effects, in list order; empty for None, an unknown id, or terrain that radiates nothing.</summary>
+    public static AuraSourceComponent[] AurasOf(TerrainRegistry registry, AuraCatalog auras, ushort typeId)
     {
-        if (registry.TryGet(typeId, out var definition) && definition.Aura is { } found)
+        if (!registry.TryGet(typeId, out var definition) || definition.Auras.Count == 0)
         {
-            aura = new AuraSourceComponent(auras.GetId(found.AuraId), found.Power, found.Size);
-            return true;
+            return [];
         }
 
-        aura = default;
-        return false;
+        var sources = new AuraSourceComponent[definition.Auras.Count];
+        for (var index = 0; index < sources.Length; index++)
+        {
+            var grant = definition.Auras[index];
+            sources[index] = new AuraSourceComponent(auras.GetId(grant.Aura.Id), grant.Power, grant.Size);
+        }
+
+        return sources;
     }
 
     /// <summary>Every aura-radiating terrain cell of neighborhoodLayout, one list per row top to bottom -- in each row every MapLayer that has a floor, lowest first, then by column: the order ForEach visits the same cells in once the layout is loaded.</summary>
@@ -85,9 +93,12 @@ public static class TerrainAuraSources
                 for (var column = neighborhoodLayout.MinX; column < neighborhoodLayout.MaxX; column++)
                 {
                     var terrainTypeId = neighborhoodLayout.GetTerrain(column, row, terrainLayer).TypeId;
-                    if (terrainTypeId < aurasByTypeId.Length && aurasByTypeId[terrainTypeId] is { } aura)
+                    if (terrainTypeId < aurasByTypeId.Length && aurasByTypeId[terrainTypeId] is { } typeAuras)
                     {
-                        rowAuraCells.Add(new TerrainAuraCell(new Vector3Int(column, row, mapLayer), aura));
+                        foreach (var aura in typeAuras)
+                        {
+                            rowAuraCells.Add(new TerrainAuraCell(new Vector3Int(column, row, mapLayer), aura));
+                        }
                     }
                 }
             }
@@ -98,16 +109,17 @@ public static class TerrainAuraSources
         return auraCellsByRow;
     }
 
-    /// <summary>Each registered id's aura, indexed by id, or null when no terrain has one -- resolved once per scan so the per-cell check is an array read.</summary>
-    private static AuraSourceComponent?[]? AurasByTypeId(TerrainRegistry registry, AuraCatalog auras)
+    /// <summary>Each registered id's auras, indexed by id (null for one that radiates none), or null when no terrain has any -- resolved once per scan so the per-cell check is an array read.</summary>
+    public static AuraSourceComponent[]?[]? AurasByTypeId(TerrainRegistry registry, AuraCatalog auras)
     {
-        var aurasByTypeId = new AuraSourceComponent?[registry.Count + 1];
+        var aurasByTypeId = new AuraSourceComponent[]?[registry.Count + 1];
         var any = false;
         for (var typeId = 1; typeId < aurasByTypeId.Length; typeId++)
         {
-            if (TryGetAura(registry, auras, (ushort)typeId, out var aura))
+            var typeAuras = AurasOf(registry, auras, (ushort)typeId);
+            if (typeAuras.Length > 0)
             {
-                aurasByTypeId[typeId] = aura;
+                aurasByTypeId[typeId] = typeAuras;
                 any = true;
             }
         }

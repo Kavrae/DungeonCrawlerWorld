@@ -1,4 +1,5 @@
 using Builders.Editing;
+using Engine.Content;
 using Engine.Settings;
 using Game.Bootstrap;
 using Game.Content;
@@ -26,11 +27,11 @@ internal sealed class WorkshopContentBuilds(string modsDirectory, string masterD
         return ContentSession.Build(validatedMods, content, settingsSources, failureLog);
     }
 
-    /// <summary>A session over map with the mods the latest build validated -- what the Map tab builds each preview on.</summary>
-    public GameSession BuildPreview(Map map)
+    /// <summary>A session over map with the mods the latest build validated and heldEdits (the workspace's unpublished edits) on top -- what the Map tab builds each preview on.</summary>
+    public GameSession BuildPreview(Map map, ContentLayer? heldEdits)
     {
         var validatedMods = _validatedMods ?? throw new InvalidOperationException("A preview is built only once the session has been.");
-        return ContentSession.BuildPreview(validatedMods, GameContent.MasterOnly(masterDirectory), map, settingsSources);
+        return ContentSession.BuildPreview(validatedMods, GameContent.MasterOnly(masterDirectory), map, settingsSources, heldEdits);
     }
 
     /// <summary>How the workspace saves into master and Drafts, tries a publish and rebuilds.</summary>

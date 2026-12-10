@@ -86,7 +86,7 @@ public sealed class ItemPileKeepingTests
         InventoryActions.AddItem(harness.Components, pile, Guid.NewGuid(), quantity: 1);
         harness.Unload();
 
-        harness.Build.World.SetStructure(PileTile, new TerrainCell(harness.Build.World.Terrain.GetId(BuiltInTerrain.StoneWallKey)));
+        harness.Build.World.SetStructure(PileTile, new TerrainCell(harness.Build.World.Terrain.GetId(BuiltInTerrainIds.StoneWall)));
         harness.Load();
 
         var position = harness.Components.GetDirectPool<TransformComponent>().GetReadonly(harness.Piles.Single()).Position;

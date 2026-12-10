@@ -184,12 +184,12 @@ public static class AreaContentValidation
 
             if (cell.Terrain is { } terrainKey && !terrain.TryGetId(terrainKey, out _))
             {
-                report.Add($"{cellPath}/ter", $"Symbol '{cell.Symbol}' names terrain '{terrainKey}', which isn't registered.");
+                report.Add($"{cellPath}/ter", $"Symbol '{cell.Symbol}' names terrain {terrainKey}, which no content layer's Terrain table holds.");
             }
 
             if (cell.Structure is { } structureKey && !terrain.TryGetId(structureKey, out _))
             {
-                report.Add($"{cellPath}/st", $"Symbol '{cell.Symbol}' names wall '{structureKey}', which isn't registered.");
+                report.Add($"{cellPath}/st", $"Symbol '{cell.Symbol}' names wall {structureKey}, which no content layer's Terrain table holds.");
             }
 
             if (cell.Structure is not null && cell.ClearsStructure)

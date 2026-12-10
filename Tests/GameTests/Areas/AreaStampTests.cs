@@ -63,10 +63,10 @@ public sealed class AreaStampTests
     {
         var pass = Build(new MapBounds(0, 0, 40, 30, 3));
         var terrain = pass.Context.Terrain;
-        var stoneFloor = terrain.GetId(BuiltInTerrain.StoneFloorKey);
-        var stoneWall = terrain.GetId(BuiltInTerrain.StoneWallKey);
-        var dirt = terrain.GetId(BuiltInTerrain.DirtKey);
-        var lava = terrain.GetId(BuiltInTerrain.LavaKey);
+        var stoneFloor = terrain.GetId(BuiltInTerrainIds.StoneFloor);
+        var stoneWall = terrain.GetId(BuiltInTerrainIds.StoneWall);
+        var dirt = terrain.GetId(BuiltInTerrainIds.Dirt);
+        var lava = terrain.GetId(BuiltInTerrainIds.Lava);
         var layout = pass.World.Map.CreateLayout(0, 0, layoutSeed: 5);
         for (var y = 0; y < 30; y++)
         {
@@ -77,7 +77,7 @@ public sealed class AreaStampTests
             }
         }
 
-        var area = TestArea(["#. ", "~~ "], [new AreaCell('#', BuiltInTerrain.StoneFloorKey, BuiltInTerrain.StoneWallKey), new AreaCell('.', BuiltInTerrain.StoneFloorKey, ClearsStructure: true), new AreaCell('~', BuiltInTerrain.LavaKey)], width: 3, height: 2);
+        var area = TestArea(["#. ", "~~ "], [new AreaCell('#', BuiltInTerrainIds.StoneFloor, BuiltInTerrainIds.StoneWall), new AreaCell('.', BuiltInTerrainIds.StoneFloor, ClearsStructure: true), new AreaCell('~', BuiltInTerrainIds.Lava)], width: 3, height: 2);
         var result = new AreaStampResult();
         new AreaStamp(pass.Context.Areas, terrain, pass.Context.Definitions).Apply(layout, new AreaInstance(new AreaInstanceKey(TestPlacementId), area, Seed: 1, OriginX: 10, OriginY: 20), result);
         pass.World.Map.LoadNeighborhood(layout);

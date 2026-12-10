@@ -98,7 +98,18 @@ public sealed class AuraCrossTableTests
     }
 
     [TestMethod]
-    public void DisablingLavasAura_ListsLavaTerrainAsCode_RefusingCascadeAndDelete_ButTakesAReplacement()
+    public void RingOfLavasUses_ListLavaOnce_FromItsOwnField()
+    {
+        var (editing, _, actions, _) = Open();
+        var ringOfLava = Named(actions, "Ring of Lava");
+
+        var lavaUses = editing.Workspace.UsesOf(actions, ringOfLava.Id).Where(use => use.Name == "Lava").ToList();
+
+        Assert.HasCount(1, lavaUses, string.Join(", ", lavaUses.Select(use => $"{use.Name} {use.Kind} {use.Relationship}")));
+    }
+
+    [TestMethod]
+    public void DisablingLavasAura_ListsLavaAsATerrainRecord_RefusingCascadeWhileNoTabEditsTerrain_AndDelete_ButTakesAReplacement()
     {
         var (editing, auras, _, _) = Open();
         var lava = Named(auras, "Lava");
@@ -106,7 +117,7 @@ public sealed class AuraCrossTableTests
 
         var plan = editing.Workspace.PlanDisable(auras, lava.Id);
 
-        Assert.IsTrue(plan.NotEditable.Any(dependent => dependent.Name == "Lava" && dependent.Table is null), string.Join(", ", plan.NotEditable.Select(dependent => $"{dependent.Kind} {dependent.Name}")));
+        Assert.IsTrue(plan.NotEditable.Any(dependent => dependent is { Name: "Lava", Kind: "Terrain", Relationship: "radiates it", Table: null } && dependent.Id == Game.Terrain.BuiltInTerrainIds.Lava), string.Join(", ", plan.NotEditable.Select(dependent => $"{dependent.Kind} {dependent.Name} {dependent.Relationship}")));
         StringAssert.Contains(plan.CascadeRefusal, "can't be disabled here");
         Assert.IsNotNull(editing.Workspace.DeleteRefusal(auras, lava.Id));
         StringAssert.StartsWith(editing.DisableWithCascade(auras, lava.Id), "Not disabled");

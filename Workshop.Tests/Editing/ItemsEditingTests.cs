@@ -404,7 +404,9 @@ public sealed class ItemsEditingTests
         Assert.IsTrue(SchemaOf(typeof(Game.Modules.Actions.ActionTiming)).TryGetField("c", out var category));
 
         Assert.AreEqual(-1, ContentFieldValues.For(statusEffect, statusEffect.Kind, null, [], []).ValueOf(null).ChoiceIndex);
-        Assert.AreEqual(0, ContentFieldValues.For(category, category.Kind, null, [], []).ValueOf(null).ChoiceIndex);
+        var categoryValues = ContentFieldValues.For(category, category.Kind, null, [], []);
+        Assert.AreEqual(categoryValues.ChoiceLabels.ToList().IndexOf(category.Default!.ToString()!), categoryValues.ValueOf(null).ChoiceIndex);
+        CollectionAssert.AreEqual(categoryValues.ChoiceLabels.Order(StringComparer.OrdinalIgnoreCase).ToList(), categoryValues.ChoiceLabels.ToList(), "Listed alphabetically.");
     }
 
     [TestMethod]

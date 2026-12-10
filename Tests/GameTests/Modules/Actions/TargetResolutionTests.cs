@@ -194,7 +194,7 @@ public sealed class TargetResolutionTests
         Assert.IsTrue(session.Resolution.IsAimable(session.CasterId, sighted.Targeting, TargetPosition));
 
         var world = session.Build.World;
-        world.SetStructure(new Vector3Int(CasterPosition.X + 2, 5, Ground), new Game.Terrain.TerrainCell(world.Terrain.GetId(Game.Terrain.BuiltInTerrain.StoneWallKey)));
+        world.SetStructure(new Vector3Int(CasterPosition.X + 2, 5, Ground), new Game.Terrain.TerrainCell(world.Terrain.GetId(Game.Terrain.BuiltInTerrainIds.StoneWall)));
         var (tiles, _) = session.Resolve(sighted, selection);
 
         Assert.IsEmpty(tiles);
@@ -209,7 +209,7 @@ public sealed class TargetResolutionTests
         var wallTile = new Vector3Int(CasterPosition.X + 2, 5, Ground);
         var behindWall = new Vector3Int(CasterPosition.X + 3, 5, Ground);
         var world = session.Build.World;
-        world.SetStructure(wallTile, new Game.Terrain.TerrainCell(world.Terrain.GetId(Game.Terrain.BuiltInTerrain.StoneWallKey)));
+        world.SetStructure(wallTile, new Game.Terrain.TerrainCell(world.Terrain.GetId(Game.Terrain.BuiltInTerrainIds.StoneWall)));
         var selection = session.Resolution.Select(session.CasterId, SingleTargetRangeEight, TargetingMode.Ground, wallTile, Now);
 
         var (tiles, _) = session.Resolve(SingleTargetRangeEight, selection);
@@ -261,7 +261,7 @@ public sealed class TargetResolutionTests
         var bolt = Immediate(new TargetingSpec(TargetShape.None, MaximumRange: 8, Path: TargetPath.Projectile, ProjectileHitCount: 1, AimLineOfSight: LineOfSightRule.Required));
         session.Spawn(Goblin.Id, TargetPosition);
         var world = session.Build.World;
-        world.SetStructure(new Vector3Int(CasterPosition.X + 2, 5, Ground), new Game.Terrain.TerrainCell(world.Terrain.GetId(Game.Terrain.BuiltInTerrain.StoneWallKey)));
+        world.SetStructure(new Vector3Int(CasterPosition.X + 2, 5, Ground), new Game.Terrain.TerrainCell(world.Terrain.GetId(Game.Terrain.BuiltInTerrainIds.StoneWall)));
         var selection = session.Resolution.Select(session.CasterId, bolt, TargetingMode.Ground, TargetPosition, Now);
 
         var (_, resolved) = session.Resolve(bolt, selection);

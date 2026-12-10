@@ -49,13 +49,13 @@ public sealed class MapTabTests
                 {
                     foreach (var terrainLayer in Enum.GetValues<TerrainLayer>())
                     {
-                        Assert.AreEqual(KeyOf(Catalogs.Terrain, expectedMap.GetTerrain(x, y, terrainLayer).TypeId), KeyOf(previewTerrain, world.Map.GetTerrain(x + AreaPreviewBuild.Margin, y + AreaPreviewBuild.Margin, terrainLayer).TypeId), $"{area.Name} floor at ({x}, {y}) on {terrainLayer}.");
+                        Assert.AreEqual(TerrainIdOf(Catalogs.Terrain, expectedMap.GetTerrain(x, y, terrainLayer).TypeId), TerrainIdOf(previewTerrain, world.Map.GetTerrain(x + AreaPreviewBuild.Margin, y + AreaPreviewBuild.Margin, terrainLayer).TypeId), $"{area.Name} floor at ({x}, {y}) on {terrainLayer}.");
                     }
 
                     foreach (var layer in Enum.GetValues<MapLayer>())
                     {
                         var position = new Vector3Int(x, y, (int)layer);
-                        Assert.AreEqual(KeyOf(Catalogs.Terrain, expectedMap.GetStructure(position).TypeId), KeyOf(previewTerrain, world.GetStructureAt(position + new Vector3Int(AreaPreviewBuild.Margin, AreaPreviewBuild.Margin, 0)).TypeId), $"{area.Name} wall at ({x}, {y}) on {layer}.");
+                        Assert.AreEqual(TerrainIdOf(Catalogs.Terrain, expectedMap.GetStructure(position).TypeId), TerrainIdOf(previewTerrain, world.GetStructureAt(position + new Vector3Int(AreaPreviewBuild.Margin, AreaPreviewBuild.Margin, 0)).TypeId), $"{area.Name} wall at ({x}, {y}) on {layer}.");
                     }
                 }
             }
@@ -127,7 +127,7 @@ public sealed class MapTabTests
         StringAssert.Contains(AreaCellReadout.Describe(preview, 13 + AreaPreviewBuild.Margin, 5 + AreaPreviewBuild.Margin, MapLayer.Ground)[3], "goblin-foreman");
     }
 
-    private static string HolyGroundName => Catalogs.Terrain.TryGet(Catalogs.Terrain.GetId(BuiltInTerrain.HolyGroundKey), out var holyGround) ? holyGround.Name : string.Empty;
+    private static string HolyGroundName => Catalogs.Terrain.TryGet(Catalogs.Terrain.GetId(BuiltInTerrainIds.HolyGround), out var holyGround) ? holyGround.Name : string.Empty;
 
     [TestMethod]
     public void TheNeighborhoodPreview_IsTheGamesOwnPlanForTheRecordTheSeedGives_WithTheStartingAreaStamped()
@@ -141,7 +141,7 @@ public sealed class MapTabTests
         Assert.AreEqual(StartingArea.Id, preview.Stamp.Instances.Single().Definition.Id);
 
         var world = preview.Session.World;
-        var holyGround = preview.Session.Catalogs.Terrain.GetId(BuiltInTerrain.HolyGroundKey);
+        var holyGround = preview.Session.Catalogs.Terrain.GetId(BuiltInTerrainIds.HolyGround);
         Assert.AreEqual(holyGround, world.GetTerrainAt(new Vector3Int(14, 13, (int)MapLayer.Ground)).TypeId);
         Assert.IsGreaterThan(1000, preview.Session.EcsContext.EntityManager.LivingEntityCount, "The rest of the neighborhood is populated.");
         StringAssert.Contains(AreaCellReadout.Describe(preview, 14, 13, MapLayer.Ground)[0], "Starting area (14, 13)");
@@ -151,7 +151,7 @@ public sealed class MapTabTests
     [TestMethod]
     public void ANeighborhoodBuild_RunsOnAWorker_OnceForEachKey_AndIsKeptWhenHandedBack()
     {
-        var cache = new AreaPreviewCache(map => ContentSession.BuildPreview(Mods.Value, WorkshopTestContent.Master, map, []));
+        var cache = new AreaPreviewCache((map, heldEdits) => ContentSession.BuildPreview(Mods.Value, WorkshopTestContent.Master, map, [], heldEdits), new Builders.Editing.ContentWorkspace(Session.Value));
         var key = new NeighborhoodPreviewKey(7, 1, 0);
 
         var first = cache.BuildNeighborhoodAsync(key);
@@ -166,5 +166,29 @@ public sealed class MapTabTests
         Assert.IsEmpty(build.Stamp.Instances, "Neighborhood (1, 0) has no fixed placement.");
     }
 
-    private static string KeyOf(TerrainRegistry terrain, ushort typeId) => terrain.TryGet(typeId, out var definition) ? definition.Key : "none";
+    [TestMethod]
+    public void AnAreaPreview_ShowsAHeldTerrainEdit_BeforeAnythingIsSaved_AndBuildsAgainWhenItChanges()
+    {
+        var workspace = new Builders.Editing.ContentWorkspace(Session.Value);
+        var terrain = new Builders.Editing.ContentEditingTable<TerrainDefinition>(workspace, Game.Content.GameContent.TerrainTable, Builders.Terrain.TerrainTab.TabTitle, Session.Value.Content.Terrain.Select(static located => located.Value), definition => definition.Name, _ => null, definition => workspace.Checks.ProblemsOf(definition), Builders.Terrain.TerrainAppearance.Of, Builders.Terrain.TerrainAppearance.Fields, Builders.Terrain.TerrainTab.PlaceholderJsonOf);
+        terrain.EvaluateAll();
+        var cache = new AreaPreviewCache((map, heldEdits) => ContentSession.BuildPreview(Mods.Value, WorkshopTestContent.Master, map, [], heldEdits), workspace);
+        var before = cache.Get(StartingArea, seed: 0);
+        Assert.IsTrue(before.Session.Catalogs.Terrain.TryGet(BuiltInTerrainIds.Grass, out var masterGrass));
+        Assert.AreNotEqual(Microsoft.Xna.Framework.Color.Red, masterGrass.GlyphColor, "Precondition: master's Grass isn't red.");
+        var grass = terrain.Documents.Single(document => document.Id == BuiltInTerrainIds.Grass);
+        var schema = workspace.Types.GetValueCodec(typeof(TerrainDefinition)).Schema;
+
+        terrain.Apply(grass, new Workshop.Editing.ContentInspectorEdit("Change colour", record => record.SetField(Workshop.Editing.ContentPath.Root, schema, TerrainContentCodecs.GlyphColorKey, System.Text.Json.Nodes.JsonValue.Create(Microsoft.Xna.Framework.Color.Red.PackedValue)), TerrainContentCodecs.GlyphColorKey, ChangesShape: false));
+        var generation = cache.Generation;
+        var after = cache.Get(StartingArea, seed: 0);
+
+        Assert.AreNotSame(before, after);
+        Assert.AreEqual(generation + 1, cache.Generation);
+        Assert.IsTrue(after.Session.Catalogs.Terrain.TryGet(BuiltInTerrainIds.Grass, out var editedGrass));
+        Assert.AreEqual(Microsoft.Xna.Framework.Color.Red, editedGrass.GlyphColor);
+        Assert.AreSame(after, cache.Get(StartingArea, seed: 0), "Nothing changed since: the build is kept.");
+    }
+
+    private static Guid TerrainIdOf(TerrainRegistry terrain, ushort typeId) => terrain.TryGet(typeId, out var definition) ? definition.Id : Guid.Empty;
 }

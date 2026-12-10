@@ -1303,6 +1303,10 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     /// <summary>DrawCaretIfFocused's last offset, keyed on what it was computed from; a layout stands for its text and font.</summary>
     private readonly KeyedCache<(TextLayout TextLayout, bool Multiline, int VisibleStartIndex, int CaretIndex, float MultilineRightEdge), Vector2> _caretOffset = new();
 
+    /// <summary>The window height that shows a multiline box's lines as laid out at its width now, never fewer than MinimumVisibleLines nor more than maximumLines -- what an owner that sizes the box gives it.</summary>
+    public float HeightForLines(int maximumLines) =>
+        ContentFont.LineHeight * System.Math.Clamp(TextLayout.LineCount, MinimumVisibleLines, System.Math.Max(MinimumVisibleLines, maximumLines)) + LinePadding * 2 + BorderInsetDoubled.Y + HeaderInsetHeight;
+
     /// <summary>
     /// Grows/shrinks a multiline box's own window height, one line at a time, to exactly fit
     /// its lines -- never below MinimumVisibleLines, capped by the window's own

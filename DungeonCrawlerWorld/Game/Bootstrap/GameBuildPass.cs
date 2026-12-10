@@ -148,8 +148,12 @@ public static class GameBuildPass
             context.ContentCatalogLoader.LoadCoreActions();
         }
 
-        AuraContentRegistration.RegisterAll(context);
-        AuraContentValidation.EnsureValid(context);
+        if (context.ContentTypes.TryGetValueCodec(typeof(AuraDefinition), out _))
+        {
+            AuraContentRegistration.RegisterAll(context);
+            AuraContentValidation.EnsureValid(context);
+        }
+
         ContentTagValidation.EnsureDeclared(context);
         ContentMarkupValidation.EnsureValid(context);
         ToggleContentValidation.EnsureValid(context);
@@ -159,6 +163,7 @@ public static class GameBuildPass
         ScrollContentValidation.EnsureValid(context);
         Dodges.EnsureValid(context);
         TerrainReferenceValidation.EnsureRegistered(context);
+        TerrainContentValidation.EnsureValid(context);
         ImmunityContentValidation.EnsureValid(context);
         StatusEffectContentValidation.EnsureValid(context);
         AreaContentValidation.EnsureValid(context);

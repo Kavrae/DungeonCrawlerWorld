@@ -66,9 +66,9 @@ public sealed class EffectFormattingTests
 
         for (var terrainTypeId = 1; terrainTypeId <= Context.Terrain.Count; terrainTypeId++)
         {
-            if (Context.Terrain.TryGet((ushort)terrainTypeId, out var terrain) && terrain.Contact is { } contact)
+            if (Context.Terrain.TryGet((ushort)terrainTypeId, out var terrain))
             {
-                EffectEntries.ForEach(contact.Effects, entry => entries.Add((entry, $"Terrain '{terrain.Name}'")));
+                EffectEntries.ForEach(terrain.Effects, entry => entries.Add((entry, $"Terrain '{terrain.Name}'")));
             }
         }
 
@@ -180,7 +180,8 @@ public sealed class EffectFormattingTests
 
         Assert.AreEqual("Ground becomes Lava", SimpleText(ringOfLava));
         Assert.AreEqual(Keyword(GameTextColorNames.Fire), StyleOf(Simple(ringOfLava), "Lava"));
-        Assert.AreEqual("Ground becomes core:unknown", EffectFormatting.FormatEntry(new TerrainChange("core:unknown"), new EffectTextContext(EffectTextNames.None, DetailsMode.Simple)).Text);
+        var unknown = new Guid("5d1a7c3e-92b4-4e08-a6f1-3c8e0d2b9f47");
+        Assert.AreEqual($"Ground becomes {unknown}", EffectFormatting.FormatEntry(new TerrainChange(unknown), new EffectTextContext(EffectTextNames.None, DetailsMode.Simple)).Text);
     }
 
     [TestMethod]
@@ -253,7 +254,7 @@ public sealed class EffectFormattingTests
         var fireball = Action("Fireball");
         Assert.AreEqual(Keyword(GameTextColorNames.Fire), StyleOf(Simple(new SpellGrant(fireball)), fireball.Name));
         Assert.IsTrue(StyleOf(Simple(new SpellGrant(Action("Heal"))), "Heal").Color.IsNone);
-        Assert.AreEqual(GameTextColorNames.Fire, Names.TerrainColorOf(Game.Terrain.BuiltInTerrain.LavaKey));
+        Assert.AreEqual(GameTextColorNames.Fire, Names.TerrainColorOf(Game.Terrain.BuiltInTerrainIds.Lava));
         Assert.AreEqual(Keyword(GameTextColorNames.Lightning), StyleOf(Simple(new StatusEffectGrant(StatusEffectType.Paralysis)), "Paralysis"));
     }
 

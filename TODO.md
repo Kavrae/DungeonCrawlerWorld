@@ -1583,12 +1583,6 @@ Found reviewing auras against the action and item changes (2026-11-26, `PLAN-aur
   and a Magic-conditioned modifier doesn't apply to it. Decide whether a granted aura's effects carry the granting
   activation's implied tags.
 
-#### Aura content: refuse effect entries an aura tick can't place
-
-An aura tick applies every entry to each entity in range (`EffectSequence.Apply`). Entries placed once per activation
-(`AuraSourceGrant`) or per tile (`TerrainChange`) mean nothing there, and nothing refuses them in an aura's `fx`. Add a
-per-record check beside the other aura checks.
-
 #### Crawling
 
 A slower movement mode: what a creature does by default when its legs are disabled, and what anyone can choose to be
@@ -2143,23 +2137,12 @@ decayed by a tween), and hit-stop (a few frames of reduced `Engine.time_scale` -
 freeze, never a simulation one). `MapCamera` has zoom levels but no offset or smoothing to shake with;
 adding a decaying offset is the smallest piece.
 
-#### Terrain as content
+#### Immunities' codec out of Core
 
-After `PLAN-workshop-edit-items.md` (its "Code-held references" section). `TerrainDefinition` is already declarative
-(key, sprite, link group, `TerrainAura`, `TerrainContact` with its `Effect` lists, which have codecs) but is declared
-in C#, so the Workshop can't edit it and has to treat what it names as code-held.
-- A `Terrain.jsonl` table and codec, a Guid beside the key, `TerrainRegistry` filled from content, mods replacing by
-  Guid as they do an aura.
-- Its aura and contact references become schema `Reference` fields, so terrain stops being "can't be disabled here
-  (code)" in the disable dialog and the Workshop's Cascade can disable it.
-- A Terrain tab on the editing machinery (IMPLEMENTATION-NOTES "Workshop content editing", "Adding an editing tab").
-- Checks: a master Terrain table written from today's C# definitions (`GameContent.WriteMaster`'s way) loads to the
-  same world fingerprint; change lava's burn in the Workshop and
-  see it in the game; disabling the lava aura lists lava as a content dependent, not code.
-- With the Auras tab built (`PLAN-workshop-edit-auras.md`), terrain's auras are the last code-held aura dependents
-  besides blueprints: Lava's and Holy Ground's auras refuse Delete and Cascade today and take a replacement through
-  `AuraCatalog`'s redirects. This plan lifts the terrain half; blueprints' auras (the shrines', Radiant's) wait for
-  "Blueprints as content".
+The step `PLAN-terrain-as-content.md` (Decision 10) took for auras, for immunities: `ImmunityDefinition`'s codec and
+`Immunities.jsonl`'s header move from `CoreModule` to a module of their own. Immunity has none yet, and it would own the
+codec, the catalog's fill and `ImmunityContentValidation`. `ImmunityCatalog` stays on `GameModuleContext`, so readers
+don't change.
 
 #### Blueprints as content
 

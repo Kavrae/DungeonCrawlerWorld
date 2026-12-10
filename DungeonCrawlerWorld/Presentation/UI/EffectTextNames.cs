@@ -35,13 +35,13 @@ public sealed record EffectTextNames(GameplayTagRegistry? Tags = null, TerrainRe
     /// <summary>tag's plural display name, or its name without a registry.</summary>
     public string PluralDisplayNameOf(GameplayTag tag) => Tags?.GetPluralDisplayName(tag) ?? tag.LastSegment;
 
-    /// <summary>The name of the terrain registered under key, or key itself when there is none.</summary>
-    public string TerrainNameOf(string key) =>
-        Terrain is not null && Terrain.TryGetId(key, out var typeId) && Terrain.TryGet(typeId, out var definition) ? definition.Name : key;
+    /// <summary>The name of the terrain terrainId names, or the Guid itself when there is none.</summary>
+    public string TerrainNameOf(Guid terrainId) =>
+        Terrain is not null && Terrain.TryGet(terrainId, out var definition) ? definition.Name : terrainId.ToString();
 
-    /// <summary>The colour name of the terrain registered under key: the first damage its contact deals (Lava is Fire), or null for one with none.</summary>
-    public string? TerrainColorOf(string key) =>
-        Terrain is not null && Terrain.TryGetId(key, out var typeId) && Terrain.TryGet(typeId, out var definition) && definition.Contact is { } contact ? EffectKeywords.FirstDamageColorOf(contact.Effects) : null;
+    /// <summary>The colour name of the terrain terrainId names: the first damage its effects deal (Lava is Fire), or null for one with none.</summary>
+    public string? TerrainColorOf(Guid terrainId) =>
+        Terrain is not null && Terrain.TryGet(terrainId, out var definition) ? EffectKeywords.FirstDamageColorOf(definition.Effects) : null;
 
     /// <summary>How long one duration tick of effectType lasts, in frames, or null when it isn't known.</summary>
     public ushort? FramesPerDurationTickOf(StatusEffectType effectType) =>

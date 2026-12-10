@@ -19,13 +19,19 @@ namespace Game.Content;
 /// </remarks>
 /// <param name="textColorNames">The colour names markup can use (ContentTypeRegistry.TextColorNames).</param>
 /// <param name="heldAuraOf">What an aura's Guid means where a record is checked, for the shared-Guid rule; the catalog's registered definition when null.</param>
-public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet<string> textColorNames, AuraCatalog auras, TerrainRegistry terrain, StatusEffectApplierRegistry statusEffectAppliers, ImmunityCatalog immunities, Func<Guid, AuraDefinition?>? heldAuraOf = null)
+public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet<string> textColorNames, AuraCatalog auras, TerrainRegistry terrain, StatusEffectApplierRegistry statusEffectAppliers, ImmunityCatalog immunities, Func<Guid, AuraDefinition?>? heldAuraOf = null, Func<Guid, bool>? terrainExists = null)
 {
     private readonly Func<Guid, AuraDefinition?> _heldAuraOf = heldAuraOf ?? AuraContentRegistration.CatalogDefinitionOf(auras);
 
+    private readonly Func<Guid, bool> _terrainExists = terrainExists ?? (id => terrain.TryGetId(id, out _));
+
     /// <summary>These checks, with every aura a record names compared against heldAuraOf's definition rather than the catalog's -- the Workshop's held records, as edited.</summary>
     public ContentChecks ResolvingAurasThrough(Func<Guid, AuraDefinition?> heldAuraOf) =>
-        new(gameplayTags, textColorNames, auras, terrain, statusEffectAppliers, immunities, heldAuraOf);
+        new(gameplayTags, textColorNames, auras, terrain, statusEffectAppliers, immunities, heldAuraOf, _terrainExists);
+
+    /// <summary>These checks, with a terrain a record names found when terrainExists says so rather than only when the session registers it -- the Workshop's held records, as edited.</summary>
+    public ContentChecks ResolvingTerrainThrough(Func<Guid, bool> terrainExists) =>
+        new(gameplayTags, textColorNames, auras, terrain, statusEffectAppliers, immunities, _heldAuraOf, terrainExists);
 
     public IReadOnlyList<string> ProblemsOf(ActionDefinition action)
     {
@@ -70,6 +76,17 @@ public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet
         ];
     }
 
+    public IReadOnlyList<string> ProblemsOf(TerrainDefinition terrainDefinition)
+    {
+        var heldBy = $"Terrain '{terrainDefinition.Name}'";
+        return
+        [
+            .. ContentTagValidation.ProblemsOf(gameplayTags, terrainDefinition, heldBy),
+            .. TerrainContentValidation.ProblemsOf(terrainDefinition),
+            .. ReferenceProblemsOf(entries => EffectEntries.ForEach(terrainDefinition.Effects, entries), heldBy),
+        ];
+    }
+
     /// <summary>What the entries forEachEntry visits name that this session can't take: terrain nothing registers, a duration for a status effect that takes none or of 0 ticks, and auras clashing with the catalog's.</summary>
     private List<string> ReferenceProblemsOf(Action<Action<IEffectEntry>> forEachEntry, string heldBy)
     {
@@ -77,7 +94,7 @@ public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet
         var namedAuras = new List<AuraDefinition>();
         forEachEntry(entry =>
         {
-            problems.AddRange(TerrainReferenceValidation.ProblemsOf(terrain, entry, heldBy));
+            problems.AddRange(TerrainReferenceValidation.ProblemsOf(_terrainExists, entry, heldBy));
             problems.AddRange(StatusEffectContentValidation.ProblemsOf(statusEffectAppliers, entry, heldBy));
             problems.AddRange(ImmunityContentValidation.ProblemsOf(immunities, entry, heldBy));
             namedAuras.AddRange(entry.ReferencedAuras);

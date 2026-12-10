@@ -41,7 +41,7 @@ public static class EffectFormatting
             ImmunityGrant immunity => FormatImmunityGrant(immunity, names, amounts),
             StatusEffectRemoval removal => FormatStatusEffect("Cures ", removal.Type),
             ActivationDisableGrant disable => FormatActivationDisableGrant(disable, names, amounts),
-            TerrainChange terrainChange => Line("Ground becomes ", names.TerrainNameOf(terrainChange.TerrainKey), names.TerrainColorOf(terrainChange.TerrainKey)),
+            TerrainChange terrainChange => Line("Ground becomes ", names.TerrainNameOf(terrainChange.TerrainId), names.TerrainColorOf(terrainChange.TerrainId)),
             DodgeActivation => Line("", "Dodge", null, " one tile"),
             StatModifierGrant modifier when IsDamageReduction(modifier) => FormatDamageReduction(modifier, names, amounts),
             StatModifierGrant modifier => FormatStatModifierGrant(modifier, names, amounts),

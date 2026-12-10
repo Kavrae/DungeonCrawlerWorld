@@ -87,6 +87,9 @@ public sealed record ContentField(
 
     public static ContentField Enum<TEnum>(string key, string displayName, TEnum defaultValue = default, bool isRequired = false) where TEnum : struct, System.Enum => new(key, displayName, ContentFieldKind.Enum, typeof(TEnum), IsRequired: isRequired, Default: defaultValue);
 
+    /// <summary>An Enum field whose omission means no member at all; any member it holds, the first included, is written.</summary>
+    public static ContentField OptionalEnum<TEnum>(string key, string displayName) where TEnum : struct, System.Enum => new(key, displayName, ContentFieldKind.Enum, typeof(TEnum));
+
     public static ContentField Guid(string key, string displayName, bool isRequired = false) => new(key, displayName, ContentFieldKind.Guid, IsRequired: isRequired);
 
     public static ContentField Reference(string key, string displayName, string referencedTable, bool isRequired = false) => new(key, displayName, ContentFieldKind.Reference, IsRequired: isRequired, ReferencedTable: referencedTable);

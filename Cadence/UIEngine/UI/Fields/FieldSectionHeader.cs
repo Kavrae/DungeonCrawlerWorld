@@ -25,6 +25,7 @@ public sealed class FieldSectionHeader(ElementServices services)
     public const float TextInset = 5f;
     public const float ButtonWidth = 18f;
     private const float WideButtonWidth = 42f;
+    private const float WideButtonTextPadding = 6f;
 
     /// <summary>A heading's buttons are this tall, centred in the row -- about the text's own height.</summary>
     public const float ButtonHeight = 18f;
@@ -178,7 +179,9 @@ public sealed class FieldSectionHeader(ElementServices services)
         LayOutButtons();
     }
 
-    private static float WidthOf(FormattedText label) => label.Length <= 1 ? ButtonWidth : WideButtonWidth;
+    /// <summary>A one-character button is square; a word is as wide as its text needs, never narrower than WideButtonWidth.</summary>
+    private float WidthOf(FormattedText label) =>
+        label.Length <= 1 ? ButtonWidth : System.Math.Max(WideButtonWidth, FontService.GetTextMeasurer(_font).MeasureLineWidth(label) + 2f * WideButtonTextPadding);
 
     /// <summary>The revert button's place at the right edge, kept whether it is shown or not; the other buttons follow the title or stand left of it.</summary>
     private void LayOutButtons()

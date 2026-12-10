@@ -49,11 +49,11 @@ internal sealed class FakeMapView : IMapViewQuery
 
     public TerrainRegistry Terrain { get; } = new();
 
-    /// <summary>A wall at (x, y) drawn with the sprite manifest entry spriteName; walls of one name are one terrain type, and so join each other.</summary>
-    public void AddWall(int x, int y, string spriteName)
+    /// <summary>A wall at (x, y) drawn with the sprite manifest entry spriteName; walls of one name are one terrain type, and so join each other, as do walls of one linkGroup.</summary>
+    public void AddWall(int x, int y, string spriteName, string? linkGroup = null)
     {
         var key = $"test:{spriteName}";
-        _walls[(x, y)] = Terrain.TryGetId(key, out var typeId) ? typeId : Terrain.Register(new TerrainDefinition(key, spriteName, "", "#", Color.Gray, SpriteName: spriteName, BlocksMovement: true));
+        _walls[(x, y)] = Terrain.TryGetId(TestTerrain.IdOf(key), out var typeId) ? typeId : Terrain.Register(TestTerrain.Define(key, spriteName, "", "#", Color.Gray, SpriteName: spriteName, BlocksMovement: true, LinkGroup: linkGroup));
     }
 
     public void CopyCells(int minX, int minY, int width, int height, int mapLayer, MapCellBuffer cells)

@@ -114,7 +114,7 @@ public sealed class ItemDropsTests
     {
         var harness = CreateHarness();
         var stackId = harness.GiveItem(Guid.NewGuid(), quantity: 1);
-        harness.Build.World.SetStructure(AdjacentTile, new TerrainCell(harness.Build.World.Terrain.GetId(BuiltInTerrain.StoneWallKey)));
+        harness.Build.World.SetStructure(AdjacentTile, new TerrainCell(harness.Build.World.Terrain.GetId(BuiltInTerrainIds.StoneWall)));
 
         Assert.AreEqual(ItemDropRefusal.OutOfReach, harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.OneUnitOf(stackId), AdjacentTile));
         Assert.AreEqual(-1, harness.PileAt(AdjacentTile));

@@ -28,9 +28,9 @@ public sealed class AreaContentTests
 
     private static ContentTypeRegistry Types => Build.Value.Context.ContentTypes;
 
-    private static AreaCell Wall => new('#', Terrain: BuiltInTerrain.StoneFloorKey, Structure: BuiltInTerrain.StoneWallKey);
+    private static AreaCell Wall => new('#', Terrain: BuiltInTerrainIds.StoneFloor, Structure: BuiltInTerrainIds.StoneWall);
 
-    private static AreaCell Floor => new('.', Terrain: BuiltInTerrain.StoneFloorKey, ClearsStructure: true);
+    private static AreaCell Floor => new('.', Terrain: BuiltInTerrainIds.StoneFloor, ClearsStructure: true);
 
     private static AreaDefinition Area(
         IReadOnlyList<string>? ground = null,
@@ -231,15 +231,17 @@ public sealed class AreaContentTests
         Assert.AreEqual(column, failure.Column);
     }
 
+    private static readonly Guid UnknownTerrain = new("6f4c2a91-0d3e-4b7a-8e51-c9d2f0a17b36");
+
     [TestMethod]
     public void UnknownTerrainAndBlueprints_Fail()
     {
         var unknownBlueprint = new Guid("3c1e8f62-41a9-4d0b-9a77-5b2f0c6e9dff");
         var failures = Validate(Write(Area(
-            legend: [Wall, new AreaCell('.', Terrain: "core:nothing", Spawns: [new AreaSpawn(unknownBlueprint)])],
+            legend: [Wall, new AreaCell('.', Terrain: UnknownTerrain, Spawns: [new AreaSpawn(unknownBlueprint)])],
             entities: [new AreaEntityPlacement("ghost", 1, 1, unknownBlueprint)])));
 
-        Single(failures, "terrain 'core:nothing'");
+        Single(failures, $"terrain {UnknownTerrain}");
         Single(failures, "Symbol '.'s spawn names blueprint");
         Single(failures, "Placement 'ghost' names blueprint");
     }
@@ -337,15 +339,15 @@ public sealed class AreaContentTests
     [TestMethod]
     public void LaterPalettesOverrideEarlierOnes_AndTheAreasOwnLegendOverridesBoth()
     {
-        var stone = new AreaPalette(StonePaletteId, "Stone", [Wall, new AreaCell('x', Terrain: BuiltInTerrain.StoneFloorKey), new AreaCell('y', Terrain: BuiltInTerrain.StoneFloorKey)]);
-        var grass = new AreaPalette(GrassPaletteId, "Grass", [new AreaCell('x', Terrain: BuiltInTerrain.GrassKey), new AreaCell('y', Terrain: BuiltInTerrain.GrassKey)]);
-        var area = Area(palettes: [StonePaletteId, GrassPaletteId], legend: [new AreaCell('y', Terrain: BuiltInTerrain.DirtKey)]);
+        var stone = new AreaPalette(StonePaletteId, "Stone", [Wall, new AreaCell('x', Terrain: BuiltInTerrainIds.StoneFloor), new AreaCell('y', Terrain: BuiltInTerrainIds.StoneFloor)]);
+        var grass = new AreaPalette(GrassPaletteId, "Grass", [new AreaCell('x', Terrain: BuiltInTerrainIds.Grass), new AreaCell('y', Terrain: BuiltInTerrainIds.Grass)]);
+        var area = Area(palettes: [StonePaletteId, GrassPaletteId], legend: [new AreaCell('y', Terrain: BuiltInTerrainIds.Dirt)]);
 
         var legend = AreaLegend.Resolve(area, id => id == StonePaletteId ? stone : id == GrassPaletteId ? grass : null);
 
-        Assert.AreEqual(BuiltInTerrain.StoneWallKey, legend['#'].Structure);
-        Assert.AreEqual(BuiltInTerrain.GrassKey, legend['x'].Terrain);
-        Assert.AreEqual(BuiltInTerrain.DirtKey, legend['y'].Terrain);
+        Assert.AreEqual(BuiltInTerrainIds.StoneWall, legend['#'].Structure);
+        Assert.AreEqual(BuiltInTerrainIds.Grass, legend['x'].Terrain);
+        Assert.AreEqual(BuiltInTerrainIds.Dirt, legend['y'].Terrain);
     }
 
     [TestMethod]

@@ -80,7 +80,7 @@ public sealed class HolyGroundTests
     {
         var build = BuiltInTestModules.Build(new Map(new Vector3Int(40, 40, 3)), sessionSeed: 1, initialEntityCapacity: 200, initialComponentCapacity: 100);
         build.Context.ProcessingTierResolver.SetReferencePosition(HolyGroundPosition);
-        var holyGroundTypeId = build.Context.Terrain.GetId(BuiltInTerrain.HolyGroundKey);
+        var holyGroundTypeId = build.Context.Terrain.GetId(BuiltInTerrainIds.HolyGround);
         build.World.PopulateTerrain(HolyGroundPosition.X, HolyGroundPosition.Y, TerrainLayer.Ground, new TerrainCell(holyGroundTypeId));
         return new Session(build, holyGroundTypeId);
     }
@@ -164,7 +164,8 @@ public sealed class HolyGroundTests
     [TestMethod]
     public void ContactRepeatsEverySecond()
     {
-        Assert.IsNotNull(BuiltInTerrain.HolyGround.Contact);
-        Assert.AreEqual(GameFrameRate.FramesPerSecond, (int)BuiltInTerrain.HolyGround.Contact.RepeatEveryFrames!);
+        var holyGround = TestContent.Terrain(BuiltInTerrainIds.HolyGround);
+        Assert.IsTrue(holyGround.HasContact);
+        Assert.AreEqual(GameFrameRate.FramesPerSecond, (int)holyGround.ContactRepeatEveryFrames!);
     }
 }

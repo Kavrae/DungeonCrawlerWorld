@@ -16,13 +16,15 @@ public sealed class AuraContentReachTests
     [TestMethod]
     public void Lava_PowerEightSizeThree()
     {
-        Assert.AreEqual(new TerrainAura(BuiltInAuraIds.Lava, 8, 3), BuiltInTerrain.Lava.Aura);
+        var grant = OnlyAuraGrant(TestContent.Terrain(BuiltInTerrainIds.Lava).Effects);
+        Assert.AreEqual((BuiltInAuraIds.Lava, (ushort)8, (byte)3), (grant.Aura.Id, grant.Power, grant.Size));
     }
 
     [TestMethod]
     public void HolyGround_PowerEightSizeThree()
     {
-        Assert.AreEqual(new TerrainAura(BuiltInAuraIds.HolyGround, 8, 3), BuiltInTerrain.HolyGround.Aura);
+        var grant = OnlyAuraGrant(TestContent.Terrain(BuiltInTerrainIds.HolyGround).Effects);
+        Assert.AreEqual((BuiltInAuraIds.HolyGround, (ushort)8, (byte)3), (grant.Aura.Id, grant.Power, grant.Size));
     }
 
     [TestMethod]

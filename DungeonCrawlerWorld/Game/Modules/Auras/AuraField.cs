@@ -47,8 +47,8 @@ public sealed class AuraField
     /// <summary>How many terrain types were registered when _radiatingTerrainTypeByAuraId was built: a type registered since rebuilds it.</summary>
     private int _radiatingTerrainTypesBuiltForCount;
 
-    /// <summary>Each terrain type's aura, by type id, and the largest reach any terrain gives each aura; rebuilt when a terrain type is registered.</summary>
-    private AuraSourceComponent?[] _terrainAuraByTypeId = [];
+    /// <summary>Each terrain type's auras, by type id, and the largest reach any terrain gives each aura; rebuilt when a terrain type is registered.</summary>
+    private AuraSourceComponent[]?[] _terrainAurasByTypeId = [];
     private readonly int[] _maximumTerrainSizeByAuraId = new int[byte.MaxValue + 1];
     private int _terrainAurasBuiltForCount = -1;
 
@@ -272,7 +272,7 @@ public sealed class AuraField
             byAuraId = new ushort[byte.MaxValue + 1];
             for (var typeId = 1; typeId <= _terrain.Count; typeId++)
             {
-                if (TerrainAuraSources.TryGetAura(_terrain, _auras, (ushort)typeId, out var aura))
+                foreach (var aura in TerrainAuraSources.AurasOf(_terrain, _auras, (ushort)typeId))
                 {
                     byAuraId[aura.AuraId] = byAuraId[aura.AuraId] == NoTerrainType ? (ushort)typeId : SeveralTerrainTypes;
                 }
@@ -358,9 +358,15 @@ public sealed class AuraField
                     }
 
                     var typeId = _map.GetTerrainAt(position).TypeId;
-                    if (typeId < terrainAuras.Length && terrainAuras[typeId] is { } aura && aura.AuraId == auraId)
+                    if (typeId < terrainAuras.Length && terrainAuras[typeId] is { } typeAuras)
                     {
-                        _remainingSourcesScratch.Add((position, aura.Power, aura.Size));
+                        foreach (var aura in typeAuras)
+                        {
+                            if (aura.AuraId == auraId)
+                            {
+                                _remainingSourcesScratch.Add((position, aura.Power, aura.Size));
+                            }
+                        }
                     }
                 }
             }
@@ -374,30 +380,36 @@ public sealed class AuraField
         return _maximumTerrainSizeByAuraId[auraId];
     }
 
-    private AuraSourceComponent?[] TerrainAurasByTypeId()
+    private AuraSourceComponent[]?[] TerrainAurasByTypeId()
     {
         if (_terrainAurasBuiltForCount == _terrain.Count)
         {
-            return _terrainAuraByTypeId;
+            return _terrainAurasByTypeId;
         }
 
-        var byTypeId = new AuraSourceComponent?[_terrain.Count + 1];
+        var byTypeId = TerrainAuraSources.AurasByTypeId(_terrain, _auras) ?? new AuraSourceComponent[]?[_terrain.Count + 1];
         Array.Clear(_maximumTerrainSizeByAuraId);
-        for (var typeId = 1; typeId <= _terrain.Count; typeId++)
+        foreach (var typeAuras in byTypeId)
         {
-            if (TerrainAuraSources.TryGetAura(_terrain, _auras, (ushort)typeId, out var aura))
+            foreach (var aura in typeAuras ?? [])
             {
-                byTypeId[typeId] = aura;
                 _maximumTerrainSizeByAuraId[aura.AuraId] = Math.Max(_maximumTerrainSizeByAuraId[aura.AuraId], aura.Size);
             }
         }
 
-        _terrainAuraByTypeId = byTypeId;
+        _terrainAurasByTypeId = byTypeId;
         _terrainAurasBuiltForCount = _terrain.Count;
         return byTypeId;
     }
 
-    /// <summary>Swaps a changed cell's terrain aura: the previous terrain's out, the new terrain's in. Before the terrain is scanned there is nothing to update; the scan will see the new terrain.</summary>
+    /// <summary>The auras typeId radiates, from the table built once per registration count; empty for None or an unknown id.</summary>
+    private AuraSourceComponent[] TerrainAurasOf(ushort typeId)
+    {
+        var byTypeId = TerrainAurasByTypeId();
+        return typeId < byTypeId.Length && byTypeId[typeId] is { } typeAuras ? typeAuras : [];
+    }
+
+    /// <summary>Swaps a changed cell's terrain auras: the previous terrain's out, the new terrain's in. Before the terrain is scanned there is nothing to update; the scan will see the new terrain.</summary>
     private void OnTerrainChanged(TerrainChangedEvent changed)
     {
         if (!_terrainScanned)
@@ -407,13 +419,13 @@ public sealed class AuraField
 
         var position = new Vector3Int(changed.X, changed.Y, (int)changed.TerrainLayer);
 
-        if (TerrainAuraSources.TryGetAura(_terrain, _auras, changed.PreviousTypeId, out var previousAura))
+        foreach (var previousAura in TerrainAurasOf(changed.PreviousTypeId))
         {
             RemoveSource(position, previousAura);
             TerrainAuraRemoved?.Invoke(position, previousAura);
         }
 
-        if (TerrainAuraSources.TryGetAura(_terrain, _auras, changed.TypeId, out var aura))
+        foreach (var aura in TerrainAurasOf(changed.TypeId))
         {
             AddSource(position, aura);
             TerrainAuraAdded?.Invoke(position, aura);

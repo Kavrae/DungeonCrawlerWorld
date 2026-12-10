@@ -98,7 +98,7 @@ public sealed class TerrainContactSystemTests
     private static readonly Vector3Int OnHazard = new(5, 5, 0);
 
     private static TerrainDefinition HazardTerrain(string key, BodyPartType? preferredTargetType = null) =>
-        new(key, "Test hazard", "", "~", default, Contact: new TerrainContact([Damage(10)], RepeatEveryFrames: TickIntervalFrames, GroundContactBodyPart: preferredTargetType));
+        TestTerrain.Define(key, "Test hazard", "", "~", default, Contact: new TestTerrainContact([Damage(10)], RepeatEveryFrames: TickIntervalFrames, GroundContactBodyPart: preferredTargetType));
 
     private static Effect Damage(short amount) => new([new DirectDamage(GameTags.DamagePhysical, amount, amount, bodyPart: BodyPartTargeting.GroundContact)]);
 
@@ -435,13 +435,13 @@ public sealed class TerrainContactSystemTests
 
     private static readonly Vector3Int OnOtherTerrain = new(6, 5, 0);
 
-    private static (Harness Harness, MultiComponentPool<TerrainContactExposureComponent> Exposures, ushort TerrainTypeId) BuildWith(TerrainContact contact)
+    private static (Harness Harness, MultiComponentPool<TerrainContactExposureComponent> Exposures, ushort TerrainTypeId) BuildWith(TestTerrainContact contact, Game.Modules.Auras.AuraSourceGrant? aura = null)
     {
         var terrain = new TerrainRegistry();
         var exposures = CreateExposurePool();
         var mapQuery = new FakeMapQuery();
         var movedEntities = new FrameEventBuffer<EntityMovedEvent>();
-        var terrainTypeId = terrain.Register(new TerrainDefinition("test:contact", "Test contact", "", ".", default, Contact: contact));
+        var terrainTypeId = terrain.Register(TestTerrain.Define("test:contact", "Test contact", "", ".", default, Contact: contact, Aura: aura));
         mapQuery.SetTerrain(OnOtherTerrain, terrainTypeId);
 
         var transforms = CreateTransformPool();
@@ -454,7 +454,24 @@ public sealed class TerrainContactSystemTests
     public void ContactWithSeveralEffects_AppliesEachInOrder()
     {
         var applications = new List<string>();
-        var (harness, _, terrainTypeId) = BuildWith(new TerrainContact([Recording("first", applications), Recording("second", applications)]));
+        var (harness, _, terrainTypeId) = BuildWith(new TestTerrainContact([Recording("first", applications), Recording("second", applications)]));
+
+        harness.Move(OffHazard, OnOtherTerrain);
+        harness.Step();
+
+        CollectionAssert.AreEqual(
+            new[] { $"first entity {MoverEntityId} terrain {terrainTypeId} frame {harness.Frame}", $"second entity {MoverEntityId} terrain {terrainTypeId} frame {harness.Frame}" },
+            applications);
+    }
+
+    /// <summary>A terrain's effects hold its contacts and the auras it radiates together: stepping on applies the contacts only, each group in order, never an aura grant.</summary>
+    [TestMethod]
+    public void ContactBesideAnAuraGrant_AppliesTheContactsOnly()
+    {
+        var applications = new List<string>();
+        var (harness, _, terrainTypeId) = BuildWith(
+            new TestTerrainContact([Recording("first", applications), Recording("second", applications)]),
+            new Game.Modules.Auras.AuraSourceGrant(TestAuras.Burning, 8, 3));
 
         harness.Move(OffHazard, OnOtherTerrain);
         harness.Step();
@@ -469,7 +486,7 @@ public sealed class TerrainContactSystemTests
     public void ContactWithoutRepeat_AppliesOnSteppingOnOnlyAndHoldsNoExposure()
     {
         var applications = new List<string>();
-        var (harness, exposures, _) = BuildWith(new TerrainContact([Recording("effect", applications)]));
+        var (harness, exposures, _) = BuildWith(new TestTerrainContact([Recording("effect", applications)]));
 
         harness.Move(OffHazard, OnOtherTerrain);
         harness.Step();
@@ -483,7 +500,7 @@ public sealed class TerrainContactSystemTests
     public void ContactWithRepeat_AppliesAgainEachInterval()
     {
         var applications = new List<string>();
-        var (harness, exposures, _) = BuildWith(new TerrainContact([Recording("effect", applications)], RepeatEveryFrames: TickIntervalFrames));
+        var (harness, exposures, _) = BuildWith(new TestTerrainContact([Recording("effect", applications)], RepeatEveryFrames: TickIntervalFrames));
 
         harness.Move(OffHazard, OnOtherTerrain);
         harness.Step();
@@ -502,10 +519,10 @@ public sealed class TerrainContactSystemTests
         var exposures = CreateExposurePool();
         var mapQuery = new FakeMapQuery();
         var movedEntities = new FrameEventBuffer<EntityMovedEvent>();
-        mapQuery.SetTerrain(OnHazard, terrain.Register(new TerrainDefinition("test:repeating", "Repeating", "", ".", default,
-            Contact: new TerrainContact([Recording("repeating", applications)], RepeatEveryFrames: TickIntervalFrames))));
-        mapQuery.SetTerrain(OnOtherTerrain, terrain.Register(new TerrainDefinition("test:once", "Once", "", ".", default,
-            Contact: new TerrainContact([Recording("once", applications)]))));
+        mapQuery.SetTerrain(OnHazard, terrain.Register(TestTerrain.Define("test:repeating", "Repeating", "", ".", default,
+            Contact: new TestTerrainContact([Recording("repeating", applications)], RepeatEveryFrames: TickIntervalFrames))));
+        mapQuery.SetTerrain(OnOtherTerrain, terrain.Register(TestTerrain.Define("test:once", "Once", "", ".", default,
+            Contact: new TestTerrainContact([Recording("once", applications)]))));
         var transforms = CreateTransformPool();
         var harness = new Harness(
             TestSystems.TerrainContactSystem(terrain, exposures, CreateHealthPool(), new EventBus(), mapQuery, new TestPlayerQuery(MoverEntityId), movedEntities, new MathUtility(), new SimulationClock(), transforms: transforms),
@@ -533,8 +550,8 @@ public sealed class TerrainContactSystemTests
         var statModifiers = new MultiComponentPool<StatModifierComponent>(entityCapacity: 200, initialCapacity: 4);
         health.Add(MoverEntityId, new SimpleHealthComponent(currentHealth: 100, baseMaximumHealth: 100));
         statModifiers.Add(MoverEntityId, new StatModifierComponent(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, canModify: true, magnitude: -0.5f, FrameDeadline.Never, ActionSource.Admin, GameTags.DamageFire));
-        mapQuery.SetTerrain(OnHazard, terrain.Register(new TerrainDefinition("test:hazard", "Test hazard", "", ".", default,
-            Contact: new TerrainContact([new Effect([new DirectDamage(damageIsFire ? GameTags.DamageFire : GameTags.DamageToxic, 10, 10)])]))));
+        mapQuery.SetTerrain(OnHazard, terrain.Register(TestTerrain.Define("test:hazard", "Test hazard", "", ".", default,
+            Contact: new TestTerrainContact([new Effect([new DirectDamage(damageIsFire ? GameTags.DamageFire : GameTags.DamageToxic, 10, 10)])]))));
         var transforms = CreateTransformPool();
         var harness = new Harness(
             TestSystems.TerrainContactSystem(terrain, CreateExposurePool(), health, new EventBus(), mapQuery, new TestPlayerQuery(MoverEntityId), movedEntities, new MathUtility(), new SimulationClock(), statModifiers: statModifiers, transforms: transforms),
@@ -557,7 +574,7 @@ public sealed class TerrainContactSystemTests
         PackedComponentPool<SimpleHealthComponent> Health,
         TestFloatingText FloatingText)
     {
-        public ushort Plain { get; } = Terrain.Register(new TerrainDefinition("test:plain", "Plain", "", ".", default));
+        public ushort Plain { get; } = Terrain.Register(TestTerrain.Define("test:plain", "Plain", "", ".", default));
 
         /// <summary>Puts the mover on position without a move, the way an entity is simply standing somewhere.</summary>
         public void Stand(Vector3Int position)
@@ -709,8 +726,8 @@ public sealed class TerrainContactSystemTests
     {
         var fixture = BuildForChanges();
         fixture.MapQuery.SetTerrain(OnHazard, fixture.Terrain.Register(HazardTerrain("test:hazard")));
-        var strongerHazard = fixture.Terrain.Register(new TerrainDefinition("test:stronger", "Stronger", "", "~", default,
-            Contact: new TerrainContact([Damage(25)], RepeatEveryFrames: TickIntervalFrames)));
+        var strongerHazard = fixture.Terrain.Register(TestTerrain.Define("test:stronger", "Stronger", "", "~", default,
+            Contact: new TestTerrainContact([Damage(25)], RepeatEveryFrames: TickIntervalFrames)));
         fixture.Harness.Move(OffHazard, OnHazard);
         fixture.Harness.Step();
 
@@ -719,22 +736,6 @@ public sealed class TerrainContactSystemTests
 
         Assert.AreEqual(65, fixture.Health.GetReadonly(MoverEntityId).CurrentHealth);
         Assert.AreEqual(strongerHazard, fixture.Exposures.GetReadonlyByDenseIndex(fixture.Exposures.GetFirstDenseIndex(MoverEntityId)).TerrainTypeId);
-    }
-
-    /// <summary>A contact's effects are read from the definition at every application, so replacing the definition changes what the next repeat does.</summary>
-    [TestMethod]
-    public void DefinitionReplacedWithDifferentEffects_TheNextRepeatAppliesTheNewOnes()
-    {
-        var fixture = BuildForChanges();
-        fixture.MapQuery.SetTerrain(OnHazard, fixture.Terrain.Register(HazardTerrain("test:hazard")));
-        fixture.Harness.Move(OffHazard, OnHazard);
-        fixture.Harness.Step();
-
-        fixture.Terrain.Register(new TerrainDefinition("test:hazard", "Test hazard", "", "~", default,
-            Contact: new TerrainContact([Damage(25)], RepeatEveryFrames: TickIntervalFrames)));
-        fixture.Harness.StepThrough(fixture.Harness.Frame + FirstTickDelay);
-
-        Assert.AreEqual(65, fixture.Health.GetReadonly(MoverEntityId).CurrentHealth);
     }
 
     /// <summary>A contact can hold any effect an action can: here a status effect, which an immune entity refuses -- reported once for the stay, not on every repeat.</summary>
@@ -747,8 +748,8 @@ public sealed class TerrainContactSystemTests
         appliers.Register(new TimerBasedStatusEffectApplier<PoisonTimerComponent>(StatusEffectType.Poison, components.GetPackedPool<PoisonTimerComponent>(), PoisonEffects.MaxStacks, takesDuration: true,
             (entityId, count, source, now, announcesRefusal, immunityAlreadyChecked, durationTicks) => PoisonEffects.ApplyStacks(components, entityId, count, source, durationTicks ?? (ushort)5, now, fixture.EventBus, new TestPlayerQuery(MoverEntityId), announcesRefusal, immunityAlreadyChecked)));
         TestImmunities.GrantPermanent(components, MoverEntityId, BuiltInImmunityIds.Toxic);
-        fixture.MapQuery.SetTerrain(OnHazard, fixture.Terrain.Register(new TerrainDefinition("test:swamp", "Swamp", "", "~", default,
-            Contact: new TerrainContact([new Effect([new StatusEffectGrant(StatusEffectType.Poison, StackCount: 3)])], RepeatEveryFrames: TickIntervalFrames))));
+        fixture.MapQuery.SetTerrain(OnHazard, fixture.Terrain.Register(TestTerrain.Define("test:swamp", "Swamp", "", "~", default,
+            Contact: new TestTerrainContact([new Effect([new StatusEffectGrant(StatusEffectType.Poison, StackCount: 3)])], RepeatEveryFrames: TickIntervalFrames))));
         var blockedEvents = 0;
         fixture.EventBus.Subscribe<ImmunityBlockedEvent>(_ => blockedEvents++);
 
@@ -769,8 +770,8 @@ public sealed class TerrainContactSystemTests
         var components = fixture.Components;
         appliers.Register(new TimerBasedStatusEffectApplier<PoisonTimerComponent>(StatusEffectType.Poison, components.GetPackedPool<PoisonTimerComponent>(), PoisonEffects.MaxStacks, takesDuration: true,
             (entityId, count, source, now, announcesRefusal, immunityAlreadyChecked, durationTicks) => PoisonEffects.ApplyStacks(components, entityId, count, source, durationTicks ?? (ushort)5, now, fixture.EventBus, TestPlayerQuery.NoPlayer, announcesRefusal, immunityAlreadyChecked)));
-        var swamp = fixture.Terrain.Register(new TerrainDefinition("test:swamp", "Swamp", "", "~", default,
-            Contact: new TerrainContact([new Effect([new StatusEffectGrant(StatusEffectType.Poison, StackCount: 3, StatusEffectGrantMode.TopUpTo)])], RepeatEveryFrames: TickIntervalFrames)));
+        var swamp = fixture.Terrain.Register(TestTerrain.Define("test:swamp", "Swamp", "", "~", default,
+            Contact: new TestTerrainContact([new Effect([new StatusEffectGrant(StatusEffectType.Poison, StackCount: 3, StatusEffectGrantMode.TopUpTo)])], RepeatEveryFrames: TickIntervalFrames)));
         fixture.MapQuery.SetTerrain(OnHazard, swamp);
 
         fixture.Harness.Move(OffHazard, OnHazard);
@@ -789,8 +790,8 @@ public sealed class TerrainContactSystemTests
         const ushort BlessingFrames = 600;
         var fixture = BuildForChanges();
         var statModifiers = fixture.Components.GetMultiPool<StatModifierComponent>();
-        fixture.MapQuery.SetTerrain(OnHazard, fixture.Terrain.Register(new TerrainDefinition("test:blessed", "Blessed", "", "*", default,
-            Contact: new TerrainContact(
+        fixture.MapQuery.SetTerrain(OnHazard, fixture.Terrain.Register(TestTerrain.Define("test:blessed", "Blessed", "", "*", default,
+            Contact: new TestTerrainContact(
                 [new Effect([new StatModifierGrant(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, CanModify: true, -0.1f, BlessingFrames, Stacking: StatModifierStacking.RefreshFromSameSource)])],
                 RepeatEveryFrames: TickIntervalFrames))));
 

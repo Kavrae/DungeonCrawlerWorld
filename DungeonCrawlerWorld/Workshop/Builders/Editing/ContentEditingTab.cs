@@ -419,7 +419,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
             return;
         }
 
-        var choices = Table.ReplacementChoices(document.Id);
+        var choices = Table.ReplacementChoices(document.Id).OrderBy(static choice => choice.Label, ContentFieldValues.ChoiceOrder).ToList();
         Guid? replacement = null;
         ModalDialog? dialog = null;
         var screen = Context.UiEngine.RenderService.ScreenSize;

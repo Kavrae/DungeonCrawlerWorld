@@ -96,6 +96,7 @@ public static class GameBootstrapper
     /// <param name="collectsContentFailures">A tool's build (the IDE): content that fails is left out and reported in GameSession.ContentFailures instead of stopping the build.</param>
     /// <param name="buildsStagingWorldOnFirstRebuild">True for a host that may never rebuild a record (the IDE): the staging world waits for the first rebuild instead of being built now.</param>
     /// <param name="loadsContentById">Loads actions and items as they are asked for (GameModuleContext.LoadsContentById), as a game does; false to register them all up front, as a tool's build (collectsContentFailures) must.</param>
+    /// <param name="drafts">A tool's unpublished edits, on top of everything else (ContentLayerKind.Drafts); null for every game.</param>
     /// <param name="save">The save the session reads its Definitions from, on top of content, and creates and overrides definitions in (GameSession.ContentStore); null for a session with none (the IDE, a trial, a test). A host compacts it first, at startup (Engine.Persistence.StartupCleanup).</param>
     public static GameSession Build(
         ValidatedMods validatedMods,
@@ -109,7 +110,8 @@ public static class GameBootstrapper
         bool buildsStagingWorldOnFirstRebuild = false,
         bool collectsContentFailures = false,
         SaveFolder? save = null,
-        bool loadsContentById = true)
+        bool loadsContentById = true,
+        ContentLayer? drafts = null)
     {
         settingsSources ??= [];
         var builtInModules = BuiltInModules();
@@ -121,6 +123,11 @@ public static class GameBootstrapper
         if (save is not null)
         {
             content = content.With(save.DefinitionsLayer);
+        }
+
+        if (drafts is not null)
+        {
+            content = content.With(drafts);
         }
 
         var session = GameBuildPass.Run(builtInModules, validatedMods.Mods, map, content, sessionSeed, settingsSources, initialEntityCapacity, initialComponentCapacity, crawlerNumbers, collectsContentFailures, loadsContentById);

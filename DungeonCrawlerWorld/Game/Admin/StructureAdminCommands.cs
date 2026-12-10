@@ -11,6 +11,9 @@ namespace Game.Admin;
 /// </remarks>
 public sealed class StructureAdminCommands(World.World world)
 {
+    /// <summary>Every terrain these commands lay, named in code: the Workshop lists them among each one's users.</summary>
+    public static readonly IReadOnlyList<Guid> TerrainUsed = [BuiltInTerrainIds.StoneWall, BuiltInTerrainIds.Grass];
+
     /// <summary>Whether a stone wall could be built at position, and if not, why.</summary>
     public bool CanBuildStoneWall(Vector3Int position, out string reason)
     {
@@ -44,7 +47,7 @@ public sealed class StructureAdminCommands(World.World world)
             return false;
         }
 
-        var stoneWall = world.Terrain.GetId(BuiltInTerrain.StoneWallKey);
+        var stoneWall = world.Terrain.GetId(BuiltInTerrainIds.StoneWall);
         world.SetStructure(position, new TerrainCell(stoneWall));
         return true;
     }
@@ -65,7 +68,7 @@ public sealed class StructureAdminCommands(World.World world)
 
         if (World.Map.TerrainLayerFor(position.Z) is { } terrainLayer)
         {
-            var grass = world.Terrain.GetId(BuiltInTerrain.GrassKey);
+            var grass = world.Terrain.GetId(BuiltInTerrainIds.Grass);
             world.SetTerrain(position.X, position.Y, terrainLayer, new TerrainCell(grass));
         }
 

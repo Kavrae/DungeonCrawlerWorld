@@ -6,8 +6,8 @@ namespace Game.Modules.Auras;
 /// <remarks>
 /// <para>
 /// Run once every module is configured. Every aura is a record of the content's Auras table, and no module registers
-/// one, so this is where the catalog is filled: every terrain's aura and every blueprint's, named by Guid and read from
-/// the content's winning record, and every aura an effect entry names -- an action's, an item's, a terrain contact's,
+/// one, so this is where the catalog is filled: every terrain's auras first (each an AuraSourceGrant its record decoded), then every blueprint's, named by Guid and read from
+/// the content's winning record, and every aura an effect entry names -- an action's, an item's, a terrain's,
 /// or another aura's own. Doing it here rather than on first use is what lets a worker planning a neighborhood read
 /// ids without ever adding one, and what lets the content checks that follow see every aura.
 /// </para>
@@ -19,7 +19,7 @@ namespace Game.Modules.Auras;
 /// </remarks>
 internal static class AuraContentRegistration
 {
-    /// <exception cref="InvalidOperationException">Two different definitions share a Guid, naming both; or a terrain or blueprint names an aura no content layer holds.</exception>
+    /// <exception cref="InvalidOperationException">Two different definitions share a Guid, naming both; or a blueprint names an aura no content layer holds.</exception>
     public static void RegisterAll(GameModuleContext context)
     {
         var auras = context.Auras;
@@ -54,9 +54,12 @@ internal static class AuraContentRegistration
 
         for (var terrainTypeId = 1; terrainTypeId <= terrain.Count; terrainTypeId++)
         {
-            if (terrain.TryGet((ushort)terrainTypeId, out var terrainDefinition) && terrainDefinition.Aura is { } terrainAura)
+            if (terrain.TryGet((ushort)terrainTypeId, out var terrainDefinition))
             {
-                Register(Load(terrainAura.AuraId, $"Terrain '{terrainDefinition.Key}'"));
+                foreach (var grant in terrainDefinition.Auras)
+                {
+                    Register(grant.Aura);
+                }
             }
         }
 

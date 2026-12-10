@@ -8,6 +8,7 @@ using Game.Modules.Actions;
 using Game.Modules.Auras;
 using Game.Modules.Immunity;
 using Game.Modules.Inventory;
+using Game.Terrain;
 
 namespace Tests.Fixtures;
 
@@ -59,6 +60,37 @@ internal static class TestContent
 
     public static AuraDefinition Aura(Guid auraId) =>
         Master.Value.Auras.FirstOrDefault(aura => aura.Id == auraId) ?? throw new InvalidOperationException($"The master manifest has no aura {auraId}.");
+
+    /// <summary>The built-in terrain record terrainId names, as the master manifest holds it.</summary>
+    public static TerrainDefinition Terrain(Guid terrainId) =>
+        Master.Value.Terrain.FirstOrDefault(record => record.Value.Id == terrainId)?.Value ?? throw new InvalidOperationException($"The master manifest has no terrain {terrainId}.");
+
+    /// <summary>A registry holding every built-in terrain, in table order, as TerrainModule fills a session's: the ids a build gives them.</summary>
+    public static TerrainRegistry TerrainRegistry()
+    {
+        var registry = new TerrainRegistry();
+        foreach (var record in Master.Value.Terrain)
+        {
+            registry.Register(record.Value);
+        }
+
+        return registry;
+    }
+
+    /// <summary>The master manifest with terrain on top, in a mod layer of their own: for a test whose build needs terrain only it declares.</summary>
+    public static ContentLayers WithTerrain(params TerrainDefinition[] terrain) =>
+        Layers.With(ContentLayer.FromText("Test terrain", ContentLayerKind.Mod, new Dictionary<string, string>
+        {
+            [GameContent.TerrainFileName] = string.Join('\n', [ContentTable.Header(GameContent.TerrainTable), .. terrain.Select(definition => ContentTable.WriteLine(definition, Types))]) + "\n",
+        }));
+
+    /// <summary>The master manifest with auras and terrain on top, in one mod layer: for a test whose terrain radiates an aura only it declares.</summary>
+    public static ContentLayers WithContent(IReadOnlyList<AuraDefinition> auras, IReadOnlyList<TerrainDefinition> terrain) =>
+        Layers.With(ContentLayer.FromText("Test content", ContentLayerKind.Mod, new Dictionary<string, string>
+        {
+            [GameContent.AurasFileName] = string.Join('\n', [ContentTable.Header(GameContent.AurasTable), .. auras.Select(aura => ContentTable.WriteLine(aura, Types))]) + "\n",
+            [GameContent.TerrainFileName] = string.Join('\n', [ContentTable.Header(GameContent.TerrainTable), .. terrain.Select(definition => ContentTable.WriteLine(definition, Types))]) + "\n",
+        }));
 
     /// <summary>The mana an action's activation effects drain -- what a spell costs.</summary>
     public static ushort ManaCostOf(Guid actionId)

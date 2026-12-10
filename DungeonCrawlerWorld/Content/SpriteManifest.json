@@ -476,8 +476,8 @@
         },
         {
           "SheetPath": "Pixel Crawler - Free Pack/Environment/Tilesets/Dungeon_Tiles.png",
-          "Column": 0,
-          "Row": 4,
+          "Column": 4,
+          "Row": 5,
           "CellWidth": 16,
           "CellHeight": 16
         },

@@ -278,7 +278,7 @@ public static class ItemComparisonStatExtraction
             ImmunityGrant immunity => new ItemComparisonStat($"effect:immunity:{immunity.ImmunityId}", displayText, immunity.DurationFrames is { } durationFrames ? AsUsed(EffectAmount.Duration, durationFrames) : null, HigherIsBetter: true, Unit: StatUnit.Frames),
             StatusEffectRemoval removal => new ItemComparisonStat($"effect:removal:{removal.Type}", displayText, null, HigherIsBetter: true),
             ActivationDisableGrant => new ItemComparisonStat("effect:disable", displayText, null, HigherIsBetter: true),
-            TerrainChange terrainChange => new ItemComparisonStat($"effect:terrain:{terrainChange.TerrainKey}", displayText, null, HigherIsBetter: true),
+            TerrainChange terrainChange => new ItemComparisonStat($"effect:terrain:{terrainChange.TerrainId}", displayText, null, HigherIsBetter: true),
             DodgeActivation => new ItemComparisonStat("effect:dodge", displayText, null, HigherIsBetter: true),
             AuraSourceGrant aura => new ItemComparisonStat($"effect:aura:{aura.Aura.Id}", displayText, AsUsed(EffectAmount.AuraPower, aura.Power), HigherIsBetter: true),
             _ => new ItemComparisonStat($"effect:{entry.GetType().Name}", displayText, null, HigherIsBetter: true),

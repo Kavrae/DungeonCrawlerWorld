@@ -7,6 +7,7 @@ using Game.Modules.Actions;
 using Game.Modules.Auras;
 using Game.Modules.Immunity;
 using Game.Modules.Inventory;
+using Game.Terrain;
 
 namespace Game.Content;
 
@@ -35,6 +36,7 @@ public sealed class GameContent
     public const string ItemsTable = "Items";
     public const string AurasTable = "Auras";
     public const string ImmunitiesTable = "Immunities";
+    public const string TerrainTable = "Terrain";
 
     public const string AreasTable = "Areas";
     public const string AreaPalettesTable = "AreaPalettes";
@@ -45,6 +47,7 @@ public sealed class GameContent
     public const string ItemsFileName = "Items.jsonl";
     public const string AurasFileName = "Auras.jsonl";
     public const string ImmunitiesFileName = "Immunities.jsonl";
+    public const string TerrainFileName = "Terrain.jsonl";
     public const string AreaPalettesFileName = "AreaPalettes.jsonl";
     public const string AreaPlacementsFileName = "AreaPlacements.jsonl";
     public const string RedirectsFileName = "Redirects.jsonl";
@@ -79,6 +82,7 @@ public sealed class GameContent
 
     private LayeredRecords<AreaDefinition>? _areas;
     private LayeredRecords<ImmunityDefinition>? _immunities;
+    private LayeredRecords<TerrainDefinition>? _terrain;
     private LayeredRecords<AreaPalette>? _areaPalettes;
     private LayeredRecords<AreaPlacement>? _areaPlacements;
     private LayeredRecords<ContentRedirect>? _redirects;
@@ -102,7 +106,7 @@ public sealed class GameContent
     public static ContentLayers MasterOnly(string directory) => new([MasterLayer(directory)]);
 
     /// <summary>Every table, in the order the game reads them.</summary>
-    public static IReadOnlyList<string> TableNames { get; } = [AurasTable, ImmunitiesTable, ActionsTable, ItemsTable, AreaPalettesTable, AreaPlacementsTable, AreasTable, RedirectsTable];
+    public static IReadOnlyList<string> TableNames { get; } = [AurasTable, ImmunitiesTable, TerrainTable, ActionsTable, ItemsTable, AreaPalettesTable, AreaPlacementsTable, AreasTable, RedirectsTable];
 
     /// <summary>The layers this content is read across, lowest first.</summary>
     public ContentLayers Layers => _layers;
@@ -130,6 +134,12 @@ public sealed class GameContent
 
     /// <summary>Each disabled immunity that names a replacement, from its Guid to the replacement's.</summary>
     public IReadOnlyDictionary<Guid, Guid> ImmunityRedirects => (_immunities ??= ReadTable<ImmunityDefinition>(ImmunitiesFileName, ImmunitiesTable)).Redirects;
+
+    /// <summary>Every enabled terrain, in order, with where it was read from: read whole the first time it is asked for, as immunities are, every build with a map needing all of it. Its aura grants decode through the Auras table.</summary>
+    public IReadOnlyList<LocatedRecord<TerrainDefinition>> Terrain => Located(_terrain ??= ReadTerrain());
+
+    /// <summary>Each disabled terrain that names a replacement, from its Guid to the replacement's.</summary>
+    public IReadOnlyDictionary<Guid, Guid> TerrainRedirects => (_terrain ??= ReadTerrain()).Redirects;
 
     /// <summary>Every enabled area palette, in order, with where it was read from.</summary>
     public IReadOnlyList<LocatedRecord<AreaPalette>> AreaPalettes => Located(_areaPalettes ??= ReadTable<AreaPalette>(AreaPalettesFileName, AreaPalettesTable));
@@ -195,6 +205,7 @@ public sealed class GameContent
         var content = new GameContent(layers, types, throwsOnFailure: false);
         _ = content.Auras;
         _ = content.Immunities;
+        _ = content.Terrain;
         _ = content.Actions;
         _ = content.Items;
         _ = content.AreaPalettes;
@@ -313,6 +324,7 @@ public sealed class GameContent
         ItemsTable => ItemsFileName,
         AurasTable => AurasFileName,
         ImmunitiesTable => ImmunitiesFileName,
+        TerrainTable => TerrainFileName,
         AreaPalettesTable => AreaPalettesFileName,
         AreaPlacementsTable => AreaPlacementsFileName,
         RedirectsTable => RedirectsFileName,
@@ -326,6 +338,7 @@ public sealed class GameContent
         ItemsTable => file == ItemsFileName,
         AurasTable => file == AurasFileName,
         ImmunitiesTable => file == ImmunitiesFileName,
+        TerrainTable => file == TerrainFileName,
         AreaPalettesTable => file == AreaPalettesFileName,
         AreaPlacementsTable => file == AreaPlacementsFileName,
         RedirectsTable => file == RedirectsFileName,
@@ -498,6 +511,9 @@ public sealed class GameContent
     private LayeredRecords<T> ReadTable<T>(string fileName, string tableName)
         where T : class =>
         Read(failures => _layers.ReadTable<T>(fileName, tableName, _types, NoContentReferences.Instance, failures), tableName);
+
+    private LayeredRecords<TerrainDefinition> ReadTerrain() =>
+        Read(failures => _layers.ReadTable<TerrainDefinition>(TerrainFileName, TerrainTable, _types, _auraReferences, failures), TerrainTable);
 
     private LayeredRecords<AreaDefinition> ReadAreas() =>
         Read(failures => _layers.ReadDocuments<AreaDefinition>(AreasDirectoryName, AreaFileExtension, AreasTable, _types, NoContentReferences.Instance, failures), AreasTable);
