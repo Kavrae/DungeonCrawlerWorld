@@ -30,7 +30,7 @@ public sealed class Toggle(ElementServices services)
 
     private const float CheckMarkThickness = 2f;
     private const float DisabledOpacity = 0.45f;
-    private static readonly Color CheckMarkColor = Color.White;
+    private static Color CheckMarkColor => WindowPalette.CheckMarkColor;
 
     private Color _onColor;
     private Color _offColor;
@@ -125,6 +125,8 @@ public sealed class Toggle(ElementServices services)
         return true;
     }
 
+    protected override bool HighlightsItsText => false;
+
     protected override void OnActivated() => Flip();
 
     private void Flip()
@@ -151,6 +153,7 @@ public sealed class Toggle(ElementServices services)
         DrawFocusIndicator(onScreen);
     }
 
+    /// <summary>The checkbox, lit while any part of the control is hovered, under its mark.</summary>
     public override void DrawContent(GameTime gameTime)
     {
         var spriteBatch = Render.Batch;
@@ -163,8 +166,9 @@ public sealed class Toggle(ElementServices services)
         if (CheckboxStyle == ToggleCheckboxStyle.Flat)
         {
             var flatOpacity = Enabled ? 1f : FlatDisabledOpacity;
-            spriteBatch.FillRectangle(checkboxRectangle, Color.White * flatOpacity);
+            spriteBatch.FillRectangle(checkboxRectangle, WindowPalette.FlatCheckboxBackground * flatOpacity);
             BorderRenderer.Draw(spriteBatch, BorderStyle.Flat, WindowPalette.BorderColor * flatOpacity, top, bottom, left, right);
+            DrawHoverHighlight(checkboxRectangle);
             if (IsOn)
             {
                 CrossRenderer.Draw(spriteBatch, checkboxCorner, checkboxSize, CheckMarkInset, CheckMarkThickness, WindowPalette.BodyTextColor * flatOpacity);
@@ -180,14 +184,16 @@ public sealed class Toggle(ElementServices services)
         var opacity = Enabled ? 1f : DisabledOpacity;
         var checkboxColor = IsOn ? _onColor : _offColor;
         spriteBatch.FillRectangle(checkboxRectangle, Enabled ? checkboxColor : WindowPalette.DisabledBackground(checkboxColor));
-        BorderRenderer.Draw(spriteBatch, IsOn ? BorderStyle.Inset : BorderStyle.Outset, Color.White * opacity, top, bottom, left, right);
+        BorderRenderer.Draw(spriteBatch, IsOn ? BorderStyle.Inset : BorderStyle.Outset, WindowPalette.BevelLightColor * opacity, top, bottom, left, right);
+        var markColor = IsHovered && ShowsHoverHighlight ? HoverHighlight.TextColorOver(CheckMarkColor) : CheckMarkColor;
+        DrawHoverHighlight(checkboxRectangle);
         if (IsOn)
         {
-            CrossRenderer.Draw(spriteBatch, checkboxCorner, checkboxSize, CheckMarkInset, CheckMarkThickness, CheckMarkColor * opacity);
+            CrossRenderer.Draw(spriteBatch, checkboxCorner, checkboxSize, CheckMarkInset, CheckMarkThickness, markColor * opacity);
         }
         else if (IsIndeterminate)
         {
-            spriteBatch.FillRectangle(IndeterminateBar(checkboxRectangle), CheckMarkColor * opacity);
+            spriteBatch.FillRectangle(IndeterminateBar(checkboxRectangle), markColor * opacity);
         }
     }
 

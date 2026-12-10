@@ -1,10 +1,9 @@
 using FontStashSharp;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
-using UIEngine.Fonts;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
-using UIEngine.UI.ColorPalettes;
+using Workshop.Palettes;
 
 namespace Workshop;
 
@@ -52,9 +51,6 @@ public sealed class WorkshopBottomPanel(ElementServices services)
     private static readonly ListViewColumn[] ErrorListColumns = [new("Description", 600), new("Source", 260)];
     private static readonly ListViewColumn[] RelatedRecordColumns = [new("Name", 260), new("Kind", 120), new("How", 260)];
     private static readonly ListViewColumn[] PendingRecordColumns = [new("Record", 300), new("Table", 120), new("Change", 220), new("State", 300)];
-
-    private static readonly Color SelectedTileColor = WindowPalette.ControlBackground;
-    private static readonly Color SelectedTileTextColor = Color.White;
 
     private readonly SpriteFontBase _tileFont = services.FontService.GetFont(FontChrome.DefaultFontSize);
 
@@ -141,8 +137,8 @@ public sealed class WorkshopBottomPanel(ElementServices services)
         {
             Layout = new ElementLayoutOptions { RelativePosition = new Vector2(0, GripHeight), Size = size, DisplayMode = ElementDisplayMode.Fixed },
             Chrome = new ElementChromeOptions { ShowBorder = true, BorderStyle = BorderStyle.Inset, ShowTitle = false, CanUserFocus = false },
-            Content = new ElementContentOptions { ContentColor = WindowPalette.PanelContentColor },
-            Text = new TextOptions { TextColor = WindowPalette.BodyTextColor },
+            Content = new ElementContentOptions { ContentColor = WorkshopPalette.TileBackground },
+            Text = new TextOptions { TextColor = WorkshopPalette.TileText },
         });
         tile.ContentFont = _tileFont;
         tile.SetText(label);
@@ -319,16 +315,16 @@ public sealed class WorkshopBottomPanel(ElementServices services)
 
     internal static Color ColorOf(WorkshopProblemSeverity severity) => severity switch
     {
-        WorkshopProblemSeverity.Error => Color.Red,
-        WorkshopProblemSeverity.Warning => Color.DarkGoldenrod,
-        _ => Color.SteelBlue,
+        WorkshopProblemSeverity.Error => WorkshopPalette.ErrorSymbol,
+        WorkshopProblemSeverity.Warning => WorkshopPalette.WarningSymbol,
+        _ => WorkshopPalette.MessageSymbol,
     };
 
     private static void StyleTile(Button tile, bool isSelected)
     {
         tile.RestingBorderStyle = isSelected ? BorderStyle.Outset : BorderStyle.Inset;
-        tile.SetContentColor(isSelected ? SelectedTileColor : WindowPalette.PanelContentColor);
-        tile.TextColor = isSelected ? SelectedTileTextColor : WindowPalette.BodyTextColor;
+        tile.SetContentColor(isSelected ? WorkshopPalette.SelectedTileBackground : WorkshopPalette.TileBackground);
+        tile.TextColor = isSelected ? WorkshopPalette.SelectedTileText : WorkshopPalette.TileText;
     }
 
     private Vector2 ListSize() => new(System.Math.Max(1f, ContentSize.X), System.Math.Max(1f, ContentSize.Y - GripHeight - TileHeight));

@@ -1,5 +1,4 @@
 using Engine.Content;
-using Game.Content;
 using Game.Modules.StatusEffects;
 using Game.Tags;
 

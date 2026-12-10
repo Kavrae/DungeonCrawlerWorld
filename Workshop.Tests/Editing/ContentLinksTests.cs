@@ -5,7 +5,6 @@ using Builders.References;
 using DungeonCrawlerWorld.Workshop;
 using Game.Bootstrap;
 using Game.Modules.Actions.Activators;
-using Game.Terrain;
 
 namespace Workshop.Tests.Editing;
 

@@ -1,5 +1,4 @@
 using Game.Modules.ItemPiles;
-using Game.Modules.Shops;
 using Game.Views;
 using Microsoft.Xna.Framework;
 using Presentation.UI;

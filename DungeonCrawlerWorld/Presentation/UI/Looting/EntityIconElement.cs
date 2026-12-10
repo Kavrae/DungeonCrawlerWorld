@@ -1,8 +1,6 @@
-using FontStashSharp;
 using Game.Views;
 using Microsoft.Xna.Framework;
 using Presentation.Rendering;
-using Presentation.UI.Chrome;
 using UIEngine.Fonts;
 using UIEngine.Rendering;
 using UIEngine.UI;

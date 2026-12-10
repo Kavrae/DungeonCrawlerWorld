@@ -2,7 +2,6 @@ using FontStashSharp;
 using Game.Modules.Currency;
 using Microsoft.Xna.Framework;
 using Presentation.Input.DragDrop;
-using Presentation.UI.Chrome;
 using UIEngine;
 using UIEngine.Fonts;
 using UIEngine.Input;

@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using SpriteFormat;
 using UIEngine.Rendering;
 using UIEngine.UI;
+using Workshop.Palettes;
 
 namespace Workshop.Sprites;
 
@@ -30,7 +31,7 @@ public sealed class SpriteLinkPreview(ElementServices services)
         "......................",
     ];
 
-    private static readonly Color FloorColor = new(60, 52, 44);
+    private static Color FloorColor => SpritesTabPalette.LinkPreviewFloor;
 
     private SpriteCellDrawer _drawer = null!;
     private SpriteEntryView? _entry;

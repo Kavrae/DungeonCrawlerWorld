@@ -1,6 +1,5 @@
 using Engine.Text;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using System.Diagnostics;
 using UIEngine.Fonts;
@@ -947,7 +946,7 @@ public class Element(ElementServices services)
     /// <summary>Where this element's text ends on screen: the right end of its last line, at that line's top; null for an element with no text of its own.</summary>
     protected internal virtual Vector2? TextEndPosition => null;
 
-    /// <summary>Draws the tooltip indicator's glyph centred in a square just after the text's end, at its line's top -- or in the top-right corner when the element has no text -- over everything else the element draws.</summary>
+    /// <summary>Draws the tooltip indicator's glyph centred in a square just after the text's end, at its line's top -- or in the top-right corner when the element has no text -- over everything else the element draws, twice a pixel apart so its thin strokes read in their full colour rather than blended into the panel.</summary>
     /// <remarks>After the text it is kept inside this element or its parent, whichever reaches further right: an element sized to its text (WrapContent) has no room of its own after it.</remarks>
     private void DrawTooltipIndicator(SpriteEffectBatch spriteBatch)
     {
@@ -959,6 +958,7 @@ public class Element(ElementServices services)
             : new Vector2(area.Right - side, area.Top);
         var textMeasurer = FontService.GetTextMeasurer(FontService.GetFont(FontChrome.TooltipIndicatorFontSize));
         LabelRenderer.DrawCentered(spriteBatch, textMeasurer, TooltipIndicatorGlyph, topLeft, new Vector2(side), WindowPalette.TooltipIndicatorColor);
+        LabelRenderer.DrawCentered(spriteBatch, textMeasurer, TooltipIndicatorGlyph, topLeft + Vector2.UnitX, new Vector2(side), WindowPalette.TooltipIndicatorColor);
     }
 
     /// <summary>Whether any of this element, with an exterior glow's reach around it, lies inside clipRectangle.</summary>

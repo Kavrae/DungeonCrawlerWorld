@@ -16,7 +16,6 @@ using Microsoft.Xna.Framework;
 using Presentation.Input;
 using Presentation.Input.DragDrop;
 using Presentation.MapRendering;
-using Presentation.Rendering;
 using Presentation.UI;
 using Presentation.UI.Actions;
 using Presentation.UI.Content;

@@ -1,6 +1,5 @@
 using Engine.ECS.Components.Stores;
 using Engine.Events;
-using Game.Modules.Health;
 using Game.Modules.Health.Components;
 using Game.World;
 

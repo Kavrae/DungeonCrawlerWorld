@@ -10,7 +10,6 @@ using Game.Modules.Actions;
 using Game.Modules.Inventory;
 using Game.Views;
 using Presentation.UI;
-using Presentation.UI.Content;
 using Presentation.UI.Details;
 using Presentation.UI.Inventory;
 using Tests.UIEngine;

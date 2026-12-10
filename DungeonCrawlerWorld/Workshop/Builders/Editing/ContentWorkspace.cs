@@ -181,7 +181,7 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
 
             var held = TableNamed(reference.TableName);
             var tabTitle = held?.TabTitle ?? (SessionContentTables.Named(reference.TableName) is { } sessionTable ? ContentLinks.TabTitleFor(sessionTable.Kind) : null);
-            uses.Add(new WorkshopRelatedRecord(NameOf(reference.TableName, reference.Id), Singular(reference.TableName), $"at {reference.DisplayPath}")
+            uses.Add(new WorkshopRelatedRecord(NameOf(reference.TableName, reference.Id), KindColumnText(Singular(reference.TableName)), $"at {reference.DisplayPath}")
             {
                 TabTitle = tabTitle,
                 RecordId = tabTitle is null ? null : reference.Id,
@@ -209,7 +209,7 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
 
     /// <summary>Everything that names tableName's id, as the bottom panel's Used By lists it.</summary>
     public IReadOnlyList<WorkshopRelatedRecord> UsedByOf(string tableName, Guid id) =>
-        [.. RecordsNaming(tableName, id).Select(dependent => new WorkshopRelatedRecord(dependent.Name, dependent.Kind, dependent.Relationship)
+        [.. RecordsNaming(tableName, id).Select(dependent => new WorkshopRelatedRecord(dependent.Name, KindColumnText(dependent.Kind), dependent.Relationship)
         {
             TabTitle = dependent.Table?.TabTitle ?? dependent.TabTitle,
             RecordId = dependent.Table is not null || dependent.TabTitle is not null ? dependent.Id : null,
@@ -634,9 +634,17 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
         return step;
     }
 
-    /// <summary>"item" for Items: one record of tableName, lower case.</summary>
-    public static string Singular(string tableName) =>
-        (tableName.EndsWith('s') ? tableName[..^1] : tableName).ToLowerInvariant();
+    /// <summary>"item" for Items, "immunity" for Immunities: one record of tableName, lower case.</summary>
+    public static string Singular(string tableName)
+    {
+        var singular = tableName.EndsWith("ies", StringComparison.Ordinal) ? tableName[..^3] + "y"
+            : tableName.EndsWith('s') ? tableName[..^1]
+            : tableName;
+        return singular.ToLowerInvariant();
+    }
+
+    /// <summary>A kind as the bottom panel's Kind column shows it: "Immunity" for "immunity".</summary>
+    public static string KindColumnText(string kind) => kind.Length == 0 ? kind : char.ToUpperInvariant(kind[0]) + kind[1..];
 
     private static string DependentsText(IReadOnlyList<ContentDependent> dependents) =>
         dependents.Count <= 2 ? string.Join(" and ", dependents.Select(dependent => $"{dependent.Kind} {dependent.Name}")) : $"{dependents[0].Kind} {dependents[0].Name} and {dependents.Count - 1} more";

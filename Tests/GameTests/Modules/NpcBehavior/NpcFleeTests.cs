@@ -1,12 +1,10 @@
 using Engine.Decisions;
-using Engine.ECS.Components;
 using Engine.Math;
 using Game.Blueprints.Composites;
 using Game.Blueprints.NPCs.Generic;
 using Game.Blueprints.Parts;
 using Game.Blueprints.Races;
 using Game.Modules.Core.Components;
-using Game.Modules.Health.Components;
 using Game.Modules.Inventory;
 using Game.Modules.Movement.Components;
 using Game.Modules.NpcBehavior;

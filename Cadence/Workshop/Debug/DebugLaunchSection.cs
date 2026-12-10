@@ -2,6 +2,7 @@ using Engine.Diagnostics;
 using Microsoft.Xna.Framework;
 using UIEngine.UI;
 using UIEngine.UI.ColorPalettes;
+using Workshop.Palettes;
 
 namespace Workshop.Debug;
 
@@ -107,7 +108,7 @@ public sealed class DebugLaunchSection(DebugTabServices services, WorkshopDebugg
             Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
             Content = new ElementContentOptions { ContentColor = Color.Transparent },
         });
-        FeatureToggles.Configure([.. Features.Select(entry => new ToggleListItem(entry.Label, options.DiagnosticsFeatures.HasFlag(entry.Feature)))], AllLabel, WindowPalette.BodyTextColor, DebugTabChrome.ToggleOn, WindowPalette.ControlBackground, DebugTabChrome.RowHeight);
+        FeatureToggles.Configure([.. Features.Select(entry => new ToggleListItem(entry.Label, options.DiagnosticsFeatures.HasFlag(entry.Feature)))], AllLabel, WindowPalette.BodyTextColor, DebugTabPalette.ToggleOn, WindowPalette.ControlBackground, DebugTabChrome.RowHeight);
         FeatureToggles.Changed += OnFeaturesChanged;
         Window.AddChild(FeatureToggles);
         y += listHeight + DebugTabChrome.RowGap;
@@ -126,7 +127,7 @@ public sealed class DebugLaunchSection(DebugTabServices services, WorkshopDebugg
         {
             Layout = new ElementLayoutOptions { RelativePosition = new Vector2(0, y), Size = new Vector2(SaveNameWidth, DebugTabChrome.RowHeight), MaximumSize = new Vector2(SaveNameWidth, DebugTabChrome.RowHeight), DisplayMode = ElementDisplayMode.Fixed },
             Chrome = new ElementChromeOptions { ShowBorder = true },
-            Content = new ElementContentOptions { ContentColor = Color.White },
+            Content = new ElementContentOptions { ContentColor = DebugTabPalette.FieldBackground },
             Text = new TextOptions { TextColor = WindowPalette.BodyTextColor },
         });
         _saveName.GhostText = "A new save named for its start time and seed";
@@ -156,7 +157,7 @@ public sealed class DebugLaunchSection(DebugTabServices services, WorkshopDebugg
         {
             Layout = new ElementLayoutOptions { RelativePosition = new Vector2(0, y), Size = new Vector2(width, DebugTabChrome.RowHeight), MaximumSize = new Vector2(4000, DebugTabChrome.RowHeight), DisplayMode = ElementDisplayMode.Fixed },
             Chrome = new ElementChromeOptions { ShowBorder = true },
-            Content = new ElementContentOptions { ContentColor = Color.White },
+            Content = new ElementContentOptions { ContentColor = DebugTabPalette.FieldBackground },
             Text = new TextOptions { TextColor = WindowPalette.BodyTextColor },
         });
         _extraArguments.GhostText = "--setting=Module.Setting=Value ...";
@@ -166,7 +167,7 @@ public sealed class DebugLaunchSection(DebugTabServices services, WorkshopDebugg
         y += DebugTabChrome.RowHeight + DebugTabChrome.RowGap;
 
         _problems = DebugTabElements.CreateText(services, Window, new Vector2(0, y), new Vector2(width, DebugTabChrome.RowHeight * ProblemLines), string.Empty);
-        _problems.TextColor = DebugTabChrome.WarningText;
+        _problems.TextColor = DebugTabPalette.WarningText;
         y += DebugTabChrome.RowHeight * ProblemLines + DebugTabChrome.RowGap;
 
         CreateHeading(ref y, width, "Play and Build and Play start the game with:");
@@ -217,7 +218,7 @@ public sealed class DebugLaunchSection(DebugTabServices services, WorkshopDebugg
             Chrome = new ElementChromeOptions { ShowBorder = false, CanUserFocus = false },
             Content = new ElementContentOptions { ContentColor = Color.Transparent },
         });
-        toggle.Configure(isOn, DebugTabChrome.ToggleOn, WindowPalette.ControlBackground, onToggled);
+        toggle.Configure(isOn, DebugTabPalette.ToggleOn, WindowPalette.ControlBackground, onToggled);
         toggle.SetLabel(label, services.Fonts.GetFont(UIEngine.UI.Chrome.FontChrome.DefaultFontSize), WindowPalette.BodyTextColor);
         Window.AddChild(toggle);
         x += width + DebugTabChrome.RowGap;
@@ -227,7 +228,7 @@ public sealed class DebugLaunchSection(DebugTabServices services, WorkshopDebugg
     private NumericField CreateNumericField(ref float x, float y, float width)
     {
         var field = DebugTabElements.CreateChild<NumericField>(services, Window, new Vector2(x, y), new Vector2(width, DebugTabChrome.RowHeight), showBorder: true);
-        field.SetContentColor(Color.White);
+        field.SetContentColor(DebugTabPalette.FieldBackground);
         x += width + DebugTabChrome.RowGap;
         return field;
     }

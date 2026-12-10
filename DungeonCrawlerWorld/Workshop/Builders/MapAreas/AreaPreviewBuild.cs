@@ -1,4 +1,3 @@
-using Engine.Math;
 using Engine.Tiles;
 using Game.Areas;
 using Game.Bootstrap;

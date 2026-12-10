@@ -1,6 +1,5 @@
 using Engine.Math;
 using Engine.Tags;
-using Game.Modules;
 using Game.Modules.Inventory;
 using Game.Modules.Lootboxes;
 using Game.Tags;

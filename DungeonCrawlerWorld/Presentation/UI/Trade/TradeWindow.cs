@@ -1,5 +1,4 @@
 using Engine.Tags;
-using FontStashSharp;
 using Game.Modules.Currency;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
@@ -7,7 +6,6 @@ using Game.Modules.Shops;
 using Game.Views;
 using Game.World;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 using Presentation.Input.DragDrop;
 using Presentation.UI.Content;
 using Presentation.UI.Inventory;

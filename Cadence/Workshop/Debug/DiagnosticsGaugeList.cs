@@ -1,11 +1,11 @@
 using Engine.Diagnostics;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
-using UIEngine.Fonts;
 using UIEngine.Rendering;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
 using UIEngine.UI.ColorPalettes;
+using Workshop.Palettes;
 
 namespace Workshop.Debug;
 
@@ -55,7 +55,7 @@ public sealed class DiagnosticsGaugeList(ElementServices services)
         _sparklineValueCount = 0;
         Message = string.Empty;
         CanUserScrollVertical = true;
-        SetContentColor(options.Content?.ContentColor ?? Color.White);
+        SetContentColor(options.Content?.ContentColor ?? DebugTabPalette.GraphBackground);
     }
 
     /// <summary>Lists gauges, grouped by their group in the order each group first appears, and clears the selection.</summary>
@@ -142,7 +142,7 @@ public sealed class DiagnosticsGaugeList(ElementServices services)
         var rowHeight = DebugTabChrome.GaugeListRowHeight;
         if (_gauges.Count == 0)
         {
-            LabelRenderer.DrawLeftAligned(batch, _font, Message, new Vector2(4, 4), new Vector2(width - 8, rowHeight), DebugTabChrome.WarningText);
+            LabelRenderer.DrawLeftAligned(batch, _font, Message, new Vector2(4, 4), new Vector2(width - 8, rowHeight), DebugTabPalette.WarningText);
             return;
         }
 
@@ -154,13 +154,14 @@ public sealed class DiagnosticsGaugeList(ElementServices services)
             var (gaugeIndex, groupName) = _rows[rowIndex];
             if (gaugeIndex < 0)
             {
-                LabelRenderer.DrawLeftAligned(batch, _font, groupName, new Vector2(4, top), new Vector2(width - 8, rowHeight), DebugTabChrome.GroupHeading);
+                LabelRenderer.DrawLeftAligned(batch, _font, groupName, new Vector2(4, top), new Vector2(width - 8, rowHeight), DebugTabPalette.GroupHeading);
                 continue;
             }
 
             if (_selectedGaugeIndexes.Contains(gaugeIndex))
             {
-                batch.FillRectangle(new Rectangle(0, (int)top, (int)width, (int)rowHeight), DebugTabChrome.SelectedRow);
+                batch.FillRectangle(new Rectangle(0, (int)top, (int)width, (int)rowHeight), DebugTabPalette.SelectedRow);
+                batch.FillRectangle(new Rectangle(0, (int)top, WindowPalette.ListSelectionMarkerWidth, (int)rowHeight), DebugTabPalette.SelectedRowMarker);
             }
 
             LabelRenderer.DrawLeftAligned(batch, _font, _gauges[gaugeIndex].Name, new Vector2(ColumnX[0], top), new Vector2(ColumnX[1] - ColumnX[0], rowHeight), WindowPalette.BodyTextColor);
@@ -195,12 +196,12 @@ public sealed class DiagnosticsGaugeList(ElementServices services)
         var statistics = GaugeWindowStatistics.Of(values);
         if (_gauges[gaugeIndex].Kind is GaugeKind.Cumulative)
         {
-            SparklineRenderer.Draw(Render.Batch, area, values, 0, System.Math.Max(statistics.Maximum, 1), SparklineStyle.Bars, DebugTabChrome.CumulativeSeries, DebugTabChrome.GraphBackground);
+            SparklineRenderer.Draw(Render.Batch, area, values, 0, System.Math.Max(statistics.Maximum, 1), SparklineStyle.Bars, DebugTabPalette.CumulativeSeries, DebugTabPalette.GraphBackground);
             return;
         }
 
         var padding = statistics.Maximum == statistics.Minimum ? System.Math.Max(1, System.Math.Abs(statistics.Maximum) * 0.01) : 0;
-        SparklineRenderer.Draw(Render.Batch, area, values, statistics.Minimum - padding, statistics.Maximum + padding, SparklineStyle.Line, DebugTabChrome.LevelSeries, DebugTabChrome.GraphBackground);
+        SparklineRenderer.Draw(Render.Batch, area, values, statistics.Minimum - padding, statistics.Maximum + padding, SparklineStyle.Line, DebugTabPalette.LevelSeries, DebugTabPalette.GraphBackground);
     }
 
     /// <summary>Drawn last, over any row scrolled up beneath it, at the top of what is shown.</summary>

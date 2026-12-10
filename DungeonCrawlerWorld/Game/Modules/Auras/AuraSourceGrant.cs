@@ -1,6 +1,5 @@
 using Engine.ECS.Systems;
 using Game.Effects;
-using Game.Effects.Entries;
 using Game.Modules.Auras.Components;
 using Game.Modules.StatModifiers;
 

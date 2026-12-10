@@ -3,7 +3,6 @@ using Game.Modules.Immunity;
 using Engine.Events;
 using Engine.Math;
 using Engine.Tags;
-using Game.Modules;
 using Game.Modules.Death.Components;
 using Game.Modules.Health;
 using Game.Modules.Health.Components;

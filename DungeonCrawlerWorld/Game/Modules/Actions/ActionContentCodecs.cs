@@ -366,7 +366,7 @@ public static class ActivatableContent
         ContentField.Guid(ContentTable.IdKey, "Id", isRequired: true),
         ContentField.Text(NameKey, "Name", isRequired: true),
         ContentField.OptionalText(SpriteNameKey, "Sprite name"),
-        ContentField.Text(GlyphKey, "Glyph"),
+        ContentGlyphs.Field(GlyphKey, "Glyph"),
         ContentColors.Field(GlyphColorKey, "Glyph colour"),
         ContentField.TagSet(TagsKey, "Tags", GameTagDomains.Activation),
         ContentField.ListOf<Effect>(EffectsKey, "Effects (what using it does to its targets; what a toggle holds while on; a scroll's are its spell's)", ContentFieldKind.Object),

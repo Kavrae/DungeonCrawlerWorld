@@ -1,6 +1,5 @@
 using Engine.Text;
 using Microsoft.Xna.Framework;
-using UIEngine.Rendering;
 using UIEngine.UI.ColorPalettes;
 
 namespace UIEngine.UI;

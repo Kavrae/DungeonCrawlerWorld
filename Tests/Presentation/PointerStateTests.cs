@@ -3,8 +3,6 @@ using Engine.Events;
 using Game.Modules.Inventory;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
-using Presentation.Input;
-using Presentation.UI;
 using UIEngine.Input;
 using UIEngine.UI;
 

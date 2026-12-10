@@ -3,7 +3,6 @@ using Game.Modules.Health;
 using Game.Modules.Lootboxes;
 using Game.Modules.NpcBehavior;
 using Game.Modules.StatModifiers;
-using Game.World;
 
 namespace Game.Blueprints.Parts;
 

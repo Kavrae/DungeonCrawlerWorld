@@ -76,7 +76,7 @@ public sealed class DropdownField(ElementServices services, DropdownController d
         SelectedIndex = -1;
         _placeholder = FormattedText.Empty;
         _shownText = null;
-        _contentState.BackgroundColor = options.Content?.ContentColor ?? Color.White;
+        _contentState.BackgroundColor = options.Content?.ContentColor ?? WindowPalette.ListBackgroundColor;
         _canContainChildren = true;
         _childrenTileMode = ChildElementTileMode.Horizontal;
         ContentPadding = Vector2.Zero;

@@ -2,7 +2,6 @@ using Engine.ECS.Systems;
 using Game.Modules.Health;
 using Game.Modules.Health.Components;
 using Game.Modules.StatModifiers;
-using Game.World;
 
 namespace Game.Blueprints.Classes;
 

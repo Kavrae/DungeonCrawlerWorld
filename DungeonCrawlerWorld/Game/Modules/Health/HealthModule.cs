@@ -11,7 +11,6 @@ using Game.Modules.ProcessingTier.Components;
 using Game.Modules.Race;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatModifiers.Components;
-using Engine.Math;
 
 namespace Game.Modules.Health;
 

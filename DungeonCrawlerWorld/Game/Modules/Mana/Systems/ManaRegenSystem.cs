@@ -1,6 +1,5 @@
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Systems;
-using Game.Modules.AbilityScores;
 using Game.Modules.AbilityScores.Components;
 using Game.Modules.Death.Components;
 using Game.Modules.Mana.Components;
@@ -8,7 +7,6 @@ using Game.Modules.ProcessingTier;
 using Game.Modules.ProcessingTier.Components;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatModifiers.Components;
-using Microsoft.Xna.Framework;
 
 namespace Game.Modules.Mana.Systems;
 

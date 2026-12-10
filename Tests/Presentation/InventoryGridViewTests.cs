@@ -3,7 +3,6 @@ using Game.Modules.Inventory;
 using Microsoft.Xna.Framework;
 using Presentation.UI;
 using Presentation.UI.Content;
-using Presentation.UI.Inventory;
 using Tests.UIEngine;
 using UIEngine.Rendering;
 using UIEngine.UI;

@@ -2,6 +2,7 @@ using System.Globalization;
 using Engine.Diagnostics;
 using Microsoft.Xna.Framework;
 using UIEngine.UI;
+using Workshop.Palettes;
 
 namespace Workshop.Debug;
 
@@ -249,7 +250,7 @@ public sealed class LiveReportViews(DebugTabServices services)
     }
 
     /// <summary>The highlight of a frame cost depth layers below the one selected: lighter at each layer than the selection's own.</summary>
-    public static Color ChildHighlightColor(int depth) => Color.Gold * (0.5f * MathF.Pow(ChildHighlightFade, depth));
+    public static Color ChildHighlightColor(int depth) => DebugTabPalette.FrameCostHighlight * MathF.Pow(ChildHighlightFade, depth);
 
     private static FrameCostRowName NameOf(FrameCostEntry entry) => new(entry.Category, entry.GroupName, entry.ItemName);
 
@@ -331,7 +332,7 @@ public sealed class LiveReportViews(DebugTabServices services)
     private static List<ListViewRow> LeakRows(DiagnosticsReport? report) =>
         report?.Leaks is not { } leaks
             ? []
-            : [.. leaks.Select(static leak => new ListViewRow([leak.Subject, leak.GrowthRatio.ToString("P0", CultureInfo.InvariantCulture), leak.Detail], "!", Color.DarkGoldenrod))];
+            : [.. leaks.Select(static leak => new ListViewRow([leak.Subject, leak.GrowthRatio.ToString("P0", CultureInfo.InvariantCulture), leak.Detail], "!", DebugTabPalette.LeakSymbol))];
 
     private static List<ListViewRow> StartupRows(DiagnosticsStartupReport? report) =>
         report is null

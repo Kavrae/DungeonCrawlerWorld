@@ -9,7 +9,6 @@ using Microsoft.Xna.Framework;
 using Presentation.Input.DragDrop;
 using Presentation.UI;
 using Presentation.UI.Inventory;
-using Tests.UIEngine;
 using UIEngine.Input;
 using UIEngine.UI.Content;
 

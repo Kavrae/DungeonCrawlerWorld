@@ -7,11 +7,9 @@ using Game.Views;
 using Game.World;
 using Microsoft.Xna.Framework;
 
-using Presentation.UI.Chrome;
 using Presentation.UI.ColorPalettes;
 using UIEngine;
 using UIEngine.Geometry;
-using UIEngine.Input;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
 using UIEngine.UI.ColorPalettes;

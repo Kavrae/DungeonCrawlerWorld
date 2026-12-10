@@ -10,7 +10,6 @@ using Game.Modules.Health;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
 using Game.Modules.Mana.Components;
-using Game.Modules.Movement.Components;
 using Game.Modules.StatModifiers;
 using Game.World;
 using Microsoft.Xna.Framework;

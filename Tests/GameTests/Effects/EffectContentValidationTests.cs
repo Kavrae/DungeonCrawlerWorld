@@ -7,7 +7,6 @@ using Game.Modules.Auras;
 using Game.Modules.Inventory;
 using Game.Modules.StatModifiers;
 using Game.Bootstrap;
-using Game.Terrain;
 using Microsoft.Xna.Framework;
 
 namespace Tests.GameTests.Effects;

@@ -52,6 +52,7 @@ public enum ContentFieldKind : byte
 /// and both check it against this one (the writer always, the reader in Debug), so it is never a second, drifting copy.
 /// </param>
 /// <param name="IsMultiline">For Text and Markup: prose an editor shows on several lines (a description); reading and writing are the same either way.</param>
+/// <param name="EditorWidthInCharacters">For Text: how many characters an editor makes room for -- a short code such as a glyph; null for the editor's full width. Reading and writing are the same either way.</param>
 /// <remarks>A DisplayName may end in a hint in parentheses -- "Action lock in frames (none: the entity's own)" -- which an editor shows in the field's tooltip rather than its label.</remarks>
 public sealed record ContentField(
     string Key,
@@ -65,7 +66,8 @@ public sealed record ContentField(
     double? Maximum = null,
     GameplayTagDomain? TagDomain = null,
     object? Default = null,
-    bool IsMultiline = false)
+    bool IsMultiline = false,
+    int? EditorWidthInCharacters = null)
 {
     public static ContentField Text(string key, string displayName, bool isRequired = false, string defaultValue = "") => new(key, displayName, ContentFieldKind.Text, IsRequired: isRequired, Default: defaultValue);
 

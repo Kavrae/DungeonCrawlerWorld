@@ -2,7 +2,6 @@ using Engine.ECS.Components.Stores;
 using Engine.ECS.Systems;
 using Engine.Events;
 using Game.Modules.Burning;
-using Game.Modules.Burning.Systems;
 using Game.Modules.Health;
 using Game.Modules.Burning.Components;
 using Game.Modules.Health.Components;

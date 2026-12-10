@@ -108,4 +108,55 @@ public static class WindowPalette
 
     /// <summary>The "*" in the top-right corner of an element that says it has a tooltip (Element.ShowsTooltipIndicator): read on light and dark panels alike.</summary>
     public static Color TooltipIndicatorColor = new(214, 140, 40);
+
+    /// <summary>The body of a list, a dropdown field and a tabbed panel, unless its owner gives one.</summary>
+    public static Color ListBackgroundColor = Color.White;
+
+    /// <summary>The shade over every other row of a list.</summary>
+    public static Color ListAlternateRowColor = Color.Black * 0.04f;
+
+    /// <summary>A bar at the left of a list's selected row, so the selection shows by more than its fill; transparent for none.</summary>
+    public static Color ListSelectionMarkerColor = Color.Transparent;
+
+    /// <summary>How wide that bar is.</summary>
+    public const int ListSelectionMarkerWidth = 3;
+
+    /// <summary>Behind the selected part of a text box's text.</summary>
+    public static Color TextSelectionColor = Color.CornflowerBlue * 0.4f;
+
+    /// <summary>A label naming a problem: an editor row whose value fails.</summary>
+    public static Color ProblemTextColor = Color.IndianRed;
+
+    /// <summary>A label naming a warning: an editor row whose value is allowed but questionable.</summary>
+    public static Color WarningTextColor = Color.Goldenrod;
+
+    /// <summary>A checkbox's fill while on.</summary>
+    public static Color ToggleOnColor = new(80, 68, 30);
+
+    /// <summary>The mark in a checkbox that is on (or the bar in one that is mixed).</summary>
+    public static Color CheckMarkColor = Color.White;
+
+    /// <summary>A flat checkbox's fill -- the one a menu row shows.</summary>
+    public static Color FlatCheckboxBackground = Color.White;
+
+    /// <summary>The line down a split pane's splitter.</summary>
+    public static Color SplitterLineColor = Color.Black;
+
+    /// <summary>A disabled control's text and glyphs.</summary>
+    public static Color DisabledContentColor = Color.Gray;
+
+    /// <summary>The lit edges of a raised or pressed border (BorderStyle.Outset and Inset).</summary>
+    public static Color BevelLightColor = Color.White;
+
+    /// <summary>The shaded edges of a raised or pressed border (BorderStyle.Outset and Inset).</summary>
+    public static Color BevelDarkColor = Color.Black;
+
+    /// <summary>An outline around a hovered control, so hover shows by more than its shade; transparent for none.</summary>
+    public static Color HoverBorderColor = Color.Transparent;
+
+    /// <summary>Text in a hovered control, where HoverDark replaces the control's own fill rather than shading it; transparent keeps the control's own text colour.</summary>
+    public static Color HoverTextColor = Color.Transparent;
+
+    /// <summary>A tab's label in a tabbed panel.</summary>
+    public static Color TabLabelColor = Color.White;
 }

@@ -1,5 +1,4 @@
 using Game.Modules.Death;
-using Microsoft.Xna.Framework;
 using Presentation.UI.Inventory;
 using UIEngine.UI;
 using UIEngine.UI.ColorPalettes;

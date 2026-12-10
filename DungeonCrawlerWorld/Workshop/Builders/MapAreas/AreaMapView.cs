@@ -1,11 +1,10 @@
+using Builders.Palettes;
 using Engine.Math;
 using FontStashSharp;
 using Game.Areas;
 using Game.Modules.Core.Components;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 using Presentation.MapRendering;
-using UIEngine.Fonts;
 using UIEngine.Rendering;
 using UIEngine.UI;
 
@@ -33,14 +32,14 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
     private const float SpinnerStepsPerSecond = 10f;
     private const float SpinnerTrailFade = 0.85f;
 
-    private static readonly Color GridColor = new(0, 0, 0, 90);
-    private static readonly Color HatchColor = new(255, 255, 255, 70);
-    private static readonly Color MarkerColor = Color.Gold;
-    private static readonly Color MarkerLabelColor = Color.White;
-    private static readonly Color AreaOutlineColor = Color.Gold;
-    private static readonly Color HoveredAreaOutlineColor = Color.White;
-    private static readonly Color HoverColor = Color.White;
-    private static readonly Color LoadingDimColor = new(0, 0, 0, 150);
+    private static Color GridColor => BuildersPalette.MapGrid;
+    private static Color HatchColor => BuildersPalette.MapHatch;
+    private static Color MarkerColor => BuildersPalette.AreaMark;
+    private static Color MarkerLabelColor => BuildersPalette.MapHighlight;
+    private static Color AreaOutlineColor => BuildersPalette.AreaMark;
+    private static Color HoveredAreaOutlineColor => BuildersPalette.MapHighlight;
+    private static Color HoverColor => BuildersPalette.MapHighlight;
+    private static Color LoadingDimColor => BuildersPalette.MapLoadingDim;
     private static readonly IReadOnlyList<int> NoWatchedEntities = [];
     private static readonly IReadOnlyList<MapGroundMark> NoGroundMarks = [];
 
@@ -236,18 +235,18 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
             var position = centre + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * SpinnerRadius;
             var stepsBehind = (lit - dot + SpinnerDotCount) % SpinnerDotCount;
             var brightness = 1f - stepsBehind / (float)SpinnerDotCount * SpinnerTrailFade;
-            spriteBatch.FillRectangle(new Rectangle((int)position.X - SpinnerDotPixels / 2, (int)position.Y - SpinnerDotPixels / 2, SpinnerDotPixels, SpinnerDotPixels), Color.White * brightness);
+            spriteBatch.FillRectangle(new Rectangle((int)position.X - SpinnerDotPixels / 2, (int)position.Y - SpinnerDotPixels / 2, SpinnerDotPixels, SpinnerDotPixels), BuildersPalette.MapHighlight * brightness);
         }
 
         var textSize = _areaLabelFont.MeasureString(text);
-        LabelRenderer.Draw(spriteBatch, _areaLabelFont, text, new Vector2(centre.X - textSize.X / 2, centre.Y + SpinnerRadius + SpinnerDotPixels * 2), Color.White, outline: true);
+        LabelRenderer.Draw(spriteBatch, _areaLabelFont, text, new Vector2(centre.X - textSize.X / 2, centre.Y + SpinnerRadius + SpinnerDotPixels * 2), BuildersPalette.MapHighlight, outline: true);
     }
 
     private void DrawMessage(SpriteEffectBatch spriteBatch, string text)
     {
         spriteBatch.FillRectangle(new Rectangle(0, 0, (int)ContentSize.X, (int)ContentSize.Y), LoadingDimColor);
         var textSize = _areaLabelFont.MeasureString(text);
-        LabelRenderer.Draw(spriteBatch, _areaLabelFont, text, (ContentSize - textSize) / 2, Color.White, outline: true);
+        LabelRenderer.Draw(spriteBatch, _areaLabelFont, text, (ContentSize - textSize) / 2, BuildersPalette.MapHighlight, outline: true);
     }
 
     private void SetHoveredPosition(Point? position)
@@ -328,7 +327,7 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
         var size = System.Math.Max((int)(tile.Width * MarkerBadgeFraction), 3);
         var badge = new Rectangle(tile.Center.X - size / 2, tile.Center.Y - size / 2, size, size);
         spriteBatch.FillRectangle(badge, MarkerColor * 0.8f);
-        DrawOutline(spriteBatch, badge, Color.Black, 1);
+        DrawOutline(spriteBatch, badge, BuildersPalette.AreaMarkOutline, 1);
         LabelRenderer.Draw(spriteBatch, _markerFont, label, new Vector2(tile.X, tile.Bottom), MarkerLabelColor, outline: true);
     }
 

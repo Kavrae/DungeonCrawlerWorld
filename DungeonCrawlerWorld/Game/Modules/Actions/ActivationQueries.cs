@@ -1,6 +1,5 @@
 using Engine.ECS.Components.Stores;
 using Game.Effects;
-using Game.Modules.Actions.Activators;
 using Game.Modules.BodyPartEffects.Components;
 using Game.Modules.Core.Components;
 using Game.Tags;

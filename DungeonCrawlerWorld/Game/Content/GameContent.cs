@@ -2,7 +2,6 @@ using System.Text.Json;
 using Engine.Content;
 using Engine.Tags;
 using Game.Areas;
-using Game.Effects;
 using Game.Modules.Actions;
 using Game.Modules.Auras;
 using Game.Modules.Immunity;

@@ -54,6 +54,9 @@ public sealed record FieldEditorDescription(FormattedText Label, FieldValueKind 
     /// <summary>What one wheel notch adds to a number.</summary>
     public double Step { get; init; } = 1d;
 
+    /// <summary>For Text: how many characters the text box makes room for; null for the row's width.</summary>
+    public int? WidthInCharacters { get; init; }
+
     /// <summary>For Choice, SearchableChoice and MultiChoice: the labels to choose from.</summary>
     public IReadOnlyList<FormattedText> Choices { get; init; } = [];
 

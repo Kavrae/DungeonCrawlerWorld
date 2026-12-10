@@ -1,6 +1,5 @@
 using Engine.ECS.Components;
 using Engine.Events;
-using Game.Modules;
 using Game.Modules.AbilityScores;
 using Game.Modules.Actions.Activators;
 using Game.Modules.Inventory;

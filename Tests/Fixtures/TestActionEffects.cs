@@ -1,5 +1,4 @@
 using Engine.ECS.Components;
-using Game.Modules.Immunity;
 using Game.Modules.Immunity.Components;
 using Game.Effects;
 using Engine.ECS.Components.Stores;
@@ -8,7 +7,6 @@ using Engine.Events;
 using Engine.Math;
 using Engine.Tags;
 using Game.Blueprints;
-using Game.Modules;
 using Game.Modules.AbilityScores.Components;
 using Game.Modules.Actions;
 using Game.Modules.Actions.Components;
@@ -23,7 +21,6 @@ using Game.Modules.Auras.Components;
 using Game.Modules.StatusEffects;
 using Game.Spawning;
 using Game.World;
-using Microsoft.Xna.Framework;
 
 namespace Tests.Fixtures;
 

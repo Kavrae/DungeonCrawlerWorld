@@ -4,8 +4,6 @@ using Engine.Events;
 using Game.Modules.Auras;
 using Game.Modules.Auras.Components;
 using Game.Modules.Auras.Systems;
-using Game.Modules.StatusEffects;
-using Microsoft.Xna.Framework;
 
 namespace Tests.GameTests.Modules.Auras;
 

@@ -1,6 +1,5 @@
 using Engine.Tags;
 using Game.Modules.Immunity;
-using Game.Modules.Immunity.Components;
 using Engine.Text;
 using Game.Bootstrap;
 using Game.Content;

@@ -8,7 +8,6 @@ using Game.Modules.Actions;
 using Game.Modules.Actions.Activators;
 using Game.Modules.Actions.Effects;
 using Game.Modules.Auras;
-using Game.Modules.Inventory;
 using Game.Modules.StatModifiers;
 using Game.Views;
 using Presentation.UI.Details;

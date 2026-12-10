@@ -56,10 +56,10 @@ public sealed class TabbedContent(IReadOnlyList<TabbedContent.TabDefinition> tab
     /// <summary>How long the search box's text must sit unchanged before it's applied as a filter -- 300ms.</summary>
     private static readonly int SearchDebounceFrames = GameTiming.FramesForSeconds(0.3f);
 
-    private static readonly Color TabTileColor = WindowPalette.ControlBackground;
-    private static readonly Color TabLabelColor = Color.White;
+    private static Color TabTileColor => WindowPalette.ControlBackground;
+    private static Color TabLabelColor => WindowPalette.TabLabelColor;
 
-    private static readonly Color SearchBoxColor = new(WindowPalette.PanelBackgroundColor.R / 2, WindowPalette.PanelBackgroundColor.G / 2, WindowPalette.PanelBackgroundColor.B / 2);
+    private static Color SearchBoxColor => new(WindowPalette.PanelBackgroundColor.R / 2, WindowPalette.PanelBackgroundColor.G / 2, WindowPalette.PanelBackgroundColor.B / 2);
 
     private IReadOnlyList<TabDefinition> _tabs = tabs;
 
@@ -135,7 +135,7 @@ public sealed class TabbedContent(IReadOnlyList<TabbedContent.TabDefinition> tab
                 DisplayMode = ElementDisplayMode.Fixed,
             },
             Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserScrollVertical = true, CanUserFocus = false },
-            Content = new ElementContentOptions { ContentColor = bodyBackgroundColor ?? Color.White },
+            Content = new ElementContentOptions { ContentColor = bodyBackgroundColor ?? WindowPalette.ListBackgroundColor },
         });
         hostWindow.AddChild(_bodyWindow);
 

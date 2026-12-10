@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using UIEngine.UI;
 using UIEngine.UI.ColorPalettes;
+using Workshop.Palettes;
 
 namespace Workshop.Debug;
 
@@ -57,7 +58,7 @@ internal static class DebugTabElements
         {
             Layout = new ElementLayoutOptions { RelativePosition = position, Size = size, MaximumSize = new Vector2(LargestSize.X, size.Y), DisplayMode = ElementDisplayMode.Fixed },
             Chrome = new ElementChromeOptions { ShowBorder = true },
-            Content = new ElementContentOptions { ContentColor = Color.White },
+            Content = new ElementContentOptions { ContentColor = DebugTabPalette.FieldBackground },
             Text = new TextOptions { TextColor = WindowPalette.BodyTextColor },
         });
         box.IsReadOnly = true;
@@ -86,8 +87,8 @@ internal static class DebugTabElements
     public static void StyleTile(Button tile, bool isSelected)
     {
         tile.RestingBorderStyle = isSelected ? BorderStyle.Outset : BorderStyle.Inset;
-        tile.SetContentColor(isSelected ? WindowPalette.ControlBackground : WindowPalette.PanelContentColor);
-        tile.TextColor = isSelected ? Color.White : WindowPalette.BodyTextColor;
+        tile.SetContentColor(isSelected ? DebugTabPalette.SelectedTileBackground : DebugTabPalette.TileBackground);
+        tile.TextColor = isSelected ? DebugTabPalette.SelectedTileText : DebugTabPalette.TileText;
     }
 
     public static void Place(Element element, Rectangle bounds)

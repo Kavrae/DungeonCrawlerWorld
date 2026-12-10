@@ -1,4 +1,5 @@
 using Builders.Browsing;
+using Builders.Palettes;
 using Microsoft.Xna.Framework;
 using UIEngine.UI;
 
@@ -26,9 +27,9 @@ public sealed record ContentRecordMarkerSymbol(string Glyph, string? SpriteName,
 /// <remarks>SymbolOf is the one place a marker's look and words live; the row and the browser filter's Show only choices both read it.</remarks>
 public static class ContentRecordMarkers
 {
-    private static readonly Color AttentionColor = new(200, 30, 30);
-    private static readonly Color UnsavedColor = new(0, 110, 30);
-    private static readonly Color NoteColor = Color.Black;
+    private static Color AttentionColor => BuildersPalette.AttentionMarker;
+    private static Color UnsavedColor => BuildersPalette.UnsavedMarker;
+    private static Color NoteColor => BuildersPalette.NoteMarker;
 
     private static readonly ContentRecordMarkerSymbol UnsavedSymbol = new("✎", null, UnsavedColor, "Unsaved changes", "Unsaved");
     private static readonly ContentRecordMarkerSymbol DisabledSymbol = new("🚫", null, AttentionColor, "Disabled: kept in master, never loaded", "Disabled");

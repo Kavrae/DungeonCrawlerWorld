@@ -1,5 +1,4 @@
 using SpriteFormat;
-using Workshop;
 using Workshop.Sprites;
 
 namespace Workshop.Tests.Browsing;

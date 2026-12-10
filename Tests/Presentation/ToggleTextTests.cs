@@ -5,7 +5,6 @@ using Game.Modules.Actions.Activators;
 using Game.Modules.Inventory;
 using Presentation.UI;
 using Presentation.UI.Content;
-using UIEngine.UI;
 
 namespace Tests.Presentation;
 

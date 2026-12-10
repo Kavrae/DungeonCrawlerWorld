@@ -61,7 +61,7 @@ public sealed class RecordRowTests
             Markers = ContentRecordMarkers.Of(state, replacementName),
             IsDimmed = ContentRecordMarkers.IsDimmed(state),
         };
-        var row = RecordRow.Create(_pool, _host, RowWidth, appearance, Color.Black);
+        var row = RecordRow.Create(_pool, _host, RowWidth, appearance, isSelected: false);
         _host.AddChild(row);
         return row;
     }

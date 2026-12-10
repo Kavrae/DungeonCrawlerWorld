@@ -93,6 +93,7 @@ public sealed class ContentFieldValues
             DecimalPlaces = isWholeNumber ? 0 : NumberDecimalPlaces,
             Step = !isWholeNumber && maximum - minimum <= 1d ? 0.05d : 1d,
             Choices = [.. choicesOverride ?? _choiceLabels],
+            WidthInCharacters = _field.EditorWidthInCharacters,
             AllowsFreeText = _field.Kind == ContentFieldKind.Text || (_field.Kind == ContentFieldKind.List && _field.ElementKind == ContentFieldKind.Text),
             IsSet = isSet,
             Tooltip = isSet ? null : $"Unset: {ContentSchema.DescribeDefault(_field.Default)}",

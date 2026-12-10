@@ -62,9 +62,6 @@ public sealed class Button(ElementServices services)
         }
     }
 
-    /// <summary>Whether the button darkens itself while hovered; true unless its holder draws which of its buttons is current itself (a Dropdown).</summary>
-    public bool ShowsHoverHighlight { get; set; }
-
     /// <summary>Holds the button sunken (Inset) while on, as a switch that is on -- the Map tab's grid switch, its chosen layer and neighborhood.</summary>
     public bool IsSelected
     {
@@ -105,7 +102,6 @@ public sealed class Button(ElementServices services)
         ContentFont = _defaultContentFont;
         TextColor = options.Text?.TextColor ?? WindowPalette.BodyTextColor;
         Enabled = true;
-        ShowsHoverHighlight = true;
         TakesTabFocus = true;
         IsSelected = false;
 
@@ -234,11 +230,5 @@ public sealed class Button(ElementServices services)
     }
 
     /// <summary>The hover highlight over the button's own fill, under what it shows.</summary>
-    public override void DrawContent(GameTime gameTime)
-    {
-        if (IsHovered && ShowsHoverHighlight)
-        {
-            Render.Batch.FillRectangle(ToContentLocal(_contentState.BackgroundRectangle), WindowPalette.HoverDark);
-        }
-    }
+    public override void DrawContent(GameTime gameTime) => DrawHoverHighlight();
 }

@@ -1,6 +1,5 @@
 using Engine.ECS.Components;
 using Engine.ECS.Properties;
-using Engine.ECS.Systems;
 using Game.World;
 
 namespace Game.Modules.Immunity.Components;

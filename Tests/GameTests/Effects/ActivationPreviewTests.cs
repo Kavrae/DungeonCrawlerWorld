@@ -1,8 +1,6 @@
 using Engine.ECS.Components;
 using Engine.ECS.Systems;
 using Engine.Math;
-using Engine.Tags;
-using Engine.Tiles;
 using Game.Blueprints.NPCs.Generic;
 using Game.Blueprints.Races;
 using Game.Bootstrap;
@@ -21,7 +19,6 @@ using Game.Modules.StatusEffects;
 using Game.Spawning;
 using Game.Views;
 using Game.World;
-using Microsoft.Xna.Framework;
 using Presentation.UI;
 using Game.Tags;
 

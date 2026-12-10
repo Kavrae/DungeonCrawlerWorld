@@ -2,9 +2,7 @@ using Engine.ECS.Components.Stores;
 using Engine.Events;
 using Game.Modules.Auras;
 using Game.Modules.Auras.Components;
-using Game.Modules.StatusEffects;
 using Game.World;
-using Microsoft.Xna.Framework;
 
 namespace Tests.GameTests.Modules.Auras;
 

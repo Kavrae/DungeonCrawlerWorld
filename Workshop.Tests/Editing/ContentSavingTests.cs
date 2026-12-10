@@ -696,7 +696,7 @@ public sealed class ContentSavingTests
         var use = Assert.ContainsSingle(editing.Workspace.UsesOf(items, holder.Id));
 
         Assert.AreEqual("Held Thing", use.Name);
-        Assert.AreEqual("item", use.Kind);
+        Assert.AreEqual("Item", use.Kind);
         Assert.AreEqual(held.Id, use.RecordId);
         Assert.AreEqual("Items", use.TabTitle);
         Assert.AreEqual(holder.Id, Assert.ContainsSingle(editing.Workspace.UsedByOf(GameContent.ItemsTable, held.Id)).RecordId);

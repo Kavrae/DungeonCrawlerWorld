@@ -1,4 +1,3 @@
-using FontStashSharp;
 using Game.Modules.AbilityScores;
 using Microsoft.Xna.Framework;
 

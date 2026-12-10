@@ -1,5 +1,4 @@
 using Engine.Decisions;
-using Game.Effects;
 using Game.Effects.Entries;
 using Game.Modules.Actions;
 using Game.Modules.Actions.Activators;

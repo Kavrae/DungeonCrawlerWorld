@@ -1,10 +1,8 @@
 using System.Runtime.InteropServices;
-using Engine.ECS.Components;
 using Engine.Math;
 using Engine.Tiles;
 using Game.Modules.Actions;
 using Game.Modules.Actions.Components;
-using Game.Modules.Inventory;
 using Game.Tags;
 
 namespace Game.Views;

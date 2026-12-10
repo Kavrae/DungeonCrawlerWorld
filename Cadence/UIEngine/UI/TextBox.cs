@@ -2,7 +2,6 @@ using Engine.Text;
 using Engine.Utilities;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using SDL3;
 using System.Text;
@@ -51,7 +50,7 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     /// <summary>How often a held repeatable key re-fires once past the initial delay -- see ShouldFire.</summary>
     private static readonly int KeyRepeatIntervalFrames = GameTiming.FramesForSeconds(0.05f);
 
-    private static readonly Color SelectionColor = Color.CornflowerBlue * 0.4f;
+    private static Color SelectionColor => WindowPalette.TextSelectionColor;
 
     private const int CaretWidth = 2;
 

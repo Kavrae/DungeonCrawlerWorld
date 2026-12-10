@@ -2,7 +2,6 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using UIEngine.Input;
 using UIEngine.UI;
-using UIEngine.UI.Chrome;
 
 namespace Tests.UIEngine;
 

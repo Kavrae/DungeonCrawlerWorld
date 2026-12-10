@@ -1,18 +1,15 @@
 using Engine.Text;
 using Game.Modules.Immunity;
-using Game.Modules.Immunity.Components;
 using Game.Content;
 using Engine.ECS.Systems;
 using Game.Tags;
 using Game.Views;
 using Engine.ECS.Components;
-using Game.Modules;
 using Game.Modules.Actions.Activators;
 using Game.Modules.Burning;
 using Game.Modules.Burning.Components;
 using Game.Modules.Health.Components;
 using Game.Modules.Inventory;
-using Game.Modules.Paralysis;
 using Game.Modules.Paralysis.Components;
 using Game.Modules.Poison;
 using Game.Modules.Poison.Components;
@@ -22,7 +19,6 @@ using Game.Modules.StatusEffects;
 using Game.World;
 using Microsoft.Xna.Framework;
 using Presentation.UI;
-using System.Linq;
 
 namespace Tests.Presentation;
 

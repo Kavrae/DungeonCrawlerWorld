@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using SpriteFormat;
 using UIEngine.Rendering;
 using UIEngine.UI;
+using Workshop.Palettes;
 
 namespace Workshop.Sprites;
 
@@ -13,9 +14,9 @@ public sealed class SpriteSheetView(ElementServices services)
     private const int MaximumZoom = 16;
     private const int CellOutlineThickness = 2;
 
-    private static readonly Color BackgroundColor = new(30, 30, 30);
-    private static readonly Color GridColor = new Color(255, 255, 255) * 0.15f;
-    private static readonly Color[] PartColors = [Color.Gold, Color.Cyan];
+    private static Color BackgroundColor => SpritesTabPalette.ViewBackground;
+    private static Color GridColor => SpritesTabPalette.SheetGrid;
+    private static readonly Color[] PartColors = SpritesTabPalette.PartOutlines;
 
     private readonly List<(SpriteManifestCell Cell, Color Color)> _markedCells = [];
 

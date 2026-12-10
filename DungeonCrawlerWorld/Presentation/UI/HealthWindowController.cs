@@ -1,6 +1,5 @@
 using Game.World;
 using Presentation.UI.Chrome;
-using Presentation.UI.ColorPalettes;
 using UIEngine.UI;
 using UIEngine.UI.ColorPalettes;
 

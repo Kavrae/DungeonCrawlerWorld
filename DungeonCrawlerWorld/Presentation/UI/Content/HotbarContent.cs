@@ -10,7 +10,6 @@ using Game.Modules.Inventory.Components;
 using Game.Views;
 using Game.World;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 using Presentation.Input;
 using Presentation.Input.DragDrop;
 using Presentation.Rendering;

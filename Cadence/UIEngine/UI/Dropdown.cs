@@ -243,11 +243,11 @@ public sealed class Dropdown(ElementServices services)
         else
         {
             var button = ElementPoolService.CreateElement<Button>(this, rowOptions);
-            button.ShowsHoverHighlight = false;
             button.Clicked += _ => Choose(optionIndex);
             row = button;
         }
 
+        row.ShowsHoverHighlight = false;
         row.ContentPadding = new Vector2(RowTextInset, 0);
         row.Enabled = option.Enabled;
         row.TooltipText = option.TooltipText;

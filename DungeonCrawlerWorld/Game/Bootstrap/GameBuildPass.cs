@@ -13,7 +13,6 @@ using Game.Modules.Actions;
 using Game.Modules.Auras;
 using Game.Modules.Core.Components;
 using Game.Modules.Inventory;
-using Game.Modules.Movement.Components;
 using Game.Modules.ProcessingTier;
 using Game.Modules.ProcessingTier.Components;
 using Game.Modules.StatusEffects;

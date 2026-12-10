@@ -17,6 +17,8 @@ public sealed class RecordBrowserKeysTests
 
     private static readonly FontService SharedFonts = TestFonts.Shared;
 
+    private const float PreviewContentHeight = 600f;
+
     private sealed class TestRecord(string name)
     {
         public Guid Id { get; } = Guid.NewGuid();
@@ -67,6 +69,13 @@ public sealed class RecordBrowserKeysTests
 
         protected override void ShowInPreview(Window preview, TestRecord record, float contentWidth)
         {
+            var pool = Context.UiEngine.ElementPoolService;
+            pool.CloseAllChildren(preview);
+            var tallContent = pool.CreateElement<Window>(preview, new ElementOptions
+            {
+                Layout = new ElementLayoutOptions { Size = new Vector2(contentWidth - 40, PreviewContentHeight), DisplayMode = ElementDisplayMode.Fixed },
+            });
+            preview.AddChild(tallContent);
         }
 
         protected override TestRecord? CreateNewRecord()
@@ -191,6 +200,8 @@ public sealed class RecordBrowserKeysTests
 
         public Window Browser => Layers[UiLayer.Base].OfType<Window>().First(window => window.TitleText.Text.StartsWith("Things", StringComparison.Ordinal));
 
+        public Window Preview => Layers[UiLayer.Base].OfType<Window>().First(window => window.TitleText == "Preview");
+
         public Window Inspector => Layers[UiLayer.Base].OfType<Window>().First(window => window.TitleText == "Inspector");
 
         /// <summary>The browser's row showing name.</summary>
@@ -199,6 +210,21 @@ public sealed class RecordBrowserKeysTests
         public TextBox SearchBox => Browser.ChildElements.OfType<TextBox>().Single();
 
         public void ClickRow(string name) => Click(RowOf(name).Rectangle.Center);
+    }
+
+    [TestMethod]
+    public void ShrinkingTheTabArea_ShrinksThePreviewToFit_AndGrowingItBackRestoresIt()
+    {
+        var harness = new Harness();
+        harness.ClickRow("Alpha");
+        var fullHeight = harness.Preview.CurrentSize.Y;
+        Assert.IsGreaterThan(PreviewContentHeight, fullHeight);
+
+        harness.Tab.Resize(new Rectangle(0, 30, (int)ScreenSize.X, 300));
+        Assert.IsLessThanOrEqualTo(300f, harness.Preview.CurrentSize.Y, "The preview follows the shorter tab area, as the browser and inspector do.");
+
+        harness.Tab.Resize(new Rectangle(0, 30, (int)ScreenSize.X, (int)ScreenSize.Y - 30));
+        Assert.AreEqual(fullHeight, harness.Preview.CurrentSize.Y);
     }
 
     [TestMethod]

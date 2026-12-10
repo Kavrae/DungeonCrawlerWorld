@@ -1,3 +1,4 @@
+using Builders.Palettes;
 using Microsoft.Xna.Framework;
 using UIEngine.UI;
 using UIEngine.UI.ColorPalettes;
@@ -20,7 +21,7 @@ public static class RecordRow
 
     private const float IconSize = 20f;
 
-    /// <summary>Room at either end of the row.</summary>
+    /// <summary>Room at either end of the row, the selection bar inside it at the left.</summary>
     private const float SideInset = 4f;
 
     /// <summary>Between the icon and the name.</summary>
@@ -32,8 +33,8 @@ public static class RecordRow
     /// <summary>How far a dimmed row's symbol colours move toward the dimmed text colour.</summary>
     private const float DimmedMarkerBlend = 0.6f;
 
-    /// <summary>A row width wide, holding appearance, drawn over rowColor; added to parent by the caller.</summary>
-    public static Window Create(ElementPoolService elementPool, Element parent, float width, RecordRowAppearance appearance, Color rowColor)
+    /// <summary>A row width wide, holding appearance, shown selected or not; added to parent by the caller.</summary>
+    public static Window Create(ElementPoolService elementPool, Element parent, float width, RecordRowAppearance appearance, bool isSelected)
     {
         var rowSize = new Vector2(width, Height);
         var row = elementPool.CreateElement<Window>(parent, new ElementOptions
@@ -41,15 +42,16 @@ public static class RecordRow
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = true, ChildrenTileMode = ChildElementTileMode.Horizontal, ChildCrossAlignment = ChildCrossAlignment.Center },
             Layout = new ElementLayoutOptions { Size = rowSize, MinimumSize = rowSize, MaximumSize = rowSize, DisplayMode = ElementDisplayMode.Fixed },
             Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
-            Content = new ElementContentOptions { ContentColor = rowColor },
+            Content = new ElementContentOptions { ContentColor = BuildersPalette.Row },
         });
-        row.ContentPadding = new Vector2(SideInset, 0);
+        row.ContentPadding = Vector2.Zero;
+        AddSelectionBar(elementPool, row);
 
         AddIcon(elementPool, row, appearance.SpriteName, appearance.Glyph, appearance.GlyphColor, IconSize, NameGap, tooltip: null);
 
         var name = elementPool.CreateElement<Label>(row, new ElementOptions
         {
-            Layout = new ElementLayoutOptions { FillsRemaining = true, SpacingAfter = appearance.Markers.Count == 0 ? 0f : MarkerGap },
+            Layout = new ElementLayoutOptions { FillsRemaining = true, SpacingAfter = appearance.Markers.Count == 0 ? SideInset : MarkerGap },
             Text = new TextOptions { Text = appearance.Name, TextColor = appearance.IsDimmed ? WindowPalette.DimmedRowTextColor : WindowPalette.BodyTextColor },
         });
         name.ShowsFullTextWhenCut = true;
@@ -60,10 +62,31 @@ public static class RecordRow
             var marker = appearance.Markers[index];
             var color = appearance.IsDimmed ? Color.Lerp(marker.Color, WindowPalette.DimmedRowTextColor, DimmedMarkerBlend) : marker.Color;
             var isLast = index == appearance.Markers.Count - 1;
-            AddIcon(elementPool, row, marker.SpriteName, marker.Glyph, color, MarkerSize, isLast ? 0f : MarkerGap, marker.Tooltip);
+            AddIcon(elementPool, row, marker.SpriteName, marker.Glyph, color, MarkerSize, isLast ? SideInset : MarkerGap, marker.Tooltip);
         }
 
+        SetSelected(row, isSelected);
         return row;
+    }
+
+    /// <summary>Shows row selected -- its fill and the bar at its left -- or not.</summary>
+    public static void SetSelected(Window row, bool isSelected)
+    {
+        row.SetContentColor(isSelected ? BuildersPalette.SelectedRow : BuildersPalette.Row);
+        row.ChildElements[0].SetContentColor(isSelected ? BuildersPalette.SelectedRowMarker : BuildersPalette.Row);
+    }
+
+    /// <summary>The bar at the row's left that marks it selected, filling the left end's room.</summary>
+    private static void AddSelectionBar(ElementPoolService elementPool, Window row)
+    {
+        var barSize = new Vector2(WindowPalette.ListSelectionMarkerWidth, Height);
+        var bar = elementPool.CreateElement<Window>(row, new ElementOptions
+        {
+            Layout = new ElementLayoutOptions { Size = barSize, MinimumSize = barSize, MaximumSize = barSize, DisplayMode = ElementDisplayMode.Fixed, SpacingAfter = SideInset - WindowPalette.ListSelectionMarkerWidth },
+            Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
+            Content = new ElementContentOptions { ContentColor = BuildersPalette.Row },
+        });
+        row.AddChild(bar);
     }
 
     private static void AddIcon(ElementPoolService elementPool, Window row, string? spriteName, string glyph, Color color, float size, float spacingAfter, string? tooltip)

@@ -10,14 +10,9 @@ using Game.Views;
 using Game.World;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
-using Presentation.Rendering;
-using Presentation.UI;
-using Presentation.UI.Chrome;
 using Presentation.UI.Content;
-using System.Linq;
 using Tests.UIEngine;
 using UIEngine.Input;
-using UIEngine.Rendering;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
 

@@ -1,7 +1,6 @@
 using Engine.Text;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
-using UIEngine.Rendering;
 using UIEngine.UI.Chrome;
 using UIEngine.UI.ColorPalettes;
 using TextStyle = Engine.Text.TextStyle;

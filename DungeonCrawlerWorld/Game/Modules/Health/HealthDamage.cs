@@ -9,7 +9,6 @@ using Game.Modules.StatModifiers;
 using Game.Modules.StatModifiers.Components;
 using Game.Resources;
 using Game.World;
-using Microsoft.Xna.Framework;
 
 namespace Game.Modules.Health;
 

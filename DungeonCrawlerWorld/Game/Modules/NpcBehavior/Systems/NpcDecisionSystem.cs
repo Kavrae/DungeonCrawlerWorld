@@ -2,7 +2,6 @@ using Engine.Decisions;
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Systems;
 using Game.Modules.Core.Components;
-using Game.Modules.NpcBehavior.Components;
 using Game.Modules.ProcessingTier;
 using Game.Modules.ProcessingTier.Components;
 

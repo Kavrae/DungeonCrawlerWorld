@@ -1,5 +1,4 @@
 using Engine.ECS.Systems;
-using FontStashSharp;
 using Game.Modules.Core.Components;
 using Game.Views;
 using Game.World;
@@ -7,7 +6,6 @@ using Microsoft.Xna.Framework;
 using Presentation.Rendering;
 using Presentation.UI.Chrome;
 using UIEngine.Fonts;
-using UIEngine.Rendering;
 using UIEngine.UI;
 
 namespace Presentation.UI.Content;

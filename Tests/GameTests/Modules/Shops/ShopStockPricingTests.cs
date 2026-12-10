@@ -1,5 +1,4 @@
 using Engine.ECS.Components;
-using Game.Modules;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
 using Game.Modules.Shops;

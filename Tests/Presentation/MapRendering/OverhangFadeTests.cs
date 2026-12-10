@@ -1,8 +1,6 @@
 using Engine.Math;
-using Game.Views;
 using Microsoft.Xna.Framework;
 using Presentation.MapRendering;
-using Presentation.Rendering;
 using Presentation.UI;
 using SpriteFormat;
 using UIEngine.Rendering;

@@ -5,8 +5,8 @@ using UIEngine.Bootstrap;
 using UIEngine.Input;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
-using UIEngine.UI.ColorPalettes;
 using Workshop.Debug;
+using Workshop.Palettes;
 
 namespace Workshop;
 
@@ -40,9 +40,6 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
     private const string PublishAllTitle = "Publish All";
     private const string UndoTitle = "Undo";
     private const string RedoTitle = "Redo";
-
-    private static readonly Color SelectedTabColor = WindowPalette.ControlBackground;
-    private static readonly Color SelectedTabTextColor = Color.White;
 
     private readonly UiEngineContext _uiEngine;
     private readonly IReadOnlyList<IIdeTab> _tabs;
@@ -405,7 +402,7 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
             Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, Size = new Vector2(_screenSize.X, TabStripHeight), DisplayMode = ElementDisplayMode.Fixed },
             Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
-            Content = new ElementContentOptions { ContentColor = WindowPalette.HeaderBackground },
+            Content = new ElementContentOptions { ContentColor = WorkshopPalette.TabStripBackground },
         });
         _tabStrip.ContentPadding = Vector2.Zero;
         _tabStrip.Initialize();
@@ -444,7 +441,7 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
         {
             Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, Size = new Vector2(StatusWidth, TabStripHeight), DisplayMode = ElementDisplayMode.Fixed, IsTransparent = true },
             Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
-            Text = new TextOptions { Text = string.Empty, TextColor = WindowPalette.TitleTextColor },
+            Text = new TextOptions { Text = string.Empty, TextColor = WorkshopPalette.StatusText },
         });
         _statusText.ContentFont = _tabFont;
         _tabStrip.AddChild(_statusText);
@@ -457,9 +454,8 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
         var panel = elementPool.CreateElement<WorkshopBottomPanel>(null, new ElementOptions
         {
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
-            Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, Size = new Vector2(_screenSize.X, _bottomPanelHeight), DisplayMode = ElementDisplayMode.Fixed },
+            Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, Size = new Vector2(_screenSize.X, _bottomPanelHeight), DisplayMode = ElementDisplayMode.Fixed, IsTransparent = true },
             Chrome = new ElementChromeOptions { ShowBorder = true, ShowTitle = false, CanUserFocus = false },
-            Content = new ElementContentOptions { ContentColor = WindowPalette.PanelContentColor },
         });
         panel.Configure(_tabNavigator, _contextMenuController);
         panel.Initialize();
@@ -494,8 +490,8 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
         {
             Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, Size = size, MinimumSize = size, MaximumSize = size, DisplayMode = ElementDisplayMode.Fixed },
             Chrome = new ElementChromeOptions { ShowBorder = true, BorderStyle = BorderStyle.Inset, ShowTitle = false, CanUserFocus = false },
-            Content = new ElementContentOptions { ContentColor = WindowPalette.PanelContentColor },
-            Text = new TextOptions { TextColor = WindowPalette.BodyTextColor },
+            Content = new ElementContentOptions { ContentColor = WorkshopPalette.TileBackground },
+            Text = new TextOptions { TextColor = WorkshopPalette.TileText },
         });
         tile.ContentFont = _tabFont;
         tile.SetText(label);
@@ -622,8 +618,8 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
     private static void StyleTile(Button tile, bool isSelected)
     {
         tile.RestingBorderStyle = isSelected ? BorderStyle.Outset : BorderStyle.Inset;
-        tile.SetContentColor(isSelected ? SelectedTabColor : WindowPalette.PanelContentColor);
-        tile.TextColor = isSelected ? SelectedTabTextColor : WindowPalette.BodyTextColor;
+        tile.SetContentColor(isSelected ? WorkshopPalette.SelectedTileBackground : WorkshopPalette.TileBackground);
+        tile.TextColor = isSelected ? WorkshopPalette.SelectedTileText : WorkshopPalette.TileText;
     }
 
     private Rectangle TabArea() => new(0, (int)TabStripHeight, (int)_screenSize.X, (int)(_screenSize.Y - TabStripHeight - _bottomPanelHeight));

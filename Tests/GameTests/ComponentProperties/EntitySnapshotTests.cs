@@ -3,7 +3,6 @@ using Engine.ECS.Properties;
 using Engine.ECS.Systems;
 using Engine.Math;
 using Engine.Tiles;
-using Game.Blueprints;
 using Game.Bootstrap;
 using Game.ComponentProperties;
 using Game.Floors;

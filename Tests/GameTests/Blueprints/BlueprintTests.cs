@@ -24,7 +24,6 @@ using Game.Modules.Race.Components;
 using Game.Modules.Shops.Components;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatModifiers.Components;
-using Game.Modules.StatusEffects;
 using Game.Tags;
 using Game.World;
 

@@ -45,13 +45,19 @@ public sealed class FieldRow(ElementServices services)
     /// <summary>What a number field needs beside its text: its border, its text's padding and room for the caret.</summary>
     private const float NumberTextAllowance = 20f;
     private const float NumberMinimumWidth = 48f;
+
+    /// <summary>The widest a colour's hex is written: # and eight digits, each as wide as the widest digit.</summary>
+    private const string WidestColorText = "#DDDDDDDD";
+
+    /// <summary>The character a text box sized in characters (FieldEditorDescription.WidthInCharacters) makes room for each of.</summary>
+    private const char WidestCharacter = 'W';
     private const string RevertLabel = "<";
 
     /// <summary>What a dropdown or picker shows while nothing is chosen -- a required value not given yet.</summary>
     public const string NoSelectionPlaceholder = "Select...";
 
     /// <summary>A checkbox's fill while on -- the rows' own, and any editor checkbox beside them.</summary>
-    public static readonly Color ToggleOnColor = new(80, 68, 30);
+    public static Color ToggleOnColor => WindowPalette.ToggleOnColor;
 
     private readonly SpriteFontBase _font = services.FontService.GetFont(FontChrome.DefaultFontSize);
     private readonly FontStashTextMeasurer _labelMeasurer = services.FontService.GetTextMeasurer(services.FontService.GetFont(FontChrome.DefaultFontSize));
@@ -325,7 +331,7 @@ public sealed class FieldRow(ElementServices services)
     private string FormatNumber(double value) => value.ToString("F" + NumberDecimalPlaces.ToString(System.Globalization.CultureInfo.InvariantCulture), System.Globalization.CultureInfo.InvariantCulture);
 
     private Color LabelColorFor(FormattedText? problem, bool isWarning) =>
-        problem is not null ? isWarning ? Color.Goldenrod : Color.IndianRed
+        problem is not null ? isWarning ? WindowPalette.WarningTextColor : WindowPalette.ProblemTextColor
         : _description.IsSet ? WindowPalette.ControlLabelTextColor : WindowPalette.DimmedLabelTextColor;
 
     public override void Initialize()
@@ -457,7 +463,8 @@ public sealed class FieldRow(ElementServices services)
 
     /// <summary>
     /// The width the control needs, for a control narrower than the row: a checkbox its own square, a number the widest
-    /// value its limits allow (the minimum's sign included); null for one that takes the row's width.
+    /// value its limits allow (the minimum's sign included), a colour its hex and swatch, text sized in characters that
+    /// many; null for one that takes the row's width.
     /// </summary>
     private float? PreferredEditorWidth()
     {
@@ -468,6 +475,10 @@ public sealed class FieldRow(ElementServices services)
             case FieldValueKind.Integer or FieldValueKind.Number:
                 var widest = System.Math.Max(_font.MeasureString(FormatNumber(_description.Minimum)).X, _font.MeasureString(FormatNumber(_description.Maximum)).X);
                 return System.Math.Max(NumberMinimumWidth, widest + NumberTextAllowance);
+            case FieldValueKind.Color:
+                return _font.MeasureString(WidestColorText).X + NumberTextAllowance + RowHeight;
+            case FieldValueKind.Text when _description.WidthInCharacters is { } characters:
+                return _font.MeasureString(new string(WidestCharacter, characters)).X + NumberTextAllowance;
             default:
                 return null;
         }

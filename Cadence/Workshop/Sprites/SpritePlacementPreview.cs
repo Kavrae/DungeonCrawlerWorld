@@ -1,8 +1,8 @@
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 using SpriteFormat;
 using UIEngine.Rendering;
 using UIEngine.UI;
+using Workshop.Palettes;
 
 namespace Workshop.Sprites;
 
@@ -23,12 +23,12 @@ public sealed class SpritePlacementPreview(ElementServices services)
     private const int RowCount = TilesAboveAnchor + 1 + TilesBelowAnchor;
     private const int CrosshairHalfLength = 6;
 
-    private static readonly Color BackgroundColor = new(30, 30, 30);
-    private static readonly Color GridColor = new(70, 70, 70);
-    private static readonly Color FootprintColor = new Color(70, 130, 255) * 0.35f;
-    private static readonly Color ReachBoxColor = Color.OrangeRed;
-    private static readonly Color BreachColor = Color.Red;
-    private static readonly Color PivotColor = Color.Cyan;
+    private static Color BackgroundColor => SpritesTabPalette.ViewBackground;
+    private static Color GridColor => SpritesTabPalette.PlacementGrid;
+    private static Color FootprintColor => SpritesTabPalette.Footprint;
+    private static Color ReachBoxColor => SpritesTabPalette.ReachBox;
+    private static Color BreachColor => SpritesTabPalette.Breach;
+    private static Color PivotColor => SpritesTabPalette.Pivot;
 
     private SpriteCellDrawer _drawer = null!;
     private SpriteEntryView? _entry;

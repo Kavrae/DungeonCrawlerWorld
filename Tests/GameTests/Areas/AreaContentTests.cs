@@ -7,7 +7,6 @@ using Game.Blueprints.Composites;
 using Game.Blueprints.Races;
 using Game.Bootstrap;
 using Game.Content;
-using Game.Modules.Core.Components;
 using Game.Tags;
 using Game.Terrain;
 

@@ -5,14 +5,10 @@ using Game.Modules.AbilityScores;
 using Game.Modules.Mana.Components;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatModifiers.Components;
-using Game.Views;
 using Game.World;
 using Microsoft.Xna.Framework;
-using Presentation.Rendering;
-using Presentation.UI;
 using Presentation.UI.Content;
 using Tests.UIEngine;
-using UIEngine.Rendering;
 using UIEngine.UI;
 
 namespace Tests.Presentation;

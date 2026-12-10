@@ -5,7 +5,6 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using SDL3;
 using UIEngine.Fonts;
-using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.UI.Chrome;
 using UIEngine.UI.ColorPalettes;
@@ -44,11 +43,11 @@ public sealed class ListView(ElementServices services)
 
     private const float CellInset = 4f;
 
-    private static readonly Color HeaderColor = WindowPalette.ControlBackground;
-    private static readonly Color HeaderTextColor = WindowPalette.ControlLabelTextColor;
-    private static readonly Color SelectedRowColor = WindowPalette.HighlightColor;
-    private static readonly Color AlternateRowColor = Color.Black * 0.04f;
-    private static readonly Color HoveredRowColor = WindowPalette.HighlightColor * 0.45f;
+    private static Color HeaderColor => WindowPalette.ControlBackground;
+    private static Color HeaderTextColor => WindowPalette.ControlLabelTextColor;
+    private static Color SelectedRowColor => WindowPalette.HighlightColor;
+    private static Color AlternateRowColor => WindowPalette.ListAlternateRowColor;
+    private static Color HoveredRowColor => WindowPalette.HighlightColor * 0.45f;
 
     private readonly SpriteFontBase _font = services.FontService.GetFont(FontChrome.DefaultFontSize);
 
@@ -128,7 +127,7 @@ public sealed class ListView(ElementServices services)
         SelectedRow = null;
         TypeAheadColumnIndex = 0;
         CanUserScrollVertical = true;
-        _contentState.BackgroundColor = options.Content?.ContentColor ?? Color.White;
+        _contentState.BackgroundColor = options.Content?.ContentColor ?? WindowPalette.ListBackgroundColor;
         FocusChanged += ResetTypeAheadOnFocusLost;
     }
 
@@ -477,6 +476,7 @@ public sealed class ListView(ElementServices services)
             else if (ReferenceEquals(row, SelectedRow))
             {
                 spriteBatch.FillRectangle(new Rectangle(0, (int)top, (int)width, (int)RowHeight), SelectedRowColor);
+                spriteBatch.FillRectangle(new Rectangle(0, (int)top, WindowPalette.ListSelectionMarkerWidth, (int)RowHeight), WindowPalette.ListSelectionMarkerColor);
             }
             else if (_rowColors.TryGetValue(row, out var rowColor))
             {

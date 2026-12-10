@@ -6,7 +6,6 @@ using Game.Content;
 using Game.Effects;
 using Game.Effects.Entries;
 using Game.Modules.Auras;
-using Game.Modules.Health;
 using Game.Modules.StatusEffects;
 using Game.Tags;
 using Game.Terrain;

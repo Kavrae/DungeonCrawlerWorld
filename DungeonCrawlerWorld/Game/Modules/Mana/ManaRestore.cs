@@ -1,8 +1,6 @@
 using Engine.ECS.Components.Stores;
 using Game.Modules.Mana.Components;
-using Game.Modules.StatModifiers;
 using Game.Modules.StatModifiers.Components;
-using Microsoft.Xna.Framework;
 
 namespace Game.Modules.Mana;
 

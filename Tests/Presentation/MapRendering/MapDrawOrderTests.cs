@@ -1,6 +1,5 @@
 using Engine.Math;
 using Game.Modules.Core.Components;
-using Game.Views;
 using Microsoft.Xna.Framework;
 using Presentation.MapRendering;
 

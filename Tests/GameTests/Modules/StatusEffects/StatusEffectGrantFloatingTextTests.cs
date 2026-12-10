@@ -1,7 +1,6 @@
 using Engine.ECS.Components;
 using Game.Modules.Immunity;
 using Game.Modules.Immunity.Components;
-using Game.Effects;
 using Game.Effects.Entries;
 using Engine.ECS.Entities;
 using Engine.Events;

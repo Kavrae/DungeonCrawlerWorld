@@ -1,10 +1,10 @@
 using Engine.Diagnostics;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
-using UIEngine.Fonts;
 using UIEngine.Rendering;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
+using Workshop.Palettes;
 
 namespace Workshop.Debug;
 
@@ -182,7 +182,7 @@ public sealed class DiagnosticsTimelineView(ElementServices services)
         var batch = Render.Batch;
         var width = (int)ContentSize.X;
         var frameBand = new Rectangle(0, 0, width, (int)DebugTabChrome.FrameBandHeight);
-        batch.FillRectangle(frameBand, DebugTabChrome.GraphBackground);
+        batch.FillRectangle(frameBand, DebugTabPalette.GraphBackground);
 
         var frameMaximum = System.Math.Max(MaximumOf(_updateMilliseconds), DebugTabChrome.FrameBudgetMilliseconds * 1.25);
         for (var column = 0; column < width; column++)
@@ -199,12 +199,12 @@ public sealed class DiagnosticsTimelineView(ElementServices services)
             }
 
             var top = YOf(frameBand, value, 0, frameMaximum);
-            var color = value > DebugTabChrome.FrameBudgetMilliseconds ? DebugTabChrome.SpikeSeries : DebugTabChrome.FrameSeries;
+            var color = value > DebugTabChrome.FrameBudgetMilliseconds ? DebugTabPalette.SpikeSeries : DebugTabPalette.FrameSeries;
             batch.FillRectangle(new Rectangle(column, top, 1, frameBand.Bottom - top), color);
         }
 
-        batch.FillRectangle(new Rectangle(0, YOf(frameBand, DebugTabChrome.FrameBudgetMilliseconds, 0, frameMaximum), width, 1), DebugTabChrome.FrameBudgetLine);
-        LabelRenderer.Draw(batch, _font, _frameLabel, new Vector2(4, 2), DebugTabChrome.GraphLabel);
+        batch.FillRectangle(new Rectangle(0, YOf(frameBand, DebugTabChrome.FrameBudgetMilliseconds, 0, frameMaximum), width, 1), DebugTabPalette.FrameBudgetLine);
+        LabelRenderer.Draw(batch, _font, _frameLabel, new Vector2(4, 2), DebugTabPalette.GraphLabel);
 
         var bandTop = DebugTabChrome.FrameBandHeight + DebugTabChrome.BandGap;
         for (var bandIndex = 0; bandIndex < _bandGauges.Count; bandIndex++)
@@ -238,17 +238,17 @@ public sealed class DiagnosticsTimelineView(ElementServices services)
         var height = (int)ContentSize.Y;
         if (selection.FirstRecord == selection.LastRecord)
         {
-            Render.Batch.FillRectangle(new Rectangle(firstColumn, 0, 1, height), DebugTabChrome.Cursor);
+            Render.Batch.FillRectangle(new Rectangle(firstColumn, 0, 1, height), DebugTabPalette.Cursor);
             return;
         }
 
-        Render.Batch.FillRectangle(new Rectangle(firstColumn, 0, lastColumn - firstColumn + 1, height), DebugTabChrome.SelectionWash);
+        Render.Batch.FillRectangle(new Rectangle(firstColumn, 0, lastColumn - firstColumn + 1, height), DebugTabPalette.SelectionWash);
     }
 
     private void DrawGaugeBand(Rectangle band, double[] values, bool isCumulative, string label)
     {
         var batch = Render.Batch;
-        batch.FillRectangle(band, DebugTabChrome.GraphBackground);
+        batch.FillRectangle(band, DebugTabPalette.GraphBackground);
         var statistics = GaugeWindowStatistics.Of(values.AsSpan(0, _copiedCount));
         var padding = statistics.Maximum == statistics.Minimum ? System.Math.Max(1, System.Math.Abs(statistics.Maximum) * 0.01) : 0;
         var minimum = isCumulative ? 0 : statistics.Minimum - padding;
@@ -273,7 +273,7 @@ public sealed class DiagnosticsTimelineView(ElementServices services)
             {
                 if (value > 0)
                 {
-                    batch.FillRectangle(new Rectangle(band.X + column, y, 1, band.Bottom - y), DebugTabChrome.CumulativeSeries);
+                    batch.FillRectangle(new Rectangle(band.X + column, y, 1, band.Bottom - y), DebugTabPalette.CumulativeSeries);
                 }
 
                 continue;
@@ -281,11 +281,11 @@ public sealed class DiagnosticsTimelineView(ElementServices services)
 
             var top = previousY < 0 ? y : System.Math.Min(previousY, y);
             var bottom = previousY < 0 ? y : System.Math.Max(previousY, y);
-            batch.FillRectangle(new Rectangle(band.X + column, top, 1, bottom - top + 1), DebugTabChrome.LevelSeries);
+            batch.FillRectangle(new Rectangle(band.X + column, top, 1, bottom - top + 1), DebugTabPalette.LevelSeries);
             previousY = y;
         }
 
-        LabelRenderer.Draw(batch, _font, label, new Vector2(band.X + 4, band.Y + 2), DebugTabChrome.GraphLabel);
+        LabelRenderer.Draw(batch, _font, label, new Vector2(band.X + 4, band.Y + 2), DebugTabPalette.GraphLabel);
     }
 
     /// <summary>The copied values column covers, as [first, end) indices into the buffers; false when it covers no held record.</summary>

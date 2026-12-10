@@ -5,7 +5,6 @@ using Game.Effects.Entries;
 using Game.Modules.Actions;
 using Game.Modules.Health;
 using Game.Modules.Health.Components;
-using Game.Modules.StatusEffects;
 
 namespace Presentation.UI;
 

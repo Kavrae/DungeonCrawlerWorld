@@ -1,5 +1,4 @@
 using Engine.Math;
-using Game.Modules.Actions;
 using Game.Views;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -9,7 +8,6 @@ using Presentation.UI.Chrome;
 using Presentation.UI.ColorPalettes;
 using UIEngine.Fonts;
 using UIEngine.Rendering;
-using UIEngine.UI;
 
 namespace Presentation.MapRendering;
 

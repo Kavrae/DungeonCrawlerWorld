@@ -1,5 +1,4 @@
 using Microsoft.Xna.Framework;
-using UIEngine.Rendering;
 using UIEngine.UI;
 
 namespace Tests.UIEngine;

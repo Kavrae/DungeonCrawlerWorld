@@ -1,5 +1,3 @@
-using Game.Modules.Actions;
-using Game.Views;
 using UIEngine.UI;
 
 namespace Presentation.UI.Details;

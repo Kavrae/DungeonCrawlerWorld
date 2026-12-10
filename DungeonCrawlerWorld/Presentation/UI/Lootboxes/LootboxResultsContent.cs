@@ -2,7 +2,6 @@ using Engine.Text;
 using Game.Modules.Inventory;
 using Game.Modules.Lootboxes;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Input;
 using Presentation.UI.Chrome;
 using Presentation.UI.Content;
 using UIEngine;

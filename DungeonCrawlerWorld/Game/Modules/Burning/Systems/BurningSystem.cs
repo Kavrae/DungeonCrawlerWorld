@@ -3,7 +3,6 @@ using Engine.ECS.Components.Stores;
 using Engine.ECS.Systems;
 using Engine.Events;
 using Engine.Math;
-using Engine.Tags;
 using Game.Modules.Burning.Components;
 using Game.Modules.Health;
 using Game.Modules.Immunity;

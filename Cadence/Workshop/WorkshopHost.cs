@@ -3,6 +3,7 @@ using UIEngine.Fonts;
 using Microsoft.Xna.Framework.Graphics;
 using SDL3;
 using UIEngine.Bootstrap;
+using Workshop.Palettes;
 
 namespace Workshop;
 
@@ -75,6 +76,7 @@ public sealed class WorkshopHost : Microsoft.Xna.Framework.Game
 
     public WorkshopHost(WorkshopHostOptions options)
     {
+        WorkshopPalette.ApplyToWindowPalette();
         _options = options;
         _graphics = new GraphicsDeviceManager(this)
         {
@@ -155,7 +157,7 @@ public sealed class WorkshopHost : Microsoft.Xna.Framework.Game
 
     protected override void Draw(GameTime gameTime)
     {
-        GraphicsDevice.Clear(Color.DimGray);
+        GraphicsDevice.Clear(WorkshopPalette.Background);
 
         _uiEngine.RenderService.BeginFrame();
         _shell.Draw(gameTime);

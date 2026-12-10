@@ -1,7 +1,6 @@
 using Game.Modules.Inventory;
 using Microsoft.Xna.Framework;
 using Presentation.UI.Inventory;
-using Tests.UIEngine;
 using UIEngine.Input;
 using UIEngine.UI;
 using UIEngine.UI.Content;

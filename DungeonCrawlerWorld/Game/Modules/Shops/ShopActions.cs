@@ -3,7 +3,6 @@ using Engine.Events;
 using Game.Modules.Currency;
 using Game.Modules.Currency.Components;
 using Game.Modules.Inventory;
-using Game.Modules.Inventory.Components;
 using Game.Modules.Shops.Components;
 using Game.World;
 

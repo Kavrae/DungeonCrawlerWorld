@@ -1,14 +1,11 @@
 using Engine.ECS.Components;
 using Engine.Events;
-using Game.Modules;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
 using Game.Modules.Lootboxes;
 using Game.Tags;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
-using Presentation.Input;
-using Presentation.Rendering;
 using Presentation.UI;
 using Presentation.UI.Chrome;
 using Presentation.UI.Content;

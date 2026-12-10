@@ -1,3 +1,4 @@
+using Builders.Palettes;
 using Engine.Utilities;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
@@ -71,9 +72,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
     private const float DefaultDetailsWidth = 360f;
 
     private static readonly int SearchDebounceFrames = GameTiming.FramesForSeconds(0.3f);
-    private static readonly Color RowColor = WindowPalette.PanelContentColor;
-    private static readonly Color SelectedRowColor = WindowPalette.ListSelectionColor;
-    private static readonly Color HeadingColor = WindowPalette.ControlBackground;
+    private static Color HeadingColor => WindowPalette.ControlBackground;
 
     private readonly DebouncedTextFilter _searchFilter = new(SearchDebounceFrames);
     private readonly List<(TRecord Record, Window Row)> _rows = [];
@@ -603,10 +602,12 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         _listWindow.SetBounds(new Vector2(0, ListTop()), ListSize());
         _area = area;
         LayOutInspector(area);
-        _previewWindow.SetRelativePosition(PreviewPosition(area));
         _previewWindow.SetMaximumSize(PreviewMaximumSize(area));
-        _detailsWindow?.SetRelativePosition(DetailsPosition(area));
+        _previewWindow.SetSize(PreviewMaximumSize(area));
+        _previewWindow.SetRelativePosition(PreviewPosition(area));
         _detailsWindow?.SetMaximumSize(DetailsMaximumSize(area));
+        _detailsWindow?.SetSize(DetailsMaximumSize(area));
+        _detailsWindow?.SetRelativePosition(DetailsPosition(area));
         OnResized(area);
         ArrangeColumns();
     }
@@ -858,8 +859,8 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         {
             Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, Size = new Vector2(MinimumInspectorWidth, RecordProblemsHeight), DisplayMode = ElementDisplayMode.Fixed },
             Chrome = new ElementChromeOptions { ShowBorder = true, ShowTitle = false, CanUserFocus = false, CanUserScrollVertical = true },
-            Content = new ElementContentOptions { ContentColor = new Color(60, 24, 24) },
-            Text = new TextOptions { Text = string.Empty, TextColor = Color.MistyRose, Multiline = true },
+            Content = new ElementContentOptions { ContentColor = BuildersPalette.RecordProblemsBackground },
+            Text = new TextOptions { Text = string.Empty, TextColor = BuildersPalette.RecordProblemsText, Multiline = true },
         });
         _recordProblemsWindow.Initialize();
         _recordProblemsWindow.IsVisible = false;
@@ -1130,8 +1131,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
             appearance = appearance with { Markers = [.. appearance.Markers, PinnedMarker] };
         }
 
-        var rowColor = ReferenceEquals(record, _selectedRecord) ? SelectedRowColor : RowColor;
-        var row = RecordRow.Create(_context.UiEngine.ElementPoolService, _listWindow, width, appearance, rowColor);
+        var row = RecordRow.Create(_context.UiEngine.ElementPoolService, _listWindow, width, appearance, isSelected: ReferenceEquals(record, _selectedRecord));
 
         row.Clicked += _ =>
         {
@@ -1156,7 +1156,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
 
         foreach (var (rowRecord, row) in _rows)
         {
-            row.SetContentColor(ReferenceEquals(rowRecord, record) ? SelectedRowColor : RowColor);
+            RecordRow.SetSelected(row, ReferenceEquals(rowRecord, record));
         }
 
         ShowInPreview(_previewWindow, record, PreviewWidth);

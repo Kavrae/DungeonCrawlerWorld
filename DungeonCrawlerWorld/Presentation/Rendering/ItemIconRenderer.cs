@@ -1,6 +1,5 @@
 using FontStashSharp;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 using UIEngine.Rendering;
 
 namespace Presentation.Rendering;

@@ -1,7 +1,5 @@
-using Game;
 using Game.Bootstrap;
 using Game.Modules;
-using Game.Modules.Actions;
 using Game.Views;
 using Microsoft.Xna.Framework;
 using Presentation.UI;

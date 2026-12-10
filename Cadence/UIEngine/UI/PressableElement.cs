@@ -19,6 +19,9 @@ public abstract class PressableElement(ElementServices services) : Element(servi
     /// <summary>Whether the left button went down on this control and is still held; set through SetPressed by UiInputController.</summary>
     public bool IsPressed { get; private set; }
 
+    /// <summary>Whether the control shows a highlight while hovered (HoverHighlight); true unless its holder draws which of its controls is current itself (a Dropdown's rows).</summary>
+    public bool ShowsHoverHighlight { get; set; }
+
     protected override bool IsHitTestable => base.IsHitTestable && Enabled;
 
     public override void Build(Element? parent, ElementOptions options)
@@ -29,6 +32,37 @@ public abstract class PressableElement(ElementServices services) : Element(servi
         ContentPadding = Vector2.Zero;
         IsHovered = false;
         IsPressed = false;
+        ShowsHoverHighlight = true;
+    }
+
+    /// <summary>Draws the hover highlight over the control's own fill, under what it shows, while it is hovered and shows one.</summary>
+    protected void DrawHoverHighlight() => DrawHoverHighlight(ToContentLocal(_contentState.BackgroundRectangle));
+
+    /// <summary>Draws the hover highlight over area, in content coordinates, while the control is hovered and shows one: the part of it that lights (a checkbox's box).</summary>
+    protected void DrawHoverHighlight(Rectangle area)
+    {
+        if (IsHovered && ShowsHoverHighlight)
+        {
+            HoverHighlight.Draw(Render.Batch, area);
+        }
+    }
+
+    /// <summary>Whether the text inside the control takes WindowPalette.HoverTextColor while it is lit; false for a control whose highlight doesn't cover its text.</summary>
+    protected virtual bool HighlightsItsText => true;
+
+    /// <summary>Whether the nearest pressable control holding element is hovered and showing its highlight; false when none holds it.</summary>
+    /// <remarks>How text inside a control knows to draw itself in WindowPalette.HoverTextColor.</remarks>
+    public static bool IsHeldByHighlightedControl(Element element)
+    {
+        for (var ancestor = element.ParentElement; ancestor is not null; ancestor = ancestor.ParentElement)
+        {
+            if (ancestor is PressableElement pressable)
+            {
+                return pressable.IsHovered && pressable.ShowsHoverHighlight && pressable.Enabled && pressable.HighlightsItsText;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Shows this control pressed in or released.</summary>

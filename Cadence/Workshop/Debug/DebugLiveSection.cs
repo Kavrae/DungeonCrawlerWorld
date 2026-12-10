@@ -1,12 +1,12 @@
 using System.Globalization;
 using Engine.Diagnostics;
-using FontStashSharp;
 using Microsoft.Xna.Framework;
 using UIEngine;
 using UIEngine.Input;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
 using UIEngine.UI.ColorPalettes;
+using Workshop.Palettes;
 
 namespace Workshop.Debug;
 
@@ -195,7 +195,7 @@ public sealed class DebugLiveSection(DebugTabServices services, string title = "
             Chrome = new ElementChromeOptions { ShowBorder = false, CanUserFocus = false },
             Content = new ElementContentOptions { ContentColor = Color.Transparent },
         });
-        _freeze.Configure(defaultOn: false, DebugTabChrome.ToggleOn, WindowPalette.ControlBackground, OnFreezeToggled);
+        _freeze.Configure(defaultOn: false, DebugTabPalette.ToggleOn, WindowPalette.ControlBackground, OnFreezeToggled);
         _freeze.SetLabel("Freeze", font, WindowPalette.BodyTextColor);
         Window.AddChild(_freeze);
         _readout = DebugTabElements.CreateText(services, Window, Vector2.Zero, Vector2.One, string.Empty);
@@ -403,7 +403,7 @@ public sealed class DebugLiveSection(DebugTabServices services, string title = "
         var frame = debugging.LaunchedSession?.LatestFrame ?? 0;
         ProgressFraction = (float)System.Math.Clamp((double)(frame - range.StartFrame) / (range.EndFrame - range.StartFrame), 0, 1);
         _progressBar.IsVisible = true;
-        _progressBar.Configure(ProgressFraction, hasResource: true, DebugTabChrome.GraphBackground, static _ => DebugTabChrome.FrameSeries);
+        _progressBar.Configure(ProgressFraction, hasResource: true, DebugTabPalette.GraphBackground, static _ => DebugTabPalette.FrameSeries);
         _progressLabel.UpdateText(_progressText.Get((frame / DebugTabChrome.TextRefreshFrames, range), frame, static (key, latestFrame) => WorkshopDebugging.ProgressText(latestFrame, key.Range)));
     }
 

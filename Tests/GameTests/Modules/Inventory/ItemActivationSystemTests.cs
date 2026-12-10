@@ -2,7 +2,6 @@ using Engine.ECS.Components;
 using Engine.ECS.Entities;
 using Game.Effects;
 using Game.Effects.Entries;
-using Engine.ECS.Systems;
 using Engine.Events;
 using Engine.Math;
 using Engine.Tiles;

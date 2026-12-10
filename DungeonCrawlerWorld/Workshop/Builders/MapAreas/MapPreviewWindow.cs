@@ -1,3 +1,4 @@
+using Builders.Palettes;
 using Game.Areas;
 using Game.Bootstrap;
 using Game.Floors;
@@ -5,7 +6,6 @@ using Game.Modules.Core.Components;
 using Microsoft.Xna.Framework;
 using Presentation.UI;
 using Presentation.UI.Details;
-using UIEngine.Fonts;
 using UIEngine.UI;
 
 namespace Builders.MapAreas;
@@ -227,7 +227,7 @@ public sealed class MapPreviewWindow(ElementServices services, AreaPreviewCache 
             return;
         }
 
-        _sections.BuildNameRow(this, null, "%", Color.LightGray, _record.Name, width);
+        _sections.BuildNameRow(this, null, "%", BuildersPalette.MapRecordSymbol, _record.Name, width);
         CreateLine(width, "A palette is drawn in the areas that use it: select one to see it.", ActivatableDetailsSections.BodyTextColor);
     }
 
@@ -248,7 +248,7 @@ public sealed class MapPreviewWindow(ElementServices services, AreaPreviewCache 
 
     private void BuildArea(AreaDefinition area, float width)
     {
-        _sections.BuildNameRow(this, null, "#", Color.LightGray, area.Name, width);
+        _sections.BuildNameRow(this, null, "#", BuildersPalette.MapRecordSymbol, area.Name, width);
         BuildLayerRow(this, width);
 
         var toolbar = AddToolbarRow(this, width);
@@ -265,14 +265,14 @@ public sealed class MapPreviewWindow(ElementServices services, AreaPreviewCache 
 
     private void BuildNeighborhood(AreaPlacement placement, float width)
     {
-        _sections.BuildNameRow(this, null, "+", Color.LightGray, $"Neighborhood around {MapContentRecord.PlacementName(placement, catalogs.Areas)}", width);
+        _sections.BuildNameRow(this, null, "+", BuildersPalette.MapRecordSymbol, $"Neighborhood around {MapContentRecord.PlacementName(placement, catalogs.Areas)}", width);
         AddControlColumns(width, out var left, out var right);
         BuildLayerRow(left, PlacementControlsWidth);
         AddZoomButtons(AddToolbarRow(left, PlacementControlsWidth));
 
         var generation = AddToolbarRow(left, PlacementControlsWidth);
         AddLabel(generation, "World seed", 80f);
-        _worldSeedField = AddField<NumericField>(generation, 120f, Color.White);
+        _worldSeedField = AddField<NumericField>(generation, 120f, BuildersPalette.FieldBackground);
         _worldSeedField.Configure(_worldSeed, int.MinValue, int.MaxValue);
         _worldSeedField.SetValue(_worldSeed);
         _worldSeedField.TextSubmitted += _ => RequestNeighborhood();
@@ -485,7 +485,7 @@ public sealed class MapPreviewWindow(ElementServices services, AreaPreviewCache 
         {
             Layout = new ElementLayoutOptions { RelativePosition = position, Size = size, MinimumSize = size, MaximumSize = size, DisplayMode = ElementDisplayMode.Fixed },
             Chrome = new ElementChromeOptions { ShowBorder = true, ShowTitle = false, CanUserFocus = false },
-            Content = new ElementContentOptions { ContentColor = Color.Black },
+            Content = new ElementContentOptions { ContentColor = BuildersPalette.MapBackground },
         });
         mapView.Clear();
         mapView.SetLayer(_layer);

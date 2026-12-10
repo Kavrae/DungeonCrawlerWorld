@@ -4,9 +4,6 @@ using Engine.Bootstrap;
 using Engine.Content;
 using Game.Bootstrap;
 using Game.Content;
-using Game.Modules.Actions;
-using Game.Modules.Inventory;
-using Game.World;
 
 namespace Tests.GameTests.Content;
 

@@ -10,7 +10,6 @@ using Game.Views;
 using Microsoft.Xna.Framework;
 using Presentation.UI.Chrome;
 using Presentation.UI.ColorPalettes;
-using Presentation.UI.Content;
 using Presentation.UI.Targeting;
 using UIEngine.Fonts;
 using UIEngine.UI;

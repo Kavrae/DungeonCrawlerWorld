@@ -8,7 +8,6 @@ using Game.Modules.Core.Components;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
 using Game.Modules.Movement.Components;
-using Game.Tags;
 using Game.Views;
 using Microsoft.Xna.Framework.Input;
 using Presentation.UI;

@@ -1,5 +1,4 @@
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 using Presentation.UI.ColorPalettes;
 using UIEngine.UI;
 using UIEngine.Rendering;

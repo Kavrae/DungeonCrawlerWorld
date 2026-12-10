@@ -6,8 +6,6 @@ using Game.Modules.Health.Components;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatModifiers.Components;
 using Game.World;
-using Game.Modules.Death.Components;
-using Game.Modules.AbilityScores.Components;
 
 namespace Tests.GameTests.Modules.Health;
 

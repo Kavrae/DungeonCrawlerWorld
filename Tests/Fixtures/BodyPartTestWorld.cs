@@ -1,11 +1,9 @@
 using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
 using Game.Blueprints;
-using Game.Spawning;
 using Game.Modules.Health;
 using Game.Modules.Health.Components;
 using Game.Modules.Race.Components;
-using Microsoft.Xna.Framework;
 
 namespace Tests.Fixtures;
 

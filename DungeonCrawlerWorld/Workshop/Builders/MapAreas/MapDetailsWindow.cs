@@ -1,3 +1,4 @@
+using Builders.Palettes;
 using Engine.Content;
 using Game.Areas;
 using Game.Bootstrap;
@@ -84,7 +85,7 @@ public sealed class MapDetailsWindow(ElementServices services, GameCatalogs cata
     private void BuildArea(AreaDefinition area, float width)
     {
         var bodyColor = ActivatableDetailsSections.BodyTextColor;
-        _sections.BuildNameRow(this, null, "#", Color.LightGray, area.Name, width);
+        _sections.BuildNameRow(this, null, "#", BuildersPalette.MapRecordSymbol, area.Name, width);
         _sections.BuildDivider(this, width, "Area", 0.125f);
         CreateLine(width, $"{area.Width} x {area.Height}", bodyColor);
         CreateLine(width, $"Layers: {string.Join(", ", Enum.GetValues<MapLayer>().Where(layer => area.Layers.RowsOf(layer) is not null))}", bodyColor);
@@ -107,7 +108,7 @@ public sealed class MapDetailsWindow(ElementServices services, GameCatalogs cata
     private void BuildPalette(AreaPalette palette, float width)
     {
         var bodyColor = ActivatableDetailsSections.BodyTextColor;
-        _sections.BuildNameRow(this, null, "%", Color.LightGray, palette.Name, width);
+        _sections.BuildNameRow(this, null, "%", BuildersPalette.MapRecordSymbol, palette.Name, width);
         _sections.BuildDivider(this, width, "Legend", 0.125f);
         foreach (var cell in palette.Legend)
         {
@@ -122,7 +123,7 @@ public sealed class MapDetailsWindow(ElementServices services, GameCatalogs cata
     private void BuildPlacement(AreaPlacement placement, float width)
     {
         var bodyColor = ActivatableDetailsSections.BodyTextColor;
-        _sections.BuildNameRow(this, null, "+", Color.LightGray, MapContentRecord.PlacementName(placement, catalogs.Areas), width);
+        _sections.BuildNameRow(this, null, "+", BuildersPalette.MapRecordSymbol, MapContentRecord.PlacementName(placement, catalogs.Areas), width);
         _sections.BuildDivider(this, width, "Placement", 0.125f);
         CreateLine(width, $"Neighborhood ({placement.NeighborhoodX}, {placement.NeighborhoodY})", bodyColor);
         CreateLine(width, $"Offset ({placement.OffsetX}, {placement.OffsetY})", bodyColor);

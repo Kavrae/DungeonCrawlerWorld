@@ -2,13 +2,9 @@ using Engine.ECS.Properties;
 using Engine.Math;
 using Game.Modules.AbilityScores;
 using Game.Modules.AbilityScores.Components;
-using Game.Modules.Actions.Components;
 using Game.Modules.Core.Components;
-using Game.Modules.Death.Components;
 using Game.Modules.Health.Components;
 using Game.Modules.Inventory.Components;
-using Game.Modules.Movement.Components;
-using Game.Spawning;
 
 namespace Tests.GameTests.ComponentProperties;
 

@@ -5,11 +5,9 @@ using Engine.ECS.Systems;
 using Engine.ECS.Components;
 using Engine.Events;
 using Engine.Math;
-using Game.Modules.Actions;
 using Game.Modules.Health.Components;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatModifiers.Components;
-using Game.World;
 
 namespace Tests.GameTests.Effects.Entries;
 

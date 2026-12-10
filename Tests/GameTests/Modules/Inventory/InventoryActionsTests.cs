@@ -5,7 +5,6 @@ using Game.Modules.Actions;
 using Game.Modules.Auras;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
-using Game.World;
 using Microsoft.Xna.Framework;
 
 namespace Tests.GameTests.Modules.Inventory;

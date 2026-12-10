@@ -1,7 +1,6 @@
 using Engine.Text;
 using Engine.Utilities;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Input;
 using UIEngine.UI;
 using UIEngine.UI.Content;
 using UIEngine.UI.Fields;

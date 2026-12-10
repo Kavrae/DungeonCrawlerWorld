@@ -364,6 +364,6 @@ public sealed class DropdownTests
         harness.Press(Keys.Down);
 
         Assert.AreEqual(1, harness.Dropdowns.Menu.HighlightedIndex);
-        Assert.IsTrue(harness.Dropdowns.Menu.OptionRows.All(row => row is Button { ShowsHoverHighlight: false }), "The menu draws which row is current; its rows draw no hover of their own.");
+        Assert.IsTrue(harness.Dropdowns.Menu.OptionRows.All(row => row is PressableElement { ShowsHoverHighlight: false }), "The menu draws which row is current; its rows draw no hover of their own.");
     }
 }

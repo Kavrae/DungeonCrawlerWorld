@@ -1,5 +1,4 @@
 using Engine.ECS.Components.Stores;
-using Engine.ECS.Systems;
 using Game.Modules.Core.Components;
 
 namespace Tests.GameTests.Modules.Core.Components;

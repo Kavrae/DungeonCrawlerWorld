@@ -8,7 +8,6 @@ using Game.Modules.Burning;
 using Game.Modules.Burning.Components;
 using Game.Modules.Health.Components;
 using Game.Modules.Inventory;
-using Game.Modules.Paralysis;
 using Game.Modules.Paralysis.Components;
 using Game.Modules.Poison;
 using Game.Modules.Poison.Components;
@@ -20,16 +19,11 @@ using Game.Views;
 using Game.World;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
-using Presentation.Input;
-using Presentation.Rendering;
 using Presentation.UI;
-using Presentation.UI.Chrome;
-using System.Linq;
 using Tests.UIEngine;
 using UIEngine.Input;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
-using UIEngine.UI.ColorPalettes;
 
 namespace Tests.Presentation;
 

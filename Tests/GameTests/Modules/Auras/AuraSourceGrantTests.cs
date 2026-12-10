@@ -4,12 +4,9 @@ using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
 using Engine.Events;
 using Engine.Math;
-using Game.Modules.Actions;
 using Game.Modules.Health.Components;
 using Game.Modules.Auras.Components;
 using Game.Modules.Auras;
-using Game.Modules.Poison;
-using Microsoft.Xna.Framework;
 
 namespace Tests.GameTests.Modules.Auras;
 

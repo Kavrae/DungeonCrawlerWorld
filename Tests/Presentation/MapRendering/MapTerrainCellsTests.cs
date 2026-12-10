@@ -1,7 +1,5 @@
-using Game.Terrain;
 using Microsoft.Xna.Framework;
 using Presentation.MapRendering;
-using Presentation.Rendering;
 using SpriteFormat;
 using UIEngine.Rendering;
 

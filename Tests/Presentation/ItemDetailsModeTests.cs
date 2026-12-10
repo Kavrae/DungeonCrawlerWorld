@@ -1,6 +1,5 @@
 using Game.Bootstrap;
 using Game.Effects;
-using Game.Effects.Entries;
 using Game.Modules.Auras;
 using Game.Modules.Inventory;
 using Game.Modules.Lootboxes;
@@ -8,11 +7,9 @@ using Game.Modules.StatModifiers;
 using Game.Views;
 using Microsoft.Xna.Framework;
 using Presentation.UI;
-using Presentation.UI.Content;
 using Presentation.UI.Details;
 using Presentation.UI.Inventory;
 using Tests.UIEngine;
-using UIEngine.Rendering;
 using UIEngine.UI;
 
 namespace Tests.Presentation;

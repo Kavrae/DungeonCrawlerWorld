@@ -1,6 +1,5 @@
 using Game.Blueprints;
 using Game.Modules.Immunity;
-using Game.Modules.Immunity.Components;
 ﻿using Engine.ECS.Components;
 using Engine.ECS.Entities;
 using Engine.ECS.Systems;

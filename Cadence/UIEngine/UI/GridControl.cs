@@ -35,8 +35,8 @@ public sealed class GridControl(ElementServices services)
     /// <summary>How long the search box's text must sit unchanged before it's applied -- see DebouncedTextFilter.</summary>
     private static readonly int SearchDebounceFrames = GameTiming.FramesForSeconds(0.3f);
 
-    private static readonly Color ControlColor = WindowPalette.ControlBackground;
-    public static readonly Color ToggleOnColor = new(80, 68, 30);
+    private static Color ControlColor => WindowPalette.ControlBackground;
+    public static Color ToggleOnColor => WindowPalette.ToggleOnColor;
 
     /// <summary>Fires with the newly-selected option's index into the labels Configure was given -- GridControl never knows what any index means.</summary>
     public event Action<int>? SortOptionCycled;

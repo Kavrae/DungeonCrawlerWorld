@@ -4,7 +4,6 @@ using Engine.ECS.Entities;
 using Engine.ECS.Systems;
 using Engine.Math;
 using Engine.Tiles;
-using Game.Modules.AbilityScores;
 using Game.Modules.AbilityScores.Components;
 using Game.Modules.Actions.Activators;
 using Game.Modules.Core;

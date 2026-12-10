@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework;
 using UIEngine.Fonts;
 using UIEngine.Rendering;
 using UIEngine.UI.Chrome;
+using UIEngine.UI.ColorPalettes;
 
 namespace UIEngine.UI;
 
@@ -47,6 +48,6 @@ public sealed class IconElement(ElementServices services, SpriteSheetService spr
     public override void DrawContent(GameTime gameTime)
     {
         var isDisabled = PressableElement.IsHeldByDisabledControl(this);
-        SpriteOrGlyphRenderer.Draw(Render.Batch, spriteSheetService, _sprite, _glyphFontMeasurer, _glyph, isDisabled ? Color.Gray : _glyphColor, Vector2.Zero, ContentSize, SpriteFit.Contain, isDisabled ? Color.Gray : Color.White);
+        SpriteOrGlyphRenderer.Draw(Render.Batch, spriteSheetService, _sprite, _glyphFontMeasurer, _glyph, isDisabled ? WindowPalette.DisabledContentColor : _glyphColor, Vector2.Zero, ContentSize, SpriteFit.Contain, isDisabled ? WindowPalette.DisabledContentColor : Color.White);
     }
 }

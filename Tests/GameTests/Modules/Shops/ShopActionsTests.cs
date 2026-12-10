@@ -1,15 +1,12 @@
 using Engine.ECS.Components;
-using Game.Modules;
 using Game.Modules.AbilityScores;
 using Game.Modules.AbilityScores.Components;
-using Game.Modules.Currency;
 using Game.Modules.Currency.Components;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
 using Game.Modules.Shops;
 using Game.Modules.Shops.Components;
 using Game.Tags;
-using Game.World;
 using Microsoft.Xna.Framework;
 
 namespace Tests.GameTests.Modules.Shops;

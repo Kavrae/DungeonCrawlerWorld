@@ -26,7 +26,7 @@ public static class TerrainContentCodecs
             ContentField.Guid(ContentTable.IdKey, "Id", isRequired: true),
             ContentField.Text(NameKey, "Name", isRequired: true),
             ContentField.Text("d", "Description") with { IsMultiline = true },
-            ContentField.Text(GlyphKey, "Glyph"),
+            ContentGlyphs.Field(GlyphKey, "Glyph"),
             ContentColors.Field(GlyphColorKey, "Glyph colour"),
             ContentField.OptionalText(SpriteNameKey, "Sprite"),
             ContentField.OptionalText("lg", "Link group"),

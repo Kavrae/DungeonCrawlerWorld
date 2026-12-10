@@ -1,8 +1,6 @@
-using Microsoft.Xna.Framework;
-
 namespace Workshop.Debug;
 
-/// <summary>The Debug tab's sizes and colours, in one place.</summary>
+/// <summary>The Debug tab's sizes, in one place; its colours are DebugTabPalette's.</summary>
 public static class DebugTabChrome
 {
     public const float Margin = 8f;
@@ -37,19 +35,4 @@ public static class DebugTabChrome
 
     /// <summary>One frame at 60 frames per second: the line on the frame graph, and the height above which a frame is a spike.</summary>
     public const double FrameBudgetMilliseconds = 1000.0 / 60.0;
-
-    public static readonly Color GraphBackground = new(25, 25, 25);
-    public static readonly Color FrameSeries = Color.LightGreen;
-    public static readonly Color SpikeSeries = Color.OrangeRed;
-    public static readonly Color FrameBudgetLine = Color.Red * 0.7f;
-    public static readonly Color LevelSeries = Color.LightGreen;
-    public static readonly Color CumulativeSeries = Color.Orange;
-    public static readonly Color GraphLabel = Color.LightGray;
-    public static readonly Color Cursor = Color.White * 0.8f;
-    public static readonly Color SelectionWash = Color.White * 0.22f;
-    public static readonly Color GroupHeading = new(30, 60, 110);
-    public static readonly Color SelectedRow = Color.Gold * 0.5f;
-    public static readonly Color ColumnHeading = new(70, 70, 70);
-    public static readonly Color WarningText = new(150, 70, 0);
-    public static readonly Color ToggleOn = new(80, 68, 30);
 }

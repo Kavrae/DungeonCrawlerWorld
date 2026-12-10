@@ -1,6 +1,6 @@
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 using UIEngine.Rendering;
+using UIEngine.UI.ColorPalettes;
 
 namespace UIEngine.UI;
 
@@ -22,7 +22,7 @@ internal struct ElementGlow
     public void Reset(GlowMode mode)
     {
         IsGlowing = false;
-        Color = Color.Gold;
+        Color = WindowPalette.AttentionGlow;
         Mode = mode;
         Animation = GlowAnimation.Static;
         _pulse.Reset();
@@ -34,7 +34,7 @@ internal struct ElementGlow
     {
         var restartsPulse = (isGlowing && !IsGlowing) || animation != Animation;
         IsGlowing = isGlowing;
-        Color = color ?? Color.Gold;
+        Color = color ?? WindowPalette.AttentionGlow;
         Mode = mode;
         Animation = animation;
         if (restartsPulse)

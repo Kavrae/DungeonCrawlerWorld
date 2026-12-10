@@ -7,8 +7,6 @@ using Game.Modules.Inventory;
 using Game.Modules.Shops;
 using Game.Modules.Shops.Components;
 using Microsoft.Xna.Framework;
-using Presentation.Rendering;
-using Presentation.UI;
 using Presentation.UI.Content;
 using Tests.UIEngine;
 using UIEngine.Rendering;

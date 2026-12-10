@@ -7,7 +7,6 @@ using Engine.Tiles;
 using Game.Modules.Actions;
 using Game.Modules.Core.Components;
 using Game.Modules.Health;
-using Game.Modules.Inventory;
 using Game.Modules.Movement;
 using Game.Modules.StatModifiers;
 

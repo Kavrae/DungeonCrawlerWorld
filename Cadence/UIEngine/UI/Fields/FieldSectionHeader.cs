@@ -120,7 +120,7 @@ public sealed class FieldSectionHeader(ElementServices services)
     public void SetProblem(FormattedText? problem, bool isWarning)
     {
         _problem = problem;
-        _titleColor = problem is null ? WindowPalette.ControlLabelTextColor : isWarning ? Color.Goldenrod : Color.IndianRed;
+        _titleColor = problem is null ? WindowPalette.ControlLabelTextColor : isWarning ? WindowPalette.WarningTextColor : WindowPalette.ProblemTextColor;
         TooltipText = ComposeTooltip();
     }
 

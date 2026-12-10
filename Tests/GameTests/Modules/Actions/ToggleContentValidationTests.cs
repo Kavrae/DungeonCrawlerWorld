@@ -1,6 +1,5 @@
 using Engine.Modules;
 using Game.Modules.Immunity;
-using Game.Modules.Immunity.Components;
 using Engine.Tags;
 using Game.Effects;
 using Game.Effects.Entries;
@@ -10,7 +9,6 @@ using Game.Modules.Actions.Activators;
 using Game.Modules.Auras;
 using Game.Modules.Inventory;
 using Game.Modules.StatModifiers;
-using Game.Modules.StatusEffects;
 using Microsoft.Xna.Framework;
 
 namespace Tests.GameTests.Modules.Actions;

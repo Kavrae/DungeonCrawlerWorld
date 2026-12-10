@@ -13,7 +13,6 @@ using Game.Terrain;
 using Game.Bootstrap;
 using Game.World;
 using Presentation.UI;
-using Presentation.UI.Content;
 using Presentation.UI.Details;
 using Presentation.UI.Inventory;
 using Presentation.UI.Targeting;

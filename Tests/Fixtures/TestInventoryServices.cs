@@ -8,7 +8,6 @@ using Game.Views;
 using Game.World;
 using Presentation.UI.Content;
 using Presentation.UI.Inventory;
-using Tests.UIEngine;
 using UIEngine.Input;
 using UIEngine.UI.Content;
 

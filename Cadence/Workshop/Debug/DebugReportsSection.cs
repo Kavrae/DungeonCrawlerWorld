@@ -5,6 +5,7 @@ using UIEngine.Input;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
 using UIEngine.UI.ColorPalettes;
+using Workshop.Palettes;
 
 namespace Workshop.Debug;
 
@@ -49,13 +50,13 @@ public sealed class DebugReportsSection(DebugTabServices services, WorkshopDebug
     private const float ListScrollbarAllowance = 24f;
     private const string CompareHint = "Use a report as the baseline, select another, then Compare with baseline.";
 
-    public static readonly Color BaselineRowColor = Color.LightGreen * 0.8f;
-    public static readonly Color ComparedRowColor = Color.Yellow * 0.55f;
-    public static readonly Color BaselineButtonColor = new(40, 120, 40);
-    public static readonly Color ComparedButtonColor = Color.Gold;
+    public static Color BaselineRowColor => DebugTabPalette.BaselineRow;
+    public static Color ComparedRowColor => DebugTabPalette.ComparedRow;
+    public static Color BaselineButtonColor => DebugTabPalette.BaselineButton;
+    public static Color ComparedButtonColor => DebugTabPalette.ComparedButton;
 
-    private static readonly Color RegressionColor = Color.IndianRed * 0.45f;
-    private static readonly Color ImprovementColor = Color.LightGreen * 0.6f;
+    private static Color RegressionColor => DebugTabPalette.Regression;
+    private static Color ImprovementColor => DebugTabPalette.Improvement;
 
     private readonly List<(LiveView? View, Button Tile)> _tabTiles = [];
     private readonly Dictionary<LiveView, TextWindow> _compareMessages = [];
@@ -646,15 +647,15 @@ public sealed class DebugReportsSection(DebugTabServices services, WorkshopDebug
         }
 
         _list.SetRowColors(colors);
-        StyleButton(_useAsBaseline, _baselineEntry is null ? null : BaselineButtonColor, Color.White);
-        StyleButton(_compare, _comparedEntry is null ? null : ComparedButtonColor, Color.Black);
+        StyleButton(_useAsBaseline, _baselineEntry is null ? null : BaselineButtonColor, DebugTabPalette.BaselineButtonText);
+        StyleButton(_compare, _comparedEntry is null ? null : ComparedButtonColor, DebugTabPalette.ComparedButtonText);
         _baselineLabel.UpdateText(_baselineEntry is { } baseline ? $"Baseline: {baseline.FileName}" : "No baseline chosen.");
     }
 
     private static void StyleButton(Button button, Color? color, Color textColor)
     {
-        button.SetContentColor(color ?? WindowPalette.ControlBackground);
-        button.TextColor = color is null ? WindowPalette.ControlLabelTextColor : textColor;
+        button.SetContentColor(color ?? DebugTabPalette.TileBackground);
+        button.TextColor = color is null ? DebugTabPalette.TileText : textColor;
     }
 
     /// <summary>Lists the reports the selected tab holds, keeping the selected report selected while it is still listed.</summary>

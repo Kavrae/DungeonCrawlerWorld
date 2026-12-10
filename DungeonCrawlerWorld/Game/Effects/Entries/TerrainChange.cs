@@ -1,4 +1,3 @@
-using Game.Modules.Core.Components;
 using Game.Terrain;
 
 namespace Game.Effects.Entries;

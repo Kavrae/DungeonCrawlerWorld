@@ -1,6 +1,5 @@
 using Game.Modules.Inventory;
 using Game.Views;
-using Microsoft.Xna.Framework;
 using Presentation.UI.Chrome;
 using Presentation.UI.Content;
 using Presentation.UI.Details;

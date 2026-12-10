@@ -2,7 +2,6 @@ using Engine.Text;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
 using UIEngine.Fonts;
-using UIEngine.Rendering;
 using UIEngine.UI.Chrome;
 using UIEngine.UI.ColorPalettes;
 using TextStyle = Engine.Text.TextStyle;
@@ -111,7 +110,7 @@ public sealed class Label(ElementServices services) : Element(services)
         _isTransparent = options.Layout?.IsTransparent ?? true;
         _text = options.Text?.Text ?? FormattedText.Empty;
         TextColor = options.Text?.TextColor ?? WindowPalette.BodyTextColor;
-        DisabledTextColor = Color.Gray;
+        DisabledTextColor = WindowPalette.DisabledContentColor;
         IsCentered = false;
         VerticalCentering = LabelVerticalCentering.FontInkBand;
         IsOutlined = false;
@@ -185,7 +184,7 @@ public sealed class Label(ElementServices services) : Element(services)
         }
 
         var isDisabled = PressableElement.IsHeldByDisabledControl(this);
-        var color = isDisabled && !IsOutlined ? DisabledTextColor : TextColor;
+        var color = isDisabled && !IsOutlined ? DisabledTextColor : PressableElement.IsHeldByHighlightedControl(this) ? HoverHighlight.TextColorOver(TextColor) : TextColor;
         var alphaMultiplier = isDisabled && IsOutlined ? DisabledOutlineOpacity : 1f;
         DrawTextLayout(FontMeasurer, shownLayout, GetTextPosition(shownLayout), color, IsOutlined, alphaMultiplier, usesTextColors: !isDisabled || IsOutlined);
     }

@@ -4,7 +4,6 @@ using FontStashSharp;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using UIEngine.Fonts;
-using UIEngine.Rendering;
 using UIEngine.UI.Chrome;
 using UIEngine.UI.ColorPalettes;
 
@@ -29,7 +28,7 @@ namespace UIEngine.UI.Filtering;
 /// </para>
 /// </remarks>
 public sealed class ListFilterButton(ElementServices services, DropdownController dropdowns)
-    : Element(services)
+    : PressableElement(services)
 {
     /// <summary>The button's label: a funnel-like wedge (U+26DB, from the fallback symbol font) -- Unicode has no funnel.</summary>
     public const string DefaultLabel = "⛛";
@@ -186,10 +185,14 @@ public sealed class ListFilterButton(ElementServices services, DropdownControlle
         }
     }
 
+    /// <summary>Body text, the hover text colour while highlighted, or the disabled colour.</summary>
+    private Color LabelColor => !Enabled ? WindowPalette.DisabledContentColor : IsHovered && ShowsHoverHighlight ? HoverHighlight.TextColorOver(WindowPalette.BodyTextColor) : WindowPalette.BodyTextColor;
+
     public override void DrawContent(GameTime gameTime)
     {
+        DrawHoverHighlight();
         var labelLayout = _drawnLabelLayout.Get(FontMeasurer, _drawnLabel, float.PositiveInfinity, TextLayoutMode.SingleLine);
         var left = System.Math.Max(0f, (ContentSize.X - labelLayout.DrawnWidth) / 2f);
-        DrawTextLayout(FontMeasurer, labelLayout, new Vector2(left, (ContentSize.Y - ContentFont.LineHeight) / 2f), Enabled ? WindowPalette.BodyTextColor : Color.Gray, usesTextColors: Enabled);
+        DrawTextLayout(FontMeasurer, labelLayout, new Vector2(left, (ContentSize.Y - ContentFont.LineHeight) / 2f), LabelColor, usesTextColors: Enabled);
     }
 }

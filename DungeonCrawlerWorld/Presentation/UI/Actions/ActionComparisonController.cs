@@ -1,7 +1,6 @@
 using Game.Modules.Actions;
 using Game.Views;
 using Game.World;
-using Microsoft.Xna.Framework;
 using Presentation.UI.Chrome;
 using Presentation.UI.Details;
 using UIEngine.UI;

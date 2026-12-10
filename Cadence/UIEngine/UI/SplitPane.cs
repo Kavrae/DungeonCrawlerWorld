@@ -32,8 +32,8 @@ public sealed class SplitPane(ElementServices services)
 
     private const int SplitterLineThickness = 1;
 
-    private static readonly Color SplitterColor = WindowPalette.ControlBackground;
-    private static readonly Color SplitterLineColor = Color.Black;
+    private static Color SplitterColor => WindowPalette.ControlBackground;
+    private static Color SplitterLineColor => WindowPalette.SplitterLineColor;
 
     private SplitOrientation _orientation;
     private SplitSizedPane _sizedPane;

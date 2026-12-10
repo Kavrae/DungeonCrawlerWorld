@@ -1,6 +1,6 @@
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 using UIEngine.Rendering;
+using UIEngine.UI.ColorPalettes;
 
 namespace UIEngine.UI;
 
@@ -11,8 +11,8 @@ namespace UIEngine.UI;
 /// </summary>
 public static class BorderRenderer
 {
-    private static readonly Color LightBevelColor = Color.White;
-    private static readonly Color DarkBevelColor = Color.Black;
+    private static Color LightBevelColor => WindowPalette.BevelLightColor;
+    private static Color DarkBevelColor => WindowPalette.BevelDarkColor;
     private static readonly Color ContrastInnerColor = Color.LightGray;
     private static readonly Color ContrastOuterColor = Color.Black;
 

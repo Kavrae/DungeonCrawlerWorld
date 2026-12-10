@@ -1,5 +1,6 @@
 using Builders.Browsing;
 using Builders.Editing;
+using Builders.Palettes;
 using Builders.References;
 using Game.Areas;
 using Game.Content;
@@ -106,9 +107,9 @@ public sealed class MapTab : RecordBrowserTab<MapContentRecord, MapPreviewWindow
 
     protected override RecordRowAppearance AppearanceOf(MapContentRecord record) => record.Kind switch
     {
-        ContentRecordKind.Area => new(Origins.Label(GameContent.AreasTable, record.Id, record.Name), null, "#", Color.LightGray),
-        ContentRecordKind.AreaPalette => new(Origins.Label(GameContent.AreaPalettesTable, record.Id, record.Name), null, "%", Color.LightGray),
-        _ => new(Origins.Label(GameContent.AreaPlacementsTable, record.Id, record.Name), null, "+", Color.LightGray),
+        ContentRecordKind.Area => new(Origins.Label(GameContent.AreasTable, record.Id, record.Name), null, "#", BuildersPalette.MapRecordSymbol),
+        ContentRecordKind.AreaPalette => new(Origins.Label(GameContent.AreaPalettesTable, record.Id, record.Name), null, "%", BuildersPalette.MapRecordSymbol),
+        _ => new(Origins.Label(GameContent.AreaPlacementsTable, record.Id, record.Name), null, "+", BuildersPalette.MapRecordSymbol),
     };
 
     protected override string PreviewTitleFor(MapContentRecord record) => record.Kind switch

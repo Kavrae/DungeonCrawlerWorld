@@ -1,5 +1,3 @@
-using Microsoft.VisualStudio.TestTools.UnitTesting;
-
 namespace TestSupport;
 
 /// <summary>The one way a test waits for something that raises no event it can await.</summary>

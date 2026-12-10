@@ -3,7 +3,6 @@ using Engine.Math;
 using Engine.Tiles;
 using Game.Modules.Auras;
 using Game.Terrain;
-using Game.Views;
 using Game.World;
 using Microsoft.Xna.Framework;
 using Presentation.MapRendering;

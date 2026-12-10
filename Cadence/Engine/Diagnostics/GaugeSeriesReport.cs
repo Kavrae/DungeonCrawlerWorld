@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using static Engine.Diagnostics.DiagnosticsReportRounding;
 
 namespace Engine.Diagnostics;

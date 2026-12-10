@@ -2,7 +2,6 @@ using Engine.Events;
 using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Systems;
-using Game.Modules.Core.Components;
 using Game.Modules.Paralysis;
 using Game.Modules.Paralysis.Components;
 using Game.Modules.Paralysis.Systems;

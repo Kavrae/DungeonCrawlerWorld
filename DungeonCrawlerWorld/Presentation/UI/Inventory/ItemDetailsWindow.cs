@@ -1,4 +1,3 @@
-using Game.Modules.Actions;
 using Game.Modules.Inventory;
 using Game.Views;
 using Game.World;

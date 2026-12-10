@@ -3,7 +3,6 @@ using Engine.ECS.Entities;
 using Engine.ECS.Systems;
 using Game.Blueprints;
 using Game.Modules.AbilityScores;
-using Game.Modules.Core;
 using Game.Modules.Core.Components;
 using Game.Modules.StatModifiers;
 using Game.Views;
