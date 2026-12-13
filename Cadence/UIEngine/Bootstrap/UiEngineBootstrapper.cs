@@ -14,22 +14,21 @@ namespace UIEngine.Bootstrap;
 /// </summary>
 public static class UiEngineBootstrapper
 {
-    /// <param name="spriteManifestFileName">The sprite manifest, relative to the exe's output directory; loaded and checked here, so a broken file stops startup naming its entry.</param>
+    /// <param name="spriteManifest">The sprites every sprite Guid is looked up in, loaded and checked by the host (SpriteManifest.Load: the master table, or every content layer's), each record that fails left out and listed (SpriteManifestResolver.ManifestProblems).</param>
     /// <param name="effectsDirectory">Content effects, relative to the exe's output directory (SpriteEffectService); need not exist. A refused override of the sprite effect is reported to Console.Error.</param>
     /// <param name="fontFamilyFiles">The fonts everything is drawn in, within fontsDirectory.</param>
     /// <param name="textColorsByName">The colours formatted text can name; a name it lacks is reported to Console.Error.</param>
-    public static UiEngineContext Build(GraphicsDevice graphicsDevice, string fontsDirectory, FontFamilyFiles fontFamilyFiles, IReadOnlyDictionary<string, Color> textColorsByName, string spritesheetsDirectory, string spriteManifestFileName, string effectsDirectory)
+    public static UiEngineContext Build(GraphicsDevice graphicsDevice, string fontsDirectory, FontFamilyFiles fontFamilyFiles, IReadOnlyDictionary<string, Color> textColorsByName, string spritesheetsDirectory, SpriteFormat.SpriteManifest spriteManifest, string effectsDirectory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fontsDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(spritesheetsDirectory);
-        ArgumentException.ThrowIfNullOrWhiteSpace(spriteManifestFileName);
         ArgumentException.ThrowIfNullOrWhiteSpace(effectsDirectory);
 
         var fontService = new FontService(fontsDirectory, fontFamilyFiles);
         var textColors = new TextColorPalette(textColorsByName, Console.Error);
         var spriteEffectService = new SpriteEffectService(graphicsDevice, effectsDirectory, Console.Error);
         var spriteEffectBatch = new SpriteEffectBatch(graphicsDevice, spriteEffectService.SpriteEffect);
-        var sprites = SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, spriteManifestFileName));
+        var sprites = new SpriteManifestResolver(spriteManifest);
         var spriteSheetService = new SpriteSheetService(graphicsDevice, spritesheetsDirectory, sprites);
         var renderService = new UiRenderService();
         var elementPoolService = new ElementPoolService();

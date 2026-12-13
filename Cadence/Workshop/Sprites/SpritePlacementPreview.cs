@@ -32,6 +32,19 @@ public sealed class SpritePlacementPreview(ElementServices services)
 
     private SpriteCellDrawer _drawer = null!;
     private SpriteEntryView? _entry;
+    private SpriteCellSelection? _selected;
+
+    /// <summary>Where each part's piece was drawn last, in draw order, with the cell it is: what a click picks.</summary>
+    private readonly List<(Rectangle Drawn, SpriteCellSelection Cell, int SourceWidth, int SourceHeight)> _drawnPieces = [];
+
+    /// <summary>Raised when a click lands on a part's piece: the cell drawn there, the one drawn last where pieces overlap.</summary>
+    public event Action<SpriteCellSelection>? CellClicked;
+
+    /// <summary>Raised, while IsSettingPivot, when a click lands on a part's piece: the part, and the pixel of its cell clicked, from the cell's top-left.</summary>
+    public event Action<int, int, int>? PivotPicked;
+
+    /// <summary>Whether a click sets the pivot of the piece clicked (PivotPicked) rather than choosing it (CellClicked).</summary>
+    public bool IsSettingPivot { get; set; }
 
     /// <summary>The footprint, in tiles a side, the piece is placed on: 1 to 3.</summary>
     public int FootprintTiles { get; set; } = 1;
@@ -40,7 +53,12 @@ public sealed class SpritePlacementPreview(ElementServices services)
 
     public void Configure(SpriteCellDrawer drawer) => _drawer = drawer;
 
-    public void Show(SpriteEntryView? entry) => _entry = entry;
+    /// <summary>Shows entry, its selected cell drawn for its part and every other part's usual piece (SpriteEntryPartView.PreviewCell).</summary>
+    public void Show(SpriteEntryView? entry, SpriteCellSelection? selected)
+    {
+        _entry = entry;
+        _selected = selected;
+    }
 
     public override void DrawContent(GameTime gameTime)
     {
@@ -50,6 +68,7 @@ public sealed class SpritePlacementPreview(ElementServices services)
 
     private void DrawPreview(SpriteEffectBatch batch, int tilePixels)
     {
+        _drawnPieces.Clear();
         batch.FillRectangle(new Rectangle(0, 0, (int)ContentSize.X, (int)ContentSize.Y), BackgroundColor, SpriteDrawStyle.Plain);
         batch.FillRectangle(ToPixels(new SpriteTileArea(0, 0, FootprintTiles, FootprintTiles), tilePixels), FootprintColor, SpriteDrawStyle.Plain);
         for (var column = 0; column <= ColumnCount; column++)
@@ -65,24 +84,30 @@ public sealed class SpritePlacementPreview(ElementServices services)
         var reachBox = ToPixels(SpritePlacementTiles.ReachBox(FootprintTiles), tilePixels);
         if (_entry is { } entry)
         {
-            foreach (var part in entry.Parts)
+            for (var partIndex = 0; partIndex < entry.Parts.Count; partIndex++)
             {
-                DrawPart(batch, part, tilePixels, reachBox);
+                var part = entry.Parts[partIndex];
+                var cell = _selected is { } selected && selected.PartIndex == partIndex && selected.CellIndex < part.Part.Cells.Count && part.Part.Cells[selected.CellIndex] is { } chosen ? chosen : part.PreviewCell;
+                if (DrawPart(batch, part, cell, tilePixels, reachBox) is { } drawn && IndexOf(part.Part.Cells, cell) is { } cellIndex && _drawer.Sheets.SheetOf(cell!) is { } sheet)
+                {
+                    _drawnPieces.Add((drawn, new SpriteCellSelection(partIndex, cellIndex), cell!.SourceWidthOn(sheet), cell.SourceHeightOn(sheet)));
+                }
             }
         }
 
         SpriteCellDrawer.DrawOutline(batch, reachBox, ReachBoxColor, 2);
     }
 
-    private void DrawPart(SpriteEffectBatch batch, SpriteEntryPartView part, int tilePixels, Rectangle reachBox)
+    /// <summary>Draws cell as part's piece and returns where; null when it draws nothing.</summary>
+    private Rectangle? DrawPart(SpriteEffectBatch batch, SpriteEntryPartView part, SpriteManifestCell? cell, int tilePixels, Rectangle reachBox)
     {
-        if (part.PreviewCell is not { } cell)
+        if (cell is null || _drawer.Sheets.SheetOf(cell) is not { } sheet)
         {
-            return;
+            return null;
         }
 
-        var placement = part.Part.PlacementFor(cell);
-        var drawn = ToPixels(SpritePlacementTiles.DrawnTiles(FootprintTiles, FootprintTiles, cell.SourceWidth, cell.SourceHeight, placement, part.RaisedRows), tilePixels);
+        var placement = part.Part.PlacementFor(cell, sheet);
+        var drawn = ToPixels(SpritePlacementTiles.DrawnTiles(FootprintTiles, FootprintTiles, cell.SourceWidthOn(sheet), cell.SourceHeightOn(sheet), placement, part.RaisedRows), tilePixels);
         _drawer.Draw(batch, cell, new Vector2(drawn.X, drawn.Y), new Vector2(drawn.Width, drawn.Height));
 
         if (!reachBox.Contains(drawn))
@@ -96,6 +121,45 @@ public sealed class SpritePlacementPreview(ElementServices services)
             batch.FillRectangle(new Rectangle(pivot.X - CrosshairHalfLength, pivot.Y, CrosshairHalfLength * 2 + 1, 1), PivotColor, SpriteDrawStyle.Plain);
             batch.FillRectangle(new Rectangle(pivot.X, pivot.Y - CrosshairHalfLength, 1, CrosshairHalfLength * 2 + 1), PivotColor, SpriteDrawStyle.Plain);
         }
+
+        return drawn;
+    }
+
+    protected override bool OnContentClickAction(Point mousePosition)
+    {
+        var local = ToContentLocal(new Vector2(mousePosition.X, mousePosition.Y));
+        for (var index = _drawnPieces.Count - 1; index >= 0; index--)
+        {
+            var (drawn, cell, sourceWidth, sourceHeight) = _drawnPieces[index];
+            if (!drawn.Contains((int)local.X, (int)local.Y))
+            {
+                continue;
+            }
+
+            if (IsSettingPivot && drawn.Width > 0 && drawn.Height > 0)
+            {
+                PivotPicked?.Invoke(cell.PartIndex, (int)((local.X - drawn.X) * sourceWidth / drawn.Width), (int)((local.Y - drawn.Y) * sourceHeight / drawn.Height));
+                return true;
+            }
+
+            CellClicked?.Invoke(cell);
+            return true;
+        }
+
+        return false;
+    }
+
+    private static int? IndexOf(IReadOnlyList<SpriteManifestCell?> cells, SpriteManifestCell? cell)
+    {
+        for (var index = 0; index < cells.Count; index++)
+        {
+            if (cell is not null && ReferenceEquals(cells[index], cell))
+            {
+                return index;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>area, in tiles from the footprint's top-left corner (SpritePlacementTiles' frame), as pixels in this view: the anchor tile -- the footprint's bottom-left -- sits TilesLeftOfAnchor and TilesAboveAnchor tiles in.</summary>

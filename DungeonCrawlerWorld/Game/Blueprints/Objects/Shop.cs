@@ -1,3 +1,4 @@
+using Game.Content;
 using Engine.Math;
 using Game.Modules.Containers.Components;
 using Game.Modules.Currency.Components;
@@ -31,7 +32,7 @@ public static class Shop
     {
         Build = Build,
         Immunities = [BuiltInImmunityIds.Toxic, BuiltInImmunityIds.Electrical],
-        Appearance = new() { Name = Name, Description = Description, Glyph = "S", GlyphColor = Color.DarkBlue, SpriteName = "shop-stand" },
+        Appearance = new() { Name = Name, Description = Description, Glyph = "S", GlyphColor = Color.DarkBlue, SpriteId = BuiltInSpriteIds.ShopStand },
         Size = new Vector2Byte(2, 2)
     };
 

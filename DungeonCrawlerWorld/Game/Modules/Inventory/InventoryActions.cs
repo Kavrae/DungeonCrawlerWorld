@@ -74,7 +74,7 @@ public static class InventoryActions
     internal static bool AreEquivalentOverrides(ItemDefinition a, ItemDefinition b) =>
         a.Id == b.Id &&
         a.Name == b.Name &&
-        a.SpriteName == b.SpriteName &&
+        a.SpriteId == b.SpriteId &&
         a.Glyph == b.Glyph &&
         a.GlyphColor == b.GlyphColor &&
         a.Description == b.Description &&

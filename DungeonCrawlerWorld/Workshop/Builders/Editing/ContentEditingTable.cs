@@ -116,10 +116,13 @@ public interface IContentEditingTable
     /// <summary>Evaluates again each of its records that names tableName's id, or a record whose replacements lead to it -- after that record changed, so one that decodes through it (a scroll through its spell) shows it as it is now.</summary>
     /// <param name="namedTable">The held table tableName names, looked up once by the caller; null when it isn't held.</param>
     void ReevaluateRecordsNaming(string tableName, Guid id, IContentEditingTable? namedTable);
+
+    /// <summary>Whether disabling a record offers Cascade: false for a table whose records nothing needs disabling with (a missing sprite fails nothing).</summary>
+    bool OffersCascade { get; }
 }
 
 /// <summary>How a record looks: its glyph and glyph colour, and its sprite, named for the warning that another record looks the same.</summary>
-public readonly record struct ContentAppearance(Guid Id, string Name, string Glyph, uint GlyphColor, string? SpriteName);
+public readonly record struct ContentAppearance(Guid Id, string Name, string Glyph, uint GlyphColor, Guid? SpriteId);
 
 /// <summary>Where a record's look is held: the keys of its glyph and its sprite, which a warning that it looks like another is shown at.</summary>
 public sealed record ContentAppearanceFields(string GlyphKey, string SpriteKey);
@@ -156,6 +159,9 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
 
     /// <summary>What is wrong with a record that its tree alone can say, at the field it is about, decoded or not -- a choice the record can't hold shown the moment it is made; null for none.</summary>
     private readonly Func<EditableContentRecord, IReadOnlyList<ContentFieldProblem>>? _treeProblemsOf;
+
+    /// <summary>Given every record as it last decoded, what is wrong with each against the others (two sprites with one name): shown at its field, an error like a reference's.</summary>
+    private readonly Func<IReadOnlyList<T>, Func<T, IReadOnlyList<ContentFieldProblem>>>? _crossRecordProblemsOf;
     private readonly List<ContentRecordDocument<T>> _documents = [];
     private readonly Dictionary<Guid, ContentRecordDocument<T>> _documentsById = [];
 
@@ -166,9 +172,11 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
     /// <param name="appearanceOf">How a definition looks, for the warning that two records look the same; null for a table whose records have no look.</param>
     /// <param name="appearanceFields">Where that look is held in a record, for appearanceOf.</param>
     /// <param name="placeholderJsonOf">A record that decodes, standing in for one that doesn't (its name and glyph, read from it): what the browser and preview show of it until it decodes.</param>
-    public ContentEditingTable(ContentWorkspace workspace, string tableName, string tabTitle, IEnumerable<T> definitions, Func<T, string> nameOf, Func<T, string?> modNameOf, Func<T, IReadOnlyList<string>> checks, Func<T, ContentAppearance>? appearanceOf = null, ContentAppearanceFields? appearanceFields = null, Func<EditableContentRecord, string>? placeholderJsonOf = null, int? capacity = null, Func<EditableContentRecord, IReadOnlyList<ContentFieldProblem>>? treeProblemsOf = null, ContentNewRecords? newRecords = null)
+    public ContentEditingTable(ContentWorkspace workspace, string tableName, string tabTitle, IEnumerable<T> definitions, Func<T, string> nameOf, Func<T, string?> modNameOf, Func<T, IReadOnlyList<string>> checks, Func<T, ContentAppearance>? appearanceOf = null, ContentAppearanceFields? appearanceFields = null, Func<EditableContentRecord, string>? placeholderJsonOf = null, int? capacity = null, Func<EditableContentRecord, IReadOnlyList<ContentFieldProblem>>? treeProblemsOf = null, ContentNewRecords? newRecords = null, Func<IReadOnlyList<T>, Func<T, IReadOnlyList<ContentFieldProblem>>>? crossRecordProblemsOf = null, bool offersCascade = true)
     {
         _workspace = workspace;
+        _crossRecordProblemsOf = crossRecordProblemsOf;
+        OffersCascade = offersCascade;
         Capacity = capacity;
         NewRecords = newRecords;
         _treeProblemsOf = treeProblemsOf;
@@ -190,6 +198,8 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
 
     /// <summary>Where the table is saved; null when the workspace saves nothing.</summary>
     public ContentTableFiles? Files { get; }
+
+    public bool OffersCascade { get; }
 
     public IReadOnlyList<ContentRecordDocument<T>> Documents => _documents;
 
@@ -338,6 +348,7 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
         if (IsDeleted(document.Id))
         {
             return ContentRecordState.Deleted
+                | TodoStateOf(document)
                 | (IsDeletionUnsaved(document) ? ContentRecordState.Unsaved : ContentRecordState.None)
                 | (document.SaveProblems.Count > 0 ? ContentRecordState.HasErrors : ContentRecordState.None)
                 | (document.IsInMaster ? ContentRecordState.DiffersFromMaster : ContentRecordState.None);
@@ -348,8 +359,13 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
             | (document.IsDisabled ? ContentRecordState.Disabled : ContentRecordState.None)
             | (document.IsDisabled && document.Replacement is not null ? ContentRecordState.Replaced : ContentRecordState.None)
             | (document.HasErrors || document.SaveProblems.Count > 0 ? ContentRecordState.HasErrors : ContentRecordState.None)
-            | (DiffersFromMaster(document) ? ContentRecordState.DiffersFromMaster : ContentRecordState.None);
+            | (document.FieldProblems.Any(static problem => problem.IsWarning) ? ContentRecordState.HasWarnings : ContentRecordState.None)
+            | (DiffersFromMaster(document) ? ContentRecordState.DiffersFromMaster : ContentRecordState.None)
+            | TodoStateOf(document);
     }
+
+    private ContentRecordState TodoStateOf(ContentRecordDocument<T> document) =>
+        _workspace.Marks.IsMarked(TableName, document.Id) ? ContentRecordState.Todo : ContentRecordState.None;
 
     /// <summary>Whether a publish would write document, held and not deleted: any value differing from master's line, or -- master not holding it -- anything saved or changed.</summary>
     private bool DiffersFromMaster(ContentRecordDocument<T> document) =>
@@ -572,6 +588,26 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
         return document;
     }
 
+    /// <summary>Makes a new record for each of jsons that decodes -- one step in the workspace's log, undone by taking them all away -- and returns those made.</summary>
+    public IReadOnlyList<ContentRecordDocument<T>> CreateNew(IReadOnlyList<string> jsons, string description)
+    {
+        var made = new List<ContentRecordDocument<T>>();
+        foreach (var json in jsons)
+        {
+            if (Decode(json) is { } definition)
+            {
+                made.Add(AddDocument(EditableContentRecord.CreateNew(TableName, typeof(T), json), definition));
+            }
+        }
+
+        if (made.Count > 0)
+        {
+            _workspace.RecordCreations(this, [.. made.Select(static document => document.Record)], description);
+        }
+
+        return made;
+    }
+
     public void Change(Guid id, Action<EditableContentRecord> change)
     {
         if (Find(id) is not { } document)
@@ -697,9 +733,10 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
 
     public void RefreshCrossRecordProblems()
     {
+        var crossRecordProblemsOf = _crossRecordProblemsOf?.Invoke([.. _documents.Select(static document => document.LastGood)]);
         foreach (var document in _documents)
         {
-            var problems = ReferenceProblemsOf(document);
+            var problems = crossRecordProblemsOf is null ? ReferenceProblemsOf(document) : [.. ReferenceProblemsOf(document), .. crossRecordProblemsOf(document.LastGood)];
             if (!problems.SequenceEqual(document.ReferenceProblems))
             {
                 document.ReferenceProblems = problems;
@@ -867,7 +904,7 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
     /// <summary>A warning at the glyph when another record has the same glyph and colour, and at the sprite when another has the same sprite.</summary>
     private static IReadOnlyList<ContentFieldProblem> AppearanceWarnings(ContentAppearance appearance, AppearanceIndex looks, ContentAppearanceFields fields)
     {
-        if (appearance.Glyph.Length == 0 && appearance.SpriteName is not { Length: > 0 })
+        if (appearance.Glyph.Length == 0 && appearance.SpriteId is null)
         {
             return [];
         }
@@ -882,12 +919,12 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
             }
         }
 
-        if (appearance.SpriteName is { Length: > 0 } spriteName)
+        if (appearance.SpriteId is { } spriteId)
         {
-            var sameSprite = looks.BySprite[spriteName].Where(other => other.Id != appearance.Id).Select(other => other.Name).ToList();
+            var sameSprite = looks.BySprite[spriteId].Where(other => other.Id != appearance.Id).Select(other => other.Name).ToList();
             if (sameSprite.Count > 0)
             {
-                problems.Add(new ContentFieldProblem(ContentPath.Root.Key(fields.SpriteKey), "Sprite name", $"Sprite \"{spriteName}\" is also used by {NameList(sameSprite)}.", IsWarning: true));
+                problems.Add(new ContentFieldProblem(ContentPath.Root.Key(fields.SpriteKey), "Sprite", $"This sprite is also used by {NameList(sameSprite)}.", IsWarning: true));
             }
         }
 
@@ -899,11 +936,11 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
     {
         private readonly List<ContentAppearance> _appearances = [.. appearances];
         private ILookup<(string, uint), ContentAppearance>? _byGlyph;
-        private ILookup<string, ContentAppearance>? _bySprite;
+        private ILookup<Guid, ContentAppearance>? _bySprite;
 
         public ILookup<(string Glyph, uint GlyphColor), ContentAppearance> ByGlyph => _byGlyph ??= _appearances.Where(look => look.Glyph.Length > 0).ToLookup(look => (look.Glyph, look.GlyphColor));
 
-        public ILookup<string, ContentAppearance> BySprite => _bySprite ??= _appearances.Where(look => look.SpriteName is { Length: > 0 }).ToLookup(look => look.SpriteName!, StringComparer.Ordinal);
+        public ILookup<Guid, ContentAppearance> BySprite => _bySprite ??= _appearances.Where(look => look.SpriteId is not null).ToLookup(look => look.SpriteId!.Value);
     }
 
     private static string NameList(IReadOnlyList<string> names) =>

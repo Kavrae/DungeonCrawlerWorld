@@ -42,7 +42,7 @@ public sealed class ItemsTab(ContentEditingTable<ItemDefinition> table, ContentE
     protected override IReadOnlyList<ListFilterGroup<ContentRecordDocument<ItemDefinition>>> TableFilterGroups =>
         [RecordFilterGroups.OneOf<ContentRecordDocument<ItemDefinition>>("type", "Type", ItemBrowserSections.HeadingsInOrder, static document => ItemBrowserSections.HeadingOf(document.LastGood))];
 
-    protected override RecordRowAppearance LookOf(ItemDefinition item) => new(item.Name, item.SpriteName, item.Glyph, item.GlyphColor);
+    protected override RecordRowAppearance LookOf(ItemDefinition item) => new(item.Name, item.SpriteId, item.Glyph, item.GlyphColor);
 
     protected override void ShowDefinition(ItemDetailsWindow preview, ItemDefinition item, float contentWidth) =>
         preview.Configure(NoWorkshopPlayer.NoPlayerEntityId, ItemDetailsWindow.NoStackInstanceId, item, contentWidth);

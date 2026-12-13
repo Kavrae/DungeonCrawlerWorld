@@ -63,7 +63,7 @@ public sealed class DragGhostContent(
             return;
         }
 
-        string? spriteName;
+        Guid? spriteId;
         string glyph;
         Color glyphColor;
 
@@ -71,26 +71,26 @@ public sealed class DragGhostContent(
             inventoryView.TryGetStack(drag.OriginEntityId ?? world.PlayerEntityId, stackInstanceId, out var stack) &&
             InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out var item))
         {
-            (spriteName, glyph, glyphColor) = (item.SpriteName, item.Glyph, item.GlyphColor);
+            (spriteId, glyph, glyphColor) = (item.SpriteId, item.Glyph, item.GlyphColor);
         }
         else if (drag.MergedItemDefinitionId is { } mergedItemDefinitionId && inventoryView.TryGetItem(drag.OriginEntityId ?? world.PlayerEntityId, mergedItemDefinitionId, out var mergedItem))
         {
-            (spriteName, glyph, glyphColor) = (mergedItem.SpriteName, mergedItem.Glyph, mergedItem.GlyphColor);
+            (spriteId, glyph, glyphColor) = (mergedItem.SpriteId, mergedItem.Glyph, mergedItem.GlyphColor);
         }
         else if (drag.ActionId is { } actionId && actionCatalog.TryGet(actionId, out var action))
         {
-            (spriteName, glyph, glyphColor) = (action.SpriteName, action.Glyph, action.GlyphColor);
+            (spriteId, glyph, glyphColor) = (action.SpriteId, action.Glyph, action.GlyphColor);
         }
         else if (drag.MenuCommandId is { } menuCommandId && menuCommands.TryGet(menuCommandId, out var command))
         {
-            (spriteName, glyph, glyphColor) = (command.SpriteName, command.Glyph, command.GlyphColor);
+            (spriteId, glyph, glyphColor) = (command.SpriteId, command.Glyph, command.GlyphColor);
         }
         else if (drag.CurrencyType is { } currencyType)
         {
-            (spriteName, glyph, glyphColor) = currencyType switch
+            (spriteId, glyph, glyphColor) = currencyType switch
             {
-                CurrencyType.Gold => ("Currency-Gold", "G", Color.Gold),
-                CurrencyType.Credits => ("Currency-Credit", "C", Color.LightBlue),
+                CurrencyType.Gold => (PresentationSpriteIds.Gold, "G", Color.Gold),
+                CurrencyType.Credits => (PresentationSpriteIds.Credit, "C", Color.LightBlue),
                 _ => throw new ArgumentOutOfRangeException(),
             };
         }
@@ -99,7 +99,7 @@ public sealed class DragGhostContent(
             return;
         }
 
-        SpriteView? sprite = spriteName is not null && spriteSheetService.Sprites.TryGetFirst(spriteName, out var spriteView) ? spriteView : null;
+        SpriteView? sprite = spriteSheetService.Sprites.FirstOrNull(spriteId);
         var glyphFontMeasurer = fontService.GetTextMeasurer(fontService.GetFont((int)(size.Y * GameFontChrome.DragGhostGlyphFontFraction)));
 
         DragGhostRenderer.Draw(

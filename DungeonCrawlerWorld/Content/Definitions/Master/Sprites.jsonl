@@ -1,0 +1,33 @@
+{"fmt":1,"table":"Sprites","ver":{"Sprites":2}}
+{"id":"0g4jldDoCYiNQeivevqfsQ","n":"AbilityScore","c":[{"sh":"ahh76AsCU4OzjDSr_lz9BA","x":2,"y":8}]}
+{"id":"0msgZiIkSIaZgk43E0_SDg","n":"Lootbox-Gold","c":[{"sh":"UNPCLAzypoqCeRLM6Vy4jA","x":47,"y":11,"tn":4278245375}]}
+{"id":"2bSUpwGaRImHlbmYEjmeQQ","n":"LootBag-Red","c":[{"sh":"OeB3bct8roW1yjDysa7mWg","y":3}]}
+{"id":"4WzbrSGbMoa4JLERmg-MkQ","n":"Currency-Gold","c":[{"sh":"iynhwUgXJomfjBts2FYYHw","x":3,"y":3}]}
+{"id":"5E5mLI0hXYKVlVRexs7PPw","n":"Dirt","c":[{"sh":"xyoG1odnIo-EEXRCCDm1rQ","x":6,"y":10},{"sh":"xyoG1odnIo-EEXRCCDm1rQ","x":7,"y":10},{"sh":"xyoG1odnIo-EEXRCCDm1rQ","x":8,"y":10}]}
+{"id":"5US2sDtlV4ap8s_lUv_MwA","n":"Lootbox-Platinum","c":[{"sh":"UNPCLAzypoqCeRLM6Vy4jA","x":47,"y":11,"tn":4292994720}]}
+{"id":"C1S_RvTavka2d_Ed9ezSlg","n":"Health Potion","c":[{"sh":"ahh76AsCU4OzjDSr_lz9BA","y":3,"tn":4280427229}]}
+{"id":"E_6CWwgzsYqAnmnZ3jhhAQ","n":"Hammer","c":[{"sh":"-BPR3AyP24uQj-TKRA2n2w","x":3,"y":16}]}
+{"id":"G9j7i359QYinZP_CQS1-Bg","n":"wall-stone","c":[{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":3,"y":1,"rs":2},{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":2,"y":5,"rs":2},{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":2,"y":5,"rs":2},{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":1,"y":5,"rs":2},{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":3,"y":1,"rs":2},{"sh":"vhwZCiLQuIydjh3toTxSrQ","y":1,"rs":2},{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":2,"y":1,"rs":2},{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":1,"y":1,"rs":2}],"ppt":16,"lk":"Horizontal","rs":2,"vw":[10,90],"top":{"c":[{"sh":"vhwZCiLQuIydjh3toTxSrQ"},{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":4,"y":5},{"sh":"vhwZCiLQuIydjh3toTxSrQ","y":4},{"sh":"vhwZCiLQuIydjh3toTxSrQ","y":4},{"sh":"vhwZCiLQuIydjh3toTxSrQ","y":3},{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":4,"y":5},{"sh":"vhwZCiLQuIydjh3toTxSrQ","y":3},{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":4,"y":5},{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":2,"y":4},{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":2,"y":4},{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":1,"y":4},{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":1,"y":4},{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":2,"y":3},{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":3,"y":5},{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":1,"y":3},{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":7,"y":5}],"lk":"Cardinal"}}
+{"id":"J5-_Etsig025x_2ex0BZqw","n":"Mana Potion","c":[{"sh":"ahh76AsCU4OzjDSr_lz9BA","y":3,"tn":4294956980}]}
+{"id":"JmNTyWF1v4O0PMq2SrzKDg","n":"Shop-1x1","c":[{"sh":"1hmdI3jE3YGckOK4SZmzuA","x":1,"y":11}]}
+{"id":"LMvmzrqwAI6y-nOYt8pNqw","n":"Scroll","c":[{"sh":"ahh76AsCU4OzjDSr_lz9BA","y":8}]}
+{"id":"NEcljP9EVo-VAfJB9KeZVw","n":"Spell-Moderate","c":[{"sh":"ahh76AsCU4OzjDSr_lz9BA","y":10}]}
+{"id":"OHsEo7gKu46QVJ70N5yxkA","n":"Goblin","c":[{"sh":"KJsQyazaco6PLCuIik_GgA"},{"sh":"KJsQyazaco6PLCuIik_GgA","x":1},{"sh":"KJsQyazaco6PLCuIik_GgA","x":2},{"sh":"KJsQyazaco6PLCuIik_GgA","x":3}]}
+{"id":"PL7uVEOTno2tRuVgN4FKBw","n":"Lootbox-Celestial","c":[{"sh":"UNPCLAzypoqCeRLM6Vy4jA","x":47,"y":11,"tn":4294937790}]}
+{"id":"QZm9tNz39I2dikuQmnjllw","n":"Shrine","c":[{"sh":"uJ8vhxxyS4-qnnVVZP9jzg","x":6}]}
+{"id":"T373P8x-XIakZO7TyBKvlw","n":"Default Potion","c":[{"sh":"ahh76AsCU4OzjDSr_lz9BA","y":3}]}
+{"id":"TKYycUTsxoeCVl8N1o0eow","n":"Shrine-AntiLiteracy","c":[{"sh":"uJ8vhxxyS4-qnnVVZP9jzg","x":6,"tn":4284514464}]}
+{"id":"_2rxFAd7dIuRsJwR5MHeRQ","n":"Inventory","c":[{"sh":"UNPCLAzypoqCeRLM6Vy4jA","x":47,"y":11}]}
+{"id":"bKTwkj6HYomZLIBsrPizuQ","n":"AchievementCenter","c":[{"sh":"uJ8vhxxyS4-qnnVVZP9jzg","x":4,"y":5}]}
+{"id":"gCQLjVSVnYiXlpS7JMZBAA","n":"Lootbox-Legendary","c":[{"sh":"UNPCLAzypoqCeRLM6Vy4jA","x":47,"y":11,"tn":4278223103}]}
+{"id":"j_2fJNQbY42rt_WZcpnmiA","n":"Spell-Weak","c":[{"sh":"ahh76AsCU4OzjDSr_lz9BA","x":2,"y":8}]}
+{"id":"lbXUpMRue42er3aZXzBiGA","n":"Shrine-AntiMagic","c":[{"sh":"uJ8vhxxyS4-qnnVVZP9jzg","x":6,"tn":4294914203}]}
+{"id":"m9nKeHTRVoarhfQr0CLzQg","n":"Currency-Credit","c":[{"sh":"iynhwUgXJomfjBts2FYYHw","x":2,"y":3}]}
+{"id":"mRcqEvu-wY6EmV3G4l1avA","n":"Lootbox-Silver","c":[{"sh":"UNPCLAzypoqCeRLM6Vy4jA","x":47,"y":11,"tn":4290822336}]}
+{"id":"rIk_4-YK04KVPiBpw0JPJg","n":"Magic Missile","c":[{"sh":"uJ8vhxxyS4-qnnVVZP9jzg","x":1,"y":5,"tn":4278190335}]}
+{"id":"t9hhRlWOioGGilgOA3I7ng","n":"Lootbox-Bronze","c":[{"sh":"UNPCLAzypoqCeRLM6Vy4jA","x":47,"y":11,"tn":4281499597}]}
+{"id":"ua-FnG5fVY6ZvrKjmkFvGA","n":"Punch","c":[{"sh":"zPrNYA54iomJJRRa7ESy8w","y":3}]}
+{"id":"ut6PDvki84eTti1hQBupSg","n":"Grass","c":[{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":11,"y":2},{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":11,"y":1},{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":12,"y":1},{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":12,"y":2},{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":13,"y":5},{"sh":"vhwZCiLQuIydjh3toTxSrQ","x":13,"y":6}]}
+{"id":"w8ZbpvSB74-5Kq7yWK0v6A","n":"Shadows","c":[{"sh":"5lu4mWmADI--8GyrhshCwg","x":1,"y":4,"rot":180},{"sh":"5lu4mWmADI--8GyrhshCwg","x":1,"y":4,"rot":180},{"sh":"5lu4mWmADI--8GyrhshCwg","x":2,"y":1},{"sh":"5lu4mWmADI--8GyrhshCwg","x":2,"y":1},{"sh":"5lu4mWmADI--8GyrhshCwg","x":1,"y":4},{"sh":"5lu4mWmADI--8GyrhshCwg","x":6,"y":1},{"sh":"5lu4mWmADI--8GyrhshCwg","x":4,"y":1,"rot":180},{"sh":"5lu4mWmADI--8GyrhshCwg","x":5,"y":1},{"sh":"5lu4mWmADI--8GyrhshCwg","x":4,"y":1},{"sh":"5lu4mWmADI--8GyrhshCwg","x":4,"y":1},{"sh":"5lu4mWmADI--8GyrhshCwg","x":3,"y":1},{"sh":"5lu4mWmADI--8GyrhshCwg","x":3,"y":1},{"sh":"5lu4mWmADI--8GyrhshCwg","x":2,"y":1,"rot":180},{"sh":"5lu4mWmADI--8GyrhshCwg","x":7,"y":1},{"sh":"5lu4mWmADI--8GyrhshCwg","x":3,"y":1,"rot":180},{"sh":"5lu4mWmADI--8GyrhshCwg","x":6,"y":1}],"lk":"Cardinal"}
+{"id":"y7Qx8fRrSoWY6oLSzdh5eg","n":"shop-stand","c":[{"sh":"Dmh_VeaAs4KTVPTYnphm2A","y":5,"cs":2,"rs":2},{"sh":"Dmh_VeaAs4KTVPTYnphm2A","y":8,"cs":2,"rs":2},{"sh":"Dmh_VeaAs4KTVPTYnphm2A","y":1,"cs":2,"rs":2}],"cs":2,"rs":2}
+{"id":"zo9VDGeny4a7I5ZhLzB6Zg","n":"Player","c":[{"sh":"H7H54F15loKALf1Uhr9qUQ","x":1,"y":1,"rs":2}],"ppt":16,"rs":2}

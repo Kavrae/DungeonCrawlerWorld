@@ -22,22 +22,26 @@ public sealed class MapWallPlanTests
     /// <summary>A wall with a two-row face (16x32 at 16 pixels per tile) and a top.</summary>
     private const string TwoRowFaceAndTop = "two-row-face-and-top";
 
-    private static readonly SpriteManifestCell FaceCell = new("sheet.png", 0, 0, 16, 16);
-    private static readonly SpriteManifestCell TwoRowFaceCell = new("sheet.png", 1, 0, 16, 32);
-    private static readonly SpriteManifestCell TopCell = new("sheet.png", 2, 0, 16, 16);
+    private static readonly SpriteSheetRecord Sheet = TestSpriteSheets.Sheet("sheet.png");
+    private static readonly SpriteManifestCell FaceCell = TestSpriteSheets.Cell("sheet.png", 0, 0);
+    private static readonly SpriteManifestCell TwoRowFaceCell = TestSpriteSheets.Cell("sheet.png", 1, 0, RowSpan: 2);
+    private static readonly SpriteManifestCell TopCell = TestSpriteSheets.Cell("sheet.png", 2, 0);
 
     private static readonly SpriteManifestPart TopPart = new([.. Enumerable.Repeat<SpriteManifestCell?>(TopCell, 16)], Linking: SpriteLinking.Cardinal);
 
-    private static readonly SpriteManifestResolver Sprites = new(SpriteManifest.Parse(SpriteManifest.Serialize(
+    private static readonly SpriteManifestResolver Sprites = new(SpriteManifest.FromEntries(WithIds(
     [
         new SpriteManifestEntry(FaceOnly, [FaceCell]),
         new SpriteManifestEntry(FaceAndTop, [FaceCell], Top: TopPart),
         new SpriteManifestEntry(TwoRowFaceAndTop, [TwoRowFaceCell], PixelsPerTile: 16, Top: TopPart),
-    ])));
+    ]), TestSpriteSheets.Of(Sheet)));
 
-    private static readonly MapVisual Face = new(SpriteManifestResolver.ToSpriteView(FaceCell, placement: null), string.Empty, default);
-    private static readonly MapVisual TwoRowFace = new(SpriteManifestResolver.ToSpriteView(TwoRowFaceCell, new SpritePlacement(16, 8, 32)), string.Empty, default);
-    private static readonly MapVisual Top = new(SpriteManifestResolver.ToSpriteView(TopCell, placement: null), string.Empty, default);
+    private static IEnumerable<SpriteManifestEntry> WithIds(IEnumerable<SpriteManifestEntry> entries) =>
+        entries.Select(entry => entry with { Id = SpriteManifestEntry.IdFor(entry.Name) });
+
+    private static readonly MapVisual Face = new(SpriteManifestResolver.ToSpriteView(FaceCell, Sheet, placement: null), string.Empty, default);
+    private static readonly MapVisual TwoRowFace = new(SpriteManifestResolver.ToSpriteView(TwoRowFaceCell, Sheet, new SpritePlacement(16, 8, 32)), string.Empty, default);
+    private static readonly MapVisual Top = new(SpriteManifestResolver.ToSpriteView(TopCell, Sheet, placement: null), string.Empty, default);
 
     private static MapWallPlan Plan(FakeMapView map, Point? scroll = null)
     {

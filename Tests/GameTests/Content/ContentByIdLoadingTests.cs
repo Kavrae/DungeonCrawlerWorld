@@ -83,7 +83,7 @@ public sealed class ContentByIdLoadingTests
         foreach (var item in content.Items)
         {
             var summary = summaries.Single(each => each.Id == item.Id);
-            Assert.AreEqual((item.Name, item.SpriteName, item.CanTrade, item.Contents is not null), (summary.Name, summary.SpriteName, summary.CanTrade, summary.HasContents), item.Name);
+            Assert.AreEqual((item.Name, item.SpriteId, item.CanTrade, item.Contents is not null), (summary.Name, summary.SpriteId, summary.CanTrade, summary.HasContents), item.Name);
             Assert.AreEqual(item.DeclaredTags, summary.DeclaredTags, item.Name);
         }
     }

@@ -1,3 +1,4 @@
+using Game.Content;
 using Game.Modules.Containers.Components;
 using Game.Modules.Core.Components;
 using Game.Modules.Inventory.Components;
@@ -23,7 +24,7 @@ public static class ItemPile
     {
         Build = Build,
         NonBlocking = NonBlockingKind.None,
-        Appearance = new() { Name = Name, Description = Description, Glyph = "%", GlyphColor = Color.SandyBrown, SpriteName = "LootBag-Red" },
+        Appearance = new() { Name = Name, Description = Description, Glyph = "%", GlyphColor = Color.SandyBrown, SpriteId = BuiltInSpriteIds.LootBag },
     };
 
     private static void Build(BlueprintContext context)

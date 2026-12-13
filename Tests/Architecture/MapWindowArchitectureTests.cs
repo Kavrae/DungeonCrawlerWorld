@@ -175,8 +175,8 @@ public sealed class MapWindowArchitectureTests
 
         public static int ReadsLocal()
         {
-            var sprite = new SpriteComponent("sheet", 0);
-            return sprite.SpriteName.Length;
+            var sprite = new SpriteComponent(Guid.Empty, 0);
+            return sprite.SpriteId.GetHashCode();
         }
 
         public static MovementComponent ReturnsComponent() => default;

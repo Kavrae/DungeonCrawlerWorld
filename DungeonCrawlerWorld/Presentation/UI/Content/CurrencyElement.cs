@@ -1,3 +1,4 @@
+using Presentation.Rendering;
 using FontStashSharp;
 using Game.Modules.Currency;
 using Microsoft.Xna.Framework;
@@ -45,10 +46,10 @@ public sealed class CurrencyElement(ElementServices services, SpriteSheetService
     public Vector2 IconSize => new(ContentSize.Y, ContentSize.Y);
 
     /// <summary>Label/sprite key/glyph-fallback char/glyph-fallback color for each CurrencyType -- the one place this element switches on it, so adding a new currency here (and to CurrencyType/CurrencyComponent) is enough for this element to draw it.</summary>
-    private (string Label, string SpriteName, string Glyph, Color GlyphColor) TypeDisplay => Type switch
+    private (string Label, Guid SpriteId, string Glyph, Color GlyphColor) TypeDisplay => Type switch
     {
-        CurrencyType.Gold => ("Gold", "Currency-Gold", "G", Color.Gold),
-        CurrencyType.Credits => ("Credits", "Currency-Credit", "C", Color.LightBlue),
+        CurrencyType.Gold => ("Gold", PresentationSpriteIds.Gold, "G", Color.Gold),
+        CurrencyType.Credits => ("Credits", PresentationSpriteIds.Credit, "C", Color.LightBlue),
         _ => throw new ArgumentOutOfRangeException(),
     };
 
@@ -73,7 +74,7 @@ public sealed class CurrencyElement(ElementServices services, SpriteSheetService
         GridSquareRenderer.DrawBase(spriteBatch, bounds);
         GridSquareRenderer.DrawStateOverlay(spriteBatch, bounds, IsPointerOver ? GridSquareState.Hovered : GridSquareState.Normal);
 
-        var (label, spriteName, glyph, glyphColor) = TypeDisplay;
+        var (label, spriteId, glyph, glyphColor) = TypeDisplay;
 
         var (text, textSize) = _drawnText.Get((label, _amount, _showLabel, _textFont), static key =>
         {
@@ -86,7 +87,7 @@ public sealed class CurrencyElement(ElementServices services, SpriteSheetService
         // Sits IconGap past the text's own measured width, not pinned to the element's right edge --
         // "Gold : 10" then the sprite immediately after, not stranded at the far side of the row.
         var iconPosition = new Vector2(textPosition.X + textSize.X + IconGap, 0);
-        SpriteView? sprite = spriteSheetService.Sprites.TryGetFirst(spriteName, out var spriteView) ? spriteView : null;
+        SpriteView? sprite = spriteSheetService.Sprites.TryGetFirst(spriteId, out var spriteView) ? spriteView : null;
         SpriteOrGlyphRenderer.Draw(spriteBatch, spriteSheetService, sprite, _glyphFontMeasurer, glyph, glyphColor, iconPosition, IconSize, SpriteFit.Contain, Color.White);
     }
 

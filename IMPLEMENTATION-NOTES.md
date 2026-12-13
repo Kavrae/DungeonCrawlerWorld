@@ -1589,14 +1589,14 @@ record in Achievements.
   registered type x 6 rarities, ids only, re-indexed when types were added) and creates the definition.
   Only a loaded save needs this today; it keeps the id scheme save-safe.
 - A box's definition: "{Rarity} {Type} Box", `[Tag.Lootbox]` (the inventory tab), `CanTrade: false`,
-  `GoldValue` 0, the placeholder contents, the sprite `"{type base}-{Rarity}"` (`LootboxCatalog.
-  SpriteNameFor`; the default base is "Lootbox"), the type's glyph and glyph color (default gold, the
+  `GoldValue` 0, the placeholder contents, the type's sprite for its rarity
+  (`LootboxTypeDefinition.SpriteIdFor`; the default is `BuiltInSpriteIds.Lootboxes`), the type's glyph and glyph color (default gold, the
   same for every rarity), and no `Activator`.
-- **Rarity is a sprite name, not a tint** (2026-10-13, epic child 2): each rarity is its own manifest
-  entry, `Lootbox-Bronze`..`Lootbox-Celestial`, today the chest cell with a cell `Tint` in the rarity's
+- **Rarity is a sprite, not a tint** (2026-10-13, epic child 2; by Guid since 2026-12-11): each rarity is its own
+  Sprites record, `Lootbox-Bronze`..`Lootbox-Celestial`, today the chest cell with a cell `Tint` in the rarity's
   color; real per-rarity art replaces an entry's cell and drops its tint, nothing else changes. A mod type
-  with its own base ships six entries; a missing one draws the glyph and warns at startup
-  (`ContentSpriteNames` lists every type once per rarity). `ItemDefinition.SpriteTint` and
+  names its own six (`LootboxTypeDefinition.SpriteIds`); a missing one draws the glyph and warns at startup
+  (`ContentSpriteIds` lists every type's sprite for each rarity). `ItemDefinition.SpriteTint` and
   `LootboxRarityColors` are deleted. The rarity colors for text (results headers) are Presentation's,
   `LootboxChrome.RarityColor`; they match the manifest tints by choice, and no test ties them.
 - Same type and rarity stack through plain `InventoryActions.AddItem`.
@@ -2863,8 +2863,8 @@ so creatures kept their looks when it moved out of Game.
 - The builder references `SpriteFormat` and nothing else: the same records, JSON, reach check and message,
   placement and link masks the game loads with, and Save runs the game's own load check last. Link groups
   are not in the manifest (they are `TerrainDefinition.LinkGroup`); an old file's `LinkGroup` is dropped.
-- `Tests/EngineTests/SpriteManifestFormat` parses the checked-in `Content/SpriteManifest.json` and re-serializes it
-  byte for byte.
+- `Tests/EngineTests/SpriteManifestFormat` parses the checked-in `Definitions/Master/Sprites.jsonl` and
+  re-serializes it byte for byte.
 
 ### Sprite fit outside the map (2026-11-20)
 
@@ -4081,10 +4081,11 @@ own, in one pass; nothing in the UI uses `SpriteBatch`, and nothing ends the pas
   of its own, Neighborhood will become zoom for aiming long-ranged actions that snaps back, and the player-triggered zooms
   go when the mini-map comes.
 
-### The Workshop Sprites tab (read-only)
+### The Sprites tab
 
-Landed 2026-10-22 (`PLAN-shaders-and-sprites-tab.md`, Phase 5). `Cadence/Workshop/Sprites`: engine-side, on SpriteFormat
-and UIEngine only, added to the game's IDE by its App after Map (`--tab=Sprites`).
+Landed read-only 2026-10-22 (`PLAN-shaders-and-sprites-tab.md`, Phase 5); an editing tab since 2026-12-11
+(`PLAN-workshop-edit-sprites.md`, Phase 1, "Sprites as an editing tab" below). The drawing pieces stay in
+`Cadence/Workshop/Sprites`, engine-side, on SpriteFormat and UIEngine only; the tab is `Builders/Sprites`.
 
 - **Layout.** Entries in a `ListView` (name, kind, cells; the worst problem's glyph), the sheet (`SpriteSheetView`: the
   selected entry's grid and cells marked, a wall's face gold and top cyan; the wheel zooms 1x-16x about the centre, a
@@ -4092,18 +4093,167 @@ and UIEngine only, added to the game's IDE by its App after Map (`--tab=Sprites`
   preview with a 1x1-3x3 footprint, the link preview). Both previews draw through the sprite effect, so a tint, turn or
   placement looks exactly as on the map.
 - **Problems.** `SpriteEntryView.Problems`: what the game refuses at load (`SpriteManifestValidation`) is an Error, a cell
-  that doesn't fit its part's span or a missing sheet a Warning. They join the Error List through `SpritesTab.Problems`,
-  which the App adds to its load problems; an entry's id is a Guid derived from its name (entries are named, not numbered),
-  so activating a problem selects it.
+  that doesn't fit its part's span or a missing sheet a Warning. As an editing tab these are the record's own problems
+  (`SpriteRecordProblems`), at its fields, in the Error List as every table's are.
 - **Shared with the WinForms tool, not copied.** `SpriteLinkLayout` (was the tool's `LinkLayout`) and `SpriteEntryRules`
-  (spans and misfits) moved into SpriteFormat; the tool's `EntryRules` keeps its editing gestures and calls them. `EntryPart`,
-  `SlotFiller` and its GDI+ painters stay with the tool until "Workshop: edit sprites and retire SpriteManifestBuilder"
-  (TODO.md) moves editing into the tab and deletes it.
+  (spans and misfits) moved into SpriteFormat. The WinForms tool itself was deleted in `PLAN-workshop-edit-sprites.md`
+  Phase 1b (2026-12-12), before the sheet's editing gestures moved to the tab (Phase 2).
+- **Editing on the sheet (Phase 2).** Every gesture is a pure function in `SpritePartEdits` (engine-side, beside
+  `SlotFiller`, which moved from the tool). Each takes the sprite and returns the sprite it makes, a description and
+  the cell to select, or a refusal with its reason (`SpriteEditResult`). `SpritesTab.ApplyEdit` decodes the record as
+  it stands, runs the edit, writes the result through the codec with the disabled envelope kept, and restores the
+  record to that line as one undo step. A refusal goes to the status line and changes nothing.
+  - **The sheet.** The whole image is a pointer drag. `Element.OnPointerDragStartedAction` gives the press position,
+    and a pointer drag never also clicks. A press-and-release on a marked cell selects that cell. Anywhere else, with
+    Shift held or after a drag, it places `SpritePartEdits.CellBetween` (a click: the toolbar's span from the cell,
+    refused off the sheet; a drag: exactly the cells covered) into the selected part:
+    - an options part gains an option, and the same picture twice is refused;
+    - a linked part fills its selected slot, in the set's tint.
+
+    An empty slot is selectable for this (`SpriteCellSelection.IsSlotIn`).
+  - **Kind.** A property row above Linking, though no field holds it: the source offers it through `IContentInspectorSource.ChoiceFor` (`ContentInspectorChoice`: its label, choices, the one read from the object, and what choosing does), and the inspector builds it as a field row. Changing it reshapes the cells: options become one Cardinal set each, with the option in its default
+    slot; a linked part's distinct pieces become options; a Cardinal set becomes a wall's top.
+  - **The picker's own controls.** Each filled tile has a close button (X) at its top right: an option is removed, a slot emptied. The picked cell's heading has no Move or Delete (`ContentInspector.BuildElement`'s `offersMoveAndDelete`, false for a picked element), and nothing reorders cells until drag and drop does (TODO). There are no turn or mirror buttons: they only set the cell's own Turn and Flip fields.
+- **Picking a sprite (Phase 3).** A reference row may carry several actions (`FieldEditorDescription.Actions`, a
+  `FieldRowAction` each, `FieldRow.ActionRequested` with its index), so a sprite field on an item, action or terrain
+  shows New... and then Select... (`IContentInspectorSource.SelectRecordOffer`, offered by `GameInspectorSource` for
+  references to the Sprites table alone).
+  - Select... raises `ContentInspector.SelectReferenceRequested`. The editing tab records the pick on
+    `ContentEditing.PendingPick` (`ContentReferencePick`) and opens the referenced table's tab: on the record named, or
+    as it was left (`TabNavigator.RequestOpenTab`).
+  - While a pick waits for a table's record, that tab's command bar leads with Select and Cancel, on a row of their own
+    (`RecordCommand.EndsRow`), so the mode shows. The rest of the tab
+    works as always, so a sprite can be made or changed first. This is generic: any `ContentEditingTab` shows them.
+  - Select is `ContentWorkspace.SelectReferenced`: one step whose origin is the record that asked, so one Ctrl+Z takes
+    the reference back and leaves the sprite. It is refused, with its reason, on a deleted or disabled record
+    (`SelectRefusal`), or when the record that asked is gone. Select then returns to that record with the field
+    focused.
+  - Cancel returns with nothing changed. Starting another pick replaces a waiting one.
+  - **Sheet offsets.** A sheet's grid may start in from its top-left (`SpriteSheetRecord.OffsetX`/`OffsetY`, "ox"/"oy"),
+    for art drawn off the sheet's own grid. Every column-to-pixel conversion goes through the record (`LeftOf`, `TopOf`,
+    `ColumnsAcross`, `RowsDown`). "Player - Idle" is 16x16 cells from 8 pixels in.
+  - **Integer choices.** An Integer field may list the only values an editor offers (`ContentField.IntegerChoices`): a
+    dropdown written as the number. A cell's Turn is 0, 90, 180 or 270.
+  - **The sheet pane is pooled.** The element pool hands the same `SpriteSheetWindow` out again when the tab reopens, for example after a publish replaces the session. Its rows were closed with it, so its `Build` override forgets every control it built; otherwise it kept references to closed rows and showed an empty pane.
+  - **Quarter turns.** A quarter turn is refused for a cell that isn't square on its sheet. Copy to... offers only the
+    turns the layout and the piece allow.
+
+### Sprites as an editing tab (2026-12-11)
+
+`PLAN-workshop-edit-sprites.md`, Phase 1. `Builders/Sprites/SpritesTab` is a `ContentEditingTab` over the Sprites table,
+built first in `BuilderTabs.Create`, after the other tabs in the strip.
+
+- **Codecs from the host.** No module declares the Sprites codecs, so the workspace reads through
+  `ContentWorkspace.Types`: the session's registry `WithOwners(new SpriteContentTypes())`, a copy that leaves the
+  session's alone, made again with each rebuilt session.
+- **No trial build checks a sprite, so the record does.** The game build reads only the table's index, so the rules
+  the game loads sprites by (`SpriteManifestValidation`) are the record's checks (`SpriteRecordProblems.ChecksOf`): an
+  error keeps it out of master as a trial failure keeps an item, with the game's own sentence in the Error List. A sprite
+  with no cells (a new one) is kept in Drafts the same way. The plan's `PublishCheck` wasn't needed.
+- **Across records.** `ContentEditingTable`'s `crossRecordProblemsOf` is given every record as it last decoded on each
+  refresh: two sprites with one name are each an error at `n`, a cell outside its span or a sheet that isn't there a
+  warning at the cells (the "Has warnings" filter).
+- **No Cascade.** `IContentEditingTable.OffersCascade` (false for sprites): Disable asks between a replacement and
+  "Confirm With No Replacement", and `ContentWorkspace.DisableWithCascade` refuses.
+- **Used By.** Content's `sp` references come from the tables' schema walk as any reference does; code's from
+  `ContentReferenceIndex` (`ContentRecordKind.Sprite`, `DrawsSpriteInCode`): "Blueprints (code)", "Loot boxes (code)" and
+  "Interface (code)" over the constants' `UsedBy` lists. Those refuse Delete of a published sprite.
+- **The Workshop draws what is held.** `HeldSprites`, run by `ContentEditing.RunEachUpdate`, builds a manifest from the
+  table's records whenever its `ProblemsVersion` moves (a disabled record a redirect to its replacement; a record
+  breaking a rule left out, as the game leaves it out) and swaps it in with `SpriteSheetService.ReplaceSprites`. What
+  resolves a sprite as it is built (rows, icons, Terrain Details) shows it the next time it is built; the Map tab's
+  `AreaMapView` makes its `MapRenderer` again when `SpritesVersion` moves, since a renderer keeps what it resolved.
+- **Layout.** Browser, inspector, Sprite Details (`SpriteDetailsWindow` over `SpriteDetailsContent`, an
+  `IDetailsContent`: name row, placement preview with the footprint choice, link preview, the comparison lines -- kind,
+  cells, pixels per tile, pivot, reach -- and `SpriteEntrySummary`), then the sheet as the details pane
+  (`SpriteSheetWindow`, marks only), right of the preview as the Map tab's details are.
+
+### Sheets, and a selected cell (2026-12-12)
+
+`PLAN-workshop-edit-sprites.md`, Phase 1b (Decisions 13-15).
+
+- **A sheet is a record.** `Sheets.jsonl` (`SpriteSheetRecord`: path, cell width and height, 16 by default; `SpriteSheets`,
+  SpriteFormat) holds every sheet a sprite draws from, by a Guid derived from its path (`SpriteSheetRecord.IdFor`). A
+  cell names its sheet by that Guid (`sh`, a `Reference` to the Sheets table) and holds no size: every geometry question
+  takes the sheet (`SourceRectangleOn`, `PlacementFor(cell, sheet)`, `HeightRows(sheets)`, `CanQuarterTurnOn`), so the
+  in-memory cell can't disagree with its sheet. A cell on a sheet no record holds leaves its sprite out, as any rule
+  the game loads sprites by does. The Sprites header went to version 2; master and Drafts were converted once, each
+  cell's drawn rectangle checked equal before and after.
+- **Sprites follow their sheet.** The sheet is a reference, so a sheet's edit re-evaluates every sprite naming it
+  (`ReevaluateRecordsNaming`); `HeldSheets` rebuilds the held `SpriteSheets` on the table's `ProblemsVersion`, and
+  `HeldSprites` rebuilds the manifest when either table's version moves -- one cell-size change redraws every sprite on
+  the sheet, and Undo puts them back in one step.
+- **The Sheets tab** (`SheetsTab`, its table built before the Sprites table, which checks against it): the browser by
+  folder and no preview column (`RecordBrowserTab.HasPreview`); the sheet is drawn in the inspector under its fields
+  (`SheetInspectorSource`, a `ContentInspectorDecoration` with `AfterFields`), cut by the grid the fields hold now. New
+  opens the system's file picker at `Content/Spritesheets` for PNGs, several at once (`FileOpenDialog`, engine-side in
+  `Cadence/Workshop/Files` over `SDL_ShowOpenFileDialog`: SDL answers on a thread of its own, so the choice is queued
+  and the tab takes it on its next update). Each file under the folder no record holds becomes a sheet, all in one
+  undo step (`SheetsTab.PlanNewSheets`, `ContentEditingTable.CreateNew(jsons, ...)`,
+  `ContentWorkspace.RecordCreations`); one outside the folder or already a sheet is named on the status line. Delete is
+  refused while a sprite draws from the sheet (`ContentWorkspace.DeleteRefusal`, naming what does) and Disable always
+  (a sheet is deleted once unused, never replaced). Two records with one path are an error, a missing file a warning.
+- **One selected cell per sprite.** `SpriteCellSelection` (part, cell index) is kept per record by the Sprites tab and
+  set four ways: a tile in the inspector's cell picker, a click on the sheet (`SpriteSheetView.CellClicked`), the
+  arrows in Sprite Details (`Step`, wrapping across parts) or a click on a piece of its placement or link preview (their
+  `CellClicked`, from the rectangles each draw recorded), and going to a field inside a cell (`FocusField` tells the
+  source first, `IContentInspectorSource.FocusingField`, so a problem or a change picks its cell). The sheet marks it,
+  the placement preview draws it, the link preview shows its variant set with the selected slot outlined, and the
+  inspector builds its fields under the picker. Sprite Details is only the name, the cell arrows (one width) and the
+  previews: what it said about a cell or a sprite is the inspector's.
+- **The cell picker.** `IContentInspectorSource.PickerFor` names, for an object's schema, a `ContentInspectorPicker`:
+  a block drawn by the source (placed at the top or before a field), the element it picks (built under it, at its own
+  path, by the inspector's own element rows) and an `AddTo` that appends an element the source gives. `IsShownByPicker`
+  leaves out the list rows it stands for. The Sprites tab's (`SpriteInspectorSource`, over the game's source through
+  `DelegatingContentInspectorSource`) draws every part's cells as tiles under one heading per part
+  (`SpriteCellPicker`, `SpriteCellTile`: the cell contain-fitted, selected outlined, a problem in its colour, an empty
+  slot faint and disabled; a linked part's variant sets each start a row), so a wall top's cells read as its face's.
+  "+" adds a cell on its neighbour's sheet one span along, so it decodes, and picks it. A part's Linking comes before
+  its cells. A linked part's variant set chances are percent fields on the sets' headings: changing one shares the rest
+  among the others in their proportions, so they always add up to 100 (`SpriteInspectorSource.Rebalanced`), and New
+  variant set copies the last set, padding it with empty slots first, with an equal share; Delete, beside each set while
+  there are several, removes a set and its slots, sharing its chance among the rest in proportion (`WithoutSet`) -- each one step, through the
+  picker fill's `Change`. A cell's Width and Height (its span in grid cells) default to 1, written as absent;
+  a part's Expected width and height are optional (none: what most of its cells have) and override nothing, a cell
+  differing being a warning. An unset field's tooltip ends "[b]Unset:[/b] default", after an empty line when a hint is
+  above it (`FieldRow`), and a hint's "none:" sentence goes on its own line the same way (`ContentFieldLabels.HintText`).
+  A picker's fill holds its own copy of the JSON, so a click long after it was drawn still reads it.
+- **The command bar wraps.** A browser's commands flow onto as many rows as the inspector's width needs, the view
+  options right-aligned on the last row or one of their own; the details preview no longer has a Compare title button.
+- **Long names.** Folder headings in the browser are one line, cut with "...", the full heading as their tooltip; the
+  Sprites sheet pane names its sheet by file name, the full paths in the choice's tooltip.
+- **Sheets from the source tree.** The Workshop draws and registers sheets from the source tree's `Content/Spritesheets`
+  (`RepositoryPaths.SpritesheetsDirectory`, handed to the host as an absolute folder, which every `Path.Combine` under
+  it keeps), as it reads master from there: a PNG put there is drawable at once, and the file picker, Copy Location
+  and Open Location all name the file the repository holds, never the build's copy. The game still reads its output's.
+- **Sheet names.** A sheet may be named (`n`, `SpriteSheetRecord.Name`; empty is the file name, `DisplayName`): the
+  browser, the Sheet reference choices, the Sprites sheet pane and its title show it, and the search matches the name
+  and the file name. A sheet row's menu adds Copy Location and Open Location (`MenuOnlyCommandsFor`: commands offered
+  only on the menu, never as buttons).
+- **A picker per part.** Each part's cells are a picker under its own Linking -- a face's at the root, a wall top's
+  under Top -- and the picked cell's fields are built under the picker holding it. A linked part's variant sets are
+  laid out by where each slot is used (`SpriteLinkLayout.DisplayLayout`: a top as the pieces of a room, a run and a
+  pillar; a face as left end, middle, right end, standalone), the next slot to fill is "+" in its place, and a "+"
+  after a full set starts the next. A line under the heading says how a tile chooses: one at random for options, the
+  slot its neighbours call for when linked, a set at random first when there are several (with each set's chance).
+  Linking's and Top's hints (their tooltips) say what each kind of linking means.
+- **Rows follow the inspector's width.** The inspector rebuilds when its row width changes since it built, the width
+  measured as if the scrollbar were shown (`Element.ScrollbarGutterSize` added back), so the bar showing or hiding
+  never rebuilds it. A record shown before its window was laid out was otherwise built at the window's first size.
+- **Rows clear of the scrollbar.** A browser builds its rows at the list's width before it knows whether the
+  scrollbar shows; each update it gives every row the list's content width once they differ
+  (`RecordBrowserTab.FitRowsToList`), so the markers move in from under the bar in every tab.
+- **A formatted hint.** `IContentInspectorSource.HintFor` gives a field's label tooltip as formatted text, in place of
+  the plain hint its display name ends with: Linking's is a bold-led paragraph per kind (`SpriteInspectorSource.LinkingHint`),
+  while the codec keeps a one-line plain hint for anything else that reads the schema.
+- **The status line fades.** A message holds for 5 seconds, fades over 1 and clears (`WorkshopShell.FadeStatus`),
+  is one line cut with "...", and carries the whole message as its tooltip.
 
 ### Workshop content editing (2026-11-14)
 
 `PLAN-workshop-edit-items.md`, Phases 0-3. The Items tab edits, saves and disables; everything under it is built for
-any table with a codec.
+any table with a codec. Its users are the Items, Actions, Auras, Terrain, Sheets and Sprites tabs; Sheets and Sprites are the first tables
+outside the game build.
 
 - **Where it lives.** Engine (`Engine.Content`): `ContentField.Default`, `ContentTableLines` (a table file by Guid,
   every other line kept byte for byte, new lines at their Guid's place). UIEngine (`UIEngine.UI.Fields`): a row control
@@ -4367,9 +4517,8 @@ Items, Actions, Auras, Map and Sprites -- narrows its list by a filter menu besi
 - **The browser** (`RecordBrowserTab`) lists what `BuildSections(search)` returns less what the filter removes,
   dropping emptied headings, so no tab's sections builder changed; the title reads "Items (4 of 13)" while anything
   narrows it, and a list narrowed to nothing says what narrowed it with Clear filters. A selected record the list
-  doesn't hold stays selected and is pinned above the list, its last symbol a 📌 -- one rule for a filter, the
-  search, an edit, New and navigation. The Sprites tab's `ListView` keeps the hidden entry in its sheet and details and
-  reselects its row once listed instead.
+  doesn't hold stays selected and is pinned above the list, its last symbol a red 📌 (a TODO mark is a green one) -- one rule for a filter, the
+  search, an edit, New and navigation.
 - **Kept per user, per game, per tab**: `%LOCALAPPDATA%/Cadence/Workshop/<game>/browser-filters.json`, the host's
   `WorkshopHostOptions.BrowserFiltersPath` through the shell to each tab's `WorkshopTabContext.BrowserFilters`, written
   on every change; a saved id the tab no longer offers (a mod removed) is dropped and the file rewritten as the tab first
@@ -4378,9 +4527,8 @@ Items, Actions, Auras, Map and Sprites -- narrows its list by a filter menu besi
   only and Source). Value groups come from `RecordFilterGroups.OneOf` over the same rule the browser groups by
   (`ItemBrowserSections.HeadingOf`), never a copy; Source from `RecordFilterGroups.Source` with the tab's own way of
   naming a record's mod. A predicate is built once per group and must not allocate. A tab that lists its records some
-  other way hosts `ListFilterButton` and `ListFilterChips` itself, as the Sprites tab does (`SpriteEntryFilters`), and
-  listens to the chips' `Resized` only once whatever sits under them exists: checked choices lay the chips out as they
-  are added.
+  other way hosts `ListFilterButton` and `ListFilterChips` itself, and listens to the chips' `Resized` only once
+  whatever sits under them exists: checked choices lay the chips out as they are added.
 
 ### Workshop browser row symbols (2026-11-17)
 
@@ -4403,7 +4551,7 @@ instead of bracketed text, and the filter menu's Show only rows and their chips 
   record -- and a choice without one keeps "Remove filter".
 - **The row** is `Builders/Browsing/RecordRow`, out of `RecordBrowserTab`: icon, the name cut with "..." to what the
   symbols leave, the symbols, greyed with a dimmed row (their colours blended toward `DimmedRowTextColor`). The pinned
-  row's last symbol is 📌, the browser's own, not a content marker.
+  row's last symbol is a red 📌 (`BuildersPalette.PinnedMarker`), the browser's own, not a content marker; TODO's is green.
 - **UIEngine pieces**: `GlyphIcon` (a glyph and colour; `Blank` keeps a column); `DropdownOption.Icon`/`TooltipText`,
   where any row with an icon makes every row keep its place; `ListFilterChoice.Icon` and its `TooltipText`, shown on the
   menu row and the chip, each as an `IconElement` child (see "Control content").
@@ -4590,7 +4738,7 @@ A browser's list and its inspector take keys, as gestures for what a click or a 
   `IElementContent.HandleKeyPress` returns whether its content took the key.
 - **One rule for a list's moves**: `ListKeyNavigation.TryMove` (UIEngine) -- Up/Down a row, Page Up/Down a page, Home/End
   to either end, stopping at the ends; from no selection Down, Page Down and Home go to the first row, Up, Page Up and
-  End to the last. `ListView` (the Sprites tab's entries, the bottom panel) and the record browser both use it.
+  End to the last. `ListView` (the bottom panel) and the record browser both use it.
 - **The browser** (`RecordBrowserTab`): its list window is focusable and a click or right-click on a row focuses it;
   the browser window's `OnKeyPressed` takes the moves over the records the list holds (never a heading, the pinned row
   or the empty-list message; a page is the rows the list shows), Insert as New does (a tab with `NewRecordLabel`), and

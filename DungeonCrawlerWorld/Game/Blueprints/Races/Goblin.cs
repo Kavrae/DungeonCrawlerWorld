@@ -1,3 +1,4 @@
+using Game.Content;
 using Game.Tags;
 using Engine.ECS.Systems;
 using Game.Blueprints.NPCs;
@@ -26,7 +27,7 @@ public static class Goblin
 
     private static readonly string[] DisplayNames = DisplayNameCache.BuildDisplayNames(PersonalNameOptions, Name);
 
-    public static readonly AppearanceFacet Appearance = new() { DisplayNames = DisplayNames, Description = Description, Glyph = "g", GlyphColor = Color.DarkGreen, SpriteName = "Goblin" };
+    public static readonly AppearanceFacet Appearance = new() { DisplayNames = DisplayNames, Description = Description, Glyph = "g", GlyphColor = Color.DarkGreen, SpriteId = BuiltInSpriteIds.Goblin };
 
     /// <summary>A goblin's eleven body parts, Head, Torso and Internal Vital, summing to 390.</summary>
     /// <remarks>

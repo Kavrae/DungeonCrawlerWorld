@@ -17,7 +17,7 @@ namespace Game.Modules.Actions;
 public sealed record ActionDefinition(
     Guid Id,
     string Name,
-    string? SpriteName,
+    Guid? SpriteId,
     string Glyph,
     Color GlyphColor,
     GameplayTagSet Tags,
@@ -26,7 +26,7 @@ public sealed record ActionDefinition(
     string Description = "",
     string Summary = "",
     ToggleSpec? Toggle = null)
-    : ActivatableDefinition(Id, Name, SpriteName, Glyph, GlyphColor, Tags.Union(Activator.ImpliedTags).Union(EffectEntries.ImpliedTagsOf(Effects)), Effects, Description, Summary, Toggle)
+    : ActivatableDefinition(Id, Name, SpriteId, Glyph, GlyphColor, Tags.Union(Activator.ImpliedTags).Union(EffectEntries.ImpliedTagsOf(Effects)), Effects, Description, Summary, Toggle)
 {
     public override GameplayTagSet DeclaredTags { get; } = Tags;
 

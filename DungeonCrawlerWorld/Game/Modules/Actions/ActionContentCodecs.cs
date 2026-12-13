@@ -183,7 +183,7 @@ internal static class ActionContentCodecs
             return new ActionDefinition(
                 element.Guid(ContentTable.IdKey),
                 element.String(ActivatableContent.NameKey),
-                element.OptionalString(ActivatableContent.SpriteNameKey),
+                element.OptionalGuid(ActivatableContent.SpriteKey),
                 element.String(ActivatableContent.GlyphKey),
                 element.Color(ActivatableContent.GlyphColorKey),
                 element.Tags(ActivatableContent.TagsKey),
@@ -343,7 +343,7 @@ public static class ActivatableContent
 {
     public const string NameKey = "n";
 
-    public const string SpriteNameKey = "sp";
+    public const string SpriteKey = "sp";
 
     public const string GlyphKey = "g";
 
@@ -364,9 +364,9 @@ public static class ActivatableContent
     public static IReadOnlyList<ContentField> LeadingFields { get; } =
     [
         ContentField.Guid(ContentTable.IdKey, "Id", isRequired: true),
-        ContentField.Text(NameKey, "Name", isRequired: true),
-        ContentField.OptionalText(SpriteNameKey, "Sprite name"),
-        ContentGlyphs.Field(GlyphKey, "Glyph"),
+        ContentField.Text(NameKey, "Name (unique display name)", isRequired: true),
+        ContentField.Reference(SpriteKey, "Sprite", GameContent.SpritesTable),
+        ContentGlyphs.Field(GlyphKey, ContentGlyphs.DisplayName),
         ContentColors.Field(GlyphColorKey, "Glyph colour"),
         ContentField.TagSet(TagsKey, "Tags", GameTagDomains.Activation),
         ContentField.ListOf<Effect>(EffectsKey, "Effects (what using it does to its targets; what a toggle holds while on; a scroll's are its spell's)", ContentFieldKind.Object),
@@ -385,7 +385,7 @@ public static class ActivatableContent
     {
         writer.Guid(ContentTable.IdKey, value.Id);
         writer.String(NameKey, value.Name);
-        writer.OptionalString(SpriteNameKey, value.SpriteName);
+        writer.OptionalGuid(SpriteKey, value.SpriteId);
         writer.String(GlyphKey, value.Glyph);
         writer.Color(GlyphColorKey, value.GlyphColor);
         writer.Tags(TagsKey, value.DeclaredTags);

@@ -15,7 +15,7 @@ internal static class ImmunityContentCodecs
         public override ContentSchema Schema { get; } = new(nameof(ImmunityDefinition),
         [
             ContentField.Guid(ContentTable.IdKey, "Id", isRequired: true),
-            ContentField.Text("n", "Name", isRequired: true),
+            ContentField.Text("n", "Name (unique display name)", isRequired: true),
             ContentField.Markup("d", "Description") with { IsMultiline = true },
             ContentField.TagSet("dt", "Damage types", GameTagDomains.DamageType),
             ContentField.ListOf<string>("se", "Status effects", ContentFieldKind.Text),

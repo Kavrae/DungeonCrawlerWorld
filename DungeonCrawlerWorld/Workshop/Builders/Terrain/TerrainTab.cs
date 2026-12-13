@@ -67,7 +67,7 @@ public sealed class TerrainTab(ContentEditingTable<TerrainDefinition> table, Con
         RecordFilterGroups.OneOf<ContentRecordDocument<TerrainDefinition>>("effects", "Effects", EffectChoicesInOrder, static document => EffectChoiceOf(document.LastGood)),
     ];
 
-    protected override RecordRowAppearance LookOf(TerrainDefinition terrain) => new(terrain.Name, terrain.SpriteName, terrain.Glyph, terrain.GlyphColor);
+    protected override RecordRowAppearance LookOf(TerrainDefinition terrain) => new(terrain.Name, terrain.SpriteId, terrain.Glyph, terrain.GlyphColor);
 
     protected override void ShowDefinition(TerrainDetailsWindow preview, TerrainDefinition terrain, float contentWidth) =>
         preview.Configure(terrain, contentWidth);

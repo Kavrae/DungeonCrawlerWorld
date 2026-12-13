@@ -48,7 +48,7 @@ public sealed class TerrainDetailsContent(
         switch (section)
         {
             case DetailsSection.Header:
-                _sections.BuildNameRowWithButtons(host, definition.SpriteName, definition.Glyph, definition.GlyphColor, definition.Name, width, column.HeaderButtons);
+                _sections.BuildNameRowWithButtons(host, definition.SpriteId, definition.Glyph, definition.GlyphColor, definition.Name, width, column.HeaderButtons);
                 BuildSample(host, definition, width);
                 break;
             case DetailsSection.Effects:

@@ -39,7 +39,7 @@ public sealed class Folder : Element
 
         var folderOptions = options.Folder;
         _iconSize = folderOptions?.IconSize ?? DefaultIconSize;
-        _sprite = _spriteSheetService.Sprites.FirstOrNull(folderOptions?.SpriteName);
+        _sprite = _spriteSheetService.Sprites.FirstOrNull(folderOptions?.SpriteId);
         _fallbackGlyph = folderOptions?.FallbackGlyph ?? string.Empty;
         _fallbackGlyphFontMeasurer = FontService.GetTextMeasurer(FontService.GetFont((int)(_iconSize.Y * FontChrome.FolderFallbackGlyphFontFraction)));
         _backgroundColor = folderOptions?.BackgroundColor ?? WindowPalette.HeaderBackground;

@@ -7,7 +7,7 @@ namespace Game.Blueprints;
 /// A pure function of (appearance, seed), read wherever an entity is drawn or named (MapViewQuery,
 /// EntityNaming) rather than written to each entity: an entity holds a GlyphComponent,
 /// SpriteComponent or DisplayTextComponent only when that one entity differs from its blueprint -- a
-/// destroyed container, say. Names are picked by hashing the seed (and so is the sprite variant, by Presentation, from SpriteName and the same seed), never by drawing from
+/// destroyed container, say. Names are picked by hashing the seed (and so is the sprite variant, by Presentation, from SpriteId and the same seed), never by drawing from
 /// BlueprintContext.Rolls, so they don't depend on what the blueprint rolled, and an entity that has
 /// never been built looks exactly like the one it will be.
 /// </remarks>
@@ -20,7 +20,7 @@ public sealed class EntityAppearance
     private readonly IReadOnlyList<string> _displayNames;
     private readonly string _nameSuffix;
 
-    internal EntityAppearance(string? name, IReadOnlyList<string> displayNames, IReadOnlyList<string> nameSuffixes, string description, string glyph, Color glyphColor, string? spriteName, IReadOnlyList<string> missing)
+    internal EntityAppearance(string? name, IReadOnlyList<string> displayNames, IReadOnlyList<string> nameSuffixes, string description, string glyph, Color glyphColor, Guid? spriteId, IReadOnlyList<string> missing)
     {
         _name = name;
         _displayNames = displayNames;
@@ -28,7 +28,7 @@ public sealed class EntityAppearance
         Description = description;
         Glyph = glyph;
         GlyphColor = glyphColor;
-        SpriteName = spriteName;
+        SpriteId = spriteId;
         Missing = missing;
     }
 
@@ -40,7 +40,7 @@ public sealed class EntityAppearance
     public Color GlyphColor { get; }
 
     /// <summary>The sprite manifest entry the entity draws as, its variant picked from its seed by Presentation, or null for glyph only.</summary>
-    public string? SpriteName { get; }
+    public Guid? SpriteId { get; }
 
     /// <summary>Whether the blueprint declares the entity's whole name, which nothing composed onto it -- a class, a suffix -- extends.</summary>
     public bool HasExplicitName => _name is not null;

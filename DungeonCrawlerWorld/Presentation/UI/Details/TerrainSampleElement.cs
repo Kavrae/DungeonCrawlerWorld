@@ -23,19 +23,27 @@ public sealed class TerrainSampleElement(ElementServices services, SpriteSheetSe
 
     private TerrainDefinition? _terrain;
     private TerrainSpriteSet? _sprites;
+    private int _resolvedForSpritesVersion;
     private FontStashTextMeasurer _glyphMeasurer = null!;
 
     /// <summary>How many rows a structure's tops stand above the block: its face's height, none for a floor.</summary>
     public static int RaisedRowsOf(TerrainDefinition terrain, SpriteSheetService spriteSheetService) =>
-        terrain.BlocksMovement && terrain.SpriteName is { } name && spriteSheetService.Sprites.TryGetTerrainSprites(name, out var sprites) && sprites.HasTop
+        terrain.BlocksMovement && terrain.SpriteId is { } name && spriteSheetService.Sprites.TryGetTerrainSprites(name, out var sprites) && sprites.HasTop
             ? sprites.TopRaisedRows
             : 0;
 
     public void Configure(TerrainDefinition terrain, float tilePixels)
     {
         _terrain = terrain;
-        _sprites = terrain.SpriteName is { } name && spriteSheetService.Sprites.TryGetTerrainSprites(name, out var sprites) ? sprites : null;
+        ResolveSprites(terrain);
         _glyphMeasurer = FontService.GetTextMeasurer(FontService.GetFont(System.Math.Max(8, (int)(tilePixels * FontChrome.IconGlyphFontFraction))));
+    }
+
+    /// <summary>Looks terrain's sprites up in the manifest as it is now, noting its version, so a replaced manifest (an editor's held edits) is looked up again before the next draw.</summary>
+    private void ResolveSprites(TerrainDefinition terrain)
+    {
+        _sprites = terrain.SpriteId is { } name && spriteSheetService.Sprites.TryGetTerrainSprites(name, out var sprites) ? sprites : null;
+        _resolvedForSpritesVersion = spriteSheetService.SpritesVersion;
     }
 
     public override void DrawContent(GameTime gameTime)
@@ -43,6 +51,11 @@ public sealed class TerrainSampleElement(ElementServices services, SpriteSheetSe
         if (_terrain is not { } terrain)
         {
             return;
+        }
+
+        if (_resolvedForSpritesVersion != spriteSheetService.SpritesVersion)
+        {
+            ResolveSprites(terrain);
         }
 
         var raisedRows = RaisedRowsOf(terrain, spriteSheetService);

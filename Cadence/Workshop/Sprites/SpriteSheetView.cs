@@ -1,4 +1,5 @@
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
 using SpriteFormat;
 using UIEngine.Rendering;
 using UIEngine.UI;
@@ -7,69 +8,94 @@ using Workshop.Palettes;
 namespace Workshop.Sprites;
 
 /// <summary>One spritesheet, zoomed, with the selected entry's grid and cells marked on it: a wall's face and top in their own colours.</summary>
-/// <remarks>The wheel zooms (whole multiples, 1x to 16x) about the view's centre; a right-drag pans. The sheet is drawn as it is on disk -- a cell's turn, flip and tint are the previews'.</remarks>
+/// <remarks>
+/// The wheel zooms (whole multiples, 1x to 16x) about the view's centre; a right-drag pans. A left press and release on one grid
+/// cell is a click: on one of the entry's cells it selects that cell (CellClicked), anywhere else -- or anywhere with Shift held
+/// -- it asks to place from there (PlaceRequested, start equal to end). A left drag across cells asks to place exactly the cells
+/// dragged over, outlined while it lasts. The sheet is drawn as it is on disk -- a cell's turn, flip and tint are the previews'.
+/// </remarks>
 public sealed class SpriteSheetView(ElementServices services)
     : Element(services)
 {
     private const int MaximumZoom = 16;
     private const int CellOutlineThickness = 2;
+    private const int PendingOutlineThickness = 2;
 
-    private static Color BackgroundColor => SpritesTabPalette.ViewBackground;
     private static Color GridColor => SpritesTabPalette.SheetGrid;
     private static readonly Color[] PartColors = SpritesTabPalette.PartOutlines;
 
-    private readonly List<(SpriteManifestCell Cell, Color Color)> _markedCells = [];
+    private static Color SelectedColor => SpritesTabPalette.SelectedCell;
+    private const int SelectedOutlineThickness = 3;
+
+    private readonly List<(SpriteSourceRectangle Source, Color Color, SpriteCellSelection Cell)> _markedCells = [];
 
     private SpriteCellDrawer _drawer = null!;
-    private string? _sheetPath;
-    private Point _gridCellSize;
+    private SpriteSheetRecord? _sheet;
+    private SpriteCellSelection? _selected;
+    private Color _background = SpritesTabPalette.ViewBackground;
     private int _zoom = 1;
     private Vector2 _pan;
     private Vector2 _panAtDragStart;
+    private (int Column, int Row)? _pressedCell;
+    private Point _pressPosition;
+    private (int Column, int Row) _draggedToCell;
 
     /// <summary>The zoom the sheet is drawn at: screen pixels per sheet pixel.</summary>
     public int Zoom => _zoom;
+
+    /// <summary>The sheet shown; null for none.</summary>
+    public SpriteSheetRecord? Sheet => _sheet;
 
     protected override bool RequiresContentViewport => true;
 
     public void Configure(SpriteCellDrawer drawer) => _drawer = drawer;
 
-    /// <summary>Shows sheetPath with entry's cells on it marked, zoomed to fit the view's width; nothing when either is null.</summary>
-    public void Show(SpriteEntryView? entry, string? sheetPath)
+    /// <summary>Raised when a click lands on one of the entry's marked cells: the selected cell when it is one of those there, else the first listed.</summary>
+    public event Action<SpriteCellSelection>? CellClicked;
+
+    /// <summary>Raised when a press is released to place: with the grid cell pressed and the one released over (equal for a click).</summary>
+    public event Action<(int Column, int Row), (int Column, int Row)>? PlaceRequested;
+
+    /// <summary>The colour behind the sheet.</summary>
+    public void SetBackground(Color background) => _background = background;
+
+    /// <summary>Shows sheet, cut by its grid, with entry's cells on it marked and selected outlined; a different sheet than before is zoomed to fit the view's width; nothing marked when entry is null.</summary>
+    public void Show(SpriteEntryView? entry, SpriteSheetRecord? sheet, SpriteCellSelection? selected)
     {
-        _sheetPath = sheetPath;
+        var isNewSheet = sheet?.Path != _sheet?.Path;
+        _sheet = sheet;
+        _selected = selected;
         _markedCells.Clear();
-        _gridCellSize = Point.Zero;
-        _pan = Vector2.Zero;
-        if (entry is null || sheetPath is null)
+        if (isNewSheet)
+        {
+            _pan = Vector2.Zero;
+            _zoom = sheet is not null && _drawer.TextureOf(sheet.Path) is { } texture ? Math.Clamp((int)(ContentSize.X / texture.Width), 1, MaximumZoom) : 1;
+        }
+
+        if (entry is null || sheet is null)
         {
             return;
         }
 
         for (var partIndex = 0; partIndex < entry.Parts.Count; partIndex++)
         {
-            foreach (var cell in entry.Parts[partIndex].Part.Cells)
+            var cells = entry.Parts[partIndex].Part.Cells;
+            for (var cellIndex = 0; cellIndex < cells.Count; cellIndex++)
             {
-                if (cell is not null && cell.SheetPath == sheetPath)
+                if (cells[cellIndex] is { } cell && cell.SheetId == sheet.Id)
                 {
-                    _markedCells.Add((cell, PartColors[partIndex % PartColors.Length]));
-                    if (_gridCellSize == Point.Zero)
-                    {
-                        _gridCellSize = new Point(cell.CellWidth, cell.CellHeight);
-                    }
+                    _markedCells.Add((cell.SourceRectangleOn(sheet), PartColors[partIndex % PartColors.Length], new SpriteCellSelection(partIndex, cellIndex)));
                 }
             }
         }
-
-        _zoom = _drawer.TextureOf(sheetPath) is { } texture ? Math.Clamp((int)(ContentSize.X / texture.Width), 1, MaximumZoom) : 1;
     }
 
     public override void DrawContent(GameTime gameTime)
     {
         var spriteBatch = Render.Batch;
-        spriteBatch.FillRectangle(new Rectangle(0, 0, (int)ContentSize.X, (int)ContentSize.Y), BackgroundColor);
+        spriteBatch.FillRectangle(new Rectangle(0, 0, (int)ContentSize.X, (int)ContentSize.Y), _background);
 
-        if (_sheetPath is null || _drawer.TextureOf(_sheetPath) is not { } texture)
+        if (_sheet is not { } sheet || _drawer.TextureOf(sheet.Path) is not { } texture)
         {
             return;
         }
@@ -77,24 +103,149 @@ public sealed class SpriteSheetView(ElementServices services)
         var origin = new Point((int)_pan.X, (int)_pan.Y);
         spriteBatch.Draw(texture, new Rectangle(origin.X, origin.Y, texture.Width * _zoom, texture.Height * _zoom), Color.White);
 
-        if (_gridCellSize.X > 0 && _gridCellSize.Y > 0)
+        if (sheet.CellWidth > 0 && sheet.CellHeight > 0)
         {
-            for (var x = 0; x <= texture.Width; x += _gridCellSize.X)
+            var columns = sheet.ColumnsAcross(texture.Width);
+            for (var column = 0; column < columns; column++)
             {
-                spriteBatch.FillRectangle(new Rectangle(origin.X + x * _zoom, origin.Y, 1, texture.Height * _zoom), GridColor);
+                var left = sheet.LeftOf(column);
+                spriteBatch.FillRectangle(new Rectangle(origin.X + left * _zoom, origin.Y, 1, texture.Height * _zoom), GridColor);
+                if (sheet.SpacingX > 0 || column == columns - 1)
+                {
+                    spriteBatch.FillRectangle(new Rectangle(origin.X + (left + sheet.CellWidth) * _zoom, origin.Y, 1, texture.Height * _zoom), GridColor);
+                }
             }
 
-            for (var y = 0; y <= texture.Height; y += _gridCellSize.Y)
+            var rows = sheet.RowsDown(texture.Height);
+            for (var row = 0; row < rows; row++)
             {
-                spriteBatch.FillRectangle(new Rectangle(origin.X, origin.Y + y * _zoom, texture.Width * _zoom, 1), GridColor);
+                var top = sheet.TopOf(row);
+                spriteBatch.FillRectangle(new Rectangle(origin.X, origin.Y + top * _zoom, texture.Width * _zoom, 1), GridColor);
+                if (sheet.SpacingY > 0 || row == rows - 1)
+                {
+                    spriteBatch.FillRectangle(new Rectangle(origin.X, origin.Y + (top + sheet.CellHeight) * _zoom, texture.Width * _zoom, 1), GridColor);
+                }
             }
         }
 
-        foreach (var (cell, color) in _markedCells)
+        foreach (var (source, color, cell) in _markedCells)
         {
-            var source = cell.SourceRectangle;
-            SpriteCellDrawer.DrawOutline(spriteBatch, new Rectangle(origin.X + source.X * _zoom, origin.Y + source.Y * _zoom, source.Width * _zoom, source.Height * _zoom), color, CellOutlineThickness);
+            if (cell != _selected)
+            {
+                SpriteCellDrawer.DrawOutline(spriteBatch, ToView(origin, source), color, CellOutlineThickness);
+            }
         }
+
+        foreach (var (source, _, cell) in _markedCells)
+        {
+            if (cell == _selected)
+            {
+                SpriteCellDrawer.DrawOutline(spriteBatch, ToView(origin, source), SelectedColor, SelectedOutlineThickness);
+            }
+        }
+
+        if (_pressedCell is { } pressed && _draggedToCell != pressed)
+        {
+            var left = Math.Min(pressed.Column, _draggedToCell.Column);
+            var top = Math.Min(pressed.Row, _draggedToCell.Row);
+            var columns = Math.Abs(pressed.Column - _draggedToCell.Column) + 1;
+            var rows = Math.Abs(pressed.Row - _draggedToCell.Row) + 1;
+            var pending = new SpriteSourceRectangle(sheet.LeftOf(left), sheet.TopOf(top), sheet.WidthOf(columns), sheet.HeightOf(rows));
+            SpriteCellDrawer.DrawOutline(spriteBatch, ToView(origin, pending), SpritesTabPalette.PendingPlacement, PendingOutlineThickness);
+        }
+    }
+
+    private Rectangle ToView(Point origin, SpriteSourceRectangle source) =>
+        new(origin.X + source.X * _zoom, origin.Y + source.Y * _zoom, source.Width * _zoom, source.Height * _zoom);
+
+    /// <summary>The sheet pixel under a screen position; null when no sheet is shown.</summary>
+    private Point? SheetPixelAt(Point screenPosition)
+    {
+        if (_sheet is null)
+        {
+            return null;
+        }
+
+        var local = ToContentLocal(new Vector2(screenPosition.X, screenPosition.Y)) - _pan;
+        return new Point((int)Math.Floor(local.X / _zoom), (int)Math.Floor(local.Y / _zoom));
+    }
+
+    /// <summary>The grid cell under a screen position, held on the sheet when clamped; null off the sheet when not, or with no sheet.</summary>
+    private (int Column, int Row)? GridCellAt(Point screenPosition, bool clamped)
+    {
+        if (SheetPixelAt(screenPosition) is not { } pixel || _sheet is not { CellWidth: > 0, CellHeight: > 0 } sheet || _drawer.TextureOf(sheet.Path) is not { } texture)
+        {
+            return null;
+        }
+
+        var lastColumn = sheet.ColumnsAcross(texture.Width) - 1;
+        var lastRow = sheet.RowsDown(texture.Height) - 1;
+        var column = sheet.ColumnAt(pixel.X);
+        var row = sheet.RowAt(pixel.Y);
+        if (clamped)
+        {
+            return (Math.Clamp(column, 0, Math.Max(0, lastColumn)), Math.Clamp(row, 0, Math.Max(0, lastRow)));
+        }
+
+        return column < 0 || row < 0 || column > lastColumn || row > lastRow ? null : (column, row);
+    }
+
+    protected override bool IsPointerDragHandleAt(Point position) => GridCellAt(position, clamped: false) is not null;
+
+    protected override MouseCursor PointerDragCursor => MouseCursor.Crosshair;
+
+    protected override void OnPointerDragStartedAction(Point pressPosition)
+    {
+        _pressPosition = pressPosition;
+        _pressedCell = GridCellAt(pressPosition, clamped: false);
+        _draggedToCell = _pressedCell ?? default;
+    }
+
+    protected override void OnPointerDragAction(Vector2 totalMouseDelta)
+    {
+        if (_pressedCell is not null && GridCellAt(new Point(_pressPosition.X + (int)totalMouseDelta.X, _pressPosition.Y + (int)totalMouseDelta.Y), clamped: true) is { } cell)
+        {
+            _draggedToCell = cell;
+        }
+    }
+
+    protected override void OnPointerDragEndedAction()
+    {
+        if (_pressedCell is not { } pressed)
+        {
+            return;
+        }
+
+        _pressedCell = null;
+        var released = _draggedToCell;
+        var placesAnyway = Keyboard.GetState().IsKeyDown(Keys.LeftShift) || Keyboard.GetState().IsKeyDown(Keys.RightShift);
+        if (pressed == released && !placesAnyway && MarkedCellAt(_pressPosition) is { } clicked)
+        {
+            CellClicked?.Invoke(clicked);
+            return;
+        }
+
+        PlaceRequested?.Invoke(pressed, released);
+    }
+
+    /// <summary>The entry's cell under a screen position: the selected one when it is among those there, else the first listed.</summary>
+    private SpriteCellSelection? MarkedCellAt(Point screenPosition)
+    {
+        if (SheetPixelAt(screenPosition) is not { } sheetPixel)
+        {
+            return null;
+        }
+
+        SpriteCellSelection? hit = null;
+        foreach (var (source, _, cell) in _markedCells)
+        {
+            if (sheetPixel.X >= source.X && sheetPixel.X < source.X + source.Width && sheetPixel.Y >= source.Y && sheetPixel.Y < source.Y + source.Height && (hit is null || cell == _selected))
+            {
+                hit = cell;
+            }
+        }
+
+        return hit;
     }
 
     protected override bool OnMouseWheelAction(int notches)

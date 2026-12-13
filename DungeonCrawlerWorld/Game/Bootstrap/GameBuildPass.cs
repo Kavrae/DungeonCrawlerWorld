@@ -162,6 +162,7 @@ public static class GameBuildPass
         ScrollContentValidation.EnsureValid(context);
         Dodges.EnsureValid(context);
         TerrainReferenceValidation.EnsureRegistered(context);
+        SpriteReferenceValidation.EnsureHeld(context);
         TerrainContentValidation.EnsureValid(context);
         ImmunityContentValidation.EnsureValid(context);
         StatusEffectContentValidation.EnsureValid(context);

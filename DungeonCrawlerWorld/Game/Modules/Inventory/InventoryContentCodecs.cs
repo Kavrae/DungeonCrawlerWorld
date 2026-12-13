@@ -55,7 +55,7 @@ internal static class InventoryContentCodecs
             return new ItemDefinition(
                 element.Guid(ContentTable.IdKey),
                 element.String(ActivatableContent.NameKey),
-                element.OptionalString(ActivatableContent.SpriteNameKey),
+                element.OptionalGuid(ActivatableContent.SpriteKey),
                 element.String(ActivatableContent.GlyphKey),
                 element.Color(ActivatableContent.GlyphColorKey),
                 element.Tags(ActivatableContent.TagsKey),

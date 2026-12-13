@@ -625,7 +625,7 @@ public class Element(ElementServices services)
     public Rectangle HorizontalScrollbarThumbRectangle => _scrollbars.HorizontalThumbRectangle;
 
     /// <summary>Space the shown scrollbars take out of the content area: X for a vertical bar, Y for a horizontal one.</summary>
-    protected Vector2 ScrollbarGutterSize => new(
+    public Vector2 ScrollbarGutterSize => new(
         _scrollbars.ShowVertical ? WindowChrome.ScrollbarThickness : 0f,
         _scrollbars.ShowHorizontal ? WindowChrome.ScrollbarThickness : 0f);
 
@@ -1272,6 +1272,11 @@ public class Element(ElementServices services)
 
     /// <summary>The cursor over and while dragging what IsPointerDragHandleAt reports.</summary>
     protected internal virtual MouseCursor PointerDragCursor => MouseCursor.Arrow;
+
+    /// <summary>Called once at the press that starts a pointer drag, with where it was pressed (screen coordinates).</summary>
+    internal void StartPointerDrag(Point pressPosition) => OnPointerDragStartedAction(pressPosition);
+
+    protected virtual void OnPointerDragStartedAction(Point pressPosition) { }
 
     /// <summary>Called every frame of a pointer drag with the mouse's total movement since the press.</summary>
     internal void DragPointer(Vector2 totalMouseDelta) => OnPointerDragAction(totalMouseDelta);

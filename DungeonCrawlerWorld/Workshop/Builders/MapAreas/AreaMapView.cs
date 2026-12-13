@@ -49,6 +49,9 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
     private IMapPreviewScene? _scene;
     private MapCamera? _camera;
     private MapRenderer? _renderer;
+
+    /// <summary>The sprite manifest version the renderer was made under: a renderer keeps what the manifest resolved, so one made under another is made again (SpriteSheetService.ReplaceSprites).</summary>
+    private int _rendererSpritesVersion;
     private Point? _hoveredPosition;
 
     /// <summary>The MapLayer shown.</summary>
@@ -84,6 +87,7 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
         _camera = new MapCamera(views.MapView);
         _camera.Initialize(ContentSize);
         _renderer = new MapRenderer(views.MapView, views.AuraView, _camera, Render, FontService, spriteSheetService);
+        _rendererSpritesVersion = spriteSheetService.SpritesVersion;
 
         if (scene.Area is { } instance)
         {
@@ -157,6 +161,14 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
     public override void Update(GameTime gameTime)
     {
         base.Update(gameTime);
+        if (_renderer is { } renderer && _scene is { } scene && _camera is { } camera && _rendererSpritesVersion != spriteSheetService.SpritesVersion)
+        {
+            renderer.Dispose();
+            var views = scene.Session.Views;
+            _renderer = new MapRenderer(views.MapView, views.AuraView, camera, Render, FontService, spriteSheetService);
+            _rendererSpritesVersion = spriteSheetService.SpritesVersion;
+        }
+
         _renderer?.Update((int)Layer);
     }
 

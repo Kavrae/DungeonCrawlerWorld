@@ -330,16 +330,16 @@ public sealed class ItemsEditingTests
     public void TwoItemsSharingASprite_AreBothWarned_AtTheSprite_AndAChangeClearsBoth()
     {
         var (_, items) = Open();
-        var health = Named(items, "Health Potion");
-        var mana = Named(items, "Regular Mana Potion");
-        Assert.AreEqual(health.LastGood.SpriteName, mana.LastGood.SpriteName);
+        var health = Named(items, "Cure Poison Potion");
+        var mana = Named(items, "Hotkey Expansion Potion");
+        Assert.AreEqual(health.LastGood.SpriteId, mana.LastGood.SpriteId);
 
         Assert.IsTrue(health.AppearanceProblems.Any(problem => problem.Path.Text == "sp" && problem.IsWarning));
         Assert.IsTrue(mana.AppearanceProblems.Any(problem => problem.Path.Text == "sp" && problem.IsWarning));
         Assert.IsFalse(health.HasErrors);
 
-        var sharers = items.Documents.Where(document => document != mana && document.LastGood.SpriteName == mana.LastGood.SpriteName).ToList();
-        items.Apply(mana, new ContentInspectorEdit("Change Sprite name", record => record.SetField(ContentPath.Root, SchemaOf(typeof(ItemDefinition)), "sp", JsonValue.Create("NoOtherItemUsesThis")), "sp", ChangesShape: false));
+        var sharers = items.Documents.Where(document => document != mana && document.LastGood.SpriteId == mana.LastGood.SpriteId).ToList();
+        items.Apply(mana, new ContentInspectorEdit("Change Sprite", record => record.SetField(ContentPath.Root, SchemaOf(typeof(ItemDefinition)), "sp", JsonValue.Create(Engine.Content.ContentGuid.Format(Game.Content.BuiltInSpriteIds.Goblin))), "sp", ChangesShape: false));
 
         Assert.IsFalse(mana.AppearanceProblems.Any(problem => problem.Path.Text == "sp"));
         if (sharers.Count == 1)
@@ -354,7 +354,7 @@ public sealed class ItemsEditingTests
         var (editing, items) = Open();
         var wand = items.Documents.First(document => document.LastGood.Activator is Game.Modules.Actions.Activators.WandActivator);
         var itemSchema = SchemaOf(typeof(ItemDefinition));
-        var source = new GameInspectorSource(editing.Workspace, new UIEngine.UI.ElementPoolService(), null!);
+        var source = new GameInspectorSource(editing.Workspace, new UIEngine.UI.ElementPoolService());
         Assert.IsTrue(itemSchema.TryGetField("ac", out var activatorField));
         Assert.IsTrue(editing.Workspace.Types.TryGetMember(typeof(Game.Modules.Actions.IActionActivator), "Wand", out var wandCodec));
         Assert.IsTrue(editing.Workspace.Types.TryGetMember(typeof(Game.Modules.Actions.IActionActivator), "Potion", out var potionCodec));
@@ -375,7 +375,7 @@ public sealed class ItemsEditingTests
         Assert.IsTrue(SchemaOf(typeof(Game.Effects.Entries.DamagePortion)).TryGetField("ty", out var portionType));
         Assert.IsTrue(types.TryGetMember(typeof(Game.Effects.IEffectEntry), nameof(Game.Effects.Entries.ImmunityGrant), out var immunityGrant));
         Assert.IsTrue(immunityGrant.Schema.TryGetField("im", out var immunity));
-        var source = new GameInspectorSource(new ContentWorkspace(Session.Value), new UIEngine.UI.ElementPoolService(), null!);
+        var source = new GameInspectorSource(new ContentWorkspace(Session.Value), new UIEngine.UI.ElementPoolService());
 
         var typeNames = ContentSchemas.TagNames(types, portionType.TagDomain);
         CollectionAssert.IsSubsetOf(Game.Tags.GameTags.DamageTypes.Select(static type => type.Name).ToArray(), typeNames.ToArray());
@@ -384,10 +384,26 @@ public sealed class ItemsEditingTests
     }
 
     [TestMethod]
+    public void AnItemsSprite_IsAReference_OfferingTheSpritesTablesSpritesByName_AndExistsOnlyWhenTheTableHoldsIt()
+    {
+        Assert.IsTrue(SchemaOf(typeof(ItemDefinition)).TryGetField("sp", out var sprite));
+        var workspace = new ContentWorkspace(Session.Value);
+        _ = new ContentEditingTable<SpriteFormat.SpriteManifestEntry>(workspace, Game.Content.GameContent.SpritesTable, Builders.Sprites.SpritesTab.TabTitle,
+            [new SpriteFormat.SpriteManifestEntry("Goblin", [TestSpriteSheets.Cell("sheet.png", 0, 0)]) { Id = Game.Content.BuiltInSpriteIds.Goblin }],
+            static entry => entry.Name, static _ => null, static _ => [], newRecords: Builders.Sprites.SpritesTab.NewRecords, offersCascade: false);
+        var source = new GameInspectorSource(workspace, new UIEngine.UI.ElementPoolService());
+
+        Assert.AreEqual(Game.Content.GameContent.SpritesTable, sprite.ReferencedTable);
+        CollectionAssert.AreEqual(new[] { new ContentReferenceChoice(Game.Content.BuiltInSpriteIds.Goblin, "Goblin") }, source.ReferenceChoices(sprite.ReferencedTable!).ToArray());
+        Assert.IsTrue(workspace.Exists(Game.Content.GameContent.SpritesTable, Game.Content.BuiltInSpriteIds.Goblin));
+        Assert.IsFalse(workspace.Exists(Game.Content.GameContent.SpritesTable, Guid.NewGuid()));
+    }
+
+    [TestMethod]
     public void ChangingAnItemsActivator_AsksFirst_WhileOtherTypeChangesDoNot()
     {
         var itemSchema = SchemaOf(typeof(ItemDefinition));
-        var source = new GameInspectorSource(new ContentWorkspace(Session.Value), new UIEngine.UI.ElementPoolService(), null!);
+        var source = new GameInspectorSource(new ContentWorkspace(Session.Value), new UIEngine.UI.ElementPoolService());
         Assert.IsTrue(itemSchema.TryGetField("ac", out var activator));
         Assert.IsTrue(itemSchema.TryGetField("ct", out var contents));
 

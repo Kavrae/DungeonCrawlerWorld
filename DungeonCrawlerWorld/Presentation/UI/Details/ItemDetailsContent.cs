@@ -1,3 +1,4 @@
+using Presentation.Rendering;
 using Engine.Utilities;
 using Game.Modules.Actions;
 using Game.Modules.Inventory;
@@ -84,7 +85,7 @@ public sealed class ItemDetailsContent(
         switch (section)
         {
             case DetailsSection.Header:
-                _sections.BuildNameRowWithButtons(host, definition.SpriteName, definition.Glyph, definition.GlyphColor, definition.Name, width, column.HeaderButtons);
+                _sections.BuildNameRowWithButtons(host, definition.SpriteId, definition.Glyph, definition.GlyphColor, definition.Name, width, column.HeaderButtons);
                 break;
             case DetailsSection.Status:
                 _sections.BuildStatusSection(host, width, ToggleText.IsLit(definition), _displayedBlocker, _displayedCooldownSeconds);
@@ -114,7 +115,7 @@ public sealed class ItemDetailsContent(
                 break;
             case DetailsSection.Gold:
                 _sections.BuildDivider(host, width);
-                _sections.BuildIconTextRow(host, "Currency-Gold", "G", Color.Gold, CurrencyLines(column.Mode), width);
+                _sections.BuildIconTextRow(host, PresentationSpriteIds.Gold, "G", Color.Gold, CurrencyLines(column.Mode), width);
                 break;
             case DetailsSection.Shop when _displayedShopPricingRows is { Count: > 0 } shopPricingRows:
                 BuildShopPricingSection(host, shopPricingRows, width);

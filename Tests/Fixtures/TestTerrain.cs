@@ -28,14 +28,14 @@ internal static class TestTerrain
         string description = "",
         string glyph = ".",
         Color glyphColor = default,
-        string? SpriteName = null,
+        Guid? SpriteId = null,
         TestTerrainContact? Contact = null,
         AuraSourceGrant? Aura = null,
         bool BlocksMovement = false,
         string? LinkGroup = null) =>
         new(IdOf(key), name, description, glyph, glyphColor)
         {
-            SpriteName = SpriteName,
+            SpriteId = SpriteId,
             LinkGroup = LinkGroup,
             BlocksMovement = BlocksMovement,
             Effects = [.. Contact?.Effects ?? [], .. Aura is null ? [] : new[] { new Effect([Aura]) }],

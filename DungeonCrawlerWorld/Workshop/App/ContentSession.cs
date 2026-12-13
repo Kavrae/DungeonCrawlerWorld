@@ -79,7 +79,21 @@ public static class ContentSession
             problems.Add(TabTitleOf(failure.File) is { } tabTitle ? problem with { TabTitle = tabTitle, RecordId = failure.RecordId } : problem);
         }
 
+        foreach (var failure in ModSpriteFailures(gameSession.Content.Layers))
+        {
+            problems.Add(new WorkshopProblem(WorkshopProblemSeverity.Error, failure.Reason, failure.Location));
+        }
+
         return problems;
+    }
+
+    /// <summary>Each line of a mod's Sheets or Sprites table that fails to decode: no game module reads those tables, and the Workshop opens a mod's records only as they decode, so this is where one that doesn't is named. Master's are opened in their tabs, undecoded.</summary>
+    private static IEnumerable<ContentFailure> ModSpriteFailures(ContentLayers layers)
+    {
+        var failures = new List<ContentFailure>();
+        layers.ReadTable<SpriteFormat.SpriteSheetRecord>(SpriteFormat.SpriteSheets.FileName, SpriteFormat.SpriteSheets.TableName, SpriteFormat.SpriteManifest.Types, NoContentReferences.Instance, failures);
+        layers.ReadTable<SpriteFormat.SpriteManifestEntry>(SpriteFormat.SpriteManifest.FileName, SpriteFormat.SpriteManifest.TableName, SpriteFormat.SpriteManifest.Types, NoContentReferences.Instance, failures);
+        return failures.Where(failure => failure.Layer is { } layerName && layers.TryGetLayer(layerName, out var layer) && layer.Kind == ContentLayerKind.Mod);
     }
 
     /// <summary>Every file under masterDirectory, by its path inside it ("Items.jsonl", "Areas/start.json"): master as it is on disk now.</summary>

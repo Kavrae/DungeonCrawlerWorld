@@ -282,6 +282,38 @@ public sealed class ContentWriter
         _json.WriteEndArray();
     }
 
+    /// <summary>Each element through T's codec, an empty one written as null in its place; omitted when the list is empty. The field must be declared ListOfOptional.</summary>
+    public void ListWithEmpties<T>(string key, IReadOnlyList<T?> values)
+        where T : class
+    {
+        CheckNoDefault(key);
+        if (!FieldOf(key).ElementsMayBeEmpty)
+        {
+            throw new InvalidOperationException($"The {CurrentSchema.TypeName} codec writes empty elements in '{key}', which its schema doesn't declare ListOfOptional.");
+        }
+
+        if (values.Count == 0)
+        {
+            return;
+        }
+
+        var codec = _types.GetValueCodec(typeof(T));
+        _json.WriteStartArray(key);
+        foreach (var value in values)
+        {
+            if (value is null)
+            {
+                _json.WriteNullValue();
+            }
+            else
+            {
+                WriteObject(codec, value, discriminator: null, envelope: null);
+            }
+        }
+
+        _json.WriteEndArray();
+    }
+
     /// <summary>A list of Guids, each base64url; omitted when empty.</summary>
     public void GuidList(string key, IReadOnlyList<Guid> values)
     {
@@ -295,6 +327,24 @@ public sealed class ContentWriter
         foreach (var value in values)
         {
             _json.WriteStringValue(ContentGuid.Format(value));
+        }
+
+        _json.WriteEndArray();
+    }
+
+    /// <summary>A list of whole numbers, in order; omitted when null. An empty list is written, since it is a value of its own.</summary>
+    public void OptionalIntegerList(string key, IReadOnlyList<int>? values)
+    {
+        CheckNoDefault(key);
+        if (values is null)
+        {
+            return;
+        }
+
+        _json.WriteStartArray(key);
+        foreach (var value in values)
+        {
+            _json.WriteNumberValue(value);
         }
 
         _json.WriteEndArray();

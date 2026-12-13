@@ -11,7 +11,7 @@ internal sealed class AppearanceBuilder
     private string? _description;
     private string? _glyph;
     private Color? _glyphColor;
-    private string? _spriteName;
+    private Guid? _spriteId;
 
     public void Apply(AppearanceFacet facet)
     {
@@ -20,7 +20,7 @@ internal sealed class AppearanceBuilder
         _description = facet.Description ?? _description;
         _glyph = facet.Glyph ?? _glyph;
         _glyphColor = facet.GlyphColor ?? _glyphColor;
-        _spriteName = facet.SpriteName ?? _spriteName;
+        _spriteId = facet.SpriteId ?? _spriteId;
 
         if (facet.NameSuffix is { } suffix)
         {
@@ -48,7 +48,7 @@ internal sealed class AppearanceBuilder
             missing.Add("a glyph and its color");
         }
 
-        if (_spriteName is null)
+        if (_spriteId is null)
         {
             missing.Add("a sprite (or AppearanceFacet.NoSprite)");
         }
@@ -60,7 +60,7 @@ internal sealed class AppearanceBuilder
             _description ?? string.Empty,
             _glyph ?? string.Empty,
             _glyphColor ?? Color.White,
-            string.IsNullOrEmpty(_spriteName) ? null : _spriteName,
+            _spriteId == AppearanceFacet.NoSprite ? null : _spriteId,
             missing);
     }
 }

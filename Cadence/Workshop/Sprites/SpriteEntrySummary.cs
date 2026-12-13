@@ -51,7 +51,7 @@ public static class SpriteEntrySummary
             ? $"{cellCount} of {part.VariantSets.Count * layout.SlotCount} slots in {part.VariantSets.Count} variant set(s)"
             : $"{cellCount} option(s)";
         var raised = part.RaisedRows > 0 ? $", {part.RaisedRows} row(s) up" : string.Empty;
-        return $"{part.Label}: {cells}, span {columns}x{rows}{raised}";
+        return $"{part.Label}: {cells}, {columns}x{rows} grid cells each{raised}";
     }
 
     private static string PlacementLine(SpriteManifestPart part)

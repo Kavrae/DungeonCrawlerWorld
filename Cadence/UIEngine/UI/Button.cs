@@ -28,7 +28,7 @@ public sealed class Button(ElementServices services)
     private Label? _textLabel;
 
     /// <summary>The picture SetIcon added, with what it shows, so a font change can redraw its glyph; null until then.</summary>
-    private (IconElement Icon, string? SpriteName, string Glyph)? _icon;
+    private (IconElement Icon, Guid? SpriteId, string Glyph)? _icon;
 
     private BorderStyle _restingBorderStyle;
 
@@ -42,7 +42,7 @@ public sealed class Button(ElementServices services)
             _textLabel?.SetFont(value);
             if (_icon is { } icon)
             {
-                icon.Icon.Configure(icon.SpriteName, icon.Glyph, TextColor, value);
+                icon.Icon.Configure(icon.SpriteId, icon.Glyph, TextColor, value);
             }
         }
     } = services.FontService.GetFont(FontChrome.DefaultFontSize);
@@ -57,7 +57,7 @@ public sealed class Button(ElementServices services)
             _textLabel?.TextColor = value;
             if (_icon is { } icon)
             {
-                icon.Icon.Configure(icon.SpriteName, icon.Glyph, value, ContentFont);
+                icon.Icon.Configure(icon.SpriteId, icon.Glyph, value, ContentFont);
             }
         }
     }
@@ -130,13 +130,13 @@ public sealed class Button(ElementServices services)
         return label;
     }
 
-    /// <summary>Shows spriteName's sprite filling the button, or glyph centred on its ink in ContentFont and TextColor when the manifest has no such sprite; greyed while disabled; a later call changes what it shows.</summary>
-    public IconElement SetIcon(string? spriteName, string glyph)
+    /// <summary>Shows spriteId's sprite filling the button, or glyph centred on its ink in ContentFont and TextColor when the manifest has no such sprite; greyed while disabled; a later call changes what it shows.</summary>
+    public IconElement SetIcon(Guid? spriteId, string glyph)
     {
         if (_icon is { } existing)
         {
-            existing.Icon.Configure(spriteName, glyph, TextColor, ContentFont);
-            _icon = (existing.Icon, spriteName, glyph);
+            existing.Icon.Configure(spriteId, glyph, TextColor, ContentFont);
+            _icon = (existing.Icon, spriteId, glyph);
             return existing.Icon;
         }
 
@@ -144,8 +144,8 @@ public sealed class Button(ElementServices services)
         {
             Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, DisplayMode = ElementDisplayMode.Fill, IsTransparent = true },
         });
-        icon.Configure(spriteName, glyph, TextColor, ContentFont);
-        _icon = (icon, spriteName, glyph);
+        icon.Configure(spriteId, glyph, TextColor, ContentFont);
+        _icon = (icon, spriteId, glyph);
         AddChild(icon);
         return icon;
     }

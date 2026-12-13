@@ -26,7 +26,7 @@ public static class Human
     public const string Name = "Human";
     private const string Description = "Adaptable and unremarkable in any single way -- which is exactly what makes them so widespread.";
 
-    public static readonly AppearanceFacet Appearance = new() { Description = Description, Glyph = "h", GlyphColor = Color.Pink, SpriteName = AppearanceFacet.NoSprite };
+    public static readonly AppearanceFacet Appearance = new() { Description = Description, Glyph = "h", GlyphColor = Color.Pink, SpriteId = AppearanceFacet.NoSprite };
 
     /// <summary>What every Human can do -- held on its race definition, not on each creature (see ActionGrant). No overrides: QuickAttack and PowerAttack roll their catalog DirectDamage range rather than a fixed number.</summary>
     public static readonly ActionGrant[] ActionGrants =

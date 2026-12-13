@@ -1,3 +1,4 @@
+using Game.Content;
 using Game.Modules.Containers.Components;
 using Game.Modules.Currency.Components;
 using Game.Modules.Health;
@@ -58,7 +59,7 @@ public static class TreasureChest
         Build = Build,
         UsesItems = LootTable,
         Immunities = [BuiltInImmunityIds.Toxic, BuiltInImmunityIds.Electrical],
-        Appearance = new() { Name = Name, Description = Description, Glyph = "T", GlyphColor = Color.Gold, SpriteName = "Inventory" }
+        Appearance = new() { Name = Name, Description = Description, Glyph = "T", GlyphColor = Color.Gold, SpriteId = BuiltInSpriteIds.Chest }
     };
 
     private static void Build(BlueprintContext context)

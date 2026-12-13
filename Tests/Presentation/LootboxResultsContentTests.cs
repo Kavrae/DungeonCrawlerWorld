@@ -27,8 +27,8 @@ public sealed class LootboxResultsContentTests
 
     private static readonly KeyboardState NoKeys = new();
 
-    private static readonly ItemDefinition Potion = new(Guid.NewGuid(), "Potion", SpriteName: null, Glyph: "p", Color.White, Tags: [GameTags.ItemConsumablePotion], Effects: [], Summary: "Drink it.");
-    private static readonly ItemDefinition Scroll = new(Guid.NewGuid(), "Scroll", SpriteName: null, Glyph: "s", Color.White, Tags: [GameTags.ItemConsumableScroll], Effects: []);
+    private static readonly ItemDefinition Potion = new(Guid.NewGuid(), "Potion", SpriteId: null, Glyph: "p", Color.White, Tags: [GameTags.ItemConsumablePotion], Effects: [], Summary: "Drink it.");
+    private static readonly ItemDefinition Scroll = new(Guid.NewGuid(), "Scroll", SpriteId: null, Glyph: "s", Color.White, Tags: [GameTags.ItemConsumableScroll], Effects: []);
 
     private static MouseState MouseAt(Point point, ButtonState leftButton) =>
         new(point.X, point.Y, 0, leftButton, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);

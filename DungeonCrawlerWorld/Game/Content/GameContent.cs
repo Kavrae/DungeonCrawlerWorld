@@ -37,6 +37,12 @@ public sealed class GameContent
     public const string ImmunitiesTable = "Immunities";
     public const string TerrainTable = "Terrain";
 
+    /// <summary>The sprites, presentation content: a game build reads only its index, to check the sprites content names (SpriteReferenceValidation); its records are decoded by SpriteFormat.</summary>
+    public const string SpritesTable = "Sprites";
+
+    /// <summary>The spritesheets sprites cut their cells from, each with its grid: presentation content the game never reads, decoded by SpriteFormat.</summary>
+    public const string SheetsTable = "Sheets";
+
     public const string AreasTable = "Areas";
     public const string AreaPalettesTable = "AreaPalettes";
     public const string AreaPlacementsTable = "AreaPlacements";
@@ -47,6 +53,8 @@ public sealed class GameContent
     public const string AurasFileName = "Auras.jsonl";
     public const string ImmunitiesFileName = "Immunities.jsonl";
     public const string TerrainFileName = "Terrain.jsonl";
+    public const string SpritesFileName = "Sprites.jsonl";
+    public const string SheetsFileName = "Sheets.jsonl";
     public const string AreaPalettesFileName = "AreaPalettes.jsonl";
     public const string AreaPlacementsFileName = "AreaPlacements.jsonl";
     public const string RedirectsFileName = "Redirects.jsonl";
@@ -61,7 +69,7 @@ public sealed class GameContent
     public const string MasterLayerName = "Master";
 
     private const string NameKey = "n";
-    private const string SpriteNameKey = "sp";
+    private const string SpriteKey = "sp";
     private const string TagsKey = "t";
     private const string CanTradeKey = "tr";
     private const string ContentsKey = "ct";
@@ -241,6 +249,36 @@ public sealed class GameContent
     /// <summary>Whether a layer holds aura id (or what its redirects lead to) enabled, without decoding it.</summary>
     public bool HasAura(Guid id) => IndexesNow.Auras.TryResolve(id, out _);
 
+    /// <summary>Whether a layer's Sprites table holds id, directly or through a disabled sprite's replacement; read from the index alone, never decoding a sprite.</summary>
+    public bool HasSprite(Guid id) => IndexesNow.Sprites.TryResolve(id, out _);
+
+    /// <summary>A failure for every action, item and terrain whose sprite no layer's Sprites table holds, at its file, line and the sprite's column, naming its layer.</summary>
+    /// <remarks>Actions and items are read from their index, so none is decoded for it; terrain is read whole, as it always is, by a build that declares its codec.</remarks>
+    public IReadOnlyList<ContentFailure> SpriteReferenceFailures()
+    {
+        var failures = new List<ContentFailure>();
+        foreach (var entry in IndexesNow.Actions.Entries.Concat(IndexesNow.Items.Entries))
+        {
+            if (entry.Summary.SpriteId is { } spriteId && !HasSprite(spriteId))
+            {
+                var bytes = entry.Layer.ReadBytes(entry.File, entry.Offset, entry.Length);
+                failures.Add(SpriteReferenceFailure(entry.Layer, entry.File, entry.Line, ColumnOfSprite(bytes, entry.File), entry.Id, entry.Summary.Name, spriteId));
+            }
+        }
+
+        foreach (var terrain in _types.TryGetValueCodec(typeof(TerrainDefinition), out _) ? Terrain : [])
+        {
+            if (terrain.Value.SpriteId is { } spriteId && !HasSprite(spriteId))
+            {
+                var location = terrain.Location;
+                var column = location.Layer.TryReadBytes(location.File, out var fileBytes) && LineBytes(fileBytes, location.Line) is { } lineBytes ? ColumnOfSprite(lineBytes, location.File) : 0;
+                failures.Add(SpriteReferenceFailure(location.Layer, location.File, location.Line, column, terrain.Value.Id, terrain.Value.Name, spriteId));
+            }
+        }
+
+        return failures;
+    }
+
     /// <summary>Whether table tableName's record id (or what its redirects lead to) has been decoded -- by a TryLoad or a Prefetch -- or failed to be; false for a Guid no layer holds.</summary>
     public bool IsDecoded(string tableName, Guid id) =>
         IndexOf(tableName) is { } index && index(IndexesNow).TryResolve(id, out var entry) && LoadedTableOf(tableName).IsDecoded(entry.Id);
@@ -324,6 +362,8 @@ public sealed class GameContent
         AurasTable => AurasFileName,
         ImmunitiesTable => ImmunitiesFileName,
         TerrainTable => TerrainFileName,
+        SpritesTable => SpritesFileName,
+        SheetsTable => SheetsFileName,
         AreaPalettesTable => AreaPalettesFileName,
         AreaPlacementsTable => AreaPlacementsFileName,
         RedirectsTable => RedirectsFileName,
@@ -338,6 +378,8 @@ public sealed class GameContent
         AurasTable => file == AurasFileName,
         ImmunitiesTable => file == ImmunitiesFileName,
         TerrainTable => file == TerrainFileName,
+        SpritesTable => file == SpritesFileName,
+        SheetsTable => file == SheetsFileName,
         AreaPalettesTable => file == AreaPalettesFileName,
         AreaPlacementsTable => file == AreaPlacementsFileName,
         RedirectsTable => file == RedirectsFileName,
@@ -349,6 +391,17 @@ public sealed class GameContent
     public void ThrowIfFailed()
     {
         var stopping = Failures.Where(StopsTheGame).ToList();
+        if (stopping.Count > 0)
+        {
+            throw new InvalidOperationException($"The content has records that can't be loaded:{Environment.NewLine}{string.Join(Environment.NewLine, stopping)}");
+        }
+    }
+
+    /// <summary>Throws when any of failures, found by a check over the content, is in a layer a game can't start without: master or a mod.</summary>
+    /// <remarks>A save's is left to the check that loads its records (ContentChecks), which leaves the record out.</remarks>
+    public void ThrowIfFailed(IReadOnlyList<ContentFailure> failures)
+    {
+        var stopping = failures.Where(StopsTheGame).ToList();
         if (stopping.Count > 0)
         {
             throw new InvalidOperationException($"The content has records that can't be loaded:{Environment.NewLine}{string.Join(Environment.NewLine, stopping)}");
@@ -384,9 +437,40 @@ public sealed class GameContent
         var auras = _layers.IndexTable(AurasFileName, AurasTable, Summarize, failures);
         var actions = _layers.IndexTable(ActionsFileName, ActionsTable, Summarize, failures);
         var items = _layers.IndexTable(ItemsFileName, ItemsTable, Summarize, failures);
+        var sprites = _layers.IndexTable(SpritesFileName, SpritesTable, SummarizeSprite, failures);
         AddFailures(failures);
 
-        return new Indexes(auras, actions, items);
+        return new Indexes(auras, actions, items, sprites);
+    }
+
+    /// <summary>A sprite record's name, the one thing a game build reads of it.</summary>
+    private static string SummarizeSprite(JsonElement record) =>
+        record.TryGetProperty(NameKey, out var nameElement) && nameElement.ValueKind == JsonValueKind.String ? nameElement.GetString()! : string.Empty;
+
+    private static ContentFailure SpriteReferenceFailure(ContentLayer layer, string file, int line, int column, Guid recordId, string recordName, Guid spriteId) =>
+        new(file, line, recordId, $"'{recordName}' names sprite {ContentGuid.Format(spriteId)}, which no content layer's {SpritesTable} table holds.", column, layer.Name);
+
+    /// <summary>The 1-based column a record's own sprite's value ("sp") starts at, in recordBytes, one record's line; 0 when it can't be found.</summary>
+    private static int ColumnOfSprite(byte[] recordBytes, string file) =>
+        Engine.Json.JsonSourceMap.Of(recordBytes, file).TryGetPosition(SpriteKey, out _, out var column) ? column : 0;
+
+    /// <summary>The bytes of the 1-based line in a file's bytes, or null past its end.</summary>
+    private static byte[]? LineBytes(byte[] fileBytes, int line)
+    {
+        var start = 0;
+        for (var current = 1; current < line; current++)
+        {
+            var newline = Array.IndexOf(fileBytes, (byte)'\n', start);
+            if (newline < 0)
+            {
+                return null;
+            }
+
+            start = newline + 1;
+        }
+
+        var end = Array.IndexOf(fileBytes, (byte)'\n', start);
+        return fileBytes[start..(end < 0 ? fileBytes.Length : end)];
     }
 
     /// <summary>What the summary holds of one enabled record's raw JSON: anything unreadable reads as its default, since decoding is what reports it.</summary>
@@ -394,7 +478,7 @@ public sealed class GameContent
     {
         ContentGuid.TryParse(record.GetProperty(ContentTable.IdKey).GetString()!, out var id);
         var name = record.TryGetProperty(NameKey, out var nameElement) && nameElement.ValueKind == JsonValueKind.String ? nameElement.GetString()! : string.Empty;
-        var spriteName = record.TryGetProperty(SpriteNameKey, out var spriteElement) && spriteElement.ValueKind == JsonValueKind.String ? spriteElement.GetString() : null;
+        Guid? spriteId = record.TryGetProperty(SpriteKey, out var spriteElement) && spriteElement.ValueKind == JsonValueKind.String && ContentGuid.TryParse(spriteElement.GetString()!, out var parsedSpriteId) ? parsedSpriteId : null;
         var canTrade = !record.TryGetProperty(CanTradeKey, out var tradeElement) || tradeElement.ValueKind != JsonValueKind.False;
         var hasContents = record.TryGetProperty(ContentsKey, out _);
         var isCore = record.TryGetProperty(ActionContentCodecs.CoreKey, out var coreElement) && coreElement.ValueKind == JsonValueKind.True;
@@ -411,7 +495,7 @@ public sealed class GameContent
             }
         }
 
-        return new DefinitionSummary(id, name, spriteName, GameplayTagSet.Create(tags.ToArray()), canTrade, hasContents, isCore);
+        return new DefinitionSummary(id, name, spriteId, GameplayTagSet.Create(tags.ToArray()), canTrade, hasContents, isCore);
     }
 
     private bool TryLoad<T>(ContentIndex<DefinitionSummary> index, LoadedTable<T> loaded, IContentReferences references, Guid id, out T value)
@@ -607,7 +691,7 @@ public sealed class GameContent
 
     private delegate bool TryLoadDefinition<T>(Guid id, out T value);
 
-    private sealed record Indexes(ContentIndex<DefinitionSummary> Auras, ContentIndex<DefinitionSummary> Actions, ContentIndex<DefinitionSummary> Items)
+    private sealed record Indexes(ContentIndex<DefinitionSummary> Auras, ContentIndex<DefinitionSummary> Actions, ContentIndex<DefinitionSummary> Items, ContentIndex<string> Sprites)
     {
         public IReadOnlyList<DefinitionSummary> ActionSummaries { get; } = [.. Actions.Entries.Select(entry => entry.Summary).OrderBy(summary => summary.Id)];
 
@@ -698,7 +782,7 @@ public sealed class GameContent
 
 /// <summary>What a whole-catalog question needs of one action or item, read from its line without decoding it: its Guid, name, sprite, declared tags, whether it trades, whether it holds contents and whether it is a Core action.</summary>
 /// <remarks>Tags are the declared ones (an activator's implied tags aren't in the line). An action trades and holds nothing; an item is never Core.</remarks>
-public sealed record DefinitionSummary(Guid Id, string Name, string? SpriteName, GameplayTagSet DeclaredTags, bool CanTrade, bool HasContents, bool IsCore);
+public sealed record DefinitionSummary(Guid Id, string Name, Guid? SpriteId, GameplayTagSet DeclaredTags, bool CanTrade, bool HasContents, bool IsCore);
 
 /// <summary>One table's count in one layer: the records the layer wins, how many are decoded so far, and how many of its lines failed and were left out.</summary>
 public readonly record struct ContentTableCounts(int Records, int Loaded, int LeftOut);

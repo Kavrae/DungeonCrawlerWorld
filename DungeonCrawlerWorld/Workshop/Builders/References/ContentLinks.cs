@@ -48,6 +48,7 @@ public static class ContentLinks
         ContentReferenceKind.GrantsAction => "grants it, in code",
         ContentReferenceKind.DerivesAction => "derives its own from it, in code",
         ContentReferenceKind.LaysTerrainInCode => "lays it, in code",
+        ContentReferenceKind.DrawsSpriteInCode => "draws it, in code",
         _ => $"{VerbFor(kind)} it",
     };
 
@@ -58,6 +59,7 @@ public static class ContentLinks
         ContentReferenceKind.GrantsAction => "grants, in code",
         ContentReferenceKind.DerivesAction => "derives its own from, in code",
         ContentReferenceKind.LaysTerrainInCode => "lays, in code",
+        ContentReferenceKind.DrawsSpriteInCode => "draws, in code",
         _ => VerbFor(kind),
     };
 
@@ -74,6 +76,7 @@ public static class ContentLinks
         ContentReferenceKind.GrantsAction => "grants",
         ContentReferenceKind.DerivesAction => "derives its own from",
         ContentReferenceKind.LaysTerrainInCode => "lays",
+        ContentReferenceKind.DrawsSpriteInCode => "draws",
         _ => kind.ToString(),
     };
 }

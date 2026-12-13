@@ -26,8 +26,17 @@ public interface IContentInspectorSource
     /// <summary>A preview drawn among the rows of an object of schema (a targeting shape, an icon); null for none.</summary>
     ContentInspectorDecoration? DecorationFor(ContentSchema schema);
 
+    /// <summary>A row of schema's shown as a property though no field holds it -- a choice read from the object and made by changing other fields (a sprite's Kind); null for none.</summary>
+    ContentInspectorChoice? ChoiceFor(ContentSchema schema) => null;
+
     /// <summary>The order schema's fields are shown in -- the schema's own unless a field reads better beside another (an activator before the tags it implies). Every field, each once.</summary>
     IReadOnlyList<ContentField> FieldsInDisplayOrder(ContentSchema schema) => schema.Fields;
+
+    /// <summary>Whether field of schema, a list or an object, starts closed when a record is shown -- opened by the player, or by going to a field inside it (a sprite's cells, edited on its sheet).</summary>
+    bool StartsClosed(ContentSchema schema, ContentField field) => false;
+
+    /// <summary>The heading field of schema is shown under, after the object's other fields and closed until opened -- for authoring aids few edits need ("Advanced"); null to show it among them.</summary>
+    string? GroupOf(ContentSchema schema, ContentField field) => null;
 
     /// <summary>The heading of element index of field's list, with the family member it is (typeName) when the list holds a polymorphic family -- "[0]" or "[0] DirectHeal" unless a list's elements have a name of their own ("Group 0").</summary>
     string ElementTitle(ContentField field, int index, string? typeName) => typeName is null ? $"[{index}]" : $"[{index}] {typeName}";
@@ -45,8 +54,25 @@ public interface IContentInspectorSource
     /// <summary>Whether field of schema, a reference, offers "New..." -- a new record of its table, named by the reference -- and why it is refused now; null for no button.</summary>
     ContentInspectorNewOffer? NewRecordOffer(ContentSchema schema, ContentField field) => null;
 
+    /// <summary>Whether field of schema, a reference, offers "Select..." -- choosing its record by looking, on the referenced table's own tab -- with its tooltip; null for no button.</summary>
+    FormattedText? SelectRecordOffer(ContentSchema schema, ContentField field) => null;
+
     /// <summary>Changes whenever a NewRecordOffer answer may have (a record made, deleted, disabled), so the inspector asks again; 0, the default, for answers that never change.</summary>
     int NewRecordOffersVersion => 0;
+
+    /// <summary>A picker drawn among the rows of an object of schema, standing for lists at or below it (IsShownByPicker); null for none.</summary>
+    ContentInspectorPicker? PickerFor(ContentSchema schema) => null;
+
+    /// <summary>Whether field of schema, a list, is shown only through a picker: its own heading and elements left out, the element the picker has picked built under the picker.</summary>
+    bool IsShownByPicker(ContentSchema schema, ContentField field) => false;
+
+    /// <summary>The tooltip a field's label carries, as formatted text, in place of the hint its display name ends with; null keeps that hint.</summary>
+    FormattedText? HintFor(ContentSchema schema, ContentField field) => null;
+
+    /// <summary>Told of the field the player is being taken to (FocusField) before the rows are built again, so a picker can pick the element holding it.</summary>
+    void FocusingField(ContentPath path)
+    {
+    }
 }
 
 /// <summary>A reference row's "New..." button: its tooltip, and why it can't be pressed now (null when it can).</summary>
@@ -58,8 +84,31 @@ public sealed record ContentInspectorNewOffer(string Tooltip, string? Refusal, F
 /// <param name="FieldsOf">The new record's fields given its name (ContentInspectorNewOffer.FieldsOf); null for its table's own.</param>
 public sealed record ContentInspectorNewReference(string TableName, Func<Guid, Action<EditableContentRecord>> PointAt, string FieldPath, Func<string, JsonObject>? FieldsOf = null);
 
+/// <summary>A property row no field holds, placed before BeforeKey's row (first, when null): Label and a list of Choices, the one shown read from the object by Current, Chosen called with the one picked and the object as it stands.</summary>
+public sealed record ContentInspectorChoice(string Label, string? BeforeKey, IReadOnlyList<string> Choices, Func<JsonElement, int> Current, Action<int> Chosen, FormattedText? Hint = null);
+
+/// <summary>A "Select..." the inspector asks for: a record of TableName chosen on its own tab, starting at Current, and the edit pointing the reference at it, given the chosen record's id.</summary>
+/// <param name="FieldPath">The reference's field, focused again on returning, and which undo and redo focus.</param>
+public sealed record ContentInspectorSelectReference(string TableName, Guid? Current, Func<Guid, Action<EditableContentRecord>> PointAt, string FieldPath);
+
 /// <summary>A preview among an object's rows: a heading, then a host of Height filled from the object's JSON, placed before BeforeKey's row (first, when null) and filled again after every edit.</summary>
-public sealed record ContentInspectorDecoration(string Title, string? BeforeKey, float Height, Action<Window, JsonElement, float> Fill);
+public sealed record ContentInspectorDecoration(string Title, string? BeforeKey, float Height, Action<Window, JsonElement, float> Fill)
+{
+    /// <summary>Whether it is placed after every field and group of the object, BeforeKey ignored (a sheet under its cell size).</summary>
+    public bool AfterFields { get; init; }
+}
+
+/// <summary>
+/// A picker among an object's rows standing for lists at or below it (IsShownByPicker): a heading, a host of HeightOf(object,
+/// width) that Fill draws what to pick from into, and under it the rows of the list element PickedElement names -- built
+/// there, wherever its list sits -- placed before BeforeKey's row (first, when null) and filled again after every edit.
+/// </summary>
+/// <param name="PickedElement">The element picked, given the object's JSON and path: a path ending in a list index; null for none.</param>
+/// <param name="ElementTitle">The picked element's heading, given its path.</param>
+public sealed record ContentInspectorPicker(string Title, string? BeforeKey, Func<JsonElement, float, float> HeightOf, Action<ContentInspectorPickerFill> Fill, Func<JsonElement, ContentPath, ContentPath?> PickedElement, Func<ContentPath, string> ElementTitle);
+
+/// <summary>What a picker's Fill draws into: Host at Width, the object's JSON (its own copy, so a callback may read it later), path and schema, the record's problems, AddTo -- a new element at the end of the list at a path: the one given, or what the list's Add makes when null -- and Change, any change to the record as one step, described.</summary>
+public sealed record ContentInspectorPickerFill(Window Host, JsonElement Json, ContentPath ObjectPath, ContentSchema Schema, float Width, IReadOnlyList<ContentFieldProblem> Problems, Action<ContentPath, JsonNode?> AddTo, Action<string, Action<EditableContentRecord>> Change);
 
 /// <summary>An edit the inspector asks for: what it is called, what it does to the record, and whether it changes which rows there are.</summary>
 /// <param name="MergeKey">The field it edits, so a run of edits to one field undoes in one step; null for a structural edit.</param>
@@ -110,15 +159,19 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
     private const string MoveUpLabel = "^";
     private const string MoveDownLabel = "v";
     private const string DeleteLabel = "X";
+    private const string EmptyPickedElementNote = "Empty: nothing to edit until it is filled.";
     private const float NoteHeight = 20f;
     private const float DecorationGap = 4f;
-    private const string IdHint = "What every other record, save and mod names this one by; never changed";
+    private const string IdHint = "Unique immutable identifier.\nOther content binds to this id.";
     private const string DisabledHint = "Kept whole, but not loaded: the game and its saves never see it. Enable puts it back";
     private const string ReplacementHint = "What everything naming this record gets instead; none, and whatever names it is an error";
     private static readonly HashSet<string> EnvelopeKeys = new(StringComparer.Ordinal) { ContentTable.DisabledKey, ContentTable.ReplacementKey };
 
     private readonly Dictionary<string, Element> _rowsByPath = new(StringComparer.Ordinal);
     private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
+
+    /// <summary>The headings that start closed (StartsClosed, a group) the player has opened, by path; a group's is its object's path, "#", and its heading.</summary>
+    private readonly HashSet<string> _opened = new(StringComparer.Ordinal);
     private readonly List<(Window Host, ContentInspectorDecoration Decoration, ContentPath ObjectPath)> _decorations = [];
     private readonly Dictionary<Element, ContentFieldDifference> _ownDifferences = [];
     private readonly HashSet<Element> _removedRows = [];
@@ -134,6 +187,8 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
     private ContentComparison? _comparison;
     private string _removedRowsBuiltFor = string.Empty;
     private bool _rebuildRequested;
+
+    private float _builtRowWidth;
     private ContentPath? _pendingFocus;
 
     /// <summary>The section an Add just asked for, scrolled to the top of the rows once they are rebuilt with it.</summary>
@@ -149,8 +204,14 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
     /// <summary>Raised when the player presses "New..." on a reference row; the owner makes the record and points the reference at it.</summary>
     public event Action<ContentInspectorNewReference>? NewReferenceRequested;
 
+    /// <summary>Raised when the player presses "Select..." on a reference row; the owner opens the referenced table's tab to choose a record there.</summary>
+    public event Action<ContentInspectorSelectReference>? SelectReferenceRequested;
+
     /// <summary>A reference row's button that makes a new record for it to name.</summary>
     public const string NewReferenceLabel = "New...";
+
+    /// <summary>A reference row's button that chooses its record on the referenced table's tab.</summary>
+    public const string SelectReferenceLabel = "Select...";
     public EditableContentRecord? Record => _record;
 
     /// <summary>What a record shown is compared with, asked each time its rows are built or refreshed; null (or no answer) marks nothing.</summary>
@@ -193,6 +254,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         if (!ReferenceEquals(record, _stateRecord))
         {
             _collapsed.Clear();
+            _opened.Clear();
             _stateRecord = record;
             _rememberedScroll = Vector2.Zero;
         }
@@ -264,13 +326,32 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
     /// <summary>Takes the player to the field at path: opens every heading above it and focuses its control.</summary>
     public void FocusField(ContentPath path)
     {
+        source.FocusingField(path);
         for (var ancestor = path; !ancestor.IsRoot; ancestor = ancestor.Parent)
         {
             _collapsed.Remove(ancestor.Text);
+            _opened.Add(ancestor.Text);
         }
 
         _pendingFocus = path;
         _rebuildRequested = true;
+    }
+
+    /// <summary>The path of the field whose control holds focus, or of the heading that does; null when none does.</summary>
+    public ContentPath? FocusedPath
+    {
+        get
+        {
+            foreach (var (pathText, row) in _rowsByPath)
+            {
+                if ((row.IsFocused || row is FieldRow { Editor.IsFocused: true }) && ContentPath.TryParse(pathText, out var path))
+                {
+                    return path;
+                }
+            }
+
+            return null;
+        }
     }
 
     /// <summary>Puts back a field's typed, uncommitted text; false when no row had any.</summary>
@@ -304,6 +385,11 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
     public void Update()
     {
         RefreshNewOffers();
+        if (_record is not null && System.Math.Abs(RowWidth - _builtRowWidth) > 0.5f)
+        {
+            _rebuildRequested = true;
+        }
+
         if (!_rebuildRequested)
         {
             return;
@@ -340,7 +426,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         _newOffersVersion = version;
         foreach (var (row, schema, field) in _newOfferRows)
         {
-            if (row.ActionButton is { } button && source.NewRecordOffer(schema, field) is { } offer)
+            if (row.ActionButtons is [var button, ..] && source.NewRecordOffer(schema, field) is { } offer)
             {
                 button.Enabled = offer.Refusal is null;
                 button.TooltipText = offer.Refusal ?? offer.Tooltip;
@@ -365,7 +451,19 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         }
     }
 
-    private float RowWidth => System.Math.Max(200f, (_host?.ContentSize.X ?? 400f) - WindowChrome.ScrollbarThickness - 4f);
+    /// <summary>The tooltip for field's label: the source's own, else the hint its display name ends with.</summary>
+    private FormattedText? HintOf(ContentSchema schema, ContentField field, string? hint)
+    {
+        if (source.HintFor(schema, field) is { } own)
+        {
+            return own;
+        }
+
+        return ContentFieldLabels.HintText(hint);
+    }
+
+    /// <summary>The rows' width: the host's content width as if its scrollbar were shown, whether it is or not, so the bar coming and going never changes it.</summary>
+    private float RowWidth => System.Math.Max(200f, (_host is { } host ? host.ContentSize.X + host.ScrollbarGutterSize.X : 400f) - WindowChrome.ScrollbarThickness - 4f);
 
     private void Rebuild()
     {
@@ -379,6 +477,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         _newOfferRows.Clear();
         _decorations.Clear();
         _removedRows.Clear();
+        _builtRowWidth = RowWidth;
         _comparison = ComparisonOf?.Invoke(record);
         _removedRowsBuiltFor = RemovedRowsKey(_comparison);
 
@@ -461,16 +560,45 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
     private void BuildObject(JsonElement json, ContentSchema schema, ContentPath path, int depth, bool isRoot)
     {
         var decoration = source.DecorationFor(schema);
-        if (decoration is { BeforeKey: null })
+        if (decoration is { BeforeKey: null, AfterFields: false })
         {
             AddDecoration(decoration, path, depth);
         }
 
+        var choice = source.ChoiceFor(schema);
+        if (choice is { BeforeKey: null })
+        {
+            AddChoice(choice, json, path, depth);
+        }
+
+        var picker = source.PickerFor(schema);
+        if (picker is { BeforeKey: null })
+        {
+            AddPicker(picker, json, path, depth);
+        }
+
+        var grouped = new List<(string Group, ContentField Field)>();
         foreach (var field in source.FieldsInDisplayOrder(schema))
         {
-            if (decoration is { BeforeKey: { } beforeKey } && beforeKey == field.Key)
+            if (source.GroupOf(schema, field) is { } group)
+            {
+                grouped.Add((group, field));
+                continue;
+            }
+
+            if (decoration is { BeforeKey: { } beforeKey, AfterFields: false } && beforeKey == field.Key)
             {
                 AddDecoration(decoration, path, depth);
+            }
+
+            if (choice is { BeforeKey: { } choiceBeforeKey } && choiceBeforeKey == field.Key)
+            {
+                AddChoice(choice, json, path, depth);
+            }
+
+            if (picker is { BeforeKey: { } pickerBeforeKey } && pickerBeforeKey == field.Key)
+            {
+                AddPicker(picker, json, path, depth);
             }
 
             var has = json.TryGetProperty(field.Key, out var value);
@@ -479,6 +607,16 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
             {
                 AddNote(note, depth + 1);
             }
+        }
+
+        foreach (var group in grouped.Select(static grouped => grouped.Group).Distinct())
+        {
+            BuildGroup(json, schema, path, depth, group, [.. grouped.Where(grouped => grouped.Group == group).Select(static grouped => grouped.Field)]);
+        }
+
+        if (decoration is { AfterFields: true })
+        {
+            AddDecoration(decoration, path, depth);
         }
 
         foreach (var property in json.EnumerateObject())
@@ -501,6 +639,49 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
 
             var label = isRoot && key == ContentTable.DisabledKey ? "Disabled" : isRoot && key == ContentTable.ReplacementKey ? "Replacement" : $"{key} (unknown field)";
             AddRemovedRow(removed, label, depth);
+        }
+    }
+
+    /// <summary>The fields of schema the source groups under group (GroupOf): a heading closed until opened -- or until a field under it is gone to --, then the fields one level in.</summary>
+    private void BuildGroup(JsonElement json, ContentSchema schema, ContentPath objectPath, int depth, string group, IReadOnlyList<ContentField> fields)
+    {
+        var key = $"{objectPath.Text}#{group}";
+        if (_pendingFocus is { } focus && fields.Any(field => focus.IsWithin(objectPath.Key(field.Key))))
+        {
+            _opened.Add(key);
+        }
+
+        var isExpanded = _opened.Contains(key);
+        var host = _host!;
+        var header = elementPool.CreateElement<FieldSectionHeader>(host, RowOptions(FieldRow.RowHeight, WindowPalette.HeaderBackground));
+        header.Configure(group, depth, isCollapsible: true, isExpanded, []);
+        header.ExpandToggled += expanded =>
+        {
+            if (expanded)
+            {
+                _opened.Add(key);
+            }
+            else
+            {
+                _opened.Remove(key);
+            }
+
+            _rebuildRequested = true;
+        };
+        host.AddChild(header);
+        if (!isExpanded)
+        {
+            return;
+        }
+
+        foreach (var field in fields)
+        {
+            var has = json.TryGetProperty(field.Key, out var value);
+            BuildField(has ? value : null, field, schema, objectPath, depth + 1);
+            if (_record is { } record && source.NoteFor(schema, field, record) is { } note)
+            {
+                AddNote(note, depth + 2);
+            }
         }
     }
 
@@ -538,6 +719,9 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         }
     }
 
+    /// <summary>Whether the heading at path is open: one that starts closed (StartsClosed) once opened, any other until closed.</summary>
+    private bool IsExpanded(ContentPath path, bool startsClosed) => startsClosed ? _opened.Contains(path.Text) : !_collapsed.Contains(path.Text);
+
     private void BuildObjectField(JsonElement? value, ContentField field, ContentSchema schema, ContentPath objectPath, ContentPath path, int depth)
     {
         if (value is { } present && present.ValueKind != JsonValueKind.Object)
@@ -547,10 +731,10 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         }
 
         var isSet = value is not null;
-        var isExpanded = isSet && !_collapsed.Contains(path.Text);
+        var isExpanded = isSet && IsExpanded(path, source.StartsClosed(schema, field));
         FormattedText[] buttons = isSet ? field.IsRequired ? [] : [RemoveLabel] : [AddLabel];
         var (label, hint) = ContentFieldLabels.Split(field.DisplayName);
-        var header = AddHeader(path, label + (isSet ? string.Empty : " (none)"), depth, isCollapsible: isSet, isExpanded, buttons, hint: hint);
+        var header = AddHeader(path, label + (isSet ? string.Empty : " (none)"), depth, isCollapsible: isSet, isExpanded, buttons, hint: HintOf(schema, field, hint));
         header.ButtonClicked += _ =>
         {
             if (!isSet)
@@ -585,7 +769,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         var oldSchema = value is { } oldJson ? ContentSchemas.MemberSchema(types, field.ValueType!, oldJson) : null;
 
         var (label, hint) = ContentFieldLabels.Split(field.DisplayName);
-        var row = AddFieldRow(path, new FieldEditorDescription(label, FieldValueKind.Choice) { Depth = depth, Choices = [.. choices], IsSet = value is not null, Hint = hint }, FieldValue.OfChoice(selected));
+        var row = AddFieldRow(path, new FieldEditorDescription(label, FieldValueKind.Choice) { Depth = depth, Choices = [.. choices], IsSet = value is not null, Hint = HintOf(schema, field, hint) }, FieldValue.OfChoice(selected));
         var confirmation = value is null ? null : source.TypeChangeConfirmation(schema, field);
         row.Committed += chosen =>
         {
@@ -612,6 +796,11 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
 
     private void BuildListField(JsonElement? value, ContentField field, ContentSchema schema, ContentPath objectPath, ContentPath path, int depth)
     {
+        if (source.IsShownByPicker(schema, field))
+        {
+            return;
+        }
+
         if (value is { } present && present.ValueKind != JsonValueKind.Array)
         {
             AddRawRow(ContentFieldLabels.LabelOf(field), present, objectPath, field.Key, depth);
@@ -620,14 +809,15 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
 
         var count = value?.GetArrayLength() ?? 0;
         var removedElements = new Queue<ContentFieldDifference>(RemovedRowsIn(path).Where(removed => removed.IsRemovedElement).OrderBy(removed => removed.BaselinePath!.Last.Index));
-        var isExpanded = !_collapsed.Contains(path.Text);
+        var isExpanded = IsExpanded(path, source.StartsClosed(schema, field));
         var (label, hint) = ContentFieldLabels.Split(field.DisplayName);
-        var header = AddHeader(path, $"{label} ({count})", depth, isCollapsible: count > 0 || removedElements.Count > 0, isExpanded, [AddLabel], hint: hint);
+        var header = AddHeader(path, $"{label} ({count})", depth, isCollapsible: count > 0 || removedElements.Count > 0, isExpanded, [AddLabel], hint: HintOf(schema, field, hint));
         header.ButtonClicked += _ =>
         {
             if (NewElement(field) is { } element)
             {
                 _collapsed.Remove(path.Text);
+                _opened.Add(path.Text);
                 _pendingTopRow = path.Element(count);
                 Request(new ContentInspectorEdit($"Add to {ContentFieldLabels.LabelOf(field)}", record => record.InsertElement(objectPath, schema, field.Key, -1, element), null, ChangesShape: true) { FieldPath = path.Text });
             }
@@ -668,7 +858,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         AddRemovedRow(removed, source.ElementTitle(field, removed.BaselinePath!.Last.Index, typeName), depth);
     }
 
-    private void BuildElement(JsonElement element, ContentField field, ContentSchema schema, ContentPath objectPath, ContentPath path, int index, int count, int depth)
+    private void BuildElement(JsonElement element, ContentField field, ContentSchema schema, ContentPath objectPath, ContentPath path, int index, int count, int depth, string? title = null, bool offersMoveAndDelete = true)
     {
         var elementKind = field.ElementKind ?? ContentFieldKind.Object;
         if (elementKind is not (ContentFieldKind.Object or ContentFieldKind.Polymorphic))
@@ -679,7 +869,9 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
 
         var isExpanded = !_collapsed.Contains(path.Text);
         var name = elementKind == ContentFieldKind.Polymorphic ? ContentSchemas.DiscriminatorOf(element) : null;
-        var header = AddHeader(path, source.ElementTitle(field, index, name), depth, isCollapsible: true, isExpanded, [MoveUpLabel, MoveDownLabel, DeleteLabel], [index > 0, index < count - 1, true], buttonsFollowTitle: true);
+        var header = offersMoveAndDelete
+            ? AddHeader(path, title ?? source.ElementTitle(field, index, name), depth, isCollapsible: true, isExpanded, [MoveUpLabel, MoveDownLabel, DeleteLabel], [index > 0, index < count - 1, true], buttonsFollowTitle: true)
+            : AddHeader(path, title ?? source.ElementTitle(field, index, name), depth, isCollapsible: true, isExpanded, []);
         header.ButtonClicked += button => Request(button switch
         {
             0 => new ContentInspectorEdit($"Move {ContentFieldLabels.LabelOf(field)}[{index}] up", record => record.MoveElement(objectPath, field.Key, index, index - 1), null, ChangesShape: true) { FieldPath = objectPath.Key(field.Key).Text },
@@ -752,25 +944,57 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         var isSet = value is not null;
         var isIdentity = objectPath.IsRoot && field.Key == ContentTable.IdKey && field.Kind == ContentFieldKind.Guid;
         var description = values.Describe(field.DisplayName, depth, isSet, values.ChoicesFor(value));
+        if (source.HintFor(schema, field) is { } ownHint)
+        {
+            description = description with { Hint = ownHint };
+        }
+
         if (isIdentity)
         {
             description = description with { Kind = FieldValueKind.ReadOnlyText, Hint = IdHint };
         }
 
         var newOffer = kind == ContentFieldKind.Reference && field.ReferencedTable is not null ? source.NewRecordOffer(schema, field) : null;
+        var selectOffer = kind == ContentFieldKind.Reference && field.ReferencedTable is not null ? source.SelectRecordOffer(schema, field) : null;
+        var actions = new List<FieldRowAction>(2);
         if (newOffer is not null)
         {
-            description = description with { ActionLabel = NewReferenceLabel, ActionTooltip = newOffer.Refusal ?? newOffer.Tooltip, ActionEnabled = newOffer.Refusal is null };
+            actions.Add(new FieldRowAction(NewReferenceLabel, newOffer.Refusal ?? newOffer.Tooltip, newOffer.Refusal is null));
+        }
+
+        if (selectOffer is not null)
+        {
+            actions.Add(new FieldRowAction(SelectReferenceLabel, selectOffer));
+        }
+
+        if (actions.Count > 0)
+        {
+            description = description with { Actions = actions };
         }
 
         var row = AddFieldRow(path, description, values.ValueOf(value));
         if (newOffer is not null)
         {
-            var tableName = field.ReferencedTable!;
             _newOffersVersion = source.NewRecordOffersVersion;
             _newOfferRows.Add((row, schema, field));
-            row.ActionRequested += () => NewReferenceRequested?.Invoke(new ContentInspectorNewReference(tableName,
-                id => record => record.SetField(objectPath, schema, field.Key, JsonValue.Create(ContentGuid.Format(id))), path.Text, newOffer.FieldsOf));
+        }
+
+        if (actions.Count > 0)
+        {
+            var tableName = field.ReferencedTable!;
+            Guid? current = value is { ValueKind: JsonValueKind.String } text && ContentGuid.TryParse(text.GetString()!, out var currentId) ? currentId : null;
+            Action<EditableContentRecord> PointAt(Guid id) => record => record.SetField(objectPath, schema, field.Key, JsonValue.Create(ContentGuid.Format(id)));
+            row.ActionRequested += index =>
+            {
+                if (newOffer is not null && index == 0)
+                {
+                    NewReferenceRequested?.Invoke(new ContentInspectorNewReference(tableName, PointAt, path.Text, newOffer.FieldsOf));
+                }
+                else
+                {
+                    SelectReferenceRequested?.Invoke(new ContentInspectorSelectReference(tableName, current, PointAt, path.Text));
+                }
+            };
         }
 
         row.Committed += committed =>
@@ -821,6 +1045,19 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         AddFieldRow(path, new FieldEditorDescription(label, FieldValueKind.ReadOnlyText) { Depth = depth }, FieldValue.OfText(value.GetRawText()));
     }
 
+    private void AddChoice(ContentInspectorChoice choice, JsonElement json, ContentPath objectPath, int depth)
+    {
+        var current = choice.Current(json);
+        var row = AddFieldRow(objectPath.Key("#" + choice.Label), new FieldEditorDescription(choice.Label, FieldValueKind.Choice) { Depth = depth, Choices = [.. choice.Choices.Select(static text => (FormattedText)text)], Hint = choice.Hint }, FieldValue.OfChoice(current));
+        row.Committed += chosen =>
+        {
+            if (chosen.ChoiceIndex >= 0 && chosen.ChoiceIndex != current)
+            {
+                choice.Chosen(chosen.ChoiceIndex);
+            }
+        };
+    }
+
     private FieldRow AddFieldRow(ContentPath path, FieldEditorDescription description, FieldValue value)
     {
         var host = _host!;
@@ -842,10 +1079,12 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
             if (expanded)
             {
                 _collapsed.Remove(path.Text);
+                _opened.Add(path.Text);
             }
             else
             {
                 _collapsed.Add(path.Text);
+                _opened.Remove(path.Text);
             }
 
             _rebuildRequested = true;
@@ -882,6 +1121,69 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         decorationHost.ContentPadding = new Vector2(FieldSectionHeader.TextInset + (depth + 1) * FieldSectionHeader.IndentWidth, 0);
         host.AddChild(decorationHost);
         _decorations.Add((decorationHost, decoration, objectPath));
+    }
+
+    /// <summary>A picker's heading and host, filled with every preview (RefillDecorations), then the rows of the element it has picked.</summary>
+    private void AddPicker(ContentInspectorPicker picker, JsonElement json, ContentPath objectPath, int depth)
+    {
+        var inset = FieldSectionHeader.TextInset + (depth + 1) * FieldSectionHeader.IndentWidth;
+        var height = picker.HeightOf(json, RowWidth - inset);
+        var decoration = new ContentInspectorDecoration(picker.Title, picker.BeforeKey, height, (host, objectJson, width) =>
+        {
+            if (_record is { } shown && ContentSchemas.ObjectSchemaAt(types, shown.ValueType, shown.Root, objectPath) is { } schema)
+            {
+                picker.Fill(new ContentInspectorPickerFill(host, objectJson.Clone(), objectPath, schema, width, _problems, AddElementTo, (description, change) => Request(new ContentInspectorEdit(description, change, null, ChangesShape: true))));
+            }
+        });
+        AddDecoration(decoration, objectPath, depth);
+        if (picker.PickedElement(json, objectPath) is { Segments.Count: >= 2 } picked && picked.Last.IsIndex)
+        {
+            BuildPickedElement(picked, picker.ElementTitle(picked), depth);
+        }
+    }
+
+    /// <summary>The rows of the list element at elementPath, under title, as its list would build them -- wherever that list sits in the record, with no Move or Delete: the picker removes it.</summary>
+    private void BuildPickedElement(ContentPath elementPath, string title, int depth)
+    {
+        var record = _record!;
+        var listPath = elementPath.Parent;
+        var objectPath = listPath.Parent;
+        if (listPath.Last.Key is not { } key || ContentSchemas.ObjectSchemaAt(types, record.ValueType, record.Root, objectPath) is not { } schema || schema.FieldOf(key) is not { Kind: ContentFieldKind.List } field)
+        {
+            return;
+        }
+
+        using var document = JsonDocument.Parse(record.Json);
+        if (ElementAt(document.RootElement, listPath) is not { ValueKind: JsonValueKind.Array } list || elementPath.Last.Index >= list.GetArrayLength())
+        {
+            return;
+        }
+
+        if (list[elementPath.Last.Index].ValueKind == JsonValueKind.Null)
+        {
+            AddHeader(elementPath, title, depth, isCollapsible: false, isExpanded: true, []);
+            AddNote(EmptyPickedElementNote, depth + 1);
+            return;
+        }
+
+        BuildElement(list[elementPath.Last.Index], field, schema, objectPath, elementPath, elementPath.Last.Index, list.GetArrayLength(), depth, title, offersMoveAndDelete: false);
+    }
+
+    /// <summary>Asks for element at the end of the list at listPath -- or, when null, what the list's own Add makes.</summary>
+    private void AddElementTo(ContentPath listPath, JsonNode? given)
+    {
+        if (_record is not { } record || listPath.IsRoot || listPath.Last.Key is not { } key)
+        {
+            return;
+        }
+
+        var objectPath = listPath.Parent;
+        if (ContentSchemas.ObjectSchemaAt(types, record.ValueType, record.Root, objectPath) is not { } schema || schema.FieldOf(key) is not { Kind: ContentFieldKind.List } field || (given ?? NewElement(field)) is not { } element)
+        {
+            return;
+        }
+
+        Request(new ContentInspectorEdit($"Add to {ContentFieldLabels.LabelOf(field)}", target => target.InsertElement(objectPath, schema, key, -1, element), null, ChangesShape: true) { FieldPath = listPath.Text });
     }
 
     private ElementOptions RowOptions(float height, Color background)

@@ -15,11 +15,14 @@ public interface IWorkshopEditing
     /// <summary>Whether anything isn't yet where the game reads it: unsaved, or saved only as a draft.</summary>
     bool HasUnpublishedChanges { get; }
 
-    /// <summary>Saves everything unsaved as drafts; returns what the status line says. A file the disk refuses leaves what it held unsaved (HasUnsavedChanges).</summary>
-    string Save();
+    /// <summary>Whether a save's question is open and not yet answered: no other save, publish or prompt starts until it is.</summary>
+    bool IsAsking { get; }
 
-    /// <summary>Tries to publish everything unpublished, saving what can't be as drafts; returns what the status line says. A file the disk refuses leaves what it held unsaved (HasUnsavedChanges).</summary>
-    string Publish();
+    /// <summary>Saves everything unsaved as drafts, or first asks something whose OK does (WorkshopSaveOutcome.Question); a done save says what the status line shows. A file the disk refuses leaves what it held unsaved (HasUnsavedChanges).</summary>
+    WorkshopSaveOutcome Save();
+
+    /// <summary>Tries to publish everything unpublished, saving what can't be as drafts -- or first asks, as Save does. A file the disk refuses leaves what it held unsaved (HasUnsavedChanges).</summary>
+    WorkshopSaveOutcome Publish();
 
     /// <summary>Puts back typed text, else undoes the latest edit (Ctrl+Z), taking the player to it -- through navigator when another tab must open; returns what the status line says.</summary>
     string Undo(TabNavigator navigator);

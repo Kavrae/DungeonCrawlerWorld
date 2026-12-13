@@ -58,7 +58,7 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
 
     private readonly List<ActionCell> _cells = [];
     private readonly List<Guid> _reusableActionIds = [];
-    private readonly List<(string Name, ActionCellSubject Subject, string? SpriteName, string Glyph, Color GlyphColor)> _reusableEntries = [];
+    private readonly List<(string Name, ActionCellSubject Subject, Guid? SpriteId, string Glyph, Color GlyphColor)> _reusableEntries = [];
     private readonly VersionWatcher _versionWatcher = new();
     private readonly BoundHotkeyLabels _keyLabels = new(services.HotkeyBindingView);
 
@@ -228,7 +228,7 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
                 Chrome = new ElementChromeOptions { ShowBorder = true, CanUserFocus = false },
                 Content = new ElementContentOptions { ContentColor = Color.Transparent },
             });
-            cell.Configure(entry.Subject, entry.Name, entry.SpriteName, entry.Glyph, entry.GlyphColor, cellSize);
+            cell.Configure(entry.Subject, entry.Name, entry.SpriteId, entry.Glyph, entry.GlyphColor, cellSize);
             cell.Clicked += _ => SelectCell(cell);
             cell.DoubleClicked += _ => Activate(cell);
             cell.OnRightClicked = position => services.ContextMenus.Open(new Vector2(position.X, position.Y), BuildContextMenu(cell), cell);
@@ -348,7 +348,7 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
             {
                 if (MatchesNameFilter(command.Name))
                 {
-                    _reusableEntries.Add((command.Name, ActionCellSubject.MenuCommand(command.Id), command.SpriteName, command.Glyph, command.GlyphColor));
+                    _reusableEntries.Add((command.Name, ActionCellSubject.MenuCommand(command.Id), command.SpriteId, command.Glyph, command.GlyphColor));
                 }
             }
 
@@ -363,7 +363,7 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
                 continue;
             }
 
-            _reusableEntries.Add((action.Name, ActionCellSubject.Action(actionId), action.SpriteName, action.Glyph, action.GlyphColor));
+            _reusableEntries.Add((action.Name, ActionCellSubject.Action(actionId), action.SpriteId, action.Glyph, action.GlyphColor));
         }
     }
 

@@ -125,7 +125,7 @@ public sealed class TerrainRegistry
 
     /// <summary>
     /// typeId's link group as an int: structures with the same one join each other. Read from the definition (its LinkGroup,
-    /// else its SpriteName, else its own Guid), so a door frame joins a stone wall by sharing its group; a definition with
+    /// else its SpriteId, else its own Guid), so a door frame joins a stone wall by sharing its group; a definition with
     /// neither joins only itself. Comparing ints keeps the neighbour test free of string lookups.
     /// </summary>
     public int GetLinkGroup(ushort typeId)
@@ -141,7 +141,7 @@ public sealed class TerrainRegistry
         }
 
         var definition = _definitions[typeId]!;
-        var name = NonEmpty(definition.LinkGroup) ?? NonEmpty(definition.SpriteName) ?? $"terrain:{definition.Id}";
+        var name = NonEmpty(definition.LinkGroup) ?? (definition.SpriteId is { } spriteId ? $"sprite:{spriteId}" : null) ?? $"terrain:{definition.Id}";
         if (!_linkGroupIdsByName.TryGetValue(name, out var linkGroup))
         {
             linkGroup = _linkGroupIdsByName.Count + 1;

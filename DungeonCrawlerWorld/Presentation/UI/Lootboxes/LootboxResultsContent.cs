@@ -142,7 +142,7 @@ public sealed class LootboxResultsContent(
                     Chrome = new ElementChromeOptions { ShowBorder = true, CanUserFocus = false },
                     Content = new ElementContentOptions { ContentColor = Color.Transparent },
                 });
-                cell.Configure(playerEntityId, definition.Id, reward.StackInstanceId, definition.SpriteName, definition.Glyph, definition.GlyphColor, reward.Quantity,
+                cell.Configure(playerEntityId, definition.Id, reward.StackInstanceId, definition.SpriteId, definition.Glyph, definition.GlyphColor, reward.Quantity,
                     isDivergent: false, mergedStackBadgeVisible: false, canTrade: definition.CanTrade, itemCanBindToHotbar: false, cellSize);
                 cell.IsDragSource = false;
                 cell.Clicked += _ => onRewardClicked(reward);

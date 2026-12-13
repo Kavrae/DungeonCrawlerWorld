@@ -20,6 +20,9 @@ public enum ContentRecordKind : byte
     AreaPlacement,
     Immunity,
 
+    /// <summary>A sprite of the Sprites table, which only code names here (content names one through its "sp" field, which the editing tables read).</summary>
+    Sprite,
+
     /// <summary>Code that names content by Guid: world generation, Admin Mode's commands, the Map tab's previews.</summary>
     Code,
 }
@@ -59,6 +62,9 @@ public enum ContentReferenceKind : byte
 
     /// <summary>Code lays a terrain, named by its Guid (TestMapBuilder.TerrainUsed, StructureAdminCommands.TerrainUsed, AreaPreviewBuild.TerrainUsed).</summary>
     LaysTerrainInCode,
+
+    /// <summary>Code draws a sprite, named by its Guid (BuiltInSpriteIds.UsedByBlueprints, UsedByLootboxes; PresentationSpriteIds.UsedByTheInterface).</summary>
+    DrawsSpriteInCode,
 }
 
 /// <summary>One record of the session's content: what kind, its Guid, and its name.</summary>
@@ -156,6 +162,9 @@ public sealed class ContentReferenceIndex
         AddCodeTerrainReferences(WorldGenerationRecord, Game.TestMapBuilder.TerrainUsed, catalogs);
         AddCodeTerrainReferences(AdminCommandsRecord, Game.Admin.StructureAdminCommands.TerrainUsed, catalogs);
         AddCodeTerrainReferences(MapPreviewsRecord, Builders.MapAreas.AreaPreviewBuild.TerrainUsed, catalogs);
+        AddCodeSpriteReferences(BlueprintsCodeRecord, Game.Content.BuiltInSpriteIds.UsedByBlueprints);
+        AddCodeSpriteReferences(LootboxesCodeRecord, Game.Content.BuiltInSpriteIds.UsedByLootboxes);
+        AddCodeSpriteReferences(InterfaceCodeRecord, Presentation.Rendering.PresentationSpriteIds.UsedByTheInterface);
     }
 
     /// <summary>What the record names, in the order found.</summary>
@@ -171,6 +180,12 @@ public sealed class ContentReferenceIndex
     private static readonly ContentRecord AdminCommandsRecord = new(ContentRecordKind.Code, new Guid("6f1d2c8a-3b4e-4d5f-9a6b-7c8d9e0f1002"), "Admin Mode commands");
 
     private static readonly ContentRecord MapPreviewsRecord = new(ContentRecordKind.Code, new Guid("6f1d2c8a-3b4e-4d5f-9a6b-7c8d9e0f1003"), "Map tab previews");
+
+    private static readonly ContentRecord BlueprintsCodeRecord = new(ContentRecordKind.Code, new Guid("6f1d2c8a-3b4e-4d5f-9a6b-7c8d9e0f1004"), "Blueprints (code)");
+
+    private static readonly ContentRecord LootboxesCodeRecord = new(ContentRecordKind.Code, new Guid("6f1d2c8a-3b4e-4d5f-9a6b-7c8d9e0f1005"), "Loot boxes (code)");
+
+    private static readonly ContentRecord InterfaceCodeRecord = new(ContentRecordKind.Code, new Guid("6f1d2c8a-3b4e-4d5f-9a6b-7c8d9e0f1006"), "Interface (code)");
 
     private static ContentRecord AuraRecord(AuraDefinition aura) => new(ContentRecordKind.Aura, aura.Id, aura.Name);
 
@@ -300,6 +315,14 @@ public sealed class ContentReferenceIndex
         foreach (var terrainId in terrainIds)
         {
             Add(new ContentReference(from, TerrainRecord(catalogs, terrainId), ContentReferenceKind.LaysTerrainInCode));
+        }
+    }
+
+    private void AddCodeSpriteReferences(ContentRecord from, IReadOnlyList<Guid> spriteIds)
+    {
+        foreach (var spriteId in spriteIds)
+        {
+            Add(new ContentReference(from, new ContentRecord(ContentRecordKind.Sprite, spriteId, ContentGuid.Format(spriteId)), ContentReferenceKind.DrawsSpriteInCode));
         }
     }
 

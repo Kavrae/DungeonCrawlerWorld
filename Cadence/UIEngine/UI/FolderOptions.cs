@@ -5,8 +5,8 @@ namespace UIEngine.UI;
 /// <summary>Folder-specific configuration -- same "independent option group" pattern as TextOptions for TextWindow (see WindowOptions).</summary>
 public sealed class FolderOptions
 {
-    /// <summary>Looked up in the sprite manifest (SpriteSheetService.Sprites). Falls back to FallbackGlyph if the name isn't found there.</summary>
-    public string? SpriteName { get; init; }
+    /// <summary>Looked up in the sprite manifest (SpriteSheetService.Sprites). Falls back to FallbackGlyph if the sprite isn't found there.</summary>
+    public Guid? SpriteId { get; init; }
 
     public string? FallbackGlyph { get; init; }
 

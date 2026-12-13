@@ -36,6 +36,65 @@ public sealed class ContentTypeRegistry
         return registry;
     }
 
+    /// <summary>Runs every module's DeclareContentTypes, in order, then every owner's.</summary>
+    /// <param name="owners">Owners of content types no module declares (IContentTypeOwner), each under its own name.</param>
+    public static ContentTypeRegistry Declare(IEnumerable<IModule> modules, GameplayTagRegistry tags, IEnumerable<IContentTypeOwner> owners)
+    {
+        var registry = Declare(modules, tags);
+        foreach (var owner in owners)
+        {
+            owner.DeclareContentTypes(new ContentTypeDeclarations(registry, owner.Name));
+        }
+
+        return registry;
+    }
+
+    /// <summary>A registry holding only owners' content types, with no modules and so no gameplay tags: for a host that reads a table of its own outside any build.</summary>
+    public static ContentTypeRegistry ForOwners(params IContentTypeOwner[] owners) =>
+        Declare([], GameplayTagRegistry.Declare([]), owners);
+
+    /// <summary>A registry holding everything this one does, then every owner's content types: a host's view of a build's content with its own presentation tables beside it.</summary>
+    /// <remarks>This registry is left as it was; the copy shares its codecs and tags.</remarks>
+    public ContentTypeRegistry WithOwners(params IContentTypeOwner[] owners)
+    {
+        var registry = new ContentTypeRegistry(Tags);
+        foreach (var (valueType, codec) in _valueCodecsByType)
+        {
+            registry._valueCodecsByType[valueType] = codec;
+        }
+
+        foreach (var (baseType, family) in _familiesByBaseType)
+        {
+            var copy = new PolymorphicFamily();
+            foreach (var member in family.Members)
+            {
+                copy.CodecsByName[member.Name] = member.Codec;
+                copy.MembersByType[member.Codec.ValueType] = member;
+                copy.Members.Add(member);
+            }
+
+            registry._familiesByBaseType[baseType] = copy;
+        }
+
+        foreach (var (codec, moduleName) in _moduleNamesByCodec)
+        {
+            registry._moduleNamesByCodec[codec] = moduleName;
+        }
+
+        foreach (var (moduleName, version) in _contentVersionsByModuleName)
+        {
+            registry._contentVersionsByModuleName[moduleName] = version;
+        }
+
+        registry._textColorNames.UnionWith(_textColorNames);
+        foreach (var owner in owners)
+        {
+            owner.DeclareContentTypes(new ContentTypeDeclarations(registry, owner.Name));
+        }
+
+        return registry;
+    }
+
     /// <summary>The build's gameplay tags and domains: what a Tag or TagSet field's values are checked against on read.</summary>
     public GameplayTagRegistry Tags { get; }
 

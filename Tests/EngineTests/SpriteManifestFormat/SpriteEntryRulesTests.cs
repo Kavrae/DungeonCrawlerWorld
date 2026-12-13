@@ -5,7 +5,7 @@ namespace Tests.EngineTests.SpriteManifestFormat;
 [TestClass]
 public sealed class SpriteEntryRulesTests
 {
-    private static SpriteManifestCell Cell(int columnSpan = 0, int rowSpan = 0) => new("sheet.png", 0, 0, 16, 16, columnSpan, rowSpan);
+    private static SpriteManifestCell Cell(int columnSpan = 0, int rowSpan = 0) => TestSpriteSheets.Cell("sheet.png", 0, 0, columnSpan, rowSpan);
 
     [TestMethod]
     public void SpanOf_TheSavedSpan_WhenThereIsOne() =>
@@ -61,7 +61,7 @@ public sealed class SpriteLinkLayoutTests
     public void PieceFor_AnEmptySlot_IsTheFallbackPiece()
     {
         var slots = SpriteLinkLayout.Cardinal.NewVariantSet();
-        var fallback = new SpriteManifestCell("sheet.png", 1, 1, 16, 16);
+        var fallback = TestSpriteSheets.Cell("sheet.png", 1, 1);
         slots[SpriteLinkLayout.Cardinal.FallbackMask] = fallback;
 
         Assert.AreSame(fallback, SpriteLinkLayout.Cardinal.PieceFor(slots, SpriteLinks.North));

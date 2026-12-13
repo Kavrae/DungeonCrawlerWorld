@@ -17,7 +17,6 @@ namespace Game.Modules.Lootboxes;
 /// <cleanupVersion>1</cleanupVersion>
 public sealed class LootboxCatalog(ItemCatalog itemCatalog) : Catalog<LootboxTypeDefinition>(static definition => definition.Id), IItemDefinitionSource
 {
-    public const string DefaultSpriteName = "Lootbox";
     public const string DefaultGlyph = "L";
     public static readonly Color DefaultGlyphColor = Color.Gold;
 
@@ -39,9 +38,6 @@ public sealed class LootboxCatalog(ItemCatalog itemCatalog) : Catalog<LootboxTyp
         return Engine.Content.ContentGuid.Derive(ItemIdNamespace, bytes);
     }
 
-    /// <summary>The sprite a box of type and rarity shows: the type's base name and the rarity, "Lootbox-Bronze".</summary>
-    public static string SpriteNameFor(LootboxTypeDefinition type, LootboxRarity rarity) => $"{type.SpriteName ?? DefaultSpriteName}-{rarity}";
-
     /// <summary>"Bronze Adventurer Box".</summary>
     public string DisplayName(LootboxKind kind) => $"{kind.Rarity} {GetTypeDefinition(kind.TypeId).Name} Box";
 
@@ -57,7 +53,7 @@ public sealed class LootboxCatalog(ItemCatalog itemCatalog) : Catalog<LootboxTyp
         var itemDefinition = new ItemDefinition(
             ItemIdFor(kind),
             DisplayName(kind),
-            SpriteNameFor(type, kind.Rarity),
+            type.SpriteIdFor(kind.Rarity),
             type.Glyph ?? DefaultGlyph,
             type.GlyphColor ?? DefaultGlyphColor,
             Tags: [GameTags.ItemLootbox],

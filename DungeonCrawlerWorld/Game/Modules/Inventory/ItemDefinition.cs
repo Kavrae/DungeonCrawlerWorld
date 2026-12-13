@@ -9,7 +9,7 @@ namespace Game.Modules.Inventory;
 /// <summary>Represents the definition of an item in the game.</summary>
 /// <param name="Id">The unique identifier for the item.</param>
 /// <param name="Name">The name of the item.</param>
-/// <param name="SpriteName">The name of the sprite representing the item. Falls back to the Glyph if not provided.</param>
+/// <param name="SpriteId">The name of the sprite representing the item. Falls back to the Glyph if not provided.</param>
 /// <param name="Glyph">The fallback character used to represent the item in the UI.</param>
 /// <param name="GlyphColor">The color of the item's glyph.</param>
 /// <param name="Tags">The item's own tags; its activator's implied tags are added to them.</param>
@@ -27,7 +27,7 @@ namespace Game.Modules.Inventory;
 public sealed record ItemDefinition(
     Guid Id,
     string Name,
-    string? SpriteName,
+    Guid? SpriteId,
     string Glyph,
     Color GlyphColor,
     GameplayTagSet Tags,
@@ -40,7 +40,7 @@ public sealed record ItemDefinition(
     IItemContents? Contents = null,
     bool CanTrade = true,
     ToggleSpec? Toggle = null)
-    : ActivatableDefinition(Id, Name, SpriteName, Glyph, GlyphColor, (Activator is null ? Tags : Tags.Union(Activator.ImpliedTags)).Union(EffectEntries.ImpliedTagsOf(Effects)), Effects, Description, Summary, Toggle)
+    : ActivatableDefinition(Id, Name, SpriteId, Glyph, GlyphColor, (Activator is null ? Tags : Tags.Union(Activator.ImpliedTags)).Union(EffectEntries.ImpliedTagsOf(Effects)), Effects, Description, Summary, Toggle)
 {
     /// <summary>The item's effects; a scroll's are always its spell's (ScrollActivator), read from the activator it holds now, so a copy with another scroll activator applies that one's spell.</summary>
     public override IReadOnlyList<Effect> Effects

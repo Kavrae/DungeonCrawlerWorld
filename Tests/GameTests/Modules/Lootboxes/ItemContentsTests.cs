@@ -11,7 +11,7 @@ namespace Tests.GameTests.Modules.Lootboxes;
 public sealed class ItemContentsTests
 {
     private static ItemDefinition Item(string name, params GameplayTag[] tags) =>
-        new(Guid.NewGuid(), name, SpriteName: null, Glyph: "?", Color.White, Tags: GameplayTagSet.Create(tags), Effects: []);
+        new(Guid.NewGuid(), name, SpriteId: null, Glyph: "?", Color.White, Tags: GameplayTagSet.Create(tags), Effects: []);
 
     private static ItemCatalog CatalogWithPlainItemsAndABox(out ItemDefinition[] plainItems)
     {

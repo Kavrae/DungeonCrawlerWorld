@@ -75,19 +75,21 @@ public sealed record FieldEditorDescription(FormattedText Label, FieldValueKind 
     /// <summary>What explains the value beyond its label -- its unit, what a special value means -- shown first in the label's tooltip, set or not.</summary>
     public FormattedText? Hint { get; init; }
 
-    /// <summary>The label of a button between the control and the revert button ("New..."), which raises FieldRow.ActionRequested; null for none.</summary>
-    public FormattedText? ActionLabel { get; init; }
-
-    /// <summary>The action button's tooltip.</summary>
-    public FormattedText? ActionTooltip { get; init; }
-
-    /// <summary>Whether the action button can be pressed now; its tooltip says why not.</summary>
-    public bool ActionEnabled { get; init; } = true;
+    /// <summary>The buttons between the control and the revert button, in order ("New...", "Select..."), each raising FieldRow.ActionRequested with its index; none by default.</summary>
+    public IReadOnlyList<FieldRowAction> Actions { get; init; } = [];
 }
+
+/// <summary>A button on a FieldRow beside its control: its label, its tooltip, and whether it can be pressed now (the tooltip says why not).</summary>
+public sealed record FieldRowAction(FormattedText Label, FormattedText? Tooltip = null, bool Enabled = true);
 
 /// <summary>A FieldRow's value, in the shape its kind takes: Text, Number, Boolean, the chosen index (with Text for free text), the chosen indices, or a Color.</summary>
 public readonly record struct FieldValue(string Text = "", double Number = 0d, bool Boolean = false, int ChoiceIndex = -1, IReadOnlyList<int>? ChoiceIndices = null, Color Color = default)
 {
+    private readonly string? _text = Text;
+
+    /// <summary>The text; empty in default(FieldValue), which a row takes for a field with no value yet, so a row never compares what is typed with null.</summary>
+    public string Text { get => _text ?? string.Empty; init => _text = value; }
+
     public static FieldValue OfText(string text) => new(Text: text);
 
     public static FieldValue OfNumber(double number) => new(Number: number);

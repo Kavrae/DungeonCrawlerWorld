@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using SpriteFormat;
 
@@ -15,38 +16,91 @@ public sealed class SpriteManifestFormatTests
 
     private const string Sheet = "sheet.png";
 
-    private static string ManifestJson(params SpriteManifestEntry[] entries) => JsonSerializer.Serialize(entries);
+    /// <summary>A Sprites table holding entries, each given an id of its own (by name and place, so a repeated name is still its own record).</summary>
+    private static string ManifestJson(params SpriteManifestEntry[] entries) =>
+        SpriteManifest.Serialize(entries.Select((entry, index) => entry with { Id = SpriteManifestEntry.IdFor($"{entry.Name}#{index}") }));
+
+    private static readonly ConcurrentDictionary<string, SpriteSheetRecord> SheetsUsed = new([new(Sheet, TestSpriteSheets.Sheet(Sheet))]);
+
+    /// <summary>The 16x16 sheet and every sized one a test has asked for (SizedCell).</summary>
+    private static SpriteSheets AllSheets => TestSpriteSheets.Of([.. SheetsUsed.Values]);
+
+    /// <summary>A cell on a sheet of width x height cells, one sheet per size.</summary>
+    private static SpriteManifestCell SizedCell(int column, int row, int width, int height)
+    {
+        var path = $"sheet-{width}x{height}.png";
+        SheetsUsed.TryAdd(path, TestSpriteSheets.Sheet(path, width, height));
+        return TestSpriteSheets.Cell(path, column, row);
+    }
+
+    private static SpriteSheetRecord SheetOf(SpriteManifestCell cell) => AllSheets.SheetOf(cell)!;
+
+    private static SpriteManifest ParseTable(string table) => SpriteManifest.Read(table, SpriteManifest.FileName, AllSheets);
+
+    /// <summary>The one record line of a table of entry alone.</summary>
+    private static string RecordLine(SpriteManifestEntry entry) => ManifestJson(entry).Split('\n')[1];
 
     private static SpriteManifestEntry PlacedEntry(string name, int sourceWidth, int sourceHeight, int pixelsPerTile, int? pivotX = null, int? pivotY = null) =>
-        new(name, [new SpriteManifestCell(Sheet, 0, 0, sourceWidth, sourceHeight)], pixelsPerTile, pivotX, pivotY);
+        new(name, [SizedCell(0, 0, sourceWidth, sourceHeight)], pixelsPerTile, pivotX, pivotY);
 
     private static List<SpriteManifestCell?> Cells(int count) =>
-        [.. Enumerable.Range(0, count).Select(index => new SpriteManifestCell(Sheet, index, 0, 16, 16))];
+        [.. Enumerable.Range(0, count).Select(index => TestSpriteSheets.Cell(Sheet, index, 0))];
 
     private static SpriteManifestEntry ParsedEntry(string json, string name) =>
-        SpriteManifest.Parse(json).TryGetEntry(name, out var entry) ? entry : throw new AssertFailedException($"No entry '{name}' was parsed.");
+        ParseTable(json).TryGetEntry(name, out var entry) ? entry : throw new AssertFailedException($"No entry '{name}' was parsed.");
 
     [TestMethod]
     public void Deserialize_EntryWithoutNewFields_ReadsAsOneByOneUnplacedUnlinked()
     {
-        const string json = """[{"Name":"Old","Cells":[{"SheetPath":"sheet.png","Column":2,"Row":3,"CellWidth":16,"CellHeight":16}]}]""";
-
-        var entry = ParsedEntry(json, "Old");
+        var entry = ParsedEntry(ManifestJson(new SpriteManifestEntry("Old", [TestSpriteSheets.Cell(Sheet, 2, 3)])), "Old");
         var cell = entry.Cells.Single()!;
 
         Assert.AreEqual(1, cell.EffectiveColumnSpan);
         Assert.AreEqual(1, cell.EffectiveRowSpan);
-        Assert.AreEqual(new SpriteSourceRectangle(32, 48, 16, 16), cell.SourceRectangle);
-        Assert.IsNull(entry.PlacementFor(cell));
+        Assert.AreEqual(new SpriteSourceRectangle(32, 48, 16, 16), cell.SourceRectangleOn(SheetOf(cell)));
+        Assert.IsNull(entry.PlacementFor(cell, SheetOf(cell)));
         Assert.AreEqual(SpriteLinking.None, entry.Linking);
     }
 
     [TestMethod]
-    public void Serialize_EntryWithoutNewFields_WritesOnlyTheOriginalProperties()
+    public void Serialize_APlainEntry_WritesOnlyItsIdNameAndCellPositions()
     {
-        var json = JsonSerializer.Serialize(new SpriteManifestEntry("Old", [new SpriteManifestCell(Sheet, 2, 3, 16, 16)]));
+        var entry = new SpriteManifestEntry("Old", [TestSpriteSheets.Cell(Sheet, 2, 3)]);
 
-        Assert.AreEqual("""{"Name":"Old","Cells":[{"SheetPath":"sheet.png","Column":2,"Row":3,"CellWidth":16,"CellHeight":16}]}""", json);
+        var line = RecordLine(entry);
+
+        Assert.AreEqual($$"""{"id":"{{Engine.Content.ContentGuid.Format(SpriteManifestEntry.IdFor("Old#0"))}}","n":"Old","c":[{"sh":"{{Engine.Content.ContentGuid.Format(SpriteSheetRecord.IdFor(Sheet))}}","x":2,"y":3}]}""", line);
+    }
+
+    [TestMethod]
+    public void Serialize_ACellOnASheetOfAnotherSize_WritesNoSize_ItsSheetHoldsIt()
+    {
+        var line = RecordLine(new SpriteManifestEntry("Big", [SizedCell(0, 0, 24, 32)]));
+
+        Assert.DoesNotContain("\"w\"", line);
+        Assert.DoesNotContain("\"h\"", line);
+    }
+
+    [TestMethod]
+    public void Serialize_AnUnfinishedLinkedSet_WritesItsEmptySlotsAsNullInPlace()
+    {
+        List<SpriteManifestCell?> cells = [.. Cells(16)];
+        cells[3] = null;
+        cells[15] = null;
+
+        var parsed = ParsedEntry(ManifestJson(new SpriteManifestEntry("Unfinished", cells, Linking: SpriteLinking.Cardinal)), "Unfinished");
+
+        CollectionAssert.AreEqual(cells, parsed.Cells);
+    }
+
+    [TestMethod]
+    public void Serialize_VariantWeights_RoundTrip()
+    {
+        var entry = new SpriteManifestEntry("Weighted", Cells(32), Linking: SpriteLinking.Cardinal, VariantWeights: [70, 30]);
+
+        var parsed = ParsedEntry(ManifestJson(entry), "Weighted");
+
+        CollectionAssert.AreEqual(new[] { 70, 30 }, parsed.VariantWeights);
     }
 
     [TestMethod]
@@ -62,10 +116,10 @@ public sealed class SpriteManifestFormatTests
             ColumnSpan: 2,
             RowSpan: 3);
 
-        var json = JsonSerializer.Serialize(new[] { original });
+        var json = ManifestJson(original);
         var roundTripped = ParsedEntry(json, "Linked");
 
-        StringAssert.Contains(json, "\"Linking\":\"Cardinal\"");
+        StringAssert.Contains(json, "\"lk\":\"Cardinal\"");
         Assert.AreEqual(32, roundTripped.PixelsPerTile);
         Assert.AreEqual(16, roundTripped.PivotX);
         Assert.AreEqual(48, roundTripped.PivotY);
@@ -76,21 +130,25 @@ public sealed class SpriteManifestFormatTests
     }
 
     [TestMethod]
-    public void Parse_AnOldLinkGroup_IsIgnored()
+    public void Parse_AnUndeclaredKey_LeavesTheRecordOutAtItsLine()
     {
-        const string json = """[{"Name":"Top","Cells":[{"SheetPath":"sheet.png","Column":0,"Row":0,"CellWidth":16,"CellHeight":16}],"LinkGroup":"stone-wall"}]""";
+        var table = ManifestJson(new SpriteManifestEntry("Good", Cells(1)), new SpriteManifestEntry("Odd", Cells(1)));
+        var lines = table.Split('\n');
+        var oddLine = Array.FindIndex(lines, line => line.Contains("\"Odd\""));
+        lines[oddLine] = lines[oddLine].Replace("}]}", "}],\"lg\":\"stone-wall\"}");
 
-        var entry = ParsedEntry(json, "Top");
+        var manifest = ParseTable(string.Join('\n', lines));
 
-        Assert.DoesNotContain("LinkGroup", JsonSerializer.Serialize(entry));
+        Assert.AreEqual("Good", manifest.Entries.Single().Name);
+        StringAssert.Contains(SingleProblem(manifest), $"{SpriteManifest.FileName}:{oddLine + 1}");
     }
 
     [TestMethod]
     public void SourceRectangle_TwoByOneSpan_IsTwoCellsWideFromItsOriginCell()
     {
-        var cell = new SpriteManifestCell(Sheet, 3, 2, 16, 16, ColumnSpan: 2, RowSpan: 1);
+        var cell = TestSpriteSheets.Cell(Sheet, 3, 2, ColumnSpan: 2, RowSpan: 1);
 
-        Assert.AreEqual(new SpriteSourceRectangle(48, 32, 32, 16), cell.SourceRectangle);
+        Assert.AreEqual(new SpriteSourceRectangle(48, 32, 32, 16), cell.SourceRectangleOn(SheetOf(cell)));
     }
 
     [TestMethod]
@@ -98,7 +156,7 @@ public sealed class SpriteManifestFormatTests
     {
         var entry = PlacedEntry("Tall", 32, 64, 32);
 
-        Assert.AreEqual(new SpritePlacement(32, 16, 64), entry.PlacementFor(entry.Cells[0]!));
+        Assert.AreEqual(new SpritePlacement(32, 16, 64), entry.PlacementFor(entry.Cells[0]!, SheetOf(entry.Cells[0]!)));
     }
 
     [TestMethod]
@@ -109,7 +167,7 @@ public sealed class SpriteManifestFormatTests
     {
         var json = ManifestJson(new SpriteManifestEntry("Broken-Top", Cells(cellCount), Linking: SpriteLinking.Cardinal));
 
-        var problem = SingleProblem(SpriteManifest.Parse(json));
+        var problem = SingleProblem(ParseTable(json));
 
         StringAssert.Contains(problem, "'Broken-Top'");
     }
@@ -127,15 +185,16 @@ public sealed class SpriteManifestFormatTests
     [TestMethod]
     public void Serialize_RotationAndFlips_RoundTripAndAreOmittedWhenUnset()
     {
-        var transformed = new SpriteManifestCell(Sheet, 1, 1, 16, 16, Rotation: 90, FlipHorizontal: true);
-        var plainJson = JsonSerializer.Serialize(new SpriteManifestCell(Sheet, 1, 1, 16, 16));
+        var transformed = TestSpriteSheets.Cell(Sheet, 1, 1, Rotation: 90, FlipHorizontal: true);
+        var plainJson = RecordLine(new SpriteManifestEntry("Plain", [TestSpriteSheets.Cell(Sheet, 1, 1)]));
 
         var json = ManifestJson(new SpriteManifestEntry("Turned", [transformed]));
         var roundTripped = ParsedEntry(json, "Turned").Cells.Single();
 
         Assert.AreEqual(transformed, roundTripped);
-        Assert.DoesNotContain("Rotation", plainJson);
-        Assert.DoesNotContain("Flip", plainJson);
+        Assert.DoesNotContain("\"rot\"", plainJson);
+        Assert.DoesNotContain("\"fh\"", plainJson);
+        Assert.DoesNotContain("\"fv\"", plainJson);
     }
 
     [TestMethod]
@@ -144,9 +203,9 @@ public sealed class SpriteManifestFormatTests
     [DataRow(-90)]
     public void Parse_RotationNotAQuarterTurn_LeavesItOutNamingTheEntry(int rotation)
     {
-        var json = ManifestJson(new SpriteManifestEntry("Askew", [new SpriteManifestCell(Sheet, 0, 0, 16, 16, Rotation: rotation)]));
+        var json = ManifestJson(new SpriteManifestEntry("Askew", [TestSpriteSheets.Cell(Sheet, 0, 0, Rotation: rotation)]));
 
-        var problem = SingleProblem(SpriteManifest.Parse(json));
+        var problem = SingleProblem(ParseTable(json));
 
         StringAssert.Contains(problem, "'Askew'");
     }
@@ -156,9 +215,9 @@ public sealed class SpriteManifestFormatTests
     [DataRow(270)]
     public void Parse_QuarterTurnOfANonSquareCell_LeavesItOutNamingTheEntry(int rotation)
     {
-        var json = ManifestJson(new SpriteManifestEntry("Lanky", [new SpriteManifestCell(Sheet, 0, 0, 16, 16, RowSpan: 2, Rotation: rotation)]));
+        var json = ManifestJson(new SpriteManifestEntry("Lanky", [TestSpriteSheets.Cell(Sheet, 0, 0, RowSpan: 2, Rotation: rotation)]));
 
-        var problem = SingleProblem(SpriteManifest.Parse(json));
+        var problem = SingleProblem(ParseTable(json));
 
         StringAssert.Contains(problem, "'Lanky'");
     }
@@ -166,17 +225,17 @@ public sealed class SpriteManifestFormatTests
     [TestMethod]
     public void Parse_HalfTurnOfANonSquareCell_Loads()
     {
-        var json = ManifestJson(new SpriteManifestEntry("Upended", [new SpriteManifestCell(Sheet, 0, 0, 16, 16, RowSpan: 2, Rotation: 180, FlipVertical: true)]));
+        var json = ManifestJson(new SpriteManifestEntry("Upended", [TestSpriteSheets.Cell(Sheet, 0, 0, RowSpan: 2, Rotation: 180, FlipVertical: true)]));
 
-        Assert.IsTrue(SpriteManifest.Parse(json).TryGetEntry("Upended", out _));
+        Assert.IsTrue(ParseTable(json).TryGetEntry("Upended", out _));
     }
 
     private static SpriteManifestEntry Wall(string name, int faceHeightPixels, int topHeightPixels, int pixelsPerTile = 16) =>
         new(
             name,
-            [new SpriteManifestCell(Sheet, 0, 0, 16, faceHeightPixels)],
+            [SizedCell(0, 0, 16, faceHeightPixels)],
             PixelsPerTile: pixelsPerTile,
-            Top: new SpriteManifestPart([.. Cells(16).Select(cell => cell! with { CellHeight = topHeightPixels })], PixelsPerTile: pixelsPerTile, Linking: SpriteLinking.Cardinal));
+            Top: new SpriteManifestPart([.. Enumerable.Range(0, 16).Select(index => (SpriteManifestCell?)SizedCell(index, 0, 16, topHeightPixels))], PixelsPerTile: pixelsPerTile, Linking: SpriteLinking.Cardinal));
 
     [TestMethod]
     public void Serialize_WallTop_RoundTripsAndIsOmittedWithoutOne()
@@ -187,7 +246,7 @@ public sealed class SpriteManifestFormatTests
 
         Assert.AreEqual(SpriteLinking.Cardinal, parsed.Top!.Linking);
         CollectionAssert.AreEqual(wall.Top!.Cells, parsed.Top.Cells);
-        Assert.DoesNotContain("Top", JsonSerializer.Serialize(new SpriteManifestEntry("Plain", Cells(1))));
+        Assert.DoesNotContain("\"top\"", RecordLine(new SpriteManifestEntry("Plain", Cells(1))));
     }
 
     [TestMethod]
@@ -196,13 +255,13 @@ public sealed class SpriteManifestFormatTests
     [DataRow(24, 2)]
     public void HeightRows_PlacedFace_CountsEveryRowItReaches(int faceHeightPixels, int expectedRows)
     {
-        Assert.AreEqual(expectedRows, Wall("Stone", faceHeightPixels, 16).Face.HeightRows());
+        Assert.AreEqual(expectedRows, Wall("Stone", faceHeightPixels, 16).Face.HeightRows(AllSheets));
     }
 
     [TestMethod]
     public void HeightRows_StretchedFace_IsOneRow()
     {
-        Assert.AreEqual(1, new SpriteManifestPart([new SpriteManifestCell(Sheet, 0, 0, 16, 16, RowSpan: 3)]).HeightRows());
+        Assert.AreEqual(1, new SpriteManifestPart([TestSpriteSheets.Cell(Sheet, 0, 0, RowSpan: 3)]).HeightRows(AllSheets));
     }
 
     [TestMethod]
@@ -223,7 +282,7 @@ public sealed class SpriteManifestFormatTests
     {
         var json = ManifestJson(Wall("Tower", faceHeightPixels, topHeightPixels));
 
-        var problem = SingleProblem(SpriteManifest.Parse(json));
+        var problem = SingleProblem(ParseTable(json));
 
         StringAssert.Contains(problem, "'Tower' (top");
     }
@@ -233,11 +292,11 @@ public sealed class SpriteManifestFormatTests
     {
         var wall = new SpriteManifestEntry(
             "Tall",
-            [new SpriteManifestCell(Sheet, 0, 0, 16, 48)],
+            [SizedCell(0, 0, 16, 48)],
             PixelsPerTile: 16,
-            Top: new SpriteManifestPart([new SpriteManifestCell(Sheet, 1, 0, 16, 16)]));
+            Top: new SpriteManifestPart([TestSpriteSheets.Cell(Sheet, 1, 0)]));
 
-        var problem = SingleProblem(SpriteManifest.Parse(ManifestJson(wall)));
+        var problem = SingleProblem(ParseTable(ManifestJson(wall)));
 
         StringAssert.Contains(problem, "on a 3-row face");
     }
@@ -275,7 +334,7 @@ public sealed class SpriteManifestFormatTests
         var faceCells = Cells(8);
         faceCells[4 + SpriteLinks.Standalone] = null;
 
-        var problem = SingleProblem(SpriteManifest.Parse(ManifestJson(WallWithFace(faceCells))));
+        var problem = SingleProblem(ParseTable(ManifestJson(WallWithFace(faceCells))));
 
         StringAssert.Contains(problem, "'Stone'");
         StringAssert.Contains(problem, "variant set 2");
@@ -286,7 +345,7 @@ public sealed class SpriteManifestFormatTests
     [DataRow(5)]
     public void Parse_HorizontalFaceNotInWholeSetsOfFour_LeavesItOut(int cellCount)
     {
-        SingleProblem(SpriteManifest.Parse(ManifestJson(WallWithFace(Cells(cellCount)))));
+        SingleProblem(ParseTable(ManifestJson(WallWithFace(Cells(cellCount)))));
     }
 
     [TestMethod]
@@ -374,25 +433,62 @@ public sealed class SpriteManifestFormatTests
     [TestMethod]
     public void Parse_ATintedCell_RoundTripsItsTint_AndAnUntintedOneWritesNone()
     {
-        var tinted = new SpriteManifestCell(Sheet, 0, 0, 16, 16, Tint: "#80C0FF");
+        var tinted = TestSpriteSheets.Cell(Sheet, 0, 0, Tint: "#80C0FF");
 
-        var parsed = SpriteManifest.Parse(ManifestJson(new SpriteManifestEntry("Mossy", [tinted]))).Entries.Single().Cells.Single()!;
+        var parsed = ParseTable(ManifestJson(new SpriteManifestEntry("Mossy", [tinted]))).Entries.Single().Cells.Single()!;
 
         Assert.AreEqual("#80C0FF", parsed.Tint);
         Assert.AreEqual(new SpriteColor(128, 192, 255), parsed.TintColor);
-        Assert.DoesNotContain("Tint", JsonSerializer.Serialize(new SpriteManifestCell(Sheet, 0, 0, 16, 16)));
+        Assert.DoesNotContain("\"tn\"", RecordLine(new SpriteManifestEntry("Plain", Cells(1))));
     }
 
     [TestMethod]
     [DataRow("blue")]
     [DataRow("#12345")]
-    public void Parse_AMalformedTint_LeavesItOutNamingTheEntry(string tint)
+    public void FromEntries_AMalformedTint_LeavesItOutNamingTheEntry_AndTheTableRefusesToWriteIt(string tint)
     {
-        var json = ManifestJson(new SpriteManifestEntry("Smudged", [new SpriteManifestCell(Sheet, 0, 0, 16, 16, Tint: tint)]));
+        var smudged = new SpriteManifestEntry("Smudged", [TestSpriteSheets.Cell(Sheet, 0, 0, Tint: tint)]);
 
-        var problem = SingleProblem(SpriteManifest.Parse(json));
+        var problem = SingleProblem(SpriteManifest.FromEntries([smudged], AllSheets));
 
         StringAssert.Contains(problem, "'Smudged'");
+        Assert.ThrowsExactly<InvalidOperationException>(() => ManifestJson(smudged));
+    }
+
+    [TestMethod]
+    public void Read_ADisabledRecord_ResolvesItsGuidToItsReplacement_AndOneWithNoneToNothing()
+    {
+        var kept = new SpriteManifestEntry("Kept", Cells(1)) { Id = SpriteManifestEntry.IdFor("Kept") };
+        var retired = SpriteManifestEntry.IdFor("Retired");
+        var dropped = SpriteManifestEntry.IdFor("Dropped");
+        var table = string.Join('\n',
+            Engine.Content.ContentTable.Header(SpriteManifest.TableName),
+            Engine.Content.ContentTable.WriteLine(kept, SpriteManifest.Types),
+            Engine.Content.ContentTable.WriteDisabled(new SpriteManifestEntry("Retired", Cells(1)) { Id = retired }, kept.Id, SpriteManifest.Types),
+            Engine.Content.ContentTable.WriteDisabled(new SpriteManifestEntry("Dropped", Cells(1)) { Id = dropped }, null, SpriteManifest.Types),
+            string.Empty);
+
+        var manifest = ParseTable(table);
+
+        Assert.IsTrue(manifest.TryGetEntry(retired, out var resolved));
+        Assert.AreEqual("Kept", resolved.Name);
+        Assert.IsFalse(manifest.TryGetEntry(dropped, out _));
+        Assert.IsFalse(manifest.TryGetEntry("Retired", out _));
+        Assert.AreEqual("Kept", manifest.Entries.Single().Name);
+    }
+
+    [TestMethod]
+    public void Read_ACycleOfReplacements_IsAMiss()
+    {
+        var first = SpriteManifestEntry.IdFor("First");
+        var second = SpriteManifestEntry.IdFor("Second");
+        var table = string.Join('\n',
+            Engine.Content.ContentTable.Header(SpriteManifest.TableName),
+            Engine.Content.ContentTable.WriteDisabled(new SpriteManifestEntry("First", Cells(1)) { Id = first }, second, SpriteManifest.Types),
+            Engine.Content.ContentTable.WriteDisabled(new SpriteManifestEntry("Second", Cells(1)) { Id = second }, first, SpriteManifest.Types),
+            string.Empty);
+
+        Assert.IsFalse(ParseTable(table).TryGetEntry(first, out _));
     }
 
     [TestMethod]
@@ -443,7 +539,7 @@ public sealed class SpriteManifestFormatTests
     {
         var json = ManifestJson(new SpriteManifestEntry("Lopsided", Cells(8), Linking: SpriteLinking.Horizontal, VariantWeights: [.. chances]));
 
-        var problem = SingleProblem(SpriteManifest.Parse(json));
+        var problem = SingleProblem(ParseTable(json));
 
         StringAssert.Contains(problem, "'Lopsided'");
     }
@@ -453,7 +549,7 @@ public sealed class SpriteManifestFormatTests
     {
         var json = ManifestJson(new SpriteManifestEntry("Options", Cells(2), VariantWeights: [50, 50]));
 
-        SingleProblem(SpriteManifest.Parse(json));
+        SingleProblem(ParseTable(json));
     }
 
     [TestMethod]
@@ -477,7 +573,7 @@ public sealed class SpriteManifestFormatTests
         cells[1] = null;
         var json = ManifestJson(new SpriteManifestEntry("Gappy", cells));
 
-        var problem = SingleProblem(SpriteManifest.Parse(json));
+        var problem = SingleProblem(ParseTable(json));
 
         StringAssert.Contains(problem, "'Gappy'");
     }
@@ -485,11 +581,11 @@ public sealed class SpriteManifestFormatTests
     [TestMethod]
     public void Parse_EntrySpan_DoesNotChangeItsCells()
     {
-        const string json = """[{"Name":"Tall","Cells":[{"SheetPath":"sheet.png","Column":0,"Row":0,"CellWidth":16,"CellHeight":16,"RowSpan":2}],"ColumnSpan":1,"RowSpan":2}]""";
+        var json = ManifestJson(new SpriteManifestEntry("Tall", [TestSpriteSheets.Cell(Sheet, 0, 0, RowSpan: 2)], ColumnSpan: 1, RowSpan: 2));
 
         var cell = ParsedEntry(json, "Tall").Cells.Single()!;
 
-        Assert.AreEqual(new SpriteSourceRectangle(0, 0, 16, 32), cell.SourceRectangle);
+        Assert.AreEqual(new SpriteSourceRectangle(0, 0, 16, 32), cell.SourceRectangleOn(SheetOf(cell)));
     }
 
     [TestMethod]
@@ -497,7 +593,7 @@ public sealed class SpriteManifestFormatTests
     {
         var json = ManifestJson(PlacedEntry("Tower", 16, 64, 16));
 
-        var problem = SingleProblem(SpriteManifest.Parse(json));
+        var problem = SingleProblem(ParseTable(json));
 
         StringAssert.Contains(problem, "'Tower'");
         StringAssert.Contains(problem, "reaches 3 rows above");
@@ -508,7 +604,7 @@ public sealed class SpriteManifestFormatTests
     {
         var json = ManifestJson(PlacedEntry("Banner", 16, 16, 16, pivotX: 56));
 
-        var problem = SingleProblem(SpriteManifest.Parse(json));
+        var problem = SingleProblem(ParseTable(json));
 
         StringAssert.Contains(problem, "'Banner'");
         StringAssert.Contains(problem, "3 columns left");
@@ -519,7 +615,7 @@ public sealed class SpriteManifestFormatTests
     {
         var json = ManifestJson(PlacedEntry("Sunken", 16, 16, 16, pivotY: 8));
 
-        var problem = SingleProblem(SpriteManifest.Parse(json));
+        var problem = SingleProblem(ParseTable(json));
 
         StringAssert.Contains(problem, "'Sunken'");
         StringAssert.Contains(problem, "0.5 rows below");
@@ -532,7 +628,7 @@ public sealed class SpriteManifestFormatTests
 
         var reach = SpriteReach.Of(80, 48, new SpritePlacement(16, 40, 48));
 
-        Assert.IsTrue(SpriteManifest.Parse(json).TryGetEntry("Giant", out _));
+        Assert.IsTrue(ParseTable(json).TryGetEntry("Giant", out _));
         Assert.AreEqual(new SpriteReach(2, 2, 2, 0, RaisedRows: 0, IsWithinReachBox: true), reach);
     }
 
@@ -541,7 +637,7 @@ public sealed class SpriteManifestFormatTests
     {
         var json = ManifestJson(PlacedEntry("Flat", 16, 16, 0));
 
-        var problem = SingleProblem(SpriteManifest.Parse(json));
+        var problem = SingleProblem(ParseTable(json));
 
         StringAssert.Contains(problem, "'Flat'");
     }
@@ -550,10 +646,11 @@ public sealed class SpriteManifestFormatTests
     [TestMethod]
     public void Parse_CheckedInManifest_LoadsWithEveryEntryInsideTheReachBox()
     {
-        var json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SpriteManifest.json"));
+        var json = File.ReadAllText(Tests.UIEngine.TestSprites.ManifestPath);
 
-        var entries = SpriteManifest.Parse(json);
+        var entries = SpriteManifest.Read(json, SpriteManifest.FileName, Tests.UIEngine.TestSprites.Sheets);
 
         Assert.IsNotEmpty(entries.Entries);
+        Assert.IsEmpty(entries.Problems);
     }
 }

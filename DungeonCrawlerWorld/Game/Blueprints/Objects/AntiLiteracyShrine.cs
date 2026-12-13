@@ -1,3 +1,4 @@
+using Game.Content;
 using Game.Modules.Auras;
 using Microsoft.Xna.Framework;
 
@@ -20,6 +21,6 @@ public static class AntiLiteracyShrine
         Build = ShrineDurability.Build,
         Immunities = ShrineDurability.Immunities,
         Auras = [new AuraGrant(BuiltInAuraIds.AntiLiteracy, Power: 1, AntiLiteracyAuraSize)],
-        Appearance = new() { Name = Name, Description = Description, Glyph = "+", GlyphColor = Color.Tan, SpriteName = "Shrine-AntiLiteracy" }
+        Appearance = new() { Name = Name, Description = Description, Glyph = "+", GlyphColor = Color.Tan, SpriteId = BuiltInSpriteIds.AntiLiteracyShrine }
     };
 }

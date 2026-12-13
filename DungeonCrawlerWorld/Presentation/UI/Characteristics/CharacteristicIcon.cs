@@ -5,17 +5,15 @@ using Game.Views;
 
 namespace Presentation.UI.Characteristics;
 
-/// <summary>One small icon in an inspected entity's characteristic row: a sprite by name else a glyph, or a drawn footprint, and its tooltip.</summary>
-/// <param name="Footprint">Set for a drawn footprint, which then shows instead of SpriteName and Glyph.</param>
-public readonly record struct CharacteristicIcon(string TooltipText, string? SpriteName = null, string Glyph = "", Vector2Byte? Footprint = null);
+/// <summary>One small icon in an inspected entity's characteristic row: a sprite by Guid else a glyph, or a drawn footprint, and its tooltip.</summary>
+/// <param name="Footprint">Set for a drawn footprint, which then shows instead of SpriteId and Glyph.</param>
+public readonly record struct CharacteristicIcon(string TooltipText, Guid? SpriteId = null, string Glyph = "", Vector2Byte? Footprint = null);
 
 /// <summary>Which characteristic icons an entity shows, in order, and what each one says.</summary>
 public static class CharacteristicIcons
 {
     /// <summary>⁘ (U+2058, "four dot punctuation"): a swarm of specks, for Tiny.</summary>
     public const string TinyGlyph = "⁘";
-
-    public const string TinySpriteName = "characteristic-size-tiny";
 
     public static IReadOnlyList<CharacteristicIcon> For(OccupantView occupant) =>
         [Size(occupant.Size, occupant.Kind)];
@@ -27,7 +25,7 @@ public static class CharacteristicIcons
         var tooltipText = SizeTooltipText(category, footprint);
 
         return category == EntitySizeCategory.Tiny
-            ? new CharacteristicIcon(tooltipText, TinySpriteName, TinyGlyph)
+            ? new CharacteristicIcon(tooltipText, Glyph: TinyGlyph)
             : new CharacteristicIcon(tooltipText, Footprint: footprint);
     }
 

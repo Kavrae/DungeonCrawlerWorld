@@ -146,7 +146,7 @@ public sealed class InventoryGridContextMenuTargetTests
     {
         var fixture = Build(addItems: false);
         var plainStack = InventoryActions.AddItem(fixture.ComponentManager, PlayerEntityId, FirstItemId, quantity: 1);
-        var divergentStack = InventoryActions.AddDivergentItem(fixture.ComponentManager, PlayerEntityId, new ItemDefinition(FirstItemId, "Apple", "bruised", "a", Color.White, Tags: [], Effects: []));
+        var divergentStack = InventoryActions.AddDivergentItem(fixture.ComponentManager, PlayerEntityId, new ItemDefinition(FirstItemId, "Apple", null, "a", Color.White, Tags: [], Effects: []));
         fixture.Grid.Update(new GameTime());
         var merged = CellOf(fixture, FirstItemId);
         Assert.IsNull(merged.StackInstanceId, "The two stacks share one Merged Stack cell.");

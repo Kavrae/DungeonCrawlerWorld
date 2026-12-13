@@ -5,7 +5,7 @@ namespace Tests.EngineTests.SpriteManifestFormat;
 [TestClass]
 public sealed class SpriteAuthoringTests
 {
-    private static SpriteManifestCell Square() => new("sheet.png", 0, 0, 16, 16);
+    private static SpriteManifestCell Square() => TestSpriteSheets.Cell("sheet.png", 0, 0);
 
     [TestMethod]
     public void RotatedClockwise_FourTimes_IsUnturned()
@@ -48,18 +48,20 @@ public sealed class SpriteAuthoringTests
     [TestMethod]
     public void Spanning_CornersInEitherOrder_CoverTheSameCellsWithASpanOfOneWrittenAsAbsent()
     {
-        var forward = SpriteManifestCell.Spanning("sheet.png", 2, 3, 4, 3, 16, 16);
-        var backward = SpriteManifestCell.Spanning("sheet.png", 4, 3, 2, 3, 16, 16);
+        var forward = SpriteManifestCell.Spanning(SpriteSheetRecord.IdFor("sheet.png"), 2, 3, 4, 3);
+        var backward = SpriteManifestCell.Spanning(SpriteSheetRecord.IdFor("sheet.png"), 4, 3, 2, 3);
 
         Assert.AreEqual(forward, backward);
-        Assert.AreEqual(new SpriteManifestCell("sheet.png", 2, 3, 16, 16, ColumnSpan: 3), forward);
+        Assert.AreEqual(TestSpriteSheets.Cell("sheet.png", 2, 3, ColumnSpan: 3), forward);
     }
 
     [TestMethod]
-    public void CanQuarterTurn_OnlyASquareCell()
+    public void CanQuarterTurnOn_OnlyACellSquareOnItsSheet()
     {
-        Assert.IsTrue(Square().CanQuarterTurn);
-        Assert.IsFalse((Square() with { RowSpan = 2 }).CanQuarterTurn);
+        var square = TestSpriteSheets.Sheet("sheet.png");
+        Assert.IsTrue(Square().CanQuarterTurnOn(square));
+        Assert.IsFalse((Square() with { RowSpan = 2 }).CanQuarterTurnOn(square));
+        Assert.IsFalse(Square().CanQuarterTurnOn(TestSpriteSheets.Sheet("sheet.png", 16, 24)));
     }
 
     [TestMethod]

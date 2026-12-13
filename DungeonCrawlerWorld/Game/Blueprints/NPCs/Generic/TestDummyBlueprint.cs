@@ -43,7 +43,7 @@ public static class TestDummyBlueprint
         UsesActions = [BuiltInActionIds.PowerAttack],
         Race = new RaceFacet(),
         Behaviors = [new(BuiltInBehaviorIds.EngageMelee, Rank: 3)],
-        Appearance = new() { Name = Name, Description = Description, Glyph = Glyph, GlyphColor = Color.Purple, SpriteName = AppearanceFacet.NoSprite }
+        Appearance = new() { Name = Name, Description = Description, Glyph = Glyph, GlyphColor = Color.Purple, SpriteId = AppearanceFacet.NoSprite }
     };
 
     private static void Build(BlueprintContext context)

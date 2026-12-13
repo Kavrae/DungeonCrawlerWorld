@@ -69,7 +69,7 @@ public class ShopItemStackCell(ElementServices services, SpriteSheetService spri
     /// <summary>The quantity as drawn, rebuilt only when it changes; protected so TradeItemStackCell draws the same text.</summary>
     protected readonly KeyedCache<int, string> _quantityText = new();
 
-    /// <summary>Set right after Configure -- Configure has no notion of an item's display Name (it only ever carried SpriteName/Glyph), so this is the one extra piece of data this subclass needs beyond what the base setter already captures.</summary>
+    /// <summary>Set right after Configure -- Configure has no notion of an item's display Name (it only ever carried SpriteId/Glyph), so this is the one extra piece of data this subclass needs beyond what the base setter already captures.</summary>
     public void SetItemName(string name) => _itemName = name;
 
     public void SetPrice(int totalPrice, int quantity)

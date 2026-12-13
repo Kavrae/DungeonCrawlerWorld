@@ -17,6 +17,8 @@ public sealed class SpriteSheetService
     private readonly GraphicsDevice? _graphicsDevice;
     private readonly string _spritesheetsDirectory;
     private readonly Dictionary<string, Texture2D> _texturesByPath = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _failedPaths = new(StringComparer.Ordinal);
+    private int _texturesVersion;
 
     /// <param name="graphicsDevice">
     /// Nullable so this type can be constructed in headless tests that never call GetTexture --
@@ -38,26 +40,94 @@ public sealed class SpriteSheetService
         Sprites = sprites;
     }
 
-    /// <summary>The loaded sprite manifest: a sprite name to the cell it draws as.</summary>
-    public SpriteManifestResolver Sprites { get; }
+    /// <summary>The loaded sprite manifest: a sprite's Guid to the cell it draws as.</summary>
+    public SpriteManifestResolver Sprites { get; private set; }
 
-    /// <summary>sheet's texture, loaded the first time any sprite on it is drawn and kept on the sheet.</summary>
-    /// <remarks>A sheet object made outside the resolver finds a texture already loaded for its path, so no sheet is ever loaded twice.</remarks>
-    public Texture2D GetTexture(SpriteSheet sheet) => sheet.Texture ??= LoadTexture(sheet.RelativePath);
+    /// <summary>Changes each time ReplaceSprites swaps the manifest, so something that kept what the old one resolved knows to resolve again.</summary>
+    public int SpritesVersion { get; private set; }
 
-    private Texture2D LoadTexture(string relativePath)
+    /// <summary>Makes sprites the manifest every sprite is looked up in from now on -- between frames, as an editor's held edits change it; textures already loaded are kept by path.</summary>
+    public void ReplaceSprites(SpriteManifestResolver sprites)
+    {
+        Sprites = sprites;
+        SpritesVersion++;
+    }
+
+    /// <summary>sheet's texture, loaded the first time any sprite on it is drawn and kept on the sheet; null when its file can't be drawn -- a path leaving the folder, no file, or one that won't decode -- so its sprites draw their glyphs instead.</summary>
+    /// <remarks>A sheet object made outside the resolver finds a texture already loaded for its path, so no sheet is ever loaded twice; a path that failed is tried again only after ForgetTextures.</remarks>
+    public Texture2D? GetTexture(SpriteSheet sheet)
+    {
+        if (sheet.Texture is { } kept && sheet.TextureVersion == _texturesVersion)
+        {
+            return kept;
+        }
+
+        sheet.Texture = LoadTexture(sheet.RelativePath);
+        sheet.TextureVersion = _texturesVersion;
+        return sheet.Texture;
+    }
+
+    /// <summary>Forgets every texture loaded and every path that failed, between frames, so each sheet is read from its file again when next drawn -- after its file changed on disk.</summary>
+    public void ForgetTextures()
+    {
+        foreach (var texture in _texturesByPath.Values)
+        {
+            texture.Dispose();
+        }
+
+        _texturesByPath.Clear();
+        _failedPaths.Clear();
+        _texturesVersion++;
+    }
+
+    private Texture2D? LoadTexture(string relativePath)
     {
         if (_texturesByPath.TryGetValue(relativePath, out var loaded))
         {
             return loaded;
         }
 
-        ArgumentNullException.ThrowIfNull(_graphicsDevice);
+        if (_failedPaths.Contains(relativePath))
+        {
+            return null;
+        }
+
+        if (SpriteFormat.SpriteSheetRecord.PathProblemOf(relativePath) is { } pathProblem)
+        {
+            return Fail(relativePath, pathProblem);
+        }
 
         var resolvedPath = Path.Combine(AppContext.BaseDirectory, _spritesheetsDirectory, relativePath);
-        using var stream = File.OpenRead(resolvedPath);
-        var texture = Texture2D.FromStream(_graphicsDevice, stream);
-        _texturesByPath.Add(relativePath, texture);
-        return texture;
+        FileStream stream;
+        try
+        {
+            stream = File.OpenRead(resolvedPath);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return Fail(relativePath, exception.Message);
+        }
+
+        using (stream)
+        {
+            ArgumentNullException.ThrowIfNull(_graphicsDevice);
+            try
+            {
+                var texture = Texture2D.FromStream(_graphicsDevice, stream);
+                _texturesByPath.Add(relativePath, texture);
+                return texture;
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
+            {
+                return Fail(relativePath, exception.Message);
+            }
+        }
+    }
+
+    private Texture2D? Fail(string relativePath, string reason)
+    {
+        _failedPaths.Add(relativePath);
+        Console.Error.WriteLine($"[Sprites] Spritesheet '{relativePath}' can't be drawn, so its sprites draw their glyphs: {reason}");
+        return null;
     }
 }

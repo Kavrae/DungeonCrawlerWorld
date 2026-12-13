@@ -169,7 +169,7 @@ public sealed class BlueprintRegistryTests
         Assert.HasCount(BlueprintRegistry.MaximumIncludeDepth, definitions.Resolve(definitions.GetId(previous)).BuildOrder);
     }
 
-    private static readonly AppearanceFacet Complete = new() { DisplayNames = ["Grub"], Description = "A grub.", Glyph = "g", GlyphColor = Microsoft.Xna.Framework.Color.Green, SpriteName = AppearanceFacet.NoSprite };
+    private static readonly AppearanceFacet Complete = new() { DisplayNames = ["Grub"], Description = "A grub.", Glyph = "g", GlyphColor = Microsoft.Xna.Framework.Color.Green, SpriteId = AppearanceFacet.NoSprite };
 
     [TestMethod]
     public void Appearance_LaterDefinitions_OverrideOnlyTheFieldsTheySet()
@@ -185,7 +185,7 @@ public sealed class BlueprintRegistryTests
         Assert.AreEqual(Microsoft.Xna.Framework.Color.Red, appearance.GlyphColor);
         Assert.AreEqual("g", appearance.Glyph);
         Assert.AreEqual("Grub", appearance.NameFor(seed: 1));
-        Assert.IsNull(appearance.SpriteName, "NoSprite resolves to glyph only.");
+        Assert.IsNull(appearance.SpriteId, "NoSprite resolves to glyph only.");
         Assert.IsTrue(definitions.Resolve(id).IsSpawnable);
     }
 

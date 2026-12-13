@@ -43,9 +43,9 @@ public sealed record TerrainDefinition(
     private bool? _hasContact;
 
     /// <summary>The sprite manifest entry whose cells are this terrain's variants (a wall's face and top), or null for glyph-only terrain. Named only: what it draws as is Presentation's.</summary>
-    public string? SpriteName { get; init; }
+    public Guid? SpriteId { get; init; }
 
-    /// <summary>Structures with the same group join each other (a door frame and the stone wall it sits in); null is the SpriteName, else the Guid.</summary>
+    /// <summary>Structures with the same group join each other (a door frame and the stone wall it sits in); null is the SpriteId, else the Guid.</summary>
     public string? LinkGroup { get; init; }
 
     /// <summary>No mover can enter a cell holding this, except a Phasing one.</summary>
@@ -81,7 +81,7 @@ public sealed record TerrainDefinition(
     public bool Equals(TerrainDefinition? other) =>
         other is not null
         && Id == other.Id && Name == other.Name && Description == other.Description && Glyph == other.Glyph && GlyphColor == other.GlyphColor
-        && SpriteName == other.SpriteName && LinkGroup == other.LinkGroup && BlocksMovement == other.BlocksMovement
+        && SpriteId == other.SpriteId && LinkGroup == other.LinkGroup && BlocksMovement == other.BlocksMovement
         && _effects.SequenceEqual(other._effects) && ContactTags.Equals(other.ContactTags)
         && ContactRepeatEveryFrames == other.ContactRepeatEveryFrames && GroundContactBodyPart == other.GroundContactBodyPart;
 

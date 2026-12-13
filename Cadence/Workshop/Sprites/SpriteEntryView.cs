@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using SpriteFormat;
 
 namespace Workshop.Sprites;
@@ -39,69 +37,45 @@ public sealed record SpriteEntryProblem(WorkshopProblemSeverity Severity, string
 /// <summary>A manifest entry as the Sprites tab shows it: its kind, its parts, the sheets it draws from, and what is wrong with it.</summary>
 /// <remarks>
 /// Errors are what the game refuses at load (SpriteManifestValidation): the entry is left out and its name draws its glyph.
-/// Warnings are what a tool marks but the game draws anyway: a cell that doesn't fit its part's span, a sheet that isn't there.
+/// Warnings are what an editor marks but the game draws anyway: a cell that doesn't fit its part's span, a sheet whose file isn't there.
 /// </remarks>
-/// <param name="NameOccurrence">How many earlier entries in the manifest have the same name: 0 for the first.</param>
-public sealed record SpriteEntryView(SpriteManifestEntry Entry, SpriteEntryKind Kind, IReadOnlyList<SpriteEntryPartView> Parts, IReadOnlyList<string> SheetPaths, IReadOnlyList<SpriteEntryProblem> Problems, int NameOccurrence = 0)
+/// <param name="Sheets">The sheets its cells draw from, each once, in the order its cells first name them; a sheet no record holds isn't listed (an error).</param>
+public sealed record SpriteEntryView(SpriteManifestEntry Entry, SpriteEntryKind Kind, IReadOnlyList<SpriteEntryPartView> Parts, IReadOnlyList<SpriteSheetRecord> Sheets, IReadOnlyList<SpriteEntryProblem> Problems)
 {
     public string Name => Entry.Name;
 
-    /// <summary>A stable id from the entry's name and, for a repeated name, which occurrence it is, for the Error List to select it by: manifest entries are named, not numbered.</summary>
-    public Guid Id => IdOf(Name, NameOccurrence);
+    /// <summary>The paths of Sheets, in their order.</summary>
+    public IReadOnlyList<string> SheetPaths => [.. Sheets.Select(static sheet => sheet.Path)];
 
-    public static Guid IdOf(string entryName, int nameOccurrence = 0) =>
-        new(MD5.HashData(Encoding.UTF8.GetBytes(nameOccurrence == 0 ? entryName : $"{entryName}\n{nameOccurrence}")));
-
-    /// <summary>The views of entries, in manifest order; an entry repeating the name of an earlier one the game loads is an error, as the game leaves it out (SpriteManifest.Parse).</summary>
+    /// <param name="sheets">The sheets the entry's cells name.</param>
     /// <param name="sheetExists">Whether a sheet path (relative to the spritesheets folder) is a file there.</param>
-    public static IReadOnlyList<SpriteEntryView> Read(IReadOnlyList<SpriteManifestEntry> entries, Func<string, bool> sheetExists)
-    {
-        var views = new List<SpriteEntryView>(entries.Count);
-        var occurrencesByName = new Dictionary<string, int>();
-        var loadedNames = new HashSet<string>();
-        foreach (var entry in entries)
-        {
-            var nameOccurrence = occurrencesByName.GetValueOrDefault(entry.Name);
-            occurrencesByName[entry.Name] = nameOccurrence + 1;
-            var repeatsLoadedName = SpriteManifestValidation.FindProblem(entry) is null && !loadedNames.Add(entry.Name);
-            views.Add(Of(entry, sheetExists, nameOccurrence, repeatsLoadedName));
-        }
-
-        return views;
-    }
-
-    /// <param name="nameOccurrence">See NameOccurrence.</param>
-    /// <param name="repeatsLoadedName">Whether an earlier entry the game loads has the same name, so the game leaves this one out.</param>
-    public static SpriteEntryView Of(SpriteManifestEntry entry, Func<string, bool> sheetExists, int nameOccurrence = 0, bool repeatsLoadedName = false)
+    public static SpriteEntryView Of(SpriteManifestEntry entry, SpriteSheets sheets, Func<string, bool> sheetExists)
     {
         var face = entry.Face;
         var kind = entry.Top is not null ? SpriteEntryKind.Wall : entry.Linking != SpriteLinking.None ? SpriteEntryKind.LinkedSet : SpriteEntryKind.Options;
         List<SpriteEntryPartView> parts = kind == SpriteEntryKind.Wall
-            ? [new("Face", face, LayoutOf(face.Linking), 0), new("Top", entry.Top!, LayoutOf(entry.Top!.Linking), face.HeightRows())]
+            ? [new("Face", face, LayoutOf(face.Linking), 0), new("Top", entry.Top!, LayoutOf(entry.Top!.Linking), face.HeightRows(sheets))]
             : [new(kind == SpriteEntryKind.LinkedSet ? "Linked set" : "Options", face, LayoutOf(face.Linking), 0)];
 
-        var sheetPaths = parts.SelectMany(part => part.Part.Cells).OfType<SpriteManifestCell>().Select(cell => cell.SheetPath).Distinct(StringComparer.Ordinal).ToList();
-        return new SpriteEntryView(entry, kind, parts, sheetPaths, ProblemsOf(entry, parts, sheetPaths, sheetExists, repeatsLoadedName), nameOccurrence);
+        var entrySheets = parts.SelectMany(static part => part.Part.Cells).OfType<SpriteManifestCell>().Select(cell => cell.SheetId).Distinct()
+            .Select(id => sheets.TryGet(id, out var sheet) ? sheet : null).OfType<SpriteSheetRecord>().ToList();
+        return new SpriteEntryView(entry, kind, parts, entrySheets, ProblemsOf(entry, parts, sheets, entrySheets, sheetExists));
     }
 
-    private static SpriteLinkLayout? LayoutOf(SpriteLinking linking) => linking switch
+    /// <summary>How a part linked by linking lays out its slots; null for None.</summary>
+    public static SpriteLinkLayout? LayoutOf(SpriteLinking linking) => linking switch
     {
         SpriteLinking.Cardinal => SpriteLinkLayout.Cardinal,
         SpriteLinking.Horizontal => SpriteLinkLayout.Horizontal,
         _ => null,
     };
 
-    private static List<SpriteEntryProblem> ProblemsOf(SpriteManifestEntry entry, IReadOnlyList<SpriteEntryPartView> parts, IReadOnlyList<string> sheetPaths, Func<string, bool> sheetExists, bool repeatsLoadedName)
+    private static List<SpriteEntryProblem> ProblemsOf(SpriteManifestEntry entry, IReadOnlyList<SpriteEntryPartView> parts, SpriteSheets sheets, IReadOnlyList<SpriteSheetRecord> entrySheets, Func<string, bool> sheetExists)
     {
         var problems = new List<SpriteEntryProblem>();
-        if (SpriteManifestValidation.FindProblem(entry) is { } refusal)
+        if (SpriteManifestValidation.FindProblem(entry, sheets) is { } refusal)
         {
             problems.Add(new SpriteEntryProblem(WorkshopProblemSeverity.Error, $"{refusal} The game leaves it out, so its name draws its glyph."));
-        }
-
-        if (repeatsLoadedName)
-        {
-            problems.Add(new SpriteEntryProblem(WorkshopProblemSeverity.Error, $"Sprite '{entry.Name}' repeats the name of an earlier entry. Each name is one sprite, so the game leaves this one out and draws the earlier one."));
         }
 
         foreach (var part in parts)
@@ -110,13 +84,13 @@ public sealed record SpriteEntryView(SpriteManifestEntry Entry, SpriteEntryKind 
             {
                 var (columns, rows) = part.Span;
                 var subject = parts.Count > 1 ? $"'{entry.Name}' ({part.Label.ToLowerInvariant()})" : $"'{entry.Name}'";
-                problems.Add(new SpriteEntryProblem(WorkshopProblemSeverity.Warning, $"Sprite {subject} has {misfits} cell(s) that don't fit its {columns}x{rows} span."));
+                problems.Add(new SpriteEntryProblem(WorkshopProblemSeverity.Warning, $"Sprite {subject} has {misfits} cell(s) that aren't its expected {columns}x{rows} cells in Width and Height."));
             }
         }
 
-        foreach (var sheetPath in sheetPaths.Where(path => !sheetExists(path)))
+        foreach (var sheet in entrySheets.Where(sheet => !sheetExists(sheet.Path)))
         {
-            problems.Add(new SpriteEntryProblem(WorkshopProblemSeverity.Warning, $"Sprite '{entry.Name}' draws from {sheetPath}, which isn't in the spritesheets folder."));
+            problems.Add(new SpriteEntryProblem(WorkshopProblemSeverity.Warning, $"Sprite '{entry.Name}' draws from {sheet.Path}, which isn't in the spritesheets folder."));
         }
 
         return problems;

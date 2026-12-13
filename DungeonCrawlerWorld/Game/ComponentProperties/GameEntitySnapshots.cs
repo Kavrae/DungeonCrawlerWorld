@@ -65,7 +65,7 @@ public sealed class GameEntitySnapshots(GameModuleContext context, World.World w
             GamePropertyMeanings.ItemDefinitionId,
             GamePropertyMeanings.BodyPartId,
             GamePropertyMeanings.AbilityScoreType,
-            GamePropertyMeanings.SpriteName,
+            GamePropertyMeanings.SpriteId,
             GamePropertyMeanings.UtcTicks,
             GamePropertyMeanings.Floor);
         persistence.RegisterRemapped(GamePropertyMeanings.StackInstanceId, static () => InventoryItemStackComponent.NextStackInstanceId(), noneValue: 0);

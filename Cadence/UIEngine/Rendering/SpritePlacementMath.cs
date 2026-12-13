@@ -7,7 +7,7 @@ namespace UIEngine.Rendering;
 /// <summary>Where a placed sprite draws on the map, in pixels: SpritePlacementTiles' area in tiles, scaled to where its footprint is drawn.</summary>
 /// <remarks>
 /// The rules -- sized by its pixels per tile, scaled with its footprint, its pivot on the footprint's bottom-centre, shrunk to stay in the
-/// reach box -- are the sprite format's (SpritePlacementTiles), shared with Cadence/Tools/SpriteManifestBuilder's preview.
+/// reach box -- are the sprite format's (SpritePlacementTiles), shared with the Workshop's placement preview.
 /// </remarks>
 public static class SpritePlacementMath
 {

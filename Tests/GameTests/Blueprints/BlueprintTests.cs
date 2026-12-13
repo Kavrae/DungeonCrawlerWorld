@@ -106,7 +106,7 @@ public sealed class BlueprintTests
         var appearance = BlueprintTestContext.AppearanceOf(Shop.Id);
         Assert.AreEqual("S", appearance.Glyph);
         Assert.AreEqual(Microsoft.Xna.Framework.Color.DarkBlue, appearance.GlyphColor);
-        Assert.AreEqual("shop-stand", appearance.SpriteName);
+        Assert.AreEqual(Game.Content.BuiltInSpriteIds.ShopStand, appearance.SpriteId);
 
         Assert.IsTrue(ecsContext.ComponentManager.GetDirectPool<TransformComponent>().Has(entityId));
 
@@ -280,7 +280,7 @@ public sealed class BlueprintTests
         Assert.AreEqual("Player1", ecsContext.NameOf(entityId), "PlayerKit's explicit name replaces the one Human and Tank would compose.");
         var appearance = BlueprintTestContext.Definitions.Resolve(BlueprintTestContext.PlayerBlueprint).Appearance;
         Assert.AreEqual("@", appearance.Glyph);
-        Assert.AreEqual("Player", appearance.SpriteName);
+        Assert.AreEqual(Game.Content.BuiltInSpriteIds.Player, appearance.SpriteId);
 
         // The player is Complex health via the Human race it composes in -- no SimpleHealthComponent at all.
         Assert.IsFalse(ecsContext.ComponentManager.GetPackedPool<SimpleHealthComponent>().Has(entityId));

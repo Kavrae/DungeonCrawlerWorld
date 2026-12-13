@@ -19,7 +19,11 @@ public sealed class TerrainModule : IGameModule
 
     public IReadOnlyList<Guid> Requires { get; } = [AurasModule.ModuleId, BurningModule.ModuleId];
 
-    public void DeclareContentTypes(ContentTypeDeclarations contentTypes) => TerrainContentCodecs.Register(contentTypes);
+    public void DeclareContentTypes(ContentTypeDeclarations contentTypes)
+    {
+        contentTypes.ContentVersion = 2;
+        TerrainContentCodecs.Register(contentTypes);
+    }
 
     /// <summary>Registers every terrain the content's layers hold, in table order, and the replacement each disabled one names.</summary>
     public void Configure(GameModuleContext context)

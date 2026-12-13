@@ -1,3 +1,4 @@
+using Engine.Text;
 using Builders.Palettes;
 using Engine.Utilities;
 using Microsoft.Xna.Framework;
@@ -11,7 +12,7 @@ using Workshop;
 namespace Builders.Browsing;
 
 /// <summary>How a record's row reads in the browser: its icon, its name and the marker symbols after it, greyed when the record is out of play (disabled).</summary>
-public readonly record struct RecordRowAppearance(string Name, string? SpriteName, string Glyph, Color GlyphColor)
+public readonly record struct RecordRowAppearance(string Name, Guid? SpriteId, string Glyph, Color GlyphColor)
 {
     public bool IsDimmed { get; init; }
 
@@ -20,10 +21,16 @@ public readonly record struct RecordRowAppearance(string Name, string? SpriteNam
 }
 
 /// <summary>Something a tab does to one record (Publish, Delete): a button over the inspector and an option on the record's right-click menu, both running Run; Tooltip says what it does, or why it can't.</summary>
-public sealed record RecordCommand(string Label, string Tooltip, bool IsEnabled, Action Run)
+public sealed record RecordCommand(string Label, FormattedText Tooltip, bool IsEnabled, Action Run)
 {
     /// <summary>The key that runs it while the browser has focus, shown beside its menu option; null for none. Pressed while it is disabled, the status line says why (Tooltip).</summary>
     public Keys? Key { get; init; }
+
+    /// <summary>Whether the command bar starts a new row after it, whatever the width (Select and Cancel, a row of their own while a pick waits); false by default.</summary>
+    public bool EndsRow { get; init; }
+
+    /// <summary>Text shown right after its button, on its row (what a pick is for); null for none.</summary>
+    public string? NoteAfter { get; init; }
 }
 
 /// <summary>A switch in how a tab shows its records ("Changes only"): a checkbox at the right end of the command bar, never a command on a record; IsOn reads its state, Changed sets it.</summary>
@@ -103,7 +110,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
     private bool _rowsRebuildRequested;
 
     /// <summary>The last symbol on a pinned row: the selected record, which the list doesn't hold.</summary>
-    private static readonly RecordRowMarker PinnedMarker = new("📌", null, WindowPalette.BodyTextColor, "Selected; not in the filtered list");
+    private static readonly RecordRowMarker PinnedMarker = new("📌", null, BuildersPalette.PinnedMarker, "Selected; not in the filtered list");
 
     /// <summary>The tallest the chips may grow, wrapped, before the list under them.</summary>
     private const float MaximumChipsHeight = 400f;
@@ -115,7 +122,9 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
     /// <summary>Room between a view switch's checkbox and its label, and after the label.</summary>
     private const float ToggleLabelGap = 10f;
 
-    private readonly List<Toggle> _viewOptionToggles = [];
+    private readonly List<(Element Control, Vector2 Size, bool EndsRow)> _commandButtons = [];
+
+    private readonly List<(Element Control, Vector2 Size)> _viewOptionToggles = [];
 
     private WorkshopTabContext _context = null!;
     private Window _browserWindow = null!;
@@ -123,7 +132,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
     private Button? _newRecordButton;
     private bool _newRecordRequested;
     private Window _listWindow = null!;
-    private TPreview _previewWindow = null!;
+    private TPreview? _previewWindow;
     private Window? _detailsWindow;
     private Window? _inspectorWindow;
     private TextWindow? _recordProblemsWindow;
@@ -161,7 +170,10 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
     protected virtual IReadOnlyList<WorkshopRelatedRecord> UsesOf(TRecord record) => [];
 
     /// <summary>The open tab's preview window.</summary>
-    protected TPreview PreviewWindow => _previewWindow;
+    protected TPreview PreviewWindow => _previewWindow!;
+
+    /// <summary>Whether the tab has a preview column right of the inspector; without one the inspector takes its room (a sheet is shown in its inspector).</summary>
+    protected virtual bool HasPreview => true;
 
     /// <summary>The open tab's details pane, if CreateDetailsWindow made one.</summary>
     protected Window? DetailsWindow => _detailsWindow;
@@ -184,6 +196,9 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
 
     /// <summary>The width of the details pane, for a tab that has one (CreateDetailsWindow).</summary>
     protected virtual float DetailsWidth => DefaultDetailsWidth;
+
+    /// <summary>Whether CreateDetailsWindow makes a pane: the inspector leaves room for it before the pane is made.</summary>
+    protected virtual bool HasDetails => false;
 
     protected virtual string DetailsTitle => "Details";
 
@@ -235,6 +250,9 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
 
     /// <summary>What can be done to record: buttons over the inspector (a tab with HasInspector) and its row's right-click menu -- none by default.</summary>
     protected virtual IReadOnlyList<RecordCommand> CommandsFor(TRecord record) => [];
+
+    /// <summary>Commands for record offered only in its context menu, after the ones its buttons run: what is about the record's file rather than the record (Copy Location).</summary>
+    protected virtual IReadOnlyList<RecordCommand> MenuOnlyCommandsFor(TRecord record) => [];
 
     /// <summary>The tab's view switches, as checkboxes at the right end of the command bar -- none by default.</summary>
     protected virtual IReadOnlyList<RecordViewOption> ViewOptions => [];
@@ -291,20 +309,31 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         var elementPool = _context.UiEngine.ElementPoolService;
         elementPool.CloseAllChildren(bar);
         var font = _context.UiEngine.FontService.GetFont(UIEngine.UI.Chrome.FontChrome.DefaultFontSize);
-        var x = 0f;
+        _commandButtons.Clear();
         foreach (var command in CommandsFor(record))
         {
-            var width = font.MeasureString(command.Label).X + CommandButtonPadding;
+            var size = new Vector2(font.MeasureString(command.Label).X + CommandButtonPadding, CommandBarHeight);
             var button = elementPool.CreateElement<Button>(bar, new ElementOptions
             {
-                Layout = new ElementLayoutOptions { RelativePosition = new Vector2(x, 0), Size = new Vector2(width, CommandBarHeight), DisplayMode = ElementDisplayMode.Fixed },
+                Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, Size = size, DisplayMode = ElementDisplayMode.Fixed },
             });
             button.SetText(command.Label);
             button.TooltipText = command.Tooltip;
             button.Enabled = command.IsEnabled;
             button.Clicked += _ => _pendingCommand = command.Run;
             bar.AddChild(button);
-            x += width + CommandButtonGap;
+            _commandButtons.Add((button, size, command.EndsRow && command.NoteAfter is null));
+            if (command.NoteAfter is { } note)
+            {
+                var noteSize = new Vector2(font.MeasureString(note).X + CommandButtonPadding, CommandBarHeight);
+                var noteLabel = elementPool.CreateElement<Label>(bar, new ElementOptions
+                {
+                    Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, Size = noteSize, DisplayMode = ElementDisplayMode.Fixed, IsTransparent = true },
+                    Text = new TextOptions { Text = note, TextColor = WindowPalette.BodyTextColor },
+                });
+                bar.AddChild(noteLabel);
+                _commandButtons.Add((noteLabel, noteSize, command.EndsRow));
+            }
         }
 
         _viewOptionToggles.Clear();
@@ -321,30 +350,48 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
             toggle.SetLabel(option.Label, font, WindowPalette.ControlLabelTextColor);
             toggle.TooltipText = option.Tooltip;
             bar.AddChild(toggle);
-            _viewOptionToggles.Add(toggle);
+            _viewOptionToggles.Add((toggle, size));
         }
 
-        LayOutViewOptions(bar);
-        var isShown = bar.ChildElements.Count > 0;
-        if (bar.IsVisible != isShown)
-        {
-            bar.IsVisible = isShown;
-            LayOutInspector(_area);
-        }
+        bar.IsVisible = bar.ChildElements.Count > 0;
+        LayOutInspector(_area);
     }
 
-    /// <summary>The view switches right-aligned in bar, the last at its right edge.</summary>
-    private void LayOutViewOptions(Window bar)
+    /// <summary>The command buttons left to right, wrapping onto another row where width runs out or after one that ends its row (RecordCommand.EndsRow), then the view switches right-aligned on the last row -- or on a row of their own when they don't fit beside the buttons; returns the height the rows take.</summary>
+    private float LayOutCommandBar(float width)
     {
-        var right = bar.ContentSize.X;
+        var x = 0f;
+        var y = 0f;
+        var endedRow = false;
+        foreach (var (button, size, endsRow) in _commandButtons)
+        {
+            if (x > 0f && (endedRow || x + size.X > width))
+            {
+                x = 0f;
+                y += CommandBarHeight + CommandButtonGap;
+            }
+
+            button.SetBounds(new Vector2(x, y), size);
+            x += size.X + CommandButtonGap;
+            endedRow = endsRow;
+        }
+
+        var togglesWidth = _viewOptionToggles.Sum(static toggle => toggle.Size.X + CommandButtonGap);
+        if (_viewOptionToggles.Count > 0 && x > 0f && x + togglesWidth > width)
+        {
+            y += CommandBarHeight + CommandButtonGap;
+        }
+
+        var right = width;
         for (var index = _viewOptionToggles.Count - 1; index >= 0; index--)
         {
-            var toggle = _viewOptionToggles[index];
-            var size = toggle.CurrentSize;
+            var (toggle, size) = _viewOptionToggles[index];
             right -= size.X;
-            toggle.SetBounds(new Vector2(right, 0), size);
+            toggle.SetBounds(new Vector2(right, y), size);
             right -= CommandButtonGap;
         }
+
+        return y + CommandBarHeight;
     }
 
     /// <summary>The record's commands at the pointer, after selecting it -- the same ones its buttons run.</summary>
@@ -355,7 +402,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
             Select(record);
         }
 
-        var commands = CommandsFor(record);
+        IReadOnlyList<RecordCommand> commands = [.. CommandsFor(record), .. MenuOnlyCommandsFor(record)];
         if (commands.Count == 0)
         {
             return;
@@ -419,7 +466,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
             }
             else
             {
-                _context.Status.Show(command.Tooltip);
+                _context.Status.Show(command.Tooltip.Text);
             }
 
             return true;
@@ -495,6 +542,28 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         {
             Select(record);
         }
+    }
+
+    /// <summary>Shows the selected record again in the preview and details panes alone -- after something only they show changed (the cell a sprite tab looks at).</summary>
+    protected void RefreshPreviewAndDetails()
+    {
+        if (!_isOpen || _selectedRecord is not { } record)
+        {
+            return;
+        }
+
+        if (_previewWindow is { } previewWindow)
+        {
+            ShowInPreview(previewWindow, record, PreviewWidth);
+        }
+
+        if (_detailsWindow is { } detailsWindow)
+        {
+            ShowInDetails(detailsWindow, record, DetailsWidth);
+        }
+
+        ShowTitles(record);
+        ArrangeColumns();
     }
 
     /// <summary>Closes the tab's windows and builds them again over what it shows now, keeping the selection by id -- after the session it reads was rebuilt; nothing while it is closed.</summary>
@@ -602,9 +671,9 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         _listWindow.SetBounds(new Vector2(0, ListTop()), ListSize());
         _area = area;
         LayOutInspector(area);
-        _previewWindow.SetMaximumSize(PreviewMaximumSize(area));
-        _previewWindow.SetSize(PreviewMaximumSize(area));
-        _previewWindow.SetRelativePosition(PreviewPosition(area));
+        _previewWindow?.SetMaximumSize(PreviewMaximumSize(area));
+        _previewWindow?.SetSize(PreviewMaximumSize(area));
+        _previewWindow?.SetRelativePosition(PreviewPosition(area));
         _detailsWindow?.SetMaximumSize(DetailsMaximumSize(area));
         _detailsWindow?.SetSize(DetailsMaximumSize(area));
         _detailsWindow?.SetRelativePosition(DetailsPosition(area));
@@ -632,7 +701,11 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         _listedRecords.Clear();
         _pinnedRecord = null;
         _context.Layers.Remove(UiLayer.Base, _browserWindow);
-        _context.Layers.Remove(UiLayer.Base, _previewWindow);
+        if (_previewWindow is { } openPreview)
+        {
+            _context.Layers.Remove(UiLayer.Base, openPreview);
+        }
+
         if (_detailsWindow is { } detailsWindow)
         {
             _context.Layers.Remove(UiLayer.Base, detailsWindow);
@@ -664,7 +737,8 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         _pendingCommand = null;
 
         _browserWindow.Close();
-        _previewWindow.Close();
+        _previewWindow?.Close();
+        _previewWindow = null;
     }
 
     public void Update(GameTime gameTime)
@@ -673,6 +747,8 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         {
             RebuildRows();
         }
+
+        FitRowsToList();
 
         if (_pendingCommand is { } command)
         {
@@ -911,11 +987,10 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
 
         if (_commandBarWindow is { IsVisible: true } bar)
         {
-            var barSize = new Vector2(width, CommandBarHeight);
+            var barSize = new Vector2(width, LayOutCommandBar(width));
             bar.SetMaximumSize(barSize);
             bar.SetBounds(new Vector2(x, top), barSize);
-            LayOutViewOptions(bar);
-            top += CommandBarHeight + Margin;
+            top += barSize.Y + Margin;
         }
 
         var inspectorSize = new Vector2(width, System.Math.Max(60f, area.Bottom - Margin - top));
@@ -925,11 +1000,16 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         inspector.ScrollTo(scroll);
     }
 
-    private float InspectorWidth(Rectangle area) => System.Math.Max(MinimumInspectorWidth, area.Width - BrowserWidth - PreviewWidth - Margin * 4);
+    private float InspectorWidth(Rectangle area) => System.Math.Max(MinimumInspectorWidth, area.Width - BrowserWidth - PreviewSpace - Margin * 3 - (HasDetails ? DetailsWidth + Margin : 0));
 
     private void BuildPreview(Rectangle area)
     {
-        _previewWindow = _context.UiEngine.ElementPoolService.CreateElement<TPreview>(null, new ElementOptions
+        if (!HasPreview)
+        {
+            return;
+        }
+
+        var previewWindow = _context.UiEngine.ElementPoolService.CreateElement<TPreview>(null, new ElementOptions
         {
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = true, ChildrenTileMode = ChildElementTileMode.Vertical },
             Layout = new ElementLayoutOptions { RelativePosition = PreviewPosition(area), MaximumSize = PreviewMaximumSize(area), DisplayMode = ElementDisplayMode.WrapContent },
@@ -938,11 +1018,12 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         });
         if (_selectedRecord is { } selectedRecord)
         {
-            ShowInPreview(_previewWindow, selectedRecord, PreviewWidth);
+            ShowInPreview(previewWindow, selectedRecord, PreviewWidth);
         }
 
-        _previewWindow.Initialize();
-        _context.Layers.Add(UiLayer.Base, _previewWindow);
+        previewWindow.Initialize();
+        _context.Layers.Add(UiLayer.Base, previewWindow);
+        _previewWindow = previewWindow;
     }
 
     private void BuildDetails(Rectangle area)
@@ -990,6 +1071,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
             AddEmptyListRows(rowWidth);
         }
 
+        var headingFont = _context.UiEngine.FontService.GetFont(UIEngine.UI.Chrome.FontChrome.DefaultFontSize);
         foreach (var section in listedSections)
         {
             var headingSize = new Vector2(rowWidth, RowHeight);
@@ -998,8 +1080,13 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
                 Layout = new ElementLayoutOptions { Size = headingSize, MinimumSize = headingSize, MaximumSize = headingSize, DisplayMode = ElementDisplayMode.Fixed },
                 Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
                 Content = new ElementContentOptions { ContentColor = HeadingColor },
-                Text = new TextOptions { Text = section.Heading, TextColor = WindowPalette.ControlLabelTextColor },
+                Text = new TextOptions { Text = section.Heading, TextColor = WindowPalette.ControlLabelTextColor, SingleLine = true },
             });
+            if (headingFont.MeasureString(section.Heading).X > rowWidth - UIEngine.UI.Chrome.WindowChrome.ControlTextInset * 2)
+            {
+                headingRow.TooltipText = section.Heading;
+            }
+
             _listWindow.AddChild(headingRow);
 
             foreach (var record in section.Records)
@@ -1011,6 +1098,24 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         }
 
         _filterButton?.RefreshMenu();
+    }
+
+    /// <summary>Gives every row and heading the list's content width once it differs from theirs -- narrower once the scrollbar shows, so the row markers stay clear of it.</summary>
+    private void FitRowsToList()
+    {
+        var width = _listWindow.ContentSize.X;
+        if (width <= 0f || _listWindow.ChildElements.Count == 0 || System.Math.Abs(_listWindow.ChildElements[0].CurrentSize.X - width) < 0.5f)
+        {
+            return;
+        }
+
+        foreach (var row in _listWindow.ChildElements.ToArray())
+        {
+            var size = new Vector2(width, row.CurrentSize.Y);
+            row.SetMinimumSize(size);
+            row.SetMaximumSize(size);
+            row.SetFixedSize(size);
+        }
     }
 
     /// <summary>How many records the list holds now.</summary>
@@ -1159,7 +1264,11 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
             RecordRow.SetSelected(row, ReferenceEquals(rowRecord, record));
         }
 
-        ShowInPreview(_previewWindow, record, PreviewWidth);
+        if (_previewWindow is { } previewWindow)
+        {
+            ShowInPreview(previewWindow, record, PreviewWidth);
+        }
+
         if (_detailsWindow is { } detailsWindow)
         {
             ShowInDetails(detailsWindow, record, DetailsWidth);
@@ -1182,7 +1291,11 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
 
     private void ShowTitles(TRecord record)
     {
-        _previewWindow.TitleText = PreviewTitleFor(record);
+        if (_previewWindow is { } previewWindow)
+        {
+            previewWindow.TitleText = PreviewTitleFor(record);
+        }
+
         if (_detailsWindow is { } detailsWindow)
         {
             detailsWindow.TitleText = DetailsTitleFor(record);
@@ -1194,7 +1307,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
     {
         if (_detailsWindow is { } detailsWindow)
         {
-            MoveColumnTo(detailsWindow, _previewWindow.RelativePosition.X + _previewWindow.CurrentSize.X + Margin);
+            MoveColumnTo(detailsWindow, _previewWindow is { } previewWindow ? previewWindow.RelativePosition.X + previewWindow.CurrentSize.X + Margin : DetailsPosition(_area).X);
         }
     }
 
@@ -1237,7 +1350,10 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
 
     private Vector2 PreviewMaximumSize(Rectangle area) => new(PreviewWidth, area.Height - Margin * 2);
 
-    private Vector2 DetailsPosition(Rectangle area) => PreviewPosition(area) + new Vector2(PreviewWidth + Margin, 0);
+    private Vector2 DetailsPosition(Rectangle area) => PreviewPosition(area) + new Vector2(HasPreview ? PreviewWidth + Margin : 0, 0);
+
+    /// <summary>The room the preview column takes beside the inspector: its width and the margin before it; none without a preview.</summary>
+    private float PreviewSpace => HasPreview ? PreviewWidth + Margin : 0f;
 
     private Vector2 DetailsMaximumSize(Rectangle area) => new(DetailsWidth, area.Height - Margin * 2);
 }

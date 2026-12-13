@@ -1,7 +1,9 @@
 using Builders.Browsing;
 using Builders.Palettes;
+using Engine.Text;
 using Microsoft.Xna.Framework;
 using UIEngine.UI;
+using Workshop.Editing;
 
 namespace Builders.Editing;
 
@@ -14,10 +16,12 @@ public enum ContentRecordMarker
     Draft,
     Deleted,
     HasErrors,
+    HasWarnings,
+    Todo,
 }
 
 /// <summary>How a marker is drawn and what it says: a glyph (or a sprite once one is drawn for it), its colour, its tooltip, and the label its filter choice reads.</summary>
-public sealed record ContentRecordMarkerSymbol(string Glyph, string? SpriteName, Color Color, string Tooltip, string Label)
+public sealed record ContentRecordMarkerSymbol(string Glyph, Guid? SpriteId, Color Color, string Tooltip, string Label)
 {
     /// <summary>The glyph in its colour, as a filter menu row and a chip draw it.</summary>
     public GlyphIcon Icon => new(Glyph, Color);
@@ -30,6 +34,8 @@ public static class ContentRecordMarkers
     private static Color AttentionColor => BuildersPalette.AttentionMarker;
     private static Color UnsavedColor => BuildersPalette.UnsavedMarker;
     private static Color NoteColor => BuildersPalette.NoteMarker;
+    private static Color WarningColor => BuildersPalette.WarningMarker;
+    private static Color TodoColor => BuildersPalette.TodoMarker;
 
     private static readonly ContentRecordMarkerSymbol UnsavedSymbol = new("✎", null, UnsavedColor, "Unsaved changes", "Unsaved");
     private static readonly ContentRecordMarkerSymbol DisabledSymbol = new("🚫", null, AttentionColor, "Disabled: kept in master, never loaded", "Disabled");
@@ -37,6 +43,8 @@ public static class ContentRecordMarkers
     private static readonly ContentRecordMarkerSymbol DraftSymbol = new("📄", null, NoteColor, "Draft: not published to master", "Draft");
     private static readonly ContentRecordMarkerSymbol DeletedSymbol = new("✕", null, AttentionColor, "Deleted: gone once the deletion is published or saved", "Deleted");
     private static readonly ContentRecordMarkerSymbol HasErrorsSymbol = new("⚠", null, AttentionColor, "Has errors", "Has errors");
+    private static readonly ContentRecordMarkerSymbol HasWarningsSymbol = new("!", null, WarningColor, "Has warnings: flagged here, accepted by the game", "Has warnings");
+    private static readonly ContentRecordMarkerSymbol TodoSymbol = new("📌", null, TodoColor, "TODO: marked to come back to", "TODO");
 
     /// <summary>marker's symbol.</summary>
     public static ContentRecordMarkerSymbol SymbolOf(ContentRecordMarker marker) => marker switch
@@ -47,11 +55,13 @@ public static class ContentRecordMarkers
         ContentRecordMarker.Draft => DraftSymbol,
         ContentRecordMarker.Deleted => DeletedSymbol,
         ContentRecordMarker.HasErrors => HasErrorsSymbol,
+        ContentRecordMarker.HasWarnings => HasWarningsSymbol,
+        ContentRecordMarker.Todo => TodoSymbol,
         _ => throw new ArgumentOutOfRangeException(nameof(marker), marker, null),
     };
 
     /// <summary>The markers state shows, in reading order.</summary>
-    /// <remarks>A marker another one already says is left out: Replaced says Disabled, and Unsaved stands for Draft.</remarks>
+    /// <remarks>A marker another one already says is left out: Replaced says Disabled, Unsaved stands for Draft, and Has errors for Has warnings. TODO comes last, beside any of them.</remarks>
     public static IReadOnlyList<ContentRecordMarker> MarkersOf(ContentRecordState state)
     {
         var markers = new List<ContentRecordMarker>(4);
@@ -84,21 +94,34 @@ public static class ContentRecordMarkers
         {
             markers.Add(ContentRecordMarker.HasErrors);
         }
+        else if (state.HasFlag(ContentRecordState.HasWarnings))
+        {
+            markers.Add(ContentRecordMarker.HasWarnings);
+        }
+
+        if (state.HasFlag(ContentRecordState.Todo))
+        {
+            markers.Add(ContentRecordMarker.Todo);
+        }
 
         return markers;
     }
 
-    /// <summary>The row symbols for state in reading order, Replaced's tooltip naming replacementName.</summary>
-    public static IReadOnlyList<RecordRowMarker> Of(ContentRecordState state, string? replacementName) =>
-        [.. MarkersOf(state).Select(marker => RowMarkerOf(marker, replacementName))];
+    /// <summary>The row symbols for state in reading order, Replaced's tooltip naming replacementName and TODO's, when todoNotes is given, reading them under the title "TODO".</summary>
+    public static IReadOnlyList<RecordRowMarker> Of(ContentRecordState state, string? replacementName, FormattedText? todoNotes = null) =>
+        [.. MarkersOf(state).Select(marker => RowMarkerOf(marker, replacementName, todoNotes))];
 
     /// <summary>A disabled or deleted record's row is greyed.</summary>
     public static bool IsDimmed(ContentRecordState state) => (state & (ContentRecordState.Disabled | ContentRecordState.Deleted)) != 0;
 
-    private static RecordRowMarker RowMarkerOf(ContentRecordMarker marker, string? replacementName)
+    private static RecordRowMarker RowMarkerOf(ContentRecordMarker marker, string? replacementName, FormattedText? todoNotes)
     {
         var symbol = SymbolOf(marker);
-        var tooltip = marker == ContentRecordMarker.Replaced && replacementName is not null ? $"Replaced by {replacementName}" : symbol.Tooltip;
-        return new RecordRowMarker(symbol.Glyph, symbol.SpriteName, symbol.Color, tooltip);
+        return marker switch
+        {
+            ContentRecordMarker.Replaced when replacementName is not null => new RecordRowMarker(symbol.Glyph, symbol.SpriteId, symbol.Color, $"Replaced by {replacementName}"),
+            ContentRecordMarker.Todo when todoNotes is { } notes => new RecordRowMarker(symbol.Glyph, symbol.SpriteId, symbol.Color, notes, TodoMark.TooltipTitle),
+            _ => new RecordRowMarker(symbol.Glyph, symbol.SpriteId, symbol.Color, symbol.Tooltip),
+        };
     }
 }

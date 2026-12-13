@@ -11,21 +11,22 @@ public sealed class TerrainSpriteSetTests
 
     private static SpriteManifestEntry ShippedEntry(string name)
     {
-        var manifest = SpriteManifest.Load(Path.Combine(AppContext.BaseDirectory, "SpriteManifest.json"));
+        var manifest = SpriteManifest.Load(Tests.UIEngine.TestSprites.ManifestPath);
         Assert.IsTrue(manifest.TryGetEntry(name, out var entry), $"'{name}' is not in the shipped manifest.");
         return entry;
     }
 
     private static TerrainSpriteSet SetOf(string name)
     {
-        Assert.IsTrue(TestSprites.Resolver.TryGetTerrainSprites(name, out var sprites));
+        Assert.IsTrue(TestSprites.Resolver.TryGetTerrainSprites(SpriteManifestEntry.IdFor(name), out var sprites));
         return sprites;
     }
 
     private static SpriteView Expected(SpriteManifestPart part, int index)
     {
         var cell = part.Cells[index]!;
-        return SpriteManifestResolver.ToSpriteView(cell, part.PlacementFor(cell));
+        var sheet = Tests.UIEngine.TestSprites.Sheets.SheetOf(cell)!;
+        return SpriteManifestResolver.ToSpriteView(cell, sheet, part.PlacementFor(cell, sheet));
     }
 
     [TestMethod]
@@ -52,7 +53,7 @@ public sealed class TerrainSpriteSetTests
             Assert.AreEqual(Expected(top, expectedIndex), sprite);
         }
 
-        Assert.AreEqual(entry.Face.HeightRows(), sprites.TopRaisedRows);
+        Assert.AreEqual(entry.Face.HeightRows(Tests.UIEngine.TestSprites.Sheets), sprites.TopRaisedRows);
     }
 
     [TestMethod]

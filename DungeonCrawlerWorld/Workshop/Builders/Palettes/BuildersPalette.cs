@@ -18,6 +18,15 @@ public static class BuildersPalette
     /// <summary>A marker that needs attention: disabled, replaced, failing.</summary>
     public static Color AttentionMarker => WorkshopColors.Error;
 
+    /// <summary>A marker for something a tool flags but the game accepts: a warning.</summary>
+    public static Color WarningMarker => WorkshopColors.Warning;
+
+    /// <summary>A browser row's TODO marker: a green pin, told apart from the red PinnedMarker by its colour.</summary>
+    public static Color TodoMarker => WorkshopColors.Success;
+
+    /// <summary>The pin on the selected record's row when the filtered list doesn't hold it: a red pin, told apart from the green TodoMarker by its colour.</summary>
+    public static Color PinnedMarker => WorkshopColors.Error;
+
     /// <summary>A record with unsaved changes.</summary>
     public static Color UnsavedMarker => WorkshopColors.Success;
 

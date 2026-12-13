@@ -10,8 +10,12 @@ public sealed class ContentOrigins(GameContent content)
 {
     /// <summary>The mod table tableName's record id came from; null for a master record.</summary>
     public string? ModOf(string tableName, Guid id) =>
-        content.TryGetLocation(tableName, id, out var location) && location.Layer.Kind == ContentLayerKind.Mod
-            ? location.Layer.Name.StartsWith(ModuleLoader.ContentLayerNamePrefix, StringComparison.Ordinal) ? location.Layer.Name[ModuleLoader.ContentLayerNamePrefix.Length..] : location.Layer.Name
+        content.TryGetLocation(tableName, id, out var location) ? ModOf(location.Layer) : null;
+
+    /// <summary>The mod layer is, by its folder name; null for any other kind of layer.</summary>
+    public static string? ModOf(ContentLayer layer) =>
+        layer.Kind == ContentLayerKind.Mod
+            ? layer.Name.StartsWith(ModuleLoader.ContentLayerNamePrefix, StringComparison.Ordinal) ? layer.Name[ModuleLoader.ContentLayerNamePrefix.Length..] : layer.Name
             : null;
 
     /// <summary>name, followed by the mod it came from in brackets when a mod supplied it ("Health Potion [ExampleMod]").</summary>

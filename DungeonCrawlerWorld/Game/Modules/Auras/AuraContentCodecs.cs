@@ -25,7 +25,7 @@ internal static class AuraContentCodecs
         public override ContentSchema Schema { get; } = new(nameof(AuraDefinition),
         [
             ContentField.Guid(ContentTable.IdKey, "Id", isRequired: true),
-            ContentField.Text("n", "Name", isRequired: true),
+            ContentField.Text("n", "Name (unique display name)", isRequired: true),
             ContentField.Markup("d", "Description") with { IsMultiline = true },
             ContentColors.Field("gc", "Glow colour"),
             ContentField.ListOf<Effect>("fx", "Effects each tick", ContentFieldKind.Object),

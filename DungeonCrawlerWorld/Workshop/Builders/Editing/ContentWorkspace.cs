@@ -8,6 +8,7 @@ using Game.Modules.Actions;
 using Game.Modules.Auras;
 using Workshop;
 using Workshop.Editing;
+using Workshop.Notes;
 
 namespace Builders.Editing;
 
@@ -46,6 +47,7 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
     private ContentReferenceIndex? _references;
     private ContentOrigins? _origins;
     private ContentChecks? _checks;
+    private ContentTypeRegistry? _types;
     private Task<GameSession>? _rebuild;
     private bool _isRebuildPending;
 
@@ -56,12 +58,26 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
     /// <summary>Changes each time a rebuilt session is swapped in.</summary>
     public int SessionVersion { get; private set; }
 
-    public ContentTypeRegistry Types => Session.Catalogs.ContentTypes;
+    /// <summary>The session's content types and the Workshop's presentation types beside them (the Sprites table's codecs), which no game module declares.</summary>
+    public ContentTypeRegistry Types => _types ??= Session.Catalogs.ContentTypes.WithOwners(new SpriteFormat.SpriteContentTypes());
 
-    /// <summary>The session's per-record checks, an aura a record names held to the one the workspace resolves (TryResolve) -- so a record naming an aura edited and not yet published isn't told the catalog holds another, and a terrain found among the held records as well as the session's, so one made here and not yet published can be named.</summary>
+    /// <summary>The session's per-record checks, an aura a record names held to the one the workspace resolves (TryResolve) -- so a record naming an aura edited and not yet published isn't told the catalog holds another, a terrain or a sprite found among the held records as well as the session's, so one made here and not yet published can be named.</summary>
     public ContentChecks Checks => _checks ??= Session.ContentChecks
         .ResolvingAurasThrough(id => TryResolve<AuraDefinition>(id, out var aura) ? aura : null)
-        .ResolvingTerrainThrough(id => TryResolve<Game.Terrain.TerrainDefinition>(id, out _));
+        .ResolvingTerrainThrough(id => TryResolve<Game.Terrain.TerrainDefinition>(id, out _))
+        .ResolvingSpritesThrough(HoldsSprite);
+
+    /// <summary>Whether a sprite id names is held, as the game resolves it: an enabled one, or a disabled one whose replacements lead to an enabled one -- made or changed here and not yet published, else the session's; a deleted one isn't.</summary>
+    private bool HoldsSprite(Guid id)
+    {
+        if (TableNamed(GameContent.SpritesTable) is not { } sprites)
+        {
+            return Session.Content.HasSprite(id);
+        }
+
+        var resolved = FollowReplacements(sprites, id);
+        return sprites.Contains(resolved) && !sprites.IsDeleted(resolved) && !sprites.IsDisabled(resolved);
+    }
 
     /// <summary>What names what in the session's content.</summary>
     public ContentReferenceIndex References => _references ??= new ContentReferenceIndex(Session.Catalogs);
@@ -71,6 +87,9 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
 
     public ContentEditLog Log { get; } = new();
 
+    /// <summary>The records marked TODO in every table, kept beside the content (ContentSaving.TodoMarksPath) and written with every save.</summary>
+    public TodoMarks Marks { get; } = new(saving?.TodoMarksPath);
+
     /// <summary>Whether this workspace writes files at all; a test's may not.</summary>
     public bool CanSave => saving is not null;
 
@@ -78,7 +97,7 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
     public bool IsRebuilding => _rebuild is not null;
 
     /// <summary>Whether anything changed that no save has written yet, in any table.</summary>
-    public bool HasUnsavedChanges => _tables.Any(table => table.HasChanges);
+    public bool HasUnsavedChanges => _tables.Any(table => table.HasChanges) || Marks.IsKept && Marks.HasUnsavedChanges;
 
     /// <summary>Whether anything isn't yet in master as it is now -- unsaved, or a draft waiting to publish -- in any table: what the game wouldn't see.</summary>
     public bool HasUnpublishedChanges => _tables.Any(table => table.HasUnpublishedChanges);
@@ -127,6 +146,60 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
     {
         Log.Record(new ContentEditStep(description, table.TableName, record.Id, [new ContentEditChange(table.TableName, record.Id, null, record.Json)]));
         Log.SealMerging();
+    }
+
+    /// <summary>Records the making of records, all in table, as one step whose origin is the first: undone, every one of them goes.</summary>
+    public void RecordCreations(IContentEditingTable table, IReadOnlyList<EditableContentRecord> records, string description)
+    {
+        Log.Record(new ContentEditStep(description, table.TableName, records[0].Id, [.. records.Select(record => new ContentEditChange(table.TableName, record.Id, null, record.Json))]));
+        Log.SealMerging();
+    }
+
+    /// <summary>Marks tableName's record id TODO as one step whose origin it is, adding note when it isn't blank (a record already marked keeps its notes and gains it).</summary>
+    public void Mark(IContentEditingTable table, Guid id, WorkshopNote? note, string description) =>
+        RecordMarks(description, table.TableName, id, [(table.TableName, id, Marks.With(table.TableName, id, note))]);
+
+    /// <summary>Marks every record of marks TODO, each with its note, as one step whose origin is originTable's originId.</summary>
+    public void Mark(string description, string originTableName, Guid originId, IReadOnlyList<(string TableName, Guid Id, WorkshopNote? Note)> marks) =>
+        RecordMarks(description, originTableName, originId, [.. marks.Select(mark => (mark.TableName, mark.Id, (TodoMark?)Marks.With(mark.TableName, mark.Id, mark.Note)))]);
+
+    /// <summary>Takes away the TODO mark of table's record id as one step; null when it took one away, else why not.</summary>
+    public string? Complete(IContentEditingTable table, Guid id)
+    {
+        if (!Marks.IsMarked(table.TableName, id))
+        {
+            return "It isn't marked TODO.";
+        }
+
+        RecordMarks($"Complete {table.NameOf(id)}", table.TableName, id, [(table.TableName, id, null)]);
+        return null;
+    }
+
+    private void RecordMarks(string description, string originTableName, Guid originId, IReadOnlyList<(string TableName, Guid Id, TodoMark? After)> marks)
+    {
+        var changes = new List<ContentEditChange>(marks.Count);
+        foreach (var (tableName, id, after) in marks)
+        {
+            var before = Marks.LineOf(tableName, id);
+            var afterLine = after is null ? null : TodoMarks.LineOf(after);
+            Marks.Restore(tableName, id, afterLine);
+            changes.Add(new ContentEditChange(TodoMarks.LogTableNameOf(tableName), id, before, afterLine));
+        }
+
+        Log.Record(new ContentEditStep(description, originTableName, originId, changes));
+        Log.SealMerging();
+    }
+
+    /// <summary>Puts change back as before (undo) or after (redo): a record through its table, a TODO mark through Marks.</summary>
+    private void RestoreChange(ContentEditChange change, string? json)
+    {
+        if (TodoMarks.TryGetMarkedTable(change.TableName, out var markedTable))
+        {
+            Marks.Restore(markedTable, change.RecordId, json);
+            return;
+        }
+
+        TableNamed(change.TableName)?.Restore(change.RecordId, json);
     }
 
     /// <summary>Records the taking away of record (Delete) as one step: undone, the record is back.</summary>
@@ -227,9 +300,9 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
             }
         }
 
-        if (SessionContentTables.Named(tableName) is { } sessionTable)
+        if (IndexedKindOf(tableName) is { } indexedKind)
         {
-            foreach (var reference in References.UsedBy(sessionTable.Kind, id))
+            foreach (var reference in References.UsedBy(indexedKind, id))
             {
                 if (SessionContentTables.Of(reference.From.Kind) is { } fromTable && TableNamed(fromTable.TableName) is { } held && (held.Contains(reference.From.Id) || held.PendingRemovals.Contains(reference.From.Id)))
                 {
@@ -243,6 +316,10 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
         return dependents;
     }
 
+    /// <summary>The kind the reference index files tableName's records under: a session table's, or Sprite, which only code names there; null for a table the index doesn't know.</summary>
+    private static ContentRecordKind? IndexedKindOf(string tableName) =>
+        SessionContentTables.Named(tableName)?.Kind ?? (tableName == GameContent.SpritesTable ? ContentRecordKind.Sprite : null);
+
     /// <summary>Why table's id can't be deleted now -- a mod's, already deleted, or a published record something names -- or null when it can. A draft is deleted freely.</summary>
     public string? DeleteRefusal(IContentEditingTable table, Guid id)
     {
@@ -254,6 +331,11 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
         if (table.IsReadOnly(id))
         {
             return "A mod supplies it: delete it in the mod.";
+        }
+
+        if (table.TableName == GameContent.SheetsTable && RecordsNaming(table.TableName, id) is { Count: > 0 } sheetUsers)
+        {
+            return $"{DependentsText(sheetUsers)} draws from it -- see Used By.";
         }
 
         if (!table.IsPublished(id))
@@ -276,6 +358,11 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
         if (table.IsReadOnly(id))
         {
             return "A mod supplies it: disable it in the mod.";
+        }
+
+        if (table.TableName == GameContent.SheetsTable)
+        {
+            return "A sheet is never disabled: it is deleted once no sprite draws from it.";
         }
 
         if (!table.IsPublished(id))
@@ -366,6 +453,11 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
     public string? DisableWithCascade(IContentEditingTable table, Guid id, out int cascadedCount)
     {
         cascadedCount = 0;
+        if (!table.OffersCascade)
+        {
+            return $"Disabling a {Singular(table.TableName)} never disables what names it.";
+        }
+
         if (DisableRefusal(table, id) is { } refusal)
         {
             return refusal;
@@ -458,6 +550,34 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
         return null;
     }
 
+    /// <summary>Points originTable's originId at table's id through pointAt -- what Select does -- as one step whose field is fieldPath; returns why not when the origin can't be changed or id can't be chosen, else null.</summary>
+    public string? SelectReferenced(IContentEditingTable originTable, Guid originId, IContentEditingTable table, Guid id, Action<EditableContentRecord> pointAt, string fieldPath)
+    {
+        if (!originTable.Contains(originId) || originTable.IsDeleted(originId))
+        {
+            return $"What asked for it is gone from the {originTable.TabTitle} tab, so nothing was chosen.";
+        }
+
+        if (originTable.IsReadOnly(originId))
+        {
+            return $"{originTable.NameOf(originId)} is a mod's record, shown and never edited.";
+        }
+
+        if (SelectRefusal(table, id) is { } refusal)
+        {
+            return refusal;
+        }
+
+        ApplyStep($"Select {table.NameOf(id)} for {originTable.NameOf(originId)}", originTable, originId, [(originTable, originId, pointAt)], fieldPath);
+        return null;
+    }
+
+    /// <summary>Why table's id can't be chosen by a Select -- deleted, or disabled; null when it can.</summary>
+    public static string? SelectRefusal(IContentEditingTable table, Guid id) =>
+        !table.Contains(id) || table.IsDeleted(id) ? $"{table.NameOf(id)} is deleted: restore it first, or choose another."
+        : table.IsDisabled(id) ? $"{table.NameOf(id)} is disabled: the game loads what replaces it. Enable it first, or choose another."
+        : null;
+
     /// <summary>Applies each change to its record, in order, as one step of the log whose origin is originTable's originId.</summary>
     private void ApplyStep(string description, IContentEditingTable originTable, Guid originId, IReadOnlyList<(IContentEditingTable Table, Guid Id, Action<EditableContentRecord> Change)> changes, string originFieldPath)
     {
@@ -539,7 +659,26 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
             RequestRebuild();
         }
 
-        return report;
+        ForgetMarksOfRecordsGone();
+        var marksUnsaved = Marks.IsKept && Marks.HasUnsavedChanges;
+        var marksFailure = Marks.Write();
+        return report with
+        {
+            MarksSaved = marksUnsaved && marksFailure is null,
+            WriteFailure = report.WriteFailure is { } failure && marksFailure is not null ? $"{failure} {marksFailure}" : report.WriteFailure ?? marksFailure,
+        };
+    }
+
+    /// <summary>Takes away the marks of records no held table has any more -- a deletion made final -- outside the undo log, as the record went.</summary>
+    private void ForgetMarksOfRecordsGone()
+    {
+        foreach (var mark in Marks.All)
+        {
+            if (TableNamed(mark.TableName) is { } table && !table.Contains(mark.Id) && !table.IsDeleted(mark.Id))
+            {
+                Marks.Forget(mark.TableName, mark.Id);
+            }
+        }
     }
 
     /// <summary>Starts building a session over what is saved, on a worker; while one builds, another is started once it finishes.</summary>
@@ -592,6 +731,7 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
         _references = null;
         _origins = null;
         _checks = null;
+        _types = null;
         SessionVersion++;
         foreach (var table in _tables)
         {
@@ -612,7 +752,7 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
         for (var index = step.Changes.Count - 1; index >= 0; index--)
         {
             var change = step.Changes[index];
-            TableNamed(change.TableName)?.Restore(change.RecordId, change.Before);
+            RestoreChange(change, change.Before);
         }
 
         return step;
@@ -628,7 +768,7 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
 
         foreach (var change in step.Changes)
         {
-            TableNamed(change.TableName)?.Restore(change.RecordId, change.After);
+            RestoreChange(change, change.After);
         }
 
         return step;
@@ -655,6 +795,11 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
         if (TableNamed(tableName) is { } table)
         {
             return table.Contains(id);
+        }
+
+        if (tableName == GameContent.SpritesTable)
+        {
+            return Session.Content.HasSprite(id);
         }
 
         return SessionContentTables.Named(tableName) is { } sessionTable && sessionTable.NameOf(Session, id) is not null;

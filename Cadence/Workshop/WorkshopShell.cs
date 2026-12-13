@@ -69,6 +69,15 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
     private Window _tabStrip = null!;
     private Button _overflowTile = null!;
     private TextWindow _statusText = null!;
+
+    /// <summary>How long a status message stays at full strength before it starts to fade.</summary>
+    private static readonly TimeSpan StatusHoldTime = TimeSpan.FromSeconds(5);
+
+    /// <summary>How long a status message takes to fade out once its hold is over.</summary>
+    private static readonly TimeSpan StatusFadeTime = TimeSpan.FromSeconds(1);
+
+    /// <summary>How long the status message shown now has been up; null while none is.</summary>
+    private TimeSpan? _statusAge;
     private Vector2 _screenSize;
     private int _openTabIndex = -1;
     private int _visibleTabCount;
@@ -145,6 +154,7 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
         ShowPendingPublishIfChanged();
         ShowUnsavedMarkers();
         LayOutTabStripIfCommandsChanged();
+        FadeStatus(gameTime.ElapsedGameTime);
         _tabs[_openTabIndex].Update(gameTime);
         _layerHost.Update(gameTime);
     }
@@ -165,7 +175,39 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
     }
 
     /// <inheritdoc/>
-    public void Show(string message) => _statusText.UpdateText(message);
+    public void Show(string message)
+    {
+        _statusText.UpdateText(message);
+        _statusText.TooltipText = message.Length > 0 ? message : null;
+        _statusText.TextColor = WorkshopPalette.StatusText;
+        _statusAge = message.Length > 0 ? TimeSpan.Zero : null;
+    }
+
+    /// <summary>Holds the status message for StatusHoldTime, then fades it out over StatusFadeTime and clears it.</summary>
+    private void FadeStatus(TimeSpan elapsed)
+    {
+        if (_statusAge is not { } age)
+        {
+            return;
+        }
+
+        age += elapsed;
+        if (age < StatusHoldTime)
+        {
+            _statusAge = age;
+            return;
+        }
+
+        var faded = (float)((age - StatusHoldTime) / StatusFadeTime);
+        if (faded >= 1f)
+        {
+            Show(string.Empty);
+            return;
+        }
+
+        _statusAge = age;
+        _statusText.TextColor = WorkshopPalette.StatusText * (1f - faded);
+    }
 
     public void Dispose()
     {
@@ -190,8 +232,8 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
     {
         if (_editing is { } editing)
         {
-            yield return new WorkshopCommand(SaveAllTitle, Keys.S, KeyModifiers.Control, status => status.Show(editing.Save()));
-            yield return new WorkshopCommand(PublishAllTitle, Keys.S, KeyModifiers.Control | KeyModifiers.Shift, status => status.Show(editing.Publish()));
+            yield return new WorkshopCommand(SaveAllTitle, Keys.S, KeyModifiers.Control, _ => RunSave(editing.Save, Show));
+            yield return new WorkshopCommand(PublishAllTitle, Keys.S, KeyModifiers.Control | KeyModifiers.Shift, _ => RunSave(editing.Publish, Show));
             yield return new WorkshopCommand(UndoTitle, Keys.Z, KeyModifiers.Control, status => status.Show(editing.Undo(_tabNavigator)), IsShown: () => false);
             yield return new WorkshopCommand(RedoTitle, Keys.Y, KeyModifiers.Control, status => status.Show(editing.Redo(_tabNavigator)), IsShown: () => false);
         }
@@ -208,9 +250,8 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
 
         AskAboutUnsavedChanges("Quit", "There are unsaved changes. Save them before quitting?",
         [
-            new DialogButton("Save", () =>
+            new DialogButton("Save", () => RunSave(editing.Save, status =>
             {
-                var status = editing.Save();
                 if (editing.HasUnsavedChanges)
                 {
                     Show(status);
@@ -218,16 +259,35 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
                 }
 
                 exit();
-            }),
+            })),
             new DialogButton("Discard", exit),
             new DialogButton("Cancel", () => { }),
         ]);
     }
 
+    /// <summary>Runs save and hands its status to then -- once its question is answered OK, when it asks one; a cancelled question shows its own status and goes no further.</summary>
+    private void RunSave(Func<WorkshopSaveOutcome> save, Action<string> then)
+    {
+        if (_editing is { IsAsking: true })
+        {
+            Show("Answer the question that is open first.");
+            return;
+        }
+
+        var outcome = save();
+        if (outcome.Question is not { } question)
+        {
+            then(outcome.Status ?? "");
+            return;
+        }
+
+        WorkshopQuestionDialog.Ask(_uiEngine.ElementPoolService, _layers, new Rectangle(0, 0, (int)_screenSize.X, (int)_screenSize.Y), question, then, () => Show(question.CancelledStatus));
+    }
+
     /// <summary>Asks question over everything, once at a time; the last button is Cancel.</summary>
     private void AskAboutUnsavedChanges(string title, string question, IReadOnlyList<DialogButton> buttons)
     {
-        if (_isPromptOpen)
+        if (_isPromptOpen || _editing is { IsAsking: true })
         {
             return;
         }
@@ -265,11 +325,7 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
 
         AskAboutUnsavedChanges(buildFirst ? "Build and Play" : "Play", "There are unpublished changes, and the game reads only what is published. Publish them first? Anything that fails is saved as a draft.",
         [
-            new DialogButton("Publish and Play", () =>
-            {
-                var status = editing.Publish();
-                Show(editing.HasUnsavedChanges ? status : LaunchNow(buildFirst));
-            }),
+            new DialogButton("Publish and Play", () => RunSave(editing.Publish, status => Show(editing.HasUnsavedChanges ? status : LaunchNow(buildFirst)))),
             new DialogButton("Play Anyway", () => Show(LaunchNow(buildFirst))),
             new DialogButton("Cancel", () => { }),
         ]);
@@ -441,7 +497,7 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
         {
             Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, Size = new Vector2(StatusWidth, TabStripHeight), DisplayMode = ElementDisplayMode.Fixed, IsTransparent = true },
             Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
-            Text = new TextOptions { Text = string.Empty, TextColor = WorkshopPalette.StatusText },
+            Text = new TextOptions { Text = string.Empty, TextColor = WorkshopPalette.StatusText, SingleLine = true },
         });
         _statusText.ContentFont = _tabFont;
         _tabStrip.AddChild(_statusText);

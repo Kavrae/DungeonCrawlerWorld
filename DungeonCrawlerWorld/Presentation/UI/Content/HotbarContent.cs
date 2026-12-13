@@ -615,7 +615,7 @@ public sealed class HotbarContent(
     /// a wand's charges.
     /// </summary>
     private readonly record struct SlotVisual(
-        string? SpriteName,
+        Guid? SpriteId,
         string Glyph,
         Color GlyphColor,
         float FillPercentage,
@@ -751,7 +751,7 @@ public sealed class HotbarContent(
         }
         else if (TryGetBoundMenuCommand(playerEntityId, slot, out var command))
         {
-            DrawSlotVisual(spriteBatch, slot, bounds, contentBounds, new SlotVisual(command.SpriteName, command.Glyph, command.GlyphColor, FillPercentage: 0f, Costs: default, QuantityText: null, CountdownSecondsAboveSlot: null), alpha);
+            DrawSlotVisual(spriteBatch, slot, bounds, contentBounds, new SlotVisual(command.SpriteId, command.Glyph, command.GlyphColor, FillPercentage: 0f, Costs: default, QuantityText: null, CountdownSecondsAboveSlot: null), alpha);
 
             if (command.Id == mapViewState.SelectedMenuCommandId)
             {
@@ -791,7 +791,7 @@ public sealed class HotbarContent(
     private SlotVisual BuildActionVisual(int playerEntityId, ActionDefinition action, bool isActive)
     {
         return new SlotVisual(
-            SpriteName: action.SpriteName,
+            SpriteId: action.SpriteId,
             Glyph: action.Glyph,
             GlyphColor: action.GlyphColor,
             FillPercentage: isActive ? ActionSlotFill.Of(actionStateView, _actions, playerEntityId, action, simulationClock.CurrentFrame) : 0f,
@@ -844,7 +844,7 @@ public sealed class HotbarContent(
             : (int?)null;
 
         return new SlotVisual(
-            SpriteName: item.SpriteName,
+            SpriteId: item.SpriteId,
             Glyph: item.Glyph,
             GlyphColor: GameWindowPalette.SlotGlyphColor,
             FillPercentage: isActive ? ComputeItemFillPercentage(playerEntityId, item, in stack) : 0f,
@@ -860,7 +860,7 @@ public sealed class HotbarContent(
     /// <summary>The one place a SlotVisual actually gets drawn -- radial fill/icon, then its costs (bottom-left), its quantity (bottom-center) and countdown, if any. Shared by both BuildActionVisual and BuildItemVisual outputs, regardless of which kind produced them.</summary>
     private void DrawSlotVisual(SpriteEffectBatch spriteBatch, HotkeySlot slot, Rectangle bounds, Rectangle contentBounds, SlotVisual visual, float alpha)
     {
-        _radialFill.Sprite = visual.SpriteName is not null && spriteSheetService.Sprites.TryGetFirst(visual.SpriteName, out var sprite) ? sprite : null;
+        _radialFill.Sprite = spriteSheetService.Sprites.FirstOrNull(visual.SpriteId);
         _radialFill.SpriteTint = Color.White;
         _radialFill.Glyph = visual.Glyph;
         _radialFill.GlyphColor = visual.GlyphColor;

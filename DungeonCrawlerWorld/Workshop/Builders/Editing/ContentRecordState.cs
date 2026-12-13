@@ -30,4 +30,10 @@ public enum ContentRecordState
 
     /// <summary>Disabled, and another record loads in its place.</summary>
     Replaced = 1 << 6,
+
+    /// <summary>A field holds something a tool flags but the game accepts (a warning problem): a sheet whose file isn't there, a cell off its part's span.</summary>
+    HasWarnings = 1 << 7,
+
+    /// <summary>Marked TODO, with or without notes (ContentWorkspace.Marks): someone means to come back to it.</summary>
+    Todo = 1 << 8,
 }

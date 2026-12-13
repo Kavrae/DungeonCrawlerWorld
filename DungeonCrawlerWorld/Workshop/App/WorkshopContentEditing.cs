@@ -8,7 +8,7 @@ namespace DungeonCrawlerWorld.Workshop;
 internal sealed class WorkshopContentEditing(ContentEditing editing, Func<GameSession, IReadOnlyList<WorkshopProblem>> loadProblemsOf) : IWorkshopEditing
 {
     private IReadOnlyList<WorkshopProblem>? _loadProblems;
-    private int _loadProblemsSessionVersion = -1;
+    private int? _loadProblemsVersion;
 
     private ContentWorkspace Workspace => editing.Workspace;
 
@@ -16,9 +16,11 @@ internal sealed class WorkshopContentEditing(ContentEditing editing, Func<GameSe
 
     public bool HasUnpublishedChanges => Workspace.HasUnpublishedChanges;
 
-    public string Save() => editing.Save();
+    public bool IsAsking => editing.IsAsking;
 
-    public string Publish() => editing.PublishAll();
+    public WorkshopSaveOutcome Save() => editing.SaveChecked();
+
+    public WorkshopSaveOutcome Publish() => editing.PublishAllChecked();
 
     public string Undo(TabNavigator navigator) => editing.Undo(navigator);
 
@@ -26,16 +28,20 @@ internal sealed class WorkshopContentEditing(ContentEditing editing, Func<GameSe
 
     public string? Update() => editing.Update();
 
-    public int LoadProblemsVersion => Workspace.SessionVersion;
+    public int LoadProblemsVersion => HashCode.Combine(Workspace.SessionVersion, Workspace.Marks.ReadProblemsVersion);
 
     public IReadOnlyList<WorkshopProblem> LoadProblems
     {
         get
         {
-            if (_loadProblems is null || _loadProblemsSessionVersion != Workspace.SessionVersion)
+            if (_loadProblems is null || _loadProblemsVersion != LoadProblemsVersion)
             {
-                _loadProblemsSessionVersion = Workspace.SessionVersion;
-                _loadProblems = [.. loadProblemsOf(Workspace.Session).Where(problem => !IsHeldOpen(problem))];
+                _loadProblemsVersion = LoadProblemsVersion;
+                _loadProblems =
+                [
+                    .. loadProblemsOf(Workspace.Session).Where(problem => !IsHeldOpen(problem)),
+                    .. Workspace.Marks.ReadProblems.Select(static problem => new WorkshopProblem(WorkshopProblemSeverity.Warning, $"A TODO mark was left out, and is dropped at the next save: {problem}", "TODO marks")),
+                ];
             }
 
             return _loadProblems;

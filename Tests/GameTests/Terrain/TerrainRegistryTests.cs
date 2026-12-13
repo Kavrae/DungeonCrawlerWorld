@@ -6,18 +6,20 @@ namespace Tests.GameTests.Terrain;
 [TestClass]
 public sealed class TerrainRegistryTests
 {
-    private static TerrainDefinition Definition(string key, string name = "Sand", string? spriteName = null) =>
-        TestTerrain.Define(key, name, "", "~", Color.White, SpriteName: spriteName);
+    private static TerrainDefinition Definition(string key, string name = "Sand", Guid? spriteId = null) =>
+        TestTerrain.Define(key, name, "", "~", Color.White, SpriteId: spriteId);
 
-    private const string WallSpriteName = "wall-stone";
+    private static readonly Guid WallSprite = new("8bfbd81b-7d7e-8841-a764-ffc2412d7e06");
+    private static readonly Guid DoorFrameSprite = new("00000000-0000-0000-0000-00000000d001");
+    private static readonly Guid DirtSprite = new("2c664ee4-218d-825d-9595-545ec6cecf3f");
 
     [TestMethod]
     public void GetLinkGroup_AnExplicitGroup_JoinsDefinitionsDrawnWithDifferentSprites()
     {
         var registry = new TerrainRegistry();
-        var stone = registry.Register(Definition("test:stone", spriteName: WallSpriteName) with { LinkGroup = "masonry" });
-        var doorFrame = registry.Register(Definition("test:door-frame", spriteName: "door-frame") with { LinkGroup = "masonry" });
-        var plainStone = registry.Register(Definition("test:plain-stone", spriteName: WallSpriteName));
+        var stone = registry.Register(Definition("test:stone", spriteId: WallSprite) with { LinkGroup = "masonry" });
+        var doorFrame = registry.Register(Definition("test:door-frame", spriteId: DoorFrameSprite) with { LinkGroup = "masonry" });
+        var plainStone = registry.Register(Definition("test:plain-stone", spriteId: WallSprite));
 
         Assert.AreEqual(registry.GetLinkGroup(stone), registry.GetLinkGroup(doorFrame));
         Assert.AreNotEqual(registry.GetLinkGroup(stone), registry.GetLinkGroup(plainStone));
@@ -27,9 +29,9 @@ public sealed class TerrainRegistryTests
     public void GetLinkGroup_DefinitionsDrawnWithTheSameWallEntry_ShareOne_AndOthersDont()
     {
         var registry = new TerrainRegistry();
-        var stone = registry.Register(Definition("test:stone", spriteName: WallSpriteName));
-        var moreStone = registry.Register(Definition("test:more-stone", spriteName: WallSpriteName));
-        var dirt = registry.Register(Definition("test:dirt", spriteName: "Dirt"));
+        var stone = registry.Register(Definition("test:stone", spriteId: WallSprite));
+        var moreStone = registry.Register(Definition("test:more-stone", spriteId: WallSprite));
+        var dirt = registry.Register(Definition("test:dirt", spriteId: DirtSprite));
         var pillar = registry.Register(Definition("test:pillar"));
         var otherPillar = registry.Register(Definition("test:other-pillar"));
 

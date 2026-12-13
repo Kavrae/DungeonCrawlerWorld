@@ -141,7 +141,7 @@ public sealed class ActionDetailsWindow(
     /// <summary>A menu command: its icon and name, what it does, and the slots it is bound to.</summary>
     private void BuildCommand(MenuCommand command, float width)
     {
-        _sections.BuildNameRow(this, command.SpriteName, command.Glyph, command.GlyphColor, command.Name, width);
+        _sections.BuildNameRow(this, command.SpriteId, command.Glyph, command.GlyphColor, command.Name, width);
         _sections.BuildWrappingTextLine(this, width, command.Description);
         _sections.BuildFixedTextLine(this, width, _boundSlotsText, ActivatableDetailsSections.BodyTextColor);
     }

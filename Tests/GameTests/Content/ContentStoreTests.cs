@@ -61,7 +61,7 @@ public sealed class ContentStoreTests
         using var save = OpenSave();
         var actions = BuildOver(save).ContentStore!.Actions;
         var action = Renamed(BuiltInActionIds.QuickAttack, "Copy");
-        var reordered = new ActionDefinition(action.Id, action.Name, action.SpriteName, action.Glyph, action.GlyphColor, ReversedTags(action.DeclaredTags), action.Effects, action.Activator, action.Description, action.Summary, action.Toggle)
+        var reordered = new ActionDefinition(action.Id, action.Name, action.SpriteId, action.Glyph, action.GlyphColor, ReversedTags(action.DeclaredTags), action.Effects, action.Activator, action.Description, action.Summary, action.Toggle)
         {
             ActivationEffects = action.ActivationEffects,
             Core = action.Core,

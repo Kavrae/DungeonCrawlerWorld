@@ -33,7 +33,10 @@ public sealed record ContentSaveReport(IReadOnlyList<ContentSaveResult> Results,
     public static ContentSaveReport Failed(string writeFailure) => new([], 0, new Dictionary<ContentRecordKey, IReadOnlyList<string>>(), writeFailure);
 
     /// <summary>Whether the save had nothing to write.</summary>
-    public bool IsEmpty => Results.Count == 0 && RemovedCount == 0 && RefusedRemovals.Count == 0 && WriteFailure is null;
+    public bool IsEmpty => Results.Count == 0 && RemovedCount == 0 && RefusedRemovals.Count == 0 && WriteFailure is null && !MarksSaved;
+
+    /// <summary>Whether the save wrote the TODO marks (TodoMarks), which had changed.</summary>
+    public bool MarksSaved { get; init; }
 }
 
 /// <summary>A record by its table and Guid: what names one record across every table the workspace holds.</summary>
@@ -58,4 +61,8 @@ public sealed record ContentTrialOutcome(IReadOnlyList<ContentFailure> Failures,
 /// <param name="ReadMasterFiles">Every master file's text, by its path inside master ("Items.jsonl", "Areas/start.json"): read once per publish, so its trial builds and its writes start from the same master.</param>
 /// <param name="TrialBuild">Builds the built-ins over master as the files it is given (every master file, by path), never simulated, failures collected.</param>
 /// <param name="BuildSession">The Workshop's session over master as saved, built on a worker.</param>
-public sealed record ContentSaving(Func<string, ContentTableFiles> FilesOf, Func<IReadOnlyDictionary<string, string>> ReadMasterFiles, Func<IReadOnlyDictionary<string, string>, ContentTrialOutcome> TrialBuild, Func<GameSession> BuildSession);
+public sealed record ContentSaving(Func<string, ContentTableFiles> FilesOf, Func<IReadOnlyDictionary<string, string>> ReadMasterFiles, Func<IReadOnlyDictionary<string, string>, ContentTrialOutcome> TrialBuild, Func<GameSession> BuildSession)
+{
+    /// <summary>The file every save writes the TODO marks to (TodoMarks), beside the content and never in it; null keeps marks for the run only.</summary>
+    public string? TodoMarksPath { get; init; }
+}

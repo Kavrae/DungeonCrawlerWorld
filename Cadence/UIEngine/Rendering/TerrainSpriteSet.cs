@@ -17,20 +17,21 @@ public sealed class TerrainSpriteSet
     private readonly SpriteManifestPart? _top;
     private readonly SpriteView?[] _topSprites;
 
-    /// <param name="sheetFor">The shared SpriteSheet for a sheet path, so terrain shares its sheets with every other sprite.</param>
-    public TerrainSpriteSet(SpriteManifestEntry entry, Func<string, SpriteSheet> sheetFor)
+    /// <param name="sheets">The sheets entry's cells draw from.</param>
+    /// <param name="sheetFor">The shared SpriteSheet for a sheet, so terrain shares its sheets with every other sprite.</param>
+    public TerrainSpriteSet(SpriteManifestEntry entry, SpriteSheets sheets, Func<SpriteSheetRecord, SpriteSheet> sheetFor)
     {
         _face = entry.Face;
-        _faceSprites = ResolvePart(_face, sheetFor);
+        _faceSprites = ResolvePart(_face, sheets, sheetFor);
         _top = entry.Top;
-        _topSprites = _top is null ? [] : ResolvePart(_top, sheetFor);
+        _topSprites = _top is null ? [] : ResolvePart(_top, sheets, sheetFor);
 
         var faceSets = _face.Cells.Count / SpriteLinks.CellsPerSet(_face.Linking);
         var topSets = _top is null ? 0 : _top.Cells.Count / SpriteLinks.CellsPerSet(_top.Linking);
         VariantCount = _face.VariantWeights is not null || _top?.VariantWeights is not null
             ? SpriteLinks.PercentileRange
             : Math.Max(faceSets, topSets);
-        TopRaisedRows = _face.HeightRows();
+        TopRaisedRows = _face.HeightRows(sheets);
     }
 
     /// <summary>How the face joins its neighbours: Horizontal for a wall's face, None for a floor or a plain face.</summary>
@@ -65,14 +66,14 @@ public sealed class TerrainSpriteSet
     /// <summary>The variant seed picks, the same for face and top.</summary>
     private int VariantFor(uint seed) => VariantCount == 0 ? 0 : (int)(seed % (uint)VariantCount);
 
-    private static SpriteView?[] ResolvePart(SpriteManifestPart part, Func<string, SpriteSheet> sheetFor)
+    private static SpriteView?[] ResolvePart(SpriteManifestPart part, SpriteSheets sheets, Func<SpriteSheetRecord, SpriteSheet> sheetFor)
     {
         var sprites = new SpriteView?[part.Cells.Count];
         for (var index = 0; index < sprites.Length; index++)
         {
-            if (part.Cells[index] is { } cell)
+            if (part.Cells[index] is { } cell && sheets.SheetOf(cell) is { } sheet)
             {
-                sprites[index] = SpriteManifestResolver.ToSpriteView(cell, part.PlacementFor(cell), sheetFor(cell.SheetPath));
+                sprites[index] = SpriteManifestResolver.ToSpriteView(cell, sheet, part.PlacementFor(cell, sheet), sheetFor(sheet));
             }
         }
 

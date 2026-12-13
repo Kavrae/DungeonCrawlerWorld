@@ -678,7 +678,7 @@ public sealed class InspectionWindowContent(
             else
             {
                 var symbolIcon = elementPoolService.CreateElement<IconElement>(row, iconOptions);
-                symbolIcon.Configure(characteristic.SpriteName, characteristic.Glyph, WindowPalette.TitleTextColor, new Vector2(CharacteristicIconSize, CharacteristicIconSize));
+                symbolIcon.Configure(characteristic.SpriteId, characteristic.Glyph, WindowPalette.TitleTextColor, new Vector2(CharacteristicIconSize, CharacteristicIconSize));
                 element = symbolIcon;
             }
 

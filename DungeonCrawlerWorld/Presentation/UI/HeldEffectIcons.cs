@@ -17,8 +17,8 @@ public enum HeldEffectIconMark : byte
     StruckThrough,
 }
 
-/// <summary>An effect's icon: a sprite if the manifest has one by SpriteName, else Glyph, in the colour ColorName names (GameTextColors), and its Mark.</summary>
-public readonly record struct HeldEffectIcon(string? SpriteName, string Glyph, string? ColorName, HeldEffectIconMark Mark = HeldEffectIconMark.None)
+/// <summary>An effect's icon: a sprite if the manifest has one by SpriteId, else Glyph, in the colour ColorName names (GameTextColors), and its Mark.</summary>
+public readonly record struct HeldEffectIcon(Guid? SpriteId, string Glyph, string? ColorName, HeldEffectIconMark Mark = HeldEffectIconMark.None)
 {
     /// <summary>ColorName's colour on the game's dark panels, white when it names none.</summary>
     public Color Color => ColorName is not null && GameTextColors.ByName.TryGetValue(ColorName, out var color) ? color : Color.White;
@@ -30,12 +30,9 @@ public static class HeldEffectIcons
 {
     private const string UnknownGlyph = "?";
 
-    /// <summary>The status effect's glyph in its colour, or its "StatusEffect-{type}" sprite where the manifest has one.</summary>
+    /// <summary>The status effect's glyph in its colour; no status effect has a sprite yet (one would be a PresentationSpriteIds constant named here).</summary>
     public static HeldEffectIcon StatusEffect(StatusEffectType effectType) =>
-        new(StatusEffectSpriteNameOf(effectType), StatusEffectTypeFacts.GlyphOf(effectType), EffectKeywords.StatusColorOf(effectType));
-
-    /// <summary>The manifest entry a status effect's icon is drawn from where the manifest has one.</summary>
-    public static string StatusEffectSpriteNameOf(StatusEffectType effectType) => $"StatusEffect-{effectType}";
+        new(SpriteId: null, StatusEffectTypeFacts.GlyphOf(effectType), EffectKeywords.StatusColorOf(effectType));
 
     /// <summary>A damage type's glyph in its colour; a type with no glyph of its own (Damage.Physical.Slashing) takes its nearest ancestor's.</summary>
     public static HeldEffectIcon DamageType(GameplayTag damageType) =>

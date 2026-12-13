@@ -18,6 +18,8 @@ public static class ContentRecordFilters
             MarkerChoice(table, "show:draft", ContentRecordMarker.Draft, ContentRecordState.Draft),
             StateChoice(table, "show:differs", "Differs from master", ContentRecordState.DiffersFromMaster),
             MarkerChoice(table, "show:errors", ContentRecordMarker.HasErrors, ContentRecordState.HasErrors),
+            MarkerChoice(table, "show:warnings", ContentRecordMarker.HasWarnings, ContentRecordState.HasWarnings),
+            MarkerChoice(table, "show:todo", ContentRecordMarker.Todo, ContentRecordState.Todo),
             MarkerChoice(table, "show:disabled", ContentRecordMarker.Disabled, ContentRecordState.Disabled),
             MarkerChoice(table, "show:replaced", ContentRecordMarker.Replaced, ContentRecordState.Replaced),
             MarkerChoice(table, "show:deleted", ContentRecordMarker.Deleted, ContentRecordState.Deleted),

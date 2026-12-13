@@ -1,9 +1,6 @@
-using System.Text.Json.Serialization;
-
 namespace SpriteFormat;
 
 /// <summary>Whether a manifest part's cells are one piece per combination of joined neighbours rather than interchangeable options.</summary>
-[JsonConverter(typeof(JsonStringEnumConverter<SpriteLinking>))]
 public enum SpriteLinking : byte
 {
     None,

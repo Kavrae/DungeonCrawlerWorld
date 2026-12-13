@@ -18,16 +18,19 @@ public sealed class MapTerrainCellsTests
     private static SpriteManifestEntry LinkedWall(string name, int row) =>
         new(
             name,
-            [.. Enumerable.Range(0, 4).Select(mask => (SpriteManifestCell?)new SpriteManifestCell("sheet.png", mask, row, 16, 16))],
+            [.. Enumerable.Range(0, 4).Select(mask => (SpriteManifestCell?)TestSpriteSheets.Cell("sheet.png", mask, row))],
             Linking: SpriteLinking.Horizontal,
-            Top: new SpriteManifestPart([.. Enumerable.Range(0, 16).Select(mask => (SpriteManifestCell?)new SpriteManifestCell("sheet.png", mask, row + 1, 16, 16))], Linking: SpriteLinking.Cardinal));
+            Top: new SpriteManifestPart([.. Enumerable.Range(0, 16).Select(mask => (SpriteManifestCell?)TestSpriteSheets.Cell("sheet.png", mask, row + 1))], Linking: SpriteLinking.Cardinal));
 
-    private static readonly SpriteManifestResolver Sprites = new(SpriteManifest.Parse(SpriteManifest.Serialize(
+    private static readonly SpriteManifestResolver Sprites = new(SpriteManifest.FromEntries(WithIds(
     [
         LinkedWall(Stone, 0),
         LinkedWall(Brick, 2),
-        new SpriteManifestEntry(Plain, [new SpriteManifestCell("sheet.png", 0, 9, 16, 16)]),
-    ])));
+        new SpriteManifestEntry(Plain, [TestSpriteSheets.Cell("sheet.png", 0, 9)]),
+    ]), TestSpriteSheets.Of("sheet.png")));
+
+    private static IEnumerable<SpriteManifestEntry> WithIds(IEnumerable<SpriteManifestEntry> entries) =>
+        entries.Select(entry => entry with { Id = SpriteManifestEntry.IdFor(entry.Name) });
 
     private static MapTerrainCells Read(FakeMapView map)
     {

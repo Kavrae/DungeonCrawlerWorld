@@ -37,6 +37,8 @@ public sealed class ContentRecordStateTests
     private static void SetGoldValue(ContentEditingTable<ItemDefinition> items, ContentRecordDocument<ItemDefinition> document, JsonNode value) =>
         items.Apply(document, new ContentInspectorEdit("Change Gold value", record => record.SetField(ContentPath.Root, ItemSchema, "gv", value), "gv", ChangesShape: false));
 
+    private static ContentRecordState WithoutWarnings(ContentRecordState state) => state & ~ContentRecordState.HasWarnings;
+
     [TestMethod]
     [DataRow(ContentRecordState.None, "")]
     [DataRow(ContentRecordState.Unsaved, "Unsaved")]
@@ -46,6 +48,8 @@ public sealed class ContentRecordStateTests
     [DataRow(ContentRecordState.Unsaved | ContentRecordState.Draft, "Unsaved")]
     [DataRow(ContentRecordState.Deleted, "Deleted")]
     [DataRow(ContentRecordState.HasErrors, "HasErrors")]
+    [DataRow(ContentRecordState.HasWarnings, "HasWarnings")]
+    [DataRow(ContentRecordState.HasErrors | ContentRecordState.HasWarnings, "HasErrors")]
     [DataRow(ContentRecordState.DiffersFromMaster, "")]
     [DataRow(ContentRecordState.Disabled | ContentRecordState.Replaced | ContentRecordState.Draft | ContentRecordState.HasErrors | ContentRecordState.DiffersFromMaster, "Replaced,Draft,HasErrors")]
     [DataRow(ContentRecordState.Unsaved | ContentRecordState.Disabled | ContentRecordState.Replaced | ContentRecordState.Draft | ContentRecordState.HasErrors | ContentRecordState.DiffersFromMaster, "Unsaved,Replaced,HasErrors")]
@@ -60,7 +64,7 @@ public sealed class ContentRecordStateTests
     {
         var symbols = ContentRecordMarkers.Of(ContentRecordState.Disabled | ContentRecordState.Replaced | ContentRecordState.Draft, "Scroll of Healing");
 
-        CollectionAssert.AreEqual(new[] { "Replaced by Scroll of Healing", "Draft: not published to master" }, symbols.Select(symbol => symbol.Tooltip).ToArray());
+        CollectionAssert.AreEqual(new[] { "Replaced by Scroll of Healing", "Draft: not published to master" }, symbols.Select(symbol => symbol.Tooltip.Text).ToArray());
         CollectionAssert.AreEqual(
             new[] { ContentRecordMarker.Replaced, ContentRecordMarker.Draft }.Select(marker => ContentRecordMarkers.SymbolOf(marker).Glyph).ToArray(),
             symbols.Select(symbol => symbol.Glyph).ToArray());
@@ -90,13 +94,13 @@ public sealed class ContentRecordStateTests
         var potion = Named(items, "Cure Poison Potion");
         var goldValue = potion.Record.Root["gv"]?.DeepClone();
 
-        Assert.AreEqual(ContentRecordState.None, items.StateOf(potion));
+        Assert.AreEqual(ContentRecordState.None, WithoutWarnings(items.StateOf(potion)));
 
         SetGoldValue(items, potion, JsonValue.Create(999L));
-        Assert.AreEqual(ContentRecordState.Unsaved | ContentRecordState.DiffersFromMaster, items.StateOf(potion));
+        Assert.AreEqual(ContentRecordState.Unsaved | ContentRecordState.DiffersFromMaster, WithoutWarnings(items.StateOf(potion)));
 
         SetGoldValue(items, potion, goldValue!);
-        Assert.AreEqual(ContentRecordState.None, items.StateOf(potion));
+        Assert.AreEqual(ContentRecordState.None, WithoutWarnings(items.StateOf(potion)));
     }
 
     [TestMethod]
@@ -120,7 +124,7 @@ public sealed class ContentRecordStateTests
 
         var created = items.CreateNew(copy.ToJsonString(), "New item")!;
 
-        Assert.AreEqual(ContentRecordState.Unsaved | ContentRecordState.Draft | ContentRecordState.DiffersFromMaster, items.StateOf(created));
+        Assert.AreEqual(ContentRecordState.Unsaved | ContentRecordState.Draft | ContentRecordState.DiffersFromMaster, WithoutWarnings(items.StateOf(created)));
     }
 
     [TestMethod]
@@ -133,8 +137,8 @@ public sealed class ContentRecordStateTests
         Assert.IsNull(_workspace.Disable(items, disabled.Id, replacement: null));
         items.Delete(deleted.Id, "Delete");
 
-        Assert.AreEqual(ContentRecordState.Unsaved | ContentRecordState.Disabled | ContentRecordState.DiffersFromMaster, items.StateOf(disabled));
-        Assert.AreEqual(ContentRecordState.Unsaved | ContentRecordState.Deleted | ContentRecordState.DiffersFromMaster, items.StateOf(deleted));
+        Assert.AreEqual(ContentRecordState.Unsaved | ContentRecordState.Disabled | ContentRecordState.DiffersFromMaster, WithoutWarnings(items.StateOf(disabled)));
+        Assert.AreEqual(ContentRecordState.Unsaved | ContentRecordState.Deleted | ContentRecordState.DiffersFromMaster, WithoutWarnings(items.StateOf(deleted)));
     }
 
     [TestMethod]
@@ -165,6 +169,7 @@ public sealed class ContentRecordStateTests
     [DataRow("show:unsaved", ContentRecordState.Unsaved, ContentRecordMarker.Unsaved)]
     [DataRow("show:draft", ContentRecordState.Draft, ContentRecordMarker.Draft)]
     [DataRow("show:errors", ContentRecordState.HasErrors, ContentRecordMarker.HasErrors)]
+    [DataRow("show:warnings", ContentRecordState.HasWarnings, ContentRecordMarker.HasWarnings)]
     [DataRow("show:disabled", ContentRecordState.Disabled, ContentRecordMarker.Disabled)]
     [DataRow("show:replaced", ContentRecordState.Replaced, ContentRecordMarker.Replaced)]
     [DataRow("show:deleted", ContentRecordState.Deleted, ContentRecordMarker.Deleted)]

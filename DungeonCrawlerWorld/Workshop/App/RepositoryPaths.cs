@@ -34,8 +34,18 @@ internal static class RepositoryPaths
             ? Path.Combine(root, "DungeonCrawlerWorld", "Content", "Definitions", "Master")
             : Path.Combine(AppContext.BaseDirectory, "Definitions", "Master");
 
+    /// <summary>The spritesheets in the source tree -- what the IDE draws and registers sheets from, so a PNG put there is there at once, with no build; the IDE's own copy when it isn't running from a source tree.</summary>
+    public static string SpritesheetsDirectory() =>
+        RepositoryRoot() is { } root
+            ? Path.Combine(root, "DungeonCrawlerWorld", "Content", "Spritesheets")
+            : Path.Combine(AppContext.BaseDirectory, "Spritesheets");
+
     /// <summary>The IDE's drafts beside the master it edits, in the source tree: never copied to the game.</summary>
     public static string DraftsContentDirectory() => Path.Combine(Path.GetDirectoryName(MasterContentDirectory())!, "Drafts");
+
+    /// <summary>The TODO marks the Workshop keeps beside the content in the source tree (Content/Workshop), checked in and never copied to the game; null when the IDE isn't running from a source tree, so marks last for the run.</summary>
+    public static string? TodoMarksPath() =>
+        RepositoryRoot() is { } root ? Path.Combine(root, "DungeonCrawlerWorld", "Content", "Workshop", "TodoMarks.jsonl") : null;
 
     /// <summary>What Play starts the game with: the master the IDE edits, so a record it saves is in the next game played, with no build between.</summary>
     public static string GameLaunchArguments() => CommandLineArguments.Join([$"--master-content={MasterContentDirectory()}"]);

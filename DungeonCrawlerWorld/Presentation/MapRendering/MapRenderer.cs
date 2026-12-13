@@ -46,7 +46,6 @@ public sealed class MapRenderer : IDisposable
 
     /// <summary>Fraction of a single tile's own size (not the corpse's own possibly-multi-tile footprint) -- anchored to the tile's top-right corner the same way DrawLayerBadges' up/down arrows are.</summary>
     private const float LootBagBadgeSizeFraction = 0.4f;
-    private const string LootBagSpriteName = "LootBag-Red";
 
     /// <summary>The X over a corpse's footprint, so a corpse never reads as a living entity standing still.</summary>
     private static readonly Color CorpseMarkerColor = new Color(200, 30, 30) * 0.8f;
@@ -67,7 +66,6 @@ public sealed class MapRenderer : IDisposable
     /// <summary>Fraction of a tile's own size the charging-action badge renders at, matching LootBagBadgeSizeFraction's own scale.</summary>
     private const float ChargingBadgeSizeFraction = 0.4f;
 
-    private const string ShadowSpriteName = "Shadows";
 
     /// <summary>How strongly a shadow under something flying darkens what it lies on.</summary>
     private const float FlyingShadowOpacity = 0.55f;
@@ -158,8 +156,8 @@ public sealed class MapRenderer : IDisposable
         _tinyFontMeasurer = fontService.GetTextMeasurer(fontService.GetFont(GameFontChrome.MapTinyFontSize)); // ~1/3 of the medium font, for the tiny-entity grid.
         _badgeFontMeasurer = fontService.GetTextMeasurer(fontService.GetFont(GameFontChrome.MapBadgeFontSize)); // Double the tiny font, for the up/down layer-occupancy badges -- legible at a glance without competing with the main glyph.
 
-        _lootBagSprite = spriteSheetService.Sprites.TryGetFirst(LootBagSpriteName, out var lootBagSprite) ? lootBagSprite : null;
-        _shadowSprites = spriteSheetService.Sprites.TryGetTerrainSprites(ShadowSpriteName, out var shadowSprites) ? shadowSprites : null;
+        _lootBagSprite = spriteSheetService.Sprites.TryGetFirst(PresentationSpriteIds.LootBag, out var lootBagSprite) ? lootBagSprite : null;
+        _shadowSprites = spriteSheetService.Sprites.TryGetTerrainSprites(PresentationSpriteIds.Shadows, out var shadowSprites) ? shadowSprites : null;
 
         _drawGroundIntoCache = DrawGroundIntoCache;
         _drawTopsIntoCache = DrawTopsIntoCache;
@@ -626,7 +624,7 @@ public sealed class MapRenderer : IDisposable
         var badgeSize = new Vector2(tileSize.X, tileSize.Y) * ChargingBadgeSizeFraction;
         var badgePosition = new Vector2(footprintTopLeft.X + (footprintSize.X - badgeSize.X) / 2f, cueTop - badgeSize.Y);
 
-        SpriteView? actionSprite = action.SpriteName is { } spriteName && _spriteSheetService.Sprites.TryGetFirst(spriteName, out var icon) ? icon : null;
+        SpriteView? actionSprite = action.SpriteId is { } spriteId && _spriteSheetService.Sprites.TryGetFirst(spriteId, out var icon) ? icon : null;
         SpriteOrGlyphRenderer.Draw(batch, _spriteSheetService, actionSprite, _badgeFontMeasurer, action.Glyph, action.GlyphColor, badgePosition, badgeSize, SpriteFit.Contain, Color.White, outline: true);
     }
 

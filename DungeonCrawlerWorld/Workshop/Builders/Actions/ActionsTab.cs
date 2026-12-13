@@ -56,7 +56,7 @@ public sealed class ActionsTab(ContentEditingTable<ActionDefinition> table, Cont
         RecordFilterGroups.OneOf<ContentRecordDocument<ActionDefinition>>("core", "Core", ActionBrowserSections.CoreChoicesInOrder, static document => ActionBrowserSections.CoreChoiceOf(document.LastGood)),
     ];
 
-    protected override RecordRowAppearance LookOf(ActionDefinition action) => new(action.Name, action.SpriteName, action.Glyph, action.GlyphColor);
+    protected override RecordRowAppearance LookOf(ActionDefinition action) => new(action.Name, action.SpriteId, action.Glyph, action.GlyphColor);
 
     protected override void ShowDefinition(ActionDetailsWindow preview, ActionDefinition action, float contentWidth) =>
         preview.Configure(action, contentWidth);

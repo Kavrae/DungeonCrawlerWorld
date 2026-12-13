@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Engine.Content;
+using Engine.Text;
 using Microsoft.Xna.Framework;
 using UIEngine.UI.Fields;
 
@@ -39,6 +40,9 @@ public sealed class ContentFieldValues
 
     private static IEnumerable<string> SplitFlags(string text) => text.Split(',').Select(part => part.Trim()).Where(part => part.Length > 0);
 
+    /// <summary>An Integer field offered as a list of its values (ContentField.IntegerChoices): chosen by label, written as the number.</summary>
+    private bool IsIntegerChoice => Kind == FieldValueKind.Choice && _field.IntegerChoices is not null;
+
     public FieldValueKind Kind { get; }
 
     public IReadOnlyList<string> ChoiceLabels => _choiceLabels;
@@ -53,6 +57,7 @@ public sealed class ContentFieldValues
         ContentFieldKind.Text when field.IsMultiline && field.Kind == ContentFieldKind.Text => new(field, FieldValueKind.MultilineText, [], []),
         ContentFieldKind.Markup when field.IsMultiline => new(field, FieldValueKind.MultilineText, [], []),
         ContentFieldKind.Text or ContentFieldKind.Markup => new(field, FieldValueKind.Text, [], []),
+        ContentFieldKind.Integer when field.IntegerChoices is { } integers => new(field, FieldValueKind.Choice, [.. integers.Select(static integer => integer.ToString(System.Globalization.CultureInfo.InvariantCulture))], []),
         ContentFieldKind.Integer => new(field, FieldValueKind.Integer, [], []),
         ContentFieldKind.Number => new(field, FieldValueKind.Number, [], []),
         ContentFieldKind.Boolean => new(field, FieldValueKind.Boolean, [], []),
@@ -86,7 +91,7 @@ public sealed class ContentFieldValues
         var (shownLabel, hint) = ContentFieldLabels.Split(label);
         return new FieldEditorDescription(shownLabel, Kind)
         {
-            Hint = hint,
+            Hint = ContentFieldLabels.HintText(hint),
             Depth = depth,
             Minimum = minimum,
             Maximum = maximum,
@@ -96,12 +101,12 @@ public sealed class ContentFieldValues
             WidthInCharacters = _field.EditorWidthInCharacters,
             AllowsFreeText = _field.Kind == ContentFieldKind.Text || (_field.Kind == ContentFieldKind.List && _field.ElementKind == ContentFieldKind.Text),
             IsSet = isSet,
-            Tooltip = isSet ? null : $"Unset: {ContentSchema.DescribeDefault(_field.Default)}",
+            Tooltip = isSet || Kind == FieldValueKind.Color ? default(FormattedText?) : FormattedText.Format($"[b]Unset:[/b] {ContentSchema.DescribeDefault(_field.Default)}"),
         };
     }
 
     /// <summary>Whether json is a value this field's row can show; one that isn't is shown as written, and flagged.</summary>
-    public bool CanShow(JsonElement json) => IsFlags ? json.ValueKind == JsonValueKind.String : Kind switch
+    public bool CanShow(JsonElement json) => IsFlags ? json.ValueKind == JsonValueKind.String : IsIntegerChoice ? json.ValueKind == JsonValueKind.Number && json.TryGetInt64(out _) : Kind switch
     {
         FieldValueKind.Text or FieldValueKind.MultilineText or FieldValueKind.ReadOnlyText => json.ValueKind == JsonValueKind.String,
         FieldValueKind.Integer => json.ValueKind == JsonValueKind.Number && json.TryGetInt64(out _),
@@ -129,6 +134,12 @@ public sealed class ContentFieldValues
         if (IsFlags)
         {
             return FlagsValueOf(value.GetString() ?? string.Empty);
+        }
+
+        if (IsIntegerChoice)
+        {
+            var text = value.GetInt64().ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return FieldValue.OfChoice(IndexOfLabel(text), text);
         }
 
         return Kind switch
@@ -183,6 +194,7 @@ public sealed class ContentFieldValues
         Enum flags when IsFlags => FlagsValueOf(flags.ToString()),
         string text when Kind == FieldValueKind.SearchableChoice => FieldValue.OfChoice(IndexOfLabel(text), text),
         string text => FieldValue.OfText(text),
+        long number when IsIntegerChoice => FieldValue.OfChoice(IndexOfLabel(number.ToString(System.Globalization.CultureInfo.InvariantCulture))),
         long number when Kind == FieldValueKind.Color => FieldValue.OfColor(new Color { PackedValue = (uint)number }),
         long number => FieldValue.OfNumber(number),
         float number => FieldValue.OfNumber(number),
@@ -204,7 +216,7 @@ public sealed class ContentFieldValues
         && string.IsNullOrEmpty(value.Text);
 
     /// <summary>The JSON a committed row value is written as; null when it names nothing that can be written (a missing record still chosen).</summary>
-    public JsonNode? JsonOf(FieldValue value) => IsFlags ? FlagsJsonOf(value) : Kind switch
+    public JsonNode? JsonOf(FieldValue value) => IsFlags ? FlagsJsonOf(value) : IsIntegerChoice ? (value.ChoiceIndex >= 0 && value.ChoiceIndex < _choiceLabels.Count ? JsonValue.Create(long.Parse(_choiceLabels[value.ChoiceIndex], System.Globalization.CultureInfo.InvariantCulture)) : null) : Kind switch
     {
         FieldValueKind.Text or FieldValueKind.MultilineText => JsonValue.Create(value.Text),
         FieldValueKind.Integer => JsonValue.Create((long)System.Math.Round(value.Number, MidpointRounding.AwayFromZero)),

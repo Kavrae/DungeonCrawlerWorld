@@ -1,3 +1,4 @@
+using Presentation.Rendering;
 ﻿using Engine.Events;
 using Game.Notifications;
 using Microsoft.Xna.Framework;
@@ -72,7 +73,7 @@ public sealed class NotificationCenter(ElementPoolService elementPoolService, Ev
         {
             Layout = new ElementLayoutOptions { RelativePosition = NotificationChrome.FolderPosition, MaximumSize = NotificationChrome.FolderMaximumSize, DisplayMode = ElementDisplayMode.WrapContent },
             Chrome = new ElementChromeOptions { ShowBorder = true, BorderStyle = BorderStyle.Outset, CanUserFocus = false },
-            Folder = new FolderOptions { SpriteName = "AchievementCenter", FallbackGlyph = "★" },
+            Folder = new FolderOptions { SpriteId = PresentationSpriteIds.AchievementCenter, FallbackGlyph = "★" },
         });
 
         // Initialized before any count window is added -- Element.Initialize/Measure/Arrange now

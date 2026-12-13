@@ -39,7 +39,7 @@ public sealed class CharacteristicIconsTests
 
         Assert.IsNull(icon.Footprint);
         Assert.AreEqual(CharacteristicIcons.TinyGlyph, icon.Glyph);
-        Assert.AreEqual(CharacteristicIcons.TinySpriteName, icon.SpriteName);
+        Assert.IsNull(icon.SpriteId);
         Assert.AreEqual("Size : Tiny\nFootprint : 1x1", icon.TooltipText);
     }
 

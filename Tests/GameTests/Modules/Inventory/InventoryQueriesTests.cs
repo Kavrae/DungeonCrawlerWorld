@@ -9,7 +9,7 @@ namespace Tests.GameTests.Modules.Inventory;
 public sealed class InventoryQueriesTests
 {
     private static ItemDefinition CreateDefinition(Guid id, string name = "Test Item") =>
-        new(id, name, SpriteName: null, Glyph: "?", Color.White, Tags: [], Effects: []);
+        new(id, name, SpriteId: null, Glyph: "?", Color.White, Tags: [], Effects: []);
 
     [TestMethod]
     public void TryResolveEffectiveItem_StackHasNoOverride_FallsThroughToCatalog()

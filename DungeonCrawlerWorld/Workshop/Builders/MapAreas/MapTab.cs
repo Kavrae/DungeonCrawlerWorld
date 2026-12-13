@@ -126,6 +126,8 @@ public sealed class MapTab : RecordBrowserTab<MapContentRecord, MapPreviewWindow
 
     protected override string DetailsTitle => "Details";
 
+    protected override bool HasDetails => true;
+
     protected override Window? CreateDetailsWindow(ElementPoolService elementPool, ElementOptions options) =>
         elementPool.CreateElement<MapDetailsWindow>(null, options);
 

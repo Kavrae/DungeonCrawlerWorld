@@ -7,9 +7,9 @@ namespace Game.Views;
 
 /// <summary>How an entity looks on the map: the sprite it is named by and the seed its variant is picked from, its glyph, and whether it is a corpse.</summary>
 /// <remarks>A sprite always wins when the manifest has one by that name; the glyph is drawn otherwise. Which cell the name and seed mean is Presentation's to decide.</remarks>
-/// <param name="SpriteName">The sprite manifest entry, or null for glyph only.</param>
+/// <param name="SpriteId">The sprite manifest entry, or null for glyph only.</param>
 /// <param name="SpriteSeed">The seed the entry's variant is picked from: the spawn record's, or a per-instance override's own.</param>
-public readonly record struct EntityVisualView(string? SpriteName, uint SpriteSeed, string Glyph, Color GlyphColor, bool IsDead);
+public readonly record struct EntityVisualView(Guid? SpriteId, uint SpriteSeed, string Glyph, Color GlyphColor, bool IsDead);
 
 /// <summary>Where an occupant sits and how the map draws it relative to the tile's other occupants.</summary>
 /// <param name="Position">The occupant's origin tile -- a multi-tile occupant is drawn once, from here.</param>
@@ -33,11 +33,11 @@ public enum LootBagState : byte
 public readonly record struct EntityStatusView(float? HealthFraction, bool IsContainer, LootBagState LootBag, bool IsDodging);
 
 /// <summary>The action an entity is winding up, for the charging badge above it.</summary>
-/// <param name="SpriteName">The action or item's icon (its first cell), or null for glyph only.</param>
-public readonly record struct ChargingActionView(string? SpriteName, string Glyph, Color GlyphColor);
+/// <param name="SpriteId">The action or item's icon (its first cell), or null for glyph only.</param>
+public readonly record struct ChargingActionView(Guid? SpriteId, string Glyph, Color GlyphColor);
 
 /// <summary>How a cell's terrain or structure looks: its sprite name and the cell's seed (CellSeeds), and its glyph for when there is no sprite.</summary>
-public readonly record struct TerrainVisualView(string? SpriteName, uint Seed, string Glyph, Color GlyphColor);
+public readonly record struct TerrainVisualView(Guid? SpriteId, uint Seed, string Glyph, Color GlyphColor);
 
 /// <summary>A cell's terrain or structure, as the inspector and the context menu show it.</summary>
 public readonly record struct TerrainView(string Name, string Description, TerrainVisualView Visual);

@@ -14,7 +14,7 @@ public sealed record WorkshopHostOptions(
     string FontsDirectory,
     FontFamilyFiles FontFamilyFiles,
     string SpritesheetsDirectory,
-    string SpriteManifestFileName,
+    string SpriteManifestPath,
     string EffectsDirectory,
     GameLaunchTarget GameLaunchTarget,
     Func<UiEngineContext, WorkshopTabSet> CreateTabs)
@@ -122,7 +122,7 @@ public sealed class WorkshopHost : Microsoft.Xna.Framework.Game
 
     protected override void Initialize()
     {
-        _uiEngine = UiEngineBootstrapper.Build(GraphicsDevice, _options.FontsDirectory, _options.FontFamilyFiles, _options.TextColorsByName, _options.SpritesheetsDirectory, _options.SpriteManifestFileName, _options.EffectsDirectory);
+        _uiEngine = UiEngineBootstrapper.Build(GraphicsDevice, _options.FontsDirectory, _options.FontFamilyFiles, _options.TextColorsByName, _options.SpritesheetsDirectory, SpriteFormat.SpriteManifest.Load(Path.Combine(AppContext.BaseDirectory, _options.SpriteManifestPath)), _options.EffectsDirectory);
         var tabSet = _options.CreateTabs(_uiEngine);
         _shell = new WorkshopShell(_uiEngine, tabSet, new GameLauncher(_options.GameLaunchTarget), _options.Commands, _options.GameOutputLogPath, ClientSize(), _options.DebugLaunchOptionsPath, _options.DiagnosticsReportDirectories, _options.BrowserFiltersPath is { } browserFiltersPath ? new Browsing.BrowserFilterStore(browserFiltersPath) : null);
 

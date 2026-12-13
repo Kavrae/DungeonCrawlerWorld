@@ -119,7 +119,7 @@ public sealed class MapViewQuery : IMapViewQuery
             return false;
         }
 
-        view = new TerrainView(definition.Name, definition.Description, new TerrainVisualView(definition.SpriteName, seed, definition.Glyph, definition.GlyphColor));
+        view = new TerrainView(definition.Name, definition.Description, new TerrainVisualView(definition.SpriteId, seed, definition.Glyph, definition.GlyphColor));
         return true;
     }
 
@@ -130,7 +130,7 @@ public sealed class MapViewQuery : IMapViewQuery
 
         if (_sprites.TryGetReadonly(entityId, out var sprite))
         {
-            visual = new EntityVisualView(sprite.SpriteName, sprite.Seed, string.Empty, default, isDead);
+            visual = new EntityVisualView(sprite.SpriteId, sprite.Seed, string.Empty, default, isDead);
             return true;
         }
 
@@ -140,9 +140,9 @@ public sealed class MapViewQuery : IMapViewQuery
             return true;
         }
 
-        if (TryGetBlueprintAppearance(entityId, out var record, out var appearance) && (appearance.SpriteName is not null || appearance.Glyph.Length > 0))
+        if (TryGetBlueprintAppearance(entityId, out var record, out var appearance) && (appearance.SpriteId is not null || appearance.Glyph.Length > 0))
         {
-            visual = new EntityVisualView(appearance.SpriteName, record.Seed, appearance.Glyph, appearance.GlyphColor, isDead);
+            visual = new EntityVisualView(appearance.SpriteId, record.Seed, appearance.Glyph, appearance.GlyphColor, isDead);
             return true;
         }
 
@@ -197,7 +197,7 @@ public sealed class MapViewQuery : IMapViewQuery
         }
 
         var definition = pending.Definition;
-        action = new ChargingActionView(definition.SpriteName, definition.Glyph, definition.GlyphColor);
+        action = new ChargingActionView(definition.SpriteId, definition.Glyph, definition.GlyphColor);
         return true;
     }
 

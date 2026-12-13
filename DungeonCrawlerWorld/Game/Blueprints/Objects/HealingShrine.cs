@@ -1,3 +1,4 @@
+using Game.Content;
 using Game.Modules.Auras;
 using Microsoft.Xna.Framework;
 
@@ -32,6 +33,6 @@ public static class HealingShrine
         Build = ShrineDurability.Build,
         Immunities = ShrineDurability.Immunities,
         Auras = [new AuraGrant(BuiltInAuraIds.HealingShrine, HealingAuraPower, HealingAuraSize)],
-        Appearance = new() { Name = Name, Description = Description, Glyph = "+", GlyphColor = Color.White, SpriteName = "Shrine" }
+        Appearance = new() { Name = Name, Description = Description, Glyph = "+", GlyphColor = Color.White, SpriteId = BuiltInSpriteIds.Shrine }
     };
 }

@@ -125,7 +125,7 @@ public sealed class FloatingTextRenderer(
     {
         if (!_statusEffectSprites.TryGetValue(effectType, out var sprite))
         {
-            sprite = _spriteSheetService.Sprites.TryGetFirst(HeldEffectIcons.StatusEffectSpriteNameOf(effectType), out var found) ? found : null;
+            sprite = _spriteSheetService.Sprites.FirstOrNull(HeldEffectIcons.StatusEffect(effectType).SpriteId);
             _statusEffectSprites[effectType] = sprite;
         }
 

@@ -46,8 +46,8 @@ public static class GamePropertyMeanings
     /// <summary>The key a toggle holds its effects under: session state, remapped when saved.</summary>
     public const string HeldGrantKey = nameof(HeldGrantKey);
 
-    /// <summary>A sprite manifest name.</summary>
-    public const string SpriteName = nameof(SpriteName);
+    /// <summary>A sprite, by its Guid in the Sprites table: stored as it is, as every content Guid is.</summary>
+    public const string SpriteId = nameof(SpriteId);
 
     /// <summary>A UTC time in ticks, shown as a date.</summary>
     public const string UtcTicks = nameof(UtcTicks);

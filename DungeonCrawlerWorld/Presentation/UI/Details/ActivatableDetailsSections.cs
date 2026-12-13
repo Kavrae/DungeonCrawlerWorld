@@ -75,10 +75,10 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
 
     /// <summary>The sprite or glyph beside the name in the doubled name font; the row, for a caller that puts buttons in the reservedRightWidth it leaves.</summary>
     public Window BuildNameRow(Window host, ActivatableDefinition definition, float width, float reservedRightWidth = 0f) =>
-        BuildNameRow(host, definition.SpriteName, definition.Glyph, definition.GlyphColor, definition.Name, width, reservedRightWidth);
+        BuildNameRow(host, definition.SpriteId, definition.Glyph, definition.GlyphColor, definition.Name, width, reservedRightWidth);
 
     /// <summary>The sprite or glyph beside name in the doubled name font, for something that isn't an action or item (an aura).</summary>
-    public Window BuildNameRow(Window host, string? spriteName, string glyph, Color glyphColor, string name, float width, float reservedRightWidth = 0f)
+    public Window BuildNameRow(Window host, Guid? spriteId, string glyph, Color glyphColor, string name, float width, float reservedRightWidth = 0f)
     {
         // Row content height is the taller of the icon and the (doubled) name text -- not just IconSize, since
         // _nameFont's own line height can exceed it. The row's outer width is a hard constraint (must equal width
@@ -88,7 +88,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         var rowContentHeight = System.Math.Max(IconSize, nameLineHeight);
         var row = CreateRowWindow(host, width, rowContentHeight + host.ContentPadding.Y * 2);
 
-        AddIcon(row, spriteName, glyph, glyphColor, rowContentHeight);
+        AddIcon(row, spriteId, glyph, glyphColor, rowContentHeight);
 
         // A row has no side padding (CreateRowWindow), so its content is the whole width -- a hard constraint, so the
         // text shrinks to fit instead.
@@ -114,43 +114,44 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
     private const float NameRowButtonGap = 6f;
 
     /// <summary>The name row with buttons right-aligned at its top, left to right, the name shortened to leave them room -- Item Details' and Action Details' Compare, Stop Comparison and mode buttons.</summary>
-    public Window BuildNameRowWithButtons(Window host, string? spriteName, string glyph, Color glyphColor, string name, float width, IReadOnlyList<(string Label, Action OnClicked)> buttons)
+    public Window BuildNameRowWithButtons(Window host, Guid? spriteId, string glyph, Color glyphColor, string name, float width, IReadOnlyList<(string Label, Action OnClicked)> buttons)
     {
-        var row = BuildNameRow(host, spriteName, glyph, glyphColor, name, width, reservedRightWidth: ButtonsWidth(buttons));
+        var row = BuildNameRow(host, spriteId, glyph, glyphColor, name, width, reservedRightWidth: ButtonsWidth(buttons));
         AddRightAlignedButtons(row, width, buttons);
         return row;
     }
 
     /// <summary>A row of buttons right-aligned, left to right, with text on its left, shortened to leave them room -- the Comparison window's top row.</summary>
-    public Window BuildButtonRow(Window host, float width, string text, IReadOnlyList<(string Label, Action OnClicked)> buttons)
+    /// <param name="buttonWidth">Every button's width, for a set that must match (arrows); null to fit each to its label.</param>
+    public Window BuildButtonRow(Window host, float width, string text, IReadOnlyList<(string Label, Action OnClicked)> buttons, float? buttonWidth = null)
     {
         var row = CreateRowWindow(host, width, System.Math.Max(NameRowButtonHeight, RowHeight) + host.ContentPadding.Y * 2);
-        AddText(row, Vector2.Zero, System.Math.Max(0f, width - ButtonsWidth(buttons)), text, WindowPalette.DimmedLabelTextColor);
-        AddRightAlignedButtons(row, width, buttons);
+        AddText(row, Vector2.Zero, System.Math.Max(0f, width - ButtonsWidth(buttons, buttonWidth)), text, WindowPalette.DimmedLabelTextColor);
+        AddRightAlignedButtons(row, width, buttons, buttonWidth);
         return row;
     }
 
     private float ButtonWidth(string label) => BodyFont.MeasureString(label).X + NameRowButtonGap * 2;
 
     /// <summary>The room buttons take at a row's right, the gap before each included.</summary>
-    private float ButtonsWidth(IReadOnlyList<(string Label, Action OnClicked)> buttons)
+    private float ButtonsWidth(IReadOnlyList<(string Label, Action OnClicked)> buttons, float? buttonWidth = null)
     {
         var buttonsWidth = 0f;
         foreach (var (label, _) in buttons)
         {
-            buttonsWidth += ButtonWidth(label) + NameRowButtonGap;
+            buttonsWidth += (buttonWidth ?? ButtonWidth(label)) + NameRowButtonGap;
         }
 
         return buttonsWidth;
     }
 
-    private void AddRightAlignedButtons(Window row, float width, IReadOnlyList<(string Label, Action OnClicked)> buttons)
+    private void AddRightAlignedButtons(Window row, float width, IReadOnlyList<(string Label, Action OnClicked)> buttons, float? fixedButtonWidth = null)
     {
         var buttonX = width;
         for (var index = buttons.Count - 1; index >= 0; index--)
         {
             var (label, onClicked) = buttons[index];
-            var buttonWidth = ButtonWidth(label);
+            var buttonWidth = fixedButtonWidth ?? ButtonWidth(label);
             buttonX -= buttonWidth;
             var button = elementPoolService.CreateElement<Button>(row, new ElementOptions
             {
@@ -168,13 +169,13 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
     }
 
     /// <summary>An icon beside lines of a label and a value, stacked and centred against it, the labels in one column and the values right-aligned in the next -- the name row's shape without the doubled font (Item Details' prices).</summary>
-    public void BuildIconTextRow(Window host, string? spriteName, string glyph, Color glyphColor, IReadOnlyList<(string Label, string Value)> lines, float width)
+    public void BuildIconTextRow(Window host, Guid? spriteId, string glyph, Color glyphColor, IReadOnlyList<(string Label, string Value)> lines, float width)
     {
         var linesHeight = lines.Count * RowHeight;
         var rowContentHeight = System.Math.Max(IconSize, linesHeight);
         var row = CreateRowWindow(host, width, rowContentHeight + host.ContentPadding.Y * 2);
 
-        AddIcon(row, spriteName, glyph, glyphColor, rowContentHeight);
+        AddIcon(row, spriteId, glyph, glyphColor, rowContentHeight);
 
         var labelWidth = 0f;
         var valueWidth = 0f;
@@ -760,7 +761,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         return row;
     }
 
-    private void AddIcon(Window row, string? spriteName, string glyph, Color glyphColor, float rowContentHeight)
+    private void AddIcon(Window row, Guid? spriteId, string glyph, Color glyphColor, float rowContentHeight)
     {
         var icon = elementPoolService.CreateElement<IconElement>(row, new ElementOptions
         {
@@ -769,7 +770,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
             Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
             Content = new ElementContentOptions { ContentColor = Color.Transparent },
         });
-        icon.Configure(spriteName, glyph, glyphColor, new Vector2(IconSize, IconSize));
+        icon.Configure(spriteId, glyph, glyphColor, new Vector2(IconSize, IconSize));
         row.AddChild(icon);
     }
 }

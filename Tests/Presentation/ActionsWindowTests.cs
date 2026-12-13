@@ -72,7 +72,7 @@ public sealed class ActionsWindowTests
 
         var menuCommandRuns = 0;
         var menuCommands = new MenuCommandCatalog();
-        menuCommands.Register(new MenuCommand(TestMenuCommandId, "Test Window", "Opens a test window.", SpriteName: null, "W", Color.White, "Open", () => menuCommandRuns++, static () => true));
+        menuCommands.Register(new MenuCommand(TestMenuCommandId, "Test Window", "Opens a test window.", SpriteId: null, "W", Color.White, "Open", () => menuCommandRuns++, static () => true));
 
         var ui = new ControlTestHarness();
         var fontService = TestFonts.Shared;

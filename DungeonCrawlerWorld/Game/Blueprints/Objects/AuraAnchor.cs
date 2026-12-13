@@ -20,6 +20,6 @@ public static class AuraAnchor
     public static readonly BlueprintDefinition Definition = new(Id, Name)
     {
         NonBlocking = NonBlockingKind.None,
-        Appearance = new() { Name = Name, Description = Description, Glyph = string.Empty, GlyphColor = Color.Transparent, SpriteName = AppearanceFacet.NoSprite },
+        Appearance = new() { Name = Name, Description = Description, Glyph = string.Empty, GlyphColor = Color.Transparent, SpriteId = AppearanceFacet.NoSprite },
     };
 }

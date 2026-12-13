@@ -15,6 +15,9 @@ public sealed class SpriteSheet(string relativePath) : IEquatable<SpriteSheet>
     /// <summary>The loaded texture; null until SpriteSheetService.GetTexture first loads it.</summary>
     internal Texture2D? Texture { get; set; }
 
+    /// <summary>SpriteSheetService.TexturesVersion when Texture was taken: a texture from an older version may have been forgotten, so it is looked up again.</summary>
+    internal int TextureVersion { get; set; }
+
     public bool Equals(SpriteSheet? other) => other is not null && (ReferenceEquals(this, other) || string.Equals(RelativePath, other.RelativePath, StringComparison.Ordinal));
 
     public override bool Equals(object? obj) => Equals(obj as SpriteSheet);

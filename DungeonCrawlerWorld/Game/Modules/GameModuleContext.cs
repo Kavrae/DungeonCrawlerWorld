@@ -96,7 +96,7 @@ public sealed class GameModuleContext
         // catch-all behind ProcessingTierResolver.CreateEntityAt. See that class's own remarks.
         world.EntityPlaced += ProcessingTierResolver.EnsureTiered;
 
-        ContentCatalogLoader = new ContentCatalogLoader(() => Content, Actions, Items, Auras, () => new ContentChecks(GameplayTags, ContentTypes.TextColorNames, Auras, Terrain, StatusEffectAppliers, Immunities), failure => ReportContentFailures([failure]));
+        ContentCatalogLoader = new ContentCatalogLoader(() => Content, Actions, Items, Auras, () => new ContentChecks(GameplayTags, ContentTypes.TextColorNames, Auras, Terrain, StatusEffectAppliers, Immunities, spriteExists: Content.HasSprite), failure => ReportContentFailures([failure]));
 
         NpcDecisions = new Modules.NpcBehavior.NpcDecisionState(Definitions);
         Lootboxes = new LootboxCatalog(Items);

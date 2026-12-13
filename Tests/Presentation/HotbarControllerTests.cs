@@ -312,7 +312,7 @@ public sealed class HotbarControllerTests
 
         public bool CanRun { get; set; } = true;
 
-        public MenuCommand Command => new(TestMenuCommandId, "Test Window", "Opens a test window.", SpriteName: null, "W", Color.White, "Open", () => Runs++, () => CanRun);
+        public MenuCommand Command => new(TestMenuCommandId, "Test Window", "Opens a test window.", SpriteId: null, "W", Color.White, "Open", () => Runs++, () => CanRun);
     }
 
     private static (Parts Parts, CountingCommand Command) BuildWithMenuCommandOn(HotkeySlot slot, Guid boundCommandId)

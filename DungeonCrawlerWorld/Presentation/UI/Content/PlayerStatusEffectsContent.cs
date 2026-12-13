@@ -123,9 +123,6 @@ public sealed class PlayerStatusEffectsContent(
     private readonly KeyedCache<(int Number, bool IsOverflow), (string Text, Vector2 Size)>[] _badges =
         [.. Enumerable.Range(0, IconsPerRow * 2).Select(static _ => new KeyedCache<(int Number, bool IsOverflow), (string Text, Vector2 Size)>())];
 
-    /// <summary>Each icon's sprite by name, null where the manifest has none, resolved once.</summary>
-    private readonly Dictionary<string, SpriteView?> _sprites = [];
-
     private Window _hostWindow = null!;
     private FontStashTextMeasurer _glyphFontMeasurer = null!;
     private SpriteFontBase _badgeFont = null!;
@@ -561,12 +558,12 @@ public sealed class PlayerStatusEffectsContent(
         {
             if (itemCatalog.TryGet(BuiltInItemIds.HealthPotion, out var healthPotion))
             {
-                SpriteOrGlyphRenderer.Draw(spriteBatch, spriteSheetService, SpriteNamed(healthPotion.SpriteName), _glyphFontMeasurer, healthPotion.Glyph, healthPotion.GlyphColor, origin, size, SpriteFit.Contain, Color.White);
+                SpriteOrGlyphRenderer.Draw(spriteBatch, spriteSheetService, spriteSheetService.Sprites.FirstOrNull(healthPotion.SpriteId), _glyphFontMeasurer, healthPotion.Glyph, healthPotion.GlyphColor, origin, size, SpriteFit.Contain, Color.White);
             }
         }
         else
         {
-            SpriteOrGlyphRenderer.Draw(spriteBatch, spriteSheetService, SpriteNamed(effect.Icon.SpriteName), _glyphFontMeasurer, effect.Icon.Glyph, effect.Icon.Color, origin, size, SpriteFit.Contain, Color.White);
+            SpriteOrGlyphRenderer.Draw(spriteBatch, spriteSheetService, spriteSheetService.Sprites.FirstOrNull(effect.Icon.SpriteId), _glyphFontMeasurer, effect.Icon.Glyph, effect.Icon.Color, origin, size, SpriteFit.Contain, Color.White);
         }
 
         switch (effect.Icon.Mark)
@@ -587,23 +584,6 @@ public sealed class PlayerStatusEffectsContent(
             var (text, textSize) = badgeCache.Get((badge, false), _badgeFont, BuildBadge);
             ContrastTextRenderer.Draw(spriteBatch, _badgeFont, text, origin + size - textSize);
         }
-    }
-
-    /// <summary>The manifest's sprite named name, null for none or no name; looked up once per name.</summary>
-    private SpriteView? SpriteNamed(string? name)
-    {
-        if (name is null)
-        {
-            return null;
-        }
-
-        if (!_sprites.TryGetValue(name, out var sprite))
-        {
-            sprite = spriteSheetService.Sprites.TryGetFirst(name, out var found) ? found : null;
-            _sprites[name] = sprite;
-        }
-
-        return sprite;
     }
 
     /// <summary>Whether a modifier helps or hurts, as a small arrow in the icon's top-right corner.</summary>

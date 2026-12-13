@@ -11,7 +11,7 @@ public sealed record MenuCommand(
     Guid Id,
     string Name,
     string Description,
-    string? SpriteName,
+    Guid? SpriteId,
     string Glyph,
     Color GlyphColor,
     string MenuOptionLabel,

@@ -11,7 +11,7 @@ namespace Game.Terrain;
 public static class TerrainContentCodecs
 {
     public const string NameKey = "n";
-    public const string SpriteNameKey = "sp";
+    public const string SpriteKey = "sp";
     public const string GlyphKey = "g";
     public const string GlyphColorKey = "gc";
     public const string BlocksMovementKey = "bm";
@@ -24,11 +24,11 @@ public static class TerrainContentCodecs
         public override ContentSchema Schema { get; } = new(nameof(TerrainDefinition),
         [
             ContentField.Guid(ContentTable.IdKey, "Id", isRequired: true),
-            ContentField.Text(NameKey, "Name", isRequired: true),
+            ContentField.Text(NameKey, "Name (unique display name)", isRequired: true),
             ContentField.Text("d", "Description") with { IsMultiline = true },
-            ContentGlyphs.Field(GlyphKey, "Glyph"),
+            ContentGlyphs.Field(GlyphKey, ContentGlyphs.DisplayName),
             ContentColors.Field(GlyphColorKey, "Glyph colour"),
-            ContentField.OptionalText(SpriteNameKey, "Sprite"),
+            ContentField.Reference(SpriteKey, "Sprite", GameContent.SpritesTable),
             ContentField.OptionalText("lg", "Link group"),
             ContentField.Boolean(BlocksMovementKey, "Blocks movement"),
             ContentField.ListOf<Effect>(EffectsKey, "Effects (contacts, and auras every cell radiates)", ContentFieldKind.Object),
@@ -44,7 +44,7 @@ public static class TerrainContentCodecs
             writer.String("d", value.Description);
             writer.String(GlyphKey, value.Glyph);
             writer.Color(GlyphColorKey, value.GlyphColor);
-            writer.OptionalString(SpriteNameKey, value.SpriteName);
+            writer.OptionalGuid(SpriteKey, value.SpriteId);
             writer.OptionalString("lg", value.LinkGroup);
             writer.Boolean(BlocksMovementKey, value.BlocksMovement);
             writer.List(EffectsKey, value.Effects);
@@ -60,7 +60,7 @@ public static class TerrainContentCodecs
             element.String(GlyphKey),
             element.Color(GlyphColorKey))
         {
-            SpriteName = element.OptionalString(SpriteNameKey),
+            SpriteId = element.OptionalGuid(SpriteKey),
             LinkGroup = element.OptionalString("lg"),
             BlocksMovement = element.Boolean(BlocksMovementKey),
             Effects = element.List<Effect>(EffectsKey),

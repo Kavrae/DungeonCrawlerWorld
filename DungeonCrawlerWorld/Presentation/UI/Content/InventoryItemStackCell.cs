@@ -190,7 +190,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     /// this way). SetGroupBorderEdges, called separately afterward, is the only thing that turns
     /// any of them back on for this Configure's cell.
     /// </summary>
-    public void Configure(int entityId, Guid itemDefinitionId, uint? stackInstanceId, string? spriteName, string glyph, Color glyphColor, int quantity, bool isDivergent, bool mergedStackBadgeVisible, bool canTrade, bool itemCanBindToHotbar, Vector2 cellSize)
+    public void Configure(int entityId, Guid itemDefinitionId, uint? stackInstanceId, Guid? spriteId, string glyph, Color glyphColor, int quantity, bool isDivergent, bool mergedStackBadgeVisible, bool canTrade, bool itemCanBindToHotbar, Vector2 cellSize)
     {
         CanTrade = canTrade;
         _itemCanBindToHotbar = itemCanBindToHotbar;
@@ -201,7 +201,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
         _memberStackInstanceIds.Clear();
         IsDivergent = isDivergent;
         MergedStackBadgeVisible = mergedStackBadgeVisible;
-        _sprite = spriteSheetService.Sprites.FirstOrNull(spriteName);
+        _sprite = spriteSheetService.Sprites.FirstOrNull(spriteId);
         _glyph = glyph;
         _glyphColor = glyphColor;
         IsDragSource = true;

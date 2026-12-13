@@ -26,8 +26,6 @@ public static class Tomes
 
     public const int MaximumShopStock = 5;
 
-    public const string SpriteName = "Tome";
-
     public const string Glyph = "B";
 
     public static readonly Color GlyphColor = new(170, 120, 255);
@@ -50,7 +48,7 @@ public static class Tomes
         return new ItemDefinition(
             ItemIdFor(spell.Id),
             $"Tome of {spell.Name}",
-            SpriteName,
+            SpriteId: null,
             Glyph,
             GlyphColor,
             TomeTags,

@@ -729,6 +729,11 @@ public sealed class UiInputController
         }
 
         _activeInteraction = HitTestAt(clickPosition);
+        if (_activeInteraction is { Kind: ElementDragInteractionKind.PointerDrag, Element: { } pointerDragged })
+        {
+            pointerDragged.StartPointerDrag(clickPosition);
+        }
+
         PressedPressable = _activeInteraction.Pressable;
         PressedPressable?.SetPressed(true);
         DragDelta = Vector2.Zero;

@@ -1,6 +1,7 @@
 using Game.Bootstrap;
 using Workshop;
 using Workshop.Editing;
+using Workshop.Notes;
 
 namespace Builders.Editing;
 
@@ -39,8 +40,22 @@ public sealed class ContentEditing(ContentWorkspace workspace, Action<GameSessio
 {
     private readonly Dictionary<string, IContentTableView> _views = new(StringComparer.Ordinal);
     private IUncommittedFieldText? _fieldText;
+    private readonly List<Action> _eachUpdate = [];
+    private readonly List<IContentSaveCheck> _saveChecks = [];
 
     public ContentWorkspace Workspace { get; } = workspace;
+
+    /// <summary>The "Select..." waiting for a record to be chosen on its table's tab; null when none is.</summary>
+    public ContentReferencePick? PendingPick { get; private set; }
+
+    /// <summary>Starts choosing a record for pick, replacing any pick still waiting.</summary>
+    public void BeginPick(ContentReferencePick pick) => PendingPick = pick;
+
+    /// <summary>Ends the waiting pick, chosen or cancelled.</summary>
+    public void EndPick() => PendingPick = null;
+
+    /// <summary>Runs update at the start of every Update, between frames: what follows the held records outside any tab (the Workshop's sprite manifest, HeldSprites).</summary>
+    public void RunEachUpdate(Action update) => _eachUpdate.Add(update);
 
     /// <summary>Shows its table's records: the tab that edits it.</summary>
     public void RegisterView(IContentTableView view) => _views[view.TableName] = view;
@@ -56,7 +71,67 @@ public sealed class ContentEditing(ContentWorkspace workspace, Action<GameSessio
         }
     }
 
-    /// <summary>Saves every record that changed to Drafts, master untouched, and records each deletion there (Ctrl+S).</summary>
+    /// <summary>Asks check before every save and publish that goes through the ...Checked methods.</summary>
+    public void AddSaveCheck(IContentSaveCheck check) => _saveChecks.Add(check);
+
+    /// <summary>Save, once the save checks have been asked: a question when any finds something, whose OK marks what they found TODO and then saves.</summary>
+    public WorkshopSaveOutcome SaveChecked() => Checked(only: null, publishes: false, Save);
+
+    /// <summary>PublishAll, once the save checks have been asked; see SaveChecked.</summary>
+    public WorkshopSaveOutcome PublishAllChecked() => Checked(only: null, publishes: true, PublishAll);
+
+    /// <summary>Publish of table's id, once the save checks have been asked of it; see SaveChecked.</summary>
+    public WorkshopSaveOutcome PublishChecked(IContentEditingTable table, Guid id) =>
+        Checked(new HashSet<ContentRecordKey> { new(table.TableName, id) }, publishes: true, () => Publish(table, id));
+
+    /// <summary>SaveAsDraft of table's id, once the save checks have been asked of it; see SaveChecked.</summary>
+    public WorkshopSaveOutcome SaveAsDraftChecked(IContentEditingTable table, Guid id) =>
+        Checked(new HashSet<ContentRecordKey> { new(table.TableName, id) }, publishes: false, () => SaveAsDraft(table, id));
+
+    /// <summary>Whether a save's question is open and not yet answered: every checked save is refused until it is.</summary>
+    public bool IsAsking { get; private set; }
+
+    private WorkshopSaveOutcome Checked(IReadOnlySet<ContentRecordKey>? only, bool publishes, Func<string> save)
+    {
+        if (IsAsking)
+        {
+            return WorkshopSaveOutcome.Done("Answer the question that is open first.");
+        }
+
+        _fieldText?.CommitUncommitted();
+        if (!Workspace.CanSave)
+        {
+            return WorkshopSaveOutcome.Done(save());
+        }
+
+        var results = _saveChecks.Select(check => check.Check(only)).OfType<ContentSaveCheckResult>().ToList();
+        if (results.Count == 0)
+        {
+            return WorkshopSaveOutcome.Done(save());
+        }
+
+        var verb = publishes ? "Publish" : "Save";
+        var marks = results.SelectMany(static result => result.Marks).ToList();
+        var question = new WorkshopQuestion(
+            $"{verb} {string.Join(" and ", results.Select(static result => result.Subject))}?",
+            $"{string.Join(" ", results.Select(static result => result.Message))} {WorkshopQuestionDialog.ConfirmLabel} marks them TODO and {(publishes ? "publishes" : "saves")}.",
+            [.. marks.Select(static mark => mark.Row)],
+            () =>
+            {
+                IsAsking = false;
+                Workspace.Mark(string.Join("; ", results.Select(static result => result.StepDescription)), marks[0].Table.TableName, marks[0].Id,
+                    [.. marks.Select(static mark => (mark.Table.TableName, mark.Id, (WorkshopNote?)mark.Note))]);
+                return save();
+            })
+        {
+            CancelledStatus = publishes ? "Nothing published." : "Nothing saved.",
+            Answered = () => IsAsking = false,
+        };
+        IsAsking = true;
+        return WorkshopSaveOutcome.Asks(question);
+    }
+
+    /// <summary>Saves every record that changed to Drafts, master untouched, and records each deletion there, asking no save check (SaveChecked asks them).</summary>
     public string Save()
     {
         _fieldText?.CommitUncommitted();
@@ -211,6 +286,11 @@ public sealed class ContentEditing(ContentWorkspace workspace, Action<GameSessio
     /// <summary>Swaps in a rebuilt session once it is built -- between frames, on the main thread; returns a status line when something finished.</summary>
     public string? Update()
     {
+        foreach (var update in _eachUpdate)
+        {
+            update();
+        }
+
         if (Workspace.TakeRebuiltSession(out var failure) is not { } rebuilt)
         {
             return failure is null ? null : $"Rebuilding failed: {failure}";
@@ -267,11 +347,15 @@ public sealed class ContentEditing(ContentWorkspace workspace, Action<GameSessio
         return null;
     }
 
-    /// <summary>"1 item, 2 actions": how many records of each table the step changed.</summary>
+    /// <summary>"1 item, 2 actions, 3 TODO marks": how many records of each table, and marks, the step changed.</summary>
     private static string Count(ContentEditStep step) =>
         string.Join(", ", step.Changes
-            .GroupBy(change => change.TableName)
-            .Select(group => $"{group.Count()} {(group.Count() == 1 ? ContentWorkspace.Singular(group.Key) : group.Key.ToLowerInvariant())}"));
+            .GroupBy(change => TodoMarks.TryGetMarkedTable(change.TableName, out _) ? TodoMarksGroup : change.TableName)
+            .Select(group => group.Key == TodoMarksGroup
+                ? $"{group.Count()} TODO mark{(group.Count() == 1 ? "" : "s")}"
+                : $"{group.Count()} {(group.Count() == 1 ? ContentWorkspace.Singular(group.Key) : group.Key.ToLowerInvariant())}"));
+
+    private const string TodoMarksGroup = "\0TODO";
 
     /// <summary>"Saved 1 to master, 1 to Drafts; removed 1." -- after why a table couldn't be written, when one couldn't.</summary>
     private static string Describe(ContentSaveReport report)
@@ -286,6 +370,11 @@ public sealed class ContentEditing(ContentWorkspace workspace, Action<GameSessio
 
     private static string DescribeSaved(ContentSaveReport report)
     {
+        if (report.Results.Count == 0 && report.RemovedCount == 0 && report.RefusedRemovals.Count == 0)
+        {
+            return "Saved the TODO marks.";
+        }
+
         var parts = new List<string>();
         var toMaster = report.Results.Count(result => result.Destination == ContentSaveDestination.Master);
         var toDrafts = report.Results.Count - toMaster;

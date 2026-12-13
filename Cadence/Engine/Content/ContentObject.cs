@@ -309,6 +309,49 @@ public readonly struct ContentObject
         return results;
     }
 
+    /// <summary>Each element through T's codec, a null element read as an empty slot in its place. The field must be declared ListOfOptional.</summary>
+    public IReadOnlyList<T?> ListWithEmpties<T>(string key)
+        where T : class
+    {
+        CheckNoDefault(key);
+        if (!_schema.FieldOf(key).ElementsMayBeEmpty)
+        {
+            throw new InvalidOperationException($"The {_schema.TypeName} codec reads empty elements in '{key}', which its schema doesn't declare ListOfOptional.");
+        }
+
+        if (!TryGet(key, JsonValueKind.Array, out var value))
+        {
+            return [];
+        }
+
+        var codec = _types.GetValueCodec(typeof(T));
+        var results = new List<T?>(value.GetArrayLength());
+        foreach (var element in value.EnumerateArray())
+        {
+            results.Add(element.ValueKind == JsonValueKind.Null ? null : (T)ReadWith(codec, element, _types, _references, false, null));
+        }
+
+        return results;
+    }
+
+    /// <summary>A list of whole numbers, or null when the key is absent.</summary>
+    public List<int>? OptionalIntegerList(string key)
+    {
+        CheckNoDefault(key);
+        if (!TryGet(key, JsonValueKind.Array, out var value))
+        {
+            return null;
+        }
+
+        var results = new List<int>(value.GetArrayLength());
+        foreach (var element in value.EnumerateArray())
+        {
+            results.Add(element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out var number) ? number : throw Malformed(key, "a list of whole numbers"));
+        }
+
+        return results;
+    }
+
     public IReadOnlyList<Guid> GuidList(string key)
     {
         CheckNoDefault(key);

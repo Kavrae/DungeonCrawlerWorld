@@ -16,10 +16,6 @@ public sealed class ControlsTakeFormattedTextArchitectureTests
     /// <summary>The members that use a plain string, and why each isn't words a control is given to show.</summary>
     private static readonly Dictionary<string, string> PlainStringMembers = new()
     {
-        ["Button.SetIcon(spriteName)"] = SpriteName,
-        ["FolderOptions.SpriteName"] = SpriteName,
-        ["IconElement.Configure(spriteName)"] = SpriteName,
-
         ["Button.SetIcon(glyph)"] = Glyph,
         ["FolderOptions.FallbackGlyph"] = Glyph,
         ["GlyphIcon.Glyph"] = Glyph,
@@ -78,10 +74,12 @@ public sealed class ControlsTakeFormattedTextArchitectureTests
         ["IElementContent.HandleTextInput(text)"] = TypedText,
         ["TextBox.TextChanged"] = TypedText,
         ["TextBox.TextSubmitted"] = TypedText,
+        ["TextEntryDialog.Show(saved)"] = TypedText,
+        ["TextEntryRequest.InitialText"] = TypedText,
+        ["TextEntryRequest.constructor(InitialText)"] = TypedText,
         ["TypeAheadSearch.Type(typedText)"] = TypedText,
     };
 
-    private const string SpriteName = "Names a sprite; never shown.";
     private const string Glyph = "One symbol, drawn as an icon.";
     private const string KeyOrCount = "A key's name, a count or a symbol beside words.";
     private const string Id = "Names something in code or in what is saved; never shown.";

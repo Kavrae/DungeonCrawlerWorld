@@ -24,7 +24,7 @@ public static class Fairy
 
     private static readonly string[] DisplayNames = DisplayNameCache.BuildDisplayNames(PersonalNameOptions, Name);
 
-    public static readonly AppearanceFacet Appearance = new() { DisplayNames = DisplayNames, Description = Description, Glyph = "f", GlyphColor = Color.DeepPink, SpriteName = AppearanceFacet.NoSprite };
+    public static readonly AppearanceFacet Appearance = new() { DisplayNames = DisplayNames, Description = Description, Glyph = "f", GlyphColor = Color.DeepPink, SpriteId = AppearanceFacet.NoSprite };
 
     private const ushort MaximumHealth = 100;
 

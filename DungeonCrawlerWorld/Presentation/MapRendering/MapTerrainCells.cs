@@ -167,7 +167,7 @@ public sealed class MapTerrainCells
             Array.Resize(ref _looksByTypeId, Math.Max(typeId + 1, _looksByTypeId.Length * 2));
         }
 
-        TerrainSpriteSet? sprites = definition.SpriteName is { } spriteName && _sprites.TryGetTerrainSprites(spriteName, out var found) ? found : null;
+        TerrainSpriteSet? sprites = definition.SpriteId is { } spriteId && _sprites.TryGetTerrainSprites(spriteId, out var found) ? found : null;
         return _looksByTypeId[typeId] = new TerrainLook(sprites, definition.Glyph, definition.GlyphColor, _mapView.Terrain.GetLinkGroup(typeId));
     }
 }

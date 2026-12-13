@@ -52,6 +52,7 @@ public sealed class ActionsModule : IGameModule
     /// <summary>Registers the content codecs for the serialized types this module owns.</summary>
     public void DeclareContentTypes(ContentTypeDeclarations contentTypes)
     {
+        contentTypes.ContentVersion = 2;
         ActionContentCodecs.Register(contentTypes);
     }
 

@@ -6,11 +6,13 @@ namespace Workshop.Tests.Browsing;
 [TestClass]
 public sealed class SpritesTabTests
 {
+    private static readonly SpriteSheets Sheets = TestSpriteSheets.Of("sheet.png", "a.png", "b.png", "gone.png");
+
     private static SpriteManifestCell Cell(int column = 0, int columnSpan = 0, string sheet = "sheet.png", string? tint = null) =>
-        new(sheet, column, 0, 16, 16, columnSpan, Tint: tint);
+        TestSpriteSheets.Cell(sheet, column, 0, columnSpan, Tint: tint);
 
     private static SpriteEntryView View(SpriteManifestEntry entry, Func<string, bool>? sheetExists = null) =>
-        SpriteEntryView.Of(entry, sheetExists ?? (_ => true));
+        SpriteEntryView.Of(entry, Sheets, sheetExists ?? (_ => true));
 
     private static List<SpriteManifestCell?> CardinalSet(SpriteManifestCell? fallback) =>
         [.. Enumerable.Range(0, SpriteLinks.CellsPerSet(SpriteLinking.Cardinal)).Select(mask => mask == SpriteLinks.FallbackMask(SpriteLinking.Cardinal) ? fallback : null)];
@@ -47,7 +49,7 @@ public sealed class SpritesTabTests
 
         Assert.AreEqual(SpriteEntryKind.Wall, view.Kind);
         CollectionAssert.AreEqual(new[] { "Face", "Top" }, view.Parts.Select(part => part.Label).ToArray());
-        Assert.AreEqual(face.Face.HeightRows(), view.Parts[1].RaisedRows);
+        Assert.AreEqual(face.Face.HeightRows(Sheets), view.Parts[1].RaisedRows);
         Assert.AreEqual(0, view.Parts[0].RaisedRows);
     }
 
@@ -91,32 +93,42 @@ public sealed class SpritesTabTests
     }
 
     [TestMethod]
-    public void Id_IsStableForAName_AndDiffersBetweenNames()
+    public void ACellOnASheetNoRecordHolds_IsAnError_NamingTheSheet()
     {
-        Assert.AreEqual(SpriteEntryView.IdOf("Goblin"), View(new SpriteManifestEntry("Goblin", [Cell()])).Id);
-        Assert.AreNotEqual(SpriteEntryView.IdOf("Goblin"), SpriteEntryView.IdOf("Orc"));
-    }
+        var view = View(new SpriteManifestEntry("Orphan", [Cell(sheet: "unlisted.png")]));
 
-    [TestMethod]
-    public void RepeatedName_IsAnErrorOnTheLaterEntry_AndEachHasItsOwnId()
-    {
-        var views = SpriteEntryView.Read([new SpriteManifestEntry("Goblin", [Cell()]), new SpriteManifestEntry("Goblin", [Cell(1)])], _ => true);
-
-        Assert.AreEqual(0, views[0].Problems.Count);
-        var problem = views[1].Problems.Single();
+        var problem = view.Problems.Single();
         Assert.AreEqual(WorkshopProblemSeverity.Error, problem.Severity);
-        StringAssert.Contains(problem.Description, "repeats the name");
-        Assert.AreEqual(SpriteEntryView.IdOf("Goblin"), views[0].Id);
-        Assert.AreNotEqual(views[0].Id, views[1].Id);
+        StringAssert.Contains(problem.Description, Engine.Content.ContentGuid.Format(SpriteSheetRecord.IdFor("unlisted.png")));
+        Assert.IsEmpty(view.Sheets);
     }
 
     [TestMethod]
-    public void RepeatedName_AfterAnEntryTheGameRefuses_IsTheOneLoaded()
+    public void CellSelection_CountsOnlyCellsThatHoldOne_PartByPart_AndStepsAroundTheEnds()
     {
-        var views = SpriteEntryView.Read([new SpriteManifestEntry("Goblin", [], Linking: SpriteLinking.Cardinal), new SpriteManifestEntry("Goblin", [Cell()])], _ => true);
+        var wall = View(new SpriteManifestEntry("Wall", [Cell(), Cell(1)], PixelsPerTile: 16, Top: new SpriteManifestPart(CardinalSet(Cell(3)), Linking: SpriteLinking.Cardinal)));
+        var fallback = SpriteLinks.FallbackMask(SpriteLinking.Cardinal);
 
-        Assert.IsTrue(views[0].Problems.Any(problem => problem.Severity == WorkshopProblemSeverity.Error));
-        Assert.AreEqual(0, views[1].Problems.Count);
+        CollectionAssert.AreEqual(new[] { new SpriteCellSelection(0, 0), new SpriteCellSelection(0, 1), new SpriteCellSelection(1, fallback) }, SpriteCellSelection.AllOf(wall).ToArray());
+        Assert.AreEqual(new SpriteCellSelection(1, fallback), SpriteCellSelection.Step(wall, new SpriteCellSelection(0, 0), -1));
+        Assert.AreEqual(new SpriteCellSelection(0, 0), SpriteCellSelection.Step(wall, new SpriteCellSelection(1, fallback), 1));
+        Assert.AreEqual(new SpriteCellSelection(1, 0), SpriteCellSelection.Resolve(wall, new SpriteCellSelection(1, 0)), "An empty slot stays selected, to be filled from the sheet.");
+        Assert.AreEqual(new SpriteCellSelection(0, 0), SpriteCellSelection.Resolve(wall, new SpriteCellSelection(0, 5)), "Past the cells of an options part names nothing.");
+        Assert.AreEqual($"Top: cell 3 of 3: slot {SpriteLinkLayout.Cardinal.Describe(fallback)}, set 1", new SpriteCellSelection(1, fallback).Describe(wall));
+        Assert.AreEqual("Cell 2 of 2", new SpriteCellSelection(0, 1).Describe(View(new SpriteManifestEntry("Two", [Cell(), Cell(1)]))));
+    }
+
+    [TestMethod]
+    public void CellAt_APathInsideACell_IsThatCell_AndAnyOtherPathIsNone()
+    {
+        var root = Workshop.Editing.ContentPath.Root;
+        var faceCell = root.Key(SpriteContentCodecs.CellsKey).Element(2).Key(SpriteContentCodecs.ColumnKey);
+        var topCell = root.Key(SpriteContentCodecs.TopKey).Key(SpriteContentCodecs.CellsKey).Element(5);
+
+        Assert.AreEqual(new SpriteCellSelection(0, 2), Builders.Sprites.SpritesTab.CellAt(faceCell));
+        Assert.AreEqual(new SpriteCellSelection(1, 5), Builders.Sprites.SpritesTab.CellAt(topCell));
+        Assert.IsNull(Builders.Sprites.SpritesTab.CellAt(root.Key(SpriteContentCodecs.NameKey)));
+        Assert.IsNull(Builders.Sprites.SpritesTab.CellAt(root.Key(SpriteContentCodecs.CellsKey)));
     }
 
     [TestMethod]
@@ -127,7 +139,7 @@ public sealed class SpritesTabTests
         var summary = SpriteEntrySummary.Of(view);
 
         StringAssert.Contains(summary, "Options");
-        StringAssert.Contains(summary, "2 option(s), span 1x1");
+        StringAssert.Contains(summary, "2 option(s), 1x1 grid cells each");
         StringAssert.Contains(summary, "16 px per tile, pivot at each cell's bottom-centre");
         StringAssert.Contains(summary, "Tinted #FF8800");
         StringAssert.Contains(summary, "Warning:");
@@ -138,9 +150,10 @@ public sealed class SpritesTabTests
     public void ShippedManifest_ReadsWithNoErrors()
     {
         var content = Path.Combine(TestRepository.Root, "DungeonCrawlerWorld", "Content");
-        var entries = SpriteManifest.ReadEntries(Path.Combine(content, "SpriteManifest.json"));
+        var entries = SpriteManifest.ReadEntries(Path.Combine(content, "Definitions", "Master", SpriteManifest.FileName));
+        var sheets = SpriteSheets.Load(Path.Combine(content, "Definitions", "Master", SpriteSheets.FileName));
 
-        var views = SpriteEntryView.Read(entries, sheetPath => File.Exists(Path.Combine(content, "Spritesheets", sheetPath)));
+        var views = entries.Select(entry => SpriteEntryView.Of(entry, sheets, sheetPath => File.Exists(Path.Combine(content, "Spritesheets", sheetPath)))).ToList();
 
         Assert.AreEqual(entries.Count, views.Count);
         Assert.IsTrue(views.All(view => SpriteEntrySummary.Of(view).Length > 0));

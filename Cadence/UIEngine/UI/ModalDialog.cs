@@ -144,6 +144,23 @@ public sealed class ModalDialog(ElementServices services)
         }
     }
 
+    /// <summary>Makes the body height tall, moving the buttons below it and growing or shrinking the dialog from its top: a body whose content grows (a text box gaining lines) keeps the dialog fitted.</summary>
+    public void SetBodyHeight(float height)
+    {
+        if (height == Body.CurrentSize.Y)
+        {
+            return;
+        }
+
+        var contentSize = new Vector2(ContentSize.X, height + BodyGap + ButtonHeight);
+        SetSize(contentSize + (CurrentSize - ContentSize));
+        Body.SetSize(new Vector2(Body.CurrentSize.X, height));
+        foreach (var button in _buttons)
+        {
+            button.SetRelativePosition(new Vector2(button.RelativePosition.X, height + BodyGap));
+        }
+    }
+
     private void AddMessage(FormattedText message, float width)
     {
         var text = ElementPoolService.CreateElement<TextWindow>(Body, new ElementOptions

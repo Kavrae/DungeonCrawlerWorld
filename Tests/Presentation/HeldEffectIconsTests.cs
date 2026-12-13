@@ -24,7 +24,7 @@ public sealed class HeldEffectIconsTests
 
         Assert.AreEqual(StatusEffectTypeFacts.GlyphOf(effectType), icon.Glyph);
         Assert.AreEqual(colorName, icon.ColorName);
-        Assert.AreEqual(HeldEffectIcons.StatusEffectSpriteNameOf(effectType), icon.SpriteName);
+        Assert.IsNull(icon.SpriteId);
         Assert.AreEqual(HeldEffectIconMark.None, icon.Mark);
     }
 

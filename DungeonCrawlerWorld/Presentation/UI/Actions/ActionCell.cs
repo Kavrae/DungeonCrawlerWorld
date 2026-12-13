@@ -80,11 +80,11 @@ public sealed class ActionCell(ElementServices services, SpriteSheetService spri
     /// <summary>Whether it is drawn as a card (GridView.Card: wider than tall) -- the icon at its left, then the name, and below it the costs -- rather than an icon square.</summary>
     public bool IsCard { get; private set; }
 
-    public void Configure(ActionCellSubject subject, string name, string? spriteName, string glyph, Color glyphColor, Vector2 cellSize)
+    public void Configure(ActionCellSubject subject, string name, Guid? spriteId, string glyph, Color glyphColor, Vector2 cellSize)
     {
         Subject = subject;
         Name = name;
-        _icon.Sprite = spriteSheetService.Sprites.FirstOrNull(spriteName);
+        _icon.Sprite = spriteSheetService.Sprites.FirstOrNull(spriteId);
         _icon.Glyph = glyph;
         _glyphColor = glyphColor;
         _icon.BackgroundColor = Color.Transparent;

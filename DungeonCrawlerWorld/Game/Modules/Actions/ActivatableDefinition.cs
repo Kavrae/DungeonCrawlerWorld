@@ -8,7 +8,7 @@ namespace Game.Modules.Actions;
 /// <summary>
 /// Shared, catalog-level content shape for anything with a name/glyph/tags that produces
 /// Effects -- ItemDefinition (Game.Modules.Inventory) and ActionDefinition both derive from
-/// this instead of duplicating the same six presentation/effect fields. SpriteName/GlyphColor
+/// this instead of duplicating the same six presentation/effect fields. SpriteId/GlyphColor
 /// follow the sprite-first, glyph-as-fallback convention (see GlyphComponent's own doc comment).
 /// Summary is a short, concrete statement of exact effect meant to be read at a glance in a small
 /// window (see HotbarContent.TryGetSlotSummary); Description is longer flavor/detail text for
@@ -30,7 +30,7 @@ namespace Game.Modules.Actions;
 public abstract record ActivatableDefinition(
     Guid Id,
     string Name,
-    string? SpriteName,
+    Guid? SpriteId,
     string Glyph,
     Color GlyphColor,
     GameplayTagSet Tags,

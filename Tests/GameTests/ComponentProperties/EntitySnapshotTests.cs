@@ -8,6 +8,7 @@ using Game.ComponentProperties;
 using Game.Floors;
 using Game.Modules.Auras.Components;
 using Game.Modules.Burning.Components;
+using Game.Modules.Core.Components;
 using Game.World;
 
 namespace Tests.GameTests.ComponentProperties;
@@ -186,6 +187,24 @@ public sealed class EntitySnapshotTests
         }
 
         CollectionAssert.AreEquivalent(new[] { (uint)(targetNow + 120), FrameDeadline.Never }, deadlines);
+    }
+
+    [TestMethod]
+    public void ASpriteOverride_IsSavedByItsGuid_AndRestoresTheSameSprite()
+    {
+        var source = BuiltInTestModules.Build(new Map(new Vector3Int(20, 20, 3)));
+        var chest = source.Factory.Spawn(new Game.Spawning.SpawnRequest(source.Context.Definitions.GetId(Game.Blueprints.Objects.TreasureChest.Id), 4, 4));
+        source.EcsContext.ComponentManager.Merge(chest, new SpriteComponent(Game.Content.BuiltInSpriteIds.LootBag, 7));
+        var captured = new GameEntitySnapshots(source.Context, source.World).Capture([chest]);
+        Assert.IsEmpty(captured.Problems, string.Join(" | ", captured.Problems));
+
+        var target = BuiltInTestModules.Build(new Map(new Vector3Int(20, 20, 3)));
+        var restored = new GameEntitySnapshots(target.Context, target.World).Restore(captured.Json!);
+
+        Assert.IsEmpty(restored.Problems, string.Join(" | ", restored.Problems));
+        Assert.IsTrue(target.EcsContext.ComponentManager.GetPackedPool<SpriteComponent>().TryGetReadonly(Assert.ContainsSingle(restored.EntityIds), out var sprite));
+        Assert.AreEqual(Game.Content.BuiltInSpriteIds.LootBag, sprite.SpriteId);
+        Assert.AreEqual(7u, sprite.Seed);
     }
 
     private static void CollectUnsaved(IReadOnlyList<ComponentPropertyDescriptor> properties, string owner, SortedSet<string> left)

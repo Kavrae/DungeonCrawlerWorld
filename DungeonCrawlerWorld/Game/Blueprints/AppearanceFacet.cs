@@ -12,8 +12,8 @@ namespace Game.Blueprints;
 /// <cleanupVersion>1</cleanupVersion>
 public sealed record AppearanceFacet
 {
-    /// <summary>The <see cref="SpriteName"/> that declares "glyph only" -- a sprite deliberately absent rather than not yet decided.</summary>
-    public const string NoSprite = "";
+    /// <summary>The <see cref="SpriteId"/> that declares "glyph only" -- a sprite deliberately absent rather than not yet decided.</summary>
+    public static readonly Guid NoSprite = Guid.Empty;
 
     /// <summary>The entity's whole name, replacing the one its race, classes and suffixes would compose.</summary>
     public string? Name { get; init; }
@@ -31,5 +31,5 @@ public sealed record AppearanceFacet
     public Color? GlyphColor { get; init; }
 
     /// <summary>The sprite manifest entry an entity draws as, its cell picked by its seed in Presentation, or <see cref="NoSprite"/>.</summary>
-    public string? SpriteName { get; init; }
+    public Guid? SpriteId { get; init; }
 }

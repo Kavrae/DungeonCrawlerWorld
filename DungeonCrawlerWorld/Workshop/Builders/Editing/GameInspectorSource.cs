@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Engine.Content;
+using Engine.Text;
 using Game.Content;
 using Game.Modules.Actions;
 using Game.Modules.Actions.Activators;
@@ -12,13 +13,12 @@ using Workshop.Editing;
 namespace Builders.Editing;
 
 /// <summary>
-/// What the game adds to the Workshop's generated inspectors: records to pick by name, sprite names to
-/// pick from, the tags an activator implies under the declared ones, and an icon drawn among the rows over a definition's
+/// What the game adds to the Workshop's generated inspectors: records to pick by name -- sprites among them, from the loaded manifest --, the tags an activator implies under the declared ones, and an icon drawn among the rows over a definition's
 /// appearance (sprite, glyph and colour).
 /// </summary>
-public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolService elementPool, SpriteManifestResolver sprites) : IContentInspectorSource
+public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolService elementPool) : IContentInspectorSource
 {
-    private const string SpriteNameKey = ActivatableContent.SpriteNameKey;
+    private const string SpriteKey = ActivatableContent.SpriteKey;
     private const string GlyphKey = ActivatableContent.GlyphKey;
     private const string GlyphColorKey = ActivatableContent.GlyphColorKey;
     private const string TagsKey = ActivatableContent.TagsKey;
@@ -32,18 +32,24 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
 
     private static readonly HashSet<string> AppearanceTypeNames = new(StringComparer.Ordinal) { nameof(ActionDefinition), nameof(Game.Modules.Inventory.ItemDefinition), nameof(Game.Terrain.TerrainDefinition) };
 
-    private IReadOnlyList<string>? _spriteNames;
-
     /// <summary>"New..." on a reference to a held table that makes new records, refused while it is at its limit; a scroll's spell starts as a spell.</summary>
     public ContentInspectorNewOffer? NewRecordOffer(ContentSchema schema, ContentField field) =>
         field.ReferencedTable is { } tableName && workspace.TableNamed(tableName) is { NewRecords: { } newRecords } table
             ? new ContentInspectorNewOffer(
-                $"Make a new {newRecords.SingularName} and name it here, in one step: Ctrl+Z takes both back. It is listed on the {table.TabTitle} tab.",
+                newRecords.MadeOnItsTab
+                    ? $"Opens the {table.TabTitle} tab to make a new {newRecords.SingularName} there, as its New does; the first made is named here."
+                    : $"Make a new {newRecords.SingularName} and name it here, in one step. It is listed on the {table.TabTitle} tab.",
                 workspace.NewReferencedRefusal(tableName) is { } refusal ? $"Can't make a new {newRecords.SingularName}: {refusal}" : null,
                 IsScrollSpell(schema, field) ? Builders.Actions.ActionsTab.NewSpellFields : null)
             : null;
 
     public int NewRecordOffersVersion => workspace.TablesVersion;
+
+    /// <summary>"Select..." on a reference to the Sprites table: a sprite is chosen by looking at it, on the Sprites tab.</summary>
+    public FormattedText? SelectRecordOffer(ContentSchema schema, ContentField field) =>
+        field.ReferencedTable == GameContent.SpritesTable && workspace.TableNamed(GameContent.SpritesTable) is { } sprites
+            ? FormattedText.Parse($"Opens the {FormattedText.EscapeMarkup(sprites.TabTitle)} tab to choose a sprite.\n\n[b]Select[/b] a sprite with edits\n[b]Cancel[/b] to return unselected")
+            : (FormattedText?)null;
 
     private static bool IsScrollSpell(ContentSchema schema, ContentField field) =>
         schema.TypeName == nameof(ScrollActivator) && field.Key == ActivatableContent.ScrollSpellKey;
@@ -66,15 +72,7 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
             : [];
     }
 
-    public IReadOnlyList<string>? TextChoices(ContentSchema schema, ContentField field)
-    {
-        if (field.Key == SpriteNameKey && AppearanceTypeNames.Contains(schema.TypeName))
-        {
-            return _spriteNames ??= sprites.Names;
-        }
-
-        return null;
-    }
+    public IReadOnlyList<string>? TextChoices(ContentSchema schema, ContentField field) => null;
 
     /// <summary>
     /// Under an action's or item's Tags, the tags its activator implies; under its Activation effects, what they cost as
@@ -180,13 +178,13 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
 
     public ContentInspectorDecoration? DecorationFor(ContentSchema schema) =>
         AppearanceTypeNames.Contains(schema.TypeName)
-            ? new ContentInspectorDecoration("Appearance", SpriteNameKey, IconSize, FillAppearancePreview)
+            ? new ContentInspectorDecoration("Appearance", SpriteKey, IconSize, FillAppearancePreview)
             : null;
 
-    /// <summary>The icon the record's sprite name, glyph and glyph colour draw.</summary>
+    /// <summary>The icon the record's sprite, glyph and glyph colour draw.</summary>
     private void FillAppearancePreview(Window host, JsonElement json, float width)
     {
-        var spriteName = json.TryGetProperty(SpriteNameKey, out var sprite) && sprite.ValueKind == JsonValueKind.String ? sprite.GetString() : null;
+        Guid? spriteId = json.TryGetProperty(SpriteKey, out var sprite) && sprite.ValueKind == JsonValueKind.String && ContentGuid.TryParse(sprite.GetString()!, out var parsedSpriteId) ? parsedSpriteId : null;
         var glyph = json.TryGetProperty(GlyphKey, out var glyphJson) && glyphJson.ValueKind == JsonValueKind.String ? glyphJson.GetString()! : string.Empty;
         var color = json.TryGetProperty(GlyphColorKey, out var colorJson) && colorJson.TryGetUInt32(out var packed) ? ContentColors.Unpack(packed) : Color.White;
         var iconSize = new Vector2(IconSize, IconSize);
@@ -195,7 +193,7 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
             Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, Size = iconSize, DisplayMode = ElementDisplayMode.Fixed, IsTransparent = true },
             Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
         });
-        icon.Configure(spriteName, glyph, color, iconSize);
+        icon.Configure(spriteId, glyph, color, iconSize);
         host.AddChild(icon);
     }
 }

@@ -1,3 +1,4 @@
+using Game.Content;
 using Game.Modules.Auras;
 using Microsoft.Xna.Framework;
 
@@ -20,6 +21,6 @@ public static class AntiMagicShrine
         Build = ShrineDurability.Build,
         Immunities = ShrineDurability.Immunities,
         Auras = [new AuraGrant(BuiltInAuraIds.AntiMagic, Power: 1, AntiMagicAuraSize)],
-        Appearance = new() { Name = Name, Description = Description, Glyph = "+", GlyphColor = Color.MediumPurple, SpriteName = "Shrine-AntiMagic" }
+        Appearance = new() { Name = Name, Description = Description, Glyph = "+", GlyphColor = Color.MediumPurple, SpriteId = BuiltInSpriteIds.AntiMagicShrine }
     };
 }

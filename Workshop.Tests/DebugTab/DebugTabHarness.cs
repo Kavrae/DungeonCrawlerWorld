@@ -31,7 +31,7 @@ internal sealed class DebugTabHarness : IDisposable
         Pool.RegisterFactory(() => new TextWindow(services));
         Pool.RegisterFactory(() => new Button(services));
         Pool.RegisterFactory(() => new Label(services));
-        Pool.RegisterFactory(() => new IconElement(services, new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, "SpriteManifest.json")))));
+        Pool.RegisterFactory(() => new IconElement(services, new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, "Definitions", "Master", SpriteFormat.SpriteManifest.FileName)))));
         Pool.RegisterFactory(() => new Dropdown(services));
         Pool.RegisterFactory(() => new Toggle(services));
         Pool.RegisterFactory(() => new ToggleList(services));

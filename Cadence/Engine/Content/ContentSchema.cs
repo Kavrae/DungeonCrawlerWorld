@@ -53,6 +53,7 @@ public enum ContentFieldKind : byte
 /// </param>
 /// <param name="IsMultiline">For Text and Markup: prose an editor shows on several lines (a description); reading and writing are the same either way.</param>
 /// <param name="EditorWidthInCharacters">For Text: how many characters an editor makes room for -- a short code such as a glyph; null for the editor's full width. Reading and writing are the same either way.</param>
+/// <param name="ElementsMayBeEmpty">For a List of objects: an element may be empty, kept in its place and written as JSON null (an unfinished linked set's slot).</param>
 /// <remarks>A DisplayName may end in a hint in parentheses -- "Action lock in frames (none: the entity's own)" -- which an editor shows in the field's tooltip rather than its label.</remarks>
 public sealed record ContentField(
     string Key,
@@ -67,8 +68,12 @@ public sealed record ContentField(
     GameplayTagDomain? TagDomain = null,
     object? Default = null,
     bool IsMultiline = false,
-    int? EditorWidthInCharacters = null)
+    int? EditorWidthInCharacters = null,
+    bool ElementsMayBeEmpty = false)
 {
+    /// <summary>For Integer: the only values an editor offers, in this order, as a list to choose from; null for any number in its range. Reading and writing are the same either way.</summary>
+    public IReadOnlyList<long>? IntegerChoices { get; init; }
+
     public static ContentField Text(string key, string displayName, bool isRequired = false, string defaultValue = "") => new(key, displayName, ContentFieldKind.Text, IsRequired: isRequired, Default: defaultValue);
 
     /// <summary>A Markup field: the codec reads and writes it as a string, and what shows it calls FormattedText.Parse.</summary>
@@ -108,6 +113,9 @@ public sealed record ContentField(
     public static ContentField Polymorphic<TBase>(string key, string displayName, bool isRequired = false) => new(key, displayName, ContentFieldKind.Polymorphic, typeof(TBase), IsRequired: isRequired);
 
     public static ContentField ListOf<T>(string key, string displayName, ContentFieldKind elementKind) => new(key, displayName, ContentFieldKind.List, typeof(T), elementKind);
+
+    /// <summary>A List of objects whose elements may be empty, each empty slot kept in its place (ContentWriter.ListWithEmpties, ContentObject.ListWithEmpties).</summary>
+    public static ContentField ListOfOptional<T>(string key, string displayName) => new(key, displayName, ContentFieldKind.List, typeof(T), ContentFieldKind.Object, ElementsMayBeEmpty: true);
 }
 
 /// <summary>Every field one codec reads and writes, in the order it writes them -- what a generic editor is generated from.</summary>

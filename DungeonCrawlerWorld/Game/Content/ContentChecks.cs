@@ -10,7 +10,7 @@ using Game.Terrain;
 
 namespace Game.Content;
 
-/// <summary>The build's content checks for one definition at a time, for a definition made or overridden during a session: declared tags, markup, toggle and targeting rules, the auras and terrain it names.</summary>
+/// <summary>The build's content checks for one definition at a time, for a definition made or overridden during a session: declared tags, markup, toggle and targeting rules, the auras, terrain and sprite it names.</summary>
 /// <remarks>
 /// The same rules the build runs over its whole content after every Configure (ContentTagValidation,
 /// ContentMarkupValidation, ToggleContentValidation, TargetingContentValidation, PotionTargetingContentValidation, AuraContentRegistration, TerrainReferenceValidation, StatusEffectContentValidation, ImmunityContentValidation): each
@@ -19,19 +19,25 @@ namespace Game.Content;
 /// </remarks>
 /// <param name="textColorNames">The colour names markup can use (ContentTypeRegistry.TextColorNames).</param>
 /// <param name="heldAuraOf">What an aura's Guid means where a record is checked, for the shared-Guid rule; the catalog's registered definition when null.</param>
-public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet<string> textColorNames, AuraCatalog auras, TerrainRegistry terrain, StatusEffectApplierRegistry statusEffectAppliers, ImmunityCatalog immunities, Func<Guid, AuraDefinition?>? heldAuraOf = null, Func<Guid, bool>? terrainExists = null)
+public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet<string> textColorNames, AuraCatalog auras, TerrainRegistry terrain, StatusEffectApplierRegistry statusEffectAppliers, ImmunityCatalog immunities, Func<Guid, AuraDefinition?>? heldAuraOf = null, Func<Guid, bool>? terrainExists = null, Func<Guid, bool>? spriteExists = null)
 {
     private readonly Func<Guid, AuraDefinition?> _heldAuraOf = heldAuraOf ?? AuraContentRegistration.CatalogDefinitionOf(auras);
 
     private readonly Func<Guid, bool> _terrainExists = terrainExists ?? (id => terrain.TryGetId(id, out _));
 
+    private readonly Func<Guid, bool> _spriteExists = spriteExists ?? (static _ => true);
+
     /// <summary>These checks, with every aura a record names compared against heldAuraOf's definition rather than the catalog's -- the Workshop's held records, as edited.</summary>
     public ContentChecks ResolvingAurasThrough(Func<Guid, AuraDefinition?> heldAuraOf) =>
-        new(gameplayTags, textColorNames, auras, terrain, statusEffectAppliers, immunities, heldAuraOf, _terrainExists);
+        new(gameplayTags, textColorNames, auras, terrain, statusEffectAppliers, immunities, heldAuraOf, _terrainExists, _spriteExists);
 
     /// <summary>These checks, with a terrain a record names found when terrainExists says so rather than only when the session registers it -- the Workshop's held records, as edited.</summary>
     public ContentChecks ResolvingTerrainThrough(Func<Guid, bool> terrainExists) =>
-        new(gameplayTags, textColorNames, auras, terrain, statusEffectAppliers, immunities, _heldAuraOf, terrainExists);
+        new(gameplayTags, textColorNames, auras, terrain, statusEffectAppliers, immunities, _heldAuraOf, terrainExists, _spriteExists);
+
+    /// <summary>These checks, with a sprite a record names found when spriteExists says so -- the session's content, or the Workshop's held sprites.</summary>
+    public ContentChecks ResolvingSpritesThrough(Func<Guid, bool> spriteExists) =>
+        new(gameplayTags, textColorNames, auras, terrain, statusEffectAppliers, immunities, _heldAuraOf, _terrainExists, spriteExists);
 
     public IReadOnlyList<string> ProblemsOf(ActionDefinition action)
     {
@@ -43,6 +49,7 @@ public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet
             .. ToggleContentValidation.ProblemsOf(action),
             .. TargetingContentValidation.ProblemsOf(action),
             .. Dodges.ProblemsOf(action, heldBy),
+            .. SpriteReferenceValidation.ProblemsOf(_spriteExists, action, heldBy),
             .. ReferenceProblemsOf(entries => EffectEntries.ForEach(action, entries), heldBy),
         ];
     }
@@ -60,6 +67,7 @@ public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet
             .. ItemCooldownContentValidation.ProblemsOf(item),
             .. ScrollContentValidation.ProblemsOf(item),
             .. Dodges.ProblemsOf(item, heldBy),
+            .. SpriteReferenceValidation.ProblemsOf(_spriteExists, item, heldBy),
             .. ReferenceProblemsOf(entries => EffectEntries.ForEach(item, entries), heldBy),
         ];
     }
@@ -83,6 +91,7 @@ public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet
         [
             .. ContentTagValidation.ProblemsOf(gameplayTags, terrainDefinition, heldBy),
             .. TerrainContentValidation.ProblemsOf(terrainDefinition),
+            .. SpriteReferenceValidation.ProblemsOf(_spriteExists, terrainDefinition, heldBy),
             .. ReferenceProblemsOf(entries => EffectEntries.ForEach(terrainDefinition.Effects, entries), heldBy),
         ];
     }

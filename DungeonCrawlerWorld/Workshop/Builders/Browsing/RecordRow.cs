@@ -1,12 +1,13 @@
 using Builders.Palettes;
+using Engine.Text;
 using Microsoft.Xna.Framework;
 using UIEngine.UI;
 using UIEngine.UI.ColorPalettes;
 
 namespace Builders.Browsing;
 
-/// <summary>A symbol on a browser row after the record's name: a glyph (or a sprite, when it names one), its colour, and what it means, shown as its own tooltip.</summary>
-public readonly record struct RecordRowMarker(string Glyph, string? SpriteName, Color Color, string Tooltip);
+/// <summary>A symbol on a browser row after the record's name: a glyph (or a sprite, when it names one), its colour, and what it means, shown as its own tooltip under TooltipTitle when it has one.</summary>
+public readonly record struct RecordRowMarker(string Glyph, Guid? SpriteId, Color Color, FormattedText Tooltip, FormattedText? TooltipTitle = null);
 
 /// <summary>A browser row: the record's icon, its name, and its marker symbols packed against the row's right end.</summary>
 /// <remarks>
@@ -47,7 +48,7 @@ public static class RecordRow
         row.ContentPadding = Vector2.Zero;
         AddSelectionBar(elementPool, row);
 
-        AddIcon(elementPool, row, appearance.SpriteName, appearance.Glyph, appearance.GlyphColor, IconSize, NameGap, tooltip: null);
+        AddIcon(elementPool, row, appearance.SpriteId, appearance.Glyph, appearance.GlyphColor, IconSize, NameGap, tooltip: null, tooltipTitle: null);
 
         var name = elementPool.CreateElement<Label>(row, new ElementOptions
         {
@@ -62,7 +63,7 @@ public static class RecordRow
             var marker = appearance.Markers[index];
             var color = appearance.IsDimmed ? Color.Lerp(marker.Color, WindowPalette.DimmedRowTextColor, DimmedMarkerBlend) : marker.Color;
             var isLast = index == appearance.Markers.Count - 1;
-            AddIcon(elementPool, row, marker.SpriteName, marker.Glyph, color, MarkerSize, isLast ? SideInset : MarkerGap, marker.Tooltip);
+            AddIcon(elementPool, row, marker.SpriteId, marker.Glyph, color, MarkerSize, isLast ? SideInset : MarkerGap, marker.Tooltip, marker.TooltipTitle);
         }
 
         SetSelected(row, isSelected);
@@ -89,7 +90,7 @@ public static class RecordRow
         row.AddChild(bar);
     }
 
-    private static void AddIcon(ElementPoolService elementPool, Window row, string? spriteName, string glyph, Color color, float size, float spacingAfter, string? tooltip)
+    private static void AddIcon(ElementPoolService elementPool, Window row, Guid? spriteId, string glyph, Color color, float size, float spacingAfter, FormattedText? tooltip, FormattedText? tooltipTitle)
     {
         var iconSize = new Vector2(size, size);
         var icon = elementPool.CreateElement<IconElement>(row, new ElementOptions
@@ -97,8 +98,9 @@ public static class RecordRow
             Layout = new ElementLayoutOptions { Size = iconSize, DisplayMode = ElementDisplayMode.Fixed, IsTransparent = true, SpacingAfter = spacingAfter },
             Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
         });
-        icon.Configure(spriteName, glyph, color, iconSize);
+        icon.Configure(spriteId, glyph, color, iconSize);
         icon.TooltipText = tooltip;
+        icon.TooltipTitle = tooltipTitle;
         row.AddChild(icon);
     }
 }

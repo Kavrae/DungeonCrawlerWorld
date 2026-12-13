@@ -60,7 +60,7 @@ internal static class AreaContentCodecs
         public override ContentSchema Schema { get; } = new(nameof(AreaDefinition),
         [
             ContentField.Guid(ContentTable.IdKey, "Id", isRequired: true),
-            ContentField.Text("n", "Name", isRequired: true),
+            ContentField.Text("n", "Name (unique display name)", isRequired: true),
             ContentField.Text("d", "Description") with { IsMultiline = true },
             ContentField.TagSet("tg", "Tags", GameTagDomains.Area),
             ContentField.Integer("w", "Width", 1, ushort.MaxValue) with { IsRequired = true },
@@ -293,7 +293,7 @@ internal static class AreaContentCodecs
         public override ContentSchema Schema { get; } = new(nameof(AreaPalette),
         [
             ContentField.Guid(ContentTable.IdKey, "Id", isRequired: true),
-            ContentField.Text("n", "Name", isRequired: true),
+            ContentField.Text("n", "Name (unique display name)", isRequired: true),
             ContentField.ListOf<AreaCell>("leg", "Legend", ContentFieldKind.Object),
         ]);
 

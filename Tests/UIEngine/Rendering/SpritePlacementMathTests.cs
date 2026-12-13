@@ -2,7 +2,6 @@ using Engine.Math;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using SpriteFormat;
-using System.Text.Json;
 using UIEngine.Rendering;
 
 namespace Tests.UIEngine.Rendering;
@@ -94,7 +93,7 @@ public sealed class SpritePlacementMathTests
     [TestMethod]
     public void DrawnTiles_EveryCheckedInPlacedCell_StaysInsideTheReachBoxAtEveryFootprintUpToHuge()
     {
-        var entries = JsonSerializer.Deserialize<List<SpriteManifestEntry>>(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SpriteManifest.json")))!;
+        var entries = SpriteManifest.ReadEntries(Tests.UIEngine.TestSprites.ManifestPath);
         var parts = entries.Select(entry => (entry.Name, Part: entry.Face)).Concat(entries.Where(entry => entry.Top is not null).Select(entry => (entry.Name, Part: entry.Top!)));
 
         foreach (var (name, part) in parts)
@@ -106,7 +105,8 @@ public sealed class SpritePlacementMathTests
                     for (byte height = 1; height <= 3; height++)
                     {
                         var footprint = new Vector2Byte(width, height);
-                        var area = SpritePlacementMath.DrawnTiles(footprint, new Point(cell.SourceWidth, cell.SourceHeight), part.PlacementFor(cell));
+                        var sheet = Tests.UIEngine.TestSprites.Sheets.SheetOf(cell)!;
+                        var area = SpritePlacementMath.DrawnTiles(footprint, new Point(cell.SourceWidthOn(sheet), cell.SourceHeightOn(sheet)), part.PlacementFor(cell, sheet));
 
                         var context = $"{name} at {width}x{height}: {area}";
                         Assert.IsGreaterThanOrEqualTo(-SpriteReach.MaximumColumnsBeside - Tolerance, area.Left, context);

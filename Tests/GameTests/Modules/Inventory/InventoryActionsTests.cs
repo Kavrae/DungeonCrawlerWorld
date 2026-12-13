@@ -20,7 +20,7 @@ public sealed class InventoryActionsTests
     }
 
     private static ItemDefinition CreateDefinition(Guid id, ushort charges) =>
-        new(id, $"Test Wand ({charges})", SpriteName: null, Glyph: "?", Color.White, Tags: [], Effects: []);
+        new(id, $"Test Wand ({charges})", SpriteId: null, Glyph: "?", Color.White, Tags: [], Effects: []);
 
     [TestMethod]
     public void AddItem_SameItemDefinitionTwice_StacksIntoOneEntryWithSummedQuantity()
@@ -769,7 +769,7 @@ public sealed class InventoryActionsTests
     private static ItemCatalog CatalogWithUntradeable(Guid itemId)
     {
         var catalog = new ItemCatalog();
-        catalog.Register(new ItemDefinition(itemId, "Untradeable", SpriteName: null, Glyph: "u", Color.White, Tags: [], Effects: [], CanTrade: false));
+        catalog.Register(new ItemDefinition(itemId, "Untradeable", SpriteId: null, Glyph: "u", Color.White, Tags: [], Effects: [], CanTrade: false));
         return catalog;
     }
 
@@ -794,7 +794,7 @@ public sealed class InventoryActionsTests
         var manager = CreateRegisteredManager();
         var itemId = Guid.NewGuid();
         InventoryActions.AddItem(manager, entityId: 0, itemId, quantity: 3);
-        InventoryActions.AddItemWithOverride(manager, entityId: 0, new ItemDefinition(itemId, "Untradeable", SpriteName: null, Glyph: "u", Color.White, Tags: [], Effects: [], CanTrade: false), quantity: 1);
+        InventoryActions.AddItemWithOverride(manager, entityId: 0, new ItemDefinition(itemId, "Untradeable", SpriteId: null, Glyph: "u", Color.White, Tags: [], Effects: [], CanTrade: false), quantity: 1);
 
         var result = InventoryActions.TryTransferAllStacksOfItem(manager, CatalogWithUntradeable(itemId), sourceEntityId: 0, destinationEntityId: 1, itemId, TestPlayerQuery.NoPlayer);
 
@@ -1052,7 +1052,7 @@ public sealed class InventoryActionsTests
         var itemId = Guid.NewGuid();
         InventoryActions.AddItem(manager, entityId: 1, itemId, quantity: 1);
         InventoryActions.AddItem(manager, entityId: 0, itemId, quantity: 2);
-        InventoryActions.AddItemWithOverride(manager, entityId: 0, new ItemDefinition(itemId, "Plain", SpriteName: null, Glyph: "p", Color.White, Tags: [], Effects: []), quantity: 3);
+        InventoryActions.AddItemWithOverride(manager, entityId: 0, new ItemDefinition(itemId, "Plain", SpriteId: null, Glyph: "p", Color.White, Tags: [], Effects: []), quantity: 3);
 
         var looted = InventoryActions.LootAllStacksOfItem(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, itemId, playerQuery);
 

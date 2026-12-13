@@ -32,14 +32,14 @@ public sealed class GameViews
         ActionSourceNaming = new ActionSourceNaming(context.Terrain, context.Auras, context.EntityKeys);
         NpcDecisions = new NpcDecisionView(componentManager, context.NpcDecisions, context.PlayerQuery, context.SimulationClock);
         ComponentInspection = new ComponentInspectionView(componentManager, context.Definitions, Game.ComponentProperties.GameComponentPropertyMeanings.For(context));
-        ContentSpriteNames = new ContentSpriteNames(context.Definitions, context.Terrain, context.Actions, context.Items, context.Lootboxes);
+        ContentSpriteIds = new ContentSpriteIds(context.Definitions, context.Terrain, context.Actions, context.Items, context.Lootboxes);
         ActivationPreviews = new ActivationPreviews(context.EffectServices, context.SimulationClock);
     }
 
     public IMapViewQuery MapView { get; }
 
-    /// <summary>Every sprite name the content declares, for Presentation to check against the manifest it loaded.</summary>
-    public ContentSpriteNames ContentSpriteNames { get; }
+    /// <summary>Every sprite the content declares, for Presentation to check against the manifest it loaded.</summary>
+    public ContentSpriteIds ContentSpriteIds { get; }
 
     public EntityBodyParts EntityBodyParts { get; }
 

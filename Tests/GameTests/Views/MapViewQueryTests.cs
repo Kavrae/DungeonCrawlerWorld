@@ -184,11 +184,11 @@ public sealed class MapViewQueryTests
     public void TryGetVisual_SpriteOverride_WinsOverAGlyph_ByNameAndSeed()
     {
         var fixture = new Fixture();
-        fixture.Components.Merge(5, new SpriteComponent("Goblin", 42));
+        fixture.Components.Merge(5, new SpriteComponent(Game.Content.BuiltInSpriteIds.Goblin, 42));
         fixture.Components.Merge(5, new GlyphComponent("g", Color.Red));
 
         Assert.IsTrue(fixture.Query.TryGetVisual(5, out var visual));
-        Assert.AreEqual("Goblin", visual.SpriteName);
+        Assert.AreEqual(Game.Content.BuiltInSpriteIds.Goblin, visual.SpriteId);
         Assert.AreEqual(42u, visual.SpriteSeed);
         Assert.AreEqual(string.Empty, visual.Glyph);
     }
@@ -200,7 +200,7 @@ public sealed class MapViewQueryTests
         fixture.Components.Merge(5, new GlyphComponent("g", Color.Red));
 
         Assert.IsTrue(fixture.Query.TryGetVisual(5, out var visual));
-        Assert.IsNull(visual.SpriteName);
+        Assert.IsNull(visual.SpriteId);
         Assert.AreEqual("g", visual.Glyph);
         Assert.AreEqual(Color.Red, visual.GlyphColor);
     }
@@ -378,7 +378,7 @@ public sealed class MapViewQueryTests
         fixture.Components.Merge(5, new ActionLockComponent(currentLockTotalFrames: 45, unlockedAtFrame: 45));
 
         Assert.IsTrue(fixture.Query.TryGetChargingAction(5, out var action));
-        Assert.IsNull(action.SpriteName);
+        Assert.IsNull(action.SpriteId);
         Assert.AreEqual("!", action.Glyph);
         Assert.AreEqual(Color.Orange, action.GlyphColor);
     }

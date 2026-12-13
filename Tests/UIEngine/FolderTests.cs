@@ -25,7 +25,7 @@ public sealed class FolderTests
         {
             Layout = new ElementLayoutOptions { RelativePosition = FolderPosition, MaximumSize = new Vector2(200, 400), DisplayMode = ElementDisplayMode.WrapContent },
             Chrome = new ElementChromeOptions { ShowBorder = true, BorderStyle = BorderStyle.Outset },
-            Folder = new FolderOptions { SpriteName = "NoSuchManifestEntry", FallbackGlyph = "★" },
+            Folder = new FolderOptions { SpriteId = new Guid("00000000-0000-0000-0000-00000000f001"), FallbackGlyph = "★" },
         });
 
     private static TextWindow AddBadge(ElementPoolService windowService, Folder folder, string text)

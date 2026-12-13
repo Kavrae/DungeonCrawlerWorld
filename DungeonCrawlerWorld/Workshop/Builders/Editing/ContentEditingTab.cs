@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Builders.Browsing;
 using Engine.Content;
+using Engine.Text;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Presentation.UI.Details;
@@ -10,6 +11,7 @@ using UIEngine.UI.Fields;
 using UIEngine.UI.Filtering;
 using Workshop;
 using Workshop.Editing;
+using Workshop.Notes;
 
 namespace Builders.Editing;
 
@@ -58,6 +60,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         _inspector = new ContentInspector(elementPool, editing.Workspace.Types, inspectorSource, element => Context.FocusElement(element));
         _inspector.EditRequested += OnEditRequested;
         _inspector.NewReferenceRequested += OnNewReferenceRequested;
+        _inspector.SelectReferenceRequested += OnSelectReferenceRequested;
         _inspector.ComparisonOf = record => SelectedRecord is { } document && ReferenceEquals(document.Record, record) ? MasterComparisonOf(document) : null;
         Table.DocumentChanged += OnDocumentChanged;
         Table.DocumentRemoved += OnDocumentRemoved;
@@ -70,6 +73,9 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
     protected ContentEditing Editing { get; }
 
     protected ContentWorkspace Workspace => Editing.Workspace;
+
+    /// <summary>The path of the inspector's field that holds focus; null when none does.</summary>
+    protected ContentPath? InspectorFocusedPath => _inspector.FocusedPath;
 
     /// <summary>One record of the table, lower case ("item").</summary>
     protected abstract string SingularName { get; }
@@ -157,6 +163,9 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
     private IReadOnlyList<WorkshopPendingRecord> _pendingPublish = [];
     private int _pendingBuiltForVersion = -1;
 
+    /// <summary>The TODO marks' version the rows and commands were last refreshed for.</summary>
+    private int _marksShownVersion;
+
     bool IContentTableView.IsOpen => IsOpen;
 
     string IContentTableView.TableName => Table.TableName;
@@ -188,7 +197,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         return look with
         {
             Name = LabelOf(document, look.Name),
-            Markers = ContentRecordMarkers.Of(state, replacementName),
+            Markers = ContentRecordMarkers.Of(state, replacementName, Workspace.Marks.Find(Table.TableName, document.Id)?.NotesText),
             IsDimmed = ContentRecordMarkers.IsDimmed(state),
         };
     }
@@ -209,7 +218,102 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
     protected override IReadOnlyList<WorkshopRelatedRecord> UsedByOf(ContentRecordDocument<T> document) =>
         Workspace.UsedByOf(Table.TableName, document.Id);
 
-    protected override IReadOnlyList<RecordCommand> CommandsFor(ContentRecordDocument<T> document)
+    protected override IReadOnlyList<RecordCommand> CommandsFor(ContentRecordDocument<T> document) =>
+        [.. PickCommandsFor(document), .. RecordCommandsFor(document), .. CompleteCommandsFor(document)];
+
+    /// <summary>Mark as TODO, on the row's menu of a record that isn't marked; a tab adding menu commands of its own puts these after them.</summary>
+    protected override IReadOnlyList<RecordCommand> MenuOnlyCommandsFor(ContentRecordDocument<T> document) =>
+        document.IsReadOnly || Workspace.Marks.IsMarked(Table.TableName, document.Id)
+            ? []
+            : [new RecordCommand(MarkTodoLabel, "Mark it as a task to come back to, with notes on why: the row shows a green 📌 until Complete", true, () => MarkTodo(document))];
+
+    /// <summary>Complete, in the command bar and on the row's menu of a record marked TODO.</summary>
+    private IReadOnlyList<RecordCommand> CompleteCommandsFor(ContentRecordDocument<T> document) =>
+        !document.IsReadOnly && Workspace.Marks.Find(Table.TableName, document.Id) is { } mark
+            ? [new RecordCommand(CompleteLabel, mark.Notes.Count == 0 ? "Complete the TODO task." : FormattedText.Format($"Complete the TODO task :\n{mark.NotesText}"), true, () => CompleteTodo(document))]
+            : [];
+
+    public const string MarkTodoLabel = "TODO...";
+    public const string CompleteLabel = "Complete";
+
+    /// <summary>Asks for a note (TextEntryDialog), then marks the record TODO with it as one step -- a blank note marks it with none; Cancel marks nothing.</summary>
+    private void MarkTodo(ContentRecordDocument<T> document)
+    {
+        var name = Table.NameOf(document.Id);
+        var screen = Context.UiEngine.RenderService.ScreenSize;
+        var box = TextEntryDialog.Show(Context.UiEngine.ElementPoolService, Context.Layers, new Rectangle(0, 0, (int)screen.X, (int)screen.Y),
+            new TextEntryRequest($"Mark {name} as TODO", "Notes (optional)"),
+            text =>
+            {
+                Workspace.Mark(Table, document.Id, new WorkshopNote(text, DateOnly.FromDateTime(DateTime.Now)), $"Mark {name} as TODO");
+                Context.Status.Show($"Marked {name} as TODO.");
+            });
+        Context.FocusElement(box);
+    }
+
+    private void CompleteTodo(ContentRecordDocument<T> document)
+    {
+        var name = Table.NameOf(document.Id);
+        Context.Status.Show(Workspace.Complete(Table, document.Id) is { } refusal ? $"Can't complete {name}: {refusal}" : $"Completed {name}.");
+    }
+
+    /// <summary>Select and Cancel, first, while a "Select..." waits for one of this table's records (ContentEditing.PendingPick); none otherwise.</summary>
+    private IReadOnlyList<RecordCommand> PickCommandsFor(ContentRecordDocument<T> document)
+    {
+        if (Editing.PendingPick is not { } pick || pick.TableName != Table.TableName || Workspace.TableNamed(pick.OriginTableName) is not { } origin)
+        {
+            return [];
+        }
+
+        var forName = origin.Contains(pick.OriginId) ? origin.NameOf(pick.OriginId) : "what asked for it";
+        var refusal = ContentWorkspace.SelectRefusal(Table, document.Id);
+        return
+        [
+            new RecordCommand(SelectLabel, refusal is { } refused ? $"Can't select: {refused}" : $"Choose {Table.NameOf(document.Id)} for {forName} and go back to it.", refusal is null, () => SelectForPick(pick, origin, document)),
+            new RecordCommand(CancelPickLabel, $"Go back to {forName}, choosing nothing.", true, () => CancelPick(pick, origin)) { EndsRow = true, NoteAfter = $"Selecting {ContentWorkspace.Singular(Table.TableName)} for {ContentWorkspace.KindColumnText(ContentWorkspace.Singular(origin.TableName))} {forName}" },
+        ];
+    }
+
+    private const string SelectLabel = "Select";
+    private const string CancelPickLabel = "Cancel";
+
+    private void SelectForPick(ContentReferencePick pick, IContentEditingTable origin, ContentRecordDocument<T> document)
+    {
+        if (Workspace.SelectReferenced(origin, pick.OriginId, Table, document.Id, pick.PointAt(document.Id), pick.FieldPath) is { } refusal)
+        {
+            Context.Status.Show(refusal);
+            return;
+        }
+
+        Editing.EndPick();
+        Context.Status.Show($"Selected {Table.NameOf(document.Id)} for {origin.NameOf(pick.OriginId)}.");
+        Context.Navigator.RequestOpenRecord(origin.TabTitle, pick.OriginId, pick.FieldPath);
+    }
+
+    /// <summary>The "New..." waiting on this table for a record its own New makes (ContentReferencePick.MakesNew); null when none is.</summary>
+    protected ContentReferencePick? PendingNewPick =>
+        Editing.PendingPick is { MakesNew: true } pick && pick.TableName == Table.TableName ? pick : null;
+
+    /// <summary>Chooses id, just made, for the "New..." waiting on this table, as Select would, and goes back to what asked; nothing when none waits.</summary>
+    protected void ChooseMadeForPick(Guid id)
+    {
+        if (PendingNewPick is { } pick && Workspace.TableNamed(pick.OriginTableName) is { } origin && Table.Find(id) is { } document)
+        {
+            SelectForPick(pick, origin, document);
+        }
+    }
+
+    private void CancelPick(ContentReferencePick pick, IContentEditingTable origin)
+    {
+        Editing.EndPick();
+        RefreshCommands();
+        if (origin.Contains(pick.OriginId))
+        {
+            Context.Navigator.RequestOpenRecord(origin.TabTitle, pick.OriginId, pick.FieldPath);
+        }
+    }
+
+    private IReadOnlyList<RecordCommand> RecordCommandsFor(ContentRecordDocument<T> document)
     {
         if (document.IsReadOnly)
         {
@@ -232,17 +336,33 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         return
         [
             .. reloadMaster,
-            new RecordCommand("Publish", isPublishedAsIs ? "Already published." : "Attempt to update the master file. Failures will save as drafts.", !isPublishedAsIs, () => Context.Status.Show(Editing.Publish(Table, document.Id))),
-            new RecordCommand("Save as Draft", isSavedAsIs ? (document.IsDraft ? "Already saved in drafts." : "Nothing to save: it is as published.") : "Save to a draft file. Master will not be updated.", !isSavedAsIs, () => Context.Status.Show(Editing.SaveAsDraft(Table, document.Id))),
+            new RecordCommand("Publish", isPublishedAsIs ? "Already published." : "Attempt to update the master file. Failures will save as drafts.", !isPublishedAsIs, () => RunSave(Editing.PublishChecked(Table, document.Id))),
+            new RecordCommand("Save as Draft", isSavedAsIs ? (document.IsDraft ? "Already saved in drafts." : "Nothing to save: it is as published.") : "Save to a draft file. Master will not be updated.", !isSavedAsIs, () => RunSave(Editing.SaveAsDraftChecked(Table, document.Id))),
             RevertAllCommand(document),
             document.IsDisabled
-                ? new RecordCommand("Enable", enableRefusal is { } enableBlocked ? $"Can't enable: {enableBlocked}" : "Load it again: the game sees it on the next publish; Ctrl+Z disables it again.", enableRefusal is null, () => Context.Status.Show(Editing.Enable(Table, document.Id)))
-                : new RecordCommand("Disable", disableRefusal ?? "Keep it whole in master but never load it -- asking first what to do about whatever names it.", disableRefusal is null, () => Disable(document)),
-            DuplicateCommand(document),
+                ? new RecordCommand("Enable", enableRefusal is { } enableBlocked ? $"Can't enable: {enableBlocked}" : "Load it again: the game sees it on the next publish.", enableRefusal is null, () => Context.Status.Show(Editing.Enable(Table, document.Id)))
+                : new RecordCommand("Disable", disableRefusal ?? DisableTooltip, disableRefusal is null, () => Disable(document)),
+            .. DuplicateCommands(document),
             CompareCommand,
-            new RecordCommand("Delete", deleteRefusal is { } refusal ? $"Can't delete: {refusal}" : document.IsInMaster ? "Take it out of master on the next publish; Ctrl+Z brings it back." : "Take the draft away; Ctrl+Z brings it back.", deleteRefusal is null, () => Delete(document)) { Key = Keys.Delete },
+            new RecordCommand("Delete", deleteRefusal is { } refusal ? $"Can't delete: {refusal}" : document.IsInMaster ? "Take it out of master on the next publish." : "Take the draft away.", deleteRefusal is null, () => Delete(document)) { Key = Keys.Delete },
         ];
     }
+
+    /// <summary>Shows a save's status, or first asks its question (WorkshopQuestionDialog), whose OK saves and shows that status.</summary>
+    private void RunSave(WorkshopSaveOutcome outcome)
+    {
+        if (outcome.Question is not { } question)
+        {
+            Context.Status.Show(outcome.Status ?? "");
+            return;
+        }
+
+        var screen = Context.UiEngine.RenderService.ScreenSize;
+        WorkshopQuestionDialog.Ask(Context.UiEngine.ElementPoolService, Context.Layers, new Rectangle(0, 0, (int)screen.X, (int)screen.Y), question, Context.Status.Show, () => Context.Status.Show(question.CancelledStatus));
+    }
+
+    /// <summary>What Disable says it does, on a record it may disable.</summary>
+    protected virtual string DisableTooltip => "Keep it whole in master but never load it -- asking first what to do about whatever names it.";
 
     private RecordCommand CompareCommand => new(CompareLabel, CompareTooltip, true, OpenComparePreviews);
 
@@ -250,7 +370,6 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
     private const string CompareTooltip = "Master, the saved draft and the record as it is now, previewed side by side";
     private const string ComparePreviewsTitle = "Compare Previews";
     private const float CompareWindowScreenMargin = 40f;
-    private const float TitleButtonTextPadding = 12f;
 
     /// <summary>The Compare Previews window while it is open; null otherwise.</summary>
     private ComparisonWindow? _compareWindow;
@@ -342,18 +461,13 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
     private ComparisonColumn ComparisonColumnOf((string Title, T? Definition, string? Message) column) =>
         new(column.Definition is { } definition ? DetailsContentOf(definition) : null, column.Title, column.Message);
 
-    /// <summary>"Compare" on the preview's title bar, the size of a button among the rows rather than the bar's own: what the record command of that name does.</summary>
-    private void AddCompareTitleButton()
+    /// <summary>Builds the inspector's rows again on the next Update -- after something the tab's own inspector source reads changed (the cell a sprite's inspector edits).</summary>
+    protected void RebuildInspector()
     {
-        var font = Context.UiEngine.FontService.GetFont(UIEngine.UI.Chrome.FontChrome.DefaultFontSize);
-        var button = Context.UiEngine.ElementPoolService.CreateElement<Button>(null, new ElementOptions
+        if (SelectedRecord is { } document && ReferenceEquals(_inspector.Record, document.Record))
         {
-            Layout = new ElementLayoutOptions { Size = new Vector2(font.MeasureString(CompareLabel).X + TitleButtonTextPadding, FieldSectionHeader.ButtonHeight) },
-        });
-        button.SetText(CompareLabel);
-        button.TooltipText = CompareTooltip;
-        button.Clicked += _ => OpenComparePreviews();
-        PreviewWindow.AddTitleButton(button);
+            _inspector.RequestRebuild(document.FieldProblems);
+        }
     }
 
     /// <summary>What the inspector compares document with: master's line, when master holds it.</summary>
@@ -373,7 +487,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         var differenceCount = document.DifferencesFromMaster(Workspace.Types)?.Count ?? 0;
         return differenceCount == 0
             ? new RecordCommand("Revert All", "Nothing to revert: it is as master has it.", false, static () => { })
-            : new RecordCommand("Revert All", $"Put all {differenceCount} changed values back as master has them; Ctrl+Z undoes it.", true, () => RevertAllToMaster(document, masterLine));
+            : new RecordCommand("Revert All", $"Put all {differenceCount} changed values back as master has them.", true, () => RevertAllToMaster(document, masterLine));
     }
 
     private void ReloadMaster(ContentRecordDocument<T> document)
@@ -398,17 +512,17 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         var isDeletionUnsaved = Table.IsDeletionUnsaved(document);
         return
         [
-            new RecordCommand("Publish", $"Take it out of {where} for good: it can't be restored after.", true, () => Context.Status.Show(Editing.Publish(Table, document.Id))),
-            new RecordCommand("Save as Draft", !isDeletionUnsaved ? "The deletion is already saved in drafts." : document.IsInMaster ? "Save the deletion to a draft file. Master keeps it until a publish." : $"Take it out of Drafts for good: it can't be restored after.", isDeletionUnsaved, () => Context.Status.Show(Editing.SaveAsDraft(Table, document.Id))),
+            new RecordCommand("Publish", $"Take it out of {where} for good: it can't be restored after.", true, () => RunSave(Editing.PublishChecked(Table, document.Id))),
+            new RecordCommand("Save as Draft", !isDeletionUnsaved ? "The deletion is already saved in drafts." : document.IsInMaster ? "Save the deletion to a draft file. Master keeps it until a publish." : $"Take it out of Drafts for good: it can't be restored after.", isDeletionUnsaved, () => RunSave(Editing.SaveAsDraftChecked(Table, document.Id))),
             new RecordCommand("Disable", $"A deleted {SingularName} can't be disabled; restore it first.", false, () => { }),
-            DuplicateCommand(document),
+            .. DuplicateCommands(document),
             Workspace.RestoreRefusal(Table, document.IsDisabled) is { } restoreRefusal
                 ? new RecordCommand("Restore", $"Can't restore: {restoreRefusal}", false, () => RestoreDeleted(document))
-                : new RecordCommand("Restore", "Bring it back as it was; Ctrl+Z deletes it again.", true, () => RestoreDeleted(document)),
+                : new RecordCommand("Restore", "Bring it back as it was.", true, () => RestoreDeleted(document)),
         ];
     }
 
-    /// <summary>Disables document at once when nothing names it; otherwise asks, listing what does: Confirm With Replacement (one picked from the published, enabled records), Confirm With Cascade (refused while code names any of it), Cancel.</summary>
+    /// <summary>Disables document at once when nothing names it; otherwise asks, listing what does: Confirm With Replacement (one picked from the published, enabled records), Confirm With Cascade (refused while code names any of it) -- or, for a table that offers none, Confirm With No Replacement --, Cancel.</summary>
     private void Disable(ContentRecordDocument<T> document)
     {
         var plan = Workspace.PlanDisable(Table, document.Id);
@@ -432,7 +546,9 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
                     Context.Status.Show(Editing.Disable(Table, document.Id, replacementId));
                 }
             }),
-            new DialogButton("Confirm With Cascade", () => Context.Status.Show(Editing.DisableWithCascade(Table, document.Id))),
+            Table.OffersCascade
+                ? new DialogButton("Confirm With Cascade", () => Context.Status.Show(Editing.DisableWithCascade(Table, document.Id)))
+                : new DialogButton("Confirm With No Replacement", () => Context.Status.Show(Editing.Disable(Table, document.Id, replacement: null))),
             new DialogButton("Cancel", () => { }),
         ], CancelButtonIndex: 2)
         {
@@ -448,8 +564,15 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         });
         dialog.Buttons[0].Enabled = false;
         dialog.Buttons[0].TooltipText = $"Pick the {SingularName} that takes its place first.";
-        dialog.Buttons[1].Enabled = plan.CascadeRefusal is null;
-        dialog.Buttons[1].TooltipText = plan.CascadeRefusal ?? $"Disable it and the {plan.Cascaded.Count} published record(s) that name it, in turn, as one step.";
+        if (Table.OffersCascade)
+        {
+            dialog.Buttons[1].Enabled = plan.CascadeRefusal is null;
+            dialog.Buttons[1].TooltipText = plan.CascadeRefusal ?? $"Disable it and the {plan.Cascaded.Count} published record(s) that name it, in turn, as one step.";
+        }
+        else
+        {
+            dialog.Buttons[1].TooltipText = "Disable it with nothing in its place: whatever names it shows its glyph.";
+        }
     }
 
     /// <summary>What names the record -- and what Cascade would disable, what it can't, and the drafts it leaves -- over the replacement picker.</summary>
@@ -457,9 +580,16 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
     {
         var elementPool = Context.UiEngine.ElementPoolService;
         var lines = new List<string>();
-        AddDependentSection(lines, "Cascade also disables:", plan.Cascaded);
-        AddDependentSection(lines, "Can't be disabled here, so Cascade can't run:", plan.NotEditable);
-        AddDependentSection(lines, "Drafts, left as they are:", plan.Drafts);
+        if (Table.OffersCascade)
+        {
+            AddDependentSection(lines, "Cascade also disables:", plan.Cascaded);
+            AddDependentSection(lines, "Can't be disabled here, so Cascade can't run:", plan.NotEditable);
+            AddDependentSection(lines, "Drafts, left as they are:", plan.Drafts);
+        }
+        else
+        {
+            AddDependentSection(lines, "Named by:", plan.Direct);
+        }
 
         var description = new FieldEditorDescription("Replacement", FieldValueKind.SearchableChoice) { Choices = [.. choices.Select(choice => choice.Label)], IsSet = false };
         var rowHeight = FieldRow.HeightOf(description);
@@ -534,11 +664,15 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
     private void Delete(ContentRecordDocument<T> document) =>
         Context.Status.Show(Editing.Delete(Table, document.Id));
 
-    /// <summary>Duplicate, refused while the table is at its limit (ContentWorkspace.NewRefusal).</summary>
-    private RecordCommand DuplicateCommand(ContentRecordDocument<T> document) =>
-        Workspace.NewRefusal(Table) is { } newRefusal
-            ? new RecordCommand("Duplicate", $"Can't duplicate: {newRefusal}", false, () => Duplicate(document))
-            : new RecordCommand("Duplicate", "Make a copy under a new Guid.", true, () => Duplicate(document));
+    /// <summary>Whether a record can be copied: false for a table whose records name something that must be one record each (a sheet its file).</summary>
+    protected virtual bool OffersDuplicate => true;
+
+    /// <summary>Duplicate, refused while the table is at its limit (ContentWorkspace.NewRefusal); none when the table offers no copies (OffersDuplicate).</summary>
+    private IReadOnlyList<RecordCommand> DuplicateCommands(ContentRecordDocument<T> document) =>
+        !OffersDuplicate ? []
+        : Workspace.NewRefusal(Table) is { } newRefusal
+            ? [new RecordCommand("Duplicate", $"Can't duplicate: {newRefusal}", false, () => Duplicate(document))]
+            : [new RecordCommand("Duplicate", "Make a copy under a new Guid.", true, () => Duplicate(document))];
 
     private void RestoreDeleted(ContentRecordDocument<T> document)
     {
@@ -562,7 +696,6 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
     protected override void OnOpened(WorkshopTabContext context)
     {
         Editing.AttachFieldText(_inspector);
-        AddCompareTitleButton();
         if (_comparesPreviews)
         {
             OpenComparePreviews();
@@ -583,6 +716,12 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
     protected override void OnUpdate(GameTime gameTime)
     {
         _inspector.Update();
+        if (_marksShownVersion != Workspace.Marks.Version)
+        {
+            _marksShownVersion = Workspace.Marks.Version;
+            _isRefreshRequested = true;
+        }
+
         if (_isRefreshRequested)
         {
             _isRefreshRequested = false;
@@ -722,6 +861,20 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
             return;
         }
 
+        if (Workspace.TableNamed(request.TableName) is { NewRecords.MadeOnItsTab: true } madeOnItsTab)
+        {
+            if (Workspace.NewReferencedRefusal(request.TableName) is { } madeOnItsTabRefusal)
+            {
+                Context.Status.Show(madeOnItsTabRefusal);
+                return;
+            }
+
+            Editing.BeginPick(new ContentReferencePick(Table.TableName, document.Id, request.TableName, request.PointAt, request.FieldPath, MakesNew: true));
+            Context.Status.Show($"Make a {madeOnItsTab.NewRecords!.SingularName} for {Table.NameOf(document.Id)} on the {madeOnItsTab.TabTitle} tab; the first made is chosen (or Select another, or Cancel).");
+            Context.Navigator.RequestOpenTab(madeOnItsTab.TabTitle);
+            return;
+        }
+
         if (Workspace.CreateReferenced(Table, document.Id, request.TableName, request.PointAt, request.FieldPath, out var createdId, request.FieldsOf) is { } refusal)
         {
             Context.Status.Show(refusal);
@@ -730,7 +883,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
 
         var madeIn = Workspace.TableNamed(request.TableName)!;
         var nameField = ContentPath.Root.Key(madeIn.NewRecords!.NameKey).Text;
-        Context.Status.Show($"Made {madeIn.NameOf(createdId)} for {Table.NameOf(document.Id)}; Ctrl+Z takes both back.");
+        Context.Status.Show($"Made {madeIn.NameOf(createdId)} for {Table.NameOf(document.Id)}.");
         if (madeIn == Table)
         {
             ShowRecord(createdId, rebuildInspector: true);
@@ -739,6 +892,25 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         }
 
         Context.Navigator.RequestOpenRecord(madeIn.TabTitle, createdId, nameField);
+    }
+
+    /// <summary>Opens the referenced table's tab on the record the reference names (as it was left, for none) to choose one there; Select there points the reference at it as one step and comes back.</summary>
+    private void OnSelectReferenceRequested(ContentInspectorSelectReference request)
+    {
+        if (SelectedRecord is not { IsReadOnly: false } document || Table.IsDeleted(document.Id) || Workspace.TableNamed(request.TableName) is not { } table)
+        {
+            return;
+        }
+
+        Editing.BeginPick(new ContentReferencePick(Table.TableName, document.Id, request.TableName, request.PointAt, request.FieldPath));
+        Context.Status.Show($"Choose one for {Table.NameOf(document.Id)} on the {table.TabTitle} tab, then Select (or Cancel).");
+        if (request.Current is { } current && table.Contains(current))
+        {
+            Context.Navigator.RequestOpenRecord(table.TabTitle, current);
+            return;
+        }
+
+        Context.Navigator.RequestOpenTab(table.TabTitle);
     }
 
     /// <summary>Asks question in a dialog: confirm runs apply, Cancel (or closing it) shows document's rows again as they were.</summary>

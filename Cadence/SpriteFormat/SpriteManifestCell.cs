@@ -1,67 +1,57 @@
-using System.Text.Json.Serialization;
-
 namespace SpriteFormat;
 
-/// <summary>One candidate spritesheet region for a manifest part: the rectangle of ColumnSpan x RowSpan grid cells starting at (Column, Row), optionally flipped and then rotated, and tinted.</summary>
+/// <summary>One candidate spritesheet region for a manifest part: the rectangle of ColumnSpan x RowSpan grid cells of its sheet starting at (Column, Row), optionally flipped and then rotated, and tinted.</summary>
 /// <remarks>
-/// A span of 0 (absent from the JSON) means 1, so entries written before spans existed read unchanged; a span of 1 is written as
-/// absent for the same reason. The transform is applied as a sprite batch applies one: flips first, then Rotation clockwise about the
+/// A span is 1 unless set, and absent from the JSON when it is 1; a span below 1 is read as 1 wherever a size is asked
+/// (EffectiveColumnSpan). The transform is applied as a sprite batch applies one: flips first, then Rotation clockwise about the
 /// centre. Rotation is 0, 90, 180 or 270, and 90/270 need a square source so the drawn size doesn't change. Pivot and placement are
 /// measured on the transformed picture. The transform operations keep it canonical -- never both flips, which is a 180 rotation -- so
 /// two cells that look the same compare equal.
+///
+/// The sheet is named by Guid (SheetId) and its grid is the sheet's (SpriteSheetRecord), so every size in pixels is asked with the sheet
+/// (SourceRectangleOn, SourceWidthOn, ...).
 /// </remarks>
 public sealed record SpriteManifestCell(
-    string SheetPath,
+    Guid SheetId,
     int Column,
     int Row,
-    int CellWidth,
-    int CellHeight,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ColumnSpan = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int RowSpan = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Rotation = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool FlipHorizontal = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool FlipVertical = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Tint = null)
+    int ColumnSpan = 1,
+    int RowSpan = 1,
+    int Rotation = 0,
+    bool FlipHorizontal = false,
+    bool FlipVertical = false,
+    string? Tint = null)
 {
     /// <summary>The colour the cell's pixels are multiplied by, parsed from Tint ("#RRGGBB" or "#RRGGBBAA"); null for none or a malformed one. A linked set's cells share their set's.</summary>
-    [JsonIgnore]
     public SpriteColor? TintColor => Tint is { } text && SpriteTint.TryParse(text, out var tint) ? tint : null;
 
-    [JsonIgnore]
     public int EffectiveColumnSpan => Math.Max(1, ColumnSpan);
 
-    [JsonIgnore]
     public int EffectiveRowSpan => Math.Max(1, RowSpan);
 
-    [JsonIgnore]
-    public int SourceWidth => CellWidth * EffectiveColumnSpan;
+    public int SourceWidthOn(SpriteSheetRecord sheet) => sheet.WidthOf(EffectiveColumnSpan);
 
-    [JsonIgnore]
-    public int SourceHeight => CellHeight * EffectiveRowSpan;
+    public int SourceHeightOn(SpriteSheetRecord sheet) => sheet.HeightOf(EffectiveRowSpan);
 
-    [JsonIgnore]
-    public SpriteSourceRectangle SourceRectangle => new(Column * CellWidth, Row * CellHeight, SourceWidth, SourceHeight);
+    /// <summary>The pixels the cell covers on sheet, before its transform.</summary>
+    public SpriteSourceRectangle SourceRectangleOn(SpriteSheetRecord sheet) => new(sheet.LeftOf(Column), sheet.TopOf(Row), SourceWidthOn(sheet), SourceHeightOn(sheet));
 
     /// <summary>A quarter turn would change the drawn size, so it is allowed only on a square cell.</summary>
-    [JsonIgnore]
-    public bool CanQuarterTurn => SourceWidth == SourceHeight;
+    public bool CanQuarterTurnOn(SpriteSheetRecord sheet) => SourceWidthOn(sheet) == SourceHeightOn(sheet);
 
-    [JsonIgnore]
     public bool IsTransformed => Rotation != 0 || FlipHorizontal || FlipVertical;
 
-    /// <summary>The cell covering every grid cell between two corners, in either order, with a span of 1 written as absent.</summary>
-    public static SpriteManifestCell Spanning(string sheetPath, int firstColumn, int firstRow, int secondColumn, int secondRow, int cellWidth, int cellHeight)
+    /// <summary>The cell covering every grid cell between two corners, in either order.</summary>
+    public static SpriteManifestCell Spanning(Guid sheetId, int firstColumn, int firstRow, int secondColumn, int secondRow)
     {
         var columnSpan = Math.Abs(firstColumn - secondColumn) + 1;
         var rowSpan = Math.Abs(firstRow - secondRow) + 1;
         return new SpriteManifestCell(
-            sheetPath,
+            sheetId,
             Math.Min(firstColumn, secondColumn),
             Math.Min(firstRow, secondRow),
-            cellWidth,
-            cellHeight,
-            columnSpan == 1 ? 0 : columnSpan,
-            rowSpan == 1 ? 0 : rowSpan);
+            columnSpan,
+            rowSpan);
     }
 
     /// <summary>The picture as it is now, turned a further quarter clockwise.</summary>

@@ -8,11 +8,11 @@ namespace Game.Modules.Core.Components;
 /// blueprint -- see MapViewQuery.TryGetVisual. Which cell that means is Presentation's to decide.
 /// </summary>
 [DescribedComponent]
-public partial struct SpriteComponent(string spriteName, uint seed)
+public partial struct SpriteComponent(Guid spriteId, uint seed)
 {
-    /// <summary>The sprite manifest entry's name.</summary>
-    [PropertyMeaning(GamePropertyMeanings.SpriteName)]
-    public string SpriteName { get; set; } = spriteName;
+    /// <summary>The sprite, by its Guid in the Sprites table.</summary>
+    [PropertyMeaning(GamePropertyMeanings.SpriteId)]
+    public Guid SpriteId { get; set; } = spriteId;
 
     /// <summary>The seed the entry's variant is picked from.</summary>
     public uint Seed { get; set; } = seed;

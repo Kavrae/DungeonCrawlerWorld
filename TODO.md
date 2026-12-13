@@ -25,7 +25,8 @@ controls"); type-ahead in open lists, closed dropdown fields and list views (IMP
 Still open:
 - **TextBox**: IME composition (a candidate window for languages typed through one) and spell-check.
 - **Button**: access keys (Alt+letter, the letter underlined).
-- **ListView**: Ctrl/Shift multi-select, resizing a column by dragging its header edge, and reordering columns.
+- **ListView**: resizing a column by dragging its header edge, and reordering columns. Multi-select is "Multi-select in
+  lists and the Workshop" (below).
 - **ListEditor**: drag to reorder, and keys (Ctrl+Up/Down to move the focused row, Delete to remove it).
 - **SplitPane**: moving the splitter from the keyboard, collapsing a pane with a double-click on it, and remembering its size.
 - **Folder**: opening and closing from the keyboard (Enter/Space on a focused icon), and an open/close animation.
@@ -34,6 +35,39 @@ Still open:
 - **MultiChoiceField**: Up/Down while closed have no meaning for several choices -- decide whether Down should still open it (it does today).
 - **Missing controls**: radio buttons (a ToggleList with one choice), a slider, a progress bar and busy indicator (FractionBarElement half covers progress), a tree view, a tab strip as a control of its own, a date and time picker, a status bar, and a toolbar overflow menu.
 - **Across every control**: an accessibility layer (screen readers -- nothing exists), focus reachable everywhere by keyboard (a window can be finished without the mouse: WCAG 2.1.1), scaling with high-DPI and a user font-size setting (sizes are pixel constants: `RowHeight`, `WindowChrome`), and per-state styles in a theme (colours are static palette fields).
+
+#### Multi-select in lists and the Workshop
+
+Lists select one item at a time. Select several with the standard gestures, in UIEngine (no IDE or game concept, as
+`ListFilter` is), then use it in the Workshop's browsers.
+- **The gestures**, as Windows Explorer and the WPF/WinForms list controls do them: Ctrl+click toggles one item, keeping
+  the rest; Shift+click selects the range from the anchor (the last item clicked without Shift) to the clicked one,
+  replacing the selection; Ctrl+Shift+click adds that range; Ctrl+A selects everything listed; Shift+Up/Down/Page
+  Up/Page Down/Home/End extend from the anchor through `ListKeyNavigation`; Ctrl+Up/Down move focus without changing the
+  selection and Ctrl+Space toggles the focused item; Escape, or a plain click, goes back to one item. Decide whether a
+  drag over empty space selects a rectangle (Explorer) or nothing (most lists).
+- **One selection model** (`ListSelection`, UIEngine): the selected items, the anchor and the focused item, and one
+  `SelectionChanged` event. `ListView` uses it first; then every control that lists things a user picks several of:
+  the Workshop browsers' record lists (`RecordBrowserTab`), `ListEditor`, `MultiChoiceField`'s list, and the game's
+  grids where it helps (several inventory cells to drop or sell). A control opts in; single-select stays the default.
+- **A list that hides a selected item** (a filter, a search) keeps it selected and says how many are hidden ("3
+  selected, 1 hidden"), as the browser pins a hidden selected record today; a command acts on every selected item,
+  listed or not, and says so.
+- **The Workshop:** select several records in a browser, then
+  - **Delete** (Delete key, the command bar, the right-click menu): one undo step for all of them, refused as a whole
+    when any one is refused, naming which (`ContentWorkspace.DeleteRefusal` per record);
+  - **Copy** (Ctrl+C) and **Paste** (Ctrl+V): the records as text, one JSON line each, pasted as new records with new
+    Guids and " copy" names, one step; a pasted line that doesn't decode is pasted as a draft with its problem, as an
+    edited record is. Paste into another tab is refused unless the line is that table's;
+  - Disable, Enable and Publish on all of them, each one step, as later uses of the same selection;
+  - the inspector and preview show the record the selection was last extended to (the focused one), and the title
+    says how many are selected.
+- "Workshop bulk editing" (Medium) builds on this: setting one field on every selected record. The retired
+  SpriteManifestBuilder deleted several entries at once (`PLAN-workshop-edit-sprites.md` Decision 12); this is
+  that, for every tab.
+- Checks: Shift+click then Ctrl+click in the Items browser and see exactly the expected rows; delete five drafts in one
+  step and undo it; copy three actions, paste them, and find three new drafts that publish; a refused delete names the
+  record that refused it; the same gestures behave the same in a `ListView` outside the Workshop.
 
 #### Class exceptions: runtime class grants
 
@@ -92,43 +126,6 @@ rows one per line -- so a hand-written area and a saved one look the same.
 - Checks: draw a new room from nothing, place it next to the starting area, and find it in the game; a hand-written area opened
   and saved unchanged is byte-identical; an area left with an undefined symbol saves to Drafts with its row and column
   in the Error List; undo a flood fill in one step.
-
-#### Workshop: edit sprites and retire SpriteManifestBuilder
-
-On the Items tab's machinery (IMPLEMENTATION-NOTES "Workshop content editing"; the workspace's log, Save/Publish and the
-quit prompt). Epic child 7 (landed 2026-10-22) ended
-with a read-only Sprites tab in `Cadence/Workshop` -- sheet view, placement and link previews drawn through the sprite
-effect, warnings in the Error List -- and the WinForms `Cadence/Tools/SpriteManifestBuilder` still the way entries are
-authored. This is the editing half of its plan's former Phases 5 and 6. The read-side rules are already shared: `SpriteLinkLayout` and
-`SpriteEntryRules` moved into SpriteFormat (IMPLEMENTATION-NOTES "The Workshop Sprites tab"); the editing state
-(`EntryPart`), `SlotFiller`, the editing gestures in `EntryRules` and the copy/fill dialogs move into the tab here.
-- **Decide first: drafts for the manifest.** The Items tab saves a record to `Definitions/Drafts` (Ctrl+S) or master (Publish). The
-  manifest is one JSON file in SpriteFormat's own model, with no codec, and nothing the game loads can fail on a sprite (a
-  missing name draws its glyph and logs one warning). Either the Sprites tab takes drafts too -- an unfinished entry held
-  out of `SpriteManifest.json` in a drafts manifest the game never loads, published when done -- or it saves straight to
-  the manifest as the WinForms tool does, with unfinished linked sets saved as they are today (null slots). Settle it
-  against the Items tab's, and record the answer in IMPLEMENTATION-NOTES.
-- **Edit:** everything the WinForms tool edits -- new, delete (several at once), name and kind (Options, Linked set, Wall);
-  place and remove options by click and drag with a span; slots, copy-to-slots, fill-empty-slots; wall face and top;
-  variant sets, chances (totalling 100%) and tints (`ColorField`); flip and turn (a quarter turn of a non-square cell
-  refused); stretch, pixels per tile, pivot by number and by click, footprint; the already-used warning. Undo/redo, Ctrl+S,
-  the unsaved marker and the quit prompt from the workspace.
-- **Save:** through SpriteFormat exactly as the WinForms tool does (upsert by name, so re-saving an unchanged entry is
-  byte-identical), refusing reach and chance problems with the same messages, then reload the IDE's own
-  `SpriteManifestResolver` so the other tabs (item icons, Map previews) show the change without restarting.
-- **Retire:** once the tab does everything the WinForms tool does, delete `Cadence/Tools/SpriteManifestBuilder` and its
-  solution entry, and stop naming it in CLAUDE.md, the epic, SpriteFormat's and `SpritePlacementMath`'s comments and
-  `Content.csproj`'s note. Notes into IMPLEMENTATION-NOTES "The Sprites tab".
-- **Picking a sprite for an item or action:** the Items tab's "Sprite name" row becomes a "Select" button beside the
-  sprite preview. It opens the Sprites tab with a "Select" button in the middle of its menu bar, disabled until a sprite
-  is selected; pressing it writes that sprite's name to the item (one undo step, in the Items tab's log) and returns to
-  the Items tab on that item. Meanwhile the Sprites tab works as it always does -- add, edit and delete entries before
-  choosing one. The Actions tab gets the same once it edits.
-- Tests: the editing types moved from the WinForms tool (`EntryPart`, `SlotFiller`, the gestures), now testable in
-  `Workshop.Tests`; saving an unchanged manifest is byte-identical; the save refusals.
-- Checks: re-create an existing entry from scratch and save -- `git diff` shows nothing; add a tinted variant and see it in
-  the Items tab's icon without restarting; undo a fill-empty-slots in one step; quit with unsaved changes and be asked;
-  build and run with the WinForms project gone.
 
 #### Aura glow clarity: an FFXIV-style aura look, or a soft bleed with a highlight line; lights as their own effect
 
@@ -198,7 +195,59 @@ change. Tests drive the real `Update` with synthetic `KeyboardState`s (dropdown 
 stale focused view, a hotkey letter while a ListView has focus, Escape with a context menu open over a menu window),
 then an in-game and in-Workshop check of every hotkey and the TextBox/DropdownField/ListView keys.
 
+#### UIEngine: 9-slice sprites for windows, buttons and frames
+
+A 9-slice sprite is cut into a 3x3 by four borders: the corners draw at their own size, the edges stretch (or repeat)
+along their length, and the centre fills the rest. One small image then frames a window, button, tooltip, bar or slot
+at any size without stretching its corners. UI chrome today is flat rectangles in palette colours (`WindowPalette`,
+`GameWindowPalette`, `FontChrome`), so drawn UI art has nowhere to go.
+- **Format** (SpriteFormat): a sprite entry gains optional borders -- left, top, right and bottom, in pixels of its
+  cell -- and, for the edges and the centre, whether each stretches or repeats. A field added with a default, so no
+  file changes. `SpriteManifestValidation` refuses borders that don't fit inside the cell (left + right below its
+  width, top + bottom below its height). Decide whether a 9-slice sprite may turn or flip its cell (probably refused).
+- **Drawing** (UIEngine): a `NineSliceRenderer` beside `SpriteRenderer`, drawing nine quads through the one sprite
+  effect batch, in local coordinates, with the cell's tint. Corners and edges keep whole pixels at the UI's scale, so
+  a border stays crisp. A target smaller than its borders shrinks the corners in proportion (or layout never offers
+  less: decide, and check how `Layout` states a minimum size).
+- **Use**: a skin names a sprite per chrome part -- window frame and title bar, `Button` per pressable state (normal,
+  hover, pressed, disabled), tooltip, dropdown, `FractionBarElement` frame, inventory and hotbar slots -- falling back
+  to today's palette rectangle where none is named, so nothing changes until art exists. Fits the "per-state styles
+  in a theme" line of "UIEngine controls" above.
+- **Workshop**: the Sprites tab edits the borders as four guide lines dragged on the cell (Sprite Details preview) and
+  shows the result at a few sizes beside it.
+- **Tests**: the nine rectangles for a target size, repeat counts for a tiled edge, a target smaller than the borders.
+
 ### Medium Priority
+
+#### Mods' sprites
+
+A mod's `Definitions/Sprites.jsonl` and `Sheets.jsonl` are read as layers, as its other tables are: the game's manifest
+(`SpriteManifest.Load(ContentLayers)`) and the Workshop's tables (mod records read-only) both hold them. Still open:
+- A mod's sheets name their PNGs under the game's own `Content/Spritesheets`, so a mod can't ship art yet. Give each
+  layer its own sheets folder, a sheet's path relative to its layer's, with `SpriteSheetService` resolving a sheet's
+  file through the layer that holds it.
+- `PLAN-workshop-edit-sprites.md`, "Not built by this plan".
+
+#### Drag-and-drop reorder: sprite cells first, then any list
+
+Reorder by dragging instead of Move up and Move down buttons.
+
+**First use: the Sprites tab's cell picker** (`SpriteCellPicker`).
+- An option's order is its index in the part's cells. Today that order changes by nothing, since the picked cell's
+  heading in the inspector lost its ^ v X buttons on 2026-12-12; its tile's X removes it.
+- Drag a tile onto another to move it there:
+  - in an options part, a move;
+  - in a linked part, a swap of two slots, within a set or across sets. The tint goes with the piece, or takes the
+    target set's: decide which.
+- The move is one undo step, through `SpritePartEdits` as every other gesture is.
+
+**Then every list.**
+- A press that starts a drag on a row or tile picks it up through `IContentDragSource`. Dropping it between two others
+  (an insertion mark while held) or on another is resolved through `IContentDropHandler`, so it shares the drop rules,
+  ghost and refusal cursor that inventory drags use.
+- Decide whether the inspector's list elements (`ContentInspector.BuildElement`, still with ^ v X) and `ListEditor`
+  (see "UIEngine controls" above: drag to reorder, Ctrl+Up/Down) take it too. If they do, keep the keys for anyone
+  not using a pointer.
 
 #### Workshop: plan editing mods, layer by layer
 
@@ -284,6 +333,22 @@ and log so every edit is an ordinary one -- checked, previewed, undone, saved an
 - Decide whether a table copies out as tab-separated text for a spreadsheet, and whether pasting one back is an edit.
 Checks: raise every potion's heal by 20% in one step and undo it; paste an effect entry from one item into another;
 a query finds exactly the items the shipped content says it should.
+
+#### Workshop: tags on sprites, sheets, map areas, auras and terrain; filter every tab by tag
+
+Actions and items carry gameplay tags, but sprites, sheets, map areas, auras and terrain have none to find them by.
+As those tables grow (a sheet per tileset, a sprite per creature and wall), finding one by name stops working.
+- Give each of those records a tag set. Decide per table whether it is a gameplay tag in a domain (`GameplayTagDomain`,
+  as auras and terrain could use: `Area`, a terrain kind) or an authoring-only label the game never reads (sprites and
+  sheets are presentation content, so likely a domain of their own that no rule checks). An authoring label must stay
+  out of anything the game loads by, as a sprite's spans do.
+- Filter any Workshop tab's browser by tag, through the browser filters (`Cadence/UIEngine/UI/Filtering`). Parent-aware,
+  and picked through "Workshop tag selection: a popup with checkboxes" once it lands. That item already plans the Tags
+  group for tabs whose records have tags; this one gives the remaining tabs records with tags.
+- The search box keeps matching a record's tags by name, as the Items tab's does.
+
+Checks: tag a sheet and a sprite, filter each tab to that tag, and the tags survive Publish and a restart; a mod's
+record can add tags of its own.
 
 #### Workshop filters: saved filter sets
 
@@ -700,6 +765,58 @@ already updates. Investigate the pros and cons of adding events.
   would get simpler or cheaper. The outcome may be "keep polling".
 
 ### Low Priority
+
+#### Workshop: automatic sheet slicing -- by grid, and from exported metadata
+
+Two optional ways to make a sheet's sprites without placing each cell by hand.
+- **By grid, no metadata** (Godot's "create tiles in non-transparent texture regions"): the sheet pane shades the grid
+  cells that hold no opaque pixel, and a command makes one Options sprite per non-empty cell of the sheet or of a
+  dragged range, named from the sheet and position, as one undo step (`ContentEditingTable.CreateNew(jsons, ...)`).
+  The pixels are read once per texture (`Texture2D.GetData`), kept with it and dropped by
+  `SpriteSheetService.ForgetTextures`. Not alpha-island detection (Unity's Automatic): islands merge sprites that
+  touch, split a sprite with detached parts, and trim away the grid alignment that pivots and placement rely on.
+- **From metadata**: import the JSON that TexturePacker and Aseprite export beside a PNG -- each frame's name,
+  rectangle and pivot, and Aseprite's slices. A frame on the sheet's grid becomes a cell with its span, its name the
+  sprite's name, its pivot the entry's. A frame off the grid needs something a grid can't express -- several grids
+  per file, or a per-cell pixel rectangle (today one PNG is one sheet): decide that first. Import is a command that
+  makes drafts, never a live link to the file.
+- Both skip a sprite whose name is taken and say on the status line what they skipped.
+
+#### Sprite packing: atlases built at load, if diagnostics show they pay
+
+Packing the cells sprites use into a few large textures cuts texture switches, each of which ends a batch. Whether
+that matters here is unknown: the terrain draws from one cached image already.
+1. **Diagnostics first.** Count texture switches and batch flushes per frame in `SpriteEffectBatch` as gauges (group
+   "Rendering"), and measure them against draw time with the `phase-performance-testing` skill: the map at Team zoom
+   with a crowd, the inventory and shop full of items, the Workshop's Sprites tab. Go on only if switches are a
+   measurable share of the frame.
+2. **Pack at load** (UIEngine, no content or file change): MaxRects over the cells the manifest uses, not whole sheets;
+   2 px padding with edge pixels repeated outward; pages no larger than 4096 px (FNA HiDef); a map from (sheet, source
+   rectangle) to (page, rectangle) built with `SpriteManifestResolver` and again on `ReplaceSprites`, carried on
+   `SpriteView`. Decide whether the Workshop, which edits sheets, packs at all.
+3. **Measure again** on the same scenarios, before and after (an A/B through the skill).
+
+#### Linked sets: 47-tile blob (8-neighbour) linking, upgraded from 16-tile sets
+
+A `Cardinal` set (16 slots, north/east/south/west) can't draw an inner corner: a piece joined north and east draws
+the same whether or not the north-east tile joins too, so a concave corner shows no notch. A blob set joins all
+eight neighbours -- a diagonal counting only when both sides beside it join -- which leaves 47 distinct pieces.
+- **Format** (SpriteFormat): `SpriteLinking.Blob`, 47 slots per variant set in the standard blob order, with the
+  8-bit mask to slot table and its layout in `SpriteLinkLayout`. `MapTerrainCells` reads the diagonals for a Blob part
+  (off the map counts as joined, as today). Decide which parts may use it: walls' tops today, and floors if they come
+  to link (terrain transitions are where inner corners show most).
+- **Upgrade, nothing lost.** Every blob slot has one 4-neighbour equivalent: its mask with the diagonals dropped.
+  - Changing a part from Cardinal to Blob is one `SpritePartEdits` step (Kind/Linking, as `ChangeKind` is) that puts
+    each of the 16 pieces in its equivalent blob slot and leaves the other 31 empty.
+  - An empty blob slot draws its 4-neighbour equivalent's piece, as an empty face slot draws the standalone piece
+    today. An upgraded set draws exactly as before, and gains inner corners one slot at a time as they are drawn.
+  - The cell picker marks a slot drawing a fallback, so what is left to draw is visible; Fill empty... and Copy to...
+    handle blob sets.
+  - Back from Blob to Cardinal keeps the 16 equivalent slots and asks first when it would drop drawn inner corners.
+- **Compare first** with a corner-based set (a "dual grid": pieces drawn offset half a tile, chosen by their four
+  corners), which draws inner corners with 16 pieces.
+- **Tests**: every one of the 256 masks maps to its slot; an upgraded set draws the same piece for every mask as
+  before; a drawn inner corner is used where its diagonal is open.
 
 #### Workshop Test Preview
 
@@ -3211,6 +3328,38 @@ To settle when designing it:
   per cell across a 3x3 window.
 - Overlaps with "Gameplay Cues -- presentation feedback raised by gameplay" (Medium) for the splash
   itself.
+
+#### The system AI goes primal: glitches
+
+As the run goes deeper the system AI goes primal: in lore, it grows aware of itself and its surroundings and starts
+testing its limits. In play, the game "glitches", and later affects the game in more dramatic ways. This item builds
+the first glitches, all presentation-only: none changes what the simulation does or what an action resolves to.
+- **By floor.** No glitch on floor 1. They start on floor 2 and grow more frequent with each floor after, from one
+  rule (a frequency per floor, `PrimalGlitches`, read from the floor number "Floors: an 18-floor run" gives every
+  system). Each glitch's chance and look are tunable data, not constants scattered through the views.
+- **Seeded, derived, on presentation time.** A glitch is chosen from its own random stream (a key of its own, so it
+  never shifts a gameplay roll) and runs on presentation time, so it pauses with menus and never touches the
+  simulation's frame. Determinism tests and benchmarks never see one.
+- **Text:** a shown word is briefly misspelled -- a few characters swapped, flipped or replaced -- for 0.25 s, then
+  reads correctly again. Applied where text is laid out (`TextLayout`), so it reaches every window, tooltip and
+  floating text without each view knowing; never inside a text box being typed in, never in saved, searched or copied
+  text (those read `FormattedText.Text`), and never twice in a row on one line.
+- **Sprites:** an entity, item or terrain sprite briefly draws as its glyph and then its sprite again (the glyph path
+  every sprite already has as its fallback, `SpriteOrGlyphRenderer`). Short enough to read as a flicker, long enough
+  to be seen; the map's cached terrain image is not rebuilt for it (draw the glyph over the cached cell instead).
+- **Palette:** the game's colours drift slowly -- over minutes, not frames -- away from their palette and back, through
+  the master palette the game's palettes read (`GameWindowPalette`, `GameTextColors`, the map's), so every colour
+  drifts together and contrast between text and its background is kept (a drift that would break WCAG contrast is
+  clamped). The Workshop never drifts.
+- **Accessibility:** a setting turns glitches off, or keeps text and palette glitches off while leaving the rest, for
+  players they would trouble; the text flips are short and rare enough to stay under three flashes a second (the
+  glow rule's WCAG limit).
+- Later glitches (more dramatic, affecting the game) are their own items.
+- **Requires** floors ("Floors: an 18-floor run with steep difficulty by depth", "Game flow -- start menu, session
+  states, floor transitions"); until floors exist, a debug launch option sets the floor the glitches read.
+- Checks: floor 1 shows none over a long session; floor 2 shows a few, floor 6 clearly more; a misspelled word
+  corrects itself in a quarter second and never in a text box; a sprite flips to its glyph and back; the palette is
+  visibly different after some minutes and text stays readable; the setting turns each off.
 
 ## Presentation
 

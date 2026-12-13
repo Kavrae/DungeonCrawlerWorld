@@ -1,32 +1,34 @@
+using Engine.Content;
+
 namespace SpriteFormat;
 
 /// <summary>The rules a manifest entry must keep to be loaded, each as the message that refuses it: the game leaves the entry out at load and reports it, a tool refuses the entry at save.</summary>
 /// <remarks>
 /// A linked part holds whole sets of cells (a slot may be empty while the set is unfinished, nothing else may); a Horizontal set holds its
 /// standalone piece; chances are one per variant set, none negative, adding up to 100; PixelsPerTile is positive; a tint is well formed;
-/// a rotation is a quarter turn of a square cell; and every placed cell stays inside the reach box at a 1x1 footprint, a wall's top
+/// every cell names a sheet the Sheets table holds; a rotation is a quarter turn of a square cell; and every placed cell stays inside the reach box at a 1x1 footprint, a wall's top
 /// counted raised by its face's height so the two together stay inside it.
 /// </remarks>
 public static class SpriteManifestValidation
 {
     /// <summary>Why entry can't be loaded, or null when it can.</summary>
-    public static string? FindProblem(SpriteManifestEntry entry)
+    public static string? FindProblem(SpriteManifestEntry entry, SpriteSheets sheets)
     {
         var face = entry.Face;
-        if (FindProblem(entry.Name, null, face, raisedRows: 0) is { } faceProblem)
+        if (FindProblem(entry.Name, null, face, raisedRows: 0, sheets) is { } faceProblem)
         {
             return faceProblem;
         }
 
         return entry.Top is { } top
-            ? FindProblem(entry.Name, "top", top, raisedRows: face.HeightRows())
+            ? FindProblem(entry.Name, "top", top, raisedRows: face.HeightRows(sheets), sheets)
             : null;
     }
 
     /// <summary>Why one part of an entry can't be loaded, or null when it can.</summary>
     /// <param name="partName">"top" for a wall's top, null for the entry's own cells.</param>
     /// <param name="raisedRows">How many rows above the entry's tile the part sits: a wall's top, its face's height; otherwise 0.</param>
-    public static string? FindProblem(string entryName, string? partName, SpriteManifestPart part, int raisedRows)
+    public static string? FindProblem(string entryName, string? partName, SpriteManifestPart part, int raisedRows, SpriteSheets sheets)
     {
         var subject = partName is null ? $"Sprite manifest entry '{entryName}'" : $"Sprite manifest entry '{entryName}' ({partName})";
 
@@ -83,27 +85,32 @@ public static class SpriteManifestValidation
                 return $"{subject} has a cell rotated {cell.Rotation} degrees; only 0, 90, 180 and 270 are allowed.";
             }
 
-            if (cell.Rotation is 90 or 270 && cell.SourceWidth != cell.SourceHeight)
+            if (sheets.SheetOf(cell) is not { } sheet)
             {
-                return $"{subject} rotates a {cell.SourceWidth}x{cell.SourceHeight} cell by {cell.Rotation} degrees; a quarter turn needs a square cell.";
+                return $"{subject} has a cell on a sheet no Sheets record holds ({ContentGuid.Format(cell.SheetId)}).";
+            }
+
+            if (cell.Rotation is 90 or 270 && !cell.CanQuarterTurnOn(sheet))
+            {
+                return $"{subject} rotates a {cell.SourceWidthOn(sheet)}x{cell.SourceHeightOn(sheet)} cell by {cell.Rotation} degrees; a quarter turn needs a square cell.";
             }
         }
 
-        return FindReachProblem(entryName, partName, part, raisedRows);
+        return FindReachProblem(entryName, partName, part, raisedRows, sheets);
     }
 
     /// <summary>The first cell of part outside the reach box at a 1x1 footprint, as its refusal, or null when every cell is inside.</summary>
-    public static string? FindReachProblem(string entryName, string? partName, SpriteManifestPart part, int raisedRows)
+    public static string? FindReachProblem(string entryName, string? partName, SpriteManifestPart part, int raisedRows, SpriteSheets sheets)
     {
         foreach (var cell in part.Cells)
         {
-            if (cell is null)
+            if (cell is null || sheets.SheetOf(cell) is not { } sheet)
             {
                 continue;
             }
 
-            var reach = part.PlacementFor(cell) is { } placement
-                ? SpriteReach.Of(cell.SourceWidth, cell.SourceHeight, placement, raisedRows)
+            var reach = part.PlacementFor(cell, sheet) is { } placement
+                ? SpriteReach.Of(cell.SourceWidthOn(sheet), cell.SourceHeightOn(sheet), placement, raisedRows)
                 : SpriteReach.OfStretched(raisedRows);
             if (!reach.IsWithinReachBox)
             {

@@ -33,6 +33,21 @@ public sealed class ContentInspectorTests
         public ContentInspectorDecoration? DecorationFor(ContentSchema schema) => null;
     }
 
+    private sealed class PartsClosedWeightAdvanced : IContentInspectorSource
+    {
+        public IReadOnlyList<ContentReferenceChoice> ReferenceChoices(string tableName) => [];
+
+        public IReadOnlyList<string>? TextChoices(ContentSchema schema, ContentField field) => null;
+
+        public string? NoteFor(ContentSchema schema, ContentField field, EditableContentRecord record) => null;
+
+        public ContentInspectorDecoration? DecorationFor(ContentSchema schema) => null;
+
+        public bool StartsClosed(ContentSchema schema, ContentField field) => field.Key == "pr";
+
+        public string? GroupOf(ContentSchema schema, ContentField field) => field.Key is "w" or "s" ? "Advanced" : null;
+    }
+
     private sealed class Harness
     {
         private KeyboardState _keyboard;
@@ -48,7 +63,7 @@ public sealed class ContentInspectorTests
             Pool.RegisterFactory(() => new TextWindow(services));
             Pool.RegisterFactory(() => new Button(services));
             Pool.RegisterFactory(() => new Label(services));
-            Pool.RegisterFactory(() => new IconElement(services, new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, "SpriteManifest.json")))));
+            Pool.RegisterFactory(() => new IconElement(services, new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, "Definitions", "Master", SpriteFormat.SpriteManifest.FileName)))));
             Pool.RegisterFactory(() => new Dropdown(services));
             Pool.RegisterFactory(() => new Toggle(services));
             Pool.RegisterFactory(() => new TextBox(services));
@@ -639,18 +654,62 @@ public sealed class ContentInspectorTests
         return (harness, record, requests);
     }
 
+    private sealed class OffersSelectOfSprites : IContentInspectorSource
+    {
+        public IReadOnlyList<ContentReferenceChoice> ReferenceChoices(string tableName) => [];
+
+        public IReadOnlyList<string>? TextChoices(ContentSchema schema, ContentField field) => null;
+
+        public string? NoteFor(ContentSchema schema, ContentField field, EditableContentRecord record) => null;
+
+        public ContentInspectorDecoration? DecorationFor(ContentSchema schema) => null;
+
+        public ContentInspectorNewOffer? NewRecordOffer(ContentSchema schema, ContentField field) => field.ReferencedTable == GameContent.SpritesTable ? new ContentInspectorNewOffer("Make a new sprite", null) : null;
+
+        public Engine.Text.FormattedText? SelectRecordOffer(ContentSchema schema, ContentField field) => field.ReferencedTable == GameContent.SpritesTable ? "Choose it on the Sprites tab" : null;
+    }
+
+    [TestMethod]
+    public void ASpriteRow_OffersNewThenSelect_AndSelectAsksForTheSpriteTable_FromTheSpriteItNames()
+    {
+        var types = ItemSession.Value.Catalogs.ContentTypes;
+        var torch = File.ReadAllLines(Path.Combine(GameContent.DefaultMasterDirectory, GameContent.ActionsFileName)).Single(line => line.Contains("\"n\":\"Torch\"", StringComparison.Ordinal));
+        var harness = new Harness(types, new OffersSelectOfSprites());
+        var named = Guid.NewGuid();
+        var record = new EditableContentRecord(GameContent.ActionsTable, typeof(Game.Modules.Actions.ActionDefinition), torch);
+        record.SetField(ContentPath.Root, types.GetValueCodec(typeof(Game.Modules.Actions.ActionDefinition)).Schema, "sp", System.Text.Json.Nodes.JsonValue.Create(ContentGuid.Format(named)));
+        var requests = new List<ContentInspectorSelectReference>();
+        harness.Inspector.SelectReferenceRequested += requests.Add;
+        harness.Inspector.Show(record, []);
+        var spriteRow = harness.Row("Sprite");
+
+        CollectionAssert.AreEqual(new[] { ContentInspector.NewReferenceLabel, ContentInspector.SelectReferenceLabel }, spriteRow.ActionButtons.Select(static button => button.Text).ToArray());
+        Assert.IsLessThan(spriteRow.ActionButtons[1].Rectangle.Left, spriteRow.ActionButtons[0].Rectangle.Right, "New... comes first, Select... after it.");
+        Assert.IsLessThan(spriteRow.RevertButton.Rectangle.Left, spriteRow.ActionButtons[1].Rectangle.Right, "Both sit before the revert button's place.");
+
+        harness.Click(spriteRow.ActionButtons[1].Rectangle.Center);
+
+        var request = Assert.ContainsSingle(requests);
+        Assert.AreEqual(GameContent.SpritesTable, request.TableName);
+        Assert.AreEqual(named, request.Current);
+        Assert.AreEqual("sp", request.FieldPath);
+        var chosen = Guid.NewGuid();
+        request.PointAt(chosen)(record);
+        StringAssert.Contains(record.Json, $"\"sp\":\"{ContentGuid.Format(chosen)}\"");
+    }
+
     [TestMethod]
     public void TheTorchGrantsAuraRow_OffersNew_WhichAsksForAnAura_AndPointsTheGrantAtIt()
     {
         var (harness, record, requests) = ShowTorch(refusal: null);
         var auraRow = harness.Row("Aura");
-        var newButton = auraRow.ActionButton;
+        var newButton = auraRow.ActionButtons.SingleOrDefault();
         Assert.IsNotNull(newButton);
         Assert.AreEqual(ContentInspector.NewReferenceLabel, newButton.Text);
         Assert.IsTrue(newButton.Enabled);
         Assert.IsLessThan(auraRow.RevertButton.Rectangle.Left, newButton.Rectangle.Right, "New... sits before the revert button's place.");
         Assert.IsLessThanOrEqualTo(newButton.Rectangle.Left, auraRow.Editor.Rectangle.Right, "The picker ends before New....");
-        Assert.IsTrue(harness.FieldRows.Where(row => row != auraRow).All(row => row.ActionButton is null), "Only a reference to a table that makes records offers New....");
+        Assert.IsTrue(harness.FieldRows.Where(row => row != auraRow).All(row => row.ActionButtons.Count == 0), "Only a reference to a table that makes records offers New....");
 
         harness.Click(newButton.Rectangle.Center);
 
@@ -667,7 +726,7 @@ public sealed class ContentInspectorTests
     public void NewRefused_IsADisabledButton_SayingWhy_AndAPressOnItAsksForNothing()
     {
         var (harness, _, requests) = ShowTorch(refusal: "The game holds at most 256 auras");
-        var newButton = harness.Row("Aura").ActionButton!;
+        var newButton = harness.Row("Aura").ActionButtons[0];
 
         Assert.IsFalse(newButton.Enabled);
         Assert.AreEqual("The game holds at most 256 auras", newButton.TooltipText?.Text);
@@ -683,7 +742,7 @@ public sealed class ContentInspectorTests
         var source = new OffersNewAuras("The game holds at most 256 auras");
         var (harness, _, _) = ShowTorch(source);
         var auraRow = harness.Row("Aura");
-        var newButton = auraRow.ActionButton!;
+        var newButton = auraRow.ActionButtons[0];
 
         source.Refusal = null;
         harness.Inspector.Update();
@@ -976,5 +1035,173 @@ public sealed class ContentInspectorTests
         Assert.IsTrue(harness.Edits.All(edit => edit.ChangesShape));
         Assert.IsEmpty(ContentRecordDiff.Compare(baseline, record.Json, typeof(Box), Types));
         Assert.IsFalse(harness.FieldRows.Any(row => row.IsChangeMarked));
+    }
+
+    [TestMethod]
+    public void AfterAnElementWithAnEmptyRequiredTextIsAdded_NothingTypedIsLeftToPutBack_SoUndoReachesTheAdd()
+    {
+        var harness = new Harness(SpriteFormat.SpriteManifest.Types);
+        var record = new EditableContentRecord(SpriteFormat.SpriteManifest.TableName, typeof(SpriteFormat.SpriteManifestEntry), "{\"id\":\"0g4jldDoCYiNQeivevqfsQ\",\"n\":\"AbilityScore\",\"c\":[{\"sh\":\"a.png\",\"x\":2,\"y\":8}]}");
+        harness.Inspector.EditRequested += edit =>
+        {
+            edit.Apply(record);
+            harness.Inspector.RequestRebuild([]);
+        };
+        harness.Inspector.Show(record, []);
+        harness.Frame();
+        Assert.IsFalse(harness.Inspector.RevertUncommitted(), "before");
+
+        var cells = harness.Headers.First(header => HeaderTitle(header).StartsWith("Cells", StringComparison.Ordinal));
+        harness.Click(cells.Buttons[0].Rectangle.Center);
+        harness.Frame();
+        StringAssert.Contains(record.Json, "\"c\":[{\"sh\":\"a.png\",\"x\":2,\"y\":8},{");
+
+        var reverting = harness.FieldRows.Where(row => row.RevertUncommitted()).Select(row => row.Description.Label).ToList();
+        Assert.IsEmpty(reverting, string.Join(", ", reverting));
+    }
+
+    [TestMethod]
+    public void AListTheSourceStartsClosed_ShowsOnlyItsHeading_UntilOpened_AndAGroupHoldsItsFieldsUnderOneClosedHeading()
+    {
+        var harness = new Harness(source: new PartsClosedWeightAdvanced());
+        var record = new EditableContentRecord(TableName, typeof(Box), BoxWith(",\"w\":2,\"s\":true" + ThreeParts));
+
+        harness.Inspector.Show(record, []);
+
+        Assert.IsFalse(harness.Headers.Single(header => header.Title == "Parts (3)").IsExpanded);
+        Assert.IsFalse(harness.Headers.Any(header => header.Title == "[0] Peg"));
+        Assert.IsFalse(harness.Headers.Single(header => header.Title == "Advanced").IsExpanded);
+        Assert.IsFalse(harness.FieldRows.Any(row => row.Description.Label == "Weight" || row.Description.Label == "Sealed"));
+        Assert.IsTrue(harness.FieldRows.Any(row => row.Description.Label == "Name"));
+
+        harness.Click(harness.Headers.Single(header => header.Title == "Advanced").Rectangle.Center);
+
+        Assert.IsTrue(harness.Headers.Single(header => header.Title == "Advanced").IsExpanded);
+        Assert.IsTrue(harness.FieldRows.Any(row => row.Description.Label == "Weight"));
+        Assert.IsTrue(harness.FieldRows.Any(row => row.Description.Label == "Sealed"));
+        Assert.IsFalse(harness.Headers.Single(header => header.Title == "Parts (3)").IsExpanded, "Opening one heading leaves the others as they were.");
+    }
+
+    [TestMethod]
+    public void AListShownByAPicker_LeavesItsOwnRowsOut_BuildsThePickedElementUnderThePicker_AndAddsWhatThePickerGives()
+    {
+        var source = new PartsPicked();
+        var harness = new Harness(source: source);
+        var record = new EditableContentRecord(TableName, typeof(Box), BoxWith(ThreeParts));
+
+        harness.Inspector.Show(record, []);
+
+        var titles = harness.Headers.Select(HeaderTitle).ToList();
+        Assert.IsFalse(titles.Any(title => title.StartsWith("Parts", StringComparison.Ordinal)), string.Join(", ", titles));
+        Assert.DoesNotContain("[0] Peg", titles);
+        Assert.IsLessThan(titles.IndexOf("Picked hook"), titles.IndexOf(PartsPicked.PickerTitle));
+        Assert.AreEqual(PartsPicked.AfterTitle, titles[^1], "A decoration placed after the fields comes after every one of them.");
+        Assert.IsTrue(harness.FieldRows.Any(row => row.Description.Label == "Open"), "The picked element's fields are built under the picker.");
+        Assert.IsNotNull(source.LastFill);
+
+        source.LastFill!.AddTo(ContentPath.Root.Key("pr"), new System.Text.Json.Nodes.JsonObject { ["$"] = "Peg", ["ln"] = 9 });
+        harness.Edits[^1].Apply(record);
+        StringAssert.EndsWith(record.Json, "{\"$\":\"Peg\",\"ln\":9}]}");
+    }
+
+    [TestMethod]
+    public void WhatAPickerIsGiven_CanStillBeReadAndChanged_AfterTheInspectorHasMovedOn()
+    {
+        var source = new PartsPicked();
+        var harness = new Harness(source: source);
+        var record = new EditableContentRecord(TableName, typeof(Box), BoxWith(ThreeParts));
+        harness.Inspector.Show(record, []);
+        var fill = source.LastFill!;
+
+        harness.Inspector.Show(new EditableContentRecord(TableName, typeof(Box), BoxWith(ThreeParts)), []);
+
+        Assert.AreEqual(3, fill.Json.GetProperty("pr").GetArrayLength());
+        fill.Change("Clear the parts", changed => changed.SetField(fill.ObjectPath, fill.Schema, "pr", new System.Text.Json.Nodes.JsonArray()));
+        harness.Edits[^1].Apply(record);
+        StringAssert.Contains(record.Json, "\"pr\":[]");
+    }
+
+    [TestMethod]
+    public void AnEmptyElementPicked_IsShownAsEmpty_WithNoRowsToEdit()
+    {
+        var harness = new Harness(source: new PartsPicked());
+
+        harness.Inspector.Show(new EditableContentRecord(TableName, typeof(Box), BoxWith(",\"pr\":[{\"$\":\"Peg\",\"ln\":1},null]")), []);
+
+        Assert.IsTrue(harness.Host.ChildElements.OfType<TextWindow>().Any(line => line.FormattedText.Text.Contains("Empty", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public void GoingToAField_TellsTheSourceFirst_SoAPickerCanPickTheElementHoldingIt()
+    {
+        var source = new PartsPicked();
+        var harness = new Harness(source: source);
+        harness.Inspector.Show(new EditableContentRecord(TableName, typeof(Box), BoxWith(ThreeParts)), []);
+
+        var path = ContentPath.Root.Key("pr").Element(2).Key("ln");
+        harness.Inspector.FocusField(path);
+
+        Assert.AreEqual(path, source.Focused);
+    }
+
+    [TestMethod]
+    public void TheRows_FollowTheHostsWidth_WhenItChangesAfterTheyAreBuilt()
+    {
+        var harness = new Harness();
+        harness.Inspector.Show(new EditableContentRecord(TableName, typeof(Box), BoxWith(ThreeParts)), []);
+        harness.Frame();
+        var narrow = harness.Row("Name").Rectangle.Width;
+
+        harness.Host.SetMaximumSize(new Vector2(1200, 800));
+        harness.Host.SetBounds(new Vector2(20, 20), new Vector2(1200, 800));
+        harness.Frame();
+        harness.Frame();
+
+        Assert.AreEqual(narrow + 500, harness.Row("Name").Rectangle.Width, 1f);
+        harness.Frame();
+        Assert.AreEqual(narrow + 500, harness.Row("Name").Rectangle.Width, 1f, "Once built at the new width, the rows stay.");
+    }
+
+    private sealed class PartsPicked : IContentInspectorSource
+    {
+        public const string PickerTitle = "Pick a part";
+        public const string AfterTitle = "After everything";
+
+        public ContentInspectorPickerFill? LastFill { get; private set; }
+
+        public ContentPath? Focused { get; private set; }
+
+        public IReadOnlyList<ContentReferenceChoice> ReferenceChoices(string tableName) => [];
+
+        public IReadOnlyList<string>? TextChoices(ContentSchema schema, ContentField field) => null;
+
+        public string? NoteFor(ContentSchema schema, ContentField field, EditableContentRecord record) => null;
+
+        public ContentInspectorDecoration? DecorationFor(ContentSchema schema) =>
+            schema.TypeName == nameof(Box) ? new ContentInspectorDecoration(AfterTitle, null, 20f, static (_, _, _) => { }) { AfterFields = true } : null;
+
+        public ContentInspectorPicker? PickerFor(ContentSchema schema) =>
+            schema.TypeName == nameof(Box)
+                ? new ContentInspectorPicker(PickerTitle, "pr", static (_, _) => 30f, fill => LastFill = fill, static (_, _) => ContentPath.Root.Key("pr").Element(1), static _ => "Picked hook")
+                : null;
+
+        public bool IsShownByPicker(ContentSchema schema, ContentField field) => field.Key == "pr";
+
+        public void FocusingField(ContentPath path) => Focused = path;
+    }
+
+    [TestMethod]
+    public void AnIntegerWithChoices_IsADropdownOfItsValues_InTheirOrder_WrittenAsTheNumber()
+    {
+        var field = ContentField.Integer("rot", "Turn", minimum: 0, maximum: 270) with { IntegerChoices = [0, 90, 180, 270] };
+        var values = ContentFieldValues.For(field, field.Kind, null, [], []);
+        using var ninety = JsonDocument.Parse("90");
+
+        Assert.AreEqual(UIEngine.UI.Fields.FieldValueKind.Choice, values.Kind);
+        CollectionAssert.AreEqual(new[] { "0", "90", "180", "270" }, values.ChoiceLabels.ToArray());
+        Assert.IsTrue(values.CanShow(ninety.RootElement));
+        Assert.AreEqual(1, values.ValueOf(ninety.RootElement).ChoiceIndex);
+        Assert.AreEqual(0, values.ValueOf(null).ChoiceIndex);
+        Assert.AreEqual("180", values.JsonOf(UIEngine.UI.Fields.FieldValue.OfChoice(2))!.ToJsonString());
     }
 }

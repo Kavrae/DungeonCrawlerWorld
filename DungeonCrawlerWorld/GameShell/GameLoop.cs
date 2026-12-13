@@ -114,9 +114,9 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
 
         using (EngineHooks.DiagnosticScope("Presentation Bootstrap"))
         {
-            _uiEngine = UiEngineBootstrapper.Build(GraphicsDevice, "Fonts", GameFontFamily.Files, GameTextColors.ByName, "Spritesheets", "SpriteManifest.json", "Effects");
+            _uiEngine = UiEngineBootstrapper.Build(GraphicsDevice, "Fonts", GameFontFamily.Files, GameTextColors.ByName, "Spritesheets", SpriteFormat.SpriteManifest.Load(_worldSession.GameSession.Content.Layers), "Effects");
             _uiEngine.SpriteSheetService.Sprites.ReportManifestProblems(Console.Error);
-            MissingSpriteCheck.Report(_worldSession.GameSession.Views.ContentSpriteNames, _uiEngine.SpriteSheetService.Sprites, Console.Error);
+            MissingSpriteCheck.Report(_worldSession.GameSession.Views.ContentSpriteIds, _uiEngine.SpriteSheetService.Sprites, Console.Error);
         }
 
         var screenSize = new Vector2(_graphics.PreferredBackBufferWidth, _graphics.PreferredBackBufferHeight);

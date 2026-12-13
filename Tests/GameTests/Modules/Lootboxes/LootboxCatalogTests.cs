@@ -65,28 +65,33 @@ public sealed class LootboxCatalogTests
     }
 
     [TestMethod]
-    public void CreatedDefinition_ShowsItsRaritysSprite_UnderTheDefaultBase_WithTheDefaultGlyphColor()
+    public void CreatedDefinitions_ShowEachRaritysBuiltInSprite_WithTheDefaultGlyphColor()
     {
         var (_, lootboxCatalog) = CreateCatalogs();
 
-        var definition = lootboxCatalog.GetOrCreateItem(new LootboxKind(LootboxTypes.Alchemist.Id, LootboxRarity.Platinum));
+        foreach (var rarity in Enum.GetValues<LootboxRarity>())
+        {
+            Assert.AreEqual<Guid?>(Game.Content.BuiltInSpriteIds.Lootboxes[rarity], lootboxCatalog.GetOrCreateItem(new LootboxKind(LootboxTypes.Alchemist.Id, rarity)).SpriteId, rarity.ToString());
+        }
 
-        Assert.AreEqual("Lootbox-Platinum", definition.SpriteName);
+        var definition = lootboxCatalog.GetOrCreateItem(new LootboxKind(LootboxTypes.Alchemist.Id, LootboxRarity.Platinum));
+        Assert.AreEqual<Guid?>(Game.Content.BuiltInSpriteIds.PlatinumLootbox, definition.SpriteId);
         Assert.AreEqual(LootboxCatalog.DefaultGlyphColor, definition.GlyphColor);
     }
 
     [TestMethod]
-    public void CreatedDefinition_OfATypeWithItsOwnBaseAndGlyphColor_UsesThemForEveryRarity()
+    public void CreatedDefinition_OfATypeWithItsOwnSpritesAndGlyphColor_UsesThemForEveryRarity()
     {
         var (_, lootboxCatalog) = CreateCatalogs();
-        var modType = new LootboxTypeDefinition(Guid.NewGuid(), "Modded", SpriteName: "Crate", GlyphColor: Microsoft.Xna.Framework.Color.Teal);
+        var crateSprites = Enum.GetValues<LootboxRarity>().ToDictionary(rarity => rarity, _ => Guid.NewGuid());
+        var modType = new LootboxTypeDefinition(Guid.NewGuid(), "Modded", SpriteIds: crateSprites, GlyphColor: Microsoft.Xna.Framework.Color.Teal);
         lootboxCatalog.Register(modType);
 
         var bronze = lootboxCatalog.GetOrCreateItem(new LootboxKind(modType.Id, LootboxRarity.Bronze));
         var celestial = lootboxCatalog.GetOrCreateItem(new LootboxKind(modType.Id, LootboxRarity.Celestial));
 
-        Assert.AreEqual("Crate-Bronze", bronze.SpriteName);
-        Assert.AreEqual("Crate-Celestial", celestial.SpriteName);
+        Assert.AreEqual<Guid?>(crateSprites[LootboxRarity.Bronze], bronze.SpriteId);
+        Assert.AreEqual<Guid?>(crateSprites[LootboxRarity.Celestial], celestial.SpriteId);
         Assert.AreEqual(Microsoft.Xna.Framework.Color.Teal, bronze.GlyphColor);
         Assert.AreEqual(Microsoft.Xna.Framework.Color.Teal, celestial.GlyphColor);
     }
