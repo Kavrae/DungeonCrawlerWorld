@@ -116,7 +116,7 @@ public sealed class SpritesTab(ContentEditingTable<SpriteManifestEntry> table, C
     /// <summary>Places cell into the cell every window shows selected -- selected resolved against entry, its first cell when none was chosen -- so a placement lands where the highlight is.</summary>
     private SpriteEditResult PlaceAtShownSelection(SpriteManifestEntry entry, SpriteCellSelection? selected, SpriteManifestCell cell)
     {
-        var shown = SpriteCellSelection.Resolve(SpriteEntryView.Of(entry, drawer.Sheets, drawer.SheetExists), selected);
+        var shown = SpriteCellSelection.Resolve(SpriteEntryView.Of(entry, drawer.Sheets, drawer.SheetExists, drawer.ReachBox), selected);
         return SpritePartEdits.Place(entry, shown?.PartIndex ?? 0, shown, cell);
     }
 
@@ -286,7 +286,7 @@ public sealed class SpritesTab(ContentEditingTable<SpriteManifestEntry> table, C
     }
 
     protected override string DetailsTitleFor(ContentRecordDocument<SpriteManifestEntry> document) =>
-        SpriteEntryView.Of(document.LastGood, drawer.Sheets, drawer.SheetExists).Sheets switch
+        SpriteEntryView.Of(document.LastGood, drawer.Sheets, drawer.SheetExists, drawer.ReachBox).Sheets switch
         {
             [] => DetailsTitle,
             [var only] => $"{DetailsTitle}: {only.DisplayName}",
@@ -322,7 +322,7 @@ public sealed class SpritesTab(ContentEditingTable<SpriteManifestEntry> table, C
 
     public Guid? InspectedId => SelectedRecord?.Id;
 
-    public SpriteEntryView? ViewOf(Guid id) => Table.Find(id) is { } document ? SpriteEntryView.Of(document.LastGood, drawer.Sheets, drawer.SheetExists) : null;
+    public SpriteEntryView? ViewOf(Guid id) => Table.Find(id) is { } document ? SpriteEntryView.Of(document.LastGood, drawer.Sheets, drawer.SheetExists, drawer.ReachBox) : null;
 
     /// <summary>A record standing in for one that doesn't decode: its own name when it has one as text, else "Sprite {Guid}", with no cells.</summary>
     public static string PlaceholderJsonOf(EditableContentRecord record) =>

@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using UIEngine.TileMaps;
 
 namespace UIEngine.Rendering;
 
@@ -12,11 +13,11 @@ namespace UIEngine.Rendering;
 /// order. A tile with nothing is transparent.
 /// </para>
 /// <para>
-/// Transform maps a draw position to tile coordinates -- scale in X and Y, offset in Z and W -- so tile (0,0) spans [0, 1) on
-/// both axes.
+/// Transform maps a draw position to tile coordinates, so the texture's first tile spans [0, 1) on both axes; TilePixels is a
+/// tile's size on screen along each axis, which a fill's rise and a ring's depth are measured in.
 /// </para>
 /// </remarks>
-public readonly record struct SpriteEffectTileOverlay(Texture2D? Texture, Vector4 Transform, Vector2 TextureSize)
+public readonly record struct SpriteEffectTileOverlay(Texture2D? Texture, SpriteEffectTileTransform Transform, Vector2 TilePixels, Vector2 TextureSize)
 {
     public const int TexelsPerTile = 5;
     public const int WashTexel = 0;
@@ -27,10 +28,10 @@ public readonly record struct SpriteEffectTileOverlay(Texture2D? Texture, Vector
 
     public static SpriteEffectTileOverlay None => default;
 
-    /// <param name="tileSize">A tile's size in draw space.</param>
-    /// <param name="gridOrigin">Where the top-left corner of the texture's first tile is drawn, in draw space.</param>
-    public static SpriteEffectTileOverlay OverTileGrid(Texture2D texture, Point tileSize, Vector2 gridOrigin) =>
-        new(texture, SpriteEffectGlow.TransformFor(tileSize, gridOrigin, marginTiles: 0), new Vector2(texture.Width, texture.Height));
+    /// <param name="tileToDraw">Where the grid's tiles are drawn.</param>
+    /// <param name="firstTile">The tile, in tileToDraw's coordinates, of the texture's first tile.</param>
+    public static SpriteEffectTileOverlay OverTileGrid(Texture2D texture, TileScreenTransform tileToDraw, Point firstTile) =>
+        new(texture, SpriteEffectTileTransform.Inverting(tileToDraw, firstTile), new Vector2(tileToDraw.XAxis.Length(), tileToDraw.YAxis.Length()), new Vector2(texture.Width, texture.Height));
 
     /// <summary>A fill's fraction of its tile as the fractions texel holds it.</summary>
     public static byte FractionByte(float fraction) => (byte)MathF.Round(Math.Clamp(fraction, 0f, 1f) * byte.MaxValue);

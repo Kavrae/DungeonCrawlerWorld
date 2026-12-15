@@ -68,7 +68,7 @@ public sealed class SpriteSheetWindow(ElementServices services, SpriteCellDrawer
     {
         var previousSelected = _entry?.Id == entry.Id ? _selected : null;
         _entry = entry;
-        _view = SpriteEntryView.Of(entry, drawer.Sheets, drawer.SheetExists);
+        _view = SpriteEntryView.Of(entry, drawer.Sheets, drawer.SheetExists, drawer.ReachBox);
         _selected = SpriteCellSelection.Resolve(_view, selected);
         _cellChosen = cellChosen;
         _placed = placed;

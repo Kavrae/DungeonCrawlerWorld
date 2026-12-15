@@ -475,8 +475,8 @@ public sealed class MapPreviewWindow(ElementServices services, AreaPreviewCache 
 
     private void AddZoomButtons(Window toolbar)
     {
-        AddButton(toolbar, "Zoom in", 70f, () => _mapView?.CycleZoom(-1));
-        AddButton(toolbar, "Zoom out", 76f, () => _mapView?.CycleZoom(1));
+        AddButton(toolbar, "Zoom in", 70f, () => _mapView?.StepZoom(-1));
+        AddButton(toolbar, "Zoom out", 76f, () => _mapView?.StepZoom(1));
     }
 
     private AreaMapView CreateMapView(Element parent, Vector2 position, Vector2 size)

@@ -1,3 +1,4 @@
+using UIEngine.TileMaps;
 using Engine.ECS.Systems;
 using Engine.Math;
 using Engine.Tiles;
@@ -29,7 +30,7 @@ namespace Presentation.UI;
 public sealed class ActionTargetingController(
     World world,
     MapViewState mapViewState,
-    MapCamera camera,
+    TileMapCamera camera,
     UiLayerStack uiLayers,
     ItemCatalog itemCatalog,
     TransformView transformView,
@@ -261,7 +262,7 @@ public sealed class ActionTargetingController(
 
         RefreshTargetableTiles(ArmedSpec(activator), playerTransform.Position, playerTransform.Size);
 
-        if (mousePosition is not { } mouse || !camera.TryGetHoveredMapPosition(mouse, contentAbsolutePosition, out var hoveredColumnRow))
+        if (mousePosition is not { } mouse || !camera.TryGetHoveredTile(mouse, contentAbsolutePosition, out var hoveredColumnRow))
         {
             ClearHoveredFootprint();
             mapViewState.HoveredTile = null;
@@ -334,7 +335,7 @@ public sealed class ActionTargetingController(
     /// </summary>
     public void TryConfirmActivation(Point mousePosition, Vector2 contentAbsolutePosition)
     {
-        if (!camera.TryGetHoveredMapPosition(mousePosition, contentAbsolutePosition, out var clickedColumnRow) ||
+        if (!camera.TryGetHoveredTile(mousePosition, contentAbsolutePosition, out var clickedColumnRow) ||
             !transformView.TryGetTransform(world.PlayerEntityId, out var transform))
         {
             return;
@@ -398,7 +399,7 @@ public sealed class ActionTargetingController(
             }
 
             claimedKeys.Add(key);
-            TryActivateArmed(DodgeFootprint.SideTile(direction, transform.Position, transform.Size), isMapClick: true, fallsBackFromUntargetableTile: false);
+            TryActivateArmed(DodgeFootprint.SideTile(camera.Projection.StepOf(direction), transform.Position, transform.Size), isMapClick: true, fallsBackFromUntargetableTile: false);
             return;
         }
     }

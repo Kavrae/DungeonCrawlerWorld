@@ -81,7 +81,7 @@ public sealed class SpritePlacementPreview(ElementServices services)
             batch.FillRectangle(new Rectangle(0, row * tilePixels, ColumnCount * tilePixels, 1), GridColor, SpriteDrawStyle.Plain);
         }
 
-        var reachBox = ToPixels(SpritePlacementTiles.ReachBox(FootprintTiles), tilePixels);
+        var reachBox = ToPixels(SpritePlacementTiles.ReachBox(FootprintTiles, _drawer.ReachBox), tilePixels);
         if (_entry is { } entry)
         {
             for (var partIndex = 0; partIndex < entry.Parts.Count; partIndex++)
@@ -107,7 +107,7 @@ public sealed class SpritePlacementPreview(ElementServices services)
         }
 
         var placement = part.Part.PlacementFor(cell, sheet);
-        var drawn = ToPixels(SpritePlacementTiles.DrawnTiles(FootprintTiles, FootprintTiles, cell.SourceWidthOn(sheet), cell.SourceHeightOn(sheet), placement, part.RaisedRows), tilePixels);
+        var drawn = ToPixels(SpritePlacementTiles.DrawnTiles(FootprintTiles, FootprintTiles, cell.SourceWidthOn(sheet), cell.SourceHeightOn(sheet), placement, _drawer.ReachBox, part.RaisedRows), tilePixels);
         _drawer.Draw(batch, cell, new Vector2(drawn.X, drawn.Y), new Vector2(drawn.Width, drawn.Height));
 
         if (!reachBox.Contains(drawn))

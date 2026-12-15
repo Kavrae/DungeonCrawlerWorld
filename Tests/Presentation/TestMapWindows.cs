@@ -1,3 +1,4 @@
+using UIEngine.TileMaps;
 using Engine.ECS.Components;
 using Engine.ECS.Systems;
 using Engine.Events;
@@ -63,7 +64,7 @@ internal static class TestMapWindows
         var resolvedItemCatalog = itemCatalog ?? new ItemCatalog();
         var terrain = new Game.Terrain.TerrainRegistry();
         var mapView = new MapViewQuery(world, componentManager, terrain, creatures: new BlueprintRegistry(), new SimulationClock());
-        var camera = new MapCamera(mapView);
+        var camera = GameMapView.CameraOver(mapView);
         var eventBus = new EventBus();
         var playerCommands = new PlayerCommands(
             world,
@@ -90,7 +91,7 @@ internal static class TestMapWindows
             TestActionStateViews.Over(componentManager, resolvedActionCatalog, resolvedItemCatalog),
             TestActionStateViews.Targeting(componentManager, world, resolvedActionCatalog, resolvedItemCatalog, world.EntityKeys),
             playerCommands, simulationClock: new SimulationClock(), dropPlacement: dropPlacement ?? new TestPlayerItemDrops(), menuCommands: new MenuCommandCatalog());
-        var playerMovement = new PlayerMovementController(playerCommands);
+        var playerMovement = new PlayerMovementController(playerCommands, camera);
 
         var contextMenuController = TestElementPoolServiceFactory.CreateContextMenuController(windowService, new UiLayerStack());
 

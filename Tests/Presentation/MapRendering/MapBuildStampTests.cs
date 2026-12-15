@@ -6,7 +6,7 @@ namespace Tests.Presentation.MapRendering;
 [TestClass]
 public sealed class MapBuildStampTests
 {
-    private static readonly MapImageKey Key = new(new Point(20, 30), TileColumns: 10, TileRows: 6, TileSize: new Point(32, 32), MapLayer: 0);
+    private static readonly MapImageKey Key = new(new Point(20, 30), TileColumns: 10, TileRows: 6, TileSize: new Point(32, 32), Projection: GameMapView.Projection, MapLayer: 0);
 
     [TestMethod]
     public void BeforeAnyBuild_IsStale()

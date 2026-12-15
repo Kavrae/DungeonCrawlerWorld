@@ -7,6 +7,7 @@ using Game.Bootstrap;
 using Game.Content;
 using SpriteFormat;
 using Workshop.Editing;
+using UIEngine.TileMaps;
 
 namespace Workshop.Tests.Editing;
 
@@ -53,7 +54,7 @@ public sealed class SheetGridChangesTests
         var workspace = new ContentWorkspace(Session.Value, saving);
         var sheets = new ContentEditingTable<SpriteSheetRecord>(workspace, GameContent.SheetsTable, SheetsTab.TabTitle, SpriteSheets.Load(Path.Combine(_masterDirectory, GameContent.SheetsFileName)).All, static sheet => sheet.DisplayName, static _ => null, static _ => [], placeholderJsonOf: SheetsTab.PlaceholderJsonOf, newRecords: SheetsTab.NewRecords, offersCascade: false);
         sheets.EvaluateAll();
-        var sprites = new ContentEditingTable<SpriteManifestEntry>(workspace, GameContent.SpritesTable, SpritesTab.TabTitle, SpriteManifest.Load(Path.Combine(_masterDirectory, GameContent.SpritesFileName)).Entries, static entry => entry.Name, static _ => null, static _ => [], placeholderJsonOf: SpritesTab.PlaceholderJsonOf, newRecords: SpritesTab.NewRecords, offersCascade: false);
+        var sprites = new ContentEditingTable<SpriteManifestEntry>(workspace, GameContent.SpritesTable, SpritesTab.TabTitle, SpriteManifest.Load(Path.Combine(_masterDirectory, GameContent.SpritesFileName), ThreeQuarterProjection.ViewReachBox).Entries, static entry => entry.Name, static _ => null, static _ => [], placeholderJsonOf: SpritesTab.PlaceholderJsonOf, newRecords: SpritesTab.NewRecords, offersCascade: false);
         sprites.EvaluateAll();
         var check = new SheetGridChanges(sheets, sprites, () => Today);
         var editing = new ContentEditing(workspace);

@@ -1,3 +1,4 @@
+using UIEngine.TileMaps;
 using Engine.Events;
 using Engine.Math;
 using Engine.Tiles;
@@ -6,6 +7,7 @@ using Game.Terrain;
 using Game.World;
 using Microsoft.Xna.Framework;
 using Presentation.MapRendering;
+using Tests.UIEngine.TileMaps;
 using SpriteFormat;
 using Tests.UIEngine;
 using UIEngine.Rendering;
@@ -20,11 +22,11 @@ public sealed class MapRendererTests
     private const int TileColumns = 10;
     private const int TileRows = 8;
 
-    private static int ColumnsBeside => SpriteReach.MaximumColumnsBeside + 1;
-    private static int RowsBelow => SpriteReach.MaximumRowsAbove + 1;
+    private static int ColumnsBeside => GameMapView.ReachBox.ColumnsBeside + 1;
+    private static int RowsBelow => GameMapView.ReachBox.RowsAbove + 1;
 
     /// <summary>36-pixel tiles in a 360-pixel view over a map centred on the origin.</summary>
-    private static MapCamera CameraOverCentredMap()
+    private static TileMapCamera CameraOverCentredMap()
     {
         var camera = TestMapCameras.Over(TestWorlds.Create(new Map(new MapBounds(-1024, -1024, 1024, 1024, 2))));
         camera.Initialize(new Vector2(360, 360));
@@ -32,7 +34,7 @@ public sealed class MapRendererTests
     }
 
     private static bool Touches(int minX, int minY, int maxX, int maxY) =>
-        MapRenderer.TouchesDrawnArea(new MapBounds(minX, minY, maxX, maxY, 1), Scroll, TileColumns, TileRows);
+        MapRenderer.TouchesDrawnArea(new MapBounds(minX, minY, maxX, maxY, 1), TestRegions.Around(Scroll, TileColumns, TileRows, MapRenderer.TerrainImageOverscan(GameMapView.ReachBox)));
 
     [TestMethod]
     public void ImageKey_WholeTileScroll_ChangesIt()
@@ -40,18 +42,18 @@ public sealed class MapRendererTests
         var camera = CameraOverCentredMap();
         var before = MapImageKey.Of(camera, 0);
 
-        camera.UpdateScrollPosition(new Point(1, 0));
+        camera.ScrollBy(new Point(1, 0));
 
         Assert.AreNotEqual(before, MapImageKey.Of(camera, 0));
     }
 
     [TestMethod]
-    public void ImageKey_Zoom_ChangesIt()
+    public void ImageKey_TileScale_ChangesIt()
     {
         var camera = CameraOverCentredMap();
         var before = MapImageKey.Of(camera, 0);
 
-        camera.UpdateZoomLevel(ZoomLevel.Neighborhood, new Vector2(360, 360));
+        camera.SetTileScale(18);
 
         Assert.AreNotEqual(before, MapImageKey.Of(camera, 0));
     }
@@ -109,7 +111,7 @@ public sealed class MapRendererTests
         var mapView = new FakeMapView();
         mapView.AddWall(3, 3, "Wall");
         mapView.AddBlocking(4, 4);
-        var camera = new MapCamera(mapView);
+        var camera = GameMapView.CameraOver(mapView);
         camera.Initialize(new Vector2(360, 360));
         var auras = TestAuras.GlowOnlyCatalog();
         var auraView = TestAuraViews.Over(new AuraField(TestWorlds.Create(new Map(new Vector3Int(64, 64, 1))), new TerrainRegistry(), auras, new EventBus()), auras);
@@ -119,7 +121,7 @@ public sealed class MapRendererTests
         renderer.Update(0);
         renderer.InvalidateTerrain();
         renderer.InvalidateTerrainIn(new MapBounds(0, 0, 1024, 1024, 1));
-        camera.UpdateScrollPosition(new Point(5, 5));
+        camera.ScrollBy(new Point(5, 5));
         renderer.Update(0);
     }
 }

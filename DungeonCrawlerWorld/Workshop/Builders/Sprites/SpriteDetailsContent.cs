@@ -55,7 +55,7 @@ public sealed class SpriteDetailsContent(ElementServices services, SpriteCellDra
     /// <summary>Shows entry about selected, or its first cell when selected names none of its cells.</summary>
     public void Configure(SpriteManifestEntry entry, SpriteCellSelection? selected = null)
     {
-        _view = SpriteEntryView.Of(entry, drawer.Sheets, drawer.SheetExists);
+        _view = SpriteEntryView.Of(entry, drawer.Sheets, drawer.SheetExists, drawer.ReachBox);
         _selected = SpriteCellSelection.Resolve(_view, selected);
     }
 

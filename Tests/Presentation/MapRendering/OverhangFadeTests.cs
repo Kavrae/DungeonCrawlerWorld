@@ -1,9 +1,11 @@
+using Tests.UIEngine.TileMaps;
 using Engine.Math;
 using Microsoft.Xna.Framework;
 using Presentation.MapRendering;
 using Presentation.UI;
 using SpriteFormat;
 using UIEngine.Rendering;
+using UIEngine.TileMaps;
 
 namespace Tests.Presentation.MapRendering;
 
@@ -31,7 +33,7 @@ public sealed class OverhangFadeTests
     {
         var sprite = new SpriteView(new SpriteSheet("sheet.png"), new Rectangle(0, 0, 16, 32), new SpritePlacement(16, 8, 32));
 
-        var watched = OverhangFade.WatchedRectangle(new Vector2(5 * Tile, 5 * Tile), new Vector2(Tile, Tile), new Vector2Byte(1, 1), sprite);
+        var watched = OverhangFade.WatchedRectangle(new ThreeQuarterProjection(), TestFootprints.At(new Vector2(5 * Tile, 5 * Tile), new Point(1, 1), Tile), new Vector2Byte(1, 1), sprite);
 
         Assert.AreEqual(OverhangFade.FadedAlpha, OverhangFade.AlphaFor(TileRectangle(5, 4), [watched]));
         Assert.AreEqual(1f, OverhangFade.AlphaFor(TileRectangle(5, 3), [watched]));
@@ -40,7 +42,7 @@ public sealed class OverhangFadeTests
     [TestMethod]
     public void PlayerRectangle_FadesEveryTileAroundTheFootprint_AndNothingFurther()
     {
-        List<Rectangle> watched = [OverhangFade.PlayerRectangle(TileRectangle(5, 5), new Vector2(5 * Tile, 5 * Tile), new Vector2(Tile, Tile), new Point(Tile, Tile))];
+        List<Rectangle> watched = [OverhangFade.PlayerRectangle(TileRectangle(5, 5), TestFootprints.At(new Vector2(5 * Tile, 5 * Tile), new Point(1, 1), Tile))];
 
         for (var row = 4; row <= 6; row++)
         {
@@ -61,7 +63,7 @@ public sealed class OverhangFadeTests
     {
         var drawnSprite = new Rectangle(5 * Tile, 2 * Tile, Tile, 4 * Tile);
 
-        var watched = OverhangFade.PlayerRectangle(drawnSprite, new Vector2(5 * Tile, 5 * Tile), new Vector2(Tile, Tile), new Point(Tile, Tile));
+        var watched = OverhangFade.PlayerRectangle(drawnSprite, TestFootprints.At(new Vector2(5 * Tile, 5 * Tile), new Point(1, 1), Tile));
 
         Assert.AreEqual(new Rectangle(4 * Tile, 2 * Tile, 3 * Tile, 5 * Tile), watched);
     }
@@ -94,7 +96,7 @@ public sealed class OverhangFadeTests
     [TestMethod]
     public void WatchedRectangle_ATwoByTwoEntity_FadesAnOverhangOnEveryTileOfItsFootprint()
     {
-        var watched = OverhangFade.WatchedRectangle(new Vector2(5 * Tile, 5 * Tile), new Vector2(2 * Tile, 2 * Tile), new Vector2Byte(2, 2), sprite: null);
+        var watched = OverhangFade.WatchedRectangle(new ThreeQuarterProjection(), TestFootprints.At(new Vector2(5 * Tile, 5 * Tile), new Point(2, 2), Tile), new Vector2Byte(2, 2), sprite: null);
 
         foreach (var (column, row) in new[] { (5, 5), (6, 5), (5, 6), (6, 6) })
         {

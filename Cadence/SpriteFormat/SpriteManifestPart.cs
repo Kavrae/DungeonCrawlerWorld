@@ -28,7 +28,7 @@ public sealed record SpriteManifestPart(
         {
             if (cell is not null && sheets.SheetOf(cell) is { } sheet && PlacementFor(cell, sheet) is { } placement)
             {
-                rowsAbove = Math.Max(rowsAbove, SpriteReach.Of(cell.SourceWidthOn(sheet), cell.SourceHeightOn(sheet), placement).RowsAbove);
+                rowsAbove = Math.Max(rowsAbove, SpriteReach.RowsAboveOf(placement));
             }
         }
 

@@ -59,6 +59,8 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
     /// <summary>The master manifest this game reads, from "--master-content="; null for the copy in its own output.</summary>
     private readonly string? _masterContentDirectory;
 
+    private readonly BenchmarkCameraPan? _benchmarkCameraPan;
+
     private readonly IReadOnlyList<ISettingsSource> _settingsSources;
 
     /// <summary>FNA/SDL's own default window title is empty at the point Initialize() runs (nothing else in this codebase sets one), so the OS title bar is set explicitly here rather than captured. See _lastAdminModeOn.</summary>
@@ -75,8 +77,10 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
     /// <param name="diagnosticsLink">Where an IDE listens for this run's diagnostics, or null -- see DiagnosticsLinkArgument (Program.cs passes --diagnostics-link= here).</param>
     /// <param name="saveName">The save to continue, or null for a new game's own -- see SaveArgument (Program.cs passes --save= here).</param>
     /// <param name="masterContentDirectory">The master manifest to read, or null for the copy in the output -- see MasterContentArgument (Program.cs passes --master-content= here).</param>
-    public GameLoop(IReadOnlyList<ISettingsSource> settingsSources, DiagnosticsFeatures diagnosticsFeatures = DiagnosticsFeatures.None, int? randomSeed = null, BenchmarkFrameRange? benchmarkFrameRange = null, int? mapSizeOverride = null, IPEndPoint? diagnosticsLink = null, string? saveName = null, string? masterContentDirectory = null)
+    /// <param name="benchmarkCameraPan">Moves the camera on its own while simulating, or null -- see BenchmarkCameraPan (Program.cs passes --benchmark-camera-pan here).</param>
+    public GameLoop(IReadOnlyList<ISettingsSource> settingsSources, DiagnosticsFeatures diagnosticsFeatures = DiagnosticsFeatures.None, int? randomSeed = null, BenchmarkFrameRange? benchmarkFrameRange = null, int? mapSizeOverride = null, IPEndPoint? diagnosticsLink = null, string? saveName = null, string? masterContentDirectory = null, BenchmarkCameraPan? benchmarkCameraPan = null)
     {
+        _benchmarkCameraPan = benchmarkCameraPan;
         _randomSeed = randomSeed ?? RandomSeed.Generate();
         _mapSizeOverride = mapSizeOverride;
         _saveName = saveName;
@@ -114,7 +118,7 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
 
         using (EngineHooks.DiagnosticScope("Presentation Bootstrap"))
         {
-            _uiEngine = UiEngineBootstrapper.Build(GraphicsDevice, "Fonts", GameFontFamily.Files, GameTextColors.ByName, "Spritesheets", SpriteFormat.SpriteManifest.Load(_worldSession.GameSession.Content.Layers), "Effects");
+            _uiEngine = UiEngineBootstrapper.Build(GraphicsDevice, "Fonts", GameFontFamily.Files, GameTextColors.ByName, "Spritesheets", SpriteFormat.SpriteManifest.Load(_worldSession.GameSession.Content.Layers, Presentation.MapRendering.GameMapView.ReachBox), "Effects");
             _uiEngine.SpriteSheetService.Sprites.ReportManifestProblems(Console.Error);
             MissingSpriteCheck.Report(_worldSession.GameSession.Views.ContentSpriteIds, _uiEngine.SpriteSheetService.Sprites, Console.Error);
         }
@@ -146,6 +150,7 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
         {
             _frameCount++;
             _worldSession.GameSession.EcsContext.Update(new EngineTime(gameTime.TotalGameTime, gameTime.ElapsedGameTime, gameTime.IsRunningSlowly, _frameCount));
+            _benchmarkCameraPan?.AfterSimulationFrame(_shell.MapWindow);
         }
 
         EngineHooks.HostFrames.Listener?.HostUpdated(simulates);

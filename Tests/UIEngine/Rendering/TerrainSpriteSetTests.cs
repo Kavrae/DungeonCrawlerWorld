@@ -1,5 +1,6 @@
 using SpriteFormat;
 using UIEngine.Rendering;
+using UIEngine.TileMaps;
 
 namespace Tests.UIEngine.Rendering;
 
@@ -11,7 +12,7 @@ public sealed class TerrainSpriteSetTests
 
     private static SpriteManifestEntry ShippedEntry(string name)
     {
-        var manifest = SpriteManifest.Load(Tests.UIEngine.TestSprites.ManifestPath);
+        var manifest = SpriteManifest.Load(Tests.UIEngine.TestSprites.ManifestPath, ThreeQuarterProjection.ViewReachBox);
         Assert.IsTrue(manifest.TryGetEntry(name, out var entry), $"'{name}' is not in the shipped manifest.");
         return entry;
     }

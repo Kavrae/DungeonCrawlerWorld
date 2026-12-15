@@ -1,9 +1,11 @@
 using Engine.Math;
 using Game.Terrain;
 using Microsoft.Xna.Framework;
+using Presentation.MapRendering;
 using SpriteFormat;
 using UIEngine.Fonts;
 using UIEngine.Rendering;
+using UIEngine.TileMaps;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
 
@@ -11,7 +13,7 @@ namespace Presentation.UI.Details;
 
 /// <summary>A 3x3 patch of a terrain as the map draws it: a floor's tiles each with its own variant, a structure's joined into one block over a dark floor, faces along its open south edge and every top raised above its face.</summary>
 /// <remarks>
-/// Every tile is drawn with SpriteFit.Fill, its sprite placed in tiles as the map places it (SpritePlacementMath). A
+/// Every tile is laid out by the game's projection (GameMapView) and drawn with SpriteFit.Fill, its sprite placed in tiles as the map places it (SpritePlacementMath). A
 /// structure's masks are worked out from its neighbours inside the block, as MapTerrainCells works them out on the map.
 /// A terrain with no sprite, or a sprite the manifest lacks, draws its glyph in each tile.
 /// </remarks>
@@ -31,6 +33,14 @@ public sealed class TerrainSampleElement(ElementServices services, SpriteSheetSe
         terrain.BlocksMovement && terrain.SpriteId is { } name && spriteSheetService.Sprites.TryGetTerrainSprites(name, out var sprites) && sprites.HasTop
             ? sprites.TopRaisedRows
             : 0;
+
+    /// <summary>The size the patch draws at, tilePixels a tile.</summary>
+    public static Vector2 SizeAt(TerrainDefinition terrain, SpriteSheetService spriteSheetService, float tilePixels) =>
+        PatchOnScreen(GameMapView.Projection.TransformFor(tilePixels), RaisedRowsOf(terrain, spriteSheetService)).Size;
+
+    /// <summary>The patch as transform draws it: its tiles, and the rows its tops are raised into.</summary>
+    private static TileFootprintScreen PatchOnScreen(TileScreenTransform transform, int raisedRows) =>
+        GameMapView.Projection.FootprintOnScreen(transform, new Point(0, -raisedRows), new Point(SampleTiles, SampleTiles + raisedRows));
 
     public void Configure(TerrainDefinition terrain, float tilePixels)
     {
@@ -59,9 +69,10 @@ public sealed class TerrainSampleElement(ElementServices services, SpriteSheetSe
         }
 
         var raisedRows = RaisedRowsOf(terrain, spriteSheetService);
-        var tilePixels = System.Math.Min(ContentSize.X / SampleTiles, ContentSize.Y / (SampleTiles + raisedRows));
-        var tileSize = new Vector2(tilePixels, tilePixels);
-        var blockTop = raisedRows * tilePixels;
+        var projection = GameMapView.Projection;
+        var patchAtOnePixel = PatchOnScreen(projection.TransformFor(1f), raisedRows);
+        var scaled = projection.TransformFor(MathF.Min(ContentSize.X / patchAtOnePixel.Size.X, ContentSize.Y / patchAtOnePixel.Size.Y));
+        var transform = scaled.Translated(-PatchOnScreen(scaled, raisedRows).TopLeft);
         var batch = Render.Batch;
 
         if (!terrain.BlocksMovement)
@@ -71,14 +82,14 @@ public sealed class TerrainSampleElement(ElementServices services, SpriteSheetSe
                 for (var x = 0; x < SampleTiles; x++)
                 {
                     var sprite = _sprites is { } floorSprites && floorSprites.TryGetFace(SeedOf(x, y), null, out var floorPiece) ? floorPiece : (SpriteView?)null;
-                    DrawPiece(batch, sprite, terrain, new Vector2(x * tilePixels, blockTop + y * tilePixels), tileSize);
+                    DrawPiece(batch, sprite, terrain, TileOnScreen(transform, x, y));
                 }
             }
 
             return;
         }
 
-        batch.FillRectangle(new Rectangle(0, (int)blockTop, (int)(SampleTiles * tilePixels), (int)(SampleTiles * tilePixels)), UnderStructureColor, SpriteDrawStyle.Plain);
+        batch.FillRectangle(projection.FootprintOnScreen(transform, Point.Zero, new Point(SampleTiles, SampleTiles)).Bounds, UnderStructureColor, SpriteDrawStyle.Plain);
         var hasTop = _sprites is { HasTop: true };
         for (var y = 0; y < SampleTiles; y++)
         {
@@ -90,7 +101,7 @@ public sealed class TerrainSampleElement(ElementServices services, SpriteSheetSe
                 }
 
                 var sprite = _sprites is { } faceSprites && faceSprites.TryGetFace(SeedOf(x, y), faceSprites.FaceLinking == SpriteLinking.None ? null : HorizontalMaskAt(x), out var face) ? face : (SpriteView?)null;
-                DrawPiece(batch, sprite, terrain, new Vector2(x * tilePixels, blockTop + y * tilePixels), tileSize);
+                DrawPiece(batch, sprite, terrain, TileOnScreen(transform, x, y));
             }
         }
 
@@ -105,21 +116,24 @@ public sealed class TerrainSampleElement(ElementServices services, SpriteSheetSe
             {
                 if (topSprites.TryGetTop(SeedOf(x, y), CardinalMaskAt(x, y), out var top))
                 {
-                    DrawPiece(batch, top, terrain, new Vector2(x * tilePixels, blockTop + (y - raisedRows) * tilePixels), tileSize);
+                    DrawPiece(batch, top, terrain, TileOnScreen(transform, x, y - raisedRows));
                 }
             }
         }
     }
 
-    private void DrawPiece(SpriteEffectBatch batch, SpriteView? sprite, TerrainDefinition terrain, Vector2 tileTopLeft, Vector2 tileSize)
+    private static TileFootprintScreen TileOnScreen(TileScreenTransform transform, int x, int y) =>
+        GameMapView.Projection.FootprintOnScreen(transform, new Point(x, y), new Point(1, 1));
+
+    private void DrawPiece(SpriteEffectBatch batch, SpriteView? sprite, TerrainDefinition terrain, TileFootprintScreen tile)
     {
         if (sprite is not { } view)
         {
-            SpriteOrGlyphRenderer.Draw(batch, spriteSheetService, null, _glyphMeasurer, terrain.Glyph, terrain.GlyphColor, tileTopLeft, tileSize, SpriteFit.Fill, Color.White, outline: true);
+            SpriteOrGlyphRenderer.Draw(batch, spriteSheetService, null, _glyphMeasurer, terrain.Glyph, terrain.GlyphColor, tile.TopLeft, tile.Size, SpriteFit.Fill, Color.White, outline: true);
             return;
         }
 
-        var (drawnTopLeft, drawnSize) = SpritePlacementMath.DrawnRectangle(tileTopLeft, tileSize, new Vector2Byte(1, 1), new Point(view.SourceRectangle.Width, view.SourceRectangle.Height), view.Placement);
+        var (drawnTopLeft, drawnSize) = SpritePlacementMath.DrawnRectangle(GameMapView.Projection, tile, new Vector2Byte(1, 1), new Point(view.SourceRectangle.Width, view.SourceRectangle.Height), view.Placement);
         SpriteOrGlyphRenderer.Draw(batch, spriteSheetService, view, _glyphMeasurer, string.Empty, Color.White, drawnTopLeft, drawnSize, SpriteFit.Fill, Color.White);
     }
 

@@ -118,10 +118,11 @@ public sealed class PlayerCommandsTests
             entityActions,
             eventBus);
 
+        var camera = TestMapCameras.Over(world);
         var actionTargeting = new ActionTargetingController(
             world,
             mapViewState,
-            TestMapCameras.Over(world),
+            camera,
             new UiLayerStack(),
             new ItemCatalog(),
             new TransformView(componentManager),
@@ -135,7 +136,7 @@ public sealed class PlayerCommandsTests
         return new Harness
         {
             ActionTargeting = actionTargeting,
-            Movement = new PlayerMovementController(playerCommands),
+            Movement = new PlayerMovementController(playerCommands, camera),
             Buffer = playerCommands,
             Clock = clock,
             ComponentManager = componentManager,

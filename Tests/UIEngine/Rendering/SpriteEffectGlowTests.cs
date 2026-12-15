@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using UIEngine.Rendering;
+using UIEngine.TileMaps;
 
 namespace Tests.UIEngine.Rendering;
 
@@ -10,7 +11,22 @@ public sealed class SpriteEffectGlowTests
     private static readonly Point TileSize = new(32, 24);
 
     private static Vector2 TexelPositionOf(Vector2 gridOrigin, int marginTiles, Vector2 drawPosition) =>
-        SpriteEffectGlow.TexelPositionOf(SpriteEffectGlow.TransformFor(TileSize, gridOrigin, marginTiles), drawPosition);
+        SpriteEffectTileTransform.Inverting(new TileScreenTransform(new Vector2(TileSize.X, 0), new Vector2(0, TileSize.Y), gridOrigin), new Point(-marginTiles, -marginTiles)).PositionOf(drawPosition);
+
+    /// <summary>A grid whose axes are turned and sheared, as an isometric one is, maps every drawn tile point back to where it lies in the texture.</summary>
+    [TestMethod]
+    public void ATurnedGrid_MapsEachDrawnPointBackToItsTile()
+    {
+        var tileToDraw = new TileScreenTransform(new Vector2(32, 16), new Vector2(-32, 16), new Vector2(400, -12));
+        var transform = SpriteEffectTileTransform.Inverting(tileToDraw, new Point(-3, 2));
+
+        foreach (var tile in new[] { new Vector2(0, 0), new Vector2(2.5f, 1.5f), new Vector2(-4, 7.25f) })
+        {
+            var mapped = transform.PositionOf(tileToDraw.ToScreen(tile));
+            Assert.AreEqual(tile.X + 3, mapped.X, Tolerance);
+            Assert.AreEqual(tile.Y - 2, mapped.Y, Tolerance);
+        }
+    }
 
     /// <summary>A tile's centre reads its texel's centre exactly, so linear filtering gives the tile its own glow there.</summary>
     [TestMethod]

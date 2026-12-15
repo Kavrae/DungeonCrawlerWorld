@@ -10,7 +10,7 @@ namespace Builders.Sprites;
 /// built again from every held record over the held sheets (a disabled one as a redirect to its replacement) and swapped in through
 /// SpriteSheetService.ReplaceSprites. A record breaking a rule is left out, as the game leaves it out, and draws its glyph.
 /// </remarks>
-public sealed class HeldSprites(ContentEditingTable<SpriteManifestEntry> table, HeldSheets sheets, SpriteSheetService spriteSheetService)
+public sealed class HeldSprites(ContentEditingTable<SpriteManifestEntry> table, HeldSheets sheets, SpriteSheetService spriteSheetService, SpriteReachBox reachBox)
 {
     private int _builtForVersion = -1;
     private int _builtForSheetsVersion = -1;
@@ -24,11 +24,11 @@ public sealed class HeldSprites(ContentEditingTable<SpriteManifestEntry> table, 
 
         _builtForVersion = table.ProblemsVersion;
         _builtForSheetsVersion = sheets.Table.ProblemsVersion;
-        spriteSheetService.ReplaceSprites(new SpriteManifestResolver(ManifestOf(table, sheets.Current)));
+        spriteSheetService.ReplaceSprites(new SpriteManifestResolver(ManifestOf(table, sheets.Current, reachBox)));
     }
 
-    /// <summary>The manifest the table's held records make over sheets: each enabled record as it last decoded, and each disabled one with a replacement as a redirect to it.</summary>
-    public static SpriteManifest ManifestOf(ContentEditingTable<SpriteManifestEntry> table, SpriteSheets sheets)
+    /// <summary>The manifest the table's held records make over sheets, held to reachBox: each enabled record as it last decoded, and each disabled one with a replacement as a redirect to it.</summary>
+    public static SpriteManifest ManifestOf(ContentEditingTable<SpriteManifestEntry> table, SpriteSheets sheets, SpriteReachBox reachBox)
     {
         var entries = new List<SpriteManifestEntry>();
         var redirects = new Dictionary<Guid, Guid>();
@@ -44,6 +44,6 @@ public sealed class HeldSprites(ContentEditingTable<SpriteManifestEntry> table, 
             }
         }
 
-        return SpriteManifest.FromEntries(entries, redirects, sheets);
+        return SpriteManifest.FromEntries(entries, redirects, sheets, reachBox);
     }
 }

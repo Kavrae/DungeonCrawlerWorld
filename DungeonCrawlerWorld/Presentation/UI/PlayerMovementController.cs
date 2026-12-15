@@ -1,10 +1,11 @@
 using Engine.Math;
 using Game.Modules.Actions;
 using Microsoft.Xna.Framework.Input;
+using UIEngine.TileMaps;
 
 namespace Presentation.UI;
 
-/// <summary>Turns the player's WASD input into moves for PlayerCommands.</summary>
+/// <summary>Turns the player's WASD input into moves for PlayerCommands: each key a direction on the screen, made a map step by the camera's projection as it is now.</summary>
 /// <remarks>
 /// A freshly pressed movement key buffers a move in the direction of every movement key held this frame, so a tap
 /// is kept after the key is released. Every frame, the held direction is also handed to the buffer's flush, which
@@ -14,14 +15,14 @@ namespace Presentation.UI;
 /// confirm in ActionTargetingController.TryClaimDodgeDirectionalKey). A claimed key is neither a press nor held
 /// for this frame, so any future handler can intercept a movement key without this class knowing why.
 /// </remarks>
-public sealed class PlayerMovementController(PlayerCommands playerCommands)
+public sealed class PlayerMovementController(PlayerCommands playerCommands, TileMapCamera camera)
 {
-    private static readonly (Keys Key, Vector3Int Direction)[] MovementKeys =
+    private static readonly (Keys Key, ScreenDirection Direction)[] MovementKeys =
     [
-        (Keys.W, new Vector3Int(0, -1, 0)),
-        (Keys.S, new Vector3Int(0, 1, 0)),
-        (Keys.A, new Vector3Int(-1, 0, 0)),
-        (Keys.D, new Vector3Int(1, 0, 0)),
+        (Keys.W, ScreenDirection.Up),
+        (Keys.S, ScreenDirection.Down),
+        (Keys.A, ScreenDirection.Left),
+        (Keys.D, ScreenDirection.Right),
     ];
 
     public void HandleInput(KeyboardState keyboardState, KeyboardState previousKeyboardState, IReadOnlySet<Keys> claimedKeys)
@@ -35,7 +36,7 @@ public sealed class PlayerMovementController(PlayerCommands playerCommands)
                 continue;
             }
 
-            heldDirection += direction;
+            heldDirection += camera.Projection.StepOf(direction);
             isFreshPress |= previousKeyboardState.IsKeyUp(key);
         }
 

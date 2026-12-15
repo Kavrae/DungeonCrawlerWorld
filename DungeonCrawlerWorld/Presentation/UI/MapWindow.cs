@@ -1,3 +1,4 @@
+using UIEngine.TileMaps;
 using Engine.Events;
 using Engine.Math;
 using Engine.Tiles;
@@ -19,7 +20,7 @@ namespace Presentation.UI;
 /// <remarks>
 /// Hosts the map: MapRenderer draws the world, this window draws the targeting and selection
 /// highlights and floating text over it, and routes its own input hooks (hotkeys, clicks, right-drag)
-/// to whichever collaborator actually owns that concern -- MapCamera (pan/zoom), ActionTargetingController
+/// to whichever collaborator actually owns that concern -- TileMapCamera (pan), ActionTargetingController
 /// (arm/target/confirm), PlayerMovementController (WASD movement). MapWindow itself should stay thin glue
 /// over those, not accumulate gameplay logic of its own.
 ///
@@ -31,7 +32,7 @@ public sealed class MapWindow : Window, IContentDropTarget
 {
     private readonly IMapViewQuery _mapView;
     private readonly MapViewState _mapViewState;
-    private readonly MapCamera _camera;
+    private readonly TileMapCamera _camera;
     private readonly ActionTargetingController _actionTargeting;
     private readonly PlayerMovementController _playerMovement;
     private readonly ContextMenuController _contextMenuController;
@@ -94,7 +95,7 @@ public sealed class MapWindow : Window, IContentDropTarget
         IMapViewQuery mapView,
         MapViewState mapViewState,
         EventBus eventBus,
-        MapCamera camera,
+        TileMapCamera camera,
         MapRenderer renderer,
         MapGameOverlay overlay,
         ActionTargetingController actionTargeting,
@@ -176,7 +177,7 @@ public sealed class MapWindow : Window, IContentDropTarget
 
             if (_cameraFollowsPlayer)
             {
-                _camera.CenterCameraOn(playerPosition);
+                _camera.CenterOn(new Point(playerPosition.X, playerPosition.Y));
             }
         }
 
@@ -213,7 +214,7 @@ public sealed class MapWindow : Window, IContentDropTarget
     private void SnapCameraToPlayer(Vector3Int position)
     {
         SetCurrentMapLayer(position.Z);
-        _camera.CenterCameraOn(position);
+        _camera.CenterOn(new Point(position.X, position.Y));
     }
 
     /// <summary>The single place [0, _tileDepth - 1] clamping happens for MapViewState.CurrentMapLayer -- shared by ChangeLayer, SnapToPlayer, and Initialize's own re-clamp against whatever depth this particular Map turns out to have.</summary>
@@ -246,24 +247,11 @@ public sealed class MapWindow : Window, IContentDropTarget
         SetCurrentMapLayer(_mapViewState.CurrentMapLayer + delta);
     }
 
-    /// <summary>Sets the camera to a specific zoom level directly, as opposed to CycleZoom's relative +/-1 step.</summary>
-    /// <remarks>No production caller yet (only MapWindowTests exercises this today) -- a candidate hook for a future zoom UI control (see the Minimap TODO item).</remarks>
-    /// <param name="newZoomLevel">The zoom level to switch to.</param>
-    public void UpdateZoomLevel(ZoomLevel newZoomLevel)
-    {
-        _camera.UpdateZoomLevel(newZoomLevel, ContentSize);
-    }
-
-    private void CycleZoom(int direction)
-    {
-        _camera.CycleZoom(direction, ContentSize);
-    }
-
     /// <summary>Scrolls the camera by scrollChange tiles, clamped against the map edge.</summary>
     /// <param name="scrollChange">The requested scroll delta, in tiles.</param>
     public void UpdateScrollPosition(Point scrollChange)
     {
-        _camera.UpdateScrollPosition(scrollChange);
+        _camera.ScrollBy(scrollChange);
     }
 
     /// <summary>Sets MapViewState.SelectedMapNodePosition to whatever map tile mousePosition resolves to, if any.</summary>
@@ -370,7 +358,7 @@ public sealed class MapWindow : Window, IContentDropTarget
     /// <remarks>Asked every frame a drag is held over the map, so an unchanged tile with unchanged occupants hands back the hit it made last time.</remarks>
     internal bool TryGetPointerHit(Point screenPosition, out MapPointerHit hit)
     {
-        if (!_camera.TryGetHoveredMapPosition(screenPosition, ContentAbsolutePosition, out var mapPosition))
+        if (!_camera.TryGetHoveredTile(screenPosition, ContentAbsolutePosition, out var mapPosition))
         {
             hit = null!;
             return false;
@@ -571,15 +559,6 @@ public sealed class MapWindow : Window, IContentDropTarget
             {
                 SnapCameraToPlayer(playerPosition);
             }
-        }
-
-        if (WasKeyPressed(keyboardState, previousKeyboardState, Keys.OemPlus) || WasKeyPressed(keyboardState, previousKeyboardState, Keys.Add))
-        {
-            CycleZoom(-1);
-        }
-        if (WasKeyPressed(keyboardState, previousKeyboardState, Keys.OemMinus) || WasKeyPressed(keyboardState, previousKeyboardState, Keys.Subtract))
-        {
-            CycleZoom(1);
         }
 
         if (WasKeyPressed(keyboardState, previousKeyboardState, Keys.PageUp))

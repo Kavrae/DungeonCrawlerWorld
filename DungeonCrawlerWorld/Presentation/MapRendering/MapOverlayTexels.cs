@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using UIEngine.Rendering;
+using UIEngine.TileMaps;
 
 namespace Presentation.MapRendering;
 
@@ -31,9 +32,12 @@ public sealed class MapOverlayTexels
     /// <summary>Whether anything was added since Begin.</summary>
     public bool IsEmpty => !_hasAnyTexel;
 
-    /// <summary>Starts a frame over the grid whose top-left tile is scroll, with nothing on any tile.</summary>
-    public void Begin(Point scroll, int columns, int rows)
+    /// <summary>Starts a frame over the rectangle around grid, with nothing on any tile.</summary>
+    public void Begin(TileRegion grid)
     {
+        var scroll = new Point(grid.MinX, grid.MinY);
+        var columns = grid.MaxXExclusive - grid.MinX;
+        var rows = grid.RowCount;
         var texelCount = columns * SpriteEffectTileOverlay.TexelsPerTile * rows;
         if (_texels.Length < texelCount)
         {

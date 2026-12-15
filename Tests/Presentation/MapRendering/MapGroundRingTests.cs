@@ -1,3 +1,4 @@
+using Tests.UIEngine.TileMaps;
 using Microsoft.Xna.Framework;
 using Presentation.MapRendering;
 
@@ -9,7 +10,7 @@ public sealed class MapGroundRingTests
     [TestMethod]
     public void Ellipse_UnderOneTile_IsCentredAcrossIt_AndSitsInItsLowerHalf()
     {
-        var (topLeft, size) = MapGroundRing.Ellipse(new Vector2(100, 200), new Vector2(40, 40));
+        var (topLeft, size) = MapGroundRing.Ellipse(TestFootprints.At(new Vector2(100, 200), new Point(1, 1), 40));
 
         Assert.AreEqual(36f, size.X, 0.001f);
         Assert.AreEqual(18f, size.Y, 0.001f);
@@ -21,7 +22,7 @@ public sealed class MapGroundRingTests
     [TestMethod]
     public void Ellipse_UnderALargeFootprint_ScalesWithIt()
     {
-        var (topLeft, size) = MapGroundRing.Ellipse(new Vector2(0, 0), new Vector2(120, 120));
+        var (topLeft, size) = MapGroundRing.Ellipse(TestFootprints.At(new Vector2(0, 0), new Point(3, 3), 40));
 
         Assert.AreEqual(108f, size.X, 0.001f);
         Assert.AreEqual(54f, size.Y, 0.001f);

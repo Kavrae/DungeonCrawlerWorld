@@ -1,5 +1,6 @@
 using SpriteFormat;
 using Workshop.Sprites;
+using UIEngine.TileMaps;
 
 namespace Workshop.Tests.Browsing;
 
@@ -12,7 +13,7 @@ public sealed class SpritesTabTests
         TestSpriteSheets.Cell(sheet, column, 0, columnSpan, Tint: tint);
 
     private static SpriteEntryView View(SpriteManifestEntry entry, Func<string, bool>? sheetExists = null) =>
-        SpriteEntryView.Of(entry, Sheets, sheetExists ?? (_ => true));
+        SpriteEntryView.Of(entry, Sheets, sheetExists ?? (_ => true), ThreeQuarterProjection.ViewReachBox);
 
     private static List<SpriteManifestCell?> CardinalSet(SpriteManifestCell? fallback) =>
         [.. Enumerable.Range(0, SpriteLinks.CellsPerSet(SpriteLinking.Cardinal)).Select(mask => mask == SpriteLinks.FallbackMask(SpriteLinking.Cardinal) ? fallback : null)];
@@ -153,7 +154,7 @@ public sealed class SpritesTabTests
         var entries = SpriteManifest.ReadEntries(Path.Combine(content, "Definitions", "Master", SpriteManifest.FileName));
         var sheets = SpriteSheets.Load(Path.Combine(content, "Definitions", "Master", SpriteSheets.FileName));
 
-        var views = entries.Select(entry => SpriteEntryView.Of(entry, sheets, sheetPath => File.Exists(Path.Combine(content, "Spritesheets", sheetPath)))).ToList();
+        var views = entries.Select(entry => SpriteEntryView.Of(entry, sheets, sheetPath => File.Exists(Path.Combine(content, "Spritesheets", sheetPath)), ThreeQuarterProjection.ViewReachBox)).ToList();
 
         Assert.AreEqual(entries.Count, views.Count);
         Assert.IsTrue(views.All(view => SpriteEntrySummary.Of(view).Length > 0));

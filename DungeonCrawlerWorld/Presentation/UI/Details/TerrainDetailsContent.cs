@@ -84,8 +84,7 @@ public sealed class TerrainDetailsContent(
 
     private void BuildSample(Window host, TerrainDefinition definition, float width)
     {
-        var rows = TerrainSampleElement.SampleTiles + TerrainSampleElement.RaisedRowsOf(definition, spriteSheetService);
-        var size = new Vector2(TerrainSampleElement.SampleTiles * SampleTilePixels, rows * SampleTilePixels);
+        var size = TerrainSampleElement.SizeAt(definition, spriteSheetService, SampleTilePixels);
         var row = services.ElementPoolService.CreateElement<Window>(host, new ElementOptions
         {
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },

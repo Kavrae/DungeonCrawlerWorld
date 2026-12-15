@@ -91,7 +91,7 @@ public sealed class ActionTargetingControllerDodgeTests
             TestActionStateViews.Targeting(componentManager, world, actionCatalog, itemCatalog),
             playerCommands, simulationClock: new SimulationClock(), dropPlacement: new TestPlayerItemDrops(), menuCommands: new MenuCommandCatalog());
 
-        return (actionTargeting, mapViewState, componentManager, new PlayerMovementController(playerCommands), clock, eventBus);
+        return (actionTargeting, mapViewState, componentManager, new PlayerMovementController(playerCommands, camera), clock, eventBus);
     }
 
     /// <summary>What ActionActivationSystem does with a Dodge request that succeeds: consumes it and publishes the activation.</summary>

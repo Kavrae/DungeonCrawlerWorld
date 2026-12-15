@@ -1,3 +1,4 @@
+using UIEngine.TileMaps;
 using Builders.Palettes;
 using Engine.Math;
 using FontStashSharp;
@@ -12,7 +13,7 @@ namespace Builders.MapAreas;
 
 /// <summary>A preview build drawn by the game's own MapRenderer, one layer at a time: one area with a grid and its transparent cells hatched, or a neighborhood with every stamped area outlined and named; markers as labelled badges and the hovered cell outlined.</summary>
 /// <remarks>
-/// The wheel zooms (MapCamera's levels) and a right-drag pans, as on the game's map. The overlays are drawn after the
+/// The wheel and the Zoom buttons step the scale (TileMapCamera.StepTileScale) and a right-drag pans, as on the game's map. The overlays are drawn after the
 /// renderer, in the element's own content coordinates (its viewport). An area's cell is transparent on a layer when its
 /// symbol is a space, or when the area has no rows for that layer at all. While LoadingText is set, a spinner is drawn
 /// over whatever is shown.
@@ -20,6 +21,9 @@ namespace Builders.MapAreas;
 public sealed class AreaMapView(ElementServices services, SpriteSheetService spriteSheetService)
     : Element(services)
 {
+    private const int MinimumTileScale = 4;
+    private const int MaximumTileScale = GameMapView.TileScale;
+    private const int NeighborhoodTileScale = 9;
     private const int MarkerLabelFontSize = 11;
     private const int AreaLabelFontSize = 14;
     private const int HatchSpacingPixels = 6;
@@ -47,7 +51,7 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
     private readonly SpriteFontBase _areaLabelFont = services.FontService.GetFont(AreaLabelFontSize);
 
     private IMapPreviewScene? _scene;
-    private MapCamera? _camera;
+    private TileMapCamera? _camera;
     private MapRenderer? _renderer;
 
     /// <summary>The sprite manifest version the renderer was made under: a renderer keeps what the manifest resolved, so one made under another is made again (SpriteSheetService.ReplaceSprites).</summary>
@@ -65,7 +69,8 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
 
     public IMapPreviewScene? Scene => _scene;
 
-    public ZoomLevel? Zoom => _camera?.CurrentZoomLevel;
+    /// <summary>Pixels a tile the view draws at, or null while it shows nothing.</summary>
+    public int? TileScale => _camera?.TileScale;
 
     /// <summary>While set, a spinner and this text are drawn over the view: a build is running.</summary>
     public string? LoadingText { get; set; }
@@ -78,22 +83,22 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
 
     protected override bool RequiresContentViewport => true;
 
-    /// <summary>Shows an area at the closest zoom that fits it whole, or a neighborhood at the farthest zoom centred on focus.</summary>
+    /// <summary>Shows an area at the largest scale up to the game's that fits it whole, or a neighborhood at NeighborhoodTileScale centred on focus.</summary>
     public void Show(IMapPreviewScene scene, Vector3Int? focus = null)
     {
         _renderer?.Dispose();
         _scene = scene;
         var views = scene.Session.Views;
-        _camera = new MapCamera(views.MapView);
+        _camera = GameMapView.CameraOver(views.MapView);
         _camera.Initialize(ContentSize);
         _renderer = new MapRenderer(views.MapView, views.AuraView, _camera, Render, FontService, spriteSheetService);
         _rendererSpritesVersion = spriteSheetService.SpritesVersion;
 
         if (scene.Area is { } instance)
         {
-            foreach (var zoom in Enum.GetValues<ZoomLevel>())
+            for (var tileScale = MaximumTileScale; tileScale >= MinimumTileScale; tileScale--)
             {
-                _camera.UpdateZoomLevel(zoom, ContentSize);
+                _camera.SetTileScale(tileScale);
                 if (_camera.TileColumns >= instance.Definition.Width && _camera.TileRows >= instance.Definition.Height)
                 {
                     break;
@@ -102,12 +107,12 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
         }
         else
         {
-            _camera.UpdateZoomLevel(ZoomLevel.Borough, ContentSize);
+            _camera.SetTileScale(NeighborhoodTileScale);
         }
 
         if (focus is { } focusPosition)
         {
-            _camera.CenterCameraOn(focusPosition);
+            _camera.CenterOn(new Point(focusPosition.X, focusPosition.Y));
         }
 
         SetHoveredPosition(null);
@@ -134,13 +139,13 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
         Clear();
     }
 
-    /// <summary>Zooms in (negative direction) or out (positive), as the game's map does.</summary>
-    public void CycleZoom(int direction) => _camera?.CycleZoom(direction, ContentSize);
+    /// <summary>Zooms in (negative direction) or out (positive) one step, between MinimumTileScale and MaximumTileScale.</summary>
+    public void StepZoom(int direction) => _camera?.StepTileScale(direction, MinimumTileScale, MaximumTileScale);
 
     /// <summary>Follows the pointer at screen position: the tile under it, or none.</summary>
     public void Hover(Point position)
     {
-        if (_camera is not { } camera || _scene is not { } scene || !camera.TryGetHoveredMapPosition(position, ContentAbsolutePosition, out var mapPosition))
+        if (_camera is not { } camera || _scene is not { } scene || !camera.TryGetHoveredTile(position, ContentAbsolutePosition, out var mapPosition))
         {
             SetHoveredPosition(null);
             return;
@@ -192,7 +197,7 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
 
     protected override bool OnMouseWheelAction(int notches)
     {
-        CycleZoom(notches > 0 ? -1 : 1);
+        StepZoom(notches > 0 ? -1 : 1);
         return true;
     }
 
@@ -200,15 +205,21 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
 
     protected override void OnRightDragAction(Vector2 totalPixelDeltaSinceStart)
     {
-        if (totalPixelDeltaSinceStart != Vector2.Zero)
+        if (totalPixelDeltaSinceStart != Vector2.Zero && _camera is { } camera)
         {
-            _camera?.ApplyDrag(totalPixelDeltaSinceStart);
+            camera.ScrollBy(camera.ApplyDrag(totalPixelDeltaSinceStart));
         }
     }
 
-    protected override void OnRightDragEndAction() => _camera?.EndDrag();
+    protected override void OnRightDragEndAction()
+    {
+        if (_camera is { } camera)
+        {
+            camera.ScrollBy(camera.EndDrag());
+        }
+    }
 
-    private void DrawScene(SpriteEffectBatch spriteBatch, MapRenderer renderer, MapCamera camera, IMapPreviewScene scene)
+    private void DrawScene(SpriteEffectBatch spriteBatch, MapRenderer renderer, TileMapCamera camera, IMapPreviewScene scene)
     {
         renderer.Draw((int)Layer, NoWatchedEntities, NoGroundMarks);
 
@@ -272,7 +283,7 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
         HoveredPositionChanged?.Invoke(position);
     }
 
-    private void DrawAreaCells(SpriteEffectBatch spriteBatch, MapCamera camera, AreaInstance instance)
+    private void DrawAreaCells(SpriteEffectBatch spriteBatch, TileMapCamera camera, AreaInstance instance)
     {
         var area = instance.Definition;
         var rows = area.Layers.RowsOf(Layer);
@@ -299,14 +310,12 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
     }
 
     /// <summary>Each stamped instance's box, its name inside its top-left corner; the hovered one brighter.</summary>
-    private void DrawInstanceOutlines(SpriteEffectBatch spriteBatch, MapCamera camera, AreaStampResult stamp)
+    private void DrawInstanceOutlines(SpriteEffectBatch spriteBatch, TileMapCamera camera, AreaStampResult stamp)
     {
         var hoveredInstance = _hoveredPosition is { } hovered ? InstanceAt(hovered) : null;
-        var tileSize = camera.CurrentTileSize;
         foreach (var instance in stamp.Instances)
         {
-            var topLeft = camera.TileToScreen(new Vector2(instance.OriginX, instance.OriginY));
-            var box = new Rectangle((int)topLeft.X, (int)topLeft.Y, instance.Definition.Width * tileSize.X, instance.Definition.Height * tileSize.Y);
+            var box = camera.FootprintOnScreen(new Point(instance.OriginX, instance.OriginY), new Point(instance.Definition.Width, instance.Definition.Height)).Bounds;
             if (!box.Intersects(new Rectangle(0, 0, (int)ContentSize.X, (int)ContentSize.Y)))
             {
                 continue;

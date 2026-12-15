@@ -9,9 +9,9 @@ namespace Builders.Sprites;
 public static class SpriteRecordProblems
 {
     /// <summary>Why entry can't be published over sheets: a rule the game would leave it out for (SpriteManifestValidation), a cell on no held sheet among them, or no cells yet; none when it can.</summary>
-    public static IReadOnlyList<string> ChecksOf(SpriteManifestEntry entry, SpriteSheets sheets)
+    public static IReadOnlyList<string> ChecksOf(SpriteManifestEntry entry, SpriteSheets sheets, SpriteReachBox reachBox)
     {
-        if (SpriteManifestValidation.FindProblem(entry, sheets) is { } refusal)
+        if (SpriteManifestValidation.FindProblem(entry, sheets, reachBox) is { } refusal)
         {
             return [refusal];
         }
@@ -28,10 +28,11 @@ public static class SpriteRecordProblems
     /// SpritesheetFiles.ProblemOf, OutsideProblemOf).
     /// </summary>
     /// <param name="sheets">The sheets as they are held.</param>
+    /// <param name="reachBox">The box the game holds sprites to.</param>
     /// <param name="sheetProblemOf">Why a sheet path's file can't be drawn, or null when it can.</param>
     /// <param name="sheetSizeOf">A sheet path's image size in pixels, or null when it isn't known.</param>
     /// <param name="isDisabled">Whether a sprite's Guid is disabled: the game never loads a disabled sprite, so its name is no other's repeat, and none repeats its.</param>
-    public static Func<SpriteManifestEntry, IReadOnlyList<ContentFieldProblem>> Of(IReadOnlyList<SpriteManifestEntry> entries, SpriteSheets sheets, Func<string, string?> sheetProblemOf, Func<string, (int Width, int Height)?> sheetSizeOf, Func<Guid, bool>? isDisabled = null)
+    public static Func<SpriteManifestEntry, IReadOnlyList<ContentFieldProblem>> Of(IReadOnlyList<SpriteManifestEntry> entries, SpriteSheets sheets, SpriteReachBox reachBox, Func<string, string?> sheetProblemOf, Func<string, (int Width, int Height)?> sheetSizeOf, Func<Guid, bool>? isDisabled = null)
     {
         var countsByName = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var entry in entries)
@@ -42,10 +43,10 @@ public static class SpriteRecordProblems
             }
         }
 
-        return entry => ProblemsOf(entry, isDisabled?.Invoke(entry.Id) != true && countsByName.GetValueOrDefault(entry.Name) > 1, sheets, sheetProblemOf, sheetSizeOf);
+        return entry => ProblemsOf(entry, isDisabled?.Invoke(entry.Id) != true && countsByName.GetValueOrDefault(entry.Name) > 1, sheets, reachBox, sheetProblemOf, sheetSizeOf);
     }
 
-    private static List<ContentFieldProblem> ProblemsOf(SpriteManifestEntry entry, bool repeatsName, SpriteSheets sheets, Func<string, string?> sheetProblemOf, Func<string, (int Width, int Height)?> sheetSizeOf)
+    private static List<ContentFieldProblem> ProblemsOf(SpriteManifestEntry entry, bool repeatsName, SpriteSheets sheets, SpriteReachBox reachBox, Func<string, string?> sheetProblemOf, Func<string, (int Width, int Height)?> sheetSizeOf)
     {
         var problems = new List<ContentFieldProblem>();
         if (repeatsName)
@@ -54,7 +55,7 @@ public static class SpriteRecordProblems
             problems.Add(new ContentFieldProblem(namePath, "Name", $"Another sprite is also named '{entry.Name}'; each name is one sprite, so give one of them another."));
         }
 
-        var view = SpriteEntryView.Of(entry, sheets, path => sheetProblemOf(path) is null);
+        var view = SpriteEntryView.Of(entry, sheets, path => sheetProblemOf(path) is null, reachBox);
         foreach (var part in view.Parts)
         {
             var isTop = part.Label == "Top";

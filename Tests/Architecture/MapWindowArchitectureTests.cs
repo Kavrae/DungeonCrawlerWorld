@@ -1,3 +1,4 @@
+using UIEngine.TileMaps;
 using System.Reflection;
 using Game.Modules.Core.Components;
 using Game.Modules.Movement.Components;
@@ -41,13 +42,13 @@ public sealed class MapWindowArchitectureTests
 
     [TestMethod]
     public void MapCamera_ReferencesNoGameComponentType() =>
-        AssertNoComponentReferences(typeof(MapCamera));
+        AssertNoComponentReferences(typeof(TileMapCamera));
 
     /// <summary>The renderer and camera read the world only through views, so a map editor can hand them an authored layout: never the World, the store or the event bus.</summary>
     [TestMethod]
     public void MapRendererAndCamera_ReferenceNoWorldStoreOrEventBus()
     {
-        var violations = new[] { typeof(MapRenderer), typeof(MapCamera) }.SelectMany(static type => FindReferences(type, IsWorldStoreOrEventBus)).ToList();
+        var violations = new[] { typeof(MapRenderer), typeof(TileMapCamera) }.SelectMany(static type => FindReferences(type, IsWorldStoreOrEventBus)).ToList();
         Assert.IsEmpty(violations, $"The map renderer and camera must read the world through Game.Views:{Environment.NewLine}{string.Join(Environment.NewLine, violations)}");
     }
 

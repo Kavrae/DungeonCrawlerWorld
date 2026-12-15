@@ -5,6 +5,7 @@ using UIEngine.Fonts;
 using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.UI;
+using UIEngine.TileMaps;
 
 namespace Workshop.Tests.Shell;
 
@@ -32,7 +33,7 @@ public sealed class ControlGalleryTabTests
         {
             var render = new UiRenderService();
             var pool = new ElementPoolService();
-            var sprites = new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, "Definitions", "Master", SpriteFormat.SpriteManifest.FileName)));
+            var sprites = new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, "Definitions", "Master", SpriteFormat.SpriteManifest.FileName), ThreeQuarterProjection.ViewReachBox));
             var uiEngine = new UiEngineContext(SharedFonts, TestTextColors.Empty, null!, null!, render, sprites, pool);
             Layers = new UiLayerStack();
             var dropdowns = new DropdownController(pool, render) { ScreenBoundsOverrideForTests = new Rectangle(0, 0, (int)ScreenSize.X, (int)ScreenSize.Y) };

@@ -54,7 +54,7 @@ public static class ShellBootstrapper
         var shellServices = new ShellServices(
             new UiLayerStack(),
             new MapViewState { ReservedEntityIds = worldSession.ReservedEntityIds },
-            new MapCamera(views.MapView),
+            GameMapView.CameraOver(views.MapView),
             new ContextMenuController(new DropdownController(uiEngine.ElementPoolService, uiEngine.RenderService)),
             new TooltipController(),
             pointerState,
@@ -83,7 +83,7 @@ public static class ShellBootstrapper
             gameSession.SimulationClock,
             itemDropPlacement,
             menuCommands);
-        var playerMovementController = new PlayerMovementController(commands.PlayerCommands);
+        var playerMovementController = new PlayerMovementController(commands.PlayerCommands, shellServices.Camera);
         var playerItemDrops = new PlayerItemDrops(itemDropPlacement, actionTargetingController);
         var dropCursorText = new DropCursorText(shellServices.CursorTextContent, actionTargetingController);
         _ = new ArmedDropHover(views.MapView, mapViewState, playerItemDrops, dropCursorText, actionTargetingController);

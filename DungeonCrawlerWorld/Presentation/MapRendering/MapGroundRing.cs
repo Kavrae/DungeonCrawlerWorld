@@ -1,10 +1,11 @@
+using UIEngine.TileMaps;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using UIEngine.Rendering;
 
 namespace Presentation.MapRendering;
 
-/// <summary>Draws a ground mark as a flat ellipse in the lower part of its footprint: one white ring texture, built on first draw, stretched and tinted by the mark.</summary>
+/// <summary>Draws a ground mark as a flat ellipse in the lower part of its footprint: one white ring texture, built on first use, stretched and tinted by the mark.</summary>
 /// <remarks>The ring is opaque at its rim and fades inward to a faint fill, so the ground under it stays legible. The texture is sampled point-clamped like every other draw, so its rim fades over a few texels rather than one.</remarks>
 public sealed class MapGroundRing : IDisposable
 {
@@ -32,10 +33,12 @@ public sealed class MapGroundRing : IDisposable
 
     private Texture2D? _texture;
 
-    public void Draw(SpriteEffectBatch batch, Color color, Vector2 footprintTopLeft, Vector2 footprintSize)
+    public Texture2D TextureFor(GraphicsDevice graphicsDevice) => _texture ??= CreateTexture(graphicsDevice);
+
+    public static void Draw<TTarget>(TTarget batch, Texture2D texture, Color color, TileFootprintScreen footprint)
+        where TTarget : ISpriteDrawTarget
     {
-        var texture = _texture ??= CreateTexture(batch.GraphicsDevice);
-        var (topLeft, size) = Ellipse(footprintTopLeft, footprintSize);
+        var (topLeft, size) = Ellipse(footprint);
         batch.Draw(texture, topLeft, null, color, 0f, Vector2.Zero, size / TextureSize, SpriteEffects.None);
     }
 
@@ -46,8 +49,10 @@ public sealed class MapGroundRing : IDisposable
     }
 
     /// <summary>Where the ellipse under a footprint lands: centred across it, as wide as WidthFraction of it, its bottom as far above the footprint's bottom as its sides are inside the footprint's.</summary>
-    public static (Vector2 TopLeft, Vector2 Size) Ellipse(Vector2 footprintTopLeft, Vector2 footprintSize)
+    public static (Vector2 TopLeft, Vector2 Size) Ellipse(TileFootprintScreen footprint)
     {
+        var footprintTopLeft = footprint.TopLeft;
+        var footprintSize = footprint.Size;
         var width = footprintSize.X * WidthFraction;
         var size = new Vector2(width, MathF.Min(width * HeightToWidth, footprintSize.Y));
         var margin = (footprintSize.X - width) / 2f;

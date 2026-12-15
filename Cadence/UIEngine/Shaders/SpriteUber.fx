@@ -13,9 +13,10 @@
 // texture coordinate's change per screen pixel, so the outline is a screen pixel wide at whatever size the glyph is drawn.
 // The neighbour loops are unrolled: eight independent reads, the centre left out at compile time.
 //
-// The glow texture holds one texel per tile, premultiplied (SpriteEffectGlow). GlowTransform maps a draw position to texel
-// coordinates (xy scale, zw offset) so a tile's centre lands on its texel's centre, and the texture is read with linear
-// filtering, so light shades smoothly across tiles. The mapping is affine, so the vertex shader applies it to the read point
+// The glow texture holds one texel per tile, premultiplied (SpriteEffectGlow). GlowTransformX and GlowTransformY are the rows
+// of an affine map from a draw position to texel coordinates (each dotted with (x, y, 1)), so any projection's grid reads it
+// and a tile's centre lands on its texel's centre; the texture is read with linear filtering, so light shades smoothly across
+// tiles. The mapping is affine, so the vertex shader applies it to the read point
 // (the pixel itself, or its column on the ground row) and the pixel shader receives texel coordinates; GlowTexelSize is one
 // texel in texture coordinates. Where the tile under the read point has no glow, nothing is lit, so the light never spreads
 // past the last tile it reaches.
@@ -33,8 +34,9 @@
 // shader discards on the nearest (a temporary: MojoShader refuses a discard straight from an input register).
 //
 // The tile overlay (TileOverlayMode, SpriteEffectTileOverlay) is drawn as one quad over a grid of tiles, and each pixel shows
-// its tile's layers instead of a texel: TileOverlayTransform maps draw space to tile coordinates (tile (0,0) spans [0, 1)),
-// and the tile's TileOverlayTexelsPerTile texels, read point-sampled, are its wash, its fills (from the tile's bottom up to
+// its tile's layers instead of a texel: TileOverlayTransformX and TileOverlayTransformY map draw space to tile coordinates as
+// the glow's rows do (the texture's first tile spans [0, 1)), TileOverlayTilePixels is a tile's size on screen along each
+// axis, and the tile's TileOverlayTexelsPerTile texels, read point-sampled, are its wash, its fills (from the tile's bottom up to
 // their fraction, the top edge anti-aliased over a pixel), its ring (an inward fade, as FadeInwardMode's) and the fractions
 // -- premultiplied, laid over each other in that order.
 //
@@ -44,9 +46,12 @@
 
 float4x4 MatrixTransform;
 float VertexVersion = 7;
-float4 GlowTransform;
+float3 GlowTransformX;
+float3 GlowTransformY;
 float2 GlowTexelSize;
-float4 TileOverlayTransform;
+float3 TileOverlayTransformX;
+float3 TileOverlayTransformY;
+float2 TileOverlayTilePixels;
 float2 TileOverlayTexelSize;
 
 static const float DesaturateMode = 1;
@@ -125,9 +130,9 @@ ShadedVertex TransformSprite(SpriteVertex input)
     output.Style = round(input.StyleFlags * StyleFlagScale);
 
     float2 glowReadPoint = float2(input.Position.x, Is(output.Style.y, GlowAlongGroundRow) ? input.GroundRowY : input.Position.y);
-    output.GlowTexel = glowReadPoint * GlowTransform.xy + GlowTransform.zw;
+    output.GlowTexel = float2(dot(GlowTransformX, float3(glowReadPoint, 1)), dot(GlowTransformY, float3(glowReadPoint, 1)));
     output.ClipDistances = float4(input.Position.xy - input.ClipRectangle.xy, input.ClipRectangle.zw - input.Position.xy);
-    output.OverlayTile = input.Position.xy * TileOverlayTransform.xy + TileOverlayTransform.zw;
+    output.OverlayTile = float2(dot(TileOverlayTransformX, float3(input.Position.xy, 1)), dot(TileOverlayTransformY, float3(input.Position.xy, 1)));
     return output;
 }
 
@@ -199,7 +204,7 @@ float4 TileOverlayAt(float2 overlayTile)
 {
     float2 tile = floor(overlayTile);
     float2 withinTile = overlayTile - tile;
-    float2 tilePixels = 1 / TileOverlayTransform.xy;
+    float2 tilePixels = TileOverlayTilePixels;
     float4 fractions = TileOverlayTexelAt(tile, TileOverlayFractionsTexel);
     float pixelsAboveBottom = (1 - withinTile.y) * tilePixels.y;
 

@@ -1,3 +1,4 @@
+using UIEngine.TileMaps;
 using FontStashSharp;
 using Game.Modules.StatusEffects;
 using Game.World;
@@ -18,12 +19,11 @@ namespace Presentation.UI.FloatingText;
 /// size and shrinks back over CritPopFrames. A status effect's icon is its "StatusEffect-&lt;Type&gt;" sprite when the
 /// manifest has one, otherwise its glyph (HeldEffectIcons) in the effect's color. Amount strings are cached up to
 /// MaxCachedAmount so drawing a text allocates nothing. Texts are published for the whole Local tier, far wider than the
-/// viewport, so a text more than ViewportMarginTiles outside the visible tiles is skipped before any measuring. Borough zoom draws nothing: its tiles are too small for the text
-/// to belong to anything.
+/// viewport, so a text more than ViewportMarginTiles outside the visible tiles is skipped before any measuring. The font is sized in proportion to the camera's scale against the game's.
 /// </remarks>
 public sealed class FloatingTextRenderer(
     FloatingTextController controller,
-    MapCamera camera,
+    TileMapCamera camera,
     FontService fontService,
     SpriteSheetService spriteSheetService)
 {
@@ -35,7 +35,7 @@ public sealed class FloatingTextRenderer(
     private const int ViewportMarginTiles = 2;
 
     private readonly FloatingTextController _controller = controller;
-    private readonly MapCamera _camera = camera;
+    private readonly TileMapCamera _camera = camera;
     private readonly FontService _fontService = fontService;
     private readonly SpriteSheetService _spriteSheetService = spriteSheetService;
 
@@ -45,18 +45,7 @@ public sealed class FloatingTextRenderer(
 
     public void Draw(SpriteEffectBatch spriteBatch, int currentMapLayer)
     {
-        var baseFontSize = _camera.CurrentZoomLevel switch
-        {
-            ZoomLevel.Team => GameFontChrome.FloatingTextFontSize,
-            ZoomLevel.Neighborhood => GameFontChrome.FloatingTextNeighborhoodFontSize,
-            _ => 0,
-        };
-
-        if (baseFontSize == 0)
-        {
-            return;
-        }
-
+        var baseFontSize = Math.Max(1, (int)MathF.Round(GameFontChrome.FloatingTextFontSize * _camera.TileScale / (float)GameMapView.TileScale));
         for (var index = 0; index < _controller.ActiveTextCount; index++)
         {
             ref readonly var text = ref _controller.GetActiveText(index);
@@ -106,14 +95,7 @@ public sealed class FloatingTextRenderer(
         ContrastTextRenderer.Draw(spriteBatch, font, label, new Vector2(cursorX, rowTop), alpha, FloatingTextPalette.GetColor(text.Kind, text.EffectType));
     }
 
-    private bool IsNearViewport(Vector2 tilePosition)
-    {
-        var scrollPosition = _camera.CurrentScrollPosition;
-        return tilePosition.X >= scrollPosition.X - ViewportMarginTiles
-            && tilePosition.X <= scrollPosition.X + _camera.TileColumns + ViewportMarginTiles
-            && tilePosition.Y >= scrollPosition.Y - ViewportMarginTiles
-            && tilePosition.Y <= scrollPosition.Y + _camera.TileRows + ViewportMarginTiles;
-    }
+    private bool IsNearViewport(Vector2 tilePosition) => _camera.IsNearView(tilePosition, ViewportMarginTiles);
 
     private void DrawStatusEffectIcon(SpriteEffectBatch spriteBatch, SpriteFontBase font, StatusEffectType effectType, Vector2 topLeft, float size, float alpha)
     {

@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Game.Content;
 using Presentation.Rendering;
 using SpriteFormat;
+using UIEngine.TileMaps;
 
 namespace Tests.Architecture;
 
@@ -26,7 +27,7 @@ public sealed class SpritesByGuidArchitectureTests
     [TestMethod]
     public void GameCode_NeverWritesASpritesGuid_ButItsConstant()
     {
-        var spriteIds = SpriteManifest.Load(Tests.UIEngine.TestSprites.ManifestPath).Entries.Select(entry => entry.Id).ToHashSet();
+        var spriteIds = SpriteManifest.Load(Tests.UIEngine.TestSprites.ManifestPath, ThreeQuarterProjection.ViewReachBox).Entries.Select(entry => entry.Id).ToHashSet();
         var violations = new List<string>();
         foreach (var (relativePath, lines) in GameSourceFiles())
         {

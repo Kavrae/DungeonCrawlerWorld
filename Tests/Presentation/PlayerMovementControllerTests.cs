@@ -1,13 +1,18 @@
 using Engine.ECS.Components;
 using Engine.ECS.Systems;
 using Engine.Math;
+using Engine.Tiles;
 using Game.Modules.Actions;
 using Game.Modules.Actions.Components;
 using Game.Modules.Core.Components;
 using Game.Modules.Inventory.Components;
 using Game.Modules.Movement.Components;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Presentation.UI;
+using SpriteFormat;
+using UIEngine.Rendering;
+using UIEngine.TileMaps;
 
 namespace Tests.Presentation;
 
@@ -27,6 +32,7 @@ public sealed class PlayerMovementControllerTests
         public required PlayerMovementController Controller { get; init; }
         public required SimulationClock Clock { get; init; }
         public required ComponentManager ComponentManager { get; init; }
+        public required TileMapCamera Camera { get; init; }
 
         private KeyboardState _previous;
 
@@ -70,7 +76,19 @@ public sealed class PlayerMovementControllerTests
             TestActionStateViews.EntityActions(componentManager),
             new Engine.Events.EventBus());
 
-        return new Harness { Controller = new PlayerMovementController(playerCommands), Clock = clock, ComponentManager = componentManager };
+        var camera = TestMapCameras.Over(world);
+        return new Harness { Controller = new PlayerMovementController(playerCommands, camera), Clock = clock, ComponentManager = componentManager, Camera = camera };
+    }
+
+    [TestMethod]
+    public void FreshPress_AfterTheProjectionChanged_StepsAsTheNewProjectionDoes()
+    {
+        var harness = Build(locked: false);
+        harness.Camera.SetProjection(new TurnedStepsProjection(harness.Camera.Projection));
+
+        harness.Frame(10, Keys.D);
+
+        Assert.AreEqual(North, harness.NextMapPosition);
     }
 
     [TestMethod]
@@ -186,4 +204,42 @@ public sealed class PlayerMovementControllerTests
 
         Assert.IsNull(harness.NextMapPosition);
     }
+}
+
+/// <summary>A projection that lays tiles out as another does but turns every screen direction a quarter anticlockwise, so Right steps up the grid.</summary>
+internal sealed class TurnedStepsProjection(ITileProjection layout) : ITileProjection
+{
+    public SpriteReachBox ReachBox => layout.ReachBox;
+
+    public TileScreenTransform TransformFor(float tileScale) => layout.TransformFor(tileScale);
+
+    public TileFootprintScreen FootprintOnScreen(TileScreenTransform transform, Point position, Point size) =>
+        layout.FootprintOnScreen(transform, position, size);
+
+    public void FillVisibleRegion(TileScreenTransform transform, Vector2 viewSize, TileOverscan overscan, TileRegion region) =>
+        layout.FillVisibleRegion(transform, viewSize, overscan, region);
+
+    public int DrawBandOf(Point tile) => layout.DrawBandOf(tile);
+
+    public Point AnchorTileOf(Point position, Point size) => layout.AnchorTileOf(position, size);
+
+    public (Vector2 TopLeft, Vector2 Size) SpriteBoxOnScreen(TileFootprintScreen footprint, Point footprintTiles, SpriteTileArea drawnTiles) =>
+        layout.SpriteBoxOnScreen(footprint, footprintTiles, drawnTiles);
+
+    public TileFootprintScreen SubdivisionOnScreen(TileFootprintScreen tile, int divisions, Point cell) => layout.SubdivisionOnScreen(tile, divisions, cell);
+
+    public void FillGround<TTarget>(TTarget target, TileFootprintScreen footprint, Color color, SpriteDrawStyle style)
+        where TTarget : ISpriteDrawTarget =>
+        layout.FillGround(target, footprint, color, style);
+
+    public Point GridStepFor(ScreenDirection direction) => layout.GridStepFor(direction switch
+    {
+        ScreenDirection.Right => ScreenDirection.Up,
+        ScreenDirection.Up => ScreenDirection.Left,
+        ScreenDirection.Left => ScreenDirection.Down,
+        _ => ScreenDirection.Right,
+    });
+
+    public (Point Minimum, Point Maximum) ScrollLimitsFor(MapBounds bounds, Vector2 viewSize, float tileScale) =>
+        layout.ScrollLimitsFor(bounds, viewSize, tileScale);
 }

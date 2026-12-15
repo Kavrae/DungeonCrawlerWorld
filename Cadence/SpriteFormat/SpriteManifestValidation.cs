@@ -11,24 +11,24 @@ namespace SpriteFormat;
 /// </remarks>
 public static class SpriteManifestValidation
 {
-    /// <summary>Why entry can't be loaded, or null when it can.</summary>
-    public static string? FindProblem(SpriteManifestEntry entry, SpriteSheets sheets)
+    /// <summary>Why entry can't be loaded where sprites are held to reach, or null when it can.</summary>
+    public static string? FindProblem(SpriteManifestEntry entry, SpriteSheets sheets, SpriteReachBox reach)
     {
         var face = entry.Face;
-        if (FindProblem(entry.Name, null, face, raisedRows: 0, sheets) is { } faceProblem)
+        if (FindProblem(entry.Name, null, face, raisedRows: 0, sheets, reach) is { } faceProblem)
         {
             return faceProblem;
         }
 
         return entry.Top is { } top
-            ? FindProblem(entry.Name, "top", top, raisedRows: face.HeightRows(sheets), sheets)
+            ? FindProblem(entry.Name, "top", top, raisedRows: face.HeightRows(sheets), sheets, reach)
             : null;
     }
 
     /// <summary>Why one part of an entry can't be loaded, or null when it can.</summary>
     /// <param name="partName">"top" for a wall's top, null for the entry's own cells.</param>
     /// <param name="raisedRows">How many rows above the entry's tile the part sits: a wall's top, its face's height; otherwise 0.</param>
-    public static string? FindProblem(string entryName, string? partName, SpriteManifestPart part, int raisedRows, SpriteSheets sheets)
+    public static string? FindProblem(string entryName, string? partName, SpriteManifestPart part, int raisedRows, SpriteSheets sheets, SpriteReachBox reach)
     {
         var subject = partName is null ? $"Sprite manifest entry '{entryName}'" : $"Sprite manifest entry '{entryName}' ({partName})";
 
@@ -96,11 +96,11 @@ public static class SpriteManifestValidation
             }
         }
 
-        return FindReachProblem(entryName, partName, part, raisedRows, sheets);
+        return FindReachProblem(entryName, partName, part, raisedRows, sheets, reach);
     }
 
-    /// <summary>The first cell of part outside the reach box at a 1x1 footprint, as its refusal, or null when every cell is inside.</summary>
-    public static string? FindReachProblem(string entryName, string? partName, SpriteManifestPart part, int raisedRows, SpriteSheets sheets)
+    /// <summary>The first cell of part outside reach at a 1x1 footprint, as its refusal, or null when every cell is inside.</summary>
+    public static string? FindReachProblem(string entryName, string? partName, SpriteManifestPart part, int raisedRows, SpriteSheets sheets, SpriteReachBox reach)
     {
         foreach (var cell in part.Cells)
         {
@@ -109,12 +109,12 @@ public static class SpriteManifestValidation
                 continue;
             }
 
-            var reach = part.PlacementFor(cell, sheet) is { } placement
-                ? SpriteReach.Of(cell.SourceWidthOn(sheet), cell.SourceHeightOn(sheet), placement, raisedRows)
-                : SpriteReach.OfStretched(raisedRows);
-            if (!reach.IsWithinReachBox)
+            var cellReach = part.PlacementFor(cell, sheet) is { } placement
+                ? SpriteReach.Of(cell.SourceWidthOn(sheet), cell.SourceHeightOn(sheet), placement, reach, raisedRows)
+                : SpriteReach.OfStretched(reach, raisedRows);
+            if (!cellReach.IsWithinReachBox)
             {
-                return reach.DescribeOutsideReachBox(entryName, partName);
+                return cellReach.DescribeOutsideReachBox(entryName, partName);
             }
         }
 

@@ -1,3 +1,4 @@
+using UIEngine.TileMaps;
 using Engine.Math;
 using Game.Views;
 using Microsoft.Xna.Framework;
@@ -26,17 +27,19 @@ public sealed class MapGameOverlay : IDisposable
 
     private readonly IMapViewQuery _mapView;
     private readonly MapViewState _mapViewState;
-    private readonly MapCamera _camera;
+    private readonly TileMapCamera _camera;
     private readonly ActionTargetingController _actionTargeting;
     private readonly FontStashTextMeasurer _badgeFontMeasurer;
     /// <summary>How many textures the overlay rotates through, so a frame's upload never writes a texture an earlier frame still in flight on the GPU reads.</summary>
     private const int TexturesInFlight = 3;
 
     private readonly MapOverlayTexels _texels = new();
+
+    private readonly TileRegion _grid = new();
     private readonly Texture2D?[] _textures = new Texture2D?[TexturesInFlight];
     private int _nextTextureIndex;
 
-    public MapGameOverlay(IMapViewQuery mapView, MapViewState mapViewState, MapCamera camera, ActionTargetingController actionTargeting, FontService fontService)
+    public MapGameOverlay(IMapViewQuery mapView, MapViewState mapViewState, TileMapCamera camera, ActionTargetingController actionTargeting, FontService fontService)
     {
         _mapView = mapView;
         _mapViewState = mapViewState;
@@ -63,7 +66,8 @@ public sealed class MapGameOverlay : IDisposable
     /// <summary>Draws the targeting highlights as one tile overlay, then Dodge's letters.</summary>
     public void Draw(SpriteEffectBatch spriteBatch)
     {
-        _texels.Begin(_camera.CurrentScrollPosition, _camera.TileColumns, _camera.TileRows);
+        _camera.FillGridRegion(TileOverscan.None, _grid);
+        _texels.Begin(_grid);
         AddTargetingHighlights();
         AddContainerDropHighlight();
 
@@ -97,13 +101,12 @@ public sealed class MapGameOverlay : IDisposable
         _nextTextureIndex = (_nextTextureIndex + 1) % TexturesInFlight;
         texture.SetData(_texels.Texels, 0, _texels.Width * _texels.Height);
 
-        var tileSize = _camera.CurrentTileSize;
-        var gridOrigin = _camera.TileOrigin(0, 0);
-        var gridSize = new Vector2(_texels.Columns * tileSize.X, _texels.Rows * tileSize.Y);
-        spriteBatch.TileOverlay = SpriteEffectTileOverlay.OverTileGrid(texture, tileSize, gridOrigin);
+        var scroll = _camera.CurrentScrollPosition;
+        var texelArea = _camera.FootprintOnScreen(new Point(_grid.MinX, _grid.MinY), new Point(_texels.Columns, _texels.Rows));
+        spriteBatch.TileOverlay = SpriteEffectTileOverlay.OverTileGrid(texture, _camera.GridTransform, new Point(_grid.MinX - scroll.X, _grid.MinY - scroll.Y));
         try
         {
-            spriteBatch.FillRectangle(gridOrigin, gridSize, 0f, Vector2.Zero, Color.White, new SpriteDrawStyle(SpriteDrawMode.TileOverlay));
+            spriteBatch.FillRectangle(texelArea.TopLeft, texelArea.Size, 0f, Vector2.Zero, Color.White, new SpriteDrawStyle(SpriteDrawMode.TileOverlay));
         }
         finally
         {
@@ -200,13 +203,13 @@ public sealed class MapGameOverlay : IDisposable
 
         foreach (var (_, label, direction) in DodgeFootprint.DirectionalKeys)
         {
-            var tile = DodgeFootprint.SideTile(direction, player.Position, player.Size);
-            if (!targetableTiles.Contains(tile) || !_camera.TryGetTileRectangle(tile.X, tile.Y, out var tileRectangle))
+            var tile = DodgeFootprint.SideTile(_camera.Projection.StepOf(direction), player.Position, player.Size);
+            if (!targetableTiles.Contains(tile) || !_camera.TryGetFootprintOnScreen(new Point(tile.X, tile.Y), new Point(1, 1), out var hintTile))
             {
                 continue;
             }
 
-            LabelRenderer.DrawCentered(spriteBatch, _badgeFontMeasurer, label, new Vector2(tileRectangle.X, tileRectangle.Y), new Vector2(tileRectangle.Width, tileRectangle.Height), Color.White, outline: true);
+            LabelRenderer.DrawCentered(spriteBatch, _badgeFontMeasurer, label, hintTile.TopLeft, hintTile.Size, Color.White, outline: true);
         }
     }
 

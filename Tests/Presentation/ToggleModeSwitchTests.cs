@@ -1,3 +1,4 @@
+using UIEngine.TileMaps;
 using Engine.ECS.Systems;
 using Engine.Math;
 using Game.Blueprints.Composites;
@@ -61,7 +62,7 @@ public sealed class ToggleModeSwitchTests
         var mapViewState = new MapViewState { HoveredTile = PlayerPosition };
         var views = game.Views;
         var targeting = new ActionTargetingController(
-            game.World, mapViewState, new MapCamera(views.MapView), new UiLayerStack(), game.Catalogs.ItemCatalog, views.TransformView, views.HotkeyBindingView, views.InventoryView, views.ActionStateView,
+            game.World, mapViewState, GameMapView.CameraOver(views.MapView), new UiLayerStack(), game.Catalogs.ItemCatalog, views.TransformView, views.HotkeyBindingView, views.InventoryView, views.ActionStateView,
             views.TargetingView, game.Commands.PlayerCommands, game.SimulationClock, new TestPlayerItemDrops(), new MenuCommandCatalog());
         var session = new Session(game, playerId, mapViewState, targeting, new HotbarKeyInputHandler(targeting));
         session.RunFrames(FramesPerSecond);

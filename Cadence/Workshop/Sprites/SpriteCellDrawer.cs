@@ -8,13 +8,17 @@ namespace Workshop.Sprites;
 /// <summary>Draws a manifest cell -- its sheet's pixels, turned, flipped and tinted as the cell says -- the way the map draws a sprite (SpriteRenderer), so a preview through the sprite effect looks as the game does.</summary>
 /// <param name="sheets">The sheets as they are held now: read on every draw, so an edit to a sheet's grid shows at once.</param>
 /// <param name="sheetExists">Whether a sheet path names a PNG in the spritesheets folder that can be drawn; a cell on any other draws nothing (the Error List names it).</param>
-public sealed class SpriteCellDrawer(SpriteSheetService spriteSheetService, Func<SpriteSheets> sheets, Func<string, bool> sheetExists)
+/// <param name="reachBox">The reach of the game's projection, which sprites are held to (WorkshopHostOptions.SpriteReachBox).</param>
+public sealed class SpriteCellDrawer(SpriteSheetService spriteSheetService, Func<SpriteSheets> sheets, Func<string, bool> sheetExists, SpriteReachBox reachBox)
 {
     /// <summary>The sheets cells are drawn from, as they are held now.</summary>
     public SpriteSheets Sheets => sheets();
 
     /// <summary>Whether a sheet path is a file in the spritesheets folder.</summary>
     public bool SheetExists(string sheetPath) => sheetExists(sheetPath);
+
+    /// <summary>The box sprites are held to: the reach of the game's projection.</summary>
+    public SpriteReachBox ReachBox => reachBox;
 
     private readonly Dictionary<string, SpriteSheet> _sheetsByPath = new(StringComparer.Ordinal);
 

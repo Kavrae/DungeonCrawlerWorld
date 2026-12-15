@@ -1,3 +1,4 @@
+using UIEngine.TileMaps;
 using Tests.UIEngine;
 using Engine.ECS.Components;
 using Engine.Math;
@@ -39,12 +40,12 @@ public sealed class MapWindowTests
 {
     private const int PlayerEntityId = TestMapWindows.PlayerEntityId;
 
-    /// <summary>Mirrors MapCamera.BaseTileSizePixels (Team zoom) -- kept as its own constant here so every tile-size-derived literal below is computed from one place instead of a second hand-copied magic number.</summary>
+    /// <summary>Mirrors GameMapView.TileScale -- kept as its own constant here so every tile-size-derived literal below is computed from one place instead of a second hand-copied magic number.</summary>
     private const int TileSizePixels = 36;
 
     /// <summary>
-    /// Visible column/row count MapCamera.UpdateTileSizes computes for BuildMapWindowCore's fixed
-    /// 1256x776 content size at Team zoom -- floor(contentSize / TileSizePixels) + 2, see that
+    /// Visible column/row count ThreeQuarterProjection computes for BuildMapWindowCore's fixed
+    /// 1256x776 content size at the game's scale -- floor(contentSize / TileSizePixels) + 2, see that
     /// method's own margin comment. Verified against the real camera rather than re-derived by
     /// hand in each test that needs it.
     /// </summary>
@@ -150,26 +151,6 @@ public sealed class MapWindowTests
         mapWindow.SelectMapNodes(new Point((ViewportColumns - 1) * TileSizePixels + 1, 1));
 
         Assert.AreEqual(new Point(199, 0), mapViewState.SelectedMapNodePosition);
-    }
-
-    /// <summary>
-    /// Regression test: UpdateZoomLevel changed the visible tile count via UpdateTileSizes
-    /// but never recalculated max scroll, so it went stale after any zoom change. A 100-wide
-    /// map is bigger than Team's 36-column viewport (so there's a real max scroll of 64 to
-    /// start from), but Borough's viewport (9px tiles, floor(1256/9)+2 = 141 columns) fits the
-    /// whole map, so zooming out to Borough must re-clamp the stale scroll position down to 0,
-    /// not leave it at 64.
-    /// </summary>
-    [TestMethod]
-    public void UpdateZoomLevel_RecalculatesMaxScrollAndReclampsCurrentPosition()
-    {
-        var (_, mapViewState, mapWindow) = BuildMapWindow(100, 5, 1);
-        mapWindow.UpdateScrollPosition(new Point(100_000, 0));
-
-        mapWindow.UpdateZoomLevel(ZoomLevel.Borough);
-        mapWindow.SelectMapNodes(new Point(1, 1));
-
-        Assert.AreEqual(new Point(0, 0), mapViewState.SelectedMapNodePosition);
     }
 
     [TestMethod]
@@ -502,25 +483,6 @@ public sealed class MapWindowTests
         PressKeys(mapWindow, new KeyboardState(Keys.PageUp), new KeyboardState());
 
         Assert.AreEqual(2, mapViewState.CurrentMapLayer);
-    }
-
-    /// <summary>Mirrors UpdateZoomLevel_RecalculatesMaxScrollAndReclampsCurrentPosition above, but via the OemMinus hotkey instead of a direct UpdateZoomLevel call.</summary>
-    [TestMethod]
-    public void HandleHotkeys_PressingOemMinus_ZoomsOutOneLevelAndRecalculatesMaxScroll()
-    {
-        // 60 wide: bigger than Team's 36-column viewport (so there's a real max scroll to
-        // start from) but small enough to fully fit Neighborhood's 71-column viewport (so
-        // the re-clamp actually lands on 0, not some other nonzero bound).
-        var (_, mapViewState, mapWindow) = BuildMapWindow(60, 5, 1);
-        mapWindow.UpdateScrollPosition(new Point(100_000, 0));
-
-        // OemMinus cycles zoom out one level (Team, 36px tiles -> Neighborhood, 18px tiles);
-        // 71 columns are now visible against the 60-wide map, so the previously-valid
-        // Team-zoom max scroll (24) must be re-clamped down to 0.
-        PressKeys(mapWindow, new KeyboardState(Keys.OemMinus), new KeyboardState());
-        mapWindow.SelectMapNodes(new Point(1, 1));
-
-        Assert.AreEqual(new Point(0, 0), mapViewState.SelectedMapNodePosition);
     }
 
     private static readonly Guid TestActionId = new("99999999-9999-9999-9999-999999999999");

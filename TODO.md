@@ -2301,7 +2301,7 @@ remove hooks start and stop the effect, which keeps start/stop pairs from gettin
 a white flash on the hit sprite (a `CanvasItem` shader parameter or `modulate` tweened back -- see
 "Sprite shaders and tinting", Presentation), a short screen shake (`Camera2D.offset` jittered and
 decayed by a tween), and hit-stop (a few frames of reduced `Engine.time_scale` -- here, a presentation
-freeze, never a simulation one). `MapCamera` has zoom levels but no offset or smoothing to shake with;
+freeze, never a simulation one). `TileMapCamera` has a sliding tile scale and a sub-tile drag offset but no smoothing to shake with;
 adding a decaying offset is the smallest piece.
 
 #### Immunities' codec out of Core
@@ -3790,10 +3790,10 @@ windows still want list/grid controls beyond what exists.
 #### Tile count and size closer to Dungeon Settlers
 
 Inspired by Dungeon Settlers. Match its on-screen tile size and how many tiles are visible at once
-more closely. Today `MapCamera.BaseTileSizePixels` is a fixed 36px at `ZoomLevel.Team` (18px
-Neighborhood, 9px Borough, all derived from it), and the visible tile count isn't set directly --
-`UpdateTileSizes` derives it from the map window's content size divided by tile size (+2 for partial
-edge tiles). So "tile count" is a function of tile size and the map window's layout in
+more closely. Today the game draws at a fixed 36px (`GameMapView.TileScale`; the zoom levels were removed by
+PLAN-map-projection.md, the camera keeping a sliding scale), and the visible tile count isn't set directly --
+the projection derives it from the map window's content size divided by tile size (+2 for partial
+edge tiles, `ThreeQuarterProjection`). So "tile count" is a function of tile size and the map window's layout in
 `ShellBootstrapper`, and both may need to change. Start by measuring Dungeon Settlers' visible
 columns x rows and tile pixel size at a common resolution, then decide whether to match size, count,
 or both. Things that scale with tile size and need a visual check afterward: sprite legibility (pairs
@@ -4161,12 +4161,12 @@ already: Fairies roll the mode for each Magic Missile (TEMPORARY content).
 #### Camera dead zone
 
 While following the player, the map view recentres on every step (`MapWindow.Update` calls
-`MapCamera.CenterCameraOn` whenever the player's position changes), so a player moving back and forth
+`TileMapCamera.CenterOn` whenever the player's position changes), so a player moving back and forth
 within a few tiles sees the whole map shift each time. Investigate a dead zone: a rectangle around the
 view's centre the player can move inside without the camera moving, the camera scrolling only enough to
 keep them inside it once they step past its edge.
 - **Size.** In tiles or as a fraction of the visible columns/rows, and whether it changes with
-  `ZoomLevel` (a 3-tile zone at `Team` is a different feel from one at a zoomed-out level). Possibly a
+  the tile scale (a 3-tile zone at 36 px is a different feel from one zoomed out). Possibly a
   player setting.
 - **Cost.** Every scroll change changes the cached terrain and glow images' key (`MapImageKey`), so each
   recentre re-renders both; fewer recentres should mean fewer re-renders --
@@ -4280,10 +4280,10 @@ window before committing to a cardinal move. Part of "Input actions and mapping 
 above): movement becomes one 2D-vector action built from the four keys, and a trigger holds a lone
 cardinal for a few frames to see if the second key arrives.
 
-#### Minimap + Fog of War, folded into Neighborhood/Borough zoom
+#### Minimap + Fog of War at Neighborhood/Borough scale
 
-Collapsed minimap (bottom-right); expanding it takes over the zoom-out feature rather than living
-alongside it. Shares work with `MapCamera`'s `Neighborhood`/`Borough` zoom levels, which should match
+Collapsed minimap (bottom-right); expanding it is the game's zoom-out (the camera's Neighborhood and Borough zoom
+levels were removed by PLAN-map-projection.md, so nothing else zooms out). Its scales should match
 the processing-tier regions (a 1024x1024 neighborhood, and the 3072x3072 3x3 window as Borough --
 today's 1000x1000/2000x2000 predate them) -- static structures + boss/landmark
 sprites only, no moving entities, snapping to preset regions instead of following the player.
@@ -4296,7 +4296,7 @@ appears in it for free. Here, the equivalent is rendering into a `RenderTarget2D
 a low-resolution render target per neighborhood, drawn once when the neighborhood loads (one pixel per
 tile, colour from the terrain definition) and patched when a cell changes, then composed and cropped
 per frame. That is far cheaper than re-rendering a 1024² area, and the same textures serve the
-Neighborhood/Borough zoom levels.
+expanded map at Neighborhood/Borough scale.
 
 #### Fog of War
 
@@ -4650,14 +4650,15 @@ beyond `Element` (or the map remembering the tile and asking `IsOpenFor(mapWindo
 #### Map glyphs overflow their tiles when zoomed out
 
 `MapRenderer` and `MapGameOverlay` draw glyphs and badges with fixed font sizes (`GameFontChrome.MapMediumFontSize`
-24, `MapLargeFontSize`, `MapHugeFontSize`, `MapTinyFontSize`, `MapBadgeFontSize`) tuned for `ZoomLevel.Team`'s
-36 px tiles, so at Neighborhood (18 px) and Borough (9 px) a glyph is larger than its tile and spills into its
-neighbours. Most of the spill is covered by later draws; what shows is a white mark in the row south of every wall
-at Borough -- the bottom of Stone floor's `][` glyph under the wall, poking out below the wall's face into the
+24, `MapLargeFontSize`, `MapHugeFontSize`, `MapTinyFontSize`, `MapBadgeFontSize`) tuned for the game's
+36 px tiles (`GameMapView.TileScale`), so at a smaller tile scale -- the Workshop Map tab's sliding scale today; the
+game's zoom levels (Neighborhood 18 px, Borough 9 px) were removed by PLAN-map-projection.md -- a glyph is larger than
+its tile and spills into its neighbours. Most of the spill is covered by later draws; what shows is a white mark in the row south of every wall
+at 9 px -- the bottom of Stone floor's `][` glyph under the wall, poking out below the wall's face into the
 previous column (the terrain image is drawn column by column, top to bottom). Layer badges and entity glyphs
 overflow the same way.
-- Scale the map fonts with the tile size (`MapCamera.CurrentTileSize` against the 36 px base), with a minimum size
-  so a glyph never vanishes, and pick them again when the zoom changes. Fixes every overflow; glyphs get smaller
+- Scale the map fonts with the tile size (`TileMapCamera.CurrentTileSize` against the 36 px base), with a minimum size
+  so a glyph never vanishes, and pick them again when the tile scale changes. Fixes every overflow; glyphs get smaller
   zoomed out.
 - Separately or as well: skip drawing the floor of a tile with a structure on it, which is hidden anyway.
 

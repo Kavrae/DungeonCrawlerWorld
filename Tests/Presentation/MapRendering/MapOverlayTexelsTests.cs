@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Presentation.MapRendering;
+using Tests.UIEngine.TileMaps;
 using UIEngine.Rendering;
 
 namespace Tests.Presentation.MapRendering;
@@ -12,7 +13,7 @@ public sealed class MapOverlayTexelsTests
     private static MapOverlayTexels Begun(int columns = 10, int rows = 6)
     {
         var texels = new MapOverlayTexels();
-        texels.Begin(Scroll, columns, rows);
+        texels.Begin(TestRegions.Around(Scroll, columns, rows));
         return texels;
     }
 
@@ -130,7 +131,7 @@ public sealed class MapOverlayTexelsTests
         texels.AddWash(Scroll.X + 3, Scroll.Y + 2, Color.Red);
         texels.AddFill(Scroll.X + 3, Scroll.Y + 2, Color.Red, 1f);
 
-        texels.Begin(Scroll, 10, 6);
+        texels.Begin(TestRegions.Around(Scroll, 10, 6));
 
         Assert.IsTrue(texels.IsEmpty);
         Assert.IsTrue(texels.Texels.All(texel => texel == Color.Transparent));

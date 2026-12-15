@@ -2,6 +2,7 @@ using Game.Content;
 using Presentation.Rendering;
 using SpriteFormat;
 using UIEngine.Rendering;
+using UIEngine.TileMaps;
 
 namespace Tests.UIEngine.Rendering;
 
@@ -9,7 +10,7 @@ namespace Tests.UIEngine.Rendering;
 public sealed class SpriteManifestResolverTests
 {
     private static SpriteManifestResolver ResolverOf(params SpriteManifestEntry[] entries) =>
-        new(SpriteManifest.FromEntries(entries.Select(entry => entry with { Id = IdOf(entry.Name) }), TestSpriteSheets.Of("sheet.png", "shared-sheet.png")));
+        new(SpriteManifest.FromEntries(entries.Select(entry => entry with { Id = IdOf(entry.Name) }), TestSpriteSheets.Of("sheet.png", "shared-sheet.png"), ThreeQuarterProjection.ViewReachBox));
 
     private static Guid IdOf(string name) => SpriteManifestEntry.IdFor(name);
 
@@ -33,7 +34,7 @@ public sealed class SpriteManifestResolverTests
     [TestMethod]
     public void TryGetFirst_EveryShippedEntry_IsItsFirstCell()
     {
-        var manifest = SpriteManifest.Load(Tests.UIEngine.TestSprites.ManifestPath);
+        var manifest = SpriteManifest.Load(Tests.UIEngine.TestSprites.ManifestPath, ThreeQuarterProjection.ViewReachBox);
 
         foreach (var entry in manifest.Entries)
         {
@@ -136,7 +137,7 @@ public sealed class SpriteManifestResolverTests
             Engine.Content.ContentTable.WriteDisabled(new SpriteManifestEntry("Dropped", [TestSpriteSheets.Cell("sheet.png", 0, 0)]) { Id = dropped }, null, SpriteManifest.Types),
             string.Empty);
 
-        var resolver = new SpriteManifestResolver(SpriteManifest.Read(table, SpriteManifest.FileName, TestSpriteSheets.Of("sheet.png")));
+        var resolver = new SpriteManifestResolver(SpriteManifest.Read(table, SpriteManifest.FileName, TestSpriteSheets.Of("sheet.png"), ThreeQuarterProjection.ViewReachBox));
 
         Assert.IsTrue(resolver.TryGetFirst(kept.Id, out var expected));
         Assert.IsTrue(resolver.TryGetFirst(retired, out var drawn));

@@ -1,3 +1,4 @@
+using UIEngine.TileMaps;
 using Presentation.MapRendering;
 using Presentation.UI.Inventory;
 using UIEngine.Input;
@@ -14,7 +15,7 @@ namespace Presentation.UI;
 public sealed record ShellServices(
     UiLayerStack Layers,
     MapViewState MapViewState,
-    MapCamera Camera,
+    TileMapCamera Camera,
     ContextMenuController ContextMenuController,
     TooltipController TooltipController,
     PointerState PointerState,

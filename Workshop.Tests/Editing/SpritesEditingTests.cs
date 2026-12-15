@@ -12,6 +12,7 @@ using SpriteFormat;
 using UIEngine.Rendering;
 using Workshop.Editing;
 using Workshop.Sprites;
+using UIEngine.TileMaps;
 
 namespace Workshop.Tests.Editing;
 
@@ -39,13 +40,13 @@ public sealed class SpritesEditingTests
             workspace,
             GameContent.SpritesTable,
             SpritesTab.TabTitle,
-            SpriteManifest.Load(MasterSpritesPath).Entries,
+            SpriteManifest.Load(MasterSpritesPath, ThreeQuarterProjection.ViewReachBox).Entries,
             static entry => entry.Name,
             static _ => null,
-            entry => SpriteRecordProblems.ChecksOf(entry, heldSheets.Current),
+            entry => SpriteRecordProblems.ChecksOf(entry, heldSheets.Current, ThreeQuarterProjection.ViewReachBox),
             placeholderJsonOf: SpritesTab.PlaceholderJsonOf,
             newRecords: SpritesTab.NewRecords,
-            crossRecordProblemsOf: entries => SpriteRecordProblems.Of(entries, heldSheets.Current, static _ => null, static _ => null, id => spritesTable?.IsDisabled(id) == true),
+            crossRecordProblemsOf: entries => SpriteRecordProblems.Of(entries, heldSheets.Current, ThreeQuarterProjection.ViewReachBox, static _ => null, static _ => null, id => spritesTable?.IsDisabled(id) == true),
             offersCascade: false);
         spritesTable = sprites;
         sprites.EvaluateAll();
@@ -101,7 +102,7 @@ public sealed class SpritesEditingTests
         SetField(sprites, workspace, potion, SpriteContentCodecs.PixelsPerTileKey, JsonValue.Create(2));
 
         Assert.IsTrue(potion.HasErrors);
-        Assert.AreEqual(SpriteManifestValidation.FindProblem(potion.LastGood, sheets.Current), potion.CheckProblems.Single());
+        Assert.AreEqual(SpriteManifestValidation.FindProblem(potion.LastGood, sheets.Current, ThreeQuarterProjection.ViewReachBox), potion.CheckProblems.Single());
         Assert.Contains("reach", potion.CheckProblems.Single());
         Assert.IsTrue(sprites.SaveEntries(null, publishing: true).Single(entry => entry.Id == potion.Id).HasErrors);
     }
@@ -169,7 +170,7 @@ public sealed class SpritesEditingTests
         Assert.IsNotNull(workspace.DisableWithCascade(sprites, grass.Id, out _));
         Assert.IsNull(workspace.Disable(sprites, grass.Id, dirt.Id));
 
-        var resolver = new SpriteManifestResolver(HeldSprites.ManifestOf(sprites, sheets.Current));
+        var resolver = new SpriteManifestResolver(HeldSprites.ManifestOf(sprites, sheets.Current, ThreeQuarterProjection.ViewReachBox));
         Assert.IsTrue(resolver.TryGetFirst(grass.Id, out var drawn));
         Assert.IsTrue(resolver.TryGetFirst(dirt.Id, out var dirtDrawn));
         Assert.AreEqual(dirtDrawn.SourceRectangle, drawn.SourceRectangle);
@@ -224,7 +225,7 @@ public sealed class SpritesEditingTests
         SetField(sprites, workspace, grass, SpriteContentCodecs.PixelsPerTileKey, JsonValue.Create(16));
         SetField(sprites, workspace, potion, SpriteContentCodecs.PixelsPerTileKey, JsonValue.Create(2));
 
-        var manifest = HeldSprites.ManifestOf(sprites, sheets.Current);
+        var manifest = HeldSprites.ManifestOf(sprites, sheets.Current, ThreeQuarterProjection.ViewReachBox);
         Assert.IsTrue(manifest.TryGetEntry(grass.Id, out var heldGrass));
         Assert.AreEqual(16, heldGrass.PixelsPerTile);
         Assert.IsFalse(manifest.TryGetEntry(potion.Id, out _));
@@ -273,19 +274,19 @@ public sealed class SpritesEditingTests
         var grass = Named(sprites, "Grass");
         var cell = grass.LastGood.Cells.OfType<SpriteManifestCell>().First();
         var sheet = sheets.Table.Documents.Single(document => document.Id == cell.SheetId);
-        Assert.IsTrue(new SpriteManifestResolver(HeldSprites.ManifestOf(sprites, sheets.Current)).TryGetFirst(grass.Id, out var before));
+        Assert.IsTrue(new SpriteManifestResolver(HeldSprites.ManifestOf(sprites, sheets.Current, ThreeQuarterProjection.ViewReachBox)).TryGetFirst(grass.Id, out var before));
 
         SetField(sheets.Table, workspace, sheet, SpriteContentCodecs.CellWidthKey, JsonValue.Create(32));
         SetField(sheets.Table, workspace, sheet, SpriteContentCodecs.CellHeightKey, JsonValue.Create(32));
 
         Assert.AreEqual(32, sheets.Current.SheetOf(cell)!.CellWidth);
-        Assert.IsTrue(new SpriteManifestResolver(HeldSprites.ManifestOf(sprites, sheets.Current)).TryGetFirst(grass.Id, out var resized));
+        Assert.IsTrue(new SpriteManifestResolver(HeldSprites.ManifestOf(sprites, sheets.Current, ThreeQuarterProjection.ViewReachBox)).TryGetFirst(grass.Id, out var resized));
         Assert.AreEqual(new Rectangle(cell.Column * 32, cell.Row * 32, cell.EffectiveColumnSpan * 32, cell.EffectiveRowSpan * 32), resized.SourceRectangle);
 
         workspace.Undo();
         workspace.Undo();
 
-        Assert.IsTrue(new SpriteManifestResolver(HeldSprites.ManifestOf(sprites, sheets.Current)).TryGetFirst(grass.Id, out var undone));
+        Assert.IsTrue(new SpriteManifestResolver(HeldSprites.ManifestOf(sprites, sheets.Current, ThreeQuarterProjection.ViewReachBox)).TryGetFirst(grass.Id, out var undone));
         Assert.AreEqual(before.SourceRectangle, undone.SourceRectangle);
     }
 
@@ -367,7 +368,7 @@ public sealed class SpritesEditingTests
         var sheets = TestSpriteSheets.Of("gone.png");
         var entry = new SpriteManifestEntry("Gone", [TestSpriteSheets.Cell("gone.png", 0, 0)]) { Id = SpriteManifestEntry.IdFor("Gone") };
 
-        var problem = Assert.ContainsSingle(SpriteRecordProblems.Of([entry], sheets, static path => $"{path} isn't in the spritesheets folder.", static _ => null)(entry));
+        var problem = Assert.ContainsSingle(SpriteRecordProblems.Of([entry], sheets, ThreeQuarterProjection.ViewReachBox, static path => $"{path} isn't in the spritesheets folder.", static _ => null)(entry));
 
         Assert.IsFalse(problem.IsWarning);
         StringAssert.Contains(problem.Message, "gone.png isn't in the spritesheets folder");
@@ -539,7 +540,7 @@ public sealed class SpritesEditingTests
         var size = (Width: 3 * 16 + 2 * 2, Height: 2 * 16);
         var entry = new SpriteManifestEntry("Small", [inside, spanningPast, belowIt]) { Id = SpriteManifestEntry.IdFor("Small") };
 
-        var problems = SpriteRecordProblems.Of([entry], sheets, static _ => null, _ => size)(entry).Where(static problem => !problem.IsWarning).ToList();
+        var problems = SpriteRecordProblems.Of([entry], sheets, ThreeQuarterProjection.ViewReachBox, static _ => null, _ => size)(entry).Where(static problem => !problem.IsWarning).ToList();
 
         Assert.HasCount(2, problems);
         Assert.AreEqual("c[1].x", problems[0].Path.Text);
@@ -572,7 +573,7 @@ public sealed class SpritesEditingTests
         Assert.IsNull(SpriteCellPicker.FallbackFor(cells, layout, layout.FallbackMask), "The fallback slot stands in for others, never for itself.");
         Assert.IsNull(SpriteCellPicker.FallbackFor(cells, layout, layout.SlotCount + emptySlot), "The second set's fallback is empty.");
 
-        var view = SpriteEntryView.Of(new SpriteManifestEntry("Face", [.. cells], Linking: SpriteLinking.Horizontal) { Id = SpriteManifestEntry.IdFor("Face") }, TestSpriteSheets.Of("walls.png"), static _ => true);
+        var view = SpriteEntryView.Of(new SpriteManifestEntry("Face", [.. cells], Linking: SpriteLinking.Horizontal) { Id = SpriteManifestEntry.IdFor("Face") }, TestSpriteSheets.Of("walls.png"), static _ => true, ThreeQuarterProjection.ViewReachBox);
         StringAssert.Contains(SpriteCellPicker.TooltipOf(view, new SpriteCellSelection(0, emptySlot), null, TestSpriteSheets.Of("walls.png")).Text, "in its place, shown faintly here");
     }
 

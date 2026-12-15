@@ -76,10 +76,11 @@ games' own dodge timings -- the numbers used are TODO.md's own, not independentl
   toward it, each axis -1..1 by which side of the footprint it lies on, and a tile inside the footprint a dodge
   in place -- one rule, `Presentation.UI.DodgeFootprint.StepDirection`, read by the offered tiles
   (`ActionTargetingController.KeepDodgeStepTiles`, still filtered by `PlayerCommands.CanStepToward`) and the
-  queued step. Each WASD key aims at, and its hint letter is drawn on, `DodgeFootprint.SideTile`: the middle of
-  that side, the first of the two middles (left, or upper) for an even size. Dodge's record kept its
-  `TargetingSpec` (SingleTarget, range 1, at the path end): its range band is already measured from the whole
-  footprint, footprint included, so it resolves to the footprint and its ring; only the anchor-relative filter
+  queued step. Each WASD key names a direction on the screen (`ScreenDirection`), which the camera's projection makes a
+  map step (`ScreenDirectionSteps.StepOf`), as movement's keys do; it aims at, and its hint letter is drawn on,
+  `DodgeFootprint.SideTile`: the middle of that side, the first of the two middles (left, or upper) for an even
+  size. Dodge's record kept its `TargetingSpec` (SingleTarget, range 1, at the path end): its range band is
+  already measured from the whole footprint, footprint included, so it resolves to the footprint and its ring; only the anchor-relative filter
   and step were wrong (since 2026-11-12, when Dodge was restricted to the tiles movement could take). No NPC
   aims Dodge.
 - `DodgingComponent`/`DodgeExpirySystem` (`Game/Modules/Actions/Components|Systems/`): a short,
@@ -2020,7 +2021,7 @@ Level Up and Skill Up join later as new `FloatingTextKind` values.
   publish costs one dictionary miss. A buffered event was rejected: nothing drains it headless.
 - **Visibility is the Local tier.** The feed publishes only for `ProcessingTierLevel.Local` entities, which
   bounds regen publishing to the Local population. A camera panned more than 80 tiles from the player shows
-  no text, and Borough zoom draws none. Local is still far wider than the viewport, so
+  no text. Local is still far wider than the viewport, so
   `FloatingTextRenderer` skips a text outside the visible tiles (plus a 2-tile margin) before measuring it:
   without that, `MapWindow` draw doubled (0.38 -> 0.73-0.90 ms/frame windowed, Release, seed 1); with it,
   it is within run-to-run spread.
@@ -2722,8 +2723,8 @@ RPG Maker, Godot, Unity, Tiled, LDtk) are in `PLAN-tall-sprites-and-wall-tops.md
 - Anchors: Blocking and Phasing occupants from the bottom-left tile of their footprint (a multi-tile
   Phasing entity draws once). A corpse lies on the floor and keeps its top-left anchor, so it draws ahead of
   anything standing on its lower tiles. The Tiny sub-grid is single-tile.
-- Overscan: `SpriteReach.MaximumRowsAbove` (2) rows below the grid and `MaximumColumnsBeside` (2) columns
-  either side, so something anchored just outside still draws the part that reaches in. Tiny occupants and
+- Overscan: the projection's reach box (`SpriteReachBox`, 3/4: 2 rows below the grid and 2 columns either side,
+  `TileOverscan.Reaching`), so something anchored just outside still draws the part that reaches in. Tiny occupants and
   layer badges are only planned inside the grid, and badges come after every occupant.
 - A wall's live pieces (below) are drawn at the start of their wall's row, ahead of that row's occupants.
 - Clicks stay tile-based: a tall sprite's head isn't a click target for its entity.
@@ -2803,7 +2804,7 @@ from its spawn record's seed through the same hash it always had (`SpriteManifes
 so creatures kept their looks when it moved out of Game.
 
 **Where the map is drawn** (`PLAN-map-renderer-out-of-map-window.md`, `Presentation.MapRendering`).
-- `MapRenderer` draws the world through a `MapCamera`: the flat fill, the cached terrain image, the row walk
+- `MapRenderer` draws the world through a `TileMapCamera`: the flat fill, the cached terrain image, the row walk
   (with health bars, loot and charging badges and the dodge glow, drawn in the entity's turn so a later row
   covers them), the cached glow. It reads only `IMapViewQuery`, `AuraView`, the camera and the manifest --
   not the World, the store or the bus (`MapWindowArchitectureTests`) -- so the map tab can hand it an authored
@@ -2816,11 +2817,12 @@ so creatures kept their looks when it moved out of Game.
   at every way of moving the camera. Terrain and aura changes are told: `InvalidateTerrain`/`InvalidateTerrainIn`
   (MapWindow forwards the four terrain events, and drops both images when the map's bounds change) and
   `AuraView.Version`.
-- `MapCamera` reads `IMapViewQuery` (bounds, on-map), refreshes its own scroll limits, and owns tile rectangles;
-  following the player is MapWindow's.
-- Known, not fixed: map fonts are fixed sizes tuned for 36 px tiles, so at Borough zoom (9 px) a glyph overflows
-  its tile -- Stone floor's `][` under a wall shows as a white mark in the row below (TODO.md "Map glyphs
-  overflow their tiles when zoomed out").
+- `TileMapCamera` (UIEngine) reads its `ITileMapArea` (the game's `MapViewTileArea` over `IMapViewQuery`: bounds,
+  on-map), refreshes its own scroll limits, and owns footprints on screen; following the player is MapWindow's. See
+  "Map projection".
+- Known, not fixed: map fonts are fixed sizes tuned for 36 px tiles, so at a small tile scale (the Workshop Map tab's,
+  9 px; the game has no zoom since the map projection plan) a glyph overflows its tile -- Stone floor's `][` under a
+  wall shows as a white mark in the row below (TODO.md "Map glyphs overflow their tiles when zoomed out").
 
 **Where the manifest lives** (`PLAN-sprite-format-and-manifest-out-of-game.md`).
 - `SpriteFormat` (root project, no references) holds the format and its rules; Presentation loads the file
@@ -2865,6 +2867,57 @@ so creatures kept their looks when it moved out of Game.
   are not in the manifest (they are `TerrainDefinition.LinkGroup`); an old file's `LinkGroup` is dropped.
 - `Tests/EngineTests/SpriteManifestFormat` parses the checked-in `Definitions/Master/Sprites.jsonl` and
   re-serializes it byte for byte.
+
+### Map projection (2026-12-15)
+
+Part 1 of the isometric overhaul (`PLAN-map-projection.md`): the 3/4 view behind a seam, so Cadence can draw a tile
+map in 3/4 or isometric and the game picks one. Nothing the player sees changed.
+
+- **The seam is `ITileProjection`** (UIEngine `TileMaps`): tile to screen as an affine `TileScreenTransform`, a
+  footprint's place on screen (`TileFootprintScreen`: corner, size, ground anchor, ground row), the tiles a view
+  shows (`FillVisibleRegion` into a `TileRegion`, rows of tiles, with a `TileOverscan` past each edge), the draw band
+  a tile is drawn in (`DrawBandOf`, in 3/4 its row), which tile anchors a footprint, the grid step for a
+  `ScreenDirection`, scroll limits, and the reach box (`SpriteReachBox`, SpriteFormat). `ThreeQuarterProjection` is
+  today's view; `TileProjectionConformanceTests` hold any projection to the shared rules (a stretched 3/4 stands in
+  for a second one until part 4).
+- **The game chooses once.** `GameMapView` holds the projection, the tile scale (36 px) and the reach box; it is the
+  only code that names a concrete projection (`MapProjectionArchitectureTests`, reading the engine's and the game's
+  source for every concrete `ITileProjection` UIEngine holds). The Workshop's map, sprite previews and manifest
+  checks take theirs from it.
+- **`TileMapCamera`** replaced `MapCamera` and its zoom levels: a sliding tile scale, a projection that can be
+  switched while running (each keeping the centre tile; the game never switches -- it would need about twice the
+  sprites, matching in style), footprints on screen, the regions in view and `GridTransform` for the shader.
+- **The renderer reads regions and bands, not rectangles.** The terrain image, wall plan, glow texels, overlay
+  texels and occupant walk each fill a region; `MapDrawOrder` plans band by band; the reach box is a value carried
+  by the manifest (`SpriteManifest.ReachBox`), never a constant. The occupied cells are still read as rows, a 3/4
+  band: isometric needs another walk (part 4).
+- **The shader takes an affine transform** (`SpriteEffectTileTransform`, two rows): the glow and the tile overlay
+  map a draw position to tile coordinates whatever the grid's axes, and the overlay gets each tile's screen size for
+  a fill's rise and a ring's depth. `MapTileLayerCache` sizes its image from the region's screen bounds.
+- **Keys name screen directions**: WASD and Dodge's keys are `ScreenDirection`s the projection turns into steps
+  (`ScreenDirectionSteps.StepOf`).
+- **Tests.** Phase 0 recorded every draw of five scenes at three camera settings and held each phase to them,
+  equal draw for draw. They are now rules (`MapRendererDrawRuleTests`): floors cover the view and come first, faces
+  and tops sit on their walls, occupants stand on their footprints with their marks after them, what stands in front
+  covers and fades, shadows lie on the tiles a flyer covers, ground marks lie under what stands -- read through the
+  camera at every setting, so new art doesn't break them (a rule was checked by drawing the marks last: it failed).
+  Only the camera geometry (`MapCameraGeometryRecordedTests`: transforms, the texel each point reads, hits) is still
+  recorded exactly.
+- **Measured** (Release, seed 1, frames 600-3600; ms/frame), against the saved build of the code before the plan
+  (`baseline-build-release-pre-projection`), back to back in one sitting:
+
+  | | Baseline | After |
+  |---|---|---|
+  | Headless A/B (3 interleaved runs each), `EcsContext.Update` | 1.461 | 1.442 (same world fingerprint) |
+  | Windowed (2 interleaved runs each), `Draw.Base.MapWindow` | 0.259, 0.270 | 0.257, 0.259 |
+  | Windowed, `Draw.GameLoop.Shell.Draw` | 0.329, 0.342 | 0.325, 0.326 |
+  | Windowed, `Update.Base.MapWindow` | 0.014, 0.014 | 0.016, 0.015 |
+
+  No row past noise. The benchmark's camera never moves, so `--benchmark-camera-pan` (GameShell) was added: the
+  camera steps a tile diagonally every 6 frames, back and forth, and the images rebuild as they do while the player
+  runs -- `Update.Base.MapWindow` 0.100-0.117 ms/frame and the map's draw unchanged. The baseline can't take it, so
+  it has no before; it is the figure for part 4 to hold to. The per-pixel shader cost shows only in the whole frame,
+  which moved with the machine (every row, the simulation included, swung up to 10% between runs of one build).
 
 ### Sprite fit outside the map (2026-11-20)
 
@@ -3063,7 +3116,7 @@ most worth seeing at exactly that moment, so it opts out.
 ### Clean up unit tests
 
 `dotnet test` had drifted to 25 failures across 6 independent root causes, all fixed:
-- `MapWindowTests.cs` camera math: `MapCamera.BaseTileSizePixels` is 36, test file assumed stale 18px.
+- `MapWindowTests.cs` camera math: the game's tile is 36 px (`GameMapView.TileScale`), test file assumed stale 18px.
   Added `TileSizePixels`/`ViewportColumns`/`ViewportRows`/`ScreenCenterColumn`/`ScreenCenterRow`
   constants, verified against the real camera.
 - `ContextMenuController.Open` NRE: `ElementPoolService.GraphicsDevice` never wired in tests. Fixed via
@@ -4026,7 +4079,9 @@ own, in one pass; nothing in the UI uses `SpriteBatch`, and nothing ends the pas
 - **The glow is light, not an overlay.** `MapGlowTexels` builds one texel per tile (premultiplied, transparent where no aura
   reaches or off the map) over the grid plus a 3-tile margin (the walk's overscan of 2, plus 1 for filtering), into a texture
   `MapRenderer` rebuilds when the grid or `AuraView.Version` changes. `SpriteEffectGlow` maps draw space to texels so a
-  tile's centre is its texel's centre; the effect reads it with linear filtering (its own `sampler_state`), so light shades
+  tile's centre is its texel's centre (an affine `SpriteEffectTileTransform`, the inverse of the camera's
+  `TileScreenTransform`, so any projection's grid reads it; the tile overlay uses the same, with its tile's screen size
+  beside it for a fill's rise and a ring's depth); the effect reads it with linear filtering (its own `sampler_state`), so light shades
   smoothly, and lights nothing where the read point's own tile is unlit, so the gradient stops in a hard line at an aura's
   last tile, on purpose. Floors and wall faces (the ground image as blitted, the fill, and live face overhangs, so a face
   looks the same cached or live) read it per pixel; anything else standing -- occupants, glyphs -- reads it at the pixel's x
@@ -4077,9 +4132,9 @@ own, in one pass; nothing in the UI uses `SpriteBatch`, and nothing ends the pas
   every 10 frames, then reverted): 0.6-0.9 ms at the default zoom (worst 2.5), 1.7-2.2 ms at Neighborhood (worst 5),
   5.6-6.7 ms at Borough (worst 14). A per-tile lookup shader can't take sprites reaching two tiles past their own, faces and
   tops, and live overhangs without becoming a second renderer; scrolling the cached image and redrawing only the exposed
-  strip would be the fix if one were needed. None is: Borough is a stand-in for a mini-map that will draw a simplified map
-  of its own, Neighborhood will become zoom for aiming long-ranged actions that snaps back, and the player-triggered zooms
-  go when the mini-map comes.
+  strip would be the fix if one were needed. None is: the zoom levels are gone (a sliding scale with no use in the game,
+  PLAN-map-projection.md), and at the game's 36 px a camera panned at running speed costs 0.100 ms/frame of rebuilds
+  averaged ("Map projection").
 
 ### The Sprites tab
 

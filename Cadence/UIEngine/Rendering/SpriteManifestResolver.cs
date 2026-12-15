@@ -54,8 +54,8 @@ public sealed class SpriteManifestResolver
         Entries = [.. manifest.Entries.Select(entry => new SpriteEntryName(entry.Id, entry.Name)).OrderBy(entry => entry.Name, StringComparer.Ordinal)];
     }
 
-    /// <summary>Loads and checks the Sprites table at path; a record that fails or breaks a rule is left out and listed in ManifestProblems.</summary>
-    public static SpriteManifestResolver Load(string path) => new(SpriteManifest.Load(path));
+    /// <summary>Loads and checks the Sprites table at path, holding each entry to reachBox; a record that fails or breaks a rule is left out and listed in ManifestProblems.</summary>
+    public static SpriteManifestResolver Load(string path, SpriteReachBox reachBox) => new(SpriteManifest.Load(path, reachBox));
 
     /// <summary>Why each record left out was left out (SpriteManifest.Problems); a host reports them at startup.</summary>
     public IReadOnlyList<string> ManifestProblems { get; }

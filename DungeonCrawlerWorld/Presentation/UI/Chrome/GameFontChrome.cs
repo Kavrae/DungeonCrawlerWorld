@@ -22,9 +22,8 @@ public static class GameFontChrome
     /// <summary>Double MapTinyFontSize -- legible at a glance without competing with the main glyph. See MapWindow's own up/down layer-occupancy badges.</summary>
     public static int MapBadgeFontSize = MapTinyFontSize * 2;
 
-    /// <summary>Floating text over the map at Team zoom, and the smaller size used at Neighborhood zoom; Borough zoom draws none.</summary>
+    /// <summary>Floating text over the map at the game's tile scale; another scale draws it in proportion.</summary>
     public static int FloatingTextFontSize = 20;
-    public static int FloatingTextNeighborhoodFontSize = 12;
 
     public static float HotbarSlotGlyphFontFraction = 0.75f;
     public static float HotbarOverlayFontFraction = 0.3f;

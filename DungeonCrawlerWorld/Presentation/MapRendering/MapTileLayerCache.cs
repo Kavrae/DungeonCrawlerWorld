@@ -1,3 +1,4 @@
+using UIEngine.TileMaps;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using UIEngine.Rendering;
@@ -32,9 +33,9 @@ namespace Presentation.MapRendering;
 /// and swapping render targets mid-pass would mean unwinding and restoring ambient state that
 /// UiRenderService's Push/PopRenderState stack deliberately owns.
 ///
-/// One tile of overscan on each axis: MapCamera already sizes its grid to contentSize/tileSize
-/// + 2 for exactly this reason, and the blit shifts by up to one tile, so the texture has to
-/// cover the shifted footprint without exposing an unpainted edge.
+/// The blit shifts by a drag's sub-tile offset, so the texture covers the grid TileMapCamera.FillGridRegion
+/// gives, which every projection widens to hold whatever that offset brings into view
+/// (ITileProjection.FillVisibleRegion) -- no edge of the image shows unpainted.
 /// </remarks>
 public sealed class MapTileLayerCache : IDisposable
 {
@@ -44,6 +45,8 @@ public sealed class MapTileLayerCache : IDisposable
     private RenderTarget2D? _target;
     private bool _isDirty = true;
     private MapImageKey _renderedKey;
+
+    private Rectangle _renderedArea;
 
     /// <param name="backgroundColor">What the image holds where nothing is drawn: the ground's flat fill, so the blit covers it and nothing is drawn beneath, or Transparent for an image drawn over others.</param>
     public MapTileLayerCache(GraphicsDevice graphicsDevice, Color backgroundColor)
@@ -65,10 +68,11 @@ public sealed class MapTileLayerCache : IDisposable
     /// </summary>
     /// <param name="batch">The batch to render the tiles with -- begun and ended internally, so it must not already be active.</param>
     /// <param name="key">What the image should show now.</param>
+    /// <param name="imageArea">Where the image lies on screen with no drag: its size, and where the grid's drawing is moved from (TileMapCamera.ScreenBoundsOf).</param>
     /// <param name="drawTiles">Renders the grid key describes at whole-tile positions with no sub-tile offset -- the renderer supplies the pass itself rather than this type knowing anything about the map.</param>
-    public void EnsureRendered(SpriteEffectBatch batch, MapImageKey key, Action<SpriteEffectBatch, MapImageKey> drawTiles)
+    public void EnsureRendered(SpriteEffectBatch batch, MapImageKey key, Rectangle imageArea, Action<SpriteEffectBatch, MapImageKey> drawTiles)
     {
-        if (key.TileColumns <= 0 || key.TileRows <= 0 || key.TileSize.X <= 0 || key.TileSize.Y <= 0)
+        if (imageArea.Width <= 0 || imageArea.Height <= 0)
         {
             return;
         }
@@ -76,13 +80,12 @@ public sealed class MapTileLayerCache : IDisposable
         // IsContentLost covers a device reset (alt-tab from fullscreen, driver recovery) silently
         // discarding the texture behind our back -- without it the map would render as whatever
         // garbage the reclaimed surface held, with no invalidation ever raised to explain why.
-        if (!_isDirty && key == _renderedKey && _target is { IsDisposed: false, IsContentLost: false })
+        if (!_isDirty && key == _renderedKey && imageArea == _renderedArea && _target is { IsDisposed: false, IsContentLost: false })
         {
             return;
         }
 
-        var gridChanged = key.TileColumns != _renderedKey.TileColumns || key.TileRows != _renderedKey.TileRows || key.TileSize != _renderedKey.TileSize;
-        if (gridChanged || _target is null || _target.IsDisposed)
+        if (_target is null || _target.IsDisposed || _target.Width != imageArea.Width || _target.Height != imageArea.Height)
         {
             _target?.Dispose();
 
@@ -90,8 +93,8 @@ public sealed class MapTileLayerCache : IDisposable
             // to survive untouched across the many frames between rebuilds.
             _target = new RenderTarget2D(
                 _graphicsDevice,
-                key.TileColumns * key.TileSize.X,
-                key.TileRows * key.TileSize.Y,
+                imageArea.Width,
+                imageArea.Height,
                 mipMap: false,
                 SurfaceFormat.Color,
                 DepthFormat.None,
@@ -110,6 +113,7 @@ public sealed class MapTileLayerCache : IDisposable
         _graphicsDevice.Clear(_backgroundColor);
 
         batch.Begin();
+        batch.DrawOffset = new Vector2(-imageArea.X, -imageArea.Y);
         drawTiles(batch, key);
         batch.End();
 
@@ -123,25 +127,25 @@ public sealed class MapTileLayerCache : IDisposable
         }
 
         _renderedKey = key;
+        _renderedArea = imageArea;
         _isDirty = false;
     }
 
     /// <summary>
-    /// Blits the cached image. position is where the grid's own (0,0) tile corner belongs on
-    /// screen -- the renderer passes -RenderPixelOffset, reproducing exactly the shift every tile
-    /// used to apply individually.
+    /// Blits the cached image at its area moved by offset -- the renderer passes -RenderPixelOffset, reproducing exactly the
+    /// shift every tile used to apply individually.
     /// </summary>
     /// <param name="key">What the image must show; an image rendered for anything else isn't drawn.</param>
     /// <returns>Whether anything was drawn -- false before the first successful render, and when the camera has moved since the image was rendered, so the caller can draw the tiles directly rather than show a stale or empty viewport for a frame.</returns>
     /// <param name="style">How the sprite effect shades the image as it is blitted -- the ground is lit by the glow here, not when rendered.</param>
-    public bool Draw(SpriteEffectBatch batch, MapImageKey key, Vector2 position, SpriteDrawStyle style)
+    public bool Draw(SpriteEffectBatch batch, MapImageKey key, Vector2 offset, SpriteDrawStyle style)
     {
         if (_target is null || _target.IsDisposed || _isDirty || key != _renderedKey)
         {
             return false;
         }
 
-        batch.Draw(_target, position, null, Color.White, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, style);
+        batch.Draw(_target, new Vector2(_renderedArea.X, _renderedArea.Y) + offset, null, Color.White, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, style);
         return true;
     }
 

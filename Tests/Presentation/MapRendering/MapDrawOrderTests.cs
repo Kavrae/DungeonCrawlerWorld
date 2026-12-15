@@ -1,7 +1,12 @@
 using Engine.Math;
+using Engine.Tiles;
 using Game.Modules.Core.Components;
 using Microsoft.Xna.Framework;
 using Presentation.MapRendering;
+using Tests.UIEngine.TileMaps;
+using SpriteFormat;
+using UIEngine.Rendering;
+using UIEngine.TileMaps;
 
 namespace Tests.Presentation.MapRendering;
 
@@ -12,10 +17,10 @@ public sealed class MapDrawOrderTests
     private const int GridRows = 10;
     private static readonly Point Scroll = new(10, 10);
 
-    private static List<MapDrawItem> Plan(FakeMapView map, int mapLayer = 0, int layerCount = 1, IReadOnlyList<MapOverhang>? overhangs = null)
+    private static List<MapDrawItem> Plan(FakeMapView map, int mapLayer = 0, int layerCount = 1, IReadOnlyList<MapOverhang>? overhangs = null, ITileProjection? projection = null)
     {
         var drawOrder = new MapDrawOrder();
-        drawOrder.Plan(map, Scroll, GridColumns, GridRows, mapLayer, layerCount, overhangs ?? []);
+        drawOrder.Plan(map, TestRegions.Around(Scroll, GridColumns, GridRows), TestRegions.Around(Scroll, GridColumns, GridRows, TileOverscan.Reaching(GameMapView.ReachBox)), projection ?? GameMapView.Projection, mapLayer, layerCount, overhangs ?? []);
         return [.. drawOrder.Items];
     }
 
@@ -32,6 +37,20 @@ public sealed class MapDrawOrderTests
         var items = Plan(map);
 
         Assert.IsGreaterThan(IndexOf(items, north, MapDrawItemKind.Blocking), IndexOf(items, southWest, MapDrawItemKind.Blocking));
+    }
+
+    [TestMethod]
+    public void Plan_AStandingOccupant_IsYieldedFromTheTileTheProjectionAnchorsItAt()
+    {
+        var map = new FakeMapView();
+        var tall = map.AddBlocking(15, 13, new Vector2Byte(1, 2));
+        var eastInTopRow = map.AddBlocking(18, 13);
+
+        var bottomAnchored = Plan(map);
+        var topAnchored = Plan(map, projection: new TopLeftAnchoredProjection(GameMapView.Projection));
+
+        Assert.IsGreaterThan(IndexOf(bottomAnchored, eastInTopRow, MapDrawItemKind.Blocking), IndexOf(bottomAnchored, tall, MapDrawItemKind.Blocking));
+        Assert.IsLessThan(IndexOf(topAnchored, eastInTopRow, MapDrawItemKind.Blocking), IndexOf(topAnchored, tall, MapDrawItemKind.Blocking));
     }
 
     [TestMethod]
@@ -225,4 +244,36 @@ public sealed class MapDrawOrderTests
         Assert.HasCount(1, badges);
         Assert.IsTrue(badges[0].HasHigherLayer);
     }
+}
+
+/// <summary>A projection that lays tiles out as another does but draws a standing footprint from its top-left tile.</summary>
+internal sealed class TopLeftAnchoredProjection(ITileProjection layout) : ITileProjection
+{
+    public SpriteReachBox ReachBox => layout.ReachBox;
+
+    public TileScreenTransform TransformFor(float tileScale) => layout.TransformFor(tileScale);
+
+    public TileFootprintScreen FootprintOnScreen(TileScreenTransform transform, Point position, Point size) =>
+        layout.FootprintOnScreen(transform, position, size);
+
+    public void FillVisibleRegion(TileScreenTransform transform, Vector2 viewSize, TileOverscan overscan, TileRegion region) =>
+        layout.FillVisibleRegion(transform, viewSize, overscan, region);
+
+    public int DrawBandOf(Point tile) => layout.DrawBandOf(tile);
+
+    public Point AnchorTileOf(Point position, Point size) => position;
+
+    public (Vector2 TopLeft, Vector2 Size) SpriteBoxOnScreen(TileFootprintScreen footprint, Point footprintTiles, SpriteTileArea drawnTiles) =>
+        layout.SpriteBoxOnScreen(footprint, footprintTiles, drawnTiles);
+
+    public TileFootprintScreen SubdivisionOnScreen(TileFootprintScreen tile, int divisions, Point cell) => layout.SubdivisionOnScreen(tile, divisions, cell);
+
+    public void FillGround<TTarget>(TTarget target, TileFootprintScreen footprint, Color color, SpriteDrawStyle style)
+        where TTarget : ISpriteDrawTarget =>
+        layout.FillGround(target, footprint, color, style);
+
+    public Point GridStepFor(ScreenDirection direction) => layout.GridStepFor(direction);
+
+    public (Point Minimum, Point Maximum) ScrollLimitsFor(MapBounds bounds, Vector2 viewSize, float tileScale) =>
+        layout.ScrollLimitsFor(bounds, viewSize, tileScale);
 }

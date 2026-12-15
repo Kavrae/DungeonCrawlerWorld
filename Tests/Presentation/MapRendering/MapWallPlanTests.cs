@@ -1,5 +1,7 @@
 using Microsoft.Xna.Framework;
 using Presentation.MapRendering;
+using Tests.UIEngine.TileMaps;
+using UIEngine.TileMaps;
 using Presentation.Rendering;
 using SpriteFormat;
 using UIEngine.Rendering;
@@ -34,7 +36,7 @@ public sealed class MapWallPlanTests
         new SpriteManifestEntry(FaceOnly, [FaceCell]),
         new SpriteManifestEntry(FaceAndTop, [FaceCell], Top: TopPart),
         new SpriteManifestEntry(TwoRowFaceAndTop, [TwoRowFaceCell], PixelsPerTile: 16, Top: TopPart),
-    ]), TestSpriteSheets.Of(Sheet)));
+    ]), TestSpriteSheets.Of(Sheet), ThreeQuarterProjection.ViewReachBox));
 
     private static IEnumerable<SpriteManifestEntry> WithIds(IEnumerable<SpriteManifestEntry> entries) =>
         entries.Select(entry => entry with { Id = SpriteManifestEntry.IdFor(entry.Name) });
@@ -46,9 +48,9 @@ public sealed class MapWallPlanTests
     private static MapWallPlan Plan(FakeMapView map, Point? scroll = null)
     {
         var cells = new MapTerrainCells(map, Sprites);
-        cells.Read(scroll ?? Scroll, GridColumns, GridRows, mapLayer: 0);
+        cells.Read(TestRegions.Around(scroll ?? Scroll, GridColumns, GridRows, MapTerrainCells.OverscanFor(GameMapView.ReachBox)), mapLayer: 0);
         var plan = new MapWallPlan();
-        plan.Plan(cells, scroll ?? Scroll, GridColumns, GridRows);
+        plan.Plan(cells, TestRegions.Around(scroll ?? Scroll, GridColumns, GridRows, TileOverscan.Reaching(GameMapView.ReachBox)), GameMapView.ReachBox);
         return plan;
     }
 

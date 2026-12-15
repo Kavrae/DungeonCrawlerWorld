@@ -1,5 +1,6 @@
 using SpriteFormat;
 using UIEngine.Rendering;
+using UIEngine.TileMaps;
 
 namespace Tests.UIEngine;
 
@@ -17,7 +18,7 @@ public static class TestSprites
     /// <summary>The checked-in sheets.</summary>
     public static SpriteSheets Sheets => LoadedSheets.Value;
 
-    private static readonly Lazy<SpriteManifestResolver> LoadedResolver = new(() => SpriteManifestResolver.Load(ManifestPath));
+    private static readonly Lazy<SpriteManifestResolver> LoadedResolver = new(() => SpriteManifestResolver.Load(ManifestPath, ThreeQuarterProjection.ViewReachBox));
 
     public static SpriteManifestResolver Resolver => LoadedResolver.Value;
 }

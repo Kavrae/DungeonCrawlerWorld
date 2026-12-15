@@ -1,3 +1,4 @@
+using UIEngine.TileMaps;
 using Microsoft.Xna.Framework;
 using SpriteFormat;
 
@@ -21,8 +22,8 @@ namespace Presentation.MapRendering;
 /// wall's row (MapDrawOrder). A one-row face covers nothing but its own wall and is always cached.
 /// </para>
 /// <para>
-/// Walks the same overscan as the row walk -- SpriteReach.MaximumRowsAbove rows below the grid and
-/// SpriteReach.MaximumColumnsBeside columns either side -- since a wall just outside the grid can reach into it. Off the
+/// Walks the same region as the row walk -- the grid widened by the reach box (TileOverscan.Reaching) -- since a wall
+/// just outside the grid can reach into it. Off the
 /// map counts as a wall: nothing stands there, and a wall running off the loaded map shows no face at its edge that would
 /// pop when the neighbour loads.
 /// </para>
@@ -39,20 +40,19 @@ public sealed class MapWallPlan
     /// <summary>The last Plan's live pieces, sorted by MapOverhang.CompareDrawOrder for the row walk.</summary>
     public IReadOnlyList<MapOverhang> Overhangs => _overhangs;
 
-    /// <param name="cells">The terrain around the grid, read (MapTerrainCells.Read) for the same scroll and size.</param>
-    /// <param name="scroll">The map tile at the grid's top-left.</param>
-    public void Plan(MapTerrainCells cells, Point scroll, int tileColumns, int tileRows)
+    /// <param name="cells">The terrain around the grid, read (MapTerrainCells.Read) for the same grid.</param>
+    /// <param name="walk">The grid widened so a wall anchored outside it whose picture reaches in is planned (TileOverscan.Reaching).</param>
+    /// <param name="reach">The box sprites are held to in the projection drawn.</param>
+    public void Plan(MapTerrainCells cells, TileRegion walk, SpriteReachBox reach)
     {
         _cachedPieces.Clear();
         _cachedTops.Clear();
         _overhangs.Clear();
 
-        for (var rowIndex = 0; rowIndex < tileRows + SpriteReach.MaximumRowsAbove; rowIndex++)
+        for (var mapY = walk.MinY; mapY < walk.MaxYExclusive; mapY++)
         {
-            for (var columnIndex = -SpriteReach.MaximumColumnsBeside; columnIndex < tileColumns + SpriteReach.MaximumColumnsBeside; columnIndex++)
+            for (var mapX = walk.RowMinX(mapY); mapX < walk.RowMaxXExclusive(mapY); mapX++)
             {
-                var mapX = scroll.X + columnIndex;
-                var mapY = scroll.Y + rowIndex;
                 if (!cells.HasStructure(mapX, mapY))
                 {
                     continue;
@@ -61,12 +61,12 @@ public sealed class MapWallPlan
                 var hasTop = cells.TryGetTop(mapX, mapY, out var top, out var raisedRows);
                 if ((!hasTop || !IsWallOrOffMap(cells, mapX, mapY + 1)) && cells.TryGetFace(mapX, mapY, out var face))
                 {
-                    Place(cells, new MapOverhang(mapX, mapY, mapX, mapY, face, IsTop: false));
+                    Place(cells, new MapOverhang(mapX, mapY, mapX, mapY, face, IsTop: false), reach);
                 }
 
                 if (hasTop)
                 {
-                    Place(cells, new MapOverhang(mapX, mapY, mapX, mapY - raisedRows, top, IsTop: true));
+                    Place(cells, new MapOverhang(mapX, mapY, mapX, mapY - raisedRows, top, IsTop: true), reach);
                 }
             }
         }
@@ -76,14 +76,14 @@ public sealed class MapWallPlan
     }
 
     /// <summary>Which tiles piece's drawn picture touches, relative to the tile it sits on.</summary>
-    public static SpriteTileArea AreaOf(MapOverhang piece) =>
+    public static SpriteTileArea AreaOf(MapOverhang piece, SpriteReachBox reach) =>
         piece.Visual.Sprite is { } sprite
-            ? SpritePlacementTiles.DrawnTiles(1, 1, sprite.SourceRectangle.Width, sprite.SourceRectangle.Height, sprite.Placement)
+            ? SpritePlacementTiles.DrawnTiles(1, 1, sprite.SourceRectangle.Width, sprite.SourceRectangle.Height, sprite.Placement, reach)
             : new SpriteTileArea(0, 0, 1, 1);
 
-    private void Place(MapTerrainCells cells, MapOverhang piece)
+    private void Place(MapTerrainCells cells, MapOverhang piece, SpriteReachBox reach)
     {
-        if (!CoversOnlyWalls(cells, piece))
+        if (!CoversOnlyWalls(cells, piece, reach))
         {
             _overhangs.Add(piece);
         }
@@ -97,9 +97,9 @@ public sealed class MapWallPlan
         }
     }
 
-    private static bool CoversOnlyWalls(MapTerrainCells cells, MapOverhang piece)
+    private static bool CoversOnlyWalls(MapTerrainCells cells, MapOverhang piece, SpriteReachBox reach)
     {
-        var area = AreaOf(piece);
+        var area = AreaOf(piece, reach);
         for (var row = (int)MathF.Floor(area.Top); row < (int)MathF.Ceiling(area.Bottom); row++)
         {
             for (var column = (int)MathF.Floor(area.Left); column < (int)MathF.Ceiling(area.Right); column++)

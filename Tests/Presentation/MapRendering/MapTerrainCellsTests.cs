@@ -1,7 +1,9 @@
 using Microsoft.Xna.Framework;
 using Presentation.MapRendering;
+using Tests.UIEngine.TileMaps;
 using SpriteFormat;
 using UIEngine.Rendering;
+using UIEngine.TileMaps;
 
 namespace Tests.Presentation.MapRendering;
 
@@ -27,7 +29,7 @@ public sealed class MapTerrainCellsTests
         LinkedWall(Stone, 0),
         LinkedWall(Brick, 2),
         new SpriteManifestEntry(Plain, [TestSpriteSheets.Cell("sheet.png", 0, 9)]),
-    ]), TestSpriteSheets.Of("sheet.png")));
+    ]), TestSpriteSheets.Of("sheet.png"), ThreeQuarterProjection.ViewReachBox));
 
     private static IEnumerable<SpriteManifestEntry> WithIds(IEnumerable<SpriteManifestEntry> entries) =>
         entries.Select(entry => entry with { Id = SpriteManifestEntry.IdFor(entry.Name) });
@@ -35,7 +37,7 @@ public sealed class MapTerrainCellsTests
     private static MapTerrainCells Read(FakeMapView map)
     {
         var cells = new MapTerrainCells(map, Sprites);
-        cells.Read(Scroll, 20, 20, mapLayer: 0);
+        cells.Read(TestRegions.Around(Scroll, 20, 20, MapTerrainCells.OverscanFor(GameMapView.ReachBox)), mapLayer: 0);
         return cells;
     }
 
@@ -187,5 +189,27 @@ public sealed class MapTerrainCellsTests
         Assert.IsFalse(cells.HasStructure(5, 5));
         Assert.IsTrue(cells.IsOnMap(0, 0));
         Assert.IsFalse(cells.IsOnMap(-1, 0));
+    }
+
+    [TestMethod]
+    public void TheThreeQuarterRead_ReachesAsFarAsItAlwaysHas()
+    {
+        Assert.AreEqual(new TileOverscan(5, 3, 5, 4), MapTerrainCells.OverscanFor(ThreeQuarterProjection.ViewReachBox));
+    }
+
+    [TestMethod]
+    [DataRow(2, 2, 0)]
+    [DataRow(0, 1, 2)]
+    [DataRow(1, 0, 3)]
+    public void TheRead_HoldsTheWallWalk_AndAWallPictureReachingOutOfIt(int rowsAbove, int columnsBeside, int rowsBelow)
+    {
+        var reach = new SpriteReachBox(rowsAbove, columnsBeside, rowsBelow);
+        var walk = TileOverscan.Reaching(reach);
+        var read = MapTerrainCells.OverscanFor(reach);
+
+        Assert.IsTrue(read.Left >= walk.Left + columnsBeside + 1, "left");
+        Assert.IsTrue(read.Right >= walk.Right + columnsBeside + 1, "right");
+        Assert.IsTrue(read.Above >= walk.Above + rowsAbove + 1, "above");
+        Assert.IsTrue(read.Below >= walk.Below + rowsBelow + 1, "below");
     }
 }

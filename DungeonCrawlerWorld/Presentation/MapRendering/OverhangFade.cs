@@ -2,6 +2,7 @@ using Engine.Math;
 using Microsoft.Xna.Framework;
 using Presentation.UI;
 using UIEngine.Rendering;
+using UIEngine.TileMaps;
 
 namespace Presentation.MapRendering;
 
@@ -40,20 +41,20 @@ public static class OverhangFade
     }
 
     /// <summary>Where a watched entity's picture is drawn: its sprite by its placement, or its footprint for a glyph or a sprite with none.</summary>
-    public static Rectangle WatchedRectangle(Vector2 footprintTopLeft, Vector2 footprintSize, Vector2Byte footprintTiles, SpriteView? sprite)
+    public static Rectangle WatchedRectangle(ITileProjection projection, TileFootprintScreen footprint, Vector2Byte footprintTiles, SpriteView? sprite)
     {
         var (topLeft, size) = sprite is { } spriteView
-            ? SpritePlacementMath.DrawnRectangle(footprintTopLeft, footprintSize, footprintTiles, new Point(spriteView.SourceRectangle.Width, spriteView.SourceRectangle.Height), spriteView.Placement)
-            : (footprintTopLeft, footprintSize);
+            ? SpritePlacementMath.DrawnRectangle(projection, footprint, footprintTiles, new Point(spriteView.SourceRectangle.Width, spriteView.SourceRectangle.Height), spriteView.Placement)
+            : (footprint.TopLeft, footprint.Size);
 
         return new Rectangle((int)topLeft.X, (int)topLeft.Y, (int)size.X, (int)size.Y);
     }
 
     /// <summary>The player's watched rectangle: their footprint grown by one tile on every side, grown further to hold their drawn sprite where it reaches past that.</summary>
-    public static Rectangle PlayerRectangle(Rectangle drawnSprite, Vector2 footprintTopLeft, Vector2 footprintSize, Point tileSize)
+    public static Rectangle PlayerRectangle(Rectangle drawnSprite, TileFootprintScreen footprint)
     {
-        var surrounding = new Rectangle((int)footprintTopLeft.X, (int)footprintTopLeft.Y, (int)footprintSize.X, (int)footprintSize.Y);
-        surrounding.Inflate(tileSize.X, tileSize.Y);
+        var surrounding = footprint.Bounds;
+        surrounding.Inflate((int)footprint.TileScreenSize.X, (int)footprint.TileScreenSize.Y);
 
         return Rectangle.Union(surrounding, drawnSprite);
     }

@@ -1,5 +1,6 @@
 using Engine.Math;
 using Microsoft.Xna.Framework.Input;
+using UIEngine.TileMaps;
 
 namespace Presentation.UI;
 
@@ -10,13 +11,13 @@ namespace Presentation.UI;
 /// </remarks>
 public static class DodgeFootprint
 {
-    /// <summary>The keys that confirm a Dodge in a cardinal direction, with the letter drawn on the tile each aims at.</summary>
-    public static readonly (Keys Key, string Label, Vector3Int Direction)[] DirectionalKeys =
+    /// <summary>The keys that confirm a Dodge toward a direction on the screen, with the letter drawn on the tile each aims at; the projection makes each a map step (ScreenDirectionSteps.StepOf).</summary>
+    public static readonly (Keys Key, string Label, ScreenDirection Direction)[] DirectionalKeys =
     [
-        (Keys.W, "W", new Vector3Int(0, -1, 0)),
-        (Keys.S, "S", new Vector3Int(0, 1, 0)),
-        (Keys.A, "A", new Vector3Int(-1, 0, 0)),
-        (Keys.D, "D", new Vector3Int(1, 0, 0)),
+        (Keys.W, "W", ScreenDirection.Up),
+        (Keys.S, "S", ScreenDirection.Down),
+        (Keys.A, "A", ScreenDirection.Left),
+        (Keys.D, "D", ScreenDirection.Right),
     ];
 
     /// <summary>The one-tile step toward aimedTile from the footprint at footprintPosition: each axis -1, 0 or 1 by which side of the footprint the tile lies on. Null for a tile inside the footprint, a Dodge in place.</summary>

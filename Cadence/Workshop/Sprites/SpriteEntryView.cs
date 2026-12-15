@@ -49,7 +49,8 @@ public sealed record SpriteEntryView(SpriteManifestEntry Entry, SpriteEntryKind 
 
     /// <param name="sheets">The sheets the entry's cells name.</param>
     /// <param name="sheetExists">Whether a sheet path (relative to the spritesheets folder) is a file there.</param>
-    public static SpriteEntryView Of(SpriteManifestEntry entry, SpriteSheets sheets, Func<string, bool> sheetExists)
+    /// <param name="reachBox">The box the game holds sprites to (SpriteManifest.ReachBox).</param>
+    public static SpriteEntryView Of(SpriteManifestEntry entry, SpriteSheets sheets, Func<string, bool> sheetExists, SpriteReachBox reachBox)
     {
         var face = entry.Face;
         var kind = entry.Top is not null ? SpriteEntryKind.Wall : entry.Linking != SpriteLinking.None ? SpriteEntryKind.LinkedSet : SpriteEntryKind.Options;
@@ -59,7 +60,7 @@ public sealed record SpriteEntryView(SpriteManifestEntry Entry, SpriteEntryKind 
 
         var entrySheets = parts.SelectMany(static part => part.Part.Cells).OfType<SpriteManifestCell>().Select(cell => cell.SheetId).Distinct()
             .Select(id => sheets.TryGet(id, out var sheet) ? sheet : null).OfType<SpriteSheetRecord>().ToList();
-        return new SpriteEntryView(entry, kind, parts, entrySheets, ProblemsOf(entry, parts, sheets, entrySheets, sheetExists));
+        return new SpriteEntryView(entry, kind, parts, entrySheets, ProblemsOf(entry, parts, sheets, entrySheets, sheetExists, reachBox));
     }
 
     /// <summary>How a part linked by linking lays out its slots; null for None.</summary>
@@ -70,10 +71,10 @@ public sealed record SpriteEntryView(SpriteManifestEntry Entry, SpriteEntryKind 
         _ => null,
     };
 
-    private static List<SpriteEntryProblem> ProblemsOf(SpriteManifestEntry entry, IReadOnlyList<SpriteEntryPartView> parts, SpriteSheets sheets, IReadOnlyList<SpriteSheetRecord> entrySheets, Func<string, bool> sheetExists)
+    private static List<SpriteEntryProblem> ProblemsOf(SpriteManifestEntry entry, IReadOnlyList<SpriteEntryPartView> parts, SpriteSheets sheets, IReadOnlyList<SpriteSheetRecord> entrySheets, Func<string, bool> sheetExists, SpriteReachBox reachBox)
     {
         var problems = new List<SpriteEntryProblem>();
-        if (SpriteManifestValidation.FindProblem(entry, sheets) is { } refusal)
+        if (SpriteManifestValidation.FindProblem(entry, sheets, reachBox) is { } refusal)
         {
             problems.Add(new SpriteEntryProblem(WorkshopProblemSeverity.Error, $"{refusal} The game leaves it out, so its name draws its glyph."));
         }

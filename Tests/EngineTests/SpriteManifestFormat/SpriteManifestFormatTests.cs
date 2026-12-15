@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using SpriteFormat;
+using UIEngine.TileMaps;
 
 namespace Tests.EngineTests.SpriteManifestFormat;
 
@@ -35,7 +36,7 @@ public sealed class SpriteManifestFormatTests
 
     private static SpriteSheetRecord SheetOf(SpriteManifestCell cell) => AllSheets.SheetOf(cell)!;
 
-    private static SpriteManifest ParseTable(string table) => SpriteManifest.Read(table, SpriteManifest.FileName, AllSheets);
+    private static SpriteManifest ParseTable(string table) => SpriteManifest.Read(table, SpriteManifest.FileName, AllSheets, ThreeQuarterProjection.ViewReachBox);
 
     /// <summary>The one record line of a table of entry alone.</summary>
     private static string RecordLine(SpriteManifestEntry entry) => ManifestJson(entry).Split('\n')[1];
@@ -449,7 +450,7 @@ public sealed class SpriteManifestFormatTests
     {
         var smudged = new SpriteManifestEntry("Smudged", [TestSpriteSheets.Cell(Sheet, 0, 0, Tint: tint)]);
 
-        var problem = SingleProblem(SpriteManifest.FromEntries([smudged], AllSheets));
+        var problem = SingleProblem(SpriteManifest.FromEntries([smudged], AllSheets, ThreeQuarterProjection.ViewReachBox));
 
         StringAssert.Contains(problem, "'Smudged'");
         Assert.ThrowsExactly<InvalidOperationException>(() => ManifestJson(smudged));
@@ -626,10 +627,10 @@ public sealed class SpriteManifestFormatTests
     {
         var json = ManifestJson(PlacedEntry("Giant", 80, 48, 16));
 
-        var reach = SpriteReach.Of(80, 48, new SpritePlacement(16, 40, 48));
+        var reach = SpriteReach.Of(80, 48, new SpritePlacement(16, 40, 48), ThreeQuarterProjection.ViewReachBox);
 
         Assert.IsTrue(ParseTable(json).TryGetEntry("Giant", out _));
-        Assert.AreEqual(new SpriteReach(2, 2, 2, 0, RaisedRows: 0, IsWithinReachBox: true), reach);
+        Assert.AreEqual(new SpriteReach(2, 2, 2, 0, RaisedRows: 0, IsWithinReachBox: true, ThreeQuarterProjection.ViewReachBox), reach);
     }
 
     [TestMethod]
@@ -648,7 +649,7 @@ public sealed class SpriteManifestFormatTests
     {
         var json = File.ReadAllText(Tests.UIEngine.TestSprites.ManifestPath);
 
-        var entries = SpriteManifest.Read(json, SpriteManifest.FileName, Tests.UIEngine.TestSprites.Sheets);
+        var entries = SpriteManifest.Read(json, SpriteManifest.FileName, Tests.UIEngine.TestSprites.Sheets, ThreeQuarterProjection.ViewReachBox);
 
         Assert.IsNotEmpty(entries.Entries);
         Assert.IsEmpty(entries.Problems);

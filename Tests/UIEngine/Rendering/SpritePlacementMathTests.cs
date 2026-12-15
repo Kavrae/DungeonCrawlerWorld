@@ -3,6 +3,8 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using SpriteFormat;
 using UIEngine.Rendering;
+using Tests.UIEngine.TileMaps;
+using UIEngine.TileMaps;
 
 namespace Tests.UIEngine.Rendering;
 
@@ -16,7 +18,7 @@ public sealed class SpritePlacementMathTests
     [TestMethod]
     public void DrawnRectangle_NoPixelsPerTile_IsTheFootprintExactly()
     {
-        var (topLeft, size) = SpritePlacementMath.DrawnRectangle(new Vector2(40, 60), new Vector2(64, 64), new Vector2Byte(2, 2), new Point(64, 64), placement: null);
+        var (topLeft, size) = SpritePlacementMath.DrawnRectangle(new ThreeQuarterProjection(), TestFootprints.At(new Vector2(40, 60), new Point(2, 2), 32), new Vector2Byte(2, 2), new Point(64, 64), placement: null);
 
         Assert.AreEqual(new Vector2(40, 60), topLeft);
         Assert.AreEqual(new Vector2(64, 64), size);
@@ -28,7 +30,7 @@ public sealed class SpritePlacementMathTests
     [DataRow(48)]
     public void DrawnRectangle_A64PixelCellAt32PixelsPerTile_IsTwoByTwoTilesAtEveryZoom(int tilePixels)
     {
-        var (_, size) = SpritePlacementMath.DrawnRectangle(Vector2.Zero, new Vector2(tilePixels, tilePixels), OneByOne, new Point(64, 64), new SpritePlacement(32, 32, 64));
+        var (_, size) = SpritePlacementMath.DrawnRectangle(new ThreeQuarterProjection(), TestFootprints.At(Vector2.Zero, new Point(1, 1), tilePixels), OneByOne, new Point(64, 64), new SpritePlacement(32, 32, 64));
 
         Assert.AreEqual(new Vector2(2 * tilePixels, 2 * tilePixels), size);
     }
@@ -43,7 +45,7 @@ public sealed class SpritePlacementMathTests
         var footprintSize = new Vector2(32, 32);
         var placement = new SpritePlacement(32, pivotX, pivotY);
 
-        var (topLeft, size) = SpritePlacementMath.DrawnRectangle(footprintTopLeft, footprintSize, OneByOne, new Point(64, 64), placement);
+        var (topLeft, size) = SpritePlacementMath.DrawnRectangle(new ThreeQuarterProjection(), TestFootprints.At(footprintTopLeft, new Point(1, 1), footprintSize.X), OneByOne, new Point(64, 64), placement);
 
         var pivotOnScreen = new Vector2(topLeft.X + pivotX * size.X / 64f, topLeft.Y + pivotY * size.Y / 64f);
         Assert.AreEqual(footprintTopLeft.X + 16, pivotOnScreen.X, Tolerance);
@@ -56,9 +58,9 @@ public sealed class SpritePlacementMathTests
         var placement = new SpritePlacement(16, 8, 16);
         var source = new Point(16, 16);
 
-        var oneByOne = SpritePlacementMath.DrawnTiles(OneByOne, source, placement);
-        var twoByTwo = SpritePlacementMath.DrawnTiles(new Vector2Byte(2, 2), source, placement);
-        var oneByTwo = SpritePlacementMath.DrawnTiles(new Vector2Byte(1, 2), source, placement);
+        var oneByOne = SpritePlacementMath.DrawnTiles(OneByOne, source, placement, ThreeQuarterProjection.ViewReachBox);
+        var twoByTwo = SpritePlacementMath.DrawnTiles(new Vector2Byte(2, 2), source, placement, ThreeQuarterProjection.ViewReachBox);
+        var oneByTwo = SpritePlacementMath.DrawnTiles(new Vector2Byte(1, 2), source, placement, ThreeQuarterProjection.ViewReachBox);
 
         Assert.AreEqual(new SpriteTileArea(0, 0, 1, 1), oneByOne);
         Assert.AreEqual(new SpriteTileArea(0, 0, 2, 2), twoByTwo);
@@ -71,8 +73,8 @@ public sealed class SpritePlacementMathTests
         var placement = new SpritePlacement(16, 8, 48);
         var source = new Point(16, 48);
 
-        var atOneByOne = SpritePlacementMath.DrawnTiles(OneByOne, source, placement);
-        var atHuge = SpritePlacementMath.DrawnTiles(new Vector2Byte(3, 3), source, placement);
+        var atOneByOne = SpritePlacementMath.DrawnTiles(OneByOne, source, placement, ThreeQuarterProjection.ViewReachBox);
+        var atHuge = SpritePlacementMath.DrawnTiles(new Vector2Byte(3, 3), source, placement, ThreeQuarterProjection.ViewReachBox);
 
         Assert.AreEqual(new SpriteTileArea(0, -2, 1, 1), atOneByOne);
         Assert.AreEqual(0, atHuge.Top, Tolerance);
@@ -84,7 +86,7 @@ public sealed class SpritePlacementMathTests
     [TestMethod]
     public void DrawnTiles_AlreadyInsideTheReachBoxAtThreeByThree_IsUntouched()
     {
-        var area = SpritePlacementMath.DrawnTiles(new Vector2Byte(3, 3), new Point(16, 16), new SpritePlacement(16, 8, 16));
+        var area = SpritePlacementMath.DrawnTiles(new Vector2Byte(3, 3), new Point(16, 16), new SpritePlacement(16, 8, 16), ThreeQuarterProjection.ViewReachBox);
 
         Assert.AreEqual(new SpriteTileArea(0, 0, 3, 3), area);
     }
@@ -106,12 +108,12 @@ public sealed class SpritePlacementMathTests
                     {
                         var footprint = new Vector2Byte(width, height);
                         var sheet = Tests.UIEngine.TestSprites.Sheets.SheetOf(cell)!;
-                        var area = SpritePlacementMath.DrawnTiles(footprint, new Point(cell.SourceWidthOn(sheet), cell.SourceHeightOn(sheet)), part.PlacementFor(cell, sheet));
+                        var area = SpritePlacementMath.DrawnTiles(footprint, new Point(cell.SourceWidthOn(sheet), cell.SourceHeightOn(sheet)), part.PlacementFor(cell, sheet), ThreeQuarterProjection.ViewReachBox);
 
                         var context = $"{name} at {width}x{height}: {area}";
-                        Assert.IsGreaterThanOrEqualTo(-SpriteReach.MaximumColumnsBeside - Tolerance, area.Left, context);
-                        Assert.IsLessThanOrEqualTo(1 + SpriteReach.MaximumColumnsBeside + Tolerance, area.Right, context);
-                        Assert.IsGreaterThanOrEqualTo(height - 1 - SpriteReach.MaximumRowsAbove - Tolerance, area.Top, context);
+                        Assert.IsGreaterThanOrEqualTo(-ThreeQuarterProjection.ViewReachBox.ColumnsBeside - Tolerance, area.Left, context);
+                        Assert.IsLessThanOrEqualTo(1 + ThreeQuarterProjection.ViewReachBox.ColumnsBeside + Tolerance, area.Right, context);
+                        Assert.IsGreaterThanOrEqualTo(height - 1 - ThreeQuarterProjection.ViewReachBox.RowsAbove - Tolerance, area.Top, context);
                         Assert.IsLessThanOrEqualTo(height + Tolerance, area.Bottom, context);
                     }
                 }

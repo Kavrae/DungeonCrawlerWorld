@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using UIEngine.Rendering;
+using UIEngine.TileMaps;
 
 namespace Tests.UIEngine.Rendering;
 
@@ -42,12 +43,12 @@ public sealed class UiRenderStateTests
     [TestMethod]
     public void GlowTransformAfterOffset_ReadsAMovedPositionAtItsUnmovedTexel()
     {
-        var transform = SpriteEffectGlow.TransformFor(new Point(16, 24), new Vector2(-3, 5), marginTiles: 3);
+        var transform = SpriteEffectTileTransform.Inverting(new TileScreenTransform(new Vector2(16, 0), new Vector2(0, 24), new Vector2(-3, 5)), new Point(-3, -3));
         var offset = new Vector2(120, -40);
         var drawPosition = new Vector2(37, 61);
 
-        var moved = SpriteEffectGlow.TexelPositionOf(SpriteEffectGlow.TransformAfterOffset(transform, offset), drawPosition + offset);
-        var unmoved = SpriteEffectGlow.TexelPositionOf(transform, drawPosition);
+        var moved = transform.AfterOffset(offset).PositionOf(drawPosition + offset);
+        var unmoved = transform.PositionOf(drawPosition);
 
         Assert.AreEqual(unmoved.X, moved.X, 0.0001f);
         Assert.AreEqual(unmoved.Y, moved.Y, 0.0001f);

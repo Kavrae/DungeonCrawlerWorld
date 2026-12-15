@@ -109,7 +109,7 @@ public sealed class SpriteLinkPreview(ElementServices services)
             return;
         }
 
-        var drawn = SpritePlacementTiles.DrawnTiles(1, 1, piece.SourceWidthOn(sheet), piece.SourceHeightOn(sheet), part.Part.PlacementFor(piece, sheet), part.RaisedRows);
+        var drawn = SpritePlacementTiles.DrawnTiles(1, 1, piece.SourceWidthOn(sheet), piece.SourceHeightOn(sheet), part.Part.PlacementFor(piece, sheet), _drawer.ReachBox, part.RaisedRows);
         var topLeft = new Vector2((x + drawn.Left) * tilePixels, (y + drawn.Top) * tilePixels);
         var size = new Vector2(drawn.Width * tilePixels, drawn.Height * tilePixels);
         _drawer.Draw(batch, piece, topLeft, size);

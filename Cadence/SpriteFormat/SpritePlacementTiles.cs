@@ -11,14 +11,15 @@ namespace SpriteFormat;
 /// </remarks>
 public static class SpritePlacementTiles
 {
-    /// <summary>The reach box around a footprint footprintRows tall, anchored at its bottom-left tile, in tiles from the footprint's top-left corner.</summary>
-    public static SpriteTileArea ReachBox(int footprintRows) =>
-        new(-SpriteReach.MaximumColumnsBeside, footprintRows - 1 - SpriteReach.MaximumRowsAbove, 1 + SpriteReach.MaximumColumnsBeside, footprintRows);
+    /// <summary>The reach box, reach, around a footprint footprintRows tall, anchored at its bottom-left tile, in tiles from the footprint's top-left corner.</summary>
+    public static SpriteTileArea ReachBox(int footprintRows, SpriteReachBox reach) =>
+        new(-reach.ColumnsBeside, footprintRows - 1 - reach.RowsAbove, 1 + reach.ColumnsBeside, footprintRows + reach.RowsBelow);
 
     /// <summary>Where the sprite draws, in tiles from the footprint's top-left corner.</summary>
     /// <param name="placement">Null stretches it to fill the footprint.</param>
+    /// <param name="reach">The box a footprint larger than 1x1 is shrunk to fit.</param>
     /// <param name="raisedRows">How many rows above the footprint's bottom it sits: a wall's top, drawn on its face.</param>
-    public static SpriteTileArea DrawnTiles(int footprintColumns, int footprintRows, int sourceWidth, int sourceHeight, SpritePlacement? placement, int raisedRows = 0)
+    public static SpriteTileArea DrawnTiles(int footprintColumns, int footprintRows, int sourceWidth, int sourceHeight, SpritePlacement? placement, SpriteReachBox reach, int raisedRows = 0)
     {
         if (placement is not { } placed)
         {
@@ -38,11 +39,11 @@ public static class SpritePlacementTiles
         var shrink = 1f;
         if (footprintColumns > 1 || footprintRows > 1)
         {
-            var reachBox = ReachBox(footprintRows);
+            var reachBox = ReachBox(footprintRows, reach);
             shrink = Fit(shrink, extentLeft, pivotX - reachBox.Left);
             shrink = Fit(shrink, extentRight, reachBox.Right - pivotX);
             shrink = Fit(shrink, extentAbove, pivotY - reachBox.Top);
-            shrink = Fit(shrink, extentBelow, 0);
+            shrink = Fit(shrink, extentBelow, reach.RowsBelow);
         }
 
         return new SpriteTileArea(pivotX - extentLeft * shrink, pivotY - extentAbove * shrink, pivotX + extentRight * shrink, pivotY + extentBelow * shrink);

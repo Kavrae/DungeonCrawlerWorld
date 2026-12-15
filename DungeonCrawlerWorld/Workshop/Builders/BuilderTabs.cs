@@ -14,6 +14,7 @@ using Builders.Terrain;
 using Game.Terrain;
 using Game.Bootstrap;
 using Game.World;
+using Presentation.MapRendering;
 using Presentation.UI;
 using Presentation.UI.Details;
 using Presentation.UI.Inventory;
@@ -56,7 +57,7 @@ public static class BuilderTabs
             offersCascade: false);
         sheetsTable.EvaluateAll();
         var heldSheets = new HeldSheets(sheetsTable);
-        var drawer = new SpriteCellDrawer(uiEngine.SpriteSheetService, () => heldSheets.Current, spritesheetFiles.Exists);
+        var drawer = new SpriteCellDrawer(uiEngine.SpriteSheetService, () => heldSheets.Current, spritesheetFiles.Exists, GameMapView.ReachBox);
         SpritesTab.RegisterElementFactories(uiEngine.ElementPoolService, uiEngine.ElementServices, drawer);
         ContentEditingTable<SpriteManifestEntry>? spritesTable = null;
         Func<Guid, int> spritesDrawingFrom = sheetId => spritesTable?.Documents.Count(document => document.LastGood.Cells.Concat(document.LastGood.Top?.Cells ?? []).Any(cell => cell?.SheetId == sheetId)) ?? 0;
@@ -71,15 +72,15 @@ public static class BuilderTabs
             sessionSprites,
             static entry => entry.Name,
             spriteModOf,
-            entry => SpriteRecordProblems.ChecksOf(entry, heldSheets.Current),
+            entry => SpriteRecordProblems.ChecksOf(entry, heldSheets.Current, drawer.ReachBox),
             placeholderJsonOf: SpritesTab.PlaceholderJsonOf,
             newRecords: SpritesTab.NewRecords,
-            crossRecordProblemsOf: entries => SpriteRecordProblems.Of(entries, heldSheets.Current, spritesheetFiles.ProblemOf, spritesheetFiles.SizeOf, id => spritesTable?.IsDisabled(id) == true),
+            crossRecordProblemsOf: entries => SpriteRecordProblems.Of(entries, heldSheets.Current, drawer.ReachBox, spritesheetFiles.ProblemOf, spritesheetFiles.SizeOf, id => spritesTable?.IsDisabled(id) == true),
             offersCascade: false);
         spritesTable = sprites;
         editing.AddSaveCheck(new SheetGridChanges(sheetsTable, sprites));
         sprites.EvaluateAll();
-        var heldSprites = new HeldSprites(sprites, heldSheets, uiEngine.SpriteSheetService);
+        var heldSprites = new HeldSprites(sprites, heldSheets, uiEngine.SpriteSheetService, drawer.ReachBox);
         heldSprites.Update();
         editing.RunEachUpdate(() =>
         {

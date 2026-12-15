@@ -7,6 +7,7 @@ using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
+using UIEngine.TileMaps;
 
 namespace Workshop.Tests.Browsing;
 
@@ -33,7 +34,7 @@ public sealed class RecordRowTests
         _pool = new ElementPoolService();
         _layers = new UiLayerStack();
         var services = new ElementServices(SharedFonts, TestTextColors.Empty, _pool, render);
-        var spriteSheets = new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, "Definitions", "Master", SpriteFormat.SpriteManifest.FileName)));
+        var spriteSheets = new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, "Definitions", "Master", SpriteFormat.SpriteManifest.FileName), ThreeQuarterProjection.ViewReachBox));
         _pool.RegisterFactory(() => new Window(services));
         _pool.RegisterFactory(() => new TextWindow(services));
         _pool.RegisterFactory(() => new Tooltip(services));

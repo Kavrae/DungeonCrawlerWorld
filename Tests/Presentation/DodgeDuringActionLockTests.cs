@@ -95,10 +95,11 @@ public sealed class DodgeDuringActionLockTests
             EntityActions.For(components, result.Catalogs.ActionCatalog, result.Catalogs.Definitions),
             ecs.EventBus);
 
+        var camera = TestMapCameras.Over(world);
         var actionTargeting = new ActionTargetingController(
             world,
             new MapViewState(),
-            TestMapCameras.Over(world),
+            camera,
             new UiLayerStack(),
             result.Catalogs.ItemCatalog,
             new TransformView(components),
@@ -113,7 +114,7 @@ public sealed class DodgeDuringActionLockTests
         {
             Ecs = ecs,
             PlayerEntityId = playerEntityId,
-            Movement = new PlayerMovementController(playerCommands),
+            Movement = new PlayerMovementController(playerCommands, camera),
             ActionTargeting = actionTargeting,
         };
     }

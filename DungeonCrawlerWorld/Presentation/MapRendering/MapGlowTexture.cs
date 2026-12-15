@@ -1,5 +1,6 @@
 using Game.Views;
 using Microsoft.Xna.Framework.Graphics;
+using UIEngine.TileMaps;
 
 namespace Presentation.MapRendering;
 
@@ -14,16 +15,17 @@ public sealed class MapGlowTexture(MapGlowTexels texels) : IDisposable
     public void Invalidate() => _built.Invalidate();
 
     /// <summary>The texture for the grid key describes, rebuilt first when it is stale; resized with the grid.</summary>
+    /// <param name="area">The tiles the texture covers, MapGlowTexels.OverscanFor around the grid key describes.</param>
     /// <param name="auraVersion">What the image's auras are as of: AuraView.Version with the pulse sources reaching the area folded in (MapRenderer.GlowVersionOf).</param>
     /// <param name="pulseSources">The pulse sources reaching the image's area, laid out if it is rebuilt.</param>
-    public Texture2D Ensure(GraphicsDevice graphicsDevice, MapImageKey key, int auraVersion, IReadOnlyList<PulseSourceReach> pulseSources)
+    public Texture2D Ensure(GraphicsDevice graphicsDevice, MapImageKey key, TileRegion area, int auraVersion, IReadOnlyList<PulseSourceReach> pulseSources)
     {
         if (_texture is { } current && _built.IsCurrentFor(key, auraVersion))
         {
             return current;
         }
 
-        texels.Build(key, pulseSources);
+        texels.Build(area, key.MapLayer, pulseSources);
         if (_texture is null || _texture.Width != texels.Width || _texture.Height != texels.Height)
         {
             _texture?.Dispose();

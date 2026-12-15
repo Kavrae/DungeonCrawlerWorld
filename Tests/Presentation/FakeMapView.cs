@@ -24,12 +24,16 @@ internal sealed class FakeMapView : IMapViewQuery
     private readonly Dictionary<(int X, int Y, int Layer), List<int>> _occupantsByTile = [];
     private readonly Dictionary<(int X, int Y, int Layer), int> _blockingByTile = [];
     private readonly Dictionary<(int X, int Y), ushort> _walls = [];
+    private readonly Dictionary<(int X, int Y), ushort> _floors = [];
+    private readonly Dictionary<int, EntityVisualView> _visuals = [];
+    private readonly Dictionary<int, EntityStatusView> _statuses = [];
+    private readonly Dictionary<int, ChargingActionView> _chargingActions = [];
     private readonly Map _occupancy = new(new MapBounds(0, 0, OccupancySize, OccupancySize, 3));
     private int _nextLayerMarkerId = 1_000_000;
 
     public MapBounds Bounds => new(0, 0, MapSize, MapSize, 3);
 
-    public int PlayerEntityId => -1;
+    public int PlayerEntityId { get; set; } = -1;
 
     public int AddBlocking(int x, int y, Vector2Byte? size = null, int layer = 0) => Add(x, y, size ?? new Vector2Byte(1, 1), NonBlockingKind.None, isDead: false, isBlocking: true, layer);
 
@@ -56,6 +60,26 @@ internal sealed class FakeMapView : IMapViewQuery
         _walls[(x, y)] = Terrain.TryGetId(TestTerrain.IdOf(key), out var typeId) ? typeId : Terrain.Register(TestTerrain.Define(key, spriteName, "", "#", Color.Gray, SpriteId: SpriteFormat.SpriteManifestEntry.IdFor(spriteName), BlocksMovement: true, LinkGroup: linkGroup));
     }
 
+    /// <summary>A floor at every tile of the rectangle, drawn with the sprite manifest entry named spriteName.</summary>
+    public void AddFloors(int minX, int minY, int width, int height, string spriteName)
+    {
+        var key = $"test-floor:{spriteName}";
+        var typeId = Terrain.TryGetId(TestTerrain.IdOf(key), out var existing) ? existing : Terrain.Register(TestTerrain.Define(key, spriteName, "", ".", Color.Gray, SpriteId: SpriteFormat.SpriteManifestEntry.IdFor(spriteName)));
+        for (var x = minX; x < minX + width; x++)
+        {
+            for (var y = minY; y < minY + height; y++)
+            {
+                _floors[(x, y)] = typeId;
+            }
+        }
+    }
+
+    public void SetVisual(int entityId, EntityVisualView visual) => _visuals[entityId] = visual;
+
+    public void SetStatus(int entityId, EntityStatusView status) => _statuses[entityId] = status;
+
+    public void SetChargingAction(int entityId, ChargingActionView action) => _chargingActions[entityId] = action;
+
     public void CopyCells(int minX, int minY, int width, int height, int mapLayer, MapCellBuffer cells)
     {
         cells.Reset(minX, minY, width, height, mapLayer);
@@ -66,7 +90,7 @@ internal sealed class FakeMapView : IMapViewQuery
                 var position = new Vector3Int(minX + column, minY + row, mapLayer);
                 if (IsOnMap(position))
                 {
-                    cells.Write(column + row * width, 0, 0, _walls.TryGetValue((position.X, position.Y), out var wall) ? wall : (ushort)0, 0);
+                    cells.Write(column + row * width, _floors.TryGetValue((position.X, position.Y), out var floor) ? floor : (ushort)0, 0, _walls.TryGetValue((position.X, position.Y), out var wall) ? wall : (ushort)0, 0);
                 }
             }
         }
@@ -91,11 +115,11 @@ internal sealed class FakeMapView : IMapViewQuery
 
     public bool TryGetStructure(int x, int y, int layer, out TerrainView structure) => throw new NotSupportedException();
 
-    public bool TryGetVisual(int entityId, out EntityVisualView visual) => throw new NotSupportedException();
+    public bool TryGetVisual(int entityId, out EntityVisualView visual) => _visuals.TryGetValue(entityId, out visual);
 
-    public EntityStatusView GetStatus(int entityId) => throw new NotSupportedException();
+    public EntityStatusView GetStatus(int entityId) => _statuses.TryGetValue(entityId, out var status) ? status : default;
 
-    public bool TryGetChargingAction(int entityId, out ChargingActionView action) => throw new NotSupportedException();
+    public bool TryGetChargingAction(int entityId, out ChargingActionView action) => _chargingActions.TryGetValue(entityId, out action);
 
     public float GetChargeFraction(int entityId) => throw new NotSupportedException();
 

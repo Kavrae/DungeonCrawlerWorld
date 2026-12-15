@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework;
 using Presentation.Rendering;
 using SpriteFormat;
 using UIEngine.Rendering;
+using UIEngine.TileMaps;
 
 namespace Presentation.MapRendering;
 
@@ -28,10 +29,6 @@ namespace Presentation.MapRendering;
 /// </remarks>
 public sealed class MapTerrainCells
 {
-    private const int MarginColumns = 2 * SpriteReach.MaximumColumnsBeside + 1;
-    private const int MarginRowsAbove = SpriteReach.MaximumRowsAbove + 1;
-    private const int MarginRowsBelow = SpriteReach.MaximumRowsAbove + 2;
-
     private readonly IMapViewQuery _mapView;
     private readonly SpriteManifestResolver _sprites;
     private readonly MapCellBuffer _cells = new();
@@ -47,15 +44,13 @@ public sealed class MapTerrainCells
     /// <param name="Sprites">Its manifest entry resolved, or null when it has none (or the manifest lacks it): it draws its glyph.</param>
     private sealed record TerrainLook(TerrainSpriteSet? Sprites, string Glyph, Color GlyphColor, int LinkGroup);
 
-    /// <summary>Copies the cells around the grid whose top-left map tile is scroll, on mapLayer.</summary>
-    public void Read(Point scroll, int tileColumns, int tileRows, int mapLayer) =>
-        _mapView.CopyCells(
-            scroll.X - MarginColumns,
-            scroll.Y - MarginRowsAbove,
-            tileColumns + 2 * MarginColumns,
-            tileRows + MarginRowsAbove + MarginRowsBelow,
-            mapLayer,
-            _cells);
+    /// <summary>How far past the grid Read must reach for a view whose sprites stay in reach: the walls' walk (TileOverscan.Reaching), a wall's picture reaching out of it by the reach box, and one more tile for join masks.</summary>
+    public static TileOverscan OverscanFor(SpriteReachBox reach) =>
+        TileOverscan.Reaching(reach).Plus(new TileOverscan(reach.ColumnsBeside + 1, reach.RowsAbove + 1, reach.ColumnsBeside + 1, reach.RowsBelow + 2));
+
+    /// <summary>Copies the cells of area (the grid widened by OverscanFor), on mapLayer.</summary>
+    public void Read(TileRegion area, int mapLayer) =>
+        _mapView.CopyCells(area.MinX, area.MinY, area.MaxXExclusive - area.MinX, area.RowCount, mapLayer, _cells);
 
     public bool IsOnMap(int x, int y) => _cells.IsOnMap(x, y);
 

@@ -35,10 +35,13 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
 
     private readonly EffectParameter _matrixTransform;
     private readonly EffectParameter _glowTexture;
-    private readonly EffectParameter _glowTransform;
+    private readonly EffectParameter _glowTransformX;
+    private readonly EffectParameter _glowTransformY;
     private readonly EffectParameter _glowTexelSize;
     private readonly EffectParameter _tileOverlayTexture;
-    private readonly EffectParameter _tileOverlayTransform;
+    private readonly EffectParameter _tileOverlayTransformX;
+    private readonly EffectParameter _tileOverlayTransformY;
+    private readonly EffectParameter _tileOverlayTilePixels;
     private readonly EffectParameter _tileOverlayTexelSize;
     private readonly EffectPass _pass;
 
@@ -76,10 +79,13 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
         GraphicsDevice = graphicsDevice;
         _matrixTransform = spriteEffect.Parameters["MatrixTransform"];
         _glowTexture = spriteEffect.Parameters["GlowTexture"];
-        _glowTransform = spriteEffect.Parameters["GlowTransform"];
+        _glowTransformX = spriteEffect.Parameters["GlowTransformX"];
+        _glowTransformY = spriteEffect.Parameters["GlowTransformY"];
         _glowTexelSize = spriteEffect.Parameters["GlowTexelSize"];
         _tileOverlayTexture = spriteEffect.Parameters["TileOverlayTexture"];
-        _tileOverlayTransform = spriteEffect.Parameters["TileOverlayTransform"];
+        _tileOverlayTransformX = spriteEffect.Parameters["TileOverlayTransformX"];
+        _tileOverlayTransformY = spriteEffect.Parameters["TileOverlayTransformY"];
+        _tileOverlayTilePixels = spriteEffect.Parameters["TileOverlayTilePixels"];
         _tileOverlayTexelSize = spriteEffect.Parameters["TileOverlayTexelSize"];
         _pass = spriteEffect.CurrentTechnique.Passes[0];
         _noGlowTexture = new Texture2D(graphicsDevice, 1, 1);
@@ -300,11 +306,16 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
         _matrixTransform.SetValue(Matrix.CreateOrthographicOffCenter(0f, viewport.Width, viewport.Height, 0f, 0f, 1f));
         var glow = _glow;
         _glowTexture.SetValue(glow.Texture ?? _noGlowTexture);
-        _glowTransform.SetValue(glow.Texture is null ? Vector4.Zero : SpriteEffectGlow.TransformAfterOffset(glow.Transform, _placementDrawOffset));
+        var glowTransform = glow.Texture is null ? default : glow.Transform.AfterOffset(_placementDrawOffset);
+        _glowTransformX.SetValue(glowTransform.RowX);
+        _glowTransformY.SetValue(glowTransform.RowY);
         _glowTexelSize.SetValue(glow.Texture is null ? Vector2.One : Vector2.One / glow.TextureSize);
         var tileOverlay = _tileOverlay;
         _tileOverlayTexture.SetValue(tileOverlay.Texture ?? _noGlowTexture);
-        _tileOverlayTransform.SetValue(tileOverlay.Texture is null ? Vector4.One : SpriteEffectGlow.TransformAfterOffset(tileOverlay.Transform, _placementDrawOffset));
+        var tileOverlayTransform = tileOverlay.Texture is null ? new SpriteEffectTileTransform(Vector3.UnitX, Vector3.UnitY) : tileOverlay.Transform.AfterOffset(_placementDrawOffset);
+        _tileOverlayTransformX.SetValue(tileOverlayTransform.RowX);
+        _tileOverlayTransformY.SetValue(tileOverlayTransform.RowY);
+        _tileOverlayTilePixels.SetValue(tileOverlay.Texture is null ? Vector2.One : tileOverlay.TilePixels);
         _tileOverlayTexelSize.SetValue(tileOverlay.Texture is null ? Vector2.One : Vector2.One / tileOverlay.TextureSize);
 
         graphicsDevice.BlendState = BlendState.AlphaBlend;
