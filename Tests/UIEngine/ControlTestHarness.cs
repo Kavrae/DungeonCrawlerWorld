@@ -92,6 +92,20 @@ internal sealed class ControlTestHarness
 
     public void Click(Element element) => Click(element.Rectangle.Center);
 
+    /// <summary>Clicks at position with heldKeys down from before the press until after the release (Ctrl+click, Shift+click).</summary>
+    public void Click(Point position, params Keys[] heldKeys)
+    {
+        MoveTo(position);
+        _keyboard = new KeyboardState(heldKeys);
+        Frame();
+        _mouse = new MouseState(position.X, position.Y, _mouse.ScrollWheelValue, ButtonState.Pressed, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
+        Frame();
+        _mouse = new MouseState(position.X, position.Y, _mouse.ScrollWheelValue, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
+        Frame();
+        _keyboard = new KeyboardState();
+        Frame();
+    }
+
     /// <summary>Moves to position and holds the left button down there.</summary>
     public void Hold(Point position)
     {

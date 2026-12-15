@@ -251,6 +251,28 @@ public sealed class ItemsEditingTests
     }
 
     [TestMethod]
+    public void RedoingAStepThatMadeSeveralRecords_SelectsThemAllInTheOpenTab()
+    {
+        var (editing, items) = Open();
+        var view = new RecordingTableView(GameContent.ItemsTable, isOpen: true);
+        editing.RegisterView(view);
+        var wand = Named(items, "Wand of Fireball");
+        string CopyNamed(string name)
+        {
+            var copy = (JsonObject)JsonNode.Parse(wand.Record.Json)!;
+            copy[ContentTable.IdKey] = ContentGuid.Format(Guid.NewGuid());
+            copy["n"] = name;
+            return copy.ToJsonString();
+        }
+
+        var made = items.CreateNew([CopyNamed("Wand A"), CopyNamed("Wand B")], "Paste 2 items");
+        editing.Undo(null);
+        editing.Redo(null);
+
+        CollectionAssert.AreEquivalent(made.Select(static document => document.Id).ToArray(), view.ShownRecordIds.ToArray());
+    }
+
+    [TestMethod]
     public void UndoOnAnotherTab_OpensTheItemsTab_AndFocusesTheFieldTheStepChanged()
     {
         var (editing, items) = Open();
@@ -469,7 +491,19 @@ internal sealed class RecordingTableView(string tableName, bool isOpen) : IConte
 
     public string? FocusedFieldPath { get; private set; }
 
-    public void ShowRecord(Guid id, bool rebuildInspector) => ShownRecordId = id;
+    public IReadOnlyList<Guid> ShownRecordIds { get; private set; } = [];
+
+    public void ShowRecord(Guid id, bool rebuildInspector)
+    {
+        ShownRecordId = id;
+        ShownRecordIds = [id];
+    }
+
+    public void ShowRecords(IReadOnlyList<Guid> ids, Guid focused, bool rebuildInspector)
+    {
+        ShownRecordId = focused;
+        ShownRecordIds = ids;
+    }
 
     public void FocusField(string fieldPath) => FocusedFieldPath = fieldPath;
 }

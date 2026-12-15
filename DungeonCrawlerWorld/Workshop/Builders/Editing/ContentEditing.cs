@@ -14,6 +14,9 @@ public interface IContentTableView
 
     void ShowRecord(Guid id, bool rebuildInspector);
 
+    /// <summary>Selects every record of ids the tab holds, focused shown -- after a step that changed several.</summary>
+    void ShowRecords(IReadOnlyList<Guid> ids, Guid focused, bool rebuildInspector);
+
     /// <summary>Takes the player to fieldPath of the record shown: opens what hides it and focuses its control.</summary>
     void FocusField(string fieldPath);
 }
@@ -248,6 +251,58 @@ public sealed class ContentEditing(ContentWorkspace workspace, Action<GameSessio
             : $"Disabled {name} and {cascadedCount} more.";
     }
 
+    /// <summary>Publish of every one of table's ids, once the save checks have been asked of them all -- one question for the set; see SaveChecked.</summary>
+    public WorkshopSaveOutcome PublishChecked(IContentEditingTable table, IReadOnlyList<Guid> ids) =>
+        Checked(KeysOf(table, ids), publishes: true, () => Save(table, ids, publishes: true));
+
+    /// <summary>SaveAsDraft of every one of table's ids, once the save checks have been asked of them all; see SaveChecked.</summary>
+    public WorkshopSaveOutcome SaveAsDraftChecked(IContentEditingTable table, IReadOnlyList<Guid> ids) =>
+        Checked(KeysOf(table, ids), publishes: false, () => Save(table, ids, publishes: false));
+
+    private static HashSet<ContentRecordKey> KeysOf(IContentEditingTable table, IReadOnlyList<Guid> ids) =>
+        [.. ids.Select(id => new ContentRecordKey(table.TableName, id))];
+
+    /// <summary>Publishes or saves to Drafts table's ids alone, deletions included, as one save.</summary>
+    private string Save(IContentEditingTable table, IReadOnlyList<Guid> ids, bool publishes)
+    {
+        _fieldText?.CommitUncommitted();
+        if (!Workspace.CanSave)
+        {
+            return "Nothing is saved here.";
+        }
+
+        var report = Workspace.Save(KeysOf(table, ids), publishes);
+        return report.IsEmpty ? (publishes ? "Nothing to publish." : "Nothing to save.") : Describe(report);
+    }
+
+    /// <summary>Deletes every one of table's ids as one step, when the workspace allows it for them all.</summary>
+    public string Delete(IContentEditingTable table, IReadOnlyList<Guid> ids)
+    {
+        var count = ContentWorkspace.CountText(table, ids.Count);
+        return Workspace.Delete(table, ids) is { } refusal ? $"Can't delete {count}: {refusal}" : $"Deleted {count}: saving or publishing takes them out.";
+    }
+
+    /// <summary>Disables every one of table's ids, with nothing in their places, as one step, when the workspace allows it for them all.</summary>
+    public string Disable(IContentEditingTable table, IReadOnlyList<Guid> ids)
+    {
+        var count = ContentWorkspace.CountText(table, ids.Count);
+        return Workspace.Disable(table, ids) is { } refusal ? $"Not disabled: {refusal}" : $"Disabled {count}.";
+    }
+
+    /// <summary>Disables every one of table's ids and every published record that names them, in turn, as one step, when the workspace allows it.</summary>
+    public string DisableWithCascade(IContentEditingTable table, IReadOnlyList<Guid> ids)
+    {
+        var count = ContentWorkspace.CountText(table, ids.Count);
+        return Workspace.DisableWithCascade(table, ids, out var cascadedCount) is { } refusal ? $"Not disabled: {refusal}" : $"Disabled {count} and {cascadedCount} more.";
+    }
+
+    /// <summary>Enables every one of table's ids as one step, when the workspace allows it for them all.</summary>
+    public string Enable(IContentEditingTable table, IReadOnlyList<Guid> ids)
+    {
+        var count = ContentWorkspace.CountText(table, ids.Count);
+        return Workspace.Enable(table, ids) is { } refusal ? $"Not enabled: {refusal}" : $"Enabled {count}.";
+    }
+
     public string Enable(IContentEditingTable table, Guid id)
     {
         var name = table.NameOf(id);
@@ -306,9 +361,18 @@ public sealed class ContentEditing(ContentWorkspace workspace, Action<GameSessio
     {
         foreach (var change in step.Changes)
         {
-            if (_views.GetValueOrDefault(change.TableName) is { IsOpen: true } openView && Workspace.TableNamed(change.TableName) is { } openTable && ShownRecordOf(step, openTable) is { } shown)
+            if (_views.GetValueOrDefault(TableNameOf(change)) is { IsOpen: true } openView && Workspace.TableNamed(TableNameOf(change)) is { } openTable && ShownRecordOf(step, openTable) is { } shown)
             {
-                openView.ShowRecord(shown, rebuildInspector: true);
+                var stepRecords = RecordsOf(step, openTable);
+                if (stepRecords.Count > 1)
+                {
+                    openView.ShowRecords(stepRecords, shown, rebuildInspector: true);
+                }
+                else
+                {
+                    openView.ShowRecord(shown, rebuildInspector: true);
+                }
+
                 if (FieldPathShownFor(step, openTable, shown) is { } fieldPath)
                 {
                     openView.FocusField(fieldPath);
@@ -328,6 +392,14 @@ public sealed class ContentEditing(ContentWorkspace workspace, Action<GameSessio
     private static string? FieldPathShownFor(ContentEditStep step, IContentEditingTable table, Guid shown) =>
         step.OriginTableName == table.TableName && step.OriginRecordId == shown ? step.OriginFieldPath : null;
 
+    /// <summary>The table change is to -- a TODO mark's, the table of the record it marks.</summary>
+    private static string TableNameOf(ContentEditChange change) =>
+        TodoMarks.TryGetMarkedTable(change.TableName, out var markedTable) ? markedTable : change.TableName;
+
+    /// <summary>Every record of the step that table holds (a record the step took away left out), once each, in the step's order.</summary>
+    private static IReadOnlyList<Guid> RecordsOf(ContentEditStep step, IContentEditingTable table) =>
+        [.. step.Changes.Where(change => TableNameOf(change) == table.TableName && table.Contains(change.RecordId)).Select(static change => change.RecordId).Distinct()];
+
     /// <summary>The step's origin when table holds it, else the first of the step's records table holds; null for none.</summary>
     private static Guid? ShownRecordOf(ContentEditStep step, IContentEditingTable table)
     {
@@ -338,7 +410,7 @@ public sealed class ContentEditing(ContentWorkspace workspace, Action<GameSessio
 
         foreach (var change in step.Changes)
         {
-            if (change.TableName == table.TableName && table.Contains(change.RecordId))
+            if (TableNameOf(change) == table.TableName && table.Contains(change.RecordId))
             {
                 return change.RecordId;
             }

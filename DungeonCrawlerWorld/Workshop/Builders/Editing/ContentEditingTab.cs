@@ -5,6 +5,7 @@ using Engine.Text;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Presentation.UI.Details;
+using UIEngine.Input;
 using UIEngine.UI;
 using UIEngine.UI.ColorPalettes;
 using UIEngine.UI.Fields;
@@ -82,6 +83,9 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
 
     /// <summary>The key of a record's name, which a duplicate's is written to.</summary>
     protected abstract string NameKey { get; }
+
+    /// <summary>The keys a copy -- Duplicate or Paste -- leaves out, besides "off" and "rep": what makes a record the one it is (an action's Core); none by default.</summary>
+    protected virtual IReadOnlyCollection<string> KeysCopiesDrop => [];
 
     /// <summary>The browser's sections over definitions, filtered by search.</summary>
     protected abstract IReadOnlyList<RecordBrowserSection<T>> SectionsOf(IEnumerable<T> definitions, string search);
@@ -233,6 +237,227 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
             ? [new RecordCommand(CompleteLabel, mark.Notes.Count == 0 ? "Complete the TODO task." : FormattedText.Format($"Complete the TODO task :\n{mark.NotesText}"), true, () => CompleteTodo(document))]
             : [];
 
+    /// <summary>
+    /// While several are selected, the commands a record has, each acting on every one of documents as one step: Publish
+    /// and Save as Draft (one save), Revert All, Disable or Enable, Duplicate, Delete or Restore -- refused as a whole when
+    /// any one refuses, naming which -- and Complete for those marked TODO; Compare, which shows one record, disabled.
+    /// </summary>
+    protected override IReadOnlyList<RecordCommand> CommandsFor(IReadOnlyList<ContentRecordDocument<T>> documents)
+    {
+        var count = CountOf(documents.Count);
+        var ids = FocusedFirst(documents);
+        var allDeleted = documents.All(document => Table.IsDeleted(document.Id));
+        var toPublish = documents.Where(document => !document.IsReadOnly && (Table.IsDeleted(document.Id) || !(document.IsInMaster && !document.IsDraft && !document.IsChanged))).ToList();
+        var toSave = documents.Where(document => !document.IsReadOnly && (Table.IsDeleted(document.Id) ? Table.IsDeletionUnsaved(document) : document.IsChanged)).ToList();
+        var moved = documents.Where(static document => !document.IsReadOnly && document.MasterMovedTo is not null).ToList();
+        RecordCommand[] reloadMaster = moved.Count == 0
+            ? []
+            : [new RecordCommand("Reload Master", $"Master changed on disk for {CountOf(moved.Count)} since they were opened: compare each with master as it is now, keeping your edits.", true, () => ReloadMaster(moved))];
+        return
+        [
+            .. reloadMaster,
+            new RecordCommand("Publish", toPublish.Count == 0 ? "Already published, every one." : $"Attempt to update the master file with {CountOf(toPublish.Count)}{HiddenNote}. Failures will save as drafts.", toPublish.Count > 0, () => RunSave(Editing.PublishChecked(Table, [.. toPublish.Select(static document => document.Id)]))),
+            new RecordCommand("Save as Draft", toSave.Count == 0 ? "Nothing to save: every one is saved or as published." : $"Save {CountOf(toSave.Count)}{HiddenNote} to a draft file. Master will not be updated.", toSave.Count > 0, () => RunSave(Editing.SaveAsDraftChecked(Table, [.. toSave.Select(static document => document.Id)]))),
+            RevertAllCommand(documents),
+            allDeleted ? new RecordCommand("Disable", $"A deleted {SingularName} can't be disabled; restore them first.", false, static () => { })
+                : documents.All(static document => document.IsDisabled) ? EnableCommand(ids, count)
+                : DisableCommand(ids, count),
+            .. DuplicateCommands(documents),
+            .. ClipboardCommands(documents),
+            CompareCommand with { IsEnabled = false, Tooltip = CompareOneTooltip },
+            allDeleted ? RestoreCommand(documents, count) : DeleteCommand(ids, count),
+            .. CompleteCommandsFor(documents),
+        ];
+    }
+
+    /// <summary>" -- 1 isn't in the filtered list" while the list hides some of the selection; nothing otherwise.</summary>
+    private string HiddenNote => HiddenSelectedCount switch
+    {
+        0 => string.Empty,
+        1 => " -- 1 isn't in the filtered list",
+        var hidden => $" -- {hidden} aren't in the filtered list",
+    };
+
+    /// <summary>The ids of documents, the focused one first -- the origin of a step over them all.</summary>
+    private IReadOnlyList<Guid> FocusedFirst(IReadOnlyList<ContentRecordDocument<T>> documents)
+    {
+        var origin = OriginOf(documents);
+        return [origin, .. documents.Select(static document => document.Id).Where(id => id != origin)];
+    }
+
+    private RecordCommand DeleteCommand(IReadOnlyList<Guid> ids, string count) =>
+        Workspace.DeleteRefusals(Table, ids) is { Count: > 0 } refusals
+            ? new RecordCommand("Delete", $"Can't delete {count}: {ContentWorkspace.RefusalsText(refusals)}", false, () => Context.Status.Show(Editing.Delete(Table, ids))) { Key = Keys.Delete }
+            : new RecordCommand("Delete", $"Delete {count}{HiddenNote}: published ones leave master on the next publish, drafts on the next save.", true, () => Context.Status.Show(Editing.Delete(Table, ids))) { Key = Keys.Delete };
+
+    private RecordCommand EnableCommand(IReadOnlyList<Guid> ids, string count) =>
+        Workspace.EnableRefusals(Table, ids) is { Count: > 0 } refusals
+            ? new RecordCommand("Enable", $"Can't enable {count}: {ContentWorkspace.RefusalsText(refusals)}", false, static () => { })
+            : new RecordCommand("Enable", $"Load {count}{HiddenNote} again: the game sees them on the next publish.", true, () => Context.Status.Show(Editing.Enable(Table, ids)));
+
+    private RecordCommand DisableCommand(IReadOnlyList<Guid> ids, string count) =>
+        Workspace.DisableRefusals(Table, ids) is { Count: > 0 } refusals
+            ? new RecordCommand("Disable", $"Can't disable {count}: {ContentWorkspace.RefusalsText(refusals)}", false, static () => { })
+            : new RecordCommand("Disable", $"Keep {count}{HiddenNote} whole in master but never load them -- asking first what to do about whatever names them.", true, () => Disable(ids, count));
+
+    private RecordCommand RestoreCommand(IReadOnlyList<ContentRecordDocument<T>> documents, string count) =>
+        Workspace.RestoreRefusal(Table, documents.Count(static document => !document.IsDisabled)) is { } refusal
+            ? new RecordCommand("Restore", $"Can't restore {count}: {refusal}", false, static () => { })
+            : new RecordCommand("Restore", $"Bring {count}{HiddenNote} back as they were.", true, () => RestoreDeleted(documents));
+
+    /// <summary>Revert All for every one of documents master holds and that differs from it, as one step; refused when none does.</summary>
+    private RecordCommand RevertAllCommand(IReadOnlyList<ContentRecordDocument<T>> documents)
+    {
+        var reverting = documents
+            .Where(document => !document.IsReadOnly && !Table.IsDeleted(document.Id) && document.MasterLine is not null && (document.DifferencesFromMaster(Workspace.Types)?.Count ?? 0) > 0)
+            .Select(static document => (document.Id, MasterLine: document.MasterLine!))
+            .ToList();
+        return reverting.Count == 0
+            ? new RecordCommand("Revert All", "Nothing to revert: none of them differs from master.", false, static () => { })
+            : new RecordCommand("Revert All", $"Put {CountOf(reverting.Count)}{HiddenNote} back as master has them.", true, () =>
+            {
+                var reverted = Workspace.RevertToMaster(Table, reverting);
+                Context.Status.Show($"Reverted {CountOf(reverted)} to master: save to keep it.");
+            });
+    }
+
+    private void ReloadMaster(IReadOnlyList<ContentRecordDocument<T>> documents)
+    {
+        var reloaded = documents.Count(document => Table.ReloadMaster(document.Id));
+        Context.Status.Show($"{CountOf(reloaded)} are compared with master as it is on disk now; Changes shows what publishing would write over.");
+    }
+
+    /// <summary>Duplicate for every one of documents, as one step, the copies then selected; refused for a mod's record or past the table's limit, counted after them all.</summary>
+    private IReadOnlyList<RecordCommand> DuplicateCommands(IReadOnlyList<ContentRecordDocument<T>> documents)
+    {
+        if (!OffersDuplicate)
+        {
+            return [];
+        }
+
+        var refusal = documents.Any(static document => document.IsReadOnly) ? "A mod supplies some of them: duplicate those in the mod."
+            : Workspace.NewRefusal(Table, documents.Count);
+        return refusal is not null
+            ? [new RecordCommand("Duplicate", $"Can't duplicate {CountOf(documents.Count)}: {refusal}", false, static () => { })]
+            : [new RecordCommand("Duplicate", $"Make a copy of each of {CountOf(documents.Count)}{HiddenNote} under a new Guid.", true, () => Duplicate(documents))];
+    }
+
+    private void Duplicate(IReadOnlyList<ContentRecordDocument<T>> documents)
+    {
+        var namesGiven = new HashSet<string>(StringComparer.Ordinal);
+        var copies = documents.Select(document => CopyJsonOf(document, namesGiven)).OfType<string>().ToList();
+        var made = Table.CreateNew(copies, $"Duplicate {CountOf(copies.Count)}");
+        if (made.Count == 0)
+        {
+            Context.Status.Show($"Can't duplicate {CountOf(documents.Count)}: they don't decode.");
+            return;
+        }
+
+        RefreshRows();
+        SelectRecords(made, made[0]);
+        Context.Status.Show($"Made {CountOf(made.Count)}.");
+    }
+
+    private void RestoreDeleted(IReadOnlyList<ContentRecordDocument<T>> documents)
+    {
+        var count = CountOf(documents.Count);
+        if (Workspace.RestoreRefusal(Table, documents.Count(static document => !document.IsDisabled)) is { } refusal)
+        {
+            Context.Status.Show($"Can't restore {count}: {refusal}");
+            return;
+        }
+
+        if (!Table.RestoreDeleted(documents, $"Restore {count}"))
+        {
+            return;
+        }
+
+        RefreshRows();
+        SelectRecords(documents, SelectedRecord is { } focused && documents.Contains(focused) ? focused : documents[0]);
+        Context.Status.Show($"Restored {count}.");
+    }
+
+    /// <summary>Disables ids at once when nothing outside them names any of them; otherwise asks, listing what does: Confirm With Cascade (refused while code names any of it) -- or, for a table that offers none, Confirm With No Replacement --, Cancel. A set has no replacement: one is chosen a record at a time.</summary>
+    private void Disable(IReadOnlyList<Guid> ids, string count)
+    {
+        var plan = Workspace.PlanDisable(Table, ids);
+        if (plan.Direct.Count == 0)
+        {
+            Context.Status.Show(Editing.Disable(Table, ids));
+            return;
+        }
+
+        var screen = Context.UiEngine.RenderService.ScreenSize;
+        var bodySize = new Vector2(DisableDialogWidth, DisableDialogHeight);
+        var dialog = ModalDialog.Show(Context.UiEngine.ElementPoolService, Context.Layers, new Rectangle(0, 0, (int)screen.X, (int)screen.Y), new ModalDialogRequest($"Disable {count}",
+        [
+            Table.OffersCascade
+                ? new DialogButton("Confirm With Cascade", () => Context.Status.Show(Editing.DisableWithCascade(Table, ids)))
+                : new DialogButton("Confirm With No Replacement", () => Context.Status.Show(Editing.Disable(Table, ids))),
+            new DialogButton("Cancel", () => { }),
+        ], CancelButtonIndex: 1)
+        {
+            BodySize = bodySize,
+            FillBody = body => FillDisableBody(body, plan, choices: null, bodySize, static _ => { }),
+        });
+        if (Table.OffersCascade)
+        {
+            dialog.Buttons[0].Enabled = plan.CascadeRefusal is null;
+            dialog.Buttons[0].TooltipText = plan.CascadeRefusal ?? $"Disable them and the {plan.Cascaded.Count} published record(s) that name them, in turn, as one step.";
+        }
+        else
+        {
+            dialog.Buttons[0].TooltipText = "Disable them with nothing in their places: whatever names them shows its glyph.";
+        }
+    }
+
+    /// <summary>TODO..., on the row's menu while several are selected, for every one of documents not yet marked.</summary>
+    protected override IReadOnlyList<RecordCommand> MenuOnlyCommandsFor(IReadOnlyList<ContentRecordDocument<T>> documents)
+    {
+        var unmarked = documents.Where(document => !document.IsReadOnly && !Workspace.Marks.IsMarked(Table.TableName, document.Id)).ToList();
+        return unmarked.Count == 0
+            ? []
+            : [new RecordCommand(MarkTodoLabel, $"Mark {CountOf(unmarked.Count)} as tasks to come back to, with one note on why: each row shows a green 📌 until Complete", true, () => MarkTodo(unmarked))];
+    }
+
+    /// <summary>Complete, for every one of documents marked TODO, as one step.</summary>
+    private IReadOnlyList<RecordCommand> CompleteCommandsFor(IReadOnlyList<ContentRecordDocument<T>> documents)
+    {
+        var marked = documents.Where(document => !document.IsReadOnly && Workspace.Marks.IsMarked(Table.TableName, document.Id)).ToList();
+        return marked.Count == 0
+            ? []
+            : [new RecordCommand(CompleteLabel, $"Complete the TODO tasks of {CountOf(marked.Count)}.", true, () => CompleteTodo(marked))];
+    }
+
+    /// <summary>"3 items": count records of the table.</summary>
+    private string CountOf(int count) => $"{count} {Table.TableName.ToLowerInvariant()}";
+
+    /// <summary>The record of documents shown, when it is one of them, else the first -- the origin of a step over them all.</summary>
+    private Guid OriginOf(IReadOnlyList<ContentRecordDocument<T>> documents) =>
+        SelectedRecord is { } focused && documents.Contains(focused) ? focused.Id : documents[0].Id;
+
+    /// <summary>Asks for one note (TextEntryDialog), then marks every one of documents TODO with it as one step; Cancel marks nothing.</summary>
+    private void MarkTodo(IReadOnlyList<ContentRecordDocument<T>> documents)
+    {
+        var count = CountOf(documents.Count);
+        var screen = Context.UiEngine.RenderService.ScreenSize;
+        var box = TextEntryDialog.Show(Context.UiEngine.ElementPoolService, Context.Layers, new Rectangle(0, 0, (int)screen.X, (int)screen.Y),
+            new TextEntryRequest($"Mark {count} as TODO", "Notes (optional)"),
+            text =>
+            {
+                var note = new WorkshopNote(text, DateOnly.FromDateTime(DateTime.Now));
+                Workspace.Mark($"Mark {count} as TODO", Table.TableName, OriginOf(documents), [.. documents.Select(document => (Table.TableName, document.Id, (WorkshopNote?)note))]);
+                Context.Status.Show($"Marked {count} as TODO.");
+            });
+        Context.FocusElement(box);
+    }
+
+    private void CompleteTodo(IReadOnlyList<ContentRecordDocument<T>> documents)
+    {
+        var count = CountOf(documents.Count);
+        Context.Status.Show(Workspace.Complete(Table, OriginOf(documents), [.. documents.Select(static document => document.Id)]) is { } refusal ? $"Can't complete {count}: {refusal}" : $"Completed {count}.");
+    }
+
     public const string MarkTodoLabel = "TODO...";
     public const string CompleteLabel = "Complete";
 
@@ -256,6 +481,9 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         var name = Table.NameOf(document.Id);
         Context.Status.Show(Workspace.Complete(Table, document.Id) is { } refusal ? $"Can't complete {name}: {refusal}" : $"Completed {name}.");
     }
+
+    /// <summary>One record at a time while a "Select..." waits for one of this table's records (ContentEditing.PendingPick).</summary>
+    protected override bool SelectsOneRecord => Editing.PendingPick is { } pick && pick.TableName == Table.TableName;
 
     /// <summary>Select and Cancel, first, while a "Select..." waits for one of this table's records (ContentEditing.PendingPick); none otherwise.</summary>
     private IReadOnlyList<RecordCommand> PickCommandsFor(ContentRecordDocument<T> document)
@@ -343,6 +571,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
                 ? new RecordCommand("Enable", enableRefusal is { } enableBlocked ? $"Can't enable: {enableBlocked}" : "Load it again: the game sees it on the next publish.", enableRefusal is null, () => Context.Status.Show(Editing.Enable(Table, document.Id)))
                 : new RecordCommand("Disable", disableRefusal ?? DisableTooltip, disableRefusal is null, () => Disable(document)),
             .. DuplicateCommands(document),
+            .. ClipboardCommands([document]),
             CompareCommand,
             new RecordCommand("Delete", deleteRefusal is { } refusal ? $"Can't delete: {refusal}" : document.IsInMaster ? "Take it out of master on the next publish." : "Take the draft away.", deleteRefusal is null, () => Delete(document)) { Key = Keys.Delete },
         ];
@@ -368,6 +597,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
 
     private const string CompareLabel = "Compare";
     private const string CompareTooltip = "Master, the saved draft and the record as it is now, previewed side by side";
+    private const string CompareOneTooltip = "Compare shows one record: select just one to compare it.";
     private const string ComparePreviewsTitle = "Compare Previews";
     private const float CompareWindowScreenMargin = 40f;
 
@@ -516,6 +746,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
             new RecordCommand("Save as Draft", !isDeletionUnsaved ? "The deletion is already saved in drafts." : document.IsInMaster ? "Save the deletion to a draft file. Master keeps it until a publish." : $"Take it out of Drafts for good: it can't be restored after.", isDeletionUnsaved, () => RunSave(Editing.SaveAsDraftChecked(Table, document.Id))),
             new RecordCommand("Disable", $"A deleted {SingularName} can't be disabled; restore it first.", false, () => { }),
             .. DuplicateCommands(document),
+            .. ClipboardCommands([document]),
             Workspace.RestoreRefusal(Table, document.IsDisabled) is { } restoreRefusal
                 ? new RecordCommand("Restore", $"Can't restore: {restoreRefusal}", false, () => RestoreDeleted(document))
                 : new RecordCommand("Restore", "Bring it back as it was.", true, () => RestoreDeleted(document)),
@@ -575,8 +806,8 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         }
     }
 
-    /// <summary>What names the record -- and what Cascade would disable, what it can't, and the drafts it leaves -- over the replacement picker.</summary>
-    private void FillDisableBody(Window body, ContentDisablePlan plan, IReadOnlyList<ContentReferenceChoice> choices, Vector2 size, Action<Guid?> chosen)
+    /// <summary>What names the record -- and what Cascade would disable, what it can't, and the drafts it leaves -- over the replacement picker, when choices offers one.</summary>
+    private void FillDisableBody(Window body, ContentDisablePlan plan, IReadOnlyList<ContentReferenceChoice>? choices, Vector2 size, Action<Guid?> chosen)
     {
         var elementPool = Context.UiEngine.ElementPoolService;
         var lines = new List<string>();
@@ -591,9 +822,9 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
             AddDependentSection(lines, "Named by:", plan.Direct);
         }
 
-        var description = new FieldEditorDescription("Replacement", FieldValueKind.SearchableChoice) { Choices = [.. choices.Select(choice => choice.Label)], IsSet = false };
-        var rowHeight = FieldRow.HeightOf(description);
-        var listSize = new Vector2(size.X, size.Y - rowHeight - 6f);
+        var description = choices is null ? null : new FieldEditorDescription("Replacement", FieldValueKind.SearchableChoice) { Choices = [.. choices.Select(choice => choice.Label)], IsSet = false };
+        var rowHeight = description is null ? 0f : FieldRow.HeightOf(description);
+        var listSize = description is null ? size : new Vector2(size.X, size.Y - rowHeight - 6f);
         var list = elementPool.CreateElement<TextWindow>(body, new ElementOptions
         {
             Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, Size = listSize, MaximumSize = listSize, DisplayMode = ElementDisplayMode.Fixed },
@@ -602,6 +833,10 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
             Text = new TextOptions { Text = string.Join("\n", lines), TextColor = WindowPalette.TitleTextColor, Multiline = true },
         });
         body.AddChild(list);
+        if (description is null || choices is null)
+        {
+            return;
+        }
 
         var rowSize = new Vector2(size.X, rowHeight);
         var row = elementPool.CreateElement<FieldRow>(body, new ElementOptions
@@ -637,20 +872,54 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         }
     }
 
-    private void Duplicate(ContentRecordDocument<T> document)
+    /// <summary>Copy (Ctrl+C: documents as a table excerpt) and Paste (Ctrl+V: the clipboard's records as new ones); none when the table offers no copies (OffersDuplicate).</summary>
+    private IReadOnlyList<RecordCommand> ClipboardCommands(IReadOnlyList<ContentRecordDocument<T>> documents)
     {
-        if (JsonNode.Parse(document.Record.Json) is not JsonObject copy)
+        if (!OffersDuplicate)
         {
+            return [];
+        }
+
+        var count = documents.Count == 1 ? Table.NameOf(documents[0].Id) : CountOf(documents.Count);
+        return
+        [
+            new RecordCommand(CopyLabel, $"Copy {count}{HiddenNote} as {Table.TableName} lines, a header first: Paste makes copies of them, and a text editor shows them as the table file does.", true, () => Copy(documents)) { Key = Keys.C, KeyModifiers = KeyModifiers.Control },
+            new RecordCommand(PasteLabel, $"Make new {Table.TableName.ToLowerInvariant()} from the {Table.TableName} lines on the clipboard, each a copy under a new Guid.", true, Paste) { Key = Keys.V, KeyModifiers = KeyModifiers.Control },
+        ];
+    }
+
+    public const string CopyLabel = "Copy";
+    public const string PasteLabel = "Paste";
+
+    private void Copy(IReadOnlyList<ContentRecordDocument<T>> documents)
+    {
+        Clipboard.SetText(Table.CopyText([.. documents.Select(static document => document.Id)]));
+        Context.Status.Show($"Copied {(documents.Count == 1 ? Table.NameOf(documents[0].Id) : CountOf(documents.Count))}.");
+    }
+
+    private void Paste()
+    {
+        if (!Clipboard.HasText())
+        {
+            Context.Status.Show("Can't paste: the clipboard is empty.");
             return;
         }
 
+        if (Workspace.Paste(Table, Clipboard.GetText() ?? string.Empty, NameKey, CopySuffix, out var made, KeysCopiesDrop) is { } refusal)
+        {
+            Context.Status.Show($"Can't paste: {refusal}");
+            return;
+        }
+
+        RefreshRows();
+        SelectRecords(made, made[0]);
+        Context.Status.Show($"Pasted {CountOf(made.Count)}.");
+    }
+
+    private void Duplicate(ContentRecordDocument<T> document)
+    {
         var original = Table.NameOf(document.Id);
-        var name = Table.UnusedName(original + CopySuffix);
-        copy[ContentTable.IdKey] = ContentGuid.Format(Guid.NewGuid());
-        copy[NameKey] = name;
-        copy.Remove(ContentTable.DisabledKey);
-        copy.Remove(ContentTable.ReplacementKey);
-        if (Table.CreateNew(copy.ToJsonString(), $"Duplicate {original}") is not { } duplicate)
+        if (CopyJsonOf(document) is not { } copy || Table.CreateNew(copy, $"Duplicate {original}") is not { } duplicate)
         {
             Context.Status.Show($"Can't duplicate {original}: it doesn't decode.");
             return;
@@ -658,7 +927,32 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
 
         RefreshRows();
         TrySelectRecord(duplicate.Id);
-        Context.Status.Show($"Made {name}.");
+        Context.Status.Show($"Made {Table.NameOf(duplicate.Id)}.");
+    }
+
+    /// <summary>document's line as a copy: a new Guid, an unused " copy" name, and neither "off", "rep" nor KeysCopiesDrop; null when it isn't an object.</summary>
+    private string? CopyJsonOf(ContentRecordDocument<T> document) => CopyJsonOf(document, []);
+
+    /// <summary>CopyJsonOf, its name unused by namesGiven too -- which it then holds.</summary>
+    private string? CopyJsonOf(ContentRecordDocument<T> document, HashSet<string> namesGiven)
+    {
+        if (JsonNode.Parse(document.Record.Json) is not JsonObject copy)
+        {
+            return null;
+        }
+
+        copy[ContentTable.IdKey] = ContentGuid.Format(Guid.NewGuid());
+        var name = Table.UnusedName(Table.NameOf(document.Id) + CopySuffix, namesGiven);
+        namesGiven.Add(name);
+        copy[NameKey] = name;
+        copy.Remove(ContentTable.DisabledKey);
+        copy.Remove(ContentTable.ReplacementKey);
+        foreach (var key in KeysCopiesDrop)
+        {
+            copy.Remove(key);
+        }
+
+        return copy.ToJsonString();
     }
 
     private void Delete(ContentRecordDocument<T> document) =>
@@ -985,6 +1279,20 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         }
 
         _inspector.RequestRebuild(document.FieldProblems);
+    }
+
+    public void ShowRecords(IReadOnlyList<Guid> ids, Guid focused, bool rebuildInspector)
+    {
+        if (!IsOpen || Table.Find(focused) is not { } focusedDocument)
+        {
+            return;
+        }
+
+        SelectRecords([.. ids.Select(Table.Find).OfType<ContentRecordDocument<T>>()], focusedDocument);
+        if (rebuildInspector)
+        {
+            _inspector.RequestRebuild(focusedDocument.FieldProblems);
+        }
     }
 
     public void FocusField(string fieldPath)

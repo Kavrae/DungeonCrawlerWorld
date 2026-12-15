@@ -6,7 +6,9 @@ using Microsoft.Xna.Framework.Input;
 using UIEngine.UI;
 using UIEngine.UI.ColorPalettes;
 using UIEngine.UI.Fields;
+using UIEngine.Input;
 using UIEngine.UI.Filtering;
+using UIEngine.UI.Selection;
 using Workshop;
 
 namespace Builders.Browsing;
@@ -25,6 +27,9 @@ public sealed record RecordCommand(string Label, FormattedText Tooltip, bool IsE
 {
     /// <summary>The key that runs it while the browser has focus, shown beside its menu option; null for none. Pressed while it is disabled, the status line says why (Tooltip).</summary>
     public Keys? Key { get; init; }
+
+    /// <summary>The modifiers held with Key (Ctrl for Ctrl+C); none by default.</summary>
+    public KeyModifiers KeyModifiers { get; init; }
 
     /// <summary>Whether the command bar starts a new row after it, whatever the width (Select and Cancel, a row of their own while a pick waits); false by default.</summary>
     public bool EndsRow { get; init; }
@@ -58,6 +63,14 @@ public sealed record RecordViewOption(string Label, string Tooltip, Func<bool> I
 /// A selected record the list doesn't hold -- a filter checked or the search typed while it is selected, an edit that
 /// stopped it matching, New or navigation to one the list hides -- stays selected and is pinned above the list, its last
 /// symbol a pin; once the list holds it again, or another record is selected, the pinned row goes.
+/// </para>
+/// <para>
+/// Several records are selected by the list gestures (ListSelection: Ctrl and Shift with a click or a key, Ctrl+A,
+/// Ctrl+Space, Escape back to one), unless the tab selects one at a time (SelectsOneRecord). The focused record -- the
+/// bar at its row's left -- is the one shown in the preview, details and inspector; only it is pinned when the list hides
+/// it, and the title counts the selection and how much of it the list hides ("4 selected, 1 hidden"). While several are
+/// selected the command bar and a row's menu offer what the tab does to them all (CommandsFor a list), or, for a tab that
+/// does nothing to several, the focused record's commands.
 /// </para>
 /// </remarks>
 public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
@@ -138,7 +151,21 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
     private TextWindow? _recordProblemsWindow;
     private Window? _commandBarWindow;
     private Action? _pendingCommand;
-    private TRecord? _selectedRecord;
+
+    private readonly ListSelection<TRecord> _selection = new(ReferenceEqualityComparer.Instance) { Mode = SelectionMode.Multiple };
+
+    /// <summary>The records the list holds now, the pinned one not counted, in the order shown -- what the selection's gestures read.</summary>
+    private readonly List<TRecord> _listedOrder = [];
+
+    /// <summary>The record the preview, details and inspector show now: the focus, once Show has run for it.</summary>
+    private TRecord? _shownRecord;
+
+    /// <summary>Set while Select shows its record itself, so the selection's change doesn't show it again.</summary>
+    private bool _isSelecting;
+
+    /// <summary>The focused record: the one shown, keys moving from it.</summary>
+    private TRecord? FocusedRecord => _selection.Focused;
+
     private Rectangle _area;
     private bool _isOpen;
 
@@ -251,8 +278,20 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
     /// <summary>What can be done to record: buttons over the inspector (a tab with HasInspector) and its row's right-click menu -- none by default.</summary>
     protected virtual IReadOnlyList<RecordCommand> CommandsFor(TRecord record) => [];
 
+    /// <summary>The clipboard Copy and Paste read and write: the system's, or a test's.</summary>
+    public IClipboard Clipboard { get; set; } = SystemClipboard.Instance;
+
     /// <summary>Commands for record offered only in its context menu, after the ones its buttons run: what is about the record's file rather than the record (Copy Location).</summary>
     protected virtual IReadOnlyList<RecordCommand> MenuOnlyCommandsFor(TRecord record) => [];
+
+    /// <summary>The commands only the row's menu offers for records, several selected, after CommandsFor(records); none by default.</summary>
+    protected virtual IReadOnlyList<RecordCommand> MenuOnlyCommandsFor(IReadOnlyList<TRecord> records) => [];
+
+    /// <summary>What can be done to every one of records (more than one, in the order shown, hidden ones last) at once: the command bar and a row's menu while they are selected; any of the focused record's commands with no command here of the same label is shown disabled -- none by default.</summary>
+    protected virtual IReadOnlyList<RecordCommand> CommandsFor(IReadOnlyList<TRecord> records) => [];
+
+    /// <summary>Whether the browser selects one record at a time, whatever is held -- false by default; a tab answers it each update (a pick waiting on one record).</summary>
+    protected virtual bool SelectsOneRecord => false;
 
     /// <summary>The tab's view switches, as checkboxes at the right end of the command bar -- none by default.</summary>
     protected virtual IReadOnlyList<RecordViewOption> ViewOptions => [];
@@ -267,8 +306,68 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
 
     protected bool IsOpen => _isOpen;
 
-    /// <summary>The record selected, or null before the first.</summary>
-    protected TRecord? SelectedRecord => _selectedRecord;
+    /// <summary>The focused record -- the one shown -- or null before the first.</summary>
+    protected TRecord? SelectedRecord => FocusedRecord;
+
+    /// <summary>Every selected record: those the list holds in the order shown, then those it hides.</summary>
+    protected IReadOnlyList<TRecord> SelectedRecords
+    {
+        get
+        {
+            var listed = _selection.SelectedInOrder(_listedOrder).ToList();
+            if (listed.Count < _selection.Count)
+            {
+                var listedSet = new HashSet<TRecord>(listed, ReferenceEqualityComparer.Instance);
+                listed.AddRange(_selection.Selected.Where(record => !listedSet.Contains(record)));
+            }
+
+            return listed;
+        }
+    }
+
+    /// <summary>How many selected records the list doesn't show.</summary>
+    protected int HiddenSelectedCount => _selection.HiddenCount(_listedOrder);
+
+    /// <summary>Selects exactly records, focusing focused -- after a step that changed several (undo, paste); records not shown stay selected and counted hidden.</summary>
+    protected void SelectRecords(IReadOnlyList<TRecord> records, TRecord focused)
+    {
+        _isSelecting = true;
+        _selection.Replace(records, focused);
+        _isSelecting = false;
+        Show(focused);
+        BringSelectedRowIntoView();
+    }
+
+    /// <summary>
+    /// The commands the bar and a row's menu offer now, for what is selected, never for a focus that isn't: while several
+    /// are selected, the set's (ForSet); while one is, its own; while none is, the focused record's, every one disabled.
+    /// </summary>
+    private IReadOnlyList<RecordCommand> CurrentCommands(TRecord focused, out bool areForSet)
+    {
+        areForSet = _selection.Count > 1;
+        if (areForSet)
+        {
+            return ForSet(CommandsFor(SelectedRecords), CommandsFor(focused));
+        }
+
+        if (_selection.Count == 1)
+        {
+            return CommandsFor(_selection.FocusedIfSelected ?? _selection.Selected.First());
+        }
+
+        return [.. CommandsFor(focused).Select(static command => command with { IsEnabled = false, Tooltip = NothingSelectedTooltip })];
+    }
+
+    private const string NothingSelectedTooltip = "Nothing is selected: select a record to act on it.";
+
+    /// <summary>setCommands, then each of oneCommands -- a record's own -- the set has none of the same label for, disabled: a command acts on the whole selection or not at all.</summary>
+    private static IReadOnlyList<RecordCommand> ForSet(IReadOnlyList<RecordCommand> setCommands, IReadOnlyList<RecordCommand> oneCommands)
+    {
+        var setLabels = setCommands.Select(static command => command.Label).ToHashSet(StringComparer.Ordinal);
+        return [.. setCommands, .. oneCommands.Where(command => !setLabels.Contains(command.Label)).Select(static command => command with { IsEnabled = false, Tooltip = OneRecordOnlyTooltip })];
+    }
+
+    private const string OneRecordOnlyTooltip = "Acts on one record: select just one to use it.";
 
     /// <summary>Shows what is wrong with the selected record above the inspector (nothing hides the strip); a tab with HasInspector only.</summary>
     protected void ShowRecordProblems(string? text)
@@ -292,7 +391,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
     /// <summary>Builds the buttons over the inspector again for the selected record -- after what it can do changed (a save).</summary>
     protected void RefreshCommands()
     {
-        if (_isOpen && _selectedRecord is { } record)
+        if (_isOpen && FocusedRecord is { } record)
         {
             RebuildCommandBar(record);
         }
@@ -310,7 +409,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         elementPool.CloseAllChildren(bar);
         var font = _context.UiEngine.FontService.GetFont(UIEngine.UI.Chrome.FontChrome.DefaultFontSize);
         _commandButtons.Clear();
-        foreach (var command in CommandsFor(record))
+        foreach (var command in CurrentCommands(record, out _))
         {
             var size = new Vector2(font.MeasureString(command.Label).X + CommandButtonPadding, CommandBarHeight);
             var button = elementPool.CreateElement<Button>(bar, new ElementOptions
@@ -394,38 +493,52 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         return y + CommandBarHeight;
     }
 
-    /// <summary>The record's commands at the pointer, after selecting it -- the same ones its buttons run.</summary>
+    /// <summary>The commands at the pointer -- the same ones the bar's buttons run -- after a right-click on record: one already selected keeps the selection, any other is selected alone.</summary>
     private void OpenRecordMenu(TRecord record, Point position)
     {
-        if (!ReferenceEquals(record, _selectedRecord))
-        {
-            Select(record);
-        }
+        _selection.ContextClick(record);
 
-        IReadOnlyList<RecordCommand> commands = [.. CommandsFor(record), .. MenuOnlyCommandsFor(record)];
+        var commands = CurrentCommands(record, out var areForSet);
+        commands = areForSet ? [.. commands, .. ForSet(MenuOnlyCommandsFor(SelectedRecords), MenuOnlyCommandsFor(record))] : [.. commands, .. MenuOnlyCommandsFor(record)];
+
         if (commands.Count == 0)
         {
             return;
         }
 
-        _context.ContextMenuController.Open(new Vector2(position.X, position.Y), [.. commands.Select(command => new DropdownOption(command.Label, KeyLabelOf(command.Key), command.IsEnabled, () => _pendingCommand = command.Run))]);
+        _context.ContextMenuController.Open(new Vector2(position.X, position.Y), [.. commands.Select(command => new DropdownOption(command.Label, KeyLabelOf(command), command.IsEnabled, () => _pendingCommand = command.Run))]);
     }
 
-    private static string? KeyLabelOf(Keys? key) => key switch
+    private static string? KeyLabelOf(RecordCommand command) => command.Key switch
     {
         null => null,
-        Keys.Delete => "Del",
-        Keys.Insert => "Ins",
-        { } other => other.ToString(),
+        { } key => ModifiersLabelOf(command.KeyModifiers) + key switch
+        {
+            Keys.Delete => "Del",
+            Keys.Insert => "Ins",
+            var other => other.ToString(),
+        },
     };
+
+    private static string ModifiersLabelOf(KeyModifiers modifiers) =>
+        ((modifiers & KeyModifiers.Control) != 0 ? "Ctrl+" : string.Empty)
+        + ((modifiers & KeyModifiers.Shift) != 0 ? "Shift+" : string.Empty)
+        + ((modifiers & KeyModifiers.Alt) != 0 ? "Alt+" : string.Empty);
 
     /// <summary>
     /// A key pressed while the browser (its list, or anything in it but the search box) has focus: the list's moves
-    /// (ListKeyNavigation) over the listed records, a page the rows the list shows at once; a selected record's command
-    /// by its key (RecordCommand.Key), as its button runs it, or why it can't on the status line; Insert, New.
+    /// (ListKeyNavigation) over the listed records, a page the rows the list shows at once, with Shift and Ctrl as
+    /// ListSelection says; Ctrl+A, Ctrl+Space and Escape on the selection; the current commands' keys (RecordCommand.Key),
+    /// as their buttons run them, or why they can't on the status line; Insert, New.
     /// </summary>
     private bool OnBrowserKeyPressed(Keys key)
     {
+        var modifiers = _browserWindow.InputModifiers;
+        if (TrySelectionKey(key, modifiers))
+        {
+            return true;
+        }
+
         if (key == Keys.Insert)
         {
             if (NewRecordLabel is null)
@@ -443,19 +556,32 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
             return true;
         }
 
-        return TryRunCommandKey(key) || TryMoveSelection(key);
+        return TryMoveSelection(key, modifiers) || TryRunCommandKey(key, modifiers);
     }
 
-    private bool TryRunCommandKey(Keys key)
+    /// <summary>Ctrl+A selects every listed record, Ctrl+Space toggles the focused one, Escape keeps only it -- in a browser selecting several.</summary>
+    private bool TrySelectionKey(Keys key, KeyModifiers modifiers)
     {
-        if (_selectedRecord is not { } record)
+        var control = (modifiers & KeyModifiers.Control) != 0;
+        return key switch
+        {
+            Keys.A when control => _selection.SelectAll(_listedOrder),
+            Keys.Space when control => _selection.ToggleFocused(),
+            Keys.Escape => _selection.CollapseToFocused(),
+            _ => false,
+        };
+    }
+
+    private bool TryRunCommandKey(Keys key, KeyModifiers modifiers)
+    {
+        if (FocusedRecord is not { } record)
         {
             return false;
         }
 
-        foreach (var command in CommandsFor(record))
+        foreach (var command in CurrentCommands(record, out _))
         {
-            if (command.Key != key)
+            if (command.Key != key || command.KeyModifiers != modifiers)
             {
                 continue;
             }
@@ -475,30 +601,17 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         return false;
     }
 
-    /// <summary>Moves the selection over the records the list holds, in the order shown -- never onto a heading, the pinned row or the empty-list message -- bringing the newly selected row into view.</summary>
-    private bool TryMoveSelection(Keys key)
+    /// <summary>Moves the focus over the records the list holds, in the order shown -- never onto a heading, the pinned row or the empty-list message -- selecting as modifiers say (ListSelection) and bringing the focused row into view.</summary>
+    private bool TryMoveSelection(Keys key, KeyModifiers modifiers)
     {
-        var firstListedRow = _pinnedRecord is null ? 0 : 1;
-        var listedCount = _rows.Count - firstListedRow;
-        var selectedIndex = -1;
-        for (var index = firstListedRow; index < _rows.Count; index++)
-        {
-            if (ReferenceEquals(_rows[index].Record, _selectedRecord))
-            {
-                selectedIndex = index - firstListedRow;
-                break;
-            }
-        }
-
         var rowsPerPage = (int)(_listWindow.ContentSize.Y / RowHeight);
-        if (!ListKeyNavigation.TryMove(key, selectedIndex, listedCount, rowsPerPage, out var target))
+        if (!_selection.TryMoveByKey(key, modifiers, _listedOrder, rowsPerPage, out var target))
         {
             return false;
         }
 
-        if (target >= 0 && target != selectedIndex)
+        if (target is not null)
         {
-            Select(_rows[firstListedRow + target].Record);
             BringSelectedRowIntoView();
         }
 
@@ -538,16 +651,16 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
     /// <summary>Shows the selected record again in every window -- after it changed.</summary>
     protected void RefreshSelected()
     {
-        if (_isOpen && _selectedRecord is { } record)
+        if (_isOpen && FocusedRecord is { } record)
         {
-            Select(record);
+            Show(record);
         }
     }
 
     /// <summary>Shows the selected record again in the preview and details panes alone -- after something only they show changed (the cell a sprite tab looks at).</summary>
     protected void RefreshPreviewAndDetails()
     {
-        if (!_isOpen || _selectedRecord is not { } record)
+        if (!_isOpen || FocusedRecord is not { } record)
         {
             return;
         }
@@ -584,13 +697,12 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
     public void Open(WorkshopTabContext context, Rectangle area)
     {
         _context = context;
-        _isOpen = true;
         _area = area;
-        if (_selectedRecord is { } previouslySelected)
-        {
-            var selectedId = IdOf(previouslySelected);
-            _selectedRecord = AllRecords.FirstOrDefault(record => IdOf(record) == selectedId);
-        }
+        RemapSelectionById();
+        _isOpen = true;
+        _selection.Mode = SelectsOneRecord ? SelectionMode.Single : SelectionMode.Multiple;
+        _selection.Changed -= OnSelectionChanged;
+        _selection.Changed += OnSelectionChanged;
 
         BuildFilter();
         BuildBrowser(area);
@@ -600,8 +712,9 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         RebuildRows();
         OnOpened(context);
 
-        if (_selectedRecord is { } selectedRecord)
+        if (FocusedRecord is { } selectedRecord)
         {
+            _shownRecord = selectedRecord;
             ShowRelatedRecords(selectedRecord);
             ShowTitles(selectedRecord);
             if (_inspectorWindow is { } inspector)
@@ -621,12 +734,56 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         BringSelectedRowIntoView();
     }
 
+    /// <summary>The selection, focus and anchor put on the records now held under the same ids -- the tab's records are new ones after a session swap -- leaving out any no longer held.</summary>
+    private void RemapSelectionById()
+    {
+        if (FocusedRecord is null && _selection.Count == 0)
+        {
+            return;
+        }
+
+        var byId = new Dictionary<Guid, TRecord>();
+        foreach (var record in AllRecords)
+        {
+            byId.TryAdd(IdOf(record), record);
+        }
+
+        TRecord? Remapped(TRecord? record) => record is not null && byId.TryGetValue(IdOf(record), out var held) ? held : null;
+
+        var focused = Remapped(FocusedRecord);
+        var selected = _selection.Selected.Select(Remapped).OfType<TRecord>().ToList();
+        if (focused is null)
+        {
+            _selection.Clear();
+            return;
+        }
+
+        _selection.Replace(selected, focused);
+    }
+
+    /// <summary>Unselects every record the tab no longer holds (an undone paste, a published deletion); the focus stays on its record, pinned and shown, until another is chosen.</summary>
+    private void LetGoOfRecordsNoLongerHeld()
+    {
+        if (_selection.Count == 0)
+        {
+            return;
+        }
+
+        var held = new HashSet<TRecord>(AllRecords, ReferenceEqualityComparer.Instance);
+        var focused = FocusedRecord;
+        _selection.Keep(record => held.Contains(record) || ReferenceEquals(record, focused));
+        if (focused is not null && !held.Contains(focused))
+        {
+            _selection.Unselect(focused);
+        }
+    }
+
     /// <summary>Scrolls the browser's list so the selected record's row shows, when the search shows it.</summary>
     private void BringSelectedRowIntoView()
     {
         foreach (var (record, row) in _rows)
         {
-            if (ReferenceEquals(record, _selectedRecord))
+            if (ReferenceEquals(record, FocusedRecord))
             {
                 row.BringIntoView();
                 return;
@@ -699,6 +856,8 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         _clearFiltersRequested = false;
         _rowsRebuildRequested = false;
         _listedRecords.Clear();
+        _listedOrder.Clear();
+        _shownRecord = null;
         _pinnedRecord = null;
         _context.Layers.Remove(UiLayer.Base, _browserWindow);
         if (_previewWindow is { } openPreview)
@@ -743,6 +902,12 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
 
     public void Update(GameTime gameTime)
     {
+        var mode = SelectsOneRecord ? SelectionMode.Single : SelectionMode.Multiple;
+        if (_selection.Mode != mode)
+        {
+            _selection.Mode = mode;
+        }
+
         if (_searchFilter.Update(_searchBox.OriginalText))
         {
             RebuildRows();
@@ -1016,7 +1181,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
             Chrome = new ElementChromeOptions { ShowTitle = true, TitleText = PreviewTitle, ShowBorder = true, CanUserScrollVertical = true, CanUserFocus = true },
             Content = new ElementContentOptions { ContentColor = WindowPalette.PanelBackgroundColor },
         });
-        if (_selectedRecord is { } selectedRecord)
+        if (FocusedRecord is { } selectedRecord)
         {
             ShowInPreview(previewWindow, selectedRecord, PreviewWidth);
         }
@@ -1040,7 +1205,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
             return;
         }
 
-        if (_selectedRecord is { } selectedRecord)
+        if (FocusedRecord is { } selectedRecord)
         {
             ShowInDetails(detailsWindow, selectedRecord, DetailsWidth);
         }
@@ -1051,6 +1216,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
 
     private void RebuildRows()
     {
+        LetGoOfRecordsNoLongerHeld();
         var elementPool = _context.UiEngine.ElementPoolService;
         elementPool.CloseAllChildren(_listWindow);
         _rows.Clear();
@@ -1058,7 +1224,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         var rowWidth = _listWindow.ContentSize.X;
         var listedSections = ListedSections(BuildSections(_searchFilter.AppliedText));
         ShowBrowserTitle();
-        _pinnedRecord = _selectedRecord is { } selected && !_listedRecords.Contains(selected) ? selected : null;
+        _pinnedRecord = FocusedRecord is { } selected && !_listedRecords.Contains(selected) ? selected : null;
         if (_pinnedRecord is { } pinned)
         {
             var pinnedRow = CreateRecordRow(rowWidth, pinned, isPinned: true);
@@ -1132,6 +1298,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
     {
         _searchedRecords.Clear();
         _listedRecords.Clear();
+        _listedOrder.Clear();
         var searched = new HashSet<TRecord>(ReferenceEqualityComparer.Instance);
         var listed = _listedRecords;
         var listedSections = new List<RecordBrowserSection<TRecord>>(searchedSections.Count);
@@ -1148,7 +1315,10 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
                 if (_filter is null || _filter.Matches(record))
                 {
                     records.Add(record);
-                    listed.Add(record);
+                    if (listed.Add(record))
+                    {
+                        _listedOrder.Add(record);
+                    }
                 }
             }
 
@@ -1162,11 +1332,24 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         return listedSections;
     }
 
-    /// <summary>The browser's own title while nothing narrows the list; "Items (4 of 13)" while anything does, then BrowserTitleSuffix -- and the New button as NewRecordRefusal says.</summary>
+    /// <summary>The browser's own title while nothing narrows the list; "Items (4 of 13)" while anything does, then BrowserTitleSuffix; then, while several are selected, "-- 4 selected" and how many of them the list hides -- and the New button as NewRecordRefusal says.</summary>
     private void ShowBrowserTitle()
     {
-        _browserWindow.TitleText = IsListNarrowed ? $"{Title} ({_rowsListed} of {AllRecords.Count()}){BrowserTitleSuffix}" : BrowserTitle;
+        var title = IsListNarrowed ? $"{Title} ({_rowsListed} of {AllRecords.Count()}){BrowserTitleSuffix}" : BrowserTitle;
+        _browserWindow.TitleText = title + SelectionTitleSuffix();
         ShowNewRecordRefusal();
+    }
+
+    /// <summary>" -- 4 selected" while several are, with ", 1 hidden" while the list doesn't show some; nothing for one.</summary>
+    private string SelectionTitleSuffix()
+    {
+        if (_selection.Count < 2)
+        {
+            return string.Empty;
+        }
+
+        var hidden = _selection.HiddenCount(_listedOrder);
+        return hidden == 0 ? $" -- {_selection.Count} selected" : $" -- {_selection.Count} selected, {hidden} hidden";
     }
 
     /// <summary>The New button enabled, with its tooltip, or disabled with NewRecordRefusal as its tooltip.</summary>
@@ -1236,12 +1419,13 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
             appearance = appearance with { Markers = [.. appearance.Markers, PinnedMarker] };
         }
 
-        var row = RecordRow.Create(_context.UiEngine.ElementPoolService, _listWindow, width, appearance, isSelected: ReferenceEquals(record, _selectedRecord));
+        var row = RecordRow.Create(_context.UiEngine.ElementPoolService, _listWindow, width, appearance, isSelected: _selection.IsSelected(record));
+        RecordRow.SetSelected(row, _selection.IsSelected(record), ReferenceEquals(record, _selection.Focused));
 
-        row.Clicked += _ =>
+        row.Clicked += clicked =>
         {
             _context.FocusElement(_listWindow);
-            Select(record);
+            _selection.Click(record, clicked.InputModifiers, _listedOrder);
         };
         row.OnRightClicked = position =>
         {
@@ -1251,18 +1435,61 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         return row;
     }
 
+    /// <summary>Selects record alone and shows it -- shown again even when it already was.</summary>
     private void Select(TRecord record)
     {
-        _selectedRecord = record;
+        _isSelecting = true;
+        _selection.SelectOnly(record);
+        _isSelecting = false;
+        Show(record);
+    }
+
+    /// <summary>
+    /// After a gesture or call changed the selection: every row's fill and bar, the title's count, and -- when the focus
+    /// moved to another record -- that record shown; otherwise the command bar again, since what the set can do changed.
+    /// </summary>
+    private void OnSelectionChanged()
+    {
+        if (!_isOpen)
+        {
+            return;
+        }
+
+        RefreshRowStates();
+        ShowBrowserTitle();
+        if (_isSelecting)
+        {
+            return;
+        }
+
+        if (FocusedRecord is { } focused && !ReferenceEquals(focused, _shownRecord))
+        {
+            Show(focused);
+        }
+        else if (FocusedRecord is { } same)
+        {
+            RebuildCommandBar(same);
+        }
+    }
+
+    private void RefreshRowStates()
+    {
+        foreach (var (rowRecord, row) in _rows)
+        {
+            RecordRow.SetSelected(row, _selection.IsSelected(rowRecord), ReferenceEquals(rowRecord, _selection.Focused));
+        }
+    }
+
+    /// <summary>Shows record -- the focus -- in the preview, details, inspector, Used By and Uses and the command bar; pins or unpins its row as the list holds it.</summary>
+    private void Show(TRecord record)
+    {
+        _shownRecord = record;
         if (_isOpen && !ReferenceEquals(record, _pinnedRecord) && (_pinnedRecord is not null || !_listedRecords.Contains(record)))
         {
             _rowsRebuildRequested = true;
         }
 
-        foreach (var (rowRecord, row) in _rows)
-        {
-            RecordRow.SetSelected(row, ReferenceEquals(rowRecord, record));
-        }
+        RefreshRowStates();
 
         if (_previewWindow is { } previewWindow)
         {

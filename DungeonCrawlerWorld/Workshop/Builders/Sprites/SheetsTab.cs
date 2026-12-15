@@ -79,11 +79,26 @@ public sealed class SheetsTab(ContentEditingTable<SpriteSheetRecord> table, Cont
         [
             new RecordCommand("Copy Location", $"Copy {file}", true, () =>
             {
-                SDL3.SDL.SDL_SetClipboardText(file);
+                Clipboard.SetText(file);
                 Context.Status.Show($"Copied {file}");
             }),
             new RecordCommand("Open Location", exists ? $"Show {Path.GetFileName(file)} in its folder" : $"{file} isn't there", exists, () => ShowInFileBrowser(file)),
             .. base.MenuOnlyCommandsFor(document),
+        ];
+    }
+
+    /// <summary>While several are selected: Copy Location puts every one's full path on the clipboard, a line each; Open Location, which shows one file, is disabled.</summary>
+    protected override IReadOnlyList<RecordCommand> MenuOnlyCommandsFor(IReadOnlyList<ContentRecordDocument<SpriteSheetRecord>> documents)
+    {
+        var files = string.Join("\n", documents.Select(document => FileOf(document.LastGood)));
+        return
+        [
+            new RecordCommand("Copy Location", $"Copy the paths of {documents.Count} sheets, a line each", true, () =>
+            {
+                Clipboard.SetText(files);
+                Context.Status.Show($"Copied the paths of {documents.Count} sheets.");
+            }),
+            .. base.MenuOnlyCommandsFor(documents),
         ];
     }
 

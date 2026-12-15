@@ -5,6 +5,7 @@ using UIEngine.UI.Chrome;
 using UIEngine.UI.ColorPalettes;
 using UIEngine.UI.Fields;
 using UIEngine.UI.Filtering;
+using UIEngine.UI.Selection;
 
 namespace Workshop;
 
@@ -263,9 +264,10 @@ public sealed partial class ControlGalleryTab : IIdeTab
         AddGroupHeading(ref y, "Lists");
 
         var listView = Add<ListView>(ref y, "List view", new Vector2(WideControlWidth, RowHeight * 6), FramedLook);
+        listView.SelectionMode = SelectionMode.Multiple;
         listView.SetColumns([new ListViewColumn("Name", 160), new ListViewColumn("Count", 80), new ListViewColumn("Note", 100, Sortable: false)], showIconColumn: true);
         listView.SetRows([.. Enumerable.Range(1, 30).Select(index => new ListViewRow([$"Row {index}", (index * 7 % 31).ToString(), index % 3 == 0 ? "third" : string.Empty], index % 5 == 0 ? "!" : null, Color.DarkGoldenrod))]);
-        listView.SelectionChanged += row => _context.Status.Show($"List view: selected {row?.Cells[0] ?? "nothing"}");
+        listView.SelectionChanged += _ => _context.Status.Show(DescribeListViewSelection(listView));
         listView.RowActivated += row => _context.Status.Show($"List view: activated {row.Cells[0]}");
 
         var listEditor = Add<ListEditor>(ref y, "List editor", new Vector2(FieldWidth + 80, RowHeight * 6), FramedLook, editor => editor.Configure(rowHeight: RowHeight));
@@ -547,6 +549,13 @@ public sealed partial class ControlGalleryTab : IIdeTab
 
     /// <summary>The colours and border a gallery control is created with: null leaves the control's own default.</summary>
     private readonly record struct GalleryControlLook(Color? ContentColor, Color? TextColor, bool ShowsBorder);
+
+    private static string DescribeListViewSelection(ListView listView)
+    {
+        var selected = listView.SelectedRows.Select(static row => row.Cells[0].Text).ToList();
+        var focused = listView.FocusedRow is { } row ? row.Cells[0].Text : "nothing";
+        return selected.Count == 0 ? $"List view: nothing selected, focus on {focused}" : $"List view: {selected.Count} selected ({string.Join(", ", selected)}), focus on {focused}";
+    }
 
     private static string DescribeTickedItems(ToggleList toggleList)
     {

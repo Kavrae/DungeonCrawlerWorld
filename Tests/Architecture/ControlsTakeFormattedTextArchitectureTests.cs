@@ -50,6 +50,13 @@ public sealed class ControlsTakeFormattedTextArchitectureTests
         ["ITypeAheadItems.TypeAheadTextOf"] = CharactersAlone,
         ["Label.Text"] = CharactersAlone,
         ["ListView.ClipboardTextOf"] = CharactersAlone,
+        ["IClipboard.GetText"] = ClipboardText,
+        ["IClipboard.SetText(text)"] = ClipboardText,
+        ["MemoryClipboard.GetText"] = ClipboardText,
+        ["MemoryClipboard.SetText(text)"] = ClipboardText,
+        ["MemoryClipboard.Text"] = ClipboardText,
+        ["SystemClipboard.GetText"] = ClipboardText,
+        ["SystemClipboard.SetText(text)"] = ClipboardText,
         ["TextWindow.OriginalText"] = CharactersAlone,
 
         ["ColorField.Format"] = Value,
@@ -86,6 +93,7 @@ public sealed class ControlsTakeFormattedTextArchitectureTests
     private const string CharactersAlone = "The characters of text whose formatting the control keeps.";
     private const string Value = "A value being edited or compared, which is the characters alone.";
     private const string TypedText = "What the user typed, which is never formatted.";
+    private const string ClipboardText = "The clipboard's text, which holds characters alone.";
 
     [TestMethod]
     public void EveryPublicString_IsListedWithWhyItIsPlain()

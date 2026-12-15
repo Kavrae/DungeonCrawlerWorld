@@ -38,6 +38,10 @@ Still open:
 
 #### Multi-select in lists and the Workshop
 
+**Planned:** `PLAN-multi-select.md` (confirmed 2026-12-13). Follow-ups: "ListEditor: select several rows",
+"MultiChoiceField: range and toggle gestures in its list" (Engine, Medium) and "Inventory, loot and shop grids: select
+several cells" (Presentation, Medium).
+
 Lists select one item at a time. Select several with the standard gestures, in UIEngine (no IDE or game concept, as
 `ListFilter` is), then use it in the Workshop's browsers.
 - **The gestures**, as Windows Explorer and the WPF/WinForms list controls do them: Ctrl+click toggles one item, keeping
@@ -764,6 +768,29 @@ already updates. Investigate the pros and cons of adding events.
 - **Decide with:** a count of today's `IsPointerOver` readers and what each does per update, and whether any of them
   would get simpler or cheaper. The outcome may be "keep polling".
 
+#### ListEditor: select several rows
+
+Follows `PLAN-multi-select.md` (Decision 11): `ListEditor` opts in to `ListSelection<TItem>` (`SelectionMode.Multiple`)
+so the inspector's lists (effect entries, a sprite's cells) can act on several rows at once.
+- Remove (its X and the Delete key) takes every selected row as one change; Move up and Move down (and Ctrl+Up/Down,
+  "UIEngine controls" above) move the selected rows together, keeping their order and stopping as a block at either end.
+- Decide what a row is selected by: a click on the row's own content would reach its fields first, so likely a
+  selection handle at the row's start, or a click on its empty space.
+- Decide whether the Workshop's inspector copies and pastes selected entries between records -- the "copy and paste of a
+  list entry" half of "Workshop bulk editing" -- through the same table-excerpt clipboard text Copy and Paste use.
+- Checks: select three effect entries and remove them in one undo step; move two non-adjacent rows up together.
+
+#### MultiChoiceField: range and toggle gestures in its list
+
+Follows `PLAN-multi-select.md` (Decision 11). `MultiChoiceField`'s open list already picks several choices (a checkbox
+each); give it the list gestures through `ListSelection<TItem>`:
+- Shift+click checks or unchecks the range from the last choice clicked to this one, to the clicked choice's new state;
+  Ctrl+A checks every choice listed (a second Ctrl+A unchecks them all); Space toggles the highlighted choice, and
+  Shift+Up/Down extend the highlight, checking as they go.
+- Keep `ChoicesChanged` raised once per gesture, never per choice.
+- Decide whether type-ahead in the open list still only highlights (`PLAN-dropdown-type-ahead.md`) -- likely yes.
+- Checks: Shift+click checks five tags in one gesture, and one `ChoicesChanged` fires; Ctrl+A twice clears them.
+
 ### Low Priority
 
 #### Workshop: automatic sheet slicing -- by grid, and from exported metadata
@@ -1038,6 +1065,29 @@ hold where it is.
 ## Game
 
 ### High Priority
+
+#### Wands cast their spell, as scrolls do
+
+A wand is its own copy of a spell today: `WandActivator` carries its own targeting, and the record its own `fx`, so the
+Wand of Fireball (`Items.jsonl`) and the Fireball spell (`Actions.jsonl`) differ in damage, Burning stacking, range,
+area, projectile hits and timing, and editing one in the Workshop never changes the other. Make a wand name its spell
+by Guid the way a scroll does (IMPLEMENTATION-NOTES "Scrolls cast their spell"; `ScrollActivator`,
+`ScrollContentValidation`): its targeting, effects and tags are the spell's, while its charges, timing and activation
+effects stay the wand's own, and a wand record holds no `fx`. The spell must be a non-toggle `SpellActivator` action.
+Decided:
+- **Timing is the wand's own.** A wand never takes its spell's timing or cooldown (Immediate today, against
+  Fireball's 180-frame windup).
+- **Fixed power, never Intelligence.** A wand casts its spell at a fixed power, never scaled by its user's
+  Intelligence. `SpellScalingEffects.Applies` decides by the implied `Spell` tag today, so a wand carrying its spell's
+  tags would scale: the rule must leave wands out by their activator, not by a tag. Once spells have levels, a wand
+  holds its spell at a set level (as a scroll will).
+- **Delete the test wand** in `PlayerKit` (its targeting override has no place once targeting is the spell's) **and
+  the wand grant in `TemporaryNpcLootGrant`** (its `with` on `WandActivator`'s charges).
+- **The Workshop.** The wand's spell field offers Select... and New... (a new record starting as a spell, as a scroll's
+  does: `ContentInspectorNewOffer.FieldsOf`), and a spell's change re-evaluates every wand and scroll on it.
+- **Migrate the built-in wands**: each names a matching spell, or a new spell added for it.
+
+Hold actions and items alike.
 
 #### Actions and items that ignore self targeting
 
@@ -3910,6 +3960,25 @@ as if a key were pressed, a ready shape for "Replay by recording input" and "In-
 (Global).
 
 ### Medium Priority
+
+#### Inventory, loot and shop grids: select several cells
+
+Follows `PLAN-multi-select.md` (Decision 11): the grids opt in to `ListSelection<TItem>` so the player can act on
+several cells at once. A game rule first, then the list feature:
+- **Decide the rules in Game, not Presentation**: what dropping, selling, buying, looting or moving several stacks
+  means, each through its one path -- the drop rule (`ItemDrops`, one pile or one container for all of them, refused
+  as a whole or per stack?), a `ShopDeal` holding several stacks (one deal, valued and announced once), the inventory
+  transfer for loot. A menu option and a drag of the selection go through the same call, as every gesture does.
+- **Gestures**: the list gestures, in the grid's reading order (row by row) -- Ctrl+click toggles a cell, Shift+click
+  the range, Ctrl+A every listed cell of the tab. A drag that starts on a selected cell picks up the selection (the
+  ghost showing a count); one on another cell picks up only it.
+- **Clarity** (core design principles: no ambiguity): a Merged Stack cell is one cell; a cell the current filter or tab
+  hides stays selected and is counted ("4 selected, 1 hidden"), as the Workshop does; selection ends when the window
+  closes.
+- Decide whether Item Details shows the focused cell only (likely) and whether Compare is offered with several selected
+  (likely not).
+- Checks: select three potions and drop them on the ground in one gesture, one pile; sell four items to a shop as one
+  deal and one `ShopDealCompletedEvent`; a drag of a selection onto a refused target refuses all of it with one cursor.
 
 #### Damage type icons before their keyword
 

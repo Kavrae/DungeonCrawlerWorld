@@ -42,6 +42,9 @@ public sealed record ContentSaveReport(IReadOnlyList<ContentSaveResult> Results,
 /// <summary>A record by its table and Guid: what names one record across every table the workspace holds.</summary>
 public readonly record struct ContentRecordKey(string TableName, Guid Id);
 
+/// <summary>Why one record of a set can't be acted on with the rest: its name, null for a refusal of the whole set (a table's limit), and why.</summary>
+public sealed record ContentRefusal(string? Name, string Reason);
+
 /// <summary>One record that names another: its name, kind and how it names it, and the table holding it -- null for what can't be edited here (code, a table no tab edits), which TabTitle may still show.</summary>
 public sealed record ContentDependent(string Name, string Kind, string Relationship, IContentEditingTable? Table, Guid Id, string? TabTitle);
 

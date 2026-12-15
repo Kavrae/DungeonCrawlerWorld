@@ -132,5 +132,19 @@ public sealed class ActionsEditingTests
         Assert.IsTrue(ActivationCosts.Declared(Named(actions, "Quick Attack").LastGood).IsFree);
     }
 
+    [TestMethod]
+    public void APastedCopyOfACoreAction_IsNotCore()
+    {
+        var (workspace, actions, _) = Open();
+        var dodge = Named(actions, "Dodge");
+        Assert.IsTrue(dodge.Original.Core);
+
+        Assert.IsNull(workspace.Paste(actions, actions.CopyText([dodge.Id]), ActivatableContent.NameKey, " copy", out var made, ActionsTab.DroppedFromCopies));
+
+        Assert.HasCount(1, made);
+        Assert.IsFalse(made[0].Original.Core);
+        Assert.IsTrue(dodge.Original.Core, "The original stays Core.");
+    }
+
     private static float HealPercentOf(ItemDefinition scroll) => ((DirectHeal)scroll.Effects[0].Entries[0]).PercentOfMaxHealth;
 }

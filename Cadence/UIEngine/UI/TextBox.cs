@@ -3,7 +3,6 @@ using Engine.Utilities;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
-using SDL3;
 using System.Text;
 using UIEngine.Fonts;
 using UIEngine.Rendering;
@@ -18,7 +17,7 @@ namespace UIEngine.UI;
 /// double/triple-click word/line select, Shift+click, Shift+arrow/Home/End/Ctrl+Home/End,
 /// click-drag via UiInputController, Ctrl+A), Ctrl+word-deletion, key-repeat on held
 /// Backspace/Delete/arrows, typing/Backspace/Delete replacing an active selection, and
-/// Ctrl+C/Ctrl+X/Ctrl+V clipboard support (via FNA.NET's own SDL3 clipboard wrapper -- no
+/// Ctrl+C/Ctrl+X/Ctrl+V clipboard support (SystemClipboard, over SDL3 -- no
 /// new dependency; always the characters alone, without formatting), Ctrl+Z undo and Ctrl+Y/Ctrl+Shift+Z redo (a run of typing or deleting is
 /// one step), Page Up/Page Down (a page of lines, or the start and end of a single line), an
 /// optional MaximumLength and an optional MaskCharacter. Enter submits
@@ -125,13 +124,13 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     public event Action<string>? TextChanged;
 
     /// <summary>The OS clipboard, swappable in tests so they never read or replace the user's.</summary>
-    internal Func<string?> ReadClipboard = static () => SDL.SDL_GetClipboardText();
+    internal Func<string?> ReadClipboard = static () => SystemClipboard.Instance.GetText();
 
     /// <summary>See ReadClipboard.</summary>
-    internal Action<string> WriteClipboard = static text => SDL.SDL_SetClipboardText(text);
+    internal Action<string> WriteClipboard = static text => SystemClipboard.Instance.SetText(text);
 
     /// <summary>See ReadClipboard.</summary>
-    internal Func<bool> HasClipboardText = static () => SDL.SDL_HasClipboardText();
+    internal Func<bool> HasClipboardText = static () => SystemClipboard.Instance.HasText();
 
     /// <summary>Placeholder text shown whenever the box is both empty and unfocused (see DrawContent) -- null (the default) draws nothing, so every existing TextBox usage is unaffected.</summary>
     public FormattedText? GhostText { get; set; }
@@ -644,9 +643,7 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     }
 
     /// <summary>
-    /// Copies the current selection to the OS clipboard via FNA.NET's own SDL3 wrapper (no new
-    /// dependency -- SDL3.SDL.SDL_SetClipboardText is already public, the same native layer
-    /// TextInputEXT/MouseCursorEXT wrap) and shows a brief "Copied" confirmation near the cursor
+    /// Copies the current selection to the OS clipboard (WriteClipboard, SystemClipboard) and shows a brief "Copied" confirmation near the cursor
     /// (CursorTextContent) -- a silent clipboard write would otherwise give no feedback at all
     /// that anything happened. No-op (including no toast) when nothing is selected, matching how
     /// most plain-text fields treat Ctrl+C with no selection -- not "copy the whole field."

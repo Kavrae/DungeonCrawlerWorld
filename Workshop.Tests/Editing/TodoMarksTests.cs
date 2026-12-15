@@ -108,6 +108,28 @@ public sealed class TodoMarksTests
     }
 
     [TestMethod]
+    public void MarkingAndCompletingSeveral_AreEachOneStep_AndUndoSelectsThemAllInTheOpenTab()
+    {
+        var (editing, items) = Open();
+        var view = new RecordingTableView(GameContent.ItemsTable, isOpen: true);
+        editing.RegisterView(view);
+        var wand = Named(items, "Wand of Fireball");
+        var potion = Named(items, "Health Potion");
+        var marks = editing.Workspace.Marks;
+
+        var note = new WorkshopNote("Balance pass", Today);
+        editing.Workspace.Mark("Mark 2 items as TODO", GameContent.ItemsTable, wand.Id, [(GameContent.ItemsTable, wand.Id, note), (GameContent.ItemsTable, potion.Id, note)]);
+        Assert.IsNull(editing.Workspace.Complete(items, wand.Id, [wand.Id, potion.Id]));
+        Assert.IsFalse(marks.IsMarked(GameContent.ItemsTable, wand.Id) || marks.IsMarked(GameContent.ItemsTable, potion.Id));
+        Assert.IsNotNull(editing.Workspace.Complete(items, wand.Id, [wand.Id, potion.Id]), "Completing records none of which is marked is refused.");
+
+        editing.Undo(null);
+        Assert.IsTrue(marks.IsMarked(GameContent.ItemsTable, wand.Id) && marks.IsMarked(GameContent.ItemsTable, potion.Id), "One undo puts both marks back.");
+        CollectionAssert.AreEquivalent(new[] { wand.Id, potion.Id }, view.ShownRecordIds.ToArray());
+        Assert.AreEqual(wand.Id, view.ShownRecordId);
+    }
+
+    [TestMethod]
     public void MarkingAMarkedRecordAgain_KeepsItsNotes_AndAddsTheNewOne()
     {
         var (editing, items) = Open();

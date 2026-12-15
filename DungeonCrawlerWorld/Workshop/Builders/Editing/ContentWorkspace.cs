@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Builders.Browsing;
 using Builders.References;
@@ -175,6 +176,19 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
         return null;
     }
 
+    /// <summary>Takes away the TODO marks of table's records ids as one step whose origin is originId; null when it took them away, else why not (none of them is marked).</summary>
+    public string? Complete(IContentEditingTable table, Guid originId, IReadOnlyList<Guid> ids)
+    {
+        var marked = ids.Where(id => Marks.IsMarked(table.TableName, id)).ToList();
+        if (marked.Count == 0)
+        {
+            return "None of them is marked TODO.";
+        }
+
+        RecordMarks($"Complete {marked.Count} {table.TableName.ToLowerInvariant()}", table.TableName, originId, [.. marked.Select(id => (table.TableName, id, (TodoMark?)null))]);
+        return null;
+    }
+
     private void RecordMarks(string description, string originTableName, Guid originId, IReadOnlyList<(string TableName, Guid Id, TodoMark? After)> marks)
     {
         var changes = new List<ContentEditChange>(marks.Count);
@@ -200,6 +214,13 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
         }
 
         TableNamed(change.TableName)?.Restore(change.RecordId, json);
+    }
+
+    /// <summary>Records the taking away of records, all in table, as one step whose origin is the first: undone, every one is back.</summary>
+    public void RecordRemovals(IContentEditingTable table, IReadOnlyList<EditableContentRecord> records, string description)
+    {
+        Log.Record(new ContentEditStep(description, table.TableName, records[0].Id, [.. records.Select(record => new ContentEditChange(table.TableName, record.Id, record.Json, null))]));
+        Log.SealMerging();
     }
 
     /// <summary>Records the taking away of record (Delete) as one step: undone, the record is back.</summary>
@@ -321,7 +342,10 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
         SessionContentTables.Named(tableName)?.Kind ?? (tableName == GameContent.SpritesTable ? ContentRecordKind.Sprite : null);
 
     /// <summary>Why table's id can't be deleted now -- a mod's, already deleted, or a published record something names -- or null when it can. A draft is deleted freely.</summary>
-    public string? DeleteRefusal(IContentEditingTable table, Guid id)
+    public string? DeleteRefusal(IContentEditingTable table, Guid id) => DeleteRefusal(table, id, deletedWith: null);
+
+    /// <summary>DeleteRefusal, counting only what names id from outside deletedWith -- the records of table deleted with it.</summary>
+    private string? DeleteRefusal(IContentEditingTable table, Guid id, IReadOnlySet<Guid>? deletedWith)
     {
         if (!table.Contains(id))
         {
@@ -333,7 +357,7 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
             return "A mod supplies it: delete it in the mod.";
         }
 
-        if (table.TableName == GameContent.SheetsTable && RecordsNaming(table.TableName, id) is { Count: > 0 } sheetUsers)
+        if (table.TableName == GameContent.SheetsTable && Outside(RecordsNaming(table.TableName, id), table, deletedWith) is { Count: > 0 } sheetUsers)
         {
             return $"{DependentsText(sheetUsers)} draws from it -- see Used By.";
         }
@@ -343,9 +367,13 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
             return null;
         }
 
-        var dependents = RecordsNaming(table.TableName, id);
+        var dependents = Outside(RecordsNaming(table.TableName, id), table, deletedWith);
         return dependents.Count == 0 ? null : $"{DependentsText(dependents)} names it -- see Used By.";
     }
+
+    /// <summary>dependents less those of table that ids holds -- what acting on ids together doesn't count against them.</summary>
+    private static IReadOnlyList<ContentDependent> Outside(IReadOnlyList<ContentDependent> dependents, IContentEditingTable table, IReadOnlySet<Guid>? ids) =>
+        ids is null ? dependents : [.. dependents.Where(dependent => !ReferenceEquals(dependent.Table, table) || !ids.Contains(dependent.Id))];
 
     /// <summary>Why table's id can't be disabled now -- a mod's, a draft (deleted instead), or disabled already -- or null when it can.</summary>
     public string? DisableRefusal(IContentEditingTable table, Guid id)
@@ -382,9 +410,14 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
         isDisabled ? null : NewRefusal(table);
 
     /// <summary>Why table can't take another record now -- it holds as many as a game can (IContentEditingTable.Capacity) -- or null when it can.</summary>
-    public string? NewRefusal(IContentEditingTable table) =>
-        table.Capacity is { } capacity && table.CountTowardCapacity >= capacity
-            ? $"The game holds at most {capacity} {table.TableName.ToLowerInvariant()} in a session; disable or delete one to add another."
+    public string? NewRefusal(IContentEditingTable table) => NewRefusal(table, adding: 1);
+
+    /// <summary>Why table can't take adding more records now -- it would hold more than a game can -- or null when it can.</summary>
+    public string? NewRefusal(IContentEditingTable table, int adding) =>
+        table.Capacity is { } capacity && table.CountTowardCapacity + adding > capacity
+            ? (adding == 1
+                ? $"The game holds at most {capacity} {table.TableName.ToLowerInvariant()} in a session; disable or delete one to add another."
+                : $"The game holds at most {capacity} {table.TableName.ToLowerInvariant()} in a session, and {adding} more would make {table.CountTowardCapacity + adding}.")
             : null;
 
     /// <summary>Takes table's id away as one step; returns why it couldn't (DeleteRefusal), or null once it is deleted.</summary>
@@ -400,13 +433,20 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
     }
 
     /// <summary>What disabling table's id touches: each record that names it, and for Cascade every published record that would be disabled with it, in turn -- drafts and what can't be edited here listed apart.</summary>
-    public ContentDisablePlan PlanDisable(IContentEditingTable table, Guid id)
+    public ContentDisablePlan PlanDisable(IContentEditingTable table, Guid id) => PlanDisable(table, [id]);
+
+    /// <summary>What disabling every one of table's ids together touches: PlanDisable over them all, counting only what names them from outside ids.</summary>
+    public ContentDisablePlan PlanDisable(IContentEditingTable table, IReadOnlyCollection<Guid> ids)
     {
-        var direct = RecordsNaming(table.TableName, id).Where(dependent => dependent.Table is not { } held || !held.IsDisabled(dependent.Id)).ToList();
+        var set = ids.ToHashSet();
+        var direct = ids.SelectMany(id => Outside(RecordsNaming(table.TableName, id), table, set))
+            .Where(dependent => dependent.Table is not { } held || !held.IsDisabled(dependent.Id))
+            .DistinctBy(static dependent => (dependent.Table?.TableName ?? dependent.TabTitle ?? dependent.Kind, dependent.Id))
+            .ToList();
         var cascaded = new List<ContentDependent>();
         var notEditable = new List<ContentDependent>();
         var drafts = new List<ContentDependent>();
-        var visited = new HashSet<ContentRecordKey> { new(table.TableName, id) };
+        var visited = set.Select(id => new ContentRecordKey(table.TableName, id)).ToHashSet();
         var queue = new Queue<ContentDependent>(direct);
         while (queue.TryDequeue(out var dependent))
         {
@@ -490,6 +530,220 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
             record.RemoveField(ContentPath.Root, ContentTable.ReplacementKey);
         })], FieldPathOf(ContentTable.DisabledKey));
         return null;
+    }
+
+    /// <summary>Each of table's ids that can't be deleted with the rest, and why -- what names one from among ids doesn't count (DeleteRefusal); none when all can.</summary>
+    public IReadOnlyList<ContentRefusal> DeleteRefusals(IContentEditingTable table, IReadOnlyList<Guid> ids)
+    {
+        var set = ids.ToHashSet();
+        return RefusalsOf(table, ids, id => DeleteRefusal(table, id, set));
+    }
+
+    /// <summary>Each of table's ids that can't be disabled, and why (DisableRefusal); none when all can.</summary>
+    public IReadOnlyList<ContentRefusal> DisableRefusals(IContentEditingTable table, IReadOnlyList<Guid> ids) =>
+        RefusalsOf(table, ids, id => DisableRefusal(table, id));
+
+    /// <summary>Each of table's ids that can't be enabled, and why -- one that isn't disabled; then, when all are, the table's limit counted after them all; none when all can.</summary>
+    public IReadOnlyList<ContentRefusal> EnableRefusals(IContentEditingTable table, IReadOnlyList<Guid> ids)
+    {
+        var notDisabled = RefusalsOf(table, ids, id =>
+            !table.Contains(id) || !table.IsDisabled(id) ? "It isn't disabled."
+            : table.IsReadOnly(id) ? "A mod supplies it: enable it in the mod."
+            : null);
+        return notDisabled.Count > 0 ? notDisabled
+            : NewRefusal(table, ids.Count) is { } limit ? [new ContentRefusal(null, limit)]
+            : [];
+    }
+
+    /// <summary>Why deleted records of table, restoringCount of them counting toward its limit (a disabled one doesn't), can't all be restored -- the limit counted after them all -- or null when they can.</summary>
+    public string? RestoreRefusal(IContentEditingTable table, int restoringCount) =>
+        restoringCount == 0 ? null : NewRefusal(table, restoringCount);
+
+    private static IReadOnlyList<ContentRefusal> RefusalsOf(IContentEditingTable table, IReadOnlyList<Guid> ids, Func<Guid, string?> refusalOf) =>
+        [.. ids.Select(id => refusalOf(id) is { } refusal ? new ContentRefusal(table.NameOf(id), refusal) : null).OfType<ContentRefusal>()];
+
+    /// <summary>refusals as one line: each by its record's name and why, up to five, then how many more.</summary>
+    public static string RefusalsText(IReadOnlyList<ContentRefusal> refusals)
+    {
+        const int Named = 5;
+        var named = string.Join(" ", refusals.Take(Named).Select(static refusal => refusal.Name is { } name ? $"{name}: {refusal.Reason}" : refusal.Reason));
+        return refusals.Count > Named ? $"{named} And {refusals.Count - Named} more." : named;
+    }
+
+    /// <summary>
+    /// Pastes text -- a table excerpt (CopyText), or record lines with no header -- into table as new records, one step
+    /// ("Paste 3 items"): each with a new Guid and an unused name (its own and copySuffix, at nameKey), with neither "off"
+    /// nor "rep" nor any of droppedKeys, its references left where they point. Refused as a whole, naming the line, for a header naming another
+    /// table or a line that doesn't decode through table's codec; and at the table's limit, counted after them all. A line
+    /// that decodes but fails its checks is pasted, a record with its problems. Returns why it couldn't, or null with made
+    /// the records it made.
+    /// </summary>
+    public string? Paste<T>(ContentEditingTable<T> table, string text, string nameKey, string copySuffix, out IReadOnlyList<ContentRecordDocument<T>> made, IReadOnlyCollection<string>? droppedKeys = null)
+        where T : class
+    {
+        made = [];
+        var lines = text.Split('\n').Select(static line => line.TrimEnd('\r')).Select((line, index) => (Line: line, Number: index + 1)).Where(static line => line.Line.Trim().Length > 0).ToList();
+        if (lines.Count > 0 && HeaderTableOf(lines[0].Line) is { } headerTable)
+        {
+            if (headerTable != table.TableName)
+            {
+                return TableNamed(headerTable) is { } other
+                    ? $"These are {headerTable} records: paste them in the {other.TabTitle} tab."
+                    : $"These are {headerTable} records, not {table.TableName}.";
+            }
+
+            lines.RemoveAt(0);
+        }
+
+        if (lines.Count == 0)
+        {
+            return "The clipboard holds no records.";
+        }
+
+        var namesGiven = new HashSet<string>(StringComparer.Ordinal);
+        var jsons = new List<string>(lines.Count);
+        foreach (var (line, number) in lines)
+        {
+            JsonObject? record;
+            try
+            {
+                record = JsonNode.Parse(line) as JsonObject;
+            }
+            catch (JsonException)
+            {
+                record = null;
+            }
+
+            if (record is null)
+            {
+                return $"Line {number} isn't a record: nothing pasted.";
+            }
+
+            var name = record[nameKey] is JsonValue value && value.TryGetValue<string>(out var held) && held.Length > 0 ? held : Singular(table.TableName);
+            var unused = table.UnusedName(name + copySuffix, namesGiven);
+            namesGiven.Add(unused);
+            record[ContentTable.IdKey] = ContentGuid.Format(Guid.NewGuid());
+            record[nameKey] = unused;
+            record.Remove(ContentTable.DisabledKey);
+            record.Remove(ContentTable.ReplacementKey);
+            foreach (var key in droppedKeys ?? [])
+            {
+                record.Remove(key);
+            }
+
+            var json = record.ToJsonString();
+            if (table.Decode(json, out var failure) is null)
+            {
+                return $"Line {number} isn't {Article(Singular(table.TableName))}: {failure} Nothing pasted.";
+            }
+
+            jsons.Add(json);
+        }
+
+        if (NewRefusal(table, jsons.Count) is { } limit)
+        {
+            return limit;
+        }
+
+        made = table.CreateNew(jsons, $"Paste {CountText(table, jsons.Count)}");
+        return null;
+    }
+
+    /// <summary>The table line names when it is a table's header line; null when it isn't one.</summary>
+    private static string? HeaderTableOf(string line)
+    {
+        try
+        {
+            return JsonNode.Parse(line) is JsonObject header && header.ContainsKey(ContentTable.FormatKey) && header[ContentTable.TableKey] is JsonValue table && table.TryGetValue<string>(out var name) ? name : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string Article(string noun) => noun.Length > 0 && "aeiou".Contains(char.ToLowerInvariant(noun[0])) ? $"an {noun}" : $"a {noun}";
+
+    /// <summary>"3 items": count records of table, as a step or status line counts them.</summary>
+    public static string CountText(IContentEditingTable table, int count) => $"{count} {table.TableName.ToLowerInvariant()}";
+
+    /// <summary>Takes every one of table's ids away as one step whose origin is the first; returns why it couldn't (DeleteRefusals, refused as a whole), or null once they are deleted.</summary>
+    public string? Delete(IContentEditingTable table, IReadOnlyList<Guid> ids)
+    {
+        if (DeleteRefusals(table, ids) is { Count: > 0 } refusals)
+        {
+            return RefusalsText(refusals);
+        }
+
+        table.Delete(ids, $"Delete {CountText(table, ids.Count)}");
+        return null;
+    }
+
+    /// <summary>Disables every one of table's ids, with nothing in their places, as one step whose origin is the first; returns why it couldn't (DisableRefusals, refused as a whole), or null once they are disabled.</summary>
+    public string? Disable(IContentEditingTable table, IReadOnlyList<Guid> ids)
+    {
+        if (DisableRefusals(table, ids) is { Count: > 0 } refusals)
+        {
+            return RefusalsText(refusals);
+        }
+
+        ApplyStep($"Disable {CountText(table, ids.Count)}", table, ids[0], [.. ids.Select(id => (table, id, (Action<EditableContentRecord>)(record => SetDisabled(record, null))))], FieldPathOf(ContentTable.DisabledKey));
+        return null;
+    }
+
+    /// <summary>Disables every one of table's ids and every published record their plan cascades to (PlanDisable over them all), as one step; returns why it couldn't, or null once they are disabled.</summary>
+    public string? DisableWithCascade(IContentEditingTable table, IReadOnlyList<Guid> ids, out int cascadedCount)
+    {
+        cascadedCount = 0;
+        if (!table.OffersCascade)
+        {
+            return $"Disabling a {Singular(table.TableName)} never disables what names it.";
+        }
+
+        if (DisableRefusals(table, ids) is { Count: > 0 } refusals)
+        {
+            return RefusalsText(refusals);
+        }
+
+        var plan = PlanDisable(table, ids);
+        if (plan.CascadeRefusal is { } cascadeRefusal)
+        {
+            return cascadeRefusal;
+        }
+
+        ApplyStep($"Disable {CountText(table, ids.Count)} and what names them", table, ids[0],
+            [.. ids.Select(id => (table, id, (Action<EditableContentRecord>)(record => SetDisabled(record, null)))), .. plan.Cascaded.Select(dependent => (dependent.Table!, dependent.Id, (Action<EditableContentRecord>)(record => SetDisabled(record, null))))],
+            FieldPathOf(ContentTable.DisabledKey));
+        cascadedCount = plan.Cascaded.Count;
+        return null;
+    }
+
+    /// <summary>Enables every one of table's ids as one step whose origin is the first; returns why it couldn't (EnableRefusals, refused as a whole), or null once they are enabled.</summary>
+    public string? Enable(IContentEditingTable table, IReadOnlyList<Guid> ids)
+    {
+        if (EnableRefusals(table, ids) is { Count: > 0 } refusals)
+        {
+            return RefusalsText(refusals);
+        }
+
+        ApplyStep($"Enable {CountText(table, ids.Count)}", table, ids[0], [.. ids.Select(id => (table, id, (Action<EditableContentRecord>)(record =>
+        {
+            record.RemoveField(ContentPath.Root, ContentTable.DisabledKey);
+            record.RemoveField(ContentPath.Root, ContentTable.ReplacementKey);
+        })))], FieldPathOf(ContentTable.DisabledKey));
+        return null;
+    }
+
+    /// <summary>Puts every one of table's ids back as master has it, as one step whose origin is the first -- each master holds and that differs from it; returns how many it reverted.</summary>
+    public int RevertToMaster(IContentEditingTable table, IReadOnlyList<(Guid Id, string MasterLine)> records)
+    {
+        if (records.Count == 0)
+        {
+            return 0;
+        }
+
+        ApplyStep($"Revert {CountText(table, records.Count)} to master", table, records[0].Id, [.. records.Select(record => (table, record.Id, (Action<EditableContentRecord>)(held => held.Restore(record.MasterLine))))], originFieldPath: null);
+        return records.Count;
     }
 
     /// <summary>The path of a key at the top of a record, as a step names the field it changed.</summary>
@@ -579,7 +833,7 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
         : null;
 
     /// <summary>Applies each change to its record, in order, as one step of the log whose origin is originTable's originId.</summary>
-    private void ApplyStep(string description, IContentEditingTable originTable, Guid originId, IReadOnlyList<(IContentEditingTable Table, Guid Id, Action<EditableContentRecord> Change)> changes, string originFieldPath)
+    private void ApplyStep(string description, IContentEditingTable originTable, Guid originId, IReadOnlyList<(IContentEditingTable Table, Guid Id, Action<EditableContentRecord> Change)> changes, string? originFieldPath)
     {
         var recorded = new List<ContentEditChange>();
         foreach (var (table, id, change) in changes)

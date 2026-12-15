@@ -14,7 +14,7 @@ internal static class ActionContentCodecs
     public const string ActionsTable = "Actions";
 
     /// <summary>An action's Core flag (ActionDefinition.Core), read into its summary without decoding it as well.</summary>
-    public const string CoreKey = "core";
+    public const string CoreKey = ActionContent.CoreKey;
 
     public static void Register(ContentTypeDeclarations contentTypes)
     {
@@ -335,6 +335,13 @@ internal static class ActivatorContent
     public static TargetingSpec Targeting(ContentObject element) => element.Object<TargetingSpec>("tg")!;
 
     public static ActionTiming Timing(ContentObject element) => element.Object<ActionTiming>("tm")!;
+}
+
+/// <summary>The keys of an action's record that items don't share.</summary>
+public static class ActionContent
+{
+    /// <summary>An action's Core flag (ActionDefinition.Core).</summary>
+    public const string CoreKey = "core";
 }
 
 /// <summary>The fields an ActionDefinition and an ItemDefinition share, written in the same order by both: identity and look first, then (after each type's own) text, toggle and activation effects.</summary>

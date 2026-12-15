@@ -121,6 +121,9 @@ public static class WindowPalette
     /// <summary>How wide that bar is.</summary>
     public const int ListSelectionMarkerWidth = 3;
 
+    /// <summary>The outline around a list's focused row -- the one keys move from -- while several rows are selected.</summary>
+    public static Color ListFocusOutlineColor = Color.DimGray;
+
     /// <summary>Behind the selected part of a text box's text.</summary>
     public static Color TextSelectionColor = Color.CornflowerBlue * 0.4f;
 

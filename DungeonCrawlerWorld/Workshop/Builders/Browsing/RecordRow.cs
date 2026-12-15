@@ -66,15 +66,15 @@ public static class RecordRow
             AddIcon(elementPool, row, marker.SpriteId, marker.Glyph, color, MarkerSize, isLast ? SideInset : MarkerGap, marker.Tooltip, marker.TooltipTitle);
         }
 
-        SetSelected(row, isSelected);
+        SetSelected(row, isSelected, isFocused: isSelected);
         return row;
     }
 
-    /// <summary>Shows row selected -- its fill and the bar at its left -- or not.</summary>
-    public static void SetSelected(Window row, bool isSelected)
+    /// <summary>Shows row selected (its fill) or not, and focused (the bar at its left: the record shown, keys moving from it) or not.</summary>
+    public static void SetSelected(Window row, bool isSelected, bool isFocused)
     {
         row.SetContentColor(isSelected ? BuildersPalette.SelectedRow : BuildersPalette.Row);
-        row.ChildElements[0].SetContentColor(isSelected ? BuildersPalette.SelectedRowMarker : BuildersPalette.Row);
+        row.ChildElements[0].SetContentColor(isFocused ? BuildersPalette.SelectedRowMarker : isSelected ? BuildersPalette.SelectedRow : BuildersPalette.Row);
     }
 
     /// <summary>The bar at the row's left that marks it selected, filling the left end's room.</summary>

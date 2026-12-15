@@ -29,6 +29,11 @@ public sealed class ActionsTab(ContentEditingTable<ActionDefinition> table, Cont
 
     protected override string NameKey => NewRecords.NameKey;
 
+    /// <summary>A copy of a Core action is an ordinary one: Core is given record by record.</summary>
+    public static readonly IReadOnlyCollection<string> DroppedFromCopies = [ActionContent.CoreKey];
+
+    protected override IReadOnlyCollection<string> KeysCopiesDrop => DroppedFromCopies;
+
     /// <summary>A new action: a name, the placeholder glyph and a Direct activator on the caster -- an action's activator is required, so a new one decodes and passes every check at once.</summary>
     public static ContentNewRecords NewRecords { get; } = new("action", ActionNameKey, static name => new JsonObject
     {

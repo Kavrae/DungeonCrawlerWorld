@@ -132,6 +132,9 @@ public sealed class UiInputController
     /// <summary>Rewritten at the end of every Update -- see PointerState.</summary>
     private readonly PointerState _pointerState;
 
+    /// <summary>The modifier keys held when the left button was last pressed, which the click at its release carries (Element.InputModifiers).</summary>
+    private KeyModifiers _pressModifiers;
+
     /// <summary>UiLayerStack.IsMenuWindow and IsMenuModeExempt as the predicates TryHitTestWhere takes -- made once, since converting a method group allocates a delegate each time.</summary>
     private readonly Func<Element, bool> _isMenuWindow;
 
@@ -403,6 +406,7 @@ public sealed class UiInputController
 
         if (mouseState.LeftButton == ButtonState.Pressed && _previousMouseState.LeftButton == ButtonState.Released)
         {
+            _pressModifiers = keyboardState.HeldModifiers();
             HandleMousePress();
         }
         else if (mouseState.LeftButton == ButtonState.Released && _previousMouseState.LeftButton == ButtonState.Pressed)
@@ -1008,7 +1012,7 @@ public sealed class UiInputController
     /// <summary>Offers this click to element, then each ancestor, until one handles it, and remembers that one so a second click can pair with it; returns whether one did.</summary>
     private bool TryDispatchClick(Element? element, Point mousePosition)
     {
-        if (element?.FirstSelfOrAncestor(mousePosition, static (candidate, position) => candidate.HandleClick(position)) is not { } handler)
+        if (element?.FirstSelfOrAncestor((mousePosition, _pressModifiers), static (candidate, press) => candidate.HandleClick(press.mousePosition, press._pressModifiers)) is not { } handler)
         {
             return false;
         }
@@ -1780,6 +1784,7 @@ public sealed class UiInputController
             return;
         }
 
+        var modifiers = keyboardState.HeldModifiers();
         foreach (var key in keyboardState.GetPressedKeys())
         {
             if (key == Keys.Tab || _previousKeyboardState.IsKeyDown(key))
@@ -1787,7 +1792,7 @@ public sealed class UiInputController
                 continue;
             }
 
-            if (unfocusedMenuWindow is not null && unfocusedMenuWindow.HandleKeyPress(key))
+            if (unfocusedMenuWindow is not null && unfocusedMenuWindow.HandleKeyPress(key, modifiers))
             {
                 continue;
             }
@@ -1795,7 +1800,7 @@ public sealed class UiInputController
             var bubbles = _dropdownController is not { IsOpen: true };
             for (var element = _focusedElement; element is not null; element = bubbles ? element.ParentElement : null)
             {
-                if (element.HandleKeyPress(key))
+                if (element.HandleKeyPress(key, modifiers))
                 {
                     break;
                 }

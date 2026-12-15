@@ -38,6 +38,9 @@ public interface IContentEditingTable
     /// <summary>Takes id away as a step of the workspace's log; false for a record not held. The workspace decides first whether it may be.</summary>
     bool Delete(Guid id, string description);
 
+    /// <summary>Takes every one of ids held away as one step of the workspace's log, whose origin is the first; false when it holds none of them.</summary>
+    bool Delete(IReadOnlyList<Guid> ids, string description);
+
     /// <summary>Its records as a reference picker lists them.</summary>
     IReadOnlyList<ContentReferenceChoice> ReferenceChoices { get; }
 
@@ -272,9 +275,13 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
     }
 
     /// <summary>name, or name numbered past every record already called it.</summary>
-    public string UnusedName(string name)
+    public string UnusedName(string name) => UnusedName(name, alsoTaken: new HashSet<string>());
+
+    /// <summary>UnusedName, counting alsoTaken as used too -- names given to copies not made yet.</summary>
+    public string UnusedName(string name, IReadOnlySet<string> alsoTaken)
     {
         var names = _documents.Select(document => NameOf(document.Id)).ToHashSet(StringComparer.Ordinal);
+        names.UnionWith(alsoTaken);
         var unused = name;
         for (var number = 2; names.Contains(unused); number++)
         {
@@ -324,6 +331,26 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
         if (lines.Length == 0)
         {
             return null;
+        }
+
+        var moduleVersions = modulesUsed.ToDictionary(moduleName => moduleName, _workspace.Types.ContentVersionOf, StringComparer.Ordinal);
+        return ContentTable.Header(TableName, moduleVersions) + "\n" + lines;
+    }
+
+    /// <summary>The table excerpt Copy puts on the clipboard for ids: the table's header line, then each one's line as held -- edits included, a deleted one's too -- in file order.</summary>
+    public string CopyText(IReadOnlyList<Guid> ids)
+    {
+        var modulesUsed = new HashSet<string>(StringComparer.Ordinal);
+        var lines = new StringBuilder();
+        foreach (var id in ids.Distinct().Order(ContentGuid.FileOrder))
+        {
+            if ((Find(id) ?? _removed.GetValueOrDefault(id)) is not { } document)
+            {
+                continue;
+            }
+
+            ContentWriter.WriteRecord(_workspace.Types, document.LastGood, modulesUsed: modulesUsed);
+            lines.Append(document.Record.Json).Append('\n');
         }
 
         var moduleVersions = modulesUsed.ToDictionary(moduleName => moduleName, _workspace.Types.ContentVersionOf, StringComparer.Ordinal);
@@ -642,6 +669,41 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
 
         _workspace.RecordRemoval(this, document.Record, description);
         RemoveDocument(document);
+        return true;
+    }
+
+    public bool Delete(IReadOnlyList<Guid> ids, string description)
+    {
+        var documents = ids.Select(Find).OfType<ContentRecordDocument<T>>().ToList();
+        if (documents.Count == 0)
+        {
+            return false;
+        }
+
+        _workspace.RecordRemovals(this, [.. documents.Select(static document => document.Record)], description);
+        foreach (var document in documents)
+        {
+            RemoveDocument(document);
+        }
+
+        return true;
+    }
+
+    /// <summary>Brings every one of documents that is deleted back as one step, undone by deleting them again; false when none is.</summary>
+    public bool RestoreDeleted(IReadOnlyList<ContentRecordDocument<T>> documents, string description)
+    {
+        var restored = documents.Where(document => IsDeleted(document.Id) && _removed.Remove(document.Id)).ToList();
+        if (restored.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var document in restored)
+        {
+            Readd(document);
+        }
+
+        _workspace.RecordCreations(this, [.. restored.Select(static document => document.Record)], description);
         return true;
     }
 

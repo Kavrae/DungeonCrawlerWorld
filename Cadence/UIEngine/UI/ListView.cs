@@ -3,11 +3,12 @@ using Engine.Text;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
-using SDL3;
 using UIEngine.Fonts;
 using UIEngine.Rendering;
 using UIEngine.UI.Chrome;
+using UIEngine.Input;
 using UIEngine.UI.ColorPalettes;
+using UIEngine.UI.Selection;
 
 namespace UIEngine.UI;
 
@@ -21,8 +22,10 @@ public sealed record ListViewRow(IReadOnlyList<FormattedText> Cells, string? Ico
 /// Rows under column headers -- the Error List, Dependents, a record picker. Clicking a sortable header sorts by it, and
 /// again reverses it; a click selects a row and a second click on it within the double-click window activates it, as do
 /// Enter and a double-click. Focused, Up/Down, Page Up/Down and Home/End move the selection (ListKeyNavigation), typing
-/// selects the row the typed text finds (TypeAheadSearch) and Ctrl+C copies the selected row. The header stays put while
-/// the rows scroll, and the row under the pointer is highlighted.
+/// selects the row the typed text finds (TypeAheadSearch) and Ctrl+C copies the selected rows. The header stays put while
+/// the rows scroll, and the row under the pointer is highlighted. A Multiple list (SelectionMode) selects several rows by
+/// the gestures of ListSelection -- Ctrl and Shift with a click or a key, Ctrl+A, Ctrl+Space, Escape back to one -- and
+/// outlines its focused row while more than one is selected.
 /// </summary>
 /// <remarks>
 /// Drawn by itself rather than from child elements, so a list of thousands costs only the rows on screen. A cell too long
@@ -78,7 +81,28 @@ public sealed class ListView(ElementServices services)
 
     private readonly TypeAheadSearch _typeAhead = new();
 
-    public ListViewRow? SelectedRow { get; private set; }
+    private readonly ListSelection<ListViewRow> _selection = new(ReferenceEqualityComparer.Instance);
+
+    private DisplayOrderRows? _displayOrder;
+
+    /// <summary>The rows in the order shown, as the selection's gestures read them.</summary>
+    private DisplayOrderRows DisplayOrder => _displayOrder ??= new DisplayOrderRows(this);
+
+    /// <summary>The focused row when it is selected -- the one selected row of a Single list; null for none.</summary>
+    public ListViewRow? SelectedRow => _selection.FocusedIfSelected;
+
+    /// <summary>Every selected row, in the order shown.</summary>
+    public IEnumerable<ListViewRow> SelectedRows => _selection.SelectedInOrder(DisplayOrder);
+
+    /// <summary>The row keys move from, selected or not; null for none.</summary>
+    public ListViewRow? FocusedRow => _selection.Focused;
+
+    /// <summary>Single (the default) or Multiple: whether Ctrl and Shift with a click or a key select several rows.</summary>
+    public SelectionMode SelectionMode
+    {
+        get => _selection.Mode;
+        set => _selection.Mode = value;
+    }
 
     /// <summary>The column whose cells typing searches; the first by default.</summary>
     public int TypeAheadColumnIndex
@@ -100,7 +124,7 @@ public sealed class ListView(ElementServices services)
     /// <summary>The rows in the order shown.</summary>
     public IEnumerable<ListViewRow> RowsInDisplayOrder => _order.Select(rowIndex => _rows[rowIndex]);
 
-    /// <summary>Raised with the newly selected row, or null when the selection is cleared.</summary>
+    /// <summary>Raised once per gesture or call that changed the selection, with SelectedRow -- null when no focused row is selected.</summary>
     public event Action<ListViewRow?>? SelectionChanged;
 
     /// <summary>Raised by a double-click on a row or Enter on the selected one.</summary>
@@ -124,7 +148,10 @@ public sealed class ListView(ElementServices services)
         _sortAscending = true;
         _lastClickedRow = null;
         _rowColors.Clear();
-        SelectedRow = null;
+        _selection.Changed -= RaiseSelectionChanged;
+        _selection.Mode = SelectionMode.Single;
+        _selection.Clear();
+        _selection.Changed += RaiseSelectionChanged;
         TypeAheadColumnIndex = 0;
         CanUserScrollVertical = true;
         _contentState.BackgroundColor = options.Content?.ContentColor ?? WindowPalette.ListBackgroundColor;
@@ -141,7 +168,7 @@ public sealed class ListView(ElementServices services)
         Sort();
     }
 
-    /// <summary>Replaces the rows, keeping the sort, and the selection when the new rows still hold it.</summary>
+    /// <summary>Replaces the rows, keeping the sort, and every selected row the new rows still hold.</summary>
     public void SetRows(IReadOnlyList<ListViewRow> rows)
     {
         _rows = rows;
@@ -151,9 +178,10 @@ public sealed class ListView(ElementServices services)
         UpdateScrollBounds();
         SettleScrollbarsOutsideMeasure();
 
-        if (SelectedRow is { } selected && !rows.Contains(selected))
+        if (_selection.Count > 0 || _selection.Focused is not null)
         {
-            Select(null);
+            var held = new HashSet<ListViewRow>(rows, ReferenceEqualityComparer.Instance);
+            _selection.Keep(held.Contains);
         }
     }
 
@@ -199,22 +227,28 @@ public sealed class ListView(ElementServices services)
         Sort();
     }
 
-    /// <summary>Selects row (null clears the selection), scrolling it into view unless scrollIntoView is false -- for an owner restoring a selection the user may have scrolled away from.</summary>
+    /// <summary>Selects only row (null clears the selection), scrolling it into view unless scrollIntoView is false -- for an owner restoring a selection the user may have scrolled away from.</summary>
     public void Select(ListViewRow? row, bool scrollIntoView = true)
     {
-        if (ReferenceEquals(row, SelectedRow))
-        {
-            return;
-        }
-
-        SelectedRow = row;
+        _selection.SelectOnly(row);
         if (row is not null && scrollIntoView)
         {
-            ScrollRowIntoView(Array.IndexOf(_order, IndexOfRow(row)));
+            ScrollRowIntoView(DisplayIndexOf(row));
         }
-
-        SelectionChanged?.Invoke(row);
     }
+
+    /// <summary>Selects exactly rows, focused the one keys move from, scrolled into view; only focused in a Single list.</summary>
+    public void SelectRows(IEnumerable<ListViewRow> rows, ListViewRow focused)
+    {
+        _selection.Replace(rows, focused);
+        ScrollRowIntoView(DisplayIndexOf(focused));
+    }
+
+    public bool IsRowSelected(ListViewRow row) => _selection.IsSelected(row);
+
+    private void RaiseSelectionChanged() => SelectionChanged?.Invoke(SelectedRow);
+
+    private int DisplayIndexOf(ListViewRow row) => Array.IndexOf(_order, IndexOfRow(row));
 
     private int IndexOfRow(ListViewRow row)
     {
@@ -340,7 +374,7 @@ public sealed class ListView(ElementServices services)
         _lastClickedRow = RowAt(mousePosition);
         if (_lastClickedRow is { } row)
         {
-            Select(row);
+            _selection.Click(row, InputModifiers, DisplayOrder);
             RowClicked?.Invoke(row);
         }
 
@@ -381,12 +415,15 @@ public sealed class ListView(ElementServices services)
     /// <summary>The text Ctrl+C puts on the clipboard for row: its cells in column order, a tab between each.</summary>
     public static string ClipboardTextOf(ListViewRow row) => string.Join('\t', row.Cells.Select(static cell => cell.Text));
 
+    /// <summary>The text Ctrl+C puts on the clipboard for rows: each row's (ClipboardTextOf) on a line of its own, in the order given.</summary>
+    public static string ClipboardTextOf(IEnumerable<ListViewRow> rows) => string.Join('\n', rows.Select(ClipboardTextOf));
+
     protected override void OnHotkeysAction(KeyboardState keyboardState, KeyboardState previousKeyboardState)
     {
         var isControlHeld = keyboardState.IsKeyDown(Keys.LeftControl) || keyboardState.IsKeyDown(Keys.RightControl);
-        if (isControlHeld && SelectedRow is { } selected && WasKeyPressed(keyboardState, previousKeyboardState, Keys.C))
+        if (isControlHeld && _selection.Count > 0 && WasKeyPressed(keyboardState, previousKeyboardState, Keys.C))
         {
-            SDL.SDL_SetClipboardText(ClipboardTextOf(selected));
+            SystemClipboard.Instance.SetText(ClipboardTextOf(SelectedRows));
         }
     }
 
@@ -409,7 +446,7 @@ public sealed class ListView(ElementServices services)
             return;
         }
 
-        var found = _typeAhead.Type(text, Environment.TickCount64, this, SelectedDisplayIndex);
+        var found = _typeAhead.Type(text, Environment.TickCount64, this, FocusedDisplayIndex);
         if (found >= 0)
         {
             Select(_rows[_order[found]]);
@@ -424,15 +461,25 @@ public sealed class ListView(ElementServices services)
         }
     }
 
-    /// <summary>The selected row's place in the order shown, or -1 for none.</summary>
-    private int SelectedDisplayIndex => SelectedRow is { } selected ? Array.IndexOf(_order, IndexOfRow(selected)) : -1;
+    /// <summary>The focused row's place in the order shown, or -1 for none.</summary>
+    private int FocusedDisplayIndex => _selection.Focused is { } focused ? DisplayIndexOf(focused) : -1;
 
-    /// <summary>The list's moves (ListKeyNavigation), a page being the rows the list shows at once; Enter activates the selected row; Space during a type-ahead search is part of it.</summary>
+    /// <summary>
+    /// The list's moves (ListKeyNavigation), a page being the rows the list shows at once, with Shift and Ctrl as
+    /// ListSelection says; Enter activates the focused row; in a Multiple list Ctrl+A selects every row, Ctrl+Space
+    /// toggles the focused one and Escape keeps only it; Space during a type-ahead search is part of it.
+    /// </summary>
     protected override bool OnKeyPressAction(Keys key)
     {
-        if (key == Keys.Enter && SelectedRow is { } activated)
+        var control = (InputModifiers & KeyModifiers.Control) != 0;
+        if (key == Keys.Enter && _selection.Focused is { } activated)
         {
             RowActivated?.Invoke(activated);
+            return true;
+        }
+
+        if (_selection.IsMultiple && TryMultipleSelectionKey(key, control))
+        {
             return true;
         }
 
@@ -442,18 +489,35 @@ public sealed class ListView(ElementServices services)
         }
 
         var rowsPerPage = (int)((ContentSize.Y - HeaderHeight) / RowHeight);
-        if (!ListKeyNavigation.TryMove(key, SelectedDisplayIndex, _order.Length, rowsPerPage, out var target))
+        if (!_selection.TryMoveByKey(key, InputModifiers, DisplayOrder, rowsPerPage, out var target))
         {
             return base.OnKeyPressAction(key);
         }
 
         _typeAhead.Reset();
-        if (target >= 0)
+        if (target is not null)
         {
-            Select(_rows[_order[target]]);
+            ScrollRowIntoView(DisplayIndexOf(target));
         }
 
         return true;
+    }
+
+    private bool TryMultipleSelectionKey(Keys key, bool control)
+    {
+        switch (key)
+        {
+            case Keys.A when control:
+                _typeAhead.Reset();
+                return _selection.SelectAll(DisplayOrder);
+            case Keys.Space when control:
+                _typeAhead.Reset();
+                return _selection.ToggleFocused();
+            case Keys.Escape:
+                return _selection.CollapseToFocused();
+            default:
+                return false;
+        }
     }
 
     public override void DrawContent(GameTime gameTime)
@@ -469,11 +533,12 @@ public sealed class ListView(ElementServices services)
             var rowIndex = _order[displayIndex];
             var row = _rows[rowIndex];
             var top = HeaderHeight + displayIndex * RowHeight;
-            if (ReferenceEquals(row, hoveredRow) && !ReferenceEquals(row, SelectedRow))
+            var isSelected = _selection.IsSelected(row);
+            if (ReferenceEquals(row, hoveredRow) && !isSelected)
             {
                 spriteBatch.FillRectangle(new Rectangle(0, (int)top, (int)width, (int)RowHeight), HoveredRowColor);
             }
-            else if (ReferenceEquals(row, SelectedRow))
+            else if (isSelected)
             {
                 spriteBatch.FillRectangle(new Rectangle(0, (int)top, (int)width, (int)RowHeight), SelectedRowColor);
                 spriteBatch.FillRectangle(new Rectangle(0, (int)top, WindowPalette.ListSelectionMarkerWidth, (int)RowHeight), WindowPalette.ListSelectionMarkerColor);
@@ -506,9 +571,44 @@ public sealed class ListView(ElementServices services)
                 DrawTextLayout(_textMeasurer, cellLayouts[columnIndex], cellPosition, WindowPalette.BodyTextColor);
                 x += columnWidth;
             }
+
+            if (ShowsFocusOutline && ReferenceEquals(row, _selection.Focused))
+            {
+                DrawFocusOutline(spriteBatch, new Rectangle(0, (int)top, (int)width, (int)RowHeight));
+            }
         }
 
         DrawHeader(spriteBatch, width);
+    }
+
+    /// <summary>Whether the focused row is outlined: in a Multiple list, while more than one row is selected or the focused row isn't.</summary>
+    private bool ShowsFocusOutline => _selection.IsMultiple && _selection.Focused is { } focused && (_selection.Count > 1 || !_selection.IsSelected(focused));
+
+    private static void DrawFocusOutline(SpriteEffectBatch spriteBatch, Rectangle row)
+    {
+        var color = WindowPalette.ListFocusOutlineColor;
+        spriteBatch.FillRectangle(new Rectangle(row.X, row.Y, row.Width, 1), color);
+        spriteBatch.FillRectangle(new Rectangle(row.X, row.Bottom - 1, row.Width, 1), color);
+        spriteBatch.FillRectangle(new Rectangle(row.X, row.Y, 1, row.Height), color);
+        spriteBatch.FillRectangle(new Rectangle(row.Right - 1, row.Y, 1, row.Height), color);
+    }
+
+    /// <summary>The rows in the order shown, read through the sort order without copying it.</summary>
+    private sealed class DisplayOrderRows(ListView view) : IReadOnlyList<ListViewRow>
+    {
+        public ListViewRow this[int index] => view._rows[view._order[index]];
+
+        public int Count => view._order.Length;
+
+        public IEnumerator<ListViewRow> GetEnumerator()
+        {
+            for (var index = 0; index < Count; index++)
+            {
+                yield return this[index];
+            }
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     /// <summary>Drawn last, over any row scrolled up beneath it, at the top of what is shown.</summary>

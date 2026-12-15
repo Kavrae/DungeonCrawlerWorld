@@ -1122,7 +1122,14 @@ public class Element(ElementServices services)
     }
 
     /// <summary>Offers a key newly pressed this frame to this element, while it or a descendant holds focus; returns whether it took it -- see UiInputController.RouteKeyPressesToFocusedElement.</summary>
-    internal bool HandleKeyPress(Keys key) => OnKeyPressAction(key);
+    internal bool HandleKeyPress(Keys key, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        InputModifiers = modifiers;
+        return OnKeyPressAction(key);
+    }
+
+    /// <summary>The modifier keys held with the click or key press this element is handling -- held at the press, for a click; read by OnContentClickAction, OnKeyPressAction and Clicked handlers.</summary>
+    public KeyModifiers InputModifiers { get; private set; }
 
     /// <summary>A key newly pressed while this element or a descendant holds focus; returns whether it was taken. A key the focused element doesn't take is offered to each ancestor in turn, nearest first.</summary>
     /// <remarks>Runs OnKeyPressed by default; an override that takes nothing calls base, so the owner's handler still runs.</remarks>
@@ -1341,15 +1348,16 @@ public class Element(ElementServices services)
         return null;
     }
 
-    /// <summary>A click at mousePosition on this element itself -- its header, or its content; returns whether this element handled it.</summary>
+    /// <summary>A click at mousePosition on this element itself -- its header, or its content, with modifiers the keys held at its press (InputModifiers); returns whether this element handled it.</summary>
     /// <remarks>
     /// The header always handles its own clicks. A content click is handled when OnContentClickAction says so or anything
     /// listens to Clicked; otherwise UiInputController offers it to the parent, so a label inside a clickable row clicks
     /// the row. A click outside both is never handled. A disabled element handles every click by doing nothing, so its
     /// parent never gets it.
     /// </remarks>
-    public bool HandleClick(Point mousePosition)
+    public bool HandleClick(Point mousePosition, KeyModifiers modifiers = KeyModifiers.None)
     {
+        InputModifiers = modifiers;
         if (!Enabled)
         {
             return true;
