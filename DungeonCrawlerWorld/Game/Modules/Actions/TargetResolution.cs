@@ -9,6 +9,7 @@ using Game.Modules.Actions.Activators;
 using Game.Modules.Core;
 using Game.Modules.Core.Components;
 using Game.Modules.Death.Components;
+using Game.Modules.Sight;
 using Game.World;
 
 namespace Game.Modules.Actions;
@@ -20,8 +21,9 @@ namespace Game.Modules.Actions;
 /// spell's scaled by the caster's Intelligence, SpellScalingEffects), and in Target mode the entity
 /// marked on the aimed tile -- a Blocking one, else a Tiny one (picked by a roll seeded from the tile
 /// and frame, so the same input picks the same one), else a Phasing one. Dead entities, and ones
-/// that aren't simulated, are never marked or met by a path. With nothing to mark, a Target
-/// selection resolves as Ground.
+/// that aren't simulated, are never marked or met by a path. The player's aim marks only an entity
+/// the player can see (IEntitySight: the player's PlayerSight); a path still meets what it can't. With nothing to mark, a
+/// Target selection resolves as Ground.
 /// </para>
 /// <para>
 /// Resolve lands it: on the marked entity's current tile (the footprint tile that was aimed at), or
@@ -39,7 +41,8 @@ public sealed class TargetResolution(
     PackedComponentPool<DeadComponent> deadEntities,
     MultiComponentPool<NonBlockingComponent> nonBlocking,
     PackedComponentPool<AbilityScoresComponent> abilityScores,
-    SimulationScope simulation) : IPathOccupants
+    SimulationScope simulation,
+    IEntitySight sight) : IPathOccupants
 {
     private const int MarkingCandidateBufferLength = 16;
 
@@ -66,7 +69,7 @@ public sealed class TargetResolution(
         return SpellScalingEffects.ScaleTargeting(activator.Targeting, SpellScalingEffects.MultiplierFor(abilityScores, casterEntityId));
     }
 
-    /// <summary>The selection for casterEntityId activating activator at aimedTile in mode, marking whoever stands there if Target mode applies.</summary>
+    /// <summary>The selection for casterEntityId activating activator at aimedTile in mode, marking whoever stands there that the caster can see (IEntitySight) if Target mode applies.</summary>
     /// <param name="now">Seeds the pick among several Tiny entities on the tile.</param>
     public TargetSelection Select(int casterEntityId, IActionActivator activator, TargetingMode mode, Vector3Int aimedTile, long now)
     {
@@ -81,7 +84,7 @@ public sealed class TargetResolution(
             return Mark(spec, aimedTile, casterEntityId);
         }
 
-        return PickMarked(aimedTile, now) is { } markedEntityId
+        return PickMarked(casterEntityId, aimedTile, now) is { } markedEntityId
             ? Mark(spec, aimedTile, markedEntityId)
             : new TargetSelection(TargetingMode.Target, aimedTile, EntityKey.None, default, TargetSelection.ClampToUShort(spec.MaximumRange), TargetSelection.ClampToUShort(spec.AreaSize));
     }
@@ -164,6 +167,9 @@ public sealed class TargetResolution(
     /// <remarks>Simulation is asked first: a frozen creature may be an unbuilt skeleton, whose pools the simulation never reads.</remarks>
     private bool IsLivingAndSimulated(int entityId) => simulation.IsSimulated(entityId) && !deadEntities.Has(entityId);
 
+    /// <summary>Whether Target mode may mark entityId for viewerEntityId: living and simulated, and seen by viewerEntityId (IEntitySight).</summary>
+    private bool IsMarkable(int viewerEntityId, int entityId) => IsLivingAndSimulated(entityId) && sight.Sees(viewerEntityId, entityId);
+
     /// <summary>
     /// Fills aimableTiles with every tile spec can be aimed at from a caster whose footprint is at origin, whatever the aim --
     /// the range band, with spec's aim rule only what the caster can see, and with a path that walls stop or turn only what
@@ -200,12 +206,12 @@ public sealed class TargetResolution(
     /// <remarks>The rule every resolve applies through its walls (TargetLineOfSight.PlacementWalls), named for a caller choosing a tile: an NPC, or the player's aim falling back to a tile near a wall.</remarks>
     public bool IsTargetableTile(Vector3Int tile) => !walls.BlocksSight(tile.X, tile.Y, tile.Z);
 
-    /// <summary>The kind of entity Target mode would mark on tile (PickMarked), or null when it would mark nothing there.</summary>
+    /// <summary>The kind of entity Target mode would mark on tile for viewerEntityId (PickMarked), or null when it would mark nothing there.</summary>
     /// <remarks>How a search for a target near a missed aim orders tiles that are equally near it, so it prefers what Target mode prefers on one tile.</remarks>
-    public MarkingPriority? MarkingPriorityAt(Vector3Int tile)
+    public MarkingPriority? MarkingPriorityAt(int viewerEntityId, Vector3Int tile)
     {
         var blockingEntityId = map.GetEntityIdAt(tile);
-        if (blockingEntityId != -1 && IsLivingAndSimulated(blockingEntityId))
+        if (blockingEntityId != -1 && IsMarkable(viewerEntityId, blockingEntityId))
         {
             return MarkingPriority.Blocking;
         }
@@ -213,7 +219,7 @@ public sealed class TargetResolution(
         var kinds = NonBlockingKind.None;
         foreach (var occupantId in map.GetOccupantEntityIdSpanAt(tile))
         {
-            if (IsLivingAndSimulated(occupantId))
+            if (IsMarkable(viewerEntityId, occupantId))
             {
                 kinds |= NonBlockingQueries.CombinedKind(nonBlocking, occupantId);
             }
@@ -227,11 +233,11 @@ public sealed class TargetResolution(
         return (kinds & NonBlockingKind.Phasing) != 0 ? MarkingPriority.Phasing : null;
     }
 
-    /// <summary>The entity Target mode marks on tile: a living Blocking one, else a Tiny one (several: picked by a roll seeded from tile and now), else a Phasing one. Null for none.</summary>
-    public int? PickMarked(Vector3Int tile, long now)
+    /// <summary>The entity Target mode marks on tile for viewerEntityId: a living Blocking one, else a Tiny one (several: picked by a roll seeded from tile and now), else a Phasing one -- each only if viewerEntityId can see it (IEntitySight). Null for none.</summary>
+    public int? PickMarked(int viewerEntityId, Vector3Int tile, long now)
     {
         var blockingEntityId = map.GetEntityIdAt(tile);
-        if (blockingEntityId != -1 && IsLivingAndSimulated(blockingEntityId))
+        if (blockingEntityId != -1 && IsMarkable(viewerEntityId, blockingEntityId))
         {
             return blockingEntityId;
         }
@@ -244,7 +250,7 @@ public sealed class TargetResolution(
             var candidateCount = 0;
             foreach (var occupantId in occupantIds)
             {
-                if (candidateCount < candidateBuffer.Length && IsLivingAndSimulated(occupantId) && (NonBlockingQueries.CombinedKind(nonBlocking, occupantId) & kind) != 0)
+                if (candidateCount < candidateBuffer.Length && IsMarkable(viewerEntityId, occupantId) && (NonBlockingQueries.CombinedKind(nonBlocking, occupantId) & kind) != 0)
                 {
                     candidateBuffer[candidateCount++] = occupantId;
                 }

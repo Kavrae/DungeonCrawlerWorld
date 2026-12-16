@@ -39,7 +39,7 @@ public sealed class ArmedDropHover
             return;
         }
 
-        var receiver = _mapView.FindDropReceiver(_mapView.GetOccupants(tile), out var containerEntityId);
+        var receiver = _mapView.FindDropReceiverAt(tile, out var containerEntityId);
         if (receiver == DropReceiverKind.Ground)
         {
             ClearOverContainer();

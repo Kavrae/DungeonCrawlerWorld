@@ -39,10 +39,11 @@ internal static class TestMapWindows
         MapViewQuery MapView);
 
     /// <param name="playerPosition">Where a PlayerControlled player (PlayerEntityId) stands, with every hotkey slot unlocked; null for no player.</param>
-    public static MapWindowHarness Create(int mapSizeX, int mapSizeY, int mapSizeZ, Vector3Int? playerPosition, ActionCatalog? actionCatalog = null, ItemCatalog? itemCatalog = null, IItemDropPlacement? dropPlacement = null)
+    /// <param name="sight">What the player can see; null for everything.</param>
+    public static MapWindowHarness Create(int mapSizeX, int mapSizeY, int mapSizeZ, Vector3Int? playerPosition, ActionCatalog? actionCatalog = null, ItemCatalog? itemCatalog = null, IItemDropPlacement? dropPlacement = null, IMapSight? sight = null)
     {
         var world = TestWorlds.Create(new Game.World.Map(new Vector3Int(mapSizeX, mapSizeY, mapSizeZ)));
-        var mapViewState = new MapViewState();
+        var mapViewState = new MapViewState { Sight = sight ?? FullMapSight.Instance };
         var fontService = TestFonts.Shared;
         var windowService = TestElementPoolServiceFactory.Create(fontService);
 
@@ -63,7 +64,7 @@ internal static class TestMapWindows
         var resolvedActionCatalog = actionCatalog ?? new ActionCatalog();
         var resolvedItemCatalog = itemCatalog ?? new ItemCatalog();
         var terrain = new Game.Terrain.TerrainRegistry();
-        var mapView = new MapViewQuery(world, componentManager, terrain, creatures: new BlueprintRegistry(), new SimulationClock());
+        var mapView = new MapViewQuery(world, componentManager, terrain, creatures: new BlueprintRegistry(), new SimulationClock(), Game.Modules.Sight.SeesEverything.Instance);
         var camera = GameMapView.CameraOver(mapView);
         var eventBus = new EventBus();
         var playerCommands = new PlayerCommands(
@@ -96,13 +97,13 @@ internal static class TestMapWindows
         var contextMenuController = TestElementPoolServiceFactory.CreateContextMenuController(windowService, new UiLayerStack());
 
         var auras = TestAuras.GlowOnlyCatalog();
-        var auraView = TestAuraViews.Over(new AuraField(world, terrain, auras, eventBus), auras);
+        var auraView = TestAuraViews.Over(new AuraField(world, world, terrain, auras, eventBus), auras);
 
-        var floatingTextController = new FloatingTextController(eventBus, new SimulationClock());
+        var floatingTextController = new FloatingTextController(eventBus, new SimulationClock(), mapViewState.Sight);
         var floatingTextRenderer = new FloatingTextRenderer(floatingTextController, camera, fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver));
 
         var services = TestElementServices.For(windowService, fontService);
-        var mapRenderer = new MapRenderer(mapView, auraView, camera, services.RenderService, fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver));
+        var mapRenderer = new MapRenderer(mapView, auraView, mapViewState.Sight, camera, services.RenderService, fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver));
         var mapGameOverlay = new MapGameOverlay(mapView, mapViewState, camera, actionTargeting, fontService);
 
         windowService.RegisterFactory(() => new MapWindow(

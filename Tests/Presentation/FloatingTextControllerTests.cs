@@ -3,6 +3,7 @@ using Engine.Events;
 using Engine.Math;
 using Game.Modules.StatusEffects;
 using Game.World;
+using Presentation.MapRendering;
 using Presentation.UI.Chrome;
 using Presentation.UI.FloatingText;
 
@@ -17,7 +18,7 @@ public sealed class FloatingTextControllerTests
         public SimulationClock Clock { get; } = new();
         public FloatingTextController Controller { get; }
 
-        public Harness() => Controller = new FloatingTextController(EventBus, Clock, new Random(7));
+        public Harness(IMapSight? sight = null) => Controller = new FloatingTextController(EventBus, Clock, sight ?? FullMapSight.Instance, new Random(7));
 
         public void Publish(int entityId, FloatingTextKind kind = FloatingTextKind.DamageTaken, ushort amount = 1, int x = 10, int y = 20, int layer = 1, StatusEffectType effectType = default) =>
             EventBus.Publish(new FloatingTextEvent(entityId, kind, amount, new Vector3Int(x, y, layer), new Vector2Byte(1, 1), effectType));
@@ -41,6 +42,50 @@ public sealed class FloatingTextControllerTests
 
             return texts;
         }
+    }
+
+    [TestMethod]
+    public void AnEventWhereThePlayerCannotSee_MakesNoText()
+    {
+        var seenTile = new Vector3Int(10, 20, 1);
+        var harness = new Harness(new TestMapSight([], tile => tile == seenTile));
+        harness.Publish(3, amount: 5, x: 30, y: 20, layer: 1);
+        harness.Publish(4, amount: 7, x: 10, y: 20, layer: 1);
+
+        harness.AdvanceFrames(1);
+
+        Assert.AreEqual(7, harness.ActiveTexts().Single().Amount);
+        Assert.AreEqual(0, harness.Controller.GetWaitingCount(3), "Nothing waits to show either.");
+    }
+
+    [TestMethod]
+    public void AnEventIsJudgedByTheSightWhenItsTextIsReleased_NotWhenItIsPublished()
+    {
+        var seesTile = false;
+        var harness = new Harness(new TestMapSight([], _ => seesTile));
+        harness.Publish(3, amount: 5);
+        seesTile = true;
+        harness.Publish(4, amount: 7);
+        seesTile = false;
+
+        harness.AdvanceFrames(1);
+        Assert.AreEqual(0, harness.Controller.ActiveTextCount, "Out of sight when released: neither shows.");
+
+        harness.Publish(5, amount: 9);
+        seesTile = true;
+        harness.AdvanceFrames(1);
+        Assert.AreEqual(9, harness.ActiveTexts().Single().Amount, "Published as the creature came into view, released once it is seen.");
+    }
+
+    [TestMethod]
+    public void AnEventOnAnyTileOfAFootprintThePlayerSees_MakesText()
+    {
+        var harness = new Harness(new TestMapSight([], tile => tile == new Vector3Int(12, 21, 1)));
+        harness.EventBus.Publish(new FloatingTextEvent(3, FloatingTextKind.DamageTaken, 9, new Vector3Int(10, 20, 1), new Vector2Byte(3, 3)));
+
+        harness.AdvanceFrames(1);
+
+        Assert.AreEqual(9, harness.ActiveTexts().Single().Amount);
     }
 
     [TestMethod]

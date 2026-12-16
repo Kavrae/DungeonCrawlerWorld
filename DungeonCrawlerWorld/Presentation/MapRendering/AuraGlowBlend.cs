@@ -1,3 +1,4 @@
+using Engine.Tiles;
 using Game.Views;
 using Microsoft.Xna.Framework;
 
@@ -15,11 +16,13 @@ namespace Presentation.MapRendering;
 /// laid out once per pass into a grid over the area, the strongest value per aura per cell, so a cell reads them as it
 /// reads the field. An aura's power at a cell is the field's or a pulse source's, whichever is stronger (strongest wins).
 /// </para>
+/// <para>An aura that gives light (AuraView.EmitsLightOf) is left out: its light is its look (PLAN-field-of-view-and-darkness.md, Decision 11).</para>
 /// </remarks>
 public sealed class AuraGlowBlend(AuraView auraView)
 {
     private readonly List<AuraInPass> _aurasInPass = [];
     private readonly Stack<int[]> _spareGrids = [];
+    private readonly TileVisibility _sourceSight = new();
     private bool[] _anyPulse = [];
     private int _minX;
     private int _minY;
@@ -52,6 +55,11 @@ public sealed class AuraGlowBlend(AuraView auraView)
 
         foreach (var auraId in auraView.AuraIdsInField)
         {
+            if (auraView.EmitsLightOf(auraId))
+            {
+                continue;
+            }
+
             _aurasInPass.Add(new AuraInPass(auraId, auraView.GlowColorOf(auraId), Math.Clamp(auraView.GlowOpacityMultiplierOf(auraId), 0f, 1f), InField: true));
         }
 
@@ -67,6 +75,11 @@ public sealed class AuraGlowBlend(AuraView auraView)
 
         foreach (var source in pulseSources)
         {
+            if (auraView.EmitsLightOf(source.AuraId))
+            {
+                continue;
+            }
+
             LayOut(source, GridOf(source.AuraId, cellCount));
         }
     }
@@ -95,9 +108,10 @@ public sealed class AuraGlowBlend(AuraView auraView)
         return grid;
     }
 
-    /// <summary>Raises each cell of the area the source reaches to its value there.</summary>
+    /// <summary>Raises each cell of the area the source reaches -- the tiles of its diamond it can see -- to its value there.</summary>
     private void LayOut(PulseSourceReach source, int[] grid)
     {
+        auraView.FillPulseSourceSight(source, _sourceSight);
         var center = source.Center;
         for (var deltaY = -source.Size; deltaY <= source.Size; deltaY++)
         {
@@ -112,6 +126,11 @@ public sealed class AuraGlowBlend(AuraView auraView)
             var lastColumn = Math.Min(_width - 1, center.X + remaining - _minX);
             for (var column = firstColumn; column <= lastColumn; column++)
             {
+                if (!_sourceSight.IsVisible(column + _minX, row + _minY, center.Z))
+                {
+                    continue;
+                }
+
                 var value = source.ValueAt(column + _minX, row + _minY);
                 var index = row * _width + column;
                 if (value > grid[index])

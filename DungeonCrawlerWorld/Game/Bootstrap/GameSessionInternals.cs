@@ -2,6 +2,7 @@ using Engine.ECS.Systems;
 using Game.Areas;
 using Game.Modules.Auras;
 using Game.Modules.ProcessingTier;
+using Game.Modules.Sight;
 using Game.Spawning;
 using Game.World;
 
@@ -18,7 +19,9 @@ public sealed class GameSessionInternals(
     FrameEventBuffer<EntityMovedEvent> movedEntities,
     AuraField auraField,
     UniqueEntityRoster uniqueEntities,
-    Content.ContentCatalogLoader contentCatalogLoader)
+    Content.ContentCatalogLoader contentCatalogLoader,
+    PlayerSight playerSight,
+    LightPreview lightPreview)
 {
     /// <summary>The session's one spawn path.</summary>
     public EntityFactory Factory { get; } = factory;
@@ -45,4 +48,10 @@ public sealed class GameSessionInternals(
 
     /// <summary>What loads a by-id session's actions and items into its catalogs, and counts the loads no plan named -- see GameModuleContext.ContentCatalogLoader.</summary>
     public Content.ContentCatalogLoader ContentCatalogLoader { get; } = contentCatalogLoader;
+
+    /// <summary>What the player can see -- see GameModuleContext.PlayerSight. Admin Mode's sight is set on it (SightAdminCommands).</summary>
+    public PlayerSight PlayerSight { get; } = playerSight;
+
+    /// <summary>The session's light worked out over a rectangle a tool names, with no player: for a preview of a layout's light, never a session a player plays (LightPreview).</summary>
+    public LightPreview LightPreview { get; } = lightPreview;
 }

@@ -12,5 +12,5 @@ namespace Tests.Presentation;
 internal static class TestMapCameras
 {
     public static TileMapCamera Over(Game.World.World world) =>
-        GameMapView.CameraOver(new MapViewQuery(world, BuiltInTestComponents.RegisterAll(new ComponentManager(100, 50)), new TerrainRegistry(), new BlueprintRegistry(), new SimulationClock()));
+        GameMapView.CameraOver(new MapViewQuery(world, BuiltInTestComponents.RegisterAll(new ComponentManager(100, 50)), new TerrainRegistry(), new BlueprintRegistry(), new SimulationClock(), Game.Modules.Sight.SeesEverything.Instance));
 }

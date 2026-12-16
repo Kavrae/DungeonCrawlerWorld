@@ -197,7 +197,7 @@ public sealed class ContentSessionTests
             var chill = auras.Documents.Single(document => document.Original.Name == "Example Chill");
             Assert.AreEqual(("ExampleMod", false), (lantern.ReplacedInGameBy, lantern.IsReadOnly), "Master's Lantern is edited as master's, the mod's loaded in its place.");
             Assert.AreEqual(("ExampleMod", true), (chill.ModName, chill.IsReadOnly));
-            Assert.AreEqual(13, auras.CountTowardCapacity, "Master's 12, the replaced Lantern once, and Example Chill.");
+            Assert.AreEqual(14, auras.CountTowardCapacity, "Master's 13, the replaced Lantern once, and Example Chill.");
         }
         finally
         {

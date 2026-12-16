@@ -98,7 +98,7 @@ public sealed class ItemWindowCoordinatorTests
         var entityNaming = EntityNaming.For(componentManager, definitions);
         var healthView = new HealthView(componentManager, Game.Modules.Health.EntityBodyParts.For(componentManager, definitions), TestContent.Immunities);
         var terrain = new Game.Terrain.TerrainRegistry();
-        var mapView = new MapViewQuery(world, componentManager, terrain, definitions, new SimulationClock());
+        var mapView = new MapViewQuery(world, componentManager, terrain, definitions, new SimulationClock(), Game.Modules.Sight.SeesEverything.Instance);
         var contextMenuController = shellServices.ContextMenuController;
 
         elementPool.RegisterFactory<Tooltip>(() => new Tooltip(TestElementServices.For(elementPool, fontService)));

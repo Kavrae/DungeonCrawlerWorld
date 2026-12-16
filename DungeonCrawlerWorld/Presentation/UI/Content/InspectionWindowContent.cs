@@ -32,8 +32,9 @@ namespace Presentation.UI.Content;
 /// <list type="bullet">
 /// <item>Basic -- one padded block per subject on the currently selected map tile
 /// (SelectedMapNodePosition/CurrentMapLayer), then the structure, the terrain, every aura reaching the tile, strongest
-/// first (AuraView.CopyAurasAt), and a Shadow block when something flies above it (FlyingShadows). Rebuilt wholesale whenever the
-/// tile's own subject-id set, the auras reaching it or the shadow on it actually change (tile clicked elsewhere, or an entity walked
+/// first (AuraView.CopyAurasAt), and a Shadow block when something flies above it (FlyingShadows), then in Admin Mode whether the
+/// player sees the tile, has seen it or never has (SightView). Rebuilt wholesale whenever the tile's own subject-id set, the
+/// auras reaching it, the shadow on it or its sight actually change (tile clicked elsewhere, or an entity walked
 /// on/off the still-selected tile) -- cheap, since one tile's occupant count is always small,
 /// unlike SelectionWindowContent's incremental add/remove diffing (built for a very different
 /// perf profile -- see its own doc comment, now retired in favor of this and Detail below).</item>
@@ -73,12 +74,17 @@ public sealed class InspectionWindowContent(
     SpawnRecordRebuilder spawnRecordRebuilder,
     CreatureSkeletons skeletons,
     AuraView auraView,
+    SightView sightView,
     ActionSourceNaming actionSourceNaming,
     NpcDecisionView npcDecisions,
     ComponentInspectionView componentInspection,
     ComponentPropertyEdits componentPropertyEdits) : IElementContent
 {
     private const string UnsimulatedLabel = "Unsimulated -- spawn defaults";
+    private const string OutOfSightLabel = "Out of sight";
+
+    /// <summary>Whether the view shows only OutOfSightLabel, for an inspected entity the player can't see (ShowOutOfSight).</summary>
+    private bool _showsOutOfSight;
 
     private const float IconSize = 80f;
     private const float RowHeight = 16f;
@@ -111,6 +117,8 @@ public sealed class InspectionWindowContent(
     private readonly List<AuraAtCell> _scratchAuras = [];
     private readonly List<AuraAtCell> _lastAuras = [];
     private EntitySizeCategory? _lastShadowCasterSize;
+    private string? _lastSightState;
+    private readonly KeyedCache<(AdminTileSightState State, int LightPercent), string> _sightStateText = new();
     private Point? _scratchAurasPosition;
     private int _scratchAurasMapLayer = -1;
     private int _scratchAurasVersion;
@@ -324,17 +332,33 @@ public sealed class InspectionWindowContent(
         _scratchSubjectIds.Clear();
         foreach (var entityId in world.GetOccupantEntityIdsAt(new Vector3Int(selected.X, selected.Y, currentMapLayer)))
         {
-            _scratchSubjectIds.Add(entityId);
+            if (mapViewState.Sight.CanSee(entityId))
+            {
+                _scratchSubjectIds.Add(entityId);
+            }
         }
 
-        TerrainView? structure = mapView.TryGetStructure(selected.X, selected.Y, currentMapLayer, out var foundStructure) ? foundStructure : null;
-        TerrainView? terrain = mapView.TryGetTerrain(selected.X, selected.Y, currentMapLayer, out var foundTerrain) ? foundTerrain : null;
+        var tileSight = mapViewState.Sight.At(selected.X, selected.Y, currentMapLayer).State;
+        var isExplored = tileSight != MapTileSightState.Unexplored;
+        var isSeen = tileSight == MapTileSightState.Seen;
+        TerrainView? structure = isExplored && mapView.TryGetStructure(selected.X, selected.Y, currentMapLayer, out var foundStructure) ? foundStructure : null;
+        TerrainView? terrain = isExplored && mapView.TryGetTerrain(selected.X, selected.Y, currentMapLayer, out var foundTerrain) ? foundTerrain : null;
 
-        CopyAurasAt(selected, currentMapLayer);
-        EntitySizeCategory? shadowCasterSize = FlyingShadows.TryGetLargestCasterSize(mapView, selected.X, selected.Y, currentMapLayer, out var largestCaster) ? largestCaster : null;
+        if (isSeen)
+        {
+            CopyAurasAt(selected, currentMapLayer);
+        }
+        else
+        {
+            _scratchAuras.Clear();
+            _scratchAurasPosition = null;
+        }
+
+        EntitySizeCategory? shadowCasterSize = isSeen && FlyingShadows.TryGetLargestCasterSize(mapView, selected.X, selected.Y, currentMapLayer, out var largestCaster) ? largestCaster : null;
+        var sightState = Input.AdminMode.IsOn ? SightStateAt(new Vector3Int(selected.X, selected.Y, currentMapLayer)) : null;
 
         var skeletonCount = _scratchSubjectIds.Count(IsSkeleton);
-        if (_hasContent && selected == _lastBasicPosition && currentMapLayer == _lastBasicMapLayer && _scratchSubjectIds.SequenceEqual(_lastSubjectIds) && skeletonCount == _lastSkeletonCount && structure == _lastStructure && terrain == _lastTerrain && _scratchAuras.SequenceEqual(_lastAuras) && shadowCasterSize == _lastShadowCasterSize)
+        if (_hasContent && selected == _lastBasicPosition && currentMapLayer == _lastBasicMapLayer && _scratchSubjectIds.SequenceEqual(_lastSubjectIds) && skeletonCount == _lastSkeletonCount && structure == _lastStructure && terrain == _lastTerrain && _scratchAuras.SequenceEqual(_lastAuras) && shadowCasterSize == _lastShadowCasterSize && sightState == _lastSightState)
         {
             return;
         }
@@ -352,7 +376,9 @@ public sealed class InspectionWindowContent(
         _lastAuras.Clear();
         _lastAuras.AddRange(_scratchAuras);
         _lastShadowCasterSize = shadowCasterSize;
+        _lastSightState = sightState;
         _lastDetailEntityId = -1; // Invalidates Detail's own cache so it rebuilds fresh if Detail mode resumes later.
+        _showsOutOfSight = false;
 
         _hostWindow.TitleText = $"Tile ({selected.X}, {selected.Y})";
 
@@ -360,7 +386,7 @@ public sealed class InspectionWindowContent(
         _decisionWindow = null;
         _adminDumpWindows.Clear();
         _editableBlocks.Clear();
-        _hasContent = _scratchSubjectIds.Count > 0 || structure is not null || terrain is not null || _scratchAuras.Count > 0 || shadowCasterSize is not null;
+        _hasContent = _scratchSubjectIds.Count > 0 || structure is not null || terrain is not null || _scratchAuras.Count > 0 || shadowCasterSize is not null || sightState is not null;
 
         var blockWidth = _body.ContentSize.X;
         foreach (var entityId in _scratchSubjectIds)
@@ -386,6 +412,12 @@ public sealed class InspectionWindowContent(
         if (shadowCasterSize is { } casterSize)
         {
             BuildShadowBlock(casterSize, blockWidth);
+        }
+
+        if (sightState is not null)
+        {
+            AddTextBlock(sightState, blockWidth);
+            BuildSpacer(blockWidth);
         }
 
         if (keepsScroll)
@@ -419,7 +451,13 @@ public sealed class InspectionWindowContent(
         }
 
         var entityId = mapViewState.InspectedEntityId;
+        if (!mapViewState.Sight.CanSee(entityId))
+        {
+            ShowOutOfSight();
+            return;
+        }
 
+        _showsOutOfSight = false;
         if (entityId != _lastDetailEntityId || IsSkeleton(entityId) != _lastDetailWasSkeleton || mapViewState.InspectionMode != _lastDetailMode || IsEditingNow != _isEditing)
         {
             var keepsScroll = entityId == _lastShownEntityId;
@@ -466,6 +504,33 @@ public sealed class InspectionWindowContent(
         }
     }
 
+    /// <summary>Shows only that the inspected entity is out of sight, keeping it inspected: once the player sees it again the view is built anew.</summary>
+    private void ShowOutOfSight()
+    {
+        if (_showsOutOfSight)
+        {
+            return;
+        }
+
+        _showsOutOfSight = true;
+        _lastShownEntityId = -1;
+        _lastDetailEntityId = -1;
+        _lastBasicPosition = null;
+        _lastBasicMapLayer = -1;
+        _lastSubjectIds.Clear();
+        _lastStructure = null;
+        _lastTerrain = null;
+        _lastAuras.Clear();
+        _hostWindow.TitleText = OutOfSightLabel;
+
+        elementPoolService.CloseAllChildren(_body);
+        _decisionWindow = null;
+        _adminDumpWindows.Clear();
+        _editableBlocks.Clear();
+        _hasContent = true;
+        AddTextBlock(OutOfSightLabel, _body.ContentSize.X);
+    }
+
     private bool InspectedEntityExists() => mapViewState.InspectedEntityId != -1 && entityManager.EntityExists(mapViewState.InspectedEntityId);
 
     /// <summary>Ends a Detail inspection whose entity is gone: nothing is inspected and the title is cleared.</summary>
@@ -485,6 +550,7 @@ public sealed class InspectionWindowContent(
         }
 
         _hasContent = false;
+        _showsOutOfSight = false;
         _lastShownEntityId = -1;
         _lastBasicPosition = null;
         _lastBasicMapLayer = -1;
@@ -589,6 +655,33 @@ public sealed class InspectionWindowContent(
         AddTextBlock(aura.Credit.Kind == ActionSourceKind.Aura ? nameAndStrength : $"{nameAndStrength}\nFrom: {actionSourceNaming.Describe(aura.Credit)}", blockWidth);
         AddTextBlock(FormattedText.Parse(auraView.DescriptionOf(aura.AuraId)), blockWidth);
         BuildSpacer(blockWidth);
+    }
+
+    /// <summary>Whether the player sees tile, has seen it or never has, for Admin Mode's tile readout: built only when the state or the light percent shown changes.</summary>
+    private string SightStateAt(Vector3Int tile)
+    {
+        var state = sightView.IsSeen(tile) ? AdminTileSightState.Seen
+            : sightView.IsInView(tile) ? AdminTileSightState.InViewTooDark
+            : sightView.IsExplored(tile) ? AdminTileSightState.Explored
+            : AdminTileSightState.Unexplored;
+        var lightPercent = state is AdminTileSightState.Seen or AdminTileSightState.InViewTooDark ? (int)MathF.Round(sightView.LightLevelAt(tile) * 100f) : 0;
+        return _sightStateText.Get((state, lightPercent), static key => SightStateText(key.State, key.LightPercent));
+    }
+
+    private static string SightStateText(AdminTileSightState state, int lightPercent) => state switch
+    {
+        AdminTileSightState.Seen => $"Sight: seen, light {lightPercent}%",
+        AdminTileSightState.InViewTooDark => $"Sight: in view, too dark, light {lightPercent}%",
+        AdminTileSightState.Explored => "Sight: explored, not seen",
+        _ => "Sight: unexplored",
+    };
+
+    private enum AdminTileSightState : byte
+    {
+        Unexplored,
+        Explored,
+        InViewTooDark,
+        Seen,
     }
 
     /// <summary>Something flying over the tile, after the auras: a "Shadow" line and how big the biggest thing above is, never what it is.</summary>

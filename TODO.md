@@ -1522,14 +1522,12 @@ uses up a consumable resource: arrows and bolts, a lantern's oil, a torch's fuel
 - **Related:** "Equipment (Game)" (where a loaded input lives), "ItemBindingRule for hotkey-bound
   consumables" (a slot that follows the next stack of an input), "Consumable items" above.
 
-#### Torch reveal + light-weakness damage, Scroll Mastery power-scaling
+#### Light-weakness damage, Scroll Mastery power-scaling
 
-- The Torch spell's light aura (Torch Light, which the Scroll of Torch casts through the spell) is glow-only --
-  its `AuraDefinition` has no effects. Needs a real effect (fog-of-war reveal, light-weakness damage). Also worth
-  reconsidering once fog of war lands: Torch lights the entity it is cast at, or anchors on the
-  tile cast at (`AuraAnchors`). The per-tile light level in "Field of view
-  and perception" (High, above) is where the reveal belongs: a Torch writes light into tiles, fog of war
-  and NPC sight read it, and light-weakness damage checks the light level on the victim's tile.
+- Torch Light emits light (`AuraDefinition.EmitsLight`; IMPLEMENTATION-NOTES "Field of view and darkness"), so the
+  reveal is done. Light-weakness damage is left: it checks the light level on the victim's tile, but `LightField`
+  works light out only over the player's view, so it needs light levels wherever a light-weak creature stands (the
+  same widening NPC sight needs, "Field of view and perception" below).
 - `ScrollMasteryEffects.MasteryThreshold` (flat 200) should scale with the spell's power. Blocked on Action
   Effects gaining a power-scaling concept. (Mastery teaches the spell the scroll casts; nothing is synthesised.)
 - Scroll skills (later) are stat modifiers conditioned on the `Item.Consumable.Scroll` activator tag, read live at
@@ -1666,17 +1664,18 @@ Godot's `NavigationServer2D` also supports navigation layers per tile in a TileS
 
 #### Field of view and perception, shared by fog of war and NPCs
 
-What a creature can see is currently computed ad hoc: the NPC plan's `NpcDecisionContext` counts
-hostiles within a Chebyshev radius regardless of walls, and the player sees the whole map. Three
-planned features need real sight: Fog of War (Presentation), Torch reveal + light-weakness damage
-(above), and NPC behavior, where a goblin shouldn't engage through a wall. Digger detection needs a
-non-visual version. Build one perception facility for all of them:
-- **Field of view:** symmetric shadowcasting over `IMapQuery` (walls and sight-blocking terrain block;
-  the Bresenham helpers in `TargetShapeResolver` are a start for single lines). Symmetric means that if
-  A sees B, B sees A, so neither the player nor an NPC gets an unfair ambush.
-- **Light:** a tile is seen if it's in view and lit, or within a creature's own darkvision radius. Light
-  sources (Torch, lava, later day/night) add to a per-tile light level. This settles Torch's "per-entity
-  grant vs. a location" question: light is a per-tile quantity that sources write into.
+**The player's half and light exist** (PLAN-field-of-view-and-darkness.md, IMPLEMENTATION-NOTES "Field of view and
+darkness"): the symmetric sight rule over any footprint (`LineOfSight.ComputeVisibleFromFootprint`), the player's sight
+(`PlayerSight`, in view and lit), light as an aura property added into a per-tile level (`LightField`, worked out only
+over the player's view), and walls stopping every aura. What is left is the creatures' half: the NPC plan's
+`NpcDecisionContext` still counts hostiles within a Chebyshev radius regardless of walls and light (NPCs ignore light,
+Decision 13), light-weakness damage needs light levels away from the player, and Digger detection needs a non-visual
+sense. Build them on what exists:
+- **Field of view:** the sight rule the player uses, per creature. Symmetric, so if A sees B, B sees A, and neither the
+  player nor an NPC gets an unfair ambush. A sweep costs about 0.1-0.25 ms for 1x1-3x3 in open ground, so per-visit
+  NPC sweeps need the budget below.
+- **Light:** a tile is seen if it's in view and lit, or within a creature's own darkvision radius. `LightField` would
+  need to cover wherever a perceiving creature stands, not only the player's view.
 - **Senses as a list:** sight (field of view plus light), hearing (noise events with a radius, raised
   by combat and movement, blocked or reduced by walls), and touch/damage (anything that hit me). A race
   declares which senses it has and their ranges; Diggers have tremorsense instead of sight.
@@ -1688,7 +1687,6 @@ non-visual version. Build one perception facility for all of them:
 - **Budget:** only Local creatures get real field-of-view checks. Neighborhood tier falls back to a
   cheap radius, and frozen tiers don't perceive. Computed on the creature's decision visit, not every
   frame, and cached for that visit like the plan's lazy perception.
-- **Player's view:** the player's field of view is the visible set for Fog of War.
 
 **Unreal Engine reference:** `UAIPerceptionComponent` on the AI controller, fed by
 `UAIPerceptionStimuliSourceComponent` on anything that can be sensed. Senses are separate classes:
@@ -3149,6 +3147,45 @@ map-occupancy problem -- `Map` tracks one Blocking occupant per tile; no resolut
 turning an already-occupied-adjacent or currently-non-blocking entity into forced-blocking. Needs a
 design pass through `World`/`Map` placement, not a drop-in `ParalysisEffects.Apply` extension.
 
+#### Radiation Sickness and Radioactive status effects
+
+Two status effects: one that slowly kills, and one that spreads it.
+
+**Radiation Sickness** -- stacking.
+- A slow tick: every 10 seconds it deals internal damage scaled by its stacks, then loses one stack.
+- While it holds, healing on the entity is halved (an IncomingHealing stat modifier held for as long as the
+  effect is, taken back when the last stack goes).
+- Tuned so a few stacks go unnoticed and many are a slow, inevitable death.
+
+**Radioactive** -- not stacking; it has a strength instead.
+- Emits a Radiation aura, `Linear` falloff, whose size and the Radiation Sickness it grants scale with the strength.
+- Loses half its strength every 10 minutes, or never, when set permanent.
+- **Contamination:** melee attacking, picking up, equipping, or setting a Radioactive object on something gives that
+  entity Radioactive at half the object's strength.
+- Walls can be Radioactive too, and it spreads through connected walls, halving with each segment.
+
+**Removal:** neither is removed by the ordinary status effect cures (spells, potions, scrolls); each needs a
+dedicated spell.
+
+Open questions:
+- **Internal damage** is not a damage type yet (`GameTags.DamageTypes`): a new `Damage.Internal`, or Toxic, and
+  what resists or is immune to it.
+- **Strength, not stacks:** a status effect today is held as stacks (`IStatusEffectApplier.ApplyStacks`). Radioactive
+  needs a strength that halves on a timer and a permanent flag; decide whether that is its own component or a
+  general "strength" shape for status effects.
+- **An aura whose power follows its holder's strength:** today an aura source's power is fixed when it is added and
+  never changed in place, so each halving must remove and re-add the source (or the source reads the strength).
+- **Contamination hooks:** which events it reads -- a melee hit, a pickup, an equip ("Equipment"), an item placed on
+  an entity or a tile -- and whether items carry Radioactive on the unit (as a toggle item's lit state does) so it
+  travels with the stack.
+- **Walls hold no status effects:** walls are flyweight `TerrainCell`s, not entities, so a radioactive wall needs
+  per-cell state (a sparse per-neighborhood store, like `AuraTotals`) plus an aura source per cell or per connected
+  run, and the spread is a flood fill along linked walls (`TerrainDefinition.LinkGroup`), stopping when the halved
+  strength rounds to nothing.
+- **"Standard" cures:** `StatusEffectRemoval` removes one named type today, so nothing removes by category yet. When a
+  general cleanse exists (by tag), Radiation Sickness and Radioactive are left out of it; the dedicated spells name
+  them directly.
+
 #### User feedback for actions is missing entirely
 
 Casting, cancelling, AOE/melee landing, status effects applied -- no player-visible feedback beyond the
@@ -4300,39 +4337,21 @@ expanded map at Neighborhood/Borough scale.
 
 #### Fog of War
 
-Hides what the player can't currently see. Beyond its gameplay value, it's the visual half of
-the frozen Borough. Without it, scrolling the camera into Borough shows frozen
-creatures, which is Minecraft's well-known visual complaint. RTS games (StarCraft, Age of Empires)
-are the standard model.
+The player sees only what is in view and lit, remembers explored tiles in grey, and nothing unseen can be read
+(PLAN-field-of-view-and-darkness.md; IMPLEMENTATION-NOTES "Field of view and darkness"). What is left:
+- **Explored is kept for the session only** (`PlayerSight`, per neighborhood). Saving it waits for world saves.
+- **Remembered tiles show current terrain**, not a last-seen snapshot. A snapshot (a wall destroyed out of sight still
+  looks standing) is the RTS behaviour; revisit if hiding changes matters for play.
+- **The minimap and zoom-out** ("Minimap + Fog of War at Neighborhood/Borough scale" above) read explored only.
+- **The activity log** still names an attacker the player can't see.
 
-- **Three states per tile:** *unexplored* (blank), *explored but not visible* (terrain and static
-  structures/landmarks, no creatures), and *visible* (everything). Explored stays explored, and only
-  visibility is recomputed. (This settles the earlier "re-fog, undecided" note from the minimap
-  item, unless play says otherwise.)
-- **Visible is always a subset of Local.** A sight radius or line of sight around the player, never
-  larger than Local's radius, so nothing visible is ever throttled or frozen. Recomputed on player
-  move, and on terrain changes that block sight.
-- **Explored-but-not-visible shows current terrain, not a last-seen snapshot,** to start. Flyweight
-  terrain (plan section 1) makes that a definition lookup. A snapshot (terrain changed in fog still
-  looks unchanged) is the RTS behavior. Revisit if hiding changes matters for gameplay (e.g. a wall
-  destroyed out of sight).
-- **Storage:** explored is a bitset per chunk per MapLayer, 1024x1024 bits = 128 KB per layer and
-  ~384 KB per neighborhood. That's cheap enough to be flat rather than the per-region approximation
-  the old note worried about, and it's saved with the chunk. Visible is small and only exists around
-  the player.
-- **No information leaks through the UI:** hidden creatures can't be hovered, selected, inspected
-  (`SelectionWindowContent`, tooltips) or targeted. Targeting outside Local is already refused under
-  the plan; fog extends the same refusal to "inside Local but not visible".
-- **Rendering:** `MapRenderer` skips occupants outside the visible set, and the terrain/glow
-  caches (`MapTileLayerCache`) draw unexplored tiles as blank and invalidate on reveal. The minimap
-  and zoom-out levels read explored only.
-- **Admin Mode (F12) bypasses fog.**
-- **Light sources:** Scroll of Torch's Light grant is meant to become a fog-of-war reveal (see "Torch
-  reveal + light-weakness damage" above). Design the visible set so a light source can add to it.
-- **The visible set comes from "Field of view and perception" (Game, High),** the same shadowcasting
-  and light levels NPCs use, so the player and a goblin see by the same rules. This item is the
-  rendering and UI half. Unreal has no built-in fog of war; RTS-style fog in Unreal games is custom
-  (typically a visibility texture sampled by a post-process), so the RTS games above remain the model.
+#### Wall-mounted items
+
+Something placed on a wall itself: a torch or banner hung on a wall face, taken down, hung back, facing a side. Today a
+wall torch is a fixture standing on the floor tile in front of the wall (`WallTorch`, PLAN-field-of-view-and-darkness.md
+Decision 8), so its light spreads from the room it faces and never the one behind; a mounted item needs the same: its
+light and effects start from the side it faces. Needs a place for entities on a structure (a wall holds no occupants),
+the face it hangs on, and drawing on that face, which differs in isometric (part 4 of the isometric overhaul).
 
 #### Comprehensive control-selection feature
 
@@ -4479,33 +4498,22 @@ of a running game" (Global) for the out-of-process version.
 
 #### Visual 2D lighting
 
-The map is uniformly lit. Torch, lava, darkness and (later) day/night change nothing visually, and
-fog of war's explored-but-not-visible state needs a dimmed look. "Field of view and perception" (Game,
-High) decides the gameplay light level per tile; this is drawing it.
-- **Ambient level:** a floor or neighborhood sets a darkness colour multiplied over everything.
-- **Light sources** (the same definitions gameplay reads -- Torch, lava, glowing creatures, wall
-  torches) add light in a radius with a falloff and colour.
-- **Occlusion:** walls block light, using the same "blocks light" flag as perception, so the visual
-  shadow and the gameplay shadow match.
-- **Implementation options:** (a) per tile -- compute a light colour per visible tile from the gameplay
-  light map and tint each tile and occupant by it (cheap, blocky, fits pixel art); (b) a light render
-  target -- draw each light's gradient into a texture, cut out shadows, and multiply the scene by it
-  (smooth, more GPU work, needs a shader). Start with (a), since the gameplay light map already has
-  the numbers.
-- **Local and viewport only;** off-screen lights cost nothing.
-- **Glow overlaps:** today's glow cache (`GlowRenderer`) draws light-like auras; decide whether glows
-  become light sources or stay a separate effect.
-- **Flying shadows follow the light:** the shadow under a flying entity (IMPLEMENTATION-NOTES "Shadows under flying
-  entities") is scaled by one minus the glow under it (`SpriteDrawMode.Shadow`), so light put into the glow texture
-  cancels it with no change there. Its known gap belongs here: a tall creature standing in a shadowed tile is darkened
-  only across that tile, and darkening whole standing sprites along their ground row is this item's per-tile lighting.
+The map is drawn in its light: one texel per tile read by the sprite effect, walls casting the same shadows gameplay
+does, cached images lit as they are drawn, cues never darkened (IMPLEMENTATION-NOTES "Field of view and darkness"). What
+is left:
+- **Ambient per floor or neighborhood:** the ambient level is one module setting (`SightModule.AmbientLight`) for the
+  whole game; a lit floor, or day and night, would set it per place and time.
+- **Smoother light:** light is per tile, filtered only between fully seen tiles. A light render target (each light's
+  gradient drawn into a texture with shadows cut out) would be smooth, at more GPU cost, if the blocky look isn't
+  wanted.
+- **Normal maps** for per-pixel shading of sprites by nearby lights.
 
 **Godot reference:** `PointLight2D` (a texture-shaped light with energy, colour, range and optional
 shadows), `DirectionalLight2D`, `LightOccluder2D` with an `OccluderPolygon2D` (TileSets can carry
 occluders per tile), and `CanvasModulate` for the ambient colour. Lights are additive or subtractive
 blend modes over the canvas, and sprites can take normal maps (`CanvasTexture`) for per-pixel shading.
-It is purely visual; gameplay can't ask a light what it lights, which is why the gameplay light map in
-the perception item stays the source of truth.
+It is purely visual; gameplay can't ask a light what it lights, which is why the gameplay light level
+(`LightField`) stays the source of truth.
 
 #### Sprite shaders and tinting
 

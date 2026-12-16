@@ -5,6 +5,7 @@ using Engine.Tiles;
 using Game.Effects;
 using Game.Effects.Entries;
 using Game.Modules.Actions;
+using Game.Modules.Auras;
 using Game.Modules.Actions.Activators;
 using Game.Modules.Actions.Components;
 using Game.Modules.Health;
@@ -55,11 +56,17 @@ public static class PlayerKit
     private const string PlayerName = "Player1";
     private const string PlayerDescription = "This is you. What else did you expect?";
 
+    /// <summary>Crawler's Light: 4 at the crawler, falling to 1 four tiles out, so a crawler with no torch sees four tiles around them.</summary>
+    private const ushort CrawlersLightPower = 4;
+
+    private const byte CrawlersLightSize = 4;
+
     public static readonly BlueprintDefinition Definition = new(Id, Name)
     {
         Build = Build,
         UsesActions = [BuiltInActionIds.Heal, BuiltInActionIds.MagicMissile, BuiltInActionIds.ToxicStrike, BuiltInActionIds.ToxicAura, BuiltInActionIds.Lantern, BuiltInActionIds.Fireball, BuiltInActionIds.LightningBolt, BuiltInActionIds.FireFan, BuiltInActionIds.WallOfFire, BuiltInActionIds.RingOfLava, BuiltInActionIds.BattleFury, BuiltInActionIds.Torch, BuiltInActionIds.Dodge, BuiltInActionIds.PowerAttack, BuiltInActionIds.QuickAttack],
         UsesItems = [BuiltInItemIds.WandOfFireball, BuiltInItemIds.HealthPotion, BuiltInItemIds.ManaPotion, BuiltInItemIds.HotkeyExpansionPotion, BuiltInItemIds.DamagePotion, BuiltInItemIds.ToxicPotion, BuiltInItemIds.ToxicIdol, BuiltInItemIds.DreadIdol, BuiltInItemIds.ScrollOfHealing, BuiltInItemIds.ScrollOfTorch, BuiltInItemIds.ImmunityTestPotion, BuiltInItemIds.ResistanceTestPotion, BuiltInItemIds.DraughtOfPlenty, BuiltInItemIds.DraughtOfThrift, BuiltInItemIds.DraughtOfVenom, BuiltInItemIds.DraughtOfRadiance, BuiltInItemIds.DraughtOfDampening],
+        Auras = [new AuraGrant(BuiltInAuraIds.CrawlersLight, CrawlersLightPower, CrawlersLightSize)],
         Appearance = new() { Name = PlayerName, Description = PlayerDescription, Glyph = "@", GlyphColor = Color.White, SpriteId = BuiltInSpriteIds.Player },
     };
 

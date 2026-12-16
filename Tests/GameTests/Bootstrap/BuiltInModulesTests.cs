@@ -131,6 +131,7 @@ public sealed class BuiltInModulesTests
             "ItemCooldownSystem",
             "ContainerDestructionSystem",
             "ItemPileEndingSystem",
+            "SightSystem",
         ];
 
         CollectionAssert.AreEqual(expectedSystemOrder, recorder.SystemNames, string.Join(Environment.NewLine, recorder.SystemNames));

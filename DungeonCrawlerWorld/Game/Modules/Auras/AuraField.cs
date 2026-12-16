@@ -24,6 +24,13 @@ namespace Game.Modules.Auras;
 /// read from the map. Field sources change rarely (terrain, stationary entities), so a removal pays that recompute.
 /// </para>
 /// <para>
+/// <b>Walls stop every aura</b> (PLAN-field-of-view-and-darkness.md, Decision 4): a source reaches only the tiles of its
+/// reach it can see, by the sight rule (AuraGrid sweeps it; a single cell is asked with LineOfSight.IsVisible, which
+/// always agrees). A wall written or removed raises again every source within reach of it (OnStructureChanged), and a
+/// neighborhood that loads, the reach across its edges (OnNeighborhoodPopulated), so a source's reach is always swept over
+/// the walls as they are.
+/// </para>
+/// <para>
 /// Terrain auras are the field's own: terrain cells are not entities, so it scans the loaded terrain
 /// once (EnsureBuilt, on first use -- startup population loads its neighborhoods without announcing
 /// them) and then follows TerrainChangedEvent and TerrainLoadedEvent. A neighborhood that unloads is recomputed once it
@@ -34,6 +41,7 @@ namespace Game.Modules.Auras;
 public sealed class AuraField
 {
     private readonly IMapQuery _map;
+    private readonly ISightBlockers _walls;
     private readonly TerrainRegistry _terrain;
     private readonly AuraCatalog _auras;
     private readonly AuraGrid _auraGrid;
@@ -59,20 +67,30 @@ public sealed class AuraField
     private const ushort SeveralTerrainTypes = ushort.MaxValue;
     private bool _terrainScanned;
 
-    public AuraField(IMapQuery map, TerrainRegistry terrain, AuraCatalog auras, EventBus eventBus)
+    /// <param name="walls">What stops every aura: a source reaches only the tiles of its reach it can see.</param>
+    public AuraField(IMapQuery map, ISightBlockers walls, TerrainRegistry terrain, AuraCatalog auras, EventBus eventBus)
     {
         _map = map;
+        _walls = walls;
         _terrain = terrain;
         _auras = auras;
-        _auraGrid = new AuraGrid(map);
-        _entitySources = new AuraSourceIndex(map.Bounds.Depth);
+        _auraGrid = new AuraGrid(map, walls);
+        _entitySources = new AuraSourceIndex(map.Bounds.Depth, walls);
 
         eventBus.Subscribe<TerrainChangedEvent>(OnTerrainChanged);
         eventBus.Subscribe<TerrainLoadedEvent>(OnTerrainLoaded);
         eventBus.Subscribe<NeighborhoodUnloadedEvent>(OnNeighborhoodUnloaded);
+        eventBus.Subscribe<NeighborhoodPopulatedEvent>(OnNeighborhoodPopulated);
+        eventBus.Subscribe<StructureChangedEvent>(OnStructureChanged);
     }
 
-    /// <summary>Bumped every time a source is added or removed, so a cached rendering of the glow can tell whether anything changed since it was made.</summary>
+    /// <summary>A wall was written or removed at this position, and every source within this reach of it was raised again: an entity there may be reached now that wasn't.</summary>
+    public event Action<Vector3Int, int>? ReachChangedAroundWall;
+
+    /// <summary>A source of this aura was added at, or removed from, this position, with this reach: what reads the field near it may want to know (the light).</summary>
+    public event Action<byte, Vector3Int, int>? SourceReachChanged;
+
+    /// <summary>Bumped every time a source is added or removed, or a wall changes, so a cached rendering of the glow can tell whether anything changed since it was made.</summary>
     public int Version { get; private set; }
 
     /// <summary>How many tiles from itself a source reaches: its size.</summary>
@@ -116,6 +134,7 @@ public sealed class AuraField
     public int GetTotalPowerAt(Vector3Int position, byte auraId) => _auraGrid.GetTotalPowerAt(position, auraId);
 
     /// <summary>Adds one source's reach around sourcePosition: every cell it reaches is raised to its value there.</summary>
+    /// <remarks>A source added here is known only by its cells: a wall changing near it raises only the sources the field can find again, an entity's (AddEntitySource) and terrain, so gameplay adds through those.</remarks>
     public void AddSource(Vector3Int sourcePosition, AuraSourceComponent source)
     {
         if (_auraIdsEverInField.Add(source.AuraId))
@@ -125,19 +144,17 @@ public sealed class AuraField
 
         _auraGrid.RaiseSource(sourcePosition, source.Power, source.Size, FalloffOf(source.AuraId), source.AuraId);
         Version++;
+        SourceReachChanged?.Invoke(source.AuraId, sourcePosition, source.Size);
     }
 
     /// <summary>Removes one source's reach from around sourcePosition, which must be where it was added: each cell it was holding is raised again from the sources still reaching it.</summary>
     /// <remarks>An entity source is taken out of AuraSourceIndex first (RemoveEntitySource), so it is not one of the sources still reaching.</remarks>
-    public void RemoveSource(Vector3Int sourcePosition, AuraSourceComponent source) => RemoveSource(sourcePosition, source, stillHoldsWithinReachOf: null);
-
-    /// <param name="stillHoldsWithinReachOf">Where the same source now stands, for a None source moved: the cells within its reach of there it still holds at the same value, so they are left as they are.</param>
-    private void RemoveSource(Vector3Int sourcePosition, AuraSourceComponent source, Vector3Int? stillHoldsWithinReachOf)
+    public void RemoveSource(Vector3Int sourcePosition, AuraSourceComponent source)
     {
         var auraId = source.AuraId;
         var falloff = FalloffOf(auraId);
         _heldCellsScratch.Clear();
-        _auraGrid.CollectHeldCells(sourcePosition, source.Power, source.Size, falloff, auraId, _heldCellsScratch, stillHoldsWithinReachOf);
+        _auraGrid.CollectHeldCells(sourcePosition, source.Power, source.Size, falloff, auraId, _heldCellsScratch);
         foreach (var cell in _heldCellsScratch)
         {
             _auraGrid.ClearCell(cell, auraId);
@@ -154,26 +171,26 @@ public sealed class AuraField
         }
 
         Version++;
+        SourceReachChanged?.Invoke(auraId, sourcePosition, source.Size);
     }
 
     /// <summary>The aura's falloff: its definition's, fixed for the session like the rest of it.</summary>
     private AuraFalloff FalloffOf(byte auraId) => _auras.Get(auraId).Falloff;
 
     /// <summary>Moves one source's reach from previousPosition, where it was added, to currentPosition.</summary>
-    /// <remarks>A None source is full power to its edge, so where its old reach and new overlap its value is unchanged: only the cells that changed sides are written.</remarks>
+    /// <remarks>Taken out and put in again whole, whatever its falloff: a tile in both reaches may be seen from one place and not the other.</remarks>
     public void MoveSource(Vector3Int previousPosition, Vector3Int currentPosition, AuraSourceComponent source)
     {
-        if (FalloffOf(source.AuraId) != AuraFalloff.None)
-        {
-            RemoveSource(previousPosition, source);
-            AddSource(currentPosition, source);
-            return;
-        }
-
-        RemoveSource(previousPosition, source, stillHoldsWithinReachOf: currentPosition);
-        _auraGrid.RaiseSource(currentPosition, source.Power, source.Size, AuraFalloff.None, source.AuraId, excludedCenter: previousPosition);
-        Version++;
+        RemoveSource(previousPosition, source);
+        AddSource(currentPosition, source);
     }
+
+    /// <summary>The largest size any entity source of auraId in the field has, or 0 when it has none.</summary>
+    public int MaximumEntitySourceSizeOf(byte auraId) => _entitySources.MaximumSizeOf(auraId);
+
+    /// <summary>Adds to sources every entity source of auraId in the field standing in the rectangle, on every layer.</summary>
+    public void CollectEntitySourcesIn(byte auraId, int minX, int minY, int maxXExclusive, int maxYExclusive, List<(Vector3Int Position, ushort Power, byte Size)> sources) =>
+        _entitySources.CollectIn(auraId, minX, minY, maxXExclusive, maxYExclusive, sources);
 
     /// <summary>Adds an entity's source around sourcePosition, credited to attribution: the entity, or for an anchor whoever placed it.</summary>
     public void AddEntitySource(int entityId, Vector3Int sourcePosition, AuraSourceComponent source, ActionSource attribution)
@@ -301,9 +318,9 @@ public sealed class AuraField
         foreach (var (sourcePosition, power, size) in _remainingSourcesScratch)
         {
             var distance = GridDistance.ManhattanDistance(sourcePosition, position);
-            if (distance <= size)
+            if (distance <= size && falloff.ValueAt(power, size, distance) is var value && value > strongest && LineOfSight.IsVisible(sourcePosition, position, _walls))
             {
-                strongest = Math.Max(strongest, falloff.ValueAt(power, size, distance));
+                strongest = value;
             }
         }
 
@@ -458,12 +475,7 @@ public sealed class AuraField
             return;
         }
 
-        var reach = 0;
-        foreach (var auraId in _auraGrid.AuraIdsWithTotals)
-        {
-            reach = Math.Max(reach, Math.Max(_entitySources.MaximumSizeOf(auraId), MaximumTerrainSizeOf(auraId)));
-        }
-
+        var reach = MaximumFieldReach();
         var minX = Neighborhoods.OriginOf(unloaded.CellX);
         var minY = Neighborhoods.OriginOf(unloaded.CellY);
         var maxX = minX + Neighborhoods.SizeTiles;
@@ -476,16 +488,135 @@ public sealed class AuraField
         _auraGrid.ClearArea(new MapBounds(minX - reach, minY, minX, maxY, depth));
         _auraGrid.ClearArea(new MapBounds(maxX, minY, maxX + reach, maxY, depth));
 
+        RaiseSourcesReaching(minX - reach, minY - reach, maxX + reach, maxY + reach);
+        Version++;
+    }
+
+    /// <summary>Raises again the reach that sources outside a newly populated neighborhood have across its edges: off the map blocked it, and the neighborhood is on the map now.</summary>
+    /// <remarks>
+    /// Loading only opens sight -- off the map blocked every line through it -- so no cell's value can fall, and raising is
+    /// enough: nothing is cleared. A line between a source and a tile it reaches stays inside the rectangle they span, so a
+    /// source whose reach a line through the neighborhood adds to stands within its reach of the neighborhood: only the
+    /// sources standing in the strips one reach wide outside each edge are raised again. The neighborhood's own sources
+    /// were raised as it loaded (TerrainLoadedEvent, its spawns), with the map already holding it. Startup population is
+    /// covered by the field's first scan.
+    /// </remarks>
+    private void OnNeighborhoodPopulated(NeighborhoodPopulatedEvent populated)
+    {
+        if (!_terrainScanned)
+        {
+            return;
+        }
+
+        var minX = Neighborhoods.OriginOf(populated.CellX);
+        var minY = Neighborhoods.OriginOf(populated.CellY);
+        var maxX = minX + Neighborhoods.SizeTiles;
+        var maxY = minY + Neighborhoods.SizeTiles;
+        var raised = false;
         foreach (var auraId in _auraIdsInField)
         {
-            CollectRemainingSources(auraId, minX - reach, minY - reach, maxX + reach, maxY + reach, layer: -1);
+            var reach = Math.Max(_entitySources.MaximumSizeOf(auraId), MaximumTerrainSizeOf(auraId));
+            if (reach == 0)
+            {
+                continue;
+            }
+
+            _remainingSourcesScratch.Clear();
+            CollectSourcesStandingIn(auraId, minX - reach, minY - reach, maxX + reach, minY);
+            CollectSourcesStandingIn(auraId, minX - reach, maxY, maxX + reach, maxY + reach);
+            CollectSourcesStandingIn(auraId, minX - reach, minY, minX, maxY);
+            CollectSourcesStandingIn(auraId, maxX, minY, maxX + reach, maxY);
+            var falloff = FalloffOf(auraId);
+            foreach (var (position, power, size) in _remainingSourcesScratch)
+            {
+                if (DistanceToRectangle(position, minX, minY, maxX, maxY) <= size)
+                {
+                    _auraGrid.RaiseSource(position, power, size, falloff, auraId);
+                    raised = true;
+                }
+            }
+        }
+
+        if (raised)
+        {
+            Version++;
+        }
+    }
+
+    /// <summary>Adds to _remainingSourcesScratch every field source of auraId standing in the rectangle, on any layer: entity sources from the index, terrain from the map.</summary>
+    private void CollectSourcesStandingIn(byte auraId, int minX, int minY, int maxXExclusive, int maxYExclusive)
+    {
+        if (_entitySources.MaximumSizeOf(auraId) > 0)
+        {
+            _entitySources.CollectIn(auraId, minX, minY, maxXExclusive, maxYExclusive, _remainingSourcesScratch);
+        }
+
+        if (MaximumTerrainSizeOf(auraId) > 0)
+        {
+            CollectTerrainSources(auraId, minX, minY, maxXExclusive, maxYExclusive, layer: -1);
+        }
+    }
+
+    /// <summary>The Manhattan distance from position to the nearest tile of the rectangle; 0 inside it.</summary>
+    private static int DistanceToRectangle(Vector3Int position, int minX, int minY, int maxXExclusive, int maxYExclusive) =>
+        Math.Max(Math.Max(minX - position.X, position.X - (maxXExclusive - 1)), 0) + Math.Max(Math.Max(minY - position.Y, position.Y - (maxYExclusive - 1)), 0);
+
+    /// <summary>Raises again every source within reach of a wall written or removed, over the walls as they are now.</summary>
+    /// <remarks>
+    /// A tile whose sight of a source the wall changes has the wall on a line between them, inside the rectangle they span, so
+    /// it is within the source's reach of the wall: clearing the square one reach around the wall, on every layer, and raising
+    /// every source reaching it again leaves every cell as the walls now say. Then ReachChangedAroundWall, for the occupants
+    /// an opened wall now lets an aura reach.
+    /// </remarks>
+    private void OnStructureChanged(StructureChangedEvent changed)
+    {
+        Version++;
+        var reach = MaximumFieldReach();
+        if (reach == 0)
+        {
+            return;
+        }
+
+        var position = changed.Position;
+        RecomputeArea(position.X - reach, position.Y - reach, position.X + reach + 1, position.Y + reach + 1);
+        ReachChangedAroundWall?.Invoke(position, reach);
+    }
+
+    /// <summary>The largest reach any field source of any aura has: how far a change to the map can move a value.</summary>
+    private int MaximumFieldReach()
+    {
+        var reach = 0;
+        foreach (var auraId in _auraGrid.AuraIdsWithTotals)
+        {
+            reach = Math.Max(reach, Math.Max(_entitySources.MaximumSizeOf(auraId), MaximumTerrainSizeOf(auraId)));
+        }
+
+        return reach;
+    }
+
+    /// <summary>Clears every aura over the rectangle, every layer, and raises every source reaching it again.</summary>
+    private void RecomputeArea(int minX, int minY, int maxXExclusive, int maxYExclusive)
+    {
+        if (minX >= maxXExclusive || minY >= maxYExclusive)
+        {
+            return;
+        }
+
+        _auraGrid.ClearArea(new MapBounds(minX, minY, maxXExclusive, maxYExclusive, _map.Bounds.Depth));
+        RaiseSourcesReaching(minX, minY, maxXExclusive, maxYExclusive);
+    }
+
+    /// <summary>Raises every field source of every aura that may reach a cell of the rectangle, on any layer.</summary>
+    private void RaiseSourcesReaching(int minX, int minY, int maxXExclusive, int maxYExclusive)
+    {
+        foreach (var auraId in _auraIdsInField)
+        {
+            CollectRemainingSources(auraId, minX, minY, maxXExclusive, maxYExclusive, layer: -1);
             var falloff = FalloffOf(auraId);
             foreach (var (position, power, size) in _remainingSourcesScratch)
             {
                 _auraGrid.RaiseSource(position, power, size, falloff, auraId);
             }
         }
-
-        Version++;
     }
 }

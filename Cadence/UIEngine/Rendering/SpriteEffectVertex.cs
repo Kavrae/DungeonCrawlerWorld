@@ -26,7 +26,7 @@ public struct SpriteEffectVertex : IVertexType
 
     public Vector2 TextureCoordinate;
 
-    /// <summary>SpriteDrawStyle.ToVertexStyle: the mode, the glow, whether it is a glyph's outline layer, a fade's depth, and the ground row's y.</summary>
+    /// <summary>SpriteDrawStyle.ToVertexStyle: the mode, the glow, the flags (a glyph's outline layer, lit by the light), a fade's depth, and the ground row's y.</summary>
     public SpriteEffectVertexStyle Style;
 
     /// <summary>The rectangle outside which the effect draws nothing, in draw space.</summary>
@@ -49,5 +49,11 @@ public readonly record struct SpriteEffectClipRectangle(short Left, short Top, s
 }
 
 /// <summary>A SpriteDrawStyle as SpriteEffectVertex carries it: four bytes the shader reads normalized (a Color element) and the ground row's y.</summary>
+/// <param name="Flags">OutlineOnlyFlag and LitByLightFlag, or'd.</param>
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
-public readonly record struct SpriteEffectVertexStyle(byte Mode, byte Glow, byte OutlineOnly, byte FadeDepthPixels, float GroundRowY);
+public readonly record struct SpriteEffectVertexStyle(byte Mode, byte Glow, byte Flags, byte FadeDepthPixels, float GroundRowY)
+{
+    public const byte OutlineOnlyFlag = 1;
+
+    public const byte LitByLightFlag = 2;
+}

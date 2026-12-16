@@ -325,6 +325,13 @@ tests from Phase 0, the in-game check, and the A/B benchmark at the end.
   - **Still 3/4-shaped, for part 4:** the Map tab's grid, hatching, markers and hover outline draw each tile's
     `Bounds` (through `TryGetTileRectangle`), and the Tiny sub-grid splits a tile's box in three. An isometric tile
     needs a diamond for these, drawn with its art.
+    The Map tab also picks its zoom by comparing the camera's columns and rows with the area's width and height
+    (`AreaMapView.Show`), which holds only where a grid column is a screen column; and the Sprites tab's placement and
+    link previews (`SpritePlacementPreview`, `SpriteLinkPreview`) lay out a square tile grid of their own, tiles times
+    pixels, rather than drawing through a projection. Both are part 4's, with the isometric art.
+  - **Built later the same day:** standing occupants are drawn from `ITileProjection.AnchorTileOf` (`MapDrawOrder`),
+    and a tile's ground is filled by `ITileProjection.FillGround` (the off-map black and the plain shadow), held by the
+    conformance suite to fills that stay in their tile's box and never overlap a neighbour's.
   - **Tests:** `TestFootprints.At` builds a 3/4 footprint for the placement, fade and ring tests.
 
 ### Phase 4: regions and walks

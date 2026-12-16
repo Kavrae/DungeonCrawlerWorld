@@ -37,8 +37,11 @@ public sealed class AuraFieldTests
         return auras;
     }
 
-    private static AuraField BuildField(Game.World.World? world = null, TerrainRegistry? terrain = null, EventBus? eventBus = null) =>
-        new(world ?? TestWorlds.Create(new Map(MapSize)), terrain ?? new TerrainRegistry(), BuildAuras(), eventBus ?? new EventBus());
+    private static AuraField BuildField(Game.World.World? world = null, TerrainRegistry? terrain = null, EventBus? eventBus = null)
+    {
+        var fieldWorld = world ?? TestWorlds.Create(new Map(MapSize));
+        return new(fieldWorld, fieldWorld, terrain ?? new TerrainRegistry(), BuildAuras(), eventBus ?? new EventBus());
+    }
 
     [TestMethod]
     public void AddSource_ReachesWithItsPowerAtTheSource()
@@ -263,7 +266,7 @@ public sealed class AuraFieldTests
         var world = TestWorlds.Create(new Map(MapSize));
         world.PopulateTerrain(SourcePosition.X, SourcePosition.Y, TerrainLayer.UnderGround, new TerrainCell(terrain.Register(GlowingTerrain)));
         var auras = BuildAuras();
-        var auraView = TestAuraViews.Over(new AuraField(world, terrain, auras, new EventBus()), auras);
+        var auraView = TestAuraViews.Over(new AuraField(world, world, terrain, auras, new EventBus()), auras);
 
         Assert.IsTrue(auraView.AnyAuraReaches(SourcePosition.X, SourcePosition.Y, SourcePosition.Z));
         Assert.AreEqual(8, auraView.PowerAt(SourcePosition.X, SourcePosition.Y, SourcePosition.Z, OrangeAuraId));
@@ -306,7 +309,7 @@ public sealed class AuraFieldTests
         var world = TestWorlds.Create(new Map(new MapBounds(0, 0, 2048, 10, 1)));
         world.PopulateTerrain(1024, 5, TerrainLayer.UnderGround, glowing);
         var auras = BuildAuras();
-        var field = new AuraField(world, terrain, auras, eventBus);
+        var field = new AuraField(world, world, terrain, auras, eventBus);
         field.EnsureBuilt();
         var acrossTheBorder = new Vector3Int(1022, 5, 0);
         var powerBefore = field.GetTotalPowerAt(acrossTheBorder, OrangeAuraId);
@@ -326,17 +329,18 @@ public sealed class AuraFieldTests
         Assert.AreEqual(powerBefore, field.GetTotalPowerAt(acrossTheBorder, OrangeAuraId));
     }
 
-    /// <summary>On an unbounded map, lava at the edge of the only loaded neighborhood already reaches into the neighbor when that neighbor loads.</summary>
+    /// <summary>On an unbounded map, off the map stops lava at the edge of the only loaded neighborhood like a wall, and once the neighbor is populated its reach is raised across the seam.</summary>
     [TestMethod]
-    public void UnboundedMap_NeighborLoadedLater_IsAlreadyReachedFromAcrossTheSeam()
+    public void UnboundedMap_NeighborLoadedLater_IsReachedFromAcrossTheSeamOncePopulated()
     {
-        var (world, field, _, _, _) = BuildUnboundedWithGlowingTerrainAtTheEasternEdge();
+        var (world, field, eventBus, _, _) = BuildUnboundedWithGlowingTerrainAtTheEasternEdge();
         var acrossTheSeam = new Vector3Int(1025, 5, 0);
+        Assert.AreEqual(0, field.GetTotalPowerAt(acrossTheSeam, OrangeAuraId), "off the map blocks it");
 
         world.Map.LoadNeighborhood(1, 0);
+        eventBus.Publish(new Game.Floors.NeighborhoodPopulatedEvent(1, 0, new Game.World.NeighborhoodRecord(1, 0, seed: 1)));
 
-        var totalPower = field.GetTotalPowerAt(acrossTheSeam, OrangeAuraId);
-        Assert.AreEqual(4, totalPower);
+        Assert.AreEqual(4, field.GetTotalPowerAt(acrossTheSeam, OrangeAuraId));
     }
 
     /// <summary>Unloading the neighborhood that holds the lava takes its whole reach out of the neighbor loaded after it, and loading it again puts back exactly that.</summary>
@@ -391,7 +395,7 @@ public sealed class AuraFieldTests
         world.Map.LoadNeighborhood(0, 0);
         world.PopulateTerrain(1023, 5, TerrainLayer.UnderGround, glowing);
         var auras = BuildAuras();
-        var field = new AuraField(world, terrain, auras, eventBus);
+        var field = new AuraField(world, world, terrain, auras, eventBus);
         field.EnsureBuilt();
         var aura = Assert.ContainsSingle(TerrainAuraSources.AurasOf(terrain, auras, glowing.TypeId));
 
@@ -407,7 +411,7 @@ public sealed class AuraFieldTests
         var auras = new AuraCatalog();
         auras.Register(SteadyAura);
         auras.Register(OrangeAura);
-        var fresh = new AuraField(TestWorlds.Create(new Map(MapSize)), new TerrainRegistry(), auras, new EventBus());
+        var fresh = new AuraField(TestWorlds.Create(new Map(MapSize)), EmptyPools.NoWalls, new TerrainRegistry(), auras, new EventBus());
         foreach (var position in positions)
         {
             fresh.AddSource(position, source);
@@ -430,7 +434,7 @@ public sealed class AuraFieldTests
     {
         var auras = new AuraCatalog();
         var steadyAuraId = auras.Register(SteadyAura);
-        var field = new AuraField(TestWorlds.Create(new Map(MapSize)), new TerrainRegistry(), auras, new EventBus());
+        var field = new AuraField(TestWorlds.Create(new Map(MapSize)), EmptyPools.NoWalls, new TerrainRegistry(), auras, new EventBus());
         var source = new AuraSourceComponent(steadyAuraId, power: 5, size: 6);
         var standing = new Vector3Int(30, 30, 0);
         var other = new AuraSourceComponent(steadyAuraId, power: 2, size: 3);
@@ -457,7 +461,7 @@ public sealed class AuraFieldTests
         var auras = new AuraCatalog();
         auras.Register(SteadyAura);
         var orangeAuraId = auras.Register(OrangeAura);
-        var field = new AuraField(TestWorlds.Create(new Map(MapSize)), new TerrainRegistry(), auras, new EventBus());
+        var field = new AuraField(TestWorlds.Create(new Map(MapSize)), EmptyPools.NoWalls, new TerrainRegistry(), auras, new EventBus());
         var source = new AuraSourceComponent(orangeAuraId, power: 16, size: 4);
         field.AddSource(new Vector3Int(30, 30, 0), source);
 
@@ -615,7 +619,7 @@ public sealed class AuraFieldTests
         var glowing = terrain.Register(GlowingTerrain);
         var world = TestWorlds.Create(new Map(MapSize));
         world.PopulateTerrain(SourcePosition.X, SourcePosition.Y, TerrainLayer.UnderGround, new TerrainCell(glowing));
-        var field = new AuraField(world, terrain, auras, new EventBus());
+        var field = new AuraField(world, world, terrain, auras, new EventBus());
         field.EnsureBuilt();
         var shrine = EntitySource(5);
         field.AddEntitySource(5, SourcePosition, new AuraSourceComponent(RedAuraId, power: 12, size: 3), shrine);
@@ -639,7 +643,7 @@ public sealed class AuraFieldTests
     public void PowerView_CopyAurasAt_OutsideEveryReach_LeavesNothing()
     {
         var auras = BuildAuras();
-        var field = new AuraField(TestWorlds.Create(new Map(MapSize)), new TerrainRegistry(), auras, new EventBus());
+        var field = new AuraField(TestWorlds.Create(new Map(MapSize)), EmptyPools.NoWalls, new TerrainRegistry(), auras, new EventBus());
         field.AddSource(SourcePosition, new AuraSourceComponent(OrangeAuraId, power: 8, size: 3));
         var aurasAtCell = new List<AuraAtCell> { new(RedAuraId, 1, ActionSource.FromAura(RedAuraId)) };
 

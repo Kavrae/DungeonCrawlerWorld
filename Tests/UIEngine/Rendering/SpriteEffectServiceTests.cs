@@ -99,12 +99,22 @@ public sealed class SpriteEffectServiceTests
         Assert.AreEqual(SpriteEffectTileOverlay.RingTexel, SpriteEffectTileOverlay.FirstFillTexel + SpriteEffectTileOverlay.FillsPerTile);
 
     [TestMethod]
-    public void Shader_DeclaresTheOutlineLayerWithItsValue()
+    [DataRow("OutlineOnlyFlag", SpriteEffectVertexStyle.OutlineOnlyFlag)]
+    [DataRow("LitByLightFlag", SpriteEffectVertexStyle.LitByLightFlag)]
+    public void Shader_DeclaresEveryStyleFlagWithItsValue(string constant, byte expected)
     {
-        var match = Regex.Match(File.ReadAllText(ShaderPath("SpriteUber.fx")), @"static\s+const\s+float\s+OutlineOnly\s*=\s*([0-9.]+)\s*;");
+        var match = Regex.Match(File.ReadAllText(ShaderPath("SpriteUber.fx")), $@"static\s+const\s+float\s+{constant}\s*=\s*([0-9.]+)\s*;");
 
-        Assert.IsTrue(match.Success, "SpriteUber.fx declares no OutlineOnly.");
-        Assert.AreEqual(new SpriteDrawStyle(SpriteDrawMode.Plain, OutlineOnly: true).ToVertexStyle().OutlineOnly, float.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture));
+        Assert.IsTrue(match.Success, $"SpriteUber.fx declares no {constant}.");
+        Assert.AreEqual(expected, float.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture));
+    }
+
+    [TestMethod]
+    public void DrawStyle_WritesItsFlagsOrdTogether()
+    {
+        Assert.AreEqual(SpriteEffectVertexStyle.OutlineOnlyFlag, new SpriteDrawStyle(SpriteDrawMode.Plain, OutlineOnly: true).ToVertexStyle().Flags);
+        Assert.AreEqual(SpriteEffectVertexStyle.LitByLightFlag, SpriteDrawStyle.Plain.WithLight().ToVertexStyle().Flags);
+        Assert.AreEqual(SpriteEffectVertexStyle.OutlineOnlyFlag | SpriteEffectVertexStyle.LitByLightFlag, new SpriteDrawStyle(SpriteDrawMode.Plain, OutlineOnly: true).WithLight().ToVertexStyle().Flags);
     }
 
     [TestMethod]

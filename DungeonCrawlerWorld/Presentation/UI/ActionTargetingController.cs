@@ -1010,7 +1010,7 @@ public sealed class ActionTargetingController(
             return true;
         }
 
-        if (cursorTileInReach is { } hoveredTile && targetingView.MarkingPriorityAt(hoveredTile) is not null)
+        if (cursorTileInReach is { } hoveredTile && targetingView.MarkingPriorityAt(playerEntityId, hoveredTile) is not null)
         {
             aimedTile = hoveredTile;
             selection = targetingView.Select(playerEntityId, activator, mode, hoveredTile, now);
@@ -1080,7 +1080,7 @@ public sealed class ActionTargetingController(
 
     /// <summary>The kind of target Target mode would mark on tile (TargetingView.MarkingPriorityAt), or null when there is none or the player stands there.</summary>
     private MarkingPriority? TargetPriorityAt(Vector3Int tile) =>
-        world.GetEntityIdAt(tile) == world.PlayerEntityId ? null : targetingView.MarkingPriorityAt(tile);
+        world.GetEntityIdAt(tile) == world.PlayerEntityId ? null : targetingView.MarkingPriorityAt(world.PlayerEntityId, tile);
 
     private bool IsArmedSelfTargeting()
     {

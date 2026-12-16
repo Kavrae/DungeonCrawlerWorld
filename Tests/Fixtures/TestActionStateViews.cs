@@ -43,5 +43,6 @@ internal static class TestActionStateViews
                 componentManager.IsRegistered<DeadComponent>() ? componentManager.GetPackedPool<DeadComponent>() : EmptyPools.Packed<DeadComponent>(),
                 componentManager.IsRegistered<NonBlockingComponent>() ? componentManager.GetMultiPool<NonBlockingComponent>() : EmptyPools.Multi<NonBlockingComponent>(),
                 componentManager.IsRegistered<AbilityScoresComponent>() ? componentManager.GetPackedPool<AbilityScoresComponent>() : EmptyPools.Packed<AbilityScoresComponent>(),
-                Engine.ECS.Systems.SimulationScope.Unscoped));
+                Engine.ECS.Systems.SimulationScope.Unscoped,
+                Game.Modules.Sight.SeesEverything.Instance));
 }

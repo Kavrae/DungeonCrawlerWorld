@@ -30,7 +30,7 @@ public sealed class TargetingView(TargetResolution targetResolution)
         targetResolution.SelectEntity(casterEntityId, activator, targetEntityId);
 
     /// <inheritdoc cref="TargetResolution.MarkingPriorityAt"/>
-    public MarkingPriority? MarkingPriorityAt(Vector3Int tile) => targetResolution.MarkingPriorityAt(tile);
+    public MarkingPriority? MarkingPriorityAt(int viewerEntityId, Vector3Int tile) => targetResolution.MarkingPriorityAt(viewerEntityId, tile);
 
     /// <inheritdoc cref="TargetResolution.IsTargetableTile"/>
     public bool IsTargetableTile(Vector3Int tile) => targetResolution.IsTargetableTile(tile);

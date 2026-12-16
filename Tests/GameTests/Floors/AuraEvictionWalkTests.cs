@@ -1,4 +1,4 @@
-using Engine.ECS.Systems;
+﻿using Engine.ECS.Systems;
 using Engine.Events;
 using Engine.Math;
 using Engine.Tiles;
@@ -9,6 +9,7 @@ using Game.Floors;
 using Game.Modules.Auras;
 using Game.Modules.Auras.Components;
 using Game.Modules.Core.Components;
+using Game.Modules.Movement.Components;
 using Game.World;
 
 namespace Tests.GameTests.Floors;
@@ -96,17 +97,21 @@ public sealed class AuraEvictionWalkTests
     private static AuraField BuildFieldFromScratch(Session session)
     {
         var components = session.Result.EcsContext.ComponentManager;
-        var field = new AuraField(session.World, session.Result.Catalogs.Terrain, session.Result.Catalogs.Auras, new EventBus());
+        var field = new AuraField(session.World, session.World, session.Result.Catalogs.Terrain, session.Result.Catalogs.Auras, new EventBus());
         field.EnsureBuilt();
 
         var sources = components.GetMultiPool<AuraSourceComponent>();
         var transforms = components.GetDirectPool<TransformComponent>();
+        var movements = components.GetPackedPool<MovementComponent>();
+        var anchors = components.GetPackedPool<AuraAnchorComponent>();
         var sourceEntityIds = sources.EntityIds;
         var sourceComponents = sources.Components;
         for (var index = 0; index < sourceEntityIds.Length; index++)
         {
-            var position = transforms.GetReadonly(sourceEntityIds[index]).Position;
-            if (session.World.IsOnMap(position))
+            var entityId = sourceEntityIds[index];
+            var carried = movements.Has(entityId) && !anchors.Has(entityId);
+            var position = transforms.GetReadonly(entityId).Position;
+            if (!carried && session.World.IsOnMap(position))
             {
                 field.AddSource(position, sourceComponents[index]);
             }

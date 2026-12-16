@@ -84,11 +84,12 @@ public sealed class GameModuleContext
         SimulationClock = services.Clock;
         Terrain = world.Terrain;
         Immunities = new ImmunityCatalog(() => Content.Immunities.Select(record => record.Value), () => Content.ImmunityRedirects);
-        AuraField = new AuraField(world, Terrain, Auras, eventBus);
-        AuraPulses = new AuraPulseSources(componentManager, EntityKeys, Definitions, world, Auras);
-
+        AuraField = new AuraField(world, world, Terrain, Auras, eventBus);
         var tiers = componentManager.GetDirectPool<ProcessingTierComponent>();
         var transforms = componentManager.GetDirectPool<TransformComponent>();
+
+        SimulationScope = new SimulationScope(new ProcessingTierQuery(tiers).IsSimulated);
+        AuraPulses = new AuraPulseSources(componentManager, EntityKeys, Definitions, world, world, Auras, SimulationScope);
 
         ProcessingTierResolver = new ProcessingTierResolver(tiers, transforms, ProcessingTierEvents);
 
@@ -99,17 +100,18 @@ public sealed class GameModuleContext
         ContentCatalogLoader = new ContentCatalogLoader(() => Content, Actions, Items, Auras, () => new ContentChecks(GameplayTags, ContentTypes.TextColorNames, Auras, Terrain, StatusEffectAppliers, Immunities, spriteExists: Content.HasSprite), failure => ReportContentFailures([failure]));
 
         NpcDecisions = new Modules.NpcBehavior.NpcDecisionState(Definitions);
+        Light = new Modules.Sight.LightField(componentManager, world, world, Terrain, Auras, AuraField, AuraPulses, MovedEntities, SimulationScope, eventBus);
+        PlayerSight = new Modules.Sight.PlayerSight(PlayerQuery, transforms, world, world, Light);
         Lootboxes = new LootboxCatalog(Items);
         Items.AddDefinitionSource(Lootboxes);
         LootboxOpener = new LootboxOpener(componentManager, Lootboxes, Items, RandomStreams.SeedFor(LootboxOpener.RandomStream));
 
-        SimulationScope = new SimulationScope(new ProcessingTierQuery(tiers).IsSimulated);
         FloatingTextFeed = new FloatingTextFeed(eventBus, tiers, transforms);
         EntityFactory = new EntityFactory(Definitions, Auras, Immunities, Actions, Items, world, entityManager, componentManager, MovedEntities, SimulationClock, ProcessingTierEvents, ProcessingTierResolver, crawlerNumbers, RandomStreams.SeedFor(EntityFactory.RuntimeSeedStream), loadsContentById ? ContentCatalogLoader : null);
         _effectServices = new Lazy<EffectServices>(() => EffectServices.For(componentManager, EntityKeys, eventBus, RandomStreams.Get(EffectServices.RandomStream), PlayerQuery, Definitions, Actions, StatusEffectAppliers, Auras, Immunities, FloatingTextFeed,
             entityManager, world, InventoryStackExpansion, position => EntityFactory.Spawn(SpawnRequest.At(Definitions.GetId(AuraAnchor.Id), position))));
         _toggles = new Lazy<Toggles>(() => new Toggles(componentManager.GetMultiPool<ActiveToggleComponent>(), EffectServices));
-        _targetResolution = new Lazy<TargetResolution>(() => new TargetResolution(world, world, transforms, EntityKeys, EffectServices.DeadEntities, componentManager.GetMultiPool<NonBlockingComponent>(), EffectServices.AbilityScores, SimulationScope));
+        _targetResolution = new Lazy<TargetResolution>(() => new TargetResolution(world, world, transforms, EntityKeys, EffectServices.DeadEntities, componentManager.GetMultiPool<NonBlockingComponent>(), EffectServices.AbilityScores, SimulationScope, PlayerSight));
     }
 
     private readonly Lazy<EffectServices> _effectServices;
@@ -282,6 +284,12 @@ public sealed class GameModuleContext
 
     /// <summary>The build's NPC decisions: the behaviors registered, the sets blueprints resolve to, the decision counters and the inspected entity's trace.</summary>
     public Modules.NpcBehavior.NpcDecisionState NpcDecisions { get; }
+
+    /// <summary>What the player can see now and has seen this session, kept up to date by SightModule's system.</summary>
+    public Modules.Sight.PlayerSight PlayerSight { get; }
+
+    /// <summary>How lit the tiles in the player's view are: every light-emitting aura reaching them, added up (PlayerSight reads it).</summary>
+    public Modules.Sight.LightField Light { get; }
 
     /// <summary>Every behavior an NPC can be granted: a module registers its own, or replaces a built-in by Guid, in Configure.</summary>
     public Engine.Decisions.BehaviorCatalog<Modules.NpcBehavior.NpcDecisionContext> NpcBehaviors => NpcDecisions.Behaviors;

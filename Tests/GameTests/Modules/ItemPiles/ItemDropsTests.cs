@@ -16,6 +16,7 @@ using Game.Modules.Death.Components;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
 using Game.Modules.ItemPiles;
+using Game.Modules.Sight;
 using Game.Spawning;
 using Game.Terrain;
 using Game.World;
@@ -73,7 +74,9 @@ public sealed class ItemDropsTests
         build.EcsContext.ComponentManager.GetMultiPool<InventoryItemStackComponent>().Remove(player);
         build.EcsContext.ComponentManager.Merge(player, new CurrencyComponent(gold: 0, credits: 0));
         build.World.PlayerEntityId = player;
-        return new Harness { Build = build, PlayerEntityId = player, Drops = ItemPilesModule.ItemDropsFor(build.Context) };
+        var harness = new Harness { Build = build, PlayerEntityId = player, Drops = ItemPilesModule.ItemDropsFor(build.Context) };
+        harness.RunFrame();
+        return harness;
     }
 
     [TestMethod]
@@ -427,6 +430,28 @@ public sealed class ItemDropsTests
         var anotherStackId = harness.GiveItem(Guid.NewGuid(), quantity: 1);
         Assert.AreEqual(ItemDropRefusal.NoRoom, harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.WholeStackOf(anotherStackId), AdjacentTile));
         Assert.AreEqual(1, harness.StacksOf(harness.PlayerEntityId).Count);
+    }
+
+    /// <summary>The dropper sees nothing but itself, as the player in the dark would.</summary>
+    private sealed class SeesOnlyItself : IEntitySight
+    {
+        public bool Sees(int viewerEntityId, int entityId) => viewerEntityId == entityId;
+    }
+
+    [TestMethod]
+    public void AChestTheDropperCantSee_TakesNothing_AndTheDropGoesOnTheGround()
+    {
+        var harness = CreateHarness();
+        var context = harness.Build.Context;
+        var drops = new ItemDrops(context.ComponentManager, context.EntityManager, context.Items, context.PlayerQuery, context.MapQuery, context.TargetResolution, context.EntityFactory, context.Definitions, context.SimulationClock, new SeesOnlyItself());
+        var chest = harness.Build.Factory.Spawn(SpawnRequest.At(context.Definitions.GetId(Game.Blueprints.Objects.TreasureChest.Id), AdjacentTile) with { Seed = 1 });
+        harness.Stacks.Remove(chest);
+        var stackId = harness.GiveItem(Guid.NewGuid(), quantity: 1);
+
+        Assert.AreEqual(ItemDropRefusal.None, drops.TryDrop(harness.PlayerEntityId, ItemDrop.WholeStackOf(stackId), AdjacentTile));
+
+        Assert.IsEmpty(harness.StacksOf(chest), "An unseen chest is never dropped into.");
+        Assert.AreNotEqual(-1, harness.PileAt(AdjacentTile), "The drop lies on the ground beside it.");
     }
 
     [TestMethod]

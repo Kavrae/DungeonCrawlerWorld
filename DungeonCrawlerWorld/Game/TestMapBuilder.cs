@@ -234,6 +234,7 @@ public sealed class TestMapBuilder
         var content = _factory.ContentOf(population.Spawns.Select(spawn => spawn.BlueprintId).Concat(uniqueSpawns.Values.Where(unique => unique.Fallback is not null).Select(unique => unique.Fallback!.Value.BlueprintId)).Distinct());
         _factory.PrefetchContent(content);
 
+        neighborhoodLayout.BuildSightBlockingBits(_terrain);
         return new NeighborhoodPlan(neighborhoodLayout, TerrainAuraSources.ByRow(neighborhoodLayout, _terrain, _auras), population.Spawns, spawnRowEnds, areas, uniqueSpawns, content);
     }
 

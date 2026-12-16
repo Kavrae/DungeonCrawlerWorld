@@ -49,7 +49,7 @@ public sealed class MapViewQueryTests
         public Fixture()
         {
             World = TestWorlds.Over(new Map(new Vector3Int(10, 10, 3)), Components);
-            Query = new MapViewQuery(World, Components, Terrain, creatures: new BlueprintRegistry(), Clock);
+            Query = new MapViewQuery(World, Components, Terrain, creatures: new BlueprintRegistry(), Clock, Game.Modules.Sight.SeesEverything.Instance);
         }
 
         public void Place(int entityId, Vector3Int position)
@@ -137,7 +137,7 @@ public sealed class MapViewQueryTests
             world.PopulateStructure(new Vector3Int(x, 5, Ground), new TerrainCell(wall));
         }
 
-        var query = new MapViewQuery(world, components, terrain, new BlueprintRegistry(), new SimulationClock());
+        var query = new MapViewQuery(world, components, terrain, new BlueprintRegistry(), new SimulationClock(), Game.Modules.Sight.SeesEverything.Instance);
         var cells = new MapCellBuffer();
         query.CopyCells(1016, 2, 20, 6, Ground, cells);
 

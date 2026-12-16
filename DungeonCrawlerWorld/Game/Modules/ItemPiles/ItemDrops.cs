@@ -11,6 +11,7 @@ using Game.Modules.Core.Components;
 using Game.Modules.Currency;
 using Game.Modules.Inventory;
 using Game.Modules.ItemPiles.Components;
+using Game.Modules.Sight;
 using Game.Spawning;
 using Game.World;
 
@@ -20,7 +21,7 @@ namespace Game.Modules.ItemPiles;
 /// <remarks>
 /// The one rule for every drop, whether it is dragged or chosen from a menu, so the two gestures always do the same thing.
 /// A tile holding a corpse or a container takes the drop into it (a corpse first, then a container, then an item pile),
-/// whichever of its footprint tiles was aimed at, as long as the dropper can reach its items (ContainerAccess: footprints
+/// whichever of its footprint tiles was aimed at -- among those the dropper can see (DropReceivers) -- as long as the dropper can reach its items (ContainerAccess: footprints
 /// touching, and a corpse's loot not reserved for someone else). A standing shop on the tile refuses: items reach a shop only through its
 /// window. Any other tile takes it onto the ground -- the dropper's own footprint or a tile next to it (Targeting), never a
 /// wall -- in a new pile. Units move through InventoryActions, keeping everything that is the unit's (its Override, its lit
@@ -35,14 +36,15 @@ public sealed class ItemDrops(
     TargetResolution targetResolution,
     EntityFactory entityFactory,
     BlueprintRegistry blueprints,
-    SimulationClock simulationClock)
+    SimulationClock simulationClock,
+    IEntitySight sight)
 {
     /// <summary>Where a drop onto the ground can land: one tile, the dropper's own or one touching its footprint, diagonals included.</summary>
     public static TargetingSpec Targeting => TargetingSpec.FootprintOrAdjacent;
 
     private readonly PackedComponentPool<ItemPileComponent> _piles = componentManager.GetPackedPool<ItemPileComponent>();
     private readonly ItemDropRefusals _refusals = new(componentManager, itemCatalog);
-    private readonly DropReceivers _receivers = new(componentManager);
+    private readonly DropReceivers _receivers = new(componentManager, sight);
     private readonly ContainerAccess _containerAccess = new(componentManager, componentManager.Keys, simulationClock);
 
     /// <summary>The item pile on tile, on its layer.</summary>

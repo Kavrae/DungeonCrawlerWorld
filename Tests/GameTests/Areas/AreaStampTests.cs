@@ -44,6 +44,16 @@ public sealed class AreaStampTests
         (HealingShrine.Id, 19, 11, null, null),
         (AntiMagicShrine.Id, 6, 13, null, null),
         (AntiLiteracyShrine.Id, 13, 7, null, null),
+        (WallTorch.Id, 3, 11, null, null),
+        (WallTorch.Id, 21, 11, null, null),
+        (WallTorch.Id, 28, 11, null, null),
+        (WallTorch.Id, 6, 15, null, null),
+        (WallTorch.Id, 24, 15, null, null),
+        (WallTorch.Id, 30, 15, null, null),
+        (WallTorch.Id, 11, 3, null, null),
+        (WallTorch.Id, 15, 6, null, null),
+        (WallTorch.Id, 11, 22, null, null),
+        (WallTorch.Id, 15, 27, null, null),
     ];
 
     private static GameBuildPassResult Build(MapBounds bounds) =>

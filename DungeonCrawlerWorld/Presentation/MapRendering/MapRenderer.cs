@@ -82,6 +82,7 @@ public sealed class MapRenderer : IDisposable
 
     private readonly IMapViewQuery _mapView;
     private readonly AuraView _auraView;
+    private IMapSight _sight;
     private readonly TileMapCamera _camera;
     private readonly UiRenderService _renderService;
     private readonly SpriteSheetService _spriteSheetService;
@@ -129,6 +130,12 @@ public sealed class MapRenderer : IDisposable
     /// <summary>The auras' glow as the texture the sprite effect reads, rebuilt when the grid or the auras change.</summary>
     private readonly MapGlowTexture _glowTexture;
 
+    /// <summary>The light the sprite effect multiplies the map's draws by, over the glow's area, rebuilt when the grid or the sight changes.</summary>
+    private readonly MapLightTexture _lightTexture;
+
+    /// <summary>Whether DrawVisual's draws are lit by the light: while DrawMap draws to the screen, never while an image is rendered for its cache (the light is applied as the image is drawn).</summary>
+    private bool _lightsDraws;
+
     /// <summary>The pulse sources reaching the view this frame, collected in Draw (AuraView.CopyPulseSourcesReaching).</summary>
     private readonly List<PulseSourceReach> _pulseSourcesInView = [];
 
@@ -155,6 +162,7 @@ public sealed class MapRenderer : IDisposable
     public MapRenderer(
         IMapViewQuery mapView,
         AuraView auraView,
+        IMapSight sight,
         TileMapCamera camera,
         UiRenderService renderService,
         FontService fontService,
@@ -162,10 +170,12 @@ public sealed class MapRenderer : IDisposable
     {
         _mapView = mapView;
         _auraView = auraView;
+        _sight = sight;
         _camera = camera;
         _renderService = renderService;
         _spriteSheetService = spriteSheetService;
         _glowTexture = new MapGlowTexture(new MapGlowTexels(mapView, new AuraGlowBlend(auraView)));
+        _lightTexture = new MapLightTexture(new MapLightTexels(mapView));
         _terrainCells = new MapTerrainCells(mapView, spriteSheetService.Sprites);
 
         _mediumFontMeasurer = fontService.GetTextMeasurer(fontService.GetFont(GameFontChrome.MapMediumFontSize));
@@ -187,9 +197,26 @@ public sealed class MapRenderer : IDisposable
         _groundCache?.Dispose();
         _topsCache?.Dispose();
         _glowTexture.Dispose();
+        _lightTexture.Dispose();
         _groundRing.Dispose();
         _groundCache = null;
         _topsCache = null;
+    }
+
+    /// <summary>What the map may show and how lit it is; setting another redraws the light.</summary>
+    public IMapSight Sight
+    {
+        get => _sight;
+        set
+        {
+            if (ReferenceEquals(_sight, value))
+            {
+                return;
+            }
+
+            _sight = value;
+            _lightTexture.Invalidate();
+        }
     }
 
     /// <summary>Drops the cached images and the glow: the terrain or structures they were drawn from changed.</summary>
@@ -199,6 +226,7 @@ public sealed class MapRenderer : IDisposable
         _groundCache?.Invalidate();
         _topsCache?.Invalidate();
         _glowTexture.Invalidate();
+        _lightTexture.Invalidate();
         _plannedWalls.Invalidate();
     }
 
@@ -294,7 +322,8 @@ public sealed class MapRenderer : IDisposable
         _auraView.CopyPulseSourcesReaching(_glowRegion.MinX, _glowRegion.MinY, _glowRegion.MaxXExclusive, _glowRegion.MaxYExclusive, mapLayer, _pulseSourcesInView);
         var glowTexture = _glowTexture.Ensure(_renderService.GraphicsDevice, key, _glowRegion, GlowVersionOf(_auraView.Version, _pulseSourcesInView), _pulseSourcesInView);
         var batch = _renderService.Batch;
-        batch.Glow = SpriteEffectGlow.OverTileGrid(glowTexture, _camera.GridTransform, new Point(_glowRegion.MinX - key.Scroll.X, _glowRegion.MinY - key.Scroll.Y));
+        var lightTexture = _lightTexture.Ensure(_renderService.GraphicsDevice, key, _glowRegion, _sight);
+        batch.Glow = SpriteEffectGlow.OverTileGrid(glowTexture, _camera.GridTransform, new Point(_glowRegion.MinX - key.Scroll.X, _glowRegion.MinY - key.Scroll.Y), lightTexture);
         try
         {
             DrawMap(batch, key, watchedEntityIds, groundMarks, _groundRing.TextureFor(batch.GraphicsDevice));
@@ -313,7 +342,21 @@ public sealed class MapRenderer : IDisposable
     private void DrawMap<TTarget>(TTarget batch, MapImageKey key, IReadOnlyList<int> watchedEntityIds, IReadOnlyList<MapGroundMark> groundMarks, Texture2D groundRingTexture)
         where TTarget : ISpriteDrawTarget
     {
-        var litAtPixel = SpriteDrawStyle.Plain.WithGlowAtPixel();
+        _lightsDraws = true;
+        try
+        {
+            DrawMapLit(batch, key, watchedEntityIds, groundMarks, groundRingTexture);
+        }
+        finally
+        {
+            _lightsDraws = false;
+        }
+    }
+
+    private void DrawMapLit<TTarget>(TTarget batch, MapImageKey key, IReadOnlyList<int> watchedEntityIds, IReadOnlyList<MapGroundMark> groundMarks, Texture2D groundRingTexture)
+        where TTarget : ISpriteDrawTarget
+    {
+        var litAtPixel = SpriteDrawStyle.Plain.WithGlowAtPixel().WithLight();
         var cacheBatch = batch as SpriteEffectBatch;
 
         if (cacheBatch is null || _groundCache?.Draw(cacheBatch, key, -_camera.RenderPixelOffset, litAtPixel) != true)
@@ -328,7 +371,7 @@ public sealed class MapRenderer : IDisposable
 
         DrawGroundMarks(batch, key, groundMarks, groundRingTexture);
 
-        if (cacheBatch is null || _topsCache?.Draw(cacheBatch, key, -_camera.RenderPixelOffset, SpriteDrawStyle.Plain) != true)
+        if (cacheBatch is null || _topsCache?.Draw(cacheBatch, key, -_camera.RenderPixelOffset, SpriteDrawStyle.Plain.WithLight()) != true)
         {
             DrawCachedTops(batch, key, _camera.RenderPixelOffset);
         }
@@ -470,9 +513,17 @@ public sealed class MapRenderer : IDisposable
 
         var tinyTile = new Point(int.MinValue, int.MinValue);
         var tinyDrawnCount = 0;
+        var layerCount = _mapView.Bounds.Depth;
+        var higherLayerMask = ((1 << layerCount) - 1) & ~((1 << (key.MapLayer + 1)) - 1) & ~FlyingShadows.CastingLayerMaskOnto(key.MapLayer, layerCount);
+        var lowerLayerMask = (1 << key.MapLayer) - 1;
 
         foreach (var item in _drawOrder.Items)
         {
+            if (IsEntity(item.Kind) && !_sight.CanSee(item.EntityId))
+            {
+                continue;
+            }
+
             var footprint = _camera.FootprintOnScreen(new Point(item.MapX, item.MapY), new Point(item.Size.X, item.Size.Y));
 
             switch (item.Kind)
@@ -511,7 +562,13 @@ public sealed class MapRenderer : IDisposable
                     break;
 
                 case MapDrawItemKind.LayerBadge:
-                    DrawLayerBadges(batch, item.HasHigherLayer, item.HasLowerLayer, footprint);
+                    var hasSeenHigherLayer = item.HasHigherLayer && AnySeenOccupantOn(item.MapX, item.MapY, higherLayerMask);
+                    var hasSeenLowerLayer = item.HasLowerLayer && AnySeenOccupantOn(item.MapX, item.MapY, lowerLayerMask);
+                    if (hasSeenHigherLayer || hasSeenLowerLayer)
+                    {
+                        DrawLayerBadges(batch, hasSeenHigherLayer, hasSeenLowerLayer, footprint);
+                    }
+
                     break;
 
                 case MapDrawItemKind.Overhang:
@@ -519,7 +576,11 @@ public sealed class MapRenderer : IDisposable
                     break;
 
                 case MapDrawItemKind.Shadow:
-                    DrawShadow(batch, item.LinkMask, footprint);
+                    if (_sight.At(item.MapX, item.MapY, key.MapLayer).State == MapTileSightState.Seen)
+                    {
+                        DrawShadow(batch, item.LinkMask, footprint);
+                    }
+
                     break;
             }
         }
@@ -545,6 +606,32 @@ public sealed class MapRenderer : IDisposable
                 : drawnSprite);
         }
     }
+
+    /// <summary>Whether (x, y) on any layer in layerMask holds an occupant the sight can see: a layer badge names only what the player could see there.</summary>
+    private bool AnySeenOccupantOn(int x, int y, int layerMask)
+    {
+        for (var layer = 0; layer < _mapView.Bounds.Depth; layer++)
+        {
+            if ((layerMask & (1 << layer)) == 0)
+            {
+                continue;
+            }
+
+            foreach (var entityId in _mapView.GetOccupants(new Vector3Int(x, y, layer)))
+            {
+                if (_sight.CanSee(entityId))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether a draw item of kind is an entity, which is drawn only where the sight can see it (IMapSight.CanSee).</summary>
+    private static bool IsEntity(MapDrawItemKind kind) =>
+        kind is MapDrawItemKind.Corpse or MapDrawItemKind.FloorObject or MapDrawItemKind.Tiny or MapDrawItemKind.Blocking or MapDrawItemKind.Phasing;
 
     /// <summary>A wall's live face or top, faded where it is drawn over a watched entity (OverhangFade). A face is lit at each pixel, as a cached face is when the ground image is blitted, so a wall reads the same whichever way its face is drawn; a top is never lit.</summary>
     private void DrawOverhang<TTarget>(TTarget batch, MapOverhang overhang, TileFootprintScreen tile)
@@ -577,7 +664,7 @@ public sealed class MapRenderer : IDisposable
         where TTarget : ISpriteDrawTarget
     {
         drawnTop = footprint.TopLeft.Y;
-        var style = visual.DrawStyle with { Glow = glow, GroundRowY = glow == SpriteGlow.AlongGroundRow ? footprint.GroundRowY : 0f };
+        var style = visual.DrawStyle with { Glow = glow, GroundRowY = glow == SpriteGlow.AlongGroundRow ? footprint.GroundRowY : 0f, LitByLight = _lightsDraws };
         if (visual.Sprite is not { } sprite)
         {
             return SpriteOrGlyphRenderer.Draw(batch, _spriteSheetService, (SpriteView?)null, fontMeasurer, visual.Glyph, visual.GlyphColor, footprint.TopLeft, footprint.Size, SpriteFit.Fill, Color.White, alphaMultiplier, outline: true, style);
@@ -723,7 +810,7 @@ public sealed class MapRenderer : IDisposable
     private void DrawShadow<TTarget>(TTarget batch, byte linkMask, TileFootprintScreen tile)
         where TTarget : ISpriteDrawTarget
     {
-        var style = new SpriteDrawStyle(SpriteDrawMode.Shadow).WithGlowAtPixel();
+        var style = new SpriteDrawStyle(SpriteDrawMode.Shadow, LitByLight: _lightsDraws).WithGlowAtPixel();
         if (_shadowSprites is { } shadowSprites && shadowSprites.TryGetFace(seed: 0, linkMask, out var piece))
         {
             SpriteOrGlyphRenderer.Draw(batch, _spriteSheetService, piece, _mediumFontMeasurer, string.Empty, Color.White, tile.TopLeft, tile.Size, SpriteFit.Fill, Color.White, FlyingShadowOpacity, style: style);

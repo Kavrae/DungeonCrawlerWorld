@@ -137,9 +137,10 @@ public sealed class MapGameOverlay : IDisposable
     /// about to be hit once the windup ends -- so this falls back to
     /// ActionTargetingController.PendingWindupTargetTiles (the already-resolved, locked-in
     /// footprint) as a charge fill in the confirmed-target green, for as long as that pending action
-    /// exists. Separately (and unconditionally, every frame), every OTHER entity's own in-flight
-    /// Delayed windup is telegraphed too, in red or yellow depending on whether it's Dodgeable --
-    /// see CombatTargetPalette and ActionTargetingController.AllPendingWindupTargets.
+    /// exists. Separately, every frame, every OTHER entity's own in-flight Delayed windup is
+    /// telegraphed too, in red or yellow depending on whether it's Dodgeable -- see
+    /// CombatTargetPalette and ActionTargetingController.AllPendingWindupTargets -- as long as the
+    /// player can see the entity winding up or any tile it will land on (IsTelegraphSeen).
     /// </summary>
     private void AddTargetingHighlights()
     {
@@ -172,7 +173,7 @@ public sealed class MapGameOverlay : IDisposable
         // AllPendingWindupTargets itself already scopes this to the Local processing tier.
         foreach (var (entityId, targetTiles, isDodgeable) in _actionTargeting.AllPendingWindupTargets())
         {
-            if (entityId == _mapView.PlayerEntityId)
+            if (entityId == _mapView.PlayerEntityId || !IsTelegraphSeen(_mapViewState.Sight, entityId, targetTiles))
             {
                 continue;
             }
@@ -184,6 +185,25 @@ public sealed class MapGameOverlay : IDisposable
                 AddChargeFill(tile.X, tile.Y, fillColor, fillFraction);
             }
         }
+    }
+
+    /// <summary>Whether another entity's windup is telegraphed: the player can see the entity winding up, or any tile its attack will land on (PLAN-field-of-view-and-darkness.md, Decision 10).</summary>
+    internal static bool IsTelegraphSeen(IMapSight sight, int entityId, IReadOnlyList<Vector3Int> targetTiles)
+    {
+        if (sight.CanSee(entityId))
+        {
+            return true;
+        }
+
+        foreach (var tile in targetTiles)
+        {
+            if (sight.At(tile.X, tile.Y, tile.Z).State == MapTileSightState.Seen)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -231,7 +251,7 @@ public sealed class MapGameOverlay : IDisposable
         }
     }
 
-    /// <summary>Basic inspection's ring: under the selected tile's Blocking occupant, across its whole footprint, or on the tile alone when nothing blocks it.</summary>
+    /// <summary>Basic inspection's ring: under the selected tile's Blocking occupant, across its whole footprint, or on the tile alone when nothing the player can see blocks it.</summary>
     private void AddSelectedTileMark(List<MapGroundMark> groundMarks)
     {
         if (_mapViewState.SelectedMapNodePosition is not { } selectedPosition)
@@ -240,7 +260,7 @@ public sealed class MapGameOverlay : IDisposable
         }
 
         var blockingEntityId = _mapView.GetBlockingEntityId(new Vector3Int(selectedPosition.X, selectedPosition.Y, _mapViewState.CurrentMapLayer));
-        if (blockingEntityId != -1 && _mapView.TryGetOccupant(blockingEntityId, out var occupant))
+        if (blockingEntityId != -1 && _mapViewState.Sight.CanSee(blockingEntityId) && _mapView.TryGetOccupant(blockingEntityId, out var occupant))
         {
             groundMarks.Add(SelectionMark(occupant));
             return;
@@ -249,11 +269,11 @@ public sealed class MapGameOverlay : IDisposable
         groundMarks.Add(new MapGroundMark(selectedPosition, new Vector2Byte(1, 1), GameWindowPalette.Selected));
     }
 
-    /// <summary>Detail/Admin inspection's ring, under the followed entity's whole footprint wherever it is this frame, so it moves with the entity as it walks; nothing while it is on another layer than the one shown.</summary>
+    /// <summary>Detail/Admin inspection's ring, under the followed entity's whole footprint wherever it is this frame, so it moves with the entity as it walks; nothing while it is on another layer than the one shown or the player can't see it.</summary>
     private void AddFollowedEntityMark(List<MapGroundMark> groundMarks)
     {
         var entityId = _mapViewState.InspectedEntityId;
-        if (entityId == -1 || !_mapView.TryGetOccupant(entityId, out var followed) || followed.Position.Z != _mapViewState.CurrentMapLayer)
+        if (entityId == -1 || !_mapViewState.Sight.CanSee(entityId) || !_mapView.TryGetOccupant(entityId, out var followed) || followed.Position.Z != _mapViewState.CurrentMapLayer)
         {
             return;
         }

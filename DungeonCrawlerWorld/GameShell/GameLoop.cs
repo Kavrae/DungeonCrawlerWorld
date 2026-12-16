@@ -160,13 +160,14 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
             _shell.Update(gameTime);
         }
 
-        SyncAdminModeWindowTitle();
+        SyncAdminMode();
 
         base.Update(gameTime);
     }
 
-    /// <summary>Runs after _shell.Update (UiInputController's own Update, where F12 is handled) so this frame's toggle is already reflected -- only writes Window.Title on an actual change, not every frame.</summary>
-    private void SyncAdminModeWindowTitle()
+    /// <summary>Carries an Admin Mode toggle to the window title and to Game's Admin Mode sight (SightAdminCommands), so Game decides what the player may target and drop into with it on.</summary>
+    /// <remarks>Runs after _shell.Update (UiInputController's own Update, where F12 is handled) so this frame's toggle is already reflected before the frame is drawn -- only on an actual change, not every frame.</remarks>
+    private void SyncAdminMode()
     {
         if (AdminMode.IsOn == _lastAdminModeOn)
         {
@@ -175,6 +176,7 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
 
         _lastAdminModeOn = AdminMode.IsOn;
         Window.Title = _lastAdminModeOn ? $"{TitleWithSeed()} - ADMIN" : TitleWithSeed();
+        _worldSession.AdminTools.SightAdminCommands.SeesEverything = _lastAdminModeOn;
     }
 
     /// <summary>The window title with this session's seed appended -- see _randomSeed for why it is shown rather than only logged.</summary>

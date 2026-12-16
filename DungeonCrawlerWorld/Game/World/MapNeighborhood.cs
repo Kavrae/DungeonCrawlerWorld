@@ -61,4 +61,7 @@ internal sealed class MapNeighborhood
     public ushort[] TerrainTypeIds { get; }
 
     public ushort[] StructureTypeIds { get; }
+
+    /// <summary>A bit per cell, set where the structure blocks sight, in StructureTypeIds' order: built with the layout on its worker (NeighborhoodLayout.BuildSightBlockingBits), else null until Map.BlocksSight first asks.</summary>
+    public ulong[]? SightBlockingBits { get; set; }
 }

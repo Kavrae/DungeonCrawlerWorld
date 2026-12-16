@@ -4,17 +4,27 @@ using UIEngine.TileMaps;
 
 namespace UIEngine.Rendering;
 
-/// <summary>The light SpriteEffectBatch's lit draws read (SpriteGlow): a texture of one texel per tile, premultiplied, placed over a grid of tiles.</summary>
+/// <summary>The light SpriteEffectBatch's lit draws read (SpriteGlow, SpriteDrawStyle.LitByLight): textures of one texel per tile, placed over a grid of tiles.</summary>
 /// <remarks>
+/// <para>
 /// Transform maps a draw position to texel coordinates, so a tile's centre lands on its texel's centre and linear filtering
-/// shades between them. A texel left transparent is a tile with no light; the effect lights nothing whose read point falls on one.
+/// shades between them. Texture is the glow, premultiplied: a texel left transparent is a tile with no glow, and the effect
+/// glows nothing whose read point falls on one.
+/// </para>
+/// <para>
+/// LightTexture, if any, is the same size over the same tiles: what a LitByLight draw is multiplied by. A texel's colour is
+/// the light on the tile (black where it is dark) and its alpha how fully the tile's colours show (opaque for a tile seen
+/// now, clear for one only remembered, drawn grey). A tile whose texel isn't opaque is read as its own texel alone, so light
+/// never filters onto a tile it doesn't reach. With no LightTexture, LitByLight draws are unchanged.
+/// </para>
 /// </remarks>
-public readonly record struct SpriteEffectGlow(Texture2D? Texture, SpriteEffectTileTransform Transform, Vector2 TextureSize)
+public readonly record struct SpriteEffectGlow(Texture2D? Texture, SpriteEffectTileTransform Transform, Vector2 TextureSize, Texture2D? LightTexture = null)
 {
     public static SpriteEffectGlow None => default;
 
     /// <param name="tileToDraw">Where the grid's tiles are drawn.</param>
     /// <param name="firstTexelTile">The tile, in tileToDraw's coordinates, of the texture's first texel.</param>
-    public static SpriteEffectGlow OverTileGrid(Texture2D texture, TileScreenTransform tileToDraw, Point firstTexelTile) =>
-        new(texture, SpriteEffectTileTransform.Inverting(tileToDraw, firstTexelTile), new Vector2(texture.Width, texture.Height));
+    /// <param name="lightTexture">The light over the same tiles, the same size as texture; null for none.</param>
+    public static SpriteEffectGlow OverTileGrid(Texture2D texture, TileScreenTransform tileToDraw, Point firstTexelTile, Texture2D? lightTexture = null) =>
+        new(texture, SpriteEffectTileTransform.Inverting(tileToDraw, firstTexelTile), new Vector2(texture.Width, texture.Height), lightTexture);
 }

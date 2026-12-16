@@ -240,6 +240,54 @@ public sealed class MapRendererDrawRuleTests
         SpriteStandingOn(recording, camera, Brute, 23, 25, 2, 2);
     }
 
+    /// <summary>What stands in the world -- floors, walls and their tops, creatures, corpses, a glyph, shadows -- is drawn in the light; the cues drawn over it -- health bars, loot and charging badges, ground rings, the dodge glow -- never are.</summary>
+    [TestMethod]
+    [DynamicData(nameof(Cases))]
+    public void TheWorldIsDrawnInTheLight_AndTheCuesOverItAreNot(Scene scene, CameraSetting cameraSetting)
+    {
+        var (recording, _, _) = Record(scene, cameraSetting);
+        string[] cues = [LootBag, Fireball];
+
+        var world = recording.Draws.Where(draw => draw.Kind == RecordedDrawKind.Sprite && NameOf(draw) is { Length: > 0 } name && !cues.Contains(name)).ToList();
+        Assert.IsNotEmpty(world);
+        Assert.IsTrue(world.All(static draw => draw.Style.LitByLight), $"Unlit: {string.Join(", ", world.Where(static draw => !draw.Style.LitByLight).Select(NameOf).Distinct())}.");
+        Assert.IsTrue(recording.Draws.Where(static draw => draw.Kind == RecordedDrawKind.Text && draw.Text == "G").All(static draw => draw.Style.LitByLight), "A creature's glyph is in the light.");
+
+        var cueDraws = recording.Draws.Where(draw =>
+            (draw.Kind == RecordedDrawKind.Sprite && cues.Contains(NameOf(draw))) ||
+            draw.Texture == GroundRing ||
+            (draw.Kind == RecordedDrawKind.Fill && draw.Order > 0 && (draw.Bounds.Height <= 4 || draw.Style.Mode == SpriteDrawMode.FadeInward)));
+        Assert.IsTrue(cueDraws.All(static draw => !draw.Style.LitByLight), "No cue is darkened.");
+    }
+
+    /// <summary>An entity the sight can't see -- no tile of its footprint seen -- is not drawn, nor any of its marks, while the ground under it is.</summary>
+    [TestMethod]
+    [DynamicData(nameof(CameraSettings))]
+    public void AnEntityTheSightCannotSee_IsNotDrawn_NorItsMarks(CameraSetting cameraSetting)
+    {
+        var (recording, camera, _) = Record(Scene.LargeCreatureBesideWalls, cameraSetting, sightOver: static map => new SightSeeingOnly(map.GetBlockingEntityId(new Vector3Int(28, 22, Ground))));
+
+        Assert.IsEmpty(SpritesNamed(recording, Brute), "The brute isn't seen.");
+        Assert.IsEmpty(SpritesNamed(recording, Carcass), "Nor is the carcass.");
+        Assert.IsEmpty(SpritesNamed(recording, Fireball), "Nor what the brute charges.");
+        Assert.IsFalse(recording.Draws.Any(static draw => draw.Kind == RecordedDrawKind.Fill && draw.Style.Mode == SpriteDrawMode.FadeInward), "Nor its dodge glow.");
+        Assert.IsFalse(recording.Draws.Any(static draw => draw.Kind == RecordedDrawKind.Text && draw.Text == "G"), "Nor the glyph-only creature.");
+        SpriteStandingOn(recording, camera, Chest, 28, 22);
+        Assert.IsNotEmpty(SpritesNamed(recording, Floor).Where(floor => Footprint(camera, 23, 24, 3, 3).Contains(floor.Bounds)), "The ground under what isn't seen is still drawn.");
+    }
+
+    /// <summary>A sight that sees every tile and only one entity.</summary>
+    private sealed class SightSeeingOnly(int entityId) : IMapSight
+    {
+        public int Version => 0;
+
+        public float SeenLightLevel => Game.Modules.Sight.LightField.DefaultSeenLightLevel;
+
+        public MapTileSight At(int x, int y, int layer) => MapTileSight.FullyLit;
+
+        public bool CanSee(int seenEntityId) => seenEntityId == entityId;
+    }
+
     private static Rectangle Footprint(TileMapCamera camera, int x, int y, int columns = 1, int rows = 1) =>
         camera.FootprintOnScreen(new Point(x, y), new Point(columns, rows)).Bounds;
 
@@ -326,7 +374,7 @@ public sealed class MapRendererDrawRuleTests
         from cameraSetting in Enum.GetValues<CameraSetting>()
         select new object[] { scene, cameraSetting };
 
-    private static (MapDrawRecording Recording, TileMapCamera Camera, Dictionary<Point, string> Walls) Record(Scene scene, CameraSetting cameraSetting, Func<FakeMapView, TileMapCamera>? cameraOver = null, bool drawsBeforeSwitch = false)
+    private static (MapDrawRecording Recording, TileMapCamera Camera, Dictionary<Point, string> Walls) Record(Scene scene, CameraSetting cameraSetting, Func<FakeMapView, TileMapCamera>? cameraOver = null, bool drawsBeforeSwitch = false, Func<FakeMapView, IMapSight>? sightOver = null)
     {
         var sprites = new SpriteManifestResolver(SpriteManifest.FromEntries(Entries(), TestSpriteSheets.Of(TestSpriteSheets.Sheet(SheetPath)), ThreeQuarterProjection.ViewReachBox));
         var sheetTexture = MapDrawRecording.TextureStandIn();
@@ -342,8 +390,8 @@ public sealed class MapRendererDrawRuleTests
 
         var camera = cameraOver is null ? CameraFor(map, cameraSetting) : cameraOver(map);
         var auras = TestAuras.GlowOnlyCatalog();
-        var auraView = TestAuraViews.Over(new AuraField(TestWorlds.Create(new Map(new Vector3Int(64, 64, 1))), new TerrainRegistry(), auras, new EventBus()), auras);
-        var renderer = new MapRenderer(map, auraView, camera, new UiRenderService(), TestFonts.Shared, new SpriteSheetService(null, "Spritesheets", sprites));
+        var auraView = TestAuraViews.Over(new AuraField(TestWorlds.Create(new Map(new Vector3Int(64, 64, 1))), EmptyPools.NoWalls, new TerrainRegistry(), auras, new EventBus()), auras);
+        var renderer = new MapRenderer(map, auraView, sightOver?.Invoke(map) ?? FullMapSight.Instance, camera, new UiRenderService(), TestFonts.Shared, new SpriteSheetService(null, "Spritesheets", sprites));
 
         var recording = new MapDrawRecording();
         recording.NameTexture(sheetTexture, SheetPath);

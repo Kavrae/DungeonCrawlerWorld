@@ -37,6 +37,7 @@ public enum AuraMagnitude : byte
 /// <param name="Falloff">How each source's value changes from its power at the source to the edge of its size.</param>
 /// <param name="Description">What being in the aura does to whoever stands in it, written for the player; empty for none.</param>
 /// <param name="GlowOpacityMultiplier">The glow's opacity where the aura is at full power, scaled down with its power below that; half by default, so whatever the glow lies on still reads through. From 0 to 1; the glow clamps anything outside that.</param>
+/// <param name="EmitsLight">Whether the aura lights the tiles it reaches, with its own power and falloff, in its glow colour (PLAN-field-of-view-and-darkness.md, Decision 5): light adds up where sources overlap, unlike the aura's effects.</param>
 public sealed record AuraDefinition(
     Guid Id,
     string Name,
@@ -46,7 +47,8 @@ public sealed record AuraDefinition(
     AuraMagnitude Magnitude = AuraMagnitude.Scaling,
     AuraFalloff Falloff = AuraFalloff.Linear,
     float GlowOpacityMultiplier = 0.5f,
-    string Description = "")
+    string Description = "",
+    bool EmitsLight = false)
 {
     public IReadOnlyList<Effect> Effects { get; init; } = Effects ?? [];
 
@@ -70,6 +72,7 @@ public sealed record AuraDefinition(
         Magnitude == other.Magnitude &&
         Falloff == other.Falloff &&
         GlowOpacityMultiplier == other.GlowOpacityMultiplier &&
+        EmitsLight == other.EmitsLight &&
         Effects.SequenceEqual(other.Effects);
 
     public override int GetHashCode()
@@ -83,6 +86,7 @@ public sealed record AuraDefinition(
         hash.Add(Magnitude);
         hash.Add(Falloff);
         hash.Add(GlowOpacityMultiplier);
+        hash.Add(EmitsLight);
         foreach (var effect in Effects)
         {
             hash.Add(effect);

@@ -172,6 +172,88 @@ public static class LineOfSight
         }
     }
 
+    /// <summary>Fills visible with every tile within Chebyshev distance radius of the footprint at origin that some footprint tile can see, the footprint included: exactly the tiles IsVisibleFromFootprint is true for.</summary>
+    /// <remarks>
+    /// <para>
+    /// visible is reset to the footprint widened by radius on every side, on origin's layer. A footprint of any size is swept,
+    /// and an empty size counts as one tile.
+    /// </para>
+    /// <para>
+    /// Only the footprint's edges are swept from. A line out of an inner footprint tile that reaches a tile outside leaves the
+    /// footprint through an edge tile, and the rest of it from there is itself a digital line, past the same walls and gaps,
+    /// so that edge tile sees the tile too. A line heading into a quadrant (east and south, say) leaves through the edges
+    /// facing it (the east column or the bottom row), so each quadrant's two octants are swept only from those, each out to
+    /// the rectangle's far corner: 8 sweeps for one tile, 24 for 2 x 2, 40 for 3 x 3, growing with the edges, not the area.
+    /// </para>
+    /// </remarks>
+    public static void ComputeVisibleFromFootprint(Vector3Int origin, Vector2Byte originSize, int radius, ISightBlockers walls, TileVisibility visible)
+    {
+        var width = System.Math.Max((int)originSize.X, 1);
+        var height = System.Math.Max((int)originSize.Y, 1);
+        radius = System.Math.Max(radius, 0);
+        visible.Reset(origin.X - radius, origin.Y - radius, width + (2 * radius), height + (2 * radius), origin.Z);
+        for (var y = origin.Y; y < origin.Y + height; y++)
+        {
+            for (var x = origin.X; x < origin.X + width; x++)
+            {
+                visible.Add(x, y);
+            }
+        }
+
+        if (radius == 0)
+        {
+            return;
+        }
+
+        var sink = new TileVisibilitySink(visible);
+        var cache = SightBlockerCache.Around(walls, origin, new Vector2Byte((byte)width, (byte)height), radius);
+        try
+        {
+            foreach (var quadrant in Quadrants)
+            {
+                AddQuadrantFromFootprintEdges(origin, width, height, radius, quadrant, cache, ref sink);
+            }
+        }
+        finally
+        {
+            cache.Release();
+        }
+    }
+
+    /// <summary>The four quarters of a turn, each a sign along X and along Y.</summary>
+    private static readonly (int SignX, int SignY)[] Quadrants = [(1, 1), (1, -1), (-1, 1), (-1, -1)];
+
+    /// <summary>Sweeps quadrant's two octants from each footprint tile on the column and row facing it, each out to the far corner of the footprint widened by radius.</summary>
+    private static void AddQuadrantFromFootprintEdges(Vector3Int origin, int width, int height, int radius, (int SignX, int SignY) quadrant, ISightBlockers walls, ref TileVisibilitySink sink)
+    {
+        var edgeColumnX = quadrant.SignX > 0 ? origin.X + width - 1 : origin.X;
+        var edgeRowY = quadrant.SignY > 0 ? origin.Y + height - 1 : origin.Y;
+        var farX = edgeColumnX + (quadrant.SignX * radius);
+        var farY = edgeRowY + (quadrant.SignY * radius);
+        var alongX = Octant.Of(quadrant.SignX, quadrant.SignY, depthAlongX: true);
+        var alongY = Octant.Of(quadrant.SignX, quadrant.SignY, depthAlongX: false);
+        for (var y = origin.Y; y < origin.Y + height; y++)
+        {
+            for (var x = origin.X; x < origin.X + width; x++)
+            {
+                if (x != edgeColumnX && y != edgeRowY)
+                {
+                    continue;
+                }
+
+                var tile = new Vector3Int(x, y, origin.Z);
+                var reach = System.Math.Max(System.Math.Abs(farX - x), System.Math.Abs(farY - y));
+                DigitalSight.AddVisible(tile, alongX, reach, walls, ref sink);
+                DigitalSight.AddVisible(tile, alongY, reach, walls, ref sink);
+            }
+        }
+    }
+
+    private readonly struct TileVisibilitySink(TileVisibility visible) : IVisibleTileSink
+    {
+        public void Add(Vector3Int tile) => visible.Add(tile.X, tile.Y);
+    }
+
     /// <summary>Receives the tiles ComputeVisible finds visible.</summary>
     internal interface IVisibleTileSink
     {

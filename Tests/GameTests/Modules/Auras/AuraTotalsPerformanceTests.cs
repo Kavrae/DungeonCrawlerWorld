@@ -66,7 +66,7 @@ public sealed class AuraTotalsPerformanceTests
     private static WalkResult MeasureWalk(int reach, int walks)
     {
         var world = TestWorlds.Create(Map.Unbounded(depth: 1));
-        var grid = new AuraGrid(world);
+        var grid = new AuraGrid(world, world);
         const int power = 8;
         var cellsPerSplat = 2 * reach * (reach + 1) + 1;
         var position = new Vector3Int(SeamX - WalkHalfLength, 500, 0);

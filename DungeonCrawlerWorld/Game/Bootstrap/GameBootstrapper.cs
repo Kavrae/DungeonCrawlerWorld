@@ -87,6 +87,7 @@ public static class GameBootstrapper
         ModuleFactory<GameModuleContext>.For<ContainersModule>(),
         ModuleFactory<GameModuleContext>.For<ItemPilesModule>(),
         ModuleFactory<GameModuleContext>.For<ShopModule>(),
+        ModuleFactory<GameModuleContext>.For<Modules.Sight.SightModule>(),
         ModuleFactory<GameModuleContext>.For<Areas.AreasModule>(),
     ];
 

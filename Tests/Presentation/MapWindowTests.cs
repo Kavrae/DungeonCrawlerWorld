@@ -1256,6 +1256,27 @@ public sealed class MapWindowTests
     }
 
     [TestMethod]
+    public void AnOccupantThePlayerCannotSee_IsNeitherHitNorOffered()
+    {
+        var playerPosition = new Vector3Int(100, 100, 0);
+        var harness = TestMapWindows.Create(300, 300, 1, playerPosition, sight: new TestMapSight([TestMapWindows.PlayerEntityId]));
+        var mapWindow = harness.MapWindow;
+        mapWindow.OnOpenContainerRequested = (_, _) => { };
+        var corpsePosition = new Vector3Int(101, 100, 0);
+        PlaceCorpse(harness.World, harness.ComponentManager, corpsePosition);
+        var screenPosition = ComputeScreenPositionForMapPosition(mapWindow, harness.MapViewState, corpsePosition);
+
+        Assert.IsTrue(mapWindow.TryGetPointerHit(screenPosition, out var hit));
+        Assert.IsEmpty(hit.OccupantEntityIds);
+
+        mapWindow.TryOpenEntityContextMenuAt(screenPosition);
+        Assert.IsFalse(mapWindow.ContextMenuController.IsOpen, "Nothing the player can see is there, so there is nothing to offer.");
+
+        mapWindow.TryOpenEntityContextMenuAt(ComputeScreenPositionForMapPosition(mapWindow, harness.MapViewState, playerPosition));
+        Assert.IsTrue(mapWindow.ContextMenuController.IsOpen, "The player is seen.");
+    }
+
+    [TestMethod]
     public void TryOpenEntityContextMenuAt_AdjacentCorpse_OpensMenuWithLootEnabled()
     {
         var (world, mapViewState, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));

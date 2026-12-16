@@ -207,11 +207,7 @@ public sealed class World(
 
     /// <summary>Whether (x, y) on map layer z blocks sight: a structure that blocks movement (a wall), or a tile off the map.</summary>
     /// <remarks>The walls LineOfSight is computed over. Terrain never blocks sight, whatever it does to movement.</remarks>
-    public bool BlocksSight(int x, int y, int z)
-    {
-        var position = new Vector3Int(x, y, z);
-        return !IsOnMap(position) || Terrain.BlocksMovement(Map.GetStructureTypeId(position));
-    }
+    public bool BlocksSight(int x, int y, int z) => Map.BlocksSight(x, y, z, Terrain);
 
     /// <summary>IsCellBlocked for a position already known to be on the map.</summary>
     private bool IsCellBlockedOnMap(Vector3Int position)

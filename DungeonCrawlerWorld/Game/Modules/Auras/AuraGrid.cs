@@ -15,13 +15,14 @@ namespace Game.Modules.Auras;
 /// reaches it at all (IsCovered): most cells are in no aura, and most questions are asked of those,
 /// so the common answer costs one read instead of one per aura.
 ///
-/// Uses Manhattan distance (diamond-shaped falloff).
+/// Uses Manhattan distance (diamond-shaped falloff), and a source reaches only the tiles of its diamond it can see: the
+/// sight rule swept from its tile (LineOfSight.ComputeVisibleFromFootprint), so walls stop every aura.
 /// </summary>
 /// <remarks>
 /// A source's reach is clipped only to a bounded map's declared rectangle, which never changes. On
-/// an unbounded map nothing is clipped: Bounds there follows the loaded neighborhoods. So a source at
-/// the window's edge writes its reach into the unloaded neighbor's cells, where nothing reads it
-/// until that neighbor loads -- with the reach already in place.
+/// an unbounded map nothing is clipped, but off the map blocks sight like a wall: a source at the
+/// window's edge reaches no further into the unloaded neighbor than its first row, and AuraField raises it
+/// again across the edge once that neighbor loads.
 /// </remarks>
 public sealed class AuraGrid
 {
@@ -30,14 +31,23 @@ public sealed class AuraGrid
     private readonly AuraTotals _totals;
     private readonly NeighborhoodBits _coveredCells;
     private readonly IMapQuery _map;
+    private readonly ISightBlockers _walls;
+
+    /// <summary>The tiles the source being written can see, swept again for each source.</summary>
+    private readonly TileVisibility _sourceSight = new();
 
     /// <summary>One source's value at each distance from it, worked out once per source rather than once per cell; reused by every source.</summary>
     private int[] _valuesByDistance = [];
 
+    /// <summary>The cells RaiseCells would raise, with the value each would take: its in-reach cells the source beats.</summary>
+    private readonly List<(Vector3Int Cell, int Value)> _raisedCellsScratch = [];
+
     /// <param name="map">Read for its depth, and for a bounded map's rectangle, past which no value is stored.</param>
-    public AuraGrid(IMapQuery map)
+    /// <param name="walls">What stops a source's reach: the sight rule's walls.</param>
+    public AuraGrid(IMapQuery map, ISightBlockers walls)
     {
         _map = map;
+        _walls = walls;
         _totals = new AuraTotals(map.Bounds.Depth);
         _coveredCells = new NeighborhoodBits(map.Bounds.Depth);
     }
@@ -61,35 +71,47 @@ public sealed class AuraGrid
     /// <summary>The aura's strongest value at position: the strongest source's, by its falloff.</summary>
     public int GetTotalPowerAt(Vector3Int position, byte auraId) => _totals.Get(position, auraId);
 
-    /// <summary>Raises every cell of a source's reach to its value there.</summary>
-    /// <param name="excludedCenter">Skips the cells within size of it too: for a None source moved from there, whose value is unchanged where its old reach and new overlap.</param>
-    public void RaiseSource(Vector3Int sourcePosition, int power, int size, AuraFalloff falloff, byte auraId, Vector3Int? excludedCenter = null)
+    /// <summary>Raises every cell of a source's reach it can see to its value there.</summary>
+    public void RaiseSource(Vector3Int sourcePosition, int power, int size, AuraFalloff falloff, byte auraId)
     {
         if (!FillValuesByDistance(power, size, falloff))
         {
             return;
         }
 
-        var target = new RaiseTarget(this, auraId, _valuesByDistance);
-        ManhattanDiamond.ForEachCellOutside(sourcePosition, size, ReachLimits, excludedCenter, ref target);
+        SweepSight(sourcePosition, size);
+        var target = new RaiseTarget(this, auraId, _valuesByDistance, _sourceSight);
+        ManhattanDiamond.ForEachCell(sourcePosition, size, ReachLimits, ref target);
     }
 
-    /// <summary>Adds to cells every cell of a source's reach whose value is the source's own there: the cells it may be holding, which change if it goes.</summary>
-    /// <param name="excludedCenter">Skips the cells within size of it too: for a None source moved there, which still holds them at the same value.</param>
-    public void CollectHeldCells(Vector3Int sourcePosition, int power, int size, AuraFalloff falloff, byte auraId, List<Vector3Int> cells, Vector3Int? excludedCenter = null)
+    /// <summary>Adds to cells every cell of a source's reach it can see whose value is the source's own there: the cells it may be holding, which change if it goes.</summary>
+    /// <remarks>The walls must be as they were when the source was raised: AuraField raises every source around a wall again when it changes, so they always are.</remarks>
+    public void CollectHeldCells(Vector3Int sourcePosition, int power, int size, AuraFalloff falloff, byte auraId, List<Vector3Int> cells)
     {
         if (!FillValuesByDistance(power, size, falloff))
         {
             return;
         }
 
-        var target = new HeldCellsTarget(_totals, auraId, _valuesByDistance, cells);
-        ManhattanDiamond.ForEachCellOutside(sourcePosition, size, ReachLimits, excludedCenter, ref target);
+        SweepSight(sourcePosition, size);
+        var target = new HeldCellsTarget(_totals, auraId, _valuesByDistance, cells, _sourceSight);
+        ManhattanDiamond.ForEachCell(sourcePosition, size, ReachLimits, ref target);
     }
 
-    /// <summary>Raises each of cells within a source's reach to the source's value there.</summary>
+    /// <summary>Raises each of cells within a source's reach that it can see to the source's value there.</summary>
+    /// <remarks>
+    /// Sight is asked only of the cells the source would raise -- in its reach, with a value above what the cell holds now --
+    /// and pair by pair (LineOfSight.IsVisible, which agrees with the sweep) while they are fewer than its size; the reach is
+    /// swept only when more are. A removal re-raises from every source still near, most of which raise nothing or a few cells.
+    /// </remarks>
     public void RaiseCells(Vector3Int sourcePosition, int power, int size, AuraFalloff falloff, byte auraId, List<Vector3Int> cells)
     {
+        if (size < 0 || power <= 0)
+        {
+            return;
+        }
+
+        _raisedCellsScratch.Clear();
         foreach (var cell in cells)
         {
             if (cell.Z != sourcePosition.Z)
@@ -98,9 +120,28 @@ public sealed class AuraGrid
             }
 
             var distance = Math.Abs(cell.X - sourcePosition.X) + Math.Abs(cell.Y - sourcePosition.Y);
-            if (distance <= size)
+            if (distance <= size && falloff.ValueAt(power, size, distance) is var value && value > _totals.Get(cell, auraId))
             {
-                RaiseCell(auraId, cell, falloff.ValueAt(power, size, distance));
+                _raisedCellsScratch.Add((cell, value));
+            }
+        }
+
+        if (_raisedCellsScratch.Count == 0)
+        {
+            return;
+        }
+
+        var sweeps = _raisedCellsScratch.Count > size;
+        if (sweeps)
+        {
+            SweepSight(sourcePosition, size);
+        }
+
+        foreach (var (cell, value) in _raisedCellsScratch)
+        {
+            if (sweeps ? _sourceSight.IsVisible(cell) : LineOfSight.IsVisible(sourcePosition, cell, _walls))
+            {
+                RaiseCell(auraId, cell, value);
             }
         }
     }
@@ -159,6 +200,10 @@ public sealed class AuraGrid
         return true;
     }
 
+    /// <summary>Fills _sourceSight with the tiles a source at sourcePosition can see within its reach.</summary>
+    private void SweepSight(Vector3Int sourcePosition, int size) =>
+        LineOfSight.ComputeVisibleFromFootprint(sourcePosition, new Vector2Byte(1, 1), size, _walls, _sourceSight);
+
     private void RaiseCell(byte auraId, Vector3Int cellPosition, int value)
     {
         if (_totals.Raise(cellPosition, auraId, value) == AuraTotals.CellChange.BecameNonZero)
@@ -167,18 +212,23 @@ public sealed class AuraGrid
         }
     }
 
-    private readonly record struct RaiseTarget(AuraGrid Grid, byte AuraId, int[] ValuesByDistance) : ManhattanDiamond.ICellVisitor
+    private readonly record struct RaiseTarget(AuraGrid Grid, byte AuraId, int[] ValuesByDistance, TileVisibility Sight) : ManhattanDiamond.ICellVisitor
     {
-        public void Visit(Vector3Int cellPosition, int distance) =>
-            Grid.RaiseCell(AuraId, cellPosition, ValuesByDistance[distance]);
+        public void Visit(Vector3Int cellPosition, int distance)
+        {
+            if (Sight.IsVisible(cellPosition))
+            {
+                Grid.RaiseCell(AuraId, cellPosition, ValuesByDistance[distance]);
+            }
+        }
     }
 
-    private readonly record struct HeldCellsTarget(AuraTotals Totals, byte AuraId, int[] ValuesByDistance, List<Vector3Int> Cells) : ManhattanDiamond.ICellVisitor
+    private readonly record struct HeldCellsTarget(AuraTotals Totals, byte AuraId, int[] ValuesByDistance, List<Vector3Int> Cells, TileVisibility Sight) : ManhattanDiamond.ICellVisitor
     {
         public void Visit(Vector3Int cellPosition, int distance)
         {
             var value = ValuesByDistance[distance];
-            if (value > 0 && Totals.Get(cellPosition, AuraId) == value)
+            if (value > 0 && Sight.IsVisible(cellPosition) && Totals.Get(cellPosition, AuraId) == value)
             {
                 Cells.Add(cellPosition);
             }

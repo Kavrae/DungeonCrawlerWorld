@@ -148,7 +148,17 @@
     {"pid":"goblin-foreman","x":13,"y":5,"bp":"xKH22S6LOk-cHQAAAAABFg","d":"A composite of a composite: GoblinEngineer plus Boss."},
     {"pid":"healing-shrine","x":19,"y":11,"bp":"xKH22S6LOk-cHQAAAAABJA","d":"In the corridor east of the player's spawn: its aura's edge reaches the spawn."},
     {"pid":"anti-magic-shrine","x":6,"y":13,"bp":"xKH22S6LOk-cHQAAAAABKA","d":"In the left hallway: its null zone (radius 4) reaches the junction's edge at x 10, short of the spawn."},
-    {"pid":"anti-literacy-shrine","x":13,"y":7,"bp":"xKH22S6LOk-cHQAAAAABKQ","d":"In the upper hallway, clear of the Goblin Foreman: its null zone (radius 3) reaches y 10, short of the spawn."}
+    {"pid":"anti-literacy-shrine","x":13,"y":7,"bp":"xKH22S6LOk-cHQAAAAABKQ","d":"In the upper hallway, clear of the Goblin Foreman: its null zone (radius 3) reaches y 10, short of the spawn."},
+    {"pid":"wall-torch-west-north","x":3,"y":11,"bp":"xKH22S6LOk-cHQAAAAABKg","d":"On the floor below the north wall of the west hallway."},
+    {"pid":"wall-torch-east-north","x":21,"y":11,"bp":"xKH22S6LOk-cHQAAAAABKg","d":"On the floor below the north wall of the east hallway."},
+    {"pid":"wall-torch-far-east-north","x":28,"y":11,"bp":"xKH22S6LOk-cHQAAAAABKg","d":"On the floor below the north wall of the east hallway, near its end."},
+    {"pid":"wall-torch-west-south","x":6,"y":15,"bp":"xKH22S6LOk-cHQAAAAABKg","d":"On the floor above the south wall of the west hallway."},
+    {"pid":"wall-torch-east-south","x":24,"y":15,"bp":"xKH22S6LOk-cHQAAAAABKg","d":"On the floor above the south wall of the east hallway."},
+    {"pid":"wall-torch-far-east-south","x":30,"y":15,"bp":"xKH22S6LOk-cHQAAAAABKg","d":"On the floor above the south wall of the east hallway, near its end."},
+    {"pid":"wall-torch-north-west","x":11,"y":3,"bp":"xKH22S6LOk-cHQAAAAABKg","d":"On the floor beside the west wall of the north hallway."},
+    {"pid":"wall-torch-north-east","x":15,"y":6,"bp":"xKH22S6LOk-cHQAAAAABKg","d":"On the floor beside the east wall of the north hallway."},
+    {"pid":"wall-torch-south-west","x":11,"y":22,"bp":"xKH22S6LOk-cHQAAAAABKg","d":"On the floor beside the west wall of the south hallway."},
+    {"pid":"wall-torch-south-east","x":15,"y":27,"bp":"xKH22S6LOk-cHQAAAAABKg","d":"On the floor beside the east wall of the south hallway."}
   ],
   "mk": [
     {"mid":"player-spawn","x":17,"y":13,"k":"PlayerSpawn"}

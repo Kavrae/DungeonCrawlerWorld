@@ -33,6 +33,7 @@ internal static class AuraContentCodecs
             ContentField.Enum("mg", "Magnitude", AuraMagnitude.Scaling),
             ContentField.Enum("fo", "Falloff", AuraFalloff.Linear),
             ContentField.Number("go", "Glow opacity multiplier", 0, 1, 0.5f),
+            ContentField.Boolean("li", "Emits light"),
         ]);
 
         public override void WriteProperties(ContentWriter writer, AuraDefinition value)
@@ -46,6 +47,7 @@ internal static class AuraContentCodecs
             writer.Enum("mg", value.Magnitude, AuraMagnitude.Scaling);
             writer.Enum("fo", value.Falloff, AuraFalloff.Linear);
             writer.Number("go", value.GlowOpacityMultiplier, 0.5f);
+            writer.Boolean("li", value.EmitsLight);
         }
 
         public override AuraDefinition Read(ContentObject element) => new(
@@ -57,7 +59,8 @@ internal static class AuraContentCodecs
             element.Enum("mg", AuraMagnitude.Scaling),
             element.Enum("fo", AuraFalloff.Linear),
             element.Number("go", 0.5f),
-            element.String("d"));
+            element.String("d"),
+            element.Boolean("li"));
     }
 
     /// <summary>The aura is its Guid in the Auras table, resolved when the record is read -- the table is loaded before anything that grants one.</summary>

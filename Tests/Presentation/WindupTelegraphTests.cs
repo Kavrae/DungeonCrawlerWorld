@@ -1,4 +1,5 @@
 using Engine.Math;
+using Presentation.MapRendering;
 using Engine.Tiles;
 using Game.Effects;
 using Game.Modules.Actions;
@@ -22,12 +23,30 @@ public sealed class WindupTelegraphTests
     private static readonly Guid BurstActionId = new("00000000-0000-0000-0000-00000000b057");
 
     [TestMethod]
-    public void AnotherEntitysTargetModeWindup_IsTelegraphedWhereItsTargetIsNow()
+    public void AnotherEntitysTargetModeWindup_IsTelegraphedWhereItsTargetIsNow() =>
+        AssertTelegraphFollowsItsTarget(sight: null);
+
+    /// <summary>The windups the controller lists don't depend on sight: whether one is drawn is the overlay's question (MapGameOverlay.IsTelegraphSeen).</summary>
+    [TestMethod]
+    public void AWindupByACreatureThePlayerCannotSee_IsStillListed() =>
+        AssertTelegraphFollowsItsTarget(TestMapSight.SeeingNoEntity);
+
+    [TestMethod]
+    public void AWindupIsTelegraphed_WhenTheCreatureOrAnyTileItLandsOnIsSeen()
+    {
+        IReadOnlyList<Vector3Int> landsOn = [new(20, 20, 1), new(21, 20, 1)];
+
+        Assert.IsTrue(MapGameOverlay.IsTelegraphSeen(new TestMapSight([CasterEntityId], _ => false), CasterEntityId, landsOn), "The creature winding up is seen: an attack it aims into the dark is still shown.");
+        Assert.IsTrue(MapGameOverlay.IsTelegraphSeen(new TestMapSight([], tile => tile == new Vector3Int(21, 20, 1)), CasterEntityId, landsOn), "An attack from the dark onto a tile the player sees is shown, so it can be dodged.");
+        Assert.IsFalse(MapGameOverlay.IsTelegraphSeen(new TestMapSight([], _ => false), CasterEntityId, landsOn), "An unseen creature's attack on unseen tiles is not shown.");
+    }
+
+    private static void AssertTelegraphFollowsItsTarget(TestMapSight? sight)
     {
         var actionCatalog = new ActionCatalog();
         actionCatalog.Register(new ActionDefinition(BurstActionId, "Test Burst", null, "*", default, [], Effects: [Effect.None],
             Activator: new DirectAction(new TargetingSpec(TargetShape.Circle, MaximumRange: 10, AreaSize: 1), new ActionTiming(ActionTimingCategory.Delayed, ActionLockFrames: 60))));
-        var harness = TestMapWindows.Create(300, 300, 1, PlayerPosition, actionCatalog);
+        var harness = TestMapWindows.Create(300, 300, 1, PlayerPosition, actionCatalog, sight: sight);
         var world = harness.World;
         var components = harness.ComponentManager;
         components.Merge(CasterEntityId, new ActionInstanceComponent(BurstActionId, overrideDefinition: null));

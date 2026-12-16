@@ -36,4 +36,7 @@ public static class BuiltInAuraIds
 
     /// <summary>The Dread Idol's fear: each tick holds a fixed-length Caution x4 modifier on whoever stands in it, refreshed while they stay.</summary>
     public static readonly Guid DreadAura = new("d9f6a1c4-8b2e-4f3a-9c1d-00000000030c");
+
+    /// <summary>The faint light every crawler carries (the Player blueprint): what lets a crawler with no torch see a few tiles around them.</summary>
+    public static readonly Guid CrawlersLight = new("d9f6a1c4-8b2e-4f3a-9c1d-00000000030d");
 }

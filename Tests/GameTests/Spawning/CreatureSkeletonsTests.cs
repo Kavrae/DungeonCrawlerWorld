@@ -289,7 +289,7 @@ public sealed class CreatureSkeletonsTests
     public void Skeleton_DrawsAndIsNamedExactlyAsItWillBeOnceBuilt()
     {
         var session = BuildSession();
-        var mapView = new MapViewQuery(session.World, session.Ecs.ComponentManager, session.Result.Catalogs.Terrain, session.Result.Catalogs.Definitions, session.Ecs.SystemManager.Clock);
+        var mapView = new MapViewQuery(session.World, session.Ecs.ComponentManager, session.Result.Catalogs.Terrain, session.Result.Catalogs.Definitions, session.Ecs.SystemManager.Clock, Game.Modules.Sight.SeesEverything.Instance);
 
         foreach (var raceId in new[] { Goblin.Id, Fairy.Id, Ghost.Id })
         {
@@ -367,7 +367,8 @@ public sealed class CreatureSkeletonsTests
         var goblinTile = session.Ecs.ComponentManager.GetDirectPool<TransformComponent>().GetReadonly(goblinId).Position;
         var targeting = session.Result.Views.TargetingView;
         MarkingPriority? priority = MarkingPriority.Blocking;
-        session.Ecs.SystemManager.Register(new ProbeSystem(() => priority = targeting.MarkingPriorityAt(goblinTile)));
+        session.Result.Internals.PlayerSight.SetSeesEverything(true);
+        session.Ecs.SystemManager.Register(new ProbeSystem(() => priority = targeting.MarkingPriorityAt(session.PlayerEntityId, goblinTile)));
 
         RunFrames(session, 1);
 

@@ -39,7 +39,8 @@ public enum SpriteGlow : byte
 /// <param name="GroundRowY">For AlongGroundRow, the y in draw space the glow is read along -- the centre of the footprint's lowest row.</param>
 /// <param name="OutlineOnly">A glyph drawn as its one-pixel black outline -- the layer SpriteEffectBatch.DrawOutlinedString draws under the fill.</param>
 /// <param name="FadeDepthPixels">For FadeInward and FadeOutward, how many screen pixels the fade runs over.</param>
-public readonly record struct SpriteDrawStyle(SpriteDrawMode Mode, SpriteGlow Glow = SpriteGlow.None, float GroundRowY = 0f, bool OutlineOnly = false, byte FadeDepthPixels = 0)
+/// <param name="LitByLight">Multiplied by the batch's light (SpriteEffectGlow.LightTexture) at the point the glow is read from -- each pixel, or its column on the ground row for AlongGroundRow: darkened where it is dark, greyed where it is only remembered. Only a map's draws set it.</param>
+public readonly record struct SpriteDrawStyle(SpriteDrawMode Mode, SpriteGlow Glow = SpriteGlow.None, float GroundRowY = 0f, bool OutlineOnly = false, byte FadeDepthPixels = 0, bool LitByLight = false)
 {
     public static SpriteDrawStyle Plain => default;
 
@@ -51,5 +52,10 @@ public readonly record struct SpriteDrawStyle(SpriteDrawMode Mode, SpriteGlow Gl
 
     public SpriteDrawStyle WithFade(SpriteDrawMode fadeMode, byte depthPixels) => this with { Mode = fadeMode, FadeDepthPixels = depthPixels };
 
-    public SpriteEffectVertexStyle ToVertexStyle() => new((byte)Mode, (byte)Glow, OutlineOnly ? (byte)1 : (byte)0, FadeDepthPixels, GroundRowY);
+    public SpriteDrawStyle WithLight() => this with { LitByLight = true };
+
+    public SpriteEffectVertexStyle ToVertexStyle() => new((byte)Mode, (byte)Glow, FlagsOf(OutlineOnly, LitByLight), FadeDepthPixels, GroundRowY);
+
+    private static byte FlagsOf(bool outlineOnly, bool litByLight) =>
+        (byte)((outlineOnly ? SpriteEffectVertexStyle.OutlineOnlyFlag : 0) | (litByLight ? SpriteEffectVertexStyle.LitByLightFlag : 0));
 }

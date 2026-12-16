@@ -97,6 +97,7 @@ public sealed class AuraSystem : ISystem
     private readonly DirectComponentPool<TransformComponent> _transforms;
     private readonly AuraCatalog _auras;
     private readonly IMapQuery _mapQuery;
+    private readonly ISightBlockers _walls;
     private readonly FrameEventBuffer<EntityMovedEvent> _movedEntities;
     private readonly PackedComponentPool<DeadComponent> _deadEntities;
     private readonly DirectComponentPool<ProcessingTierComponent> _processingTiers;
@@ -129,9 +130,8 @@ public sealed class AuraSystem : ISystem
     /// <summary>Where the field holds each field source entity's sources (one that can't move; a pulse carrier's are never here). An entity with field sources and no entry has none of them in the field yet.</summary>
     private readonly Dictionary<int, SourcePlacement> _sourcePlacementsInField = [];
 
-    /// <summary>Where the field holds an entity's sources, and whether the occupants in their reach were exposed when they were put there.</summary>
-    /// <param name="ExposedOccupants">False when the entity wasn't simulated at the time: nobody in reach was scanned, so its next resync scans the whole reach rather than only the cells that changed sides.</param>
-    private readonly record struct SourcePlacement(Vector3Int Position, bool ExposedOccupants);
+    /// <summary>Where the field holds an entity's sources.</summary>
+    private readonly record struct SourcePlacement(Vector3Int Position);
 
     private readonly AuraPulseSources _pulses;
     private readonly IOccupiedCellQuery _occupiedCells;
@@ -169,8 +169,10 @@ public sealed class AuraSystem : ISystem
         SimulationScope simulationScope,
         AuraPulseSources pulses,
         IOccupiedCellQuery occupiedCells,
-        ProcessingTierEvents processingTierEvents)
+        ProcessingTierEvents processingTierEvents,
+        ISightBlockers walls)
     {
+        _walls = walls;
         _pulses = pulses;
         _occupiedCells = occupiedCells;
         processingTierEvents.TierChanged += OnTierChanged;
@@ -192,6 +194,7 @@ public sealed class AuraSystem : ISystem
         eventBus.Subscribe<AuraSourceRemovedEvent>(OnSourceRemoved);
         auraField.TerrainAuraAdded += OnTerrainAuraAdded;
         auraField.TerrainAuraRemoved += OnTerrainAuraRemoved;
+        auraField.ReachChangedAroundWall += OnReachChangedAroundWall;
 
         _tick = Tick;
         _simulationScope = simulationScope;
@@ -233,6 +236,9 @@ public sealed class AuraSystem : ISystem
 
     /// <summary>A terrain cell stopped radiating: exposures it no longer reaches are dropped at once.</summary>
     private void OnTerrainAuraRemoved(Vector3Int position, AuraSourceComponent source) => ReEvaluateExposuresNear(position, AuraField.ReachOf(source));
+
+    /// <summary>Exposes the occupants a wall's change may have opened an aura to: every one within the largest reach of it. One a closed wall cut off ends its exposure at its next tick, which finds the aura gone.</summary>
+    private void OnReachChangedAroundWall(Vector3Int position, int reach) => StartExposuresNear(position, reach);
 
     private void OnEntityMoved(EntityMovedEvent moved)
     {
@@ -283,10 +289,8 @@ public sealed class AuraSystem : ISystem
     /// field actually has it, not from one event's old position.
     /// </summary>
     /// <remarks>
-    /// Each source is scanned by its own reach, and only over the cells that changed sides: an
-    /// exposure can end only where the source's old reach covered and its new one doesn't, and can
-    /// start only in the reverse. The whole new reach is scanned instead on a first placement, and
-    /// when the last placement exposed nobody (SourcePlacement.ExposedOccupants).
+    /// Each source is scanned by its own reach, the whole of its old reach and its new: a tile in both may be
+    /// seen from one place and not the other, since walls stop every aura.
     /// </remarks>
     private void ResyncSourceIfStale(int entityId)
     {
@@ -328,24 +332,22 @@ public sealed class AuraSystem : ISystem
         // neighborhood has nothing to scan for. A simulated occupant just across a tier boundary
         // from it is exposed by its own next move instead.
         var exposesOccupants = _simulationScope.IsSimulated(entityId);
-        var overlapAlreadyExposed = hadPreviousPlacement && previousPlacement.ExposedOccupants;
-
         for (var denseIndex = _sources.GetFirstDenseIndex(entityId); denseIndex != -1; denseIndex = _sources.GetNextDenseIndex(denseIndex))
         {
             var reach = AuraField.ReachOf(_sources.GetReadonlyByDenseIndex(denseIndex));
 
             if (hadPreviousPlacement)
             {
-                ReEvaluateExposuresNear(previousPosition, reach, exceptWithinReachOf: currentPosition);
+                ReEvaluateExposuresNear(previousPosition, reach);
             }
 
             if (exposesOccupants)
             {
-                StartExposuresNear(currentPosition, reach, exceptWithinReachOf: overlapAlreadyExposed ? previousPosition : null);
+                StartExposuresNear(currentPosition, reach);
             }
         }
 
-        _sourcePlacementsInField[entityId] = new SourcePlacement(currentPosition, exposesOccupants);
+        _sourcePlacementsInField[entityId] = new SourcePlacement(currentPosition);
     }
 
     /// <summary>Takes every source entityId still carries out of the field, for an entity that left the map: its reach goes with it.</summary>
@@ -433,10 +435,6 @@ public sealed class AuraSystem : ISystem
         ReEvaluateExposuresNear(placementInField.Position, AuraField.ReachOf(removed.Source));
     }
 
-    /// <summary>Whether (x, y) on layer z is within reach tiles of center, by Manhattan distance on the same layer. False for no center.</summary>
-    private static bool IsWithinReachOf(Vector3Int? center, int reach, int x, int y, int z) =>
-        center is { } position && position.Z == z && Math.Abs(x - position.X) + Math.Abs(y - position.Y) <= reach;
-
     /// <summary>
     /// Start-only counterpart to ReEvaluateExposuresNear -- same diamond walk, but for
     /// wherever a source is now (just added, or just resynced to) rather than wherever one just left. The source entity itself showing
@@ -446,8 +444,7 @@ public sealed class AuraSystem : ISystem
     /// <remarks>Walks IMapQuery.GetOccupantEntityIdSpanAt per cell, every occupant Blocking or not, so Tiny/Phasing occupants are exposed too.</remarks>
     /// <param name="center">Where the source is.</param>
     /// <param name="reach">The source's reach (AuraField.ReachOf): the cells walked are those within this Manhattan distance of center.</param>
-    /// <param name="exceptWithinReachOf">Where the source was, to skip the cells its reach already covered from there -- ruled out by arithmetic, with no map read. Null walks the whole reach.</param>
-    private void StartExposuresNear(Vector3Int center, int reach, Vector3Int? exceptWithinReachOf = null)
+    private void StartExposuresNear(Vector3Int center, int reach)
     {
         var z = center.Z;
 
@@ -457,11 +454,6 @@ public sealed class AuraSystem : ISystem
             var remainingReach = reach - Math.Abs(deltaY);
             for (var x = center.X - remainingReach; x <= center.X + remainingReach; x++)
             {
-                if (IsWithinReachOf(exceptWithinReachOf, reach, x, y, z))
-                {
-                    continue;
-                }
-
                 foreach (var occupantId in _mapQuery.GetOccupantEntityIdSpanAt(new Vector3Int(x, y, z)))
                 {
                     // Frozen occupants gain no new exposure while frozen: a skeleton's starts when it is built (CreatureSkeletons.EnsureBuilt), anything else's when it resumes (OnEntityResumed).
@@ -723,8 +715,7 @@ public sealed class AuraSystem : ISystem
     /// <remarks>See StartExposuresNear's own remark -- same GetOccupantEntityIdSpanAt-per-cell walk, so a Tiny/Phasing occupant's exposure is dropped when it (or the source) moves out of range too.</remarks>
     /// <param name="center">Where the source was.</param>
     /// <param name="reach">The source's reach (AuraField.ReachOf): the cells walked are those within this Manhattan distance of center.</param>
-    /// <param name="exceptWithinReachOf">Where the source is now, to skip the cells its reach still covers from there -- ruled out by arithmetic, with no map read. Null walks the whole reach.</param>
-    private void ReEvaluateExposuresNear(Vector3Int center, int reach, Vector3Int? exceptWithinReachOf = null)
+    private void ReEvaluateExposuresNear(Vector3Int center, int reach)
     {
         var z = center.Z;
 
@@ -734,11 +725,6 @@ public sealed class AuraSystem : ISystem
             var remainingReach = reach - Math.Abs(deltaY);
             for (var x = center.X - remainingReach; x <= center.X + remainingReach; x++)
             {
-                if (IsWithinReachOf(exceptWithinReachOf, reach, x, y, z))
-                {
-                    continue;
-                }
-
                 foreach (var occupantId in _mapQuery.GetOccupantEntityIdSpanAt(new Vector3Int(x, y, z)))
                 {
                     // A frozen occupant is left as it is: an unbuilt skeleton holds no exposures to read, and a
@@ -908,7 +894,12 @@ public sealed class AuraSystem : ISystem
                     continue;
                 }
 
-                var distance = DistanceToFootprint(center, targetTransform);
+                var distance = DistanceToSeenFootprint(center, targetTransform, reach);
+                if (distance < 0)
+                {
+                    continue;
+                }
+
                 foreach (var source in _pulsedSourcesScratch)
                 {
                     if (distance > source.Size)
@@ -927,6 +918,34 @@ public sealed class AuraSystem : ISystem
     }
 
     private static bool IsLarge(in TransformComponent transform) => transform.Size.X > 1 || transform.Size.Y > 1;
+
+    /// <summary>The Manhattan distance from tile to the nearest tile of transform's footprint within reach that tile can see, or -1 when it sees none: walls stop every aura, so a large target is reached on the tiles the source sees.</summary>
+    private int DistanceToSeenFootprint(Vector3Int tile, in TransformComponent transform, int reach)
+    {
+        if (!IsLarge(transform))
+        {
+            var distance = DistanceToFootprint(tile, transform);
+            return distance <= reach && LineOfSight.IsVisible(tile, transform.Position, _walls) ? distance : -1;
+        }
+
+        var nearest = -1;
+        for (var deltaY = 0; deltaY < transform.Size.Y; deltaY++)
+        {
+            for (var deltaX = 0; deltaX < transform.Size.X; deltaX++)
+            {
+                var footprintTile = transform.Position + new Vector3Int(deltaX, deltaY, 0);
+                var distance = Math.Abs(footprintTile.X - tile.X) + Math.Abs(footprintTile.Y - tile.Y);
+                if (distance > reach || (nearest >= 0 && distance >= nearest) || !LineOfSight.IsVisible(tile, footprintTile, _walls))
+                {
+                    continue;
+                }
+
+                nearest = distance;
+            }
+        }
+
+        return nearest;
+    }
 
     /// <summary>The Manhattan distance from tile to the nearest tile of transform's footprint, on its layer.</summary>
     private static int DistanceToFootprint(Vector3Int tile, in TransformComponent transform)

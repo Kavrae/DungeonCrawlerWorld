@@ -1,4 +1,5 @@
 using Engine.Math;
+using Engine.Tiles;
 using Game.Modules.Auras;
 using Game.World;
 using Microsoft.Xna.Framework;
@@ -69,11 +70,16 @@ public sealed class AuraView(AuraField auraField, AuraPulseSources pulses, AuraC
     }
 
     /// <summary>Fills destination with every pulse source reaching the rectangle on mapLayer -- the auras carried by whatever can move, which the field never holds -- in one scan, for drawing an area.</summary>
+    /// <remarks>Each source's diamond is what it could reach on open ground: what it reaches is the part of it the source can see (FillPulseSourceSight).</remarks>
     public void CopyPulseSourcesReaching(int minX, int minY, int maxXExclusive, int maxYExclusive, int mapLayer, List<PulseSourceReach> destination)
     {
         destination.Clear();
         pulses.CollectSourcesReaching(minX, minY, maxXExclusive, maxYExclusive, mapLayer, destination);
     }
+
+    /// <summary>Fills sight with the tiles a pulse source can see within its reach: the tiles of its diamond it reaches, since walls stop every aura.</summary>
+    public void FillPulseSourceSight(PulseSourceReach source, TileVisibility sight) =>
+        pulses.FillSight(source.Center, source.Size, sight);
 
     /// <summary>The aura's power at the cell: the strongest source's value there, the field's or a pulse source's.</summary>
     public int PowerAt(int x, int y, int mapLayer, byte auraId)
@@ -119,6 +125,9 @@ public sealed class AuraView(AuraField auraField, AuraPulseSources pulses, AuraC
 
     /// <summary>The colour the aura glows, read from its current definition.</summary>
     public Color GlowColorOf(byte auraId) => auras.Get(auraId).GlowColor;
+
+    /// <summary>Whether auraId gives light (AuraDefinition.EmitsLight): its light is its look, so its glow isn't drawn.</summary>
+    public bool EmitsLightOf(byte auraId) => auras.Get(auraId).EmitsLight;
 
     /// <summary>The aura glow's opacity at full power, read from its current definition.</summary>
     public float GlowOpacityMultiplierOf(byte auraId) => auras.Get(auraId).GlowOpacityMultiplier;

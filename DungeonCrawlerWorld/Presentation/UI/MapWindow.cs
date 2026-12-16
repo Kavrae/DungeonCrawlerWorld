@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using UIEngine.TileMaps;
 using Engine.Events;
 using Engine.Math;
@@ -229,7 +230,8 @@ public sealed class MapWindow : Window, IContentDropTarget
     {
         var spriteBatch = Render.Batch;
 
-        OverhangFade.CollectWatchedEntities(_watchedEntityIds, _mapView.PlayerEntityId, _mapViewState.InspectionMode, _mapViewState.InspectedEntityId);
+        var inspectedEntityId = _mapViewState.InspectedEntityId >= 0 && _mapViewState.Sight.CanSee(_mapViewState.InspectedEntityId) ? _mapViewState.InspectedEntityId : -1;
+        OverhangFade.CollectWatchedEntities(_watchedEntityIds, _mapView.PlayerEntityId, _mapViewState.InspectionMode, inspectedEntityId);
         _overlay.CollectGroundMarks(_groundMarks);
         _renderer.Draw(_mapViewState.CurrentMapLayer, _watchedEntityIds, _groundMarks);
         _overlay.Draw(spriteBatch);
@@ -354,7 +356,7 @@ public sealed class MapWindow : Window, IContentDropTarget
     internal static bool AllowsAccess(ContainerAccessRefusal refusal) =>
         refusal == ContainerAccessRefusal.None || (refusal == ContainerAccessRefusal.LootReserved && AdminMode.IsOn);
 
-    /// <summary>The tile under screenPosition on the layer shown, and its occupants topmost first -- false off the map.</summary>
+    /// <summary>The tile under screenPosition on the layer shown, and the occupants the player can see there topmost first -- false off the map.</summary>
     /// <remarks>Asked every frame a drag is held over the map, so an unchanged tile with unchanged occupants hands back the hit it made last time.</remarks>
     internal bool TryGetPointerHit(Point screenPosition, out MapPointerHit hit)
     {
@@ -365,7 +367,16 @@ public sealed class MapWindow : Window, IContentDropTarget
         }
 
         var tile = new Vector3Int(mapPosition.X, mapPosition.Y, _mapViewState.CurrentMapLayer);
-        var occupants = _mapView.GetOccupants(tile);
+        _seenOccupants.Clear();
+        foreach (var entityId in _mapView.GetOccupants(tile))
+        {
+            if (_mapViewState.Sight.CanSee(entityId))
+            {
+                _seenOccupants.Add(entityId);
+            }
+        }
+
+        var occupants = CollectionsMarshal.AsSpan(_seenOccupants);
         if (_lastPointerHit is { } lastHit && lastHit.Tile == tile && occupants.SequenceEqual(_lastPointerHitOccupants))
         {
             hit = lastHit;
@@ -382,6 +393,9 @@ public sealed class MapWindow : Window, IContentDropTarget
 
     /// <summary>The occupants _lastPointerHit was made from, in the map's own order, to tell when they changed.</summary>
     private int[] _lastPointerHitOccupants = [];
+
+    /// <summary>The occupants of the tile under the pointer the player can see (MapViewState.Sight): a hit names only those.</summary>
+    private readonly List<int> _seenOccupants = [];
 
     private int[] OrderTopmostFirst(Vector3Int tile, ReadOnlySpan<int> occupants)
     {

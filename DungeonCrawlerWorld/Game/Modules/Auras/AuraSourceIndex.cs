@@ -13,9 +13,10 @@ namespace Game.Modules.Auras;
 /// looks only at the chunks the aura's largest source could reach from, so a lookup near a few small
 /// sources reads a handful of buckets. Every exposure tick of an aura with entity sources asks one,
 /// so a chunk's bucket is an array slot in its neighborhood's grid (found as AuraTotals finds its
-/// neighborhoods), never a hash.
+/// neighborhoods), never a hash. A query asks each source within reach whether it can see the cell (the sight rule, over walls), so it
+/// agrees with what AuraGrid raised.
 /// </remarks>
-public sealed class AuraSourceIndex(int depth)
+public sealed class AuraSourceIndex(int depth, ISightBlockers walls)
 {
     private const int ChunkShift = 5;
     private const int ChunksPerSideShift = Neighborhoods.SizeShift - ChunkShift;
@@ -116,7 +117,7 @@ public sealed class AuraSourceIndex(int depth)
     }
 
     /// <summary>The strongest entity source of auraId at position other than the owner's own, by value there under falloff -- ties to the lowest key -- and the strongest value of the owner's own there.</summary>
-    /// <remarks>The owner's own are the sources ownerEntityId carries. An anchor it placed is not its own: it reaches and credits its placer like anyone else, and an aura that shouldn't hit its placer grants it an immunity first.</remarks>
+    /// <remarks>The owner's own are the sources ownerEntityId carries. A source reaches position only if it can see it (LineOfSight.IsVisible), as the field's sweep does. An anchor it placed is not its own: it reaches and credits its placer like anyone else, and an aura that shouldn't hit its placer grants it an immunity first.</remarks>
     /// <returns>False when no entity source other than the owner's own reaches position; ownValue is still found.</returns>
     public bool TryFindStrongest(byte auraId, Vector3Int position, int ownerEntityId, AuraFalloff falloff, out ActionSource strongest, out int strongestValue, out int ownValue)
     {
@@ -158,11 +159,16 @@ public sealed class AuraSourceIndex(int depth)
 
                     if (entry.EntityId == ownerEntityId)
                     {
-                        ownValue = Math.Max(ownValue, value);
+                        if (value > ownValue && LineOfSight.IsVisible(entry.Position, position, walls))
+                        {
+                            ownValue = value;
+                        }
+
                         continue;
                     }
 
-                    if (!found || value > strongestValue || (value == strongestValue && entry.Attribution.Key.Value < strongest.Key.Value))
+                    if ((!found || value > strongestValue || (value == strongestValue && entry.Attribution.Key.Value < strongest.Key.Value)) &&
+                        LineOfSight.IsVisible(entry.Position, position, walls))
                     {
                         strongest = entry.Attribution;
                         strongestValue = value;

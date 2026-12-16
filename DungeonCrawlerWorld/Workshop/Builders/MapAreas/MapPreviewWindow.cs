@@ -66,12 +66,14 @@ public sealed class MapPreviewWindow(ElementServices services, AreaPreviewCache 
     private float _mapViewHeight = DefaultMapViewHeight;
     private AreaMapView? _mapView;
     private Button? _gridButton;
+    private Button? _lightingButton;
     private TextWindow? _seedLine;
     private NumericField? _worldSeedField;
     private (int CellX, int CellY)? _shownNeighborhoodCell;
     private int? _shownSpawnCount;
     private MapLayer _layer = MapLayer.Ground;
     private bool _showsGrid = true;
+    private bool _showsLighting;
     private int _worldSeed = DefaultWorldSeed;
     private (int CellX, int CellY)? _neighborhoodCell;
     private NeighborhoodPreviewKey? _requestedNeighborhood;
@@ -205,6 +207,7 @@ public sealed class MapPreviewWindow(ElementServices services, AreaPreviewCache 
         _arrowButtons.Clear();
         _mapView = null;
         _gridButton = null;
+        _lightingButton = null;
         _seedLine = null;
         _worldSeedField = null;
         _neighborhoodCellButtons.Clear();
@@ -255,6 +258,7 @@ public sealed class MapPreviewWindow(ElementServices services, AreaPreviewCache 
         AddZoomButtons(toolbar);
         _gridButton = AddButton(toolbar, "Grid", 56f, ToggleGrid);
         _gridButton.IsSelected = _showsGrid;
+        AddLightingButton(toolbar);
         AddButton(toolbar, "Reroll", 66f, () => Reroll(area));
         _seedLine = CreateLine(width, string.Empty, ActivatableDetailsSections.BodyTextColor);
 
@@ -268,7 +272,9 @@ public sealed class MapPreviewWindow(ElementServices services, AreaPreviewCache 
         _sections.BuildNameRow(this, null, "+", BuildersPalette.MapRecordSymbol, $"Neighborhood around {MapContentRecord.PlacementName(placement, catalogs.Areas)}", width);
         AddControlColumns(width, out var left, out var right);
         BuildLayerRow(left, PlacementControlsWidth);
-        AddZoomButtons(AddToolbarRow(left, PlacementControlsWidth));
+        var zoomRow = AddToolbarRow(left, PlacementControlsWidth);
+        AddZoomButtons(zoomRow);
+        AddLightingButton(zoomRow);
 
         var generation = AddToolbarRow(left, PlacementControlsWidth);
         AddLabel(generation, "World seed", 80f);
@@ -490,6 +496,7 @@ public sealed class MapPreviewWindow(ElementServices services, AreaPreviewCache 
         mapView.Clear();
         mapView.SetLayer(_layer);
         mapView.ShowsGrid = _showsGrid;
+        mapView.ShowsLighting = _showsLighting;
         mapView.HoveredPositionChanged += ShowReadout;
         return mapView;
     }
@@ -573,6 +580,27 @@ public sealed class MapPreviewWindow(ElementServices services, AreaPreviewCache 
         if (_gridButton is { } gridButton)
         {
             gridButton.IsSelected = _showsGrid;
+        }
+    }
+
+    private void AddLightingButton(Window toolbar)
+    {
+        _lightingButton = AddButton(toolbar, "Lighting", 76f, ToggleLighting);
+        _lightingButton.IsSelected = _showsLighting;
+    }
+
+    /// <summary>Shows the scene in its own light, every tile in view, or everything fully lit (AreaMapView.ShowsLighting).</summary>
+    private void ToggleLighting()
+    {
+        _showsLighting = !_showsLighting;
+        if (_mapView is { } mapView)
+        {
+            mapView.ShowsLighting = _showsLighting;
+        }
+
+        if (_lightingButton is { } lightingButton)
+        {
+            lightingButton.IsSelected = _showsLighting;
         }
     }
 

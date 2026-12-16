@@ -59,5 +59,17 @@ public sealed class NeighborhoodLayout
     {
         var structureIndex = Map.CellIndex(NeighborhoodCellStores, position);
         NeighborhoodCellStores.StructureTypeIds[structureIndex] = structureCell.TypeId;
+        NeighborhoodCellStores.SightBlockingBits = null;
+    }
+
+    /// <summary>The registry the sight-blocking bits were built with, if BuildSightBlockingBits has run.</summary>
+    internal TerrainRegistry? SightBlockingTerrain { get; private set; }
+
+    /// <summary>Builds the bit per cell Map.BlocksSight reads, from the structures as they are now: on the worker that planned the layout, so loading it builds nothing on the main thread.</summary>
+    /// <remarks>Call it once the structures are final; a structure set after it is not in the bits.</remarks>
+    public void BuildSightBlockingBits(TerrainRegistry terrain)
+    {
+        NeighborhoodCellStores.SightBlockingBits = Map.SightBlockingBitsOf(NeighborhoodCellStores, terrain);
+        SightBlockingTerrain = terrain;
     }
 }

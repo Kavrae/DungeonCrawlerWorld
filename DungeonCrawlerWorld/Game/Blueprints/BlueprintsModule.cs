@@ -31,6 +31,7 @@ public sealed class BlueprintsModule : IGameModule
         AntiMagicShrine.Definition,
         AntiLiteracyShrine.Definition,
         AuraAnchor.Definition,
+        WallTorch.Definition,
         ItemPile.Definition,
         Shop.Definition,
         GeneralShopStock.Definition,

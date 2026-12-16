@@ -32,7 +32,7 @@ public sealed class MapGlowTexelsTests
         var auras = new AuraCatalog();
         auras.Register(OrangeAura with { GlowOpacityMultiplier = glowOpacityMultiplier });
         var world = TestWorlds.Create(new Map(new Vector3Int(100, 100, 1)));
-        var field = new AuraField(world, new TerrainRegistry(), auras, new EventBus());
+        var field = new AuraField(world, world, new TerrainRegistry(), auras, new EventBus());
         return (field, new MapGlowTexels(new FakeMapView(), new AuraGlowBlend(TestAuraViews.Over(field, auras))));
     }
 

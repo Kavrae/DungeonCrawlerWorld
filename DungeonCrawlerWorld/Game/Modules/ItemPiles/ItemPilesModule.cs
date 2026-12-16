@@ -58,5 +58,5 @@ public sealed class ItemPilesModule : IGameModule
 
     /// <summary>The drop rule over context's session.</summary>
     public static ItemDrops ItemDropsFor(GameModuleContext context) =>
-        new(context.ComponentManager, context.EntityManager, context.Items, context.PlayerQuery, context.MapQuery, context.TargetResolution, context.EntityFactory, context.Definitions, context.SimulationClock);
+        new(context.ComponentManager, context.EntityManager, context.Items, context.PlayerQuery, context.MapQuery, context.TargetResolution, context.EntityFactory, context.Definitions, context.SimulationClock, context.PlayerSight);
 }

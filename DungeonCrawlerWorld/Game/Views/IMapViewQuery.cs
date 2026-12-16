@@ -64,6 +64,6 @@ public interface IMapViewQuery
 
     EntityInteractionView GetInteraction(int entityId);
 
-    /// <summary>What among occupants something the player puts down goes into -- the same rule the drop itself follows (DropReceivers): a standing shop, which refuses, else a corpse, a container or an item pile; or the ground, with receiverEntityId -1.</summary>
-    DropReceiverKind FindDropReceiver(ReadOnlySpan<int> occupants, out int receiverEntityId);
+    /// <summary>What on tile something the player puts down goes into -- Game's decision, by the same rule the drop itself follows (DropReceivers), among the occupants the player can see: a standing shop, which refuses, else a corpse, a container or an item pile; or the ground, with receiverEntityId -1.</summary>
+    DropReceiverKind FindDropReceiverAt(Vector3Int tile, out int receiverEntityId);
 }

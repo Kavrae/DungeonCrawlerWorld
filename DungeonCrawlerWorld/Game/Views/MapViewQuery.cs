@@ -17,6 +17,7 @@ using Game.Modules.Health.Components;
 using Game.Modules.Inventory.Components;
 using Game.Modules.ItemPiles;
 using Game.Modules.Shops.Components;
+using Game.Modules.Sight;
 using Game.Modules.StatModifiers.Components;
 using Game.Terrain;
 using Game.Blueprints;
@@ -56,7 +57,8 @@ public sealed class MapViewQuery : IMapViewQuery
 
     /// <param name="creatures">The blueprint definitions, for drawing and naming every entity that holds no visual or name of its own -- which is nearly all of them, built or skeleton.</param>
     /// <param name="simulationClock">The current simulation frame, which a windup's progress is measured against.</param>
-    public MapViewQuery(World.World world, ComponentManager componentManager, TerrainRegistry terrain, BlueprintRegistry creatures, SimulationClock simulationClock)
+    /// <param name="sight">Who sees whom, for which container on a tile takes the player's drop (DropReceivers): the player's sight in a game.</param>
+    public MapViewQuery(World.World world, ComponentManager componentManager, TerrainRegistry terrain, BlueprintRegistry creatures, SimulationClock simulationClock, IEntitySight sight)
     {
         _simulationClock = simulationClock;
         _world = world;
@@ -81,7 +83,7 @@ public sealed class MapViewQuery : IMapViewQuery
         _creatures = creatures;
         _spawnRecords = componentManager.GetDirectPool<SpawnRecordComponent>();
         _containerAccess = new ContainerAccess(componentManager, world.EntityKeys, simulationClock);
-        _dropReceivers = new DropReceivers(componentManager);
+        _dropReceivers = new DropReceivers(componentManager, sight);
     }
 
     public MapBounds Bounds => _world.Map.Bounds;
@@ -222,8 +224,8 @@ public sealed class MapViewQuery : IMapViewQuery
         _containers.Has(entityId),
         HoldsLoot(entityId));
 
-    public DropReceiverKind FindDropReceiver(ReadOnlySpan<int> occupants, out int receiverEntityId) =>
-        _dropReceivers.Find(_world.PlayerEntityId, occupants, out receiverEntityId);
+    public DropReceiverKind FindDropReceiverAt(Vector3Int tile, out int receiverEntityId) =>
+        _dropReceivers.Find(_world.PlayerEntityId, _world.GetOccupantEntityIdSpanAt(tile), out receiverEntityId);
 
     private string ResolveName(int entityId) => _naming.NameOf(entityId);
 

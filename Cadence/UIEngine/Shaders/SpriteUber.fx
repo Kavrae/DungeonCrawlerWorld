@@ -40,9 +40,15 @@
 // their fraction, the top edge anti-aliased over a pixel), its ring (an inward fade, as FadeInwardMode's) and the fractions
 // -- premultiplied, laid over each other in that order.
 //
+// A draw whose flags (StyleFlags.z) hold LitByLightFlag is multiplied by the light texture (SpriteEffectGlow.LightTexture), read at the
+// same texel coordinates as the glow, after the glow: its colour is the light, its alpha how fully the draw's colours show (grey
+// at none, for a remembered tile). A tile whose own texel isn't opaque is read as that texel alone, never filtered, so light never
+// spreads onto a tile it doesn't reach. With no light texture the batch binds one white texel, so the flag changes nothing.
+//
 // A shadow (ShadowMode) is a darkening the glow cancels: the texel times its colour, scaled by one minus the glow's strength
 // under the pixel (its alpha, how far Lit replaces a colour with the light), and never lit. Full where no glow reaches, thinner
-// under weak light, gone under the brightest.
+// under weak light, gone under the brightest. Lit by the light too, a shadow is scaled by its brightness, so none is drawn
+// where nothing lights the ground.
 
 float4x4 MatrixTransform;
 float VertexVersion = 7;
@@ -67,7 +73,8 @@ static const float TileOverlayFractionsTexel = 4;
 static const float NoGlow = 0;
 static const float GlowAtPixel = 1;
 static const float GlowAlongGroundRow = 2;
-static const float OutlineOnly = 1;
+static const float OutlineOnlyFlag = 1;
+static const float LitByLightFlag = 2;
 static const float StyleFlagScale = 255;
 static const float3 LuminanceWeights = float3(0.299, 0.587, 0.114);
 
@@ -77,6 +84,17 @@ texture GlowTexture;
 sampler GlowSampler : register(s1) = sampler_state
 {
     Texture = <GlowTexture>;
+    MinFilter = Linear;
+    MagFilter = Linear;
+    MipFilter = None;
+    AddressU = Clamp;
+    AddressV = Clamp;
+};
+
+texture LightTexture;
+sampler LightSampler : register(s3) = sampler_state
+{
+    Texture = <LightTexture>;
     MinFilter = Linear;
     MagFilter = Linear;
     MipFilter = None;
@@ -145,6 +163,28 @@ float4 GlowAt(float2 glowTexel)
     }
 
     return tex2Dlod(GlowSampler, float4(glowTexel * GlowTexelSize, 0, 0));
+}
+
+bool HasFlag(float flags, float flag)
+{
+    return fmod(floor(flags / flag + 0.25), 2) > 0.5;
+}
+
+float4 LightAt(float2 glowTexel)
+{
+    float4 ownTile = tex2Dlod(LightSampler, float4((floor(glowTexel) + 0.5) * GlowTexelSize, 0, 0));
+    if (ownTile.a < 1)
+    {
+        return ownTile;
+    }
+
+    return tex2Dlod(LightSampler, float4(glowTexel * GlowTexelSize, 0, 0));
+}
+
+float4 InLight(float4 shaded, float4 light)
+{
+    shaded.rgb = lerp(dot(shaded.rgb, LuminanceWeights), shaded.rgb, light.a) * light.rgb;
+    return shaded;
 }
 
 float4 Lit(float4 shaded, float4 glow)
@@ -229,7 +269,7 @@ float4 ShadeSprite(ShadedVertex input) : COLOR0
     float2 texelDown = ddy(input.TexCoord);
     float4 shaded = tex2D(SpriteSampler, input.TexCoord) * input.Color;
 
-    if (Is(input.Style.z, OutlineOnly))
+    if (HasFlag(input.Style.z, OutlineOnlyFlag))
     {
         shaded = OutlineOf(input.TexCoord, texelAcross, texelDown, input.Color.a);
     }
@@ -244,7 +284,8 @@ float4 ShadeSprite(ShadedVertex input) : COLOR0
     }
     else if (Is(input.Style.x, ShadowMode))
     {
-        return Is(input.Style.y, NoGlow) ? shaded : shaded * (1 - GlowAt(input.GlowTexel).a);
+        shaded = Is(input.Style.y, NoGlow) ? shaded : shaded * (1 - GlowAt(input.GlowTexel).a);
+        return HasFlag(input.Style.z, LitByLightFlag) ? shaded * dot(LightAt(input.GlowTexel).rgb, LuminanceWeights) : shaded;
     }
     else if (input.Style.x > DesaturateMode + 0.5)
     {
@@ -254,6 +295,11 @@ float4 ShadeSprite(ShadedVertex input) : COLOR0
     if (!Is(input.Style.y, NoGlow))
     {
         shaded = Lit(shaded, GlowAt(input.GlowTexel));
+    }
+
+    if (HasFlag(input.Style.z, LitByLightFlag))
+    {
+        shaded = InLight(shaded, LightAt(input.GlowTexel));
     }
 
     return shaded;

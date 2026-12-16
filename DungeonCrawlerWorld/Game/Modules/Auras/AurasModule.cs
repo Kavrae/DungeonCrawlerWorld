@@ -77,7 +77,8 @@ public sealed class AurasModule : IGameModule
             context.SimulationScope,
             context.AuraPulses,
             context.OccupiedCells,
-            context.ProcessingTierEvents));
+            context.ProcessingTierEvents,
+            context.SightBlockers));
 
         systemManager.Register(new AuraSourceExpirySystem(
             componentManager.GetPackedPool<AuraSourceExpiryComponent>(),

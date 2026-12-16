@@ -1,6 +1,7 @@
 using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Entities;
+using Engine.ECS.Systems;
 using Engine.Math;
 using Engine.Tiles;
 using Game.Blueprints;
@@ -24,10 +25,10 @@ namespace Game.Modules.Auras;
 /// <para>
 /// So what a tile is in is the field's value there or a pulse source's, whichever is strongest: PowerAt and
 /// CollectAurasAt answer for the pulse sources, by scanning the carriers around the tile -- for inspecting a tile, never
-/// per frame. Pools are fetched on first use, so a build without the Auras module never asks for them.
+/// per frame. A carrier that isn't simulated pulses nothing, so it is never counted, and an unbuilt one is never read. Pools are fetched on first use, so a build without the Auras module never asks for them.
 /// </para>
 /// </remarks>
-public sealed class AuraPulseSources(ComponentManager componentManager, EntityKeys entityKeys, BlueprintRegistry definitions, IOccupiedCellQuery occupiedCells, AuraCatalog auras)
+public sealed class AuraPulseSources(ComponentManager componentManager, EntityKeys entityKeys, BlueprintRegistry definitions, IOccupiedCellQuery occupiedCells, ISightBlockers walls, AuraCatalog auras, SimulationScope simulationScope)
 {
     private MultiComponentPool<AuraSourceComponent>? _sources;
     private DirectComponentPool<TransformComponent>? _transforms;
@@ -115,7 +116,7 @@ public sealed class AuraPulseSources(ComponentManager componentManager, EntityKe
         {
             foreach (var carrierId in cell.Occupants)
             {
-                if (!Sources.Has(carrierId) || !_countedCarriersScratch.Add(carrierId) || !IsPulseCarrier(carrierId) || !Transforms.TryGetReadonly(carrierId, out var transform))
+                if (!simulationScope.IsSimulated(carrierId) || !Sources.Has(carrierId) || !_countedCarriersScratch.Add(carrierId) || !IsPulseCarrier(carrierId) || !Transforms.TryGetReadonly(carrierId, out var transform))
                 {
                     continue;
                 }
@@ -135,7 +136,11 @@ public sealed class AuraPulseSources(ComponentManager componentManager, EntityKe
         }
     }
 
-    /// <summary>Calls visit with each pulse source reaching position and its value there, from the carriers standing within MaximumReach of it.</summary>
+    /// <summary>Fills sight with the tiles a pulse source radiating from center can see within size: the ones its reach covers.</summary>
+    public void FillSight(Vector3Int center, int size, TileVisibility sight) =>
+        LineOfSight.ComputeVisibleFromFootprint(center, new Vector2Byte(1, 1), size, walls, sight);
+
+    /// <summary>Calls visit with each pulse source reaching position and its value there, from the carriers standing within MaximumReach of it, each that can see it (walls stop every aura).</summary>
     private void VisitSourcesReaching(Vector3Int position, Action<int, AuraSourceComponent, int> visit)
     {
         var reach = MaximumReach;
@@ -149,13 +154,18 @@ public sealed class AuraPulseSources(ComponentManager componentManager, EntityKe
         {
             foreach (var carrierId in cell.Occupants)
             {
-                if (!Sources.Has(carrierId) || !_countedCarriersScratch.Add(carrierId) || !IsPulseCarrier(carrierId) || !Transforms.TryGetReadonly(carrierId, out var transform))
+                if (!simulationScope.IsSimulated(carrierId) || !Sources.Has(carrierId) || !_countedCarriersScratch.Add(carrierId) || !IsPulseCarrier(carrierId) || !Transforms.TryGetReadonly(carrierId, out var transform))
                 {
                     continue;
                 }
 
                 var center = AuraSystem.SourceTileOf(transform);
                 var distance = Math.Abs(center.X - position.X) + Math.Abs(center.Y - position.Y);
+                if (distance > MaximumReach || !LineOfSight.IsVisible(center, position, walls))
+                {
+                    continue;
+                }
+
                 for (var denseIndex = Sources.GetFirstDenseIndex(carrierId); denseIndex != -1; denseIndex = Sources.GetNextDenseIndex(denseIndex))
                 {
                     var source = Sources.GetReadonlyByDenseIndex(denseIndex);

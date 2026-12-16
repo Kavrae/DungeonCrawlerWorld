@@ -10,6 +10,7 @@ using Game.Modules.Actions.Activators;
 using Game.Modules.Core.Components;
 using Game.Modules.Death.Components;
 using Game.Modules.Movement.Components;
+using Game.Modules.Sight;
 using Game.Spawning;
 using Game.World;
 
@@ -43,6 +44,12 @@ public sealed class TargetResolutionTests
             return entityId;
         }
 
+        /// <summary>A resolution over this session where the caster sees only seenEntityIds and anyone else everything, as the player's sight is asked.</summary>
+        public TargetResolution ResolutionSeeing(params int[] seenEntityIds) =>
+            new(Build.World, Build.World, Components.GetDirectPool<TransformComponent>(), Build.Context.EntityKeys, Components.GetPackedPool<DeadComponent>(),
+                Components.GetMultiPool<NonBlockingComponent>(), Components.GetPackedPool<Game.Modules.AbilityScores.Components.AbilityScoresComponent>(), Build.Context.SimulationScope,
+                new CasterSeeing(CasterId, seenEntityIds));
+
         public void MoveTo(int entityId, Vector3Int position)
         {
             var transforms = Components.GetDirectPool<TransformComponent>();
@@ -74,13 +81,13 @@ public sealed class TargetResolutionTests
         var tinyId = session.Spawn(TinyGoblin.Id, TargetPosition);
         var blockingId = session.Spawn(Goblin.Id, TargetPosition);
 
-        Assert.AreEqual(blockingId, session.Resolution.PickMarked(TargetPosition, Now));
+        Assert.AreEqual(blockingId, session.Resolution.PickMarked(session.CasterId, TargetPosition, Now));
 
         session.Build.EcsContext.EntityManager.DestroyEntity(blockingId);
-        Assert.AreEqual(tinyId, session.Resolution.PickMarked(TargetPosition, Now));
+        Assert.AreEqual(tinyId, session.Resolution.PickMarked(session.CasterId, TargetPosition, Now));
 
         session.Build.EcsContext.EntityManager.DestroyEntity(tinyId);
-        Assert.AreEqual(phasingId, session.Resolution.PickMarked(TargetPosition, Now));
+        Assert.AreEqual(phasingId, session.Resolution.PickMarked(session.CasterId, TargetPosition, Now));
     }
 
     [TestMethod]
@@ -89,10 +96,10 @@ public sealed class TargetResolutionTests
         var session = BuildSession();
         int[] tinyIds = [session.Spawn(TinyGoblin.Id, TargetPosition), session.Spawn(TinyGoblin.Id, TargetPosition), session.Spawn(TinyGoblin.Id, TargetPosition)];
 
-        var first = session.Resolution.PickMarked(TargetPosition, Now);
+        var first = session.Resolution.PickMarked(session.CasterId, TargetPosition, Now);
 
         CollectionAssert.Contains(tinyIds, first);
-        Assert.AreEqual(first, session.Resolution.PickMarked(TargetPosition, Now));
+        Assert.AreEqual(first, session.Resolution.PickMarked(session.CasterId, TargetPosition, Now));
     }
 
     [TestMethod]
@@ -102,30 +109,66 @@ public sealed class TargetResolutionTests
         var corpseId = session.Spawn(Goblin.Id, TargetPosition);
         session.Components.Merge(corpseId, new DeadComponent(ActionSource.Admin, 0));
 
-        Assert.IsNull(session.Resolution.PickMarked(TargetPosition, Now));
+        Assert.IsNull(session.Resolution.PickMarked(session.CasterId, TargetPosition, Now));
     }
 
     [TestMethod]
     public void MarkingPriorityAt_NamesTheKindPickMarkedWouldMark()
     {
         var session = BuildSession();
-        Assert.IsNull(session.Resolution.MarkingPriorityAt(TargetPosition));
+        Assert.IsNull(session.Resolution.MarkingPriorityAt(session.CasterId, TargetPosition));
 
         var phasingId = session.Spawn(PhasingFairy.Id, TargetPosition);
-        Assert.AreEqual(MarkingPriority.Phasing, session.Resolution.MarkingPriorityAt(TargetPosition));
+        Assert.AreEqual(MarkingPriority.Phasing, session.Resolution.MarkingPriorityAt(session.CasterId, TargetPosition));
 
         var tinyId = session.Spawn(TinyGoblin.Id, TargetPosition);
-        Assert.AreEqual(MarkingPriority.Tiny, session.Resolution.MarkingPriorityAt(TargetPosition));
+        Assert.AreEqual(MarkingPriority.Tiny, session.Resolution.MarkingPriorityAt(session.CasterId, TargetPosition));
 
         var blockingId = session.Spawn(Goblin.Id, TargetPosition);
-        Assert.AreEqual(MarkingPriority.Blocking, session.Resolution.MarkingPriorityAt(TargetPosition));
+        Assert.AreEqual(MarkingPriority.Blocking, session.Resolution.MarkingPriorityAt(session.CasterId, TargetPosition));
 
         session.Components.Merge(blockingId, new DeadComponent(ActionSource.Admin, 0));
         session.Components.Merge(tinyId, new DeadComponent(ActionSource.Admin, 0));
-        Assert.AreEqual(MarkingPriority.Phasing, session.Resolution.MarkingPriorityAt(TargetPosition), "The dead are never marked.");
+        Assert.AreEqual(MarkingPriority.Phasing, session.Resolution.MarkingPriorityAt(session.CasterId, TargetPosition), "The dead are never marked.");
 
         session.Components.Merge(phasingId, new DeadComponent(ActionSource.Admin, 0));
-        Assert.IsNull(session.Resolution.MarkingPriorityAt(TargetPosition));
+        Assert.IsNull(session.Resolution.MarkingPriorityAt(session.CasterId, TargetPosition));
+    }
+
+    /// <summary>The caster sees only seenEntityIds and anyone else everything, as PlayerSight answers for the player.</summary>
+    private sealed class CasterSeeing(int casterEntityId, int[] seenEntityIds) : IEntitySight
+    {
+        public bool Sees(int viewerEntityId, int entityId) => viewerEntityId != casterEntityId || seenEntityIds.Contains(entityId);
+    }
+
+    [TestMethod]
+    public void PickMarked_MarksOnlyWhatTheViewerSees_ThenTheNextKindItDoes()
+    {
+        var session = BuildSession();
+        var tinyId = session.Spawn(TinyGoblin.Id, TargetPosition);
+        var blockingId = session.Spawn(Goblin.Id, TargetPosition);
+
+        Assert.AreEqual(blockingId, session.ResolutionSeeing(blockingId, tinyId).PickMarked(session.CasterId, TargetPosition, Now));
+        Assert.AreEqual(tinyId, session.ResolutionSeeing(tinyId).PickMarked(session.CasterId, TargetPosition, Now));
+        Assert.AreEqual(MarkingPriority.Tiny, session.ResolutionSeeing(tinyId).MarkingPriorityAt(session.CasterId, TargetPosition));
+        Assert.IsNull(session.ResolutionSeeing().PickMarked(session.CasterId, TargetPosition, Now));
+        Assert.IsNull(session.ResolutionSeeing().MarkingPriorityAt(session.CasterId, TargetPosition));
+        Assert.AreEqual(blockingId, session.ResolutionSeeing().PickMarked(tinyId, TargetPosition, Now), "Another viewer's aim isn't limited by the caster's sight: an NPC's aim.");
+    }
+
+    [TestMethod]
+    public void TargetModeAtAnUnseenEntity_MarksNothing_AndLandsOnTheTile()
+    {
+        var session = BuildSession();
+        var hiddenId = session.Spawn(Goblin.Id, TargetPosition);
+
+        var selection = session.ResolutionSeeing().Select(session.CasterId, SingleTargetRangeEight, TargetingMode.Target, TargetPosition, Now);
+        var (tiles, resolved) = session.Resolve(SingleTargetRangeEight, selection);
+
+        Assert.IsFalse(selection.HasMarkedEntity);
+        CollectionAssert.AreEqual(new[] { TargetPosition }, tiles);
+        Assert.IsNull(resolved.MarkedEntityId);
+        Assert.IsTrue(session.ResolutionSeeing(hiddenId).Select(session.CasterId, SingleTargetRangeEight, TargetingMode.Target, TargetPosition, Now).HasMarkedEntity);
     }
 
     [TestMethod]

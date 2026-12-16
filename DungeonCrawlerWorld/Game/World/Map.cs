@@ -66,6 +66,9 @@ public sealed class Map
 
     private readonly int _depth;
 
+    /// <summary>The registry the sight-blocking bits were built from, so SetStructure can keep them current.</summary>
+    private TerrainRegistry? _sightBlockingTerrain;
+
     private readonly Dictionary<(int CellX, int CellY), MapNeighborhood> _loadedNeighborhoods = [];
 
     /// <summary>A square of neighborhood slots mirroring _loadedNeighborhoods around one origin, so the neighborhoods queries hit most are an array read rather than a dictionary lookup.</summary>
@@ -198,11 +201,14 @@ public sealed class Map
 
             layoutCellStores.TerrainTypeIds.CopyTo(loadedCellStores.TerrainTypeIds, 0);
             layoutCellStores.StructureTypeIds.CopyTo(loadedCellStores.StructureTypeIds, 0);
+            loadedCellStores.SightBlockingBits = layoutCellStores.SightBlockingBits;
+            _sightBlockingTerrain ??= layout.SightBlockingTerrain;
             loadedCellStores.LayoutSeed = layoutCellStores.LayoutSeed;
             StructureVersion++;
             return;
         }
 
+        _sightBlockingTerrain ??= layout.SightBlockingTerrain;
         _loadedNeighborhoods.Add(neighborhoodCoordinate, layoutCellStores);
         SetLookupSlot(layout.CellX, layout.CellY, layoutCellStores);
         RecomputeBounds();
@@ -583,6 +589,55 @@ public sealed class Map
         return new TerrainCell(neighborhood.StructureTypeIds[index]);
     }
 
+    /// <summary>Whether (x, y) on layer z blocks sight: off the map (Contains), or a structure terrain says blocks movement.</summary>
+    /// <remarks>
+    /// For the sight rule, which asks this of every tile along every line it tries. Each neighborhood keeps a bit per
+    /// cell, built by the worker that planned it (NeighborhoodLayout.BuildSightBlockingBits), or else from its structures the
+    /// first time it is asked, and kept up as SetStructure writes: a sixteenth of the structure ids' size, so a line's
+    /// tiles mostly hit cache. A neighborhood loaded again takes its layout's bits. terrain must be the same registry on every call: definitions are fixed for the
+    /// session, so a type's blocking never changes under the bits.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool BlocksSight(int x, int y, int z, TerrainRegistry terrain)
+    {
+        if ((uint)z >= (uint)_depth ||
+            NeighborhoodAt(x, y) is not { } neighborhood ||
+            (x & CellMask) >= neighborhood.Width ||
+            (y & CellMask) >= neighborhood.Height)
+        {
+            return true;
+        }
+
+        var bits = neighborhood.SightBlockingBits ?? BuildSightBlockingBits(neighborhood, terrain);
+        var index = CellIndex(neighborhood, new Vector3Int(x, y, z));
+        return (bits[index >> 6] & (1UL << index)) != 0;
+    }
+
+    private ulong[] BuildSightBlockingBits(MapNeighborhood neighborhood, TerrainRegistry terrain)
+    {
+        _sightBlockingTerrain = terrain;
+        var bits = SightBlockingBitsOf(neighborhood, terrain);
+        neighborhood.SightBlockingBits = bits;
+        return bits;
+    }
+
+    /// <summary>A bit per cell of neighborhood, set where its structure blocks movement and so sight; reads only the neighborhood's own stores, so any thread may build them for stores not yet on the map.</summary>
+    internal static ulong[] SightBlockingBitsOf(MapNeighborhood neighborhood, TerrainRegistry terrain)
+    {
+        var structureTypeIds = neighborhood.StructureTypeIds;
+        var bits = new ulong[(structureTypeIds.Length + 63) >> 6];
+        for (var index = 0; index < structureTypeIds.Length; index++)
+        {
+            var typeId = structureTypeIds[index];
+            if (typeId != 0 && terrain.BlocksMovement(typeId))
+            {
+                bits[index >> 6] |= 1UL << index;
+            }
+        }
+
+        return bits;
+    }
+
     /// <summary>The structure's type id at position, for the blocking check.</summary>
     public ushort GetStructureTypeId(Vector3Int position)
     {
@@ -601,6 +656,18 @@ public sealed class Map
         var neighborhood = LoadedNeighborhoodAt(position.X, position.Y);
         var index = CellIndex(neighborhood, position);
         neighborhood.StructureTypeIds[index] = cell.TypeId;
+        if (neighborhood.SightBlockingBits is { } bits && _sightBlockingTerrain is { } terrain)
+        {
+            if (cell.TypeId != 0 && terrain.BlocksMovement(cell.TypeId))
+            {
+                bits[index >> 6] |= 1UL << index;
+            }
+            else
+            {
+                bits[index >> 6] &= ~(1UL << index);
+            }
+        }
+
         StructureVersion++;
     }
 

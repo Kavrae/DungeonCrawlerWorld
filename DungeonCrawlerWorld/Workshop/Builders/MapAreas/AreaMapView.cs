@@ -53,6 +53,7 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
     private IMapPreviewScene? _scene;
     private TileMapCamera? _camera;
     private MapRenderer? _renderer;
+    private AreaLightingSight? _lightingSight;
 
     /// <summary>The sprite manifest version the renderer was made under: a renderer keeps what the manifest resolved, so one made under another is made again (SpriteSheetService.ReplaceSprites).</summary>
     private int _rendererSpritesVersion;
@@ -63,6 +64,9 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
 
     /// <summary>Whether a shown area's grid is drawn; a neighborhood draws none.</summary>
     public bool ShowsGrid { get; set; } = true;
+
+    /// <summary>Whether the scene is drawn in its own light (AreaLightingSight), every tile in view; otherwise everything is seen and fully lit.</summary>
+    public bool ShowsLighting { get; set; }
 
     /// <summary>The map tile under the pointer, or null when it is off the scene's area (or off the map, for a neighborhood).</summary>
     public Point? HoveredPosition => _hoveredPosition;
@@ -91,7 +95,8 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
         var views = scene.Session.Views;
         _camera = GameMapView.CameraOver(views.MapView);
         _camera.Initialize(ContentSize);
-        _renderer = new MapRenderer(views.MapView, views.AuraView, _camera, Render, FontService, spriteSheetService);
+        _renderer = new MapRenderer(views.MapView, views.AuraView, FullMapSight.Instance, _camera, Render, FontService, spriteSheetService);
+        _lightingSight = LightingSightOf(scene, _camera);
         _rendererSpritesVersion = spriteSheetService.SpritesVersion;
 
         if (scene.Area is { } instance)
@@ -118,6 +123,17 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
         SetHoveredPosition(null);
     }
 
+    private static AreaLightingSight LightingSightOf(IMapPreviewScene scene, TileMapCamera camera)
+    {
+        if (scene.Area is { } instance)
+        {
+            return new AreaLightingSight(scene.Session.Internals.LightPreview, camera, instance.OriginX, instance.OriginY, instance.Definition.Width, instance.Definition.Height);
+        }
+
+        var bounds = scene.Session.World.Map.Bounds;
+        return new AreaLightingSight(scene.Session.Internals.LightPreview, camera, bounds.MinX, bounds.MinY, bounds.MaxX - bounds.MinX, bounds.MaxY - bounds.MinY);
+    }
+
     /// <summary>Shows nothing -- a pooled view never keeps the scene or loading text of its last use.</summary>
     public void Clear()
     {
@@ -125,6 +141,7 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
         _camera = null;
         _renderer?.Dispose();
         _renderer = null;
+        _lightingSight = null;
         LoadingText = null;
         MessageText = null;
         SetHoveredPosition(null);
@@ -170,11 +187,20 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
         {
             renderer.Dispose();
             var views = scene.Session.Views;
-            _renderer = new MapRenderer(views.MapView, views.AuraView, camera, Render, FontService, spriteSheetService);
+            _renderer = new MapRenderer(views.MapView, views.AuraView, FullMapSight.Instance, camera, Render, FontService, spriteSheetService);
             _rendererSpritesVersion = spriteSheetService.SpritesVersion;
         }
 
-        _renderer?.Update((int)Layer);
+        if (_renderer is { } shownRenderer)
+        {
+            shownRenderer.Sight = ShowsLighting && _lightingSight is { } lightingSight ? lightingSight : FullMapSight.Instance;
+            if (ShowsLighting)
+            {
+                _lightingSight?.Refresh((int)Layer);
+            }
+
+            shownRenderer.Update((int)Layer);
+        }
     }
 
     public override void DrawContent(GameTime gameTime)

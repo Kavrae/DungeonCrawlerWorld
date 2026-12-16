@@ -46,8 +46,9 @@ public sealed class AuraSystemTests
     /// Map's own split, so a test can prove GetOccupantEntityIdsAt -- and only that -- sees a
     /// non-Blocking occupant.
     /// </summary>
-    private sealed class FakeMapQuery : IMapQuery
+    private sealed class FakeMapQuery : IMapQuery, Engine.Tiles.ISightBlockers
     {
+        private readonly HashSet<(int X, int Y, int Z)> _walls = [];
         private readonly Dictionary<(int X, int Y, int Z), int> _occupantByPosition = [];
         private readonly Dictionary<(int X, int Y, int Z), List<int>> _nonBlockingOccupantsByPosition = [];
         private readonly Dictionary<(int X, int Y, int Z), TerrainCell> _terrainByPosition = [];
@@ -58,6 +59,22 @@ public sealed class AuraSystemTests
         public Vector3Int? OffMapPosition { get; init; }
 
         public bool IsOnMap(Vector3Int position) => position != OffMapPosition;
+
+        public int Version { get; private set; }
+
+        public bool BlocksSight(int x, int y, int z) => _walls.Contains((x, y, z));
+
+        public void SetWall(Vector3Int position)
+        {
+            _walls.Add((position.X, position.Y, position.Z));
+            Version++;
+        }
+
+        public void ClearWall(Vector3Int position)
+        {
+            _walls.Remove((position.X, position.Y, position.Z));
+            Version++;
+        }
         public bool IsBlocking(int entityId) => true;
 
         public void SetOccupant(Vector3Int position, int entityId)
@@ -152,10 +169,11 @@ public sealed class AuraSystemTests
 
         mapQuery ??= new FakeMapQuery();
         var movedEntities = new FrameEventBuffer<EntityMovedEvent>();
+        var scope = simulationScope ?? new SimulationScope(static _ => true);
         var eventBus = new EventBus();
         var auras = TestAuras.Catalog();
         _auras = auras;
-        _auraField = new AuraField(mapQuery, terrain ?? new TerrainRegistry(), auras, eventBus);
+        _auraField = new AuraField(mapQuery, mapQuery, terrain ?? new TerrainRegistry(), auras, eventBus);
 
         var system = new AuraSystem(
             componentManager.GetMultiPool<AuraExposureComponent>(),
@@ -175,10 +193,11 @@ public sealed class AuraSystemTests
                 statModifiers: componentManager.GetMultiPool<StatModifierComponent>(),
                 deadEntities: componentManager.GetPackedPool<DeadComponent>(),
                 floatingTextFeed: floatingTextFeed),
-            simulationScope: simulationScope ?? new SimulationScope(static _ => true),
-            pulses: new AuraPulseSources(componentManager, new EntityKeys(), new Game.Blueprints.BlueprintRegistry(), TestWorlds.Create(new Map(new Vector3Int(64, 64, 3))), auras),
+            simulationScope: scope,
+            pulses: new AuraPulseSources(componentManager, new EntityKeys(), new Game.Blueprints.BlueprintRegistry(), TestWorlds.Create(new Map(new Vector3Int(64, 64, 3))), mapQuery, auras, scope),
             occupiedCells: TestWorlds.Create(new Map(new Vector3Int(64, 64, 3))),
-            processingTierEvents: new Game.Modules.ProcessingTier.ProcessingTierEvents());
+            processingTierEvents: new Game.Modules.ProcessingTier.ProcessingTierEvents(),
+            walls: mapQuery);
 
         return (system, componentManager, mapQuery, movedEntities, eventBus);
     }

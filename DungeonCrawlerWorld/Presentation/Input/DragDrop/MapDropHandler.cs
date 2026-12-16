@@ -12,7 +12,7 @@ namespace Presentation.Input.DragDrop;
 /// What the player drags out of their own inventory or currency row (the whole stack, every stack of a Merged Stack, or all of
 /// one currency) is put down by IPlayerItemDrops.TryDropAt, the rule a menu Drop follows too: into a corpse or a container on
 /// any of its footprint tiles, or onto the ground on the player's own tile or one beside it. Anything else -- dragged from a
-/// corpse's or a container's window -- goes into a container on the tile (IMapViewQuery.FindDropReceiver) through the same transfer a drop
+/// corpse's or a container's window -- goes into a container on the tile (IMapViewQuery.FindDropReceiverAt, Game's decision) through the same transfer a drop
 /// on its window makes (InventoryTransferDropHandler), and onto the ground never. While held over a container, it is lit green
 /// when it would take the drop and red when it wouldn't (MapViewState.ContainerDropHighlight): no room, out of reach, its loot
 /// reserved for someone else, or what is held came from a shop or a trade column. A standing shop always refuses: its items
@@ -108,7 +108,7 @@ public sealed class MapDropHandler(IMapViewQuery mapView, ShopView shopView, Map
             return false;
         }
 
-        var receiver = mapView.FindDropReceiver(hit.OccupantEntityIds, out containerEntityId);
+        var receiver = mapView.FindDropReceiverAt(hit.Tile, out containerEntityId);
         if (receiver == DropReceiverKind.Ground)
         {
             return false;

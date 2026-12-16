@@ -28,7 +28,7 @@ public sealed class GameSession
         SimulationClock = context.SimulationClock;
         Views = new GameViews(buildPass.World, context, buildPass.LocalTierRoster);
         Commands = new GameCommands(buildPass.World, context);
-        Internals = new GameSessionInternals(buildPass.Factory, spawnRecordRebuilder, teleporter, context.ProcessingTierResolver, buildPass.LocalTierRoster, context.MovedEntities, context.AuraField, context.UniqueEntities, context.ContentCatalogLoader);
+        Internals = new GameSessionInternals(buildPass.Factory, spawnRecordRebuilder, teleporter, context.ProcessingTierResolver, buildPass.LocalTierRoster, context.MovedEntities, context.AuraField, context.UniqueEntities, context.ContentCatalogLoader, context.PlayerSight, new Modules.Sight.LightPreview(context.Light, buildPass.World));
         ModuleFailures = moduleFailures;
         Settings = buildPass.Declarations.Settings;
         SettingsFailures = buildPass.Declarations.SettingsFailures;

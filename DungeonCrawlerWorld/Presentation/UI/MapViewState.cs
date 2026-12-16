@@ -5,6 +5,7 @@ using Game.Modules.Actions;
 using Game.Modules.Core.Components;
 using Game.Modules.ItemPiles;
 using Microsoft.Xna.Framework;
+using Presentation.MapRendering;
 
 namespace Presentation.UI;
 
@@ -123,6 +124,10 @@ public sealed class MapViewState
     /// touching one.
     /// </summary>
     public ReservedEntityIds? ReservedEntityIds;
+
+    /// <summary>What the player can see: every map reader that names an entity or what a tile holds asks it, and Target mode marks only what it sees (PLAN-field-of-view-and-darkness.md, Decision 10).</summary>
+    /// <remarks>The game sets the player's (PlayerMapSight, which sees everything while Admin Mode is on); left as it is, everything is seen.</remarks>
+    public IMapSight Sight { get; init; } = FullMapSight.Instance;
 }
 
 /// <summary>

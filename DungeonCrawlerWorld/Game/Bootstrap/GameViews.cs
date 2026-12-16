@@ -14,7 +14,7 @@ public sealed class GameViews
     {
         var componentManager = context.ComponentManager;
 
-        MapView = new MapViewQuery(world, componentManager, context.Terrain, context.Definitions, context.SimulationClock);
+        MapView = new MapViewQuery(world, componentManager, context.Terrain, context.Definitions, context.SimulationClock, context.PlayerSight);
         EntityBodyParts = EntityBodyParts.For(componentManager, context.Definitions);
         EntityActions = EntityActions.For(componentManager, context.Actions, context.Definitions);
         EntityNaming = EntityNaming.For(componentManager, context.Definitions);
@@ -29,6 +29,7 @@ public sealed class GameViews
         TargetingView = new TargetingView(context.TargetResolution);
         TransformView = new TransformView(componentManager);
         AuraView = new AuraView(context.AuraField, context.AuraPulses, context.Auras);
+        SightView = new SightView(context.PlayerSight, context.Light);
         ActionSourceNaming = new ActionSourceNaming(context.Terrain, context.Auras, context.EntityKeys);
         NpcDecisions = new NpcDecisionView(componentManager, context.NpcDecisions, context.PlayerQuery, context.SimulationClock);
         ComponentInspection = new ComponentInspectionView(componentManager, context.Definitions, Game.ComponentProperties.GameComponentPropertyMeanings.For(context));
@@ -73,6 +74,9 @@ public sealed class GameViews
 
     /// <summary>Where auras reach on the map and how strongly.</summary>
     public AuraView AuraView { get; }
+
+    /// <summary>What the player can see now and has seen this session.</summary>
+    public SightView SightView { get; }
 
     /// <summary>The name shown for what caused an effect: an entity, a terrain, an aura.</summary>
     public ActionSourceNaming ActionSourceNaming { get; }

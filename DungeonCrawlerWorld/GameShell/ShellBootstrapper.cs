@@ -53,7 +53,7 @@ public static class ShellBootstrapper
         var cursorTextContent = new CursorTextContent(pointerState, uiEngine.FontService);
         var shellServices = new ShellServices(
             new UiLayerStack(),
-            new MapViewState { ReservedEntityIds = worldSession.ReservedEntityIds },
+            new MapViewState { ReservedEntityIds = worldSession.ReservedEntityIds, Sight = new PlayerMapSight(views.SightView) },
             GameMapView.CameraOver(views.MapView),
             new ContextMenuController(new DropdownController(uiEngine.ElementPoolService, uiEngine.RenderService)),
             new TooltipController(),
@@ -304,7 +304,7 @@ public static class ShellBootstrapper
                 CanUserMinimize = true,
             },
         });
-        inspectionWindow.SetContent(new InspectionWindowContent(world, mapView, mapViewState, ecsContext.ComponentManager, ecsContext.EntityManager, uiEngine.ElementPoolService, catalogs.Definitions, gameSession.Internals.SpawnRecordRebuilder, gameSession.Internals.Skeletons, gameSession.Views.AuraView, gameSession.Views.ActionSourceNaming, gameSession.Views.NpcDecisions, gameSession.Views.ComponentInspection, componentPropertyEdits));
+        inspectionWindow.SetContent(new InspectionWindowContent(world, mapView, mapViewState, ecsContext.ComponentManager, ecsContext.EntityManager, uiEngine.ElementPoolService, catalogs.Definitions, gameSession.Internals.SpawnRecordRebuilder, gameSession.Internals.Skeletons, gameSession.Views.AuraView, gameSession.Views.SightView, gameSession.Views.ActionSourceNaming, gameSession.Views.NpcDecisions, gameSession.Views.ComponentInspection, componentPropertyEdits));
         inspectionWindow.Initialize();
         layers.Add(UiLayer.StaticHud, inspectionWindow);
 

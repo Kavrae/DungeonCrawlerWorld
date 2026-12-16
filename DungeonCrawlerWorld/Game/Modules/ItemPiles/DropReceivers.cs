@@ -4,6 +4,7 @@ using Game.Modules.Containers.Components;
 using Game.Modules.Death.Components;
 using Game.Modules.ItemPiles.Components;
 using Game.Modules.Shops;
+using Game.Modules.Sight;
 
 namespace Game.Modules.ItemPiles;
 
@@ -20,16 +21,20 @@ public enum DropReceiverKind : byte
     Shop,
 }
 
-/// <summary>The one rule for which of a tile's occupants a drop goes into: a standing shop anywhere refuses, else a corpse, else a container, else an item pile.</summary>
-/// <remarks>Shared by ItemDrops, which drops into it, and MapViewQuery.FindDropReceiver, which Presentation lights and labels, so what is shown is what is dropped into.</remarks>
-public sealed class DropReceivers(ComponentManager componentManager)
+/// <summary>The one rule for which of a tile's occupants a drop goes into: among those the dropper can see, a standing shop anywhere refuses, else a corpse, else a container, else an item pile.</summary>
+/// <remarks>
+/// Shared by ItemDrops, which drops into it, and MapViewQuery.FindDropReceiverAt, which Presentation lights and labels, so what
+/// is shown is what is dropped into. Only an occupant the dropper can see (IEntitySight: the player's sight) takes a drop: one the
+/// player can't see is neither shown nor dropped into (PLAN-field-of-view-and-darkness.md, Decision 10).
+/// </remarks>
+public sealed class DropReceivers(ComponentManager componentManager, IEntitySight sight)
 {
     private readonly PackedComponentPool<ItemPileComponent> _piles = componentManager.GetPackedPool<ItemPileComponent>();
     private readonly PackedComponentPool<ContainerComponent> _containers = componentManager.GetPackedPool<ContainerComponent>();
     private readonly TradingShops _tradingShops = new(componentManager);
     private readonly PackedComponentPool<DeadComponent> _deadEntities = componentManager.GetPackedPool<DeadComponent>();
 
-    /// <summary>What among occupants, other than dropperEntityId, a drop goes into; receiverEntityId is the shop or container, -1 for the ground.</summary>
+    /// <summary>What among occupants, other than dropperEntityId and any it can't see, a drop goes into; receiverEntityId is the shop or container, -1 for the ground.</summary>
     public DropReceiverKind Find(int dropperEntityId, ReadOnlySpan<int> occupants, out int receiverEntityId)
     {
         var corpseEntityId = -1;
@@ -37,7 +42,7 @@ public sealed class DropReceivers(ComponentManager componentManager)
         var pileEntityId = -1;
         foreach (var occupantEntityId in occupants)
         {
-            if (occupantEntityId == dropperEntityId)
+            if (occupantEntityId == dropperEntityId || !sight.Sees(dropperEntityId, occupantEntityId))
             {
                 continue;
             }
