@@ -67,15 +67,32 @@ public sealed class TargetingModeSwitchTests
     }
 
     [TestMethod]
-    public void HeldLeftAlt_SwitchesOnce()
+    public void HeldLeftAlt_SwitchesOnce_AsItIsLetGo()
     {
         var harness = BuildHarness();
 
         harness.Input.Update(LeftAltDown, MouseAway);
         harness.Input.Update(LeftAltDown, MouseAway);
-        harness.Input.Update(LeftAltDown, MouseAway);
+
+        Assert.AreEqual(TargetingMode.Ground, harness.MapViewState.TargetingMode, "Alt held may yet be a click's Force Move.");
+
+        harness.Input.Update(NoKeys, MouseAway);
 
         Assert.AreEqual(TargetingMode.Target, harness.MapViewState.TargetingMode);
+    }
+
+    [TestMethod]
+    public void LeftAltHeldThroughAPress_IsTheModifier_AndSwitchesNothing()
+    {
+        var harness = BuildHarness();
+        var mousePressed = new MouseState(1999, 1999, 0, ButtonState.Pressed, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
+
+        harness.Input.Update(LeftAltDown, MouseAway);
+        harness.Input.Update(LeftAltDown, mousePressed);
+        harness.Input.Update(LeftAltDown, MouseAway);
+        harness.Input.Update(NoKeys, MouseAway);
+
+        Assert.AreEqual(TargetingMode.Ground, harness.MapViewState.TargetingMode);
     }
 
     [TestMethod]

@@ -83,11 +83,12 @@ public static class ShellBootstrapper
             gameSession.SimulationClock,
             itemDropPlacement,
             menuCommands);
-        var playerMovementController = new PlayerMovementController(commands.PlayerCommands, shellServices.Camera);
+        var playerMovementController = new PlayerMovementController(commands.PlayerCommands, views.PlayerWalk, shellServices.Camera);
         var playerItemDrops = new PlayerItemDrops(itemDropPlacement, actionTargetingController);
         var dropCursorText = new DropCursorText(shellServices.CursorTextContent, actionTargetingController);
         _ = new ArmedDropHover(views.MapView, mapViewState, playerItemDrops, dropCursorText, actionTargetingController);
-        _ = new PausedActivationCursorText(shellServices.CursorTextContent, actionTargetingController);
+        _ = new ActivationRefusalCursorText(shellServices.CursorTextContent, actionTargetingController);
+        _ = new WalkRefusalCursorText(shellServices.CursorTextContent, playerMovementController);
         var actionWindows = new ElementGroup();
         ActionsWindowController? actionsController = null;
         var detailsContents = new DetailsContentFactory(uiEngine.ElementServices, EffectTextNames.Of(catalogs, views.ActionSourceNaming), views.ActionStateView, views.ActivationPreviews, world);
@@ -144,7 +145,7 @@ public static class ShellBootstrapper
             new AdminModeInputHandler(),
             new HotbarKeyInputHandler(actionTargetingController),
             new KeyPressInputHandler(Keys.F3, diagnosticsController.ToggleDiagnosticsWindow),
-            new KeyPressInputHandler(Keys.LeftAlt, targetingModeSwitch.Switch),
+            new TargetingModeKeyInputHandler(targetingModeSwitch),
             new ComparisonInputHandler(itemWindows.ItemComparison),
             new ComparisonInputHandler(actionDetails.Comparison),
             new HotbarInputHandler(hotbarController),

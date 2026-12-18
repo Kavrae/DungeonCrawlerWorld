@@ -60,6 +60,7 @@ public sealed class MapLightTexelsTests
 
         Assert.AreEqual(255, texel.R);
         Assert.IsLessThan(255, (int)texel.B);
-        Assert.IsGreaterThan(128, (int)texel.B, "The tint leans only LightTintStrength of the way.");
+        Assert.IsGreaterThan(0, (int)texel.B, "The tint leans only part of the way.");
+        Assert.AreEqual(255f * (1f - MapLightTexels.LightTintStrength), texel.B, 1f, "The tint leans LightTintStrength of the way.");
     }
 }

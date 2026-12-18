@@ -2,6 +2,7 @@ using Engine.Tags;
 using Game.Effects;
 using Game.Modules.Auras;
 using Game.Modules.Health.Components;
+using Game.World;
 using Microsoft.Xna.Framework;
 
 namespace Game.Terrain;
@@ -51,6 +52,9 @@ public sealed record TerrainDefinition(
     /// <summary>No mover can enter a cell holding this, except a Phasing one.</summary>
     public bool BlocksMovement { get; init; }
 
+    /// <summary>What entering a tile of this floor multiplies a path's step by (PathCosts): above 1 a path goes around, below 1 out of its way to cross.</summary>
+    public float PathCost { get; init; } = PathCosts.Neutral;
+
     /// <summary>What the terrain does: its contacts and the auras its cells radiate, each by its entries' placement (see remarks).</summary>
     public IReadOnlyList<Effect> Effects
     {
@@ -81,7 +85,7 @@ public sealed record TerrainDefinition(
     public bool Equals(TerrainDefinition? other) =>
         other is not null
         && Id == other.Id && Name == other.Name && Description == other.Description && Glyph == other.Glyph && GlyphColor == other.GlyphColor
-        && SpriteId == other.SpriteId && LinkGroup == other.LinkGroup && BlocksMovement == other.BlocksMovement
+        && SpriteId == other.SpriteId && LinkGroup == other.LinkGroup && BlocksMovement == other.BlocksMovement && PathCost == other.PathCost
         && _effects.SequenceEqual(other._effects) && ContactTags.Equals(other.ContactTags)
         && ContactRepeatEveryFrames == other.ContactRepeatEveryFrames && GroundContactBodyPart == other.GroundContactBodyPart;
 

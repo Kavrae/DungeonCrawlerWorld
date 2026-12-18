@@ -1618,6 +1618,33 @@ public class Element(ElementServices services)
     /// <summary>What a content click on this element itself does; returns whether it did anything. Nothing by default -- a click on a child goes to the child first, never down from here.</summary>
     protected virtual bool OnContentClickAction(Point mousePosition) => false;
 
+    /// <summary>A left press at mousePosition on this element's content, with the keys held then; returns whether this element took it, and with it the held frames and the release that follow.</summary>
+    /// <remarks>
+    /// UiInputController offers a press here, from the element under the cursor up through its ancestors, as the button goes
+    /// down -- never a press on a header, a scrollbar, a moved or resized window, or a content drag source, and never to a
+    /// disabled element. The click still comes on release, as for any press.
+    /// </remarks>
+    public bool HandlePress(Point mousePosition, KeyModifiers modifiers) =>
+        Enabled &&
+        !(_headerState.ShowHeader && _headerState.Rectangle.Contains(mousePosition)) &&
+        _contentState.BackgroundRectangle.Contains(mousePosition) &&
+        OnContentPressAction(mousePosition, modifiers);
+
+    /// <summary>Every frame the left button stays down after this element took its press (HandlePress), wherever the cursor is.</summary>
+    public void HandlePressHeld(Point mousePosition) => OnContentPressHeldAction(mousePosition);
+
+    /// <summary>The release of a press this element took (HandlePress), wherever the cursor is; before the click it may make.</summary>
+    public void HandlePressReleased(Point mousePosition) => OnContentPressReleasedAction(mousePosition);
+
+    /// <summary>What a left press on this element's content does as the button goes down; returns whether this element takes it. Nothing by default.</summary>
+    protected virtual bool OnContentPressAction(Point mousePosition, KeyModifiers modifiers) => false;
+
+    /// <summary>What each frame of a press this element took does while the button stays down. Nothing by default.</summary>
+    protected virtual void OnContentPressHeldAction(Point mousePosition) { }
+
+    /// <summary>What the release of a press this element took does. Nothing by default.</summary>
+    protected virtual void OnContentPressReleasedAction(Point mousePosition) { }
+
     /// <summary>A double-click at mousePosition on this element's header or content; returns whether this element took it.</summary>
     /// <remarks>
     /// UiInputController offers the second click of a pair here, from the element under the cursor up to the one that

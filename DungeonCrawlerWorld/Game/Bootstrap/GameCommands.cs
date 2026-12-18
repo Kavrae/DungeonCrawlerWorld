@@ -15,7 +15,8 @@ namespace Game.Bootstrap;
 
 /// <summary>Every per-session service that changes game state from outside a system, each holding what it needs so a caller passes only ids and values.</summary>
 /// <remarks>Built from the built-in pools, which a game always has. The static rules each one delegates to stay the implementation, since systems call them with pools of their own.</remarks>
-public sealed class GameCommands(World.World world, GameModuleContext context)
+/// <param name="playerWalk">The player's walk, which PlayerCommands alone steers and GameViews.PlayerWalk shows.</param>
+public sealed class GameCommands(World.World world, GameModuleContext context, PlayerWalk playerWalk)
 {
     public InventoryCommands InventoryCommands { get; } = new(context.ComponentManager, context.Items, world);
 
@@ -45,5 +46,6 @@ public sealed class GameCommands(World.World world, GameModuleContext context)
         context.Items,
         context.SimulationClock,
         EntityActions.For(context.ComponentManager, context.Actions, context.Definitions),
-        context.EventBus);
+        context.EventBus,
+        playerWalk);
 }

@@ -42,6 +42,8 @@ public sealed class MapRendererDrawRuleTests
     private static readonly Vector2 ViewSize = new(360, 360);
     private static readonly Vector3Int ViewCentre = new(25, 25, Ground);
     private static readonly Color MarkColor = Color.Gold;
+    private static readonly Color LineColor = Color.Crimson;
+    private static readonly Color OutlineColor = Color.OrangeRed;
 
     public enum CameraSetting
     {
@@ -57,6 +59,7 @@ public sealed class MapRendererDrawRuleTests
         TinyOccupants,
         FlyingShadow,
         GroundMarks,
+        GroundLines,
     }
 
     /// <summary>Every tile in view has its floor, on that tile, and every floor is drawn before anything else but the background.</summary>
@@ -238,6 +241,48 @@ public sealed class MapRendererDrawRuleTests
         Assert.IsTrue(recording.Draws.Where(static draw => NameOf(draw) is Floor or Wall).All(draw => draw.Order < firstRing), "Floors and wall faces are under the marks.");
         Assert.IsTrue(recording.Draws.Where(static draw => NameOf(draw) is WallTop or Brute).All(draw => draw.Order > lastRing), "Wall tops and creatures are over the marks.");
         SpriteStandingOn(recording, camera, Brute, 23, 25, 2, 2);
+    }
+
+    /// <summary>A line runs from one footprint's centre to the next on the ground, and an outline's four edges lie on its footprint; both are drawn unlit, after the floors and wall faces and before the walls' tops and whoever stands there.</summary>
+    [TestMethod]
+    [DynamicData(nameof(CameraSettings))]
+    public void GroundLinesAndOutlines_JoinFootprintCentres_AndEdgeTheirFootprint_UnderWhatStands(CameraSetting cameraSetting)
+    {
+        var (recording, camera, _) = Record(Scene.GroundLines, cameraSetting);
+
+        var lines = recording.Draws.Where(static draw => draw.Kind == RecordedDrawKind.TurnedFill && draw.Color == LineColor).ToList();
+        Assert.HasCount(2, lines);
+        Vector2[] centres = [camera.TileToScreen(new Vector2(22.5f, 25.5f)), camera.TileToScreen(new Vector2(24.5f, 25.5f)), camera.TileToScreen(new Vector2(25.5f, 26.5f))];
+        for (var index = 0; index < lines.Count; index++)
+        {
+            Assert.IsLessThanOrEqualTo(0.5f, DistanceToSegment(centres[index], lines[index]), $"Line {index} starts on its footprint's centre.");
+            Assert.IsLessThanOrEqualTo(0.5f, DistanceToSegment(centres[index + 1], lines[index]), $"Line {index} ends on the next footprint's centre.");
+        }
+
+        var edges = recording.Draws.Where(static draw => draw.Kind == RecordedDrawKind.TurnedFill && draw.Color == OutlineColor).ToList();
+        Assert.HasCount(4, edges);
+        var footprint = Footprint(camera, 25, 26, 2, 2);
+        footprint.Inflate(2, 2);
+        Assert.IsTrue(edges.All(edge => footprint.Contains(edge.PositionPoint) && footprint.Contains(new Point((int)edge.TurnedEnd.X, (int)edge.TurnedEnd.Y))), "Every edge lies on the outlined footprint.");
+        for (var index = 0; index < edges.Count; index++)
+        {
+            var next = edges[(index + 1) % edges.Count];
+            Assert.IsLessThanOrEqualTo(MapGroundLines.ThicknessFor(camera.CurrentTileSize), Vector2.Distance(edges[index].TurnedEnd, next.Position), $"Edge {index} meets the next.");
+        }
+
+        var marks = lines.Concat(edges).ToList();
+        Assert.IsTrue(marks.All(static mark => !mark.Style.LitByLight), "Marks are never darkened.");
+        var first = marks.Min(static mark => mark.Order);
+        var last = marks.Max(static mark => mark.Order);
+        Assert.IsTrue(recording.Draws.Where(static draw => NameOf(draw) is Floor or Wall).All(draw => draw.Order < first), "Floors and wall faces are under the marks.");
+        Assert.IsTrue(recording.Draws.Where(static draw => NameOf(draw) is WallTop or Brute).All(draw => draw.Order > last), "Wall tops and creatures are over the marks.");
+    }
+
+    private static float DistanceToSegment(Vector2 point, RecordedDraw segment)
+    {
+        var span = segment.TurnedEnd - segment.Position;
+        var along = Math.Clamp(Vector2.Dot(point - segment.Position, span) / span.LengthSquared(), 0f, 1f);
+        return Vector2.Distance(point, segment.Position + span * along);
     }
 
     /// <summary>What stands in the world -- floors, walls and their tops, creatures, corpses, a glyph, shadows -- is drawn in the light; the cues drawn over it -- health bars, loot and charging badges, ground rings, the dodge glow -- never are.</summary>
@@ -518,6 +563,14 @@ public sealed class MapRendererDrawRuleTests
                 groundMarks.Add(new MapGroundMark(new Point(23, 25), new Vector2Byte(2, 2), MarkColor));
                 groundMarks.Add(new MapGroundMark(new Point(27, 26), new Vector2Byte(1, 1), MarkColor));
                 groundMarks.Add(new MapGroundMark(new Point(25, 24), new Vector2Byte(1, 1), Color.Red));
+                break;
+
+            case Scene.GroundLines:
+                AddWall(25, 23, Wall);
+                map.SetVisual(map.AddBlocking(24, 25, layer: Ground), Visual(Brute));
+                groundMarks.Add(MapGroundMark.Line(new Point(22, 25), new Point(24, 25), new Vector2Byte(1, 1), LineColor));
+                groundMarks.Add(MapGroundMark.Line(new Point(24, 25), new Point(25, 26), new Vector2Byte(1, 1), LineColor));
+                groundMarks.Add(MapGroundMark.Outline(new Point(25, 26), new Vector2Byte(2, 2), OutlineColor));
                 break;
         }
     }

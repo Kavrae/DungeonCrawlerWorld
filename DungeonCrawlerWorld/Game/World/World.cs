@@ -54,6 +54,13 @@ public sealed class World(
     /// </summary>
     public event Action<int, Vector3Int>? EntityPlaced;
 
+    /// <summary>Raised after a Blocking entity stops blocking the cells it stood on, with the position and size it stood at: taken off the map (RemoveEntityFromMap) or turned non-blocking where it stands (ConvertToNonBlocking).</summary>
+    /// <remarks>With BlockingEntityPlaced, what PathFixtureChanges counts a fixture's coming and going by. A move is neither.</remarks>
+    public event Action<int, Vector3Int, Vector2Byte>? BlockingEntityLeft;
+
+    /// <summary>Raised after a Blocking entity is placed on the map by PlaceEntityOnMap, after EntityPlaced, with the position and size it was placed at.</summary>
+    public event Action<int, Vector3Int, Vector2Byte>? BlockingEntityPlaced;
+
     private static readonly Vector2Byte TransformSize1 = new(1, 1);
 
     /// <summary> Moves entityId's map-index presence from transformComponent.Position to newPosition.</summary>
@@ -223,12 +230,18 @@ public sealed class World(
     /// <summary>Removes entityId's footprint from the map and leaves it unplaced on the same MapLayer.</summary>
     public void RemoveEntityFromMap(int entityId, ref TransformComponent transformComponent)
     {
-        if (IsOnMap(transformComponent.Position))
+        var leftPosition = transformComponent.Position;
+        var wasBlockingOnMap = IsOnMap(leftPosition) && IsBlocking(entityId);
+        if (IsOnMap(leftPosition))
         {
-            RemoveFootprint(entityId, transformComponent.Position, transformComponent.Size);
+            RemoveFootprint(entityId, leftPosition, transformComponent.Size);
         }
 
-        transformComponent.Position = TransformComponent.UnplacedOn((MapLayer)transformComponent.Position.Z);
+        transformComponent.Position = TransformComponent.UnplacedOn((MapLayer)leftPosition.Z);
+        if (wasBlockingOnMap)
+        {
+            BlockingEntityLeft?.Invoke(entityId, leftPosition, transformComponent.Size);
+        }
     }
 
     /// <summary> Transitions a currently-Blocking entity to non-Blocking at its own current position </summary>
@@ -241,6 +254,7 @@ public sealed class World(
 
         RemoveFootprint(entityId, transformComponent.Position, transformComponent.Size);
         AddNonBlockingFootprint(entityId, transformComponent.Position, transformComponent.Size);
+        BlockingEntityLeft?.Invoke(entityId, transformComponent.Position, transformComponent.Size);
     }
 
     /// <summary>Places an entity on the map at the specified position.</summary>
@@ -270,6 +284,10 @@ public sealed class World(
         transformComponent.Position = newPosition;
 
         EntityPlaced?.Invoke(entityId, newPosition);
+        if (isBlocking)
+        {
+            BlockingEntityPlaced?.Invoke(entityId, newPosition, size);
+        }
     }
 
     /// <summary>Shared footprint iteration for a Blocking entity's placement/arrival -- every cell of its X/Y extent at the given Z, with a single-cell fast path for a 1x1 footprint instead of entering the loop.</summary>

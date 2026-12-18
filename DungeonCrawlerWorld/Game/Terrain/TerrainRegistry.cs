@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Game.World;
 
 namespace Game.Terrain;
 
@@ -28,6 +29,9 @@ public sealed class TerrainRegistry
     /// <summary>Each id's BlocksMovement, flattened out of its definition for the movement hot path.</summary>
     private readonly List<bool> _blocksMovement = [false];
 
+    /// <summary>Each id's PathCost, flattened out of its definition for path searches.</summary>
+    private readonly List<float> _pathCosts = [PathCosts.Neutral];
+
     /// <summary>Registers definition and returns its runtime id.</summary>
     /// <exception cref="InvalidOperationException">Its Guid is registered already: content gives one definition per Guid, so only a test or tool registering twice can.</exception>
     public ushort Register(TerrainDefinition definition)
@@ -48,6 +52,8 @@ public sealed class TerrainRegistry
         _definitions.Add(definition);
         _linkGroups.Add(0);
         _blocksMovement.Add(definition.BlocksMovement);
+        _pathCosts.Add(definition.PathCost);
+        CheapestPathCost = System.Math.Min(CheapestPathCost, definition.PathCost);
         _idsByGuid.Add(definition.Id, id);
         return id;
     }
@@ -57,6 +63,12 @@ public sealed class TerrainRegistry
 
     /// <summary>Whether typeId's definition blocks movement; false for None or an unknown id.</summary>
     public bool BlocksMovement(ushort typeId) => typeId < _blocksMovement.Count && _blocksMovement[typeId];
+
+    /// <summary>What entering a tile of typeId's floor multiplies a path's step by (TerrainDefinition.PathCost); neutral for None or an unknown id.</summary>
+    public float PathCost(ushort typeId) => typeId < _pathCosts.Count ? _pathCosts[typeId] : PathCosts.Neutral;
+
+    /// <summary>The least PathCost of any registered terrain, and never more than neutral.</summary>
+    public float CheapestPathCost { get; private set; } = PathCosts.Neutral;
 
     /// <summary>typeId's definition, when it has a contact (see TerrainDefinition.HasContact); false for None, an unknown id, or terrain that does nothing to what stands on it.</summary>
     public bool TryGetContact(ushort typeId, [NotNullWhen(true)] out TerrainDefinition? definition)

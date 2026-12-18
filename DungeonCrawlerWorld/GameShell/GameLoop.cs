@@ -60,6 +60,7 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
     private readonly string? _masterContentDirectory;
 
     private readonly BenchmarkCameraPan? _benchmarkCameraPan;
+    private readonly BenchmarkPlayerWalk? _benchmarkPlayerWalk;
 
     private readonly IReadOnlyList<ISettingsSource> _settingsSources;
 
@@ -78,9 +79,11 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
     /// <param name="saveName">The save to continue, or null for a new game's own -- see SaveArgument (Program.cs passes --save= here).</param>
     /// <param name="masterContentDirectory">The master manifest to read, or null for the copy in the output -- see MasterContentArgument (Program.cs passes --master-content= here).</param>
     /// <param name="benchmarkCameraPan">Moves the camera on its own while simulating, or null -- see BenchmarkCameraPan (Program.cs passes --benchmark-camera-pan here).</param>
-    public GameLoop(IReadOnlyList<ISettingsSource> settingsSources, DiagnosticsFeatures diagnosticsFeatures = DiagnosticsFeatures.None, int? randomSeed = null, BenchmarkFrameRange? benchmarkFrameRange = null, int? mapSizeOverride = null, IPEndPoint? diagnosticsLink = null, string? saveName = null, string? masterContentDirectory = null, BenchmarkCameraPan? benchmarkCameraPan = null)
+    /// <param name="benchmarkPlayerWalk">Walks the player on their own while simulating, or null -- see BenchmarkPlayerWalk (Program.cs passes --benchmark-player-walk here).</param>
+    public GameLoop(IReadOnlyList<ISettingsSource> settingsSources, DiagnosticsFeatures diagnosticsFeatures = DiagnosticsFeatures.None, int? randomSeed = null, BenchmarkFrameRange? benchmarkFrameRange = null, int? mapSizeOverride = null, IPEndPoint? diagnosticsLink = null, string? saveName = null, string? masterContentDirectory = null, BenchmarkCameraPan? benchmarkCameraPan = null, BenchmarkPlayerWalk? benchmarkPlayerWalk = null)
     {
         _benchmarkCameraPan = benchmarkCameraPan;
+        _benchmarkPlayerWalk = benchmarkPlayerWalk;
         _randomSeed = randomSeed ?? RandomSeed.Generate();
         _mapSizeOverride = mapSizeOverride;
         _saveName = saveName;
@@ -149,6 +152,7 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
         if (simulates)
         {
             _frameCount++;
+            _benchmarkPlayerWalk?.BeforeSimulationFrame(_worldSession.GameSession);
             _worldSession.GameSession.EcsContext.Update(new EngineTime(gameTime.TotalGameTime, gameTime.ElapsedGameTime, gameTime.IsRunningSlowly, _frameCount));
             _benchmarkCameraPan?.AfterSimulationFrame(_shell.MapWindow);
         }

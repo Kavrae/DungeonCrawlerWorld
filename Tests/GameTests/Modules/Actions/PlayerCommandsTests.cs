@@ -65,11 +65,10 @@ public sealed class PlayerCommandsTests
             ActionTargeting.HandleHotkeySlotPress(HotkeySlot.Slot1);
         }
 
-        public void ConfirmDodgeInPlace(long frame)
+        public void DodgeEast(long frame)
         {
             Clock.Advance(frame);
-            ActionTargeting.HandleHotkeySlotPress(HotkeySlot.DefaultAttack);
-            ActionTargeting.HandleHotkeySlotPress(HotkeySlot.DefaultAttack);
+            ActionTargeting.HandleHotbarHotkeys(new KeyboardState(Keys.F, Keys.D), new KeyboardState());
         }
     }
 
@@ -136,7 +135,7 @@ public sealed class PlayerCommandsTests
         return new Harness
         {
             ActionTargeting = actionTargeting,
-            Movement = new PlayerMovementController(playerCommands, camera),
+            Movement = new PlayerMovementController(playerCommands, playerWalk: null, camera),
             Buffer = playerCommands,
             Clock = clock,
             ComponentManager = componentManager,
@@ -340,7 +339,7 @@ public sealed class PlayerCommandsTests
 
         harness.Frame(50, Keys.W);
         harness.Frame(51);
-        harness.ConfirmDodgeInPlace(52);
+        harness.DodgeEast(52);
         Assert.AreEqual(BuiltInActionIds.Dodge, harness.PendingActionId);
 
         harness.Frame(LockEndsAtFrame);
@@ -419,8 +418,7 @@ public sealed class PlayerCommandsTests
     {
         var harness = Build();
         harness.Clock.Advance(50);
-        harness.ActionTargeting.HandleHotkeySlotPress(HotkeySlot.DefaultAttack);
-        harness.ActionTargeting.TryClaimDodgeDirectionalKey(new KeyboardState(Keys.D), new KeyboardState(), []);
+        harness.ActionTargeting.HandleHotbarHotkeys(new KeyboardState(Keys.F, Keys.D), new KeyboardState());
 
         harness.EventBus.Publish(new EntityInterruptedEvent(PlayerEntityId, ActionSource.AI, InterruptionCause.Stagger));
         harness.ComponentManager.GetPackedPool<PendingActionActivationComponent>().Remove(PlayerEntityId);
@@ -434,8 +432,7 @@ public sealed class PlayerCommandsTests
     {
         var harness = Build();
         harness.Clock.Advance(50);
-        harness.ActionTargeting.HandleHotkeySlotPress(HotkeySlot.DefaultAttack);
-        harness.ActionTargeting.TryClaimDodgeDirectionalKey(new KeyboardState(Keys.D), new KeyboardState(), []);
+        harness.ActionTargeting.HandleHotbarHotkeys(new KeyboardState(Keys.F, Keys.D), new KeyboardState());
 
         TestTransforms.Set(harness.ComponentManager, PlayerEntityId, new TransformComponent(North, new Vector2Byte(1, 1)));
         harness.EventBus.Publish(new ActivationUsedEvent(PlayerEntityId, ActivatableKind.Action, BuiltInActionIds.Dodge, TestContent.Action(BuiltInActionIds.Dodge).Tags));
@@ -444,17 +441,14 @@ public sealed class PlayerCommandsTests
     }
 
     [TestMethod]
-    public void HeldInPlace_ADodgeTakesNoStep_AndItsMovementKeysConfirmNothing()
+    public void HeldInPlace_ADodgeTakesNoStep_WhateverMovementKeysAreHeld()
     {
         var harness = Build();
         harness.Clock.Advance(50);
-        harness.ActionTargeting.HandleHotkeySlotPress(HotkeySlot.DefaultAttack);
         var startedAt = harness.NextMapPosition;
         ActionLockGate.HoldInPlace(harness.ComponentManager.GetPackedPool<ActionLockComponent>(), PlayerEntityId, now: 50, framesToHold: 300);
 
-        var claimedKeys = new HashSet<Keys>();
-        harness.ActionTargeting.TryClaimDodgeDirectionalKey(new KeyboardState(Keys.D), new KeyboardState(), claimedKeys);
-        Assert.AreEqual(0, claimedKeys.Count, "Movement keys don't confirm a dodge step while held in place.");
+        harness.ActionTargeting.HandleHotbarHotkeys(new KeyboardState(Keys.F, Keys.D), new KeyboardState());
         Assert.IsFalse(harness.Buffer.CanStepToward(new Vector3Int(1, 0, 0)));
 
         harness.EventBus.Publish(new ActivationUsedEvent(PlayerEntityId, ActivatableKind.Action, BuiltInActionIds.Dodge, TestContent.Action(BuiltInActionIds.Dodge).Tags));

@@ -36,11 +36,21 @@ internal static class TestMapWindows
         MapWindow MapWindow,
         ComponentManager ComponentManager,
         ActionTargetingController ActionTargetingController,
-        MapViewQuery MapView);
+        MapViewQuery MapView,
+        MapGameOverlay Overlay,
+        PlayerMovementController PlayerMovement);
+
+    private sealed class EverythingExplored : Game.World.IExploredTiles
+    {
+        public static readonly EverythingExplored Instance = new();
+
+        public bool IsExplored(Vector3Int tile) => true;
+    }
 
     /// <param name="playerPosition">Where a PlayerControlled player (PlayerEntityId) stands, with every hotkey slot unlocked; null for no player.</param>
     /// <param name="sight">What the player can see; null for everything.</param>
-    public static MapWindowHarness Create(int mapSizeX, int mapSizeY, int mapSizeZ, Vector3Int? playerPosition, ActionCatalog? actionCatalog = null, ItemCatalog? itemCatalog = null, IItemDropPlacement? dropPlacement = null, IMapSight? sight = null)
+    /// <param name="playerSize">The player's footprint; null for one tile.</param>
+    public static MapWindowHarness Create(int mapSizeX, int mapSizeY, int mapSizeZ, Vector3Int? playerPosition, ActionCatalog? actionCatalog = null, ItemCatalog? itemCatalog = null, IItemDropPlacement? dropPlacement = null, IMapSight? sight = null, Vector2Byte? playerSize = null)
     {
         var world = TestWorlds.Create(new Game.World.Map(new Vector3Int(mapSizeX, mapSizeY, mapSizeZ)));
         var mapViewState = new MapViewState { Sight = sight ?? FullMapSight.Instance };
@@ -51,7 +61,7 @@ internal static class TestMapWindows
 
         if (playerPosition is { } position)
         {
-            var playerTransform = new TransformComponent(position, new Vector2Byte(1, 1));
+            var playerTransform = new TransformComponent(position, playerSize ?? new Vector2Byte(1, 1));
             TestTransforms.Set(componentManager, PlayerEntityId, playerTransform);
             world.PlaceEntityOnMap(PlayerEntityId, position, ref playerTransform);
             componentManager.Merge(PlayerEntityId, new MovementComponent(null, null));
@@ -67,6 +77,9 @@ internal static class TestMapWindows
         var mapView = new MapViewQuery(world, componentManager, terrain, creatures: new BlueprintRegistry(), new SimulationClock(), Game.Modules.Sight.SeesEverything.Instance);
         var camera = GameMapView.CameraOver(mapView);
         var eventBus = new EventBus();
+        var auras = TestAuras.GlowOnlyCatalog();
+        var auraField = new AuraField(world, world, terrain, auras, eventBus);
+        var playerWalk = new PlayerWalk(world, componentManager.GetDirectPool<TransformComponent>(), componentManager.GetPackedPool<MovementComponent>(), EverythingExplored.Instance, Game.Modules.Sight.SeesEverything.Instance, static () => 0, new Game.Modules.Movement.Pathing.PathFixtureChanges(world), auraField, auras, world.EntityKeys);
         var playerCommands = new PlayerCommands(
             world,
             componentManager.GetDirectPool<TransformComponent>(),
@@ -79,7 +92,8 @@ internal static class TestMapWindows
             resolvedItemCatalog,
             new SimulationClock(),
             TestActionStateViews.EntityActions(componentManager, resolvedActionCatalog),
-            eventBus);
+            eventBus,
+            playerWalk);
         var actionTargeting = new ActionTargetingController(
             world,
             mapViewState,
@@ -92,19 +106,18 @@ internal static class TestMapWindows
             TestActionStateViews.Over(componentManager, resolvedActionCatalog, resolvedItemCatalog),
             TestActionStateViews.Targeting(componentManager, world, resolvedActionCatalog, resolvedItemCatalog, world.EntityKeys),
             playerCommands, simulationClock: new SimulationClock(), dropPlacement: dropPlacement ?? new TestPlayerItemDrops(), menuCommands: new MenuCommandCatalog());
-        var playerMovement = new PlayerMovementController(playerCommands, camera);
+        var playerMovement = new PlayerMovementController(playerCommands, playerWalk, camera);
 
         var contextMenuController = TestElementPoolServiceFactory.CreateContextMenuController(windowService, new UiLayerStack());
 
-        var auras = TestAuras.GlowOnlyCatalog();
-        var auraView = TestAuraViews.Over(new AuraField(world, world, terrain, auras, eventBus), auras);
+        var auraView = TestAuraViews.Over(auraField, auras);
 
         var floatingTextController = new FloatingTextController(eventBus, new SimulationClock(), mapViewState.Sight);
         var floatingTextRenderer = new FloatingTextRenderer(floatingTextController, camera, fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver));
 
         var services = TestElementServices.For(windowService, fontService);
         var mapRenderer = new MapRenderer(mapView, auraView, mapViewState.Sight, camera, services.RenderService, fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver));
-        var mapGameOverlay = new MapGameOverlay(mapView, mapViewState, camera, actionTargeting, fontService);
+        var mapGameOverlay = new MapGameOverlay(mapView, mapViewState, camera, actionTargeting, playerMovement, fontService);
 
         windowService.RegisterFactory(() => new MapWindow(
             services, mapView, mapViewState, eventBus,
@@ -116,6 +129,6 @@ internal static class TestMapWindows
         });
         mapWindow.Initialize();
 
-        return new MapWindowHarness(world, mapViewState, mapWindow, componentManager, actionTargeting, mapView);
+        return new MapWindowHarness(world, mapViewState, mapWindow, componentManager, actionTargeting, mapView, mapGameOverlay, playerMovement);
     }
 }

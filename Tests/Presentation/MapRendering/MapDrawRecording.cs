@@ -51,7 +51,10 @@ internal sealed class MapDrawRecording : ISpriteDrawTarget
 
     public void FillRectangle(Vector2 position, Vector2 size, float rotation, Vector2 normalizedOrigin, Color color, SpriteDrawStyle style)
     {
-        Keep(RecordedDrawKind.TurnedFill, string.Empty, null, Rectangle.Empty, position, color, style);
+        var direction = new Vector2(MathF.Cos(rotation), MathF.Sin(rotation));
+        var across = new Vector2(-direction.Y, direction.X);
+        var start = position - across * (size.Y * (normalizedOrigin.Y - 0.5f)) - direction * (size.X * normalizedOrigin.X);
+        _draws.Add(new RecordedDraw(_draws.Count, RecordedDrawKind.TurnedFill, string.Empty, null, Rectangle.Empty, start, color, style, string.Empty, start + direction * size.X));
         Add($"Fill at {Format(position)} size {Format(size)} turn {Format(rotation)} origin {Format(normalizedOrigin)} {Format(color)} {Format(style)}");
     }
 

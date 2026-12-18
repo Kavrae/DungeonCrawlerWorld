@@ -3,6 +3,7 @@ using Game.Content;
 using Game.Effects;
 using Game.Modules.Health.Components;
 using Game.Tags;
+using Game.World;
 
 namespace Game.Terrain;
 
@@ -16,6 +17,7 @@ public static class TerrainContentCodecs
     public const string GlyphColorKey = "gc";
     public const string BlocksMovementKey = "bm";
     public const string EffectsKey = "fx";
+    public const string PathCostKey = "pc";
 
     internal static void Register(ContentTypeDeclarations contentTypes) => contentTypes.RegisterValue(new TerrainDefinitionCodec());
 
@@ -31,6 +33,7 @@ public static class TerrainContentCodecs
             ContentField.Reference(SpriteKey, "Sprite", GameContent.SpritesTable),
             ContentField.OptionalText("lg", "Link group"),
             ContentField.Boolean(BlocksMovementKey, "Blocks movement"),
+            ContentField.Number(PathCostKey, "Path cost (1 neutral; above, paths go around; below, out of their way to cross)", PathCosts.Minimum, PathCosts.Maximum, PathCosts.Neutral),
             ContentField.ListOf<Effect>(EffectsKey, "Effects (contacts, and auras every cell radiates)", ContentFieldKind.Object),
             ContentField.TagSet("t", "Contact tags", GameTagDomains.Activation),
             ContentField.OptionalInteger("re", "Contact repeats every N frames (none: on stepping on only)", 1, ushort.MaxValue),
@@ -47,6 +50,7 @@ public static class TerrainContentCodecs
             writer.OptionalGuid(SpriteKey, value.SpriteId);
             writer.OptionalString("lg", value.LinkGroup);
             writer.Boolean(BlocksMovementKey, value.BlocksMovement);
+            writer.Number(PathCostKey, value.PathCost, PathCosts.Neutral);
             writer.List(EffectsKey, value.Effects);
             writer.Tags("t", value.ContactTags);
             writer.OptionalInteger("re", value.ContactRepeatEveryFrames);
@@ -63,6 +67,7 @@ public static class TerrainContentCodecs
             SpriteId = element.OptionalGuid(SpriteKey),
             LinkGroup = element.OptionalString("lg"),
             BlocksMovement = element.Boolean(BlocksMovementKey),
+            PathCost = element.Number(PathCostKey, PathCosts.Neutral),
             Effects = element.List<Effect>(EffectsKey),
             ContactTags = element.Tags("t"),
             ContactRepeatEveryFrames = ContentNumbers.UInt16(element.OptionalInteger("re"), "re"),

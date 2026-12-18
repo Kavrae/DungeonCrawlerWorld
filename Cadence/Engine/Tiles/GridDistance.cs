@@ -64,6 +64,19 @@ public static class GridDistance
             GapBetweenSpans(footprintOrigin.Y, footprintSize.Y, tile.Y, 1),
             radius);
 
+    /// <summary>Calculates the octile distance between two map positions: the length of the shortest walk on open ground, a diagonal step √2 (GridPathSearch.DiagonalStepLength).</summary>
+    /// <param name="a">The first map position.</param>
+    /// <param name="b">The second map position.</param>
+    /// <returns>The octile distance between the two positions, in tiles.</returns>
+    public static float OctileDistance(Vector3Int a, Vector3Int b)
+    {
+        var deltaX = System.Math.Abs(a.X - b.X);
+        var deltaY = System.Math.Abs(a.Y - b.Y);
+        var diagonalSteps = System.Math.Min(deltaX, deltaY);
+        var straightSteps = System.Math.Max(deltaX, deltaY) - diagonalSteps;
+        return straightSteps + (diagonalSteps * GridPathSearch.DiagonalStepLength);
+    }
+
     /// <summary>Calculates the Manhattan distance between two map positions.</summary>
     /// <remarks>Diagonals cost twice as much as orthogonal moves.</remarks>
     /// <param name="a">The first map position.</param>

@@ -144,16 +144,15 @@ public sealed class ActionTargetingController(
         }
     }
 
+    /// <summary>The action or item armed now, with its slot; its Activatable null while nothing, or only a drop, is armed.</summary>
+    public ArmedActivation CurrentArmed => ArmedActivation.Of(mapViewState.ArmedActionId, mapViewState.ArmedItemStackInstanceId, mapViewState.ArmedSlot);
+
     private bool IsArmedBlocked()
     {
-        if (mapViewState.ArmedActionId is { } armedActionId)
+        var armed = CurrentArmed;
+        if (armed.Activatable is not null)
         {
-            return actionStateView.GetActionBlocker(world.PlayerEntityId, armedActionId) != ActivationBlocker.None;
-        }
-
-        if (mapViewState.ArmedItemStackInstanceId is { } armedStackInstanceId)
-        {
-            return actionStateView.GetItemBlocker(world.PlayerEntityId, armedStackInstanceId) != ActivationBlocker.None;
+            return IsBlocked(armed);
         }
 
         if (mapViewState.ArmedDrop is { } armedDrop)
@@ -162,6 +161,20 @@ public sealed class ActionTargetingController(
         }
 
         return false;
+    }
+
+    private bool IsBlocked(ArmedActivation activation) => BlockerOf(activation) != ActivationBlocker.None;
+
+    private ActivationBlocker BlockerOf(ArmedActivation activation)
+    {
+        if (activation.ActionId is { } actionId)
+        {
+            return actionStateView.GetActionBlocker(world.PlayerEntityId, actionId);
+        }
+
+        return activation.ItemStackInstanceId is { } stackInstanceId
+            ? actionStateView.GetItemBlocker(world.PlayerEntityId, stackInstanceId)
+            : ActivationBlocker.None;
     }
 
     /// <summary>Something is armed and a confirm of it would be refused right now (see CanConfirmArmed) -- what UiInputController shows the disabled cursor over the map for.</summary>
@@ -173,11 +186,14 @@ public sealed class ActionTargetingController(
             : mapViewState.IsAnythingArmed && !CanConfirmArmed();
 
     /// <summary>The armed item is an unlit toggle and the mode is Ground, so confirming it lights one unit and drops it (ToggleItemGroundPlacement): it is aimed, highlighted and refused as that drop is.</summary>
-    private bool TryGetArmedToggleDrop(out ItemDrop drop)
+    private bool TryGetArmedToggleDrop(out ItemDrop drop) => TryGetToggleDrop(CurrentArmed, out drop);
+
+    /// <summary>Whether activation is an unlit toggle item and the mode is Ground, so using it lights one unit and drops it: the drop it is aimed as.</summary>
+    private bool TryGetToggleDrop(ArmedActivation activation, out ItemDrop drop)
     {
         drop = default;
         if (mapViewState.TargetingMode != TargetingMode.Ground ||
-            mapViewState.ArmedItemStackInstanceId is not { } stackInstanceId ||
+            activation.ItemStackInstanceId is not { } stackInstanceId ||
             !inventoryView.TryGetStack(world.PlayerEntityId, stackInstanceId, out var stack) ||
             !InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out var item) ||
             item.Toggle is null ||
@@ -192,19 +208,17 @@ public sealed class ActionTargetingController(
 
     /// <summary>Whether a confirm of whatever is armed would be accepted now: it isn't blocked, and PlayerCommands would queue it (ready before the input buffer expires).</summary>
     /// <remarks>A refused confirm leaves the action armed, so the player can confirm again once it's ready.</remarks>
-    private bool CanConfirmArmed()
+    private bool CanConfirmArmed() => !IsArmedBlocked() && CanQueue(CurrentArmed);
+
+    /// <summary>Whether PlayerCommands would queue a use of activation now (ready before the input buffer expires).</summary>
+    private bool CanQueue(ArmedActivation activation)
     {
-        if (IsArmedBlocked())
+        if (activation.ActionId is { } actionId)
         {
-            return false;
+            return playerCommands.CanQueueAction(actionId);
         }
 
-        if (mapViewState.ArmedActionId is { } armedActionId)
-        {
-            return playerCommands.CanQueueAction(armedActionId);
-        }
-
-        return mapViewState.ArmedItemStackInstanceId is not { } armedStackInstanceId || playerCommands.CanQueueItemActivation(armedStackInstanceId);
+        return activation.ItemStackInstanceId is not { } stackInstanceId || playerCommands.CanQueueItemActivation(stackInstanceId);
     }
 
     /// <summary>
@@ -221,9 +235,12 @@ public sealed class ActionTargetingController(
     /// itself, so tests can simulate a mouse position without a real OS cursor or a real Window subclass.
     /// While a drop is armed, then tells ArmedDropHovered where the cursor is.
     /// </summary>
-    public void UpdateHoveredTile(Point? mousePosition, Vector2 contentAbsolutePosition)
+    public void UpdateHoveredTile(Point? mousePosition, Vector2 contentAbsolutePosition, bool standsInPlace = false)
     {
-        RefreshHoveredTile(mousePosition, contentAbsolutePosition);
+        _pointerTile = mousePosition is { } pointer && camera.TryGetHoveredTile(pointer, contentAbsolutePosition, out var pointerColumnRow) && transformView.TryGetTransform(world.PlayerEntityId, out var pointerPlayerTransform)
+            ? new Vector3Int(pointerColumnRow.X, pointerColumnRow.Y, pointerPlayerTransform.Position.Z)
+            : null;
+        RefreshHoveredTile(mousePosition, contentAbsolutePosition, standsInPlace);
         RaiseIfAimedDropChanged();
         if (AimedDrop is not null)
         {
@@ -251,7 +268,7 @@ public sealed class ActionTargetingController(
         ArmedDropChanged?.Invoke();
     }
 
-    private void RefreshHoveredTile(Point? mousePosition, Vector2 contentAbsolutePosition)
+    private void RefreshHoveredTile(Point? mousePosition, Vector2 contentAbsolutePosition, bool standsInPlace)
     {
         if (!TryGetArmedActivator(out var activator) || !transformView.TryGetTransform(world.PlayerEntityId, out var playerTransform))
         {
@@ -272,7 +289,7 @@ public sealed class ActionTargetingController(
         var hoveredTile = new Vector3Int(hoveredColumnRow.X, hoveredColumnRow.Y, playerTransform.Position.Z);
         mapViewState.HoveredTile = hoveredTile;
 
-        if (TrySelectActivationTarget(activator, hoveredTile, isMapClick: true, fallsBackFromUntargetableTile: true, out _, out var selection))
+        if (TrySelectActivationTarget(CurrentArmed, activator, hoveredTile, isMapClick: true, fallsBackFromUntargetableTile: true, out _, out var selection, standsInPlace))
         {
             RefreshHoveredFootprint(activator, selection, playerTransform.Position, playerTransform.Size);
             return;
@@ -330,8 +347,7 @@ public sealed class ActionTargetingController(
 
     /// <summary>
     /// A left-click activates the armed action or item against whichever tile was clicked -- see
-    /// TryConfirmActivationAtTile, the shared implementation this and Dodge's WASD confirm (see
-    /// TryClaimDodgeDirectionalKey) both funnel into.
+    /// TryConfirmActivationAtTile.
     /// </summary>
     public void TryConfirmActivation(Point mousePosition, Vector2 contentAbsolutePosition)
     {
@@ -343,6 +359,150 @@ public sealed class ActionTargetingController(
 
         var clickedTile = new Vector3Int(clickedColumnRow.X, clickedColumnRow.Y, transform.Position.Z);
         TryConfirmActivationAtTile(clickedTile);
+    }
+
+    /// <summary>A Shift-click: uses what is armed from where the player stands, never walking -- on the clicked tile when it is in reach, else as far as reach goes toward it (a spell cast at its maximum range toward the target, a swing at the air).</summary>
+    public void TryConfirmActivationInPlace(Point mousePosition, Vector2 contentAbsolutePosition)
+    {
+        if (!camera.TryGetHoveredTile(mousePosition, contentAbsolutePosition, out var clickedColumnRow) ||
+            !transformView.TryGetTransform(world.PlayerEntityId, out var transform))
+        {
+            return;
+        }
+
+        TryActivateArmed(new Vector3Int(clickedColumnRow.X, clickedColumnRow.Y, transform.Position.Z), isMapClick: true, fallsBackFromUntargetableTile: true, standsInPlace: true);
+    }
+
+    /// <summary>The walk into range a map click at mousePosition asks for: something is armed that can't be used on that tile from where the player stands, but could be from somewhere (PLAN-pathfinding-and-click-to-move.md, Decision 10).</summary>
+    /// <remarks>
+    /// False -- the click confirms or is refused as before -- when the click lands from here (TrySelectActivationTarget), when a drop
+    /// or a toggle put down is armed, when the armed thing is blocked, lands the same wherever it is aimed, and on a tile nothing may be aimed at. A shape laid around the player whatever
+    /// is aimed (a melee swing) walks until the clicked tile is within its reach (its AimRanges), unless it covers only the
+    /// player. The selection is the one a click in range would make; what the walk follows -- the entity it marks, or the
+    /// creature standing on a melee swing's tile -- is Game's (PlayerCommands.MoveToUse).
+    /// </remarks>
+    public bool TryGetWalkIntoRangeAt(Point mousePosition, Vector2 contentAbsolutePosition, out ArmedWalk armedWalk)
+    {
+        armedWalk = default;
+        if (!camera.TryGetHoveredTile(mousePosition, contentAbsolutePosition, out var clickedColumnRow) ||
+            !transformView.TryGetTransform(world.PlayerEntityId, out var transform))
+        {
+            return false;
+        }
+
+        var cursorTile = new Vector3Int(clickedColumnRow.X, clickedColumnRow.Y, transform.Position.Z);
+        var armed = CurrentArmed;
+        if (mapViewState.ArmedDrop is not null || TryGetArmedToggleDrop(out _) || IsArmedToggleActionPlacement() || IsArmedBlocked() ||
+            !TryGetActivatorAndName(armed, out var activator, out var name) ||
+            !targetingView.IsTargetableTile(cursorTile))
+        {
+            return false;
+        }
+
+        var spec = ArmedSpec(activator);
+        var isAimIndependent = TargetShapeResolver.IsAimIndependent(spec.Shape, spec.Anchor);
+        if (isAimIndependent
+            ? (spec.Shape & ~TargetShape.Self) == 0 || targetingView.IsAimable(world.PlayerEntityId, spec, cursorTile)
+            : TrySelectActivationTarget(armed, activator, cursorTile, isMapClick: true, fallsBackFromUntargetableTile: true, out _, out _))
+        {
+            return false;
+        }
+
+        var mode = spec.Modes == TargetingModes.GroundOnly ? TargetingMode.Ground : mapViewState.TargetingMode;
+        armedWalk = new ArmedWalk(armed, spec, targetingView.Select(world.PlayerEntityId, activator, mode, cursorTile, simulationClock.CurrentFrame), name);
+        return true;
+    }
+
+    /// <summary>What the cursor says when a walk into range arrives to use something no longer there (an item used up or dropped on the way).</summary>
+    public const string NothingToUseText = "Nothing left to use";
+
+    /// <summary>What the cursor says when a walk into range arrives before what it was to use is ready.</summary>
+    public const string NotReadyText = "Not ready yet";
+
+    /// <summary>What the cursor says when a walk into range arrives to find nothing to land on (Target mode's target out of reach or gone).</summary>
+    public const string NoTargetInReachText = "No target in reach";
+
+    /// <summary>Uses activation on targetTile as a map click there would with it armed, whatever is armed now -- what a walk into range does on arrival (MapWindow). What is armed stays armed, unless it is activation itself, which a use disarms as a confirm does.</summary>
+    /// <returns>Null when it was used, or while paused (the cursor already says so); otherwise what the cursor should say about why it wasn't. Nothing is armed again either way.</returns>
+    internal string? TryActivateAtTile(ArmedActivation activation, Vector3Int targetTile)
+    {
+        if (RefusesActivationWhilePaused())
+        {
+            return null;
+        }
+
+        if (!TryGetActivator(activation, out var activator))
+        {
+            return NothingToUseText;
+        }
+
+        if (BlockerOf(activation) is var blocker && blocker != ActivationBlocker.None)
+        {
+            return ActivationBlockerText.Describe(blocker);
+        }
+
+        if (!CanQueue(activation))
+        {
+            return NotReadyText;
+        }
+
+        var isSelected = TrySelectActivationTarget(activation, activator, targetTile, isMapClick: true, fallsBackFromUntargetableTile: true, out var aimedTile, out var selection);
+        RefreshArmedTargetableTiles();
+        if (!isSelected || (TryGetToggleDrop(activation, out var toggleDrop) && !dropPlacement.CanDropAt(toggleDrop, aimedTile)))
+        {
+            return NoTargetInReachText;
+        }
+
+        QueueActivation(activation, world.PlayerEntityId, aimedTile, selection);
+        DisarmIfArmed(activation);
+        return null;
+    }
+
+    /// <summary>Disarms activation if it is what is armed now, leaving anything else armed: a walk into range has taken it over.</summary>
+    internal void DisarmIfArmed(ArmedActivation activation)
+    {
+        if (mapViewState.ArmedDrop is null && CurrentArmed == activation)
+        {
+            Disarm();
+        }
+    }
+
+    /// <summary>Puts TargetableTiles back to what is armed now, after a use of something else resolved its own tiles into them; none while nothing is armed.</summary>
+    private void RefreshArmedTargetableTiles()
+    {
+        _targetableTilesKey = null;
+        if (TryGetArmedTargeting(out var targeting) && transformView.TryGetTransform(world.PlayerEntityId, out var transform))
+        {
+            RefreshTargetableTiles(targeting, transform.Position, transform.Size);
+            return;
+        }
+
+        mapViewState.TargetableTiles = null;
+    }
+
+    /// <summary>The activator and name of activation's action or item; false for a drop or nothing armed.</summary>
+    private bool TryGetActivatorAndName(ArmedActivation activation, out IActionActivator activator, out string name)
+    {
+        if (activation.ActionId is { } actionId && actionStateView.TryGetEffectiveAction(world.PlayerEntityId, actionId, out var action))
+        {
+            activator = action.Activator;
+            name = action.Name;
+            return true;
+        }
+
+        if (activation.ItemStackInstanceId is { } stackInstanceId &&
+            inventoryView.TryGetStack(world.PlayerEntityId, stackInstanceId, out var stack) &&
+            InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out var item) &&
+            item.Activator is { } itemActivator)
+        {
+            activator = itemActivator;
+            name = item.Name;
+            return true;
+        }
+
+        activator = null!;
+        name = "";
+        return false;
     }
 
     /// <summary>Activates the armed action or item as a map click on targetTile (see TrySelectActivationTarget); with nothing to land on it stays armed, exactly like clicking empty space doesn't clear an inspector selection either. Internal: TryConfirmActivation is this for the tile under the pointer.</summary>
@@ -374,33 +534,21 @@ public sealed class ActionTargetingController(
         return playerCommands.TryCancelWindup(simulationClock.CurrentFrame);
     }
 
-    /// <summary>
-    /// While Dodge is armed, a freshly-pressed WASD key confirms Dodge toward that direction, aimed at the tile on that
-    /// side of the player's footprint (DodgeFootprint.SideTile), instead of moving normally -- adds the key to claimedKeys so PlayerMovementController.
-    /// HandleInput skips it this frame (see that class's own doc comment on the claimed-keys
-    /// mechanism). Called by MapWindow.OnHotkeysAction before PlayerMovementController.HandleInput,
-    /// every frame, whether or not Dodge is actually armed -- a no-op the rest of the time, and while the player is held in
-    /// place (Paralysis: ActionStateView.IsHeldInPlace), when a dodge can't step and only its own footprint is offered.
-    /// </summary>
-    public void TryClaimDodgeDirectionalKey(KeyboardState keyboardState, KeyboardState previousKeyboardState, HashSet<Keys> claimedKeys)
+    /// <summary>Claims the movement keys a dodge stepped along this frame (TryDodgeAtOnce), so PlayerMovementController doesn't also take a fresh press of one as a move that replaces the dodge.</summary>
+    /// <remarks>Called by MapWindow.OnHotkeysAction before PlayerMovementController.HandleInput, every frame -- a no-op unless a dodge went toward held keys this frame.</remarks>
+    public void ClaimKeysOfThisFramesDodge(KeyboardState keyboardState, HashSet<Keys> claimedKeys)
     {
-        if (!mapViewState.ArmedActionIsDodge
-            || actionStateView.IsHeldInPlace(world.PlayerEntityId, simulationClock.CurrentFrame)
-            || !transformView.TryGetTransform(world.PlayerEntityId, out var transform))
+        if (_keysDodgedAtFrame != simulationClock.CurrentFrame)
         {
             return;
         }
 
-        foreach (var (key, _, direction) in DodgeFootprint.DirectionalKeys)
+        foreach (var (key, _) in MovementKeys.All)
         {
-            if (!Window.WasKeyPressed(keyboardState, previousKeyboardState, key))
+            if (keyboardState.IsKeyDown(key))
             {
-                continue;
+                claimedKeys.Add(key);
             }
-
-            claimedKeys.Add(key);
-            TryActivateArmed(DodgeFootprint.SideTile(camera.Projection.StepOf(direction), transform.Position, transform.Size), isMapClick: true, fallsBackFromUntargetableTile: false);
-            return;
         }
     }
 
@@ -413,6 +561,7 @@ public sealed class ActionTargetingController(
     /// </summary>
     public void HandleHotbarHotkeys(KeyboardState keyboardState, KeyboardState previousKeyboardState)
     {
+        _heldKeys = keyboardState;
         var shiftHeld = keyboardState.IsKeyDown(Keys.LeftShift) || keyboardState.IsKeyDown(Keys.RightShift);
 
         foreach (var entry in HotkeySlotLayout.Entries)
@@ -477,7 +626,7 @@ public sealed class ActionTargetingController(
     /// <summary>What the cursor says when something armed is confirmed, or a toggle switched, while the game is paused.</summary>
     public const string DeniedWhilePausedText = "Denied while Paused";
 
-    /// <summary>Raised when an activation is refused because the game is paused -- what PausedActivationCursorText shows at the cursor.</summary>
+    /// <summary>Raised when an activation is refused because the game is paused -- what ActivationRefusalCursorText shows at the cursor.</summary>
     public event Action? ActivationDeniedWhilePaused;
 
     /// <summary>Whether an activation must be refused because the game is paused, saying so at the cursor when it is.</summary>
@@ -514,10 +663,11 @@ public sealed class ActionTargetingController(
     /// mana, melee disabled) is inert, the same no-op an unbound slot already is -- HotbarContent
     /// greys it out through the same query, so "can't be armed" and "looks unusable" stay in sync,
     /// mirroring HandleItemSlotPress's identical treatment of an unusable item slot.
+    /// A dodge never arms: its press dodges at once (TryDodgeAtOnce).
     /// </summary>
     private void HandleActionSlotPress(HotkeySlot slot, Guid actionId)
     {
-        if (actionStateView.GetActionBlocker(world.PlayerEntityId, actionId) != ActivationBlocker.None || TryQueueToggleActionAtOnce(actionId))
+        if (actionStateView.GetActionBlocker(world.PlayerEntityId, actionId) != ActivationBlocker.None || TryDodgeAtOnce(actionId) || TryQueueToggleActionAtOnce(actionId))
         {
             return;
         }
@@ -566,6 +716,75 @@ public sealed class ActionTargetingController(
         ArmItem(slot, stackInstanceId);
     }
 
+    /// <summary>What the cursor says when a dodge finds no way to go and dodges in place: no movement key held and the cursor over the player, or a wall that way.</summary>
+    public const string DodgeRefusedText = "Can't dodge that way";
+
+    /// <summary>Raised when a dodge finds no way to go and dodges in place -- what ActivationRefusalCursorText shows at the cursor.</summary>
+    public event Action? DodgeRefused;
+
+    /// <summary>The map tile under the pointer whatever is armed, on the player's layer -- null while the pointer isn't over the map. A dodge steps toward it.</summary>
+    private Vector3Int? _pointerTile;
+
+    /// <summary>The keys held when this update's hotbar keys were read: a dodge steps the way the held movement keys point.</summary>
+    private KeyboardState _heldKeys;
+
+    /// <summary>The frame a dodge last stepped along the held movement keys: those keys are the dodge's that frame, never a move (ClaimKeysOfThisFramesDodge).</summary>
+    private long? _keysDodgedAtFrame;
+
+    /// <summary>Dodges at once if actionId is a dodge (Dodges.IsDodge, so an enhanced dodge too) -- true when it is, whether or not it went (PLAN-pathfinding-and-click-to-move.md, Decision 12).</summary>
+    /// <remarks>
+    /// A dodge never arms. It steps the whole footprint one tile toward the held movement keys (combined, so W and D is a
+    /// diagonal), else toward the tile under the pointer (DodgeFootprint.StepDirection). With neither -- the pointer over a
+    /// window, as when the Dodge slot itself is clicked -- it dodges where the player stands, as it does held in place (Game's
+    /// Dodges.StepTiles). Over the player's own footprint, or toward a step the player couldn't take (PlayerCommands.CanStepToward),
+    /// it dodges in place too, and the cursor says the way was blocked. Whatever was armed is disarmed, as using anything does.
+    /// </remarks>
+    private bool TryDodgeAtOnce(Guid actionId)
+    {
+        var playerEntityId = world.PlayerEntityId;
+        if (!actionStateView.TryGetEffectiveAction(playerEntityId, actionId, out var action) || !Dodges.IsDodge(action))
+        {
+            return false;
+        }
+
+        if (RefusesActivationWhilePaused() || !transformView.TryGetTransform(playerEntityId, out var transform))
+        {
+            return true;
+        }
+
+        var now = simulationClock.CurrentFrame;
+        var aimedTile = transform.Position;
+        var keysDirection = HeldMovementKeysDirection();
+        if (!actionStateView.IsHeldInPlace(playerEntityId, now) && (keysDirection is not null || _pointerTile is not null))
+        {
+            var direction = keysDirection ?? (_pointerTile is { } pointerTile ? DodgeFootprint.StepDirection(pointerTile, transform.Position, transform.Size) : null);
+            if (direction is { } step && playerCommands.CanStepToward(step))
+            {
+                aimedTile = DodgeFootprint.SideTile(step, transform.Position, transform.Size);
+            }
+            else
+            {
+                DodgeRefused?.Invoke();
+            }
+
+            if (keysDirection is not null)
+            {
+                _keysDodgedAtFrame = now;
+            }
+        }
+
+        Disarm();
+        QueueActionActivation(playerEntityId, actionId, aimedTile, targetingView.Select(playerEntityId, action.Activator, TargetingMode.Ground, aimedTile, now));
+        return true;
+    }
+
+    /// <summary>The one-tile step the held movement keys point, as walking reads them (MovementKeys.HeldStep); null with none held or opposite keys cancelling.</summary>
+    private Vector3Int? HeldMovementKeysDirection()
+    {
+        var step = MovementKeys.HeldStep(camera.Projection, _heldKeys);
+        return step == new Vector3Int() ? null : step;
+    }
+
     /// <summary>Queues a toggle action at once on the player's own tile, in the player's mode, closing every closable window when it turns on -- true when actionId is such a toggle, whether or not the pause refused it.</summary>
     /// <remarks>A toggle applies to the player, so there is no target to pick; turning one on in Ground mode anchors what it places on the tile, and so is armed first like any other action (ToggleArming), which this leaves to its caller.</remarks>
     private bool TryQueueToggleActionAtOnce(Guid actionId)
@@ -590,10 +809,10 @@ public sealed class ActionTargetingController(
         return true;
     }
 
-    /// <summary>Arms an action with no hotkey slot -- the Actions window's double-click and its menu's activation option. Exactly the first press of an unarmed hotbar slot holding it: inert while blocked, a toggle queued at once unless it arms first (TryQueueToggleActionAtOnce), anything else armed and confirmed only by a map click.</summary>
+    /// <summary>Arms an action with no hotkey slot -- the Actions window's double-click and its menu's activation option. Exactly the first press of an unarmed hotbar slot holding it: inert while blocked, a dodge dodging at once (TryDodgeAtOnce), a toggle queued at once unless it arms first (TryQueueToggleActionAtOnce), anything else armed and confirmed only by a map click.</summary>
     public void ArmActionFromWindow(Guid actionId)
     {
-        if (actionStateView.GetActionBlocker(world.PlayerEntityId, actionId) != ActivationBlocker.None || TryQueueToggleActionAtOnce(actionId))
+        if (actionStateView.GetActionBlocker(world.PlayerEntityId, actionId) != ActivationBlocker.None || TryDodgeAtOnce(actionId) || TryQueueToggleActionAtOnce(actionId))
         {
             return;
         }
@@ -757,12 +976,8 @@ public sealed class ActionTargetingController(
         return false;
     }
 
-    /// <summary>Arms actionId (null: no action), and whether it is a dodge with it -- the one place either is written, so the two always agree.</summary>
-    private void SetArmedAction(Guid? actionId)
-    {
-        mapViewState.ArmedActionId = actionId;
-        mapViewState.ArmedActionIsDodge = actionId is { } armedActionId && IsDodge(world.PlayerEntityId, armedActionId);
-    }
+    /// <summary>Arms actionId (null: no action).</summary>
+    private void SetArmedAction(Guid? actionId) => mapViewState.ArmedActionId = actionId;
 
     /// <summary>Whether entityId's actionId, as that entity has it (its override included), is a dodge (Dodges.IsDodge) -- what it does, never its Guid, so an enhanced dodge counts.</summary>
     private bool IsDodge(int entityId, Guid actionId) =>
@@ -791,38 +1006,39 @@ public sealed class ActionTargetingController(
     /// </summary>
     private bool TryGetArmedActivator(out IActionActivator activator)
     {
-        if (mapViewState.ArmedDrop is not null || TryGetArmedToggleDrop(out _))
+        if (mapViewState.ArmedDrop is not null)
         {
             activator = DropTargeting.Instance;
             return true;
         }
 
-        if (mapViewState.ArmedActionId is { } actionId && actionStateView.TryGetEffectiveAction(world.PlayerEntityId, actionId, out var action))
+        return TryGetActivator(CurrentArmed, out activator);
+    }
+
+    /// <summary>activation's activator, as TryGetArmedActivator gives the armed one's: DropTargeting for a toggle item put down in Ground mode.</summary>
+    private bool TryGetActivator(ArmedActivation activation, out IActionActivator activator)
+    {
+        if (TryGetToggleDrop(activation, out _))
         {
-            activator = action.Activator;
+            activator = DropTargeting.Instance;
             return true;
         }
 
-        if (mapViewState.ArmedItemStackInstanceId is { } stackInstanceId &&
-            inventoryView.TryGetStack(world.PlayerEntityId, stackInstanceId, out var stack) &&
-            InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out var item) &&
-            item.Activator is { } itemActivator)
-        {
-            activator = itemActivator;
-            return true;
-        }
-
-        activator = null!;
-        return false;
+        return TryGetActivatorAndName(activation, out activator, out _);
     }
 
     /// <summary>The armed activator's targeting as aimed now: the player's effective spec (TargetingView.EffectiveSpec), except that a toggle action being turned on in Ground mode is aimed as a drop is (TargetingSpec.FootprintOrAdjacent) -- the tile it places what it places on.</summary>
-    private TargetingSpec ArmedSpec(IActionActivator activator) =>
-        IsArmedToggleActionPlacement() ? TargetingSpec.FootprintOrAdjacent : targetingView.EffectiveSpec(world.PlayerEntityId, activator);
+    private TargetingSpec ArmedSpec(IActionActivator activator) => SpecOf(CurrentArmed, activator);
+
+    /// <summary>activation's targeting as aimed now, by ArmedSpec's rule.</summary>
+    private TargetingSpec SpecOf(ArmedActivation activation, IActionActivator activator) =>
+        IsToggleActionPlacement(activation) ? TargetingSpec.FootprintOrAdjacent : targetingView.EffectiveSpec(world.PlayerEntityId, activator);
 
     /// <summary>Whether the armed thing is a toggle action being turned on in Ground mode: it puts what it places (an aura anchored) on a tile the player picks, the player's own or one beside it, as a toggle item turned on in Ground mode is dropped (TryGetArmedToggleDrop).</summary>
-    private bool IsArmedToggleActionPlacement() =>
-        mapViewState.ArmedActionId is { } actionId && mapViewState.TargetingMode == TargetingMode.Ground &&
+    private bool IsArmedToggleActionPlacement() => IsToggleActionPlacement(CurrentArmed);
+
+    private bool IsToggleActionPlacement(ArmedActivation activation) =>
+        activation.ActionId is { } actionId && mapViewState.TargetingMode == TargetingMode.Ground &&
         actionStateView.TryGetEffectiveAction(world.PlayerEntityId, actionId, out var action) && action.Toggle is not null &&
         !actionStateView.IsActionToggledOn(world.PlayerEntityId, actionId);
 
@@ -855,47 +1071,20 @@ public sealed class ActionTargetingController(
     /// Called on arming and every UpdateHoveredTile after, so the area follows a caster that moves while armed. It resolves
     /// again only when something the tiles depend on changed (ReachableAreaKey): the caster's position or size, the
     /// effective targeting (a range modifier or scroll scaling that starts or ends mid-arm), or the walls and map edge.
-    /// An armed Dodge offers only the player's footprint and the tiles around it whose step the player could take
-    /// (DodgeFootprint.StepDirection, PlayerCommands.CanStepToward -- none while the player is held in place, so a
-    /// paralysed player dodges where it stands), and resolves every call: who stands where isn't in
-    /// the key, and its area is only the footprint's ring.
     /// </remarks>
     private void RefreshTargetableTiles(TargetingSpec targeting, Vector3Int currentPosition, Vector2Byte currentSize)
     {
-        var isDodgeArmed = mapViewState.ArmedActionIsDodge;
         var key = new ReachableAreaKey(targeting, currentPosition, currentSize, targetingView.SightVersion);
-        if (_targetableTilesKey == key && !isDodgeArmed)
+        if (_targetableTilesKey == key)
         {
             return;
         }
 
         _targetableTilesKey = key;
         targetingView.ResolveReachable(targeting, currentPosition, currentSize, _resolvedTilesBuffer, _reachedTilesBuffer);
-        if (isDodgeArmed)
-        {
-            KeepDodgeStepTiles(_resolvedTilesBuffer, currentPosition, currentSize);
-            KeepDodgeStepTiles(_reachedTilesBuffer, currentPosition, currentSize);
-        }
-
         _aimableTiles.SetTo(CollectionsMarshal.AsSpan(_resolvedTilesBuffer));
         _targetableTiles.SetTo(CollectionsMarshal.AsSpan(_reachedTilesBuffer));
         mapViewState.TargetableTiles = _targetableTiles;
-    }
-
-    /// <summary>Removes from tiles, in place and in order, every tile outside the caster's footprint whose step (DodgeFootprint.StepDirection) the player couldn't take.</summary>
-    private void KeepDodgeStepTiles(List<Vector3Int> tiles, Vector3Int casterPosition, Vector2Byte casterSize)
-    {
-        var keptCount = 0;
-        for (var index = 0; index < tiles.Count; index++)
-        {
-            var tile = tiles[index];
-            if (DodgeFootprint.StepDirection(tile, casterPosition, casterSize) is not { } direction || playerCommands.CanStepToward(direction))
-            {
-                tiles[keptCount++] = tile;
-            }
-        }
-
-        tiles.RemoveRange(keptCount, tiles.Count - keptCount);
     }
 
     /// <summary>Activates whatever is armed without a map click -- a re-press of its hotbar slot, by key or by clicking the slot -- against the hovered tile, if the cursor is on the map.</summary>
@@ -903,7 +1092,7 @@ public sealed class ActionTargetingController(
 
     /// <summary>Queues and disarms whatever is armed, aimed by TrySelectActivationTarget; nothing to land on, or a confirm that would be refused, leaves it armed with nothing paid.</summary>
     /// <remarks>An armed drop is put down on cursorTile itself (IItemDropPlacement.TryDropAt), by the same rule a drag onto that tile follows -- into a container there, or onto the ground -- and stays armed if it can't go there. A drop lands while the game is paused, as a drag does; an activation doesn't.</remarks>
-    private void TryActivateArmed(Vector3Int? cursorTile, bool isMapClick, bool fallsBackFromUntargetableTile)
+    private void TryActivateArmed(Vector3Int? cursorTile, bool isMapClick, bool fallsBackFromUntargetableTile, bool standsInPlace = false)
     {
         if (mapViewState.ArmedDrop is { } drop)
         {
@@ -925,7 +1114,7 @@ public sealed class ActionTargetingController(
             return;
         }
 
-        if (!TrySelectActivationTarget(activator, cursorTile, isMapClick, fallsBackFromUntargetableTile, out var aimedTile, out var selection))
+        if (!TrySelectActivationTarget(CurrentArmed, activator, cursorTile, isMapClick, fallsBackFromUntargetableTile, out var aimedTile, out var selection, standsInPlace))
         {
             return;
         }
@@ -936,11 +1125,11 @@ public sealed class ActionTargetingController(
             return;
         }
 
-        QueueArmedActivation(world.PlayerEntityId, aimedTile, selection);
+        QueueActivation(CurrentArmed, world.PlayerEntityId, aimedTile, selection);
         Disarm();
     }
 
-    /// <summary>Where an activation of the armed activator lands, with the cursor on cursorTile (null when it isn't on the map) -- one rule for every way to activate, and for the hover preview.</summary>
+    /// <summary>Where a use of activation (what is armed, or what a walk into range kept) with activator lands, with the cursor on cursorTile (null when it isn't on the map) -- one rule for every way to activate, and for the hover preview.</summary>
     /// <remarks>
     /// In order: a shape that is the same wherever it is aimed (TargetShapeResolver.IsAimIndependent) lands around the caster, whatever the mode. A GameTags.TargetingSelf
     /// action or item used from the hotbar lands on the player (a potion is drunk, Dodge dodges in
@@ -955,7 +1144,8 @@ public sealed class ActionTargetingController(
     /// </remarks>
     /// <param name="fallsBackFromUntargetableTile">False for a tile that is a direction rather than the cursor (Dodge's WASD step), which lands there or nowhere.</param>
     /// <param name="aimedTile">The tile aimed at -- for Dodge, the tile it steps to.</param>
-    private bool TrySelectActivationTarget(IActionActivator activator, Vector3Int? cursorTile, bool isMapClick, bool fallsBackFromUntargetableTile, out Vector3Int aimedTile, out TargetSelection selection)
+    /// <param name="standsInPlace">A Shift-click (stand and use): a cursorTile out of reach is aimed at as far as reach goes toward it, the nearest tile in reach however far, rather than walked into range of or refused -- in Target mode, a target in reach near it first (NearestTargetTile), as a click there would mark.</param>
+    private bool TrySelectActivationTarget(ArmedActivation activation, IActionActivator activator, Vector3Int? cursorTile, bool isMapClick, bool fallsBackFromUntargetableTile, out Vector3Int aimedTile, out TargetSelection selection, bool standsInPlace = false)
     {
         aimedTile = default;
         selection = default;
@@ -968,7 +1158,7 @@ public sealed class ActionTargetingController(
 
         var playerPosition = playerTransform.Position;
         var now = simulationClock.CurrentFrame;
-        var targeting = ArmedSpec(activator);
+        var targeting = SpecOf(activation, activator);
 
         // The mode is the player's as it is now, whenever it was armed -- a switch while armed changes what the confirm does,
         // as it changes the highlight -- unless the targeting offers only Ground.
@@ -981,7 +1171,7 @@ public sealed class ActionTargetingController(
             return true;
         }
 
-        var isSelfTargeting = IsArmedSelfTargeting() && !IsArmedToggleActionPlacement();
+        var isSelfTargeting = IsSelfTargeting(activation) && !IsToggleActionPlacement(activation);
         if (isSelfTargeting && !isMapClick)
         {
             aimedTile = playerPosition;
@@ -991,6 +1181,15 @@ public sealed class ActionTargetingController(
 
         RefreshTargetableTiles(targeting, playerPosition, playerTransform.Size);
         var cursorTileInReach = cursorTile is { } tile && _aimableTiles.Contains(tile) ? cursorTile : null;
+
+        if (standsInPlace && cursorTileInReach is null && cursorTile is { } outOfReachTile &&
+            ((mode == TargetingMode.Target ? NearestTargetTile(nearestTo: outOfReachTile, tiebreakTile: playerPosition) : null) ??
+             NearestAimableTileAtAnyDistance(nearestTo: outOfReachTile, tiebreakTile: playerPosition)) is { } tileInReachTowardCursor)
+        {
+            aimedTile = tileInReachTowardCursor;
+            selection = targetingView.Select(playerEntityId, activator, mode, tileInReachTowardCursor, now);
+            return true;
+        }
 
         if (mode == TargetingMode.Ground)
         {
@@ -1078,18 +1277,27 @@ public sealed class ActionTargetingController(
         return ClosestPointSelector.SelectClosest(nearestTo, tiebreakTile, CollectionsMarshal.AsSpan(_targetCandidateTilesBuffer));
     }
 
+    /// <summary>The tile the armed thing can be aimed at nearest nearestTo however far that is, ties going to the one nearer tiebreakTile; null when nothing can be aimed at: where a Shift-click out of reach lands, as far as it reaches toward the cursor.</summary>
+    /// <remarks>Reads _aimableTiles, which RefreshTargetableTiles has just brought up to date.</remarks>
+    private Vector3Int? NearestAimableTileAtAnyDistance(Vector3Int nearestTo, Vector3Int tiebreakTile)
+    {
+        _targetCandidateTilesBuffer.Clear();
+        _targetCandidateTilesBuffer.AddRange(_aimableTiles);
+        return ClosestPointSelector.SelectClosest(nearestTo, tiebreakTile, CollectionsMarshal.AsSpan(_targetCandidateTilesBuffer));
+    }
+
     /// <summary>The kind of target Target mode would mark on tile (TargetingView.MarkingPriorityAt), or null when there is none or the player stands there.</summary>
     private MarkingPriority? TargetPriorityAt(Vector3Int tile) =>
         world.GetEntityIdAt(tile) == world.PlayerEntityId ? null : targetingView.MarkingPriorityAt(world.PlayerEntityId, tile);
 
-    private bool IsArmedSelfTargeting()
+    private bool IsSelfTargeting(ArmedActivation activation)
     {
-        if (mapViewState.ArmedActionId is { } actionId)
+        if (activation.ActionId is { } actionId)
         {
             return actionStateView.TryGetEffectiveAction(world.PlayerEntityId, actionId, out var action) && action.Tags.Has(GameTags.TargetingSelf);
         }
 
-        return mapViewState.ArmedItemStackInstanceId is { } stackInstanceId &&
+        return activation.ItemStackInstanceId is { } stackInstanceId &&
             inventoryView.TryGetStack(world.PlayerEntityId, stackInstanceId, out var stack) &&
             InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out var item) &&
             item.Tags.Has(GameTags.TargetingSelf);
@@ -1127,16 +1335,16 @@ public sealed class ActionTargetingController(
         playerCommands.QueueItemActivation(stackInstanceId, selection, activatedFromSlot);
     }
 
-    /// <summary>Dispatches a confirmed activation to whichever of {action, item} MapViewState currently has armed -- a click (TryConfirmActivationAtTile) or a hotkey re-press (TryActivateArmedFromHotkey).</summary>
-    private void QueueArmedActivation(int entityId, Vector3Int aimedTile, TargetSelection selection)
+    /// <summary>Dispatches a confirmed activation to activation's action or item -- what is armed, for a click (TryConfirmActivationAtTile) or a hotkey re-press (TryActivateArmedFromHotkey), or what a walk into range kept (TryActivateAtTile).</summary>
+    private void QueueActivation(ArmedActivation activation, int entityId, Vector3Int aimedTile, TargetSelection selection)
     {
-        if (mapViewState.ArmedActionId is { } actionId)
+        if (activation.ActionId is { } actionId)
         {
             QueueActionActivation(entityId, actionId, aimedTile, selection);
         }
-        else if (mapViewState.ArmedItemStackInstanceId is { } stackInstanceId)
+        else if (activation.ItemStackInstanceId is { } stackInstanceId)
         {
-            QueueItemActivation(stackInstanceId, selection, mapViewState.ArmedSlot);
+            QueueItemActivation(stackInstanceId, selection, activation.Slot);
         }
     }
 

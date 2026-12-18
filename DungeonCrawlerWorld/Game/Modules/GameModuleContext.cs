@@ -102,6 +102,7 @@ public sealed class GameModuleContext
         NpcDecisions = new Modules.NpcBehavior.NpcDecisionState(Definitions);
         Light = new Modules.Sight.LightField(componentManager, world, world, Terrain, Auras, AuraField, AuraPulses, MovedEntities, SimulationScope, eventBus);
         PlayerSight = new Modules.Sight.PlayerSight(PlayerQuery, transforms, world, world, Light);
+        PathFixtureChanges = new Modules.Movement.Pathing.PathFixtureChanges(world);
         Lootboxes = new LootboxCatalog(Items);
         Items.AddDefinitionSource(Lootboxes);
         LootboxOpener = new LootboxOpener(componentManager, Lootboxes, Items, RandomStreams.SeedFor(LootboxOpener.RandomStream));
@@ -287,6 +288,9 @@ public sealed class GameModuleContext
 
     /// <summary>What the player can see now and has seen this session, kept up to date by SightModule's system.</summary>
     public Modules.Sight.PlayerSight PlayerSight { get; }
+
+    /// <summary>The build's count of fixtures placed and gone, which a walker re-searches by; MovementModule counts it.</summary>
+    public Modules.Movement.Pathing.PathFixtureChanges PathFixtureChanges { get; }
 
     /// <summary>How lit the tiles in the player's view are: every light-emitting aura reaching them, added up (PlayerSight reads it).</summary>
     public Modules.Sight.LightField Light { get; }

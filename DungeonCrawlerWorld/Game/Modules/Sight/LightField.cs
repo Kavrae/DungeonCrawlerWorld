@@ -20,7 +20,9 @@ namespace Game.Modules.Sight;
 /// PLAN-field-of-view-and-darkness.md, Decisions 5-7. Light is a property of an aura (AuraDefinition.EmitsLight): each
 /// source of one gives its falloff's value over FullLightPower to every tile it reaches -- the tiles of its reach it can
 /// see, walls stopping it as they stop every aura. Unlike an aura's effects, light adds: two torches light a tile more
-/// than one. A tile's colour is the sources' glow colours weighted by what each gives.
+/// than one. A tile's colour is the sources' glow colours weighted by what each gives and by how saturated each is
+/// (ColorWeightOf): white, grey or uncoloured light brightens a tile without washing out a coloured source's tint, so lava's
+/// orange still shows under a torch.
 /// </para>
 /// <para>
 /// Worked out only over the rectangle Refresh is given (the player's view), from every source that can reach it, held as
@@ -205,10 +207,10 @@ public sealed class LightField : ILightLevels
     /// <summary>Whether tile is lit enough to be seen (SeenLightLevel).</summary>
     public bool IsLit(int x, int y, int layer) => LevelAt(x, y, layer) >= SeenLightLevel;
 
-    /// <summary>The light on tile in one look: LevelAt's level, and the colour of the light -- each source's glow colour weighted by what it gives there, black where no source reaches; dark outside the rectangle.</summary>
+    /// <summary>The light on tile in one look: LevelAt's level, and the colour of the light -- each coloured source's glow colour weighted by what it gives there and by its saturation, black where no coloured source reaches; dark outside the rectangle.</summary>
     /// <remarks>
     /// The colour is blended here, in Game, unlike an aura's glow (Presentation's AuraGlowBlend): the field already keeps a
-    /// power-weighted colour sum per tile, changed source by source as light comes and goes, so a tile's colour is one
+    /// power- and saturation-weighted colour sum per tile, changed source by source as light comes and goes, so a tile's colour is one
     /// division. Blending it anywhere else would need every source's share of every tile (IMPLEMENTATION-NOTES "Field of
     /// view and darkness").
     /// </remarks>
@@ -221,14 +223,14 @@ public sealed class LightField : ILightLevels
 
         var standing = _standing[index];
         var moving = _moving[index];
-        var power = standing.Power + moving.Power;
+        var colorWeight = standing.ColorWeight + moving.ColorWeight;
         var level = LevelOf(index);
-        if (power <= 0)
+        if (colorWeight <= 0)
         {
             return new LightSample(level, Color.Black);
         }
 
-        var scale = 1f / (power * (float)byte.MaxValue);
+        var scale = 1f / (colorWeight * (float)byte.MaxValue);
         return new LightSample(level, new Color((standing.Red + moving.Red) * scale, (standing.Green + moving.Green) * scale, (standing.Blue + moving.Blue) * scale));
     }
 
@@ -567,6 +569,7 @@ public sealed class LightField : ILightLevels
         var size = (int)source.Size;
         LineOfSight.ComputeVisibleFromFootprint(center, new Vector2Byte(1, 1), size, _walls, _sourceSight);
         var color = _auras.Get(source.AuraId).GlowColor;
+        var saturation = ColorWeightOf(color);
         var firstY = Math.Max(center.Y - size, _minY);
         var lastY = Math.Min(center.Y + size, _minY + _height - 1);
         for (var y = firstY; y <= lastY; y++)
@@ -584,11 +587,26 @@ public sealed class LightField : ILightLevels
                 var value = sign * source.Falloff.ValueAt(source.Power, size, Math.Abs(x - center.X) + Math.Abs(y - center.Y));
                 ref var sum = ref sums[((y - _minY) * _width) + (x - _minX)];
                 sum.Power += value;
-                sum.Red += value * color.R;
-                sum.Green += value * color.G;
-                sum.Blue += value * color.B;
+                var colorWeight = (long)value * saturation;
+                sum.ColorWeight += colorWeight;
+                sum.Red += colorWeight * color.R;
+                sum.Green += colorWeight * color.G;
+                sum.Blue += colorWeight * color.B;
             }
         }
+    }
+
+    /// <summary>How much color decides a tile's light colour, from 0 (white, grey or black: brightness only) to 255 (fully saturated): its saturation, (max - min) / max of its channels.</summary>
+    private static int ColorWeightOf(Color color)
+    {
+        var maximum = Math.Max(color.R, Math.Max(color.G, color.B));
+        if (maximum == 0)
+        {
+            return 0;
+        }
+
+        var minimum = Math.Min(color.R, Math.Min(color.G, color.B));
+        return (maximum - minimum) * byte.MaxValue / maximum;
     }
 
     /// <summary>Finds the lit tiles' bounds within the rectangle last asked for, not the margin around it: sight sweeps no further than what is lit in view.</summary>
@@ -633,8 +651,9 @@ public sealed class LightField : ILightLevels
     private struct LightSum
     {
         public int Power;
-        public int Red;
-        public int Green;
-        public int Blue;
+        public long ColorWeight;
+        public long Red;
+        public long Green;
+        public long Blue;
     }
 }

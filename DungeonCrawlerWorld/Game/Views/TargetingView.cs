@@ -35,6 +35,9 @@ public sealed class TargetingView(TargetResolution targetResolution)
     /// <inheritdoc cref="TargetResolution.IsTargetableTile"/>
     public bool IsTargetableTile(Vector3Int tile) => targetResolution.IsTargetableTile(tile);
 
+    /// <summary>Whether casterEntityId, where it stands, may aim spec at tile: its aim ranges and line of sight (TargetResolution.IsAimable).</summary>
+    public bool IsAimable(int casterEntityId, TargetingSpec spec, Vector3Int tile) => targetResolution.IsAimable(casterEntityId, spec, tile);
+
     /// <inheritdoc cref="TargetResolution.ResolveReachable"/>
     public void ResolveReachable(TargetingSpec spec, Vector3Int origin, Vector2Byte originSize, List<Vector3Int> aimableTiles, List<Vector3Int> reachedTiles) =>
         targetResolution.ResolveReachable(spec, origin, originSize, aimableTiles, reachedTiles);

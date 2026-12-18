@@ -24,7 +24,7 @@ public sealed class MapLightTexels(IMapViewQuery mapView)
     public const float RememberedBrightness = 0.22f;
 
     /// <summary>How far a seen tile's light leans from white toward its sources' colour.</summary>
-    public const float LightTintStrength = 0.3f;
+    public const float LightTintStrength = 0.5f;
 
     private Color[] _texels = [];
 

@@ -199,8 +199,7 @@ public sealed class TargetResolution(
     public bool IsAimable(int casterEntityId, TargetingSpec spec, Vector3Int tile) =>
         IsTargetableTile(tile) &&
         transforms.TryGetReadonly(casterEntityId, out var transform) &&
-        spec.AimRanges.IsInRangeBand(transform.Position, transform.Size, tile) &&
-        (spec.AimLineOfSight != LineOfSightRule.Required || LineOfSight.IsVisibleFromFootprint(transform.Position, transform.Size, tile, walls));
+        AimRule.IsAllowedFrom(spec.AimRanges, spec.AimLineOfSight, transform.Position, transform.Size, tile, walls);
 
     /// <summary>Whether anything may be aimed at or placed on tile, whoever aims and in either mode: not a wall, and on the map.</summary>
     /// <remarks>The rule every resolve applies through its walls (TargetLineOfSight.PlacementWalls), named for a caller choosing a tile: an NPC, or the player's aim falling back to a tile near a wall.</remarks>

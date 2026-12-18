@@ -37,7 +37,7 @@ namespace Game.Modules.Sight;
 /// readout.
 /// </para>
 /// </remarks>
-public sealed class PlayerSight(IPlayerQuery playerQuery, DirectComponentPool<TransformComponent> transforms, IMapQuery map, ISightBlockers walls, ILightLevels light) : IEntitySight
+public sealed class PlayerSight(IPlayerQuery playerQuery, DirectComponentPool<TransformComponent> transforms, IMapQuery map, ISightBlockers walls, ILightLevels light) : IEntitySight, IExploredTiles
 {
     /// <summary>How far, in tiles of Chebyshev distance from the player's footprint, the player can see.</summary>
     public const int RadiusTiles = 32;
