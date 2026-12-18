@@ -1,6 +1,7 @@
 using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Systems;
+using Engine.Math;
 using Game.Modules.Core.Components;
 using Game.World;
 
@@ -24,6 +25,9 @@ public sealed class CreatureSkeletons(EntityFactory factory, SpawnMoves spawnMov
     private readonly DirectComponentPool<SpawnRecordComponent> _spawnRecords = componentManager.GetDirectPool<SpawnRecordComponent>();
 
     private ulong[] _bits = [];
+
+    /// <summary>Raised after a skeleton is built where it stands (EnsureBuilt), with its position and size: it holds every component a creature built at spawn would, a MovementComponent or not.</summary>
+    public event Action<int, Vector3Int, Vector2Byte>? Built;
 
     /// <summary>How many skeletons exist.</summary>
     public int Count { get; private set; }
@@ -64,6 +68,7 @@ public sealed class CreatureSkeletons(EntityFactory factory, SpawnMoves spawnMov
         factory.BuildComplete(componentManager, entityId, record.BlueprintId, record.Seed, clock.CurrentFrame);
 
         spawnMoves.Record(new EntityMovedEvent(entityId, transform.Position, transform.Position, transform.Size));
+        Built?.Invoke(entityId, transform.Position, transform.Size);
         return true;
     }
 

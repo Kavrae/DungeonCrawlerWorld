@@ -1,5 +1,6 @@
 using Game.Effects;
 using Game.Effects.Entries;
+using Game.World;
 
 namespace Game.Modules.Auras;
 
@@ -30,6 +31,11 @@ public static class AuraContentValidation
     public static IReadOnlyList<string> ProblemsOf(AuraDefinition aura)
     {
         var problems = new List<string>();
+        if (!PathCosts.IsValid(aura.PathCost))
+        {
+            problems.Add(PathCosts.ProblemText("Aura", aura.Name, aura.PathCost));
+        }
+
         foreach (var effect in aura.Effects)
         {
             foreach (var entry in effect.Entries)

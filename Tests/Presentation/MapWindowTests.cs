@@ -100,6 +100,19 @@ public sealed class MapWindowTests
     /// <summary>The hotbar's keys for each map window built here: the input controller offers a key to them as well as to the focused map.</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<MapWindow, HotbarKeyInputHandler> HotbarKeysByMapWindow = [];
 
+    private static void InAdminMode(Action test)
+    {
+        AdminMode.IsOn = true;
+        try
+        {
+            test();
+        }
+        finally
+        {
+            AdminMode.IsOn = false;
+        }
+    }
+
     /// <summary>A key press as the input controller hands it out with the map focused: to the map's own keys and to the hotbar's.</summary>
     private static void PressKeys(MapWindow mapWindow, KeyboardState current, KeyboardState previous)
     {
@@ -120,6 +133,73 @@ public sealed class MapWindowTests
         mapWindow.SelectMapNodes(new Point(10 * TileSizePixels + 1, 1));
 
         Assert.IsNull(mapViewState.SelectedMapNodePosition);
+    }
+
+    [TestMethod]
+    public void HandlePress_OnFloor_WalksThePlayerThere()
+    {
+        var (_, mapViewState, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
+        UnlockPlayer(componentManager);
+        var pressPosition = ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(104, 100, 0));
+        mapViewState.SelectedMapNodePosition = null;
+
+        Assert.IsTrue(mapWindow.HandlePress(pressPosition, global::UIEngine.Input.KeyModifiers.None));
+
+        var movement = componentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId);
+        Assert.AreEqual(new Vector3Int(104, 100, 0), movement.TargetMapPosition);
+        Assert.AreEqual(new Vector3Int(101, 100, 0), movement.NextMapPosition);
+        Assert.IsNull(mapViewState.SelectedMapNodePosition, "A press walks; it never selects.");
+    }
+
+    [TestMethod]
+    public void HandlePress_WithCtrl_IsLeftToTheClick_WhichSelectsTheTile()
+    {
+        var (_, mapViewState, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
+        var clickPosition = ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(104, 100, 0));
+        mapViewState.SelectedMapNodePosition = null;
+
+        Assert.IsFalse(mapWindow.HandlePress(clickPosition, global::UIEngine.Input.KeyModifiers.Control));
+        mapWindow.HandleClick(clickPosition, global::UIEngine.Input.KeyModifiers.Control);
+
+        Assert.AreEqual(new Point(104, 100), mapViewState.SelectedMapNodePosition);
+        Assert.IsNull(componentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).TargetMapPosition);
+    }
+
+    [TestMethod]
+    public void HandleClick_WithoutCtrl_SelectsNothing()
+    {
+        var (_, mapViewState, mapWindow, _) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
+        var clickPosition = ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(104, 100, 0));
+        mapViewState.SelectedMapNodePosition = null;
+
+        mapWindow.HandleClick(clickPosition);
+
+        Assert.IsNull(mapViewState.SelectedMapNodePosition);
+    }
+
+    [TestMethod]
+    public void HandlePress_WhileSomethingIsArmed_IsLeftToTheClick()
+    {
+        var (_, mapViewState, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
+        var pressPosition = ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(104, 100, 0));
+        mapViewState.ArmedActionId = Guid.NewGuid();
+
+        Assert.IsFalse(mapWindow.HandlePress(pressPosition, global::UIEngine.Input.KeyModifiers.None));
+        Assert.IsNull(componentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).TargetMapPosition);
+    }
+
+    [TestMethod]
+    public void HandlePress_WhilePaused_QueuesTheWalk_WhichGoesOnlyOnceTheGameRuns()
+    {
+        var (_, mapViewState, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
+        UnlockPlayer(componentManager);
+        var pressPosition = ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(104, 100, 0));
+        mapViewState.IsPausedByPlayer = true;
+
+        mapWindow.HandlePress(pressPosition, global::UIEngine.Input.KeyModifiers.None);
+
+        Assert.AreEqual(new Vector3Int(104, 100, 0), componentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).TargetMapPosition, "The destination and path are set while paused.");
+        Assert.AreEqual(new Vector3Int(100, 100, 0), componentManager.GetDirectPool<TransformComponent>().GetReadonly(PlayerEntityId).Position, "Nothing moves until the game runs.");
     }
 
     [TestMethod]
@@ -305,32 +385,78 @@ public sealed class MapWindowTests
         Assert.IsNull(movementPool.GetReadonly(PlayerEntityId).NextMapPosition);
     }
 
+    [TestMethod]
+    public void SwitchingAdminModeOff_HomesTheCameraOnThePlayer()
+    {
+        var (_, mapViewState, mapWindow, _) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
+        var centerOfScreen = new Point(ScreenCenterColumn * TileSizePixels + 1, ScreenCenterRow * TileSizePixels + 1);
+        AdminMode.IsOn = true;
+        try
+        {
+            mapWindow.Update(new GameTime());
+            mapWindow.HandleRightDragStart();
+            mapWindow.HandleRightDrag(new Vector2(-3 * TileSizePixels, 0));
+            mapWindow.SelectMapNodes(centerOfScreen);
+            Assert.AreNotEqual(new Point(100, 100), mapViewState.SelectedMapNodePosition);
+        }
+        finally
+        {
+            AdminMode.IsOn = false;
+        }
+
+        mapWindow.Update(new GameTime());
+        mapWindow.SelectMapNodes(centerOfScreen);
+
+        Assert.AreEqual(new Point(100, 100), mapViewState.SelectedMapNodePosition);
+    }
+
+    [TestMethod]
+    public void OutsideAdminMode_ARightDrag_MovesNothing_AndTheCameraKeepsFollowing()
+    {
+        var (_, mapViewState, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
+        var centerOfScreen = new Point(ScreenCenterColumn * TileSizePixels + 1, ScreenCenterRow * TileSizePixels + 1);
+
+        mapWindow.HandleRightDragStart();
+        mapWindow.HandleRightDrag(new Vector2(-3 * TileSizePixels, 0));
+        mapWindow.HandleRightDragEnd();
+        mapWindow.SelectMapNodes(centerOfScreen);
+        Assert.AreEqual(new Point(100, 100), mapViewState.SelectedMapNodePosition);
+
+        TestTransforms.Set(componentManager, PlayerEntityId, new TransformComponent(new Vector3Int(104, 100, 0), new Vector2Byte(1, 1)));
+        mapWindow.Update(new GameTime());
+        mapWindow.SelectMapNodes(centerOfScreen);
+        Assert.AreEqual(new Point(104, 100), mapViewState.SelectedMapNodePosition);
+    }
+
     /// <summary>
-    /// A right-mouse-drag pans the camera directly (not through the player) and decouples it
+    /// In Admin Mode, a right-mouse-drag pans the camera directly (not through the player) and decouples it
     /// from following the player until HOME re-centers/re-couples.
     /// </summary>
     [TestMethod]
-    public void RightMouseDrag_DecouplesCameraFromPlayer_UntilHomeRecouples()
+    public void InAdminMode_RightMouseDrag_DecouplesCameraFromPlayer_UntilHomeRecouples()
     {
-        var (_, mapViewState, mapWindow, _) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
+        InAdminMode(() =>
+        {
+            var (_, mapViewState, mapWindow, _) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
 
-        // Team zoom = 36px tiles; drag left by 3 tiles' worth of pixels.
-        mapWindow.HandleRightDragStart();
-        mapWindow.HandleRightDrag(new Vector2(-3 * TileSizePixels, 0));
+            // Team zoom = 36px tiles; drag left by 3 tiles' worth of pixels.
+            mapWindow.HandleRightDragStart();
+            mapWindow.HandleRightDrag(new Vector2(-3 * TileSizePixels, 0));
 
-        PressKeys(mapWindow, new KeyboardState(Keys.D), new KeyboardState());
+            PressKeys(mapWindow, new KeyboardState(Keys.D), new KeyboardState());
 
-        mapWindow.SelectMapNodes(new Point(ScreenCenterColumn * TileSizePixels + 1, ScreenCenterRow * TileSizePixels + 1));
-        Assert.AreNotEqual(new Point(101, 100), mapViewState.SelectedMapNodePosition, "Camera must not follow the player once right-drag has decoupled it.");
+            mapWindow.SelectMapNodes(new Point(ScreenCenterColumn * TileSizePixels + 1, ScreenCenterRow * TileSizePixels + 1));
+            Assert.AreNotEqual(new Point(101, 100), mapViewState.SelectedMapNodePosition, "Camera must not follow the player once right-drag has decoupled it.");
 
-        PressKeys(mapWindow, new KeyboardState(Keys.Home), new KeyboardState());
-        mapWindow.SelectMapNodes(new Point(ScreenCenterColumn * TileSizePixels + 1, ScreenCenterRow * TileSizePixels + 1));
+            PressKeys(mapWindow, new KeyboardState(Keys.Home), new KeyboardState());
+            mapWindow.SelectMapNodes(new Point(ScreenCenterColumn * TileSizePixels + 1, ScreenCenterRow * TileSizePixels + 1));
 
-        // Centers on the player's actual TransformComponent.Position (100,100) -- there's no
-        // MovementSystem running in this MapWindow-level test to ever apply the queued
-        // NextMapPosition (101,100), which is exactly why HOME must read the real transform
-        // rather than assuming whatever was last queued.
-        Assert.AreEqual(new Point(100, 100), mapViewState.SelectedMapNodePosition, "HOME must re-center on the player's actual position.");
+            // Centers on the player's actual TransformComponent.Position (100,100) -- there's no
+            // MovementSystem running in this MapWindow-level test to ever apply the queued
+            // NextMapPosition (101,100), which is exactly why HOME must read the real transform
+            // rather than assuming whatever was last queued.
+            Assert.AreEqual(new Point(100, 100), mapViewState.SelectedMapNodePosition, "HOME must re-center on the player's actual position.");
+        });
     }
 
     /// <summary>
@@ -343,21 +469,24 @@ public sealed class MapWindowTests
     [TestMethod]
     public void OnRightDragAction_SubTileOffset_ShiftsWhichColumnAClickResolvesTo()
     {
-        var (_, mapViewState, mapWindow, _) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
+        InAdminMode(() =>
+        {
+            var (_, mapViewState, mapWindow, _) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
 
-        // Without any drag, a click 1px before ScreenCenterColumn's left edge resolves to the
-        // column before it.
-        mapWindow.SelectMapNodes(new Point(ScreenCenterColumn * TileSizePixels - 1, ScreenCenterRow * TileSizePixels + 1));
-        Assert.AreEqual(new Point(99, 100), mapViewState.SelectedMapNodePosition);
+            // Without any drag, a click 1px before ScreenCenterColumn's left edge resolves to the
+            // column before it.
+            mapWindow.SelectMapNodes(new Point(ScreenCenterColumn * TileSizePixels - 1, ScreenCenterRow * TileSizePixels + 1));
+            Assert.AreEqual(new Point(99, 100), mapViewState.SelectedMapNodePosition);
 
-        mapWindow.HandleRightDragStart();
+            mapWindow.HandleRightDragStart();
 
-        // Team zoom = 36px tiles; 1px is nowhere near a whole tile, but must already shift
-        // rendering by exactly that much.
-        mapWindow.HandleRightDrag(new Vector2(-1, 0));
+            // Team zoom = 36px tiles; 1px is nowhere near a whole tile, but must already shift
+            // rendering by exactly that much.
+            mapWindow.HandleRightDrag(new Vector2(-1, 0));
 
-        mapWindow.SelectMapNodes(new Point(ScreenCenterColumn * TileSizePixels - 1, ScreenCenterRow * TileSizePixels + 1));
-        Assert.AreEqual(new Point(100, 100), mapViewState.SelectedMapNodePosition, "A 1px drag must already shift rendering by 1px, not wait for a whole tile to accumulate.");
+            mapWindow.SelectMapNodes(new Point(ScreenCenterColumn * TileSizePixels - 1, ScreenCenterRow * TileSizePixels + 1));
+            Assert.AreEqual(new Point(100, 100), mapViewState.SelectedMapNodePosition, "A 1px drag must already shift rendering by 1px, not wait for a whole tile to accumulate.");
+        });
     }
 
     /// <summary>
@@ -414,16 +543,19 @@ public sealed class MapWindowTests
     [TestMethod]
     public void OnRightDragEndAction_SnapsRemainderPastHalfATile_ToTheNextTile()
     {
-        var (_, mapViewState, mapWindow, _) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
+        InAdminMode(() =>
+        {
+            var (_, mapViewState, mapWindow, _) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
 
-        mapWindow.HandleRightDragStart();
+            mapWindow.HandleRightDragStart();
 
-        // Team zoom = 36px tiles; 19px is just past half a tile (18px).
-        mapWindow.HandleRightDrag(new Vector2(-19, 0));
-        mapWindow.HandleRightDragEnd();
+            // Team zoom = 36px tiles; 19px is just past half a tile (18px).
+            mapWindow.HandleRightDrag(new Vector2(-19, 0));
+            mapWindow.HandleRightDragEnd();
 
-        mapWindow.SelectMapNodes(new Point(ScreenCenterColumn * TileSizePixels + 1, ScreenCenterRow * TileSizePixels + 1));
-        Assert.AreEqual(new Point(101, 100), mapViewState.SelectedMapNodePosition, "Ending the drag must snap a past-half-tile remainder up to the next tile.");
+            mapWindow.SelectMapNodes(new Point(ScreenCenterColumn * TileSizePixels + 1, ScreenCenterRow * TileSizePixels + 1));
+            Assert.AreEqual(new Point(101, 100), mapViewState.SelectedMapNodePosition, "Ending the drag must snap a past-half-tile remainder up to the next tile.");
+        });
     }
 
     /// <summary>The other side of the rounding threshold -- an under-half-tile remainder settles back onto the current tile, not the next one.</summary>
@@ -462,16 +594,19 @@ public sealed class MapWindowTests
     [TestMethod]
     public void Initialize_AndHandleHotkeys_PressingHome_SyncViewedLayerToThePlayers()
     {
-        var (_, mapViewState, mapWindow, _) = BuildMapWindowWithPlayer(300, 300, 3, new Vector3Int(100, 100, 0));
+        InAdminMode(() =>
+        {
+            var (_, mapViewState, mapWindow, _) = BuildMapWindowWithPlayer(300, 300, 3, new Vector3Int(100, 100, 0));
 
-        Assert.AreEqual(0, mapViewState.CurrentMapLayer, "Should start viewing the player's own layer (UnderGround), not the default Ground.");
+            Assert.AreEqual(0, mapViewState.CurrentMapLayer, "Should start viewing the player's own layer (UnderGround), not the default Ground.");
 
-        mapWindow.ChangeLayer(2);
-        Assert.AreEqual(2, mapViewState.CurrentMapLayer, "Sanity check -- now viewing Flying, away from the player.");
+            mapWindow.ChangeLayer(2);
+            Assert.AreEqual(2, mapViewState.CurrentMapLayer, "Sanity check -- now viewing Flying, away from the player.");
 
-        PressKeys(mapWindow, new KeyboardState(Keys.Home), new KeyboardState());
+            PressKeys(mapWindow, new KeyboardState(Keys.Home), new KeyboardState());
 
-        Assert.AreEqual(0, mapViewState.CurrentMapLayer, "HOME must switch back to the layer the player actually occupies.");
+            Assert.AreEqual(0, mapViewState.CurrentMapLayer, "HOME must switch back to the layer the player actually occupies.");
+        });
     }
 
     [TestMethod]
@@ -492,6 +627,142 @@ public sealed class MapWindowTests
             TestActionId, "Test Adjacent", null, "#", default, [],
             Effects: [Effect.None],
             Activator: new DirectAction(new TargetingSpec(TargetShape.Adjacent, MaximumRange: 0, Anchor: TargetAnchor.Caster), new ActionTiming(ActionTimingCategory.Immediate, ActionLockFrames: 30, CooldownFrames: null))));
+
+    [TestMethod]
+    public void AnArmedAdjacentSwing_ClickedOnAFarCreature_WalksUpToIt_InsteadOfSwingingInPlace()
+    {
+        var (world, mapViewState, mapWindow, componentManager, actionCatalog) = BuildMapWindowWithPlayerAndActions(300, 300, 1, new Vector3Int(100, 100, 0));
+        RegisterTestAdjacentAction(actionCatalog);
+        componentManager.Merge(PlayerEntityId, new ActionInstanceComponent(TestActionId, overrideDefinition: null));
+        componentManager.Merge(PlayerEntityId, new ActionHotkeyBindingComponent(HotkeySlot.Slot4, TestActionId));
+        var creaturePosition = new Vector3Int(106, 100, 0);
+        var transform = new TransformComponent(creaturePosition, new Vector2Byte(1, 1));
+        componentManager.Merge(CorpseEntityId, transform);
+        world.PlaceEntityOnMap(CorpseEntityId, creaturePosition, ref transform);
+        world.EntityKeys.Issue(CorpseEntityId);
+        PressKeys(mapWindow, new KeyboardState(Keys.D4), new KeyboardState());
+        var screenPosition = ComputeScreenPositionForMapPosition(mapWindow, mapViewState, creaturePosition);
+        mapWindow.UpdateHoveredTile(screenPosition);
+
+        mapWindow.HandleClick(screenPosition);
+
+        Assert.IsFalse(componentManager.GetPackedPool<PendingActionActivationComponent>().Has(PlayerEntityId), "Nothing swings in place.");
+        Assert.AreEqual(creaturePosition, componentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).TargetMapPosition);
+        Assert.IsNull(mapViewState.ArmedActionId, "The walk carries the swing now: arming is free for something else.");
+    }
+
+    private static readonly Guid SecondTestActionId = new("88888888-8888-8888-8888-888888888888");
+
+    [TestMethod]
+    public void ArmingSomethingElseDuringAWalkIntoRange_LeavesTheWalk_WhichUsesWhatWasAimed_OnArrival()
+    {
+        var actionCatalog = new ActionCatalog();
+        var harness = TestMapWindows.Create(300, 300, 1, new Vector3Int(100, 100, 0), actionCatalog);
+        HotbarKeysByMapWindow.AddOrUpdate(harness.MapWindow, new HotbarKeyInputHandler(harness.ActionTargetingController));
+        UnlockPlayer(harness.ComponentManager);
+        RegisterTestAdjacentAction(actionCatalog);
+        actionCatalog.Register(new ActionDefinition(
+            SecondTestActionId, "Second Test Adjacent", null, "#", default, [],
+            Effects: [Effect.None],
+            Activator: new DirectAction(new TargetingSpec(TargetShape.Adjacent, MaximumRange: 0, Anchor: TargetAnchor.Caster), new ActionTiming(ActionTimingCategory.Immediate, ActionLockFrames: 30, CooldownFrames: null))));
+        harness.ComponentManager.Merge(PlayerEntityId, new ActionInstanceComponent(TestActionId, overrideDefinition: null));
+        harness.ComponentManager.Merge(PlayerEntityId, new ActionInstanceComponent(SecondTestActionId, overrideDefinition: null));
+        harness.ComponentManager.Merge(PlayerEntityId, new ActionHotkeyBindingComponent(HotkeySlot.Slot4, TestActionId));
+        harness.ComponentManager.Merge(PlayerEntityId, new ActionHotkeyBindingComponent(HotkeySlot.Slot5, SecondTestActionId));
+        var creaturePosition = new Vector3Int(106, 100, 0);
+        var creatureTransform = new TransformComponent(creaturePosition, new Vector2Byte(1, 1));
+        harness.ComponentManager.Merge(CorpseEntityId, creatureTransform);
+        harness.World.PlaceEntityOnMap(CorpseEntityId, creaturePosition, ref creatureTransform);
+        harness.World.EntityKeys.Issue(CorpseEntityId);
+        PressKeys(harness.MapWindow, new KeyboardState(Keys.D4), new KeyboardState());
+        var screenPosition = ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, creaturePosition);
+        harness.MapWindow.UpdateHoveredTile(screenPosition);
+        harness.MapWindow.HandleClick(screenPosition);
+
+        PressKeys(harness.MapWindow, new KeyboardState(Keys.D5), new KeyboardState());
+        Assert.AreEqual(SecondTestActionId, harness.MapViewState.ArmedActionId);
+        Assert.IsTrue(harness.PlayerMovement.Walk!.IsWalking, "Arming only shows the second action's reach; the walk goes on.");
+
+        var transforms = harness.ComponentManager.GetDirectPool<TransformComponent>();
+        var playerTransform = transforms.GetReadonly(PlayerEntityId);
+        var besideTheCreature = new Vector3Int(105, 100, 0);
+        harness.World.MoveEntity(PlayerEntityId, besideTheCreature, playerTransform);
+        TestTransforms.Set(harness.ComponentManager, PlayerEntityId, playerTransform with { Position = besideTheCreature });
+        var movements = harness.ComponentManager.GetPackedPool<MovementComponent>();
+        movements.TrySet(PlayerEntityId, movements.GetReadonly(PlayerEntityId) with { NextMapPosition = null });
+        harness.ActionTargetingController.FlushBufferedActivation();
+
+        var pendingActivations = harness.ComponentManager.GetPackedPool<PendingActionActivationComponent>();
+        Assert.IsTrue(pendingActivations.Has(PlayerEntityId), "Arrived, the walk uses what it was walking to use.");
+        Assert.AreEqual(TestActionId, pendingActivations.GetReadonly(PlayerEntityId).ActionId);
+        Assert.AreEqual(SecondTestActionId, harness.MapViewState.ArmedActionId, "What was armed on the way stays armed.");
+    }
+
+    [TestMethod]
+    public void AWalkIntoRange_ThatCantUseItsActionOnArrival_SaysWhy_AndArmsNothing()
+    {
+        var actionCatalog = new ActionCatalog();
+        var harness = TestMapWindows.Create(300, 300, 1, new Vector3Int(100, 100, 0), actionCatalog);
+        HotbarKeysByMapWindow.AddOrUpdate(harness.MapWindow, new HotbarKeyInputHandler(harness.ActionTargetingController));
+        UnlockPlayer(harness.ComponentManager);
+        RegisterTestAdjacentAction(actionCatalog);
+        harness.ComponentManager.Merge(PlayerEntityId, new ActionInstanceComponent(TestActionId, overrideDefinition: null));
+        harness.ComponentManager.Merge(PlayerEntityId, new ActionHotkeyBindingComponent(HotkeySlot.Slot4, TestActionId));
+        var creaturePosition = new Vector3Int(106, 100, 0);
+        var creatureTransform = new TransformComponent(creaturePosition, new Vector2Byte(1, 1));
+        harness.ComponentManager.Merge(CorpseEntityId, creatureTransform);
+        harness.World.PlaceEntityOnMap(CorpseEntityId, creaturePosition, ref creatureTransform);
+        harness.World.EntityKeys.Issue(CorpseEntityId);
+        PressKeys(harness.MapWindow, new KeyboardState(Keys.D4), new KeyboardState());
+        var screenPosition = ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, creaturePosition);
+        harness.MapWindow.UpdateHoveredTile(screenPosition);
+        harness.MapWindow.HandleClick(screenPosition);
+        var refusals = new List<string>();
+        harness.PlayerMovement.WalkRefused += refusals.Add;
+
+        harness.ComponentManager.GetMultiPool<ActionInstanceComponent>().Remove(PlayerEntityId);
+        var playerTransform = harness.ComponentManager.GetDirectPool<TransformComponent>().GetReadonly(PlayerEntityId);
+        var besideTheCreature = new Vector3Int(105, 100, 0);
+        harness.World.MoveEntity(PlayerEntityId, besideTheCreature, playerTransform);
+        TestTransforms.Set(harness.ComponentManager, PlayerEntityId, playerTransform with { Position = besideTheCreature });
+        var movements = harness.ComponentManager.GetPackedPool<MovementComponent>();
+        movements.TrySet(PlayerEntityId, movements.GetReadonly(PlayerEntityId) with { NextMapPosition = null });
+        harness.ActionTargetingController.FlushBufferedActivation();
+
+        Assert.IsFalse(harness.ComponentManager.GetPackedPool<PendingActionActivationComponent>().Has(PlayerEntityId));
+        CollectionAssert.AreEqual(new[] { ActionTargetingController.NothingToUseText }, refusals);
+        Assert.IsNull(harness.MapViewState.ArmedActionId, "Nothing is armed again: it could override something armed on the way.");
+    }
+
+    [TestMethod]
+    [DataRow(global::UIEngine.Input.KeyModifiers.None, false)]
+    [DataRow(global::UIEngine.Input.KeyModifiers.Alt, true)]
+    public void AnArmedClickOutOfRange_WalksIntoRange_AsAForceMove_OnlyWithAlt(global::UIEngine.Input.KeyModifiers modifiers, bool isForceMove)
+    {
+        var actionCatalog = new ActionCatalog();
+        var harness = TestMapWindows.Create(300, 300, 1, new Vector3Int(100, 100, 0), actionCatalog);
+        HotbarKeysByMapWindow.AddOrUpdate(harness.MapWindow, new HotbarKeyInputHandler(harness.ActionTargetingController));
+        UnlockPlayer(harness.ComponentManager);
+        RegisterTestAdjacentAction(actionCatalog);
+        harness.ComponentManager.Merge(PlayerEntityId, new ActionInstanceComponent(TestActionId, overrideDefinition: null));
+        harness.ComponentManager.Merge(PlayerEntityId, new ActionHotkeyBindingComponent(HotkeySlot.Slot4, TestActionId));
+        var creaturePosition = new Vector3Int(106, 100, 0);
+        var transform = new TransformComponent(creaturePosition, new Vector2Byte(1, 1));
+        harness.ComponentManager.Merge(CorpseEntityId, transform);
+        harness.World.PlaceEntityOnMap(CorpseEntityId, creaturePosition, ref transform);
+        harness.World.EntityKeys.Issue(CorpseEntityId);
+        PressKeys(harness.MapWindow, new KeyboardState(Keys.D4), new KeyboardState());
+        var screenPosition = ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, creaturePosition);
+        harness.MapWindow.UpdateHoveredTile(screenPosition);
+
+        harness.MapWindow.HandleClick(screenPosition, modifiers);
+
+        var walk = harness.PlayerMovement.Walk!;
+        Assert.IsTrue(walk.IsWalking);
+        Assert.AreEqual(Game.Modules.Actions.PlayerWalkTargetKind.Aim, walk.Target.Kind, "It walks into range to use what is armed, not merely to the tile.");
+        Assert.AreEqual(isForceMove, walk.Target.IsForceMove);
+        Assert.IsNull(harness.MapViewState.ArmedActionId, "The walk carries what was armed now.");
+    }
 
     [TestMethod]
     public void HandleHotkeys_PressingBoundSlot_ArmsIt()
@@ -542,13 +813,13 @@ public sealed class MapWindowTests
         Assert.IsNull(mapViewState.ArmedSlot);
     }
 
-    private static Guid RegisterTestRangedAction(ActionCatalog actionCatalog, ComponentManager componentManager, HotkeySlot slot)
+    private static Guid RegisterTestRangedAction(ActionCatalog actionCatalog, ComponentManager componentManager, HotkeySlot slot, int maximumRange = 10)
     {
         var rangedActionId = Guid.NewGuid();
         actionCatalog.Register(new ActionDefinition(
             rangedActionId, "Test Ranged", null, "*", default, [],
             Effects: [Effect.None],
-            Activator: new DirectAction(new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 10), new ActionTiming(ActionTimingCategory.Immediate, ActionLockFrames: 30, CooldownFrames: null))));
+            Activator: new DirectAction(new TargetingSpec(TargetShape.SingleTarget, MaximumRange: maximumRange), new ActionTiming(ActionTimingCategory.Immediate, ActionLockFrames: 30, CooldownFrames: null))));
         componentManager.Merge(PlayerEntityId, new ActionInstanceComponent(rangedActionId, overrideDefinition: null));
         componentManager.Merge(PlayerEntityId, new ActionHotkeyBindingComponent(slot, rangedActionId));
         return rangedActionId;
@@ -1057,7 +1328,7 @@ public sealed class MapWindowTests
     }
 
     [TestMethod]
-    public void HandleClick_ArmedActionInGroundMode_ClickOutsideTargetableTiles_DoesNothingAndStaysArmed()
+    public void HandleClick_ArmedActionInGroundMode_ClickOutsideTargetableTiles_WalksIntoRange_CarryingIt()
     {
         var (_, mapViewState, mapWindow, componentManager, actionCatalog) = BuildMapWindowWithPlayerAndActions(300, 300, 1, new Vector3Int(100, 100, 0));
         var burstActionId = Guid.NewGuid();
@@ -1071,8 +1342,9 @@ public sealed class MapWindowTests
         var farClickPosition = ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(105, 100, 0));
         mapWindow.HandleClick(farClickPosition);
 
-        Assert.IsFalse(componentManager.GetPackedPool<PendingActionActivationComponent>().Has(PlayerEntityId));
-        Assert.IsNotNull(mapViewState.ArmedActionId, "A miss shouldn't disarm -- the player can just try again.");
+        Assert.IsFalse(componentManager.GetPackedPool<PendingActionActivationComponent>().Has(PlayerEntityId), "Out of range, nothing lands from here.");
+        Assert.IsNotNull(componentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).TargetMapPosition, "It walks into range.");
+        Assert.IsNull(mapViewState.ArmedActionId, "The walk carries the burst, leaving arming free to check something else's reach.");
     }
 
     [TestMethod]
@@ -1270,7 +1542,7 @@ public sealed class MapWindowTests
         Assert.IsEmpty(hit.OccupantEntityIds);
 
         mapWindow.TryOpenEntityContextMenuAt(screenPosition);
-        Assert.IsFalse(mapWindow.ContextMenuController.IsOpen, "Nothing the player can see is there, so there is nothing to offer.");
+        CollectionAssert.AreEqual(new[] { "Walk here" }, mapWindow.ContextMenuController.Menu.ChildElements.OfType<Button>().Select(MenuRows.LabelOf).ToArray(), "Nothing the player can see is there, so only the tile itself is offered.");
 
         mapWindow.TryOpenEntityContextMenuAt(ComputeScreenPositionForMapPosition(mapWindow, harness.MapViewState, playerPosition));
         Assert.IsTrue(mapWindow.ContextMenuController.IsOpen, "The player is seen.");
@@ -1292,8 +1564,8 @@ public sealed class MapWindowTests
         // TryOpenEntityContextMenuAt/DropdownOption.Header), and PlaceCorpse merges
         // DeadComponent directly rather than going through DeathSystem.ConvertToNonBlocking, so
         // the corpse stays Blocking here, and "Inspect" now always accompanies "Loot" for a
-        // Blocking corpse.
-        Assert.HasCount(3, rows);
+        // Blocking corpse. The tile's own "Walk here" ends the menu.
+        Assert.HasCount(4, rows);
         var lootButton = (Button)rows[1];
         Assert.AreEqual("Loot", MenuRows.LabelOf(lootButton));
         Assert.IsTrue(lootButton.Enabled);
@@ -1315,7 +1587,7 @@ public sealed class MapWindowTests
     }
 
     [TestMethod]
-    public void TryOpenEntityContextMenuAt_NonAdjacentCorpse_OpensMenuWithLootDisabled()
+    public void TryOpenEntityContextMenuAt_NonAdjacentCorpse_OffersLootThatWalksThere()
     {
         var (world, mapViewState, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
         mapWindow.OnOpenContainerRequested = (_, _) => { };
@@ -1324,9 +1596,9 @@ public sealed class MapWindowTests
 
         mapWindow.TryOpenEntityContextMenuAt(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, corpsePosition));
 
-        Assert.IsTrue(mapWindow.ContextMenuController.IsOpen, "Still shown -- just disabled -- so the player sees why nothing happens rather than the menu silently omitting it.");
+        Assert.IsTrue(mapWindow.ContextMenuController.IsOpen);
         var lootButton = (Button)mapWindow.ContextMenuController.Menu.ChildElements[1]; // [0] is the entity's own name header.
-        Assert.IsFalse(lootButton.Enabled);
+        Assert.IsTrue(lootButton.Enabled, "Out of reach, Loot walks there and opens it on arrival.");
         Assert.AreEqual(Dropdown.HeadingIndent, lootButton.ContentIndent, "The map's menu indents each occupant's options under its name.");
     }
 
@@ -1341,6 +1613,20 @@ public sealed class MapWindowTests
         var deadPool = componentManager.GetPackedPool<DeadComponent>();
         deadPool.TrySet(CorpseEntityId, deadPool.GetReadonly(CorpseEntityId) with { LootOwnerEntityKey = lootOwnerEntityKey });
         return corpsePosition;
+    }
+
+    [TestMethod]
+    public void HandlePress_OnACorpseReservedForAnotherEntity_SaysWhyAtTheCursor()
+    {
+        var harness = TestMapWindows.Create(300, 300, 1, new Vector3Int(100, 100, 0));
+        harness.MapWindow.OnOpenContainerRequested = (_, _) => Assert.Fail("A reserved corpse doesn't open.");
+        var refusals = new List<string>();
+        harness.PlayerMovement.WalkRefused += refusals.Add;
+        var corpsePosition = PlaceCorpseReservedForAnotherEntity(harness.World, harness.ComponentManager);
+
+        harness.MapWindow.HandlePress(ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, corpsePosition), global::UIEngine.Input.KeyModifiers.None);
+
+        CollectionAssert.AreEqual(new[] { MapWindow.LootReservedText }, refusals);
     }
 
     [TestMethod]
@@ -1380,14 +1666,17 @@ public sealed class MapWindowTests
     }
 
     [TestMethod]
-    public void TryOpenEntityContextMenuAt_NoCorpseOnTile_OpensNothing()
+    public void TryOpenEntityContextMenuAt_EmptyFloor_OffersWalkHere_WhichWalksThere()
     {
-        var (_, mapViewState, mapWindow, _) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
-        mapWindow.OnOpenContainerRequested = (_, _) => { };
+        var (_, mapViewState, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
+        UnlockPlayer(componentManager);
 
         mapWindow.TryOpenEntityContextMenuAt(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(105, 100, 0)));
+        var walkHere = mapWindow.ContextMenuController.Menu.ChildElements.OfType<Button>().Single();
+        Assert.AreEqual("Walk here", MenuRows.LabelOf(walkHere));
+        walkHere.HandleClick(walkHere.Rectangle.Center);
 
-        Assert.IsFalse(mapWindow.ContextMenuController.IsOpen);
+        Assert.AreEqual(new Vector3Int(105, 100, 0), componentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).TargetMapPosition);
     }
 
     [TestMethod]
@@ -1411,53 +1700,201 @@ public sealed class MapWindowTests
     }
 
     [TestMethod]
-    public void DoubleClickingAnAdjacentCorpse_OpensItsLootAsTheMenuOptionDoes()
+    public void PressingAnAdjacentCorpse_OpensItsLootAsTheMenuOptionDoes()
     {
         var (world, mapViewState, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
         var opened = new List<(int EntityId, ContainerWindowKind Kind)>();
         mapWindow.OnOpenContainerRequested = (entityId, kind) => opened.Add((entityId, kind));
         var corpsePosition = new Vector3Int(101, 100, 0);
         PlaceCorpse(world, componentManager, corpsePosition);
-        var screenPosition = ComputeScreenPositionForMapPosition(mapWindow, mapViewState, corpsePosition);
 
-        mapWindow.HandleClick(screenPosition);
-        Assert.IsTrue(mapWindow.HandleDoubleClick(screenPosition));
+        Assert.IsTrue(mapWindow.HandlePress(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, corpsePosition), global::UIEngine.Input.KeyModifiers.None));
 
         CollectionAssert.AreEqual(new[] { (CorpseEntityId, ContainerWindowKind.Loot) }, opened);
+        Assert.IsNull(componentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).TargetMapPosition, "In reach, nothing walks.");
     }
 
     [TestMethod]
-    public void DoubleClickingACorpseOutOfReach_OpensNothing_AndIsASecondClick()
+    public void PressingACorpseOutOfReach_WalksToIt_AndTheMenuOptionDoesTheSame()
     {
         var (world, mapViewState, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
+        UnlockPlayer(componentManager);
         var opened = new List<int>();
         mapWindow.OnOpenContainerRequested = (entityId, _) => opened.Add(entityId);
         var corpsePosition = new Vector3Int(110, 100, 0);
         PlaceCorpse(world, componentManager, corpsePosition);
+        world.EntityKeys.Issue(CorpseEntityId);
         var screenPosition = ComputeScreenPositionForMapPosition(mapWindow, mapViewState, corpsePosition);
+        var movements = componentManager.GetPackedPool<MovementComponent>();
 
-        mapWindow.HandleClick(screenPosition);
+        Assert.IsTrue(mapWindow.HandlePress(screenPosition, global::UIEngine.Input.KeyModifiers.None));
+        Assert.AreEqual(corpsePosition, movements.GetReadonly(PlayerEntityId).TargetMapPosition);
+        Assert.IsEmpty(opened, "It opens once the footprints touch, not before.");
 
-        Assert.IsFalse(mapWindow.HandleDoubleClick(screenPosition));
+        mapWindow.HandleEscape();
+        Assert.IsNull(movements.GetReadonly(PlayerEntityId).TargetMapPosition);
+
+        mapWindow.TryOpenEntityContextMenuAt(screenPosition);
+        var lootButton = (Button)mapWindow.ContextMenuController.Menu.ChildElements[1];
+        lootButton.HandleClick(lootButton.Rectangle.Center);
+        Assert.AreEqual(corpsePosition, movements.GetReadonly(PlayerEntityId).TargetMapPosition);
         Assert.IsEmpty(opened);
     }
 
     [TestMethod]
-    public void ADoubleClickWhoseFirstClickConfirmedAnArmedActivation_OpensNothing()
+    public void ADoubleClickOnACorpse_HasNoJobOfItsOwn()
     {
         var (world, mapViewState, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
-        var opened = new List<int>();
-        mapWindow.OnOpenContainerRequested = (entityId, _) => opened.Add(entityId);
+        mapWindow.OnOpenContainerRequested = (_, _) => { };
         var corpsePosition = new Vector3Int(101, 100, 0);
         PlaceCorpse(world, componentManager, corpsePosition);
         var screenPosition = ComputeScreenPositionForMapPosition(mapWindow, mapViewState, corpsePosition);
-        mapViewState.ArmedActionId = Guid.NewGuid();
 
         mapWindow.HandleClick(screenPosition);
-        mapViewState.ArmedActionId = null;
 
         Assert.IsFalse(mapWindow.HandleDoubleClick(screenPosition));
+    }
+
+    [TestMethod]
+    public void PressingWithShift_StandsWhereThePlayerIs()
+    {
+        var (_, mapViewState, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
+        UnlockPlayer(componentManager);
+
+        Assert.IsFalse(mapWindow.HandlePress(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(105, 100, 0)), global::UIEngine.Input.KeyModifiers.Shift));
+
+        Assert.IsNull(componentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).TargetMapPosition);
+    }
+
+    [TestMethod]
+    [DataRow(TargetingMode.Ground)]
+    [DataRow(TargetingMode.Target)]
+    public void AnArmedShiftClickOutOfRange_UsesItAtItsMaximumRangeTowardTheClick_WithoutWalking(TargetingMode mode)
+    {
+        var (world, mapViewState, mapWindow, componentManager, actionCatalog) = BuildMapWindowWithPlayerAndActions(300, 300, 1, new Vector3Int(100, 100, 0));
+        UnlockPlayer(componentManager);
+        mapViewState.TargetingMode = mode;
+        var rangedActionId = RegisterTestRangedAction(actionCatalog, componentManager, HotkeySlot.Slot5, maximumRange: 3);
+        PlaceTestTarget(world, componentManager, entityId: 2, new Vector3Int(106, 100, 0));
+        PressKeys(mapWindow, new KeyboardState(Keys.D5), new KeyboardState());
+        var screenPosition = ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(106, 100, 0));
+        mapWindow.UpdateHoveredTile(screenPosition);
+
+        mapWindow.HandleClick(screenPosition, global::UIEngine.Input.KeyModifiers.Shift);
+
+        var pending = componentManager.GetPackedPool<PendingActionActivationComponent>().GetReadonly(PlayerEntityId);
+        Assert.AreEqual(rangedActionId, pending.ActionId);
+        Assert.AreEqual(new Vector3Int(103, 100, 0), pending.Selection.AimedTile, "As far as its range of 3 reaches toward the click.");
+        Assert.IsNull(componentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).TargetMapPosition, "A Shift-click never walks.");
+        Assert.IsNull(mapViewState.ArmedActionId);
+    }
+
+    [TestMethod]
+    public void AnArmedShiftClickOutOfRangeInTargetMode_MarksATargetInRangeNearTheClick()
+    {
+        var (world, mapViewState, mapWindow, componentManager, actionCatalog) = BuildMapWindowWithPlayerAndActions(300, 300, 1, new Vector3Int(100, 100, 0));
+        UnlockPlayer(componentManager);
+        mapViewState.TargetingMode = TargetingMode.Target;
+        RegisterTestRangedAction(actionCatalog, componentManager, HotkeySlot.Slot5, maximumRange: 3);
+        PlaceTestTarget(world, componentManager, entityId: 2, new Vector3Int(102, 101, 0));
+        PressKeys(mapWindow, new KeyboardState(Keys.D5), new KeyboardState());
+        var screenPosition = ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(104, 101, 0));
+        mapWindow.UpdateHoveredTile(screenPosition);
+
+        mapWindow.HandleClick(screenPosition, global::UIEngine.Input.KeyModifiers.Shift);
+
+        var pending = componentManager.GetPackedPool<PendingActionActivationComponent>().GetReadonly(PlayerEntityId);
+        Assert.AreEqual(new Vector3Int(102, 101, 0), pending.Selection.AimedTile, "The target in range near the click, not the empty tile at the end of the range.");
+        Assert.AreEqual(world.EntityKeys.GetKey(2), pending.Selection.MarkedEntity);
+        Assert.IsNull(componentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).TargetMapPosition);
+    }
+
+    [TestMethod]
+    public void PressingAChestWithAlt_ForceMovesTowardItsTile_AndOpensNothing()
+    {
+        var (world, mapViewState, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
+        UnlockPlayer(componentManager);
+        var opened = new List<int>();
+        mapWindow.OnOpenContainerRequested = (entityId, _) => opened.Add(entityId);
+        var chestPosition = new Vector3Int(105, 100, 0);
+        PlaceChest(world, componentManager, chestPosition);
+
+        Assert.IsTrue(mapWindow.HandlePress(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, chestPosition), global::UIEngine.Input.KeyModifiers.Alt));
+
         Assert.IsEmpty(opened);
+        Assert.AreEqual(chestPosition, componentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).TargetMapPosition);
+    }
+
+    [TestMethod]
+    public void PressingACreature_WalksUpToIt()
+    {
+        var (world, mapViewState, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
+        UnlockPlayer(componentManager);
+        var creaturePosition = new Vector3Int(106, 100, 0);
+        var transform = new TransformComponent(creaturePosition, new Vector2Byte(1, 1));
+        componentManager.Merge(CorpseEntityId, transform);
+        world.PlaceEntityOnMap(CorpseEntityId, creaturePosition, ref transform);
+        world.EntityKeys.Issue(CorpseEntityId);
+
+        Assert.IsTrue(mapWindow.HandlePress(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, creaturePosition), global::UIEngine.Input.KeyModifiers.None));
+
+        var movement = componentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId);
+        Assert.AreEqual(creaturePosition, movement.TargetMapPosition, "The walk names the creature's tile; it stops beside it.");
+        Assert.AreEqual(new Vector3Int(101, 100, 0), movement.NextMapPosition);
+    }
+
+    [TestMethod]
+    public void APressOnACreature_KeepsItsTargetWhileHeld_WhereverTheCursorGoes()
+    {
+        var (world, mapViewState, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
+        UnlockPlayer(componentManager);
+        var creaturePosition = new Vector3Int(106, 100, 0);
+        var transform = new TransformComponent(creaturePosition, new Vector2Byte(1, 1));
+        componentManager.Merge(CorpseEntityId, transform);
+        world.PlaceEntityOnMap(CorpseEntityId, creaturePosition, ref transform);
+        world.EntityKeys.Issue(CorpseEntityId);
+
+        Assert.IsTrue(mapWindow.HandlePress(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, creaturePosition), global::UIEngine.Input.KeyModifiers.None));
+        mapWindow.HandlePressHeld(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(100, 106, 0)));
+
+        Assert.AreEqual(creaturePosition, componentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).TargetMapPosition);
+    }
+
+    [TestMethod]
+    public void AHeldPressThatHasNotMoved_KeepsItsWalkToAChest_WhateverTileIsNowUnderIt()
+    {
+        var (world, mapViewState, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
+        UnlockPlayer(componentManager);
+        mapWindow.OnOpenContainerRequested = (_, _) => { };
+        var chestPosition = new Vector3Int(110, 100, 0);
+        PlaceChest(world, componentManager, chestPosition);
+        world.EntityKeys.Issue(ChestEntityId);
+        var chestCenter = ComputeScreenPositionForMapPosition(mapWindow, mapViewState, chestPosition);
+        var pressPosition = chestCenter;
+        while (mapWindow.TryGetPointerHit(new Point(pressPosition.X + 1, pressPosition.Y), out var hit) && hit.Tile == chestPosition)
+        {
+            pressPosition = new Point(pressPosition.X + 1, pressPosition.Y);
+        }
+
+        Assert.IsTrue(mapWindow.HandlePress(pressPosition, global::UIEngine.Input.KeyModifiers.None));
+        mapWindow.HandlePressHeld(new Point(pressPosition.X + 2, pressPosition.Y));
+
+        Assert.AreEqual(chestPosition, componentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).TargetMapPosition, "A press held still is a click: the camera moving the map under it changes nothing.");
+    }
+
+    [TestMethod]
+    public void HoldingThePress_FollowsTheCursor_AndOverThePlayerStops()
+    {
+        var (_, mapViewState, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
+        UnlockPlayer(componentManager);
+        var movements = componentManager.GetPackedPool<MovementComponent>();
+
+        mapWindow.HandlePress(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(104, 100, 0)), global::UIEngine.Input.KeyModifiers.None);
+        mapWindow.HandlePressHeld(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(100, 106, 0)));
+        Assert.AreEqual(new Vector3Int(100, 106, 0), movements.GetReadonly(PlayerEntityId).TargetMapPosition);
+
+        mapWindow.HandlePressHeld(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(100, 100, 0)));
+        Assert.IsNull(movements.GetReadonly(PlayerEntityId).TargetMapPosition);
     }
 
     private const int ChestEntityId = 4;
@@ -1547,7 +1984,7 @@ public sealed class MapWindowTests
 
         Assert.IsTrue(mapWindow.ContextMenuController.IsOpen);
         var rows = mapWindow.ContextMenuController.Menu.ChildElements;
-        Assert.HasCount(3, rows, "[0] header, [1] Shop, [2] Inspect -- no Loot for a shop.");
+        Assert.HasCount(4, rows, "[0] header, [1] Shop, [2] Inspect, [3] Walk here -- no Loot for a shop.");
         var shopButton = (Button)rows[1];
         Assert.AreEqual("Shop", MenuRows.LabelOf(shopButton));
         Assert.IsTrue(shopButton.Enabled);
@@ -1587,7 +2024,7 @@ public sealed class MapWindowTests
 
         Assert.IsTrue(mapWindow.ContextMenuController.IsOpen);
         var rows = mapWindow.ContextMenuController.Menu.ChildElements;
-        Assert.HasCount(3, rows, "[0] header, [1] Loot, [2] Inspect -- no Shop for a destroyed one.");
+        Assert.HasCount(4, rows, "[0] header, [1] Loot, [2] Inspect, [3] Walk here -- no Shop for a destroyed one.");
         var lootButton = (Button)rows[1];
         Assert.AreEqual("Loot", MenuRows.LabelOf(lootButton));
     }
@@ -1612,7 +2049,7 @@ public sealed class MapWindowTests
 
         Assert.IsTrue(mapWindow.ContextMenuController.IsOpen);
         var rows = mapWindow.ContextMenuController.Menu.ChildElements;
-        Assert.HasCount(3, rows); // [0] header, [1] Loot, [2] Inspect.
+        Assert.HasCount(4, rows); // [0] header, [1] Loot, [2] Inspect, [3] Walk here.
         var inspectButton = (Button)rows[2];
         Assert.AreEqual("Inspect", MenuRows.LabelOf(inspectButton));
     }
@@ -1631,7 +2068,7 @@ public sealed class MapWindowTests
 
         Assert.IsTrue(mapWindow.ContextMenuController.IsOpen);
         var rows = mapWindow.ContextMenuController.Menu.ChildElements;
-        Assert.HasCount(2, rows); // [0] header, [1] Inspect.
+        Assert.HasCount(3, rows); // [0] header, [1] Inspect, [2] Walk here.
         var inspectButton = (Button)rows[1];
         Assert.AreEqual("Inspect", MenuRows.LabelOf(inspectButton));
         Assert.IsTrue(inspectButton.Enabled);

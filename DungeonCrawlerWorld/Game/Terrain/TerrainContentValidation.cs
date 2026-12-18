@@ -1,6 +1,7 @@
 using Game.Effects;
 using Game.Modules;
 using Game.Modules.Auras;
+using Game.World;
 
 namespace Game.Terrain;
 
@@ -31,6 +32,11 @@ public static class TerrainContentValidation
     {
         var problems = new List<string>();
         var radiated = new HashSet<Guid>();
+        if (!PathCosts.IsValid(terrain.PathCost))
+        {
+            problems.Add(PathCosts.ProblemText("Terrain", terrain.Name, terrain.PathCost));
+        }
+
         foreach (var effect in terrain.Effects)
         {
             foreach (var entry in effect.Entries)

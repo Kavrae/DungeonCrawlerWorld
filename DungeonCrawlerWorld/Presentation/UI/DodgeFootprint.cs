@@ -1,25 +1,14 @@
 using Engine.Math;
-using Microsoft.Xna.Framework.Input;
-using UIEngine.TileMaps;
 
 namespace Presentation.UI;
 
-/// <summary>What an aimed tile means to a Dodge, for a caster of any footprint: a step of the whole footprint one tile toward it, and the tile each WASD key aims at.</summary>
+/// <summary>What an aimed tile means to a Dodge, for a caster of any footprint: a step of the whole footprint one tile toward it, and the tile beside it that step aims at.</summary>
 /// <remarks>
-/// The targetable tiles (ActionTargetingController.KeepDodgeStepTiles), the step queued on confirm, the WASD keys and their
-/// hint letters (MapGameOverlay) all read this, so what is drawn is what a key or a click does.
+/// The step a dodge key queues toward the cursor or the held WASD keys (ActionTargetingController.TryDodgeAtOnce, the keys
+/// read through MovementKeys) and the tile it aims at both read this.
 /// </remarks>
 public static class DodgeFootprint
 {
-    /// <summary>The keys that confirm a Dodge toward a direction on the screen, with the letter drawn on the tile each aims at; the projection makes each a map step (ScreenDirectionSteps.StepOf).</summary>
-    public static readonly (Keys Key, string Label, ScreenDirection Direction)[] DirectionalKeys =
-    [
-        (Keys.W, "W", ScreenDirection.Up),
-        (Keys.S, "S", ScreenDirection.Down),
-        (Keys.A, "A", ScreenDirection.Left),
-        (Keys.D, "D", ScreenDirection.Right),
-    ];
-
     /// <summary>The one-tile step toward aimedTile from the footprint at footprintPosition: each axis -1, 0 or 1 by which side of the footprint the tile lies on. Null for a tile inside the footprint, a Dodge in place.</summary>
     public static Vector3Int? StepDirection(Vector3Int aimedTile, Vector3Int footprintPosition, Vector2Byte footprintSize)
     {

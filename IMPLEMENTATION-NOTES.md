@@ -74,10 +74,9 @@ games' own dodge timings -- the numbers used are TODO.md's own, not independentl
   (the reader refuses the record). A `FreeCastLockMultiplier` seam on `ActionTiming` was tried and removed.
 - Dodge for a caster of any footprint (2026-11-20): an aimed tile means a step of the whole footprint one tile
   toward it, each axis -1..1 by which side of the footprint it lies on, and a tile inside the footprint a dodge
-  in place -- one rule, `Presentation.UI.DodgeFootprint.StepDirection`, read by the offered tiles
-  (`ActionTargetingController.KeepDodgeStepTiles`, still filtered by `PlayerCommands.CanStepToward`) and the
-  queued step. Each WASD key names a direction on the screen (`ScreenDirection`), which the camera's projection makes a
-  map step (`ScreenDirectionSteps.StepOf`), as movement's keys do; it aims at, and its hint letter is drawn on,
+  in place -- one rule, `Presentation.UI.DodgeFootprint.StepDirection`, read by the queued step (refused where
+  `PlayerCommands.CanStepToward` refuses it). Each WASD key names a direction on the screen (`ScreenDirection`), which
+  the camera's projection makes a map step (`ScreenDirectionSteps.StepOf`), as movement's keys do; a step aims at
   `DodgeFootprint.SideTile`: the middle of that side, the first of the two middles (left, or upper) for an even
   size. Dodge's record kept its `TargetingSpec` (SingleTarget, range 1, at the path end): its range band is
   already measured from the whole footprint, footprint included, so it resolves to the footprint and its ring; only the anchor-relative filter
@@ -129,12 +128,15 @@ games' own dodge timings -- the numbers used are TODO.md's own, not independentl
   .Resolve` also gained a verified redundant-resolve shortcut (`SingleTarget <= Line <= Cone` for the
   same origin/cursorTile/Range, once `ResolveCone`'s extent check moved from Euclidean to Chebyshev) and
   de-duplicates combined-flag results.
-- Dodge confirms via the same hotkey (self, in place -- generalized off `Tag.Self`, which also fixed a
-  latent bug where re-pressing any Self-shaped action's hotkey only worked if the cursor happened to be
-  hovering the caster), a click (self or an adjacent tile), or a fresh WASD press while armed
-  (`ActionTargetingController.TryClaimDodgeDirectionalKey`) -- the last of which claims the key in a
-  small per-frame set (`MapWindow._claimedKeysThisFrame`) so `PlayerMovementController.HandleInput`
-  skips it that frame instead of also moving normally.
+- **A dodge goes on its key, never armed** (2026-12-18, PLAN-pathfinding-and-click-to-move.md Decision 12, replacing
+  arm-then-confirm): the press steps the footprint one tile toward the held WASD keys (combined: W and D is a diagonal;
+  opposite keys cancel), else toward the tile under the pointer (`ActionTargetingController.TryDodgeAtOnce`, the pointer
+  tile recorded whatever is armed). With no key held and the pointer over a window, not the map -- the Dodge slot
+  clicked, or its Actions window double-click -- it dodges where the player stands, as it does held in place. The pointer
+  over the player's own footprint, or a step `CanStepToward` refuses, dodges in place and says "Can't dodge that way" at
+  the cursor (`ActivationRefusalCursorText`). The keys it
+  stepped along are claimed that frame (`ClaimKeysOfThisFramesDodge`, `MapWindow._claimedKeysThisFrame`) so a fresh
+  press of one isn't also a move that replaces it. The Actions window's double-click does the same.
 - A confirmed bug: double-tapping Dodge's hotkey read as it silently cancelling instead of activating.
   `TryActivateWithAutoTarget` (the double-tap path) filters the reachable set down to *occupied* tiles
   before picking one via `ClosestPointSelector` -- exactly what QuickAttack/PowerAttack/ToxicStrike/
@@ -172,8 +174,7 @@ games' own dodge timings -- the numbers used are TODO.md's own, not independentl
   -- dense iteration, no spatial index needed): dark green for the player's own, red/yellow for an
   enemy's depending on `Tag.Dodgeable` (`CombatTargetPalette`). A charging entity (player included) also
   gets its action's sprite/glyph badged above its footprint (`MapWindow.DrawChargingBadge`) -- item
-  windups are out of scope, nothing today has a delayed/charging item activation. While Dodge is armed,
-  its four cardinal reachable tiles are labeled with their WASD key (`DrawDodgeDirectionalHints`).
+  windups are out of scope, nothing today has a delayed/charging item activation.
 - `TestDummyBlueprint` (`Game/Blueprints/NPCs/Generic/`): a stationary, high-regen (`Constitution` 300) practice
   target spawned a few tiles from the player. Since the NPC behavior plan's Phase 4 it decides like any creature: a race
   of its own (an empty `RaceFacet`, so anything of another race is hostile to it) and one grant, `EngageMelee`, so it
@@ -2340,7 +2341,7 @@ for the player's actions, and the precursor to the Workshop's Actions editor.
 - The four HUD buttons are replaced by a sidebar of five slots (Menu1-Menu5, Y U I O P) beside the hotbar. **Both bars
   work the same**: one key handler (`HotbarKeyInputHandler`, which also flushes a buffered press every frame), and any
   slot holds an action, an item or a command. Whether a press works while paused is the bound thing's: a command runs,
-  an action or item may be armed but not activated ("Denied while Paused", `PausedActivationCursorText`); a drop --
+  an action or item may be armed but not activated ("Denied while Paused", `ActivationRefusalCursorText`); a drop --
   armed or dragged -- lands, since dropping is inventory management, not an activation. F-key
   commands are never bindable.
 
@@ -3040,6 +3041,127 @@ remembers what they have seen, and walls stop light and every aura. The dungeon 
   - **Worst frames** read higher on the new build in the headless A/B (median 12.8 against 9.9 ms). A gauge run's
     slowest frame (10.9 ms) held no collection and no streaming, so nothing points at the change.
   - **Different worlds:** the two sides simulate different worlds, since walls stopping auras changes fights.
+
+### Pathfinding and click-to-move (2026-12-18)
+
+PLAN-pathfinding-and-click-to-move.md, part 3 of the isometric overhaul: the player moves by the mouse, along a path
+that is the step rule repeated.
+
+- **The search is Engine tile math.** `Engine.Tiles.GridPathSearch` is A* over a `GridPathArea` (a rectangle on one
+  layer, `Around(start, goal, margin)`) by an `IGridPathRules` struct (`CanStep`, `EntryCost` as a multiplier with
+  neutral 1, `CheapestEntryCost`, `IsGoal`, `DistanceToGoal`). It keeps one node record per tile of the area, with
+  generation stamps so nothing is cleared between searches, and a binary heap with lazy deletion. It allocates nothing
+  once warm. A search that can't reach the goal walks to the expanded tile nearest it. The budget is given at
+  construction: the player's is 4096 nodes in a 16-tile margin.
+- **The rules are Game's** (`Game.Modules.Movement.Pathing`):
+  - **Steps.** `PathRules` allows exactly the steps `MovementCandidates.CanStep` allows, reading only the tiles a step
+    enters, since the footprint it stands on is known to be open (`PathRulesTests` holds the two equal over random
+    walls, 1x1 to 3x3).
+  - **What the walker knows.** The player knows `IExploredTiles` (`PlayerSight`). An unexplored tile is open and
+    neutral, and off the map is closed. A Blocking entity that can't move (`PathFixtures`: shrines, chests) on an
+    explored tile is a wall, but creatures aren't.
+  - **Goals.** `PathGoal` is `Covering(tile)`, `Touching(footprint)` (the Chebyshev-1 reach `ContainerAccess` uses) or
+    `AimingAt` (every origin `AimRule.IsAllowedFrom` allows). `TargetResolution.IsAimable` reads the same rule, so a
+    walk into range and its confirm can't disagree.
+- **Path cost is content**:
+  - `"pc"` on terrain and auras, 0.25 to 64 (`PathCosts`), above 1 to avoid and below to seek.
+  - A tile costs its floor times every field aura reaching it (`PathCostReader`; pulse sources are left out).
+  - A footprint pays its costliest tile when any is above neutral, else its cheapest.
+  - The cheapest cost that scales the estimate is the search area's own: a session-wide one (Holy Ground's 0.375)
+    made a 3x3 search expand about 30 times the nodes.
+  - Force Move is the same rules with every tile neutral.
+- **The walk is `PlayerWalk`**, owned by `PlayerCommands`. It is the one writer of the player's turn, and `Flush`
+  writes its next step as a held WASD step would.
+  - **Targets.** `PlayerWalkTarget` is Tile, Entity (followed as it moves) or Aim (walk into range, then use).
+    `MovementComponent.TargetMapPosition` is the destination while walking.
+  - **Re-pathing.** A walk is marked stale when a wall or what the player has seen changes on its way, or when a
+    costed aura source changes within reach of the path's rectangle. It then makes one check before the next step,
+    so several changes at once cost one search.
+  - **A creature in the way.** The walk tries one detour, searched with the Blocking creatures within 3 tiles as
+    walls. If the detour doesn't help, the walk waits up to 0.5 s and then stops Blocked.
+  - **A wall walked into in the dark** is remembered for the rest of the walk and searched around.
+  - **What ends a walk.** WASD, an activation, a dodge, Escape, a teleport and death end it. A Stagger or a hold in
+    place only pauses it.
+  - **While paused.** A walk -- a press, a hold, "Walk here", a container or creature walked to -- is queued: the
+    destination and the path are set at once and the player follows them once the game runs again. A walk into range
+    is refused while paused ("Denied while Paused"), since it ends in a use, and a use is refused while paused.
+  - **A second, wider search.** A walk's first search covers its start and goal plus `SearchMargin` (16) with a
+    budget of `NodeBudget` (4096) nodes. When a walk into range's first search reaches no place the aim is allowed
+    from, it searches once more over `WideSearchMargin` (64) with `WideNodeBudget` (32768) before it is refused Out of
+    Reach, and searches wide for the rest of the walk; a refusal still costs nothing to repeat. A walk to a tile or an
+    entity never tries wide: one it can't reach -- a wall clicked, a room closed off -- is walked as near as the first
+    search gets, and a second, futile search on every click or held tile would only cost frames.
+  - **Straight lines.** Where several paths cost the same, the search keeps to the straight line from start to goal
+    (`IGridPathRules.StraightLineEnd`): equal estimated totals (quantised, so float noise ties) are taken nearest the
+    line first, and a node reached again at an equal cost takes the parent nearer the line. So an open-ground walk
+    never makes its diagonal steps all at once and then runs straight.
+  - **Arriving.** A walk ends the frame the player stands where it stops. A walk into range arrives only once the
+    player may act, so its confirm is never refused for waiting.
+  - **Refusals.** The same target refused from the same tile is answered without searching, so a held button over
+    an unreachable tile costs nothing.
+- **The map's mouse** (`MapWindow`'s press hooks, which UIEngine offers through `Element.HandlePress` before the
+  click):
+  - **A left press** walks:
+    - Alt is Force Move. Shift stands: a Shift press walks nowhere (Shift-click is "stand and attack", as in Diablo and
+      Path of Exile).
+    - A container opens in reach, or is walked to and opened.
+    - A creature is walked up to.
+    - Ctrl leaves the press to the click, which selects.
+  - **Holding the button.** What was pressed decides the hold: a press on an entity keeps its target, and a press on
+    the ground follows the cursor. The hold follows only once the cursor has moved `TapThresholdPixels` on screen,
+    since the camera moves the map under a still cursor.
+  - **Armed.** An armed action confirmed out of range walks into range, then confirms (`TryGetWalkIntoRangeAt`); with
+    Alt the walk into range is a Force Move. With Shift it never walks: what is armed is used from where the player
+    stands, on the clicked tile when it is in reach; else, in Target mode, on a target in reach near it (as a click would
+    mark one, `NearestTargetTile`); else on the nearest tile it can be aimed at toward it -- a spell
+    cast at its maximum range toward the target, a swing at the air (`TryConfirmActivationInPlace`, `standsInPlace` on
+    `TrySelectActivationTarget`); the hover preview shows the same while Shift is held (`PointerState.HeldModifiers`,
+    published by `UiInputController`). The walk carries what was armed (`ArmedActivation`, on `ArmedWalk`)
+    and disarms it, so arming something else on the way only shows its reach and shape: the walk goes on, and on
+    arrival uses what it set out to use (`ActionTargetingController.TryActivateAtTile`), leaving the new arm armed.
+    Confirming the new arm replaces the walk, by a walk of its own or by being used. Escape and a right-click tap
+    disarm first, and stop the walk only when nothing was armed or pending. When the use can't happen on arrival --
+    blocked, not ready, nothing to land on, the item gone -- the cursor says why (`TryActivateAtTile` returns it) and
+    nothing is armed again, since that could replace something armed on the way. A walk with something to do on
+    arrival (a use, Loot, Shop) that ends short, blocked or with its target gone says so too; one the player replaced
+    or stopped says nothing.
+  - **Refusals.** A refused walk is not searched again until the target, the player's tile, the walls
+    (`World.SightVersion`), the fixtures in the area it searched or what the player has explored changes. A fixture
+    is a Blocking entity that can't move and isn't a creature skeleton (`PathFixtureChanges.IsFixture`, which the path
+    rules read too: a skeleton is a creature not yet built). `PathFixtureChanges` (a context member MovementModule
+    tracks) keeps a count per neighborhood, bumped for every neighborhood a fixture's footprint covers when World
+    places one, one stops blocking (`World.BlockingEntityPlaced`, `World.BlockingEntityLeft`) or a skeleton is built
+    into one (`CreatureSkeletons.Built`); a walker -- the player now, NPCs later -- sums the few neighborhoods its
+    search area covers (`VersionIn`), with no subscription of its own, so creatures coming, going, walking or
+    streaming in as skeletons, and fixtures out of its reach, never clear a refusal. A press on a container the player may not loot
+    (`ContainerAccessRefusal.LootReserved`) says "Loot reserved" at the cursor, at once or on arrival beside it.
+  - **The menu.** "Walk here", Loot and Shop take the same paths as a press.
+  - **Dodge.** It goes on its key toward the held WASD keys or the cursor (see "A dodge goes on its key, never
+    armed").
+  - **The camera** always follows the player outside Admin Mode. Right-drag panning and Home exist only in Admin
+    Mode, and switching it off homes the camera on the player.
+- **Drawn** (Phase 8, 2026-12-18). The path still ahead is a red line on the ground, not a tile wash, so it never
+  competes with the targeting, telegraph and container washes on the same tiles:
+  - The line runs from the centre of the player's footprint through the centre of the footprint at each step.
+  - An outline marks the footprint the walk ends on.
+  - Both are ground marks (`MapGroundMark.Line`/`Outline`), drawn by `MapRenderer` (`MapGroundLines`: thin rotated
+    rectangles at `TileToScreen` positions, so they follow any projection) after the ground and before what stands
+    on it.
+  - A segment with an end on an unexplored tile, and the outline around an unexplored end, are drawn at half strength:
+    the path there is a guess, planned as if the dark were open (Decision 9), so the line never breaks off and jumps.
+  - A refused tile and an unreachable destination keep their red wash.
+  - The arrival purpose is labelled over its target.
+- **Measured** (Release, seed 1, frames 600-3600, ms/frame):
+  - **Search cost.** The median search is 0.06 ms for a 1x1 and 0.09 ms for a 3x3 (p95 0.21 / 0.36 ms). In play a
+    search costs about 1 ms, since destinations sit behind walls, and there is at most one a step.
+  - **Nobody walking.** Against the `pre-pathing` baseline, 5 runs each, both builds simulated the same world:
+    `EcsContext.Update` 1.233 against 1.255 (ab-20261218-162957).
+  - **Walking.** With `--benchmark-player-walk`, `EcsContext.Update` is 1.237 headless (1.247 at Phase 3). Windowed it
+    is 1.728, with `Shell.Draw` 0.320 and `Draw.Base.MapWindow` 0.234 against Phase 0's standing 1.817 / 0.357 /
+    0.279. Walking itself costs about 0.01 ms a frame, outside every row.
+  - **The walking tour on seed 1 now walks less.** Since a Stagger stopped ending a walk, the player stands staggered
+    by a creature near the start instead of moving on: 2 walks and 6 searches, against Phase 3's 8 and 22. The
+    figures still compare, but they cover fewer searches.
 
 ### Sprite fit outside the map (2026-11-20)
 
@@ -4058,7 +4180,8 @@ FontStashSharp; Presentation, the exe and Tests reference it.
   The game's payload is one record, `DragPayload`; its handlers are `InventoryTransferDropHandler` (the Trade/Shop/Plain
   resolver chain, unchanged inside) and `HotbarBindingDropHandler`.
 - **Everything else the game does with raw input is an `IUiInputHandler`**, one small handler per concern with only
-  required dependencies: a `KeyPressInputHandler` (UIEngine) per hotkey -- U/I/O/F3 and Left Alt --,
+  required dependencies: a `KeyPressInputHandler` (UIEngine) per hotkey -- U/I/O/F3 --, `TargetingModeKeyInputHandler` (a tap of Left Alt switches the targeting mode on release; Alt held
+  through a press is that press's Force Move and switches nothing),
   `AdminModeInputHandler` (F12), `ComparisonInputHandler` (items' and actions' compare modes), `HotbarInputHandler` (the hotbar's hover summary) and
   `ActivationRefusalInputHandler` (the refusal cursor). It started as one `GameInputHandler` with every controller
   optional, which existed only so tests could leave them out; split, a test registers only the handlers it exercises
@@ -4616,9 +4739,8 @@ outside the game build.
   `ActivationEffectResolver.Apply` works out the duration multiplier itself, so actions and items share it; the
   breakdown reads "Intelligence (spell)" (`ValueContributionKind.SpellIntelligence`).
 - **A dodge is what it does** (`Dodges.IsDodge`: its own effects hold a `DodgeActivation`), never Dodge's Guid, so an
-  enhanced dodge -- an NPC's default, a learned one, a race's override -- gets the step tiles, the WASD confirm and its
-  hints. Presentation keeps the answer beside the armed action (`MapViewState.ArmedActionIsDodge`, written only by
-  `ActionTargetingController.SetArmedAction`). A dodge steps one tile (`Dodges.StepTiles`); a longer range is refused
+  enhanced dodge -- an NPC's default, a learned one, a race's override -- goes on its key like Dodge
+  (`ActionTargetingController.TryDodgeAtOnce` asks `Dodges.IsDodge` of the player's effective definition). A dodge steps one tile (`Dodges.StepTiles`); a longer range is refused
   until longer steps exist (TODO.md "Enhanced dodges").
 - **A disabled action's grant is its replacement's.** `Catalog.ResolveId` (Engine) follows redirects; `EntityActions`
   takes every Guid it is asked about and every grant it holds -- the entity's own, applied parts', its blueprint's,

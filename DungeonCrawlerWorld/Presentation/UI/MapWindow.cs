@@ -3,6 +3,7 @@ using UIEngine.TileMaps;
 using Engine.Events;
 using Engine.Math;
 using Engine.Tiles;
+using Game.Modules.Actions;
 using Game.Modules.Containers;
 using Game.Modules.Core.Components;
 using Presentation.Input;
@@ -22,7 +23,7 @@ namespace Presentation.UI;
 /// Hosts the map: MapRenderer draws the world, this window draws the targeting and selection
 /// highlights and floating text over it, and routes its own input hooks (hotkeys, clicks, right-drag)
 /// to whichever collaborator actually owns that concern -- TileMapCamera (pan), ActionTargetingController
-/// (arm/target/confirm), PlayerMovementController (WASD movement). MapWindow itself should stay thin glue
+/// (arm/target/confirm), PlayerMovementController (WASD movement and a press that walks). MapWindow itself should stay thin glue
 /// over those, not accumulate gameplay logic of its own.
 ///
 /// Reads the world only through IMapViewQuery (PLAN-presentation-data-layer.md, Stage 2) -- never a
@@ -148,17 +149,21 @@ public sealed class MapWindow : Window, IContentDropTarget
         }
     }
 
-    /// <summary>Whether the camera re-centres on the player when they move: a right-drag that moves the map stops it, Home resumes it.</summary>
+    /// <summary>Whether the camera re-centres on the player when they move: only Admin Mode's right-drag panning stops it; Home, or Admin Mode switched off, resumes it.</summary>
     private bool _cameraFollowsPlayer = true;
 
     /// <summary>The player's position as last seen by Update, which re-centres only when it changes.</summary>
     private Vector3Int _lastKnownPlayerPosition;
 
+    /// <summary>Admin Mode as of the last Update, so the frame it is switched off homes the camera on the player.</summary>
+    private bool _wasAdminModeOn = AdminMode.IsOn;
+
     /// <summary>Per-frame camera-follow and hover-tracking.</summary>
     /// <remarks>
     /// Re-centers the camera only when the player's own position actually changed since last
     /// frame (not unconditionally every frame) and only while the camera follows the player --
-    /// a right-mouse drag decouples it until Home recouples it.
+    /// Admin Mode's right-mouse drag decouples it until Home recouples it.
+    /// Switching Admin Mode off homes the camera too, as Home does.
     /// </remarks>
     public override void Update(GameTime gameTime)
     {
@@ -171,6 +176,12 @@ public sealed class MapWindow : Window, IContentDropTarget
         {
             _renderer.InvalidateTerrain();
         }
+
+        if (_wasAdminModeOn && !AdminMode.IsOn)
+        {
+            HomeCameraOnPlayer();
+        }
+        _wasAdminModeOn = AdminMode.IsOn;
 
         if (TryGetPlayerPosition(out var playerPosition) && playerPosition != _lastKnownPlayerPosition)
         {
@@ -185,7 +196,7 @@ public sealed class MapWindow : Window, IContentDropTarget
         // Over another window (the hotbar, a menu), the tile beneath it isn't hovered: the cursor isn't on the map. Nor is
         // one while something is dragged: a drop never confirms an armed action, so no preview invites one -- unless the
         // drag armed a drop (DragDropArming), whose preview shows where the release will put it.
-        _actionTargeting.UpdateHoveredTile(IsPointerOver && (!_pointerState.ContentDrag.Visible || _mapViewState.ArmedDrop is not null) ? _pointerState.CursorPosition : null, ContentAbsolutePosition);
+        _actionTargeting.UpdateHoveredTile(IsPointerOver && (!_pointerState.ContentDrag.Visible || _mapViewState.ArmedDrop is not null) ? _pointerState.CursorPosition : null, ContentAbsolutePosition, standsInPlace: (_pointerState.HeldModifiers & KeyModifiers.Shift) != 0);
 
         // Last, after the camera-follow above, so a frame that re-centres rebuilds the renderer's
         // images against the new scroll position.
@@ -210,6 +221,16 @@ public sealed class MapWindow : Window, IContentDropTarget
         var found = _mapView.TryGetOccupant(_mapView.PlayerEntityId, out var player);
         position = player.Position;
         return found;
+    }
+
+    /// <summary>Follows the player again and centres on them, on their layer: Home, and Admin Mode switched off.</summary>
+    private void HomeCameraOnPlayer()
+    {
+        _cameraFollowsPlayer = true;
+        if (TryGetPlayerPosition(out var playerPosition))
+        {
+            SnapCameraToPlayer(playerPosition);
+        }
     }
 
     private void SnapCameraToPlayer(Vector3Int position)
@@ -271,54 +292,174 @@ public sealed class MapWindow : Window, IContentDropTarget
     }
 
     /// <summary>
-    /// A left-click confirms the armed ability/item's activation if either is armed, falling
-    /// back to the ordinary inspector click-select otherwise -- an armed ability or item's target
-    /// selection takes over the click entirely while it's active, matching how the outline
-    /// describes left-click as the universal "activate" gesture once something is armed.
+    /// A left press on the map, as the button goes down: on a container, pile, corpse or shop the player can open, open it, or
+    /// walk to it and then open it; on a creature, walk up to it; otherwise walk to the tile -- with Alt, Force Move to the
+    /// tile whatever stands there. Not while anything is armed (the click confirms it), with Ctrl held (the click inspects) nor
+    /// with Shift held (stand: a Shift-click never moves the player).
     /// </summary>
-    protected override bool OnContentClickAction(Point mousePosition)
+    protected override bool OnContentPressAction(Point mousePosition, KeyModifiers modifiers)
     {
-        _lastSelectedTile = null;
-        if (_mapViewState.IsAnythingArmed)
+        if (_mapViewState.IsAnythingArmed || (modifiers & (KeyModifiers.Control | KeyModifiers.Shift)) != 0 || !TryGetPointerHit(mousePosition, out var hit))
         {
-            _actionTargeting.TryConfirmActivation(mousePosition, ContentAbsolutePosition);
+            return false;
+        }
+
+        _pressScreenPosition = mousePosition;
+        _isPressForceMove = (modifiers & KeyModifiers.Alt) != 0;
+        _isPressOnEntity = false;
+        if (_isPressForceMove)
+        {
+            _playerMovement.WalkTo(hit.Tile, isForceMove: true);
             return true;
         }
 
-        SelectMapNodes(mousePosition);
-        if (TryGetPointerHit(mousePosition, out var hit))
+        foreach (var entityId in hit.OccupantEntityIds)
         {
-            _lastSelectedTile = hit.Tile;
+            if (entityId == _mapView.PlayerEntityId)
+            {
+                continue;
+            }
+
+            if (_mapView.GetInteraction(entityId).WindowKind != ContainerWindowKind.None)
+            {
+                _isPressOnEntity = true;
+                OpenOrWalkToContainer(entityId, hit.Tile);
+                return true;
+            }
+
+            if (_mapView.TryGetOccupant(entityId, out var occupant) && !occupant.IsDead)
+            {
+                _isPressOnEntity = true;
+                _playerMovement.WalkToEntity(entityId, hit.Tile, arrivalLabel: null, onArrival: null);
+                return true;
+            }
+        }
+
+        _playerMovement.WalkTo(hit.Tile);
+        return true;
+    }
+
+    /// <summary>While the left button stays down after a press on the ground, the walk follows the cursor (PlayerMovementController.HoldWalkTo), searching only at the next step -- once the cursor has moved a drag's distance from where it went down, so a click held still keeps its walk while the camera follows the player. A press on a container or creature keeps it until the button is let go, wherever the cursor goes.</summary>
+    protected override void OnContentPressHeldAction(Point mousePosition)
+    {
+        if (_mapViewState.IsAnythingArmed || _isPressOnEntity || !TryGetPointerHit(mousePosition, out var hit))
+        {
+            return;
+        }
+
+        if (_pressScreenPosition is { } pressScreenPosition)
+        {
+            if (Vector2.Distance(new Vector2(pressScreenPosition.X, pressScreenPosition.Y), new Vector2(mousePosition.X, mousePosition.Y)) < UiInputController.TapThresholdPixels)
+            {
+                return;
+            }
+
+            _pressScreenPosition = null;
+        }
+
+        _playerMovement.HoldWalkTo(hit.Tile, _isPressForceMove);
+    }
+
+    /// <summary>Where on the screen the left button went down, until the cursor moves a drag's distance from it: until then the press's own walk stands, however the camera moves the map under a still cursor.</summary>
+    private Point? _pressScreenPosition;
+
+    /// <summary>Whether Alt was held as the left button went down: the held walk is Force Move too.</summary>
+    private bool _isPressForceMove;
+
+    /// <summary>Whether the left button went down on a container or creature: the press's walk to it is held to the end, never steered by the cursor.</summary>
+    private bool _isPressOnEntity;
+
+    /// <summary>
+    /// A left-click confirms the armed ability/item's activation if either is armed -- or, when it can't be used there from
+    /// where the player stands but could be from somewhere, walks into range and confirms on arrival (Decision 10) -- with Alt, a Force Move into range.
+    /// With Shift (stand and use) it never walks: it lands as far as reach goes toward the clicked tile. Otherwise
+    /// Ctrl+click is the inspector's click-select. A plain click's press already walked.
+    /// </summary>
+    protected override bool OnContentClickAction(Point mousePosition)
+    {
+        if (_mapViewState.IsAnythingArmed)
+        {
+            if ((InputModifiers & KeyModifiers.Shift) != 0)
+            {
+                _actionTargeting.TryConfirmActivationInPlace(mousePosition, ContentAbsolutePosition);
+            }
+            else if (!IsPaused && _actionTargeting.TryGetWalkIntoRangeAt(mousePosition, ContentAbsolutePosition, out var armedWalk))
+            {
+                var activation = armedWalk.Activation;
+                if (_playerMovement.WalkToUse(armedWalk, IsPaused, () => UseOnArrival(activation), isForceMove: (InputModifiers & KeyModifiers.Alt) != 0))
+                {
+                    _actionTargeting.DisarmIfArmed(activation);
+                }
+            }
+            else
+            {
+                _actionTargeting.TryConfirmActivation(mousePosition, ContentAbsolutePosition);
+            }
+
+            return true;
+        }
+
+        if ((InputModifiers & KeyModifiers.Control) != 0)
+        {
+            SelectMapNodes(mousePosition);
         }
 
         return true;
     }
 
-    /// <summary>The tile the last click selected, when it was a plain select -- a double-click opens what is there only after one.</summary>
-    private Vector3Int? _lastSelectedTile;
-
-    /// <summary>A double-click on the tile the first click selected opens the topmost thing there whose items open in a window (TryOpenContainer); anything else is a second click.</summary>
-    /// <remarks>Never after a click that confirmed an armed activation, so aiming twice in quick succession never also opens a container.</remarks>
-    protected override bool OnContentDoubleClickAction(Point mousePosition)
+    /// <summary>Uses what a walk into range set out to use, on arrival, at the aim as it stands now (a marked entity followed) -- whatever has been armed since, which stays armed: arming something only shows its reach. When it can't be used, the cursor says why and nothing is armed again.</summary>
+    private void UseOnArrival(ArmedActivation activation)
     {
-        if (_lastSelectedTile is not { } selectedTile || !TryGetPointerHit(mousePosition, out var hit) || hit.Tile != selectedTile)
+        if (_playerMovement.Walk is { } walk && _actionTargeting.TryActivateAtTile(activation, walk.AimedTile) is { } refusal)
+        {
+            _playerMovement.Refuse(walk.AimedTile, refusal);
+        }
+    }
+
+    /// <summary>What the cursor says when a container's loot is someone else's for now (ContainerAccessRefusal.LootReserved).</summary>
+    public const string LootReservedText = "Loot reserved";
+
+    /// <summary>Opens entityId's items when the player can reach them now; when only distance stands in the way, walks until the footprints touch and opens them then -- the one path a click and the menu's "Loot"/"Shop" take. Refused, the cursor says why.</summary>
+    internal bool OpenOrWalkToContainer(int entityId, Vector3Int entityTile)
+    {
+        if (TryOpenContainer(entityId))
+        {
+            return true;
+        }
+
+        var interaction = _mapView.GetInteraction(entityId);
+        if (OnOpenContainerRequested is null)
         {
             return false;
         }
 
-        _lastSelectedTile = null;
-        foreach (var entityId in hit.OccupantEntityIds)
+        if (interaction.AccessRefusal == ContainerAccessRefusal.OutOfReach)
         {
-            if (_mapView.GetInteraction(entityId).WindowKind != ContainerWindowKind.None)
-            {
-                return TryOpenContainer(entityId);
-            }
+            return _playerMovement.WalkToEntity(entityId, entityTile, OpenOptionLabel(interaction), () => OpenContainerOrSayWhy(entityId, entityTile));
         }
 
+        SayWhyContainerIsRefused(interaction.AccessRefusal, entityTile);
         return false;
     }
 
-    /// <summary>Opens entityId's items in their window, if it has one the player can reach now (ContainerAccess, AllowsAccess) -- the one path the "Loot"/"Shop" option and a double-click both take.</summary>
+    /// <summary>Opens entityId's items on arrival beside it, or says why not (its loot reserved, which only reach could hide until then).</summary>
+    private void OpenContainerOrSayWhy(int entityId, Vector3Int entityTile)
+    {
+        if (!TryOpenContainer(entityId))
+        {
+            SayWhyContainerIsRefused(_mapView.GetInteraction(entityId).AccessRefusal, entityTile);
+        }
+    }
+
+    private void SayWhyContainerIsRefused(ContainerAccessRefusal refusal, Vector3Int entityTile)
+    {
+        if (refusal == ContainerAccessRefusal.LootReserved && !AllowsAccess(refusal))
+        {
+            _playerMovement.Refuse(entityTile, LootReservedText);
+        }
+    }
+
+    /// <summary>Opens entityId's items in their window, if it has one the player can reach now (ContainerAccess, AllowsAccess) -- what OpenOrWalkToContainer opens through, at once or on arrival.</summary>
     internal bool TryOpenContainer(int entityId)
     {
         var interaction = _mapView.GetInteraction(entityId);
@@ -351,6 +492,10 @@ public sealed class MapWindow : Window, IContentDropTarget
         takeAll(entityId);
         return true;
     }
+
+    /// <summary>Whether "Loot"/"Shop" can be taken: the items can be reached now, or once the player walks there (OpenOrWalkToContainer).</summary>
+    private static bool CanOpenOrWalkTo(ContainerAccessRefusal refusal) =>
+        AllowsAccess(refusal) || refusal == ContainerAccessRefusal.OutOfReach;
 
     /// <summary>Whether the player may reach a container's items despite refusal: only when there is none, or Admin Mode overrides a loot reservation.</summary>
     internal static bool AllowsAccess(ContainerAccessRefusal refusal) =>
@@ -444,11 +589,12 @@ public sealed class MapWindow : Window, IContentDropTarget
     /// CancelArmedOrPendingAction's own doc comment); only when that was a no-op -- nothing to
     /// cancel -- does it fall through to opening a corpse's context menu, the same "cancel wins
     /// if there's anything to cancel" precedence a left-click's own OnContentClickAction already
-    /// gives TryConfirmActivation over SelectMapNodes.
+    /// gives TryConfirmActivation over SelectMapNodes. A walk into range is pending too, but after what is armed: disarming
+    /// something armed only to see its reach leaves the walk going, and the next tap stops it.
     /// </summary>
     protected override bool OnRightClickTapAction(Point mousePosition)
     {
-        if (!_actionTargeting.CancelArmedOrPendingAction())
+        if (!_actionTargeting.CancelArmedOrPendingAction() && !_playerMovement.StopWalkingToUse())
         {
             TryOpenEntityContextMenuAt(mousePosition);
         }
@@ -457,19 +603,14 @@ public sealed class MapWindow : Window, IContentDropTarget
     }
 
     /// <summary>
-    /// Opens a stacked context menu for everything on the tile under mousePosition -- every
-    /// occupant (Blocking or not), each its own group, with the structure's then the terrain's name
-    /// as last headers when there is at least one occupant group: a read-only name header (see DropdownOption.Header -- also the visual separator
-    /// from the next group, no blank divider needed), "Loot" or "Shop" first if that entity's items
-    /// open in a window (TryOpenContainer, which a double-click takes too), then always
-    /// "Inspect" (Details/Admin inspection -- see MapViewState.InspectionMode's own doc comment
-    /// on why Admin isn't a separate option yet). Internal, not private, so tests can simulate a
-    /// right-click-tap at a specific screen position directly. A miss (off-map, nothing on the
-    /// tile at all) simply opens nothing -- OnRightClickTapAction's only other job, cancelling an
-    /// armed/pending action, already ran and found nothing to cancel either, so a right-click
-    /// over empty space is correctly a total no-op, matching this codebase's "remove unexpected
-    /// actions" principle. Each option is disabled rather than omitted when it can't currently be
-    /// taken ("Loot" when the player can't reach it) so the player sees why, rather than the menu silently missing an option.
+    /// Opens a stacked context menu for the tile under mousePosition -- every occupant (Blocking or not), each its own group:
+    /// a read-only name header (see DropdownOption.Header -- also the visual separator from the next group, no blank divider
+    /// needed), "Loot" or "Shop" first if that entity's items open in a window (OpenOrWalkToContainer: open now, or walk there
+    /// and open), then always "Inspect" (Details/Admin inspection -- see MapViewState.InspectionMode's own doc comment on why
+    /// Admin isn't a separate option yet) -- then the structure's and the terrain's names as headers and "Walk here", the
+    /// menu twin of a left press. Internal, not private, so tests can simulate a right-click-tap at a specific screen position
+    /// directly. Off the map it opens nothing. Each option is disabled rather than omitted when it can't currently be taken
+    /// ("Loot (reserved)") so the player sees why, rather than the menu silently missing an option.
     /// </summary>
     internal void TryOpenEntityContextMenuAt(Point mousePosition)
     {
@@ -485,22 +626,20 @@ public sealed class MapWindow : Window, IContentDropTarget
 
         foreach (var entityId in hit.OccupantEntityIds)
         {
-            AddEntityGroup(options, entityId);
+            AddEntityGroup(options, entityId, tilePosition);
         }
 
-        // Structures and terrain are cells, not entities, so they offer nothing to loot, trade with or
-        // inspect. They still get named headers beneath the occupants' groups so the menu says what
-        // they stand among and on -- but never a menu of their own, which would be a menu with
-        // nothing in it to choose.
-        if (options.Count > 0 && _mapView.TryGetStructure(mapPosition.X, mapPosition.Y, _mapViewState.CurrentMapLayer, out var structure))
+        if (_mapView.TryGetStructure(mapPosition.X, mapPosition.Y, _mapViewState.CurrentMapLayer, out var structure))
         {
             options.Add(DropdownOption.Header(structure.Name));
         }
 
-        if (options.Count > 0 && _mapView.TryGetTerrain(mapPosition.X, mapPosition.Y, _mapViewState.CurrentMapLayer, out var terrain))
+        if (_mapView.TryGetTerrain(mapPosition.X, mapPosition.Y, _mapViewState.CurrentMapLayer, out var terrain))
         {
             options.Add(DropdownOption.Header(terrain.Name));
         }
+
+        options.Add(new DropdownOption("Walk here", null, true, () => _playerMovement.WalkTo(tilePosition)));
 
         if (AdminMode.IsOn)
         {
@@ -514,14 +653,14 @@ public sealed class MapWindow : Window, IContentDropTarget
     }
 
     /// <summary>Appends one occupant's own group to the tile's stacked menu -- a read-only name header, then whatever options it offers.</summary>
-    private void AddEntityGroup(List<DropdownOption> options, int entityId)
+    private void AddEntityGroup(List<DropdownOption> options, int entityId, Vector3Int entityTile)
     {
         var interaction = _mapView.GetInteraction(entityId);
         options.Add(DropdownOption.Header(interaction.Name));
 
         if (interaction.WindowKind != ContainerWindowKind.None && OnOpenContainerRequested is not null)
         {
-            options.Add(new DropdownOption(OpenOptionLabel(interaction), null, AllowsAccess(interaction.AccessRefusal), () => TryOpenContainer(entityId)));
+            options.Add(new DropdownOption(OpenOptionLabel(interaction), null, CanOpenOrWalkTo(interaction.AccessRefusal), () => OpenOrWalkToContainer(entityId, entityTile)));
         }
 
         if (OffersTakeAll(in interaction) && OnTakeAllRequested is not null)
@@ -556,7 +695,14 @@ public sealed class MapWindow : Window, IContentDropTarget
         OnInspectionOpened?.Invoke();
     }
 
-    protected override void OnEscapeAction() => _actionTargeting.CancelArmedOrPendingAction();
+    /// <summary>Escape cancels what is armed or pending first, and only then stops the player's walk: disarming something armed only to see its reach leaves a walk into range going.</summary>
+    protected override void OnEscapeAction()
+    {
+        if (!_actionTargeting.CancelArmedOrPendingAction())
+        {
+            _playerMovement.StopWalking();
+        }
+    }
 
     /// <summary>The map's own hotkeys -- only invoked while this window holds focus (see UiInputController.RouteHotkeysToFocusedWindow).</summary>
     protected override void OnHotkeysAction(KeyboardState keyboardState, KeyboardState previousKeyboardState)
@@ -566,13 +712,9 @@ public sealed class MapWindow : Window, IContentDropTarget
             _mapViewState.IsPausedByPlayer = !_mapViewState.IsPausedByPlayer;
         }
 
-        if (WasKeyPressed(keyboardState, previousKeyboardState, Keys.Home))
+        if (AdminMode.IsOn && WasKeyPressed(keyboardState, previousKeyboardState, Keys.Home))
         {
-            _cameraFollowsPlayer = true;
-            if (TryGetPlayerPosition(out var playerPosition))
-            {
-                SnapCameraToPlayer(playerPosition);
-            }
+            HomeCameraOnPlayer();
         }
 
         if (WasKeyPressed(keyboardState, previousKeyboardState, Keys.PageUp))
@@ -587,17 +729,27 @@ public sealed class MapWindow : Window, IContentDropTarget
         if (!IsPaused)
         {
             _claimedKeysThisFrame.Clear();
-            _actionTargeting.TryClaimDodgeDirectionalKey(keyboardState, previousKeyboardState, _claimedKeysThisFrame);
+            _actionTargeting.ClaimKeysOfThisFramesDodge(keyboardState, _claimedKeysThisFrame);
             _playerMovement.HandleInput(keyboardState, previousKeyboardState, _claimedKeysThisFrame);
         }
     }
 
-    /// <summary>Snapshots the scroll position the moment a right-mouse-drag starts, so OnRightDragAction always has a fixed anchor to measure the drag against.</summary>
-    protected override void OnRightDragStartAction() => _camera.BeginDrag();
+    /// <summary>Whether a right-drag is panning the map: one started in Admin Mode, the only time the camera leaves the player (PLAN-pathfinding-and-click-to-move.md, Decision 13).</summary>
+    private bool _isPanning;
+
+    /// <summary>In Admin Mode, snapshots the scroll position the moment a right-mouse-drag starts, so OnRightDragAction always has a fixed anchor to measure the drag against; outside it a right drag moves nothing.</summary>
+    protected override void OnRightDragStartAction()
+    {
+        _isPanning = AdminMode.IsOn;
+        if (_isPanning)
+        {
+            _camera.BeginDrag();
+        }
+    }
 
     protected override void OnRightDragAction(Vector2 totalPixelDeltaSinceStart)
     {
-        if (totalPixelDeltaSinceStart == Vector2.Zero)
+        if (!_isPanning || totalPixelDeltaSinceStart == Vector2.Zero)
         {
             return;
         }
@@ -612,6 +764,12 @@ public sealed class MapWindow : Window, IContentDropTarget
 
     protected override void OnRightDragEndAction()
     {
+        if (!_isPanning)
+        {
+            return;
+        }
+
+        _isPanning = false;
         var snap = _camera.EndDrag();
         if (snap != Point.Zero)
         {

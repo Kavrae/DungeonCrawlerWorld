@@ -48,7 +48,7 @@ public sealed class DodgeFootprintTests
     {
         foreach (var footprint in new[] { new Vector2Byte(1, 1), LargeFootprint, HugeFootprint })
         {
-            foreach (var (_, _, screenDirection) in DodgeFootprint.DirectionalKeys)
+            foreach (var (_, screenDirection) in MovementKeys.All)
             {
                 var direction = global::Presentation.MapRendering.GameMapView.Projection.StepOf(screenDirection);
                 var sideTile = DodgeFootprint.SideTile(direction, FootprintPosition, footprint);

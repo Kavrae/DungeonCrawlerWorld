@@ -10,8 +10,9 @@ namespace Game.Bootstrap;
 /// <summary>The read-only views over a game session's state that everything outside Game reads it through.</summary>
 public sealed class GameViews
 {
-    public GameViews(World.World world, GameModuleContext context, LocalTierRoster localTierRoster)
+    public GameViews(World.World world, GameModuleContext context, LocalTierRoster localTierRoster, IPlayerWalkView playerWalk)
     {
+        PlayerWalk = playerWalk;
         var componentManager = context.ComponentManager;
 
         MapView = new MapViewQuery(world, componentManager, context.Terrain, context.Definitions, context.SimulationClock, context.PlayerSight);
@@ -38,6 +39,9 @@ public sealed class GameViews
     }
 
     public IMapViewQuery MapView { get; }
+
+    /// <summary>The player's walk: where it goes and the steps still to take. PlayerCommands starts and stops it.</summary>
+    public IPlayerWalkView PlayerWalk { get; }
 
     /// <summary>Every sprite the content declares, for Presentation to check against the manifest it loaded.</summary>
     public ContentSpriteIds ContentSpriteIds { get; }

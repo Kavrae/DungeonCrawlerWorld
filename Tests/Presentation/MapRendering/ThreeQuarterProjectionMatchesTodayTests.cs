@@ -165,7 +165,7 @@ public sealed class ThreeQuarterProjectionMatchesTodayTests
             [Keys.D] = new(1, 0),
         };
 
-        foreach (var (key, _, direction) in DodgeFootprint.DirectionalKeys)
+        foreach (var (key, direction) in MovementKeys.All)
         {
             Assert.AreEqual(stepOfKey[key], Projection.GridStepFor(direction), key.ToString());
         }

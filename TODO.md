@@ -131,46 +131,57 @@ rows one per line -- so a hand-written area and a saved one look the same.
   and saved unchanged is byte-identical; an area left with an undefined symbol saves to Drafts with its row and column
   in the Error List; undo a flood fill in one step.
 
-#### Aura glow clarity: an FFXIV-style aura look, or a soft bleed with a highlight line; lights as their own effect
+#### Aura look: an FFXIV-style indicator for every aura, separate from its light (after the isometric conversion)
 
-Today the glow stops hard at the last tile an aura reaches: `SpriteUber.fx`'s `GlowAt` lights nothing whose own tile has no
-glow, so light shades smoothly inside the area and is cut off square at its edge, and the same glow shows both auras that
-do something (lava, Holy Ground, a shrine, Toxic Aura) and plain light (Scroll of Torch's aura, which has no effects).
-Make an aura read clearly as an area with an effect, and split plain light off from it.
-- **Primary: Final Fantasy XIV as the reference for aura glows.** FFXIV marks a lasting ground effect (a healer's
-  Asylum or Sacred Soil, a boss's puddle) as a decal on the ground: a faint tinted fill with a brighter rim at its edge,
-  drawn under characters and scenery. Research first, from footage of the game, its colour, softness, blending, the rim's
-  width and any motion, and how it stays readable without hiding the ground or competing with combat telegraphs -- then
-  build the closest fit to this map's tiles and per-tile glow texture. Write down what was taken from it and what was left
-  out, in IMPLEMENTATION-NOTES.
-- **Secondary: a soft bleed plus a highlight line.** If the FFXIV look doesn't fit, or reads worse in game: let the light
-  bleed a little past the affected tiles, so it reads as light rather than a painted region, and draw a thin highlight
-  line along the boundary of the tiles the aura actually reaches, so the player can still see exactly where its effect
-  applies.
-- **Lights are their own effect.** Lamps and torches are light, not an aura's mark: a separate shader effect (its own
-  texture or mode of the sprite effect, its own look -- warm falloff, no edge line), so the aura look only ever means
-  "something here affects you". Decide how content declares a light (a light source on a blueprint, terrain or grant,
-  rather than an aura with no effects) and move Scroll of Torch onto it; whether a light also lights walls and entities
-  is that effect's own decision, separate from the rules below.
-- **Floor only, behind everything** (both aura options). The aura look draws on floor surfaces only -- never on walls'
-  faces or tops, never on entities -- and sits under every entity and wall, which draw over it. The ground image
+Do this once the isometric view overhaul is complete. Today an aura that gives no light shows a glow that stops hard at
+the last tile it reaches (`SpriteUber.fx`'s `GlowAt` lights nothing whose own tile has no glow, so it shades smoothly inside
+the area and is cut off square at its edge), while an aura that emits light (`AuraDefinition.EmitsLight`: lava, torches,
+the lantern) draws no glow at all -- its light is its look -- so where its effect applies is only as clear as its light,
+and a brighter light nearby can wash it out (lava under a torch; see the colour weighting in `LightField.LightAt`). Make
+every aura that does something read clearly as an area with an effect, lit or not, and let light be lighting.
+- **Light extends past the aura's bounds and fades smoothly**, rather than stopping at the last tile the aura reaches:
+  light is lighting, not the mark of the effect's area. Light stays an aura property (`EmitsLight`); what changes is its
+  reach and falloff, decided apart from the aura's size (a light radius or falloff of its own on the definition).
+- **Windowed inverse-square falloff for light**: `(1 - (d/r)^2)^2 / (1 + k*d^2)`, as Unreal and Frostbite do -- inverse
+  square near the source, exactly zero at the light radius `r` (content's number), so there is no endless tail to cut off
+  and sight never sweeps further for faint light. A light-only falloff, not a new `AuraFalloff` member: aura effects keep
+  theirs. Raise `LightField.FullLightPower` (8 today, e.g. to 256) with it: in eighths, true inverse square rounds a
+  torch to dark within about three tiles. The sums already have room (`int` power, `long` colour). The curve costs the
+  same per tile as linear (or a lookup per power and radius); the cost is the reach, about 2r^2 tiles per source for its
+  sight sweep and its sums, which the Cost bullet below measures.
+- **Primary: an FFXIV-style overlay as the aura's indicator.** FFXIV marks a lasting ground effect (a healer's Asylum or
+  Sacred Soil, a boss's puddle) as a decal on the ground drawn under characters and scenery. Here: an out-to-in gradient
+  -- strongest at its boundary, fading toward its centre -- so its edge is sharp and exactly where the effect stops, in a
+  more saturated version of the aura's colour (the light's colour for a light aura), so it stays readable inside its own
+  light and beside white light. Research first, from footage of the game, its colour, softness, blending, the rim's width
+  and any motion, and how it stays readable without hiding the ground or competing with combat telegraphs -- then build
+  the closest fit to this map's tiles and per-tile glow texture. Write down what was taken from it and what was left out,
+  in IMPLEMENTATION-NOTES.
+- **Secondary: a soft bleed plus a highlight line.** If the FFXIV look doesn't fit, or reads worse in game: let the glow
+  bleed a little past the affected tiles, and draw a thin highlight line along the boundary of the tiles the aura actually
+  reaches, so the player can still see exactly where its effect applies.
+- **Only auras that do something get the look.** A light aura with no effects (Torch's Light, the lantern, Crawler's
+  Light) is drawn as its light alone, so the indicator only ever means "something here affects you".
+- **Floor only, behind everything** (both options). The indicator draws on floor surfaces only -- never on walls' faces or
+  tops, never on entities -- and sits under every entity and wall, which draw over it. The ground image
   (`MapTileLayerCache`) holds floors and walls' faces together and is lit per pixel as one quad, so the face pixels must be
   told apart: render the faces into an image of their own (or a mask of the floor's pixels) so only the floor gets it.
   Entities stay lit along their ground row (`SpriteGlow.AlongGroundRow`) by the reach as it is now, unless the experiment
   shows they should change too.
-- **Not distracting.** Low alpha in the aura's own colour; any line a constant width in screen pixels at every zoom (the
-  outline already sizes itself this way from texture-coordinate derivatives). Motion only if the reference calls for it
-  and it stays quiet. Try each over lava fields, Holy Ground, a shrine and Toxic Aura, alone and overlapping, next to a
-  light, and at the farthest and closest zooms; keep what reads at a glance and fades into the background otherwise.
+- **Not distracting.** Low alpha; any line a constant width in screen pixels at every zoom (the outline already sizes
+  itself this way from texture-coordinate derivatives). Motion only if the reference calls for it and it stays quiet.
 - **Where the edge comes from.** The glow texture is one texel per tile, already blended across auras (`AuraGlowBlend`),
   so an edge taken from its coverage marks where glow starts and stops, not where one aura meets another. Decide whether
   that is enough, or whether it needs per-aura coverage (a coverage bit per aura in the field, or a second per-tile texture
   for edges) -- and keep `AuraView` as the only thing Presentation reads.
 - **Cost.** Every lit floor pixel pays for this, so measure GPU frame time windowed at a busy zoom before and after (the
-  headless benchmark draws nothing); read the neighbouring texels once, not per effect, and the light effect only where a
-  light reaches. Pairs with "Sprite effect: overlap the glow's two texture reads" (Medium), which changes the same reads.
-- Ends with an in-game check of the cases above and a decision recorded in IMPLEMENTATION-NOTES -- which aura option won,
-  and how lights are declared and drawn.
+  headless benchmark draws nothing); read the neighbouring texels once, not per effect. A longer light reach costs on the
+  CPU too: `LightField` adds each source over every tile of its reach, and sight sweeps as far as anything is lit, so
+  benchmark moving lights (the crawler's own, a carried lantern) at the new reach. Pairs with "Sprite effect: overlap the
+  glow's two texture reads" (Medium), which changes the same reads.
+- Ends with an in-game check -- lava fields beside a torch, Holy Ground, a shrine, Toxic Aura, a lantern, alone and
+  overlapping, at the farthest and closest zooms -- and the decision recorded in IMPLEMENTATION-NOTES: which option won,
+  and how far light reaches past an aura.
 
 #### UiInputController.Update: one key and hotkey routing path
 
@@ -1066,6 +1077,42 @@ hold where it is.
 
 ### High Priority
 
+#### Movement off the action lock again: walking and casting together
+
+A step sets the shared action lock today (`MovementSystem` through `ActionLockGate.Lock`), so a walk (part 3's
+click-to-move, `PlayerWalk`) and an action wait on each other: casting while walking is hard to time, since every step
+pushes the next cast back. Give movement its own cooldown again, so an entity can act while it walks.
+- **Walking speed stays gated:** a step sets a movement cooldown of its own (a plain `uint` "can step again at" frame,
+  compared at the reader), its length a variable speed from the walker's agility -- Dexterity, since the game has no
+  Agility score -- on a curve of its own, separate from the action lock's. The diagonal x1.41 and the Legs/Feet
+  penalties (`BodyPartEffectsSystem`) move onto it.
+- **Dodge uses the movement cooldown**, not one of its own and never the action lock: the player can auto-path or
+  dodge-move constantly, and dodge-moving costs only the constant input it needs. Its length follows everything a
+  step's does -- Dexterity, the diagonal, and leg and foot damage (the Legs/Feet penalties) -- so a crawler with
+  wounded legs dodges as slowly as it walks, never faster.
+- **Decide:** what a Delayed windup does to walking (part 3 holds a walk still during a windup, as today); what
+  Stagger and Paralysis set (both cooldowns, today's rule); how the input buffer holds a move and an action at once;
+  NPCs on the same rules.
+- Overlaps "Walking and action animations" (Presentation, High), whose first part is this rule: build them as one, the
+  animation's duration being the movement cooldown.
+
+#### Default attack: a bindable action, race-driven for the player
+
+A left click on a hostile creature walks up to it and stops (`PLAN-pathfinding-and-click-to-move.md` Decision 10):
+nothing is attacked without an armed action. A default attack is the action a plain left click on a hostile uses, as
+Diablo's primary skill: walk into its range, then use it, again while the button is held.
+- **Bindable:** the player chooses which action it is, as any hotbar binding (the Actions window, drag onto a
+  default-attack slot), and it shows where hotbar bindings show.
+- **Race-driven default:** a race names the player's default attack (a Human's punch, a race with claws its claw), so a
+  new crawler has one before choosing; a race override of that action follows `EntityActions`' resolution.
+- **Equipment** replaces it while a weapon is held and puts the racial default back when it is unequipped
+  ("Equipment (Game)").
+- **Decide:** its slot (a new `HotkeySlot`, or the existing DefaultAttack slot, which holds Dodge today); what a held
+  button does between uses (wait for the lock, or walk to follow a target that moves out of range); whether a windup
+  attack as default is allowed; whether NPCs get the same field for their own behaviors.
+- Walking into range is part 3's armed-click rule (`TargetResolution.IsAimAllowed` goals), so a ranged default attack
+  never walks into melee.
+
 #### Wands cast their spell, as scrolls do
 
 A wand is its own copy of a spell today: `WandActivator` carries its own targeting, and the record its own `fx`, so the
@@ -1602,20 +1649,21 @@ expensive one to build.
 
 #### Grid pathfinding and navigation
 
-No pathfinding exists. Creatures move by random adjacent steps (the `WanderStep` behavior), and the NPC
-behavior plan's Engage/Flee (`PLAN-npc-behavior-composition.md`) step one tile toward or away from a
-hostile, which gets stuck on the first wall. Every planned feature that sends a creature somewhere needs
-this: `SeekTarget` ("Movement System"), NPCs using shops, mobs looting corpses, corpse-cleanup NPCs,
-companions following through `EndOfLevelStairs`, NPCs avoiding stairs, quest NPCs, and the plan's
-deferred errands.
-- **Path queries over `IMapQuery`:** A* with an octile heuristic (diagonals cost x√2, matching the
-  movement lock), or Jump Point Search on uniform-cost areas. Blocking comes from `IMapQuery.IsBlocking`
-  and structures. Other creatures are dynamic obstacles handled at step time (wait, repath or swap),
-  not baked into the path.
-- **Per-agent cost filters:** one query, different rules per agent -- flyers ignore ground terrain,
-  diggers can pass walls at a cost on `UnderGround`, a lava-immune creature doesn't avoid lava, a
-  cowardly one weights tiles near hostiles (see "MapLayer interaction", Game). Costs come from
-  `TerrainCell` flyweights, so no per-tile nav data is stored.
+The player paths (PLAN-pathfinding-and-click-to-move.md; IMPLEMENTATION-NOTES "Pathfinding and click-to-move"):
+`Engine.Tiles.GridPathSearch` (A*, octile, allocation-free once warm) searches by Game's `PathRules` (the step rule,
+fixtures as walls, `"pc"` path costs on terrain and auras), and `PlayerWalk` follows, re-paths and waits on creatures.
+NPCs don't path yet. Creatures move by random adjacent steps (the `WanderStep` behavior), and the NPC behavior plan's
+Engage/Flee (`PLAN-npc-behavior-composition.md`) step one tile toward or away from a hostile, which gets stuck on the
+first wall. Every planned feature that sends a creature somewhere needs this: `SeekTarget` ("Movement System"), NPCs
+using shops, mobs looting corpses, corpse-cleanup NPCs, companions following through `EndOfLevelStairs`, NPCs avoiding
+stairs, quest NPCs, and the plan's deferred errands.
+- **Share the search:** an NPC searches with `GridPathSearch` and `PathRules`, knowing every tile (`IExploredTiles`
+  null) until perception exists ("Field of view and perception"), and follows as `PlayerWalk` does: one search per
+  step at most, other creatures handled at step time (wait, detour or swap), never baked into the path.
+- **Per-agent cost filters:** one search, different rules per agent -- flyers ignore ground terrain, diggers can pass
+  walls at a cost on `UnderGround`, a lava-immune creature doesn't avoid lava,
+  a cowardly one weights tiles near hostiles (see "MapLayer interaction", Game). Costs stay on the terrain and aura
+  definitions, so no per-tile nav data is stored.
 - **Flow fields for crowds:** many creatures chasing the player share one Dijkstra map centred on the
   player (Local radius only, recomputed when the player moves a tile), instead of an A* each. Flee uses
   the same map, inverted and rescaled (Brogue's "safety map"), which avoids fleeing into corners.
@@ -2461,6 +2509,20 @@ Until then a shop or small building is a single entity up to Huge, like the 2x2 
 
 ### Low Priority
 
+#### Game Start: entering the dungeon
+
+A new game opens on the player already standing in the starting area with every window up. Instead:
+- **The player enters the dungeon by a staircase**, as an in-game animation -- the crawler coming down it onto the floor
+  -- with no UI and no overlays drawn (no windows, HUD, hotbar, targeting, floating text).
+- **A system notification welcomes them to the dungeon** once they are down.
+- **Then the player gains control**, and the UI and overlays flicker into existence, as if the system were switching on
+  around them.
+- Input other than skipping does nothing until control is handed over; open whether the intro can be skipped, and
+  whether the world simulates during it (creatures moving below the stairs) or waits.
+- A state of its own in "Game flow -- start menu, session states, floor transitions" (Game, Medium): what updates and
+  what input does while it lasts. The staircase can share its look with "EndOfLevelStairs" (Presentation), and the
+  flicker should keep to the glow rule's limit on flashing (no more than three flashes a second, WCAG).
+
 #### Advanced Scrolls
 
 Let a scroll hold effects of its own beside its spell, and hold several spells, cast either all at once or one after
@@ -3034,6 +3096,12 @@ Slot/stat rules. Companion to the Engine/Presentation equipment items. Once Comp
 broadly, some slot *counts* (not just which slots exist) should scale with an entity's active,
 non-disabled body parts of the matching type (a ring per finger, shrinking if a hand is lost) -- Simple
 entities keep a fixed layout.
+- **Weapons and the default attack** ("Default attack: a bindable action, race-driven for the player", High):
+  - Equipping a weapon while the race's default attack is bound replaces that binding with the weapon's default
+    attack. A default attack the player chose themselves is left alone.
+  - Unequipping a weapon replaces its actions wherever they are bound (decide with what: an empty slot, or what was
+    bound there before the weapon), and puts the racial default back in place of its default attack, if that was
+    bound.
 
 #### Melee actions should declare which body parts perform them
 
@@ -3451,6 +3519,19 @@ the first glitches, all presentation-only: none changes what the simulation does
 ## Presentation
 
 ### High Priority
+
+#### Cursor text over the map: Inspect, Force Move, Open, Loot, Trade
+
+Words at the cursor (`CursorTextContent`) saying what a left click on the map will do, while it hovers the map:
+- **Ctrl held:** "Inspect" (Ctrl+click is the inspector's select, `PLAN-pathfinding-and-click-to-move.md` Decision 11).
+- **Shift held:** "Force Move".
+- **Over a container the player can open:** "Open"; "Loot" over a corpse; "Trade" over a shop. Whether it opens, and
+  which window, is Game's (`ContainerAccess`, `EntityInteractionView.WindowKind`), read only for what the player can
+  see (`MapViewState.Sight`).
+- Built when what it shows changes, never per frame (a `KeyedCache` keyed on the modifier and the hovered occupant),
+  and gone the moment the cursor leaves the map or the key is released.
+- Decide which wins when several apply (Ctrl over a chest: "Inspect", since Ctrl's click inspects), and whether an
+  armed action's own cursor text (`DropCursorText`, the targeting switch) hides these.
 
 #### Remove stack merging and divergent item stacking
 
@@ -4208,11 +4289,38 @@ keep them inside it once they step past its edge.
 - **Cost.** Every scroll change changes the cached terrain and glow images' key (`MapImageKey`), so each
   recentre re-renders both; fewer recentres should mean fewer re-renders --
   measure it.
-- **Interactions.** Map-edge clamping, Home resuming follow after a right-drag (snap to centre, or
-  only far enough to bring the player inside the zone), zoom changes, teleports and window shifts (snap
-  to centre), and check for anything that assumes the player is at the view's centre.
-- Smoothing the scroll (see the screen-shake note, which also needs a camera offset) is a separate
-  question; decide whether the two share the same offset first.
+- **Interactions.** Map-edge clamping, leaving Admin Mode homing the camera after a right-drag pan (snap to
+  centre, or only far enough to bring the player inside the zone), zoom changes, teleports and window shifts
+  (snap to centre), and check for anything that assumes the player is at the view's centre.
+- Smoothing the scroll is "Smooth camera follow", below; decide whether the two share the same offset first.
+
+#### Smooth camera follow
+
+The camera follows the player outside Admin Mode, snapping a tile with each step, and click-to-move makes walking
+the common case (PLAN-pathfinding-and-click-to-move.md Decision 13). Ease the view toward the player instead, with
+part 4's animation work (a step drawn as a slide between tiles), so the camera and the sprite move together.
+- **What eases:** a sub-tile camera offset (`TileMapCamera`'s drag remainder already is one), shared with screen
+  shake.
+- **A short delay before following:** once the player starts moving, the camera holds still for a moment (a few
+  tenths of a second, tuned by eye) before it eases after them, so the map isn't already moving under the cursor
+  while a click is still being made. Today the camera moves on the first step, and a press on a chest or creature has
+  to be held against that: the tap threshold (`UiInputController.TapThresholdPixels`) and the press's locked target
+  work around it. With the delay, the first step of a walk leaves the view where the player clicked. Decide whether
+  the delay restarts after each stop or only at the start of a walk, and whether WASD and a dodge wait too.
+- **What must not change:** a click resolves the tile under the cursor as drawn, so a hold's cursor-follow and the
+  tap threshold read the eased view.
+- **Cost:** every scroll change re-renders the terrain and glow images (`MapImageKey`); a sub-tile offset should draw
+  the cached images shifted rather than rebuild them. Measure with `--benchmark-camera-pan` and
+  `--benchmark-player-walk`.
+
+#### Ground item labels on a held key
+
+Diablo II and III, Torchlight and Path of Exile show the names of items lying on the ground while Alt is held, so a
+player can click a name to walk there and pick it up. Left Alt is the targeting switch (a tap) and Force Move (held for a press) here
+(PLAN-pathfinding-and-click-to-move.md, Decision 11's part 4 note), so choose Right Alt, a toggle, or a rebindable key.
+- **Shown:** each seen pile's, corpse's and container's name over it, stacked where they overlap, coloured by rarity.
+- **A click on a label** walks to it and opens it, the same path as a press on the pile (`OpenOrWalkToContainer`).
+- **Only what is seen** (`MapViewState.Sight`), like every map reader.
 
 #### Player status window
 
@@ -4648,6 +4756,17 @@ from the UIEngine work, `IContentDropHandler`). The outcome may be "no change"; 
 
 ### Low Priority
 
+#### Mouse button hotbars
+
+Optional hotbar slots on the mouse's middle and extra buttons (4, 5, and more where the mouse has them), never left or
+right, which drive moving, menus and confirming (`PLAN-pathfinding-and-click-to-move.md` Decision 11).
+- **They use up existing slots**, never add to them: assigning a mouse button takes a slot from the hotbar's count
+  (`HotkeySlotLayout`), so the number of things bound stays the same however the player plays.
+- **They behave as their keys do**, through the same press path (`HotbarKeyInputHandler`): arm and confirm, a
+  re-press confirming, a dodge going at once toward the cursor (Decision 12).
+- **Decide:** whether the setting is per slot or a whole row moved to the mouse; how the slot shows its mouse button
+  (an icon in place of the key letter); what a mouse with no extra buttons shows.
+
 #### Highlight the tile the map's context menu is open for
 
 Inventory cells and hotbar slots are highlighted while their right-click menu is open (IMPLEMENTATION-NOTES "Context
@@ -4830,8 +4949,18 @@ with `ApplySettings`/`SaveSettings`.
 
 Settings it holds:
 - **Default Targeting Mode** -- Ground or Target (default Ground). `MapViewState.TargetingMode` is set to the
-  selected value on startup; Left Alt (`TargetingModeSwitch`) still switches it for the rest of the session without
-  changing the setting.
+  selected value on startup; a tap of Left Alt (`TargetingModeKeyInputHandler`) still switches it for the rest of the
+  session without changing the setting.
+- **Walk Into Range** -- On or Off (default On). On is today's: a click with something armed that can't land from where
+  the player stands walks into range and uses it on arrival (`MapWindow.OnContentClickAction`, `PlayerWalk`'s Aim
+  walks). Off makes every armed click behave as a Shift-click does (stand and use: as far as reach goes toward the
+  click, `ActionTargetingController.TryConfirmActivationInPlace`), so a cast never walks the player anywhere -- the MOBA
+  complaint of a cast out of range walking into danger. Low priority.
+- **Mouse buttons** -- rebinding the left and right buttons' map gestures: which button walks (a press, a hold, a click
+  on a container or creature) and which confirms, cancels and opens the context menu, so a player can move on the right
+  button as in League of Legends. Every gesture keeps one path whichever button runs it (`MapWindow`'s press, click and
+  right-click hooks); the modifiers (Shift to stand and use, Alt to Force Move, Ctrl to inspect) go with the gesture,
+  not the button. Low priority.
 - **Activation Style** -- Manual or QuickCast (default Manual), a radio button group. Manual is today's hotbar: a
   press arms the slot, and a click or a second press confirms it. QuickCast is "QuickCast mode" (Presentation, High):
   holding the key arms it, and releasing it over a valid target activates it. Hovering over an option's text or its
@@ -4976,6 +5105,25 @@ would clutter the screen in play live in a UI edit mode, as FFXIV's HUD Layout d
 ## Global
 
 ### High Priority
+
+#### Investigate work done ahead while the game is paused
+
+While the game is paused (`MapViewState.IsGamePaused`: the player's pause, menu mode, the inspector's Edit mode) the
+simulation stands still and the frame has time to spare. Investigate which processes could be done ahead then, so the
+first frames after unpausing cost less -- and the work of any frame where the result is known in advance:
+- **Pathfinding.** A walk queued while paused searches at once (`PlayerWalk.Start`); its re-paths, the wide second
+  try (`TrySearchWide`) and creature detours could be ready before the first step. NPC walks, once they path, could
+  plan their next stretch.
+- **Entity decisions.** `NpcDecisionSystem`'s choosing only reads (`Evaluate`, writes refused in Debug), and each
+  decision's rolls are derived from its key and frame, so the choices for the first frames after unpausing could be
+  worked out while paused, as long as nothing they read changes before they act.
+- **Others to look for:** neighborhood planning already runs on a worker (`NeighborhoodStreamer`); sight and light for
+  where the player is about to step; the aura field for sources about to move.
+- **Decide:** what may be done ahead without breaking determinism (a seed decides everything:
+  `Tests/Determinism`) -- the result must be exactly what the frame would have worked out, so anything that can change
+  in between invalidates it; whether it runs on the main thread in the paused frames or on workers (workers read, the
+  main thread writes, in order: the multithreading decisions); and how it is measured (`--benchmark-player-walk`, a
+  paused run of the frame costs).
 
 #### Find the one-off allocation in `WithTheLinkOn_ASimulationFrameAllocatesNothing`
 

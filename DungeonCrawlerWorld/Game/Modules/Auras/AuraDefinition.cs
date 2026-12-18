@@ -1,6 +1,7 @@
 using Engine.Tiles;
 using Engine.Tags;
 using Game.Effects;
+using Game.World;
 using Microsoft.Xna.Framework;
 
 namespace Game.Modules.Auras;
@@ -52,6 +53,9 @@ public sealed record AuraDefinition(
 {
     public IReadOnlyList<Effect> Effects { get; init; } = Effects ?? [];
 
+    /// <summary>What entering a tile this aura reaches multiplies a path's step by (PathCosts), whatever its power there: above 1 a path goes around, below 1 out of its way to cross.</summary>
+    public float PathCost { get; init; } = PathCosts.Neutral;
+
     /// <summary>Whether an entity in range holds an exposure to this aura at all.</summary>
     public bool HasEffects => Effects.Count > 0;
 
@@ -73,6 +77,7 @@ public sealed record AuraDefinition(
         Falloff == other.Falloff &&
         GlowOpacityMultiplier == other.GlowOpacityMultiplier &&
         EmitsLight == other.EmitsLight &&
+        PathCost == other.PathCost &&
         Effects.SequenceEqual(other.Effects);
 
     public override int GetHashCode()
@@ -87,6 +92,7 @@ public sealed record AuraDefinition(
         hash.Add(Falloff);
         hash.Add(GlowOpacityMultiplier);
         hash.Add(EmitsLight);
+        hash.Add(PathCost);
         foreach (var effect in Effects)
         {
             hash.Add(effect);

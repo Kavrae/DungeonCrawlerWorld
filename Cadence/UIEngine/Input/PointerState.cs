@@ -7,7 +7,7 @@ namespace UIEngine.Input;
 /// <remarks>Payload is whatever the IContentDragSource that started the drag named, null when nothing is dragged; only the content that draws the ghost and the drop handlers read it.</remarks>
 public readonly record struct ContentDragState(bool Visible, object? Payload, Vector2 SourceSize, Point CursorPosition);
 
-/// <summary>Where the pointer is and what it's dragging, as UiInputController last saw it, for content that draws at the cursor.</summary>
+/// <summary>Where the pointer is, what it's dragging and the modifier keys held, as UiInputController last saw it, for content that draws at the cursor.</summary>
 /// <remarks>UiInputController rewrites it at the end of every Update; built before it, so the contents that read it can take it in their constructors.</remarks>
 public sealed class PointerState
 {
@@ -19,4 +19,7 @@ public sealed class PointerState
 
     /// <summary>The topmost element under the cursor, null over nothing -- what the input handlers were handed this frame.</summary>
     public Element? HoveredElement { get; internal set; }
+
+    /// <summary>The modifier keys held, for content whose look follows them while the pointer is over it (a preview of what a modified click would do).</summary>
+    public KeyModifiers HeldModifiers { get; internal set; }
 }

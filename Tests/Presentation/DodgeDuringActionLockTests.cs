@@ -61,8 +61,7 @@ public sealed class DodgeDuringActionLockTests
 
         public void DirectionalDodge(Keys key)
         {
-            ActionTargeting.HandleHotkeySlotPress(HotkeySlot.DefaultAttack);
-            ActionTargeting.TryClaimDodgeDirectionalKey(new KeyboardState(key), new KeyboardState(), []);
+            ActionTargeting.HandleHotbarHotkeys(new KeyboardState(Keys.F, key), new KeyboardState());
         }
     }
 
@@ -114,7 +113,7 @@ public sealed class DodgeDuringActionLockTests
         {
             Ecs = ecs,
             PlayerEntityId = playerEntityId,
-            Movement = new PlayerMovementController(playerCommands, camera),
+            Movement = new PlayerMovementController(playerCommands, playerWalk: null, camera),
             ActionTargeting = actionTargeting,
         };
     }

@@ -64,5 +64,6 @@ public sealed class MovementModule : IGameModule
             movementDisabled));
 
         systemManager.RegisterFrameScoped(context.MovedEntities);
+        context.PathFixtureChanges.Track(componentManager.GetPackedPool<MovementComponent>(), context.EntityFactory.Skeletons);
     }
 }

@@ -3,6 +3,7 @@ using Engine.Tiles;
 using Game.Content;
 using Game.Effects;
 using Game.Tags;
+using Game.World;
 
 namespace Game.Modules.Auras;
 
@@ -34,6 +35,7 @@ internal static class AuraContentCodecs
             ContentField.Enum("fo", "Falloff", AuraFalloff.Linear),
             ContentField.Number("go", "Glow opacity multiplier", 0, 1, 0.5f),
             ContentField.Boolean("li", "Emits light"),
+            ContentField.Number("pc", "Path cost (1 neutral; above, paths go around; below, out of their way to cross)", PathCosts.Minimum, PathCosts.Maximum, PathCosts.Neutral),
         ]);
 
         public override void WriteProperties(ContentWriter writer, AuraDefinition value)
@@ -48,6 +50,7 @@ internal static class AuraContentCodecs
             writer.Enum("fo", value.Falloff, AuraFalloff.Linear);
             writer.Number("go", value.GlowOpacityMultiplier, 0.5f);
             writer.Boolean("li", value.EmitsLight);
+            writer.Number("pc", value.PathCost, PathCosts.Neutral);
         }
 
         public override AuraDefinition Read(ContentObject element) => new(
@@ -60,7 +63,10 @@ internal static class AuraContentCodecs
             element.Enum("fo", AuraFalloff.Linear),
             element.Number("go", 0.5f),
             element.String("d"),
-            element.Boolean("li"));
+            element.Boolean("li"))
+        {
+            PathCost = element.Number("pc", PathCosts.Neutral),
+        };
     }
 
     /// <summary>The aura is its Guid in the Auras table, resolved when the record is read -- the table is loaded before anything that grants one.</summary>

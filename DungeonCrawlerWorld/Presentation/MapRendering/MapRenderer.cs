@@ -483,15 +483,27 @@ public sealed class MapRenderer : IDisposable
         }
     }
 
-    /// <summary>Each ground mark as an ellipse under its footprint, over the ground and walls' faces and under the walls' tops and the row walk.</summary>
+    /// <summary>Each ground mark in its shape -- a ring under its footprint, an outline around it, a line between two footprints' centres --, over the ground and walls' faces and under the walls' tops and the row walk.</summary>
     private void DrawGroundMarks<TTarget>(TTarget batch, MapImageKey key, IReadOnlyList<MapGroundMark> groundMarks, Texture2D groundRingTexture)
         where TTarget : ISpriteDrawTarget
     {
+        var lineThickness = MapGroundLines.ThicknessFor(_camera.CurrentTileSize);
         for (var markIndex = 0; markIndex < groundMarks.Count; markIndex++)
         {
             var mark = groundMarks[markIndex];
-            var footprint = _camera.FootprintOnScreen(new Point(mark.Position.X, mark.Position.Y), new Point(mark.Size.X, mark.Size.Y));
-            MapGroundRing.Draw(batch, groundRingTexture, mark.Color, footprint);
+            switch (mark.Shape)
+            {
+                case MapGroundMarkShape.Line:
+                    MapGroundLines.DrawSegment(batch, _camera.TileToScreen(MapGroundMark.FootprintCentre(mark.Position, mark.Size)), _camera.TileToScreen(MapGroundMark.FootprintCentre(mark.LineEnd, mark.Size)), lineThickness, mark.Color);
+                    break;
+                case MapGroundMarkShape.Outline:
+                    MapGroundLines.DrawOutline(batch, _camera, mark.Position, mark.Size, lineThickness, mark.Color);
+                    break;
+                default:
+                    var footprint = _camera.FootprintOnScreen(new Point(mark.Position.X, mark.Position.Y), new Point(mark.Size.X, mark.Size.Y));
+                    MapGroundRing.Draw(batch, groundRingTexture, mark.Color, footprint);
+                    break;
+            }
         }
     }
 

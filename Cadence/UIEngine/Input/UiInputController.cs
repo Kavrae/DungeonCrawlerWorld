@@ -20,6 +20,9 @@ public sealed class UiInputController
     /// <summary>MouseState.ScrollWheelValue's units per standard wheel detent -- the FNA/XNA convention, not configurable per-device.</summary>
     private const float WheelNotchValue = 120f;
 
+    /// <summary>How far the cursor moves from where a button went down before the press is a drag (PointerGesture): the one tap-versus-drag distance, for a hook that tells the two apart itself.</summary>
+    public const float TapThresholdPixels = PointerGesture.TapThresholdPixels;
+
     /// <summary>Content pixels scrolled per wheel detent -- roughly three lines of the 8pt font most window content uses, matching typical OS scroll-speed defaults.</summary>
     private const float ScrollPixelsPerNotch = 24f;
 
@@ -50,6 +53,12 @@ public sealed class UiInputController
 
     /// <summary>_lastClickHandler's PoolReturnCount when it handled its click -- a different count is the instance's later use.</summary>
     private int _lastClickHandlerPoolReturnCount;
+
+    /// <summary>The element that took the left press now held (Element.HandlePress), or null -- it gets every held frame and the release.</summary>
+    private Element? _pressHolder;
+
+    /// <summary>_pressHolder's PoolReturnCount when it took the press -- a different count means it went back to its pool since.</summary>
+    private int _pressHolderPoolReturnCount;
 
     private readonly UiLayerStack _layers;
     private Vector2 _screenSize;
@@ -422,6 +431,11 @@ public sealed class UiInputController
             HandleTextSelectionDrag(leftButtonBecameDrag);
         }
 
+        if (mouseState.LeftButton == ButtonState.Pressed && _previousMouseState.LeftButton == ButtonState.Pressed && CurrentPressHolder() is { } pressHolder)
+        {
+            pressHolder.HandlePressHeld(CurrentMousePosition);
+        }
+
         if (mouseState.RightButton == ButtonState.Pressed && _previousMouseState.RightButton == ButtonState.Released)
         {
             HandleRightDragStart();
@@ -463,6 +477,7 @@ public sealed class UiInputController
         _pointerState.CursorPosition = CurrentMousePosition;
         _pointerState.ContentDrag = new ContentDragState(ContentDragGhostVisible, _contentDrag?.Payload, _contentDragSourceSize, CurrentMousePosition);
         _pointerState.HoveredElement = _hoveredInteraction.Element;
+        _pointerState.HeldModifiers = keyboardState.HeldModifiers();
         SyncTextInput();
     }
 
@@ -790,6 +805,7 @@ public sealed class UiInputController
         }
 
         TryStartContentDrag(clickPosition);
+        OfferPress(clickPosition);
 
         foreach (var handler in _inputHandlers)
         {
@@ -935,6 +951,12 @@ public sealed class UiInputController
     private void HandleMouseRelease()
     {
         var releasePosition = CurrentMousePosition;
+        if (CurrentPressHolder() is { } pressHolder)
+        {
+            _pressHolder = null;
+            pressHolder.HandlePressReleased(releasePosition);
+        }
+
         if (_leftGesture.Track(releasePosition) && _textSelectionDragBox is not null)
         {
             HandleTextSelectionDrag(becameDrag: true);
@@ -988,6 +1010,33 @@ public sealed class UiInputController
         _activeInteraction = ElementInteraction.NotHit;
         DragDelta = Vector2.Zero;
         _textSelectionDragBox = null;
+    }
+
+    /// <summary>Offers a press to the pressed element, then each ancestor, until one takes it (Element.HandlePress) -- only a plain press on content: no window move or resize, no scrollbar, no content drag source.</summary>
+    private void OfferPress(Point clickPosition)
+    {
+        _pressHolder = null;
+        if (_activeInteraction.Kind != ElementDragInteractionKind.None || _activeInteraction.ScrollbarPart != ScrollbarPart.None || _contentDrag is not null)
+        {
+            return;
+        }
+
+        if (_activeInteraction.Element?.FirstSelfOrAncestor((clickPosition, _pressModifiers), static (candidate, press) => candidate.HandlePress(press.clickPosition, press._pressModifiers)) is { } holder)
+        {
+            _pressHolder = holder;
+            _pressHolderPoolReturnCount = holder.PoolReturnCount;
+        }
+    }
+
+    /// <summary>The element holding the left press, while it hasn't gone back to its pool since it took it.</summary>
+    private Element? CurrentPressHolder()
+    {
+        if (_pressHolder is { } holder && holder.PoolReturnCount != _pressHolderPoolReturnCount)
+        {
+            _pressHolder = null;
+        }
+
+        return _pressHolder;
     }
 
     /// <summary>

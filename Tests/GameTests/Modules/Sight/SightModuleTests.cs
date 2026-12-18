@@ -144,6 +144,23 @@ public sealed class SightModuleTests
     }
 
     [TestMethod]
+    public void UncolouredLight_BrightensATile_WithoutWashingOutColouredLightsColour()
+    {
+        var (session, _) = SessionWithPlayer();
+        session.World.SetTerrain(12, 10, TerrainLayer.Ground, new TerrainCell(session.World.Terrain.GetId(BuiltInTerrainIds.Lava)));
+        RunFrame(session, 1);
+        var sight = session.Views.SightView;
+        Assert.IsTrue(sight.TryGetSeenLight(Tile(11, 10), out var lavaOnly));
+
+        Spawn(session, WallTorch.Id, 11, 11);
+        RunFrame(session, 2);
+        Assert.IsTrue(sight.TryGetSeenLight(Tile(11, 10), out var lavaAndTorch));
+
+        Assert.IsGreaterThan(lavaOnly.Color.B + 100, (int)lavaOnly.Color.R, "the lava's light is orange");
+        Assert.AreEqual(lavaOnly.Color, lavaAndTorch.Color, "the torch's uncoloured light leaves the lava's colour as it was");
+    }
+
+    [TestMethod]
     public void AnAuraThatGivesNoLight_LeavesTheLightAsItWas_WhileATorchChangesIt()
     {
         var (session, _) = SessionWithPlayer();

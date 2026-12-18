@@ -312,7 +312,7 @@ public sealed class NpcDecisionSystemTests
     {
         var session = BuildSession(playerPosition: Beside(CreaturePosition));
         var dummy = session.Spawn(TestDummyBlueprint.Id, CreaturePosition);
-        var stateView = new GameViews(session.Build.World, session.Build.Context, session.Build.LocalTierRoster).ActionStateView;
+        var stateView = new GameViews(session.Build.World, session.Build.Context, session.Build.LocalTierRoster, Game.Modules.Actions.PlayerWalk.For(session.Build.World, session.Build.Context)).ActionStateView;
         var windups = new List<(int EntityId, PendingWindupComponent Pending)>();
         var telegraphed = false;
 

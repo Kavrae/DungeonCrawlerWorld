@@ -77,7 +77,7 @@ public sealed class PlayerMovementControllerTests
             new Engine.Events.EventBus());
 
         var camera = TestMapCameras.Over(world);
-        return new Harness { Controller = new PlayerMovementController(playerCommands, camera), Clock = clock, ComponentManager = componentManager, Camera = camera };
+        return new Harness { Controller = new PlayerMovementController(playerCommands, playerWalk: null, camera), Clock = clock, ComponentManager = componentManager, Camera = camera };
     }
 
     [TestMethod]

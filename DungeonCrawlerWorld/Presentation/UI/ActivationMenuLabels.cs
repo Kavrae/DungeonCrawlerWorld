@@ -10,7 +10,7 @@ public static class ActivationMenuLabels
     /// <summary>Arms it, for a target to be picked on the map.</summary>
     public const string Arm = "Arm";
 
-    /// <summary>Uses what is already armed -- a re-press of its hotbar slot -- when it is neither drunk nor cast (a wand, an attack, Dodge).</summary>
+    /// <summary>Uses what is already armed -- a re-press of its hotbar slot -- when it is neither drunk nor cast (a wand, an attack).</summary>
     public const string Activate = "Activate";
 
     /// <summary>Uses an armed potion -- from the hotbar it is drunk.</summary>

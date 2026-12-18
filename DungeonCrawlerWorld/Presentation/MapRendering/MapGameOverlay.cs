@@ -1,5 +1,7 @@
 using UIEngine.TileMaps;
+using System.Diagnostics;
 using Engine.Math;
+using Game.Modules.Actions;
 using Game.Views;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -12,11 +14,11 @@ using UIEngine.Rendering;
 
 namespace Presentation.MapRendering;
 
-/// <summary>Draws what the player is doing on the map over the world MapRenderer drew -- targeting and footprint highlights, windup charge fills, Dodge's WASD hints -- and names the selection's ground mark, which MapRenderer draws under the entities.</summary>
+/// <summary>Draws what the player is doing on the map over the world MapRenderer drew -- targeting and footprint highlights, windup charge fills, the walk's arrival label -- and names the selection's ground mark, which MapRenderer draws under the entities.</summary>
 /// <remarks>
 /// The game's overlay, not the map's: it reads the player's targeting and inspection state (ActionTargetingController,
 /// MapViewState). Everything shown on tiles is written into MapOverlayTexels each frame and drawn as one quad over the visible
-/// grid through the sprite effect's tile overlay; a tile outside the grid is ignored. Dodge's letters are text, drawn after.
+/// grid through the sprite effect's tile overlay; a tile outside the grid is ignored. The arrival label is text, drawn after.
 /// </remarks>
 public sealed class MapGameOverlay : IDisposable
 {
@@ -29,6 +31,7 @@ public sealed class MapGameOverlay : IDisposable
     private readonly MapViewState _mapViewState;
     private readonly TileMapCamera _camera;
     private readonly ActionTargetingController _actionTargeting;
+    private readonly PlayerMovementController _playerMovement;
     private readonly FontStashTextMeasurer _badgeFontMeasurer;
     /// <summary>How many textures the overlay rotates through, so a frame's upload never writes a texture an earlier frame still in flight on the GPU reads.</summary>
     private const int TexturesInFlight = 3;
@@ -39,8 +42,9 @@ public sealed class MapGameOverlay : IDisposable
     private readonly Texture2D?[] _textures = new Texture2D?[TexturesInFlight];
     private int _nextTextureIndex;
 
-    public MapGameOverlay(IMapViewQuery mapView, MapViewState mapViewState, TileMapCamera camera, ActionTargetingController actionTargeting, FontService fontService)
+    public MapGameOverlay(IMapViewQuery mapView, MapViewState mapViewState, TileMapCamera camera, ActionTargetingController actionTargeting, PlayerMovementController playerMovement, FontService fontService)
     {
+        _playerMovement = playerMovement;
         _mapView = mapView;
         _mapViewState = mapViewState;
         _camera = camera;
@@ -48,7 +52,7 @@ public sealed class MapGameOverlay : IDisposable
         _badgeFontMeasurer = fontService.GetTextMeasurer(fontService.GetFont(GameFontChrome.MapBadgeFontSize));
     }
 
-    /// <summary>Fills groundMarks with the selection's ring for MapRenderer to draw under what stands on it: under the followed entity in Detail inspection, under the selected tile's Blocking occupant -- or the tile itself when it has none -- otherwise.</summary>
+    /// <summary>Fills groundMarks for MapRenderer to draw under what stands on them: the selection's ring -- under the followed entity in Detail inspection, under the selected tile's Blocking occupant, or the tile itself when it has none, otherwise -- then the player's walk as a line and the outline where it ends.</summary>
     public void CollectGroundMarks(List<MapGroundMark> groundMarks)
     {
         groundMarks.Clear();
@@ -61,22 +65,25 @@ public sealed class MapGameOverlay : IDisposable
         {
             AddSelectedTileMark(groundMarks);
         }
+
+        AddWalkMarks(groundMarks);
     }
 
-    /// <summary>Draws the targeting highlights as one tile overlay, then Dodge's letters.</summary>
+    /// <summary>Draws the targeting highlights as one tile overlay, then the arrival label.</summary>
     public void Draw(SpriteEffectBatch spriteBatch)
     {
         _camera.FillGridRegion(TileOverscan.None, _grid);
         _texels.Begin(_grid);
         AddTargetingHighlights();
         AddContainerDropHighlight();
+        AddWalkRefusedMarks();
 
         if (!_texels.IsEmpty)
         {
             DrawTileOverlay(spriteBatch);
         }
 
-        DrawDodgeDirectionalHints(spriteBatch);
+        DrawArrivalLabel(spriteBatch);
     }
 
     public void Dispose()
@@ -132,6 +139,9 @@ public sealed class MapGameOverlay : IDisposable
     /// only ever populates HoveredFootprint from an in-range anchor, so this never marks a tile
     /// that wouldn't actually be hit.
     ///
+    /// The tile under the cursor is washed too when neither covers it: a click there walks into range and uses it there
+    /// (ActionTargetingController.TryGetWalkIntoRangeAt).
+    ///
     /// Once a Delayed ability is actually queued, Disarm already clears TargetableTiles (there's
     /// nothing left to aim), but the player benefits from still seeing exactly which tiles are
     /// about to be hit once the windup ends -- so this falls back to
@@ -158,6 +168,11 @@ public sealed class MapGameOverlay : IDisposable
                 {
                     _texels.AddWash(tile.X, tile.Y, CombatTargetPalette.PlayerTargetColor * TargetSelectionMaskAlpha);
                 }
+            }
+
+            if (_mapViewState.HoveredTile is { } hoveredTile && !targetableTiles.Contains(hoveredTile) && !_actionTargeting.HoveredFootprintContains(hoveredTile))
+            {
+                _texels.AddWash(hoveredTile.X, hoveredTile.Y, CombatTargetPalette.PlayerTargetColor * TargetSelectionMaskAlpha);
             }
         }
         else if (_actionTargeting.PendingWindupTargetTiles is { } pendingTargetTiles)
@@ -206,33 +221,6 @@ public sealed class MapGameOverlay : IDisposable
         return false;
     }
 
-    /// <summary>
-    /// While Dodge is armed, labels the tile each WASD key aims at on its side of the player's footprint
-    /// (DodgeFootprint.SideTile) with that key -- the only action whose confirm can come from a movement key
-    /// instead of its own hotkey (ActionTargetingController.TryClaimDodgeDirectionalKey), so it
-    /// needs its own affordance the player wouldn't otherwise expect. Diagonal neighbors are still
-    /// reachable (click, or same-key-then-click), just not via a single key -- no hint drawn there.
-    /// A direction Dodge can't step to (not in TargetableTiles: PlayerCommands.CanStepToward) gets no hint, as its key does nothing.
-    /// </summary>
-    private void DrawDodgeDirectionalHints(SpriteEffectBatch spriteBatch)
-    {
-        if (!_mapViewState.ArmedActionIsDodge || _mapViewState.TargetableTiles is not { } targetableTiles || !_mapView.TryGetOccupant(_mapView.PlayerEntityId, out var player))
-        {
-            return;
-        }
-
-        foreach (var (_, label, direction) in DodgeFootprint.DirectionalKeys)
-        {
-            var tile = DodgeFootprint.SideTile(_camera.Projection.StepOf(direction), player.Position, player.Size);
-            if (!targetableTiles.Contains(tile) || !_camera.TryGetFootprintOnScreen(new Point(tile.X, tile.Y), new Point(1, 1), out var hintTile))
-            {
-                continue;
-            }
-
-            LabelRenderer.DrawCentered(spriteBatch, _badgeFontMeasurer, label, hintTile.TopLeft, hintTile.Size, Color.White, outline: true);
-        }
-    }
-
     /// <summary>The container a held item is over, washed green when it would take the drop and red when it wouldn't, across its whole footprint.</summary>
     private void AddContainerDropHighlight()
     {
@@ -279,6 +267,96 @@ public sealed class MapGameOverlay : IDisposable
         }
 
         groundMarks.Add(SelectionMark(followed));
+    }
+
+    /// <summary>The player's walk on the ground: a line from the centre of the player's footprint through the centre of the footprint at each step still ahead, then an outline around the footprint it ends on; only on the layer shown. A segment with an end on a tile the player hasn't explored, and the outline around an unexplored end, are drawn at half strength: the path there is a guess, planned as if the dark were open.</summary>
+    private void AddWalkMarks(List<MapGroundMark> groundMarks)
+    {
+        if (_playerMovement.Walk is not { IsWalking: true } walk
+            || !_mapView.TryGetOccupant(_mapView.PlayerEntityId, out var player)
+            || player.Position.Z != _mapViewState.CurrentMapLayer)
+        {
+            return;
+        }
+
+        var walkerSize = walk.End.Size;
+        var from = player.Position;
+        var fromIsExplored = true;
+        foreach (var step in walk.StepsAhead)
+        {
+            if (step.Z != _mapViewState.CurrentMapLayer)
+            {
+                break;
+            }
+
+            var stepIsExplored = IsExploredUnder(step, walkerSize);
+            groundMarks.Add(MapGroundMark.Line(new Point(from.X, from.Y), new Point(step.X, step.Y), walkerSize, fromIsExplored && stepIsExplored ? PlayerWalkPalette.PathLineColor : PlayerWalkPalette.GuessedPathLineColor));
+
+            from = step;
+            fromIsExplored = stepIsExplored;
+        }
+
+        var (end, endSize) = walk.End;
+        if (end.Z == _mapViewState.CurrentMapLayer)
+        {
+            groundMarks.Add(MapGroundMark.Outline(new Point(end.X, end.Y), endSize, IsExploredUnder(end, endSize) ? PlayerWalkPalette.DestinationOutlineColor : PlayerWalkPalette.GuessedDestinationOutlineColor));
+        }
+    }
+
+    /// <summary>Whether the player has explored the middle tile of the footprint of walkerSize at origin.</summary>
+    private bool IsExploredUnder(Vector3Int origin, Vector2Byte walkerSize) =>
+        _mapViewState.Sight.At(origin.X + (walkerSize.X - 1) / 2, origin.Y + (walkerSize.Y - 1) / 2, origin.Z).State != MapTileSightState.Unexplored;
+
+    /// <summary>A red mark on the tile of a click that could get no closer, for a moment, and on the tile a walk is going to but can't reach while it walks as near as it can (Decision 5).</summary>
+    private void AddWalkRefusedMarks()
+    {
+        if (_playerMovement.RefusedMark is { } refused && Stopwatch.GetElapsedTime(refused.Timestamp) < PlayerMovementController.RefusedMarkDuration)
+        {
+            AddRefusedMark(refused.Tile);
+        }
+
+        if (_playerMovement.Walk is { IsWalking: true, ReachesGoal: false } walk)
+        {
+            AddRefusedMark(walk.Destination);
+        }
+    }
+
+    private void AddRefusedMark(Vector3Int tile)
+    {
+        if (tile.Z == _mapViewState.CurrentMapLayer && _mapViewState.Sight.At(tile.X, tile.Y, tile.Z).State != MapTileSightState.Unexplored)
+        {
+            _texels.AddWash(tile.X, tile.Y, PlayerWalkPalette.RefusedMarkColor);
+        }
+    }
+
+    /// <summary>What arriving will do ("Loot", "Shop", the armed action's name) over where the walk is going: over the entity it goes to while the player sees it, else over the destination tile once explored. A cue, so drawn at full strength.</summary>
+    private void DrawArrivalLabel(SpriteEffectBatch spriteBatch)
+    {
+        if (_playerMovement.Walk is not { IsWalking: true } walk || _playerMovement.ArrivalLabel is not { } label)
+        {
+            return;
+        }
+
+        TileFootprintScreen footprint;
+        if (walk.FollowedEntityId is { } entityId && _mapViewState.Sight.CanSee(entityId) && _mapView.TryGetOccupant(entityId, out var occupant))
+        {
+            if (occupant.Position.Z != _mapViewState.CurrentMapLayer || !_camera.TryGetFootprintOnScreen(new Point(occupant.Position.X, occupant.Position.Y), new Point(occupant.Size.X, occupant.Size.Y), out footprint))
+            {
+                return;
+            }
+        }
+        else
+        {
+            var tile = walk.Destination;
+            if (tile.Z != _mapViewState.CurrentMapLayer || _mapViewState.Sight.At(tile.X, tile.Y, tile.Z).State == MapTileSightState.Unexplored ||
+                !_camera.TryGetFootprintOnScreen(new Point(tile.X, tile.Y), new Point(1, 1), out footprint))
+            {
+                return;
+            }
+        }
+
+        var labelArea = new Vector2(footprint.Size.X, footprint.TileScreenSize.Y);
+        LabelRenderer.DrawCentered(spriteBatch, _badgeFontMeasurer, label, footprint.TopLeft - new Vector2(0f, labelArea.Y), labelArea, PlayerWalkPalette.ArrivalLabelColor, outline: true);
     }
 
     private static MapGroundMark SelectionMark(OccupantView occupant) =>

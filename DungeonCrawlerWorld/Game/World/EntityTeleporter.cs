@@ -73,6 +73,7 @@ public sealed class EntityTeleporter(World world, DirectComponentPool<TransformC
         var teleportMove = new EntityMovedEvent(entityId, originPosition, destination, size);
         moves.Record(teleportMove);
         eventBus.Publish(teleportMove);
+        eventBus.Publish(new EntityTeleportedEvent(entityId));
         return true;
     }
 }

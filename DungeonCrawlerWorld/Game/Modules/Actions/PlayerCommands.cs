@@ -42,6 +42,11 @@ namespace Game.Modules.Actions;
 ///
 /// With nothing buffered, the held direction is written instead, but only while the player is at rest and has no
 /// activation request pending -- holding a key is not a new command, so it never replaces one.
+///
+/// A walk (MoveTo, PlayerWalk) is followed the same way: with nothing buffered and no key held, its next step is written
+/// whenever the player could take a held step. Any new command ends it -- a move, an action, an item activation, another
+/// walk -- and so do a teleport, the player's death and StopWalking (Escape). An interruption only pauses it: a Stagger
+/// or a hold in place keeps the player still until it ends, and the walk goes on.
 /// </remarks>
 public sealed class PlayerCommands
 {
@@ -67,6 +72,7 @@ public sealed class PlayerCommands
     private readonly ItemCatalog _itemCatalog;
     private readonly SimulationClock _simulationClock;
     private readonly EntityActions _entityActions;
+    private readonly PlayerWalk? _walk;
 
     private CommandKind _kind;
     private Vector3Int _moveDirection;
@@ -91,7 +97,8 @@ public sealed class PlayerCommands
         ItemCatalog itemCatalog,
         SimulationClock simulationClock,
         EntityActions entityActions,
-        EventBus eventBus)
+        EventBus eventBus,
+        PlayerWalk? walk = null)
     {
         _world = world;
         _transformPool = transformPool;
@@ -105,15 +112,19 @@ public sealed class PlayerCommands
         _itemCatalog = itemCatalog;
         _simulationClock = simulationClock;
         _entityActions = entityActions;
+        _walk = walk;
 
         eventBus.Subscribe<ActivationUsedEvent>(OnActivationUsed);
         eventBus.Subscribe<EntityInterruptedEvent>(OnEntityInterrupted);
+        eventBus.Subscribe<EntityTeleportedEvent>(OnEntityTeleported);
+        eventBus.Subscribe<EntityDiedEvent>(OnEntityDied);
     }
 
     /// <summary>Buffers a one-tile move in <paramref name="direction"/>, replacing any buffered command.</summary>
     /// <remarks>A zero direction is a request to stand still: it clears any step already written once it is written itself.</remarks>
     public void QueueMove(Vector3Int direction)
     {
+        StopWalk(PlayerWalkStop.Replaced);
         Buffer(CommandKind.Move);
         _moveDirection = direction;
         TryWriteBuffered();
@@ -128,6 +139,7 @@ public sealed class PlayerCommands
             return false;
         }
 
+        StopWalk(PlayerWalkStop.Replaced);
         Buffer(CommandKind.Action);
         _actionId = actionId;
         _selection = selection;
@@ -150,6 +162,7 @@ public sealed class PlayerCommands
             return false;
         }
 
+        StopWalk(PlayerWalkStop.Replaced);
         Buffer(CommandKind.Item);
         _stackInstanceId = stackInstanceId;
         _activatedFromSlot = activatedFromSlot;
@@ -168,6 +181,91 @@ public sealed class PlayerCommands
         InventoryQueries.TryResolveEffectiveItem(_itemCatalog, in stack, out var item)
             ? InventoryQueries.FramesUntilReady(_world.PlayerEntityId, in stack, item, _actionLocks, now)
             : int.MaxValue;
+
+    /// <summary>Starts walking the player to <paramref name="tile"/> by the cheapest path it knows, replacing any buffered command or walk; returns why not, starting nothing, when it can't.</summary>
+    /// <remarks>Refused while the player winds up (only a Dodge moves them then), and when no tile nearer <paramref name="tile"/> can be reached. The first step is written at once when the player may step. Force Move walks every tile as neutral, whatever it costs.</remarks>
+    public PlayerWalkRefusal MoveTo(Vector3Int tile, bool isForceMove = false) =>
+        StartWalk(PlayerWalkTarget.ToTile(tile, isForceMove));
+
+    /// <summary>Starts walking the player until its footprint touches <paramref name="entityId"/>'s, following it as it moves, as MoveTo does.</summary>
+    public PlayerWalkRefusal MoveToEntity(int entityId)
+    {
+        if (_walk is null)
+        {
+            return PlayerWalkRefusal.NoWayCloser;
+        }
+
+        var key = _walk.KeyOf(entityId);
+        return key.IsNone ? PlayerWalkRefusal.TargetGone : StartWalk(PlayerWalkTarget.ToEntity(key));
+    }
+
+    /// <summary>Starts walking the player until <paramref name="selection"/> could be confirmed from where they stand (<paramref name="effectiveSpec"/>'s aim rule), following the entity it marks, as MoveTo does.</summary>
+    /// <remarks>
+    /// With nothing marked and a shape that ignores where it is aimed (a melee swing), the walk follows the creature on the aimed
+    /// tile the player sees (PlayerWalk.CreatureToFollow), aiming at the tile of its footprint that was aimed at. Refused
+    /// (OutOfReach) when no place the player can reach allows the aim: nothing walks. What is used on arrival is the caller's
+    /// (IPlayerWalkView.Stopped).
+    /// </remarks>
+    /// <param name="isForceMove">Force Move: the walk into range ignores every path cost, as an Alt-click's walk to a tile does.</param>
+    public PlayerWalkRefusal MoveToUse(TargetingSpec effectiveSpec, TargetSelection selection, bool isForceMove = false)
+    {
+        if (_walk is null ||
+            selection.HasMarkedEntity ||
+            _walk.CreatureToFollow(_world.PlayerEntityId, effectiveSpec, selection.AimedTile) is not { } entityId ||
+            !_transformPool.TryGetReadonly(entityId, out var followed))
+        {
+            return StartWalk(PlayerWalkTarget.ToAim(effectiveSpec, selection, isForceMove: isForceMove));
+        }
+
+        var offset = new Vector2Byte(
+            (byte)System.Math.Clamp(selection.AimedTile.X - followed.Position.X, 0, followed.Size.X - 1),
+            (byte)System.Math.Clamp(selection.AimedTile.Y - followed.Position.Y, 0, followed.Size.Y - 1));
+        return StartWalk(PlayerWalkTarget.ToAim(effectiveSpec, selection, _walk.KeyOf(entityId), offset, isForceMove));
+    }
+
+    /// <summary>Points the player's walk at <paramref name="tile"/> as a held button does every frame, starting one if none is under way -- without searching until the next step, and never while a command is buffered or an activation pending, so a held button resumes after them.</summary>
+    /// <remarks>Refusals are quiet here: a held button refused every frame says nothing (PlayerWalk.Retarget).</remarks>
+    public void HoldWalkTo(Vector3Int tile, bool isForceMove)
+    {
+        var playerEntityId = _world.PlayerEntityId;
+        if (_walk is null || _kind != CommandKind.None || _pendingActions.Has(playerEntityId) || _pendingItemActivations.Has(playerEntityId))
+        {
+            return;
+        }
+
+        if (_walk.Retarget(playerEntityId, tile, isForceMove, _pendingWindups.Has(playerEntityId)) == PlayerWalkRefusal.None)
+        {
+            TryWriteWalkStep(playerEntityId);
+        }
+    }
+
+    private PlayerWalkRefusal StartWalk(PlayerWalkTarget target)
+    {
+        if (_walk is null)
+        {
+            return PlayerWalkRefusal.NoWayCloser;
+        }
+
+        var playerEntityId = _world.PlayerEntityId;
+        var refusal = _walk.Start(playerEntityId, target, _pendingWindups.Has(playerEntityId));
+        if (refusal == PlayerWalkRefusal.None)
+        {
+            Clear();
+            TryWriteWalkStep(playerEntityId);
+        }
+
+        return refusal;
+    }
+
+    /// <summary>Stops the player's walk on purpose (Escape). Returns whether the player was walking.</summary>
+    public bool StopWalking()
+    {
+        var wasWalking = _walk is { IsWalking: true };
+        StopWalk(PlayerWalkStop.Stopped);
+        return wasWalking;
+    }
+
+    private void StopWalk(PlayerWalkStop reason) => _walk?.Stop(_world.PlayerEntityId, reason);
 
     /// <summary>Drops the buffered command. Returns whether there was one.</summary>
     /// <remarks>A step waiting on an activation already written is not buffered input, so it is kept.</remarks>
@@ -193,8 +291,15 @@ public sealed class PlayerCommands
             _pendingActivationStep = null;
         }
 
-        if (TryWriteBuffered() || _kind != CommandKind.None || heldDirection == new Vector3Int())
+        _walk?.StopIfArrived(playerEntityId);
+        if (TryWriteBuffered() || _kind != CommandKind.None)
         {
+            return;
+        }
+
+        if (heldDirection == new Vector3Int())
+        {
+            TryWriteWalkStep(playerEntityId);
             return;
         }
 
@@ -236,6 +341,49 @@ public sealed class PlayerCommands
         if (interrupted.EntityId == _world.PlayerEntityId)
         {
             Clear();
+        }
+    }
+
+    private void OnEntityTeleported(EntityTeleportedEvent teleported)
+    {
+        if (teleported.EntityId == _world.PlayerEntityId)
+        {
+            Clear();
+            StopWalk(PlayerWalkStop.Stopped);
+        }
+    }
+
+    private void OnEntityDied(EntityDiedEvent died)
+    {
+        if (died.EntityId == _world.PlayerEntityId)
+        {
+            StopWalk(PlayerWalkStop.Interrupted);
+        }
+    }
+
+    /// <summary>Writes the walk's next step, when the player is walking, may step (its action lock clear, no activation pending) and is at rest.</summary>
+    private void TryWriteWalkStep(int playerEntityId)
+    {
+        if (_walk is not { IsWalking: true } walk)
+        {
+            return;
+        }
+
+        var now = _simulationClock.CurrentFrame;
+        if (ActionLockGate.IsBlocked(_actionLocks, playerEntityId, now) ||
+            _pendingActions.Has(playerEntityId) ||
+            _pendingItemActivations.Has(playerEntityId) ||
+            !_transformPool.TryGetReadonly(playerEntityId, out var transform) ||
+            !_movementPool.TryGetReadonly(playerEntityId, out var movement) ||
+            !(movement.NextMapPosition is null || movement.NextMapPosition.Value == transform.Position))
+        {
+            return;
+        }
+
+        if (walk.NextStep(playerEntityId, now) is { } step)
+        {
+            _pendingActivationStep = null;
+            _intents.Step(playerEntityId, step);
         }
     }
 
