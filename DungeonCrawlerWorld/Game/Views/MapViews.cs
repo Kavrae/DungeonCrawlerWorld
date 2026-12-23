@@ -47,4 +47,5 @@ public readonly record struct TerrainView(string Name, string Description, Terra
 /// <param name="AccessRefusal">Why the player can't reach its items now, or None.</param>
 /// <param name="IsContainer">A chest, an item pile or a shop -- a holder of items rather than a corpse.</param>
 /// <param name="HoldsAnything">It holds an item or some currency -- what its loot bag shows, and what Take All needs.</param>
-public readonly record struct EntityInteractionView(string Name, ContainerWindowKind WindowKind, ContainerAccessRefusal AccessRefusal, bool IsContainer, bool HoldsAnything);
+/// <param name="CanBeAttacked">A click on it attacks it (AttackTargets).</param>
+public readonly record struct EntityInteractionView(string Name, ContainerWindowKind WindowKind, ContainerAccessRefusal AccessRefusal, bool IsContainer, bool HoldsAnything, bool CanBeAttacked);

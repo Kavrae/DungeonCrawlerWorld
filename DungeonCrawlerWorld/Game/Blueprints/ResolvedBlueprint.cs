@@ -35,7 +35,7 @@ public sealed class ResolvedBlueprint
 
     public BlueprintDefinition Definition { get; }
 
-    /// <summary>Every action building an entity of it reads from the catalog: each part's grants and what its Build uses (BlueprintDefinition.UsesActions), each once.</summary>
+    /// <summary>Every action building an entity of it reads from the catalog: each part's grants, what its Build uses (BlueprintDefinition.UsesActions) and its race's default attack, each once.</summary>
     public IReadOnlyList<Guid> ContentActionIds { get; }
 
     /// <summary>Every item building an entity of it reads from the catalog (BlueprintDefinition.UsesItems), each once.</summary>

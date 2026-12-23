@@ -55,6 +55,7 @@ public abstract class MapEntityMotionTests
     [TestMethod]
     [DataRow(30, 1, 0, DisplayName = "Straight")]
     [DataRow(42, 1, 1, DisplayName = "Diagonal")]
+    [DataRow(240, 1, 0, DisplayName = "On badly wounded legs")]
     public void StepsTakenBackToBack_MoveTheSameAmountEveryFrame(int stepFrames, int columns, int rows)
     {
         _steps.StepFrames = stepFrames;
@@ -75,6 +76,7 @@ public abstract class MapEntityMotionTests
     [TestMethod]
     [DataRow(4, DisplayName = "Sooner")]
     [DataRow(30, DisplayName = "Later")]
+    [DataRow(200, DisplayName = "Much later")]
     public void AStepWhoseEndChanges_SlidesOnFromWhereItIsDrawn_AndEndsWithIt(int framesLeft)
     {
         _steps.StepFrames = 20;
@@ -100,12 +102,14 @@ public abstract class MapEntityMotionTests
     }
 
     [TestMethod]
-    public void ASlowStep_SlidesNoLongerThanTheMaximum()
+    public void ASlowWalkersDodge_IsTimedFromNoMoreThanTheMaximumStep()
     {
         _steps.StepFrames = 200;
+        _steps.Dodging.Add(Goblin);
         Advance(TestEntitySteps.Move(Goblin, 100, 100, 100, 101));
-        for (var frame = 1; frame < MapEntityMotion.MaximumSlideFrames; frame++)
+        for (var frame = 1; frame < MapEntityMotion.MaximumDodgeStepFrames / MapEntityMotion.DodgeSpeedup; frame++)
         {
+            Assert.AreNotEqual(Vector2.Zero, OffsetAt(100, 101));
             Advance();
         }
 

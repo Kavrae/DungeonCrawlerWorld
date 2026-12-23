@@ -4,6 +4,7 @@ using Engine.ECS.Systems;
 using Engine.Math;
 using Engine.Tiles;
 using Game.Spawning;
+using Game.Modules.Actions;
 using Game.Modules.Actions.Components;
 using Game.Modules.Containers;
 using Game.Modules.Containers.Components;
@@ -54,6 +55,7 @@ public sealed class MapViewQuery : IMapViewQuery
     private readonly SimulationClock _simulationClock;
     private readonly ContainerAccess _containerAccess;
     private readonly DropReceivers _dropReceivers;
+    private readonly AttackTargets _attackTargets;
 
     /// <param name="creatures">The blueprint definitions, for drawing and naming every entity that holds no visual or name of its own -- which is nearly all of them, built or skeleton.</param>
     /// <param name="simulationClock">The current simulation frame, which a windup's progress is measured against.</param>
@@ -84,6 +86,7 @@ public sealed class MapViewQuery : IMapViewQuery
         _spawnRecords = componentManager.GetDirectPool<SpawnRecordComponent>();
         _containerAccess = new ContainerAccess(componentManager, world.EntityKeys, simulationClock);
         _dropReceivers = new DropReceivers(componentManager, sight);
+        _attackTargets = new AttackTargets(componentManager, creatures, world.EntityKeys, simulationClock);
     }
 
     public MapBounds Bounds => _world.Map.Bounds;
@@ -228,7 +231,8 @@ public sealed class MapViewQuery : IMapViewQuery
         _containerAccess.WindowKindOf(entityId),
         _containerAccess.GetRefusal(_world.PlayerEntityId, entityId),
         _containers.Has(entityId),
-        HoldsLoot(entityId));
+        HoldsLoot(entityId),
+        _attackTargets.CanBeAttacked(_world.PlayerEntityId, entityId));
 
     public DropReceiverKind FindDropReceiverAt(Vector3Int tile, out int receiverEntityId) =>
         _dropReceivers.Find(_world.PlayerEntityId, _world.GetOccupantEntityIdSpanAt(tile), out receiverEntityId);

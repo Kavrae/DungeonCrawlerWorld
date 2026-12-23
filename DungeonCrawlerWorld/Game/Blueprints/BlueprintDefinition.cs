@@ -84,13 +84,17 @@ public sealed record BlueprintDefinition(Guid Id, string Name)
     public LootboxReward? Lootbox { get; init; }
 }
 
-/// <summary>What makes a definition a race: the body plan every creature of it shares.</summary>
+/// <summary>What makes a definition a race: the body plan every creature of it shares, and its default attack.</summary>
 /// <param name="BodyParts">The race's body plan, or empty for a race that uses simple health -- see EntityBodyParts.</param>
 /// <cleanupVersion>1</cleanupVersion>
 public sealed record RaceFacet(BodyPartTemplate[]? BodyParts = null)
 {
     /// <remarks>An array rather than a list: EntityBodyParts indexes it once per part on hot paths, where interface dispatch showed up in the benchmark.</remarks>
     public BodyPartTemplate[] BodyParts { get; init; } = BodyParts ?? [];
+
+    /// <summary>The action the player's DefaultAttack slot starts with when they are this race, by Guid; null leaves the slot empty.</summary>
+    /// <remarks>Only the player is given it (PlayerKit): creatures choose among the race's own Actions, and aim a melee one at their own tile.</remarks>
+    public Guid? DefaultAttack { get; init; }
 }
 
 /// <summary>What makes a definition a class. A class's name follows the entity's own in the name it composes.</summary>

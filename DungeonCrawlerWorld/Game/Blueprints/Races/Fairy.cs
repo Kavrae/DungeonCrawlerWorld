@@ -81,7 +81,7 @@ public static class Fairy
         Build = Build,
         UsesItems = NPCs.TemporaryNpcLootGrant.AllCoreItemIds,
         Appearance = Appearance,
-        Race = new RaceFacet(),
+        Race = new RaceFacet { DefaultAttack = BuiltInActionIds.Spark },
         Actions = ActionGrants,
         Behaviors = StandardBehaviors.Grants,
         Layer = MapLayer.Flying

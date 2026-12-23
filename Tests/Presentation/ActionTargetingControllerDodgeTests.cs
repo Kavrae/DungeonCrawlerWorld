@@ -69,7 +69,7 @@ public sealed class ActionTargetingControllerDodgeTests
         componentManager.Merge(PlayerEntityId, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
         componentManager.Merge(PlayerEntityId, new ActionInstanceComponent(dodge.Id, overrideDefinition: null));
         componentManager.Merge(PlayerEntityId, new HotkeyExpansionUnlockComponent(unlockedSlotCount: 5));
-        componentManager.GetMultiPool<ActionHotkeyBindingComponent>().Add(PlayerEntityId, new ActionHotkeyBindingComponent(HotkeySlot.DefaultAttack, dodge.Id));
+        componentManager.GetMultiPool<ActionHotkeyBindingComponent>().Add(PlayerEntityId, new ActionHotkeyBindingComponent(HotkeySlot.Utility1, dodge.Id));
 
         var actionCatalog = new ActionCatalog();
         actionCatalog.Register(dodge);

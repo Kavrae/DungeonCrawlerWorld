@@ -11,6 +11,8 @@ using Game.Modules.NpcBehavior.Components;
 using Game.Spawning;
 using Game.World;
 
+using Game.Modules.Movement;
+
 namespace Game.Views;
 
 /// <summary>Why an NPC isn't deciding right now, or that it is.</summary>
@@ -107,9 +109,9 @@ public sealed class NpcDecisionView(ComponentManager componentManager, NpcDecisi
 
         if (_movements.TryGetReadonly(entityId, out var movement))
         {
-            if (!FrameDeadline.IsReached(movement.CooldownEndsAtFrame, now))
+            if (MovementCooldown.BusyUntilFrame(in movement) is var busyUntilFrame && !FrameDeadline.IsReached(busyUntilFrame, now))
             {
-                return new NpcDecisionGate(NpcDecisionGateKind.Stepping, movement.CooldownEndsAtFrame);
+                return new NpcDecisionGate(NpcDecisionGateKind.Stepping, busyUntilFrame);
             }
 
             if (movement.NextMapPosition is { } step && _transforms.TryGetReadonly(entityId, out var transform) && step != transform.Position)

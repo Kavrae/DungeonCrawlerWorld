@@ -27,12 +27,12 @@ namespace Presentation.UI.Content;
 
 /// <summary>
 /// Three fixed HotkeyCategory groups laid out left to right (see
-/// HotkeySlotLayout) -- Base (3 slots, always present), DefaultAttack (1 slot, always present),
+/// HotkeySlotLayout) -- Base (3 slots, always present), Utility (the default attack over F, always present),
 /// and Expansion (up to 20 slots as two 2x5 pages placed side by side -- page 2 to the right of
 /// page 1, not stacked below -- growing as HotkeyExpansionUnlockComponent.UnlockedSlotCount
-/// increases; see GetExpansionRowsVisible/GetExpansionPagesVisible). Base/DefaultAttack are
-/// always vertically centered against Expansion's current height, and the whole bar's Size
-/// changes as rows/pages are revealed, so this window resizes/repositions itself at runtime (see
+/// increases; see GetExpansionRowsVisible/GetExpansionPagesVisible). The bar is always two rows tall; Base, and
+/// Expansion while it has one row, are vertically centered in it, and its width
+/// changes as pages are revealed, so this window resizes/repositions itself at runtime (see
 /// RefreshLayoutIfChanged) rather than having a fixed Size the way most HUD windows do. Every
 /// slot always renders (bound, unbound, or not-yet-unlocked alike) with a permanent
 /// BorderStyle.FlatContrast border; the armed slot additionally gets GlowRenderer's gold inner+
@@ -96,7 +96,29 @@ public sealed class HotbarContent(
     /// the same primitive NotificationCenter's folder already uses for its own unread-glow --
     /// this is the pattern the later Equipment menu's own drop targets should follow too.
     /// </summary>
-    public bool IsAcceptingDrag { get; set; }
+    public bool IsAcceptingDrag { get; private set; }
+
+    /// <summary>Whether the DefaultAttack slot, the one slot that refuses what others hold, could take the drag IsAcceptingDrag is about.</summary>
+    private bool _isDefaultAttackAcceptingDrag;
+
+    /// <summary>Starts inviting drag's drop on every slot that could hold it.</summary>
+    internal void BeginAcceptingDrag(DragPayload drag)
+    {
+        IsAcceptingDrag = true;
+        _isDefaultAttackAcceptingDrag = CanSlotHold(HotkeySlot.DefaultAttack, drag);
+    }
+
+    internal void EndAcceptingDrag() => IsAcceptingDrag = false;
+
+    /// <summary>Whether slot is inviting the drag under way to drop on it.</summary>
+    internal bool IsSlotAcceptingDrag(HotkeySlot slot) => IsAcceptingDrag && (slot != HotkeySlot.DefaultAttack || _isDefaultAttackAcceptingDrag);
+
+    /// <summary>Whether slot can hold the kind of thing drag carries, and for an action, that action (HotkeyBindingCommands).</summary>
+    internal bool CanSlotHold(HotkeySlot slot, DragPayload drag) => CanSlotHold(slot, drag.ActionId);
+
+    private bool CanSlotHold(HotkeySlot slot, Guid? actionId) => actionId is { } action
+        ? hotkeyBindingCommands.CanBindAction(world.PlayerEntityId, slot, action)
+        : !HotkeyBindingCommands.HoldsOnlyActions(slot);
 
     private readonly RadialFillRenderer _radialFill = new(spriteSheetService);
 
@@ -129,23 +151,24 @@ public sealed class HotbarContent(
     private int _lastLayoutRowsVisible = GetExpansionRowsVisible(GetUnlockedExpansionSlots(hotkeyBindingView, world.PlayerEntityId));
     private int _lastLayoutPagesVisible = GetExpansionPagesVisible(GetUnlockedExpansionSlots(hotkeyBindingView, world.PlayerEntityId));
 
-    /// <summary>The bar's current total bounding size -- depends on how many Expansion rows/pages are currently revealed, so unlike most HUD content's Size this is an instance property, not a static constant.</summary>
-    public Vector2 Size => ComputeSize(GetExpansionRowsVisible(_unlockedExpansionSlots), GetExpansionPagesVisible(_unlockedExpansionSlots));
+    /// <summary>The bar's current total bounding size -- depends on how many Expansion pages are currently revealed, so unlike most HUD content's Size this is an instance property, not a static constant.</summary>
+    public Vector2 Size => ComputeSize(GetExpansionPagesVisible(_unlockedExpansionSlots));
 
-    /// <summary>The largest the bar can ever grow to (both Expansion pages, both rows): the host Window's Layout.MaximumSize, and the space HudChrome keeps clear above the bar for other HUD windows.</summary>
-    public static readonly Vector2 MaximumSize = ComputeSize(HotbarChrome.MaxExpansionRows, HotbarChrome.MaxExpansionPages);
+    /// <summary>The largest the bar can ever grow to (both Expansion pages): the host Window's Layout.MaximumSize, and the space HudChrome keeps clear above the bar for other HUD windows.</summary>
+    public static readonly Vector2 MaximumSize = ComputeSize(HotbarChrome.MaxExpansionPages);
 
-    private static Vector2 ComputeSize(int rowsVisible, int pagesVisible)
+    private static Vector2 ComputeSize(int pagesVisible)
     {
         var baseWidth = HotbarChrome.BaseSlotCount * SlotSize.X + (HotbarChrome.BaseSlotCount - 1) * HotbarChrome.SlotGap;
-        var defaultAttackWidth = SlotSize.X;
+        var utilityWidth = SlotSize.X;
         var pageWidth = HotbarChrome.ExpansionColumnsPerRow * SlotSize.X + (HotbarChrome.ExpansionColumnsPerRow - 1) * HotbarChrome.SlotGap;
         var expansionWidth = pagesVisible * pageWidth + (pagesVisible - 1) * HotbarChrome.ExpansionPageGap;
-        var totalWidth = baseWidth + HotbarChrome.GroupGap + defaultAttackWidth + HotbarChrome.GroupGap + expansionWidth;
+        var totalWidth = baseWidth + HotbarChrome.GroupGap + utilityWidth + HotbarChrome.GroupGap + expansionWidth;
 
-        var expansionHeight = rowsVisible * SlotSize.Y + (rowsVisible - 1) * HotbarChrome.SlotGap;
-        return new Vector2(totalWidth, expansionHeight);
+        return new Vector2(totalWidth, HeightOfRows(HotbarChrome.RowCount));
     }
+
+    private static float HeightOfRows(int rowCount) => rowCount * SlotSize.Y + (rowCount - 1) * HotbarChrome.SlotGap;
 
     /// <summary>Page 1 (Slot1-10) fills top-to-bottom first -- 1 row until more than a row's worth is unlocked, then 2 (the max -- see this class's own doc comment on pages sitting side by side instead of stacking further).</summary>
     private static int GetExpansionRowsVisible(short unlockedSlots) =>
@@ -247,7 +270,7 @@ public sealed class HotbarContent(
         return TryGetBoundMenuCommand(playerEntityId, slot, out _);
     }
 
-    /// <summary>Unlocking more Expansion slots is rare and permanent (see HotkeyExpansion.Apply), so this only actually resizes/repositions the host window on the frame the row/page count changes, not every frame -- centered horizontally and anchored to the same bottom margin as before, recomputed against the new Size so the bar grows upward as rows are added and rightward as page 2 appears (see ShellBootstrapper, which sizes/positions the window identically at construction).</summary>
+    /// <summary>Unlocking more Expansion slots is rare and permanent (see HotkeyExpansion.Apply), so this only actually resizes/repositions the host window on the frame the row/page count changes, not every frame -- centered horizontally and anchored to the same bottom margin as before, recomputed against the new Size so the bar grows wider as page 2 appears (see ShellBootstrapper, which sizes/positions the window identically at construction).</summary>
     private void RefreshLayoutIfChanged()
     {
         var rowsVisible = GetExpansionRowsVisible(_unlockedExpansionSlots);
@@ -259,7 +282,7 @@ public sealed class HotbarContent(
 
         _lastLayoutRowsVisible = rowsVisible;
         _lastLayoutPagesVisible = pagesVisible;
-        var newSize = ComputeSize(rowsVisible, pagesVisible);
+        var newSize = ComputeSize(pagesVisible);
         var newPosition = ComputeBottomCenteredPosition(newSize, screenSize);
         _hostWindow.SetBounds(newPosition, newSize);
         RebuildSlots();
@@ -276,12 +299,11 @@ public sealed class HotbarContent(
 
     /// <summary>
     /// Replaces every slot element with one per currently laid-out slot, at its place in the bar. Left to right: Base
-    /// (horizontal row) -> gap -> DefaultAttack (single slot) -> gap -> Expansion, itself up to two 2x5 pages side by
+    /// (horizontal row) -> gap -> Utility (the default attack over F) -> gap -> Expansion, itself up to two 2x5 pages side by
     /// side (page 2 to the right of page 1, with its own ExpansionPageGap) -- only entry.Row &lt; rowsVisible and
     /// entry.Page &lt; pagesVisible slots exist at all; a not-yet-revealed row/page doesn't just render dim, it isn't laid
-    /// out or hit-testable yet. Base/DefaultAttack are vertically centered against Expansion's current height; Expansion
-    /// itself sits flush at the content origin's Y, which is what makes the bar grow upward as rows are added (see
-    /// RefreshLayoutIfChanged's own doc comment).
+    /// out or hit-testable yet. Base is vertically centered in the bar, and so is Expansion while it has one row; its two
+    /// rows line up with Utility's.
     /// </summary>
     /// <remarks>Run at Initialize and whenever the revealed rows or pages change -- never per frame.</remarks>
     private void RebuildSlots()
@@ -296,9 +318,10 @@ public sealed class HotbarContent(
 
         var rowsVisible = GetExpansionRowsVisible(_unlockedExpansionSlots);
         var pagesVisible = GetExpansionPagesVisible(_unlockedExpansionSlots);
-        var expansionHeight = ComputeSize(rowsVisible, pagesVisible).Y;
+        var barHeight = HeightOfRows(HotbarChrome.RowCount);
         var baseWidth = HotbarChrome.BaseSlotCount * SlotSize.X + (HotbarChrome.BaseSlotCount - 1) * HotbarChrome.SlotGap;
-        var centeredRowY = (expansionHeight - SlotSize.Y) / 2f;
+        var centeredRowY = (barHeight - SlotSize.Y) / 2f;
+        var expansionOriginY = (barHeight - HeightOfRows(rowsVisible)) / 2f;
 
         var x = 0f;
         for (var i = 0; i < HotbarChrome.BaseSlotCount; i++)
@@ -308,7 +331,13 @@ public sealed class HotbarContent(
         }
 
         x = baseWidth + HotbarChrome.GroupGap;
-        AddSlot(HotkeySlot.DefaultAttack, new Vector2(x, centeredRowY));
+        foreach (var entry in HotkeySlotLayout.Entries)
+        {
+            if (entry.Category == HotkeyCategory.Utility)
+            {
+                AddSlot(entry.Slot, new Vector2(x, entry.Row * (SlotSize.Y + HotbarChrome.SlotGap)));
+            }
+        }
 
         var expansionOriginX = x + SlotSize.X + HotbarChrome.GroupGap;
         var pageWidth = HotbarChrome.ExpansionColumnsPerRow * SlotSize.X + (HotbarChrome.ExpansionColumnsPerRow - 1) * HotbarChrome.SlotGap;
@@ -322,7 +351,7 @@ public sealed class HotbarContent(
 
             var pageOriginX = expansionOriginX + entry.Page * (pageWidth + HotbarChrome.ExpansionPageGap);
             var slotX = pageOriginX + entry.Column * (SlotSize.X + HotbarChrome.SlotGap);
-            var slotY = entry.Row * (SlotSize.Y + HotbarChrome.SlotGap);
+            var slotY = expansionOriginY + entry.Row * (SlotSize.Y + HotbarChrome.SlotGap);
             AddSlot(entry.Slot, new Vector2(slotX, slotY));
         }
     }
@@ -518,7 +547,7 @@ public sealed class HotbarContent(
     /// <summary>Removes slot's item binding, if any -- dragging a bound item off the hotbar entirely (see UiInputController's content-drag path).</summary>
     internal void UnbindItemSlot(HotkeySlot slot) => hotkeyBindingCommands.UnbindItem(world.PlayerEntityId, slot);
 
-    /// <summary>Writes (or overwrites) slot's action binding -- mirrors BindItem exactly (refuses a locked slot here, the rest is HotkeyBindingCommands.BindAction's), for the same click-and-drag path now covering actions too.</summary>
+    /// <summary>Writes (or overwrites) slot's action binding -- mirrors BindItem exactly (refuses a locked slot here, the rest is HotkeyBindingCommands.TryBindAction's), for the same click-and-drag path now covering actions too.</summary>
     internal void BindAction(HotkeySlot slot, Guid actionId)
     {
         if (IsSlotLocked(slot))
@@ -526,7 +555,7 @@ public sealed class HotbarContent(
             return;
         }
 
-        hotkeyBindingCommands.BindAction(world.PlayerEntityId, slot, actionId);
+        hotkeyBindingCommands.TryBindAction(world.PlayerEntityId, slot, actionId);
     }
 
     /// <summary>Removes slot's action binding, if any -- mirrors UnbindItemSlot for a bound action dragged off the hotbar entirely.</summary>
@@ -540,7 +569,7 @@ public sealed class HotbarContent(
             return;
         }
 
-        hotkeyBindingCommands.BindMenuCommand(world.PlayerEntityId, slot, menuCommandId);
+        hotkeyBindingCommands.TryBindMenuCommand(world.PlayerEntityId, slot, menuCommandId);
     }
 
     /// <summary>Removes slot's menu command binding, if any.</summary>
@@ -553,7 +582,8 @@ public sealed class HotbarContent(
     /// Resolves a completed content-drag drop in one call -- unbinds originSlot first (if the
     /// drag started on an already-bound hotbar slot), then binds destinationSlot (if the release
     /// landed on a valid one) to payloadId. Dropping back onto the same slot it came from is
-    /// therefore a harmless unbind-then-immediately-rebind, not a special case. Either
+    /// therefore a harmless unbind-then-immediately-rebind, not a special case. A destination that can't hold it
+    /// changes nothing, so originSlot keeps its binding. Either
     /// originSlot or destinationSlot may be absent on their own (never both -- the caller has
     /// nothing to do at all in that case and doesn't call this): a drag that started on an
     /// inventory cell, not a hotbar slot, has no origin to unbind; a drop that missed every
@@ -570,6 +600,11 @@ public sealed class HotbarContent(
     /// <remarks>An action and a menu command are identified by a Guid and an item stack by a session counter, so the payload arrives as whichever one the drag carried rather than as one shared id type.</remarks>
     internal void ResolveDroppedBinding(HotkeySlot? originSlot, HotkeySlot? destinationSlot, Guid? actionId, uint? stackInstanceId, Guid? menuCommandId)
     {
+        if (destinationSlot is { } refusing && !CanSlotHold(refusing, actionId))
+        {
+            return;
+        }
+
         if (originSlot is { } slot)
         {
             if (actionId is not null)
@@ -659,7 +694,7 @@ public sealed class HotbarContent(
             GridSquareRenderer.DrawStateOverlay(spriteBatch, bounds, GridSquareState.ContextMenuTarget);
         }
 
-        if (IsAcceptingDrag)
+        if (IsSlotAcceptingDrag(slotElement.Slot))
         {
             GlowRenderer.Draw(spriteBatch, bounds, WindowPalette.AttentionGlow);
         }

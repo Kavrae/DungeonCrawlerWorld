@@ -82,7 +82,7 @@ public static class Goblin
         Build = Build,
         UsesItems = NPCs.TemporaryNpcLootGrant.AllCoreItemIds,
         Appearance = Appearance,
-        Race = new RaceFacet(BodyParts),
+        Race = new RaceFacet(BodyParts) { DefaultAttack = BuiltInActionIds.Claw },
         Actions = ActionGrants,
         Behaviors = StandardBehaviors.GoblinGrants
     };

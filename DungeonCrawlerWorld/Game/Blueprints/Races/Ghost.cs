@@ -52,7 +52,7 @@ public static class Ghost
         Build = Build,
         UsesItems = NPCs.TemporaryNpcLootGrant.AllCoreItemIds,
         Appearance = Appearance,
-        Race = new RaceFacet(),
+        Race = new RaceFacet { DefaultAttack = BuiltInActionIds.ChillingTouch },
         NonBlocking = NonBlockingKind.Phasing,
         Immunities = [BuiltInImmunityIds.Physical, BuiltInImmunityIds.Fire, BuiltInImmunityIds.Toxic],
         Actions = ActionGrants,

@@ -1108,23 +1108,6 @@ only sprites still using it.
 - **Checked when** the player, goblins and larger creatures stand on their tiles at Phase 6's heights and look at home
   beside the walls, and nothing in the Sprites tab uses Pixel Crawler any more.
 
-#### Default attack: a bindable action, race-driven for the player
-
-A left click on a hostile creature walks up to it and stops (`PLAN-pathfinding-and-click-to-move.md` Decision 10):
-nothing is attacked without an armed action. A default attack is the action a plain left click on a hostile uses, as
-Diablo's primary skill: walk into its range, then use it, again while the button is held.
-- **Bindable:** the player chooses which action it is, as any hotbar binding (the Actions window, drag onto a
-  default-attack slot), and it shows where hotbar bindings show.
-- **Race-driven default:** a race names the player's default attack (a Human's punch, a race with claws its claw), so a
-  new crawler has one before choosing; a race override of that action follows `EntityActions`' resolution.
-- **Equipment** replaces it while a weapon is held and puts the racial default back when it is unequipped
-  ("Equipment (Game)").
-- **Decide:** its slot (a new `HotkeySlot`, or the existing DefaultAttack slot, which holds Dodge today); what a held
-  button does between uses (wait for the lock, or walk to follow a target that moves out of range); whether a windup
-  attack as default is allowed; whether NPCs get the same field for their own behaviors.
-- Walking into range is part 3's armed-click rule (`TargetResolution.IsAimAllowed` goals), so a ranged default attack
-  never walks into melee.
-
 #### Wands cast their spell, as scrolls do
 
 A wand is its own copy of a spell today: `WandActivator` carries its own targeting, and the record its own `fx`, so the
@@ -1743,7 +1726,9 @@ sense. Build them on what exists:
   age. Losing sight doesn't make a hostile vanish; the NPC goes to the last-known location. This is the
   "tracking" state in the plan's DCSS/Brogue research.
 - **Factions:** perception reports hostile/neutral/friendly relative to the perceiver, so behavior code
-  asks "hostiles I can see" rather than filtering by race.
+  asks "hostiles I can see" rather than filtering by race. A plain click then attacks only hostiles: that is
+  `AttackTargets.CanBeAttacked` alone, which today allows anything alive with health and no loot or shop window, shrines
+  included.
 - **Budget:** only Local creatures get real field-of-view checks. Neighborhood tier falls back to a
   cheap radius, and frozen tiers don't perceive. Computed on the creature's decision visit, not every
   frame, and cached for that visit like the plan's lazy perception.
@@ -3126,7 +3111,8 @@ Slot/stat rules. Companion to the Engine/Presentation equipment items. Once Comp
 broadly, some slot *counts* (not just which slots exist) should scale with an entity's active,
 non-disabled body parts of the matching type (a ring per finger, shrinking if a hand is lost) -- Simple
 entities keep a fixed layout.
-- **Weapons and the default attack** ("Default attack: a bindable action, race-driven for the player", High):
+- **Weapons and the default attack** (IMPLEMENTATION-NOTES "Default attack"; the race's is `RaceFacet.DefaultAttack`, and the
+  binding is still the race's when it holds that action):
   - Equipping a weapon while the race's default attack is bound replaces that binding with the weapon's default
     attack. A default attack the player chose themselves is left alone.
   - Unequipping a weapon replaces its actions wherever they are bound (decide with what: an empty slot, or what was

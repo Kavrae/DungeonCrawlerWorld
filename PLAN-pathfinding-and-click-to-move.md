@@ -271,7 +271,7 @@ telegraphs, a right-click menu that drives every non-default action, Admin Mode'
 - **What is hit** is what `MapPointerHit` names (seen occupants only), topmost first, so an unseen creature is never
   walked at.
 - **A bindable default attack** -- a left-click skill with a race-driven default for the player, as Diablo's primary
-  skill -- is its own feature (TODO, Game, High: "Default attack: a bindable action, race-driven for the player").
+  skill -- is its own feature (`PLAN-default-attack.md`, built 2026-12-23).
   Until it lands, a plain click on a hostile walks up to it.
 
 ### Decision 11: modifiers

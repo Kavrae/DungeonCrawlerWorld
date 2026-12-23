@@ -60,6 +60,9 @@ public enum ContentReferenceKind : byte
     /// <summary>A blueprint gives every entity built from it its own version of an action, derived from the catalog's (ActionGrant.Derived: a race's Quick Attack with its own damage) -- in code.</summary>
     DerivesAction,
 
+    /// <summary>A race names it as the default attack the player starts with (RaceFacet.DefaultAttack) -- in code.</summary>
+    DefaultAttack,
+
     /// <summary>Code lays a terrain, named by its Guid (TestMapBuilder.TerrainUsed, StructureAdminCommands.TerrainUsed, AreaPreviewBuild.TerrainUsed).</summary>
     LaysTerrainInCode,
 
@@ -150,6 +153,11 @@ public sealed class ContentReferenceIndex
             foreach (var actionId in blueprint.UsesActions)
             {
                 Add(new ContentReference(from, ActionRecord(catalogs, actionId), ContentReferenceKind.BuildsWith));
+            }
+
+            if (blueprint.Race?.DefaultAttack is { } defaultAttackId)
+            {
+                Add(new ContentReference(from, ActionRecord(catalogs, defaultAttackId), ContentReferenceKind.DefaultAttack));
             }
 
             foreach (var grant in blueprint.Actions)

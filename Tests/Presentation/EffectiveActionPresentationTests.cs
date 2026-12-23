@@ -48,7 +48,7 @@ public sealed class EffectiveActionPresentationTests
         componentManager.GetMultiPool<ActionHotkeyBindingComponent>().Add(PlayerEntityId, new ActionHotkeyBindingComponent(HotkeySlot.Slot1, SpellId));
         var itemCatalog = new ItemCatalog();
         var hotbar = new HotbarContent(
-            world, new MapViewState(), new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog), TestActionStateViews.Over(componentManager, Catalog(), itemCatalog), new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus()), itemCatalog,
+            world, new MapViewState(), new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog), TestActionStateViews.Over(componentManager, Catalog(), itemCatalog), new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus(), TestActionStateViews.EntityActions(componentManager)), itemCatalog,
             TestFonts.Shared, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), new Vector2(2000, 2000), simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog());
 
         Assert.IsTrue(hotbar.TryGetSlotSummary(HotkeySlot.Slot1, out var title, out _, out _));
@@ -64,7 +64,7 @@ public sealed class EffectiveActionPresentationTests
         componentManager.GetMultiPool<ActionHotkeyBindingComponent>().Add(PlayerEntityId, new ActionHotkeyBindingComponent(HotkeySlot.Slot1, SpellId));
         var itemCatalog = new ItemCatalog();
         var hotbar = new HotbarContent(
-            world, new MapViewState(), new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog), TestActionStateViews.Over(componentManager, Catalog(), itemCatalog), new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus()), itemCatalog,
+            world, new MapViewState(), new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog), TestActionStateViews.Over(componentManager, Catalog(), itemCatalog), new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus(), TestActionStateViews.EntityActions(componentManager)), itemCatalog,
             TestFonts.Shared, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), new Vector2(2000, 2000), simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog());
 
         Assert.IsFalse(hotbar.TryGetSlotSummary(HotkeySlot.Slot1, out _, out _, out _));

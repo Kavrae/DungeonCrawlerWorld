@@ -164,7 +164,7 @@ public sealed class NpcDecisionServices
         }
     }
 
-    /// <summary>Whether entityId could use action now: nothing blocks it and it is ready (its cooldown run out, its action lock and movement cooldown clear).</summary>
+    /// <summary>Whether entityId could use action now: nothing blocks it and it is ready (its cooldown run out and its action lock clear).</summary>
     public bool IsUsable(int entityId, ActionDefinition action, long now) =>
         ActivationQueries.GetBlocker(entityId, action, action.Activator, isToggledOn: false, MeleeDisabled, Effects, now) == ActivationBlocker.None &&
         ActivationQueries.FramesUntilReady(entityId, action, Actions, ActionLocks, Movements, now) == 0;

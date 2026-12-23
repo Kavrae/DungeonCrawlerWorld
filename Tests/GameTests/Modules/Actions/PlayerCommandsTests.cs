@@ -87,14 +87,14 @@ public sealed class PlayerCommandsTests
         componentManager.Merge(PlayerEntityId, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: locked ? LockEndsAtFrame : 0u));
         if (locked)
         {
-            MovementCooldown.StartWindup(componentManager.GetPackedPool<MovementComponent>(), PlayerEntityId, (ushort)LockEndsAtFrame, LockEndsAtFrame);
+            MovementCooldown.HoldForWindup(componentManager.GetPackedPool<MovementComponent>(), PlayerEntityId, LockEndsAtFrame);
         }
 
         componentManager.Merge(PlayerEntityId, new HotkeyExpansionUnlockComponent(unlockedSlotCount: 5));
         componentManager.Merge(PlayerEntityId, new ActionInstanceComponent(SelfActionId, overrideDefinition: null));
         componentManager.Merge(PlayerEntityId, new ActionInstanceComponent(BuiltInActionIds.Dodge, overrideDefinition: null));
         componentManager.GetMultiPool<ActionHotkeyBindingComponent>().Add(PlayerEntityId, new ActionHotkeyBindingComponent(HotkeySlot.Slot1, SelfActionId));
-        componentManager.GetMultiPool<ActionHotkeyBindingComponent>().Add(PlayerEntityId, new ActionHotkeyBindingComponent(HotkeySlot.DefaultAttack, BuiltInActionIds.Dodge));
+        componentManager.GetMultiPool<ActionHotkeyBindingComponent>().Add(PlayerEntityId, new ActionHotkeyBindingComponent(HotkeySlot.Utility1, BuiltInActionIds.Dodge));
 
         var actionCatalog = new ActionCatalog();
         actionCatalog.Register(new ActionDefinition(
@@ -235,67 +235,37 @@ public sealed class PlayerCommandsTests
     private static PackedComponentPool<MovementComponent> MovementsOf(Harness harness) => harness.ComponentManager.GetPackedPool<MovementComponent>();
 
     [TestMethod]
-    [DataRow(false, DisplayName = "Action")]
-    [DataRow(true, DisplayName = "Item")]
-    public void AUsePressedEarlyInALongStep_IsKeptPastTheBufferWindow_AndGoesTheFrameTheStepEnds(bool usesItem)
+    [DataRow(false, false, DisplayName = "Action, step")]
+    [DataRow(true, false, DisplayName = "Item, step")]
+    [DataRow(false, true, DisplayName = "Action, dodge")]
+    [DataRow(true, true, DisplayName = "Item, dodge")]
+    public void AUsePressedDuringAStepOrADodge_IsWrittenAtOnce(bool usesItem, bool isDodge)
     {
         var harness = Build(locked: false);
-        MovementCooldown.StartStep(MovementsOf(harness), PlayerEntityId, now: 10, stepFrames: 90);
-        harness.Frame(10, Keys.W);
+        if (isDodge)
+        {
+            MovementCooldown.AddDodge(MovementsOf(harness), PlayerEntityId, now: 10, stepFrames: 90);
+        }
+        else
+        {
+            MovementCooldown.StartStep(MovementsOf(harness), PlayerEntityId, now: 10, stepFrames: 90);
+        }
+
+        harness.Frame(11, Keys.W);
 
         Assert.IsTrue(usesItem
             ? harness.Buffer.QueueItemActivation(harness.PotionStackInstanceId, TestSelections.At(PlayerPosition))
             : harness.Buffer.QueueAction(SelfActionId, TestSelections.At(PlayerPosition)));
 
-        for (var frame = 11; frame < 99; frame++)
-        {
-            harness.Frame(frame, Keys.W);
-            Assert.IsFalse(harness.HasPendingAction || harness.HasPendingItemActivation, $"Frame {frame}: the step is still under way.");
-        }
-
-        harness.Frame(99, Keys.W);
         Assert.AreEqual(usesItem, harness.HasPendingItemActivation);
         Assert.AreEqual(!usesItem, harness.HasPendingAction);
-        Assert.IsNull(harness.NextMapPosition, "The use goes before the held key's next step.");
     }
 
     [TestMethod]
-    public void AUseWaitingForTheLock_OutlastsAStepThatStartsAfterItWasAccepted()
-    {
-        var harness = Build();
-        harness.Clock.Advance(50);
-        Assert.IsTrue(harness.Buffer.QueueAction(SelfActionId, TestSelections.At(PlayerPosition)));
-        MovementCooldown.StartStep(MovementsOf(harness), PlayerEntityId, now: 51, stepFrames: 42);
-
-        for (var frame = 51; frame < 92; frame++)
-        {
-            harness.Frame(frame);
-            Assert.IsFalse(harness.HasPendingAction);
-        }
-
-        harness.Frame(92);
-        Assert.AreEqual(SelfActionId, harness.PendingActionId, "The lock cleared at 60, the step ends at 93, and the 0.25 s window closed at 65.");
-    }
-
-    [TestMethod]
-    public void AUseWhoseLockOutlastsBothTheStepAndTheBufferWindow_IsRefused()
+    public void AUsePressedEarlyInAWindup_IsRefused()
     {
         var harness = Build();
         harness.Clock.Advance(10);
-        MovementCooldown.StartStep(MovementsOf(harness), PlayerEntityId, now: 10, stepFrames: 30);
-
-        Assert.IsFalse(harness.Buffer.CanQueueAction(SelfActionId), "The step ends at 40, the lock at 60.");
-
-        MovementCooldown.StartStep(MovementsOf(harness), PlayerEntityId, now: 10, stepFrames: 50);
-        Assert.IsTrue(harness.Buffer.CanQueueAction(SelfActionId), "Both end at 60.");
-    }
-
-    [TestMethod]
-    public void AUsePressedEarlyInAWindup_IsRefused_ThoughTheWindupHoldsMovementToo()
-    {
-        var harness = Build();
-        harness.Clock.Advance(10);
-        MovementCooldown.StartWindup(MovementsOf(harness), PlayerEntityId, windupFrames: 50, endsAtFrame: LockEndsAtFrame);
 
         Assert.IsFalse(harness.Buffer.CanQueueAction(SelfActionId));
         Assert.IsFalse(harness.Buffer.CanQueueItemActivation(harness.PotionStackInstanceId));
@@ -388,6 +358,7 @@ public sealed class PlayerCommandsTests
     public void AHeldKey_StepsDuringTheActionLock_AndWaitsForTheMovementCooldown()
     {
         var harness = Build();
+        MovementCooldown.ReleaseWindupHold(MovementsOf(harness), PlayerEntityId);
         MovementCooldown.StartStep(MovementsOf(harness), PlayerEntityId, now: 0, stepFrames: 20);
 
         harness.Frame(1, Keys.W);

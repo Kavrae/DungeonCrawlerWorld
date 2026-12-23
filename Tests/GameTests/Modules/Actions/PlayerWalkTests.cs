@@ -24,94 +24,12 @@ public sealed class PlayerWalkTests
     private const int Ground = (int)MapLayer.Ground;
     private const int MaximumFrames = 3_000;
 
-    private sealed class Scene
-    {
-        private static readonly TimeSpan FrameDuration = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60);
-
-        private long _frame;
-
-        public Scene(Vector3Int playerTile, byte playerSide = 1, bool isLit = false, int mapWidth = 48)
-        {
-            Session = GameBootstrapper.Build(ValidatedMods.None, new Map(new Vector3Int(mapWidth, 24, 3)), TestContent.Layers, sessionSeed: 1, initialEntityCapacity: 200, initialComponentCapacity: 50,
-                settingsSources: isLit ? [new CommandLineSettingsSource(["--setting=SightModule.AmbientLight=1"])] : null);
-            var ecs = Session.EcsContext;
-            var resolver = Session.Internals.ProcessingTierResolver;
-            resolver.SetReferencePosition(playerTile);
-            PlayerEntityId = FloorBuilder.ReservePlayerEntity(ecs);
-            resolver.PinLocalAndNotify(PlayerEntityId);
-            var definitions = Session.Catalogs.Definitions;
-            Session.Internals.Factory.LoadContentFor(definitions.GetId(Player.Id));
-            Session.Internals.Factory.Spawn(SpawnRequest.At(definitions.GetId(Player.Id), playerTile) with { ReservedEntityId = PlayerEntityId, Size = new Vector2Byte(playerSide, playerSide) });
-            Session.World.PlayerEntityId = PlayerEntityId;
-            Walk.Stopped += reason => Stops.Add(reason);
-            RunFrames(2);
-        }
-
-        public GameSession Session { get; }
-
-        public long Frame => _frame;
-
-        public int PlayerEntityId { get; }
-
-        public PlayerCommands Commands => Session.Commands.PlayerCommands;
-
-        public IPlayerWalkView Walk => Session.Views.PlayerWalk;
-
-        public List<PlayerWalkStop> Stops { get; } = [];
-
-        public Game.World.World World => Session.World;
-
-        public Vector3Int PlayerPosition => Session.EcsContext.ComponentManager.GetDirectPool<TransformComponent>().GetReadonly(PlayerEntityId).Position;
-
-        public Vector3Int? TargetMapPosition => Session.EcsContext.ComponentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).TargetMapPosition;
-
-        public void Wall(int x, int y) => World.SetStructure(Tile(x, y), new TerrainCell(World.Terrain.GetId(BuiltInTerrainIds.StoneWall)));
-
-        public int Chest(int x, int y) => Session.Internals.Factory.Spawn(new SpawnRequest(Session.Catalogs.Definitions.GetId(TreasureChest.Id), x, y));
-
-        public void RunFrame()
-        {
-            Commands.Flush(default);
-            _frame++;
-            Session.EcsContext.Update(new EngineTime(FrameDuration * _frame, FrameDuration, IsRunningSlowly: false, _frame));
-        }
-
-        public void RunFrames(int count)
-        {
-            for (var frame = 0; frame < count; frame++)
-            {
-                RunFrame();
-            }
-        }
-
-        public void RunUntilStopped()
-        {
-            for (var frame = 0; frame < MaximumFrames && Walk.IsWalking; frame++)
-            {
-                RunFrame();
-            }
-
-            Assert.IsFalse(Walk.IsWalking, "The walk never ended.");
-        }
-
-        public void RunUntilMoved()
-        {
-            var start = PlayerPosition;
-            for (var frame = 0; frame < MaximumFrames && PlayerPosition == start; frame++)
-            {
-                RunFrame();
-            }
-
-            Assert.AreNotEqual(start, PlayerPosition, "The player never stepped.");
-        }
-    }
-
     private static Vector3Int Tile(int x, int y) => new(x, y, Ground);
 
     [TestMethod]
     public void MoveTo_WalksTheWholeWay_ThenClearsTheDestination()
     {
-        var scene = new Scene(Tile(4, 10));
+        var scene = new PlayerSessionScene(Tile(4, 10));
 
         Assert.AreEqual(PlayerWalkRefusal.None, scene.Commands.MoveTo(Tile(20, 14)));
         Assert.AreEqual(Tile(20, 14), scene.TargetMapPosition);
@@ -125,7 +43,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void ALargePlayer_StopsOnceItsFootprintCoversTheTile()
     {
-        var scene = new Scene(Tile(4, 10), playerSide: 3);
+        var scene = new PlayerSessionScene(Tile(4, 10), playerSide: 3);
 
         scene.Commands.MoveTo(Tile(20, 14));
         scene.RunUntilStopped();
@@ -137,7 +55,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void MoveTo_AroundAWallBuiltAcrossThePath_StillArrives()
     {
-        var scene = new Scene(Tile(4, 10));
+        var scene = new PlayerSessionScene(Tile(4, 10));
         scene.Commands.MoveTo(Tile(20, 10));
         scene.RunUntilMoved();
 
@@ -155,7 +73,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void SeveralWallsAtOnce_CostOneSearchBeforeTheNextStep()
     {
-        var scene = new Scene(Tile(4, 10), isLit: true);
+        var scene = new PlayerSessionScene(Tile(4, 10), isLit: true);
         scene.Commands.MoveTo(Tile(30, 10));
         scene.RunUntilMoved();
         var searchesBefore = scene.Walk.SearchCount;
@@ -173,7 +91,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void AWallNothingChangedTheWayTo_NeedsNoSearch()
     {
-        var scene = new Scene(Tile(4, 10), isLit: true);
+        var scene = new PlayerSessionScene(Tile(4, 10), isLit: true);
         scene.Commands.MoveTo(Tile(30, 10));
         scene.RunUntilMoved();
         var searchesBefore = scene.Walk.SearchCount;
@@ -187,7 +105,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void SomethingStandingInTheWay_IsWalkedAround()
     {
-        var scene = new Scene(Tile(4, 10));
+        var scene = new PlayerSessionScene(Tile(4, 10));
         scene.Commands.MoveTo(Tile(12, 10));
         scene.RunUntilMoved();
         var chest = scene.Chest(7, 10);
@@ -202,7 +120,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void SomethingThatCouldMoveBlockingTheOnlyWay_StopsTheWalkAfterTheWait()
     {
-        var scene = new Scene(Tile(4, 10));
+        var scene = new PlayerSessionScene(Tile(4, 10));
         for (var x = 0; x < 48; x++)
         {
             if (x != 8)
@@ -229,7 +147,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void AWallInTheDark_IsLearnedWhenBumpedInto_AndWalkedAround()
     {
-        var scene = new Scene(Tile(4, 10));
+        var scene = new PlayerSessionScene(Tile(4, 10));
         for (var y = 0; y < 18; y++)
         {
             scene.Wall(12, y);
@@ -244,7 +162,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void AWasdPress_EndsTheWalk()
     {
-        var scene = new Scene(Tile(4, 10));
+        var scene = new PlayerSessionScene(Tile(4, 10));
         scene.Commands.MoveTo(Tile(20, 10));
 
         scene.Commands.QueueMove(new Vector3Int(0, 1, 0));
@@ -254,22 +172,22 @@ public sealed class PlayerWalkTests
         Assert.IsNull(scene.TargetMapPosition);
     }
 
-    private static bool Use(Scene scene, Guid actionId, Vector3Int aim) =>
+    private static bool Use(PlayerSessionScene scene, Guid actionId, Vector3Int aim) =>
         scene.Commands.QueueAction(actionId, scene.Session.Views.TargetingView.Select(
             scene.PlayerEntityId, TestContent.Action(actionId).Activator, TargetingMode.Ground, aim, scene.Session.SimulationClock.CurrentFrame));
 
-    private static uint GivePotion(Scene scene, ActionTiming timing)
+    private static uint GivePotion(PlayerSessionScene scene, ActionTiming timing)
     {
         var potion = TestContent.Item(BuiltInItemIds.HealthPotion);
         return InventoryActions.AddItemWithOverride(
             scene.Session.EcsContext.ComponentManager, scene.PlayerEntityId, potion with { Activator = (PotionActivator)potion.Activator! with { Timing = timing } }, quantity: 5);
     }
 
-    private static bool Drink(Scene scene, uint stackInstanceId) =>
+    private static bool Drink(PlayerSessionScene scene, uint stackInstanceId) =>
         scene.Commands.QueueItemActivation(stackInstanceId, TargetSelection.Ground(scene.PlayerPosition));
 
     /// <summary>Every use the player makes, with the frame and tile it went on.</summary>
-    private static List<(long Frame, Vector3Int Tile)> RecordUses(Scene scene)
+    private static List<(long Frame, Vector3Int Tile)> RecordUses(PlayerSessionScene scene)
     {
         var uses = new List<(long, Vector3Int)>();
         scene.Session.EcsContext.EventBus.Subscribe<ActivationUsedEvent>(used =>
@@ -282,8 +200,8 @@ public sealed class PlayerWalkTests
         return uses;
     }
 
-    private static int FramesUntilStepEnds(Scene scene) =>
-        MovementCooldown.FramesUntilStepEnds(scene.Session.EcsContext.ComponentManager.GetPackedPool<MovementComponent>(), scene.PlayerEntityId, scene.Frame);
+    private static int FramesUntilStepEnds(PlayerSessionScene scene) =>
+        MovementCooldown.FramesRemaining(scene.Session.EcsContext.ComponentManager.GetPackedPool<MovementComponent>(), scene.PlayerEntityId, scene.Frame);
 
     [TestMethod]
     [DataRow(ActionTimingCategory.Immediate, false)]
@@ -294,7 +212,7 @@ public sealed class PlayerWalkTests
     [DataRow(ActionTimingCategory.FreeCast, true)]
     public void AUseMidStep_FiresFromTheTileSteppedTo_AndTheWalkReachesWhereItWasGoing(ActionTimingCategory category, bool usesItem)
     {
-        var scene = new Scene(Tile(4, 10), isLit: true);
+        var scene = new PlayerSessionScene(Tile(4, 10), isLit: true);
         var uses = RecordUses(scene);
         var potion = GivePotion(scene, new ActionTiming(category, ActionLockFrames: category == ActionTimingCategory.Delayed ? (ushort)40 : null));
         scene.Commands.MoveTo(Tile(20, 10));
@@ -319,14 +237,11 @@ public sealed class PlayerWalkTests
         }
 
         Assert.AreEqual(tile, uses[0].Tile);
-        Assert.AreEqual(category == ActionTimingCategory.FreeCast ? pressedAtFrame + 1 : stepEndsAtFrame + delayFrames, uses[0].Frame);
+        Assert.AreEqual(pressedAtFrame + 1 + delayFrames, uses[0].Frame);
         Assert.IsTrue(scene.Walk.IsWalking);
-        if (category != ActionTimingCategory.FreeCast)
-        {
-            var wentAtFrame = scene.Frame;
-            scene.RunUntilMoved();
-            Assert.AreEqual(wentAtFrame + 1, scene.Frame, "The next step waits for no lock.");
-        }
+        var wentAtFrame = scene.Frame;
+        scene.RunUntilMoved();
+        Assert.AreEqual(category == ActionTimingCategory.Delayed ? wentAtFrame + 1 : stepEndsAtFrame, scene.Frame, "The next step waits only for its own cooldown and a windup.");
 
         scene.RunUntilStopped();
         Assert.AreEqual(Tile(20, 10), scene.PlayerPosition);
@@ -338,7 +253,7 @@ public sealed class PlayerWalkTests
     {
         List<(long, Vector3Int)> StepsOf(bool usesThings)
         {
-            var scene = new Scene(Tile(4, 10), isLit: true);
+            var scene = new PlayerSessionScene(Tile(4, 10), isLit: true);
             var uses = RecordUses(scene);
             var potion = GivePotion(scene, new ActionTiming(ActionTimingCategory.FreeCast));
             var steps = new List<(long, Vector3Int)>();
@@ -372,9 +287,9 @@ public sealed class PlayerWalkTests
     }
 
     [TestMethod]
-    public void AUseWaitingForTheLock_LetsStepsGoOn_AndGoesAsTheFirstStepAfterItEnds()
+    public void AUseWaitingForTheLock_LetsStepsGoOn_AndGoesTheFrameItEnds()
     {
-        var scene = new Scene(Tile(4, 10), isLit: true);
+        var scene = new PlayerSessionScene(Tile(4, 10), isLit: true);
         var uses = RecordUses(scene);
         scene.Commands.MoveTo(Tile(20, 10));
         scene.RunUntilMoved();
@@ -382,25 +297,25 @@ public sealed class PlayerWalkTests
         var stepEndsAtFrame = scene.Frame + FramesUntilStepEnds(scene);
         scene.RunFrames(FramesUntilStepEnds(scene) - 5);
         ActionLockGate.Lock(locks, scene.PlayerEntityId, scene.Frame, framesToWait: 10);
+        var lockEndsAtFrame = scene.Frame + 10;
 
         Assert.IsTrue(Use(scene, BuiltInActionIds.QuickAttack, scene.PlayerPosition));
         scene.RunUntilMoved();
         Assert.AreEqual(stepEndsAtFrame, scene.Frame, "The lock holds no step back.");
         Assert.IsEmpty(uses);
-        var secondStepEndsAtFrame = scene.Frame + FramesUntilStepEnds(scene);
         while (uses.Count == 0)
         {
-            Assert.IsLessThanOrEqualTo(secondStepEndsAtFrame, scene.Frame);
+            Assert.IsLessThanOrEqualTo(lockEndsAtFrame, scene.Frame);
             scene.RunFrame();
         }
 
-        Assert.AreEqual(secondStepEndsAtFrame, uses[0].Frame);
+        Assert.AreEqual(lockEndsAtFrame, uses[0].Frame);
     }
 
     [TestMethod]
     public void AUseWaitingForTheLock_WalkedOutOfReachOfItsAim_IsRefusedAndSpendsNothing()
     {
-        var scene = new Scene(Tile(10, 10), isLit: true);
+        var scene = new PlayerSessionScene(Tile(10, 10), isLit: true);
         var uses = RecordUses(scene);
         var potion = GivePotion(scene, new ActionTiming(ActionTimingCategory.Immediate));
         var spec = TestContent.Item(BuiltInItemIds.HealthPotion).Activator!.Targeting;
@@ -426,7 +341,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void AUsePressedAfterTheNextStepWasWritten_GoesFirst_AndCostsTheWalkNoSearch()
     {
-        var scene = new Scene(Tile(4, 10), isLit: true);
+        var scene = new PlayerSessionScene(Tile(4, 10), isLit: true);
         var uses = RecordUses(scene);
         scene.Commands.MoveTo(Tile(20, 14));
         scene.RunUntilMoved();
@@ -452,7 +367,7 @@ public sealed class PlayerWalkTests
     [DataRow(true, DisplayName = "To a chest")]
     public void ADodge_MovesThePlayerAtOnce_AndTheWalkGoesOnByANewPath(bool toChest)
     {
-        var scene = new Scene(Tile(4, 10), isLit: true);
+        var scene = new PlayerSessionScene(Tile(4, 10), isLit: true);
         var chest = scene.Chest(20, 10);
         scene.RunFrames(2);
         Assert.AreEqual(PlayerWalkRefusal.None, toChest ? scene.Commands.MoveToEntity(chest) : scene.Commands.MoveTo(Tile(20, 14)));
@@ -479,7 +394,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void CancellingAWindup_LetsTheWalkGoOn_AndStoppingAfterThatEndsIt()
     {
-        var scene = new Scene(Tile(4, 10), isLit: true);
+        var scene = new PlayerSessionScene(Tile(4, 10), isLit: true);
         scene.Commands.MoveTo(Tile(20, 10));
         scene.RunUntilMoved();
         Assert.IsTrue(Use(scene, BuiltInActionIds.PowerAttack, scene.PlayerPosition));
@@ -492,10 +407,11 @@ public sealed class PlayerWalkTests
 
         scene.RunFrames(5);
         var tile = scene.PlayerPosition;
+        var stepEndsAtFrame = scene.Frame + FramesUntilStepEnds(scene);
         Assert.IsTrue(scene.Commands.TryCancelWindup(scene.Frame));
         Assert.IsTrue(scene.Walk.IsWalking);
-        scene.RunFrame();
-        Assert.AreNotEqual(tile, scene.PlayerPosition, "Cancelling freed the movement the windup held.");
+        scene.RunUntilMoved();
+        Assert.AreEqual(stepEndsAtFrame, scene.Frame, "Cancelling freed the movement the windup held, but not the step's own cooldown.");
 
         tile = scene.PlayerPosition;
         Assert.IsTrue(scene.Commands.StopWalking());
@@ -507,7 +423,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void AWalkIntoRange_WaitsWhereItStops_ForTheActionLock()
     {
-        var scene = new Scene(Tile(4, 10), isLit: true);
+        var scene = new PlayerSessionScene(Tile(4, 10), isLit: true);
         scene.Chest(8, 10);
         scene.RunFrames(2);
         var spec = new TargetingSpec(Engine.Tiles.TargetShape.Adjacent, MaximumRange: 0, Anchor: Engine.Tiles.TargetAnchor.Caster);
@@ -531,7 +447,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void StopWalking_EndsTheWalk_AndSaysWhetherThereWasOne()
     {
-        var scene = new Scene(Tile(4, 10));
+        var scene = new PlayerSessionScene(Tile(4, 10));
         scene.Commands.MoveTo(Tile(20, 10));
 
         Assert.IsTrue(scene.Commands.StopWalking());
@@ -542,7 +458,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void AStagger_OnlyPausesTheWalk()
     {
-        var scene = new Scene(Tile(4, 10));
+        var scene = new PlayerSessionScene(Tile(4, 10));
         scene.Commands.MoveTo(Tile(20, 10));
         scene.RunUntilMoved();
 
@@ -557,7 +473,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void ATeleport_StopsTheWalk()
     {
-        var scene = new Scene(Tile(4, 10));
+        var scene = new PlayerSessionScene(Tile(4, 10));
         scene.Commands.MoveTo(Tile(20, 10));
         scene.RunUntilMoved();
 
@@ -571,7 +487,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void MoveTo_DuringAWindup_IsRefused_AndStartsNothing()
     {
-        var scene = new Scene(Tile(4, 10));
+        var scene = new PlayerSessionScene(Tile(4, 10));
         scene.Session.EcsContext.ComponentManager.GetPackedPool<PendingWindupComponent>().Add(scene.PlayerEntityId, PendingWindupComponent.ForAction(
             TestContent.Action(BuiltInActionIds.MagicMissile), TargetSelection.Ground(Tile(8, 10)), readyAtFrame: 10_000));
 
@@ -583,7 +499,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void AWayIntoRangeTooFarForTheFirstSearch_IsFoundByTheWiderSecondSearch()
     {
-        var scene = new Scene(Tile(4, 10), isLit: true, mapWidth: 64);
+        var scene = new PlayerSessionScene(Tile(4, 10), isLit: true, mapWidth: 64);
         for (var x = 0; x <= 4 + PlayerWalk.SearchMargin + 2; x++)
         {
             scene.Wall(x, 12);
@@ -603,7 +519,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void AWalkToAWall_SearchesOnce_AndWalksAsNearAsItGets()
     {
-        var scene = new Scene(Tile(4, 10), isLit: true);
+        var scene = new PlayerSessionScene(Tile(4, 10), isLit: true);
         scene.Wall(12, 10);
         scene.RunFrames(2);
         var searchesBefore = scene.Walk.SearchCount;
@@ -616,7 +532,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void MoveTo_WhereNoTileIsNearer_IsRefused_AndStartsNothing()
     {
-        var scene = new Scene(Tile(4, 10));
+        var scene = new PlayerSessionScene(Tile(4, 10));
         for (var y = 9; y <= 11; y++)
         {
             for (var x = 3; x <= 5; x++)
@@ -637,7 +553,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void ARefusedWalk_IsSearchedAgain_OnceAWallAroundThePlayerIsGone()
     {
-        var scene = new Scene(Tile(4, 10));
+        var scene = new PlayerSessionScene(Tile(4, 10));
         for (var y = 9; y <= 11; y++)
         {
             for (var x = 3; x <= 5; x++)
@@ -659,7 +575,7 @@ public sealed class PlayerWalkTests
     }
 
     /// <summary>Walls all round the player but one gap, held by a chest: a fixture, which a path treats as a wall.</summary>
-    private static int BoxInWithAChestInTheGap(Scene scene)
+    private static int BoxInWithAChestInTheGap(PlayerSessionScene scene)
     {
         for (var y = 9; y <= 11; y++)
         {
@@ -678,7 +594,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void ARefusedWalk_IsSearchedAgain_OnceTheFixtureInTheWayIsGone()
     {
-        var scene = new Scene(Tile(4, 10));
+        var scene = new PlayerSessionScene(Tile(4, 10));
         var chest = BoxInWithAChestInTheGap(scene);
         scene.RunFrames(2);
         Assert.AreEqual(PlayerWalkRefusal.NoWayCloser, scene.Commands.MoveTo(Tile(4, 2)));
@@ -692,7 +608,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void ARefusedWalk_IsNotSearchedAgain_ForAFixtureInANeighborhoodItsSearchNeverReaches()
     {
-        var scene = new Scene(Tile(4, 10), mapWidth: 2048);
+        var scene = new PlayerSessionScene(Tile(4, 10), mapWidth: 2048);
         BoxInWithAChestInTheGap(scene);
         scene.RunFrames(2);
         Assert.AreEqual(PlayerWalkRefusal.NoWayCloser, scene.Commands.MoveTo(Tile(4, 2)));
@@ -708,7 +624,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void ARefusedWalk_IsNotSearchedAgain_ForACreatureComingOrGoing()
     {
-        var scene = new Scene(Tile(4, 10));
+        var scene = new PlayerSessionScene(Tile(4, 10));
         BoxInWithAChestInTheGap(scene);
         scene.RunFrames(2);
         Assert.AreEqual(PlayerWalkRefusal.NoWayCloser, scene.Commands.MoveTo(Tile(4, 2)));
@@ -726,7 +642,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void HoldWalkTo_PointsTheWalkAtTheCursor_SearchingOnlyAtTheNextStep()
     {
-        var scene = new Scene(Tile(4, 10));
+        var scene = new PlayerSessionScene(Tile(4, 10));
         scene.Commands.MoveTo(Tile(20, 10));
         scene.RunUntilMoved();
         var searchesBefore = scene.Walk.SearchCount;
@@ -747,7 +663,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void HoldWalkTo_OverThePlayer_StopsTheWalk()
     {
-        var scene = new Scene(Tile(4, 10));
+        var scene = new PlayerSessionScene(Tile(4, 10));
         scene.Commands.MoveTo(Tile(20, 10));
         scene.RunUntilMoved();
 
@@ -761,7 +677,7 @@ public sealed class PlayerWalkTests
     public void ForceMove_WalksStraightOverLava_ThatAPlainWalkGoesAround()
     {
         var lavaTiles = new HashSet<Vector3Int>();
-        void LayLava(Scene scene)
+        void LayLava(PlayerSessionScene scene)
         {
             var lava = new TerrainCell(scene.World.Terrain.GetId(BuiltInTerrainIds.Lava));
             for (var y = 6; y <= 14; y++)
@@ -773,7 +689,7 @@ public sealed class PlayerWalkTests
             scene.RunFrames(2);
         }
 
-        bool CrossesLava(Scene scene)
+        bool CrossesLava(PlayerSessionScene scene)
         {
             var crossed = false;
             for (var frame = 0; frame < MaximumFrames && scene.Walk.IsWalking; frame++)
@@ -785,12 +701,12 @@ public sealed class PlayerWalkTests
             return crossed;
         }
 
-        var plain = new Scene(Tile(4, 10), isLit: true);
+        var plain = new PlayerSessionScene(Tile(4, 10), isLit: true);
         LayLava(plain);
         plain.Commands.MoveTo(Tile(20, 10));
         Assert.IsFalse(CrossesLava(plain), "A plain walk pays for lava and goes around it.");
 
-        var forced = new Scene(Tile(4, 10), isLit: true);
+        var forced = new PlayerSessionScene(Tile(4, 10), isLit: true);
         LayLava(forced);
         forced.Commands.MoveTo(Tile(20, 10), isForceMove: true);
         Assert.IsTrue(CrossesLava(forced), "Force Move pays nothing and goes straight.");
@@ -803,9 +719,9 @@ public sealed class PlayerWalkTests
         var spec = new TargetingSpec(Engine.Tiles.TargetShape.SingleTarget, MaximumRange: 2, AimLineOfSight: Engine.Tiles.LineOfSightRule.Required);
         var aimedTile = Tile(20, 10);
 
-        Scene Walk(bool isForceMove)
+        PlayerSessionScene Walk(bool isForceMove)
         {
-            var scene = new Scene(Tile(4, 10), isLit: true);
+            var scene = new PlayerSessionScene(Tile(4, 10), isLit: true);
             var lava = new TerrainCell(scene.World.Terrain.GetId(BuiltInTerrainIds.Lava));
             for (var y = 6; y <= 14; y++)
             {
@@ -818,7 +734,7 @@ public sealed class PlayerWalkTests
             return scene;
         }
 
-        bool CrossesLavaThenArrives(Scene scene)
+        bool CrossesLavaThenArrives(PlayerSessionScene scene)
         {
             var crossed = false;
             for (var frame = 0; frame < MaximumFrames && scene.Walk.IsWalking; frame++)
@@ -839,7 +755,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void MoveToEntity_StopsTouchingIt_AndFollowsItWhenItMoves()
     {
-        var scene = new Scene(Tile(4, 10));
+        var scene = new PlayerSessionScene(Tile(4, 10));
         var chest = scene.Chest(20, 10);
         scene.RunFrames(2);
 
@@ -857,7 +773,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void MoveToEntity_WhenItIsDestroyed_StopsAsTargetGone()
     {
-        var scene = new Scene(Tile(4, 10));
+        var scene = new PlayerSessionScene(Tile(4, 10));
         var chest = scene.Chest(20, 10);
         scene.RunFrames(2);
         scene.Commands.MoveToEntity(chest);
@@ -872,7 +788,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void MoveToUse_ARangedAim_StopsAtItsRange_InSight_NeverInMelee()
     {
-        var scene = new Scene(Tile(4, 10), isLit: true);
+        var scene = new PlayerSessionScene(Tile(4, 10), isLit: true);
         for (var y = 4; y <= 16; y++)
         {
             scene.Wall(16, y);
@@ -893,7 +809,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void MoveToUse_WhereNoPlaceAllowsTheAim_IsRefused_AndWalksNowhere()
     {
-        var scene = new Scene(Tile(4, 10), isLit: true);
+        var scene = new PlayerSessionScene(Tile(4, 10), isLit: true);
         for (var y = 7; y <= 13; y++)
         {
             for (var x = 21; x <= 27; x++)
@@ -916,7 +832,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void ALargePlayer_NeverPathsThroughAGapNarrowerThanItself()
     {
-        var scene = new Scene(Tile(4, 10), playerSide: 3, isLit: true);
+        var scene = new PlayerSessionScene(Tile(4, 10), playerSide: 3, isLit: true);
         for (var y = 0; y < 24; y++)
         {
             if (y != 11)
@@ -941,7 +857,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void ABlockingEntityThatCannotMove_IsAWallToTheSearch()
     {
-        var scene = new Scene(Tile(4, 10), isLit: true);
+        var scene = new PlayerSessionScene(Tile(4, 10), isLit: true);
         for (var y = 0; y < 24; y++)
         {
             if (y != 10 && y != 3)
@@ -966,12 +882,12 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void AWalkToAnEntity_EndsTheMomentItTouches_WithoutWaitingForTheLastStepsCooldown()
     {
-        var scene = new Scene(Tile(4, 10));
+        var scene = new PlayerSessionScene(Tile(4, 10));
         var chest = scene.Chest(12, 10);
         scene.RunFrames(2);
         var movements = scene.Session.EcsContext.ComponentManager.GetPackedPool<MovementComponent>();
         var wasSteppingOnArrival = false;
-        scene.Walk.Stopped += reason => wasSteppingOnArrival = reason == PlayerWalkStop.Arrived && MovementCooldown.FramesUntilStepEnds(movements, scene.PlayerEntityId, scene.Session.SimulationClock.CurrentFrame) > 0;
+        scene.Walk.Stopped += reason => wasSteppingOnArrival = reason == PlayerWalkStop.Arrived && MovementCooldown.FramesRemaining(movements, scene.PlayerEntityId, scene.Session.SimulationClock.CurrentFrame) > 0;
 
         scene.Commands.MoveToEntity(chest);
         scene.RunUntilStopped();
@@ -983,7 +899,7 @@ public sealed class PlayerWalkTests
     [TestMethod]
     public void ALargePlayer_ClickingInsideARoomWithANarrowDoor_NeverPlansAFootprintOnAWall()
     {
-        var scene = new Scene(Tile(8, 4), playerSide: 3, isLit: true);
+        var scene = new PlayerSessionScene(Tile(8, 4), playerSide: 3, isLit: true);
         string[] room =
         [
             "##########",
@@ -1030,9 +946,29 @@ public sealed class PlayerWalkTests
     }
 
     [TestMethod]
+    public void AWalkIntoRange_ArrivesTheFrameItsTileIsReached_NotWhenTheStepEnds()
+    {
+        var scene = new PlayerSessionScene(Tile(4, 10), isLit: true);
+        scene.Chest(8, 10);
+        scene.RunFrames(60);
+        var spec = new TargetingSpec(Engine.Tiles.TargetShape.Adjacent, MaximumRange: 0, Anchor: Engine.Tiles.TargetAnchor.Caster);
+        Assert.AreEqual(PlayerWalkRefusal.None, scene.Commands.MoveToUse(spec, TargetSelection.Ground(Tile(8, 10), spec)));
+        while (scene.PlayerPosition.X < 7)
+        {
+            Assert.IsLessThan(MaximumFrames, scene.Frame);
+            scene.RunFrame();
+        }
+
+        Assert.IsGreaterThan(5, FramesUntilStepEnds(scene), "Precondition: the last step is still under way.");
+        scene.RunFrame();
+
+        Assert.AreEqual(PlayerWalkStop.Arrived, scene.Stops.Single());
+    }
+
+    [TestMethod]
     public void AWalkIntoRange_ArrivesOnlyOnceThePlayerMayAct()
     {
-        var scene = new Scene(Tile(4, 10), isLit: true);
+        var scene = new PlayerSessionScene(Tile(4, 10), isLit: true);
         var chest = scene.Chest(14, 10);
         scene.RunFrames(2);
         var actionLocks = scene.Session.EcsContext.ComponentManager.GetPackedPool<ActionLockComponent>();

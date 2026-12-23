@@ -8,6 +8,10 @@ namespace Presentation.UI.Chrome;
 public static class HotbarChrome
 {
     public static int BaseSlotCount = 3;
+
+    /// <summary>The rows the bar is always tall enough for, whatever is unlocked: the default attack over F.</summary>
+    public static int RowCount = 2;
+
     public static int ExpansionColumnsPerRow = 5;
     public static int MaxExpansionRows = 2;
     public static int MaxExpansionPages = 2;

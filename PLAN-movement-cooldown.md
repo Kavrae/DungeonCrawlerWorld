@@ -1,7 +1,9 @@
 # Plan: Movement on its own cooldown
 
 **Status:** approved 2026-12-23, the one-frame pause of an Immediate use included. Complete:
-Phases 1-4 are built and checked, Phase 5 measured and documented. From TODO.md "Movement off the action lock again: walking and casting together" (Game, High) and the first part
+Phases 1-4 are built and checked, Phase 5 measured and documented. **Changed later on 2026-12-23:** no use waits for the
+step under way or a dodge any more (built and checked the same day); where this plan says one does (Decision 2's table, Decision 5), IMPLEMENTATION-NOTES
+"Movement on its own cooldown" holds the current rule. From TODO.md "Movement off the action lock again: walking and casting together" (Game, High) and the first part
 of "Walking and action animations" (Presentation, High).
 
 ## Goal

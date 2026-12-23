@@ -266,7 +266,7 @@ public sealed class ActionActivationSystemTests
         componentManager.Merge(CasterEntityId, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
         Windups.Begin(componentManager.GetPackedPool<ActionLockComponent>(), movements, componentManager.GetPackedPool<PendingWindupComponent>(), CasterEntityId, now: 0, lockFrames: 120,
             PendingWindupComponent.ForAction(actionCatalog.Get(DelayedActionId), TestSelections.At(TargetTile), readyAtFrame: 0));
-        Assert.AreEqual(120u, movements.GetReadonly(CasterEntityId).CooldownEndsAtFrame, "A windup holds its user still until it resolves.");
+        Assert.AreEqual(120u, movements.GetReadonly(CasterEntityId).HeldByWindupUntilFrame, "A windup holds its user still until it resolves.");
         componentManager.Merge(CasterEntityId, new PendingActionActivationComponent(DodgeTimedActionId, TestSelections.At(TargetTile)));
 
         system.Update(new EngineTime(default, default, false, 5), 0);
@@ -274,25 +274,55 @@ public sealed class ActionActivationSystemTests
         Assert.IsFalse(componentManager.GetPackedPool<PendingWindupComponent>().Has(CasterEntityId));
         Assert.IsFalse(ActionLockGate.IsBlocked(componentManager.GetPackedPool<ActionLockComponent>(), CasterEntityId, now: 5));
         Assert.AreEqual(35u, movements.GetReadonly(CasterEntityId).CooldownEndsAtFrame);
+        Assert.AreEqual(0u, movements.GetReadonly(CasterEntityId).HeldByWindupUntilFrame);
     }
 
     [TestMethod]
-    public void Immediate_WaitsForTheStepUnderWay_AndLeavesTheMovementCooldownAlone()
+    [DataRow(10, 90u, DisplayName = "A windup shorter than what is left of the step")]
+    [DataRow(200, 90u, DisplayName = "A longer one")]
+    public void AWindupStartedMidStep_ThenCancelled_NeverShortensTheStep(int windupFrames, uint stepEndsAtFrame)
+    {
+        var (_, componentManager, actionCatalog, _) = Build();
+        var movements = componentManager.GetPackedPool<MovementComponent>();
+        var actionLocks = componentManager.GetPackedPool<ActionLockComponent>();
+        var windups = componentManager.GetPackedPool<PendingWindupComponent>();
+        movements.Add(CasterEntityId, new MovementComponent(null, null));
+        MovementCooldown.StartStep(movements, CasterEntityId, now: 0, stepFrames: 90);
+        componentManager.Merge(CasterEntityId, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
+
+        Windups.Begin(actionLocks, movements, windups, CasterEntityId, now: 5, lockFrames: (ushort)windupFrames,
+            PendingWindupComponent.ForAction(actionCatalog.Get(DelayedActionId), TestSelections.At(TargetTile), readyAtFrame: 0));
+        Assert.IsFalse(MovementCooldown.MayStep(movements, actionLocks, CasterEntityId, System.Math.Max(stepEndsAtFrame - 1, 5 + windupFrames)));
+        Assert.IsTrue(WindupCancel.TryCancelAndRelease(windups, actionLocks, movements, CasterEntityId, now: 6));
+
+        Assert.IsFalse(MovementCooldown.MayStep(movements, actionLocks, CasterEntityId, stepEndsAtFrame - 1));
+        Assert.IsTrue(MovementCooldown.MayStep(movements, actionLocks, CasterEntityId, stepEndsAtFrame));
+        Assert.IsFalse(ActionLockGate.IsBlocked(actionLocks, CasterEntityId, now: 6));
+    }
+
+    [TestMethod]
+    [DataRow(false, DisplayName = "Step")]
+    [DataRow(true, DisplayName = "Dodge")]
+    public void Immediate_GoesDuringAStepOrADodge_AndLeavesTheMovementCooldownAlone(bool isDodge)
     {
         var (system, componentManager, actionCatalog, _) = Build();
         var movements = componentManager.GetPackedPool<MovementComponent>();
         movements.Add(CasterEntityId, new MovementComponent(null, null));
-        MovementCooldown.StartStep(movements, CasterEntityId, now: 0, stepFrames: 20);
+        if (isDodge)
+        {
+            MovementCooldown.AddDodge(movements, CasterEntityId, now: 0, stepFrames: 20);
+        }
+        else
+        {
+            MovementCooldown.StartStep(movements, CasterEntityId, now: 0, stepFrames: 20);
+        }
+
         GrantAction(componentManager, actionCatalog, CasterEntityId, ImmediateActionId, 0);
         componentManager.Merge(CasterEntityId, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
 
         componentManager.Merge(CasterEntityId, new PendingActionActivationComponent(ImmediateActionId, TestSelections.At(TargetTile)));
-        system.Update(new EngineTime(default, default, false, 19), 0);
-        Assert.IsFalse(ActionLockGate.IsBlocked(componentManager.GetPackedPool<ActionLockComponent>(), CasterEntityId, now: 19), "It waits for the step.");
-
-        componentManager.Merge(CasterEntityId, new PendingActionActivationComponent(ImmediateActionId, TestSelections.At(TargetTile)));
-        system.Update(new EngineTime(default, default, false, 20), 0);
-        Assert.IsTrue(ActionLockGate.IsBlocked(componentManager.GetPackedPool<ActionLockComponent>(), CasterEntityId, now: 20));
+        system.Update(new EngineTime(default, default, false, 1), 0);
+        Assert.IsTrue(ActionLockGate.IsBlocked(componentManager.GetPackedPool<ActionLockComponent>(), CasterEntityId, now: 1));
         Assert.AreEqual(20u, movements.GetReadonly(CasterEntityId).CooldownEndsAtFrame);
     }
 

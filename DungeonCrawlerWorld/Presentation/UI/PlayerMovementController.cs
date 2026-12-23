@@ -21,7 +21,7 @@ namespace Presentation.UI;
 /// (WalkToEntity, WalkToUse) -- run only when the walk stops as Arrived, or at once when the player is already there, with
 /// its label drawn over the destination (ArrivalLabel). Arriving beside an entity, the purpose waits for the player's last
 /// step to finish sliding (UpdateArrival), so a chest never opens while they are still drawn on their way to it; a walk
-/// into range arrives only once the player may step on and use something, which is never before the slide is over. Using
+/// into range arrives as soon as the player stands there and the action lock is clear, mid-slide or not. Using
 /// something on the way, a dodge included, leaves the walk and its purpose alone, and a dodge during that last slide walks back
 /// to the entity for the same purpose. A refused walk, or a waiting use walked out of its reach (PlayerCommands.WaitingUseRefused), says why
 /// at the cursor and marks the tile (WalkRefused, RefusedMark). A WASD press ends the walk, as any new move does, and drops
@@ -45,6 +45,7 @@ public sealed class PlayerMovementController
         _playerCommands = playerCommands;
         _camera = camera;
         Walk = playerWalk;
+        playerCommands.AttackRefused += SayWhyAttackRefused;
         playerCommands.WaitingUseRefused += aimedTile => Refuse(aimedTile, ActionTargetingController.NoTargetInReachText);
         if (playerWalk is not null)
         {
@@ -88,8 +89,10 @@ public sealed class PlayerMovementController
     /// <summary>The player's walk, or null where this session walks nowhere.</summary>
     public IPlayerWalkView? Walk { get; }
 
-    /// <summary>What arriving will do, shown over the destination -- or over the entity the walk follows (IPlayerWalkView.FollowedEntityId) -- ("Loot", "Shop", the armed action's name); null for a plain walk.</summary>
-    public string? ArrivalLabel { get; private set; }
+    /// <summary>What arriving will do, shown over the destination -- or over the entity the walk follows (IPlayerWalkView.FollowedEntityId) -- ("Loot", "Shop", the armed action's name, the default attack's); null for a plain walk.</summary>
+    public string? ArrivalLabel => _arrivalLabel ?? _playerCommands.AttackName;
+
+    private string? _arrivalLabel;
 
     /// <summary>The tile of the last refused click and when it was refused (Stopwatch timestamp): marked red for RefusedMarkDuration.</summary>
     public (Vector3Int Tile, long Timestamp)? RefusedMark { get; private set; }
@@ -106,6 +109,48 @@ public sealed class PlayerMovementController
     /// <summary>Walks the player into range of an armed action or item's aim (PlayerCommands.MoveToUse), then runs onArrival (the confirm); refused, saying why, when no reachable place allows the aim, or while paused, as a confirm is -- with isForceMove (Alt), ignoring every path cost on the way.</summary>
     public bool WalkToUse(ArmedWalk armedWalk, bool isPaused, Action onArrival, bool isForceMove = false) =>
         Begin(isPaused, armedWalk.Selection.AimedTile, () => _playerCommands.MoveToUse(armedWalk.EffectiveSpec, armedWalk.Selection, isForceMove), armedWalk.Label, onArrival);
+
+    /// <summary>What stops the player using their default attack now, or null when the DefaultAttack slot holds none (PlayerCommands.DefaultAttackBlocker).</summary>
+    public ActivationBlocker? DefaultAttackBlocker => _playerCommands.DefaultAttackBlocker;
+
+    /// <summary>Attacks entityId with the player's default attack until something ends it (PlayerCommands.Attack), walking into range unless standsInPlace -- the one path a press on a creature and the menu's "Attack" take. Refused, saying why at the cursor and marking tile, while paused, blocked or out of reach.</summary>
+    public bool Attack(int entityId, Vector3Int tile, bool isPaused, bool standsInPlace = false)
+    {
+        if (isPaused)
+        {
+            WalkRefused?.Invoke(ActionTargetingController.DeniedWhilePausedText);
+            return false;
+        }
+
+        var result = _playerCommands.Attack(entityId, standsInPlace);
+        if (result.Refusal != PlayerAttackRefusal.None)
+        {
+            SayWhyAttackRefused(tile, result);
+            return false;
+        }
+
+        DropWaitingArrival();
+        return true;
+    }
+
+    private void SayWhyAttackRefused(Vector3Int tile, PlayerAttackResult result)
+    {
+        switch (result.Refusal)
+        {
+            case PlayerAttackRefusal.Blocked:
+                Refuse(tile, ActivationBlockerText.Describe(result.Blocker));
+                break;
+            case PlayerAttackRefusal.DuringWindup:
+                WalkRefused?.Invoke(RefusedDuringWindupText);
+                break;
+            case PlayerAttackRefusal.OutOfReach:
+                Refuse(tile, OutOfReachText);
+                break;
+            case PlayerAttackRefusal.WayBlocked:
+                Refuse(tile, BlockedText);
+                break;
+        }
+    }
 
     /// <summary>Points the walk at tile while the left button stays down (PlayerCommands.HoldWalkTo): quiet, and queued while paused, as WalkTo is.</summary>
     public void HoldWalkTo(Vector3Int tile, bool isForceMove) => _playerCommands.HoldWalkTo(tile, isForceMove);
@@ -180,7 +225,7 @@ public sealed class PlayerMovementController
         {
             case PlayerWalkRefusal.None:
                 _onArrival = onArrival;
-                ArrivalLabel = label;
+                _arrivalLabel = label;
                 break;
             case PlayerWalkRefusal.TargetGone:
                 Refuse(walk.Destination, TargetGoneText);
@@ -202,10 +247,10 @@ public sealed class PlayerMovementController
         return wasWaiting;
     }
 
-    /// <summary>Stops a walk that would use something on arrival (a right-click tap with nothing armed or pending to cancel); returns whether there was one.</summary>
+    /// <summary>Stops a walk that would use something on arrival, or the default attack (a right-click tap with nothing armed or pending to cancel); returns whether there was one.</summary>
     public bool StopWalkingToUse()
     {
-        if (Walk is not { IsWalking: true } walk || walk.Target.Kind != PlayerWalkTargetKind.Aim)
+        if (_playerCommands.AttackName is null && Walk is not { IsWalking: true, Target.Kind: PlayerWalkTargetKind.Aim })
         {
             return false;
         }
@@ -228,7 +273,7 @@ public sealed class PlayerMovementController
             case PlayerWalkRefusal.None:
                 DropWaitingArrival();
                 _onArrival = onArrival;
-                ArrivalLabel = arrivalLabel;
+                _arrivalLabel = arrivalLabel;
                 return true;
             case PlayerWalkRefusal.AlreadyThere:
                 DropWaitingArrival();
@@ -266,9 +311,9 @@ public sealed class PlayerMovementController
     private void OnWalkStopped(PlayerWalkStop reason)
     {
         var onArrival = _onArrival;
-        var label = ArrivalLabel;
+        var label = _arrivalLabel;
         _onArrival = null;
-        ArrivalLabel = null;
+        _arrivalLabel = null;
         if (reason == PlayerWalkStop.Arrived)
         {
             if (Walk is { Target.Kind: PlayerWalkTargetKind.Entity })

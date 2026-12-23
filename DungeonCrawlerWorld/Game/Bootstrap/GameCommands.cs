@@ -24,7 +24,11 @@ public sealed class GameCommands(World.World world, GameModuleContext context, P
 
     public ShopCommands ShopCommands { get; } = new(context.ComponentManager, context.Items, context.EventBus, world);
 
-    public HotkeyBindingCommands HotkeyBindingCommands { get; } = new(context.ComponentManager, context.Items, context.EventBus);
+    public HotkeyBindingCommands HotkeyBindingCommands { get; } = new(
+        context.ComponentManager,
+        context.Items,
+        context.EventBus,
+        EntityActions.For(context.ComponentManager, context.Actions, context.Definitions));
 
     public LootboxCommands LootboxCommands { get; } = new(context.LootboxOpener);
 
@@ -48,5 +52,6 @@ public sealed class GameCommands(World.World world, GameModuleContext context, P
         EntityActions.For(context.ComponentManager, context.Actions, context.Definitions),
         context.TargetResolution,
         context.EventBus,
-        playerWalk);
+        playerWalk,
+        PlayerAttackRules.For(context));
 }

@@ -37,11 +37,11 @@ public sealed class WindupResolvers
 /// <summary>Starts a windup: the one place a Delayed activation, of an action or an item, sets the lock, holds movement and records what it resolves into.</summary>
 public static class Windups
 {
-    /// <summary>Sets entityId's action lock and movement cooldown for lockFrames and records windup, ending when they do.</summary>
+    /// <summary>Sets entityId's action lock for lockFrames, holds its movement as long and records windup, ending when they do.</summary>
     /// <remarks>
     /// The windup's end is the lock's own deadline, read straight back off the component this just
-    /// locked, so the pending windup, the lock and the movement cooldown can never disagree about when it
-    /// resolves. The caller has checked both are clear.
+    /// locked, so the pending windup, the lock and the hold on movement can never disagree about when it
+    /// resolves. The caller has checked the lock is clear; a step may still be under way, and keeps its own cooldown.
     /// </remarks>
     /// <param name="windup">What the windup resolves into; its ReadyAtFrame is overwritten.</param>
     public static void Begin(
@@ -61,7 +61,7 @@ public static class Windups
             ? actionLock.UnlockedAtFrame
             : FrameDeadline.After(now, lockFrames);
 
-        MovementCooldown.StartWindup(movements, entityId, lockFrames, windup.ReadyAtFrame);
+        MovementCooldown.HoldForWindup(movements, entityId, windup.ReadyAtFrame);
         pendingWindups.Merge(entityId, windup);
     }
 }

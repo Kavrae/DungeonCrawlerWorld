@@ -13,7 +13,7 @@ namespace Presentation.MapRendering;
 /// moves; time is simulation frames, so a paused game holds every slide where it is.
 /// </para>
 /// <para>
-/// A slide lasts its step's movement cooldown, so steps taken back to back are one steady movement. If that cooldown
+/// A slide lasts its step's whole movement cooldown, however long a wound makes it, so steps taken back to back are one steady movement. If that cooldown
 /// changes on the way, the rest of the slide follows it from where the entity is drawn.
 /// </para>
 /// <para>
@@ -25,8 +25,8 @@ namespace Presentation.MapRendering;
 /// </remarks>
 public sealed class MapEntityMotion(IEntityStepView steps)
 {
-    /// <summary>1 s of simulation frames: the longest a step slides, so a badly wounded walker is never drawn far behind where it is for long.</summary>
-    public const int MaximumSlideFrames = 60;
+    /// <summary>1 s of simulation frames: the longest step a dodge's slide is timed from, so a badly wounded dodger is still drawn darting aside.</summary>
+    public const int MaximumDodgeStepFrames = 60;
 
     /// <summary>How many times as fast as an ordinary step a dodge slides.</summary>
     public const float DodgeSpeedup = 2.5f;
@@ -63,11 +63,9 @@ public sealed class MapEntityMotion(IEntityStepView steps)
             {
                 var isDodge = steps.IsDodgeStep(move.EntityId);
                 var stepFrames = isDodge ? steps.StepFramesOf(move) : steps.StepFramesRemaining(move.EntityId);
-                var slideFrames = Math.Clamp(stepFrames, 1, MaximumSlideFrames);
-                if (isDodge)
-                {
-                    slideFrames = (int)MathF.Ceiling(slideFrames / DodgeSpeedup);
-                }
+                var slideFrames = isDodge
+                    ? (int)MathF.Ceiling(Math.Clamp(stepFrames, 1, MaximumDodgeStepFrames) / DodgeSpeedup)
+                    : Math.Max(stepFrames, 1);
 
                 var startOffset = new Vector2(move.OldPosition.X - move.NewPosition.X, move.OldPosition.Y - move.NewPosition.Y) + OffsetOf(move.EntityId, move.OldPosition);
                 _slides[move.EntityId] = new EntitySlide(move.NewPosition, startOffset, currentFrame, slideFrames, StepEndsAtFrame: isDodge ? null : currentFrame + stepFrames);
@@ -102,7 +100,7 @@ public sealed class MapEntityMotion(IEntityStepView steps)
             return slide;
         }
 
-        return slide with { StartOffset = slide.OffsetAt(currentFrame - 1), StartFrame = currentFrame, Frames = Math.Min(remaining, MaximumSlideFrames), StepEndsAtFrame = currentFrame + remaining };
+        return slide with { StartOffset = slide.OffsetAt(currentFrame - 1), StartFrame = currentFrame, Frames = remaining, StepEndsAtFrame = currentFrame + remaining };
     }
 
     /// <summary>How far from position, the tile entityId stands on, it is drawn now, in tiles; zero unless it is sliding there.</summary>

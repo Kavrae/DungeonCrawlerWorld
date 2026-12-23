@@ -19,4 +19,8 @@ public static class BuiltInActionIds
     public static readonly Guid RingOfLava = new("bbb380e0-6a9b-4bd1-8414-d21a320e60ac");
     public static readonly Guid BattleFury = new("7520fd2a-6d14-4053-9019-e4728c4b28cd");
     public static readonly Guid Torch = new("7c3e9a1d-4b6f-4e2a-8d1c-000000000022");
+    public static readonly Guid Punch = new("f09fe574-435d-4cc6-a6f6-01782a5201cf");
+    public static readonly Guid Claw = new("504ee342-fc58-4134-af49-197bd7c69d71");
+    public static readonly Guid ChillingTouch = new("655e75c6-4166-4cb0-94b5-4b8ef75bd6bf");
+    public static readonly Guid Spark = new("942c56a0-8449-40db-8476-663cf1150509");
 }

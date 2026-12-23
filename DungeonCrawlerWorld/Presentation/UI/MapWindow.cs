@@ -373,9 +373,10 @@ public sealed class MapWindow : Window, IContentDropTarget
 
     /// <summary>
     /// A left press on the map, as the button goes down: on a container, pile, corpse or shop the player can open, open it, or
-    /// walk to it and then open it; on a creature, walk up to it; otherwise walk to the tile -- with Alt, Force Move to the
+    /// walk to it and then open it; on something that can be attacked, use the default attack on it (TryAttack), or walk up to it with
+    /// none bound; on anything else alive, walk up to it; otherwise walk to the tile -- with Alt, Force Move to the
     /// tile whatever stands there, unless the press is on an item label, which goes to what it names. Not while anything is
-    /// armed (the click confirms it), with Ctrl held (the click inspects) nor with Shift held (stand: a Shift-click never moves the player).
+    /// armed (the click confirms it) nor with Ctrl held (the click inspects). With Shift held (stand) it only ever attacks, from where the player is.
     /// </summary>
     protected override bool OnContentPressAction(Point mousePosition, KeyModifiers modifiers)
     {
@@ -387,9 +388,14 @@ public sealed class MapWindow : Window, IContentDropTarget
     /// <summary>What OnContentPressAction does; false when it leaves the press to the click.</summary>
     private bool TryActOnPress(Point mousePosition, KeyModifiers modifiers)
     {
-        if (_mapViewState.IsAnythingArmed || (modifiers & (KeyModifiers.Control | KeyModifiers.Shift)) != 0 || !TryGetPointerHit(mousePosition, MapPickTarget.AnythingButPlayer, out var hit))
+        if (_mapViewState.IsAnythingArmed || (modifiers & KeyModifiers.Control) != 0 || !TryGetPointerHit(mousePosition, MapPickTarget.AnythingButPlayer, out var hit))
         {
             return false;
+        }
+
+        if ((modifiers & KeyModifiers.Shift) != 0)
+        {
+            return (modifiers & KeyModifiers.Alt) == 0 && TryAttackInPlaceOnPress(hit);
         }
 
         _pressScreenPosition = mousePosition;
@@ -418,12 +424,43 @@ public sealed class MapWindow : Window, IContentDropTarget
             if (_mapView.TryGetOccupant(entityId, out var occupant) && !occupant.IsDead)
             {
                 _isPressOnEntity = true;
-                _playerMovement.WalkToEntity(entityId, hit.Tile, arrivalLabel: null, onArrival: null);
+                if (!TryAttack(entityId, hit.Tile))
+                {
+                    _playerMovement.WalkToEntity(entityId, hit.Tile, arrivalLabel: null, onArrival: null);
+                }
+
                 return true;
             }
         }
 
         _playerMovement.WalkTo(hit.GroundTile);
+        return true;
+    }
+
+    /// <summary>A Shift-press: attacks the topmost thing under it from where the player stands, when that is something a plain press would attack.</summary>
+    private bool TryAttackInPlaceOnPress(MapPointerHit hit)
+    {
+        foreach (var entityId in hit.OccupantEntityIds)
+        {
+            if (entityId != _mapView.PlayerEntityId)
+            {
+                _isPressOnEntity = TryAttack(entityId, hit.Tile, standsInPlace: true);
+                return _isPressOnEntity;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Uses the default attack on entityId (PlayerMovementController.Attack) -- a press on it and its menu's "Attack". False only when a press has nothing to attack with, or nothing to attack: a refusal is said at the cursor.</summary>
+    internal bool TryAttack(int entityId, Vector3Int entityTile, bool standsInPlace = false)
+    {
+        if (_playerMovement.DefaultAttackBlocker is null || !_mapView.GetInteraction(entityId).CanBeAttacked)
+        {
+            return false;
+        }
+
+        _playerMovement.Attack(entityId, entityTile, IsPaused, standsInPlace);
         return true;
     }
 
@@ -717,7 +754,7 @@ public sealed class MapWindow : Window, IContentDropTarget
     /// Opens a stacked context menu for what is under mousePosition -- every occupant (Blocking or not) of the picked entity's tile, that entity first, each its own group:
     /// a read-only name header (see DropdownOption.Header -- also the visual separator from the next group, no blank divider
     /// needed), "Loot" or "Shop" first if that entity's items open in a window (OpenOrWalkToContainer: open now, or walk there
-    /// and open), then always "Inspect" (Details/Admin inspection -- see MapViewState.InspectionMode's own doc comment on why
+    /// and open), "Attack" if it can be attacked (TryAttack, the menu twin of a left press on it), then always "Inspect" (Details/Admin inspection -- see MapViewState.InspectionMode's own doc comment on why
     /// Admin isn't a separate option yet) -- then, for the tile of ground under the cursor, the structure's and the terrain's
     /// names as headers and "Walk here", the menu twin of a left press on the ground. Internal, not private, so tests can simulate a right-click-tap at a specific screen position
     /// directly. Off the map it opens nothing. Each option is disabled rather than omitted when it can't currently be taken
@@ -777,6 +814,11 @@ public sealed class MapWindow : Window, IContentDropTarget
         if (OffersTakeAll(in interaction) && OnTakeAllRequested is not null)
         {
             options.Add(new DropdownOption("Take All", null, CanTakeAll(entityId, in interaction), () => TryTakeAll(entityId)));
+        }
+
+        if (interaction.CanBeAttacked)
+        {
+            options.Add(new DropdownOption("Attack", null, _playerMovement.DefaultAttackBlocker is ActivationBlocker.None, () => TryAttack(entityId, entityTile)));
         }
 
         options.Add(new DropdownOption("Inspect", null, true, () => InspectEntity(entityId)));

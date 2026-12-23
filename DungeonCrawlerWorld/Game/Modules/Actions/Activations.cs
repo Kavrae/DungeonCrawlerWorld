@@ -53,9 +53,9 @@ public interface IActivationUse
 /// <remarks>
 /// Cooldown, blocker, timers (ActivationQueries.FramesUntilTimersAllow), then what it spends, its cooldown starting, its
 /// activation effects and its timing step, then a dodge's CancelsWindup and UsesMovementCooldown -- so actions and items
-/// can differ only in what IActivationUse supplies. FreeCast neither waits for the action lock or a step nor sets
-/// either; Immediate waits for both, applies, and sets the lock; Delayed waits for both and winds up (Windups.Begin),
-/// holding both, and the windup resolves with the definition it captured. A non-toggle use takes what it spends, then its activation
+/// can differ only in what IActivationUse supplies. None waits for a step under way. FreeCast neither waits for the action lock nor sets
+/// it; Immediate waits for it, applies, and sets it; Delayed waits for it and winds up (Windups.Begin),
+/// holding it and movement, and the windup resolves with the definition it captured. A non-toggle use takes what it spends, then its activation
 /// effects, before its timing step. A toggle that is off takes its activation effects and turns on (a Delayed one
 /// winds up first); one that is on turns off and takes nothing -- both are timed by the toggle's own timing.
 /// </remarks>

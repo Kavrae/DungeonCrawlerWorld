@@ -56,7 +56,7 @@ public static class Human
     {
         Build = Build,
         Appearance = Appearance,
-        Race = new RaceFacet(BodyParts),
+        Race = new RaceFacet(BodyParts) { DefaultAttack = BuiltInActionIds.Punch },
         Actions = ActionGrants,
         Behaviors = StandardBehaviors.Grants
     };

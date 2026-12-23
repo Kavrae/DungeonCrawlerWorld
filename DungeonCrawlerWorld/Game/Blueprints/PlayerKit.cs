@@ -132,10 +132,16 @@ public static class PlayerKit
         // simply replaces whatever a slot previously defaulted to. Base1 (Q) previously defaulted
         // to HealAction -- still granted to the player above, just no longer hotkey-bound by
         // default until a rebind UI exists.
-        componentManager.Merge(entityId, new ActionHotkeyBindingComponent(HotkeySlot.DefaultAttack, BuiltInActionIds.Dodge));
+        componentManager.Merge(entityId, new ActionHotkeyBindingComponent(HotkeySlot.Utility1, BuiltInActionIds.Dodge));
         componentManager.Merge(entityId, new ActionHotkeyBindingComponent(HotkeySlot.Base1, BuiltInActionIds.PowerAttack));
         componentManager.Merge(entityId, new ActionHotkeyBindingComponent(HotkeySlot.Base2, BuiltInActionIds.MagicMissile));
         componentManager.Merge(entityId, new ActionHotkeyBindingComponent(HotkeySlot.Base3, BuiltInActionIds.QuickAttack));
+
+        if (DefaultAttacks.TryGetOfRace(context, out var defaultAttackId))
+        {
+            ActionGrantEffects.Grant(componentManager, actions, entityId, defaultAttackId, overrideDefinition: null);
+            componentManager.Merge(entityId, new ActionHotkeyBindingComponent(HotkeySlot.DefaultAttack, defaultAttackId));
+        }
 
         // TEMPORARY -- nothing lets the player bind an action to a slot yet, so Toxic Aura is bound here to be
         // usable at all. Slot 7 is a locked expansion slot until a Hotkey Expansion Potion unlocks it, like the

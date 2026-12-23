@@ -5,6 +5,8 @@ using Game.Modules.Core.Components;
 using Game.Modules.ProcessingTier;
 using Game.Modules.ProcessingTier.Components;
 
+using Game.Modules.Movement;
+
 namespace Game.Modules.NpcBehavior.Systems;
 
 /// <summary>Decides what every NPC does: each entity holding an NpcDecisionComponent, when it is free to, through the dual-utility arbiter over its behavior set.</summary>
@@ -96,7 +98,7 @@ public sealed class NpcDecisionSystem : ITieredSystem
 
         var canMove = services.Movements.TryGetReadonly(entityId, out var movement);
         if (canMove &&
-            (!FrameDeadline.IsReached(movement.CooldownEndsAtFrame, now) ||
+            (!FrameDeadline.IsReached(MovementCooldown.BusyUntilFrame(in movement), now) ||
              (movement.NextMapPosition is { } step && step != transform.Position)))
         {
             return false;

@@ -591,7 +591,7 @@ public sealed class ActionTargetingController(
 
         foreach (var entry in HotkeySlotLayout.Entries)
         {
-            if (entry.RequiresShift == shiftHeld && Window.WasKeyPressed(keyboardState, previousKeyboardState, entry.Key))
+            if (entry.Key is { } key && entry.RequiresShift == shiftHeld && Window.WasKeyPressed(keyboardState, previousKeyboardState, key))
             {
                 HandleHotkeySlotPress(entry.Slot);
             }

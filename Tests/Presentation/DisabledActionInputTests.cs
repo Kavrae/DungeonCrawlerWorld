@@ -56,7 +56,7 @@ public sealed class DisabledActionInputTests
         public void PressKey(HotkeySlot slot)
         {
             var entry = HotkeySlotLayout.Entries.First(candidate => candidate.Slot == slot);
-            var keys = entry.RequiresShift ? new[] { entry.Key, Keys.LeftShift } : new[] { entry.Key };
+            var keys = entry.RequiresShift ? new[] { entry.Key!.Value, Keys.LeftShift } : new[] { entry.Key!.Value };
             var previous = entry.RequiresShift ? new KeyboardState(Keys.LeftShift) : new KeyboardState();
             ActionTargeting.HandleHotbarHotkeys(new KeyboardState(keys), previous);
         }
@@ -135,7 +135,7 @@ public sealed class DisabledActionInputTests
             playerCommands,
             simulationClock: clock, dropPlacement: new TestPlayerItemDrops(), menuCommands: new MenuCommandCatalog());
 
-        var hotbarContent = new HotbarContent(world, mapViewState, new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog), actionStateView, new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus()), itemCatalog, TestFonts.Shared, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), new Vector2(1920, 1080), simulationClock: clock, menuCommands: new MenuCommandCatalog());
+        var hotbarContent = new HotbarContent(world, mapViewState, new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog), actionStateView, new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus(), TestActionStateViews.EntityActions(componentManager)), itemCatalog, TestFonts.Shared, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), new Vector2(1920, 1080), simulationClock: clock, menuCommands: new MenuCommandCatalog());
         var hotbarController = new HotbarController(mapViewState, hotbarContent, actionTargeting, new TooltipController(), TestElementPoolServiceFactory.CreateContextMenuController(TestElementPoolServiceFactory.Create(TestFonts.Shared), new UiLayerStack()));
 
         return new Harness

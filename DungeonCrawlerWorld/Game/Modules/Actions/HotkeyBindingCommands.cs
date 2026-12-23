@@ -12,19 +12,32 @@ namespace Game.Modules.Actions;
 /// <remarks>
 /// A slot binds to at most one of {action, item, menu command} at a time (see IHotkeySlotBinding), so binding any kind clears
 /// them all first. Binding an item is a reference, not a transfer. Whether a slot is unlocked is the caller's rule, not
-/// this one's: the hotbar refuses a locked slot as a drop target before it gets here. Spawn-time setup (PlayerKit's
+/// this one's: the hotbar refuses a locked slot as a drop target before it gets here. The DefaultAttack slot holds only an
+/// action that can be a default attack (DefaultAttacks.CanBe); every other slot holds anything. Spawn-time setup (PlayerKit's
 /// starting binds) writes the pools directly and publishes nothing, since it isn't a player action.
 /// </remarks>
-public sealed class HotkeyBindingCommands(ComponentManager componentManager, ItemCatalog itemCatalog, EventBus eventBus)
+public sealed class HotkeyBindingCommands(ComponentManager componentManager, ItemCatalog itemCatalog, EventBus eventBus, EntityActions actions)
 {
     private readonly MultiComponentPool<ActionHotkeyBindingComponent> _actionHotkeyBindings = componentManager.GetMultiPool<ActionHotkeyBindingComponent>();
     private readonly MultiComponentPool<ItemHotkeyBindingComponent> _itemHotkeyBindings = componentManager.GetMultiPool<ItemHotkeyBindingComponent>();
     private readonly MultiComponentPool<MenuCommandHotkeyBindingComponent> _menuCommandHotkeyBindings = componentManager.GetMultiPool<MenuCommandHotkeyBindingComponent>();
     private readonly MultiComponentPool<InventoryItemStackComponent> _inventoryStacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
 
-    /// <summary>Binds slot to entityId's stack stackInstanceId and publishes ItemHotkeyBoundEvent; false, changing nothing, when the item can never be bound (ItemHotkeyBindingQueries.CanBind).</summary>
+    /// <summary>Whether slot can hold entityId's action actionId.</summary>
+    public bool CanBindAction(int entityId, HotkeySlot slot, Guid actionId) =>
+        !HoldsOnlyActions(slot) || (actions.TryGetEffectiveAction(entityId, actionId, out var action) && DefaultAttacks.CanBe(action));
+
+    /// <summary>Whether slot holds actions and nothing else, so refuses every item and menu command.</summary>
+    public static bool HoldsOnlyActions(HotkeySlot slot) => slot == HotkeySlot.DefaultAttack;
+
+    /// <summary>Binds slot to entityId's stack stackInstanceId and publishes ItemHotkeyBoundEvent; false, changing nothing, when slot holds only actions or the item can never be bound (ItemHotkeyBindingQueries.CanBind).</summary>
     public bool TryBindItem(int entityId, HotkeySlot slot, uint stackInstanceId)
     {
+        if (HoldsOnlyActions(slot))
+        {
+            return false;
+        }
+
         var stackFound = InventoryQueries.TryFindByStackInstanceId(_inventoryStacks, entityId, stackInstanceId, out var stack);
         if (stackFound &&
             InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out var item) &&
@@ -44,20 +57,32 @@ public sealed class HotkeyBindingCommands(ComponentManager componentManager, Ite
         return true;
     }
 
-    /// <summary>Binds slot to actionId and publishes ActionHotkeyBoundEvent.</summary>
-    public void BindAction(int entityId, HotkeySlot slot, Guid actionId)
+    /// <summary>Binds slot to actionId and publishes ActionHotkeyBoundEvent; false, changing nothing, when slot can't hold it (CanBindAction).</summary>
+    public bool TryBindAction(int entityId, HotkeySlot slot, Guid actionId)
     {
+        if (!CanBindAction(entityId, slot, actionId))
+        {
+            return false;
+        }
+
         ClearSlot(entityId, slot);
         _actionHotkeyBindings.Add(entityId, new ActionHotkeyBindingComponent(slot, actionId));
         eventBus.Publish(new ActionHotkeyBoundEvent(entityId, slot, actionId));
+        return true;
     }
 
-    /// <summary>Binds slot to menu command menuCommandId and publishes MenuCommandHotkeyBoundEvent.</summary>
-    public void BindMenuCommand(int entityId, HotkeySlot slot, Guid menuCommandId)
+    /// <summary>Binds slot to menu command menuCommandId and publishes MenuCommandHotkeyBoundEvent; false, changing nothing, when slot holds only actions.</summary>
+    public bool TryBindMenuCommand(int entityId, HotkeySlot slot, Guid menuCommandId)
     {
+        if (HoldsOnlyActions(slot))
+        {
+            return false;
+        }
+
         ClearSlot(entityId, slot);
         _menuCommandHotkeyBindings.Add(entityId, new MenuCommandHotkeyBindingComponent(slot, menuCommandId));
         eventBus.Publish(new MenuCommandHotkeyBoundEvent(entityId, slot, menuCommandId));
+        return true;
     }
 
     /// <summary>Removes slot's menu command binding, if any.</summary>

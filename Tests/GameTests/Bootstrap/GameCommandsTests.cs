@@ -78,7 +78,7 @@ public sealed class GameCommandsTests
         ActionHotkeyBoundEvent? published = null;
         gameSession.EcsContext.EventBus.Subscribe<ActionHotkeyBoundEvent>(bound => published = bound);
 
-        gameSession.Commands.HotkeyBindingCommands.BindAction(playerEntityId, HotkeySlot.Slot3, actionId);
+        gameSession.Commands.HotkeyBindingCommands.TryBindAction(playerEntityId, HotkeySlot.Slot3, actionId);
 
         var bindings = gameSession.EcsContext.ComponentManager.GetMultiPool<ActionHotkeyBindingComponent>();
         Assert.IsTrue(ActionHotkeyBindingQueries.TryGet(bindings, playerEntityId, HotkeySlot.Slot3, out var boundActionId));
@@ -93,7 +93,7 @@ public sealed class GameCommandsTests
         var componentManager = gameSession.EcsContext.ComponentManager;
         var hotkeyBindingCommands = gameSession.Commands.HotkeyBindingCommands;
         var actionId = Guid.NewGuid();
-        hotkeyBindingCommands.BindAction(playerEntityId, HotkeySlot.Slot3, actionId);
+        hotkeyBindingCommands.TryBindAction(playerEntityId, HotkeySlot.Slot3, actionId);
         LootboxActions.Grant(componentManager, gameSession.Catalogs.LootboxCatalog, gameSession.EcsContext.EventBus, playerEntityId, new LootboxReward(LootboxTypes.Investor.Id, ItemRarity.Bronze));
         var stacks = new List<InventoryItemStackComponent>();
         InventoryQueries.CopyStacksForEntity(componentManager.GetMultiPool<InventoryItemStackComponent>(), playerEntityId, stacks);
@@ -109,7 +109,7 @@ public sealed class GameCommandsTests
         var (gameSession, _, playerEntityId) = BuildWithPlayer();
         var componentManager = gameSession.EcsContext.ComponentManager;
         var hotkeyBindingCommands = gameSession.Commands.HotkeyBindingCommands;
-        hotkeyBindingCommands.BindAction(playerEntityId, HotkeySlot.Slot3, Guid.NewGuid());
+        hotkeyBindingCommands.TryBindAction(playerEntityId, HotkeySlot.Slot3, Guid.NewGuid());
         var stackInstanceId = ItemGrants.Grant(componentManager, playerEntityId, AnyBindableItem(gameSession), quantity: 1);
 
         Assert.IsTrue(hotkeyBindingCommands.TryBindItem(playerEntityId, HotkeySlot.Slot3, stackInstanceId));
@@ -127,9 +127,9 @@ public sealed class GameCommandsTests
         var views = gameSession.Views.HotkeyBindingView;
         MenuCommandHotkeyBoundEvent? published = null;
         gameSession.EcsContext.EventBus.Subscribe<MenuCommandHotkeyBoundEvent>(bound => published = bound);
-        hotkeyBindingCommands.BindAction(playerEntityId, HotkeySlot.Slot3, Guid.NewGuid());
+        hotkeyBindingCommands.TryBindAction(playerEntityId, HotkeySlot.Slot3, Guid.NewGuid());
 
-        hotkeyBindingCommands.BindMenuCommand(playerEntityId, HotkeySlot.Slot3, BuiltInMenuCommandIds.Inventory);
+        hotkeyBindingCommands.TryBindMenuCommand(playerEntityId, HotkeySlot.Slot3, BuiltInMenuCommandIds.Inventory);
 
         Assert.IsFalse(views.TryGetBoundAction(playerEntityId, HotkeySlot.Slot3, out _));
         Assert.IsTrue(views.TryGetBoundMenuCommand(playerEntityId, HotkeySlot.Slot3, out var boundCommandId));
@@ -142,9 +142,9 @@ public sealed class GameCommandsTests
     {
         var (gameSession, _, playerEntityId) = BuildWithPlayer();
         var hotkeyBindingCommands = gameSession.Commands.HotkeyBindingCommands;
-        hotkeyBindingCommands.BindMenuCommand(playerEntityId, HotkeySlot.Menu3, BuiltInMenuCommandIds.Inventory);
+        hotkeyBindingCommands.TryBindMenuCommand(playerEntityId, HotkeySlot.Menu3, BuiltInMenuCommandIds.Inventory);
 
-        hotkeyBindingCommands.BindAction(playerEntityId, HotkeySlot.Menu3, BuiltInActionIds.PowerAttack);
+        hotkeyBindingCommands.TryBindAction(playerEntityId, HotkeySlot.Menu3, BuiltInActionIds.PowerAttack);
 
         Assert.IsFalse(gameSession.Views.HotkeyBindingView.TryGetBoundMenuCommand(playerEntityId, HotkeySlot.Menu3, out _));
         Assert.IsTrue(gameSession.Views.HotkeyBindingView.TryGetBoundAction(playerEntityId, HotkeySlot.Menu3, out _));

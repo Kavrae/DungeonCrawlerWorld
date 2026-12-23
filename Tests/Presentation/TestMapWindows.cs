@@ -100,7 +100,16 @@ internal static class TestMapWindows
             TestActionStateViews.EntityActions(componentManager, resolvedActionCatalog),
             TestActionStateViews.TargetResolution(componentManager, world, world.EntityKeys),
             eventBus,
-            playerWalk);
+            playerWalk,
+            new PlayerAttackRules(
+                componentManager,
+                TestActionStateViews.EntityActions(componentManager, resolvedActionCatalog),
+                new AttackTargets(componentManager, new BlueprintRegistry(), world.EntityKeys, new SimulationClock()),
+                TestActionStateViews.TargetResolution(componentManager, world, world.EntityKeys),
+                TestActionStateViews.EffectServicesOver(componentManager),
+                Game.Modules.Sight.SeesEverything.Instance,
+                world.EntityKeys,
+                new SimulationClock()));
         var actionTargeting = new ActionTargetingController(
             world,
             mapViewState,

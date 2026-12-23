@@ -29,6 +29,8 @@ public sealed class ContentReferenceIndexTests
         Assert.AreEqual(ContentReferenceKind.DerivesAction, KindFrom("Fairy"));
         Assert.AreEqual(ContentReferenceKind.DerivesAction, KindFrom("Ghost"));
         Assert.IsTrue(usedBy.Any(reference => reference.Kind == ContentReferenceKind.BuildsWith), "PlayerKit still builds with it.");
+        var punchUsedBy = Index.Value.UsedBy(ContentRecordKind.Action, Game.Modules.Actions.BuiltInActionIds.Punch);
+        Assert.IsTrue(punchUsedBy.Any(reference => reference.Kind == ContentReferenceKind.DefaultAttack && reference.From.Name == "Human"));
         Assert.AreEqual("derives its own from it, in code", ContentLinks.UsedByText(ContentReferenceKind.DerivesAction));
     }
 

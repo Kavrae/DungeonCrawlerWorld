@@ -12,9 +12,6 @@ public enum MovementCooldownCause : byte
 
     /// <summary>A dodge, with whatever was left when it was used: the only cooldown another dodge waits for.</summary>
     Dodge,
-
-    /// <summary>A windup holding the entity still until it resolves, or what is left of one that was interrupted.</summary>
-    Windup,
 }
 
 /// <summary>An entity's ability to move through the map.</summary>
@@ -49,6 +46,10 @@ public partial struct MovementComponent(Vector3Int? targetMapPosition, Vector3In
 
     /// <summary>What set the running cooldown.</summary>
     public MovementCooldownCause CooldownCause { get; set; }
+
+    /// <summary>The last simulation frame a windup holds the entity still on, beside whatever cooldown its last step left; 0 when none does. What is left of an interrupted windup still holds.</summary>
+    [PropertyMeaning(ComponentPropertyMeaningNames.Frame)]
+    public uint HeldByWindupUntilFrame { get; set; }
 
     /// <summary>Whether NextMapPosition is a dodge's own step, already paid for by the dodge: it is taken at once, over the running cooldown.</summary>
     public bool IsNextStepPaid { get; set; }

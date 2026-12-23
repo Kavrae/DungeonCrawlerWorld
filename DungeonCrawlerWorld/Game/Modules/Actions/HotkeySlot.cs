@@ -4,20 +4,21 @@ namespace Game.Modules.Actions;
 /// Named by category+number, not by physical key, so slots never need renaming once rebinding
 /// becomes player-configurable (see Presentation's HotkeySlotLayout for the current default
 /// slot-to-physical-key mapping, category grouping, and Expansion unlock/row-reveal behavior).
-/// Base1-3 and DefaultAttack are fixed, always-available slots. Slot1-Slot20 are the Expansion
+/// Base1-3, Utility1 and DefaultAttack are fixed, always-available slots. DefaultAttack has no key: it holds
+/// what a click on a creature uses, so only an action that can be aimed at one (DefaultAttacks). Slot1-Slot20 are the Expansion
 /// group -- Slot1-10 is "page 1", Slot11-20 is "page 2" (reached via Shift); how many of the 20
 /// are actually unlocked for a given entity is tracked separately by
 /// HotkeyExpansionUnlockComponent, not by this enum itself. 20 is the current cap; see
 /// HotkeyExpansionUnlockComponent's own doc comment for why. Menu1-Menu5 are the menu sidebar's,
-/// always available, bound by default to the menu commands (BuiltInMenuCommandIds) -- appended
-/// last, so no earlier slot's value moves.
+/// always available, bound by default to the menu commands (BuiltInMenuCommandIds). A new slot is
+/// appended last, so no earlier slot's value moves.
 /// </summary>
 public enum HotkeySlot : byte
 {
     Base1,
     Base2,
     Base3,
-    DefaultAttack,
+    Utility1,
     Slot1,
     Slot2,
     Slot3,
@@ -43,6 +44,7 @@ public enum HotkeySlot : byte
     Menu3,
     Menu4,
     Menu5,
+    DefaultAttack,
 }
 
 /// <summary>

@@ -124,7 +124,7 @@ internal static class ActionContentCodecs
 
             if (usesMovementCooldown && category != ActionTimingCategory.FreeCast)
             {
-                throw new ContentFormatException("Only a FreeCast timing can use its user's movement cooldown (\"mc\"): the others already wait for the step under way.");
+                throw new ContentFormatException("Only a FreeCast timing can use its user's movement cooldown (\"mc\").");
             }
 
             return new ActionTiming(

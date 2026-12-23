@@ -57,7 +57,7 @@ public sealed class ToggleModeSwitchTests
         var playerBlueprintId = game.Catalogs.Definitions.GetId(Player.Id);
         game.Internals.Factory.LoadContentFor(playerBlueprintId);
         game.Internals.Factory.Spawn(SpawnRequest.At(playerBlueprintId, PlayerPosition) with { ReservedEntityId = playerId, Size = playerSize });
-        game.Commands.HotkeyBindingCommands.BindAction(playerId, HotkeySlot.Slot1, BuiltInActionIds.Lantern);
+        game.Commands.HotkeyBindingCommands.TryBindAction(playerId, HotkeySlot.Slot1, BuiltInActionIds.Lantern);
 
         var mapViewState = new MapViewState { HoveredTile = PlayerPosition };
         var views = game.Views;

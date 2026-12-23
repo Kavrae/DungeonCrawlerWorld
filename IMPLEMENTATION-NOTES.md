@@ -977,11 +977,11 @@ buffer). Decisions, so they aren't re-asked:
   rest and no use that takes a turn is pending. Releasing keys cancels nothing. The old 0.25s repeat cooldown and
   the "only while at rest" queue gate in `PlayerMovementController` are gone; the movement cooldown alone paces
   steps. Opposing keys still sum to neutral, and a fresh neutral press clears a buffered step.
-- A FreeCast use ignores the lock and the step under way, so one that's ready is written at once.
+- A FreeCast use ignores the lock, so one that's ready is written at once.
   Escape/right-click cancel order: disarm -> clear the buffer -> cancel the windup; each reports "cancelled" so
   a no-op still falls through to the corpse context menu.
 - `ActionTiming.CancelsWindup` (`"cw"`, Dodge only): a successful activation cancels the caster's windup and frees the
-  lock and movement cooldown that windup held, never a lock an attack set, for NPCs too. The Dodge's step is written by the buffer only on the player's
+  lock and movement that windup held, never a lock an attack set, for NPCs too. The Dodge's step is written by the buffer only on the player's
   `ActivationUsedEvent` for that Dodge, so a refused Dodge gives no free step.
 - The map's "Inspect" option neither checks nor starts the action lock (2026-11-20; `PlayerActionGate`, which
   only it used, is gone): checking new targets costs only the time it takes to read them.
@@ -998,12 +998,15 @@ buffer). Decisions, so they aren't re-asked:
 
 ### Movement on its own cooldown (2026-12-23)
 
-`PLAN-movement-cooldown.md` holds the full rules. A step no longer waits for the action lock or sets it, so an entity can
-walk while its lock runs and act between two steps.
+`PLAN-movement-cooldown.md` holds the full rules. A step no longer waits for the action lock or sets it, and
+(since later the same day, replacing that plan's rule that a use waits for the step under way) no use waits for the movement
+cooldown, a dodge's included. The two timers are independent: **the action lock delays uses, the movement cooldown delays
+steps and dodges, and only a windup holds both.**
 
 - **`MovementCooldown`** (`Game.Modules.Movement`) is the only code that reads or writes it: a deadline on
-  `MovementComponent`, its total length, what set it (`MovementCooldownCause`: a step, a dodge or a windup) and whether a
-  dodge has already paid for the next step. Nothing ticks.
+  `MovementComponent`, its total length, what set it (`MovementCooldownCause`: a step or a dodge) and whether a
+  dodge has already paid for the next step. A windup's hold is a deadline of its own beside it (`HeldByWindupUntilFrame`), so
+  starting and cancelling a windup mid-step never shortens that step. Nothing ticks.
 - **Length:** 30 frames at Dexterity 1 down to 15 at 300, on constants of its own, then `MovementCooldownFrames` modifiers
   (legs and feet), then the diagonal, rounded once. A running cooldown keeps its length. Engineers and Goblin Engineers
   lost the 10-20% faster walk their `ActionLockFrames` modifier used to give; accepted.
@@ -1012,20 +1015,22 @@ walk while its lock runs and act between two steps.
   | | Action lock | Movement cooldown |
   |---|---|---|
   | Step | ignored | waited for, set |
-  | Immediate | waited for, set | waited for |
-  | Delayed | waited for, set to the windup's end | waited for, set to the windup's end |
+  | Immediate | waited for, set | ignored |
+  | Delayed | waited for, set to the windup's end | ignored; the windup holds steps until it ends |
   | FreeCast | ignored | ignored |
   | Dodge | ignored | waits only for another dodge's; adds a step's length to what is left |
 
 - **A dodge adds, never resets** (`"mc"`, `ActionTiming.UsesMovementCooldown`, FreeCast only and never beside `"cd"`), so
-  dodging is never faster than walking. It cancels the step under way and leaves its user on the new tile.
+  dodging is never faster than walking. It cancels the step under way and leaves its user on the new tile. Its step is
+  taken the frame after the dodge, and a use of the player's that takes a turn is held until then
+  (`PlayerCommands.HasPaidStep`): writing one clears the step.
 - **A windup holds steps through the frame it resolves on** (`MovementCooldown.HoldsStep`): steps are taken before windups
   resolve, so one taken on that frame would have the windup land from the wrong tile.
 - **Every use leaves the walk alone.** `PlayerCommands` writes a step or a use a frame early, for the frame it may go, so
-  no frame is lost between two steps and one is around an Immediate use. When a use that takes a turn and a step are both
-  due, the use goes first. A FreeCast use is written beside a step (`IntentWriter`'s `keepsStep`, `keepsPendingUse`).
-- **A use waiting for a step never expires.** It is accepted if its lock and cooldown clear within `ExpiryFrames` or by the
-  end of the step under way, then stays until the step ends. A windup isn't a step, so a use early in one is refused.
+  no frame is lost between two steps. When a use that takes a turn and a step are both
+  due on the same frame, the use goes first, from the tile it was aimed from, and the step a frame later. A FreeCast use is written beside a step (`IntentWriter`'s `keepsStep`, `keepsPendingUse`).
+- **A walk into range arrives, and uses what it came to use, the frame its tile is reached** and the action lock is clear
+  (`PlayerWalk.StopIfArrived`), in the middle of the last step's slide.
 - **A waiting use walked out of its reach is refused, spending nothing.** Steps go on while it waits for the lock, so when it
   comes due from another tile `PlayerCommands` asks `TargetResolution.WouldLand` (Resolve itself, never a second aim rule);
   one that would land on nothing is dropped with "No target in reach" at the cursor (`WaitingUseRefused`).
@@ -1033,7 +1038,7 @@ walk while its lock runs and act between two steps.
   expired. A dodge gives back neither, being the newer move.
 - **A dodge during a walk's last slide** walks back to the chest or shop for the same purpose, or opens it where the dodge
   lands when that still touches it (`PlayerMovementController.UpdateArrival`). Any other step drops the arrival.
-- **Creatures** decide between steps, so nothing they use starts mid-step. A locked one is asked only whether it carries on
+- **Creatures** follow the same timers but decide only between steps, so nothing they use starts mid-step. A locked one is asked only whether it carries on
   with its commitment (`BehaviorArbiter.Continue`): it drinks while fleeing and keeps running, but doesn't wander off
   between attacks. Their cooldown is rounded up to a whole number of visits, so the slide is drawn at the speed it has.
 - **Measured** (Release, headless, seed 1, frames 600-3600, 3 runs a side against the `pre-movement-cooldown` baseline; the
@@ -3057,8 +3062,7 @@ pack's own scheme, which the Gothic Crypt walls the game draws follow (`PLAN-iso
 
 - **Presentation only.** Game moves a whole tile at once and every rule reads the tile. `MapEntityMotion`
   (`MapViewState.EntityMotion`, updated first thing in `MapWindow.Update`) draws a one-tile step as a slide over the
-  step's movement cooldown, at most `MaximumSlideFrames` (60, 1 s: only a badly wounded walker reaches it), so steps taken
-  back to back are one steady movement. A cooldown that changes on the way changes the rest of the slide, never the drawn
+  step's whole movement cooldown, however long wounded legs make it, so steps taken back to back are one steady movement. A cooldown that changes on the way changes the rest of the slide, never the drawn
   position. Its time is simulation frames, so a pause holds every slide and it finishes on resume.
 - **The feed** is `GameViews.EntityStepView` over the frame's moves. `FrameEventBuffer` keeps the finished frame's items
   (`LastFrameItemSpan`) by swapping two lists as it clears, because Presentation reads after the simulation's frame is
@@ -3072,8 +3076,8 @@ pack's own scheme, which the Gothic Crypt walls the game draws follow (`PLAN-iso
 - **What a walk came to do waits for the slide.** A walk to a chest, corpse or shop arrives in Game the frame the player
   stands beside it, but its window opens only once their last step has finished sliding
   (`PlayerMovementController.UpdateArrival`, called right after the slides update), so it holds while paused too. A new
-  walk, a WASD press, Escape, any other step or opening something else drops it. A walk into range needs no wait: it
-  arrives once the player may step and the action lock is clear, never before the slide is over.
+  walk, a WASD press, Escape, any other step or opening something else drops it. A walk into range doesn't wait: it
+  uses what it came to use once the player stands there and the action lock is clear, mid-slide or not.
 - **What follows the drawn position:** the sprite, bars, badges, the ring (`MapGroundMark.SlideOffset`), flying shadows
   (joined only to shadows moving with them), the drop label, floating text's start, and what fades walls. Washes, the
   path and the hovered-tile outline stay on tiles.
@@ -3385,10 +3389,11 @@ that is the step rule repeated.
 - **The map's mouse** (`MapWindow`'s press hooks, which UIEngine offers through `Element.HandlePress` before the
   click):
   - **A left press** walks:
-    - Alt is Force Move. Shift stands: a Shift press walks nowhere (Shift-click is "stand and attack", as in Diablo and
+    - Alt is Force Move. Shift stands: a Shift press walks nowhere, and on a creature attacks from where the player stands (Shift-click is "stand and attack", as in Diablo and
       Path of Exile).
     - A container opens in reach, or is walked to and opened.
-    - A creature is walked up to.
+    - What can be attacked is attacked with the default attack, repeatedly (see "Default attack"). Anything else, or any
+      entity while the slot is empty, is walked up to.
     - Ctrl leaves the press to the click, which selects.
   - **Holding the button.** What was pressed decides the hold: a press on an entity keeps its target, and a press on
     the ground follows the cursor. The hold follows only once the cursor has moved `TapThresholdPixels` on screen,
@@ -3418,7 +3423,7 @@ that is the step rule repeated.
     search area covers (`VersionIn`), with no subscription of its own, so creatures coming, going, walking or
     streaming in as skeletons, and fixtures out of its reach, never clear a refusal. A press on a container the player may not loot
     (`ContainerAccessRefusal.LootReserved`) says "Loot reserved" at the cursor, at once or on arrival beside it.
-  - **The menu.** "Walk here", Loot and Shop take the same paths as a press.
+  - **The menu.** "Walk here", Loot, Shop and Attack take the same paths as a press.
   - **Dodge.** It goes on its key toward the held WASD keys or the cursor (see "A dodge goes on its key, never
     armed").
   - **The camera** always follows the player outside Admin Mode (see "Steps slide and the camera follows"). Right-drag panning and Home exist only in Admin
@@ -3445,6 +3450,45 @@ that is the step rule repeated.
   - **The walking tour on seed 1 now walks less.** Since a Stagger stopped ending a walk, the player stands staggered
     by a creature near the start instead of moving on: 2 walks and 6 searches, against Phase 3's 8 and 22. The
     figures still compare, but they cover fewer searches.
+
+### Default attack (2026-12-23)
+
+`PLAN-default-attack.md` holds the full rules. One left click on a creature attacks it until it dies or the player does
+something else. Decisions, so they aren't re-asked:
+
+- **The slot** is `HotkeySlot.DefaultAttack`, above F in the hotbar's Utility column. It has no key
+  (`HotkeySlotLayoutEntry.Key` is null) and shows the cursor arrow `⬉` where the key goes. F is `Utility1` and still holds
+  Dodge. The bar is always two rows tall; a single row of number slots is centred.
+- **What it holds is Game's rule** (`DefaultAttacks.CanBe`, enforced by `HotkeyBindingCommands`): an action that can be aimed
+  at someone else. Items, menu commands, toggles, dodges and self-only actions are refused, with the refusal cursor and no
+  glow, and the slot dragged from keeps its binding.
+- **A race names the player's** (`RaceFacet.DefaultAttack`, optional; a hybrid's is its first race's). `PlayerKit` grants and
+  binds it: an ordinary binding, so "still the race's" is a comparison with the race's action and nothing more is stored.
+  Creatures don't get it: they pick among all their melee actions and aim at their own tile, which a one-tile attack
+  would hit.
+- **New single-target actions, not Quick Attack**, which would also hit the shopkeeper beside the goblin clicked: Punch
+  (Human), Claw (Goblin), Chilling Touch (Ghost) and Spark (Fairy, a projectile). The melee three have a minimum range of 1,
+  so none can hit its user.
+- **What can be attacked is one rule**, `AttackTargets.CanBeAttacked`: anything else on the player's layer that is alive, has
+  health and has no loot or shop window. Shrines count for now. "Hostile only" will change this rule alone.
+- **It aims at the creature, never a tile** (`PlayerAttackRules`): at its nearest footprint tile in range, whichever was
+  clicked, and in Target mode wherever the action allows it, whatever mode the player is in.
+- **`PlayerCommands.Attack` holds the attack**, not Presentation, because it already sees everything that ends one. It isn't in
+  the use slot, so a wait of any length never expires it, and a use the player asks for goes ahead of it. The target is an
+  `EntityKey`, so a creature reusing a dead one's id is never attacked.
+  - **Goes on through** a dodge, a Stagger, a hold in place, arming something, opening a window and the target moving away,
+    which it follows. The walk it makes is its own, not the player moving.
+  - **Ends when** the target dies, goes or is out of sight; the player uses anything else, moves or walks; the slot holds
+    something else; Escape or a right tap reaches it; its own windup is cancelled; or the player dies or is teleported.
+  - **Ends with the reason at the cursor** (`AttackRefused`) when a cost can't be paid, the action is blocked, or there is no
+    way to the target. The blocker is asked only when a use is due, so mana regained while the lock ran counts.
+  - **Clicking the same target again changes nothing**, so rapid clicks neither speed it up nor interrupt it.
+- **Shift never walks.** In range it repeats, and ends when the target leaves range. Out of range it is used once, as far as
+  its reach goes toward the target.
+- **A click and the menu's "Attack"** are one path, `MapWindow.TryAttack`. The option is greyed out while the action is
+  blocked.
+- **Tests:** `DefaultAttackTests` (the slot, the races, the binding rule) and `PlayerAttackTests` (what starts, repeats and
+  ends an attack). It was not benchmarked: nothing here runs per creature.
 
 ### Sprite fit outside the map (2026-11-20)
 

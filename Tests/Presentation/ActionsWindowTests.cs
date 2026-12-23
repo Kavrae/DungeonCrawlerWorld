@@ -258,7 +258,7 @@ public sealed class ActionsWindowTests
     private static HotbarContent HotbarOver(Harness harness) =>
         new(TestWorlds.Create(new Game.World.Map(new Vector3Int(20, 20, 1)), playerEntityId: PlayerEntityId), harness.MapViewState,
             new HotkeyBindingView(harness.ComponentManager), new InventoryView(harness.ComponentManager, new ItemCatalog()), TestActionStateViews.Over(harness.ComponentManager, harness.Actions),
-            new HotkeyBindingCommands(harness.ComponentManager, new ItemCatalog(), new EventBus()), new ItemCatalog(), TestFonts.Shared, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver),
+            new HotkeyBindingCommands(harness.ComponentManager, new ItemCatalog(), new EventBus(), TestActionStateViews.EntityActions(harness.ComponentManager)), new ItemCatalog(), TestFonts.Shared, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver),
             new Vector2(1920, 1080), simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog());
 
     [TestMethod]

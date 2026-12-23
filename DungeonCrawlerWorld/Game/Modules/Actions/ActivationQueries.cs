@@ -95,7 +95,8 @@ public static class ActivationQueries
         long now) =>
         System.Math.Max(cooldownFramesRemaining, FramesUntilTimersAllow(entityId, timing, actionLocks, movements, now));
 
-    /// <summary>Frames until entityId's action lock and movement cooldown let it use something timed by timing: both for Immediate and Delayed, which finish the step under way; neither for FreeCast, except another dodge's cooldown for one that uses it. 0 when they do now.</summary>
+    /// <summary>Frames until entityId's timers let it use something timed by timing: the action lock for Immediate and Delayed; nothing for FreeCast, except another dodge's cooldown for a dodge. 0 when they do now.</summary>
+    /// <remarks>The two timers are independent: the movement cooldown, a dodge's included, never delays a use, and the action lock never delays a step or a dodge.</remarks>
     public static int FramesUntilTimersAllow(
         int entityId,
         ActionTiming timing,
@@ -108,9 +109,8 @@ public static class ActivationQueries
             return timing.UsesMovementCooldown ? MovementCooldown.FramesUntilDodge(movements, entityId, now) : 0;
         }
 
-        var lockFramesRemaining = actionLocks.TryGetReadonly(entityId, out var actionLock)
+        return actionLocks.TryGetReadonly(entityId, out var actionLock)
             ? ActionLockGate.FramesRemaining(actionLock, now)
             : int.MaxValue;
-        return System.Math.Max(lockFramesRemaining, MovementCooldown.FramesRemaining(movements, entityId, now));
     }
 }

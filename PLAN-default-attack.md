@@ -1,7 +1,7 @@
 # Plan: Default attack
 
-**Status:** decisions confirmed 2026-12-23, not started. Waits for `PLAN-movement-cooldown.md` to land and for your
-go-ahead. From TODO.md "Default attack: a bindable action, race-driven for the player" (Game, High).
+**Status:** decisions confirmed 2026-12-23. Complete: Phases 1-3 built and checked, Phase 4 documented, 2026-12-23.
+IMPLEMENTATION-NOTES "Default attack" has the short form. From TODO.md "Default attack: a bindable action, race-driven for the player" (Game, High).
 
 ## Goal
 
@@ -86,6 +86,7 @@ record in `Actions.jsonl` that hits only the tile clicked:
 
 - All are Immediate, cost nothing and have no cooldown. Punch and Claw are dodgeable, scale with Strength, and are
   blocked by broken arms as other melee is.
+- The three melee ones have a minimum range of 1, so aiming at your own tile never hits you.
 - Punch deals Quick Attack's damage to one target, so Quick Attack stays better against groups.
 - Only Punch can be seen in game for now, since the player is always Human. The numbers can be edited in the Workshop.
 
@@ -104,7 +105,7 @@ record in `Actions.jsonl` that hits only the tile clicked:
   | Reason | Result |
   |---|---|
   | Blocked (no mana, broken arms) | The cursor says why; nothing starts |
-  | Its cooldown, the action lock or a step still running | The attack starts and waits for it |
+  | Its cooldown or the action lock still running | The attack starts and waits for it |
   | Paused | "Denied while Paused", as for an armed action |
   | Winding up something else | Out of range: "Can't move during a windup", nothing starts. In range: starts after it |
 
@@ -155,12 +156,12 @@ Shift + click on a creature attacks without walking, as Shift already does with 
 
 ## After `PLAN-movement-cooldown.md`
 
-That plan is being built in this checkout now, and both change `PlayerCommands`, `Actions.jsonl` and `HotbarContent`. **This
-one starts once it has landed.** Three of its rules matter here:
+That plan has landed. Three of its rules matter here:
 
 - Walks survive a use, so starting an attack must stop the current walk explicitly. Otherwise the player would hit the
   goblin and then carry on to the old destination.
-- An Immediate attack waits for the current step to finish, then goes. Chasing a target therefore strikes between steps.
+- An Immediate attack doesn't wait for the current step (changed 2026-12-23), so chasing a target strikes as soon as it is
+  in reach.
 - After a dodge it searches a new path to the same destination. The attack resumes through that rule.
 
 ## Phases

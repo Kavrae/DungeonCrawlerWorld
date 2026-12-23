@@ -15,7 +15,7 @@ public static class ActionSlotFill
     /// The shared lock is set by whichever Immediate or Delayed action used it, so taking the larger of the two would
     /// spike this icon to an unrelated windup's fraction while its own, longer cooldown runs; its own cooldown is the more
     /// specific signal whenever it exists, and the lock is shown only for an action with none. A step under way isn't
-    /// shown: a use pressed then is taken, and goes when the step ends.
+    /// shown: no use waits for it.
     /// </remarks>
     /// <param name="actions">The entity's actions, for its cooldowns; null shows no cooldown, only the lock.</param>
     public static float Of(ActionStateView actionStateView, EntityActions? actions, int entityId, ActionDefinition action, long now)

@@ -13,8 +13,10 @@ namespace Game.Modules.Movement;
 
 /// <summary>The one place the movement cooldown is read and written: how long until an entity may step again, whatever its action lock is doing.</summary>
 /// <remarks>
-/// A deadline on MovementComponent, compared with the current frame; nothing ticks it. A step sets it, a windup holds it
-/// until it resolves, and a dodge adds a step's length to whatever is left, so dodging is never faster than walking. An
+/// A deadline on MovementComponent, compared with the current frame; nothing ticks it. A step sets it, and a dodge adds a
+/// step's length to whatever is left, so dodging is never faster than walking. It delays only steps and dodges, never the use
+/// of an action or item, as the action lock delays only those. A windup holds its user still by a deadline of its own, so
+/// starting and cancelling one never shortens the cooldown of the step under way. An
 /// entity with no MovementComponent has no cooldown to wait for, and nothing to pay for a dodge with (FramesUntilDodge).
 /// A length is worked out as the cooldown starts and is never changed by a later change of speed.
 /// </remarks>
@@ -43,15 +45,12 @@ public static class MovementCooldown
         return MathUtility.ClampUShort(MathF.Round(isDiagonal ? stepFrames * DiagonalMultiplier : stepFrames), 1, ushort.MaxValue);
     }
 
-    /// <summary>Frames until entityId's movement cooldown ends; 0 when it has.</summary>
+    /// <summary>Frames until entityId's movement cooldown ends; 0 when it has. A windup's hold isn't counted.</summary>
     public static int FramesRemaining(PackedComponentPool<MovementComponent> movements, int entityId, long now) =>
         movements.TryGetReadonly(entityId, out var movement) ? FrameDeadline.Remaining(movement.CooldownEndsAtFrame, now) : 0;
 
-    /// <summary>Frames until the step or dodge entityId is taking ends; 0 when it is taking none, a windup's hold included.</summary>
-    public static int FramesUntilStepEnds(PackedComponentPool<MovementComponent> movements, int entityId, long now) =>
-        movements.TryGetReadonly(entityId, out var movement) && movement.CooldownCause != MovementCooldownCause.Windup
-            ? FrameDeadline.Remaining(movement.CooldownEndsAtFrame, now)
-            : 0;
+    /// <summary>The frame both movement's cooldown and a windup's hold on it have ended by.</summary>
+    public static uint BusyUntilFrame(in MovementComponent movement) => System.Math.Max(movement.CooldownEndsAtFrame, movement.HeldByWindupUntilFrame);
 
     /// <summary>Frames until entityId may dodge: only another dodge's cooldown makes it wait. int.MaxValue for an entity with no MovementComponent, which could never pay for one.</summary>
     public static int FramesUntilDodge(PackedComponentPool<MovementComponent> movements, int entityId, long now)
@@ -68,18 +67,18 @@ public static class MovementCooldown
     public static bool MayStep(PackedComponentPool<MovementComponent> movements, PackedComponentPool<ActionLockComponent> actionLocks, int entityId, long now) =>
         !(movements.TryGetReadonly(entityId, out var movement) && HoldsStep(in movement, now)) && !ActionLockGate.IsHeldInPlace(actionLocks, entityId, now);
 
-    /// <summary>Whether movement's cooldown holds a step back now. A windup's holds it through the frame it resolves on too: steps are taken before windups resolve, so one taken then would have the windup land from the wrong tile. A use needn't wait for that frame, since it goes after.</summary>
+    /// <summary>Whether movement's cooldown or a windup holds a step back now. A windup holds it through the frame it resolves on too: steps are taken before windups resolve, so one taken then would have the windup land from the wrong tile.</summary>
     public static bool HoldsStep(in MovementComponent movement, long now) =>
         !FrameDeadline.IsReached(movement.CooldownEndsAtFrame, now) ||
-        (movement.CooldownCause == MovementCooldownCause.Windup && movement.CooldownEndsAtFrame == now);
+        (movement.HeldByWindupUntilFrame != 0 && (!FrameDeadline.IsReached(movement.HeldByWindupUntilFrame, now) || movement.HeldByWindupUntilFrame == now));
 
     /// <summary>Starts the cooldown of a step taken now.</summary>
     public static void StartStep(PackedComponentPool<MovementComponent> movements, int entityId, long now, ushort stepFrames) =>
         movements.TryUpdate(entityId, new SetCooldownUpdate(MovementCooldownCause.Step, stepFrames, FrameDeadline.After(now, stepFrames)));
 
-    /// <summary>Holds entityId still until its windup ends at endsAtFrame.</summary>
-    public static void StartWindup(PackedComponentPool<MovementComponent> movements, int entityId, ushort windupFrames, uint endsAtFrame) =>
-        movements.TryUpdate(entityId, new SetCooldownUpdate(MovementCooldownCause.Windup, windupFrames, endsAtFrame));
+    /// <summary>Holds entityId still until its windup ends at endsAtFrame, leaving the cooldown of the step under way as it is.</summary>
+    public static void HoldForWindup(PackedComponentPool<MovementComponent> movements, int entityId, uint endsAtFrame) =>
+        movements.TryUpdate(entityId, new SetWindupHoldUpdate(endsAtFrame));
 
     /// <summary>Adds a dodge's stepFrames to whatever is left of entityId's cooldown, which is the dodge's from now on.</summary>
     public static void AddDodge(PackedComponentPool<MovementComponent> movements, int entityId, long now, ushort stepFrames) =>
@@ -94,9 +93,14 @@ public static class MovementCooldown
         }
     }
 
-    /// <summary>Lets entityId step again from now.</summary>
-    public static void Release(PackedComponentPool<MovementComponent> movements, int entityId, long now) =>
-        movements.TryUpdate(entityId, new SetCooldownUpdate(MovementCooldownCause.Step, totalFrames: 0, FrameDeadline.After(now, 0)));
+    /// <summary>Ends a windup's hold on entityId: it may step again once its last step's own cooldown is over.</summary>
+    public static void ReleaseWindupHold(PackedComponentPool<MovementComponent> movements, int entityId) =>
+        movements.TryUpdate(entityId, new SetWindupHoldUpdate(untilFrame: 0));
+
+    private readonly struct SetWindupHoldUpdate(uint untilFrame) : IComponentUpdater<MovementComponent>
+    {
+        public void Update(ref MovementComponent movement) => movement.HeldByWindupUntilFrame = untilFrame;
+    }
 
     private readonly struct SetCooldownUpdate(MovementCooldownCause cause, ushort totalFrames, uint endsAtFrame) : IComponentUpdater<MovementComponent>
     {

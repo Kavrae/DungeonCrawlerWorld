@@ -334,10 +334,10 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
     }
 
     /// <summary>Ends the walk the moment the player stands where it stops (Arrived), or its entity is gone (TargetGone), whether or not the player may step: an arrival purpose such as opening a chest never waits on the last step's cooldown.</summary>
-    /// <remarks>Not a walk into range (PlayerWalkTargetKind.Aim): what it uses on arrival waits for the step to end anyway, so it arrives when the player may act (NextStep), aimed at where its target stands then.</remarks>
-    internal void StopIfArrived(int playerEntityId)
+    /// <param name="mayUse">Whether the player could use something now. A walk into range (PlayerWalkTargetKind.Aim) arrives only then, aimed at where its target stands by then, so what it uses on arrival is never refused.</param>
+    internal void StopIfArrived(int playerEntityId, bool mayUse)
     {
-        if (!IsWalking || _target.Kind == PlayerWalkTargetKind.Aim || !_transforms.TryGetReadonly(playerEntityId, out var transform))
+        if (!IsWalking || (_target.Kind == PlayerWalkTargetKind.Aim && !mayUse) || !_transforms.TryGetReadonly(playerEntityId, out var transform))
         {
             return;
         }
@@ -356,8 +356,8 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
     internal void MarkStale() => _isStale = true;
 
     /// <summary>The tile to step to next, or null to wait this frame (or because the walk ended); called only once the player may step.</summary>
-    /// <param name="mayUse">Whether the player could use something now. A walk into range waits where it would stop until they can, following its target meanwhile, so what it uses on arrival is never refused.</param>
-    internal Vector3Int? NextStep(int playerEntityId, long now, bool mayUse)
+    /// <remarks>A walk into range waits where it would stop until the player can use something (StopIfArrived), following its target meanwhile.</remarks>
+    internal Vector3Int? NextStep(int playerEntityId, long now)
     {
         if (!IsWalking || !_transforms.TryGetReadonly(playerEntityId, out var transform))
         {
@@ -374,7 +374,7 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
 
         if (_goal.IsReachedFrom(position))
         {
-            if (mayUse || _target.Kind != PlayerWalkTargetKind.Aim)
+            if (_target.Kind != PlayerWalkTargetKind.Aim)
             {
                 Stop(playerEntityId, PlayerWalkStop.Arrived);
             }

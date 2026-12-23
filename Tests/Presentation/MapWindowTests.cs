@@ -1870,7 +1870,7 @@ public sealed class MapWindowTests
                 break;
         }
 
-        for (var frame = 0; frame < MapEntityMotion.MaximumSlideFrames + 5; frame++)
+        for (var frame = 0; frame < MapEntityMotion.MaximumDodgeStepFrames + 5; frame++)
         {
             harness.Steps.Advance();
             harness.MapWindow.Update(new GameTime());
@@ -1898,7 +1898,7 @@ public sealed class MapWindowTests
 
     private static void FinishSlide(TestMapWindows.MapWindowHarness harness)
     {
-        for (var frame = 0; frame < MapEntityMotion.MaximumSlideFrames; frame++)
+        for (var frame = 0; frame < MapEntityMotion.MaximumDodgeStepFrames; frame++)
         {
             harness.Steps.Advance();
             harness.MapWindow.Update(new GameTime());
@@ -2072,6 +2072,159 @@ public sealed class MapWindowTests
         var movement = componentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId);
         Assert.AreEqual(creaturePosition, movement.TargetMapPosition, "The walk names the creature's tile; it stops beside it.");
         Assert.AreEqual(new Vector3Int(101, 100, 0), movement.NextMapPosition);
+    }
+
+    private static (TestMapWindows.MapWindowHarness Harness, Guid AttackId, Point ScreenPosition) BuildDefaultAttackScene(Vector3Int creaturePosition, TargetingMode mode = TargetingMode.Ground, bool isBound = true)
+    {
+        var actionCatalog = new ActionCatalog();
+        var harness = TestMapWindows.Create(300, 300, 1, new Vector3Int(100, 100, 0), actionCatalog);
+        HotbarKeysByMapWindow.AddOrUpdate(harness.MapWindow, new HotbarKeyInputHandler(harness.ActionTargetingController));
+        UnlockPlayer(harness.ComponentManager);
+        harness.MapViewState.TargetingMode = mode;
+        var attackId = RegisterTestRangedAction(actionCatalog, harness.ComponentManager, isBound ? HotkeySlot.DefaultAttack : HotkeySlot.Slot5, maximumRange: 3);
+        PlaceTestTarget(harness.World, harness.ComponentManager, CorpseEntityId, creaturePosition);
+        harness.World.EntityKeys.Issue(CorpseEntityId);
+        return (harness, attackId, ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, creaturePosition));
+    }
+
+    private static Engine.ECS.Components.Stores.PackedComponentPool<PendingActionActivationComponent> PendingActionsOf(TestMapWindows.MapWindowHarness harness) =>
+        harness.ComponentManager.GetPackedPool<PendingActionActivationComponent>();
+
+    [TestMethod]
+    [DataRow(TargetingMode.Ground, false)]
+    [DataRow(TargetingMode.Target, false)]
+    [DataRow(TargetingMode.Ground, true)]
+    [DataRow(TargetingMode.Target, true)]
+    public void PressingACreatureInRange_OrChoosingAttack_UsesTheDefaultAttackOnIt_InEitherMode(TargetingMode mode, bool usesMenu)
+    {
+        var creaturePosition = new Vector3Int(102, 100, 0);
+        var (harness, attackId, screenPosition) = BuildDefaultAttackScene(creaturePosition, mode);
+
+        Assert.IsTrue(usesMenu
+            ? harness.MapWindow.TryAttack(CorpseEntityId, creaturePosition)
+            : harness.MapWindow.HandlePress(screenPosition, global::UIEngine.Input.KeyModifiers.None));
+
+        var pending = PendingActionsOf(harness).GetReadonly(PlayerEntityId);
+        Assert.AreEqual(attackId, pending.ActionId);
+        Assert.AreEqual(creaturePosition, pending.Selection.AimedTile);
+        Assert.AreEqual(harness.World.EntityKeys.GetKey(CorpseEntityId), pending.Selection.MarkedEntity);
+        Assert.IsFalse(harness.PlayerMovement.Walk!.IsWalking);
+    }
+
+    [TestMethod]
+    public void TheAttackMenuOption_AttacksAsAPressDoes_AndIsAbsentFromACorpse()
+    {
+        var (harness, attackId, screenPosition) = BuildDefaultAttackScene(new Vector3Int(102, 100, 0));
+        Button? AttackOption() => harness.MapWindow.ContextMenuController.Menu.ChildElements.OfType<Button>().SingleOrDefault(button => MenuRows.LabelOf(button) == "Attack");
+
+        harness.MapWindow.TryOpenEntityContextMenuAt(screenPosition);
+        var option = AttackOption();
+        Assert.IsNotNull(option);
+        Assert.IsTrue(option.Enabled);
+        option.HandleClick(option.Rectangle.Center);
+        Assert.AreEqual(attackId, PendingActionsOf(harness).GetReadonly(PlayerEntityId).ActionId);
+
+        harness.ComponentManager.Merge(CorpseEntityId, new DeadComponent(KilledBy: Game.World.ActionSource.Admin, DiedAtFrame: 0));
+        harness.MapWindow.TryOpenEntityContextMenuAt(screenPosition);
+        Assert.IsNull(AttackOption());
+    }
+
+    [TestMethod]
+    public void PressingACreatureOutOfRange_WalksIntoRange_NamingTheAttack()
+    {
+        var (harness, _, screenPosition) = BuildDefaultAttackScene(new Vector3Int(106, 100, 0));
+
+        Assert.IsTrue(harness.MapWindow.HandlePress(screenPosition, global::UIEngine.Input.KeyModifiers.None));
+
+        Assert.AreEqual(Game.Modules.Actions.PlayerWalkTargetKind.Aim, harness.PlayerMovement.Walk!.Target.Kind);
+        Assert.AreEqual(CorpseEntityId, harness.PlayerMovement.Walk.FollowedEntityId);
+        Assert.AreEqual("Test Ranged", harness.PlayerMovement.ArrivalLabel);
+        Assert.IsFalse(PendingActionsOf(harness).Has(PlayerEntityId));
+
+        Assert.IsTrue(harness.PlayerMovement.StopWalkingToUse());
+        Assert.IsNull(harness.PlayerMovement.ArrivalLabel);
+        Assert.IsFalse(harness.PlayerMovement.Walk.IsWalking);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void AttackingInRange_AStopEndsIt_ThoughNothingWalks(bool isEscape)
+    {
+        var (harness, _, screenPosition) = BuildDefaultAttackScene(new Vector3Int(102, 100, 0));
+        harness.MapWindow.HandlePress(screenPosition, global::UIEngine.Input.KeyModifiers.None);
+        Assert.IsFalse(harness.PlayerMovement.Walk!.IsWalking);
+        Assert.AreEqual("Test Ranged", harness.PlayerMovement.ArrivalLabel);
+
+        Assert.IsTrue(isEscape ? harness.PlayerMovement.StopWalking() : harness.PlayerMovement.StopWalkingToUse());
+
+        Assert.IsNull(harness.PlayerMovement.ArrivalLabel);
+        Assert.IsFalse(harness.PlayerMovement.StopWalkingToUse());
+    }
+
+    [TestMethod]
+    public void ShiftPressingACreatureOutOfRange_UsesTheDefaultAttackTowardIt_WithoutWalking()
+    {
+        var (harness, attackId, screenPosition) = BuildDefaultAttackScene(new Vector3Int(106, 100, 0));
+
+        Assert.IsTrue(harness.MapWindow.HandlePress(screenPosition, global::UIEngine.Input.KeyModifiers.Shift));
+
+        var pending = PendingActionsOf(harness).GetReadonly(PlayerEntityId);
+        Assert.AreEqual(attackId, pending.ActionId);
+        Assert.AreEqual(new Vector3Int(103, 100, 0), pending.Selection.AimedTile);
+        Assert.IsFalse(harness.PlayerMovement.Walk!.IsWalking);
+    }
+
+    [TestMethod]
+    public void AltAndCtrlOnACreature_AttackNothing()
+    {
+        var (harness, _, screenPosition) = BuildDefaultAttackScene(new Vector3Int(102, 100, 0));
+
+        Assert.IsFalse(harness.MapWindow.HandlePress(screenPosition, global::UIEngine.Input.KeyModifiers.Control));
+        Assert.IsTrue(harness.MapWindow.HandlePress(screenPosition, global::UIEngine.Input.KeyModifiers.Alt));
+
+        Assert.IsFalse(PendingActionsOf(harness).Has(PlayerEntityId));
+        Assert.IsTrue(harness.PlayerMovement.Walk!.Target.IsForceMove);
+    }
+
+    [TestMethod]
+    public void WithSomethingArmed_ThePressIsLeftToTheConfirm()
+    {
+        var (harness, _, screenPosition) = BuildDefaultAttackScene(new Vector3Int(102, 100, 0));
+        harness.ComponentManager.Merge(PlayerEntityId, new ActionHotkeyBindingComponent(HotkeySlot.Slot4, PendingAttackIdOf(harness)));
+        PressKeys(harness.MapWindow, new KeyboardState(Keys.D4), new KeyboardState());
+
+        Assert.IsFalse(harness.MapWindow.HandlePress(screenPosition, global::UIEngine.Input.KeyModifiers.None));
+        Assert.IsFalse(PendingActionsOf(harness).Has(PlayerEntityId));
+    }
+
+    private static Guid PendingAttackIdOf(TestMapWindows.MapWindowHarness harness) =>
+        ActionHotkeyBindingQueries.TryGet(harness.ComponentManager.GetMultiPool<ActionHotkeyBindingComponent>(), PlayerEntityId, HotkeySlot.DefaultAttack, out var actionId) ? actionId : Guid.Empty;
+
+    [TestMethod]
+    public void WithNothingInTheDefaultAttackSlot_APressWalksUpToTheCreature_AndShiftDoesNothing()
+    {
+        var (harness, _, screenPosition) = BuildDefaultAttackScene(new Vector3Int(106, 100, 0), isBound: false);
+
+        Assert.IsFalse(harness.MapWindow.HandlePress(screenPosition, global::UIEngine.Input.KeyModifiers.Shift));
+        Assert.IsTrue(harness.MapWindow.HandlePress(screenPosition, global::UIEngine.Input.KeyModifiers.None));
+
+        Assert.AreEqual(Game.Modules.Actions.PlayerWalkTargetKind.Entity, harness.PlayerMovement.Walk!.Target.Kind);
+    }
+
+    [TestMethod]
+    public void PressingACreatureWhilePaused_IsDenied_AndStartsNothing()
+    {
+        var (harness, _, screenPosition) = BuildDefaultAttackScene(new Vector3Int(102, 100, 0));
+        harness.MapViewState.IsPausedByPlayer = true;
+        var refusals = new List<string>();
+        harness.PlayerMovement.WalkRefused += refusals.Add;
+
+        Assert.IsTrue(harness.MapWindow.HandlePress(screenPosition, global::UIEngine.Input.KeyModifiers.None));
+
+        CollectionAssert.AreEqual(new[] { ActionTargetingController.DeniedWhilePausedText }, refusals);
+        Assert.IsFalse(PendingActionsOf(harness).Has(PlayerEntityId));
+        Assert.IsNull(harness.PlayerMovement.ArrivalLabel);
     }
 
     [TestMethod]

@@ -12,7 +12,7 @@ namespace Presentation.Input.DragDrop;
 /// for -- a drag that left one of its bound slots unbinds it wherever it lands. Never bindable: a Merged
 /// Stack (no single stack a slot could mean), currency (no hotbar concept), and an item from another entity's inventory (a
 /// corpse's, say -- a slot references one of the player's own stacks); hovering a slot with one shows the refusal cursor
-/// the whole time. The hotbar's accepting glow starts with the drag ghost, not on press, so tapping a slot to arm it never
+/// the whole time, as does hovering a slot that can't hold what is dragged (HotbarContent.CanSlotHold: the default attack's). The hotbar's accepting glow starts with the drag ghost, not on press, so tapping a slot to arm it never
 /// flashes every slot.
 /// </remarks>
 public sealed class HotbarBindingDropHandler(HotbarContent hotbarContent, IPlayerQuery playerQuery) : IContentDropHandler
@@ -21,16 +21,16 @@ public sealed class HotbarBindingDropHandler(HotbarContent hotbarContent, IPlaye
     {
         if (payload is DragPayload drag && !IsFromNonPlayerInventory(drag))
         {
-            hotbarContent.IsAcceptingDrag = true;
+            hotbarContent.BeginAcceptingDrag(drag);
         }
     }
 
-    public void OnDragEnded(object payload) => hotbarContent.IsAcceptingDrag = false;
+    public void OnDragEnded(object payload) => hotbarContent.EndAcceptingDrag();
 
     public bool IsDropRefusedAt(object payload, object? dropTarget, Point position) =>
         payload is DragPayload drag &&
-        (!drag.CanBindToHotbar || IsFromNonPlayerInventory(drag)) &&
-        IsSlotOfThisHotbar(dropTarget, out _);
+        IsSlotOfThisHotbar(dropTarget, out var slot) &&
+        (!drag.CanBindToHotbar || IsFromNonPlayerInventory(drag) || !hotbarContent.CanSlotHold(slot, drag));
 
     /// <summary>Claims a drop on one of this hotbar's slots, binding it; a drag from a slot that lands anywhere else unbinds that slot and leaves the drop to the handlers after it -- an item can go on into a container.</summary>
     public bool TryDrop(object payload, object? dropTarget, Point position)

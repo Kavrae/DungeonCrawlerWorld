@@ -21,6 +21,6 @@ namespace Game.Modules.Actions;
 /// Dodge uses it.
 ///
 /// CancelsWindup makes a successful activation cancel the acting entity's windup, if any, and free the
-/// action lock and movement cooldown the windup held -- never a lock an attack set. Dodge uses it.
+/// action lock and movement the windup held -- never a lock an attack set. Dodge uses it.
 /// </summary>
 public sealed record ActionTiming(ActionTimingCategory Category, ushort? ActionLockFrames = null, ushort? CooldownFrames = null, bool CancelsWindup = false, bool UsesMovementCooldown = false);

@@ -1,4 +1,5 @@
 using Engine.ECS.Components.Stores;
+using Engine.ECS.Entities;
 using Engine.ECS.Systems;
 using Engine.Events;
 using Engine.Math;
@@ -17,8 +18,8 @@ namespace Game.Modules.Actions;
 /// <remarks>
 /// Two slots, each newest-wins: a use of an action or item replaces a waiting use, a move a waiting move, and neither
 /// drops the other -- except a use that moves the player (Dodge), which is a newer move too. A move waits until the player may step on the next frame (MayWriteStep); a use of an action or
-/// item waits until it is ready (ActivationQueries.FramesUntilReady: its cooldown and, unless FreeCast, the action lock
-/// and the step under way). A buffered command expires ExpiryFrames after it was queued, measured on the simulation
+/// item waits until it is ready (ActivationQueries.FramesUntilReady: its cooldown and, unless FreeCast, the action
+/// lock; never the step under way or a dodge's cooldown). A buffered command expires ExpiryFrames after it was queued, measured on the simulation
 /// clock so a pause does not age it. A command queued while it is already ready is written the same frame.
 ///
 /// Input is read between simulation frames, so a step or a use is written on the frame before it may go and goes on the
@@ -29,10 +30,8 @@ namespace Game.Modules.Actions;
 /// touches movement: a step is written beside it and goes on the same frame. A step withdrawn is given back: a walk's to
 /// the walk, a tapped move's to the move slot -- but not to a use that moves the player, which is the newer move.
 ///
-/// Waiting for a step never expires a use. One is accepted when its lock and cooldown clear within ExpiryFrames or by
-/// the end of the step under way, whichever is later, and then stays until that step, or one that started after it was
-/// accepted, has ended. A windup's hold on movement is not a step, so a use pressed early in a windup is refused.
-/// Steps go on while a use waits for the lock, so one the player has walked out of reach of its aim is refused when it comes
+/// The movement cooldown and the action lock are independent: a use goes in the middle of a step or straight after a dodge, and
+/// steps and dodges go while the lock runs. A use that takes a turn waits only for a dodge's own step to be taken (HasPaidStep). Only a windup holds both. Steps go on while a use waits for the lock, so one the player has walked out of reach of its aim is refused when it comes
 /// due (WaitingUseRefused), spending nothing.
 ///
 /// A use that couldn't be ready in time is refused rather than buffered: nothing is
@@ -57,6 +56,12 @@ namespace Game.Modules.Actions;
 /// step, by a new path when the Dodge moved them. Another move or walk ends it, and so do a teleport, the player's death
 /// and StopWalking (Escape). An interruption only pauses it: a Stagger or a hold in place keeps the player still until it
 /// ends, and the walk goes on.
+///
+/// The default attack (Attack) is one more thing to do, never in the use slot: it uses its action on its target each time the
+/// action is ready, however long that takes, and walks into range of the target and follows it. A waiting use goes ahead of
+/// it. Any walk under way meanwhile is its own. It goes on until its target is dead, gone or out of sight, a use comes due that
+/// can't be paid for or is blocked, no way leads to the target, the DefaultAttack slot holds something else, or another use, a
+/// move, a walk, Escape, cancelling its own windup, a teleport or the player's death ends it; a Dodge and an interruption don't.
 /// </remarks>
 public sealed class PlayerCommands
 {
@@ -83,6 +88,15 @@ public sealed class PlayerCommands
     private readonly EntityActions _entityActions;
     private readonly TargetResolution _targetResolution;
     private readonly PlayerWalk? _walk;
+    private readonly PlayerAttackRules? _attackRules;
+
+    /// <summary>The default attack under way: on whom, with what, and whether the player stands where they are instead of walking into range.</summary>
+    private readonly record struct RepeatingAttack(EntityKey Target, Guid ActionId, string ActionName, bool StandsInPlace);
+
+    private RepeatingAttack? _attack;
+
+    /// <summary>Whether the attack's target has been in range since it was asked for: one made standing in place ends when such a target leaves, and is used once toward one that never was.</summary>
+    private bool _hasAttackTargetBeenInRange;
 
     /// <summary>The tapped move waiting to be written, and the frame it is dropped on.</summary>
     private (Vector3Int Direction, uint ExpiresAtFrame)? _waitingMove;
@@ -120,7 +134,8 @@ public sealed class PlayerCommands
         EntityActions entityActions,
         TargetResolution targetResolution,
         EventBus eventBus,
-        PlayerWalk? walk = null)
+        PlayerWalk? walk = null,
+        PlayerAttackRules? attackRules = null)
     {
         _world = world;
         _transformPool = transformPool;
@@ -136,6 +151,11 @@ public sealed class PlayerCommands
         _entityActions = entityActions;
         _targetResolution = targetResolution;
         _walk = walk;
+        _attackRules = attackRules;
+        if (walk is not null)
+        {
+            walk.Stopped += OnWalkStopped;
+        }
 
         eventBus.Subscribe<ActivationUsedEvent>(OnActivationUsed);
         eventBus.Subscribe<EntityInterruptedEvent>(OnEntityInterrupted);
@@ -146,23 +166,39 @@ public sealed class PlayerCommands
     /// <summary>Raised with the aimed tile when a waiting use came due but would land on nothing from where the player has moved to since; it is dropped, spending nothing.</summary>
     public event Action<Vector3Int>? WaitingUseRefused;
 
+    /// <summary>Raised with the target's tile when a default attack that had started can't go on, for a reason the player didn't choose.</summary>
+    public event Action<Vector3Int, PlayerAttackResult>? AttackRefused;
+
+    /// <summary>The name of the action the player is attacking with, from the click until the attack ends; null while they aren't.</summary>
+    public string? AttackName => _attack?.ActionName;
+
+    /// <summary>What stops the player using the action in the DefaultAttack slot now; null when the slot holds none.</summary>
+    public ActivationBlocker? DefaultAttackBlocker =>
+        _attackRules is { } rules && rules.TryGetAction(_world.PlayerEntityId, out var action) ? rules.BlockerOf(_world.PlayerEntityId, action) : null;
+
     /// <summary>Buffers a one-tile move in <paramref name="direction"/>, replacing a waiting one and ending any walk; a waiting use stays.</summary>
     /// <remarks>A zero direction is a request to stand still: it clears any step already written once it is written itself.</remarks>
     public void QueueMove(Vector3Int direction)
     {
+        _attack = null;
         StopWalk(PlayerWalkStop.Replaced);
         _waitingMove = (direction, FrameDeadline.After(_simulationClock.CurrentFrame, ExpiryFrames));
         TryWriteUse();
         TryWriteMove();
     }
 
-    /// <summary>Buffers an activation of <paramref name="actionId"/> against <paramref name="selection"/>, replacing a waiting use; a walk goes on after it. Returns false, buffering nothing, when <see cref="CanQueueAction"/> is false.</summary>
+    /// <summary>Buffers an activation of <paramref name="actionId"/> against <paramref name="selection"/>, replacing a waiting use and, unless it is a dodge, ending the default attack; a walk goes on after it. Returns false, buffering nothing, when <see cref="CanQueueAction"/> is false.</summary>
     /// <remarks>An action that is ready now is written immediately. <paramref name="stepDirectionOnActivation"/> is a one-tile step, taken from wherever the player stands once the action activates.</remarks>
     public bool QueueAction(Guid actionId, TargetSelection selection, Vector3Int? stepDirectionOnActivation = null)
     {
         if (!CanQueueAction(actionId))
         {
             return false;
+        }
+
+        if (!_entityActions.TryGetEffectiveAction(_world.PlayerEntityId, actionId, out var action) || !Dodges.IsDodge(action))
+        {
+            EndAttack();
         }
 
         BufferUse(UseKind.Action, selection);
@@ -177,10 +213,10 @@ public sealed class PlayerCommands
         return true;
     }
 
-    /// <summary>Whether the player has <paramref name="actionId"/> and it will be ready before a command buffered now would expire, or as the step under way ends.</summary>
+    /// <summary>Whether the player has <paramref name="actionId"/> and it will be ready before a command buffered now would expire.</summary>
     public bool CanQueueAction(Guid actionId) => WaitOfAction(actionId, _simulationClock.CurrentFrame) is { IsAccepted: true };
 
-    /// <summary>Buffers an activation of the stack <paramref name="stackInstanceId"/> against <paramref name="selection"/>, replacing a waiting use; a walk goes on after it. Returns false, buffering nothing, when <see cref="CanQueueItemActivation"/> is false.</summary>
+    /// <summary>Buffers an activation of the stack <paramref name="stackInstanceId"/> against <paramref name="selection"/>, replacing a waiting use and ending the default attack; a walk goes on after it. Returns false, buffering nothing, when <see cref="CanQueueItemActivation"/> is false.</summary>
     /// <param name="activatedFromSlot">The hotkey slot the activation came from, if any: the slot that follows the unit when activating it moves it to another stack.</param>
     public bool QueueItemActivation(uint stackInstanceId, TargetSelection selection, HotkeySlot? activatedFromSlot = null)
     {
@@ -189,6 +225,7 @@ public sealed class PlayerCommands
             return false;
         }
 
+        EndAttack();
         BufferUse(UseKind.Item, selection);
         _stackInstanceId = stackInstanceId;
         _activatedFromSlot = activatedFromSlot;
@@ -196,21 +233,18 @@ public sealed class PlayerCommands
         return true;
     }
 
-    /// <summary>Whether the player holds the stack <paramref name="stackInstanceId"/> and its item will be ready before a command buffered now would expire, or as the step under way ends.</summary>
+    /// <summary>Whether the player holds the stack <paramref name="stackInstanceId"/> and its item will be ready before a command buffered now would expire.</summary>
     public bool CanQueueItemActivation(uint stackInstanceId) => WaitOfItem(stackInstanceId, _simulationClock.CurrentFrame) is { IsAccepted: true };
 
-    /// <summary>How long a use has to wait, and how much of that is the step under way.</summary>
+    /// <summary>How long a use has to wait.</summary>
     /// <param name="FramesUntilReady">ActivationQueries.FramesUntilReady.</param>
-    /// <param name="FramesUntilStepEnds">MovementCooldown.FramesUntilStepEnds; 0 for a FreeCast use, which waits for no step.</param>
     /// <param name="IsBesideMovement">Whether the use is FreeCast and costs no movement, so steps go on beside it.</param>
-    private readonly record struct UseWait(int FramesUntilReady, int FramesUntilStepEnds, bool IsBesideMovement)
+    private readonly record struct UseWait(int FramesUntilReady, bool IsBesideMovement)
     {
         public bool IsReady => FramesUntilReady == 0;
 
-        public bool IsWaitingForAStep => FramesUntilStepEnds > 0;
-
-        /// <summary>Whether it is ready soon enough to buffer: within ExpiryFrames, or as the step under way ends.</summary>
-        public bool IsAccepted => FramesUntilReady < ExpiryFrames || FramesUntilReady <= FramesUntilStepEnds;
+        /// <summary>Whether it is ready soon enough to buffer.</summary>
+        public bool IsAccepted => FramesUntilReady < ExpiryFrames;
     }
 
     /// <summary>The wait of the player's use of <paramref name="actionId"/>; null when the player doesn't have it.</summary>
@@ -218,7 +252,7 @@ public sealed class PlayerCommands
     {
         var playerEntityId = _world.PlayerEntityId;
         return _entityActions.TryGetEffectiveAction(playerEntityId, actionId, out var action)
-            ? new UseWait(ActivationQueries.FramesUntilReady(playerEntityId, action, _entityActions, _actionLocks, _movementPool, now), StepWaitOf(action.Activator.Timing, now), IsBesideMovement(action.Activator.Timing))
+            ? new UseWait(ActivationQueries.FramesUntilReady(playerEntityId, action, _entityActions, _actionLocks, _movementPool, now), IsBesideMovement(action.Activator.Timing))
             : null;
     }
 
@@ -228,20 +262,17 @@ public sealed class PlayerCommands
         var playerEntityId = _world.PlayerEntityId;
         return InventoryQueries.TryFindByStackInstanceId(_inventoryStacks, playerEntityId, stackInstanceId, out var stack) &&
             InventoryQueries.TryResolveEffectiveItem(_itemCatalog, in stack, out var item)
-                ? new UseWait(InventoryQueries.FramesUntilReady(playerEntityId, in stack, item, _actionLocks, _movementPool, now), item.Activator is { } activator ? StepWaitOf(activator.Timing, now) : 0, item.Activator is { } timed && IsBesideMovement(timed.Timing))
+                ? new UseWait(InventoryQueries.FramesUntilReady(playerEntityId, in stack, item, _actionLocks, _movementPool, now), item.Activator is { } timed && IsBesideMovement(timed.Timing))
                 : null;
     }
 
     private static bool IsBesideMovement(ActionTiming timing) =>
         timing is { Category: ActionTimingCategory.FreeCast, UsesMovementCooldown: false };
 
-    private int StepWaitOf(ActionTiming timing, long now) =>
-        timing.Category == ActionTimingCategory.FreeCast ? 0 : MovementCooldown.FramesUntilStepEnds(_movementPool, _world.PlayerEntityId, now);
-
     /// <summary>Starts walking the player to <paramref name="tile"/> by the cheapest path it knows, replacing a waiting move or any walk; returns why not, starting nothing, when it can't.</summary>
     /// <remarks>Refused while the player winds up (only a Dodge moves them then), and when no tile nearer <paramref name="tile"/> can be reached. The first step is written at once when the player may step. Force Move walks every tile as neutral, whatever it costs.</remarks>
     public PlayerWalkRefusal MoveTo(Vector3Int tile, bool isForceMove = false) =>
-        StartWalk(PlayerWalkTarget.ToTile(tile, isForceMove));
+        StartWalkInsteadOfAttack(PlayerWalkTarget.ToTile(tile, isForceMove));
 
     /// <summary>Starts walking the player until its footprint touches <paramref name="entityId"/>'s, following it as it moves, as MoveTo does.</summary>
     public PlayerWalkRefusal MoveToEntity(int entityId)
@@ -252,7 +283,7 @@ public sealed class PlayerCommands
         }
 
         var key = _walk.KeyOf(entityId);
-        return key.IsNone ? PlayerWalkRefusal.TargetGone : StartWalk(PlayerWalkTarget.ToEntity(key));
+        return key.IsNone ? PlayerWalkRefusal.TargetGone : StartWalkInsteadOfAttack(PlayerWalkTarget.ToEntity(key));
     }
 
     /// <summary>Starts walking the player until <paramref name="selection"/> could be confirmed from where they stand (<paramref name="effectiveSpec"/>'s aim rule), following the entity it marks, as MoveTo does.</summary>
@@ -270,13 +301,210 @@ public sealed class PlayerCommands
             _walk.CreatureToFollow(_world.PlayerEntityId, effectiveSpec, selection.AimedTile) is not { } entityId ||
             !_transformPool.TryGetReadonly(entityId, out var followed))
         {
-            return StartWalk(PlayerWalkTarget.ToAim(effectiveSpec, selection, isForceMove: isForceMove));
+            return StartWalkInsteadOfAttack(PlayerWalkTarget.ToAim(effectiveSpec, selection, isForceMove: isForceMove));
         }
 
         var offset = new Vector2Byte(
             (byte)System.Math.Clamp(selection.AimedTile.X - followed.Position.X, 0, followed.Size.X - 1),
             (byte)System.Math.Clamp(selection.AimedTile.Y - followed.Position.Y, 0, followed.Size.Y - 1));
-        return StartWalk(PlayerWalkTarget.ToAim(effectiveSpec, selection, _walk.KeyOf(entityId), offset, isForceMove));
+        return StartWalkInsteadOfAttack(PlayerWalkTarget.ToAim(effectiveSpec, selection, _walk.KeyOf(entityId), offset, isForceMove));
+    }
+
+    /// <summary>Uses the action in the DefaultAttack slot on <paramref name="targetEntityId"/> every time it is ready until something ends it, walking into range first and following the target. Ends any walk and drops a waiting move. Returns why not, starting nothing, when it can't.</summary>
+    /// <remarks>Asked for again on the same target while it goes on, it changes nothing.</remarks>
+    /// <param name="standsInPlace">Never walks: ends when the target leaves range, and with it out of range from the start is used once, as far as its reach goes toward it.</param>
+    public PlayerAttackResult Attack(int targetEntityId, bool standsInPlace = false)
+    {
+        var playerEntityId = _world.PlayerEntityId;
+        if (_attackRules is not { } rules || !rules.TryGetAction(playerEntityId, out var action))
+        {
+            return new PlayerAttackResult(PlayerAttackRefusal.NoAttackBound);
+        }
+
+        if (!rules.CanAttack(playerEntityId, targetEntityId))
+        {
+            return new PlayerAttackResult(PlayerAttackRefusal.TargetGone);
+        }
+
+        var attack = new RepeatingAttack(rules.KeyOf(targetEntityId), action.Id, action.Name, standsInPlace);
+        if (_attack == attack)
+        {
+            return default;
+        }
+
+        if (rules.BlockerOf(playerEntityId, action) is var blocker && blocker != ActivationBlocker.None)
+        {
+            return new PlayerAttackResult(PlayerAttackRefusal.Blocked, blocker);
+        }
+
+        var isInRange = rules.TrySelect(playerEntityId, action, targetEntityId, out _);
+        if (!standsInPlace && !isInRange)
+        {
+            var refusal = StartAttackWalk(rules, playerEntityId, action, targetEntityId);
+            if (refusal != PlayerAttackRefusal.None)
+            {
+                return new PlayerAttackResult(refusal);
+            }
+        }
+        else
+        {
+            StopWalk(PlayerWalkStop.Replaced);
+        }
+
+        _attack = attack;
+        _hasAttackTargetBeenInRange = isInRange;
+        _waitingMove = null;
+        TryWriteAttack();
+        return default;
+    }
+
+    /// <summary>Walks the player into range of targetEntityId, aiming at the nearest tile of its footprint that can be reached.</summary>
+    private PlayerAttackRefusal StartAttackWalk(PlayerAttackRules rules, int playerEntityId, ActionDefinition action, int targetEntityId)
+    {
+        if (!_transformPool.TryGetReadonly(targetEntityId, out var target))
+        {
+            return PlayerAttackRefusal.TargetGone;
+        }
+
+        var spec = rules.EffectiveSpec(playerEntityId, action);
+        foreach (var tile in rules.FootprintNearestFirst(playerEntityId, targetEntityId))
+        {
+            var offset = new Vector2Byte((byte)(tile.X - target.Position.X), (byte)(tile.Y - target.Position.Y));
+            switch (StartWalk(PlayerWalkTarget.ToAim(spec, TargetSelection.Ground(tile, spec), rules.KeyOf(targetEntityId), offset)))
+            {
+                case PlayerWalkRefusal.None:
+                    return PlayerAttackRefusal.None;
+                case PlayerWalkRefusal.DuringWindup:
+                    return PlayerAttackRefusal.DuringWindup;
+                case PlayerWalkRefusal.TargetGone:
+                    return PlayerAttackRefusal.TargetGone;
+            }
+        }
+
+        return PlayerAttackRefusal.OutOfReach;
+    }
+
+    /// <summary>Writes the default attack's next use once its target is in range and the action is ready; until then walks into range, or stands and waits.</summary>
+    /// <remarks>What blocks the action is asked only when a use is due, so mana regained while the lock ran counts.</remarks>
+    private void TryWriteAttack()
+    {
+        var playerEntityId = _world.PlayerEntityId;
+        if (_attack is not { } attack || _attackRules is not { } rules || _useKind != UseKind.None || HasPendingUse(playerEntityId) || HasPaidStep(playerEntityId))
+        {
+            return;
+        }
+
+        if (!rules.TryGetAction(playerEntityId, out var action) || action.Id != attack.ActionId ||
+            !rules.TryGetEntityId(attack.Target, out var targetEntityId) || !rules.CanAttack(playerEntityId, targetEntityId))
+        {
+            EndAttack();
+            return;
+        }
+
+        if (_pendingWindups.Has(playerEntityId))
+        {
+            return;
+        }
+
+        var isInRange = rules.TrySelect(playerEntityId, action, targetEntityId, out var selection);
+        _hasAttackTargetBeenInRange |= isInRange;
+        if (!isInRange && attack.StandsInPlace && _hasAttackTargetBeenInRange)
+        {
+            EndAttack();
+            return;
+        }
+
+        var isReady = WaitOfAction(action.Id, NextWritableFrame(playerEntityId)) is { IsReady: true };
+        if (isReady && rules.BlockerOf(playerEntityId, action) is var blocker && blocker != ActivationBlocker.None)
+        {
+            RefuseAttack(new PlayerAttackResult(PlayerAttackRefusal.Blocked, blocker));
+            return;
+        }
+
+        if (!isInRange && !attack.StandsInPlace)
+        {
+            if (_walk is not { IsWalking: true } && StartAttackWalk(rules, playerEntityId, action, targetEntityId) is var refusal && refusal != PlayerAttackRefusal.None)
+            {
+                RefuseAttack(new PlayerAttackResult(refusal));
+            }
+
+            return;
+        }
+
+        if (!isInRange && !rules.TrySelectToward(playerEntityId, action, targetEntityId, out selection))
+        {
+            RefuseAttack(new PlayerAttackResult(PlayerAttackRefusal.OutOfReach));
+            return;
+        }
+
+        StopWalk(PlayerWalkStop.Replaced);
+        WithdrawStep(playerEntityId);
+        if (!isReady)
+        {
+            return;
+        }
+
+        if (!isInRange)
+        {
+            _attack = null;
+        }
+
+        BufferUse(UseKind.Action, selection);
+        _actionId = action.Id;
+        TryWriteUse();
+    }
+
+    /// <summary>Takes back a step written but not taken yet.</summary>
+    private void WithdrawStep(int playerEntityId)
+    {
+        _writtenMove = null;
+        if (_movementPool.TryGetReadonly(playerEntityId, out var movement) && movement.NextMapPosition is not null)
+        {
+            _intents.Step(playerEntityId, null, keepsPendingUse: true);
+        }
+    }
+
+    /// <summary>Ends the default attack and the walk it was making, if any. Returns whether there was one.</summary>
+    private bool EndAttack()
+    {
+        if (_attack is null)
+        {
+            return false;
+        }
+
+        _attack = null;
+        StopWalk(PlayerWalkStop.Stopped);
+        return true;
+    }
+
+    private void RefuseAttack(PlayerAttackResult result)
+    {
+        var tile = _attack is { } attack && _attackRules is { } rules && rules.TryGetEntityId(attack.Target, out var targetEntityId) && _transformPool.TryGetReadonly(targetEntityId, out var target)
+            ? target.Position
+            : PlayerPosition();
+        EndAttack();
+        AttackRefused?.Invoke(tile, result);
+    }
+
+    private void OnWalkStopped(PlayerWalkStop reason)
+    {
+        if (_attack is null)
+        {
+            return;
+        }
+
+        switch (reason)
+        {
+            case PlayerWalkStop.ArrivedShort:
+                RefuseAttack(new PlayerAttackResult(PlayerAttackRefusal.OutOfReach));
+                break;
+            case PlayerWalkStop.Blocked:
+                RefuseAttack(new PlayerAttackResult(PlayerAttackRefusal.WayBlocked));
+                break;
+            case PlayerWalkStop.TargetGone:
+                _attack = null;
+                break;
+        }
     }
 
     /// <summary>Points the player's walk at <paramref name="tile"/> as a held button does every frame, starting one if none is under way -- without searching until the next step, and never while a move waits, so a held button resumes after it. A use changes nothing: the walk goes on after it.</summary>
@@ -289,10 +517,23 @@ public sealed class PlayerCommands
             return;
         }
 
+        EndAttack();
         if (_walk.Retarget(playerEntityId, tile, isForceMove, _pendingWindups.Has(playerEntityId)) == PlayerWalkRefusal.None)
         {
             TryWriteWalkStep(playerEntityId);
         }
+    }
+
+    /// <summary>StartWalk for a walk the player asked for, which ends the default attack unless it is refused.</summary>
+    private PlayerWalkRefusal StartWalkInsteadOfAttack(PlayerWalkTarget target)
+    {
+        var refusal = StartWalk(target);
+        if (refusal is PlayerWalkRefusal.None or PlayerWalkRefusal.AlreadyThere)
+        {
+            _attack = null;
+        }
+
+        return refusal;
     }
 
     private PlayerWalkRefusal StartWalk(PlayerWalkTarget target)
@@ -314,12 +555,13 @@ public sealed class PlayerCommands
         return refusal;
     }
 
-    /// <summary>Stops the player's walk on purpose (Escape). Returns whether the player was walking.</summary>
+    /// <summary>Stops the player's walk and ends the default attack, on purpose (Escape). Returns whether there was either.</summary>
     public bool StopWalking()
     {
         var wasWalking = _walk is { IsWalking: true };
+        var wasAttacking = EndAttack();
         StopWalk(PlayerWalkStop.Stopped);
-        return wasWalking;
+        return wasWalking || wasAttacking;
     }
 
     private void StopWalk(PlayerWalkStop reason) => _walk?.Stop(_world.PlayerEntityId, reason);
@@ -342,9 +584,17 @@ public sealed class PlayerCommands
         _stepDirectionOnActivation = null;
     }
 
-    /// <summary>Cancels the player's windup and releases the action lock and movement cooldown it held. Returns whether the player was winding up.</summary>
-    public bool TryCancelWindup(long now) =>
-        WindupCancel.TryCancelAndRelease(_pendingWindups, _actionLocks, _movementPool, _world.PlayerEntityId, now);
+    /// <summary>Cancels the player's windup and releases the action lock and movement it held, ending the default attack when the windup was its own. Returns whether the player was winding up.</summary>
+    public bool TryCancelWindup(long now)
+    {
+        var playerEntityId = _world.PlayerEntityId;
+        if (_attack is { } attack && _pendingWindups.TryGetReadonly(playerEntityId, out var windup) && windup.Activatable == ActivatableReference.Action(attack.ActionId))
+        {
+            EndAttack();
+        }
+
+        return WindupCancel.TryCancelAndRelease(_pendingWindups, _actionLocks, _movementPool, playerEntityId, now);
+    }
 
     /// <summary>The frame anything written now goes on: the next one. During a windup, the current one, so nothing is written until it has resolved: movement runs before it, and a step would be taken first and the windup land from the wrong tile.</summary>
     private long NextWritableFrame(int playerEntityId)
@@ -361,13 +611,17 @@ public sealed class PlayerCommands
     private bool HasPendingUse(int playerEntityId) =>
         _pendingActions.Has(playerEntityId) || _pendingItemActivations.Has(playerEntityId);
 
+    /// <summary>Whether a dodge's own step is written but not taken yet: it goes before any use that takes a turn, which would clear it.</summary>
+    private bool HasPaidStep(int playerEntityId) =>
+        _movementPool.TryGetReadonly(playerEntityId, out var movement) && movement is { NextMapPosition: not null, IsNextStepPaid: true };
+
     /// <summary>Whether the player has no step written that the game hasn't taken yet.</summary>
     private bool IsAtRest(int playerEntityId) =>
         _transformPool.TryGetReadonly(playerEntityId, out var transform) &&
         _movementPool.TryGetReadonly(playerEntityId, out var movement) &&
         (movement.NextMapPosition is null || movement.NextMapPosition.Value == transform.Position);
 
-    /// <summary>Writes the waiting use once it is ready, then a step beside or after it once the player may take one: the waiting move, else the held direction, else the walk's next step.</summary>
+    /// <summary>Writes the waiting use once it is ready, else the default attack's next use, then a step beside or after it once the player may take one: the waiting move, else the held direction, else the walk's next step.</summary>
     public void Flush(Vector3Int heldDirection)
     {
         var playerEntityId = _world.PlayerEntityId;
@@ -376,8 +630,9 @@ public sealed class PlayerCommands
             _pendingActivationStep = null;
         }
 
-        _walk?.StopIfArrived(playerEntityId);
+        _walk?.StopIfArrived(playerEntityId, MayUse(playerEntityId));
         TryWriteUse();
+        TryWriteAttack();
         if (TryWriteMove() || _waitingMove is not null)
         {
             return;
@@ -389,6 +644,7 @@ public sealed class PlayerCommands
         }
         else if (MayWriteStep(playerEntityId) && IsAtRest(playerEntityId))
         {
+            EndAttack();
             _writtenMove = null;
             WriteMove(playerEntityId, heldDirection);
         }
@@ -425,6 +681,7 @@ public sealed class PlayerCommands
         if (teleported.EntityId == _world.PlayerEntityId)
         {
             Clear();
+            _attack = null;
             StopWalk(PlayerWalkStop.Stopped);
         }
     }
@@ -433,9 +690,16 @@ public sealed class PlayerCommands
     {
         if (died.EntityId == _world.PlayerEntityId)
         {
+            _attack = null;
             StopWalk(PlayerWalkStop.Interrupted);
         }
     }
+
+    /// <summary>Whether a use of the player's written now would go: none is waiting or written, and the action lock is clear.</summary>
+    private bool MayUse(int playerEntityId) =>
+        _useKind == UseKind.None &&
+        !HasPendingUse(playerEntityId) &&
+        !ActionLockGate.IsBlocked(_actionLocks, playerEntityId, NextWritableFrame(playerEntityId));
 
     /// <summary>Writes the walk's next step, when the player is walking, may step (MayWriteStep) and is at rest.</summary>
     private void TryWriteWalkStep(int playerEntityId)
@@ -445,10 +709,7 @@ public sealed class PlayerCommands
             return;
         }
 
-        var mayUse = _useKind == UseKind.None &&
-            !HasPendingUse(playerEntityId) &&
-            !ActionLockGate.IsBlocked(_actionLocks, playerEntityId, NextWritableFrame(playerEntityId));
-        if (walk.NextStep(playerEntityId, _simulationClock.CurrentFrame, mayUse) is { } step)
+        if (walk.NextStep(playerEntityId, _simulationClock.CurrentFrame) is { } step)
         {
             _writtenMove = null;
             _intents.Step(playerEntityId, step, keepsPendingUse: true);
@@ -490,7 +751,7 @@ public sealed class PlayerCommands
         return true;
     }
 
-    /// <summary>Writes the waiting use once it is ready, or drops it once it has expired with no step to wait for.</summary>
+    /// <summary>Writes the waiting use once it is ready, or drops it once it has expired.</summary>
     private void TryWriteUse()
     {
         if (_useKind == UseKind.None)
@@ -501,9 +762,9 @@ public sealed class PlayerCommands
         var playerEntityId = _world.PlayerEntityId;
         var writableFrame = NextWritableFrame(playerEntityId);
         var wait = _useKind == UseKind.Item ? WaitOfItem(_stackInstanceId, writableFrame) : WaitOfAction(_actionId, writableFrame);
-        if (wait is { IsReady: false } notReady)
+        if (wait is { IsReady: false } || (wait is { IsBesideMovement: false } && HasPaidStep(playerEntityId)))
         {
-            if (FrameDeadline.IsReached(_useExpiresAtFrame, _simulationClock.CurrentFrame) && !notReady.IsWaitingForAStep)
+            if (FrameDeadline.IsReached(_useExpiresAtFrame, _simulationClock.CurrentFrame))
             {
                 ClearUse();
             }

@@ -262,6 +262,11 @@ public sealed class BlueprintRegistry
 
             contentActionIds.UnionWith(part.Actions.Select(grant => grant.ActionId));
             contentActionIds.UnionWith(part.UsesActions);
+            if (part.Race?.DefaultAttack is { } defaultAttack)
+            {
+                contentActionIds.Add(defaultAttack);
+            }
+
             contentItemIds.UnionWith(part.UsesItems);
 
             if (part.Behaviors.Count > 0)

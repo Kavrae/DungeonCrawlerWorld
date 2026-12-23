@@ -101,7 +101,7 @@ public sealed class HotbarControllerTests
             simulationClock: new SimulationClock(), dropPlacement: new TestPlayerItemDrops(), menuCommands: menuCommands);
 
         var fontService = TestFonts.Shared;
-        var hotbarContent = new HotbarContent(world, mapViewState, new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog), TestActionStateViews.Over(componentManager, actionCatalog, itemCatalog), new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus()), itemCatalog, fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), new Vector2(1920, 1080), simulationClock: new SimulationClock(), menuCommands: menuCommands);
+        var hotbarContent = new HotbarContent(world, mapViewState, new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog), TestActionStateViews.Over(componentManager, actionCatalog, itemCatalog), new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus(), TestActionStateViews.EntityActions(componentManager)), itemCatalog, fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), new Vector2(1920, 1080), simulationClock: new SimulationClock(), menuCommands: menuCommands);
         var tooltipPool = TestElementPoolServiceFactory.Create(fontService);
         tooltipPool.RegisterFactory<Tooltip>(() => new Tooltip(TestElementServices.For(tooltipPool, fontService)));
         var tooltipController = new TooltipController { ScreenBoundsOverrideForTests = new Rectangle(0, 0, 2000, 2000) };
@@ -479,7 +479,7 @@ public sealed class HotbarControllerTests
         var sidebar = HotkeySlotLayout.Entries.Where(entry => entry.Category == HotkeyCategory.Menu).OrderBy(entry => entry.Row).ToArray();
 
         CollectionAssert.AreEqual(new[] { HotkeySlot.Menu1, HotkeySlot.Menu2, HotkeySlot.Menu3, HotkeySlot.Menu4, HotkeySlot.Menu5 }, sidebar.Select(entry => entry.Slot).ToArray());
-        CollectionAssert.AreEqual(new[] { Keys.Y, Keys.U, Keys.I, Keys.O, Keys.P }, sidebar.Select(entry => entry.Key).ToArray());
+        CollectionAssert.AreEqual(new[] { Keys.Y, Keys.U, Keys.I, Keys.O, Keys.P }, sidebar.Select(entry => entry.Key!.Value).ToArray());
         Assert.IsTrue(sidebar.All(entry => !HotkeySlotLayout.IsLocked(entry.Slot, unlockedExpansionSlots: 0)));
     }
 }

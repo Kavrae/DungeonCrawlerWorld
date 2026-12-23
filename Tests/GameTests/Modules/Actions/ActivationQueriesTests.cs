@@ -179,7 +179,7 @@ public sealed class ActivationQueriesTests
     }
 
     [TestMethod]
-    public void FramesUntilReady_WaitsForAStep_UnlessFreeCast_AndADodgeWaitsOnlyForAnother()
+    public void FramesUntilReady_NoUseWaitsForAStepOrADodge_AndADodgeWaitsOnlyForAnother()
     {
         var components = Components();
         var movements = components.GetPackedPool<MovementComponent>();
@@ -188,13 +188,15 @@ public sealed class ActivationQueriesTests
         var dodge = new ActionTiming(ActionTimingCategory.FreeCast, UsesMovementCooldown: true);
 
         MovementCooldown.StartStep(movements, EntityId, Now, stepFrames: 30);
-        Assert.AreEqual(30, Wait(new ActionTiming(ActionTimingCategory.Immediate)));
-        Assert.AreEqual(30, Wait(new ActionTiming(ActionTimingCategory.Delayed)));
+        Assert.AreEqual(0, Wait(new ActionTiming(ActionTimingCategory.Immediate)));
+        Assert.AreEqual(0, Wait(new ActionTiming(ActionTimingCategory.Delayed)));
         Assert.AreEqual(0, Wait(new ActionTiming(ActionTimingCategory.FreeCast)));
         Assert.AreEqual(0, Wait(dodge));
 
         MovementCooldown.AddDodge(movements, EntityId, Now, stepFrames: 30);
         Assert.AreEqual(60, Wait(dodge));
+        Assert.AreEqual(0, Wait(new ActionTiming(ActionTimingCategory.Immediate)));
+        Assert.AreEqual(0, Wait(new ActionTiming(ActionTimingCategory.Delayed)));
         Assert.AreEqual(0, Wait(new ActionTiming(ActionTimingCategory.FreeCast)));
     }
 

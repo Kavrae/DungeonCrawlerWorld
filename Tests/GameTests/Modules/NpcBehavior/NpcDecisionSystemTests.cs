@@ -254,7 +254,7 @@ public sealed class NpcDecisionSystemTests
         session.Build.EcsContext.EventBus.Subscribe<ActivationUsedEvent>(used =>
         {
             var now = session.Build.Context.SimulationClock.CurrentFrame;
-            Assert.AreEqual(0, MovementCooldown.FramesUntilStepEnds(movements, used.EntityId, now), $"Frame {now}: used mid-step.");
+            Assert.AreEqual(0, MovementCooldown.FramesRemaining(movements, used.EntityId, now), $"Frame {now}: used mid-step.");
             if (windupTiles.Remove(used.EntityId, out var tile))
             {
                 landedWindups++;
