@@ -372,7 +372,7 @@ public sealed class HealthWindowTests
     public void BuildModifierRows_PermanentDebuffActive_RemainingSecondsIsNull()
     {
         var statModifiers = CreateStatModifiers();
-        statModifiers.Add(new StatModifierComponent(StatModifierTarget.MovementLockFrames, StatModifierOperation.Additive, StatModifierPolarity.Debuff,
+        statModifiers.Add(new StatModifierComponent(StatModifierTarget.MovementCooldownFrames, StatModifierOperation.Additive, StatModifierPolarity.Debuff,
             canModify: true, magnitude: 10f, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin));
 
         List<HealthWindow.ModifierRow> rows = [];
@@ -472,7 +472,7 @@ public sealed class HealthWindowTests
     [DataRow(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, -0.3f, "30% 🛡 Damage Resist")]
     [DataRow(StatModifierTarget.MaximumHealth, StatModifierOperation.Multiplicative, -0.25f, "-25% ♥ Max Health")]
     [DataRow(StatModifierTarget.ActionLockFrames, StatModifierOperation.Multiplicative, -0.1f, "-10% ⏱ Action Lock")]
-    [DataRow(StatModifierTarget.MovementLockFrames, StatModifierOperation.Multiplicative, 9f, "x10 👣 Move Delay")]
+    [DataRow(StatModifierTarget.MovementCooldownFrames, StatModifierOperation.Multiplicative, 9f, "x10 👣 Move Delay")]
     [DataRow(StatModifierTarget.IncomingManaDrain, StatModifierOperation.Multiplicative, -0.5f, "-50% 💧 Mana Costs")]
     [DataRow(StatModifierTarget.CritChance, StatModifierOperation.Additive, 5f, "+5 🎯 Crit Chance")]
     public void FormatModifierRow_UsesTheShortEffectWords(StatModifierTarget target, StatModifierOperation operation, float magnitude, string expected)

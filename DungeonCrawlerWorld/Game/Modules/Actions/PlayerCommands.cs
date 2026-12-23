@@ -13,21 +13,30 @@ using Game.World;
 
 namespace Game.Modules.Actions;
 
-/// <summary>Holds the player's one pending command until it can be carried out, and is the only writer of the player's step and activation requests.</summary>
+/// <summary>Holds the player's one waiting use and one waiting move until each can be carried out, and is the only writer of the player's step and activation requests.</summary>
 /// <remarks>
-/// A single slot: queueing a move, action or item activation replaces whatever was there, so the command that resolves
-/// is always the newest one. A move waits for the action lock to clear, and so does an item activation unless its item is
-/// FreeCast (a toggle item can be); an action waits until it is
-/// ready (ActivationQueries.FramesUntilReady: its cooldown and, unless FreeCast, the lock). A buffered command
-/// expires ExpiryFrames after it was queued, measured on the simulation clock so a pause does not age it. A command
-/// queued while it is already ready is written the same frame.
+/// Two slots, each newest-wins: a use of an action or item replaces a waiting use, a move a waiting move, and neither
+/// drops the other -- except a use that moves the player (Dodge), which is a newer move too. A move waits until the player may step on the next frame (MayWriteStep); a use of an action or
+/// item waits until it is ready (ActivationQueries.FramesUntilReady: its cooldown and, unless FreeCast, the action lock
+/// and the step under way). A buffered command expires ExpiryFrames after it was queued, measured on the simulation
+/// clock so a pause does not age it. A command queued while it is already ready is written the same frame.
 ///
-/// An action or item activation that couldn't be ready before it expired is refused rather than buffered: nothing is
+/// Input is read between simulation frames, so a step or a use is written on the frame before it may go and goes on the
+/// frame it may (NextWritableFrame), with no frame lost between two steps and one between two with a use in between.
+///
+/// A use that takes a turn -- Immediate, Delayed, or one that moves the player -- goes ahead of the next step when both
+/// are due, withdrawing one already written, and no step is written while it is pending. Any other FreeCast use never
+/// touches movement: a step is written beside it and goes on the same frame. A step withdrawn is given back: a walk's to
+/// the walk, a tapped move's to the move slot -- but not to a use that moves the player, which is the newer move.
+///
+/// Waiting for a step never expires a use. One is accepted when its lock and cooldown clear within ExpiryFrames or by
+/// the end of the step under way, whichever is later, and then stays until that step, or one that started after it was
+/// accepted, has ended. A windup's hold on movement is not a step, so a use pressed early in a windup is refused.
+/// Steps go on while a use waits for the lock, so one the player has walked out of reach of its aim is refused when it comes
+/// due (WaitingUseRefused), spending nothing.
+///
+/// A use that couldn't be ready in time is refused rather than buffered: nothing is
 /// queued, whatever was buffered stays, and the caller is told, so a confirm is never silently dropped.
-///
-/// Every write goes through IntentWriter, so writing a command also withdraws whatever the player had asked for earlier
-/// and the game hasn't taken yet: an action or item activation clears a step still in NextMapPosition and the other
-/// kind's pending request, and a move removes a pending activation request.
 ///
 /// A move is buffered as a direction, not a tile, and resolved against the player's position when it is written. A
 /// move whose tile can't be occupied clears NextMapPosition rather than leaving an older step in place.
@@ -37,25 +46,25 @@ namespace Game.Modules.Actions;
 /// arrives, so an activation that fails (on cooldown, say) never moves the player, and a move taken while it waited
 /// never turns it into a longer one. A request the game consumed without that event drops its step.
 ///
-/// An interruption (EntityInterruptedEvent on the player: a Stagger or Paralysis) drops the buffered command. A Dodge's step waiting on its activation
+/// An interruption (EntityInterruptedEvent on the player: a Stagger or Paralysis) drops the waiting use and move. A Dodge's step waiting on its activation
 /// is kept: a Staggering hit can't land on a dodging player, and the step is taken at once (or, held in place, dropped then).
 ///
-/// With nothing buffered, the held direction is written instead, but only while the player is at rest and has no
-/// activation request pending -- holding a key is not a new command, so it never replaces one.
+/// With no move waiting, the held direction is written instead, but only while the player is at rest -- holding a key is
+/// not a new command, so it never replaces one.
 ///
-/// A walk (MoveTo, PlayerWalk) is followed the same way: with nothing buffered and no key held, its next step is written
-/// whenever the player could take a held step. Any new command ends it -- a move, an action, an item activation, another
-/// walk -- and so do a teleport, the player's death and StopWalking (Escape). An interruption only pauses it: a Stagger
-/// or a hold in place keeps the player still until it ends, and the walk goes on.
+/// A walk (MoveTo, PlayerWalk) is followed the same way: with no move waiting and no key held, its next step is written
+/// whenever the player could take a held step. No use ends it, a Dodge included: the walk goes on once the player may
+/// step, by a new path when the Dodge moved them. Another move or walk ends it, and so do a teleport, the player's death
+/// and StopWalking (Escape). An interruption only pauses it: a Stagger or a hold in place keeps the player still until it
+/// ends, and the walk goes on.
 /// </remarks>
 public sealed class PlayerCommands
 {
     public static readonly ushort ExpiryFrames = GameTiming.FramesForSeconds(0.25f);
 
-    private enum CommandKind : byte
+    private enum UseKind : byte
     {
         None,
-        Move,
         Action,
         Item,
     }
@@ -72,16 +81,28 @@ public sealed class PlayerCommands
     private readonly ItemCatalog _itemCatalog;
     private readonly SimulationClock _simulationClock;
     private readonly EntityActions _entityActions;
+    private readonly TargetResolution _targetResolution;
     private readonly PlayerWalk? _walk;
 
-    private CommandKind _kind;
-    private Vector3Int _moveDirection;
+    /// <summary>The tapped move waiting to be written, and the frame it is dropped on.</summary>
+    private (Vector3Int Direction, uint ExpiresAtFrame)? _waitingMove;
+
+    /// <summary>The tapped move last written as a step, with the frame it would have been dropped on; null once anything newer has been written.</summary>
+    private (Vector3Int Direction, uint ExpiresAtFrame)? _writtenMove;
+
+    private UseKind _useKind;
     private Guid _actionId;
     private uint _stackInstanceId;
     private HotkeySlot? _activatedFromSlot;
     private TargetSelection _selection;
     private Vector3Int? _stepDirectionOnActivation;
-    private uint _expiresAtFrame;
+    private uint _useExpiresAtFrame;
+
+    /// <summary>Where the player stood when the waiting use was confirmed.</summary>
+    private Vector3Int _useConfirmedFrom;
+
+    /// <summary>Whether the pending activation this wrote is FreeCast and moves nobody, so steps are written beside it.</summary>
+    private bool _isPendingUseBesideMovement;
 
     private (Guid ActionId, Vector3Int Direction)? _pendingActivationStep;
 
@@ -97,6 +118,7 @@ public sealed class PlayerCommands
         ItemCatalog itemCatalog,
         SimulationClock simulationClock,
         EntityActions entityActions,
+        TargetResolution targetResolution,
         EventBus eventBus,
         PlayerWalk? walk = null)
     {
@@ -112,6 +134,7 @@ public sealed class PlayerCommands
         _itemCatalog = itemCatalog;
         _simulationClock = simulationClock;
         _entityActions = entityActions;
+        _targetResolution = targetResolution;
         _walk = walk;
 
         eventBus.Subscribe<ActivationUsedEvent>(OnActivationUsed);
@@ -120,17 +143,20 @@ public sealed class PlayerCommands
         eventBus.Subscribe<EntityDiedEvent>(OnEntityDied);
     }
 
-    /// <summary>Buffers a one-tile move in <paramref name="direction"/>, replacing any buffered command.</summary>
+    /// <summary>Raised with the aimed tile when a waiting use came due but would land on nothing from where the player has moved to since; it is dropped, spending nothing.</summary>
+    public event Action<Vector3Int>? WaitingUseRefused;
+
+    /// <summary>Buffers a one-tile move in <paramref name="direction"/>, replacing a waiting one and ending any walk; a waiting use stays.</summary>
     /// <remarks>A zero direction is a request to stand still: it clears any step already written once it is written itself.</remarks>
     public void QueueMove(Vector3Int direction)
     {
         StopWalk(PlayerWalkStop.Replaced);
-        Buffer(CommandKind.Move);
-        _moveDirection = direction;
-        TryWriteBuffered();
+        _waitingMove = (direction, FrameDeadline.After(_simulationClock.CurrentFrame, ExpiryFrames));
+        TryWriteUse();
+        TryWriteMove();
     }
 
-    /// <summary>Buffers an activation of <paramref name="actionId"/> against <paramref name="selection"/>, replacing any buffered command. Returns false, buffering nothing, when <see cref="CanQueueAction"/> is false.</summary>
+    /// <summary>Buffers an activation of <paramref name="actionId"/> against <paramref name="selection"/>, replacing a waiting use; a walk goes on after it. Returns false, buffering nothing, when <see cref="CanQueueAction"/> is false.</summary>
     /// <remarks>An action that is ready now is written immediately. <paramref name="stepDirectionOnActivation"/> is a one-tile step, taken from wherever the player stands once the action activates.</remarks>
     public bool QueueAction(Guid actionId, TargetSelection selection, Vector3Int? stepDirectionOnActivation = null)
     {
@@ -139,21 +165,22 @@ public sealed class PlayerCommands
             return false;
         }
 
-        StopWalk(PlayerWalkStop.Replaced);
-        Buffer(CommandKind.Action);
+        BufferUse(UseKind.Action, selection);
         _actionId = actionId;
-        _selection = selection;
         _stepDirectionOnActivation = stepDirectionOnActivation;
-        TryWriteBuffered();
+        if (stepDirectionOnActivation is not null)
+        {
+            _waitingMove = null;
+        }
+
+        TryWriteUse();
         return true;
     }
 
-    /// <summary>Whether the player has <paramref name="actionId"/> and it will be ready (cooldown and, unless FreeCast, the action lock) before a command buffered now would expire.</summary>
-    public bool CanQueueAction(Guid actionId) =>
-        _entityActions.TryGetEffectiveAction(_world.PlayerEntityId, actionId, out var action) &&
-        ActivationQueries.FramesUntilReady(_world.PlayerEntityId, action, _entityActions, _actionLocks, _simulationClock.CurrentFrame) < ExpiryFrames;
+    /// <summary>Whether the player has <paramref name="actionId"/> and it will be ready before a command buffered now would expire, or as the step under way ends.</summary>
+    public bool CanQueueAction(Guid actionId) => WaitOfAction(actionId, _simulationClock.CurrentFrame) is { IsAccepted: true };
 
-    /// <summary>Buffers an activation of the stack <paramref name="stackInstanceId"/> against <paramref name="selection"/>, replacing any buffered command. Returns false, buffering nothing, when <see cref="CanQueueItemActivation"/> is false.</summary>
+    /// <summary>Buffers an activation of the stack <paramref name="stackInstanceId"/> against <paramref name="selection"/>, replacing a waiting use; a walk goes on after it. Returns false, buffering nothing, when <see cref="CanQueueItemActivation"/> is false.</summary>
     /// <param name="activatedFromSlot">The hotkey slot the activation came from, if any: the slot that follows the unit when activating it moves it to another stack.</param>
     public bool QueueItemActivation(uint stackInstanceId, TargetSelection selection, HotkeySlot? activatedFromSlot = null)
     {
@@ -162,27 +189,56 @@ public sealed class PlayerCommands
             return false;
         }
 
-        StopWalk(PlayerWalkStop.Replaced);
-        Buffer(CommandKind.Item);
+        BufferUse(UseKind.Item, selection);
         _stackInstanceId = stackInstanceId;
         _activatedFromSlot = activatedFromSlot;
-        _selection = selection;
-        TryWriteBuffered();
+        TryWriteUse();
         return true;
     }
 
-    /// <summary>Whether the player holds the stack <paramref name="stackInstanceId"/> and its item will be ready (its unit's cooldown and, unless FreeCast, the action lock) before a command buffered now would expire.</summary>
-    public bool CanQueueItemActivation(uint stackInstanceId) =>
-        FramesUntilItemReady(stackInstanceId, _simulationClock.CurrentFrame) < ExpiryFrames;
+    /// <summary>Whether the player holds the stack <paramref name="stackInstanceId"/> and its item will be ready before a command buffered now would expire, or as the step under way ends.</summary>
+    public bool CanQueueItemActivation(uint stackInstanceId) => WaitOfItem(stackInstanceId, _simulationClock.CurrentFrame) is { IsAccepted: true };
 
-    /// <summary>Frames until the player could use the item in its stack <paramref name="stackInstanceId"/> (InventoryQueries.FramesUntilReady); int.MaxValue when it doesn't hold the stack.</summary>
-    private int FramesUntilItemReady(uint stackInstanceId, long now) =>
-        InventoryQueries.TryFindByStackInstanceId(_inventoryStacks, _world.PlayerEntityId, stackInstanceId, out var stack) &&
-        InventoryQueries.TryResolveEffectiveItem(_itemCatalog, in stack, out var item)
-            ? InventoryQueries.FramesUntilReady(_world.PlayerEntityId, in stack, item, _actionLocks, now)
-            : int.MaxValue;
+    /// <summary>How long a use has to wait, and how much of that is the step under way.</summary>
+    /// <param name="FramesUntilReady">ActivationQueries.FramesUntilReady.</param>
+    /// <param name="FramesUntilStepEnds">MovementCooldown.FramesUntilStepEnds; 0 for a FreeCast use, which waits for no step.</param>
+    /// <param name="IsBesideMovement">Whether the use is FreeCast and costs no movement, so steps go on beside it.</param>
+    private readonly record struct UseWait(int FramesUntilReady, int FramesUntilStepEnds, bool IsBesideMovement)
+    {
+        public bool IsReady => FramesUntilReady == 0;
 
-    /// <summary>Starts walking the player to <paramref name="tile"/> by the cheapest path it knows, replacing any buffered command or walk; returns why not, starting nothing, when it can't.</summary>
+        public bool IsWaitingForAStep => FramesUntilStepEnds > 0;
+
+        /// <summary>Whether it is ready soon enough to buffer: within ExpiryFrames, or as the step under way ends.</summary>
+        public bool IsAccepted => FramesUntilReady < ExpiryFrames || FramesUntilReady <= FramesUntilStepEnds;
+    }
+
+    /// <summary>The wait of the player's use of <paramref name="actionId"/>; null when the player doesn't have it.</summary>
+    private UseWait? WaitOfAction(Guid actionId, long now)
+    {
+        var playerEntityId = _world.PlayerEntityId;
+        return _entityActions.TryGetEffectiveAction(playerEntityId, actionId, out var action)
+            ? new UseWait(ActivationQueries.FramesUntilReady(playerEntityId, action, _entityActions, _actionLocks, _movementPool, now), StepWaitOf(action.Activator.Timing, now), IsBesideMovement(action.Activator.Timing))
+            : null;
+    }
+
+    /// <summary>The wait of the player's use of the item in its stack <paramref name="stackInstanceId"/>; null when the player doesn't hold the stack.</summary>
+    private UseWait? WaitOfItem(uint stackInstanceId, long now)
+    {
+        var playerEntityId = _world.PlayerEntityId;
+        return InventoryQueries.TryFindByStackInstanceId(_inventoryStacks, playerEntityId, stackInstanceId, out var stack) &&
+            InventoryQueries.TryResolveEffectiveItem(_itemCatalog, in stack, out var item)
+                ? new UseWait(InventoryQueries.FramesUntilReady(playerEntityId, in stack, item, _actionLocks, _movementPool, now), item.Activator is { } activator ? StepWaitOf(activator.Timing, now) : 0, item.Activator is { } timed && IsBesideMovement(timed.Timing))
+                : null;
+    }
+
+    private static bool IsBesideMovement(ActionTiming timing) =>
+        timing is { Category: ActionTimingCategory.FreeCast, UsesMovementCooldown: false };
+
+    private int StepWaitOf(ActionTiming timing, long now) =>
+        timing.Category == ActionTimingCategory.FreeCast ? 0 : MovementCooldown.FramesUntilStepEnds(_movementPool, _world.PlayerEntityId, now);
+
+    /// <summary>Starts walking the player to <paramref name="tile"/> by the cheapest path it knows, replacing a waiting move or any walk; returns why not, starting nothing, when it can't.</summary>
     /// <remarks>Refused while the player winds up (only a Dodge moves them then), and when no tile nearer <paramref name="tile"/> can be reached. The first step is written at once when the player may step. Force Move walks every tile as neutral, whatever it costs.</remarks>
     public PlayerWalkRefusal MoveTo(Vector3Int tile, bool isForceMove = false) =>
         StartWalk(PlayerWalkTarget.ToTile(tile, isForceMove));
@@ -223,12 +279,12 @@ public sealed class PlayerCommands
         return StartWalk(PlayerWalkTarget.ToAim(effectiveSpec, selection, _walk.KeyOf(entityId), offset, isForceMove));
     }
 
-    /// <summary>Points the player's walk at <paramref name="tile"/> as a held button does every frame, starting one if none is under way -- without searching until the next step, and never while a command is buffered or an activation pending, so a held button resumes after them.</summary>
+    /// <summary>Points the player's walk at <paramref name="tile"/> as a held button does every frame, starting one if none is under way -- without searching until the next step, and never while a move waits, so a held button resumes after it. A use changes nothing: the walk goes on after it.</summary>
     /// <remarks>Refusals are quiet here: a held button refused every frame says nothing (PlayerWalk.Retarget).</remarks>
     public void HoldWalkTo(Vector3Int tile, bool isForceMove)
     {
         var playerEntityId = _world.PlayerEntityId;
-        if (_walk is null || _kind != CommandKind.None || _pendingActions.Has(playerEntityId) || _pendingItemActivations.Has(playerEntityId))
+        if (_walk is null || _waitingMove is not null)
         {
             return;
         }
@@ -250,7 +306,8 @@ public sealed class PlayerCommands
         var refusal = _walk.Start(playerEntityId, target, _pendingWindups.Has(playerEntityId));
         if (refusal == PlayerWalkRefusal.None)
         {
-            Clear();
+            _waitingMove = null;
+            _writtenMove = null;
             TryWriteWalkStep(playerEntityId);
         }
 
@@ -267,22 +324,50 @@ public sealed class PlayerCommands
 
     private void StopWalk(PlayerWalkStop reason) => _walk?.Stop(_world.PlayerEntityId, reason);
 
-    /// <summary>Drops the buffered command. Returns whether there was one.</summary>
+    /// <summary>Drops the waiting use and move. Returns whether there was either.</summary>
     /// <remarks>A step waiting on an activation already written is not buffered input, so it is kept.</remarks>
     public bool Clear()
     {
-        var hadCommand = _kind != CommandKind.None;
-        _kind = CommandKind.None;
-        _selection = default;
-        _stepDirectionOnActivation = null;
+        var hadCommand = _useKind != UseKind.None || _waitingMove is not null;
+        ClearUse();
+        _waitingMove = null;
+        _writtenMove = null;
         return hadCommand;
     }
 
-    /// <summary>Cancels the player's windup and releases the action lock it held. Returns whether the player was winding up.</summary>
-    public bool TryCancelWindup(long now) =>
-        WindupCancel.TryCancel(_pendingWindups, _actionLocks, _world.PlayerEntityId, now, releaseLock: true);
+    private void ClearUse()
+    {
+        _useKind = UseKind.None;
+        _selection = default;
+        _stepDirectionOnActivation = null;
+    }
 
-    /// <summary>Writes the buffered command once it is ready, or else, with nothing buffered, the held direction once the player's action lock has cleared.</summary>
+    /// <summary>Cancels the player's windup and releases the action lock and movement cooldown it held. Returns whether the player was winding up.</summary>
+    public bool TryCancelWindup(long now) =>
+        WindupCancel.TryCancelAndRelease(_pendingWindups, _actionLocks, _movementPool, _world.PlayerEntityId, now);
+
+    /// <summary>The frame anything written now goes on: the next one. During a windup, the current one, so nothing is written until it has resolved: movement runs before it, and a step would be taken first and the windup land from the wrong tile.</summary>
+    private long NextWritableFrame(int playerEntityId)
+    {
+        var now = _simulationClock.CurrentFrame;
+        return _pendingWindups.Has(playerEntityId) ? now : now + 1;
+    }
+
+    /// <summary>Whether a step written now would be taken as soon as it could be, with no use going ahead of it.</summary>
+    private bool MayWriteStep(int playerEntityId) =>
+        MovementCooldown.MayStep(_movementPool, _actionLocks, playerEntityId, NextWritableFrame(playerEntityId)) &&
+        (_isPendingUseBesideMovement || !HasPendingUse(playerEntityId));
+
+    private bool HasPendingUse(int playerEntityId) =>
+        _pendingActions.Has(playerEntityId) || _pendingItemActivations.Has(playerEntityId);
+
+    /// <summary>Whether the player has no step written that the game hasn't taken yet.</summary>
+    private bool IsAtRest(int playerEntityId) =>
+        _transformPool.TryGetReadonly(playerEntityId, out var transform) &&
+        _movementPool.TryGetReadonly(playerEntityId, out var movement) &&
+        (movement.NextMapPosition is null || movement.NextMapPosition.Value == transform.Position);
+
+    /// <summary>Writes the waiting use once it is ready, then a step beside or after it once the player may take one: the waiting move, else the held direction, else the walk's next step.</summary>
     public void Flush(Vector3Int heldDirection)
     {
         var playerEntityId = _world.PlayerEntityId;
@@ -292,7 +377,8 @@ public sealed class PlayerCommands
         }
 
         _walk?.StopIfArrived(playerEntityId);
-        if (TryWriteBuffered() || _kind != CommandKind.None)
+        TryWriteUse();
+        if (TryWriteMove() || _waitingMove is not null)
         {
             return;
         }
@@ -300,21 +386,10 @@ public sealed class PlayerCommands
         if (heldDirection == new Vector3Int())
         {
             TryWriteWalkStep(playerEntityId);
-            return;
         }
-
-        if (ActionLockGate.IsBlocked(_actionLocks, playerEntityId, _simulationClock.CurrentFrame) ||
-            _pendingActions.Has(playerEntityId) ||
-            _pendingItemActivations.Has(playerEntityId) ||
-            !_transformPool.TryGetReadonly(playerEntityId, out var transform) ||
-            !_movementPool.TryGetReadonly(playerEntityId, out var movement))
+        else if (MayWriteStep(playerEntityId) && IsAtRest(playerEntityId))
         {
-            return;
-        }
-
-        var isAtRest = movement.NextMapPosition is null || movement.NextMapPosition.Value == transform.Position;
-        if (isAtRest)
-        {
+            _writtenMove = null;
             WriteMove(playerEntityId, heldDirection);
         }
     }
@@ -332,7 +407,8 @@ public sealed class PlayerCommands
         _pendingActivationStep = null;
         if (!ActionLockGate.IsHeldInPlace(_actionLocks, used.EntityId, _simulationClock.CurrentFrame) && _transformPool.TryGetReadonly(used.EntityId, out var transform))
         {
-            _intents.StepFromActivation(used.EntityId, transform.Position + step.Direction);
+            var isPaid = _entityActions.TryGetEffectiveAction(used.EntityId, step.ActionId, out var action) && action.Activator.Timing.UsesMovementCooldown;
+            _intents.StepFromActivation(used.EntityId, transform.Position + step.Direction, isPaid);
         }
     }
 
@@ -361,96 +437,134 @@ public sealed class PlayerCommands
         }
     }
 
-    /// <summary>Writes the walk's next step, when the player is walking, may step (its action lock clear, no activation pending) and is at rest.</summary>
+    /// <summary>Writes the walk's next step, when the player is walking, may step (MayWriteStep) and is at rest.</summary>
     private void TryWriteWalkStep(int playerEntityId)
     {
-        if (_walk is not { IsWalking: true } walk)
+        if (_walk is not { IsWalking: true } walk || !MayWriteStep(playerEntityId) || !IsAtRest(playerEntityId))
         {
             return;
         }
 
-        var now = _simulationClock.CurrentFrame;
-        if (ActionLockGate.IsBlocked(_actionLocks, playerEntityId, now) ||
-            _pendingActions.Has(playerEntityId) ||
-            _pendingItemActivations.Has(playerEntityId) ||
-            !_transformPool.TryGetReadonly(playerEntityId, out var transform) ||
-            !_movementPool.TryGetReadonly(playerEntityId, out var movement) ||
-            !(movement.NextMapPosition is null || movement.NextMapPosition.Value == transform.Position))
+        var mayUse = _useKind == UseKind.None &&
+            !HasPendingUse(playerEntityId) &&
+            !ActionLockGate.IsBlocked(_actionLocks, playerEntityId, NextWritableFrame(playerEntityId));
+        if (walk.NextStep(playerEntityId, _simulationClock.CurrentFrame, mayUse) is { } step)
         {
-            return;
-        }
-
-        if (walk.NextStep(playerEntityId, now) is { } step)
-        {
-            _pendingActivationStep = null;
-            _intents.Step(playerEntityId, step);
+            _writtenMove = null;
+            _intents.Step(playerEntityId, step, keepsPendingUse: true);
         }
     }
 
-    private void Buffer(CommandKind kind)
+    private void BufferUse(UseKind kind, TargetSelection selection)
     {
-        Clear();
-        _kind = kind;
-        _expiresAtFrame = FrameDeadline.After(_simulationClock.CurrentFrame, ExpiryFrames);
+        ClearUse();
+        _useKind = kind;
+        _selection = selection;
+        _useExpiresAtFrame = FrameDeadline.After(_simulationClock.CurrentFrame, ExpiryFrames);
+        _useConfirmedFrom = PlayerPosition();
     }
 
-    private bool TryWriteBuffered()
+    /// <summary>Writes the waiting move once the player may step, or drops it once it has expired; returns whether it was written.</summary>
+    private bool TryWriteMove()
     {
-        if (_kind == CommandKind.None)
+        if (_waitingMove is not { } move)
         {
             return false;
         }
 
-        var now = _simulationClock.CurrentFrame;
-        if (FrameDeadline.IsReached(_expiresAtFrame, now))
+        if (FrameDeadline.IsReached(move.ExpiresAtFrame, _simulationClock.CurrentFrame))
         {
-            Clear();
+            _waitingMove = null;
             return false;
         }
 
         var playerEntityId = _world.PlayerEntityId;
-        if (!IsBufferedCommandReady(playerEntityId, now))
+        if (!MayWriteStep(playerEntityId))
         {
             return false;
         }
 
-        var kind = _kind;
-        var selection = _selection;
-        var stepDirectionOnActivation = _stepDirectionOnActivation;
-        Clear();
-
-        switch (kind)
-        {
-            case CommandKind.Move:
-                WriteMove(playerEntityId, _moveDirection);
-                break;
-            case CommandKind.Action:
-                WriteAction(playerEntityId, _actionId, selection, stepDirectionOnActivation);
-                break;
-            case CommandKind.Item:
-                WriteItemActivation(playerEntityId, _stackInstanceId, selection);
-                break;
-        }
-
+        _waitingMove = null;
+        _writtenMove = move;
+        WriteMove(playerEntityId, move.Direction);
         return true;
     }
 
-    private bool IsBufferedCommandReady(int playerEntityId, long now)
+    /// <summary>Writes the waiting use once it is ready, or drops it once it has expired with no step to wait for.</summary>
+    private void TryWriteUse()
     {
-        if (_kind == CommandKind.Move)
+        if (_useKind == UseKind.None)
         {
-            return !ActionLockGate.IsBlocked(_actionLocks, playerEntityId, now);
+            return;
         }
 
-        if (_kind == CommandKind.Item)
+        var playerEntityId = _world.PlayerEntityId;
+        var writableFrame = NextWritableFrame(playerEntityId);
+        var wait = _useKind == UseKind.Item ? WaitOfItem(_stackInstanceId, writableFrame) : WaitOfAction(_actionId, writableFrame);
+        if (wait is { IsReady: false } notReady)
         {
-            return !InventoryQueries.TryFindByStackInstanceId(_inventoryStacks, playerEntityId, _stackInstanceId, out var stack) ||
-                !InventoryQueries.TryResolveEffectiveItem(_itemCatalog, in stack, out var item) ||
-                InventoryQueries.FramesUntilReady(playerEntityId, in stack, item, _actionLocks, now) == 0;
+            if (FrameDeadline.IsReached(_useExpiresAtFrame, _simulationClock.CurrentFrame) && !notReady.IsWaitingForAStep)
+            {
+                ClearUse();
+            }
+
+            return;
         }
 
-        return !_entityActions.TryGetEffectiveAction(playerEntityId, _actionId, out var action) ||
-            ActivationQueries.FramesUntilReady(playerEntityId, action, _entityActions, _actionLocks, now) == 0;
+        var (kind, selection, stepDirectionOnActivation) = (_useKind, _selection, _stepDirectionOnActivation);
+        ClearUse();
+        if (PlayerPosition() != _useConfirmedFrom && !WouldLand(playerEntityId, kind, selection))
+        {
+            WaitingUseRefused?.Invoke(selection.AimedTile);
+            return;
+        }
+
+        _isPendingUseBesideMovement = wait is { IsBesideMovement: true } && stepDirectionOnActivation is null;
+        if (!_isPendingUseBesideMovement && !IsAtRest(playerEntityId))
+        {
+            _walk?.ReturnStep(playerEntityId);
+            if (stepDirectionOnActivation is null)
+            {
+                _waitingMove ??= _writtenMove;
+            }
+        }
+
+        if (!_isPendingUseBesideMovement)
+        {
+            _writtenMove = null;
+        }
+
+        if (kind == UseKind.Item)
+        {
+            _intents.QueueItemActivation(playerEntityId, _stackInstanceId, selection, _activatedFromSlot, keepsStep: _isPendingUseBesideMovement);
+            _pendingActivationStep = null;
+        }
+        else
+        {
+            _intents.QueueAction(playerEntityId, _actionId, selection, keepsStep: _isPendingUseBesideMovement);
+            _pendingActivationStep = stepDirectionOnActivation is { } direction ? (_actionId, direction) : null;
+        }
+    }
+
+    private Vector3Int PlayerPosition() =>
+        _transformPool.TryGetReadonly(_world.PlayerEntityId, out var transform) ? transform.Position : default;
+
+    /// <summary>Whether the use about to be written would land on anything from where the player stands (TargetResolution.WouldLand); a toggle always does, being its holder's own.</summary>
+    private bool WouldLand(int playerEntityId, UseKind kind, TargetSelection selection)
+    {
+        ActivatableDefinition? definition = null;
+        if (kind == UseKind.Action && _entityActions.TryGetEffectiveAction(playerEntityId, _actionId, out var action))
+        {
+            definition = action;
+        }
+        else if (kind == UseKind.Item &&
+            InventoryQueries.TryFindByStackInstanceId(_inventoryStacks, playerEntityId, _stackInstanceId, out var stack) &&
+            InventoryQueries.TryResolveEffectiveItem(_itemCatalog, in stack, out var item))
+        {
+            definition = item;
+        }
+
+        return definition is not { Toggle: null, ActivatorOrNone: { } activator } || _targetResolution.WouldLand(playerEntityId, activator.Targeting, selection);
     }
 
     private void WriteMove(int playerEntityId, Vector3Int direction)
@@ -460,15 +574,13 @@ public sealed class PlayerCommands
             return;
         }
 
-        _pendingActivationStep = null;
-
         Vector3Int? target = transform.Position + direction;
         if (!MovementCandidates.CanStep(_world, transform.Position, target.Value, transform.Size, playerEntityId, _world.IsBlocking(playerEntityId)))
         {
             target = null;
         }
 
-        _intents.Step(playerEntityId, target);
+        _intents.Step(playerEntityId, target, keepsPendingUse: true);
     }
 
     /// <summary>Whether the player could step one tile in <paramref name="direction"/> from where it stands now, by the rule MovementSystem takes a step by (MovementCandidates.CanStep); never while it is held in place (ActionLockGate.IsHeldInPlace: Paralysis).</summary>
@@ -487,16 +599,4 @@ public sealed class PlayerCommands
     private bool EntersHazardousTerrain(Vector3Int direction) =>
         _transformPool.TryGetReadonly(_world.PlayerEntityId, out var transform) &&
         Dodges.EntersHazardousTerrain(_world, transform.Position, transform.Size, direction);
-
-    private void WriteAction(int playerEntityId, Guid actionId, TargetSelection selection, Vector3Int? stepDirectionOnActivation)
-    {
-        _intents.QueueAction(playerEntityId, actionId, selection);
-        _pendingActivationStep = stepDirectionOnActivation is { } direction ? (actionId, direction) : null;
-    }
-
-    private void WriteItemActivation(int playerEntityId, uint stackInstanceId, TargetSelection selection)
-    {
-        _intents.QueueItemActivation(playerEntityId, stackInstanceId, selection, _activatedFromSlot);
-        _pendingActivationStep = null;
-    }
 }

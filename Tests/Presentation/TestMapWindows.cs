@@ -98,6 +98,7 @@ internal static class TestMapWindows
             resolvedItemCatalog,
             new SimulationClock(),
             TestActionStateViews.EntityActions(componentManager, resolvedActionCatalog),
+            TestActionStateViews.TargetResolution(componentManager, world, world.EntityKeys),
             eventBus,
             playerWalk);
         var actionTargeting = new ActionTargetingController(

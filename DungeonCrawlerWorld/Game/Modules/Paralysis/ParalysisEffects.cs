@@ -12,9 +12,9 @@ namespace Game.Modules.Paralysis;
 
 /// <summary>
 /// Paralysis's own rules: how long it lasts and how a grant is applied. Locks the shared
-/// ActionLockComponent for DurationFrames -- the same chokepoint MovementSystem and
+/// ActionLockComponent for DurationFrames -- the same chokepoint
 /// ActionActivationSystem's Immediate/Delayed paths already gate through (see
-/// ActionLockGate.IsBlocked), so movement and Immediate/Delayed ability activation are blocked
+/// ActionLockGate.IsBlocked), so Immediate/Delayed ability activation is blocked
 /// for free, with no gating code of Paralysis's own.
 ///
 /// Deliberately does NOT block FreeCast: ActionActivationSystem.TryActivateFreeCast never
@@ -23,8 +23,8 @@ namespace Game.Modules.Paralysis;
 /// spell/item (a FreeCast ability, usable during an Action Lock by design) actually be cast
 /// while paralyzed, which is the entire point of a cleanse mechanic existing.
 ///
-/// It holds the entity in place (ActionLockGate.HoldInPlace), not just locks it: a dodge used while paralyzed
-/// (a FreeCast) dodges where the entity stands -- no step -- and its ReleasesActionLock frees nothing, so nothing
+/// It holds the entity in place (ActionLockGate.HoldInPlace), not just locks it, which is what stops its steps (MovementCooldown.MayStep): a dodge used while paralyzed
+/// (a FreeCast) dodges where the entity stands -- no step -- and frees no lock, so nothing
 /// a paralyzed entity does ends Paralysis's lock early. Being paralysed also interrupts it as a Stagger does (EntityInterruptedEvent:
 /// its windup is cancelled, keeping its lock, and the player's buffered command dropped), and curing it (StatusEffectRemoval) ends the hold and frees the lock it set (Cure).
 /// </summary>

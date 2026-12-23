@@ -1879,6 +1879,72 @@ public sealed class MapWindowTests
         Assert.IsEmpty(opened);
     }
 
+    private static void StepPlayer(TestMapWindows.MapWindowHarness harness, Vector3Int to, bool isDodge)
+    {
+        var transform = harness.ComponentManager.GetDirectPool<TransformComponent>().GetReadonly(PlayerEntityId);
+        var from = transform.Position;
+        harness.World.MoveEntity(PlayerEntityId, to, transform);
+        TestTransforms.Set(harness.ComponentManager, PlayerEntityId, transform with { Position = to });
+        harness.Steps.Dodging.Clear();
+        if (isDodge)
+        {
+            harness.Steps.Dodging.Add(PlayerEntityId);
+        }
+
+        harness.Steps.Advance(TestEntitySteps.Move(PlayerEntityId, from.X, from.Y, to.X, to.Y));
+        harness.ActionTargetingController.FlushBufferedActivation();
+        harness.MapWindow.Update(new GameTime());
+    }
+
+    private static void FinishSlide(TestMapWindows.MapWindowHarness harness)
+    {
+        for (var frame = 0; frame < MapEntityMotion.MaximumSlideFrames; frame++)
+        {
+            harness.Steps.Advance();
+            harness.MapWindow.Update(new GameTime());
+        }
+    }
+
+    [TestMethod]
+    public void ADodgeAwayDuringTheLastSlide_WalksBackToTheCorpse_AndOpensIt()
+    {
+        var (harness, opened) = WalkedToACorpse_StillSliding();
+
+        StepPlayer(harness, new Vector3Int(100, 100, 0), isDodge: true);
+        Assert.IsTrue(harness.PlayerMovement.Walk!.IsWalking);
+        Assert.AreEqual("Loot", harness.PlayerMovement.ArrivalLabel);
+        Assert.IsEmpty(opened);
+
+        StepPlayer(harness, new Vector3Int(101, 100, 0), isDodge: false);
+        FinishSlide(harness);
+        CollectionAssert.AreEqual(new[] { CorpseEntityId }, opened);
+    }
+
+    [TestMethod]
+    public void ADodgeStillTouchingTheCorpse_OpensItWhereItLands()
+    {
+        var (harness, opened) = WalkedToACorpse_StillSliding();
+
+        StepPlayer(harness, new Vector3Int(101, 101, 0), isDodge: true);
+        Assert.IsFalse(harness.PlayerMovement.Walk!.IsWalking);
+        Assert.IsEmpty(opened, "Still drawn on the way.");
+
+        FinishSlide(harness);
+        CollectionAssert.AreEqual(new[] { CorpseEntityId }, opened);
+    }
+
+    [TestMethod]
+    public void AnOrdinaryStepAwayDuringTheLastSlide_DropsTheArrival()
+    {
+        var (harness, opened) = WalkedToACorpse_StillSliding();
+
+        StepPlayer(harness, new Vector3Int(100, 100, 0), isDodge: false);
+        FinishSlide(harness);
+
+        Assert.IsFalse(harness.PlayerMovement.Walk!.IsWalking);
+        Assert.IsEmpty(opened);
+    }
+
     [TestMethod]
     public void PressingACorpseOutOfReach_WalksToIt_AndTheMenuOptionDoesTheSame()
     {

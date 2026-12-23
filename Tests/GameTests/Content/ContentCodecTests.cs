@@ -200,13 +200,15 @@ public sealed class ContentCodecTests
     }
 
     [TestMethod]
-    public void ATimingWithBothACooldownAndALockLengthCooldown_FailsTheRecord()
+    [DataRow("{\"c\":\"FreeCast\",\"cd\":60,\"mc\":true}", "not both")]
+    [DataRow("{\"c\":\"Immediate\",\"mc\":true}", "Only a FreeCast timing")]
+    [DataRow("{\"c\":\"Delayed\",\"mc\":true}", "Only a FreeCast timing")]
+    public void AMovementCooldownBesideACooldown_OrOnAnythingButFreeCast_FailsTheRecord(string text, string expectedMessage)
     {
-        var text = "{\"c\":\"FreeCast\",\"cd\":60,\"cl\":true}";
         using var document = JsonDocument.Parse(text);
 
         var failure = Assert.Throws<ContentFormatException>(() => ContentObject.Read<ActionTiming>(document.RootElement, Types, References));
-        StringAssert.Contains(failure.Message, "not both");
+        StringAssert.Contains(failure.Message, expectedMessage);
     }
 
     [TestMethod]

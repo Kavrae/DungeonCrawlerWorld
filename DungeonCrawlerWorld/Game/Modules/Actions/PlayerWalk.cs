@@ -43,7 +43,7 @@ public enum PlayerWalkStop : byte
     /// <summary>The walk got as near the destination as it could and stopped there, short of it.</summary>
     ArrivedShort,
 
-    /// <summary>A newer command took over: a move, an activation, another walk.</summary>
+    /// <summary>A newer command took over: a move or another walk.</summary>
     Replaced,
 
     /// <summary>Escape, a teleport, or something else that stops it on purpose.</summary>
@@ -333,8 +333,8 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
         Stopped?.Invoke(reason);
     }
 
-    /// <summary>Ends the walk the moment the player stands where it stops (Arrived), or its entity is gone (TargetGone), whether or not the player may step: an arrival purpose such as opening a chest never waits on the action lock.</summary>
-    /// <remarks>Not a walk into range (PlayerWalkTargetKind.Aim): what it uses on arrival waits on the lock anyway, so it arrives when the player may act (NextStep), aimed at where its target stands then.</remarks>
+    /// <summary>Ends the walk the moment the player stands where it stops (Arrived), or its entity is gone (TargetGone), whether or not the player may step: an arrival purpose such as opening a chest never waits on the last step's cooldown.</summary>
+    /// <remarks>Not a walk into range (PlayerWalkTargetKind.Aim): what it uses on arrival waits for the step to end anyway, so it arrives when the player may act (NextStep), aimed at where its target stands then.</remarks>
     internal void StopIfArrived(int playerEntityId)
     {
         if (!IsWalking || _target.Kind == PlayerWalkTargetKind.Aim || !_transforms.TryGetReadonly(playerEntityId, out var transform))
@@ -356,7 +356,8 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
     internal void MarkStale() => _isStale = true;
 
     /// <summary>The tile to step to next, or null to wait this frame (or because the walk ended); called only once the player may step.</summary>
-    internal Vector3Int? NextStep(int playerEntityId, long now)
+    /// <param name="mayUse">Whether the player could use something now. A walk into range waits where it would stop until they can, following its target meanwhile, so what it uses on arrival is never refused.</param>
+    internal Vector3Int? NextStep(int playerEntityId, long now, bool mayUse)
     {
         if (!IsWalking || !_transforms.TryGetReadonly(playerEntityId, out var transform))
         {
@@ -373,7 +374,11 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
 
         if (_goal.IsReachedFrom(position))
         {
-            Stop(playerEntityId, PlayerWalkStop.Arrived);
+            if (mayUse || _target.Kind != PlayerWalkTargetKind.Aim)
+            {
+                Stop(playerEntityId, PlayerWalkStop.Arrived);
+            }
+
             return null;
         }
 
@@ -421,6 +426,19 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
         _nextStepIndex++;
         _expectedPosition = next;
         return next;
+    }
+
+    /// <summary>Takes back the step NextStep last gave, which a use went ahead of: the walk gives it again, with no search, unless the player has moved by then.</summary>
+    internal void ReturnStep(int playerEntityId)
+    {
+        if (IsWalking &&
+            _nextStepIndex > 0 &&
+            _transforms.TryGetReadonly(playerEntityId, out var transform) &&
+            transform.Position != _expectedPosition)
+        {
+            _nextStepIndex--;
+            _expectedPosition = transform.Position;
+        }
     }
 
     /// <summary>The key that names entityId for as long as it lives, as a walk to it holds it.</summary>

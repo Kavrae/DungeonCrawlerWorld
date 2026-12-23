@@ -6,6 +6,7 @@ using Game.Modules.Actions;
 using Game.Modules.Actions.Components;
 using Game.Modules.Core.Components;
 using Game.Modules.Inventory.Components;
+using Game.Modules.Movement;
 using Game.Modules.Movement.Components;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
@@ -20,7 +21,7 @@ namespace Tests.Presentation;
 public sealed class PlayerMovementControllerTests
 {
     private const int PlayerEntityId = 1;
-    private const int LockEndsAtFrame = 60;
+    private const int StepEndsAtFrame = 60;
     private static readonly Vector3Int PlayerPosition = new(5, 5, 0);
     private static readonly Vector3Int North = new(5, 4, 0);
     private static readonly Vector3Int East = new(6, 5, 0);
@@ -50,7 +51,7 @@ public sealed class PlayerMovementControllerTests
             ComponentManager.GetPackedPool<MovementComponent>().TrySet(PlayerEntityId, ComponentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId) with { NextMapPosition = next });
     }
 
-    private static Harness Build(Vector3Int? playerPosition = null, bool locked = true)
+    private static Harness Build(Vector3Int? playerPosition = null, bool isStepping = true)
     {
         var world = TestWorlds.Create(new Game.World.Map(new Vector3Int(20, 20, 1)));
         world.PlayerEntityId = PlayerEntityId;
@@ -59,7 +60,11 @@ public sealed class PlayerMovementControllerTests
 
         TestTransforms.Set(componentManager, PlayerEntityId, new TransformComponent(playerPosition ?? PlayerPosition, new Vector2Byte(1, 1)));
         componentManager.Merge(PlayerEntityId, new MovementComponent(null, null));
-        componentManager.Merge(PlayerEntityId, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: locked ? LockEndsAtFrame : 0u));
+        componentManager.Merge(PlayerEntityId, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
+        if (isStepping)
+        {
+            MovementCooldown.StartStep(componentManager.GetPackedPool<MovementComponent>(), PlayerEntityId, now: 0, StepEndsAtFrame);
+        }
 
         var clock = new SimulationClock();
         var playerCommands = new PlayerCommands(
@@ -74,6 +79,7 @@ public sealed class PlayerMovementControllerTests
             new Game.Modules.Inventory.ItemCatalog(),
             clock,
             TestActionStateViews.EntityActions(componentManager),
+            TestActionStateViews.TargetResolution(componentManager, world, world.EntityKeys),
             new Engine.Events.EventBus());
 
         var camera = TestMapCameras.Over(world);
@@ -83,7 +89,7 @@ public sealed class PlayerMovementControllerTests
     [TestMethod]
     public void FreshPress_AfterTheProjectionChanged_StepsAsTheNewProjectionDoes()
     {
-        var harness = Build(locked: false);
+        var harness = Build(isStepping: false);
         harness.Camera.SetProjection(new TurnedStepsProjection(harness.Camera.Projection));
 
         harness.Frame(10, Keys.D);
@@ -92,9 +98,9 @@ public sealed class PlayerMovementControllerTests
     }
 
     [TestMethod]
-    public void FreshPress_WhileUnlocked_WritesStepTheSameFrame()
+    public void FreshPress_WhileAtRest_WritesStepTheSameFrame()
     {
-        var harness = Build(locked: false);
+        var harness = Build(isStepping: false);
 
         harness.Frame(10, Keys.D);
 
@@ -102,19 +108,19 @@ public sealed class PlayerMovementControllerTests
     }
 
     [TestMethod]
-    public void FreshPress_WhileLocked_WritesNothingUntilTheLockClears()
+    public void FreshPress_DuringAStep_WritesNothingUntilItEnds()
     {
         var harness = Build();
 
         harness.Frame(55, Keys.D);
         Assert.IsNull(harness.NextMapPosition);
 
-        harness.Frame(LockEndsAtFrame);
+        harness.Frame(StepEndsAtFrame);
         Assert.AreEqual(East, harness.NextMapPosition);
     }
 
     [TestMethod]
-    public void RedirectDuringTheLock_ResolvesToTheNewestDirection()
+    public void RedirectDuringAStep_ResolvesToTheNewestDirection()
     {
         var harness = Build();
 
@@ -122,7 +128,7 @@ public sealed class PlayerMovementControllerTests
         harness.Frame(51);
         harness.Frame(55, Keys.D);
         harness.Frame(56);
-        harness.Frame(LockEndsAtFrame);
+        harness.Frame(StepEndsAtFrame);
 
         Assert.AreEqual(East, harness.NextMapPosition);
     }
@@ -131,11 +137,11 @@ public sealed class PlayerMovementControllerTests
     public void Tap_ExpiresAfterTheBufferWindow()
     {
         var harness = Build();
-        var pressFrame = LockEndsAtFrame - PlayerCommands.ExpiryFrames;
+        var pressFrame = StepEndsAtFrame - PlayerCommands.ExpiryFrames;
 
         harness.Frame(pressFrame, Keys.D);
         harness.Frame(pressFrame + 1);
-        harness.Frame(LockEndsAtFrame);
+        harness.Frame(StepEndsAtFrame);
 
         Assert.IsNull(harness.NextMapPosition);
     }
@@ -144,26 +150,26 @@ public sealed class PlayerMovementControllerTests
     public void Tap_StillLiveOnTheLastFrameOfTheWindow_Flushes()
     {
         var harness = Build();
-        var pressFrame = LockEndsAtFrame - PlayerCommands.ExpiryFrames + 1;
+        var pressFrame = StepEndsAtFrame - PlayerCommands.ExpiryFrames + 1;
 
         harness.Frame(pressFrame, Keys.D);
         harness.Frame(pressFrame + 1);
-        harness.Frame(LockEndsAtFrame);
+        harness.Frame(StepEndsAtFrame);
 
         Assert.AreEqual(East, harness.NextMapPosition);
     }
 
     [TestMethod]
-    public void HeldKey_StepsOnTheFrameTheLockClears_EvenAfterItsPressExpired()
+    public void HeldKey_WritesItsStepForTheFrameTheLastOneEnds_EvenAfterItsPressExpired()
     {
         var harness = Build();
 
         harness.Frame(10, Keys.W);
         harness.Frame(30, Keys.W);
-        harness.Frame(LockEndsAtFrame - 1, Keys.W);
+        harness.Frame(StepEndsAtFrame - 2, Keys.W);
         Assert.IsNull(harness.NextMapPosition);
 
-        harness.Frame(LockEndsAtFrame, Keys.W);
+        harness.Frame(StepEndsAtFrame - 1, Keys.W);
         Assert.AreEqual(North, harness.NextMapPosition);
     }
 
@@ -175,8 +181,8 @@ public sealed class PlayerMovementControllerTests
         harness.Frame(50, Keys.W);
         harness.Frame(55, Keys.W, Keys.D);
         harness.Frame(56, Keys.W);
-        harness.Frame(LockEndsAtFrame, Keys.W);
-        harness.Frame(LockEndsAtFrame + 1, Keys.W);
+        harness.Frame(StepEndsAtFrame, Keys.W);
+        harness.Frame(StepEndsAtFrame + 1, Keys.W);
 
         Assert.AreEqual(new Vector3Int(6, 4, 0), harness.NextMapPosition);
     }
@@ -185,7 +191,7 @@ public sealed class PlayerMovementControllerTests
     public void BlockedNewestDirection_ClearsTheOlderStepInsteadOfFallingBack()
     {
         var edge = new Vector3Int(19, 5, 0);
-        var harness = Build(playerPosition: edge, locked: false);
+        var harness = Build(playerPosition: edge, isStepping: false);
         harness.SetNextMapPosition(new Vector3Int(19, 4, 0));
 
         harness.Frame(10, Keys.D);
@@ -200,7 +206,7 @@ public sealed class PlayerMovementControllerTests
 
         harness.Frame(50, Keys.D);
         harness.Frame(52, Keys.D, Keys.A);
-        harness.Frame(LockEndsAtFrame);
+        harness.Frame(StepEndsAtFrame);
 
         Assert.IsNull(harness.NextMapPosition);
     }

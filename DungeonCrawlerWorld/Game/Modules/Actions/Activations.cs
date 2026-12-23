@@ -4,6 +4,8 @@ using Game.Modules.AbilityScores;
 using Game.Modules.Actions.Components;
 using Game.Modules.BodyPartEffects.Components;
 using Game.Modules.Core.Components;
+using Game.Modules.Movement;
+using Game.Modules.Movement.Components;
 
 namespace Game.Modules.Actions;
 
@@ -49,15 +51,17 @@ public interface IActivationUse
 
 /// <summary>The one activation sequence, run for every use of an action or an item.</summary>
 /// <remarks>
-/// Cooldown, blocker, lock, then what it spends, its cooldown starting, its activation effects and its timing step, then ReleasesActionLock --
-/// so actions and items can differ only in what IActivationUse supplies. FreeCast neither waits for the action lock
-/// nor sets it; Immediate waits for it, applies, and sets it; Delayed waits for it and winds up (Windups.Begin), and
-/// the windup resolves with the definition it captured. A non-toggle use takes what it spends, then its activation
+/// Cooldown, blocker, timers (ActivationQueries.FramesUntilTimersAllow), then what it spends, its cooldown starting, its
+/// activation effects and its timing step, then a dodge's CancelsWindup and UsesMovementCooldown -- so actions and items
+/// can differ only in what IActivationUse supplies. FreeCast neither waits for the action lock or a step nor sets
+/// either; Immediate waits for both, applies, and sets the lock; Delayed waits for both and winds up (Windups.Begin),
+/// holding both, and the windup resolves with the definition it captured. A non-toggle use takes what it spends, then its activation
 /// effects, before its timing step. A toggle that is off takes its activation effects and turns on (a Delayed one
 /// winds up first); one that is on turns off and takes nothing -- both are timed by the toggle's own timing.
 /// </remarks>
 public sealed class Activations(
     PackedComponentPool<ActionLockComponent> actionLocks,
+    PackedComponentPool<MovementComponent> movements,
     PackedComponentPool<PendingWindupComponent> pendingWindups,
     PackedComponentPool<MeleeDisabledComponent> meleeDisabled,
     EffectServices effectServices)
@@ -77,7 +81,7 @@ public sealed class Activations(
         }
 
         var timing = use.Timing;
-        if (timing.Category != ActionTimingCategory.FreeCast && ActionLockGate.IsBlocked(actionLocks, entityId, now))
+        if (ActivationQueries.FramesUntilTimersAllow(entityId, timing, actionLocks, movements, now) > 0)
         {
             return false;
         }
@@ -91,10 +95,14 @@ public sealed class Activations(
             return false;
         }
 
-        if (timing.ReleasesActionLock)
+        if (timing.CancelsWindup)
         {
-            WindupCancel.TryCancel(pendingWindups, actionLocks, entityId, now, releaseLock: false);
-            ActionLockGate.Release(actionLocks, entityId, now);
+            WindupCancel.TryCancelAndRelease(pendingWindups, actionLocks, movements, entityId, now);
+        }
+
+        if (timing.UsesMovementCooldown)
+        {
+            MovementCooldown.AddDodge(movements, entityId, now, MovementCooldown.ResolveStepFrames(effectServices.AbilityScores, effectServices.StatModifiers, entityId));
         }
 
         return true;
@@ -117,7 +125,7 @@ public sealed class Activations(
                 ActionLockGate.Lock(actionLocks, entityId, now, LockFramesFor(entityId, timing));
                 break;
             case ActionTimingCategory.Delayed:
-                Windups.Begin(actionLocks, pendingWindups, entityId, now, LockFramesFor(entityId, timing), use.CreateWindup());
+                Windups.Begin(actionLocks, movements, pendingWindups, entityId, now, LockFramesFor(entityId, timing), use.CreateWindup());
                 break;
             case ActionTimingCategory.FreeCast:
                 use.ApplyNow(now);
@@ -141,7 +149,7 @@ public sealed class Activations(
 
             if (timing.Category == ActionTimingCategory.Delayed)
             {
-                Windups.Begin(actionLocks, pendingWindups, entityId, now, LockFramesFor(entityId, timing), use.CreateWindup());
+                Windups.Begin(actionLocks, movements, pendingWindups, entityId, now, LockFramesFor(entityId, timing), use.CreateWindup());
                 return;
             }
 

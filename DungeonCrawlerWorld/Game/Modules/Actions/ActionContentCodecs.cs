@@ -99,8 +99,8 @@ internal static class ActionContentCodecs
             ContentField.Enum<ActionTimingCategory>("c", "Category"),
             ContentField.OptionalInteger("lf", "Action lock in frames (none: the entity's own)", 0, ushort.MaxValue),
             ContentField.OptionalInteger("cd", "Cooldown in frames", 0, ushort.MaxValue),
-            ContentField.Boolean("rl", "Releases the action lock"),
-            ContentField.Boolean("cl", "Cooldown as long as the action lock"),
+            ContentField.Boolean("cw", "Cancels the user's windup"),
+            ContentField.Boolean("mc", "Costs a step of the user's movement cooldown"),
         ]);
 
         public override void WriteProperties(ContentWriter writer, ActionTiming value)
@@ -108,25 +108,31 @@ internal static class ActionContentCodecs
             writer.Enum("c", value.Category);
             writer.OptionalInteger("lf", value.ActionLockFrames);
             writer.OptionalInteger("cd", value.CooldownFrames);
-            writer.Boolean("rl", value.ReleasesActionLock);
-            writer.Boolean("cl", value.CooldownMatchesActionLock);
+            writer.Boolean("cw", value.CancelsWindup);
+            writer.Boolean("mc", value.UsesMovementCooldown);
         }
 
         public override ActionTiming Read(ContentObject element)
         {
             var cooldownFrames = ContentNumbers.UInt16(element.OptionalInteger("cd"), "cd");
-            var cooldownMatchesActionLock = element.Boolean("cl");
-            if (cooldownMatchesActionLock && cooldownFrames is not null)
+            var category = element.Enum<ActionTimingCategory>("c");
+            var usesMovementCooldown = element.Boolean("mc");
+            if (usesMovementCooldown && cooldownFrames is not null)
             {
-                throw new ContentFormatException("A timing's cooldown is either a number of frames (\"cd\") or as long as its action lock (\"cl\"), not both.");
+                throw new ContentFormatException("A timing either has a cooldown in frames (\"cd\") or uses its user's movement cooldown (\"mc\"), not both.");
+            }
+
+            if (usesMovementCooldown && category != ActionTimingCategory.FreeCast)
+            {
+                throw new ContentFormatException("Only a FreeCast timing can use its user's movement cooldown (\"mc\"): the others already wait for the step under way.");
             }
 
             return new ActionTiming(
-                element.Enum<ActionTimingCategory>("c"),
+                category,
                 ContentNumbers.UInt16(element.OptionalInteger("lf"), "lf"),
                 cooldownFrames,
-                element.Boolean("rl"),
-                cooldownMatchesActionLock);
+                element.Boolean("cw"),
+                usesMovementCooldown);
         }
     }
 

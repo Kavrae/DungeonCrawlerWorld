@@ -94,6 +94,7 @@ public sealed class ActionsWindowTests
             itemCatalog,
             new SimulationClock(),
             TestActionStateViews.EntityActions(componentManager, actionCatalog),
+            TestActionStateViews.TargetResolution(componentManager, world, world.EntityKeys),
             new EventBus());
         var actionTargeting = new ActionTargetingController(
             world, mapViewState, ThreeQuarterTestView.CameraOver(new MapViewQuery(world, componentManager, new Game.Terrain.TerrainRegistry(), creatures: new BlueprintRegistry(), new SimulationClock(), Game.Modules.Sight.SeesEverything.Instance)), ui.Layers, itemCatalog,

@@ -15,6 +15,8 @@ using Game.Modules.Actions.Activators;
 using Game.Modules.Actions.Components;
 using Game.Modules.BodyPartEffects.Components;
 using Game.Modules.Core.Components;
+using Game.Modules.Movement;
+using Game.Modules.Movement.Components;
 using Game.Modules.Inventory;
 using Game.Modules.Mana.Components;
 using Game.Tags;
@@ -164,16 +166,36 @@ public sealed class ActivationQueriesTests
         var cooldownOnly = Components();
         var cooldownOnlyActions = TestActionStateViews.EntityActions(cooldownOnly, actionCatalog);
         cooldownOnlyActions.SetCooldown(EntityId, SpellId, 30, Now);
-        Assert.AreEqual(30, ActivationQueries.FramesUntilReady(EntityId, action, cooldownOnlyActions, cooldownOnly.GetPackedPool<ActionLockComponent>(), Now));
+        Assert.AreEqual(30, ActivationQueries.FramesUntilReady(EntityId, action, cooldownOnlyActions, cooldownOnly.GetPackedPool<ActionLockComponent>(), cooldownOnly.GetPackedPool<MovementComponent>(), Now));
 
         var lockOnly = Components(lockedUntilFrame: (uint)Now + 12);
         var lockOnlyActions = TestActionStateViews.EntityActions(lockOnly, actionCatalog);
-        Assert.AreEqual(12, ActivationQueries.FramesUntilReady(EntityId, action, lockOnlyActions, lockOnly.GetPackedPool<ActionLockComponent>(), Now));
+        Assert.AreEqual(12, ActivationQueries.FramesUntilReady(EntityId, action, lockOnlyActions, lockOnly.GetPackedPool<ActionLockComponent>(), lockOnly.GetPackedPool<MovementComponent>(), Now));
 
         var both = Components(lockedUntilFrame: (uint)Now + 50);
         var bothActions = TestActionStateViews.EntityActions(both, actionCatalog);
         bothActions.SetCooldown(EntityId, SpellId, 30, Now);
-        Assert.AreEqual(50, ActivationQueries.FramesUntilReady(EntityId, action, bothActions, both.GetPackedPool<ActionLockComponent>(), Now));
+        Assert.AreEqual(50, ActivationQueries.FramesUntilReady(EntityId, action, bothActions, both.GetPackedPool<ActionLockComponent>(), both.GetPackedPool<MovementComponent>(), Now));
+    }
+
+    [TestMethod]
+    public void FramesUntilReady_WaitsForAStep_UnlessFreeCast_AndADodgeWaitsOnlyForAnother()
+    {
+        var components = Components();
+        var movements = components.GetPackedPool<MovementComponent>();
+        movements.Add(EntityId, new MovementComponent(null, null));
+        int Wait(ActionTiming timing) => ActivationQueries.FramesUntilReady(EntityId, timing, cooldownFramesRemaining: 0, components.GetPackedPool<ActionLockComponent>(), movements, Now);
+        var dodge = new ActionTiming(ActionTimingCategory.FreeCast, UsesMovementCooldown: true);
+
+        MovementCooldown.StartStep(movements, EntityId, Now, stepFrames: 30);
+        Assert.AreEqual(30, Wait(new ActionTiming(ActionTimingCategory.Immediate)));
+        Assert.AreEqual(30, Wait(new ActionTiming(ActionTimingCategory.Delayed)));
+        Assert.AreEqual(0, Wait(new ActionTiming(ActionTimingCategory.FreeCast)));
+        Assert.AreEqual(0, Wait(dodge));
+
+        MovementCooldown.AddDodge(movements, EntityId, Now, stepFrames: 30);
+        Assert.AreEqual(60, Wait(dodge));
+        Assert.AreEqual(0, Wait(new ActionTiming(ActionTimingCategory.FreeCast)));
     }
 
     [TestMethod]
@@ -185,10 +207,10 @@ public sealed class ActivationQueriesTests
         var componentManager = Components(lockedUntilFrame: (uint)Now + 50);
         var actions = TestActionStateViews.EntityActions(componentManager, actionCatalog);
 
-        Assert.AreEqual(0, ActivationQueries.FramesUntilReady(EntityId, action, actions, componentManager.GetPackedPool<ActionLockComponent>(), Now));
+        Assert.AreEqual(0, ActivationQueries.FramesUntilReady(EntityId, action, actions, componentManager.GetPackedPool<ActionLockComponent>(), componentManager.GetPackedPool<MovementComponent>(), Now));
 
         actions.SetCooldown(EntityId, FreeCastId, 5, Now);
-        Assert.AreEqual(5, ActivationQueries.FramesUntilReady(EntityId, action, actions, componentManager.GetPackedPool<ActionLockComponent>(), Now));
+        Assert.AreEqual(5, ActivationQueries.FramesUntilReady(EntityId, action, actions, componentManager.GetPackedPool<ActionLockComponent>(), componentManager.GetPackedPool<MovementComponent>(), Now));
     }
 
     [TestMethod]

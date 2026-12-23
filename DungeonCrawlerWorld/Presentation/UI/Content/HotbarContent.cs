@@ -936,8 +936,13 @@ public sealed class HotbarContent(
     /// </remarks>
     private float ComputeItemFillPercentage(int playerEntityId, ItemDefinition item, in InventoryItemStackComponent stack)
     {
+        if (item.Activator is { Timing.UsesMovementCooldown: true })
+        {
+            return actionStateView.DodgeCooldownFraction(playerEntityId, simulationClock.CurrentFrame);
+        }
+
         var cooldownFramesRemaining = stack.CooldownFramesRemaining(simulationClock.CurrentFrame);
-        if (cooldownFramesRemaining > 0 && item.Activator is { } activator && actionStateView.CooldownFramesFor(playerEntityId, activator.Timing) is { } cooldownFrames && cooldownFrames > 0)
+        if (cooldownFramesRemaining > 0 && item.Activator?.Timing.CooldownFrames is { } cooldownFrames && cooldownFrames > 0)
         {
             return System.Math.Min(1f, (float)cooldownFramesRemaining / cooldownFrames);
         }

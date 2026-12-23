@@ -2,6 +2,7 @@ using Engine.Decisions;
 using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Systems;
+using Game.Modules.Actions.Components;
 using Game.Modules.Core.Components;
 using Game.Modules.Death.Components;
 using Game.Modules.Movement.Components;
@@ -26,10 +27,19 @@ public enum NpcDecisionGateKind : byte
     /// <summary>It chose to idle, until UntilFrame.</summary>
     Idling,
 
-    /// <summary>Its action lock holds it, until UntilFrame.</summary>
+    /// <summary>Its action lock keeps it from starting anything, until UntilFrame, and it has no commitment to carry on with.</summary>
     Locked,
 
-    /// <summary>It is still taking a step.</summary>
+    /// <summary>Its action lock keeps it from starting anything new, until UntilFrame, but it carries on with its commitment (a creature that drank while fleeing).</summary>
+    LockedButCommitted,
+
+    /// <summary>It is held in place (Paralysis), until UntilFrame.</summary>
+    HeldInPlace,
+
+    /// <summary>It is winding up, until UntilFrame.</summary>
+    WindingUp,
+
+    /// <summary>It is still taking a step, until UntilFrame; 0 when the step it chose hasn't started.</summary>
     Stepping,
 }
 
@@ -47,6 +57,7 @@ public sealed class NpcDecisionView(ComponentManager componentManager, NpcDecisi
     private readonly PackedComponentPool<BehaviorCommitment> _commitments = componentManager.GetPackedPool<BehaviorCommitment>();
     private readonly PackedComponentPool<DeadComponent> _dead = componentManager.GetPackedPool<DeadComponent>();
     private readonly PackedComponentPool<ActionLockComponent> _actionLocks = componentManager.GetPackedPool<ActionLockComponent>();
+    private readonly PackedComponentPool<PendingWindupComponent> _windups = componentManager.GetPackedPool<PendingWindupComponent>();
     private readonly PackedComponentPool<MovementComponent> _movements = componentManager.GetPackedPool<MovementComponent>();
     private readonly DirectComponentPool<TransformComponent> _transforms = componentManager.GetDirectPool<TransformComponent>();
     private readonly DirectComponentPool<SpawnRecordComponent> _spawnRecords = componentManager.GetDirectPool<SpawnRecordComponent>();
@@ -84,15 +95,36 @@ public sealed class NpcDecisionView(ComponentManager componentManager, NpcDecisi
             return new NpcDecisionGate(NpcDecisionGateKind.Idling, decision.WaitUntilFrame);
         }
 
-        if (_actionLocks.TryGetReadonly(entityId, out var actionLock) && !FrameDeadline.IsReached(actionLock.UnlockedAtFrame, now))
+        if (ActionLockGate.IsHeldInPlace(_actionLocks, entityId, now))
         {
-            return new NpcDecisionGate(NpcDecisionGateKind.Locked, actionLock.UnlockedAtFrame);
+            return new NpcDecisionGate(NpcDecisionGateKind.HeldInPlace, _actionLocks.GetReadonly(entityId).HeldInPlaceUntilFrame);
         }
 
-        return _movements.TryGetReadonly(entityId, out var movement) && movement.NextMapPosition is { } step &&
-               _transforms.TryGetReadonly(entityId, out var transform) && step != transform.Position
-            ? new NpcDecisionGate(NpcDecisionGateKind.Stepping, 0)
-            : new NpcDecisionGate(NpcDecisionGateKind.Free, 0);
+        if (_windups.TryGetReadonly(entityId, out var windup) && !FrameDeadline.IsReached(windup.ReadyAtFrame, now))
+        {
+            return new NpcDecisionGate(NpcDecisionGateKind.WindingUp, windup.ReadyAtFrame);
+        }
+
+        if (_movements.TryGetReadonly(entityId, out var movement))
+        {
+            if (!FrameDeadline.IsReached(movement.CooldownEndsAtFrame, now))
+            {
+                return new NpcDecisionGate(NpcDecisionGateKind.Stepping, movement.CooldownEndsAtFrame);
+            }
+
+            if (movement.NextMapPosition is { } step && _transforms.TryGetReadonly(entityId, out var transform) && step != transform.Position)
+            {
+                return new NpcDecisionGate(NpcDecisionGateKind.Stepping, 0);
+            }
+        }
+
+        if (ActionLockGate.IsBlocked(_actionLocks, entityId, now))
+        {
+            var unlockedAtFrame = _actionLocks.TryGetReadonly(entityId, out var actionLock) ? actionLock.UnlockedAtFrame : 0;
+            return new NpcDecisionGate(TryGetCommitment(entityId, out _, out _) ? NpcDecisionGateKind.LockedButCommitted : NpcDecisionGateKind.Locked, unlockedAtFrame);
+        }
+
+        return new NpcDecisionGate(NpcDecisionGateKind.Free, 0);
     }
 
     /// <summary>entityId's live commitment, when it has one.</summary>

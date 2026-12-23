@@ -50,7 +50,6 @@ public sealed class ScrollSpellTests
         Assert.AreEqual(heal.Activator.Targeting, activator.Targeting);
         Assert.AreEqual(heal.Activator.Timing.Category, activator.Timing.Category);
         Assert.IsNull(activator.Timing.CooldownFrames);
-        Assert.IsFalse(activator.Timing.CooldownMatchesActionLock);
         Assert.IsNotEmpty(heal.ActivationEffects, "Precondition: Heal costs mana.");
         Assert.IsEmpty(scroll.ActivationEffects);
         Assert.IsTrue(scroll.Tags.HasExact(GameTags.Spell));

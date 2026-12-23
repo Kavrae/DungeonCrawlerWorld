@@ -90,6 +90,7 @@ public sealed class ActionTargetingControllerDodgeTests
             itemCatalog,
             clock,
             TestActionStateViews.EntityActions(componentManager, actionCatalog),
+            TestActionStateViews.TargetResolution(componentManager, world, world.EntityKeys),
             eventBus);
         var actionTargeting = new ActionTargetingController(
             world,

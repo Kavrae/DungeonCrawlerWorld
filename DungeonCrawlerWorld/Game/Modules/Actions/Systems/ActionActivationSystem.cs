@@ -6,6 +6,7 @@ using Game.Modules.Actions.Components;
 using Game.Modules.BodyPartEffects.Components;
 using Game.Modules.Core.Components;
 using Game.Modules.Death.Components;
+using Game.Modules.Movement.Components;
 using Game.Modules.ProcessingTier;
 using Game.World;
 
@@ -36,6 +37,7 @@ public sealed class ActionActivationSystem : ISystem
     public ActionActivationSystem(
         PackedComponentPool<PendingActionActivationComponent> pendingActivations,
         PackedComponentPool<ActionLockComponent> actionLocks,
+        PackedComponentPool<MovementComponent> movements,
         EntityActions actions,
         PackedComponentPool<PendingWindupComponent> pendingWindups,
         EffectServices effectServices,
@@ -57,7 +59,7 @@ public sealed class ActionActivationSystem : ISystem
         _targetResolution = targetResolution;
 
         _stripeSet = EntityStripeSet.CreateAndWire(StripeCount, pendingActivations);
-        _activations = new Activations(actionLocks, pendingWindups, meleeDisabled, effectServices);
+        _activations = new Activations(actionLocks, movements, pendingWindups, meleeDisabled, effectServices);
     }
 
     /// <summary>Activates the pending actions for the entities in the specified entity stripe.</summary>
@@ -131,7 +133,7 @@ public sealed class ActionActivationSystem : ISystem
 
         public void StartCooldown(long now)
         {
-            if (action.Activator.Timing.ResolveCooldownFrames(system._effectServices.AbilityScores, system._effectServices.StatModifiers, entityId) is { } cooldownFrames)
+            if (action.Activator.Timing.CooldownFrames is { } cooldownFrames)
             {
                 system._actions.SetCooldown(entityId, action.Id, cooldownFrames, now);
             }

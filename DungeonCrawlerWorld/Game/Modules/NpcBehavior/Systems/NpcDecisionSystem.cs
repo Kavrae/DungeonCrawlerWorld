@@ -10,9 +10,13 @@ namespace Game.Modules.NpcBehavior.Systems;
 /// <summary>Decides what every NPC does: each entity holding an NpcDecisionComponent, when it is free to, through the dual-utility arbiter over its behavior set.</summary>
 /// <remarks>
 /// Gates first, cheapest first, before the arbiter is ever asked: the player (never decided for, whatever its race),
-/// dead, idling (NpcDecisionComponent.WaitUntilFrame), action-locked, or still mid-step. Every act locks the entity again
-/// -- an attack for its action's lock, a step for the movement lock, an idle for its wait -- so a free NPC decides about
-/// once per act, not on every visit.
+/// dead, idling (NpcDecisionComponent.WaitUntilFrame), held in place, still mid-step or winding up, or action-locked.
+/// Every act makes the entity wait again -- an attack for its action's lock, a step for its movement cooldown, an idle
+/// for its wait -- so a free NPC decides about once per act, not on every visit, and nothing it uses starts mid-step.
+///
+/// The action lock doesn't stop a creature moving, but one that is only locked starts nothing new: it is asked only
+/// whether it carries on with its commitment (BehaviorArbiter.Continue). So a creature that drinks while it flees keeps
+/// running, and one that has just attacked stands its ground.
 ///
 /// Each bucket is two passes: every due entity chooses (BehaviorArbiter.Choose, which writes nothing), then each choice
 /// acts, in entity order. So no creature's choice depends on another's act, and running the first pass on workers later
@@ -84,24 +88,32 @@ public sealed class NpcDecisionSystem : ITieredSystem
 
         var decision = services.Decisions.GetReadonly(entityId);
         if (!FrameDeadline.IsReached(decision.WaitUntilFrame, now) ||
-            ActionLockGate.IsBlocked(services.ActionLocks, entityId, now) ||
+            ActionLockGate.IsHeldInPlace(services.ActionLocks, entityId, now) ||
             !services.Transforms.TryGetReadonly(entityId, out var transform))
         {
             return false;
         }
 
         var canMove = services.Movements.TryGetReadonly(entityId, out var movement);
-        if (canMove && movement.NextMapPosition is { } step && step != transform.Position)
+        if (canMove &&
+            (!FrameDeadline.IsReached(movement.CooldownEndsAtFrame, now) ||
+             (movement.NextMapPosition is { } step && step != transform.Position)))
         {
             return false;
         }
 
         var set = _state.Sets.Get(decision.BehaviorSetId);
         var commitment = CommitmentOf(set, entityId);
+        var isLocked = ActionLockGate.IsBlocked(services.ActionLocks, entityId, now);
+        if (isLocked && !commitment.IsLiveAt(now))
+        {
+            return false;
+        }
+
         var trace = entityId == _state.InspectedEntityId ? _state.InspectedTrace : null;
         var seed = NpcDecisionContext.SeedFor(services, entityId, now);
         var context = new NpcDecisionContext(services, entityId, now, in transform, canMove, seed, isActing: false);
-        var choice = _arbiter.Choose(ref context, set, commitment, trace);
+        var choice = isLocked ? _arbiter.Continue(ref context, set, commitment, trace) : _arbiter.Choose(ref context, set, commitment, trace);
         _state.Decisions++;
         if (trace is not null)
         {

@@ -1,4 +1,6 @@
 using Engine.Math;
+using Game.Modules.Movement;
+using Game.Modules.Movement.Components;
 using Microsoft.Xna.Framework;
 using Presentation.MapRendering;
 using Tests.Fixtures;
@@ -16,6 +18,7 @@ public sealed class WalkGroundMarksTests
     {
         var harness = TestMapWindows.Create(40, 40, 3, new Vector3Int(10, 10, Ground));
 
+        StartStepUnderWay(harness);
         Assert.IsTrue(harness.PlayerMovement.WalkTo(new Vector3Int(14, 10, Ground)));
         var marks = Collect(harness);
 
@@ -59,6 +62,7 @@ public sealed class WalkGroundMarksTests
     {
         var harness = TestMapWindows.Create(40, 40, 3, new Vector3Int(10, 10, Ground), sight: new TestMapSight([TestMapWindows.PlayerEntityId], static tile => tile.X <= 12));
 
+        StartStepUnderWay(harness);
         Assert.IsTrue(harness.PlayerMovement.WalkTo(new Vector3Int(16, 10, Ground)));
         var marks = Collect(harness);
 
@@ -88,6 +92,10 @@ public sealed class WalkGroundMarksTests
         harness.MapViewState.CurrentMapLayer = Ground + 1;
         Assert.IsEmpty(Collect(harness), "Nothing is drawn on a layer the walk isn't on.");
     }
+
+    /// <summary>Holds the walk's first step back, so all of it is still ahead.</summary>
+    private static void StartStepUnderWay(TestMapWindows.MapWindowHarness harness) =>
+        MovementCooldown.StartStep(harness.ComponentManager.GetPackedPool<MovementComponent>(), TestMapWindows.PlayerEntityId, now: 0, stepFrames: 30);
 
     private static List<MapGroundMark> Collect(TestMapWindows.MapWindowHarness harness)
     {

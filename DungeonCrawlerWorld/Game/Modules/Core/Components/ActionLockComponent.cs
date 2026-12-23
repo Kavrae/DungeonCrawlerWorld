@@ -2,7 +2,7 @@ using Engine.ECS.Properties;
 
 namespace Game.Modules.Core.Components;
 
-/// <summary>Action-prevention lock shared across all immediate and delayed actions, plus movement.</summary>
+/// <summary>Action-prevention lock shared across all immediate and delayed actions and items. Movement has a cooldown of its own (MovementCooldown); only the hold in place stops a step.</summary>
 /// <remarks>
 /// A deadline, not a countdown: nothing ticks this down -- readers compare UnlockedAtFrame against
 /// the current simulation frame through ActionLockGate, so an entity costs nothing at all while

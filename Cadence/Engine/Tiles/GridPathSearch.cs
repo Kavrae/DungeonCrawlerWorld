@@ -39,7 +39,7 @@ public readonly record struct GridPathResult(GridPathOutcome Outcome, Vector3Int
 /// </remarks>
 public sealed class GridPathSearch(int nodeBudget)
 {
-    /// <summary>A diagonal step's length: √2, as long as the action lock a diagonal step takes (MovementSystem).</summary>
+    /// <summary>A diagonal step's length: √2, the ground it covers against a straight one.</summary>
     public const float DiagonalStepLength = 1.41421356f;
 
     /// <summary>How near two costs from the start are to count as equal: a path of the same steps in another order sums them in another order.</summary>

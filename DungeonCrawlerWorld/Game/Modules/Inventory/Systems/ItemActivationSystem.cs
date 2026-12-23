@@ -17,6 +17,7 @@ using Game.Modules.Death.Components;
 using Game.Modules.Health;
 using Game.Modules.Health.Components;
 using Game.Modules.Inventory.Components;
+using Game.Modules.Movement.Components;
 using Game.Modules.ProcessingTier;
 using Game.World;
 
@@ -33,7 +34,7 @@ namespace Game.Modules.Inventory.Systems;
 /// <para>
 /// Each request runs through Activations, the sequence an action's use runs through too (cooldown, blocker, lock, then
 /// the timing step), and ItemUse is the item's side of it. An item honours its activator's whole ActionTiming, as an
-/// action does: Immediate, Delayed or FreeCast, its lock, its cooldown and ReleasesActionLock. What a kind spends
+/// action does: Immediate, Delayed or FreeCast, its timers, its cooldown and CancelsWindup. What a kind spends
 /// (TrySpend): a potion, scroll or consumable uses up one unit (InventoryActions.RemoveOneUnit); a wand one charge
 /// (PeelWandCharge), the peeled unit landing in a stack of its own, so the pressed slot is repointed to it
 /// (ItemHotkeyBindingActions.RepointAfterUnitMoved). A Delayed use spends when its windup starts and lands what it
@@ -96,6 +97,7 @@ public sealed class ItemActivationSystem : ISystem, IItemWindupResolver
     public ItemActivationSystem(
         PackedComponentPool<PendingItemActivationComponent> pendingActivations,
         PackedComponentPool<ActionLockComponent> actionLocks,
+        PackedComponentPool<MovementComponent> movements,
         PackedComponentPool<PotionCooldownComponent> potionCooldowns,
         EffectServices effectServices,
         ItemCatalog itemCatalog,
@@ -128,7 +130,7 @@ public sealed class ItemActivationSystem : ISystem, IItemWindupResolver
         _targetResolution = targetResolution;
 
         _stripeSet = EntityStripeSet.CreateAndWire(StripeCount, pendingActivations);
-        _activations = new Activations(actionLocks, pendingWindups, meleeDisabled, effectServices);
+        _activations = new Activations(actionLocks, movements, pendingWindups, meleeDisabled, effectServices);
     }
 
     public void Update(EngineTime time, byte stripeIndex)
@@ -296,7 +298,7 @@ public sealed class ItemActivationSystem : ISystem, IItemWindupResolver
 
         public void StartCooldown(long now)
         {
-            if (_unitStackInstanceId != 0 && activator.Timing.ResolveCooldownFrames(system._effectServices.AbilityScores, system._effectServices.StatModifiers, entityId) is { } cooldownFrames)
+            if (_unitStackInstanceId != 0 && activator.Timing.CooldownFrames is { } cooldownFrames)
             {
                 _unitStackInstanceId = system.StartUnitCooldown(entityId, _unitStackInstanceId, cooldownFrames, now);
             }

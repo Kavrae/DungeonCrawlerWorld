@@ -195,7 +195,7 @@ internal static class TestSystems
         ProcessingTierQuery? processingTiers = null,
         BlueprintRegistry? creatures = null,
         FloatingTextFeed? floatingTextFeed = null) =>
-        WithServices(TestActionEffects.Services(componentManager, entityKeys, eventBus, mathUtility, health, playerQuery, statusEffectAppliers, statModifiers, deadEntities, abilityScores, mana, hotkeyExpansionUnlocks, auraSources, auras, bodyParts, creatures, floatingTextFeed), services => new ActionActivationSystem(pendingActivations, actionLocks, actions, pendingWindups,
+        WithServices(TestActionEffects.Services(componentManager, entityKeys, eventBus, mathUtility, health, playerQuery, statusEffectAppliers, statModifiers, deadEntities, abilityScores, mana, hotkeyExpansionUnlocks, auraSources, auras, bodyParts, creatures, floatingTextFeed), services => new ActionActivationSystem(pendingActivations, actionLocks, MovementsOf(services), actions, pendingWindups,
             services,
             mapQuery,
             meleeDisabled ?? EmptyPools.Packed<MeleeDisabledComponent>(),
@@ -265,7 +265,7 @@ internal static class TestSystems
         BlueprintRegistry? creatures = null,
         ProcessingTierQuery? processingTiers = null,
         FloatingTextFeed? floatingTextFeed = null) =>
-        WithServices(TestActionEffects.Services(componentManager, entityKeys, eventBus, mathUtility, health, playerQuery, statusEffectAppliers, statModifiers, deadEntities, abilityScores, mana, hotkeyExpansionUnlocks, auraSources, auras, bodyParts, creatures, floatingTextFeed, actions: actionCatalog), services => new ItemActivationSystem(pendingActivations, actionLocks, potionCooldowns,
+        WithServices(TestActionEffects.Services(componentManager, entityKeys, eventBus, mathUtility, health, playerQuery, statusEffectAppliers, statModifiers, deadEntities, abilityScores, mana, hotkeyExpansionUnlocks, auraSources, auras, bodyParts, creatures, floatingTextFeed, actions: actionCatalog), services => new ItemActivationSystem(pendingActivations, actionLocks, MovementsOf(services), potionCooldowns,
             services,
             itemCatalog, actionCatalog, mapQuery,
             meleeDisabled ?? EmptyPools.Packed<MeleeDisabledComponent>(),
@@ -277,6 +277,9 @@ internal static class TestSystems
             new ToggleItemGroundPlacement()));
 
     private static TSystem WithServices<TSystem>(EffectServices services, Func<EffectServices, TSystem> build) => build(services);
+
+    private static PackedComponentPool<Game.Modules.Movement.Components.MovementComponent> MovementsOf(EffectServices services) =>
+        services.ComponentManager.IsRegistered<Game.Modules.Movement.Components.MovementComponent>() ? services.ComponentManager.GetPackedPool<Game.Modules.Movement.Components.MovementComponent>() : EmptyPools.Packed<Game.Modules.Movement.Components.MovementComponent>();
 
     /// <summary>Toggles over the services' own component manager, for a system a test builds without the modules.</summary>
     private static Toggles TogglesOver(EffectServices services) => new(services.ComponentManager.GetMultiPool<ActiveToggleComponent>(), services);

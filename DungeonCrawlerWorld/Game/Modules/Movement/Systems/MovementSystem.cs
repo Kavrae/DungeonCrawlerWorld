@@ -21,15 +21,12 @@ namespace Game.Modules.Movement.Systems;
 /// 
 /// Movement is divided into two phases : determining the next map tile and executing that movement.
 /// 
-/// Player movement is queued externally (Presentation input) while NPC wandering is decided upstream by NpcDecisionSystem, which runs before this system each frame. This system only handles the actual movement and action lock timing.
+/// Player movement is queued externally (Presentation input) while NPC wandering is decided upstream by NpcDecisionSystem, which runs before this system each frame. This system only handles the actual movement and starts its cooldown (MovementCooldown).
 /// </remarks>
 /// <cleanupVersion>1</cleanupVersion>
 public sealed class MovementSystem : ITieredSystem
 {
     private const byte StripeCountValue = 15;
-
-    /// <summary>√2 -- a diagonal step covers that much more distance than a cardinal one, so it sets the shared ActionLock for proportionally longer.</summary>
-    private const float DiagonalActionLockMultiplier = 1.41421356f;
 
     public byte StripeCount => StripeCountValue;
 
@@ -81,7 +78,7 @@ public sealed class MovementSystem : ITieredSystem
 
     /// <summary>Attempts to execute the movement if a destination is set and nothing is gating the entity</summary>
     /// <remarks>
-    /// All movement is gated by the ActionLock, a deadline this system compares against the current frame and never advances.
+    /// All movement is gated by the movement cooldown, a deadline this system compares against the current frame, and by being held in place -- never by the action lock.
     /// 
     /// Entities that are currently off the map cannot move and must instead be placed on the map by another system or event.
     /// </remarks>
@@ -98,7 +95,7 @@ public sealed class MovementSystem : ITieredSystem
         var playerEntityId = _playerQuery.PlayerEntityId;
         if (_movementComponents.Has(playerEntityId))
         {
-            UpdateEntity(playerEntityId, time.FrameCount);
+            UpdateEntity(playerEntityId, time.FrameCount, framesPerVisit: 1);
         }
     }
 
@@ -109,7 +106,7 @@ public sealed class MovementSystem : ITieredSystem
         {
             if (entityId != playerEntityId)
             {
-                UpdateEntity(entityId, time.FrameCount);
+                UpdateEntity(entityId, time.FrameCount, framesPerVisit);
             }
         }
     }
@@ -119,10 +116,10 @@ public sealed class MovementSystem : ITieredSystem
     /// An entity with no step costs one lookup. A step that can never be taken -- the entity is dead,
     /// movement-disabled or off the map, has already arrived, or the step is not to an adjacent tile on
     /// its own layer -- is cleared, so whatever decides the next one is never left waiting on it.
-    /// The shared lock (ActionLockComponent.UnlockedAtFrame) is a deadline compared against now; a step waiting on
-    /// it is kept.
+    /// A step waiting for the movement cooldown, or for a hold in place to end, is kept. A dodge's own step is
+    /// already paid for and waits for no cooldown.
     /// </remarks>
-    private void UpdateEntity(int entityId, long now)
+    private void UpdateEntity(int entityId, long now, ushort framesPerVisit)
     {
         ref readonly var movementComponent = ref _movementComponents.GetReadonly(entityId);
         if (movementComponent.NextMapPosition is not { } nextPosition)
@@ -139,12 +136,14 @@ public sealed class MovementSystem : ITieredSystem
             return;
         }
 
-        if (ActionLockGate.IsBlocked(_actionLocks, entityId, now))
+        var isPaid = movementComponent.IsNextStepPaid;
+        if (ActionLockGate.IsHeldInPlace(_actionLocks, entityId, now) ||
+            (!isPaid && MovementCooldown.HoldsStep(in movementComponent, now)))
         {
             return;
         }
 
-        TryMoveToNextMapPosition(entityId, nextPosition, transformComponent, now);
+        TryMoveToNextMapPosition(entityId, nextPosition, transformComponent, isPaid, now, framesPerVisit);
     }
 
     private void ClearStep(int entityId) =>
@@ -154,8 +153,10 @@ public sealed class MovementSystem : ITieredSystem
     /// <param name="entityId">The ID of the entity.</param>
     /// <param name="newPosition">The tile to step to.</param>
     /// <param name="transformComponent">The transform component of the entity.</param>
-    /// <param name="now">The current simulation frame -- a completed move locks the entity until a deadline measured from it.</param>
-    private void TryMoveToNextMapPosition(int entityId, Vector3Int newPosition, TransformComponent transformComponent, long now)
+    /// <param name="isPaid">Whether a dodge has already paid for a straight step.</param>
+    /// <param name="now">The current simulation frame -- a completed move's cooldown is measured from it.</param>
+    /// <param name="framesPerVisit">How often the entity is visited. Its cooldown is rounded up to a whole number of visits, so it ends on the frame the next step can be taken and the step is drawn at the speed it really has.</param>
+    private void TryMoveToNextMapPosition(int entityId, Vector3Int newPosition, TransformComponent transformComponent, bool isPaid, long now, ushort framesPerVisit)
     {
         var oldPosition = transformComponent.Position;
         var isBlocking = _mapQuery.IsBlocking(entityId);
@@ -178,12 +179,16 @@ public sealed class MovementSystem : ITieredSystem
             movedTransform.Value.Position = newPosition;
         }
 
-        var standardLockFrames = StandardActionLockFrames.ResolveMovementForEntity(_abilityScores, _statModifiers, entityId);
-        var lockFrames = isDiagonal
-            ? (ushort)MathF.Round(standardLockFrames * DiagonalActionLockMultiplier)
-            : standardLockFrames;
-
-        ActionLockGate.Lock(_actionLocks, entityId, now, lockFrames);
+        var stepFrames = MovementCooldown.ResolveStepFrames(_abilityScores, _statModifiers, entityId, isDiagonal);
+        if (!isPaid)
+        {
+            var visits = (stepFrames + framesPerVisit - 1) / framesPerVisit;
+            MovementCooldown.StartStep(_movementComponents, entityId, now, MathUtility.ClampUShort(visits * framesPerVisit, 1, ushort.MaxValue));
+        }
+        else if (isDiagonal)
+        {
+            MovementCooldown.AddDiagonalExtra(_movementComponents, entityId, now, stepFrames - MovementCooldown.ResolveStepFrames(_abilityScores, _statModifiers, entityId));
+        }
 
         var entityMovedEvent = new EntityMovedEvent(entityId, oldPosition, newPosition, transformComponent.Size);
         _entityMoveSync.SyncMove(entityMovedEvent, isBlocking);

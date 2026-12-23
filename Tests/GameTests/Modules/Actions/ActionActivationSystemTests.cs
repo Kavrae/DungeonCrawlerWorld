@@ -18,6 +18,8 @@ using Game.Modules.Core.Components;
 using Game.Modules.Death.Components;
 using Game.Modules.Health.Components;
 using Game.Modules.Mana.Components;
+using Game.Modules.Movement;
+using Game.Modules.Movement.Components;
 using Game.Modules.Paralysis;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatModifiers.Components;
@@ -41,9 +43,9 @@ public sealed class ActionActivationSystemTests
     private static readonly Guid FreeCastWithManaCostActionId = new("77777777-7777-7777-7777-777777777777");
     private static readonly Guid ImmediateWithActivationEffectsActionId = new("2b9d4e61-7c3a-4f58-9e12-6a8f0c5d3b47");
     private static readonly Guid DelayedWithActivationEffectsActionId = new("8e1c5a93-4d27-4b6f-a0e8-3f9b7d2c6a15");
-    private static readonly Guid FreeCastReleasingLockActionId = new("88888888-8888-8888-8888-888888888888");
+    private static readonly Guid FreeCastCancellingWindupActionId = new("88888888-8888-8888-8888-888888888888");
     private static readonly Guid ImmediateStandardLockActionId = new("5f2a7c19-3e84-4d06-b1c9-8d4e6a20f7b3");
-    private static readonly Guid FreeCastLockLengthCooldownActionId = new("c3d81f4a-62b7-4e09-9a5d-17e4b8f2c360");
+    private static readonly Guid DodgeTimedActionId = new("c3d81f4a-62b7-4e09-9a5d-17e4b8f2c360");
     private static readonly Vector3Int TargetTile = new(5, 5, 0);
 
     private sealed class FakeMapQuery : IMapQuery
@@ -110,11 +112,11 @@ public sealed class ActionActivationSystemTests
             ImmediateStandardLockActionId, "Test Immediate Attack With The Caster's Lock", null, "#", default, [], damageEffects,
             new SpellActivator(targeting, new ActionTiming(ActionTimingCategory.Immediate))));
         actionCatalog.Register(new ActionDefinition(
-            FreeCastReleasingLockActionId, "Test Lock-Releasing FreeCast", null, "#", default, [], [Effect.None],
-            new SpellActivator(targeting, new ActionTiming(ActionTimingCategory.FreeCast, CooldownFrames: 40, ReleasesActionLock: true))));
+            FreeCastCancellingWindupActionId, "Test Windup-Cancelling FreeCast", null, "#", default, [], [Effect.None],
+            new SpellActivator(targeting, new ActionTiming(ActionTimingCategory.FreeCast, CooldownFrames: 40, CancelsWindup: true))));
         actionCatalog.Register(new ActionDefinition(
-            FreeCastLockLengthCooldownActionId, "Test FreeCast Cooling For Its Lock", null, "#", default, [], [Effect.None],
-            new SpellActivator(targeting, new ActionTiming(ActionTimingCategory.FreeCast, CooldownMatchesActionLock: true))));
+            DodgeTimedActionId, "Test Dodge-Timed FreeCast", null, "#", default, [], [Effect.None],
+            new SpellActivator(targeting, new ActionTiming(ActionTimingCategory.FreeCast, CancelsWindup: true, UsesMovementCooldown: true))));
 
         actionCatalog.Register(new ActionDefinition(
             ImmediateWithActivationEffectsActionId, "Test Immediate Attack Draining Its User", null, "#", default, [], damageEffects,
@@ -230,32 +232,68 @@ public sealed class ActionActivationSystemTests
     }
 
     [TestMethod]
-    public void FreeCast_CooldownMatchingTheActionLock_LastsTheCastersStandardLock()
+    [DataRow(false, 15u, DisplayName = "At rest")]
+    [DataRow(true, 35u, DisplayName = "Twenty frames left of a step")]
+    public void ADodge_AddsOneStepToWhatIsLeft_AndLeavesTheActionLockAlone(bool isMidStep, uint expectedEndFrame)
     {
         var (system, componentManager, actionCatalog, _) = Build();
-        GrantAction(componentManager, actionCatalog, CasterEntityId, FreeCastLockLengthCooldownActionId, 0);
+        var movements = componentManager.GetPackedPool<MovementComponent>();
+        movements.Add(CasterEntityId, new MovementComponent(null, null));
+        if (isMidStep)
+        {
+            MovementCooldown.StartStep(movements, CasterEntityId, now: 0, stepFrames: 20);
+        }
+
+        GrantAction(componentManager, actionCatalog, CasterEntityId, DodgeTimedActionId, 0);
         AbilityScoreEffects.Grant(componentManager, CasterEntityId, AbilityScoreType.Dexterity, 300);
-        componentManager.Merge(CasterEntityId, new PendingActionActivationComponent(FreeCastLockLengthCooldownActionId, TestSelections.At(TargetTile)));
+        componentManager.Merge(CasterEntityId, new ActionLockComponent(currentLockTotalFrames: 50, unlockedAtFrame: 50));
+        componentManager.Merge(CasterEntityId, new PendingActionActivationComponent(DodgeTimedActionId, TestSelections.At(TargetTile)));
 
         system.Update(default, 0);
 
-        Assert.AreEqual((ushort)15, CooldownOf(componentManager, actionCatalog, CasterEntityId, FreeCastLockLengthCooldownActionId), "Dexterity 300 is a 15-frame lock.");
+        Assert.AreEqual(expectedEndFrame, movements.GetReadonly(CasterEntityId).CooldownEndsAtFrame, "Dexterity 300 is a 15-frame step.");
+        Assert.AreEqual(MovementCooldownCause.Dodge, movements.GetReadonly(CasterEntityId).CooldownCause);
+        Assert.AreEqual(50u, componentManager.GetPackedPool<ActionLockComponent>().GetReadonly(CasterEntityId).UnlockedAtFrame, "A dodge no longer frees an attack's lock.");
     }
 
     [TestMethod]
-    public void FreeCast_CooldownMatchingTheActionLock_FollowsTheCastersActionLockModifiers()
+    public void ADodge_DuringAWindup_CancelsItAndOwesOnlyItsOwnStep()
     {
         var (system, componentManager, actionCatalog, _) = Build();
-        GrantAction(componentManager, actionCatalog, CasterEntityId, FreeCastLockLengthCooldownActionId, 0);
-        AbilityScoreEffects.Grant(componentManager, CasterEntityId, AbilityScoreType.Dexterity, 300);
-        StatModifierEffects.Apply(componentManager, CasterEntityId, StatModifierTarget.ActionLockFrames, StatModifierOperation.Multiplicative, StatModifierPolarity.Debuff,
-            canModify: false, magnitude: 1f, FrameDeadline.Never, ActionSource.Admin);
-        componentManager.Merge(CasterEntityId, new PendingActionActivationComponent(FreeCastLockLengthCooldownActionId, TestSelections.At(TargetTile)));
+        var movements = componentManager.GetPackedPool<MovementComponent>();
+        movements.Add(CasterEntityId, new MovementComponent(null, null));
+        GrantAction(componentManager, actionCatalog, CasterEntityId, DodgeTimedActionId, 0);
+        componentManager.Merge(CasterEntityId, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
+        Windups.Begin(componentManager.GetPackedPool<ActionLockComponent>(), movements, componentManager.GetPackedPool<PendingWindupComponent>(), CasterEntityId, now: 0, lockFrames: 120,
+            PendingWindupComponent.ForAction(actionCatalog.Get(DelayedActionId), TestSelections.At(TargetTile), readyAtFrame: 0));
+        Assert.AreEqual(120u, movements.GetReadonly(CasterEntityId).CooldownEndsAtFrame, "A windup holds its user still until it resolves.");
+        componentManager.Merge(CasterEntityId, new PendingActionActivationComponent(DodgeTimedActionId, TestSelections.At(TargetTile)));
 
-        system.Update(default, 0);
+        system.Update(new EngineTime(default, default, false, 5), 0);
 
-        Assert.AreEqual((ushort)30, CooldownOf(componentManager, actionCatalog, CasterEntityId, FreeCastLockLengthCooldownActionId), "15 frames doubled by the modifier.");
-        Assert.IsFalse(componentManager.GetPackedPool<ActionLockComponent>().Has(CasterEntityId), "FreeCast still sets no lock of its own.");
+        Assert.IsFalse(componentManager.GetPackedPool<PendingWindupComponent>().Has(CasterEntityId));
+        Assert.IsFalse(ActionLockGate.IsBlocked(componentManager.GetPackedPool<ActionLockComponent>(), CasterEntityId, now: 5));
+        Assert.AreEqual(35u, movements.GetReadonly(CasterEntityId).CooldownEndsAtFrame);
+    }
+
+    [TestMethod]
+    public void Immediate_WaitsForTheStepUnderWay_AndLeavesTheMovementCooldownAlone()
+    {
+        var (system, componentManager, actionCatalog, _) = Build();
+        var movements = componentManager.GetPackedPool<MovementComponent>();
+        movements.Add(CasterEntityId, new MovementComponent(null, null));
+        MovementCooldown.StartStep(movements, CasterEntityId, now: 0, stepFrames: 20);
+        GrantAction(componentManager, actionCatalog, CasterEntityId, ImmediateActionId, 0);
+        componentManager.Merge(CasterEntityId, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
+
+        componentManager.Merge(CasterEntityId, new PendingActionActivationComponent(ImmediateActionId, TestSelections.At(TargetTile)));
+        system.Update(new EngineTime(default, default, false, 19), 0);
+        Assert.IsFalse(ActionLockGate.IsBlocked(componentManager.GetPackedPool<ActionLockComponent>(), CasterEntityId, now: 19), "It waits for the step.");
+
+        componentManager.Merge(CasterEntityId, new PendingActionActivationComponent(ImmediateActionId, TestSelections.At(TargetTile)));
+        system.Update(new EngineTime(default, default, false, 20), 0);
+        Assert.IsTrue(ActionLockGate.IsBlocked(componentManager.GetPackedPool<ActionLockComponent>(), CasterEntityId, now: 20));
+        Assert.AreEqual(20u, movements.GetReadonly(CasterEntityId).CooldownEndsAtFrame);
     }
 
     [TestMethod]
@@ -332,14 +370,14 @@ public sealed class ActionActivationSystemTests
     public void Paralyzed_ALockReleasingFreeCast_Fires_ButLeavesParalysisLockInPlace()
     {
         var (system, componentManager, actionCatalog, _) = Build();
-        GrantAction(componentManager, actionCatalog, CasterEntityId, FreeCastReleasingLockActionId, 0);
+        GrantAction(componentManager, actionCatalog, CasterEntityId, FreeCastCancellingWindupActionId, 0);
         componentManager.Merge(CasterEntityId, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
         ParalysisEffects.Apply(componentManager, CasterEntityId, ActionSource.Admin, now: 0, new EventBus(), TestPlayerQuery.NoPlayer);
-        componentManager.Merge(CasterEntityId, new PendingActionActivationComponent(FreeCastReleasingLockActionId, TestSelections.At(TargetTile)));
+        componentManager.Merge(CasterEntityId, new PendingActionActivationComponent(FreeCastCancellingWindupActionId, TestSelections.At(TargetTile)));
 
         system.Update(new EngineTime(default, default, false, 10), 0);
 
-        Assert.AreEqual((ushort)40, CooldownOf(componentManager, actionCatalog, CasterEntityId, FreeCastReleasingLockActionId, now: 10), "It fired.");
+        Assert.AreEqual((ushort)40, CooldownOf(componentManager, actionCatalog, CasterEntityId, FreeCastCancellingWindupActionId, now: 10), "It fired.");
         Assert.IsTrue(ActionLockGate.IsBlocked(componentManager.GetPackedPool<ActionLockComponent>(), CasterEntityId, now: 10), "Its release doesn't end Paralysis's lock.");
         Assert.IsFalse(ActionLockGate.IsBlocked(componentManager.GetPackedPool<ActionLockComponent>(), CasterEntityId, now: ParalysisEffects.DurationFrames));
     }
@@ -428,28 +466,28 @@ public sealed class ActionActivationSystemTests
         Assert.AreEqual(0u, componentManager.GetPackedPool<ActionLockComponent>().GetReadonly(CasterEntityId).UnlockedAtFrame, "Must not set the shared lock for a rejected activation.");
     }
 
-    private static (ActionActivationSystem System, ComponentManager ComponentManager) BuildLockReleasingCaster(uint lockedUntilFrame, bool inWindup, ushort cooldownReadyAtFrame = 0)
+    private static (ActionActivationSystem System, ComponentManager ComponentManager) BuildWindupCancellingCaster(uint lockedUntilFrame, bool inWindup, ushort cooldownReadyAtFrame = 0)
     {
         var (system, componentManager, actionCatalog, _) = Build();
-        componentManager.Merge(CasterEntityId, new ActionInstanceComponent(FreeCastReleasingLockActionId, overrideDefinition: null));
+        componentManager.Merge(CasterEntityId, new ActionInstanceComponent(FreeCastCancellingWindupActionId, overrideDefinition: null));
         if (cooldownReadyAtFrame > 0)
         {
-            ActionsOf(componentManager, actionCatalog).SetCooldown(CasterEntityId, FreeCastReleasingLockActionId, cooldownReadyAtFrame, now: 0);
+            ActionsOf(componentManager, actionCatalog).SetCooldown(CasterEntityId, FreeCastCancellingWindupActionId, cooldownReadyAtFrame, now: 0);
         }
         componentManager.Merge(CasterEntityId, new ActionLockComponent(currentLockTotalFrames: 30, unlockedAtFrame: lockedUntilFrame));
         if (inWindup)
         {
             componentManager.Merge(CasterEntityId, PendingWindupComponent.ForAction(actionCatalog.Get(DelayedActionId), TestSelections.At(TargetTile), lockedUntilFrame));
         }
-        componentManager.Merge(CasterEntityId, new PendingActionActivationComponent(FreeCastReleasingLockActionId, TestSelections.At(TargetTile)));
+        componentManager.Merge(CasterEntityId, new PendingActionActivationComponent(FreeCastCancellingWindupActionId, TestSelections.At(TargetTile)));
         return (system, componentManager);
     }
 
     [TestMethod]
-    public void ReleasesActionLock_DuringAWindup_CancelsTheWindupAndFreesTheCaster()
+    public void CancelsWindup_DuringAWindup_CancelsTheWindupAndFreesTheCaster()
     {
         const long now = 5;
-        var (system, componentManager) = BuildLockReleasingCaster(lockedUntilFrame: 30, inWindup: true);
+        var (system, componentManager) = BuildWindupCancellingCaster(lockedUntilFrame: 30, inWindup: true);
 
         system.Update(new EngineTime(default, default, false, now), 0);
 
@@ -458,21 +496,21 @@ public sealed class ActionActivationSystemTests
     }
 
     [TestMethod]
-    public void ReleasesActionLock_AfterAnOrdinaryStep_FreesTheCaster()
+    public void CancelsWindup_WithNoWindup_LeavesAnAttacksLockAlone()
     {
         const long now = 5;
-        var (system, componentManager) = BuildLockReleasingCaster(lockedUntilFrame: 30, inWindup: false);
+        var (system, componentManager) = BuildWindupCancellingCaster(lockedUntilFrame: 30, inWindup: false);
 
         system.Update(new EngineTime(default, default, false, now), 0);
 
-        Assert.IsFalse(ActionLockGate.IsBlocked(componentManager.GetPackedPool<ActionLockComponent>(), CasterEntityId, now));
+        Assert.IsTrue(ActionLockGate.IsBlocked(componentManager.GetPackedPool<ActionLockComponent>(), CasterEntityId, now));
     }
 
     [TestMethod]
-    public void ReleasesActionLock_OnCooldown_LeavesTheWindupAndTheLockAlone()
+    public void CancelsWindup_OnCooldown_LeavesTheWindupAndTheLockAlone()
     {
         const long now = 5;
-        var (system, componentManager) = BuildLockReleasingCaster(lockedUntilFrame: 30, inWindup: true, cooldownReadyAtFrame: 100);
+        var (system, componentManager) = BuildWindupCancellingCaster(lockedUntilFrame: 30, inWindup: true, cooldownReadyAtFrame: 100);
 
         system.Update(new EngineTime(default, default, false, now), 0);
 

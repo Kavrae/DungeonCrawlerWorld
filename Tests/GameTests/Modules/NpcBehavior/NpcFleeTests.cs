@@ -4,6 +4,7 @@ using Game.Blueprints.Composites;
 using Game.Blueprints.NPCs.Generic;
 using Game.Blueprints.Parts;
 using Game.Blueprints.Races;
+using Game.Modules.Actions;
 using Game.Modules.Core.Components;
 using Game.Modules.Inventory;
 using Game.Modules.Movement.Components;
@@ -12,6 +13,7 @@ using Game.Modules.NpcBehavior.Behaviors;
 using Game.Modules.NpcBehavior.Components;
 using Game.Spawning;
 using Game.Terrain;
+using Game.Views;
 using Game.World;
 using static Tests.GameTests.Modules.NpcBehavior.NpcDecisionSystemTests;
 
@@ -274,6 +276,32 @@ public sealed class NpcFleeTests
 
         Assert.AreEqual("Self-heal", state.InspectedChoice);
         Assert.AreEqual(DecisionPath.Interrupt, state.InspectedTrace.Path);
+    }
+
+    [TestMethod]
+    public void FleeingGoblin_DrinksAndKeepsRunning_WhileItsLockRuns()
+    {
+        var (session, goblin, _) = FleeingGoblin();
+        InventoryActions.AddItem(session.Components, goblin, BuiltInItemIds.HealthPotion, 1);
+        session.HurtBelowHalf(goblin);
+        session.SetMana(goblin, 0);
+        var locks = session.Components.GetPackedPool<ActionLockComponent>();
+        var steppedWhileLocked = false;
+        var saidSo = false;
+        var position = session.PositionOf(goblin);
+
+        session.RunFrames(FramesPerSecond, () =>
+        {
+            var now = session.Build.Context.SimulationClock.CurrentFrame;
+            var isLockedByTheDrink = session.UsedBy(goblin).Any(used => used.Kind == ActivatableKind.Item) && ActionLockGate.IsBlocked(locks, goblin, now);
+            steppedWhileLocked |= isLockedByTheDrink && session.PositionOf(goblin) != position;
+            saidSo |= isLockedByTheDrink && session.DecisionView.GateOf(goblin).Kind == NpcDecisionGateKind.LockedButCommitted;
+            position = session.PositionOf(goblin);
+        });
+
+        Assert.IsTrue(session.UsedBy(goblin).Any(used => used.Kind == ActivatableKind.Item), "Precondition: it drank.");
+        Assert.IsTrue(steppedWhileLocked);
+        Assert.IsTrue(saidSo, "The inspector says it is locked but carrying on.");
     }
 
     private static int Distance(Vector3Int first, Vector3Int second) => System.Math.Max(System.Math.Abs(first.X - second.X), System.Math.Abs(first.Y - second.Y));

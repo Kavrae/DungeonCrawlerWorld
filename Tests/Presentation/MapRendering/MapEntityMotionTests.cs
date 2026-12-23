@@ -53,6 +53,53 @@ public abstract class MapEntityMotionTests
     }
 
     [TestMethod]
+    [DataRow(30, 1, 0, DisplayName = "Straight")]
+    [DataRow(42, 1, 1, DisplayName = "Diagonal")]
+    public void StepsTakenBackToBack_MoveTheSameAmountEveryFrame(int stepFrames, int columns, int rows)
+    {
+        _steps.StepFrames = stepFrames;
+        var previousX = 100f;
+        for (var step = 0; step < 3; step++)
+        {
+            var (fromX, fromY) = (100 + step * columns, 100 + step * rows);
+            for (var frame = 0; frame < stepFrames; frame++)
+            {
+                Advance(frame == 0 ? [TestEntitySteps.Move(Goblin, fromX, fromY, fromX + columns, fromY + rows)] : []);
+                var drawnX = fromX + columns + OffsetAt(fromX + columns, fromY + rows).X;
+                Assert.AreEqual(1f / stepFrames, drawnX - previousX, 0.0001f, $"Step {step}, frame {frame}.");
+                previousX = drawnX;
+            }
+        }
+    }
+
+    [TestMethod]
+    [DataRow(4, DisplayName = "Sooner")]
+    [DataRow(30, DisplayName = "Later")]
+    public void AStepWhoseEndChanges_SlidesOnFromWhereItIsDrawn_AndEndsWithIt(int framesLeft)
+    {
+        _steps.StepFrames = 20;
+        Advance(TestEntitySteps.Move(Goblin, 100, 100, 101, 100));
+        for (var frame = 0; frame < 9; frame++)
+        {
+            Advance();
+        }
+
+        var previous = OffsetAt(101, 100).X;
+        _steps.StepEndsAtFrame[Goblin] = _steps.CurrentFrame + 1 + framesLeft;
+        var perFrame = -previous / framesLeft;
+        for (var frame = 0; frame < framesLeft; frame++)
+        {
+            Assert.IsTrue(_motion.IsAnythingSliding);
+            Advance();
+            Assert.AreEqual(perFrame, OffsetAt(101, 100).X - previous, 0.0001f);
+            previous = OffsetAt(101, 100).X;
+        }
+
+        Assert.AreEqual(0f, previous, 0.0001f);
+        Assert.IsFalse(_motion.IsAnythingSliding);
+    }
+
+    [TestMethod]
     public void ASlowStep_SlidesNoLongerThanTheMaximum()
     {
         _steps.StepFrames = 200;

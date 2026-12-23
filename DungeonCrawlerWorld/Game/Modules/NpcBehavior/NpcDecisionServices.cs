@@ -164,10 +164,10 @@ public sealed class NpcDecisionServices
         }
     }
 
-    /// <summary>Whether entityId could use action now: nothing blocks it and it is ready (its cooldown run out; the lock is the decision's own gate).</summary>
+    /// <summary>Whether entityId could use action now: nothing blocks it and it is ready (its cooldown run out, its action lock and movement cooldown clear).</summary>
     public bool IsUsable(int entityId, ActionDefinition action, long now) =>
         ActivationQueries.GetBlocker(entityId, action, action.Activator, isToggledOn: false, MeleeDisabled, Effects, now) == ActivationBlocker.None &&
-        ActivationQueries.FramesUntilReady(entityId, action, Actions, ActionLocks, now) == 0;
+        ActivationQueries.FramesUntilReady(entityId, action, Actions, ActionLocks, Movements, now) == 0;
 
     /// <summary>Removes from actions every one entityId can't use now (IsUsable), keeping the rest in order.</summary>
     public void KeepUsable(int entityId, List<ActionDefinition> actions, long now)
@@ -188,7 +188,7 @@ public sealed class NpcDecisionServices
     public bool IsUsable(int entityId, in InventoryItemStackComponent stack, ItemDefinition item, long now) =>
         item.Activator is { } activator &&
         ActivationQueries.GetBlocker(entityId, item, activator, isToggledOn: false, MeleeDisabled, Effects, now) == ActivationBlocker.None &&
-        InventoryQueries.FramesUntilReady(entityId, in stack, item, ActionLocks, now) == 0;
+        InventoryQueries.FramesUntilReady(entityId, in stack, item, ActionLocks, Movements, now) == 0;
 
     /// <summary>Whether entityId can be fought by something of raceId: simulated, not dead, and of a different primary race.</summary>
     public bool IsHostileTo(int entityId, ushort raceId) =>

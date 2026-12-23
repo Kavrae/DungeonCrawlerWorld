@@ -62,16 +62,12 @@ games' own dodge timings -- the numbers used are TODO.md's own, not independentl
 - Three default actions every race grants (`Game/Modules/Actions/Definitions/DirectActions/`):
   `QuickAttackAction` (Immediate, replaces `PunchAction` in place, same catalog `Id`, default R key),
   `PowerAttackAction` (new, `Delayed`, 1s windup, default Q key), `DodgeAction` (new, `FreeCast`,
-  cooldown as long as the action lock, default F key). All three tagged `Dodgeable` except Magic Missile/AOE-style
+  paid for in movement time, default F key). All three tagged `Dodgeable` except Magic Missile/AOE-style
   effects, which stay untagged (undodgeable) -- `Tag.Dodgeable` gates `ActivationEffectResolver.Apply`'s
-  per-occupant skip against a target holding `DodgingComponent`. Dodge's cooldown is as long as its user's
-  action lock (`ActionTiming.CooldownMatchesActionLock`, `"cl"`; a flat 4 s until 2026-11-20): Dodge
-  releases the lock, so with no cooldown repeated Dodges stepped faster than walking; with one as long as the
-  lock, dodge-moving is no faster than walking (a step's lock is the standard lock plus movement modifiers). The length is resolved when each use starts it
-  (`ActionTiming.ResolveCooldownFrames`, the lock's own rule: `ActionLockFrames`, else the standard lock from
-  Dexterity and `ActionLockFrames` modifiers), so it follows every change to the lock, for actions and items
-  alike; a running cooldown keeps the length it started with. A timing states `"cd"` or `"cl"`, never both
-  (the reader refuses the record). A `FreeCastLockMultiplier` seam on `ActionTiming` was tried and removed.
+  per-occupant skip against a target holding `DodgingComponent`. Dodge costs its user a
+  step's movement cooldown and never touches the action lock (since 2026-12-23: "Movement on its own cooldown"; before
+  that a cooldown as long as the action lock, and a flat 4 s until 2026-11-20). A `FreeCastLockMultiplier` seam on
+  `ActionTiming` was tried and removed.
 - Dodge for a caster of any footprint (2026-11-20): an aimed tile means a step of the whole footprint one tile
   toward it, each axis -1..1 by which side of the footprint it lies on, and a tile inside the footprint a dodge
   in place -- one rule, `Presentation.UI.DodgeFootprint.StepDirection`, read by the queued step (refused where
@@ -123,8 +119,8 @@ games' own dodge timings -- the numbers used are TODO.md's own, not independentl
   silently reverting. Routing through the one shared `NextMapPosition` queue instead of a second,
   uncoordinated move path fixes both: there is only ever one pending destination, whichever was set most
   recently, and `MovementSystem`'s own occupancy/wall/diagonal-corner validation covers "dodge in place
-  if occupied" for free. The step does not wait for the shared `ActionLock`: a successful Dodge releases
-  it (`ActionTiming.ReleasesActionLock`, see "Input buffering, instant Dodge, and Stagger"). `TargetShapeResolver
+  if occupied" for free. The step waits for neither the action lock nor
+  the movement cooldown ("Movement on its own cooldown"). `TargetShapeResolver
   .Resolve` also gained a verified redundant-resolve shortcut (`SingleTarget <= Line <= Cone` for the
   same origin/cursorTile/Range, once `ResolveCone`'s extent check moved from Euclidean to Chebyshev) and
   de-duplicates combined-flag results.
@@ -304,9 +300,9 @@ alongside it, found while chasing the framerate regressions that surfaced during
 ### Limb-specific gameplay penalties
 
 `Game/Modules/BodyPartEffects/BodyPartEffectsSystem`:
-Leg/Foot condition -> `StatModifierTarget.MovementLockFrames` (MovementSystem); Arm/Hand condition ->
+Leg/Foot condition -> `StatModifierTarget.MovementCooldownFrames` (MovementCooldown); Arm/Hand condition ->
 `StatModifierTarget.OutgoingDamage` scoped to `ConditionTag: Tag.Melee` (DirectDamage -- see below).
-Each damaged part's own linear-lerp penalty (1x-2x lock, 1x-0x damage by HP%) compounds multiplicatively
+Each damaged part's own linear-lerp penalty (1x-2x step time, 1x-0x damage by HP%) compounds multiplicatively
 across however many parts the entity has. All-parts-disabled -> hard block
 (`MovementDisabledComponent`/`MeleeDisabledComponent`) replaces the multiplier. `BodyPartType.Wing`
 suppresses the penalty entirely (unused by any race yet). Movement/melee consumption landed;
@@ -819,7 +815,7 @@ measurements: `PLAN-npc-behavior-composition.md`.
 
 ### Dexterity action lock (2026-10-08)
 
-An entity's standard action lock -- every action, item and step that doesn't state its own duration --
+An entity's standard action lock -- every action and item that doesn't state its own duration --
 comes from Dexterity, replacing the per-race frame counts (Goblin 54, Fairy/Ghost 48, Human 30).
 - `StandardActionLockFrames` (`Game/Modules/AbilityScores/`): linear, 30 frames at Dex total 1 down to
   15 at 300, so maximum Dex acts twice as often. Then `StatModifierTarget.ActionLockFrames` on top,
@@ -832,9 +828,8 @@ comes from Dexterity, replacing the per-race frame counts (Goblin 54, Fairy/Ghos
   pass `ActionTiming.ActionLockFrames ?? StandardActionLockFrames.ResolveForEntity(...)` (a
   `LockFramesFor` helper in `ActionActivationSystem` and `ItemActivationSystem`). `Windups.Begin` the
   same.
-- Three kinds of lock length, kept apart: `ActionLockFrames` scales the standard lock (steps
-  included); `MovementLockFrames` (leg damage) layers on top for steps only, then the diagonal
-  multiplier; an explicit `ActionTiming.ActionLockFrames`, Paralysis and the spawn stagger ignore both.
+- `ActionLockFrames` modifiers scale the standard lock alone; an explicit `ActionTiming.ActionLockFrames`, Paralysis and
+  the spawn stagger ignore them. A step has its own length ("Movement on its own cooldown"), which they never touch.
 - Speed outside the Dex curve is an `ActionLockFrames` modifier, not a Dex bonus: a Dex bonus would
   change size as more Dex-scaled effects are added (Dodge already is one). Engineer and Goblin
   Engineer each grant a permanent -10%. Multiplicative modifiers add rather than compound, so the two
@@ -972,23 +967,21 @@ buffer). Decisions, so they aren't re-asked:
 
 - `Game.Modules.Actions.PlayerCommands` is the only writer of the player's `NextMapPosition`,
   `PendingActionActivationComponent` and `PendingItemActivationComponent`. One slot (move / action /
-  consumable), newest wins, `ExpiryFrames` = 0.25s on the simulation clock (pausing doesn't age it; tune after
-  more play). A move or consumable is written once `ActionLockGate` reads the player as free, an action once
-  it's ready (cooldown and, unless FreeCast, the lock -- see "Disabled actions"); a command queued while
-  ready is written the same frame. The Game-side requests stay one-shot -- buffering lives entirely in Presentation.
-- Writing any command withdraws what the game hasn't taken yet: an action/consumable clears an untaken step, a
-  move removes an unconsumed activation request. A move is buffered as a direction, resolved at write time; a
+  consumable) until 2026-12-23, now one for a use and one for a move, each newest-wins; `ExpiryFrames` = 0.25s on the
+  simulation clock (pausing doesn't age it; tune after more play). When each is written: "Movement on its own cooldown".
+  The Game-side requests stay one-shot -- buffering lives entirely in `PlayerCommands`.
+- Writing a command that takes a turn withdraws what the game hasn't taken yet: a use clears an untaken step, a move
+  removes an unconsumed activation request (a FreeCast use that moves nobody is no turn, and does neither). A move is buffered as a direction, resolved at write time; a
   blocked newest direction clears the step rather than falling back to an older one.
-- Held movement is not a command: with the slot empty, the held direction is written only while the player is at
-  rest and has no activation request pending. Releasing keys cancels nothing. The old 0.25s repeat cooldown and
-  the "only while at rest" queue gate in `PlayerMovementController` are gone; the action lock alone paces
+- Held movement is not a command: with no move waiting, the held direction is written only while the player is at
+  rest and no use that takes a turn is pending. Releasing keys cancels nothing. The old 0.25s repeat cooldown and
+  the "only while at rest" queue gate in `PlayerMovementController` are gone; the movement cooldown alone paces
   steps. Opposing keys still sum to neutral, and a fresh neutral press clears a buffered step.
-- FreeCast actions (only Dodge today) ignore the lock, so one that's ready is written at once, still
-  emptying the slot.
+- A FreeCast use ignores the lock and the step under way, so one that's ready is written at once.
   Escape/right-click cancel order: disarm -> clear the buffer -> cancel the windup; each reports "cancelled" so
   a no-op still falls through to the corpse context menu.
-- `ActionTiming.ReleasesActionLock` (Dodge only): a successful activation cancels the caster's windup and
-  releases its lock, whatever set it, for NPCs too. The Dodge's step is written by the buffer only on the player's
+- `ActionTiming.CancelsWindup` (`"cw"`, Dodge only): a successful activation cancels the caster's windup and frees the
+  lock and movement cooldown that windup held, never a lock an attack set, for NPCs too. The Dodge's step is written by the buffer only on the player's
   `ActivationUsedEvent` for that Dodge, so a refused Dodge gives no free step.
 - The map's "Inspect" option neither checks nor starts the action lock (2026-11-20; `PlayerActionGate`, which
   only it used, is gone): checking new targets costs only the time it takes to read them.
@@ -999,9 +992,56 @@ buffer). Decisions, so they aren't re-asked:
   for the source. `ActionsModule` cancels the target's windup and **keeps** its lock (the windup's time is
   lost -- that cost is what justifies windup attacks' power); `PlayerCommands` clears its slot. A pending
   Dodge step survives a Stagger, and held movement isn't staggered (a deliberate choice for now: a key held
-  through a Stagger still steps once the lock clears). `WindupCancel.TryCancel(..., releaseLock)`
+  through a Stagger still steps once the movement cooldown clears). `WindupCancel.TryCancel(..., releaseLock)`
   is the one cancel path for Escape (release), Dodge (release) and Stagger (keep). Unrelated to
   `FrameDeadline.AfterStaggered`.
+
+### Movement on its own cooldown (2026-12-23)
+
+`PLAN-movement-cooldown.md` holds the full rules. A step no longer waits for the action lock or sets it, so an entity can
+walk while its lock runs and act between two steps.
+
+- **`MovementCooldown`** (`Game.Modules.Movement`) is the only code that reads or writes it: a deadline on
+  `MovementComponent`, its total length, what set it (`MovementCooldownCause`: a step, a dodge or a windup) and whether a
+  dodge has already paid for the next step. Nothing ticks.
+- **Length:** 30 frames at Dexterity 1 down to 15 at 300, on constants of its own, then `MovementCooldownFrames` modifiers
+  (legs and feet), then the diagonal, rounded once. A running cooldown keeps its length. Engineers and Goblin Engineers
+  lost the 10-20% faster walk their `ActionLockFrames` modifier used to give; accepted.
+- **Timing alone decides what a use waits for**, toggles included:
+
+  | | Action lock | Movement cooldown |
+  |---|---|---|
+  | Step | ignored | waited for, set |
+  | Immediate | waited for, set | waited for |
+  | Delayed | waited for, set to the windup's end | waited for, set to the windup's end |
+  | FreeCast | ignored | ignored |
+  | Dodge | ignored | waits only for another dodge's; adds a step's length to what is left |
+
+- **A dodge adds, never resets** (`"mc"`, `ActionTiming.UsesMovementCooldown`, FreeCast only and never beside `"cd"`), so
+  dodging is never faster than walking. It cancels the step under way and leaves its user on the new tile.
+- **A windup holds steps through the frame it resolves on** (`MovementCooldown.HoldsStep`): steps are taken before windups
+  resolve, so one taken on that frame would have the windup land from the wrong tile.
+- **Every use leaves the walk alone.** `PlayerCommands` writes a step or a use a frame early, for the frame it may go, so
+  no frame is lost between two steps and one is around an Immediate use. When a use that takes a turn and a step are both
+  due, the use goes first. A FreeCast use is written beside a step (`IntentWriter`'s `keepsStep`, `keepsPendingUse`).
+- **A use waiting for a step never expires.** It is accepted if its lock and cooldown clear within `ExpiryFrames` or by the
+  end of the step under way, then stays until the step ends. A windup isn't a step, so a use early in one is refused.
+- **A waiting use walked out of its reach is refused, spending nothing.** Steps go on while it waits for the lock, so when it
+  comes due from another tile `PlayerCommands` asks `TargetResolution.WouldLand` (Resolve itself, never a second aim rule);
+  one that would land on nothing is dropped with "No target in reach" at the cursor (`WaitingUseRefused`).
+- **A step a use withdraws is given back:** a walk's to the walk, a tapped move's to the move slot until it would have
+  expired. A dodge gives back neither, being the newer move.
+- **A dodge during a walk's last slide** walks back to the chest or shop for the same purpose, or opens it where the dodge
+  lands when that still touches it (`PlayerMovementController.UpdateArrival`). Any other step drops the arrival.
+- **Creatures** decide between steps, so nothing they use starts mid-step. A locked one is asked only whether it carries on
+  with its commitment (`BehaviorArbiter.Continue`): it drinks while fleeing and keeps running, but doesn't wander off
+  between attacks. Their cooldown is rounded up to a whole number of visits, so the slide is drawn at the speed it has.
+- **Measured** (Release, headless, seed 1, frames 600-3600, 3 runs a side against the `pre-movement-cooldown` baseline; the
+  worlds differ, since creatures behave differently): `EcsContext.Update` 1.326 against 1.289 ms a frame, with no
+  row past the script's threshold of 10% and 0.02 ms (ab-20261223-180853). A decision costs
+  0.88 against 0.87 microseconds. With `--benchmark-player-walk`, 1.320 against 1.314 (ab-20261223-181401). The worst frame
+  moved because one-off spikes in `ItemActivationSystem` and `DeathSystem` (about 10-13 ms) fall on different frames; the
+  baseline has them too.
 
 ### Disabled actions
 
@@ -1936,8 +1976,8 @@ predicted, since they inflate small steps:
   its occupant list to the new cell and moves its Blocking slot and layer bits -- exactly the state a remove then an
   add leaves (the slot the remove frees is the one the add pops). `World.MoveEntityUnchecked` tries it first;
   anything else takes the remove-and-add path.
-- `StandardActionLockFrames.ResolveMovementForEntity`: a step's lock reads ActionLockFrames and MovementLockFrames in
-  one walk of the modifier chain (`StatModifierMath.GetSums` for two targets, `StatModifierSums`) instead of two.
+- `StandardActionLockFrames.ResolveMovementForEntity` (gone since 2026-12-23, when a step got a length of its own): a
+  step's lock read ActionLockFrames and MovementLockFrames in one walk of the modifier chain (`StatModifierMath.GetSums` for two targets, `StatModifierSums`) instead of two.
   Summed in chain order with only unconditional modifiers, so every result is the same float as before.
 
 **BurningSystem and the Ghosts.** 926 k burn ticks in the range, 778 k (84%) on Ghosts -- the test-fixture race with
@@ -2389,8 +2429,8 @@ for the player's actions, and the precursor to the Workshop's Actions editor.
 **Comparison rules** (`ItemComparisonStat.ValueWhenAbsent`): a shorter cooldown or windup is better and none is best;
 a cost compares only with a cost of the same resource at the same point (use or upkeep), less being better and none
 best. Costs are one line per entry, as the player would pay them (`ItemComparisonStatExtraction.ExtractCostStats`). A
-Delayed activation's lock reads "Windup: 3s" and compares only with windups. A cooldown as long as the action lock
-(Dodge) shows the user's lock in seconds, with its reason in Advanced mode's tooltip.
+Delayed activation's lock reads "Windup: 3s" and compares only with windups. A cooldown paid in movement
+time (Dodge) shows the user's step in seconds, with its reason in Advanced mode's tooltip.
 
 **Icon and Card views** (`GridView`, `GridViewSetting`, one per window kind in `GridViewSettings`, held for the
 session): the "Card view" checkbox on the Inventory and Actions toolbars. While a shop is open the player's Inventory
@@ -3017,14 +3057,15 @@ pack's own scheme, which the Gothic Crypt walls the game draws follow (`PLAN-iso
 
 - **Presentation only.** Game moves a whole tile at once and every rule reads the tile. `MapEntityMotion`
   (`MapViewState.EntityMotion`, updated first thing in `MapWindow.Update`) draws a one-tile step as a slide over the
-  frames until the mover may step again, at most `MaximumSlideFrames` (15). Its time is simulation frames, so a pause
-  holds every slide and it finishes on resume.
+  step's movement cooldown, at most `MaximumSlideFrames` (60, 1 s: only a badly wounded walker reaches it), so steps taken
+  back to back are one steady movement. A cooldown that changes on the way changes the rest of the slide, never the drawn
+  position. Its time is simulation frames, so a pause holds every slide and it finishes on resume.
 - **The feed** is `GameViews.EntityStepView` over the frame's moves. `FrameEventBuffer` keeps the finished frame's items
   (`LastFrameItemSpan`) by swapping two lists as it clears, because Presentation reads after the simulation's frame is
   over. Both lists are kept the same capacity, so once warm nothing allocates.
-- **A dodge slides `DodgeSpeedup` (2.5) times as fast as a step**: 6 frames at the longest. Only the dodge's own step does
+- **A dodge slides `DodgeSpeedup` (2.5) times as fast as a step** of its length. Only the dodge's own step does
   (`IEntityStepView.IsDodgeStep`, from `DodgingComponent.StartedAtFrame`): an ordinary step inside its half-second window
-  keeps its own speed. A step taken mid-slide, as a dodge can be, slides on from where its entity is drawn.
+  keeps its own speed. What a dodge owes from the step it cancelled isn't counted. A step taken mid-slide, as a dodge can be, slides on from where its entity is drawn.
 - **Not slid:** a move of any length but one tile, a step whose old or new tile the player doesn't see, one far outside
   the view, and a one-tile teleport by something free to act (it waits no frames). A slide counts
   only while its entity stands on the tile it slid to, so a recycled id or a later move ends it with nobody telling it.
@@ -3032,7 +3073,7 @@ pack's own scheme, which the Gothic Crypt walls the game draws follow (`PLAN-iso
   stands beside it, but its window opens only once their last step has finished sliding
   (`PlayerMovementController.UpdateArrival`, called right after the slides update), so it holds while paused too. A new
   walk, a WASD press, Escape, any other step or opening something else drops it. A walk into range needs no wait: it
-  arrives when the action lock clears, never before the slide is over.
+  arrives once the player may step and the action lock is clear, never before the slide is over.
 - **What follows the drawn position:** the sprite, bars, badges, the ring (`MapGroundMark.SlideOffset`), flying shadows
   (joined only to shadows moving with them), the drop label, floating text's start, and what fades walls. Washes, the
   path and the hovered-tile outline stay on tiles.
@@ -3320,8 +3361,9 @@ that is the step rule repeated.
   - **A creature in the way.** The walk tries one detour, searched with the Blocking creatures within 3 tiles as
     walls. If the detour doesn't help, the walk waits up to 0.5 s and then stops Blocked.
   - **A wall walked into in the dark** is remembered for the rest of the walk and searched around.
-  - **What ends a walk.** WASD, an activation, a dodge, Escape, a teleport and death end it. A Stagger or a hold in
-    place only pauses it.
+  - **What ends a walk.** WASD, a new walk, Escape, a teleport, death, its target gone or its way blocked. No use does
+    (since 2026-12-23): it goes on by the movement cooldown, whatever the action lock is doing, and after a dodge by a new
+    path to the same destination. Escape in a windup cancels only the windup. A Stagger or a hold in place only pauses it.
   - **While paused.** A walk -- a press, a hold, "Walk here", a container or creature walked to -- is queued: the
     destination and the path are set at once and the player follows them once the game runs again. A walk into range
     is refused while paused ("Denied while Paused"), since it ends in a use, and a use is refused while paused.
@@ -3510,7 +3552,7 @@ views can't disagree.
   line titled "🔥 Fire Damage" over the tag's description. Paralysis holds the action lock, so a Freecast action or item
   still works while paralysed -- deliberately, as a quality-of-life rule, and its description says so. Paralysis holds
   the entity in place (`ActionLockGate.HoldInPlace`, `ActionLockComponent.HeldInPlaceUntilFrame`): until the hold ends
-  no lock it is given ends sooner, so Dodge's `ReleasesActionLock` frees nothing; a dodge takes no step
+  no lock it is given ends sooner, so Dodge's `CancelsWindup` frees nothing; a dodge takes no step
   (`PlayerCommands.CanStepToward` is false and a used dodge's step is dropped), so an armed Dodge offers only the
   player's footprint, its WASD hints are gone and the keys don't confirm it -- the player dodges where it stands.
   A hold never shortens a lock already running past its end. Being held interrupts the entity as a Stagger does -- one
@@ -3749,8 +3791,8 @@ after") became three Id-keyed lists; see CLAUDE.md's Modding section for the rul
   10 s. Burning now resets the lockout at ignition too, and Health's check is gone.
 - **A queued activation clears the step.** Every turn is queued through `IntentWriter`
   (`Game.Modules.Actions`, 2026-11-12): queuing an action or item activation also withdraws the
-  other kind's pending request and clears the entity's `NextMapPosition`, whatever its timing; a step
-  withdraws both pending activations; the step an activation causes (Dodge's) is written once it is
+  other kind's pending request and clears the entity's `NextMapPosition`; a step
+  withdraws both pending activations (a FreeCast use that moves nobody does neither, since 2026-12-23); the step an activation causes (Dodge's) is written once it is
   used (`StepFromActivation`), touching no pending request. `PlayerCommands` and the NPC systems
   write nothing else, so `MovementSystem` never reads either activation pool and the rule holds by
   structure. NpcBehavior still runs before Movement, or the step would be taken before it is cleared.

@@ -2,6 +2,8 @@ using Engine.ECS.Components.Stores;
 using Game.Effects;
 using Game.Modules.BodyPartEffects.Components;
 using Game.Modules.Core.Components;
+using Game.Modules.Movement;
+using Game.Modules.Movement.Components;
 using Game.Tags;
 
 namespace Game.Modules.Actions;
@@ -71,35 +73,44 @@ public static class ActivationQueries
         _ => throw new ArgumentOutOfRangeException(nameof(refusal), refusal, "Every EffectRefusal needs a blocker of its own."),
     };
 
-    /// <summary>Frames until entityId could activate action at frame now: the later of its cooldown and, unless it's FreeCast, the action lock. 0 when ready.</summary>
+    /// <summary>Frames until entityId could activate action at frame now: the later of its cooldown and its timing's timers (FramesUntilTimersAllow). 0 when ready.</summary>
     /// <remarks>An entity with no ActionLockComponent is never free of the lock (ActionLockGate.IsBlocked), so a lock-waiting action reads int.MaxValue for it.</remarks>
     public static int FramesUntilReady(
         int entityId,
         ActionDefinition action,
         EntityActions actions,
         PackedComponentPool<ActionLockComponent> actionLocks,
+        PackedComponentPool<MovementComponent> movements,
         long now) =>
-        FramesUntilReady(entityId, action.Activator.Timing, actions.CooldownFramesRemaining(entityId, action.Id, now), actionLocks, now);
+        FramesUntilReady(entityId, action.Activator.Timing, actions.CooldownFramesRemaining(entityId, action.Id, now), actionLocks, movements, now);
 
-    /// <summary>Frames until entityId could use something timed by timing whose own cooldown has cooldownFramesRemaining left: the later of that and, unless it's FreeCast, the action lock. 0 when ready.</summary>
+    /// <summary>Frames until entityId could use something timed by timing whose own cooldown has cooldownFramesRemaining left: the later of that and its timing's timers (FramesUntilTimersAllow). 0 when ready.</summary>
     /// <remarks>The one rule an action and an item are both ready by; only where the cooldown is held differs (the entity's action, the item's unit).</remarks>
     public static int FramesUntilReady(
         int entityId,
         ActionTiming timing,
         int cooldownFramesRemaining,
         PackedComponentPool<ActionLockComponent> actionLocks,
+        PackedComponentPool<MovementComponent> movements,
+        long now) =>
+        System.Math.Max(cooldownFramesRemaining, FramesUntilTimersAllow(entityId, timing, actionLocks, movements, now));
+
+    /// <summary>Frames until entityId's action lock and movement cooldown let it use something timed by timing: both for Immediate and Delayed, which finish the step under way; neither for FreeCast, except another dodge's cooldown for one that uses it. 0 when they do now.</summary>
+    public static int FramesUntilTimersAllow(
+        int entityId,
+        ActionTiming timing,
+        PackedComponentPool<ActionLockComponent> actionLocks,
+        PackedComponentPool<MovementComponent> movements,
         long now)
     {
-        var framesUntilReady = cooldownFramesRemaining;
-
-        if (timing.Category != ActionTimingCategory.FreeCast)
+        if (timing.Category == ActionTimingCategory.FreeCast)
         {
-            var lockFramesRemaining = actionLocks.TryGetReadonly(entityId, out var actionLock)
-                ? ActionLockGate.FramesRemaining(actionLock, now)
-                : int.MaxValue;
-            framesUntilReady = System.Math.Max(framesUntilReady, lockFramesRemaining);
+            return timing.UsesMovementCooldown ? MovementCooldown.FramesUntilDodge(movements, entityId, now) : 0;
         }
 
-        return framesUntilReady;
+        var lockFramesRemaining = actionLocks.TryGetReadonly(entityId, out var actionLock)
+            ? ActionLockGate.FramesRemaining(actionLock, now)
+            : int.MaxValue;
+        return System.Math.Max(lockFramesRemaining, MovementCooldown.FramesRemaining(movements, entityId, now));
     }
 }

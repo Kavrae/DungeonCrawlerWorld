@@ -118,6 +118,7 @@ public sealed class DisabledActionInputTests
             itemCatalog,
             clock,
             entityActions,
+            TestActionStateViews.TargetResolution(componentManager, world, world.EntityKeys),
             new EventBus());
 
         var actionTargeting = new ActionTargetingController(

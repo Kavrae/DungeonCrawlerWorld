@@ -18,7 +18,12 @@ internal sealed class TestEntitySteps : IEntityStepView
 
     public HashSet<int> Dodging { get; } = [];
 
-    public int FramesUntilNextStep(int entityId) => StepFrames;
+    /// <summary>The frame each mover's step ends on, set as it moves; a test may change one on the way.</summary>
+    public Dictionary<int, long> StepEndsAtFrame { get; } = [];
+
+    public int StepFramesRemaining(int entityId) => (int)Math.Max(0, StepEndsAtFrame.GetValueOrDefault(entityId) - CurrentFrame);
+
+    public int StepFramesOf(in EntityMovedEvent move) => StepFrames;
 
     public bool IsDodgeStep(int entityId) => Dodging.Contains(entityId);
 
@@ -27,6 +32,10 @@ internal sealed class TestEntitySteps : IEntityStepView
     {
         CurrentFrame++;
         _moves = moves;
+        foreach (var move in moves)
+        {
+            StepEndsAtFrame[move.EntityId] = CurrentFrame + StepFrames;
+        }
     }
 
     public static EntityMovedEvent Move(int entityId, int fromX, int fromY, int toX, int toY, int layer = 0, byte size = 1) =>

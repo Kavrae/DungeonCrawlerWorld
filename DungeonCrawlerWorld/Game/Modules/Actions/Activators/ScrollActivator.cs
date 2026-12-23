@@ -19,7 +19,7 @@ public sealed record ScrollActivator(Guid SpellId, ActionDefinition Spell) : IAc
 
     public TargetingSpec Targeting { get; } = Spell.Activator.Targeting;
 
-    public ActionTiming Timing { get; } = Spell.Activator.Timing with { CooldownFrames = null, CooldownMatchesActionLock = false };
+    public ActionTiming Timing { get; } = Spell.Activator.Timing with { CooldownFrames = null };
 
     public GameplayTagSet ImpliedTags { get; } = ScrollTags.Union(Spell.Tags);
 }

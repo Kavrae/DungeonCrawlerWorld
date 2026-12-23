@@ -21,7 +21,9 @@ namespace Presentation.UI;
 /// (WalkToEntity, WalkToUse) -- run only when the walk stops as Arrived, or at once when the player is already there, with
 /// its label drawn over the destination (ArrivalLabel). Arriving beside an entity, the purpose waits for the player's last
 /// step to finish sliding (UpdateArrival), so a chest never opens while they are still drawn on their way to it; a walk
-/// into range arrives only once the action lock clears, which is never before the slide is over. A refused walk says why
+/// into range arrives only once the player may step on and use something, which is never before the slide is over. Using
+/// something on the way, a dodge included, leaves the walk and its purpose alone, and a dodge during that last slide walks back
+/// to the entity for the same purpose. A refused walk, or a waiting use walked out of its reach (PlayerCommands.WaitingUseRefused), says why
 /// at the cursor and marks the tile (WalkRefused, RefusedMark). A WASD press ends the walk, as any new move does, and drops
 /// an arrival still waiting.
 /// </remarks>
@@ -32,7 +34,7 @@ public sealed class PlayerMovementController
     private Action? _onArrival;
 
     /// <summary>What a walk that has arrived will do once the player is drawn where they stand; null with nothing waiting.</summary>
-    private Action? _waitingArrival;
+    private (Action OnArrival, string? Label)? _waitingArrival;
 
     /// <summary>Where the player stood when the wait began, known from the first UpdateArrival on.</summary>
     private Vector3Int? _waitingArrivalPosition;
@@ -43,6 +45,7 @@ public sealed class PlayerMovementController
         _playerCommands = playerCommands;
         _camera = camera;
         Walk = playerWalk;
+        playerCommands.WaitingUseRefused += aimedTile => Refuse(aimedTile, ActionTargetingController.NoTargetInReachText);
         if (playerWalk is not null)
         {
             playerWalk.Stopped += OnWalkStopped;
@@ -79,7 +82,7 @@ public sealed class PlayerMovementController
     /// <summary>How long a refused click's tile stays marked.</summary>
     public static readonly TimeSpan RefusedMarkDuration = TimeSpan.FromSeconds(0.6);
 
-    /// <summary>Raised with what the cursor should say when a walk is refused: a walk into range while paused, any walk during a windup, or with nowhere nearer to go.</summary>
+    /// <summary>Raised with what the cursor should say when a walk is refused -- a walk into range while paused, any walk during a windup, or with nowhere nearer to go -- or a waiting use is, walked out of its reach.</summary>
     public event Action<string>? WalkRefused;
 
     /// <summary>The player's walk, or null where this session walks nowhere.</summary>
@@ -115,17 +118,34 @@ public sealed class PlayerMovementController
     }
 
     /// <summary>Does what a finished walk came to do, once the player is no longer drawn sliding to where they stand. Once a frame, after the slides are updated.</summary>
-    /// <remarks>Dropped if the player has moved on since, by a new walk or any other step.</remarks>
+    /// <remarks>Dropped if the player has moved on since, by a new walk or any other step -- except a dodge, which walks back to what the walk reached, or waits where it landed when that still touches it.</remarks>
     /// <param name="playerPosition">The tile the player stands on, or null when they are nowhere.</param>
-    public void UpdateArrival(Vector3Int? playerPosition, bool isSliding)
+    /// <param name="hasDodged">Whether a dodge brought the player to playerPosition.</param>
+    public void UpdateArrival(Vector3Int? playerPosition, bool isSliding, bool hasDodged)
     {
-        if (_waitingArrival is not { } onArrival)
+        if (_waitingArrival is not { } waiting)
         {
             return;
         }
 
+        if (playerPosition is null || Walk is not { IsWalking: false } walk)
+        {
+            DropWaitingArrival();
+            return;
+        }
+
+        if (hasDodged && playerPosition != _waitingArrivalPosition)
+        {
+            if (!TryStayAfterDodge(walk, waiting.OnArrival, waiting.Label))
+            {
+                return;
+            }
+
+            _waitingArrivalPosition = playerPosition;
+        }
+
         _waitingArrivalPosition ??= playerPosition;
-        if (playerPosition is null || playerPosition != _waitingArrivalPosition || Walk is not { IsWalking: false } walk)
+        if (playerPosition != _waitingArrivalPosition)
         {
             DropWaitingArrival();
             return;
@@ -143,7 +163,34 @@ public sealed class PlayerMovementController
             return;
         }
 
-        onArrival();
+        waiting.OnArrival();
+    }
+
+    /// <summary>Whether the player still touches what the finished walk reached after a dodge, so the arrival goes on waiting; otherwise walks back there for the same purpose, or says why it can't.</summary>
+    private bool TryStayAfterDodge(IPlayerWalkView walk, Action onArrival, string? label)
+    {
+        var refusal = walk.FollowedEntityId is { } entityId ? _playerCommands.MoveToEntity(entityId) : PlayerWalkRefusal.TargetGone;
+        if (refusal == PlayerWalkRefusal.AlreadyThere)
+        {
+            return true;
+        }
+
+        DropWaitingArrival();
+        switch (refusal)
+        {
+            case PlayerWalkRefusal.None:
+                _onArrival = onArrival;
+                ArrivalLabel = label;
+                break;
+            case PlayerWalkRefusal.TargetGone:
+                Refuse(walk.Destination, TargetGoneText);
+                break;
+            default:
+                SayWhyRefused(refusal, walk.Destination);
+                break;
+        }
+
+        return false;
     }
 
     /// <summary>Forgets an arrival still waiting for the player's slide to end: the player has moved on, or opened something else. Returns whether there was one.</summary>
@@ -187,17 +234,25 @@ public sealed class PlayerMovementController
                 DropWaitingArrival();
                 onArrival?.Invoke();
                 return false;
+            default:
+                SayWhyRefused(refusal, tile);
+                return false;
+        }
+    }
+
+    private void SayWhyRefused(PlayerWalkRefusal refusal, Vector3Int tile)
+    {
+        switch (refusal)
+        {
             case PlayerWalkRefusal.DuringWindup:
                 WalkRefused?.Invoke(RefusedDuringWindupText);
-                return false;
+                break;
             case PlayerWalkRefusal.NoWayCloser:
                 Refuse(tile, NoWayCloserText);
-                return false;
+                break;
             case PlayerWalkRefusal.OutOfReach:
                 Refuse(tile, OutOfReachText);
-                return false;
-            default:
-                return false;
+                break;
         }
     }
 
@@ -211,13 +266,14 @@ public sealed class PlayerMovementController
     private void OnWalkStopped(PlayerWalkStop reason)
     {
         var onArrival = _onArrival;
+        var label = ArrivalLabel;
         _onArrival = null;
         ArrivalLabel = null;
         if (reason == PlayerWalkStop.Arrived)
         {
             if (Walk is { Target.Kind: PlayerWalkTargetKind.Entity })
             {
-                _waitingArrival = onArrival;
+                _waitingArrival = onArrival is null ? null : (onArrival, label);
                 _waitingArrivalPosition = null;
                 return;
             }

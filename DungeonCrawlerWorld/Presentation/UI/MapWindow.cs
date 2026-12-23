@@ -217,7 +217,11 @@ public sealed class MapWindow : Window, IContentDropTarget
     private void FinishArrivalOnceDrawnThere()
     {
         Vector3Int? position = TryGetPlayerPosition(out var playerPosition) ? playerPosition : null;
-        _playerMovement.UpdateArrival(position, _mapViewState.EntityMotion.OffsetOf(_mapView.PlayerEntityId, playerPosition) != Vector2.Zero);
+        var motion = _mapViewState.EntityMotion;
+        _playerMovement.UpdateArrival(
+            position,
+            isSliding: motion.OffsetOf(_mapView.PlayerEntityId, playerPosition) != Vector2.Zero,
+            hasDodged: position is not null && motion.IsDodgingTo(_mapView.PlayerEntityId, playerPosition));
     }
 
     private void FollowPlayer(float elapsedSeconds)

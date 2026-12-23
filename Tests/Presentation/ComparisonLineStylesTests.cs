@@ -120,18 +120,18 @@ public sealed class ComparisonLineStylesTests
     }
 
     [TestMethod]
-    public void DodgesCooldown_IsTheUsersActionLock_WithItsReasonInTheTooltip_InBothModes()
+    public void DodgesCooldown_IsOneOfTheUsersSteps_WithItsReasonInTheTooltip_InBothModes()
     {
         var dodge = TestContent.Action(BuiltInActionIds.Dodge).Activator;
-        var preview = new Game.Views.ActivatablePreview(new Dictionary<Game.Effects.IEffectEntry, Game.Effects.EffectAmountPreview>(), dodge.Targeting, Range: null, AreaSize: null, ActionLockFrames: 30);
+        var preview = new Game.Views.ActivatablePreview(new Dictionary<Game.Effects.IEffectEntry, Game.Effects.EffectAmountPreview>(), dodge.Targeting, Range: null, AreaSize: null, MovementCooldownFrames: 30);
 
         var advanced = ItemComparisonStatExtraction.ExtractActivatorStats(dodge, preview, DetailsMode.Advanced).Single(stat => stat.Key == "activator:cooldown");
         var simple = ItemComparisonStatExtraction.ExtractActivatorStats(dodge, preview, DetailsMode.Simple).Single(stat => stat.Key == "activator:cooldown");
 
         Assert.AreEqual("Cooldown: 0.5s", advanced.DisplayText.Text);
         Assert.AreEqual(30.0, advanced.ComparableValue);
-        Assert.AreEqual(ItemComparisonStatExtraction.CooldownMatchesActionLockTooltip, advanced.TooltipText);
-        Assert.AreEqual(ItemComparisonStatExtraction.CooldownMatchesActionLockTooltip, simple.TooltipText);
+        Assert.AreEqual(TimingText.MovementCooldownTooltip, advanced.TooltipText);
+        Assert.AreEqual(TimingText.MovementCooldownTooltip, simple.TooltipText);
         StringAssert.DoesNotMatch(TestContent.Action(BuiltInActionIds.Dodge).Description, new System.Text.RegularExpressions.Regex("action lock"));
     }
 

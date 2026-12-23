@@ -46,6 +46,7 @@ public sealed class GameCommands(World.World world, GameModuleContext context, P
         context.Items,
         context.SimulationClock,
         EntityActions.For(context.ComponentManager, context.Actions, context.Definitions),
+        context.TargetResolution,
         context.EventBus,
         playerWalk);
 }

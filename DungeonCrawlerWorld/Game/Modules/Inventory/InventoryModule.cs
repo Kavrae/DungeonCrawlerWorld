@@ -17,6 +17,8 @@ using Game.Modules.Mana;
 using Game.Modules.ProcessingTier;
 using Game.Modules.ProcessingTier.Components;
 using Game.Modules.Race;
+using Game.Modules.Movement;
+using Game.Modules.Movement.Components;
 using Game.Modules.StatModifiers;
 using Game.Modules.Auras;
 
@@ -28,7 +30,7 @@ public sealed class InventoryModule : IGameModule
 
     public Guid Id => ModuleId;
 
-    public IReadOnlyList<Guid> Requires { get; } = [ActionsModule.ModuleId, CoreModule.ModuleId, HealthModule.ModuleId, StatModifiersModule.ModuleId, DeathModule.ModuleId, ManaModule.ModuleId, AbilityScoresModule.ModuleId, BodyPartEffectsModule.ModuleId, AurasModule.ModuleId, ProcessingTierModule.ModuleId, RaceModule.ModuleId];
+    public IReadOnlyList<Guid> Requires { get; } = [ActionsModule.ModuleId, CoreModule.ModuleId, HealthModule.ModuleId, StatModifiersModule.ModuleId, DeathModule.ModuleId, ManaModule.ModuleId, AbilityScoresModule.ModuleId, BodyPartEffectsModule.ModuleId, MovementModule.ModuleId, AurasModule.ModuleId, ProcessingTierModule.ModuleId, RaceModule.ModuleId];
 
     /// <summary>Registers the content codecs for the serialized types this module owns.</summary>
     public void DeclareContentTypes(ContentTypeDeclarations contentTypes)
@@ -76,6 +78,7 @@ public sealed class InventoryModule : IGameModule
         var itemActivationSystem = new ItemActivationSystem(
             componentManager.GetPackedPool<PendingItemActivationComponent>(),
             componentManager.GetPackedPool<ActionLockComponent>(),
+            componentManager.GetPackedPool<MovementComponent>(),
             componentManager.GetPackedPool<PotionCooldownComponent>(),
             context.EffectServices,
             context.Items,

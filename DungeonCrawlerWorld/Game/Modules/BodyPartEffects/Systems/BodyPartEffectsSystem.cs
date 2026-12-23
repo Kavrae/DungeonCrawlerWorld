@@ -21,7 +21,7 @@ namespace Game.Modules.BodyPartEffects.Systems;
 /// </summary>
 /// <remarks>
 /// Each due entity's own Leg/Foot parts compound multiplicatively (per-part 1x at 100% HP up to
-/// 2x at 0% HP) into a single StatModifierTarget.MovementLockFrames debuff; Arm/Hand parts
+/// 2x at 0% HP) into a single StatModifierTarget.MovementCooldownFrames debuff; Arm/Hand parts
 /// compound (per-part 1x down to 0x) into a StatModifierTarget.OutgoingDamage debuff scoped to
 /// GameTags.DeliveryMelee via StatModifierComponent.ConditionTag (melee-only, unlike the movement debuff
 /// above, which applies unconditionally). A non-disabled
@@ -34,7 +34,7 @@ namespace Game.Modules.BodyPartEffects.Systems;
 public sealed class BodyPartEffectsSystem : ITieredSystem
 {
     /// <summary>Per-part multiplier at 0% HP -- 1x at 100% HP, compounding multiplicatively across every Leg/Foot the entity owns.</summary>
-    private const float MaxMovementLockMultiplierPerPart = 2f;
+    private const float MaxMovementCooldownMultiplierPerPart = 2f;
 
     private const float ModifierMagnitudeEpsilon = 0.001f;
 
@@ -101,7 +101,7 @@ public sealed class BodyPartEffectsSystem : ITieredSystem
 
             anyLegOrFoot = true;
             allDisabled &= part.IsDisabled;
-            combinedMultiplier *= MaxMovementLockMultiplierPerPart - HealthFraction(part, maximumHealthAdditive, maximumHealthMultiplicative) * (MaxMovementLockMultiplierPerPart - 1f);
+            combinedMultiplier *= MaxMovementCooldownMultiplierPerPart - HealthFraction(part, maximumHealthAdditive, maximumHealthMultiplicative) * (MaxMovementCooldownMultiplierPerPart - 1f);
         }
 
         // A winged entity flies regardless of its own Leg/Foot condition -- checked before the
@@ -109,7 +109,7 @@ public sealed class BodyPartEffectsSystem : ITieredSystem
         if (!anyLegOrFoot || hasFunctionalWing)
         {
             _movementDisabled.Remove(entityId);
-            RemoveModifier(entityId, StatModifierTarget.MovementLockFrames);
+            RemoveModifier(entityId, StatModifierTarget.MovementCooldownFrames);
             return;
         }
 
@@ -120,12 +120,12 @@ public sealed class BodyPartEffectsSystem : ITieredSystem
                 _movementDisabled.Add(entityId, default);
             }
 
-            RemoveModifier(entityId, StatModifierTarget.MovementLockFrames);
+            RemoveModifier(entityId, StatModifierTarget.MovementCooldownFrames);
             return;
         }
 
         _movementDisabled.Remove(entityId);
-        SyncModifier(entityId, StatModifierTarget.MovementLockFrames, combinedMultiplier);
+        SyncModifier(entityId, StatModifierTarget.MovementCooldownFrames, combinedMultiplier);
     }
 
     private void SyncArmPenalty(int entityId, float maximumHealthAdditive, float maximumHealthMultiplicative)
@@ -216,7 +216,7 @@ public sealed class BodyPartEffectsSystem : ITieredSystem
     }
 
     /// <summary>
-    /// Matches on (Target, ConditionTag) together, not Target alone -- MovementLockFrames is still
+    /// Matches on (Target, ConditionTag) together, not Target alone -- MovementCooldownFrames is still
     /// unconditional and unique to this system, but OutgoingDamage is not: a player-granted melee
     /// buff can also target OutgoingDamage (with its own, different ConditionTag/no condition at
     /// all), and matching by Target alone would find/clobber that unrelated modifier instead of

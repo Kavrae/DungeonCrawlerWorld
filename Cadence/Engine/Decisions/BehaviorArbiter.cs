@@ -34,7 +34,8 @@ public readonly record struct BehaviorDecision(BehaviorChoice Choice, bool Start
 ///
 /// A live commitment (BehaviorCommitment) is kept against everything at its rank and below: only behaviors ranked above
 /// it are asked first, and if none applies the committed behavior is asked again -- with its target handed back -- and
-/// kept, with no draw against its rivals, while it applies. When it no longer applies, a fresh pick follows.
+/// kept, with no draw against its rivals, while it applies. When it no longer applies, a fresh pick follows. An entity
+/// that may only carry on, not start anything new, is asked through Continue instead: its commitment or nothing.
 ///
 /// Choose reads and returns a plain choice; Act carries one out. A caller with many entities chooses for all of them
 /// before any acts, so no choice depends on another entity's act. The arbiter holds no pool and no ref into one: the
@@ -66,25 +67,53 @@ public sealed class BehaviorArbiter<TContext>(BehaviorArbiterOptions options)
                 return interrupt;
             }
 
-            context.CommitmentTarget = commitment.Target;
-            ref readonly var committed = ref set[committedIndex];
-            var evaluation = Evaluate(ref context, committed);
-            var continues = evaluation.Rank > 0 && evaluation.Weight > 0;
-            trace?.Add(new DecisionTraceEntry(committedIndex, committed.Behavior.Name, committed.Rank, evaluation.Rank, evaluation.Weight, committed.ResolvedWeight, 1f, 1f, evaluation.Weight,
-                IsCommitted: true, continues ? DecisionTraceOutcome.Chosen : DecisionTraceOutcome.DidNotApply));
-            if (continues)
+            var kept = KeepCommitted(ref context, set, committedIndex, commitment, trace);
+            if (!kept.IsNone)
             {
-                SetPath(trace, DecisionPath.Continued);
-                return new BehaviorChoice((short)committedIndex, evaluation.Rank, ContinuesCommitment: true);
+                return kept;
             }
 
-            context.CommitmentTarget = EntityKey.None;
             trace?.RemoveFirst(_interruptEvaluations.Count);
         }
 
         var choice = ChooseAmong(ref context, set, rankFloor: 0, trace, evaluated: null);
         SetPath(trace, choice.IsNone ? DecisionPath.Nothing : DecisionPath.FreshPick);
         return choice;
+    }
+
+    /// <summary>Chooses only whether context's entity carries on with its live commitment: that behavior while it applies, else none. No other behavior is asked and nothing is drawn; writes nothing and calls no Act.</summary>
+    /// <param name="trace">Filled with the committed behavior's evaluation, when given.</param>
+    public BehaviorChoice Continue(ref TContext context, BehaviorSet<TContext> set, in BehaviorCommitment commitment, DecisionTrace? trace = null)
+    {
+        trace?.Begin(context.Now);
+        context.CommitmentTarget = EntityKey.None;
+        var committedIndex = commitment.IsLiveAt(context.Now) ? set.IndexOf(commitment.BehaviorSessionId) : -1;
+        var choice = committedIndex >= 0 ? KeepCommitted(ref context, set, committedIndex, commitment, trace) : BehaviorChoice.None;
+        if (choice.IsNone)
+        {
+            SetPath(trace, DecisionPath.Nothing);
+        }
+
+        return choice;
+    }
+
+    /// <summary>The committed behavior again, with its target handed back, while it applies; none, with the target taken away, once it doesn't.</summary>
+    private static BehaviorChoice KeepCommitted(ref TContext context, BehaviorSet<TContext> set, int committedIndex, in BehaviorCommitment commitment, DecisionTrace? trace)
+    {
+        context.CommitmentTarget = commitment.Target;
+        ref readonly var committed = ref set[committedIndex];
+        var evaluation = Evaluate(ref context, committed);
+        var continues = evaluation.Rank > 0 && evaluation.Weight > 0;
+        trace?.Add(new DecisionTraceEntry(committedIndex, committed.Behavior.Name, committed.Rank, evaluation.Rank, evaluation.Weight, committed.ResolvedWeight, 1f, 1f, evaluation.Weight,
+            IsCommitted: true, continues ? DecisionTraceOutcome.Chosen : DecisionTraceOutcome.DidNotApply));
+        if (continues)
+        {
+            SetPath(trace, DecisionPath.Continued);
+            return new BehaviorChoice((short)committedIndex, evaluation.Rank, ContinuesCommitment: true);
+        }
+
+        context.CommitmentTarget = EntityKey.None;
+        return BehaviorChoice.None;
     }
 
     /// <summary>Carries out choice: calls its behavior's Act, with the commitment's target when it continues one, and starts a commitment when a fresh pick's grant asks for one.</summary>

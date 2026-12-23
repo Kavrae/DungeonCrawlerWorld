@@ -6,8 +6,11 @@ using Game.Blueprints.Composites;
 using Game.Bootstrap;
 using Game.Floors;
 using Game.Modules.Actions;
+using Game.Modules.Actions.Activators;
 using Game.Modules.Actions.Components;
 using Game.Modules.Core.Components;
+using Game.Modules.Inventory;
+using Game.Modules.Movement;
 using Game.Modules.Movement.Components;
 using Game.Spawning;
 using Game.Terrain;
@@ -45,6 +48,8 @@ public sealed class PlayerWalkTests
         }
 
         public GameSession Session { get; }
+
+        public long Frame => _frame;
 
         public int PlayerEntityId { get; }
 
@@ -249,34 +254,278 @@ public sealed class PlayerWalkTests
         Assert.IsNull(scene.TargetMapPosition);
     }
 
-    [TestMethod]
-    public void AnActivation_EndsTheWalk()
+    private static bool Use(Scene scene, Guid actionId, Vector3Int aim) =>
+        scene.Commands.QueueAction(actionId, scene.Session.Views.TargetingView.Select(
+            scene.PlayerEntityId, TestContent.Action(actionId).Activator, TargetingMode.Ground, aim, scene.Session.SimulationClock.CurrentFrame));
+
+    private static uint GivePotion(Scene scene, ActionTiming timing)
     {
-        var scene = new Scene(Tile(4, 10));
+        var potion = TestContent.Item(BuiltInItemIds.HealthPotion);
+        return InventoryActions.AddItemWithOverride(
+            scene.Session.EcsContext.ComponentManager, scene.PlayerEntityId, potion with { Activator = (PotionActivator)potion.Activator! with { Timing = timing } }, quantity: 5);
+    }
+
+    private static bool Drink(Scene scene, uint stackInstanceId) =>
+        scene.Commands.QueueItemActivation(stackInstanceId, TargetSelection.Ground(scene.PlayerPosition));
+
+    /// <summary>Every use the player makes, with the frame and tile it went on.</summary>
+    private static List<(long Frame, Vector3Int Tile)> RecordUses(Scene scene)
+    {
+        var uses = new List<(long, Vector3Int)>();
+        scene.Session.EcsContext.EventBus.Subscribe<ActivationUsedEvent>(used =>
+        {
+            if (used.EntityId == scene.PlayerEntityId)
+            {
+                uses.Add((scene.Frame, scene.PlayerPosition));
+            }
+        });
+        return uses;
+    }
+
+    private static int FramesUntilStepEnds(Scene scene) =>
+        MovementCooldown.FramesUntilStepEnds(scene.Session.EcsContext.ComponentManager.GetPackedPool<MovementComponent>(), scene.PlayerEntityId, scene.Frame);
+
+    [TestMethod]
+    [DataRow(ActionTimingCategory.Immediate, false)]
+    [DataRow(ActionTimingCategory.Immediate, true)]
+    [DataRow(ActionTimingCategory.Delayed, false)]
+    [DataRow(ActionTimingCategory.Delayed, true)]
+    [DataRow(ActionTimingCategory.FreeCast, false)]
+    [DataRow(ActionTimingCategory.FreeCast, true)]
+    public void AUseMidStep_FiresFromTheTileSteppedTo_AndTheWalkReachesWhereItWasGoing(ActionTimingCategory category, bool usesItem)
+    {
+        var scene = new Scene(Tile(4, 10), isLit: true);
+        var uses = RecordUses(scene);
+        var potion = GivePotion(scene, new ActionTiming(category, ActionLockFrames: category == ActionTimingCategory.Delayed ? (ushort)40 : null));
         scene.Commands.MoveTo(Tile(20, 10));
         scene.RunUntilMoved();
-        for (var frame = 0; frame < MaximumFrames && !scene.Commands.CanQueueAction(BuiltInActionIds.QuickAttack); frame++)
+        scene.RunFrames(4);
+        var tile = scene.PlayerPosition;
+        var stepEndsAtFrame = scene.Frame + FramesUntilStepEnds(scene);
+        var pressedAtFrame = scene.Frame;
+        var actionId = category switch
         {
+            ActionTimingCategory.Immediate => BuiltInActionIds.QuickAttack,
+            ActionTimingCategory.Delayed => BuiltInActionIds.PowerAttack,
+            _ => BuiltInActionIds.BattleFury,
+        };
+        var delayFrames = category != ActionTimingCategory.Delayed ? 0 : usesItem ? 40 : 60;
+
+        Assert.IsTrue(usesItem ? Drink(scene, potion) : Use(scene, actionId, tile + new Vector3Int(1, 0, 0)));
+        while (uses.Count == 0)
+        {
+            Assert.IsLessThan(pressedAtFrame + 200, scene.Frame, "It never fired.");
             scene.RunFrame();
         }
 
+        Assert.AreEqual(tile, uses[0].Tile);
+        Assert.AreEqual(category == ActionTimingCategory.FreeCast ? pressedAtFrame + 1 : stepEndsAtFrame + delayFrames, uses[0].Frame);
         Assert.IsTrue(scene.Walk.IsWalking);
+        if (category != ActionTimingCategory.FreeCast)
+        {
+            var wentAtFrame = scene.Frame;
+            scene.RunUntilMoved();
+            Assert.AreEqual(wentAtFrame + 1, scene.Frame, "The next step waits for no lock.");
+        }
 
-        Assert.IsTrue(scene.Commands.QueueAction(BuiltInActionIds.QuickAttack, TargetSelection.Ground(scene.PlayerPosition + new Vector3Int(1, 0, 0))));
-
-        Assert.AreEqual(PlayerWalkStop.Replaced, scene.Stops.Single());
+        scene.RunUntilStopped();
+        Assert.AreEqual(Tile(20, 10), scene.PlayerPosition);
+        CollectionAssert.AreEqual(new[] { PlayerWalkStop.Arrived }, scene.Stops);
     }
 
     [TestMethod]
-    public void ADodge_EndsTheWalk()
+    public void FreeCastUsesAndToggles_NeverChangeTheFrameOfAStep()
     {
-        var scene = new Scene(Tile(4, 10));
+        List<(long, Vector3Int)> StepsOf(bool usesThings)
+        {
+            var scene = new Scene(Tile(4, 10), isLit: true);
+            var uses = RecordUses(scene);
+            var potion = GivePotion(scene, new ActionTiming(ActionTimingCategory.FreeCast));
+            var steps = new List<(long, Vector3Int)>();
+            scene.Commands.MoveTo(Tile(24, 14));
+            while (scene.Walk.IsWalking)
+            {
+                Assert.IsLessThan(MaximumFrames, scene.Frame);
+                if (usesThings)
+                {
+                    _ = (scene.Frame % 3) switch
+                    {
+                        0 => Use(scene, BuiltInActionIds.Lantern, scene.PlayerPosition),
+                        1 => Use(scene, BuiltInActionIds.BattleFury, scene.PlayerPosition),
+                        _ => Drink(scene, potion),
+                    };
+                }
+
+                var before = scene.PlayerPosition;
+                scene.RunFrame();
+                if (scene.PlayerPosition != before)
+                {
+                    steps.Add((scene.Frame, scene.PlayerPosition));
+                }
+            }
+
+            Assert.AreEqual(usesThings, uses.Count > 5, $"{uses.Count} uses.");
+            return steps;
+        }
+
+        CollectionAssert.AreEqual(StepsOf(usesThings: false), StepsOf(usesThings: true));
+    }
+
+    [TestMethod]
+    public void AUseWaitingForTheLock_LetsStepsGoOn_AndGoesAsTheFirstStepAfterItEnds()
+    {
+        var scene = new Scene(Tile(4, 10), isLit: true);
+        var uses = RecordUses(scene);
         scene.Commands.MoveTo(Tile(20, 10));
         scene.RunUntilMoved();
+        var locks = scene.Session.EcsContext.ComponentManager.GetPackedPool<ActionLockComponent>();
+        var stepEndsAtFrame = scene.Frame + FramesUntilStepEnds(scene);
+        scene.RunFrames(FramesUntilStepEnds(scene) - 5);
+        ActionLockGate.Lock(locks, scene.PlayerEntityId, scene.Frame, framesToWait: 10);
 
-        Assert.IsTrue(scene.Commands.QueueAction(BuiltInActionIds.Dodge, TargetSelection.Ground(scene.PlayerPosition + new Vector3Int(0, 1, 0)), stepDirectionOnActivation: new Vector3Int(0, 1, 0)));
+        Assert.IsTrue(Use(scene, BuiltInActionIds.QuickAttack, scene.PlayerPosition));
+        scene.RunUntilMoved();
+        Assert.AreEqual(stepEndsAtFrame, scene.Frame, "The lock holds no step back.");
+        Assert.IsEmpty(uses);
+        var secondStepEndsAtFrame = scene.Frame + FramesUntilStepEnds(scene);
+        while (uses.Count == 0)
+        {
+            Assert.IsLessThanOrEqualTo(secondStepEndsAtFrame, scene.Frame);
+            scene.RunFrame();
+        }
 
-        Assert.AreEqual(PlayerWalkStop.Replaced, scene.Stops.Single());
+        Assert.AreEqual(secondStepEndsAtFrame, uses[0].Frame);
+    }
+
+    [TestMethod]
+    public void AUseWaitingForTheLock_WalkedOutOfReachOfItsAim_IsRefusedAndSpendsNothing()
+    {
+        var scene = new Scene(Tile(10, 10), isLit: true);
+        var uses = RecordUses(scene);
+        var potion = GivePotion(scene, new ActionTiming(ActionTimingCategory.Immediate));
+        var spec = TestContent.Item(BuiltInItemIds.HealthPotion).Activator!.Targeting;
+        var refused = new List<Vector3Int>();
+        scene.Commands.WaitingUseRefused += refused.Add;
+        var componentManager = scene.Session.EcsContext.ComponentManager;
+        scene.Commands.MoveTo(Tile(26, 10));
+        scene.RunUntilMoved();
+        scene.RunFrames(FramesUntilStepEnds(scene) - 5);
+        ActionLockGate.Lock(componentManager.GetPackedPool<ActionLockComponent>(), scene.PlayerEntityId, scene.Frame, framesToWait: 10);
+        var aimedTile = scene.PlayerPosition - new Vector3Int(spec.MaximumRange, 0, 0);
+
+        Assert.IsTrue(scene.Commands.QueueItemActivation(potion, TargetSelection.Ground(aimedTile, spec)));
+        scene.RunUntilStopped();
+
+        CollectionAssert.AreEqual(new[] { aimedTile }, refused);
+        Assert.IsEmpty(uses);
+        Assert.IsTrue(InventoryQueries.TryFindByStackInstanceId(componentManager.GetMultiPool<Game.Modules.Inventory.Components.InventoryItemStackComponent>(), scene.PlayerEntityId, potion, out var stack));
+        Assert.AreEqual(5, (int)stack.Quantity);
+        Assert.AreEqual(Tile(26, 10), scene.PlayerPosition);
+    }
+
+    [TestMethod]
+    public void AUsePressedAfterTheNextStepWasWritten_GoesFirst_AndCostsTheWalkNoSearch()
+    {
+        var scene = new Scene(Tile(4, 10), isLit: true);
+        var uses = RecordUses(scene);
+        scene.Commands.MoveTo(Tile(20, 14));
+        scene.RunUntilMoved();
+        scene.RunFrames(FramesUntilStepEnds(scene) - 1);
+        var tile = scene.PlayerPosition;
+        var searches = scene.Walk.SearchCount;
+        var stepsAhead = scene.Walk.StepsAhead.ToArray();
+
+        scene.Commands.Flush(default);
+        Assert.HasCount(stepsAhead.Length - 1, scene.Walk.StepsAhead.ToArray(), "Precondition: the next step was written.");
+        Assert.IsTrue(Use(scene, BuiltInActionIds.QuickAttack, tile));
+        CollectionAssert.AreEqual(stepsAhead, scene.Walk.StepsAhead.ToArray());
+
+        scene.RunFrame();
+        Assert.AreEqual(tile, uses.Single().Tile);
+        scene.RunUntilStopped();
+        Assert.AreEqual(Tile(20, 14), scene.PlayerPosition);
+        Assert.AreEqual(searches, scene.Walk.SearchCount);
+    }
+
+    [TestMethod]
+    [DataRow(false, DisplayName = "To a tile")]
+    [DataRow(true, DisplayName = "To a chest")]
+    public void ADodge_MovesThePlayerAtOnce_AndTheWalkGoesOnByANewPath(bool toChest)
+    {
+        var scene = new Scene(Tile(4, 10), isLit: true);
+        var chest = scene.Chest(20, 10);
+        scene.RunFrames(2);
+        Assert.AreEqual(PlayerWalkRefusal.None, toChest ? scene.Commands.MoveToEntity(chest) : scene.Commands.MoveTo(Tile(20, 14)));
+        scene.RunUntilMoved();
+        scene.RunFrames(4);
+        var tile = scene.PlayerPosition;
+        var searches = scene.Walk.SearchCount;
+
+        Assert.IsTrue(scene.Commands.QueueAction(BuiltInActionIds.Dodge, TargetSelection.Ground(tile), stepDirectionOnActivation: new Vector3Int(0, -1, 0)));
+        scene.RunFrames(2);
+        Assert.AreEqual(tile + new Vector3Int(0, -1, 0), scene.PlayerPosition);
+        Assert.IsTrue(scene.Walk.IsWalking);
+
+        scene.RunUntilMoved();
+        Assert.AreEqual(searches + 1, scene.Walk.SearchCount);
+        scene.RunUntilStopped();
+        CollectionAssert.AreEqual(new[] { PlayerWalkStop.Arrived }, scene.Stops);
+        if (!toChest)
+        {
+            Assert.AreEqual(Tile(20, 14), scene.PlayerPosition);
+        }
+    }
+
+    [TestMethod]
+    public void CancellingAWindup_LetsTheWalkGoOn_AndStoppingAfterThatEndsIt()
+    {
+        var scene = new Scene(Tile(4, 10), isLit: true);
+        scene.Commands.MoveTo(Tile(20, 10));
+        scene.RunUntilMoved();
+        Assert.IsTrue(Use(scene, BuiltInActionIds.PowerAttack, scene.PlayerPosition));
+        var windups = scene.Session.EcsContext.ComponentManager.GetPackedPool<PendingWindupComponent>();
+        while (!windups.Has(scene.PlayerEntityId))
+        {
+            Assert.IsLessThan(200, scene.Frame, "The windup never started.");
+            scene.RunFrame();
+        }
+
+        scene.RunFrames(5);
+        var tile = scene.PlayerPosition;
+        Assert.IsTrue(scene.Commands.TryCancelWindup(scene.Frame));
+        Assert.IsTrue(scene.Walk.IsWalking);
+        scene.RunFrame();
+        Assert.AreNotEqual(tile, scene.PlayerPosition, "Cancelling freed the movement the windup held.");
+
+        tile = scene.PlayerPosition;
+        Assert.IsTrue(scene.Commands.StopWalking());
+        scene.RunFrames(60);
+        Assert.AreEqual(tile, scene.PlayerPosition);
+        CollectionAssert.AreEqual(new[] { PlayerWalkStop.Stopped }, scene.Stops);
+    }
+
+    [TestMethod]
+    public void AWalkIntoRange_WaitsWhereItStops_ForTheActionLock()
+    {
+        var scene = new Scene(Tile(4, 10), isLit: true);
+        scene.Chest(8, 10);
+        scene.RunFrames(2);
+        var spec = new TargetingSpec(Engine.Tiles.TargetShape.Adjacent, MaximumRange: 0, Anchor: Engine.Tiles.TargetAnchor.Caster);
+        Assert.AreEqual(PlayerWalkRefusal.None, scene.Commands.MoveToUse(spec, TargetSelection.Ground(Tile(8, 10), spec)));
+        var locks = scene.Session.EcsContext.ComponentManager.GetPackedPool<ActionLockComponent>();
+        const int LockFrames = 300;
+        var lockEndsAtFrame = scene.Frame + LockFrames;
+        ActionLockGate.Lock(locks, scene.PlayerEntityId, scene.Frame, LockFrames);
+
+        while (scene.Frame < lockEndsAtFrame - 1)
+        {
+            scene.RunFrame();
+            Assert.IsTrue(scene.Walk.IsWalking, $"Frame {scene.Frame}");
+        }
+
+        Assert.AreEqual(7, scene.PlayerPosition.X, "It walked there without waiting for the lock.");
+        scene.RunFrame();
+        Assert.AreEqual(PlayerWalkStop.Arrived, scene.Stops.Single());
     }
 
     [TestMethod]
@@ -715,20 +964,20 @@ public sealed class PlayerWalkTests
     }
 
     [TestMethod]
-    public void AWalkToAnEntity_EndsTheMomentItTouches_WithoutWaitingForTheActionLock()
+    public void AWalkToAnEntity_EndsTheMomentItTouches_WithoutWaitingForTheLastStepsCooldown()
     {
         var scene = new Scene(Tile(4, 10));
         var chest = scene.Chest(12, 10);
         scene.RunFrames(2);
-        var actionLocks = scene.Session.EcsContext.ComponentManager.GetPackedPool<ActionLockComponent>();
-        var wasLockedOnArrival = false;
-        scene.Walk.Stopped += reason => wasLockedOnArrival = reason == PlayerWalkStop.Arrived && ActionLockGate.IsBlocked(actionLocks, scene.PlayerEntityId, scene.Session.SimulationClock.CurrentFrame);
+        var movements = scene.Session.EcsContext.ComponentManager.GetPackedPool<MovementComponent>();
+        var wasSteppingOnArrival = false;
+        scene.Walk.Stopped += reason => wasSteppingOnArrival = reason == PlayerWalkStop.Arrived && MovementCooldown.FramesUntilStepEnds(movements, scene.PlayerEntityId, scene.Session.SimulationClock.CurrentFrame) > 0;
 
         scene.Commands.MoveToEntity(chest);
         scene.RunUntilStopped();
 
         Assert.AreEqual(PlayerWalkStop.Arrived, scene.Stops.Last());
-        Assert.IsTrue(wasLockedOnArrival, "The last step's lock is still on when the walk arrives.");
+        Assert.IsTrue(wasSteppingOnArrival, "The last step's cooldown is still running when the walk arrives.");
     }
 
     [TestMethod]

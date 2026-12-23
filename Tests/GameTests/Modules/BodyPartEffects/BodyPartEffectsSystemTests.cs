@@ -49,7 +49,7 @@ public sealed class BodyPartEffectsSystemTests
     }
 
     [TestMethod]
-    public void Update_OneDamagedLeg_GrantsProportionalMovementLockFramesModifier()
+    public void Update_OneDamagedLeg_GrantsProportionalMovementCooldownFramesModifier()
     {
         var world = BodyPartTestWorld.WithParts(0, ("Left Leg", BodyPartType.Leg, 50, 100, false));
         var statModifiers = CreateStatModifiersPool();
@@ -57,9 +57,9 @@ public sealed class BodyPartEffectsSystemTests
 
         system.Update(default, 0);
 
-        Assert.IsTrue(TryGetModifier(statModifiers, 0, StatModifierTarget.MovementLockFrames, out var magnitude));
+        Assert.IsTrue(TryGetModifier(statModifiers, 0, StatModifierTarget.MovementCooldownFrames, out var magnitude));
         Assert.AreEqual(0.5f, magnitude, 0.001f, "50% HP -> 1.5x lock frames -> +0.5 multiplicative magnitude.");
-        Assert.AreEqual(150f, StatModifierMath.GetEffectiveValue(statModifiers, 0, StatModifierTarget.MovementLockFrames, 100f), 0.01f);
+        Assert.AreEqual(150f, StatModifierMath.GetEffectiveValue(statModifiers, 0, StatModifierTarget.MovementCooldownFrames, 100f), 0.01f);
     }
 
     [TestMethod]
@@ -73,7 +73,7 @@ public sealed class BodyPartEffectsSystemTests
 
         system.Update(default, 0);
 
-        Assert.IsTrue(TryGetModifier(statModifiers, 0, StatModifierTarget.MovementLockFrames, out var magnitude));
+        Assert.IsTrue(TryGetModifier(statModifiers, 0, StatModifierTarget.MovementCooldownFrames, out var magnitude));
         Assert.AreEqual(0.5f, magnitude, 0.001f, "100 of a doubled 200 is half health, as a Boss's leg is.");
     }
 
@@ -87,7 +87,7 @@ public sealed class BodyPartEffectsSystemTests
         system.Update(default, 0);
 
         // Each leg alone is 1.5x -- two legs compound to 1.5*1.5 = 2.25x, not just 1.5x or a flat sum.
-        Assert.AreEqual(225f, StatModifierMath.GetEffectiveValue(statModifiers, 0, StatModifierTarget.MovementLockFrames, 100f), 0.01f);
+        Assert.AreEqual(225f, StatModifierMath.GetEffectiveValue(statModifiers, 0, StatModifierTarget.MovementCooldownFrames, 100f), 0.01f);
     }
 
     [TestMethod]
@@ -99,7 +99,7 @@ public sealed class BodyPartEffectsSystemTests
 
         system.Update(default, 0);
 
-        Assert.IsFalse(TryGetModifier(statModifiers, 0, StatModifierTarget.MovementLockFrames, out _));
+        Assert.IsFalse(TryGetModifier(statModifiers, 0, StatModifierTarget.MovementCooldownFrames, out _));
     }
 
     [TestMethod]
@@ -113,7 +113,7 @@ public sealed class BodyPartEffectsSystemTests
         system.Update(default, 0);
 
         Assert.IsFalse(movementDisabled.Has(0), "Only one of two legs is disabled -- movement should be penalized, not hard-blocked.");
-        Assert.AreEqual(200f, StatModifierMath.GetEffectiveValue(statModifiers, 0, StatModifierTarget.MovementLockFrames, 100f), 0.01f, "Disabled leg contributes its full 2x; the healthy leg contributes 1x.");
+        Assert.AreEqual(200f, StatModifierMath.GetEffectiveValue(statModifiers, 0, StatModifierTarget.MovementCooldownFrames, 100f), 0.01f, "Disabled leg contributes its full 2x; the healthy leg contributes 1x.");
     }
 
     [TestMethod]
@@ -127,7 +127,7 @@ public sealed class BodyPartEffectsSystemTests
         system.Update(default, 0);
 
         Assert.IsTrue(movementDisabled.Has(0));
-        Assert.IsFalse(TryGetModifier(statModifiers, 0, StatModifierTarget.MovementLockFrames, out _), "Hard-blocked -- no lingering multiplier needed on top.");
+        Assert.IsFalse(TryGetModifier(statModifiers, 0, StatModifierTarget.MovementCooldownFrames, out _), "Hard-blocked -- no lingering multiplier needed on top.");
     }
 
     [TestMethod]
@@ -141,7 +141,7 @@ public sealed class BodyPartEffectsSystemTests
         system.Update(default, 0);
 
         Assert.IsFalse(movementDisabled.Has(0));
-        Assert.IsFalse(TryGetModifier(statModifiers, 0, StatModifierTarget.MovementLockFrames, out _));
+        Assert.IsFalse(TryGetModifier(statModifiers, 0, StatModifierTarget.MovementCooldownFrames, out _));
     }
 
     [TestMethod]
@@ -219,7 +219,7 @@ public sealed class BodyPartEffectsSystemTests
         system.Update(default, 0);
 
         Assert.IsFalse(movementDisabled.Has(0));
-        Assert.IsFalse(TryGetModifier(statModifiers, 0, StatModifierTarget.MovementLockFrames, out _));
+        Assert.IsFalse(TryGetModifier(statModifiers, 0, StatModifierTarget.MovementCooldownFrames, out _));
     }
 
 }

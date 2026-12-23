@@ -90,7 +90,10 @@ public static class NpcDecisionText
         NpcDecisionGateKind.Dead => "dead",
         NpcDecisionGateKind.Idling => $"idling, {Seconds(gate.UntilFrame - now)} left",
         NpcDecisionGateKind.Locked => $"action locked, {Seconds(gate.UntilFrame - now)} left",
-        NpcDecisionGateKind.Stepping => "taking a step",
+        NpcDecisionGateKind.LockedButCommitted => $"action locked, {Seconds(gate.UntilFrame - now)} left, but keeps its commitment",
+        NpcDecisionGateKind.HeldInPlace => $"held in place, {Seconds(gate.UntilFrame - now)} left",
+        NpcDecisionGateKind.WindingUp => $"winding up, {Seconds(gate.UntilFrame - now)} left",
+        NpcDecisionGateKind.Stepping => gate.UntilFrame == 0 ? "taking a step" : $"taking a step, {Seconds(gate.UntilFrame - now)} left",
         _ => gate.Kind.ToString(),
     };
 

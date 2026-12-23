@@ -1094,33 +1094,6 @@ hold where it is.
 
 ### High Priority
 
-#### Movement off the action lock again: walking and casting together
-
-A step sets the shared action lock today (`MovementSystem` through `ActionLockGate.Lock`), so a walk (part 3's
-click-to-move, `PlayerWalk`) and an action wait on each other: casting while walking is hard to time, since every step
-pushes the next cast back. Give movement its own cooldown again, so an entity can act while it walks.
-- **Walking speed stays gated:** a step sets a movement cooldown of its own (a plain `uint` "can step again at" frame,
-  compared at the reader), its length a variable speed from the walker's agility -- Dexterity, since the game has no
-  Agility score -- on a curve of its own, separate from the action lock's. The diagonal x1.41 and the Legs/Feet
-  penalties (`BodyPartEffectsSystem`) move onto it.
-- **Dodge uses the movement cooldown**, not one of its own and never the action lock: the player can auto-path or
-  dodge-move constantly, and dodge-moving costs only the constant input it needs. Its length follows everything a
-  step's does -- Dexterity, the diagonal, and leg and foot damage (the Legs/Feet penalties) -- so a crawler with
-  wounded legs dodges as slowly as it walks, never faster.
-- **A step's slide lasts exactly the movement cooldown** (asked 2026-12-22), after every modifier: Dexterity, the
-  diagonal, leg and foot damage, buffs and debuffs. The slide then reaches its tile just as the next step may start, so
-  a walk looks like one steady movement at any speed. Today `MapEntityMotion` slides over the frames until the next step
-  but no longer than `MaximumSlideFrames` (15, 0.25 s), so a slow walker glides, then stands still until its next step.
-  - `EntityStepView.FramesUntilNextStep` reads the movement cooldown instead of the action lock, and the 0.25 s cap goes
-    (or stays only for a creature so slow it would be drawn far from its tile).
-  - The next step must start on the very frame the slide ends: a frame's wait between them shows as a stutter.
-  - A cooldown changed mid-step (a leg wounded, a slow) changes the slide's remaining time with it, never its position.
-- **Decide:** what a Delayed windup does to walking (part 3 holds a walk still during a windup, as today); what
-  Stagger and Paralysis set (both cooldowns, today's rule); how the input buffer holds a move and an action at once;
-  NPCs on the same rules.
-- Overlaps "Walking and action animations" (Presentation, High), whose first part is this rule: build them as one, the
-  animation's duration being the movement cooldown.
-
 #### Isometric characters: art for the player and every creature (2026-12-22)
 
 Was Phase 5b of `PLAN-isometric-stone-crypt.md`; moved here because no suitable pack has been found. **Waits for the user
@@ -1852,7 +1825,7 @@ harder to notice.
   switch the creature to crawling instead of stopping it, so those steps are taken, slowly.
 - **By choice:** a mode the player and NPCs can switch into for stealth -- the Sneaking mode of "Stealth -- perception,
   sneaking, invisibility and sound detection" (High), or a slower, quieter step below it. Decide which when both exist.
-- **Cost:** a longer movement lock per step (a `MovementLockFrames` modifier, as leg damage already applies), not a new
+- **Cost:** a longer movement cooldown per step (a `MovementCooldownFrames` modifier, as leg damage already applies), not a new
   timer.
 - **To decide:** whether arms matter (crawling with disabled arms too), what it does to melee and Dodge, and how it is
   drawn.
@@ -2077,7 +2050,7 @@ equipment, and this entry supersedes them once settled.
   OutgoingDamage multiplier: one destroyed hand is a 0% multiplier (-100%), so a goblin with a broken
   left hand and a whole right arm can hit for nothing, while `MeleeDisabledComponent` -- the hard block --
   needs every Arm and Hand at 0. The penalty and the block disagree, and neither knows which hand acts.
-- **The leg rule.** `SyncLegPenalty` multiplies `2 - fraction` per Leg and Foot into MovementLockFrames
+- **The leg rule.** `SyncLegPenalty` multiplies `2 - fraction` per Leg and Foot into MovementCooldownFrames
   (each part up to x2, so four injured parts compound to x16 on a humanoid, and a spider's eight legs to
   x256 long before any is gone), and `MovementDisabledComponent` needs every Leg and Foot at 0. More legs
   makes a creature *more* fragile, the opposite of what more legs should mean. Any working Wing cancels
@@ -2122,7 +2095,7 @@ equipment, and this entry supersedes them once settled.
     plan's stance limbs, not a fixed count ("half my legs"), so a quadruped kicks with one leg while
     three hold it up, and a biped kicking needs the other one sound. Kick also uses the kicking leg's
     `Strike`.
-  - *Movement itself* is a stance requirement on every step: speed (MovementLockFrames) follows the
+  - *Movement itself* is a stance requirement on every step: speed (MovementCooldownFrames) follows the
     entity's stance capacity as a fraction of its plan's (`working stance / total stance`, best first),
     with a floor where it can't stand (below half its stance limbs: it crawls -- slow, no Dodge -- and
     at none it can't move). Flying replaces stance with flight while airborne, not merely because a wing
@@ -2885,7 +2858,9 @@ answer -- a "supersedes" Guid on the action, read by `EntityActions` when it lis
 No NPC behavior uses a dodge. Add one (`Game.Modules.NpcBehavior`) that finds the entity's dodge by what it does
 (`Dodges.IsDodge` over `EntityActions`), not by Dodge's Guid -- so an NPC holding an enhanced dodge uses it -- and fires
 it against a telegraphed `Trait.Dodgeable` windup aimed at it (`TargetingView.IsWindupDodgeable`), stepping out of
-the telegraph where a step exists. A blocked step turns by the player's rule (`Dodges.TryChooseStep`). Its consideration is the windup's time left against the NPC's action lock.
+the telegraph where a step exists. A blocked step turns by the player's rule (`Dodges.TryChooseStep`). A dodge waits for neither
+the action lock nor a step, only for another dodge's movement cooldown, but creatures decide only between steps
+(`NpcDecisionSystem`), so this needs a way to decide mid-step. Its consideration is the windup's time left.
 
 #### Repair destroyed items
 
@@ -3977,34 +3952,15 @@ the reverse.
 #### Walking and action animations
 
 Inspired by Dungeon Settlers. Supersedes the former Medium "Lerp movement animation between tiles"
-entry. Three parts:
-- **Movement on its own cooldown**: today a step sets the shared `ActionLockComponent`
-  (`MovementSystem` through `ActionLockGate.Lock`, ×√2 on a diagonal), so an entity either moves or
-  acts. Give movement a separate cooldown -- a plain `uint` "can step again at" frame compared at the
-  reader, the "nothing happens, it just stops gating" timer shape -- so an entity can attack, cast or
-  use an item while walking, which speeds up the pace of play. Movement stops reading and writing the
-  action lock; actions stop being gated by a step. Decided rules:
-  - **Delayed windups**: a windup starts once the current step's walk animation has finished, and
-    blocks walking until it completes or is cancelled.
-  - **Dodge**: sets its own cooldown (as long as the action lock today; decide whether it follows the
-    movement cooldown instead) and the movement cooldown, never the action lock (it is FreeCast).
-  - **Stagger**: sets both the movement cooldown and the action lock, so the entity can neither move
-    nor act.
-  - **Movement speed**: one value sets both the walk animation's duration and the movement cooldown,
-    so the two always match; the slide between tiles already drawn takes the same value ("Movement off
-    the action lock again", Game, High). It scales off Dexterity on a curve of its own -- like the action lock's
-    (Dex 1 → 30 / 300 → 15 frames) but separate so it can be tuned separately -- and doesn't read
-    `ActionLockFrames`. The diagonal ×√2 and the Legs/Feet penalties in `BodyPartEffectsSystem` move
-    onto it.
-  - **NPCs** follow the same rules (their utility AI picks a move and an action independently).
-  Still open: how the input buffer holds one move and one action at the same time. Melee and
-  Target-mode resolution must hold up against a target that is mid-step more often than today.
+entry. Movement's own cooldown is built (IMPLEMENTATION-NOTES "Movement on its own cooldown"), and a step's slide lasts
+exactly that long, so a walk cycle takes its duration from it. Two parts are left:
 - **Walking**: a step is already drawn as a slide (`MapEntityMotion`), drawn at the depth it has reached. What is left is
   a walk-cycle frame sequence where a sprite has one. Purely visual -- grid position/occupancy still change
   instantly.
 - **Actions**: a short per-action animation (windup during a Delayed action's charge, a strike on
   activation). Could drive off `IMapViewQuery.GetChargeFraction`, which the charge fill already
-  reads.
+  reads. Anchor it on the sprite's slide position (`MapEntityMotion.OffsetOf`, read every frame), never the entity's
+  tile: a FreeCast use fires mid-step, while the sprite is still drawn on its way to the tile the entity is already on.
 
 Needs a frame-sequence concept `SpriteComponent`/`SpriteManifest` don't have yet (one cell per
 entity today, chosen once at build). Scope to Local tier -- nothing off-screen should pay for

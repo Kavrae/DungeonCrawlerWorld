@@ -305,9 +305,9 @@ public static class ItemComparisonStatExtraction
             stats.Add(new ItemComparisonStat("activator:timingCategory", TimingText.Word(category), null, HigherIsBetter: true, TimingText.Tooltip(category), TooltipTitle: timingTitle));
         }
 
-        if (activator.Timing.ReleasesActionLock)
+        if (activator.Timing.CancelsWindup)
         {
-            stats.Add(new ItemComparisonStat("activator:releasesActionLock", TimingText.ReleasesActionLock, null, HigherIsBetter: true, TimingText.ReleasesActionLockTooltip, TooltipTitle: TimingText.ReleasesActionLock));
+            stats.Add(new ItemComparisonStat("activator:cancelsWindup", TimingText.CancelsWindup, null, HigherIsBetter: true, TimingText.CancelsWindupTooltip, TooltipTitle: TimingText.CancelsWindup));
         }
 
         if (activator.Timing.ActionLockFrames is { } actionLockFrames)
@@ -323,11 +323,11 @@ public static class ItemComparisonStatExtraction
         {
             stats.Add(CooldownStat(cooldownFrames, FormatSeconds(cooldownFrames), TimingText.CooldownTooltip));
         }
-        else if (activator.Timing.CooldownMatchesActionLock)
+        else if (activator.Timing.UsesMovementCooldown)
         {
-            stats.Add((preview?.ActionLockFrames ?? activator.Timing.ActionLockFrames) is { } lockFrames
-                ? CooldownStat(lockFrames, TimingText.Seconds(lockFrames), CooldownMatchesActionLockTooltip)
-                : new ItemComparisonStat("activator:cooldown", "Cooldown: your action lock", null, HigherIsBetter: false, CooldownMatchesActionLockTooltip, ValueWhenAbsent: 0, TooltipTitle: "Cooldown: your action lock"));
+            stats.Add(preview?.MovementCooldownFrames is { } stepFrames
+                ? CooldownStat(stepFrames, TimingText.Seconds(stepFrames), TimingText.MovementCooldownTooltip)
+                : new ItemComparisonStat("activator:cooldown", "Cooldown: one step", null, HigherIsBetter: false, TimingText.MovementCooldownTooltip, ValueWhenAbsent: 0, TooltipTitle: "Cooldown: one step"));
         }
 
         switch (activator)
@@ -504,9 +504,6 @@ public static class ItemComparisonStatExtraction
 
         return stat;
     }
-
-    /// <summary>The tooltip over a cooldown that is as long as its user's action lock (ActionTiming.CooldownMatchesActionLock): Dodge's.</summary>
-    public const string CooldownMatchesActionLockTooltip = "How long after using it before it can be used again: as long as your action lock.";
 
     /// <summary>"Cooldown: 3s": lower is better, and none is best (ValueWhenAbsent 0).</summary>
     private static ItemComparisonStat CooldownStat(ushort frames, string seconds, string tooltip) =>

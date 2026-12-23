@@ -416,7 +416,7 @@ public static class EffectFormatting
             StatModifierTarget.ManaRegen => $"Regenerates mana {(raises ? "faster" : "slower")}",
             StatModifierTarget.CritChance => $"Lands critical hits {more} often",
             StatModifierTarget.CritMultiplier => $"Critical hits deal {more} damage",
-            StatModifierTarget.MovementLockFrames => raises ? "Moves slower" : "Moves faster",
+            StatModifierTarget.MovementCooldownFrames => raises ? "Moves slower" : "Moves faster",
             StatModifierTarget.ActionLockFrames => raises ? "Acts slower" : "Acts faster",
             StatModifierTarget.OutgoingHealing => $"Heals for {more}, its own regeneration included",
             StatModifierTarget.IncomingHealing => $"Is healed for {more}, regeneration included",

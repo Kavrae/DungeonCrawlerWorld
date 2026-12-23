@@ -52,6 +52,8 @@ public sealed class TargetResolution(
     /// <summary>The entities the last traced path met, in order; ResolvedTargets.PathHitEntityIds hands it out until the next Resolve.</summary>
     private readonly List<int> _pathHitEntityIds = [];
 
+    private readonly List<Vector3Int> _wouldLandTiles = [];
+
     /// <summary>The caster of the path being traced, which never meets itself (IPathOccupants.EntityMetAt).</summary>
     private int _pathCasterEntityId = -1;
 
@@ -157,6 +159,13 @@ public sealed class TargetResolution(
             PathHitEntityIds = _pathHitEntityIds,
             PathTiles = _pathTiles,
         };
+    }
+
+    /// <summary>Whether selection would land on anything if casterEntityId used spec from where it stands now: false when Resolve reaches no tile, or misses the one entity a MarkedOnly activation affects.</summary>
+    public bool WouldLand(int casterEntityId, TargetingSpec spec, TargetSelection selection)
+    {
+        var resolved = Resolve(casterEntityId, spec, selection, _wouldLandTiles);
+        return _wouldLandTiles.Count > 0 && (!resolved.MarkedOnly || resolved.MarkedEntityId is not null);
     }
 
     /// <inheritdoc cref="IPathOccupants.EntityMetAt"/>

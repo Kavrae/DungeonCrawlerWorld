@@ -2,6 +2,8 @@ using Engine.ECS.Components.Stores;
 using Engine.ECS.Systems;
 using Game.Modules.Actions.Components;
 using Game.Modules.Core.Components;
+using Game.Modules.Movement;
+using Game.Modules.Movement.Components;
 
 namespace Game.Modules.Actions;
 
@@ -32,18 +34,19 @@ public sealed class WindupResolvers
     }
 }
 
-/// <summary>Starts a windup: the one place a Delayed activation, of an action or an item, sets the lock and records what it resolves into.</summary>
+/// <summary>Starts a windup: the one place a Delayed activation, of an action or an item, sets the lock, holds movement and records what it resolves into.</summary>
 public static class Windups
 {
-    /// <summary>Sets entityId's action lock for lockFrames and records windup, ending when the lock does.</summary>
+    /// <summary>Sets entityId's action lock and movement cooldown for lockFrames and records windup, ending when they do.</summary>
     /// <remarks>
     /// The windup's end is the lock's own deadline, read straight back off the component this just
-    /// locked, so the pending windup and the lock can never disagree about when it resolves. The
-    /// caller has checked the lock is clear.
+    /// locked, so the pending windup, the lock and the movement cooldown can never disagree about when it
+    /// resolves. The caller has checked both are clear.
     /// </remarks>
     /// <param name="windup">What the windup resolves into; its ReadyAtFrame is overwritten.</param>
     public static void Begin(
         PackedComponentPool<ActionLockComponent> actionLocks,
+        PackedComponentPool<MovementComponent> movements,
         PackedComponentPool<PendingWindupComponent> pendingWindups,
         int entityId,
         long now,
@@ -58,6 +61,7 @@ public static class Windups
             ? actionLock.UnlockedAtFrame
             : FrameDeadline.After(now, lockFrames);
 
+        MovementCooldown.StartWindup(movements, entityId, lockFrames, windup.ReadyAtFrame);
         pendingWindups.Merge(entityId, windup);
     }
 }

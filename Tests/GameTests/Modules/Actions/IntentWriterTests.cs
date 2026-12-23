@@ -82,6 +82,23 @@ public sealed class IntentWriterTests
     }
 
     [TestMethod]
+    public void AUseThatKeepsTheStep_AndAStepThatKeepsTheUse_LeaveEachOtherAlone()
+    {
+        var (components, intents) = Setup();
+
+        intents.QueueAction(EntityId, ActionId, default, keepsStep: true);
+        Assert.AreEqual(NextTile, StepOf(components, EntityId));
+
+        intents.QueueItemActivation(EntityId, stackInstanceId: 9, default, keepsStep: true);
+        Assert.AreEqual(NextTile, StepOf(components, EntityId));
+        Assert.IsFalse(HasPendingAction(components, EntityId), "One use at a time still.");
+
+        intents.Step(EntityId, Here, keepsPendingUse: true);
+        Assert.AreEqual(Here, StepOf(components, EntityId));
+        Assert.IsTrue(HasPendingItem(components, EntityId));
+    }
+
+    [TestMethod]
     public void ANullStep_StandsTheEntityStill()
     {
         var (components, intents) = Setup();
@@ -97,12 +114,17 @@ public sealed class IntentWriterTests
         var (components, intents) = Setup();
         components.Merge(EntityId, new PendingActionActivationComponent(ActionId, default));
 
-        intents.StepFromActivation(EntityId, Here);
+        intents.StepFromActivation(EntityId, Here, isPaid: true);
 
         Assert.AreEqual(Here, StepOf(components, EntityId));
         Assert.IsTrue(HasPendingAction(components, EntityId));
+        Assert.IsTrue(components.GetPackedPool<MovementComponent>().GetReadonly(EntityId).IsNextStepPaid);
+
+        intents.Step(EntityId, NextTile);
+        Assert.IsFalse(components.GetPackedPool<MovementComponent>().GetReadonly(EntityId).IsNextStepPaid, "An ordinary step is never the dodge's.");
     }
 
+    [TestMethod]
     public void QueuingTwiceInAFrame_KeepsTheNewest()
     {
         var (components, intents) = Setup();

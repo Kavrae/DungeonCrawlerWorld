@@ -14,6 +14,8 @@ using Game.Modules.Inventory.Components;
 using Game.Modules.ItemPiles;
 using Game.Modules.Mana;
 using Game.Modules.Mana.Components;
+using Game.Modules.Movement;
+using Game.Modules.Movement.Components;
 using Game.Modules.ProcessingTier;
 using Game.Modules.StatModifiers.Components;
 
@@ -27,6 +29,7 @@ namespace Game.Views;
 public sealed class ActionStateView(ComponentManager componentManager, EntityActions entityActions, ItemCatalog itemCatalog, LocalTierRoster? localTierRoster, EffectServices effectServices, Toggles? toggles = null, SimulationClock? simulationClock = null)
 {
     private readonly PackedComponentPool<ActionLockComponent> _actionLocks = componentManager.GetPackedPool<ActionLockComponent>();
+    private readonly PackedComponentPool<MovementComponent> _movements = componentManager.GetPackedPool<MovementComponent>();
     private readonly PackedComponentPool<ManaComponent> _mana = componentManager.GetPackedPool<ManaComponent>();
     private readonly PackedComponentPool<AbilityScoresComponent> _abilityScores = componentManager.GetPackedPool<AbilityScoresComponent>();
     private readonly MultiComponentPool<StatModifierComponent> _statModifiers = componentManager.GetMultiPool<StatModifierComponent>();
@@ -119,26 +122,40 @@ public sealed class ActionStateView(ComponentManager componentManager, EntityAct
     /// <remarks>Reads the entity's effective action. An action the entity doesn't have is 0.</remarks>
     public int FramesUntilReady(int entityId, Guid actionId, long now) =>
         entityActions.TryGetEffectiveAction(entityId, actionId, out var action)
-            ? ActivationQueries.FramesUntilReady(entityId, action, entityActions, _actionLocks, now)
+            ? ActivationQueries.FramesUntilReady(entityId, action, entityActions, _actionLocks, _movements, now)
             : 0;
 
-    /// <summary>The cooldown a use of something timed by timing would start for entityId now; null when it has none.</summary>
-    public ushort? CooldownFramesFor(int entityId, ActionTiming timing) =>
-        timing.ResolveCooldownFrames(effectServices.AbilityScores, effectServices.StatModifiers, entityId);
+    /// <summary>How much of the cooldown entityId's last dodge set is left, 1 to 0: what a dodge's wedge covers. A step's own cooldown never makes a dodge wait, so it reads 0.</summary>
+    public float DodgeCooldownFraction(int entityId, long now) =>
+        _movements.TryGetReadonly(entityId, out var movement) && movement.CooldownTotalFrames > 0
+            ? System.Math.Min(1f, (float)MovementCooldown.FramesUntilDodge(_movements, entityId, now) / movement.CooldownTotalFrames)
+            : 0f;
 
-    /// <summary>Frames until entityId's own cooldown on actionId ends; 0 when it isn't cooling down. The action lock is not counted (FramesUntilReady counts both).</summary>
-    public int ActionCooldownFramesRemaining(int entityId, Guid actionId) => entityActions.CooldownFramesRemaining(entityId, actionId, Now);
+    /// <summary>Frames until entityId's own cooldown on actionId ends, or for a dodge the movement cooldown its last one set; 0 when it isn't cooling down. The action lock is not counted (FramesUntilReady counts both).</summary>
+    public int ActionCooldownFramesRemaining(int entityId, Guid actionId) =>
+        entityActions.TryGetEffectiveAction(entityId, actionId, out var action) && action.Activator.Timing.UsesMovementCooldown
+            ? MovementCooldown.FramesUntilDodge(_movements, entityId, Now)
+            : entityActions.CooldownFramesRemaining(entityId, actionId, Now);
 
-    /// <summary>Frames until the unit in entityId's stack stackInstanceId ends its own cooldown; 0 when it isn't cooling down or the entity doesn't hold the stack.</summary>
-    public int ItemCooldownFramesRemaining(int entityId, uint stackInstanceId) =>
-        InventoryQueries.TryFindByStackInstanceId(_inventoryStacks, entityId, stackInstanceId, out var stack) ? stack.CooldownFramesRemaining(Now) : 0;
+    /// <summary>Frames until the unit in entityId's stack stackInstanceId ends its own cooldown, or for a dodge the movement cooldown its user's last one set; 0 when it isn't cooling down or the entity doesn't hold the stack.</summary>
+    public int ItemCooldownFramesRemaining(int entityId, uint stackInstanceId)
+    {
+        if (!InventoryQueries.TryFindByStackInstanceId(_inventoryStacks, entityId, stackInstanceId, out var stack))
+        {
+            return 0;
+        }
+
+        return InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out var item) && item.Activator is { Timing.UsesMovementCooldown: true }
+            ? MovementCooldown.FramesUntilDodge(_movements, entityId, Now)
+            : stack.CooldownFramesRemaining(Now);
+    }
 
     /// <inheritdoc cref="InventoryQueries.FramesUntilReady"/>
     /// <remarks>Reads the stack's effective item. A stack the entity doesn't hold is 0.</remarks>
     public int FramesUntilItemReady(int entityId, uint stackInstanceId, long now) =>
         InventoryQueries.TryFindByStackInstanceId(_inventoryStacks, entityId, stackInstanceId, out var stack) &&
         InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out var item)
-            ? InventoryQueries.FramesUntilReady(entityId, in stack, item, _actionLocks, now)
+            ? InventoryQueries.FramesUntilReady(entityId, in stack, item, _actionLocks, _movements, now)
             : 0;
 
     /// <summary>The Delayed action entityId is winding up, if any.</summary>

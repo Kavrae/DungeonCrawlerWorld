@@ -1,9 +1,9 @@
 using Engine.ECS.Systems;
 using Game.Effects;
 using Game.Modules.Actions;
-using Game.Modules.AbilityScores;
 using Game.Modules.Actions.Activators;
 using Game.Modules.Auras;
+using Game.Modules.Movement;
 using Game.Modules.StatModifiers;
 using Game.World;
 
@@ -13,8 +13,8 @@ namespace Game.Views;
 /// <param name="Targeting">The activator's targeting as it applies (TargetResolution.EffectiveSpec: a spell's scaled); null with no activator.</param>
 /// <param name="Range">A spell's aim range (TargetingSpec.AimRanges) with the user's Intelligence applied (SpellScalingEffects); null for anything else, whose range is as declared.</param>
 /// <param name="AreaSize">A spell's area, as Range.</param>
-/// <param name="ActionLockFrames">How long using it locks the user, or winds up for a Delayed one: the activator's own lock, else the user's standard lock (StandardActionLockFrames); null with no activator.</param>
-public sealed record ActivatablePreview(IReadOnlyDictionary<IEffectEntry, EffectAmountPreview> Entries, TargetingSpec? Targeting, PreviewedValue? Range, PreviewedValue? AreaSize, ushort? ActionLockFrames)
+/// <param name="MovementCooldownFrames">What a dodge costs the user, a straight step's length (MovementCooldown.ResolveStepFrames); null for anything that doesn't use the movement cooldown.</param>
+public sealed record ActivatablePreview(IReadOnlyDictionary<IEffectEntry, EffectAmountPreview> Entries, TargetingSpec? Targeting, PreviewedValue? Range, PreviewedValue? AreaSize, ushort? MovementCooldownFrames)
 {
     /// <summary>entry's amounts as used, or null for an entry this preview doesn't hold.</summary>
     public EffectAmountPreview? Of(IEffectEntry entry) => Entries.GetValueOrDefault(entry);
@@ -40,13 +40,13 @@ public sealed class ActivationPreviews(EffectServices effectServices, Simulation
         var entries = new Dictionary<IEffectEntry, EffectAmountPreview>(ReferenceEqualityComparer.Instance);
         EffectEntries.ForEach(definition, entry => entries.TryAdd(entry, PreviewEntry(entry, context)));
 
-        var actionLockFrames = activator is null
-            ? (ushort?)null
-            : StandardActionLockFrames.ResolveForEntity(effectServices.AbilityScores, effectServices.StatModifiers, userEntityId, activator.Timing.ActionLockFrames);
+        var movementCooldownFrames = activator is { Timing.UsesMovementCooldown: true }
+            ? MovementCooldown.ResolveStepFrames(effectServices.AbilityScores, effectServices.StatModifiers, userEntityId)
+            : (ushort?)null;
 
         if (activator is null || !SpellScalingEffects.Applies(activator))
         {
-            return new ActivatablePreview(entries, activator?.Targeting, Range: null, AreaSize: null, actionLockFrames);
+            return new ActivatablePreview(entries, activator?.Targeting, Range: null, AreaSize: null, movementCooldownFrames);
         }
 
         var scaled = SpellScalingEffects.ScaleTargeting(activator.Targeting, spellMultiplier);
@@ -55,7 +55,7 @@ public sealed class ActivationPreviews(EffectServices effectServices, Simulation
             scaled,
             SpellValue(activator.Targeting.AimRanges.MaximumRange, scaled.AimRanges.MaximumRange, spellMultiplier),
             SpellValue(activator.Targeting.AreaSize, scaled.AreaSize, spellMultiplier),
-            actionLockFrames);
+            movementCooldownFrames);
     }
 
     /// <summary>The amounts aura's effects carry where its power is power, as one of its ticks applies them: no source entity, the amounts multiplied by its strength (AuraDefinition.MagnitudeAt).</summary>

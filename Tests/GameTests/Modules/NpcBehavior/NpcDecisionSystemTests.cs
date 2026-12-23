@@ -13,6 +13,7 @@ using Game.Modules.Health;
 using Game.Modules.Health.Components;
 using Game.Modules.Inventory;
 using Game.Modules.Mana.Components;
+using Game.Modules.Movement;
 using Game.Modules.Movement.Components;
 using Game.Modules.NpcBehavior.Components;
 using Game.Spawning;
@@ -226,6 +227,71 @@ public sealed class NpcDecisionSystemTests
 
         Assert.IsGreaterThan(0, windupsStarted);
         Assert.IsLessThanOrEqualTo(3, windupsStarted, "a one-second windup can start at most three times in three seconds");
+    }
+
+    /// <summary>Hurt goblins and fairies in pairs, with room to run: they attack, wind up, flee and wander for a minute.</summary>
+    [TestMethod]
+    public void ACreature_StandsWhileItsLockRunsUnlessItFlees_AndNothingItUsesStartsMidStepOrLandsFromAnotherTile()
+    {
+        var session = BuildSession();
+        var creatures = new List<int>();
+        foreach (var (x, y) in new[] { (6, 6), (14, 6), (22, 6), (6, 14), (14, 14), (22, 14), (6, 22), (14, 22), (22, 22) })
+        {
+            var goblin = session.Spawn(Goblin.Id, new Vector3Int(x, y, GroundLayer));
+            session.HurtUntil(goblin, 0.8f);
+            creatures.Add(goblin);
+            creatures.Add(session.Spawn(Fairy.Id, new Vector3Int(x + 1, y, GroundLayer)));
+        }
+
+        var movements = session.Components.GetPackedPool<MovementComponent>();
+        var locks = session.Components.GetPackedPool<ActionLockComponent>();
+        var windups = session.Components.GetPackedPool<PendingWindupComponent>();
+        var commitments = session.Components.GetPackedPool<Engine.Decisions.BehaviorCommitment>();
+        var transforms = session.Components.GetDirectPool<TransformComponent>();
+        var lastPositions = creatures.ToDictionary(static creature => creature, session.PositionOf);
+        var windupTiles = new Dictionary<int, Vector3Int>();
+        var (landedWindups, lockedFrames) = (0, 0);
+        session.Build.EcsContext.EventBus.Subscribe<ActivationUsedEvent>(used =>
+        {
+            var now = session.Build.Context.SimulationClock.CurrentFrame;
+            Assert.AreEqual(0, MovementCooldown.FramesUntilStepEnds(movements, used.EntityId, now), $"Frame {now}: used mid-step.");
+            if (windupTiles.Remove(used.EntityId, out var tile))
+            {
+                landedWindups++;
+                Assert.AreEqual(tile, session.PositionOf(used.EntityId), $"Frame {now}: a windup landed from another tile.");
+            }
+        });
+
+        session.RunFrames(60 * FramesPerSecond, () =>
+        {
+            var now = session.Build.Context.SimulationClock.CurrentFrame;
+            foreach (var creature in creatures)
+            {
+                if (!transforms.TryGetReadonly(creature, out var transform))
+                {
+                    continue;
+                }
+
+                if (ActionLockGate.IsBlocked(locks, creature, now) && !(commitments.TryGetReadonly(creature, out var commitment) && commitment.IsLiveAt(now)))
+                {
+                    lockedFrames++;
+                    Assert.AreEqual(lastPositions[creature], transform.Position, $"Frame {now}: it wandered off while its lock ran.");
+                }
+
+                lastPositions[creature] = transform.Position;
+                if (!windups.Has(creature))
+                {
+                    windupTiles.Remove(creature);
+                }
+                else
+                {
+                    windupTiles.TryAdd(creature, transform.Position);
+                }
+            }
+        });
+
+        Assert.IsGreaterThan(10, landedWindups);
+        Assert.IsGreaterThan(100, lockedFrames);
     }
 
     [TestMethod]

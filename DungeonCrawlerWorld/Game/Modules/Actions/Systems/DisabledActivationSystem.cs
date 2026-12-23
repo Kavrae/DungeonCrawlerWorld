@@ -21,7 +21,6 @@ public sealed class DisabledActivationSystem : ISystem
 
     private readonly MultiComponentPool<DisabledActivationComponent> _rules;
     private readonly PackedComponentPool<PendingWindupComponent> _pendingWindups;
-    private readonly PackedComponentPool<ActionLockComponent> _actionLocks;
     private readonly MultiComponentPool<ActiveToggleComponent> _activeToggles;
     private readonly Toggles _toggles;
     private readonly SimulationClock _clock;
@@ -34,7 +33,6 @@ public sealed class DisabledActivationSystem : ISystem
     public DisabledActivationSystem(
         MultiComponentPool<DisabledActivationComponent> rules,
         PackedComponentPool<PendingWindupComponent> pendingWindups,
-        PackedComponentPool<ActionLockComponent> actionLocks,
         MultiComponentPool<ActiveToggleComponent> activeToggles,
         Toggles toggles,
         SimulationClock clock,
@@ -42,7 +40,6 @@ public sealed class DisabledActivationSystem : ISystem
     {
         _rules = rules;
         _pendingWindups = pendingWindups;
-        _actionLocks = actionLocks;
         _activeToggles = activeToggles;
         _toggles = toggles;
         _clock = clock;
@@ -60,7 +57,7 @@ public sealed class DisabledActivationSystem : ISystem
 
         if (_pendingWindups.TryGetReadonly(entityId, out var windup) && query.Matches(windup.Definition.Tags))
         {
-            WindupCancel.TryCancel(_pendingWindups, _actionLocks, entityId, now, releaseLock: false);
+            WindupCancel.TryCancel(_pendingWindups, entityId);
         }
 
         _toggleKeysToSwitchOffScratch.Clear();

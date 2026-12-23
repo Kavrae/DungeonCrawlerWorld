@@ -8,6 +8,7 @@ using Game.Modules.AbilityScores.Components;
 using Game.Modules.BodyPartEffects.Components;
 using Game.Modules.Core.Components;
 using Game.Modules.Death.Components;
+using Game.Modules.Movement;
 using Game.Modules.Movement.Components;
 using Game.Modules.ProcessingTier;
 using Game.Modules.ProcessingTier.Components;
@@ -80,13 +81,12 @@ public sealed class MovementSystemTests
         system.Update(default, 0);
     }
 
-    /// <summary>
-    /// MovementSystem only ever reads the shared action lock -- decrementing it is
-    /// ActionLockSystem's job (see ActionLockComponent's own doc comment for why), so
-    /// CurrentLockFramesRemaining must be unchanged, not decremented, after MovementSystem.Update.
-    /// </summary>
     [TestMethod]
-    public void Update_ActionLocked_DoesNotMove()
+    [DataRow(false, false, false, true, DisplayName = "Action locked: moves")]
+    [DataRow(true, false, false, false, DisplayName = "Cooling down: waits")]
+    [DataRow(true, true, false, true, DisplayName = "Cooling down, a dodge's paid step: moves")]
+    [DataRow(false, true, true, false, DisplayName = "Held in place: waits, paid or not")]
+    public void Update_WaitsForTheMovementCooldownAndAHold_NeverForTheActionLock(bool isCoolingDown, bool isPaid, bool isHeld, bool moves)
     {
         var transformPool = CreateTransformPool();
         var actionLockPool = CreateActionLockPool();
@@ -96,14 +96,16 @@ public sealed class MovementSystemTests
         var transform = new TransformComponent(new Vector3Int(2, 2, 0), new Vector2Byte(1, 1));
         transformPool.Add(0, transform);
         world.PlaceEntityOnMap(0, transform.Position, ref transform);
-        actionLockPool.Add(0, new ActionLockComponent(currentLockTotalFrames: 3, unlockedAtFrame: 3));
-        movementPool.Add(0, new MovementComponent(null, new Vector3Int(3, 2, 0)));
+        actionLockPool.Add(0, new ActionLockComponent(currentLockTotalFrames: 3, unlockedAtFrame: 3) { HeldInPlaceUntilFrame = isHeld ? 3u : 0u });
+        movementPool.Add(0, new MovementComponent(null, new Vector3Int(3, 2, 0)) { CooldownEndsAtFrame = isCoolingDown ? 10u : 0u, CooldownTotalFrames = 10, IsNextStepPaid = isPaid });
 
         var system = TestSystems.MovementSystem(transformPool, actionLockPool, movementPool, world, new EventBus(), new WorldEventSync(world), new FrameEventBuffer<EntityMovedEvent>(), null, CreateProcessingTierPool(), new ProcessingTierEvents());
         system.Update(default, 0);
 
         Assert.AreEqual(3u, actionLockPool.GetReadonly(0).UnlockedAtFrame);
-        Assert.AreEqual(new Vector3Int(2, 2, 0), transformPool.GetReadonly(0).Position);
+        Assert.AreEqual(new Vector3Int(moves ? 3 : 2, 2, 0), transformPool.GetReadonly(0).Position);
+        Assert.AreEqual(!moves, movementPool.GetReadonly(0).NextMapPosition.HasValue, "A step that waits is kept.");
+        Assert.AreEqual(isPaid || !moves ? (isCoolingDown ? 10u : 0u) : 30u, movementPool.GetReadonly(0).CooldownEndsAtFrame, "A paid straight step costs nothing more.");
     }
 
     [TestMethod]
@@ -176,7 +178,7 @@ public sealed class MovementSystemTests
         Assert.AreEqual(startPosition, transformPool.GetReadonly(0).Position);
         Assert.IsNull(entityMoveSync.LastSynced);
         Assert.IsNull(movementPool.GetReadonly(0).NextMapPosition);
-        Assert.AreEqual(0u, actionLockPool.GetReadonly(0).UnlockedAtFrame);
+        Assert.AreEqual(0u, movementPool.GetReadonly(0).CooldownEndsAtFrame);
     }
 
     /// <summary>
@@ -212,7 +214,7 @@ public sealed class MovementSystemTests
 
         Assert.AreEqual(new Vector3Int(0, 0, 0), transformPool.GetReadonly(0).Position);
         Assert.IsNull(movementPool.GetReadonly(0).NextMapPosition, "A rejected target must be cleared so a fresh one can be queued.");
-        Assert.AreEqual(0u, actionLockPool.GetReadonly(0).UnlockedAtFrame, "A rejected move isn't an action -- it must not touch the shared action lock.");
+        Assert.AreEqual(0u, movementPool.GetReadonly(0).CooldownEndsAtFrame, "A rejected move isn't a step -- it must not start a cooldown.");
     }
 
     /// <summary>
@@ -330,9 +332,9 @@ public sealed class MovementSystemTests
         Assert.AreEqual(entityMoveSync.LastSynced.Value, movedEntities.Items[0]);
     }
 
-    /// <summary>BodyPartEffectsSystem's own MovementLockFrames grant (a damaged Leg/Foot) must actually change how long a successful move locks the entity for, not just exist unread.</summary>
+    /// <summary>BodyPartEffectsSystem's own MovementCooldownFrames grant (a damaged Leg/Foot) must actually change how long a successful move keeps the entity from its next one, not just exist unread.</summary>
     [TestMethod]
-    public void Update_SuccessfulMove_MovementLockFramesModifierScalesAppliedLockFrames()
+    public void Update_SuccessfulMove_MovementCooldownFramesModifierScalesTheCooldown()
     {
         var transformPool = CreateTransformPool();
         var actionLockPool = CreateActionLockPool();
@@ -340,7 +342,7 @@ public sealed class MovementSystemTests
         var mapQuery = new FakeMapQuery(new Vector3Int(5, 5, 1));
         var statModifiers = new MultiComponentPool<StatModifierComponent>(entityCapacity: 10, initialCapacity: 4);
         // +100% (doubling) multiplicative debuff -- the same shape BodyPartEffectsSystem grants for a damaged leg.
-        statModifiers.Add(0, new StatModifierComponent(StatModifierTarget.MovementLockFrames, StatModifierOperation.Multiplicative, StatModifierPolarity.Debuff, canModify: false, magnitude: 1f, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin));
+        statModifiers.Add(0, new StatModifierComponent(StatModifierTarget.MovementCooldownFrames, StatModifierOperation.Multiplicative, StatModifierPolarity.Debuff, canModify: false, magnitude: 1f, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin));
 
         var startPosition = new Vector3Int(2, 2, 0);
         var targetPosition = new Vector3Int(3, 2, 0);
@@ -351,11 +353,12 @@ public sealed class MovementSystemTests
         var system = TestSystems.MovementSystem(transformPool, actionLockPool, movementPool, mapQuery, new EventBus(), new RecordingEntityMoveSync(), new FrameEventBuffer<EntityMovedEvent>(), null, CreateProcessingTierPool(), new ProcessingTierEvents(), statModifiers: statModifiers);
         system.Update(default, 0);
 
-        Assert.AreEqual(60u, actionLockPool.GetReadonly(0).UnlockedAtFrame, "30 standard lock frames (no Dexterity) * 2x modifier = 60.");
+        Assert.AreEqual(60u, movementPool.GetReadonly(0).CooldownEndsAtFrame, "30 frames (no Dexterity) * 2x modifier = 60.");
+        Assert.AreEqual(0u, actionLockPool.GetReadonly(0).UnlockedAtFrame, "A step sets no action lock.");
     }
 
     [TestMethod]
-    public void Update_SuccessfulMove_LocksForTheDexterityDerivedLockWithBothLockModifiersLayered()
+    public void Update_SuccessfulMove_CoolsForTheDexterityDerivedStep_IgnoringActionLockModifiers()
     {
         var transformPool = CreateTransformPool();
         var actionLockPool = CreateActionLockPool();
@@ -367,7 +370,7 @@ public sealed class MovementSystemTests
         abilityScores.Add(0, maximumDexterity);
         var statModifiers = new MultiComponentPool<StatModifierComponent>(entityCapacity: 10, initialCapacity: 4);
         statModifiers.Add(0, new StatModifierComponent(StatModifierTarget.ActionLockFrames, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, canModify: false, magnitude: -0.2f, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin));
-        statModifiers.Add(0, new StatModifierComponent(StatModifierTarget.MovementLockFrames, StatModifierOperation.Multiplicative, StatModifierPolarity.Debuff, canModify: false, magnitude: 1f, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin));
+        statModifiers.Add(0, new StatModifierComponent(StatModifierTarget.MovementCooldownFrames, StatModifierOperation.Multiplicative, StatModifierPolarity.Debuff, canModify: false, magnitude: 1f, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin));
 
         transformPool.Add(0, new TransformComponent(new Vector3Int(2, 2, 0), new Vector2Byte(1, 1)));
         actionLockPool.Add(0, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
@@ -376,7 +379,7 @@ public sealed class MovementSystemTests
         var system = TestSystems.MovementSystem(transformPool, actionLockPool, movementPool, mapQuery, new EventBus(), new RecordingEntityMoveSync(), new FrameEventBuffer<EntityMovedEvent>(), null, CreateProcessingTierPool(), new ProcessingTierEvents(), statModifiers: statModifiers, abilityScores: abilityScores);
         system.Update(default, 0);
 
-        Assert.AreEqual(24u, actionLockPool.GetReadonly(0).UnlockedAtFrame, "Dexterity 300 is 15 frames, -20% action lock is 12, then 2x movement lock is 24.");
+        Assert.AreEqual(30u, movementPool.GetReadonly(0).CooldownEndsAtFrame, "Dexterity 300 is 15 frames, then the 2x movement modifier is 30; the action lock's -20% isn't a step's.");
     }
 
     /// <summary>Regression test for the redesign's dual dispatch: EventBus.Publish&lt;EntityMovedEvent&gt; is now reserved for the player's own move (a handful/sec) instead of firing for the whole population, since PlayerActivityLog subscribes to it directly and expects nothing else on the bus.</summary>
@@ -485,9 +488,11 @@ public sealed class MovementSystemTests
         Assert.AreEqual(new Vector3Int(7, 7, 0), transformPool.GetReadonly(secondEntityId).Position, "Second entity stays put -- it never had a valid queued move.");
     }
 
-    /// <summary>A diagonal step covers √2 the distance of a cardinal one, so the shared ActionLock it sets must scale by the same factor.</summary>
+    /// <summary>A diagonal step covers √2 the distance of a cardinal one, so its cooldown must scale by the same factor.</summary>
     [TestMethod]
-    public void Update_DiagonalMove_ScalesActionLockBySqrtTwo()
+    [DataRow(true, 42, DisplayName = "The player, visited every frame")]
+    [DataRow(false, 45, DisplayName = "A creature, whose cooldown ends on its next 15-frame visit")]
+    public void Update_DiagonalMove_ScalesTheCooldownBySqrtTwo(bool isPlayer, int expectedFrames)
     {
         var transformPool = CreateTransformPool();
         var actionLockPool = CreateActionLockPool();
@@ -500,11 +505,35 @@ public sealed class MovementSystemTests
         actionLockPool.Add(0, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
         movementPool.Add(0, new MovementComponent(null, new Vector3Int(3, 3, 0)));
 
-        var system = TestSystems.MovementSystem(transformPool, actionLockPool, movementPool, world, new EventBus(), new WorldEventSync(world), new FrameEventBuffer<EntityMovedEvent>(), null, CreateProcessingTierPool(), new ProcessingTierEvents());
+        var system = TestSystems.MovementSystem(transformPool, actionLockPool, movementPool, world, new EventBus(), new WorldEventSync(world), new FrameEventBuffer<EntityMovedEvent>(), isPlayer ? new TestPlayerQuery(0) : null, CreateProcessingTierPool(), new ProcessingTierEvents());
         system.Update(default, 0);
 
         Assert.AreEqual(new Vector3Int(3, 3, 0), transformPool.GetReadonly(0).Position);
-        Assert.AreEqual(42, actionLockPool.GetReadonly(0).CurrentLockTotalFrames, "round(30 * 1.41421356) == 42.");
+        Assert.AreEqual((ushort)expectedFrames, movementPool.GetReadonly(0).CooldownTotalFrames, "round(30 * 1.41421356) == 42.");
+        Assert.AreEqual((uint)expectedFrames, movementPool.GetReadonly(0).CooldownEndsAtFrame);
+    }
+
+    [TestMethod]
+    public void Update_ADodgesPaidDiagonalStep_AddsOnlyTheDiagonalsExtra()
+    {
+        var transformPool = CreateTransformPool();
+        var actionLockPool = CreateActionLockPool();
+        var movementPool = CreateMovementPool();
+        var mapQuery = new FakeMapQuery(new Vector3Int(5, 5, 1));
+        transformPool.Add(0, new TransformComponent(new Vector3Int(2, 2, 0), new Vector2Byte(1, 1)));
+        actionLockPool.Add(0, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
+        movementPool.Add(0, new MovementComponent(null, new Vector3Int(3, 3, 0)) { IsNextStepPaid = true });
+        MovementCooldown.AddDodge(movementPool, 0, now: 0, stepFrames: 30);
+
+        var system = TestSystems.MovementSystem(transformPool, actionLockPool, movementPool, mapQuery, new EventBus(), new RecordingEntityMoveSync(), new FrameEventBuffer<EntityMovedEvent>(), null, CreateProcessingTierPool(), new ProcessingTierEvents());
+        system.Update(default, 0);
+
+        var movement = movementPool.GetReadonly(0);
+        Assert.AreEqual(new Vector3Int(3, 3, 0), transformPool.GetReadonly(0).Position);
+        Assert.AreEqual(42u, movement.CooldownEndsAtFrame, "30 paid, 12 more for the diagonal.");
+        Assert.AreEqual((ushort)42, movement.CooldownTotalFrames);
+        Assert.AreEqual(MovementCooldownCause.Dodge, movement.CooldownCause);
+        Assert.IsFalse(movement.IsNextStepPaid);
     }
 
     /// <summary>Regression coverage for corner-cutting prevention: a diagonal move must be rejected when both flanking orthogonal tiles are blocked, since neither side of the corner is actually open to pass through.</summary>
@@ -537,7 +566,7 @@ public sealed class MovementSystemTests
 
         Assert.AreEqual(startPosition, transformPool.GetReadonly(0).Position, "Both corner flanks blocked -- the diagonal cut must be rejected.");
         Assert.IsNull(movementPool.GetReadonly(0).NextMapPosition);
-        Assert.AreEqual(0u, actionLockPool.GetReadonly(0).UnlockedAtFrame, "A rejected move isn't an action -- it must not touch the shared action lock.");
+        Assert.AreEqual(0u, movementPool.GetReadonly(0).CooldownEndsAtFrame, "A rejected move isn't a step -- it must not start a cooldown.");
     }
 
     /// <summary>Complements the test above: only one flanking tile blocked still leaves a way through the corner, so the diagonal move must succeed.</summary>

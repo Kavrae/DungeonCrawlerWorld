@@ -14,6 +14,8 @@ using Game.Modules.Death;
 using Game.Modules.Death.Components;
 using Game.Modules.Health;
 using Game.Modules.Mana;
+using Game.Modules.Movement;
+using Game.Modules.Movement.Components;
 using Game.Modules.ProcessingTier;
 using Game.Modules.ProcessingTier.Components;
 using Game.Modules.Race;
@@ -47,12 +49,12 @@ public sealed class ActionsModule : IGameModule
 
     public Guid Id => ModuleId;
 
-    public IReadOnlyList<Guid> Requires { get; } = [CoreModule.ModuleId, HealthModule.ModuleId, StatModifiersModule.ModuleId, DeathModule.ModuleId, ManaModule.ModuleId, AbilityScoresModule.ModuleId, AurasModule.ModuleId, BodyPartEffectsModule.ModuleId, ProcessingTierModule.ModuleId, RaceModule.ModuleId, BlueprintsModule.ModuleId];
+    public IReadOnlyList<Guid> Requires { get; } = [CoreModule.ModuleId, HealthModule.ModuleId, StatModifiersModule.ModuleId, DeathModule.ModuleId, ManaModule.ModuleId, AbilityScoresModule.ModuleId, AurasModule.ModuleId, BodyPartEffectsModule.ModuleId, MovementModule.ModuleId, ProcessingTierModule.ModuleId, RaceModule.ModuleId, BlueprintsModule.ModuleId];
 
     /// <summary>Registers the content codecs for the serialized types this module owns.</summary>
     public void DeclareContentTypes(ContentTypeDeclarations contentTypes)
     {
-        contentTypes.ContentVersion = 2;
+        contentTypes.ContentVersion = 3;
         ActionContentCodecs.Register(contentTypes);
     }
 
@@ -122,6 +124,7 @@ public sealed class ActionsModule : IGameModule
         systemManager.Register(new ActionActivationSystem(
             componentManager.GetPackedPool<PendingActionActivationComponent>(),
             componentManager.GetPackedPool<ActionLockComponent>(),
+            componentManager.GetPackedPool<MovementComponent>(),
             EntityActions.For(componentManager, context.Actions, context.Definitions),
             componentManager.GetPackedPool<PendingWindupComponent>(),
             context.EffectServices,
@@ -148,20 +151,17 @@ public sealed class ActionsModule : IGameModule
         systemManager.Register(new DisabledActivationSystem(
             componentManager.GetMultiPool<DisabledActivationComponent>(),
             componentManager.GetPackedPool<PendingWindupComponent>(),
-            componentManager.GetPackedPool<ActionLockComponent>(),
             componentManager.GetMultiPool<ActiveToggleComponent>(),
             context.Toggles,
             context.SimulationClock,
             context.SimulationScope));
     }
 
-    /// <summary>An interrupted entity (a Stagger, or held in place by Paralysis) loses its windup, and with it the time the windup already cost: the lock it set is kept.</summary>
+    /// <summary>An interrupted entity (a Stagger, or held in place by Paralysis) loses its windup, and with it the time the windup already cost: the lock and movement cooldown it set are kept.</summary>
     private static void WireInterruptions(ComponentManager componentManager, GameModuleContext context)
     {
         var pendingWindups = componentManager.GetPackedPool<PendingWindupComponent>();
-        var actionLocks = componentManager.GetPackedPool<ActionLockComponent>();
 
-        context.EventBus.Subscribe<EntityInterruptedEvent>(interrupted =>
-            WindupCancel.TryCancel(pendingWindups, actionLocks, interrupted.EntityId, context.SimulationClock.CurrentFrame, releaseLock: false));
+        context.EventBus.Subscribe<EntityInterruptedEvent>(interrupted => WindupCancel.TryCancel(pendingWindups, interrupted.EntityId));
     }
 }

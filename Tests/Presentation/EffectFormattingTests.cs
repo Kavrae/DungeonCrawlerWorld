@@ -404,7 +404,7 @@ public sealed class EffectFormattingTests
     [DataRow(StatModifierTarget.IncomingDamage, 0.5f, "Damage.Toxic", "Takes more toxic damage, including status effects.")]
     [DataRow(StatModifierTarget.IncomingDamage, -0.5f, "Damage.Physical", "Takes less physical damage.")]
     [DataRow(StatModifierTarget.OutgoingDamage, 0.25f, "Delivery.Melee", "Deals more damage (Melee only).")]
-    [DataRow(StatModifierTarget.MovementLockFrames, 0.5f, "", "Moves slower.")]
+    [DataRow(StatModifierTarget.MovementCooldownFrames, 0.5f, "", "Moves slower.")]
     [DataRow(StatModifierTarget.ActionLockFrames, -2f, "", "Acts faster.")]
     [DataRow(StatModifierTarget.MaximumHealth, -10f, "", "Has less maximum health.")]
     [DataRow(StatModifierTarget.BehaviorCaution, 3f, "", "Is more likely to choose a cautious action.")]

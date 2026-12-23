@@ -7,6 +7,7 @@ using Game.Modules.Actions;
 using Game.Modules.Actions.Components;
 using Game.Modules.Core.Components;
 using Game.Modules.Inventory.Components;
+using Game.Modules.Movement;
 using Game.Modules.Movement.Components;
 using Game.Spawning;
 using Game.Views;
@@ -18,7 +19,7 @@ using UIEngine.UI;
 
 namespace Tests.Presentation;
 
-/// <summary>A Dodge confirmed while a step's action lock is still counting down, driven through the real input path and the real bootstrapped systems.</summary>
+/// <summary>A Dodge confirmed while a step's movement cooldown is still counting down, driven through the real input path and the real bootstrapped systems.</summary>
 [TestClass]
 public sealed class DodgeDuringActionLockTests
 {
@@ -56,7 +57,9 @@ public sealed class DodgeDuringActionLockTests
 
         public Vector3Int Position => Ecs.ComponentManager.GetDirectPool<TransformComponent>().GetReadonly(PlayerEntityId).Position;
 
-        public bool IsLocked => ActionLockGate.IsBlocked(Ecs.ComponentManager.GetPackedPool<ActionLockComponent>(), PlayerEntityId, _frame);
+        public int CooldownFramesRemaining => MovementCooldown.FramesRemaining(Ecs.ComponentManager.GetPackedPool<MovementComponent>(), PlayerEntityId, _frame);
+
+        public bool IsActionLocked => ActionLockGate.IsBlocked(Ecs.ComponentManager.GetPackedPool<ActionLockComponent>(), PlayerEntityId, _frame);
 
         public void Frame(Action? input = null)
         {
@@ -71,8 +74,11 @@ public sealed class DodgeDuringActionLockTests
             {
                 Frame();
             }
-            while (IsLocked);
+            while (IsActionLocked || CooldownFramesRemaining > 0);
         }
+
+        /// <summary>One frame with key held down since before it.</summary>
+        public void Hold(Keys key) => Frame(() => Movement.HandleInput(new KeyboardState(key), new KeyboardState(key), new HashSet<Keys>()));
 
         public void Move(Keys key) =>
             Movement.HandleInput(new KeyboardState(key), new KeyboardState(), new HashSet<Keys>());
@@ -110,6 +116,7 @@ public sealed class DodgeDuringActionLockTests
             result.Catalogs.ItemCatalog,
             clock,
             EntityActions.For(components, result.Catalogs.ActionCatalog, result.Catalogs.Definitions),
+            TestActionStateViews.TargetResolution(components, world, world.EntityKeys),
             ecs.EventBus);
 
         var camera = TestMapCameras.Over(world);
@@ -138,19 +145,22 @@ public sealed class DodgeDuringActionLockTests
     }
 
     [TestMethod]
-    public void MoveThenDirectionalDodge_OnConsecutiveFrames_TakesBothStepsWithoutWaitingForTheLock()
+    public void MoveThenDirectionalDodge_OnConsecutiveFrames_TakesBothStepsWithoutWaitingForTheCooldown_AndOwesForBoth()
     {
         var harness = Build();
         harness.WaitUntilFree();
 
         harness.Frame(() => harness.Move(Keys.W));
         Assert.AreEqual(North, harness.Position, "Precondition: the ordinary step was taken.");
-        Assert.IsTrue(harness.IsLocked, "Precondition: the ordinary step started the action lock.");
+        var stepFrames = harness.CooldownFramesRemaining;
+        Assert.IsGreaterThan(0, stepFrames, "Precondition: the ordinary step started its cooldown.");
+        Assert.IsFalse(harness.IsActionLocked, "A step sets no action lock.");
 
         harness.Frame(() => harness.DirectionalDodge(Keys.D));
         harness.Frame();
 
-        Assert.AreEqual(NorthEast, harness.Position, "The Dodge's step must not wait for the lock the ordinary step started.");
+        Assert.AreEqual(NorthEast, harness.Position, "The Dodge's step must not wait for the cooldown the ordinary step started.");
+        Assert.AreEqual(2 * stepFrames - 2, harness.CooldownFramesRemaining, "Two frames later, both steps are still owed: a dodge is never faster than walking.");
         Assert.IsTrue(harness.Ecs.ComponentManager.GetPackedPool<DodgingComponent>().Has(harness.PlayerEntityId));
     }
 
@@ -179,7 +189,7 @@ public sealed class DodgeDuringActionLockTests
     }
 
     [TestMethod]
-    public void DirectionalDodge_AgainDuringTheFirstDodgesLock_DoesNotStep()
+    public void DirectionalDodge_AgainDuringTheFirstDodgesCooldown_DoesNotStep()
     {
         var harness = Build();
         harness.WaitUntilFree();
@@ -188,17 +198,15 @@ public sealed class DodgeDuringActionLockTests
         harness.Frame(() => harness.DirectionalDodge(Keys.D));
         harness.Frame();
         Assert.AreEqual(NorthEast, harness.Position, "Precondition: the first Dodge stepped.");
-        Assert.IsTrue(harness.IsLocked, "Precondition: the Dodge's step started a lock of its own.");
 
         harness.Frame(() => harness.DirectionalDodge(Keys.D));
         harness.Frame();
 
-        Assert.AreEqual(NorthEast, harness.Position, "Dodge's cooldown, as long as the action lock, must stop it being used as faster movement.");
-        Assert.IsTrue(harness.IsLocked);
+        Assert.AreEqual(NorthEast, harness.Position, "A dodge waits for the one before it, so it can't be used as faster movement.");
     }
 
     [TestMethod]
-    public void DirectionalDodge_OnceTheFirstDodgesLockEnds_StepsAgain()
+    public void DirectionalDodge_OnceTheFirstDodgesCooldownEnds_StepsAgain()
     {
         var harness = Build();
         harness.WaitUntilFree();
@@ -212,6 +220,72 @@ public sealed class DodgeDuringActionLockTests
         harness.Frame(() => harness.DirectionalDodge(Keys.D));
         harness.Frame();
 
-        Assert.AreEqual(TwoEastOfNorth, harness.Position, "Dodge's cooldown is no longer than the action lock, so it is ready again once the lock ends.");
+        Assert.AreEqual(TwoEastOfNorth, harness.Position, "Ready again the frame the player could have walked on.");
+    }
+
+    [TestMethod]
+    public void HoldingADirection_StepsAgainOnTheFrameEachStepEnds()
+    {
+        var harness = Build();
+        harness.WaitUntilFree();
+        harness.Hold(Keys.D);
+        while (!harness.HasStepped)
+        {
+            harness.Hold(Keys.D);
+        }
+
+        for (var step = 0; step < 5; step++)
+        {
+            var stepFrames = harness.CooldownFramesRemaining;
+            for (var frame = 1; frame < stepFrames; frame++)
+            {
+                harness.Hold(Keys.D);
+                Assert.IsFalse(harness.HasStepped, $"Step {step}, frame {frame} of {stepFrames}.");
+            }
+
+            harness.Hold(Keys.D);
+            Assert.IsTrue(harness.HasStepped, $"Step {step}: no frame is lost before the next.");
+        }
+    }
+
+    [TestMethod]
+    public void ADodgesOwnStep_IsTimedWithoutWhatItOwes()
+    {
+        var harness = Build();
+        harness.WaitUntilFree();
+        harness.Frame(() => harness.Move(Keys.W));
+        var stepFrames = harness.CooldownFramesRemaining;
+        Assert.AreEqual(stepFrames, harness.Steps.StepFramesRemaining(harness.PlayerEntityId));
+
+        harness.Frame(() => harness.DirectionalDodge(Keys.D));
+        if (!harness.HasStepped)
+        {
+            harness.Frame();
+        }
+
+        Assert.AreEqual(stepFrames, harness.Steps.StepFramesOf(harness.Steps.LastFrameMoves[0]));
+        Assert.AreEqual(0, harness.Steps.StepFramesRemaining(harness.PlayerEntityId), "The time a dodge owes isn't a step under way.");
+    }
+
+    [TestMethod]
+    public void HoldingADirectionAndDodgingWheneverPossible_NeverOutpacesWalking()
+    {
+        var walker = Build();
+        var dodger = Build();
+        walker.WaitUntilFree();
+        dodger.WaitUntilFree();
+
+        for (var frame = 0; frame < 400; frame++)
+        {
+            walker.Frame(() => walker.Move(Keys.D));
+            dodger.Frame(() =>
+            {
+                dodger.Move(Keys.D);
+                dodger.DirectionalDodge(Keys.D);
+            });
+            Assert.IsLessThanOrEqualTo(walker.Position.X + 1, dodger.Position.X, $"Frame {frame}: a dodge is at most one step early.");
+        }
+
+        Assert.IsGreaterThan(Start.X + 5, walker.Position.X, "The walk covered ground.");
     }
 }

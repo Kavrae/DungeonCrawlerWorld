@@ -106,7 +106,7 @@ public static class HeldEffectIcons
             or StatModifierTarget.OutgoingHealthDrain or StatModifierTarget.IncomingHealthDrain => "♥",
         StatModifierTarget.MaximumMana or StatModifierTarget.ManaRegen or StatModifierTarget.OutgoingManaRestore or StatModifierTarget.IncomingManaRestore
             or StatModifierTarget.OutgoingManaDrain or StatModifierTarget.IncomingManaDrain => "💧",
-        StatModifierTarget.MovementLockFrames => "👣",
+        StatModifierTarget.MovementCooldownFrames => "👣",
         StatModifierTarget.ActionLockFrames => "⏱",
         StatModifierTarget.OutgoingBuffDuration or StatModifierTarget.IncomingBuffDuration
             or StatModifierTarget.OutgoingDebuffDuration or StatModifierTarget.IncomingDebuffDuration => "⏳",

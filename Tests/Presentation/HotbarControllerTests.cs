@@ -96,6 +96,7 @@ public sealed class HotbarControllerTests
                 itemCatalog,
                 new Engine.ECS.Systems.SimulationClock(),
                 TestActionStateViews.EntityActions(componentManager, actionCatalog),
+                TestActionStateViews.TargetResolution(componentManager, world, world.EntityKeys),
                 new EventBus()),
             simulationClock: new SimulationClock(), dropPlacement: new TestPlayerItemDrops(), menuCommands: menuCommands);
 

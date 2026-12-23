@@ -196,6 +196,33 @@ public sealed class BehaviorArbiterTests
     }
 
     [TestMethod]
+    public void Continue_KeepsALiveCommitment_AndAsksNothingElse()
+    {
+        var heal = new FakeBehavior("Heal").Applying(4, 1f);
+        var flee = new FakeBehavior("Flee").Applying(3, 1f);
+        var set = Set(FrozenCatalog(heal, flee), Grant(heal, 4), Grant(flee, 3));
+        var fleeIndex = Enumerable.Range(0, set.Count).Single(index => ReferenceEquals(set[index].Behavior, flee));
+        var commitment = new BehaviorCommitment(set[fleeIndex].SessionId, committedUntilFrame: 30, Hostile);
+        var log = new DecisionLog();
+
+        var context = new FakeContext(log, 10);
+        var choice = Arbiter().Continue(ref context, set, commitment);
+        Assert.AreEqual(new BehaviorChoice((short)fleeIndex, 3, ContinuesCommitment: true), choice);
+        Assert.AreEqual(Hostile, context.CommitmentTarget);
+        Assert.AreEqual(0, heal.EvaluateCalls);
+
+        var expired = new FakeContext(log, 30);
+        Assert.IsTrue(Arbiter().Continue(ref expired, set, commitment).IsNone, "It has run out.");
+        flee.Applying(0, 0f);
+        var noLongerApplies = new FakeContext(log, 10);
+        var trace = new DecisionTrace();
+        Assert.IsTrue(Arbiter().Continue(ref noLongerApplies, set, commitment, trace).IsNone, "No fresh pick follows.");
+        Assert.IsTrue(noLongerApplies.CommitmentTarget.IsNone);
+        Assert.AreEqual(DecisionPath.Nothing, trace.Path);
+        Assert.AreEqual(0, heal.EvaluateCalls);
+    }
+
+    [TestMethod]
     public void ACommitment_IsKeptAgainstRivalsOfItsRank_WithNoDraw()
     {
         var flee = new FakeBehavior("Flee").Applying(3, 1f);
