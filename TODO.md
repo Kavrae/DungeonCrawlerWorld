@@ -1820,21 +1820,6 @@ place them in the starting area.
   torch does.
 - They are ordinary entities, so nothing in the renderer changes. Larger ones test 2x1 footprints.
 
-#### Forgiving dodge (2026-12-22)
-
-A dodge whose way is blocked is spent in place ("Can't dodge that way"), though the cursor often points nearly at an
-open tile beside it. Try the next closest direction first: aiming south with south blocked and the mouse slightly to the
-south-east, dodge south-east; with the mouse slightly to the south-west, south-west.
-- **Where:** `ActionTargetingController.TryDodgeAtOnce`. `DodgeFootprint.StepDirection` gives one direction for the
-  pointer's tile; order the eight by their angle from the player to the pointer instead, and take the first
-  `PlayerCommands.CanStepToward` allows. The angle is measured to the pointer itself, not its tile's centre, or
-  "slightly to one side" is lost close to the player.
-- **Decide:** how far it may turn (45 degrees either side is the forgiving case; 90 slides along a wall, which may not
-  be what was meant); and what held movement keys do, since they have no "slightly": both neighbours are equally close,
-  so either the cursor breaks the tie or keys stay strict.
-- With no allowed direction open it dodges in place and says so, as today.
-- "Enhanced dodges" (longer steps) and "NPCs dodge" should use the same rule.
-
 #### Potion lob distance from weight and Strength
 
 Every potion is thrown (`PotionTargetingContentValidation`: Lobbed, from no minimum range, with a range), and every
@@ -2883,7 +2868,8 @@ longer one). Build the longer step: the step tiles out to the range (every tile 
 straight line without crossing a wall or an occupant), WASD confirming the farthest along each direction, and the
 move itself (several tiles in one frame, or a dash through MovementSystem). Also: a longer or stronger immunity
 window per dodge (the window is `DodgeEffects.ComputeWindowFrames`, Dexterity only; `DodgeActivation` gains its own
-window fields with defaults). Then drop the range check. Replaces "AdvancedDodge buff".
+window fields with defaults). Then drop the range check. A blocked way
+turns as a one-tile dodge's does (`Dodges.TryChooseStep`). Replaces "AdvancedDodge buff".
 
 #### Action upgrades: a learned action supersedes another
 
@@ -2899,7 +2885,7 @@ answer -- a "supersedes" Guid on the action, read by `EntityActions` when it lis
 No NPC behavior uses a dodge. Add one (`Game.Modules.NpcBehavior`) that finds the entity's dodge by what it does
 (`Dodges.IsDodge` over `EntityActions`), not by Dodge's Guid -- so an NPC holding an enhanced dodge uses it -- and fires
 it against a telegraphed `Trait.Dodgeable` windup aimed at it (`TargetingView.IsWindupDodgeable`), stepping out of
-the telegraph where a step exists. Its consideration is the windup's time left against the NPC's action lock.
+the telegraph where a step exists. A blocked step turns by the player's rule (`Dodges.TryChooseStep`). Its consideration is the windup's time left against the NPC's action lock.
 
 #### Repair destroyed items
 
@@ -4364,10 +4350,11 @@ keep them inside it once they step past its edge.
 - The follow already pauses and then eases (`TileMapCameraFollow`; IMPLEMENTATION-NOTES "Steps slide and the camera
   follows"): a dead zone would be part of it, not beside it.
 
-#### Colour item labels by rarity
+#### Rarity dots on item labels
 
-The labels over item piles while Left Alt is held (`MapItemLabels`) are all one colour. Once items beyond loot boxes have
-a rarity, colour each label by its best item's (`RarityChrome.ColorOf`).
+The labels over item piles while Left Alt is held (`MapItemLabels`) don't show rarity. Once items beyond loot boxes have
+a rarity, draw a dot to the left of each label's name in its best item's rarity colour (`RarityChrome.ColorOf`). The name
+itself keeps the one label colour.
 
 #### Player status window
 

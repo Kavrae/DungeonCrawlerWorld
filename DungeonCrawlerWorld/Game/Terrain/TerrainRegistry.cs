@@ -67,6 +67,9 @@ public sealed class TerrainRegistry
     /// <summary>What entering a tile of typeId's floor multiplies a path's step by (TerrainDefinition.PathCost); neutral for None or an unknown id.</summary>
     public float PathCost(ushort typeId) => typeId < _pathCosts.Count ? _pathCosts[typeId] : PathCosts.Neutral;
 
+    /// <summary>Whether typeId's floor is one to keep off: its PathCost is above neutral, the content's own mark for ground a path goes around.</summary>
+    public bool IsHazardous(ushort typeId) => PathCost(typeId) > PathCosts.Neutral;
+
     /// <summary>The least PathCost of any registered terrain, and never more than neutral.</summary>
     public float CheapestPathCost { get; private set; } = PathCosts.Neutral;
 

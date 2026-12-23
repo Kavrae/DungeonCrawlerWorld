@@ -133,10 +133,23 @@ games' own dodge timings -- the numbers used are TODO.md's own, not independentl
   opposite keys cancel), else toward the tile under the pointer (`ActionTargetingController.TryDodgeAtOnce`, the pointer
   tile recorded whatever is armed). With no key held and the pointer over a window, not the map -- the Dodge slot
   clicked, or its Actions window double-click -- it dodges where the player stands, as it does held in place. The pointer
-  over the player's own footprint, or a step `CanStepToward` refuses, dodges in place and says "Can't dodge that way" at
-  the cursor (`ActivationRefusalCursorText`). The keys it
+  over the player's own footprint, or a dodge with no way open, dodges in place and says "Can't dodge that way" at the
+  cursor (`ActivationRefusalCursorText`). The keys it
   stepped along are claimed that frame (`ClaimKeysOfThisFramesDodge`, `MapWindow._claimedKeysThisFrame`) so a fresh
   press of one isn't also a move that replaces it. The Actions window's double-click does the same.
+- **A blocked dodge turns one direction to either side, never further** (2026-12-23, PLAN-forgiving-dodge.md): aimed south
+  it may go south-east or south-west. The rule is Game's (`Dodges.TryChooseStep`; the player's is
+  `PlayerCommands.TryGetDodgeStep` over `CanStepToward`), so an NPC's or a longer dodge uses it too. The side tried first
+  is the one the pointer itself lies on, not its tile's centre (`DodgeFootprint.LeansClockwise`), for held keys as for
+  the cursor; clockwise when it lies on the line or is off the map. The direction turned from is the nearest of the eight
+  in angle to the pointer's tile (`DodgeFootprint.StepDirection`): by side of the footprint, a pointer ten tiles east and
+  one south was a south-east dodge, which could then have turned to south. All of it is measured on the grid, so every
+  projection turns the same way.
+- **A turned dodge keeps off hazardous terrain where it can** (2026-12-23): with both sides open, one that enters no
+  hazard goes before the pointer's side. Hazardous is the content's own mark, a floor `PathCost` above neutral
+  (`TerrainRegistry.IsHazardous`), so a new or modded terrain counts by declaring one; auras don't. Only tiles the
+  footprint newly covers count (`Dodges.EntersHazardousTerrain`), as contacts do. A dodge aimed straight at a hazard
+  still goes there, and so does a turned one with no other side open.
 - A confirmed bug: double-tapping Dodge's hotkey read as it silently cancelling instead of activating.
   `TryActivateWithAutoTarget` (the double-tap path) filters the reachable set down to *occupied* tiles
   before picking one via `ClosestPointSelector` -- exactly what QuickAttack/PowerAttack/ToxicStrike/

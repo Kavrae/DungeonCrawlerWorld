@@ -4,6 +4,7 @@ using Engine.Math;
 using Engine.Tiles;
 using Game.Modules.Actions;
 using Game.Modules.Actions.Components;
+using Game.Modules.Core.Components;
 using Game.Modules.Inventory;
 using Game.Modules.ItemPiles;
 using Game.Tags;
@@ -243,6 +244,7 @@ public sealed class ActionTargetingController(
         _pointerTile = mousePosition is { } pointer && camera.TryGetHoveredTile(pointer, contentAbsolutePosition, out var pointerColumnRow) && transformView.TryGetTransform(world.PlayerEntityId, out var pointerPlayerTransform)
             ? new Vector3Int(pointerColumnRow.X, pointerColumnRow.Y, pointerPlayerTransform.Position.Z)
             : null;
+        _pointerTilePosition = _pointerTile is not null && mousePosition is { } pointerOverMap ? camera.TilePositionAt(pointerOverMap, contentAbsolutePosition) : null;
         RefreshHoveredTile(mousePosition, contentAbsolutePosition, standsInPlace);
         RaiseIfAimedDropChanged();
         if (AimedDrop is not null)
@@ -739,7 +741,7 @@ public sealed class ActionTargetingController(
         ArmItem(slot, stackInstanceId);
     }
 
-    /// <summary>What the cursor says when a dodge finds no way to go and dodges in place: no movement key held and the cursor over the player, or a wall that way.</summary>
+    /// <summary>What the cursor says when a dodge finds no way to go and dodges in place: no movement key held and the cursor over the player, or that way and the ones either side of it blocked.</summary>
     public const string DodgeRefusedText = "Can't dodge that way";
 
     /// <summary>Raised when a dodge finds no way to go and dodges in place -- what ActivationRefusalCursorText shows at the cursor.</summary>
@@ -747,6 +749,9 @@ public sealed class ActionTargetingController(
 
     /// <summary>The map tile under the pointer whatever is armed, on the player's layer -- null while the pointer isn't over the map. A dodge steps toward it.</summary>
     private Vector3Int? _pointerTile;
+
+    /// <summary>Where the pointer is within _pointerTile, in tiles -- null whenever that is. Which side a blocked dodge turns to first.</summary>
+    private Vector2? _pointerTilePosition;
 
     /// <summary>The keys held when this update's hotbar keys were read: a dodge steps the way the held movement keys point.</summary>
     private KeyboardState _heldKeys;
@@ -759,8 +764,9 @@ public sealed class ActionTargetingController(
     /// A dodge never arms. It steps the whole footprint one tile toward the held movement keys (combined, so W and D is a
     /// diagonal), else toward the tile under the pointer (DodgeFootprint.StepDirection). With neither -- the pointer over a
     /// window, as when the Dodge slot itself is clicked -- it dodges where the player stands, as it does held in place (Game's
-    /// Dodges.StepTiles). Over the player's own footprint, or toward a step the player couldn't take (PlayerCommands.CanStepToward),
-    /// it dodges in place too, and the cursor says the way was blocked. Whatever was armed is disarmed, as using anything does.
+    /// Dodges.StepTiles). A blocked way turns one direction to either side, the pointer's side first
+    /// unless only the other is clear of hazardous terrain (PlayerCommands.TryGetDodgeStep). Over the player's own footprint, or with all three ways blocked, it dodges in place
+    /// too, and the cursor says the way was blocked. Whatever was armed is disarmed, as using anything does.
     /// </remarks>
     private bool TryDodgeAtOnce(Guid actionId)
     {
@@ -781,7 +787,7 @@ public sealed class ActionTargetingController(
         if (!actionStateView.IsHeldInPlace(playerEntityId, now) && (keysDirection is not null || _pointerTile is not null))
         {
             var direction = keysDirection ?? (_pointerTile is { } pointerTile ? DodgeFootprint.StepDirection(pointerTile, transform.Position, transform.Size) : null);
-            if (direction is { } step && playerCommands.CanStepToward(step))
+            if (direction is { } aimedDirection && playerCommands.TryGetDodgeStep(aimedDirection, TurnsClockwiseFirst(aimedDirection, in transform), out var step))
             {
                 aimedTile = DodgeFootprint.SideTile(step, transform.Position, transform.Size);
             }
@@ -800,6 +806,10 @@ public sealed class ActionTargetingController(
         QueueActionActivation(playerEntityId, actionId, aimedTile, targetingView.Select(playerEntityId, action.Activator, TargetingMode.Ground, aimedTile, now));
         return true;
     }
+
+    /// <summary>Which side a dodge aimed in direction turns to first when that way is blocked: the pointer's (DodgeFootprint.LeansClockwise), or clockwise with the pointer off the map.</summary>
+    private bool TurnsClockwiseFirst(Vector3Int direction, in TransformComponent transform) =>
+        _pointerTilePosition is not { } pointerTilePosition || DodgeFootprint.LeansClockwise(pointerTilePosition, direction, transform.Position, transform.Size);
 
     /// <summary>The one-tile step the held movement keys point, as walking reads them (MovementKeys.HeldStep); null with none held or opposite keys cancelling.</summary>
     private Vector3Int? HeldMovementKeysDirection()

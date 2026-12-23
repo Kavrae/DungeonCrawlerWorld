@@ -1,4 +1,5 @@
 using Engine.Math;
+using Microsoft.Xna.Framework;
 using Presentation.UI;
 
 namespace Tests.Presentation;
@@ -56,4 +57,30 @@ public sealed class DodgeFootprintTests
             }
         }
     }
+
+    [TestMethod]
+    [DataRow(10, 1, 1, 0)]
+    [DataRow(3, 1, 1, 0)]
+    [DataRow(2, 1, 1, 1)]
+    [DataRow(-1, -2, -1, -1)]
+    [DataRow(-1, -3, 0, -1)]
+    [DataRow(1, 1, 1, 1)]
+    public void StepDirection_IsTheNearestInAngle_MeasuredFromTheFootprintsNearestTile(int tilesOutX, int tilesOutY, int stepX, int stepY)
+    {
+        foreach (var footprint in new[] { new Vector2Byte(1, 1), LargeFootprint, HugeFootprint })
+        {
+            var aimedTile = new Vector3Int(
+                FootprintPosition.X + tilesOutX + (tilesOutX > 0 ? footprint.X - 1 : 0),
+                FootprintPosition.Y + tilesOutY + (tilesOutY > 0 ? footprint.Y - 1 : 0),
+                0);
+            Assert.AreEqual(new Vector3Int(stepX, stepY, 0), DodgeFootprint.StepDirection(aimedTile, FootprintPosition, footprint));
+        }
+    }
+
+    [TestMethod]
+    [DataRow(6.4f, 9f, true)]
+    [DataRow(6.6f, 9f, false)]
+    [DataRow(6.5f, 9f, true)]
+    public void LeansClockwise_ReadsThePointersSideOfTheLineFromTheFootprintsCentre(float pointerX, float pointerY, bool expected) =>
+        Assert.AreEqual(expected, DodgeFootprint.LeansClockwise(new Vector2(pointerX, pointerY), new Vector3Int(0, 1, 0), FootprintPosition, HugeFootprint));
 }

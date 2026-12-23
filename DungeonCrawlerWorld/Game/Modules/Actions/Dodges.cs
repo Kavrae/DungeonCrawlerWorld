@@ -1,4 +1,6 @@
+using Engine.Math;
 using Game.Modules.Actions.Effects;
+using Game.World;
 
 namespace Game.Modules.Actions;
 
@@ -34,6 +36,68 @@ public static class Dodges
 
         return false;
     }
+
+    /// <summary>The step a dodge aimed in direction takes: direction itself when canStep allows it, else the nearest of the eight directions to either side of it, one that isn't hazardous before one that is; false when all three are blocked.</summary>
+    /// <remarks>
+    /// A dodge turns at most one direction, so one aimed south goes south-east or south-west and never east or west. A
+    /// hazard decides only between the two sides: a dodge aimed at one goes there, and one whose only open side is
+    /// hazardous takes it.
+    /// </remarks>
+    /// <param name="direction">One tile along either axis or both.</param>
+    /// <param name="triesClockwiseFirst">Which side is taken when both are open and both or neither are hazardous, clockwise as seen with y pointing down.</param>
+    /// <param name="isHazardous">Whether a step enters hazardous terrain (EntersHazardousTerrain); asked only of a side canStep allows.</param>
+    public static bool TryChooseStep(Vector3Int direction, bool triesClockwiseFirst, Func<Vector3Int, bool> canStep, Func<Vector3Int, bool> isHazardous, out Vector3Int step)
+    {
+        step = direction;
+        if (canStep(step))
+        {
+            return true;
+        }
+
+        step = TurnedOneDirection(direction, triesClockwiseFirst);
+        var isFirstSideOpen = canStep(step);
+        if (isFirstSideOpen && !isHazardous(step))
+        {
+            return true;
+        }
+
+        var otherSide = TurnedOneDirection(direction, !triesClockwiseFirst);
+        if (canStep(otherSide) && (!isFirstSideOpen || !isHazardous(otherSide)))
+        {
+            step = otherSide;
+            return true;
+        }
+
+        return isFirstSideOpen;
+    }
+
+    /// <summary>Whether stepping the footprint at position one tile in direction puts it on any tile of hazardous terrain (TerrainRegistry.IsHazardous) it wasn't already on, as a terrain contact counts stepping on.</summary>
+    public static bool EntersHazardousTerrain(World.World world, Vector3Int position, Vector2Byte size, Vector3Int direction)
+    {
+        if (Map.TerrainLayerFor(position.Z) is not { } terrainLayer)
+        {
+            return false;
+        }
+
+        var destination = position + direction;
+        for (var x = destination.X; x < destination.X + size.X; x++)
+        {
+            for (var y = destination.Y; y < destination.Y + size.Y; y++)
+            {
+                var wasCovered = x >= position.X && x < position.X + size.X && y >= position.Y && y < position.Y + size.Y;
+                if (!wasCovered && world.Terrain.IsHazardous(world.Map.GetTerrain(x, y, terrainLayer).TypeId))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static Vector3Int TurnedOneDirection(Vector3Int direction, bool isClockwise) => isClockwise
+        ? new Vector3Int(System.Math.Sign(direction.X - direction.Y), System.Math.Sign(direction.X + direction.Y), 0)
+        : new Vector3Int(System.Math.Sign(direction.X + direction.Y), System.Math.Sign(direction.Y - direction.X), 0);
 
     /// <summary>The dodge rule definition breaks, as a sentence naming heldBy; none for one that isn't a dodge or steps one tile.</summary>
     public static IReadOnlyList<string> ProblemsOf(ActivatableDefinition definition, string heldBy) =>

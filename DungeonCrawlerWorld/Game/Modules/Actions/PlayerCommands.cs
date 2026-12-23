@@ -480,6 +480,14 @@ public sealed class PlayerCommands
             MovementCandidates.CanStep(_world, transform.Position, transform.Position + direction, transform.Size, playerEntityId, _world.IsBlocking(playerEntityId));
     }
 
+    /// <summary>The step a dodge aimed in <paramref name="direction"/> would take from where the player stands: that way, or one direction to either side when it is blocked, off hazardous terrain where it can (Dodges.TryChooseStep over CanStepToward); false when it can only dodge in place.</summary>
+    public bool TryGetDodgeStep(Vector3Int direction, bool triesClockwiseFirst, out Vector3Int step) =>
+        Dodges.TryChooseStep(direction, triesClockwiseFirst, CanStepToward, EntersHazardousTerrain, out step);
+
+    private bool EntersHazardousTerrain(Vector3Int direction) =>
+        _transformPool.TryGetReadonly(_world.PlayerEntityId, out var transform) &&
+        Dodges.EntersHazardousTerrain(_world, transform.Position, transform.Size, direction);
+
     private void WriteAction(int playerEntityId, Guid actionId, TargetSelection selection, Vector3Int? stepDirectionOnActivation)
     {
         _intents.QueueAction(playerEntityId, actionId, selection);

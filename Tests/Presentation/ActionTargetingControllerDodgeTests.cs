@@ -35,7 +35,11 @@ public sealed class ActionTargetingControllerDodgeTests
         BuildWithDodge(TestContent.Action(BuiltInActionIds.Dodge), footprintSize, wallTiles);
 
     /// <summary>A player holding dodge, bound to the attack slot, with footprintSize, beside wallTiles.</summary>
-    private static (ActionTargetingController ActionTargeting, MapViewState MapViewState, ComponentManager ComponentManager, PlayerMovementController PlayerMovement, SimulationClock Clock, EventBus EventBus, global::UIEngine.TileMaps.TileMapCamera Camera) BuildWithDodge(ActionDefinition dodge, Vector2Byte footprintSize, params Vector3Int[] wallTiles)
+    private static (ActionTargetingController ActionTargeting, MapViewState MapViewState, ComponentManager ComponentManager, PlayerMovementController PlayerMovement, SimulationClock Clock, EventBus EventBus, global::UIEngine.TileMaps.TileMapCamera Camera) BuildWithDodge(ActionDefinition dodge, Vector2Byte footprintSize, params Vector3Int[] wallTiles) =>
+        BuildBesideTerrain(dodge, footprintSize, hazardTiles: [], wallTiles);
+
+    /// <summary>BuildWithDodge with a floor a path avoids on each of hazardTiles.</summary>
+    private static (ActionTargetingController ActionTargeting, MapViewState MapViewState, ComponentManager ComponentManager, PlayerMovementController PlayerMovement, SimulationClock Clock, EventBus EventBus, global::UIEngine.TileMaps.TileMapCamera Camera) BuildBesideTerrain(ActionDefinition dodge, Vector2Byte footprintSize, Vector3Int[] hazardTiles, Vector3Int[] wallTiles)
     {
         var world = TestWorlds.Create(new Game.World.Map(new Vector3Int(20, 20, 1)), playerEntityId: PlayerEntityId);
         if (wallTiles.Length > 0)
@@ -44,6 +48,15 @@ public sealed class ActionTargetingControllerDodgeTests
             foreach (var wallPosition in wallTiles)
             {
                 world.SetStructure(wallPosition, new Game.Terrain.TerrainCell(wall));
+            }
+        }
+
+        if (hazardTiles.Length > 0)
+        {
+            var hazard = world.Terrain.Register(TestTerrain.Define("test:hazard", "Hazard") with { PathCost = 2f });
+            foreach (var hazardPosition in hazardTiles)
+            {
+                world.SetTerrain(hazardPosition.X, hazardPosition.Y, Game.World.Map.TerrainLayerFor(hazardPosition.Z)!.Value, new Game.Terrain.TerrainCell(hazard));
             }
         }
 
@@ -124,10 +137,14 @@ public sealed class ActionTargetingControllerDodgeTests
     private static void PressDodgeHolding(ActionTargetingController actionTargeting, params Keys[] heldKeys) =>
         actionTargeting.HandleHotbarHotkeys(new KeyboardState([Keys.F, .. heldKeys]), new KeyboardState());
 
-    private static void PointAt(ActionTargetingController actionTargeting, global::UIEngine.TileMaps.TileMapCamera camera, Vector3Int tile)
+    private static void PointAt(ActionTargetingController actionTargeting, global::UIEngine.TileMaps.TileMapCamera camera, Vector3Int tile) =>
+        PointAtPosition(actionTargeting, camera, tile.X + 0.5f, tile.Y + 0.5f);
+
+    private static void PointAtPosition(ActionTargetingController actionTargeting, global::UIEngine.TileMaps.TileMapCamera camera, float tileX, float tileY)
     {
         camera.Initialize(new Microsoft.Xna.Framework.Vector2(4000, 4000));
-        var screen = camera.TileToScreen(new Microsoft.Xna.Framework.Vector2(tile.X + 0.5f, tile.Y + 0.5f));
+        camera.CenterOn(new Microsoft.Xna.Framework.Point(PlayerPosition.X, PlayerPosition.Y));
+        var screen = camera.TileToScreen(new Microsoft.Xna.Framework.Vector2(tileX, tileY));
         actionTargeting.UpdateHoveredTile(new Microsoft.Xna.Framework.Point((int)screen.X, (int)screen.Y), Microsoft.Xna.Framework.Vector2.Zero);
     }
 
@@ -299,9 +316,9 @@ public sealed class ActionTargetingControllerDodgeTests
     }
 
     [TestMethod]
-    public void ADodgeIntoAWall_DodgesInPlace_AndSaysWhy()
+    public void ADodgeIntoAFlatWall_DodgesInPlace_AndSaysWhy()
     {
-        var (actionTargeting, _, componentManager, _, _, eventBus, _) = Build(new Vector3Int(6, 5, 0));
+        var (actionTargeting, _, componentManager, _, _, eventBus, _) = Build(new Vector3Int(6, 4, 0), new Vector3Int(6, 5, 0), new Vector3Int(6, 6, 0));
         var refusals = 0;
         actionTargeting.DodgeRefused += () => refusals++;
 
@@ -309,6 +326,106 @@ public sealed class ActionTargetingControllerDodgeTests
 
         AssertDodgedInPlace(componentManager, eventBus);
         Assert.AreEqual(1, refusals);
+    }
+
+    [TestMethod]
+    [DataRow(5.75f, 6)]
+    [DataRow(5.25f, 4)]
+    public void ABlockedDodge_TurnsToTheSideThePointerLeansTo(float pointerX, int expectedX)
+    {
+        var (actionTargeting, _, componentManager, _, _, eventBus, camera) = Build(new Vector3Int(5, 6, 0));
+        var refusals = 0;
+        actionTargeting.DodgeRefused += () => refusals++;
+        PointAtPosition(actionTargeting, camera, pointerX, 8.5f);
+
+        PressDodgeHolding(actionTargeting);
+
+        Assert.AreEqual(new Vector3Int(expectedX, 6, 0), PendingStep(componentManager, eventBus));
+        Assert.AreEqual(0, refusals);
+    }
+
+    [TestMethod]
+    public void ABlockedDodge_WithHazardousTerrainOnThePointersSide_TurnsToTheSafeOne()
+    {
+        var (actionTargeting, _, componentManager, _, _, eventBus, camera) = BuildBesideTerrain(
+            TestContent.Action(BuiltInActionIds.Dodge), new Vector2Byte(1, 1), hazardTiles: [new Vector3Int(6, 6, 0)], wallTiles: [new Vector3Int(5, 6, 0)]);
+        PointAtPosition(actionTargeting, camera, 5.75f, 8.5f);
+
+        PressDodgeHolding(actionTargeting);
+
+        Assert.AreEqual(new Vector3Int(4, 6, 0), PendingStep(componentManager, eventBus));
+    }
+
+    [TestMethod]
+    public void ADodgeAimedAtHazardousTerrain_StillGoesThere()
+    {
+        var (actionTargeting, _, componentManager, _, _, eventBus, _) = BuildBesideTerrain(
+            TestContent.Action(BuiltInActionIds.Dodge), new Vector2Byte(1, 1), hazardTiles: [new Vector3Int(6, 5, 0)], wallTiles: []);
+
+        PressDodgeHolding(actionTargeting, Keys.D);
+
+        Assert.AreEqual(new Vector3Int(6, 5, 0), PendingStep(componentManager, eventBus));
+    }
+
+    [TestMethod]
+    public void ABlockedDodge_WithThePointersSideBlockedToo_TurnsToTheOther()
+    {
+        var (actionTargeting, _, componentManager, _, _, eventBus, camera) = Build(new Vector3Int(5, 6, 0), new Vector3Int(6, 6, 0));
+        PointAtPosition(actionTargeting, camera, 5.75f, 8.5f);
+
+        PressDodgeHolding(actionTargeting);
+
+        Assert.AreEqual(new Vector3Int(4, 6, 0), PendingStep(componentManager, eventBus));
+    }
+
+    [TestMethod]
+    [DataRow(8.9f, 8.5f, 6, 5)]
+    [DataRow(8.5f, 8.9f, 5, 6)]
+    public void ABlockedDiagonalDodge_TurnsToTheNearerStraightDirection(float pointerX, float pointerY, int expectedX, int expectedY)
+    {
+        var (actionTargeting, _, componentManager, _, _, eventBus, camera) = Build(new Vector3Int(6, 6, 0));
+        PointAtPosition(actionTargeting, camera, pointerX, pointerY);
+
+        PressDodgeHolding(actionTargeting);
+
+        Assert.AreEqual(new Vector3Int(expectedX, expectedY, 0), PendingStep(componentManager, eventBus));
+    }
+
+    [TestMethod]
+    [DataRow(8.5f, 6)]
+    [DataRow(2.5f, 4)]
+    public void ABlockedDodgeAlongAMovementKey_TurnsToThePointersSide(float pointerX, int expectedX)
+    {
+        var (actionTargeting, _, componentManager, _, _, eventBus, camera) = Build(new Vector3Int(5, 4, 0));
+        PointAtPosition(actionTargeting, camera, pointerX, 9.5f);
+
+        PressDodgeHolding(actionTargeting, Keys.W);
+
+        Assert.AreEqual(new Vector3Int(expectedX, 4, 0), PendingStep(componentManager, eventBus));
+    }
+
+    [TestMethod]
+    public void ABlockedDodgeAlongAMovementKey_WithThePointerOffTheMap_TurnsClockwise()
+    {
+        var (actionTargeting, _, componentManager, _, _, eventBus, _) = Build(new Vector3Int(6, 5, 0));
+
+        PressDodgeHolding(actionTargeting, Keys.D);
+
+        Assert.AreEqual(new Vector3Int(6, 6, 0), PendingStep(componentManager, eventBus));
+    }
+
+    [TestMethod]
+    [DataRow(8.9f, 8.5f, 6, 5)]
+    [DataRow(8.5f, 8.9f, 5, 6)]
+    public void InTheIsometricView_ABlockedDodgeTurnsToThePointersSide(float pointerX, float pointerY, int expectedX, int expectedY)
+    {
+        var (actionTargeting, _, componentManager, _, _, eventBus, camera) = Build(new Vector3Int(6, 6, 0));
+        camera.SetProjection(new global::UIEngine.TileMaps.IsometricProjection());
+        PointAtPosition(actionTargeting, camera, pointerX, pointerY);
+
+        PressDodgeHolding(actionTargeting, Keys.S);
+
+        Assert.AreEqual(new Vector3Int(expectedX, expectedY, 0), PendingStep(componentManager, eventBus));
     }
 
     [TestMethod]
