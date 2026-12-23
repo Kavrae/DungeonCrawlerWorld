@@ -220,15 +220,27 @@ public sealed class PlayerSightTests
     }
 
     [TestMethod]
-    public void WithNoPlayer_AWallShowsTheLightOfTheTileItFaces_NeverItsOwn()
+    public void WithNoPlayer_AWallsBrightestLight_IsAnOpenTilesBesideIt_AndAnOpenTilesItsOwn()
     {
         var scene = OpenRoom();
-        scene.Walls.Add(52, 50);
-        scene.Walls.Add(52, 51);
+        for (var y = 49; y <= 51; y++)
+        {
+            for (var x = 51; x <= 53; x++)
+            {
+                scene.Walls.Add(x, y);
+            }
+        }
 
-        Assert.AreEqual(Tile(52, 49), new LightPreview(scene.Light, scene.Walls).LightTileFacing(Tile(52, 50), 0, -1));
-        Assert.IsNull(new LightPreview(scene.Light, scene.Walls).LightTileFacing(Tile(52, 50), 0, 1), "It faces another wall.");
-        Assert.AreEqual(Tile(51, 50), new LightPreview(scene.Light, scene.Walls).LightTileFacing(Tile(51, 50), 0, 1), "An open tile is its own light.");
+        scene.Light.Darken(48, 48);
+        var preview = new LightPreview(scene.Light, scene.Walls);
+
+        Assert.AreEqual(1f, preview.BrightestLightAt(Tile(51, 50)).Level, "The floor west of the block lights its west wall.");
+        Assert.AreEqual(0f, preview.BrightestLightAt(Tile(52, 50)).Level, "Walls on every side.");
+        Assert.AreEqual(0f, preview.BrightestLightAt(Tile(48, 48)).Level, "An open tile takes no light from beside it.");
+        foreach (var tile in new[] { Tile(51, 50), Tile(52, 50), Tile(48, 48), Tile(47, 47) })
+        {
+            Assert.AreEqual(preview.BrightestLightAt(tile).Level >= preview.SeenLightLevel, preview.IsLit(tile), $"{tile}");
+        }
     }
 
     [TestMethod]

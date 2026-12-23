@@ -10,6 +10,7 @@ namespace Game.World;
 /// and MapWindow's cached terrain image when the area is on screen. AuraCells is every aura-radiating
 /// terrain cell in Area, listed when the neighborhood was planned (TerrainAuraSources.ByRow), so no
 /// consumer scans the area for them. A row at a time so the splatting spreads over frames. Startup
-/// population publishes nothing: the field scans the whole map when it is built.
+/// population publishes nothing: the field is built from the same lists, handed over whole
+/// (AuraField.EnsureBuiltFrom).
 /// </remarks>
 public readonly record struct TerrainLoadedEvent(MapBounds Area, IReadOnlyList<TerrainAuraCell> AuraCells);

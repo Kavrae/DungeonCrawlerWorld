@@ -57,10 +57,11 @@ public static class BuilderTabs
             offersCascade: false);
         sheetsTable.EvaluateAll();
         var heldSheets = new HeldSheets(sheetsTable);
-        var drawer = new SpriteCellDrawer(uiEngine.SpriteSheetService, () => heldSheets.Current, spritesheetFiles.Exists, GameMapView.ReachBox);
+        var drawer = new SpriteCellDrawer(uiEngine.SpriteSheetService, () => heldSheets.Current, spritesheetFiles.Exists, GameMapView.Projection, GameMapView.DefaultTileScale);
         SpritesTab.RegisterElementFactories(uiEngine.ElementPoolService, uiEngine.ElementServices, drawer);
         ContentEditingTable<SpriteManifestEntry>? spritesTable = null;
         Func<Guid, int> spritesDrawingFrom = sheetId => spritesTable?.Documents.Count(document => document.LastGood.Cells.Concat(document.LastGood.Top?.Cells ?? []).Any(cell => cell?.SheetId == sheetId)) ?? 0;
+        Func<SpriteSheetRecord, float> gameScaleOf = sheet => SpriteGameScale.Of(spritesTable?.Documents.Select(static document => document.LastGood) ?? [], sheet, drawer.GameTileWidth);
         RegisterElementFactories(uiEngine, workspace.Session, new AreaPreviewCache(buildPreviewSession, workspace), drawer, replaces: false);
         var editing = new ContentEditing(workspace, session => RegisterElementFactories(uiEngine, session, new AreaPreviewCache(buildPreviewSession, workspace), drawer, replaces: true));
 
@@ -72,15 +73,15 @@ public static class BuilderTabs
             sessionSprites,
             static entry => entry.Name,
             spriteModOf,
-            entry => SpriteRecordProblems.ChecksOf(entry, heldSheets.Current, drawer.ReachBox),
+            entry => SpriteRecordProblems.ChecksOf(entry, heldSheets.Current, drawer.PlacementRules),
             placeholderJsonOf: SpritesTab.PlaceholderJsonOf,
             newRecords: SpritesTab.NewRecords,
-            crossRecordProblemsOf: entries => SpriteRecordProblems.Of(entries, heldSheets.Current, drawer.ReachBox, spritesheetFiles.ProblemOf, spritesheetFiles.SizeOf, id => spritesTable?.IsDisabled(id) == true),
+            crossRecordProblemsOf: entries => SpriteRecordProblems.Of(entries, heldSheets.Current, drawer.PlacementRules, spritesheetFiles.ProblemOf, spritesheetFiles.SizeOf, id => spritesTable?.IsDisabled(id) == true),
             offersCascade: false);
         spritesTable = sprites;
         editing.AddSaveCheck(new SheetGridChanges(sheetsTable, sprites));
         sprites.EvaluateAll();
-        var heldSprites = new HeldSprites(sprites, heldSheets, uiEngine.SpriteSheetService, drawer.ReachBox);
+        var heldSprites = new HeldSprites(sprites, heldSheets, uiEngine.SpriteSheetService, drawer.PlacementRules);
         heldSprites.Update();
         editing.RunEachUpdate(() =>
         {
@@ -156,7 +157,7 @@ public static class BuilderTabs
             new AurasTab(auras, editing, inspectorSource, uiEngine.ElementPoolService),
             new TerrainTab(terrain, editing, inspectorSource, uiEngine.ElementPoolService, uiEngine.SpriteSheetService),
             new MapTab(workspace),
-            new SheetsTab(sheetsTable, editing, new SheetInspectorSource(inspectorSource, uiEngine.ElementPoolService, drawer), uiEngine.ElementPoolService, drawer, spritesheetFiles, spritesDrawingFrom),
+            new SheetsTab(sheetsTable, editing, new SheetInspectorSource(inspectorSource, uiEngine.ElementPoolService, drawer, gameScaleOf), uiEngine.ElementPoolService, drawer, spritesheetFiles, spritesDrawingFrom, gameScaleOf),
             spritesTab,
         ], editing);
     }
@@ -204,6 +205,7 @@ public static class BuilderTabs
         }
 
         elementPool.RegisterFactory(() => new TargetSchematicElement(services));
+        elementPool.RegisterFactory(() => new RarityFrameElement(services, uiEngine.SpriteSheetService));
         elementPool.RegisterFactory(() => new AreaMapView(services, uiEngine.SpriteSheetService));
         elementPool.RegisterFactory(() => new CellDetailsWindow(services));
         elementPool.RegisterFactory(() => new TerrainSampleElement(services, uiEngine.SpriteSheetService));

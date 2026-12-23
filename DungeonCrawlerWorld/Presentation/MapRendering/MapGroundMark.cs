@@ -9,7 +9,8 @@ namespace Presentation.MapRendering;
 /// <param name="Color">The mark's colour, not premultiplied by an alpha of its own.</param>
 /// <param name="Shape">How the mark is drawn.</param>
 /// <param name="LineEnd">For a line, the top-left tile of the footprint it ends at; unused otherwise.</param>
-public readonly record struct MapGroundMark(Point Position, Vector2Byte Size, Color Color, MapGroundMarkShape Shape = MapGroundMarkShape.Ring, Point LineEnd = default)
+/// <param name="SlideOffset">For a ring, how far in tiles from Position it is drawn: where the entity it is under is drawn mid-step (MapEntityMotion).</param>
+public readonly record struct MapGroundMark(Point Position, Vector2Byte Size, Color Color, MapGroundMarkShape Shape = MapGroundMarkShape.Ring, Point LineEnd = default, Vector2 SlideOffset = default)
 {
     /// <summary>A line from the centre of the footprint at from to the centre of the one at to, both of size tiles.</summary>
     public static MapGroundMark Line(Point from, Point to, Vector2Byte size, Color color) => new(from, size, color, MapGroundMarkShape.Line, to);

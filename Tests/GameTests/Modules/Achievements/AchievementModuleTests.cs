@@ -7,6 +7,7 @@ using Game.Modules.Achievements.Definitions;
 using Game.Modules.Crawler;
 using Game.Modules.Crawler.Components;
 using Game.Modules.Lootboxes;
+using Game.Modules.Rarity;
 using Game.Notifications;
 using Game.World;
 
@@ -389,8 +390,8 @@ public sealed class AchievementModuleTests
         }
 
         Assert.HasCount(2, unclaimedLootboxes);
-        Assert.AreEqual(new LootboxReward(LootboxTypes.Weapon.Id, LootboxRarity.Bronze), unclaimedLootboxes.Single(owed => owed.AchievementId == UnarmedCombatAchievementId).Reward);
-        Assert.AreEqual(new LootboxReward(LootboxTypes.Adventurer.Id, LootboxRarity.Bronze), unclaimedLootboxes.Single(owed => owed.AchievementId == EmptyPocketsAchievementId).Reward);
+        Assert.AreEqual(new LootboxReward(LootboxTypes.Weapon.Id, ItemRarity.Bronze), unclaimedLootboxes.Single(owed => owed.AchievementId == UnarmedCombatAchievementId).Reward);
+        Assert.AreEqual(new LootboxReward(LootboxTypes.Adventurer.Id, ItemRarity.Bronze), unclaimedLootboxes.Single(owed => owed.AchievementId == EmptyPocketsAchievementId).Reward);
     }
 
     [TestMethod]

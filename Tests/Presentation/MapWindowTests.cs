@@ -40,7 +40,7 @@ public sealed class MapWindowTests
 {
     private const int PlayerEntityId = TestMapWindows.PlayerEntityId;
 
-    /// <summary>Mirrors GameMapView.TileScale -- kept as its own constant here so every tile-size-derived literal below is computed from one place instead of a second hand-copied magic number.</summary>
+    /// <summary>Mirrors ThreeQuarterTestView.TileScale -- kept as its own constant here so every tile-size-derived literal below is computed from one place instead of a second hand-copied magic number.</summary>
     private const int TileSizePixels = 36;
 
     /// <summary>
@@ -299,15 +299,15 @@ public sealed class MapWindowTests
     /// <summary>
     /// WASD moves the player character (through MovementComponent.NextMapPosition, like any
     /// other entity -- see PlayerCommands.Flush), not the camera. A fresh press moves
-    /// immediately (no initial delay), but the camera must not recenter until the queued move
+    /// immediately (no initial delay), but the camera must not follow until the queued move
     /// actually lands -- MovementSystem applies it later (possibly much later, if the player's
-    /// action lock is still counting down from a previous move), and snapping the camera ahead
-    /// of the entity used to make the camera visibly jump before the glyph caught up to it.
+    /// action lock is still counting down from a previous move) -- and then only after its pause.
     /// </summary>
     [TestMethod]
     public void HandleHotkeys_PressingD_MovesPlayerImmediatelyButCameraWaitsForTheActualMove()
     {
-        var (_, mapViewState, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
+        var harness = TestMapWindows.Create(300, 300, 1, new Vector3Int(100, 100, 0));
+        var (mapViewState, mapWindow, componentManager) = (harness.MapViewState, harness.MapWindow, harness.ComponentManager);
         UnlockPlayer(componentManager);
         var movementPool = componentManager.GetPackedPool<MovementComponent>();
         var transformPool = componentManager.GetDirectPool<TransformComponent>();
@@ -327,10 +327,102 @@ public sealed class MapWindowTests
 
         // Simulate MovementSystem actually applying the move (e.g. once the action lock clears).
         transformPool.TrySet(PlayerEntityId, transformPool.GetReadonly(PlayerEntityId) with { Position = new Vector3Int(101, 100, 0) });
-        mapWindow.Update(new GameTime());
+        UpdateFrames(harness, 1);
+        Assert.AreEqual(new Vector2(100, 100), harness.Camera.CenterPosition, "The camera pauses before it follows.");
 
+        UpdateFrames(harness, 60);
         mapWindow.SelectMapNodes(new Point(ScreenCenterColumn * TileSizePixels + 1, ScreenCenterRow * TileSizePixels + 1));
         Assert.AreEqual(new Point(101, 100), mapViewState.SelectedMapNodePosition, "Camera should follow once the entity's own position actually changes.");
+    }
+
+    private static readonly GameTime OneFrame = new(TimeSpan.Zero, TimeSpan.FromSeconds(1 / 60d));
+
+    private static void UpdateFrames(TestMapWindows.MapWindowHarness harness, int frames)
+    {
+        for (var frame = 0; frame < frames; frame++)
+        {
+            harness.Steps.Advance();
+            harness.MapWindow.Update(OneFrame);
+        }
+    }
+
+    private static void StepPlayerTo(TestMapWindows.MapWindowHarness harness, int x, int y) =>
+        TestTransforms.Set(harness.ComponentManager, PlayerEntityId, new TransformComponent(new Vector3Int(x, y, 0), new Vector2Byte(1, 1)));
+
+    [TestMethod]
+    public void TheRingUnderAnInspectedEntity_SlidesWithIt_WhileTheTileStays()
+    {
+        var harness = TestMapWindows.Create(300, 300, 1, new Vector3Int(100, 100, 0));
+        harness.MapViewState.InspectionMode = InspectionMode.Detail;
+        harness.MapViewState.InspectedEntityId = PlayerEntityId;
+        harness.Steps.Advance(TestEntitySteps.Move(PlayerEntityId, 99, 100, 100, 100));
+        harness.MapWindow.Update(OneFrame);
+        var marks = new List<MapGroundMark>();
+
+        harness.Overlay.CollectGroundMarks(marks);
+
+        var ring = marks.Single(mark => mark.Shape == MapGroundMarkShape.Ring);
+        Assert.AreEqual(new Point(100, 100), ring.Position);
+        Assert.AreEqual(-0.9f, ring.SlideOffset.X, 0.001f);
+    }
+
+    [TestMethod]
+    public void APressThatStartsNoWalk_HoldsTheCameraUntilItsRelease()
+    {
+        var harness = TestMapWindows.Create(300, 300, 1, new Vector3Int(100, 100, 0));
+        var pressPosition = ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, new Vector3Int(104, 100, 0));
+
+        Assert.IsFalse(harness.MapWindow.HandlePress(pressPosition, global::UIEngine.Input.KeyModifiers.Control));
+        harness.PointerState.IsButtonHeld = true;
+        StepPlayerTo(harness, 101, 100);
+        UpdateFrames(harness, 120);
+        Assert.AreEqual(new Vector2(100, 100), harness.Camera.CenterPosition, "Held, however long.");
+
+        harness.PointerState.IsButtonHeld = false;
+        UpdateFrames(harness, 60);
+        Assert.AreEqual(new Vector2(101, 100), harness.Camera.CenterPosition);
+    }
+
+    [TestMethod]
+    public void APressThatWalks_NeverHoldsTheCamera()
+    {
+        var harness = TestMapWindows.Create(300, 300, 1, new Vector3Int(100, 100, 0));
+        UnlockPlayer(harness.ComponentManager);
+        var pressPosition = ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, new Vector3Int(104, 100, 0));
+
+        Assert.IsTrue(harness.MapWindow.HandlePress(pressPosition, global::UIEngine.Input.KeyModifiers.None));
+        harness.PointerState.IsButtonHeld = true;
+        StepPlayerTo(harness, 101, 100);
+        UpdateFrames(harness, 60);
+
+        Assert.AreEqual(new Vector2(101, 100), harness.Camera.CenterPosition);
+    }
+
+    [TestMethod]
+    public void AJumpOfMoreThanATile_CentresTheCameraAtOnce()
+    {
+        var harness = TestMapWindows.Create(300, 300, 1, new Vector3Int(100, 100, 0));
+
+        StepPlayerTo(harness, 120, 130);
+        UpdateFrames(harness, 1);
+
+        Assert.AreEqual(new Vector2(120, 130), harness.Camera.CenterPosition);
+    }
+
+    [TestMethod]
+    public void WhilePaused_TheCameraStandsStill()
+    {
+        var harness = TestMapWindows.Create(300, 300, 1, new Vector3Int(100, 100, 0));
+        StepPlayerTo(harness, 101, 100);
+        UpdateFrames(harness, 15);
+        var center = harness.Camera.CenterPosition;
+
+        for (var frame = 0; frame < 60; frame++)
+        {
+            harness.MapWindow.Update(OneFrame);
+        }
+
+        Assert.AreEqual(center, harness.Camera.CenterPosition);
     }
 
     /// <summary>Each fresh press replaces a step MovementSystem hasn't taken yet -- the action lock MovementSystem sets on the step itself is what paces movement.</summary>
@@ -1712,6 +1804,79 @@ public sealed class MapWindowTests
 
         CollectionAssert.AreEqual(new[] { (CorpseEntityId, ContainerWindowKind.Loot) }, opened);
         Assert.IsNull(componentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).TargetMapPosition, "In reach, nothing walks.");
+    }
+
+    /// <summary>Walks the player from beside nothing to beside a corpse, whose last step has just begun to slide.</summary>
+    private static (TestMapWindows.MapWindowHarness Harness, List<int> Opened) WalkedToACorpse_StillSliding()
+    {
+        var harness = TestMapWindows.Create(300, 300, 1, new Vector3Int(100, 100, 0));
+        UnlockPlayer(harness.ComponentManager);
+        var opened = new List<int>();
+        harness.MapWindow.OnOpenContainerRequested = (entityId, _) => opened.Add(entityId);
+        var corpsePosition = new Vector3Int(102, 100, 0);
+        PlaceCorpse(harness.World, harness.ComponentManager, corpsePosition);
+        harness.World.EntityKeys.Issue(CorpseEntityId);
+        harness.MapWindow.HandlePress(ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, corpsePosition), global::UIEngine.Input.KeyModifiers.None);
+        Assert.IsTrue(harness.PlayerMovement.Walk!.IsWalking);
+
+        var transform = harness.ComponentManager.GetDirectPool<TransformComponent>().GetReadonly(PlayerEntityId);
+        var besideTheCorpse = new Vector3Int(101, 100, 0);
+        harness.World.MoveEntity(PlayerEntityId, besideTheCorpse, transform);
+        TestTransforms.Set(harness.ComponentManager, PlayerEntityId, transform with { Position = besideTheCorpse });
+        harness.Steps.Advance(TestEntitySteps.Move(PlayerEntityId, 100, 100, 101, 100));
+        harness.ActionTargetingController.FlushBufferedActivation();
+        Assert.IsFalse(harness.PlayerMovement.Walk.IsWalking, "Precondition: the walk has arrived.");
+        harness.MapWindow.Update(new GameTime());
+        return (harness, opened);
+    }
+
+    [TestMethod]
+    public void WalkingToACorpse_OpensItOnlyOnceTheLastStepHasSlidHome()
+    {
+        var (harness, opened) = WalkedToACorpse_StillSliding();
+        var stoodAt = new Vector3Int(101, 100, 0);
+
+        while (harness.MapViewState.EntityMotion.OffsetOf(PlayerEntityId, stoodAt) != Vector2.Zero)
+        {
+            Assert.IsEmpty(opened, "Still drawn on the way.");
+            harness.Steps.Advance();
+            harness.MapWindow.Update(new GameTime());
+        }
+
+        CollectionAssert.AreEqual(new[] { CorpseEntityId }, opened);
+        harness.Steps.Advance();
+        harness.MapWindow.Update(new GameTime());
+        Assert.HasCount(1, opened);
+    }
+
+    [TestMethod]
+    [DataRow("Escape")]
+    [DataRow("W")]
+    [DataRow("Walk")]
+    public void AWaitingArrival_IsDropped_WhenThePlayerMovesOn(string how)
+    {
+        var (harness, opened) = WalkedToACorpse_StillSliding();
+
+        switch (how)
+        {
+            case "Escape":
+                harness.MapWindow.HandleEscape();
+                break;
+            case "W":
+                harness.PlayerMovement.HandleInput(new KeyboardState(Keys.W), new KeyboardState(), new HashSet<Keys>());
+                break;
+            default:
+                Assert.IsTrue(harness.PlayerMovement.WalkTo(new Vector3Int(95, 100, 0)));
+                break;
+        }
+
+        for (var frame = 0; frame < MapEntityMotion.MaximumSlideFrames + 5; frame++)
+        {
+            harness.Steps.Advance();
+            harness.MapWindow.Update(new GameTime());
+        }
+
+        Assert.IsEmpty(opened);
     }
 
     [TestMethod]

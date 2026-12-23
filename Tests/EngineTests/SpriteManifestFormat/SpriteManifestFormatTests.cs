@@ -36,7 +36,7 @@ public sealed class SpriteManifestFormatTests
 
     private static SpriteSheetRecord SheetOf(SpriteManifestCell cell) => AllSheets.SheetOf(cell)!;
 
-    private static SpriteManifest ParseTable(string table) => SpriteManifest.Read(table, SpriteManifest.FileName, AllSheets, ThreeQuarterProjection.ViewReachBox);
+    private static SpriteManifest ParseTable(string table) => SpriteManifest.Read(table, SpriteManifest.FileName, AllSheets, new ThreeQuarterProjection().PlacementRules);
 
     /// <summary>The one record line of a table of entry alone.</summary>
     private static string RecordLine(SpriteManifestEntry entry) => ManifestJson(entry).Split('\n')[1];
@@ -450,7 +450,7 @@ public sealed class SpriteManifestFormatTests
     {
         var smudged = new SpriteManifestEntry("Smudged", [TestSpriteSheets.Cell(Sheet, 0, 0, Tint: tint)]);
 
-        var problem = SingleProblem(SpriteManifest.FromEntries([smudged], AllSheets, ThreeQuarterProjection.ViewReachBox));
+        var problem = SingleProblem(SpriteManifest.FromEntries([smudged], AllSheets, new ThreeQuarterProjection().PlacementRules));
 
         StringAssert.Contains(problem, "'Smudged'");
         Assert.ThrowsExactly<InvalidOperationException>(() => ManifestJson(smudged));
@@ -627,10 +627,32 @@ public sealed class SpriteManifestFormatTests
     {
         var json = ManifestJson(PlacedEntry("Giant", 80, 48, 16));
 
-        var reach = SpriteReach.Of(80, 48, new SpritePlacement(16, 40, 48), ThreeQuarterProjection.ViewReachBox);
+        var reach = SpriteReach.Of(80, 48, new SpritePlacement(16, 40, 48), new ThreeQuarterProjection().PlacementRules);
 
         Assert.IsTrue(ParseTable(json).TryGetEntry("Giant", out _));
-        Assert.AreEqual(new SpriteReach(2, 2, 2, 0, RaisedRows: 0, IsWithinReachBox: true, ThreeQuarterProjection.ViewReachBox), reach);
+        Assert.AreEqual(new SpriteReach(2, 2, 2, 0, RaisedRows: 0, IsWithinReachBox: true, ThreeQuarterProjection.ViewReachBox, SpritePlacementView.ThreeQuarter), reach);
+    }
+
+    [TestMethod]
+    public void Reach_InIsometric_IsMeasuredInTileWidthsAndHeightsFromTheDiamond_UpToItsBox()
+    {
+        var rules = new IsometricProjection().PlacementRules;
+
+        var widest = SpriteReach.Of(512, 288, new SpritePlacement(128, 256, 288), rules);
+
+        Assert.AreEqual(new SpriteReach(4, 1.5, 1.5, 0, RaisedRows: 0, IsWithinReachBox: true, rules.ReachBox, SpritePlacementView.Isometric), widest);
+    }
+
+    [TestMethod]
+    public void Reach_InIsometric_PastItsBoxAbove_IsOutsideIt_AndSaysHowFar()
+    {
+        var rules = new IsometricProjection().PlacementRules;
+
+        var reach = SpriteReach.Of(128, 512, new SpritePlacement(128, 64, 512), rules);
+
+        Assert.IsFalse(reach.IsWithinReachBox);
+        StringAssert.Contains(reach.DescribeOutsideReachBox("Spire"), "reaches 7.5 rows above");
+        StringAssert.Contains(reach.DescribeOutsideReachBox("Spire"), "at most 7 rows above, 1.5 columns to either side and 0.5 below");
     }
 
     [TestMethod]
@@ -649,7 +671,7 @@ public sealed class SpriteManifestFormatTests
     {
         var json = File.ReadAllText(Tests.UIEngine.TestSprites.ManifestPath);
 
-        var entries = SpriteManifest.Read(json, SpriteManifest.FileName, Tests.UIEngine.TestSprites.Sheets, ThreeQuarterProjection.ViewReachBox);
+        var entries = SpriteManifest.Read(json, SpriteManifest.FileName, Tests.UIEngine.TestSprites.Sheets, global::Presentation.MapRendering.GameMapView.PlacementRules);
 
         Assert.IsNotEmpty(entries.Entries);
         Assert.IsEmpty(entries.Problems);

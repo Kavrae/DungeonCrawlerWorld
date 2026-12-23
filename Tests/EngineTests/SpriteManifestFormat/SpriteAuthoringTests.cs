@@ -6,6 +6,8 @@ namespace Tests.EngineTests.SpriteManifestFormat;
 [TestClass]
 public sealed class SpriteAuthoringTests
 {
+    private static readonly SpritePlacementRules Rules = new ThreeQuarterProjection().PlacementRules;
+
     private static SpriteManifestCell Square() => TestSpriteSheets.Cell("sheet.png", 0, 0);
 
     [TestMethod]
@@ -101,14 +103,14 @@ public sealed class SpriteAuthoringTests
     [TestMethod]
     public void DrawnTiles_Stretched_FillsTheFootprint_RaisedByItsRows()
     {
-        Assert.AreEqual(new SpriteTileArea(0, 0, 2, 2), SpritePlacementTiles.DrawnTiles(2, 2, 16, 16, placement: null, ThreeQuarterProjection.ViewReachBox));
-        Assert.AreEqual(new SpriteTileArea(0, -2, 1, -1), SpritePlacementTiles.DrawnTiles(1, 1, 16, 16, placement: null, ThreeQuarterProjection.ViewReachBox, raisedRows: 2));
+        Assert.AreEqual(new SpriteTileArea(0, 0, 2, 2), SpritePlacementTiles.DrawnTiles(Rules.FrameFor(2, 2), 16, 16, placement: null));
+        Assert.AreEqual(new SpriteTileArea(0, -2, 1, -1), SpritePlacementTiles.DrawnTiles(Rules.FrameFor(1, 1, raisedRows: 2), 16, 16, placement: null));
     }
 
     [TestMethod]
     public void DrawnTiles_TwoRowsTallAtOneByOne_ReachesTheRowAbove()
     {
-        var area = SpritePlacementTiles.DrawnTiles(1, 1, 16, 32, new SpritePlacement(16, 8, 32), ThreeQuarterProjection.ViewReachBox);
+        var area = SpritePlacementTiles.DrawnTiles(Rules.FrameFor(1, 1), 16, 32, new SpritePlacement(16, 8, 32));
 
         Assert.AreEqual(new SpriteTileArea(0, -1, 1, 1), area);
     }
@@ -116,7 +118,7 @@ public sealed class SpriteAuthoringTests
     [TestMethod]
     public void DrawnTiles_AtOneByOne_IsNeverShrunk_SoABreachShows()
     {
-        var area = SpritePlacementTiles.DrawnTiles(1, 1, 16, 64, new SpritePlacement(16, 8, 64), ThreeQuarterProjection.ViewReachBox);
+        var area = SpritePlacementTiles.DrawnTiles(Rules.FrameFor(1, 1), 16, 64, new SpritePlacement(16, 8, 64));
 
         Assert.AreEqual(new SpriteTileArea(0, -3, 1, 1), area);
     }
@@ -124,8 +126,8 @@ public sealed class SpriteAuthoringTests
     [TestMethod]
     public void DrawnTiles_ScaledPastTheReachBox_IsShrunkAboutItsPivotToFit()
     {
-        var area = SpritePlacementTiles.DrawnTiles(3, 3, 16, 48, new SpritePlacement(16, 8, 48), ThreeQuarterProjection.ViewReachBox);
-        var reachBox = SpritePlacementTiles.ReachBox(3, ThreeQuarterProjection.ViewReachBox);
+        var area = SpritePlacementTiles.DrawnTiles(Rules.FrameFor(3, 3), 16, 48, new SpritePlacement(16, 8, 48));
+        var reachBox = Rules.FrameFor(3, 3).Room;
 
         Assert.AreEqual(reachBox.Top, area.Top, 0.0001f);
         Assert.AreEqual(3f, area.Bottom, 0.0001f);
@@ -135,7 +137,7 @@ public sealed class SpriteAuthoringTests
     [TestMethod]
     public void ReachBox_IsTwoRowsAboveTheAnchorTileAndTwoColumnsEitherSide()
     {
-        Assert.AreEqual(new SpriteTileArea(-2, -2, 3, 1), SpritePlacementTiles.ReachBox(1, ThreeQuarterProjection.ViewReachBox));
-        Assert.AreEqual(new SpriteTileArea(-2, 0, 3, 3), SpritePlacementTiles.ReachBox(3, ThreeQuarterProjection.ViewReachBox));
+        Assert.AreEqual(new SpriteTileArea(-2, -2, 3, 1), Rules.FrameFor(1, 1).Room);
+        Assert.AreEqual(new SpriteTileArea(-2, 0, 3, 3), Rules.FrameFor(3, 3).Room);
     }
 }

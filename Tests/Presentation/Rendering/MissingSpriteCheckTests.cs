@@ -67,32 +67,28 @@ public sealed class MissingSpriteCheckTests
     }
 
     [TestMethod]
-    public void Report_ALootboxTypeWhoseRaritySpritesTheManifestLacks_IsReportedOncePerSprite_NamingTheType()
+    public void Report_ALootboxTypeWhoseSpriteTheManifestLacks_IsReportedOnce_NamingTheType()
     {
         var items = new ItemCatalog();
         var lootboxes = new LootboxCatalog(items);
-        var spriteIds = Enum.GetValues<LootboxRarity>().ToDictionary(rarity => rarity, rarity => new Guid($"00000000-0000-0000-0000-0000000b000{(int)rarity}"));
-        lootboxes.Register(new LootboxTypeDefinition(Guid.NewGuid(), "Modded", SpriteIds: spriteIds));
+        var spriteId = new Guid("00000000-0000-0000-0000-0000000b0000");
+        lootboxes.Register(new LootboxTypeDefinition(Guid.NewGuid(), "Modded", SpriteId: spriteId));
 
         var missing = MissingSpriteCheck.Report(new ContentSpriteIds(new BlueprintRegistry(), new TerrainRegistry(), new ActionCatalog(), items, lootboxes), TestSprites.Resolver, TextWriter.Null);
 
-        CollectionAssert.AreEqual(
-            Enum.GetValues<LootboxRarity>().Select(rarity => new DeclaredSpriteId(spriteIds[rarity], "loot box type Modded")).ToArray(),
-            missing.ToArray());
+        CollectionAssert.AreEqual(new[] { new DeclaredSpriteId(spriteId, "loot box type Modded") }, missing.ToArray());
     }
 
     [TestMethod]
-    public void Report_TheDefaultLootboxType_NamesTheBuiltInRaritySprites_WhichTheManifestHas()
+    public void Report_TheDefaultLootboxType_NamesTheBuiltInSprite_WhichTheManifestHas()
     {
         var items = new ItemCatalog();
         var lootboxes = new LootboxCatalog(items);
-        var type = new LootboxTypeDefinition(Guid.NewGuid(), "Plain");
-        lootboxes.Register(type);
+        lootboxes.Register(new LootboxTypeDefinition(Guid.NewGuid(), "Plain"));
+        var contentSprites = new ContentSpriteIds(new BlueprintRegistry(), new TerrainRegistry(), new ActionCatalog(), items, lootboxes);
 
-        var missing = MissingSpriteCheck.Report(new ContentSpriteIds(new BlueprintRegistry(), new TerrainRegistry(), new ActionCatalog(), items, lootboxes), TestSprites.Resolver, TextWriter.Null);
-
-        Assert.IsEmpty(missing);
-        CollectionAssert.AreEqual(BuiltInSpriteIds.Lootboxes.Values.ToArray(), Enum.GetValues<LootboxRarity>().Select(rarity => type.SpriteIdFor(rarity)!.Value).ToArray());
+        Assert.IsEmpty(MissingSpriteCheck.Report(contentSprites, TestSprites.Resolver, TextWriter.Null));
+        Assert.AreEqual(BuiltInSpriteIds.Lootbox, contentSprites.Collect().Single().SpriteId);
     }
 
     [TestMethod]

@@ -478,6 +478,7 @@ public sealed class UiInputController
         _pointerState.ContentDrag = new ContentDragState(ContentDragGhostVisible, _contentDrag?.Payload, _contentDragSourceSize, CurrentMousePosition);
         _pointerState.HoveredElement = _hoveredInteraction.Element;
         _pointerState.HeldModifiers = keyboardState.HeldModifiers();
+        _pointerState.IsButtonHeld = mouseState.LeftButton == ButtonState.Pressed || mouseState.RightButton == ButtonState.Pressed;
         SyncTextInput();
     }
 

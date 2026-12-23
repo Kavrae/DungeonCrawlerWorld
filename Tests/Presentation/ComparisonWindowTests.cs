@@ -370,7 +370,7 @@ public sealed class ComparisonWindowTests
             }
         }
 
-        Assert.AreEqual(ComparisonWindow.ContentWidthFor(ColumnWidth, 2), ColumnWidth * 3 + ComparisonWindow.MarkColumnWidth * 2);
+        Assert.AreEqual(ColumnWidth * 3 + ComparisonWindow.MarkColumnWidth * 2, ComparisonWindow.ContentWidthFor(ColumnWidth, 2));
         Assert.HasCount(2, window.Marks);
         var better = window.Marks.Single(mark => mark.Mark == ComparisonMark.Better);
         var worse = window.Marks.Single(mark => mark.Mark == ComparisonMark.Worse);

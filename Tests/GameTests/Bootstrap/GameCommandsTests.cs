@@ -8,6 +8,7 @@ using Game.Modules.Currency.Components;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
 using Game.Modules.Lootboxes;
+using Game.Modules.Rarity;
 using Game.Spawning;
 using Game.World;
 
@@ -93,7 +94,7 @@ public sealed class GameCommandsTests
         var hotkeyBindingCommands = gameSession.Commands.HotkeyBindingCommands;
         var actionId = Guid.NewGuid();
         hotkeyBindingCommands.BindAction(playerEntityId, HotkeySlot.Slot3, actionId);
-        LootboxActions.Grant(componentManager, gameSession.Catalogs.LootboxCatalog, gameSession.EcsContext.EventBus, playerEntityId, new LootboxReward(LootboxTypes.Investor.Id, LootboxRarity.Bronze));
+        LootboxActions.Grant(componentManager, gameSession.Catalogs.LootboxCatalog, gameSession.EcsContext.EventBus, playerEntityId, new LootboxReward(LootboxTypes.Investor.Id, ItemRarity.Bronze));
         var stacks = new List<InventoryItemStackComponent>();
         InventoryQueries.CopyStacksForEntity(componentManager.GetMultiPool<InventoryItemStackComponent>(), playerEntityId, stacks);
 
@@ -168,7 +169,7 @@ public sealed class GameCommandsTests
     {
         var (gameSession, _, playerEntityId) = BuildWithPlayer();
         var componentManager = gameSession.EcsContext.ComponentManager;
-        LootboxActions.Grant(componentManager, gameSession.Catalogs.LootboxCatalog, gameSession.EcsContext.EventBus, playerEntityId, new LootboxReward(LootboxTypes.Investor.Id, LootboxRarity.Bronze));
+        LootboxActions.Grant(componentManager, gameSession.Catalogs.LootboxCatalog, gameSession.EcsContext.EventBus, playerEntityId, new LootboxReward(LootboxTypes.Investor.Id, ItemRarity.Bronze));
 
         Assert.HasCount(1, gameSession.Commands.LootboxCommands.OpenAll(playerEntityId));
     }

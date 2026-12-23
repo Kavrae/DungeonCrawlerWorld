@@ -15,6 +15,40 @@ Global), each split High/Medium/Low priority. Landed work lives in `IMPLEMENTATI
 
 ### High Priority
 
+#### Loading icons (2026-12-22)
+
+A loading icon wherever the player or the Workshop's user waits, first in the Workshop: a tab that takes too long to
+open shows one in its place until it is ready.
+
+- **What Windows does.** Its guidance gives no single number for when an icon appears. It says people notice anything
+  over 1 second, work of 2 seconds or more needs progress feedback, and usually quick work starts with a busy pointer
+  and changes to a progress bar once it passes 5 seconds
+  ([progress bars](https://learn.microsoft.com/en-us/windows/win32/uxguide/progress-bars),
+  [progress controls](https://learn.microsoft.com/windows/apps/design/controls/progress-controls)).
+- **Proposed from that:** nothing under 1 second, so quick tabs never flash; a spinning icon in the tab from 1 second;
+  a progress bar, or text saying what is loading, past 5 seconds where the amount of work is known.
+- **What it needs first:** a tab opens inside one frame today, so nothing can be drawn while it does. Its slow work
+  (reading tables, building rows and previews) has to move to a worker or be spread over frames, with the tab showing the
+  icon meanwhile and closing or switching away still working.
+- **The control** is UIEngine's (the "progress bar and busy indicator" under missing controls below), so the game can use
+  it too.
+
+#### Workshop: search and filter fast in large lists (2026-12-22)
+
+Searching or filtering a long list is slow. The Sprites tab, with about 1,800 records, is the example to measure and
+fix against; the Sheets tab is about as long.
+
+- **Likely cause, to confirm by measuring first:** `RecordBrowserTab.RebuildRows` closes every row element and makes one
+  for each record listed, on each applied search, filter change or other rebuild, whether or not the row is in view.
+- **Rows only for what is in view:** the list keeps the matching records and makes, or reuses, just the rows its height
+  shows plus a few, as `ListView` draws its own rows. Scrolling, Up/Down/Page/Home/End, the pinned selected record,
+  section headings and the row symbols and tooltips work as they do now.
+- **Matching:** keep each record's searchable text and filter values until that record changes, and narrow the previous
+  result when a letter is added.
+- **The filter's own menu and chips** read the searched records too; check what opening the menu costs.
+- Checks: typing, clearing a search and toggling a filter in the Sprites tab cause no visible hitch, with the time
+  before and after written down; a selected record, scrolling and keys behave the same in every browser tab.
+
 #### UIEngine controls: what standard toolkits have that ours don't
 
 Compared against WPF, WinForms, Qt and HTML form controls (2026-11-17). Landed from that comparison: text
@@ -233,6 +267,22 @@ at any size without stretching its corners. UI chrome today is flat rectangles i
 - **Tests**: the nine rectangles for a target size, repeat counts for a tiled edge, a target smaller than the borders.
 
 ### Medium Priority
+
+#### Workshop: sheets and sprites in folders, loaded when first opened (2026-12-22)
+
+The Sheets and Sprites tabs list everything at once. Group both into folders that open and close, and load nothing of a
+folder until it is opened the first time.
+
+- **Loading:** a folder's rows, records and textures wait for its first opening, and stay loaded after that.
+  Textures already load the first time each is drawn (`SpriteSheetService.GetTexture`); the rows and records don't wait.
+- **Decide when scheduled:** whether a folder is the sheet's own folder under `Content/Spritesheets` or a name kept on
+  the record; which folder a sprite drawn from several sheets belongs to; whether folders nest.
+- **What must still reach a closed folder:** search and filters, the Error List, Used By, "Select..." pick mode, going
+  to a record from another tab, and the checks Save and Publish run. Each needs the records but not the textures.
+- Works with "Workshop: search and filter fast in large lists" (High), whose rows only for what is in view help an
+  opened folder too.
+- Checks: opening the tab loads no closed folder's textures; a search finds a sprite in a closed folder and opens it;
+  a problem in a closed folder shows in the Error List.
 
 #### Mods' sprites
 
@@ -804,6 +854,22 @@ each); give it the list gestures through `ListSelection<TItem>`:
 
 ### Low Priority
 
+#### Workshop Map tab: cursor light (2026-12-22)
+
+A button on the Map tab that makes the cursor a light source while it is over the Area or Placement preview, so a
+developer can try where a light should go without Build and Play for each spot.
+
+- Pressed, the tile under the cursor gives light with Lighting on, stopped by walls as any light is. Off the preview, or
+  with the button off, it is gone.
+- **Which light:** a light-emitting aura from the content (`AuraDefinition.EmitsLight`; the wall torch's by default), so
+  what is shown is what placing one gives. Decide whether pressing the button turns Lighting on.
+- **Dragging a light source onto the map** shows its light at the tile under it in the same way. This part waits for
+  dragging placements onto an area ("Workshop: edit map areas", High: entity placements and markers).
+- It is a source moved in the preview build's `AuraField` as the cursor changes tile, which `AreaLightingSight` already
+  notices; measure it on the neighborhood preview, which lights its whole 1024x1024 map.
+- Checks: the light follows the cursor from tile to tile, stops at walls, matches a torch placed on the same tile, and
+  leaves nothing behind when the cursor or the button does.
+
 #### Workshop: automatic sheet slicing -- by grid, and from exported metadata
 
 Two optional ways to make a sheet's sprites without placing each cell by hand.
@@ -822,8 +888,9 @@ Two optional ways to make a sheet's sprites without placing each cell by hand.
 
 #### Sprite packing: atlases built at load, if diagnostics show they pay
 
-Packing the cells sprites use into a few large textures cuts texture switches, each of which ends a batch. Whether
-that matters here is unknown: the terrain draws from one cached image already.
+Packing the cells sprites use into a few large textures cuts texture switches, each of which ends a batch. For the map it
+hardly matters: submitting its whole batch, every switch included, took 0.025 ms/frame with one PNG per sprite (Release,
+walking, 2026-12-22). The inventory, the shop and the Workshop's Sprites tab haven't been measured.
 1. **Diagnostics first.** Count texture switches and batch flushes per frame in `SpriteEffectBatch` as gauges (group
    "Rendering"), and measure them against draw time with the `phase-performance-testing` skill: the map at Team zoom
    with a crowd, the inventory and shop full of items, the Workshop's Sprites tab. Go on only if switches are a
@@ -1090,11 +1157,33 @@ pushes the next cast back. Give movement its own cooldown again, so an entity ca
   dodge-move constantly, and dodge-moving costs only the constant input it needs. Its length follows everything a
   step's does -- Dexterity, the diagonal, and leg and foot damage (the Legs/Feet penalties) -- so a crawler with
   wounded legs dodges as slowly as it walks, never faster.
+- **A step's slide lasts exactly the movement cooldown** (asked 2026-12-22), after every modifier: Dexterity, the
+  diagonal, leg and foot damage, buffs and debuffs. The slide then reaches its tile just as the next step may start, so
+  a walk looks like one steady movement at any speed. Today `MapEntityMotion` slides over the frames until the next step
+  but no longer than `MaximumSlideFrames` (15, 0.25 s), so a slow walker glides, then stands still until its next step.
+  - `EntityStepView.FramesUntilNextStep` reads the movement cooldown instead of the action lock, and the 0.25 s cap goes
+    (or stays only for a creature so slow it would be drawn far from its tile).
+  - The next step must start on the very frame the slide ends: a frame's wait between them shows as a stutter.
+  - A cooldown changed mid-step (a leg wounded, a slow) changes the slide's remaining time with it, never its position.
 - **Decide:** what a Delayed windup does to walking (part 3 holds a walk still during a windup, as today); what
   Stagger and Paralysis set (both cooldowns, today's rule); how the input buffer holds a move and an action at once;
   NPCs on the same rules.
 - Overlaps "Walking and action animations" (Presentation, High), whose first part is this rule: build them as one, the
   animation's duration being the movement cooldown.
+
+#### Isometric characters: art for the player and every creature (2026-12-22)
+
+Was Phase 5b of `PLAN-isometric-stone-crypt.md`; moved here because no suitable pack has been found. **Waits for the user
+to find and add a pack of isometric characters.** Until then the Player and Goblin records draw Pixel Crawler's art, the
+only sprites still using it.
+
+- **Player and Goblin** get cells from the new pack on their existing records, so every creature's art follows; then the
+  Pixel Crawler sheets, their records and its folder go.
+- **To settle when the pack arrives:** which picture stands for each creature, which way a still character faces (the
+  pack may hold several directions), its size against the walls (Phase 6's table), and its licence.
+- Walking animation and facing the way a creature moves stay out ("Walking and action animations").
+- **Checked when** the player, goblins and larger creatures stand on their tiles at Phase 6's heights and look at home
+  beside the walls, and nothing in the Sprites tab uses Pixel Crawler any more.
 
 #### Default attack: a bindable action, race-driven for the player
 
@@ -1772,6 +1861,38 @@ Built on the senses in "Field of view and perception" above.
   block them; anyone in range with hearing perceives the location, not the entity.
 
 ### Medium Priority
+
+#### Chests that show whether they are open or empty (2026-12-22)
+
+Every chest draws closed. The art packs hold an open one for each ("Gothic Crypt Chest Open"), unused because nothing
+tells Presentation a chest's state.
+- Decide what the open picture means: being looted now, opened once, or empty. Only Game knows, so it is a fact read
+  through a view, never worked out in the renderer.
+- A chest going back into an unloaded neighborhood must keep whatever is decided, as item piles do.
+- Loot boxes keep their closed chest and rarity frame.
+
+#### Decorative fixtures (2026-12-22)
+
+The art packs hold crates, barrels, braziers, sarcophagi and more that no blueprint uses. Add blueprints for a few and
+place them in the starting area.
+- Each says whether it blocks movement and sight; a lit brazier gives light through a light-emitting aura, as a wall
+  torch does.
+- They are ordinary entities, so nothing in the renderer changes. Larger ones test 2x1 footprints.
+
+#### Forgiving dodge (2026-12-22)
+
+A dodge whose way is blocked is spent in place ("Can't dodge that way"), though the cursor often points nearly at an
+open tile beside it. Try the next closest direction first: aiming south with south blocked and the mouse slightly to the
+south-east, dodge south-east; with the mouse slightly to the south-west, south-west.
+- **Where:** `ActionTargetingController.TryDodgeAtOnce`. `DodgeFootprint.StepDirection` gives one direction for the
+  pointer's tile; order the eight by their angle from the player to the pointer instead, and take the first
+  `PlayerCommands.CanStepToward` allows. The angle is measured to the pointer itself, not its tile's centre, or
+  "slightly to one side" is lost close to the player.
+- **Decide:** how far it may turn (45 degrees either side is the forgiving case; 90 slides along a wall, which may not
+  be what was meant); and what held movement keys do, since they have no "slightly": both neighbours are equally close,
+  so either the cursor breaks the tie or keys stay strict.
+- With no allowed direction open it dodges in place and says so, as today.
+- "Enhanced dodges" (longer steps) and "NPCs dodge" should use the same rule.
 
 #### Potion lob distance from weight and Strength
 
@@ -3601,10 +3722,10 @@ is held and lands when the key is let go:
 - **Cancelling**: right-click, Escape, or releasing the key over an invalid target cancels the arm.
 - **Switching**: pressing another hotbar slot's key while the first is still held cancels the first action's arm and
   arms the new one.
-- **Targeting mode while aiming**: holding Left Alt switches to the other targeting mode (Target or Ground) for as long
-  as it is held; releasing it switches back to the player's set default. Today Left Alt flips the mode and leaves it
+- **Targeting mode while aiming**: holding T switches to the other targeting mode (Target or Ground) for as long
+  as it is held; releasing it switches back to the player's set default. Today T flips the mode and leaves it
   (`TargetingModeSwitch`), and Switch targeting mode on the menu sidebar does the same; the default becomes the mode
-  those set, and Left Alt only ever overrides it while held.
+  those set, and T only ever overrides it while held.
 
 #### Replace the text outline with SDF glyphs and an outline shader
 
@@ -3717,7 +3838,7 @@ anchor can't occupy, and the cursor off the map or past the range (where a re-pr
 
 #### Target Mode Clarity
 
-The player's targeting mode (`MapViewState.TargetingMode`) shows only as cursor text for a moment after Left Alt
+The player's targeting mode (`MapViewState.TargetingMode`) shows only as cursor text for a moment after T
 switches it (`TargetingModeSwitch`), and the map highlights look the same in both modes. Make the mode readable at a
 glance:
 - **A mode icon next to the cursor**, beside the arrow rather than replacing it: a circular crosshair for Target, a
@@ -3936,25 +4057,20 @@ entry. Three parts:
   - **Stagger**: sets both the movement cooldown and the action lock, so the entity can neither move
     nor act.
   - **Movement speed**: one value sets both the walk animation's duration and the movement cooldown,
-    so the two always match. It scales off Dexterity on a curve of its own -- like the action lock's
+    so the two always match; the slide between tiles already drawn takes the same value ("Movement off
+    the action lock again", Game, High). It scales off Dexterity on a curve of its own -- like the action lock's
     (Dex 1 → 30 / 300 → 15 frames) but separate so it can be tuned separately -- and doesn't read
     `ActionLockFrames`. The diagonal ×√2 and the Legs/Feet penalties in `BodyPartEffectsSystem` move
     onto it.
   - **NPCs** follow the same rules (their utility AI picks a move and an action independently).
   Still open: how the input buffer holds one move and one action at the same time. Melee and
   Target-mode resolution must hold up against a target that is mid-step more often than today.
-- **Walking**: entities teleport between tiles on-screen today. Lerp the sprite's rendered position
-  over the movement-speed duration (above), plus a walk-cycle frame sequence where
-  a sprite has one. Purely visual -- grid position/occupancy still change instantly on the same
-  frame as today.
+- **Walking**: a step is already drawn as a slide (`MapEntityMotion`), drawn at the depth it has reached. What is left is
+  a walk-cycle frame sequence where a sprite has one. Purely visual -- grid position/occupancy still change
+  instantly.
 - **Actions**: a short per-action animation (windup during a Delayed action's charge, a strike on
   activation). Could drive off `IMapViewQuery.GetChargeFraction`, which the charge fill already
   reads.
-
-- **Draw row while moving**: the map draws each row top to bottom, anything standing in the row of its
-  footprint's lowest tile (`MapDrawOrder`). A walking entity must draw in the bucket of its lower visual
-  row -- its destination when moving south, its origin when moving north -- or it pops between rows
-  mid-step, briefly drawing under a neighbour it should be in front of.
 
 Needs a frame-sequence concept `SpriteComponent`/`SpriteManifest` don't have yet (one cell per
 entity today, chosen once at build). Scope to Local tier -- nothing off-screen should pay for
@@ -3980,6 +4096,12 @@ walking lerp keeps that door open. Sprite-sheet animation in Bevy is a `TextureA
 game code (an example, not a built-in); `bevy_animation`'s curves and animation graphs target 3D.
 
 #### Autotiling with terrain sets
+
+**In isometric (2026-12-22):** the game's floors now meet on hard diamond edges. The choice deferred from
+`PLAN-isometric-stone-crypt.md` (Decision 12) is a **dual grid**: floors drawn half a tile offset, each drawn tile's four
+corners read from the four world tiles around that point, as a new linking (`SpriteLinking.Corners`, 16 slots). It draws
+inner corners with 16 pieces instead of 47, but changes what a floor picture means, how the terrain image reads tiles, and
+the Workshop's previews. Compare it with the sets below before building either.
 
 Walls already join: a top by a 4-bit neighbour mask (16 pieces, N/E/S/W), a face by a 2-bit one (left
 end, right end, middle, standalone), computed when the map's cached image is rebuilt rather than
@@ -4278,9 +4400,8 @@ already: Fairies roll the mode for each Magic Missile (TEMPORARY content).
 
 #### Camera dead zone
 
-While following the player, the map view recentres on every step (`MapWindow.Update` calls
-`TileMapCamera.CenterOn` whenever the player's position changes), so a player moving back and forth
-within a few tiles sees the whole map shift each time. Investigate a dead zone: a rectangle around the
+While following the player, the map view eases after every step once its pause is over (`TileMapCameraFollow`), so a
+player moving back and forth within a few tiles still sees the whole map shift each time. Investigate a dead zone: a rectangle around the
 view's centre the player can move inside without the camera moving, the camera scrolling only enough to
 keep them inside it once they step past its edge.
 - **Size.** In tiles or as a fraction of the visible columns/rows, and whether it changes with
@@ -4292,35 +4413,13 @@ keep them inside it once they step past its edge.
 - **Interactions.** Map-edge clamping, leaving Admin Mode homing the camera after a right-drag pan (snap to
   centre, or only far enough to bring the player inside the zone), zoom changes, teleports and window shifts
   (snap to centre), and check for anything that assumes the player is at the view's centre.
-- Smoothing the scroll is "Smooth camera follow", below; decide whether the two share the same offset first.
+- The follow already pauses and then eases (`TileMapCameraFollow`; IMPLEMENTATION-NOTES "Steps slide and the camera
+  follows"): a dead zone would be part of it, not beside it.
 
-#### Smooth camera follow
+#### Colour item labels by rarity
 
-The camera follows the player outside Admin Mode, snapping a tile with each step, and click-to-move makes walking
-the common case (PLAN-pathfinding-and-click-to-move.md Decision 13). Ease the view toward the player instead, with
-part 4's animation work (a step drawn as a slide between tiles), so the camera and the sprite move together.
-- **What eases:** a sub-tile camera offset (`TileMapCamera`'s drag remainder already is one), shared with screen
-  shake.
-- **A short delay before following:** once the player starts moving, the camera holds still for a moment (a few
-  tenths of a second, tuned by eye) before it eases after them, so the map isn't already moving under the cursor
-  while a click is still being made. Today the camera moves on the first step, and a press on a chest or creature has
-  to be held against that: the tap threshold (`UiInputController.TapThresholdPixels`) and the press's locked target
-  work around it. With the delay, the first step of a walk leaves the view where the player clicked. Decide whether
-  the delay restarts after each stop or only at the start of a walk, and whether WASD and a dodge wait too.
-- **What must not change:** a click resolves the tile under the cursor as drawn, so a hold's cursor-follow and the
-  tap threshold read the eased view.
-- **Cost:** every scroll change re-renders the terrain and glow images (`MapImageKey`); a sub-tile offset should draw
-  the cached images shifted rather than rebuild them. Measure with `--benchmark-camera-pan` and
-  `--benchmark-player-walk`.
-
-#### Ground item labels on a held key
-
-Diablo II and III, Torchlight and Path of Exile show the names of items lying on the ground while Alt is held, so a
-player can click a name to walk there and pick it up. Left Alt is the targeting switch (a tap) and Force Move (held for a press) here
-(PLAN-pathfinding-and-click-to-move.md, Decision 11's part 4 note), so choose Right Alt, a toggle, or a rebindable key.
-- **Shown:** each seen pile's, corpse's and container's name over it, stacked where they overlap, coloured by rarity.
-- **A click on a label** walks to it and opens it, the same path as a press on the pile (`OpenOrWalkToContainer`).
-- **Only what is seen** (`MapViewState.Sight`), like every map reader.
+The labels over item piles while Left Alt is held (`MapItemLabels`) are all one colour. Once items beyond loot boxes have
+a rarity, colour each label by its best item's (`RarityChrome.ColorOf`).
 
 #### Player status window
 
@@ -4949,7 +5048,7 @@ with `ApplySettings`/`SaveSettings`.
 
 Settings it holds:
 - **Default Targeting Mode** -- Ground or Target (default Ground). `MapViewState.TargetingMode` is set to the
-  selected value on startup; a tap of Left Alt (`TargetingModeKeyInputHandler`) still switches it for the rest of the
+  selected value on startup; a tap of T still switches it for the rest of the
   session without changing the setting.
 - **Walk Into Range** -- On or Off (default On). On is today's: a click with something armed that can't land from where
   the player stands walks into range and uses it on arrival (`MapWindow.OnContentClickAction`, `PlayerWalk`'s Aim

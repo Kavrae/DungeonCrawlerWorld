@@ -10,7 +10,7 @@ namespace Builders.Sprites;
 /// built again from every held record over the held sheets (a disabled one as a redirect to its replacement) and swapped in through
 /// SpriteSheetService.ReplaceSprites. A record breaking a rule is left out, as the game leaves it out, and draws its glyph.
 /// </remarks>
-public sealed class HeldSprites(ContentEditingTable<SpriteManifestEntry> table, HeldSheets sheets, SpriteSheetService spriteSheetService, SpriteReachBox reachBox)
+public sealed class HeldSprites(ContentEditingTable<SpriteManifestEntry> table, HeldSheets sheets, SpriteSheetService spriteSheetService, SpritePlacementRules reachBox)
 {
     private int _builtForVersion = -1;
     private int _builtForSheetsVersion = -1;
@@ -28,7 +28,7 @@ public sealed class HeldSprites(ContentEditingTable<SpriteManifestEntry> table, 
     }
 
     /// <summary>The manifest the table's held records make over sheets, held to reachBox: each enabled record as it last decoded, and each disabled one with a replacement as a redirect to it.</summary>
-    public static SpriteManifest ManifestOf(ContentEditingTable<SpriteManifestEntry> table, SpriteSheets sheets, SpriteReachBox reachBox)
+    public static SpriteManifest ManifestOf(ContentEditingTable<SpriteManifestEntry> table, SpriteSheets sheets, SpritePlacementRules reachBox)
     {
         var entries = new List<SpriteManifestEntry>();
         var redirects = new Dictionary<Guid, Guid>();

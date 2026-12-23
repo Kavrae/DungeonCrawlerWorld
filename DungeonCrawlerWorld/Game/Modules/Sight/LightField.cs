@@ -20,9 +20,9 @@ namespace Game.Modules.Sight;
 /// PLAN-field-of-view-and-darkness.md, Decisions 5-7. Light is a property of an aura (AuraDefinition.EmitsLight): each
 /// source of one gives its falloff's value over FullLightPower to every tile it reaches -- the tiles of its reach it can
 /// see, walls stopping it as they stop every aura. Unlike an aura's effects, light adds: two torches light a tile more
-/// than one. A tile's colour is the sources' glow colours weighted by what each gives and by how saturated each is
-/// (ColorWeightOf): white, grey or uncoloured light brightens a tile without washing out a coloured source's tint, so lava's
-/// orange still shows under a torch.
+/// than one. A tile's colour is the sources' glow colours weighted by what each gives and by the square of how saturated each is
+/// (ColorWeightOf): white, grey or uncoloured light brightens a tile without washing out a coloured source's tint, and a
+/// strongly coloured source outweighs a paler one, so lava's orange still shows under a torch and beside the crawler's light.
 /// </para>
 /// <para>
 /// Worked out only over the rectangle Refresh is given (the player's view), from every source that can reach it, held as
@@ -596,7 +596,7 @@ public sealed class LightField : ILightLevels
         }
     }
 
-    /// <summary>How much color decides a tile's light colour, from 0 (white, grey or black: brightness only) to 255 (fully saturated): its saturation, (max - min) / max of its channels.</summary>
+    /// <summary>How much color decides a tile's light colour, from 0 (white, grey or black: brightness only) to 255 (fully saturated): the square of its saturation, (max - min) / max of its channels, so a strongly coloured light outweighs a pale one.</summary>
     private static int ColorWeightOf(Color color)
     {
         var maximum = Math.Max(color.R, Math.Max(color.G, color.B));
@@ -606,7 +606,8 @@ public sealed class LightField : ILightLevels
         }
 
         var minimum = Math.Min(color.R, Math.Min(color.G, color.B));
-        return (maximum - minimum) * byte.MaxValue / maximum;
+        var saturation = (maximum - minimum) * byte.MaxValue / maximum;
+        return saturation * saturation / byte.MaxValue;
     }
 
     /// <summary>Finds the lit tiles' bounds within the rectangle last asked for, not the margin around it: sight sweeps no further than what is lit in view.</summary>

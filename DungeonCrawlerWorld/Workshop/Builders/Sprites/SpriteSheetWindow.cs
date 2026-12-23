@@ -68,7 +68,7 @@ public sealed class SpriteSheetWindow(ElementServices services, SpriteCellDrawer
     {
         var previousSelected = _entry?.Id == entry.Id ? _selected : null;
         _entry = entry;
-        _view = SpriteEntryView.Of(entry, drawer.Sheets, drawer.SheetExists, drawer.ReachBox);
+        _view = SpriteEntryView.Of(entry, drawer.Sheets, drawer.SheetExists, drawer.PlacementRules);
         _selected = SpriteCellSelection.Resolve(_view, selected);
         _cellChosen = cellChosen;
         _placed = placed;
@@ -134,7 +134,7 @@ public sealed class SpriteSheetWindow(ElementServices services, SpriteCellDrawer
         _spanRowsField!.SetValue(span.Rows);
         _cellSizeLabel!.UpdateText(shown is null ? "" : $"Cells {shown.CellWidth} x {shown.CellHeight} px. Click a marked cell to select it; click elsewhere (or Shift+click) to place {SpanText(span)}, or drag to place what you drag over.");
         _sheetView!.SetBackground(SpritesTabPalette.SheetShades[_shadeIndex].Color);
-        _sheetView.Show(_view, shown, _selected);
+        _sheetView.Show(_view, shown, _selected, shown is null ? 1f : SpriteGameScale.Of([entry], shown, drawer.GameTileWidth));
     }
 
     private void Build()
@@ -264,7 +264,7 @@ public sealed class SpriteSheetWindow(ElementServices services, SpriteCellDrawer
 
     private void OnPlaceRequested((int Column, int Row) start, (int Column, int Row) end)
     {
-        if (_entry is not { } entry || SheetShownFor(entry.Id) is not { } sheet || drawer.TextureOf(sheet.Path) is not { } texture)
+        if (_entry is not { } entry || SheetShownFor(entry.Id) is not { } sheet || drawer.TextureOf(sheet) is not { } texture)
         {
             return;
         }

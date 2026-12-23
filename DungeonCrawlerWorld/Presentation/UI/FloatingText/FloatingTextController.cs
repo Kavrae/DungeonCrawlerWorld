@@ -22,13 +22,15 @@ namespace Presentation.UI.FloatingText;
 /// (PLAN-field-of-view-and-darkness.md, Decision 10). Sight is asked at release, in Update, after the simulation's frame has
 /// worked the player's sight out again, never as the event is published mid-frame against the frame before's.
 ///
-/// A text is anchored where the event happened, not to its entity, so a queue outliving its entity (or an entity id
+/// A text is anchored where the event happened -- where its entity was drawn when the text appeared, if it was mid-step
+/// there (MapEntityMotion) -- not to its entity, so a queue outliving its entity (or an entity id
 /// being reused) only continues a waterfall at the spot each event recorded.
 /// </remarks>
 public sealed class FloatingTextController
 {
     private readonly SimulationClock _simulationClock;
     private readonly IMapSight _sight;
+    private readonly MapEntityMotion _entityMotion;
     private readonly Random _random;
     private readonly Dictionary<(int EntityId, FloatingTextLane Lane), FloatingTextEntityQueue> _queuesByEntityLane = [];
     private readonly Stack<FloatingTextEntityQueue> _spareQueues = [];
@@ -38,10 +40,11 @@ public sealed class FloatingTextController
     private int _activeTextCount;
     private long _lastSimulationFrame;
 
-    public FloatingTextController(EventBus eventBus, SimulationClock simulationClock, IMapSight sight, Random? random = null)
+    public FloatingTextController(EventBus eventBus, SimulationClock simulationClock, IMapSight sight, MapEntityMotion entityMotion, Random? random = null)
     {
         _simulationClock = simulationClock;
         _sight = sight;
+        _entityMotion = entityMotion;
         _random = random ?? new Random();
         _activeTexts = new FloatingTextInstance[FloatingTextChrome.MaxActiveTexts];
         _lastSimulationFrame = simulationClock.CurrentFrame;
@@ -134,12 +137,10 @@ public sealed class FloatingTextController
 
     private void Spawn(FloatingTextEvent text)
     {
-        var footprintCenterX = text.Position.X + text.Size.X / 2f;
         var laneSide = FloatingTextLayout.GetLane(text.Kind) == FloatingTextLane.Numbers ? -1f : 1f;
         var jitterTiles = laneSide * (float)_random.NextDouble() * FloatingTextChrome.SpawnJitterTiles;
         var horizontalDirection = (sbyte)(_random.Next(2) == 0 ? -1 : 1);
         var verticalDirection = FloatingTextLayout.GetVerticalDirection(text.Kind);
-        var spawnY = verticalDirection > 0 ? text.Position.Y + text.Size.Y : text.Position.Y;
 
         if (_activeTextCount == _activeTexts.Length)
         {
@@ -147,7 +148,9 @@ public sealed class FloatingTextController
         }
 
         _activeTexts[(_oldestActiveTextIndex + _activeTextCount) % _activeTexts.Length] = new FloatingTextInstance(
-            new Vector2(footprintCenterX + jitterTiles, spawnY),
+            new Vector2(text.Position.X + text.Size.X / 2f, text.Position.Y + text.Size.Y / 2f) + _entityMotion.OffsetOf(text.EntityId, text.Position),
+            new Vector2(text.Size.X, text.Size.Y),
+            jitterTiles,
             text.Position.Z,
             text.Kind,
             text.Amount,

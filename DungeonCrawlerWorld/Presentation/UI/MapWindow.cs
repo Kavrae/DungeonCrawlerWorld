@@ -12,6 +12,7 @@ using Game.World;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Presentation.MapRendering;
+using Presentation.UI.ColorPalettes;
 using Presentation.UI.FloatingText;
 using UIEngine.Input;
 using UIEngine.UI;
@@ -44,6 +45,10 @@ public sealed class MapWindow : Window, IContentDropTarget
     private readonly FloatingTextRenderer _floatingTextRenderer;
     private readonly MapRenderer _renderer;
     private readonly MapGameOverlay _overlay;
+    private readonly MapItemLabels _itemLabels;
+
+    /// <summary>The names over item piles and corpses, shown while Left Alt is held.</summary>
+    internal MapItemLabels ItemLabels => _itemLabels;
 
     /// <summary>This frame's "an earlier hotkey handler already used this key" set -- cleared and repopulated every OnHotkeysAction call, before PlayerMovementController.HandleInput reads it. See that class's own doc comment for why this exists (today: Dodge's directional confirm claiming WASD ahead of plain movement).</summary>
     private readonly HashSet<Keys> _claimedKeysThisFrame = [];
@@ -100,6 +105,7 @@ public sealed class MapWindow : Window, IContentDropTarget
         TileMapCamera camera,
         MapRenderer renderer,
         MapGameOverlay overlay,
+        MapItemLabels itemLabels,
         ActionTargetingController actionTargeting,
         PlayerMovementController playerMovement,
         ContextMenuController contextMenuController,
@@ -112,8 +118,11 @@ public sealed class MapWindow : Window, IContentDropTarget
         _mapViewState = mapViewState;
 
         _camera = camera;
+        _cameraFollow = new TileMapCameraFollow(camera, GameMapView.PlayerFollow);
         _renderer = renderer;
         _overlay = overlay;
+        _itemLabels = itemLabels;
+        mapViewState.EntityPicker = renderer.EntityPicker;
         _actionTargeting = actionTargeting;
         _playerMovement = playerMovement;
         _contextMenuController = contextMenuController;
@@ -149,10 +158,15 @@ public sealed class MapWindow : Window, IContentDropTarget
         }
     }
 
-    /// <summary>Whether the camera re-centres on the player when they move: only Admin Mode's right-drag panning stops it; Home, or Admin Mode switched off, resumes it.</summary>
+    private readonly TileMapCameraFollow _cameraFollow;
+
+    /// <summary>Whether the press now held on the map started no walk (a Ctrl+click, an armed confirm, a right tap, a drag), so the camera waits for its release: what was under the cursor at the press must still be there when the click lands.</summary>
+    private bool _pressHoldsCamera;
+
+    /// <summary>Whether the camera follows the player when they move: only Admin Mode's right-drag panning stops it; Home, or Admin Mode switched off, resumes it.</summary>
     private bool _cameraFollowsPlayer = true;
 
-    /// <summary>The player's position as last seen by Update, which re-centres only when it changes.</summary>
+    /// <summary>The player's position as last seen by Update, which tells a step from a jump by it.</summary>
     private Vector3Int _lastKnownPlayerPosition;
 
     /// <summary>Admin Mode as of the last Update, so the frame it is switched off homes the camera on the player.</summary>
@@ -160,15 +174,17 @@ public sealed class MapWindow : Window, IContentDropTarget
 
     /// <summary>Per-frame camera-follow and hover-tracking.</summary>
     /// <remarks>
-    /// Re-centers the camera only when the player's own position actually changed since last
-    /// frame (not unconditionally every frame) and only while the camera follows the player --
-    /// Admin Mode's right-mouse drag decouples it until Home recouples it.
+    /// The slides (MapEntityMotion) come first: floating text, the camera and the pointer all read where entities are drawn.
+    /// The camera follows a step after a pause (TileMapCameraFollow) and snaps to a jump, and only while it follows the
+    /// player -- Admin Mode's right-mouse drag decouples it until Home recouples it.
     /// Switching Admin Mode off homes the camera too, as Home does.
     /// </remarks>
     public override void Update(GameTime gameTime)
     {
         base.Update(gameTime);
 
+        _mapViewState.EntityMotion.Update(_mapViewState.Sight, _camera);
+        FinishArrivalOnceDrawnThere();
         _actionTargeting.Tick();
         _floatingTextController.Update();
 
@@ -183,24 +199,59 @@ public sealed class MapWindow : Window, IContentDropTarget
         }
         _wasAdminModeOn = AdminMode.IsOn;
 
-        if (TryGetPlayerPosition(out var playerPosition) && playerPosition != _lastKnownPlayerPosition)
-        {
-            _lastKnownPlayerPosition = playerPosition;
-
-            if (_cameraFollowsPlayer)
-            {
-                _camera.CenterOn(new Point(playerPosition.X, playerPosition.Y));
-            }
-        }
+        FollowPlayer((float)gameTime.ElapsedGameTime.TotalSeconds);
 
         // Over another window (the hotbar, a menu), the tile beneath it isn't hovered: the cursor isn't on the map. Nor is
         // one while something is dragged: a drop never confirms an armed action, so no preview invites one -- unless the
         // drag armed a drop (DragDropArming), whose preview shows where the release will put it.
         _actionTargeting.UpdateHoveredTile(IsPointerOver && (!_pointerState.ContentDrag.Visible || _mapViewState.ArmedDrop is not null) ? _pointerState.CursorPosition : null, ContentAbsolutePosition, standsInPlace: (_pointerState.HeldModifiers & KeyModifiers.Shift) != 0);
 
+        _itemLabels.Update(isShown: (_pointerState.HeldModifiers & KeyModifiers.Alt) != 0);
+
         // Last, after the camera-follow above, so a frame that re-centres rebuilds the renderer's
         // images against the new scroll position.
         _renderer.Update(_mapViewState.CurrentMapLayer);
+    }
+
+    /// <summary>Opens the chest or shop a walk has reached once the player's last step has finished sliding.</summary>
+    private void FinishArrivalOnceDrawnThere()
+    {
+        Vector3Int? position = TryGetPlayerPosition(out var playerPosition) ? playerPosition : null;
+        _playerMovement.UpdateArrival(position, _mapViewState.EntityMotion.OffsetOf(_mapView.PlayerEntityId, playerPosition) != Vector2.Zero);
+    }
+
+    private void FollowPlayer(float elapsedSeconds)
+    {
+        if (!_mapView.TryGetOccupant(_mapView.PlayerEntityId, out var player))
+        {
+            return;
+        }
+
+        var position = player.Position;
+        var hasMoved = position != _lastKnownPlayerPosition;
+        var isJump = position.Z != _lastKnownPlayerPosition.Z
+            || System.Math.Max(System.Math.Abs(position.X - _lastKnownPlayerPosition.X), System.Math.Abs(position.Y - _lastKnownPlayerPosition.Y)) > 1;
+        _lastKnownPlayerPosition = position;
+        if (!_cameraFollowsPlayer)
+        {
+            return;
+        }
+
+        var drawnPosition = new Vector2(position.X, position.Y) + _mapViewState.EntityMotion.OffsetOf(_mapView.PlayerEntityId, position);
+        if (isJump)
+        {
+            _cameraFollow.SnapTo(drawnPosition);
+            return;
+        }
+
+        _cameraFollow.Update(_mapViewState.EntityMotion.HasSimulationAdvanced ? elapsedSeconds : 0f, new TileGround(drawnPosition, new Vector2(player.Size.X, player.Size.Y)), hasMoved, IsCameraHeld());
+    }
+
+    /// <summary>Whether a press that started no walk is still down on the map, or something dragged is over it.</summary>
+    private bool IsCameraHeld()
+    {
+        _pressHoldsCamera &= _pointerState.IsButtonHeld;
+        return _pressHoldsCamera || (_pointerState.ContentDrag.Visible && IsPointerOver);
     }
 
     /// <summary>
@@ -236,7 +287,7 @@ public sealed class MapWindow : Window, IContentDropTarget
     private void SnapCameraToPlayer(Vector3Int position)
     {
         SetCurrentMapLayer(position.Z);
-        _camera.CenterOn(new Point(position.X, position.Y));
+        _cameraFollow.SnapTo(new Vector2(position.X, position.Y));
     }
 
     /// <summary>The single place [0, _tileDepth - 1] clamping happens for MapViewState.CurrentMapLayer -- shared by ChangeLayer, SnapToPlayer, and Initialize's own re-clamp against whatever depth this particular Map turns out to have.</summary>
@@ -254,10 +305,35 @@ public sealed class MapWindow : Window, IContentDropTarget
         var inspectedEntityId = _mapViewState.InspectedEntityId >= 0 && _mapViewState.Sight.CanSee(_mapViewState.InspectedEntityId) ? _mapViewState.InspectedEntityId : -1;
         OverhangFade.CollectWatchedEntities(_watchedEntityIds, _mapView.PlayerEntityId, _mapViewState.InspectionMode, inspectedEntityId);
         _overlay.CollectGroundMarks(_groundMarks);
+        AddHoveredMark(_groundMarks);
         _renderer.Draw(_mapViewState.CurrentMapLayer, _watchedEntityIds, _groundMarks);
         _overlay.Draw(spriteBatch);
         _floatingTextRenderer.Draw(spriteBatch, _mapViewState.CurrentMapLayer);
+        _itemLabels.Draw(spriteBatch, IsPointerOver ? PointInView(_pointerState.CursorPosition) : null);
     }
+
+    /// <summary>The hovered tile's outline: around the footprint of the entity a press here would act on, else the tile under the cursor once the player has explored it. Nothing while something is dragged.</summary>
+    /// <remarks>With Ctrl held the click inspects, so it is around the player too when the cursor is on them.</remarks>
+    internal void AddHoveredMark(List<MapGroundMark> groundMarks)
+    {
+        var target = (_pointerState.HeldModifiers & KeyModifiers.Control) != 0 ? MapPickTarget.Anything : MapPickTarget.AnythingButPlayer;
+        if (!IsPointerOver || _pointerState.ContentDrag.Visible || !TryGetPointerHit(_pointerState.CursorPosition, target, out var hit))
+        {
+            return;
+        }
+
+        if (hit.PickedEntityId is { } entityId && _mapView.TryGetOccupant(entityId, out var occupant))
+        {
+            groundMarks.Add(MapGroundMark.Outline(new Point(occupant.Position.X, occupant.Position.Y), occupant.Size, MapPointerPalette.HoveredOutlineColor));
+        }
+        else if (_mapViewState.Sight.IsExplored(hit.GroundTile.X, hit.GroundTile.Y, hit.GroundTile.Z))
+        {
+            groundMarks.Add(MapGroundMark.Outline(new Point(hit.GroundTile.X, hit.GroundTile.Y), new Vector2Byte(1, 1), MapPointerPalette.HoveredOutlineColor));
+        }
+    }
+
+    private Point PointInView(Point screenPosition) =>
+        new((int)(screenPosition.X - ContentAbsolutePosition.X), (int)(screenPosition.Y - ContentAbsolutePosition.Y));
 
     /// <summary>Switches the single MapLayer this window renders, by delta layers.</summary>
     /// <remarks>
@@ -294,12 +370,20 @@ public sealed class MapWindow : Window, IContentDropTarget
     /// <summary>
     /// A left press on the map, as the button goes down: on a container, pile, corpse or shop the player can open, open it, or
     /// walk to it and then open it; on a creature, walk up to it; otherwise walk to the tile -- with Alt, Force Move to the
-    /// tile whatever stands there. Not while anything is armed (the click confirms it), with Ctrl held (the click inspects) nor
-    /// with Shift held (stand: a Shift-click never moves the player).
+    /// tile whatever stands there, unless the press is on an item label, which goes to what it names. Not while anything is
+    /// armed (the click confirms it), with Ctrl held (the click inspects) nor with Shift held (stand: a Shift-click never moves the player).
     /// </summary>
     protected override bool OnContentPressAction(Point mousePosition, KeyModifiers modifiers)
     {
-        if (_mapViewState.IsAnythingArmed || (modifiers & (KeyModifiers.Control | KeyModifiers.Shift)) != 0 || !TryGetPointerHit(mousePosition, out var hit))
+        var startedWalk = TryActOnPress(mousePosition, modifiers);
+        _pressHoldsCamera = !startedWalk;
+        return startedWalk;
+    }
+
+    /// <summary>What OnContentPressAction does; false when it leaves the press to the click.</summary>
+    private bool TryActOnPress(Point mousePosition, KeyModifiers modifiers)
+    {
+        if (_mapViewState.IsAnythingArmed || (modifiers & (KeyModifiers.Control | KeyModifiers.Shift)) != 0 || !TryGetPointerHit(mousePosition, MapPickTarget.AnythingButPlayer, out var hit))
         {
             return false;
         }
@@ -307,9 +391,9 @@ public sealed class MapWindow : Window, IContentDropTarget
         _pressScreenPosition = mousePosition;
         _isPressForceMove = (modifiers & KeyModifiers.Alt) != 0;
         _isPressOnEntity = false;
-        if (_isPressForceMove)
+        if (_isPressForceMove && !hit.IsOnItemLabel)
         {
-            _playerMovement.WalkTo(hit.Tile, isForceMove: true);
+            _playerMovement.WalkTo(hit.GroundTile, isForceMove: true);
             return true;
         }
 
@@ -335,14 +419,14 @@ public sealed class MapWindow : Window, IContentDropTarget
             }
         }
 
-        _playerMovement.WalkTo(hit.Tile);
+        _playerMovement.WalkTo(hit.GroundTile);
         return true;
     }
 
     /// <summary>While the left button stays down after a press on the ground, the walk follows the cursor (PlayerMovementController.HoldWalkTo), searching only at the next step -- once the cursor has moved a drag's distance from where it went down, so a click held still keeps its walk while the camera follows the player. A press on a container or creature keeps it until the button is let go, wherever the cursor goes.</summary>
     protected override void OnContentPressHeldAction(Point mousePosition)
     {
-        if (_mapViewState.IsAnythingArmed || _isPressOnEntity || !TryGetPointerHit(mousePosition, out var hit))
+        if (_mapViewState.IsAnythingArmed || _isPressOnEntity || !TryGetPointerHit(mousePosition, MapPickTarget.AnythingButPlayer, out var hit))
         {
             return;
         }
@@ -357,7 +441,7 @@ public sealed class MapWindow : Window, IContentDropTarget
             _pressScreenPosition = null;
         }
 
-        _playerMovement.HoldWalkTo(hit.Tile, _isPressForceMove);
+        _playerMovement.HoldWalkTo(hit.GroundTile, _isPressForceMove);
     }
 
     /// <summary>Where on the screen the left button went down, until the cursor moves a drag's distance from it: until then the press's own walk stands, however the camera moves the map under a still cursor.</summary>
@@ -410,7 +494,7 @@ public sealed class MapWindow : Window, IContentDropTarget
     /// <summary>Uses what a walk into range set out to use, on arrival, at the aim as it stands now (a marked entity followed) -- whatever has been armed since, which stays armed: arming something only shows its reach. When it can't be used, the cursor says why and nothing is armed again.</summary>
     private void UseOnArrival(ArmedActivation activation)
     {
-        if (_playerMovement.Walk is { } walk && _actionTargeting.TryActivateAtTile(activation, walk.AimedTile) is { } refusal)
+        if (_playerMovement.Walk is { } walk && _actionTargeting.TryActivateAtTile(activation, walk.AimedTile, walk.FollowedEntityId) is { } refusal)
         {
             _playerMovement.Refuse(walk.AimedTile, refusal);
         }
@@ -424,6 +508,7 @@ public sealed class MapWindow : Window, IContentDropTarget
     {
         if (TryOpenContainer(entityId))
         {
+            _playerMovement.DropWaitingArrival();
             return true;
         }
 
@@ -501,17 +586,39 @@ public sealed class MapWindow : Window, IContentDropTarget
     internal static bool AllowsAccess(ContainerAccessRefusal refusal) =>
         refusal == ContainerAccessRefusal.None || (refusal == ContainerAccessRefusal.LootReserved && AdminMode.IsOn);
 
-    /// <summary>The tile under screenPosition on the layer shown, and the occupants the player can see there topmost first -- false off the map.</summary>
-    /// <remarks>Asked every frame a drag is held over the map, so an unchanged tile with unchanged occupants hands back the hit it made last time.</remarks>
-    internal bool TryGetPointerHit(Point screenPosition, out MapPointerHit hit)
+    /// <summary>TryGetPointerHit for a reader that may pick anything drawn there.</summary>
+    internal bool TryGetPointerHit(Point screenPosition, out MapPointerHit hit) => TryGetPointerHit(screenPosition, MapPickTarget.Anything, out hit);
+
+    /// <summary>What is under screenPosition on the layer shown: the entity whose item label or sprite is there (IMapEntityPicker) and the tile it stands on, else the tile of ground, with the occupants the player can see on that tile topmost first -- false where nothing is picked and the ground is off the map.</summary>
+    /// <remarks>What stands at the map's edge reaches over ground that is off it: there the ground is the picked entity's own tile. Asked every frame the pointer is over the map, so an unchanged tile with unchanged occupants hands back the hit it made last time.</remarks>
+    internal bool TryGetPointerHit(Point screenPosition, MapPickTarget target, out MapPointerHit hit)
     {
-        if (!_camera.TryGetHoveredTile(screenPosition, ContentAbsolutePosition, out var mapPosition))
+        var isGroundOnMap = _camera.TryGetHoveredTile(screenPosition, ContentAbsolutePosition, out var mapPosition);
+        var groundTile = new Vector3Int(mapPosition.X, mapPosition.Y, _mapViewState.CurrentMapLayer);
+        var tile = groundTile;
+        int? pickedEntityId = null;
+        var isOnItemLabel = _itemLabels.TryGetEntityAt(PointInView(screenPosition), out var labelledEntityId, out var labelled);
+        if (isOnItemLabel)
+        {
+            pickedEntityId = labelledEntityId;
+            tile = labelled.Position;
+        }
+        else if (_mapViewState.EntityPicker.TryPick(screenPosition, ContentAbsolutePosition, _mapViewState.CurrentMapLayer, target, out var pick))
+        {
+            pickedEntityId = pick.EntityId;
+            tile = pick.Tile;
+        }
+        else if (!isGroundOnMap)
         {
             hit = null!;
             return false;
         }
 
-        var tile = new Vector3Int(mapPosition.X, mapPosition.Y, _mapViewState.CurrentMapLayer);
+        if (!isGroundOnMap)
+        {
+            groundTile = tile;
+        }
+
         _seenOccupants.Clear();
         foreach (var entityId in _mapView.GetOccupants(tile))
         {
@@ -522,14 +629,14 @@ public sealed class MapWindow : Window, IContentDropTarget
         }
 
         var occupants = CollectionsMarshal.AsSpan(_seenOccupants);
-        if (_lastPointerHit is { } lastHit && lastHit.Tile == tile && occupants.SequenceEqual(_lastPointerHitOccupants))
+        if (_lastPointerHit is { } lastHit && lastHit.Tile == tile && lastHit.GroundTile == groundTile && lastHit.PickedEntityId == pickedEntityId && lastHit.IsOnItemLabel == isOnItemLabel && occupants.SequenceEqual(_lastPointerHitOccupants))
         {
             hit = lastHit;
             return true;
         }
 
         _lastPointerHitOccupants = occupants.ToArray();
-        hit = new MapPointerHit(tile, OrderTopmostFirst(tile, occupants));
+        hit = new MapPointerHit(tile, OrderTopmostFirst(tile, occupants, pickedEntityId)) { GroundTile = groundTile, PickedEntityId = pickedEntityId, IsOnItemLabel = isOnItemLabel };
         _lastPointerHit = hit;
         return true;
     }
@@ -542,13 +649,13 @@ public sealed class MapWindow : Window, IContentDropTarget
     /// <summary>The occupants of the tile under the pointer the player can see (MapViewState.Sight): a hit names only those.</summary>
     private readonly List<int> _seenOccupants = [];
 
-    private int[] OrderTopmostFirst(Vector3Int tile, ReadOnlySpan<int> occupants)
+    private int[] OrderTopmostFirst(Vector3Int tile, ReadOnlySpan<int> occupants, int? pickedEntityId)
     {
         var ordered = occupants.ToArray();
         var ranks = new int[ordered.Length];
         for (var index = 0; index < ordered.Length; index++)
         {
-            ranks[index] = DrawnRankFromTop(tile, ordered[index]) * ordered.Length + index;
+            ranks[index] = ordered[index] == pickedEntityId ? -1 : DrawnRankFromTop(tile, ordered[index]) * ordered.Length + index;
         }
 
         Array.Sort(ranks, ordered);
@@ -581,8 +688,8 @@ public sealed class MapWindow : Window, IContentDropTarget
         return (occupant.Kind & NonBlockingKind.Tiny) != 0 ? 2 : 4;
     }
 
-    /// <summary>A drop on the map lands on the tile under it and what stands there (MapPointerHit); off the map, nowhere.</summary>
-    public object? DropTargetFor(object payload, Point position) => TryGetPointerHit(position, out var hit) ? hit : null;
+    /// <summary>A drop on the map goes to the container or corpse whose sprite is under it, else to the tile of ground there and what stands on it (MapPointerHit); off the map, nowhere.</summary>
+    public object? DropTargetFor(object payload, Point position) => TryGetPointerHit(position, MapPickTarget.DropReceiver, out var hit) ? hit : null;
 
     /// <summary>
     /// A right-click-tap first tries to cancel an armed/pending action (see
@@ -603,12 +710,12 @@ public sealed class MapWindow : Window, IContentDropTarget
     }
 
     /// <summary>
-    /// Opens a stacked context menu for the tile under mousePosition -- every occupant (Blocking or not), each its own group:
+    /// Opens a stacked context menu for what is under mousePosition -- every occupant (Blocking or not) of the picked entity's tile, that entity first, each its own group:
     /// a read-only name header (see DropdownOption.Header -- also the visual separator from the next group, no blank divider
     /// needed), "Loot" or "Shop" first if that entity's items open in a window (OpenOrWalkToContainer: open now, or walk there
     /// and open), then always "Inspect" (Details/Admin inspection -- see MapViewState.InspectionMode's own doc comment on why
-    /// Admin isn't a separate option yet) -- then the structure's and the terrain's names as headers and "Walk here", the
-    /// menu twin of a left press. Internal, not private, so tests can simulate a right-click-tap at a specific screen position
+    /// Admin isn't a separate option yet) -- then, for the tile of ground under the cursor, the structure's and the terrain's
+    /// names as headers and "Walk here", the menu twin of a left press on the ground. Internal, not private, so tests can simulate a right-click-tap at a specific screen position
     /// directly. Off the map it opens nothing. Each option is disabled rather than omitted when it can't currently be taken
     /// ("Loot (reserved)") so the player sees why, rather than the menu silently missing an option.
     /// </summary>
@@ -619,14 +726,14 @@ public sealed class MapWindow : Window, IContentDropTarget
             return;
         }
 
-        var tilePosition = hit.Tile;
-        var mapPosition = new Point(tilePosition.X, tilePosition.Y);
+        var groundTile = hit.GroundTile;
+        var mapPosition = new Point(groundTile.X, groundTile.Y);
 
         List<DropdownOption> options = [];
 
         foreach (var entityId in hit.OccupantEntityIds)
         {
-            AddEntityGroup(options, entityId, tilePosition);
+            AddEntityGroup(options, entityId, hit.Tile);
         }
 
         if (_mapView.TryGetStructure(mapPosition.X, mapPosition.Y, _mapViewState.CurrentMapLayer, out var structure))
@@ -639,11 +746,11 @@ public sealed class MapWindow : Window, IContentDropTarget
             options.Add(DropdownOption.Header(terrain.Name));
         }
 
-        options.Add(new DropdownOption("Walk here", null, true, () => _playerMovement.WalkTo(tilePosition)));
+        options.Add(new DropdownOption("Walk here", null, true, () => _playerMovement.WalkTo(groundTile)));
 
         if (AdminMode.IsOn)
         {
-            _adminContextMenuOptions.AddTileOptions(options, tilePosition);
+            _adminContextMenuOptions.AddTileOptions(options, groundTile);
         }
 
         if (options.Count > 0)
@@ -740,6 +847,7 @@ public sealed class MapWindow : Window, IContentDropTarget
     /// <summary>In Admin Mode, snapshots the scroll position the moment a right-mouse-drag starts, so OnRightDragAction always has a fixed anchor to measure the drag against; outside it a right drag moves nothing.</summary>
     protected override void OnRightDragStartAction()
     {
+        _pressHoldsCamera = true;
         _isPanning = AdminMode.IsOn;
         if (_isPanning)
         {
@@ -755,6 +863,7 @@ public sealed class MapWindow : Window, IContentDropTarget
         }
 
         _cameraFollowsPlayer = false;
+        _cameraFollow.Rest();
         var scrollChange = _camera.ApplyDrag(totalPixelDeltaSinceStart);
         if (scrollChange != Point.Zero)
         {

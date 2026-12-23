@@ -45,7 +45,7 @@ public sealed record DodgeActivation : IEffectEntry
             windowFrames = DodgeEffects.ComputeWindowFrames(dexterity.Total);
         }
 
-        context.Services.ComponentManager.Merge(sourceEntityId, new DodgingComponent(FrameDeadline.After(context.Now, windowFrames)));
+        context.Services.ComponentManager.Merge(sourceEntityId, new DodgingComponent(FrameDeadline.After(context.Now, windowFrames)) { StartedAtFrame = (uint)context.Now });
         return EffectOutcome.Applied;
     }
 }

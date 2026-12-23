@@ -3,6 +3,7 @@ using Engine.Events;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
 using Game.Modules.Lootboxes;
+using Game.Modules.Rarity;
 using Game.Tags;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
@@ -57,8 +58,8 @@ public sealed class LootboxResultsContentTests
         var scrollStackId = InventoryActions.AddItem(componentManager, PlayerEntityId, Scroll.Id, quantity: 2);
         groups ??=
         [
-            new OpenedLootboxGroup(new LootboxKind(LootboxTypes.Alchemist.Id, LootboxRarity.Bronze), 1, [new GrantedItem(Potion.Id, 4, potionStackId)]),
-            new OpenedLootboxGroup(new LootboxKind(LootboxTypes.Adventurer.Id, LootboxRarity.Silver), 3, [new GrantedItem(Potion.Id, 3, potionStackId), new GrantedItem(Scroll.Id, 2, scrollStackId)]),
+            new OpenedLootboxGroup(new LootboxKind(LootboxTypes.Alchemist.Id, ItemRarity.Bronze), 1, [new GrantedItem(Potion.Id, 4, potionStackId)]),
+            new OpenedLootboxGroup(new LootboxKind(LootboxTypes.Adventurer.Id, ItemRarity.Silver), 3, [new GrantedItem(Potion.Id, 3, potionStackId), new GrantedItem(Scroll.Id, 2, scrollStackId)]),
         ];
 
         var fontService = TestFonts.Shared;
@@ -106,8 +107,8 @@ public sealed class LootboxResultsContentTests
         var harness = Build();
 
         CollectionAssert.AreEqual(new[] { "Bronze Alchemist Box", "Silver Adventurer Box x3" }, harness.Headers.Select(header => header.OriginalText).ToArray());
-        Assert.AreEqual(LootboxChrome.RarityColor(LootboxRarity.Bronze), harness.Headers[0].TextColor);
-        Assert.AreEqual(LootboxChrome.RarityColor(LootboxRarity.Silver), harness.Headers[1].TextColor);
+        Assert.AreEqual(RarityChrome.ColorOf(ItemRarity.Bronze), harness.Headers[0].TextColor);
+        Assert.AreEqual(RarityChrome.ColorOf(ItemRarity.Silver), harness.Headers[1].TextColor);
     }
 
     [TestMethod]
@@ -159,7 +160,7 @@ public sealed class LootboxResultsContentTests
     public void NarrowingTheWindow_ReflowsTheRewardsIntoMoreRows()
     {
         var manyRewards = Enumerable.Range(0, 10).Select(_ => new GrantedItem(Potion.Id, 1, 0)).ToList();
-        var harness = Build([new OpenedLootboxGroup(new LootboxKind(LootboxTypes.Weapon.Id, LootboxRarity.Gold), 1, manyRewards)]);
+        var harness = Build([new OpenedLootboxGroup(new LootboxKind(LootboxTypes.Weapon.Id, ItemRarity.Gold), 1, manyRewards)]);
         var rowsBefore = harness.Cells.Select(cell => cell.Rectangle.Top).Distinct().Count();
 
         harness.ResultsWindow.SetSize(new Vector2(150, 400));

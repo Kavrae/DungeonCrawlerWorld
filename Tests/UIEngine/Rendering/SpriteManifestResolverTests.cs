@@ -10,7 +10,7 @@ namespace Tests.UIEngine.Rendering;
 public sealed class SpriteManifestResolverTests
 {
     private static SpriteManifestResolver ResolverOf(params SpriteManifestEntry[] entries) =>
-        new(SpriteManifest.FromEntries(entries.Select(entry => entry with { Id = IdOf(entry.Name) }), TestSpriteSheets.Of("sheet.png", "shared-sheet.png"), ThreeQuarterProjection.ViewReachBox));
+        new(SpriteManifest.FromEntries(entries.Select(entry => entry with { Id = IdOf(entry.Name) }), TestSpriteSheets.Of("sheet.png", "shared-sheet.png"), new ThreeQuarterProjection().PlacementRules));
 
     private static Guid IdOf(string name) => SpriteManifestEntry.IdFor(name);
 
@@ -24,9 +24,9 @@ public sealed class SpriteManifestResolverTests
             Assert.IsTrue(TestSprites.Resolver.TryGetFirst((Guid)field.GetValue(null)!, out _), $"{field.DeclaringType!.Name}.{field.Name} is not in master's Sprites table.");
         }
 
-        foreach (var lootboxSprite in BuiltInSpriteIds.Lootboxes.Values)
+        foreach (var (rarity, frame) in PresentationSpriteIds.RarityFrames)
         {
-            Assert.IsTrue(TestSprites.Resolver.TryGetFirst(lootboxSprite, out _));
+            Assert.IsTrue(TestSprites.Resolver.TryGetFirst(frame, out _), $"{rarity}'s frame is not in master's Sprites table.");
         }
     }
 
@@ -34,7 +34,7 @@ public sealed class SpriteManifestResolverTests
     [TestMethod]
     public void TryGetFirst_EveryShippedEntry_IsItsFirstCell()
     {
-        var manifest = SpriteManifest.Load(Tests.UIEngine.TestSprites.ManifestPath, ThreeQuarterProjection.ViewReachBox);
+        var manifest = SpriteManifest.Load(Tests.UIEngine.TestSprites.ManifestPath, global::Presentation.MapRendering.GameMapView.PlacementRules);
 
         foreach (var entry in manifest.Entries)
         {
@@ -137,7 +137,7 @@ public sealed class SpriteManifestResolverTests
             Engine.Content.ContentTable.WriteDisabled(new SpriteManifestEntry("Dropped", [TestSpriteSheets.Cell("sheet.png", 0, 0)]) { Id = dropped }, null, SpriteManifest.Types),
             string.Empty);
 
-        var resolver = new SpriteManifestResolver(SpriteManifest.Read(table, SpriteManifest.FileName, TestSpriteSheets.Of("sheet.png"), ThreeQuarterProjection.ViewReachBox));
+        var resolver = new SpriteManifestResolver(SpriteManifest.Read(table, SpriteManifest.FileName, TestSpriteSheets.Of("sheet.png"), new ThreeQuarterProjection().PlacementRules));
 
         Assert.IsTrue(resolver.TryGetFirst(kept.Id, out var expected));
         Assert.IsTrue(resolver.TryGetFirst(retired, out var drawn));

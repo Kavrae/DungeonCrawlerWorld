@@ -11,8 +11,8 @@ namespace Builders.MapAreas;
 /// <remarks>
 /// Under the area is a plain fill (grass on Ground, dirt UnderGround), so a transparent cell shows what generation
 /// would leave there. The margin is there for the walls: off the map counts as a wall (MapWallPlan), so an area's
-/// bottom wall on the map's last row would show no face, where the game, which always has ground around an area, shows one. Uniques are spawned as in a session where none has lived yet. Nothing is simulated, so an
-/// entity's own aura (a shrine's glow) isn't in the aura field; terrain's is.
+/// bottom wall on the map's last row would show no face, where the game, which always has ground around an area, shows one. Uniques are spawned as in a session where none has lived yet. Nothing is simulated, so
+/// the auras of what was spawned (a torch's light, a shrine's glow) are put in the aura field once, where each stands.
 /// </remarks>
 public sealed class AreaPreviewBuild : IMapPreviewScene
 {
@@ -58,13 +58,13 @@ public sealed class AreaPreviewBuild : IMapPreviewScene
         var stamp = new AreaStampResult();
         new AreaStamp(catalogs.Areas, catalogs.Terrain, catalogs.Definitions).Apply(layout, instance, stamp);
         map.LoadNeighborhood(layout);
-        session.Internals.AuraField.EnsureBuilt();
 
         foreach (var planned in stamp.Spawns)
         {
             AreaSpawner.Spawn(session.Internals.Factory, session.Internals.UniqueEntities, planned);
         }
 
+        session.Internals.AuraField.PlaceEntitySources();
         return new AreaPreviewBuild(session, instance, stamp);
     }
 

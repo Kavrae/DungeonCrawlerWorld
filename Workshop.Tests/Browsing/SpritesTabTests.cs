@@ -13,7 +13,7 @@ public sealed class SpritesTabTests
         TestSpriteSheets.Cell(sheet, column, 0, columnSpan, Tint: tint);
 
     private static SpriteEntryView View(SpriteManifestEntry entry, Func<string, bool>? sheetExists = null) =>
-        SpriteEntryView.Of(entry, Sheets, sheetExists ?? (_ => true), ThreeQuarterProjection.ViewReachBox);
+        SpriteEntryView.Of(entry, Sheets, sheetExists ?? (_ => true), new ThreeQuarterProjection().PlacementRules);
 
     private static List<SpriteManifestCell?> CardinalSet(SpriteManifestCell? fallback) =>
         [.. Enumerable.Range(0, SpriteLinks.CellsPerSet(SpriteLinking.Cardinal)).Select(mask => mask == SpriteLinks.FallbackMask(SpriteLinking.Cardinal) ? fallback : null)];
@@ -24,7 +24,7 @@ public sealed class SpritesTabTests
         var view = View(new SpriteManifestEntry("Goblin", [Cell(), Cell(1)]));
 
         Assert.AreEqual(SpriteEntryKind.Options, view.Kind);
-        Assert.AreEqual(1, view.Parts.Count);
+        Assert.HasCount(1, view.Parts);
         Assert.IsNull(view.Parts[0].Layout);
         Assert.AreEqual(Cell(), view.Parts[0].PreviewCell);
     }
@@ -154,11 +154,11 @@ public sealed class SpritesTabTests
         var entries = SpriteManifest.ReadEntries(Path.Combine(content, "Definitions", "Master", SpriteManifest.FileName));
         var sheets = SpriteSheets.Load(Path.Combine(content, "Definitions", "Master", SpriteSheets.FileName));
 
-        var views = entries.Select(entry => SpriteEntryView.Of(entry, sheets, sheetPath => File.Exists(Path.Combine(content, "Spritesheets", sheetPath)), ThreeQuarterProjection.ViewReachBox)).ToList();
+        var views = entries.Select(entry => SpriteEntryView.Of(entry, sheets, sheetPath => File.Exists(Path.Combine(content, "Spritesheets", sheetPath)), global::Presentation.MapRendering.GameMapView.PlacementRules)).ToList();
 
-        Assert.AreEqual(entries.Count, views.Count);
+        Assert.HasCount(entries.Count, views);
         Assert.IsTrue(views.All(view => SpriteEntrySummary.Of(view).Length > 0));
         var errors = views.SelectMany(view => view.Problems).Where(problem => problem.Severity == WorkshopProblemSeverity.Error).Select(problem => problem.Description).ToList();
-        Assert.AreEqual(0, errors.Count, string.Join(Environment.NewLine, errors));
+        Assert.IsEmpty(errors, string.Join(Environment.NewLine, errors));
     }
 }

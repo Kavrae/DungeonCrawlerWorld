@@ -653,7 +653,7 @@ Decisions (confirmed in the plan's reviews, not to be reopened):
   per tile is gone. Falloff is per aura: `Linear`, `power * (size + 1 - distance) / (size + 1)` rounded
   up, so the edge fades to about 1, or `None`, full power to the edge. Content kept its numbers as
   power and size, so the middle of each aura got stronger (the shrine heals 16, 13, 10, 7, 4).
-- **Targeting modes, Ground (default since 2026-10-31) and Target**, the player's choice (Left Alt), kept in
+- **Targeting modes, Ground (default since 2026-10-31) and Target**, the player's choice (T), kept in
   Presentation for the session. Game resolves targets: a request carries a `TargetSelection`, and one
   function (`TargetResolution.Resolve`) turns it into tiles for the activation, the preview, the
   telegraph and NPCs, so what is drawn is what lands. Which activations have a mode and what Target
@@ -1582,7 +1582,8 @@ record in Achievements.
 - `LootboxTypeDefinition` (Id, Name, optional sprite/glyph) registers into `LootboxCatalog`
   (`GameModuleContext.Lootboxes`), so a mod adds or replaces a type by Id. Built-in types
   (`LootboxTypes`): Adventurer, Alchemist, Exorcist, Investor, Librarian, Weapon, Boss, Quest, Viewer Gift,
-  Sponsor Gift. `LootboxRarity` (Bronze..Celestial) ordinal order is the rarity order.
+  Sponsor Gift. `ItemRarity` (Bronze..Celestial) is `Game.Modules.Rarity`'s, shared by items and loot boxes; ordinal
+  order is the rarity order.
 - **Item definitions are created on demand**, never up front: there will be dozens of types and most
   (type, rarity) pairs will never be granted. `LootboxCatalog.GetOrCreateItem(LootboxKind)` builds the
   pair's `ItemDefinition` on first grant and registers it into `ItemCatalog`. Its Id is a SHA-256
@@ -1592,16 +1593,16 @@ record in Achievements.
   registered type x 6 rarities, ids only, re-indexed when types were added) and creates the definition.
   Only a loaded save needs this today; it keeps the id scheme save-safe.
 - A box's definition: "{Rarity} {Type} Box", `[Tag.Lootbox]` (the inventory tab), `CanTrade: false`,
-  `GoldValue` 0, the placeholder contents, the type's sprite for its rarity
-  (`LootboxTypeDefinition.SpriteIdFor`; the default is `BuiltInSpriteIds.Lootboxes`), the type's glyph and glyph color (default gold, the
+  `GoldValue` 0, the placeholder contents, the type's one sprite
+  (`LootboxTypeDefinition.ShownSpriteId`; the default is `BuiltInSpriteIds.Lootbox`), its `Rarity`, the type's glyph and glyph color (default gold, the
   same for every rarity), and no `Activator`.
-- **Rarity is a sprite, not a tint** (2026-10-13, epic child 2; by Guid since 2026-12-11): each rarity is its own
-  Sprites record, `Lootbox-Bronze`..`Lootbox-Celestial`, today the chest cell with a cell `Tint` in the rarity's
-  color; real per-rarity art replaces an entry's cell and drops its tint, nothing else changes. A mod type
-  names its own six (`LootboxTypeDefinition.SpriteIds`); a missing one draws the glyph and warns at startup
-  (`ContentSpriteIds` lists every type's sprite for each rarity). `ItemDefinition.SpriteTint` and
-  `LootboxRarityColors` are deleted. The rarity colors for text (results headers) are Presentation's,
-  `LootboxChrome.RarityColor`; they match the manifest tints by choice, and no test ties them.
+- **Rarity is a frame around the icon** (2026-12-22, replacing a chest per rarity): `ItemDefinition.Rarity`, set by
+  `LootboxCatalog` and by nothing else yet (it isn't a field of the Items table), and Presentation's
+  `RarityFrameRenderer` draws that rarity's frame (`PresentationSpriteIds.RarityFrames`) with the icon inside it: grid
+  cells, cards, the drag ghost, Item Details and its popup, the results window. Item rarities will use the same frames.
+  A frame whose sheet is missing is an outline in the rarity's colour (`RarityChrome.ColorOf`, also the results
+  headers' text). The six frames are one sheet of ours, `Spritesheets/rarity-frames`: Stone Crypt LITE has four frames
+  for our six rarities, so its epic frame is recoloured to each rarity's colour.
 - Same type and rarity stack through plain `InventoryActions.AddItem`.
 
 **Contents, and overriding them per box**
@@ -1788,8 +1789,9 @@ The seeded world changed once (shorter arms, an empty box, fixtures' new seeds).
   from each window's actual right edge.
 - **Previews are real builds** (`AreaPreviewBuild`): a session over a bounded map the area's size, a plain fill under
   the area, the game's `AreaStamp`, factory and `MapRenderer` (`AreaMapView`: layer, zoom, pan, grid, hatched
-  transparent cells, markers, hover). Reroll changes only the preview instance's seed. An entity's own aura (a
-  shrine's glow) isn't shown: nothing is simulated.
+  transparent cells, markers, hover). Reroll changes only the preview instance's seed. Nothing is
+  simulated, and a spawned entity's aura normally enters the field on the next frame, so both previews call
+  `AuraField.PlaceEntitySources` once everything is spawned: torches light them and shrines glow.
 - **Neighborhood preview**, in a placement's preview: a world seed, the starting window as a 3x3 grid of cells and
   8 arrows around the map. `FloorBuilder.StartingNeighborhoodRecords(seed, floorNumber)` gives the records a session seeded the
   same way assigns. Seeds are derived per coordinate (see "Deterministic world generation"), so any cell could be
@@ -2718,6 +2720,9 @@ turned/flipped/tinted cells, and the builder that authors all of it. Design and 
 RPG Maker, Godot, Unity, Tiled, LDtk) are in `PLAN-tall-sprites-and-wall-tops.md`.
 
 **The row walk** (`Presentation.MapRendering.MapDrawOrder`, a pure planner `MapRenderer` draws).
+- **One walk for every projection** (2026-12-22): cells are bucketed by band (`ITileProjection.DrawBandOf`, in 3/4 the
+  row); within a band what lies on the floor comes first, then what stands, back to front by `DepthOf` its ground. The
+  row rules below are what that gives in 3/4.
 - Rows top to bottom, each left to right. Anything that stands up is drawn in the row of the lowest tile
   of its footprint, so a later row overlaps an earlier one and never the reverse: a goblin south of the
   player draws over the player's feet, the player's head over the row above. The order is chosen for what
@@ -2729,7 +2734,7 @@ RPG Maker, Godot, Unity, Tiled, LDtk) are in `PLAN-tall-sprites-and-wall-tops.md
   `TileOverscan.Reaching`), so something anchored just outside still draws the part that reaches in. Tiny occupants and
   layer badges are only planned inside the grid, and badges come after every occupant.
 - A wall's live pieces (below) are drawn at the start of their wall's row, ahead of that row's occupants.
-- Clicks stay tile-based: a tall sprite's head isn't a click target for its entity.
+- Clicks pick the drawn sprite ("Picking by the drawn sprite, outlines, silhouettes and item labels").
 - A moving entity, once walking animations exist, must draw in the bucket of its lower visual row (its
   destination moving south, its origin moving north), or it pops between rows mid-step.
 
@@ -2870,6 +2875,210 @@ so creatures kept their looks when it moved out of Game.
 - `Tests/EngineTests/SpriteManifestFormat` parses the checked-in `Definitions/Master/Sprites.jsonl` and
   re-serializes it byte for byte.
 
+### Isometric view and the Stone Crypt tiles (2026-12-22)
+
+Part 4 of the isometric overhaul (`PLAN-isometric-stone-crypt.md`): the game draws in isometric, with painted 128-pixel
+art. This is the map of it; each piece has its own entry where one is named.
+
+- **The view.** `IsometricProjection`, 2:1: tile (x, y) is drawn at ((x - y) w/2, (x + y) w/4) for a diamond `w` pixels
+  wide. `GameMapView` picks it and the scale: 64, or 128 for a run with `--map-tile-scale=128` (a field in the Debug
+  tab's launch options).
+- **Neither view knows of the other.** 3/4 does everything isometric does: sprite picking, outlines, silhouettes, slides,
+  the camera follow, cut walls, unexplored walls kept hidden, hung torches. What differs is asked of the projection as a
+  fact (`DepthOf`, `IsInFrontOf`, `UprightSpritesFillTheirGround`, `WallStyle`, `WholePixelScaleStep`), never "is it
+  isometric". The one thing 3/4 lacks is art: an `Edges` wall draws its glyph there. Tests that check a feature run in
+  both views (`MapEntityPickerTests`, `MapEntityMotionTests`, `TileMapCameraFollowTests`, `MapWindowProjectionTests`;
+  `IsometricWallDrawTests` beside `ThreeQuarterWallDrawTests`).
+- **Order.** A band is x + y. `MapDrawOrder` reads the occupied cells once, buckets them by band, and within a band draws
+  what lies on the floor first and the rest by the depth of its ground, fractions included. 3/4 uses the same walk.
+- **Placement.** `SpritePlacementFrame.Isometric`: tile widths across and tile heights down. A sprite's pivot stands on
+  the centre of its footprint, not the south corner the art was made for, so feet are in the middle of the diamond; a
+  larger footprint scales it by (columns + rows) / 2. `PixelsPerTile` counts source pixels per tile **width**: 128 for the
+  painted art, 32 for Pixel Crawler creatures. The reach box is 8 tile heights above, 2 tile widths beside, 0 below.
+- **Floors** are 128 x 64 pictures with no pivot, laid flat over the diamond in the cached terrain image.
+- **Light.** An upright sprite reads the glow and the light at one point, the ground it stands on
+  (`SpriteDrawStyle.GroundPoint`), since a tall picture crosses several tiles' ground and would be striped. What lies flat
+  reads them per pixel.
+- **A sheet is decoded once.** `SpriteSheetService` decodes the PNG on the processor, takes the painted pixels
+  (`SpritePaintMask`, a bit each, which the picker's boxes are worked out from) and uploads the texture. Nothing is read
+  back from the graphics card, which stalled a frame.
+- **Smooth sheets.** A sheet's `Smooth` (`"sm"`) loads it with mipmaps (`SmoothTextures`, premultiplied), and the batch
+  samples a mipmapped texture linearly. Pixel art stays point-sampled.
+- **The rest:** "Isometric walls", "Sprite packs and what a build copies", "Steps slide and the camera follows",
+  "Picking by the drawn sprite, outlines, silhouettes and item labels" and "The Workshop in isometric".
+- **Measured** (Release, seed 1, frames 600-3600; ms/frame) against the build saved before part 4
+  (`baseline-build-release-pre-isometric`):
+
+  | | Before | After |
+  |---|---|---|
+  | Headless A/B, 3 runs each, `EcsContext.Update` | 1.306 | 1.252 |
+  | Walking, `Draw.Base.MapWindow` | 0.208-0.234 | 0.410-0.441 |
+  | Walking, `Shell.Draw` | 0.289-0.322 | 0.496-0.530 |
+  | Walking, `Update.Base.MapWindow` | 0.014-0.016 | 0.050-0.051 |
+  | Panning, `Draw.Base.MapWindow` | 0.167-0.177 | 0.281-0.285 |
+  | Panning, `Shell.Draw` | 0.230-0.244 | 0.347-0.353 |
+  | Panning, `Update.Base.MapWindow` | 0.098-0.105 | 0.142-0.143 |
+  | Worst simulation frame, windowed | 13.3-18.5 | 8.5-8.7 |
+
+  The worlds differ (the player was a temporary 3x3 before), so the headless rows show only that nothing got slower.
+  The map costs about 0.25 ms/frame more while walking and 0.15 while panning, about 1.5% of a frame at 60. It is past
+  noise and accepted. Timers around each part of the draw named: planning the order (0.06, looking up each occupant, not
+  scanning tiles), the wall slabs, the creatures, floating text and the overlay. More tiles are in view, walls are
+  drawn live, and the camera's easing rebuilds the images more often. At 128 pixels a tile the walk's map draw is 0.29.
+- **Saved while measuring:** floating text is skipped by where it is on the screen (`FloatingTextRenderer.IsNearView`:
+  the box of tiles around an isometric view is mostly off it); walls whose pictures all lie off the view are dropped
+  whole from the plan (`MapWallPlan.KeepWallsReaching`); whether a slab's tiles are explored no longer works out their
+  light (`IMapSight.IsExplored`); the pointer's pick plans only entities (`MapDrawOrder.PlanEntities`). Reading the
+  occupied cells row by row over the diamond, not its box, was tried and saved nothing.
+- **The "slow state" is the machine's.** Some windowed runs read 20-100% high on every row, the simulation's included.
+  The build from before part 4 does it too, so compare only runs interleaved in one sitting.
+- **Left out, each a TODO:** animation ("Walking and action animations", "Animation primitives"), floor transitions
+  ("Autotiling with terrain sets"), "Chests that show whether they are open or empty", "Decorative fixtures", "Doors that
+  open and close", and "Isometric characters".
+
+### Isometric walls (2026-12-22)
+
+A wall is still a whole cell. In isometric it is drawn as thin slabs standing just inside its open sides, the Stone Crypt
+pack's own scheme, which the Gothic Crypt walls the game draws follow (`PLAN-isometric-stone-crypt.md`, Decision 5 and Phase 4).
+
+- **Pieces.** `TileWallLayout` (UIEngine, for the map, a terrain sample and the sprite link preview alike) places what
+  `SpriteEdgeSlabs.AddTo` makes: it turns the eight-neighbour join mask into slabs and pillars. South and east sides
+  are a room's far walls, so tall; north and west sides stand between the viewer and a room, so they are cut while the player sees the floor they face
+  (`IMapSight.IsInPlayersView`, their own sight even in Admin Mode) and tall otherwise. A pillar fills a
+  room's corner, where both sides are joined and the diagonal is open. The mask is computed, never stored.
+- **Placement.** A piece's pivot goes on the south corner of the ground it stands on, not on a footprint's centre as a
+  creature's does (`SpritePlacementMath.RectangleOnPivot`).
+- **Order.** Everything standing is sorted by x + y of the centre of its ground. That is right for any footprint against
+  any slab it could overlap on screen; where neither is in front (side by side), the order means nothing.
+- **Never cached.** The cached terrain image is lit per pixel, which would light a tall slab's top by the tiles behind
+  it. Live, a piece takes its wall's light over its whole height.
+- **Cutting.** A wall tile is cut on all its sides or none (`MapWallSight`, for 3/4's faces and tops too): when the player sees the
+  floor one of its near sides faces, or a tall piece of it stands in front of them (`ITileProjection.IsInFrontOf`, by the
+  ground each stands on) and its cover -- its height by the width of its ground, not its mostly clear image -- meets
+  `OverhangFade.PlayerRectangle`. Never test "in front" by draw order: a wall running past the player's side is drawn
+  after them where it reaches nearer the viewer, and covers nothing.
+- **What is asked when.** Which slabs are shown, and which walls the floor they hide cuts, are worked out again only when
+  the walls or the player's sight change (`MapWallPlan.Version`, `IMapSight.Version`); only what hides the player is asked
+  every frame.
+- **3/4** has no picture for an Edges wall and draws its glyph. Its own walls are cut by the same rule: a cut wall draws
+  its top flat on its own tile.
+
+### Sprite packs and what a build copies (2026-12-22)
+
+- **Whole packs are registered,** used or not, so the Workshop can point anything at them: about 1,800 sheets, one PNG each.
+  A texture is loaded the first time something draws it, so an unused sheet costs only its record.
+- **A build copies only the sheets `Sheets.jsonl` registers** (`Content.csproj` reads the table), with each pack's licence.
+  The packs hold about five times as much on disk. A sheet registered in the Workshop is copied by the next build.
+- **`gothic-crypt-walls`** is ours, cut from the Gothic Crypt pack's two straight walls and its pillar; its low pieces are
+  the same slabs with the middle taken out.
+- **`ContentTableLines` reads each line's Guid once.** It used to parse every line to find one record, so opening a table of
+  1,800 records parsed about three million.
+- `Spritesheets/LICENSES.md` lists every pack, its terms and its credit line.
+- **The art is local-only** (`.gitignore`, `Content/Spritesheets/`): the paid packs forbid sharing their files. A
+  checkout without the folder still builds (`Content.csproj` copies only the registered sheets that are on disk), passes
+  its tests (the two that measure the art itself are inconclusive) and draws glyphs. A map visual whose sheet can't be
+  loaded draws its glyph (`MapRenderer.DrawVisual`), as does an isometric wall, which otherwise stands only as slabs
+  (`HasDrawableSlabs`).
+- **Merging sheets into larger ones isn't worth it yet** (measured 2026-12-22, Release, camera panning). Sprites break
+  into about 70 draw calls a flush. With every one forced onto a single texture, the most merging could save, a flush
+  took 25 µs instead of 48: about 0.07 ms a frame at roughly three flushes a frame. That is processor time; the graphics
+  card's wasn't measured. If it ever matters, pack the sheets automatically at build or load, never by hand: the
+  Workshop edits them one file at a time.
+- **The Workshop's inspector shows a sprite at the size the game draws it** (`SpriteGameScale`): the sheet opens at that
+  zoom, and a cell's tile is never drawn larger. The wheel still zooms, 0.125x to 16x.
+
+### Steps slide and the camera follows (2026-12-22)
+
+- **Presentation only.** Game moves a whole tile at once and every rule reads the tile. `MapEntityMotion`
+  (`MapViewState.EntityMotion`, updated first thing in `MapWindow.Update`) draws a one-tile step as a slide over the
+  frames until the mover may step again, at most `MaximumSlideFrames` (15). Its time is simulation frames, so a pause
+  holds every slide and it finishes on resume.
+- **The feed** is `GameViews.EntityStepView` over the frame's moves. `FrameEventBuffer` keeps the finished frame's items
+  (`LastFrameItemSpan`) by swapping two lists as it clears, because Presentation reads after the simulation's frame is
+  over. Both lists are kept the same capacity, so once warm nothing allocates.
+- **A dodge slides `DodgeSpeedup` (2.5) times as fast as a step**: 6 frames at the longest. Only the dodge's own step does
+  (`IEntityStepView.IsDodgeStep`, from `DodgingComponent.StartedAtFrame`): an ordinary step inside its half-second window
+  keeps its own speed. A step taken mid-slide, as a dodge can be, slides on from where its entity is drawn.
+- **Not slid:** a move of any length but one tile, a step whose old or new tile the player doesn't see, one far outside
+  the view, and a one-tile teleport by something free to act (it waits no frames). A slide counts
+  only while its entity stands on the tile it slid to, so a recycled id or a later move ends it with nobody telling it.
+- **What a walk came to do waits for the slide.** A walk to a chest, corpse or shop arrives in Game the frame the player
+  stands beside it, but its window opens only once their last step has finished sliding
+  (`PlayerMovementController.UpdateArrival`, called right after the slides update), so it holds while paused too. A new
+  walk, a WASD press, Escape, any other step or opening something else drops it. A walk into range needs no wait: it
+  arrives when the action lock clears, never before the slide is over.
+- **What follows the drawn position:** the sprite, bars, badges, the ring (`MapGroundMark.SlideOffset`), flying shadows
+  (joined only to shadows moving with them), the drop label, floating text's start, and what fades walls. Washes, the
+  path and the hovered-tile outline stay on tiles.
+- **Draw order:** in isometric a sliding entity stands at its drawn depth, so two creatures swap only as they pass. What
+  lies on the floor under it is moved back to its band (`MapDrawOrder.DrawFloorUnderSliding`), or a corpse on the tile
+  ahead would cover its feet until it arrived.
+- **Picking** reads the drawn position: see "Picking by the drawn sprite, outlines, silhouettes and item labels".
+- **The camera** (`TileMapCameraFollow`, UIEngine, with the game's `TileMapCameraFollowOptions`): `FollowDelaySeconds` (0.2) after the player sets off, then a critically damped
+  spring (`EaseSeconds`, 0.3) on the player's drawn position. The pause comes once per walk, not per step (a walk is over
+  0.75 s after its last step). A press on the map that started no walk, or a drag over it, holds the camera until its
+  release (`PointerState.IsButtonHeld`). `MarginTiles` (2) wins over the pause and the hold. At rest it writes nothing,
+  so `--benchmark-camera-pan` moves the camera freely. A move of more than a tile, Home and Admin Mode off snap.
+- **Whole pixels.** `TileMapCamera.CenterOn(Vector2)` rounds its sub-tile shift so the map doesn't shimmer, and
+  `TileOffsetOnScreen` rounds a slide together with that shift: rounded apart, a walking player flickered by a pixel.
+- Tests: `MapEntityMotionTests`, `TileMapCameraFollowTests`, `MapDrawOrderTests`, `MapWindowTests`.
+
+### Picking by the drawn sprite, outlines, silhouettes and item labels (2026-12-22)
+
+- **One picker.** `IMapEntityPicker` (`MapViewState.EntityPicker`, set by `MapWindow` from its renderer) answers which
+  entity is drawn under the pointer. `MapEntityPicker` plans the renderer's own draw order (`MapDrawOrder`) over the few
+  tiles whose occupants could reach the pointer (`TileMapCamera.FillRegionAround` with the reach box) and takes the last
+  drawn one under it. Drawing and picking share `MapEntityLayout` (look, wall mount, footprint, sprite rectangle), so
+  they can't disagree. Walls are never picked, nor anything the player doesn't see.
+- **What counts as under it:** the box around the sprite's opaque pixels (`SpriteSheetService.PaintedArea`, worked
+  out once per cell from the sheet's `SpritePaintMask` and kept; alpha under 48 is ignored so a soft shadow doesn't widen it); a glyph by its
+  footprint's ground; a Tiny one by its cell of the tile's sub-grid.
+- **What each reader may pick** (`MapPickTarget`): a press, a hold and the hover outline never the player, who would
+  otherwise block clicks on the ground behind them; Ctrl+click, the context menu and Target mode anything; a drop only
+  what would take it (`FindDropReceiverAt`).
+- **Two tiles.** `MapPointerHit.Tile` is the picked entity's tile nearest the pointer, `GroundTile` the tile of ground. A
+  sprite at the map's edge is picked where it reaches over ground that is off the map; its `GroundTile` is then its own.
+  Walking, Force Move, Ground-mode aiming, "Walk here" and Admin Mode's tile options use the ground.
+- **Target mode marks what was pointed at.** The picked entity goes to Game (`TargetResolution.Select`'s
+  `pointedAtEntityId`), which marks it before any other on the tile, if it may be marked there. A walk into range
+  passes the entity it followed.
+- **The hovered outline** is a ground mark (`MapWindow.AddHoveredMark`): round the picked footprint, else the tile, never
+  an unexplored one, none while dragging.
+- **The silhouette** (`MapRenderer.DrawSilhouetteIfCovered`, `SpriteDrawMode.Silhouette`): the player and the inspected
+  entity are drawn again flat at 35% after the row walk, only while another sprite or a tall wall in front covers them.
+  Always drawing it would tint them in the open.
+- **Item labels** (`MapItemLabels`, while Left Alt is held): piles and corpses holding something, not chests. The first
+  item and count, then "+N more". Placed from the bottom of the screen up, each pushed up until clear. A label is hit
+  before any sprite. A corpse whose loot is reserved is labelled too; the click says why it won't open.
+- **T switches the targeting mode**, a plain `KeyPressInputHandler`, so typing holds it back.
+- Tests: `MapEntityPickerTests`, `SpriteOpaquePartsTests`, `MapItemLabelsTests`, `TargetingModeSwitchTests`,
+  `TargetResolutionTests`.
+
+### The Workshop in isometric (2026-12-22)
+
+The Workshop has no projection of its own: the Map tab's camera is the game's (`GameMapView.CameraOver`) and the Sprites
+tab is handed `GameMapView.Projection` through `SpriteCellDrawer`, as an `ITileProjection`, since the engine's IDE library
+can't see the game. Changing the game's projection changes both.
+
+- **Marks are lines and shapes on the ground.** `TileGroundLines` (UIEngine) draws a segment, an outline (inset, so
+  neighbours don't share a line) and a grid from tile coordinates through a `TileScreenTransform`, so a diamond needs no
+  case of its own. The game's walk lines (`MapGroundLines`) use it too. Cells the area leaves alone carry a dot each, not
+  a wash.
+- **Zoom.** `ITileProjection.WholePixelScaleStep` is the step between tile scales whose tiles sit on whole pixels (4 in
+  isometric, 1 in 3/4); the zoom steps, a fit and the previews all land on it. `TileMapCamera.StepTileScaleAround` keeps
+  the ground under a point where it is; `FitGround` shows a rectangle of ground whole, with headroom for what stands on
+  its far edge.
+- **Walls with no player.** The game cuts a wall low where the player sees the floor behind it, so with no player every
+  wall is tall. "Low walls" cuts them all (`FullMapSight.WithNearWallsCut`, `AreaLightingSight.CutsNearWalls`). In the
+  Lighting preview a wall whose facing tile is dark takes the brightest open tile beside it, as `PlayerSight` does, or
+  its near slabs would be black in a lit room.
+- **Sprite previews** place through `SpritePreviewPlacement`, over the same `SpritePlacementMath` the map uses. An `Edges`
+  piece stands on its own strip of the tile (`SpriteEdgeSlabs.PieceFor`). A record doesn't say it is a floor, so
+  `LiesFlat` reads it from the picture: one tile wide, in a tile's proportions, with no pivot. The link preview shows an
+  `Edges` set as a 3x3 room in solid rock, which uses all six pieces.
+- **Fixed on the way:** the Sprites tab checked and drew records by the 3/4 placement rules, through an implicit
+  conversion from a reach box. It now takes the projection's `PlacementRules`, as the game's loader does.
+
 ### Map projection (2026-12-15)
 
 Part 1 of the isometric overhaul (`PLAN-map-projection.md`): the 3/4 view behind a seam, so Cadence can draw a tile
@@ -2950,6 +3159,12 @@ remembers what they have seen, and walls stop light and every aura. The dungeon 
   can see from its tile.
   - **Field sources** sweep on every raise and removal; the sweeps are not kept, since one at size 4 costs
     microseconds.
+  - **Terrain loaded in bulk** (the first scan, a neighborhood loading) sweeps no source whose eight surrounding tiles all
+    radiate the aura with at least its power and size (`AuraField.AddLoadedTerrainSource`): any line of sight out of it
+    goes through one of them, which sees the rest of the line from nearer, so it holds no cell but its own. Four cardinal
+    tiles are not enough: from size 11 a tile can be seen through a diagonal one alone. It helps lava in pools; lava
+    scattered in single tiles, and torches, are swept as before. **Light never uses it** (`LightField`): light adds, so
+    every source counts. A single tile that changes is always swept.
   - **When walls change:** a wall written or removed (`StructureChangedEvent`) clears and raises again everything one
     reach around it (`AuraField.ReachChangedAroundWall` exposes whoever an opened wall lets in). A neighborhood
     populated raises again the sources standing within their reach outside its edges, since off the map blocked sight
@@ -3017,9 +3232,8 @@ remembers what they have seen, and walls stop light and every aura. The dungeon 
 - **The Workshop** draws with `FullMapSight` (everything seen, fully lit). The Map tab's Lighting toggle
   (`AreaLightingSight`) previews an area's own light over its box through `GameSessionInternals.LightPreview` (Flying lit
   as the Ground under it), never a view: its `Refresh` points the session's one `LightField` at the tool's rectangle,
-  which would fight `PlayerSight` in a session a player plays. With no player's side, a wall shows the light of the tile
-  its face is drawn toward (the projection's screen-down step, `LightPreview.LightAt`/`LightTileFacing`), never light
-  from behind it.
+  which would fight `PlayerSight` in a session a player plays. With no player's side, a wall shows the light of the
+  brightest open tile beside it (`LightPreview.BrightestLightAt`).
 - **The view is swept one tile past the farthest lit tile** (`PlayerSight.SweepRadiusFor`), so the walls bounding the
   light are in view and seen in their neighbour's light.
 - **NPCs ignore light** (Decision 13): their sight, darkvision and the rest wait for perception.
@@ -3095,8 +3309,9 @@ that is the step rule repeated.
     (`IGridPathRules.StraightLineEnd`): equal estimated totals (quantised, so float noise ties) are taken nearest the
     line first, and a node reached again at an equal cost takes the parent nearer the line. So an open-ground walk
     never makes its diagonal steps all at once and then runs straight.
-  - **Arriving.** A walk ends the frame the player stands where it stops. A walk into range arrives only once the
-    player may act, so its confirm is never refused for waiting.
+  - **Arriving.** A walk ends the frame the player stands where it stops; a chest or shop then opens once the step's
+    slide ends (see "Steps slide and the camera follows"). A walk into range arrives only once the player may act, so its
+    confirm is never refused for waiting.
   - **Refusals.** The same target refused from the same tile is answered without searching, so a held button over
     an unreachable tile costs nothing.
 - **The map's mouse** (`MapWindow`'s press hooks, which UIEngine offers through `Element.HandlePress` before the
@@ -3138,7 +3353,7 @@ that is the step rule repeated.
   - **The menu.** "Walk here", Loot and Shop take the same paths as a press.
   - **Dodge.** It goes on its key toward the held WASD keys or the cursor (see "A dodge goes on its key, never
     armed").
-  - **The camera** always follows the player outside Admin Mode. Right-drag panning and Home exist only in Admin
+  - **The camera** always follows the player outside Admin Mode (see "Steps slide and the camera follows"). Right-drag panning and Home exist only in Admin
     Mode, and switching it off homes the camera on the player.
 - **Drawn** (Phase 8, 2026-12-18). The path still ahead is a red line on the ground, not a tile wash, so it never
   competes with the targeting, telegraph and container washes on the same tiles:
@@ -3199,10 +3414,9 @@ The rules:
 - **Only on Ground, only from Flying.** A Ground tile is shadowed when anything on the Flying layer covers it, every
   tile of every footprint. Nothing casts a shadow onto Underground. While Ground is shown the badge scan leaves the
   Flying bit out, so "^" is gone there; Underground still shows "^" for an occupied Ground tile, and "v" is unchanged.
-- **Shape:** each shadowed tile draws the `Shadows` manifest entry's piece for its Cardinal mask, so neighbouring
-  flyers join into one patch. `MapDrawOrder` reads the masks from a bit grid one tile wider than the grid on every
-  side, so a shadow the screen edge cuts stays joined. The set's one variant is drawn with seed 0, so a moving shadow
-  never changes look. With no `Shadows` entry, a tile draws a plain dark square.
+- **Shape:** no art (2026-12-22). `TileShadowShapes` (UIEngine) makes one texture of 16 soft shapes in code, each the
+  shape of a tile's ground in the projection, one per Cardinal mask, so neighbouring flyers join into one patch. `MapDrawOrder` reads the
+  masks from a bit grid one tile wider than the grid on every side, so a shadow the screen edge cuts stays joined.
 - **Draw order:** a `Shadow` item comes after its row's occupants and before the next row's overhangs. It lies over
   corpses, piles, Tiny occupants and whatever stands on the tile, and anything anchored in a lower row draws over it.
   Known limitation: a tall creature standing in a shadowed tile is darkened only across that tile, and its sprite above
@@ -3953,7 +4167,9 @@ What went wrong, and what it taught:
   behaviour. Compare every pool's count and distinct values between builds instead
   (`Invoke-MemoryReport.ps1`) when a phase renames a component.
 - **Building the field before the startup heap compaction** raised peak working set by 210 MB. It is
-  built after it, under its own startup scope ("Aura Field Build").
+  built after it, under its own startup scope ("Aura Field Build"). It is built from the radiating cells
+  population's plans listed (`AuraField.EnsureBuiltFrom`), not by reading the map for them (290 ms of 1.7 s); terrain
+  announced as changed before it is built makes it scan the map after all, and `EnsureBuilt` alone always scans.
 - **The skeleton guard caught a real bug**: a source placed in a frozen neighborhood re-checked the
   exposures of the unbuilt creatures around it.
 - **Shrine planning took 125-210 ms on the worker** until its rolls moved from `new Random(seed)` to
@@ -4180,8 +4396,7 @@ FontStashSharp; Presentation, the exe and Tests reference it.
   The game's payload is one record, `DragPayload`; its handlers are `InventoryTransferDropHandler` (the Trade/Shop/Plain
   resolver chain, unchanged inside) and `HotbarBindingDropHandler`.
 - **Everything else the game does with raw input is an `IUiInputHandler`**, one small handler per concern with only
-  required dependencies: a `KeyPressInputHandler` (UIEngine) per hotkey -- U/I/O/F3 --, `TargetingModeKeyInputHandler` (a tap of Left Alt switches the targeting mode on release; Alt held
-  through a press is that press's Force Move and switches nothing),
+  required dependencies: a `KeyPressInputHandler` (UIEngine) per hotkey -- U/I/O/F3, and T for the targeting mode --,
   `AdminModeInputHandler` (F12), `ComparisonInputHandler` (items' and actions' compare modes), `HotbarInputHandler` (the hotbar's hover summary) and
   `ActivationRefusalInputHandler` (the refusal cursor). It started as one `GameInputHandler` with every controller
   optional, which existed only so tests could leave them out; split, a test registers only the handlers it exercises

@@ -34,7 +34,7 @@ public sealed class ThreeQuarterProjectionMatchesTodayTests
 
     private static TileMapCamera Camera(FakeMapView map, CameraSetting setting)
     {
-        var camera = GameMapView.CameraOver(map);
+        var camera = ThreeQuarterTestView.CameraOver(map);
         camera.Initialize(ViewSize);
         if (setting is CameraSetting.HalfScale or CameraSetting.QuarterScale)
         {
@@ -124,7 +124,7 @@ public sealed class ThreeQuarterProjectionMatchesTodayTests
 
                 Assert.AreEqual(topLeft, footprint.TopLeft);
                 Assert.AreEqual(footprintSize, footprint.Size);
-                Assert.AreEqual(topLeft.Y + footprintSize.Y - tileSize.Y / 2f, footprint.GroundRowY);
+                Assert.AreEqual(new Vector2(topLeft.X + footprintSize.X / 2f, topLeft.Y + footprintSize.Y - tileSize.Y / 2f), footprint.GroundPoint);
                 Assert.AreEqual(new Vector2(tileSize.X, tileSize.Y), footprint.TileScreenSize);
                 Assert.AreEqual(new Vector2(topLeft.X + footprintSize.X / 2f, topLeft.Y + footprintSize.Y), footprint.GroundAnchor);
             }

@@ -32,6 +32,8 @@ namespace UIEngine.Rendering;
 public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
 {
     private const int QuadsPerDrawBuffer = 2048;
+    private const int DiamondTextureWidth = 256;
+    private const int DiamondTextureHeight = DiamondTextureWidth / 2;
 
     private readonly EffectParameter _matrixTransform;
     private readonly EffectParameter _glowTexture;
@@ -43,6 +45,7 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
     private readonly EffectParameter _tileOverlayTransformX;
     private readonly EffectParameter _tileOverlayTransformY;
     private readonly EffectParameter _tileOverlayTilePixels;
+    private readonly EffectParameter _tileOverlayRise;
     private readonly EffectParameter _tileOverlayTexelSize;
     private readonly EffectPass _pass;
 
@@ -51,6 +54,7 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
 
     /// <summary>One white texel: what FillRectangle draws, tinted by its colour, and what LitByLight draws read when the batch has no light, so they come out unchanged.</summary>
     private readonly Texture2D _whiteTexture;
+    private readonly Texture2D _diamondTexture;
     private readonly DynamicVertexBuffer _vertexBuffer;
     private readonly IndexBuffer _indexBuffer;
 
@@ -88,12 +92,14 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
         _tileOverlayTransformX = spriteEffect.Parameters["TileOverlayTransformX"];
         _tileOverlayTransformY = spriteEffect.Parameters["TileOverlayTransformY"];
         _tileOverlayTilePixels = spriteEffect.Parameters["TileOverlayTilePixels"];
+        _tileOverlayRise = spriteEffect.Parameters["TileOverlayRise"];
         _tileOverlayTexelSize = spriteEffect.Parameters["TileOverlayTexelSize"];
         _pass = spriteEffect.CurrentTechnique.Passes[0];
         _noGlowTexture = new Texture2D(graphicsDevice, 1, 1);
         _noGlowTexture.SetData([Color.Transparent]);
         _whiteTexture = new Texture2D(graphicsDevice, 1, 1);
         _whiteTexture.SetData([Color.White]);
+        _diamondTexture = DiamondTexture(graphicsDevice);
         _vertexBuffer = new DynamicVertexBuffer(graphicsDevice, SpriteEffectVertex.Declaration, QuadsPerDrawBuffer * SpriteEffectQuads.VerticesPerQuad, BufferUsage.WriteOnly);
         _indexBuffer = new IndexBuffer(graphicsDevice, IndexElementSize.SixteenBits, QuadsPerDrawBuffer * SpriteEffectQuads.IndicesPerQuad, BufferUsage.WriteOnly);
         _indexBuffer.SetData(SpriteEffectQuads.Indices(QuadsPerDrawBuffer));
@@ -217,6 +223,9 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
     public void FillRectangle(Vector2 position, Vector2 size, float rotation, Vector2 normalizedOrigin, Color color, SpriteDrawStyle style) =>
         AddQuad(_whiteTexture, position, size, rotation, normalizedOrigin, SpriteEffectQuads.NormalizedSource(null, new Point(1, 1)), color, SpriteEffects.None, style);
 
+    public void FillDiamond(Vector2 topLeft, Vector2 size, Color color, SpriteDrawStyle style) =>
+        AddQuad(_diamondTexture, topLeft, size, 0f, Vector2.Zero, SpriteEffectQuads.NormalizedSource(null, new Point(DiamondTextureWidth, DiamondTextureHeight)), color, SpriteEffects.None, style);
+
     public Vector2 SnapToWholePixel(Vector2 position) => SpriteEffectQuads.OnWholeScreenPixel(position, _drawOffset);
 
     /// <summary>Draws text starting on a whole screen pixel -- see OnWholeScreenPixel; its glyphs keep their own places within the string.</summary>
@@ -256,9 +265,9 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
 
     private void AddQuad(Texture2D texture, Vector2 position, Vector2 size, float rotation, Vector2 normalizedOrigin, Vector4 normalizedSource, Color color, SpriteEffects effects, SpriteDrawStyle style)
     {
-        if (style.Glow == SpriteGlow.AlongGroundRow)
+        if (style.Glow == SpriteGlow.AtGroundPoint)
         {
-            style = style with { GroundRowY = style.GroundRowY + _drawOffset.Y };
+            style = style with { GroundPoint = style.GroundPoint + _drawOffset };
         }
 
         var corners = ReserveQuad(texture);
@@ -319,6 +328,7 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
         _tileOverlayTransformX.SetValue(tileOverlayTransform.RowX);
         _tileOverlayTransformY.SetValue(tileOverlayTransform.RowY);
         _tileOverlayTilePixels.SetValue(tileOverlay.Texture is null ? Vector2.One : tileOverlay.TilePixels);
+        _tileOverlayRise.SetValue(tileOverlay.Texture is null ? new Vector3(0f, 1f, 1f) : tileOverlay.Rise);
         _tileOverlayTexelSize.SetValue(tileOverlay.Texture is null ? Vector2.One : Vector2.One / tileOverlay.TextureSize);
 
         graphicsDevice.BlendState = BlendState.AlphaBlend;
@@ -326,6 +336,7 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
         graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
         _pass.Apply();
         graphicsDevice.SamplerStates[0] = SamplerState.PointClamp;
+        var samplesSmoothly = false;
         graphicsDevice.SetVertexBuffer(_vertexBuffer);
         graphicsDevice.Indices = _indexBuffer;
 
@@ -338,7 +349,14 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
             for (var runStart = 0; runStart < bufferQuads;)
             {
                 var runLength = SpriteEffectQuads.RunLength(bufferTextures, runStart);
-                graphicsDevice.Textures[0] = bufferTextures[runStart];
+                var texture = bufferTextures[runStart];
+                if (texture.LevelCount > 1 != samplesSmoothly)
+                {
+                    samplesSmoothly = texture.LevelCount > 1;
+                    graphicsDevice.SamplerStates[0] = samplesSmoothly ? SamplerState.LinearClamp : SamplerState.PointClamp;
+                }
+
+                graphicsDevice.Textures[0] = texture;
                 graphicsDevice.DrawIndexedPrimitives(PrimitiveType.TriangleList, runStart * SpriteEffectQuads.VerticesPerQuad, 0, runLength * SpriteEffectQuads.VerticesPerQuad, 0, runLength * 2);
                 runStart += runLength;
             }
@@ -346,5 +364,24 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
 
         Array.Clear(_textures, 0, _quadCount);
         _quadCount = 0;
+    }
+
+    private static Texture2D DiamondTexture(GraphicsDevice graphicsDevice)
+    {
+        var texels = new Color[DiamondTextureWidth * DiamondTextureHeight];
+        const float HalfWidth = DiamondTextureWidth / 2f;
+        const float HalfHeight = DiamondTextureHeight / 2f;
+        for (var y = 0; y < DiamondTextureHeight; y++)
+        {
+            for (var x = 0; x < DiamondTextureWidth; x++)
+            {
+                var inside = MathF.Abs(x + 0.5f - HalfWidth) / HalfWidth + MathF.Abs(y + 0.5f - HalfHeight) / HalfHeight < 1f;
+                texels[y * DiamondTextureWidth + x] = inside ? Color.White : Color.Transparent;
+            }
+        }
+
+        var texture = new Texture2D(graphicsDevice, DiamondTextureWidth, DiamondTextureHeight);
+        texture.SetData(texels);
+        return texture;
     }
 }

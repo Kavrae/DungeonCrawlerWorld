@@ -3,6 +3,7 @@ using Game.Effects;
 using Game.Modules.Auras;
 using Game.Modules.Inventory;
 using Game.Modules.Lootboxes;
+using Game.Modules.Rarity;
 using Game.Modules.StatModifiers;
 using Game.Views;
 using Microsoft.Xna.Framework;
@@ -157,8 +158,8 @@ public sealed class ItemDetailsModeTests
         var texts = TextsOf(Open(CreateElementPool(), Build.Value.Context.Items.Get(BuiltInItemIds.ToxicIdol), mode));
         var placementIndex = texts.IndexOf(ToggleText.ItemPlacement);
 
-        Assert.IsTrue(placementIndex > 0, string.Join(" | ", texts));
-        Assert.IsTrue(placementIndex > texts.IndexOf(TestContent.Aura(BuiltInAuraIds.ToxicIdolPoison).Description), string.Join(" | ", texts));
+        Assert.IsGreaterThan(0, placementIndex, string.Join(" | ", texts));
+        Assert.IsGreaterThan(texts.IndexOf(TestContent.Aura(BuiltInAuraIds.ToxicIdolPoison).Description), placementIndex, string.Join(" | ", texts));
         StringAssert.Contains(texts[placementIndex - 1], "Delayed", string.Join(" | ", texts));
     }
 
@@ -211,7 +212,7 @@ public sealed class ItemDetailsModeTests
     [DataRow(DetailsMode.Advanced)]
     public void ALootBox_ShowsWhatItOpensInto_AndUntradableAboveItsTags(DetailsMode mode)
     {
-        var lootbox = Build.Value.Context.Lootboxes.GetOrCreateItem(new LootboxKind(LootboxTypes.Adventurer.Id, LootboxRarity.Bronze));
+        var lootbox = Build.Value.Context.Lootboxes.GetOrCreateItem(new LootboxKind(LootboxTypes.Adventurer.Id, ItemRarity.Bronze));
         var window = Open(CreateElementPool(), lootbox, mode);
 
         var texts = TextsOf(window);

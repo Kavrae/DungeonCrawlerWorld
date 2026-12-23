@@ -121,7 +121,7 @@ public sealed class LootboxResultsContent(
                 Layout = new ElementLayoutOptions { RelativePosition = new Vector2(0, y), Size = new Vector2(columns * cellStep.X, LootboxChrome.HeaderHeight), DisplayMode = ElementDisplayMode.Fixed },
                 Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
                 Content = new ElementContentOptions { ContentColor = Color.Transparent },
-                Text = new TextOptions { Text = HeaderText(group), TextColor = LootboxChrome.RarityColor(group.Kind.Rarity) },
+                Text = new TextOptions { Text = HeaderText(group), TextColor = RarityChrome.ColorOf(group.Kind.Rarity) },
             });
             _hostWindow.AddChild(header);
             y += LootboxChrome.HeaderHeight;
@@ -143,7 +143,7 @@ public sealed class LootboxResultsContent(
                     Content = new ElementContentOptions { ContentColor = Color.Transparent },
                 });
                 cell.Configure(playerEntityId, definition.Id, reward.StackInstanceId, definition.SpriteId, definition.Glyph, definition.GlyphColor, reward.Quantity,
-                    isDivergent: false, mergedStackBadgeVisible: false, canTrade: definition.CanTrade, itemCanBindToHotbar: false, cellSize);
+                    isDivergent: false, mergedStackBadgeVisible: false, canTrade: definition.CanTrade, itemCanBindToHotbar: false, cellSize, definition.Rarity);
                 cell.IsDragSource = false;
                 cell.Clicked += _ => onRewardClicked(reward);
                 _hostWindow.AddChild(cell);

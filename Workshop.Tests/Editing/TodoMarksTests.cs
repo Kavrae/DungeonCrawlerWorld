@@ -151,7 +151,7 @@ public sealed class TodoMarksTests
         Assert.IsTrue(editing.Workspace.HasUnsavedChanges, "An unsaved mark is an unsaved change: the quit prompt asks.");
         Assert.AreEqual("Saved the TODO marks.", editing.Save());
         Assert.IsFalse(editing.Workspace.HasUnsavedChanges);
-        Assert.AreEqual(1, File.ReadAllLines(MarksPath).Length);
+        Assert.HasCount(1, File.ReadAllLines(MarksPath));
 
         var (reopened, _) = Open();
         var mark = reopened.Workspace.Marks.Find(GameContent.ItemsTable, wand.Id)!;
@@ -189,7 +189,7 @@ public sealed class TodoMarksTests
         Assert.IsEmpty(marks.ReadProblems);
         Assert.AreNotEqual(problemsVersion, marks.ReadProblemsVersion);
         Assert.IsFalse(editing.Workspace.HasUnsavedChanges);
-        Assert.AreEqual(1, File.ReadAllLines(MarksPath).Length);
+        Assert.HasCount(1, File.ReadAllLines(MarksPath));
         Assert.IsEmpty(new TodoMarks(MarksPath).ReadProblems);
     }
 

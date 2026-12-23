@@ -29,6 +29,7 @@ public sealed class GameViews
         ActionStateView = new ActionStateView(componentManager, EntityActions, context.Items, localTierRoster, context.EffectServices, context.Toggles, context.SimulationClock);
         TargetingView = new TargetingView(context.TargetResolution);
         TransformView = new TransformView(componentManager);
+        EntityStepView = new EntityStepView(componentManager, context.MovedEntities, context.SimulationClock);
         AuraView = new AuraView(context.AuraField, context.AuraPulses, context.Auras);
         SightView = new SightView(context.PlayerSight, context.Light);
         ActionSourceNaming = new ActionSourceNaming(context.Terrain, context.Auras, context.EntityKeys);
@@ -75,6 +76,9 @@ public sealed class GameViews
     public TargetingView TargetingView { get; }
 
     public TransformView TransformView { get; }
+
+    /// <summary>The last simulated frame's moves and how long each mover waits before its next step.</summary>
+    public EntityStepView EntityStepView { get; }
 
     /// <summary>Where auras reach on the map and how strongly.</summary>
     public AuraView AuraView { get; }

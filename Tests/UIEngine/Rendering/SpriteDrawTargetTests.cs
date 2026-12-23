@@ -25,6 +25,9 @@ public sealed class SpriteDrawTargetTests
             TransformedDraws.Add((position, source, color, rotation, origin, scale, effects, style));
 public void FillRectangle(Rectangle destination, Color color, SpriteDrawStyle style) =>            Rectangles.Add((destination, null, color, style));        public void FillRectangle(Vector2 position, Vector2 size, float rotation, Vector2 normalizedOrigin, Color color, SpriteDrawStyle style) =>            TransformedDraws.Add((position, null, color, rotation, normalizedOrigin, size, SpriteEffects.None, style));
 
+        public void FillDiamond(Vector2 topLeft, Vector2 size, Color color, SpriteDrawStyle style) =>
+            TransformedDraws.Add((topLeft, null, color, 0f, Vector2.Zero, size, SpriteEffects.None, style));
+
         public Vector2 SnapToWholePixel(Vector2 position) => position;
 
         public void DrawString(SpriteFontBase font, string text, Vector2 position, Color color, SpriteDrawStyle style, GlyphSynthesis glyphSynthesis) =>
@@ -44,7 +47,7 @@ public void FillRectangle(Rectangle destination, Color color, SpriteDrawStyle st
 
         LabelRenderer.Draw(target, TestFonts.Shared.GetFont(18), "g", new Vector2(10.4f, 20.6f), Color.Yellow, outline: true, alphaMultiplier: 0.5f, style: Style);
 
-        Assert.AreEqual(0, target.Strings.Count);
+        Assert.IsEmpty(target.Strings);
         Assert.AreEqual(("g", new Vector2(10, 21), Color.Yellow, 0.5f, Style), target.OutlinedStrings.Single());
     }
 
@@ -56,7 +59,7 @@ public void FillRectangle(Rectangle destination, Color color, SpriteDrawStyle st
 
         ContrastTextRenderer.Draw(target, TestFonts.Shared.GetFont(18), "12", new Vector2(4.6f, 7.2f), alphaMultiplier: 0.5f);
 
-        Assert.AreEqual(0, target.Strings.Count);
+        Assert.IsEmpty(target.Strings);
         Assert.AreEqual(("12", new Vector2(5, 7), ContrastTextRenderer.FillColor, 0.5f, SpriteDrawStyle.Plain), target.OutlinedStrings.Single());
     }
 
@@ -67,7 +70,7 @@ public void FillRectangle(Rectangle destination, Color color, SpriteDrawStyle st
 
         LabelRenderer.Draw(target, TestFonts.Shared.GetFont(18), "g", new Vector2(10, 20), Color.Yellow, style: Style);
 
-        Assert.AreEqual(1, target.Strings.Count);
+        Assert.HasCount(1, target.Strings);
         Assert.AreEqual(Style, target.Strings[0].Style);
     }
 
@@ -78,7 +81,7 @@ public void FillRectangle(Rectangle destination, Color color, SpriteDrawStyle st
         var drawn = SpriteOrGlyphRenderer.Draw(target, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), null, TestFonts.Shared.GetTextMeasurer(TestFonts.Shared.GetFont(18)), "g", Color.Red, new Vector2(0, 0), new Vector2(32, 32), SpriteFit.Contain, Color.White, outline: false, style: Style);
 
         Assert.IsTrue(drawn);
-        Assert.AreEqual(1, target.Strings.Count);
+        Assert.HasCount(1, target.Strings);
         Assert.AreEqual(Style, target.Strings[0].Style);
     }
 
@@ -137,7 +140,7 @@ public void FillRectangle(Rectangle destination, Color color, SpriteDrawStyle st
                 (destination, (Rectangle?)source, Color.Red, SpriteDrawStyle.Plain),
             },
             target.Rectangles);
-        Assert.AreEqual(0, target.TransformedDraws.Count);
+        Assert.IsEmpty(target.TransformedDraws);
     }
 
     /// <summary>SpriteBatch's position shapes are the target's transformed draw with SpriteBatch's defaults: unturned, origin at the top-left, unscaled, unflipped.</summary>

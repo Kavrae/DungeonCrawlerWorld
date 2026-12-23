@@ -1,8 +1,6 @@
 using Engine.Math;
 using Game.Modules.Sight;
-using Microsoft.Xna.Framework;
 using Presentation.MapRendering;
-using UIEngine.TileMaps;
 
 namespace Builders.MapAreas;
 
@@ -11,26 +9,26 @@ namespace Builders.MapAreas;
 /// PLAN-field-of-view-and-darkness.md, Decision 12: the Map tab's Lighting toggle. The build's own light sources (wall
 /// torches, lava) and the ambient level light it, worked out over the scene's rectangle -- the area's box, or the whole map
 /// for a neighborhood -- through the session's LightPreview (GameSessionInternals), since a preview has no player. Entities
-/// stay drawn wherever they are, so a designer sees what stands in the dark. With no player's side to read, a wall shows the
-/// light of the tile its face is drawn toward (the camera's projection, one step screen-down: LightPreview.LightAt), never
-/// light from behind it.
+/// stay drawn wherever they are, so a designer sees what stands in the dark. With no player's side to read, a wall
+/// shows the brightest light beside it (LightPreview.BrightestLightAt), as the game does.
 /// </remarks>
-public sealed class AreaLightingSight(LightPreview preview, TileMapCamera camera, int minX, int minY, int width, int height) : IMapSight
+public sealed class AreaLightingSight(LightPreview preview, int minX, int minY, int width, int height) : IMapSight
 {
     private int _version;
-    private Point _wallFaceStep = camera.Projection.GridStepFor(ScreenDirection.Down);
 
     public int Version => _version;
 
+    /// <summary>Whether every wall that stands between the viewer and a floor is cut low.</summary>
+    public bool CutsNearWalls { get; set; }
+
+    public bool IsInPlayersView(int x, int y, int layer) => CutsNearWalls;
+
     public float SeenLightLevel => preview.SeenLightLevel;
 
-    /// <summary>Works the light out again for layer if anything that decides it changed, or the side walls face did.</summary>
+    /// <summary>Works the light out again for layer if anything that decides it changed.</summary>
     public void Refresh(int layer)
     {
-        var wallFaceStep = camera.Projection.GridStepFor(ScreenDirection.Down);
-        var faceChanged = wallFaceStep != _wallFaceStep;
-        _wallFaceStep = wallFaceStep;
-        if (preview.Refresh(minX, minY, width, height, layer) || faceChanged)
+        if (preview.Refresh(minX, minY, width, height, layer))
         {
             _version++;
         }
@@ -38,11 +36,15 @@ public sealed class AreaLightingSight(LightPreview preview, TileMapCamera camera
 
     public MapTileSight At(int x, int y, int layer)
     {
-        var light = preview.LightAt(new Vector3Int(x, y, layer), _wallFaceStep.X, _wallFaceStep.Y);
+        var light = preview.BrightestLightAt(new Vector3Int(x, y, layer));
         return light.Level >= preview.SeenLightLevel
             ? new MapTileSight(MapTileSightState.Seen, light.Level, light.Color)
             : MapTileSight.Unexplored;
     }
+
+    public bool IsSeen(int x, int y, int layer) => preview.IsLit(new Vector3Int(x, y, layer));
+
+    public bool IsExplored(int x, int y, int layer) => IsSeen(x, y, layer);
 
     public bool CanSee(int entityId) => true;
 }

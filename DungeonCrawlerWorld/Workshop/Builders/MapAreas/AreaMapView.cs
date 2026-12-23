@@ -13,23 +13,30 @@ namespace Builders.MapAreas;
 
 /// <summary>A preview build drawn by the game's own MapRenderer, one layer at a time: one area with a grid and its transparent cells hatched, or a neighborhood with every stamped area outlined and named; markers as labelled badges and the hovered cell outlined.</summary>
 /// <remarks>
-/// The wheel and the Zoom buttons step the scale (TileMapCamera.StepTileScale) and a right-drag pans, as on the game's map. The overlays are drawn after the
-/// renderer, in the element's own content coordinates (its viewport). An area's cell is transparent on a layer when its
+/// The wheel zooms about the cursor and the Zoom buttons about the view's centre (TileMapCamera.StepTileScaleAround); a right-drag pans. The overlays are
+/// drawn after the renderer, in the element's own content coordinates (its viewport), every one laid on the ground by the
+/// camera's projection. An area's cell is transparent on a layer when its
 /// symbol is a space, or when the area has no rows for that layer at all. While LoadingText is set, a spinner is drawn
 /// over whatever is shown.
 /// </remarks>
 public sealed class AreaMapView(ElementServices services, SpriteSheetService spriteSheetService)
     : Element(services)
 {
-    private const int MinimumTileScale = 4;
-    private const int MaximumTileScale = GameMapView.TileScale;
-    private const int NeighborhoodTileScale = 9;
+    private const int MinimumTileScale = 8;
+    private const int MaximumTileScale = GameMapView.DefaultTileScale;
+    private const int NeighborhoodTileScale = GameMapView.DefaultTileScale / 4;
+
+    /// <summary>Tile heights left above a fitted area for its far walls.</summary>
+    private const float FitHeadroomTiles = 3f;
     private const int MarkerLabelFontSize = 11;
     private const int AreaLabelFontSize = 14;
     private const int HatchSpacingPixels = 6;
     private const int HatchDotPixels = 2;
     private const int AreaOutlinePixels = 2;
-    private const float MarkerBadgeFraction = 0.5f;
+    private const int HoverOutlinePixels = 2;
+    private const int MaximumHatchDotsPerSide = 5;
+    private const int MarkerBadgeDivisions = 3;
+    private const float MarkerBadgeAlpha = 0.8f;
     private const int SpinnerDotCount = 8;
     private const int SpinnerDotPixels = 6;
     private const float SpinnerRadius = 18f;
@@ -44,6 +51,7 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
     private static Color HoveredAreaOutlineColor => BuildersPalette.MapHighlight;
     private static Color HoverColor => BuildersPalette.MapHighlight;
     private static Color LoadingDimColor => BuildersPalette.MapLoadingDim;
+    private static readonly Point OneTile = new(1, 1);
     private static readonly IReadOnlyList<int> NoWatchedEntities = [];
     private static readonly IReadOnlyList<MapGroundMark> NoGroundMarks = [];
 
@@ -59,6 +67,9 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
     private int _rendererSpritesVersion;
     private Point? _hoveredPosition;
 
+    /// <summary>Where the pointer is over the view, in pixels from its top-left corner; null while it isn't over it.</summary>
+    private Vector2? _pointerInView;
+
     /// <summary>The MapLayer shown.</summary>
     public MapLayer Layer { get; private set; } = MapLayer.Ground;
 
@@ -68,10 +79,15 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
     /// <summary>Whether the scene is drawn in its own light (AreaLightingSight), every tile in view; otherwise everything is seen and fully lit.</summary>
     public bool ShowsLighting { get; set; }
 
+    /// <summary>Whether walls that stand between the viewer and a floor are cut low, as they are around the player in the game; otherwise every wall is tall.</summary>
+    public bool ShowsLowWalls { get; set; }
+
     /// <summary>The map tile under the pointer, or null when it is off the scene's area (or off the map, for a neighborhood).</summary>
     public Point? HoveredPosition => _hoveredPosition;
 
     public IMapPreviewScene? Scene => _scene;
+
+    internal TileMapCamera? Camera => _camera;
 
     /// <summary>Pixels a tile the view draws at, or null while it shows nothing.</summary>
     public int? TileScale => _camera?.TileScale;
@@ -95,20 +111,13 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
         var views = scene.Session.Views;
         _camera = GameMapView.CameraOver(views.MapView);
         _camera.Initialize(ContentSize);
-        _renderer = new MapRenderer(views.MapView, views.AuraView, FullMapSight.Instance, _camera, Render, FontService, spriteSheetService);
-        _lightingSight = LightingSightOf(scene, _camera);
+        _renderer = new MapRenderer(views.MapView, views.AuraView, FullMapSight.Instance, MapEntityMotion.None, _camera, Render, FontService, spriteSheetService);
+        _lightingSight = LightingSightOf(scene);
         _rendererSpritesVersion = spriteSheetService.SpritesVersion;
 
         if (scene.Area is { } instance)
         {
-            for (var tileScale = MaximumTileScale; tileScale >= MinimumTileScale; tileScale--)
-            {
-                _camera.SetTileScale(tileScale);
-                if (_camera.TileColumns >= instance.Definition.Width && _camera.TileRows >= instance.Definition.Height)
-                {
-                    break;
-                }
-            }
+            _camera.FitGround(new Point(instance.OriginX, instance.OriginY), new Point(instance.Definition.Width, instance.Definition.Height), FitHeadroomTiles, MinimumTileScale, MaximumTileScale);
         }
         else
         {
@@ -123,15 +132,15 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
         SetHoveredPosition(null);
     }
 
-    private static AreaLightingSight LightingSightOf(IMapPreviewScene scene, TileMapCamera camera)
+    private static AreaLightingSight LightingSightOf(IMapPreviewScene scene)
     {
         if (scene.Area is { } instance)
         {
-            return new AreaLightingSight(scene.Session.Internals.LightPreview, camera, instance.OriginX, instance.OriginY, instance.Definition.Width, instance.Definition.Height);
+            return new AreaLightingSight(scene.Session.Internals.LightPreview, instance.OriginX, instance.OriginY, instance.Definition.Width, instance.Definition.Height);
         }
 
         var bounds = scene.Session.World.Map.Bounds;
-        return new AreaLightingSight(scene.Session.Internals.LightPreview, camera, bounds.MinX, bounds.MinY, bounds.MaxX - bounds.MinX, bounds.MaxY - bounds.MinY);
+        return new AreaLightingSight(scene.Session.Internals.LightPreview, bounds.MinX, bounds.MinY, bounds.MaxX - bounds.MinX, bounds.MaxY - bounds.MinY);
     }
 
     /// <summary>Shows nothing -- a pooled view never keeps the scene or loading text of its last use.</summary>
@@ -144,7 +153,7 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
         _lightingSight = null;
         LoadingText = null;
         MessageText = null;
-        SetHoveredPosition(null);
+        ClearHover();
     }
 
     public void SetLayer(MapLayer layer) => Layer = layer;
@@ -156,12 +165,14 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
         Clear();
     }
 
-    /// <summary>Zooms in (negative direction) or out (positive) one step, between MinimumTileScale and MaximumTileScale.</summary>
-    public void StepZoom(int direction) => _camera?.StepTileScale(direction, MinimumTileScale, MaximumTileScale);
+    /// <summary>Zooms in (negative direction) or out (positive) one step, between MinimumTileScale and MaximumTileScale, about the pointer while it is over the view and about the view's centre otherwise.</summary>
+    public void StepZoom(int direction) =>
+        _camera?.StepTileScaleAround(_pointerInView ?? ContentSize / 2f, direction, MinimumTileScale, MaximumTileScale);
 
     /// <summary>Follows the pointer at screen position: the tile under it, or none.</summary>
     public void Hover(Point position)
     {
+        _pointerInView = new Vector2(position.X, position.Y) - ContentAbsolutePosition;
         if (_camera is not { } camera || _scene is not { } scene || !camera.TryGetHoveredTile(position, ContentAbsolutePosition, out var mapPosition))
         {
             SetHoveredPosition(null);
@@ -174,7 +185,11 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
         SetHoveredPosition(isOnScene ? mapPosition : null);
     }
 
-    public void ClearHover() => SetHoveredPosition(null);
+    public void ClearHover()
+    {
+        _pointerInView = null;
+        SetHoveredPosition(null);
+    }
 
     /// <summary>The stamped instance whose box holds the tile, if any.</summary>
     public AreaInstance? InstanceAt(Point position) =>
@@ -187,16 +202,21 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
         {
             renderer.Dispose();
             var views = scene.Session.Views;
-            _renderer = new MapRenderer(views.MapView, views.AuraView, FullMapSight.Instance, camera, Render, FontService, spriteSheetService);
+            _renderer = new MapRenderer(views.MapView, views.AuraView, FullMapSight.Instance, MapEntityMotion.None, camera, Render, FontService, spriteSheetService);
             _rendererSpritesVersion = spriteSheetService.SpritesVersion;
         }
 
         if (_renderer is { } shownRenderer)
         {
-            shownRenderer.Sight = ShowsLighting && _lightingSight is { } lightingSight ? lightingSight : FullMapSight.Instance;
-            if (ShowsLighting)
+            if (ShowsLighting && _lightingSight is { } lightingSight)
             {
-                _lightingSight?.Refresh((int)Layer);
+                lightingSight.CutsNearWalls = ShowsLowWalls;
+                lightingSight.Refresh((int)Layer);
+                shownRenderer.Sight = lightingSight;
+            }
+            else
+            {
+                shownRenderer.Sight = ShowsLowWalls ? FullMapSight.WithNearWallsCut : FullMapSight.Instance;
             }
 
             shownRenderer.Update((int)Layer);
@@ -248,27 +268,34 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
     private void DrawScene(SpriteEffectBatch spriteBatch, MapRenderer renderer, TileMapCamera camera, IMapPreviewScene scene)
     {
         renderer.Draw((int)Layer, NoWatchedEntities, NoGroundMarks);
+        DrawMarks(spriteBatch, camera, scene);
+    }
 
+    /// <summary>Everything the tool draws over the map: an area's hatching and grid or a neighborhood's area outlines, the markers, and the hovered tile's outline.</summary>
+    internal void DrawMarks<TTarget>(TTarget target, TileMapCamera camera, IMapPreviewScene scene)
+        where TTarget : ISpriteDrawTarget
+    {
         if (scene.Area is { } area)
         {
-            DrawAreaCells(spriteBatch, camera, area);
+            DrawAreaCells(target, camera, area);
         }
         else
         {
-            DrawInstanceOutlines(spriteBatch, camera, scene.Stamp);
+            DrawInstanceOutlines(target, camera, scene.Stamp);
         }
 
         foreach (var marker in scene.Stamp.Markers)
         {
-            if (marker.Position.Z == (int)Layer && camera.TryGetTileRectangle(marker.Position.X, marker.Position.Y, out var tile))
+            var position = new Point(marker.Position.X, marker.Position.Y);
+            if (marker.Position.Z == (int)Layer && camera.TryGetFootprintOnScreen(position, OneTile, out var tile))
             {
-                DrawMarker(spriteBatch, tile, marker.Marker.MarkerId);
+                DrawMarker(target, camera, position, tile, marker.Marker.MarkerId);
             }
         }
 
-        if (_hoveredPosition is { } hovered && camera.TryGetTileRectangle(hovered.X, hovered.Y, out var hoveredTile))
+        if (_hoveredPosition is { } hovered)
         {
-            DrawOutline(spriteBatch, hoveredTile, HoverColor, 1);
+            TileGroundLines.DrawOutline(target, camera.Transform, CornerOf(hovered), CornerOf(hovered + OneTile), HoverOutlinePixels, HoverColor);
         }
     }
 
@@ -309,80 +336,84 @@ public sealed class AreaMapView(ElementServices services, SpriteSheetService spr
         HoveredPositionChanged?.Invoke(position);
     }
 
-    private void DrawAreaCells(SpriteEffectBatch spriteBatch, TileMapCamera camera, AreaInstance instance)
+    /// <summary>Hatching over the area's transparent cells on the shown layer, and the lines between its tiles while ShowsGrid.</summary>
+    private void DrawAreaCells<TTarget>(TTarget target, TileMapCamera camera, AreaInstance instance)
+        where TTarget : ISpriteDrawTarget
     {
         var area = instance.Definition;
         var rows = area.Layers.RowsOf(Layer);
+        var transform = camera.Transform;
+        var dotsPerSide = System.Math.Clamp((int)(transform.XAxis.Length() / HatchSpacingPixels), 1, MaximumHatchDotsPerSide);
         for (var y = 0; y < area.Height; y++)
         {
             for (var x = 0; x < area.Width; x++)
             {
-                if (!camera.TryGetTileRectangle(instance.OriginX + x, instance.OriginY + y, out var tile))
+                var position = new Point(instance.OriginX + x, instance.OriginY + y);
+                if ((rows is null || rows[y][x] == AreaDefinition.TransparentSymbol) && camera.TryGetFootprintOnScreen(position, OneTile, out _))
                 {
-                    continue;
-                }
-
-                if (rows is null || rows[y][x] == AreaDefinition.TransparentSymbol)
-                {
-                    DrawHatching(spriteBatch, tile);
-                }
-
-                if (ShowsGrid)
-                {
-                    DrawOutline(spriteBatch, tile, GridColor, 1);
+                    DrawHatching(target, transform, position, dotsPerSide);
                 }
             }
         }
+
+        if (ShowsGrid)
+        {
+            var origin = new Point(instance.OriginX, instance.OriginY);
+            TileGroundLines.DrawGrid(target, transform, origin, origin + new Point(area.Width, area.Height), GridColor);
+        }
     }
 
-    /// <summary>Each stamped instance's box, its name inside its top-left corner; the hovered one brighter.</summary>
-    private void DrawInstanceOutlines(SpriteEffectBatch spriteBatch, TileMapCamera camera, AreaStampResult stamp)
+    /// <summary>Each stamped instance's box on the ground, its name over its far corner; the hovered one brighter.</summary>
+    private void DrawInstanceOutlines<TTarget>(TTarget target, TileMapCamera camera, AreaStampResult stamp)
+        where TTarget : ISpriteDrawTarget
     {
         var hoveredInstance = _hoveredPosition is { } hovered ? InstanceAt(hovered) : null;
         foreach (var instance in stamp.Instances)
         {
-            var box = camera.FootprintOnScreen(new Point(instance.OriginX, instance.OriginY), new Point(instance.Definition.Width, instance.Definition.Height)).Bounds;
+            var origin = new Point(instance.OriginX, instance.OriginY);
+            var size = new Point(instance.Definition.Width, instance.Definition.Height);
+            var box = camera.FootprintOnScreen(origin, size).Bounds;
             if (!box.Intersects(new Rectangle(0, 0, (int)ContentSize.X, (int)ContentSize.Y)))
             {
                 continue;
             }
 
             var color = ReferenceEquals(instance, hoveredInstance) ? HoveredAreaOutlineColor : AreaOutlineColor;
-            DrawOutline(spriteBatch, box, color, AreaOutlinePixels);
-            LabelRenderer.Draw(spriteBatch, _areaLabelFont, instance.Definition.Name, new Vector2(box.X + AreaOutlinePixels + 2, box.Y + AreaOutlinePixels + 2), color, outline: true);
+            TileGroundLines.DrawOutline(target, camera.Transform, CornerOf(origin), CornerOf(origin + size), AreaOutlinePixels, color);
+
+            var farCorner = camera.TileToScreen(CornerOf(origin));
+            var nameSize = _areaLabelFont.MeasureString(instance.Definition.Name);
+            LabelRenderer.Draw(target, _areaLabelFont, instance.Definition.Name, new Vector2(System.Math.Max(box.X, farCorner.X - nameSize.X / 2f), farCorner.Y - nameSize.Y - AreaOutlinePixels), color, outline: true);
         }
     }
 
-    /// <summary>Diagonal rows of dots across the tile: reads as hatching over any terrain.</summary>
-    private static void DrawHatching(SpriteEffectBatch spriteBatch, Rectangle tile)
+    /// <summary>Rows of dots across the tile's ground: reads as hatching over any terrain, in any view.</summary>
+    private static void DrawHatching<TTarget>(TTarget target, TileScreenTransform transform, Point position, int dotsPerSide)
+        where TTarget : ISpriteDrawTarget
     {
-        for (var offset = -tile.Height; offset < tile.Width; offset += HatchSpacingPixels)
+        for (var row = 0; row < dotsPerSide; row++)
         {
-            for (var step = 0; step < tile.Height; step += HatchDotPixels * 2)
+            for (var column = 0; column < dotsPerSide; column++)
             {
-                var x = tile.X + offset + step;
-                if (x >= tile.X && x + HatchDotPixels <= tile.Right)
-                {
-                    spriteBatch.FillRectangle(new Rectangle(x, tile.Y + step, HatchDotPixels, HatchDotPixels), HatchColor);
-                }
+                var dot = transform.ToScreen(CornerOf(position) + new Vector2(column + 0.5f, row + 0.5f) / dotsPerSide);
+                target.FillRectangle(new Rectangle((int)dot.X - HatchDotPixels / 2, (int)dot.Y - HatchDotPixels / 2, HatchDotPixels, HatchDotPixels), HatchColor, SpriteDrawStyle.Plain);
             }
         }
     }
 
-    private void DrawMarker(SpriteEffectBatch spriteBatch, Rectangle tile, string label)
+    /// <summary>A badge on the middle of the marker's tile, and its name centred under the tile.</summary>
+    private void DrawMarker<TTarget>(TTarget target, TileMapCamera camera, Point position, TileFootprintScreen tile, string label)
+        where TTarget : ISpriteDrawTarget
     {
-        var size = System.Math.Max((int)(tile.Width * MarkerBadgeFraction), 3);
-        var badge = new Rectangle(tile.Center.X - size / 2, tile.Center.Y - size / 2, size, size);
-        spriteBatch.FillRectangle(badge, MarkerColor * 0.8f);
-        DrawOutline(spriteBatch, badge, BuildersPalette.AreaMarkOutline, 1);
-        LabelRenderer.Draw(spriteBatch, _markerFont, label, new Vector2(tile.X, tile.Bottom), MarkerLabelColor, outline: true);
+        var middle = MarkerBadgeDivisions / 2;
+        camera.Projection.FillGround(target, camera.Projection.SubdivisionOnScreen(tile, MarkerBadgeDivisions, new Point(middle, middle)), MarkerColor * MarkerBadgeAlpha, SpriteDrawStyle.Plain);
+        var badgeStart = CornerOf(position) + new Vector2(middle, middle) / MarkerBadgeDivisions;
+        TileGroundLines.DrawOutline(target, camera.Transform, badgeStart, badgeStart + Vector2.One / MarkerBadgeDivisions, 1f, BuildersPalette.AreaMarkOutline);
+
+        var labelWidth = _markerFont.MeasureString(label).X;
+        LabelRenderer.Draw(target, _markerFont, label, new Vector2(tile.TopLeft.X + (tile.Size.X - labelWidth) / 2f, tile.TopLeft.Y + tile.Size.Y), MarkerLabelColor, outline: true);
     }
 
-    private static void DrawOutline(SpriteEffectBatch spriteBatch, Rectangle rectangle, Color color, int thickness)
-    {
-        spriteBatch.FillRectangle(new Rectangle(rectangle.X, rectangle.Y, rectangle.Width, thickness), color);
-        spriteBatch.FillRectangle(new Rectangle(rectangle.X, rectangle.Bottom - thickness, rectangle.Width, thickness), color);
-        spriteBatch.FillRectangle(new Rectangle(rectangle.X, rectangle.Y, thickness, rectangle.Height), color);
-        spriteBatch.FillRectangle(new Rectangle(rectangle.Right - thickness, rectangle.Y, thickness, rectangle.Height), color);
-    }
+    /// <summary>tile's first corner in tile coordinates.</summary>
+    private static Vector2 CornerOf(Point tile) => new(tile.X, tile.Y);
 }

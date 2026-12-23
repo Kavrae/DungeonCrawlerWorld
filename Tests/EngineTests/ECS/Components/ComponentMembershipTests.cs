@@ -6,30 +6,15 @@ namespace Tests.EngineTests.ECS.Components;
 [TestClass]
 public sealed class ComponentMembershipTests
 {
-    private struct DirectTestComponent
-    {
-        public int Value;
-    }
+    private struct DirectTestComponent;
 
-    private struct PackedTestComponent
-    {
-        public int Value;
-    }
+    private struct PackedTestComponent;
 
-    private struct LaterPackedTestComponent
-    {
-        public int Value;
-    }
+    private struct LaterPackedTestComponent;
 
-    private struct MultiTestComponent
-    {
-        public int Value;
-    }
+    private struct MultiTestComponent;
 
-    private struct NestedComponent<T>
-    {
-        public int Value;
-    }
+    private struct NestedComponent<T>;
 
     private static ComponentManager CreateManager()
     {

@@ -54,10 +54,11 @@ public static class ElementFactoryRegistry
 
         var services = uiEngineContext.ElementServices;
         var sprites = uiEngineContext.SpriteSheetService;
-        var floatingTextController = new FloatingTextController(ecsContext.EventBus, gameSession.SimulationClock, mapViewState.Sight);
+        var floatingTextController = new FloatingTextController(ecsContext.EventBus, gameSession.SimulationClock, mapViewState.Sight, mapViewState.EntityMotion);
         var floatingTextRenderer = new FloatingTextRenderer(floatingTextController, camera, uiEngineContext.FontService, uiEngineContext.SpriteSheetService);
-        var mapRenderer = new MapRenderer(mapView, views.AuraView, mapViewState.Sight, camera, uiEngineContext.RenderService, uiEngineContext.FontService, uiEngineContext.SpriteSheetService);
+        var mapRenderer = new MapRenderer(mapView, views.AuraView, mapViewState.Sight, mapViewState.EntityMotion, camera, uiEngineContext.RenderService, uiEngineContext.FontService, uiEngineContext.SpriteSheetService);
         var mapGameOverlay = new MapGameOverlay(mapView, mapViewState, camera, actionTargetingController, playerMovementController, uiEngineContext.FontService);
+        var mapItemLabels = new MapItemLabels(mapView, mapViewState, camera, views.InventoryView, views.CurrencyView, itemCatalog, uiEngineContext.FontService);
         elementPool.RegisterFactory(() => new MapWindow(
             services,
             mapView,
@@ -66,6 +67,7 @@ public static class ElementFactoryRegistry
             camera,
             mapRenderer,
             mapGameOverlay,
+            mapItemLabels,
             actionTargetingController,
             playerMovementController,
             contextMenuController,
@@ -77,6 +79,7 @@ public static class ElementFactoryRegistry
         elementPool.RegisterFactory(() => new InventoryManagementWindow(
             services, inventoryServices, world, contextMenuController, mapViewState));
         elementPool.RegisterFactory(() => new InventoryItemStackCell(services, sprites));
+        elementPool.RegisterFactory(() => new RarityFrameElement(services, sprites));
         elementPool.RegisterFactory(() => new HotbarSlotElement(services));
         elementPool.RegisterFactory(() => new ActionsWindow(services, new ActionsWindowServices(views.ActionStateView, views.HotkeyBindingView, views.EntityActions, menuCommands, catalogs.GameplayTags, gameSession.SimulationClock, actionTargetingController, mapViewState, contextMenuController, actionHoverDetails, gridViews.Actions)));
         elementPool.RegisterFactory(() => new ActionDetailsWindow(services, EffectTextNames.Of(catalogs, views.ActionSourceNaming), views.ActivationPreviews, new ActionDetailsUser(views.ActionStateView, world)));

@@ -29,7 +29,7 @@ public sealed class SightModuleTests
     {
         var map = new Map(new Vector3Int(60, 60, 3));
         var session = GameBootstrapper.Build(ValidatedMods.None, map, TestContent.Layers, sessionSeed: 1, settingsSources: [new CommandLineSettingsSource(settings)], initialEntityCapacity: 100, initialComponentCapacity: 50);
-        var playerEntityId = session.Internals.Factory.Spawn(SpawnRequest.At(session.Catalogs.Definitions.GetId(Player.Id), PlayerPosition) with { Seed = 1 });
+        var playerEntityId = session.Internals.Factory.Spawn(SpawnRequest.At(session.Catalogs.Definitions.GetId(Player.Id), PlayerPosition) with { Seed = 1, Size = new Vector2Byte(3, 3) });
         session.World.PlayerEntityId = playerEntityId;
         return (session, playerEntityId);
     }
@@ -188,8 +188,8 @@ public sealed class SightModuleTests
         var preview = session.Internals.LightPreview;
         preview.Refresh(20, 20, 20, 20, (int)MapLayer.Flying);
 
-        Assert.AreEqual(7f / LightField.FullLightPower, preview.LightAt(new Vector3Int(31, 30, (int)MapLayer.Flying), 0, 1).Level, 0.0001f);
-        Assert.AreEqual(7f / LightField.FullLightPower, preview.LightAt(Tile(31, 30), 0, 1).Level, 0.0001f);
+        Assert.AreEqual(7f / LightField.FullLightPower, preview.BrightestLightAt(new Vector3Int(31, 30, (int)MapLayer.Flying)).Level, 0.0001f);
+        Assert.AreEqual(7f / LightField.FullLightPower, preview.BrightestLightAt(Tile(31, 30)).Level, 0.0001f);
     }
 
     [TestMethod]

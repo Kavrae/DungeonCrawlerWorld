@@ -68,7 +68,7 @@ public sealed class NeighborhoodPreviewBuild : IMapPreviewScene
         {
         }
 
-        internals.AuraField.EnsureBuilt();
+        internals.AuraField.PlaceEntitySources();
         return new NeighborhoodPreviewBuild(session, record, populationSeed, plan, seed);
     }
 

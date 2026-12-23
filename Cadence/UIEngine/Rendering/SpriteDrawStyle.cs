@@ -1,3 +1,5 @@
+using Microsoft.Xna.Framework;
+
 namespace UIEngine.Rendering;
 
 /// <summary>How the sprite effect shades a draw, beyond its colour.</summary>
@@ -20,6 +22,9 @@ public enum SpriteDrawMode : byte
 
     /// <summary>Plain, its strength reduced by the batch's glow under each pixel and never lit by it: a darkening that light cancels, full where there is none and gone under the brightest. Drawn with SpriteGlow.AtPixel.</summary>
     Shadow = 5,
+
+    /// <summary>The draw's colour wherever the texel is painted, at the texel's alpha: a sprite's flat shape, drawn faintly over what hides it.</summary>
+    Silhouette = 6,
 }
 
 /// <summary>Where a draw reads the batch's glow texture (SpriteEffectGlow), if at all.</summary>
@@ -31,30 +36,30 @@ public enum SpriteGlow : byte
     /// <summary>Lit by the glow under each pixel: a floor's full gradient.</summary>
     AtPixel = 1,
 
-    /// <summary>Lit by the glow under each pixel's column on the ground row: something standing is lit side to side like the floor under it, and nothing it reaches above that row changes it.</summary>
-    AlongGroundRow = 2,
+    /// <summary>Lit by the glow at one ground point (SpriteDrawStyle.GroundPoint): something standing takes the light of the ground it stands on, whole, and nothing it reaches over changes it.</summary>
+    AtGroundPoint = 2,
 }
 
 /// <summary>What a draw asks of the sprite effect: carried in each SpriteEffectVertex, ignored by a SpriteBatch.</summary>
-/// <param name="GroundRowY">For AlongGroundRow, the y in draw space the glow is read along -- the centre of the footprint's lowest row.</param>
+/// <param name="GroundPoint">For AtGroundPoint, the point in draw space the glow and light are read at -- the centre of the footprint's front tile.</param>
 /// <param name="OutlineOnly">A glyph drawn as its one-pixel black outline -- the layer SpriteEffectBatch.DrawOutlinedString draws under the fill.</param>
 /// <param name="FadeDepthPixels">For FadeInward and FadeOutward, how many screen pixels the fade runs over.</param>
-/// <param name="LitByLight">Multiplied by the batch's light (SpriteEffectGlow.LightTexture) at the point the glow is read from -- each pixel, or its column on the ground row for AlongGroundRow: darkened where it is dark, greyed where it is only remembered. Only a map's draws set it.</param>
-public readonly record struct SpriteDrawStyle(SpriteDrawMode Mode, SpriteGlow Glow = SpriteGlow.None, float GroundRowY = 0f, bool OutlineOnly = false, byte FadeDepthPixels = 0, bool LitByLight = false)
+/// <param name="LitByLight">Multiplied by the batch's light (SpriteEffectGlow.LightTexture) at the point the glow is read from -- each pixel, or the ground point for AtGroundPoint: darkened where it is dark, greyed where it is only remembered. Only a map's draws set it.</param>
+public readonly record struct SpriteDrawStyle(SpriteDrawMode Mode, SpriteGlow Glow = SpriteGlow.None, Vector2 GroundPoint = default, bool OutlineOnly = false, byte FadeDepthPixels = 0, bool LitByLight = false)
 {
     public static SpriteDrawStyle Plain => default;
 
     public static SpriteDrawStyle Desaturated => new(SpriteDrawMode.Desaturate);
 
-    public SpriteDrawStyle WithGlowAtPixel() => this with { Glow = SpriteGlow.AtPixel, GroundRowY = 0f };
+    public SpriteDrawStyle WithGlowAtPixel() => this with { Glow = SpriteGlow.AtPixel, GroundPoint = default };
 
-    public SpriteDrawStyle WithGlowAlongGroundRow(float groundRowY) => this with { Glow = SpriteGlow.AlongGroundRow, GroundRowY = groundRowY };
+    public SpriteDrawStyle WithGlowAtGroundPoint(Vector2 groundPoint) => this with { Glow = SpriteGlow.AtGroundPoint, GroundPoint = groundPoint };
 
     public SpriteDrawStyle WithFade(SpriteDrawMode fadeMode, byte depthPixels) => this with { Mode = fadeMode, FadeDepthPixels = depthPixels };
 
     public SpriteDrawStyle WithLight() => this with { LitByLight = true };
 
-    public SpriteEffectVertexStyle ToVertexStyle() => new((byte)Mode, (byte)Glow, FlagsOf(OutlineOnly, LitByLight), FadeDepthPixels, GroundRowY);
+    public SpriteEffectVertexStyle ToVertexStyle() => new((byte)Mode, (byte)Glow, FlagsOf(OutlineOnly, LitByLight), FadeDepthPixels, GroundPoint);
 
     private static byte FlagsOf(bool outlineOnly, bool litByLight) =>
         (byte)((outlineOnly ? SpriteEffectVertexStyle.OutlineOnlyFlag : 0) | (litByLight ? SpriteEffectVertexStyle.LitByLightFlag : 0));

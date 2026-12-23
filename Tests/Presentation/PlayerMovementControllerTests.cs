@@ -211,6 +211,20 @@ internal sealed class TurnedStepsProjection(ITileProjection layout) : ITileProje
 {
     public SpriteReachBox ReachBox => layout.ReachBox;
 
+    public SpritePlacementRules PlacementRules => layout.PlacementRules;
+
+    public int WholePixelScaleStep => layout.WholePixelScaleStep;
+
+    public bool UprightSpritesFillTheirGround => layout.UprightSpritesFillTheirGround;
+
+    public TileWallStyle WallStyle => layout.WallStyle;
+
+    public float DepthOf(TileGround ground) => layout.DepthOf(ground);
+
+    public bool IsInFrontOf(TileGround front, TileGround behind) => layout.IsInFrontOf(front, behind);
+
+    public SpritePlacementFrame PlacementFrameFor(Point footprintTiles) => layout.PlacementFrameFor(footprintTiles);
+
     public TileScreenTransform TransformFor(float tileScale) => layout.TransformFor(tileScale);
 
     public TileFootprintScreen FootprintOnScreen(TileScreenTransform transform, Point position, Point size) =>

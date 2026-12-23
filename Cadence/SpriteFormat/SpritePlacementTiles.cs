@@ -11,25 +11,17 @@ namespace SpriteFormat;
 /// </remarks>
 public static class SpritePlacementTiles
 {
-    /// <summary>The reach box, reach, around a footprint footprintRows tall, anchored at its bottom-left tile, in tiles from the footprint's top-left corner.</summary>
-    public static SpriteTileArea ReachBox(int footprintRows, SpriteReachBox reach) =>
-        new(-reach.ColumnsBeside, footprintRows - 1 - reach.RowsAbove, 1 + reach.ColumnsBeside, footprintRows + reach.RowsBelow);
-
-    /// <summary>Where the sprite draws, in tiles from the footprint's top-left corner.</summary>
-    /// <param name="placement">Null stretches it to fill the footprint.</param>
-    /// <param name="reach">The box a footprint larger than 1x1 is shrunk to fit.</param>
-    /// <param name="raisedRows">How many rows above the footprint's bottom it sits: a wall's top, drawn on its face.</param>
-    public static SpriteTileArea DrawnTiles(int footprintColumns, int footprintRows, int sourceWidth, int sourceHeight, SpritePlacement? placement, SpriteReachBox reach, int raisedRows = 0)
+    /// <summary>Where the sprite draws, in frame's units.</summary>
+    /// <param name="placement">Null fills the footprint.</param>
+    public static SpriteTileArea DrawnTiles(SpritePlacementFrame frame, int sourceWidth, int sourceHeight, SpritePlacement? placement)
     {
         if (placement is not { } placed)
         {
-            return new SpriteTileArea(0, -raisedRows, footprintColumns, footprintRows - raisedRows);
+            return frame.Footprint;
         }
 
-        var pivotX = footprintColumns / 2f;
-        var pivotY = (float)(footprintRows - raisedRows);
-        var scaleX = footprintColumns / (float)placed.PixelsPerTile;
-        var scaleY = footprintRows / (float)placed.PixelsPerTile;
+        var scaleX = frame.ScaleX / placed.PixelsPerTile;
+        var scaleY = frame.ScaleY / placed.PixelsPerTile;
 
         var extentLeft = placed.PivotX * scaleX;
         var extentRight = (sourceWidth - placed.PivotX) * scaleX;
@@ -37,16 +29,15 @@ public static class SpritePlacementTiles
         var extentBelow = (sourceHeight - placed.PivotY) * scaleY;
 
         var shrink = 1f;
-        if (footprintColumns > 1 || footprintRows > 1)
+        if (frame.ShrinksToFit)
         {
-            var reachBox = ReachBox(footprintRows, reach);
-            shrink = Fit(shrink, extentLeft, pivotX - reachBox.Left);
-            shrink = Fit(shrink, extentRight, reachBox.Right - pivotX);
-            shrink = Fit(shrink, extentAbove, pivotY - reachBox.Top);
-            shrink = Fit(shrink, extentBelow, reach.RowsBelow);
+            shrink = Fit(shrink, extentLeft, frame.PivotX - frame.Room.Left);
+            shrink = Fit(shrink, extentRight, frame.Room.Right - frame.PivotX);
+            shrink = Fit(shrink, extentAbove, frame.PivotY - frame.Room.Top);
+            shrink = Fit(shrink, extentBelow, frame.Room.Bottom - frame.PivotY);
         }
 
-        return new SpriteTileArea(pivotX - extentLeft * shrink, pivotY - extentAbove * shrink, pivotX + extentRight * shrink, pivotY + extentBelow * shrink);
+        return new SpriteTileArea(frame.PivotX - extentLeft * shrink, frame.PivotY - extentAbove * shrink, frame.PivotX + extentRight * shrink, frame.PivotY + extentBelow * shrink);
     }
 
     private static float Fit(float shrink, float extent, float room) =>

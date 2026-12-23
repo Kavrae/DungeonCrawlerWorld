@@ -22,8 +22,8 @@ public sealed class MapRendererTests
     private const int TileColumns = 10;
     private const int TileRows = 8;
 
-    private static int ColumnsBeside => GameMapView.ReachBox.ColumnsBeside + 1;
-    private static int RowsBelow => GameMapView.ReachBox.RowsAbove + 1;
+    private static int ColumnsBeside => ThreeQuarterTestView.ReachBox.ColumnsBeside + 1;
+    private static int RowsBelow => ThreeQuarterTestView.ReachBox.RowsAbove + 1;
 
     /// <summary>36-pixel tiles in a 360-pixel view over a map centred on the origin.</summary>
     private static TileMapCamera CameraOverCentredMap()
@@ -34,7 +34,7 @@ public sealed class MapRendererTests
     }
 
     private static bool Touches(int minX, int minY, int maxX, int maxY) =>
-        MapRenderer.TouchesDrawnArea(new MapBounds(minX, minY, maxX, maxY, 1), TestRegions.Around(Scroll, TileColumns, TileRows, MapRenderer.TerrainImageOverscan(GameMapView.ReachBox)));
+        MapRenderer.TouchesDrawnArea(new MapBounds(minX, minY, maxX, maxY, 1), TestRegions.Around(Scroll, TileColumns, TileRows, MapRenderer.TerrainImageOverscan(ThreeQuarterTestView.ReachBox)));
 
     [TestMethod]
     public void ImageKey_WholeTileScroll_ChangesIt()
@@ -111,12 +111,12 @@ public sealed class MapRendererTests
         var mapView = new FakeMapView();
         mapView.AddWall(3, 3, "Wall");
         mapView.AddBlocking(4, 4);
-        var camera = GameMapView.CameraOver(mapView);
+        var camera = ThreeQuarterTestView.CameraOver(mapView);
         camera.Initialize(new Vector2(360, 360));
         var auras = TestAuras.GlowOnlyCatalog();
         var auraView = TestAuraViews.Over(new AuraField(TestWorlds.Create(new Map(new Vector3Int(64, 64, 1))), EmptyPools.NoWalls, new TerrainRegistry(), auras, new EventBus()), auras);
 
-        var renderer = new MapRenderer(mapView, auraView, FullMapSight.Instance, camera, new UiRenderService(), TestFonts.Shared, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver));
+        var renderer = new MapRenderer(mapView, auraView, FullMapSight.Instance, MapEntityMotion.None, camera, new UiRenderService(), TestFonts.Shared, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver));
 
         renderer.Update(0);
         renderer.InvalidateTerrain();

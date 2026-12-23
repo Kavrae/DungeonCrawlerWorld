@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Game.Terrain;
 using Game.Views;
 using Game.World;
@@ -80,9 +81,9 @@ public sealed class MapTerrainCells
         }
 
         var seed = _cells.StructureSeedAt(x, y);
-        if (look.Sprites is { FaceLinking: not SpriteLinking.None } sprites && sprites.TryGetFace(seed, HorizontalMaskAt(x, y, look.LinkGroup), out var joined))
+        if (look.Sprites is { FaceLinking: SpriteLinking.Horizontal or SpriteLinking.Cardinal } sprites && sprites.TryGetFace(seed, HorizontalMaskAt(x, y, look.LinkGroup), out var joined))
         {
-            face = new MapVisual(joined, string.Empty, default);
+            face = new MapVisual(joined, look.Glyph, look.GlyphColor);
             return true;
         }
 
@@ -104,6 +105,27 @@ public sealed class MapTerrainCells
         top = default;
         raisedRows = 0;
         return false;
+    }
+
+    /// <summary>The Edges sprites of the wall at (x, y), its seed, and which of its eight neighbours it joins (SpriteLinks' sides and diagonals); false for no wall, or one drawn another way.</summary>
+    public bool TryGetEdges(int x, int y, [NotNullWhen(true)] out TerrainSpriteSet? sprites, out uint seed, out int joinedMask)
+    {
+        if (LookOf(_cells.StructureTypeIdAt(x, y)) is not { Sprites: { FaceLinking: SpriteLinking.Edges } edges } look)
+        {
+            sprites = null;
+            seed = 0;
+            joinedMask = 0;
+            return false;
+        }
+
+        sprites = edges;
+        seed = _cells.StructureSeedAt(x, y);
+        joinedMask = CardinalMaskAt(x, y, look.LinkGroup) |
+            (Joins(x + 1, y - 1, look.LinkGroup) ? SpriteLinks.NorthEast : 0) |
+            (Joins(x + 1, y + 1, look.LinkGroup) ? SpriteLinks.SouthEast : 0) |
+            (Joins(x - 1, y + 1, look.LinkGroup) ? SpriteLinks.SouthWest : 0) |
+            (Joins(x - 1, y - 1, look.LinkGroup) ? SpriteLinks.NorthWest : 0);
+        return true;
     }
 
     /// <summary>The wall at (x, y)'s four-neighbour mask (north 1, east 2, south 4, west 8), for its own link group.</summary>
@@ -134,10 +156,10 @@ public sealed class MapTerrainCells
 
     private int LinkGroupAt(int x, int y) => LookOf(_cells.StructureTypeIdAt(x, y))?.LinkGroup ?? 0;
 
-    /// <summary>A floor's option, or a wall face's fallback piece, for seed -- else the glyph.</summary>
+    /// <summary>A floor's option, or a wall face's fallback piece, for seed, carrying the glyph drawn when its sheet can't be -- else the glyph alone, as for an Edges wall, whose slabs only an isometric view draws.</summary>
     private static MapVisual PlainPicture(TerrainLook look, uint seed) =>
-        look.Sprites is { } sprites && sprites.TryGetFace(seed, mask: null, out var picture)
-            ? new MapVisual(picture, string.Empty, default)
+        look.Sprites is { FaceLinking: not SpriteLinking.Edges } sprites && sprites.TryGetFace(seed, mask: null, out var picture)
+            ? new MapVisual(picture, look.Glyph, look.GlyphColor)
             : new MapVisual(null, look.Glyph, look.GlyphColor);
 
     private TerrainLook? LookOf(ushort typeId)

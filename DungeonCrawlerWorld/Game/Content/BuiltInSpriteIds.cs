@@ -1,5 +1,3 @@
-using Game.Modules.Lootboxes;
-
 namespace Game.Content;
 
 /// <summary>The sprites game definitions and systems name, by their Guids in the Sprites table: blueprints' appearances and loot boxes.</summary>
@@ -21,39 +19,22 @@ public static class BuiltInSpriteIds
     public static readonly Guid AntiMagicShrine = new("a4d4b595-6ec4-8d7b-9eaf-76995f306218");
 
     /// <summary>An item pile on the ground.</summary>
-    public static readonly Guid LootBag = new("a794b4d9-9a01-8944-8795-b99812399e41");
+    public static readonly Guid LootBag = new("faf3d180-b988-85cc-99ec-c2b6796ae71c");
 
     public static readonly Guid ShopStand = new("f131b4cb-6bf4-854a-98ea-82d2cdd8797a");
 
     /// <summary>The treasure chest.</summary>
-    public static readonly Guid Chest = new("14f16aff-7b07-8b74-91b0-9c11e4c1de45");
+    public static readonly Guid Chest = new("a59457fd-e517-86ea-8c06-9c24458b5028");
 
-    public static readonly Guid BronzeLootbox = new("4661d8b7-8e55-818a-868a-580e03723b9e");
+    /// <summary>A torch on a wall.</summary>
+    public static readonly Guid WallTorch = new("c4ab53f4-c5db-86c5-bcce-b60015166102");
 
-    public static readonly Guid SilverLootbox = new("122a1799-befb-8ec1-8499-5dc6e25d5abc");
-
-    public static readonly Guid GoldLootbox = new("66206bd2-2422-8648-9982-4e37134fd20e");
-
-    public static readonly Guid PlatinumLootbox = new("b0b644e5-653b-8657-a9f2-cfe552ffccc0");
-
-    public static readonly Guid LegendaryLootbox = new("8d0b2480-9554-889d-9796-94bb24c64100");
-
-    public static readonly Guid CelestialLootbox = new("54eebe3c-9343-8d9e-ad46-e56037814a07");
-
-    /// <summary>The default loot box type's sprite for each rarity, each a tinted sprite of its own.</summary>
-    public static IReadOnlyDictionary<LootboxRarity, Guid> Lootboxes { get; } = new Dictionary<LootboxRarity, Guid>
-    {
-        [LootboxRarity.Bronze] = BronzeLootbox,
-        [LootboxRarity.Silver] = SilverLootbox,
-        [LootboxRarity.Gold] = GoldLootbox,
-        [LootboxRarity.Platinum] = PlatinumLootbox,
-        [LootboxRarity.Legendary] = LegendaryLootbox,
-        [LootboxRarity.Celestial] = CelestialLootbox,
-    };
+    /// <summary>A loot box of any type that names no sprite of its own; its rarity is the frame drawn around it, never another sprite or a tint.</summary>
+    public static readonly Guid Lootbox = new("122a1799-befb-8ec1-8499-5dc6e25d5abc");
 
     /// <summary>The sprites blueprints draw: the code users the Workshop lists for each, until blueprints are content.</summary>
-    public static readonly IReadOnlyList<Guid> UsedByBlueprints = [Player, Goblin, Shrine, AntiLiteracyShrine, AntiMagicShrine, LootBag, ShopStand, Chest];
+    public static readonly IReadOnlyList<Guid> UsedByBlueprints = [Player, Goblin, Shrine, AntiLiteracyShrine, AntiMagicShrine, LootBag, ShopStand, Chest, WallTorch];
 
-    /// <summary>The sprites the default loot box type draws, one per rarity: the code users the Workshop lists for each.</summary>
-    public static readonly IReadOnlyList<Guid> UsedByLootboxes = [BronzeLootbox, SilverLootbox, GoldLootbox, PlatinumLootbox, LegendaryLootbox, CelestialLootbox];
+    /// <summary>The sprites loot box types draw: the code users the Workshop lists for each.</summary>
+    public static readonly IReadOnlyList<Guid> UsedByLootboxes = [Lootbox];
 }

@@ -27,6 +27,17 @@ public readonly record struct TileScreenTransform(Vector2 XAxis, Vector2 YAxis, 
         return new Point((int)MathF.Floor(tile.X), (int)MathF.Floor(tile.Y));
     }
 
+    /// <summary>The screen box around ground.</summary>
+    public (Vector2 TopLeft, Vector2 BottomRight) BoundsOf(TileGround ground)
+    {
+        var topLeft = ToScreen(ground.TopLeft);
+        var alongX = XAxis * ground.Size.X;
+        var alongY = YAxis * ground.Size.Y;
+        return (
+            topLeft + Vector2.Min(Vector2.Zero, alongX) + Vector2.Min(Vector2.Zero, alongY),
+            topLeft + Vector2.Max(Vector2.Zero, alongX) + Vector2.Max(Vector2.Zero, alongY));
+    }
+
     /// <summary>This transform with everything it places moved by offset on the screen.</summary>
     public TileScreenTransform Translated(Vector2 offset) => this with { Origin = Origin + offset };
 }

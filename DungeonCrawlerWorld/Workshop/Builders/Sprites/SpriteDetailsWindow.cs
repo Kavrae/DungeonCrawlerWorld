@@ -113,7 +113,7 @@ public sealed class SpriteDetailsWindow(ElementServices services, SpriteCellDraw
             });
             setPivot.SetText("Set pivot");
             setPivot.IsSelected = _settingPivot;
-            setPivot.TooltipText = "While pressed in, a click on a piece in the placement preview below sets its part's pivot there: the pixel that stands on the centre of the footprint's bottom edge. Needs Pixels per tile.";
+            setPivot.TooltipText = "While pressed in, a click on a piece in the placement preview below sets its part's pivot there: the pixel that stands on the cross drawn on the footprint. Needs Pixels per tile.";
             setPivot.Clicked += _ =>
             {
                 _settingPivot = !_settingPivot;

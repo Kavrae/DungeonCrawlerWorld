@@ -14,6 +14,20 @@ internal sealed class StretchedThreeQuarterProjection : ITileProjection
 
     public SpriteReachBox ReachBox => ThreeQuarterProjection.ViewReachBox;
 
+    public SpritePlacementRules PlacementRules { get; } = new ThreeQuarterProjection().PlacementRules;
+
+    public int WholePixelScaleStep => 4;
+
+    public bool UprightSpritesFillTheirGround => true;
+
+    public TileWallStyle WallStyle => TileWallStyle.FacesAndTops;
+
+    public float DepthOf(TileGround ground) => ground.BottomRight.Y - 1f;
+
+    public bool IsInFrontOf(TileGround front, TileGround behind) => front.TopLeft.Y >= behind.BottomRight.Y;
+
+    public SpritePlacementFrame PlacementFrameFor(Point footprintTiles) => SpritePlacementFrame.ThreeQuarter(footprintTiles.X, footprintTiles.Y, ReachBox);
+
     public TileScreenTransform TransformFor(float tileScale) => new(new Vector2(tileScale, 0f), new Vector2(0f, tileScale * HeightPerWidth), Vector2.Zero);
 
     public TileFootprintScreen FootprintOnScreen(TileScreenTransform transform, Point position, Point size)
@@ -21,7 +35,7 @@ internal sealed class StretchedThreeQuarterProjection : ITileProjection
         var tileSize = new Vector2(transform.XAxis.X, transform.YAxis.Y);
         var topLeft = transform.ToScreen(position);
         var footprintSize = new Vector2(size.X * tileSize.X, size.Y * tileSize.Y);
-        return new TileFootprintScreen(topLeft, footprintSize, new Vector2(topLeft.X + footprintSize.X / 2f, topLeft.Y + footprintSize.Y), topLeft.Y + footprintSize.Y - tileSize.Y / 2f, tileSize);
+        return new TileFootprintScreen(topLeft, footprintSize, new Vector2(topLeft.X + footprintSize.X / 2f, topLeft.Y + footprintSize.Y), new Vector2(topLeft.X + footprintSize.X / 2f, topLeft.Y + footprintSize.Y - tileSize.Y / 2f), tileSize);
     }
 
     public void FillVisibleRegion(TileScreenTransform transform, Vector2 viewSize, TileOverscan overscan, TileRegion region)
@@ -55,7 +69,7 @@ internal sealed class StretchedThreeQuarterProjection : ITileProjection
     {
         var cellSize = tile.TileScreenSize / divisions;
         var topLeft = tile.TopLeft + new Vector2(cell.X * cellSize.X, cell.Y * cellSize.Y);
-        return new TileFootprintScreen(topLeft, cellSize, new Vector2(topLeft.X + cellSize.X / 2f, topLeft.Y + cellSize.Y), tile.GroundRowY, cellSize);
+        return new TileFootprintScreen(topLeft, cellSize, new Vector2(topLeft.X + cellSize.X / 2f, topLeft.Y + cellSize.Y), tile.GroundPoint, cellSize);
     }
 
     public Point GridStepFor(ScreenDirection direction) => direction switch

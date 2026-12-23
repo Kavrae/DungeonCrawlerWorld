@@ -52,8 +52,8 @@ public sealed class TargetSchematicPlannerTests
     {
         for (var distance = 1; distance <= 30; distance++)
         {
-            Assert.IsTrue(TargetSchematicBands.PathUnits(distance) >= TargetSchematicBands.PathUnits(distance - 1), $"path {distance}");
-            Assert.IsTrue(TargetSchematicBands.ShapeUnits(distance) >= TargetSchematicBands.ShapeUnits(distance - 1), $"shape {distance}");
+            Assert.IsGreaterThanOrEqualTo(TargetSchematicBands.PathUnits(distance - 1), TargetSchematicBands.PathUnits(distance), $"path {distance}");
+            Assert.IsGreaterThanOrEqualTo(TargetSchematicBands.ShapeUnits(distance - 1), TargetSchematicBands.ShapeUnits(distance), $"shape {distance}");
         }
     }
 
@@ -65,7 +65,7 @@ public sealed class TargetSchematicPlannerTests
         {
             var distance = AimDistance(TargetSchematicPlanner.Plan(Fireball with { MaximumRange = range }, Metrics));
 
-            Assert.IsTrue(distance >= previousDistance - Tolerance, $"range {range}");
+            Assert.IsGreaterThanOrEqualTo(previousDistance - Tolerance, distance, $"range {range}");
             previousDistance = distance;
         }
     }
@@ -87,7 +87,7 @@ public sealed class TargetSchematicPlannerTests
         var schematic = TargetSchematicPlanner.PlanToFit(Fireball, DetailsMode.Simple, Metrics.LabelSize, null, new Vector2(stretchedOnce.Size.X, 200f));
 
         Assert.AreEqual(AimDistance(stretchedOnce), AimDistance(schematic), Tolerance);
-        Assert.IsTrue(AimDistance(schematic) > AimDistance(unstretched));
+        Assert.IsGreaterThan(AimDistance(unstretched), AimDistance(schematic));
     }
 
     [TestMethod]
@@ -143,7 +143,7 @@ public sealed class TargetSchematicPlannerTests
         Assert.AreEqual(2, path.Count(static stroke => stroke.Kind == TargetSchematicStrokeKind.Line && stroke.Pattern.Dash == 0f));
         Assert.AreEqual(1, path.Count(static stroke => stroke.Kind == TargetSchematicStrokeKind.BreakMark));
         var arrowhead = path.Single(static stroke => stroke.Kind == TargetSchematicStrokeKind.Arrowhead);
-        Assert.IsTrue(arrowhead.Start.X < aim.Start.X - TargetSchematicBands.ShapeUnits(3) * Metrics.Unit);
+        Assert.IsLessThan(aim.Start.X - TargetSchematicBands.ShapeUnits(3) * Metrics.Unit, arrowhead.Start.X);
 
         var circle = schematic.Strokes.Single(static stroke => stroke.Role == TargetSchematicStrokeRole.Shape);
         Assert.AreEqual(TargetSchematicStrokeKind.Arc, circle.Kind);
@@ -155,7 +155,7 @@ public sealed class TargetSchematicPlannerTests
         var range = schematic.Labels.Single(static slot => slot.Label == TargetSchematicLabel.Range);
         Assert.AreEqual(TargetSchematicLabelPlacement.AboveCentred, range.Placement);
         Assert.AreEqual((caster.X + aim.Start.X) / 2f, range.Anchor.X, Tolerance);
-        Assert.IsTrue(range.Anchor.Y > circle.Start.Y + circle.Radius, "the range sits below the circle");
+        Assert.IsGreaterThan(circle.Start.Y + circle.Radius, range.Anchor.Y, "the range sits below the circle");
 
         var radius = schematic.Labels.Single(static slot => slot.Label == TargetSchematicLabel.AreaSize);
         Assert.AreEqual(TargetSchematicLabelPlacement.AboveStart, radius.Placement);

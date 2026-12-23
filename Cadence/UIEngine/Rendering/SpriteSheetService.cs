@@ -1,4 +1,7 @@
+using System.Runtime.InteropServices;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using SpriteFormat;
 
 namespace UIEngine.Rendering;
 
@@ -16,9 +19,13 @@ public sealed class SpriteSheetService
 {
     private readonly GraphicsDevice? _graphicsDevice;
     private readonly string _spritesheetsDirectory;
-    private readonly Dictionary<string, Texture2D> _texturesByPath = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Path, bool Smooth), LoadedSheet> _sheetsByPath = [];
     private readonly HashSet<string> _failedPaths = new(StringComparer.Ordinal);
+    private readonly SpriteOpaqueParts _opaqueParts = new();
     private int _texturesVersion;
+
+    /// <summary>A sheet's texture, and which of its pixels are painted, both from the one decode of its file.</summary>
+    private sealed record LoadedSheet(Texture2D Texture, SpritePaintMask PaintMask);
 
     /// <param name="graphicsDevice">
     /// Nullable so this type can be constructed in headless tests that never call GetTexture --
@@ -54,7 +61,7 @@ public sealed class SpriteSheetService
     }
 
     /// <summary>sheet's texture, loaded the first time any sprite on it is drawn and kept on the sheet; null when its file can't be drawn -- a path leaving the folder, no file, or one that won't decode -- so its sprites draw their glyphs instead.</summary>
-    /// <remarks>A sheet object made outside the resolver finds a texture already loaded for its path, so no sheet is ever loaded twice; a path that failed is tried again only after ForgetTextures.</remarks>
+    /// <remarks>A sheet object made outside the resolver finds a texture already loaded for its path and smoothness, so no sheet is ever loaded twice; a path that failed is tried again only after ForgetTextures.</remarks>
     public Texture2D? GetTexture(SpriteSheet sheet)
     {
         if (sheet.Texture is { } kept && sheet.TextureVersion == _texturesVersion)
@@ -62,27 +69,36 @@ public sealed class SpriteSheetService
             return kept;
         }
 
-        sheet.Texture = LoadTexture(sheet.RelativePath);
+        var loaded = LoadSheet(sheet.RelativePath, sheet.Smooth);
+        sheet.Texture = loaded?.Texture;
+        sheet.PaintMask = loaded?.PaintMask;
         sheet.TextureVersion = _texturesVersion;
         return sheet.Texture;
     }
 
+    /// <summary>The part of topLeft and size, where sprite is drawn, that its opaque pixels cover: the box around the figure without its cell's empty margins. All of it when the sheet can't be read.</summary>
+    public Rectangle PaintedArea(SpriteView sprite, Vector2 topLeft, Vector2 size) =>
+        _graphicsDevice is not null && GetTexture(sprite.Sheet) is not null && sprite.Sheet.PaintMask is { } paintMask
+            ? _opaqueParts.PaintedArea(paintMask, sprite, topLeft, size)
+            : SpriteOpaqueParts.AreaOf(new Rectangle(0, 0, 1, 1), new Point(1, 1), SpriteCellTransform.None, topLeft, size);
+
     /// <summary>Forgets every texture loaded and every path that failed, between frames, so each sheet is read from its file again when next drawn -- after its file changed on disk.</summary>
     public void ForgetTextures()
     {
-        foreach (var texture in _texturesByPath.Values)
+        foreach (var loaded in _sheetsByPath.Values)
         {
-            texture.Dispose();
+            loaded.Texture.Dispose();
         }
 
-        _texturesByPath.Clear();
+        _sheetsByPath.Clear();
         _failedPaths.Clear();
+        _opaqueParts.Clear();
         _texturesVersion++;
     }
 
-    private Texture2D? LoadTexture(string relativePath)
+    private LoadedSheet? LoadSheet(string relativePath, bool smooth)
     {
-        if (_texturesByPath.TryGetValue(relativePath, out var loaded))
+        if (_sheetsByPath.TryGetValue((relativePath, smooth), out var loaded))
         {
             return loaded;
         }
@@ -113,9 +129,9 @@ public sealed class SpriteSheetService
             ArgumentNullException.ThrowIfNull(_graphicsDevice);
             try
             {
-                var texture = Texture2D.FromStream(_graphicsDevice, stream);
-                _texturesByPath.Add(relativePath, texture);
-                return texture;
+                loaded = Upload(_graphicsDevice, stream, smooth);
+                _sheetsByPath.Add((relativePath, smooth), loaded);
+                return loaded;
             }
             catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
             {
@@ -124,7 +140,28 @@ public sealed class SpriteSheetService
         }
     }
 
-    private Texture2D? Fail(string relativePath, string reason)
+    /// <summary>Decodes stream once, taking the paint mask from the pixels before they are uploaded.</summary>
+    private static LoadedSheet Upload(GraphicsDevice graphicsDevice, Stream stream, bool smooth)
+    {
+        Texture2D.TextureDataFromStreamEXT(stream, out var width, out var height, out var bytes);
+        if (bytes is null || width <= 0 || height <= 0)
+        {
+            throw new InvalidOperationException("The image won't decode.");
+        }
+
+        var pixels = MemoryMarshal.Cast<byte, Color>(bytes.AsSpan(0, width * height * 4)).ToArray();
+        var paintMask = new SpritePaintMask(pixels, width, height);
+        if (smooth)
+        {
+            return new LoadedSheet(SmoothTextures.WithMipmaps(graphicsDevice, pixels, width, height), paintMask);
+        }
+
+        var texture = new Texture2D(graphicsDevice, width, height);
+        texture.SetData(pixels);
+        return new LoadedSheet(texture, paintMask);
+    }
+
+    private LoadedSheet? Fail(string relativePath, string reason)
     {
         _failedPaths.Add(relativePath);
         Console.Error.WriteLine($"[Sprites] Spritesheet '{relativePath}' can't be drawn, so its sprites draw their glyphs: {reason}");

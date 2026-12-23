@@ -13,7 +13,7 @@ namespace Builders.MapAreas;
 /// <summary>The Map tab's preview, drawn by AreaMapView with its buttons and hover readout: an area as the game builds it, or -- for a fixed placement -- a starting-window neighborhood as a seeded world generates it.</summary>
 /// <remarks>
 /// <para>
-/// The first row of buttons switches the layer shown; the second zooms, and for an area toggles the grid and rerolls the
+/// The first row of buttons switches the layer shown; the second zooms, and toggles the lighting and low walls, and for an area toggles the grid and rerolls the
 /// preview instance's seed (which changes only what Chance and OneOf rolled). A placement's preview has a world seed and
 /// Build, the starting window as a 3x3 grid of cells (its own by default; pressing one builds it, the one shown is
 /// highlighted), and arrows in the 8 directions around the map that build the neighborhood that way (refused past the
@@ -67,6 +67,7 @@ public sealed class MapPreviewWindow(ElementServices services, AreaPreviewCache 
     private AreaMapView? _mapView;
     private Button? _gridButton;
     private Button? _lightingButton;
+    private Button? _lowWallsButton;
     private TextWindow? _seedLine;
     private NumericField? _worldSeedField;
     private (int CellX, int CellY)? _shownNeighborhoodCell;
@@ -74,6 +75,7 @@ public sealed class MapPreviewWindow(ElementServices services, AreaPreviewCache 
     private MapLayer _layer = MapLayer.Ground;
     private bool _showsGrid = true;
     private bool _showsLighting;
+    private bool _showsLowWalls;
     private int _worldSeed = DefaultWorldSeed;
     private (int CellX, int CellY)? _neighborhoodCell;
     private NeighborhoodPreviewKey? _requestedNeighborhood;
@@ -208,6 +210,7 @@ public sealed class MapPreviewWindow(ElementServices services, AreaPreviewCache 
         _mapView = null;
         _gridButton = null;
         _lightingButton = null;
+        _lowWallsButton = null;
         _seedLine = null;
         _worldSeedField = null;
         _neighborhoodCellButtons.Clear();
@@ -259,6 +262,7 @@ public sealed class MapPreviewWindow(ElementServices services, AreaPreviewCache 
         _gridButton = AddButton(toolbar, "Grid", 56f, ToggleGrid);
         _gridButton.IsSelected = _showsGrid;
         AddLightingButton(toolbar);
+        AddLowWallsButton(toolbar);
         AddButton(toolbar, "Reroll", 66f, () => Reroll(area));
         _seedLine = CreateLine(width, string.Empty, ActivatableDetailsSections.BodyTextColor);
 
@@ -275,6 +279,7 @@ public sealed class MapPreviewWindow(ElementServices services, AreaPreviewCache 
         var zoomRow = AddToolbarRow(left, PlacementControlsWidth);
         AddZoomButtons(zoomRow);
         AddLightingButton(zoomRow);
+        AddLowWallsButton(zoomRow);
 
         var generation = AddToolbarRow(left, PlacementControlsWidth);
         AddLabel(generation, "World seed", 80f);
@@ -497,6 +502,7 @@ public sealed class MapPreviewWindow(ElementServices services, AreaPreviewCache 
         mapView.SetLayer(_layer);
         mapView.ShowsGrid = _showsGrid;
         mapView.ShowsLighting = _showsLighting;
+        mapView.ShowsLowWalls = _showsLowWalls;
         mapView.HoveredPositionChanged += ShowReadout;
         return mapView;
     }
@@ -601,6 +607,27 @@ public sealed class MapPreviewWindow(ElementServices services, AreaPreviewCache 
         if (_lightingButton is { } lightingButton)
         {
             lightingButton.IsSelected = _showsLighting;
+        }
+    }
+
+    private void AddLowWallsButton(Window toolbar)
+    {
+        _lowWallsButton = AddButton(toolbar, "Low walls", 78f, ToggleLowWalls);
+        _lowWallsButton.IsSelected = _showsLowWalls;
+        _lowWallsButton.TooltipText = "Cuts every wall that hides a floor behind it low, as the game does around the player";
+    }
+
+    private void ToggleLowWalls()
+    {
+        _showsLowWalls = !_showsLowWalls;
+        if (_mapView is { } mapView)
+        {
+            mapView.ShowsLowWalls = _showsLowWalls;
+        }
+
+        if (_lowWallsButton is { } lowWallsButton)
+        {
+            lowWallsButton.IsSelected = _showsLowWalls;
         }
     }
 

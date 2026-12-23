@@ -20,7 +20,7 @@ movement bindings in Diablo II, III and IV, Path of Exile 1 and 2, Grim Dawn, To
 at the end).
 
 **Status:** written 2026-12-16; questions answered 2026-12-17 (see the end) and folded into Decisions 4, 8, 10, 11,
-12, 13 and 14. Phases 0-8 built (0-4 on 2026-12-17, 5-8 on 2026-12-18; Phases 3-6 checked; Phase 8 awaiting the in-game check).
+12, 13 and 14. Phases 0-8 built (0-4 on 2026-12-17, 5-8 on 2026-12-18; Phases 3-6 checked; Phase 8 checked 2026-12-22). **Part 3 is complete.**
 
 ## What the code says today
 

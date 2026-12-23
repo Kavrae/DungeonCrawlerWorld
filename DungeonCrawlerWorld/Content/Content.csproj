@@ -4,6 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RegisteredSpritesheets>$([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)Definitions\Master\Sheets.jsonl')), '(?s).*?"p":"([^"]*)"|.+', 'Spritesheets/$1;'))</RegisteredSpritesheets>
   </PropertyGroup>
 
   <ItemGroup>
@@ -15,11 +16,9 @@
     </None>
 
     <!--
-      A single recursive wildcard rather than one entry per file: the Workshop's Sheets tab can
-      register any PNG under this folder, from any vendored pack, at any time.
-      Enumerating files individually here meant every new sheet needed a matching
-      manual csproj edit too, and forgetting one is exactly what a missing-file exception at
-      runtime looks like (a real bug hit in practice, not hypothetical).
+      The sheets the Sheets table registers, read from the table itself, so registering a sheet in the Workshop is all it
+      takes to ship it. The packs hold several times as much again (double-size copies, single frames, previews, engine
+      projects) that no sprite draws, and none of it is copied.
     -->
     <!--
       The game's own compiled effects (fx_2_0, SpriteEffectService.Load); an Effects\SpriteUber.fxb replaces UIEngine's
@@ -29,10 +28,16 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
 
-    <Content Include="Spritesheets\**\*.png">
+    <!--
+      The Spritesheets folder is on no repository (its packs' licences don't allow it), so a sheet the table names may be
+      missing: only the ones on disk are copied, and the game draws the glyphs of the sprites on the rest.
+    -->
+    <SpritesheetOnDisk Include="Spritesheets\**\*.png" />
+    <MissingSpritesheet Include="$([MSBuild]::Unescape($(RegisteredSpritesheets)))" Exclude="Spritesheets/;@(SpritesheetOnDisk)" />
+    <Content Include="$([MSBuild]::Unescape($(RegisteredSpritesheets)))" Exclude="Spritesheets/;@(MissingSpritesheet)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <None Include="Spritesheets\Pixel Crawler - Free Pack\Terms.txt">
+    <None Include="Spritesheets\*.md;Spritesheets\*\Terms.txt;Spritesheets\*\LICENSE.txt;Spritesheets\iso-dungeon-collection-full\*\LICENSE.txt;Spritesheets\DungeonMagicVFX_FULL\README*.md">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
 

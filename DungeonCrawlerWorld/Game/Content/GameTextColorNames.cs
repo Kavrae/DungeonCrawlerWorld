@@ -1,10 +1,10 @@
 using Engine.Content;
-using Game.Modules.Lootboxes;
+using Game.Modules.Rarity;
 
 namespace Game.Content;
 
 /// <summary>The colour names the game's formatted text can use, as in "[color=Fire]fire[/color]".</summary>
-/// <remarks>What a name looks like is Presentation's (GameTextColors). Every damage type but Physical has one by its name, and every loot box rarity too.</remarks>
+/// <remarks>What a name looks like is Presentation's (GameTextColors). Every damage type but Physical has one by its name, and every rarity (ItemRarity) too.</remarks>
 public static class GameTextColorNames
 {
     public const string Fire = nameof(Fire);
@@ -34,7 +34,7 @@ public static class GameTextColorNames
     /// <summary>Something worth noticing, good or bad.</summary>
     public const string Emphasis = nameof(Emphasis);
 
-    public static IReadOnlyList<string> All { get; } = [Fire, Toxic, Energy, Lightning, Blast, Magic, Health, Mana, Positive, Negative, Emphasis, .. Enum.GetNames<LootboxRarity>()];
+    public static IReadOnlyList<string> All { get; } = [Fire, Toxic, Energy, Lightning, Blast, Magic, Health, Mana, Positive, Negative, Emphasis, .. Enum.GetNames<ItemRarity>()];
 
     internal static void Declare(ContentTypeDeclarations contentTypes)
     {

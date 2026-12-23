@@ -1,3 +1,4 @@
+using Microsoft.Xna.Framework;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
@@ -95,10 +96,6 @@ public sealed class SpriteEffectServiceTests
     }
 
     [TestMethod]
-    public void TileOverlay_HoldsTwoFillsBetweenTheWashAndTheRing() =>
-        Assert.AreEqual(SpriteEffectTileOverlay.RingTexel, SpriteEffectTileOverlay.FirstFillTexel + SpriteEffectTileOverlay.FillsPerTile);
-
-    [TestMethod]
     [DataRow("OutlineOnlyFlag", SpriteEffectVertexStyle.OutlineOnlyFlag)]
     [DataRow("LitByLightFlag", SpriteEffectVertexStyle.LitByLightFlag)]
     public void Shader_DeclaresEveryStyleFlagWithItsValue(string constant, byte expected)
@@ -118,13 +115,13 @@ public sealed class SpriteEffectServiceTests
     }
 
     [TestMethod]
-    public void DrawStyle_WritesModeGlowAndGroundRowIntoTheVertex()
+    public void DrawStyle_WritesModeGlowAndGroundPointIntoTheVertex()
     {
-        var style = SpriteDrawStyle.Desaturated.WithGlowAlongGroundRow(123.5f);
+        var style = SpriteDrawStyle.Desaturated.WithGlowAtGroundPoint(new Vector2(40.5f, 123.5f));
 
-        Assert.AreEqual(new SpriteEffectVertexStyle((byte)SpriteDrawMode.Desaturate, (byte)SpriteGlow.AlongGroundRow, 0, 0, 123.5f), style.ToVertexStyle());
+        Assert.AreEqual(new SpriteEffectVertexStyle((byte)SpriteDrawMode.Desaturate, (byte)SpriteGlow.AtGroundPoint, 0, 0, new Vector2(40.5f, 123.5f)), style.ToVertexStyle());
         Assert.AreEqual(SpriteGlow.AtPixel, style.WithGlowAtPixel().Glow);
-        Assert.AreEqual(0f, style.WithGlowAtPixel().GroundRowY);
+        Assert.AreEqual(Vector2.Zero, style.WithGlowAtPixel().GroundPoint);
     }
 
     [TestMethod]
@@ -132,7 +129,7 @@ public sealed class SpriteEffectServiceTests
     {
         var style = SpriteDrawStyle.Plain.WithGlowAtPixel().WithFade(SpriteDrawMode.FadeOutward, 5);
 
-        Assert.AreEqual(new SpriteEffectVertexStyle((byte)SpriteDrawMode.FadeOutward, (byte)SpriteGlow.AtPixel, 0, 5, 0f), style.ToVertexStyle());
+        Assert.AreEqual(new SpriteEffectVertexStyle((byte)SpriteDrawMode.FadeOutward, (byte)SpriteGlow.AtPixel, 0, 5, Vector2.Zero), style.ToVertexStyle());
     }
 
     [TestMethod]
@@ -140,7 +137,7 @@ public sealed class SpriteEffectServiceTests
     {
         var style = new SpriteDrawStyle(SpriteDrawMode.Shadow).WithGlowAtPixel();
 
-        Assert.AreEqual(new SpriteEffectVertexStyle(5, (byte)SpriteGlow.AtPixel, 0, 0, 0f), style.ToVertexStyle());
+        Assert.AreEqual(new SpriteEffectVertexStyle(5, (byte)SpriteGlow.AtPixel, 0, 0, Vector2.Zero), style.ToVertexStyle());
     }
 
     [TestMethod]
@@ -160,7 +157,7 @@ public sealed class SpriteEffectServiceTests
         Assert.IsFalse(SpriteEffectService.AcceptsOverride(OverridePath, SpriteEffectVertex.Version + 1, problems));
 
         var lines = problems.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
-        Assert.AreEqual(1, lines.Length);
+        Assert.HasCount(1, lines);
         StringAssert.Contains(lines[0], OverridePath);
         StringAssert.Contains(lines[0], $"VertexVersion {SpriteEffectVertex.Version + 1}");
         StringAssert.Contains(lines[0], $"vertex version {SpriteEffectVertex.Version}");

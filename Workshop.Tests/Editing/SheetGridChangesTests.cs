@@ -7,7 +7,6 @@ using Game.Bootstrap;
 using Game.Content;
 using SpriteFormat;
 using Workshop.Editing;
-using UIEngine.TileMaps;
 
 namespace Workshop.Tests.Editing;
 
@@ -54,7 +53,7 @@ public sealed class SheetGridChangesTests
         var workspace = new ContentWorkspace(Session.Value, saving);
         var sheets = new ContentEditingTable<SpriteSheetRecord>(workspace, GameContent.SheetsTable, SheetsTab.TabTitle, SpriteSheets.Load(Path.Combine(_masterDirectory, GameContent.SheetsFileName)).All, static sheet => sheet.DisplayName, static _ => null, static _ => [], placeholderJsonOf: SheetsTab.PlaceholderJsonOf, newRecords: SheetsTab.NewRecords, offersCascade: false);
         sheets.EvaluateAll();
-        var sprites = new ContentEditingTable<SpriteManifestEntry>(workspace, GameContent.SpritesTable, SpritesTab.TabTitle, SpriteManifest.Load(Path.Combine(_masterDirectory, GameContent.SpritesFileName), ThreeQuarterProjection.ViewReachBox).Entries, static entry => entry.Name, static _ => null, static _ => [], placeholderJsonOf: SpritesTab.PlaceholderJsonOf, newRecords: SpritesTab.NewRecords, offersCascade: false);
+        var sprites = new ContentEditingTable<SpriteManifestEntry>(workspace, GameContent.SpritesTable, SpritesTab.TabTitle, SpriteManifest.Load(Path.Combine(_masterDirectory, GameContent.SpritesFileName), global::Presentation.MapRendering.GameMapView.PlacementRules).Entries, static entry => entry.Name, static _ => null, static _ => [], placeholderJsonOf: SpritesTab.PlaceholderJsonOf, newRecords: SpritesTab.NewRecords, offersCascade: false);
         sprites.EvaluateAll();
         var check = new SheetGridChanges(sheets, sprites, () => Today);
         var editing = new ContentEditing(workspace);
@@ -71,9 +70,9 @@ public sealed class SheetGridChangesTests
 
     private static IEnumerable<SpriteManifestCell> CellsOf(SpriteManifestEntry entry) => entry.Cells.Concat(entry.Top?.Cells ?? []).OfType<SpriteManifestCell>();
 
-    /// <summary>The sheet most sprites draw from.</summary>
+    /// <summary>A sheet a sprite draws a cell past the first column of from, the one most sprites do: a spacing change re-cuts it.</summary>
     private static Guid BusiestSheet(Opened opened) =>
-        opened.Sprites.Documents.SelectMany(document => CellsOf(document.LastGood).Select(static cell => cell.SheetId).Distinct()).GroupBy(static id => id).OrderByDescending(static group => group.Count()).First().Key;
+        opened.Sprites.Documents.SelectMany(document => CellsOf(document.LastGood).Where(static cell => cell.Column > 0).Select(static cell => cell.SheetId).Distinct()).GroupBy(static id => id).OrderByDescending(static group => group.Count()).First().Key;
 
     [TestMethod]
     public void ASpacingChange_MarksOnlyTheSpritesWithACellItReCuts()

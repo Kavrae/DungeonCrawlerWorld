@@ -2,38 +2,47 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using SpriteFormat;
 using UIEngine.Rendering;
+using UIEngine.TileMaps;
 
 namespace Workshop.Sprites;
 
 /// <summary>Draws a manifest cell -- its sheet's pixels, turned, flipped and tinted as the cell says -- the way the map draws a sprite (SpriteRenderer), so a preview through the sprite effect looks as the game does.</summary>
 /// <param name="sheets">The sheets as they are held now: read on every draw, so an edit to a sheet's grid shows at once.</param>
 /// <param name="sheetExists">Whether a sheet path names a PNG in the spritesheets folder that can be drawn; a cell on any other draws nothing (the Error List names it).</param>
-/// <param name="reachBox">The reach of the game's projection, which sprites are held to (WorkshopHostOptions.SpriteReachBox).</param>
-public sealed class SpriteCellDrawer(SpriteSheetService spriteSheetService, Func<SpriteSheets> sheets, Func<string, bool> sheetExists, SpriteReachBox reachBox)
+/// <param name="projection">The game's projection, which the previews place sprites by and hold them to.</param>
+/// <param name="gameTileWidth">Pixels wide the game draws a tile: what a sheet or a cell is first shown at (SpriteGameScale).</param>
+public sealed class SpriteCellDrawer(SpriteSheetService spriteSheetService, Func<SpriteSheets> sheets, Func<string, bool> sheetExists, ITileProjection projection, float gameTileWidth)
 {
+    /// <summary>Pixels wide the game draws a tile.</summary>
+    public float GameTileWidth => gameTileWidth;
+
     /// <summary>The sheets cells are drawn from, as they are held now.</summary>
     public SpriteSheets Sheets => sheets();
 
     /// <summary>Whether a sheet path is a file in the spritesheets folder.</summary>
     public bool SheetExists(string sheetPath) => sheetExists(sheetPath);
 
-    /// <summary>The box sprites are held to: the reach of the game's projection.</summary>
-    public SpriteReachBox ReachBox => reachBox;
+    /// <summary>The game's projection.</summary>
+    public ITileProjection Projection => projection;
 
-    private readonly Dictionary<string, SpriteSheet> _sheetsByPath = new(StringComparer.Ordinal);
+    /// <summary>How the game's projection places sprites, which their records are checked by.</summary>
+    public SpritePlacementRules PlacementRules => projection.PlacementRules;
 
-    /// <summary>The texture of the sheet at path, or null when its file can't be drawn now (asked again on each call, so a file put there later draws once FilesChanged has been told).</summary>
-    public Texture2D? TextureOf(string sheetPath)
+    private readonly Dictionary<(string Path, bool Smooth), SpriteSheet> _sheetsByPathAndSmoothness = [];
+
+    /// <summary>The texture of sheetRecord, smooth or crisp as it says, or null when its file can't be drawn now (asked again on each call, so a file put there later draws once FilesChanged has been told).</summary>
+    public Texture2D? TextureOf(SpriteSheetRecord sheetRecord)
     {
-        if (!sheetExists(sheetPath))
+        if (!sheetExists(sheetRecord.Path))
         {
             return null;
         }
 
-        if (!_sheetsByPath.TryGetValue(sheetPath, out var sheet))
+        var key = (sheetRecord.Path, sheetRecord.Smooth);
+        if (!_sheetsByPathAndSmoothness.TryGetValue(key, out var sheet))
         {
-            sheet = new SpriteSheet(sheetPath);
-            _sheetsByPath.Add(sheetPath, sheet);
+            sheet = new SpriteSheet(sheetRecord.Path, sheetRecord.Smooth);
+            _sheetsByPathAndSmoothness.Add(key, sheet);
         }
 
         return spriteSheetService.GetTexture(sheet);
@@ -46,7 +55,7 @@ public sealed class SpriteCellDrawer(SpriteSheetService spriteSheetService, Func
     public void Draw<TTarget>(TTarget target, SpriteManifestCell cell, Vector2 topLeft, Vector2 size, float alphaMultiplier = 1f)
         where TTarget : ISpriteDrawTarget
     {
-        if (sheets().SheetOf(cell) is not { } sheet || TextureOf(sheet.Path) is not { } texture)
+        if (sheets().SheetOf(cell) is not { } sheet || TextureOf(sheet) is not { } texture)
         {
             return;
         }

@@ -484,6 +484,22 @@ public sealed class FloorBuilderTests
         Assert.ThrowsExactly<OperationCanceledException>(() => builder.Plan(world.Map, new NeighborhoodRecord(-1, 0, seed: 42), populationSeed: 7, new CancellationToken(canceled: true)));
     }
 
+    [TestMethod]
+    public void PopulateFloor_ReturnsEveryRadiatingCellOfTheMap()
+    {
+        var pass = Build(new Map(new MapBounds(-1024, 0, 1024, 40, 3)));
+        var context = pass.Context;
+
+        var planned = FloorBuilder.PopulateFloor(pass.World, pass.EcsContext, new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber), pass.Factory, context.Terrain, context.Auras, context.Definitions, context.Areas, context.UniqueEntities);
+
+        var scanned = new HashSet<TerrainAuraCell>();
+        TerrainAuraSources.ForEach(pass.World, context.Terrain, context.Auras, (position, aura) => scanned.Add(new TerrainAuraCell(position, aura)));
+        var listed = planned.SelectMany(row => row).ToList();
+        Assert.IsNotEmpty(scanned, "Precondition: the floor has lava.");
+        Assert.HasCount(scanned.Count, listed);
+        Assert.IsTrue(scanned.SetEquals(listed));
+    }
+
     /// <summary>The aura cells a plan lists for each row are exactly what scanning that row of the loaded neighborhood finds, in the same order -- so announcing them is the same as the handlers scanning.</summary>
     [TestMethod]
     public void Plan_AuraCellsByRow_MatchScanningTheLoadedRows()

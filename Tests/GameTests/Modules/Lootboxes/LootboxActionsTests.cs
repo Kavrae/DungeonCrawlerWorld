@@ -3,6 +3,7 @@ using Engine.Events;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
 using Game.Modules.Lootboxes;
+using Game.Modules.Rarity;
 
 namespace Tests.GameTests.Modules.Lootboxes;
 
@@ -40,7 +41,7 @@ public sealed class LootboxActionsTests
     public void Grant_SameTypeAndRarityTwice_StacksIntoOneStackOfTwo()
     {
         var (componentManager, lootboxCatalog, eventBus) = CreateSetup();
-        var reward = new LootboxReward(LootboxTypes.Adventurer.Id, LootboxRarity.Bronze);
+        var reward = new LootboxReward(LootboxTypes.Adventurer.Id, ItemRarity.Bronze);
 
         LootboxActions.Grant(componentManager, lootboxCatalog, eventBus, EntityId, reward);
         LootboxActions.Grant(componentManager, lootboxCatalog, eventBus, EntityId, reward);
@@ -55,8 +56,8 @@ public sealed class LootboxActionsTests
     {
         var (componentManager, lootboxCatalog, eventBus) = CreateSetup();
 
-        LootboxActions.Grant(componentManager, lootboxCatalog, eventBus, EntityId, new LootboxReward(LootboxTypes.Adventurer.Id, LootboxRarity.Bronze));
-        LootboxActions.Grant(componentManager, lootboxCatalog, eventBus, EntityId, new LootboxReward(LootboxTypes.Adventurer.Id, LootboxRarity.Silver));
+        LootboxActions.Grant(componentManager, lootboxCatalog, eventBus, EntityId, new LootboxReward(LootboxTypes.Adventurer.Id, ItemRarity.Bronze));
+        LootboxActions.Grant(componentManager, lootboxCatalog, eventBus, EntityId, new LootboxReward(LootboxTypes.Adventurer.Id, ItemRarity.Silver));
 
         Assert.HasCount(2, Stacks(componentManager));
     }
@@ -67,8 +68,8 @@ public sealed class LootboxActionsTests
         var (componentManager, lootboxCatalog, eventBus) = CreateSetup();
         var itemId = Guid.NewGuid();
 
-        LootboxActions.Grant(componentManager, lootboxCatalog, eventBus, EntityId, new LootboxReward(LootboxTypes.Boss.Id, LootboxRarity.Gold, ContentsOf(itemId)));
-        LootboxActions.Grant(componentManager, lootboxCatalog, eventBus, EntityId, new LootboxReward(LootboxTypes.Boss.Id, LootboxRarity.Gold, ContentsOf(itemId)));
+        LootboxActions.Grant(componentManager, lootboxCatalog, eventBus, EntityId, new LootboxReward(LootboxTypes.Boss.Id, ItemRarity.Gold, ContentsOf(itemId)));
+        LootboxActions.Grant(componentManager, lootboxCatalog, eventBus, EntityId, new LootboxReward(LootboxTypes.Boss.Id, ItemRarity.Gold, ContentsOf(itemId)));
 
         var stacks = Stacks(componentManager);
         Assert.HasCount(1, stacks);
@@ -79,7 +80,7 @@ public sealed class LootboxActionsTests
     public void Grant_OverriddenAndUsualBoxOfOneKind_NeverStackTogether_InEitherOrder()
     {
         var (componentManager, lootboxCatalog, eventBus) = CreateSetup();
-        var usual = new LootboxReward(LootboxTypes.Boss.Id, LootboxRarity.Gold);
+        var usual = new LootboxReward(LootboxTypes.Boss.Id, ItemRarity.Gold);
         var overridden = usual with { Contents = ContentsOf(Guid.NewGuid()) };
 
         LootboxActions.Grant(componentManager, lootboxCatalog, eventBus, EntityId, overridden);
@@ -97,8 +98,8 @@ public sealed class LootboxActionsTests
     {
         var (componentManager, lootboxCatalog, eventBus) = CreateSetup();
 
-        LootboxActions.Grant(componentManager, lootboxCatalog, eventBus, EntityId, new LootboxReward(LootboxTypes.Boss.Id, LootboxRarity.Gold, ContentsOf(Guid.NewGuid())));
-        LootboxActions.Grant(componentManager, lootboxCatalog, eventBus, EntityId, new LootboxReward(LootboxTypes.Boss.Id, LootboxRarity.Gold, ContentsOf(Guid.NewGuid())));
+        LootboxActions.Grant(componentManager, lootboxCatalog, eventBus, EntityId, new LootboxReward(LootboxTypes.Boss.Id, ItemRarity.Gold, ContentsOf(Guid.NewGuid())));
+        LootboxActions.Grant(componentManager, lootboxCatalog, eventBus, EntityId, new LootboxReward(LootboxTypes.Boss.Id, ItemRarity.Gold, ContentsOf(Guid.NewGuid())));
 
         Assert.HasCount(2, Stacks(componentManager));
     }
@@ -107,7 +108,7 @@ public sealed class LootboxActionsTests
     public void Grant_PublishesLootboxGrantedEvent()
     {
         var (componentManager, lootboxCatalog, eventBus) = CreateSetup();
-        var reward = new LootboxReward(LootboxTypes.Weapon.Id, LootboxRarity.Bronze);
+        var reward = new LootboxReward(LootboxTypes.Weapon.Id, ItemRarity.Bronze);
         LootboxGrantedEvent? published = null;
         eventBus.Subscribe<LootboxGrantedEvent>(granted => published = granted);
 

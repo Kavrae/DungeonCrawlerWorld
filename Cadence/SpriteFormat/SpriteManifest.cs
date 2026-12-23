@@ -76,7 +76,7 @@ public sealed class SpriteManifest
     }
 
     /// <summary>Reads and checks the Sprites table at path against the Sheets table beside it, each entry held to reachBox; a missing file is an empty manifest, and the sheets' problems come first among its own.</summary>
-    public static SpriteManifest Load(string path, SpriteReachBox reachBox)
+    public static SpriteManifest Load(string path, SpritePlacementRules reachBox)
     {
         var sheets = SpriteSheets.Load(Path.Combine(Path.GetDirectoryName(path) ?? string.Empty, SpriteSheets.FileName));
         var manifest = File.Exists(path) ? Read(File.ReadAllText(path, Encoding.UTF8), Path.GetFileName(path), sheets, reachBox) : FromEntries([], sheets, reachBox);
@@ -85,7 +85,7 @@ public sealed class SpriteManifest
 
     /// <summary>Reads and checks the Sprites and Sheets tables across layers, as every content table is read (a later layer's line for a Guid wins, a disabled one redirects): master's, then each mod's beside it; each record that fails is left out and listed, the sheets' first.</summary>
     /// <remarks>A mod's sheet names its PNG under the game's spritesheets folder, as master's does.</remarks>
-    public static SpriteManifest Load(ContentLayers layers, SpriteReachBox reachBox)
+    public static SpriteManifest Load(ContentLayers layers, SpritePlacementRules reachBox)
     {
         var failures = new List<ContentFailure>();
         var sheetRecords = layers.ReadTable<SpriteSheetRecord>(SpriteSheets.FileName, SpriteSheets.TableName, Types, NoContentReferences.Instance, failures);
@@ -97,7 +97,7 @@ public sealed class SpriteManifest
     }
 
     /// <summary>Reads and checks text, a whole Sprites table, against sheets, leaving out every record that fails, breaks a rule or repeats a name; fileName names it in problems.</summary>
-    public static SpriteManifest Read(string text, string fileName, SpriteSheets sheets, SpriteReachBox reachBox)
+    public static SpriteManifest Read(string text, string fileName, SpriteSheets sheets, SpritePlacementRules reachBox)
     {
         var failures = new List<ContentFailure>();
         var file = ContentTable.Read<SpriteManifestEntry>(text, fileName, TableName, Types, NoContentReferences.Instance, failures);
@@ -129,12 +129,12 @@ public sealed class SpriteManifest
     }
 
     /// <summary>A manifest of entries drawing from sheets, checked as Load checks a table's: each that breaks a rule or repeats a name is left out and reported.</summary>
-    public static SpriteManifest FromEntries(IEnumerable<SpriteManifestEntry> entries, SpriteSheets sheets, SpriteReachBox reachBox) => Check(entries, new Dictionary<Guid, Guid>(), sheets, reachBox, []);
+    public static SpriteManifest FromEntries(IEnumerable<SpriteManifestEntry> entries, SpriteSheets sheets, SpritePlacementRules reachBox) => Check(entries, new Dictionary<Guid, Guid>(), sheets, reachBox, []);
 
     /// <summary>A manifest of entries with redirects (a disabled sprite's Guid to its replacement's), checked as FromEntries checks.</summary>
-    public static SpriteManifest FromEntries(IEnumerable<SpriteManifestEntry> entries, IReadOnlyDictionary<Guid, Guid> redirects, SpriteSheets sheets, SpriteReachBox reachBox) => Check(entries, redirects, sheets, reachBox, []);
+    public static SpriteManifest FromEntries(IEnumerable<SpriteManifestEntry> entries, IReadOnlyDictionary<Guid, Guid> redirects, SpriteSheets sheets, SpritePlacementRules reachBox) => Check(entries, redirects, sheets, reachBox, []);
 
-    private static SpriteManifest Check(IEnumerable<SpriteManifestEntry> candidates, IReadOnlyDictionary<Guid, Guid> redirects, SpriteSheets sheets, SpriteReachBox reachBox, List<string> problems)
+    private static SpriteManifest Check(IEnumerable<SpriteManifestEntry> candidates, IReadOnlyDictionary<Guid, Guid> redirects, SpriteSheets sheets, SpritePlacementRules reachBox, List<string> problems)
     {
         var entries = new List<SpriteManifestEntry>();
         var entriesByName = new Dictionary<string, SpriteManifestEntry>();

@@ -13,6 +13,7 @@ var saveName = Engine.Persistence.SaveArgument.Parse(args);
 var masterContentDirectory = DungeonCrawlerWorld.MasterContentArgument.Parse(args);
 var benchmarkCameraPan = DungeonCrawlerWorld.BenchmarkCameraPan.Parse(args);
 var benchmarkPlayerWalk = DungeonCrawlerWorld.BenchmarkPlayerWalk.Parse(args);
+var mapTileScale = UIEngine.TileMaps.MapTileScaleArgument.Parse(args, Presentation.MapRendering.GameMapView.Projection.WholePixelScaleStep);
 IReadOnlyList<ISettingsSource> settingsSources = [new CommandLineSettingsSource(args)];
 
 if (HeadlessArgument.IsPresent(args))
@@ -26,6 +27,6 @@ if (HeadlessArgument.IsPresent(args))
     return DungeonCrawlerWorld.HeadlessBenchmark.Run(randomSeed, headlessRange, settingsSources, mapSizeOverride, diagnosticsFeatures, diagnosticsLink, saveName, masterContentDirectory, benchmarkPlayerWalk);
 }
 
-using var game = new DungeonCrawlerWorld.GameLoop(settingsSources, diagnosticsFeatures, randomSeed, benchmarkFrameRange, mapSizeOverride, diagnosticsLink, saveName, masterContentDirectory, benchmarkCameraPan, benchmarkPlayerWalk);
+using var game = new DungeonCrawlerWorld.GameLoop(settingsSources, diagnosticsFeatures, randomSeed, benchmarkFrameRange, mapSizeOverride, diagnosticsLink, saveName, masterContentDirectory, benchmarkCameraPan, benchmarkPlayerWalk, mapTileScale);
 game.Run();
 return 0;

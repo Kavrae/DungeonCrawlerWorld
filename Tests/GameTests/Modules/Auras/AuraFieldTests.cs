@@ -313,7 +313,7 @@ public sealed class AuraFieldTests
         field.EnsureBuilt();
         var acrossTheBorder = new Vector3Int(1022, 5, 0);
         var powerBefore = field.GetTotalPowerAt(acrossTheBorder, OrangeAuraId);
-        Assert.IsTrue(powerBefore > 0, "Precondition: the aura reaches across the border.");
+        Assert.IsGreaterThan(0, powerBefore, "Precondition: the aura reaches across the border.");
 
         eventBus.Publish(new TerrainUnloadingEvent(Neighborhoods.AreaOf(1, 0, 1)));
         world.Map.UnloadNeighborhood(1, 0);

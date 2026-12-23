@@ -24,6 +24,8 @@ public sealed class StrokeRendererTests
         public void FillRectangle(Vector2 position, Vector2 size, float rotation, Vector2 normalizedOrigin, Color color, SpriteDrawStyle style) =>
             Strips.Add((position, size, rotation, normalizedOrigin, color));
 
+        public void FillDiamond(Vector2 topLeft, Vector2 size, Color color, SpriteDrawStyle style) => throw new AssertFailedException("A stroke fills no diamond.");
+
         public Vector2 SnapToWholePixel(Vector2 position) => throw new AssertFailedException("A stroke draws no text.");
 
         public void DrawString(SpriteFontBase font, string text, Vector2 position, Color color, SpriteDrawStyle style, GlyphSynthesis glyphSynthesis) => throw new AssertFailedException("A stroke draws no text.");
@@ -44,7 +46,7 @@ public sealed class StrokeRendererTests
 
         StrokeRenderer.Line(target, new Vector2(10, 10), new Vector2(13, 14), 2f, Color.Red);
 
-        Assert.AreEqual(1, target.Strips.Count);
+        Assert.HasCount(1, target.Strips);
         var strip = target.Strips[0];
         Assert.AreEqual(new Vector2(10, 10), strip.Position);
         Assert.AreEqual(5f, strip.Size.X, Tolerance);
@@ -61,7 +63,7 @@ public sealed class StrokeRendererTests
 
         StrokeRenderer.Line(target, new Vector2(4, 4), new Vector2(4, 4), 1f, Color.White);
 
-        Assert.AreEqual(0, target.Strips.Count);
+        Assert.IsEmpty(target.Strips);
     }
 
     [TestMethod]
@@ -89,8 +91,8 @@ public sealed class StrokeRendererTests
     public void ArcSegmentCount_GrowsWithTheRadius_AndNeverFallsBelowTheMinimum()
     {
         Assert.AreEqual(StrokeRenderer.MinimumArcSegmentCount, StrokeRenderer.ArcSegmentCount(1f, MathHelper.TwoPi));
-        Assert.IsTrue(StrokeRenderer.ArcSegmentCount(100f, MathHelper.TwoPi) > StrokeRenderer.ArcSegmentCount(20f, MathHelper.TwoPi));
-        Assert.IsTrue(MathHelper.TwoPi * 100f / StrokeRenderer.ArcSegmentCount(100f, MathHelper.TwoPi) <= StrokeRenderer.MaximumArcSegmentLength);
+        Assert.IsGreaterThan(StrokeRenderer.ArcSegmentCount(20f, MathHelper.TwoPi), StrokeRenderer.ArcSegmentCount(100f, MathHelper.TwoPi));
+        Assert.IsLessThanOrEqualTo(StrokeRenderer.MaximumArcSegmentLength, MathHelper.TwoPi * 100f / StrokeRenderer.ArcSegmentCount(100f, MathHelper.TwoPi));
     }
 
     [TestMethod]
@@ -101,7 +103,7 @@ public sealed class StrokeRendererTests
 
         StrokeRenderer.CircleOutline(target, centre, 30f, 1f, Color.White);
 
-        Assert.AreEqual(StrokeRenderer.ArcSegmentCount(30f, MathHelper.TwoPi), target.Strips.Count);
+        Assert.HasCount(StrokeRenderer.ArcSegmentCount(30f, MathHelper.TwoPi), target.Strips);
         for (var index = 0; index < target.Strips.Count; index++)
         {
             Assert.AreEqual(30f, Vector2.Distance(centre, target.Strips[index].Position), 0.01f);
@@ -119,12 +121,12 @@ public sealed class StrokeRendererTests
 
         StrokeRenderer.OpenArrowhead(target, tip, 0f, 6f, MathHelper.Pi / 6f, 1f, Color.White);
 
-        Assert.AreEqual(2, target.Strips.Count);
+        Assert.HasCount(2, target.Strips);
         Assert.AreEqual(tip, target.Strips[0].Position);
         Assert.AreEqual(tip, target.Strips[1].Position);
         var first = target.EndOf(0);
         var second = target.EndOf(1);
-        Assert.IsTrue(first.X < tip.X);
+        Assert.IsLessThan(tip.X, first.X);
         Assert.AreEqual(first.X, second.X, Tolerance);
         Assert.AreEqual(tip.Y - first.Y, second.Y - tip.Y, Tolerance);
     }
@@ -136,7 +138,7 @@ public sealed class StrokeRendererTests
 
         StrokeRenderer.FillDiamond(target, new Vector2(20, 20), 10f, Color.White);
 
-        Assert.AreEqual(1, target.Strips.Count);
+        Assert.HasCount(1, target.Strips);
         var strip = target.Strips[0];
         Assert.AreEqual(new Vector2(20, 20), strip.Position);
         Assert.AreEqual(new Vector2(0.5f, 0.5f), strip.Origin);
@@ -153,7 +155,7 @@ public sealed class StrokeRendererTests
 
         StrokeRenderer.DiamondOutline(target, centre, 10f, 1f, Color.White);
 
-        Assert.AreEqual(4, target.Strips.Count);
+        Assert.HasCount(4, target.Strips);
         for (var index = 0; index < 4; index++)
         {
             Assert.AreEqual(10f, Vector2.Distance(centre, target.Strips[index].Position), Tolerance);
@@ -168,7 +170,7 @@ public sealed class StrokeRendererTests
 
         StrokeRenderer.BreakMark(target, new Vector2(50, 10), 0f, 5f, 6f, 1f, Color.White);
 
-        Assert.AreEqual(2, target.Strips.Count);
+        Assert.HasCount(2, target.Strips);
         Assert.AreEqual(target.Strips[0].Rotation, target.Strips[1].Rotation, Tolerance);
         var firstMiddle = (target.Strips[0].Position + target.EndOf(0)) / 2f;
         var secondMiddle = (target.Strips[1].Position + target.EndOf(1)) / 2f;
@@ -185,7 +187,7 @@ public sealed class StrokeRendererTests
 
         StrokeRenderer.HatchRectangle(target, topLeft, size, 4f, 1f, Color.White);
 
-        Assert.IsTrue(target.Strips.Count > 0);
+        Assert.IsNotEmpty(target.Strips);
         for (var index = 0; index < target.Strips.Count; index++)
         {
             foreach (var point in new[] { target.Strips[index].Position, target.EndOf(index) })
@@ -203,7 +205,7 @@ public sealed class StrokeRendererTests
 
         StrokeRenderer.FillCircle(target, new Vector2(8, 8), 5f, Color.Gold);
 
-        Assert.AreEqual(StrokeRenderer.CircleSliverCount, target.Strips.Count);
+        Assert.HasCount(StrokeRenderer.CircleSliverCount, target.Strips);
         Assert.IsTrue(target.Strips.TrueForAll(strip => strip.Position == new Vector2(8, 8) && strip.Size.X == 5f));
     }
 }

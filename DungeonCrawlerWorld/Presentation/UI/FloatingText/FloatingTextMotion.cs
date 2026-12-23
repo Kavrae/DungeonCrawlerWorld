@@ -8,7 +8,8 @@ namespace Presentation.UI.FloatingText;
 /// <remarks>
 /// Two phases: a rise of RiseDistanceTiles over RiseFrames, easing out while fading in from StartAlpha, then a slower
 /// drift at DriftTilesPerSecond while fading out, easing in, to nothing at LifetimeFrames. The horizontal drift runs at a
-/// constant speed for the whole lifetime. Offsets are in tiles; negative Y is up the screen.
+/// constant speed for the whole lifetime. Offsets are in tile widths on screen (TileMapCamera.TileScale), straight across
+/// and up or down the screen whatever the projection; negative Y is up the screen.
 /// </remarks>
 public static class FloatingTextMotion
 {

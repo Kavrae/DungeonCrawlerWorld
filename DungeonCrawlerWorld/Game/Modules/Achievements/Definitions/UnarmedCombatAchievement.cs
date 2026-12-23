@@ -1,4 +1,5 @@
 ﻿using Game.Modules.Lootboxes;
+using Game.Modules.Rarity;
 using Game.World;
 
 namespace Game.Modules.Achievements.Definitions;
@@ -16,7 +17,7 @@ public sealed class UnarmedCombatAchievement : IAchievementDefinition
     public string Description =>
         "So. You just gonna waltz right into something called a “World Dungeon” and you’re not even going to bring a weapon? You’re either braver than you look, or you’re just an idiot. Good luck with that, Van Damme.";
 
-    public LootboxReward? Lootbox => new(LootboxTypes.Weapon.Id, LootboxRarity.Bronze);
+    public LootboxReward? Lootbox => new(LootboxTypes.Weapon.Id, ItemRarity.Bronze);
 
     public string RewardText => "";
 

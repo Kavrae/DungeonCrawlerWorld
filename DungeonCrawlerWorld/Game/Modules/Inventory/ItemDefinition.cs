@@ -2,6 +2,7 @@ using Engine.Tags;
 using Game.Effects;
 using Game.Modules.Actions;
 using Game.Modules.Actions.Activators;
+using Game.Modules.Rarity;
 using Microsoft.Xna.Framework;
 
 namespace Game.Modules.Inventory;
@@ -48,6 +49,9 @@ public sealed record ItemDefinition(
         get => Activator is ScrollActivator scroll ? scroll.Spell.Effects : base.Effects;
         init => base.Effects = value;
     }
+
+    /// <summary>The rarity its icon is framed for; null for none. Set by the feature that makes the item (only loot boxes today); it isn't in the Items table.</summary>
+    public ItemRarity? Rarity { get; init; }
 
     public override GameplayTagSet DeclaredTags { get; } = Tags;
 

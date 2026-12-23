@@ -23,21 +23,26 @@ public sealed class WorkshopDebugging : IDisposable
     private LiveDiagnosticsSession? _sessionAtLaunch;
     private RunStatusKey _shownStatus;
 
+    /// <param name="mapTileScaleStep">What the game's map tile scales are multiples of (ITileProjection.WholePixelScaleStep).</param>
     /// <param name="reportDirectories">The folders the Reports section lists.</param>
-    public WorkshopDebugging(DiagnosticsLinkListener link, DebugLaunchOptionsStore store, GameLauncher gameLauncher, IReadOnlyList<string>? reportDirectories = null)
+    public WorkshopDebugging(DiagnosticsLinkListener link, DebugLaunchOptionsStore store, GameLauncher gameLauncher, int mapTileScaleStep, IReadOnlyList<string>? reportDirectories = null)
     {
         Link = link;
         ReportDirectories = reportDirectories ?? [];
         _store = store;
         _gameLauncher = gameLauncher;
+        MapTileScaleStep = mapTileScaleStep;
         _options = store.Load();
-        Problems = _options.ProblemsWith(gameLauncher.TargetArguments);
+        Problems = _options.ProblemsWith(gameLauncher.TargetArguments, MapTileScaleStep);
     }
 
     public DiagnosticsLinkListener Link { get; }
 
     /// <summary>The folders the Reports section lists diagnostics reports and saved benchmark runs from.</summary>
     public IReadOnlyList<string> ReportDirectories { get; }
+
+    /// <summary>What the game's map tile scales are multiples of.</summary>
+    public int MapTileScaleStep { get; }
 
     /// <summary>The launch options; setting them saves them for the next Workshop run, once they stop changing.</summary>
     public DebugLaunchOptions Options
@@ -52,7 +57,7 @@ public sealed class WorkshopDebugging : IDisposable
 
             _options = value;
             OptionsVersion++;
-            Problems = _options.ProblemsWith(_gameLauncher.TargetArguments);
+            Problems = _options.ProblemsWith(_gameLauncher.TargetArguments, MapTileScaleStep);
             _updatesUntilSave = SaveDelayFrames;
         }
     }

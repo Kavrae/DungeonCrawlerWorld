@@ -22,8 +22,8 @@ public sealed class TargetingView(TargetResolution targetResolution)
     public TargetingSpec EffectiveSpec(int casterEntityId, IActionActivator activator) => targetResolution.EffectiveSpec(casterEntityId, activator);
 
     /// <inheritdoc cref="TargetResolution.Select"/>
-    public TargetSelection Select(int casterEntityId, IActionActivator activator, TargetingMode mode, Vector3Int aimedTile, long now) =>
-        targetResolution.Select(casterEntityId, activator, mode, aimedTile, now);
+    public TargetSelection Select(int casterEntityId, IActionActivator activator, TargetingMode mode, Vector3Int aimedTile, long now, int? pointedAtEntityId = null) =>
+        targetResolution.Select(casterEntityId, activator, mode, aimedTile, now, pointedAtEntityId);
 
     /// <inheritdoc cref="TargetResolution.SelectEntity"/>
     public TargetSelection SelectEntity(int casterEntityId, IActionActivator activator, int targetEntityId) =>

@@ -1,4 +1,5 @@
 using Game.Modules.Lootboxes;
+using Game.Modules.Rarity;
 using Game.Modules.Shops;
 
 namespace Game.Modules.Achievements.Definitions;
@@ -15,7 +16,7 @@ public sealed class ScammedAchievement : IAchievementDefinition
 
     public string Description => "The shopkeeper seems oddly happy about this trade...";
 
-    public LootboxReward? Lootbox => new(LootboxTypes.Investor.Id, LootboxRarity.Bronze);
+    public LootboxReward? Lootbox => new(LootboxTypes.Investor.Id, ItemRarity.Bronze);
 
     public string RewardText => "";
 

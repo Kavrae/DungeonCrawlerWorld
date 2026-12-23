@@ -85,7 +85,7 @@ public sealed class ItemDetailsContent(
         switch (section)
         {
             case DetailsSection.Header:
-                _sections.BuildNameRowWithButtons(host, definition.SpriteId, definition.Glyph, definition.GlyphColor, definition.Name, width, column.HeaderButtons);
+                _sections.BuildNameRowWithButtons(host, definition.SpriteId, definition.Glyph, definition.GlyphColor, definition.Name, width, column.HeaderButtons, definition.Rarity);
                 break;
             case DetailsSection.Status:
                 _sections.BuildStatusSection(host, width, ToggleText.IsLit(definition), _displayedBlocker, _displayedCooldownSeconds);

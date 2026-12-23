@@ -19,6 +19,12 @@ public sealed class ContentTableLines
     private const string CarriageReturnLineFeed = "\r\n";
 
     private readonly List<string> _lines;
+
+    /// <summary>The Guid each line holds, null for one holding none: read once per line, so finding a record parses nothing.</summary>
+    private readonly List<Guid?> _lineIds;
+
+    /// <summary>The last line holding each Guid; null after a line moved, until the next search.</summary>
+    private Dictionary<Guid, int>? _lastIndexById;
     private readonly bool _endsWithLineBreak;
     private readonly string _lineBreak;
 
@@ -26,6 +32,7 @@ public sealed class ContentTableLines
     {
         Header = header;
         _lines = lines;
+        _lineIds = [.. lines.Select(IdOf)];
         _endsWithLineBreak = endsWithLineBreak;
         _lineBreak = lineBreak;
     }
@@ -82,7 +89,7 @@ public sealed class ContentTableLines
         var first = -1;
         for (var index = _lines.Count - 1; index >= 0; index--)
         {
-            if (!HoldsId(_lines[index], id))
+            if (_lineIds[index] != id)
             {
                 continue;
             }
@@ -90,6 +97,8 @@ public sealed class ContentTableLines
             if (first >= 0)
             {
                 _lines.RemoveAt(first);
+                _lineIds.RemoveAt(first);
+                _lastIndexById = null;
             }
 
             first = index;
@@ -101,11 +110,29 @@ public sealed class ContentTableLines
             return;
         }
 
-        _lines.Insert(InsertionIndexOf(id), line);
+        var insertionIndex = InsertionIndexOf(id);
+        _lines.Insert(insertionIndex, line);
+        _lineIds.Insert(insertionIndex, id);
+        _lastIndexById = null;
     }
 
     /// <summary>Removes every line holding id; false when none did.</summary>
-    public bool Remove(Guid id) => _lines.RemoveAll(line => HoldsId(line, id)) > 0;
+    public bool Remove(Guid id)
+    {
+        var removed = false;
+        for (var index = _lines.Count - 1; index >= 0; index--)
+        {
+            if (_lineIds[index] == id)
+            {
+                _lines.RemoveAt(index);
+                _lineIds.RemoveAt(index);
+                _lastIndexById = null;
+                removed = true;
+            }
+        }
+
+        return removed;
+    }
 
     /// <summary>The whole file: the header, then every line, each ending in the file's line break unless the file read had none at its end.</summary>
     public string ToText()
@@ -146,15 +173,19 @@ public sealed class ContentTableLines
 
     private int IndexOf(Guid id)
     {
-        for (var index = _lines.Count - 1; index >= 0; index--)
+        if (_lastIndexById is null)
         {
-            if (HoldsId(_lines[index], id))
+            _lastIndexById = [];
+            for (var index = 0; index < _lineIds.Count; index++)
             {
-                return index;
+                if (_lineIds[index] is { } lineId)
+                {
+                    _lastIndexById[lineId] = index;
+                }
             }
         }
 
-        return -1;
+        return _lastIndexById.TryGetValue(id, out var lastIndex) ? lastIndex : -1;
     }
 
     /// <summary>Before the first record line whose Guid comes after id in file order; at the end when none does.</summary>
@@ -162,7 +193,7 @@ public sealed class ContentTableLines
     {
         for (var index = 0; index < _lines.Count; index++)
         {
-            if (ContentTable.TryReadId(_lines[index], out var lineId) && ContentGuid.FileOrder.Compare(lineId, id) > 0)
+            if (_lineIds[index] is { } lineId && ContentGuid.FileOrder.Compare(lineId, id) > 0)
             {
                 return index;
             }
@@ -171,5 +202,5 @@ public sealed class ContentTableLines
         return _lines.Count;
     }
 
-    private static bool HoldsId(string line, Guid id) => ContentTable.TryReadId(line, out var lineId) && lineId == id;
+    private static Guid? IdOf(string line) => ContentTable.TryReadId(line, out var id) ? id : null;
 }

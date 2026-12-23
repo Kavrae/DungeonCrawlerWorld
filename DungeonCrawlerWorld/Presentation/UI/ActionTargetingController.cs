@@ -67,6 +67,9 @@ public sealed class ActionTargetingController(
     /// <summary>What HoveredFootprint was last resolved from, when everything it depends on is in the key; null resolves it again next Update.</summary>
     private HoveredFootprintKey? _hoveredFootprintKey;
 
+    /// <summary>The entity whose sprite the cursor was on when MapViewState.HoveredTile was found, null for bare ground: what a hotkey's re-press marks first.</summary>
+    private int? _hoveredEntityId;
+
     /// <summary>The hovered footprint, in order -- for MapGameOverlay's second pass and for tests.</summary>
     internal TileSet HoveredFootprint => _hoveredFootprint;
 
@@ -279,23 +282,43 @@ public sealed class ActionTargetingController(
 
         RefreshTargetableTiles(ArmedSpec(activator), playerTransform.Position, playerTransform.Size);
 
-        if (mousePosition is not { } mouse || !camera.TryGetHoveredTile(mouse, contentAbsolutePosition, out var hoveredColumnRow))
+        if (mousePosition is not { } mouse || !TryGetAimedTile(mouse, contentAbsolutePosition, playerTransform.Position.Z, out var hoveredTile, out _hoveredEntityId))
         {
             ClearHoveredFootprint();
             mapViewState.HoveredTile = null;
             return;
         }
 
-        var hoveredTile = new Vector3Int(hoveredColumnRow.X, hoveredColumnRow.Y, playerTransform.Position.Z);
         mapViewState.HoveredTile = hoveredTile;
 
-        if (TrySelectActivationTarget(CurrentArmed, activator, hoveredTile, isMapClick: true, fallsBackFromUntargetableTile: true, out _, out var selection, standsInPlace))
+        if (TrySelectActivationTarget(CurrentArmed, activator, hoveredTile, isMapClick: true, fallsBackFromUntargetableTile: true, out _, out var selection, standsInPlace, _hoveredEntityId))
         {
             RefreshHoveredFootprint(activator, selection, playerTransform.Position, playerTransform.Size);
             return;
         }
 
         ClearHoveredFootprint();
+    }
+
+    /// <summary>The tile the cursor aims at: with something armed to be put down, the container whose sprite is under the cursor; in Target mode, the entity whose sprite is (MapViewState.EntityPicker), so what the cursor is on is what is marked; otherwise the tile of ground under the cursor.</summary>
+    /// <param name="pointedAtEntityId">The entity picked, or null when the ground was.</param>
+    private bool TryGetAimedTile(Point mousePosition, Vector2 contentAbsolutePosition, int mapLayer, out Vector3Int tile, out int? pointedAtEntityId)
+    {
+        pointedAtEntityId = null;
+        var isGroundOnMap = camera.TryGetHoveredTile(mousePosition, contentAbsolutePosition, out var groundTile);
+        tile = new Vector3Int(groundTile.X, groundTile.Y, mapLayer);
+        MapPickTarget? target = mapViewState.ArmedDrop is not null || TryGetArmedToggleDrop(out _)
+            ? MapPickTarget.DropReceiver
+            : mapViewState.TargetingMode == TargetingMode.Target ? MapPickTarget.Anything : null;
+        if (target is { } pickTarget && mapViewState.CurrentMapLayer == mapLayer &&
+            mapViewState.EntityPicker.TryPick(mousePosition, contentAbsolutePosition, mapLayer, pickTarget, out var pick))
+        {
+            tile = pick.Tile;
+            pointedAtEntityId = pick.EntityId;
+            return true;
+        }
+
+        return isGroundOnMap;
     }
 
     private void ClearHoveredFootprint()
@@ -351,26 +374,25 @@ public sealed class ActionTargetingController(
     /// </summary>
     public void TryConfirmActivation(Point mousePosition, Vector2 contentAbsolutePosition)
     {
-        if (!camera.TryGetHoveredTile(mousePosition, contentAbsolutePosition, out var clickedColumnRow) ||
-            !transformView.TryGetTransform(world.PlayerEntityId, out var transform))
+        if (!transformView.TryGetTransform(world.PlayerEntityId, out var transform) ||
+            !TryGetAimedTile(mousePosition, contentAbsolutePosition, transform.Position.Z, out var clickedTile, out var clickedEntityId))
         {
             return;
         }
 
-        var clickedTile = new Vector3Int(clickedColumnRow.X, clickedColumnRow.Y, transform.Position.Z);
-        TryConfirmActivationAtTile(clickedTile);
+        TryConfirmActivationAtTile(clickedTile, clickedEntityId);
     }
 
     /// <summary>A Shift-click: uses what is armed from where the player stands, never walking -- on the clicked tile when it is in reach, else as far as reach goes toward it (a spell cast at its maximum range toward the target, a swing at the air).</summary>
     public void TryConfirmActivationInPlace(Point mousePosition, Vector2 contentAbsolutePosition)
     {
-        if (!camera.TryGetHoveredTile(mousePosition, contentAbsolutePosition, out var clickedColumnRow) ||
-            !transformView.TryGetTransform(world.PlayerEntityId, out var transform))
+        if (!transformView.TryGetTransform(world.PlayerEntityId, out var transform) ||
+            !TryGetAimedTile(mousePosition, contentAbsolutePosition, transform.Position.Z, out var clickedTile, out var clickedEntityId))
         {
             return;
         }
 
-        TryActivateArmed(new Vector3Int(clickedColumnRow.X, clickedColumnRow.Y, transform.Position.Z), isMapClick: true, fallsBackFromUntargetableTile: true, standsInPlace: true);
+        TryActivateArmed(clickedTile, isMapClick: true, fallsBackFromUntargetableTile: true, standsInPlace: true, clickedEntityId);
     }
 
     /// <summary>The walk into range a map click at mousePosition asks for: something is armed that can't be used on that tile from where the player stands, but could be from somewhere (PLAN-pathfinding-and-click-to-move.md, Decision 10).</summary>
@@ -384,13 +406,12 @@ public sealed class ActionTargetingController(
     public bool TryGetWalkIntoRangeAt(Point mousePosition, Vector2 contentAbsolutePosition, out ArmedWalk armedWalk)
     {
         armedWalk = default;
-        if (!camera.TryGetHoveredTile(mousePosition, contentAbsolutePosition, out var clickedColumnRow) ||
-            !transformView.TryGetTransform(world.PlayerEntityId, out var transform))
+        if (!transformView.TryGetTransform(world.PlayerEntityId, out var transform) ||
+            !TryGetAimedTile(mousePosition, contentAbsolutePosition, transform.Position.Z, out var cursorTile, out var clickedEntityId))
         {
             return false;
         }
 
-        var cursorTile = new Vector3Int(clickedColumnRow.X, clickedColumnRow.Y, transform.Position.Z);
         var armed = CurrentArmed;
         if (mapViewState.ArmedDrop is not null || TryGetArmedToggleDrop(out _) || IsArmedToggleActionPlacement() || IsArmedBlocked() ||
             !TryGetActivatorAndName(armed, out var activator, out var name) ||
@@ -409,7 +430,7 @@ public sealed class ActionTargetingController(
         }
 
         var mode = spec.Modes == TargetingModes.GroundOnly ? TargetingMode.Ground : mapViewState.TargetingMode;
-        armedWalk = new ArmedWalk(armed, spec, targetingView.Select(world.PlayerEntityId, activator, mode, cursorTile, simulationClock.CurrentFrame), name);
+        armedWalk = new ArmedWalk(armed, spec, targetingView.Select(world.PlayerEntityId, activator, mode, cursorTile, simulationClock.CurrentFrame, clickedEntityId), name);
         return true;
     }
 
@@ -424,7 +445,8 @@ public sealed class ActionTargetingController(
 
     /// <summary>Uses activation on targetTile as a map click there would with it armed, whatever is armed now -- what a walk into range does on arrival (MapWindow). What is armed stays armed, unless it is activation itself, which a use disarms as a confirm does.</summary>
     /// <returns>Null when it was used, or while paused (the cursor already says so); otherwise what the cursor should say about why it wasn't. Nothing is armed again either way.</returns>
-    internal string? TryActivateAtTile(ArmedActivation activation, Vector3Int targetTile)
+    /// <param name="targetEntityId">The entity the walk followed, marked before any other on the tile; null for a walk to a tile.</param>
+    internal string? TryActivateAtTile(ArmedActivation activation, Vector3Int targetTile, int? targetEntityId = null)
     {
         if (RefusesActivationWhilePaused())
         {
@@ -446,7 +468,7 @@ public sealed class ActionTargetingController(
             return NotReadyText;
         }
 
-        var isSelected = TrySelectActivationTarget(activation, activator, targetTile, isMapClick: true, fallsBackFromUntargetableTile: true, out var aimedTile, out var selection);
+        var isSelected = TrySelectActivationTarget(activation, activator, targetTile, isMapClick: true, fallsBackFromUntargetableTile: true, out var aimedTile, out var selection, pointedAtEntityId: targetEntityId);
         RefreshArmedTargetableTiles();
         if (!isSelected || (TryGetToggleDrop(activation, out var toggleDrop) && !dropPlacement.CanDropAt(toggleDrop, aimedTile)))
         {
@@ -506,7 +528,8 @@ public sealed class ActionTargetingController(
     }
 
     /// <summary>Activates the armed action or item as a map click on targetTile (see TrySelectActivationTarget); with nothing to land on it stays armed, exactly like clicking empty space doesn't clear an inspector selection either. Internal: TryConfirmActivation is this for the tile under the pointer.</summary>
-    internal void TryConfirmActivationAtTile(Vector3Int targetTile) => TryActivateArmed(targetTile, isMapClick: true, fallsBackFromUntargetableTile: true);
+    internal void TryConfirmActivationAtTile(Vector3Int targetTile, int? pointedAtEntityId = null) =>
+        TryActivateArmed(targetTile, isMapClick: true, fallsBackFromUntargetableTile: true, pointedAtEntityId: pointedAtEntityId);
 
     /// <summary>
     /// Cancels an armed action/item (right-click tap or Escape), or, if nothing is armed, drops
@@ -1088,11 +1111,11 @@ public sealed class ActionTargetingController(
     }
 
     /// <summary>Activates whatever is armed without a map click -- a re-press of its hotbar slot, by key or by clicking the slot -- against the hovered tile, if the cursor is on the map.</summary>
-    private void TryActivateArmedFromHotkey() => TryActivateArmed(mapViewState.HoveredTile, isMapClick: false, fallsBackFromUntargetableTile: true);
+    private void TryActivateArmedFromHotkey() => TryActivateArmed(mapViewState.HoveredTile, isMapClick: false, fallsBackFromUntargetableTile: true, pointedAtEntityId: _hoveredEntityId);
 
     /// <summary>Queues and disarms whatever is armed, aimed by TrySelectActivationTarget; nothing to land on, or a confirm that would be refused, leaves it armed with nothing paid.</summary>
     /// <remarks>An armed drop is put down on cursorTile itself (IItemDropPlacement.TryDropAt), by the same rule a drag onto that tile follows -- into a container there, or onto the ground -- and stays armed if it can't go there. A drop lands while the game is paused, as a drag does; an activation doesn't.</remarks>
-    private void TryActivateArmed(Vector3Int? cursorTile, bool isMapClick, bool fallsBackFromUntargetableTile, bool standsInPlace = false)
+    private void TryActivateArmed(Vector3Int? cursorTile, bool isMapClick, bool fallsBackFromUntargetableTile, bool standsInPlace = false, int? pointedAtEntityId = null)
     {
         if (mapViewState.ArmedDrop is { } drop)
         {
@@ -1114,7 +1137,7 @@ public sealed class ActionTargetingController(
             return;
         }
 
-        if (!TrySelectActivationTarget(CurrentArmed, activator, cursorTile, isMapClick, fallsBackFromUntargetableTile, out var aimedTile, out var selection, standsInPlace))
+        if (!TrySelectActivationTarget(CurrentArmed, activator, cursorTile, isMapClick, fallsBackFromUntargetableTile, out var aimedTile, out var selection, standsInPlace, pointedAtEntityId))
         {
             return;
         }
@@ -1145,7 +1168,8 @@ public sealed class ActionTargetingController(
     /// <param name="fallsBackFromUntargetableTile">False for a tile that is a direction rather than the cursor (Dodge's WASD step), which lands there or nowhere.</param>
     /// <param name="aimedTile">The tile aimed at -- for Dodge, the tile it steps to.</param>
     /// <param name="standsInPlace">A Shift-click (stand and use): a cursorTile out of reach is aimed at as far as reach goes toward it, the nearest tile in reach however far, rather than walked into range of or refused -- in Target mode, a target in reach near it first (NearestTargetTile), as a click there would mark.</param>
-    private bool TrySelectActivationTarget(ArmedActivation activation, IActionActivator activator, Vector3Int? cursorTile, bool isMapClick, bool fallsBackFromUntargetableTile, out Vector3Int aimedTile, out TargetSelection selection, bool standsInPlace = false)
+    /// <param name="pointedAtEntityId">The entity on cursorTile whose sprite the cursor is on, which Target mode marks before any other there.</param>
+    private bool TrySelectActivationTarget(ArmedActivation activation, IActionActivator activator, Vector3Int? cursorTile, bool isMapClick, bool fallsBackFromUntargetableTile, out Vector3Int aimedTile, out TargetSelection selection, bool standsInPlace = false, int? pointedAtEntityId = null)
     {
         aimedTile = default;
         selection = default;
@@ -1212,7 +1236,7 @@ public sealed class ActionTargetingController(
         if (cursorTileInReach is { } hoveredTile && targetingView.MarkingPriorityAt(playerEntityId, hoveredTile) is not null)
         {
             aimedTile = hoveredTile;
-            selection = targetingView.Select(playerEntityId, activator, mode, hoveredTile, now);
+            selection = targetingView.Select(playerEntityId, activator, mode, hoveredTile, now, pointedAtEntityId);
             return true;
         }
 

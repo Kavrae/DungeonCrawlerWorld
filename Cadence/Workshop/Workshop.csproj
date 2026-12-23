@@ -22,4 +22,8 @@
     <ProjectReference Include="..\UIEngine\UIEngine.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Workshop.Tests" />
+  </ItemGroup>
+
 </Project>

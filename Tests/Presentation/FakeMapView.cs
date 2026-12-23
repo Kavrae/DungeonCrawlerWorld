@@ -127,6 +127,23 @@ internal sealed class FakeMapView : IMapViewQuery
 
     public DropReceiverKind FindDropReceiverAt(Vector3Int tile, out int receiverEntityId) => throw new NotSupportedException();
 
+    /// <summary>Moves a 1x1 blocking occupant straight to (x, y).</summary>
+    public void MoveBlocking(int entityId, int x, int y)
+    {
+        var occupant = _occupants[entityId];
+        var from = occupant.Position;
+        var to = new Vector3Int(x, y, from.Z);
+        _occupants[entityId] = occupant with { Position = to };
+        _occupantsByTile[(from.X, from.Y, from.Z)].Remove(entityId);
+        _occupancy.RemoveOccupantEntityId(from, entityId);
+        _blockingByTile.Remove((from.X, from.Y, from.Z));
+        _occupancy.SetBlockingEntityId(from, -1);
+        _occupantsByTile[(x, y, from.Z)] = [entityId];
+        _occupancy.AddOccupantEntityId(to, entityId);
+        _blockingByTile[(x, y, from.Z)] = entityId;
+        _occupancy.SetBlockingEntityId(to, entityId);
+    }
+
     private int Add(int x, int y, Vector2Byte size, NonBlockingKind kind, bool isDead, bool isBlocking, int layer)
     {
         var entityId = _occupants.Count + 1;

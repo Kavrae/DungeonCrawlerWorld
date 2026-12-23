@@ -97,12 +97,13 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
     /// <param name="tabSet">The host's tabs, laid out from the strip's left; the shell adds the Debug tab, pinned at the right beside the commands.</param>
     /// <param name="debugLaunchOptionsPath">Where the Debug tab keeps this user's launch options.</param>
     /// <param name="diagnosticsReportDirectories">The folders the Debug tab's Reports section lists.</param>
+    /// <param name="mapTileScaleStep">What the game's map tile scales are multiples of (ITileProjection.WholePixelScaleStep).</param>
     /// <param name="browserFilters">Where every tab keeps its browser's checked filters; null keeps them for the run only.</param>
-    public WorkshopShell(UiEngineContext uiEngine, WorkshopTabSet tabSet, GameLauncher gameLauncher, IReadOnlyList<WorkshopCommand> hostCommands, string? gameOutputLogPath, Vector2 screenSize, string debugLaunchOptionsPath, IReadOnlyList<string> diagnosticsReportDirectories, Browsing.BrowserFilterStore? browserFilters = null)
+    public WorkshopShell(UiEngineContext uiEngine, WorkshopTabSet tabSet, GameLauncher gameLauncher, IReadOnlyList<WorkshopCommand> hostCommands, string? gameOutputLogPath, Vector2 screenSize, string debugLaunchOptionsPath, IReadOnlyList<string> diagnosticsReportDirectories, int mapTileScaleStep, Browsing.BrowserFilterStore? browserFilters = null)
     {
         _uiEngine = uiEngine;
         _gameLauncher = gameLauncher;
-        _debugging = new WorkshopDebugging(new DiagnosticsLinkListener(), new DebugLaunchOptionsStore(debugLaunchOptionsPath, DebugLaunchOptionsStore.DefaultFilePath), gameLauncher, diagnosticsReportDirectories);
+        _debugging = new WorkshopDebugging(new DiagnosticsLinkListener(), new DebugLaunchOptionsStore(debugLaunchOptionsPath, DebugLaunchOptionsStore.DefaultFilePath), gameLauncher, mapTileScaleStep, diagnosticsReportDirectories);
         _debugging.Link.Start();
         _hostTabCount = tabSet.Tabs.Count;
         _tabs = [.. tabSet.Tabs, new DebugTab(uiEngine, _debugging)];

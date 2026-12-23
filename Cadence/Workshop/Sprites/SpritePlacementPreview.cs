@@ -1,26 +1,27 @@
 using Microsoft.Xna.Framework;
 using SpriteFormat;
 using UIEngine.Rendering;
+using UIEngine.TileMaps;
 using UIEngine.UI;
 using Workshop.Palettes;
 
 namespace Workshop.Sprites;
 
-/// <summary>An entry's piece as the map places it: on a grid of tiles around its anchor tile, the footprint shaded, the reach box outlined, its pivot marked -- and, for a wall, its top raised onto its face.</summary>
+/// <summary>An entry's piece as the map places it: on the ground around its footprint in the game's projection, the footprint shaded, the reach box outlined, its pivot marked -- and, for a wall, its top raised onto its face or its slab on its side of the tile.</summary>
 /// <remarks>
 /// Drawn through the sprite effect (SpriteEffectBatch), so a tint, a turn or a flip looks exactly as on the map. Placement is
-/// SpritePlacementTiles' -- the game's -- at the chosen footprint; a piece breaking out of the reach box is outlined in red,
+/// SpritePreviewPlacement's -- the game's -- at the chosen footprint; a piece breaking out of the reach box is outlined in red,
 /// which only the 1x1 footprint can show (a larger one shrinks the sprite to fit, as the game does).
 /// </remarks>
 public sealed class SpritePlacementPreview(ElementServices services)
     : Element(services)
 {
-    private const int TilesLeftOfAnchor = 3;
-    private const int TilesRightOfAnchor = 3;
-    private const int TilesAboveAnchor = 3;
-    private const int TilesBelowAnchor = 1;
-    private const int ColumnCount = TilesLeftOfAnchor + 1 + TilesRightOfAnchor;
-    private const int RowCount = TilesAboveAnchor + 1 + TilesBelowAnchor;
+    /// <summary>How many tiles of ground the grid shows around the footprint.</summary>
+    private const int GridTilesAround = 2;
+
+    /// <summary>How far past the reach box a piece may be drawn before it counts as a breach: a pixel's rounding.</summary>
+    private const float BreachTolerancePixels = 0.5f;
+
     private const int CrosshairHalfLength = 6;
 
     private static Color BackgroundColor => SpritesTabPalette.ViewBackground;
@@ -60,69 +61,82 @@ public sealed class SpritePlacementPreview(ElementServices services)
         _selected = selected;
     }
 
-    public override void DrawContent(GameTime gameTime)
+    public override void DrawContent(GameTime gameTime) => DrawPreview(Render.Batch, ContentSize);
+
+    /// <summary>Where the ground is laid out in a view of viewSize: the reach box and a tile around the footprint in its middle, as large as fits.</summary>
+    internal TileScreenTransform TransformFor(Vector2 viewSize)
     {
-        var tilePixels = Math.Max(1, (int)Math.Min(ContentSize.X / ColumnCount, ContentSize.Y / RowCount));
-        DrawPreview(Render.Batch, tilePixels);
+        var projection = _drawer.Projection;
+        var (topLeftAtOnePixel, sizeAtOnePixel) = ShownAreaOnScreen(projection.TransformFor(1f));
+        var transform = projection.TransformFor(SpritePreviewPlacement.ScaleToFit(projection, sizeAtOnePixel, viewSize));
+        var (topLeft, size) = ShownAreaOnScreen(transform);
+        var origin = (viewSize - size) / 2f - topLeft;
+        return transform.Translated(new Vector2(MathF.Round(origin.X), MathF.Round(origin.Y)));
     }
 
-    private void DrawPreview(SpriteEffectBatch batch, int tilePixels)
+    /// <summary>The box around the reach box and the ground one tile past the footprint on every side.</summary>
+    private (Vector2 TopLeft, Vector2 Size) ShownAreaOnScreen(TileScreenTransform transform)
+    {
+        var ground = _drawer.Projection.FootprintOnScreen(transform, new Point(-1, -1), new Point(FootprintTiles + 2, FootprintTiles + 2));
+        var (reachTopLeft, reachSize) = ReachBoxOnScreen(transform);
+        var topLeft = Vector2.Min(ground.TopLeft, reachTopLeft);
+        return (topLeft, Vector2.Max(ground.TopLeft + ground.Size, reachTopLeft + reachSize) - topLeft);
+    }
+
+    private (Vector2 TopLeft, Vector2 Size) ReachBoxOnScreen(TileScreenTransform transform)
+    {
+        var footprintTiles = new Point(FootprintTiles, FootprintTiles);
+        return _drawer.Projection.SpriteBoxOnScreen(_drawer.Projection.FootprintOnScreen(transform, Point.Zero, footprintTiles), footprintTiles, _drawer.Projection.PlacementFrameFor(footprintTiles).Room);
+    }
+
+    internal void DrawPreview<TTarget>(TTarget batch, Vector2 viewSize)
+        where TTarget : ISpriteDrawTarget
     {
         _drawnPieces.Clear();
-        batch.FillRectangle(new Rectangle(0, 0, (int)ContentSize.X, (int)ContentSize.Y), BackgroundColor, SpriteDrawStyle.Plain);
-        batch.FillRectangle(ToPixels(new SpriteTileArea(0, 0, FootprintTiles, FootprintTiles), tilePixels), FootprintColor, SpriteDrawStyle.Plain);
-        for (var column = 0; column <= ColumnCount; column++)
-        {
-            batch.FillRectangle(new Rectangle(column * tilePixels, 0, 1, RowCount * tilePixels), GridColor, SpriteDrawStyle.Plain);
-        }
+        var transform = TransformFor(viewSize);
+        batch.FillRectangle(new Rectangle(0, 0, (int)viewSize.X, (int)viewSize.Y), BackgroundColor, SpriteDrawStyle.Plain);
+        _drawer.Projection.FillGround(batch, _drawer.Projection.FootprintOnScreen(transform, Point.Zero, new Point(FootprintTiles, FootprintTiles)), FootprintColor, SpriteDrawStyle.Plain);
+        TileGroundLines.DrawGrid(batch, transform, new Point(-GridTilesAround, -GridTilesAround), new Point(FootprintTiles + GridTilesAround, FootprintTiles + GridTilesAround), GridColor);
 
-        for (var row = 0; row <= RowCount; row++)
-        {
-            batch.FillRectangle(new Rectangle(0, row * tilePixels, ColumnCount * tilePixels, 1), GridColor, SpriteDrawStyle.Plain);
-        }
-
-        var reachBox = ToPixels(SpritePlacementTiles.ReachBox(FootprintTiles, _drawer.ReachBox), tilePixels);
+        var (reachTopLeft, reachSize) = ReachBoxOnScreen(transform);
         if (_entry is { } entry)
         {
             for (var partIndex = 0; partIndex < entry.Parts.Count; partIndex++)
             {
                 var part = entry.Parts[partIndex];
                 var cell = _selected is { } selected && selected.PartIndex == partIndex && selected.CellIndex < part.Part.Cells.Count && part.Part.Cells[selected.CellIndex] is { } chosen ? chosen : part.PreviewCell;
-                if (DrawPart(batch, part, cell, tilePixels, reachBox) is { } drawn && IndexOf(part.Part.Cells, cell) is { } cellIndex && _drawer.Sheets.SheetOf(cell!) is { } sheet)
+                if (IndexOf(part.Part.Cells, cell) is { } cellIndex && _drawer.Sheets.SheetOf(cell!) is { } sheet && DrawPart(batch, part, cell!, cellIndex, sheet, transform, reachTopLeft, reachSize) is var drawn)
                 {
                     _drawnPieces.Add((drawn, new SpriteCellSelection(partIndex, cellIndex), cell!.SourceWidthOn(sheet), cell.SourceHeightOn(sheet)));
                 }
             }
         }
 
-        SpriteCellDrawer.DrawOutline(batch, reachBox, ReachBoxColor, 2);
+        SpriteCellDrawer.DrawOutline(batch, new Rectangle((int)reachTopLeft.X, (int)reachTopLeft.Y, (int)reachSize.X, (int)reachSize.Y), ReachBoxColor, 2);
     }
 
-    /// <summary>Draws cell as part's piece and returns where; null when it draws nothing.</summary>
-    private Rectangle? DrawPart(SpriteEffectBatch batch, SpriteEntryPartView part, SpriteManifestCell? cell, int tilePixels, Rectangle reachBox)
+    /// <summary>Draws cell as part's piece and returns where.</summary>
+    private Rectangle DrawPart<TTarget>(TTarget batch, SpriteEntryPartView part, SpriteManifestCell cell, int cellIndex, SpriteSheetRecord sheet, TileScreenTransform transform, Vector2 reachTopLeft, Vector2 reachSize)
+        where TTarget : ISpriteDrawTarget
     {
-        if (cell is null || _drawer.Sheets.SheetOf(cell) is not { } sheet)
+        var slot = part.Layout is { } layout ? cellIndex % layout.SlotCount : cellIndex;
+        var placed = SpritePreviewPlacement.Of(_drawer.Projection, transform, Point.Zero, new Point(FootprintTiles, FootprintTiles), part, cell, slot, sheet);
+        _drawer.Draw(batch, cell, placed.TopLeft, placed.Size);
+
+        var pastTopLeft = reachTopLeft - placed.TopLeft;
+        var pastBottomRight = placed.TopLeft + placed.Size - reachTopLeft - reachSize;
+        if (MathF.Max(MathF.Max(pastTopLeft.X, pastTopLeft.Y), MathF.Max(pastBottomRight.X, pastBottomRight.Y)) > BreachTolerancePixels)
         {
-            return null;
+            SpriteCellDrawer.DrawOutline(batch, placed.Drawn, BreachColor, 2);
         }
 
-        var placement = part.Part.PlacementFor(cell, sheet);
-        var drawn = ToPixels(SpritePlacementTiles.DrawnTiles(FootprintTiles, FootprintTiles, cell.SourceWidthOn(sheet), cell.SourceHeightOn(sheet), placement, _drawer.ReachBox, part.RaisedRows), tilePixels);
-        _drawer.Draw(batch, cell, new Vector2(drawn.X, drawn.Y), new Vector2(drawn.Width, drawn.Height));
-
-        if (!reachBox.Contains(drawn))
+        if (placed.Pivot is { } pivot)
         {
-            SpriteCellDrawer.DrawOutline(batch, drawn, BreachColor, 2);
+            batch.FillRectangle(new Rectangle((int)pivot.X - CrosshairHalfLength, (int)pivot.Y, CrosshairHalfLength * 2 + 1, 1), PivotColor, SpriteDrawStyle.Plain);
+            batch.FillRectangle(new Rectangle((int)pivot.X, (int)pivot.Y - CrosshairHalfLength, 1, CrosshairHalfLength * 2 + 1), PivotColor, SpriteDrawStyle.Plain);
         }
 
-        if (placement is not null)
-        {
-            var pivot = ToPixels(new SpriteTileArea(FootprintTiles / 2f, FootprintTiles - part.RaisedRows, FootprintTiles / 2f, FootprintTiles - part.RaisedRows), tilePixels);
-            batch.FillRectangle(new Rectangle(pivot.X - CrosshairHalfLength, pivot.Y, CrosshairHalfLength * 2 + 1, 1), PivotColor, SpriteDrawStyle.Plain);
-            batch.FillRectangle(new Rectangle(pivot.X, pivot.Y - CrosshairHalfLength, 1, CrosshairHalfLength * 2 + 1), PivotColor, SpriteDrawStyle.Plain);
-        }
-
-        return drawn;
+        return placed.Drawn;
     }
 
     protected override bool OnContentClickAction(Point mousePosition)
@@ -160,17 +174,5 @@ public sealed class SpritePlacementPreview(ElementServices services)
         }
 
         return null;
-    }
-
-    /// <summary>area, in tiles from the footprint's top-left corner (SpritePlacementTiles' frame), as pixels in this view: the anchor tile -- the footprint's bottom-left -- sits TilesLeftOfAnchor and TilesAboveAnchor tiles in.</summary>
-    private Rectangle ToPixels(SpriteTileArea area, int tilePixels)
-    {
-        var top = area.Top + 1 - FootprintTiles + TilesAboveAnchor;
-        var left = area.Left + TilesLeftOfAnchor;
-        return new Rectangle(
-            (int)MathF.Round(left * tilePixels),
-            (int)MathF.Round(top * tilePixels),
-            (int)MathF.Round(area.Width * tilePixels),
-            (int)MathF.Round(area.Height * tilePixels));
     }
 }

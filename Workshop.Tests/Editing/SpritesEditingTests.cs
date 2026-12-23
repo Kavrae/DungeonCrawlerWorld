@@ -40,13 +40,13 @@ public sealed class SpritesEditingTests
             workspace,
             GameContent.SpritesTable,
             SpritesTab.TabTitle,
-            SpriteManifest.Load(MasterSpritesPath, ThreeQuarterProjection.ViewReachBox).Entries,
+            SpriteManifest.Load(MasterSpritesPath, global::Presentation.MapRendering.GameMapView.PlacementRules).Entries,
             static entry => entry.Name,
             static _ => null,
-            entry => SpriteRecordProblems.ChecksOf(entry, heldSheets.Current, ThreeQuarterProjection.ViewReachBox),
+            entry => SpriteRecordProblems.ChecksOf(entry, heldSheets.Current, global::Presentation.MapRendering.GameMapView.PlacementRules),
             placeholderJsonOf: SpritesTab.PlaceholderJsonOf,
             newRecords: SpritesTab.NewRecords,
-            crossRecordProblemsOf: entries => SpriteRecordProblems.Of(entries, heldSheets.Current, ThreeQuarterProjection.ViewReachBox, static _ => null, static _ => null, id => spritesTable?.IsDisabled(id) == true),
+            crossRecordProblemsOf: entries => SpriteRecordProblems.Of(entries, heldSheets.Current, global::Presentation.MapRendering.GameMapView.PlacementRules, static _ => null, static _ => null, id => spritesTable?.IsDisabled(id) == true),
             offersCascade: false);
         spritesTable = sprites;
         sprites.EvaluateAll();
@@ -102,7 +102,7 @@ public sealed class SpritesEditingTests
         SetField(sprites, workspace, potion, SpriteContentCodecs.PixelsPerTileKey, JsonValue.Create(2));
 
         Assert.IsTrue(potion.HasErrors);
-        Assert.AreEqual(SpriteManifestValidation.FindProblem(potion.LastGood, sheets.Current, ThreeQuarterProjection.ViewReachBox), potion.CheckProblems.Single());
+        Assert.AreEqual(SpriteManifestValidation.FindProblem(potion.LastGood, sheets.Current, global::Presentation.MapRendering.GameMapView.PlacementRules), potion.CheckProblems.Single());
         Assert.Contains("reach", potion.CheckProblems.Single());
         Assert.IsTrue(sprites.SaveEntries(null, publishing: true).Single(entry => entry.Id == potion.Id).HasErrors);
     }
@@ -111,10 +111,10 @@ public sealed class SpritesEditingTests
     public void TwoSpritesWithOneName_AreEachAnErrorAtTheirName_UntilOneIsRenamed()
     {
         var (workspace, sprites, _) = Open();
-        var dirt = Named(sprites, "Dirt");
-        var grass = Named(sprites, "Grass");
+        var dirt = Named(sprites, "Stone Crypt Floor Broken");
+        var grass = Named(sprites, "Stone Crypt Floor Moss");
 
-        SetField(sprites, workspace, dirt, SpriteContentCodecs.NameKey, JsonValue.Create("Grass"));
+        SetField(sprites, workspace, dirt, SpriteContentCodecs.NameKey, JsonValue.Create("Stone Crypt Floor Moss"));
 
         Assert.IsTrue(dirt.HasErrors);
         Assert.IsTrue(grass.HasErrors);
@@ -156,21 +156,21 @@ public sealed class SpritesEditingTests
         Assert.IsTrue(playerUsers.Any(user => user.Name == "Blueprints (code)"), string.Join(", ", playerUsers.Select(user => user.Name)));
         Assert.IsNotNull(workspace.DeleteRefusal(sprites, BuiltInSpriteIds.Player));
         Assert.IsTrue(workspace.UsedByOf(GameContent.SpritesTable, Presentation.Rendering.PresentationSpriteIds.Inventory).Any(user => user.Name == "Interface (code)"));
-        Assert.IsTrue(workspace.UsedByOf(GameContent.SpritesTable, BuiltInSpriteIds.GoldLootbox).Any(user => user.Name == "Loot boxes (code)"));
+        Assert.IsTrue(workspace.UsedByOf(GameContent.SpritesTable, BuiltInSpriteIds.Lootbox).Any(user => user.Name == "Loot boxes (code)"));
     }
 
     [TestMethod]
     public void DisablingASprite_NeverCascades_AndItsReplacementIsWhatTheHeldManifestDraws()
     {
         var (sheets, (workspace, sprites, _)) = OpenWithSheets();
-        var grass = Named(sprites, "Grass");
-        var dirt = Named(sprites, "Dirt");
+        var grass = Named(sprites, "Stone Crypt Floor Moss");
+        var dirt = Named(sprites, "Stone Crypt Floor Broken");
 
         Assert.IsFalse(sprites.OffersCascade);
         Assert.IsNotNull(workspace.DisableWithCascade(sprites, grass.Id, out _));
         Assert.IsNull(workspace.Disable(sprites, grass.Id, dirt.Id));
 
-        var resolver = new SpriteManifestResolver(HeldSprites.ManifestOf(sprites, sheets.Current, ThreeQuarterProjection.ViewReachBox));
+        var resolver = new SpriteManifestResolver(HeldSprites.ManifestOf(sprites, sheets.Current, global::Presentation.MapRendering.GameMapView.PlacementRules));
         Assert.IsTrue(resolver.TryGetFirst(grass.Id, out var drawn));
         Assert.IsTrue(resolver.TryGetFirst(dirt.Id, out var dirtDrawn));
         Assert.AreEqual(dirtDrawn.SourceRectangle, drawn.SourceRectangle);
@@ -196,7 +196,7 @@ public sealed class SpritesEditingTests
         var grassTerrain = Named(terrain, "Grass");
         var spriteId = grassTerrain.LastGood.SpriteId!.Value;
 
-        Assert.IsNull(workspace.Disable(sprites, spriteId, Named(sprites, "Dirt").Id));
+        Assert.IsNull(workspace.Disable(sprites, spriteId, Named(sprites, "Stone Crypt Floor Broken").Id));
 
         Assert.IsEmpty(workspace.Checks.ProblemsOf(grassTerrain.LastGood));
     }
@@ -205,11 +205,11 @@ public sealed class SpritesEditingTests
     public void ADisabledSprite_SharesItsNameWithAnEnabledOne_WithoutAnError()
     {
         var (workspace, sprites, _) = Open();
-        var grass = Named(sprites, "Grass");
-        var dirt = Named(sprites, "Dirt");
+        var grass = Named(sprites, "Stone Crypt Floor Moss");
+        var dirt = Named(sprites, "Stone Crypt Floor Broken");
 
         Assert.IsNull(workspace.Disable(sprites, grass.Id, dirt.Id));
-        SetField(sprites, workspace, dirt, SpriteContentCodecs.NameKey, JsonValue.Create("Grass"));
+        SetField(sprites, workspace, dirt, SpriteContentCodecs.NameKey, JsonValue.Create("Stone Crypt Floor Moss"));
 
         Assert.IsFalse(dirt.FieldProblems.Any(problem => !problem.IsWarning && problem.Path.Text == SpriteContentCodecs.NameKey));
         Assert.IsFalse(grass.FieldProblems.Any(problem => !problem.IsWarning && problem.Path.Text == SpriteContentCodecs.NameKey));
@@ -219,15 +219,15 @@ public sealed class SpritesEditingTests
     public void TheHeldManifest_FollowsAnEditBeforeItIsSaved_AndLeavesOutWhatTheGameWould()
     {
         var (sheets, (workspace, sprites, _)) = OpenWithSheets();
-        var grass = Named(sprites, "Grass");
+        var grass = Named(sprites, "Stone Crypt Floor Moss");
         var potion = Named(sprites, "Default Potion");
 
-        SetField(sprites, workspace, grass, SpriteContentCodecs.PixelsPerTileKey, JsonValue.Create(16));
+        SetField(sprites, workspace, grass, SpriteContentCodecs.PixelsPerTileKey, JsonValue.Create(200));
         SetField(sprites, workspace, potion, SpriteContentCodecs.PixelsPerTileKey, JsonValue.Create(2));
 
-        var manifest = HeldSprites.ManifestOf(sprites, sheets.Current, ThreeQuarterProjection.ViewReachBox);
+        var manifest = HeldSprites.ManifestOf(sprites, sheets.Current, global::Presentation.MapRendering.GameMapView.PlacementRules);
         Assert.IsTrue(manifest.TryGetEntry(grass.Id, out var heldGrass));
-        Assert.AreEqual(16, heldGrass.PixelsPerTile);
+        Assert.AreEqual(200, heldGrass.PixelsPerTile);
         Assert.IsFalse(manifest.TryGetEntry(potion.Id, out _));
     }
 
@@ -271,22 +271,22 @@ public sealed class SpritesEditingTests
     public void ASheetsCellSize_IsWhatEverySpriteOnItIsCutBy_AndUndoingTheChangePutsThemBack()
     {
         var (sheets, (workspace, sprites, _)) = OpenWithSheets();
-        var grass = Named(sprites, "Grass");
+        var grass = Named(sprites, "Stone Crypt Floor Moss");
         var cell = grass.LastGood.Cells.OfType<SpriteManifestCell>().First();
         var sheet = sheets.Table.Documents.Single(document => document.Id == cell.SheetId);
-        Assert.IsTrue(new SpriteManifestResolver(HeldSprites.ManifestOf(sprites, sheets.Current, ThreeQuarterProjection.ViewReachBox)).TryGetFirst(grass.Id, out var before));
+        Assert.IsTrue(new SpriteManifestResolver(HeldSprites.ManifestOf(sprites, sheets.Current, global::Presentation.MapRendering.GameMapView.PlacementRules)).TryGetFirst(grass.Id, out var before));
 
         SetField(sheets.Table, workspace, sheet, SpriteContentCodecs.CellWidthKey, JsonValue.Create(32));
         SetField(sheets.Table, workspace, sheet, SpriteContentCodecs.CellHeightKey, JsonValue.Create(32));
 
         Assert.AreEqual(32, sheets.Current.SheetOf(cell)!.CellWidth);
-        Assert.IsTrue(new SpriteManifestResolver(HeldSprites.ManifestOf(sprites, sheets.Current, ThreeQuarterProjection.ViewReachBox)).TryGetFirst(grass.Id, out var resized));
+        Assert.IsTrue(new SpriteManifestResolver(HeldSprites.ManifestOf(sprites, sheets.Current, global::Presentation.MapRendering.GameMapView.PlacementRules)).TryGetFirst(grass.Id, out var resized));
         Assert.AreEqual(new Rectangle(cell.Column * 32, cell.Row * 32, cell.EffectiveColumnSpan * 32, cell.EffectiveRowSpan * 32), resized.SourceRectangle);
 
         workspace.Undo();
         workspace.Undo();
 
-        Assert.IsTrue(new SpriteManifestResolver(HeldSprites.ManifestOf(sprites, sheets.Current, ThreeQuarterProjection.ViewReachBox)).TryGetFirst(grass.Id, out var undone));
+        Assert.IsTrue(new SpriteManifestResolver(HeldSprites.ManifestOf(sprites, sheets.Current, global::Presentation.MapRendering.GameMapView.PlacementRules)).TryGetFirst(grass.Id, out var undone));
         Assert.AreEqual(before.SourceRectangle, undone.SourceRectangle);
     }
 
@@ -294,11 +294,11 @@ public sealed class SpritesEditingTests
     public void ASheetASpriteDrawsFrom_RefusesDelete_NamingWhatDraws_AndNoSheetIsEverDisabled()
     {
         var (sheets, (workspace, sprites, _)) = OpenWithSheets();
-        var cell = Named(sprites, "Grass").LastGood.Cells.OfType<SpriteManifestCell>().First();
+        var cell = Named(sprites, "Stone Crypt Floor Moss").LastGood.Cells.OfType<SpriteManifestCell>().First();
 
         StringAssert.Contains(workspace.DeleteRefusal(sheets.Table, cell.SheetId), "see Used By");
         Assert.IsNotNull(workspace.DisableRefusal(sheets.Table, cell.SheetId));
-        Assert.IsTrue(workspace.RecordsNaming(GameContent.SheetsTable, cell.SheetId).Any(dependent => dependent.Id == Named(sprites, "Grass").Id));
+        Assert.IsTrue(workspace.RecordsNaming(GameContent.SheetsTable, cell.SheetId).Any(dependent => dependent.Id == Named(sprites, "Stone Crypt Floor Moss").Id));
     }
 
     [TestMethod]
@@ -368,7 +368,7 @@ public sealed class SpritesEditingTests
         var sheets = TestSpriteSheets.Of("gone.png");
         var entry = new SpriteManifestEntry("Gone", [TestSpriteSheets.Cell("gone.png", 0, 0)]) { Id = SpriteManifestEntry.IdFor("Gone") };
 
-        var problem = Assert.ContainsSingle(SpriteRecordProblems.Of([entry], sheets, ThreeQuarterProjection.ViewReachBox, static path => $"{path} isn't in the spritesheets folder.", static _ => null)(entry));
+        var problem = Assert.ContainsSingle(SpriteRecordProblems.Of([entry], sheets, global::Presentation.MapRendering.GameMapView.PlacementRules, static path => $"{path} isn't in the spritesheets folder.", static _ => null)(entry));
 
         Assert.IsFalse(problem.IsWarning);
         StringAssert.Contains(problem.Message, "gone.png isn't in the spritesheets folder");
@@ -540,7 +540,7 @@ public sealed class SpritesEditingTests
         var size = (Width: 3 * 16 + 2 * 2, Height: 2 * 16);
         var entry = new SpriteManifestEntry("Small", [inside, spanningPast, belowIt]) { Id = SpriteManifestEntry.IdFor("Small") };
 
-        var problems = SpriteRecordProblems.Of([entry], sheets, ThreeQuarterProjection.ViewReachBox, static _ => null, _ => size)(entry).Where(static problem => !problem.IsWarning).ToList();
+        var problems = SpriteRecordProblems.Of([entry], sheets, global::Presentation.MapRendering.GameMapView.PlacementRules, static _ => null, _ => size)(entry).Where(static problem => !problem.IsWarning).ToList();
 
         Assert.HasCount(2, problems);
         Assert.AreEqual("c[1].x", problems[0].Path.Text);
@@ -561,6 +561,15 @@ public sealed class SpritesEditingTests
         Assert.AreEqual("a wall joins it to the east; none to the west", SpriteCellPicker.NeighboursOf(SpriteLinkLayout.Horizontal, SpriteLinks.HorizontalEast));
 
     [TestMethod]
+    public void NeighboursOf_NamesWhereEachEdgesPieceStands()
+    {
+        for (var slot = 0; slot < SpriteLinkLayout.Edges.SlotCount; slot++)
+        {
+            StringAssert.Contains(SpriteCellPicker.NeighboursOf(SpriteLinkLayout.Edges, slot), slot < SpriteLinks.EdgePillarTall ? "side" : "corner");
+        }
+    }
+
+    [TestMethod]
     public void AnEmptyLinkedSlot_DrawsItsSetsFallbackInItsPlace_UnlessItIsTheFallbackOrTheFallbackIsEmpty()
     {
         var layout = SpriteLinkLayout.Horizontal;
@@ -573,7 +582,7 @@ public sealed class SpritesEditingTests
         Assert.IsNull(SpriteCellPicker.FallbackFor(cells, layout, layout.FallbackMask), "The fallback slot stands in for others, never for itself.");
         Assert.IsNull(SpriteCellPicker.FallbackFor(cells, layout, layout.SlotCount + emptySlot), "The second set's fallback is empty.");
 
-        var view = SpriteEntryView.Of(new SpriteManifestEntry("Face", [.. cells], Linking: SpriteLinking.Horizontal) { Id = SpriteManifestEntry.IdFor("Face") }, TestSpriteSheets.Of("walls.png"), static _ => true, ThreeQuarterProjection.ViewReachBox);
+        var view = SpriteEntryView.Of(new SpriteManifestEntry("Face", [.. cells], Linking: SpriteLinking.Horizontal) { Id = SpriteManifestEntry.IdFor("Face") }, TestSpriteSheets.Of("walls.png"), static _ => true, global::Presentation.MapRendering.GameMapView.PlacementRules);
         StringAssert.Contains(SpriteCellPicker.TooltipOf(view, new SpriteCellSelection(0, emptySlot), null, TestSpriteSheets.Of("walls.png")).Text, "in its place, shown faintly here");
     }
 

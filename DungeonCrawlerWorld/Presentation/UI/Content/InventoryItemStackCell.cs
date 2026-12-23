@@ -1,4 +1,5 @@
 using FontStashSharp;
+using Game.Modules.Rarity;
 using Microsoft.Xna.Framework;
 using Presentation.Input.DragDrop;
 using Presentation.Rendering;
@@ -60,6 +61,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     private SpriteView? _sprite;
     protected string _glyph = string.Empty;
     protected Color _glyphColor;
+    private ItemRarity? _rarity;
     private int _quantity;
     private bool _itemCanBindToHotbar;
     private bool _groupBorderTop;
@@ -190,8 +192,9 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     /// this way). SetGroupBorderEdges, called separately afterward, is the only thing that turns
     /// any of them back on for this Configure's cell.
     /// </summary>
-    public void Configure(int entityId, Guid itemDefinitionId, uint? stackInstanceId, Guid? spriteId, string glyph, Color glyphColor, int quantity, bool isDivergent, bool mergedStackBadgeVisible, bool canTrade, bool itemCanBindToHotbar, Vector2 cellSize)
+    public void Configure(int entityId, Guid itemDefinitionId, uint? stackInstanceId, Guid? spriteId, string glyph, Color glyphColor, int quantity, bool isDivergent, bool mergedStackBadgeVisible, bool canTrade, bool itemCanBindToHotbar, Vector2 cellSize, ItemRarity? rarity = null)
     {
+        _rarity = rarity;
         CanTrade = canTrade;
         _itemCanBindToHotbar = itemCanBindToHotbar;
         EntityId = entityId;
@@ -309,7 +312,13 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
         var spriteTint = isGreyedOut ? Color.Gray : Color.White;
         var glyphColor = isGreyedOut ? Color.Gray : _glyphColor;
 
-        SpriteOrGlyphRenderer.Draw(spriteBatch, spriteSheetService, _sprite, _iconGlyphFontMeasurer, _glyph, glyphColor, Vector2.Zero, iconSize, SpriteFit.Contain, spriteTint);
+        var iconTopLeft = Vector2.Zero;
+        if (_rarity is { } rarity)
+        {
+            (iconTopLeft, iconSize) = RarityFrameRenderer.Draw(spriteBatch, spriteSheetService, rarity, Vector2.Zero, iconSize, spriteTint);
+        }
+
+        SpriteOrGlyphRenderer.Draw(spriteBatch, spriteSheetService, _sprite, _iconGlyphFontMeasurer, _glyph, glyphColor, iconTopLeft, iconSize, SpriteFit.Contain, spriteTint);
 
         if (IsToggledOn)
         {

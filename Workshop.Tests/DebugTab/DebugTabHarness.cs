@@ -32,7 +32,7 @@ internal sealed class DebugTabHarness : IDisposable
         Pool.RegisterFactory(() => new TextWindow(services));
         Pool.RegisterFactory(() => new Button(services));
         Pool.RegisterFactory(() => new Label(services));
-        Pool.RegisterFactory(() => new IconElement(services, new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, "Definitions", "Master", SpriteFormat.SpriteManifest.FileName), ThreeQuarterProjection.ViewReachBox))));
+        Pool.RegisterFactory(() => new IconElement(services, new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, "Definitions", "Master", SpriteFormat.SpriteManifest.FileName), global::Presentation.MapRendering.GameMapView.PlacementRules))));
         Pool.RegisterFactory(() => new Dropdown(services));
         Pool.RegisterFactory(() => new Toggle(services));
         Pool.RegisterFactory(() => new ToggleList(services));
@@ -47,7 +47,7 @@ internal sealed class DebugTabHarness : IDisposable
         Input = new UiInputController(Layers, ScreenSize, new PointerState(), [], [], dropdowns) { StartTextInput = static () => { }, StopTextInput = static () => { } };
 
         Launcher = new GameLauncher(launchTarget ?? new GameLaunchTarget(Path.Combine("bin", "Game.exe"), "--map-size=1024", "bin"));
-        Debugging = new WorkshopDebugging(new DiagnosticsLinkListener(historyCapacity: 2_000), new DebugLaunchOptionsStore(optionsPath), Launcher, reportDirectories);
+        Debugging = new WorkshopDebugging(new DiagnosticsLinkListener(historyCapacity: 2_000), new DebugLaunchOptionsStore(optionsPath), Launcher, mapTileScaleStep: 4, reportDirectories);
         Debugging.Link.Start();
         ContextMenus = new ContextMenuController(dropdowns);
         View = new DebugTabView(new DebugTabServices(Pool, fonts, render, Layers, Input.AddInputHandler, Status, ContextMenus), Debugging);

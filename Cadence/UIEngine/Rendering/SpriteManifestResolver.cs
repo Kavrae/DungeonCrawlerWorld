@@ -55,7 +55,7 @@ public sealed class SpriteManifestResolver
     }
 
     /// <summary>Loads and checks the Sprites table at path, holding each entry to reachBox; a record that fails or breaks a rule is left out and listed in ManifestProblems.</summary>
-    public static SpriteManifestResolver Load(string path, SpriteReachBox reachBox) => new(SpriteManifest.Load(path, reachBox));
+    public static SpriteManifestResolver Load(string path, SpritePlacementRules reachBox) => new(SpriteManifest.Load(path, reachBox));
 
     /// <summary>Why each record left out was left out (SpriteManifest.Problems); a host reports them at startup.</summary>
     public IReadOnlyList<string> ManifestProblems { get; }
@@ -116,7 +116,7 @@ public sealed class SpriteManifestResolver
     /// <summary>cell, drawn from sheetRecord, in the drawing types, on a texture of its own, placed by placement (null stretches it to whatever it is drawn into).</summary>
     /// <remarks>For a cell outside a resolver; the resolver's own sprites share one SpriteSheet per path.</remarks>
     public static SpriteView ToSpriteView(SpriteManifestCell cell, SpriteSheetRecord sheetRecord, SpritePlacement? placement) =>
-        ToSpriteView(cell, sheetRecord, placement, new SpriteSheet(sheetRecord.Path));
+        ToSpriteView(cell, sheetRecord, placement, new SpriteSheet(sheetRecord.Path, sheetRecord.Smooth));
 
     internal static SpriteView ToSpriteView(SpriteManifestCell cell, SpriteSheetRecord sheetRecord, SpritePlacement? placement, SpriteSheet sheet)
     {
@@ -129,7 +129,7 @@ public sealed class SpriteManifestResolver
     {
         if (!_sheetsByPath.TryGetValue(sheetRecord.Path, out var sheet))
         {
-            sheet = new SpriteSheet(sheetRecord.Path);
+            sheet = new SpriteSheet(sheetRecord.Path, sheetRecord.Smooth);
             _sheetsByPath.Add(sheetRecord.Path, sheet);
         }
 

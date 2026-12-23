@@ -28,6 +28,8 @@ public sealed class TextLayoutRendererTests
 
         public void FillRectangle(Rectangle destination, Color color, SpriteDrawStyle style) => throw new AssertFailedException("Text draws no rectangle.");
 
+        public void FillDiamond(Vector2 topLeft, Vector2 size, Color color, SpriteDrawStyle style) => throw new AssertFailedException("Text fills no diamond.");
+
         public void FillRectangle(Vector2 position, Vector2 size, float rotation, Vector2 normalizedOrigin, Color color, SpriteDrawStyle style)
         {
             Lines.Add((position + drawOffset, size, color));
@@ -80,7 +82,7 @@ public sealed class TextLayoutRendererTests
         TextLayoutRenderer.Draw(target, Measurer, TestTextColors.Empty, textLayout, new Vector2(position), Color.White);
 
         var segments = textLayout.Segments;
-        Assert.AreEqual(segments.Length, target.Strings.Count);
+        Assert.HasCount(segments.Length, target.Strings);
         for (var index = 0; index < segments.Length; index++)
         {
             var expectedOffset = new Vector2(segments[index].X, segments[index].LineIndex * Measurer.Font.LineHeight);
@@ -119,7 +121,7 @@ public sealed class TextLayoutRendererTests
         TextLayoutRenderer.Draw(target, Measurer, TestTextColors.Empty, ThreeSegments, Vector2.Zero, Color.Yellow, outline: true, alphaMultiplier: 0.5f, style);
 
         var segmentCount = ThreeSegments.Segments.Length;
-        Assert.AreEqual(segmentCount * 2, target.Strings.Count);
+        Assert.HasCount(segmentCount * 2, target.Strings);
         for (var index = 0; index < segmentCount; index++)
         {
             var outline = target.Strings[index];
@@ -213,7 +215,7 @@ public sealed class TextLayoutRendererTests
     {
         var target = DrawnLayout(Measurer, "a[u]b[b]c[/b][color=#FF0000]d[/color][/u]e\n[u]f[/u]");
 
-        Assert.AreEqual(3, target.Lines.Count);
+        Assert.HasCount(3, target.Lines);
         var widthOfA = Measurer.MeasureWidth("a");
         var widthOfBAndC = Measurer.MeasureWidth("b") + Measurer.MeasureWidth("c", TextEmphasis.Bold);
         Assert.AreEqual((new Vector2(widthOfA, Measurer.UnderlineY), new Vector2(widthOfBAndC, 1f), Color.White), target.Lines[0]);

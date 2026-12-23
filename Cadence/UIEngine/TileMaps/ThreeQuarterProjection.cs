@@ -7,14 +7,17 @@ namespace UIEngine.TileMaps;
 
 /// <summary>The 3/4 view: rows of upright tiles, drawn top to bottom, a standing footprint drawn from its bottom-left tile.</summary>
 /// <remarks>A view shows its grid from the tile under its top-left corner, every whole tile across it plus two, so a partial tile at each edge is always covered.</remarks>
-public sealed class ThreeQuarterProjection : ITileProjection
+/// <param name="reachBox">How far a placed sprite may draw past its tile; ViewReachBox when null.</param>
+public sealed class ThreeQuarterProjection(SpriteReachBox? reachBox = null) : ITileProjection
 {
     private const int PartialTilesPerAxis = 2;
 
-    /// <summary>The 3/4 view's reach: two rows above, two columns to either side, nothing below.</summary>
+    /// <summary>The 3/4 view's usual reach: two rows above, two columns to either side, nothing below.</summary>
     public static SpriteReachBox ViewReachBox { get; } = new(2, 2, 0);
 
-    public SpriteReachBox ReachBox => ViewReachBox;
+    public SpriteReachBox ReachBox { get; } = reachBox ?? ViewReachBox;
+
+    public int WholePixelScaleStep => 1;
 
     public TileScreenTransform TransformFor(float tileScale) => new(new Vector2(tileScale, 0f), new Vector2(0f, tileScale), Vector2.Zero);
 
@@ -27,7 +30,7 @@ public sealed class ThreeQuarterProjection : ITileProjection
             topLeft,
             footprintSize,
             new Vector2(topLeft.X + footprintSize.X / 2f, topLeft.Y + footprintSize.Y),
-            topLeft.Y + footprintSize.Y - tileSize.Y / 2f,
+            new Vector2(topLeft.X + footprintSize.X / 2f, topLeft.Y + footprintSize.Y - tileSize.Y / 2f),
             tileSize);
     }
 
@@ -47,7 +50,20 @@ public sealed class ThreeQuarterProjection : ITileProjection
         }
     }
 
+    public bool UprightSpritesFillTheirGround => true;
+
+    public TileWallStyle WallStyle => TileWallStyle.FacesAndTops;
+
+    public SpritePlacementRules PlacementRules { get; } = new(reachBox ?? ViewReachBox, SpritePlacementView.ThreeQuarter);
+
+    public SpritePlacementFrame PlacementFrameFor(Point footprintTiles) => SpritePlacementFrame.ThreeQuarter(footprintTiles.X, footprintTiles.Y, ReachBox);
+
     public int DrawBandOf(Point tile) => tile.Y;
+
+    /// <remarks>The row its bottom edge stands in.</remarks>
+    public float DepthOf(TileGround ground) => ground.BottomRight.Y - 1f;
+
+    public bool IsInFrontOf(TileGround front, TileGround behind) => front.TopLeft.Y >= behind.BottomRight.Y;
 
     public Point AnchorTileOf(Point position, Point size) => new(position.X, position.Y + size.Y - 1);
 
@@ -64,7 +80,7 @@ public sealed class ThreeQuarterProjection : ITileProjection
     {
         var cellSize = new Vector2((int)tile.TileScreenSize.X / divisions, (int)tile.TileScreenSize.Y / divisions);
         var topLeft = new Vector2(tile.TopLeft.X + cell.X * cellSize.X, tile.TopLeft.Y + cell.Y * cellSize.Y);
-        return new TileFootprintScreen(topLeft, cellSize, new Vector2(topLeft.X + cellSize.X / 2f, topLeft.Y + cellSize.Y), tile.GroundRowY, cellSize);
+        return new TileFootprintScreen(topLeft, cellSize, new Vector2(topLeft.X + cellSize.X / 2f, topLeft.Y + cellSize.Y), tile.GroundPoint, cellSize);
     }
 
     public void FillGround<TTarget>(TTarget target, TileFootprintScreen footprint, Color color, SpriteDrawStyle style)

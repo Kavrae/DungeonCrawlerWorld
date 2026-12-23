@@ -24,6 +24,7 @@ public sealed class SpriteDetailsContent(ElementServices services, SpriteCellDra
     private const float ArrowButtonWidth = 28f;
     private const float PlacementPreviewHeight = 230f;
     private const float LinkPreviewHeight = 160f;
+    private const float RoomPreviewHeight = 230f;
     private const string IconGlyph = "?";
 
     private readonly ActivatableDetailsSections _sections = new(services.ElementPoolService, services.FontService, names);
@@ -55,7 +56,7 @@ public sealed class SpriteDetailsContent(ElementServices services, SpriteCellDra
     /// <summary>Shows entry about selected, or its first cell when selected names none of its cells.</summary>
     public void Configure(SpriteManifestEntry entry, SpriteCellSelection? selected = null)
     {
-        _view = SpriteEntryView.Of(entry, drawer.Sheets, drawer.SheetExists, drawer.ReachBox);
+        _view = SpriteEntryView.Of(entry, drawer.Sheets, drawer.SheetExists, drawer.PlacementRules);
         _selected = SpriteCellSelection.Resolve(_view, selected);
     }
 
@@ -99,7 +100,7 @@ public sealed class SpriteDetailsContent(ElementServices services, SpriteCellDra
         });
         if (view.Kind != SpriteEntryKind.Options)
         {
-            DetailsPreviewRow.Build<SpriteLinkPreview>(services.ElementPoolService, host, width, LinkPreviewHeight, preview =>
+            DetailsPreviewRow.Build<SpriteLinkPreview>(services.ElementPoolService, host, width, SpriteLinkPreview.ShowsARoom(view) ? RoomPreviewHeight : LinkPreviewHeight, preview =>
             {
                 preview.Configure(drawer);
                 preview.Show(view, selected);

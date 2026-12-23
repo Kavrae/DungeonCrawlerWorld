@@ -29,7 +29,7 @@ public class AuraStressTestTests
         var goblin = SpawnGoblin(result, 5);
         var pickable = AuraStressTest.PickableAuras(result.Context);
 
-        Assert.AreEqual(TestContent.Auras.Count, pickable.Count);
+        Assert.HasCount(TestContent.Auras.Count, pickable);
         foreach (var aura in pickable)
         {
             Assert.IsTrue(result.Context.Auras.TryGetId(aura.Id, out _), $"{aura.Name} is registered.");

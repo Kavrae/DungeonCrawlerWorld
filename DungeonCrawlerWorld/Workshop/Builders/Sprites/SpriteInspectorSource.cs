@@ -368,7 +368,7 @@ public sealed class SpriteInspectorSource(IContentInspectorSource inner, Element
         if (from is { } neighbour)
         {
             var (column, row) = drawer.Sheets.SheetOf(neighbour) is { } neighbourSheet
-                ? SpritePartEdits.NextCellAfter(neighbour, neighbourSheet, drawer.TextureOf(neighbourSheet.Path) is { } texture ? (texture.Width, texture.Height) : null)
+                ? SpritePartEdits.NextCellAfter(neighbour, neighbourSheet, drawer.TextureOf(neighbourSheet) is { } texture ? (texture.Width, texture.Height) : null)
                 : (neighbour.Column + neighbour.EffectiveColumnSpan, neighbour.Row);
             return new JsonObject
             {

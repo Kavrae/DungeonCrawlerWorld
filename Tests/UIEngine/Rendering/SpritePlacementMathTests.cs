@@ -52,15 +52,18 @@ public sealed class SpritePlacementMathTests
         Assert.AreEqual(footprintTopLeft.Y + 32, pivotOnScreen.Y, Tolerance);
     }
 
+    private static SpriteTileArea DrawnTiles(Vector2Byte footprint, Point source, SpritePlacement placement) =>
+        SpritePlacementTiles.DrawnTiles(new ThreeQuarterProjection().PlacementRules.FrameFor(footprint.X, footprint.Y), source.X, source.Y, placement);
+
     [TestMethod]
     public void DrawnTiles_PlacementScalesPerAxisWithTheFootprint()
     {
         var placement = new SpritePlacement(16, 8, 16);
         var source = new Point(16, 16);
 
-        var oneByOne = SpritePlacementMath.DrawnTiles(OneByOne, source, placement, ThreeQuarterProjection.ViewReachBox);
-        var twoByTwo = SpritePlacementMath.DrawnTiles(new Vector2Byte(2, 2), source, placement, ThreeQuarterProjection.ViewReachBox);
-        var oneByTwo = SpritePlacementMath.DrawnTiles(new Vector2Byte(1, 2), source, placement, ThreeQuarterProjection.ViewReachBox);
+        var oneByOne = DrawnTiles(OneByOne, source, placement);
+        var twoByTwo = DrawnTiles(new Vector2Byte(2, 2), source, placement);
+        var oneByTwo = DrawnTiles(new Vector2Byte(1, 2), source, placement);
 
         Assert.AreEqual(new SpriteTileArea(0, 0, 1, 1), oneByOne);
         Assert.AreEqual(new SpriteTileArea(0, 0, 2, 2), twoByTwo);
@@ -73,8 +76,8 @@ public sealed class SpritePlacementMathTests
         var placement = new SpritePlacement(16, 8, 48);
         var source = new Point(16, 48);
 
-        var atOneByOne = SpritePlacementMath.DrawnTiles(OneByOne, source, placement, ThreeQuarterProjection.ViewReachBox);
-        var atHuge = SpritePlacementMath.DrawnTiles(new Vector2Byte(3, 3), source, placement, ThreeQuarterProjection.ViewReachBox);
+        var atOneByOne = DrawnTiles(OneByOne, source, placement);
+        var atHuge = DrawnTiles(new Vector2Byte(3, 3), source, placement);
 
         Assert.AreEqual(new SpriteTileArea(0, -2, 1, 1), atOneByOne);
         Assert.AreEqual(0, atHuge.Top, Tolerance);
@@ -86,16 +89,19 @@ public sealed class SpritePlacementMathTests
     [TestMethod]
     public void DrawnTiles_AlreadyInsideTheReachBoxAtThreeByThree_IsUntouched()
     {
-        var area = SpritePlacementMath.DrawnTiles(new Vector2Byte(3, 3), new Point(16, 16), new SpritePlacement(16, 8, 16), ThreeQuarterProjection.ViewReachBox);
+        var area = DrawnTiles(new Vector2Byte(3, 3), new Point(16, 16), new SpritePlacement(16, 8, 16));
 
         Assert.AreEqual(new SpriteTileArea(0, 0, 3, 3), area);
     }
 
     /// <summary>The row walk overscans by the reach box, so nothing in the checked-in manifest may draw outside it at any footprint up to Huge.</summary>
     [TestMethod]
-    public void DrawnTiles_EveryCheckedInPlacedCell_StaysInsideTheReachBoxAtEveryFootprintUpToHuge()
+    [DataRow(false)]
+    [DataRow(true)]
+    public void DrawnTiles_EveryCheckedInPlacedCell_StaysInsideTheReachBoxAtEveryFootprintUpToHuge(bool isIsometric)
     {
-        var entries = SpriteManifest.ReadEntries(Tests.UIEngine.TestSprites.ManifestPath);
+        ITileProjection projection = isIsometric ? new IsometricProjection() : new ThreeQuarterProjection();
+        var entries = SpriteManifest.Load(Tests.UIEngine.TestSprites.ManifestPath, projection.PlacementRules).Entries;
         var parts = entries.Select(entry => (entry.Name, Part: entry.Face)).Concat(entries.Where(entry => entry.Top is not null).Select(entry => (entry.Name, Part: entry.Top!)));
 
         foreach (var (name, part) in parts)
@@ -106,15 +112,15 @@ public sealed class SpritePlacementMathTests
                 {
                     for (byte height = 1; height <= 3; height++)
                     {
-                        var footprint = new Vector2Byte(width, height);
                         var sheet = Tests.UIEngine.TestSprites.Sheets.SheetOf(cell)!;
-                        var area = SpritePlacementMath.DrawnTiles(footprint, new Point(cell.SourceWidthOn(sheet), cell.SourceHeightOn(sheet)), part.PlacementFor(cell, sheet), ThreeQuarterProjection.ViewReachBox);
+                        var frame = projection.PlacementFrameFor(new Point(width, height));
+                        var area = SpritePlacementTiles.DrawnTiles(frame, cell.SourceWidthOn(sheet), cell.SourceHeightOn(sheet), part.PlacementFor(cell, sheet));
 
                         var context = $"{name} at {width}x{height}: {area}";
-                        Assert.IsGreaterThanOrEqualTo(-ThreeQuarterProjection.ViewReachBox.ColumnsBeside - Tolerance, area.Left, context);
-                        Assert.IsLessThanOrEqualTo(1 + ThreeQuarterProjection.ViewReachBox.ColumnsBeside + Tolerance, area.Right, context);
-                        Assert.IsGreaterThanOrEqualTo(height - 1 - ThreeQuarterProjection.ViewReachBox.RowsAbove - Tolerance, area.Top, context);
-                        Assert.IsLessThanOrEqualTo(height + Tolerance, area.Bottom, context);
+                        Assert.IsGreaterThanOrEqualTo(frame.Room.Left - Tolerance, area.Left, context);
+                        Assert.IsLessThanOrEqualTo(frame.Room.Right + Tolerance, area.Right, context);
+                        Assert.IsGreaterThanOrEqualTo(frame.Room.Top - Tolerance, area.Top, context);
+                        Assert.IsLessThanOrEqualTo(frame.Room.Bottom + Tolerance, area.Bottom, context);
                     }
                 }
             }
@@ -122,10 +128,14 @@ public sealed class SpritePlacementMathTests
     }
 
     [TestMethod]
-    public void CueTop_ClampsToNoLowerThanTheFootprintTop()
+    public void UprightPlacement_KeepsASpritesOwn_AndInIsometricGivesOneWithoutOneATileWidthStandingOnItsBottomCentre()
     {
-        Assert.AreEqual(40f, SpritePlacementMath.CueTop(drawnTop: 40, footprintTop: 100));
-        Assert.AreEqual(100f, SpritePlacementMath.CueTop(drawnTop: 120, footprintTop: 100));
+        var own = new SpritePlacement(16, 8, 30);
+        var isometric = new IsometricProjection();
+
+        Assert.AreEqual(own, SpritePlacementMath.UprightPlacement(isometric, new Point(16, 32), own));
+        Assert.AreEqual(new SpritePlacement(16, 8, 32), SpritePlacementMath.UprightPlacement(isometric, new Point(16, 32), null));
+        Assert.IsNull(SpritePlacementMath.UprightPlacement(new ThreeQuarterProjection(), new Point(16, 32), null), "In 3/4 a sprite with no placement still fills its footprint.");
     }
 
     [TestMethod]

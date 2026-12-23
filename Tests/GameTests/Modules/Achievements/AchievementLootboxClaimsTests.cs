@@ -5,6 +5,7 @@ using Game.Modules.Achievements.Components;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
 using Game.Modules.Lootboxes;
+using Game.Modules.Rarity;
 
 namespace Tests.GameTests.Modules.Achievements;
 
@@ -41,7 +42,7 @@ public sealed class AchievementLootboxClaimsTests
     public void TryClaim_OwedBox_GrantsItAndForgetsIt()
     {
         var (componentManager, claims, _) = CreateSetup();
-        var reward = new LootboxReward(LootboxTypes.Investor.Id, LootboxRarity.Bronze);
+        var reward = new LootboxReward(LootboxTypes.Investor.Id, ItemRarity.Bronze);
         componentManager.GetMultiPool<UnclaimedAchievementLootboxComponent>().Add(PlayerEntityId, new UnclaimedAchievementLootboxComponent(AchievementId, reward));
 
         Assert.IsTrue(claims.TryClaim(PlayerEntityId, AchievementId));
@@ -56,7 +57,7 @@ public sealed class AchievementLootboxClaimsTests
     public void TryClaim_Twice_GrantsOnlyOnce()
     {
         var (componentManager, claims, _) = CreateSetup();
-        componentManager.GetMultiPool<UnclaimedAchievementLootboxComponent>().Add(PlayerEntityId, new UnclaimedAchievementLootboxComponent(AchievementId, new LootboxReward(LootboxTypes.Investor.Id, LootboxRarity.Bronze)));
+        componentManager.GetMultiPool<UnclaimedAchievementLootboxComponent>().Add(PlayerEntityId, new UnclaimedAchievementLootboxComponent(AchievementId, new LootboxReward(LootboxTypes.Investor.Id, ItemRarity.Bronze)));
 
         claims.TryClaim(PlayerEntityId, AchievementId);
 
@@ -68,7 +69,7 @@ public sealed class AchievementLootboxClaimsTests
     public void TryClaim_AnotherAchievementsBox_LeavesItOwed()
     {
         var (componentManager, claims, _) = CreateSetup();
-        componentManager.GetMultiPool<UnclaimedAchievementLootboxComponent>().Add(PlayerEntityId, new UnclaimedAchievementLootboxComponent(AchievementId, new LootboxReward(LootboxTypes.Investor.Id, LootboxRarity.Bronze)));
+        componentManager.GetMultiPool<UnclaimedAchievementLootboxComponent>().Add(PlayerEntityId, new UnclaimedAchievementLootboxComponent(AchievementId, new LootboxReward(LootboxTypes.Investor.Id, ItemRarity.Bronze)));
 
         Assert.IsFalse(claims.TryClaim(PlayerEntityId, Guid.NewGuid()));
 

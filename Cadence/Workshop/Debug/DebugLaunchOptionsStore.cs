@@ -8,7 +8,7 @@ namespace Workshop.Debug;
 /// <remarks>
 /// A missing or unreadable file reads as DebugLaunchOptions.Default; a failed write is reported on the error output and the
 /// options stay as set for this run. The file holds a version (3); a field it lacks reads as its default, so an older file (a
-/// version 1 holds the diagnostics features alone, a version 2 no save name) loads as what it holds. While the file doesn't exist, the legacy file -- the one every
+/// version 1 holds the diagnostics features alone, a version 2 no save name, an older one no map tile scale) loads as what it holds. While the file doesn't exist, the legacy file -- the one every
 /// game shared before each had its own -- is read in its place and left as it is.
 /// </remarks>
 public sealed class DebugLaunchOptionsStore(string filePath, string? legacyFilePath = null)
@@ -67,6 +67,8 @@ public sealed class DebugLaunchOptionsStore(string filePath, string? legacyFileP
 
         public int Seed { get; init; } = DebugLaunchOptions.Default.Seed;
 
+        public int MapTileScale { get; init; } = DebugLaunchOptions.Default.MapTileScale;
+
         public string SaveName { get; init; } = DebugLaunchOptions.Default.SaveName;
 
         public bool RunsBenchmark { get; init; } = DebugLaunchOptions.Default.RunsBenchmark;
@@ -85,6 +87,7 @@ public sealed class DebugLaunchOptionsStore(string filePath, string? legacyFileP
             DiagnosticsFeatures = options.DiagnosticsFeatures,
             UsesRandomSeed = options.UsesRandomSeed,
             Seed = options.Seed,
+            MapTileScale = options.MapTileScale,
             SaveName = options.SaveName,
             RunsBenchmark = options.RunsBenchmark,
             BenchmarkStartFrame = options.BenchmarkFrames.StartFrame,
@@ -99,6 +102,7 @@ public sealed class DebugLaunchOptionsStore(string filePath, string? legacyFileP
             DiagnosticsFeatures = DiagnosticsFeatures & DiagnosticsFeatures.All,
             UsesRandomSeed = UsesRandomSeed,
             Seed = Seed,
+            MapTileScale = MapTileScale,
             SaveName = SaveName ?? string.Empty,
             RunsBenchmark = RunsBenchmark,
             BenchmarkFrames = BenchmarkStartFrame >= 0 && BenchmarkEndFrame > BenchmarkStartFrame

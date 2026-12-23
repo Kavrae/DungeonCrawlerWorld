@@ -1,5 +1,6 @@
 using Game.Modules.Inventory;
 using Game.Modules.Lootboxes;
+using Game.Modules.Rarity;
 using Game.Tags;
 
 namespace Tests.GameTests.Modules.Lootboxes;
@@ -28,7 +29,7 @@ public sealed class LootboxCatalogTests
 
         Assert.AreEqual(0, itemCatalog.Count);
 
-        lootboxCatalog.GetOrCreateItem(new LootboxKind(LootboxTypes.Adventurer.Id, LootboxRarity.Bronze));
+        lootboxCatalog.GetOrCreateItem(new LootboxKind(LootboxTypes.Adventurer.Id, ItemRarity.Bronze));
 
         Assert.AreEqual(1, itemCatalog.Count);
     }
@@ -37,7 +38,7 @@ public sealed class LootboxCatalogTests
     public void GetOrCreateItem_SameKindTwice_ReturnsTheSameDefinition()
     {
         var (_, lootboxCatalog) = CreateCatalogs();
-        var kind = new LootboxKind(LootboxTypes.Adventurer.Id, LootboxRarity.Silver);
+        var kind = new LootboxKind(LootboxTypes.Adventurer.Id, ItemRarity.Silver);
 
         Assert.AreSame(lootboxCatalog.GetOrCreateItem(kind), lootboxCatalog.GetOrCreateItem(kind));
     }
@@ -45,10 +46,10 @@ public sealed class LootboxCatalogTests
     [TestMethod]
     public void ItemIdFor_IsTheSameInEveryCatalogAndDiffersByTypeAndRarity()
     {
-        var bronzeAdventurer = new LootboxKind(LootboxTypes.Adventurer.Id, LootboxRarity.Bronze);
+        var bronzeAdventurer = new LootboxKind(LootboxTypes.Adventurer.Id, ItemRarity.Bronze);
 
         Assert.AreEqual(CreateCatalogs().LootboxCatalog.GetOrCreateItem(bronzeAdventurer).Id, CreateCatalogs().LootboxCatalog.GetOrCreateItem(bronzeAdventurer).Id);
-        Assert.AreNotEqual(LootboxCatalog.ItemIdFor(bronzeAdventurer), LootboxCatalog.ItemIdFor(bronzeAdventurer with { Rarity = LootboxRarity.Silver }));
+        Assert.AreNotEqual(LootboxCatalog.ItemIdFor(bronzeAdventurer), LootboxCatalog.ItemIdFor(bronzeAdventurer with { Rarity = ItemRarity.Silver }));
         Assert.AreNotEqual(LootboxCatalog.ItemIdFor(bronzeAdventurer), LootboxCatalog.ItemIdFor(bronzeAdventurer with { TypeId = LootboxTypes.Weapon.Id }));
     }
 
@@ -57,7 +58,7 @@ public sealed class LootboxCatalogTests
     {
         var (_, lootboxCatalog) = CreateCatalogs();
 
-        var definition = lootboxCatalog.GetOrCreateItem(new LootboxKind(LootboxTypes.Alchemist.Id, LootboxRarity.Gold));
+        var definition = lootboxCatalog.GetOrCreateItem(new LootboxKind(LootboxTypes.Alchemist.Id, ItemRarity.Gold));
 
         Assert.AreEqual("Gold Alchemist Box", definition.Name);
         Assert.AreEqual<Engine.Tags.GameplayTagSet>([GameTags.ItemLootbox], definition.Tags);
@@ -65,33 +66,33 @@ public sealed class LootboxCatalogTests
     }
 
     [TestMethod]
-    public void CreatedDefinitions_ShowEachRaritysBuiltInSprite_WithTheDefaultGlyphColor()
+    public void CreatedDefinitions_ShowTheOneBuiltInSprite_AndSayTheirRarity_WithTheDefaultGlyphColor()
     {
         var (_, lootboxCatalog) = CreateCatalogs();
 
-        foreach (var rarity in Enum.GetValues<LootboxRarity>())
+        foreach (var rarity in Enum.GetValues<ItemRarity>())
         {
-            Assert.AreEqual<Guid?>(Game.Content.BuiltInSpriteIds.Lootboxes[rarity], lootboxCatalog.GetOrCreateItem(new LootboxKind(LootboxTypes.Alchemist.Id, rarity)).SpriteId, rarity.ToString());
-        }
+            var definition = lootboxCatalog.GetOrCreateItem(new LootboxKind(LootboxTypes.Alchemist.Id, rarity));
 
-        var definition = lootboxCatalog.GetOrCreateItem(new LootboxKind(LootboxTypes.Alchemist.Id, LootboxRarity.Platinum));
-        Assert.AreEqual<Guid?>(Game.Content.BuiltInSpriteIds.PlatinumLootbox, definition.SpriteId);
-        Assert.AreEqual(LootboxCatalog.DefaultGlyphColor, definition.GlyphColor);
+            Assert.AreEqual<Guid?>(Game.Content.BuiltInSpriteIds.Lootbox, definition.SpriteId, rarity.ToString());
+            Assert.AreEqual<ItemRarity?>(rarity, definition.Rarity);
+            Assert.AreEqual(LootboxCatalog.DefaultGlyphColor, definition.GlyphColor);
+        }
     }
 
     [TestMethod]
-    public void CreatedDefinition_OfATypeWithItsOwnSpritesAndGlyphColor_UsesThemForEveryRarity()
+    public void CreatedDefinition_OfATypeWithItsOwnSpriteAndGlyphColor_UsesThemForEveryRarity()
     {
         var (_, lootboxCatalog) = CreateCatalogs();
-        var crateSprites = Enum.GetValues<LootboxRarity>().ToDictionary(rarity => rarity, _ => Guid.NewGuid());
-        var modType = new LootboxTypeDefinition(Guid.NewGuid(), "Modded", SpriteIds: crateSprites, GlyphColor: Microsoft.Xna.Framework.Color.Teal);
+        var crateSprite = Guid.NewGuid();
+        var modType = new LootboxTypeDefinition(Guid.NewGuid(), "Modded", SpriteId: crateSprite, GlyphColor: Microsoft.Xna.Framework.Color.Teal);
         lootboxCatalog.Register(modType);
 
-        var bronze = lootboxCatalog.GetOrCreateItem(new LootboxKind(modType.Id, LootboxRarity.Bronze));
-        var celestial = lootboxCatalog.GetOrCreateItem(new LootboxKind(modType.Id, LootboxRarity.Celestial));
+        var bronze = lootboxCatalog.GetOrCreateItem(new LootboxKind(modType.Id, ItemRarity.Bronze));
+        var celestial = lootboxCatalog.GetOrCreateItem(new LootboxKind(modType.Id, ItemRarity.Celestial));
 
-        Assert.AreEqual<Guid?>(crateSprites[LootboxRarity.Bronze], bronze.SpriteId);
-        Assert.AreEqual<Guid?>(crateSprites[LootboxRarity.Celestial], celestial.SpriteId);
+        Assert.AreEqual<Guid?>(crateSprite, bronze.SpriteId);
+        Assert.AreEqual<Guid?>(crateSprite, celestial.SpriteId);
         Assert.AreEqual(Microsoft.Xna.Framework.Color.Teal, bronze.GlyphColor);
         Assert.AreEqual(Microsoft.Xna.Framework.Color.Teal, celestial.GlyphColor);
     }
@@ -100,7 +101,7 @@ public sealed class LootboxCatalogTests
     public void ItemCatalogLookup_OfAKindNothingCreatedYet_CreatesItThroughTheLootboxCatalog()
     {
         var (itemCatalog, _) = CreateCatalogs();
-        var kind = new LootboxKind(LootboxTypes.Exorcist.Id, LootboxRarity.Celestial);
+        var kind = new LootboxKind(LootboxTypes.Exorcist.Id, ItemRarity.Celestial);
 
         Assert.IsTrue(itemCatalog.TryGet(LootboxCatalog.ItemIdFor(kind), out var definition));
         Assert.AreEqual("Celestial Exorcist Box", definition.Name);
@@ -123,7 +124,7 @@ public sealed class LootboxCatalogTests
         var modType = new LootboxTypeDefinition(Guid.NewGuid(), "Modded");
         lootboxCatalog.Register(modType);
 
-        Assert.IsTrue(itemCatalog.TryGet(LootboxCatalog.ItemIdFor(new LootboxKind(modType.Id, LootboxRarity.Bronze)), out var definition));
+        Assert.IsTrue(itemCatalog.TryGet(LootboxCatalog.ItemIdFor(new LootboxKind(modType.Id, ItemRarity.Bronze)), out var definition));
         Assert.AreEqual("Bronze Modded Box", definition.Name);
     }
 
@@ -134,7 +135,7 @@ public sealed class LootboxCatalogTests
 
         lootboxCatalog.Register(LootboxTypes.Adventurer with { Name = "Explorer" });
 
-        Assert.AreEqual("Bronze Explorer Box", lootboxCatalog.DisplayName(new LootboxKind(LootboxTypes.Adventurer.Id, LootboxRarity.Bronze)));
+        Assert.AreEqual("Bronze Explorer Box", lootboxCatalog.DisplayName(new LootboxKind(LootboxTypes.Adventurer.Id, ItemRarity.Bronze)));
     }
 
     [TestMethod]
@@ -142,7 +143,7 @@ public sealed class LootboxCatalogTests
     {
         var (_, lootboxCatalog) = CreateCatalogs();
 
-        Assert.ThrowsExactly<InvalidOperationException>(() => lootboxCatalog.GetOrCreateItem(new LootboxKind(Guid.NewGuid(), LootboxRarity.Bronze)));
+        Assert.ThrowsExactly<InvalidOperationException>(() => lootboxCatalog.GetOrCreateItem(new LootboxKind(Guid.NewGuid(), ItemRarity.Bronze)));
     }
 
     [TestMethod]
@@ -151,11 +152,11 @@ public sealed class LootboxCatalogTests
         var (_, lootboxCatalog) = CreateCatalogs();
         var itemId = Guid.NewGuid();
 
-        var first = lootboxCatalog.GetOrCreateItem(new LootboxReward(LootboxTypes.Boss.Id, LootboxRarity.Gold, new SetItemContents([new ItemContentsEntry(itemId, 1)])));
-        var second = lootboxCatalog.GetOrCreateItem(new LootboxReward(LootboxTypes.Boss.Id, LootboxRarity.Gold, new SetItemContents([new ItemContentsEntry(itemId, 1)])));
+        var first = lootboxCatalog.GetOrCreateItem(new LootboxReward(LootboxTypes.Boss.Id, ItemRarity.Gold, new SetItemContents([new ItemContentsEntry(itemId, 1)])));
+        var second = lootboxCatalog.GetOrCreateItem(new LootboxReward(LootboxTypes.Boss.Id, ItemRarity.Gold, new SetItemContents([new ItemContentsEntry(itemId, 1)])));
 
         Assert.AreSame(first, second);
-        Assert.AreEqual(LootboxCatalog.ItemIdFor(new LootboxKind(LootboxTypes.Boss.Id, LootboxRarity.Gold)), first.Id);
+        Assert.AreEqual(LootboxCatalog.ItemIdFor(new LootboxKind(LootboxTypes.Boss.Id, ItemRarity.Gold)), first.Id);
         Assert.AreEqual(new SetItemContents([new ItemContentsEntry(itemId, 1)]), first.Contents);
     }
 
@@ -163,7 +164,7 @@ public sealed class LootboxCatalogTests
     public void TryGetKind_OfACreatedBox_ReturnsItsKind_AndOfAnyOtherItem_ReturnsFalse()
     {
         var (_, lootboxCatalog) = CreateCatalogs();
-        var kind = new LootboxKind(LootboxTypes.Librarian.Id, LootboxRarity.Platinum);
+        var kind = new LootboxKind(LootboxTypes.Librarian.Id, ItemRarity.Platinum);
         var definition = lootboxCatalog.GetOrCreateItem(kind);
 
         Assert.IsTrue(lootboxCatalog.TryGetKind(definition.Id, out var found));

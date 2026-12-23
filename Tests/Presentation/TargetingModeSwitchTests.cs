@@ -12,7 +12,7 @@ using UIEngine.UI.Content;
 
 namespace Tests.Presentation;
 
-/// <summary>A Left Alt tap, through UiInputController, switches the player's targeting mode and shows it at the cursor -- but not mid-windup, where it says why instead.</summary>
+/// <summary>A press of T, through UiInputController, switches the player's targeting mode and shows it at the cursor -- but not mid-windup, where it says why instead.</summary>
 [TestClass]
 [DoNotParallelize]
 public sealed class TargetingModeSwitchTests
@@ -20,7 +20,7 @@ public sealed class TargetingModeSwitchTests
     private const int PlayerEntityId = 1;
 
     private static readonly KeyboardState NoKeys = new();
-    private static readonly KeyboardState LeftAltDown = new(Keys.LeftAlt);
+    private static readonly KeyboardState SwitchKeyDown = new(Keys.T);
     private static readonly Vector2 ScreenSize = new(2000, 2000);
     private static readonly MouseState MouseAway = new(1999, 1999, 0, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
 
@@ -38,9 +38,9 @@ public sealed class TargetingModeSwitchTests
         return new Harness(mapViewState, cursorText, input, components);
     }
 
-    private static void TapLeftAlt(Harness harness)
+    private static void TapSwitchKey(Harness harness)
     {
-        harness.Input.Update(LeftAltDown, MouseAway);
+        harness.Input.Update(SwitchKeyDown, MouseAway);
         harness.Input.Update(NoKeys, MouseAway);
     }
 
@@ -51,45 +51,39 @@ public sealed class TargetingModeSwitchTests
     }
 
     [TestMethod]
-    public void LeftAltTap_SwitchesTheMode_AndShowsTheNewOneAtTheCursor()
+    public void SwitchKey_SwitchesTheMode_AndShowsTheNewOneAtTheCursor()
     {
         var harness = BuildHarness();
 
-        TapLeftAlt(harness);
+        TapSwitchKey(harness);
 
         Assert.AreEqual(TargetingMode.Target, harness.MapViewState.TargetingMode);
         Assert.AreEqual(TargetingModeSwitch.TextFor(TargetingMode.Target), harness.CursorText.ShownText);
 
-        TapLeftAlt(harness);
+        TapSwitchKey(harness);
 
         Assert.AreEqual(TargetingMode.Ground, harness.MapViewState.TargetingMode);
         Assert.AreEqual(TargetingModeSwitch.TextFor(TargetingMode.Ground), harness.CursorText.ShownText);
     }
 
     [TestMethod]
-    public void HeldLeftAlt_SwitchesOnce_AsItIsLetGo()
+    public void SwitchKeyHeld_SwitchesOnce()
     {
         var harness = BuildHarness();
 
-        harness.Input.Update(LeftAltDown, MouseAway);
-        harness.Input.Update(LeftAltDown, MouseAway);
-
-        Assert.AreEqual(TargetingMode.Ground, harness.MapViewState.TargetingMode, "Alt held may yet be a click's Force Move.");
-
+        harness.Input.Update(SwitchKeyDown, MouseAway);
+        harness.Input.Update(SwitchKeyDown, MouseAway);
         harness.Input.Update(NoKeys, MouseAway);
 
         Assert.AreEqual(TargetingMode.Target, harness.MapViewState.TargetingMode);
     }
 
     [TestMethod]
-    public void LeftAltHeldThroughAPress_IsTheModifier_AndSwitchesNothing()
+    public void LeftAlt_SwitchesNothing()
     {
         var harness = BuildHarness();
-        var mousePressed = new MouseState(1999, 1999, 0, ButtonState.Pressed, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
 
-        harness.Input.Update(LeftAltDown, MouseAway);
-        harness.Input.Update(LeftAltDown, mousePressed);
-        harness.Input.Update(LeftAltDown, MouseAway);
+        harness.Input.Update(new KeyboardState(Keys.LeftAlt), MouseAway);
         harness.Input.Update(NoKeys, MouseAway);
 
         Assert.AreEqual(TargetingMode.Ground, harness.MapViewState.TargetingMode);
@@ -101,7 +95,7 @@ public sealed class TargetingModeSwitchTests
         var harness = BuildHarness();
         harness.Components.Merge(PlayerEntityId, PendingWindupComponent.ForAction(TestContent.Action(BuiltInActionIds.QuickAttack), TestSelections.At(default), readyAtFrame: 60));
 
-        TapLeftAlt(harness);
+        TapSwitchKey(harness);
 
         Assert.AreEqual(TargetingMode.Ground, harness.MapViewState.TargetingMode);
         Assert.AreEqual(TargetingModeSwitch.RefusedDuringWindupText, harness.CursorText.ShownText);

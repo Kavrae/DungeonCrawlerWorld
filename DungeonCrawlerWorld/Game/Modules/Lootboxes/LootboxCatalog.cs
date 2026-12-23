@@ -1,6 +1,7 @@
 using Engine.Modules;
 using Engine.Text;
 using Game.Modules.Inventory;
+using Game.Modules.Rarity;
 using Game.Tags;
 using Microsoft.Xna.Framework;
 
@@ -22,7 +23,7 @@ public sealed class LootboxCatalog(ItemCatalog itemCatalog) : Catalog<LootboxTyp
 
     private static readonly Guid ItemIdNamespace = new("5b0e7c1a-3f42-4d8e-9a61-7c2d4e8f1b30");
 
-    private static readonly LootboxRarity[] Rarities = Enum.GetValues<LootboxRarity>();
+    private static readonly ItemRarity[] Rarities = Enum.GetValues<ItemRarity>();
 
     private readonly Dictionary<LootboxKind, ItemDefinition> _itemDefinitionsByKind = [];
     private readonly Dictionary<(LootboxKind Kind, IItemContents Contents), ItemDefinition> _overriddenItemDefinitions = [];
@@ -53,7 +54,7 @@ public sealed class LootboxCatalog(ItemCatalog itemCatalog) : Catalog<LootboxTyp
         var itemDefinition = new ItemDefinition(
             ItemIdFor(kind),
             DisplayName(kind),
-            type.SpriteIdFor(kind.Rarity),
+            type.ShownSpriteId,
             type.Glyph ?? DefaultGlyph,
             type.GlyphColor ?? DefaultGlyphColor,
             Tags: [GameTags.ItemLootbox],
@@ -61,7 +62,10 @@ public sealed class LootboxCatalog(ItemCatalog itemCatalog) : Catalog<LootboxTyp
             Description: $"A [color={kind.Rarity}]{kind.Rarity}[/color] {FormattedText.EscapeMarkup(type.Name)} loot box. Opening any loot box opens every loot box you're holding.",
             Summary: "Open to receive its rewards.",
             Contents: RandomSingleStackContents.Instance,
-            CanTrade: false);
+            CanTrade: false)
+        {
+            Rarity = kind.Rarity,
+        };
 
         _itemDefinitionsByKind.Add(kind, itemDefinition);
         _kindsByItemDefinitionId[itemDefinition.Id] = kind;

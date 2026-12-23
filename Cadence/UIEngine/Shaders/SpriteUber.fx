@@ -1,7 +1,7 @@
 // The map's sprite effect, drawn through SpriteEffectBatch: SpriteEffectVertex in (position, colour, texture coordinate,
-// style flags, ground row), the sprite's texel times its colour out -- what SpriteBatch's default effect draws -- or a glyph's
+// style flags, ground point), the sprite's texel times its colour out -- what SpriteBatch's default effect draws -- or a glyph's
 // outline when the style asks (StyleFlags.z), shaded by the style's mode (StyleFlags.x, a SpriteDrawMode value), then lit by the
-// glow texture as the style asks (StyleFlags.y, a SpriteGlow value; GroundRowY the ground row's y). The flags arrive as bytes
+// glow texture as the style asks (StyleFlags.y, a SpriteGlow value; GroundPoint the ground point). The flags arrive as bytes
 // normalized to [0, 1] and are scaled back to whole values once per vertex; every comparison of one allows half a step either
 // side, so interpolation can never tip it. VertexVersion is checked against SpriteEffectVertex.Version when a content file
 // overrides this effect (SpriteEffectService).
@@ -17,7 +17,7 @@
 // of an affine map from a draw position to texel coordinates (each dotted with (x, y, 1)), so any projection's grid reads it
 // and a tile's centre lands on its texel's centre; the texture is read with linear filtering, so light shades smoothly across
 // tiles. The mapping is affine, so the vertex shader applies it to the read point
-// (the pixel itself, or its column on the ground row) and the pixel shader receives texel coordinates; GlowTexelSize is one
+// (the pixel itself, or the draw's ground point) and the pixel shader receives texel coordinates; GlowTexelSize is one
 // texel in texture coordinates. Where the tile under the read point has no glow, nothing is lit, so the light never spreads
 // past the last tile it reaches.
 //
@@ -36,7 +36,9 @@
 // The tile overlay (TileOverlayMode, SpriteEffectTileOverlay) is drawn as one quad over a grid of tiles, and each pixel shows
 // its tile's layers instead of a texel: TileOverlayTransformX and TileOverlayTransformY map draw space to tile coordinates as
 // the glow's rows do (the texture's first tile spans [0, 1)), TileOverlayTilePixels is a tile's size on screen along each
-// axis, and the tile's TileOverlayTexelsPerTile texels, read point-sampled, are its wash, its fills (from the tile's bottom up to
+// axis, TileOverlayRise the direction down the screen in tile coordinates (xy, a point's dot with it 0 at the tile's top and
+// 1 at its bottom) and the tile's height on screen (z), and the tile's
+// TileOverlayTexelsPerTile texels, read point-sampled, are its wash, its fills (from the tile's lowest point on screen up to
 // their fraction, the top edge anti-aliased over a pixel), its ring (an inward fade, as FadeInwardMode's) and the fractions
 // -- premultiplied, laid over each other in that order.
 //
@@ -49,15 +51,18 @@
 // under the pixel (its alpha, how far Lit replaces a colour with the light), and never lit. Full where no glow reaches, thinner
 // under weak light, gone under the brightest. Lit by the light too, a shadow is scaled by its brightness, so none is drawn
 // where nothing lights the ground.
+//
+// A silhouette (SilhouetteMode) is the draw's colour at the texel's alpha: a sprite's flat shape, its own colours gone.
 
 float4x4 MatrixTransform;
-float VertexVersion = 7;
+float VertexVersion = 8;
 float3 GlowTransformX;
 float3 GlowTransformY;
 float2 GlowTexelSize;
 float3 TileOverlayTransformX;
 float3 TileOverlayTransformY;
 float2 TileOverlayTilePixels;
+float3 TileOverlayRise;
 float2 TileOverlayTexelSize;
 
 static const float DesaturateMode = 1;
@@ -65,6 +70,7 @@ static const float FadeInwardMode = 2;
 static const float FadeOutwardMode = 3;
 static const float TileOverlayMode = 4;
 static const float ShadowMode = 5;
+static const float SilhouetteMode = 6;
 static const float TileOverlayTexelsPerTile = 5;
 static const float TileOverlayWashTexel = 0;
 static const float TileOverlayFirstFillTexel = 1;
@@ -72,7 +78,7 @@ static const float TileOverlayRingTexel = 3;
 static const float TileOverlayFractionsTexel = 4;
 static const float NoGlow = 0;
 static const float GlowAtPixel = 1;
-static const float GlowAlongGroundRow = 2;
+static const float GlowAtGroundPoint = 2;
 static const float OutlineOnlyFlag = 1;
 static const float LitByLightFlag = 2;
 static const float StyleFlagScale = 255;
@@ -119,7 +125,7 @@ struct SpriteVertex
     float4 Color : COLOR0;
     float2 TexCoord : TEXCOORD0;
     float4 StyleFlags : TEXCOORD1;
-    float GroundRowY : TEXCOORD2;
+    float2 GroundPoint : TEXCOORD2;
     float4 ClipRectangle : TEXCOORD3;
 };
 
@@ -147,7 +153,7 @@ ShadedVertex TransformSprite(SpriteVertex input)
     output.TexCoord = input.TexCoord;
     output.Style = round(input.StyleFlags * StyleFlagScale);
 
-    float2 glowReadPoint = float2(input.Position.x, Is(output.Style.y, GlowAlongGroundRow) ? input.GroundRowY : input.Position.y);
+    float2 glowReadPoint = Is(output.Style.y, GlowAtGroundPoint) ? input.GroundPoint : input.Position.xy;
     output.GlowTexel = float2(dot(GlowTransformX, float3(glowReadPoint, 1)), dot(GlowTransformY, float3(glowReadPoint, 1)));
     output.ClipDistances = float4(input.Position.xy - input.ClipRectangle.xy, input.ClipRectangle.zw - input.Position.xy);
     output.OverlayTile = float2(dot(TileOverlayTransformX, float3(input.Position.xy, 1)), dot(TileOverlayTransformY, float3(input.Position.xy, 1)));
@@ -246,11 +252,11 @@ float4 TileOverlayAt(float2 overlayTile)
     float2 withinTile = overlayTile - tile;
     float2 tilePixels = TileOverlayTilePixels;
     float4 fractions = TileOverlayTexelAt(tile, TileOverlayFractionsTexel);
-    float pixelsAboveBottom = (1 - withinTile.y) * tilePixels.y;
+    float pixelsAboveBottom = (1 - dot(withinTile, TileOverlayRise.xy)) * TileOverlayRise.z;
 
     float4 shaded = TileOverlayTexelAt(tile, TileOverlayWashTexel);
-    shaded = Over(TileOverlayTexelAt(tile, TileOverlayFirstFillTexel) * saturate(fractions.x * tilePixels.y - pixelsAboveBottom + 0.5), shaded);
-    shaded = Over(TileOverlayTexelAt(tile, TileOverlayFirstFillTexel + 1) * saturate(fractions.y * tilePixels.y - pixelsAboveBottom + 0.5), shaded);
+    shaded = Over(TileOverlayTexelAt(tile, TileOverlayFirstFillTexel) * saturate(fractions.x * TileOverlayRise.z - pixelsAboveBottom + 0.5), shaded);
+    shaded = Over(TileOverlayTexelAt(tile, TileOverlayFirstFillTexel + 1) * saturate(fractions.y * TileOverlayRise.z - pixelsAboveBottom + 0.5), shaded);
 
     float ringDepthPixels = round(fractions.z * StyleFlagScale);
     if (ringDepthPixels > 0)
@@ -281,6 +287,10 @@ float4 ShadeSprite(ShadedVertex input) : COLOR0
     else if (Is(input.Style.x, TileOverlayMode))
     {
         shaded = TileOverlayAt(input.OverlayTile);
+    }
+    else if (Is(input.Style.x, SilhouetteMode))
+    {
+        shaded = input.Color * tex2D(SpriteSampler, input.TexCoord).a;
     }
     else if (Is(input.Style.x, ShadowMode))
     {

@@ -27,7 +27,7 @@ public sealed class MapCameraGeometryRecordedTests
     public void Geometry_AsRecorded(MapRendererDrawRuleTests.CameraSetting cameraSetting)
     {
         var map = new FakeMapView();
-        var camera = GameMapView.CameraOver(map);
+        var camera = ThreeQuarterTestView.CameraOver(map);
         camera.Initialize(ViewSize);
         if (cameraSetting == MapRendererDrawRuleTests.CameraSetting.HalfScale)
         {
@@ -44,8 +44,8 @@ public sealed class MapCameraGeometryRecordedTests
         var recording = new MapDrawRecording();
         recording.Add($"Camera scroll ({camera.CurrentScrollPosition.X}, {camera.CurrentScrollPosition.Y}) tile ({camera.CurrentTileSize.X}, {camera.CurrentTileSize.Y}) grid {camera.TileColumns}x{camera.TileRows} offset {MapDrawRecording.Format(camera.RenderPixelOffset)}");
 
-        var margin = MapGlowTexels.MarginTilesFor(GameMapView.ReachBox);
-        var glowTransform = SpriteEffectTileTransform.Inverting(camera.GridTransform, new Point(-margin, -margin));
+        var margin = MapGlowTexels.OverscanFor(ThreeQuarterTestView.ReachBox);
+        var glowTransform = SpriteEffectTileTransform.Inverting(camera.GridTransform, new Point(-margin.Left, -margin.Above));
         recording.Add($"Glow transform {MapDrawRecording.Format(glowTransform)}");
         foreach (var point in DrawPoints)
         {

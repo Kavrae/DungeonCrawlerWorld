@@ -202,6 +202,27 @@ public sealed class AuraSystemTests
         return (system, componentManager, mapQuery, movedEntities, eventBus);
     }
 
+    [TestMethod]
+    public void PlaceEntitySources_PutsAStandingSourceIn_BeforeAnyFrame_AndOnlyOnce()
+    {
+        const byte Aura = 1;
+        const int CarrierEntityId = 5;
+        var (system, componentManager, _, movedEntities, _) = Build();
+        var position = new Vector3Int(10, 10, 0);
+        componentManager.GetMultiPool<AuraSourceComponent>().Add(CarrierEntityId, new AuraSourceComponent(Aura, 6, 3));
+        TestTransforms.Set(componentManager, CarrierEntityId, new TransformComponent(position, UnitSize));
+        Assert.AreEqual(0, _auraField.GetTotalPowerAt(position, Aura), "It waits for its spawn's move.");
+
+        _auraField.PlaceEntitySources();
+        Assert.AreEqual(6, _auraField.GetTotalPowerAt(position, Aura));
+        var version = _auraField.Version;
+
+        _auraField.PlaceEntitySources();
+        MoveObserverTo(system, movedEntities, position, position, CarrierEntityId);
+        Assert.AreEqual(6, _auraField.GetTotalPowerAt(position, Aura));
+        Assert.AreEqual(version, _auraField.Version);
+    }
+
     private static StatusEffectApplierRegistry DefaultApplierRegistry(ComponentManager componentManager)
     {
         var registry = new StatusEffectApplierRegistry();

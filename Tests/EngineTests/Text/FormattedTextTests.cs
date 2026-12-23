@@ -126,7 +126,7 @@ public sealed class FormattedTextTests
         Assert.IsTrue(built == parsed);
         Assert.IsFalse(built != parsed);
         Assert.AreEqual(built.GetHashCode(), parsed.GetHashCode());
-        Assert.AreNotEqual(built, (FormattedText)"12 fire");
+        Assert.AreNotEqual((FormattedText)"12 fire", built);
         Assert.AreNotEqual(built, FormattedText.Parse("13 [color=Fire]fire[/color]"));
     }
 
@@ -337,14 +337,14 @@ public sealed class FormattedTextTests
         var previousRange = default(TextStyleRange);
         foreach (var styleRange in text.StyleRanges)
         {
-            Assert.IsTrue(styleRange.Length > 0);
+            Assert.IsGreaterThan(0, styleRange.Length);
             Assert.IsFalse(styleRange.Style.IsPlain);
-            Assert.IsTrue(styleRange.Start >= previousRange.End);
+            Assert.IsGreaterThanOrEqualTo(previousRange.End, styleRange.Start);
             Assert.IsFalse(styleRange.Start == previousRange.End && styleRange.Style == previousRange.Style);
             previousRange = styleRange;
         }
 
-        Assert.IsTrue(previousRange.End <= text.Length);
+        Assert.IsLessThanOrEqualTo(text.Length, previousRange.End);
         Assert.AreEqual(text.StyleRanges.Length > 0, text.HasFormatting);
     }
 }

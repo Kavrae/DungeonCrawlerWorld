@@ -100,7 +100,7 @@ public sealed class AuraAttributionTests
             session.RunFrames(1);
         }
 
-        Assert.IsTrue(session.Components.GetPackedPool<AuraAnchorComponent>().Count > 0, "Precondition: the cloud was set down.");
+        Assert.IsGreaterThan(0, session.Components.GetPackedPool<AuraAnchorComponent>().Count, "Precondition: the cloud was set down.");
         Assert.IsTrue(poisons.TryGetReadonly(victimId, out var poison), "Precondition: the cloud poisoned the goblin beside it.");
         Assert.IsTrue(session.IsCreditedTo(poison.Source, casterId));
         Assert.AreEqual(SourceCause.Of(TestContent.Action(BuiltInActionIds.ToxicAura)), poison.Source.Cause, "The cloud's poison names the action that set it down.");

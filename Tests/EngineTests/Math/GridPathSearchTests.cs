@@ -288,7 +288,7 @@ public sealed class GridPathSearchTests
         var cornerResult = new GridPathSearch(NodeBudget).Search(ref cornerRules, Tile(0, 0), new GridPathArea(0, 0, 2, 2, 0), steps);
 
         Assert.AreEqual(GridPathOutcome.StoppedShort, cornerResult.Outcome);
-        Assert.AreEqual(0, steps.Count);
+        Assert.IsEmpty(steps);
     }
 
     [TestMethod]
@@ -330,7 +330,7 @@ public sealed class GridPathSearchTests
 
         Assert.AreEqual(GridPathOutcome.StoppedShort, result.Outcome);
         Assert.AreEqual(Tile(0, 0), result.End);
-        Assert.AreEqual(0, steps.Count);
+        Assert.IsEmpty(steps);
     }
 
     [TestMethod]
@@ -411,12 +411,12 @@ public sealed class GridPathSearchTests
         var nearbyShrine = new Dictionary<(int X, int Y), float> { [(0, 1)] = 0.25f, [(1, 1)] = 0.25f, [(-1, 1)] = 0.25f };
         var nearbyRules = Rules([], 1, Tile(5, 0), nearbyShrine, cheapest: 0.25f);
         search.Search(ref nearbyRules, Tile(-5, 0), area, steps);
-        Assert.IsTrue(steps.Contains(Tile(0, 1)), "a shrine one row aside is crossed");
+        Assert.Contains(Tile(0, 1), steps, "a shrine one row aside is crossed");
 
         var farShrine = new Dictionary<(int X, int Y), float> { [(0, 8)] = 0.25f };
         var farRules = Rules([], 1, Tile(5, 0), farShrine, cheapest: 0.25f);
         search.Search(ref farRules, Tile(-5, 0), area, steps);
-        Assert.IsFalse(steps.Contains(Tile(0, 8)), "a shrine eight rows aside is not");
+        Assert.DoesNotContain(Tile(0, 8), steps, "a shrine eight rows aside is not");
         Assert.IsTrue(steps.TrueForAll(step => step.Y == 0));
     }
 

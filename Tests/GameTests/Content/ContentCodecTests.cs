@@ -116,7 +116,7 @@ public sealed class ContentCodecTests
             var concreteTypes = gameAssembly.GetTypes().Where(type => family.IsAssignableFrom(type) && type is { IsAbstract: false, IsInterface: false });
             foreach (var concreteType in concreteTypes)
             {
-                Assert.IsTrue(registered.Contains(concreteType), $"{concreteType.Name} is a {family.Name} with no content codec.");
+                Assert.Contains(concreteType, registered, $"{concreteType.Name} is a {family.Name} with no content codec.");
             }
         }
     }

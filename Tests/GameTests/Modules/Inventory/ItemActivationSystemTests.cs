@@ -727,7 +727,7 @@ public sealed class ItemActivationSystemTests
 
         Assert.IsTrue(Knows(componentManager, CasterEntityId, spell.Id));
         Assert.AreEqual(0, componentManager.GetMultiPool<InventoryItemStackComponent>().CountForEntity(CasterEntityId));
-        Assert.IsTrue(componentManager.GetPackedPool<ActionLockComponent>().GetReadonly(CasterEntityId).UnlockedAtFrame > 0);
+        Assert.IsGreaterThan(0u, componentManager.GetPackedPool<ActionLockComponent>().GetReadonly(CasterEntityId).UnlockedAtFrame);
     }
 
     [TestMethod]

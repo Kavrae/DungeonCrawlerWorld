@@ -33,7 +33,7 @@ namespace Game.Modules.Auras;
 /// <para>
 /// Terrain auras are the field's own: terrain cells are not entities, so it scans the loaded terrain
 /// once (EnsureBuilt, on first use -- startup population loads its neighborhoods without announcing
-/// them) and then follows TerrainChangedEvent and TerrainLoadedEvent. A neighborhood that unloads is recomputed once it
+/// them, and hands over the cells its plans listed instead: EnsureBuiltFrom) and then follows TerrainChangedEvent and TerrainLoadedEvent. A neighborhood that unloads is recomputed once it
 /// is gone (NeighborhoodUnloadedEvent): it and the band its sources reached are cleared and raised again from every
 /// source still there. Entity sources are added and removed by AuraSystem, which knows where each one is.
 /// </para>
@@ -66,6 +66,9 @@ public sealed class AuraField
     private const ushort NoTerrainType = 0;
     private const ushort SeveralTerrainTypes = ushort.MaxValue;
     private bool _terrainScanned;
+
+    /// <summary>Whether terrain changed, loaded or unloaded before the field was built: lists planned earlier may not match the map.</summary>
+    private bool _terrainAnnouncedBeforeBuild;
 
     /// <param name="walls">What stops every aura: a source reaches only the tiles of its reach it can see.</param>
     public AuraField(IMapQuery map, ISightBlockers walls, TerrainRegistry terrain, AuraCatalog auras, EventBus eventBus)
@@ -105,8 +108,15 @@ public sealed class AuraField
     /// <summary>A terrain cell at this position stopped radiating this source while the field was built.</summary>
     public event Action<Vector3Int, AuraSourceComponent>? TerrainAuraRemoved;
 
-    /// <summary>Scans the loaded terrain for auras the first time it is called; nothing after that.</summary>
-    public void EnsureBuilt()
+    /// <summary>Scans the loaded terrain for auras unless the field is already built.</summary>
+    public void EnsureBuilt() => Build(plannedAuraCells: null);
+
+    /// <summary>EnsureBuilt from the lists made when every loaded neighborhood was planned (TestMapBuilder.Populate), without reading the map for them.</summary>
+    /// <remarks>Terrain announced as changed, loaded or unloaded since the field was made may be missing from the lists, so the map is scanned after all.</remarks>
+    public void EnsureBuiltFrom(IReadOnlyList<IReadOnlyList<TerrainAuraCell>> plannedAuraCells) =>
+        Build(_terrainAnnouncedBeforeBuild ? null : plannedAuraCells);
+
+    private void Build(IReadOnlyList<IReadOnlyList<TerrainAuraCell>>? plannedAuraCells)
     {
         if (_terrainScanned)
         {
@@ -117,8 +127,31 @@ public sealed class AuraField
 
         using (EngineHooks.DiagnosticScope("Aura Field Build"))
         {
-            TerrainAuraSources.ForEach(_map, _terrain, _auras, AddSource);
+            if (plannedAuraCells is null)
+            {
+                TerrainAuraSources.ForEach(_map, _terrain, _auras, AddLoadedTerrainSource);
+                return;
+            }
+
+            foreach (var auraCells in plannedAuraCells)
+            {
+                AddLoadedTerrainSources(auraCells);
+            }
         }
+    }
+
+    /// <summary>PlaceEntitySources was asked for: AuraSystem, which knows where each source stands, puts them in.</summary>
+    public event Action? EntitySourcePlacementRequested;
+
+    /// <summary>Builds the field and puts in every source on an entity that can't move, where it stands now: for a build that is never simulated.</summary>
+    /// <remarks>
+    /// A simulated session never needs it: a spawned entity's sources go in on its spawn's move, which AuraSystem reads on the
+    /// next frame. The Workshop's previews run no frame, so without this no torch lit them. A source already in stays as it is.
+    /// </remarks>
+    public void PlaceEntitySources()
+    {
+        EnsureBuilt();
+        EntitySourcePlacementRequested?.Invoke();
     }
 
     /// <summary>Chunks of per-cell values in use, across every aura.</summary>
@@ -135,16 +168,58 @@ public sealed class AuraField
 
     /// <summary>Adds one source's reach around sourcePosition: every cell it reaches is raised to its value there.</summary>
     /// <remarks>A source added here is known only by its cells: a wall changing near it raises only the sources the field can find again, an entity's (AddEntitySource) and terrain, so gameplay adds through those.</remarks>
-    public void AddSource(Vector3Int sourcePosition, AuraSourceComponent source)
+    public void AddSource(Vector3Int sourcePosition, AuraSourceComponent source) => AddSource(sourcePosition, source, raisedSize: source.Size);
+
+    private void AddSource(Vector3Int sourcePosition, AuraSourceComponent source, byte raisedSize)
     {
         if (_auraIdsEverInField.Add(source.AuraId))
         {
             _auraIdsInField.Add(source.AuraId);
         }
 
-        _auraGrid.RaiseSource(sourcePosition, source.Power, source.Size, FalloffOf(source.AuraId), source.AuraId);
+        _auraGrid.RaiseSource(sourcePosition, source.Power, raisedSize, FalloffOf(source.AuraId), source.AuraId);
         Version++;
         SourceReachChanged?.Invoke(source.AuraId, sourcePosition, source.Size);
+    }
+
+    /// <summary>Adds one of many terrain sources loaded together, raising only its own cell when the terrain around it covers the rest of its reach.</summary>
+    /// <remarks>
+    /// Any line of sight out of the source goes through one of the eight tiles around it, which sees everything further
+    /// along that line from nearer. So where all eight radiate the aura with at least its power and size, the source holds
+    /// no cell but its own, and its sweep is skipped. The four cardinal tiles are not enough: from size 11 a tile can be
+    /// seen through a diagonal one alone. True only once those eight are raised too, so only a load that raises every
+    /// terrain source uses it (Build, OnTerrainLoaded).
+    /// </remarks>
+    private void AddLoadedTerrainSource(Vector3Int sourcePosition, AuraSourceComponent source) =>
+        AddSource(sourcePosition, source, IsSurroundedByAtLeastAsStrongTerrain(sourcePosition, source) ? (byte)0 : source.Size);
+
+    private bool IsSurroundedByAtLeastAsStrongTerrain(Vector3Int sourcePosition, AuraSourceComponent source)
+    {
+        for (var y = sourcePosition.Y - 1; y <= sourcePosition.Y + 1; y++)
+        {
+            for (var x = sourcePosition.X - 1; x <= sourcePosition.X + 1; x++)
+            {
+                if ((x != sourcePosition.X || y != sourcePosition.Y) && !TerrainRadiatesAtLeast(new Vector3Int(x, y, sourcePosition.Z), source))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private bool TerrainRadiatesAtLeast(Vector3Int position, AuraSourceComponent source)
+    {
+        foreach (var aura in TerrainAurasOf(_map.GetTerrainAt(position).TypeId))
+        {
+            if (aura.AuraId == source.AuraId && aura.Power >= source.Power && aura.Size >= source.Size)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Removes one source's reach from around sourcePosition, which must be where it was added: each cell it was holding is raised again from the sources still reaching it.</summary>
@@ -431,6 +506,7 @@ public sealed class AuraField
     {
         if (!_terrainScanned)
         {
+            _terrainAnnouncedBeforeBuild = true;
             return;
         }
 
@@ -454,12 +530,18 @@ public sealed class AuraField
     {
         if (!_terrainScanned)
         {
+            _terrainAnnouncedBeforeBuild = true;
             return;
         }
 
-        foreach (var auraCell in loaded.AuraCells)
+        AddLoadedTerrainSources(loaded.AuraCells);
+    }
+
+    private void AddLoadedTerrainSources(IReadOnlyList<TerrainAuraCell> auraCells)
+    {
+        foreach (var auraCell in auraCells)
         {
-            AddSource(auraCell.Position, auraCell.Aura);
+            AddLoadedTerrainSource(auraCell.Position, auraCell.Aura);
         }
     }
 
@@ -472,6 +554,7 @@ public sealed class AuraField
     {
         if (!_terrainScanned)
         {
+            _terrainAnnouncedBeforeBuild = true;
             return;
         }
 

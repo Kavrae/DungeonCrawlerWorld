@@ -1,5 +1,6 @@
 using Engine.Content;
 using Game.Modules.Inventory;
+using Game.Modules.Rarity;
 
 namespace Game.Modules.Lootboxes;
 
@@ -28,7 +29,7 @@ internal static class LootboxContentCodecs
         public override ContentSchema Schema { get; } = new(nameof(LootboxReward),
         [
             ContentField.Guid("t", "Loot box type", isRequired: true),
-            ContentField.Enum("r", "Rarity", default(LootboxRarity)),
+            ContentField.Enum("r", "Rarity", default(ItemRarity)),
             ContentField.Polymorphic<IItemContents>("ct", "Contents"),
         ]);
 
@@ -40,6 +41,6 @@ internal static class LootboxContentCodecs
         }
 
         public override LootboxReward Read(ContentObject element) =>
-            new(element.Guid("t"), element.Enum<LootboxRarity>("r"), element.Polymorphic<IItemContents>("ct"));
+            new(element.Guid("t"), element.Enum<ItemRarity>("r"), element.Polymorphic<IItemContents>("ct"));
     }
 }

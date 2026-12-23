@@ -36,6 +36,93 @@ public sealed class TileMapCameraTests
         Assert.AreEqual(expectedScale, camera.TileScale);
     }
 
+    private static TileMapCamera GameCameraOverCentredMap(Vector2 viewSize)
+    {
+        var camera = TestMapCameras.Over(TestWorlds.Create(new Map(new MapBounds(-1024, -1024, 1024, 1024, 1))));
+        camera.SetProjection(GameMapView.Projection);
+        camera.Initialize(viewSize);
+        return camera;
+    }
+
+    [TestMethod]
+    public void StepTileScale_InTheGamesView_StepsBetweenScalesWhoseTilesSitOnWholePixels()
+    {
+        var camera = GameCameraOverCentredMap(new Vector2(700, 500));
+        camera.SetTileScale(64);
+        List<int> scales = [];
+
+        while (camera.TileScale > 8)
+        {
+            camera.StepTileScale(1, 8, 64);
+            scales.Add(camera.TileScale);
+        }
+
+        while (camera.TileScale < 64)
+        {
+            camera.StepTileScale(-1, 8, 64);
+            scales.Add(camera.TileScale);
+        }
+
+        Assert.IsTrue(scales.All(scale => scale % GameMapView.Projection.WholePixelScaleStep == 0), string.Join(", ", scales));
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void StepTileScaleAround_KeepsThePointUnderTheCursor_InAndOutAgain(bool inTheGamesView)
+    {
+        var camera = inTheGamesView ? GameCameraOverCentredMap(new Vector2(700, 500)) : CameraOverCentredMap();
+        camera.SetTileScale(16);
+        camera.CenterOn(new Point(100, -200));
+        var cursor = new Vector2(77, 251);
+        var held = camera.Transform.ToTile(cursor);
+
+        foreach (var direction in (int[])[-1, -1, -1, 1, 1])
+        {
+            var tilesAPixel = 2f / camera.TileScale;
+            camera.StepTileScaleAround(cursor, direction, 8, 64);
+
+            var now = camera.Transform.ToTile(cursor);
+            Assert.IsLessThanOrEqualTo(6 * tilesAPixel, Vector2.Distance(held, now), $"At {camera.TileScale} a tile.");
+        }
+    }
+
+    [TestMethod]
+    public void StepTileScaleAround_AtTheLimit_MovesNothing()
+    {
+        var camera = GameCameraOverCentredMap(new Vector2(700, 500));
+        camera.SetTileScale(64);
+        camera.PlaceAt(new Vector2(10.3f, 20.7f), new Vector2(350, 250));
+        var before = camera.TileToScreen(Vector2.Zero);
+
+        camera.StepTileScaleAround(new Vector2(30, 40), -1, 8, 64);
+
+        Assert.IsLessThanOrEqualTo(1f, Vector2.Distance(before, camera.TileToScreen(Vector2.Zero)));
+    }
+
+    [TestMethod]
+    [DataRow(32, 32)]
+    [DataRow(6, 4)]
+    [DataRow(60, 5)]
+    public void FitGround_ShowsTheWholeGroundInTheMiddle_AtTheLargestScaleThatFits(int width, int height)
+    {
+        var view = new Vector2(700, 500);
+        var camera = GameCameraOverCentredMap(view);
+
+        camera.FitGround(new Point(-3, 7), new Point(width, height), headroomTiles: 3f, minimumTileScale: 8, maximumTileScale: 64);
+
+        var ground = camera.FootprintOnScreen(new Point(-3, 7), new Point(width, height));
+        var headroom = 3f * ground.TileScreenSize.Y;
+        Assert.IsTrue(ground.TopLeft.X >= -1 && ground.TopLeft.Y >= headroom - 1, $"{ground.TopLeft}");
+        Assert.IsTrue(ground.TopLeft.X + ground.Size.X <= view.X + 1 && ground.TopLeft.Y + ground.Size.Y <= view.Y + 1);
+        Assert.AreEqual(view.X / 2f, ground.TopLeft.X + ground.Size.X / 2f, 1f);
+        if (camera.TileScale < 64)
+        {
+            var larger = GameMapView.Projection.FootprintOnScreen(GameMapView.Projection.TransformFor(camera.TileScale + 4), Point.Zero, new Point(width, height));
+            Assert.IsTrue(larger.Size.X > view.X || larger.Size.Y + 3f * larger.TileScreenSize.Y > view.Y, "The next scale up doesn't fit.");
+        }
+    }
+
     [TestMethod]
     public void CenterOn_NearTheNegativeEdge_ClampsToTheMapMinimumNotZero()
     {
@@ -104,7 +191,7 @@ public sealed class TileMapCameraTests
     [TestMethod]
     public void OverAStandInMapView_ScrollsWithinItsBoundsAndResolvesHoveredTiles()
     {
-        var camera = GameMapView.CameraOver(new FakeMapView());
+        var camera = ThreeQuarterTestView.CameraOver(new FakeMapView());
         camera.Initialize(new Vector2(360, 360));
 
         camera.ScrollBy(new Point(5000, -5000));

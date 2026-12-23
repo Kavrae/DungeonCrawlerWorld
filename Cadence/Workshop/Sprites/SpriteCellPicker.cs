@@ -282,7 +282,7 @@ public static class SpriteCellPicker
             Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
         });
         var fallback = view.Parts[cell.PartIndex].Layout is { } layout ? FallbackFor(view.Parts[cell.PartIndex].Part.Cells, layout, cell.CellIndex) : null;
-        tile.Configure(drawer, manifestCell, fallback, isSelected, manifestCell is null ? null : problemOf(cell));
+        tile.Configure(drawer, view.Parts[cell.PartIndex].Part, manifestCell, fallback, isSelected, manifestCell is null ? null : problemOf(cell));
         button.AddChild(tile);
         button.Clicked += _ => actions.Chosen(cell);
         if (manifestCell is not null)
@@ -341,13 +341,13 @@ public static class SpriteCellPicker
             }
             else if (FallbackFor(part.Part.Cells, emptyLayout, cell.CellIndex) is not null)
             {
-                lines.Add(FormattedText.Format($"[b]Empty:[/b] a tile needing it draws slot {emptyLayout.Describe(emptyLayout.FallbackMask)} in its place, shown faintly here.\nSelect it, then click or drag on the sheet to fill it."));
+                lines.Add(FormattedText.Format($"[b]Empty:[/b] a tile needing it draws slot {emptyLayout.Describe(emptyLayout.FallbackMaskFor(cell.CellIndex % emptyLayout.SlotCount))} in its place, shown faintly here.\nSelect it, then click or drag on the sheet to fill it."));
             }
             else
             {
-                lines.Add(cell.CellIndex % emptyLayout.SlotCount == emptyLayout.FallbackMask
-                    ? FormattedText.Format($"[b]Empty:[/b] a tile needing it draws nothing, nor does any empty slot of this set, which draw this one in their place.\nSelect it, then click or drag on the sheet to fill it.")
-                    : FormattedText.Format($"[b]Empty:[/b] a tile needing it draws nothing until it or slot {emptyLayout.Describe(emptyLayout.FallbackMask)} is filled.\nSelect it, then click or drag on the sheet to fill it."));
+                lines.Add(cell.CellIndex % emptyLayout.SlotCount == emptyLayout.FallbackMaskFor(cell.CellIndex % emptyLayout.SlotCount)
+                    ? FormattedText.Format($"[b]Empty:[/b] a tile needing it draws nothing, nor does any empty slot that draws this one in its place.\nSelect it, then click or drag on the sheet to fill it.")
+                    : FormattedText.Format($"[b]Empty:[/b] a tile needing it draws nothing until it or slot {emptyLayout.Describe(emptyLayout.FallbackMaskFor(cell.CellIndex % emptyLayout.SlotCount))} is filled.\nSelect it, then click or drag on the sheet to fill it."));
             }
 
             return FormattedText.Join("\n", lines);
@@ -368,6 +368,19 @@ public static class SpriteCellPicker
     /// <summary>Which neighbours a slot is drawn for, joined and open, naming only the sides its layout reads: "a wall joins it to the north and east; none to the south or west".</summary>
     public static string NeighboursOf(SpriteLinkLayout layout, int mask)
     {
+        if (layout.Linking == SpriteLinking.Edges)
+        {
+            return mask switch
+            {
+                SpriteLinks.EdgeSlabAlongXTall => "the wall's open south side, as a room's far wall",
+                SpriteLinks.EdgeSlabAlongYTall => "the wall's open east side, as a room's far wall",
+                SpriteLinks.EdgeSlabAlongXCut => "the wall's open north side, and in place of the tall slab where the map draws the wall cut low",
+                SpriteLinks.EdgeSlabAlongYCut => "the wall's open west side, and in place of the tall slab where the map draws the wall cut low",
+                SpriteLinks.EdgePillarTall => "a room's corner, all but the one nearest the viewer",
+                _ => "a room's corner nearest the viewer, and in place of the tall pillar where the map draws the wall cut low",
+            };
+        }
+
         var (north, east, south, west) = layout.SidesOf(mask);
         var sides = layout.Linking == SpriteLinking.Horizontal
             ? new[] { ("east", east), ("west", west) }
@@ -387,12 +400,12 @@ public static class SpriteCellPicker
     /// <summary>The piece an empty slot of a linked part's cells draws in its place: its set's fallback slot's, when that is filled; null for a filled slot, the fallback slot itself, or an empty fallback.</summary>
     public static SpriteManifestCell? FallbackFor(IReadOnlyList<SpriteManifestCell?> cells, SpriteLinkLayout layout, int cellIndex)
     {
-        if (cellIndex < cells.Count && cells[cellIndex] is not null || cellIndex % layout.SlotCount == layout.FallbackMask)
+        if (cellIndex < cells.Count && cells[cellIndex] is not null || cellIndex % layout.SlotCount == layout.FallbackMaskFor(cellIndex % layout.SlotCount))
         {
             return null;
         }
 
-        var fallbackIndex = cellIndex / layout.SlotCount * layout.SlotCount + layout.FallbackMask;
+        var fallbackIndex = cellIndex / layout.SlotCount * layout.SlotCount + layout.FallbackMaskFor(cellIndex % layout.SlotCount);
         return fallbackIndex < cells.Count ? cells[fallbackIndex] : null;
     }
 

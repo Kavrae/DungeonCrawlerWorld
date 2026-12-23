@@ -54,13 +54,15 @@ public sealed class MapLightTexelsTests
     }
 
     [TestMethod]
-    public void ColouredLight_LeansTheTile_TowardItsColour_ButOnlyPartWay()
+    public void ColouredLight_LeansTheTile_TowardItsColour_ButOnlyPartWay_AndFurtherTheMoreSaturatedItIs()
     {
-        var texel = MapLightTexels.TexelOf(new MapTileSight(MapTileSightState.Seen, 1f, new Color(255, 128, 0)), SeenLevel);
+        var saturated = MapLightTexels.TexelOf(new MapTileSight(MapTileSightState.Seen, 1f, new Color(255, 128, 0)), SeenLevel);
+        var pale = MapLightTexels.TexelOf(new MapTileSight(MapTileSightState.Seen, 1f, new Color(255, 200, 140)), SeenLevel);
 
-        Assert.AreEqual(255, texel.R);
-        Assert.IsLessThan(255, (int)texel.B);
-        Assert.IsGreaterThan(0, (int)texel.B, "The tint leans only part of the way.");
-        Assert.AreEqual(255f * (1f - MapLightTexels.LightTintStrength), texel.B, 1f, "The tint leans LightTintStrength of the way.");
+        Assert.AreEqual(255, saturated.R);
+        Assert.IsGreaterThan(0, (int)saturated.B, "The tint leans only part of the way.");
+        Assert.AreEqual(255f * (1f - MapLightTexels.SaturatedLightTintStrength), saturated.B, 1f, "A fully saturated colour leans SaturatedLightTintStrength of the way.");
+        Assert.IsLessThan(255f - (255f - 140f) * MapLightTexels.LightTintStrength, (float)pale.B, "A pale colour leans further than LightTintStrength of the way.");
+        Assert.IsGreaterThan(255f - (255f - 140f) * MapLightTexels.SaturatedLightTintStrength, (float)pale.B, "A pale colour leans less than a saturated one.");
     }
 }

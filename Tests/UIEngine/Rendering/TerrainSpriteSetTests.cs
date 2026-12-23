@@ -7,33 +7,56 @@ namespace Tests.UIEngine.Rendering;
 [TestClass]
 public sealed class TerrainSpriteSetTests
 {
-    /// <summary>The checked-in wall entry the built-in stone wall draws with; expectations are read from it, so editing its art doesn't break them.</summary>
-    private const string WallSpriteName = "wall-stone";
+    private const string FloorName = "Floor";
+    private const string WallName = "Wall";
+    private const string SheetPath = "sheet.png";
 
-    private static SpriteManifestEntry ShippedEntry(string name)
+    private static readonly SpriteSheets Sheets = TestSpriteSheets.Of(SheetPath);
+
+    private static readonly SpriteManifest Manifest = SpriteManifest.FromEntries([Floor(), Wall()], Sheets, new ThreeQuarterProjection().PlacementRules);
+
+    private static readonly SpriteManifestResolver Resolver = new(Manifest);
+
+    private static SpriteManifestCell Cell(int column, int row, int rowSpan = 0) => TestSpriteSheets.Cell(SheetPath, column, row) with { RowSpan = rowSpan };
+
+    private static SpriteManifestEntry Floor() => new(FloorName, [Cell(0, 0), Cell(1, 0), Cell(2, 0)]) { Id = SpriteManifestEntry.IdFor(FloorName) };
+
+    /// <summary>A two-row face of two variant sets, the second with only its standalone piece, under a top holding only its fully joined one.</summary>
+    private static SpriteManifestEntry Wall()
     {
-        var manifest = SpriteManifest.Load(Tests.UIEngine.TestSprites.ManifestPath, ThreeQuarterProjection.ViewReachBox);
-        Assert.IsTrue(manifest.TryGetEntry(name, out var entry), $"'{name}' is not in the shipped manifest.");
+        var topCells = new List<SpriteManifestCell?>(new SpriteManifestCell?[SpriteLinks.CellsPerSet(SpriteLinking.Cardinal)]);
+        topCells[SpriteLinks.FallbackMask(SpriteLinking.Cardinal)] = Cell(0, 6);
+        topCells[0] = Cell(1, 6);
+        return new SpriteManifestEntry(WallName, [Cell(0, 1, 2), Cell(1, 1, 2), Cell(2, 1, 2), Cell(3, 1, 2), Cell(4, 1, 2), null, null, null], PixelsPerTile: 16, Linking: SpriteLinking.Horizontal)
+        {
+            Id = SpriteManifestEntry.IdFor(WallName),
+            Top = new SpriteManifestPart(topCells, PixelsPerTile: 16, Linking: SpriteLinking.Cardinal),
+        };
+    }
+
+    private static SpriteManifestEntry EntryOf(string name)
+    {
+        Assert.IsTrue(Manifest.TryGetEntry(name, out var entry), string.Join(Environment.NewLine, Manifest.Problems));
         return entry;
     }
 
     private static TerrainSpriteSet SetOf(string name)
     {
-        Assert.IsTrue(TestSprites.Resolver.TryGetTerrainSprites(SpriteManifestEntry.IdFor(name), out var sprites));
+        Assert.IsTrue(Resolver.TryGetTerrainSprites(SpriteManifestEntry.IdFor(name), out var sprites));
         return sprites;
     }
 
     private static SpriteView Expected(SpriteManifestPart part, int index)
     {
         var cell = part.Cells[index]!;
-        var sheet = Tests.UIEngine.TestSprites.Sheets.SheetOf(cell)!;
+        var sheet = Sheets.SheetOf(cell)!;
         return SpriteManifestResolver.ToSpriteView(cell, sheet, part.PlacementFor(cell, sheet));
     }
 
     [TestMethod]
     public void AFloorWithNoTop_HasNone()
     {
-        var sprites = SetOf("Dirt");
+        var sprites = SetOf(FloorName);
 
         Assert.IsFalse(sprites.HasTop);
         Assert.IsFalse(sprites.TryGetTop(0, mask: null, out _));
@@ -42,9 +65,9 @@ public sealed class TerrainSpriteSetTests
     [TestMethod]
     public void AWallsTop_FollowsTheSeedsVariant_FallsBackToItsFullyJoinedPiece_RaisedByItsFacesHeight()
     {
-        var entry = ShippedEntry(WallSpriteName);
+        var entry = EntryOf(WallName);
         var top = entry.Top!;
-        var sprites = SetOf(WallSpriteName);
+        var sprites = SetOf(WallName);
 
         for (var variant = 0; variant < sprites.VariantCount; variant++)
         {
@@ -54,14 +77,14 @@ public sealed class TerrainSpriteSetTests
             Assert.AreEqual(Expected(top, expectedIndex), sprite);
         }
 
-        Assert.AreEqual(entry.Face.HeightRows(Tests.UIEngine.TestSprites.Sheets), sprites.TopRaisedRows);
+        Assert.AreEqual(entry.Face.HeightRows(Sheets), sprites.TopRaisedRows);
     }
 
     [TestMethod]
     public void AWallFace_IsItsPieceForTheMask_InTheSeedsSet()
     {
-        var entry = ShippedEntry(WallSpriteName);
-        var sprites = SetOf(WallSpriteName);
+        var entry = EntryOf(WallName);
+        var sprites = SetOf(WallName);
 
         for (var variant = 0; variant < sprites.VariantCount; variant++)
         {
@@ -78,20 +101,20 @@ public sealed class TerrainSpriteSetTests
     [TestMethod]
     public void VariantCount_IsAPercentileWithChances_OtherwiseTheLargerSetCount()
     {
-        var entry = ShippedEntry(WallSpriteName);
+        var entry = EntryOf(WallName);
 
         var expectedCount = entry.VariantWeights is not null || entry.Top?.VariantWeights is not null
             ? SpriteLinks.PercentileRange
             : System.Math.Max(entry.Cells.Count / SpriteLinks.CellsPerSet(entry.Linking), entry.Top!.Cells.Count / SpriteLinks.CellsPerSet(entry.Top.Linking));
 
-        Assert.AreEqual(expectedCount, SetOf(WallSpriteName).VariantCount);
+        Assert.AreEqual(expectedCount, SetOf(WallName).VariantCount);
     }
 
     [TestMethod]
     public void AFloorsOption_IsTheOneTheSeedPicks_AndASeedPastTheCountWraps()
     {
-        var entry = ShippedEntry("Grass");
-        var sprites = SetOf("Grass");
+        var entry = EntryOf(FloorName);
+        var sprites = SetOf(FloorName);
         Assert.IsGreaterThan(1, sprites.VariantCount);
 
         Assert.IsTrue(sprites.TryGetFace(1, mask: null, out var picked));

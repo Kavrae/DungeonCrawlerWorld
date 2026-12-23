@@ -38,7 +38,7 @@ public sealed class MapGameOverlay : IDisposable
 
     private readonly MapOverlayTexels _texels = new();
 
-    private readonly TileRegion _grid = new();
+    private TileRegion _grid = new();
     private readonly Texture2D?[] _textures = new Texture2D?[TexturesInFlight];
     private int _nextTextureIndex;
 
@@ -72,7 +72,7 @@ public sealed class MapGameOverlay : IDisposable
     /// <summary>Draws the targeting highlights as one tile overlay, then the arrival label.</summary>
     public void Draw(SpriteEffectBatch spriteBatch)
     {
-        _camera.FillGridRegion(TileOverscan.None, _grid);
+        _grid = _camera.GridRegionWith(TileOverscan.None);
         _texels.Begin(_grid);
         AddTargetingHighlights();
         AddContainerDropHighlight();
@@ -250,7 +250,7 @@ public sealed class MapGameOverlay : IDisposable
         var blockingEntityId = _mapView.GetBlockingEntityId(new Vector3Int(selectedPosition.X, selectedPosition.Y, _mapViewState.CurrentMapLayer));
         if (blockingEntityId != -1 && _mapViewState.Sight.CanSee(blockingEntityId) && _mapView.TryGetOccupant(blockingEntityId, out var occupant))
         {
-            groundMarks.Add(SelectionMark(occupant));
+            groundMarks.Add(SelectionMark(blockingEntityId, occupant));
             return;
         }
 
@@ -266,7 +266,7 @@ public sealed class MapGameOverlay : IDisposable
             return;
         }
 
-        groundMarks.Add(SelectionMark(followed));
+        groundMarks.Add(SelectionMark(entityId, followed));
     }
 
     /// <summary>The player's walk on the ground: a line from the centre of the player's footprint through the centre of the footprint at each step still ahead, then an outline around the footprint it ends on; only on the layer shown. A segment with an end on a tile the player hasn't explored, and the outline around an unexplored end, are drawn at half strength: the path there is a guess, planned as if the dark were open.</summary>
@@ -344,6 +344,8 @@ public sealed class MapGameOverlay : IDisposable
             {
                 return;
             }
+
+            footprint = footprint.Translated(_camera.TileOffsetOnScreen(_mapViewState.EntityMotion.OffsetOf(entityId, occupant.Position)));
         }
         else
         {
@@ -359,8 +361,8 @@ public sealed class MapGameOverlay : IDisposable
         LabelRenderer.DrawCentered(spriteBatch, _badgeFontMeasurer, label, footprint.TopLeft - new Vector2(0f, labelArea.Y), labelArea, PlayerWalkPalette.ArrivalLabelColor, outline: true);
     }
 
-    private static MapGroundMark SelectionMark(OccupantView occupant) =>
-        new(new Point(occupant.Position.X, occupant.Position.Y), occupant.Size, GameWindowPalette.Selected);
+    private MapGroundMark SelectionMark(int entityId, OccupantView occupant) =>
+        new(new Point(occupant.Position.X, occupant.Position.Y), occupant.Size, GameWindowPalette.Selected, SlideOffset: _mapViewState.EntityMotion.OffsetOf(entityId, occupant.Position));
 
     /// <summary>
     /// A charging Delayed action's own per-tile telegraph -- an always-visible, dim full-tile

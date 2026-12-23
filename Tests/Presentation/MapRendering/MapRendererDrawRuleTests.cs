@@ -33,21 +33,26 @@ public sealed class MapRendererDrawRuleTests
     private const string Chest = "chest";
     private const string Fireball = "fireball";
     private const string WallTop = "wall top";
-    private const string ShadowPiece = "shadow";
     private const string LootBag = "loot bag";
     private const string GroundRing = "ground ring";
     private const int CellPixels = 16;
-    private const int ShadowRow = 6;
 
-    private static readonly Vector2 ViewSize = new(360, 360);
+    private const int ViewTiles = 12;
     private static readonly Vector3Int ViewCentre = new(25, 25, Ground);
     private static readonly Color MarkColor = Color.Gold;
     private static readonly Color LineColor = Color.Crimson;
     private static readonly Color OutlineColor = Color.OrangeRed;
 
+    public enum View
+    {
+        ThreeQuarter,
+        Isometric,
+    }
+
     public enum CameraSetting
     {
         GameScale,
+        DoubleScale,
         HalfScale,
         MidDrag,
     }
@@ -65,9 +70,10 @@ public sealed class MapRendererDrawRuleTests
     /// <summary>Every tile in view has its floor, on that tile, and every floor is drawn before anything else but the background.</summary>
     [TestMethod]
     [DynamicData(nameof(Cases))]
-    public void FloorsCoverTheView_FirstOfAll(Scene scene, CameraSetting cameraSetting)
+    public void FloorsCoverTheView_FirstOfAll(Scene scene, View view, CameraSetting cameraSetting)
     {
-        var (recording, camera, _) = Record(scene, cameraSetting);
+        var (recording, camera, walls) = Record(scene, view, cameraSetting);
+        var wallsHaveNoFloor = camera.Projection.WallStyle == TileWallStyle.SlabsOnOpenSides;
         var floors = SpritesNamed(recording, Floor).ToList();
         var region = new TileRegion();
         camera.FillGridRegion(TileOverscan.None, region);
@@ -77,25 +83,29 @@ public sealed class MapRendererDrawRuleTests
         {
             for (var x = region.RowMinX(y); x < region.RowMaxXExclusive(y); x++)
             {
-                expected.Add(Footprint(camera, x, y));
+                if (!wallsHaveNoFloor || !walls.ContainsKey(new Point(x, y)))
+                {
+                    expected.Add(Footprint(camera, x, y));
+                }
             }
         }
 
         CollectionAssert.AreEquivalent(expected.ToList(), floors.Select(static floor => floor.Bounds).ToList());
         Assert.AreEqual(RecordedDrawKind.Fill, recording.Draws[0].Kind, "The background is drawn first.");
         var lastFloor = floors.Max(static floor => floor.Order);
-        Assert.IsTrue(recording.Draws.Skip(1).Where(draw => draw.Order < lastFloor).All(draw => NameOf(draw) == Floor), "Nothing but floors is drawn before the last floor.");
+        Assert.IsTrue(recording.Draws.Skip(1).Where(draw => draw.Order < lastFloor).All(draw => NameOf(draw) == Floor || (wallsHaveNoFloor && IsWallCell(draw))), "Nothing but floors, and walls' cells where walls have no floor, is drawn before the last floor.");
     }
 
-    /// <summary>A wall's face sits on its tile (a tall one rising a tile above it), and its top on the tile above the face.</summary>
+    /// <summary>Where walls are faces and tops, a wall's face sits on its tile (a tall one rising a tile above it), and its top on the tile above the face, or on the wall itself where the wall is cut low.</summary>
     [TestMethod]
-    [DynamicData(nameof(Cases))]
-    public void WallFacesAndTops_SitOnTheirWalls(Scene scene, CameraSetting cameraSetting)
+    [DynamicData(nameof(ThreeQuarterCases))]
+    public void WallFacesAndTops_SitOnTheirWalls(Scene scene, View view, CameraSetting cameraSetting)
     {
-        var (recording, camera, walls) = Record(scene, cameraSetting);
+        var (recording, camera, walls) = Record(scene, view, cameraSetting);
         var faces = walls.Where(static wall => wall.Value == Wall).Select(wall => Footprint(camera, wall.Key.X, wall.Key.Y)).ToHashSet();
         var tallFaces = walls.Where(static wall => wall.Value == TallWall).Select(wall => Footprint(camera, wall.Key.X, wall.Key.Y - 1, 1, 2)).ToHashSet();
         var tops = walls.Select(wall => Footprint(camera, wall.Key.X, wall.Key.Y - (wall.Value == TallWall ? 2 : 1))).ToHashSet();
+        var loweredTops = walls.Select(wall => Footprint(camera, wall.Key.X, wall.Key.Y)).ToHashSet();
 
         foreach (var face in SpritesNamed(recording, Wall))
         {
@@ -111,84 +121,131 @@ public sealed class MapRendererDrawRuleTests
         Assert.AreEqual(walls.Count > 0, drawnTops.Count > 0, "Walls in view show their tops.");
         foreach (var top in drawnTops)
         {
-            Assert.Contains(top.Bounds, tops, $"A wall top at {top.Bounds} sits above no wall.");
+            Assert.IsTrue(tops.Contains(top.Bounds) || loweredTops.Contains(top.Bounds), $"A wall top at {top.Bounds} sits above no wall.");
         }
     }
 
-    /// <summary>
-    /// What stands in front of something covers it: the hero behind the tall wall is drawn before the wall's face and the top
-    /// above it, both over it and both faded so it shows; the wall top on the player's own tile is drawn over the player, faded;
-    /// a tall face in front of no one is not faded.
-    /// </summary>
+    /// <summary>Where walls are slabs on their open sides, a wall is its cell filled black, its ground's shape, and no face or top is drawn.</summary>
     [TestMethod]
-    [DynamicData(nameof(CameraSettings))]
-    public void WallRoom_WhatStandsInFront_CoversAndFades(CameraSetting cameraSetting)
+    [DynamicData(nameof(IsometricCases))]
+    public void Walls_AreBlackCells_WithNoFaceOrTop(Scene scene, View view, CameraSetting cameraSetting)
     {
-        var (recording, camera, _) = Record(Scene.WallRoom, cameraSetting);
+        var (recording, camera, walls) = Record(scene, view, cameraSetting);
+        var region = new TileRegion();
+        camera.FillGridRegion(TileOverscan.None, region);
 
-        var player = SpriteStandingOn(recording, camera, Hero, 25, 25);
+        Assert.IsEmpty(recording.Draws.Where(static draw => NameOf(draw) is Wall or TallWall or WallTop).ToList());
+        var cells = recording.Draws.Where(IsWallCell).Select(static draw => draw.Bounds).ToHashSet();
+        foreach (var wall in walls.Keys.Where(wall => region.Contains(wall.X, wall.Y)))
+        {
+            Assert.Contains(Footprint(camera, wall.X, wall.Y), cells, $"The wall at {wall} is its black cell.");
+        }
+    }
+
+    /// <summary>What stands in front of something covers it: a tall wall in front of a watched hero stays standing, drawn over them and faded; the wall hiding the player is cut low, its top lowered onto its own tile and its face not drawn.</summary>
+    [TestMethod]
+    [DynamicData(nameof(ThreeQuarterCameraSettings))]
+    public void WallRoom_WhatStandsInFront_CoversAndFades(View view, CameraSetting cameraSetting)
+    {
+        var (recording, camera, _) = Record(Scene.WallRoom, view, cameraSetting);
+
+        SpriteStandingOn(recording, camera, Hero, 25, 25);
+        Assert.IsFalse(SpritesNamed(recording, WallTop).Any(top => top.Bounds == Footprint(camera, 25, 25)), "No top is left over the player.");
+        Assert.AreEqual(255, (int)Single(recording, WallTop, Footprint(camera, 25, 26)).Color.A, "The wall in front of the player shows its lowered top.");
         var hidden = SpriteStandingOn(recording, camera, Hero, 24, 28);
         var faceInFront = Single(recording, TallWall, Footprint(camera, 24, 28, 1, 2));
         var topInFront = Single(recording, WallTop, Footprint(camera, 24, 27));
-        var topOverThePlayer = Single(recording, WallTop, Footprint(camera, 25, 25));
         var faceInFrontOfNoOne = Single(recording, TallWall, Footprint(camera, 28, 28, 1, 2));
 
         AssertCovers(faceInFront, hidden);
         AssertCovers(topInFront, hidden);
-        AssertCovers(topOverThePlayer, player);
         Assert.IsLessThan(255, (int)faceInFront.Color.A, "The face in front of a watched hero is faded.");
         Assert.IsLessThan(255, (int)topInFront.Color.A, "The top in front of a watched hero is faded.");
-        Assert.IsLessThan(255, (int)topOverThePlayer.Color.A, "The top over the player is faded.");
         Assert.AreEqual(255, (int)faceInFrontOfNoOne.Color.A, "A face in front of no one isn't faded.");
     }
 
-    /// <summary>Each occupant stands on its footprint -- bottom on its bottom edge, centred across -- with its marks on it, after it.</summary>
+    [TestMethod]
+    public void ALargeCreaturePartlyOnScreen_IsDrawn_AtEveryEdgeInIsometric()
+    {
+        var missed = new List<string>();
+        for (var centreY = 12; centreY <= 38; centreY++)
+        {
+            for (var centreX = 12; centreX <= 38; centreX++)
+            {
+                var (recording, camera, _) = Record(Scene.LargeCreatureBesideWalls, View.Isometric, CameraSetting.GameScale, cameraOver: map =>
+                {
+                    var centred = new TileMapCamera(new MapViewTileArea(map), new IsometricProjection(), TileScaleOf(CameraSetting.GameScale));
+                    centred.Initialize(ViewSizeAt(TileScaleOf(CameraSetting.GameScale)));
+                    centred.CenterOn(new Point(centreX, centreY));
+                    return centred;
+                });
+                var footprint = Footprint(camera, 23, 24, 3, 3);
+                var screen = new Rectangle(0, 0, (int)camera.ViewSize.X, (int)camera.ViewSize.Y);
+                if (footprint.Intersects(screen) && !SpritesNamed(recording, Brute).Any())
+                {
+                    missed.Add($"centre ({centreX}, {centreY}) footprint {footprint}");
+                }
+            }
+        }
+
+        Assert.IsEmpty(missed, string.Join("; ", missed.Take(8)));
+    }
+
+    /// <summary>Each occupant stands on its footprint -- bottom on its bottom edge (in isometric the diamond's centre), centred across -- with its marks on it, after it: its health bar and what it charges at the top of what is drawn, or of its footprint if that is higher.</summary>
     [TestMethod]
     [DynamicData(nameof(CameraSettings))]
-    public void LargeCreatures_StandOnTheirFootprints_UnderTheirMarks(CameraSetting cameraSetting)
+    public void LargeCreatures_StandOnTheirFootprints_UnderTheirMarks(View view, CameraSetting cameraSetting)
     {
-        var (recording, camera, walls) = Record(Scene.LargeCreatureBesideWalls, cameraSetting);
+        var (recording, camera, walls) = Record(Scene.LargeCreatureBesideWalls, view, cameraSetting);
 
         var brute = SpriteStandingOn(recording, camera, Brute, 23, 24, 3, 3);
-        Assert.AreEqual(Footprint(camera, 23, 24, 3, 3), brute.Bounds, "A sprite the footprint's size fills it.");
+        if (camera.Projection.UprightSpritesFillTheirGround)
+        {
+            Assert.AreEqual(Footprint(camera, 23, 24, 3, 3), brute.Bounds, "A sprite the footprint's size fills it.");
+        }
+
         var carcass = SpriteStandingOn(recording, camera, Carcass, 27, 25, 2, 2);
         Assert.AreEqual(SpriteDrawMode.Desaturate, carcass.Style.Mode, "A corpse is drawn without colour.");
         var chest = SpriteStandingOn(recording, camera, Chest, 28, 22);
 
         var bruteFootprint = Footprint(camera, 23, 24, 3, 3);
-        AssertDrawnAfterAndInside(recording.Draws.Where(static draw => draw.Kind == RecordedDrawKind.Fill && draw.Bounds.Height <= 4 && draw.Order > 0), brute, bruteFootprint, "health bar");
-        var dodge = recording.Draws.Single(static draw => draw.Kind == RecordedDrawKind.Fill && draw.Style.Mode == SpriteDrawMode.FadeInward);
-        Assert.AreEqual(bruteFootprint, dodge.Bounds, "The dodge glow is around the dodging creature.");
-        Assert.IsGreaterThan(brute.Order, dodge.Order);
+        var cueTop = (int)MapEntityLayout.CueTop(brute.Bounds.Top, bruteFootprint.Top);
+        AssertDrawnAfterAndInside(recording.Draws.Where(static draw => draw.Kind == RecordedDrawKind.Fill && draw.Bounds.Height <= 4 && draw.Order > 0), brute, bruteFootprint, cueTop, "health bar");
+        var aroundTheBrute = bruteFootprint;
+        aroundTheBrute.Inflate(1, 1);
+        Assert.IsTrue(recording.Draws.Any(draw => draw.Kind == RecordedDrawKind.TurnedFill && draw.Order > brute.Order && aroundTheBrute.Contains(draw.PositionPoint)), "The dodge glow is on the dodging creature's ground.");
         var charging = SpritesNamed(recording, Fireball).Single();
         Assert.IsGreaterThan(brute.Order, charging.Order);
-        Assert.AreEqual(bruteFootprint.Top, charging.Bounds.Bottom, "What a creature charges is shown on top of it.");
+        Assert.IsLessThanOrEqualTo(1, Math.Abs(cueTop - charging.Bounds.Bottom), "What a creature charges is shown on top of it.");
         Assert.IsTrue(bruteFootprint.Left <= charging.Bounds.Left && charging.Bounds.Right <= bruteFootprint.Right);
 
         var lootBag = SpritesNamed(recording, LootBag).Single(bag => Footprint(camera, 28, 22).Contains(bag.Bounds));
         Assert.IsGreaterThan(chest.Order, lootBag.Order, "The loot mark is drawn over its container.");
 
         var glyph = recording.Draws.Single(static draw => draw.Kind == RecordedDrawKind.Text && draw.Text == "G");
-        Assert.AreEqual(camera.FootprintOnScreen(new Point(25, 28), new Point(2, 2)).GroundRowY, glyph.Style.GroundRowY, 0.5f, "A creature with no sprite shows its glyph, lit along its own footprint's ground row.");
+        Assert.IsLessThanOrEqualTo(0.5f, Vector2.Distance(camera.FootprintOnScreen(new Point(25, 28), new Point(2, 2)).GroundPoint, glyph.Style.GroundPoint), "A creature with no sprite shows its glyph, lit at its own footprint's ground point.");
         Assert.IsGreaterThan(SpritesNamed(recording, Floor).Max(static floor => floor.Order), glyph.Order);
 
         Assert.IsTrue(walls.ContainsKey(new Point(26, 23)));
-        Single(recording, TallWall, Footprint(camera, 26, 22, 1, 2));
+        if (camera.Projection.UprightSpritesFillTheirGround)
+        {
+            Single(recording, TallWall, Footprint(camera, 26, 22, 1, 2));
+        }
     }
 
     /// <summary>Tiny occupants share their tile's small grid, none outside it; a phasing one stands on its footprint, see-through.</summary>
     [TestMethod]
     [DynamicData(nameof(CameraSettings))]
-    public void TinyAndPhasing_StayOnTheirTiles(CameraSetting cameraSetting)
+    public void TinyAndPhasing_StayOnTheirTiles(View view, CameraSetting cameraSetting)
     {
-        var (recording, camera, _) = Record(Scene.TinyOccupants, cameraSetting);
+        var (recording, camera, _) = Record(Scene.TinyOccupants, view, cameraSetting);
 
         var crowdedTile = Footprint(camera, 24, 24);
         var crowd = recording.Draws.Where(draw => (NameOf(draw) == Imp || draw.Text == "i") && crowdedTile.Contains(draw.Kind == RecordedDrawKind.Text ? draw.PositionPoint : draw.Bounds.Center)).ToList();
         Assert.IsTrue(crowd.Count is > 1 and <= 9, $"A tile shows at most nine tiny occupants, here {crowd.Count}.");
-        Assert.IsTrue(SpritesNamed(recording, Imp).Where(imp => crowdedTile.Intersects(imp.Bounds)).All(imp => crowdedTile.Contains(imp.Bounds)), "A tiny occupant stays inside its tile.");
-        var alone = SpritesNamed(recording, Imp).Single(imp => imp.Bounds.Intersects(Footprint(camera, 26, 24)));
-        Assert.IsTrue(Footprint(camera, 26, 24).Contains(alone.Bounds));
+        Assert.IsTrue(SpritesNamed(recording, Imp).Where(imp => crowdedTile.Contains(FeetOf(imp))).All(imp => StaysOn(camera, crowdedTile, imp)), "A tiny occupant stays on its tile.");
+        var alone = SpritesNamed(recording, Imp).Single(imp => Footprint(camera, 26, 24).Contains(FeetOf(imp)));
+        Assert.IsTrue(StaysOn(camera, Footprint(camera, 26, 24), alone));
         Assert.IsLessThan(Footprint(camera, 26, 24).Width, alone.Bounds.Width, "A tiny occupant is drawn small even alone.");
 
         var phasingHero = SpriteStandingOn(recording, camera, Hero, 25, 26);
@@ -197,22 +254,29 @@ public sealed class MapRendererDrawRuleTests
         Assert.IsLessThan(255, (int)phasingBrute.Color.A);
     }
 
-    /// <summary>Only a shadow shows what flies over the ground, one per tile it covers, after what stands in its row; what is underground shows as a mark on its tile.</summary>
+    /// <summary>Only a shadow shows what flies over the ground, one per tile it covers -- after what stands in its row where upright sprites fill their ground, under what stands on it where they stand on it --; what is underground shows as a mark on its tile.</summary>
     [TestMethod]
     [DynamicData(nameof(CameraSettings))]
-    public void Flyers_CastShadows_OnTheirTiles(CameraSetting cameraSetting)
+    public void Flyers_CastShadows_OnTheirTiles(View view, CameraSetting cameraSetting)
     {
-        var (recording, camera, _) = Record(Scene.FlyingShadow, cameraSetting);
+        var (recording, camera, _) = Record(Scene.FlyingShadow, view, cameraSetting);
 
-        var shadows = recording.Draws.Where(static draw => NameOf(draw) == ShadowPiece).ToList();
+        var shadows = recording.Draws.Where(static draw => draw.Style.Mode == SpriteDrawMode.Shadow).ToList();
         Point[] flyingTiles = [new(24, 24), new(25, 25), new(26, 25), new(25, 26), new(26, 26)];
         CollectionAssert.AreEquivalent(flyingTiles.Select(tile => Footprint(camera, tile.X, tile.Y)).ToList(), shadows.Select(static shadow => shadow.Bounds).ToList());
-        Assert.IsTrue(shadows.All(static shadow => shadow.Style.Mode == SpriteDrawMode.Shadow));
+        Assert.IsTrue(shadows.All(static draw => draw.Kind == RecordedDrawKind.Fill));
         Assert.IsEmpty(SpritesNamed(recording, Bat).ToList(), "A flyer isn't drawn while the ground is shown.");
 
         var heroUnderTheBat = SpriteStandingOn(recording, camera, Hero, 25, 25);
         var shadowOnTheHero = shadows.Single(shadow => shadow.Bounds == Footprint(camera, 25, 25));
-        Assert.IsGreaterThan(heroUnderTheBat.Order, shadowOnTheHero.Order, "A shadow falls on what stands in its row.");
+        if (camera.Projection.UprightSpritesFillTheirGround)
+        {
+            Assert.IsGreaterThan(heroUnderTheBat.Order, shadowOnTheHero.Order, "A shadow falls on what stands in its row.");
+        }
+        else
+        {
+            Assert.IsLessThan(heroUnderTheBat.Order, shadowOnTheHero.Order, "A shadow lies under what stands on its tile.");
+        }
 
         var heroOverTheImp = SpriteStandingOn(recording, camera, Hero, 22, 27);
         var belowMark = recording.Draws.Single(static draw => draw.Kind == RecordedDrawKind.Text && draw.Text == "v");
@@ -223,9 +287,9 @@ public sealed class MapRendererDrawRuleTests
     /// <summary>A ground mark is under its tiles: after the floors and wall faces, before the walls' tops and whoever stands there.</summary>
     [TestMethod]
     [DynamicData(nameof(CameraSettings))]
-    public void GroundMarks_LieUnderWhatStands(CameraSetting cameraSetting)
+    public void GroundMarks_LieUnderWhatStands(View view, CameraSetting cameraSetting)
     {
-        var (recording, camera, _) = Record(Scene.GroundMarks, cameraSetting);
+        var (recording, camera, _) = Record(Scene.GroundMarks, view, cameraSetting);
 
         var rings = recording.Draws.Where(static draw => draw.Texture == GroundRing).ToList();
         Assert.HasCount(3, rings);
@@ -246,9 +310,9 @@ public sealed class MapRendererDrawRuleTests
     /// <summary>A line runs from one footprint's centre to the next on the ground, and an outline's four edges lie on its footprint; both are drawn unlit, after the floors and wall faces and before the walls' tops and whoever stands there.</summary>
     [TestMethod]
     [DynamicData(nameof(CameraSettings))]
-    public void GroundLinesAndOutlines_JoinFootprintCentres_AndEdgeTheirFootprint_UnderWhatStands(CameraSetting cameraSetting)
+    public void GroundLinesAndOutlines_JoinFootprintCentres_AndEdgeTheirFootprint_UnderWhatStands(View view, CameraSetting cameraSetting)
     {
-        var (recording, camera, _) = Record(Scene.GroundLines, cameraSetting);
+        var (recording, camera, _) = Record(Scene.GroundLines, view, cameraSetting);
 
         var lines = recording.Draws.Where(static draw => draw.Kind == RecordedDrawKind.TurnedFill && draw.Color == LineColor).ToList();
         Assert.HasCount(2, lines);
@@ -285,15 +349,15 @@ public sealed class MapRendererDrawRuleTests
         return Vector2.Distance(point, segment.Position + span * along);
     }
 
-    /// <summary>What stands in the world -- floors, walls and their tops, creatures, corpses, a glyph, shadows -- is drawn in the light; the cues drawn over it -- health bars, loot and charging badges, ground rings, the dodge glow -- never are.</summary>
+    /// <summary>What stands in the world -- floors, walls and their tops, creatures, corpses, a glyph, shadows -- is drawn in the light; the cues drawn over it -- silhouettes, health bars, loot and charging badges, ground rings, the dodge glow -- never are.</summary>
     [TestMethod]
     [DynamicData(nameof(Cases))]
-    public void TheWorldIsDrawnInTheLight_AndTheCuesOverItAreNot(Scene scene, CameraSetting cameraSetting)
+    public void TheWorldIsDrawnInTheLight_AndTheCuesOverItAreNot(Scene scene, View view, CameraSetting cameraSetting)
     {
-        var (recording, _, _) = Record(scene, cameraSetting);
+        var (recording, _, _) = Record(scene, view, cameraSetting);
         string[] cues = [LootBag, Fireball];
 
-        var world = recording.Draws.Where(draw => draw.Kind == RecordedDrawKind.Sprite && NameOf(draw) is { Length: > 0 } name && !cues.Contains(name)).ToList();
+        var world = recording.Draws.Where(draw => draw.Kind == RecordedDrawKind.Sprite && NameOf(draw) is { Length: > 0 } name && draw.Style.Mode != SpriteDrawMode.Silhouette && !cues.Contains(name)).ToList();
         Assert.IsNotEmpty(world);
         Assert.IsTrue(world.All(static draw => draw.Style.LitByLight), $"Unlit: {string.Join(", ", world.Where(static draw => !draw.Style.LitByLight).Select(NameOf).Distinct())}.");
         Assert.IsTrue(recording.Draws.Where(static draw => draw.Kind == RecordedDrawKind.Text && draw.Text == "G").All(static draw => draw.Style.LitByLight), "A creature's glyph is in the light.");
@@ -301,21 +365,22 @@ public sealed class MapRendererDrawRuleTests
         var cueDraws = recording.Draws.Where(draw =>
             (draw.Kind == RecordedDrawKind.Sprite && cues.Contains(NameOf(draw))) ||
             draw.Texture == GroundRing ||
-            (draw.Kind == RecordedDrawKind.Fill && draw.Order > 0 && (draw.Bounds.Height <= 4 || draw.Style.Mode == SpriteDrawMode.FadeInward)));
+            draw.Kind == RecordedDrawKind.TurnedFill ||
+            (draw.Kind == RecordedDrawKind.Fill && draw.Order > 0 && draw.Bounds.Height <= 4));
         Assert.IsTrue(cueDraws.All(static draw => !draw.Style.LitByLight), "No cue is darkened.");
     }
 
     /// <summary>An entity the sight can't see -- no tile of its footprint seen -- is not drawn, nor any of its marks, while the ground under it is.</summary>
     [TestMethod]
     [DynamicData(nameof(CameraSettings))]
-    public void AnEntityTheSightCannotSee_IsNotDrawn_NorItsMarks(CameraSetting cameraSetting)
+    public void AnEntityTheSightCannotSee_IsNotDrawn_NorItsMarks(View view, CameraSetting cameraSetting)
     {
-        var (recording, camera, _) = Record(Scene.LargeCreatureBesideWalls, cameraSetting, sightOver: static map => new SightSeeingOnly(map.GetBlockingEntityId(new Vector3Int(28, 22, Ground))));
+        var (recording, camera, _) = Record(Scene.LargeCreatureBesideWalls, view, cameraSetting, sightOver: static map => new SightSeeingOnly(map.GetBlockingEntityId(new Vector3Int(28, 22, Ground))));
 
         Assert.IsEmpty(SpritesNamed(recording, Brute), "The brute isn't seen.");
         Assert.IsEmpty(SpritesNamed(recording, Carcass), "Nor is the carcass.");
         Assert.IsEmpty(SpritesNamed(recording, Fireball), "Nor what the brute charges.");
-        Assert.IsFalse(recording.Draws.Any(static draw => draw.Kind == RecordedDrawKind.Fill && draw.Style.Mode == SpriteDrawMode.FadeInward), "Nor its dodge glow.");
+        Assert.IsFalse(recording.Draws.Any(static draw => draw.Kind == RecordedDrawKind.TurnedFill), "Nor its dodge glow.");
         Assert.IsFalse(recording.Draws.Any(static draw => draw.Kind == RecordedDrawKind.Text && draw.Text == "G"), "Nor the glyph-only creature.");
         SpriteStandingOn(recording, camera, Chest, 28, 22);
         Assert.IsNotEmpty(SpritesNamed(recording, Floor).Where(floor => Footprint(camera, 23, 24, 3, 3).Contains(floor.Bounds)), "The ground under what isn't seen is still drawn.");
@@ -336,16 +401,25 @@ public sealed class MapRendererDrawRuleTests
     private static Rectangle Footprint(TileMapCamera camera, int x, int y, int columns = 1, int rows = 1) =>
         camera.FootprintOnScreen(new Point(x, y), new Point(columns, rows)).Bounds;
 
-    /// <summary>The one sprite named spriteName standing on the footprint: its bottom on the footprint's bottom edge, centred across it.</summary>
+    /// <summary>The one sprite named spriteName standing on the footprint: its bottom on the footprint's bottom edge (in isometric, on the diamond's centre), centred across it.</summary>
     private static RecordedDraw SpriteStandingOn(MapDrawRecording recording, TileMapCamera camera, string spriteName, int x, int y, int columns = 1, int rows = 1)
     {
         var footprint = Footprint(camera, x, y, columns, rows);
         var standing = SpritesNamed(recording, spriteName)
-            .Where(draw => draw.Bounds.Bottom == footprint.Bottom && Math.Abs(draw.Bounds.Center.X - footprint.Center.X) <= 1)
+            .Where(draw => draw.Style.Mode != SpriteDrawMode.Silhouette && Math.Abs(draw.Bounds.Bottom - StandingLineOf(camera, footprint)) <= 1 && Math.Abs(draw.Bounds.Center.X - footprint.Center.X) <= 1)
             .ToList();
         Assert.HasCount(1, standing, $"One {spriteName} stands on {footprint}.");
         return standing[0];
     }
+
+    private static Point FeetOf(RecordedDraw draw) => new(draw.Bounds.Center.X, draw.Bounds.Bottom - 1);
+
+    /// <summary>Whether a tiny occupant keeps to its tile: inside it where upright sprites fill their ground, and where they stand on it, its feet on the tile and no wider than it.</summary>
+    private static bool StaysOn(TileMapCamera camera, Rectangle tile, RecordedDraw draw) =>
+        camera.Projection.UprightSpritesFillTheirGround ? tile.Contains(draw.Bounds) : tile.Contains(FeetOf(draw)) && draw.Bounds.Left >= tile.Left && draw.Bounds.Right <= tile.Right;
+
+    private static int StandingLineOf(TileMapCamera camera, Rectangle footprint) =>
+        camera.Projection.UprightSpritesFillTheirGround ? footprint.Bottom : footprint.Center.Y;
 
     private static RecordedDraw Single(MapDrawRecording recording, string spriteName, Rectangle bounds)
     {
@@ -360,9 +434,9 @@ public sealed class MapRendererDrawRuleTests
         Assert.IsGreaterThan(behind.Order, front.Order, $"{NameOf(front)} is drawn after the {NameOf(behind)} it covers.");
     }
 
-    private static void AssertDrawnAfterAndInside(IEnumerable<RecordedDraw> marks, RecordedDraw owner, Rectangle footprint, string what)
+    private static void AssertDrawnAfterAndInside(IEnumerable<RecordedDraw> marks, RecordedDraw owner, Rectangle footprint, int top, string what)
     {
-        var mark = marks.First(draw => draw.Bounds.Top == footprint.Top && footprint.Left <= draw.Bounds.Left && draw.Bounds.Right <= footprint.Right);
+        var mark = marks.First(draw => Math.Abs(draw.Bounds.Top - top) <= 1 && footprint.Left <= draw.Bounds.Left && draw.Bounds.Right <= footprint.Right);
         Assert.IsGreaterThan(owner.Order, mark.Order, $"The {what} is drawn after its owner.");
     }
 
@@ -377,10 +451,6 @@ public sealed class MapRendererDrawRuleTests
             return string.Empty;
         }
 
-        if (source.Y / CellPixels == ShadowRow)
-        {
-            return ShadowPiece;
-        }
 
         return (source.X / CellPixels) switch
         {
@@ -401,27 +471,57 @@ public sealed class MapRendererDrawRuleTests
     }
 
     [TestMethod]
-    [DynamicData(nameof(Scenes))]
-    public void SwitchingTheProjection_DrawsWhatStartingWithItDraws(Scene scene)
+    [DynamicData(nameof(ScenesInEachView))]
+    public void SwitchingTheProjection_DrawsWhatStartingWithItDraws(Scene scene, View view)
     {
-        var startedWithIt = Record(scene, CameraSetting.GameScale, map => CameraFor(map, new StretchedThreeQuarterProjection()), drawsBeforeSwitch: false).Recording.Text;
-        var switchedToIt = Record(scene, CameraSetting.GameScale, map => CameraFor(map, GameMapView.Projection), drawsBeforeSwitch: true).Recording.Text;
+        var startedWithIt = Record(scene, view, CameraSetting.GameScale, map => CameraFor(map, ProjectionOf(OtherThan(view))), drawsBeforeSwitch: false).Recording.Text;
+        var switchedToIt = Record(scene, view, CameraSetting.GameScale, map => CameraFor(map, ProjectionOf(view)), drawsBeforeSwitch: true).Recording.Text;
 
         Assert.AreEqual(startedWithIt, switchedToIt);
     }
 
-    public static IEnumerable<object[]> CameraSettings => Enum.GetValues<CameraSetting>().Select(cameraSetting => new object[] { cameraSetting });
+    private static View OtherThan(View view) => view == View.Isometric ? View.ThreeQuarter : View.Isometric;
 
-    public static IEnumerable<object[]> Scenes => Enum.GetValues<Scene>().Select(scene => new object[] { scene });
+    public static IEnumerable<object[]> CameraSettings =>
+        from view in Enum.GetValues<View>()
+        from cameraSetting in Enum.GetValues<CameraSetting>()
+        select new object[] { view, cameraSetting };
+
+    public static IEnumerable<object[]> ThreeQuarterCameraSettings => CameraSettings.Where(static values => (View)values[0] == View.ThreeQuarter);
+
+    public static IEnumerable<object[]> ScenesInEachView =>
+        from scene in Enum.GetValues<Scene>()
+        from view in Enum.GetValues<View>()
+        select new object[] { scene, view };
 
     public static IEnumerable<object[]> Cases =>
         from scene in Enum.GetValues<Scene>()
+        from view in Enum.GetValues<View>()
         from cameraSetting in Enum.GetValues<CameraSetting>()
-        select new object[] { scene, cameraSetting };
+        select new object[] { scene, view, cameraSetting };
 
-    private static (MapDrawRecording Recording, TileMapCamera Camera, Dictionary<Point, string> Walls) Record(Scene scene, CameraSetting cameraSetting, Func<FakeMapView, TileMapCamera>? cameraOver = null, bool drawsBeforeSwitch = false, Func<FakeMapView, IMapSight>? sightOver = null)
+    public static IEnumerable<object[]> ThreeQuarterCases => Cases.Where(static values => (View)values[1] == View.ThreeQuarter);
+
+    public static IEnumerable<object[]> IsometricCases => Cases.Where(static values => (View)values[1] == View.Isometric);
+
+    private static ITileProjection ProjectionOf(View view) => view == View.Isometric ? new IsometricProjection() : new ThreeQuarterProjection();
+
+    private static int TileScaleOf(CameraSetting cameraSetting) => cameraSetting switch
     {
-        var sprites = new SpriteManifestResolver(SpriteManifest.FromEntries(Entries(), TestSpriteSheets.Of(TestSpriteSheets.Sheet(SheetPath)), ThreeQuarterProjection.ViewReachBox));
+        CameraSetting.DoubleScale => 128,
+        CameraSetting.HalfScale => 32,
+        _ => 64,
+    };
+
+    /// <summary>A view twelve tiles across at the camera's scale, so every scene's tiles show in either view.</summary>
+    private static Vector2 ViewSizeAt(int tileScale) => new(ViewTiles * tileScale, ViewTiles * tileScale);
+
+    /// <summary>A wall's cell drawn where walls have no face (isometric): its ground filled black, unlit.</summary>
+    private static bool IsWallCell(RecordedDraw draw) => draw.Kind == RecordedDrawKind.Text || (draw.Kind == RecordedDrawKind.Fill && draw.Color == Color.Black && draw.Style.Mode == SpriteDrawMode.Plain);
+
+    private static (MapDrawRecording Recording, TileMapCamera Camera, Dictionary<Point, string> Walls) Record(Scene scene, View view, CameraSetting cameraSetting, Func<FakeMapView, TileMapCamera>? cameraOver = null, bool drawsBeforeSwitch = false, Func<FakeMapView, IMapSight>? sightOver = null, MapEntityMotion? motion = null)
+    {
+        var sprites = new SpriteManifestResolver(SpriteManifest.FromEntries(Entries(), TestSpriteSheets.Of(TestSpriteSheets.Sheet(SheetPath)), new ThreeQuarterProjection().PlacementRules));
         var sheetTexture = MapDrawRecording.TextureStandIn();
         sprites.TryGetFirst(SpriteManifestEntry.IdFor(Floor), out var anySprite);
         anySprite.Sheet.Texture = sheetTexture;
@@ -433,10 +533,10 @@ public sealed class MapRendererDrawRuleTests
         var walls = new Dictionary<Point, string>();
         Build(scene, map, watched, groundMarks, walls);
 
-        var camera = cameraOver is null ? CameraFor(map, cameraSetting) : cameraOver(map);
+        var camera = cameraOver is null ? CameraFor(map, view, cameraSetting) : cameraOver(map);
         var auras = TestAuras.GlowOnlyCatalog();
         var auraView = TestAuraViews.Over(new AuraField(TestWorlds.Create(new Map(new Vector3Int(64, 64, 1))), EmptyPools.NoWalls, new TerrainRegistry(), auras, new EventBus()), auras);
-        var renderer = new MapRenderer(map, auraView, sightOver?.Invoke(map) ?? FullMapSight.Instance, camera, new UiRenderService(), TestFonts.Shared, new SpriteSheetService(null, "Spritesheets", sprites));
+        var renderer = new MapRenderer(map, auraView, sightOver?.Invoke(map) ?? FullMapSight.Instance, motion ?? MapEntityMotion.None, camera, new UiRenderService(), TestFonts.Shared, new SpriteSheetService(null, "Spritesheets", sprites));
 
         var recording = new MapDrawRecording();
         recording.NameTexture(sheetTexture, SheetPath);
@@ -444,7 +544,7 @@ public sealed class MapRendererDrawRuleTests
         if (drawsBeforeSwitch)
         {
             renderer.DrawInto(new MapDrawRecording(), Ground, watched, groundMarks, groundRingTexture);
-            camera.SetProjection(new StretchedThreeQuarterProjection());
+            camera.SetProjection(ProjectionOf(OtherThan(view)));
         }
 
         recording.Add($"Camera scroll ({camera.CurrentScrollPosition.X}, {camera.CurrentScrollPosition.Y}) tile ({camera.CurrentTileSize.X}, {camera.CurrentTileSize.Y}) grid {camera.TileColumns}x{camera.TileRows} offset {MapDrawRecording.Format(camera.RenderPixelOffset)}");
@@ -454,20 +554,16 @@ public sealed class MapRendererDrawRuleTests
 
     private static TileMapCamera CameraFor(FakeMapView map, ITileProjection projection)
     {
-        var camera = new TileMapCamera(new MapViewTileArea(map), projection, GameMapView.TileScale);
-        camera.Initialize(ViewSize);
+        var camera = new TileMapCamera(new MapViewTileArea(map), projection, TileScaleOf(CameraSetting.GameScale));
+        camera.Initialize(ViewSizeAt(TileScaleOf(CameraSetting.GameScale)));
         camera.CenterOn(new Point(ViewCentre.X, ViewCentre.Y));
         return camera;
     }
 
-    private static TileMapCamera CameraFor(FakeMapView map, CameraSetting cameraSetting)
+    private static TileMapCamera CameraFor(FakeMapView map, View view, CameraSetting cameraSetting)
     {
-        var camera = GameMapView.CameraOver(map);
-        camera.Initialize(ViewSize);
-        if (cameraSetting == CameraSetting.HalfScale)
-        {
-            camera.SetTileScale(18);
-        }
+        var camera = new TileMapCamera(new MapViewTileArea(map), ProjectionOf(view), TileScaleOf(cameraSetting));
+        camera.Initialize(ViewSizeAt(TileScaleOf(cameraSetting)));
 
         camera.CenterOn(new Point(ViewCentre.X, ViewCentre.Y));
         if (cameraSetting == CameraSetting.MidDrag)
@@ -580,7 +676,6 @@ public sealed class MapRendererDrawRuleTests
     private static IEnumerable<SpriteManifestEntry> Entries()
     {
         var top = new SpriteManifestPart([.. Enumerable.Repeat<SpriteManifestCell?>(Cell(2, 0), 16)], Linking: SpriteLinking.Cardinal);
-        var shadows = new SpriteManifestEntry("Shadows", [.. Enumerable.Range(0, 16).Select(index => (SpriteManifestCell?)Cell(index, 6))], Linking: SpriteLinking.Cardinal) { Id = PresentationSpriteIds.Shadows };
         var lootBag = new SpriteManifestEntry("LootBag", [Cell(12, 0)]) { Id = PresentationSpriteIds.LootBag };
 
         SpriteManifestEntry[] named =
@@ -597,7 +692,7 @@ public sealed class MapRendererDrawRuleTests
             new(Fireball, [Cell(14, 0)]),
         ];
 
-        return [.. named.Select(entry => entry with { Id = SpriteManifestEntry.IdFor(entry.Name) }), shadows, lootBag];
+        return [.. named.Select(entry => entry with { Id = SpriteManifestEntry.IdFor(entry.Name) }), lootBag];
     }
 
     private static SpriteManifestCell Cell(int column, int row, int ColumnSpan = 1, int RowSpan = 1) =>

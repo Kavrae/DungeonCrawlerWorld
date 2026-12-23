@@ -4,6 +4,7 @@ using Engine.Math;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
 using Game.Modules.Lootboxes;
+using Game.Modules.Rarity;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Presentation.UI;
@@ -45,7 +46,7 @@ public sealed class LootboxInventoryInputTests
         var lootboxCatalog = new LootboxCatalog(itemCatalog);
         itemCatalog.AddDefinitionSource(lootboxCatalog);
         lootboxCatalog.Register(LootboxTypes.Adventurer);
-        LootboxActions.Grant(componentManager, lootboxCatalog, new EventBus(), PlayerEntityId, new LootboxReward(LootboxTypes.Adventurer.Id, LootboxRarity.Bronze));
+        LootboxActions.Grant(componentManager, lootboxCatalog, new EventBus(), PlayerEntityId, new LootboxReward(LootboxTypes.Adventurer.Id, ItemRarity.Bronze));
 
         var fontService = TestFonts.Shared;
         var windowService = TestElementPoolServiceFactory.Create(fontService);

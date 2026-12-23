@@ -6,7 +6,7 @@ using Workshop.Palettes;
 
 namespace Workshop.Debug;
 
-/// <summary>The Debug tab's Launch Settings section: the diagnostics features under All, the seed, the save, the benchmark range and headless, extra arguments, what the game would refuse, then the whole command line Play starts the game with and where the settings are saved.</summary>
+/// <summary>The Debug tab's Launch Settings section: the diagnostics features under All, the seed, the map tile scale, the save, the benchmark range and headless, extra arguments, what the game would refuse, then the whole command line Play starts the game with and where the settings are saved.</summary>
 /// <remarks>
 /// Every change is the debugging's Options at once, saved for the next Workshop run and used by the next Play. A switched-off
 /// option keeps its value: the seed field is disabled while Random is ticked, and Headless is disabled until Benchmark frames
@@ -59,6 +59,8 @@ public sealed class DebugLaunchSection(DebugTabServices services, WorkshopDebugg
     public NumericField SeedField { get; private set; } = null!;
 
     public Button UseLastSeedButton { get; private set; } = null!;
+
+    public NumericField MapTileScaleField { get; private set; } = null!;
 
     public Toggle BenchmarkToggle { get; private set; } = null!;
 
@@ -120,6 +122,13 @@ public sealed class DebugLaunchSection(DebugTabServices services, WorkshopDebugg
         SeedField.Configure(options.Seed, int.MinValue, int.MaxValue);
         SeedField.ValueChanged += value => Change(debugging.Options with { Seed = (int)value });
         UseLastSeedButton = CreateButton(ref x, y, UseLastSeedWidth, "Use last seed", OnUseLastSeed);
+        y += DebugTabChrome.RowHeight + DebugTabChrome.RowGap;
+
+        CreateHeading(ref y, width, $"Map tile scale ({UIEngine.TileMaps.MapTileScaleArgument.ArgumentPrefix}), pixels a tile, 0 for the game's own:");
+        x = 0f;
+        MapTileScaleField = CreateNumericField(ref x, y, SeedFieldWidth);
+        MapTileScaleField.Configure(options.MapTileScale, 0, UIEngine.TileMaps.MapTileScaleArgument.LargestScale, step: debugging.MapTileScaleStep);
+        MapTileScaleField.ValueChanged += value => Change(debugging.Options with { MapTileScale = (int)value });
         y += DebugTabChrome.RowHeight + DebugTabChrome.RowGap;
 
         CreateHeading(ref y, width, $"Save ({Engine.Persistence.SaveArgument.ArgumentPrefix}), empty for a new game:");
@@ -321,6 +330,7 @@ public sealed class DebugLaunchSection(DebugTabServices services, WorkshopDebugg
         RandomSeedToggle.SetIsOn(options.UsesRandomSeed);
         SeedField.SetValue(options.Seed);
         SeedField.Enabled = !options.UsesRandomSeed;
+        MapTileScaleField.SetValue(options.MapTileScale);
         BenchmarkToggle.SetIsOn(options.RunsBenchmark);
         StartFrameField.SetValue(options.BenchmarkFrames.StartFrame);
         EndFrameField.SetValue(options.BenchmarkFrames.EndFrame);

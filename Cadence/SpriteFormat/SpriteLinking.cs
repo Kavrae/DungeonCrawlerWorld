@@ -14,4 +14,11 @@ public enum SpriteLinking : byte
     /// Only the standalone piece is required; a missing one falls back to it.
     /// </summary>
     Horizontal,
+
+    /// <summary>
+    /// Six cells per variant set, in slot order (SpriteLinks.EdgeSlab...): the slabs standing on a wall cell's open edges in an isometric
+    /// view -- along x and along y, tall, then the same two cut low -- and the pillars filling a room's corner, tall and cut
+    /// (SpriteEdgeSlabs). The tall slabs are required; a cut piece falls back to its tall one, and a missing pillar draws nothing.
+    /// </summary>
+    Edges,
 }

@@ -29,6 +29,6 @@ public static class WallTorch
     {
         NonBlocking = NonBlockingKind.None,
         Auras = [new AuraGrant(BuiltInAuraIds.TorchLight, WallTorchLightPower, WallTorchLightSize)],
-        Appearance = new() { Name = Name, Description = Description, Glyph = "!", GlyphColor = Color.Orange, SpriteId = AppearanceFacet.NoSprite },
+        Appearance = new() { Name = Name, Description = Description, Glyph = "!", GlyphColor = Color.Orange, SpriteId = BuiltInSpriteIds.WallTorch },
     };
 }

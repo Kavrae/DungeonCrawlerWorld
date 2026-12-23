@@ -8,22 +8,15 @@ namespace Presentation.MapRendering;
 
 /// <summary>The auras' glow around the visible grid as texels for the sprite effect to read (SpriteEffectGlow): one per tile, premultiplied, transparent where no aura reaches or the tile is off the map.</summary>
 /// <remarks>
-/// Covers the grid plus MarginTilesFor the reach box on every side: the overscan the row walk draws sprites from (a sprite anchored just
+/// Covers the grid widened by OverscanFor: the overscan the row walk draws sprites from (a sprite anchored just
 /// outside the grid reads the tile it stands on), and one more so filtering at the overscan's edge reads a real neighbour.
 /// A tile's texel is its blended glow colour (AuraGlowBlend) times its opacity -- its power's share of FullGlowPower times the
 /// auras' blended glow opacity multiplier (AuraDefinition.GlowOpacityMultiplier), at most fully opaque.
 /// </remarks>
 public sealed class MapGlowTexels(IMapViewQuery mapView, AuraGlowBlend glowBlend)
 {
-    /// <summary>How many tiles past the grid the texels reach on every side for a view whose sprites stay inside reach.</summary>
-    public static int MarginTilesFor(SpriteReachBox reach) => Math.Max(Math.Max(reach.ColumnsBeside, reach.RowsAbove), reach.RowsBelow) + 1;
-
-    /// <summary>The grid widened by MarginTilesFor on every side: the area Build is given.</summary>
-    public static TileOverscan OverscanFor(SpriteReachBox reach)
-    {
-        var margin = MarginTilesFor(reach);
-        return new TileOverscan(margin, margin, margin, margin);
-    }
+    /// <summary>The grid widened by the reach box -- the tiles anything drawn may stand on -- and one tile more all round: the area Build is given.</summary>
+    public static TileOverscan OverscanFor(SpriteReachBox reach) => TileOverscan.Reaching(reach).Plus(new TileOverscan(1, 1, 1, 1));
 
     /// <summary>The aura power at a tile that glows at full strength; anything more glows no brighter.</summary>
     public const int FullGlowPower = 8;
@@ -54,13 +47,13 @@ public sealed class MapGlowTexels(IMapViewQuery mapView, AuraGlowBlend glowBlend
         }
 
         glowBlend.BeginPass(OriginTile.X, OriginTile.Y, Width, Height, pulseSources);
-        for (var row = 0; row < Height; row++)
+        Array.Clear(_texels, 0, Width * Height);
+        for (var mapY = area.MinY; mapY < area.MaxYExclusive; mapY++)
         {
-            for (var column = 0; column < Width; column++)
+            var rowStart = (mapY - area.MinY) * Width - area.MinX;
+            for (var mapX = area.RowMinX(mapY); mapX < area.RowMaxXExclusive(mapY); mapX++)
             {
-                var mapX = OriginTile.X + column;
-                var mapY = OriginTile.Y + row;
-                _texels[row * Width + column] = area.Contains(mapX, mapY) ? GlowAt(mapX, mapY, mapLayer) : Color.Transparent;
+                _texels[rowStart + mapX] = GlowAt(mapX, mapY, mapLayer);
             }
         }
     }

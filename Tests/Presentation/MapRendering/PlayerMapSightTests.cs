@@ -30,7 +30,7 @@ public sealed class PlayerMapSightTests
         var map = new Map(new Vector3Int(60, 60, 3));
         var session = GameBootstrapper.Build(ValidatedMods.None, map, TestContent.Layers, sessionSeed: 1, settingsSources: [new CommandLineSettingsSource([])], initialEntityCapacity: 100, initialComponentCapacity: 50);
         session.Internals.ProcessingTierResolver.SetReferencePosition(PlayerPosition);
-        var playerEntityId = Spawn(session, Player.Id, PlayerPosition);
+        var playerEntityId = Spawn(session, Player.Id, PlayerPosition, new Vector2Byte(3, 3));
         session.World.PlayerEntityId = playerEntityId;
         var litGoblinId = Spawn(session, Goblin.Id, LitTile);
         var darkGoblinId = Spawn(session, Goblin.Id, DarkTile);
@@ -38,8 +38,8 @@ public sealed class PlayerMapSightTests
         return (session, litGoblinId, darkGoblinId);
     }
 
-    private static int Spawn(GameSession session, Guid blueprintId, Vector3Int position) =>
-        session.Internals.Factory.Spawn(SpawnRequest.At(session.Catalogs.Definitions.GetId(blueprintId), position) with { Seed = 1 });
+    private static int Spawn(GameSession session, Guid blueprintId, Vector3Int position, Vector2Byte? size = null) =>
+        session.Internals.Factory.Spawn(SpawnRequest.At(session.Catalogs.Definitions.GetId(blueprintId), position) with { Seed = 1, Size = size });
 
     [TestMethod]
     public void ACreatureInTheDark_IsNeitherSeenNorMarked_UntilAdminSightSeesEverything()
@@ -67,6 +67,7 @@ public sealed class PlayerMapSightTests
         var adminVersion = sight.Version;
         Assert.AreNotEqual(version, adminVersion, "What is drawn from the sight is built again.");
 
+        Assert.IsFalse(sight.IsInPlayersView(500, 500, (int)MapLayer.Ground), "Admin sight shows a far tile, but the player doesn't see it.");
         session.Internals.PlayerSight.SetSeesEverything(false);
 
         Assert.IsFalse(sight.CanSee(darkGoblinId));

@@ -5,6 +5,7 @@ using Game.Modules.Actions.Activators;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
 using Game.Modules.Lootboxes;
+using Game.Modules.Rarity;
 using Game.Tags;
 using Microsoft.Xna.Framework;
 
@@ -54,7 +55,7 @@ public sealed class LootboxOpenerTests
         return new Setup(componentManager, itemCatalog, lootboxCatalog, new EventBus());
     }
 
-    private static LootboxReward Box(LootboxTypeDefinition type, LootboxRarity rarity, IItemContents? contents = null) => new(type.Id, rarity, contents);
+    private static LootboxReward Box(LootboxTypeDefinition type, ItemRarity rarity, IItemContents? contents = null) => new(type.Id, rarity, contents);
 
     private static SetItemContents Contents(params ItemContentsEntry[] entries) => new(entries);
 
@@ -62,20 +63,20 @@ public sealed class LootboxOpenerTests
     public void OpenAll_OpensLowestRarityFirst_ThenByTypeName()
     {
         var setup = CreateSetup();
-        setup.Grant(Box(LootboxTypes.Weapon, LootboxRarity.Gold));
-        setup.Grant(Box(LootboxTypes.Weapon, LootboxRarity.Bronze));
-        setup.Grant(Box(LootboxTypes.Adventurer, LootboxRarity.Gold));
-        setup.Grant(Box(LootboxTypes.Alchemist, LootboxRarity.Bronze));
+        setup.Grant(Box(LootboxTypes.Weapon, ItemRarity.Gold));
+        setup.Grant(Box(LootboxTypes.Weapon, ItemRarity.Bronze));
+        setup.Grant(Box(LootboxTypes.Adventurer, ItemRarity.Gold));
+        setup.Grant(Box(LootboxTypes.Alchemist, ItemRarity.Bronze));
 
         var opened = setup.CreateOpener().OpenAll(PlayerEntityId);
 
         CollectionAssert.AreEqual(
             new[]
             {
-                new LootboxKind(LootboxTypes.Alchemist.Id, LootboxRarity.Bronze),
-                new LootboxKind(LootboxTypes.Weapon.Id, LootboxRarity.Bronze),
-                new LootboxKind(LootboxTypes.Adventurer.Id, LootboxRarity.Gold),
-                new LootboxKind(LootboxTypes.Weapon.Id, LootboxRarity.Gold),
+                new LootboxKind(LootboxTypes.Alchemist.Id, ItemRarity.Bronze),
+                new LootboxKind(LootboxTypes.Weapon.Id, ItemRarity.Bronze),
+                new LootboxKind(LootboxTypes.Adventurer.Id, ItemRarity.Gold),
+                new LootboxKind(LootboxTypes.Weapon.Id, ItemRarity.Gold),
             },
             opened.Select(group => group.Kind).ToArray());
     }
@@ -85,8 +86,8 @@ public sealed class LootboxOpenerTests
     {
         var setup = CreateSetup();
         InventoryActions.AddItem(setup.ComponentManager, PlayerEntityId, Scroll.Id, quantity: 4);
-        setup.Grant(Box(LootboxTypes.Adventurer, LootboxRarity.Bronze), quantity: 3);
-        setup.Grant(Box(LootboxTypes.Weapon, LootboxRarity.Silver));
+        setup.Grant(Box(LootboxTypes.Adventurer, ItemRarity.Bronze), quantity: 3);
+        setup.Grant(Box(LootboxTypes.Weapon, ItemRarity.Silver));
 
         setup.CreateOpener().OpenAll(PlayerEntityId);
 
@@ -99,8 +100,8 @@ public sealed class LootboxOpenerTests
     public void OpenAll_UsualAndOverriddenBoxesOfOneKind_AreOneGroup_WithTheirItemsCombined()
     {
         var setup = CreateSetup();
-        setup.Grant(Box(LootboxTypes.Boss, LootboxRarity.Gold, Contents(new ItemContentsEntry(Potion.Id, 2))), quantity: 2);
-        setup.Grant(Box(LootboxTypes.Boss, LootboxRarity.Gold, Contents(new ItemContentsEntry(Potion.Id, 3), new ItemContentsEntry(Scroll.Id, 1))));
+        setup.Grant(Box(LootboxTypes.Boss, ItemRarity.Gold, Contents(new ItemContentsEntry(Potion.Id, 2))), quantity: 2);
+        setup.Grant(Box(LootboxTypes.Boss, ItemRarity.Gold, Contents(new ItemContentsEntry(Potion.Id, 3), new ItemContentsEntry(Scroll.Id, 1))));
 
         var opened = setup.CreateOpener().OpenAll(PlayerEntityId);
 
@@ -115,7 +116,7 @@ public sealed class LootboxOpenerTests
     public void OpenAll_GrantedItemStackInstanceId_IsTheStackTheItemLandedIn()
     {
         var setup = CreateSetup();
-        setup.Grant(Box(LootboxTypes.Alchemist, LootboxRarity.Bronze, Contents(new ItemContentsEntry(Potion.Id, 2))));
+        setup.Grant(Box(LootboxTypes.Alchemist, ItemRarity.Bronze, Contents(new ItemContentsEntry(Potion.Id, 2))));
 
         var grantedItem = setup.CreateOpener().OpenAll(PlayerEntityId).Single().Items.Single();
 
@@ -126,7 +127,7 @@ public sealed class LootboxOpenerTests
     public void OpenAll_UsualBox_GrantsOneStackOfOneToTenOfATradeableItem()
     {
         var setup = CreateSetup();
-        setup.Grant(Box(LootboxTypes.Adventurer, LootboxRarity.Bronze), quantity: 20);
+        setup.Grant(Box(LootboxTypes.Adventurer, ItemRarity.Bronze), quantity: 20);
 
         var group = setup.CreateOpener().OpenAll(PlayerEntityId).Single();
 
@@ -141,7 +142,7 @@ public sealed class LootboxOpenerTests
         List<GrantedItem> OpenWithSeed(ulong seed)
         {
             var setup = CreateSetup();
-            setup.Grant(Box(LootboxTypes.Adventurer, LootboxRarity.Bronze), quantity: 5);
+            setup.Grant(Box(LootboxTypes.Adventurer, ItemRarity.Bronze), quantity: 5);
             return [.. setup.CreateOpener(seed).OpenAll(PlayerEntityId).Single().Items.Select(item => item with { StackInstanceId = 0 })];
         }
 
@@ -163,7 +164,7 @@ public sealed class LootboxOpenerTests
     {
         var wand = TestContent.Item(BuiltInItemIds.WandOfFireball);
         var setup = CreateSetup(wand);
-        setup.Grant(Box(LootboxTypes.Weapon, LootboxRarity.Bronze, Contents(new ItemContentsEntry(wand.Id, 1))));
+        setup.Grant(Box(LootboxTypes.Weapon, ItemRarity.Bronze, Contents(new ItemContentsEntry(wand.Id, 1))));
 
         setup.CreateOpener().OpenAll(PlayerEntityId);
 

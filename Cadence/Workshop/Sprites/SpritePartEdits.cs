@@ -60,6 +60,7 @@ public static class SpritePartEdits
                 ColumnSpan = part.ColumnSpan,
                 RowSpan = part.RowSpan,
                 VariantWeights = part.VariantWeights,
+                EdgeThicknessPixels = part.EdgeThicknessPixels,
             }
             : entry with { Top = part };
 

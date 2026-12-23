@@ -119,7 +119,8 @@ public sealed class TestMapBuilder
     /// plans are made in parallel and applied in order, which gives the same world as making them one by
     /// one.
     /// </remarks>
-    public void Populate(World.World world, NeighborhoodRecords records)
+    /// <returns>Every aura-radiating terrain cell of the neighborhoods, a list per row in the order they were loaded: what AuraField.EnsureBuiltFrom builds from.</returns>
+    public IReadOnlyList<IReadOnlyList<TerrainAuraCell>> Populate(World.World world, NeighborhoodRecords records)
     {
         var neighborhoodsToGenerate = AssignRecords(LoadedNeighborhoods(world.Map), records);
 
@@ -133,6 +134,8 @@ public sealed class TestMapBuilder
             {
             }
         }
+
+        return neighborhoodPlans.SelectMany(neighborhoodPlan => neighborhoodPlan.AuraCellsByRow).ToArray();
     }
 
     /// <summary>Every neighborhood map has loaded, in the row-major order Populate generates them in.</summary>

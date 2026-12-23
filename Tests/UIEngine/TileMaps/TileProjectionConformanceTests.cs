@@ -13,7 +13,7 @@ public abstract class TileProjectionConformanceTests
 {
     private const float Tolerance = 0.001f;
 
-    private static readonly float[] Scales = [36f, 18f, 9f, 23.5f];
+    protected virtual float[] Scales => [36f, 18f, 9f, 23.5f];
 
     private static readonly Vector2[] Placements = [Vector2.Zero, new(-14f, -20f), new(-720f, -684f), new(300f, -50f)];
 
@@ -26,6 +26,9 @@ public abstract class TileProjectionConformanceTests
     private static readonly ScreenDirection[] Directions = Enum.GetValues<ScreenDirection>();
 
     protected abstract ITileProjection Projection { get; }
+
+    /// <summary>Where a sprite's pivot stands on a footprint in this projection.</summary>
+    protected virtual Vector2 PivotPointOf(TileFootprintScreen footprint) => footprint.GroundAnchor;
 
     private IEnumerable<TileScreenTransform> Transforms() =>
         from scale in Scales
@@ -211,7 +214,7 @@ public abstract class TileProjectionConformanceTests
                 var standsOn = transform.TileAt(footprint.GroundAnchor - new Vector2(0f, 0.5f));
                 Assert.IsTrue(InFootprint(standsOn, position, size), $"The anchor stands on {standsOn}, outside {position} x {size}.");
                 Assert.AreEqual(FootprintTiles(position, size).Max(Projection.DrawBandOf), Projection.DrawBandOf(standsOn));
-                Assert.IsTrue(footprint.GroundRowY > footprint.TopLeft.Y && footprint.GroundRowY <= footprint.TopLeft.Y + footprint.Size.Y);
+                Assert.IsTrue(InFootprint(transform.TileAt(footprint.GroundPoint), position, size), $"The ground point is on {transform.TileAt(footprint.GroundPoint)}, outside {position} x {size}.");
             }
         }
     }
@@ -224,7 +227,7 @@ public abstract class TileProjectionConformanceTests
             foreach (var size in FootprintSizes)
             {
                 var footprint = Projection.FootprintOnScreen(transform, new Point(3, 7), size);
-                var (topLeft, boxSize) = Projection.SpriteBoxOnScreen(footprint, size, new SpriteTileArea(0, 0, size.X, size.Y));
+                var (topLeft, boxSize) = Projection.SpriteBoxOnScreen(footprint, size, Projection.PlacementFrameFor(size).Footprint);
 
                 Assert.AreEqual(footprint.TopLeft.X, topLeft.X, Tolerance, $"{transform}, {size}");
                 Assert.AreEqual(footprint.TopLeft.Y, topLeft.Y, Tolerance, $"{transform}, {size}");
@@ -235,26 +238,25 @@ public abstract class TileProjectionConformanceTests
     }
 
     [TestMethod]
-    public void ATilesSubdivisions_StayInsideIt_WithoutOverlapping_LitAlongItsRow()
+    public void ATilesSubdivisions_StayInsideIt_EachOverItsOwnPartOfTheTile_LitAlongItsRow()
     {
         const int Divisions = 3;
+        var position = new Point(3, 7);
         foreach (var transform in Transforms())
         {
-            var tile = Projection.FootprintOnScreen(transform, new Point(3, 7), new Point(1, 1));
-            var cells = (from column in Enumerable.Range(0, Divisions) from row in Enumerable.Range(0, Divisions) select Projection.SubdivisionOnScreen(tile, Divisions, new Point(column, row))).ToList();
-
-            foreach (var cell in cells)
+            var tile = Projection.FootprintOnScreen(transform, position, new Point(1, 1));
+            foreach (var column in Enumerable.Range(0, Divisions))
             {
-                Assert.IsTrue(cell.TopLeft.X >= tile.TopLeft.X - Tolerance && cell.TopLeft.Y >= tile.TopLeft.Y - Tolerance, $"{transform}: {cell} starts outside {tile}");
-                Assert.IsTrue(cell.TopLeft.X + cell.Size.X <= tile.TopLeft.X + tile.Size.X + Tolerance && cell.TopLeft.Y + cell.Size.Y <= tile.TopLeft.Y + tile.Size.Y + Tolerance, $"{transform}: {cell} ends outside {tile}");
-                Assert.AreEqual(tile.GroundRowY, cell.GroundRowY, Tolerance);
-            }
-
-            for (var first = 0; first < cells.Count; first++)
-            {
-                for (var second = first + 1; second < cells.Count; second++)
+                foreach (var row in Enumerable.Range(0, Divisions))
                 {
-                    Assert.IsFalse(Overlap(cells[first], cells[second]), $"{transform}: cells {first} and {second} overlap");
+                    var cell = Projection.SubdivisionOnScreen(tile, Divisions, new Point(column, row));
+
+                    Assert.IsTrue(cell.TopLeft.X >= tile.TopLeft.X - Tolerance && cell.TopLeft.Y >= tile.TopLeft.Y - Tolerance, $"{transform}: {cell} starts outside {tile}");
+                    Assert.IsTrue(cell.TopLeft.X + cell.Size.X <= tile.TopLeft.X + tile.Size.X + Tolerance && cell.TopLeft.Y + cell.Size.Y <= tile.TopLeft.Y + tile.Size.Y + Tolerance, $"{transform}: {cell} ends outside {tile}");
+                    Assert.AreEqual(tile.GroundPoint, cell.GroundPoint);
+
+                    var centre = transform.ToTile(cell.TopLeft + cell.Size / 2f) - new Vector2(position.X, position.Y);
+                    Assert.AreEqual(new Point(column, row), new Point((int)MathF.Floor(centre.X * Divisions), (int)MathF.Floor(centre.Y * Divisions)), $"{transform}: cell ({column}, {row}) is over another part of its tile.");
                 }
             }
         }
@@ -279,9 +281,9 @@ public abstract class TileProjectionConformanceTests
     public void NeighbouringTilesGround_NeverOverlaps_AndStaysInsideEachTilesBox()
     {
         var centre = new Point(3, 7);
-        foreach (var transform in Transforms().Where(transform => IsWholePixels(transform.XAxis) && IsWholePixels(transform.YAxis)))
+        foreach (var transform in WholePixelTransforms())
         {
-            var fills = new List<(Point Tile, Rectangle Fill)>();
+            var fills = new List<(Point Tile, GroundFillShape Fill)>();
             foreach (var tile in FootprintTiles(centre - new Point(1, 1), new Point(3, 3)))
             {
                 var footprint = Projection.FootprintOnScreen(transform, tile, new Point(1, 1));
@@ -291,29 +293,77 @@ public abstract class TileProjectionConformanceTests
                 Assert.IsNotEmpty(recording.Fills, $"{transform}: {tile} filled nothing.");
                 foreach (var fill in recording.Fills)
                 {
-                    Assert.IsTrue(footprint.Bounds.Contains(fill), $"{transform}: {tile}'s fill {fill} leaves its box {footprint.Bounds}.");
+                    Assert.IsTrue(footprint.Bounds.Contains(fill.Box), $"{transform}: {tile}'s fill {fill} leaves its box {footprint.Bounds}.");
+                    Assert.IsTrue(fill.CoveredPixels().Any(), $"{transform}: {tile}'s fill {fill} covers no pixel.");
                     fills.Add((tile, fill));
                 }
             }
 
+            var coveringTile = new Dictionary<Point, Point>();
             foreach (var (tile, fill) in fills)
             {
-                foreach (var (otherTile, otherFill) in fills)
+                foreach (var pixel in fill.CoveredPixels())
                 {
-                    Assert.IsTrue(tile == otherTile || !fill.Intersects(otherFill), $"{transform}: {tile} and {otherTile} both fill {Rectangle.Intersect(fill, otherFill)}.");
+                    Assert.IsTrue(!coveringTile.TryGetValue(pixel, out var otherTile) || otherTile == tile, $"{transform}: {tile} and {otherTile} both fill pixel {pixel}.");
+                    coveringTile[pixel] = tile;
                 }
             }
         }
     }
 
+    [TestMethod]
+    public void AFootprintsGround_IsExactlyItsTilesGround()
+    {
+        var position = new Point(3, 7);
+        foreach (var transform in WholePixelTransforms())
+        {
+            foreach (var size in FootprintSizes)
+            {
+                var whole = new GroundFillRecording();
+                Projection.FillGround(whole, Projection.FootprintOnScreen(transform, position, size), Color.Black, SpriteDrawStyle.Plain);
+                var byTile = new GroundFillRecording();
+                foreach (var tile in FootprintTiles(position, size))
+                {
+                    Projection.FillGround(byTile, Projection.FootprintOnScreen(transform, tile, new Point(1, 1)), Color.Black, SpriteDrawStyle.Plain);
+                }
+
+                CollectionAssert.AreEquivalent(byTile.CoveredPixels().ToList(), whole.CoveredPixels().ToList(), $"{transform}, {size}");
+            }
+        }
+    }
+
+    [TestMethod]
+    public void TheLargestFootprint_StaysInsideTheReachBox()
+    {
+        Assert.IsTrue(Projection.PlacementFrameFor(new Point(3, 3)).HoldsItsFootprint);
+    }
+
+    [TestMethod]
+    public void AFootprintsFrame_PlacesAPivotedSpriteOnItsPivotPoint()
+    {
+        var placement = new SpritePlacement(32, 16, 16);
+        foreach (var transform in Transforms())
+        {
+            foreach (var size in FootprintSizes)
+            {
+                var footprint = Projection.FootprintOnScreen(transform, new Point(3, 7), size);
+                var drawn = SpritePlacementTiles.DrawnTiles(Projection.PlacementFrameFor(size), 32, 16, placement);
+                var (topLeft, boxSize) = Projection.SpriteBoxOnScreen(footprint, size, drawn);
+
+                var pivotPoint = PivotPointOf(footprint);
+                Assert.AreEqual(pivotPoint.X, topLeft.X + boxSize.X / 2f, Tolerance, $"{transform}, {size}");
+                Assert.AreEqual(pivotPoint.Y, topLeft.Y + boxSize.Y, Tolerance, $"{transform}, {size}");
+            }
+        }
+    }
+
+    private IEnumerable<TileScreenTransform> WholePixelTransforms() =>
+        Transforms().Where(transform => IsWholePixels(transform.XAxis) && IsWholePixels(transform.YAxis) && IsWholePixels(transform.Origin));
+
     private static IEnumerable<Point> FootprintTiles(Point position, Point size) =>
         from x in Enumerable.Range(position.X, size.X)
         from y in Enumerable.Range(position.Y, size.Y)
         select new Point(x, y);
-
-    private static bool Overlap(TileFootprintScreen first, TileFootprintScreen second) =>
-        first.TopLeft.X + Tolerance < second.TopLeft.X + second.Size.X && second.TopLeft.X + Tolerance < first.TopLeft.X + first.Size.X
-        && first.TopLeft.Y + Tolerance < second.TopLeft.Y + second.Size.Y && second.TopLeft.Y + Tolerance < first.TopLeft.Y + first.Size.Y;
 
     private static bool IsWholePixels(Vector2 step) => step.X == MathF.Round(step.X) && step.Y == MathF.Round(step.Y);
 
@@ -327,12 +377,51 @@ public sealed class ThreeQuarterProjectionConformanceTests : TileProjectionConfo
     protected override ITileProjection Projection { get; } = new ThreeQuarterProjection();
 }
 
-/// <summary>Records the axis-aligned rectangles a ground fill draws; anything else fails, until a projection that fills another shape needs this extended.</summary>
+[TestClass]
+public sealed class IsometricProjectionConformanceTests : TileProjectionConformanceTests
+{
+    protected override ITileProjection Projection { get; } = new IsometricProjection();
+
+    protected override float[] Scales => [64f, 128f, 36f, 23.5f];
+
+    protected override Vector2 PivotPointOf(TileFootprintScreen footprint) => footprint.TopLeft + (footprint.Size / 2f);
+}
+
+/// <summary>A ground fill's shape: a rectangle or a diamond in its box, covering each pixel whose centre is inside.</summary>
+internal readonly record struct GroundFillShape(Rectangle Box, bool IsDiamond)
+{
+    public IEnumerable<Point> CoveredPixels()
+    {
+        for (var y = Box.Top; y < Box.Bottom; y++)
+        {
+            for (var x = Box.Left; x < Box.Right; x++)
+            {
+                if (!IsDiamond || DiamondCovers(x + 0.5f, y + 0.5f))
+                {
+                    yield return new Point(x, y);
+                }
+            }
+        }
+    }
+
+    private bool DiamondCovers(float x, float y) =>
+        MathF.Abs(x - (Box.Left + Box.Width / 2f)) / (Box.Width / 2f) + MathF.Abs(y - (Box.Top + Box.Height / 2f)) / (Box.Height / 2f) < 1f;
+}
+
+/// <summary>Records the rectangles and diamonds a ground fill draws; anything else fails.</summary>
 internal sealed class GroundFillRecording : ISpriteDrawTarget
 {
-    public List<Rectangle> Fills { get; } = [];
+    public List<GroundFillShape> Fills { get; } = [];
 
-    public void FillRectangle(Rectangle destination, Color color, SpriteDrawStyle style) => Fills.Add(destination);
+    public IEnumerable<Point> CoveredPixels() => Fills.SelectMany(fill => fill.CoveredPixels());
+
+    public void FillRectangle(Rectangle destination, Color color, SpriteDrawStyle style) => Fills.Add(new GroundFillShape(destination, IsDiamond: false));
+
+    public void FillDiamond(Vector2 topLeft, Vector2 size, Color color, SpriteDrawStyle style)
+    {
+        Assert.IsTrue(IsWholePixel(topLeft) && IsWholePixel(size), $"A diamond at {topLeft} of {size} is not on whole pixels.");
+        Fills.Add(new GroundFillShape(new Rectangle((int)topLeft.X, (int)topLeft.Y, (int)size.X, (int)size.Y), IsDiamond: true));
+    }
 
     public void FillRectangle(Vector2 position, Vector2 size, float rotation, Vector2 normalizedOrigin, Color color, SpriteDrawStyle style) =>
         throw new AssertFailedException("A ground fill drew a turned rectangle: extend GroundFillRecording to check its shape.");
@@ -350,4 +439,6 @@ internal sealed class GroundFillRecording : ISpriteDrawTarget
 
     public void DrawOutlinedString(SpriteFontBase font, string text, Vector2 position, Color fillColor, float alphaMultiplier, SpriteDrawStyle style) =>
         throw new AssertFailedException("A ground fill drew text.");
+
+    private static bool IsWholePixel(Vector2 value) => value.X == MathF.Round(value.X) && value.Y == MathF.Round(value.Y);
 }

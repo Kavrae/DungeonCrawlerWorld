@@ -218,7 +218,7 @@ public sealed class PlayerWalkTests
         scene.RunUntilStopped();
 
         Assert.AreEqual(PlayerWalkStop.Blocked, scene.Stops.Single());
-        Assert.IsTrue(scene.PlayerPosition.X < 8);
+        Assert.IsLessThan(8, scene.PlayerPosition.X);
     }
 
     [TestMethod]

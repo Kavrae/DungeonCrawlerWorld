@@ -17,15 +17,272 @@ public sealed class MapDrawOrderTests
     private const int GridRows = 10;
     private static readonly Point Scroll = new(10, 10);
 
-    private static List<MapDrawItem> Plan(FakeMapView map, int mapLayer = 0, int layerCount = 1, IReadOnlyList<MapOverhang>? overhangs = null, ITileProjection? projection = null)
+    private static List<MapDrawItem> Plan(FakeMapView map, int mapLayer = 0, int layerCount = 1, MapOverhang[]? overhangs = null, ITileProjection? projection = null, TileWallSlab[]? slabs = null, MapEntityMotion? motion = null)
     {
         var drawOrder = new MapDrawOrder();
-        drawOrder.Plan(map, TestRegions.Around(Scroll, GridColumns, GridRows), TestRegions.Around(Scroll, GridColumns, GridRows, TileOverscan.Reaching(GameMapView.ReachBox)), projection ?? GameMapView.Projection, mapLayer, layerCount, overhangs ?? []);
+        drawOrder.Plan(map, TestRegions.Around(Scroll, GridColumns, GridRows), TestRegions.Around(Scroll, GridColumns, GridRows, TileOverscan.Reaching(ThreeQuarterTestView.ReachBox)), projection ?? ThreeQuarterTestView.Projection, mapLayer, layerCount, overhangs ?? [], slabs ?? [], motion ?? MapEntityMotion.None);
         return [.. drawOrder.Items];
     }
 
     private static int IndexOf(List<MapDrawItem> items, int entityId, MapDrawItemKind kind) =>
         items.FindIndex(item => item.EntityId == entityId && item.Kind == kind);
+
+    private static readonly ITileProjection Isometric = new IsometricProjection();
+
+    private static float DrawnDepthOf(MapDrawItem item) => item.MapX + item.MapY + item.SlideOffset.X + item.SlideOffset.Y + (item.Size.X + item.Size.Y) / 2f;
+
+    [TestMethod]
+    [DataRow((byte)1)]
+    [DataRow((byte)3)]
+    public void Plan_InIsometric_WhileThingsSlide_WhatStandsIsAlwaysInDepthOrder(byte otherSize)
+    {
+        var map = new FakeMapView();
+        var walker = map.AddBlocking(15, 15);
+        map.AddBlocking(16, 13, new Vector2Byte(otherSize, otherSize));
+        map.AddBlocking(13, 16);
+        var steps = new TestEntitySteps();
+        var motion = new MapEntityMotion(steps);
+        var camera = new TileMapCamera(new MapViewTileArea(map), Isometric, 64);
+        camera.Initialize(new Vector2(1280, 768));
+        camera.CenterOn(new Point(15, 15));
+        steps.Advance(TestEntitySteps.Move(walker, 14, 14, 15, 15));
+
+        for (var frame = 0; frame < 12; frame++)
+        {
+            motion.Update(FullMapSight.Instance, camera);
+            var standing = Plan(map, projection: Isometric, motion: motion).Where(item => item.Kind == MapDrawItemKind.Blocking).ToList();
+            Assert.HasCount(3, standing);
+            for (var index = 1; index < standing.Count; index++)
+            {
+                Assert.IsLessThanOrEqualTo(DrawnDepthOf(standing[index]) + 0.001f, DrawnDepthOf(standing[index - 1]), $"Frame {frame}, item {index}.");
+            }
+
+            steps.Advance();
+        }
+    }
+
+    [TestMethod]
+    public void Plan_AFlyersShadow_SlidesWithIt_AndJoinsNoneThatStandsStill()
+    {
+        var map = new FakeMapView();
+        var flyer = map.AddBlocking(15, 15, new Vector2Byte(2, 2), layer: (int)MapLayer.Flying);
+        map.AddBlocking(17, 15, layer: (int)MapLayer.Flying);
+        var steps = new TestEntitySteps();
+        var motion = new MapEntityMotion(steps);
+        var camera = new TileMapCamera(new MapViewTileArea(map), Isometric, 64);
+        camera.Initialize(new Vector2(1280, 768));
+        camera.CenterOn(new Point(15, 15));
+        steps.Advance(TestEntitySteps.Move(flyer, 14, 15, 15, 15, layer: (int)MapLayer.Flying, size: 2));
+        motion.Update(FullMapSight.Instance, camera);
+
+        var shadows = Plan(map, mapLayer: (int)MapLayer.Ground, layerCount: 3, projection: Isometric, motion: motion).Where(item => item.Kind == MapDrawItemKind.Shadow).ToDictionary(item => new Point(item.MapX, item.MapY));
+
+        Assert.HasCount(5, shadows);
+        Assert.AreEqual(-0.9f, shadows[new Point(16, 15)].SlideOffset.X, 0.001f);
+        Assert.AreEqual(Vector2.Zero, shadows[new Point(17, 15)].SlideOffset);
+        Assert.AreEqual(0, shadows[new Point(16, 15)].LinkMask & SpriteFormat.SpriteLinks.East, "Not joined to the still one beside it.");
+        Assert.AreNotEqual(0, shadows[new Point(16, 15)].LinkMask & SpriteFormat.SpriteLinks.West, "Joined to its own.");
+    }
+
+    [TestMethod]
+    public void Plan_InIsometric_ACorpseOnTheTileSteppedOnto_IsDrawnUnderTheWalkerAllTheWay()
+    {
+        var map = new FakeMapView();
+        var walker = map.AddBlocking(15, 15);
+        var corpse = map.AddNonBlocking(15, 15, new Vector2Byte(1, 1), NonBlockingKind.None, isDead: true);
+        var steps = new TestEntitySteps();
+        var motion = new MapEntityMotion(steps);
+        var camera = new TileMapCamera(new MapViewTileArea(map), Isometric, 64);
+        camera.Initialize(new Vector2(1280, 768));
+        camera.CenterOn(new Point(15, 15));
+        steps.Advance(TestEntitySteps.Move(walker, 14, 14, 15, 15));
+
+        for (var frame = 0; frame < 12; frame++)
+        {
+            motion.Update(FullMapSight.Instance, camera);
+            var items = Plan(map, projection: Isometric, motion: motion);
+            Assert.IsLessThan(IndexOf(items, walker, MapDrawItemKind.Blocking), IndexOf(items, corpse, MapDrawItemKind.Corpse), $"Frame {frame}.");
+            steps.Advance();
+        }
+    }
+
+    [TestMethod]
+    [DataRow(0f, 0f)]
+    [DataRow(31f, 15f)]
+    [DataRow(-31f, -15f)]
+    [DataRow(-31f, 15f)]
+    [DataRow(31f, -15f)]
+    [DataRow(0f, 15f)]
+    [DataRow(0f, -15f)]
+    public void Plan_InIsometric_ALargeCreatureAnyPartOfWhichIsOnScreen_IsPlanned_AtEveryEdge_MidDragToo(float dragX, float dragY)
+    {
+        var dragOffset = new Vector2(dragX, dragY);
+        var map = new FakeMapView();
+        var huge = map.AddBlocking(30, 30, new Vector2Byte(3, 3));
+        var camera = new TileMapCamera(new MapViewTileArea(map), Isometric, 64);
+        var viewSize = new Vector2(640, 384);
+        camera.Initialize(viewSize);
+        var screen = new Rectangle(0, 0, (int)viewSize.X, (int)viewSize.Y);
+        var grid = new TileRegion();
+        var walk = new TileRegion();
+        var drawOrder = new MapDrawOrder();
+        var missed = new List<string>();
+
+        for (var centreY = 15; centreY <= 45; centreY++)
+        {
+            for (var centreX = 15; centreX <= 45; centreX++)
+            {
+                camera.CenterOn(new Point(centreX, centreY));
+                camera.BeginDrag();
+                camera.ScrollBy(camera.ApplyDrag(dragOffset));
+                camera.FillGridRegion(TileOverscan.None, grid);
+                camera.FillGridRegion(TileOverscan.Reaching(Isometric.ReachBox), walk);
+                drawOrder.Plan(map, grid, walk, Isometric, 0, 1, [], [], MapEntityMotion.None);
+                var footprint = camera.FootprintOnScreen(new Point(30, 30), new Point(3, 3)).Bounds;
+                var planned = drawOrder.Items.ToArray().Any(item => item.EntityId == huge && item.Kind == MapDrawItemKind.Blocking);
+                if (footprint.Intersects(screen) && !planned)
+                {
+                    missed.Add($"centre ({centreX}, {centreY}) drag {dragOffset} footprint {footprint}");
+                }
+            }
+        }
+
+        Assert.IsEmpty(missed, string.Join("; ", missed.Take(10)));
+    }
+
+    [TestMethod]
+    [DataRow(16, 14)]
+    [DataRow(14, 16)]
+    [DataRow(18, 12)]
+    [DataRow(12, 18)]
+    public void Plan_InIsometric_ASmallCreatureInAHugeOnesBand_EitherSide_IsDrawnInFrontOfIt(int smallX, int smallY)
+    {
+        var map = new FakeMapView();
+        var huge = map.AddBlocking(13, 13, new Vector2Byte(3, 3));
+        var small = map.AddBlocking(smallX, smallY);
+
+        var items = Plan(map, projection: Isometric);
+
+        Assert.AreEqual(Isometric.DrawBandOf(new Point(15, 15)), Isometric.DrawBandOf(new Point(smallX, smallY)), "Both stand in one band.");
+        Assert.IsGreaterThan(IndexOf(items, huge, MapDrawItemKind.Blocking), IndexOf(items, small, MapDrawItemKind.Blocking));
+    }
+
+    [TestMethod]
+    [DataRow(12, 14, false)]
+    [DataRow(14, 12, false)]
+    [DataRow(12, 12, false)]
+    [DataRow(16, 16, true)]
+    [DataRow(14, 16, true)]
+    [DataRow(16, 14, true)]
+    public void Plan_InIsometric_ASmallCreatureBesideAHugeOne_IsDrawnAfterItOnlyWhenNearerTheBottomOfTheScreen(int smallX, int smallY, bool inFront)
+    {
+        var map = new FakeMapView();
+        var huge = map.AddBlocking(13, 13, new Vector2Byte(3, 3));
+        var small = map.AddBlocking(smallX, smallY);
+
+        var items = Plan(map, projection: Isometric);
+
+        Assert.AreEqual(inFront, IndexOf(items, small, MapDrawItemKind.Blocking) > IndexOf(items, huge, MapDrawItemKind.Blocking));
+    }
+
+    [TestMethod]
+    [DataRow(14, 14, false)]
+    [DataRow(15, 14, false)]
+    [DataRow(16, 16, true)]
+    [DataRow(15, 16, true)]
+    public void Plan_InIsometric_ACreatureBesideAWallSlabAlongX_IsBehindItOnlyFromItsNorth(int creatureX, int creatureY, bool inFront)
+    {
+        var map = new FakeMapView();
+        var creature = map.AddBlocking(creatureX, creatureY);
+        var slab = Slab(15, 15, SpriteLinks.EdgeSlabAlongXTall);
+
+        var items = Plan(map, slabs: [slab], projection: Isometric);
+
+        Assert.AreEqual(inFront, IndexOf(items, creature, MapDrawItemKind.Blocking) > IndexOf(items, 0, MapDrawItemKind.WallSlab));
+    }
+
+    /// <summary>The piece in slot of a wall at (x, y) open on every side.</summary>
+    private static TileWallSlab Slab(int x, int y, int slot)
+    {
+        List<SpriteEdgeSlab> slabs = [];
+        SpriteEdgeSlabs.AddTo(slabs, 0, SpriteEdgeSlabs.DefaultThicknessTiles);
+        var slab = slabs.Single(candidate => candidate.Slot == slot);
+        return new TileWallSlab(TileWallPiece.Of(Isometric, x, y, slab), default, default);
+    }
+
+    /// <summary>A creature in the room north of a wall row is behind both its slabs, one in the room south of it in front of both, whatever its size.</summary>
+    [TestMethod]
+    [DataRow(1)]
+    [DataRow(2)]
+    [DataRow(3)]
+    public void Plan_InIsometric_AWallBetweenTwoRooms_IsInFrontOfTheNorthRoomAndBehindTheSouthOne(int size)
+    {
+        const int wallY = 16;
+        var map = new FakeMapView();
+        var north = map.AddBlocking(14, wallY - size, new Vector2Byte((byte)size, (byte)size));
+        var south = map.AddBlocking(14, wallY + 1, new Vector2Byte((byte)size, (byte)size));
+        TileWallSlab[] slabs = [.. Enumerable.Range(14, size).SelectMany(x => new[] { Slab(x, wallY, SpriteLinks.EdgeSlabAlongXTall), Slab(x, wallY, SpriteLinks.EdgeSlabAlongXCut) })];
+
+        var items = Plan(map, projection: Isometric, slabs: slabs);
+
+        for (var index = 0; index < slabs.Length; index++)
+        {
+            Assert.IsGreaterThan(IndexOf(items, north, MapDrawItemKind.Blocking), IndexOf(items, index, MapDrawItemKind.WallSlab), $"slab {index} over the north creature");
+            Assert.IsLessThan(IndexOf(items, south, MapDrawItemKind.Blocking), IndexOf(items, index, MapDrawItemKind.WallSlab), $"slab {index} under the south creature");
+        }
+    }
+
+    [TestMethod]
+    public void Plan_InIsometric_TwoLargeCreaturesCornerToCorner_DrawTheSouthernOneInFront()
+    {
+        var map = new FakeMapView();
+        var northern = map.AddBlocking(13, 13, new Vector2Byte(2, 2));
+        var southern = map.AddBlocking(15, 15, new Vector2Byte(2, 2));
+        var eastern = map.AddBlocking(15, 11, new Vector2Byte(2, 2));
+
+        var items = Plan(map, projection: Isometric);
+
+        Assert.IsGreaterThan(IndexOf(items, northern, MapDrawItemKind.Blocking), IndexOf(items, southern, MapDrawItemKind.Blocking));
+        Assert.IsGreaterThan(IndexOf(items, eastern, MapDrawItemKind.Blocking), IndexOf(items, southern, MapDrawItemKind.Blocking));
+    }
+
+    [TestMethod]
+    public void Plan_InIsometric_WhatLiesOnTheFloor_IsUnderWhatStandsInItsBand_AndAShadowUnderWhatStandsOnIt()
+    {
+        var map = new FakeMapView();
+        var standing = map.AddBlocking(14, 14, layer: (int)MapLayer.Ground);
+        var pile = map.AddNonBlocking(15, 13, new Vector2Byte(1, 1), NonBlockingKind.None, layer: (int)MapLayer.Ground);
+        map.SetOccupiedLayers(14, 14, 1 << (int)MapLayer.Flying);
+
+        var items = Plan(map, mapLayer: (int)MapLayer.Ground, layerCount: 3, projection: Isometric);
+
+        Assert.IsLessThan(IndexOf(items, standing, MapDrawItemKind.Blocking), IndexOf(items, pile, MapDrawItemKind.FloorObject));
+        Assert.IsLessThan(IndexOf(items, standing, MapDrawItemKind.Blocking), items.FindIndex(static item => item.Kind == MapDrawItemKind.Shadow));
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void PlanEntities_OrdersEntitiesAsPlanDoes_AndPlansNothingElse(bool isometric)
+    {
+        var projection = isometric ? Isometric : ThreeQuarterTestView.Projection;
+        var map = new FakeMapView();
+        map.AddBlocking(14, 14, layer: (int)MapLayer.Ground);
+        map.AddBlocking(12, 13, new Vector2Byte(3, 3), layer: (int)MapLayer.Ground);
+        map.AddBlocking(16, 12, new Vector2Byte(2, 2), layer: (int)MapLayer.Ground);
+        map.AddNonBlocking(15, 13, new Vector2Byte(1, 1), NonBlockingKind.None, layer: (int)MapLayer.Ground);
+        map.AddNonBlocking(14, 14, new Vector2Byte(1, 1), NonBlockingKind.Tiny, layer: (int)MapLayer.Ground);
+        map.SetOccupiedLayers(17, 17, 1 << (int)MapLayer.Flying);
+        var region = TestRegions.Around(Scroll, GridColumns, GridRows);
+        var whole = new MapDrawOrder();
+        var entities = new MapDrawOrder();
+
+        whole.Plan(map, region, region, projection, (int)MapLayer.Ground, 3, [], [], MapEntityMotion.None);
+        entities.PlanEntities(map, region, projection, (int)MapLayer.Ground, MapEntityMotion.None);
+
+        Assert.IsTrue(whole.Items.ToArray().Any(static item => !item.IsEntity));
+        CollectionAssert.AreEqual(whole.Items.ToArray().Where(static item => item.IsEntity).ToList(), entities.Items.ToArray());
+    }
 
     [TestMethod]
     public void Plan_ASouthNeighbour_ComesAfterANorthOne_EvenOneColumnToTheLeft()
@@ -47,7 +304,7 @@ public sealed class MapDrawOrderTests
         var eastInTopRow = map.AddBlocking(18, 13);
 
         var bottomAnchored = Plan(map);
-        var topAnchored = Plan(map, projection: new TopLeftAnchoredProjection(GameMapView.Projection));
+        var topAnchored = Plan(map, projection: new TopLeftAnchoredProjection(ThreeQuarterTestView.Projection));
 
         Assert.IsGreaterThan(IndexOf(bottomAnchored, eastInTopRow, MapDrawItemKind.Blocking), IndexOf(bottomAnchored, tall, MapDrawItemKind.Blocking));
         Assert.IsLessThan(IndexOf(topAnchored, eastInTopRow, MapDrawItemKind.Blocking), IndexOf(topAnchored, tall, MapDrawItemKind.Blocking));
@@ -153,6 +410,34 @@ public sealed class MapDrawOrderTests
         Assert.AreEqual(items.Count - 1, items.IndexOf(badges[0]));
     }
 
+    /// <summary>What lies on the floor under any tile of a large creature is drawn before it, and what stands behind it before that.</summary>
+    [TestMethod]
+    [DataRow(false, 2)]
+    [DataRow(false, 3)]
+    [DataRow(true, 2)]
+    [DataRow(true, 3)]
+    public void Plan_WhatLiesUnderALargeCreature_IsDrawnBeforeIt_OnEveryTileOfItsFootprint(bool isIsometric, int size)
+    {
+        var map = new FakeMapView();
+        var large = map.AddBlocking(13, 13, new Vector2Byte((byte)size, (byte)size));
+        var corpses = new List<int>();
+        for (var y = 13; y < 13 + size; y++)
+        {
+            for (var x = 13; x < 13 + size; x++)
+            {
+                corpses.Add(map.AddNonBlocking(x, y, new Vector2Byte(1, 1), NonBlockingKind.None, isDead: true));
+            }
+        }
+
+        var items = Plan(map, projection: isIsometric ? Isometric : new ThreeQuarterProjection());
+
+        var largeIndex = IndexOf(items, large, MapDrawItemKind.Blocking);
+        foreach (var corpse in corpses)
+        {
+            Assert.IsLessThan(largeIndex, IndexOf(items, corpse, MapDrawItemKind.Corpse));
+        }
+    }
+
     [TestMethod]
     public void Plan_AWallsOverhang_ComesAfterTheRowAboveAndBeforeItsOwnRowsOccupants()
     {
@@ -250,6 +535,20 @@ public sealed class MapDrawOrderTests
 internal sealed class TopLeftAnchoredProjection(ITileProjection layout) : ITileProjection
 {
     public SpriteReachBox ReachBox => layout.ReachBox;
+
+    public SpritePlacementRules PlacementRules => layout.PlacementRules;
+
+    public int WholePixelScaleStep => layout.WholePixelScaleStep;
+
+    public bool UprightSpritesFillTheirGround => layout.UprightSpritesFillTheirGround;
+
+    public TileWallStyle WallStyle => layout.WallStyle;
+
+    public float DepthOf(TileGround ground) => layout.DepthOf(new TileGround(ground.TopLeft, Vector2.One));
+
+    public bool IsInFrontOf(TileGround front, TileGround behind) => layout.IsInFrontOf(front, behind);
+
+    public SpritePlacementFrame PlacementFrameFor(Point footprintTiles) => layout.PlacementFrameFor(footprintTiles);
 
     public TileScreenTransform TransformFor(float tileScale) => layout.TransformFor(tileScale);
 

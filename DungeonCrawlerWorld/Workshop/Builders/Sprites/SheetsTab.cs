@@ -25,7 +25,7 @@ namespace Builders.Sprites;
 /// </para>
 /// <para>Sheets are presentation content, like sprites: two sheets with one path, or one whose file isn't there, is marked at its path.</para>
 /// </remarks>
-public sealed class SheetsTab(ContentEditingTable<SpriteSheetRecord> table, ContentEditing editing, IContentInspectorSource inspectorSource, ElementPoolService elementPool, SpriteCellDrawer drawer, SpritesheetFiles files, Func<Guid, int> spritesDrawingFrom)
+public sealed class SheetsTab(ContentEditingTable<SpriteSheetRecord> table, ContentEditing editing, IContentInspectorSource inspectorSource, ElementPoolService elementPool, SpriteCellDrawer drawer, SpritesheetFiles files, Func<Guid, int> spritesDrawingFrom, Func<SpriteSheetRecord, float> gameScaleOf)
     : ContentEditingTab<SpriteSheetRecord, Window>(table, editing, inspectorSource, elementPool)
 {
     public const string TabTitle = "Sheets";
@@ -126,7 +126,7 @@ public sealed class SheetsTab(ContentEditingTable<SpriteSheetRecord> table, Cont
 
     protected override IDetailsContent DetailsContentOf(SpriteSheetRecord sheet)
     {
-        var content = new SheetDetailsContent(ElementServices, drawer, spritesDrawingFrom, EffectTextNames.Of(Workspace.Session.Catalogs));
+        var content = new SheetDetailsContent(ElementServices, drawer, spritesDrawingFrom, gameScaleOf, EffectTextNames.Of(Workspace.Session.Catalogs));
         content.Configure(sheet);
         return content;
     }

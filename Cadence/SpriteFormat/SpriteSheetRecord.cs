@@ -81,6 +81,9 @@ public sealed record SpriteSheetRecord(string Path, int CellWidth = SpriteSheetR
     /// <summary>How many whole rows of the grid fit down a sheet height pixels tall, after MarginY, with SpacingY between them.</summary>
     public int RowsDown(int height) => CellHeight > 0 ? Math.Max(0, height - MarginY + SpacingY) / (CellHeight + SpacingY) : 0;
 
+    /// <summary>Whether the sheet is drawn smoothly: loaded with mipmaps, premultiplied, and sampled linearly, for painted art drawn smaller than it was made. Pixel art stays unticked, drawn crisp.</summary>
+    public bool Smooth { get; init; }
+
     /// <summary>What the sheet is called in lists and pickers; empty for its file name.</summary>
     public string Name { get; init; } = "";
 

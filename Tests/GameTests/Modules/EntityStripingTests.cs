@@ -72,7 +72,7 @@ public sealed class EntityStripingTests
                 }
             }
 
-            Assert.IsTrue(touchedThisFrame <= maximumPerFrame, $"Frame {frame} touched {touchedThisFrame} entities; expected at most {maximumPerFrame} (whole id blocks, dealt round-robin).");
+            Assert.IsLessThanOrEqualTo(maximumPerFrame, touchedThisFrame, $"Frame {frame} touched {touchedThisFrame} entities; expected at most {maximumPerFrame} (whole id blocks, dealt round-robin).");
         }
 
         for (var entityId = 0; entityId < entityCount; entityId++)

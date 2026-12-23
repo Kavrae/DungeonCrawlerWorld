@@ -8,6 +8,20 @@ public static class SpriteLinks
     public const int South = 4;
     public const int West = 8;
 
+    /// <summary>The diagonal neighbours, beside the four sides in an Edges wall's mask (SpriteEdgeSlabs).</summary>
+    public const int NorthEast = 16;
+    public const int SouthEast = 32;
+    public const int SouthWest = 64;
+    public const int NorthWest = 128;
+
+    /// <summary>The Edges slots: the slab along x and the one along y, tall then cut, and the corner pillar, tall then cut.</summary>
+    public const int EdgeSlabAlongXTall = 0;
+    public const int EdgeSlabAlongYTall = 1;
+    public const int EdgeSlabAlongXCut = 2;
+    public const int EdgeSlabAlongYCut = 3;
+    public const int EdgePillarTall = 4;
+    public const int EdgePillarCut = 5;
+
     public const int HorizontalEast = 1;
     public const int HorizontalWest = 2;
 
@@ -17,15 +31,16 @@ public static class SpriteLinks
     /// <summary>The percentile a cell rolls (0..99) when its sprites pick variant sets by chance (VariantWeights) rather than evenly.</summary>
     public const int PercentileRange = 100;
 
-    /// <summary>Cells per variant set: 16 for Cardinal, 4 for Horizontal, 1 (each option its own set) for None.</summary>
+    /// <summary>Cells per variant set: 16 for Cardinal, 4 for Horizontal, 6 for Edges, 1 (each option its own set) for None.</summary>
     public static int CellsPerSet(SpriteLinking linking) => linking switch
     {
         SpriteLinking.Cardinal => 16,
         SpriteLinking.Horizontal => 4,
+        SpriteLinking.Edges => 6,
         _ => 1,
     };
 
-    /// <summary>The piece an empty slot falls back to: Horizontal's standalone piece, Cardinal's fully joined one.</summary>
+    /// <summary>The piece a set is shown by, and what an empty slot of a Horizontal or Cardinal set falls back to: Horizontal's standalone piece, Cardinal's fully joined one, Edges' tall slab along x.</summary>
     public static int FallbackMask(SpriteLinking linking) => linking switch
     {
         SpriteLinking.Horizontal => Standalone,
@@ -33,11 +48,34 @@ public static class SpriteLinks
         _ => 0,
     };
 
-    /// <summary>The mask of mask's piece mirrored left to right: its east and west joins swap.</summary>
+    /// <summary>The slot drawn for mask when mask's own is empty; mask itself where nothing stands in for it.</summary>
+    public static int FallbackMask(SpriteLinking linking, int mask) => linking switch
+    {
+        SpriteLinking.Edges => mask switch
+        {
+            EdgeSlabAlongXCut => EdgeSlabAlongXTall,
+            EdgeSlabAlongYCut => EdgeSlabAlongYTall,
+            EdgePillarCut => EdgePillarTall,
+            _ => mask,
+        },
+        _ => FallbackMask(linking),
+    };
+
+    /// <summary>Whether an Edges slot is a tall piece.</summary>
+    public static bool IsTallEdgeSlot(int slot) => slot is EdgeSlabAlongXTall or EdgeSlabAlongYTall or EdgePillarTall;
+
+    /// <summary>The tall piece of an Edges slot: itself for a tall one.</summary>
+    public static int TallSlotOf(int slot) => IsTallEdgeSlot(slot) ? slot : FallbackMask(SpriteLinking.Edges, slot);
+
+    /// <summary>The cut piece of a tall Edges slot.</summary>
+    public static int CutSlotOf(int tallSlot) => tallSlot == EdgePillarTall ? EdgePillarCut : tallSlot + EdgeSlabAlongXCut;
+
+    /// <summary>The mask of mask's piece mirrored left to right: its east and west joins swap, and an Edges slab along x becomes the one along y.</summary>
     public static int MirroredLeftRight(SpriteLinking linking, int mask) => linking switch
     {
         SpriteLinking.Cardinal => SwapBits(mask, East, West),
         SpriteLinking.Horizontal => SwapBits(mask, HorizontalEast, HorizontalWest),
+        SpriteLinking.Edges => mask < EdgePillarTall ? mask ^ 1 : mask,
         _ => mask,
     };
 
@@ -92,7 +130,7 @@ public static class SpriteLinks
             return setStart + mask;
         }
 
-        var fallbackIndex = setStart + FallbackMask(part.Linking);
+        var fallbackIndex = setStart + FallbackMask(part.Linking, mask);
         return part.Cells[fallbackIndex] is not null ? fallbackIndex : -1;
     }
 

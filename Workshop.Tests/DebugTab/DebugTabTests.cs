@@ -505,7 +505,7 @@ public sealed class DebugTabTests
     [TestMethod]
     public void TheHistory_KeepsTenMinutesAtSixtyFramesPerSecond()
     {
-        Assert.AreEqual(10 * 60 * 60, DiagnosticsFrameHistory.DefaultCapacity);
+        Assert.AreEqual(10 * 60 * 60, new DiagnosticsFrameHistory(gaugeCount: 0).Capacity);
     }
 
     [TestMethod]

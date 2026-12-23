@@ -33,6 +33,7 @@ public static class SpriteContentCodecs
     public const string ColumnSpanKey = "cs";
     public const string RowSpanKey = "rs";
     public const string VariantWeightsKey = "vw";
+    public const string EdgeThicknessKey = "et";
     public const string TopKey = "top";
 
     public const string SheetKey = "sh";
@@ -46,6 +47,7 @@ public static class SpriteContentCodecs
     public const string MarginYKey = "oy";
     public const string SpacingXKey = "sx";
     public const string SpacingYKey = "sy";
+    public const string SmoothKey = "sm";
     public const string RotationKey = "rot";
     public const string FlipHorizontalKey = "fh";
     public const string FlipVerticalKey = "fv";
@@ -65,12 +67,13 @@ public static class SpriteContentCodecs
     [
         ContentField.ListOfOptional<SpriteManifestCell>(CellsKey, "Cells"),
         ContentField.OptionalInteger(PixelsPerTileKey, "Pixels per tile (how many of the cell's pixels make one map tile -- usually the art's tile size, 16 for Pixel Crawler -- so art larger than a tile reaches past it. None: the cell is stretched to fill the footprint)", minimum: 1),
-        ContentField.OptionalInteger(PivotXKey, "Pivot X (the pixel column of the cell, from its left edge, that stands on the centre of the footprint's bottom edge. None: the cell's centre)", minimum: 0),
-        ContentField.OptionalInteger(PivotYKey, "Pivot Y (the pixel row of the cell, from its top edge, that stands on the footprint's bottom edge. None: the cell's bottom edge)", minimum: 0),
-        ContentField.Enum<SpriteLinking>(LinkingKey, "Linking (how a tile picks its cell: None, at random; Horizontal, by walls east and west; Cardinal, by the four sides joining)"),
+        ContentField.OptionalInteger(PivotXKey, "Pivot X (the pixel column of the cell, from its left edge, that stands on the footprint: on its centre in an isometric view, on the centre of its bottom edge in a 3/4 one; for an isometric wall's piece, on the south corner of the ground it stands on. None: the cell's centre)", minimum: 0),
+        ContentField.OptionalInteger(PivotYKey, "Pivot Y (the pixel row of the cell, from its top edge, that stands on the footprint: on its centre in an isometric view, on its bottom edge in a 3/4 one; for an isometric wall's piece, on the south corner of the ground it stands on. None: the cell's bottom edge)", minimum: 0),
+        ContentField.Enum<SpriteLinking>(LinkingKey, "Linking (how a tile picks its cell: None, at random; Horizontal, by walls east and west; Cardinal, by the four sides joining; Edges, an isometric wall's slabs, one on each open side of the tile)"),
         ContentField.OptionalInteger(ColumnSpanKey, "Expected width (how many sheet grid cells wide every cell of this part should be. It overrides nothing: a cell whose own Width differs is a warning, and the game never reads it. None: the width most of its cells have)", minimum: 1),
         ContentField.OptionalInteger(RowSpanKey, "Expected height (how many sheet grid cells tall every cell of this part should be. It overrides nothing: a cell whose own Height differs is a warning, and the game never reads it. None: the height most of its cells have)", minimum: 1),
         ContentField.ListOf<int>(VariantWeightsKey, "Variant set chances (%) (none: equal)", ContentFieldKind.Integer),
+        ContentField.OptionalInteger(EdgeThicknessKey, "Edge thickness (px) (Edges linking only: how thick a slab stands on the ground, in the cell's pixels. None: a quarter of Pixels per tile)", minimum: 1),
     ];
 
     private static void WritePart(ContentWriter writer, SpriteManifestPart part)
@@ -83,6 +86,7 @@ public static class SpriteContentCodecs
         writer.OptionalInteger(ColumnSpanKey, part.ColumnSpan > 0 ? part.ColumnSpan : null);
         writer.OptionalInteger(RowSpanKey, part.RowSpan > 0 ? part.RowSpan : null);
         writer.OptionalIntegerList(VariantWeightsKey, part.VariantWeights);
+        writer.OptionalInteger(EdgeThicknessKey, part.EdgeThicknessPixels);
     }
 
     private static SpriteManifestPart ReadPart(ContentObject element) =>
@@ -94,7 +98,8 @@ public static class SpriteContentCodecs
             element.Enum<SpriteLinking>(LinkingKey),
             ToInt(element.OptionalInteger(ColumnSpanKey)) ?? 0,
             ToInt(element.OptionalInteger(RowSpanKey)) ?? 0,
-            element.OptionalIntegerList(VariantWeightsKey));
+            element.OptionalIntegerList(VariantWeightsKey),
+            ToInt(element.OptionalInteger(EdgeThicknessKey)));
 
     private static int? ToInt(long? value) => value is { } number ? (int)number : null;
 
@@ -148,7 +153,8 @@ public static class SpriteContentCodecs
                 element.Object<SpriteManifestPart>(TopKey),
                 face.ColumnSpan,
                 face.RowSpan,
-                face.VariantWeights)
+                face.VariantWeights,
+                face.EdgeThicknessPixels)
             {
                 Id = element.Guid(ContentTable.IdKey),
             };
@@ -177,6 +183,7 @@ public static class SpriteContentCodecs
             ContentField.Integer(MarginYKey, "Margin Y (px) (the pixels above the grid's first row)", minimum: 0),
             ContentField.Integer(SpacingXKey, "Spacing X (px) (the gap between one column of cells and the next, which the grid skips)", minimum: 0),
             ContentField.Integer(SpacingYKey, "Spacing Y (px) (the gap between one row of cells and the next)", minimum: 0),
+            ContentField.Boolean(SmoothKey, "Smooth (painted art drawn smaller than it was made: mipmapped and sampled smoothly. Unticked: crisp pixel art)"),
         ]);
 
         public override void WriteProperties(ContentWriter writer, SpriteSheetRecord value)
@@ -190,6 +197,7 @@ public static class SpriteContentCodecs
             writer.Integer(MarginYKey, value.MarginY, 0);
             writer.Integer(SpacingXKey, value.SpacingX, 0);
             writer.Integer(SpacingYKey, value.SpacingY, 0);
+            writer.Boolean(SmoothKey, value.Smooth);
         }
 
         public override SpriteSheetRecord Read(ContentObject element) =>
@@ -204,6 +212,7 @@ public static class SpriteContentCodecs
                 MarginY = (int)element.Integer(MarginYKey, 0),
                 SpacingX = (int)element.Integer(SpacingXKey, 0),
                 SpacingY = (int)element.Integer(SpacingYKey, 0),
+                Smooth = element.Boolean(SmoothKey),
             };
     }
 

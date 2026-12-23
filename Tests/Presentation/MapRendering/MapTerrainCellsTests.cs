@@ -29,7 +29,7 @@ public sealed class MapTerrainCellsTests
         LinkedWall(Stone, 0),
         LinkedWall(Brick, 2),
         new SpriteManifestEntry(Plain, [TestSpriteSheets.Cell("sheet.png", 0, 9)]),
-    ]), TestSpriteSheets.Of("sheet.png"), ThreeQuarterProjection.ViewReachBox));
+    ]), TestSpriteSheets.Of("sheet.png"), new ThreeQuarterProjection().PlacementRules));
 
     private static IEnumerable<SpriteManifestEntry> WithIds(IEnumerable<SpriteManifestEntry> entries) =>
         entries.Select(entry => entry with { Id = SpriteManifestEntry.IdFor(entry.Name) });
@@ -37,7 +37,7 @@ public sealed class MapTerrainCellsTests
     private static MapTerrainCells Read(FakeMapView map)
     {
         var cells = new MapTerrainCells(map, Sprites);
-        cells.Read(TestRegions.Around(Scroll, 20, 20, MapTerrainCells.OverscanFor(GameMapView.ReachBox)), mapLayer: 0);
+        cells.Read(TestRegions.Around(Scroll, 20, 20, MapTerrainCells.OverscanFor(ThreeQuarterTestView.ReachBox)), mapLayer: 0);
         return cells;
     }
 
@@ -207,9 +207,9 @@ public sealed class MapTerrainCellsTests
         var walk = TileOverscan.Reaching(reach);
         var read = MapTerrainCells.OverscanFor(reach);
 
-        Assert.IsTrue(read.Left >= walk.Left + columnsBeside + 1, "left");
-        Assert.IsTrue(read.Right >= walk.Right + columnsBeside + 1, "right");
-        Assert.IsTrue(read.Above >= walk.Above + rowsAbove + 1, "above");
-        Assert.IsTrue(read.Below >= walk.Below + rowsBelow + 1, "below");
+        Assert.IsGreaterThanOrEqualTo(walk.Left + columnsBeside + 1, read.Left, "left");
+        Assert.IsGreaterThanOrEqualTo(walk.Right + columnsBeside + 1, read.Right, "right");
+        Assert.IsGreaterThanOrEqualTo(walk.Above + rowsAbove + 1, read.Above, "above");
+        Assert.IsGreaterThanOrEqualTo(walk.Below + rowsBelow + 1, read.Below, "below");
     }
 }

@@ -354,7 +354,7 @@ public sealed class AreaContentTests
     {
         var stone = new AreaPalette(StonePaletteId, "Stone", [Wall, Floor]);
 
-        Assert.AreEqual(0, Validate(Write(Area(legend: [], palettes: [StonePaletteId])), stone).Count);
+        Assert.IsEmpty(Validate(Write(Area(legend: [], palettes: [StonePaletteId])), stone));
         Single(Validate(Write(Area(palettes: [GrassPaletteId]))), "Palette");
     }
 

@@ -38,7 +38,10 @@ internal static class TestMapWindows
         ActionTargetingController ActionTargetingController,
         MapViewQuery MapView,
         MapGameOverlay Overlay,
-        PlayerMovementController PlayerMovement);
+        PlayerMovementController PlayerMovement,
+        TileMapCamera Camera,
+        PointerState PointerState,
+        TestEntitySteps Steps);
 
     private sealed class EverythingExplored : Game.World.IExploredTiles
     {
@@ -50,10 +53,13 @@ internal static class TestMapWindows
     /// <param name="playerPosition">Where a PlayerControlled player (PlayerEntityId) stands, with every hotkey slot unlocked; null for no player.</param>
     /// <param name="sight">What the player can see; null for everything.</param>
     /// <param name="playerSize">The player's footprint; null for one tile.</param>
-    public static MapWindowHarness Create(int mapSizeX, int mapSizeY, int mapSizeZ, Vector3Int? playerPosition, ActionCatalog? actionCatalog = null, ItemCatalog? itemCatalog = null, IItemDropPlacement? dropPlacement = null, IMapSight? sight = null, Vector2Byte? playerSize = null)
+    public static MapWindowHarness Create(int mapSizeX, int mapSizeY, int mapSizeZ, Vector3Int? playerPosition, ActionCatalog? actionCatalog = null, ItemCatalog? itemCatalog = null, IItemDropPlacement? dropPlacement = null, IMapSight? sight = null, Vector2Byte? playerSize = null, ITileProjection? projection = null)
     {
         var world = TestWorlds.Create(new Game.World.Map(new Vector3Int(mapSizeX, mapSizeY, mapSizeZ)));
-        var mapViewState = new MapViewState { Sight = sight ?? FullMapSight.Instance };
+        var steps = new TestEntitySteps();
+        var simulationClock = new SimulationClock();
+        var pointerState = new PointerState();
+        var mapViewState = new MapViewState { Sight = sight ?? FullMapSight.Instance, EntityMotion = new MapEntityMotion(steps) };
         var fontService = TestFonts.Shared;
         var windowService = TestElementPoolServiceFactory.Create(fontService);
 
@@ -75,7 +81,7 @@ internal static class TestMapWindows
         var resolvedItemCatalog = itemCatalog ?? new ItemCatalog();
         var terrain = new Game.Terrain.TerrainRegistry();
         var mapView = new MapViewQuery(world, componentManager, terrain, creatures: new BlueprintRegistry(), new SimulationClock(), Game.Modules.Sight.SeesEverything.Instance);
-        var camera = GameMapView.CameraOver(mapView);
+        var camera = new TileMapCamera(new MapViewTileArea(mapView), projection ?? ThreeQuarterTestView.Projection, ThreeQuarterTestView.TileScale);
         var eventBus = new EventBus();
         var auras = TestAuras.GlowOnlyCatalog();
         var auraField = new AuraField(world, world, terrain, auras, eventBus);
@@ -112,16 +118,18 @@ internal static class TestMapWindows
 
         var auraView = TestAuraViews.Over(auraField, auras);
 
-        var floatingTextController = new FloatingTextController(eventBus, new SimulationClock(), mapViewState.Sight);
+        var floatingTextController = new FloatingTextController(eventBus, simulationClock, mapViewState.Sight, mapViewState.EntityMotion);
         var floatingTextRenderer = new FloatingTextRenderer(floatingTextController, camera, fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver));
 
         var services = TestElementServices.For(windowService, fontService);
-        var mapRenderer = new MapRenderer(mapView, auraView, mapViewState.Sight, camera, services.RenderService, fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver));
+        var mapRenderer = new MapRenderer(mapView, auraView, mapViewState.Sight, mapViewState.EntityMotion, camera, services.RenderService, fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver));
         var mapGameOverlay = new MapGameOverlay(mapView, mapViewState, camera, actionTargeting, playerMovement, fontService);
+
+        var mapItemLabels = new MapItemLabels(mapView, mapViewState, camera, new InventoryView(componentManager, resolvedItemCatalog), new CurrencyView(componentManager), resolvedItemCatalog, fontService);
 
         windowService.RegisterFactory(() => new MapWindow(
             services, mapView, mapViewState, eventBus,
-            camera, mapRenderer, mapGameOverlay, actionTargeting, playerMovement, contextMenuController, floatingTextController, floatingTextRenderer, new AdminContextMenuOptions(TestAdminTools.Create(), static _ => { }), new PointerState()));
+            camera, mapRenderer, mapGameOverlay, mapItemLabels, actionTargeting, playerMovement, contextMenuController, floatingTextController, floatingTextRenderer, new AdminContextMenuOptions(TestAdminTools.Create(), static _ => { }), pointerState));
 
         var mapWindow = windowService.CreateElement<MapWindow>(null, new ElementOptions
         {
@@ -129,6 +137,6 @@ internal static class TestMapWindows
         });
         mapWindow.Initialize();
 
-        return new MapWindowHarness(world, mapViewState, mapWindow, componentManager, actionTargeting, mapView, mapGameOverlay, playerMovement);
+        return new MapWindowHarness(world, mapViewState, mapWindow, componentManager, actionTargeting, mapView, mapGameOverlay, playerMovement, camera, pointerState, steps);
     }
 }

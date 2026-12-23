@@ -50,7 +50,7 @@ public sealed record SpriteEntryView(SpriteManifestEntry Entry, SpriteEntryKind 
     /// <param name="sheets">The sheets the entry's cells name.</param>
     /// <param name="sheetExists">Whether a sheet path (relative to the spritesheets folder) is a file there.</param>
     /// <param name="reachBox">The box the game holds sprites to (SpriteManifest.ReachBox).</param>
-    public static SpriteEntryView Of(SpriteManifestEntry entry, SpriteSheets sheets, Func<string, bool> sheetExists, SpriteReachBox reachBox)
+    public static SpriteEntryView Of(SpriteManifestEntry entry, SpriteSheets sheets, Func<string, bool> sheetExists, SpritePlacementRules reachBox)
     {
         var face = entry.Face;
         var kind = entry.Top is not null ? SpriteEntryKind.Wall : entry.Linking != SpriteLinking.None ? SpriteEntryKind.LinkedSet : SpriteEntryKind.Options;
@@ -68,10 +68,11 @@ public sealed record SpriteEntryView(SpriteManifestEntry Entry, SpriteEntryKind 
     {
         SpriteLinking.Cardinal => SpriteLinkLayout.Cardinal,
         SpriteLinking.Horizontal => SpriteLinkLayout.Horizontal,
+        SpriteLinking.Edges => SpriteLinkLayout.Edges,
         _ => null,
     };
 
-    private static List<SpriteEntryProblem> ProblemsOf(SpriteManifestEntry entry, IReadOnlyList<SpriteEntryPartView> parts, SpriteSheets sheets, IReadOnlyList<SpriteSheetRecord> entrySheets, Func<string, bool> sheetExists, SpriteReachBox reachBox)
+    private static List<SpriteEntryProblem> ProblemsOf(SpriteManifestEntry entry, IReadOnlyList<SpriteEntryPartView> parts, SpriteSheets sheets, IReadOnlyList<SpriteSheetRecord> entrySheets, Func<string, bool> sheetExists, SpritePlacementRules reachBox)
     {
         var problems = new List<SpriteEntryProblem>();
         if (SpriteManifestValidation.FindProblem(entry, sheets, reachBox) is { } refusal)

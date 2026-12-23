@@ -1,5 +1,6 @@
 using Game.Modules.Inventory;
 using Game.Modules.Lootboxes;
+using Game.Modules.Rarity;
 using Game.World;
 
 namespace Game.Modules.Achievements.Definitions;
@@ -8,7 +9,7 @@ namespace Game.Modules.Achievements.Definitions;
 /// <cleanupVersion>1</cleanupVersion>
 public sealed class DrinkingProblemAchievement : IAchievementDefinition
 {
-    private static readonly LootboxReward Reward = new(LootboxTypes.Alchemist.Id, LootboxRarity.Bronze,
+    private static readonly LootboxReward Reward = new(LootboxTypes.Alchemist.Id, ItemRarity.Bronze,
         new SetItemContents([new ItemContentsEntry(BuiltInItemIds.HealthPotion, 2), new ItemContentsEntry(BuiltInItemIds.CurePoisonPotion, 2)]));
 
     public Guid Id { get; } = new("3a1f8c2e-9d4b-47a6-8e2f-000000000008");

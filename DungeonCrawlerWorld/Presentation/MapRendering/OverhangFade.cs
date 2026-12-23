@@ -40,11 +40,11 @@ public static class OverhangFade
         }
     }
 
-    /// <summary>Where a watched entity's picture is drawn: its sprite by its placement, or its footprint for a glyph or a sprite with none.</summary>
+    /// <summary>Where a watched entity's picture is drawn: its sprite by its placement (SpritePlacementMath.UprightPlacement), or its footprint for a glyph.</summary>
     public static Rectangle WatchedRectangle(ITileProjection projection, TileFootprintScreen footprint, Vector2Byte footprintTiles, SpriteView? sprite)
     {
         var (topLeft, size) = sprite is { } spriteView
-            ? SpritePlacementMath.DrawnRectangle(projection, footprint, footprintTiles, new Point(spriteView.SourceRectangle.Width, spriteView.SourceRectangle.Height), spriteView.Placement)
+            ? SpritePlacementMath.DrawnRectangle(projection, footprint, footprintTiles, new Point(spriteView.SourceRectangle.Width, spriteView.SourceRectangle.Height), SpritePlacementMath.UprightPlacement(projection, new Point(spriteView.SourceRectangle.Width, spriteView.SourceRectangle.Height), spriteView.Placement))
             : (footprint.TopLeft, footprint.Size);
 
         return new Rectangle((int)topLeft.X, (int)topLeft.Y, (int)size.X, (int)size.Y);

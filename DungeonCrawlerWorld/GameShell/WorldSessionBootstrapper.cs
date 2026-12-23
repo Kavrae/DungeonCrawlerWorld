@@ -167,9 +167,10 @@ public static class WorldSessionBootstrapper
             tierResolver.SetWindowCenter(Game.World.Neighborhoods.CellOf(playerSpawnOrigin.X), Game.World.Neighborhoods.CellOf(playerSpawnOrigin.Y));
         }
 
+        IReadOnlyList<IReadOnlyList<Game.Terrain.TerrainAuraCell>> plannedAuraCells;
         using (EngineHooks.DiagnosticScope("Entity Population"))
         {
-            FloorBuilder.PopulateFloor(world, ecsContext, neighborhoodRecords, gameSession.Internals.Factory, gameSession.Catalogs.Terrain, gameSession.Catalogs.Auras, gameSession.Catalogs.Definitions, gameSession.Catalogs.Areas, gameSession.Internals.UniqueEntities);
+            plannedAuraCells = FloorBuilder.PopulateFloor(world, ecsContext, neighborhoodRecords, gameSession.Internals.Factory, gameSession.Catalogs.Terrain, gameSession.Catalogs.Auras, gameSession.Catalogs.Definitions, gameSession.Catalogs.Areas, gameSession.Internals.UniqueEntities);
         }
 
         using (EngineHooks.DiagnosticScope("Player Spawn"))
@@ -220,11 +221,11 @@ public static class WorldSessionBootstrapper
             GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
         }
 
-        // The terrain is all there, so the aura field scans it now rather than on the first frame or
-        // the first draw, whichever came first: a startup step with a cost of its own (the scope is the
+        // The terrain is all there, so the aura field is built now, from the cells population's plans listed,
+        // rather than on the first frame or the first draw: a startup step with a cost of its own (the scope is the
         // field's). After the compaction, not before: built while population's garbage was still held,
         // the field's own growth raised the peak working set by about 210 MB.
-        gameSession.Internals.AuraField.EnsureBuilt();
+        gameSession.Internals.AuraField.EnsureBuiltFrom(plannedAuraCells);
 
         ecsContext.BeginSession();
 

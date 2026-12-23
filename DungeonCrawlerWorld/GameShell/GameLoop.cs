@@ -53,6 +53,8 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
 
     private readonly int? _mapSizeOverride;
 
+    private readonly int _mapTileScale;
+
     /// <summary>The save this game continues, from "--save="; null for a new game, which makes its own (WorldSessionBootstrapper.SaveNameFor).</summary>
     private readonly string? _saveName;
 
@@ -80,8 +82,10 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
     /// <param name="masterContentDirectory">The master manifest to read, or null for the copy in the output -- see MasterContentArgument (Program.cs passes --master-content= here).</param>
     /// <param name="benchmarkCameraPan">Moves the camera on its own while simulating, or null -- see BenchmarkCameraPan (Program.cs passes --benchmark-camera-pan here).</param>
     /// <param name="benchmarkPlayerWalk">Walks the player on their own while simulating, or null -- see BenchmarkPlayerWalk (Program.cs passes --benchmark-player-walk here).</param>
-    public GameLoop(IReadOnlyList<ISettingsSource> settingsSources, DiagnosticsFeatures diagnosticsFeatures = DiagnosticsFeatures.None, int? randomSeed = null, BenchmarkFrameRange? benchmarkFrameRange = null, int? mapSizeOverride = null, IPEndPoint? diagnosticsLink = null, string? saveName = null, string? masterContentDirectory = null, BenchmarkCameraPan? benchmarkCameraPan = null, BenchmarkPlayerWalk? benchmarkPlayerWalk = null)
+    /// <param name="mapTileScale">Pixels a map tile is drawn at, or null for GameMapView.DefaultTileScale -- see MapTileScaleArgument (Program.cs passes --map-tile-scale= here).</param>
+    public GameLoop(IReadOnlyList<ISettingsSource> settingsSources, DiagnosticsFeatures diagnosticsFeatures = DiagnosticsFeatures.None, int? randomSeed = null, BenchmarkFrameRange? benchmarkFrameRange = null, int? mapSizeOverride = null, IPEndPoint? diagnosticsLink = null, string? saveName = null, string? masterContentDirectory = null, BenchmarkCameraPan? benchmarkCameraPan = null, BenchmarkPlayerWalk? benchmarkPlayerWalk = null, int? mapTileScale = null)
     {
+        _mapTileScale = mapTileScale ?? Presentation.MapRendering.GameMapView.DefaultTileScale;
         _benchmarkCameraPan = benchmarkCameraPan;
         _benchmarkPlayerWalk = benchmarkPlayerWalk;
         _randomSeed = randomSeed ?? RandomSeed.Generate();
@@ -121,7 +125,7 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
 
         using (EngineHooks.DiagnosticScope("Presentation Bootstrap"))
         {
-            _uiEngine = UiEngineBootstrapper.Build(GraphicsDevice, "Fonts", GameFontFamily.Files, GameTextColors.ByName, "Spritesheets", SpriteFormat.SpriteManifest.Load(_worldSession.GameSession.Content.Layers, Presentation.MapRendering.GameMapView.ReachBox), "Effects");
+            _uiEngine = UiEngineBootstrapper.Build(GraphicsDevice, "Fonts", GameFontFamily.Files, GameTextColors.ByName, "Spritesheets", SpriteFormat.SpriteManifest.Load(_worldSession.GameSession.Content.Layers, Presentation.MapRendering.GameMapView.PlacementRules), "Effects");
             _uiEngine.SpriteSheetService.Sprites.ReportManifestProblems(Console.Error);
             MissingSpriteCheck.Report(_worldSession.GameSession.Views.ContentSpriteIds, _uiEngine.SpriteSheetService.Sprites, Console.Error);
         }
@@ -129,7 +133,7 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
         var screenSize = new Vector2(_graphics.PreferredBackBufferWidth, _graphics.PreferredBackBufferHeight);
         using (EngineHooks.DiagnosticScope("Window/Shell Setup"))
         {
-            _shell = ShellBootstrapper.Build(_uiEngine, _worldSession, screenSize, _diagnostics);
+            _shell = ShellBootstrapper.Build(_uiEngine, _worldSession, screenSize, _mapTileScale, _diagnostics);
         }
 
         Window.Title = TitleWithSeed();

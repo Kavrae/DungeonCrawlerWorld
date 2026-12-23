@@ -34,7 +34,7 @@ public sealed class TerrainSpriteSet
         TopRaisedRows = _face.HeightRows(sheets);
     }
 
-    /// <summary>How the face joins its neighbours: Horizontal for a wall's face, None for a floor or a plain face.</summary>
+    /// <summary>How the face joins its neighbours: Horizontal for a wall's face, Edges for an isometric wall's slabs (whose mask is the slot), None for a floor or a plain face.</summary>
     public SpriteLinking FaceLinking => _face.Linking;
 
     /// <summary>How the top joins its neighbours; None when there is no top.</summary>
@@ -50,6 +50,9 @@ public sealed class TerrainSpriteSet
 
     /// <summary>The face piece a cell of seed uses for mask -- null for the piece the set falls back to; mask is ignored for a plain (options) face.</summary>
     public bool TryGetFace(uint seed, int? mask, out SpriteView sprite) => TryGet(_face, _faceSprites, VariantFor(seed), mask, out sprite);
+
+    /// <summary>How thick an Edges wall's slabs are, in tiles.</summary>
+    public float EdgeThicknessTiles => _face.EdgeThicknessTiles;
 
     /// <summary>The top piece a cell of seed uses for mask -- null for the piece the set falls back to; false for an entry with no top.</summary>
     public bool TryGetTop(uint seed, int? mask, out SpriteView sprite)

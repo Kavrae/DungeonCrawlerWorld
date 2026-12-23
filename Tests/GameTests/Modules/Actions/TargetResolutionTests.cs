@@ -103,6 +103,23 @@ public sealed class TargetResolutionTests
     }
 
     [TestMethod]
+    public void TargetMode_MarksTheEntityPointedAt_BeforeWhatTheTileAloneWould_UnlessItMayNotBeMarked()
+    {
+        var session = BuildSession();
+        var tinyId = session.Spawn(TinyGoblin.Id, TargetPosition);
+        var blockingId = session.Spawn(Goblin.Id, TargetPosition);
+        var keys = session.Build.EcsContext.EntityManager.Keys;
+
+        TargetSelection PointingAt(int entityId) => session.Resolution.Select(session.CasterId, SingleTargetRangeEight, TargetingMode.Target, TargetPosition, Now, entityId);
+
+        Assert.AreEqual(keys.GetKey(tinyId), PointingAt(tinyId).MarkedEntity);
+        Assert.AreEqual(keys.GetKey(blockingId), PointingAt(session.CasterId).MarkedEntity, "Not on that tile.");
+
+        session.Components.Merge(tinyId, new DeadComponent(ActionSource.Admin, 0));
+        Assert.AreEqual(keys.GetKey(blockingId), PointingAt(tinyId).MarkedEntity, "The dead are never marked.");
+    }
+
+    [TestMethod]
     public void PickMarked_NeverADeadEntity()
     {
         var session = BuildSession();

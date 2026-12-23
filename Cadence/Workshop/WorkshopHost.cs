@@ -8,7 +8,8 @@ using Workshop.Palettes;
 namespace Workshop;
 
 /// <summary>Where a game's IDE executable says the UI's files are, and how it builds its tabs once the framework exists.</summary>
-/// <param name="SpriteReachBox">The reach of the game's projection: the manifest is checked against it and the sprite previews show it.</param>
+/// <param name="SpritePlacementRules">How the game's projection places sprites: the manifest is checked against them and the sprite previews show their reach box.</param>
+/// <param name="MapTileScaleStep">What the game's map tile scales are multiples of (ITileProjection.WholePixelScaleStep), for the launch options' scale.</param>
 /// <param name="CreateTabs">Called once, after the framework's services exist and before the shell is built: registers the game's own element factories and returns its tabs, with what went wrong loading their content for the Error List.</param>
 public sealed record WorkshopHostOptions(
     string WindowTitle,
@@ -16,7 +17,8 @@ public sealed record WorkshopHostOptions(
     FontFamilyFiles FontFamilyFiles,
     string SpritesheetsDirectory,
     string SpriteManifestPath,
-    SpriteFormat.SpriteReachBox SpriteReachBox,
+    SpriteFormat.SpritePlacementRules SpritePlacementRules,
+    int MapTileScaleStep,
     string EffectsDirectory,
     GameLaunchTarget GameLaunchTarget,
     Func<UiEngineContext, WorkshopTabSet> CreateTabs)
@@ -124,9 +126,9 @@ public sealed class WorkshopHost : Microsoft.Xna.Framework.Game
 
     protected override void Initialize()
     {
-        _uiEngine = UiEngineBootstrapper.Build(GraphicsDevice, _options.FontsDirectory, _options.FontFamilyFiles, _options.TextColorsByName, _options.SpritesheetsDirectory, SpriteFormat.SpriteManifest.Load(Path.Combine(AppContext.BaseDirectory, _options.SpriteManifestPath), _options.SpriteReachBox), _options.EffectsDirectory);
+        _uiEngine = UiEngineBootstrapper.Build(GraphicsDevice, _options.FontsDirectory, _options.FontFamilyFiles, _options.TextColorsByName, _options.SpritesheetsDirectory, SpriteFormat.SpriteManifest.Load(Path.Combine(AppContext.BaseDirectory, _options.SpriteManifestPath), _options.SpritePlacementRules), _options.EffectsDirectory);
         var tabSet = _options.CreateTabs(_uiEngine);
-        _shell = new WorkshopShell(_uiEngine, tabSet, new GameLauncher(_options.GameLaunchTarget), _options.Commands, _options.GameOutputLogPath, ClientSize(), _options.DebugLaunchOptionsPath, _options.DiagnosticsReportDirectories, _options.BrowserFiltersPath is { } browserFiltersPath ? new Browsing.BrowserFilterStore(browserFiltersPath) : null);
+        _shell = new WorkshopShell(_uiEngine, tabSet, new GameLauncher(_options.GameLaunchTarget), _options.Commands, _options.GameOutputLogPath, ClientSize(), _options.DebugLaunchOptionsPath, _options.DiagnosticsReportDirectories, _options.MapTileScaleStep, _options.BrowserFiltersPath is { } browserFiltersPath ? new Browsing.BrowserFilterStore(browserFiltersPath) : null);
 
         Window.Title = _options.WindowTitle;
         Window.ClientSizeChanged += OnClientSizeChanged;

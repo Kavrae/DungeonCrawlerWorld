@@ -44,6 +44,29 @@ public sealed class SpriteLinkLayout
         mirrorTopBottom: null,
         turnClockwise: null);
 
+    /// <summary>An isometric wall's pieces: the slab along x and along y, tall over cut, and the corner pillar beside them. Each set needs both tall slabs; a cut piece falls back to its tall one.</summary>
+    public static readonly SpriteLinkLayout Edges = new(
+        SpriteLinking.Edges,
+        new[,]
+        {
+            { SpriteLinks.EdgeSlabAlongXTall, SpriteLinks.EdgeSlabAlongYTall, SpriteLinks.EdgePillarTall },
+            { SpriteLinks.EdgeSlabAlongXCut, SpriteLinks.EdgeSlabAlongYCut, SpriteLinks.EdgePillarCut },
+        },
+        requiredMask: SpriteLinks.EdgeSlabAlongXTall,
+        static slot => slot switch
+        {
+            SpriteLinks.EdgeSlabAlongXTall => "tall slab along x",
+            SpriteLinks.EdgeSlabAlongYTall => "tall slab along y",
+            SpriteLinks.EdgeSlabAlongXCut => "cut slab along x",
+            SpriteLinks.EdgeSlabAlongYCut => "cut slab along y",
+            SpriteLinks.EdgePillarTall => "tall pillar",
+            _ => "cut pillar",
+        },
+        static _ => (false, false, false, false),
+        static (_, _, _) => SpriteLinks.EdgeSlabAlongXTall,
+        mirrorTopBottom: null,
+        turnClockwise: null);
+
     private readonly Func<int, string> _describe;
     private readonly Func<int, (bool North, bool East, bool South, bool West)> _sidesOf;
     private readonly Func<Func<int, int, bool>, int, int, int> _compute;
@@ -81,6 +104,9 @@ public sealed class SpriteLinkLayout
     /// <summary>The piece drawn for an empty slot.</summary>
     public int FallbackMask { get; }
 
+    /// <summary>The slot drawn for mask when mask's own is empty; mask itself where nothing stands in for it.</summary>
+    public int FallbackMaskFor(int mask) => SpriteLinks.FallbackMask(Linking, mask);
+
     /// <summary>The one slot every variant set must fill before it can be saved, if any.</summary>
     public int? RequiredMask { get; }
 
@@ -99,11 +125,11 @@ public sealed class SpriteLinkLayout
 
     public (bool North, bool East, bool South, bool West) SidesOf(int mask) => _sidesOf(mask);
 
-    /// <summary>The mask of the piece drawn at (x, y): one bit per side whose neighbour isLinked says joins it.</summary>
+    /// <summary>The mask of the piece drawn at (x, y): one bit per side whose neighbour isLinked says joins it. An Edges cell draws several pieces (SpriteEdgeSlabs), so it has no one mask.</summary>
     public int Compute(Func<int, int, bool> isLinked, int x, int y) => _compute(isLinked, x, y);
 
     /// <summary>The piece a set draws for mask: its own slot, else the fallback's, else null.</summary>
-    public SpriteManifestCell? PieceFor(SpriteManifestCell?[] slots, int mask) => slots[mask] ?? slots[FallbackMask];
+    public SpriteManifestCell? PieceFor(SpriteManifestCell?[] slots, int mask) => slots[mask] ?? slots[FallbackMaskFor(mask)];
 
     public SpriteManifestCell?[] NewVariantSet() => new SpriteManifestCell?[SlotCount];
 

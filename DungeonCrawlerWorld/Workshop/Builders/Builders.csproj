@@ -24,4 +24,8 @@
     <ProjectReference Include="..\..\Presentation\Presentation.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Workshop.Tests" />
+  </ItemGroup>
+
 </Project>

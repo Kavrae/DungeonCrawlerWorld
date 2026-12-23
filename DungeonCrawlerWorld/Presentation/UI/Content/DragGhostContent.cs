@@ -2,6 +2,7 @@ using Game.Modules.Actions;
 using Game.Modules.Currency;
 using Game.Modules.Inventory;
 using Game.Modules.ItemPiles;
+using Game.Modules.Rarity;
 using Game.Views;
 using Game.World;
 using Microsoft.Xna.Framework;
@@ -66,16 +67,17 @@ public sealed class DragGhostContent(
         Guid? spriteId;
         string glyph;
         Color glyphColor;
+        ItemRarity? rarity = null;
 
         if (drag.ItemStackInstanceId is { } stackInstanceId &&
             inventoryView.TryGetStack(drag.OriginEntityId ?? world.PlayerEntityId, stackInstanceId, out var stack) &&
             InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out var item))
         {
-            (spriteId, glyph, glyphColor) = (item.SpriteId, item.Glyph, item.GlyphColor);
+            (spriteId, glyph, glyphColor, rarity) = (item.SpriteId, item.Glyph, item.GlyphColor, item.Rarity);
         }
         else if (drag.MergedItemDefinitionId is { } mergedItemDefinitionId && inventoryView.TryGetItem(drag.OriginEntityId ?? world.PlayerEntityId, mergedItemDefinitionId, out var mergedItem))
         {
-            (spriteId, glyph, glyphColor) = (mergedItem.SpriteId, mergedItem.Glyph, mergedItem.GlyphColor);
+            (spriteId, glyph, glyphColor, rarity) = (mergedItem.SpriteId, mergedItem.Glyph, mergedItem.GlyphColor, mergedItem.Rarity);
         }
         else if (drag.ActionId is { } actionId && actionCatalog.TryGet(actionId, out var action))
         {
@@ -104,7 +106,7 @@ public sealed class DragGhostContent(
 
         DragGhostRenderer.Draw(
             _hostWindow.Render.Batch, spriteSheetService, glyphFontMeasurer,
-            sprite, glyph, glyphColor, _hostWindow.ToContentLocal(new Vector2(mousePosition.X, mousePosition.Y)), size);
+            sprite, glyph, glyphColor, _hostWindow.ToContentLocal(new Vector2(mousePosition.X, mousePosition.Y)), size, rarity);
     }
 
     /// <summary>What a drag of the player's own goods carrying drop would hold: the stack, the Merged Stack's item, or the currency (Gold for all of it).</summary>

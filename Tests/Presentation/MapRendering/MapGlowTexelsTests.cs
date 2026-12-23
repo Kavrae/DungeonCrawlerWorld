@@ -18,12 +18,12 @@ public sealed class MapGlowTexelsTests
 {
     private const byte OrangeAuraId = 0;
     private static readonly AuraDefinition OrangeAura = new(new Guid("00000000-0000-0000-0000-0000000000c1"), "Orange", Color.Orange);
-    private static readonly MapImageKey Key = new(new Point(20, 30), TileColumns: 10, TileRows: 6, TileSize: new Point(32, 32), Projection: GameMapView.Projection, MapLayer: 0);
+    private static readonly MapImageKey Key = new(new Point(20, 30), TileColumns: 10, TileRows: 6, TileSize: new Point(32, 32), Projection: ThreeQuarterTestView.Projection, MapLayer: 0);
 
-    private static readonly int Margin = MapGlowTexels.MarginTilesFor(GameMapView.ReachBox);
+    private static readonly TileOverscan Margin = MapGlowTexels.OverscanFor(ThreeQuarterTestView.ReachBox);
 
     private static TileRegion GlowAreaOf(MapImageKey key) =>
-        TestRegions.Around(key.Scroll, key.TileColumns, key.TileRows, MapGlowTexels.OverscanFor(GameMapView.ReachBox));
+        TestRegions.Around(key.Scroll, key.TileColumns, key.TileRows, MapGlowTexels.OverscanFor(ThreeQuarterTestView.ReachBox));
 
     private static Color GridTexel(MapGlowTexels texels, int column, int row) => texels.TexelAt(Key.Scroll.X + column, Key.Scroll.Y + row);
 
@@ -43,8 +43,8 @@ public sealed class MapGlowTexelsTests
 
         texels.Build(GlowAreaOf(Key), 0, []);
 
-        Assert.AreEqual(Key.TileColumns + Margin * 2, texels.Width);
-        Assert.AreEqual(Key.TileRows + Margin * 2, texels.Height);
+        Assert.AreEqual(Key.TileColumns + Margin.Left + Margin.Right, texels.Width);
+        Assert.AreEqual(Key.TileRows + Margin.Above + Margin.Below, texels.Height);
     }
 
     /// <summary>A pulse source -- an aura carried by something that can move, never in the field -- glows as a field source of the same power and reach would.</summary>

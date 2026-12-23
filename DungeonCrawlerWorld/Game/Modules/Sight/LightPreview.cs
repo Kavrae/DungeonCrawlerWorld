@@ -18,21 +18,52 @@ public sealed class LightPreview(ILightLevels light, ISightBlockers walls)
     /// <returns>Whether any tile's light may have changed.</returns>
     public bool Refresh(int minX, int minY, int width, int height, int layer) => light.Refresh(minX, minY, width, height, layer);
 
-    /// <summary>The light on tile looked at from the side one (facingStepX, facingStepY) step away: a wall shows the light of its tile on that side (LightTileFacing), dark when that tile is a wall too.</summary>
-    public LightSample LightAt(Vector3Int tile, int facingStepX, int facingStepY) =>
-        LightTileFacing(tile, facingStepX, facingStepY) is { } lightTile ? light.LightAt(lightTile.X, lightTile.Y, lightTile.Z) : LightSample.Dark;
-
-    /// <summary>The tile whose light tile is shown in when it is looked at from the side one (facingStepX, facingStepY) step away: tile itself, or for a wall the tile on that side, so a wall shows the light on the side its face is drawn toward and never light from behind it.</summary>
-    /// <returns>tile when it isn't a wall; null for a wall whose tile on that side blocks sight too.</returns>
-    public Vector3Int? LightTileFacing(Vector3Int tile, int facingStepX, int facingStepY)
+    /// <summary>The brightest light on any open tile beside the wall at tile, its own for a tile that isn't a wall, dark for a wall inside other walls: what a player who could see all round it would see it in (PlayerSight.LightTileOf).</summary>
+    public LightSample BrightestLightAt(Vector3Int tile)
     {
         var layer = PlayerSight.SightLayerOf(tile.Z);
         if (!walls.BlocksSight(tile.X, tile.Y, layer))
         {
-            return tile with { Z = layer };
+            return light.LightAt(tile.X, tile.Y, layer);
         }
 
-        var facing = new Vector3Int(tile.X + facingStepX, tile.Y + facingStepY, layer);
-        return walls.BlocksSight(facing.X, facing.Y, layer) ? null : facing;
+        var brightestLevel = 0f;
+        (int X, int Y)? brightest = null;
+        for (var y = tile.Y - 1; y <= tile.Y + 1; y++)
+        {
+            for (var x = tile.X - 1; x <= tile.X + 1; x++)
+            {
+                if (!walls.BlocksSight(x, y, layer) && light.LevelAt(x, y, layer) is var level && level > brightestLevel)
+                {
+                    brightestLevel = level;
+                    brightest = (x, y);
+                }
+            }
+        }
+
+        return brightest is { } lit ? light.LightAt(lit.X, lit.Y, layer) : LightSample.Dark;
+    }
+
+    /// <summary>Whether BrightestLightAt is light enough to be seen, without its colour.</summary>
+    public bool IsLit(Vector3Int tile)
+    {
+        var layer = PlayerSight.SightLayerOf(tile.Z);
+        if (!walls.BlocksSight(tile.X, tile.Y, layer))
+        {
+            return light.LevelAt(tile.X, tile.Y, layer) >= light.SeenLightLevel;
+        }
+
+        for (var y = tile.Y - 1; y <= tile.Y + 1; y++)
+        {
+            for (var x = tile.X - 1; x <= tile.X + 1; x++)
+            {
+                if (!walls.BlocksSight(x, y, layer) && light.LevelAt(x, y, layer) >= light.SeenLightLevel)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }

@@ -13,13 +13,14 @@ namespace Presentation.UI.FloatingText;
 
 /// <summary>Draws FloatingTextController's active texts over the map, oldest first.</summary>
 /// <remarks>
-/// A text is one row, centred horizontally on its position. Rising text has its bottom edge there, so it starts just
-/// above the entity's footprint; falling text has its top edge there, so it starts just below. The row is an optional status effect icon (stacks added, Immune), an optional yellow "!" (a critical hit),
+/// A text is one row, centred horizontally on its position. Rising text has its bottom edge there, so it starts at the
+/// top of the entity's footprint on screen; falling text has its top edge there, so it starts at its bottom. It moves
+/// straight up or down the screen, in any projection. The row is an optional status effect icon (stacks added, Immune), an optional yellow "!" (a critical hit),
 /// then the label. Heals read "+N", stacks "+N", damage a plain "N". A critical hit's row starts CritPopScale times its
 /// size and shrinks back over CritPopFrames. A status effect's icon is its "StatusEffect-&lt;Type&gt;" sprite when the
 /// manifest has one, otherwise its glyph (HeldEffectIcons) in the effect's color. Amount strings are cached up to
 /// MaxCachedAmount so drawing a text allocates nothing. Texts are published for the whole Local tier, far wider than the
-/// viewport, so a text more than ViewportMarginTiles outside the visible tiles is skipped before any measuring. The font is sized in proportion to the camera's scale against the game's.
+/// viewport, so a text more than ViewportMarginTiles outside the view on screen is skipped before any measuring. The font is sized in proportion to the camera's scale against the game's.
 /// </remarks>
 public sealed class FloatingTextRenderer(
     FloatingTextController controller,
@@ -45,7 +46,7 @@ public sealed class FloatingTextRenderer(
 
     public void Draw(SpriteEffectBatch spriteBatch, int currentMapLayer)
     {
-        var baseFontSize = Math.Max(1, (int)MathF.Round(GameFontChrome.FloatingTextFontSize * _camera.TileScale / (float)GameMapView.TileScale));
+        var baseFontSize = Math.Max(1, (int)MathF.Round(GameFontChrome.FloatingTextFontSize * _camera.TileScale / (float)GameMapView.DefaultTileScale));
         for (var index = 0; index < _controller.ActiveTextCount; index++)
         {
             ref readonly var text = ref _controller.GetActiveText(index);
@@ -58,8 +59,8 @@ public sealed class FloatingTextRenderer(
 
     private void DrawText(SpriteEffectBatch spriteBatch, in FloatingTextInstance text, int baseFontSize)
     {
-        var tilePosition = text.SpawnTilePosition + FloatingTextMotion.GetOffsetTiles(text.AgeFrames, text.HorizontalDirection, text.VerticalDirection);
-        if (!IsNearViewport(tilePosition))
+        var screenPosition = StartOnScreen(_camera, text) + (FloatingTextMotion.GetOffsetTiles(text.AgeFrames, text.HorizontalDirection, text.VerticalDirection) + new Vector2(text.JitterTiles, 0f)) * _camera.TileScale;
+        if (!IsNearView(_camera, screenPosition))
         {
             return;
         }
@@ -75,7 +76,6 @@ public sealed class FloatingTextRenderer(
         var label = GetLabel(text.Kind, text.Amount);
         var labelWidth = font.MeasureString(label).X;
 
-        var screenPosition = _camera.TileToScreen(tilePosition);
         var rowWidth = iconSize + iconGap + markerWidth + labelWidth;
         var rowTop = MathF.Round(text.VerticalDirection > 0 ? screenPosition.Y : screenPosition.Y - font.LineHeight);
         var cursorX = MathF.Round(screenPosition.X - rowWidth / 2f);
@@ -95,7 +95,22 @@ public sealed class FloatingTextRenderer(
         ContrastTextRenderer.Draw(spriteBatch, font, label, new Vector2(cursorX, rowTop), alpha, FloatingTextPalette.GetColor(text.Kind, text.EffectType));
     }
 
-    private bool IsNearViewport(Vector2 tilePosition) => _camera.IsNearView(tilePosition, ViewportMarginTiles);
+    /// <summary>Whether screenPosition is within ViewportMarginTiles tile widths of the view.</summary>
+    /// <remarks>Measured on the screen: the box of tiles around an isometric view is mostly outside it.</remarks>
+    internal static bool IsNearView(TileMapCamera camera, Vector2 screenPosition)
+    {
+        var margin = ViewportMarginTiles * camera.TileScale;
+        return screenPosition.X >= -margin && screenPosition.X <= camera.ViewSize.X + margin &&
+            screenPosition.Y >= -margin && screenPosition.Y <= camera.ViewSize.Y + margin;
+    }
+
+    /// <summary>Where text starts on the screen: its footprint's top (rising) or bottom (falling) on screen, at its centre across.</summary>
+    public static Vector2 StartOnScreen(TileMapCamera camera, in FloatingTextInstance text)
+    {
+        var center = camera.TileToScreen(text.FootprintCenterTiles);
+        var (topLeft, bottomRight) = camera.BoundsOf(new TileGround(text.FootprintCenterTiles - text.FootprintSizeTiles / 2f, text.FootprintSizeTiles));
+        return new Vector2(center.X, text.VerticalDirection > 0 ? bottomRight.Y : topLeft.Y);
+    }
 
     private void DrawStatusEffectIcon(SpriteEffectBatch spriteBatch, SpriteFontBase font, StatusEffectType effectType, Vector2 topLeft, float size, float alpha)
     {

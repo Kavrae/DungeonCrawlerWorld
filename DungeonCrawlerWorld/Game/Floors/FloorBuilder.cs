@@ -99,7 +99,8 @@ public static class FloorBuilder
     /// <param name="records">The session's neighborhood records: each neighborhood the map covers is assigned one if it has none, and generated from it.</param>
     /// <param name="areas">The session's areas, stamped where their fixed placements put them.</param>
     /// <param name="uniqueEntities">Which unique blueprints may still be spawned.</param>
-    public static void PopulateFloor(Game.World.World world, EcsContext ecsContext, NeighborhoodRecords records, EntityFactory factory, Terrain.TerrainRegistry terrain, Modules.Auras.AuraCatalog auras, Blueprints.BlueprintRegistry definitions, AreaCatalog areas, UniqueEntityRoster uniqueEntities) =>
+    /// <returns>Every aura-radiating terrain cell of the floor, as its neighborhoods were planned: what AuraField.EnsureBuiltFrom builds from.</returns>
+    public static IReadOnlyList<IReadOnlyList<Terrain.TerrainAuraCell>> PopulateFloor(Game.World.World world, EcsContext ecsContext, NeighborhoodRecords records, EntityFactory factory, Terrain.TerrainRegistry terrain, Modules.Auras.AuraCatalog auras, Blueprints.BlueprintRegistry definitions, AreaCatalog areas, UniqueEntityRoster uniqueEntities) =>
         new TestMapBuilder(ecsContext.EntityManager, factory, terrain, auras, definitions, areas, uniqueEntities).Populate(world, records);
 
     /// <summary>

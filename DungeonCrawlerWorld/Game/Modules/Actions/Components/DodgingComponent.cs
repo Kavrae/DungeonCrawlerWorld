@@ -21,6 +21,10 @@ public partial struct DodgingComponent(uint expiresAtFrame) : IScheduledTimer
     [PropertyMeaning(ComponentPropertyMeaningNames.Frame)]
     public uint ExpiresAtFrame { get; set; } = expiresAtFrame;
 
+    /// <summary>The simulation frame the dodge began on: the step taken then is the dodge's own, any later one in the window an ordinary step.</summary>
+    [PropertyMeaning(ComponentPropertyMeaningNames.Frame)]
+    public uint StartedAtFrame { get; init; }
+
     uint IScheduledTimer.NextTickFrame { readonly get => ExpiresAtFrame; set => ExpiresAtFrame = value; }
 
     uint IScheduledTimer.TimerWheelMark { readonly get => _timerWheelMark; set => _timerWheelMark = value; }

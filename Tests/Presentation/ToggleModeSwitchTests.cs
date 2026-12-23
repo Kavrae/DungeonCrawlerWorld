@@ -48,7 +48,7 @@ public sealed class ToggleModeSwitchTests
     }
 
     /// <summary>The player as FloorBuilder.CreatePlayer makes it -- pinned Local before it is built, at its reserved id -- with the Lantern on Slot1.</summary>
-    private static Session Build()
+    private static Session Build(Vector2Byte? playerSize = null)
     {
         var game = GameBootstrapper.Build(ValidatedMods.None, new Map(new Vector3Int(20, 20, 3)), TestContent.Layers, sessionSeed: 1, initialEntityCapacity: 200, initialComponentCapacity: 100);
         var playerId = game.EcsContext.EntityManager.CreateEntity();
@@ -56,13 +56,13 @@ public sealed class ToggleModeSwitchTests
         game.Internals.ProcessingTierResolver.PinLocalAndNotify(playerId);
         var playerBlueprintId = game.Catalogs.Definitions.GetId(Player.Id);
         game.Internals.Factory.LoadContentFor(playerBlueprintId);
-        game.Internals.Factory.Spawn(SpawnRequest.At(playerBlueprintId, PlayerPosition) with { ReservedEntityId = playerId });
+        game.Internals.Factory.Spawn(SpawnRequest.At(playerBlueprintId, PlayerPosition) with { ReservedEntityId = playerId, Size = playerSize });
         game.Commands.HotkeyBindingCommands.BindAction(playerId, HotkeySlot.Slot1, BuiltInActionIds.Lantern);
 
         var mapViewState = new MapViewState { HoveredTile = PlayerPosition };
         var views = game.Views;
         var targeting = new ActionTargetingController(
-            game.World, mapViewState, GameMapView.CameraOver(views.MapView), new UiLayerStack(), game.Catalogs.ItemCatalog, views.TransformView, views.HotkeyBindingView, views.InventoryView, views.ActionStateView,
+            game.World, mapViewState, ThreeQuarterTestView.CameraOver(views.MapView), new UiLayerStack(), game.Catalogs.ItemCatalog, views.TransformView, views.HotkeyBindingView, views.InventoryView, views.ActionStateView,
             views.TargetingView, game.Commands.PlayerCommands, game.SimulationClock, new TestPlayerItemDrops(), new MenuCommandCatalog());
         var session = new Session(game, playerId, mapViewState, targeting, new HotbarKeyInputHandler(targeting));
         session.RunFrames(FramesPerSecond);
@@ -204,7 +204,7 @@ public sealed class ToggleModeSwitchTests
     [TestMethod]
     public void ALanternCarriedByALargePlayer_RadiatesFromTheCenterOfItsFootprint()
     {
-        var session = Build();
+        var session = Build(new Vector2Byte(3, 3));
         var size = PlayerSize(session);
         Assert.IsGreaterThan(1, (int)size.X, "Precondition: the player is wider than a tile.");
         session.MapViewState.TargetingMode = TargetingMode.Target;

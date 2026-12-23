@@ -195,6 +195,7 @@ public sealed class AuraSystem : ISystem
         auraField.TerrainAuraAdded += OnTerrainAuraAdded;
         auraField.TerrainAuraRemoved += OnTerrainAuraRemoved;
         auraField.ReachChangedAroundWall += OnReachChangedAroundWall;
+        auraField.EntitySourcePlacementRequested += PlaceStandingSources;
 
         _tick = Tick;
         _simulationScope = simulationScope;
@@ -239,6 +240,19 @@ public sealed class AuraSystem : ISystem
 
     /// <summary>Exposes the occupants a wall's change may have opened an aura to: every one within the largest reach of it. One a closed wall cut off ends its exposure at its next tick, which finds the aura gone.</summary>
     private void OnReachChangedAroundWall(Vector3Int position, int reach) => StartExposuresNear(position, reach);
+
+    /// <summary>Puts the sources of every entity that can't move into the field where it stands, for a build no frame of which runs (AuraField.PlaceEntitySources).</summary>
+    private void PlaceStandingSources()
+    {
+        _now = _clock.CurrentFrame;
+        foreach (var entityId in _sources.EntityIds)
+        {
+            if (!_pulses.IsPulseCarrier(entityId))
+            {
+                ResyncSourceIfStale(entityId);
+            }
+        }
+    }
 
     private void OnEntityMoved(EntityMovedEvent moved)
     {

@@ -46,10 +46,7 @@ internal static class TestUiInputController
         AddKeyPress(inputHandlers, Keys.I, inventoryWindowController is null ? null : inventoryWindowController.ToggleInventoryWindow);
         AddKeyPress(inputHandlers, Keys.O, abilityScoreWindowController is null ? null : abilityScoreWindowController.ToggleAbilityScoreWindow);
         AddKeyPress(inputHandlers, Keys.F3, diagnosticsWindowController is null ? null : diagnosticsWindowController.ToggleDiagnosticsWindow);
-        if (targetingModeSwitch is not null)
-        {
-            inputHandlers.Add(new TargetingModeKeyInputHandler(targetingModeSwitch));
-        }
+        AddKeyPress(inputHandlers, Keys.T, targetingModeSwitch is null ? null : targetingModeSwitch.Switch);
 
         if (itemComparisonController is not null)
         {

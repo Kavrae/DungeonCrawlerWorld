@@ -50,7 +50,7 @@ public sealed class DodgeFootprintTests
         {
             foreach (var (_, screenDirection) in MovementKeys.All)
             {
-                var direction = global::Presentation.MapRendering.GameMapView.Projection.StepOf(screenDirection);
+                var direction = ThreeQuarterTestView.Projection.StepOf(screenDirection);
                 var sideTile = DodgeFootprint.SideTile(direction, FootprintPosition, footprint);
                 Assert.AreEqual(direction, DodgeFootprint.StepDirection(sideTile, FootprintPosition, footprint));
             }

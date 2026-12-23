@@ -235,7 +235,7 @@ public sealed class ItemDropsTests
         harness.RunFrame();
         Assert.IsTrue(harness.Build.Context.Auras.TryGetId(BuiltInAuraIds.ToxicIdolPoison, out var auraId));
         var whileHeld = PowerAround(harness, auraId);
-        Assert.IsTrue(whileHeld.Values.Sum() > 0, "Sanity check: the lit idol radiates from the player.");
+        Assert.IsGreaterThan(0, whileHeld.Values.Sum(), "Sanity check: the lit idol radiates from the player.");
 
         harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.WholeStackOf(litStackId), DiagonalTile);
         harness.RunFrame();
@@ -429,7 +429,7 @@ public sealed class ItemDropsTests
 
         var anotherStackId = harness.GiveItem(Guid.NewGuid(), quantity: 1);
         Assert.AreEqual(ItemDropRefusal.NoRoom, harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.WholeStackOf(anotherStackId), AdjacentTile));
-        Assert.AreEqual(1, harness.StacksOf(harness.PlayerEntityId).Count);
+        Assert.HasCount(1, harness.StacksOf(harness.PlayerEntityId));
     }
 
     /// <summary>The dropper sees nothing but itself, as the player in the dark would.</summary>

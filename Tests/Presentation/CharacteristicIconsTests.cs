@@ -48,7 +48,7 @@ public sealed class CharacteristicIconsTests
     {
         var icons = CharacteristicIcons.For(new OccupantView(new Vector3Int(0, 0, 0), new Vector2Byte(2, 2), NonBlockingKind.None, IsDead: false));
 
-        Assert.AreEqual(1, icons.Count);
+        Assert.HasCount(1, icons);
         Assert.AreEqual(new Vector2Byte(2, 2), icons[0].Footprint);
     }
 

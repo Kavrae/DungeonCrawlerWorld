@@ -1,3 +1,4 @@
+using Game.Modules.Rarity;
 using Microsoft.Xna.Framework;
 using UIEngine.Fonts;
 using UIEngine.Rendering;
@@ -25,9 +26,15 @@ public static class DragGhostRenderer
         string glyph,
         Color glyphColor,
         Vector2 centerPosition,
-        Vector2 size)
+        Vector2 size,
+        ItemRarity? rarity = null)
     {
         var topLeft = centerPosition - size / 2f;
+        if (rarity is { } framedRarity)
+        {
+            (topLeft, size) = RarityFrameRenderer.Draw(spriteBatch, spriteSheetService, framedRarity, topLeft, size, Color.White, Alpha);
+        }
+
         SpriteOrGlyphRenderer.Draw(spriteBatch, spriteSheetService, sprite, glyphFontMeasurer, glyph, glyphColor, topLeft, size, SpriteFit.Contain, Color.White, Alpha);
     }
 }

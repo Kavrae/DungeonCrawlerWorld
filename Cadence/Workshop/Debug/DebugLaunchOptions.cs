@@ -4,7 +4,7 @@ using Engine.Persistence;
 
 namespace Workshop.Debug;
 
-/// <summary>How Play starts a debug run: the diagnostics features, the seed, the save, the benchmark range, headless, and any extra arguments.</summary>
+/// <summary>How Play starts a debug run: the diagnostics features, the seed, the map tile scale, the save, the benchmark range, headless, and any extra arguments.</summary>
 /// <remarks>
 /// A switched-off option keeps its value (a random seed keeps the number typed, a run with no benchmark keeps its range),
 /// so switching it back on restores it. Headless takes effect only with the benchmark range on, as the game refuses it
@@ -15,6 +15,9 @@ public sealed record DebugLaunchOptions
 {
     /// <summary>The option a problem with the extra arguments names.</summary>
     public const string ExtraArgumentsOption = "Extra arguments";
+
+    /// <summary>The option a problem with the map tile scale names.</summary>
+    public const string MapTileScaleOption = "Map tile scale";
 
     /// <summary>The option a problem with the save name names.</summary>
     public const string SaveOption = "Save";
@@ -29,6 +32,7 @@ public sealed record DebugLaunchOptions
         (DiagnosticsLinkArgument.ArgumentPrefix, "the Workshop"),
         (DiagnosticsFeaturesParser.ArgumentPrefix, "Diagnostics features"),
         (RandomSeed.ArgumentPrefix, "Seed"),
+        (UIEngine.TileMaps.MapTileScaleArgument.ArgumentPrefix, MapTileScaleOption),
         (SaveArgument.ArgumentPrefix, SaveOption),
         (BenchmarkFrameRange.ArgumentPrefix, "Benchmark frames"),
         (HeadlessArgument.Argument, "Headless"),
@@ -40,6 +44,9 @@ public sealed record DebugLaunchOptions
     public bool UsesRandomSeed { get; init; } = true;
 
     public int Seed { get; init; }
+
+    /// <summary>The pixels a map tile is drawn at, or 0 for the game's own scale.</summary>
+    public int MapTileScale { get; init; }
 
     /// <summary>The save the game continues; empty for a new game, which makes its own.</summary>
     public string SaveName { get; init; } = string.Empty;
@@ -57,7 +64,7 @@ public sealed record DebugLaunchOptions
 
     public bool RunsHeadless => RunsBenchmark && Headless;
 
-    /// <summary>The options' own arguments, in order: diagnostics, seed, save, benchmark range, headless.</summary>
+    /// <summary>The options' own arguments, in order: diagnostics, seed, map tile scale, save, benchmark range, headless.</summary>
     public IReadOnlyList<string> OptionArguments
     {
         get
@@ -66,6 +73,11 @@ public sealed record DebugLaunchOptions
             if (!UsesRandomSeed)
             {
                 arguments.Add(RandomSeed.FormatArgument(Seed));
+            }
+
+            if (MapTileScale != 0)
+            {
+                arguments.Add(UIEngine.TileMaps.MapTileScaleArgument.FormatArgument(MapTileScale));
             }
 
             if (SaveName.Trim().Length > 0)
@@ -104,7 +116,8 @@ public sealed record DebugLaunchOptions
     /// the extra arguments. Arguments the game refuses to start with refuse the launch.
     /// </remarks>
     /// <param name="targetArguments">The launch target's own arguments, which come first on the command line.</param>
-    public IReadOnlyList<DebugLaunchProblem> ProblemsWith(IReadOnlyList<string> targetArguments)
+    /// <param name="mapTileScaleStep">What the game's map tile scales are multiples of (ITileProjection.WholePixelScaleStep of the view it draws in).</param>
+    public IReadOnlyList<DebugLaunchProblem> ProblemsWith(IReadOnlyList<string> targetArguments, int mapTileScaleStep)
     {
         var problems = new List<DebugLaunchProblem>();
         var extraArguments = CommandLineArguments.Split(ExtraArguments);
@@ -123,6 +136,11 @@ public sealed record DebugLaunchOptions
                 var firstOwner = isInTarget ? "the launch target" : owner;
                 problems.Add(new DebugLaunchProblem(ExtraArgumentsOption, $"Extra arguments repeat {prefix}, which {firstOwner} sets; the game reads the first, {firstOwner}'s.", RefusesLaunch: false));
             }
+        }
+
+        if (MapTileScale != 0 && !UIEngine.TileMaps.MapTileScaleArgument.IsValid(MapTileScale, mapTileScaleStep))
+        {
+            problems.Add(new DebugLaunchProblem(MapTileScaleOption, $"{MapTileScale} isn't a multiple of {mapTileScaleStep} pixels from {UIEngine.TileMaps.MapTileScaleArgument.SmallestScale} to {UIEngine.TileMaps.MapTileScaleArgument.LargestScale}, so the game draws at its own scale.", RefusesLaunch: false));
         }
 
         if (SaveName.Trim().Length > 0 && !SaveFolder.IsValidName(SaveName.Trim()))

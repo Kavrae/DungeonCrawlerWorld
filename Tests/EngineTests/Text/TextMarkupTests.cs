@@ -279,7 +279,7 @@ public sealed class TextMarkupTests
         var isCorrect = FormattedText.TryParse(markup, out var text, out var problems);
 
         Assert.IsTrue(isCorrect, string.Join("; ", problems));
-        Assert.AreEqual(0, problems.Count);
+        Assert.IsEmpty(problems);
         Assert.AreEqual(text, FormattedText.Parse(markup));
         return text;
     }

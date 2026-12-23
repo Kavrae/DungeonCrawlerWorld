@@ -358,7 +358,7 @@ public sealed class NpcLootingTests
             session.Build.EcsContext.SystemManager.Update(new EngineTime(TimeSpan.Zero, TimeSpan.Zero, false, frame));
         }
 
-        Assert.IsTrue(looterAttacks > 0, "Sanity check: the goblin was deciding, and chose to fight.");
+        Assert.IsGreaterThan(0, looterAttacks, "Sanity check: the goblin was deciding, and chose to fight.");
         Assert.IsFalse(session.IsLooted(corpse));
     }
 }

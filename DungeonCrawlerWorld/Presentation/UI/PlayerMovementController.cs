@@ -19,14 +19,23 @@ namespace Presentation.UI;
 /// A left press on the map walks the player there (WalkTo), holding it follows the cursor (HoldWalkTo), and Shift makes
 /// either a Force Move. A walk may carry an arrival purpose -- opening a container, using an armed action once in range
 /// (WalkToEntity, WalkToUse) -- run only when the walk stops as Arrived, or at once when the player is already there, with
-/// its label drawn over the destination (ArrivalLabel). A refused walk says why at the cursor and marks the tile
-/// (WalkRefused, RefusedMark). A WASD press ends the walk, as any new move does.
+/// its label drawn over the destination (ArrivalLabel). Arriving beside an entity, the purpose waits for the player's last
+/// step to finish sliding (UpdateArrival), so a chest never opens while they are still drawn on their way to it; a walk
+/// into range arrives only once the action lock clears, which is never before the slide is over. A refused walk says why
+/// at the cursor and marks the tile (WalkRefused, RefusedMark). A WASD press ends the walk, as any new move does, and drops
+/// an arrival still waiting.
 /// </remarks>
 public sealed class PlayerMovementController
 {
     private readonly PlayerCommands _playerCommands;
     private readonly TileMapCamera _camera;
     private Action? _onArrival;
+
+    /// <summary>What a walk that has arrived will do once the player is drawn where they stand; null with nothing waiting.</summary>
+    private Action? _waitingArrival;
+
+    /// <summary>Where the player stood when the wait began, known from the first UpdateArrival on.</summary>
+    private Vector3Int? _waitingArrivalPosition;
 
     /// <param name="playerWalk">The player's walk as GameViews shows it, or null where this session walks nowhere.</param>
     public PlayerMovementController(PlayerCommands playerCommands, IPlayerWalkView? playerWalk, TileMapCamera camera)
@@ -51,6 +60,7 @@ public sealed class PlayerMovementController
 
         if (isFreshPress)
         {
+            DropWaitingArrival();
             _playerCommands.QueueMove(heldDirection);
         }
 
@@ -97,8 +107,53 @@ public sealed class PlayerMovementController
     /// <summary>Points the walk at tile while the left button stays down (PlayerCommands.HoldWalkTo): quiet, and queued while paused, as WalkTo is.</summary>
     public void HoldWalkTo(Vector3Int tile, bool isForceMove) => _playerCommands.HoldWalkTo(tile, isForceMove);
 
-    /// <summary>Stops the player's walk (Escape, once nothing else was cancelled). Returns whether the player was walking.</summary>
-    public bool StopWalking() => _playerCommands.StopWalking();
+    /// <summary>Stops the player's walk (Escape, once nothing else was cancelled), an arrival still waiting included. Returns whether there was either.</summary>
+    public bool StopWalking()
+    {
+        var wasArriving = DropWaitingArrival();
+        return _playerCommands.StopWalking() || wasArriving;
+    }
+
+    /// <summary>Does what a finished walk came to do, once the player is no longer drawn sliding to where they stand. Once a frame, after the slides are updated.</summary>
+    /// <remarks>Dropped if the player has moved on since, by a new walk or any other step.</remarks>
+    /// <param name="playerPosition">The tile the player stands on, or null when they are nowhere.</param>
+    public void UpdateArrival(Vector3Int? playerPosition, bool isSliding)
+    {
+        if (_waitingArrival is not { } onArrival)
+        {
+            return;
+        }
+
+        _waitingArrivalPosition ??= playerPosition;
+        if (playerPosition is null || playerPosition != _waitingArrivalPosition || Walk is not { IsWalking: false } walk)
+        {
+            DropWaitingArrival();
+            return;
+        }
+
+        if (isSliding)
+        {
+            return;
+        }
+
+        DropWaitingArrival();
+        if (walk.FollowedEntityId is null)
+        {
+            Refuse(walk.Destination, TargetGoneText);
+            return;
+        }
+
+        onArrival();
+    }
+
+    /// <summary>Forgets an arrival still waiting for the player's slide to end: the player has moved on, or opened something else. Returns whether there was one.</summary>
+    public bool DropWaitingArrival()
+    {
+        var wasWaiting = _waitingArrival is not null;
+        _waitingArrival = null;
+        _waitingArrivalPosition = null;
+        return wasWaiting;
+    }
 
     /// <summary>Stops a walk that would use something on arrival (a right-click tap with nothing armed or pending to cancel); returns whether there was one.</summary>
     public bool StopWalkingToUse()
@@ -124,10 +179,12 @@ public sealed class PlayerMovementController
         switch (refusal)
         {
             case PlayerWalkRefusal.None:
+                DropWaitingArrival();
                 _onArrival = onArrival;
                 ArrivalLabel = arrivalLabel;
                 return true;
             case PlayerWalkRefusal.AlreadyThere:
+                DropWaitingArrival();
                 onArrival?.Invoke();
                 return false;
             case PlayerWalkRefusal.DuringWindup:
@@ -158,6 +215,13 @@ public sealed class PlayerMovementController
         ArrivalLabel = null;
         if (reason == PlayerWalkStop.Arrived)
         {
+            if (Walk is { Target.Kind: PlayerWalkTargetKind.Entity })
+            {
+                _waitingArrival = onArrival;
+                _waitingArrivalPosition = null;
+                return;
+            }
+
             onArrival?.Invoke();
             return;
         }

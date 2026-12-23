@@ -16,6 +16,7 @@ public sealed class TileMapCamera
 
     private readonly ITileMapArea _area;
     private readonly TileRegion _viewRegionAtOrigin = new();
+    private readonly List<GridRegion> _gridRegions = [];
 
     private ITileProjection _projection;
     private int _tileScale;
@@ -29,7 +30,7 @@ public sealed class TileMapCamera
     private Point _minimumScrollPosition;
     private Point _maximumScrollPosition;
     private Vector2 _renderPixelOffset;
-    private Point _dragStartScrollPosition;
+    private (double X, double Y) _dragStartScrollPosition;
     private MapBounds _scrollLimitBounds;
 
     public TileMapCamera(ITileMapArea area, ITileProjection projection, int tileScale)
@@ -48,7 +49,7 @@ public sealed class TileMapCamera
     /// <summary>The tile at the grid's top-left.</summary>
     public Point CurrentScrollPosition => _scrollPosition;
 
-    /// <summary>A drag's sub-tile shift of everything drawn, in pixels.</summary>
+    /// <summary>The sub-tile shift of everything drawn, in pixels: a drag's, or a centre between tiles (CenterOn(Vector2)).</summary>
     public Vector2 RenderPixelOffset => _renderPixelOffset;
 
     /// <summary>One tile's box on screen.</summary>
@@ -77,16 +78,46 @@ public sealed class TileMapCamera
         return Recenter(centerTile);
     }
 
-    /// <summary>Zooms in (a negative direction) or out (a positive one) by ZoomStepFactor, or by one pixel where that rounds to no change, between minimumTileScale and maximumTileScale, keeping the tile at the view's centre where it was.</summary>
+    /// <summary>Zooms in (a negative direction) or out (a positive one) by ZoomStepFactor, rounded to a scale whose tiles sit on whole pixels (ITileProjection.WholePixelScaleStep) and never to no change, between minimumTileScale and maximumTileScale, keeping the tile at the view's centre where it was.</summary>
     public Point StepTileScale(int direction, int minimumTileScale, int maximumTileScale)
     {
-        var tileScale = (int)MathF.Round(direction < 0 ? _tileScale * ZoomStepFactor : _tileScale / ZoomStepFactor);
+        var scaleStep = _projection.WholePixelScaleStep;
+        var tileScale = (int)MathF.Round((direction < 0 ? _tileScale * ZoomStepFactor : _tileScale / ZoomStepFactor) / scaleStep) * scaleStep;
         if (tileScale == _tileScale)
         {
-            tileScale += direction < 0 ? 1 : -1;
+            tileScale += direction < 0 ? scaleStep : -scaleStep;
         }
 
         return SetTileScale(Math.Clamp(tileScale, minimumTileScale, maximumTileScale));
+    }
+
+    /// <summary>As StepTileScale, keeping the point of the map under pointInView, in pixels from the view's top-left corner, where it was: a zoom about the cursor.</summary>
+    public void StepTileScaleAround(Vector2 pointInView, int direction, int minimumTileScale, int maximumTileScale)
+    {
+        var heldTilePosition = Transform.ToTile(pointInView);
+        StepTileScale(direction, minimumTileScale, maximumTileScale);
+        PlaceAt(heldTilePosition, pointInView);
+    }
+
+    /// <summary>Scrolls so tilePosition, a point in tile coordinates, is drawn at pointInView, to the nearest whole pixel and as far as the scroll limits allow.</summary>
+    public void PlaceAt(Vector2 tilePosition, Vector2 pointInView) =>
+        CenterOn(CenterPosition + tilePosition - Transform.ToTile(pointInView));
+
+    /// <summary>Shows the ground of size tiles from position whole, in the middle of the view: at the largest whole-pixel scale up to maximumTileScale that fits it with headroomTiles tile heights above it for what stands on its far edge, never under minimumTileScale.</summary>
+    public void FitGround(Point position, Point size, float headroomTiles, int minimumTileScale, int maximumTileScale)
+    {
+        var scaleStep = _projection.WholePixelScaleStep;
+        for (var tileScale = Math.Max(scaleStep, maximumTileScale / scaleStep * scaleStep); ; tileScale -= scaleStep)
+        {
+            var ground = _projection.FootprintOnScreen(_projection.TransformFor(tileScale), Point.Zero, size);
+            var isLast = tileScale - scaleStep < minimumTileScale;
+            if (isLast || (ground.Size.X <= _viewSize.X && ground.Size.Y + headroomTiles * ground.TileScreenSize.Y <= _viewSize.Y))
+            {
+                SetTileScale(tileScale);
+                PlaceAt(new Vector2(position.X + size.X / 2f, position.Y + size.Y / 2f), (_viewSize + new Vector2(0f, headroomTiles * ground.TileScreenSize.Y)) / 2f);
+                return;
+            }
+        }
     }
 
     /// <summary>Switches the projection, keeping the tile at the view's centre where it was.</summary>
@@ -100,6 +131,70 @@ public sealed class TileMapCamera
     /// <summary>Fills region with the grid's tiles -- every tile the view shows, scrolled, ignoring a drag's sub-tile offset, which the grid's partial tiles cover -- widened by overscan.</summary>
     public void FillGridRegion(TileOverscan overscan, TileRegion region) =>
         _projection.FillVisibleRegion(_unplacedTransform.Translated(-_unplacedTransform.ToScreen(_scrollPosition)), _viewSize, overscan, region);
+
+    /// <summary>FillGridRegion's tiles, worked out once for as long as the camera shows the same grid. Only to be read, and only until the camera next moves or changes scale, view or projection.</summary>
+    public TileRegion GridRegionWith(TileOverscan overscan) => GridRegionFor(overscan).Tiles;
+
+    /// <summary>The screen box around the grid's tiles, not dragged (ScreenBoundsOf): what an image of the grid covers.</summary>
+    public Rectangle GridScreenBounds
+    {
+        get
+        {
+            var grid = GridRegionFor(TileOverscan.None);
+            return grid.ScreenBounds ??= ScreenBoundsOf(grid.Tiles);
+        }
+    }
+
+    private GridRegion GridRegionFor(TileOverscan overscan)
+    {
+        var transform = _unplacedTransform.Translated(-_unplacedTransform.ToScreen(_scrollPosition));
+        GridRegion? found = null;
+        foreach (var held in _gridRegions)
+        {
+            if (held.Overscan == overscan)
+            {
+                found = held;
+                break;
+            }
+        }
+
+        if (found is null)
+        {
+            found = new GridRegion(overscan);
+            _gridRegions.Add(found);
+        }
+
+        if (!ReferenceEquals(found.Projection, _projection) || found.Transform != transform || found.ViewSize != _viewSize)
+        {
+            _projection.FillVisibleRegion(transform, _viewSize, overscan, found.Tiles);
+            found.Projection = _projection;
+            found.Transform = transform;
+            found.ViewSize = _viewSize;
+            found.ScreenBounds = null;
+        }
+
+        return found;
+    }
+
+    /// <summary>The grid with one overscan, and what the camera showed when it was worked out.</summary>
+    private sealed class GridRegion(TileOverscan overscan)
+    {
+        public TileOverscan Overscan { get; } = overscan;
+
+        public TileRegion Tiles { get; } = new();
+
+        public ITileProjection? Projection { get; set; }
+
+        public TileScreenTransform Transform { get; set; }
+
+        public Vector2 ViewSize { get; set; }
+
+        public Rectangle? ScreenBounds { get; set; }
+    }
+
+    /// <summary>Fills region with the tiles overscan reaches around pointInView, a point in pixels from the view's top-left corner: with a reach box's overscan, every tile something drawn over that point could stand on.</summary>
+    public void FillRegionAround(Vector2 pointInView, TileOverscan overscan, TileRegion region) =>
+        _projection.FillVisibleRegion(Transform.Translated(-pointInView), Vector2.One, overscan, region);
 
     /// <summary>Tile to screen with the grid's top-left tile at (0, 0), dragged: what the shader's grid textures are placed by.</summary>
     public TileScreenTransform GridTransform => _unplacedTransform.Translated(-_renderPixelOffset);
@@ -125,6 +220,9 @@ public sealed class TileMapCamera
     /// <summary>The screen position of a point in tile coordinates, where a whole number is a tile's corner.</summary>
     public Vector2 TileToScreen(Vector2 tilePosition) =>
         _unplacedTransform.ToScreen(new Vector2(tilePosition.X - _scrollPosition.X, tilePosition.Y - _scrollPosition.Y)) - _renderPixelOffset;
+
+    /// <summary>The screen box around ground as drawn now, scrolled and dragged; ground may start and end between tiles.</summary>
+    public (Vector2 TopLeft, Vector2 BottomRight) BoundsOf(TileGround ground) => Transform.BoundsOf(ground);
 
     /// <summary>The footprint of size tiles whose top-left tile is position, as drawn now: scrolled and dragged.</summary>
     public TileFootprintScreen FootprintOnScreen(Point position, Point size) => FootprintOnScreen(position, size, _renderPixelOffset);
@@ -170,6 +268,55 @@ public sealed class TileMapCamera
         return _scrollPosition - previousScrollPosition;
     }
 
+    /// <summary>The tile the view is centred on, with the fraction of the way to the next: what CenterOn(Vector2) would be given to put the view where it is.</summary>
+    public Vector2 CenterPosition
+    {
+        get
+        {
+            var offsetTiles = TilesOf(_renderPixelOffset);
+            return new Vector2(
+                (float)(_scrollPosition.X + _centerOffset.X + offsetTiles.X),
+                (float)(_scrollPosition.Y + _centerOffset.Y + offsetTiles.Y));
+        }
+    }
+
+    /// <summary>The nearest centre to centerPosition the scroll limits allow.</summary>
+    public Vector2 ClampedCenter(Vector2 centerPosition) => new(
+        Math.Clamp(centerPosition.X, _minimumScrollPosition.X + _centerOffset.X, _maximumScrollPosition.X + _centerOffset.X),
+        Math.Clamp(centerPosition.Y, _minimumScrollPosition.Y + _centerOffset.Y, _maximumScrollPosition.Y + _centerOffset.Y));
+
+    /// <summary>Centres the view between tiles, a whole number centring on that tile as CenterOn(Point) does. The sub-tile shift is whole pixels, so nothing on the map shimmers as the view moves.</summary>
+    public void CenterOn(Vector2 centerPosition)
+    {
+        var scroll = ClampedCenter(centerPosition) - new Vector2(_centerOffset.X, _centerOffset.Y);
+        _scrollPosition = new Point((int)MathF.Floor(scroll.X), (int)MathF.Floor(scroll.Y));
+        var exactPixelOffset = PixelsOf(scroll.X - _scrollPosition.X, scroll.Y - _scrollPosition.Y);
+        _renderPixelOffset = Rounded(exactPixelOffset);
+        _roundedAwayPixels = exactPixelOffset - _renderPixelOffset;
+        _centeredPixelOffset = _renderPixelOffset;
+    }
+
+    /// <summary>What an offset in tiles is on the screen, in whole pixels, rounded together with the view's own sub-tile shift: something moving with the view holds its place on the screen instead of flickering by a pixel.</summary>
+    public Vector2 TileOffsetOnScreen(Vector2 offsetTiles) =>
+        Rounded(PixelsOf(offsetTiles.X, offsetTiles.Y) - (_renderPixelOffset == _centeredPixelOffset ? _roundedAwayPixels : Vector2.Zero));
+
+    /// <summary>What CenterOn(Vector2) rounded off the sub-tile shift, meaningful while that shift is still _centeredPixelOffset.</summary>
+    private Vector2 _roundedAwayPixels;
+    private Vector2 _centeredPixelOffset;
+
+    /// <summary>The distance in tiles, along each grid axis, that offsetPixels covers on the screen.</summary>
+    public Vector2 PixelOffsetInTiles(Vector2 offsetPixels)
+    {
+        var tiles = TilesOf(offsetPixels);
+        return new Vector2((float)tiles.X, (float)tiles.Y);
+    }
+
+    /// <summary>The point under pointerPosition in tile coordinates (a whole number is a tile's corner), for a view whose top-left is at viewPosition, on the map or not.</summary>
+    public Vector2 TilePositionAt(Point pointerPosition, Vector2 viewPosition) =>
+        Transform.ToTile(new Vector2(pointerPosition.X - viewPosition.X, pointerPosition.Y - viewPosition.Y));
+
+    private static Vector2 Rounded(Vector2 pixels) => new(MathF.Round(pixels.X), MathF.Round(pixels.Y));
+
     /// <summary>Recomputes the scroll limits, keeping the scroll inside them, when the map's bounds have changed since they were last worked out.</summary>
     /// <returns>Whether the bounds had changed.</returns>
     public bool RefreshScrollLimitsIfBoundsChanged()
@@ -192,8 +339,12 @@ public sealed class TileMapCamera
         return _scrollPosition - previousScrollPosition;
     }
 
-    /// <summary>Holds the scroll a drag starts from.</summary>
-    public void BeginDrag() => _dragStartScrollPosition = _scrollPosition;
+    /// <summary>Holds the scroll a drag starts from, its sub-tile shift included, so a view between tiles doesn't jump as it is taken hold of.</summary>
+    public void BeginDrag()
+    {
+        var offsetTiles = TilesOf(_renderPixelOffset);
+        _dragStartScrollPosition = (_scrollPosition.X + offsetTiles.X, _scrollPosition.Y + offsetTiles.Y);
+    }
 
     /// <summary>Sets the sub-tile offset for a drag of totalPixelDeltaSinceStart pixels so far and returns the whole-tile scroll still needed to reach it, which the caller commits through ScrollBy.</summary>
     public Point ApplyDrag(Vector2 totalPixelDeltaSinceStart)

@@ -7,7 +7,7 @@ namespace Tests.Presentation.Rendering;
 [TestClass]
 public sealed class MapVisualResolutionTests
 {
-    private static readonly Guid GrassSprite = new("0e8fdeba-22f9-87f3-93b6-2d61401ba94a");
+    private static readonly Guid FloorSprite = new("9804c9eb-cda7-8217-a405-16f8881ac380");
 
     [TestMethod]
     public void Resolve_AnEntityWhoseSpriteTheManifestLacks_KeepsItsGlyph()
@@ -22,10 +22,10 @@ public sealed class MapVisualResolutionTests
     [TestMethod]
     public void Resolve_ATerrainCell_IsItsFloorOptionForTheSeed_OrItsGlyph()
     {
-        Assert.IsTrue(TestSprites.Resolver.TryGetTerrainSprites(GrassSprite, out var grass));
-        Assert.IsTrue(grass.TryGetFace(7, mask: null, out var expected));
+        Assert.IsTrue(TestSprites.Resolver.TryGetTerrainSprites(FloorSprite, out var floor));
+        Assert.IsTrue(floor.TryGetFace(7, mask: null, out var expected));
 
-        Assert.AreEqual(expected, TestSprites.Resolver.Resolve(new TerrainVisualView(GrassSprite, 7, ",", default)).Sprite);
+        Assert.AreEqual(expected, TestSprites.Resolver.Resolve(new TerrainVisualView(FloorSprite, 7, ",", default)).Sprite);
         Assert.AreEqual("~", TestSprites.Resolver.Resolve(new TerrainVisualView(null, 7, "~", default)).Glyph);
     }
 }

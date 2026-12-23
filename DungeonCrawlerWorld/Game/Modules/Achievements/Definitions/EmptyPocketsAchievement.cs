@@ -1,4 +1,5 @@
 ﻿using Game.Modules.Lootboxes;
+using Game.Modules.Rarity;
 using Game.World;
 
 namespace Game.Modules.Achievements.Definitions;
@@ -15,7 +16,7 @@ public sealed class EmptyPocketsAchievement : IAchievementDefinition
 
     public string Description => "You didn't bring any supplies. None. You know you still gotta eat, right?";
 
-    public LootboxReward? Lootbox => new(LootboxTypes.Adventurer.Id, LootboxRarity.Bronze);
+    public LootboxReward? Lootbox => new(LootboxTypes.Adventurer.Id, ItemRarity.Bronze);
 
     public string RewardText => "";
 

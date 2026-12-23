@@ -71,7 +71,8 @@ public sealed class TargetResolution(
 
     /// <summary>The selection for casterEntityId activating activator at aimedTile in mode, marking whoever stands there that the caster can see (IEntitySight) if Target mode applies.</summary>
     /// <param name="now">Seeds the pick among several Tiny entities on the tile.</param>
-    public TargetSelection Select(int casterEntityId, IActionActivator activator, TargetingMode mode, Vector3Int aimedTile, long now)
+    /// <param name="pointedAtEntityId">The entity the caster pointed at, marked before any other on the tile when it may be marked and stands on aimedTile; null when only a tile was aimed at.</param>
+    public TargetSelection Select(int casterEntityId, IActionActivator activator, TargetingMode mode, Vector3Int aimedTile, long now, int? pointedAtEntityId = null)
     {
         var spec = EffectiveSpec(casterEntityId, activator);
         if (mode == TargetingMode.Ground || spec.Modes == TargetingModes.GroundOnly)
@@ -84,7 +85,10 @@ public sealed class TargetResolution(
             return Mark(spec, aimedTile, casterEntityId);
         }
 
-        return PickMarked(casterEntityId, aimedTile, now) is { } markedEntityId
+        var pickedEntityId = pointedAtEntityId is { } pointedAt && StandsOn(pointedAt, aimedTile) && IsMarkable(casterEntityId, pointedAt)
+            ? pointedAt
+            : PickMarked(casterEntityId, aimedTile, now);
+        return pickedEntityId is { } markedEntityId
             ? Mark(spec, aimedTile, markedEntityId)
             : new TargetSelection(TargetingMode.Target, aimedTile, EntityKey.None, default, TargetSelection.ClampToUShort(spec.MaximumRange), TargetSelection.ClampToUShort(spec.AreaSize));
     }
@@ -169,6 +173,19 @@ public sealed class TargetResolution(
 
     /// <summary>Whether Target mode may mark entityId for viewerEntityId: living and simulated, and seen by viewerEntityId (IEntitySight).</summary>
     private bool IsMarkable(int viewerEntityId, int entityId) => IsLivingAndSimulated(entityId) && sight.Sees(viewerEntityId, entityId);
+
+    private bool StandsOn(int entityId, Vector3Int tile)
+    {
+        foreach (var occupantId in map.GetOccupantEntityIdSpanAt(tile))
+        {
+            if (occupantId == entityId)
+            {
+                return true;
+            }
+        }
+
+        return map.GetEntityIdAt(tile) == entityId;
+    }
 
     /// <summary>
     /// Fills aimableTiles with every tile spec can be aimed at from a caster whose footprint is at origin, whatever the aim --

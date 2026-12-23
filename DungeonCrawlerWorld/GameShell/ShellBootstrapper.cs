@@ -36,9 +36,10 @@ public static class ShellBootstrapper
     /// <param name="uiEngine"></param>
     /// <param name="worldSession">The game session the shell shows, and the app-owned pieces around it.</param>
     /// <param name="screenSize"></param>
+    /// <param name="mapTileScale">Pixels a map tile is drawn at (GameMapView.DefaultTileScale unless the game was asked for another).</param>
     /// <param name="diagnostics">What the Diagnostics window (F3) reads its rates, gauges and leak findings from; null shows only what the window reads from the session itself.</param>
     /// <returns></returns>
-    public static ShellContext Build(UiEngineContext uiEngine, WorldSessionContext worldSession, Vector2 screenSize, DiagnosticsEngine? diagnostics = null)
+    public static ShellContext Build(UiEngineContext uiEngine, WorldSessionContext worldSession, Vector2 screenSize, int mapTileScale, DiagnosticsEngine? diagnostics = null)
     {
         HudChrome.ResolveLayout(screenSize);
 
@@ -53,8 +54,8 @@ public static class ShellBootstrapper
         var cursorTextContent = new CursorTextContent(pointerState, uiEngine.FontService);
         var shellServices = new ShellServices(
             new UiLayerStack(),
-            new MapViewState { ReservedEntityIds = worldSession.ReservedEntityIds, Sight = new PlayerMapSight(views.SightView) },
-            GameMapView.CameraOver(views.MapView),
+            new MapViewState { ReservedEntityIds = worldSession.ReservedEntityIds, Sight = new PlayerMapSight(views.SightView), EntityMotion = new MapEntityMotion(views.EntityStepView) },
+            GameMapView.CameraOver(views.MapView, mapTileScale),
             new ContextMenuController(new DropdownController(uiEngine.ElementPoolService, uiEngine.RenderService)),
             new TooltipController(),
             pointerState,
@@ -145,7 +146,7 @@ public static class ShellBootstrapper
             new AdminModeInputHandler(),
             new HotbarKeyInputHandler(actionTargetingController),
             new KeyPressInputHandler(Keys.F3, diagnosticsController.ToggleDiagnosticsWindow),
-            new TargetingModeKeyInputHandler(targetingModeSwitch),
+            new KeyPressInputHandler(Keys.T, targetingModeSwitch.Switch),
             new ComparisonInputHandler(itemWindows.ItemComparison),
             new ComparisonInputHandler(actionDetails.Comparison),
             new HotbarInputHandler(hotbarController),

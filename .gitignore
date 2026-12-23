@@ -7,3 +7,6 @@
 /DungeonCrawlerWorld/obj/DungeonCrawlerWorld.csproj.nuget.dgspec.json
 /DungeonCrawlerWorld/obj/project.assets.json
 /DungeonCrawlerWorld/obj/project.nuget.cache
+
+# The sprite packs are paid or licensed art: they stay on this machine, and a build without them draws glyphs.
+/DungeonCrawlerWorld/Content/Spritesheets/

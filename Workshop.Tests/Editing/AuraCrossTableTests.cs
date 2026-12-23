@@ -150,13 +150,13 @@ public sealed class AuraCrossTableTests
         Assert.IsFalse(made.HasErrors);
         Assert.AreSame(made.LastGood, GrantedAura(torch.LastGood), "The Torch grants the new aura before anything is saved.");
         Assert.IsTrue(editing.Workspace.RecordsNaming(GameContent.AurasTable, madeId).Any(dependent => dependent.Id == torch.Id));
-        Assert.AreEqual(auraCount + 1, auras.Documents.Count);
+        Assert.HasCount(auraCount + 1, auras.Documents);
 
         var undone = editing.Undo(null);
 
         StringAssert.Contains(undone, "1 action", undone);
         StringAssert.Contains(undone, "1 aura");
-        Assert.AreEqual(auraCount, auras.Documents.Count);
+        Assert.HasCount(auraCount, auras.Documents);
         Assert.IsFalse(auras.Contains(madeId));
         Assert.AreEqual(torchLine, torch.Record.Json);
         Assert.IsFalse(torch.HasErrors);
@@ -198,7 +198,7 @@ public sealed class AuraCrossTableTests
 
         StringAssert.Contains(refusal, "doesn't decode");
         Assert.AreEqual(Guid.Empty, madeId);
-        Assert.AreEqual(auraCount, auras.Documents.Count);
+        Assert.HasCount(auraCount, auras.Documents);
         Assert.AreEqual(torchLine, torch.Record.Json);
         Assert.AreSame(undoBefore, editing.Workspace.Log.NextUndo);
     }

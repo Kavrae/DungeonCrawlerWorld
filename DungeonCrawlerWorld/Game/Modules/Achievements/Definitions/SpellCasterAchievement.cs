@@ -1,5 +1,6 @@
 using Game.Modules.Inventory;
 using Game.Modules.Lootboxes;
+using Game.Modules.Rarity;
 using Game.Tags;
 using Game.World;
 
@@ -9,7 +10,7 @@ namespace Game.Modules.Achievements.Definitions;
 /// <cleanupVersion>1</cleanupVersion>
 public sealed class SpellCasterAchievement : IAchievementDefinition
 {
-    private static readonly LootboxReward Reward = new(LootboxTypes.Adventurer.Id, LootboxRarity.Bronze,
+    private static readonly LootboxReward Reward = new(LootboxTypes.Adventurer.Id, ItemRarity.Bronze,
         new SetItemContents([new ItemContentsEntry(BuiltInItemIds.ManaPotion, 5)]));
 
     public Guid Id { get; } = new("3a1f8c2e-9d4b-47a6-8e2f-000000000009");

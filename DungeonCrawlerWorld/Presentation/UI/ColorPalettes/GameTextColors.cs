@@ -1,5 +1,5 @@
 using Game.Content;
-using Game.Modules.Lootboxes;
+using Game.Modules.Rarity;
 using Microsoft.Xna.Framework;
 using Presentation.UI.Chrome;
 using Presentation.UI.Details;
@@ -28,9 +28,9 @@ public static class GameTextColors
             [GameTextColorNames.Emphasis] = new Color(255, 235, 150),
         };
 
-        foreach (var rarity in Enum.GetValues<LootboxRarity>())
+        foreach (var rarity in Enum.GetValues<ItemRarity>())
         {
-            colorsByName.Add(rarity.ToString(), LootboxChrome.RarityColor(rarity));
+            colorsByName.Add(rarity.ToString(), RarityChrome.ColorOf(rarity));
         }
 
         return colorsByName;

@@ -5,7 +5,6 @@ using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.UI;
 using Workshop.Sprites;
-using UIEngine.TileMaps;
 
 namespace Workshop.Tests.Browsing;
 
@@ -23,7 +22,7 @@ public sealed class SpriteSheetWindowTests
         var pool = new ElementPoolService();
         var layers = new UiLayerStack();
         var services = new ElementServices(TestFonts.Shared, TestTextColors.Empty, pool, render);
-        var drawer = new SpriteCellDrawer(new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, "Definitions", "Master", SpriteManifest.FileName), ThreeQuarterProjection.ViewReachBox)), () => Sheets, static _ => false, ThreeQuarterProjection.ViewReachBox);
+        var drawer = new SpriteCellDrawer(new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, "Definitions", "Master", SpriteManifest.FileName), global::Presentation.MapRendering.GameMapView.PlacementRules)), () => Sheets, static _ => false, global::Presentation.MapRendering.GameMapView.Projection, gameTileWidth: 64f);
         pool.RegisterFactory(() => new Window(services));
         pool.RegisterFactory(() => new TextWindow(services));
         pool.RegisterFactory(() => new Label(services));

@@ -21,6 +21,10 @@ public interface ISpriteDrawTarget
     /// <param name="normalizedOrigin">The point of the rectangle position names and rotation turns about, as a fraction of its size.</param>
     void FillRectangle(Vector2 position, Vector2 size, float rotation, Vector2 normalizedOrigin, Color color, SpriteDrawStyle style);
 
+    /// <summary>Fills the diamond whose corners are the midpoints of the box at topLeft of size: an isometric tile's ground.</summary>
+    /// <remarks>A pixel is filled when its centre is inside, so diamonds sharing an edge never fill the same pixel. The target brings its own diamond, as it does its white texel.</remarks>
+    void FillDiamond(Vector2 topLeft, Vector2 size, Color color, SpriteDrawStyle style);
+
     /// <summary>position moved to where its point lands on a whole pixel of the screen.</summary>
     /// <remarks>For what is drawn as several strings: moved once, and each placed whole pixels from there, they keep their places beside each other.</remarks>
     Vector2 SnapToWholePixel(Vector2 position);

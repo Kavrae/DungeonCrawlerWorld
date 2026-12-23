@@ -12,17 +12,20 @@ namespace UIEngine.Rendering;
 /// </remarks>
 public static class SpritePlacementMath
 {
-    /// <summary>Where the sprite draws, in tiles from the footprint's top-left corner.</summary>
-    /// <param name="reach">The box of the projection it is drawn in, which a footprint larger than 1x1 is shrunk to fit.</param>
-    public static SpriteTileArea DrawnTiles(Vector2Byte footprint, Point sourceSize, SpritePlacement? placement, SpriteReachBox reach) =>
-        SpritePlacementTiles.DrawnTiles(footprint.X, footprint.Y, sourceSize.X, sourceSize.Y, placement, reach);
-
     /// <summary>Where the sprite draws in pixels, given where its footprint is drawn: its drawn tiles held to the projection's reach box and placed on the screen by the projection; without a placement, the footprint's box.</summary>
     public static (Vector2 TopLeft, Vector2 Size) DrawnRectangle(ITileProjection projection, TileFootprintScreen footprintOnScreen, Vector2Byte footprint, Point sourceSize, SpritePlacement? placement) =>
         placement is null
             ? (footprintOnScreen.TopLeft, footprintOnScreen.Size)
-            : projection.SpriteBoxOnScreen(footprintOnScreen, new Point(footprint.X, footprint.Y), DrawnTiles(footprint, sourceSize, placement, projection.ReachBox));
+            : projection.SpriteBoxOnScreen(footprintOnScreen, new Point(footprint.X, footprint.Y), SpritePlacementTiles.DrawnTiles(projection.PlacementFrameFor(new Point(footprint.X, footprint.Y)), sourceSize.X, sourceSize.Y, placement));
 
-    /// <summary>Where the health bar and the charging badge anchor: the top of the drawn sprite, so a tall sprite's head doesn't cover them, but never lower than the footprint's top.</summary>
-    public static float CueTop(float drawnTop, float footprintTop) => System.Math.Min(drawnTop, footprintTop);
+    /// <summary>Where a sprite whose pivot stands at pivotOnScreen draws, tileWidth pixels being one tile: for a piece standing on part of a tile rather than on a footprint.</summary>
+    public static (Vector2 TopLeft, Vector2 Size) RectangleOnPivot(Vector2 pivotOnScreen, Point sourceSize, SpritePlacement placement, float tileWidth)
+    {
+        var pixelScale = tileWidth / placement.PixelsPerTile;
+        return (pivotOnScreen - new Vector2(placement.PivotX, placement.PivotY) * pixelScale, new Vector2(sourceSize.X, sourceSize.Y) * pixelScale);
+    }
+
+    /// <summary>The placement an upright sprite (a creature, a fixture) is drawn by: its own, or, where what is upright doesn't fill its ground (ITileProjection.UprightSpritesFillTheirGround), one tile wide at its own aspect, its bottom-centre on its pivot.</summary>
+    public static SpritePlacement? UprightPlacement(ITileProjection projection, Point sourceSize, SpritePlacement? placement) =>
+        placement ?? (projection.UprightSpritesFillTheirGround || sourceSize.X <= 0 ? null : new SpritePlacement(sourceSize.X, sourceSize.X / 2, sourceSize.Y));
 }

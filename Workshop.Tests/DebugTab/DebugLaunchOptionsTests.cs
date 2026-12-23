@@ -8,6 +8,8 @@ namespace Workshop.Tests.DebugTab;
 [TestClass]
 public sealed class DebugLaunchOptionsTests
 {
+    private const int TileScaleStep = 4;
+
     private string _directory = null!;
 
     [TestInitialize]
@@ -20,7 +22,7 @@ public sealed class DebugLaunchOptionsTests
     public void TheDefaults_PassOnlyTheDiagnosticsFeatures()
     {
         Assert.AreEqual("--diagnostics=frame,gauges", DebugLaunchOptions.Default.Arguments);
-        Assert.IsEmpty(DebugLaunchOptions.Default.ProblemsWith([]));
+        Assert.IsEmpty(DebugLaunchOptions.Default.ProblemsWith([], TileScaleStep));
     }
 
     [TestMethod]
@@ -30,6 +32,7 @@ public sealed class DebugLaunchOptionsTests
         {
             UsesRandomSeed = false,
             Seed = -42,
+            MapTileScale = 128,
             SaveName = "My Save",
             RunsBenchmark = true,
             BenchmarkFrames = new BenchmarkFrameRange(100, 900),
@@ -37,9 +40,10 @@ public sealed class DebugLaunchOptionsTests
             ExtraArguments = " --map-size=512 ",
         };
 
-        Assert.AreEqual("--diagnostics=frame,gauges --seed=-42 \"--save=My Save\" --benchmark-frames=100-900 --headless --map-size=512", options.Arguments);
+        Assert.AreEqual("--diagnostics=frame,gauges --seed=-42 --map-tile-scale=128 \"--save=My Save\" --benchmark-frames=100-900 --headless --map-size=512", options.Arguments);
         var arguments = CommandLineArguments.Split(options.Arguments);
         Assert.AreEqual(-42, RandomSeed.Parse(arguments));
+        Assert.AreEqual(128, UIEngine.TileMaps.MapTileScaleArgument.Parse(arguments, TileScaleStep));
         Assert.AreEqual("My Save", SaveArgument.Parse(arguments));
         Assert.AreEqual(new BenchmarkFrameRange(100, 900), BenchmarkFrameRange.Parse(arguments));
         Assert.IsTrue(HeadlessArgument.IsPresent(arguments));
@@ -51,11 +55,28 @@ public sealed class DebugLaunchOptionsTests
     {
         var options = DebugLaunchOptions.Default with { SaveName = "a/b" };
 
-        var problem = options.ProblemsWith([]).Single();
+        var problem = options.ProblemsWith([], TileScaleStep).Single();
 
         Assert.AreEqual(DebugLaunchOptions.SaveOption, problem.Option);
         Assert.IsFalse(problem.RefusesLaunch);
         Assert.AreEqual("--diagnostics=frame,gauges", (DebugLaunchOptions.Default with { SaveName = "  " }).Arguments);
+    }
+
+    [TestMethod]
+    [DataRow(127)]
+    [DataRow(66)]
+    [DataRow(4)]
+    [DataRow(1024)]
+    public void AMapTileScaleTheGameRefuses_IsWarnedAbout_PassedAsItIs_AndIgnoredByTheGame(int tileScale)
+    {
+        var options = DebugLaunchOptions.Default with { MapTileScale = tileScale };
+
+        var problem = options.ProblemsWith([], TileScaleStep).Single();
+
+        Assert.AreEqual(DebugLaunchOptions.MapTileScaleOption, problem.Option);
+        Assert.IsFalse(problem.RefusesLaunch);
+        Assert.AreEqual($"--diagnostics=frame,gauges --map-tile-scale={tileScale}", options.Arguments);
+        Assert.IsNull(UIEngine.TileMaps.MapTileScaleArgument.Parse([UIEngine.TileMaps.MapTileScaleArgument.FormatArgument(tileScale)], TileScaleStep));
     }
 
     [TestMethod]
@@ -73,10 +94,10 @@ public sealed class DebugLaunchOptionsTests
     public void ExtraArgumentsRepeatingAnOptionsFlag_AreWarnedAbout_OnlyWhenTheOptionPassesIt()
     {
         var randomSeed = DebugLaunchOptions.Default with { ExtraArguments = "--seed=5" };
-        Assert.IsEmpty(randomSeed.ProblemsWith([]));
+        Assert.IsEmpty(randomSeed.ProblemsWith([], TileScaleStep));
 
         var givenSeed = randomSeed with { UsesRandomSeed = false };
-        var problem = givenSeed.ProblemsWith([]).Single();
+        var problem = givenSeed.ProblemsWith([], TileScaleStep).Single();
         Assert.AreEqual(DebugLaunchOptions.ExtraArgumentsOption, problem.Option);
         Assert.IsFalse(problem.RefusesLaunch);
         StringAssert.Contains(problem.Message, "--seed=");
@@ -88,7 +109,7 @@ public sealed class DebugLaunchOptionsTests
     {
         var options = DebugLaunchOptions.Default with { ExtraArguments = "--diagnostics-link=127.0.0.1:5 --DIAGNOSTICS=all" };
 
-        var problems = options.ProblemsWith([]);
+        var problems = options.ProblemsWith([], TileScaleStep);
         Assert.HasCount(2, problems);
         StringAssert.Contains(problems[0].Message, "the Workshop");
         StringAssert.Contains(problems[1].Message, "Diagnostics features");
@@ -99,7 +120,7 @@ public sealed class DebugLaunchOptionsTests
     {
         var options = DebugLaunchOptions.Default with { UsesRandomSeed = false, Seed = 7, ExtraArguments = "--seed=9" };
 
-        var problems = options.ProblemsWith(["--seed=1"]);
+        var problems = options.ProblemsWith(["--seed=1"], TileScaleStep);
 
         Assert.HasCount(2, problems);
         Assert.AreEqual("Seed", problems[0].Option);
@@ -111,11 +132,11 @@ public sealed class DebugLaunchOptionsTests
     [TestMethod]
     public void HeadlessInTheLaunchTargetWithoutARange_RefusesTheLaunch()
     {
-        var problem = DebugLaunchOptions.Default.ProblemsWith([HeadlessArgument.Argument]).Single();
+        var problem = DebugLaunchOptions.Default.ProblemsWith([HeadlessArgument.Argument], TileScaleStep).Single();
 
         Assert.IsTrue(problem.RefusesLaunch);
         StringAssert.Contains(problem.Message, "the launch target's arguments");
-        Assert.IsEmpty((DebugLaunchOptions.Default with { RunsBenchmark = true }).ProblemsWith([HeadlessArgument.Argument]));
+        Assert.IsEmpty((DebugLaunchOptions.Default with { RunsBenchmark = true }).ProblemsWith([HeadlessArgument.Argument], TileScaleStep));
     }
 
     [TestMethod]
@@ -123,7 +144,7 @@ public sealed class DebugLaunchOptionsTests
     {
         using var launcher = new GameLauncher(new GameLaunchTarget("Game.exe", string.Empty, "."));
         var store = new DebugLaunchOptionsStore(Path.Combine(_directory, "options.json"));
-        using var debugging = new WorkshopDebugging(new DiagnosticsLinkListener(), store, launcher);
+        using var debugging = new WorkshopDebugging(new DiagnosticsLinkListener(), store, launcher, TileScaleStep);
         var status = new DebugTabHarness.RecordingStatus();
 
         debugging.Options = DebugLaunchOptions.Default with { Seed = 1 };
@@ -143,7 +164,7 @@ public sealed class DebugLaunchOptionsTests
     public void HeadlessInExtraArgumentsWithoutARange_RefusesTheLaunch()
     {
         using var launcher = new GameLauncher(new GameLaunchTarget("Game.exe", string.Empty, "."));
-        using var debugging = new WorkshopDebugging(new DiagnosticsLinkListener(), new DebugLaunchOptionsStore(Path.Combine(_directory, "options.json")), launcher);
+        using var debugging = new WorkshopDebugging(new DiagnosticsLinkListener(), new DebugLaunchOptionsStore(Path.Combine(_directory, "options.json")), launcher, TileScaleStep);
         Assert.IsNull(debugging.LaunchRefusal);
 
         debugging.Options = DebugLaunchOptions.Default with { ExtraArguments = "--headless" };
@@ -163,6 +184,7 @@ public sealed class DebugLaunchOptionsTests
             DiagnosticsFeatures = DiagnosticsFeatures.Memory,
             UsesRandomSeed = false,
             Seed = int.MinValue,
+            MapTileScale = 96,
             SaveName = "My Save",
             RunsBenchmark = true,
             BenchmarkFrames = new BenchmarkFrameRange(10, 20),

@@ -195,7 +195,7 @@ public sealed class TextLayoutTests
         Assert.AreEqual(1, layout.IndexAt(18, 0, roundToNearest: true));
         Assert.AreEqual(3, layout.IndexAt(22, 0, roundToNearest: true));
         Assert.AreEqual(1, layout.IndexAt(29, 0, roundToNearest: false));
-        Assert.AreEqual(1, layout.GetRangeParts(2, 3).Count);
+        Assert.HasCount(1, layout.GetRangeParts(2, 3));
     }
 
     [TestMethod]
@@ -221,7 +221,7 @@ public sealed class TextLayoutTests
         Assert.AreEqual(0, layout.LineIndexOf(5));
         Assert.AreEqual(0f, layout.XOf(5));
         Assert.AreEqual(0, layout.IndexAt(50, 50, roundToNearest: true));
-        Assert.AreEqual(0, layout.GetRangeParts(0, 5).Count);
+        Assert.IsEmpty(layout.GetRangeParts(0, 5));
     }
 
     [TestMethod]
@@ -384,8 +384,8 @@ public sealed class TextLayoutTests
         CollectionAssert.AreEqual(
             new TextLayoutRangePart[] { new(0, 10f, 30f), new(2, 0f, 30f), new(3, 0f, 10f) },
             layout.GetRangeParts(1, 10));
-        Assert.AreEqual(0, layout.GetRangeParts(3, 5).Count);
-        Assert.AreEqual(0, layout.GetRangeParts(2, 2).Count);
+        Assert.IsEmpty(layout.GetRangeParts(3, 5));
+        Assert.IsEmpty(layout.GetRangeParts(2, 2));
     }
 
     /// <summary>Random styled text at random widths: the lines hold every character but the separators between them, fit, and agree with the segments and the index queries.</summary>

@@ -60,10 +60,7 @@ public sealed class ContentSpriteIds(BlueprintRegistry blueprints, TerrainRegist
 
         foreach (var lootboxType in lootboxes.Definitions)
         {
-            foreach (var rarity in Enum.GetValues<LootboxRarity>())
-            {
-                Add(lootboxType.SpriteIdFor(rarity), $"loot box type {lootboxType.Name}");
-            }
+            Add(lootboxType.ShownSpriteId, $"loot box type {lootboxType.Name}");
         }
 
         return declared;

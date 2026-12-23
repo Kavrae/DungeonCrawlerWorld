@@ -1,6 +1,7 @@
 using Engine.ECS.Systems;
 using Game.Modules.Health;
 using Game.Modules.Lootboxes;
+using Game.Modules.Rarity;
 using Game.Modules.NpcBehavior;
 using Game.Modules.StatModifiers;
 
@@ -20,7 +21,7 @@ public static class Boss
     {
         Build = Build,
         Appearance = new() { NameSuffix = Name },
-        Lootbox = new LootboxReward(LootboxTypes.Boss.Id, LootboxRarity.Bronze),
+        Lootbox = new LootboxReward(LootboxTypes.Boss.Id, ItemRarity.Bronze),
         BehaviorModifiers = [new(WeightMultiplier: 2f, Tag: NpcDrives.Aggression), new(WeightMultiplier: 0.25f, Tag: NpcDrives.Caution)],
     };
 

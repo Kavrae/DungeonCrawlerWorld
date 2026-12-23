@@ -9,6 +9,7 @@ using Game.Bootstrap;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
 using Game.Modules.Lootboxes;
+using Game.Modules.Rarity;
 using Game.Resources;
 using Game.Spawning;
 using Game.Tags;
@@ -20,7 +21,7 @@ namespace Tests.GameTests.Modules.Lootboxes;
 [TestClass]
 public sealed class BossLootboxAwarderTests
 {
-    private static readonly LootboxKind BronzeBossBox = new(LootboxTypes.Boss.Id, LootboxRarity.Bronze);
+    private static readonly LootboxKind BronzeBossBox = new(LootboxTypes.Boss.Id, ItemRarity.Bronze);
 
     private sealed record Setup(GameSession Result, int PlayerEntityId)
     {
@@ -124,7 +125,7 @@ public sealed class BossLootboxAwarderTests
     public void TheMostRecentlyAppliedPartsBox_WinsOverTheSpawnBlueprints()
     {
         var setup = Build();
-        var questBox = new LootboxReward(LootboxTypes.Quest.Id, LootboxRarity.Gold);
+        var questBox = new LootboxReward(LootboxTypes.Quest.Id, ItemRarity.Gold);
         var questBossPart = setup.Result.Catalogs.Definitions.Register(new BlueprintDefinition(Guid.NewGuid(), "Quest Boss") { Build = static _ => { }, Lootbox = questBox });
         var foreman = setup.Result.Internals.Factory.Spawn(GoblinForeman.Id, 5, 5);
         setup.Result.Internals.Factory.Apply(foreman, questBossPart);
@@ -154,7 +155,7 @@ public sealed class BossLootboxAwarderTests
     {
         var definitions = Tests.GameTests.Blueprints.BlueprintTestContext.Definitions;
 
-        Assert.AreEqual(new LootboxReward(LootboxTypes.Boss.Id, LootboxRarity.Bronze), definitions.Resolve(definitions.GetId(GoblinForeman.Id)).Lootbox);
+        Assert.AreEqual(new LootboxReward(LootboxTypes.Boss.Id, ItemRarity.Bronze), definitions.Resolve(definitions.GetId(GoblinForeman.Id)).Lootbox);
         Assert.IsNull(definitions.Resolve(definitions.GetId(Goblin.Id)).Lootbox);
     }
 }

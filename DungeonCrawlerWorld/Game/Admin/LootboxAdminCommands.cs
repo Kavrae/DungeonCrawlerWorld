@@ -1,6 +1,7 @@
 using Engine.ECS.Components;
 using Engine.Events;
 using Game.Modules.Lootboxes;
+using Game.Modules.Rarity;
 
 namespace Game.Admin;
 
@@ -18,6 +19,6 @@ public sealed class LootboxAdminCommands(ComponentManager componentManager, Loot
     }
 
     /// <summary>Grants one box of typeId at rarity to entityId.</summary>
-    public void Grant(int entityId, Guid typeId, LootboxRarity rarity) =>
+    public void Grant(int entityId, Guid typeId, ItemRarity rarity) =>
         LootboxActions.Grant(componentManager, lootboxCatalog, eventBus, entityId, new LootboxReward(typeId, rarity));
 }

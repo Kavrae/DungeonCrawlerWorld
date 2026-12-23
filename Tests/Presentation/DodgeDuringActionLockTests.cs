@@ -36,6 +36,24 @@ public sealed class DodgeDuringActionLockTests
 
         private long _frame;
 
+        public required IEntityStepView Steps { get; init; }
+
+        public bool HasStepped
+        {
+            get
+            {
+                foreach (var move in Steps.LastFrameMoves)
+                {
+                    if (move.EntityId == PlayerEntityId)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
         public Vector3Int Position => Ecs.ComponentManager.GetDirectPool<TransformComponent>().GetReadonly(PlayerEntityId).Position;
 
         public bool IsLocked => ActionLockGate.IsBlocked(Ecs.ComponentManager.GetPackedPool<ActionLockComponent>(), PlayerEntityId, _frame);
@@ -113,6 +131,7 @@ public sealed class DodgeDuringActionLockTests
         {
             Ecs = ecs,
             PlayerEntityId = playerEntityId,
+            Steps = result.Views.EntityStepView,
             Movement = new PlayerMovementController(playerCommands, playerWalk: null, camera),
             ActionTargeting = actionTargeting,
         };
@@ -133,6 +152,30 @@ public sealed class DodgeDuringActionLockTests
 
         Assert.AreEqual(NorthEast, harness.Position, "The Dodge's step must not wait for the lock the ordinary step started.");
         Assert.IsTrue(harness.Ecs.ComponentManager.GetPackedPool<DodgingComponent>().Has(harness.PlayerEntityId));
+    }
+
+    [TestMethod]
+    public void OnlyTheDodgesOwnStep_IsADodgeStep_NotOneBeforeItOrLaterInItsWindow()
+    {
+        var harness = Build();
+        harness.WaitUntilFree();
+        harness.Frame(() => harness.Move(Keys.W));
+        Assert.IsTrue(harness.HasStepped);
+        Assert.IsFalse(harness.Steps.IsDodgeStep(harness.PlayerEntityId));
+
+        harness.Frame(() => harness.DirectionalDodge(Keys.D));
+        if (!harness.HasStepped)
+        {
+            harness.Frame();
+        }
+
+        Assert.IsTrue(harness.HasStepped);
+        Assert.IsTrue(harness.Steps.IsDodgeStep(harness.PlayerEntityId));
+
+        harness.WaitUntilFree();
+        harness.Frame(() => harness.Move(Keys.D));
+        Assert.IsTrue(harness.HasStepped);
+        Assert.IsFalse(harness.Steps.IsDodgeStep(harness.PlayerEntityId));
     }
 
     [TestMethod]

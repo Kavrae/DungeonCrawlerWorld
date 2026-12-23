@@ -7,6 +7,7 @@ using Game.Modules.Actions;
 using Game.Modules.Auras;
 using Game.Modules.Inventory;
 using Game.Modules.Lootboxes;
+using Game.Modules.Rarity;
 using Game.Tags;
 using Presentation.UI.ColorPalettes;
 
@@ -177,7 +178,7 @@ public sealed class ContentMarkupTests
     public void EveryLootBoxesMarkup_IsCorrect()
     {
         var context = BuiltInTestModules.Build(GameBuildPass.CreatePlaceholderMap()).Context;
-        foreach (var rarity in Enum.GetValues<LootboxRarity>())
+        foreach (var rarity in Enum.GetValues<ItemRarity>())
         {
             var item = context.Lootboxes.GetOrCreateItem(new LootboxKind(LootboxTypes.Adventurer.Id, rarity));
 

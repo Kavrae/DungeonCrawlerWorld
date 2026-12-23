@@ -51,7 +51,7 @@ public sealed class ActionTagQueriesTests
     {
         var counts = CountsForACrawlerGranted(BuiltInActionIds.PowerAttack, BuiltInActionIds.QuickAttack, BuiltInActionIds.Dodge);
 
-        Assert.AreEqual(0, counts.Count, $"Core actions have a tab of their own, got {string.Join(", ", counts)}.");
+        Assert.IsEmpty(counts, $"Core actions have a tab of their own, got {string.Join(", ", counts)}.");
     }
 
     [TestMethod]

@@ -2,6 +2,7 @@ using Engine.Math;
 using Engine.Text;
 using Game.Admin;
 using Game.Modules.Lootboxes;
+using Game.Modules.Rarity;
 using Game.World;
 using UIEngine.UI;
 
@@ -95,7 +96,7 @@ public sealed class AdminContextMenuOptions(AdminTools adminTools, Action<Format
     {
         var lootboxAdminCommands = adminTools.LootboxAdminCommands;
         return [.. lootboxAdminCommands.Types().Select(type => DropdownOption.Opening(type.Name,
-            [.. Enum.GetValues<LootboxRarity>().Select(rarity =>
+            [.. Enum.GetValues<ItemRarity>().Select(rarity =>
                 new DropdownOption(rarity.ToString(), null, true, () => lootboxAdminCommands.Grant(entityId, type.Id, rarity)))]))];
     }
 }

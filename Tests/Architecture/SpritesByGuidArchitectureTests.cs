@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Game.Content;
+using Game.Modules.Rarity;
 using Presentation.Rendering;
 using SpriteFormat;
 using UIEngine.TileMaps;
@@ -27,7 +28,7 @@ public sealed class SpritesByGuidArchitectureTests
     [TestMethod]
     public void GameCode_NeverWritesASpritesGuid_ButItsConstant()
     {
-        var spriteIds = SpriteManifest.Load(Tests.UIEngine.TestSprites.ManifestPath, ThreeQuarterProjection.ViewReachBox).Entries.Select(entry => entry.Id).ToHashSet();
+        var spriteIds = SpriteManifest.Load(Tests.UIEngine.TestSprites.ManifestPath, global::Presentation.MapRendering.GameMapView.PlacementRules).Entries.Select(entry => entry.Id).ToHashSet();
         var violations = new List<string>();
         foreach (var (relativePath, lines) in GameSourceFiles())
         {
@@ -104,7 +105,7 @@ public sealed class SpritesByGuidArchitectureTests
         return value switch
         {
             Guid spriteId => [spriteId],
-            IReadOnlyDictionary<Game.Modules.Lootboxes.LootboxRarity, Guid> byRarity => byRarity.Values,
+            IReadOnlyDictionary<Game.Modules.Rarity.ItemRarity, Guid> byRarity => byRarity.Values,
             IEnumerable<Guid> spriteIds => spriteIds,
             _ => throw new InvalidOperationException($"{className}.{member} names no sprite."),
         };

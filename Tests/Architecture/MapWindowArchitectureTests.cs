@@ -36,6 +36,16 @@ public sealed class MapWindowArchitectureTests
     public void MapRenderer_ReferencesNoGameComponentType() =>
         AssertNoComponentReferences(typeof(MapRenderer));
 
+    /// <summary>What the renderer places, moves, picks and cuts by, held to its rule.</summary>
+    [TestMethod]
+    [DataRow(typeof(MapEntityLayout))]
+    [DataRow(typeof(MapEntityPicker))]
+    [DataRow(typeof(MapEntityMotion))]
+    [DataRow(typeof(MapWallSight))]
+    [DataRow(typeof(MapDrawOrder))]
+    public void TheRenderersOwnPieces_ReferenceNoGameComponentType(Type type) =>
+        AssertNoComponentReferences(type);
+
     [TestMethod]
     public void MapGameOverlay_ReferencesNoGameComponentType() =>
         AssertNoComponentReferences(typeof(MapGameOverlay));

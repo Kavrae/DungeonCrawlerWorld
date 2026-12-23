@@ -43,22 +43,41 @@ public sealed class SpriteManifestFileTests
     {
         var entries = SpriteManifest.ReadEntries(CheckedInManifestPath);
 
-        var manifest = SpriteManifest.Load(CheckedInManifestPath, ThreeQuarterProjection.ViewReachBox);
+        var manifest = SpriteManifest.Load(CheckedInManifestPath, global::Presentation.MapRendering.GameMapView.PlacementRules);
 
         CollectionAssert.AreEqual(entries.Select(entry => entry.Id).ToList(), manifest.Entries.Select(entry => entry.Id).ToList());
         CollectionAssert.AreEqual(entries.Select(entry => entry.Id).Order(ContentGuid.FileOrder).ToList(), entries.Select(entry => entry.Id).ToList());
     }
 
+    /// <summary>In 3/4 only art made for the isometric view may be left out: much of it reaches below its pivot, where 3/4 draws nothing. Every sprite on the 3/4 pack's sheets loads in both.</summary>
     [TestMethod]
-    public void Load_TheCheckedInTable_ReportsNoProblems()
+    public void Load_TheCheckedInTable_InThreeQuarter_KeepsEverySpriteOfTheThreeQuarterPack()
     {
-        Assert.IsEmpty(SpriteManifest.Load(CheckedInManifestPath, ThreeQuarterProjection.ViewReachBox).Problems);
+        var threeQuarter = SpriteManifest.Load(CheckedInManifestPath, new ThreeQuarterProjection().PlacementRules);
+        var threeQuarterPack = SpriteManifest.ReadEntries(CheckedInManifestPath)
+            .Where(static entry => entry.Cells.Any(static cell => cell is not null && Tests.UIEngine.TestSprites.Sheets.SheetOf(cell)!.Path.StartsWith("Pixel Crawler", StringComparison.Ordinal)))
+            .ToList();
+
+        Assert.IsNotEmpty(threeQuarterPack);
+        foreach (var entry in threeQuarterPack)
+        {
+            Assert.IsTrue(threeQuarter.TryGetEntry(entry.Id, out _), entry.Name);
+        }
+
+        Assert.IsEmpty(SpriteManifest.Load(CheckedInManifestPath, new IsometricProjection().PlacementRules).Problems);
+    }
+
+    [TestMethod]
+    public void Load_TheCheckedInTable_ReportsNoProblems_InTheGamesProjection()
+    {
+        var problems = SpriteManifest.Load(CheckedInManifestPath, global::Presentation.MapRendering.GameMapView.PlacementRules).Problems;
+        Assert.IsEmpty(problems, string.Join(Environment.NewLine, problems));
     }
 
     [TestMethod]
     public void Read_ABrokenEntryBetweenTwoGoodOnes_LoadsTheGoodOnes()
     {
-        var manifest = SpriteManifest.Read(Table(Entry("First", 0), Entry("Broken", 1, rotation: 45), Entry("Last", 2)), SpriteManifest.FileName, Sheets, ThreeQuarterProjection.ViewReachBox);
+        var manifest = SpriteManifest.Read(Table(Entry("First", 0), Entry("Broken", 1, rotation: 45), Entry("Last", 2)), SpriteManifest.FileName, Sheets, new ThreeQuarterProjection().PlacementRules);
 
         CollectionAssert.AreEquivalent(new[] { "First", "Last" }, manifest.Entries.Select(entry => entry.Name).ToArray());
         StringAssert.Contains(SingleProblem(manifest), "'Broken'");
@@ -69,7 +88,7 @@ public sealed class SpriteManifestFileTests
     {
         var table = Table(Entry("First", 0)) + "{\"id\":\"not a guid\",\"n\":\"Bad\"}\n";
 
-        var manifest = SpriteManifest.Read(table, SpriteManifest.FileName, Sheets, ThreeQuarterProjection.ViewReachBox);
+        var manifest = SpriteManifest.Read(table, SpriteManifest.FileName, Sheets, new ThreeQuarterProjection().PlacementRules);
 
         Assert.AreEqual("First", manifest.Entries.Single().Name);
         StringAssert.Contains(SingleProblem(manifest), $"{SpriteManifest.FileName}:3");
@@ -91,7 +110,7 @@ public sealed class SpriteManifestFileTests
     [TestMethod]
     public void Load_EveryCheckedInCell_IsOnACheckedInSheet()
     {
-        var manifest = SpriteManifest.Load(CheckedInManifestPath, ThreeQuarterProjection.ViewReachBox);
+        var manifest = SpriteManifest.Load(CheckedInManifestPath, global::Presentation.MapRendering.GameMapView.PlacementRules);
 
         foreach (var entry in manifest.Entries)
         {
@@ -105,7 +124,7 @@ public sealed class SpriteManifestFileTests
     [TestMethod]
     public void Read_ACellOnASheetNoRecordHolds_LeavesItsSpriteOut_NamingTheSheet()
     {
-        var manifest = SpriteManifest.Read(Table(Entry("Kept", 0), new SpriteManifestEntry("Lost", [TestSpriteSheets.Cell("elsewhere.png", 0, 0)]) { Id = SpriteManifestEntry.IdFor("Lost") }), SpriteManifest.FileName, Sheets, ThreeQuarterProjection.ViewReachBox);
+        var manifest = SpriteManifest.Read(Table(Entry("Kept", 0), new SpriteManifestEntry("Lost", [TestSpriteSheets.Cell("elsewhere.png", 0, 0)]) { Id = SpriteManifestEntry.IdFor("Lost") }), SpriteManifest.FileName, Sheets, new ThreeQuarterProjection().PlacementRules);
 
         Assert.AreEqual("Kept", manifest.Entries.Single().Name);
         StringAssert.Contains(SingleProblem(manifest), ContentGuid.Format(SpriteSheetRecord.IdFor("elsewhere.png")));
@@ -114,7 +133,7 @@ public sealed class SpriteManifestFileTests
     [TestMethod]
     public void Read_ANameTwice_KeepsOne_AndReportsTheOtherNamingIt()
     {
-        var manifest = SpriteManifest.Read(Table(Entry("Twin", 0), Entry("Twin", 1)), SpriteManifest.FileName, Sheets, ThreeQuarterProjection.ViewReachBox);
+        var manifest = SpriteManifest.Read(Table(Entry("Twin", 0), Entry("Twin", 1)), SpriteManifest.FileName, Sheets, new ThreeQuarterProjection().PlacementRules);
 
         StringAssert.Contains(SingleProblem(manifest), "'Twin'");
         Assert.AreEqual("Twin", manifest.Entries.Single().Name);
@@ -129,7 +148,7 @@ public sealed class SpriteManifestFileTests
     [TestMethod]
     public void TryGetEntry_AnAbsentName_IsAMiss()
     {
-        var manifest = SpriteManifest.Load(CheckedInManifestPath, ThreeQuarterProjection.ViewReachBox);
+        var manifest = SpriteManifest.Load(CheckedInManifestPath, global::Presentation.MapRendering.GameMapView.PlacementRules);
 
         Assert.IsFalse(manifest.TryGetEntry("No such sprite", out _));
     }
@@ -154,11 +173,13 @@ public sealed class SpriteManifestFileTests
         CollectionAssert.DoesNotContain(references, typeof(SpriteManifest).Assembly.GetName().Name);
     }
 
-    /// <summary>The footprint cap is Game's rule and the reach box the game's chosen projection's; a Huge footprint fills the box exactly, so the two must agree.</summary>
+    /// <summary>The footprint cap is Game's rule and the reach box the game's chosen projection's; a Huge footprint must stay inside the box, or the walks would miss part of it.</summary>
     [TestMethod]
-    public void MaximumFootprintTiles_FillsTheReachBoxsRowsAbove()
+    public void MaximumFootprintTiles_StaysInsideTheReachBox()
     {
-        Assert.AreEqual(global::Presentation.MapRendering.GameMapView.ReachBox.RowsAbove + 1, Game.Blueprints.ResolvedBlueprint.MaximumFootprintTiles);
+        var huge = new Microsoft.Xna.Framework.Point(Game.Blueprints.ResolvedBlueprint.MaximumFootprintTiles, Game.Blueprints.ResolvedBlueprint.MaximumFootprintTiles);
+
+        Assert.IsTrue(global::Presentation.MapRendering.GameMapView.Projection.PlacementFrameFor(huge).HoldsItsFootprint);
     }
 
     [TestMethod]
@@ -204,7 +225,7 @@ public sealed class SpriteManifestFileTests
             ContentLayer.FromText("Mod Example", ContentLayerKind.Mod, new Dictionary<string, string> { [SpriteSheets.FileName] = SheetsTable(modSheet), [SpriteManifest.FileName] = Table(replaced with { Name = "Replaced by the mod" }, modOnly) }),
         ]);
 
-        var manifest = SpriteManifest.Load(layers, ThreeQuarterProjection.ViewReachBox);
+        var manifest = SpriteManifest.Load(layers, new ThreeQuarterProjection().PlacementRules);
 
         Assert.IsEmpty(manifest.Problems);
         Assert.IsTrue(manifest.TryGetEntry(modOnly.Id, out var modEntry));
@@ -244,5 +265,24 @@ public sealed class SpriteManifestFileTests
         Assert.AreEqual(spaced, readSpaced);
         StringAssert.Contains(spacedLine, "\"sx\":3");
         Assert.IsFalse(plainLine.Contains("\"sx\"") || plainLine.Contains("\"ox\""), plainLine);
+    }
+
+    [TestMethod]
+    public void ASmoothSheet_IsWrittenAndReadBack_AndACrispOneOmitsTheField()
+    {
+        var smooth = new SpriteSheetRecord("painted.png", 128, 64) { Id = SpriteSheetRecord.IdFor("painted.png"), Smooth = true };
+        var crisp = new SpriteSheetRecord("pixels.png") { Id = SpriteSheetRecord.IdFor("pixels.png") };
+
+        var smoothLine = ContentTable.WriteLine(smooth, SpriteManifest.Types);
+        var crispLine = ContentTable.WriteLine(crisp, SpriteManifest.Types);
+        var read = SpriteSheets.Read(string.Join('\n', ContentTable.Header(SpriteSheets.TableName), smoothLine, crispLine, string.Empty), SpriteSheets.FileName);
+
+        Assert.IsEmpty(read.Problems);
+        Assert.IsTrue(read.TryGet(smooth.Id, out var readSmooth));
+        Assert.IsTrue(readSmooth.Smooth);
+        Assert.IsTrue(read.TryGet(crisp.Id, out var readCrisp));
+        Assert.IsFalse(readCrisp.Smooth);
+        StringAssert.Contains(smoothLine, "\"sm\":true");
+        Assert.DoesNotContain("\"sm\"", crispLine);
     }
 }

@@ -33,7 +33,8 @@ var options = new WorkshopHostOptions(
     FontFamilyFiles: GameFontFamily.Files,
     SpritesheetsDirectory: spritesheetsDirectory,
     SpriteManifestPath: spriteManifestPath,
-    SpriteReachBox: Presentation.MapRendering.GameMapView.ReachBox,
+    SpritePlacementRules: Presentation.MapRendering.GameMapView.PlacementRules,
+    MapTileScaleStep: Presentation.MapRendering.GameMapView.Projection.WholePixelScaleStep,
     EffectsDirectory: "Effects",
     GameLaunchTarget: new GameLaunchTarget(RepositoryPaths.GameExecutablePath(), RepositoryPaths.GameLaunchArguments(), gameShellOutputDirectory, RepositoryPaths.GameShellBuildCommand()),
     CreateTabs: uiEngine =>

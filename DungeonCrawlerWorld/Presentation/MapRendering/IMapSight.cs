@@ -40,6 +40,15 @@ public interface IMapSight
     /// <summary>The tile's sight and light on layer.</summary>
     MapTileSight At(int x, int y, int layer);
 
+    /// <summary>Whether the tile is seen: At's state without working out its light.</summary>
+    bool IsSeen(int x, int y, int layer) => At(x, y, layer).State == MapTileSightState.Seen;
+
+    /// <summary>Whether the tile has ever been seen: At's state without working out its light.</summary>
+    bool IsExplored(int x, int y, int layer) => At(x, y, layer).State != MapTileSightState.Unexplored;
+
+    /// <summary>Whether the player themselves sees the tile now, whatever else is shown: walls between the viewer and it are cut low only then. With no player, as in a tool, false leaves every wall tall and true cuts every wall that hides a floor.</summary>
+    bool IsInPlayersView(int x, int y, int layer) => false;
+
     /// <summary>Whether any tile of the footprint at position, size tiles across (an empty size one tile), is seen.</summary>
     bool SeesAnyOf(Vector3Int position, Vector2Byte size)
     {
@@ -49,7 +58,7 @@ public interface IMapSight
         {
             for (var x = 0; x < width; x++)
             {
-                if (At(position.X + x, position.Y + y, position.Z).State == MapTileSightState.Seen)
+                if (IsSeen(position.X + x, position.Y + y, position.Z))
                 {
                     return true;
                 }
@@ -63,17 +72,22 @@ public interface IMapSight
 /// <summary>Everything seen and fully lit: what a tool shows by default, and the map with no sight at all.</summary>
 public sealed class FullMapSight : IMapSight
 {
-    public static readonly FullMapSight Instance = new();
+    public static readonly FullMapSight Instance = new(cutsNearWalls: false);
 
-    private FullMapSight()
-    {
-    }
+    /// <summary>The same with every wall that stands between the viewer and a floor cut low.</summary>
+    public static readonly FullMapSight WithNearWallsCut = new(cutsNearWalls: true);
+
+    private readonly bool _cutsNearWalls;
+
+    private FullMapSight(bool cutsNearWalls) => _cutsNearWalls = cutsNearWalls;
 
     public int Version => 0;
 
     public float SeenLightLevel => LightField.DefaultSeenLightLevel;
 
     public MapTileSight At(int x, int y, int layer) => MapTileSight.FullyLit;
+
+    public bool IsInPlayersView(int x, int y, int layer) => _cutsNearWalls;
 
     public bool CanSee(int entityId) => true;
 }

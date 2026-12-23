@@ -1,3 +1,5 @@
+using UIEngine.TileMaps;
+using Microsoft.Xna.Framework;
 using Engine.ECS.Systems;
 using Engine.Events;
 using Engine.Math;
@@ -18,7 +20,7 @@ public sealed class FloatingTextControllerTests
         public SimulationClock Clock { get; } = new();
         public FloatingTextController Controller { get; }
 
-        public Harness(IMapSight? sight = null) => Controller = new FloatingTextController(EventBus, Clock, sight ?? FullMapSight.Instance, new Random(7));
+        public Harness(IMapSight? sight = null, MapEntityMotion? motion = null) => Controller = new FloatingTextController(EventBus, Clock, sight ?? FullMapSight.Instance, motion ?? MapEntityMotion.None, new Random(7));
 
         public void Publish(int entityId, FloatingTextKind kind = FloatingTextKind.DamageTaken, ushort amount = 1, int x = 10, int y = 20, int layer = 1, StatusEffectType effectType = default) =>
             EventBus.Publish(new FloatingTextEvent(entityId, kind, amount, new Vector3Int(x, y, layer), new Vector2Byte(1, 1), effectType));
@@ -89,6 +91,24 @@ public sealed class FloatingTextControllerTests
     }
 
     [TestMethod]
+    public void OverAnEntityMidStep_TheTextStartsWhereItIsDrawn()
+    {
+        var steps = new TestEntitySteps { StepFrames = 10 };
+        var motion = new MapEntityMotion(steps);
+        var camera = new TileMapCamera(new MapViewTileArea(new FakeMapView()), new IsometricProjection(), 64);
+        camera.Initialize(new Vector2(1280, 768));
+        camera.CenterOn(new Point(10, 20));
+        steps.Advance(TestEntitySteps.Move(3, 9, 20, 10, 20, layer: 1));
+        motion.Update(FullMapSight.Instance, camera);
+        var harness = new Harness(motion: motion);
+        harness.Publish(3, amount: 12, x: 10, y: 20, layer: 1);
+
+        harness.AdvanceFrames(1);
+
+        Assert.AreEqual(9.6f, harness.ActiveTexts().Single().FootprintCenterTiles.X, 0.001f);
+    }
+
+    [TestMethod]
     public void Update_NextSimulatedFrame_ReleasesTheTextAboveItsEntity()
     {
         var harness = new Harness();
@@ -99,9 +119,10 @@ public sealed class FloatingTextControllerTests
         var text = harness.ActiveTexts().Single();
         Assert.AreEqual(12, text.Amount);
         Assert.AreEqual(1, text.MapLayer);
-        Assert.AreEqual(20f, text.SpawnTilePosition.Y);
-        Assert.IsGreaterThanOrEqualTo(10.5f - FloatingTextChrome.SpawnJitterTiles, text.SpawnTilePosition.X, "A number appears on the left half of its entity.");
-        Assert.IsLessThanOrEqualTo(10.5f, text.SpawnTilePosition.X, "A number appears on the left half of its entity.");
+        Assert.AreEqual(new Vector2(10.5f, 20.5f), text.FootprintCenterTiles);
+        Assert.AreEqual(new Vector2(1f, 1f), text.FootprintSizeTiles);
+        Assert.IsGreaterThanOrEqualTo(-FloatingTextChrome.SpawnJitterTiles, text.JitterTiles, "A number appears on the left half of its entity.");
+        Assert.IsLessThanOrEqualTo(0f, text.JitterTiles, "A number appears on the left half of its entity.");
         Assert.AreEqual(-1, text.VerticalDirection);
         Assert.AreEqual(0, text.AgeFrames);
     }
@@ -242,8 +263,8 @@ public sealed class FloatingTextControllerTests
 
         var texts = harness.ActiveTexts();
         Assert.HasCount(2, texts);
-        Assert.IsLessThanOrEqualTo(10.5f, texts.Single(static text => text.Kind == FloatingTextKind.DamageTaken).SpawnTilePosition.X);
-        Assert.IsGreaterThanOrEqualTo(10.5f, texts.Single(static text => text.Kind == FloatingTextKind.StatusEffectStacksAdded).SpawnTilePosition.X);
+        Assert.IsLessThanOrEqualTo(0f, texts.Single(static text => text.Kind == FloatingTextKind.DamageTaken).JitterTiles);
+        Assert.IsGreaterThanOrEqualTo(0f, texts.Single(static text => text.Kind == FloatingTextKind.StatusEffectStacksAdded).JitterTiles);
     }
 
     [TestMethod]
@@ -264,17 +285,42 @@ public sealed class FloatingTextControllerTests
     }
 
     [TestMethod]
-    [DataRow(FloatingTextKind.Dodged, 21f)]
-    [DataRow(FloatingTextKind.Immune, 21f)]
-    [DataRow(FloatingTextKind.DamageTaken, 20f)]
-    public void Update_FallingTextStartsAtTheBottomOfTheFootprint_RisingTextAtTheTop(FloatingTextKind kind, float expectedSpawnY)
+    [DataRow(false, 1, 1)]
+    [DataRow(false, 3, 2)]
+    [DataRow(true, 1, 1)]
+    [DataRow(true, 3, 2)]
+    public void FallingTextStartsAtTheBottomOfTheFootprintOnScreen_RisingTextAtTheTop_AtItsCentreAcross(bool isometric, int columns, int rows)
     {
-        var harness = new Harness();
-        harness.Publish(3, kind, y: 20);
+        var camera = new TileMapCamera(new MapViewTileArea(new FakeMapView()), isometric ? new IsometricProjection() : new ThreeQuarterProjection(), 64);
+        camera.Initialize(new Vector2(1280, 720));
+        camera.CenterOn(new Point(20, 20));
+        var footprint = camera.FootprintOnScreen(new Point(18, 19), new Point(columns, rows));
+        var center = new Vector2(18 + columns / 2f, 19 + rows / 2f);
 
-        harness.AdvanceFrames(1);
+        var rising = FloatingTextRenderer.StartOnScreen(camera, new FloatingTextInstance(center, new Vector2(columns, rows), 0f, 1, FloatingTextKind.DamageTaken, 1, default, default, 0, 1, -1));
+        var falling = FloatingTextRenderer.StartOnScreen(camera, new FloatingTextInstance(center, new Vector2(columns, rows), 0f, 1, FloatingTextKind.Dodged, 0, default, default, 0, 1, 1));
 
-        Assert.AreEqual(expectedSpawnY, harness.ActiveTexts().Single().SpawnTilePosition.Y);
+        var bounds = footprint.Bounds;
+        Assert.AreEqual(bounds.Top, rising.Y, 1f);
+        Assert.AreEqual(bounds.Bottom, falling.Y, 1f);
+        Assert.AreEqual(bounds.Center.X, rising.X, 1f);
+        Assert.AreEqual(rising.X, falling.X, 0.001f);
+    }
+
+    [TestMethod]
+    public void ATextIsNearTheView_ByWhereItIsOnTheScreen_NotByTheTilesAroundTheView()
+    {
+        var camera = new TileMapCamera(new MapViewTileArea(new FakeMapView()), new IsometricProjection(), 64);
+        camera.Initialize(new Vector2(1280, 720));
+        camera.CenterOn(new Point(20, 20));
+        var region = new TileRegion();
+        camera.FillGridRegion(TileOverscan.None, region);
+        var cornerOfTheTileBox = camera.TileToScreen(new Vector2(region.MinX, region.MinY));
+
+        Assert.IsFalse(FloatingTextRenderer.IsNearView(camera, cornerOfTheTileBox));
+        Assert.IsTrue(FloatingTextRenderer.IsNearView(camera, new Vector2(640, 360)));
+        Assert.IsTrue(FloatingTextRenderer.IsNearView(camera, new Vector2(-100, 800)));
+        Assert.IsFalse(FloatingTextRenderer.IsNearView(camera, new Vector2(640, 900)));
     }
 
     [TestMethod]

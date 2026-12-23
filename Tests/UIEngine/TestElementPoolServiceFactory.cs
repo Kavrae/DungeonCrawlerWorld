@@ -1,3 +1,4 @@
+using Presentation.UI.Details;
 using Microsoft.Xna.Framework;
 using Presentation.UI.Content;
 using UIEngine.Fonts;
@@ -26,6 +27,7 @@ internal static class TestElementPoolServiceFactory
         pool.RegisterFactory(() => new Toggle(services));
         pool.RegisterFactory(() => createTextWindow?.Invoke(pool) ?? new TextWindow(services));
         pool.RegisterFactory(() => createTextBox?.Invoke(pool) ?? new TextBox(services));
+        pool.RegisterFactory(() => new RarityFrameElement(services, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver)));
         pool.RegisterFactory(() => new HotbarSlotElement(services));
         pool.RegisterFactory(() => new TooltipRowsElement(services));
         return pool;

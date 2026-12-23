@@ -46,7 +46,7 @@ public sealed class MapViewState
     /// <summary>See ArmedActionId/ArmedItemStackInstanceId/ArmedDrop -- shared regardless of which is armed.</summary>
     public HotkeySlot? ArmedSlot;
 
-    /// <summary>The player's targeting mode for every activation that offers one: Ground (default) aims at the tile, Target marks the entity on the confirmed tile. Switched with Left Alt (TargetingModeSwitch), kept for the session and not saved yet.</summary>
+    /// <summary>The player's targeting mode for every activation that offers one: Ground (default) aims at the tile, Target marks the entity on the confirmed tile. Switched with T (TargetingModeSwitch), kept for the session and not saved yet.</summary>
     public TargetingMode TargetingMode = TargetingMode.Ground;
 
     /// <summary>How far, as a rounded circle (GridDistance.IsWithinRoundedRadius), Target mode looks for a target when none is under the cursor: around the cursor, or around the player with the cursor off the map.</summary>
@@ -125,6 +125,14 @@ public sealed class MapViewState
     /// <summary>What the player can see: every map reader that names an entity or what a tile holds asks it, and Target mode marks only what it sees (PLAN-field-of-view-and-darkness.md, Decision 10).</summary>
     /// <remarks>The game sets the player's (PlayerMapSight, which sees everything while Admin Mode is on); left as it is, everything is seen.</remarks>
     public IMapSight Sight { get; init; } = FullMapSight.Instance;
+
+    /// <summary>Where each entity is drawn while it steps, which everything drawn on or picked by an entity follows (MapEntityMotion).</summary>
+    /// <remarks>MapWindow updates it once a frame; left as it is, nothing slides.</remarks>
+    public MapEntityMotion EntityMotion { get; init; } = MapEntityMotion.None;
+
+    /// <summary>Finds the entity drawn under the pointer, for everything that reads the pointer on the map.</summary>
+    /// <remarks>MapWindow sets its renderer's, which knows what it draws; until then only tiles are picked.</remarks>
+    public IMapEntityPicker EntityPicker { get; set; } = NoMapEntityPicker.Instance;
 }
 
 /// <summary>

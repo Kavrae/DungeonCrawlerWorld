@@ -5,14 +5,14 @@ namespace SpriteFormat;
 /// <summary>The rules a manifest entry must keep to be loaded, each as the message that refuses it: the game leaves the entry out at load and reports it, a tool refuses the entry at save.</summary>
 /// <remarks>
 /// A linked part holds whole sets of cells (a slot may be empty while the set is unfinished, nothing else may); a Horizontal set holds its
-/// standalone piece; chances are one per variant set, none negative, adding up to 100; PixelsPerTile is positive; a tint is well formed;
+/// standalone piece; an Edges set holds both tall slabs, has PixelsPerTile, and is at most half a tile thick; chances are one per variant set, none negative, adding up to 100; PixelsPerTile is positive; a tint is well formed;
 /// every cell names a sheet the Sheets table holds; a rotation is a quarter turn of a square cell; and every placed cell stays inside the reach box at a 1x1 footprint, a wall's top
 /// counted raised by its face's height so the two together stay inside it.
 /// </remarks>
 public static class SpriteManifestValidation
 {
     /// <summary>Why entry can't be loaded where sprites are held to reach, or null when it can.</summary>
-    public static string? FindProblem(SpriteManifestEntry entry, SpriteSheets sheets, SpriteReachBox reach)
+    public static string? FindProblem(SpriteManifestEntry entry, SpriteSheets sheets, SpritePlacementRules reach)
     {
         var face = entry.Face;
         if (FindProblem(entry.Name, null, face, raisedRows: 0, sheets, reach) is { } faceProblem)
@@ -28,7 +28,7 @@ public static class SpriteManifestValidation
     /// <summary>Why one part of an entry can't be loaded, or null when it can.</summary>
     /// <param name="partName">"top" for a wall's top, null for the entry's own cells.</param>
     /// <param name="raisedRows">How many rows above the entry's tile the part sits: a wall's top, its face's height; otherwise 0.</param>
-    public static string? FindProblem(string entryName, string? partName, SpriteManifestPart part, int raisedRows, SpriteSheets sheets, SpriteReachBox reach)
+    public static string? FindProblem(string entryName, string? partName, SpriteManifestPart part, int raisedRows, SpriteSheets sheets, SpritePlacementRules reach)
     {
         var subject = partName is null ? $"Sprite manifest entry '{entryName}'" : $"Sprite manifest entry '{entryName}' ({partName})";
 
@@ -47,6 +47,27 @@ public static class SpriteManifestValidation
                     return $"{subject} has no standalone piece in variant set {setStart / cellsPerSet + 1}; it is the one piece every set needs, since the left, right and middle pieces fall back to it.";
                 }
             }
+        }
+
+        if (part.Linking == SpriteLinking.Edges)
+        {
+            if (part.PixelsPerTile is null)
+            {
+                return $"{subject} is a set of Edges slabs, which stand on part of a tile, so it needs PixelsPerTile.";
+            }
+
+            for (var setStart = 0; setStart < part.Cells.Count; setStart += cellsPerSet)
+            {
+                if (part.Cells[setStart + SpriteLinks.EdgeSlabAlongXTall] is null || part.Cells[setStart + SpriteLinks.EdgeSlabAlongYTall] is null)
+                {
+                    return $"{subject} lacks a tall slab in variant set {setStart / cellsPerSet + 1}; every set needs the tall slabs along x and along y, since the cut ones fall back to them.";
+                }
+            }
+        }
+
+        if (part.EdgeThicknessPixels is { } thickness && (part.Linking != SpriteLinking.Edges || thickness < 1 || thickness * 2 > part.PixelsPerTile))
+        {
+            return $"{subject} has an edge thickness of {thickness}; only a set of Edges slabs has one, from 1 to half its PixelsPerTile.";
         }
 
         if (part.VariantWeights is { } weights)
@@ -100,7 +121,7 @@ public static class SpriteManifestValidation
     }
 
     /// <summary>The first cell of part outside reach at a 1x1 footprint, as its refusal, or null when every cell is inside.</summary>
-    public static string? FindReachProblem(string entryName, string? partName, SpriteManifestPart part, int raisedRows, SpriteSheets sheets, SpriteReachBox reach)
+    public static string? FindReachProblem(string entryName, string? partName, SpriteManifestPart part, int raisedRows, SpriteSheets sheets, SpritePlacementRules reach)
     {
         foreach (var cell in part.Cells)
         {

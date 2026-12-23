@@ -9,7 +9,7 @@ namespace Workshop.Sprites;
 
 /// <summary>One spritesheet, zoomed, with the selected entry's grid and cells marked on it: a wall's face and top in their own colours.</summary>
 /// <remarks>
-/// The wheel zooms (whole multiples, 1x to 16x) about the view's centre; a right-drag pans. A left press and release on one grid
+/// It opens at the scale the game draws the sheet at. The wheel zooms (ZoomLevels) about the view's centre; a right-drag pans. A left press and release on one grid
 /// cell is a click: on one of the entry's cells it selects that cell (CellClicked), anywhere else -- or anywhere with Shift held
 /// -- it asks to place from there (PlaceRequested, start equal to end). A left drag across cells asks to place exactly the cells
 /// dragged over, outlined while it lasts. The sheet is drawn as it is on disk -- a cell's turn, flip and tint are the previews'.
@@ -17,7 +17,9 @@ namespace Workshop.Sprites;
 public sealed class SpriteSheetView(ElementServices services)
     : Element(services)
 {
-    private const int MaximumZoom = 16;
+    /// <summary>What the wheel steps through, from whatever the sheet opened at to the next one.</summary>
+    private static readonly float[] ZoomLevels = [0.125f, 0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f, 4f, 6f, 8f, 12f, 16f];
+
     private const int CellOutlineThickness = 2;
     private const int PendingOutlineThickness = 2;
 
@@ -33,7 +35,8 @@ public sealed class SpriteSheetView(ElementServices services)
     private SpriteSheetRecord? _sheet;
     private SpriteCellSelection? _selected;
     private Color _background = SpritesTabPalette.ViewBackground;
-    private int _zoom = 1;
+    private float _zoom = 1f;
+    private float _openingZoom;
     private Vector2 _pan;
     private Vector2 _panAtDragStart;
     private (int Column, int Row)? _pressedCell;
@@ -41,7 +44,7 @@ public sealed class SpriteSheetView(ElementServices services)
     private (int Column, int Row) _draggedToCell;
 
     /// <summary>The zoom the sheet is drawn at: screen pixels per sheet pixel.</summary>
-    public int Zoom => _zoom;
+    public float Zoom => _zoom;
 
     /// <summary>The sheet shown; null for none.</summary>
     public SpriteSheetRecord? Sheet => _sheet;
@@ -59,17 +62,20 @@ public sealed class SpriteSheetView(ElementServices services)
     /// <summary>The colour behind the sheet.</summary>
     public void SetBackground(Color background) => _background = background;
 
-    /// <summary>Shows sheet, cut by its grid, with entry's cells on it marked and selected outlined; a different sheet than before is zoomed to fit the view's width; nothing marked when entry is null.</summary>
-    public void Show(SpriteEntryView? entry, SpriteSheetRecord? sheet, SpriteCellSelection? selected)
+    /// <summary>Shows sheet, cut by its grid, with entry's cells on it marked and selected outlined; nothing marked when entry is null.</summary>
+    /// <param name="gameScale">The scale the game draws it at (SpriteGameScale): what a different sheet than before, or the same one at a different scale, opens at.</param>
+    public void Show(SpriteEntryView? entry, SpriteSheetRecord? sheet, SpriteCellSelection? selected, float gameScale)
     {
-        var isNewSheet = sheet?.Path != _sheet?.Path;
+        var openingZoom = Math.Clamp(gameScale, ZoomLevels[0], ZoomLevels[^1]);
+        var isOpening = sheet?.Path != _sheet?.Path || openingZoom != _openingZoom;
         _sheet = sheet;
         _selected = selected;
         _markedCells.Clear();
-        if (isNewSheet)
+        if (isOpening)
         {
             _pan = Vector2.Zero;
-            _zoom = sheet is not null && _drawer.TextureOf(sheet.Path) is { } texture ? Math.Clamp((int)(ContentSize.X / texture.Width), 1, MaximumZoom) : 1;
+            _openingZoom = openingZoom;
+            _zoom = openingZoom;
         }
 
         if (entry is null || sheet is null)
@@ -95,13 +101,15 @@ public sealed class SpriteSheetView(ElementServices services)
         var spriteBatch = Render.Batch;
         spriteBatch.FillRectangle(new Rectangle(0, 0, (int)ContentSize.X, (int)ContentSize.Y), _background);
 
-        if (_sheet is not { } sheet || _drawer.TextureOf(sheet.Path) is not { } texture)
+        if (_sheet is not { } sheet || _drawer.TextureOf(sheet) is not { } texture)
         {
             return;
         }
 
         var origin = new Point((int)_pan.X, (int)_pan.Y);
-        spriteBatch.Draw(texture, new Rectangle(origin.X, origin.Y, texture.Width * _zoom, texture.Height * _zoom), Color.White);
+        var sheetWidth = Zoomed(texture.Width);
+        var sheetHeight = Zoomed(texture.Height);
+        spriteBatch.Draw(texture, new Rectangle(origin.X, origin.Y, sheetWidth, sheetHeight), Color.White);
 
         if (sheet.CellWidth > 0 && sheet.CellHeight > 0)
         {
@@ -109,10 +117,10 @@ public sealed class SpriteSheetView(ElementServices services)
             for (var column = 0; column < columns; column++)
             {
                 var left = sheet.LeftOf(column);
-                spriteBatch.FillRectangle(new Rectangle(origin.X + left * _zoom, origin.Y, 1, texture.Height * _zoom), GridColor);
+                spriteBatch.FillRectangle(new Rectangle(origin.X + Zoomed(left), origin.Y, 1, sheetHeight), GridColor);
                 if (sheet.SpacingX > 0 || column == columns - 1)
                 {
-                    spriteBatch.FillRectangle(new Rectangle(origin.X + (left + sheet.CellWidth) * _zoom, origin.Y, 1, texture.Height * _zoom), GridColor);
+                    spriteBatch.FillRectangle(new Rectangle(origin.X + Zoomed(left + sheet.CellWidth), origin.Y, 1, sheetHeight), GridColor);
                 }
             }
 
@@ -120,10 +128,10 @@ public sealed class SpriteSheetView(ElementServices services)
             for (var row = 0; row < rows; row++)
             {
                 var top = sheet.TopOf(row);
-                spriteBatch.FillRectangle(new Rectangle(origin.X, origin.Y + top * _zoom, texture.Width * _zoom, 1), GridColor);
+                spriteBatch.FillRectangle(new Rectangle(origin.X, origin.Y + Zoomed(top), sheetWidth, 1), GridColor);
                 if (sheet.SpacingY > 0 || row == rows - 1)
                 {
-                    spriteBatch.FillRectangle(new Rectangle(origin.X, origin.Y + (top + sheet.CellHeight) * _zoom, texture.Width * _zoom, 1), GridColor);
+                    spriteBatch.FillRectangle(new Rectangle(origin.X, origin.Y + Zoomed(top + sheet.CellHeight), sheetWidth, 1), GridColor);
                 }
             }
         }
@@ -156,7 +164,10 @@ public sealed class SpriteSheetView(ElementServices services)
     }
 
     private Rectangle ToView(Point origin, SpriteSourceRectangle source) =>
-        new(origin.X + source.X * _zoom, origin.Y + source.Y * _zoom, source.Width * _zoom, source.Height * _zoom);
+        new(origin.X + Zoomed(source.X), origin.Y + Zoomed(source.Y), Zoomed(source.X + source.Width) - Zoomed(source.X), Zoomed(source.Y + source.Height) - Zoomed(source.Y));
+
+    /// <summary>How many view pixels from the sheet's edge a sheet pixel is drawn.</summary>
+    private int Zoomed(int sheetPixels) => (int)MathF.Round(sheetPixels * _zoom);
 
     /// <summary>The sheet pixel under a screen position; null when no sheet is shown.</summary>
     private Point? SheetPixelAt(Point screenPosition)
@@ -173,7 +184,7 @@ public sealed class SpriteSheetView(ElementServices services)
     /// <summary>The grid cell under a screen position, held on the sheet when clamped; null off the sheet when not, or with no sheet.</summary>
     private (int Column, int Row)? GridCellAt(Point screenPosition, bool clamped)
     {
-        if (SheetPixelAt(screenPosition) is not { } pixel || _sheet is not { CellWidth: > 0, CellHeight: > 0 } sheet || _drawer.TextureOf(sheet.Path) is not { } texture)
+        if (SheetPixelAt(screenPosition) is not { } pixel || _sheet is not { CellWidth: > 0, CellHeight: > 0 } sheet || _drawer.TextureOf(sheet) is not { } texture)
         {
             return null;
         }
@@ -250,9 +261,12 @@ public sealed class SpriteSheetView(ElementServices services)
 
     protected override bool OnMouseWheelAction(int notches)
     {
-        var zoom = Math.Clamp(_zoom + Math.Sign(notches), 1, MaximumZoom);
-        if (zoom != _zoom)
+        var next = notches > 0
+            ? Array.FindIndex(ZoomLevels, level => level > _zoom)
+            : Array.FindLastIndex(ZoomLevels, level => level < _zoom);
+        if (notches != 0 && next >= 0)
         {
+            var zoom = ZoomLevels[next];
             var centre = ContentSize / 2f;
             _pan = centre - (centre - _pan) * zoom / _zoom;
             _zoom = zoom;

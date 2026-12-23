@@ -133,7 +133,7 @@ public sealed class ContentTableLinesTests
         table.Put(added, Line(added, "Added"));
 
         var written = table.ToText();
-        Assert.IsFalse(written.Replace("\r\n", string.Empty, StringComparison.Ordinal).Contains('\n'));
+        Assert.DoesNotContain("\n", written.Replace("\r\n", string.Empty, StringComparison.Ordinal));
         Assert.Contains(Line(added, "Added") + "\r\n", written);
         Assert.AreEqual(text, ContentTableLines.Parse(text).ToText());
     }

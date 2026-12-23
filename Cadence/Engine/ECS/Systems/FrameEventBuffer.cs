@@ -21,8 +21,12 @@ public interface IFrameScoped
 /// </remarks>
 public sealed class FrameEventBuffer<T> : IFrameScoped
 {
-    private readonly List<T> _items = [];
+    private List<T> _items = [];
+    private List<T> _lastFrameItems = [];
     private bool _hasBeenRead;
+
+    /// <summary>What the last finished frame recorded, for a reader outside the simulation, which only runs between frames: valid until the next frame ends.</summary>
+    public ReadOnlySpan<T> LastFrameItemSpan => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_lastFrameItems);
 
     /// <summary>Reading marks the buffer read for this cycle -- see Record's own doc comment for why.</summary>
     public IReadOnlyList<T> Items
@@ -82,10 +86,12 @@ public sealed class FrameEventBuffer<T> : IFrameScoped
         return true;
     }
 
-    /// <summary>Clears the buffer for the next frame.</summary>
+    /// <summary>Clears the buffer for the next frame, keeping this one's items as LastFrameItemSpan.</summary>
     public void ClearFrame()
     {
+        (_items, _lastFrameItems) = (_lastFrameItems, _items);
         _items.Clear();
+        _items.EnsureCapacity(_lastFrameItems.Capacity);
         _hasBeenRead = false;
     }
 }

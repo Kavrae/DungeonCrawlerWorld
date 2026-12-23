@@ -218,7 +218,7 @@ public sealed class EffectFormattingTests
         AssertDamageLine(Action("Lightning Bolt"), "lightning", GameTextColorNames.Lightning);
 
         var physical = ItemComparisonStatExtraction.ExtractEffectStats(Action("Power Attack"), Names, DetailsMode.Simple).Single(stat => stat.Key.StartsWith("effect:damage:", StringComparison.Ordinal)).DisplayText;
-        Assert.IsFalse(physical.Text.Contains("physical"), physical.Text);
+        Assert.DoesNotContain("physical", physical.Text, physical.Text);
         Assert.AreEqual(Keyword(null), StyleOf(physical, "damage"));
 
         var magic = Simple(new DirectDamage(GameTags.DamageMagic, 3, 3));
@@ -321,12 +321,12 @@ public sealed class EffectFormattingTests
         var dread = TestContent.Aura(BuiltInAuraIds.DreadAura);
 
         var advanced = ItemComparisonStatExtraction.ExtractEffectStats(dread.Effects, Names, DetailsMode.Advanced);
-        Assert.AreEqual(2, advanced.Count);
+        Assert.HasCount(2, advanced);
         Assert.AreEqual("x4 😨 Caution (2s)", advanced[0].DisplayText.Text);
         Assert.AreEqual(EffectFormatting.LockedDuration, advanced[1].DisplayText.Text);
         Assert.AreEqual(EffectFormatting.LockedDurationTooltip, advanced[1].TooltipText);
 
-        Assert.AreEqual(1, ItemComparisonStatExtraction.ExtractEffectStats(dread.Effects, Names, DetailsMode.Simple).Count);
+        Assert.HasCount(1, ItemComparisonStatExtraction.ExtractEffectStats(dread.Effects, Names, DetailsMode.Simple));
     }
 
     [TestMethod]
@@ -351,7 +351,7 @@ public sealed class EffectFormattingTests
 
         var toxicIdol = TestContent.Item(BuiltInItemIds.ToxicIdol);
         var itemDetailsLines = ItemComparisonStatExtraction.ExtractEffectStats(toxicIdol, Names, DetailsMode.Simple);
-        Assert.AreEqual(1, itemDetailsLines.Count);
+        Assert.HasCount(1, itemDetailsLines);
         Assert.AreEqual("● Size 4 Poison Aura", itemDetailsLines[0].DisplayText.Text);
         Assert.AreEqual(16, itemDetailsLines[0].ComparableValue);
     }

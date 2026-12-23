@@ -46,7 +46,7 @@ public static class BuiltInMenuCommands
             abilityScores.ToggleAbilityScoreWindow, () => !abilityScores.IsInventoryDisabled()));
 
         catalog.Register(new MenuCommand(
-            BuiltInMenuCommandIds.SwitchTargetingMode, "Switch targeting mode", "Switches between Target and Ground targeting (also Left Alt).",
+            BuiltInMenuCommandIds.SwitchTargetingMode, "Switch targeting mode", "Switches between Target and Ground targeting (also T).",
             SpriteId: null, TargetingModeGlyph, GameWindowPalette.SlotGlyphColor, "Switch",
             targetingModeSwitch.Switch, static () => true));
     }

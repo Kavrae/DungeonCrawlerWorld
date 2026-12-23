@@ -34,8 +34,8 @@ public sealed class TargetSchematicCalloutTests
     {
         var bolt = new TargetingSpec(TargetShape.SingleTarget, 6);
 
-        Assert.AreEqual(0, TargetSchematicPlanner.CalloutsOf(bolt).Count);
-        Assert.AreEqual(Simple(bolt).Strokes.Count, Advanced(bolt).Strokes.Count);
+        Assert.IsEmpty(TargetSchematicPlanner.CalloutsOf(bolt));
+        Assert.HasCount(Simple(bolt).Strokes.Count, Advanced(bolt).Strokes);
         CollectionAssert.AreEqual(LabelsOf(Simple(bolt)).ToList(), LabelsOf(Advanced(bolt)).ToList());
     }
 
@@ -44,7 +44,7 @@ public sealed class TargetSchematicCalloutTests
     {
         var circle = new TargetingSpec(TargetShape.Circle, 5, 3);
 
-        Assert.AreEqual(0, TargetSchematicPlanner.CalloutsOf(circle).Count);
+        Assert.IsEmpty(TargetSchematicPlanner.CalloutsOf(circle));
         CollectionAssert.AreEquivalent(LabelsOf(Simple(circle)).ToList(), LabelsOf(Advanced(circle)).ToList());
     }
 
@@ -55,12 +55,12 @@ public sealed class TargetSchematicCalloutTests
 
         var hitMark = schematic.Strokes.Single(static stroke => stroke.Role == TargetSchematicStrokeRole.Path && stroke.Kind == TargetSchematicStrokeKind.Arc);
         var breakMark = schematic.Strokes.Single(static stroke => stroke.Kind == TargetSchematicStrokeKind.BreakMark);
-        Assert.IsTrue(hitMark.Start.X > breakMark.Start.X);
+        Assert.IsGreaterThan(breakMark.Start.X, hitMark.Start.X);
 
         var unbroken = Advanced(Fireball with { MaximumRange = 6 });
         var unbrokenHit = unbroken.Strokes.Single(static stroke => stroke.Role == TargetSchematicStrokeRole.Path && stroke.Kind == TargetSchematicStrokeKind.Arc);
         var aim = unbroken.Strokes.Single(static stroke => stroke.Role == TargetSchematicStrokeRole.Aim);
-        Assert.IsTrue(unbrokenHit.Start.X - unbroken.CasterPosition.X < (aim.Start.X - unbroken.CasterPosition.X) / 2f, "with no break, the hit mark stays in the path's first half");
+        Assert.IsLessThan((aim.Start.X - unbroken.CasterPosition.X) / 2f, unbrokenHit.Start.X - unbroken.CasterPosition.X, "with no break, the hit mark stays in the path's first half");
     }
 
     [TestMethod]
@@ -85,7 +85,7 @@ public sealed class TargetSchematicCalloutTests
 
         var outer = schematic.Labels.Single(static slot => slot.Label == TargetSchematicLabel.AreaSize);
         var inner = schematic.Labels.Single(static slot => slot.Label == TargetSchematicLabel.InnerRadius);
-        Assert.IsTrue(inner.Anchor.X < outer.Anchor.X, "the inner radius is called out on the left, the outer on the right");
+        Assert.IsLessThan(outer.Anchor.X, inner.Anchor.X, "the inner radius is called out on the left, the outer on the right");
     }
 
     [TestMethod]
@@ -131,7 +131,7 @@ public sealed class TargetSchematicCalloutTests
             LabelsOf(schematic).ToList());
         var aim = schematic.Strokes.Single(static stroke => stroke.Role == TargetSchematicStrokeRole.Aim);
         var pathTip = schematic.Strokes.First(static stroke => stroke.Role == TargetSchematicStrokeRole.Path && stroke.Kind == TargetSchematicStrokeKind.Arrowhead && stroke.StartRadians == 0f);
-        Assert.IsTrue(aim.Start.X < pathTip.Start.X, "the path runs on past the aim");
+        Assert.IsLessThan(pathTip.Start.X, aim.Start.X, "the path runs on past the aim");
         Assert.IsTrue(schematic.Strokes.Any(static stroke => stroke.Role == TargetSchematicStrokeRole.Wall && stroke.Kind == TargetSchematicStrokeKind.Hatch));
         Assert.AreEqual(2, schematic.Strokes.Count(static stroke => stroke.Role == TargetSchematicStrokeRole.Path && stroke.Kind == TargetSchematicStrokeKind.Arrowhead), "the path's arrow and the fold's");
     }
@@ -144,11 +144,11 @@ public sealed class TargetSchematicCalloutTests
 
         var hatch = schematic.Strokes.Single(static stroke => stroke.Kind == TargetSchematicStrokeKind.Hatch);
         Assert.AreEqual(TargetSchematicStrokeRole.Wall, hatch.Role);
-        Assert.IsTrue(hatch.Start.X > schematic.CasterPosition.X);
+        Assert.IsGreaterThan(schematic.CasterPosition.X, hatch.Start.X);
         var range = schematic.Labels.Single(static slot => slot.Label == TargetSchematicLabel.Range);
         var minimum = schematic.Labels.Single(static slot => slot.Label == TargetSchematicLabel.MinimumRange);
-        Assert.IsTrue(minimum.Anchor.Y > range.Anchor.Y);
-        Assert.IsTrue(minimum.Anchor.X < range.Anchor.X, "the minimum is nearer the caster");
+        Assert.IsGreaterThan(range.Anchor.Y, minimum.Anchor.Y);
+        Assert.IsLessThan(range.Anchor.X, minimum.Anchor.X, "the minimum is nearer the caster");
     }
 
     [TestMethod]

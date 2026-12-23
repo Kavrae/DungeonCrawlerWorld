@@ -29,11 +29,11 @@ public sealed class TargetSchematicAuraTests
         var aura = new TargetSchematicAura(TorchLight with { Falloff = AuraFalloff.Linear }, 16, 4);
         var bands = BandsOf(TargetSchematicPlanner.PlanAuraReachToFit(aura, Metrics.LabelSize, new Vector2(400f, 200f)));
 
-        Assert.AreEqual(5, bands.Count, "one band per distance, 0 to 4");
+        Assert.HasCount(5, bands, "one band per distance, 0 to 4");
         for (var index = 1; index < bands.Count; index++)
         {
-            Assert.IsTrue(bands[index].Radius < bands[index - 1].Radius, "outermost first");
-            Assert.IsTrue(Distance(bands[index].Fill, TorchLight.GlowColor) <= Distance(bands[index - 1].Fill, TorchLight.GlowColor), "nearer the source, nearer the glow");
+            Assert.IsLessThan(bands[index - 1].Radius, bands[index].Radius, "outermost first");
+            Assert.IsLessThanOrEqualTo(Distance(bands[index - 1].Fill, TorchLight.GlowColor), Distance(bands[index].Fill, TorchLight.GlowColor), "nearer the source, nearer the glow");
         }
     }
 
@@ -54,7 +54,7 @@ public sealed class TargetSchematicAuraTests
 
         var bands = BandsOf(TargetSchematicPlanner.PlanAuraReachToFit(aura, Metrics.LabelSize, new Vector2(400f, 200f)));
 
-        Assert.IsTrue(bands.Count < aura.Size + 1);
+        Assert.IsLessThan(aura.Size + 1, bands.Count);
         var edgeStrength = AuraFalloff.Linear.ValueAt(aura.Power, aura.Size, aura.Size) / (float)aura.Power;
         Assert.AreEqual(TargetSchematicPlanner.AuraBandColor(aura, edgeStrength), bands[0].Fill);
         Assert.AreEqual(TargetSchematicPlanner.AuraBandColor(aura, 1f), bands[^1].Fill);
@@ -87,14 +87,14 @@ public sealed class TargetSchematicAuraTests
         var radius = schematic.Labels.Single(static slot => slot.Label == TargetSchematicLabel.AuraRadius);
         Assert.IsTrue(radius.Anchor.Y > range.Anchor.Y && radius.Anchor.X > range.Anchor.X, "the radius is measured on its own row, out from the aim");
         var path = schematic.Strokes.Where(static stroke => stroke.Role == TargetSchematicStrokeRole.Path && stroke.Kind == TargetSchematicStrokeKind.Line).Max(static stroke => stroke.End.X);
-        Assert.IsTrue(path < aim.Start.X - TargetSchematicBands.ShapeUnits(aura.Size) * Metrics.Unit, "the path stops at the diamond's edge");
+        Assert.IsLessThan(aim.Start.X - TargetSchematicBands.ShapeUnits(aura.Size) * Metrics.Unit, path, "the path stops at the diamond's edge");
     }
 
     [TestMethod]
     public void OnlyAnActivationThatIsUsed_PlacesItsAuras_AToggleHoldsThem()
     {
-        Assert.AreEqual(1, ActivatableDetailsSections.AurasPlacedBy(Torch, preview: null).Count);
-        Assert.AreEqual(0, ActivatableDetailsSections.AurasPlacedBy(TestContent.Action(BuiltInActionIds.ToxicAura), preview: null).Count);
+        Assert.HasCount(1, ActivatableDetailsSections.AurasPlacedBy(Torch, preview: null));
+        Assert.IsEmpty(ActivatableDetailsSections.AurasPlacedBy(TestContent.Action(BuiltInActionIds.ToxicAura), preview: null));
     }
 
     private static float Distance(Color first, Color second) =>

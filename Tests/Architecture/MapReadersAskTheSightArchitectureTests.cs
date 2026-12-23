@@ -29,6 +29,8 @@ public sealed class MapReadersAskTheSightArchitectureTests
         [Path.Combine("UI", "FloatingText", "FloatingTextController.cs")] = null,
         [Path.Combine("MapRendering", "MapGameOverlay.cs")] = null,
         [Path.Combine("MapRendering", "MapRenderer.cs")] = null,
+        [Path.Combine("MapRendering", "MapItemLabels.cs")] = null,
+        [Path.Combine("MapRendering", "MapEntityPicker.cs")] = null,
         [Path.Combine("Input", "DragDrop", "MapDropHandler.cs")] = "shows and drops into the receiver Game decides (IMapViewQuery.FindDropReceiverAt), which is chosen among what the player sees",
         [Path.Combine("MapRendering", "MapDrawOrder.cs")] = "plans the row walk, whose occupants MapRenderer draws only when its IMapSight sees them",
         [Path.Combine("MapRendering", "FlyingShadows.cs")] = "a flyer shares the ground's sight, so its shadow lies on a seen tile only when the flyer is seen; MapRenderer lights it and the inspector asks only of a seen tile",

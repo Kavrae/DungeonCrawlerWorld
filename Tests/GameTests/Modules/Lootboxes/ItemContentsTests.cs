@@ -2,6 +2,7 @@ using Engine.Math;
 using Engine.Tags;
 using Game.Modules.Inventory;
 using Game.Modules.Lootboxes;
+using Game.Modules.Rarity;
 using Game.Tags;
 using Microsoft.Xna.Framework;
 
@@ -24,7 +25,7 @@ public sealed class ItemContentsTests
 
         var lootboxCatalog = new LootboxCatalog(itemCatalog);
         lootboxCatalog.Register(LootboxTypes.Adventurer);
-        lootboxCatalog.GetOrCreateItem(new LootboxKind(LootboxTypes.Adventurer.Id, LootboxRarity.Bronze));
+        lootboxCatalog.GetOrCreateItem(new LootboxKind(LootboxTypes.Adventurer.Id, ItemRarity.Bronze));
         return itemCatalog;
     }
 

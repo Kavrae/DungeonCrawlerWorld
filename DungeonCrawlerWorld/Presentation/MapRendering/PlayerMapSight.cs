@@ -44,5 +44,12 @@ public sealed class PlayerMapSight(SightView sight) : IMapSight
         return sight.IsExplored(tile) ? MapTileSight.Remembered : MapTileSight.Unexplored;
     }
 
+    public bool IsSeen(int x, int y, int layer) => sight.SeesEverything || sight.IsSeen(new Vector3Int(x, y, layer));
+
+    public bool IsExplored(int x, int y, int layer) => sight.SeesEverything || sight.IsExplored(new Vector3Int(x, y, layer));
+
+    /// <summary>The player's own sight even while Admin Mode shows everything.</summary>
+    public bool IsInPlayersView(int x, int y, int layer) => sight.IsSeen(new Vector3Int(x, y, layer));
+
     public bool CanSee(int entityId) => sight.CanSee(entityId);
 }

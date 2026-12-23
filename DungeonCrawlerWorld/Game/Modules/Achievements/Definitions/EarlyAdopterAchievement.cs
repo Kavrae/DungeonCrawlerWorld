@@ -1,5 +1,6 @@
 ﻿using Game.Modules.Crawler.Components;
 using Game.Modules.Lootboxes;
+using Game.Modules.Rarity;
 using Game.World;
 
 namespace Game.Modules.Achievements.Definitions;
@@ -18,7 +19,7 @@ public sealed class EarlyAdopterAchievement : IAchievementDefinition
 
     public string Description => "You are one of the first 5,000 Crawlers to enter a new World Dungeon. Sucker.";
 
-    public LootboxReward? Lootbox => new(LootboxTypes.Adventurer.Id, LootboxRarity.Silver);
+    public LootboxReward? Lootbox => new(LootboxTypes.Adventurer.Id, ItemRarity.Silver);
 
     public string RewardText => "";
 

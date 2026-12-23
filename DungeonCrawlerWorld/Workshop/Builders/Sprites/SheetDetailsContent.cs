@@ -8,7 +8,7 @@ using Workshop.Sprites;
 namespace Builders.Sprites;
 
 /// <summary>A sheet's details: its name, the whole sheet cut by its grid (SpriteSheetView), and the lines it compares by -- cell size, grid, and how many sprites draw from it.</summary>
-public sealed class SheetDetailsContent(ElementServices services, SpriteCellDrawer drawer, Func<Guid, int> spritesDrawingFrom, EffectTextNames names)
+public sealed class SheetDetailsContent(ElementServices services, SpriteCellDrawer drawer, Func<Guid, int> spritesDrawingFrom, Func<SpriteSheetRecord, float> gameScaleOf, EffectTextNames names)
     : IDetailsContent
 {
     public const string StatsHeading = "Sheet";
@@ -44,7 +44,7 @@ public sealed class SheetDetailsContent(ElementServices services, SpriteCellDraw
                 DetailsPreviewRow.Build<SpriteSheetView>(services.ElementPoolService, host, width, SheetViewHeight, view =>
                 {
                     view.Configure(drawer);
-                    view.Show(null, sheet, null);
+                    view.Show(null, sheet, null, gameScaleOf(sheet));
                 });
                 break;
             case DetailsSection.Effects:
@@ -56,7 +56,7 @@ public sealed class SheetDetailsContent(ElementServices services, SpriteCellDraw
     /// <summary>The lines a sheet compares by: its path (no better or worse), its cell size, its grid of whole cells, and how many sprites draw from it.</summary>
     public IReadOnlyList<ItemComparisonStat> StatsOf(SpriteSheetRecord sheet)
     {
-        var texture = drawer.TextureOf(sheet.Path);
+        var texture = drawer.TextureOf(sheet);
         var users = spritesDrawingFrom(sheet.Id);
         return
         [

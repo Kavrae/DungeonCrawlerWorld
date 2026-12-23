@@ -6,8 +6,10 @@ using Game.Effects.Entries;
 using Engine.Tiles;
 using Game.Modules.Actions;
 using Game.Modules.Auras;
+using Game.Modules.Rarity;
 using Game.Views;
 using Microsoft.Xna.Framework;
+using Presentation.Rendering;
 using Presentation.UI.Chrome;
 using Presentation.UI.ColorPalettes;
 using Presentation.UI.Targeting;
@@ -78,7 +80,8 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         BuildNameRow(host, definition.SpriteId, definition.Glyph, definition.GlyphColor, definition.Name, width, reservedRightWidth);
 
     /// <summary>The sprite or glyph beside name in the doubled name font, for something that isn't an action or item (an aura).</summary>
-    public Window BuildNameRow(Window host, Guid? spriteId, string glyph, Color glyphColor, string name, float width, float reservedRightWidth = 0f)
+    /// <param name="rarity">The rarity its icon is framed for; null for no frame.</param>
+    public Window BuildNameRow(Window host, Guid? spriteId, string glyph, Color glyphColor, string name, float width, float reservedRightWidth = 0f, ItemRarity? rarity = null)
     {
         // Row content height is the taller of the icon and the (doubled) name text -- not just IconSize, since
         // _nameFont's own line height can exceed it. The row's outer width is a hard constraint (must equal width
@@ -88,7 +91,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         var rowContentHeight = System.Math.Max(IconSize, nameLineHeight);
         var row = CreateRowWindow(host, width, rowContentHeight + host.ContentPadding.Y * 2);
 
-        AddIcon(row, spriteId, glyph, glyphColor, rowContentHeight);
+        AddIcon(row, spriteId, glyph, glyphColor, rowContentHeight, rarity);
 
         // A row has no side padding (CreateRowWindow), so its content is the whole width -- a hard constraint, so the
         // text shrinks to fit instead.
@@ -114,9 +117,9 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
     private const float NameRowButtonGap = 6f;
 
     /// <summary>The name row with buttons right-aligned at its top, left to right, the name shortened to leave them room -- Item Details' and Action Details' Compare, Stop Comparison and mode buttons.</summary>
-    public Window BuildNameRowWithButtons(Window host, Guid? spriteId, string glyph, Color glyphColor, string name, float width, IReadOnlyList<(string Label, Action OnClicked)> buttons)
+    public Window BuildNameRowWithButtons(Window host, Guid? spriteId, string glyph, Color glyphColor, string name, float width, IReadOnlyList<(string Label, Action OnClicked)> buttons, ItemRarity? rarity = null)
     {
-        var row = BuildNameRow(host, spriteId, glyph, glyphColor, name, width, reservedRightWidth: ButtonsWidth(buttons));
+        var row = BuildNameRow(host, spriteId, glyph, glyphColor, name, width, reservedRightWidth: ButtonsWidth(buttons), rarity);
         AddRightAlignedButtons(row, width, buttons);
         return row;
     }
@@ -761,16 +764,28 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         return row;
     }
 
-    private void AddIcon(Window row, Guid? spriteId, string glyph, Color glyphColor, float rowContentHeight)
+    private void AddIcon(Window row, Guid? spriteId, string glyph, Color glyphColor, float rowContentHeight, ItemRarity? rarity = null)
     {
-        var icon = elementPoolService.CreateElement<IconElement>(row, new ElementOptions
+        var position = new Vector2(0, (rowContentHeight - IconSize) / 2f);
+        var size = new Vector2(IconSize, IconSize);
+        if (rarity is { } framedRarity)
         {
-            Hierarchy = new ElementHierarchyOptions { CanContainChildren = false },
-            Layout = new ElementLayoutOptions { RelativePosition = new Vector2(0, (rowContentHeight - IconSize) / 2f), Size = new Vector2(IconSize, IconSize), DisplayMode = ElementDisplayMode.Fixed },
-            Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
-            Content = new ElementContentOptions { ContentColor = Color.Transparent },
-        });
-        icon.Configure(spriteId, glyph, glyphColor, new Vector2(IconSize, IconSize));
+            var frame = elementPoolService.CreateElement<RarityFrameElement>(row, IconOptions(position, size));
+            frame.Configure(framedRarity);
+            row.AddChild(frame);
+            (position, size) = RarityFrameRenderer.IconAreaWithin(position, size);
+        }
+
+        var icon = elementPoolService.CreateElement<IconElement>(row, IconOptions(position, size));
+        icon.Configure(spriteId, glyph, glyphColor, size);
         row.AddChild(icon);
     }
+
+    private static ElementOptions IconOptions(Vector2 position, Vector2 size) => new()
+    {
+        Hierarchy = new ElementHierarchyOptions { CanContainChildren = false },
+        Layout = new ElementLayoutOptions { RelativePosition = position, Size = size, DisplayMode = ElementDisplayMode.Fixed },
+        Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
+        Content = new ElementContentOptions { ContentColor = Color.Transparent },
+    };
 }

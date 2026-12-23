@@ -49,6 +49,13 @@ internal sealed class MapDrawRecording : ISpriteDrawTarget
         Add($"Fill {Format(destination)} {Format(color)} {Format(style)}");
     }
 
+    public void FillDiamond(Vector2 topLeft, Vector2 size, Color color, SpriteDrawStyle style)
+    {
+        var box = new Rectangle((int)topLeft.X, (int)topLeft.Y, (int)size.X, (int)size.Y);
+        Keep(RecordedDrawKind.Fill, string.Empty, null, box, topLeft, color, style);
+        Add($"Fill diamond {Format(box)} {Format(color)} {Format(style)}");
+    }
+
     public void FillRectangle(Vector2 position, Vector2 size, float rotation, Vector2 normalizedOrigin, Color color, SpriteDrawStyle style)
     {
         var direction = new Vector2(MathF.Cos(rotation), MathF.Sin(rotation));
@@ -88,7 +95,7 @@ internal sealed class MapDrawRecording : ISpriteDrawTarget
     private static string Format(Color value) => $"#{value.R:X2}{value.G:X2}{value.B:X2}{value.A:X2}";
 
     private static string Format(SpriteDrawStyle style) =>
-        $"[{style.Mode} {style.Glow} row {Format(style.GroundRowY)}{(style.OutlineOnly ? " outline" : "")}{(style.FadeDepthPixels != 0 ? $" fade {style.FadeDepthPixels}" : "")}]";
+        $"[{style.Mode} {style.Glow} at {Format(style.GroundPoint)}{(style.OutlineOnly ? " outline" : "")}{(style.FadeDepthPixels != 0 ? $" fade {style.FadeDepthPixels}" : "")}]";
 
     private void Keep(RecordedDrawKind kind, string texture, Rectangle? source, Rectangle bounds, Vector2 position, Color color, SpriteDrawStyle style, string text = "") =>
         _draws.Add(new RecordedDraw(_draws.Count, kind, texture, source, bounds, position, color, style, text));
