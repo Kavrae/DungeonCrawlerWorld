@@ -2,7 +2,6 @@ using System.Text.Json.Nodes;
 using Builders.Browsing;
 using Builders.Editing;
 using Engine.Content;
-using Engine.Tags;
 using Microsoft.Xna.Framework;
 using Presentation.UI;
 using Presentation.UI.Details;
@@ -54,15 +53,10 @@ public sealed class SheetsTab(ContentEditingTable<SpriteSheetRecord> table, Cont
     /// <summary>A new sheet, named by path: made only here, from the file picker (MadeOnItsTab), so a "New..." on a cell's Sheet opens this tab and its picker.</summary>
     public static ContentNewRecords NewRecords { get; } = new("sheet", SpriteContentCodecs.SheetPathKey, static path => new JsonObject { [SpriteContentCodecs.SheetPathKey] = path }) { MadeOnItsTab = true };
 
-    /// <summary>The folder a sheet's file is in, which it is listed under.</summary>
-    public static string HeadingOf(SpriteSheetRecord sheet) => Path.GetDirectoryName(sheet.Path)?.Replace('\\', '/') is { Length: > 0 } folder ? folder : "(top folder)";
+    protected override bool HasFolders => true;
 
-    protected override IReadOnlyList<RecordBrowserSection<SpriteSheetRecord>> SectionsOf(IEnumerable<SpriteSheetRecord> definitions, string search)
-    {
-        var sheets = definitions.ToList();
-        IReadOnlyList<string> headings = [.. sheets.Select(HeadingOf).Distinct().Order(StringComparer.Ordinal)];
-        return RecordBrowserSections.Build(sheets, headings, HeadingOf, static sheet => $"{sheet.DisplayName} {Path.GetFileName(sheet.Path)}", static _ => GameplayTagSet.Empty, search, Workspace.Session.Catalogs.GameplayTags);
-    }
+    protected override IReadOnlyList<RecordBrowserSection<SpriteSheetRecord>> SectionsOf(IEnumerable<SpriteSheetRecord> definitions, string search) =>
+        RecordBrowserSections.WithoutHeadings(definitions, static sheet => $"{sheet.DisplayName} {Path.GetFileName(sheet.Path)}", search, Workspace.Session.Catalogs.GameplayTags);
 
     protected override RecordRowAppearance LookOf(SpriteSheetRecord sheet) => new(sheet.DisplayName, null, "#", WindowPalette.BodyTextColor);
 
@@ -160,7 +154,7 @@ public sealed class SheetsTab(ContentEditingTable<SpriteSheetRecord> table, Cont
     }
 
     /// <summary>
-    /// Makes a sheet of each file chosen that is under the folder and no sheet holds -- one undo step -- selects the first, and
+    /// Makes a sheet of each file chosen that is under the folder and no sheet holds -- one undo step -- selects them all, the first shown, and
     /// names on the status line what was left; a "New..." waiting on this tab is then pointed at the first, and goes back to it.
     /// </summary>
     private void TakeChosenFiles(IReadOnlyList<string> chosen)
@@ -171,7 +165,7 @@ public sealed class SheetsTab(ContentEditingTable<SpriteSheetRecord> table, Cont
         if (made.Count > 0)
         {
             RefreshRows();
-            TrySelectRecord(made[0].Id);
+            SelectRecords(made, made[0]);
         }
 
         if (plan.Refusals.Count > 0 || made.Count > 0)

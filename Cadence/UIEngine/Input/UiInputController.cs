@@ -133,7 +133,8 @@ public sealed class UiInputController
     private IUiInputHandler[] _inputHandlers;
 
     /// <summary>What a content drop means, tried in this order on release until one claims it -- see IContentDropHandler.</summary>
-    private readonly IContentDropHandler[] _contentDropHandlers;
+    /// <remarks>Replaced whole by AddContentDropHandler and RemoveContentDropHandler, as _inputHandlers is.</remarks>
+    private IContentDropHandler[] _contentDropHandlers;
 
     /// <summary>Owns the single shared Dropdown popup -- null in test setups that don't build one, in which case no context menu or dropdown ever opens and an already-open one (there can't be, without this) never needs dismissing.</summary>
     private readonly DropdownController? _dropdownController;
@@ -246,6 +247,26 @@ public sealed class UiInputController
         }
 
         _inputHandlers = [.. _inputHandlers[..index], .. _inputHandlers[(index + 1)..]];
+        return true;
+    }
+
+    /// <summary>Adds handler after every drop handler already registered -- for one that comes and goes, such as an open tab's list.</summary>
+    public void AddContentDropHandler(IContentDropHandler handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+
+        _contentDropHandlers = [.. _contentDropHandlers, handler];
+    }
+
+    /// <summary>Removes handler; nothing happens when it isn't registered. A drag in progress is no longer told to it, its end included.</summary>
+    public bool RemoveContentDropHandler(IContentDropHandler handler)
+    {
+        if (Array.IndexOf(_contentDropHandlers, handler) is not (var index and >= 0))
+        {
+            return false;
+        }
+
+        _contentDropHandlers = [.. _contentDropHandlers[..index], .. _contentDropHandlers[(index + 1)..]];
         return true;
     }
 
@@ -815,8 +836,7 @@ public sealed class UiInputController
     }
 
     /// <summary>
-    /// Captures a content-drag payload if the press landed on a drag source -- the pressed element itself, or the pressed
-    /// window's content (an icon bar answers for its own slots) -- unless a drop handler refuses it. Independent of
+    /// Captures a content-drag payload if the press landed on a drag source (TryPickUpContent) -- unless a drop handler refuses it. Independent of
     /// _activeInteraction.Kind: a plain content click on a source resolves to Kind None, so this runs on every press rather
     /// than being folded into the Kind-gated branch above.
     /// </summary>
@@ -831,8 +851,7 @@ public sealed class UiInputController
             return;
         }
 
-        var source = _activeInteraction.Element as IContentDragSource ?? (_activeInteraction.Element as Window)?.Content as IContentDragSource;
-        if (source is null || !source.TryBeginContentDrag(clickPosition, out var start))
+        if (!TryPickUpContent(clickPosition, out var start))
         {
             return;
         }
@@ -847,6 +866,29 @@ public sealed class UiInputController
 
         _contentDrag = start;
         _contentDragSourceSize = start.SourceSize;
+    }
+
+    /// <summary>What the press picks up: what the pressed element, or the nearest ancestor with something to pick up, names -- itself, its window's content, or its DragSource.</summary>
+    /// <remarks>The search stops at a control (a button, a text box) that isn't a source, so a button on a draggable row is only ever pressed; and a press on a scrollbar or a window's frame asks the pressed element alone.</remarks>
+    private bool TryPickUpContent(Point clickPosition, out ContentDragStart start)
+    {
+        var isContentPress = _activeInteraction.Kind == ElementDragInteractionKind.None && _activeInteraction.ScrollbarPart == ScrollbarPart.None;
+        for (var candidate = _activeInteraction.Element; candidate is not null; candidate = candidate.ParentElement)
+        {
+            var source = candidate as IContentDragSource ?? (candidate as Window)?.Content as IContentDragSource ?? candidate.DragSource;
+            if (source is not null && source.TryBeginContentDrag(clickPosition, out start))
+            {
+                return true;
+            }
+
+            if (!isContentPress || candidate is PressableElement || candidate.IsTabStop)
+            {
+                break;
+            }
+        }
+
+        start = default;
+        return false;
     }
 
     /// <summary>

@@ -358,6 +358,9 @@ public class Element(ElementServices services)
     /// <summary>What a content drop on this element lands on, for an element that isn't an IContentDropTarget itself -- a window whose content is driven manually. Reset on Build.</summary>
     public IContentDropTarget? DropTarget { get; set; }
 
+    /// <summary>What a press on this element picks up, for an element that isn't an IContentDragSource itself -- a list's row, whose list knows what it holds. Reset on Build.</summary>
+    public IContentDragSource? DragSource { get; set; }
+
     protected bool _isTransparent;
     public bool IsTransparent => _isTransparent;
 
@@ -384,6 +387,9 @@ public class Element(ElementServices services)
 
     /// <summary>The glow's strength at presentationTime; full while its pulse waits to start.</summary>
     public float GlowStrengthAt(TimeSpan presentationTime) => _glow.StrengthAt(presentationTime);
+
+    /// <summary>A see-through colour drawn over everything this element shows -- a row a drop would land in; null for none. Reset on Build.</summary>
+    public Color? OverlayFillColor { get; set; }
 
     private ElementGlow _overlayGlow;
 
@@ -663,6 +669,8 @@ public class Element(ElementServices services)
         // used for -- see Tag's own doc comment.
         Tag = null;
         DropTarget = null;
+        DragSource = null;
+        OverlayFillColor = null;
         IsInTooltipLayer = false;
         TooltipText = null;
         TooltipTitle = null;
@@ -927,6 +935,11 @@ public class Element(ElementServices services)
                 {
                     childElement.Draw(gameTime);
                 }
+            }
+
+            if (OverlayFillColor is { } overlayFillColor)
+            {
+                spriteBatch.FillRectangle(_contentState.BackgroundRectangle, overlayFillColor);
             }
 
             _overlayGlow.Draw(spriteBatch, _contentState.Rectangle, gameTime.TotalGameTime);

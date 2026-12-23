@@ -5,10 +5,11 @@ using UIEngine.UI;
 namespace Workshop;
 
 /// <summary>The shell's services a tab builds its windows with, one per tab.</summary>
-/// <remarks>A tab registers its input handlers through AddInputHandler, so the shell can remove every one of them when the tab closes (RemoveAllInputHandlers) and a closed tab never handles input.</remarks>
+/// <remarks>A tab registers its input handlers through AddInputHandler and its drop handlers through AddContentDropHandler, so the shell can remove every one of them when the tab closes (RemoveAllInputHandlers) and a closed tab never handles input.</remarks>
 public sealed class WorkshopTabContext(UiEngineContext uiEngine, UiLayerStack layers, ContextMenuController contextMenuController, IWorkshopStatus status, UiInputController inputController, TabNavigator navigator, WorkshopBottomPanel bottomPanel, PointerState pointerState)
 {
     private readonly List<IUiInputHandler> _inputHandlers = [];
+    private readonly List<IContentDropHandler> _contentDropHandlers = [];
 
     public UiEngineContext UiEngine { get; } = uiEngine;
 
@@ -44,6 +45,13 @@ public sealed class WorkshopTabContext(UiEngineContext uiEngine, UiLayerStack la
         _inputHandlers.Add(handler);
     }
 
+    /// <summary>Registers handler for content drags with the shell's input controller until the tab closes.</summary>
+    public void AddContentDropHandler(IContentDropHandler handler)
+    {
+        inputController.AddContentDropHandler(handler);
+        _contentDropHandlers.Add(handler);
+    }
+
     /// <summary>Removes every handler this tab registered -- the shell calls this when the tab closes.</summary>
     public void RemoveAllInputHandlers()
     {
@@ -53,5 +61,12 @@ public sealed class WorkshopTabContext(UiEngineContext uiEngine, UiLayerStack la
         }
 
         _inputHandlers.Clear();
+
+        foreach (var handler in _contentDropHandlers)
+        {
+            inputController.RemoveContentDropHandler(handler);
+        }
+
+        _contentDropHandlers.Clear();
     }
 }

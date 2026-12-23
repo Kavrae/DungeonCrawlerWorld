@@ -136,7 +136,7 @@ public sealed class SpritesEditingTests
 
         Assert.IsNotNull(created);
         Assert.AreEqual("New sprite", name);
-        Assert.AreEqual(SpritesTab.OptionsHeading, SpritesTab.HeadingOf(created.LastGood));
+        Assert.AreEqual(SpriteEntryKind.Options, SpritePartEdits.KindOf(created.LastGood));
         Assert.IsTrue(created.HasErrors);
         Assert.Contains("no cells", created.CheckProblems.Single());
         Assert.IsFalse(created.IsInMaster);

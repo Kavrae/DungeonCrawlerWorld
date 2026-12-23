@@ -234,20 +234,6 @@ at any size without stretching its corners. UI chrome today is flat rectangles i
 
 ### Medium Priority
 
-#### Workshop: sheets and sprites in folders, loaded when first opened (2026-12-22)
-
-The Sheets and Sprites tabs list everything at once. Group both into folders that open and close, and load nothing of a
-folder until it is opened the first time.
-
-- **Loading:** a folder's rows, records and textures wait for its first opening, and stay loaded after that.
-  Textures already load the first time each is drawn (`SpriteSheetService.GetTexture`); the rows and records don't wait.
-- **Decide when scheduled:** whether a folder is the sheet's own folder under `Content/Spritesheets` or a name kept on
-  the record; which folder a sprite drawn from several sheets belongs to; whether folders nest.
-- **What must still reach a closed folder:** search and filters, the Error List, Used By, "Select..." pick mode, going
-  to a record from another tab, and the checks Save and Publish run. Each needs the records but not the textures.
-- Checks: opening the tab loads no closed folder's textures; a search finds a sprite in a closed folder and opens it;
-  a problem in a closed folder shows in the Error List.
-
 #### Mods' sprites
 
 A mod's `Definitions/Sprites.jsonl` and `Sheets.jsonl` are read as layers, as its other tables are: the game's manifest

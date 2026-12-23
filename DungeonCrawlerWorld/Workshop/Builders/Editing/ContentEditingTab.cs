@@ -109,6 +109,14 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
 
     protected override bool HasInspector => true;
 
+    /// <summary>Whether the browser lists the table's records in the user's own folders (ContentWorkspace.Folders) rather than under headings; false by default.</summary>
+    protected virtual bool HasFolders => false;
+
+    private RecordBrowserFolders? _folders;
+
+    protected sealed override RecordBrowserFolders? Folders => !HasFolders ? null
+        : _folders ??= new RecordBrowserFolders(Workspace.Folders.For(Table.TableName), new RecordFolderEdits(Workspace, Table, status => Context.Status.Show(status)));
+
     protected override string? NewRecordLabel => "New";
 
     protected override string? NewRecordTooltip => Table.Capacity is { } capacity
@@ -270,10 +278,12 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         ];
     }
 
-    /// <summary>" -- 1 isn't in the filtered list" while the list hides some of the selection; nothing otherwise.</summary>
+    /// <summary>" -- 1 isn't in the filtered list" while the list hides some of the selection, a closed folder's too; nothing otherwise.</summary>
     private string HiddenNote => HiddenSelectedCount switch
     {
         0 => string.Empty,
+        1 when HasFolders => " -- 1 isn't shown in the list",
+        var hidden when HasFolders => $" -- {hidden} aren't shown in the list",
         1 => " -- 1 isn't in the filtered list",
         var hidden => $" -- {hidden} aren't in the filtered list",
     };
@@ -345,8 +355,9 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
     private void Duplicate(IReadOnlyList<ContentRecordDocument<T>> documents)
     {
         var namesGiven = new HashSet<string>(StringComparer.Ordinal);
-        var copies = documents.Select(document => CopyJsonOf(document, namesGiven)).OfType<string>().ToList();
-        var made = Table.CreateNew(copies, $"Duplicate {CountOf(copies.Count)}");
+        var originalIds = new Dictionary<Guid, Guid>();
+        var copies = documents.Select(document => CopyJsonOf(document, namesGiven, originalIds)).OfType<string>().ToList();
+        var made = Table.CreateNew(copies, $"Duplicate {CountOf(copies.Count)}", originalIds);
         if (made.Count == 0)
         {
             Context.Status.Show($"Can't duplicate {CountOf(documents.Count)}: they don't decode.");
@@ -919,7 +930,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
     private void Duplicate(ContentRecordDocument<T> document)
     {
         var original = Table.NameOf(document.Id);
-        if (CopyJsonOf(document) is not { } copy || Table.CreateNew(copy, $"Duplicate {original}") is not { } duplicate)
+        if (CopyJsonOf(document) is not { } copy || Table.CreateNew(copy, $"Duplicate {original}", document.Id) is not { } duplicate)
         {
             Context.Status.Show($"Can't duplicate {original}: it doesn't decode.");
             return;
@@ -931,17 +942,19 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
     }
 
     /// <summary>document's line as a copy: a new Guid, an unused " copy" name, and neither "off", "rep" nor KeysCopiesDrop; null when it isn't an object.</summary>
-    private string? CopyJsonOf(ContentRecordDocument<T> document) => CopyJsonOf(document, []);
+    private string? CopyJsonOf(ContentRecordDocument<T> document) => CopyJsonOf(document, [], []);
 
-    /// <summary>CopyJsonOf, its name unused by namesGiven too -- which it then holds.</summary>
-    private string? CopyJsonOf(ContentRecordDocument<T> document, HashSet<string> namesGiven)
+    /// <summary>CopyJsonOf, its name unused by namesGiven too -- which it then holds, as originalIds holds document's Guid by the copy's.</summary>
+    private string? CopyJsonOf(ContentRecordDocument<T> document, HashSet<string> namesGiven, Dictionary<Guid, Guid> originalIds)
     {
         if (JsonNode.Parse(document.Record.Json) is not JsonObject copy)
         {
             return null;
         }
 
-        copy[ContentTable.IdKey] = ContentGuid.Format(Guid.NewGuid());
+        var copyId = Guid.NewGuid();
+        originalIds[copyId] = document.Id;
+        copy[ContentTable.IdKey] = ContentGuid.Format(copyId);
         var name = Table.UnusedName(Table.NameOf(document.Id) + CopySuffix, namesGiven);
         namesGiven.Add(name);
         copy[NameKey] = name;
@@ -1245,7 +1258,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         RefreshSelected();
     }
 
-    /// <summary>A record taken away (a New undone, a Delete) or its deletion saved: its row reads Deleted, and stays selected while it is listed; once it is gone (a New undone, a deletion made final), the first record is selected instead.</summary>
+    /// <summary>A record taken away (a New undone, a Delete) or its deletion saved: its row reads Deleted, and stays selected while it is listed; once it is gone (a New undone, a deletion made final), the first record is selected instead -- in a tab with folders, the next one shown.</summary>
     private void OnDocumentRemoved(ContentRecordDocument<T> document)
     {
         if (!IsOpen)
@@ -1253,6 +1266,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
             return;
         }
 
+        var shownBeside = HasFolders ? ShownBeside(document) : null;
         RefreshRows();
         if (!ReferenceEquals(document, SelectedRecord))
         {
@@ -1267,7 +1281,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
 
         if (Table.Documents.Count > 0)
         {
-            TrySelectRecord(Table.Documents[0].Id);
+            TrySelectRecord(shownBeside is { } beside && Table.Contains(beside.Id) ? beside.Id : Table.Documents[0].Id);
         }
     }
 

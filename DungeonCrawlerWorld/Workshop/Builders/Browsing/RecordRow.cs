@@ -34,8 +34,8 @@ public static class RecordRow
     /// <summary>How far a dimmed row's symbol colours move toward the dimmed text colour.</summary>
     private const float DimmedMarkerBlend = 0.6f;
 
-    /// <summary>A row width wide, holding appearance, shown selected or not; added to parent by the caller.</summary>
-    public static Window Create(ElementPoolService elementPool, Element parent, float width, RecordRowAppearance appearance, bool isSelected)
+    /// <summary>A row width wide, holding appearance, shown selected or not; added to parent by the caller; its icon and name start indent further in (a folder's records).</summary>
+    public static Window Create(ElementPoolService elementPool, Element parent, float width, RecordRowAppearance appearance, bool isSelected, float indent = 0f)
     {
         var rowSize = new Vector2(width, Height);
         var row = elementPool.CreateElement<Window>(parent, new ElementOptions
@@ -46,7 +46,7 @@ public static class RecordRow
             Content = new ElementContentOptions { ContentColor = BuildersPalette.Row },
         });
         row.ContentPadding = Vector2.Zero;
-        AddSelectionBar(elementPool, row);
+        AddSelectionBar(elementPool, row, indent);
 
         AddIcon(elementPool, row, appearance.SpriteId, appearance.Glyph, appearance.GlyphColor, IconSize, NameGap, tooltip: null, tooltipTitle: null);
 
@@ -77,13 +77,13 @@ public static class RecordRow
         row.ChildElements[0].SetContentColor(isFocused ? BuildersPalette.SelectedRowMarker : isSelected ? BuildersPalette.SelectedRow : BuildersPalette.Row);
     }
 
-    /// <summary>The bar at the row's left that marks it selected, filling the left end's room.</summary>
-    private static void AddSelectionBar(ElementPoolService elementPool, Window row)
+    /// <summary>The bar at the row's left that marks it selected, at its edge whatever the indent.</summary>
+    private static void AddSelectionBar(ElementPoolService elementPool, Window row, float indent)
     {
         var barSize = new Vector2(WindowPalette.ListSelectionMarkerWidth, Height);
         var bar = elementPool.CreateElement<Window>(row, new ElementOptions
         {
-            Layout = new ElementLayoutOptions { Size = barSize, MinimumSize = barSize, MaximumSize = barSize, DisplayMode = ElementDisplayMode.Fixed, SpacingAfter = SideInset - WindowPalette.ListSelectionMarkerWidth },
+            Layout = new ElementLayoutOptions { Size = barSize, MinimumSize = barSize, MaximumSize = barSize, DisplayMode = ElementDisplayMode.Fixed, SpacingAfter = SideInset - WindowPalette.ListSelectionMarkerWidth + indent },
             Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
             Content = new ElementContentOptions { ContentColor = BuildersPalette.Row },
         });

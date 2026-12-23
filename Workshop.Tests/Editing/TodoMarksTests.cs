@@ -212,5 +212,8 @@ public sealed class TodoMarksTests
         Assert.IsFalse(items.Contains(draft.Id));
         Assert.IsFalse(editing.Workspace.Marks.IsMarked(GameContent.ItemsTable, draft.Id));
         Assert.IsFalse(editing.Workspace.HasUnsavedChanges, "The marks are as the file last held them -- none -- so nothing is left to write.");
+
+        editing.Workspace.Undo();
+        Assert.IsTrue(editing.Workspace.Marks.IsMarked(GameContent.ItemsTable, draft.Id), "Undoing the deletion brings its mark back.");
     }
 }

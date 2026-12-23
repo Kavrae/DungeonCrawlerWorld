@@ -121,6 +121,7 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
         var pointerState = new PointerState();
         _inputController = new UiInputController(_layers, screenSize, pointerState, commandHotkeys, [], _contextMenuController.Dropdowns, tooltipController);
         _layerHost = new UiLayerHost(_layers, uiEngine.RenderService);
+        BuildDragGhost(pointerState);
         _tabNavigator = new TabNavigator(tabs, OpenTab, this);
         _loadProblems = tabSet.LoadProblems;
         _bottomPanel = BuildBottomPanel(tabSet.LoadProblems);
@@ -129,6 +130,18 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
         LayOutTabStrip();
         LayOutBottomPanel();
         OpenTab(0);
+    }
+
+    private void BuildDragGhost(PointerState pointerState)
+    {
+        var ghost = _uiEngine.ElementPoolService.CreateElement<Window>(null, new ElementOptions
+        {
+            Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, Size = Vector2.Zero, DisplayMode = ElementDisplayMode.Fixed, IsTransparent = true },
+            Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
+        });
+        ghost.SetContent(new UIEngine.UI.Content.TextDragGhostContent(pointerState, _uiEngine.FontService));
+        ghost.Initialize();
+        _layers.Add(UiLayer.User, ghost);
     }
 
     public string? OpenTabTitle => _openTabIndex >= 0 ? _tabs[_openTabIndex].Title : null;

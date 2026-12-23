@@ -10,7 +10,11 @@ using TextStyle = Engine.Text.TextStyle;
 namespace UIEngine.UI;
 
 /// <summary>A ModalDialog button: its label and what choosing it does.</summary>
-public sealed record DialogButton(FormattedText Label, Action OnChosen);
+public sealed record DialogButton(FormattedText Label, Action OnChosen)
+{
+    /// <summary>Asked as the button is chosen: false leaves the dialog open and runs nothing. Null, the default, for a button that can always be chosen.</summary>
+    public Func<bool>? CanChoose { get; init; }
+}
 
 /// <summary>What a ModalDialog asks: its title, its buttons (the cancel one is what Escape or the close button means), and its body -- a message, or content the caller fills.</summary>
 /// <param name="CancelButtonIndex">The button closing the dialog any other way counts as.</param>
@@ -207,6 +211,11 @@ public sealed class ModalDialog(ElementServices services)
         }
 
         _pendingChoice = null;
+        if (_request.Buttons[choice].CanChoose?.Invoke() == false)
+        {
+            return;
+        }
+
         AnswerOnce(choice);
         Close();
     }

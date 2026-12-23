@@ -44,8 +44,13 @@ internal static class RepositoryPaths
     public static string DraftsContentDirectory() => Path.Combine(Path.GetDirectoryName(MasterContentDirectory())!, "Drafts");
 
     /// <summary>The TODO marks the Workshop keeps beside the content in the source tree (Content/Workshop), checked in and never copied to the game; null when the IDE isn't running from a source tree, so marks last for the run.</summary>
-    public static string? TodoMarksPath() =>
-        RepositoryRoot() is { } root ? Path.Combine(root, "DungeonCrawlerWorld", "Content", "Workshop", "TodoMarks.jsonl") : null;
+    public static string? TodoMarksPath() => WorkshopContentFile("TodoMarks.jsonl");
+
+    /// <summary>The folders the Sheets and Sprites tabs list their records under, beside the TODO marks and kept as they are.</summary>
+    public static string? RecordFoldersPath() => WorkshopContentFile("RecordFolders.jsonl");
+
+    private static string? WorkshopContentFile(string fileName) =>
+        RepositoryRoot() is { } root ? Path.Combine(root, "DungeonCrawlerWorld", "Content", "Workshop", fileName) : null;
 
     /// <summary>What Play starts the game with: the master the IDE edits, so a record it saves is in the next game played, with no build between.</summary>
     public static string GameLaunchArguments() => CommandLineArguments.Join([$"--master-content={MasterContentDirectory()}"]);

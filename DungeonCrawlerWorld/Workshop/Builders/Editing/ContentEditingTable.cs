@@ -107,8 +107,8 @@ public interface IContentEditingTable
     /// <summary>After a save wrote the files: each record is what it was saved as, each removal is gone from them, and each of removalLines is saved as deleted -- kept out of master by a publish when removalReasons gives why.</summary>
     void CompleteSave(IReadOnlyList<ContentSaveResult> results, IReadOnlyList<Guid> removed, IReadOnlyList<Guid> removalLines, IReadOnlyDictionary<Guid, IReadOnlyList<string>> removalReasons);
 
-    /// <summary>Its records that name tableName's id, with the field each names it from.</summary>
-    IEnumerable<(Guid Id, string Name, string FieldPath)> ReferencesTo(string tableName, Guid id);
+    /// <summary>Its records that name any of tableName's ids, with the one named and the field naming it; one pass however many ids are asked about.</summary>
+    IEnumerable<(Guid NamedId, Guid Id, string Name, string FieldPath)> ReferencesTo(string tableName, IReadOnlySet<Guid> ids);
 
     /// <summary>What id names as it is now, saved or not, with the field naming each; none for a record not held.</summary>
     IReadOnlyList<ContentFieldReference> ReferencesOf(Guid id);
@@ -603,7 +603,8 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
     }
 
     /// <summary>Makes a new record holding json -- a step of its own in the workspace's log, undone by taking the record away -- and returns it; null when json doesn't decode.</summary>
-    public ContentRecordDocument<T>? CreateNew(string json, string description)
+    /// <param name="originalId">The record it is a copy of, whose folder it joins; null for none.</param>
+    public ContentRecordDocument<T>? CreateNew(string json, string description, Guid? originalId = null)
     {
         if (Decode(json) is not { } definition)
         {
@@ -611,12 +612,13 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
         }
 
         var document = AddDocument(EditableContentRecord.CreateNew(TableName, typeof(T), json), definition);
-        _workspace.RecordCreation(this, document.Record, description);
+        _workspace.RecordCreation(this, document.Record, description, originalId);
         return document;
     }
 
     /// <summary>Makes a new record for each of jsons that decodes -- one step in the workspace's log, undone by taking them all away -- and returns those made.</summary>
-    public IReadOnlyList<ContentRecordDocument<T>> CreateNew(IReadOnlyList<string> jsons, string description)
+    /// <param name="originalIds">The record each is a copy of, by the copy's id, whose folder it joins; null for none.</param>
+    public IReadOnlyList<ContentRecordDocument<T>> CreateNew(IReadOnlyList<string> jsons, string description, IReadOnlyDictionary<Guid, Guid>? originalIds = null)
     {
         var made = new List<ContentRecordDocument<T>>();
         foreach (var json in jsons)
@@ -629,7 +631,7 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
 
         if (made.Count > 0)
         {
-            _workspace.RecordCreations(this, [.. made.Select(static document => document.Record)], description);
+            _workspace.RecordCreations(this, [.. made.Select(static document => document.Record)], description, originalIds);
         }
 
         return made;
@@ -927,15 +929,15 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
     public IReadOnlyList<ContentFieldReference> ReferencesOf(Guid id) =>
         Find(id) is { } document ? document.ReferencesNamed(_workspace.Types) : [];
 
-    public IEnumerable<(Guid Id, string Name, string FieldPath)> ReferencesTo(string tableName, Guid id)
+    public IEnumerable<(Guid NamedId, Guid Id, string Name, string FieldPath)> ReferencesTo(string tableName, IReadOnlySet<Guid> ids)
     {
         foreach (var document in _documents)
         {
             foreach (var reference in document.ReferencesNamed(_workspace.Types))
             {
-                if (reference.TableName == tableName && reference.Id == id)
+                if (reference.TableName == tableName && ids.Contains(reference.Id))
                 {
-                    yield return (document.Id, _nameOf(document.LastGood), reference.DisplayPath);
+                    yield return (reference.Id, document.Id, _nameOf(document.LastGood), reference.DisplayPath);
                 }
             }
         }

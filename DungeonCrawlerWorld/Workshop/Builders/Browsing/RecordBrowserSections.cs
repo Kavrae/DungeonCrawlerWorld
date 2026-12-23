@@ -41,6 +41,10 @@ public static class RecordBrowserSections
         return sections;
     }
 
+    /// <summary>One section with no heading, for a tab that lists its records in folders: those a search matches, sorted by name.</summary>
+    public static IReadOnlyList<RecordBrowserSection<TRecord>> WithoutHeadings<TRecord>(IEnumerable<TRecord> records, Func<TRecord, string> nameOf, string search, GameplayTagRegistry gameplayTags) =>
+        Build(records, [string.Empty], static _ => string.Empty, nameOf, static _ => GameplayTagSet.Empty, search, gameplayTags);
+
     private static bool Matches(string name, GameplayTagSet tags, string search, GameplayTagRegistry gameplayTags)
     {
         if (search.Length == 0 || name.Contains(search, StringComparison.OrdinalIgnoreCase))

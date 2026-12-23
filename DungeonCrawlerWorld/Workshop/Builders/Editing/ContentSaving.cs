@@ -33,10 +33,10 @@ public sealed record ContentSaveReport(IReadOnlyList<ContentSaveResult> Results,
     public static ContentSaveReport Failed(string writeFailure) => new([], 0, new Dictionary<ContentRecordKey, IReadOnlyList<string>>(), writeFailure);
 
     /// <summary>Whether the save had nothing to write.</summary>
-    public bool IsEmpty => Results.Count == 0 && RemovedCount == 0 && RefusedRemovals.Count == 0 && WriteFailure is null && !MarksSaved;
+    public bool IsEmpty => Results.Count == 0 && RemovedCount == 0 && RefusedRemovals.Count == 0 && WriteFailure is null && SavedBesideContent.Count == 0;
 
-    /// <summary>Whether the save wrote the TODO marks (TodoMarks), which had changed.</summary>
-    public bool MarksSaved { get; init; }
+    /// <summary>What the save wrote beside the content because it had changed, by name (IKeptBesideContent.Name).</summary>
+    public IReadOnlyList<string> SavedBesideContent { get; init; } = [];
 }
 
 /// <summary>A record by its table and Guid: what names one record across every table the workspace holds.</summary>
@@ -68,4 +68,7 @@ public sealed record ContentSaving(Func<string, ContentTableFiles> FilesOf, Func
 {
     /// <summary>The file every save writes the TODO marks to (TodoMarks), beside the content and never in it; null keeps marks for the run only.</summary>
     public string? TodoMarksPath { get; init; }
+
+    /// <summary>The file every save writes the browsers' folders to (RecordFolders), beside the content and never in it; null keeps them for the run only.</summary>
+    public string? RecordFoldersPath { get; init; }
 }

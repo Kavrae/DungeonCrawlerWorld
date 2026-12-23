@@ -29,10 +29,10 @@ public sealed record TodoMark(string TableName, Guid Id, IReadOnlyList<WorkshopN
 /// </para>
 /// <para>
 /// Changes are recorded in the undo log as a record's are, under the table name LogTableNameOf gives, with a mark's line
-/// before and after (LineOf, Restore). Unsaved means the marks differ from what was last read or written.
+/// before and after. Unsaved means the marks differ from what was last read or written.
 /// </para>
 /// </remarks>
-public sealed class TodoMarks
+public sealed class TodoMarks : IKeptBesideContent
 {
     private const string LogTablePrefix = "TODO:";
     private const string TableKey = "t";
@@ -43,6 +43,7 @@ public sealed class TodoMarks
     private const string DateFormat = "yyyy-MM-dd";
 
     private readonly Dictionary<(string TableName, Guid Id), TodoMark> _marks = [];
+    private readonly Dictionary<(string TableName, Guid Id), TodoMark> _forgottenMarks = [];
     private readonly string? _path;
     private readonly List<string> _readProblems = [];
     private string _savedText = "";
@@ -59,31 +60,24 @@ public sealed class TodoMarks
         _savedText = Text();
     }
 
+    public string Name => "TODO marks";
+
     /// <summary>Moves whenever a mark is added, changed or taken away: what a view showing marks rebuilds on.</summary>
     public int Version { get; private set; }
 
-    /// <summary>The lines of the file that couldn't be read, each with why; empty once a write has dropped them.</summary>
     public IReadOnlyList<string> ReadProblems => _readProblems;
 
-    /// <summary>Moves when ReadProblems changes: what a view listing them rebuilds on.</summary>
     public int ReadProblemsVersion { get; private set; }
 
-    /// <summary>Whether the marks differ from what the file held when last read or written, or the file holds lines that couldn't be read, which a write drops.</summary>
     public bool HasUnsavedChanges => _readProblems.Count > 0 || Text() != _savedText;
 
-    /// <summary>Whether a save writes the marks anywhere.</summary>
     public bool IsKept => _path is not null;
 
     /// <summary>The undo log's name for the marks of tableName's records.</summary>
     public static string LogTableNameOf(string tableName) => LogTablePrefix + tableName;
 
-    /// <summary>The table whose marks logTableName names; false for a record's table.</summary>
-    public static bool TryGetMarkedTable(string logTableName, out string tableName)
-    {
-        var isMarks = logTableName.StartsWith(LogTablePrefix, StringComparison.Ordinal);
-        tableName = isMarks ? logTableName[LogTablePrefix.Length..] : "";
-        return isMarks;
-    }
+    public string? TableOf(string logTableName) =>
+        logTableName.StartsWith(LogTablePrefix, StringComparison.Ordinal) ? logTableName[LogTablePrefix.Length..] : null;
 
     public TodoMark? Find(string tableName, Guid id) => _marks.GetValueOrDefault((tableName, id));
 
@@ -92,8 +86,7 @@ public sealed class TodoMarks
     /// <summary>Every mark, in file order.</summary>
     public IReadOnlyList<TodoMark> All => [.. Ordered()];
 
-    /// <summary>The mark's line as the file holds it; null when the record isn't marked.</summary>
-    public string? LineOf(string tableName, Guid id) => Find(tableName, id) is { } mark ? LineOf(mark) : null;
+    public string? LineOf(string logTableName, Guid id) => Find(MarkedTable(logTableName), id) is { } mark ? LineOf(mark) : null;
 
     /// <summary>The mark the record has with note added (a new mark when it has none); a blank note adds nothing.</summary>
     public TodoMark With(string tableName, Guid id, WorkshopNote? note)
@@ -102,9 +95,9 @@ public sealed class TodoMarks
         return new TodoMark(tableName, id, note is { Text: var text } && !string.IsNullOrWhiteSpace(text) ? [.. notes, note with { Text = text.Trim() }] : notes);
     }
 
-    /// <summary>Puts the record's mark as line says -- null takes it away -- as undo and redo do.</summary>
-    public void Restore(string tableName, Guid id, string? line)
+    public void Restore(string logTableName, Guid id, string? line)
     {
+        var tableName = MarkedTable(logTableName);
         if (line is null)
         {
             _marks.Remove((tableName, id));
@@ -121,16 +114,29 @@ public sealed class TodoMarks
         Version++;
     }
 
-    /// <summary>Takes the record's mark away outside the undo log: once the record itself is gone for good.</summary>
-    public void Forget(string tableName, Guid id)
+    private string MarkedTable(string logTableName) => TableOf(logTableName) ?? throw new ArgumentException($"{logTableName} isn't a table of TODO marks.", nameof(logTableName));
+
+    public void ForgetRecordsGone(Func<string, Guid, bool> isGone)
     {
-        if (_marks.Remove((tableName, id)))
+        foreach (var (tableName, id) in _marks.Keys.Where(key => isGone(key.TableName, key.Id)).ToList())
         {
+            _forgottenMarks[(tableName, id)] = _marks[(tableName, id)];
+            _marks.Remove((tableName, id));
             Version++;
         }
     }
 
-    /// <summary>Writes every mark to the file when anything is unsaved, through a temporary file moved over it, so a refused write leaves the file as it was; returns why it couldn't, or null.</summary>
+    public void PutBack(string tableName, Guid id)
+    {
+        if (_forgottenMarks.Remove((tableName, id), out var mark))
+        {
+            _marks[(tableName, id)] = mark;
+            Version++;
+        }
+    }
+
+    public string CountText(IReadOnlyList<ContentEditChange> changes) => $"{changes.Count} TODO mark{(changes.Count == 1 ? "" : "s")}";
+
     public string? Write()
     {
         if (_path is null || !HasUnsavedChanges)

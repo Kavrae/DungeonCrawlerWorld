@@ -41,7 +41,7 @@ var options = new WorkshopHostOptions(
     {
         var builds = new WorkshopContentBuilds(Game.Bootstrap.PlayerFolders.Mods, RepositoryPaths.MasterContentDirectory(), RepositoryPaths.DraftsContentDirectory(), settingsSources, Console.Error);
         var gameSession = builds.BuildSession();
-        var workspace = new Builders.Editing.ContentWorkspace(gameSession, builds.Saving() with { TodoMarksPath = RepositoryPaths.TodoMarksPath() });
+        var workspace = new Builders.Editing.ContentWorkspace(gameSession, builds.Saving() with { TodoMarksPath = RepositoryPaths.TodoMarksPath(), RecordFoldersPath = RepositoryPaths.RecordFoldersPath() });
         uiEngine.SpriteSheetService.Sprites.ReportManifestProblems(Console.Error);
         MissingSpriteCheck.Report(gameSession.Views.ContentSpriteIds, uiEngine.SpriteSheetService.Sprites, Console.Error);
         var builderTabs = BuilderTabs.Create(uiEngine, builds.BuildPreview, workspace, spritesheetsDirectory);

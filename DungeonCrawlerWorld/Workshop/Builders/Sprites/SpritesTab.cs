@@ -2,7 +2,6 @@ using System.Text.Json.Nodes;
 using Builders.Browsing;
 using Builders.Editing;
 using Engine.Content;
-using Engine.Tags;
 using Engine.Text;
 using Microsoft.Xna.Framework;
 using Presentation.UI;
@@ -37,14 +36,8 @@ public sealed class SpritesTab(ContentEditingTable<SpriteManifestEntry> table, C
 {
     public const string TabTitle = "Sprites";
 
-    public const string OptionsHeading = "Options";
-    public const string LinkedSetsHeading = "Linked sets";
-    public const string WallsHeading = "Walls";
-
     private const float SpritePreviewWidth = 380f;
     private const float SheetWidth = 480f;
-
-    private static readonly IReadOnlyList<string> HeadingsInOrder = [OptionsHeading, LinkedSetsHeading, WallsHeading];
 
     private static readonly IReadOnlyList<string> KindsInOrder = [SpriteDetailsContent.KindText(SpriteEntryKind.Options), SpriteDetailsContent.KindText(SpriteEntryKind.LinkedSet), SpriteDetailsContent.KindText(SpriteEntryKind.Wall)];
 
@@ -71,15 +64,10 @@ public sealed class SpritesTab(ContentEditingTable<SpriteManifestEntry> table, C
     /// <summary>A new sprite: a name and no cells, options -- kept in Drafts until it holds a cell (SpriteRecordProblems.ChecksOf).</summary>
     public static ContentNewRecords NewRecords { get; } = new("sprite", SpriteContentCodecs.NameKey, static name => new JsonObject { [SpriteContentCodecs.NameKey] = name });
 
-    public static string HeadingOf(SpriteManifestEntry entry) => SpritePartEdits.KindOf(entry) switch
-    {
-        SpriteEntryKind.Wall => WallsHeading,
-        SpriteEntryKind.LinkedSet => LinkedSetsHeading,
-        _ => OptionsHeading,
-    };
+    protected override bool HasFolders => true;
 
     protected override IReadOnlyList<RecordBrowserSection<SpriteManifestEntry>> SectionsOf(IEnumerable<SpriteManifestEntry> definitions, string search) =>
-        RecordBrowserSections.Build(definitions, HeadingsInOrder, HeadingOf, static entry => entry.Name, static _ => GameplayTagSet.Empty, search, Workspace.Session.Catalogs.GameplayTags);
+        RecordBrowserSections.WithoutHeadings(definitions, static entry => entry.Name, search, Workspace.Session.Catalogs.GameplayTags);
 
     /// <summary>Kind (options, linked set, wall), any of; a record with warnings is a Show only choice, as on every tab.</summary>
     protected override IReadOnlyList<ListFilterGroup<ContentRecordDocument<SpriteManifestEntry>>> TableFilterGroups =>

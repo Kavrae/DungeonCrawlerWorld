@@ -28,7 +28,7 @@ internal sealed class WorkshopContentEditing(ContentEditing editing, Func<GameSe
 
     public string? Update() => editing.Update();
 
-    public int LoadProblemsVersion => HashCode.Combine(Workspace.SessionVersion, Workspace.Marks.ReadProblemsVersion);
+    public int LoadProblemsVersion => HashCode.Combine(Workspace.SessionVersion, Workspace.KeptBesideContent.Sum(static kept => kept.ReadProblemsVersion));
 
     public IReadOnlyList<WorkshopProblem> LoadProblems
     {
@@ -40,7 +40,7 @@ internal sealed class WorkshopContentEditing(ContentEditing editing, Func<GameSe
                 _loadProblems =
                 [
                     .. loadProblemsOf(Workspace.Session).Where(problem => !IsHeldOpen(problem)),
-                    .. Workspace.Marks.ReadProblems.Select(static problem => new WorkshopProblem(WorkshopProblemSeverity.Warning, $"A TODO mark was left out, and is dropped at the next save: {problem}", "TODO marks")),
+                    .. Workspace.KeptBesideContent.SelectMany(static kept => kept.ReadProblems.Select(problem => new WorkshopProblem(WorkshopProblemSeverity.Warning, $"A line of the {kept.Name} was left out, and is dropped at the next save: {problem}", kept.Name))),
                 ];
             }
 

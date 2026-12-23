@@ -5,6 +5,7 @@ using UIEngine.UI;
 using UIEngine.UI.Content;
 using UIEngine.UI.Fields;
 using UIEngine.UI.Filtering;
+using UIEngine.UI.Folders;
 
 namespace UIEngine.Bootstrap;
 
@@ -77,5 +78,6 @@ public sealed class UiEngineContext(
         pool.RegisterFactory(() => new ListFilterChips(services));
         pool.RegisterFactory(() => new FieldRow(services));
         pool.RegisterFactory(() => new FieldSectionHeader(services));
+        pool.RegisterFactory(() => new ListFolderHeader(services));
     }
 }

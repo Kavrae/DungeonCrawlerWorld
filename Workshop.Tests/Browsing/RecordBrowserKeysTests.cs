@@ -6,13 +6,14 @@ using UIEngine.Fonts;
 using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.UI;
+using UIEngine.UI.Folders;
 using UIEngine.TileMaps;
 
 namespace Workshop.Tests.Browsing;
 
 [TestClass]
 [DoNotParallelize]
-public sealed class RecordBrowserKeysTests
+public sealed partial class RecordBrowserKeysTests
 {
     private static readonly Vector2 ScreenSize = new(1600, 900);
 
@@ -70,9 +71,15 @@ public sealed class RecordBrowserKeysTests
 
         public bool OffersSetCommands { get; set; } = true;
 
+        public ListFolders<Guid>? InFolders { get; set; }
+
+        protected override RecordBrowserFolders? Folders => InFolders is { } folders ? new RecordBrowserFolders(folders, new DirectListFolderEdits<Guid>(folders)) : null;
+
         public HashSet<string> HiddenNames { get; } = [];
 
         public void Relist() => RefreshRows();
+
+        public void OpenAgain() => Reopen();
 
         protected override bool SelectsOneRecord => OneAtATime;
 
@@ -87,9 +94,12 @@ public sealed class RecordBrowserKeysTests
 
         protected override IReadOnlyList<RecordBrowserSection<TestRecord>> BuildSections(string search) =>
         [
-            new("First", [.. Records.Take(3).Where(record => !HiddenNames.Contains(record.Name))]),
-            new("Second", [.. Records.Skip(3).Where(record => !HiddenNames.Contains(record.Name))]),
+            new("First", [.. Records.Take(3).Where(record => IsListed(record, search))]),
+            new("Second", [.. Records.Skip(3).Where(record => IsListed(record, search))]),
         ];
+
+        private bool IsListed(TestRecord record, string search) =>
+            !HiddenNames.Contains(record.Name) && record.Name.Contains(search, StringComparison.OrdinalIgnoreCase);
 
         protected override RecordRowAppearance AppearanceOf(TestRecord record) => new(record.Name, null, "?", Color.White);
 
@@ -158,8 +168,9 @@ public sealed class RecordBrowserKeysTests
         private KeyboardState _keyboard;
         private MouseState _mouse;
 
-        public Harness()
+        public Harness(Action<TestTab>? prepare = null)
         {
+            prepare?.Invoke(Tab);
             var render = new UiRenderService();
             var pool = new ElementPoolService();
             var sprites = new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, "Definitions", "Master", SpriteFormat.SpriteManifest.FileName), global::Presentation.MapRendering.GameMapView.PlacementRules));
@@ -227,6 +238,24 @@ public sealed class RecordBrowserKeysTests
             _mouse = new MouseState(position.X, position.Y, 0, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
             Frame();
             _keyboard = new KeyboardState();
+            Frame();
+        }
+
+        /// <summary>Holds the button from one place to the other long enough for the drag to begin, then lets go.</summary>
+        public void Drag(Point from, Point to)
+        {
+            _mouse = new MouseState(from.X, from.Y, 0, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
+            Frame();
+            _mouse = new MouseState(from.X, from.Y, 0, ButtonState.Pressed, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
+            Frame();
+            _mouse = new MouseState(to.X, to.Y, 0, ButtonState.Pressed, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
+            for (var frame = 0; frame < 30; frame++)
+            {
+                Frame();
+            }
+
+            _mouse = new MouseState(to.X, to.Y, 0, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
+            Frame();
             Frame();
         }
 

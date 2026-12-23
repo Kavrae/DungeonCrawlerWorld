@@ -91,6 +91,14 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
     /// <summary>The records marked TODO in every table, kept beside the content (ContentSaving.TodoMarksPath) and written with every save.</summary>
     public TodoMarks Marks { get; } = new(saving?.TodoMarksPath);
 
+    /// <summary>The folders each table's records are listed under, kept beside the content (ContentSaving.RecordFoldersPath) and written with every save; changed through ChangeFolders.</summary>
+    public RecordFolders Folders { get; } = new(saving?.RecordFoldersPath);
+
+    /// <summary>Everything kept about records beside the content: undone, saved and dropped with a record gone for good by one path.</summary>
+    public IReadOnlyList<IKeptBesideContent> KeptBesideContent => _keptBesideContent ??= [Marks, Folders];
+
+    private IReadOnlyList<IKeptBesideContent>? _keptBesideContent;
+
     /// <summary>Whether this workspace writes files at all; a test's may not.</summary>
     public bool CanSave => saving is not null;
 
@@ -98,7 +106,7 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
     public bool IsRebuilding => _rebuild is not null;
 
     /// <summary>Whether anything changed that no save has written yet, in any table.</summary>
-    public bool HasUnsavedChanges => _tables.Any(table => table.HasChanges) || Marks.IsKept && Marks.HasUnsavedChanges;
+    public bool HasUnsavedChanges => _tables.Any(table => table.HasChanges) || KeptBesideContent.Any(static kept => kept.IsKept && kept.HasUnsavedChanges);
 
     /// <summary>Whether anything isn't yet in master as it is now -- unsaved, or a draft waiting to publish -- in any table: what the game wouldn't see.</summary>
     public bool HasUnpublishedChanges => _tables.Any(table => table.HasUnpublishedChanges);
@@ -143,16 +151,39 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
     }
 
     /// <summary>Records the making of record (New, Duplicate) as one step, whose origin it is: undone, the record goes.</summary>
-    public void RecordCreation(IContentEditingTable table, EditableContentRecord record, string description)
+    /// <param name="originalId">The record it is a copy of, whose folder it joins in the same step; null for none.</param>
+    public void RecordCreation(IContentEditingTable table, EditableContentRecord record, string description, Guid? originalId = null) =>
+        RecordCreations(table, [record], description, originalId is { } original ? new Dictionary<Guid, Guid> { [record.Id] = original } : null);
+
+    /// <summary>Records the making of records, all in table, as one step whose origin is the first: undone, every one of them goes.</summary>
+    /// <param name="originalIds">The record each is a copy of, by the copy's id, whose folder it joins in the same step; null for none.</param>
+    public void RecordCreations(IContentEditingTable table, IReadOnlyList<EditableContentRecord> records, string description, IReadOnlyDictionary<Guid, Guid>? originalIds = null)
     {
-        Log.Record(new ContentEditStep(description, table.TableName, record.Id, [new ContentEditChange(table.TableName, record.Id, null, record.Json)]));
+        List<ContentEditChange> changes = [.. records.Select(record => new ContentEditChange(table.TableName, record.Id, null, record.Json))];
+        foreach (var record in records)
+        {
+            if (originalIds is not null && originalIds.TryGetValue(record.Id, out var originalId) && Folders.For(table.TableName).FolderOf(originalId) is { } folder)
+            {
+                changes.Add(ChangeKept(Folders, RecordFolders.RecordLogTableOf(table.TableName), record.Id, RecordFolders.LineOf(table.TableName, record.Id, folder.Id)));
+            }
+        }
+
+        Log.Record(new ContentEditStep(description, table.TableName, records[0].Id, changes));
         Log.SealMerging();
     }
 
-    /// <summary>Records the making of records, all in table, as one step whose origin is the first: undone, every one of them goes.</summary>
-    public void RecordCreations(IContentEditingTable table, IReadOnlyList<EditableContentRecord> records, string description)
+    /// <summary>Changes what is kept of id under logTableName to line (null takes it away) and returns the change, for the step it is part of.</summary>
+    private static ContentEditChange ChangeKept(IKeptBesideContent kept, string logTableName, Guid id, string? line)
     {
-        Log.Record(new ContentEditStep(description, table.TableName, records[0].Id, [.. records.Select(record => new ContentEditChange(table.TableName, record.Id, null, record.Json))]));
+        var before = kept.LineOf(logTableName, id);
+        kept.Restore(logTableName, id, line);
+        return new ContentEditChange(logTableName, id, before, line);
+    }
+
+    /// <summary>Changes folders and what is in them, in the order given, as one step whose origin is tableName's originId (a folder's id when no record moved): undone last first.</summary>
+    public void ChangeFolders(string description, string tableName, Guid originId, IReadOnlyList<(string LogTableName, Guid Id, string? Line)> changes)
+    {
+        Log.Record(new ContentEditStep(description, tableName, originId, [.. changes.Select(change => ChangeKept(Folders, change.LogTableName, change.Id, change.Line))]));
         Log.SealMerging();
     }
 
@@ -191,30 +222,37 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
 
     private void RecordMarks(string description, string originTableName, Guid originId, IReadOnlyList<(string TableName, Guid Id, TodoMark? After)> marks)
     {
-        var changes = new List<ContentEditChange>(marks.Count);
-        foreach (var (tableName, id, after) in marks)
-        {
-            var before = Marks.LineOf(tableName, id);
-            var afterLine = after is null ? null : TodoMarks.LineOf(after);
-            Marks.Restore(tableName, id, afterLine);
-            changes.Add(new ContentEditChange(TodoMarks.LogTableNameOf(tableName), id, before, afterLine));
-        }
-
-        Log.Record(new ContentEditStep(description, originTableName, originId, changes));
+        Log.Record(new ContentEditStep(description, originTableName, originId,
+            [.. marks.Select(mark => ChangeKept(Marks, TodoMarks.LogTableNameOf(mark.TableName), mark.Id, mark.After is null ? null : TodoMarks.LineOf(mark.After)))]));
         Log.SealMerging();
     }
 
-    /// <summary>Puts change back as before (undo) or after (redo): a record through its table, a TODO mark through Marks.</summary>
+    /// <summary>Puts change back as before (undo) or after (redo): a record through its table, what is kept beside the content through its keeper.</summary>
     private void RestoreChange(ContentEditChange change, string? json)
     {
-        if (TodoMarks.TryGetMarkedTable(change.TableName, out var markedTable))
+        if (KeeperOf(change) is { } keeper)
         {
-            Marks.Restore(markedTable, change.RecordId, json);
+            keeper.Restore(change.TableName, change.RecordId, json);
             return;
         }
 
-        TableNamed(change.TableName)?.Restore(change.RecordId, json);
+        if (TableNamed(change.TableName) is not { } table)
+        {
+            return;
+        }
+
+        table.Restore(change.RecordId, json);
+        if (json is not null && table.Contains(change.RecordId))
+        {
+            foreach (var kept in KeptBesideContent)
+            {
+                kept.PutBack(change.TableName, change.RecordId);
+            }
+        }
     }
+
+    /// <summary>What change is about when it isn't a record: the TODO marks or the folders; null for a record's.</summary>
+    public IKeptBesideContent? KeeperOf(ContentEditChange change) => KeptBesideContent.FirstOrDefault(kept => kept.TableOf(change.TableName) is not null);
 
     /// <summary>Records the taking away of records, all in table, as one step whose origin is the first: undone, every one is back.</summary>
     public void RecordRemovals(IContentEditingTable table, IReadOnlyList<EditableContentRecord> records, string description)
@@ -310,16 +348,17 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
         })];
 
     /// <summary>Everything that names tableName's id: the records held open (as they are now, saved or not) and what only the session's index sees -- code (a blueprint's UsesItems) and tables no tab edits.</summary>
-    public IReadOnlyList<ContentDependent> RecordsNaming(string tableName, Guid id)
+    public IReadOnlyList<ContentDependent> RecordsNaming(string tableName, Guid id) => RecordsNaming(tableName, id, HeldRecordsNaming(tableName, new HashSet<Guid> { id }));
+
+    /// <summary>The records held open that name each of tableName's ids, by the id named: one pass over every reference however many ids are asked about.</summary>
+    private ILookup<Guid, ContentDependent> HeldRecordsNaming(string tableName, IReadOnlySet<Guid> ids) =>
+        _tables
+            .SelectMany(table => table.ReferencesTo(tableName, ids).Select(reference => (reference.NamedId, Dependent: new ContentDependent(reference.Name, Singular(table.TableName), $"names it at {reference.FieldPath}", table, reference.Id, null))))
+            .ToLookup(static named => named.NamedId, static named => named.Dependent);
+
+    private IReadOnlyList<ContentDependent> RecordsNaming(string tableName, Guid id, ILookup<Guid, ContentDependent> heldRecordsNaming)
     {
-        var dependents = new List<ContentDependent>();
-        foreach (var table in _tables)
-        {
-            foreach (var (fromId, name, fieldPath) in table.ReferencesTo(tableName, id))
-            {
-                dependents.Add(new ContentDependent(name, Singular(table.TableName), $"names it at {fieldPath}", table, fromId, null));
-            }
-        }
+        List<ContentDependent> dependents = [.. heldRecordsNaming[id]];
 
         if (IndexedKindOf(tableName) is { } indexedKind)
         {
@@ -342,10 +381,10 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
         SessionContentTables.Named(tableName)?.Kind ?? (tableName == GameContent.SpritesTable ? ContentRecordKind.Sprite : null);
 
     /// <summary>Why table's id can't be deleted now -- a mod's, already deleted, or a published record something names -- or null when it can. A draft is deleted freely.</summary>
-    public string? DeleteRefusal(IContentEditingTable table, Guid id) => DeleteRefusal(table, id, deletedWith: null);
+    public string? DeleteRefusal(IContentEditingTable table, Guid id) => DeleteRefusal(table, id, deletedWith: null, heldId => RecordsNaming(table.TableName, heldId));
 
-    /// <summary>DeleteRefusal, counting only what names id from outside deletedWith -- the records of table deleted with it.</summary>
-    private string? DeleteRefusal(IContentEditingTable table, Guid id, IReadOnlySet<Guid>? deletedWith)
+    /// <summary>DeleteRefusal, counting only what names id from outside deletedWith -- the records of table deleted with it; recordsNaming answers what names one.</summary>
+    private static string? DeleteRefusal(IContentEditingTable table, Guid id, IReadOnlySet<Guid>? deletedWith, Func<Guid, IReadOnlyList<ContentDependent>> recordsNaming)
     {
         if (!table.Contains(id))
         {
@@ -357,7 +396,7 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
             return "A mod supplies it: delete it in the mod.";
         }
 
-        if (table.TableName == GameContent.SheetsTable && Outside(RecordsNaming(table.TableName, id), table, deletedWith) is { Count: > 0 } sheetUsers)
+        if (table.TableName == GameContent.SheetsTable && Outside(recordsNaming(id), table, deletedWith) is { Count: > 0 } sheetUsers)
         {
             return $"{DependentsText(sheetUsers)} draws from it -- see Used By.";
         }
@@ -367,7 +406,7 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
             return null;
         }
 
-        var dependents = Outside(RecordsNaming(table.TableName, id), table, deletedWith);
+        var dependents = Outside(recordsNaming(id), table, deletedWith);
         return dependents.Count == 0 ? null : $"{DependentsText(dependents)} names it -- see Used By.";
     }
 
@@ -439,7 +478,8 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
     public ContentDisablePlan PlanDisable(IContentEditingTable table, IReadOnlyCollection<Guid> ids)
     {
         var set = ids.ToHashSet();
-        var direct = ids.SelectMany(id => Outside(RecordsNaming(table.TableName, id), table, set))
+        var heldRecordsNaming = HeldRecordsNaming(table.TableName, set);
+        var direct = ids.SelectMany(id => Outside(RecordsNaming(table.TableName, id, heldRecordsNaming), table, set))
             .Where(dependent => dependent.Table is not { } held || !held.IsDisabled(dependent.Id))
             .DistinctBy(static dependent => (dependent.Table?.TableName ?? dependent.TabTitle ?? dependent.Kind, dependent.Id))
             .ToList();
@@ -536,7 +576,8 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
     public IReadOnlyList<ContentRefusal> DeleteRefusals(IContentEditingTable table, IReadOnlyList<Guid> ids)
     {
         var set = ids.ToHashSet();
-        return RefusalsOf(table, ids, id => DeleteRefusal(table, id, set));
+        var heldRecordsNaming = HeldRecordsNaming(table.TableName, set);
+        return RefusalsOf(table, ids, id => DeleteRefusal(table, id, set, namedId => RecordsNaming(table.TableName, namedId, heldRecordsNaming)));
     }
 
     /// <summary>Each of table's ids that can't be disabled, and why (DisableRefusal); none when all can.</summary>
@@ -913,27 +954,33 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
             RequestRebuild();
         }
 
-        ForgetMarksOfRecordsGone();
-        var marksUnsaved = Marks.IsKept && Marks.HasUnsavedChanges;
-        var marksFailure = Marks.Write();
-        return report with
+        var savedBesideContent = new List<string>();
+        var failures = new List<string>();
+        if (report.WriteFailure is { } recordsFailure)
         {
-            MarksSaved = marksUnsaved && marksFailure is null,
-            WriteFailure = report.WriteFailure is { } failure && marksFailure is not null ? $"{failure} {marksFailure}" : report.WriteFailure ?? marksFailure,
-        };
-    }
+            failures.Add(recordsFailure);
+        }
 
-    /// <summary>Takes away the marks of records no held table has any more -- a deletion made final -- outside the undo log, as the record went.</summary>
-    private void ForgetMarksOfRecordsGone()
-    {
-        foreach (var mark in Marks.All)
+        foreach (var kept in KeptBesideContent)
         {
-            if (TableNamed(mark.TableName) is { } table && !table.Contains(mark.Id) && !table.IsDeleted(mark.Id))
+            kept.ForgetRecordsGone(IsGoneForGood);
+            var isUnsaved = kept.IsKept && kept.HasUnsavedChanges;
+            if (kept.Write() is { } failure)
             {
-                Marks.Forget(mark.TableName, mark.Id);
+                failures.Add(failure);
+            }
+            else if (isUnsaved)
+            {
+                savedBesideContent.Add(kept.Name);
             }
         }
+
+        return report with { SavedBesideContent = savedBesideContent, WriteFailure = failures.Count == 0 ? null : string.Join(" ", failures) };
     }
+
+    /// <summary>Whether tableName is held and has id no more, deleted or not: its deletion was made final.</summary>
+    private bool IsGoneForGood(string tableName, Guid id) =>
+        TableNamed(tableName) is { } table && !table.Contains(id) && !table.IsDeleted(id);
 
     /// <summary>Starts building a session over what is saved, on a worker; while one builds, another is started once it finishes.</summary>
     public void RequestRebuild()

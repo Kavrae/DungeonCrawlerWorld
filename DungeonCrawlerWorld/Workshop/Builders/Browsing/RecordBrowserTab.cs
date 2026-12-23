@@ -8,6 +8,7 @@ using UIEngine.UI.ColorPalettes;
 using UIEngine.UI.Fields;
 using UIEngine.Input;
 using UIEngine.UI.Filtering;
+using UIEngine.UI.Folders;
 using UIEngine.UI.Selection;
 using Workshop;
 
@@ -72,6 +73,12 @@ public sealed record RecordViewOption(string Label, string Tooltip, Func<bool> I
 /// selected the command bar and a row's menu offer what the tab does to them all (CommandsFor a list), or, for a tab that
 /// does nothing to several, the focused record's commands.
 /// </para>
+/// <para>
+/// A tab with folders (Folders) lists its records under them, by FolderedList, in place of the sections' headings. The
+/// records of a closed folder match but aren't shown: the title and filters count them, while the keys, ranges, Ctrl+A,
+/// the hidden count and pinning go by what is shown. Going to a record (TrySelectRecord, SelectRecords) opens its folder.
+/// Which folders are open is kept while the Workshop runs.
+/// </para>
 /// </remarks>
 public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
     where TRecord : class
@@ -113,7 +120,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
     private ListFilterChips? _filterChips;
     private float _filterButtonWidth;
 
-    /// <summary>The records the list holds now, the pinned one not counted.</summary>
+    /// <summary>The records the list shows now, those of closed folders and the pinned one not counted.</summary>
     private readonly HashSet<TRecord> _listedRecords = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The selected record shown above the list because the list doesn't hold it; null while it does.</summary>
@@ -124,6 +131,20 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
 
     /// <summary>The last symbol on a pinned row: the selected record, which the list doesn't hold.</summary>
     private static readonly RecordRowMarker PinnedMarker = new("📌", null, BuildersPalette.PinnedMarker, "Selected; not in the filtered list");
+
+    /// <summary>The last symbol on a pinned row whose record matches, in a closed folder.</summary>
+    private static readonly RecordRowMarker PinnedFromClosedFolderMarker = PinnedMarker with { Tooltip = "Selected; its folder is closed" };
+
+    /// <summary>The list in a tab with folders; null in any other, and while the tab is closed.</summary>
+    private FolderedList<TRecord, Guid>? _folderedList;
+
+    private FolderedListDragging<TRecord, Guid>? _folderDragging;
+
+    /// <summary>The folders left open when the tab last closed; null before its first open in this run.</summary>
+    private IReadOnlyCollection<Guid>? _openFolderIds;
+
+    /// <summary>Whether the search or a filter narrowed the rows as last made.</summary>
+    private bool _wasListNarrowed;
 
     /// <summary>The tallest the chips may grow, wrapped, before the list under them.</summary>
     private const float MaximumChipsHeight = 400f;
@@ -154,7 +175,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
 
     private readonly ListSelection<TRecord> _selection = new(ReferenceEqualityComparer.Instance) { Mode = SelectionMode.Multiple };
 
-    /// <summary>The records the list holds now, the pinned one not counted, in the order shown -- what the selection's gestures read.</summary>
+    /// <summary>The records the list shows now, the pinned one not counted, in the order shown -- what the selection's gestures read.</summary>
     private readonly List<TRecord> _listedOrder = [];
 
     /// <summary>The record the preview, details and inspector show now: the focus, once Show has run for it.</summary>
@@ -272,6 +293,9 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
     /// <summary>The filters the browser offers beside its search box, in menu order; none, the default, for no filter button.</summary>
     protected virtual IReadOnlyList<ListFilterGroup<TRecord>> FilterGroups => [];
 
+    /// <summary>The folders the records are listed under in place of the sections' headings, by IdOf, and what the user may do to them; null, the default, for headings.</summary>
+    protected virtual RecordBrowserFolders? Folders => null;
+
     /// <summary>The tab's records in the plural, lower case, as a list narrowed to nothing names them ("No items match ...").</summary>
     protected virtual string RecordsNoun => Title.ToLowerInvariant();
 
@@ -331,11 +355,41 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
     /// <summary>Selects exactly records, focusing focused -- after a step that changed several (undo, paste); records not shown stay selected and counted hidden.</summary>
     protected void SelectRecords(IReadOnlyList<TRecord> records, TRecord focused)
     {
+        GoToFolderOf(focused);
         _isSelecting = true;
         _selection.Replace(records, focused);
         _isSelecting = false;
         Show(focused);
         BringSelectedRowIntoView();
+    }
+
+    /// <summary>The record shown after record -- before it when it is the last, the first when record isn't shown --; null when nothing else is.</summary>
+    protected TRecord? ShownBeside(TRecord record)
+    {
+        var index = _listedOrder.FindIndex(listed => ReferenceEquals(listed, record));
+        return index < 0 ? _listedOrder.FirstOrDefault()
+            : index + 1 < _listedOrder.Count ? _listedOrder[index + 1]
+            : index > 0 ? _listedOrder[index - 1]
+            : null;
+    }
+
+    /// <summary>OpenFolderOf, the next Update also scrolling to the selected record's row when it makes the rows again.</summary>
+    private void GoToFolderOf(TRecord record)
+    {
+        OpenFolderOf(record);
+        if (_folderedList is { IsOutOfDate: true })
+        {
+            _rowsRebuildRequested = true;
+        }
+    }
+
+    /// <summary>Opens the folder record is in, so its row shows from the next Update.</summary>
+    private void OpenFolderOf(TRecord record)
+    {
+        if (Folders is { } folders && folders.Folders.FolderOf(IdOf(record)) is { } folder)
+        {
+            _folderedList?.SetOpen(folder.Id, isOpen: true);
+        }
     }
 
     /// <summary>
@@ -501,12 +555,31 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         var commands = CurrentCommands(record, out var areForSet);
         commands = areForSet ? [.. commands, .. ForSet(MenuOnlyCommandsFor(SelectedRecords), MenuOnlyCommandsFor(record))] : [.. commands, .. MenuOnlyCommandsFor(record)];
 
-        if (commands.Count == 0)
+        List<DropdownOption> options = [.. commands.Select(command => new DropdownOption(command.Label, KeyLabelOf(command), command.IsEnabled, () => _pendingCommand = command.Run))];
+        if (FolderMenu() is { } folderMenu)
         {
-            return;
+            options.AddRange(folderMenu.OptionsForItems([.. SelectedRecords.Select(IdOf)]));
         }
 
-        _context.ContextMenuController.Open(new Vector2(position.X, position.Y), [.. commands.Select(command => new DropdownOption(command.Label, KeyLabelOf(command), command.IsEnabled, () => _pendingCommand = command.Run))]);
+        OpenMenu(position, options);
+    }
+
+    private void OpenMenu(Point position, IReadOnlyList<DropdownOption> options)
+    {
+        if (options.Count > 0)
+        {
+            _context.ContextMenuController.Open(new Vector2(position.X, position.Y), options);
+        }
+    }
+
+    /// <summary>The folder options of the browser's menus; null for a tab without folders.</summary>
+    private ListFolderMenu<Guid>? FolderMenu() =>
+        Folders is { } folders && _folderedList is { } foldered ? new ListFolderMenu<Guid>(folders.Folders, folders.Edits, foldered, AskForText) : null;
+
+    private void AskForText(TextEntryRequest request, Action<string> saved)
+    {
+        var screen = _context.UiEngine.RenderService.ScreenSize;
+        _context.FocusElement(TextEntryDialog.Show(_context.UiEngine.ElementPoolService, _context.Layers, new Rectangle(0, 0, (int)screen.X, (int)screen.Y), request, saved));
     }
 
     private static string? KeyLabelOf(RecordCommand command) => command.Key switch
@@ -529,7 +602,8 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
     /// A key pressed while the browser (its list, or anything in it but the search box) has focus: the list's moves
     /// (ListKeyNavigation) over the listed records, a page the rows the list shows at once, with Shift and Ctrl as
     /// ListSelection says; Ctrl+A, Ctrl+Space and Escape on the selection; the current commands' keys (RecordCommand.Key),
-    /// as their buttons run them, or why they can't on the status line; Insert, New.
+    /// as their buttons run them, or why they can't on the status line; Insert, New; Left and Right, the focused record's
+    /// folder closed and opened.
     /// </summary>
     private bool OnBrowserKeyPressed(Keys key)
     {
@@ -556,7 +630,35 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
             return true;
         }
 
-        return TryMoveSelection(key, modifiers) || TryRunCommandKey(key, modifiers);
+        return TryMoveSelection(key, modifiers) || TryFolderKey(key, modifiers) || TryRunCommandKey(key, modifiers);
+    }
+
+    private bool TryFolderKey(Keys key, KeyModifiers modifiers)
+    {
+        if (key is not (Keys.Left or Keys.Right) || modifiers != KeyModifiers.None || _folderedList is not { } foldered
+            || FocusedRecord is not { } focused || Folders?.Folders.FolderOf(IdOf(focused)) is not { } folder)
+        {
+            return false;
+        }
+
+        var opens = key == Keys.Right;
+        if (foldered.IsOpen(folder.Id) == opens)
+        {
+            return true;
+        }
+
+        foldered.SetOpen(folder.Id, opens);
+        RebuildRows();
+        if (opens)
+        {
+            BringSelectedRowIntoView();
+        }
+        else
+        {
+            foldered.HeaderOf(folder.Id)?.BringIntoView();
+        }
+
+        return true;
     }
 
     /// <summary>Ctrl+A selects every listed record, Ctrl+Space toggles the focused one, Escape keeps only it -- in a browser selecting several.</summary>
@@ -725,13 +827,29 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
             RebuildCommandBar(selectedRecord);
             OnSelected(selectedRecord);
         }
-        else if (_rows.Count > 0)
+        else if (FirstRecordToSelect() is { } first)
         {
-            Select(_rows[0].Record);
+            Select(first);
         }
 
         ArrangeColumns();
         BringSelectedRowIntoView();
+    }
+
+    /// <summary>The first record listed, null for none -- in a tab with folders, on its first open in this run, the first of the first folder holding any, which is opened.</summary>
+    private TRecord? FirstRecordToSelect()
+    {
+        if (_folderedList is { } foldered && _openFolderIds is null && !foldered.IsNarrowed && Folders is { } folders)
+        {
+            var heldIds = AllRecords.Select(IdOf).ToHashSet();
+            if (folders.Folders.InNameOrder.FirstOrDefault(folder => folders.Folders.KeysIn(folder.Id).Any(heldIds.Contains)) is { } firstFolder)
+            {
+                foldered.SetOpen(firstFolder.Id, isOpen: true);
+                RebuildRows();
+            }
+        }
+
+        return _rows.Count > 0 ? _rows[0].Record : null;
     }
 
     /// <summary>The selection, focus and anchor put on the records now held under the same ids -- the tab's records are new ones after a session swap -- leaving out any no longer held.</summary>
@@ -802,7 +920,9 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         {
             if (IdOf(record) == recordId)
             {
+                GoToFolderOf(record);
                 Select(record);
+                BringSelectedRowIntoView();
                 return true;
             }
         }
@@ -847,6 +967,9 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
 
         OnClosing();
         _isOpen = false;
+        _openFolderIds = _folderedList is { } foldered ? [.. foldered.OpenFolderIds] : null;
+        _folderedList = null;
+        _folderDragging = null;
         _rows.Clear();
         _searchedRecords.Clear();
         _newRecordButton = null;
@@ -910,10 +1033,26 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
 
         if (_searchFilter.Update(_searchBox.OriginalText))
         {
-            RebuildRows();
+            RebuildRows(isNewSearch: true);
         }
 
-        FitRowsToList();
+        if (_folderedList is { } foldered)
+        {
+            if (_rowsRebuildRequested)
+            {
+                RebuildRequestedRows();
+            }
+            else if (foldered.IsOutOfDate)
+            {
+                RebuildRows();
+            }
+
+            foldered.Update();
+        }
+        else
+        {
+            FitRowsToList();
+        }
 
         if (_pendingCommand is { } command)
         {
@@ -940,13 +1079,18 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
 
         if (_rowsRebuildRequested)
         {
-            _rowsRebuildRequested = false;
-            RebuildRows();
-            BringSelectedRowIntoView();
+            RebuildRequestedRows();
         }
 
         ArrangeColumns();
         OnUpdate(gameTime);
+    }
+
+    private void RebuildRequestedRows()
+    {
+        _rowsRebuildRequested = false;
+        RebuildRows();
+        BringSelectedRowIntoView();
     }
 
     private void BuildBrowser(Rectangle area)
@@ -1018,10 +1162,48 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
             Content = new ElementContentOptions { ContentColor = WindowPalette.PanelBackgroundColor },
         });
         _browserWindow.AddChild(_listWindow);
+        BuildFolderedList();
         if (_filterChips is { } chips)
         {
             chips.Resized += _ => LayOutList();
         }
+    }
+
+    /// <summary>For a tab with folders: the list grouped by them, the folders open that were, with its menus and dragging.</summary>
+    private void BuildFolderedList()
+    {
+        if (Folders is not { } folders)
+        {
+            return;
+        }
+
+        var foldered = new FolderedList<TRecord, Guid>(_context.UiEngine.ElementPoolService, _listWindow, folders.Folders, IdOf, (_, record, width, indent) => AddedRow(record, CreateRecordRow(width, record, pinnedMarker: null, indent)))
+        {
+            AddLeadingRows = AddLeadingRows,
+        };
+        foreach (var folderId in _openFolderIds ?? [])
+        {
+            foldered.SetOpen(folderId, isOpen: true);
+        }
+
+        foldered.HeaderRightClicked += (folderId, position) => OpenMenu(position, FolderMenu()?.OptionsForHeading(folderId) ?? []);
+        _listWindow.OnRightClicked = position => OpenMenu(position, FolderMenu()?.OptionsForEmptySpace() ?? []);
+        _folderDragging = new FolderedListDragging<TRecord, Guid>(foldered, folders.Folders, folders.Edits, IdOf,
+            record => _selection.IsSelected(record) ? SelectedRecords : [record],
+            dragged => dragged.Count == 1 ? AppearanceOf(dragged[0]).Name : $"{dragged.Count} {RecordsNoun}",
+            record =>
+            {
+                _context.FocusElement(_listWindow);
+                _selection.ContextClick(record);
+            });
+        _context.AddContentDropHandler(_folderDragging);
+        _folderedList = foldered;
+    }
+
+    private Window AddedRow(TRecord record, Window row)
+    {
+        _rows.Add((record, row));
+        return row;
     }
 
     /// <summary>The list under the search box, and under the chips while any show, taking the rest of the browser's height.</summary>
@@ -1083,7 +1265,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         _context.BrowserFilters?.Save(Title, selection.CheckedIds());
         if (_isOpen)
         {
-            RebuildRows();
+            RebuildRows(isNewSearch: true);
             BringSelectedRowIntoView();
         }
     }
@@ -1214,9 +1396,17 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         _context.Layers.Add(UiLayer.Base, detailsWindow);
     }
 
-    private void RebuildRows()
+    /// <param name="isNewSearch">Whether the search or a filter changed, which shows every folder with a match open again.</param>
+    private void RebuildRows(bool isNewSearch = false)
     {
         LetGoOfRecordsNoLongerHeld();
+        if (_folderedList is { } foldered)
+        {
+            RebuildFolderedRows(foldered, isNewSearch);
+            _filterButton?.RefreshMenu();
+            return;
+        }
+
         var elementPool = _context.UiEngine.ElementPoolService;
         elementPool.CloseAllChildren(_listWindow);
         _rows.Clear();
@@ -1229,24 +1419,58 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         _filterButton?.RefreshMenu();
     }
 
-    /// <summary>The list's rows: the pinned record's, the empty list's message, then each section's heading and records.</summary>
-    private void AddRows(ElementPoolService elementPool)
+    /// <summary>The rows of a tab with folders. Every record is handed to the list, in the sections' order, with those the search and filters leave as its matches; what it then shows is what the list holds (_listedRecords, _listedOrder).</summary>
+    private void RebuildFolderedRows(FolderedList<TRecord, Guid> foldered, bool isNewSearch)
     {
-        var rowWidth = _listWindow.ContentSize.X;
-        var listedSections = ListedSections(BuildSections(_searchFilter.AppliedText));
+        var searchedSections = BuildSections(_searchFilter.AppliedText);
+        ListedSections(searchedSections);
+        var isNarrowed = IsListNarrowed;
+        var matching = isNarrowed ? new HashSet<TRecord>(_listedRecords, ReferenceEqualityComparer.Instance) : null;
+        var allSections = _searchFilter.AppliedText.Length == 0 ? searchedSections : BuildSections(string.Empty);
+        foldered.SetItems([.. allSections.SelectMany(static section => section.Records)], matching is null ? null : matching.Contains, isNewSearch);
+        if (_wasListNarrowed && !isNarrowed && FocusedRecord is { } focused)
+        {
+            OpenFolderOf(focused);
+        }
+
+        _wasListNarrowed = isNarrowed;
+        _isPinnedRecordMatching = FocusedRecord is { } record && _listedRecords.Contains(record);
+        _listedRecords.Clear();
+        _listedOrder.Clear();
+        _listedOrder.AddRange(foldered.ShownItems);
+        _listedRecords.UnionWith(_listedOrder);
         ShowBrowserTitle();
+        foldered.Update();
+    }
+
+    /// <summary>Whether the focused record matched as the rows were last made, so a pinned row is for a closed folder.</summary>
+    private bool _isPinnedRecordMatching;
+
+    /// <summary>The rows above the sections or folders: the pinned record's, then the empty list's message.</summary>
+    private void AddLeadingRows(float rowWidth)
+    {
+        _rows.Clear();
         _pinnedRecord = FocusedRecord is { } selected && !_listedRecords.Contains(selected) ? selected : null;
         if (_pinnedRecord is { } pinned)
         {
-            var pinnedRow = CreateRecordRow(rowWidth, pinned, isPinned: true);
-            _listWindow.AddChild(pinnedRow);
-            _rows.Add((pinned, pinnedRow));
+            var pinnedRow = CreateRecordRow(rowWidth, pinned, _folderedList is not null && _isPinnedRecordMatching ? PinnedFromClosedFolderMarker : PinnedMarker);
+            pinnedRow.DragSource = _folderDragging?.SourceFor(pinned);
+            _listWindow.AddChild(AddedRow(pinned, pinnedRow));
         }
 
         if (_rowsListed == 0 && IsListNarrowed)
         {
             AddEmptyListRows(rowWidth);
         }
+    }
+
+    /// <summary>The list's rows: the leading ones, then each section's heading and records.</summary>
+    private void AddRows(ElementPoolService elementPool)
+    {
+        var rowWidth = _listWindow.ContentSize.X;
+        var listedSections = ListedSections(BuildSections(_searchFilter.AppliedText));
+        ShowBrowserTitle();
+        AddLeadingRows(rowWidth);
 
         var headingFont = _context.UiEngine.FontService.GetFont(UIEngine.UI.Chrome.FontChrome.DefaultFontSize);
         foreach (var section in listedSections)
@@ -1268,9 +1492,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
 
             foreach (var record in section.Records)
             {
-                var row = CreateRecordRow(rowWidth, record, isPinned: false);
-                _listWindow.AddChild(row);
-                _rows.Add((record, row));
+                _listWindow.AddChild(AddedRow(record, CreateRecordRow(rowWidth, record, pinnedMarker: null)));
             }
         }
     }
@@ -1296,7 +1518,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         }
     }
 
-    /// <summary>How many records the list holds now.</summary>
+    /// <summary>How many records the search and filters leave, those of closed folders counted.</summary>
     private int _rowsListed;
 
     /// <summary>Whether the search or a filter narrows the list.</summary>
@@ -1422,16 +1644,16 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         _listWindow.AddChild(clear);
     }
 
-    /// <summary>The record's row (RecordRow); a click on any of it selects the record. A pinned row (the selected record, which the list doesn't hold) says so with a last symbol.</summary>
-    private Window CreateRecordRow(float width, TRecord record, bool isPinned)
+    /// <summary>The record's row (RecordRow); a click on any of it selects the record. A pinned row (the selected record, which the list doesn't hold) says so with a last symbol, pinnedMarker.</summary>
+    private Window CreateRecordRow(float width, TRecord record, RecordRowMarker? pinnedMarker, float indent = 0f)
     {
         var appearance = AppearanceOf(record);
-        if (isPinned)
+        if (pinnedMarker is { } marker)
         {
-            appearance = appearance with { Markers = [.. appearance.Markers, PinnedMarker] };
+            appearance = appearance with { Markers = [.. appearance.Markers, marker] };
         }
 
-        var row = RecordRow.Create(_context.UiEngine.ElementPoolService, _listWindow, width, appearance, isSelected: _selection.IsSelected(record));
+        var row = RecordRow.Create(_context.UiEngine.ElementPoolService, _listWindow, width, appearance, isSelected: _selection.IsSelected(record), indent);
         RecordRow.SetSelected(row, _selection.IsSelected(record), ReferenceEquals(record, _selection.Focused));
 
         row.Clicked += clicked =>

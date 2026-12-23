@@ -82,6 +82,12 @@ public static class WindowPalette
     /// <summary>Generic "draw attention to this" gold glow -- an unread notification badge/folder, an armed slot, a drag-drop target slot inviting a drop. Deliberately its own field, not FocusAccentColor (also Gold) -- that one specifically means "this window is focused," a different signal that shouldn't move just because this one does, even though both happen to be Gold today.</summary>
     public static Color AttentionGlow = Color.Gold;
 
+    /// <summary>Over the heading a drop would land under, while a drag is held over it: see-through, so it still reads.</summary>
+    public static Color DropTargetOverlayColor = Color.Gold * 0.35f;
+
+    /// <summary>Over the rows a drop would join, under the heading DropTargetOverlayColor marks: weaker, so the heading stands out.</summary>
+    public static Color DropTargetItemOverlayColor = Color.Gold * 0.12f;
+
     /// <summary>What an open context menu acts on (an item cell, a hotbar slot): distinct from the gold of selection and the white of hover.</summary>
     public static Color ContextMenuTargetGlow = Color.DeepSkyBlue;
 

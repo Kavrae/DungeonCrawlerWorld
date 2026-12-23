@@ -29,6 +29,7 @@ internal sealed class ControlTestHarness
         Pool.RegisterFactory(() => new ModalDialog(TestElementServices.For(Pool, fontService)));
         Pool.RegisterFactory(() => new global::UIEngine.UI.Filtering.ListFilterButton(TestElementServices.For(Pool, fontService), Dropdowns));
         Pool.RegisterFactory(() => new global::UIEngine.UI.Filtering.ListFilterChips(TestElementServices.For(Pool, fontService)));
+        Pool.RegisterFactory(() => new global::UIEngine.UI.Folders.ListFolderHeader(TestElementServices.For(Pool, fontService)));
         Pointer = new PointerState();
         Input = new UiInputController(Layers, ScreenSize, Pointer, [], [], Dropdowns) { StartTextInput = static () => { }, StopTextInput = static () => { } };
     }
@@ -110,6 +111,13 @@ internal sealed class ControlTestHarness
     public void Hold(Point position)
     {
         MoveTo(position);
+        _mouse = new MouseState(position.X, position.Y, _mouse.ScrollWheelValue, ButtonState.Pressed, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
+        Frame();
+    }
+
+    /// <summary>Moves to position with the left button still down.</summary>
+    public void MoveHeld(Point position)
+    {
         _mouse = new MouseState(position.X, position.Y, _mouse.ScrollWheelValue, ButtonState.Pressed, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
         Frame();
     }

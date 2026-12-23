@@ -100,6 +100,18 @@ public sealed class ControlGalleryTabTests
             Frame();
         }
 
+        public void RightClick(Point position)
+        {
+            Hover(position);
+            _mouse = new MouseState(position.X, position.Y, 0, ButtonState.Released, ButtonState.Released, ButtonState.Pressed, ButtonState.Released, ButtonState.Released);
+            Frame();
+            Hover(position);
+        }
+
+        /// <summary>Clicks the row labelled label in the deepest open menu that has one.</summary>
+        public void ChooseMenuRow(string label) =>
+            Click(Layers[UiLayer.ContextMenu].Where(static menu => menu.IsVisible).SelectMany(static menu => menu.ChildElements).Last(row => row.ChildElements.OfType<Label>().Any(text => text.Text == label)).Rectangle.Center);
+
         /// <summary>The gallery's tab stops, in the order Tab walks them.</summary>
         public List<Element> TabStops()
         {
@@ -340,5 +352,32 @@ public sealed class ControlGalleryTabTests
         harness.Click(harness.ControlCaptioned("Disabled toggle").Rectangle.Center);
 
         Assert.IsEmpty(harness.Status.Messages);
+    }
+
+    /// <summary>The folder sample through the real menus and dialog: a new folder made from an item's menu holds it, and the closed folder hides it.</summary>
+    [TestMethod]
+    public void ListInFolders_NewFromAnItemsMenu_MakesAFolderHoldingIt()
+    {
+        var harness = new Harness();
+        var list = harness.ControlCaptioned("List in folders");
+        harness.Frame();
+        Element? RowOf(string fruit) => list.ChildElements.FirstOrDefault(row => row is Window && row.ChildElements.OfType<Label>().Any(label => label.Text == fruit));
+
+        harness.RightClick(RowOf("Apple")!.Rectangle.Center);
+        harness.ChooseMenuRow("Add to folder...");
+        harness.ChooseMenuRow("New...");
+        foreach (var character in "Orchard")
+        {
+            harness.Input.OnTextInput(character);
+        }
+
+        harness.Frame();
+        harness.Press(Keys.Enter);
+        harness.Tab.Update(new GameTime());
+
+        var headings = list.ChildElements.OfType<UIEngine.UI.Folders.ListFolderHeader>().Select(static header => $"{header.Folder.Name} {header.CountText}").ToArray();
+        CollectionAssert.AreEqual(new[] { "Berries (3)", "Citrus (3)", "Orchard (1)", "Stone fruit (5)" }, headings);
+        Assert.IsNull(RowOf("Apple"));
+        Assert.AreEqual("List in folders: made Orchard with 1 in it", harness.Status.Messages[^1]);
     }
 }

@@ -291,6 +291,8 @@ public sealed partial class ControlGalleryTab : IIdeTab
             _context.Status.Show($"List editor: moved {_listEditorEntries[to]} from {from + 1} to {to + 1}");
         };
         FillListEditor(listEditor);
+
+        AddFolderedList(ref y);
     }
 
     private void AddLayoutGroup(ref float y)
@@ -689,6 +691,7 @@ public sealed partial class ControlGalleryTab : IIdeTab
     public void Close()
     {
         CloseFormattedPopups();
+        _folderedFruit = null;
         _context.Layers.Remove(UiLayer.Base, _window);
         _window.Close();
     }

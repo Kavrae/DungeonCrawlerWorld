@@ -356,7 +356,7 @@ public sealed class ContentEditing(ContentWorkspace workspace, Action<GameSessio
         return "Rebuilt.";
     }
 
-    /// <summary>The open tab when it shows a record of the step (the origin if it is one of them), else the origin's tab -- always a record the step left in place, never one it took away (a New undone) -- with the control of the field the step changed focused, when the record shown is its origin.</summary>
+    /// <summary>The open tab when it shows a record of the step (the origin if it is one of them), else the origin's tab -- always a record the step left in place, never one it took away (a New undone) -- with the control of the field the step changed focused, when the record shown is its origin. A step on folders alone, with no record moved, opens their tab.</summary>
     private void TakeThePlayerTo(ContentEditStep step, TabNavigator? navigator)
     {
         foreach (var change in step.Changes)
@@ -386,22 +386,25 @@ public sealed class ContentEditing(ContentWorkspace workspace, Action<GameSessio
         {
             navigator?.RequestOpenRecord(originTable.TabTitle, origin, FieldPathShownFor(step, originTable, origin));
         }
+        else if (step.Changes.All(change => Workspace.KeeperOf(change) is not null) && _views.GetValueOrDefault(step.OriginTableName) is { IsOpen: false } && Workspace.TableNamed(step.OriginTableName) is { } folderedTable)
+        {
+            navigator?.RequestOpenTab(folderedTable.TabTitle);
+        }
     }
 
     /// <summary>The field the step changed, when the record shown is the step's origin; null otherwise (another record of the step has no field of its own named).</summary>
     private static string? FieldPathShownFor(ContentEditStep step, IContentEditingTable table, Guid shown) =>
         step.OriginTableName == table.TableName && step.OriginRecordId == shown ? step.OriginFieldPath : null;
 
-    /// <summary>The table change is to -- a TODO mark's, the table of the record it marks.</summary>
-    private static string TableNameOf(ContentEditChange change) =>
-        TodoMarks.TryGetMarkedTable(change.TableName, out var markedTable) ? markedTable : change.TableName;
+    /// <summary>The table change is to -- a TODO mark's or a folder's, the table of the records it is about.</summary>
+    private string TableNameOf(ContentEditChange change) => Workspace.KeeperOf(change)?.TableOf(change.TableName) ?? change.TableName;
 
     /// <summary>Every record of the step that table holds (a record the step took away left out), once each, in the step's order.</summary>
-    private static IReadOnlyList<Guid> RecordsOf(ContentEditStep step, IContentEditingTable table) =>
+    private IReadOnlyList<Guid> RecordsOf(ContentEditStep step, IContentEditingTable table) =>
         [.. step.Changes.Where(change => TableNameOf(change) == table.TableName && table.Contains(change.RecordId)).Select(static change => change.RecordId).Distinct()];
 
     /// <summary>The step's origin when table holds it, else the first of the step's records table holds; null for none.</summary>
-    private static Guid? ShownRecordOf(ContentEditStep step, IContentEditingTable table)
+    private Guid? ShownRecordOf(ContentEditStep step, IContentEditingTable table)
     {
         if (step.OriginTableName == table.TableName && table.Contains(step.OriginRecordId))
         {
@@ -419,15 +422,21 @@ public sealed class ContentEditing(ContentWorkspace workspace, Action<GameSessio
         return null;
     }
 
-    /// <summary>"1 item, 2 actions, 3 TODO marks": how many records of each table, and marks, the step changed.</summary>
-    private static string Count(ContentEditStep step) =>
-        string.Join(", ", step.Changes
-            .GroupBy(change => TodoMarks.TryGetMarkedTable(change.TableName, out _) ? TodoMarksGroup : change.TableName)
-            .Select(group => group.Key == TodoMarksGroup
-                ? $"{group.Count()} TODO mark{(group.Count() == 1 ? "" : "s")}"
-                : $"{group.Count()} {(group.Count() == 1 ? ContentWorkspace.Singular(group.Key) : group.Key.ToLowerInvariant())}"));
-
-    private const string TodoMarksGroup = "\0TODO";
+    /// <summary>"1 item, 2 actions, 3 TODO marks": how many records of each table, marks and folders the step changed; what became of a record's folder isn't counted when the record itself is.</summary>
+    private string Count(ContentEditStep step)
+    {
+        var records = step.Changes.Where(change => Workspace.KeeperOf(change) is null).ToList();
+        var recordKeys = records.Select(static change => (change.TableName, change.RecordId)).ToHashSet();
+        IEnumerable<string> counts =
+        [
+            .. records.GroupBy(static change => change.TableName).Select(static group => $"{group.Count()} {(group.Count() == 1 ? ContentWorkspace.Singular(group.Key) : group.Key.ToLowerInvariant())}"),
+            .. step.Changes
+                .Where(change => Workspace.KeeperOf(change) is not null && !recordKeys.Contains((TableNameOf(change), change.RecordId)))
+                .GroupBy(change => Workspace.KeeperOf(change)!)
+                .Select(static group => group.Key.CountText([.. group])),
+        ];
+        return string.Join(", ", counts);
+    }
 
     /// <summary>"Saved 1 to master, 1 to Drafts; removed 1." -- after why a table couldn't be written, when one couldn't.</summary>
     private static string Describe(ContentSaveReport report)
@@ -444,7 +453,7 @@ public sealed class ContentEditing(ContentWorkspace workspace, Action<GameSessio
     {
         if (report.Results.Count == 0 && report.RemovedCount == 0 && report.RefusedRemovals.Count == 0)
         {
-            return "Saved the TODO marks.";
+            return $"Saved {string.Join(" and ", report.SavedBesideContent.Select(static name => $"the {name}"))}.";
         }
 
         var parts = new List<string>();
