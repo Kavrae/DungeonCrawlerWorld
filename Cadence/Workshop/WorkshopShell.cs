@@ -70,14 +70,8 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
     private Button _overflowTile = null!;
     private TextWindow _statusText = null!;
 
-    /// <summary>How long a status message stays at full strength before it starts to fade.</summary>
-    private static readonly TimeSpan StatusHoldTime = TimeSpan.FromSeconds(5);
-
-    /// <summary>How long a status message takes to fade out once its hold is over.</summary>
-    private static readonly TimeSpan StatusFadeTime = TimeSpan.FromSeconds(1);
-
-    /// <summary>How long the status message shown now has been up; null while none is.</summary>
-    private TimeSpan? _statusAge;
+    private readonly WorkshopStatusLine _statusLine = new();
+    private string _shownStatusText = string.Empty;
     private Vector2 _screenSize;
     private int _openTabIndex = -1;
     private int _visibleTabCount;
@@ -150,12 +144,14 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
         _tabNavigator.ProcessPendingRequest();
         _debugging.Link.Update();
         ForwardGameOutput();
+        _statusLine.SetRunningJob(_gameLauncher.RunningBuildStatus);
         _debugging.Update(this);
         ShowProblemsIfChanged();
         ShowPendingPublishIfChanged();
         ShowUnsavedMarkers();
         LayOutTabStripIfCommandsChanged();
-        FadeStatus(gameTime.ElapsedGameTime);
+        _statusLine.Update(gameTime.ElapsedGameTime);
+        ShowStatusLine();
         _tabs[_openTabIndex].Update(gameTime);
         _layerHost.Update(gameTime);
     }
@@ -176,38 +172,20 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
     }
 
     /// <inheritdoc/>
-    public void Show(string message)
+    public void Show(string message) => _statusLine.Show(message);
+
+    private void ShowStatusLine()
     {
-        _statusText.UpdateText(message);
-        _statusText.TooltipText = message.Length > 0 ? message : null;
-        _statusText.TextColor = WorkshopPalette.StatusText;
-        _statusAge = message.Length > 0 ? TimeSpan.Zero : null;
-    }
-
-    /// <summary>Holds the status message for StatusHoldTime, then fades it out over StatusFadeTime and clears it.</summary>
-    private void FadeStatus(TimeSpan elapsed)
-    {
-        if (_statusAge is not { } age)
+        var text = _statusLine.Text;
+        _statusText.TextColor = WorkshopPalette.StatusText * _statusLine.Opacity;
+        if (text == _shownStatusText)
         {
             return;
         }
 
-        age += elapsed;
-        if (age < StatusHoldTime)
-        {
-            _statusAge = age;
-            return;
-        }
-
-        var faded = (float)((age - StatusHoldTime) / StatusFadeTime);
-        if (faded >= 1f)
-        {
-            Show(string.Empty);
-            return;
-        }
-
-        _statusAge = age;
-        _statusText.TextColor = WorkshopPalette.StatusText * (1f - faded);
+        _shownStatusText = text;
+        _statusText.UpdateText(text);
+        _statusText.TooltipText = text.Length > 0 ? text : null;
     }
 
     public void Dispose()

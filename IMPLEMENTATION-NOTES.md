@@ -2608,7 +2608,8 @@ after attach").
   used to include the padding, so its clip ran past its background and its scroll range came up short.
 - **The parent reacts to a child in one place**, `Element.OnChildLayoutChanged`:
   - **What it does:** a WrapContent element re-fits (and so on up its WrapContent ancestors), deferred
-    to an open layout batch, with tiled children re-tiled at once either way. Any other element
+    to an open layout batch. Any element's whole reaction waits for the end of one, re-tiling included, so a tiled
+    child has no position until then (a list of 1,800 rows took seconds when each row re-tiled the rest). Any other element
     re-tiles if it tiles its children, then recalculates its scroll range.
   - **Who calls it:** `MeasureAndArrange` (when the size changed, or the element was attached or moved
     since), `RemoveChild` and the `IsVisible` setter. Showing a child measures it first, since a
@@ -4764,8 +4765,9 @@ built first in `BuilderTabs.Create`, after the other tabs in the strip.
 - **A formatted hint.** `IContentInspectorSource.HintFor` gives a field's label tooltip as formatted text, in place of
   the plain hint its display name ends with: Linking's is a bold-led paragraph per kind (`SpriteInspectorSource.LinkingHint`),
   while the codec keeps a one-line plain hint for anything else that reads the schema.
-- **The status line fades.** A message holds for 5 seconds, fades over 1 and clears (`WorkshopShell.FadeStatus`),
-  is one line cut with "...", and carries the whole message as its tooltip.
+- **The status line fades.** A message holds for 5 seconds, fades over 1 and clears (`WorkshopStatusLine`),
+  is one line cut with "...", and carries the whole message as its tooltip. A running build's "Building..." never fades:
+  another message shows over it for its 5 seconds, then it returns, and it goes when the build ends.
 
 ### Workshop content editing (2026-11-14)
 
@@ -5046,6 +5048,12 @@ Items, Actions, Auras, Map and Sprites -- narrows its list by a filter menu besi
   naming a record's mod. A predicate is built once per group and must not allocate. A tab that lists its records some
   other way hosts `ListFilterButton` and `ListFilterChips` itself, and listens to the chips' `Resized` only once
   whatever sits under them exists: checked choices lay the chips out as they are added.
+
+- **Cost in a long list** (2026-12-22; Debug build, drawing not included): in the Sprites tab, 1,810 records, a search that
+  lists nearly all of them, or clearing one, is one frame of 36-79 ms, checking or clearing a filter 44-98 ms, and a search
+  leaving a few hundred rows 4-16 ms. Sheets costs about the same. Every record still gets a row element each time;
+  building rows only for what is in view was dropped as not worth it, because `BeginLayoutBatch` had already removed the
+  slow part (laying the whole list out again per row). Measure again if a list grows to several times this.
 
 ### Workshop browser row symbols (2026-11-17)
 

@@ -1221,6 +1221,17 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         elementPool.CloseAllChildren(_listWindow);
         _rows.Clear();
 
+        using (_listWindow.BeginLayoutBatch())
+        {
+            AddRows(elementPool);
+        }
+
+        _filterButton?.RefreshMenu();
+    }
+
+    /// <summary>The list's rows: the pinned record's, the empty list's message, then each section's heading and records.</summary>
+    private void AddRows(ElementPoolService elementPool)
+    {
         var rowWidth = _listWindow.ContentSize.X;
         var listedSections = ListedSections(BuildSections(_searchFilter.AppliedText));
         ShowBrowserTitle();
@@ -1262,8 +1273,6 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
                 _rows.Add((record, row));
             }
         }
-
-        _filterButton?.RefreshMenu();
     }
 
     /// <summary>Gives every row and heading the list's content width once it differs from theirs -- narrower once the scrollbar shows, so the row markers stay clear of it.</summary>
@@ -1275,12 +1284,15 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
             return;
         }
 
-        foreach (var row in _listWindow.ChildElements.ToArray())
+        using (_listWindow.BeginLayoutBatch())
         {
-            var size = new Vector2(width, row.CurrentSize.Y);
-            row.SetMinimumSize(size);
-            row.SetMaximumSize(size);
-            row.SetFixedSize(size);
+            foreach (var row in _listWindow.ChildElements.ToArray())
+            {
+                var size = new Vector2(width, row.CurrentSize.Y);
+                row.SetMinimumSize(size);
+                row.SetMaximumSize(size);
+                row.SetFixedSize(size);
+            }
         }
     }
 

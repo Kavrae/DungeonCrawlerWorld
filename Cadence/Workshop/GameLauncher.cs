@@ -32,6 +32,9 @@ public sealed class GameLauncher(GameLaunchTarget target) : IDisposable
     /// <summary>What the status line says once Stop has ended a build or a game.</summary>
     public const string GameStoppedStatus = "Game stopped.";
 
+    /// <summary>What the status line says while a launch's build runs.</summary>
+    public const string BuildingStatus = "Building...";
+
     /// <summary>The target's own arguments, split as the game reads them; they come before any launch's extra arguments.</summary>
     public IReadOnlyList<string> TargetArguments { get; } = CommandLineArguments.Split(target.Arguments);
 
@@ -40,6 +43,7 @@ public sealed class GameLauncher(GameLaunchTarget target) : IDisposable
     private Process? _runningGame;
     private Process? _runningBuild;
     private bool _isBusy;
+    private bool _isBuilding;
     private string _status = string.Empty;
     private int _statusVersion;
     private int _errorLineCount;
@@ -63,6 +67,18 @@ public sealed class GameLauncher(GameLaunchTarget target) : IDisposable
 
     /// <summary>Whether the target can build the game before starting it.</summary>
     public bool CanBuild => target.BuildCommand is not null;
+
+    /// <summary>BuildingStatus from a launch that builds first until its build ends or is stopped; null otherwise.</summary>
+    public string? RunningBuildStatus
+    {
+        get
+        {
+            lock (_stateLock)
+            {
+                return _isBuilding ? BuildingStatus : null;
+            }
+        }
+    }
 
     /// <summary>What happened last: started, building, closed, or why nothing started.</summary>
     public string Status
@@ -119,7 +135,8 @@ public sealed class GameLauncher(GameLaunchTarget target) : IDisposable
             if (buildFirst && target.BuildCommand is { } buildCommand)
             {
                 _isBusy = true;
-                status = SetStatus("Building...");
+                _isBuilding = true;
+                status = SetStatus(BuildingStatus);
                 _ = Task.Run(() => BuildThenStartAsync(buildCommand, extraArguments, generation));
                 return true;
             }
@@ -149,6 +166,7 @@ public sealed class GameLauncher(GameLaunchTarget target) : IDisposable
             _runningBuild = null;
             _runningGame = null;
             _isBusy = false;
+            _isBuilding = false;
             _launchGeneration++;
             _lastExit = game is null ? null : new GameExit(-1, Volatile.Read(ref _errorLineCount), Volatile.Read(ref _lastErrorLine), WasStopped: true);
             status = SetStatus(GameStoppedStatus);
@@ -246,6 +264,7 @@ public sealed class GameLauncher(GameLaunchTarget target) : IDisposable
             }
 
             _runningBuild = null;
+            _isBuilding = false;
             if (exitCode != 0)
             {
                 _isBusy = false;
@@ -269,6 +288,7 @@ public sealed class GameLauncher(GameLaunchTarget target) : IDisposable
 
             _runningBuild = null;
             _isBusy = false;
+            _isBuilding = false;
             SetStatus(status);
         }
     }

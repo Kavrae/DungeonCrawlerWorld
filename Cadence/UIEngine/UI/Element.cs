@@ -1754,8 +1754,11 @@ public class Element(ElementServices services)
     /// <summary>Depth of nested BeginLayoutBatch scopes currently open on this element -- 0 means none.</summary>
     private int _layoutBatchDepth;
 
-    /// <summary>Set by AddChild/RemoveChild when a WrapContent re-fit or a scrollbar change was suppressed because a layout batch was open -- tells the outermost scope's Dispose to actually perform the deferred MeasureAndArrange once, rather than unconditionally running one even when nothing was actually added/removed inside the batch.</summary>
+    /// <summary>Set when a scrollbar change was held back because a layout batch was open -- the outermost scope's Dispose performs the one MeasureAndArrange.</summary>
     private bool _layoutBatchNeedsMeasureAndArrange;
+
+    /// <summary>Set by OnChildLayoutChanged while a layout batch is open: the outermost scope's Dispose reacts to every child changed inside it at once.</summary>
+    private bool _layoutBatchHasChildLayoutChange;
 
     private void MeasureAndArrangeNowOrDeferToLayoutBatch()
     {
@@ -1770,21 +1773,21 @@ public class Element(ElementServices services)
     }
 
     /// <summary>
-    /// Suppresses the per-AddChild/RemoveChild WrapContent re-fit while multiple children are
-    /// added or removed in a loop, coalescing what would otherwise be one full subtree Measure/
-    /// Arrange pass per call into a single pass when the returned scope is disposed -- the same
+    /// Holds back this element's reaction to its children (OnChildLayoutChanged) while several are
+    /// added, removed or resized in a loop, coalescing what would otherwise be one pass over every
+    /// child per call into a single pass when the returned scope is disposed -- the same
     /// problem SetBounds already solves for the narrower SetSize+SetRelativePosition case,
-    /// generalized to any number of AddChild/RemoveChild calls (building one row per entry, say). Reentrant:
+    /// generalized to any number of children (building or resizing one row per entry, say). Reentrant:
     /// nested batches on the same element collapse into the outermost one, so a helper method
     /// that opens its own batch still composes correctly when called from within a caller's
     /// batch. Opt-in rather than automatic -- every AddChild/RemoveChild call outside a batch
     /// behaves exactly as before, so nothing that currently reads geometry synchronously right
     /// after a mutation is affected unless it explicitly opts into batching.
     ///
-    /// Does not defer re-tiling (see OnChildLayoutChanged and RetileChildren) -- that's cheap
-    /// (no remeasuring) and keeping it immediate means a child's own position is always correct
-    /// immediately after AddChild returns, batch or not; only the WrapContent size refit (the
-    /// actually expensive full remeasure) is deferred.
+    /// A child is measured at once, but a tiled child has its position, and this element its size, scroll range
+    /// and scrollbars, only once the batch ends: re-tiling per child costs the square of the number of children.
+    /// The one exception is the scroll range of an element left with no children, which drops at once, so
+    /// clearing and refilling a scrolled element starts it from the top, as it does outside a batch.
     /// </summary>
     public IDisposable BeginLayoutBatch()
     {
@@ -1806,10 +1809,23 @@ public class Element(ElementServices services)
             _disposed = true;
             element._layoutBatchDepth--;
 
-            if (element._layoutBatchDepth == 0 && element._layoutBatchNeedsMeasureAndArrange)
+            if (element._layoutBatchDepth > 0)
             {
-                element._layoutBatchNeedsMeasureAndArrange = false;
+                return;
+            }
+
+            var needsMeasureAndArrange = element._layoutBatchNeedsMeasureAndArrange;
+            var hasChildLayoutChange = element._layoutBatchHasChildLayoutChange;
+            element._layoutBatchNeedsMeasureAndArrange = false;
+            element._layoutBatchHasChildLayoutChange = false;
+
+            if (needsMeasureAndArrange)
+            {
                 element.MeasureAndArrange();
+            }
+            else if (hasChildLayoutChange)
+            {
+                element.OnChildLayoutChanged();
             }
         }
     }
@@ -1880,10 +1896,9 @@ public class Element(ElementServices services)
     /// <summary>Re-lays out this element after one of its children was added, removed, shown, hidden, resized or moved outside this element's own Measure.</summary>
     /// <remarks>
     /// The one place a parent reacts to a child: a WrapContent element re-fits around its children (and so on up its
-    /// WrapContent ancestors), deferred to the end of an open layout batch, though tiled children are re-tiled at once
-    /// so their positions are right straight after AddChild (see BeginLayoutBatch); any other re-tiles them, so the siblings
-    /// after the child move at once, and recalculates its scroll range from where they now are. A Minimized element
-    /// does nothing: its children are re-laid out when it is restored.
+    /// WrapContent ancestors); any other re-tiles them, so the siblings after the child move at once, and recalculates its
+    /// scroll range from where they now are. All of it waits for the end of an open layout batch (BeginLayoutBatch). A
+    /// Minimized element does nothing: its children are re-laid out when it is restored.
     /// </remarks>
     private void OnChildLayoutChanged()
     {
@@ -1892,19 +1907,24 @@ public class Element(ElementServices services)
             return;
         }
 
-        var tilesChildren = _childrenTileMode != ChildElementTileMode.Floating;
-        if (_geometry.DisplayMode == ElementDisplayMode.WrapContent)
+        if (_layoutBatchDepth > 0)
         {
-            if (_layoutBatchDepth > 0 && tilesChildren)
+            _layoutBatchHasChildLayoutChange = true;
+            if (_children.Count == 0 && _geometry.DisplayMode != ElementDisplayMode.WrapContent)
             {
-                Arrange();
+                RecalculateScrollBoundsFromChildren();
             }
 
-            MeasureAndArrangeNowOrDeferToLayoutBatch();
             return;
         }
 
-        if (tilesChildren)
+        if (_geometry.DisplayMode == ElementDisplayMode.WrapContent)
+        {
+            MeasureAndArrange();
+            return;
+        }
+
+        if (_childrenTileMode != ChildElementTileMode.Floating)
         {
             if (FindRemainingSpaceFiller() is { } filler)
             {

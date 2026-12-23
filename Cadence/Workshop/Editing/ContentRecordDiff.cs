@@ -63,6 +63,12 @@ public static class ContentRecordDiff
     /// <summary>Every difference between baselineJson and currentJson, both records read as valueType's codec reads them, in the order the schema writes them.</summary>
     public static IReadOnlyList<ContentFieldDifference> Compare(string baselineJson, string currentJson, Type valueType, ContentTypeRegistry types)
     {
+        // Most records are as published, and matching a long list with itself costs the square of its length.
+        if (string.Equals(baselineJson, currentJson, StringComparison.Ordinal))
+        {
+            return [];
+        }
+
         using var baseline = JsonDocument.Parse(baselineJson);
         using var current = JsonDocument.Parse(currentJson);
         var differences = new List<ContentFieldDifference>();

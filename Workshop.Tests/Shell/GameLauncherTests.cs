@@ -120,6 +120,7 @@ public sealed class GameLauncherTests
         Assert.AreEqual("Building...", status);
         await WaitUntilNotRunningAsync(launcher);
 
+        Assert.IsNull(launcher.RunningBuildStatus);
         StringAssert.Contains(launcher.Status, "Build failed (exit code 2)");
         Assert.IsFalse(OutputOf(launcher).Any(line => line.Text == "game-ran"));
     }
@@ -154,9 +155,11 @@ public sealed class GameLauncherTests
                 return output.Any(static line => line.Text.StartsWith("building", StringComparison.Ordinal));
             },
             "the build started");
+        Assert.AreEqual(GameLauncher.BuildingStatus, launcher.RunningBuildStatus);
 
         Assert.IsTrue(launcher.Stop(out _));
 
+        Assert.IsNull(launcher.RunningBuildStatus);
         Assert.IsFalse(launcher.IsGameRunning);
         Assert.AreEqual(GameLauncher.GameStoppedStatus, launcher.Status);
         Assert.IsTrue(launcher.TryLaunch(out var status), status);

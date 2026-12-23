@@ -15,40 +15,6 @@ Global), each split High/Medium/Low priority. Landed work lives in `IMPLEMENTATI
 
 ### High Priority
 
-#### Loading icons (2026-12-22)
-
-A loading icon wherever the player or the Workshop's user waits, first in the Workshop: a tab that takes too long to
-open shows one in its place until it is ready.
-
-- **What Windows does.** Its guidance gives no single number for when an icon appears. It says people notice anything
-  over 1 second, work of 2 seconds or more needs progress feedback, and usually quick work starts with a busy pointer
-  and changes to a progress bar once it passes 5 seconds
-  ([progress bars](https://learn.microsoft.com/en-us/windows/win32/uxguide/progress-bars),
-  [progress controls](https://learn.microsoft.com/windows/apps/design/controls/progress-controls)).
-- **Proposed from that:** nothing under 1 second, so quick tabs never flash; a spinning icon in the tab from 1 second;
-  a progress bar, or text saying what is loading, past 5 seconds where the amount of work is known.
-- **What it needs first:** a tab opens inside one frame today, so nothing can be drawn while it does. Its slow work
-  (reading tables, building rows and previews) has to move to a worker or be spread over frames, with the tab showing the
-  icon meanwhile and closing or switching away still working.
-- **The control** is UIEngine's (the "progress bar and busy indicator" under missing controls below), so the game can use
-  it too.
-
-#### Workshop: search and filter fast in large lists (2026-12-22)
-
-Searching or filtering a long list is slow. The Sprites tab, with about 1,800 records, is the example to measure and
-fix against; the Sheets tab is about as long.
-
-- **Likely cause, to confirm by measuring first:** `RecordBrowserTab.RebuildRows` closes every row element and makes one
-  for each record listed, on each applied search, filter change or other rebuild, whether or not the row is in view.
-- **Rows only for what is in view:** the list keeps the matching records and makes, or reuses, just the rows its height
-  shows plus a few, as `ListView` draws its own rows. Scrolling, Up/Down/Page/Home/End, the pinned selected record,
-  section headings and the row symbols and tooltips work as they do now.
-- **Matching:** keep each record's searchable text and filter values until that record changes, and narrow the previous
-  result when a letter is added.
-- **The filter's own menu and chips** read the searched records too; check what opening the menu costs.
-- Checks: typing, clearing a search and toggling a filter in the Sprites tab cause no visible hitch, with the time
-  before and after written down; a selected record, scrolling and keys behave the same in every browser tab.
-
 #### UIEngine controls: what standard toolkits have that ours don't
 
 Compared against WPF, WinForms, Qt and HTML form controls (2026-11-17). Landed from that comparison: text
@@ -279,8 +245,6 @@ folder until it is opened the first time.
   the record; which folder a sprite drawn from several sheets belongs to; whether folders nest.
 - **What must still reach a closed folder:** search and filters, the Error List, Used By, "Select..." pick mode, going
   to a record from another tab, and the checks Save and Publish run. Each needs the records but not the textures.
-- Works with "Workshop: search and filter fast in large lists" (High), whose rows only for what is in view help an
-  opened folder too.
 - Checks: opening the tab loads no closed folder's textures; a search finds a sprite in a closed folder and opens it;
   a problem in a closed folder shows in the Error List.
 
@@ -2549,6 +2513,13 @@ modalities (see Pause modality, `IMPLEMENTATION-NOTES.md`) cover pausing within 
   need this split.
 - **Transitions:** tearing down a session and building the next one is one operation with a loading
   state in between, also used by "Reload mods without restarting" (Engine) and a future "load game".
+- **Loading icon:** the loading state shows one; starting the game leaves an empty window for several seconds today
+  (6.5 s and 15.7 s in two saved startup reports). Settled 2026-12-22 in `PLAN-loading-icons.md`: nothing for the first
+  second, a spinner from 1 second, and from 5 seconds a progress bar when the amount of work is known, else the spinner
+  with text saying what is loading. It is a UIEngine control (the busy indicator under "Missing controls"), so the
+  Workshop can use it: the Map tab's neighborhood preview (`AreaMapView.DrawLoading`, the look to start from) then
+  switches to it and the same timing. The session build has to move to a worker, or be spread over frames, for the
+  window to draw meanwhile, and the same seed must still give the same world.
 - **Requires** "NeighborhoodStreamer and neighborhood records built with the session" (Game): a floor
   transition or a load builds a session through a path other than `WorldSessionBootstrapper`'s.
 
