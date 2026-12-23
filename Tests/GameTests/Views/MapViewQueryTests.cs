@@ -16,6 +16,7 @@ using Game.Modules.Health.Components;
 using Game.Modules.Inventory.Components;
 using Game.Modules.Shops.Components;
 
+using Game.Spawning;
 using Game.Terrain;
 using Game.Views;
 using Game.World;
@@ -46,10 +47,10 @@ public sealed class MapViewQueryTests
         public SimulationClock Clock { get; } = new();
         public MapViewQuery Query { get; }
 
-        public Fixture()
+        public Fixture(BlueprintRegistry? creatures = null)
         {
             World = TestWorlds.Over(new Map(new Vector3Int(10, 10, 3)), Components);
-            Query = new MapViewQuery(World, Components, Terrain, creatures: new BlueprintRegistry(), Clock, Game.Modules.Sight.SeesEverything.Instance);
+            Query = new MapViewQuery(World, Components, Terrain, creatures: creatures ?? new BlueprintRegistry(), Clock, Game.Modules.Sight.SeesEverything.Instance);
         }
 
         public void Place(int entityId, Vector3Int position)
@@ -305,6 +306,53 @@ public sealed class MapViewQueryTests
         fixture.Components.GetMultiPool<InventoryItemStackComponent>().Add(5, new InventoryItemStackComponent(Guid.NewGuid(), quantity: 1));
         Assert.AreEqual(LootBagState.Unlooted, fixture.Query.GetStatus(5).LootBag);
 
+        fixture.Components.Merge(5, new LootedComponent());
+
+        Assert.AreEqual(LootBagState.Looted, fixture.Query.GetStatus(5).LootBag);
+    }
+
+    [TestMethod]
+    public void AChest_DrawsClosedWithALootBag_ThenOpenWithNone_OnceOpened()
+    {
+        var chests = new BlueprintRegistry();
+        var chestBlueprintId = chests.Register(Game.Blueprints.Objects.TreasureChest.Definition);
+        var fixture = new Fixture(chests);
+        fixture.Components.Merge(5, new SpawnRecordComponent(chestBlueprintId, seed: 7));
+        fixture.Components.Merge(5, new ContainerComponent());
+        fixture.Components.Merge(5, new CurrencyComponent(gold: 1, credits: 0));
+
+        Assert.IsTrue(fixture.Query.TryGetVisual(5, out var closed));
+        Assert.AreEqual(Game.Content.BuiltInSpriteIds.Chest, closed.SpriteId);
+        Assert.AreEqual(LootBagState.Unlooted, fixture.Query.GetStatus(5).LootBag);
+
+        fixture.Components.Merge(5, new LootedComponent());
+
+        Assert.IsTrue(fixture.Query.TryGetVisual(5, out var opened));
+        Assert.AreEqual(Game.Content.BuiltInSpriteIds.ChestOpen, opened.SpriteId);
+        Assert.AreEqual(LootBagState.None, fixture.Query.GetStatus(5).LootBag);
+    }
+
+    [TestMethod]
+    public void ADestroyedOpenedChest_StillHoldingGold_ShowsTheLootedBag()
+    {
+        var chests = new BlueprintRegistry();
+        var chestBlueprintId = chests.Register(Game.Blueprints.Objects.TreasureChest.Definition);
+        var fixture = new Fixture(chests);
+        fixture.Components.Merge(5, new SpawnRecordComponent(chestBlueprintId, seed: 7));
+        fixture.Components.Merge(5, new ContainerComponent());
+        fixture.Components.Merge(5, new CurrencyComponent(gold: 1, credits: 0));
+        fixture.Components.Merge(5, new LootedComponent());
+        fixture.Components.Merge(5, new DeadComponent(KilledBy: ActionSource.Admin, DiedAtFrame: 0));
+
+        Assert.AreEqual(LootBagState.Looted, fixture.Query.GetStatus(5).LootBag);
+    }
+
+    [TestMethod]
+    public void GetStatus_OpenedContainerWithNoOpenedSprite_KeepsTheLootedBag()
+    {
+        var fixture = new Fixture();
+        fixture.Components.Merge(5, new ContainerComponent());
+        fixture.Components.Merge(5, new CurrencyComponent(gold: 1, credits: 0));
         fixture.Components.Merge(5, new LootedComponent());
 
         Assert.AreEqual(LootBagState.Looted, fixture.Query.GetStatus(5).LootBag);

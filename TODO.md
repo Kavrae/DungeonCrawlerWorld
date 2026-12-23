@@ -1812,15 +1812,6 @@ Built on the senses in "Field of view and perception" above.
 
 ### Medium Priority
 
-#### Chests that show whether they are open or empty (2026-12-22)
-
-Every chest draws closed. The art packs hold an open one for each ("Gothic Crypt Chest Open"), unused because nothing
-tells Presentation a chest's state.
-- Decide what the open picture means: being looted now, opened once, or empty. Only Game knows, so it is a fact read
-  through a view, never worked out in the renderer.
-- A chest going back into an unloaded neighborhood must keep whatever is decided, as item piles do.
-- Loot boxes keep their closed chest and rarity frame.
-
 #### Decorative fixtures (2026-12-22)
 
 The art packs hold crates, barrels, braziers, sarcophagi and more that no blueprint uses. Add blueprints for a few and

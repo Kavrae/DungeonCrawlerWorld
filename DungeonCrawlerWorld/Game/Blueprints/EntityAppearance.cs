@@ -20,7 +20,7 @@ public sealed class EntityAppearance
     private readonly IReadOnlyList<string> _displayNames;
     private readonly string _nameSuffix;
 
-    internal EntityAppearance(string? name, IReadOnlyList<string> displayNames, IReadOnlyList<string> nameSuffixes, string description, string glyph, Color glyphColor, Guid? spriteId, IReadOnlyList<string> missing)
+    internal EntityAppearance(string? name, IReadOnlyList<string> displayNames, IReadOnlyList<string> nameSuffixes, string description, string glyph, Color glyphColor, Guid? spriteId, Guid? openedSpriteId, IReadOnlyList<string> missing)
     {
         _name = name;
         _displayNames = displayNames;
@@ -29,6 +29,7 @@ public sealed class EntityAppearance
         Glyph = glyph;
         GlyphColor = glyphColor;
         SpriteId = spriteId;
+        OpenedSpriteId = openedSpriteId;
         Missing = missing;
     }
 
@@ -41,6 +42,9 @@ public sealed class EntityAppearance
 
     /// <summary>The sprite manifest entry the entity draws as, its variant picked from its seed by Presentation, or null for glyph only.</summary>
     public Guid? SpriteId { get; }
+
+    /// <summary>The sprite manifest entry the entity draws as once it has been opened, or null when opening it changes nothing.</summary>
+    public Guid? OpenedSpriteId { get; }
 
     /// <summary>Whether the blueprint declares the entity's whole name, which nothing composed onto it -- a class, a suffix -- extends.</summary>
     public bool HasExplicitName => _name is not null;

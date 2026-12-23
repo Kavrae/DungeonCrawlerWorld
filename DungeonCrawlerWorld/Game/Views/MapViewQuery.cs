@@ -125,7 +125,7 @@ public sealed class MapViewQuery : IMapViewQuery
         return true;
     }
 
-    /// <remarks>An entity's own SpriteComponent or GlyphComponent -- a per-instance override -- wins over its blueprint's appearance. The glyph pool is only read when there is no sprite: every skipped read is a scattered access into an entity-indexed array on the per-tile draw path. The blueprint path carries the glyph beside the sprite name (a reader draws the glyph when the manifest has no such sprite), so a reader that only shows glyphs still gets one.</remarks>
+    /// <remarks>An entity's own SpriteComponent or GlyphComponent -- a per-instance override -- wins over its blueprint's appearance. The glyph pool is only read when there is no sprite: every skipped read is a scattered access into an entity-indexed array on the per-tile draw path. The blueprint path carries the glyph beside the sprite name (a reader draws the glyph when the manifest has no such sprite), so a reader that only shows glyphs still gets one. A blueprint with an opened sprite draws as it once the entity has been opened; the looted pool is read only for such a blueprint.</remarks>
     public bool TryGetVisual(int entityId, out EntityVisualView visual)
     {
         var isDead = _dead.Has(entityId);
@@ -144,7 +144,8 @@ public sealed class MapViewQuery : IMapViewQuery
 
         if (TryGetBlueprintAppearance(entityId, out var record, out var appearance) && (appearance.SpriteId is not null || appearance.Glyph.Length > 0))
         {
-            visual = new EntityVisualView(appearance.SpriteId, record.Seed, appearance.Glyph, appearance.GlyphColor, isDead);
+            var spriteId = appearance.OpenedSpriteId is { } openedSpriteId && _looted.Has(entityId) ? openedSpriteId : appearance.SpriteId;
+            visual = new EntityVisualView(spriteId, record.Seed, appearance.Glyph, appearance.GlyphColor, isDead);
             return true;
         }
 
@@ -164,16 +165,21 @@ public sealed class MapViewQuery : IMapViewQuery
         return true;
     }
 
-    /// <remarks>The loot bag is only resolved for a container or a corpse, the two things that ever show one -- every live creature carries inventory stacks, and counting them for each visible occupant every frame would be wasted work. Either one shows it while it holds anything to loot: a stack, or any Gold or Credits. A shop is a container only so its destruction wipes its stock; standing, it trades rather than being looted, so it shows a bag only once destroyed, as a corpse does.</remarks>
+    /// <remarks>The loot bag is only resolved for a container or a corpse, the two things that ever show one -- every live creature carries inventory stacks, and counting them for each visible occupant every frame would be wasted work. Either one shows it while it holds anything to loot: a stack, or any Gold or Credits. A shop is a container only so its destruction wipes its stock; standing, it trades rather than being looted, so it shows a bag only once destroyed, as a corpse does. A standing container drawn open shows none: the open picture is what says it was opened. Once destroyed it shows the grey bag, as a corpse does.</remarks>
     public EntityStatusView GetStatus(int entityId)
     {
         var isContainer = _containers.Has(entityId) && !_shops.Has(entityId);
         var lootBag = (isContainer || _dead.Has(entityId)) && HoldsLoot(entityId)
-            ? _looted.Has(entityId) ? LootBagState.Looted : LootBagState.Unlooted
+            ? !_looted.Has(entityId) ? LootBagState.Unlooted : !_dead.Has(entityId) && IsDrawnOpen(entityId) ? LootBagState.None : LootBagState.Looted
             : LootBagState.None;
 
         return new EntityStatusView(GetHealthBarFraction(entityId), isContainer, lootBag, _dodging.Has(entityId));
     }
+
+    /// <summary>Whether entityId, already opened, is drawn as its blueprint's opened sprite: it has one, and no visual of its own in its place.</summary>
+    private bool IsDrawnOpen(int entityId) =>
+        !_sprites.Has(entityId) && !_glyphs.Has(entityId) &&
+        TryGetBlueprintAppearance(entityId, out _, out var appearance) && appearance.OpenedSpriteId is not null;
 
     private bool HoldsLoot(int entityId) =>
         _inventoryStacks.Has(entityId) ||

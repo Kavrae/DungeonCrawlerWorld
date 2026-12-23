@@ -18,7 +18,7 @@ namespace Game.Blueprints.Objects;
 /// can still be destroyed by fire. Starts with 1-10 random items (stack sizes 1-5, see LootTable) and 0-5 Gold, 0-1
 /// Credits -- a much smaller Gold roll than a creature's own 1-10 starting Gold
 /// (StartingCurrencyGrant), since a chest's Gold is found loot, not a personal purse. If destroyed, ContainerDestructionSystem
-/// clears its inventory and renames it "Destroyed" -- see that system's own doc comment.
+/// clears its inventory and renames it "Destroyed" -- see that system's own doc comment. Drawn closed until someone opens it, open from then on.
 /// </summary>
 public static class TreasureChest
 {
@@ -59,7 +59,7 @@ public static class TreasureChest
         Build = Build,
         UsesItems = LootTable,
         Immunities = [BuiltInImmunityIds.Toxic, BuiltInImmunityIds.Electrical],
-        Appearance = new() { Name = Name, Description = Description, Glyph = "T", GlyphColor = Color.Gold, SpriteId = BuiltInSpriteIds.Chest }
+        Appearance = new() { Name = Name, Description = Description, Glyph = "T", GlyphColor = Color.Gold, SpriteId = BuiltInSpriteIds.Chest, OpenedSpriteId = BuiltInSpriteIds.ChestOpen }
     };
 
     private static void Build(BlueprintContext context)

@@ -951,7 +951,7 @@ public sealed class MapRenderer : IDisposable
     /// The LootBag badge, shared by a corpse (DrawOccupants) and a live, still-Blocking
     /// container (DrawEntityIcons -- lootable while alive, unlike a corpse). Nothing when the
     /// entity carries no items; full color if its loot window has never been opened, desaturated
-    /// once it has, as a corpse is. Small and single-tile-sized, anchored to the top-right corner of the entity's own full
+    /// once it has, as a corpse is -- except a container drawn open, which shows none (MapViewQuery.GetStatus). Small and single-tile-sized, anchored to the top-right corner of the entity's own full
     /// footprint rather than its origin tile, so a multi-tile corpse gets its badge on its actual
     /// top-right tile.
     /// </summary>

@@ -37,6 +37,7 @@ public sealed class ContentSpriteIds(BlueprintRegistry blueprints, TerrainRegist
             if (blueprints.TryGet(id, out var definition))
             {
                 Add(definition.Appearance?.SpriteId, $"blueprint {definition.Name}");
+                Add(definition.Appearance?.OpenedSpriteId, $"blueprint {definition.Name}, opened");
             }
         }
 

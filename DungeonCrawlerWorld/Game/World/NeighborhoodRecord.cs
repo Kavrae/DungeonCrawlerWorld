@@ -1,3 +1,4 @@
+using Game.Modules.Containers;
 using Game.Modules.ItemPiles;
 
 namespace Game.World;
@@ -9,12 +10,15 @@ namespace Game.World;
 /// (NeighborhoodSeeds.ForPopulation), so a return brings new creatures while a seeded session that populates a
 /// neighborhood as many times generates the same ones, whatever else happened in between. What the player left there --
 /// item piles -- is not generated: it is kept here while the neighborhood is unloaded (KeptItemPiles) and put back when
-/// it loads.
+/// it loads. A container someone opened is generated, but stays opened with what was left in it (KeptOpenedContainers).
 /// </remarks>
 public sealed class NeighborhoodRecord(int cellX, int cellY, int seed)
 {
     /// <summary>The item piles that lay in the neighborhood when it last unloaded, to be put back when it loads (ItemPileKeeping); empty while it is loaded.</summary>
     public List<ItemPileSnapshot> KeptItemPiles { get; } = [];
+
+    /// <summary>The opened containers that stood in the neighborhood when it last unloaded, to be opened again when it loads (OpenedContainerKeeping); empty while it is loaded.</summary>
+    public List<OpenedContainerSnapshot> KeptOpenedContainers { get; } = [];
 
     public int CellX { get; } = cellX;
 

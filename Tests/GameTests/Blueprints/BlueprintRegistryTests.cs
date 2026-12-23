@@ -234,6 +234,21 @@ public sealed class BlueprintRegistryTests
     }
 
     [TestMethod]
+    public void Appearance_AnOpenedSprite_BelongsToTheSpriteItWasSetWith()
+    {
+        var definitions = new BlueprintRegistry();
+        var closed = Guid.NewGuid();
+        var opened = Guid.NewGuid();
+        var chest = Guid.NewGuid();
+        definitions.Register(new BlueprintDefinition(chest, "Chest") { Appearance = new() { SpriteId = closed, OpenedSpriteId = opened } });
+        var renamed = definitions.Register(new BlueprintDefinition(Guid.NewGuid(), "Renamed") { Includes = [chest], Appearance = new() { Name = "Coffer" } });
+        var redrawn = definitions.Register(new BlueprintDefinition(Guid.NewGuid(), "Redrawn") { Includes = [chest], Appearance = new() { SpriteId = Guid.NewGuid() } });
+
+        Assert.AreEqual(opened, definitions.Resolve(renamed).Appearance.OpenedSpriteId);
+        Assert.IsNull(definitions.Resolve(redrawn).Appearance.OpenedSpriteId);
+    }
+
+    [TestMethod]
     public void Appearance_ATraitAlone_IsNotSpawnable_AndSaysWhatItLacks()
     {
         var definitions = new BlueprintRegistry();

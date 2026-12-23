@@ -44,6 +44,7 @@ public sealed class MapSpriteSizeTests
     [DataRow("Stone Crypt Rubble", 1, 1)]
     [DataRow("Stone Crypt Sarcophagus Closed", 2, 1)]
     [DataRow("Gothic Crypt Chest Closed", 1, 1)]
+    [DataRow("Gothic Crypt Chest Open", 1, 1)]
     [DataRow("Gothic Crypt Altar On", 2, 2)]
     public void AnIsometricPacksProp_StandsItsBottomCentreOnItsFootprintsSouthCorner(string name, int columns, int rows)
     {

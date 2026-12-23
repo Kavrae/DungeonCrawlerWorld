@@ -28,7 +28,7 @@ public enum LootBagState : byte
 /// <summary>The per-entity status cues the map draws over an occupant.</summary>
 /// <param name="HealthFraction">Current over modifier-effective maximum health, or null when the bar is hidden (no health, or full).</param>
 /// <param name="IsContainer">Lootable while alive (a container that isn't a standing shop), so shows its loot bag without being a corpse.</param>
-/// <param name="LootBag">The badge a container or corpse carrying items shows; None for anything else.</param>
+/// <param name="LootBag">The badge a container or corpse carrying items shows; None for anything else, and for a standing container drawn open.</param>
 /// <param name="IsDodging">Inside a Dodge immunity window.</param>
 public readonly record struct EntityStatusView(float? HealthFraction, bool IsContainer, LootBagState LootBag, bool IsDodging);
 

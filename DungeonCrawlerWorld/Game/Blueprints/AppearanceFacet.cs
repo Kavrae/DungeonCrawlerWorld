@@ -32,4 +32,8 @@ public sealed record AppearanceFacet
 
     /// <summary>The sprite manifest entry an entity draws as, its cell picked by its seed in Presentation, or <see cref="NoSprite"/>.</summary>
     public Guid? SpriteId { get; init; }
+
+    /// <summary>The sprite manifest entry a container draws as once it has been opened (LootedComponent), or null for one that looks the same.</summary>
+    /// <remarks>It belongs to <see cref="SpriteId"/>: a later facet that sets another sprite and no opened one leaves the entity with none.</remarks>
+    public Guid? OpenedSpriteId { get; init; }
 }

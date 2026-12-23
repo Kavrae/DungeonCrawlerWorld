@@ -1,7 +1,11 @@
 using Engine.Modules;
+using Game.Floors;
 using Game.Modules.Containers.Components;
 using Game.Modules.Containers.Systems;
+using Game.Modules.Core;
 using Game.Modules.Core.Components;
+using Game.Modules.Currency;
+using Game.Modules.Death;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
 
@@ -13,7 +17,7 @@ public sealed class ContainersModule : IGameModule
 
     public Guid Id => ModuleId;
 
-    public IReadOnlyList<Guid> Requires { get; } = [InventoryModule.ModuleId];
+    public IReadOnlyList<Guid> Requires { get; } = [CoreModule.ModuleId, InventoryModule.ModuleId, CurrencyModule.ModuleId, DeathModule.ModuleId];
 
     public void RegisterComponents(ComponentRegistration registration)
     {
@@ -33,5 +37,10 @@ public sealed class ContainersModule : IGameModule
             componentManager.GetMultiPool<InventoryItemStackComponent>(),
             componentManager.GetPackedPool<DisplayTextComponent>(),
             context.EventBus));
+
+        var keeping = new OpenedContainerKeeping(componentManager, context.EntityManager, context.MapQuery);
+        context.EventBus.Subscribe<NeighborhoodUnloadingEvent>(keeping.BeginKeeping);
+        context.EventBus.Subscribe<NeighborhoodUnloadedEvent>(keeping.EndKeeping);
+        context.EventBus.Subscribe<NeighborhoodPopulatedEvent>(keeping.Restore);
     }
 }

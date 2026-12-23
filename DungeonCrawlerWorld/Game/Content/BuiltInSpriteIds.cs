@@ -23,8 +23,11 @@ public static class BuiltInSpriteIds
 
     public static readonly Guid ShopStand = new("f131b4cb-6bf4-854a-98ea-82d2cdd8797a");
 
-    /// <summary>The treasure chest.</summary>
+    /// <summary>The treasure chest, not opened yet.</summary>
     public static readonly Guid Chest = new("a59457fd-e517-86ea-8c06-9c24458b5028");
+
+    /// <summary>The treasure chest once it has been opened.</summary>
+    public static readonly Guid ChestOpen = new("499e9c82-1e56-8ed3-9034-3f7d91262675");
 
     /// <summary>A torch on a wall.</summary>
     public static readonly Guid WallTorch = new("c4ab53f4-c5db-86c5-bcce-b60015166102");
@@ -33,7 +36,7 @@ public static class BuiltInSpriteIds
     public static readonly Guid Lootbox = new("122a1799-befb-8ec1-8499-5dc6e25d5abc");
 
     /// <summary>The sprites blueprints draw: the code users the Workshop lists for each, until blueprints are content.</summary>
-    public static readonly IReadOnlyList<Guid> UsedByBlueprints = [Player, Goblin, Shrine, AntiLiteracyShrine, AntiMagicShrine, LootBag, ShopStand, Chest, WallTorch];
+    public static readonly IReadOnlyList<Guid> UsedByBlueprints = [Player, Goblin, Shrine, AntiLiteracyShrine, AntiMagicShrine, LootBag, ShopStand, Chest, ChestOpen, WallTorch];
 
     /// <summary>The sprites loot box types draw: the code users the Workshop lists for each.</summary>
     public static readonly IReadOnlyList<Guid> UsedByLootboxes = [Lootbox];

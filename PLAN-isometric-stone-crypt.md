@@ -589,7 +589,7 @@ final regression list after Phase 10 covers everything again.
   |---|---|---|
   | Crypt Flagstone | `floor_flag` x3, `floor_cracked` | four options, so cracked is 25% |
   | Crypt Moss, Crypt Broken | `floor_moss`; `floor_broken` | |
-  | Crypt Chest, Crypt Chest Open | `chest_closed`; `chest_open` | the open one unused yet |
+  | Crypt Chest, Crypt Chest Open | `chest_closed`; `chest_open` | the open one drawn once the chest has been opened |
   | Crypt Sacks | `sacks` | |
   | Crypt Wall Torch, Crypt Wall Torch Mirrored | `wall_torch`; the same, flipped horizontally | for walls along y and along x |
   | Crypt Brazier | `brazier` | unused yet |
