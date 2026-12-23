@@ -12,7 +12,7 @@ namespace Game.Blueprints.Objects;
 /// A lootable storage container, the concrete implementation of TODO.md's "Shops and storage
 /// containers" item. A stationary prop (Transform
 /// + object-specific components, no creature identity), but marked ContainerComponent so it's
-/// lootable via the map's "Loot" context menu option even while alive, unlike a corpse. 100
+/// lootable via the map's "Open" context menu option even while alive, unlike a corpse. 100
 /// starting health -- high enough that a stray AOE hit won't randomly destroy one. Immune to
 /// Poison and Electrical (their damage included: poison, lightning), declared on its definition, but not to Fire, so it
 /// can still be destroyed by fire. Starts with 1-10 random items (stack sizes 1-5, see LootTable) and 0-5 Gold, 0-1

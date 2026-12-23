@@ -1634,7 +1634,7 @@ public sealed class MapWindowTests
         Assert.IsEmpty(hit.OccupantEntityIds);
 
         mapWindow.TryOpenEntityContextMenuAt(screenPosition);
-        CollectionAssert.AreEqual(new[] { "Walk here" }, mapWindow.ContextMenuController.Menu.ChildElements.OfType<Button>().Select(MenuRows.LabelOf).ToArray(), "Nothing the player can see is there, so only the tile itself is offered.");
+        CollectionAssert.AreEqual(new[] { "Walk here *" }, mapWindow.ContextMenuController.Menu.ChildElements.OfType<Button>().Select(MenuRows.LabelOf).ToArray(), "Nothing the player can see is there, so only the tile itself is offered.");
 
         mapWindow.TryOpenEntityContextMenuAt(ComputeScreenPositionForMapPosition(mapWindow, harness.MapViewState, playerPosition));
         Assert.IsTrue(mapWindow.ContextMenuController.IsOpen, "The player is seen.");
@@ -1659,7 +1659,7 @@ public sealed class MapWindowTests
         // Blocking corpse. The tile's own "Walk here" ends the menu.
         Assert.HasCount(4, rows);
         var lootButton = (Button)rows[1];
-        Assert.AreEqual("Loot", MenuRows.LabelOf(lootButton));
+        Assert.AreEqual("Loot *", MenuRows.LabelOf(lootButton));
         Assert.IsTrue(lootButton.Enabled);
     }
 
@@ -1674,7 +1674,7 @@ public sealed class MapWindowTests
         mapWindow.TryOpenEntityContextMenuAt(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(99, 101, 0)));
 
         var lootButton = (Button)mapWindow.ContextMenuController.Menu.ChildElements[1];
-        Assert.AreEqual("Loot", MenuRows.LabelOf(lootButton));
+        Assert.AreEqual("Loot *", MenuRows.LabelOf(lootButton));
         Assert.IsTrue(lootButton.Enabled);
     }
 
@@ -1731,7 +1731,7 @@ public sealed class MapWindowTests
         mapWindow.TryOpenEntityContextMenuAt(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, corpsePosition));
 
         var lootButton = (Button)mapWindow.ContextMenuController.Menu.ChildElements[1];
-        Assert.AreEqual("Loot (reserved)", MenuRows.LabelOf(lootButton));
+        Assert.AreEqual("Loot (reserved) *", MenuRows.LabelOf(lootButton));
         Assert.IsFalse(lootButton.Enabled);
     }
 
@@ -1748,7 +1748,7 @@ public sealed class MapWindowTests
             mapWindow.TryOpenEntityContextMenuAt(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, corpsePosition));
 
             var lootButton = mapWindow.ContextMenuController.Menu.ChildElements.OfType<Button>().First(button => MenuRows.LabelOf(button).StartsWith("Loot", StringComparison.Ordinal));
-            Assert.AreEqual("Loot", MenuRows.LabelOf(lootButton));
+            Assert.AreEqual("Loot *", MenuRows.LabelOf(lootButton));
             Assert.IsTrue(lootButton.Enabled);
         }
         finally
@@ -1765,7 +1765,7 @@ public sealed class MapWindowTests
 
         mapWindow.TryOpenEntityContextMenuAt(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(105, 100, 0)));
         var walkHere = mapWindow.ContextMenuController.Menu.ChildElements.OfType<Button>().Single();
-        Assert.AreEqual("Walk here", MenuRows.LabelOf(walkHere));
+        Assert.AreEqual("Walk here *", MenuRows.LabelOf(walkHere));
         walkHere.HandleClick(walkHere.Rectangle.Center);
 
         Assert.AreEqual(new Vector3Int(105, 100, 0), componentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).TargetMapPosition);
@@ -2112,10 +2112,45 @@ public sealed class MapWindowTests
     }
 
     [TestMethod]
+    [DataRow(global::UIEngine.Input.KeyModifiers.None, "Test Ranged")]
+    [DataRow(global::UIEngine.Input.KeyModifiers.Shift, "Test Ranged")]
+    [DataRow(global::UIEngine.Input.KeyModifiers.Control, "Inspect")]
+    [DataRow(global::UIEngine.Input.KeyModifiers.Alt, "Force Move")]
+    public void HoveringWhatAClickWouldAttack_NamesTheDefaultAttack_InRangeAndOut(global::UIEngine.Input.KeyModifiers modifiers, string expected)
+    {
+        foreach (var x in new[] { 102, 106 })
+        {
+            var (harness, _, screenPosition) = BuildDefaultAttackScene(new Vector3Int(x, 100, 0));
+
+            Assert.AreEqual(expected, harness.MapWindow.DecideClick(screenPosition, modifiers).Text);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(global::UIEngine.Input.KeyModifiers.None)]
+    [DataRow(global::UIEngine.Input.KeyModifiers.Shift)]
+    public void NoAttackIsNamed_WithNoneBound_OverWhatCannotBeAttacked_OrWhilePaused(global::UIEngine.Input.KeyModifiers modifiers)
+    {
+        var (unbound, _, unboundPosition) = BuildDefaultAttackScene(new Vector3Int(102, 100, 0), isBound: false);
+        Assert.IsNull(unbound.MapWindow.DecideClick(unboundPosition, modifiers).Text);
+        unbound.MapWindow.TryOpenEntityContextMenuAt(unboundPosition);
+        Assert.IsFalse(unbound.MapWindow.ContextMenuController.Menu.ChildElements.OfType<Button>().Any(button => MenuRows.LabelOf(button) == "Attack *"));
+
+        var (harness, _, screenPosition) = BuildDefaultAttackScene(new Vector3Int(102, 100, 0));
+        harness.MapViewState.IsPausedByPlayer = true;
+        Assert.IsNull(harness.MapWindow.DecideClick(screenPosition, modifiers).Text, "An attack is refused while paused.");
+        harness.MapViewState.IsPausedByPlayer = false;
+        Assert.AreEqual("Test Ranged", harness.MapWindow.DecideClick(screenPosition, modifiers).Text);
+
+        harness.ComponentManager.Merge(CorpseEntityId, new DeadComponent(KilledBy: Game.World.ActionSource.Admin, DiedAtFrame: 0));
+        Assert.AreNotEqual("Test Ranged", harness.MapWindow.DecideClick(screenPosition, modifiers).Text);
+    }
+
+    [TestMethod]
     public void TheAttackMenuOption_AttacksAsAPressDoes_AndIsAbsentFromACorpse()
     {
         var (harness, attackId, screenPosition) = BuildDefaultAttackScene(new Vector3Int(102, 100, 0));
-        Button? AttackOption() => harness.MapWindow.ContextMenuController.Menu.ChildElements.OfType<Button>().SingleOrDefault(button => MenuRows.LabelOf(button) == "Attack");
+        Button? AttackOption() => harness.MapWindow.ContextMenuController.Menu.ChildElements.OfType<Button>().SingleOrDefault(button => MenuRows.LabelOf(button) == "Attack *");
 
         harness.MapWindow.TryOpenEntityContextMenuAt(screenPosition);
         var option = AttackOption();
@@ -2357,7 +2392,7 @@ public sealed class MapWindowTests
     }
 
     [TestMethod]
-    public void TryOpenEntityContextMenuAt_AdjacentShop_OpensMenuWithShopEnabledAndNoLoot()
+    public void TryOpenEntityContextMenuAt_AdjacentShop_OpensMenuWithTradeEnabledAndNoLoot()
     {
         var (world, mapViewState, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
         mapWindow.OnOpenContainerRequested = (_, _) => { };
@@ -2368,14 +2403,14 @@ public sealed class MapWindowTests
 
         Assert.IsTrue(mapWindow.ContextMenuController.IsOpen);
         var rows = mapWindow.ContextMenuController.Menu.ChildElements;
-        Assert.HasCount(4, rows, "[0] header, [1] Shop, [2] Inspect, [3] Walk here -- no Loot for a shop.");
+        Assert.HasCount(4, rows, "[0] header, [1] Trade, [2] Inspect, [3] Walk here -- no Loot for a shop.");
         var shopButton = (Button)rows[1];
-        Assert.AreEqual("Shop", MenuRows.LabelOf(shopButton));
+        Assert.AreEqual("Trade *", MenuRows.LabelOf(shopButton));
         Assert.IsTrue(shopButton.Enabled);
     }
 
     [TestMethod]
-    public void ContextMenuShopOption_Selected_OpensTheShopWindowAndClosesMenu()
+    public void ContextMenuTradeOption_Selected_OpensTheShopWindowAndClosesMenu()
     {
         var (world, mapViewState, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
         var invokedEntityId = -1;
@@ -2396,21 +2431,22 @@ public sealed class MapWindowTests
 
     /// <summary>A destroyed shop still has ShopComponent/ContainerComponent (ContainerDestructionSystem only renames it and clears its stock -- see AddEntityGroup's own doc comment), so isShop alone can't distinguish it from a live one; DeadComponent is what actually does, the same component DeathSystem adds to any dying SimpleHealthComponent entity regardless of type.</summary>
     [TestMethod]
-    public void TryOpenEntityContextMenuAt_DestroyedShop_OffersLootNotShop()
+    public void TryOpenEntityContextMenuAt_DestroyedShop_OffersOpenNotTrade()
     {
         var (world, mapViewState, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
         mapWindow.OnOpenContainerRequested = (_, _) => { };
         var shopPosition = new Vector3Int(101, 100, 0);
         PlaceShop(world, componentManager, shopPosition);
+        componentManager.Merge(ShopEntityId, new Game.Modules.Containers.Components.ContainerComponent());
         componentManager.Merge(ShopEntityId, new DeadComponent(KilledBy: Game.World.ActionSource.Admin, DiedAtFrame: 0));
 
         mapWindow.TryOpenEntityContextMenuAt(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, shopPosition));
 
         Assert.IsTrue(mapWindow.ContextMenuController.IsOpen);
         var rows = mapWindow.ContextMenuController.Menu.ChildElements;
-        Assert.HasCount(4, rows, "[0] header, [1] Loot, [2] Inspect, [3] Walk here -- no Shop for a destroyed one.");
-        var lootButton = (Button)rows[1];
-        Assert.AreEqual("Loot", MenuRows.LabelOf(lootButton));
+        Assert.HasCount(4, rows, "[0] header, [1] Open, [2] Inspect, [3] Walk here -- no Trade for a destroyed one.");
+        var openButton = (Button)rows[1];
+        Assert.AreEqual("Open *", MenuRows.LabelOf(openButton));
     }
 
     [TestMethod]

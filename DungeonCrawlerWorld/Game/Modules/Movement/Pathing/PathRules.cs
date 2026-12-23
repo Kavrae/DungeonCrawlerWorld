@@ -117,15 +117,14 @@ public readonly struct PathRules : IGridPathRules
         return true;
     }
 
+    /// <summary>Whether no walk can ever enter cell, as far as the walker knows: it is off the map, or explored (null: every tile is) and a wall or a fixture. A creature can move, so it doesn't count.</summary>
+    public static bool IsKnownBlocked(Game.World.World world, IExploredTiles? explored, PathFixtures fixtures, Vector3Int cell) =>
+        !world.IsOnMap(cell) ||
+        ((explored is null || explored.IsExplored(cell)) && (world.IsCellBlocked(cell) || fixtures.IsFixtureAt(world, cell)));
+
     private bool IsClosed(Vector3Int cell)
     {
-        if (!_world.IsOnMap(cell))
-        {
-            return true;
-        }
-
-        var isKnown = _explored is null || _explored.IsExplored(cell);
-        if (isKnown && (_world.IsCellBlocked(cell) || _fixtures.IsFixtureAt(_world, cell)))
+        if (IsKnownBlocked(_world, _explored, _fixtures, cell))
         {
             return true;
         }

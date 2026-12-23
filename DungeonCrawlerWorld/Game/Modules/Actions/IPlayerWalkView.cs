@@ -29,6 +29,9 @@ public interface IPlayerWalkView
     /// <summary>The entity the walk follows -- the one walked to, or the one a walk into range aims at -- while it exists; null for a walk to a tile.</summary>
     int? FollowedEntityId { get; }
 
+    /// <summary>Whether the player knows tile can't be walked on: it is off the map, or a wall or something that can't move, a chest or a shop, is on it. Asked on the player's own layer, whatever layer tile names, since that is where a walk goes. A Force Move there is refused. No path is searched, and a creature on it doesn't count.</summary>
+    bool IsKnownBlockedAt(Vector3Int tile);
+
     /// <summary>How many searches walks have made: a counter for tests and the walking benchmark.</summary>
     int SearchCount { get; }
 

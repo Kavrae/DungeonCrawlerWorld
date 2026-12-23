@@ -77,6 +77,9 @@ public sealed class PlayerMovementController
     /// <summary>What the cursor says when a click can get the player no closer than they are.</summary>
     public const string NoWayCloserText = "Can't get any closer";
 
+    /// <summary>What the cursor says over a tile a Force Move is refused at, and when one is clicked.</summary>
+    public const string TileBlockedText = "Can't move there";
+
     /// <summary>What the cursor says when no place the player can reach is in range of what they aimed.</summary>
     public const string OutOfReachText = "Out of reach";
 
@@ -89,7 +92,7 @@ public sealed class PlayerMovementController
     /// <summary>The player's walk, or null where this session walks nowhere.</summary>
     public IPlayerWalkView? Walk { get; }
 
-    /// <summary>What arriving will do, shown over the destination -- or over the entity the walk follows (IPlayerWalkView.FollowedEntityId) -- ("Loot", "Shop", the armed action's name, the default attack's); null for a plain walk.</summary>
+    /// <summary>What arriving will do, shown over the destination -- or over the entity the walk follows (IPlayerWalkView.FollowedEntityId) -- ("Open", "Loot", "Trade", the armed action's name, the default attack's); null for a plain walk.</summary>
     public string? ArrivalLabel => _arrivalLabel ?? _playerCommands.AttackName;
 
     private string? _arrivalLabel;
@@ -112,6 +115,9 @@ public sealed class PlayerMovementController
 
     /// <summary>What stops the player using their default attack now, or null when the DefaultAttack slot holds none (PlayerCommands.DefaultAttackBlocker).</summary>
     public ActivationBlocker? DefaultAttackBlocker => _playerCommands.DefaultAttackBlocker;
+
+    /// <summary>What the player's default attack is called, or null when the DefaultAttack slot holds none (PlayerCommands.DefaultAttackName).</summary>
+    public string? DefaultAttackName => _playerCommands.DefaultAttackName;
 
     /// <summary>Attacks entityId with the player's default attack until something ends it (PlayerCommands.Attack), walking into range unless standsInPlace -- the one path a press on a creature and the menu's "Attack" take. Refused, saying why at the cursor and marking tile, while paused, blocked or out of reach.</summary>
     public bool Attack(int entityId, Vector3Int tile, bool isPaused, bool standsInPlace = false)
@@ -294,6 +300,9 @@ public sealed class PlayerMovementController
                 break;
             case PlayerWalkRefusal.NoWayCloser:
                 Refuse(tile, NoWayCloserText);
+                break;
+            case PlayerWalkRefusal.TileBlocked:
+                Refuse(tile, TileBlockedText);
                 break;
             case PlayerWalkRefusal.OutOfReach:
                 Refuse(tile, OutOfReachText);

@@ -27,6 +27,9 @@ public enum PlayerWalkRefusal : byte
     /// <summary>No tile nearer the destination can be reached from where the player stands.</summary>
     NoWayCloser,
 
+    /// <summary>A Force Move onto a tile the player knows is blocked (IPlayerWalkView.IsKnownBlockedAt).</summary>
+    TileBlocked,
+
     /// <summary>No place the player can reach allows the aim (its range, its sight): a walk to use something never walks short and uses it anyway.</summary>
     OutOfReach,
 
@@ -202,6 +205,13 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
     public int? FollowedEntityId =>
         _target.TargetEntity.IsNone || !_entityKeys.TryGetEntityId(_target.TargetEntity, out var entityId) ? null : entityId;
 
+    /// <inheritdoc/>
+    public bool IsKnownBlockedAt(Vector3Int tile)
+    {
+        var walkedTile = _transforms.TryGetReadonly(_world.PlayerEntityId, out var transform) ? tile with { Z = transform.Position.Z } : tile;
+        return PathRules.IsKnownBlocked(_world, this, new PathFixtures(_world.PlayerEntityId, _fixtureChanges), walkedTile);
+    }
+
     /// <summary>How many searches walks have made: a counter for tests and the walking benchmark.</summary>
     public int SearchCount { get; private set; }
 
@@ -229,6 +239,11 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
         if (!TryBuildGoal(target, transform.Position.Z, transform.Size, out var goal, out var targetOrigin, out var targetSize))
         {
             return PlayerWalkRefusal.TargetGone;
+        }
+
+        if (target.Kind == PlayerWalkTargetKind.Tile && target.IsForceMove && IsKnownBlockedAt(goal.AnchorTile))
+        {
+            return PlayerWalkRefusal.TileBlocked;
         }
 
         if (goal.IsReachedFrom(transform.Position))
@@ -286,7 +301,7 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
     }
 
     /// <summary>Points the walk at tile instead, as a held button does every frame: no search until the next step. With no walk to a tile under way, starts one (Start).</summary>
-    /// <remarks>Over the player's own footprint the walk stops (Arrived). The same tile as now changes nothing.</remarks>
+    /// <remarks>Over the player's own footprint the walk stops (Arrived). The same tile as now changes nothing. A Force Move onto a tile known to be blocked is refused, as Start refuses it, and the walk keeps its destination.</remarks>
     internal PlayerWalkRefusal Retarget(int playerEntityId, Vector3Int tile, bool isForceMove, bool isWindingUp)
     {
         if (!IsWalking || _target.Kind != PlayerWalkTargetKind.Tile || !_transforms.TryGetReadonly(playerEntityId, out var transform))
@@ -298,6 +313,11 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
         if (target == _target)
         {
             return PlayerWalkRefusal.None;
+        }
+
+        if (isForceMove && IsKnownBlockedAt(target.Tile))
+        {
+            return PlayerWalkRefusal.TileBlocked;
         }
 
         var goal = PathGoal.Covering(target.Tile, transform.Size);

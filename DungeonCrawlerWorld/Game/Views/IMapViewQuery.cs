@@ -64,6 +64,9 @@ public interface IMapViewQuery
 
     EntityInteractionView GetInteraction(int entityId);
 
+    /// <summary>Whether a container or corpse has been opened at least once, by anyone (LootedComponent).</summary>
+    bool HasBeenOpened(int entityId);
+
     /// <summary>What on tile something the player puts down goes into -- Game's decision, by the same rule the drop itself follows (DropReceivers), among the occupants the player can see: a standing shop, which refuses, else a corpse, a container or an item pile; or the ground, with receiverEntityId -1.</summary>
     DropReceiverKind FindDropReceiverAt(Vector3Int tile, out int receiverEntityId);
 }

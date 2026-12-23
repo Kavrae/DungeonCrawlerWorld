@@ -125,6 +125,8 @@ internal sealed class FakeMapView : IMapViewQuery
 
     public EntityInteractionView GetInteraction(int entityId) => throw new NotSupportedException();
 
+    public bool HasBeenOpened(int entityId) => throw new NotSupportedException();
+
     public DropReceiverKind FindDropReceiverAt(Vector3Int tile, out int receiverEntityId) => throw new NotSupportedException();
 
     /// <summary>Moves a 1x1 blocking occupant straight to (x, y).</summary>

@@ -14,8 +14,8 @@ namespace UIEngine.UI.Content;
 /// <remarks>
 /// <para>
 /// The message is the cursor's toast: Show(text) fades after a second (TextBox's "Copied"), ShowPersistent holds until its
-/// owner hides it (Item Details Comparison's "Select next item...", a drop's "Drop"). The two share one line, so showing
-/// either replaces the other.
+/// owner hides it (a drop's "Drop"). The two share one line: a brief message is drawn in place of the held one while it
+/// lasts, then the held one comes back. Showing or hiding a held message never touches a brief one.
 /// </para>
 /// <para>
 /// The label is a boxed line above the cursor while its owner keeps it shown -- the name of what's hovered. It is
@@ -53,40 +53,37 @@ public sealed class CursorTextContent(PointerState pointerState, FontService fon
 
     private Window _hostWindow = null!;
 
-    private FormattedText _messageText;
-    private int _messageRemainingFrames;
+    private FormattedText _briefMessageText;
+    private int _briefMessageRemainingFrames;
+
+    private FormattedText _heldMessageText;
     private PopupOwnership _heldMessageOwnership;
 
     private FormattedText _labelText;
     private PopupOwnership _labelOwnership;
 
     /// <summary>Starts (or restarts) the display/fade countdown with the given text -- e.g. TextBox calling Show("Copied") after a successful Ctrl+C/Ctrl+X.</summary>
-    /// <remarks>Ends a held message early: the two share the one line.</remarks>
+    /// <remarks>Drawn over a held message until it has faded.</remarks>
     public void Show(FormattedText text)
     {
-        _messageText = text;
-        _messageRemainingFrames = DisplayFrames;
-        _heldMessageOwnership.Clear();
+        _briefMessageText = text;
+        _briefMessageRemainingFrames = DisplayFrames;
     }
 
-    /// <summary>Shows text beside the cursor on owner's behalf, with no countdown or fade, until that owner's HidePersistent or the next Show.</summary>
+    /// <summary>Shows text beside the cursor on owner's behalf, with no countdown or fade, until that owner's HidePersistent; a brief message is drawn over it while it lasts.</summary>
     public void ShowPersistent(object owner, FormattedText text)
     {
-        _messageText = text;
+        _heldMessageText = text;
         _heldMessageOwnership.Take(owner);
     }
 
-    /// <summary>Ends the held message if owner is the one showing it; nothing happens otherwise, a brief message included.</summary>
-    public void HidePersistent(object owner)
-    {
-        if (_heldMessageOwnership.TryRelease(owner))
-        {
-            _messageRemainingFrames = 0;
-        }
-    }
+    /// <summary>Ends the held message if owner is the one showing it; nothing happens otherwise.</summary>
+    public void HidePersistent(object owner) => _heldMessageOwnership.TryRelease(owner);
+
+    private bool IsBriefMessageShown => _briefMessageRemainingFrames > 0;
 
     /// <summary>The message showing now, or empty -- for tests.</summary>
-    internal string ShownText => _heldMessageOwnership.IsHeld || _messageRemainingFrames > 0 ? _messageText.Text : string.Empty;
+    internal string ShownText => IsBriefMessageShown ? _briefMessageText.Text : _heldMessageOwnership.IsHeld ? _heldMessageText.Text : string.Empty;
 
     /// <summary>Shows text above the cursor on owner's behalf, taking the label over from whoever showed it before.</summary>
     public void ShowLabel(object owner, FormattedText text)
@@ -105,14 +102,9 @@ public sealed class CursorTextContent(PointerState pointerState, FontService fon
 
     public void Update(GameTime gameTime)
     {
-        if (_heldMessageOwnership.IsHeld)
+        if (IsBriefMessageShown)
         {
-            return;
-        }
-
-        if (_messageRemainingFrames > 0)
-        {
-            _messageRemainingFrames--;
+            _briefMessageRemainingFrames--;
         }
     }
 
@@ -124,15 +116,16 @@ public sealed class CursorTextContent(PointerState pointerState, FontService fon
 
     private void DrawMessage()
     {
-        if (!_heldMessageOwnership.IsHeld && _messageRemainingFrames <= 0)
+        if (!IsBriefMessageShown && !_heldMessageOwnership.IsHeld)
         {
             return;
         }
 
-        var alpha = !_heldMessageOwnership.IsHeld && _messageRemainingFrames < FadeFrames ? (float)_messageRemainingFrames / FadeFrames : 1f;
+        var text = IsBriefMessageShown ? _briefMessageText : _heldMessageText;
+        var alpha = IsBriefMessageShown && _briefMessageRemainingFrames < FadeFrames ? (float)_briefMessageRemainingFrames / FadeFrames : 1f;
         var cursor = pointerState.CursorPosition;
         var position = _hostWindow.ToContentLocal(new Vector2(cursor.X, cursor.Y)) + MessageOffset;
-        DrawText(_messageFontMeasurer, LayOut(_messageLayout, _messageFontMeasurer, _messageText), position, alpha);
+        DrawText(_messageFontMeasurer, LayOut(_messageLayout, _messageFontMeasurer, text), position, alpha);
     }
 
     private void DrawLabel()

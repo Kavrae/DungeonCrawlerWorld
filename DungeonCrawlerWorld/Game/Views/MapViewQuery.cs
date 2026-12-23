@@ -234,6 +234,8 @@ public sealed class MapViewQuery : IMapViewQuery
         HoldsLoot(entityId),
         _attackTargets.CanBeAttacked(_world.PlayerEntityId, entityId));
 
+    public bool HasBeenOpened(int entityId) => _looted.Has(entityId);
+
     public DropReceiverKind FindDropReceiverAt(Vector3Int tile, out int receiverEntityId) =>
         _dropReceivers.Find(_world.PlayerEntityId, _world.GetOccupantEntityIdSpanAt(tile), out receiverEntityId);
 

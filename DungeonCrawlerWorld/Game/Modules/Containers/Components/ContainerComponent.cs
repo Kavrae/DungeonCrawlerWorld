@@ -3,8 +3,8 @@ using Engine.ECS.Properties;
 namespace Game.Modules.Containers.Components;
 
 /// <summary>
-/// Marks an entity as a container (e.g. a treasure chest): lootable via the same "Loot" context
-/// menu option/SecondaryInventoryWindow a corpse uses, but -- unlike a corpse -- lootable while
+/// Marks an entity as a container (e.g. a treasure chest): lootable via the "Open" context
+/// menu option, in the SecondaryInventoryWindow a corpse uses, but -- unlike a corpse -- lootable while
 /// still alive (see MapWindow.AddEntityGroup's own doc comment). If the entity dies,
 /// ContainerDestructionSystem clears its inventory and renames it "Destroyed" instead of leaving
 /// its items and name intact the way a creature's corpse does.

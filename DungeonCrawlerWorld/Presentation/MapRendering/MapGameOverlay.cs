@@ -329,7 +329,7 @@ public sealed class MapGameOverlay : IDisposable
         }
     }
 
-    /// <summary>What arriving will do ("Loot", "Shop", the armed action's name) over where the walk is going: over the entity it goes to while the player sees it, else over the destination tile once explored. A cue, so drawn at full strength.</summary>
+    /// <summary>What arriving will do ("Open", "Loot", "Trade", the armed action's name) over where the walk is going: over the entity it goes to while the player sees it, else over the destination tile once explored. A cue, so drawn at full strength.</summary>
     private void DrawArrivalLabel(SpriteEffectBatch spriteBatch)
     {
         if (_playerMovement.Walk is not { IsWalking: true } walk || _playerMovement.ArrivalLabel is not { } label)

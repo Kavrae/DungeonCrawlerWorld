@@ -500,7 +500,7 @@ Landed 2026-11-07 to 2026-11-08 (replaced TODO.md "Dropping items on the ground"
 ### Storage containers and Currency
 
 - `TreasureChest` (`Game/Blueprints/Objects/`): a `Wall`/`Lava`-style stationary prop (no creature
-  identity) marked `ContainerComponent` (`Game/Modules/Containers/`) -- lootable via the map's "Loot"
+  identity) marked `ContainerComponent` (`Game/Modules/Containers/`) -- lootable via the map's "Open"
   context menu option even while alive, unlike a corpse (`MapWindow.AddEntityGroup` now gates on
   `_deadPool` OR `_containerPool`). 100 starting health, immune to Poison/Paralysis
   (`StatusEffectImmunityComponent`, permanent) but not Burning. Starts with 1-10 random items
@@ -2762,7 +2762,8 @@ From the same review.
 - **`CursorTextContent` is everything written at the cursor**: the brief message, the held message
   (`ShowPersistent(owner, text)` / `HidePersistent(owner)`, now owner-checked) and the label above
   the cursor (`ShowLabel` / `HideLabel`, which was `CursorLabelContent`). One User-tier window hosts
-  it, not two.
+  it, not two. A brief message is drawn over a held one while it lasts, then the held one returns; neither ends
+  the other.
 - **`TooltipRowBlock`** is the rows a tooltip shows with what was measured from them; `Tooltip` and
   `TooltipRowsElement` each hold one.
 - **`SeparatorBar` is `TextDivider.ConfigureAsLine`**: a divider with no label is one unbroken line.
@@ -3118,7 +3119,8 @@ pack's own scheme, which the Gothic Crypt walls the game draws follow (`PLAN-iso
 - **The silhouette** (`MapRenderer.DrawSilhouetteIfCovered`, `SpriteDrawMode.Silhouette`): the player and the inspected
   entity are drawn again flat at 35% after the row walk, only while another sprite or a tall wall in front covers them.
   Always drawing it would tint them in the open.
-- **Item labels** (`MapItemLabels`, while Left Alt is held): piles and corpses holding something, not chests. The first
+- **Item labels** (`MapItemLabels`, while Left Alt is held): piles, corpses and opened chests
+  (`IMapViewQuery.HasBeenOpened`) holding something. An unopened chest has none: what it holds isn't known. The first
   item and count, then "+N more". Placed from the bottom of the screen up, each pushed up until clear. A label is hit
   before any sprite. A corpse whose loot is reserved is labelled too; the click says why it won't open.
 - **T switches the targeting mode**, a plain `KeyPressInputHandler`, so typing holds it back.
@@ -3389,7 +3391,8 @@ that is the step rule repeated.
 - **The map's mouse** (`MapWindow`'s press hooks, which UIEngine offers through `Element.HandlePress` before the
   click):
   - **A left press** walks:
-    - Alt is Force Move. Shift stands: a Shift press walks nowhere, and on a creature attacks from where the player stands (Shift-click is "stand and attack", as in Diablo and
+    - Alt is Force Move. A tile the player knows is blocked, by a wall or something that can't move, refuses it
+      (`PlayerWalkRefusal.TileBlocked`); a creature or an unseen wall doesn't. A plain walk there still goes as near as it can. Shift stands: a Shift press walks nowhere, and on a creature attacks from where the player stands (Shift-click is "stand and attack", as in Diablo and
       Path of Exile).
     - A container opens in reach, or is walked to and opened.
     - What can be attacked is attacked with the default attack, repeatedly (see "Default attack"). Anything else, or any
@@ -3397,7 +3400,8 @@ that is the step rule repeated.
     - Ctrl leaves the press to the click, which selects.
   - **Holding the button.** What was pressed decides the hold: a press on an entity keeps its target, and a press on
     the ground follows the cursor. The hold follows only once the cursor has moved `TapThresholdPixels` on screen,
-    since the camera moves the map under a still cursor.
+    since the camera moves the map under a still cursor. A held Force Move passing over a tile known to be blocked keeps
+    the destination it had.
   - **Armed.** An armed action confirmed out of range walks into range, then confirms (`TryGetWalkIntoRangeAt`); with
     Alt the walk into range is a Force Move. With Shift it never walks: what is armed is used from where the player
     stands, on the clicked tile when it is in reach; else, in Target mode, on a target in reach near it (as a click would
@@ -3411,7 +3415,7 @@ that is the step rule repeated.
     disarm first, and stop the walk only when nothing was armed or pending. When the use can't happen on arrival --
     blocked, not ready, nothing to land on, the item gone -- the cursor says why (`TryActivateAtTile` returns it) and
     nothing is armed again, since that could replace something armed on the way. A walk with something to do on
-    arrival (a use, Loot, Shop) that ends short, blocked or with its target gone says so too; one the player replaced
+    arrival (a use, Open, Loot, Trade) that ends short, blocked or with its target gone says so too; one the player replaced
     or stopped says nothing.
   - **Refusals.** A refused walk is not searched again until the target, the player's tile, the walls
     (`World.SightVersion`), the fixtures in the area it searched or what the player has explored changes. A fixture
@@ -3423,7 +3427,24 @@ that is the step rule repeated.
     search area covers (`VersionIn`), with no subscription of its own, so creatures coming, going, walking or
     streaming in as skeletons, and fixtures out of its reach, never clear a refusal. A press on a container the player may not loot
     (`ContainerAccessRefusal.LootReserved`) says "Loot reserved" at the cursor, at once or on arrival beside it.
-  - **The menu.** "Walk here", Loot, Shop and Attack take the same paths as a press.
+  - **The word at the cursor** says what a left click would do when that is more than walking:
+    - One function decides, `MapWindow.DecideClick`. The press and the click carry out its `MapClickAction`, and
+      `MapClickCursorText` shows its word, so the two can't disagree.
+    - First match wins: something armed, nothing; Ctrl, "Inspect"; Shift, nothing but an attack; Alt off an item label, "Force Move";
+      a shop, "Trade"; a chest, pile or destroyed shop, "Open"; a corpse, "Loot"; either with "(reserved)" while a destroyed container's or a corpse's loot is someone else's; something a click attacks, with or without Shift, the
+      default attack's name (`PlayerCommands.DefaultAttackName`), except while paused, when an attack is refused. Any other creature or
+      plain ground says nothing.
+    - It hides off the map, while dragging, while a button is down (a held walk ignores what the cursor passes over), and
+      while a menu or popup is open, since the next press only closes that. It shows while paused.
+    - Over a tile that refuses a Force Move it says "Can't move there" with the refusal cursor
+      (`MapClickRefusalInputHandler`), from the rule the click is refused by.
+    - The menu option and the label over a walk's destination use the same words (`OpenOptionLabel`). The menu adds "*"
+      to the option a plain click takes, so only one occupant's is marked. With no default attack
+      bound, Attack has no mark.
+  - **The menu.** "Walk here", Open, Loot, Trade and Attack take the same paths as a press. "Walk here" isn't offered on
+    a tile the player knows can't be walked on (`IPlayerWalkView.IsKnownBlockedAt`, the rule a Force Move is refused by),
+    asked on the player's layer whatever layer is shown.
+    It gets the "*" where a plain click walks to the ground.
   - **Dodge.** It goes on its key toward the held WASD keys or the cursor (see "A dodge goes on its key, never
     armed").
   - **The camera** always follows the player outside Admin Mode (see "Steps slide and the camera follows"). Right-drag panning and Home exist only in Admin

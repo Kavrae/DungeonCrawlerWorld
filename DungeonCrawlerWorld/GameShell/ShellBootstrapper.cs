@@ -141,6 +141,7 @@ public static class ShellBootstrapper
 
         var targetingModeSwitch = new TargetingModeSwitch(mapViewState, views.ActionStateView, world, shellServices.CursorTextContent);
         BuiltInMenuCommands.Register(menuCommands, healthController, actionsController, itemWindows.Inventory, abilityScoreController, targetingModeSwitch);
+        var mapClickCursorText = new MapClickCursorText(shellServices.CursorTextContent, mapWindow, uiLayers);
         IUiInputHandler[] inputHandlers =
         [
             new AdminModeInputHandler(),
@@ -151,6 +152,7 @@ public static class ShellBootstrapper
             new ComparisonInputHandler(actionDetails.Comparison),
             new HotbarInputHandler(hotbarController),
             new ActivationRefusalInputHandler(),
+            new MapClickRefusalInputHandler(mapClickCursorText),
         ];
         var inventoryTransferDropHandler = new InventoryTransferDropHandler(mapViewState, views.ShopView, views.InventoryView, commands.InventoryCommands, commands.ShopCommands, commands.CurrencyCommands, world);
         IContentDropHandler[] contentDropHandlers =
@@ -184,7 +186,7 @@ public static class ShellBootstrapper
         // not Base/StaticHUD.
         questTriggerWindow.Clicked += _ => inputController.FocusElement(OpenQuestComposer(uiEngine.ElementPoolService, notificationCenter, uiLayers));
 
-        return new ShellContext(mapWindow, notificationCenter, uiLayers, inputController, new UiLayerHost(uiLayers, uiEngine.RenderService));
+        return new ShellContext(mapWindow, notificationCenter, uiLayers, inputController, new UiLayerHost(uiLayers, uiEngine.RenderService), mapClickCursorText);
     }
 
     /// <summary>Base tier: the map itself plus the debug stats footer directly beneath it -- see UiInputController's own doc comment for what each of the four tiers means. MapWindow's own factory (and every other pooled type's) is already registered by the time this runs -- see Build's ElementFactoryRegistry.RegisterAll call.</summary>
@@ -473,7 +475,8 @@ public sealed record ShellContext(
     NotificationCenter NotificationCenter,
     UiLayerStack Layers,
     UiInputController InputController,
-    UiLayerHost LayerHost)
+    UiLayerHost LayerHost,
+    MapClickCursorText MapClickCursorText)
 {
     /// <summary>
     /// Must run before GameLoop's pause check reads MapWindow.IsPaused/Layers.IsMenuModeActive,
@@ -492,7 +495,11 @@ public sealed record ShellContext(
     }
 
     /// <summary>The window tree's own per-frame Update -- deliberately run after GameLoop's own EcsContext.Update, so windows reflect this frame's simulation results rather than last frame's.</summary>
-    public void Update(GameTime gameTime) => LayerHost.Update(gameTime);
+    public void Update(GameTime gameTime)
+    {
+        LayerHost.Update(gameTime);
+        MapClickCursorText.Update();
+    }
 
     /// <summary>Every layer bottom to top, with the menu-mode dim -- see UiLayerHost.</summary>
     public void Draw(GameTime gameTime) => LayerHost.Draw(gameTime);

@@ -176,6 +176,10 @@ public sealed class PlayerCommands
     public ActivationBlocker? DefaultAttackBlocker =>
         _attackRules is { } rules && rules.TryGetAction(_world.PlayerEntityId, out var action) ? rules.BlockerOf(_world.PlayerEntityId, action) : null;
 
+    /// <summary>The name of the action in the DefaultAttack slot, as the player has it; null when the slot holds none.</summary>
+    public string? DefaultAttackName =>
+        _attackRules is { } rules && rules.TryGetAction(_world.PlayerEntityId, out var action) ? action.Name : null;
+
     /// <summary>Buffers a one-tile move in <paramref name="direction"/>, replacing a waiting one and ending any walk; a waiting use stays.</summary>
     /// <remarks>A zero direction is a request to stand still: it clears any step already written once it is written itself.</remarks>
     public void QueueMove(Vector3Int direction)

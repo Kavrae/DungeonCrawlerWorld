@@ -3536,19 +3536,6 @@ the first glitches, all presentation-only: none changes what the simulation does
 
 ### High Priority
 
-#### Cursor text over the map: Inspect, Force Move, Open, Loot, Trade
-
-Words at the cursor (`CursorTextContent`) saying what a left click on the map will do, while it hovers the map:
-- **Ctrl held:** "Inspect" (Ctrl+click is the inspector's select, `PLAN-pathfinding-and-click-to-move.md` Decision 11).
-- **Shift held:** "Force Move".
-- **Over a container the player can open:** "Open"; "Loot" over a corpse; "Trade" over a shop. Whether it opens, and
-  which window, is Game's (`ContainerAccess`, `EntityInteractionView.WindowKind`), read only for what the player can
-  see (`MapViewState.Sight`).
-- Built when what it shows changes, never per frame (a `KeyedCache` keyed on the modifier and the hovered occupant),
-  and gone the moment the cursor leaves the map or the key is released.
-- Decide which wins when several apply (Ctrl over a chest: "Inspect", since Ctrl's click inspects), and whether an
-  armed action's own cursor text (`DropCursorText`, the targeting switch) hides these.
-
 #### Remove stack merging and divergent item stacking
 
 A failed experiment: merging every stack of an item into one Merged Stack cell, badged "+" when one of them diverges,

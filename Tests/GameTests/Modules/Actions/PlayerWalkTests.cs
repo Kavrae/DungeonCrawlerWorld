@@ -592,6 +592,70 @@ public sealed class PlayerWalkTests
     }
 
     [TestMethod]
+    public void AForceMoveOntoATileKnownToBeBlocked_IsRefused_ThoughAPlainWalkGoesAsNearAsItCan()
+    {
+        var scene = new PlayerSessionScene(Tile(4, 10), isLit: true);
+        scene.Wall(10, 10);
+        scene.Chest(10, 14);
+        var definitions = scene.Session.Catalogs.Definitions;
+        scene.Session.Internals.Factory.LoadContentFor(definitions.GetId(Game.Blueprints.Objects.GeneralShop.Id));
+        scene.Session.Internals.Factory.Spawn(SpawnRequest.At(definitions.GetId(Game.Blueprints.Objects.GeneralShop.Id), Tile(14, 14)));
+        scene.RunFrames(2);
+
+        foreach (var blocked in new[] { Tile(10, 10), Tile(10, 14), Tile(14, 14), Tile(-1, 10) })
+        {
+            Assert.IsTrue(scene.Walk.IsKnownBlockedAt(blocked), $"{blocked}");
+            Assert.AreEqual(PlayerWalkRefusal.TileBlocked, scene.Commands.MoveTo(blocked, isForceMove: true), $"{blocked}");
+            Assert.IsFalse(scene.Walk.IsWalking);
+        }
+
+        Assert.IsFalse(scene.Walk.IsKnownBlockedAt(Tile(12, 10)));
+        Assert.AreEqual(PlayerWalkRefusal.None, scene.Commands.MoveTo(Tile(10, 10)));
+    }
+
+    [TestMethod]
+    public void AHeldForceMoveOverABlockedTile_IsRefused_AndTheWalkKeepsItsDestination()
+    {
+        var scene = new PlayerSessionScene(Tile(4, 10), isLit: true);
+        scene.Wall(10, 14);
+        scene.RunFrames(2);
+        Assert.AreEqual(PlayerWalkRefusal.None, scene.Commands.MoveTo(Tile(12, 10), isForceMove: true));
+
+        scene.Commands.HoldWalkTo(Tile(10, 14), isForceMove: true);
+
+        Assert.IsTrue(scene.Walk.IsWalking);
+        Assert.AreEqual(Tile(12, 10), scene.TargetMapPosition);
+
+        scene.Commands.HoldWalkTo(Tile(10, 14), isForceMove: false);
+        Assert.AreEqual(Tile(10, 14), scene.TargetMapPosition, "A plain held walk goes as near as it can.");
+    }
+
+    [TestMethod]
+    public void WhetherATileIsKnownBlocked_IsAskedOnThePlayersLayer()
+    {
+        var scene = new PlayerSessionScene(Tile(4, 10), isLit: true);
+        scene.Wall(10, 10);
+        scene.RunFrames(2);
+
+        for (var layer = 0; layer < 3; layer++)
+        {
+            Assert.IsTrue(scene.Walk.IsKnownBlockedAt(Tile(10, 10) with { Z = layer }), $"Layer {layer}");
+            Assert.IsFalse(scene.Walk.IsKnownBlockedAt(Tile(12, 10) with { Z = layer }), $"Layer {layer}");
+        }
+    }
+
+    [TestMethod]
+    public void AForceMoveOntoAWallThePlayerHasNotSeen_IsNotRefused()
+    {
+        var scene = new PlayerSessionScene(Tile(4, 10));
+        scene.Wall(20, 10);
+        scene.RunFrames(2);
+
+        Assert.IsFalse(scene.Walk.IsKnownBlockedAt(Tile(20, 10)), "Refusing it would give the wall away.");
+        Assert.AreEqual(PlayerWalkRefusal.None, scene.Commands.MoveTo(Tile(20, 10), isForceMove: true));
+    }
+
+    [TestMethod]
     public void ARefusedWalk_IsSearchedAgain_OnceTheFixtureInTheWayIsGone()
     {
         var scene = new PlayerSessionScene(Tile(4, 10));

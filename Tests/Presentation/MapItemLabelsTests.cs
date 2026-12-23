@@ -82,6 +82,28 @@ public sealed class MapItemLabelsTests
     }
 
     [TestMethod]
+    public void AChest_IsNamedLikeAPile_OnceOpened_WhileItHoldsSomething_AndPressingTheNameOpensIt()
+    {
+        var harness = CreateHarness();
+        var opened = new List<int>();
+        harness.MapWindow.OnOpenContainerRequested = (entityId, _) => opened.Add(entityId);
+        Place(harness, 10, 101, 100, gold: 9, isBlocking: true);
+        harness.ComponentManager.Merge(10, new ContainerComponent());
+        Place(harness, 11, 98, 98, gold: 0, isBlocking: true);
+        harness.ComponentManager.Merge(11, new ContainerComponent());
+        harness.ComponentManager.Merge(11, new LootedComponent());
+        Assert.IsEmpty(ShownLabels(harness).Labels);
+
+        harness.ComponentManager.Merge(10, new LootedComponent());
+        var label = ShownLabels(harness).Labels.Single();
+        Assert.AreEqual((10, "Gold x9"), (label.EntityId, label.Text));
+
+        var origin = harness.MapWindow.ContentAbsolutePosition;
+        harness.MapWindow.HandlePress(new Point((int)origin.X + label.Area.Center.X, (int)origin.Y + label.Area.Center.Y), KeyModifiers.Alt);
+        CollectionAssert.AreEqual(new[] { 10 }, opened);
+    }
+
+    [TestMethod]
     public void APileThePlayerCannotSee_HasNoLabel()
     {
         var harness = CreateHarness(new TestMapSight([TestMapWindows.PlayerEntityId]));

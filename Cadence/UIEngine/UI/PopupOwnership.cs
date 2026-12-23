@@ -26,7 +26,4 @@ internal struct PopupOwnership
         _owner = null;
         return true;
     }
-
-    /// <summary>Gives the popup up whoever holds it.</summary>
-    public void Clear() => _owner = null;
 }

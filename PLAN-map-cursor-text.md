@@ -1,7 +1,7 @@
 # Plan: Cursor text over the map
 
-**Status:** confirmed 2026-12-23, not started; waits for your go-ahead. From TODO.md "Cursor text over the
-map: Inspect, Force Move, Open, Loot, Trade".
+**Status:** confirmed and built 2026-12-23, in-game checks pending. From TODO.md "Cursor text over the map: Inspect,
+Force Move, Open, Loot, Trade".
 
 ## Goal
 
@@ -29,20 +29,23 @@ The first row that applies wins.
 |---|---|
 | Something is armed, a drop included | Nothing: the armed action's own preview and text show |
 | Ctrl held, anywhere on the map | Inspect |
-| Shift held | Nothing: the click does nothing |
+| Shift held | The default attack's name over something it attacks from there, otherwise nothing: the player stands |
+| Alt held, not on an item label, over a tile known to be blocked | Can't move there, with the refusal cursor |
 | Alt held, not on an item label | Force Move |
 | A shop | Trade |
 | A chest, an item pile or a destroyed shop | Open |
 | A corpse | Loot |
 | A corpse in reach whose loot is someone else's | Loot (reserved) |
-| A creature, or plain ground | Nothing: the click walks |
+| A destroyed container in reach whose loot is someone else's | Open (reserved) |
+| Something a click attacks | The default attack's name; nothing while paused, when an attack is refused |
+| Any other creature, or plain ground | Nothing: the click walks |
 
 - **Alt on an item label** says what the label's entity says, because that click goes to the entity and isn't a Force Move.
 - **Out of reach still shows the word**, since the click walks there and opens it. A reservation is only known in reach,
   as in the menu today.
 - **Open and Loot split where "Take All" and "Loot All" already do:** containers against corpses.
 - Only what the player can see is named. The map's pointer hit already leaves out the rest.
-- Force Move is shown without searching for a path, so it can show on a tile the click then refuses.
+- Force Move is shown without searching for a path, so it still shows on open floor that can't be reached.
 
 ### 2. One answer for the press and the text
 
@@ -51,7 +54,7 @@ The first row that applies wins.
   the entity it is about.
 - The press carries out that decision and the cursor text reads it, so the two can't disagree. The click's Ctrl rule moves
   into the same function as Inspect.
-- `PLAN-default-attack.md` later adds "attack" as one more kind, for both at once. Whether it gets a word is decided there.
+- The default attack landed first, so attacking is among the kinds. Its word is the attack's name (added after the first check).
 
 ### 3. The same words everywhere
 
@@ -119,6 +122,18 @@ One phase.
 - With a drop armed, press T: the targeting mode shows for a second, then "Drop" comes back.
 - Hold the button and walk across a chest: no word until you let go.
 - Read the word over the brightest and darkest floors. It is plain white text with no background, like "Drop".
+
+- Hold Alt over a wall, a chest and a shop: "Can't move there" and the refusal cursor; a click there is refused.
+- Right-click a chest, a corpse and a shop: "Open *", "Loot *", "Trade *".
+- Open a chest, leave something in it and hold Alt: it is named as a pile is. An unopened or emptied one isn't.
+
+## Changes after the first check (2026-12-23)
+
+1. The menu marks the option the cursor text names with "*".
+2. Alt over a blocked tile is a refusal, and the click is refused too.
+3. Opened chests holding something show item labels, as piles do.
+4. Something a click would attack shows the default attack's name, and "Attack" in the menu gets the "*" too.
+5. "Walk here" gets the "*" where a plain click walks, and isn't offered on a tile known to be blocked.
 
 ## Answered questions
 

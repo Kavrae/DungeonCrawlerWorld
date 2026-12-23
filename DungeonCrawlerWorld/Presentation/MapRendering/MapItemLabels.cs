@@ -14,10 +14,10 @@ using UIEngine.TileMaps;
 
 namespace Presentation.MapRendering;
 
-/// <summary>The names of what lies on the ground, over every item pile and lootable corpse the player sees while the labels are asked for (Left Alt held); a click on one acts on what it names.</summary>
+/// <summary>The names of what lies on the ground, over every item pile, lootable corpse and opened chest the player sees while the labels are asked for (Left Alt held); a click on one acts on what it names.</summary>
 /// <remarks>
 /// Laid out once a frame while shown, nearest the bottom of the screen first, each pushed up until it is clear of those below,
-/// so no two overlap. The words are built when what an entity holds changes. A chest is seen for what it is and gets no label.
+/// so no two overlap. The words are built when what an entity holds changes. A chest not opened yet gets no label: what it holds isn't known.
 /// </remarks>
 public sealed class MapItemLabels
 {
@@ -122,11 +122,11 @@ public sealed class MapItemLabels
         }
     }
 
-    /// <summary>Whether entityId, standing from tile, is a pile or a corpse holding something, that the player sees.</summary>
+    /// <summary>Whether entityId, standing from tile, is a pile, a corpse or an opened chest holding something, that the player sees.</summary>
     private bool IsLabelled(int entityId, Vector3Int tile, out OccupantView occupant)
     {
         if (!_mapView.TryGetOccupant(entityId, out occupant) || occupant.Position != tile ||
-            (!occupant.IsDead && _mapView.GetBlockingEntityId(tile) == entityId) || !_mapViewState.Sight.CanSee(entityId))
+            (!occupant.IsDead && _mapView.GetBlockingEntityId(tile) == entityId && !_mapView.HasBeenOpened(entityId)) || !_mapViewState.Sight.CanSee(entityId))
         {
             return false;
         }
