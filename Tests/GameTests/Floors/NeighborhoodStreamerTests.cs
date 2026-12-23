@@ -560,7 +560,7 @@ public sealed class NeighborhoodStreamerTests
         var pile = SpawnPile(session, tile);
         var stacks = session.Ecs.ComponentManager.GetMultiPool<InventoryItemStackComponent>();
         var potion = TestContent.Item(BuiltInItemIds.HealthPotion) with { Name = "Odd Potion" };
-        var stackId = InventoryActions.AddDivergentItem(session.Ecs.ComponentManager, pile, potion);
+        var stackId = InventoryActions.AddItemWithOverride(session.Ecs.ComponentManager, pile, potion, quantity: 1);
         session.Ecs.ComponentManager.Merge(pile, new CurrencyComponent(gold: 7, credits: 2));
 
         Assert.IsTrue(session.Streamer.TryRequestRegenerate(1, 0));

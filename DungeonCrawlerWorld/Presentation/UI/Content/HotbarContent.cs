@@ -837,10 +837,10 @@ public sealed class HotbarContent(
 
     /// <summary>
     /// Resolves the stack bound to a hotkey slot (by StackInstanceId, see ItemHotkeyBindingComponent's
-    /// own doc comment) to both its effective ItemDefinition (its own Override if diverged, else the
+    /// own doc comment) to both its effective ItemDefinition (its own Override if it has one, else the
     /// plain catalog lookup) and the underlying stack itself -- callers need the stack directly
     /// (e.g. BuildItemVisual's quantity/charges) rather than re-resolving it a second time by item
-    /// id, which could find the *wrong* stack once more than one diverged stack of the same
+    /// id, which could find the *wrong* stack once more than one stack of the same
     /// ItemDefinitionId can exist side by side.
     /// </summary>
     private bool TryResolveBoundItem(int playerEntityId, uint stackInstanceId, out ItemDefinition item, out InventoryItemStackComponent stack)
@@ -863,7 +863,7 @@ public sealed class HotbarContent(
     /// always draws it at full alpha regardless of the slot's own disabled state
     /// (PotionCooldownEffects' own doc comment: the cooldown never blocks a second potion in the
     /// first place). Takes the already-resolved stack directly (see TryResolveBoundItem) rather
-    /// than re-looking it up by item id, so a slot bound to one specific divergent stack (e.g. a
+    /// than re-looking it up by item id, so a slot bound to one specific stack (e.g. a
     /// wand) always shows *that* stack's own Quantity/charges, not whichever stack of the same
     /// item id a fresh lookup happened to find first.
     /// </summary>

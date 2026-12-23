@@ -6,12 +6,11 @@ namespace Presentation.Input.DragDrop;
 /// Everything an IDragDropResolver needs to decide what a content-drag drop means -- the origin and
 /// destination entities (the destination is what an InventoryDropTarget named), and the payload
 /// being dragged. Exactly one of
-/// ItemStackInstanceId/MergedItemDefinitionId/CurrencyType is set, copied from the DragPayload the drag
+/// ItemStackInstanceId/CurrencyType is set, copied from the DragPayload the drag
 /// started with.
 /// </summary>
 internal readonly record struct DragDropContext(
     int OriginEntityId,
     int DestinationEntityId,
     uint? ItemStackInstanceId,
-    Guid? MergedItemDefinitionId,
     CurrencyType? CurrencyType);

@@ -55,7 +55,7 @@ public sealed class WandGrantEffectsTests
     }
 
     [TestMethod]
-    public void Grant_Quantity_GrantsThatManyUnitsInOnePlainStack()
+    public void Grant_Quantity_GrantsThatManyUnitsInOneStack()
     {
         var manager = CreateRegisteredManager();
         var baseDefinition = CreateBaseWandDefinition();
@@ -66,6 +66,5 @@ public sealed class WandGrantEffectsTests
         Assert.AreEqual(1, stacks.CountForEntity(0));
         Assert.IsTrue(InventoryQueries.TryGetStack(stacks, entityId: 0, baseDefinition.Id, out var stack));
         Assert.AreEqual(10, stack.Quantity);
-        Assert.IsFalse(stack.IsDivergent);
     }
 }

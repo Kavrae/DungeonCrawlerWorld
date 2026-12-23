@@ -91,16 +91,11 @@ public sealed class InventoryGridContent(
     private static readonly Color UnfavorableStatusColor = Color.LightCoral;
 
     private readonly List<InventoryItemStackComponent> _reusableStacks = [];
-    private readonly List<(InventoryItemStackComponent Stack, ItemDefinition Definition)> _reusableVisibleEntries = [];
-    private readonly Dictionary<Guid, List<int>> _reusableGroupIndices = [];
     private readonly List<CellEntry> _reusableCellEntries = [];
     private readonly List<InventoryItemStackCell> _cells = [];
 
-    /// <summary>The effective item of every stack each of the player's cells shows, cell after cell: what UpdateBlocked asks about each frame without finding a stack again. Filled as cells are built, and only for the player's own grid.</summary>
+    /// <summary>The effective item each of the player's cells shows, by the cell's index in _cells: what UpdateBlocked asks about each frame without finding a stack again. Filled as cells are built, and only for the player's own grid.</summary>
     private readonly List<ItemDefinition> _cellItems = [];
-
-    /// <summary>Where each cell's items are in _cellItems, by the cell's index in _cells: one for a stack's cell, every member's for a Merged Stack.</summary>
-    private readonly List<(int Start, int Count)> _cellItemRanges = [];
 
     private readonly VersionWatcher _versionWatcher = new();
 
@@ -118,30 +113,10 @@ public sealed class InventoryGridContent(
 
     private InventorySortOrder _sortOrder = InventorySortOrder.NameAscending;
     private string _nameFilter = string.Empty;
-    private bool _groupDivergedStacks = true;
     private bool _showsTrailingEmptyRow;
 
-    /// <summary>Which single ItemDefinitionId (if any) is currently shown expanded -- ungrouped into its individual member cells -- instead of merged into one badged cell. Cleared by any filter/sort/grouping-toggle change and by Deactivate (tab switch); set/cleared by OnCellClicked.</summary>
-    private Guid? _expandedItemDefinitionId;
-
-    /// <summary>
-    /// One rendered cell's resolved display data, computed once per RebuildCells after grouping --
-    /// decoupled from "how many underlying stacks" since a merged cell has no single one. Quantity
-    /// is what's actually shown (a group's summed total, or one stack's own); SortQuantity is what
-    /// sort order compares against, and is deliberately the *group's* total for every member of a
-    /// currently-expanded group (not each member's own Quantity) so they sort to the same key and
-    /// land contiguously in the final layout regardless of active SortOrder -- see RebuildCells'
-    /// own border-drawing pass, which assumes exactly that adjacency. No charge-count field --
-    /// a wand's remaining/max charges used to replace this cell's own quantity badge outright, but
-    /// that's shown in the hover tooltip now (see UpdateHover's own "Charges: {n}/{max}" line), so
-    /// the badge just shows the plain Quantity, the same as any other item, charges or not.
-    /// SortAcquiredSequence mirrors SortQuantity's own group-key behavior: one stack's own
-    /// InventoryItemStackComponent.AcquiredSequence normally, but the *newest* value across
-    /// every member for a currently-expanded group's own member cells (same contiguity reasoning
-    /// as SortQuantity) and for a merged badge cell (the "newest FirstAcquired of the item stacks
-    /// in the merged stack" rule InventorySortOrder.RecentlyAcquiredDescending sorts by).
-    /// </summary>
-    private readonly record struct CellEntry(ItemDefinition Definition, uint? StackInstanceId, ushort Quantity, ushort SortQuantity, uint SortAcquiredSequence, bool IsDivergent, bool MergedStackBadgeVisible);
+    /// <summary>One stack the grid shows, with its effective item and what the sort orders compare.</summary>
+    private readonly record struct CellEntry(ItemDefinition Definition, uint StackInstanceId, ushort Quantity, uint AcquiredSequence);
 
     /// <summary>Defaults to NameAscending, reproducing this class's original always-alphabetical behavior exactly. Setting to the same value is a no-op -- doesn't force a rebuild.</summary>
     public InventorySortOrder SortOrder
@@ -155,7 +130,6 @@ public sealed class InventoryGridContent(
             }
 
             _sortOrder = value;
-            _expandedItemDefinitionId = null;
             RebuildIfInitialized();
         }
     }
@@ -173,30 +147,6 @@ public sealed class InventoryGridContent(
             }
 
             _nameFilter = value;
-            _expandedItemDefinitionId = null;
-            RebuildIfInitialized();
-        }
-    }
-
-    /// <summary>
-    /// True (the default) merges every stack sharing an ItemDefinitionId into one cell with a
-    /// summed quantity -- a "+" badge marks a merge containing at least one divergent stack (see
-    /// InventoryItemStackCell's own doc comment); clicking a badged cell expands just that one item
-    /// id into its individual stacks (see OnCellClicked). False disables merging entirely, for
-    /// every item -- one cell per stack, the grid's original always-per-stack behavior.
-    /// </summary>
-    public bool GroupDivergedStacks
-    {
-        get => _groupDivergedStacks;
-        set
-        {
-            if (_groupDivergedStacks == value)
-            {
-                return;
-            }
-
-            _groupDivergedStacks = value;
-            _expandedItemDefinitionId = null;
             RebuildIfInitialized();
         }
     }
@@ -374,32 +324,14 @@ public sealed class InventoryGridContent(
     }
 
     /// <summary>Greys each of the player's own cells whose stack it can't use right now (ActionStateView.GetItemBlocker), every frame: a blocker -- the Disabled status, a cost -- comes and goes with no inventory change to rebuild on.</summary>
-    /// <remarks>A Merged Stack is greyed when every stack in it is blocked. Another inventory's cells are never the player's to use, so they aren't greyed.</remarks>
+    /// <remarks>An item without an activator is never used, so it is never blocked. Another inventory's cells are never the player's to use, so they aren't greyed.</remarks>
     private void UpdateBlocked()
     {
-        for (var cellIndex = 0; cellIndex < _cellItemRanges.Count; cellIndex++)
+        for (var cellIndex = 0; cellIndex < _cellItems.Count; cellIndex++)
         {
-            _cells[cellIndex].IsBlocked = IsEveryItemBlocked(_cellItemRanges[cellIndex]);
+            var item = _cellItems[cellIndex];
+            _cells[cellIndex].IsBlocked = item.Activator is not null && _actionStateView.GetItemBlocker(world.PlayerEntityId, item) != ActivationBlocker.None;
         }
-    }
-
-    /// <summary>Whether a cell has items the player could use at all, and can use none of them now.</summary>
-    private bool IsEveryItemBlocked((int Start, int Count) itemRange)
-    {
-        if (itemRange.Count == 0)
-        {
-            return false;
-        }
-
-        for (var itemIndex = itemRange.Start; itemIndex < itemRange.Start + itemRange.Count; itemIndex++)
-        {
-            if (_actionStateView.GetItemBlocker(world.PlayerEntityId, _cellItems[itemIndex]) == ActivationBlocker.None)
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /// <summary>Direct per-cell field set every frame, no rebuild, since selection (driven by the Item Details window, opened/changed/closed independently of this grid) and hotbar bindings can change without this grid ever rebuilding. Only the player's own grid shows bound keys.</summary>
@@ -413,44 +345,23 @@ public sealed class InventoryGridContent(
 
         foreach (var cell in _cells)
         {
-            cell.IsSelected = cell.StackInstanceId is not null && cell.StackInstanceId == mapViewState.SelectedItemStackInstanceId;
+            cell.IsSelected = cell.StackInstanceId == mapViewState.SelectedItemStackInstanceId;
             cell.IsContextMenuTarget = IsContextMenuAbout(cell);
-            cell.KeyLabel = showsBoundKeys && cell.StackInstanceId is { } stackInstanceId ? _keyLabels.ForItemStack(stackInstanceId) : null;
+            cell.KeyLabel = showsBoundKeys ? _keyLabels.ForItemStack(cell.StackInstanceId) : null;
         }
     }
 
-    /// <summary>Whether the open context menu was opened for cell, or for anything showing a stack cell shows: another grid's cell of it, a hotbar slot bound to it.</summary>
-    private bool IsContextMenuAbout(InventoryItemStackCell cell)
-    {
-        if (contextMenuController.IsOpenFor(cell))
-        {
-            return true;
-        }
-
-        if (cell.StackInstanceId is { } stackInstanceId)
-        {
-            return ContextMenuItemStacks.IsAbout(contextMenuController, cell.EntityId, stackInstanceId);
-        }
-
-        foreach (var memberStackInstanceId in cell.MemberStackInstanceIds)
-        {
-            if (ContextMenuItemStacks.IsAbout(contextMenuController, cell.EntityId, memberStackInstanceId))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    /// <summary>Whether the open context menu was opened for cell, or for anything showing its stack: another grid's cell of it, a hotbar slot bound to it.</summary>
+    private bool IsContextMenuAbout(InventoryItemStackCell cell) =>
+        contextMenuController.IsOpenFor(cell) || ContextMenuItemStacks.IsAbout(contextMenuController, cell.EntityId, cell.StackInstanceId);
 
     /// <summary>
     /// Direct per-cell field set every frame, no rebuild -- mirrors UpdateSelection exactly.
     /// Comparison and shop-trade eligibility are independent per-cell signals, always both computed
     /// here regardless of mode (see InventoryItemStackCell.CompareState/ShopTradeEligible's own doc
     /// comments) -- CompareState is None (comparison not armed) for every cell when MapViewState.
-    /// CompareRequiredActivatorType is null; Ineligible for a Merged Stack cell (no single stack to
-    /// add) or one whose effective item's Activator concrete type doesn't match, Eligible when it
-    /// does. ShopTradeEligible/CanStageInTrade stay at their meaningless-outside-shop-mode defaults
+    /// CompareRequiredActivatorType is null; Ineligible for a cell whose effective item's Activator
+    /// concrete type doesn't match, Eligible when it does. ShopTradeEligible/CanStageInTrade stay at their meaningless-outside-shop-mode defaults
     /// (true/false respectively) unless MapViewState.OpenShopEntityId is set, in which case
     /// UpdateShopEligibilityState computes them for real.
     /// </summary>
@@ -464,8 +375,7 @@ public sealed class InventoryGridContent(
                 continue;
             }
 
-            if (cell.StackInstanceId is not { } stackInstanceId ||
-                !_inventoryView.TryGetStack(cell.EntityId, stackInstanceId, out var stack) ||
+            if (!_inventoryView.TryGetStack(cell.EntityId, cell.StackInstanceId, out var stack) ||
                 !InventoryQueries.TryResolveEffectiveItem(_itemCatalog, in stack, out var definition))
             {
                 cell.CompareState = CellCompareState.Ineligible;
@@ -492,7 +402,7 @@ public sealed class InventoryGridContent(
     /// ShopTradeEligible true when this cell's item can be traded with shopEntityId's own
     /// ShopComponent (tag match) AND whichever side would be paying Gold can afford it -- the
     /// shop's own grid checks the player's Gold (a purchase), the player's own grid checks the
-    /// shop's Gold (a sale). A Merged Stack cell (no single stack to price) is always false. False
+    /// shop's Gold (a sale). False
     /// cells grey out (existing isGreyedOut logic) and refuse to drag/Give/Take/Sell All/Buy All
     /// (see InventoryTransferDropHandler.AllowsDragStart and BuildItemContextMenu below) -- closes the
     /// currency-drain-style exploit a naive reuse of plain Give/Take would otherwise open for
@@ -523,8 +433,7 @@ public sealed class InventoryGridContent(
 
         foreach (var cell in _cells)
         {
-            if (cell.StackInstanceId is not { } stackInstanceId ||
-                !_inventoryView.TryGetStack(cell.EntityId, stackInstanceId, out var stack) ||
+            if (!_inventoryView.TryGetStack(cell.EntityId, cell.StackInstanceId, out var stack) ||
                 !InventoryQueries.TryResolveEffectiveItem(_itemCatalog, in stack, out var definition) ||
                 !ShopActions.CanTrade(shop, definition))
             {
@@ -568,24 +477,18 @@ public sealed class InventoryGridContent(
         inventoryServices.ItemHoverDetails.Hover(this, target, _hoveredFrames, this);
     }
 
-    /// <summary>The cell's effective item, or for a merged cell (no single stack, see CellEntry) what InventoryView.TryGetItem shows for it -- false when the stack is already gone.</summary>
+    /// <summary>The cell's effective item -- false when the stack is already gone.</summary>
     private bool TryResolveHoverTarget(InventoryItemStackCell cell, out ItemHoverTarget target)
     {
-        ItemDefinition? definition = null;
-        if (cell.StackInstanceId is { } stackInstanceId)
+        if (_inventoryView.TryGetStack(cell.EntityId, cell.StackInstanceId, out var stack) &&
+            InventoryQueries.TryResolveEffectiveItem(_itemCatalog, in stack, out var definition))
         {
-            if (_inventoryView.TryGetStack(cell.EntityId, stackInstanceId, out var stack))
-            {
-                InventoryQueries.TryResolveEffectiveItem(_itemCatalog, in stack, out definition);
-            }
-        }
-        else
-        {
-            _inventoryView.TryGetItem(cell.EntityId, cell.ItemDefinitionId, out definition);
+            target = new ItemHoverTarget(cell.EntityId, cell.StackInstanceId, definition);
+            return true;
         }
 
-        target = definition is null ? default : new ItemHoverTarget(cell.EntityId, cell.StackInstanceId, definition);
-        return definition is not null;
+        target = default;
+        return false;
     }
 
     /// <summary>The stock-band table and receipt for target as this grid prices it (see ComputeShopRows) -- null outside shop mode.</summary>
@@ -652,7 +555,7 @@ public sealed class InventoryGridContent(
     /// crosses more than one band, or just the Total alone when it stays within a single band (that
     /// band's own row in the table above already shows the identical per-unit price, so listing it
     /// again as a one-line "receipt" would be redundant). Omitted entirely only when there's no
-    /// concrete quantity to price at all (a merged cell with no single stack behind it).
+    /// concrete quantity to price at all (an item shown with no stack behind it).
     /// </summary>
     private static IReadOnlyList<TooltipRow> ComputeShopRows(ItemDefinition definition, ushort? stackQuantity, ShopRowsInputs inputs)
     {
@@ -764,29 +667,15 @@ public sealed class InventoryGridContent(
         elementPoolService.CloseAllChildren(_hostWindow);
         _cells.Clear();
         _cellItems.Clear();
-        _cellItemRanges.Clear();
         _hoveredCell = null;
         _hoveredFrames = 0;
-        _expandedItemDefinitionId = null;
         _shopPricingRowsByCell.Clear();
         inventoryServices.ItemHoverDetails.EndHover(this);
     }
 
     private void OnHostWindowContentResized(Element _) => RebuildCells();
 
-    /// <summary>
-    /// Clicking a badged (merged) cell expands its item id. A real single-stack cell click
-    /// (standalone, or one of an already-expanded group's own member cells) goes to onItemSelected
-    /// -- selecting the stack, or picking it for a comparison -- instead of collapsing anything,
-    /// so the group stays expanded while the player works through its members. Collapsing an
-    /// expanded group back down therefore no longer happens via re-clicking one of its own
-    /// members (there is no persistent badge cell to re-click while expanded -- see
-    /// InventoryItemStackCell's own doc comment on Expansion Stacks replacing the badge entirely)
-    /// -- instead, any click that lands on a cell *outside* the expanded group (a different
-    /// item's own badge, an ungrouped item, or empty grid space handled by returning early above
-    /// this method) still collapses it, the closest equivalent to the old "click anything else"
-    /// rule now that a member click has its own dedicated meaning.
-    /// </summary>
+    /// <summary>Clicking a cell goes to onItemSelected: selecting its stack, or picking it for a comparison.</summary>
     private void OnCellClicked(Element element)
     {
         if (element is not InventoryItemStackCell cell)
@@ -794,27 +683,10 @@ public sealed class InventoryGridContent(
             return;
         }
 
-        if (cell.MergedStackBadgeVisible)
+        onItemSelected(cell.EntityId, cell.StackInstanceId);
+        if (TryResolveHoverTarget(cell, out var target))
         {
-            _expandedItemDefinitionId = cell.ItemDefinitionId;
-            RebuildCells();
-            return;
-        }
-
-        if (cell.StackInstanceId is { } stackInstanceId)
-        {
-            onItemSelected(cell.EntityId, stackInstanceId);
-            if (TryResolveHoverTarget(cell, out var target))
-            {
-                inventoryServices.ItemHoverDetails.Choose(target, this);
-            }
-        }
-
-        var isExpandedMember = _expandedItemDefinitionId is not null && cell.ItemDefinitionId == _expandedItemDefinitionId;
-        if (!isExpandedMember && _expandedItemDefinitionId is not null)
-        {
-            _expandedItemDefinitionId = null;
-            RebuildCells();
+            inventoryServices.ItemHoverDetails.Choose(target, this);
         }
     }
 
@@ -823,15 +695,18 @@ public sealed class InventoryGridContent(
     /// it, exactly as the "Give"/"Take" or "Sell All"/"Buy All" option (TryGetSecondaryTransfer) -- in place of
     /// activating, and a no-op where that option isn't offered or allowed; otherwise, on the player's own stack, the
     /// "Activate" option's arm (or opening loot boxes). The first click already selected the stack. Wired for
-    /// non-Merged-Stack cells of the player's grid and the open loot or shop window's (RebuildCells).
+    /// cells of the player's grid and the open loot or shop window's (RebuildCells).
     /// </summary>
     private void OnCellDoubleClicked(Element element)
     {
+        if (element is not InventoryItemStackCell cell)
+        {
+            return;
+        }
+
         if (IsTradingWithSecondary())
         {
-            if (element is InventoryItemStackCell { StackInstanceId: { } stackInstanceIdToMove } cellToMove &&
-                TryGetSecondaryTransfer(cellToMove, stackInstanceIdToMove, out _, out var isAllowed, out var transfer) &&
-                isAllowed)
+            if (TryGetSecondaryTransfer(cell, out _, out var isAllowed, out var transfer) && isAllowed)
             {
                 transfer();
             }
@@ -839,16 +714,13 @@ public sealed class InventoryGridContent(
             return;
         }
 
-        if (element is InventoryItemStackCell lootboxCell && IsPlayerLootbox(lootboxCell))
+        if (IsPlayerLootbox(cell))
         {
             onOpenLootboxesRequested(world.PlayerEntityId);
             return;
         }
 
-        if (element is InventoryItemStackCell { StackInstanceId: { } stackInstanceId } cell)
-        {
-            TryActivate(cell.EntityId, stackInstanceId);
-        }
+        TryActivate(cell.EntityId, cell.StackInstanceId);
     }
 
     /// <summary>The Arm or Turn on/off attempt, shared by its menu option (BuildItemContextMenu) and a double-click (OnCellDoubleClicked) -- a no-op if the item can't be used or the player can't use it now (CanActivate, IsBlocked).</summary>
@@ -886,7 +758,7 @@ public sealed class InventoryGridContent(
     }
 
     /// <summary>
-    /// Player-owned, non-Merged-Stack, and the effective ItemDefinition carries an IActionActivator
+    /// Player-owned, and the effective ItemDefinition carries an IActionActivator
     /// -- the same base eligibility ActionTargetingController.HandleItemSlotPress/ArmItemFromStack
     /// check, duplicated here since this class already reads the inventory itself independently.
     /// </summary>
@@ -916,17 +788,14 @@ public sealed class InventoryGridContent(
     /// shop -- and so a trade window -- is open, see below), plus "Give"/"Sell All" (this grid's own
     /// entity -> the currently-open secondary target) or "Take"/"Buy All" (the currently-open
     /// secondary target -> this grid's own entity) -- never both of the latter two, and neither if
-    /// no secondary window is currently open (getSecondaryTargetEntityId returns null). Every option
-    /// here is guarded on the clicked cell not being a Merged Stack (no single StackInstanceId to
-    /// compare/transfer, the same restriction InventoryItemStackCell.CanBindToHotbar already
-    /// enforces for drag-binding). For SecondaryInventoryWindow's own grid, getSecondaryTargetEntityId
+    /// no secondary window is currently open (getSecondaryTargetEntityId returns null). For SecondaryInventoryWindow's own grid, getSecondaryTargetEntityId
     /// always returns that corpse's own entityId (it *is* the secondary target for as long as it
     /// exists), so its cells only ever offer "Take"; for the player's own grid, it queries whatever's
     /// actually open right now (see InventoryWindowController.GetSecondaryTargetEntityId), so "Give"
     /// only appears while a secondary window is open. Trade-grid cells never reach this method at all
     /// (see this grid's own OnRightClicked wiring in RebuildCells): their menu holds only "Remove from
     /// trade". A loot window's cells (see IsLootCell) also end with "Take All" ("Loot All" on a
-    /// corpse), on every cell, a Merged Stack or untradeable one included.
+    /// corpse), on every cell, an untradeable one included.
     /// </summary>
     private List<DropdownOption> BuildItemContextMenu(InventoryItemStackCell cell)
     {
@@ -961,16 +830,7 @@ public sealed class InventoryGridContent(
             return options;
         }
 
-        if (cell.StackInstanceId is not { } stackInstanceId)
-        {
-            if (IsPlayersOwnDropCell(cell))
-            {
-                AddDropOption(options, "Drop All", ItemDrop.EveryStackOf(cell.ItemDefinitionId));
-            }
-
-            return options;
-        }
-
+        var stackInstanceId = cell.StackInstanceId;
         if (CanActivate(cell.EntityId, stackInstanceId))
         {
             options.Add(new DropdownOption(ActivateLabel(stackInstanceId), null, Enabled: !IsBlocked(stackInstanceId), () => TryActivate(cell.EntityId, stackInstanceId)));
@@ -1007,7 +867,7 @@ public sealed class InventoryGridContent(
             }
         }
 
-        if (TryGetSecondaryTransfer(cell, stackInstanceId, out var transferLabel, out var isTransferAllowed, out var transfer))
+        if (TryGetSecondaryTransfer(cell, out var transferLabel, out var isTransferAllowed, out var transfer))
         {
             options.Add(new DropdownOption(transferLabel, null, Enabled: isTransferAllowed, transfer));
         }
@@ -1030,8 +890,9 @@ public sealed class InventoryGridContent(
     /// with no secondary window open.
     /// </remarks>
     /// <param name="isAllowed">Whether it would go ahead now -- the menu option's Enabled.</param>
-    private bool TryGetSecondaryTransfer(InventoryItemStackCell cell, uint stackInstanceId, out string label, out bool isAllowed, out Action transfer)
+    private bool TryGetSecondaryTransfer(InventoryItemStackCell cell, out string label, out bool isAllowed, out Action transfer)
     {
+        var stackInstanceId = cell.StackInstanceId;
         label = "";
         isAllowed = false;
         transfer = static () => { };
@@ -1082,20 +943,14 @@ public sealed class InventoryGridContent(
     /// A trade column's stack out of the trade -- its menu's "Remove from trade" and its double-click (RebuildCells) --
     /// moving it back to whichever real entity it came from (the real player for
     /// the player-side column, the real shop for the shop-side column), the same transfer "Add to
-    /// trade" performs in reverse. A no-op for a Merged Stack cell (no single StackInstanceId) or if
-    /// isTradeShopSide's own real owner (OpenShopEntityId) is somehow unset.
+    /// trade" performs in reverse. A no-op if isTradeShopSide's own real owner (OpenShopEntityId) is somehow unset.
     /// </summary>
     private void RemoveFromTrade(InventoryItemStackCell cell, bool isTradeShopSide)
     {
-        if (cell.StackInstanceId is not { } stackInstanceId)
-        {
-            return;
-        }
-
         var realOwnerEntityId = isTradeShopSide ? mapViewState.OpenShopEntityId : world.PlayerEntityId;
         if (realOwnerEntityId is { } destination)
         {
-            _inventoryCommands.TryTransferStack(cell.EntityId, destination, stackInstanceId);
+            _inventoryCommands.TryTransferStack(cell.EntityId, destination, cell.StackInstanceId);
         }
     }
 
@@ -1134,36 +989,31 @@ public sealed class InventoryGridContent(
         }
     }
 
-    /// <summary>What the cell the open context menu was opened for shows, or null when it was opened for none of this grid's cells.</summary>
-    private (int EntityId, Guid ItemDefinitionId, uint? StackInstanceId, bool MergedStack)? FindContextMenuTarget()
+    /// <summary>The stack shown by the cell the open context menu was opened for, or null when it was opened for none of this grid's cells.</summary>
+    private uint? FindContextMenuTargetStack()
     {
         foreach (var cell in _cells)
         {
             if (contextMenuController.IsOpenFor(cell))
             {
-                return ContextMenuTargetOf(cell);
+                return cell.StackInstanceId;
             }
         }
 
         return null;
     }
 
-    /// <summary>What a cell shows, as far as which menu it was opened for: a rebuilt cell showing the same is the same target.</summary>
-    private static (int EntityId, Guid ItemDefinitionId, uint? StackInstanceId, bool MergedStack) ContextMenuTargetOf(InventoryItemStackCell cell) =>
-        (cell.EntityId, cell.ItemDefinitionId, cell.StackInstanceId, cell.MergedStackBadgeVisible);
-
     /// <remarks>A context menu open for one of the old cells moves to the new cell showing the same stack, so its highlight stays; with none, it highlights nothing.</remarks>
     private void RebuildCellsForCurrentContentSize()
     {
-        var contextMenuTarget = FindContextMenuTarget();
+        var contextMenuTargetStack = FindContextMenuTargetStack();
         elementPoolService.CloseAllChildren(_hostWindow);
         _cells.Clear();
         _cellItems.Clear();
-        _cellItemRanges.Clear();
 
         _inventoryView.CopyStacks(entityId, _reusableStacks);
 
-        _reusableVisibleEntries.Clear();
+        _reusableCellEntries.Clear();
         foreach (var stack in _reusableStacks)
         {
             if (!InventoryQueries.TryResolveEffectiveItem(_itemCatalog, in stack, out var definition))
@@ -1181,10 +1031,9 @@ public sealed class InventoryGridContent(
                 continue;
             }
 
-            _reusableVisibleEntries.Add((stack, definition));
+            _reusableCellEntries.Add(new CellEntry(definition, stack.StackInstanceId, stack.Quantity, stack.AcquiredSequence));
         }
 
-        BuildCellEntries();
         SortCellEntries();
         VisibleItemCount = _reusableCellEntries.Count;
 
@@ -1198,16 +1047,12 @@ public sealed class InventoryGridContent(
             var column = i % columns;
             var row = i / columns;
             var position = new Vector2(column * (cellSize.X + CellGap), row * (cellSize.Y + CellGap));
-            var isExpandedMember = _expandedItemDefinitionId is not null && entry.Definition.Id == _expandedItemDefinitionId && !entry.MergedStackBadgeVisible;
 
             var options = new ElementOptions
             {
                 Hierarchy = new ElementHierarchyOptions { CanContainChildren = false },
-                // An expanded group's member cells skip their own normal border entirely -- the
-                // group border (below) replaces it, drawn only on the group's outer perimeter, so
-                // two adjacent members share a clean, unbroken join with no line between them.
                 Layout = new ElementLayoutOptions { RelativePosition = position, Size = cellSize, DisplayMode = ElementDisplayMode.Fixed },
-                Chrome = new ElementChromeOptions { ShowBorder = !isExpandedMember, CanUserFocus = false },
+                Chrome = new ElementChromeOptions { ShowBorder = true, CanUserFocus = false },
                 Content = new ElementContentOptions { ContentColor = Color.Transparent },
             };
 
@@ -1217,17 +1062,13 @@ public sealed class InventoryGridContent(
                     ? elementPoolService.CreateElement<ShopItemStackCell>(_hostWindow, options)
                     : elementPoolService.CreateElement<InventoryItemStackCell>(_hostWindow, options);
 
-            cell.Configure(entityId, entry.Definition.Id, entry.StackInstanceId, entry.Definition.SpriteId, entry.Definition.Glyph, entry.Definition.GlyphColor, entry.Quantity, entry.IsDivergent, entry.MergedStackBadgeVisible, entry.Definition.CanTrade, ItemHotkeyBindingQueries.CanBind(entry.Definition), cellSize, entry.Definition.Rarity);
-            cell.IsToggledOn = entry.StackInstanceId is not null && ToggleText.IsLit(entry.Definition);
-            if (entry.StackInstanceId is null)
-            {
-                AddMergedStackMembers(cell, entry.Definition.Id);
-            }
+            cell.Configure(entityId, entry.Definition.Id, entry.StackInstanceId, entry.Definition.SpriteId, entry.Definition.Glyph, entry.Definition.GlyphColor, entry.Quantity, entry.Definition.CanTrade, ItemHotkeyBindingQueries.CanBind(entry.Definition), cellSize, entry.Definition.Rarity);
+            cell.IsToggledOn = ToggleText.IsLit(entry.Definition);
 
-            if (contextMenuTarget == ContextMenuTargetOf(cell))
+            if (contextMenuTargetStack == entry.StackInstanceId)
             {
                 contextMenuController.Retarget(cell);
-                contextMenuTarget = null;
+                contextMenuTargetStack = null;
             }
 
             if (cell is ShopItemStackCell shopCell)
@@ -1246,10 +1087,10 @@ public sealed class InventoryGridContent(
 
             cell.Clicked += OnCellClicked;
 
-            // The player's own real (non-Merged-Stack) cells double-click to activate, or, beside a loot or shop window, to
+            // The player's own cells double-click to activate, or, beside a loot or shop window, to
             // give or sell; that window's cells to take or buy (OnCellDoubleClicked). On any other cell a quick second click
-            // stays a click (a Merged Stack badge's expands its group).
-            if (!entry.MergedStackBadgeVisible && tradeGridIsShopSide is null && (entityId == world.PlayerEntityId || entityId == getSecondaryTargetEntityId()))
+            // stays a click.
+            if (tradeGridIsShopSide is null && (entityId == world.PlayerEntityId || entityId == getSecondaryTargetEntityId()))
             {
                 cell.DoubleClicked += OnCellDoubleClicked;
             }
@@ -1258,14 +1099,11 @@ public sealed class InventoryGridContent(
             // (RemoveFromTrade), the same as every other cell's right-click opening a menu.
             if (tradeGridIsShopSide is { } isTradeShopSide)
             {
-                if (!entry.MergedStackBadgeVisible)
-                {
-                    cell.DoubleClicked += _ => RemoveFromTrade(cell, isTradeShopSide);
-                }
+                cell.DoubleClicked += _ => RemoveFromTrade(cell, isTradeShopSide);
 
                 cell.OnRightClicked = position => contextMenuController.Open(new Vector2(position.X, position.Y),
                 [
-                    new DropdownOption("Remove from trade", null, Enabled: cell.StackInstanceId is not null, () => RemoveFromTrade(cell, isTradeShopSide)),
+                    new DropdownOption("Remove from trade", null, Enabled: true, () => RemoveFromTrade(cell, isTradeShopSide)),
                 ], cell);
             }
             else
@@ -1282,20 +1120,9 @@ public sealed class InventoryGridContent(
 
             _hostWindow.AddChild(cell);
             _cells.Add(cell);
-            RecordCellItems(in entry);
-
-            if (isExpandedMember)
+            if (entityId == world.PlayerEntityId)
             {
-                // column == 0/columns - 1 guard the row-wrap case explicitly -- i-1/i+1 are still
-                // valid indices across a row boundary (the previous row's last cell, or the next
-                // row's first), but never a real visual left/right neighbor of this cell. i-columns/
-                // i+columns need no equivalent guard: IsExpandedMemberAt's own bounds check already
-                // returns false once that index runs off the top/bottom of the whole list.
-                var top = !IsExpandedMemberAt(i - columns);
-                var bottom = !IsExpandedMemberAt(i + columns);
-                var left = column == 0 || !IsExpandedMemberAt(i - 1);
-                var right = column == columns - 1 || !IsExpandedMemberAt(i + 1);
-                cell.SetGroupBorderEdges(top, bottom, left, right);
+                _cellItems.Add(entry.Definition);
             }
         }
 
@@ -1363,11 +1190,6 @@ public sealed class InventoryGridContent(
         UpdateCompareState();
     }
 
-    private bool IsExpandedMemberAt(int index) =>
-        index >= 0 && index < _reusableCellEntries.Count &&
-        _reusableCellEntries[index].Definition.Id == _expandedItemDefinitionId &&
-        !_reusableCellEntries[index].MergedStackBadgeVisible;
-
     private int ComputeColumnCount()
     {
         var cellSize = ActiveCellSize;
@@ -1424,167 +1246,7 @@ public sealed class InventoryGridContent(
         return ShopStockPricing.GetStockStatus(effectiveStock, preferredStockLevel, maximumShopStock);
     }
 
-    /// <summary>Records the items the cell just added to _cells shows, for UpdateBlocked: the entry's own for a stack's cell, every member's for a Merged Stack. Nothing for another inventory's grid, and no item without an activator: one that is never used is not blocked now.</summary>
-    /// <remarks>A Merged Stack's members are the visible stacks of its item that don't keep a cell of their own (BuildCellEntries).</remarks>
-    private void RecordCellItems(in CellEntry entry)
-    {
-        if (entityId != world.PlayerEntityId)
-        {
-            return;
-        }
-
-        var start = _cellItems.Count;
-        if (entry.StackInstanceId is not null)
-        {
-            if (entry.Definition.Activator is not null)
-            {
-                _cellItems.Add(entry.Definition);
-            }
-
-            _cellItemRanges.Add((start, _cellItems.Count - start));
-            return;
-        }
-
-        foreach (var visibleEntry in _reusableVisibleEntries)
-        {
-            if (visibleEntry.Definition.Id == entry.Definition.Id && visibleEntry.Definition.Activator is not null && !KeepsItsOwnCell(visibleEntry))
-            {
-                _cellItems.Add(visibleEntry.Definition);
-            }
-        }
-
-        _cellItemRanges.Add((start, _cellItems.Count - start));
-    }
-
-    /// <summary>Gives a Merged Stack cell of itemDefinitionId the stacks it stands for: every visible one of that item that doesn't keep a cell of its own.</summary>
-    private void AddMergedStackMembers(InventoryItemStackCell cell, Guid itemDefinitionId)
-    {
-        foreach (var (stack, definition) in _reusableVisibleEntries)
-        {
-            if (definition.Id == itemDefinitionId && !KeepsItsOwnCell((stack, definition)))
-            {
-                cell.AddMemberStack(stack.StackInstanceId);
-            }
-        }
-    }
-
-    /// <summary>Whether a stack keeps a cell of its own rather than joining a Merged Stack: a lit toggle item, or units cooling down until their own cooldown ends (ItemCooldownSystem merges them back then).</summary>
-    private static bool KeepsItsOwnCell((InventoryItemStackComponent Stack, ItemDefinition Definition) entry) =>
-        ToggleText.IsLit(entry.Definition) || entry.Stack.CooldownReadyAtFrame != Engine.ECS.Systems.FrameDeadline.Never;
-
-    /// <summary>
-    /// Groups _reusableVisibleEntries by ItemDefinitionId when GroupDivergedStacks is on --
-    /// a group of exactly one stack (the overwhelmingly common case: every non-divergent item
-    /// still only ever has one stack per id, per InventoryActions.AddItem's own merge behavior)
-    /// renders unchanged; a larger group either merges into one badged cell (summed Quantity,
-    /// first member's display data) or, if it's the currently-expanded id, renders as its
-    /// individual member cells instead -- see CellEntry's own doc comment for SortQuantity's role
-    /// in keeping an expanded group's members contiguous afterward.
-    /// </summary>
-    private void BuildCellEntries()
-    {
-        _reusableCellEntries.Clear();
-
-        // Shop mode always shows one cell per physical stack, regardless of GroupDivergedStacks --
-        // a Merged Stack cell has no single StackInstanceId (see InventoryItemStackCell's own doc
-        // comment), so it can never actually be priced/given/taken/dragged to or from a shop
-        // (BuildItemContextMenu and UiInputController's drag path both require one). The player's
-        // own starting kit and a shop's own random stock draw from the same item catalog, so
-        // buying something the player already carries some of (the common case, not an edge one)
-        // would otherwise collapse into an untradeable Merged Stack the instant it landed --
-        // confirmed live: a freshly bought item read as permanently disabled for selling back.
-        if (!_groupDivergedStacks || _isShopMode)
-        {
-            foreach (var (stack, definition) in _reusableVisibleEntries)
-            {
-                _reusableCellEntries.Add(new CellEntry(definition, stack.StackInstanceId, stack.Quantity, stack.Quantity, stack.AcquiredSequence, stack.IsDivergent, MergedStackBadgeVisible: false));
-            }
-
-            return;
-        }
-
-        _reusableGroupIndices.Clear();
-        for (var i = 0; i < _reusableVisibleEntries.Count; i++)
-        {
-            var itemId = _reusableVisibleEntries[i].Definition.Id;
-            if (!_reusableGroupIndices.TryGetValue(itemId, out var indices))
-            {
-                indices = [];
-                _reusableGroupIndices[itemId] = indices;
-            }
-
-            indices.Add(i);
-        }
-
-        foreach (var (itemId, allIndices) in _reusableGroupIndices)
-        {
-            var indices = allIndices;
-
-            // A lit toggle item or a cooling unit never joins a Merged Stack cell: it keeps a cell of
-            // its own, so it is visible and can be clicked, and the ready units beside it stay usable
-            // from their own cell. An expanded group shows every member anyway.
-            if (itemId != _expandedItemDefinitionId && allIndices.Count > 1 && allIndices.Exists(index => KeepsItsOwnCell(_reusableVisibleEntries[index])))
-            {
-                indices = [];
-                foreach (var index in allIndices)
-                {
-                    var (stack, definition) = _reusableVisibleEntries[index];
-                    if (KeepsItsOwnCell(_reusableVisibleEntries[index]))
-                    {
-                        _reusableCellEntries.Add(new CellEntry(definition, stack.StackInstanceId, stack.Quantity, stack.Quantity, stack.AcquiredSequence, stack.IsDivergent, MergedStackBadgeVisible: false));
-                    }
-                    else
-                    {
-                        indices.Add(index);
-                    }
-                }
-
-                if (indices.Count == 0)
-                {
-                    continue;
-                }
-            }
-
-            if (indices.Count == 1)
-            {
-                var (stack, definition) = _reusableVisibleEntries[indices[0]];
-                _reusableCellEntries.Add(new CellEntry(definition, stack.StackInstanceId, stack.Quantity, stack.Quantity, stack.AcquiredSequence, stack.IsDivergent, MergedStackBadgeVisible: false));
-                continue;
-            }
-
-            var totalQuantity = 0;
-            var anyDivergent = false;
-            var newestAcquiredSequence = uint.MinValue;
-            foreach (var index in indices)
-            {
-                var memberStack = _reusableVisibleEntries[index].Stack;
-                totalQuantity += memberStack.Quantity;
-                anyDivergent |= memberStack.IsDivergent;
-                newestAcquiredSequence = System.Math.Max(newestAcquiredSequence, memberStack.AcquiredSequence);
-            }
-
-            var groupTotal = (ushort)totalQuantity;
-
-            if (itemId == _expandedItemDefinitionId)
-            {
-                foreach (var index in indices)
-                {
-                    var (stack, definition) = _reusableVisibleEntries[index];
-                    _reusableCellEntries.Add(new CellEntry(definition, stack.StackInstanceId, stack.Quantity, groupTotal, newestAcquiredSequence, stack.IsDivergent, MergedStackBadgeVisible: false));
-                }
-
-                continue;
-            }
-
-            // A Merged Stack cell always shows its summed Quantity -- its members could each carry
-            // a different charge count (now shown per-stack in the hover tooltip, not this badge),
-            // but the quantity itself is exactly the sum regardless.
-            var first = _reusableVisibleEntries[indices[0]];
-            _reusableCellEntries.Add(new CellEntry(first.Definition, StackInstanceId: null, groupTotal, groupTotal, newestAcquiredSequence, IsDivergent: false, MergedStackBadgeVisible: anyDivergent));
-        }
-    }
-
-    /// <summary>Sorts by SortQuantity, not each entry's own Quantity, so an expanded group's members (all sharing the same SortQuantity -- the group's total) land contiguously regardless of active SortOrder; ties (including two entries with genuinely equal Quantity/Name) always break by ItemDefinitionId, both for determinism and so a coincidental tie with an unrelated item can never split an expanded group apart.</summary>
+    /// <summary>Ties break by item, then by stack, so stacks of one item sit together in a fixed order.</summary>
     private void SortCellEntries()
     {
         switch (_sortOrder)
@@ -1593,13 +1255,13 @@ public sealed class InventoryGridContent(
                 _reusableCellEntries.Sort(static (a, b) => CompareWithTieBreak(string.CompareOrdinal(b.Definition.Name, a.Definition.Name), a, b));
                 break;
             case InventorySortOrder.QuantityDescending:
-                _reusableCellEntries.Sort(static (a, b) => CompareWithTieBreak(b.SortQuantity.CompareTo(a.SortQuantity), a, b));
+                _reusableCellEntries.Sort(static (a, b) => CompareWithTieBreak(b.Quantity.CompareTo(a.Quantity), a, b));
                 break;
             case InventorySortOrder.QuantityAscending:
-                _reusableCellEntries.Sort(static (a, b) => CompareWithTieBreak(a.SortQuantity.CompareTo(b.SortQuantity), a, b));
+                _reusableCellEntries.Sort(static (a, b) => CompareWithTieBreak(a.Quantity.CompareTo(b.Quantity), a, b));
                 break;
             case InventorySortOrder.RecentlyAcquiredDescending:
-                _reusableCellEntries.Sort(static (a, b) => CompareWithTieBreak(b.SortAcquiredSequence.CompareTo(a.SortAcquiredSequence), a, b));
+                _reusableCellEntries.Sort(static (a, b) => CompareWithTieBreak(b.AcquiredSequence.CompareTo(a.AcquiredSequence), a, b));
                 break;
             default:
                 _reusableCellEntries.Sort(static (a, b) => CompareWithTieBreak(string.CompareOrdinal(a.Definition.Name, b.Definition.Name), a, b));
@@ -1607,6 +1269,14 @@ public sealed class InventoryGridContent(
         }
     }
 
-    private static int CompareWithTieBreak(int primaryComparison, CellEntry a, CellEntry b) =>
-        primaryComparison != 0 ? primaryComparison : a.Definition.Id.CompareTo(b.Definition.Id);
+    private static int CompareWithTieBreak(int primaryComparison, in CellEntry a, in CellEntry b)
+    {
+        if (primaryComparison != 0)
+        {
+            return primaryComparison;
+        }
+
+        var itemComparison = a.Definition.Id.CompareTo(b.Definition.Id);
+        return itemComparison != 0 ? itemComparison : a.StackInstanceId.CompareTo(b.StackInstanceId);
+    }
 }

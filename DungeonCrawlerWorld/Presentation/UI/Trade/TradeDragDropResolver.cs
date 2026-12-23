@@ -46,11 +46,6 @@ internal sealed class TradeDragDropResolver(MapViewState mapViewState, ShopView 
             return false;
         }
 
-        if (context.MergedItemDefinitionId is not null)
-        {
-            return true;
-        }
-
         if (context.CurrencyType is not null)
         {
             var owningEntityId = isDestinationTradePlayer ? playerQuery.PlayerEntityId : mapViewState.OpenShopEntityId;
@@ -75,13 +70,6 @@ internal sealed class TradeDragDropResolver(MapViewState mapViewState, ShopView 
         if (context.ItemStackInstanceId is { } stackInstanceId)
         {
             ResolveItemDrag(context.OriginEntityId, context.DestinationEntityId, stackInstanceId);
-            return true;
-        }
-
-        if (context.MergedItemDefinitionId is not null)
-        {
-            // The trade window's eligibility rules are only worked out for single,
-            // StackInstanceId-tracked stacks -- claim and refuse outright.
             return true;
         }
 

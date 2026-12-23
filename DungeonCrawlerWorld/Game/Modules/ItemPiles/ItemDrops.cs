@@ -136,7 +136,6 @@ public sealed class ItemDrops(
     {
         ItemDropKind.OneUnit => InventoryActions.TryGiveOneUnit(componentManager, itemCatalog, dropperEntityId, receiverEntityId, drop.StackInstanceId, playerQuery),
         ItemDropKind.WholeStack => InventoryActions.TryLootStack(componentManager, itemCatalog, dropperEntityId, receiverEntityId, drop.StackInstanceId, playerQuery),
-        ItemDropKind.EveryStackOfItem => InventoryActions.LootAllStacksOfItem(componentManager, itemCatalog, dropperEntityId, receiverEntityId, drop.ItemDefinitionId, playerQuery),
         ItemDropKind.Currency => CurrencyActions.TryTransfer(componentManager, dropperEntityId, receiverEntityId, drop.CurrencyType),
         ItemDropKind.AllCurrency => CurrencyActions.TryTransferAll(componentManager, dropperEntityId, receiverEntityId),
         _ => throw new ArgumentOutOfRangeException(nameof(drop), drop.Kind, null),

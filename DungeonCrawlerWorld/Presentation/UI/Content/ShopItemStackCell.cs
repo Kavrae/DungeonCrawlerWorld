@@ -132,9 +132,9 @@ public class ShopItemStackCell(ElementServices services, SpriteSheetService spri
         var textWidth = System.Math.Max(0f, ContentSize.X - spriteSize.X - TextPadding);
         var halfHeight = ContentSize.Y / 2f;
 
-        var nameMeasurer = FontService.GetTextMeasurer(_badgeFont);
+        var nameMeasurer = FontService.GetTextMeasurer(_nameFont);
         var nameLayout = _nameLayout.Get(nameMeasurer, _itemName, textWidth, TextLayoutMode.SingleLineEllipsis);
-        var namePosition = LabelRenderer.GetLeftAlignedPosition(_badgeFont, new Vector2(textLeft, NameTopPadding), new Vector2(textWidth, halfHeight - NameTopPadding));
+        var namePosition = LabelRenderer.GetLeftAlignedPosition(_nameFont, new Vector2(textLeft, NameTopPadding), new Vector2(textWidth, halfHeight - NameTopPadding));
         DrawTextLayout(nameMeasurer, nameLayout, namePosition, textColor);
 
         var priceColor = isGreyedOut ? Color.Gray : PriceIsFavorable ? FavorableColor : PriceIsUnfavorable ? UnfavorableColor : textColor;

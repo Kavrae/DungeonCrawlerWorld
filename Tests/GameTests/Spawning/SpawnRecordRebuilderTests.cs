@@ -46,7 +46,7 @@ public sealed class SpawnRecordRebuilderTests
 
         return new Creature(
             components,
-            stacks.Select(static stack => $"{stack.ItemDefinitionId} x{stack.Quantity} {stack.IsDivergent} {stack.Override?.GetHashCode()}").Order(StringComparer.Ordinal).ToList(),
+            stacks.Select(static stack => $"{stack.ItemDefinitionId} x{stack.Quantity} {stack.Override?.GetHashCode()}").Order(StringComparer.Ordinal).ToList(),
             modifiers.Select(static modifier => $"{modifier.Target} {modifier.Operation} {modifier.Polarity} {modifier.Magnitude} {modifier.ExpiresAtFrame} {modifier.Source.Kind}").Order(StringComparer.Ordinal).ToList());
     }
 

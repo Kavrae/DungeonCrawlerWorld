@@ -15,11 +15,9 @@ public enum DragPayloadOrigin : byte
     ActionCell,
 }
 
-/// <summary>What a game content drag carries: an item stack, a Merged Stack, an action, a menu command or a currency, and where it was picked up.</summary>
+/// <summary>What a game content drag carries: an item stack, an action, a menu command or a currency, and where it was picked up.</summary>
 /// <remarks>
-/// Exactly one of ItemStackInstanceId, MergedItemDefinitionId, ActionId, MenuCommandId and CurrencyType is set. A Merged Stack has no single
-/// stack, only the item every member shares (see InventoryItemStackCell's own doc comment for the Base/Diverging/Merged
-/// vocabulary): it can move between inventories as a batch but never binds to a hotbar slot. OriginEntityId is the inventory
+/// Exactly one of ItemStackInstanceId, ActionId, MenuCommandId and CurrencyType is set. OriginEntityId is the inventory
 /// or currency row's entity, null for a hotbar slot (always the player's). OriginSlot is the hotbar slot a bound
 /// item, action or menu command was dragged off, unbound on release wherever the drag ends. CanStageInTrade is the cell's, read only while
 /// a shop is open.
@@ -27,7 +25,6 @@ public enum DragPayloadOrigin : byte
 public sealed record DragPayload(
     DragPayloadOrigin Origin,
     uint? ItemStackInstanceId = null,
-    Guid? MergedItemDefinitionId = null,
     Guid? ActionId = null,
     CurrencyType? CurrencyType = null,
     int? OriginEntityId = null,
@@ -35,10 +32,10 @@ public sealed record DragPayload(
     HotkeySlot? OriginSlot = null,
     Guid? MenuCommandId = null)
 {
-    /// <summary>Whether this is anything a hotbar slot could hold -- not a Merged Stack, not currency.</summary>
-    public bool CanBindToHotbar => MergedItemDefinitionId is null && CurrencyType is null;
+    /// <summary>Whether this is anything a hotbar slot could hold: everything but currency.</summary>
+    public bool CanBindToHotbar => CurrencyType is null;
 
-    /// <summary>What this drag puts down on the ground: the player's own whole stack, Merged Stack or currency. False for a drag from a hotbar slot or from any other inventory.</summary>
+    /// <summary>What this drag puts down on the ground: the player's own whole stack or currency. False for a drag from a hotbar slot or from any other inventory.</summary>
     public bool TryGetGroundDrop(int playerEntityId, out ItemDrop drop)
     {
         drop = default;
@@ -50,12 +47,6 @@ public sealed record DragPayload(
         if (CurrencyType is { } currencyType)
         {
             drop = ItemDrop.AllOf(currencyType);
-            return true;
-        }
-
-        if (MergedItemDefinitionId is { } itemDefinitionId)
-        {
-            drop = ItemDrop.EveryStackOf(itemDefinitionId);
             return true;
         }
 

@@ -7,7 +7,7 @@ namespace Presentation.UI.Content;
 
 /// <summary>One Inventory tab: its InventoryGridContent in a scrolling window, driven by the GridControlToolbar every tab of the window shares.</summary>
 /// <remarks>
-/// The toolbar (count, sort, "Stack Diverged", "Card view", search) is the TabbedContent's and survives tab switches, so a tab takes
+/// The toolbar (count, sort, "Card view", search) is the TabbedContent's and survives tab switches, so a tab takes
 /// the toolbar's current sort, toggle and search as it opens and follows them while it is shown -- switching tabs keeps
 /// what was typed, and the search box keeps focus. TabbedContent keeps one instance per tab and initializes and deactivates
 /// it as the player switches tabs, so Deactivate tears down all Initialize built and stops listening to the toolbar.
@@ -17,18 +17,16 @@ public sealed class InventoryTabContent(ElementPoolService elementPoolService, I
     /// <summary>The sort labels the toolbar shows, by InventorySortOrder.</summary>
     public static readonly IReadOnlyList<FormattedText> SortOptionLabels = ["A-Z", "Z-A", "Qty Hi", "Qty Lo", "New"];
 
-    /// <summary>The toggles the toolbar shows: "Stack Diverged" (index 0, InventoryGridContent.GroupDivergedStacks), then "Card view" (index 1), on when viewSetting -- the window kind's, held for the session -- shows cards. The window keeps it showing the view in effect, the shop's while a shop is open (InventoryManagementWindow.ViewSettingInEffect), which is also what it switches.</summary>
-    public static IReadOnlyList<(FormattedText Label, bool DefaultOn)> TogglesFor(GridViewSetting viewSetting) => [("Stack Diverged", true), (CardViewToggleLabel, viewSetting.ShowsCards)];
+    /// <summary>The toggle the toolbar shows: "Card view", on when viewSetting -- the window kind's, held for the session -- shows cards. The window keeps it showing the view in effect, the shop's while a shop is open (InventoryManagementWindow.ViewSettingInEffect), which is also what it switches.</summary>
+    public static IReadOnlyList<(FormattedText Label, bool DefaultOn)> TogglesFor(GridViewSetting viewSetting) => [(CardViewToggleLabel, viewSetting.ShowsCards)];
 
     /// <summary>The switch between Icon and Card views (GridView), on every grid window's toolbar.</summary>
     public const string CardViewToggleLabel = "Card view";
 
     public const string SearchGhostText = "Search Items";
 
-    private const int StackDivergedToggleIndex = 0;
-
     /// <summary>"Card view"'s index among the toolbar's toggles.</summary>
-    public const int CardViewToggleIndex = 1;
+    public const int CardViewToggleIndex = 0;
 
     private Window _hostWindow = null!;
     private Window _gridWindow = null!;
@@ -49,7 +47,6 @@ public sealed class InventoryTabContent(ElementPoolService elementPoolService, I
 
         gridContent.Initialize(_gridWindow);
         gridContent.SortOrder = (InventorySortOrder)toolbar.SortOptionIndex;
-        gridContent.GroupDivergedStacks = toolbar.IsToggleOn(StackDivergedToggleIndex);
         gridContent.NameFilter = toolbar.AppliedSearchText;
         toolbar.SetItemCount(gridContent.VisibleItemCount);
 
@@ -86,11 +83,6 @@ public sealed class InventoryTabContent(ElementPoolService elementPoolService, I
 
     private void OnToggleChanged(int index, bool isOn)
     {
-        if (index == StackDivergedToggleIndex)
-        {
-            gridContent.GroupDivergedStacks = isOn;
-        }
-
         if (index == CardViewToggleIndex)
         {
             viewSetting().Choose(isOn ? GridView.Card : GridView.Icon);

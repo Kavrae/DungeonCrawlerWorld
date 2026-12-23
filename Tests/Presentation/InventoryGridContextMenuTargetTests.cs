@@ -118,7 +118,7 @@ public sealed class InventoryGridContextMenuTargetTests
     public void AMenuOpenForAnythingShowingAStack_HighlightsTheCellOfIt()
     {
         var fixture = Build();
-        var slot = StandInSlot(fixture, CellOf(fixture, FirstItemId).StackInstanceId!.Value);
+        var slot = StandInSlot(fixture, CellOf(fixture, FirstItemId).StackInstanceId);
 
         fixture.ContextMenuController.Open(Vector2.Zero, [new DropdownOption("Unbind", null, true, static () => { })], slot);
         fixture.Grid.Update(new GameTime());
@@ -142,22 +142,19 @@ public sealed class InventoryGridContextMenuTargetTests
     }
 
     [TestMethod]
-    public void AMergedStack_IsHighlightedForAMenuAboutAnyMember_AndShowsEveryMember()
+    public void TwoStacksOfOneItem_AreTwoCells_AndAMenuAboutOneHighlightsOnlyItsOwn()
     {
         var fixture = Build(addItems: false);
-        var plainStack = InventoryActions.AddItem(fixture.ComponentManager, PlayerEntityId, FirstItemId, quantity: 1);
-        var divergentStack = InventoryActions.AddDivergentItem(fixture.ComponentManager, PlayerEntityId, new ItemDefinition(FirstItemId, "Apple", null, "a", Color.White, Tags: [], Effects: []));
-        fixture.Grid.Update(new GameTime());
-        var merged = CellOf(fixture, FirstItemId);
-        Assert.IsNull(merged.StackInstanceId, "The two stacks share one Merged Stack cell.");
-
-        Assert.IsTrue(merged.ShowsStack(PlayerEntityId, plainStack));
-        Assert.IsTrue(merged.ShowsStack(PlayerEntityId, divergentStack));
-
-        fixture.ContextMenuController.Open(Vector2.Zero, [new DropdownOption("Unbind", null, true, static () => { })], StandInSlot(fixture, divergentStack));
+        var firstStack = InventoryActions.AddItem(fixture.ComponentManager, PlayerEntityId, FirstItemId, quantity: 1);
+        var secondStack = InventoryActions.AddItemWithOverride(fixture.ComponentManager, PlayerEntityId, new ItemDefinition(FirstItemId, "Apple", null, "a", Color.White, Tags: [], Effects: []), quantity: 1);
         fixture.Grid.Update(new GameTime());
 
-        Assert.IsTrue(merged.IsContextMenuTarget);
+        CollectionAssert.AreEqual(new[] { firstStack, secondStack }, fixture.HostWindow.ChildElements.OfType<InventoryItemStackCell>().Select(cell => cell.StackInstanceId).ToArray());
+
+        fixture.ContextMenuController.Open(Vector2.Zero, [new DropdownOption("Unbind", null, true, static () => { })], StandInSlot(fixture, secondStack));
+        fixture.Grid.Update(new GameTime());
+
+        Assert.AreEqual(secondStack, Targets(fixture).Single().StackInstanceId);
     }
 
     [TestMethod]
@@ -167,7 +164,7 @@ public sealed class InventoryGridContextMenuTargetTests
         var cell = CellOf(fixture, SecondItemId);
         cell.OnRightClicked!.Invoke(Point.Zero);
 
-        InventoryActions.RemoveOneUnit(fixture.ComponentManager, PlayerEntityId, cell.StackInstanceId!.Value);
+        InventoryActions.RemoveOneUnit(fixture.ComponentManager, PlayerEntityId, cell.StackInstanceId);
         fixture.Grid.Update(new GameTime());
 
         Assert.IsEmpty(Targets(fixture));
@@ -179,7 +176,7 @@ public sealed class InventoryGridContextMenuTargetTests
         var fixture = Build();
         var apple = CellOf(fixture, FirstItemId);
         var bindings = fixture.ComponentManager.GetMultiPool<Game.Modules.Inventory.Components.ItemHotkeyBindingComponent>();
-        bindings.Add(PlayerEntityId, new Game.Modules.Inventory.Components.ItemHotkeyBindingComponent(Game.Modules.Actions.HotkeySlot.Base2, apple.StackInstanceId!.Value));
+        bindings.Add(PlayerEntityId, new Game.Modules.Inventory.Components.ItemHotkeyBindingComponent(Game.Modules.Actions.HotkeySlot.Base2, apple.StackInstanceId));
 
         fixture.Grid.Update(new GameTime());
         Assert.AreEqual("E", apple.KeyLabel);

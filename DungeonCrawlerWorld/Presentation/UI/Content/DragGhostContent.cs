@@ -75,10 +75,6 @@ public sealed class DragGhostContent(
         {
             (spriteId, glyph, glyphColor, rarity) = (item.SpriteId, item.Glyph, item.GlyphColor, item.Rarity);
         }
-        else if (drag.MergedItemDefinitionId is { } mergedItemDefinitionId && inventoryView.TryGetItem(drag.OriginEntityId ?? world.PlayerEntityId, mergedItemDefinitionId, out var mergedItem))
-        {
-            (spriteId, glyph, glyphColor, rarity) = (mergedItem.SpriteId, mergedItem.Glyph, mergedItem.GlyphColor, mergedItem.Rarity);
-        }
         else if (drag.ActionId is { } actionId && actionCatalog.TryGet(actionId, out var action))
         {
             (spriteId, glyph, glyphColor) = (action.SpriteId, action.Glyph, action.GlyphColor);
@@ -109,11 +105,10 @@ public sealed class DragGhostContent(
             sprite, glyph, glyphColor, _hostWindow.ToContentLocal(new Vector2(mousePosition.X, mousePosition.Y)), size, rarity);
     }
 
-    /// <summary>What a drag of the player's own goods carrying drop would hold: the stack, the Merged Stack's item, or the currency (Gold for all of it).</summary>
+    /// <summary>What a drag of the player's own goods carrying drop would hold: the stack, or the currency (Gold for all of it).</summary>
     private DragPayload PayloadOf(ItemDrop drop) => drop.Kind switch
     {
         ItemDropKind.OneUnit or ItemDropKind.WholeStack => new(DragPayloadOrigin.InventoryCell, ItemStackInstanceId: drop.StackInstanceId, OriginEntityId: world.PlayerEntityId),
-        ItemDropKind.EveryStackOfItem => new(DragPayloadOrigin.InventoryCell, MergedItemDefinitionId: drop.ItemDefinitionId, OriginEntityId: world.PlayerEntityId),
         ItemDropKind.Currency => new(DragPayloadOrigin.Currency, CurrencyType: drop.CurrencyType, OriginEntityId: world.PlayerEntityId),
         ItemDropKind.AllCurrency => new(DragPayloadOrigin.Currency, CurrencyType: CurrencyType.Gold, OriginEntityId: world.PlayerEntityId),
         _ => throw new ArgumentOutOfRangeException(nameof(drop), drop.Kind, null),

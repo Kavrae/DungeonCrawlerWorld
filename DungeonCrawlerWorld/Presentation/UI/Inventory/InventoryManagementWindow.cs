@@ -15,7 +15,7 @@ namespace Presentation.UI.Inventory;
 /// <summary>The player's Inventory window: a TabbedContent with "All" and one tab per item category (Item.* tag) the inventory holds, each an InventoryTabContent, over the Currency row.</summary>
 /// <remarks>
 /// <para>
-/// Every tab shares one GridControlToolbar (count, sort, "Stack Diverged", search) that the TabbedContent holds above the
+/// Every tab shares one GridControlToolbar (count, sort, "Card view", search) that the TabbedContent holds above the
 /// body and never rebuilds, so the sort, the toggle, the search text and the search box's focus carry from tab to tab,
 /// and the search applies to whichever tab is shown.
 /// </para>

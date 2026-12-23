@@ -9,8 +9,8 @@ namespace Presentation.Input.DragDrop;
 /// <summary>An item or action dropped on a hotbar slot binds there; one dragged off a bound slot is unbound wherever it lands.</summary>
 /// <remarks>
 /// The unbind-then-bind sequencing is HotbarContent.ResolveDroppedBinding's, on the one hotbar this handler is registered
-/// for -- a drag that left one of its bound slots unbinds it wherever it lands. Never bindable: a Merged
-/// Stack (no single stack a slot could mean), currency (no hotbar concept), and an item from another entity's inventory (a
+/// for -- a drag that left one of its bound slots unbinds it wherever it lands. Never bindable:
+/// currency (no hotbar concept), and an item from another entity's inventory (a
 /// corpse's, say -- a slot references one of the player's own stacks); hovering a slot with one shows the refusal cursor
 /// the whole time, as does hovering a slot that can't hold what is dragged (HotbarContent.CanSlotHold: the default attack's). The hotbar's accepting glow starts with the drag ghost, not on press, so tapping a slot to arm it never
 /// flashes every slot.

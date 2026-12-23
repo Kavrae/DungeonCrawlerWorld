@@ -194,7 +194,6 @@ public sealed class InventoryActionsTests
         var pool = manager.GetMultiPool<InventoryItemStackComponent>();
         Assert.AreEqual(1, pool.CountForEntity(0));
         Assert.AreEqual(10, pool.GetReadonlyByDenseIndex(pool.GetFirstDenseIndex(0)).Quantity);
-        Assert.IsFalse(pool.GetReadonlyByDenseIndex(pool.GetFirstDenseIndex(0)).IsDivergent);
     }
 
     [TestMethod]
@@ -304,29 +303,29 @@ public sealed class InventoryActionsTests
     }
 
     [TestMethod]
-    public void AddDivergentItem_FirstCall_CreatesNewQuantityOneDivergentStack()
+    public void AddItemWithOverride_FirstCall_ReturnsTheNewStack()
     {
         var manager = CreateRegisteredManager();
         var itemId = Guid.NewGuid();
 
-        var stackInstanceId = InventoryActions.AddDivergentItem(manager, entityId: 0, CreateDefinition(itemId, charges: 5));
+        var stackInstanceId = InventoryActions.AddItemWithOverride(manager, entityId: 0, CreateDefinition(itemId, charges: 5), quantity: 1);
 
         var pool = manager.GetMultiPool<InventoryItemStackComponent>();
         Assert.IsTrue(InventoryQueries.TryFindByStackInstanceId(pool, 0, stackInstanceId, out var stack));
         Assert.AreEqual(1, stack.Quantity);
-        Assert.IsTrue(stack.IsDivergent);
+        Assert.AreEqual("Test Wand (5)", stack.Override!.Name);
     }
 
     [TestMethod]
-    public void AddDivergentItem_TwoStructurallyEqualOverrides_MergeIntoOneStack()
+    public void AddItemWithOverride_TwoStructurallyEqualOverrides_ReturnTheSameStack()
     {
         // Mirrors "two swords independently enchanted to the exact same +1 damage bonus" --
         // separately-constructed but structurally-identical Overrides must still share one stack.
         var manager = CreateRegisteredManager();
         var itemId = Guid.NewGuid();
 
-        var firstId = InventoryActions.AddDivergentItem(manager, entityId: 0, CreateDefinition(itemId, charges: 5));
-        var secondId = InventoryActions.AddDivergentItem(manager, entityId: 0, CreateDefinition(itemId, charges: 5));
+        var firstId = InventoryActions.AddItemWithOverride(manager, entityId: 0, CreateDefinition(itemId, charges: 5), quantity: 1);
+        var secondId = InventoryActions.AddItemWithOverride(manager, entityId: 0, CreateDefinition(itemId, charges: 5), quantity: 1);
 
         var pool = manager.GetMultiPool<InventoryItemStackComponent>();
         Assert.AreEqual(1, pool.CountForEntity(0));
@@ -335,19 +334,23 @@ public sealed class InventoryActionsTests
     }
 
     [TestMethod]
-    public void AddDivergentItem_DifferentOverrides_CreateSeparateStacks()
+    public void MoveOneUnit_ToTheOverrideOfAnExistingStack_JoinsIt()
     {
         var manager = CreateRegisteredManager();
         var itemId = Guid.NewGuid();
+        var batchStackInstanceId = InventoryActions.AddItemWithOverride(manager, entityId: 0, CreateDefinition(itemId, charges: 4), quantity: 3);
+        var usedStackInstanceId = InventoryActions.AddItemWithOverride(manager, entityId: 0, CreateDefinition(itemId, charges: 5), quantity: 1);
 
-        InventoryActions.AddDivergentItem(manager, entityId: 0, CreateDefinition(itemId, charges: 5));
-        InventoryActions.AddDivergentItem(manager, entityId: 0, CreateDefinition(itemId, charges: 4));
+        var landedStackInstanceId = InventoryActions.MoveOneUnit(manager, entityId: 0, usedStackInstanceId, CreateDefinition(itemId, charges: 4));
 
-        Assert.AreEqual(2, manager.GetMultiPool<InventoryItemStackComponent>().CountForEntity(0));
+        var pool = manager.GetMultiPool<InventoryItemStackComponent>();
+        Assert.AreEqual(batchStackInstanceId, landedStackInstanceId);
+        Assert.AreEqual(1, pool.CountForEntity(0));
+        Assert.AreEqual(4, pool.GetReadonlyByDenseIndex(pool.GetFirstDenseIndex(0)).Quantity);
     }
 
     [TestMethod]
-    public void MoveOneUnit_MultiUnitPlainStack_DecrementsOriginalAndCreatesDivergentStack()
+    public void MoveOneUnit_FromAStackOfSeveral_DecrementsItAndCreatesAStackForTheUnit()
     {
         var manager = CreateRegisteredManager();
         var itemId = Guid.NewGuid();
@@ -360,16 +363,16 @@ public sealed class InventoryActionsTests
         var stacks = new List<InventoryItemStackComponent>();
         InventoryQueries.CopyStacksForEntity(pool, 0, stacks);
         Assert.HasCount(2, stacks);
-        Assert.IsTrue(stacks.Any(stack => !stack.IsDivergent && stack.Quantity == 2));
-        Assert.IsTrue(stacks.Any(stack => stack.IsDivergent && stack.Quantity == 1));
+        Assert.AreEqual(2, stacks.Single(stack => stack.Override!.Name == "Test Wand (10)").Quantity);
+        Assert.AreEqual(1, stacks.Single(stack => stack.Override!.Name == "Test Wand (9)").Quantity);
     }
 
     [TestMethod]
     public void MoveOneUnit_ThenGrantAnotherStandardWand_LeavesNoOrphanedStack()
     {
-        // Give the player a single standard wand, fire it (peeling it into a divergent stack),
+        // Give the player a single standard wand, fire it (moving it to a stack of its own),
         // then give them another standard wand -- exactly two stacks should exist at the end (one
-        // divergent, one plain), and the original single-unit plain stack must not linger as an
+        // fired, one full), and the original single-unit stack must not linger as an
         // orphaned Quantity: 0 entry once it's fully consumed.
         var manager = CreateRegisteredManager();
         var itemId = Guid.NewGuid();
@@ -389,8 +392,8 @@ public sealed class InventoryActionsTests
         var stacks = new List<InventoryItemStackComponent>();
         InventoryQueries.CopyStacksForEntity(pool, 0, stacks);
         Assert.HasCount(2, stacks);
-        Assert.IsTrue(stacks.Any(stack => stack.IsDivergent && stack.Quantity == 1));
-        Assert.IsTrue(stacks.Any(stack => !stack.IsDivergent && stack.Quantity == 1));
+        Assert.AreEqual(1, stacks.Single(stack => stack.Override!.Name == "Test Wand (9)").Quantity);
+        Assert.AreEqual(1, stacks.Single(stack => stack.Override!.Name == "Test Wand (10)").Quantity);
     }
 
     [TestMethod]
@@ -399,9 +402,9 @@ public sealed class InventoryActionsTests
         var manager = CreateRegisteredManager();
         var itemId = Guid.NewGuid();
         var plainStackInstanceId = InventoryActions.AddItem(manager, entityId: 0, itemId, quantity: 2);
-        var divergentStackInstanceId = InventoryActions.AddDivergentItem(manager, entityId: 0, CreateDefinition(itemId, charges: 5));
+        var overriddenStackInstanceId = InventoryActions.AddItemWithOverride(manager, entityId: 0, CreateDefinition(itemId, charges: 5), quantity: 1);
 
-        var landedStackInstanceId = InventoryActions.MoveOneUnit(manager, entityId: 0, divergentStackInstanceId, newOverrideDefinition: null);
+        var landedStackInstanceId = InventoryActions.MoveOneUnit(manager, entityId: 0, overriddenStackInstanceId, newOverrideDefinition: null);
 
         var pool = manager.GetMultiPool<InventoryItemStackComponent>();
         Assert.AreEqual(plainStackInstanceId, landedStackInstanceId);
@@ -422,7 +425,7 @@ public sealed class InventoryActionsTests
 
         Assert.IsTrue(InventoryQueries.TryFindByStackInstanceId(pool, 0, landedStackInstanceId, out var landedStack));
         Assert.AreEqual(100u, landedStack.CooldownReadyAtFrame);
-        Assert.IsTrue(landedStack.IsDivergent);
+        Assert.AreEqual("Test Wand (9)", landedStack.Override!.Name);
     }
 
     [TestMethod]
@@ -593,57 +596,6 @@ public sealed class InventoryActionsTests
     }
 
     [TestMethod]
-    public void TryTransferAllStacksOfItem_SameSourceAndDestination_ReturnsFalseAndDoesNotModify()
-    {
-        var manager = CreateRegisteredManager();
-        var itemId = Guid.NewGuid();
-        InventoryActions.AddDivergentItem(manager, entityId: 0, CreateDefinition(itemId, charges: 5));
-
-        var result = InventoryActions.TryTransferAllStacksOfItem(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 0, itemId, TestPlayerQuery.NoPlayer);
-
-        Assert.IsFalse(result);
-        Assert.AreEqual(1, manager.GetMultiPool<InventoryItemStackComponent>().CountForEntity(0));
-    }
-
-    [TestMethod]
-    public void TryTransferAllStacksOfItem_MergedDivergentStacks_MovesEveryUnderlyingStack()
-    {
-        var manager = CreateRegisteredManager();
-        var itemId = Guid.NewGuid();
-        InventoryActions.AddDivergentItem(manager, entityId: 0, CreateDefinition(itemId, charges: 5));
-        InventoryActions.AddDivergentItem(manager, entityId: 0, CreateDefinition(itemId, charges: 4));
-        InventoryActions.AddDivergentItem(manager, entityId: 0, CreateDefinition(itemId, charges: 3));
-
-        var result = InventoryActions.TryTransferAllStacksOfItem(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, itemId, TestPlayerQuery.NoPlayer);
-
-        Assert.IsTrue(result);
-        var pool = manager.GetMultiPool<InventoryItemStackComponent>();
-        Assert.AreEqual(0, pool.CountForEntity(0));
-        Assert.AreEqual(3, pool.CountForEntity(1));
-    }
-
-    [TestMethod]
-    public void TryTransferAllStacksOfItem_DestinationLacksRoomForWholeBatch_RefusesEntireBatch()
-    {
-        var manager = CreateRegisteredManager();
-        for (var i = 0; i < InventoryCapacity.MaxNonPlayerStackCount - 1; i++)
-        {
-            InventoryActions.AddItem(manager, entityId: 1, Guid.NewGuid(), quantity: 1);
-        }
-
-        var itemId = Guid.NewGuid();
-        InventoryActions.AddDivergentItem(manager, entityId: 0, CreateDefinition(itemId, charges: 5));
-        InventoryActions.AddDivergentItem(manager, entityId: 0, CreateDefinition(itemId, charges: 4));
-
-        var result = InventoryActions.TryTransferAllStacksOfItem(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, itemId, TestPlayerQuery.NoPlayer);
-
-        Assert.IsFalse(result);
-        var pool = manager.GetMultiPool<InventoryItemStackComponent>();
-        Assert.AreEqual(2, pool.CountForEntity(0));
-        Assert.AreEqual(InventoryCapacity.MaxNonPlayerStackCount - 1, pool.CountForEntity(1));
-    }
-
-    [TestMethod]
     public void AddItem_NewStack_StampsAFreshAcquiredSequence()
     {
         var manager = CreateRegisteredManager();
@@ -673,13 +625,13 @@ public sealed class InventoryActionsTests
     }
 
     [TestMethod]
-    public void AddDivergentItem_DifferentOverrides_SecondStackGetsALaterFirstAcquired()
+    public void AddItemWithOverride_DifferentOverrides_SecondStackGetsALaterFirstAcquired()
     {
         var manager = CreateRegisteredManager();
         var itemId = Guid.NewGuid();
 
-        var firstId = InventoryActions.AddDivergentItem(manager, entityId: 0, CreateDefinition(itemId, charges: 5));
-        var secondId = InventoryActions.AddDivergentItem(manager, entityId: 0, CreateDefinition(itemId, charges: 4));
+        var firstId = InventoryActions.AddItemWithOverride(manager, entityId: 0, CreateDefinition(itemId, charges: 5), quantity: 1);
+        var secondId = InventoryActions.AddItemWithOverride(manager, entityId: 0, CreateDefinition(itemId, charges: 4), quantity: 1);
 
         var pool = manager.GetMultiPool<InventoryItemStackComponent>();
         Assert.IsTrue(InventoryQueries.TryFindByStackInstanceId(pool, 0, firstId, out var firstStack));
@@ -688,15 +640,15 @@ public sealed class InventoryActionsTests
     }
 
     [TestMethod]
-    public void AddDivergentItem_MergesIntoExistingDivergentStack_PreservesOriginalFirstAcquired()
+    public void AddItemWithOverride_JoiningAnExistingStack_PreservesOriginalFirstAcquired()
     {
         var manager = CreateRegisteredManager();
         var itemId = Guid.NewGuid();
-        var stackInstanceId = InventoryActions.AddDivergentItem(manager, entityId: 0, CreateDefinition(itemId, charges: 5));
+        var stackInstanceId = InventoryActions.AddItemWithOverride(manager, entityId: 0, CreateDefinition(itemId, charges: 5), quantity: 1);
         var pool = manager.GetMultiPool<InventoryItemStackComponent>();
         Assert.IsTrue(InventoryQueries.TryFindByStackInstanceId(pool, 0, stackInstanceId, out var originalStack));
 
-        InventoryActions.AddDivergentItem(manager, entityId: 0, CreateDefinition(itemId, charges: 5));
+        InventoryActions.AddItemWithOverride(manager, entityId: 0, CreateDefinition(itemId, charges: 5), quantity: 1);
 
         Assert.IsTrue(InventoryQueries.TryFindByStackInstanceId(pool, 0, stackInstanceId, out var mergedStack));
         Assert.AreEqual(originalStack.AcquiredSequence, mergedStack.AcquiredSequence);
@@ -738,34 +690,6 @@ public sealed class InventoryActionsTests
         Assert.IsLessThan(afterTransfer, movedStack.AcquiredSequence);
     }
 
-    [TestMethod]
-    public void TryTransferAllStacksOfItem_DestinationIsThePlayer_ResetsFirstAcquiredOnEveryMovedStack()
-    {
-        var manager = CreateRegisteredManager();
-        var playerQuery = new TestPlayerQuery(playerEntityId: 1);
-        var itemId = Guid.NewGuid();
-        InventoryActions.AddDivergentItem(manager, entityId: 0, CreateDefinition(itemId, charges: 5));
-        InventoryActions.AddDivergentItem(manager, entityId: 0, CreateDefinition(itemId, charges: 4));
-        var pool = manager.GetMultiPool<InventoryItemStackComponent>();
-        var originalStacks = new List<InventoryItemStackComponent>();
-        InventoryQueries.CopyStacksForEntity(pool, 0, originalStacks);
-
-        var beforeTransfer = InventoryItemStackComponent.NextAcquiredSequence();
-        InventoryActions.TryTransferAllStacksOfItem(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: playerQuery.PlayerEntityId, itemId, playerQuery);
-        var afterTransfer = InventoryItemStackComponent.NextAcquiredSequence();
-
-        var movedStacks = new List<InventoryItemStackComponent>();
-        InventoryQueries.CopyStacksForEntity(pool, playerQuery.PlayerEntityId, movedStacks);
-        Assert.HasCount(2, movedStacks);
-        foreach (var movedStack in movedStacks)
-        {
-            var original = originalStacks.Single(stack => stack.StackInstanceId == movedStack.StackInstanceId);
-            Assert.IsGreaterThan(original.AcquiredSequence, movedStack.AcquiredSequence);
-            Assert.IsGreaterThan(beforeTransfer, movedStack.AcquiredSequence);
-            Assert.IsLessThan(afterTransfer, movedStack.AcquiredSequence);
-        }
-    }
-
     private static ItemCatalog CatalogWithUntradeable(Guid itemId)
     {
         var catalog = new ItemCatalog();
@@ -785,22 +709,6 @@ public sealed class InventoryActionsTests
         Assert.IsFalse(result);
         var pool = manager.GetMultiPool<InventoryItemStackComponent>();
         Assert.AreEqual(1, pool.CountForEntity(0));
-        Assert.AreEqual(0, pool.CountForEntity(1));
-    }
-
-    [TestMethod]
-    public void TryTransferAllStacksOfItem_UntradeableItem_ReturnsFalseAndDoesNotModify()
-    {
-        var manager = CreateRegisteredManager();
-        var itemId = Guid.NewGuid();
-        InventoryActions.AddItem(manager, entityId: 0, itemId, quantity: 3);
-        InventoryActions.AddItemWithOverride(manager, entityId: 0, new ItemDefinition(itemId, "Untradeable", SpriteId: null, Glyph: "u", Color.White, Tags: [], Effects: [], CanTrade: false), quantity: 1);
-
-        var result = InventoryActions.TryTransferAllStacksOfItem(manager, CatalogWithUntradeable(itemId), sourceEntityId: 0, destinationEntityId: 1, itemId, TestPlayerQuery.NoPlayer);
-
-        Assert.IsFalse(result);
-        var pool = manager.GetMultiPool<InventoryItemStackComponent>();
-        Assert.AreEqual(2, pool.CountForEntity(0));
         Assert.AreEqual(0, pool.CountForEntity(1));
     }
 
@@ -1042,24 +950,6 @@ public sealed class InventoryActionsTests
 
         Assert.IsFalse(looted);
         Assert.AreEqual(1, manager.GetMultiPool<InventoryItemStackComponent>().CountForEntity(0));
-    }
-
-    [TestMethod]
-    public void LootAllStacksOfItem_MergesEveryStackIntoTheLootersOne()
-    {
-        var manager = CreateRegisteredManager();
-        var playerQuery = new TestPlayerQuery(playerEntityId: 1);
-        var itemId = Guid.NewGuid();
-        InventoryActions.AddItem(manager, entityId: 1, itemId, quantity: 1);
-        InventoryActions.AddItem(manager, entityId: 0, itemId, quantity: 2);
-        InventoryActions.AddItemWithOverride(manager, entityId: 0, new ItemDefinition(itemId, "Plain", SpriteId: null, Glyph: "p", Color.White, Tags: [], Effects: []), quantity: 3);
-
-        var looted = InventoryActions.LootAllStacksOfItem(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, itemId, playerQuery);
-
-        Assert.IsTrue(looted);
-        var pool = manager.GetMultiPool<InventoryItemStackComponent>();
-        Assert.AreEqual(0, pool.CountForEntity(0));
-        Assert.AreEqual(2, pool.CountForEntity(1));
     }
 
     [TestMethod]

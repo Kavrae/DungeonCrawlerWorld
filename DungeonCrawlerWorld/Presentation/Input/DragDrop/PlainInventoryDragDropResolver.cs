@@ -31,16 +31,6 @@ internal sealed class PlainInventoryDragDropResolver(InventoryCommands inventory
 
             inventoryCommands.TryTransferStack(context.OriginEntityId, context.DestinationEntityId, stackInstanceId);
         }
-        else if (context.MergedItemDefinitionId is { } itemDefinitionId)
-        {
-            if (isLooting)
-            {
-                inventoryCommands.LootAllStacksOfItem(context.OriginEntityId, context.DestinationEntityId, itemDefinitionId);
-                return true;
-            }
-
-            inventoryCommands.TryTransferAllStacksOfItem(context.OriginEntityId, context.DestinationEntityId, itemDefinitionId);
-        }
         else if (context.CurrencyType is { } currencyType)
         {
             // Unconditional -- TryGiveCurrencyToShop already checks internally whether

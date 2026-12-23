@@ -18,20 +18,15 @@ namespace Game.Modules.Inventory.Components;
 ///
 /// Override, when set, IS this stack's effective ItemDefinition -- built via an ordinary `with`
 /// off the catalog original (see InventoryQueries.TryResolveEffectiveItem) -- instead of always
-/// resolving through ItemCatalog by ItemDefinitionId. IsDivergent is a separate flag from "Override
-/// is set": a freshly-granted batch of otherwise-identical items can carry an Override too (e.g.
-/// Wand of Fireball's Intelligence-derived MaxCharges, baked in once at grant time) without yet
-/// being divergent -- every unit in that batch is still identical to every other. A stack only
-/// becomes IsDivergent once a specific unit is actually used/altered and peeled off from its batch
-/// (see InventoryActions.AddDivergentItem/MoveOneUnit) -- the mechanism this
-/// component's own doc comment used to only predict ("a stack that later diverges from its
-/// ItemDefinition ... is expected to become its own Quantity == 1 stack once that system exists").
+/// resolving through ItemCatalog by ItemDefinitionId. Units with structurally equal Overrides are
+/// interchangeable and share a stack; a unit whose own state changes (a wand's charge spent, a
+/// toggle lit) moves to the stack its new Override belongs in (see InventoryActions.MoveOneUnit).
 ///
 /// AcquiredSequence is stamped once, at construction, the same "assigned inline, not a ctor
 /// param" shape as StackInstanceId above -- every call site that builds a genuinely new stack
-/// (InventoryActions.AddItem/AddItemWithOverride/AddDivergentItem) gets a fresh timestamp for
-/// free, with no explicit code at any of them. Merging into an existing stack (plain or already-
-/// divergent) only ever mutates that stack's Quantity in place, so its original timestamp is
+/// (InventoryActions.AddItem/AddItemWithOverride) gets a fresh timestamp for
+/// free, with no explicit code at any of them. Merging into an existing stack
+/// only ever mutates that stack's Quantity in place, so its original timestamp is
 /// never touched -- and InventoryActions.TryTransferStack moves a stack by copying this whole
 /// struct verbatim, so a transferred stack normally keeps the timestamp it already had. It has a
 /// setter (unlike the otherwise-identical-shaped StackInstanceId, which never changes) for exactly
@@ -47,7 +42,7 @@ namespace Game.Modules.Inventory.Components;
 /// interchangeable ready stack when it ends. FrameDeadline.Never when the units aren't cooling down.
 /// </remarks>
 [DescribedComponent]
-public partial struct InventoryItemStackComponent(Guid itemDefinitionId, ushort quantity, ItemDefinition? overrideDefinition = null, bool isDivergent = false, uint cooldownReadyAtFrame = FrameDeadline.Never) : IKeyedScheduledTimer
+public partial struct InventoryItemStackComponent(Guid itemDefinitionId, ushort quantity, ItemDefinition? overrideDefinition = null, uint cooldownReadyAtFrame = FrameDeadline.Never) : IKeyedScheduledTimer
 {
     /// <summary>Which item this is, as an interned 2-byte handle (see ItemIds).</summary>
     [PropertyMeaning(GamePropertyMeanings.ItemId)]
@@ -79,8 +74,6 @@ public partial struct InventoryItemStackComponent(Guid itemDefinitionId, ushort 
     public ushort Quantity { get; set; } = quantity;
 
     public ItemDefinition? Override { get; set; } = overrideDefinition;
-
-    public bool IsDivergent { get; set; } = isDivergent;
 
     /// <summary>The frame the units' cooldown ends, or FrameDeadline.Never when they aren't cooling down.</summary>
     [PropertyMeaning(ComponentPropertyMeaningNames.Frame)]

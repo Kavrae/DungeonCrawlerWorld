@@ -75,7 +75,7 @@ public sealed class ItemDetailsWindowController(
 
     protected override bool IsPointerOverShown(Element element) =>
         element is InventoryItemStackCell cell && _shownTarget is { } shown && shown.EntityId == cell.EntityId &&
-        shown.StackInstanceId == cell.StackInstanceId && (cell.StackInstanceId is not null || shown.Definition.Id == cell.ItemDefinitionId);
+        shown.StackInstanceId == cell.StackInstanceId;
 
     protected override void OnWindowClosed()
     {

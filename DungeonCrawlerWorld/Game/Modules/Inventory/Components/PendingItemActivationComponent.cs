@@ -10,7 +10,7 @@ namespace Game.Modules.Inventory.Components;
 /// effects. Consumed (removed) the same frame ItemActivationSystem processes it, whether or
 /// not the activation actually goes through -- a one-shot request, not a standing intent to retry.
 /// References the exact stack being activated by StackInstanceId, not ItemDefinitionId -- the
-/// same per-slot item divergence reasoning ItemHotkeyBindingComponent's own doc comment gives.
+/// same reasoning ItemHotkeyBindingComponent's own doc comment gives.
 /// </summary>
 /// <param name="selection">What the caster aimed at; TargetResolution turns it into tiles.</param>
 /// <param name="activatedFromSlot">The hotkey slot the activation came from, or null when it came from anywhere else (the inventory, an NPC). When the activated unit changes stack, this is the slot that follows it.</param>

@@ -24,8 +24,8 @@ topics; don't duplicate what a `PLAN-*.md` already records in full (link to it i
   `context.TargetEntityId` -- no separate Source/Target field (tried, removed); self-targeting is a
   Self-shaped `TargetingSpec` instead.
 - `WandActivator`: per-instance `Charges`/`MaxCharges` fixed at grant off Intelligence
-  (`WandGrantEffects`), ticks down via `InventoryActions.MoveOneUnit` -- first item ever
-  granted as a diverged stack. Forced item-hotkey binding to key by `StackInstanceId`, not
+  (`WandGrantEffects`), ticks down via `InventoryActions.MoveOneUnit` -- the first
+  per-unit item state. Forced item-hotkey binding to key by `StackInstanceId`, not
   `ItemDefinitionId`. No Equipment gate (doesn't exist yet).
 - `ActionInstanceComponent.Override: ActionDefinition?` replaced the old bare `DamageAmount: ushort`,
   mirroring `InventoryItemStackComponent.Override`'s shape/resolution pattern -- a full nullable clone
@@ -412,7 +412,7 @@ looting corpses").
   disabled "Loot (reserved)"; Admin Mode ignores it. It is the only way a loot window opens.
 - **Merging**: `InventoryActions.TryLootStack` tops up the looter's interchangeable stacks (the
   `StackTemplate` match) before moving any remainder whole, so a non-player looter with no free slot can
-  still top up what it carries. `LootAllStacksOfItem`/`LootEveryStack` (the loot window's Take All) build on
+  still top up what it carries. `LootEveryStack` (the loot window's Take All) builds on
   it. Used for Take, Take All, a plain drag from another entity onto the player, and NPC looting. Give and
   trade staging keep `TryTransferStack` -- staging undoes a move by `StackInstanceId`.
 - **NPCs** (`NpcLooting`, formerly `NpcCorpseLooting`, a branch of `TestCombatBehaviorSystem` after heal/melee/ranged, before
@@ -457,7 +457,7 @@ Landed 2026-11-07 to 2026-11-08 (replaced TODO.md "Dropping items on the ground"
   - A standing shop refuses (`IntoShop`).
   - Any other tile within `ItemDrops.Targeting` (the dropper's own tile and the 8 around it, never a wall) gets a new pile.
   - What moves is the drop's own kind (`ItemDrop`): one unit (`InventoryActions.TryGiveOneUnit`, new), the stack
-    (`TryLootStack`, merging), every stack of a Merged Stack, or currency.
+    (`TryLootStack`, merging), or currency.
   - Each unit keeps its `Override` and lit state, so `ToggleItemHolderSync` moves a lit toggle with it, and a pile radiates.
   - Refusals are `ItemDropRefusal` (`ItemDropRefusals` holds the per-entity ones that `ActionStateView.GetDropRefusal`
     shares), not `ActivationBlocker`: a drop isn't an activation.
@@ -564,9 +564,7 @@ Builds directly on the Currency/container work above.
   (renamed `FindHostingGrid` -> `FindDropTargetEntityId`) finds either one via the same `Window {
   Tag: IInventoryDropTarget }` match: an item dropped on a currency row, and a currency element
   dropped on a grid, both transfer correctly now ("for consistency," per the original ask).
-  Currency drags never bind to a hotbar slot (same treatment as a Merged Stack drag -- blocked
-  cursor over hotbar slots, same `_contentDragCurrencyType`-gated early return in
-  `ResolveContentDrag` that a Merged Stack's own refusal already used).
+  Currency drags never bind to a hotbar slot (blocked cursor over hotbar slots).
 - `DragGhostContent`/`DragGhostState` gained a `CurrencyType` field, drawing the Gold/Credits
   sprite while dragging. Live-testing find: the drag ghost initially used
   `CurrencyElement.CurrentSize` (the whole "Gold : 10 [sprite]" bounds, much wider than tall) as
@@ -590,18 +588,10 @@ Builds on the Currency/container and loot currency work above.
   (`InventoryItemStackCell` un-sealed for this) swaps in while a shop is open, reusing
   `CellCompareState`'s existing grey-out/green-glow language for trade eligibility (tag + Gold)
   instead of Item Details Comparison.
-- Live-testing find worth flagging generically: a display grid's own default same-item stack
-  grouping (`InventoryGridContent.GroupDivergedStacks`) can silently produce an untradeable "Merged
-  Stack" cell (no single `StackInstanceId`) whenever two physical stacks of one item coexist --
-  routine here since a shop's own random stock draws from the same catalog the player's starting
-  kit does. Any future UI built on top of grouped grid cells should check whether its own
-  per-cell action needs a real `StackInstanceId` before assuming a merged cell is just a cosmetic
-  concern.
 - A completed purchase merges: `ShopActions.TryBuyFromShop` and a completed trade's shop column run
   `InventoryActions.MergeIntoEquivalentStack` on what the player receives, topping up an equivalent
-  stack (same item, Override, divergence and disabled state, up to the player's cap) instead of
-  leaving a second one. Found live: buying a potion the starting kit already had made a Merged Stack
-  cell the hotbar couldn't bind. The stack merged into keeps its `StackInstanceId` (hotkeys stay
+  stack (same item, Override and cooldown, up to the player's cap) instead of
+  leaving a second one. The stack merged into keeps its `StackInstanceId` (hotkeys stay
   bound) and `AcquiredSequence` (so topping up doesn't read as "New"). Staging into or out of the
   trade window never merges -- a staged stack needs its own id to move back.
 
@@ -1693,7 +1683,7 @@ record in Achievements.
 **Untradeable items and the hotbar**
 - `ItemDefinition.CanTrade` (default true), not the tag, is the "can't be traded, looted, sold, bought,
   dropped or destroyed" rule, so a future quest item can reuse it. Named to match `CanBindToHotbar`.
-- `InventoryActions.TryTransferStack`/`TryTransferAllStacksOfItem` now take the `ItemCatalog` and refuse
+- `InventoryActions.TryTransferStack` now takes the `ItemCatalog` and refuses
   an untradeable stack with no state changed -- the one check behind give, take, corpse looting, shop
   buy/sell, trade staging and plain drag-drop. An item the catalog doesn't know carries no restriction.
   To pass the catalog, `UiInputController`'s `ItemCatalog` became required (it was optional for tests)
@@ -2457,6 +2447,14 @@ centred on its anchor tile rather than its footprint's middle (`AuraSystem.Sourc
   then display name. Other tags (Self, Healing, Fire, Magic) are never tabs; see "Gameplay tags".
   `TabbedContent` supports scrollable, runtime-rebuildable tabs. User-reordering and a custom-tag
   trailing tab still open (see TODO.md).
+- **One cell per stack, in every grid.** Units share a stack when they are interchangeable: the same item, an equal
+  `Override` and the same cooldown (`InventoryActions`' `StackTemplate`). What a unit has of its own -- a wand's charges, a
+  lit toggle, a cooldown -- is in those, so it is what keeps two stacks apart, and nothing else marks a stack as
+  different: a wand fired down to another stack's charges joins it. A cell therefore always has one `StackInstanceId`,
+  and a click, a drag, a hotbar binding or a menu option always means that stack. An earlier version folded every stack
+  of an item into one cell, badged "+", that expanded on click (removed 2026-12-23): a folded cell named no one stack, so
+  every action on a cell needed a second rule for it or refused it. Ties in a sort order break by item and then by
+  stack, so an item's stacks that tie sit together.
 - `InventoryGridContent.SortOrder`/`NameFilter`, driven by `GridControl` -- a fully
   generic (non-Inventory-specific) row of grid controls (count, sort, `DebouncedTextFilter` search,
   toggle list) via `InventoryTabContent`.
@@ -2468,15 +2466,14 @@ centred on its anchor tile rather than its footprint's middle (`AuraSystem.Sourc
 - `InventoryItemStackComponent.FirstAcquiredUtcTicks`: stamped inline at construction
   (`= DateTime.UtcNow.Ticks`), the same "assigned in the property initializer, not a ctor param"
   shape as `StackInstanceId` -- every genuinely-new-stack call site in `InventoryActions` gets a
-  fresh timestamp for free, while merging into an existing stack (plain or already-divergent) only
+  fresh timestamp for free, while merging into an existing stack only
   ever mutates `Quantity` in place, leaving it untouched; `TryTransferStack` copies the whole struct,
   so a transferred stack normally keeps its original timestamp -- except when the destination is the
   player (has a setter for exactly this one case), where it's re-stamped to now: since
   `TryTransferStack` never merges, a transfer onto the player is always a new stack there, so looting
   something (e.g. "Take" from a corpse/loot window) should read as freshly acquired regardless of how
   long it sat wherever it came from. Powers the "New" sort option
-  (`InventorySortOrder.RecentlyAcquiredDescending`); a merged-badge cell in `InventoryGridContent`
-  sorts by the newest `FirstAcquiredUtcTicks` among its member stacks, not any single member's own.
+  (`InventorySortOrder.RecentlyAcquiredDescending`).
 
 ### Context menu
 
@@ -2525,8 +2522,7 @@ centred on its anchor tile rather than its footprint's middle (`AuraSystem.Sourc
   menu is open moves it to the new cell showing the same stack (`ContextMenuController.Retarget`), or highlights none
   when the stack is gone.
 - **Everything showing the same stack highlights with it.** An element that shows item stacks is `IShowsItemStacks`
-  (`ShowsStack(entity, stack)`): an inventory cell its stack, or a Merged Stack every member
-  (`InventoryItemStackCell.MemberStackInstanceIds`), and a hotbar slot the player's stack it is bound to. A cell or slot
+  (`ShowsStack(entity, stack)`): an inventory cell its stack, and a hotbar slot the player's stack it is bound to. A cell or slot
   highlights when the menu was opened for it or its target shows a stack it shows (`ContextMenuItemStacks.IsAbout`,
   through `ContextMenuController.Target`): a cell's menu lights the hotbar slots bound to its stack and that stack's
   cell in every other grid (another tab), a slot's menu lights every cell of its stack.
@@ -4104,9 +4100,9 @@ Presentation sections for the resulting rules. Headless seed-1 fingerprint uncha
 - **`PointerState`** replaced the late-bound `Func`s that fed cursor text and the drag ghost, and the
   public drag properties `UiInputController` exposed only for them.
 - **Found live in between: a bought item the player already carried couldn't be put on the hotbar.**
-  A purchase moved the shop's stack verbatim, the grid folded the two stacks into a Merged Stack cell
-  with no single `StackInstanceId`, and the hotbar refuses those. See "Shops" for the fix (completed
-  purchases merge).
+  A purchase moved the shop's stack verbatim, the grid folded the two stacks into one cell with no
+  single `StackInstanceId`, and the hotbar refused those. Completed purchases merge since (see "Shops"),
+  and grids no longer fold stacks (see "One cell per stack").
 
 ### Gameplay tags
 

@@ -16,7 +16,7 @@ public enum ActivatableKind : byte
 /// <remarks>
 /// What a windup resolves into (PendingWindupComponent) and what a toggle that is on belongs to
 /// (ActiveToggleComponent). An action is named by its catalog id; an item by the stack holding it, since
-/// a stack can diverge from its catalog definition. Turning a reference into its definition is the
+/// a stack can differ from its catalog definition. Turning a reference into its definition is the
 /// owning feature's: the entity's effective action (EntityActions), or the stack's effective item.
 /// </remarks>
 /// <param name="ActionId">The action, for Kind Action; empty otherwise.</param>

@@ -157,7 +157,7 @@ public sealed class ToggleActionTests
             Toggle = new ToggleSpec(new TogglePeriodicEffects([new Effect([new ManaDrain(manaPerInterval)])], intervalFrames)),
             ActivationEffects = activationEffects ?? [],
         };
-        return InventoryActions.AddDivergentItem(harness.Components, entityId, variant);
+        return InventoryActions.AddItemWithOverride(harness.Components, entityId, variant, quantity: 1);
     }
 
     [TestMethod]

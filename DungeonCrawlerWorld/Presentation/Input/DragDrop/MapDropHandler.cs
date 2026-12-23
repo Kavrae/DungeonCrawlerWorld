@@ -9,7 +9,7 @@ namespace Presentation.Input.DragDrop;
 
 /// <summary>An item or currency dropped on the map goes into the container or corpse on that tile, or else is put down on the ground there.</summary>
 /// <remarks>
-/// What the player drags out of their own inventory or currency row (the whole stack, every stack of a Merged Stack, or all of
+/// What the player drags out of their own inventory or currency row (the whole stack, or all of
 /// one currency) is put down by IPlayerItemDrops.TryDropAt, the rule a menu Drop follows too: into a corpse or a container on
 /// any of its footprint tiles, or onto the ground on the player's own tile or one beside it. Anything else -- dragged from a
 /// corpse's or a container's window -- goes into a container on the tile (IMapViewQuery.FindDropReceiverAt, Game's decision) through the same transfer a drop
@@ -90,7 +90,7 @@ public sealed class MapDropHandler(IMapViewQuery mapView, ShopView shopView, Map
         return true;
     }
 
-    /// <summary>What a drag of payload puts down on the ground: the player's own whole stack, Merged Stack or currency. False for anything from another inventory.</summary>
+    /// <summary>What a drag of payload puts down on the ground: the player's own whole stack or currency. False for anything from another inventory.</summary>
     private bool TryGetGroundDrop(object payload, out ItemDrop drop)
     {
         drop = default;

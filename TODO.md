@@ -1544,8 +1544,8 @@ item-item interactions. Storage + exact-match merging already exist.
 
 #### Consumable items
 
-Needs the item-instance-divergence design (a consumable's remaining-uses count is per-slot state that
-doesn't exist yet) plus an actual "use" action.
+Needs a design for a consumable's remaining-uses count (per-unit state that doesn't exist yet) plus an
+actual "use" action.
 
 #### Consumed resources -- ammunition and anything else that uses something up
 
@@ -3010,6 +3010,8 @@ encounter their own past characters.
 
 #### MapLayer interaction (overview)
 
+**Plan:** `PLAN-map-layer-interaction.md` (confirmed 2026-12-23, not started). Where it and the items below differ, the plan is newer.
+
 UnderGround, Ground and Flying are three layers of one floor (floors themselves are separate maps -- see
 EndOfLevelStairs (Game)). Today the layers are sealed from each other: nothing changes an entity's Z, and
 movement, target shapes, auras and the Local tier all stay on one layer. Wanted: flyers and diggers
@@ -3147,10 +3149,10 @@ Ties into "Body part disablement that lasts" (Medium Priority), whose *Severed/D
 
 #### Enchantment
 
-Next consumer of `InventoryActions.AddDivergentItem` (already built generic for this): builds a
+Next consumer of `InventoryActions.MoveOneUnit` (already built generic for this): builds a
 modified `ItemDefinition` `Override`, same split-into-new-stack primitive as Wand charge depletion. No
 design yet for recipe/UI/materials/where performed.
-- **Provenance tracking** (why/how a stack diverged): nothing records this today. Once Enchantment is
+- **Provenance tracking** (why/how a stack came to have its `Override`): nothing records this today. Once Enchantment is
   real, an `Override`/sidecar field should carry an origin string for tooltips.
 - **Acquisition provenance** (separate concept -- where a stack came from: loot, corpse, shop, craft):
   same open question (field vs. sparse component); should record the source's *name*, not id (ids
@@ -3536,19 +3538,6 @@ the first glitches, all presentation-only: none changes what the simulation does
 
 ### High Priority
 
-#### Remove stack merging and divergent item stacking
-
-A failed experiment: merging every stack of an item into one Merged Stack cell, badged "+" when one of them diverges,
-and expanding a badged cell into its stacks on click. Remove it and show one cell per stack everywhere, as loot and
-shop windows already do.
-- Presentation: `InventoryGridContent.GroupDivergedStacks` and its grouping, the expanded group and its border
-  (`SetGroupBorderEdges`), the "+" badge and `MergedStackBadgeVisible` (`InventoryItemStackCell`), and every rule
-  written for a Merged Stack -- its context menu, hotbar binding (`DragPayload.CanBindToHotbar`), drag and drop, the
-  disabled cell when every stack in it is blocked, a lit stack never joining one.
-- Game: the divergent stacking behind it (`InventoryItemStackComponent.IsDivergent`, `InventoryActions.AddDivergentItem`)
-  -- keep what per-unit state (a wand's charges, a lit toggle, a cooldown) still needs to keep two stacks apart.
-- CLAUDE.md and IMPLEMENTATION-NOTES name Merged Stacks in several places; take them out with it.
-
 #### Vertically centred text centres on its body, not its descenders
 
 Text centred in a box sits too high: the Workshop's tab buttons (Auras, Map, Sprites, Controls) show more space below
@@ -3837,7 +3826,7 @@ quantity-prompt UI, still not built). Whatever scheme is chosen must work identi
 grid (player inventory, corpse/chest loot, shop, trade window), not be special-cased per window.
 Splitting also needs a real primitive: peeling part of a stack off into a new, separate stack instead
 of only being able to move a stack as a whole. And the reverse -- combining two stacks of the same
-item (respecting divergence: only stacks with equivalent Override/IsDivergent state can merge, per
+item (only stacks with equivalent Overrides can merge, per
 `InventoryActions.AreEquivalentOverrides`) into one, which today only happens automatically as a
 side effect of `AddItem`/`AddItemWithOverride`'s own capacity-driven merging, never player-initiated.
 Investigate how other games solve this (Minecraft's right-click-half/right-click-drag-spread and
@@ -3849,8 +3838,8 @@ The scheme also covers drags onto the map (`PLAN-unified-pointer-picking.md` Pha
 a tile and onto the ground both move the whole stack in v1; v2 gives them the same half / exact-amount
 controls as a drag between grids.
 Investigate merging the item drop rules (`Game.Modules.ItemPiles`: `ItemDrop`'s kinds -- one unit, whole
-stack, every stack of an item, currency -- moved by `ItemDrops.Move` through `InventoryActions.TryGiveOneUnit`/
-`TryLootStack`/`LootAllStacksOfItem`) into the new split logic, so a drop is just a split whose destination
+stack, currency -- moved by `ItemDrops.Move` through `InventoryActions.TryGiveOneUnit`/
+`TryLootStack`) into the new split logic, so a drop is just a split whose destination
 is a tile (a container there, or a new pile) and "Drop" / "Drop All" become the split scheme's whole /
 one / exact-amount choices rather than a separate set of quantities. `TryGiveOneUnit` is already a
 one-unit split into another inventory and is the likely starting point for the split primitive.
@@ -3865,7 +3854,7 @@ Blocked on Equipment existing (Game + Presentation). See Item Details Comparison
 Today's sort control is a blind click-to-cycle button. Replace with an icon expanding into a context
 menu listing every option -- depends on Context menu / mouse button coverage's remaining scope (or some
 generalized "popup a list of choices" primitive). Should also cover sorting by a stat (e.g. wand
-charges) once per-slot divergence gives items stats worth sorting by -- the option list may need to be
+charges) once per-unit state gives items stats worth sorting by -- the option list may need to be
 built dynamically per tab, not a fixed list.
 back when empty and unfocused. Pure presentation change.
 
@@ -3879,6 +3868,9 @@ would be a player-owned grouping, not a `GameplayTag`, since those are declared 
 
 - Weight lives on `ItemDefinition` only (never per-stack) -- same split as Name/Description/Tags. A
   stack's total weight = `definition.Weight * stack.Quantity`, computed on demand.
+- **Falling damage:** an item dropped while flying falls to Ground and damages whoever is on the tile it lands on, by a
+  flat amount until items have weight (`PLAN-map-layer-interaction.md`, Decision 7). Scale it by the total weight dropped,
+  so splitting a stack into several drops gains nothing.
 - Units: pounds. Potions/scrolls default 0.1 lbs today (placeholder for that item class).
 - Race weight ranges (separate concept from carry capacity): Goblin 40-70 lbs, Fairy 20-40 lbs (rough
   guesses, no lore anchor). Player and Ghost still need ranges -- Player depends on
@@ -4075,7 +4067,7 @@ several cells at once. A game rule first, then the list feature:
 - **Gestures**: the list gestures, in the grid's reading order (row by row) -- Ctrl+click toggles a cell, Shift+click
   the range, Ctrl+A every listed cell of the tab. A drag that starts on a selected cell picks up the selection (the
   ghost showing a count); one on another cell picks up only it.
-- **Clarity** (core design principles: no ambiguity): a Merged Stack cell is one cell; a cell the current filter or tab
+- **Clarity** (core design principles: no ambiguity): a cell the current filter or tab
   hides stays selected and is counted ("4 selected, 1 hidden"), as the Workshop does; selection ends when the window
   closes.
 - Decide whether Item Details shows the focused cell only (likely) and whether Compare is offered with several selected
@@ -4189,7 +4181,7 @@ leaving overrides only for what is truly the element's own content:
   per-row glows in its content.
 - **Presentation cells:** `InventoryItemStackCell.DrawBaseAndIcon` (shared by `ShopItemStackCell` and
   `TradeItemStackCell`) draws the grid-square base, the hover/selected overlay, the compare glows and
-  `ToggleActiveMarker`, and `DrawGroupBorder` its group perimeter; `HotbarContent.DrawSlot` (drawn by
+  `ToggleActiveMarker`; `HotbarContent.DrawSlot` (drawn by
   `HotbarSlotElement`) draws the slot fill, the inner vignette, the border and the armed, selected and
   accepting-drag glows; `EmptyTradeSlotCell` draws its own glow.
 - **Workshop:** `SpriteSheetView` and `SpritePlacementPreview` fill a hard-coded background instead of
@@ -4437,8 +4429,8 @@ Move/Resize an opt-in.
 
 #### Inventory grid item badge clarity
 
-`InventoryItemStackCell` has accumulated several badges (quantity-or-charges number, Merged-Stack "+",
-expanded-group border) with no deliberate pass on how they read together. Confirmed real ambiguity: the
+`InventoryItemStackCell` has accumulated several badges (quantity-or-charges number, lit-toggle marker,
+hotkey label) with no deliberate pass on how they read together. Confirmed real ambiguity: the
 bottom-right number silently means "how many I have" vs. "uses left" with zero visual distinction
 (`HotbarContent` has the identical ambiguity, same fix should cover both). No redesign specified --
 needs a deliberate look once there's room to design against.
@@ -4702,8 +4694,8 @@ character per frame), and `visible_characters` gives a typewriter reveal.
 #### Investigate one rule set for what can be dragged and where it can drop
 
 The "can't drag this" and "can't drop that here" rules are spread across five places, each deciding part of it:
-- `DragPayload.CanBindToHotbar`: a Merged Stack or currency never binds to a hotbar slot.
-- `InventoryItemStackCell`: `CanBindToHotbar` (a single stack whose item passes `ItemHotkeyBindingQueries.CanBind`)
+- `DragPayload.CanBindToHotbar`: currency never binds to a hotbar slot.
+- `InventoryItemStackCell`: `CanBindToHotbar` (its item passes `ItemHotkeyBindingQueries.CanBind`)
   and `CanTrade` (`ItemDefinition.CanTrade` -- false for a loot box); `TryBeginContentDrag` refuses a cell that
   can do neither (a loot box) and a display-only cell (`IsDragSource` false: a loot box reward).
 - `HotbarBindingDropHandler`: also refuses an item from another entity's inventory, and shows the refusal cursor.

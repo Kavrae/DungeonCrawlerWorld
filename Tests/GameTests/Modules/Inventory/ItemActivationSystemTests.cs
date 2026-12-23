@@ -192,20 +192,15 @@ public sealed class ItemActivationSystemTests
     private static int StackQuantity(ComponentManager componentManager, int entityId, Guid itemDefinitionId) =>
         InventoryQueries.TryGetStack(componentManager.GetMultiPool<InventoryItemStackComponent>(), entityId, itemDefinitionId, out var stack) ? stack.Quantity : -1;
 
-    /// <summary>Grants one wand via AddItemWithOverride (void -- unlike AddItem/AddDivergentItem, it doesn't return the stack it landed in) and looks the resulting StackInstanceId back up by item id -- safe here since each of these tests grants exactly one wand to a fresh entity, so there's only ever one to find.</summary>
-    private static uint GrantWandAndGetStackInstanceId(ComponentManager componentManager, int entityId, ushort charges, ushort maxCharges)
-    {
+    private static uint GrantWandAndGetStackInstanceId(ComponentManager componentManager, int entityId, ushort charges, ushort maxCharges) =>
         InventoryActions.AddItemWithOverride(componentManager, entityId, CreateWandDefinition(charges, maxCharges), quantity: 1);
-        Assert.IsTrue(InventoryQueries.TryGetStack(componentManager.GetMultiPool<InventoryItemStackComponent>(), entityId, WandId, out var stack));
-        return stack.StackInstanceId;
-    }
 
-    /// <summary>Grants one Test Potion timed by category, as its own divergent stack.</summary>
+    /// <summary>Grants one Test Potion timed by category, as a stack with its own Override.</summary>
     private static uint GrantPotionTimed(ComponentManager componentManager, ActionTimingCategory category) =>
-        InventoryActions.AddDivergentItem(componentManager, CasterEntityId, new ItemDefinition(
+        InventoryActions.AddItemWithOverride(componentManager, CasterEntityId, new ItemDefinition(
             PotionId, "Test Potion", null, "p", Color.Green, Tags: [],
             Effects: [new Effect([new DirectHeal(0.5f)])],
-            Activator: new PotionActivator(new TargetingSpec(TargetShape.Circle, MaximumRange: 3, AreaSize: 1), new ActionTiming(category, 60, null))));
+            Activator: new PotionActivator(new TargetingSpec(TargetShape.Circle, MaximumRange: 3, AreaSize: 1), new ActionTiming(category, 60, null))), quantity: 1);
 
     [TestMethod]
     public void Potion_FreeCast_IgnoresTheActionLock_AndLeavesItAsItWas()
@@ -264,12 +259,12 @@ public sealed class ItemActivationSystemTests
         Assert.AreEqual((CasterEntityId, ActivatableKind.Item, PotionId), (used[0].EntityId, used[0].Kind, used[0].DefinitionId));
     }
 
-    /// <summary>Grants one Test Potion carrying tags, as its own divergent stack.</summary>
+    /// <summary>Grants one Test Potion carrying tags, as a stack with its own Override.</summary>
     private static uint GrantPotionTagged(ComponentManager componentManager, Engine.Tags.GameplayTagSet tags) =>
-        InventoryActions.AddDivergentItem(componentManager, CasterEntityId, new ItemDefinition(
+        InventoryActions.AddItemWithOverride(componentManager, CasterEntityId, new ItemDefinition(
             PotionId, "Test Potion", null, "p", Color.Green, Tags: tags,
             Effects: [new Effect([new DirectHeal(0.5f)])],
-            Activator: new PotionActivator(new TargetingSpec(TargetShape.Circle, MaximumRange: 3, AreaSize: 1), new ActionTiming(ActionTimingCategory.Immediate, 60, null))));
+            Activator: new PotionActivator(new TargetingSpec(TargetShape.Circle, MaximumRange: 3, AreaSize: 1), new ActionTiming(ActionTimingCategory.Immediate, 60, null))), quantity: 1);
 
     [TestMethod]
     public void DodgeablePotion_ThrownAtADodgingTarget_IsDodged_AndStartsNoCooldown()
@@ -749,7 +744,7 @@ public sealed class ItemActivationSystemTests
     }
 
     [TestMethod]
-    public void Wand_ChargesRemaining_AppliesDamageAndPeelsIntoANewDivergentStackWithOneFewerCharge()
+    public void Wand_ChargesRemaining_AppliesDamageAndMovesToAStackWithOneFewerCharge()
     {
         var (system, componentManager, mapQuery, _) = Build();
         mapQuery.SetOccupant(TargetTile, TargetEntityId);
@@ -765,10 +760,9 @@ public sealed class ItemActivationSystemTests
         Assert.IsFalse(componentManager.GetPackedPool<PendingItemActivationComponent>().Has(CasterEntityId));
 
         var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
-        Assert.IsFalse(InventoryQueries.TryFindByStackInstanceId(stacks, CasterEntityId, originalStackInstanceId, out _), "The original single-unit stack must be gone entirely once its one unit is peeled off, not left behind at Quantity: 0.");
-        Assert.AreEqual(1, stacks.CountForEntity(CasterEntityId), "Exactly one stack -- the peeled-off divergent instance -- should exist for the caster afterward.");
+        Assert.IsFalse(InventoryQueries.TryFindByStackInstanceId(stacks, CasterEntityId, originalStackInstanceId, out _), "The original single-unit stack must be gone entirely once its one unit has moved, not left behind at Quantity: 0.");
+        Assert.AreEqual(1, stacks.CountForEntity(CasterEntityId), "Exactly one stack -- the fired wand's -- should exist for the caster afterward.");
         Assert.IsTrue(InventoryQueries.TryGetStack(stacks, CasterEntityId, WandId, out var peeledStack));
-        Assert.IsTrue(peeledStack.IsDivergent);
         Assert.IsNotNull(peeledStack.Override);
         var wandActivator = (WandActivator)peeledStack.Override!.Activator!;
         Assert.AreEqual((ushort)2, wandActivator.Charges);
@@ -866,6 +860,6 @@ public sealed class ItemActivationSystemTests
 
         Assert.AreEqual(20, HealthOf(componentManager, TargetEntityId));
         Assert.IsTrue(InventoryQueries.TryFindByStackInstanceId(componentManager.GetMultiPool<InventoryItemStackComponent>(), CasterEntityId, stackInstanceId, out var stackAfter));
-        Assert.IsFalse(stackAfter.IsDivergent, "Blocked entirely by the shared ActionLock -- must never even reach the peel step.");
+        Assert.AreEqual((ushort)3, ((WandActivator)stackAfter.Override!.Activator!).Charges, "Blocked entirely by the shared ActionLock -- must never even spend a charge.");
     }
 }

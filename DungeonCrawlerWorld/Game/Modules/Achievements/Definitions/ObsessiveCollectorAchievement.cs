@@ -33,7 +33,7 @@ public sealed class ObsessiveCollectorAchievement : IAchievementDefinition
     public void RegisterTrigger(AchievementTriggerContext context) =>
         context.SubscribePolled(() => HasQualifyingStack(context));
 
-    /// <summary>Every future stack cap check (InventoryActions.AddItem/AddItemWithOverride/AddDivergentItem, via GetEffectiveMaxStackSize) reads this directly instead of InventoryActions.DefaultMaxStackSize -- see MaxStackSizeComponent's own doc comment.</summary>
+    /// <summary>Every future stack cap check (InventoryActions.AddItem/AddItemWithOverride, via GetEffectiveMaxStackSize) reads this directly instead of InventoryActions.DefaultMaxStackSize -- see MaxStackSizeComponent's own doc comment.</summary>
     public void ApplyReward(ComponentManager componentManager, int entityId) =>
         componentManager.Merge(entityId, new MaxStackSizeComponent(RewardMaxStackSize));
 

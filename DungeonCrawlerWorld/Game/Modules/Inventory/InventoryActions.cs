@@ -12,14 +12,14 @@ public static class InventoryActions
     /// <summary>The per-item-stack cap every entity starts with -- see MaxStackSizeComponent's own doc comment for the per-entity override that replaces this for whichever entity has one.</summary>
     public const ushort DefaultMaxStackSize = 999;
 
-    /// <summary>Grants quantity plain units of itemDefinitionId: no Override, not divergent, not disabled.</summary>
+    /// <summary>Grants quantity plain units of itemDefinitionId: no Override.</summary>
     /// <remarks>
     /// A stack with an Override is a different item that shares the id, so only plain stacks are joined. Returns the
     /// StackInstanceId the last unit landed in, so a caller can bind a hotkey to exactly what it granted (see
     /// ItemHotkeyBindingComponent for why binding is by stack). See AddUnits for how units are placed.
     /// </remarks>
     public static uint AddItem(ComponentManager componentManager, int entityId, Guid itemDefinitionId, ushort quantity) =>
-        AddUnits(componentManager, entityId, new StackTemplate(itemDefinitionId, overrideDefinition: null, isDivergent: false), quantity);
+        AddUnits(componentManager, entityId, new StackTemplate(itemDefinitionId, overrideDefinition: null), quantity);
 
     /// <summary>Adds quantity units shaped by template to entityId, filling every interchangeable stack with room before starting new ones.</summary>
     /// <remarks>
@@ -65,7 +65,7 @@ public static class InventoryActions
         componentManager.GetPackedPool<MaxStackSizeComponent>().TryGetReadonly(entityId, out var overrideComponent) ? overrideComponent.Value : DefaultMaxStackSize;
 
     /// <summary>
-    /// Structural equality for two divergence Overrides -- ItemDefinition's auto-generated record
+    /// Structural equality for two Overrides -- ItemDefinition's auto-generated record
     /// equality isn't reliable here, since its Effects and ActivationEffects list-typed fields compare
     /// by reference, not content, and two independently-`with`-derived definitions won't reliably share
     /// the same list reference. Used to decide whether a new unit can merge into an existing stack rather
@@ -90,23 +90,20 @@ public static class InventoryActions
         a.ActivationEffects.SequenceEqual(b.ActivationEffects);
 
     /// <summary>What a unit is, apart from which stack holds it: the stacks it can join, and the stack it starts when none has room.</summary>
-    private readonly struct StackTemplate(Guid itemDefinitionId, ItemDefinition? overrideDefinition, bool isDivergent, uint cooldownReadyAtFrame = FrameDeadline.Never)
+    private readonly struct StackTemplate(Guid itemDefinitionId, ItemDefinition? overrideDefinition, uint cooldownReadyAtFrame = FrameDeadline.Never)
     {
         public Guid ItemDefinitionId { get; } = itemDefinitionId;
 
         public ItemDefinition? OverrideDefinition { get; } = overrideDefinition;
 
-        public bool IsDivergent { get; } = isDivergent;
-
         public uint CooldownReadyAtFrame { get; } = cooldownReadyAtFrame;
 
         public static StackTemplate Of(in InventoryItemStackComponent stack) =>
-            new(stack.ItemDefinitionId, stack.Override, stack.IsDivergent, stack.CooldownReadyAtFrame);
+            new(stack.ItemDefinitionId, stack.Override, stack.CooldownReadyAtFrame);
 
-        /// <summary>Whether stack holds units interchangeable with this template's: the same item, the same Override (or neither has one), the same divergence, and the same cooldown.</summary>
+        /// <summary>Whether stack holds units interchangeable with this template's: the same item, the same Override (or neither has one), and the same cooldown.</summary>
         public bool Matches(in InventoryItemStackComponent stack) =>
             stack.ItemDefinitionId == ItemDefinitionId &&
-            stack.IsDivergent == IsDivergent &&
             stack.CooldownReadyAtFrame == CooldownReadyAtFrame &&
             (stack.Override, OverrideDefinition) switch
             {
@@ -116,7 +113,7 @@ public static class InventoryActions
             };
 
         public InventoryItemStackComponent CreateStack(ushort quantity) =>
-            new(ItemDefinitionId, quantity, OverrideDefinition, IsDivergent, CooldownReadyAtFrame);
+            new(ItemDefinitionId, quantity, OverrideDefinition, CooldownReadyAtFrame);
     }
 
     /// <summary>Moves stack stackInstanceId's units into another stack entityId already holds with interchangeable units, as many as that stack's cap allows, removing stackInstanceId once it's empty.</summary>
@@ -193,27 +190,18 @@ public static class InventoryActions
         return -1;
     }
 
-    /// <summary>Grants quantity units sharing effectiveDefinition as their Override, not divergent and not disabled.</summary>
+    /// <summary>Grants quantity units sharing effectiveDefinition as their Override.</summary>
     /// <remarks>
-    /// Units granted together this way are still identical to one another (a batch of wands with the same
-    /// Intelligence-derived MaxCharges), so they are not divergent. Returns the StackInstanceId the last unit landed in.
+    /// For units that differ from their catalog item (wands with their Intelligence-derived MaxCharges). Returns the
+    /// StackInstanceId the last unit landed in.
     /// </remarks>
     public static uint AddItemWithOverride(ComponentManager componentManager, int entityId, ItemDefinition effectiveDefinition, ushort quantity) =>
-        AddUnits(componentManager, entityId, new StackTemplate(effectiveDefinition.Id, effectiveDefinition, isDivergent: false), quantity);
-
-    /// <summary>Adds one unit that differs from its catalog item, with overrideDefinition as its Override, divergent and not disabled.</summary>
-    /// <remarks>
-    /// For anything that makes an item genuinely differ from its definition (a wand's remaining charges). Returns the
-    /// StackInstanceId the unit landed in.
-    /// </remarks>
-    public static uint AddDivergentItem(ComponentManager componentManager, int entityId, ItemDefinition overrideDefinition) =>
-        AddUnits(componentManager, entityId, new StackTemplate(overrideDefinition.Id, overrideDefinition, isDivergent: true), quantity: 1);
+        AddUnits(componentManager, entityId, new StackTemplate(effectiveDefinition.Id, effectiveDefinition), quantity);
 
     /// <summary>Changes one unit of entityId's stack stackInstanceId into newOverrideDefinition, moving it to the stack it now belongs in.</summary>
     /// <remarks>
-    /// A null newOverrideDefinition returns the unit to a plain stack of its item; any other makes it a divergent unit
-    /// with that Override. The unit keeps its stack's cooldown. It joins an interchangeable stack with room when
-    /// there is one -- which may be the stack it left, if nothing about it changed -- and starts its own otherwise.
+    /// A null newOverrideDefinition returns the unit to a plain stack of its item; any other becomes its Override. The unit
+    /// keeps its stack's cooldown. It joins an interchangeable stack with room when there is one -- which may be the stack it left, if nothing about it changed -- and starts its own otherwise.
     /// Returns the StackInstanceId the unit landed in, or 0, changing nothing, when entityId doesn't hold the stack.
     /// </remarks>
     public static uint MoveOneUnit(ComponentManager componentManager, int entityId, uint stackInstanceId, ItemDefinition? newOverrideDefinition)
@@ -227,8 +215,8 @@ public static class InventoryActions
 
         var source = stacks.GetReadonlyByDenseIndex(sourceDenseIndex);
         var template = newOverrideDefinition is null
-            ? new StackTemplate(source.ItemDefinitionId, overrideDefinition: null, isDivergent: false, source.CooldownReadyAtFrame)
-            : new StackTemplate(newOverrideDefinition.Id, newOverrideDefinition, isDivergent: true, source.CooldownReadyAtFrame);
+            ? new StackTemplate(source.ItemDefinitionId, overrideDefinition: null, source.CooldownReadyAtFrame)
+            : new StackTemplate(newOverrideDefinition.Id, newOverrideDefinition, source.CooldownReadyAtFrame);
 
         RemoveOneUnit(componentManager, entityId, stackInstanceId);
         return AddUnits(componentManager, entityId, template, quantity: 1);
@@ -246,7 +234,7 @@ public static class InventoryActions
         }
 
         var source = stacks.GetReadonlyByDenseIndex(sourceDenseIndex);
-        var template = new StackTemplate(source.ItemDefinitionId, source.Override, source.IsDivergent, cooldownReadyAtFrame);
+        var template = new StackTemplate(source.ItemDefinitionId, source.Override, cooldownReadyAtFrame);
 
         RemoveOneUnit(componentManager, entityId, stackInstanceId);
         return AddUnits(componentManager, entityId, template, quantity: 1);
@@ -298,7 +286,7 @@ public static class InventoryActions
 
     /// <summary>
     /// Moves one exact stack from sourceEntityId to destinationEntityId, preserving its exact
-    /// identity (StackInstanceId, Override, IsDivergent, cooldown) -- never merges into an
+    /// identity (StackInstanceId, Override, cooldown) -- never merges into an
     /// existing stack on the destination, even one matching the same item id (looting merges --
     /// see TryLootStack; giving and trade staging don't, since staging undoes a move by StackInstanceId). Refuses (returns false, no state changed) if source and
     /// destination are the same entity -- a drop back onto the grid it came from should never
@@ -343,39 +331,6 @@ public static class InventoryActions
 
         InventoryGrant.EnsureInventoryComponentExists(componentManager, destinationEntityId);
         stacks.Add(destinationEntityId, snapshot);
-        return true;
-    }
-
-    /// <summary>
-    /// The "Merged Stack" drag case: moves every stack sharing itemDefinitionId on sourceEntityId
-    /// to destinationEntityId in one go, each keeping its own identity (see TryTransferStack
-    /// above) -- all or nothing, refusing the whole batch (no state changed) if the destination
-    /// doesn't have room for every one of them, or if any of them can't be traded, rather than
-    /// transferring some and leaving the rest behind.
-    /// </summary>
-    public static bool TryTransferAllStacksOfItem(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, Guid itemDefinitionId, IPlayerQuery playerQuery)
-    {
-        if (sourceEntityId == destinationEntityId)
-        {
-            return false;
-        }
-
-        var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
-
-        var matches = new List<InventoryItemStackComponent>();
-        InventoryQueries.CopyStacksForEntity(stacks, sourceEntityId, matches);
-        matches.RemoveAll(stack => stack.ItemDefinitionId != itemDefinitionId);
-
-        if (matches.Count == 0 || !InventoryCapacity.HasRoomForNewStacks(componentManager, destinationEntityId, playerQuery, matches.Count) || !matches.TrueForAll(stack => CanTrade(itemCatalog, in stack)))
-        {
-            return false;
-        }
-
-        foreach (var stack in matches)
-        {
-            TryTransferStack(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stack.StackInstanceId, playerQuery);
-        }
-
         return true;
     }
 
@@ -442,7 +397,7 @@ public static class InventoryActions
 
     /// <summary>Moves one unit of sourceEntityId's stack stackInstanceId to destinationEntityId, topping up an interchangeable stack there or starting one.</summary>
     /// <remarks>
-    /// The unit keeps everything a unit of its stack is: its item, Override, divergence and cooldown. The stack's
+    /// The unit keeps everything a unit of its stack is: its item, Override and cooldown. The stack's
     /// last unit moves as TryLootStack moves a stack, keeping its StackInstanceId. A unit that starts a new stack needs a
     /// free stack slot (InventoryCapacity) and is re-stamped as freshly acquired. Refuses an untradeable item.
     /// </remarks>
@@ -486,26 +441,6 @@ public static class InventoryActions
 
         RemoveOneUnit(componentManager, sourceEntityId, stackInstanceId);
         return true;
-    }
-
-    /// <summary>The Merged Stack case of TryLootStack: loots every stack of itemDefinitionId sourceEntityId holds.</summary>
-    /// <remarks>Not all or nothing, unlike TryTransferAllStacksOfItem: what doesn't fit stays behind, the same as each TryLootStack.</remarks>
-    /// <returns>Whether any quantity moved.</returns>
-    public static bool LootAllStacksOfItem(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, Guid itemDefinitionId, IPlayerQuery playerQuery)
-    {
-        var matches = new List<InventoryItemStackComponent>();
-        InventoryQueries.CopyStacksForEntity(componentManager.GetMultiPool<InventoryItemStackComponent>(), sourceEntityId, matches);
-
-        var anyLooted = false;
-        foreach (var stack in matches)
-        {
-            if (stack.ItemDefinitionId == itemDefinitionId)
-            {
-                anyLooted |= TryLootStack(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stack.StackInstanceId, playerQuery);
-            }
-        }
-
-        return anyLooted;
     }
 
     /// <summary>Loots every stack sourceEntityId holds into destinationEntityId, each as TryLootStack would, and returns how many stacks gave up any quantity.</summary>

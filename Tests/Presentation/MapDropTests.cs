@@ -201,18 +201,14 @@ public sealed class MapDropTests
     }
 
     [TestMethod]
-    public void CurrencyAndAMergedStack_DropAllOfIt()
+    public void Currency_DropsAllOfIt()
     {
         var harness = Build();
         var goldPayload = new DragPayload(DragPayloadOrigin.Currency, CurrencyType: CurrencyType.Gold, OriginEntityId: PlayerEntityId);
-        var mergedPayload = new DragPayload(DragPayloadOrigin.InventoryCell, MergedItemDefinitionId: PotionItemId, OriginEntityId: PlayerEntityId);
 
         harness.Handler.TryDrop(goldPayload, HitAt(harness, PlayerPosition), Point.Zero);
-        harness.Handler.TryDrop(mergedPayload, HitAt(harness, PlayerPosition), Point.Zero);
 
-        CollectionAssert.AreEqual(
-            new[] { ItemDrop.AllOf(CurrencyType.Gold), ItemDrop.EveryStackOf(PotionItemId) },
-            harness.Drops.PlacedDrops.Select(placed => placed.Drop).ToArray());
+        Assert.AreEqual(ItemDrop.AllOf(CurrencyType.Gold), harness.Drops.PlacedDrops.Single().Drop);
     }
 
     [TestMethod]

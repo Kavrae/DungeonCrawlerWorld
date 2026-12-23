@@ -189,7 +189,7 @@ public sealed class InventoryManagementWindowTests
 
         var gridBeforeUpdate = FindActiveGrid(window);
         Assert.IsNotNull(gridBeforeUpdate);
-        gridBeforeUpdate!.GroupDivergedStacks = false;
+        gridBeforeUpdate!.SortOrder = InventorySortOrder.QuantityDescending;
 
         // A second stack sharing the same tag -- the tag SET stays {Potion}, only a stack count/
         // version bump happens, the exact case that must not trigger a tab rebuild.
@@ -199,7 +199,7 @@ public sealed class InventoryManagementWindowTests
         var gridAfterUpdate = FindActiveGrid(window);
         Assert.IsNotNull(gridAfterUpdate);
         Assert.AreSame(gridBeforeUpdate, gridAfterUpdate, "The active tab's own InventoryGridContent instance must survive a same-tag-set inventory update, not be rebuilt from scratch.");
-        Assert.IsFalse(gridAfterUpdate!.GroupDivergedStacks, "GroupDivergedStacks (and by extension every other per-tab toggle/sort/search state) must survive a same-tag-set inventory update -- and since a rebuild would replace every tab's grid, not just the active one, this also proves tab selection itself was never disturbed.");
+        Assert.AreEqual(InventorySortOrder.QuantityDescending, gridAfterUpdate!.SortOrder, "SortOrder (and by extension every other per-tab toggle/search state) must survive a same-tag-set inventory update -- and since a rebuild would replace every tab's grid, not just the active one, this also proves tab selection itself was never disturbed.");
     }
 
     [TestMethod]
@@ -258,44 +258,37 @@ public sealed class InventoryManagementWindowTests
     }
 
     [TestMethod]
-    public void SortOrder_RecentlyAcquiredDescending_MergedStackSortsByItsNewestMember()
+    public void SortOrder_RecentlyAcquiredDescending_PlacesEachStackOfAnItemByItself()
     {
-        // secondItemId is granted twice as a divergent item (two distinct member stacks merged
-        // into one badged cell) -- the second grant, well after firstItemId, must be what the
-        // merged cell sorts by, not either member's Quantity or the group's oldest timestamp.
-        var (window, componentManager, firstItemId, secondItemId, _) = Build();
+        var (window, componentManager, firstItemId, secondItemId, scrollItemId) = Build();
         var secondItemDefinition = new ItemDefinition(secondItemId, "Potion B", null, "b", Color.White, Tags: [GameTags.ItemConsumablePotion], Effects: []);
-        InventoryActions.AddDivergentItem(componentManager, EntityId, secondItemDefinition with { Description = "batch 1" });
-        InventoryActions.AddDivergentItem(componentManager, EntityId, secondItemDefinition with { Description = "batch 2" });
+        InventoryActions.AddItemWithOverride(componentManager, EntityId, secondItemDefinition with { Description = "batch 1" }, quantity: 1);
+        InventoryActions.AddItem(componentManager, EntityId, scrollItemId, quantity: 1);
+        InventoryActions.AddItemWithOverride(componentManager, EntityId, secondItemDefinition with { Description = "batch 2" }, quantity: 1);
 
         var grid = FindActiveGrid(window);
         Assert.IsNotNull(grid);
         grid!.SortOrder = InventorySortOrder.RecentlyAcquiredDescending;
 
-        var orderedCells = GetOrderedCells(window);
-        var mergedCell = orderedCells.Single(cell => cell.ItemDefinitionId == secondItemId);
-        Assert.IsTrue(mergedCell.MergedStackBadgeVisible, "Two divergent stacks of the same item should merge into one badged cell.");
-        Assert.AreEqual(0, orderedCells.IndexOf(mergedCell), "The merged cell (newest member acquired after firstItemId) must sort ahead of firstItemId.");
+        CollectionAssert.AreEqual(new[] { secondItemId, scrollItemId, secondItemId, firstItemId }, GetOrderedCells(window).Select(cell => cell.ItemDefinitionId).ToList());
     }
+
     [TestMethod]
-    public void MergedStackCell_IsGreyedWhileEveryStackInItIsBlocked_AndAnItemNeverUsedIsNot()
+    public void ACell_IsGreyedWhileItsStackIsBlocked_AndAnItemNeverUsedIsNot()
     {
-        var (window, componentManager, firstItemId, secondItemId, _) = Build(playerEntityId: EntityId);
+        var (window, componentManager, _, secondItemId, _) = Build(playerEntityId: EntityId);
         var scrollActivator = TestActivatables.Scroll(new TargetingSpec(TargetShape.Circle, MaximumRange: 5, AreaSize: 3));
         var scrollDefinition = new ItemDefinition(secondItemId, "Scroll B", null, "b", Color.White, Tags: [GameTags.ItemConsumableScroll], Effects: [], Activator: scrollActivator);
-        InventoryActions.AddDivergentItem(componentManager, EntityId, scrollDefinition with { Description = "batch 1" });
-        InventoryActions.AddDivergentItem(componentManager, EntityId, scrollDefinition with { Description = "batch 2" });
+        var scrollStackId = InventoryActions.AddItemWithOverride(componentManager, EntityId, scrollDefinition, quantity: 1);
+        InventoryActions.AddItemWithOverride(componentManager, EntityId, scrollDefinition with { Activator = null }, quantity: 1);
         window.Update(new GameTime());
 
-        var mergedCell = GetOrderedCells(window).Single(cell => cell.ItemDefinitionId == secondItemId);
-        Assert.IsTrue(mergedCell.MergedStackBadgeVisible);
-        Assert.IsFalse(mergedCell.IsBlocked);
+        Assert.IsFalse(GetOrderedCells(window).Any(cell => cell.IsBlocked));
 
         DisabledActivations.Grant(componentManager.GetMultiPool<DisabledActivationComponent>(), EntityId, GameplayTagQuery.Any([GameTags.ItemConsumableScroll]), expiresAtFrame: 200);
         window.Update(new GameTime());
 
         var cells = GetOrderedCells(window);
-        Assert.IsTrue(cells.Single(cell => cell.ItemDefinitionId == secondItemId).IsBlocked, "Every scroll in the Merged Stack is Disabled.");
-        Assert.IsFalse(cells.Single(cell => cell.ItemDefinitionId == firstItemId).IsBlocked, "An item with no activator is never used, so it is not blocked now.");
+        Assert.AreEqual(scrollStackId, cells.Single(cell => cell.IsBlocked).StackInstanceId, "Only the scroll that is Disabled: an item with no activator is never used, so it is never blocked.");
     }
 }

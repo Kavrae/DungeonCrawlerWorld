@@ -27,8 +27,8 @@ namespace Game.Modules.Inventory.Systems;
 /// <remarks>
 /// <para>
 /// A request names the exact stack being used (StackInstanceId, not ItemDefinitionId -- see
-/// PendingItemActivationComponent); its effective ItemDefinition (its own Override if diverged, else the catalog's --
-/// InventoryQueries.TryResolveEffectiveItem) is what gets applied, so a diverged stack's own state (a wand's remaining
+/// PendingItemActivationComponent); its effective ItemDefinition (its own Override if it has one, else the catalog's --
+/// InventoryQueries.TryResolveEffectiveItem) is what gets applied, so a stack's own state (a wand's remaining
 /// charges) is never bypassed by reading the catalog original.
 /// </para>
 /// <para>
@@ -350,12 +350,11 @@ public sealed class ItemActivationSystem : ISystem, IItemWindupResolver
 
     /// <summary>
     /// Decrements this specific wand's own Charges by one, uniformly whether it's the first shot
-    /// off a fresh plain batch or the Nth shot depleting an already-divergent instance -- no
-    /// plain-vs-divergent branch (see this class's own doc comment for why that uniformity is
-    /// what keeps "equal states share one stack" true at every step, not just at creation). At 0
+    /// off a fresh batch or the Nth of a part-used wand, so wands at equal charges always share one
+    /// stack. At 0
     /// remaining charges the wand is simply destroyed (InventoryActions.RemoveOneUnit
     /// decrements-and-removes the source stack directly) rather than adding a permanent 0-charge
-    /// husk back via AddDivergentItem. Otherwise peels the depleted state into its own divergent
+    /// husk back. Otherwise peels the depleted state into its own
     /// stack (InventoryActions.MoveOneUnit) and repoints this slot's own hotkey
     /// binding to wherever that state actually landed (new stack, or merged into an existing one
     /// at the same charge count) -- without this repoint, every subsequent press would peel a

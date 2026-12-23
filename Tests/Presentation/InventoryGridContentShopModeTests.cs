@@ -108,20 +108,14 @@ public sealed class InventoryGridContentShopModeTests
     }
 
     /// <summary>
-    /// Regression test for a confirmed live bug: the player's starting kit and a shop's own random
-    /// stock draw from the same item catalog, so buying an item the player already carries some of
-    /// is the common case, not an edge one. InventoryActions.TryTransferStack never merges into an
-    /// existing stack on the destination (see its own doc comment), so the player ends up with two
-    /// separate physical stacks of the same item id -- which InventoryGridContent's own default
-    /// GroupDivergedStacks merging would otherwise collapse into a single "Merged Stack" badge cell
-    /// (StackInstanceId null), permanently unsellable (BuildItemContextMenu/UiInputController's
-    /// drag path both require a real StackInstanceId) and always Ineligible (no single stack to
-    /// price). Shop mode must force one cell per physical stack instead (see BuildCellEntries),
-    /// so a freshly bought item that collides with an existing stack still renders as two
+    /// The player's starting kit and a shop's own random stock draw from the same item catalog, so
+    /// buying an item the player already carries some of is the common case.
+    /// InventoryActions.TryTransferStack never merges into an existing stack on the destination (see
+    /// its own doc comment), so the player ends up with two stacks of the same item -- two
     /// independently priced, independently sellable cells.
     /// </summary>
     [TestMethod]
-    public void BuyingItemAlreadyOwned_DoesNotMergeIntoAnUntradeableCell()
+    public void BuyingItemAlreadyOwned_ShowsBothStacksAsSellableCells()
     {
         var (grid, hostWindow, componentManager, mapViewState) = Build(PlayerEntityId);
         InventoryActions.AddItem(componentManager, PlayerEntityId, PotionItemId, quantity: 5); // the player's own "starting kit" stack
@@ -143,8 +137,7 @@ public sealed class InventoryGridContentShopModeTests
         grid.Update(new GameTime());
 
         var playerCells = hostWindow.ChildElements.OfType<ShopItemStackCell>().ToList();
-        Assert.HasCount(2, playerCells, "Two separate physical stacks must render as two separate cells, not one Merged Stack badge.");
-        Assert.IsTrue(playerCells.All(cell => cell.StackInstanceId is not null), "Every shop-mode cell must have a real StackInstanceId -- a Merged Stack (null) can never be priced, given, taken, or dragged.");
+        Assert.HasCount(2, playerCells.Select(cell => cell.StackInstanceId).Distinct(), "Each stack renders as a cell of its own.");
         Assert.IsTrue(playerCells.All(cell => cell.ShopTradeEligible), "Both stacks are Potion-tagged and the shop can easily afford to buy either back.");
     }
 
@@ -813,7 +806,7 @@ public sealed class InventoryGridContentShopModeTests
 
         var shopCell = hostWindow.ChildElements.OfType<ShopItemStackCell>().Single();
         var displayedPrice = shopCell.TotalPrice;
-        var stackInstanceId = shopCell.StackInstanceId!.Value;
+        var stackInstanceId = shopCell.StackInstanceId;
 
         var goldBefore = componentManager.GetPackedPool<CurrencyComponent>().GetReadonly(PlayerEntityId).Gold;
         Assert.IsTrue(ShopActions.TryBuyFromShop(componentManager, itemCatalog, PlayerEntityId, ShopEntityId, stackInstanceId, world));

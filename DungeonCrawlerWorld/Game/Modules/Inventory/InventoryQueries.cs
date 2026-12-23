@@ -39,9 +39,9 @@ public static class InventoryQueries
             : 0;
 
     /// <summary>
-    /// Resolves the effective ItemDefinition for a stack -- its own Override if diverged, else the
+    /// Resolves the effective ItemDefinition for a stack -- its own Override if it has one, else the
     /// plain catalog lookup by ItemDefinitionId. The chokepoint any consumer that already has a
-    /// specific stack in hand should use instead of a raw itemCatalog.TryGet, so a diverged stack's
+    /// specific stack in hand should use instead of a raw itemCatalog.TryGet, so a stack's
     /// own current data (e.g. a wand's remaining charges) is what actually gets read.
     /// </summary>
     public static bool TryResolveEffectiveItem(ItemCatalog itemCatalog, in InventoryItemStackComponent stack, out ItemDefinition definition)

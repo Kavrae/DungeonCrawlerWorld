@@ -450,8 +450,8 @@ public sealed class ItemWindowCoordinatorTests
         var harness = Build();
         var potion = harness.ItemCatalog.Get(PotionItemId);
         InventoryActions.AddItem(harness.ComponentManager, CorpseEntityId, PotionItemId, quantity: 1);
-        InventoryActions.AddDivergentItem(harness.ComponentManager, CorpseEntityId, potion with { Name = "Odd Potion" });
-        InventoryActions.AddDivergentItem(harness.ComponentManager, CorpseEntityId, potion with { Name = "Odder Potion" });
+        InventoryActions.AddItemWithOverride(harness.ComponentManager, CorpseEntityId, potion with { Name = "Odd Potion" }, quantity: 1);
+        InventoryActions.AddItemWithOverride(harness.ComponentManager, CorpseEntityId, potion with { Name = "Odder Potion" }, quantity: 1);
 
         var (window, grid) = OpenCorpseLoot(harness);
         window.Update(new GameTime());
@@ -1082,17 +1082,6 @@ public sealed class ItemWindowCoordinatorTests
         OpenItemDetailsOnAPlayerPotion(harness, out var stackInstanceId);
 
         DragDismissal(harness).OnDragStarted(new DragPayload(DragPayloadOrigin.InventoryCell, ItemStackInstanceId: stackInstanceId, OriginEntityId: PlayerEntityId));
-
-        Assert.IsFalse(harness.Coordinator.ItemDetails.IsOpen);
-    }
-
-    [TestMethod]
-    public void StartingToDragAMergedStack_ClosesItemDetails()
-    {
-        var harness = Build();
-        OpenItemDetailsOnAPlayerPotion(harness, out _);
-
-        DragDismissal(harness).OnDragStarted(new DragPayload(DragPayloadOrigin.InventoryCell, MergedItemDefinitionId: PotionItemId, OriginEntityId: PlayerEntityId));
 
         Assert.IsFalse(harness.Coordinator.ItemDetails.IsOpen);
     }

@@ -31,7 +31,6 @@ public sealed class ItemDropRefusals(ComponentManager componentManager, ItemCata
         return drop.Kind switch
         {
             ItemDropKind.OneUnit or ItemDropKind.WholeStack => RefusalForStack(dropperEntityId, drop.StackInstanceId),
-            ItemDropKind.EveryStackOfItem => RefusalForEveryStackOf(dropperEntityId, drop.ItemDefinitionId),
             _ => HoldsCurrency(dropperEntityId, in drop) ? ItemDropRefusal.None : ItemDropRefusal.NothingToDrop,
         };
     }
@@ -40,27 +39,6 @@ public sealed class ItemDropRefusals(ComponentManager componentManager, ItemCata
         InventoryQueries.TryFindByStackInstanceId(_inventoryStacks, dropperEntityId, stackInstanceId, out var stack)
             ? RefusalFor(dropperEntityId, in stack)
             : ItemDropRefusal.NothingToDrop;
-
-    private ItemDropRefusal RefusalForEveryStackOf(int dropperEntityId, Guid itemDefinitionId)
-    {
-        var refusal = ItemDropRefusal.NothingToDrop;
-        for (var denseIndex = _inventoryStacks.GetFirstDenseIndex(dropperEntityId); denseIndex != -1; denseIndex = _inventoryStacks.GetNextDenseIndex(denseIndex))
-        {
-            ref readonly var stack = ref _inventoryStacks.GetReadonlyByDenseIndex(denseIndex);
-            if (stack.ItemDefinitionId != itemDefinitionId)
-            {
-                continue;
-            }
-
-            refusal = RefusalFor(dropperEntityId, in stack);
-            if (refusal != ItemDropRefusal.None)
-            {
-                return refusal;
-            }
-        }
-
-        return refusal;
-    }
 
     private ItemDropRefusal RefusalFor(int dropperEntityId, in InventoryItemStackComponent stack)
     {

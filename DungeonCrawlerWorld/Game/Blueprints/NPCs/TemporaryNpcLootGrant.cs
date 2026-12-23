@@ -43,7 +43,7 @@ public static class TemporaryNpcLootGrant
     /// count usually lands well under the roll with only 9 possible items to pick from --
     /// acceptable for throwaway test content. A rolled wand instead gets a random MaxCharges (1-20)
     /// with Charges set to match (full charge), via AddItemWithOverride -- the same "freshly
-    /// granted identical batch, not yet divergent" primitive WandGrantEffects.Grant itself uses,
+    /// granted identical batch" primitive WandGrantEffects.Grant itself uses,
     /// just with a flat random MaxCharges instead of one scaled off Intelligence. Every NPC granted
     /// the same roll shares one charged definition (ItemCatalog.GetOrCreateDerived) instead of
     /// building its own.

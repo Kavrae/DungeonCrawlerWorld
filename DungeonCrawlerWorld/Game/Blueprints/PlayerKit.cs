@@ -95,17 +95,15 @@ public static class PlayerKit
 
         ItemGrants.Grant(componentManager, entityId, context.Items.Get(BuiltInItemIds.WandOfFireball), quantity: WandOfFireballStartingQuantity);
 
-        // TEMPORARY -- exercises divergence in a field other than charges (see the per-slot item
-        // divergence work): a single Wand of Fireball with Adjacent targeting instead of the
-        // normal Circle, built directly via AddDivergentItem rather than WandGrantEffects.Grant
-        // since this is a synthetic, already-divergent single unit, not a fresh batch. Remove once
-        // a real, player-driven way to diverge a non-charge field exists.
+        // TEMPORARY -- exercises an Override in a field other than charges: a single Wand of
+        // Fireball with Adjacent targeting instead of the normal Circle, a stack of its own beside
+        // the batch above. Remove once a real, player-driven way to change a non-charge field exists.
         var baseWand = context.Items.Get(BuiltInItemIds.WandOfFireball);
         var adjacentTargetingWand = baseWand with
         {
             Activator = ((WandActivator)baseWand.Activator!) with { Targeting = new TargetingSpec(TargetShape.Adjacent, MaximumRange: 0, Modes: TargetingModes.GroundOnly, Anchor: TargetAnchor.Caster), Charges = TestAdjacentWandCharges, MaxCharges = TestAdjacentWandCharges },
         };
-        InventoryActions.AddDivergentItem(componentManager, entityId, adjacentTargetingWand);
+        InventoryActions.AddItemWithOverride(componentManager, entityId, adjacentTargetingWand, quantity: 1);
 
         var actions = context.Actions;
         var magicMissileOverride = ActionOverrideEffects.OverrideFlatDamage(actions.Get(BuiltInActionIds.MagicMissile), GameTags.DamageEnergy, MagicMissileDamage);

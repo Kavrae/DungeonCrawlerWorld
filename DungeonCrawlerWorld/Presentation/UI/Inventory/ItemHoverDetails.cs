@@ -5,12 +5,12 @@ using UIEngine.UI.Content;
 
 namespace Presentation.UI.Inventory;
 
-/// <summary>An item cell under the pointer: whose inventory it is in, the stack (none for a merged cell) and the item shown.</summary>
+/// <summary>An item cell under the pointer: whose inventory it is in, the stack (none for a loot box reward since used up) and the item shown.</summary>
 public readonly record struct ItemHoverTarget(int EntityId, uint? StackInstanceId, ItemDefinition Definition) : IHoverTarget<ItemHoverTarget>
 {
     public string Name => Definition.Name;
 
-    /// <summary>Whether this names the same cell as other -- the same stack, or for a merged cell the same item in the same inventory.</summary>
+    /// <summary>Whether this names the same cell as other -- the same stack, or with no stack the same item in the same inventory.</summary>
     public bool IsSameCellAs(in ItemHoverTarget other) =>
         EntityId == other.EntityId &&
         StackInstanceId == other.StackInstanceId &&

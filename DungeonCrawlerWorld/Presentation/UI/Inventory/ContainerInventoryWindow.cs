@@ -18,8 +18,8 @@ namespace Presentation.UI.Inventory;
 /// The window is exactly as wide as its grid's columns, unless it has a FixedWindowWidth. While the inventory has room for another stack (StackCapacity) the grid shows one row more than its cells fill (a full grid
 /// always has an empty row to drop into), and once it is full no more than its cells fill, from MinimumGridRows to MaximumGridRows; it gains the row the moment its last
 /// one fills and loses it once a row and one more cell have emptied, so the two mirror each other. Past
-/// MaximumGridRows it scrolls, its empty row the last one scrolled to (InventoryGridContent.ShowsTrailingEmptyRow), and widens by the scrollbar so no column is lost; until then it shows no scrollbar, so cells laid out before the grid has its rows never take a column away. Each stack is a cell of its own (never a Merged Stack, so
-/// the cells always match the header's stack count, which is what an inventory's capacity limits). The player can't
+/// MaximumGridRows it scrolls, its empty row the last one scrolled to (InventoryGridContent.ShowsTrailingEmptyRow), and widens by the scrollbar so no column is lost; until then it shows no scrollbar, so cells laid out before the grid has its rows never take a column away. Each stack is a cell of its own, so
+/// the cells always match the header's stack count, which is what an inventory's capacity limits. The player can't
 /// resize it; the subclass says what the summary reads and how the grid is shaped.
 /// </remarks>
 public abstract class ContainerInventoryWindow(
@@ -271,7 +271,6 @@ public abstract class ContainerInventoryWindow(
 
         // Activate is player-inventory-only (InventoryGridContent.CanActivate), so it is never reached here.
         _gridContent = new InventoryGridContent(world, inventoryServices, ElementPoolService, contextMenuController, EntityId, filterTag: GameplayTag.None, () => EntityId, mapViewState, _onItemSelected, static (_, _) => { }, static _ => { }, viewSetting: GridViewSetting);
-        _gridContent.GroupDivergedStacks = false;
         _gridWindow.SetContent(_gridContent);
         AddChild(_gridWindow);
     }

@@ -38,15 +38,6 @@ internal sealed class ShopDragDropResolver(ShopView shopView, ShopCommands shopC
             return false;
         }
 
-        if (context.MergedItemDefinitionId is not null)
-        {
-            // A shop's own stock never diverges (ShopStock.GrantRandomStock only ever calls
-            // InventoryActions.AddItem, which merges same-item stacks), so a Merged Stack drag
-            // touching a shop shouldn't normally arise -- claim and refuse outright rather than
-            // falling through to an unpriced batch transfer, keeping that guarantee even if it did.
-            return originIsShop || destinationIsShop;
-        }
-
         if (context.CurrencyType is not null)
         {
             // A shop's own currency can never be directly dragged out -- claim and no-op. A

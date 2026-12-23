@@ -38,7 +38,7 @@ public sealed class HotbarContextMenuTargetTests
         var itemCatalog = new ItemCatalog();
         itemCatalog.Register(new ItemDefinition(AppleId, "Apple", null, "a", Color.White, Tags: [], Effects: []));
         var boundStack = InventoryActions.AddItem(componentManager, PlayerEntityId, AppleId, quantity: 1);
-        var otherStack = InventoryActions.AddDivergentItem(componentManager, PlayerEntityId, new ItemDefinition(AppleId, "Apple", null, "a", Color.White, Tags: [], Effects: []));
+        var otherStack = InventoryActions.AddItemWithOverride(componentManager, PlayerEntityId, new ItemDefinition(AppleId, "Apple", null, "a", Color.White, Tags: [], Effects: []), quantity: 1);
         componentManager.Merge(PlayerEntityId, new ItemHotkeyBindingComponent(HotkeySlot.Slot2, boundStack));
 
         var fontService = TestFonts.Shared;

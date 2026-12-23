@@ -302,19 +302,17 @@ public sealed class ToggleItemPresentationTests
     }
 
     [TestMethod]
-    public void LitStack_KeepsACellOfItsOwn_WhileStacksAreGrouped()
+    public void LitStack_HasACellOfItsOwn()
     {
         var fixture = BuildGrid();
         var plainStackId = InventoryActions.AddItem(fixture.ComponentManager, GridPlayerEntityId, BuiltInItemIds.ToxicIdol, quantity: 3);
         Assert.IsTrue(ToggleItemActions.TryToggle(fixture.ComponentManager, fixture.ItemCatalog, GridPlayerEntityId, plainStackId, out var litStackId));
-        Assert.IsTrue(fixture.Grid.GroupDivergedStacks);
 
         fixture.Refresh();
 
         var cells = fixture.Cells;
         Assert.HasCount(2, cells);
-        CollectionAssert.AreEquivalent(new uint?[] { plainStackId, litStackId }, cells.Select(cell => cell.StackInstanceId).ToArray());
-        Assert.IsFalse(cells.Any(cell => cell.MergedStackBadgeVisible));
+        CollectionAssert.AreEquivalent(new[] { plainStackId, litStackId }, cells.Select(cell => cell.StackInstanceId).ToArray());
     }
 
     [TestMethod]

@@ -351,9 +351,8 @@ public sealed class BlueprintTests
         // 5 Scrolls of Healing, 5 Scrolls of Torch, 5 Vials of Warding (Burning+Poison immunity),
         // 5 Draughts of Insulation (Burning+Poison resistance) -- see the Effect/
         // ActionActivator plan's concrete test content. Plus a batch of 10 Wands of Fireball and
-        // one TEMPORARY divergent Adjacent-targeting test wand -- two separate stacks sharing
-        // BuiltInItemIds.WandOfFireball, since the divergent one carries its own Override -- see the per-slot
-        // item divergence work. Plus the TEMPORARY test tomes: one of Fireball, two of a composed spell, five Draughts of Dampening and five Draughts of Stillness (Paralysis).
+        // one TEMPORARY Adjacent-targeting test wand -- two separate stacks sharing
+        // BuiltInItemIds.WandOfFireball, since their Overrides differ. Plus the TEMPORARY test tomes: one of Fireball, two of a composed spell, five Draughts of Dampening and five Draughts of Stillness (Paralysis).
         var stacks = new List<InventoryItemStackComponent>();
         InventoryQueries.CopyStacksForEntity(ecsContext.ComponentManager.GetMultiPool<InventoryItemStackComponent>(), entityId, stacks);
         Assert.HasCount(21, stacks);
@@ -393,15 +392,11 @@ public sealed class BlueprintTests
         var wandOfFireballStacks = stacks.Where(stack => stack.ItemDefinitionId == BuiltInItemIds.WandOfFireball).ToList();
         Assert.HasCount(2, wandOfFireballStacks);
 
-        var plainWandStack = wandOfFireballStacks.Single(stack => !stack.IsDivergent);
-        Assert.AreEqual(10, plainWandStack.Quantity);
-        Assert.IsNotNull(plainWandStack.Override);
-        Assert.IsInstanceOfType<WandActivator>(plainWandStack.Override!.Activator);
-
-        var divergentWandStack = wandOfFireballStacks.Single(stack => stack.IsDivergent);
-        Assert.AreEqual(1, divergentWandStack.Quantity);
-        var divergentWandActivator = (WandActivator)divergentWandStack.Override!.Activator!;
-        Assert.AreEqual(TargetShape.Adjacent, divergentWandActivator.Targeting.Shape);
+        var adjacentWandStack = wandOfFireballStacks.Single(stack => ((WandActivator)stack.Override!.Activator!).Targeting.Shape == TargetShape.Adjacent);
+        Assert.AreEqual(1, adjacentWandStack.Quantity);
+        var wandBatchStack = wandOfFireballStacks.Single(stack => stack.StackInstanceId != adjacentWandStack.StackInstanceId);
+        Assert.AreEqual(10, wandBatchStack.Quantity);
+        Assert.IsInstanceOfType<WandActivator>(wandBatchStack.Override!.Activator);
 
         var hotkeyExpansionUnlock = ecsContext.ComponentManager.GetPackedPool<HotkeyExpansionUnlockComponent>().GetReadonly(entityId);
         Assert.AreEqual((short)5, hotkeyExpansionUnlock.UnlockedSlotCount);

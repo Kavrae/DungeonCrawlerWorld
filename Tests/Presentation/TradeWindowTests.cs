@@ -219,7 +219,7 @@ public sealed class TradeWindowTests
     }
 
     /// <summary>
-    /// Regression test for the "merged-stack-cell gotcha" -- two separate 5-unit stacks of the same item must combine into one 10-unit bulk-
+    /// Two separate 5-unit stacks of the same item must combine into one 10-unit bulk-
     /// price call, not two independent 5-unit calls, since bulk pricing is a non-linear per-band
     /// curve. Real shop stock seeded to 33 (Understocked, edges 25/37/63/75) specifically so the
     /// combined 10-unit sell walk (33-42) crosses into Normal at 37 -- a buggy per-stack-independent

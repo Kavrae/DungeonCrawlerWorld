@@ -141,7 +141,7 @@ public sealed class ItemDropsTests
     {
         var harness = CreateHarness();
         var potion = TestContent.Item(BuiltInItemIds.HealthPotion);
-        var stackId = InventoryActions.AddDivergentItem(harness.Components, harness.PlayerEntityId, potion with { Name = "Odd Potion" });
+        var stackId = InventoryActions.AddItemWithOverride(harness.Components, harness.PlayerEntityId, potion with { Name = "Odd Potion" }, quantity: 1);
 
         harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.WholeStackOf(stackId), AdjacentTile);
 
@@ -151,7 +151,7 @@ public sealed class ItemDropsTests
     }
 
     [TestMethod]
-    public void OneUnitOfADivergentStack_KeepsItsOverride()
+    public void OneUnitOfAStackWithAnOverride_KeepsIt()
     {
         var harness = CreateHarness();
         var potion = TestContent.Item(BuiltInItemIds.HealthPotion) with { Name = "Odd Potion" };
@@ -167,7 +167,7 @@ public sealed class ItemDropsTests
     {
         var harness = CreateHarness();
         var bound = TestContent.Item(BuiltInItemIds.HealthPotion) with { CanTrade = false };
-        var stackId = InventoryActions.AddDivergentItem(harness.Components, harness.PlayerEntityId, bound);
+        var stackId = InventoryActions.AddItemWithOverride(harness.Components, harness.PlayerEntityId, bound, quantity: 1);
 
         Assert.AreEqual(ItemDropRefusal.CannotTrade, harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.WholeStackOf(stackId), AdjacentTile));
         Assert.AreEqual(-1, harness.PileAt(AdjacentTile));

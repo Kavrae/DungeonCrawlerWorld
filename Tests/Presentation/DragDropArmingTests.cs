@@ -176,7 +176,7 @@ public sealed class DragDropArmingTests
         var fixture = Build();
         var overSlot = new HotbarSlotDropTarget(null!, HotkeySlot.Slot2);
         var fromSlot = new DragPayload(DragPayloadOrigin.HotbarSlot, ActionId: Guid.NewGuid(), OriginSlot: HotkeySlot.Slot1);
-        var mergedStack = new DragPayload(DragPayloadOrigin.InventoryCell, MergedItemDefinitionId: PotionItemId, OriginEntityId: PlayerEntityId);
+        var currency = new DragPayload(DragPayloadOrigin.Currency, CurrencyType: Game.Modules.Currency.CurrencyType.Gold, OriginEntityId: PlayerEntityId);
 
         fixture.Handler.OnDragOver(fixture.FromInventory, overSlot, Point.Zero);
         Assert.AreEqual(DropCursorText.BindText, fixture.CursorText.ShownText, "An item from the inventory.");
@@ -184,8 +184,8 @@ public sealed class DragDropArmingTests
         fixture.Handler.OnDragOver(fromSlot, overSlot, Point.Zero);
         Assert.AreEqual(DropCursorText.BindText, fixture.CursorText.ShownText, "An action from another slot.");
 
-        fixture.Handler.OnDragOver(mergedStack, overSlot, Point.Zero);
-        Assert.AreEqual(string.Empty, fixture.CursorText.ShownText, "A Merged Stack never binds.");
+        fixture.Handler.OnDragOver(currency, overSlot, Point.Zero);
+        Assert.AreEqual(string.Empty, fixture.CursorText.ShownText, "Currency never binds.");
     }
 
     [TestMethod]

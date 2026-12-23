@@ -28,32 +28,13 @@ public enum CellCompareState
 /// chrome needed, same reasoning Folder/Button use. IsBlocked gray-tints the icon, mirroring
 /// Folder's own disabled tint and MapWindow's dead-entity tint (all three now share the same
 /// SpriteOrGlyphRenderer draw primitive). A drag source (TryBeginContentDrag): a press picks up
-/// its stack, or a Merged Stack's shared item, as a DragPayload.
-///
-/// Once per-slot item divergence exists (see InventoryGridContent's own GroupDivergedStacks),
-/// this cell shows one of three things -- terms this codebase uses consistently for all three:
-/// a **Base item stack** (StackInstanceId set, IsDivergent false -- an ordinary, undiverged
-/// stack), a **Diverging item stack** shown on its own (StackInstanceId set, IsDivergent true --
-/// its own Override differs from the catalog original, e.g. a wand's own remaining charges), or
-/// a **Merged Stack**: a display-only cell standing in for two or more stacks (any mix of Base/
-/// Diverging) that share one ItemDefinitionId (StackInstanceId null -- there is no single stack a
-/// click/drag against this cell could mean; MergedStackBadgeVisible true whenever at least one
-/// member is Diverging). Clicking a Merged Stack's badge expands it into its own **Expansion Stacks** --
-/// the same underlying Base/Diverging cells it was standing in for, now shown individually (see
-/// InventoryGridContent.OnCellClicked/RebuildCells). CanBindToHotbar is false only for the Merged
-/// Stack case -- a Diverging item stack (whether standalone or currently shown as one of a Merged
-/// Stack's Expansion Stacks) is exactly as bindable as a Base one (see that property's own doc
-/// comment for why). A Merged Stack can still be dragged (see TryBeginContentDrag) -- just never dropped onto a hotbar slot -- so a future manual-sort gesture has something
-/// to build on; it's the one case that gets the disabled-cursor treatment while hovering a hotbar
-/// slot mid-drag.
+/// its stack as a DragPayload. Every cell stands for exactly one stack (StackInstanceId), so what a
+/// click, a drag or a menu option acts on is never in question.
 /// </summary>
 /// <summary>Not sealed -- ShopItemStackCell subclasses this for the shop-mode grid (sprite+name+price layout instead of icon+quantity-badge), reusing Configure/the base fill+hover/selected/eligible-glow drawing via its own DrawContent override. See that class's own doc comment.</summary>
 public class InventoryItemStackCell(ElementServices services, SpriteSheetService spriteSheetService)
     : Element(services), IContentDragSource, IShowsItemStacks
 {
-    private static readonly Color GroupBorderColor = Color.Black;
-    private const float GroupBorderThickness = 2f;
-
     /// <summary>Item Details Comparison's own "eligible to add" glow -- distinct from WindowPalette.AttentionGlow (Gold, the grid-square selected/armed color); also the same color a comparison column's own advantage-highlighted lines use (ItemDetailsWindow.BetterColor), so "green" reads consistently as "good" everywhere this feature touches. Also reused as-is by ShopItemStackCell's own eligible-glow (shop trade eligibility, not comparison, but the same "green means you can" visual language).</summary>
     public static readonly Color CompareEligibleGlowColor = Color.LightGreen;
 
@@ -63,26 +44,16 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     protected Color _glyphColor;
     private ItemRarity? _rarity;
     private int _quantity;
-    private bool _itemCanBindToHotbar;
-    private bool _groupBorderTop;
-    private bool _groupBorderBottom;
-    private bool _groupBorderLeft;
-    private bool _groupBorderRight;
     protected FontStashTextMeasurer _iconGlyphFontMeasurer = null!;
     protected SpriteFontBase _quantityFont = null!;
-    protected SpriteFontBase _badgeFont = null!;
+    protected SpriteFontBase _nameFont = null!;
     private SpriteFontBase _keyLabelFont = null!;
-
-    private const string MergedStackBadgeText = "+";
 
     /// <summary>As wide as the largest stack count can be: 1000, once Obsessive Collector raises the cap.</summary>
     private const string WidestQuantityText = "0000";
 
     /// <summary>The shadow drawn one pixel to the left of the count.</summary>
     private const float QuantityShadowWidth = 1f;
-
-    /// <summary>MergedStackBadgeText's width in _badgeFont, measured when the font is set, not per draw.</summary>
-    private float _mergedStackBadgeWidth;
 
     /// <summary>The quantity badge's text, rebuilt only when the quantity changes.</summary>
     private readonly KeyedCache<int, string> _quantityBadgeText = new();
@@ -94,30 +65,14 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     /// <summary>The entity whose inventory this cell belongs to -- what UiInputController's content-drag path reads as a transfer's origin entity when dropped onto a different entity's own grid (see InventoryActions.TryTransferStack). Every inventory grid has exactly one owning entity, so this is the same value for every cell InventoryGridContent builds.</summary>
     public int EntityId { get; private set; }
 
-    /// <summary>The exact stack this cell represents -- what UiInputController's content-drag path reads to bind a hotbar slot to one specific physical stack, not just "some stack of this item id" (see ItemHotkeyBindingComponent's own doc comment). Null for a merged group cell (see this class's own doc comment) -- there is no single stack to bind.</summary>
-    public uint? StackInstanceId { get; private set; }
+    /// <summary>The exact stack this cell represents -- what UiInputController's content-drag path reads to bind a hotbar slot to one specific physical stack, not just "some stack of this item id" (see ItemHotkeyBindingComponent's own doc comment).</summary>
+    public uint StackInstanceId { get; private set; }
 
     /// <summary>The key of the hotbar slot bound to this cell's stack, drawn over the icon as the slot draws it; null when no slot with a key holds it. Set every frame by InventoryGridContent, the player's grid only.</summary>
     public string? KeyLabel { get; set; }
 
-    /// <summary>True when this cell shows one single divergent stack on its own (not merged into a group) -- see this class's own doc comment.</summary>
-    public bool IsDivergent { get; private set; }
-
-    /// <summary>True when this cell is a merged group containing at least one divergent member -- drives the "+" Merged Stack badge, the signal a click should expand it (see InventoryGridContent.RebuildCells).</summary>
-    public bool MergedStackBadgeVisible { get; private set; }
-
-    /// <summary>
-    /// False for a merged group cell (StackInstanceId null -- there is no single stack a
-    /// drop onto a hotbar slot could mean), and for an item that can never be bound at all
-    /// (ItemHotkeyBindingQueries.CanBind -- a loot box). A single divergent stack -- whether it never needed
-    /// merging in the first place, or is currently shown as one of a Merged Stack's Expansion
-    /// Stacks after clicking to expand -- is exactly as bindable as a base stack: it already
-    /// resolves to one exact physical StackInstanceId, the same identity ItemActivationSystem's
-    /// own PeelWandCharge repoints a binding to automatically once a wand fires. Divergence itself
-    /// was never the thing worth blocking -- ambiguity (which physical stack a merged cell's drag
-    /// would even mean) is.
-    /// </summary>
-    public bool CanBindToHotbar => StackInstanceId is not null && _itemCanBindToHotbar;
+    /// <summary>False for an item that can never be bound to a hotbar slot (ItemHotkeyBindingQueries.CanBind -- a loot box).</summary>
+    public bool CanBindToHotbar { get; private set; }
 
     /// <summary>False for an item that never leaves its owner's inventory (ItemDefinition.CanTrade) -- no Give, Take, Sell, Buy or trade option is offered for it.</summary>
     public bool CanTrade { get; private set; }
@@ -131,16 +86,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     /// <summary>Whether the open context menu is about a stack this cell shows -- opened for this cell, another showing the same stack, or a hotbar slot bound to it -- as InventoryGridContent last read it from the menu; drawn over selection and hover.</summary>
     public bool IsContextMenuTarget { get; set; }
 
-    /// <summary>A Merged Stack's member stacks (empty for a cell showing one stack), set by its grid after Configure.</summary>
-    private readonly List<uint> _memberStackInstanceIds = [];
-
-    /// <summary>The stacks a Merged Stack cell stands for; empty for a cell showing one stack (StackInstanceId).</summary>
-    public IReadOnlyList<uint> MemberStackInstanceIds => _memberStackInstanceIds;
-
-    public void AddMemberStack(uint stackInstanceId) => _memberStackInstanceIds.Add(stackInstanceId);
-
-    public bool ShowsStack(int entityId, uint stackInstanceId) =>
-        entityId == EntityId && (StackInstanceId == stackInstanceId || _memberStackInstanceIds.Contains(stackInstanceId));
+    public bool ShowsStack(int entityId, uint stackInstanceId) => entityId == EntityId && StackInstanceId == stackInstanceId;
 
     /// <summary>Item Details Comparison's own per-frame state, set alongside IsSelected, independent of shop mode -- Eligible glows green (this item shares the anchor's Activator type, so clicking it would add it), Ineligible grey-tints the icon the same way IsDisabled already does, None (comparison not armed) draws neither. Comparison and shop-trade eligibility (ShopTradeEligible below) are computed and rendered independently -- a shop-ineligible item that's still comparison-eligible shows both cues at once (greyed icon, green comparison glow).</summary>
     public CellCompareState CompareState { get; set; }
@@ -171,8 +117,8 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     /// from a direct buy/sell -- ShopActions.TryBuyFromShop/TrySellToShop's own affordability check
     /// refuses it with no state changed either way) but CanStageInTrade true, so
     /// InventoryTransferDropHandler.AllowsDragStart/BuildItemContextMenu's "Add to trade" can still let it be picked up and
-    /// staged in the trade window -- only a wrong-tag item (CanTrade false) or a Merged Stack (no
-    /// single stack to trade) is ever fully blocked from that. False outside shop mode entirely.
+    /// staged in the trade window -- only a wrong-tag item (CanTrade false) is ever fully blocked
+    /// from that. False outside shop mode entirely.
     /// </summary>
     public bool CanStageInTrade { get; set; }
 
@@ -185,25 +131,17 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     /// <summary>
     /// cellSize is the caller's known fixed cell size (see InventoryGridContent), not ContentSize
     /// -- Configure runs immediately after CreateElement, before this cell's own layout has
-    /// necessarily settled. Unconditionally clears any group-border edges left over from a
-    /// previous Configure -- ElementPoolService reuses cell instances, so a cell that was
-    /// previously an expanded-group member must not still be drawing that border once it's
-    /// reconfigured for an unrelated stack (confirmed bug: the border "leaked" onto other items
-    /// this way). SetGroupBorderEdges, called separately afterward, is the only thing that turns
-    /// any of them back on for this Configure's cell.
+    /// necessarily settled.
     /// </summary>
-    public void Configure(int entityId, Guid itemDefinitionId, uint? stackInstanceId, Guid? spriteId, string glyph, Color glyphColor, int quantity, bool isDivergent, bool mergedStackBadgeVisible, bool canTrade, bool itemCanBindToHotbar, Vector2 cellSize, ItemRarity? rarity = null)
+    public void Configure(int entityId, Guid itemDefinitionId, uint stackInstanceId, Guid? spriteId, string glyph, Color glyphColor, int quantity, bool canTrade, bool canBindToHotbar, Vector2 cellSize, ItemRarity? rarity = null)
     {
         _rarity = rarity;
         CanTrade = canTrade;
-        _itemCanBindToHotbar = itemCanBindToHotbar;
+        CanBindToHotbar = canBindToHotbar;
         EntityId = entityId;
         ItemDefinitionId = itemDefinitionId;
         StackInstanceId = stackInstanceId;
         KeyLabel = null;
-        _memberStackInstanceIds.Clear();
-        IsDivergent = isDivergent;
-        MergedStackBadgeVisible = mergedStackBadgeVisible;
         _sprite = spriteSheetService.Sprites.FirstOrNull(spriteId);
         _glyph = glyph;
         _glyphColor = glyphColor;
@@ -212,15 +150,10 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
         IsBlocked = false;
         ShopTradeEligible = true;
         IsToggledOn = false;
-        _groupBorderTop = false;
-        _groupBorderBottom = false;
-        _groupBorderLeft = false;
-        _groupBorderRight = false;
         _iconGlyphFontMeasurer = FontService.GetTextMeasurer(FontService.GetFont((int)(cellSize.Y * GameFontChrome.InventoryStackIconGlyphFontFraction)));
         _quantityFont = QuantityFontFittingWidestCount(cellSize);
-        _badgeFont = FontService.GetFont((int)(cellSize.Y * GameFontChrome.InventoryStackBadgeFontFraction));
+        _nameFont = FontService.GetFont((int)(cellSize.Y * GameFontChrome.InventoryStackBadgeFontFraction));
         _keyLabelFont = FontService.GetFont((int)(cellSize.Y * GameFontChrome.HotbarOverlayFontFraction));
-        _mergedStackBadgeWidth = _badgeFont.MeasureString(MergedStackBadgeText).X;
     }
 
     /// <summary>The stack count's font: the chrome's fraction of the cell's height, made smaller only as far as the widest count needs to fit the cell's width.</summary>
@@ -230,22 +163,6 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
         var font = FontService.GetFont(fontSize);
         var widestCountWidth = font.MeasureString(WidestQuantityText).X + QuantityShadowWidth;
         return widestCountWidth <= cellSize.X ? font : FontService.GetFont((int)(fontSize * cellSize.X / widestCountWidth));
-    }
-
-    /// <summary>
-    /// Which of this cell's four edges sit on the outer perimeter of the currently-expanded
-    /// group it belongs to -- an edge draws the group border only when true (its row-major
-    /// neighbor on that side isn't also a member of the group, or there is no neighbor at all).
-    /// Only ever called for an expanded group's own member cells (see InventoryGridContent.
-    /// RebuildCells) -- every other cell stays at Configure's own all-false default, so this
-    /// border never shows anywhere else.
-    /// </summary>
-    public void SetGroupBorderEdges(bool top, bool bottom, bool left, bool right)
-    {
-        _groupBorderTop = top;
-        _groupBorderBottom = bottom;
-        _groupBorderLeft = left;
-        _groupBorderRight = right;
     }
 
     public override void DrawContent(GameTime gameTime)
@@ -262,14 +179,6 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
         }
 
         DrawKeyLabel(spriteBatch, bounds);
-
-        if (MergedStackBadgeVisible)
-        {
-            var badgePosition = new Vector2(ContentSize.X - _mergedStackBadgeWidth, 0);
-            ContrastTextRenderer.Draw(spriteBatch, _badgeFont, MergedStackBadgeText, badgePosition);
-        }
-
-        DrawGroupBorder(spriteBatch);
     }
 
     /// <summary>KeyLabel, if any, at the top-left of iconBounds -- the icon's square, as a hotbar slot draws its key.</summary>
@@ -329,34 +238,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     }
 
     /// <summary>
-    /// Replaces this cell's own normal border (see InventoryGridContent.RebuildCells, which
-    /// passes ShowBorder: false for an expanded group's member cells) rather than drawing
-    /// alongside it -- a solid black line only on the group's outer perimeter edges, so two
-    /// adjacent member cells share a clean, unbroken join with no border between them at all.
-    /// </summary>
-    private void DrawGroupBorder(SpriteEffectBatch spriteBatch)
-    {
-        if (!_groupBorderTop && !_groupBorderBottom && !_groupBorderLeft && !_groupBorderRight)
-        {
-            return;
-        }
-
-        var bounds = LocalContentRectangle;
-        var thickness = BorderThickness.Uniform(new Vector2(GroupBorderThickness, GroupBorderThickness));
-        var (top, bottom, left, right) = BorderThickness.GetEdgeRectangles(bounds, thickness);
-
-        BorderRenderer.Draw(
-            spriteBatch, BorderStyle.Flat, GroupBorderColor,
-            _groupBorderTop ? top : Rectangle.Empty,
-            _groupBorderBottom ? bottom : Rectangle.Empty,
-            _groupBorderLeft ? left : Rectangle.Empty,
-            _groupBorderRight ? right : Rectangle.Empty);
-    }
-
-    /// <summary>
-    /// Picks up this cell's stack, or a Merged Stack's shared item (no single stack -- tracked so it can still move between
-    /// inventories as a batch, refused only where it would bind to a hotbar slot). An item that can neither leave its
-    /// owner's inventory nor bind to the hotbar (a loot box) has nowhere a drop could send it, and a display-only cell (a
+    /// Picks up this cell's stack. An item that can neither leave its owner's inventory nor bind to the hotbar (a loot box) has nowhere a drop could send it, and a display-only cell (a
     /// loot box reward) stands for an item rather than holding it -- neither starts a drag.
     /// </summary>
     /// <remarks>
@@ -371,9 +253,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
             return false;
         }
 
-        var payload = StackInstanceId is { } stackInstanceId
-            ? new DragPayload(DragPayloadOrigin.InventoryCell, ItemStackInstanceId: stackInstanceId, OriginEntityId: EntityId, CanStageInTrade: CanStageInTrade)
-            : new DragPayload(DragPayloadOrigin.InventoryCell, MergedItemDefinitionId: ItemDefinitionId, OriginEntityId: EntityId, CanStageInTrade: CanStageInTrade);
+        var payload = new DragPayload(DragPayloadOrigin.InventoryCell, ItemStackInstanceId: StackInstanceId, OriginEntityId: EntityId, CanStageInTrade: CanStageInTrade);
         var ghostDimension = System.Math.Min(CurrentSize.X, CurrentSize.Y);
         start = new ContentDragStart(payload, new Vector2(ghostDimension, ghostDimension));
         return true;

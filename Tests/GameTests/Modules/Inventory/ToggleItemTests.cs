@@ -437,7 +437,7 @@ public sealed class ToggleItemTests
 
     /// <summary>A unit of a Toxic Idol that is switched FreeCast rather than Delayed, added unlit.</summary>
     private static uint AddFreeCastIdol(Harness harness, int entityId) =>
-        InventoryActions.AddDivergentItem(harness.Components, entityId, TestContent.Item(BuiltInItemIds.ToxicIdol) with { Activator = new ToggleItemActivator(new ActionTiming(ActionTimingCategory.FreeCast)) });
+        InventoryActions.AddItemWithOverride(harness.Components, entityId, TestContent.Item(BuiltInItemIds.ToxicIdol) with { Activator = new ToggleItemActivator(new ActionTiming(ActionTimingCategory.FreeCast)) }, quantity: 1);
 
     [TestMethod]
     public void ImmediateToggleItem_IsRefusedWhileActionLocked_AndSetsTheLockWhenItFlips()
@@ -445,7 +445,7 @@ public sealed class ToggleItemTests
         var harness = Build();
         var player = harness.PlayerEntityId;
         var immediateIdol = TestContent.Item(BuiltInItemIds.ToxicIdol) with { Activator = new ToggleItemActivator(new ActionTiming(ActionTimingCategory.Immediate)) };
-        var immediateStackId = InventoryActions.AddDivergentItem(harness.Components, player, immediateIdol);
+        var immediateStackId = InventoryActions.AddItemWithOverride(harness.Components, player, immediateIdol, quantity: 1);
         harness.LockPlayerUntil(1000);
 
         harness.QueueActivation(immediateStackId);
@@ -566,8 +566,8 @@ public sealed class ToggleItemTests
         var harness = Build();
         var player = harness.PlayerEntityId;
         var immediateIdol = TestContent.Item(BuiltInItemIds.ToxicIdol) with { Activator = new ToggleItemActivator(new ActionTiming(ActionTimingCategory.Immediate)) };
-        InventoryActions.AddDivergentItem(harness.Components, player, immediateIdol);
-        var litStackId = InventoryActions.AddDivergentItem(harness.Components, player, immediateIdol with { Activator = new ToggleItemActivator(new ActionTiming(ActionTimingCategory.Immediate), IsToggledOn: true) });
+        InventoryActions.AddItemWithOverride(harness.Components, player, immediateIdol, quantity: 1);
+        var litStackId = InventoryActions.AddItemWithOverride(harness.Components, player, immediateIdol with { Activator = new ToggleItemActivator(new ActionTiming(ActionTimingCategory.Immediate), IsToggledOn: true) }, quantity: 1);
         harness.LockPlayerUntil(1000);
 
         harness.QueueActivation(litStackId);

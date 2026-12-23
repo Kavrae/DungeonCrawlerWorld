@@ -1034,7 +1034,7 @@ public sealed class ActionTargetingController(
     /// needs for every targeting computation below, so callers stop caring which kind they're
     /// dealing with past this point. Resolves the armed item through its bound *stack*
     /// (InventoryQueries.TryResolveEffectiveItem), not a bare catalog lookup by item id -- a
-    /// diverged stack's own Override (e.g. a wand carrying non-default Targeting) is what actually
+    /// stack's own Override (e.g. a wand carrying non-default Targeting) is what actually
     /// gets read, not always the catalog original. A drop's is DropTargeting.
     /// </summary>
     private bool TryGetArmedActivator(out IActionActivator activator)
