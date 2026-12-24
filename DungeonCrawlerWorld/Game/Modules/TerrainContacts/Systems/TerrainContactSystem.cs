@@ -251,7 +251,7 @@ public sealed class TerrainContactSystem : ISystem
 
     private EffectOutcome ApplyContact(int entityId, ushort terrainTypeId, TerrainDefinition contact, long now, bool announcesRefusal)
     {
-        var context = new EffectContext(_effectServices, ActionSource.FromTerrain(terrainTypeId), SourceEntityId: null, entityId, contact.Name, contact.ContactTags, now)
+        var context = new EffectContext(_effectServices, ActionSource.FromTerrain(terrainTypeId), contact.Id, SourceEntityId: null, entityId, contact.Name, contact.ContactTags, now)
         {
             GroundContactBodyPartRule = new BodyPartTargetRule(contact.GroundContactBodyPart, BodyPartFallback.Bottommost),
             AnnouncesRefusal = announcesRefusal,

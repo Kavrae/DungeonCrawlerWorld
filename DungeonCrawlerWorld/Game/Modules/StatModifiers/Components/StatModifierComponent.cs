@@ -10,7 +10,7 @@ namespace Game.Modules.StatModifiers.Components;
 /// the same or different stats and stack freely. Never mutates the stat it targets: every
 /// reader recomputes the effective value from the stat's own untouched base plus whichever
 /// modifiers are currently active (see StatModifierMath.GetEffectiveValue) -- so nothing about
-/// this component changes after Add except ExpiresAtFrame, which a refresh moves
+/// this component changes after Add except when its grantor grants it again
 /// (StatModifierEffects.ApplyOrRefresh); it is removed outright by StatModifierExpirySystem once
 /// ExpiresAtFrame arrives.
 ///
@@ -41,7 +41,8 @@ public partial struct StatModifierComponent(
     float magnitude,
     uint expiresAtFrame,
     ActionSource source,
-    GameplayTag conditionTag = default)
+    GameplayTag conditionTag = default,
+    Guid grantorId = default)
 {
     public StatModifierTarget Target { get; init; } = target;
     public StatModifierOperation Operation { get; init; } = operation;
@@ -55,4 +56,8 @@ public partial struct StatModifierComponent(
     [ReadOnlyProperty]
     public ActionSource Source { get; init; } = source;
     public GameplayTag ConditionTag { get; init; } = conditionTag;
+
+    /// <summary>The definition whose effect granted this (EffectContext.GrantorId), which a second grant of the same modifier is matched by; Guid.Empty for one added directly, which no grant ever matches.</summary>
+    [ReadOnlyProperty]
+    public Guid GrantorId { get; init; } = grantorId;
 }

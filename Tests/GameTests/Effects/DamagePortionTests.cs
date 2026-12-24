@@ -44,7 +44,7 @@ public sealed class DamagePortionTests
             EffectContext.FromEntity(Services, SourceId, targetId, TestActivatables.Action(tags: tags), Build.Context.SimulationClock.CurrentFrame);
 
         public EffectContext SourcelessContext(int targetId = PlainTargetId) =>
-            new(Services, ActionSource.Admin, SourceEntityId: null, targetId, "Test", default, Build.Context.SimulationClock.CurrentFrame);
+            new(Services, ActionSource.Admin, GrantorId: Guid.Empty, SourceEntityId: null, targetId, "Test", default, Build.Context.SimulationClock.CurrentFrame);
 
         public float TotalHealthOf(int entityId) =>
             HealthQueries.TryGetTotals(Services.Health, Services.BodyParts, Services.StatModifiers, entityId, out var current, out _) ? current : 0f;

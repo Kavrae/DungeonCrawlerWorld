@@ -191,39 +191,36 @@ internal static class EffectEntryCodecs
     {
         public override ContentSchema Schema { get; } = new(nameof(StatModifierGrant),
         [
-            ContentField.Enum<StatModifierTarget>("tg", "Target", isRequired: true),
-            ContentField.Enum<StatModifierOperation>("op", "Operation"),
-            ContentField.Enum<StatModifierPolarity>("pol", "Polarity", isRequired: true),
+            ContentField.Enum<StatModifierTarget>(StatModifierGrantContent.TargetKey, "Target", isRequired: true),
+            ContentField.Enum<StatModifierOperation>(StatModifierGrantContent.OperationKey, "Operation"),
+            ContentField.Enum<StatModifierPolarity>(StatModifierGrantContent.PolarityKey, "Polarity", isRequired: true),
             ContentField.Boolean("cm", "Can be modified"),
             ContentField.Number("m", "Magnitude"),
             ContentField.OptionalInteger("d", "Duration in frames (none: permanent)", 0, ushort.MaxValue),
-            ContentField.Tag("ct", "Condition tag", GameTagDomains.Activation),
-            ContentField.Enum("st", "Stacking", StatModifierStacking.Add),
+            ContentField.Tag(StatModifierGrantContent.ConditionTagKey, "Condition tag", GameTagDomains.Activation),
             ContentField.Boolean("fd", "Duration is fixed (never scaled)"),
         ]);
 
         public override void WriteProperties(ContentWriter writer, StatModifierGrant value)
         {
-            writer.Enum("tg", value.Target);
-            writer.Enum("op", value.Operation);
-            writer.Enum("pol", value.Polarity);
+            writer.Enum(StatModifierGrantContent.TargetKey, value.Target);
+            writer.Enum(StatModifierGrantContent.OperationKey, value.Operation);
+            writer.Enum(StatModifierGrantContent.PolarityKey, value.Polarity);
             writer.Boolean("cm", value.CanModify);
             writer.Number("m", value.Magnitude);
             writer.OptionalInteger("d", value.DurationFrames);
-            writer.Tag("ct", value.ConditionTag);
-            writer.Enum("st", value.Stacking, StatModifierStacking.Add);
+            writer.Tag(StatModifierGrantContent.ConditionTagKey, value.ConditionTag);
             writer.Boolean("fd", value.FixedDuration);
         }
 
         public override StatModifierGrant Read(ContentObject element) => new(
-            element.Enum<StatModifierTarget>("tg"),
-            element.Enum<StatModifierOperation>("op"),
-            element.Enum<StatModifierPolarity>("pol"),
+            element.Enum<StatModifierTarget>(StatModifierGrantContent.TargetKey),
+            element.Enum<StatModifierOperation>(StatModifierGrantContent.OperationKey),
+            element.Enum<StatModifierPolarity>(StatModifierGrantContent.PolarityKey),
             element.Boolean("cm"),
             element.Number("m"),
             ContentNumbers.UInt16(element.OptionalInteger("d"), "d"),
-            element.Tag("ct"),
-            element.Enum("st", StatModifierStacking.Add),
+            element.Tag(StatModifierGrantContent.ConditionTagKey),
             element.Boolean("fd"));
     }
 
@@ -340,4 +337,13 @@ internal static class EffectEntryCodecs
 public static class TerrainChangeContent
 {
     public const string TerrainKey = "tr";
+}
+
+/// <summary>The keys of a StatModifierGrant record that say which modifier it is, for finding a repeated one in a record.</summary>
+internal static class StatModifierGrantContent
+{
+    public const string TargetKey = "tg";
+    public const string OperationKey = "op";
+    public const string PolarityKey = "pol";
+    public const string ConditionTagKey = "ct";
 }

@@ -15,6 +15,7 @@ using Game.Modules.Core.Components;
 using Game.Modules.Inventory;
 using Game.Modules.ProcessingTier;
 using Game.Modules.ProcessingTier.Components;
+using Game.Modules.StatModifiers;
 using Game.Modules.StatusEffects;
 using Game.Spawning;
 using Game.Tags;
@@ -166,6 +167,7 @@ public static class GameBuildPass
         TerrainContentValidation.EnsureValid(context);
         ImmunityContentValidation.EnsureValid(context);
         StatusEffectContentValidation.EnsureValid(context);
+        StatModifierContentValidation.EnsureValid(context);
         AreaContentValidation.EnsureValid(context);
         _ = context.Content.Redirects;
     }

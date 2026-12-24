@@ -2368,8 +2368,7 @@ record so a new input widens no call site):
 - `EffectTextNames` carries tags (with plural names, `GameplayTagRegistry.GetPluralDisplayName`), terrain, status
   tick lengths (`IStatusEffectDisplay.FramesPerDurationTick`), modifier sources and items. Each is optional, with a
   raw-name fallback, so the hover and hotbar summaries need none of them.
-- There is no "Stackable" line: buffs from one source are meant never to stack (Game TODO "Buffs and debuffs from the
-  same source don't stack").
+- There is no "Stackable" line: nothing stacks with itself ("Buffs from one definition never stack").
 
 **Values as used.** The player is the source and the target has no modifiers:
 - Each entry works out its own amounts with `IEffectEntry.PreviewAmounts`, beside `Apply` and through the same
@@ -4292,7 +4291,7 @@ may carry several, and everything that reacts to a type reacts to that type's sh
   fixed for the session like an aura. Fire stops fire damage and Burning, Toxic toxic damage and Poison,
   Electrical lightning damage and Paralysis, Physical all physical damage, Energy energy damage. They replaced
   status-effect immunity: `ImmunityComponent` (Multi pool: a held instance per toggle key, else one per immunity and
-  source, numbered by `Instance` so each is a timer of its own, a second grant from the same source extending it), `Immunities` (`IsImmuneToStatus`, the damage check in `DamageImmunities`),
+  grantor, numbered by `Instance` so each is a timer of its own, a second grant by the same grantor extending it), `Immunities` (`IsImmuneToStatus`, the damage check in `DamageImmunities`),
   `ImmunityGrant` (an `IReversibleEffectEntry`). A blueprint declares its immunities on the definition
   (`Immunities`), never in `Build`. A hit an immunity stops entirely lands nothing and publishes
   `DamageImmunityBlockedEvent` (logged `BLOCKED`); a refused status publishes `ImmunityBlockedEvent`.
@@ -4301,8 +4300,8 @@ may carry several, and everything that reacts to a type reacts to that type's sh
   The Health window shows an immunity held several times (a race's, a potion's, a toggle's) as one row with its
   longest-lasting instance's time (`HealthView.CopyImmunities`); hovering it lists every source and its own time left,
   longest first (`HealthView.CopyImmunityInstances`, `HealthWindow.BuildImmunitySourceRows`) -- the non-stacking
-  buffs of other games, with the sources in the tooltip; one grantor (an entity through one cause, whatever it was
-  called then) holds one instance (`Immunities.IsSameGrantor`). A blocked hit shows "Immune" where its number would be
+  buffs of other games, with the sources in the tooltip; one grantor (`ImmunityComponent.GrantorId`, the granting
+  definition, whoever used it) holds one instance ("Buffs from one definition never stack"). A blocked hit shows "Immune" where its number would be
   (`FloatingTextKind.DamageImmune`), and a refusal is announced once per application (`EffectSequence.ApplyEntry`): lava
   whose fire damage and Burning are both refused shows one "Immune".
 - **Content as of 2026-12-04:** Magic Missile Magic + Energy (+ a little Blunt); Lightning Bolt Lightning;
@@ -4310,6 +4309,33 @@ may carry several, and everything that reacts to a type reacts to that type's sh
   name the portion they override by type, `ActionOverrideEffects.OverrideFlatDamage`); Volatile Concoction Blast +
   Fire + Poison; Ghost immune to Physical, Fire and Poison; shrines to Fire, Poison and Electrical; Draught of
   Dampening (Energy) and Vial of Warding (Fire, Poison) last 5 minutes.
+
+### Buffs from one definition never stack (2026-12-24)
+
+`PLAN-non-stacking-buffs.md`. Drinking one potion twice used to hold its modifier twice; now it renews it. Different
+things still add up, and no record has to ask for either.
+
+- **The source is the definition, by Guid.** `EffectContext.GrantorId` is required, so no applier can forget it. It is
+  separate from `Source`, which stays the credit and the name a tooltip shows. `Source` was the key before, and was
+  wrong three ways: two casters of one buff stacked it, two definitions sharing a name counted as one, and an aura,
+  whose credit moves with its strongest contributor, had to opt out.
+  - A scroll's grantor is its spell for what the scroll casts, and the scroll for its own activation effects.
+  - An overridden action and a wand short of charges keep their Guid, so each is one source with its original.
+  - A chained effect keeps the grantor of what triggered it.
+- **One modifier per grantor, target, operation, polarity and condition tag** (`StatModifierEffects.ApplyOrRefresh`).
+  Strength is the magnitude's size: a stronger grant replaces the held one whole, a weaker one changes nothing, and an
+  equal one keeps the later expiry and credits the latest user. A renewal therefore never shortens a buff.
+- **One definition can't grant the same modifier twice** (`StatModifierContentValidation`, per record in
+  `ContentChecks`): only one of them would hold, so the record fails at its line and column.
+- **What no effect grants always adds.** Races, classes and injured parts use `StatModifierEffects.Apply`, whose
+  modifiers hold `Guid.Empty`, which matches nothing.
+- **Immunities use the same key** (`ImmunityComponent.GrantorId`; a blueprint's own immunities use its Guid). They have
+  no strength, so a second grant only keeps the later expiry. What a toggle holds is known by its held-grant key.
+- **Content:** the `"st"` key is gone, and `CoreModule`'s content version is 5. A record still holding it is refused.
+- **Cost** (headless Release A/B, seed 1, frames 600-3600, same fingerprint `B429C309C924FE39`):
+  `EcsContext.Update` 1.295 ms/frame before and 1.297 after, inside the run-to-run spread. The 16-byte Guid adds 6.0 MB
+  to a 683 MB heap (immunities 4.8, modifiers 1.3). A 4-byte session handle would save about 4.5 MB of that and need a
+  table and a persistent form for snapshots, so the Guid stays.
 
 ### Auras, terrain contact, Healing Shrine, Holy Ground
 
@@ -4329,7 +4355,8 @@ What was built:
   lists (`Game.Effects`), not a vocabulary of their own: the first version had `ContactDamage` and
   `ContactStatModifier`, hand-written copies of `DirectDamage` and `StatModifierGrant` that a new
   terrain behaviour would have had to keep adding to.
-- **`StatModifierEffects.ApplyOrRefresh`**: one modifier per source, its expiry replaced.
+- **`StatModifierEffects.ApplyOrRefresh`**: one modifier per source, its expiry replaced (since 2026-12-24 one per
+  granting definition, keeping the later expiry: "Buffs from one definition never stack").
 - **One effect vocabulary** (`Game.Effects`): auras and terrain contacts hold
   the same `Effect` lists actions and items do. Decisions: no source entity means no crit, no
   ability bonus and no Outgoing modifiers; an aura's effects are attributed to the aura

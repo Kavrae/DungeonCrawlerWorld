@@ -225,7 +225,7 @@ public sealed class EntityBuilder
         }
     }
 
-    /// <summary>Makes entityId immune for good to each immunity part grants, credited to the entity through that part ("Ghost"); one it already holds for good is left as it is, keeping the part that granted it first.</summary>
+    /// <summary>Makes entityId immune for good to each immunity part grants, credited to the entity through that part ("Ghost") and granted by it, so each part's is an instance of its own.</summary>
     private void GrantImmunities(ComponentManager componentManager, int entityId, BlueprintDefinition part)
     {
         var immunityIds = part.Immunities;
@@ -250,7 +250,7 @@ public sealed class EntityBuilder
         var source = World.ActionSource.FromEntityIdentity(_entityKeys.GetKey(entityId), identityHandle);
         for (var index = 0; index < immunityIds.Count; index++)
         {
-            Immunities.GrantPermanent(immunities, _immunities, entityId, _immunities.GetId(immunityIds[index]), source);
+            Immunities.GrantPermanent(immunities, _immunities, entityId, _immunities.GetId(immunityIds[index]), source, part.Id);
         }
     }
 

@@ -31,6 +31,7 @@ public sealed class EffectOriginTests
     private const int SourceEntityId = 1;
     private const int TargetEntityId = 2;
     private const ushort LavaTerrainTypeId = 7;
+    private static readonly Guid GrantorId = new("00000000-0000-0000-0000-0000000000e1");
 
     /// <summary>Every roll succeeds: a crit whenever one is rolled, and a chained effect always triggers.</summary>
     private sealed class AlwaysLowRandom : Random
@@ -68,7 +69,7 @@ public sealed class EffectOriginTests
 
         /// <summary>A context with no source entity, attributed to a terrain -- what a terrain contact or an aura builds.</summary>
         public EffectContext Sourceless(float magnitude = 1f) =>
-            new(Services(), ActionSource.FromTerrain(LavaTerrainTypeId), SourceEntityId: null, TargetEntityId, "Lava", ActivatorTags: [], Now: 0) { Magnitude = magnitude };
+            new(Services(), ActionSource.FromTerrain(LavaTerrainTypeId), GrantorId, SourceEntityId: null, TargetEntityId, "Lava", ActivatorTags: [], Now: 0) { Magnitude = magnitude };
 
         public EffectContext FromEntity() =>
             EffectContext.FromEntity(Services(), SourceEntityId, TargetEntityId, TestActivatables.Action(), now: 0);
@@ -458,55 +459,31 @@ public sealed class EffectOriginTests
         Assert.AreEqual(ActionSource.FromTerrain(LavaTerrainTypeId), fixture.ComponentManager.GetPackedPool<BurningTimerComponent>().GetReadonly(TargetEntityId).Source);
     }
 
+    /// <summary>Whoever is credited: an aura names its strongest contributor, which changes, and two casters of one spell are two sources.</summary>
     [TestMethod]
-    public void StatModifierGrant_RefreshFromSameSource_HoldsOneModifierAndMovesItsExpiry()
+    public void StatModifierGrant_FromOneDefinition_HoldsOneWhoeverIsCredited_AndMovesItsExpiry()
     {
         var fixture = WithSimpleHealth();
-        var grant = new StatModifierGrant(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, CanModify: true, Magnitude: -0.1f, DurationFrames: 100,
-            Stacking: StatModifierStacking.RefreshFromSameSource);
-
-        grant.Apply(fixture.Sourceless());
-        grant.Apply(fixture.Sourceless() with { Now = 40 });
-
-        Assert.AreEqual(1, fixture.StatModifiers.CountForEntity(TargetEntityId));
-        Assert.AreEqual(140u, fixture.StatModifiers.GetReadonlyByDenseIndex(fixture.StatModifiers.GetFirstDenseIndex(TargetEntityId)).ExpiresAtFrame);
-    }
-
-    [TestMethod]
-    public void StatModifierGrant_RefreshFromSameSource_FromAnotherSource_HoldsTwo()
-    {
-        var fixture = WithSimpleHealth();
-        var grant = new StatModifierGrant(StatModifierTarget.BehaviorCaution, StatModifierOperation.Multiplicative, StatModifierPolarity.Debuff, CanModify: true, Magnitude: 3f, DurationFrames: 100,
-            Stacking: StatModifierStacking.RefreshFromSameSource);
-
-        grant.Apply(fixture.Sourceless());
-        grant.Apply(fixture.Sourceless() with { Source = ActionSource.Admin });
-
-        Assert.AreEqual(2, fixture.StatModifiers.CountForEntity(TargetEntityId));
-    }
-
-    [TestMethod]
-    public void StatModifierGrant_RefreshFromAnySource_HoldsOneWhoeverGivesIt_AndMovesItsExpiry()
-    {
-        var fixture = WithSimpleHealth();
-        var grant = new StatModifierGrant(StatModifierTarget.BehaviorCaution, StatModifierOperation.Multiplicative, StatModifierPolarity.Debuff, CanModify: true, Magnitude: 3f, DurationFrames: 100,
-            Stacking: StatModifierStacking.RefreshFromAnySource);
+        var grant = new StatModifierGrant(StatModifierTarget.BehaviorCaution, StatModifierOperation.Multiplicative, StatModifierPolarity.Debuff, CanModify: true, Magnitude: 3f, DurationFrames: 100);
 
         grant.Apply(fixture.Sourceless());
         grant.Apply(fixture.Sourceless() with { Source = ActionSource.Admin, Now = 40 });
 
         Assert.AreEqual(1, fixture.StatModifiers.CountForEntity(TargetEntityId));
-        Assert.AreEqual(140u, fixture.StatModifiers.GetReadonlyByDenseIndex(fixture.StatModifiers.GetFirstDenseIndex(TargetEntityId)).ExpiresAtFrame);
+        var held = fixture.StatModifiers.GetReadonlyByDenseIndex(fixture.StatModifiers.GetFirstDenseIndex(TargetEntityId));
+        Assert.AreEqual(140u, held.ExpiresAtFrame);
+        Assert.AreEqual(ActionSource.Admin, held.Source);
+        Assert.AreEqual(GrantorId, held.GrantorId);
     }
 
     [TestMethod]
-    public void StatModifierGrant_Add_HoldsOnePerGrant()
+    public void StatModifierGrant_FromAnotherDefinition_HoldsTwo()
     {
         var fixture = WithSimpleHealth();
         var grant = new StatModifierGrant(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, CanModify: true, Magnitude: -0.1f, DurationFrames: 100);
 
         grant.Apply(fixture.Sourceless());
-        grant.Apply(fixture.Sourceless());
+        grant.Apply(fixture.Sourceless() with { GrantorId = Guid.NewGuid() });
 
         Assert.AreEqual(2, fixture.StatModifiers.CountForEntity(TargetEntityId));
     }

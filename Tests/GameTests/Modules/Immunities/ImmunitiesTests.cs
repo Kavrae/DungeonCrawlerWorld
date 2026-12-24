@@ -144,7 +144,7 @@ public sealed class ImmunitiesTests
     {
         var (components, immunities) = Build();
         var poison = Catalog.GetId(BuiltInImmunityIds.Toxic);
-        Game.Modules.Immunity.Immunities.Grant(immunities, Catalog, EntityId, poison, FrameDeadline.After(0, 600), ActionSource.Admin);
+        Game.Modules.Immunity.Immunities.Grant(immunities, Catalog, EntityId, poison, FrameDeadline.After(0, 600), ActionSource.Admin, TestImmunities.GrantorId);
         Game.Modules.Immunity.Immunities.GrantHeld(immunities, Catalog, EntityId, poison, heldGrantKey: 7, ActionSource.Admin);
 
         Game.Modules.Immunity.Immunities.RevokeHeld(immunities, EntityId, poison, heldGrantKey: 7);
@@ -160,7 +160,7 @@ public sealed class ImmunitiesTests
         var poison = Catalog.GetId(BuiltInImmunityIds.Toxic);
         Game.Modules.Immunity.Immunities.GrantHeld(immunities, Catalog, EntityId, poison, heldGrantKey: 7, ActionSource.Admin);
 
-        Game.Modules.Immunity.Immunities.Grant(immunities, Catalog, EntityId, poison, FrameDeadline.After(0, 600), ActionSource.Admin);
+        Game.Modules.Immunity.Immunities.Grant(immunities, Catalog, EntityId, poison, FrameDeadline.After(0, 600), ActionSource.Admin, TestImmunities.GrantorId);
 
         Assert.AreEqual(2, immunities.CountForEntity(EntityId));
     }
@@ -185,27 +185,34 @@ public sealed class ImmunitiesTests
     }
 
     [TestMethod]
-    public void GrantingAgainFromTheSameSource_ExtendsItsOneInstance()
+    [DataRow(100u, 300u, 300u)]
+    [DataRow(300u, 100u, 300u)]
+    [DataRow(FrameDeadline.Never, 300u, FrameDeadline.Never)]
+    public void GrantingAgainByOneDefinition_KeepsItsOneInstanceToTheLaterExpiry_CreditedToTheLatestSource(uint firstExpiry, uint secondExpiry, uint expected)
     {
         var (_, immunities) = Build();
         var fireId = Catalog.GetId(BuiltInImmunityIds.Fire);
 
-        Game.Modules.Immunity.Immunities.Grant(immunities, Catalog, EntityId, fireId, expiresAtFrame: 100, ActionSource.Admin);
-        Game.Modules.Immunity.Immunities.Grant(immunities, Catalog, EntityId, fireId, expiresAtFrame: 300, ActionSource.Admin);
+        Game.Modules.Immunity.Immunities.Grant(immunities, Catalog, EntityId, fireId, firstExpiry, TestSources.Entity(1), TestImmunities.GrantorId);
+        Game.Modules.Immunity.Immunities.Grant(immunities, Catalog, EntityId, fireId, secondExpiry, TestSources.Entity(2), TestImmunities.GrantorId);
 
         Assert.AreEqual(1, immunities.CountForEntity(EntityId));
-        Assert.AreEqual(300u, immunities.GetReadonlyByDenseIndex(immunities.GetFirstDenseIndex(EntityId)).ExpiresAtFrame);
+        var held = immunities.GetReadonlyByDenseIndex(immunities.GetFirstDenseIndex(EntityId));
+        Assert.AreEqual(expected, held.ExpiresAtFrame);
+        Assert.AreEqual(TestSources.Entity(2), held.Source);
+        Assert.AreEqual(TestImmunities.GrantorId, held.GrantorId);
     }
 
+    /// <summary>One source credited for both: what tells them apart is the definition.</summary>
     [TestMethod]
-    public void GrantingFromAnotherSource_AddsAnInstanceOfItsOwn_ThatExpiresAlone()
+    public void GrantingByAnotherDefinition_AddsAnInstanceOfItsOwn_ThatExpiresAlone()
     {
         var (_, immunities) = Build();
         var fireId = Catalog.GetId(BuiltInImmunityIds.Fire);
         var expiry = new Game.Modules.Immunity.Systems.ImmunityExpirySystem(immunities, SimulationScope.Unscoped);
 
-        Game.Modules.Immunity.Immunities.GrantPermanent(immunities, Catalog, EntityId, fireId, ActionSource.Admin);
-        Game.Modules.Immunity.Immunities.Grant(immunities, Catalog, EntityId, fireId, expiresAtFrame: 5, ActionSource.AI);
+        Game.Modules.Immunity.Immunities.GrantPermanent(immunities, Catalog, EntityId, fireId, ActionSource.Admin, TestImmunities.GrantorId);
+        Game.Modules.Immunity.Immunities.Grant(immunities, Catalog, EntityId, fireId, expiresAtFrame: 5, ActionSource.Admin, Guid.NewGuid());
 
         Assert.AreEqual(2, immunities.CountForEntity(EntityId));
 
@@ -216,28 +223,19 @@ public sealed class ImmunitiesTests
 
         Assert.AreEqual(1, immunities.CountForEntity(EntityId));
         var remaining = immunities.GetReadonlyByDenseIndex(immunities.GetFirstDenseIndex(EntityId));
-        Assert.AreEqual(ActionSource.Admin, remaining.Source);
+        Assert.AreEqual(TestImmunities.GrantorId, remaining.GrantorId);
         Assert.AreEqual(FrameDeadline.Never, remaining.ExpiresAtFrame);
     }
 
     [TestMethod]
-    public void TheSameGrantorUnderANewName_ExtendsItsOneInstance_AndIsShownAsItIsNow()
+    public void GrantingWithNoGrantor_AlwaysAddsAnInstance()
     {
-        var (components, immunities) = Build();
-        components.Keys.Issue(1);
+        var (_, immunities) = Build();
         var fireId = Catalog.GetId(BuiltInImmunityIds.Fire);
-        var cause = new SourceCause(SourceCauseKind.Item, "Fire Ward");
-        var before = ActionSource.FromEntity(components, components.Keys, 1, new Game.Blueprints.BlueprintRegistry(), cause);
-        Game.Modules.Immunity.Immunities.Grant(immunities, Catalog, EntityId, fireId, expiresAtFrame: 100, before);
-        components.Merge(1, new Game.Modules.Crawler.Components.CrawlerComponent(7));
-        var after = ActionSource.FromEntity(components, components.Keys, 1, new Game.Blueprints.BlueprintRegistry(), cause);
 
-        Game.Modules.Immunity.Immunities.Grant(immunities, Catalog, EntityId, fireId, expiresAtFrame: 300, after);
+        Game.Modules.Immunity.Immunities.Grant(immunities, Catalog, EntityId, fireId, expiresAtFrame: 100, ActionSource.Admin, Guid.Empty);
+        Game.Modules.Immunity.Immunities.Grant(immunities, Catalog, EntityId, fireId, expiresAtFrame: 300, ActionSource.Admin, Guid.Empty);
 
-        Assert.AreNotEqual(before, after);
-        Assert.AreEqual(1, immunities.CountForEntity(EntityId));
-        var held = immunities.GetReadonlyByDenseIndex(immunities.GetFirstDenseIndex(EntityId));
-        Assert.AreEqual(300u, held.ExpiresAtFrame);
-        Assert.AreEqual(after, held.Source);
+        Assert.AreEqual(2, immunities.CountForEntity(EntityId));
     }
 }

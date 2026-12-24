@@ -6,10 +6,11 @@ using Game.World;
 
 namespace Game.Modules.StatModifiers;
 
-/// <summary>Grants stat modifiers: Apply always adds a new one, ApplyOrRefresh keeps one per source.</summary>
-/// <remarks>There is no stacking cap, unlike Poison's MaxStacks, since none has been requested for stat modifiers.</remarks>
+/// <summary>Grants stat modifiers: Apply always adds a new one, ApplyOrRefresh keeps one per definition granting it.</summary>
 public static class StatModifierEffects
 {
+    /// <summary>Adds a modifier no definition's effect granted -- a race's, a class's, an injured body part's -- beside whatever entityId holds, identical ones included.</summary>
+    /// <remarks>It holds no grantor, so an effect's grant never renews or replaces it.</remarks>
     /// <param name="expiresAtFrame">The frame the modifier is removed on -- FrameDeadline.After(now, duration), or FrameDeadline.Never for a permanent one. Expiry scheduling is automatic: StatModifierExpirySystem watches the pool, so nothing else has to be written alongside it.</param>
     public static void Apply(
         ComponentManager componentManager,
@@ -25,15 +26,15 @@ public static class StatModifierEffects
         componentManager.GetMultiPool<StatModifierComponent>().Add(entityId, new StatModifierComponent(
             target, operation, polarity, canModify, magnitude, expiresAtFrame, source, conditionTag));
 
-    /// <summary>Grants the modifier, or -- if entityId already holds the same modifier from the same source -- moves that one's expiry to expiresAtFrame instead of adding a second.</summary>
+    /// <summary>Grants the modifier, or -- if entityId already holds the same modifier from the same definition -- renews or replaces that one instead of adding a second.</summary>
     /// <remarks>
-    /// "The same" is every field but the expiry: target, operation, polarity, magnitude, condition tag
-    /// and source. So a buff an entity keeps being given by one thing (terrain it stands on) is held
-    /// once and kept topped up, while the same buff from something else stacks with it as any other
-    /// modifier would -- unless fromAnySource, which leaves the source out, so the one modifier is held
-    /// whatever gave it. The expiry is replaced, not extended: a refresh can shorten it. The entity's
-    /// expiry timer follows on its own -- StatModifierExpirySystem watches the pool.
+    /// "The same" is the grantor, target, operation, polarity and condition tag, whoever source is: two casters of one
+    /// spell give one modifier. Strength is the magnitude's size. An equally strong grant keeps the later of the two
+    /// expiries, so a renewal never shortens it, and credits the latest source; a stronger one replaces the held one
+    /// whole; a weaker one changes nothing. A grant with no grantor (Guid.Empty) is always added. The entity's expiry
+    /// timer follows on its own -- StatModifierExpirySystem watches the pool.
     /// </remarks>
+    /// <param name="grantorId">The definition whose effect this is (EffectContext.GrantorId).</param>
     public static void ApplyOrRefresh(
         MultiComponentPool<StatModifierComponent> statModifiers,
         int entityId,
@@ -44,16 +45,16 @@ public static class StatModifierEffects
         float magnitude,
         uint expiresAtFrame,
         ActionSource source,
-        GameplayTag conditionTag = default,
-        bool fromAnySource = false)
+        Guid grantorId,
+        GameplayTag conditionTag = default)
     {
-        var modifier = new StatModifierComponent(target, operation, polarity, canModify, magnitude, expiresAtFrame, source, conditionTag);
+        var modifier = new StatModifierComponent(target, operation, polarity, canModify, magnitude, expiresAtFrame, source, conditionTag, grantorId);
 
-        using (var heldModifier = statModifiers.TryWriteFirst(entityId, new SameGrantMatcher(modifier, fromAnySource)))
+        using (var heldModifier = statModifiers.TryWriteFirst(entityId, new SameGrantMatcher(modifier)))
         {
             if (heldModifier.Found)
             {
-                heldModifier.Value.ExpiresAtFrame = expiresAtFrame;
+                heldModifier.Value = Combine(in heldModifier.Value, in modifier);
                 return;
             }
         }
@@ -61,14 +62,27 @@ public static class StatModifierEffects
         statModifiers.Add(entityId, modifier);
     }
 
-    private readonly struct SameGrantMatcher(StatModifierComponent granted, bool fromAnySource) : IComponentMatcher<StatModifierComponent>
+    /// <summary>What an entity holding held has once granted, the same modifier, is granted too.</summary>
+    private static StatModifierComponent Combine(in StatModifierComponent held, in StatModifierComponent granted)
+    {
+        var heldStrength = MathF.Abs(held.Magnitude);
+        var grantedStrength = MathF.Abs(granted.Magnitude);
+        if (grantedStrength != heldStrength)
+        {
+            return grantedStrength > heldStrength ? granted : held;
+        }
+
+        return granted with { ExpiresAtFrame = Math.Max(held.ExpiresAtFrame, granted.ExpiresAtFrame) };
+    }
+
+    private readonly struct SameGrantMatcher(StatModifierComponent granted) : IComponentMatcher<StatModifierComponent>
     {
         public bool Matches(in StatModifierComponent held) =>
             held.Target == granted.Target
             && held.Operation == granted.Operation
             && held.Polarity == granted.Polarity
-            && held.Magnitude == granted.Magnitude
             && held.ConditionTag == granted.ConditionTag
-            && (fromAnySource || held.Source == granted.Source);
+            && held.GrantorId == granted.GrantorId
+            && granted.GrantorId != Guid.Empty;
     }
 }

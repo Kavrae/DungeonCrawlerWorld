@@ -61,7 +61,7 @@ public sealed class ActivationPreviews(EffectServices effectServices, Simulation
     /// <summary>The amounts aura's effects carry where its power is power, as one of its ticks applies them: no source entity, the amounts multiplied by its strength (AuraDefinition.MagnitudeAt).</summary>
     public IReadOnlyDictionary<IEffectEntry, EffectAmountPreview> PreviewAura(AuraDefinition aura, float power)
     {
-        var context = new EffectContext(effectServices, ActionSource.FromAura(effectServices.AuraSources.GetId(aura)), SourceEntityId: null, EffectContext.NoTargetEntity, aura.EffectName, aura.Tags, simulationClock.CurrentFrame)
+        var context = new EffectContext(effectServices, ActionSource.FromAura(effectServices.AuraSources.GetId(aura)), aura.Id, SourceEntityId: null, EffectContext.NoTargetEntity, aura.EffectName, aura.Tags, simulationClock.CurrentFrame)
         {
             Magnitude = aura.MagnitudeAt(power),
         };

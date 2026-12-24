@@ -45,7 +45,7 @@ public sealed class ActivationPreviewTests
             EffectContext.FromEntity(Services, UserId, targetId, definition, Build.Context.SimulationClock.CurrentFrame);
 
         public EffectContext AuraTickContext(AuraDefinition aura, float power, int targetId) =>
-            new(Services, ActionSource.Admin, SourceEntityId: null, targetId, aura.EffectName, aura.Tags, Build.Context.SimulationClock.CurrentFrame)
+            new(Services, ActionSource.Admin, GrantorId: Guid.Empty, SourceEntityId: null, targetId, aura.EffectName, aura.Tags, Build.Context.SimulationClock.CurrentFrame)
             {
                 Magnitude = aura.MagnitudeAt(power),
             };
@@ -54,7 +54,7 @@ public sealed class ActivationPreviewTests
             HealthQueries.TryGetTotals(Services.Health, Services.BodyParts, Services.StatModifiers, entityId, out var current, out _) ? current : 0f;
 
         public void Wound(int entityId, short damage) =>
-            new DirectDamage(GameTags.DamagePhysical, damage, damage).Apply(new EffectContext(Services, ActionSource.Admin, SourceEntityId: null, entityId, "Test", default, Build.Context.SimulationClock.CurrentFrame));
+            new DirectDamage(GameTags.DamagePhysical, damage, damage).Apply(new EffectContext(Services, ActionSource.Admin, GrantorId: Guid.Empty, SourceEntityId: null, entityId, "Test", default, Build.Context.SimulationClock.CurrentFrame));
     }
 
     private static Session BuildSession()

@@ -92,7 +92,7 @@ public sealed class SimpleHealthRaceTests
     }
 
     private static EffectContext ContextFor(GameBuildPassResult build, int entityId) =>
-        new(build.Context.EffectServices, ActionSource.Admin, SourceEntityId: null, entityId, "Test", default, build.Context.SimulationClock.CurrentFrame);
+        new(build.Context.EffectServices, ActionSource.Admin, GrantorId: Guid.Empty, SourceEntityId: null, entityId, "Test", default, build.Context.SimulationClock.CurrentFrame);
 
     private static void Simulate(GameBuildPassResult build, int frames)
     {

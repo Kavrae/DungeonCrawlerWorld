@@ -812,16 +812,16 @@ public sealed class TerrainContactSystemTests
         Assert.IsFalse(fixture.Exposures.GetReadonlyByDenseIndex(fixture.Exposures.GetFirstDenseIndex(MoverEntityId)).Refused);
     }
 
-    /// <summary>Holy Ground's shape: a repeating contact granting a modifier that refreshes, held once however long the entity stands there and lasting its own duration after the latest application.</summary>
+    /// <summary>Holy Ground's shape: a repeating contact granting a modifier, held once however long the entity stands there and lasting its own duration after the latest application.</summary>
     [TestMethod]
-    public void RepeatingContactWithARefreshingModifier_HoldsOneModifierAndKeepsMovingItsExpiry()
+    public void RepeatingContactWithAModifier_HoldsOneModifierAndKeepsMovingItsExpiry()
     {
         const ushort BlessingFrames = 600;
         var fixture = BuildForChanges();
         var statModifiers = fixture.Components.GetMultiPool<StatModifierComponent>();
         fixture.MapQuery.SetTerrain(OnHazard, fixture.Terrain.Register(TestTerrain.Define("test:blessed", "Blessed", "", "*", default,
             Contact: new TestTerrainContact(
-                [new Effect([new StatModifierGrant(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, CanModify: true, -0.1f, BlessingFrames, Stacking: StatModifierStacking.RefreshFromSameSource)])],
+                [new Effect([new StatModifierGrant(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, CanModify: true, -0.1f, BlessingFrames)])],
                 RepeatEveryFrames: TickIntervalFrames))));
 
         fixture.Harness.Move(OffHazard, OnHazard);

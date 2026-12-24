@@ -11,10 +11,10 @@ namespace Game.Modules.Immunity;
 
 /// <summary>The one place an entity's immunities are asked about and granted: every status applier, StatusEffectGrant and HealthDamage ask here, and every grant goes through here.</summary>
 /// <remarks>
-/// Each source holds its own instance of an immunity outside a toggle: a source granting it again extends its instance
-/// to the later deadline (FrameDeadline.Never being the latest), another source adds one beside it under the next free
-/// instance number, so every source shows with its own time left and the timer wheel never sees two timers with one
-/// identity. A toggle's is an instance of its own under its key (GrantHeld), beside any other, and RevokeHeld takes
+/// Each definition granting an immunity holds its own instance of it outside a toggle, whoever used it: granted again, its
+/// instance keeps the later deadline (FrameDeadline.Never being the latest), and another definition adds one beside it
+/// under the next free instance number, so every source shows with its own time left and the timer wheel never sees two
+/// timers with one identity. A toggle's is an instance of its own under its key (GrantHeld), beside any other, and RevokeHeld takes
 /// back only that one.
 /// </remarks>
 public static class Immunities
@@ -92,9 +92,10 @@ public static class Immunities
         return anyStopped;
     }
 
-    /// <summary>Makes entityId immune under immunityId until expiresAtFrame (FrameDeadline.Never for permanent), held for source: the instance the same grantor already holds outside a toggle (IsSameGrantor) keeps the later deadline and takes source as it is now, and another grantor's stays as it is beside a new one.</summary>
-    /// <remarks>An entity holding an instance of the immunity from every one of 256 grantors extends the first instead: no instance number is left for another.</remarks>
-    public static void Grant(MultiComponentPool<ImmunityComponent> immunities, ImmunityCatalog catalog, int entityId, byte immunityId, uint expiresAtFrame, ActionSource source)
+    /// <summary>Makes entityId immune under immunityId until expiresAtFrame (FrameDeadline.Never for permanent), credited to source: the instance grantorId already granted outside a toggle keeps the later deadline and is credited to source now, and another grantor's stays as it is beside a new one.</summary>
+    /// <remarks>A grant with no grantor (Guid.Empty) matches none. An entity holding an instance of the immunity from every one of 256 grantors extends the first instead: no instance number is left for another.</remarks>
+    /// <param name="grantorId">The definition whose effect this is (EffectContext.GrantorId), or the blueprint whose immunity it is.</param>
+    public static void Grant(MultiComponentPool<ImmunityComponent> immunities, ImmunityCatalog catalog, int entityId, byte immunityId, uint expiresAtFrame, ActionSource source, Guid grantorId)
     {
         var sameGrantorDenseIndex = -1;
         var firstUnheldDenseIndex = -1;
@@ -107,7 +108,7 @@ public static class Immunities
                 continue;
             }
 
-            if (IsSameGrantor(immunity.Source, source))
+            if (grantorId != Guid.Empty && immunity.GrantorId == grantorId)
             {
                 sameGrantorDenseIndex = denseIndex;
                 break;
@@ -139,7 +140,7 @@ public static class Immunities
             newInstance = freeInstance;
         }
 
-        immunities.Add(entityId, new ImmunityComponent(immunityId, catalog.Get(immunityId).StatusEffectBits, expiresAtFrame, source, ImmunityComponent.NoHeldGrantKey, newInstance));
+        immunities.Add(entityId, new ImmunityComponent(immunityId, catalog.Get(immunityId).StatusEffectBits, expiresAtFrame, source, ImmunityComponent.NoHeldGrantKey, newInstance, grantorId));
     }
 
     /// <summary>Words of the mask of instance numbers taken (one bit each, 256 in all).</summary>
@@ -160,8 +161,8 @@ public static class Immunities
     }
 
     /// <summary>Grant with no expiry, for an entity immune by what it is (a blueprint's immunities).</summary>
-    public static void GrantPermanent(MultiComponentPool<ImmunityComponent> immunities, ImmunityCatalog catalog, int entityId, byte immunityId, ActionSource source) =>
-        Grant(immunities, catalog, entityId, immunityId, FrameDeadline.Never, source);
+    public static void GrantPermanent(MultiComponentPool<ImmunityComponent> immunities, ImmunityCatalog catalog, int entityId, byte immunityId, ActionSource source, Guid grantorId) =>
+        Grant(immunities, catalog, entityId, immunityId, FrameDeadline.Never, source, grantorId);
 
     /// <summary>Makes entityId immune under immunityId for as long as the toggle heldGrantKey holds it: an instance of its own, beside any other, which only RevokeHeld under the same key ends.</summary>
     public static void GrantHeld(MultiComponentPool<ImmunityComponent> immunities, ImmunityCatalog catalog, int entityId, byte immunityId, uint heldGrantKey, ActionSource source)
@@ -179,11 +180,6 @@ public static class Immunities
     {
         public bool Matches(in ImmunityComponent immunity) => immunity.ImmunityId == immunityId && immunity.HeldGrantKey == heldGrantKey;
     }
-
-    /// <summary>Whether two sources are the same grantor: one entity through one cause (its name or crawler number at the time aside, which an identity also holds), or the same terrain, aura or other source.</summary>
-    private static bool IsSameGrantor(ActionSource held, ActionSource granting) =>
-        held == granting
-        || (held.Kind == ActionSourceKind.Entity && granting.Kind == ActionSourceKind.Entity && held.Key == granting.Key && held.Cause == granting.Cause);
 
     private readonly struct ExtendFromSourceUpdate(uint expiresAtFrame, ActionSource source) : IComponentUpdater<ImmunityComponent>
     {

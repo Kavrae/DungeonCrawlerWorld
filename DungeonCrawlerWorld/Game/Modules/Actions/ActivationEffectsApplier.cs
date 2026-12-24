@@ -21,7 +21,7 @@ public static class ActivationEffectsApplier
         }
     }
 
-    /// <summary>The context a definition's activation effects apply in: source and target both entityId.</summary>
+    /// <summary>The context a definition's activation effects apply in: source and target both entityId, and the definition itself their grantor, since a scroll's are its own and not its spell's.</summary>
     internal static EffectContext UserContext(EffectServices effectServices, int entityId, ActivatableDefinition definition, long now) =>
-        EffectContext.FromEntity(effectServices, entityId, entityId, definition, now);
+        EffectContext.FromEntity(effectServices, entityId, entityId, definition, now) with { GrantorId = definition.Id };
 }

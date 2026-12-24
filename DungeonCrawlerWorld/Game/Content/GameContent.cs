@@ -271,7 +271,7 @@ public sealed class GameContent
             if (terrain.Value.SpriteId is { } spriteId && !HasSprite(spriteId))
             {
                 var location = terrain.Location;
-                var column = location.Layer.TryReadBytes(location.File, out var fileBytes) && LineBytes(fileBytes, location.Line) is { } lineBytes ? ColumnOfSprite(lineBytes, location.File) : 0;
+                var column = RecordBytesAt(location) is { } recordBytes ? ColumnOfSprite(recordBytes, location.File) : 0;
                 failures.Add(SpriteReferenceFailure(location.Layer, location.File, location.Line, column, terrain.Value.Id, terrain.Value.Name, spriteId));
             }
         }
@@ -453,6 +453,10 @@ public sealed class GameContent
     /// <summary>The 1-based column a record's own sprite's value ("sp") starts at, in recordBytes, one record's line; 0 when it can't be found.</summary>
     private static int ColumnOfSprite(byte[] recordBytes, string file) =>
         Engine.Json.JsonSourceMap.Of(recordBytes, file).TryGetPosition(SpriteKey, out _, out var column) ? column : 0;
+
+    /// <summary>The bytes of the table line a record was read from, or null when the layer no longer holds it.</summary>
+    internal static byte[]? RecordBytesAt(ContentRecordLocation location) =>
+        location.Layer.TryReadBytes(location.File, out var fileBytes) ? LineBytes(fileBytes, location.Line) : null;
 
     /// <summary>The bytes of the 1-based line in a file's bytes, or null past its end.</summary>
     private static byte[]? LineBytes(byte[] fileBytes, int line)

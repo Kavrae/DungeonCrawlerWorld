@@ -21,7 +21,7 @@ public sealed class ImmunityExpirySystemTests
     private static ImmunityExpirySystem CreateSystem(MultiComponentPool<ImmunityComponent> immunities) => new(immunities, new SimulationScope(static _ => true));
 
     private static void Grant(MultiComponentPool<ImmunityComponent> immunities, Guid immunity, uint expiresAtFrame) =>
-        Game.Modules.Immunity.Immunities.Grant(immunities, Catalog, EntityId, Catalog.GetId(immunity), expiresAtFrame, ActionSource.Admin);
+        Game.Modules.Immunity.Immunities.Grant(immunities, Catalog, EntityId, Catalog.GetId(immunity), expiresAtFrame, ActionSource.Admin, TestImmunities.GrantorId);
 
     private static void Run(ImmunityExpirySystem system, long from, long to)
     {

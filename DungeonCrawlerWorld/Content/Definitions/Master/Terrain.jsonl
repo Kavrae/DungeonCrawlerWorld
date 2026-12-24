@@ -1,7 +1,7 @@
-{"fmt":1,"table":"Terrain","ver":{"CoreModule":4,"TerrainModule":2}}
+{"fmt":1,"table":"Terrain","ver":{"CoreModule":5,"TerrainModule":2}}
 {"id":"xKH22S6LOk-cHQAAAAAFAQ","n":"Stone floor","d":"Roughly shaped stone floor.","g":"][","sp":"6g2achWFbIm4ncEjjh-kgg"}
 {"id":"xKH22S6LOk-cHQAAAAAFAg","n":"Dirt","d":"Ordinary dirt. Nothing special.","g":"..","sp":"CqGjGlOu24K-DuOLBoTg3Q"}
 {"id":"xKH22S6LOk-cHQAAAAAFAw","n":"Grass","d":"Ordinary grass. Nothing special.","g":",,","gc":4278254716,"sp":"68kEmKfNF4KkBRb4iBrDgA"}
 {"id":"xKH22S6LOk-cHQAAAAAFBA","n":"Lava","d":"Hot lava. I do not recommend stepping on it.","g":"~~","gc":4278255615,"sp":"EhKohvg8LYeDIKX_xmXgoQ","pc":4,"fx":[{"e":[{"$":"DirectDamage","p":[{"ty":"Damage.Fire","mn":10,"mx":10}],"bp":{"k":"GroundContact"}},{"$":"StatusEffectGrant","ty":"Burning","c":8,"md":"TopUpTo","bp":{"k":"GroundContact"}}]},{"e":[{"$":"AuraSourceGrant","au":"xKH22S6LOk-cHQAAAAADAQ","p":8,"s":3}]}],"t":["Damage.Fire"],"re":60}
 {"id":"xKH22S6LOk-cHQAAAAAFBQ","n":"Wall","d":"Basic wall. Default implementation.","g":"[][]","gc":4289309097,"sp":"SRuMv671zo6Qi8soTrS6ow","bm":true}
-{"id":"xKH22S6LOk-cHQAAAAAFBg","n":"Holy Ground","d":"Hallowed earth. Standing on it mends wounds and turns blows aside for a while after.","g":"*","pc":0.5,"fx":[{"e":[{"$":"StatModifierGrant","tg":"IncomingDamage","op":"Multiplicative","pol":"Buff","cm":true,"m":-0.1,"d":18000,"st":"RefreshFromSameSource"}]},{"e":[{"$":"AuraSourceGrant","au":"xKH22S6LOk-cHQAAAAADBQ","p":8,"s":3}]}],"re":60}
+{"id":"xKH22S6LOk-cHQAAAAAFBg","n":"Holy Ground","d":"Hallowed earth. Standing on it mends wounds and turns blows aside for a while after.","g":"*","pc":0.5,"fx":[{"e":[{"$":"StatModifierGrant","tg":"IncomingDamage","op":"Multiplicative","pol":"Buff","cm":true,"m":-0.1,"d":18000}]},{"e":[{"$":"AuraSourceGrant","au":"xKH22S6LOk-cHQAAAAADBQ","p":8,"s":3}]}],"re":60}

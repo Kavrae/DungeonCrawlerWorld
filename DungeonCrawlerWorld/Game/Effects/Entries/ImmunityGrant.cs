@@ -7,8 +7,8 @@ namespace Game.Effects.Entries;
 /// <summary>Grants the immunity ImmunityId names (the content's Immunities table) to context.TargetEntityId: a hard gate on the damage types and status effects it lists (Immunities), not a scale.</summary>
 /// <remarks>
 /// DurationFrames (null = permanent) is scaled as a buff's is (EffectDurations.Scale) and turned into a deadline from
-/// context.Now. Granted through Immunities.Grant, so an immunity the target already has from the same grantor (its source)
-/// is extended, and one from another grantor stays beside it with its own time. Permanent and held by a toggle
+/// context.Now. Granted through Immunities.Grant, so an immunity the target already has from the same definition (context.GrantorId)
+/// is extended, and one from another stays beside it with its own time. Permanent and held by a toggle
 /// (context.HeldGrantKey set), it is an immunity of the toggle's own, taken
 /// back by Revert when the toggle goes off; any other instance of it stays.
 /// </remarks>
@@ -43,7 +43,7 @@ public sealed record ImmunityGrant(Guid ImmunityId, ushort? DurationFrames = nul
         var durationFrames = EffectDurations.Scale(in context, DurationFrames, StatModifierPolarity.Buff);
         var expiresAtFrame = durationFrames is { } frames ? FrameDeadline.After(context.Now, frames) : FrameDeadline.Never;
 
-        Immunities.Grant(services.Immunities, services.ImmunityCatalog, context.TargetEntityId, immunityId, expiresAtFrame, context.Source);
+        Immunities.Grant(services.Immunities, services.ImmunityCatalog, context.TargetEntityId, immunityId, expiresAtFrame, context.Source, context.GrantorId);
         return EffectOutcome.Applied;
     }
 

@@ -1,7 +1,8 @@
 # Plan: Buffs and debuffs from the same source don't stack
 
-**Status:** Written 2026-12-24, nothing built. The rule itself is settled in TODO.md ("Buffs and debuffs from the same
-source don't stack"). Decisions 1-7 are proposals; the three under "Questions" need your answer.
+**Status:** Written 2026-12-24. Complete 2026-12-24: all three phases built, checked in game and measured. The rule comes from TODO.md ("Buffs and debuffs from the same source don't
+stack"). The three questions were answered 2026-12-24 (see "Answers"), which settles Decisions 1-3. Decisions 4-7 are
+proposals nobody has objected to.
 
 ## Goal
 
@@ -27,6 +28,7 @@ Found by reading the code; not reproduced in a running game.
 - **A refresh can shorten a buff**, since it replaces the expiry.
 - **Immunities** already refresh, but by entity and name, so two casters give two instances.
 - **Activation disables** already follow the rule: a second grant from the same entry extends the first.
+- **Size changes** (Grow, Shrink) already follow it too: the same change again only lasts longer.
 - **Status effects** have their own stack limits and don't change.
 
 ## Decisions
@@ -36,6 +38,9 @@ Found by reading the code; not reproduced in a running game.
 - `EffectContext` gains a required `GrantorId`: the Guid of the action, item, aura or terrain whose effects are being
   applied. Being required, no applier can forget it.
 - It is separate from `Source`, which stays what it is: who gets the credit, and the name a tooltip shows.
+- **A scroll's grantor is its spell.** Reading the scroll while the spell's buff runs renews it, and the other way round.
+  The scroll's own activation effects aren't the spell's, so their grantor is the scroll.
+- **Who cast it doesn't matter.** The same spell from two casters is one source.
 - A chained effect keeps the grantor of what triggered it.
 - An action a race overrides keeps the action's Guid, and a wand with fewer charges keeps the wand's. Both count as the
   same source as the original.
@@ -87,9 +92,8 @@ effect. They hold no grantor (`Guid.Empty`), and a grant never matches one. A Go
 
 ### Phase 1: stat modifiers
 
-- **Before starting:** save a Release baseline (`pre-non-stacking-buffs`). The working tree holds unfinished body plan
-  work, so take it once that is settled, or the comparison measures both.
-- **Rule:** `EffectContext.GrantorId`, set in `EffectContext.FromEntity` (action, item), `AuraSystem`,
+- **Before starting:** save a Release baseline (`pre-non-stacking-buffs`).
+- **Rule:** `EffectContext.GrantorId`, set in `EffectContext.FromEntity` (action, item, a scroll's spell), `AuraSystem`,
   `TerrainContactSystem`, `ActivationPreviews` and `FallingDrops` (`Guid.Empty`: it only deals damage).
 - **Storage:** `StatModifierComponent.GrantorId`, `init` and `[ReadOnlyProperty]`, so entity snapshots save it.
 - **Grant:** `StatModifierEffects.ApplyOrRefresh` takes the grantor and applies Decision 3. `StatModifierGrant` always
@@ -102,6 +106,7 @@ effect. They hold no grantor (`Guid.Empty`), and a grant never matches one. A Go
 - **Tests:**
   - the same potion twice holds one modifier with the later expiry; two different potions hold two;
   - two casters of one action hold one, credited to the later caster;
+  - a spell and a scroll of it hold one, in either order (a test spell: no current scroll grants a buff);
   - two definitions with the same name hold two;
   - stronger, weaker and shorter second grants;
   - two Dread Idols hold one Dread; Holy Ground still holds one and expires on time;
@@ -146,15 +151,10 @@ effect. They hold no grantor (`Guid.Empty`), and a grant never matches one. A Go
 - **Crafted variants.** Two crafted potions with the same effect have different Guids, so they stack. That follows the rule
   as written, but crafting many near-identical potions would bring the exploit back. Decide it with crafting.
 
-## Questions
+## Answers
 
-1. **Is a scroll the same source as its spell?**
-   - Proposed: **yes**. A scroll casts its spell, so reading one while the spell's buff runs renews it.
-   - The TODO's wording ("the action, the item") would make them two sources that stack.
-   - Neither of today's scrolls (Healing, Torch) grants a buff, so this only sets the rule for later.
-2. **Two casters, one buff: one modifier?**
-   - Proposed: **yes**, as the TODO says the source "is not the entity that used it".
-   - The cost is that a group of the same creature can't pile one debuff onto you, or one buff onto an ally.
-3. **When strengths differ, keep the stronger?**
-   - Proposed: **yes** (Decision 3).
-   - The alternative is that the newest always wins, which is simpler but lets a weak cast overwrite a strong one.
+Given 2026-12-24:
+
+1. **A scroll and its spell are the same source** (Decision 1).
+2. **The same spell from different casters doesn't stack** (Decisions 1 and 2).
+3. **The strongest takes priority** (Decision 3).

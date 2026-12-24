@@ -11,13 +11,16 @@ internal static class TestImmunities
 {
     public static ImmunityCatalog Catalog => TestContent.Immunities;
 
+    /// <summary>The definition every grant here is made by, so granting an immunity again renews it.</summary>
+    public static readonly Guid GrantorId = new("00000000-0000-0000-0000-0000000000a7");
+
     /// <summary>immunityGuid for good, credited to Admin.</summary>
     public static void GrantPermanent(ComponentManager componentManager, int entityId, Guid immunityGuid) =>
-        Immunities.GrantPermanent(componentManager.GetMultiPool<ImmunityComponent>(), Catalog, entityId, Catalog.GetId(immunityGuid), ActionSource.Admin);
+        Immunities.GrantPermanent(componentManager.GetMultiPool<ImmunityComponent>(), Catalog, entityId, Catalog.GetId(immunityGuid), ActionSource.Admin, GrantorId);
 
     /// <summary>immunityGuid until expiresAtFrame, credited to Admin.</summary>
     public static void Grant(ComponentManager componentManager, int entityId, Guid immunityGuid, uint expiresAtFrame) =>
-        Immunities.Grant(componentManager.GetMultiPool<ImmunityComponent>(), Catalog, entityId, Catalog.GetId(immunityGuid), expiresAtFrame, ActionSource.Admin);
+        Immunities.Grant(componentManager.GetMultiPool<ImmunityComponent>(), Catalog, entityId, Catalog.GetId(immunityGuid), expiresAtFrame, ActionSource.Admin, GrantorId);
 
     /// <summary>The ImmunityComponent a permanent grant of immunityGuid adds.</summary>
     public static ImmunityComponent Permanent(Guid immunityGuid) => Component(immunityGuid, FrameDeadline.Never);
@@ -26,7 +29,7 @@ internal static class TestImmunities
     public static ImmunityComponent Component(Guid immunityGuid, uint expiresAtFrame)
     {
         var immunityId = Catalog.GetId(immunityGuid);
-        return new ImmunityComponent(immunityId, Catalog.Get(immunityId).StatusEffectBits, expiresAtFrame, ActionSource.Admin);
+        return new ImmunityComponent(immunityId, Catalog.Get(immunityId).StatusEffectBits, expiresAtFrame, ActionSource.Admin, grantorId: GrantorId);
     }
 
     /// <summary>The damage immunities over componentManager's pool and the built-in catalog.</summary>

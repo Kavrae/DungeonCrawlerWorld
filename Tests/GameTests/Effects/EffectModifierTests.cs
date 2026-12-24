@@ -45,7 +45,7 @@ public sealed class EffectModifierTests
             EffectContext.FromEntity(Build.Context.EffectServices, SourceId, TargetId, TestActivatables.Action(tags: tags), Build.Context.SimulationClock.CurrentFrame);
 
         public EffectContext SourcelessContext() =>
-            new(Build.Context.EffectServices, ActionSource.Admin, SourceEntityId: null, TargetId, "Test", default, Build.Context.SimulationClock.CurrentFrame);
+            new(Build.Context.EffectServices, ActionSource.Admin, GrantorId: Guid.Empty, SourceEntityId: null, TargetId, "Test", default, Build.Context.SimulationClock.CurrentFrame);
 
         public void SetMana(int entityId, float current, float maximum)
         {

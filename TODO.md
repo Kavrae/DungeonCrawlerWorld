@@ -1175,37 +1175,6 @@ system.
 - **How it relates to "Defensive buff spell -- damage reduction + healing over time".** Whether that buff grants armor
   or a flat Incoming modifier.
 
-#### Buffs and debuffs from the same source don't stack
-
-A second buff or debuff from the same source refreshes the first instead of adding beside it. This rewards using
-different effects together and stops an item being used again and again for a bigger bonus.
-
-**The problem today.** A `StatModifierGrant` stacks by default (`StatModifierStacking.Add`). Drinking Draught of
-Insulation twice holds two -50% Fire Damage modifiers. Every potion's modifier stacks with itself the same way, which
-is the exploit.
-
-**The rule:**
-- **What counts as the source.** "Source" is what granted the effect: the action, the item, the aura, or the terrain. It
-  is not the entity that used it. Two Draughts of Insulation are the same source. A Draught of Insulation and a fire
-  resistance spell are different sources, so they stack.
-- **What a second grant does.** It refreshes the first's duration and keeps one modifier. It never holds two.
-- **Status effects already work this way.** Poison and Burning refresh up to a set maximum of stacks per type.
-
-**Work:**
-- **Make refreshing the only behaviour.** `RefreshFromSameSource` (Holy Ground's blessing) and `RefreshFromAnySource`
-  (an aura's tick, whose credited source changes) already refresh.
-  - Remove `Add`, or make it something no built-in uses.
-  - Key "same source" on the granting definition's Guid. Today it is keyed on `context.Source`, an `ActionSource` that
-    names an entity, so two different potions drunk by one player count as the same source.
-- **Decide the edge cases:**
-  - Two different items with the same effect: they stack, because the source differs.
-  - A stronger grant from the same source arriving while a weaker one runs: keep the stronger, or take the newer.
-  - Immunities and activation disables (`StatusEffectImmunityGrant`, `ActivationDisableGrant`) follow the same rule.
-- **Check the content.** Read every master record with a `StatModifierGrant` and confirm none relies on stacking with
-  itself.
-- **Item Details.** It shows no "Stackable" line, because nothing stacks with itself. If an exception is ever allowed,
-  it gets a line then.
-
 #### Resolve highest performance costs
 
 Find and fix what costs the most per frame. Headless Release, seed 1, frames 600-3600, map 3072 (2026-10-29,
@@ -1976,6 +1945,13 @@ Re-plan it from the state model up:
 Open questions: how many states, and whether they're a ladder (each worse than the last) or independent
 flags; whether Simple-health entities get any of it; how a state interacts with Maximum Health changes
 (`MaximumHealthShift`).
+
+#### Timed buffs to maximum health and ability scores
+
+A `StatModifierGrant` adds its modifier directly. A `MaximumHealth` one skips `MaximumHealthShift`, so current health
+doesn't move with the maximum when it is granted, though it does when it expires. An ability score one skips the
+recalculation (`AbilityScoreEffects.GrantModifier`), so the total doesn't change. No record grants either today, but the
+first one that does will be wrong. Cover the grant, a renewal, and a stronger grant replacing a weaker one.
 
 #### Limb requirements -- what an action needs from arms, hands, legs and feet, for any number of them
 

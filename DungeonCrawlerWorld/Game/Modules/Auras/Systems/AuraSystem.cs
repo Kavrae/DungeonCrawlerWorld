@@ -566,7 +566,7 @@ public sealed class AuraSystem : ISystem
             return;
         }
 
-        var context = new EffectContext(_effectServices, credit, SourceEntityId: null, entityId, definition.EffectName, definition.Tags, now)
+        var context = new EffectContext(_effectServices, credit, definition.Id, SourceEntityId: null, entityId, definition.EffectName, definition.Tags, now)
         {
             Magnitude = definition.MagnitudeAt(power),
             AnnouncesRefusal = !exposure.Refused,

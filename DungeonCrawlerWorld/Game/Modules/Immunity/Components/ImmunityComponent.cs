@@ -7,9 +7,10 @@ namespace Game.Modules.Immunity.Components;
 /// <summary>One immunity an entity holds (ImmunityDefinition, by session-local id): a hard gate on the damage types and status effects it names, never a scale.</summary>
 /// <remarks>
 /// <para>
-/// A Multi pool: an entity holds one instance per immunity and source no toggle holds, plus one per toggle holding one.
-/// Every grant goes through Immunities, so a source granting an immunity it has already granted extends its own instance
-/// to the later deadline, while another source adds an instance beside it (Instance), so each shows with its own time
+/// A Multi pool: outside a toggle an entity holds one instance per immunity and definition granting it (GrantorId), plus
+/// one per toggle holding one.
+/// Every grant goes through Immunities, so a definition granting an immunity it has already granted extends its own instance
+/// to the later deadline, while another definition adds an instance beside it (Instance), so each shows with its own time
 /// left; a toggle's is an instance of its own under its key (Immunities.GrantHeld), taken back alone.
 /// </para>
 /// <para>
@@ -23,9 +24,10 @@ namespace Game.Modules.Immunity.Components;
 /// <param name="expiresAtFrame">The simulation frame it ends on, or FrameDeadline.Never.</param>
 /// <param name="source">Who or what granted it.</param>
 /// <param name="heldGrantKey">The key of the toggle holding it (EffectContext.HeldGrantKey), or NoHeldGrantKey. A held immunity never expires and is ended only by its toggle.</param>
-/// <param name="instance">Which of the entity's unheld instances of this immunity it is (one per source), so each is a timer of its own; 0 for a held one.</param>
+/// <param name="instance">Which of the entity's unheld instances of this immunity it is (one per grantor), so each is a timer of its own; 0 for a held one.</param>
+/// <param name="grantorId">The definition whose effect granted it, or the blueprint whose immunity it is.</param>
 [DescribedComponent]
-public partial struct ImmunityComponent(byte immunityId, uint statusEffectBits, uint expiresAtFrame, ActionSource source, uint heldGrantKey = ImmunityComponent.NoHeldGrantKey, byte instance = 0) : IKeyedScheduledTimer
+public partial struct ImmunityComponent(byte immunityId, uint statusEffectBits, uint expiresAtFrame, ActionSource source, uint heldGrantKey = ImmunityComponent.NoHeldGrantKey, byte instance = 0, Guid grantorId = default) : IKeyedScheduledTimer
 {
     /// <summary>HeldGrantKey of an immunity no toggle holds.</summary>
     public const uint NoHeldGrantKey = 0;
@@ -45,7 +47,7 @@ public partial struct ImmunityComponent(byte immunityId, uint statusEffectBits, 
     [ReadOnlyProperty]
     public uint HeldGrantKey { get; init; } = heldGrantKey;
 
-    /// <summary>Which of the entity's unheld instances of this immunity it is: each source granting it holds one of its own.</summary>
+    /// <summary>Which of the entity's unheld instances of this immunity it is: each definition granting it holds one of its own.</summary>
     [ReadOnlyProperty]
     public byte Instance { get; init; } = instance;
 
@@ -53,8 +55,12 @@ public partial struct ImmunityComponent(byte immunityId, uint statusEffectBits, 
     [PropertyMeaning(ComponentPropertyMeaningNames.Frame)]
     public uint ExpiresAtFrame { get; set; } = expiresAtFrame;
 
-    /// <summary>Who or what granted it; a later grant from the same source extends this instance, one from another source holds an instance of its own.</summary>
+    /// <summary>Who or what granted it; a later grant by the same grantor extends this instance and is credited here.</summary>
     public ActionSource Source { get; set; } = source;
+
+    /// <summary>The definition that granted it -- an action, item, aura, terrain or blueprint -- which a second grant is matched by; Guid.Empty for one a toggle holds, which is known by its HeldGrantKey.</summary>
+    [ReadOnlyProperty]
+    public Guid GrantorId { get; init; } = grantorId;
 
     uint IScheduledTimer.NextTickFrame { readonly get => ExpiresAtFrame; set => ExpiresAtFrame = value; }
 

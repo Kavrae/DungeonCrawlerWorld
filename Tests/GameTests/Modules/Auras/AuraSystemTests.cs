@@ -895,13 +895,13 @@ public sealed class AuraSystemTests
         Assert.AreEqual(97, componentManager.GetPackedPool<SimpleHealthComponent>().GetReadonly(ObserverEntityId).CurrentHealth);
     }
 
-    /// <summary>An aura granting a refreshing modifier holds one on whoever stands in it, however many ticks pass.</summary>
+    /// <summary>An aura granting a modifier holds one on whoever stands in it, however many ticks pass.</summary>
     [TestMethod]
-    public void AuraHoldingARefreshingModifier_HoldsOneOnWhoeverStandsInIt()
+    public void AuraHoldingAModifier_HoldsOneOnWhoeverStandsInIt()
     {
         var (system, componentManager, _, movedEntities, _) = Build();
         var auraId = _auras.Register(new AuraDefinition(CustomAuraGuid, "Ward", Color.Blue,
-            [new Effect([new StatModifierGrant(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, CanModify: true, -0.1f, DurationFrames: 600, Stacking: StatModifierStacking.RefreshFromSameSource)])],
+            [new Effect([new StatModifierGrant(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, CanModify: true, -0.1f, DurationFrames: 600)])],
             Magnitude: AuraMagnitude.Flat));
         AddSource(componentManager, SourceEntityId, SourcePosition, auraId, power: 8, size: 3);
 

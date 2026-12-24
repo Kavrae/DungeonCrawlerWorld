@@ -4,19 +4,6 @@ using Game.Modules.StatModifiers;
 
 namespace Game.Effects.Entries;
 
-/// <summary>What a second StatModifierGrant of the same modifier from the same source does.</summary>
-public enum StatModifierStacking : byte
-{
-    /// <summary>Adds another modifier beside the first.</summary>
-    Add,
-
-    /// <summary>Keeps the one modifier and replaces its expiry (StatModifierEffects.ApplyOrRefresh).</summary>
-    RefreshFromSameSource,
-
-    /// <summary>Keeps the one modifier whatever gave it and replaces its expiry: for a grant several sources of one thing give (an aura's, whose credited source changes with the strongest contributor), which must never add to itself.</summary>
-    RefreshFromAnySource,
-}
-
 /// <summary>
 /// Grants one StatModifierComponent to context.TargetEntityId -- always the resolved target, no
 /// separate Source/Target choice: a caller that wants to buff itself (e.g. a self-targeted
@@ -31,9 +18,9 @@ public enum StatModifierStacking : byte
 /// target's own Incoming{Buff,Debuff}Duration (context.TargetEntityId) -- Polarity picks which of
 /// the two pairs applies, both tag-conditional via context.ActivatorTags, exactly like
 /// DirectDamage's own OutgoingDamage step. The scaled result becomes an absolute deadline from
-/// context.Now. Stacking decides what a second grant of the same modifier from the same source does:
-/// Add holds both, RefreshFromSameSource keeps one and moves its expiry -- how a buff an entity keeps
-/// being given (terrain it stands on, an aura it stands in) is held once and topped up. Magnitude
+/// context.Now. A second grant of the same modifier from the same definition (context.GrantorId) never adds to
+/// the first: it renews it, or replaces it when stronger (StatModifierEffects.ApplyOrRefresh), so a buff an entity keeps
+/// being given (terrain it stands on, an aura it stands in, a potion drunk twice) is held once. Magnitude
 /// is the modifier's own and is never scaled by context.Magnitude.
 /// FixedDuration uses DurationFrames as written, scaled by nothing: a grant that holds only by being applied again (an
 /// aura's tick) must never be shortened below its interval, or the modifier would lapse between applications.
@@ -46,7 +33,6 @@ public sealed record StatModifierGrant(
     float Magnitude,
     ushort? DurationFrames,
     GameplayTag ConditionTag = default,
-    StatModifierStacking Stacking = StatModifierStacking.Add,
     bool FixedDuration = false) : IEffectEntry
 {
     /// <remarks>The duration of a timed modifier, by polarity, unless FixedDuration. The magnitude is not scaled.</remarks>
@@ -72,16 +58,8 @@ public sealed record StatModifierGrant(
         var durationFrames = FixedDuration ? DurationFrames : EffectDurations.Scale(in context, DurationFrames, Polarity);
         var expiresAtFrame = durationFrames is { } frames ? FrameDeadline.After(context.Now, frames) : FrameDeadline.Never;
 
-        if (Stacking != StatModifierStacking.Add)
-        {
-            StatModifierEffects.ApplyOrRefresh(context.Services.StatModifiers, context.TargetEntityId, Target, Operation, Polarity, CanModify, Magnitude,
-                expiresAtFrame, context.Source, ConditionTag, fromAnySource: Stacking == StatModifierStacking.RefreshFromAnySource);
-        }
-        else
-        {
-            StatModifierEffects.Apply(context.Services.ComponentManager, context.TargetEntityId, Target, Operation, Polarity, CanModify, Magnitude,
-                expiresAtFrame, context.Source, ConditionTag);
-        }
+        StatModifierEffects.ApplyOrRefresh(context.Services.StatModifiers, context.TargetEntityId, Target, Operation, Polarity, CanModify, Magnitude,
+            expiresAtFrame, context.Source, context.GrantorId, ConditionTag);
 
         return EffectOutcome.Applied;
     }

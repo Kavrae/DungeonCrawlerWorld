@@ -169,8 +169,8 @@ public sealed class HealthWindowControllerTests
         var immunities = harness.ComponentManager.GetMultiPool<Game.Modules.Immunity.Components.ImmunityComponent>();
         var fireId = TestImmunities.Catalog.GetId(Game.Modules.Immunity.BuiltInImmunityIds.Fire);
         var framesPerSecond = Game.GameFrameRate.FramesPerSecond;
-        Game.Modules.Immunity.Immunities.GrantPermanent(immunities, TestImmunities.Catalog, PlayerEntityId, fireId, ActionSource.Admin);
-        Game.Modules.Immunity.Immunities.Grant(immunities, TestImmunities.Catalog, PlayerEntityId, fireId, expiresAtFrame: (uint)(10 * framesPerSecond), ActionSource.AI);
+        Game.Modules.Immunity.Immunities.GrantPermanent(immunities, TestImmunities.Catalog, PlayerEntityId, fireId, ActionSource.Admin, Guid.NewGuid());
+        Game.Modules.Immunity.Immunities.Grant(immunities, TestImmunities.Catalog, PlayerEntityId, fireId, expiresAtFrame: (uint)(10 * framesPerSecond), ActionSource.AI, Guid.NewGuid());
         var window = OpenWindow(harness);
         var row = FindRow(window, "Immunity");
 

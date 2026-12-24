@@ -32,6 +32,9 @@ internal static class TestContent
     /// <summary>Every aura the master manifest holds, in its order.</summary>
     public static IReadOnlyList<AuraDefinition> Auras => Master.Value.Auras;
 
+    /// <summary>Every action the master manifest holds, in its order.</summary>
+    public static IReadOnlyList<ActionDefinition> Actions => Master.Value.Actions;
+
     /// <summary>Every item the master manifest holds, in its order.</summary>
     public static IReadOnlyList<ItemDefinition> Items => Master.Value.Items;
 

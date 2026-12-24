@@ -48,7 +48,7 @@ public sealed class CoreModule : IGameModule
     /// <summary>Registers the content codecs for the serialized types this module owns.</summary>
     public void DeclareContentTypes(ContentTypeDeclarations contentTypes)
     {
-        contentTypes.ContentVersion = 4;
+        contentTypes.ContentVersion = 5;
         EffectContentCodecs.Register(contentTypes);
         EffectEntryCodecs.Register(contentTypes);
         Immunity.ImmunityContentCodecs.Register(contentTypes);

@@ -1,6 +1,7 @@
 using Engine.Math;
 using Engine.Tags;
 using Game.Modules.Actions;
+using Game.Modules.Actions.Activators;
 using Game.Modules.Health;
 using Game.World;
 
@@ -27,12 +28,14 @@ namespace Game.Effects;
 /// </para>
 /// </remarks>
 /// <param name="Services">The session's pools and services.</param>
+/// <param name="GrantorId">The definition whose effects these are -- the action, item, aura or terrain, a scroll's spell for what the scroll casts -- which is what two grants of one modifier are told apart by (StatModifierEffects.ApplyOrRefresh), whoever Source is. Guid.Empty for effects no definition holds.</param>
 /// <param name="ActivatorName">What applied the effect, as shown for its damage or healing: the action's or item's name.</param>
 /// <param name="ActivatorTags">The tags of what applied the effect, for modifiers conditioned on one.</param>
 /// <param name="Now">The simulation frame the application happens on. Required: an entry that starts a timer writes an absolute deadline from it (FrameDeadline.After(context.Now, frames)).</param>
 public readonly record struct EffectContext(
     EffectServices Services,
     ActionSource Source,
+    Guid GrantorId,
     int? SourceEntityId,
     int TargetEntityId,
     string ActivatorName,
@@ -70,6 +73,7 @@ public readonly record struct EffectContext(
         new(
             services,
             ActionSource.FromEntity(services.ComponentManager, services.EntityKeys, sourceEntityId, services.Definitions, SourceCause.Of(definition)),
+            definition.ActivatorOrNone is ScrollActivator scroll ? scroll.Spell.Id : definition.Id,
             sourceEntityId,
             targetEntityId,
             definition.Name,

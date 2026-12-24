@@ -4,6 +4,7 @@ using Game.Modules.Immunity;
 using Game.Modules.Actions;
 using Game.Modules.Auras;
 using Game.Modules.Inventory;
+using Game.Modules.StatModifiers;
 using Game.Modules.StatusEffects;
 using Game.Tags;
 using Game.Terrain;
@@ -13,7 +14,7 @@ namespace Game.Content;
 /// <summary>The build's content checks for one definition at a time, for a definition made or overridden during a session: declared tags, markup, toggle and targeting rules, the auras, terrain and sprite it names.</summary>
 /// <remarks>
 /// The same rules the build runs over its whole content after every Configure (ContentTagValidation,
-/// ContentMarkupValidation, ToggleContentValidation, TargetingContentValidation, PotionTargetingContentValidation, AuraContentRegistration, TerrainReferenceValidation, StatusEffectContentValidation, ImmunityContentValidation): each
+/// ContentMarkupValidation, ToggleContentValidation, TargetingContentValidation, PotionTargetingContentValidation, AuraContentRegistration, TerrainReferenceValidation, StatusEffectContentValidation, StatModifierContentValidation, ImmunityContentValidation): each
 /// whole-build check is its per-record form run over every definition, so the two can't disagree. Each problem is a
 /// sentence naming the definition and the rule; none means it passes.
 /// </remarks>
@@ -50,6 +51,7 @@ public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet
             .. TargetingContentValidation.ProblemsOf(action),
             .. Dodges.ProblemsOf(action, heldBy),
             .. SpriteReferenceValidation.ProblemsOf(_spriteExists, action, heldBy),
+            .. StatModifierContentValidation.ProblemsOf(action, heldBy),
             .. ReferenceProblemsOf(entries => EffectEntries.ForEach(action, entries), heldBy),
         ];
     }
@@ -68,6 +70,7 @@ public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet
             .. ScrollContentValidation.ProblemsOf(item),
             .. Dodges.ProblemsOf(item, heldBy),
             .. SpriteReferenceValidation.ProblemsOf(_spriteExists, item, heldBy),
+            .. StatModifierContentValidation.ProblemsOf(item, heldBy),
             .. ReferenceProblemsOf(entries => EffectEntries.ForEach(item, entries), heldBy),
         ];
     }
@@ -80,6 +83,7 @@ public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet
             .. ContentTagValidation.ProblemsOf(gameplayTags, aura, heldBy),
             .. ContentMarkupValidation.ProblemsOf(textColorNames, aura, heldBy),
             .. AuraContentValidation.ProblemsOf(aura),
+            .. StatModifierContentValidation.ProblemsOf(aura.Effects, heldBy),
             .. ReferenceProblemsOf(entries => EffectEntries.ForEach(aura.Effects, entries), heldBy),
         ];
     }
@@ -92,6 +96,7 @@ public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet
             .. ContentTagValidation.ProblemsOf(gameplayTags, terrainDefinition, heldBy),
             .. TerrainContentValidation.ProblemsOf(terrainDefinition),
             .. SpriteReferenceValidation.ProblemsOf(_spriteExists, terrainDefinition, heldBy),
+            .. StatModifierContentValidation.ProblemsOf(terrainDefinition.Effects, heldBy),
             .. ReferenceProblemsOf(entries => EffectEntries.ForEach(terrainDefinition.Effects, entries), heldBy),
         ];
     }
