@@ -1,12 +1,17 @@
 using Engine.Text;
+using FontStashSharp;
 using Microsoft.Xna.Framework;
 using UIEngine.Fonts;
 using UIEngine.Rendering;
 
 namespace UIEngine.UI;
 
-/// <summary>One TooltipRow's three texts, each laid out on one line.</summary>
-public readonly record struct TooltipRowLayouts(TextLayout Left, TextLayout Middle, TextLayout Right);
+/// <summary>One TooltipRow's three texts, laid out: each on one line, except a row of LeftText alone, which may wrap onto several (TooltipRowBlock.WrapTo).</summary>
+public readonly record struct TooltipRowLayouts(TextLayout Left, TextLayout Middle, TextLayout Right)
+{
+    /// <summary>The row's height: a font line, or as many as its LeftText wrapped onto.</summary>
+    public float HeightIn(SpriteFontBase font) => System.Math.Max(font.LineHeight, Left.Height);
+}
 
 /// <summary>Lays out and draws a block of TooltipRow lines -- a Tooltip's rows under its body text, or a TooltipRowsElement on its own.</summary>
 /// <remarks>Laying out is separate from drawing so a caller does it once per change of rows, never per draw.</remarks>
@@ -48,7 +53,7 @@ public static class TooltipRowDrawing
         return anyMiddleText ? widestLeftText + MiddleColumnGap : 0f;
     }
 
-    /// <summary>Draws rows one line each from topLeft down, rowWidth wide: a rule for a divider, otherwise the left, middle and right columns, and an inner glow around a row that has one.</summary>
+    /// <summary>Draws rows from topLeft down, rowWidth wide: a rule for a divider, otherwise the left, middle and right columns, and an inner glow around a row that has one.</summary>
     /// <remarks>
     /// RightText is inset from the row's right edge by the glow's width, on every row so the column lines up, so it never sits under the glow's brightest ring.
     /// A null elapsedSinceRowGlowPulseStart draws every row's glow steady, whatever its GlowAnimation.
@@ -57,14 +62,16 @@ public static class TooltipRowDrawing
         where TTarget : ISpriteDrawTarget
     {
         var font = fontMeasurer.Font;
-        var rowSize = new Vector2(rowWidth, font.LineHeight);
-        var rightColumnSize = new Vector2(System.Math.Max(0f, rowSize.X - GlowRenderer.FadeRingCount), rowSize.Y);
+        var rightColumnSize = new Vector2(System.Math.Max(0f, rowWidth - GlowRenderer.FadeRingCount), font.LineHeight);
+        var rowPosition = topLeft;
+        var rowHeight = 0f;
 
         for (var rowIndex = 0; rowIndex < rows.Count; rowIndex++)
         {
             var row = rows[rowIndex];
-            var rowPosition = topLeft + new Vector2(0, font.LineHeight * rowIndex);
-            var rowBounds = new Rectangle((int)rowPosition.X, (int)rowPosition.Y, (int)rowSize.X, (int)rowSize.Y);
+            rowPosition.Y += rowHeight;
+            rowHeight = rowLayouts[rowIndex].HeightIn(font);
+            var rowBounds = new Rectangle((int)rowPosition.X, (int)rowPosition.Y, (int)rowWidth, (int)rowHeight);
 
             if (row.IsDivider)
             {

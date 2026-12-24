@@ -8,5 +8,5 @@ namespace Game.Modules.ItemPiles;
 internal sealed class ItemDropGroundPlacer(ItemDrops itemDrops) : IItemGroundPlacer
 {
     public bool TryPutDownOneUnitAt(int holderEntityId, uint stackInstanceId, Vector3Int tile) =>
-        itemDrops.TryDrop(holderEntityId, ItemDrop.OneUnitOf(stackInstanceId), tile) == ItemDropRefusal.None;
+        itemDrops.TryDrop(holderEntityId, ItemDrop.OneUnitOf(stackInstanceId), tile, isPartOfUse: true) == ItemDropRefusal.None;
 }

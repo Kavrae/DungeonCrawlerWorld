@@ -184,6 +184,15 @@ public sealed class EffectFormattingTests
     }
 
     [TestMethod]
+    public void AMapLayerMove_AndASense_AreNamed()
+    {
+        Assert.AreEqual("Rise one layer", SimpleText(new LayerChange(LayerDirection.Up)));
+        Assert.AreEqual("Sink one layer", SimpleText(new LayerChange(LayerDirection.Down)));
+        Assert.AreEqual("Sky Sense", SimpleText(new LayerSenseGrant(Game.Modules.Sight.LayerSense.Sky)));
+        Assert.AreEqual("Earth Sense", SimpleText(new LayerSenseGrant(Game.Modules.Sight.LayerSense.Earth)));
+    }
+
+    [TestMethod]
     public void Dodge_StepsOneTile()
     {
         Assert.AreEqual("Dodge one tile", SimpleText(new DodgeActivation()));

@@ -95,7 +95,7 @@ internal sealed class MapDrawRecording : ISpriteDrawTarget
     private static string Format(Color value) => $"#{value.R:X2}{value.G:X2}{value.B:X2}{value.A:X2}";
 
     private static string Format(SpriteDrawStyle style) =>
-        $"[{style.Mode} {style.Glow} at {Format(style.GroundPoint)}{(style.OutlineOnly ? " outline" : "")}{(style.FadeDepthPixels != 0 ? $" fade {style.FadeDepthPixels}" : "")}]";
+        $"[{style.Mode} {style.Glow} at {Format(style.GroundPoint)}{(style.OutlineOnly ? " outline" : "")}{(style.ModeParameter != 0 ? $" fade {style.ModeParameter}" : "")}]";
 
     private void Keep(RecordedDrawKind kind, string texture, Rectangle? source, Rectangle bounds, Vector2 position, Color color, SpriteDrawStyle style, string text = "") =>
         _draws.Add(new RecordedDraw(_draws.Count, kind, texture, source, bounds, position, color, style, text));

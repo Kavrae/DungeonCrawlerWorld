@@ -443,7 +443,7 @@ public sealed class ItemDropsTests
     {
         var harness = CreateHarness();
         var context = harness.Build.Context;
-        var drops = new ItemDrops(context.ComponentManager, context.EntityManager, context.Items, context.PlayerQuery, context.MapQuery, context.TargetResolution, context.EntityFactory, context.Definitions, context.SimulationClock, new SeesOnlyItself());
+        var drops = new ItemDrops(context.ComponentManager, context.EntityManager, context.Items, context.PlayerQuery, context.MapQuery, context.TargetResolution, context.EntityFactory, context.Definitions, context.SimulationClock, new SeesOnlyItself(), new FallingDrops(context.EffectServices, context.SimulationClock));
         var chest = harness.Build.Factory.Spawn(SpawnRequest.At(context.Definitions.GetId(Game.Blueprints.Objects.TreasureChest.Id), AdjacentTile) with { Seed = 1 });
         harness.Stacks.Remove(chest);
         var stackId = harness.GiveItem(Guid.NewGuid(), quantity: 1);

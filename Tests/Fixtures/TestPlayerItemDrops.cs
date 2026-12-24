@@ -21,6 +21,8 @@ internal sealed class TestPlayerItemDrops : IPlayerItemDrops
 
     public bool CanDropAt(ItemDrop drop, Vector3Int tile) => AcceptsDrops;
 
+    public bool CanLandAt(ItemDrop drop, Vector3Int tile) => AcceptsDrops;
+
     public bool TryDropAt(ItemDrop drop, Vector3Int tile)
     {
         if (!AcceptsDrops)

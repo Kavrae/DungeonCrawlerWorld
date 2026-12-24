@@ -4,6 +4,7 @@ using Game.Effects;
 using Game.Modules;
 using Game.Modules.Actions;
 using Game.Modules.Actions.Activators;
+using Game.Modules.Core.Components;
 using Game.Tags;
 
 namespace Tests.GameTests.Modules.Actions;
@@ -31,6 +32,18 @@ public sealed class TargetingContentValidationTests
 
     private static void Build(ActionDefinition action) =>
         BuiltInTestModules.BuildModules([new RegisteringModule(context => context.Actions.Register(action))]);
+
+    [TestMethod]
+    public void ReachingBetweenLayers_IsRefused_OnMelee_AroundTheCaster_AndForOneLayer()
+    {
+        var both = MapLayers.Ground | MapLayers.Flying;
+        var aimed = new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 5, CrossLayers: both);
+        Build(Action("Bolt", aimed));
+
+        Assert.Contains("melee activation stays", Assert.ThrowsExactly<InvalidOperationException>(() => Build(Action("Lunge", aimed with { Modes = TargetingModes.GroundOnly }, GameTags.DeliveryMelee))).Message);
+        Assert.Contains("lands around its caster", Assert.ThrowsExactly<InvalidOperationException>(() => Build(Action("Pulse", new TargetingSpec(TargetShape.Self, MaximumRange: 0, Anchor: TargetAnchor.Caster, CrossLayers: both)))).Message);
+        Assert.Contains("names only Flying", Assert.ThrowsExactly<InvalidOperationException>(() => Build(Action("Up", aimed with { CrossLayers = MapLayers.Flying }))).Message);
+    }
 
     [TestMethod]
     public void MeleeOfferingTargetMode_Throws_NamingTheAction()

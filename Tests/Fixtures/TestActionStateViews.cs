@@ -48,5 +48,12 @@ internal static class TestActionStateViews
                 componentManager.IsRegistered<NonBlockingComponent>() ? componentManager.GetMultiPool<NonBlockingComponent>() : EmptyPools.Multi<NonBlockingComponent>(),
                 componentManager.IsRegistered<AbilityScoresComponent>() ? componentManager.GetPackedPool<AbilityScoresComponent>() : EmptyPools.Packed<AbilityScoresComponent>(),
                 Engine.ECS.Systems.SimulationScope.Unscoped,
-                Game.Modules.Sight.SeesEverything.Instance);
+                Game.Modules.Sight.SeesEverything.Instance,
+                LayerSensesOver(componentManager));
+
+    /// <summary>Layer senses over a test's own pools; nobody has one where it registered none.</summary>
+    public static Game.Modules.Sight.LayerSenses LayerSensesOver(ComponentManager componentManager) =>
+        new(componentManager.IsRegistered<Game.Modules.Sight.Components.LayerSenseComponent>() ? componentManager.GetMultiPool<Game.Modules.Sight.Components.LayerSenseComponent>() : EmptyPools.Multi<Game.Modules.Sight.Components.LayerSenseComponent>(),
+            componentManager.IsRegistered<TransformComponent>() ? componentManager.GetDirectPool<TransformComponent>() : EmptyPools.Direct<TransformComponent>(),
+            Game.Modules.Sight.SeesEverything.Instance);
 }

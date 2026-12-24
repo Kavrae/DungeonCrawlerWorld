@@ -1,4 +1,5 @@
 using Engine.Tiles;
+using Game.Modules.Core.Components;
 
 namespace Game.Modules.Actions;
 
@@ -28,6 +29,7 @@ namespace Game.Modules.Actions;
 /// <param name="PathWalls">What a Projectile or Lobbed path does on reaching a wall.</param>
 /// <param name="WallBounceCount">How many times a path that bounces off walls may bounce.</param>
 /// <param name="ShapeLineOfSight">Whether each tile of the shape must be visible from its anchor.</param>
+/// <param name="CrossLayers">The map layers it reaches between: a caster on one of them may aim at any other it senses (LayerSenses). None, the default, stays on the caster's own layer.</param>
 /// <cleanupVersion>1</cleanupVersion>
 public sealed record TargetingSpec(
     TargetShape Shape,
@@ -43,8 +45,12 @@ public sealed record TargetingSpec(
     LineOfSightRule AimLineOfSight = LineOfSightRule.NotRequired,
     PathWallRule PathWalls = PathWallRule.StopsAtWall,
     byte WallBounceCount = 0,
-    LineOfSightRule ShapeLineOfSight = LineOfSightRule.NotRequired)
+    LineOfSightRule ShapeLineOfSight = LineOfSightRule.NotRequired,
+    MapLayers CrossLayers = MapLayers.None)
 {
+    /// <summary>Whether a caster on casterLayer could aim it at layer, sense aside: its own layer, or both in CrossLayers.</summary>
+    public bool ReachesLayer(int casterLayer, int layer) => casterLayer == layer || (CrossLayers.Contains(casterLayer) && CrossLayers.Contains(layer));
+
     /// <summary>The ProjectileHitCount that is never reached: the projectile hits every entity on its way.</summary>
     public const ushort AllEntitiesOnPath = ushort.MaxValue;
 
@@ -59,6 +65,18 @@ public sealed record TargetingSpec(
 
     /// <summary>The ranges the aimed tile is held to (TargetShapeResolver.AimRanges): Ranges, except that a Placed shape anchored on the caster is aimed within its own area.</summary>
     public TargetRanges AimRanges => TargetShapeResolver.AimRanges(Anchor, Path, Ranges);
+}
+
+/// <summary>Why something can't be aimed at a map layer from where its user is.</summary>
+public enum LayerAimRefusal : byte
+{
+    None,
+
+    /// <summary>It doesn't reach that layer (TargetingSpec.ReachesLayer).</summary>
+    OutOfReach,
+
+    /// <summary>It reaches that layer, but its user can't sense creatures there (LayerSenses.CanSense).</summary>
+    NotSensed,
 }
 
 /// <summary>Which targeting modes an activation offers.</summary>

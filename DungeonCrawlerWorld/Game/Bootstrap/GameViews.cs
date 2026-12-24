@@ -32,6 +32,7 @@ public sealed class GameViews
         EntityStepView = new EntityStepView(componentManager, context.MovedEntities, context.SimulationClock);
         AuraView = new AuraView(context.AuraField, context.AuraPulses, context.Auras);
         SightView = new SightView(context.PlayerSight, context.Light);
+        LayerSenseView = new LayerSenseView(componentManager, context.PlayerQuery, context.LayerSenses, context.Definitions);
         ActionSourceNaming = new ActionSourceNaming(context.Terrain, context.Auras, context.EntityKeys);
         NpcDecisions = new NpcDecisionView(componentManager, context.NpcDecisions, context.PlayerQuery, context.SimulationClock);
         ComponentInspection = new ComponentInspectionView(componentManager, context.Definitions, Game.ComponentProperties.GameComponentPropertyMeanings.For(context));
@@ -85,6 +86,9 @@ public sealed class GameViews
 
     /// <summary>What the player can see now and has seen this session.</summary>
     public SightView SightView { get; }
+
+    /// <summary>What the player can tell of the map layers next to their own.</summary>
+    public LayerSenseView LayerSenseView { get; }
 
     /// <summary>The name shown for what caused an effect: an entity, a terrain, an aura.</summary>
     public ActionSourceNaming ActionSourceNaming { get; }

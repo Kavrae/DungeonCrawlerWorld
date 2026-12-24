@@ -9,6 +9,7 @@ using Game.Modules.Actions.Effects;
 using Game.Modules.Auras;
 using Game.Modules.Health;
 using Game.Modules.Immunity;
+using Game.Modules.Sight;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatusEffects;
 using Game.Tags;
@@ -43,6 +44,8 @@ public static class EffectFormatting
             ActivationDisableGrant disable => FormatActivationDisableGrant(disable, names, amounts),
             TerrainChange terrainChange => Line("Ground becomes ", names.TerrainNameOf(terrainChange.TerrainId), names.TerrainColorOf(terrainChange.TerrainId)),
             DodgeActivation => Line("", "Dodge", null, " one tile"),
+            LayerChange change => Line("", change.Direction == LayerDirection.Up ? "Rise" : "Sink", null, " one layer"),
+            LayerSenseGrant sense => Line("", sense.Sense == LayerSense.Sky ? "Sky Sense" : "Earth Sense", null),
             StatModifierGrant modifier when IsDamageReduction(modifier) => FormatDamageReduction(modifier, names, amounts),
             StatModifierGrant modifier => FormatStatModifierGrant(modifier, names, amounts),
             AuraSourceGrant aura => FormatAuraSourceGrant(aura, amounts),

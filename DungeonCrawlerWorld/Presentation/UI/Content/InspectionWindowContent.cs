@@ -32,7 +32,7 @@ namespace Presentation.UI.Content;
 /// <list type="bullet">
 /// <item>Basic -- one padded block per subject on the currently selected map tile
 /// (SelectedMapNodePosition/CurrentMapLayer), then the structure, the terrain, every aura reaching the tile, strongest
-/// first (AuraView.CopyAurasAt), and a Shadow block when something flies above it (FlyingShadows), then in Admin Mode whether the
+/// first (AuraView.CopyAurasAt), a Shadow block when something flies above it (FlyingShadows) and a Churned ground block when the player feels something moving under it (ChurnedGround) or a Tremor block over it (Tremors), seen or not, and a Below block when a flyer makes something out under it (BirdsEyeView), then in Admin Mode whether the
 /// player sees the tile, has seen it or never has (SightView). Rebuilt wholesale whenever the tile's own subject-id set, the
 /// auras reaching it, the shadow on it or its sight actually change (tile clicked elsewhere, or an entity walked
 /// on/off the still-selected tile) -- cheap, since one tile's occupant count is always small,
@@ -117,6 +117,9 @@ public sealed class InspectionWindowContent(
     private readonly List<AuraAtCell> _scratchAuras = [];
     private readonly List<AuraAtCell> _lastAuras = [];
     private EntitySizeCategory? _lastShadowCasterSize;
+    private EntitySizeCategory? _lastSizeBelow;
+    private EntitySizeCategory? _lastSizeAbove;
+    private EntitySizeCategory? _lastSizeOnGround;
     private string? _lastSightState;
     private readonly KeyedCache<(AdminTileSightState State, int LightPercent), string> _sightStateText = new();
     private Point? _scratchAurasPosition;
@@ -355,10 +358,13 @@ public sealed class InspectionWindowContent(
         }
 
         EntitySizeCategory? shadowCasterSize = isSeen && FlyingShadows.TryGetLargestCasterSize(mapView, selected.X, selected.Y, currentMapLayer, out var largestCaster) ? largestCaster : null;
+        EntitySizeCategory? sizeBelow = isSeen && ChurnedGround.TryGetLargestSize(mapView, mapViewState.Sight, selected.X, selected.Y, currentMapLayer, out var largestBelow) ? largestBelow : null;
+        EntitySizeCategory? sizeAbove = Tremors.TryGetLargestSize(mapView, mapViewState.Sight, selected.X, selected.Y, currentMapLayer, out var largestAbove) ? largestAbove : null;
+        EntitySizeCategory? sizeOnGround = BirdsEyeView.TryGetLargestSize(mapView, mapViewState.Sight, selected.X, selected.Y, currentMapLayer, out var largestOnGround) ? largestOnGround : null;
         var sightState = Input.AdminMode.IsOn ? SightStateAt(new Vector3Int(selected.X, selected.Y, currentMapLayer)) : null;
 
         var skeletonCount = _scratchSubjectIds.Count(IsSkeleton);
-        if (_hasContent && selected == _lastBasicPosition && currentMapLayer == _lastBasicMapLayer && _scratchSubjectIds.SequenceEqual(_lastSubjectIds) && skeletonCount == _lastSkeletonCount && structure == _lastStructure && terrain == _lastTerrain && _scratchAuras.SequenceEqual(_lastAuras) && shadowCasterSize == _lastShadowCasterSize && sightState == _lastSightState)
+        if (_hasContent && selected == _lastBasicPosition && currentMapLayer == _lastBasicMapLayer && _scratchSubjectIds.SequenceEqual(_lastSubjectIds) && skeletonCount == _lastSkeletonCount && structure == _lastStructure && terrain == _lastTerrain && _scratchAuras.SequenceEqual(_lastAuras) && shadowCasterSize == _lastShadowCasterSize && sizeBelow == _lastSizeBelow && sizeAbove == _lastSizeAbove && sizeOnGround == _lastSizeOnGround && sightState == _lastSightState)
         {
             return;
         }
@@ -376,6 +382,9 @@ public sealed class InspectionWindowContent(
         _lastAuras.Clear();
         _lastAuras.AddRange(_scratchAuras);
         _lastShadowCasterSize = shadowCasterSize;
+        _lastSizeBelow = sizeBelow;
+        _lastSizeAbove = sizeAbove;
+        _lastSizeOnGround = sizeOnGround;
         _lastSightState = sightState;
         _lastDetailEntityId = -1; // Invalidates Detail's own cache so it rebuilds fresh if Detail mode resumes later.
         _showsOutOfSight = false;
@@ -386,7 +395,7 @@ public sealed class InspectionWindowContent(
         _decisionWindow = null;
         _adminDumpWindows.Clear();
         _editableBlocks.Clear();
-        _hasContent = _scratchSubjectIds.Count > 0 || structure is not null || terrain is not null || _scratchAuras.Count > 0 || shadowCasterSize is not null || sightState is not null;
+        _hasContent = _scratchSubjectIds.Count > 0 || structure is not null || terrain is not null || _scratchAuras.Count > 0 || shadowCasterSize is not null || sizeBelow is not null || sizeAbove is not null || sizeOnGround is not null || sightState is not null;
 
         var blockWidth = _body.ContentSize.X;
         foreach (var entityId in _scratchSubjectIds)
@@ -412,6 +421,21 @@ public sealed class InspectionWindowContent(
         if (shadowCasterSize is { } casterSize)
         {
             BuildShadowBlock(casterSize, blockWidth);
+        }
+
+        if (sizeBelow is { } belowSize)
+        {
+            BuildSensedBlock("Churned ground", ChurnedGround.DescriptionFor(belowSize), blockWidth);
+        }
+
+        if (sizeAbove is { } aboveSize)
+        {
+            BuildSensedBlock("Tremor", Tremors.DescriptionFor(aboveSize), blockWidth);
+        }
+
+        if (sizeOnGround is { } groundSize)
+        {
+            BuildSensedBlock("Below", BirdsEyeView.DescriptionFor(groundSize), blockWidth);
         }
 
         if (sightState is not null)
@@ -689,6 +713,14 @@ public sealed class InspectionWindowContent(
     {
         AddTextBlock("Shadow", blockWidth);
         AddTextBlock(FlyingShadows.DescriptionFor(casterSize), blockWidth);
+        BuildSpacer(blockWidth);
+    }
+
+    /// <summary>Something the player senses under or over the tile: how they sense it, and how big the biggest thing there is, never what it is.</summary>
+    private void BuildSensedBlock(string heading, string description, float blockWidth)
+    {
+        AddTextBlock(heading, blockWidth);
+        AddTextBlock(description, blockWidth);
         BuildSpacer(blockWidth);
     }
 

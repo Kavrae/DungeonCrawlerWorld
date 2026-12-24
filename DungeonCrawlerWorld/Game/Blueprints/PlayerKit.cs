@@ -64,7 +64,7 @@ public static class PlayerKit
     public static readonly BlueprintDefinition Definition = new(Id, Name)
     {
         Build = Build,
-        UsesActions = [BuiltInActionIds.Heal, BuiltInActionIds.MagicMissile, BuiltInActionIds.ToxicStrike, BuiltInActionIds.ToxicAura, BuiltInActionIds.Lantern, BuiltInActionIds.Fireball, BuiltInActionIds.LightningBolt, BuiltInActionIds.FireFan, BuiltInActionIds.WallOfFire, BuiltInActionIds.RingOfLava, BuiltInActionIds.BattleFury, BuiltInActionIds.Torch, BuiltInActionIds.Dodge, BuiltInActionIds.PowerAttack, BuiltInActionIds.QuickAttack],
+        UsesActions = [BuiltInActionIds.Heal, BuiltInActionIds.MagicMissile, BuiltInActionIds.ToxicStrike, BuiltInActionIds.ToxicAura, BuiltInActionIds.Lantern, BuiltInActionIds.Fireball, BuiltInActionIds.LightningBolt, BuiltInActionIds.FireFan, BuiltInActionIds.WallOfFire, BuiltInActionIds.RingOfLava, BuiltInActionIds.BattleFury, BuiltInActionIds.Torch, BuiltInActionIds.Dodge, BuiltInActionIds.PowerAttack, BuiltInActionIds.QuickAttack, BuiltInActionIds.Ascend, BuiltInActionIds.Descend, BuiltInActionIds.SkySense, BuiltInActionIds.EarthSense, BuiltInActionIds.EarthMissile],
         UsesItems = [BuiltInItemIds.WandOfFireball, BuiltInItemIds.HealthPotion, BuiltInItemIds.ManaPotion, BuiltInItemIds.HotkeyExpansionPotion, BuiltInItemIds.DamagePotion, BuiltInItemIds.ToxicPotion, BuiltInItemIds.ToxicIdol, BuiltInItemIds.DreadIdol, BuiltInItemIds.ScrollOfHealing, BuiltInItemIds.ScrollOfTorch, BuiltInItemIds.ImmunityTestPotion, BuiltInItemIds.ResistanceTestPotion, BuiltInItemIds.DraughtOfPlenty, BuiltInItemIds.DraughtOfThrift, BuiltInItemIds.DraughtOfVenom, BuiltInItemIds.DraughtOfRadiance, BuiltInItemIds.DraughtOfDampening],
         Auras = [new AuraGrant(BuiltInAuraIds.CrawlersLight, CrawlersLightPower, CrawlersLightSize)],
         Appearance = new() { Name = PlayerName, Description = PlayerDescription, Glyph = "@", GlyphColor = Color.White, SpriteId = BuiltInSpriteIds.Player },
@@ -119,6 +119,11 @@ public static class PlayerKit
         ActionGrantEffects.Grant(componentManager, actions, entityId, BuiltInActionIds.RingOfLava, overrideDefinition: null);
         ActionGrantEffects.Grant(componentManager, actions, entityId, BuiltInActionIds.BattleFury, overrideDefinition: null);
         ActionGrantEffects.Grant(componentManager, actions, entityId, BuiltInActionIds.Torch, overrideDefinition: null);
+        ActionGrantEffects.Grant(componentManager, actions, entityId, BuiltInActionIds.Ascend, overrideDefinition: null);
+        ActionGrantEffects.Grant(componentManager, actions, entityId, BuiltInActionIds.Descend, overrideDefinition: null);
+        ActionGrantEffects.Grant(componentManager, actions, entityId, BuiltInActionIds.SkySense, overrideDefinition: null);
+        ActionGrantEffects.Grant(componentManager, actions, entityId, BuiltInActionIds.EarthSense, overrideDefinition: null);
+        ActionGrantEffects.Grant(componentManager, actions, entityId, BuiltInActionIds.EarthMissile, overrideDefinition: null);
 
         // TEMPORARY, for testing spells (Fireball costs 15): 30 mana whatever Intelligence would give. Remove once mana is balanced.
         var mana = componentManager.GetPackedPool<ManaComponent>();
@@ -166,6 +171,14 @@ public static class PlayerKit
 
         // TEMPORARY, like the ones above: Battle Fury (a self-targeted outgoing damage buff) on Slot14. Remove once a rebind UI exists.
         componentManager.Merge(entityId, new ActionHotkeyBindingComponent(HotkeySlot.Slot14, BuiltInActionIds.BattleFury));
+
+        // TEMPORARY, like the ones above: going up and down a map layer, sensing the ones above and below, and a missile between
+        // Ground and Underground, for testing the layers. Remove once a rebind UI exists.
+        componentManager.Merge(entityId, new ActionHotkeyBindingComponent(HotkeySlot.Slot15, BuiltInActionIds.Ascend));
+        componentManager.Merge(entityId, new ActionHotkeyBindingComponent(HotkeySlot.Slot16, BuiltInActionIds.Descend));
+        componentManager.Merge(entityId, new ActionHotkeyBindingComponent(HotkeySlot.Slot17, BuiltInActionIds.SkySense));
+        componentManager.Merge(entityId, new ActionHotkeyBindingComponent(HotkeySlot.Slot18, BuiltInActionIds.EarthSense));
+        componentManager.Merge(entityId, new ActionHotkeyBindingComponent(HotkeySlot.Slot19, BuiltInActionIds.EarthMissile));
 
         componentManager.Merge(entityId, new MenuCommandHotkeyBindingComponent(HotkeySlot.Menu1, BuiltInMenuCommandIds.Health));
         componentManager.Merge(entityId, new MenuCommandHotkeyBindingComponent(HotkeySlot.Menu2, BuiltInMenuCommandIds.Actions));

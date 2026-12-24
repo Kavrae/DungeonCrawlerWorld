@@ -6,13 +6,12 @@ using Game.Tags;
 
 namespace Game.Modules.NpcBehavior.Behaviors;
 
-/// <summary>Attacks the player from range when the player is hostile, not beside it, and in reach of a ranged attack it can use now.</summary>
+/// <summary>Attacks the player from range when the player is hostile, not beside it on its own map layer, and in reach of a ranged attack it can use now.</summary>
 /// <remarks>
 /// TEMPORARY in one way: only ever at the player, until "Spatial queries for NPC decisions" gives it other targets. A
 /// ranged attack is any action tagged Delivery.Ranged and Action.Attack, not one named by Guid, aimable at the player's
-/// tile (TargetResolution.IsAimable: in range and, if it needs it, in sight). Act picks uniformly among those and aims
-/// in Target or Ground mode on a coin flip. Adjacent counts across layers, so a Flying creature over the player doesn't
-/// cast at point-blank range.
+/// tile (TargetResolution.IsAimable: on its own map layer or one the attack reaches and it senses, in range and, if it needs it, in sight). Act picks uniformly among
+/// those and aims in Target or Ground mode on a coin flip.
 /// </remarks>
 public sealed class RangedAttack() : NpcBehavior(BuiltInBehaviorIds.RangedAttack, "Ranged attack", [NpcDrives.Aggression])
 {
@@ -55,7 +54,7 @@ public sealed class RangedAttack() : NpcBehavior(BuiltInBehaviorIds.RangedAttack
         }
 
         playerPosition = playerTransform.Position;
-        return GridDistance.ChebyshevDistance(context.Transform.Position, playerPosition) > 1;
+        return playerPosition.Z != context.Transform.Position.Z || GridDistance.ChebyshevDistance(context.Transform.Position, playerPosition) > 1;
     }
 
     /// <summary>Keeps, of the ranged attacks already in the services' candidate actions, those it could aim at playerPosition and use now, and returns how many.</summary>

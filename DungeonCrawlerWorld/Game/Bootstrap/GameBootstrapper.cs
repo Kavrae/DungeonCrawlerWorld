@@ -138,21 +138,9 @@ public static class GameBootstrapper
             stagingKeys => CreateRebuildBuilder(context, session.Factory, stagingKeys),
             buildsStagingWorldOnFirstRebuild);
         var contentStore = save is null ? null : new ContentStore(context, save);
-        return new GameSession(session, validatedMods.Failures, spawnRecordRebuilder, CreateTeleporter(session.World, session.EcsContext, session.Factory, session.Factory.Skeletons), contentStore);
+        return new GameSession(session, validatedMods.Failures, spawnRecordRebuilder, context.Teleporter, contentStore);
     }
 
-    private static EntityTeleporter CreateTeleporter(World.World world, EcsContext ecsContext, EntityFactory factory, CreatureSkeletons skeletons)
-    {
-        var componentManager = ecsContext.ComponentManager;
-        return new EntityTeleporter(
-            world,
-            componentManager.GetDirectPool<TransformComponent>(),
-            factory.SpawnMoves,
-            ecsContext.EventBus,
-            skeletons,
-            componentManager.GetPackedPool<Modules.Movement.Components.MovementComponent>(),
-            componentManager.GetPackedPool<Modules.Actions.Components.PendingWindupComponent>());
-    }
 
     /// <summary>A builder into the staging world keyed by stagingKeys, over the session's own definitions and with every step the session's builds run, so a rebuilt record holds what the live entity was built with.</summary>
     private static EntityBuilder CreateRebuildBuilder(GameModuleContext context, EntityFactory sessionFactory, EntityKeys stagingKeys)

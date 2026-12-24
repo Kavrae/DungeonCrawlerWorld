@@ -63,6 +63,26 @@ internal static class SpriteEffectQuads
         corners[3] = new SpriteEffectVertex { Position = new Vector2(right, bottom), Color = color, TextureCoordinate = new Vector2(sourceRight, sourceBottom), Style = style, Clip = clip };
     }
 
+    /// <summary>A quad and what it reads made larger by pixels on every side, what it showed staying exactly where it was, turned or flipped included.</summary>
+    public static (Vector2 Size, Vector2 NormalizedOrigin, Vector4 NormalizedSource) Grown(Vector2 size, Vector2 normalizedOrigin, Vector4 normalizedSource, float pixels)
+    {
+        var grownSize = size + new Vector2(pixels * 2f);
+        var sourceGrowth = new Vector2(normalizedSource.Z, normalizedSource.W) * pixels / size;
+        return (
+            grownSize,
+            (normalizedOrigin * size + new Vector2(pixels)) / grownSize,
+            new Vector4(normalizedSource.X - sourceGrowth.X, normalizedSource.Y - sourceGrowth.Y, normalizedSource.Z + sourceGrowth.X * 2f, normalizedSource.W + sourceGrowth.Y * 2f));
+    }
+
+    /// <summary>Gives every corner the part of the texture its draw may read.</summary>
+    public static void Bound(Span<SpriteEffectVertex> corners, SpriteEffectSourceBounds bounds)
+    {
+        foreach (ref var corner in corners)
+        {
+            corner.SourceBounds = bounds;
+        }
+    }
+
     /// <summary>Leans a quad over: each corner moves right by slant for every pixel it is above baselineY, and left below it.</summary>
     /// <remarks>Depends only on where a corner is, so a glyph and its grown outline quad lean together.</remarks>
     public static void Slant(Span<SpriteEffectVertex> corners, float slant, float baselineY)

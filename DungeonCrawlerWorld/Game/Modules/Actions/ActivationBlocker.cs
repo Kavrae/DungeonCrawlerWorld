@@ -17,4 +17,6 @@ public enum ActivationBlocker : byte
     NotEnoughHealth,
     SpellAlreadyKnown,
     Disabled,
+    NoLayerThere,
+    NoRoomThere,
 }

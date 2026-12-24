@@ -393,23 +393,6 @@ public sealed class MapDrawOrderTests
         Assert.AreEqual(-1, IndexOf(items, below, MapDrawItemKind.Tiny));
     }
 
-    [TestMethod]
-    public void Plan_LayerBadges_ComeAfterEveryOccupant_AndOnlyForTilesWithAnotherLayerOccupied()
-    {
-        var map = new FakeMapView();
-        map.AddBlocking(12, 12);
-        map.AddBlocking(25, 19);
-        map.SetOccupiedLayers(11, 11, 0b011);
-        map.SetOccupiedLayers(13, 11, 0b001);
-
-        var items = Plan(map, mapLayer: 0, layerCount: 2);
-
-        var badges = items.Where(item => item.Kind == MapDrawItemKind.LayerBadge).ToList();
-        Assert.HasCount(1, badges);
-        Assert.AreEqual(new MapDrawItem(MapDrawItemKind.LayerBadge, -1, 11, 11, new Vector2Byte(1, 1), HasHigherLayer: true, HasLowerLayer: false), badges[0]);
-        Assert.AreEqual(items.Count - 1, items.IndexOf(badges[0]));
-    }
-
     /// <summary>What lies on the floor under any tile of a large creature is drawn before it, and what stands behind it before that.</summary>
     [TestMethod]
     [DataRow(false, 2)]
@@ -503,31 +486,6 @@ public sealed class MapDrawOrderTests
         map.SetOccupiedLayers(12, 12, FlyingOnly);
 
         Assert.IsEmpty(Shadows(Plan(map, mapLayer, layerCount: 3)));
-    }
-
-    [TestMethod]
-    public void Plan_WhileGroundIsShown_TheFlyingLayerRaisesNoUpBadge_AndTheLayerBelowStillDoes()
-    {
-        var map = new FakeMapView();
-        map.SetOccupiedLayers(12, 12, FlyingOnly);
-        map.SetOccupiedLayers(13, 12, FlyingOnly | 1 << (int)MapLayer.UnderGround);
-
-        var badges = Plan(map, mapLayer: (int)MapLayer.Ground, layerCount: 3).Where(item => item.Kind == MapDrawItemKind.LayerBadge).ToList();
-
-        Assert.HasCount(1, badges);
-        Assert.AreEqual(new MapDrawItem(MapDrawItemKind.LayerBadge, -1, 13, 12, new Vector2Byte(1, 1), HasHigherLayer: false, HasLowerLayer: true), badges[0]);
-    }
-
-    [TestMethod]
-    public void Plan_WhileUnderGroundIsShown_AnOccupiedGroundTileStillRaisesAnUpBadge()
-    {
-        var map = new FakeMapView();
-        map.SetOccupiedLayers(12, 12, 1 << (int)MapLayer.Ground);
-
-        var badges = Plan(map, mapLayer: (int)MapLayer.UnderGround, layerCount: 3).Where(item => item.Kind == MapDrawItemKind.LayerBadge).ToList();
-
-        Assert.HasCount(1, badges);
-        Assert.IsTrue(badges[0].HasHigherLayer);
     }
 }
 

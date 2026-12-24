@@ -70,6 +70,8 @@ public static class ActivationQueries
         EffectRefusal.NoHealth => ActivationBlocker.NoHealth,
         EffectRefusal.NotEnoughHealth => ActivationBlocker.NotEnoughHealth,
         EffectRefusal.SpellAlreadyKnown => ActivationBlocker.SpellAlreadyKnown,
+        EffectRefusal.NoLayerThere => ActivationBlocker.NoLayerThere,
+        EffectRefusal.NoRoomThere => ActivationBlocker.NoRoomThere,
         _ => throw new ArgumentOutOfRangeException(nameof(refusal), refusal, "Every EffectRefusal needs a blocker of its own."),
     };
 

@@ -279,6 +279,8 @@ public static class ItemComparisonStatExtraction
             ActivationDisableGrant => new ItemComparisonStat("effect:disable", displayText, null, HigherIsBetter: true),
             TerrainChange terrainChange => new ItemComparisonStat($"effect:terrain:{terrainChange.TerrainId}", displayText, null, HigherIsBetter: true),
             DodgeActivation => new ItemComparisonStat("effect:dodge", displayText, null, HigherIsBetter: true),
+            LayerChange change => new ItemComparisonStat($"effect:layer:{change.Direction}", displayText, null, HigherIsBetter: true),
+            LayerSenseGrant sense => new ItemComparisonStat($"effect:sense:{sense.Sense}", displayText, null, HigherIsBetter: true),
             AuraSourceGrant aura => new ItemComparisonStat($"effect:aura:{aura.Aura.Id}", displayText, AsUsed(EffectAmount.AuraPower, aura.Power), HigherIsBetter: true),
             _ => new ItemComparisonStat($"effect:{entry.GetType().Name}", displayText, null, HigherIsBetter: true),
         };
@@ -303,6 +305,11 @@ public static class ItemComparisonStatExtraction
         else if (category != ActionTimingCategory.Immediate)
         {
             stats.Add(new ItemComparisonStat("activator:timingCategory", TimingText.Word(category), null, HigherIsBetter: true, TimingText.Tooltip(category), TooltipTitle: timingTitle));
+        }
+
+        if (MapLayerText.Reaches(activator.Targeting) is { } reaches)
+        {
+            stats.Add(new ItemComparisonStat("activator:reaches", reaches, null, HigherIsBetter: true, MapLayerText.ReachesTooltip, TooltipTitle: reaches));
         }
 
         if (activator.Timing.CancelsWindup)

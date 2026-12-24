@@ -44,8 +44,8 @@ namespace Game.World;
 /// population takes cells through empty-then-repopulate constantly.
 ///
 /// The per-column layer mask is what the occupied-cell and occupied-column scans (OccupiedCellScan,
-/// OccupiedColumnScan) read a row of at a time, so an empty column costs one byte; the map draw order's
-/// layer badges ask it which layers above and below the one shown are occupied.
+/// OccupiedColumnScan) read a row of at a time, so an empty column costs one byte; the map draw order
+/// asks it which tiles something flies over.
 /// </remarks>
 /// <cleanupVersion>1</cleanupVersion>
 public sealed class Map

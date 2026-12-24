@@ -151,7 +151,7 @@ public sealed class PlayerAttackRules(
             return true;
         }
 
-        targetResolution.ResolveReachable(spec, player.Position, player.Size, _aimableTiles, _reachedTiles);
+        targetResolution.ResolveReachable(spec, player.Position, player.Size, player.Position.Z, _aimableTiles, _reachedTiles);
         if (ClosestPointSelector.SelectClosest(nearestTile, player.Position, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_aimableTiles)) is not { } aimedTile)
         {
             return false;

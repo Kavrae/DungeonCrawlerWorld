@@ -1657,7 +1657,7 @@ stairs, quest NPCs, and the plan's deferred errands.
   step at most, other creatures handled at step time (wait, detour or swap), never baked into the path.
 - **Per-agent cost filters:** one search, different rules per agent -- flyers ignore ground terrain, diggers can pass
   walls at a cost on `UnderGround`, a lava-immune creature doesn't avoid lava,
-  a cowardly one weights tiles near hostiles (see "MapLayer interaction", Game). Costs stay on the terrain and aura
+  a cowardly one weights tiles near hostiles (flyers and diggers: "Layer-change actions", Game). Costs stay on the terrain and aura
   definitions, so no per-tile nav data is stored.
 - **Flow fields for crowds:** many creatures chasing the player share one Dijkstra map centred on the
   player (Local radius only, recomputed when the player moves a tile), instead of an A* each. Flee uses
@@ -3008,96 +3008,30 @@ encounter their own past characters.
 - Open: how the replaced NPC is picked (eligible blueprints, tier, neighborhood); whether a past character
   fights, talks or trades; how many snapshots are kept per save.
 
-#### MapLayer interaction (overview)
-
-**Plan:** `PLAN-map-layer-interaction.md` (confirmed 2026-12-23, not started). Where it and the items below differ, the plan is newer.
-
-UnderGround, Ground and Flying are three layers of one floor (floors themselves are separate maps -- see
-EndOfLevelStairs (Game)). Today the layers are sealed from each other: nothing changes an entity's Z, and
-movement, target shapes, auras and the Local tier all stay on one layer. Wanted: flyers and diggers
-(shorthand for UnderGround entities) are privileged -- they reach Ground more easily than Ground reaches
-them -- but for playability they mostly come to Ground to interact, with specific exceptions (dropping
-items from the air, earthquakes). The player changes layer only through rare dedicated abilities (a
-flying race, a burrow spell). How flyers appear to a Ground player is still undecided.
-
-Connected items, in dependency order:
-1. Local processing tier across every MapLayer
-2. MapLayer reach rules for actions
-3. Layer-change actions -- Land, Take Off, Surface, Burrow
-4. Auras and terrain effects per MapLayer
-5. Corpses across MapLayers
-6. Digger detection (Game), then Digger detection (Presentation)
-
-#### Local processing tier across every MapLayer
-
-Part of MapLayer interaction (overview); comes first, since every cross-layer attack depends on it.
-`ProcessingTierResolver.ComputeTier` grants Local only on the player's own MapLayer, so a flyer directly
-overhead or a digger directly below runs at Neighborhood tier while attacking the player. Local should
-cover every layer of the floor. `ProcessingTierSystem.RetierSquare` retiers only the player's Z, and a
-player layer change retiers the old and new layers separately -- both change, and the layer-change retier
-mostly goes away. At current spawn rates (Ground 3%, UnderGround 2%, Flying 2%) the Local population
-roughly doubles, so benchmark before and after (phase-performance-testing skill).
-
-#### MapLayer reach rules for actions
-
-Part of MapLayer interaction (overview). Every action declares the exact MapLayers it can affect from each
-caster layer -- not relative "above/below", which would let a digger's ranged attack reach Ground the same
-way a Ground ranged attack reaches Flying. Starting proposal:
-
-| Caster / Target | Flying | Ground | UnderGround |
-|---|---|---|---|
-| Flying | all | tagged only (drop from air, some ranged) | none |
-| Ground | ranged only | all | tagged only (bombs) |
-| UnderGround | none | tagged only (earthquake) | all |
-
-Touch points: `TargetShapeResolver` (Engine) builds every shape on the origin's Z;
-`ActionTargetingController` builds hovered/clicked tiles on the player's Z; `NpcDecisionSystem`
-must only pick targets it can reach. An action refused for reach gets clear feedback (disabled cursor),
-never a silent no-op. An undetected digger is never a valid target (see Digger detection (Game)).
-Related: every effect amount already runs Outgoing and Incoming stat modifiers (`EffectModifiers`).
-
 #### Layer-change actions -- Land, Take Off, Surface, Burrow
 
-Part of MapLayer interaction (overview). Land/Take Off (Flying <-> Ground) and Surface/Burrow
-(UnderGround <-> Ground) as ordinary actions with an action lock, so the transition is a window where
-Ground entities can hit back. Movement never changes Z (`MovementCandidates` keeps it), so these are the
-only path. Refused with feedback when any tile of the destination footprint can't be occupied -- reuse
-`MovementCandidates.CanOccupyCell` against the destination Z (Blocking occupant, structure,
-movement-blocking terrain). `World.MoveEntity` takes a full `Vector3Int`; verify a Z-only move keeps the
-occupant index, the per-column occupied-layer mask and `NeighborhoodMembershipIndex` (keyed by Z) in
-sync. NPCs get them by race (Fairy and Ghost populate Flying and UnderGround today); the player only
-through rare dedicated abilities (a flying race, a burrow spell).
+Everything it builds on is there (IMPLEMENTATION-NOTES "Map layers: moving between them and sensing them", "Reaching another
+layer" and "Falling from the air"): the `LayerChange` effect, one layer up or down, refused where the footprint doesn't fit.
+Wanted: flyers and diggers (UnderGround entities) mostly come to Ground to interact, reach it more easily than it reaches
+them, and stay rare but powerful.
+- **NPCs that change layer,** by race: Fairy and Ghost populate Flying and UnderGround today and never leave them.
+- **The player only through rare dedicated abilities** (a flying race, a burrow spell). Until then the player starts with the
+  test actions Ascend, Descend, Sky Sense, Earth Sense and Earth Missile; remove them when the real ones exist.
+- **Swoop:** a flyer's melee attack on Ground, as Caves of Qud has it.
+- **Falling damage to a creature that falls:** a dead flyer falls unhurt, and nothing living falls yet.
 
-#### Auras and terrain effects per MapLayer
+#### One-way reach between map layers -- earthquake
 
-Part of MapLayer interaction (overview). `AuraField` spreads every aura on its centre's Z
-only, and terrain auras (`TerrainAuraSources`) skip Flying, which has no floor. Decide per effect which
-layers it reaches, with the same exact-layers rule as MapLayer reach rules for actions: a Ground fire
-aura probably doesn't burn a flyer overhead, while an earthquake is exactly an UnderGround effect reaching
-Ground.
-
-#### Corpses across MapLayers
-
-Part of MapLayer interaction (overview).
-- A flyer's corpse falls to Ground. `DeathSystem` converts a dead entity to NonBlocking where it stands, so
-  the fall is a Z move after that; a NonBlocking corpse can share a tile with a Ground Blocking occupant.
-  Open: a wall or lava below, a multi-tile footprint partly over a wall, and whether the fall damages what
-  it lands on (see Entity displacement with damage).
-- A digger's corpse stays UnderGround, lootable only while the looter is UnderGround. Bug today:
-  `MapWindow.IsAdjacentToPlayer` (Loot and Shop) uses `GridDistance.ChebyshevDistance`, which ignores Z,
-  so a Ground player standing over an UnderGround corpse can loot it. Needs a same-layer check for every
-  corpse and shop, not just diggers.
+`TargetingSpec.CrossLayers` works both ways: a caster on any layer of the set reaches the others. An earthquake reaches
+Ground from UnderGround and not back, so it needs reach stated per caster layer. Auras stay on their own layer by decision
+(light aside, which Ground and Flying share), so this is for actions only.
 
 #### Digger detection (Game)
 
-Part of MapLayer interaction (overview). Diggers are hidden from the player until detected, through
-future skills and actions (none exist yet -- see Skills), at two levels: low (something is there) and
-high (what it is). Hidden means hidden everywhere, not just undrawn: inspection and selection, tooltips,
-targeting (never a valid target), and the per-column occupied-layer mask behind
-`MapRenderer.DrawLayerBadges`, which today would give a digger away with a `v` badge. Needs a per-digger
-detection level against the player, and when it lapses (a deadline, per the `FrameDeadline`
-convention). Open: player-only or NPCs too; whether surfacing reveals a digger. See Digger detection
-(Presentation).
+The low level (something is there) is built: Earth Sense and churned ground (`IMPLEMENTATION-NOTES.md` "Churned
+ground"), and without the sense nothing gives a digger away. Still wanted: a high level (what it is) through future skills and actions, which needs a per-digger detection level against the player, and
+when it lapses (a deadline, per the `FrameDeadline` convention). Open: player-only or NPCs too; whether surfacing
+reveals a digger. See Digger detection (Presentation).
 
 #### Random map generation v1
 
@@ -3869,8 +3803,8 @@ would be a player-owned grouping, not a `GameplayTag`, since those are declared 
 - Weight lives on `ItemDefinition` only (never per-stack) -- same split as Name/Description/Tags. A
   stack's total weight = `definition.Weight * stack.Quantity`, computed on demand.
 - **Falling damage:** an item dropped while flying falls to Ground and damages whoever is on the tile it lands on, by a
-  flat amount until items have weight (`PLAN-map-layer-interaction.md`, Decision 7). Scale it by the total weight dropped,
-  so splitting a stack into several drops gains nothing.
+  flat amount until items have weight (`FallingDrops.Damage`). Scale it by the total weight dropped, so splitting a stack
+  into several drops gains nothing.
 - Units: pounds. Potions/scrolls default 0.1 lbs today (placeholder for that item class).
 - Race weight ranges (separate concept from carry capacity): Goblin 40-70 lbs, Fairy 20-40 lbs (rough
   guesses, no lore anchor). Player and Ghost still need ranges -- Player depends on
@@ -4253,6 +4187,46 @@ already: Fairies roll the mode for each Magic Missile (TEMPORARY content).
 - The windup's selection already carries the mode (`PendingWindupComponent.Selection`), so this is a
   view method (`TargetingView`) and a draw change in `MapGameOverlay` (the telegraphs), nothing new in the simulation.
 
+#### Environmental indicators for Flying and Underground: a sense of height and place
+
+Beside the looks that show creatures on the next layer (IMPLEMENTATION-NOTES "Churned ground", "Tremorsense" and
+"Bird's-eye view"), the surroundings should say at a glance how high or deep the player is, and where they are over or
+under Ground. Today Flying is only Ground's floor dimmed, and Underground is another floor.
+
+**What other 2D games do** (searched 2026-12-23; mostly developer posts and forums, and little on showing height in a
+grid-based game):
+- **A shadow on the ground below, moved further off with height.** The usual way to fake height ([Unity
+  thread](https://discussions.unity.com/t/2d-fake-height-shadow-problem/872794)).
+- **Layers of cloud or dust moving at different speeds.** Factorio: what is nearer the camera is larger and moves faster
+  ([asteroids](https://factorio.com/blog/post/fff-411)); its flight from a platform down to a planet switches cloud and
+  sky layers on in turn, the clouds fading by a depth texture ([cargo pods](https://factorio.com/blog/post/fff-437)).
+  Godot documents the same ([parallax](https://docs.godotengine.org/en/stable/tutorials/2d/2d_parallax.html)).
+- **Haze over what is far away:** paler and less contrast with distance. Dwarf Fortress lays a fog picture over lower levels, and
+  players have made mods to thin it ([comments](https://steamcommunity.com/sharedfiles/filedetails/comments/2898829756)).
+- **Dark shapes in front of the view** at its edges, for depth and enclosure (Hollow Knight splits its scenes into
+  foreground, middle and background: [analysis](https://medium.com/3d-environmental-art/the-art-of-hollow-knight-f4c05dda3882)).
+- **Darkness and small lights** for underground: Core Keeper's ore glitters at the dark edge of the view
+  ([NME](https://www.nme.com/features/gaming-features/core-keeper-is-an-atmospheric-survival-sim-that-reminds-me-of-dungeon-keeper-3190614)).
+- **A level readout.** Dwarf Fortress shows the level and its distance from the surface
+  ([wiki](https://dwarffortresswiki.org/index.php/Z-level)).
+
+**To try, each judged in game before the next:**
+- **Flying:** the player's own shadow on Ground straight below, which marks where Descend lands and where a dropped item
+  falls; thin cloud wisps drifting between the player and Ground, a few over the player; a pale haze in place of the plain
+  dimming.
+- **Underground:** a rock-coloured darkening at the view's edges; dust falling now and then, more under churned or heavily
+  walked ground; hanging roots at the edges; a colour tone of its own.
+- **Both:** a small layer readout on the HUD (Flying, Ground, Underground), and a short transition when the player changes
+  layer, in place of the instant switch.
+
+**Rules to keep:**
+- Ground never shifts or shrinks against the tiles: tiles are aimed at, landed on and dropped onto, so only decoration
+  moves at its own speed.
+- Nothing hides a creature, a telegraph, a targeting mark or the light level, and nothing gives away what a sense hasn't.
+- Slow and faint movement, never flashing, with a setting to turn it off ("Accessibility").
+- Code-made shapes or shader modes in the one sprite effect, as the other layer looks are, benchmarked windowed. Cloud and dust
+  can use "Particles" once it exists.
+
 #### Camera dead zone
 
 While following the player, the map view eases after every step once its pause is over (`TileMapCameraFollow`), so a
@@ -4339,7 +4313,7 @@ draw both over the map, **in two different colours**:
 - **Neighborhood borders:** a line on each 1024-tile boundary the viewport crosses, ideally with the
   neighborhood's coordinate (`Neighborhoods.CellOf`) labelled somewhere unobtrusive.
 - **The Local radius:** the square of Chebyshev radius `ProcessingTierResolver.LocalRadiusTiles` (80)
-  around the player, on the player's own layer. Local overrides the neighborhood tier, so where the
+  around the player, on every MapLayer. Local overrides the neighborhood tier, so where the
   bubble reaches into another neighborhood *this* line, not the neighborhood border, is the actual
   simulated/frozen seam -- the place a simulated creature stops attacking a frozen one. Found testing
   phase 6b: goblins and fairies fighting 75 tiles away in the neighborhood across the border looked
@@ -4737,7 +4711,7 @@ beyond `Element` (or the map remembering the tile and asking `IsOpenFor(mapWindo
 game's zoom levels (Neighborhood 18 px, Borough 9 px) were removed by PLAN-map-projection.md -- a glyph is larger than
 its tile and spills into its neighbours. Most of the spill is covered by later draws; what shows is a white mark in the row south of every wall
 at 9 px -- the bottom of Stone floor's `][` glyph under the wall, poking out below the wall's face into the
-previous column (the terrain image is drawn column by column, top to bottom). Layer badges and entity glyphs
+previous column (the terrain image is drawn column by column, top to bottom). Tile badges and entity glyphs
 overflow the same way.
 - Scale the map fonts with the tile size (`TileMapCamera.CurrentTileSize` against the 36 px base), with a minimum size
   so a glyph never vanishes, and pick them again when the tile scale changes. Fixes every overflow; glyphs get smaller
@@ -4835,12 +4809,9 @@ Rendering/interaction for EndOfLevelStairs. See the matching Game item.
 
 #### Digger detection (Presentation)
 
-Part of MapLayer interaction (overview, Game); needs Digger detection (Game) first. On the Ground view,
-low-level detection draws a "disturbed earth" marker over the digger's footprint, and high-level detection
-draws its sprite partially transparent (`TryDrawEntityVisual`'s `alphaMultiplier`, already used for
-Phasing). Undetected draws nothing, including no `v` layer badge, and viewing the UnderGround layer
-directly (Page Down) must not bypass it outside Admin Mode. Needs a disturbed-earth sprite in
-`Content/SpriteManifest.json`.
+Needs Digger detection (Game)'s high level first. On the Ground view, a
+digger detected at the high level draws its sprite partially transparent (`TryDrawEntityVisual`'s
+`alphaMultiplier`, already used for Phasing), over the churned ground the low level already draws.
 
 #### Equipment menu
 

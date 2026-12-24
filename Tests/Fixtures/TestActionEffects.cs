@@ -13,7 +13,9 @@ using Game.Modules.Actions.Components;
 using Game.Modules.Death.Components;
 using Game.Modules.Health;
 using Game.Modules.Health.Components;
+using Game.Modules.Core.Components;
 using Game.Modules.Mana.Components;
+using Game.Modules.Movement.Components;
 using Game.Modules.ProcessingTier;
 using Game.Modules.StatModifiers.Components;
 using Game.Modules.Auras;
@@ -112,6 +114,7 @@ internal static class TestActionEffects
     {
         var sources = TestAuras.Sources(auraSources, eventBus, auras);
         var blueprints = definitions ?? new BlueprintRegistry();
+        var effectWorld = world ?? TestWorlds.Create(Game.Bootstrap.GameBuildPass.CreatePlaceholderMap(), eventBus: eventBus, entityKeys: entityKeys);
         var actionCatalog = actions ?? new ActionCatalog();
         var entityActions = new EntityActions(
             actionCatalog,
@@ -144,9 +147,23 @@ internal static class TestActionEffects
             sources,
             new AuraAnchors(componentManager, new EntityManager(componentManager, initialCapacity: 16), sources, NoAnchorSpawner),
             floatingTextFeed ?? EmptyPools.FloatingTextFeed(),
-            world ?? TestWorlds.Create(Game.Bootstrap.GameBuildPass.CreatePlaceholderMap(), eventBus: eventBus, entityKeys: entityKeys),
+            effectWorld,
+            TeleporterOver(componentManager, effectWorld, eventBus, entityKeys),
             componentManager.IsRegistered<DisabledActivationComponent>() ? componentManager.GetMultiPool<DisabledActivationComponent>() : EmptyPools.Multi<DisabledActivationComponent>());
     }
+
+    /// <summary>A teleporter over the pools a test registered; it knows of no skeletons.</summary>
+    private static EntityTeleporter TeleporterOver(ComponentManager componentManager, Game.World.World world, EventBus eventBus, EntityKeys entityKeys) => new(
+        world,
+        componentManager.IsRegistered<TransformComponent>() ? componentManager.GetDirectPool<TransformComponent>() : EmptyPools.Direct<TransformComponent>(),
+        new SpawnMoves(new Engine.ECS.Systems.FrameEventBuffer<EntityMovedEvent>(), entityKeys),
+        eventBus,
+        NoSkeletons,
+        componentManager.IsRegistered<MovementComponent>() ? componentManager.GetPackedPool<MovementComponent>() : EmptyPools.Packed<MovementComponent>(),
+        componentManager.IsRegistered<PendingWindupComponent>() ? componentManager.GetPackedPool<PendingWindupComponent>() : EmptyPools.Packed<PendingWindupComponent>());
+
+    /// <summary>Holds no skeleton, so nothing in it is ever built or changed.</summary>
+    private static readonly CreatureSkeletons NoSkeletons = new(null!, null!, BuiltInTestComponents.RegisterAll(new ComponentManager(1, 1)), new Engine.ECS.Systems.SimulationClock());
 
     /// <summary>A test built without an entity factory can't place an aura anchor: one that tries fails loudly rather than placing nothing.</summary>
     private static int NoAnchorSpawner(Engine.Math.Vector3Int tile) =>

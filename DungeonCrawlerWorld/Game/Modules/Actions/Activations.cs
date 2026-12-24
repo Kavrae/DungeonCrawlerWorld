@@ -25,6 +25,9 @@ public interface IActivationUse
     /// <summary>Whether it is a toggle that is on now, so this use turns it off.</summary>
     bool IsToggledOn { get; }
 
+    /// <summary>Whether it is aimed at a map layer its user may aim it at now (TargetResolution.LayerAimRefusalOf); not asked of a toggle, which applies to its user.</summary>
+    bool IsAimedInReachOfLayer { get; }
+
     /// <summary>Whether its own cooldown still holds at frame now.</summary>
     bool IsOnCooldown(long now);
 
@@ -51,7 +54,7 @@ public interface IActivationUse
 
 /// <summary>The one activation sequence, run for every use of an action or an item.</summary>
 /// <remarks>
-/// Cooldown, blocker, timers (ActivationQueries.FramesUntilTimersAllow), then what it spends, its cooldown starting, its
+/// Cooldown, blocker, the map layer it is aimed at, timers (ActivationQueries.FramesUntilTimersAllow), then what it spends, its cooldown starting, its
 /// activation effects and its timing step, then a dodge's CancelsWindup and UsesMovementCooldown -- so actions and items
 /// can differ only in what IActivationUse supplies. None waits for a step under way. FreeCast neither waits for the action lock nor sets
 /// it; Immediate waits for it, applies, and sets it; Delayed waits for it and winds up (Windups.Begin),
@@ -76,6 +79,11 @@ public sealed class Activations(
 
         var definition = use.Definition;
         if (ActivationQueries.GetBlocker(entityId, definition, definition.ActivatorOrNone, use.IsToggledOn, meleeDisabled, effectServices, now) != ActivationBlocker.None)
+        {
+            return false;
+        }
+
+        if (!use.IsToggle && !use.IsAimedInReachOfLayer)
         {
             return false;
         }

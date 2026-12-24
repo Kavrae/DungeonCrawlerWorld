@@ -254,7 +254,7 @@ public sealed class MapRendererDrawRuleTests
         Assert.IsLessThan(255, (int)phasingBrute.Color.A);
     }
 
-    /// <summary>Only a shadow shows what flies over the ground, one per tile it covers -- after what stands in its row where upright sprites fill their ground, under what stands on it where they stand on it --; what is underground shows as a mark on its tile.</summary>
+    /// <summary>Only a shadow shows what flies over the ground, one per tile it covers -- after what stands in its row where upright sprites fill their ground, under what stands on it where they stand on it --; what is underground shows nothing without a sense of it.</summary>
     [TestMethod]
     [DynamicData(nameof(CameraSettings))]
     public void Flyers_CastShadows_OnTheirTiles(View view, CameraSetting cameraSetting)
@@ -278,10 +278,152 @@ public sealed class MapRendererDrawRuleTests
             Assert.IsLessThan(heroUnderTheBat.Order, shadowOnTheHero.Order, "A shadow lies under what stands on its tile.");
         }
 
-        var heroOverTheImp = SpriteStandingOn(recording, camera, Hero, 22, 27);
-        var belowMark = recording.Draws.Single(static draw => draw.Kind == RecordedDrawKind.Text && draw.Text == "v");
-        Assert.IsTrue(Footprint(camera, 22, 27).Contains(belowMark.PositionPoint));
-        Assert.IsGreaterThan(heroOverTheImp.Order, belowMark.Order);
+        Assert.IsFalse(recording.Draws.Any(static draw => draw.Kind == RecordedDrawKind.Text && draw.Text is "v" or "^"));
+        Assert.IsFalse(recording.Draws.Any(static draw => draw.Style.Mode == SpriteDrawMode.Churn));
+    }
+
+    /// <summary>The floor over what is felt moving underneath is drawn again, broken up, on each of its seen tiles that has a floor: over the floor and under whoever stands there. The creature itself is never drawn.</summary>
+    [TestMethod]
+    [DynamicData(nameof(CameraSettings))]
+    public void WhatIsFeltBelow_ChurnsTheSeenFloorOverIt(View view, CameraSetting cameraSetting)
+    {
+        IMapSight Sight(FakeMapView map)
+        {
+            var felt = map.AddBlocking(25, 25, new Vector2Byte(2, 2), layer: (int)MapLayer.UnderGround);
+            map.SetVisual(felt, Visual(Brute));
+            map.SetVisual(map.AddBlocking(23, 23, layer: (int)MapLayer.UnderGround), Visual(Imp));
+            var hero = map.GetBlockingEntityId(new Vector3Int(25, 25, Ground));
+            return new TestMapSight([hero], static tile => tile is not { X: 25, Y: 26 }) { FeltBelow = [felt] };
+        }
+
+        var (recording, camera, _) = Record(Scene.FlyingShadow, view, cameraSetting, sightOver: Sight);
+
+        var churned = recording.Draws.Where(static draw => draw.Style.Mode == SpriteDrawMode.Churn).ToList();
+        CollectionAssert.AreEquivalent(
+            new[] { Footprint(camera, 25, 25), Footprint(camera, 26, 25) },
+            churned.Select(static draw => draw.Bounds).ToList(),
+            "Not the wall at (26, 26), nor the unseen (25, 26), nor over the imp that isn't felt.");
+        Assert.IsTrue(churned.All(static draw => NameOf(draw) == Floor && draw.Style is { Glow: SpriteGlow.AtPixel, LitByLight: true }));
+        var plainFloors = SpritesNamed(recording, Floor).Where(static draw => draw.Style.Mode == SpriteDrawMode.Plain);
+        Assert.IsGreaterThan(plainFloors.Max(static draw => draw.Order), churned.Min(static draw => draw.Order));
+        Assert.IsLessThan(SpriteStandingOn(recording, camera, Hero, 25, 25).Order, churned.Max(static draw => draw.Order));
+        Assert.IsEmpty(SpritesNamed(recording, Brute).ToList());
+    }
+
+    /// <summary>What is felt overhead rings around where it stands, once however many tiles it covers, over everything drawn and unlit, on tiles the player can't see too; the creature itself is never drawn.</summary>
+    [TestMethod]
+    [DynamicData(nameof(CameraSettings))]
+    public void WhatIsFeltAbove_RingsOverEverything_SeenOrNot(View view, CameraSetting cameraSetting)
+    {
+        IMapSight Sight(FakeMapView map)
+        {
+            var felt = map.AddBlocking(25, 28, new Vector2Byte(2, 2), layer: Ground);
+            map.SetVisual(felt, Visual(Brute));
+            map.SetVisual(map.AddBlocking(23, 23, layer: Ground), Visual(Imp));
+            return new TestMapSight([], static _ => false) { FeltAbove = [felt] };
+        }
+
+        var (recording, camera, _) = Record(Scene.FlyingShadow, view, cameraSetting, sightOver: Sight, shownLayer: (int)MapLayer.UnderGround);
+
+        var rings = recording.Draws.Single(static draw => draw.Style.Mode == SpriteDrawMode.SoundWaves);
+        Assert.AreEqual(Tremors.RingsAround(camera.FootprintOnScreen(new Point(25, 28), new Point(2, 2))), rings.Bounds);
+        Assert.AreEqual(recording.Draws.Count - 1, rings.Order);
+        Assert.IsTrue(rings.Style is { Glow: SpriteGlow.None, LitByLight: false });
+        Assert.IsEmpty(SpritesNamed(recording, Brute).ToList());
+
+        var (onGround, _, _) = Record(Scene.FlyingShadow, view, cameraSetting, sightOver: Sight);
+        Assert.IsFalse(onGround.Draws.Any(static draw => draw.Style.Mode == SpriteDrawMode.SoundWaves));
+    }
+
+    /// <summary>What a flyer makes out on Ground is drawn small and blurred around the point it stands on, over the dimmed floor and under the flyers; what it doesn't make out isn't drawn, and nothing is from any other layer.</summary>
+    [TestMethod]
+    [DynamicData(nameof(CameraSettings))]
+    public void WhatIsMadeOutBelow_IsSmallAndBlurred_UnderTheFlyers(View view, CameraSetting cameraSetting)
+    {
+        IMapSight Sight(FakeMapView map)
+        {
+            var below = map.AddBlocking(25, 28, new Vector2Byte(2, 2), layer: Ground);
+            map.SetVisual(below, Visual(Brute));
+            map.SetVisual(map.AddBlocking(23, 23, layer: Ground), Visual(Imp));
+            return new TestMapSight([], static _ => true) { MadeOutBelow = [below] };
+        }
+
+        var (recording, camera, _) = Record(Scene.FlyingShadow, view, cameraSetting, sightOver: Sight, shownLayer: (int)MapLayer.Flying);
+
+        var small = recording.Draws.Single(static draw => draw.Style.Mode == SpriteDrawMode.Blur);
+        Assert.AreEqual(Brute, NameOf(small));
+        Assert.IsTrue(small.Style is { Glow: SpriteGlow.AtGroundPoint, LitByLight: true });
+        Assert.IsEmpty(SpritesNamed(recording, Imp).ToList());
+        var wash = recording.Draws.Single(draw => draw.Kind == RecordedDrawKind.Fill && draw.Bounds == camera.GridScreenBounds && draw.Color.A is > 0 and < 255);
+        Assert.IsGreaterThan(wash.Order, small.Order);
+
+        var (onGround, _, _) = Record(Scene.FlyingShadow, view, cameraSetting, sightOver: static map =>
+        {
+            map.SetVisual(map.AddBlocking(25, 28, new Vector2Byte(2, 2), layer: Ground), Visual(Brute));
+            return FullMapSight.Instance;
+        });
+        var full = SpritesNamed(onGround, Brute).First(static draw => draw.Style.Mode != SpriteDrawMode.Silhouette);
+        var standsOn = camera.FootprintOnScreen(new Point(25, 28), new Point(2, 2)).GroundAnchor;
+        Assert.AreEqual(full.Bounds.Width * BirdsEyeView.Scale, small.Bounds.Width, 1.5f);
+        Assert.AreEqual(full.Bounds.Height * BirdsEyeView.Scale, small.Bounds.Height, 1.5f);
+        Assert.AreEqual(standsOn.X + (full.Bounds.X - standsOn.X) * BirdsEyeView.Scale, small.Bounds.X, 1.5f);
+        Assert.AreEqual(standsOn.Y + (full.Bounds.Y - standsOn.Y) * BirdsEyeView.Scale, small.Bounds.Y, 1.5f);
+        Assert.IsFalse(onGround.Draws.Any(static draw => draw.Style.Mode == SpriteDrawMode.Blur));
+    }
+
+    [TestMethod]
+    [DynamicData(nameof(CameraSettings))]
+    public void Flyers_AreDrawnOverWhatIsMadeOutBelow(View view, CameraSetting cameraSetting)
+    {
+        var (recording, _, _) = Record(Scene.FlyingShadow, view, cameraSetting, sightOver: static map =>
+        {
+            var below = map.AddBlocking(24, 24, layer: Ground);
+            map.SetVisual(below, Visual(Brute));
+            return new SightMakingOutBelow(below);
+        }, shownLayer: (int)MapLayer.Flying);
+
+        var small = recording.Draws.Single(static draw => draw.Style.Mode == SpriteDrawMode.Blur);
+        var flyers = SpritesNamed(recording, Bat).ToList();
+        Assert.HasCount(2, flyers);
+        Assert.IsTrue(flyers.All(flyer => flyer.Order > small.Order));
+    }
+
+    /// <summary>A sight that sees everything on the layer shown and makes out one entity below it.</summary>
+    private sealed class SightMakingOutBelow(int entityBelow) : IMapSight
+    {
+        public int Version => 0;
+
+        public float SeenLightLevel => 0f;
+
+        public MapTileSight At(int x, int y, int layer) => MapTileSight.FullyLit;
+
+        public bool CanSee(int entityId) => true;
+
+        public bool MakesOutGroundFromAbove => true;
+
+        public bool MakesOutBelow(int entityId) => entityId == entityBelow;
+    }
+
+    /// <summary>A view of the Flying layer has Ground's floor under it, dimmed by one wash over the whole view, with walls black and nothing of Ground's creatures, and its own flyers undimmed.</summary>
+    [TestMethod]
+    [DynamicData(nameof(CameraSettings))]
+    public void TheFlyingLayer_ShowsGroundsFloorDimmed_UnderItsFlyers(View view, CameraSetting cameraSetting)
+    {
+        var (recording, camera, _) = Record(Scene.FlyingShadow, view, cameraSetting, shownLayer: (int)MapLayer.Flying);
+
+        var floors = SpritesNamed(recording, Floor).ToList();
+        Assert.IsNotEmpty(floors);
+        Assert.IsFalse(floors.Any(floor => floor.Bounds == Footprint(camera, 26, 26)), "A wall shows as black, not as floor.");
+        Assert.IsEmpty(SpritesNamed(recording, Wall).ToList());
+        Assert.IsEmpty(SpritesNamed(recording, WallTop).ToList());
+        Assert.IsEmpty(SpritesNamed(recording, Hero).ToList());
+
+        var wash = recording.Draws.Single(draw => draw.Kind == RecordedDrawKind.Fill && draw.Bounds == camera.GridScreenBounds && draw.Color.A is > 0 and < 255);
+        Assert.IsTrue(floors.All(floor => floor.Order < wash.Order));
+        var flyers = SpritesNamed(recording, Bat).ToList();
+        Assert.HasCount(2, flyers);
+        Assert.IsTrue(flyers.All(flyer => flyer.Order > wash.Order));
+        Assert.IsFalse(recording.Draws.Any(static draw => draw.Style.Mode == SpriteDrawMode.Shadow));
     }
 
     /// <summary>A ground mark is under its tiles: after the floors and wall faces, before the walls' tops and whoever stands there.</summary>
@@ -519,7 +661,7 @@ public sealed class MapRendererDrawRuleTests
     /// <summary>A wall's cell drawn where walls have no face (isometric): its ground filled black, unlit.</summary>
     private static bool IsWallCell(RecordedDraw draw) => draw.Kind == RecordedDrawKind.Text || (draw.Kind == RecordedDrawKind.Fill && draw.Color == Color.Black && draw.Style.Mode == SpriteDrawMode.Plain);
 
-    private static (MapDrawRecording Recording, TileMapCamera Camera, Dictionary<Point, string> Walls) Record(Scene scene, View view, CameraSetting cameraSetting, Func<FakeMapView, TileMapCamera>? cameraOver = null, bool drawsBeforeSwitch = false, Func<FakeMapView, IMapSight>? sightOver = null, MapEntityMotion? motion = null)
+    private static (MapDrawRecording Recording, TileMapCamera Camera, Dictionary<Point, string> Walls) Record(Scene scene, View view, CameraSetting cameraSetting, Func<FakeMapView, TileMapCamera>? cameraOver = null, bool drawsBeforeSwitch = false, Func<FakeMapView, IMapSight>? sightOver = null, MapEntityMotion? motion = null, int shownLayer = Ground)
     {
         var sprites = new SpriteManifestResolver(SpriteManifest.FromEntries(Entries(), TestSpriteSheets.Of(TestSpriteSheets.Sheet(SheetPath)), new ThreeQuarterProjection().PlacementRules));
         var sheetTexture = MapDrawRecording.TextureStandIn();
@@ -548,7 +690,7 @@ public sealed class MapRendererDrawRuleTests
         }
 
         recording.Add($"Camera scroll ({camera.CurrentScrollPosition.X}, {camera.CurrentScrollPosition.Y}) tile ({camera.CurrentTileSize.X}, {camera.CurrentTileSize.Y}) grid {camera.TileColumns}x{camera.TileRows} offset {MapDrawRecording.Format(camera.RenderPixelOffset)}");
-        renderer.DrawInto(recording, Ground, watched, groundMarks, groundRingTexture);
+        renderer.DrawInto(recording, shownLayer, watched, groundMarks, groundRingTexture);
         return (recording, camera, walls);
     }
 

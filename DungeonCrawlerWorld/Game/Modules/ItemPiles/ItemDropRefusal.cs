@@ -28,6 +28,12 @@ public enum ItemDropRefusal : byte
 
     /// <summary>The container on the tile has no room for any of it.</summary>
     NoRoom,
+
+    /// <summary>The dropper is in the air and there is a wall straight below the tile.</summary>
+    NothingToLandOn,
+
+    /// <summary>The dropper is in the air and its action lock is running: a drop from there can hit someone, so it waits as an attack does.</summary>
+    ActionLocked,
 }
 
 /// <summary>The text shown for a refused drop.</summary>
@@ -44,6 +50,8 @@ public static class ItemDropRefusalText
         ItemDropRefusal.IntoShop => "Trade with a shop through its window",
         ItemDropRefusal.LootReserved => "Someone else's loot, for now",
         ItemDropRefusal.NoRoom => "No room",
+        ItemDropRefusal.NothingToLandOn => "There's a wall below",
+        ItemDropRefusal.ActionLocked => "Not ready to drop yet",
         _ => throw new ArgumentOutOfRangeException(nameof(refusal), refusal, null),
     };
 }

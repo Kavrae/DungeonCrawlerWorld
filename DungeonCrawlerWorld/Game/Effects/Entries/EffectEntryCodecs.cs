@@ -2,6 +2,7 @@ using Engine.Content;
 using Engine.Tags;
 using Game.Content;
 using Game.Modules.Health;
+using Game.Modules.Sight;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatusEffects;
 using Game.Tags;
@@ -26,6 +27,32 @@ internal static class EffectEntryCodecs
         contentTypes.RegisterPolymorphic<IEffectEntry, StatusEffectRemoval>(nameof(StatusEffectRemoval), new StatusEffectRemovalCodec());
         contentTypes.RegisterPolymorphic<IEffectEntry, ChainedEffect>(nameof(ChainedEffect), new ChainedEffectCodec());
         contentTypes.RegisterPolymorphic<IEffectEntry, TerrainChange>(nameof(TerrainChange), new TerrainChangeCodec());
+        contentTypes.RegisterPolymorphic<IEffectEntry, LayerChange>(nameof(LayerChange), new LayerChangeCodec());
+        contentTypes.RegisterPolymorphic<IEffectEntry, LayerSenseGrant>(nameof(LayerSenseGrant), new LayerSenseGrantCodec());
+    }
+
+    private sealed class LayerChangeCodec : ContentCodec<LayerChange>
+    {
+        public override ContentSchema Schema { get; } = new(nameof(LayerChange),
+        [
+            ContentField.Enum<LayerDirection>("dir", "Direction", isRequired: true),
+        ]);
+
+        public override void WriteProperties(ContentWriter writer, LayerChange value) => writer.Enum("dir", value.Direction);
+
+        public override LayerChange Read(ContentObject element) => new(element.Enum<LayerDirection>("dir"));
+    }
+
+    private sealed class LayerSenseGrantCodec : ContentCodec<LayerSenseGrant>
+    {
+        public override ContentSchema Schema { get; } = new(nameof(LayerSenseGrant),
+        [
+            ContentField.Enum<LayerSense>("ls", "Sense", isRequired: true),
+        ]);
+
+        public override void WriteProperties(ContentWriter writer, LayerSenseGrant value) => writer.Enum("ls", value.Sense);
+
+        public override LayerSenseGrant Read(ContentObject element) => new(element.Enum<LayerSense>("ls"));
     }
 
     private sealed class DirectDamageCodec : ContentCodec<DirectDamage>

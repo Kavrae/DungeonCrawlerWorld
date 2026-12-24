@@ -230,6 +230,18 @@ public sealed class AreaContentTests
         Assert.AreEqual(column, failure.Column);
     }
 
+    [TestMethod]
+    public void AWallOnFlying_Fails()
+    {
+        var text = Write(Area(flying: ["    ", " #  ", "    "]));
+
+        var failure = Single(Validate(text), "Flying has no walls");
+
+        var (line, column) = PositionOf(text, "\" #  \"", skip: 2);
+        Assert.AreEqual(line, failure.Line);
+        Assert.AreEqual(column, failure.Column);
+    }
+
     private static readonly Guid UnknownTerrain = new("6f4c2a91-0d3e-4b7a-8e51-c9d2f0a17b36");
 
     [TestMethod]

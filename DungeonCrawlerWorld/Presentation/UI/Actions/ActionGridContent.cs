@@ -333,7 +333,7 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
         var actionStateView = services.ActionStateView;
         var actionId = cell.Subject.ActionId!.Value;
         actionStateView.TryGetEffectiveAction(entityId, actionId, out var action);
-        var label = ActivationMenuLabels.For(action.Toggle is not null, actionStateView.IsActionToggledOn(entityId, actionId), isArmedHere: false, services.MapViewState.TargetingMode, action.Tags);
+        var label = ActivationMenuLabels.For(action.Toggle is not null, actionStateView.IsActionToggledOn(entityId, actionId), isArmedHere: false, services.MapViewState.TargetingMode, action.Tags, ToggleArming.PlacesOnTile(action));
         return new DropdownOption(label, null, actionStateView.GetActionBlocker(entityId, actionId) == ActivationBlocker.None, () => Activate(cell));
     }
 

@@ -1,6 +1,7 @@
 using Engine.ECS.Entities;
 using Engine.Math;
 using Engine.Tiles;
+using Game.Modules.Core.Components;
 
 namespace Game.Modules.Actions;
 
@@ -24,6 +25,7 @@ public enum PlayerWalkTargetKind : byte
 /// <param name="MarkedFootprintOffset">Which tile of the marked entity's footprint is aimed at, from its top-left.</param>
 /// <param name="AimRanges">The range band the aim is held to (TargetingSpec.AimRanges).</param>
 /// <param name="AimLineOfSight">Whether the aim needs sight of its tile.</param>
+/// <param name="CrossLayers">The map layers the aim reaches between (TargetingSpec.CrossLayers); the walk itself stays on the player's.</param>
 /// <param name="IsForceMove">Force Move: every tile costs neutral, whatever its terrain or the auras over it.</param>
 public readonly record struct PlayerWalkTarget(
     PlayerWalkTargetKind Kind,
@@ -32,17 +34,21 @@ public readonly record struct PlayerWalkTarget(
     Vector2Byte MarkedFootprintOffset,
     TargetRanges AimRanges,
     LineOfSightRule AimLineOfSight,
+    MapLayers CrossLayers,
     bool IsForceMove)
 {
+    /// <summary>Whether a walker on walkerLayer can reach what is on layer: its own, or for an aim one of CrossLayers with it.</summary>
+    public bool ReachesLayer(int walkerLayer, int layer) => walkerLayer == layer || (CrossLayers.Contains(walkerLayer) && CrossLayers.Contains(layer));
+
     public static PlayerWalkTarget ToTile(Vector3Int tile, bool isForceMove = false) =>
-        new(PlayerWalkTargetKind.Tile, tile, EntityKey.None, default, default, default, isForceMove);
+        new(PlayerWalkTargetKind.Tile, tile, EntityKey.None, default, default, default, MapLayers.None, isForceMove);
 
     public static PlayerWalkTarget ToEntity(EntityKey entity) =>
-        new(PlayerWalkTargetKind.Entity, default, entity, default, default, default, false);
+        new(PlayerWalkTargetKind.Entity, default, entity, default, default, default, MapLayers.None, false);
 
     /// <summary>Into range of selection under effectiveSpec, following the marked entity, or else followedEntity, aimed at its tile followedFootprintOffset (a swing at whatever was clicked, which no mode marks); with isForceMove, ignoring every path cost on the way.</summary>
     public static PlayerWalkTarget ToAim(TargetingSpec effectiveSpec, TargetSelection selection, EntityKey followedEntity = default, Vector2Byte followedFootprintOffset = default, bool isForceMove = false) =>
         selection.HasMarkedEntity
-            ? new(PlayerWalkTargetKind.Aim, selection.AimedTile, selection.MarkedEntity, selection.MarkedFootprintOffset, effectiveSpec.AimRanges, effectiveSpec.AimLineOfSight, isForceMove)
-            : new(PlayerWalkTargetKind.Aim, selection.AimedTile, followedEntity, followedFootprintOffset, effectiveSpec.AimRanges, effectiveSpec.AimLineOfSight, isForceMove);
+            ? new(PlayerWalkTargetKind.Aim, selection.AimedTile, selection.MarkedEntity, selection.MarkedFootprintOffset, effectiveSpec.AimRanges, effectiveSpec.AimLineOfSight, effectiveSpec.CrossLayers, isForceMove)
+            : new(PlayerWalkTargetKind.Aim, selection.AimedTile, followedEntity, followedFootprintOffset, effectiveSpec.AimRanges, effectiveSpec.AimLineOfSight, effectiveSpec.CrossLayers, isForceMove);
 }

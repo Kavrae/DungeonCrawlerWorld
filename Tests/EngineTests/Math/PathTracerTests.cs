@@ -289,6 +289,45 @@ public sealed class PathTracerTests
     }
 
     [TestMethod]
+    [DataRow(false, PathStopReason.NoDirection)]
+    [DataRow(true, PathStopReason.Entity)]
+    public void AnAimOnTheCastersOwnTile_IsAPathOnlyFromAnotherLayer(bool isFromAnotherLayer, PathStopReason expected)
+    {
+        var request = new TargetPathRequest(TargetPath.Projectile, ProjectilePathEnd.AtMaximumRange, 1, PathWallRule.StopsAtWall, 0, Caster, SingleTile, Caster, new TargetRanges(8), isFromAnotherLayer);
+        var (trace, tiles, met) = Run(request, occupants: new Occupants((Caster.X, Caster.Y, 7)));
+
+        Assert.AreEqual(new PathTrace(Caster, expected), trace);
+        CollectionAssert.AreEqual(isFromAnotherLayer ? new[] { Caster } : [], tiles);
+        CollectionAssert.AreEqual(isFromAnotherLayer ? new[] { 7 } : [], met);
+    }
+
+    [TestMethod]
+    public void StraightUpWithNobodyThere_EndsOnTheAimedTileOfALargeCaster()
+    {
+        var aim = Tile(Caster.X + 1, Caster.Y + 1);
+        var request = new TargetPathRequest(TargetPath.Projectile, ProjectilePathEnd.AtMaximumRange, 1, PathWallRule.StopsAtWall, 0, Caster, new Vector2Byte(2, 2), aim, new TargetRanges(8), IsFromAnotherLayer: true);
+        var (trace, _, met) = Run(request);
+
+        Assert.AreEqual(new PathTrace(aim, PathStopReason.AimedTile), trace);
+        Assert.IsEmpty(met);
+    }
+
+    [TestMethod]
+    [DataRow(PathWallRule.StopsAtWall, PathStopReason.Wall)]
+    [DataRow(PathWallRule.BouncesOffWalls, PathStopReason.Wall)]
+    [DataRow(PathWallRule.PassesThroughWalls, PathStopReason.Entity)]
+    public void StraightUpIntoAWall_StopsUnlessItPassesThroughWalls(PathWallRule pathWalls, PathStopReason expected)
+    {
+        var request = new TargetPathRequest(TargetPath.Projectile, ProjectilePathEnd.AtAimedTile, 1, pathWalls, 1, Caster, SingleTile, Caster, new TargetRanges(8), IsFromAnotherLayer: true);
+        var (trace, tiles, met) = Run(request, new Walls((Caster.X, Caster.Y)), new Occupants((Caster.X, Caster.Y, 7)));
+
+        var passes = expected == PathStopReason.Entity;
+        Assert.AreEqual(expected, trace.StopReason);
+        CollectionAssert.AreEqual(passes ? new[] { Caster } : [], tiles);
+        CollectionAssert.AreEqual(passes ? new[] { 7 } : [], met);
+    }
+
+    [TestMethod]
     public void Lobbed_MeetsNobody_AndLandsOnTheAim()
     {
         var request = new TargetPathRequest(TargetPath.Lobbed, ProjectilePathEnd.AtAimedTile, 1, PathWallRule.StopsAtWall, 0, Caster, SingleTile, Tile(15, 10), new TargetRanges(10));

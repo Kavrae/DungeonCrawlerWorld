@@ -3,9 +3,12 @@ using Game.Modules.Core;
 using Game.Modules.Core.Components;
 using Game.Modules.Death.Components;
 using Game.Modules.Death.Systems;
+using Game.Modules.Actions;
 using Game.Modules.Health;
+using Game.Modules.Movement;
 using Game.Modules.Auras;
 using Game.Modules.Auras.Components;
+using Game.World;
 
 namespace Game.Modules.Death;
 
@@ -16,7 +19,7 @@ public sealed class DeathModule : IGameModule
 
     public Guid Id => ModuleId;
 
-    public IReadOnlyList<Guid> Requires { get; } = [CoreModule.ModuleId, AurasModule.ModuleId, HealthModule.ModuleId];
+    public IReadOnlyList<Guid> Requires { get; } = [CoreModule.ModuleId, AurasModule.ModuleId, HealthModule.ModuleId, MovementModule.ModuleId, ActionsModule.ModuleId];
 
     public void RegisterComponents(ComponentRegistration registration)
     {
@@ -44,5 +47,12 @@ public sealed class DeathModule : IGameModule
             context.EventBus,
             auraSources,
             DamageLedger.For(componentManager, context.EntityKeys)));
+
+        var fallingFlyers = new FallingFlyers(
+            componentManager.GetPackedPool<DeadComponent>(),
+            componentManager.GetDirectPool<TransformComponent>(),
+            context.MapQuery,
+            context.Teleporter);
+        context.EventBus.Subscribe<EntityDiedEvent>(fallingFlyers.OnEntityDied);
     }
 }

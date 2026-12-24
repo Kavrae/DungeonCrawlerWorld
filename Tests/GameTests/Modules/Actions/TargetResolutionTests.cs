@@ -8,9 +8,10 @@ using Game.Modules.AbilityScores;
 using Game.Modules.Actions;
 using Game.Modules.Actions.Activators;
 using Game.Modules.Core.Components;
+using Game.Modules.Sight;
+using Game.Modules.Sight.Components;
 using Game.Modules.Death.Components;
 using Game.Modules.Movement.Components;
-using Game.Modules.Sight;
 using Game.Spawning;
 using Game.World;
 
@@ -48,7 +49,12 @@ public sealed class TargetResolutionTests
         public TargetResolution ResolutionSeeing(params int[] seenEntityIds) =>
             new(Build.World, Build.World, Components.GetDirectPool<TransformComponent>(), Build.Context.EntityKeys, Components.GetPackedPool<DeadComponent>(),
                 Components.GetMultiPool<NonBlockingComponent>(), Components.GetPackedPool<Game.Modules.AbilityScores.Components.AbilityScoresComponent>(), Build.Context.SimulationScope,
-                new CasterSeeing(CasterId, seenEntityIds));
+                new CasterSeeing(CasterId, seenEntityIds), Build.Context.LayerSenses);
+
+        public void GiveSense(LayerSense sense) => LayerSenses.Grant(Components.GetMultiPool<LayerSenseComponent>(), CasterId, sense, LayerSenseComponent.NoHeldGrantKey);
+
+        public void Wall(Vector3Int tile) =>
+            Build.World.SetStructure(tile, new Game.Terrain.TerrainCell(Build.World.Terrain.GetId(Game.Terrain.BuiltInTerrainIds.StoneWall)));
 
         public void MoveTo(int entityId, Vector3Int position)
         {
@@ -71,6 +77,128 @@ public sealed class TargetResolutionTests
         build.Context.ProcessingTierResolver.SetReferencePosition(CasterPosition);
         var session = new Session(build, CasterId: -1);
         return session with { CasterId = session.Spawn(Goblin.Id, CasterPosition) };
+    }
+
+    [TestMethod]
+    [DataRow(Ground, true)]
+    [DataRow((int)MapLayer.UnderGround, false)]
+    [DataRow((int)MapLayer.Flying, false)]
+    public void IsAimable_OnlyOnTheCastersOwnLayer(int layer, bool expected)
+    {
+        var session = BuildSession();
+
+        Assert.AreEqual(expected, session.Resolution.IsAimable(session.CasterId, SingleTargetRangeEight.Targeting, TargetPosition with { Z = layer }));
+    }
+
+    private static readonly IActionActivator GroundAndFlying = Immediate(new TargetingSpec(TargetShape.None, MaximumRange: 8, Path: TargetPath.Projectile, ProjectileHitCount: 1, AimLineOfSight: LineOfSightRule.Required, CrossLayers: MapLayers.Ground | MapLayers.Flying));
+
+    private static readonly IActionActivator GroundAndUnderground = Immediate(GroundAndFlying.Targeting with { CrossLayers = MapLayers.UnderGround | MapLayers.Ground });
+
+    [TestMethod]
+    [DataRow(false, null, (int)MapLayer.Flying, LayerAimRefusal.NotSensed)]
+    [DataRow(false, LayerSense.Earth, (int)MapLayer.Flying, LayerAimRefusal.NotSensed)]
+    [DataRow(false, LayerSense.Sky, (int)MapLayer.Flying, LayerAimRefusal.None)]
+    [DataRow(false, LayerSense.Earth, (int)MapLayer.UnderGround, LayerAimRefusal.OutOfReach)]
+    [DataRow(true, LayerSense.Earth, (int)MapLayer.UnderGround, LayerAimRefusal.None)]
+    [DataRow(true, null, (int)MapLayer.UnderGround, LayerAimRefusal.NotSensed)]
+    [DataRow(true, LayerSense.Sky, (int)MapLayer.Flying, LayerAimRefusal.OutOfReach)]
+    [DataRow(true, null, Ground, LayerAimRefusal.None)]
+    public void AnotherLayer_TakesAnActionThatReachesIt_AndACasterThatSensesIt(bool reachesUnderground, LayerSense? sense, int layer, LayerAimRefusal expected)
+    {
+        var session = BuildSession();
+        if (sense is { } held)
+        {
+            session.GiveSense(held);
+        }
+
+        var spec = (reachesUnderground ? GroundAndUnderground : GroundAndFlying).Targeting;
+
+        Assert.AreEqual(expected, session.Resolution.LayerAimRefusalOf(session.CasterId, spec, layer));
+        Assert.AreEqual(expected == LayerAimRefusal.None, session.Resolution.IsAimable(session.CasterId, spec, TargetPosition with { Z = layer }));
+    }
+
+    [TestMethod]
+    [DataRow(TargetingMode.Target)]
+    [DataRow(TargetingMode.Ground)]
+    public void AShotAtAnotherLayer_HitsWhoIsThere_NeverWhoItPassesOnItsCastersOwn(TargetingMode mode)
+    {
+        var session = BuildSession();
+        session.GiveSense(LayerSense.Sky);
+        session.Spawn(Goblin.Id, new Vector3Int((CasterPosition.X + TargetPosition.X) / 2, CasterPosition.Y, Ground));
+        var flyer = session.Spawn(Goblin.Id, TargetPosition with { Z = (int)MapLayer.Flying });
+
+        var selection = session.Resolution.Select(session.CasterId, GroundAndFlying, mode, TargetPosition with { Z = (int)MapLayer.Flying }, Now);
+        var (tiles, resolved) = session.Resolve(GroundAndFlying, selection);
+
+        Assert.AreEqual(mode == TargetingMode.Target, selection.HasMarkedEntity);
+        CollectionAssert.AreEqual(new[] { flyer }, resolved.PathHitEntityIds.ToArray());
+        Assert.IsTrue(tiles.TrueForAll(static tile => tile.Z == (int)MapLayer.Flying));
+    }
+
+    [TestMethod]
+    public void AShotStraightUp_HitsWhoIsOverhead()
+    {
+        var session = BuildSession();
+        session.GiveSense(LayerSense.Sky);
+        var overhead = CasterPosition with { Z = (int)MapLayer.Flying };
+        var flyer = session.Spawn(Goblin.Id, overhead);
+
+        var selection = session.Resolution.Select(session.CasterId, GroundAndFlying, TargetingMode.Target, overhead, Now);
+        var (_, resolved) = session.Resolve(GroundAndFlying, selection);
+
+        Assert.IsTrue(session.Resolution.IsAimable(session.CasterId, GroundAndFlying.Targeting, overhead));
+        Assert.AreEqual(flyer, resolved.MarkedEntityId);
+        CollectionAssert.AreEqual(new[] { flyer }, resolved.PathHitEntityIds.ToArray());
+    }
+
+    [TestMethod]
+    [DataRow(Ground)]
+    [DataRow((int)MapLayer.Flying)]
+    public void AWallOnEitherLayer_StopsAShotBetweenThem(int wallLayer)
+    {
+        var session = BuildSession();
+        session.GiveSense(LayerSense.Sky);
+        var aimedTile = TargetPosition with { Z = (int)MapLayer.Flying };
+        session.Wall(new Vector3Int(CasterPosition.X + 1, CasterPosition.Y, wallLayer));
+
+        Assert.IsFalse(session.Resolution.IsAimable(session.CasterId, GroundAndFlying.Targeting, aimedTile));
+        Assert.IsFalse(session.Resolution.IsTargetableTile(session.CasterId, new Vector3Int(CasterPosition.X + 1, CasterPosition.Y, (int)MapLayer.Flying)));
+
+        List<Vector3Int> aimable = [], reached = [];
+        session.Resolution.ResolveReachable(GroundAndFlying.Targeting, CasterPosition, new Vector2Byte(1, 1), (int)MapLayer.Flying, aimable, reached);
+        Assert.IsNotEmpty(aimable);
+        Assert.DoesNotContain(aimedTile, aimable);
+    }
+
+    [TestMethod]
+    public void NobodyIsMarkedOnALayerTheCasterCantSense()
+    {
+        var session = BuildSession();
+        var aimedTile = TargetPosition with { Z = (int)MapLayer.Flying };
+        var flyer = session.Spawn(Goblin.Id, aimedTile);
+        Assert.IsNull(session.Resolution.PickMarked(session.CasterId, aimedTile, Now));
+
+        session.GiveSense(LayerSense.Sky);
+
+        Assert.AreEqual(flyer, session.Resolution.PickMarked(session.CasterId, aimedTile, Now));
+    }
+
+    [TestMethod]
+    public void AMarkedEntity_GoneToALayerOutOfReach_IsLost_AndTheAimedTileIsHit()
+    {
+        var session = BuildSession();
+        var splash = Immediate(GroundAndFlying.Targeting with { Shape = TargetShape.SingleTarget, Path = TargetPath.Placed, ProjectileHitCount = 1 });
+        var target = session.Spawn(Goblin.Id, TargetPosition);
+        var selection = session.Resolution.Select(session.CasterId, splash, TargetingMode.Target, TargetPosition, Now);
+
+        session.MoveTo(target, TargetPosition with { Z = (int)MapLayer.Flying });
+        Assert.AreEqual(target, session.Resolve(splash, selection).Resolved.MarkedEntityId, "Followed up: it reaches there.");
+
+        session.MoveTo(target, TargetPosition with { Z = (int)MapLayer.UnderGround });
+        var (tiles, resolved) = session.Resolve(splash, selection);
+
+        Assert.IsNull(resolved.MarkedEntityId);
+        CollectionAssert.AreEqual(new[] { TargetPosition }, tiles);
     }
 
     [TestMethod]
@@ -275,9 +403,9 @@ public sealed class TargetResolutionTests
         var (tiles, _) = session.Resolve(SingleTargetRangeEight, selection);
 
         Assert.IsEmpty(tiles);
-        Assert.IsFalse(session.Resolution.IsTargetableTile(wallTile));
+        Assert.IsFalse(session.Resolution.IsTargetableTile(session.CasterId, wallTile));
         Assert.IsFalse(session.Resolution.IsAimable(session.CasterId, SingleTargetRangeEight.Targeting, wallTile));
-        Assert.IsTrue(session.Resolution.IsTargetableTile(behindWall));
+        Assert.IsTrue(session.Resolution.IsTargetableTile(session.CasterId, behindWall));
         Assert.IsTrue(session.Resolution.IsAimable(session.CasterId, SingleTargetRangeEight.Targeting, behindWall), "With no sight rule, the tile behind the wall is still aimable.");
     }
 

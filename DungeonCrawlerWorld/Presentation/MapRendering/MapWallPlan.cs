@@ -62,11 +62,7 @@ public sealed class MapWallPlan
     /// <param name="projection">The projection drawn, whose WallStyle says which of a wall's pictures it draws.</param>
     public void Plan(MapTerrainCells cells, TileRegion walk, ITileProjection projection)
     {
-        Version++;
-        _cachedPieces.Clear();
-        _cachedTops.Clear();
-        _overhangs.Clear();
-        _slabs.Clear();
+        PlanNothing();
         if (projection.WallStyle == TileWallStyle.SlabsOnOpenSides)
         {
             PlanSlabs(cells, walk, projection);
@@ -99,6 +95,16 @@ public sealed class MapWallPlan
         }
 
         _cachedPieces.AddRange(_cachedTops);
+    }
+
+    /// <summary>Plans no walls: a view over the ground that shows none.</summary>
+    public void PlanNothing()
+    {
+        Version++;
+        _cachedPieces.Clear();
+        _cachedTops.Clear();
+        _overhangs.Clear();
+        _slabs.Clear();
     }
 
     /// <summary>Drops the slabs of every wall none of whose slabs reach into view, each covering screenRectangleOf it as its tall picture.</summary>

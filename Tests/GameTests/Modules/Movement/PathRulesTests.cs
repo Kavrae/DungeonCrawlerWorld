@@ -333,7 +333,7 @@ public sealed class PathRulesTests
         var ranges = new TargetRanges(MaximumRange: 6);
         var steps = new List<Vector3Int>();
 
-        var result = scene.Walk(Tile(5, 10), PathGoal.AimingAt(target, Size(1), ranges, LineOfSightRule.Required, scene.World), 1, steps);
+        var result = scene.Walk(Tile(5, 10), PathGoal.AimingAt(target, target.Z, Size(1), ranges, LineOfSightRule.Required, scene.World), 1, steps);
 
         Assert.AreEqual(GridPathOutcome.ReachedGoal, result.Outcome);
         Assert.IsTrue(AimRule.IsAllowedFrom(ranges, LineOfSightRule.Required, result.End, Size(1), target, scene.World));
@@ -352,7 +352,7 @@ public sealed class PathRulesTests
 
         var ranges = new TargetRanges(MaximumRange: 6);
         var steps = new List<Vector3Int>();
-        var result = scene.Walk(Tile(15, 20), PathGoal.AimingAt(target, Size(1), ranges, LineOfSightRule.Required, scene.World), 1, steps);
+        var result = scene.Walk(Tile(15, 20), PathGoal.AimingAt(target, target.Z, Size(1), ranges, LineOfSightRule.Required, scene.World), 1, steps);
 
         Assert.AreEqual(GridPathOutcome.ReachedGoal, result.Outcome);
         Assert.IsTrue(LineOfSight.IsVisible(result.End, target, scene.World));
@@ -367,7 +367,7 @@ public sealed class PathRulesTests
         var ranges = new TargetRanges(MaximumRange: 8, MinimumRange: 4);
         var steps = new List<Vector3Int>();
 
-        var result = scene.Walk(Tile(21, 20), PathGoal.AimingAt(target, Size(2), ranges, LineOfSightRule.NotRequired, scene.World), 2, steps);
+        var result = scene.Walk(Tile(21, 20), PathGoal.AimingAt(target, target.Z, Size(2), ranges, LineOfSightRule.NotRequired, scene.World), 2, steps);
 
         Assert.AreEqual(GridPathOutcome.ReachedGoal, result.Outcome);
         Assert.IsFalse(ranges.IsNearerThanMinimum(result.End, Size(2), target));
@@ -388,7 +388,7 @@ public sealed class PathRulesTests
             var tile = Tile(x, 20);
             Assert.AreEqual(
                 scene.Build.Context.TargetResolution.IsAimable(caster, spec, tile),
-                scene.Build.Context.TargetResolution.IsTargetableTile(tile) && AimRule.IsAllowedFrom(spec.AimRanges, spec.AimLineOfSight, transform.Position, transform.Size, tile, scene.World),
+                scene.Build.Context.TargetResolution.IsTargetableTile(caster, tile) && AimRule.IsAllowedFrom(spec.AimRanges, spec.AimLineOfSight, transform.Position, transform.Size, tile, scene.World),
                 $"{tile}");
         }
     }

@@ -124,7 +124,7 @@ public sealed class Tooltip(ElementServices services)
 
     /// <summary>
     /// Extra lines drawn below the wrapped body text, one per TooltipRow, each in its own color -- a table
-    /// under a description, say. Drawn by the row block in DrawContent below, not with the body
+    /// under a description, say. A row of LeftText alone widens the popup and wraps at its maximum width. Drawn by the row block in DrawContent below, not with the body
     /// text, since a row has columns. null (or empty) clears them. Normally set via ShowNear,
     /// not called directly -- exposed separately so RecalculateWrapContentSize/DrawContent below
     /// have one clear source of truth to read. Re-lays-out the popup when the rows differ from
@@ -154,6 +154,9 @@ public sealed class Tooltip(ElementServices services)
     /// <summary>Margin around the whole row block on all 4 sides (independent of LinePadding, which is TextWindow's own body-text margin) -- the row block needs room from the tooltip's edges, not just from the body text above it.</summary>
     private const float RowPadding = 2f;
 
+    /// <summary>What a row's width leaves of the content's, both sides together.</summary>
+    private static float RowInsetDoubled => (LinePadding + RowPadding) * 2;
+
     /// <summary>
     /// Flat extra box width whenever rows are present -- RowPadding's own left+right inset
     /// (4px) alone leaves a right-hand column too tight. Not applied when rows are absent (a
@@ -169,7 +172,7 @@ public sealed class Tooltip(ElementServices services)
         _laidOutMaximumSize = EffectiveMaximumSize;
         _laidOutUseFixedWidth = UseFixedWidth;
 
-        // Extends the sizing by one more text line per row, a LinePadding gap above the whole
+        // Extends the sizing by the rows' own height, a LinePadding gap above the whole
         // block (see DrawContent's matching offset), and RowPadding on top and bottom of the block
         // -- has to run before the UseFixedWidth block below since that block only ever touches X,
         // never Y. RowPadding's own top+bottom contribution here is exactly the "4px taller"
@@ -177,14 +180,23 @@ public sealed class Tooltip(ElementServices services)
         // adding a second flat height constant here.
         if (_rowBlock.Count > 0)
         {
-            var rowsHeight = LinePadding + RowPadding * 2 + ContentFont.LineHeight * _rowBlock.Count;
+            var fontMeasurer = FontService.GetTextMeasurer(ContentFont);
+            var maximumContentWidth = EffectiveMaximumSize.X - BorderInsetDoubled.X;
+            var widthForSingleColumnRows = System.Math.Min(MathF.Ceiling(_rowBlock.WidestSingleColumnRow(fontMeasurer)) + RowInsetDoubled, maximumContentWidth);
+            var addedWidth = System.Math.Max(ExtraWidthForRows, widthForSingleColumnRows - _contentState.Size.X);
+            _contentState.Size.X += addedWidth;
+            _contentState.BackgroundSize.X += addedWidth;
+            _geometry.CurrentSize.X += addedWidth;
+            if (_headerState.ShowHeader)
+            {
+                _headerState.Size = new Vector2(_contentState.Size.X, _headerState.Size.Y);
+            }
+
+            _rowBlock.WrapTo(fontMeasurer, (UseFixedWidth ? maximumContentWidth : _contentState.Size.X) - RowInsetDoubled);
+            var rowsHeight = LinePadding + RowPadding * 2 + _rowBlock.HeightIn(ContentFont);
             _contentState.Size.Y += rowsHeight;
             _contentState.BackgroundSize.Y += rowsHeight;
             _geometry.CurrentSize.Y += rowsHeight;
-
-            _contentState.Size.X += ExtraWidthForRows;
-            _contentState.BackgroundSize.X += ExtraWidthForRows;
-            _geometry.CurrentSize.X += ExtraWidthForRows;
         }
 
         if (!UseFixedWidth)
@@ -217,7 +229,7 @@ public sealed class Tooltip(ElementServices services)
         base.DrawContent(gameTime);
 
         var blockTopLeft = new Vector2(LinePadding + RowPadding, TextLayout.Height + LinePadding + RowPadding);
-        var rowWidth = System.Math.Max(0f, _contentState.Size.X - (LinePadding + RowPadding) * 2);
+        var rowWidth = System.Math.Max(0f, _contentState.Size.X - RowInsetDoubled);
         _rowBlock.Draw(Render.Batch, FontService.GetTextMeasurer(ContentFont), Services.TextColors, blockTopLeft, rowWidth, elapsedSinceRowGlowPulseStart: null);
     }
 }

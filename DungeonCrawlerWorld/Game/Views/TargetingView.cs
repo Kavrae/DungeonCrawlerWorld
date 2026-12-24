@@ -33,14 +33,17 @@ public sealed class TargetingView(TargetResolution targetResolution)
     public MarkingPriority? MarkingPriorityAt(int viewerEntityId, Vector3Int tile) => targetResolution.MarkingPriorityAt(viewerEntityId, tile);
 
     /// <inheritdoc cref="TargetResolution.IsTargetableTile"/>
-    public bool IsTargetableTile(Vector3Int tile) => targetResolution.IsTargetableTile(tile);
+    public bool IsTargetableTile(int casterEntityId, Vector3Int tile) => targetResolution.IsTargetableTile(casterEntityId, tile);
+
+    /// <inheritdoc cref="TargetResolution.LayerAimRefusalOf"/>
+    public LayerAimRefusal LayerAimRefusalOf(int casterEntityId, TargetingSpec spec, int layer) => targetResolution.LayerAimRefusalOf(casterEntityId, spec, layer);
 
     /// <summary>Whether casterEntityId, where it stands, may aim spec at tile: its aim ranges and line of sight (TargetResolution.IsAimable).</summary>
     public bool IsAimable(int casterEntityId, TargetingSpec spec, Vector3Int tile) => targetResolution.IsAimable(casterEntityId, spec, tile);
 
     /// <inheritdoc cref="TargetResolution.ResolveReachable"/>
-    public void ResolveReachable(TargetingSpec spec, Vector3Int origin, Vector2Byte originSize, List<Vector3Int> aimableTiles, List<Vector3Int> reachedTiles) =>
-        targetResolution.ResolveReachable(spec, origin, originSize, aimableTiles, reachedTiles);
+    public void ResolveReachable(TargetingSpec spec, Vector3Int origin, Vector2Byte originSize, int aimedLayer, List<Vector3Int> aimableTiles, List<Vector3Int> reachedTiles) =>
+        targetResolution.ResolveReachable(spec, origin, originSize, aimedLayer, aimableTiles, reachedTiles);
 
     /// <summary>Fills tiles with where selection would land for casterEntityId activating activator, now, and the tiles its path crosses on the way, for drawing.</summary>
     public ResolvedTargets Resolve(int casterEntityId, IActionActivator activator, TargetSelection selection, List<Vector3Int> tiles)

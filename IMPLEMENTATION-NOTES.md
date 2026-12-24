@@ -461,7 +461,7 @@ Landed 2026-11-07 to 2026-11-08 (replaced TODO.md "Dropping items on the ground"
   - Each unit keeps its `Override` and lit state, so `ToggleItemHolderSync` moves a lit toggle with it, and a pile radiates.
   - Refusals are `ItemDropRefusal` (`ItemDropRefusals` holds the per-entity ones that `ActionStateView.GetDropRefusal`
     shares), not `ActivationBlocker`: a drop isn't an activation.
-- **At once, no action lock.** `ItemDropCommands` (in `GameCommands`) drops for the player immediately, even with the
+- **At once, no action lock** (but see "Falling from the air" for a drop while flying). `ItemDropCommands` (in `GameCommands`) drops for the player immediately, even with the
   simulation paused behind an open inventory. A first version queued drops as Immediate actions through `PlayerCommands`;
   in game, a drag from the open (pausing) inventory then landed only once it closed, and the lock made inventory management
   tedious.
@@ -863,7 +863,7 @@ single mode (entity- vs body-part-burning) is currently hazard-relevant, which w
 Landed 2026-09-15 to 2026-09-16 in seven phases, each checked in-game. Replaced a fixed 4000x4000 map
 that measured 29.6 GB, 47.7 s startup and 12 ms/frame.
 
-- **Shape:** 1024x1024 neighborhoods (`Game.World.Neighborhoods`). Local = Chebyshev radius 80 around
+- **Shape:** 1024x1024 neighborhoods (`Game.World.Neighborhoods`). Local = Chebyshev radius 80, on every MapLayer, around
   the player, every frame. The window centre's neighborhood = Neighborhood tier (divisor 8). The 8
   around it = Borough, loaded but frozen (`SimulatedTierCount = 2`, `SimulationScope`). Further =
   Beyond, unloaded. Terrain and walls are flyweight `TerrainCell`s in `Map`, not entities.
@@ -1787,7 +1787,7 @@ Brogue)
   (`AreaCell`s), `Palettes` (Guids), `Entities` (`AreaEntityPlacement`) and `Markers` (`AreaMarker`).
 - **Space keeps everything generation made; every other symbol must be defined**, and a part a legend entry leaves out
   (floor, wall, spawns) keeps too. Symbols are printable ASCII other than space, `"` and `\`, so file columns stay exact.
-- `AreaCell`: `Terrain` (a floor key; refused on Flying, which has no floor), `Structure` (a wall key) or
+- `AreaCell`: `Terrain` (a floor key; refused on Flying, which has no floor), `Structure` (a wall key; refused on Flying too) or
   `ClearsStructure`, and `Spawns` (`AreaSpawn`: one blueprint or a weighted `OneOf`, optional size, `Chance`). The
   legend is a list of entries with an `"s"` symbol, not an object keyed by symbol, so every key is schema-checked.
 - `AreaEntityPlacement`: `PlacementId`, X/Y (the footprint's top-left, as a `SpawnRequest`'s), Layer, Blueprint,
@@ -1812,7 +1812,7 @@ Brogue)
   `Directory.Build.targets` deletes area files in an output the build no longer ships -- a copy never removes one.
 
 **Checks** -- `AreaContentValidation`, after every `Configure`: rows fit Width/Height; every symbol defined; keys and
-Guids exist and blueprints are spawnable; no floor on Flying; footprints inside the area, blocking ones not
+Guids exist and blueprints are spawnable; no floor or wall on Flying; footprints inside the area, blocking ones not
 overlapping each other or a wall; placement and marker ids unique; tags declared; fixed placements fit their
 neighborhood and don't overlap; exactly one `PlayerSpawn` across the placed areas. Failures are `ContentFailure`s
 (file, line, column, record). The game throws on any; a build made with `collectsContentFailures` (the Workshop's)
@@ -2050,9 +2050,9 @@ Where it is used, each timed in Release against the per-tile loop it replaced:
   then X rather than X then Y, which changes the order creatures crossing a tier edge on one step are retiered in;
   `PlayerWalkTierDeterminismTests` holds every tier settled after each step of a scripted walk and two walks equal.
 - **The map's draw order** (`MapDrawOrder.Plan`, every draw): the row walk reads the occupied cells of the grid and
-  its overscan on the layer shown (`IMapViewQuery.GetOccupiedCellsIn`), in its own order, and the layer badges come from
-  a second scan of the grid over the other layers (`GetOccupiedColumnsIn`, an `OccupiedColumnScan`: columns where any
-  layer of a mask is occupied, which `OccupiedCellScan` is built on). Release, seed 1, one populated neighborhood:
+  its overscan on the layer shown (`IMapViewQuery.GetOccupiedCellsIn`), in its own order, and the flying shadows come
+  from `GetOccupiedColumnsIn` (an `OccupiedColumnScan`: columns where any layer of a mask is occupied, which
+  `OccupiedCellScan` is built on). When measured, the layer badges, since removed, took a second such scan. Release, seed 1, one populated neighborhood:
   60x34 tiles 25 -> 5 µs, 240x136 420 -> 82 µs, the same items.
 - `Map.OccupantsInCell` is `AggressiveInlining`: split out of `GetOccupantEntityIdSpanAt` without it, every occupant
   read paid a call (`ProcessingTierSystem` +12%).
@@ -2761,7 +2761,7 @@ From the same review.
   it, not two. A brief message is drawn over a held one while it lasts, then the held one returns; neither ends
   the other.
 - **`TooltipRowBlock`** is the rows a tooltip shows with what was measured from them; `Tooltip` and
-  `TooltipRowsElement` each hold one.
+  `TooltipRowsElement` each hold one. A row of one text widens the popup up to its limit, then wraps inside it.
 - **`SeparatorBar` is `TextDivider.ConfigureAsLine`**: a divider with no label is one unbroken line.
 - **A solid rectangle is `FillRectangle` on the draw target.** `ISpriteDrawTarget` has
   `FillRectangle(rectangle, colour, style)` and a turned form for lines; `SpriteEffectBatch` brings
@@ -2799,8 +2799,8 @@ RPG Maker, Godot, Unity, Tiled, LDtk) are in `PLAN-tall-sprites-and-wall-tops.md
   Phasing entity draws once). A corpse lies on the floor and keeps its top-left anchor, so it draws ahead of
   anything standing on its lower tiles. The Tiny sub-grid is single-tile.
 - Overscan: the projection's reach box (`SpriteReachBox`, 3/4: 2 rows below the grid and 2 columns either side,
-  `TileOverscan.Reaching`), so something anchored just outside still draws the part that reaches in. Tiny occupants and
-  layer badges are only planned inside the grid, and badges come after every occupant.
+  `TileOverscan.Reaching`), so something anchored just outside still draws the part that reaches in. Tiny occupants
+  are only planned inside the grid.
 - A wall's live pieces (below) are drawn at the start of their wall's row, ahead of that row's occupants.
 - Clicks pick the drawn sprite ("Picking by the drawn sprite, outlines, silhouettes and item labels").
 - A moving entity, once walking animations exist, must draw in the bucket of its lower visual row (its
@@ -3280,7 +3280,7 @@ remembers what they have seen, and walls stop light and every aura. The dungeon 
 - **What the player can't see can't be read** (Decision 10):
   - **One sight object for what is shown:** `MapViewState.Sight` (an `IMapSight`) is asked by the renderer, the map
     window's pointer hit (selection, double-click, context menu), the overlay's rings, the inspector and floating text.
-    Flying shadows are drawn only on seen tiles, and a layer badge only for an occupant the player sees.
+    Flying shadows and churned ground are drawn only on seen tiles.
   - **Rules are Game's:** what acts only on what is seen asks Game's `IEntitySight` (`PlayerSight.Sees`: the player by
     their sight, anyone else everything), never Presentation. Target mode's mark (`TargetResolution`, given the sight at
     construction) and which container takes a drop (`DropReceivers`, shared by `ItemDrops` and
@@ -3541,8 +3541,8 @@ Why a linked sprite set rather than "Visual 2D lighting":
 
 The rules:
 - **Only on Ground, only from Flying.** A Ground tile is shadowed when anything on the Flying layer covers it, every
-  tile of every footprint. Nothing casts a shadow onto Underground. While Ground is shown the badge scan leaves the
-  Flying bit out, so "^" is gone there; Underground still shows "^" for an occupied Ground tile, and "v" is unchanged.
+  tile of every footprint. Nothing casts a shadow onto Underground. The "^" and "v" layer badges are gone from every
+  view (2026-12-23): they gave away what the player had no sense of.
 - **Shape:** no art (2026-12-22). `TileShadowShapes` (UIEngine) makes one texture of 16 soft shapes in code, each the
   shape of a tile's ground in the projection, one per Cardinal mask, so neighbouring flyers join into one patch. `MapDrawOrder` reads the
   masks from a bit grid one tile wider than the grid on every side, so a shadow the screen edge cuts stays joined.
@@ -4608,7 +4608,7 @@ own, in one pass; nothing in the UI uses `SpriteBatch`, and nothing ends the pas
 - **Where the shader lives.** The core sprite effect (`SpriteUber.fx`) is embedded in UIEngine.dll: it is half of a contract
   whose other half is the vertex layout, so they are built together and any Cadence game gets it with no content step. Game
   and mod effects load from content (`SpriteEffectService.Load`, `Content/Effects/*.fxb`). A content `SpriteUber.fxb`
-  replaces the embedded one only if its `VertexVersion` parameter equals `SpriteEffectVertex.Version` (7 today); otherwise
+  replaces the embedded one only if its `VertexVersion` parameter equals `SpriteEffectVertex.Version`; otherwise
   one `Console.Error` line names the file and both versions.
 - **A batcher of our own, not packed colours.** `SpriteBatch`'s vertex is one RGBA8 colour, too small for tint, alpha and the
   per-sprite settings, so the map draws through `SpriteEffectBatch`: deferred quads in call order, flushed per texture run as
@@ -5765,6 +5765,153 @@ diagnostics, generated at build time; nothing on the frame reads it.
 - **Cost** (Phase 0, Release): reading every property of a component through the traversal is about 33 ns and
   allocates nothing; formatting rows through it about 350-410 ns, against `ToString`'s 580-680 ns and 371 bytes and
   cached reflection's 770-815 ns.
+
+### Map layers: moving between them and sensing them (2026-12-23)
+
+`PLAN-map-layer-interaction.md` holds the decisions and the research behind them. The sections after this one cover reaching
+another layer, falling, and the three looks.
+
+- **Everything stays on its own layer by default:** aiming, containers and corpses (`ContainerAccess`), paths and auras
+  (`AuraLayerTests`). The exceptions are an action's `CrossLayers`, what falls from the air, and light, which Ground and Flying
+  share because they share one sight.
+- **The Local tier covers every layer** within its radius, so a flyer trading shots with the player acts at full speed.
+- **Changing layer is an effect, `LayerChange`,** through the build's one `EntityTeleporter` (`EffectServices.Teleporter`),
+  so tiers, auras, terrain contact, a walk and an attack all see an ordinary teleport. It is asked first like a cost: no
+  layer that way is `NoLayerThere`, a footprint that doesn't fit is `NoRoomThere`, and nothing is spent.
+- **One rule for sensing, `LayerSenses`.** `SenseBetween` names the sense joining two layers; `Senses` asks it for a pair of
+  entities, by range between footprints. Ground and Flying share one sight, so Sky Sense also asks `IEntitySight`.
+  Outside Game it is read through `LayerSenseView`.
+- **Sensed isn't seen.** `PlayerSight` knows nothing of senses, so drops still act only on the player's own layer, and
+  Target mode asks `LayerSenses` for a creature on another (next section). `PlayerMapSight` is what lets a sensed layer be
+  drawn and inspected, and its `Version` counts the player's position and senses, since what it shows of another layer
+  follows both.
+- **Viewing another layer** is only looking. `MapWindow.DecideClick` answers `OnAnotherLayer` for anything but Inspect, and
+  `ActionTargetingController.ArmedLayerRefusal` refuses an armed click there unless what is armed reaches it. From its
+  hotbar slot, an armed use that covers only the user, or that isn't aimed, still works.
+- **Flying has no floor of its own,** so its view reads Ground's cells: floors, black where a wall stands, and one dark wash
+  over the whole view (one quad, so no seams between tiles). No walls are planned there: `AreaContentValidation` refuses one on Flying.
+- **A toggle that places nothing on a tile is never armed** (`ToggleArming.PlacesOnTile`): a sense turns on at one press in
+  Ground mode too, where the Lantern is still aimed first.
+
+**Measured** (Release, seed 1, every phase together against the build before the first). Headless A/B, frames 600-3600: standing
+2.923 to 3.016 ms a frame, +3.2% against a 17.7% spread; with `--benchmark-player-walk` 2.825 to 2.929, +3.7% against 4.5%.
+Nothing flagged. The builds played different worlds, since creatures on every layer near the player now act at full speed and
+Fairies shoot down. Windowed, frames 600-2100, two runs a side, `Shell.Draw` ms/frame: before 0.657 and 0.701, after 0.722 and
+0.685, so no difference beyond the noise with no sense on. CPU time only.
+
+### Reaching another layer (2026-12-23)
+
+**An action lands on another layer only when it reaches there and its user senses it** (`PLAN-map-layer-interaction.md`,
+Decision 5). Magic Missile joins Ground and Flying; Earth Missile, a test copy the player starts with, Ground and Underground.
+
+- **Reach is content:** `TargetingSpec.CrossLayers` (`"cl"`), the set of layers a spec joins, none by default. A build refuses
+  one that names a single layer, a melee action's, and one laid out around its caster (`TargetingContentValidation`).
+- **One answer, `TargetResolution.LayerAimRefusalOf`** (`OutOfReach`, `NotSensed`), read by aiming, NPCs, the walk into range
+  and the use itself (`IActivationUse.IsAimedInReachOfLayer`, asked before cooldown, lock and cost).
+- **The aimed tile's layer decides the rest.** `Resolve` treats the caster as standing at the same X and Y there: same range, no
+  cost for height, and only creatures on that layer are met. Walls on either layer stop it (`AimWalls`, over Engine's
+  `MergedLayerSightBlockers`). `Resolve` asks reach but not the sense, so losing the sense mid-windup doesn't void a shot;
+  a marked creature that goes where the shot can't reach is lost, and it lands on the aimed tile.
+- **Straight up or down is a path one tile long** (`TargetPathRequest.IsFromAnotherLayer`). On one layer an aim at the caster's
+  own footprint has no direction and meets nobody, which left whoever was overhead untouched.
+- **Marking another layer's creature takes sensing it** (`LayerSenses.Senses`), where one on the same layer takes seeing it.
+- **A walk into range stays on the walker's layer** (`PathGoal.AimingAt`'s `walkerLayer`), so its destination and its aimed tile
+  may differ in layer.
+- **The player's own windup is drawn on whichever layer is shown,** since the map returns to theirs as it starts. Anyone else's
+  is drawn only on the layer it lands on.
+- **Measured** (headless Release A/B, seed 1, frames 600-3600): all systems 2.801 to 2.849 ms a frame, +1.7% against a 2.4%
+  spread, nothing flagged. The two builds played different worlds, as expected: Fairies can now attack from the air.
+
+### Falling from the air (2026-12-23)
+
+**Flying has no floor, so what is let go of there comes down on Ground** (`PLAN-map-layer-interaction.md`, Decision 7).
+`Falling` is the one place that says which layer has no floor and what lies straight below a tile.
+
+- **A drop** follows `ItemDrops` like any other, aimed on the dropper's own layer, and lands straight below: in the pile
+  there or a new one, never in a container, a corpse or a shop. `DropReceivers.FindAt` answers Ground for any tile in the
+  air, so the container wash, "Add" and the pointer's pick agree with it. A wall below refuses it (`NothingToLandOn`).
+- **`FallingDrops`** adds what only such a drop has: one hit of 5 Physical Blunt to every living creature on the landing
+  tile (`LivingCreatures`, the rule sensing uses, so a chest or shop with health isn't hit), credited to the dropper but
+  shaped by none of their stats, as terrain's is. The creature's own IncomingDamage modifiers and immunities count.
+- **It waits for the action lock and takes it** (`ActionLocked`), since otherwise a stack dropped one at a time is a free hit
+  each. Paused, that means one drop. A toggle item lit in Ground mode is dropped by a use with a lock of its own, so it does
+  neither (`isPartOfUse`), and Presentation asks `CanLandAt` rather than `CanDropAt` for it.
+- **A dead flyer** (`FallingFlyers`, subscribed after `DeathSystem`, so it is already a corpse that blocks nothing) goes
+  through `EntityTeleporter` to the nearest place its whole footprint fits between walls (`OpenTiles`, which item piles
+  put back after an unload use too), and hurts nobody. With none within 16 tiles it stays in the air.
+- **Measured** (headless Release A/B, seed 1, frames 600-3600): same world, all systems +2.9% against a 2.5% spread, spread
+  evenly over systems this didn't touch. No flyer died and nothing was dropped in the range, so a fall itself isn't in it.
+
+### Churned ground (2026-12-23)
+
+**With Earth Sense, the floor over something living Underground is broken up and moving, and that is all the player is
+told: something is there, and how big** (`PLAN-map-layer-interaction.md`, Phase 3).
+
+- **What churns.** `IMapSight.FeelsBelow`: a living creature (`LayerSenseView.IsLivingCreature`: its blueprint holds a
+  race, so an unbuilt skeleton counts, and it isn't dead) the player senses from Ground. A chest, a pile and a corpse
+  don't move. Admin Mode feels every one. The tile itself must be seen; no light is needed below.
+- **It is the tile's own floor drawn again,** through `SpriteDrawMode.Churn`, so any floor works with no art: clods of the
+  picture shifted about, dark earth between them. Live each frame over the cached ground image, before the ground marks,
+  so a target ring still reads on top. A wall over a digger shows nothing: it has no floor.
+- **Coverage is a texture, one texel per tile** (`MapChurnTexels`), over the glow's own area and read by its transform.
+  Filtered between texels and cut at half, it joins neighbouring tiles and softens the edge. A creature mid-slide is
+  shared between the tiles it is over, so the patch slides with it. It is uploaded only when it changed.
+- **The pattern belongs to the map** (`SpriteEffectChurn.WrappedFirstTile`, repeating every 64 tiles), so it doesn't
+  swim as the camera moves, and its 2 s cycle runs on simulation frames, so it holds still while paused.
+- **The vertex carries the sprite's cell** (`SpriteEffectVertex.SourceBounds`, 8 bytes, version 9): a mode that reads away
+  from its own texel must not read the next sprite on the sheet. Only such a mode fills it in. For Churn the fade byte
+  is the mip level, since the shader can't take one from coordinates that jump between clods.
+
+**Measured** (Release, seed 1): headless A/B, simulation unchanged (-1.7%, same world). Windowed, frames 600-2100, two runs
+a side, `Shell.Draw` ms/frame: before 0.435 and 0.359, after 0.416 and 0.395, so the wider vertex costs nothing that shows
+above the noise; a build that churned the floor over every living creature underneath, sensed or not, 0.460 and 0.486.
+That is time on the CPU: the shader's own time on the graphics card wasn't measured.
+
+### Tremorsense (2026-12-23)
+
+**From Underground with Earth Sense, each living creature on Ground sends out rings, through walls and darkness: something
+is there, and how big** (`PLAN-map-layer-interaction.md`, Phase 4).
+
+- **What rings.** `IMapSight.FeelsAbove`, churned ground's rule the other way up: `PlayerMapSight` answers both from one
+  pair of helpers, so a chest, a pile and a corpse never ring, nor does a flyer. Admin Mode feels every creature.
+- **Drawn last, unlit** (`MapRenderer.DrawTremors`), after the occupants. Under them, an isometric wall would hide the
+  rings the sense is there to show; lit, they would be black wherever the player hasn't been.
+- **One quad a creature,** `SpriteDrawMode.SoundWaves` on a plain rectangle: rings are worked out from the texture
+  coordinate, so there is no art and nothing added to the vertex. The style's `ModeParameter` (a fade's depth, renamed)
+  carries how far through the cycle they are. A creature is drawn at its origin cell only, so a large one rings once.
+- **Size is the rings' width** (`Tremors.RingsAround`: twice the footprint's), half as high as wide, as the ground rings are.
+  Each creature is offset in the 2 s cycle by its id, so a crowd doesn't pulse as one.
+- **The inspector's line needs no sight of the tile,** unlike churned ground's: the rings are over walls and the dark too.
+- `SensedCreatures` is the one reading of how big what is sensed is, for every look.
+
+**Measured** (Release, seed 1): headless A/B, simulation unchanged (-0.2%, same world). Windowed, frames 600-2100, two runs
+a side, `Shell.Draw` ms/frame: before 0.357 and 0.346, after 0.350 and 0.348; a build that ringed every living creature on
+Ground around the view, 0.442 and 0.382. CPU time only, as for churned ground.
+
+### Bird's-eye view (2026-12-23)
+
+**From Flying with Sky Sense, each living creature on a Ground tile the player sees is drawn below, small and blurred: what
+is there can be guessed, never read** (`PLAN-map-layer-interaction.md`, Phase 5).
+
+- **What shows.** `IMapSight.MakesOutBelow`, answered in `PlayerMapSight` beside churned ground's and tremorsense's. Sky Sense
+  is sight, so a creature in the dark or behind a wall doesn't show. Chests, piles and corpses never do. Admin Mode shows
+  every creature.
+- **Where it is drawn** (`MapRenderer.DrawCreaturesBelow`): after the wash that dims Ground's floor, before the ground marks
+  and everything that flies. It is planned as the Ground view is (`MapDrawOrder.PlanEntities`, a plan of its own), so
+  creatures below cover each other in the right order. No health bars or badges.
+- **Shrunk toward the point it stands on** (`BirdsEyeView.Shrunk`), so its feet stay on its tile. Glyphs use fonts of the
+  smaller size rather than scaling the full one.
+- **The blur** (`SpriteDrawMode.Blur`) is one 25-read Gaussian in the sprite effect, with no second render target. The batch
+  grows the quad by the radius (`SpriteEffectQuads.Grown`) so the blur can spread past the sprite's edge, and gives it the cell's
+  bounds: a read outside them counts as clear, so nothing of the next sprite on the sheet comes in. The radius follows the
+  tile's size on screen. The reads are half a radius apart, so a much larger picture is read at the mip level that leaves no
+  gaps; radius and level share the style's `ModeParameter`.
+- **The inspector** says something, something large or something huge is on the ground below, never what.
+
+**Measured** (Release, seed 1): headless A/B, same world, simulation +2.0% with a 1% spread in the old build's runs; the phase
+changes no simulation code. Windowed, frames 600-2100, two runs a side, `Shell.Draw` ms/frame: before 0.416 and 0.361, after
+0.379 and 0.366; a build that drew every living creature on Ground around the view a second time, small and blurred, 0.416
+and 0.413. CPU time only: the 25 reads a pixel are the graphics card's, which isn't measured.
 
 ### Test isolation
 

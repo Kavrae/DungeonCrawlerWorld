@@ -34,6 +34,8 @@ public sealed class DragDropArmingTests
 
         public bool CanDropAt(ItemDrop drop, Vector3Int tile) => true;
 
+        public bool CanLandAt(ItemDrop drop, Vector3Int tile) => true;
+
         public bool TryDropAt(ItemDrop drop, Vector3Int tile) => true;
     }
 

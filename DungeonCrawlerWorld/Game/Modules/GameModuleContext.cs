@@ -102,6 +102,7 @@ public sealed class GameModuleContext
         NpcDecisions = new Modules.NpcBehavior.NpcDecisionState(Definitions);
         Light = new Modules.Sight.LightField(componentManager, world, world, Terrain, Auras, AuraField, AuraPulses, MovedEntities, SimulationScope, eventBus);
         PlayerSight = new Modules.Sight.PlayerSight(PlayerQuery, transforms, world, world, Light);
+        LayerSenses = new Modules.Sight.LayerSenses(componentManager.GetMultiPool<Modules.Sight.Components.LayerSenseComponent>(), transforms, PlayerSight);
         PathFixtureChanges = new Modules.Movement.Pathing.PathFixtureChanges(world);
         Lootboxes = new LootboxCatalog(Items);
         Items.AddDefinitionSource(Lootboxes);
@@ -109,11 +110,14 @@ public sealed class GameModuleContext
 
         FloatingTextFeed = new FloatingTextFeed(eventBus, tiers, transforms);
         EntityFactory = new EntityFactory(Definitions, Auras, Immunities, Actions, Items, world, entityManager, componentManager, MovedEntities, SimulationClock, ProcessingTierEvents, ProcessingTierResolver, crawlerNumbers, RandomStreams.SeedFor(EntityFactory.RuntimeSeedStream), loadsContentById ? ContentCatalogLoader : null);
+        _teleporter = new Lazy<EntityTeleporter>(() => new EntityTeleporter(world, transforms, EntityFactory.SpawnMoves, eventBus, EntityFactory.Skeletons, componentManager.GetPackedPool<Modules.Movement.Components.MovementComponent>(), componentManager.GetPackedPool<PendingWindupComponent>()));
         _effectServices = new Lazy<EffectServices>(() => EffectServices.For(componentManager, EntityKeys, eventBus, RandomStreams.Get(EffectServices.RandomStream), PlayerQuery, Definitions, Actions, StatusEffectAppliers, Auras, Immunities, FloatingTextFeed,
-            entityManager, world, InventoryStackExpansion, position => EntityFactory.Spawn(SpawnRequest.At(Definitions.GetId(AuraAnchor.Id), position))));
+            entityManager, world, Teleporter, InventoryStackExpansion, position => EntityFactory.Spawn(SpawnRequest.At(Definitions.GetId(AuraAnchor.Id), position))));
         _toggles = new Lazy<Toggles>(() => new Toggles(componentManager.GetMultiPool<ActiveToggleComponent>(), EffectServices));
-        _targetResolution = new Lazy<TargetResolution>(() => new TargetResolution(world, world, transforms, EntityKeys, EffectServices.DeadEntities, componentManager.GetMultiPool<NonBlockingComponent>(), EffectServices.AbilityScores, SimulationScope, PlayerSight));
+        _targetResolution = new Lazy<TargetResolution>(() => new TargetResolution(world, world, transforms, EntityKeys, EffectServices.DeadEntities, componentManager.GetMultiPool<NonBlockingComponent>(), EffectServices.AbilityScores, SimulationScope, PlayerSight, LayerSenses));
     }
+
+    private readonly Lazy<EntityTeleporter> _teleporter;
 
     private readonly Lazy<EffectServices> _effectServices;
 
@@ -258,6 +262,10 @@ public sealed class GameModuleContext
     /// </remarks>
     public EffectServices EffectServices => _effectServices.Value;
 
+    /// <summary>Moves an entity straight to another cell, a map layer up or down included.</summary>
+    /// <remarks>Made on first use, like EffectServices, which holds it.</remarks>
+    public EntityTeleporter Teleporter => _teleporter.Value;
+
     /// <summary>What resolves a windup Actions doesn't resolve itself (an item's), filled during RegisterBehavior by the feature that owns it.</summary>
     public WindupResolvers WindupResolvers { get; } = new();
 
@@ -288,6 +296,9 @@ public sealed class GameModuleContext
 
     /// <summary>What the player can see now and has seen this session, kept up to date by SightModule's system.</summary>
     public Modules.Sight.PlayerSight PlayerSight { get; }
+
+    /// <summary>What an entity can tell of the map layer next to its own.</summary>
+    public Modules.Sight.LayerSenses LayerSenses { get; }
 
     /// <summary>The build's count of fixtures placed and gone, which a walker re-searches by; MovementModule counts it.</summary>
     public Modules.Movement.Pathing.PathFixtureChanges PathFixtureChanges { get; }

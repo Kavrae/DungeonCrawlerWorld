@@ -81,6 +81,9 @@ public sealed class CoreModule : IGameModule
         // Rough estimate of potential non-blocking entity population.
         componentManager.RegisterMultiPool<NonBlockingComponent>(initialCapacity: 40_000);
 
+        // The player's toggles and the few races that sense another layer by nature.
+        componentManager.RegisterMultiPool<Sight.Components.LayerSenseComponent>(initialCapacity: 64);
+
         // Always very rare -- start small, grow on demand.
         componentManager.RegisterMultiPool<ForceBlockingComponent>(initialCapacity: 16);
 

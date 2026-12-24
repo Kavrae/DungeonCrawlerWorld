@@ -9,8 +9,8 @@ namespace Game.Modules.ProcessingTier;
 /// Nothing may target across the simulated/frozen boundary: a frozen entity resolves no effects,
 /// takes no turn and cannot answer, so letting something hit it would apply damage nobody will ever
 /// see the consequences of. The plan's stricter "the player interacts with Local only" rule needs no
-/// code: Local is a radius of 80 on the player's own layer, every action's range is a fraction of
-/// that, and target tiles resolve on the player's layer -- so a target the player can reach is Local
+/// code: Local is a radius of 80 around the player on every layer, every action's range is a fraction of
+/// that -- so a target the player can reach is Local
 /// by construction. A longer-ranged action would be the thing that changes that.
 /// </para>
 /// <para>

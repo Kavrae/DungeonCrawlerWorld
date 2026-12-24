@@ -186,7 +186,7 @@ public void FillRectangle(Rectangle destination, Color color, SpriteDrawStyle st
         GlowRenderer.Draw(target, new Rectangle(10, 20, 32, 16), Color.LightGreen, GlowMode.InteriorFade, 0.5f, litStyle);
 
         Assert.AreEqual(
-            (new Rectangle(10, 20, 32, 16), (Rectangle?)null, Color.LightGreen * 0.25f, litStyle with { Mode = SpriteDrawMode.FadeInward, FadeDepthPixels = GlowRenderer.FadeRingCount }),
+            (new Rectangle(10, 20, 32, 16), (Rectangle?)null, Color.LightGreen * 0.25f, litStyle with { Mode = SpriteDrawMode.FadeInward, ModeParameter = GlowRenderer.FadeRingCount }),
             target.Rectangles.Single());
     }
 
@@ -199,7 +199,7 @@ public void FillRectangle(Rectangle destination, Color color, SpriteDrawStyle st
         GlowRenderer.Draw(target, new Rectangle(10, 20, 32, 16), Color.Gold, GlowMode.ExteriorFade);
 
         Assert.AreEqual(
-            (new Rectangle(10 - depth, 20 - depth, 32 + depth * 2, 16 + depth * 2), (Rectangle?)null, Color.Gold * 0.5f, new SpriteDrawStyle(SpriteDrawMode.FadeOutward, FadeDepthPixels: (byte)depth)),
+            (new Rectangle(10 - depth, 20 - depth, 32 + depth * 2, 16 + depth * 2), (Rectangle?)null, Color.Gold * 0.5f, new SpriteDrawStyle(SpriteDrawMode.FadeOutward, ModeParameter: (byte)depth)),
             target.Rectangles.Single());
     }
 

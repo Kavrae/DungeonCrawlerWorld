@@ -294,6 +294,8 @@ public sealed class ItemActivationSystem : ISystem, IItemWindupResolver
 
         public readonly bool IsToggledOn => activator is ToggleItemActivator { IsToggledOn: true };
 
+        public readonly bool IsAimedInReachOfLayer => system._targetResolution.LayerAimRefusalOf(entityId, activator.Targeting, request.Selection.AimedTile.Z) == LayerAimRefusal.None;
+
         public readonly bool IsOnCooldown(long now) => stack.IsCoolingDown(now);
 
         public void StartCooldown(long now)

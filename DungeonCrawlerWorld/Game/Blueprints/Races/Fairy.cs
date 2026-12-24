@@ -8,6 +8,8 @@ using Game.Modules.Core.Components;
 using Game.Modules.Health;
 using Game.Modules.Mana.Components;
 using Game.Modules.Movement.Components;
+using Game.Modules.Sight;
+using Game.Modules.Sight.Components;
 using Microsoft.Xna.Framework;
 
 namespace Game.Blueprints.Races;
@@ -96,7 +98,7 @@ public static class Fairy
         componentManager.Merge(entityId, new MovementComponent(null, null));
         componentManager.Merge(entityId, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
         componentManager.Merge(entityId, new ManaComponent(MaximumMana, MaximumMana));
-
+        componentManager.Merge(entityId, new LayerSenseComponent(LayerSense.Sky));
 
         TemporaryNpcLootGrant.GrantRandomStartingLoot(componentManager, entityId, context.Rolls, context.Items);
         StartingCurrencyGrant.GrantRandomStartingGoldAndCredits(componentManager, entityId, context.Rolls);

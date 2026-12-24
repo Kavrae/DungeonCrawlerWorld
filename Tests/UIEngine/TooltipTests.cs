@@ -187,6 +187,24 @@ public sealed class TooltipTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void ALongRowOfOneText_WrapsInsideThePopup(bool useFixedWidth)
+    {
+        var tooltip = Build();
+        tooltip.UseFixedWidth = useFixedWidth;
+        tooltip.UpdateText("Short");
+        tooltip.SetRows([new TooltipRow("Brief", string.Empty, Color.LightCoral)]);
+        var oneLineHeight = tooltip.CurrentSize.Y;
+        var longReason = string.Join(' ', Enumerable.Repeat("a reason longer than the popup is wide", 6));
+
+        tooltip.SetRows([new TooltipRow(longReason, string.Empty, Color.LightCoral)]);
+
+        Assert.IsGreaterThan(oneLineHeight, tooltip.CurrentSize.Y);
+        Assert.IsLessThanOrEqualTo(tooltip.EffectiveMaximumSize.X, tooltip.CurrentSize.X);
+    }
+
+    [TestMethod]
     public void UseFixedWidth_True_PinsWidthToMaximumSizeRegardlessOfRowContent()
     {
         var tooltip = Build();

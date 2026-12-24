@@ -292,7 +292,8 @@ internal static class TestSystems
             componentManager.IsRegistered<TransformComponent>() ? componentManager.GetDirectPool<TransformComponent>() : EmptyPools.Direct<TransformComponent>(),
             services.EntityKeys, services.DeadEntities,
             componentManager.IsRegistered<NonBlockingComponent>() ? componentManager.GetMultiPool<NonBlockingComponent>() : EmptyPools.Multi<NonBlockingComponent>(),
-            services.AbilityScores, Engine.ECS.Systems.SimulationScope.Unscoped, Game.Modules.Sight.SeesEverything.Instance);
+            services.AbilityScores, Engine.ECS.Systems.SimulationScope.Unscoped, Game.Modules.Sight.SeesEverything.Instance,
+            TestActionStateViews.LayerSensesOver(componentManager));
     }
 
     public static DeathSystem DeathSystem(

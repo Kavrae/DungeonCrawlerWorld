@@ -59,7 +59,7 @@ public sealed class ToggleModeSwitchTests
         game.Internals.Factory.Spawn(SpawnRequest.At(playerBlueprintId, PlayerPosition) with { ReservedEntityId = playerId, Size = playerSize });
         game.Commands.HotkeyBindingCommands.TryBindAction(playerId, HotkeySlot.Slot1, BuiltInActionIds.Lantern);
 
-        var mapViewState = new MapViewState { HoveredTile = PlayerPosition };
+        var mapViewState = new MapViewState { HoveredTile = PlayerPosition, CurrentMapLayer = PlayerPosition.Z };
         var views = game.Views;
         var targeting = new ActionTargetingController(
             game.World, mapViewState, ThreeQuarterTestView.CameraOver(views.MapView), new UiLayerStack(), game.Catalogs.ItemCatalog, views.TransformView, views.HotkeyBindingView, views.InventoryView, views.ActionStateView,

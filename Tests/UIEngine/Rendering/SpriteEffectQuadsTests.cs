@@ -89,6 +89,80 @@ public sealed class SpriteEffectQuadsTests
         Assert.IsTrue(corners.All(corner => corner.Color == colour && corner.Style == SpriteDrawStyle.Plain.ToVertexStyle()));
     }
 
+    /// <summary>A mode that reads away from its own texel stays half a texel inside its cell, whose neighbours are other sprites.</summary>
+    [TestMethod]
+    public void SourceBounds_AreHalfATexelInsideTheCell()
+    {
+        var textureSize = new Point(64, 32);
+
+        var bounds = SpriteEffectSourceBounds.Within(SpriteEffectQuads.NormalizedSource(new Rectangle(16, 8, 16, 16), textureSize), textureSize);
+
+        Assert.AreEqual(16.5f / 64f, bounds.Left / (float)short.MaxValue, Tolerance);
+        Assert.AreEqual(8.5f / 32f, bounds.Top / (float)short.MaxValue, Tolerance);
+        Assert.AreEqual(31.5f / 64f, bounds.Right / (float)short.MaxValue, Tolerance);
+        Assert.AreEqual(23.5f / 32f, bounds.Bottom / (float)short.MaxValue, Tolerance);
+    }
+
+    [TestMethod]
+    [DataRow(32f, 64f, 0)]
+    [DataRow(64f, 64f, 0)]
+    [DataRow(128f, 64f, 16)]
+    [DataRow(256f, 64f, 32)]
+    public void MipLevel_IsHowFarTheSourceIsShrunk(float sourcePixels, float drawnPixels, int expectedSixteenths) =>
+        Assert.AreEqual((byte)expectedSixteenths, SpriteEffectVertexStyle.MipLevelOf(sourcePixels, drawnPixels));
+
+    /// <summary>A picture near its own size is read whole; a larger one from the mip level its reads need, when it has any.</summary>
+    [TestMethod]
+    [DataRow(32f, 64f, true, 3)]
+    [DataRow(64f, 64f, true, 3 + 16)]
+    [DataRow(256f, 64f, true, 3 + 16 * 5)]
+    [DataRow(256f, 64f, false, 3)]
+    [DataRow(1e9f, 1f, true, 3 + 16 * 15)]
+    public void Blur_PacksItsRadiusAndMipLevel(float sourcePixels, float drawnPixels, bool hasMipLevels, int expected) =>
+        Assert.AreEqual((byte)expected, SpriteEffectVertexStyle.BlurParameterOf(3, sourcePixels, drawnPixels, hasMipLevels));
+
+    /// <summary>What a grown quad showed stays where it was: the point a third of the way across the old source is still at the same place, plain, turned or flipped.</summary>
+    [TestMethod]
+    [DataRow(0f, SpriteEffects.None)]
+    [DataRow(MathHelper.PiOver2, SpriteEffects.None)]
+    [DataRow(0f, SpriteEffects.FlipHorizontally)]
+    [DataRow(MathHelper.PiOver2, SpriteEffects.FlipVertically)]
+    public void Grown_LeavesThePictureInPlace(float rotation, SpriteEffects effects)
+    {
+        var size = new Vector2(40, 60);
+        var origin = new Vector2(0.5f, 0.25f);
+        var source = new Vector4(0.25f, 0.5f, 0.125f, 0.25f);
+        var plain = new SpriteEffectVertex[4];
+        SpriteEffectQuads.Write(plain, new Vector2(100, 80), size, rotation, origin, source, Color.White, effects, default, SpriteEffectClipRectangle.None);
+
+        var (grownSize, grownOrigin, grownSource) = SpriteEffectQuads.Grown(size, origin, source, 5f);
+        var grown = new SpriteEffectVertex[4];
+        SpriteEffectQuads.Write(grown, new Vector2(100, 80), grownSize, rotation, grownOrigin, grownSource, Color.White, effects, default, SpriteEffectClipRectangle.None);
+
+        Assert.AreEqual(new Vector2(50, 70), grownSize);
+        var texCoord = new Vector2(source.X + source.Z / 3f, source.Y + source.W / 3f);
+        var expected = PositionShowing(plain, texCoord);
+        var actual = PositionShowing(grown, texCoord);
+        Assert.AreEqual(expected.X, actual.X, 0.01f);
+        Assert.AreEqual(expected.Y, actual.Y, 0.01f);
+    }
+
+    private static Vector2 PositionShowing(SpriteEffectVertex[] corners, Vector2 texCoord)
+    {
+        static Vector2 PositionOf(SpriteEffectVertex corner) => new(corner.Position.X, corner.Position.Y);
+        var across = (texCoord.X - corners[0].TextureCoordinate.X) / (corners[1].TextureCoordinate.X - corners[0].TextureCoordinate.X);
+        var down = (texCoord.Y - corners[0].TextureCoordinate.Y) / (corners[2].TextureCoordinate.Y - corners[0].TextureCoordinate.Y);
+        return PositionOf(corners[0]) + (PositionOf(corners[1]) - PositionOf(corners[0])) * across + (PositionOf(corners[2]) - PositionOf(corners[0])) * down;
+    }
+
+    /// <summary>The pattern of clods is laid out from the map's own tiles wherever on the map they are, west and north of its origin included.</summary>
+    [TestMethod]
+    public void ChurnsFirstTile_WrapsWithinOneRepeat()
+    {
+        Assert.AreEqual(new Vector2(1, 63), new SpriteEffectChurn(null, new Point(65, -1), 0f).WrappedFirstTile);
+        Assert.AreEqual(Vector2.Zero, new SpriteEffectChurn(null, new Point(-128, 64), 0f).WrappedFirstTile);
+    }
+
     /// <summary>SpriteBatch places an unrotated sprite at position minus its origin times its scale.</summary>
     [TestMethod]
     public void OriginAndScale_PlaceTheSpriteAsSpriteBatchDoes()

@@ -442,12 +442,15 @@ public sealed class HotbarContent(
             : GameplayTagSet.Empty;
     }
 
-    internal bool TryGetSlotToggle(HotkeySlot slot, out bool isOn)
+    /// <param name="placesOnTile">Whether turning it on in Ground mode puts something on a tile (ToggleArming.PlacesOnTile); always for an item.</param>
+    internal bool TryGetSlotToggle(HotkeySlot slot, out bool isOn, out bool placesOnTile)
     {
+        placesOnTile = true;
         var playerEntityId = world.PlayerEntityId;
         if (hotkeyBindingView.TryGetBoundAction(playerEntityId, slot, out var actionId) && actionStateView.TryGetEffectiveAction(playerEntityId, actionId, out var action))
         {
             isOn = actionStateView.IsActionToggledOn(playerEntityId, actionId);
+            placesOnTile = ToggleArming.PlacesOnTile(action);
             return action.Toggle is not null;
         }
 

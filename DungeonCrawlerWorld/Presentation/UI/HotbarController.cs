@@ -49,10 +49,10 @@ public sealed class HotbarController
     public void OnSlotRightClicked(HotkeySlot slot, Point position)
     {
         var isUsable = _hotbarContent.IsSlotActive(slot);
-        var isToggle = _hotbarContent.TryGetSlotToggle(slot, out var isOn);
+        var isToggle = _hotbarContent.TryGetSlotToggle(slot, out var isOn, out var placesOnTile);
         var pressLabel = _hotbarContent.TryGetSlotMenuCommand(slot, out var command)
             ? command.MenuOptionLabel
-            : ActivationMenuLabels.For(isToggle, isOn, isArmedHere: _mapViewState.ArmedSlot == slot, _mapViewState.TargetingMode, _hotbarContent.GetSlotTags(slot));
+            : ActivationMenuLabels.For(isToggle, isOn, isArmedHere: _mapViewState.ArmedSlot == slot, _mapViewState.TargetingMode, _hotbarContent.GetSlotTags(slot), placesOnTile);
         List<DropdownOption> options =
         [
             new DropdownOption(pressLabel, null, isUsable, () => _actionTargeting.HandleHotkeySlotPress(slot)),

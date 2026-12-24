@@ -78,7 +78,7 @@ public sealed class ActionTargetingController(
     internal bool HoveredFootprintContains(Vector3Int tile) => _hoveredFootprint.Contains(tile);
 
     /// <summary>Everything TargetingView.ResolveReachable's tiles depend on: its arguments, and the walls and map edge (TargetingView.SightVersion).</summary>
-    private readonly record struct ReachableAreaKey(TargetingSpec Targeting, Vector3Int Position, Vector2Byte Size, int SightVersion);
+    private readonly record struct ReachableAreaKey(TargetingSpec Targeting, Vector3Int Position, Vector2Byte Size, int AimedLayer, int SightVersion);
 
     /// <summary>Everything a Placed Ground-mode resolve's tiles depend on: the targeting, the selection, the caster's footprint, and the walls and map edge (TargetingView.SightVersion).</summary>
     /// <remarks>A path meets whoever stands on it and a marked entity moves, so neither is ever keyed: they resolve every Update.</remarks>
@@ -183,11 +183,11 @@ public sealed class ActionTargetingController(
 
     /// <summary>Something is armed and a confirm of it would be refused right now (see CanConfirmArmed) -- what UiInputController shows the disabled cursor over the map for.</summary>
     /// <remarks>An armed drop is refused over a tile that wouldn't take it (IItemDropPlacement.CanDropAt), as a drag of it would be: a click there does nothing.</remarks>
-    internal bool IsArmedConfirmRefused => mapViewState.ArmedDrop is { } drop
+    internal bool IsArmedConfirmRefused => ArmedLayerRefusal(isMapClick: true) != LayerAimRefusal.None || (mapViewState.ArmedDrop is { } drop
         ? IsArmedBlocked() || mapViewState.HoveredTile is not { } hoveredTile || !dropPlacement.CanDropAt(drop, hoveredTile)
         : TryGetArmedToggleDrop(out var toggleDrop)
-            ? !CanConfirmArmed() || mapViewState.HoveredTile is not { } toggleTile || !dropPlacement.CanDropAt(toggleDrop, toggleTile)
-            : mapViewState.IsAnythingArmed && !CanConfirmArmed();
+            ? !CanConfirmArmed() || mapViewState.HoveredTile is not { } toggleTile || !dropPlacement.CanLandAt(toggleDrop, toggleTile)
+            : mapViewState.IsAnythingArmed && !CanConfirmArmed());
 
     /// <summary>The armed item is an unlit toggle and the mode is Ground, so confirming it lights one unit and drops it (ToggleItemGroundPlacement): it is aimed, highlighted and refused as that drop is.</summary>
     private bool TryGetArmedToggleDrop(out ItemDrop drop) => TryGetToggleDrop(CurrentArmed, out drop);
@@ -227,7 +227,7 @@ public sealed class ActionTargetingController(
 
     /// <summary>
     /// While an action or item is armed, tracks which map tile the mouse is currently over (on
-    /// the player's own Z layer, not necessarily whatever layer the camera happens to be showing)
+    /// the layer shown, and none while what is armed can't be aimed there: ArmedLayerRefusal)
     /// and, if so, recomputes the armed thing's actual hit-footprint for a click there -- the same
     /// selection a click makes (TrySelectActivationTarget), so the highlight is what lands, moving
     /// with the cursor or onto the target Target mode would pick. Also refreshes TargetableTiles (see
@@ -282,9 +282,9 @@ public sealed class ActionTargetingController(
             return;
         }
 
-        RefreshTargetableTiles(ArmedSpec(activator), playerTransform.Position, playerTransform.Size);
+        RefreshTargetableTiles(ArmedSpec(activator), playerTransform.Position, playerTransform.Size, mapViewState.CurrentMapLayer);
 
-        if (mousePosition is not { } mouse || !TryGetAimedTile(mouse, contentAbsolutePosition, playerTransform.Position.Z, out var hoveredTile, out _hoveredEntityId))
+        if (mousePosition is not { } mouse || ArmedLayerRefusal(isMapClick: true) != LayerAimRefusal.None || !TryGetAimedTile(mouse, contentAbsolutePosition, out var hoveredTile, out _hoveredEntityId))
         {
             ClearHoveredFootprint();
             mapViewState.HoveredTile = null;
@@ -304,15 +304,16 @@ public sealed class ActionTargetingController(
 
     /// <summary>The tile the cursor aims at: with something armed to be put down, the container whose sprite is under the cursor; in Target mode, the entity whose sprite is (MapViewState.EntityPicker), so what the cursor is on is what is marked; otherwise the tile of ground under the cursor.</summary>
     /// <param name="pointedAtEntityId">The entity picked, or null when the ground was.</param>
-    private bool TryGetAimedTile(Point mousePosition, Vector2 contentAbsolutePosition, int mapLayer, out Vector3Int tile, out int? pointedAtEntityId)
+    private bool TryGetAimedTile(Point mousePosition, Vector2 contentAbsolutePosition, out Vector3Int tile, out int? pointedAtEntityId)
     {
+        var mapLayer = mapViewState.CurrentMapLayer;
         pointedAtEntityId = null;
         var isGroundOnMap = camera.TryGetHoveredTile(mousePosition, contentAbsolutePosition, out var groundTile);
         tile = new Vector3Int(groundTile.X, groundTile.Y, mapLayer);
         MapPickTarget? target = mapViewState.ArmedDrop is not null || TryGetArmedToggleDrop(out _)
             ? MapPickTarget.DropReceiver
             : mapViewState.TargetingMode == TargetingMode.Target ? MapPickTarget.Anything : null;
-        if (target is { } pickTarget && mapViewState.CurrentMapLayer == mapLayer &&
+        if (target is { } pickTarget &&
             mapViewState.EntityPicker.TryPick(mousePosition, contentAbsolutePosition, mapLayer, pickTarget, out var pick))
         {
             tile = pick.Tile;
@@ -350,7 +351,7 @@ public sealed class ActionTargetingController(
         _hoveredFootprintKey = key;
         _resolvedTilesBuffer.Clear();
         var resolved = targetingView.Resolve(world.PlayerEntityId, activator, selection, _resolvedTilesBuffer);
-        if (resolved.MarkedEntityId is { } markedEntityId && transformView.TryGetTransform(markedEntityId, out var marked) && marked.Position.Z == casterPosition.Z)
+        if (resolved.MarkedEntityId is { } markedEntityId && transformView.TryGetTransform(markedEntityId, out var marked) && marked.Position.Z == selection.AimedTile.Z)
         {
             AddFootprintTiles(_resolvedTilesBuffer, marked.Position, marked.Size);
         }
@@ -376,8 +377,7 @@ public sealed class ActionTargetingController(
     /// </summary>
     public void TryConfirmActivation(Point mousePosition, Vector2 contentAbsolutePosition)
     {
-        if (!transformView.TryGetTransform(world.PlayerEntityId, out var transform) ||
-            !TryGetAimedTile(mousePosition, contentAbsolutePosition, transform.Position.Z, out var clickedTile, out var clickedEntityId))
+        if (!TryGetAimedTile(mousePosition, contentAbsolutePosition, out var clickedTile, out var clickedEntityId))
         {
             return;
         }
@@ -388,8 +388,7 @@ public sealed class ActionTargetingController(
     /// <summary>A Shift-click: uses what is armed from where the player stands, never walking -- on the clicked tile when it is in reach, else as far as reach goes toward it (a spell cast at its maximum range toward the target, a swing at the air).</summary>
     public void TryConfirmActivationInPlace(Point mousePosition, Vector2 contentAbsolutePosition)
     {
-        if (!transformView.TryGetTransform(world.PlayerEntityId, out var transform) ||
-            !TryGetAimedTile(mousePosition, contentAbsolutePosition, transform.Position.Z, out var clickedTile, out var clickedEntityId))
+        if (!TryGetAimedTile(mousePosition, contentAbsolutePosition, out var clickedTile, out var clickedEntityId))
         {
             return;
         }
@@ -403,13 +402,14 @@ public sealed class ActionTargetingController(
     /// or a toggle put down is armed, when the armed thing is blocked, lands the same wherever it is aimed, and on a tile nothing may be aimed at. A shape laid around the player whatever
     /// is aimed (a melee swing) walks until the clicked tile is within its reach (its AimRanges), unless it covers only the
     /// player. The selection is the one a click in range would make; what the walk follows -- the entity it marks, or the
-    /// creature standing on a melee swing's tile -- is Game's (PlayerCommands.MoveToUse).
+    /// creature standing on a melee swing's tile -- is Game's (PlayerCommands.MoveToUse). An aim at another layer the armed
+    /// thing reaches walks too, on the player's own.
     /// </remarks>
     public bool TryGetWalkIntoRangeAt(Point mousePosition, Vector2 contentAbsolutePosition, out ArmedWalk armedWalk)
     {
         armedWalk = default;
-        if (!transformView.TryGetTransform(world.PlayerEntityId, out var transform) ||
-            !TryGetAimedTile(mousePosition, contentAbsolutePosition, transform.Position.Z, out var cursorTile, out var clickedEntityId))
+        if (ArmedLayerRefusal(isMapClick: true) != LayerAimRefusal.None ||
+            !TryGetAimedTile(mousePosition, contentAbsolutePosition, out var cursorTile, out var clickedEntityId))
         {
             return false;
         }
@@ -417,7 +417,7 @@ public sealed class ActionTargetingController(
         var armed = CurrentArmed;
         if (mapViewState.ArmedDrop is not null || TryGetArmedToggleDrop(out _) || IsArmedToggleActionPlacement() || IsArmedBlocked() ||
             !TryGetActivatorAndName(armed, out var activator, out var name) ||
-            !targetingView.IsTargetableTile(cursorTile))
+            !targetingView.IsTargetableTile(world.PlayerEntityId, cursorTile))
         {
             return false;
         }
@@ -470,9 +470,14 @@ public sealed class ActionTargetingController(
             return NotReadyText;
         }
 
+        if (LayerRefusalText(targetingView.LayerAimRefusalOf(world.PlayerEntityId, SpecOf(activation, activator), targetTile.Z), activation) is { } layerRefusal)
+        {
+            return layerRefusal;
+        }
+
         var isSelected = TrySelectActivationTarget(activation, activator, targetTile, isMapClick: true, fallsBackFromUntargetableTile: true, out var aimedTile, out var selection, pointedAtEntityId: targetEntityId);
         RefreshArmedTargetableTiles();
-        if (!isSelected || (TryGetToggleDrop(activation, out var toggleDrop) && !dropPlacement.CanDropAt(toggleDrop, aimedTile)))
+        if (!isSelected || (TryGetToggleDrop(activation, out var toggleDrop) && !dropPlacement.CanLandAt(toggleDrop, aimedTile)))
         {
             return NoTargetInReachText;
         }
@@ -497,7 +502,7 @@ public sealed class ActionTargetingController(
         _targetableTilesKey = null;
         if (TryGetArmedTargeting(out var targeting) && transformView.TryGetTransform(world.PlayerEntityId, out var transform))
         {
-            RefreshTargetableTiles(targeting, transform.Position, transform.Size);
+            RefreshTargetableTiles(targeting, transform.Position, transform.Size, mapViewState.CurrentMapLayer);
             return;
         }
 
@@ -692,7 +697,7 @@ public sealed class ActionTargetingController(
     /// </summary>
     private void HandleActionSlotPress(HotkeySlot slot, Guid actionId)
     {
-        if (actionStateView.GetActionBlocker(world.PlayerEntityId, actionId) != ActivationBlocker.None || TryDodgeAtOnce(actionId) || TryQueueToggleActionAtOnce(actionId))
+        if (IsActionPressBlocked(actionId) || TryDodgeAtOnce(actionId) || TryQueueToggleActionAtOnce(actionId))
         {
             return;
         }
@@ -705,6 +710,67 @@ public sealed class ActionTargetingController(
 
         ArmAction(slot, actionId);
     }
+
+    /// <summary>Whether the player can't use actionId now; a move to another map layer says why at the cursor, since what is in the way there isn't on the layer shown.</summary>
+    private bool IsActionPressBlocked(Guid actionId)
+    {
+        var blocker = actionStateView.GetActionBlocker(world.PlayerEntityId, actionId);
+        if (blocker is ActivationBlocker.NoLayerThere or ActivationBlocker.NoRoomThere)
+        {
+            LayerRefused?.Invoke(ActivationBlockerText.Describe(blocker));
+        }
+
+        return blocker != ActivationBlocker.None;
+    }
+
+    /// <summary>Raised with what the cursor should say when a move to another map layer is refused, or something armed is confirmed on a layer it can't be aimed at -- what ActivationRefusalCursorText shows.</summary>
+    public event Action<string>? LayerRefused;
+
+    /// <summary>Why what is armed can't be aimed at the layer shown (Page Up and Page Down): it doesn't reach there from the player's, or the player can't sense it (TargetingView.LayerAimRefusalOf). None when it can, and on the player's own.</summary>
+    /// <remarks>Never refused for what covers only the player. From its hotbar slot, neither is what lands on or around the player wherever it is aimed.</remarks>
+    private LayerAimRefusal ArmedLayerRefusal(bool isMapClick)
+    {
+        if (!mapViewState.IsAnythingArmed ||
+            !transformView.TryGetTransform(world.PlayerEntityId, out var playerTransform) || playerTransform.Position.Z == mapViewState.CurrentMapLayer ||
+            !TryGetArmedActivator(out var activator))
+        {
+            return LayerAimRefusal.None;
+        }
+
+        if (mapViewState.ArmedDrop is not null || TryGetArmedToggleDrop(out _) || IsArmedToggleActionPlacement())
+        {
+            return LayerAimRefusal.OutOfReach;
+        }
+
+        var spec = ArmedSpec(activator);
+        if (spec.Shape == TargetShape.Self)
+        {
+            return LayerAimRefusal.None;
+        }
+
+        if (TargetShapeResolver.IsAimIndependent(spec.Shape, spec.Anchor))
+        {
+            return isMapClick ? LayerAimRefusal.OutOfReach : LayerAimRefusal.None;
+        }
+
+        return !isMapClick && IsSelfTargeting(CurrentArmed)
+            ? LayerAimRefusal.None
+            : targetingView.LayerAimRefusalOf(world.PlayerEntityId, spec, mapViewState.CurrentMapLayer);
+    }
+
+    /// <summary>Why a map click can't land what is armed on the layer shown ("Fireball can't reach that layer"); null when that isn't what stops it, or for a drop, whose own cursor text stays.</summary>
+    internal string? ArmedLayerRefusalText => AimedDrop is null ? LayerRefusalText(ArmedLayerRefusal(isMapClick: true), CurrentArmed) : null;
+
+    /// <summary>What the cursor says when activation is refused a layer; null when it isn't.</summary>
+    private string? LayerRefusalText(LayerAimRefusal refusal, ArmedActivation activation) => refusal switch
+    {
+        LayerAimRefusal.None => null,
+        LayerAimRefusal.NotSensed => MapWindow.LayerNotSensedText,
+        _ => TryGetActivatorAndName(activation, out _, out var name) ? $"{name} can't reach that layer" : null,
+    };
+
+    /// <summary>What the cursor says when a drop is confirmed while another layer than the player's is shown.</summary>
+    public const string DropOnOtherLayerText = "Can't drop onto that layer";
 
     /// <summary>
     /// A bound item the player can't use right now (ActionStateView.GetItemBlocker -- e.g. an
@@ -828,7 +894,7 @@ public sealed class ActionTargetingController(
         }
 
         var isToggledOn = actionStateView.IsActionToggledOn(world.PlayerEntityId, actionId);
-        if (ToggleArming.ArmsFirst(isToggledOn, mapViewState.TargetingMode))
+        if (ToggleArming.ArmsFirst(action, isToggledOn, mapViewState.TargetingMode))
         {
             return false;
         }
@@ -845,7 +911,7 @@ public sealed class ActionTargetingController(
     /// <summary>Arms an action with no hotkey slot -- the Actions window's double-click and its menu's activation option. Exactly the first press of an unarmed hotbar slot holding it: inert while blocked, a dodge dodging at once (TryDodgeAtOnce), a toggle queued at once unless it arms first (TryQueueToggleActionAtOnce), anything else armed and confirmed only by a map click.</summary>
     public void ArmActionFromWindow(Guid actionId)
     {
-        if (actionStateView.GetActionBlocker(world.PlayerEntityId, actionId) != ActivationBlocker.None || TryDodgeAtOnce(actionId) || TryQueueToggleActionAtOnce(actionId))
+        if (IsActionPressBlocked(actionId) || TryDodgeAtOnce(actionId) || TryQueueToggleActionAtOnce(actionId))
         {
             return;
         }
@@ -866,7 +932,7 @@ public sealed class ActionTargetingController(
 
         if (TryGetArmedTargeting(out var targeting) && transformView.TryGetTransform(world.PlayerEntityId, out var transform))
         {
-            RefreshTargetableTiles(targeting, transform.Position, transform.Size);
+            RefreshTargetableTiles(targeting, transform.Position, transform.Size, mapViewState.CurrentMapLayer);
         }
 
         RaiseIfAimedDropChanged();
@@ -885,7 +951,7 @@ public sealed class ActionTargetingController(
 
         if (TryGetArmedTargeting(out var targeting) && transformView.TryGetTransform(world.PlayerEntityId, out var transform))
         {
-            RefreshTargetableTiles(targeting, transform.Position, transform.Size);
+            RefreshTargetableTiles(targeting, transform.Position, transform.Size, mapViewState.CurrentMapLayer);
         }
 
         RaiseIfAimedDropChanged();
@@ -959,7 +1025,7 @@ public sealed class ActionTargetingController(
 
         if (transformView.TryGetTransform(world.PlayerEntityId, out var transform))
         {
-            RefreshTargetableTiles(ItemDrops.Targeting, transform.Position, transform.Size);
+            RefreshTargetableTiles(ItemDrops.Targeting, transform.Position, transform.Size, mapViewState.CurrentMapLayer);
         }
     }
 
@@ -1016,8 +1082,14 @@ public sealed class ActionTargetingController(
     private bool IsDodge(int entityId, Guid actionId) =>
         actionStateView.TryGetEffectiveAction(entityId, actionId, out var action) && Dodges.IsDodge(action);
 
+    /// <summary>Clears whatever is armed, and shows the player's own layer again if it was being aimed on another.</summary>
     private void Disarm()
     {
+        if (mapViewState.IsAnythingArmed && transformView.TryGetTransform(world.PlayerEntityId, out var playerTransform) && playerTransform.Position.Z >= 0)
+        {
+            mapViewState.CurrentMapLayer = playerTransform.Position.Z;
+        }
+
         SetArmedAction(null);
         mapViewState.ArmedItemStackInstanceId = null;
         SetArmedDrop(null);
@@ -1072,7 +1144,7 @@ public sealed class ActionTargetingController(
 
     private bool IsToggleActionPlacement(ArmedActivation activation) =>
         activation.ActionId is { } actionId && mapViewState.TargetingMode == TargetingMode.Ground &&
-        actionStateView.TryGetEffectiveAction(world.PlayerEntityId, actionId, out var action) && action.Toggle is not null &&
+        actionStateView.TryGetEffectiveAction(world.PlayerEntityId, actionId, out var action) && action.Toggle is not null && ToggleArming.PlacesOnTile(action) &&
         !actionStateView.IsActionToggledOn(world.PlayerEntityId, actionId);
 
     /// <summary>
@@ -1103,18 +1175,19 @@ public sealed class ActionTargetingController(
     /// <remarks>
     /// Called on arming and every UpdateHoveredTile after, so the area follows a caster that moves while armed. It resolves
     /// again only when something the tiles depend on changed (ReachableAreaKey): the caster's position or size, the
-    /// effective targeting (a range modifier or scroll scaling that starts or ends mid-arm), or the walls and map edge.
+    /// effective targeting (a range modifier or scroll scaling that starts or ends mid-arm), the layer aimed at, or the walls
+    /// and map edge. There are none on a layer targeting doesn't reach.
     /// </remarks>
-    private void RefreshTargetableTiles(TargetingSpec targeting, Vector3Int currentPosition, Vector2Byte currentSize)
+    private void RefreshTargetableTiles(TargetingSpec targeting, Vector3Int currentPosition, Vector2Byte currentSize, int aimedLayer)
     {
-        var key = new ReachableAreaKey(targeting, currentPosition, currentSize, targetingView.SightVersion);
+        var key = new ReachableAreaKey(targeting, currentPosition, currentSize, aimedLayer, targetingView.SightVersion);
         if (_targetableTilesKey == key)
         {
             return;
         }
 
         _targetableTilesKey = key;
-        targetingView.ResolveReachable(targeting, currentPosition, currentSize, _resolvedTilesBuffer, _reachedTilesBuffer);
+        targetingView.ResolveReachable(targeting, currentPosition, currentSize, aimedLayer, _resolvedTilesBuffer, _reachedTilesBuffer);
         _aimableTiles.SetTo(CollectionsMarshal.AsSpan(_resolvedTilesBuffer));
         _targetableTiles.SetTo(CollectionsMarshal.AsSpan(_reachedTilesBuffer));
         mapViewState.TargetableTiles = _targetableTiles;
@@ -1127,6 +1200,12 @@ public sealed class ActionTargetingController(
     /// <remarks>An armed drop is put down on cursorTile itself (IItemDropPlacement.TryDropAt), by the same rule a drag onto that tile follows -- into a container there, or onto the ground -- and stays armed if it can't go there. A drop lands while the game is paused, as a drag does; an activation doesn't.</remarks>
     private void TryActivateArmed(Vector3Int? cursorTile, bool isMapClick, bool fallsBackFromUntargetableTile, bool standsInPlace = false, int? pointedAtEntityId = null)
     {
+        if (ArmedLayerRefusal(isMapClick) is var layerRefusal && layerRefusal != LayerAimRefusal.None)
+        {
+            LayerRefused?.Invoke((AimedDrop is null ? LayerRefusalText(layerRefusal, CurrentArmed) : null) ?? DropOnOtherLayerText);
+            return;
+        }
+
         if (mapViewState.ArmedDrop is { } drop)
         {
             if (!IsArmedBlocked() && cursorTile is { } dropTile && dropPlacement.TryDropAt(drop, dropTile))
@@ -1153,7 +1232,7 @@ public sealed class ActionTargetingController(
         }
 
         // A toggle item lit in Ground mode is dropped there: a tile the drop rule refuses leaves it armed, as an armed drop.
-        if (TryGetArmedToggleDrop(out var toggleDrop) && !dropPlacement.CanDropAt(toggleDrop, aimedTile))
+        if (TryGetArmedToggleDrop(out var toggleDrop) && !dropPlacement.CanLandAt(toggleDrop, aimedTile))
         {
             return;
         }
@@ -1213,7 +1292,7 @@ public sealed class ActionTargetingController(
             return true;
         }
 
-        RefreshTargetableTiles(targeting, playerPosition, playerTransform.Size);
+        RefreshTargetableTiles(targeting, playerPosition, playerTransform.Size, cursorTile?.Z ?? mapViewState.CurrentMapLayer);
         var cursorTileInReach = cursorTile is { } tile && _aimableTiles.Contains(tile) ? cursorTile : null;
 
         if (standsInPlace && cursorTileInReach is null && cursorTile is { } outOfReachTile &&
@@ -1228,7 +1307,7 @@ public sealed class ActionTargetingController(
         if (mode == TargetingMode.Ground)
         {
             var groundTileInReach = cursorTileInReach;
-            if (groundTileInReach is null && fallsBackFromUntargetableTile && cursorTile is { } untargetableTile && !targetingView.IsTargetableTile(untargetableTile))
+            if (groundTileInReach is null && fallsBackFromUntargetableTile && cursorTile is { } untargetableTile && !targetingView.IsTargetableTile(playerEntityId, untargetableTile))
             {
                 groundTileInReach = NearestAimableTile(nearestTo: untargetableTile, tiebreakTile: playerPosition);
             }

@@ -25,7 +25,7 @@ public enum PathStopReason : byte
     /// <summary>The next tile was off the map.</summary>
     MapEdge,
 
-    /// <summary>The aim is on the caster's own footprint, so the path has no direction and ends where it starts.</summary>
+    /// <summary>The aim is on the caster's own footprint, on its own layer, so the path has no direction and ends where it starts.</summary>
     NoDirection,
 }
 
@@ -46,6 +46,7 @@ public interface IPathOccupants
 /// <param name="OriginSize">The caster's footprint size.</param>
 /// <param name="AimedTile">The tile aimed at.</param>
 /// <param name="Ranges">MaximumRange is how far the path may fly; nothing nearer the caster than MinimumRange is met (the projectile arms after it).</param>
+/// <param name="IsFromAnotherLayer">The caster stands on another map layer, over or under Origin: an aim on its own footprint is a path straight up or down, one tile long, that ends on the aimed tile and meets whoever is there, or that a wall there stops before it starts.</param>
 public readonly record struct TargetPathRequest(
     TargetPath Path,
     ProjectilePathEnd PathEnd,
@@ -55,7 +56,8 @@ public readonly record struct TargetPathRequest(
     Vector3Int Origin,
     Vector2Byte OriginSize,
     Vector3Int AimedTile,
-    TargetRanges Ranges);
+    TargetRanges Ranges,
+    bool IsFromAnotherLayer = false);
 
 /// <summary>Where a traced path ended and why.</summary>
 public readonly record struct PathTrace(Vector3Int EndTile, PathStopReason StopReason);
@@ -67,7 +69,8 @@ public readonly record struct PathTrace(Vector3Int EndTile, PathStopReason StopR
 /// nearest the aim when it can, past walls the path doesn't pass through), through the aim and on past it; when no line
 /// gets there, the nearest tile's straightest, into whatever stops it. So a path reaches whatever can be seen and isn't a
 /// wall, and every tile on its way is one sight reaches too. The
-/// caster's own footprint is never part of it and never met. A wall (ISightBlockers), or a diagonal step between two walls
+/// caster's own footprint is never part of it and never met, except straight up or down from another map layer
+/// (TargetPathRequest.IsFromAnotherLayer). A wall (ISightBlockers), or a diagonal step between two walls
 /// touching only at their corners, stops it on the last open tile before
 /// it, lets it through, or reflects it (PathWallRule). Its first leg's range is measured from the caster's footprint, as the
 /// aim's is; a path that bounces measures its range along every leg it flew. A
@@ -92,6 +95,7 @@ public struct PathTracer
     private bool _hasBounced;
     private int _bouncesLeft;
     private int _steps;
+    private readonly bool _isStraightUpOrDown;
 
     public PathTracer(in TargetPathRequest request, ISightBlockers? walls, MapBounds bounds)
         : this(in request, walls, bounds, LineFor(in request, walls))
@@ -115,7 +119,9 @@ public struct PathTracer
 
         if (IsOnCasterFootprint(aimTile))
         {
-            StopReason = PathStopReason.NoDirection;
+            _isStraightUpOrDown = request.IsFromAnotherLayer;
+            Current = _isStraightUpOrDown ? aimTile : Current;
+            StopReason = _isStraightUpOrDown ? PathStopReason.None : PathStopReason.NoDirection;
         }
     }
 
@@ -222,6 +228,18 @@ public struct PathTracer
             if (IsFinished)
             {
                 return false;
+            }
+
+            if (_isStraightUpOrDown)
+            {
+                if (_walls is not null && _request.PathWalls != PathWallRule.PassesThroughWalls && _walls.BlocksSight(tile.X, tile.Y, tile.Z))
+                {
+                    StopReason = PathStopReason.Wall;
+                    return false;
+                }
+
+                StopReason = Meets(tile, occupants, metEntities) ? PathStopReason.Entity : PathStopReason.AimedTile;
+                return true;
             }
 
             if (++_steps > _maximumSteps)

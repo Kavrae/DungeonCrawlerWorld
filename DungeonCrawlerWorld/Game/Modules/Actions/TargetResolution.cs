@@ -32,6 +32,13 @@ namespace Game.Modules.Actions;
 /// line toward it. A dead marked entity is still there, so its corpse's tile is where it lands. An
 /// activation whose spec is GroundOnly ignores any mark.
 /// </para>
+/// <para>
+/// The aimed tile's map layer is where it lands. On another layer than the caster's (TargetingSpec.CrossLayers, and a sense
+/// of it: LayerAimRefusalOf), the caster is treated as standing at the same X and Y there: ranges, path and shape are laid
+/// out on that layer, past the walls of both (AimWalls), and the path meets only who is on it. Whoever is marked there is
+/// one the caster senses (LayerSenses) rather than sees. A marked entity that has moved to a layer out of reach by the time
+/// it lands is lost, as a destroyed one is.
+/// </para>
 /// </remarks>
 public sealed class TargetResolution(
     IMapQuery map,
@@ -42,8 +49,11 @@ public sealed class TargetResolution(
     MultiComponentPool<NonBlockingComponent> nonBlocking,
     PackedComponentPool<AbilityScoresComponent> abilityScores,
     SimulationScope simulation,
-    IEntitySight sight) : IPathOccupants
+    IEntitySight sight,
+    LayerSenses layerSenses) : IPathOccupants
 {
+    private readonly AimWalls _aimWalls = new(walls);
+
     private const int MarkingCandidateBufferLength = 16;
 
     /// <summary>The tiles the last traced path passed through; ResolvedTargets.PathTiles hands it out until the next Resolve.</summary>
@@ -119,12 +129,19 @@ public sealed class TargetResolution(
         var centre = selection.AimedTile;
         int? markedEntityId = null;
         var reachedMarked = false;
+        var casterLayer = casterTransform.Position.Z;
 
-        if (spec.Modes != TargetingModes.GroundOnly && selection.HasMarkedEntity && TryLocateMarked(selection, out var markedId, out var markedTile))
+        if (spec.Modes != TargetingModes.GroundOnly && selection.HasMarkedEntity && TryLocateMarked(selection, out var markedId, out var markedTile) &&
+            spec.ReachesLayer(casterLayer, markedTile.Z))
         {
             markedEntityId = markedId;
-            centre = ClampToRangeBand(casterTransform.Position, casterTransform.Size, markedTile, spec, RangesOf(spec, selection));
+            centre = ClampToRangeBand(casterTransform.Position with { Z = markedTile.Z }, casterTransform.Size, markedTile, spec, RangesOf(spec, selection));
             reachedMarked = centre == markedTile;
+        }
+
+        if (spec.Anchor == TargetAnchor.Caster)
+        {
+            centre = centre with { Z = casterLayer };
         }
 
         if (spec.IsSelfOnly)
@@ -132,6 +149,14 @@ public sealed class TargetResolution(
             centre = casterTransform.Position;
             reachedMarked = markedEntityId is not null;
         }
+
+        if (!spec.ReachesLayer(casterLayer, centre.Z))
+        {
+            return new ResolvedTargets(centre, null, MarkedOnly: false);
+        }
+
+        var origin = casterTransform.Position with { Z = centre.Z };
+        var lineOfSight = LineOfSightOf(spec, casterLayer, centre.Z);
 
         if (markedEntityId is not null && spec.TargetModeAffects == TargetModeAffects.MarkedOnly)
         {
@@ -142,13 +167,13 @@ public sealed class TargetResolution(
         var ranges = RangesOf(spec, selection);
         if (spec.Path == TargetPath.Placed)
         {
-            TargetShapeResolver.Resolve(spec.Shape, spec.Anchor, casterTransform.Position, casterTransform.Size, centre, ranges, map.Bounds, tiles, LineOfSightOf(spec));
+            TargetShapeResolver.Resolve(spec.Shape, spec.Anchor, origin, casterTransform.Size, centre, ranges, map.Bounds, tiles, lineOfSight);
             return new ResolvedTargets(centre, markedEntityId, MarkedOnly: false);
         }
 
         _pathCasterEntityId = casterEntityId;
-        var request = new TargetPathRequest(spec.Path, spec.PathEnd, spec.ProjectileHitCount, spec.PathWalls, spec.WallBounceCount, casterTransform.Position, casterTransform.Size, centre, ranges);
-        if (!TargetShapeResolver.TryResolveAlongPath(spec.Shape, spec.Anchor, in request, map.Bounds, this, _pathTiles, _pathHitEntityIds, tiles, out var trace, LineOfSightOf(spec)))
+        var request = new TargetPathRequest(spec.Path, spec.PathEnd, spec.ProjectileHitCount, spec.PathWalls, spec.WallBounceCount, origin, casterTransform.Size, centre, ranges, IsFromAnotherLayer: casterLayer != centre.Z);
+        if (!TargetShapeResolver.TryResolveAlongPath(spec.Shape, spec.Anchor, in request, map.Bounds, this, _pathTiles, _pathHitEntityIds, tiles, out var trace, lineOfSight))
         {
             return new ResolvedTargets(centre, null, MarkedOnly: false);
         }
@@ -180,8 +205,12 @@ public sealed class TargetResolution(
     /// <remarks>Simulation is asked first: a frozen creature may be an unbuilt skeleton, whose pools the simulation never reads.</remarks>
     private bool IsLivingAndSimulated(int entityId) => simulation.IsSimulated(entityId) && !deadEntities.Has(entityId);
 
-    /// <summary>Whether Target mode may mark entityId for viewerEntityId: living and simulated, and seen by viewerEntityId (IEntitySight).</summary>
-    private bool IsMarkable(int viewerEntityId, int entityId) => IsLivingAndSimulated(entityId) && sight.Sees(viewerEntityId, entityId);
+    /// <summary>Whether Target mode may mark entityId for viewerEntityId: living and simulated, and seen by viewerEntityId (IEntitySight) or, on another map layer, sensed (LayerSenses).</summary>
+    private bool IsMarkable(int viewerEntityId, int entityId) =>
+        IsLivingAndSimulated(entityId) && (AreOnOneLayer(viewerEntityId, entityId) ? sight.Sees(viewerEntityId, entityId) : layerSenses.Senses(viewerEntityId, entityId));
+
+    private bool AreOnOneLayer(int entityId, int otherEntityId) =>
+        !transforms.TryGetReadonly(entityId, out var transform) || !transforms.TryGetReadonly(otherEntityId, out var other) || transform.Position.Z == other.Position.Z;
 
     private bool StandsOn(int entityId, Vector3Int tile)
     {
@@ -197,7 +226,7 @@ public sealed class TargetResolution(
     }
 
     /// <summary>
-    /// Fills aimableTiles with every tile spec can be aimed at from a caster whose footprint is at origin, whatever the aim --
+    /// Fills aimableTiles with every tile of aimedLayer spec can be aimed at from a caster whose footprint is at origin, on its own layer, whatever the aim --
     /// the range band, with spec's aim rule only what the caster can see, and with a path that walls stop or turn only what
     /// its first leg reaches (TargetShapeResolver.ResolveReachable) -- and reachedTiles with those and every tile a Projectile
     /// aimed at one of them could hit on its way (PathTracer.AppendTilesPassed).
@@ -206,30 +235,62 @@ public sealed class TargetResolution(
     /// A path follows the line sight sees its aim along (PathTracer), and every tile on that line is one sight reaches too,
     /// so the two differ only for a Projectile that bounces and flies on past its aim: its later legs turn into tiles that
     /// can't be aimed at directly. One that stops on its aim never gets past it to bounce.
-    /// spec is used as given: pass the effective one (EffectiveSpec) for a scaled range.
+    /// spec is used as given: pass the effective one (EffectiveSpec) for a scaled range. Neither list holds anything for a
+    /// layer spec doesn't reach; whether the caster senses it is LayerAimRefusalOf's to say.
     /// </remarks>
-    public void ResolveReachable(TargetingSpec spec, Vector3Int origin, Vector2Byte originSize, List<Vector3Int> aimableTiles, List<Vector3Int> reachedTiles)
+    public void ResolveReachable(TargetingSpec spec, Vector3Int origin, Vector2Byte originSize, int aimedLayer, List<Vector3Int> aimableTiles, List<Vector3Int> reachedTiles)
     {
-        TargetShapeResolver.ResolveReachable(spec.Shape, spec.Anchor, origin, originSize, spec.Ranges, map.Bounds, aimableTiles, LineOfSightOf(spec), spec.Path, spec.PathWalls);
-
+        aimableTiles.Clear();
         reachedTiles.Clear();
+        if (!spec.ReachesLayer(origin.Z, aimedLayer))
+        {
+            return;
+        }
+
+        var aimWalls = _aimWalls.Between(origin.Z, aimedLayer);
+        var lineOfSight = LineOfSightOf(spec, origin.Z, aimedLayer);
+        origin = origin with { Z = aimedLayer };
+        TargetShapeResolver.ResolveReachable(spec.Shape, spec.Anchor, origin, originSize, spec.Ranges, map.Bounds, aimableTiles, lineOfSight, spec.Path, spec.PathWalls);
+
         reachedTiles.AddRange(aimableTiles);
         if (spec.Path == TargetPath.Projectile && spec.PathEnd == ProjectilePathEnd.AtMaximumRange && spec.PathWalls == PathWallRule.BouncesOffWalls && spec.WallBounceCount > 0)
         {
             var request = new TargetPathRequest(spec.Path, spec.PathEnd, spec.ProjectileHitCount, spec.PathWalls, spec.WallBounceCount, origin, originSize, origin, spec.Ranges);
-            PathTracer.AppendTilesPassed(in request, CollectionsMarshal.AsSpan(aimableTiles), walls, map.Bounds, reachedTiles);
+            PathTracer.AppendTilesPassed(in request, CollectionsMarshal.AsSpan(aimableTiles), aimWalls, map.Bounds, reachedTiles);
         }
     }
 
-    /// <summary>Whether casterEntityId could aim spec at tile now: a targetable tile (IsTargetableTile) in its aim's range band (TargetingSpec.AimRanges) and, with spec's aim rule, in its sight.</summary>
+    /// <summary>Whether casterEntityId could aim spec at tile now: a targetable tile (IsTargetableTile) on a map layer it may be aimed at (LayerAimRefusalOf), in its aim's range band (TargetingSpec.AimRanges) and, with spec's aim rule, in its sight.</summary>
     public bool IsAimable(int casterEntityId, TargetingSpec spec, Vector3Int tile) =>
-        IsTargetableTile(tile) &&
+        IsTargetableTile(casterEntityId, tile) &&
         transforms.TryGetReadonly(casterEntityId, out var transform) &&
-        AimRule.IsAllowedFrom(spec.AimRanges, spec.AimLineOfSight, transform.Position, transform.Size, tile, walls);
+        LayerAimRefusalOf(casterEntityId, spec, tile.Z) == LayerAimRefusal.None &&
+        AimRule.IsAllowedFrom(spec.AimRanges, spec.AimLineOfSight, transform.Position with { Z = tile.Z }, transform.Size, tile, _aimWalls.Between(transform.Position.Z, tile.Z));
 
-    /// <summary>Whether anything may be aimed at or placed on tile, whoever aims and in either mode: not a wall, and on the map.</summary>
+    /// <summary>Why casterEntityId can't aim spec at map layer layer from the layer it is on, or None when it can: spec reaches it and the caster senses it.</summary>
+    /// <remarks>Never refused for what lands around its caster wherever it is aimed, nor for the caster's own layer. The rule every use is held to before anything is spent (Activations).</remarks>
+    public LayerAimRefusal LayerAimRefusalOf(int casterEntityId, TargetingSpec spec, int layer)
+    {
+        if (TargetShapeResolver.IsAimIndependent(spec.Shape, spec.Anchor) || !transforms.TryGetReadonly(casterEntityId, out var transform) || transform.Position.Z == layer)
+        {
+            return LayerAimRefusal.None;
+        }
+
+        if (!spec.ReachesLayer(transform.Position.Z, layer))
+        {
+            return LayerAimRefusal.OutOfReach;
+        }
+
+        return layerSenses.CanSense(casterEntityId, layer) ? LayerAimRefusal.None : LayerAimRefusal.NotSensed;
+    }
+
+    /// <summary>Whether casterEntityId may aim anything at or place it on tile, in either mode: not a wall, on its own layer or tile's, and on the map.</summary>
     /// <remarks>The rule every resolve applies through its walls (TargetLineOfSight.PlacementWalls), named for a caller choosing a tile: an NPC, or the player's aim falling back to a tile near a wall.</remarks>
-    public bool IsTargetableTile(Vector3Int tile) => !walls.BlocksSight(tile.X, tile.Y, tile.Z);
+    public bool IsTargetableTile(int casterEntityId, Vector3Int tile)
+    {
+        var casterLayer = transforms.TryGetReadonly(casterEntityId, out var transform) ? transform.Position.Z : tile.Z;
+        return !_aimWalls.Between(casterLayer, tile.Z).BlocksSight(tile.X, tile.Y, tile.Z);
+    }
 
     /// <summary>The kind of entity Target mode would mark on tile for viewerEntityId (PickMarked), or null when it would mark nothing there.</summary>
     /// <remarks>How a search for a target near a missed aim orders tiles that are equally near it, so it prefers what Target mode prefers on one tile.</remarks>
@@ -320,8 +381,9 @@ public sealed class TargetResolution(
     private static Vector3Int ClampToRangeBand(Vector3Int casterPosition, Vector2Byte casterSize, Vector3Int target, TargetingSpec spec, TargetRanges ranges) =>
         spec.Anchor == TargetAnchor.PathEnd ? TargetShapeResolver.ClampToRangeBand(casterPosition, casterSize, target, ranges) : target;
 
-    /// <summary>spec's line-of-sight rules over the map's walls.</summary>
-    private TargetLineOfSight LineOfSightOf(TargetingSpec spec) => new(walls, spec.AimLineOfSight, spec.ShapeLineOfSight);
+    /// <summary>spec's line-of-sight rules over the walls between casterLayer and aimedLayer.</summary>
+    private TargetLineOfSight LineOfSightOf(TargetingSpec spec, int casterLayer, int aimedLayer) =>
+        new(_aimWalls.Between(casterLayer, aimedLayer), spec.AimLineOfSight, spec.ShapeLineOfSight);
 
     /// <summary>The ranges a selection resolves with: its effective maximum range and area, and spec's minimum range, which is never scaled.</summary>
     private static TargetRanges RangesOf(TargetingSpec spec, TargetSelection selection) => new(selection.MaximumRange, selection.AreaSize, spec.MinimumRange);

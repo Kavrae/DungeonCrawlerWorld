@@ -1,10 +1,12 @@
 using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
+using Engine.Math;
 using Game.Modules.Containers.Components;
 using Game.Modules.Death.Components;
 using Game.Modules.ItemPiles.Components;
 using Game.Modules.Shops;
 using Game.Modules.Sight;
+using Game.World;
 
 namespace Game.Modules.ItemPiles;
 
@@ -33,6 +35,18 @@ public sealed class DropReceivers(ComponentManager componentManager, IEntitySigh
     private readonly PackedComponentPool<ContainerComponent> _containers = componentManager.GetPackedPool<ContainerComponent>();
     private readonly TradingShops _tradingShops = new(componentManager);
     private readonly PackedComponentPool<DeadComponent> _deadEntities = componentManager.GetPackedPool<DeadComponent>();
+
+    /// <summary>What a drop from dropperEntityId let go of on tile goes into: Find among its occupants, but never anything in the air, where a drop falls past whatever flies there.</summary>
+    public DropReceiverKind FindAt(int dropperEntityId, IMapQuery map, Vector3Int tile, out int receiverEntityId)
+    {
+        if (Falling.HasNoFloor(tile.Z))
+        {
+            receiverEntityId = -1;
+            return DropReceiverKind.Ground;
+        }
+
+        return Find(dropperEntityId, map.GetOccupantEntityIdSpanAt(tile), out receiverEntityId);
+    }
 
     /// <summary>What among occupants, other than dropperEntityId and any it can't see, a drop goes into; receiverEntityId is the shop or container, -1 for the ground.</summary>
     public DropReceiverKind Find(int dropperEntityId, ReadOnlySpan<int> occupants, out int receiverEntityId)

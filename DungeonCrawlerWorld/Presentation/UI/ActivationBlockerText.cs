@@ -22,6 +22,8 @@ public static class ActivationBlockerText
         ActivationBlocker.NotEnoughHealth => "Not enough health",
         ActivationBlocker.SpellAlreadyKnown => "Spell already known",
         ActivationBlocker.Disabled => "Disabled",
+        ActivationBlocker.NoLayerThere => "Can't go any further that way",
+        ActivationBlocker.NoRoomThere => "No room there",
         _ => string.Empty,
     };
 

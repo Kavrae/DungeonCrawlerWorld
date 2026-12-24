@@ -72,18 +72,23 @@ public sealed class MapGameOverlay : IDisposable
     /// <summary>Draws the targeting highlights as one tile overlay, then the arrival label.</summary>
     public void Draw(SpriteEffectBatch spriteBatch)
     {
-        _grid = _camera.GridRegionWith(TileOverscan.None);
-        _texels.Begin(_grid);
-        AddTargetingHighlights();
-        AddContainerDropHighlight();
-        AddWalkRefusedMarks();
-
-        if (!_texels.IsEmpty)
+        if (!FillTexels().IsEmpty)
         {
             DrawTileOverlay(spriteBatch);
         }
 
         DrawArrivalLabel(spriteBatch);
+    }
+
+    /// <summary>Fills the overlay's texels with everything shown on the visible tiles of the layer shown this frame, and returns them.</summary>
+    internal MapOverlayTexels FillTexels()
+    {
+        _grid = _camera.GridRegionWith(TileOverscan.None);
+        _texels.Begin(_grid);
+        AddTargetingHighlights();
+        AddContainerDropHighlight();
+        AddWalkRefusedMarks();
+        return _texels;
     }
 
     public void Dispose()
@@ -151,6 +156,9 @@ public sealed class MapGameOverlay : IDisposable
     /// telegraphed too, in red or yellow depending on whether it's Dodgeable -- see
     /// CombatTargetPalette and ActionTargetingController.AllPendingWindupTargets -- as long as the
     /// player can see the entity winding up or any tile it will land on (IsTelegraphSeen).
+    ///
+    /// A tile is marked only while its own MapLayer is the one shown, except those of the player's own windup, marked on
+    /// whichever is: the map goes back to the player's layer as the windup starts, and what it will land on may be another.
     /// </summary>
     private void AddTargetingHighlights()
     {
@@ -159,20 +167,20 @@ public sealed class MapGameOverlay : IDisposable
             foreach (var tile in targetableTiles)
             {
                 var washColor = _actionTargeting.HoveredFootprintContains(tile) ? CombatTargetPalette.PlayerTargetColor : CombatTargetPalette.PlayerArmColor;
-                _texels.AddWash(tile.X, tile.Y, washColor * TargetSelectionMaskAlpha);
+                AddTargetWash(tile, washColor * TargetSelectionMaskAlpha);
             }
 
             foreach (var tile in _actionTargeting.HoveredFootprint)
             {
                 if (!targetableTiles.Contains(tile))
                 {
-                    _texels.AddWash(tile.X, tile.Y, CombatTargetPalette.PlayerTargetColor * TargetSelectionMaskAlpha);
+                    AddTargetWash(tile, CombatTargetPalette.PlayerTargetColor * TargetSelectionMaskAlpha);
                 }
             }
 
             if (_mapViewState.HoveredTile is { } hoveredTile && !targetableTiles.Contains(hoveredTile) && !_actionTargeting.HoveredFootprintContains(hoveredTile))
             {
-                _texels.AddWash(hoveredTile.X, hoveredTile.Y, CombatTargetPalette.PlayerTargetColor * TargetSelectionMaskAlpha);
+                AddTargetWash(hoveredTile, CombatTargetPalette.PlayerTargetColor * TargetSelectionMaskAlpha);
             }
         }
         else if (_actionTargeting.PendingWindupTargetTiles is { } pendingTargetTiles)
@@ -180,7 +188,7 @@ public sealed class MapGameOverlay : IDisposable
             var fillFraction = _mapView.GetChargeFraction(_mapView.PlayerEntityId);
             foreach (var tile in pendingTargetTiles)
             {
-                AddChargeFill(tile.X, tile.Y, CombatTargetPalette.PlayerTargetColor, fillFraction);
+                AddChargeFill(tile with { Z = _mapViewState.CurrentMapLayer }, CombatTargetPalette.PlayerTargetColor, fillFraction);
             }
         }
 
@@ -197,8 +205,16 @@ public sealed class MapGameOverlay : IDisposable
             var fillFraction = _mapView.GetChargeFraction(entityId);
             foreach (var tile in targetTiles)
             {
-                AddChargeFill(tile.X, tile.Y, fillColor, fillFraction);
+                AddChargeFill(tile, fillColor, fillFraction);
             }
+        }
+    }
+
+    private void AddTargetWash(Vector3Int tile, Color premultiplied)
+    {
+        if (tile.Z == _mapViewState.CurrentMapLayer)
+        {
+            _texels.AddWash(tile.X, tile.Y, premultiplied);
         }
     }
 
@@ -224,7 +240,7 @@ public sealed class MapGameOverlay : IDisposable
     /// <summary>The container a held item is over, washed green when it would take the drop and red when it wouldn't, across its whole footprint.</summary>
     private void AddContainerDropHighlight()
     {
-        if (_mapViewState.ContainerDropHighlight is not { } highlight || !_mapView.TryGetOccupant(highlight.EntityId, out var container))
+        if (_mapViewState.ContainerDropHighlight is not { } highlight || !_mapView.TryGetOccupant(highlight.EntityId, out var container) || container.Position.Z != _mapViewState.CurrentMapLayer)
         {
             return;
         }
@@ -338,7 +354,8 @@ public sealed class MapGameOverlay : IDisposable
         }
 
         TileFootprintScreen footprint;
-        if (walk.FollowedEntityId is { } entityId && _mapViewState.Sight.CanSee(entityId) && _mapView.TryGetOccupant(entityId, out var occupant))
+        if (walk.FollowedEntityId is { } entityId && _mapViewState.Sight.CanSee(entityId) && _mapView.TryGetOccupant(entityId, out var occupant) &&
+            occupant.Position.Z == walk.Destination.Z)
         {
             if (occupant.Position.Z != _mapViewState.CurrentMapLayer || !_camera.TryGetFootprintOnScreen(new Point(occupant.Position.X, occupant.Position.Y), new Point(occupant.Size.X, occupant.Size.Y), out footprint))
             {
@@ -371,9 +388,14 @@ public sealed class MapGameOverlay : IDisposable
     /// bottom-up fill on top that grows with fillFraction, reaching the targeting wash's full alpha
     /// -- and its own full-tile coverage -- exactly as the action activates.
     /// </summary>
-    private void AddChargeFill(int mapNodeX, int mapNodeY, Color fillColor, float fillFraction)
+    private void AddChargeFill(Vector3Int tile, Color fillColor, float fillFraction)
     {
-        _texels.AddWash(mapNodeX, mapNodeY, fillColor * (TargetSelectionMaskAlpha * ChargeBackdropAlphaFraction));
-        _texels.AddFill(mapNodeX, mapNodeY, fillColor * TargetSelectionMaskAlpha, fillFraction);
+        if (tile.Z != _mapViewState.CurrentMapLayer)
+        {
+            return;
+        }
+
+        _texels.AddWash(tile.X, tile.Y, fillColor * (TargetSelectionMaskAlpha * ChargeBackdropAlphaFraction));
+        _texels.AddFill(tile.X, tile.Y, fillColor * TargetSelectionMaskAlpha, fillFraction);
     }
 }

@@ -1,12 +1,12 @@
 # Plan: MapLayer interaction
 
-**Status:** decisions confirmed 2026-12-23. Not started: wait for the go-ahead. From TODO.md "MapLayer interaction (overview)" and
+**Status:** decisions confirmed 2026-12-23. Phase 1 complete 2026-12-23. Phase 2 complete 2026-12-23. Phase 3 complete 2026-12-23. Phase 4 complete 2026-12-23. Phase 5 complete 2026-12-23. Phase 6 complete 2026-12-23. Phase 7 complete 2026-12-23. Phase 8 complete 2026-12-23. The plan is finished. From TODO.md "MapLayer interaction (overview)" and
 the items it lists.
 
 ## Goal
 
 The player can move between Underground, Ground and Flying. Each layer shows what is on the layer next to it in its own
-way, and nothing reaches across layers unless its action says so.
+way to those who can sense it, and nothing reaches across layers unless its action says so and its user senses the target layer.
 
 ## From your request
 
@@ -17,6 +17,9 @@ way, and nothing reaches across layers unless its action says so.
 - An action stays on its own layer unless it says otherwise. Magic Missile works between Ground and Flying.
 - Page Up and Page Down switch layers while targeting. The map returns to the player's layer after activation.
 - Underground and Flying can't detect each other or interact.
+- Aiming at another layer needs an action that can target it **and** a user who can sense creatures there.
+- Two test abilities: one for Ground and Flying, one for Ground and Underground.
+- Page Up and Page Down view any sensed layer, armed or not, within the same range in tiles as the current layer.
 
 ## Today
 
@@ -39,9 +42,10 @@ way, and nothing reaches across layers unless its action says so.
 |---|---|---|
 | Hitting flyers | Caves of Qud: grounded melee can't hit a flyer, ranged can. A flyer needs Swoop to hit the ground in melee ([Flight](https://wiki.cavesofqud.com/wiki/Flight)) | The same split. Swoop is a good later action |
 | Which layers an action reaches | Warcraft III: each ability lists allowed targets, Air and Ground among them ([thread](https://www.hiveworkshop.com/threads/targets-allowed-categorized.370653/)) | A list of layers on the action |
-| Underground creatures | StarCraft II: burrowed units can't be targeted without a detector, but area damage still hits them ([Blizzard](https://news.blizzard.com/en-us/article/4546770/game-guide-detection)). Qud: a burrowed creature can't attack until it surfaces ([Burrowing](https://wiki.cavesofqud.com/wiki/Burrowing)) | No reach by default. No area exception, since you asked for none |
+| Underground creatures | StarCraft II: burrowed units can't be targeted without a detector, but area damage still hits them ([Blizzard](https://news.blizzard.com/en-us/article/4546770/game-guide-detection)). Qud: a burrowed creature can't attack until it surfaces ([Burrowing](https://wiki.cavesofqud.com/wiki/Burrowing)) | The same: targeting needs the sense. No area exception, since you asked for none |
+| Looking at another level | Dwarf Fortress: keys step the view up or down one level at a time, and another returns it to your dwarves ([guide](https://www.scribd.com/document/35128239/Lesson-1)) | Page Up and Page Down with nothing armed, but only to sensed layers and in range |
 | Sensing through the ground | Pathfinder: tremorsense gives a position, not a clear view, only for things moving on the same surface, so flyers are never sensed ([rules](https://2e.aonprd.com/MonsterAbilities.aspx?ID=40)) | Position and size only, and flyers never |
-| Aiming at another level | Cataclysm DDA: `<` and `>` change level while aiming, limited by range ([thread](https://discourse.cataclysmdda.org/t/is-it-possible-to-see-shoot-up-down-a-floor-or-more/27370)). Players call it buggy | Page Up and Page Down, limited to layers the action reaches |
+| Aiming at another level | Cataclysm DDA: `<` and `>` change level while aiming, limited by range ([thread](https://discourse.cataclysmdda.org/t/is-it-possible-to-see-shoot-up-down-a-floor-or-more/27370)). Players call it buggy | Page Up and Page Down, limited to layers the player senses; the shot also needs an action that reaches |
 | Falling objects | Baldur's Gate 3: damage grows with weight and height, with a minimum of each ([Fall damage](https://bg3.wiki/wiki/Fall_damage)) | Flat now, weight later |
 | Showing a lower level | Dwerg Saga's developer blurred lower levels and got visible tile edges ([devlog](https://haikuinteractive.itch.io/dwerg-saga/devlog/118596/january-2020-week-17-de-confuse-shaders-and-mining)) | Blur creatures, never the floor |
 
@@ -52,22 +56,31 @@ creatures or tremorsense, so those two looks follow your description and need ju
 
 ### 1. Who senses whom
 
+What a creature **with the sense** gets from another layer:
+
 | Viewer on | Ground | Underground | Flying |
 |---|---|---|---|
 | **Ground** | sees | **Churned ground** | Shadow (exists) |
-| **Underground** | **Tremorsense** | sees | nothing |
-| **Flying** | **Bird's-eye view** | nothing | sees |
+| **Underground** | **Tremorsense** | sees | never |
+| **Flying** | **Bird's-eye view** | never | sees |
 
 - **Names:** "digger detection" becomes *churned ground*, "ground detection above" *tremorsense*, and "ground detection
   below" *bird's-eye view*.
-- **One rule, in Game:** `LayerSenses` answers which sense, if any, one layer has of another, and whether the player
-  senses an entity. The map, the inspector and the existing shadow rule (`FlyingShadows`) all read it.
-- **Sensed is not seen.** A sensed creature can't be selected, targeted, named or attacked. The exception is an armed action that
-  reaches its layer, once the map is switched there (Decision 6). Inspecting its tile adds one
-  line, such as "Something large is moving under this tile."
-- **Always on.** The TODO's detection skills and levels stay there for later.
-- **The `^` and `v` badges are removed**, since each case now has its own look.
-- Only the player senses for now. NPCs already notice only their own layer.
+- **A sense is something a creature has, not always on.** There are two, and each works in both directions:
+  - **Sky Sense:** between Ground and Flying.
+  - **Earth Sense:** between Ground and Underground.
+- **Two test abilities, one per sense.** Each is a toggle action the player starts with, free, holding its sense while on
+  through a new effect entry, `LayerSenseGrant`. The TODO's detection skills can later grant the same senses.
+- **Creatures can have a sense from their blueprint.** Fairies have Sky Sense, or they couldn't attack Ground.
+- **Without the sense** none of the three looks is drawn. Two things stay for everyone: a flyer's shadow on Ground, which
+  is a hint and not enough to target it, and the dimmed Ground floor under a flyer, which shows where it can land.
+- **Range:** a sense reaches as far as the player's sight on their own layer (32 tiles), never farther. Tremorsense and
+  churned ground don't need light on the other layer.
+- **One rule, in Game:** `LayerSenses` answers whether an entity can sense a layer, and whether it senses a given creature.
+  The map, the inspector, targeting and the NPCs' attack check all read it.
+- **From the player's own layer, sensed is not seen.** The creature can't be selected or named, and inspecting its tile
+  adds one line, such as "Something large is moving under this tile."
+- **The `^` and `v` badges are removed.**
 
 ### 2. The three looks
 
@@ -76,9 +89,9 @@ one pass, and a second effect would break it up.
 
 | Look | Drawn as | Shown for |
 |---|---|---|
-| Churned ground | The tile's own floor, drawn again with its texture broken up by moving noise, with dark cracks and a soft edge. Neighbouring churned tiles join | Living creatures under a Ground tile the player sees |
-| Tremorsense | Rings spreading from the creature, lying flat on the ground, wider for a larger footprint and fainter with distance | Living creatures on Ground within 12 tiles, through walls and darkness |
-| Bird's-eye view | The creature's sprite or glyph at about 60% size, blurred | Creatures on Ground tiles the player sees |
+| Churned ground | The tile's own floor, drawn again with its texture broken up by moving noise, with dark cracks and a soft edge. Neighbouring churned tiles join | Living creatures under a Ground tile the player sees, with Earth Sense |
+| Tremorsense | Rings spreading from the creature, lying flat on the ground, wider for a larger footprint and fainter with distance | Living creatures on Ground within sense range (32 tiles), through walls and darkness |
+| Bird's-eye view | The creature's sprite or glyph at about 60% size, blurred | Creatures on Ground tiles the player sees, with Sky Sense |
 
 - **Speed:** rings and churning repeat about every 2 seconds, well under the three flashes a second limit.
 - **They follow sliding steps**, as sprites do.
@@ -109,29 +122,44 @@ one pass, and a second effect would break it up.
 
 ### 5. Actions that reach other layers
 
-- `TargetingSpec` gets **`CrossLayers`**, a set of layers, empty by default. A caster on one of them can reach any of them.
-  Magic Missile gets Ground and Flying.
+- **Two things are required, and both are checked in Game:** the action can target that layer, and its user can sense
+  creatures on it (Decision 1). This holds for the player and NPCs, in Target and Ground mode alike.
+- **The action's half:** `TargetingSpec` gets **`CrossLayers`**, a set of layers, empty by default. A caster on one of them
+  can reach any of them. Magic Missile gets Ground and Flying.
+- **The user's half** is asked when the action is confirmed. Missing it is refused before anything is spent, with a message
+  that names it: "You can't sense that layer", or "Magic Missile can't reach that layer".
+- **A test spell, Earth Missile**, is a copy of Magic Missile whose `CrossLayers` are Ground and Underground. It is an
+  ordinary content record, for testing only, and the player starts with it. Magic Missile itself is unchanged by it.
 - A set works both ways. A one-way action such as an earthquake (Underground to Ground only) would need more, and waits
   until one exists.
 - **The aimed tile's layer decides everything.** The caster is treated as standing at the same X and Y on that layer, and
-  range, path and shape resolve there. Height adds no range.
+  range, path and shape resolve there. **The range in tiles is the same as on the caster's own layer**; height adds none.
+- **Target mode marks sensed creatures** on another layer, where on the player's own layer it marks seen ones.
 - **Walls on either layer block the shot**, so flying over a wall doesn't allow shooting through it.
 - A shot meets creatures only on the layer it is aimed at.
 - Content checks refuse `CrossLayers` on melee, self-only and caster-anchored shapes.
 - The default attack stays on its own layer.
-- **Fairies' Magic Missile reaches Ground too**, as their version of the spell inherits `CrossLayers`. `RangedAttack` skips
-  targets within one tile, which must not count a player directly below. Flyers are meant to be rare but powerful, so any
-  imbalance in testing is accepted and not worked around.
+- **Fairies' Magic Missile reaches Ground too**, as their version of the spell inherits `CrossLayers` and they have Sky
+  Sense. `RangedAttack` skips targets within one tile, which must not count a player directly below. Flyers are meant to be
+  rare but powerful, so any imbalance in testing is accepted and not worked around.
 - Item and Action Details show "Reaches: Ground, Flying".
-- **Scrolls** follow their spell, so a scroll of Magic Missile would reach both layers too.
+- **Scrolls** follow their spell, so a scroll of Magic Missile reaches both layers too, for a reader with the sense.
 
 ### 6. Page Up and Page Down
 
-- **With something armed:** they switch among the layers it reaches. If it reaches only one, a message says so.
-- **With nothing armed:** they do nothing, except in Admin Mode, where they work as today. Otherwise they would bypass the
-  senses above.
-- **The map returns to the player's layer** on activation, cancel, disarm, or arming something else.
-- A click out of range still walks into range, on the player's own layer.
+- **They switch between the player's own layer and any layer the player can sense, armed or not.** With no sense they do
+  nothing but show a short message. Admin Mode still reaches every layer.
+- **The view is limited to the same range in tiles as the player's own layer**, around the player's X and Y. Beyond it the
+  other layer is black. Looking there doesn't mark it explored.
+- **What the view shows:** that layer's floor and walls in range, and the creatures on it drawn normally rather than as a
+  look, so they can be aimed at.
+- **With something armed**, both halves of Decision 5 apply: a sensed layer the action can't reach can still be looked at,
+  but aiming there shows the refusal cursor and says why.
+- **With nothing armed, the view is for looking.** Inspecting works. A press that would walk, open or attack is refused at
+  the cursor, since the tile isn't on the player's layer. WASD still moves the player.
+- **The map returns to the player's layer** when an armed action activates, is cancelled or is disarmed; when the player
+  changes layer; and when the sense ends. Arming something keeps the layer being viewed.
+- With something armed, a click out of range still walks into range, on the player's own layer.
 - A delayed action returns the map when its windup starts. The player's own windup is drawn on whichever layer is shown.
   Other telegraphs show only on the layer they land on.
 
@@ -160,46 +188,66 @@ Each phase ends with a build, tests and your in-game check.
 ### Phase 1: seal the layers
 
 - Fix the three leaks. Extend Local to every layer. Add tests that auras never cross.
-- Benchmark before and after with `phase-performance-testing`.
+- Until Phase 7, a Fairy casts only at a player on its own layer. Before, it cast at one below and the missile stayed overhead.
+- Benchmarked headless in Release against the build before it: 1.36 to 1.38 ms a frame standing, 1.64 to 1.61 walking, both
+  within run-to-run spread. Baseline: `pre-map-layers`, kept for Phase 8.
 - **Check:** ordinary play feels the same, and nothing below or above can be opened.
 
-### Phase 2: Ascend and Descend
+### Phase 2: changing layer, senses and viewing
 
 - `LayerChange`, its codec, refusals and messages, the two actions, and the map following the player's layer.
-- Page Up and Page Down limited to Admin Mode for now. The dimmed ground under a flyer.
+- `LayerSenses`, `LayerSenseGrant`, the Sky Sense and Earth Sense toggles, and Sky Sense on Fairies.
+- Page Up and Page Down viewing sensed layers in range. The dimmed ground under a flyer.
 - **Check:** go up and down everywhere; try to land on a wall and on a creature; change layer during a walk, an attack and
-  with a loot window open; stand on lava, then fly.
+  with a loot window open; stand on lava, then fly. Page Up and Page Down with each sense on and off, and turn a sense off
+  while viewing its layer; nothing shows past your own range.
 
 ### Phase 3: churned ground
 
-- `LayerSenses`, texture bounds in the vertex, the shader mode, the inspector line. Remove the badges.
+- Texture bounds in the vertex, the shader mode, the inspector line. Remove the badges.
 - Benchmark drawing before and after.
-- **Check:** ghosts under the floor, one and several tiles wide; no swimming as the camera moves; nothing on unseen tiles.
+- **Check:** ghosts under the floor, one and several tiles wide; no swimming as the camera moves; nothing on unseen tiles
+  or with Earth Sense off.
 
 ### Phase 4: tremorsense
 
-- **Check:** underground, creatures ring through walls out to 12 tiles; chests, piles and flyers don't.
+- **Check:** underground, creatures ring through walls out to 32 tiles with Earth Sense on; chests, piles and flyers don't.
 
 ### Phase 5: bird's-eye view
 
-- **Check:** creatures below are small and blurred, with no bits of neighbouring sprites; those in the dark don't show.
+- **Check:** creatures below are small and blurred, with no bits of neighbouring sprites; those in the dark don't show, nor any
+  with Sky Sense off.
 
 ### Phase 6: falling items and flyers
 
+- **As built:** the hit is an ordinary one, so the creature's own toughness and immunities reduce it (a goblin takes 4). A chest
+  or shop below isn't hurt. A drop while flying waits for the action lock as well as taking it; a lit item put down uses the
+  lock its own use already took. A corpse with no open ground within 16 tiles stays in the air. The Lantern is an action,
+  not an item, so its light stays in the air where it is placed; the idols are the items that fall lit.
 - **Check:** drop onto empty floor, a creature, a pile, a chest and a wall; drop a lit lantern; kill a flyer above floor and
   above a wall, then loot it.
 
 ### Phase 7: reaching other layers
 
-- `CrossLayers`, its codec, checks, Workshop field and Details line; Magic Missile; Page Up and Page Down while armed.
+- `CrossLayers`, its codec, checks, Workshop field and Details line; Magic Missile; Earth Missile; the sense check when aiming; Page Up and
+  Page Down while armed.
 - Fairies attacking the player on Ground, with their telegraph shown there.
 - Tests include a target directly overhead (a path of no length), a Fairy directly above the player, and walls on each layer.
-- **Check:** Magic Missile up and down, in both targeting modes, over a wall, out of range and cancelled; Fireball refuses
-  to switch layers; Fairies overhead shoot at you, and stop when you go underground.
+- **As built:** a target that leaves for a layer the shot can't reach before it lands is lost, and the shot lands on the tile
+  aimed at. A use is refused before its cooldown, its lock and its cost. A walk into range stays on the player's own layer and
+  ends below or above a place the aim is allowed from. Your own windup is drawn on whichever layer is shown, everyone
+  else's only on the layer it lands on. Earth Missile is on Shift+V.
+- **Check:** Magic Missile up and down, in both targeting modes, over a wall, out of range and cancelled; refused with Sky
+  Sense off, and refused at Underground with Earth Sense on; Fireball refuses
+  to aim at another layer; Earth Missile the same way between Ground and Underground, refused with Earth Sense off and
+  never reaching Flying; Fairies overhead shoot at you, and stop when you go underground.
 
 ### Phase 8: measure and document
 
 - A final benchmark against Phase 1's baseline, IMPLEMENTATION-NOTES, CLAUDE.md, and finished TODO entries removed.
+- **As built:** simulation +3.2% standing and +3.7% walking, both within the old build's own spread; drawing unchanged within the
+  noise. The TODO entries left are layer-change actions, one-way reach (earthquake), digger detection's high level and the
+  environmental indicators.
 
 ## Answered questions
 
@@ -208,3 +256,5 @@ Each phase ends with a build, tests and your in-game check.
 3. **Does a drop while flying take the action lock?** Yes.
 4. **Do Fairies' Magic Missiles reach Ground?** Yes, from the start. Flyers should be rare but powerful, and are built properly
    even if testing is unbalanced meanwhile.
+5. **What does aiming at another layer need?** Both the action's reach and the user's sense of that layer (2026-12-23).
+6. **Which action tests Ground and Underground?** A test-only copy of Magic Missile, Earth Missile (2026-12-23).

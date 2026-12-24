@@ -67,7 +67,7 @@ Gaps against these games that this plan does not build, each with its own TODO.m
 - **Push and pull effects with a direction** (Medium) -- every hit carries a direction from the resolver.
 - **Several aims in one action** (Medium) -- Baldur's Gate 3's Magic Missile, manual and automatic.
 - **Bouncing actions** (Medium) -- chain lightning.
-- **MapLayer reach rules for actions** (Low) -- which map layers each path reaches.
+- **MapLayer reach rules for actions** -- built 2026-12-23 as `TargetingSpec.CrossLayers` (`PLAN-map-layer-interaction.md`, Phase 7).
 
 ## The model
 

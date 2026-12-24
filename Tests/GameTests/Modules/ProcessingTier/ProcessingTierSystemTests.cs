@@ -179,7 +179,7 @@ public sealed class ProcessingTierSystemTests
     }
 
     [TestMethod]
-    public void FirstUpdate_NoPresetReference_DifferentMapLayerWithinLocalRadius_NeighborhoodNotLocal()
+    public void FirstUpdate_NoPresetReference_DifferentMapLayerWithinLocalRadius_Local()
     {
         var fixture = new Fixture();
         fixture.Place(PlayerEntityId, new Vector3Int(2, 2, 0));
@@ -187,7 +187,7 @@ public sealed class ProcessingTierSystemTests
 
         fixture.Frame();
 
-        Assert.AreEqual(ProcessingTierLevel.Neighborhood, fixture.TierOf(OtherEntityId));
+        Assert.AreEqual(ProcessingTierLevel.Local, fixture.TierOf(OtherEntityId));
     }
 
     [TestMethod]
@@ -388,23 +388,49 @@ public sealed class ProcessingTierSystemTests
         Assert.AreEqual(ProcessingTierLevel.Local, fixture.TierOf(SecondEntityId));
     }
 
-    /// <summary>A MapLayer change moves Local with the player: what was Local on the old layer drops to its cell's tier, and what is near on the new layer becomes Local.</summary>
+    /// <summary>Local is a radius on every MapLayer, so changing layer changes no tier.</summary>
     [TestMethod]
-    public void PlayerChangesMapLayer_LocalMovesToTheNewLayer()
+    public void PlayerChangesMapLayer_NearbyEntitiesOnBothLayersStayLocal()
     {
         var fixture = new Fixture();
         fixture.Place(PlayerEntityId, new Vector3Int(500, 500, 0));
         fixture.Place(OtherEntityId, new Vector3Int(505, 500, 0));
         fixture.Place(SecondEntityId, new Vector3Int(505, 500, 1));
         fixture.Frame();
-        Assert.AreEqual(ProcessingTierLevel.Local, fixture.TierOf(OtherEntityId));
-        Assert.AreEqual(ProcessingTierLevel.Neighborhood, fixture.TierOf(SecondEntityId));
+        var raised = 0;
+        fixture.Events.TierChanged += (_, _) => raised++;
 
         fixture.Move(PlayerEntityId, new Vector3Int(500, 500, 1));
         fixture.Frame();
 
-        Assert.AreEqual(ProcessingTierLevel.Neighborhood, fixture.TierOf(OtherEntityId));
+        Assert.AreEqual(ProcessingTierLevel.Local, fixture.TierOf(OtherEntityId));
         Assert.AreEqual(ProcessingTierLevel.Local, fixture.TierOf(SecondEntityId));
+        Assert.AreEqual(0, raised);
+    }
+
+    /// <summary>The Local edges are walked on every MapLayer, whether or not the player's step also changes layer.</summary>
+    [TestMethod]
+    [DataRow(1)]
+    [DataRow(2)]
+    public void PlayerMoves_EntitiesOnOtherLayersCrossTheLocalEdges(int newPlayerLayer)
+    {
+        var fixture = new Fixture();
+        fixture.Place(PlayerEntityId, new Vector3Int(500, 500, 1));
+        fixture.Place(OtherEntityId, new Vector3Int(585, 500, 0));
+        fixture.Place(SecondEntityId, new Vector3Int(585, 500, 2));
+        fixture.Frame();
+        Assert.AreEqual(ProcessingTierLevel.Neighborhood, fixture.TierOf(OtherEntityId));
+        Assert.AreEqual(ProcessingTierLevel.Neighborhood, fixture.TierOf(SecondEntityId));
+
+        fixture.Move(PlayerEntityId, new Vector3Int(510, 500, newPlayerLayer));
+        fixture.Frame();
+        Assert.AreEqual(ProcessingTierLevel.Local, fixture.TierOf(OtherEntityId));
+        Assert.AreEqual(ProcessingTierLevel.Local, fixture.TierOf(SecondEntityId));
+
+        fixture.Move(PlayerEntityId, new Vector3Int(480, 500, 1));
+        fixture.Frame();
+        Assert.AreEqual(ProcessingTierLevel.Neighborhood, fixture.TierOf(OtherEntityId));
+        Assert.AreEqual(ProcessingTierLevel.Neighborhood, fixture.TierOf(SecondEntityId));
     }
 
     /// <summary>Crossing into another neighborhood reclassifies the old and new ones -- Neighborhood is a whole neighborhood, not a radius.</summary>
@@ -545,7 +571,7 @@ public sealed class ProcessingTierSystemTests
     {
         var fixture = PresetFixture(new Vector3Int(500, 500, 0), out var playerEntityId);
         var otherEntityId = fixture.Spawn(new Vector3Int(590, 500, 1));
-        Assert.AreEqual(ProcessingTierLevel.Neighborhood, fixture.TierOf(otherEntityId), "Precondition: a different MapLayer is never Local.");
+        Assert.AreEqual(ProcessingTierLevel.Neighborhood, fixture.TierOf(otherEntityId), "Precondition: distance 90 is past the entry radius.");
 
         fixture.Move(playerEntityId, new Vector3Int(510, 500, 1));
         fixture.Frame();
@@ -553,9 +579,9 @@ public sealed class ProcessingTierSystemTests
         Assert.AreEqual(ProcessingTierLevel.Local, fixture.TierOf(otherEntityId));
     }
 
-    /// <summary>The demote side of a layer change is found by the exit-radius square around the old reference -- here an entity at distance 90, past the entry radius but still Local through hysteresis.</summary>
+    /// <summary>A layer change alone demotes nothing, hysteresis included -- here an entity at distance 90, past the entry radius.</summary>
     [TestMethod]
-    public void PresetReference_PlayerChangesMapLayer_LocalEntityOnOldLayerIsDemoted()
+    public void PresetReference_PlayerChangesMapLayer_LocalEntityOnOldLayerStaysLocal()
     {
         var fixture = PresetFixture(new Vector3Int(500, 500, 0), out var playerEntityId);
         var otherEntityId = fixture.Spawn(new Vector3Int(570, 500, 0));
@@ -566,7 +592,7 @@ public sealed class ProcessingTierSystemTests
         fixture.Move(playerEntityId, new Vector3Int(500, 500, 1));
         fixture.Frame();
 
-        Assert.AreEqual(ProcessingTierLevel.Neighborhood, fixture.TierOf(otherEntityId));
+        Assert.AreEqual(ProcessingTierLevel.Local, fixture.TierOf(otherEntityId));
     }
 
     /// <summary>Neighborhood and Borough ignore MapLayer, so a neighborhood crossing retiers entities on every layer, not only the player's.</summary>

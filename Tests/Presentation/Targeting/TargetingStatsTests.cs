@@ -16,6 +16,19 @@ public sealed class TargetingStatsTests
         Fireball with { Activator = new SpellActivator(targeting, Fireball.Activator.Timing) };
 
     [TestMethod]
+    [DataRow(DetailsMode.Simple)]
+    [DataRow(DetailsMode.Advanced)]
+    public void TheLayersItReachesBetween_AreALine_AndNoLineForNone(DetailsMode mode)
+    {
+        static string? ReachesOf(Guid actionId, DetailsMode shown) => ItemComparisonStatExtraction.ExtractActivatorStats(TestContent.Action(actionId).Activator, mode: shown)
+            .Where(static stat => stat.Key == "activator:reaches").Select(static stat => stat.DisplayText.Text).SingleOrDefault();
+
+        Assert.AreEqual("Reaches: Ground, Flying", ReachesOf(Game.Modules.Actions.BuiltInActionIds.MagicMissile, mode));
+        Assert.AreEqual("Reaches: Underground, Ground", ReachesOf(Game.Modules.Actions.BuiltInActionIds.EarthMissile, mode));
+        Assert.IsNull(ReachesOf(Game.Modules.Actions.BuiltInActionIds.Fireball, mode));
+    }
+
+    [TestMethod]
     public void Fireball_LabelsItsRange_AndItsRadius_EachTitledAndExplainedInItsTooltip()
     {
         var stats = ItemComparisonStatExtraction.ExtractTargetingStats(Fireball.Activator, mode: DetailsMode.Advanced);

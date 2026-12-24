@@ -53,9 +53,30 @@
 // where nothing lights the ground.
 //
 // A silhouette (SilhouetteMode) is the draw's colour at the texel's alpha: a sprite's flat shape, its own colours gone.
+//
+// Every draw carries the part of its texture it may read (SourceBounds: left, top, right, bottom in texture coordinates, half a
+// texel in), so a mode that reads away from the pixel's own texel never picks up the next sprite on the sheet. Only
+// ChurnMode's and BlurMode's draws fill it in.
+//
+// Churned ground (ChurnMode) is a floor's picture drawn again, broken into clods: the ground is divided into cells around points
+// that circle in place, ChurnClodsPerTile to a tile, each cell showing the picture shifted by its own amount, with dark earth
+// between them. ChurnTexture, one texel per tile over the glow's grid, is how churned each tile is; read filtered and cut at
+// half, a churned tile is a soft-edged patch that never leaves its tile, and churned tiles side by side are one patch. The cells
+// are laid out from the map's own tiles (ChurnFirstTile, the map tile of the first texel, wrapped at ChurnPeriodTiles), so they
+// stay put as the camera moves. ChurnPhase runs 0 to 1 over a cycle and every motion is a whole number of turns of it. A draw's
+// StyleFlags.w is the mip level its picture is read at, in ChurnMipLevelSteps to a level.
+
+// Sound waves (SoundWavesMode) are rings spreading from the middle of the unit rectangle to its edge, an ellipse on a rectangle
+// that isn't square: SoundWaveRings of them at once, each a crest with a tail behind it, fading as it spreads. StyleFlags.w is
+// how far through a cycle they are, in SoundWavePhaseSteps to a cycle, and each cycle carries a ring to where the next one was.
+
+// A blur (BlurMode) is a Gaussian of 5x5 reads reaching the draw's radius each way, everything outside the sprite's cell counting as
+// clear. The batch grows the quad by the radius so the blur has room to spread, and packs StyleFlags.w: the radius in screen
+// pixels, plus BlurMipLevelStride for each half mip level the reads are taken at, so a much larger picture leaves no gaps
+// between them.
 
 float4x4 MatrixTransform;
-float VertexVersion = 8;
+float VertexVersion = 9;
 float3 GlowTransformX;
 float3 GlowTransformY;
 float2 GlowTexelSize;
@@ -64,6 +85,8 @@ float3 TileOverlayTransformY;
 float2 TileOverlayTilePixels;
 float3 TileOverlayRise;
 float2 TileOverlayTexelSize;
+float2 ChurnFirstTile;
+float ChurnPhase;
 
 static const float DesaturateMode = 1;
 static const float FadeInwardMode = 2;
@@ -71,6 +94,18 @@ static const float FadeOutwardMode = 3;
 static const float TileOverlayMode = 4;
 static const float ShadowMode = 5;
 static const float SilhouetteMode = 6;
+static const float ChurnMode = 7;
+static const float SoundWavesMode = 8;
+static const float SoundWaveRings = 2;
+static const float SoundWavePhaseSteps = 256;
+static const float BlurMode = 9;
+static const float BlurMipLevelStride = 16;
+static const float BlurFalloff = 0.4;
+static const float ChurnPeriodTiles = 64;
+static const float ChurnClodsPerTile = 3;
+static const float ChurnMipLevelSteps = 16;
+static const float3 ChurnEarthColor = float3(0.09, 0.06, 0.04);
+static const float FullTurn = 6.2831853;
 static const float TileOverlayTexelsPerTile = 5;
 static const float TileOverlayWashTexel = 0;
 static const float TileOverlayFirstFillTexel = 1;
@@ -119,6 +154,17 @@ sampler TileOverlaySampler : register(s2) = sampler_state
     AddressV = Clamp;
 };
 
+texture ChurnTexture;
+sampler ChurnSampler : register(s4) = sampler_state
+{
+    Texture = <ChurnTexture>;
+    MinFilter = Linear;
+    MagFilter = Linear;
+    MipFilter = None;
+    AddressU = Clamp;
+    AddressV = Clamp;
+};
+
 struct SpriteVertex
 {
     float4 Position : POSITION0;
@@ -127,6 +173,7 @@ struct SpriteVertex
     float4 StyleFlags : TEXCOORD1;
     float2 GroundPoint : TEXCOORD2;
     float4 ClipRectangle : TEXCOORD3;
+    float4 SourceBounds : TEXCOORD4;
 };
 
 struct ShadedVertex
@@ -138,6 +185,7 @@ struct ShadedVertex
     float2 GlowTexel : TEXCOORD2;
     float4 ClipDistances : TEXCOORD3;
     float2 OverlayTile : TEXCOORD4;
+    float4 SourceBounds : TEXCOORD5;
 };
 
 bool Is(float flag, float value)
@@ -157,6 +205,7 @@ ShadedVertex TransformSprite(SpriteVertex input)
     output.GlowTexel = float2(dot(GlowTransformX, float3(glowReadPoint, 1)), dot(GlowTransformY, float3(glowReadPoint, 1)));
     output.ClipDistances = float4(input.Position.xy - input.ClipRectangle.xy, input.ClipRectangle.zw - input.Position.xy);
     output.OverlayTile = float2(dot(TileOverlayTransformX, float3(input.Position.xy, 1)), dot(TileOverlayTransformY, float3(input.Position.xy, 1)));
+    output.SourceBounds = input.SourceBounds;
     return output;
 }
 
@@ -267,20 +316,93 @@ float4 TileOverlayAt(float2 overlayTile)
     return shaded;
 }
 
+float2 HashesOf(float2 clod)
+{
+    clod = fmod(clod + ChurnPeriodTiles * ChurnClodsPerTile, ChurnPeriodTiles * ChurnClodsPerTile);
+    float3 mixed = frac(clod.xyx * float3(0.1031, 0.1030, 0.0973));
+    mixed += dot(mixed, mixed.yzx + 33.33);
+    return frac((mixed.xx + mixed.yz) * mixed.zy);
+}
+
+float4 ChurnedFloor(float2 texCoord, float4 sourceBounds, float mipLevel, float2 gridTile, float4 color)
+{
+    float strength = smoothstep(0.5, 0.85, tex2Dlod(ChurnSampler, float4(gridTile * GlowTexelSize, 0, 0)).a);
+    float ownAlpha = tex2Dlod(SpriteSampler, float4(texCoord, 0, mipLevel)).a;
+
+    float2 position = (gridTile + ChurnFirstTile) * ChurnClodsPerTile;
+    float2 ownClod = floor(position);
+    float nearest = 8;
+    float secondNearest = 8;
+    float2 clodHashes = 0;
+    [unroll] for (int down = -1; down <= 1; down++)
+    {
+        [unroll] for (int across = -1; across <= 1; across++)
+        {
+            float2 clod = ownClod + float2(across, down);
+            float2 hashes = HashesOf(clod);
+            float distanceToClod = length(clod + 0.5 + 0.32 * sin(FullTurn * (ChurnPhase + hashes)) - position);
+            secondNearest = min(secondNearest, max(nearest, distanceToClod));
+            clodHashes = distanceToClod < nearest ? hashes : clodHashes;
+            nearest = min(nearest, distanceToClod);
+        }
+    }
+
+    float heave = sin(FullTurn * (ChurnPhase + clodHashes.x + clodHashes.y));
+    float2 shift = ((clodHashes - 0.5) * 0.4 + 0.04 * heave) * (sourceBounds.zw - sourceBounds.xy);
+    float4 clodTexel = tex2Dlod(SpriteSampler, float4(clamp(texCoord + shift, sourceBounds.xy, sourceBounds.zw), 0, mipLevel)) * color;
+    float3 ground = (clodTexel.rgb + ChurnEarthColor * (1 - clodTexel.a)) * (0.9 + 0.2 * heave);
+    ground = lerp(ChurnEarthColor, ground, smoothstep(0.04, 0.2, secondNearest - nearest));
+    return float4(ground, 1) * (ownAlpha * strength);
+}
+
+float4 Blurred(float2 texCoord, float4 sourceBounds, float2 texelAcross, float2 texelDown, float packedRadius)
+{
+    float mipLevel = floor(packedRadius / BlurMipLevelStride) / 2;
+    float readSpacing = fmod(packedRadius, BlurMipLevelStride) / 2;
+    float4 total = 0;
+    float totalWeight = 0;
+    [unroll] for (int down = -2; down <= 2; down++)
+    {
+        [unroll] for (int across = -2; across <= 2; across++)
+        {
+            float weight = exp(-BlurFalloff * (across * across + down * down));
+            float2 readAt = texCoord + (across * texelAcross + down * texelDown) * readSpacing;
+            float2 inside = step(sourceBounds.xy, readAt) * step(readAt, sourceBounds.zw);
+            total += tex2Dlod(SpriteSampler, float4(readAt, 0, mipLevel)) * (weight * inside.x * inside.y);
+            totalWeight += weight;
+        }
+    }
+
+    return total / totalWeight;
+}
+
+float SoundWavesAt(float2 texCoord, float phase)
+{
+    float radius = length(texCoord * 2 - 1);
+    float behindCrest = frac(radius * SoundWaveRings - phase);
+    float crest = smoothstep(0.35, 0.85, behindCrest) * (1 - smoothstep(0.85, 1, behindCrest));
+    return crest * smoothstep(1, 0.35, radius);
+}
+
 float4 ShadeSprite(ShadedVertex input) : COLOR0
 {
     clip(min(min(input.ClipDistances.x, input.ClipDistances.y), min(input.ClipDistances.z, input.ClipDistances.w)));
 
     float2 texelAcross = ddx(input.TexCoord);
     float2 texelDown = ddy(input.TexCoord);
-    float4 shaded = tex2D(SpriteSampler, input.TexCoord) * input.Color;
+    float4 texel = tex2D(SpriteSampler, input.TexCoord);
+    float4 shaded = texel * input.Color;
 
     if (HasFlag(input.Style.z, OutlineOnlyFlag))
     {
         shaded = OutlineOf(input.TexCoord, texelAcross, texelDown, input.Color.a);
     }
 
-    if (Is(input.Style.x, DesaturateMode))
+    [branch] if (Is(input.Style.x, ChurnMode))
+    {
+        shaded = ChurnedFloor(input.TexCoord, input.SourceBounds, input.Style.w / ChurnMipLevelSteps, input.GlowTexel, input.Color);
+    }
+    else if (Is(input.Style.x, DesaturateMode))
     {
         shaded.rgb = dot(shaded.rgb, LuminanceWeights);
     }
@@ -290,7 +412,15 @@ float4 ShadeSprite(ShadedVertex input) : COLOR0
     }
     else if (Is(input.Style.x, SilhouetteMode))
     {
-        shaded = input.Color * tex2D(SpriteSampler, input.TexCoord).a;
+        shaded = input.Color * texel.a;
+    }
+    else if (Is(input.Style.x, BlurMode))
+    {
+        shaded = Blurred(input.TexCoord, input.SourceBounds, texelAcross, texelDown, input.Style.w) * input.Color;
+    }
+    else if (Is(input.Style.x, SoundWavesMode))
+    {
+        shaded = input.Color * SoundWavesAt(input.TexCoord, input.Style.w / SoundWavePhaseSteps);
     }
     else if (Is(input.Style.x, ShadowMode))
     {

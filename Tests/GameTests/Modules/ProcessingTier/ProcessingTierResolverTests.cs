@@ -124,14 +124,14 @@ public sealed class ProcessingTierResolverTests
         Assert.IsEmpty(fixture.Raised);
     }
 
-    /// <summary>A blueprint that sets its own Z can land the entity somewhere other than planned -- here on another layer, which can't be Local. EnsureTiered corrects it, with the event every consumer needs.</summary>
+    /// <summary>An entity can land somewhere other than planned -- here outside the Local radius. EnsureTiered corrects it, with the event every consumer needs.</summary>
     [TestMethod]
     public void EnsureTiered_PlacedSomewhereOtherThanPlanned_CorrectsAndRaises()
     {
         var fixture = new Fixture();
         var entityId = fixture.Resolver.CreateEntityAt(fixture.EntityManager, new Vector3Int(510, 500, 0));
 
-        fixture.Resolver.EnsureTiered(entityId, new Vector3Int(510, 500, 1));
+        fixture.Resolver.EnsureTiered(entityId, new Vector3Int(700, 500, 0));
 
         Assert.AreEqual(ProcessingTierLevel.Neighborhood, fixture.Tiers.GetReadonly(entityId).Tier);
         CollectionAssert.AreEqual(new[] { (entityId, ProcessingTierLevel.Neighborhood) }, fixture.Raised);
@@ -179,10 +179,10 @@ public sealed class ProcessingTierResolverTests
         Assert.AreEqual(ProcessingTierLevel.Neighborhood, ProcessingTierResolver.ComputeTier(new Vector3Int(597, 500, 0), Reference, ProcessingTierLevel.Local));
     }
 
-    /// <summary>Local is the reference's own layer only: another layer directly beneath it is classified by its cell instead, even when it was Local before.</summary>
+    /// <summary>Local is a radius on every layer, a layer directly above or below the reference included.</summary>
     [TestMethod]
-    public void ComputeTier_DifferentLayerWithinLocalRadius_IsNeighborhoodNotLocal() =>
-        Assert.AreEqual(ProcessingTierLevel.Neighborhood, ProcessingTierResolver.ComputeTier(new Vector3Int(500, 500, 1), Reference, ProcessingTierLevel.Local));
+    public void ComputeTier_DifferentLayerWithinLocalRadius_IsLocal() =>
+        Assert.AreEqual(ProcessingTierLevel.Local, ProcessingTierResolver.ComputeTier(new Vector3Int(500, 500, 1), Reference, previousTier: null));
 
     [TestMethod]
     public void ComputeTier_DifferentLayerInAnAdjacentNeighborhood_IsBorough() =>

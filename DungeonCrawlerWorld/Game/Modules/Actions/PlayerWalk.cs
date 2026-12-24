@@ -111,6 +111,7 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
     private readonly PathFixtureChanges _fixtureChanges;
     private readonly AuraCatalog _auras;
     private readonly PathCostReader _costs;
+    private readonly AimWalls _aimWalls;
     private readonly GridPathSearch _search = new(NodeBudget);
     private readonly GridPathSearch _wideSearch = new(WideNodeBudget);
     private readonly List<Vector3Int> _wideSteps = [];
@@ -163,6 +164,7 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
         _auras = auras;
         auraField.SourceReachChanged += OnAuraSourceReachChanged;
         _costs = new PathCostReader(world, auraField, auras);
+        _aimWalls = new AimWalls(world);
     }
 
     /// <summary>The session's walk for its player, over the player's sight.</summary>
@@ -294,7 +296,7 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
         _targetSize = targetSize;
         AdoptPath(transform.Position, transform.Size, result);
         IsWalking = true;
-        _destination = DestinationOf(target, goal, targetOrigin);
+        _destination = DestinationOf(target, goal, targetOrigin, transform.Position.Z);
         _waitingSinceFrame = null;
         SetTarget(playerEntityId, _destination);
         return PlayerWalkRefusal.None;
@@ -482,9 +484,9 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
     private static PlayerWalkRefusal RefusalFor(in PlayerWalkTarget target) =>
         target.Kind == PlayerWalkTargetKind.Aim ? PlayerWalkRefusal.OutOfReach : PlayerWalkRefusal.NoWayCloser;
 
-    /// <summary>The tile a walk toward target names as its destination: the tile asked for, the aimed tile, or the entity's origin.</summary>
-    private static Vector3Int DestinationOf(in PlayerWalkTarget target, in PathGoal goal, Vector3Int targetOrigin) =>
-        target.Kind == PlayerWalkTargetKind.Entity ? targetOrigin : goal.AnchorTile;
+    /// <summary>The tile a walk toward target names as its destination, on the walker's layer: the tile asked for, the aimed tile, or the entity's origin.</summary>
+    private static Vector3Int DestinationOf(in PlayerWalkTarget target, in PathGoal goal, Vector3Int targetOrigin, int walkerLayer) =>
+        (target.Kind == PlayerWalkTargetKind.Entity ? targetOrigin : goal.AnchorTile) with { Z = walkerLayer };
 
     /// <summary>Remembers each wall in the footprint the step to next enters, and in the flanks a diagonal step passes, that the player hadn't explored; returns whether there were any.</summary>
     private bool TryLearnBumpedWalls(Vector3Int position, Vector3Int next, Vector2Byte size)
@@ -639,7 +641,7 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
         }
     }
 
-    /// <summary>Builds target's goal for a walker of walkerSize on layer, as the world stands now; false when its entity is gone.</summary>
+    /// <summary>Builds target's goal for a walker of walkerSize on layer, as the world stands now; false when its entity is gone, or on a layer out of the walk's reach.</summary>
     private bool TryBuildGoal(in PlayerWalkTarget target, int layer, Vector2Byte walkerSize, out PathGoal goal, out Vector3Int targetOrigin, out Vector2Byte targetSize)
     {
         goal = default;
@@ -647,14 +649,14 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
         targetSize = default;
         if (target.TargetEntity.IsNone)
         {
-            var tile = target.Tile with { Z = layer };
+            var tile = target.ReachesLayer(layer, target.Tile.Z) ? target.Tile : target.Tile with { Z = layer };
             goal = target.Kind == PlayerWalkTargetKind.Aim
-                ? PathGoal.AimingAt(tile, walkerSize, target.AimRanges, target.AimLineOfSight, _world)
+                ? PathGoal.AimingAt(tile, layer, walkerSize, target.AimRanges, target.AimLineOfSight, _aimWalls.Between(layer, tile.Z))
                 : PathGoal.Covering(tile, walkerSize);
             return true;
         }
 
-        if (!_entityKeys.TryGetEntityId(target.TargetEntity, out var entityId) || !_transforms.TryGetReadonly(entityId, out var targetTransform))
+        if (!_entityKeys.TryGetEntityId(target.TargetEntity, out var entityId) || !_transforms.TryGetReadonly(entityId, out var targetTransform) || !target.ReachesLayer(layer, targetTransform.Position.Z))
         {
             return false;
         }
@@ -662,7 +664,7 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
         targetOrigin = targetTransform.Position;
         targetSize = targetTransform.Size;
         goal = target.Kind == PlayerWalkTargetKind.Aim
-            ? PathGoal.AimingAt(AimedTileOn(target, targetOrigin, targetSize), walkerSize, target.AimRanges, target.AimLineOfSight, _world)
+            ? PathGoal.AimingAt(AimedTileOn(target, targetOrigin, targetSize), layer, walkerSize, target.AimRanges, target.AimLineOfSight, _aimWalls.Between(layer, targetOrigin.Z))
             : PathGoal.Touching(targetOrigin, targetSize, walkerSize);
         return true;
     }
@@ -689,7 +691,7 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
             _goal = goal;
             _targetOrigin = targetOrigin;
             _targetSize = targetSize;
-            _destination = DestinationOf(_target, goal, targetOrigin);
+            _destination = DestinationOf(_target, goal, targetOrigin, layer);
             MarkStale();
         }
 

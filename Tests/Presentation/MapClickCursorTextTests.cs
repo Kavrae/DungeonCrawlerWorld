@@ -79,11 +79,11 @@ public sealed class MapClickCursorTextTests
         }
     }
 
-    private static Fixture Build(IMapSight? sight = null)
+    private static Fixture Build(IMapSight? sight = null, int mapDepth = 1, ActionCatalog? actionCatalog = null)
     {
         var itemCatalog = new ItemCatalog();
         itemCatalog.Register(new ItemDefinition(PotionItemId, "Test Potion", null, "p", Color.White, Tags: [], Effects: []));
-        var map = TestMapWindows.Create(300, 300, 1, PlayerPosition, itemCatalog: itemCatalog, sight: sight);
+        var map = TestMapWindows.Create(300, 300, mapDepth, PlayerPosition, actionCatalog, itemCatalog: itemCatalog, sight: sight);
         var opened = new List<int>();
         map.MapWindow.OnOpenContainerRequested = (entityId, _) => opened.Add(entityId);
         var cursorText = new CursorTextContent(map.PointerState, TestFonts.Shared);
@@ -189,6 +189,164 @@ public sealed class MapClickCursorTextTests
         Assert.IsEmpty(far.Opened);
         Assert.AreEqual(FarFromPlayer, WalkDestination(far));
         Assert.AreEqual(word, far.Map.PlayerMovement.ArrivalLabel);
+    }
+
+    [TestMethod]
+    [DataRow(Target.Ground)]
+    [DataRow(Target.Creature)]
+    [DataRow(Target.Chest)]
+    [DataRow(Target.Shop)]
+    public void OnAnotherLayer_EveryPressIsRefused_ButInspectingIsnt(Target target)
+    {
+        var fixture = Build(mapDepth: 3);
+        var tile = FarFromPlayer with { Z = 1 };
+        Place(fixture, target, tile);
+        fixture.Map.MapWindow.ChangeLayer(1);
+        Assert.AreEqual(1, fixture.Map.MapViewState.CurrentMapLayer);
+
+        Assert.AreEqual(MapWindow.OtherLayerText, fixture.Hover(tile));
+        Assert.IsTrue(fixture.Map.MapWindow.HoveredClick.IsRefused);
+        Assert.AreEqual(MapWindow.OtherLayerText, fixture.Hover(tile, KeyModifiers.Alt));
+        Assert.IsFalse(fixture.Map.MapWindow.HandlePress(fixture.CursorAt(tile), NoKeys));
+        Assert.IsNull(WalkDestination(fixture));
+        Assert.IsEmpty(fixture.Opened);
+
+        Assert.AreEqual("Inspect", fixture.Hover(tile, KeyModifiers.Control));
+    }
+
+    [TestMethod]
+    public void ALayerThePlayerCantSense_IsNotShown_AndTheCursorSaysSo()
+    {
+        var sight = new TestMapSight([]) { ViewsLayer = static layer => layer <= 1 };
+        var fixture = Build(sight, mapDepth: 3);
+
+        fixture.Map.MapWindow.ChangeLayer(1);
+        Assert.AreEqual(1, fixture.Map.MapViewState.CurrentMapLayer);
+        fixture.Map.MapWindow.ChangeLayer(1);
+        fixture.CursorText.Update(OneFrame);
+
+        Assert.AreEqual(1, fixture.Map.MapViewState.CurrentMapLayer);
+        Assert.AreEqual(MapWindow.LayerNotSensedText, fixture.CursorText.ShownText);
+    }
+
+    [TestMethod]
+    public void WhenTheSenseEnds_TheMapShowsThePlayersOwnLayerAgain()
+    {
+        var sight = new TestMapSight([]);
+        var fixture = Build(sight, mapDepth: 3);
+        fixture.Map.MapWindow.ChangeLayer(1);
+        fixture.NextFrame();
+        Assert.AreEqual(1, fixture.Map.MapViewState.CurrentMapLayer);
+
+        sight.ViewsLayer = static layer => layer == 0;
+        fixture.NextFrame();
+
+        Assert.AreEqual(0, fixture.Map.MapViewState.CurrentMapLayer);
+    }
+
+    [TestMethod]
+    public void WhenThePlayerChangesLayer_TheMapFollows()
+    {
+        var fixture = Build(mapDepth: 3);
+        var transform = fixture.Map.ComponentManager.GetDirectPool<TransformComponent>().GetReadonly(TestMapWindows.PlayerEntityId);
+
+        fixture.Map.World.MoveEntity(TestMapWindows.PlayerEntityId, PlayerPosition with { Z = 1 }, transform);
+        TestTransforms.Set(fixture.Map.ComponentManager, TestMapWindows.PlayerEntityId, transform with { Position = PlayerPosition with { Z = 1 } });
+        fixture.NextFrame();
+
+        Assert.AreEqual(1, fixture.Map.MapViewState.CurrentMapLayer);
+    }
+
+    private static readonly Guid BoltId = new("77777777-7777-7777-7777-777777777777");
+
+    /// <summary>A player with a ranged action armed from its slot, over a map three layers deep.</summary>
+    /// <param name="hasShape">False for one that only hits what its path meets, as Magic Missile does.</param>
+    /// <param name="crossLayers">The layers it reaches between; the player is on the lowest.</param>
+    private static (Fixture Fixture, List<string> Refusals) BuildArmed(bool hasShape = true, MapLayers crossLayers = MapLayers.None)
+    {
+        var actionCatalog = new ActionCatalog();
+        actionCatalog.Register(new ActionDefinition(
+            BoltId, "Test Bolt", null, "#", default, [],
+            Effects: [Game.Effects.Effect.None],
+            Activator: new Game.Modules.Actions.Activators.DirectAction(new TargetingSpec(hasShape ? Engine.Tiles.TargetShape.SingleTarget : Engine.Tiles.TargetShape.None, MaximumRange: 10, CrossLayers: crossLayers), new ActionTiming(ActionTimingCategory.Immediate, ActionLockFrames: 30, CooldownFrames: null))));
+        var fixture = Build(mapDepth: 3, actionCatalog: actionCatalog);
+        var components = fixture.Map.ComponentManager;
+        components.Merge(TestMapWindows.PlayerEntityId, new Game.Modules.Actions.Components.ActionInstanceComponent(BoltId, overrideDefinition: null));
+        components.Merge(TestMapWindows.PlayerEntityId, new Game.Modules.Actions.Components.ActionHotkeyBindingComponent(HotkeySlot.Slot4, BoltId));
+        components.Merge(TestMapWindows.PlayerEntityId, new Game.Modules.Core.Components.ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
+        var refusals = new List<string>();
+        fixture.Map.ActionTargetingController.LayerRefused += refusals.Add;
+        fixture.Map.ActionTargetingController.HandleHotkeySlotPress(HotkeySlot.Slot4);
+        Assert.AreEqual(BoltId, fixture.Map.MapViewState.ArmedActionId);
+        return (fixture, refusals);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void AnArmedAction_CantBeUsedOnAnotherLayer_AndSaysWhy(bool hasShape)
+    {
+        var (fixture, refusals) = BuildArmed(hasShape);
+        fixture.Map.MapWindow.ChangeLayer(1);
+        var tile = FarFromPlayer with { Z = 1 };
+
+        Assert.AreEqual("Test Bolt can't reach that layer", fixture.Hover(tile));
+        Assert.IsTrue(fixture.Map.ActionTargetingController.IsArmedConfirmRefused);
+        fixture.Map.MapWindow.HandleClick(fixture.CursorAt(tile));
+
+        Assert.IsFalse(fixture.Map.ComponentManager.GetPackedPool<Game.Modules.Actions.Components.PendingActionActivationComponent>().Has(TestMapWindows.PlayerEntityId));
+        Assert.AreEqual(BoltId, fixture.Map.MapViewState.ArmedActionId, "Still armed: the player can page back and use it.");
+        Assert.AreEqual(1, fixture.Map.MapViewState.CurrentMapLayer);
+        CollectionAssert.AreEqual(new[] { "Test Bolt can't reach that layer" }, refusals);
+        Assert.IsNull(WalkDestination(fixture));
+    }
+
+    private static readonly Vector3Int BesidePlayerUpALayer = PlayerPosition with { X = PlayerPosition.X + 1, Z = 1 };
+
+    [TestMethod]
+    public void AnArmedActionReachingALayerThePlayerCantSense_SaysSo()
+    {
+        var (fixture, refusals) = BuildArmed(crossLayers: MapLayers.UnderGround | MapLayers.Ground);
+        fixture.Map.MapWindow.ChangeLayer(1);
+
+        Assert.AreEqual(MapWindow.LayerNotSensedText, fixture.Hover(BesidePlayerUpALayer));
+        fixture.Map.MapWindow.HandleClick(fixture.CursorAt(BesidePlayerUpALayer));
+
+        CollectionAssert.AreEqual(new[] { MapWindow.LayerNotSensedText }, refusals);
+        Assert.AreEqual(BoltId, fixture.Map.MapViewState.ArmedActionId);
+    }
+
+    [TestMethod]
+    public void AnArmedActionReachingASensedLayer_IsAimedAndUsedThere_AndTheMapGoesBack()
+    {
+        var (fixture, refusals) = BuildArmed(crossLayers: MapLayers.UnderGround | MapLayers.Ground);
+        var components = fixture.Map.ComponentManager;
+        components.Merge(TestMapWindows.PlayerEntityId, new Game.Modules.Sight.Components.LayerSenseComponent(Game.Modules.Sight.LayerSense.Earth, Game.Modules.Sight.Components.LayerSenseComponent.NoHeldGrantKey));
+        fixture.Map.MapWindow.ChangeLayer(1);
+
+        Assert.AreEqual("", fixture.Hover(BesidePlayerUpALayer));
+        Assert.IsFalse(fixture.Map.ActionTargetingController.IsArmedConfirmRefused);
+        Assert.AreEqual(BesidePlayerUpALayer, fixture.Map.MapViewState.HoveredTile);
+        Assert.IsTrue(fixture.Map.MapViewState.TargetableTiles!.All(static tile => tile.Z == 1));
+        fixture.Map.MapWindow.HandleClick(fixture.CursorAt(BesidePlayerUpALayer));
+
+        Assert.IsTrue(components.GetPackedPool<Game.Modules.Actions.Components.PendingActionActivationComponent>().TryGetReadonly(TestMapWindows.PlayerEntityId, out var pending));
+        Assert.AreEqual(BesidePlayerUpALayer, pending.Selection.AimedTile);
+        Assert.IsNull(fixture.Map.MapViewState.ArmedActionId);
+        Assert.AreEqual(0, fixture.Map.MapViewState.CurrentMapLayer);
+        Assert.IsEmpty(refusals);
+    }
+
+    [TestMethod]
+    public void CancellingWhatIsArmed_ShowsThePlayersOwnLayerAgain()
+    {
+        var (fixture, _) = BuildArmed();
+        fixture.Map.MapWindow.ChangeLayer(1);
+
+        fixture.Map.ActionTargetingController.CancelArmedOrPendingAction();
+
+        Assert.IsNull(fixture.Map.MapViewState.ArmedActionId);
+        Assert.AreEqual(0, fixture.Map.MapViewState.CurrentMapLayer);
     }
 
     [TestMethod]

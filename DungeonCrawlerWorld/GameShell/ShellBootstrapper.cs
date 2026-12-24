@@ -54,7 +54,7 @@ public static class ShellBootstrapper
         var cursorTextContent = new CursorTextContent(pointerState, uiEngine.FontService);
         var shellServices = new ShellServices(
             new UiLayerStack(),
-            new MapViewState { ReservedEntityIds = worldSession.ReservedEntityIds, Sight = new PlayerMapSight(views.SightView), EntityMotion = new MapEntityMotion(views.EntityStepView) },
+            new MapViewState { ReservedEntityIds = worldSession.ReservedEntityIds, Sight = new PlayerMapSight(views.SightView, views.LayerSenseView), EntityMotion = new MapEntityMotion(views.EntityStepView) },
             GameMapView.CameraOver(views.MapView, mapTileScale),
             new ContextMenuController(new DropdownController(uiEngine.ElementPoolService, uiEngine.RenderService)),
             new TooltipController(),

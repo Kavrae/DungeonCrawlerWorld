@@ -42,6 +42,9 @@ public sealed class MapEntityMotion(IEntityStepView steps)
 
     public bool IsAnythingSliding => _slides.Count > 0;
 
+    /// <summary>The simulation frame slides are drawn at, which what else moves with the world is timed by, so it all holds still while the game is paused.</summary>
+    public long CurrentFrame => steps.CurrentFrame;
+
     /// <summary>Whether the last Update found the simulation had run since the one before.</summary>
     public bool HasSimulationAdvanced { get; private set; }
 

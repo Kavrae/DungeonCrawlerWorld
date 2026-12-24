@@ -110,30 +110,6 @@ public sealed class ItemPileKeeping
     }
 
     /// <summary>position itself if nothing there blocks, else the open tile nearest it within RelocationRadius, in neighborhood (cellX, cellY) on its layer.</summary>
-    private bool TryFindOpenTile(Vector3Int position, int cellX, int cellY, out Vector3Int tile)
-    {
-        for (var radius = 0; radius <= RelocationRadius; radius++)
-        {
-            for (var offsetY = -radius; offsetY <= radius; offsetY++)
-            {
-                for (var offsetX = -radius; offsetX <= radius; offsetX++)
-                {
-                    if (System.Math.Max(System.Math.Abs(offsetX), System.Math.Abs(offsetY)) != radius)
-                    {
-                        continue;
-                    }
-
-                    tile = new Vector3Int(position.X + offsetX, position.Y + offsetY, position.Z);
-                    if (Neighborhoods.CellOf(tile.X) == cellX && Neighborhoods.CellOf(tile.Y) == cellY &&
-                        _mapQuery.IsOnMap(tile) && !_mapQuery.IsCellBlocked(tile))
-                    {
-                        return true;
-                    }
-                }
-            }
-        }
-
-        tile = default;
-        return false;
-    }
+    private bool TryFindOpenTile(Vector3Int position, int cellX, int cellY, out Vector3Int tile) =>
+        OpenTiles.TryFindNearest(_mapQuery, position, new Vector2Byte(1, 1), RelocationRadius, Neighborhoods.AreaOf(cellX, cellY, _mapQuery.Bounds.Depth), out tile);
 }

@@ -29,7 +29,7 @@ public enum ContainerAccessRefusal : byte
 {
     None,
 
-    /// <summary>Their footprints don't touch.</summary>
+    /// <summary>Their footprints don't touch, or they are on different map layers.</summary>
     OutOfReach,
 
     /// <summary>A corpse whose loot is someone else's for now (LootRights).</summary>
@@ -39,7 +39,7 @@ public enum ContainerAccessRefusal : byte
 /// <summary>The one rule for reaching an entity's items from the map: what window they open in, and whether an entity may reach them.</summary>
 /// <remarks>
 /// Opening a window and putting something into a container (ItemDrops) both ask it, so what can be opened and what can
-/// be dropped into never disagree. Reach is footprint to footprint, diagonals included -- standing on it or beside it.
+/// be dropped into never disagree. Reach is footprint to footprint on one map layer, diagonals included -- standing on it or beside it.
 /// </remarks>
 public sealed class ContainerAccess(ComponentManager componentManager, EntityKeys entityKeys, SimulationClock simulationClock)
 {
@@ -65,6 +65,7 @@ public sealed class ContainerAccess(ComponentManager componentManager, EntityKey
     {
         if (!_transforms.TryGetReadonly(reacherEntityId, out var reacher) ||
             !_transforms.TryGetReadonly(entityId, out var reached) ||
+            reacher.Position.Z != reached.Position.Z ||
             GridDistance.ChebyshevDistance(reacher.Position, reacher.Size, reached.Position, reached.Size) > 1)
         {
             return ContainerAccessRefusal.OutOfReach;

@@ -1,5 +1,6 @@
 using Engine.Tiles;
 using Engine.Tags;
+using Game.Modules.Core.Components;
 using Game.Tags;
 
 namespace Game.Modules.Actions;
@@ -11,7 +12,8 @@ namespace Game.Modules.Actions;
 /// (TargetingSpec.AimRanges) fails, and so does any setting the targeting never reads: a maximum range on a Placed shape
 /// anchored on its caster (aimed within its own area), Self away from the caster or SingleTarget on it, an area size on
 /// shapes with no size, a Lobbed path that doesn't land on its aim, hit counts and path ends without a Projectile, wall
-/// rules without a path, and bounces without BouncesOffWalls. ProblemsOf is the same rules for one definition, for one made at
+/// rules without a path, and bounces without BouncesOffWalls. Layers to reach between (CrossLayers) are refused on a melee
+/// swing and on a shape anchored on its caster, which strike around the caster where it stands, and must be at least two. ProblemsOf is the same rules for one definition, for one made at
 /// runtime. Run beside ToggleContentValidation, so a mod breaking it fails
 /// its dry run.
 /// </remarks>
@@ -51,6 +53,11 @@ internal static class TargetingContentValidation
             problems.Add($"{definedBy} has a minimum range ({targeting.MinimumRange}) past the farthest it can be aimed ({targeting.AimRanges.MaximumRange}): nothing could be aimed at.");
         }
 
+        if (targeting.CrossLayers != MapLayers.None)
+        {
+            AddCrossLayerProblems(targeting, tags, definedBy, problems);
+        }
+
         if (targeting.Modes == TargetingModes.GroundOnly)
         {
             return problems;
@@ -67,6 +74,24 @@ internal static class TargetingContentValidation
         }
 
         return problems;
+    }
+
+    private static void AddCrossLayerProblems(TargetingSpec targeting, GameplayTagSet tags, string definedBy, List<string> problems)
+    {
+        if (System.Numerics.BitOperations.PopCount((uint)targeting.CrossLayers) < 2)
+        {
+            problems.Add($"{definedBy} reaches between map layers but names only {targeting.CrossLayers}: name every layer it reaches between, its user's included, or none.");
+        }
+
+        if (tags.Has(GameTags.DeliveryMelee))
+        {
+            problems.Add($"{definedBy} is Delivery.Melee but reaches between map layers ({targeting.CrossLayers}): a melee activation stays on its user's own.");
+        }
+
+        if (targeting.Anchor == TargetAnchor.Caster)
+        {
+            problems.Add($"{definedBy} is anchored on its caster but reaches between map layers ({targeting.CrossLayers}): it lands around its caster, on the caster's own.");
+        }
     }
 
     /// <summary>Adds each setting targeting holds that it never reads, naming the definition and the setting.</summary>

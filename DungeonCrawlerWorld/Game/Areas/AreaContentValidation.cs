@@ -16,7 +16,7 @@ namespace Game.Areas;
 /// Run once every module is configured, beside ContentTagValidation, so a broken area fails the load (or a mod's dry
 /// run) rather than the neighborhood it is first stamped into. Validate collects every failure, for a tool to list;
 /// EnsureValid throws with all of them -- except a fixed placement overlapping an earlier layer's, which is refused and
-/// reported in every build (RefuseOverlappingPlacements). A symbol that is undefined, or a floor on Flying, is reported once per symbol
+/// reported in every build (RefuseOverlappingPlacements). A symbol that is undefined, or a floor or wall on Flying, is reported once per symbol
 /// and layer, at its first cell, with how many cells share it.
 /// </remarks>
 public static class AreaContentValidation
@@ -233,6 +233,13 @@ public static class AreaContentValidation
         CheckSize(spawn.Size, subject, path, report);
     }
 
+    private enum CellProblem : byte
+    {
+        Undefined,
+        FloorOnFlying,
+        WallOnFlying,
+    }
+
     private static void CheckRows(AreaDefinition area, MapLayer layer, IReadOnlyList<string> rows, Dictionary<char, AreaCell> legend, BlueprintRegistry blueprints, AreaOccupancy occupancy, FailureReport report)
     {
         var layerPath = $"lay/{layer}";
@@ -241,7 +248,7 @@ public static class AreaContentValidation
             report.Add(layerPath, $"{layer} has {rows.Count} rows; the area is {area.Height} high.");
         }
 
-        var firstProblemCells = new Dictionary<(char Symbol, bool IsFloorOnFlying), (int Row, int X, int Count)>();
+        var firstProblemCells = new Dictionary<(char Symbol, CellProblem Problem), (int Row, int X, int Count)>();
         for (var row = 0; row < rows.Count && row < area.Height; row++)
         {
             var text = rows[row];
@@ -261,13 +268,18 @@ public static class AreaContentValidation
 
                 if (!legend.TryGetValue(symbol, out var cell))
                 {
-                    CountProblem(firstProblemCells, (symbol, false), row, x);
+                    CountProblem(firstProblemCells, (symbol, CellProblem.Undefined), row, x);
                     continue;
                 }
 
                 if (layer == MapLayer.Flying && cell.Terrain is not null)
                 {
-                    CountProblem(firstProblemCells, (symbol, true), row, x);
+                    CountProblem(firstProblemCells, (symbol, CellProblem.FloorOnFlying), row, x);
+                }
+
+                if (layer == MapLayer.Flying && cell.Structure is not null)
+                {
+                    CountProblem(firstProblemCells, (symbol, CellProblem.WallOnFlying), row, x);
                 }
 
                 foreach (var spawn in cell.SpawnList)
@@ -277,12 +289,15 @@ public static class AreaContentValidation
             }
         }
 
-        foreach (var ((symbol, isFloorOnFlying), (row, x, count)) in firstProblemCells)
+        foreach (var ((symbol, problem), (row, x, count)) in firstProblemCells)
         {
             var others = count > 1 ? $" (and {count - 1} more cells)" : string.Empty;
-            report.AddAtSymbol($"{layerPath}/{row}", x, isFloorOnFlying
-                ? $"Symbol '{symbol}' gives a floor to Flying at ({x}, {row}){others}; Flying has no floor."
-                : $"Symbol '{symbol}' at ({x}, {row}) on {layer} isn't in the legend or its palettes{others}.");
+            report.AddAtSymbol($"{layerPath}/{row}", x, problem switch
+            {
+                CellProblem.FloorOnFlying => $"Symbol '{symbol}' gives a floor to Flying at ({x}, {row}){others}; Flying has no floor.",
+                CellProblem.WallOnFlying => $"Symbol '{symbol}' puts a wall on Flying at ({x}, {row}){others}; Flying has no walls.",
+                _ => $"Symbol '{symbol}' at ({x}, {row}) on {layer} isn't in the legend or its palettes{others}.",
+            });
         }
     }
 
@@ -310,7 +325,7 @@ public static class AreaContentValidation
         }
     }
 
-    private static void CountProblem(Dictionary<(char, bool), (int Row, int X, int Count)> firstProblemCells, (char, bool) problem, int row, int x)
+    private static void CountProblem(Dictionary<(char, CellProblem), (int Row, int X, int Count)> firstProblemCells, (char, CellProblem) problem, int row, int x)
     {
         if (firstProblemCells.TryGetValue(problem, out var first))
         {

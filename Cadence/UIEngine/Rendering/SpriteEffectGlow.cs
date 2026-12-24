@@ -17,8 +17,11 @@ namespace UIEngine.Rendering;
 /// now, clear for one only remembered, drawn grey). A tile whose texel isn't opaque is read as its own texel alone, so light
 /// never filters onto a tile it doesn't reach. With no LightTexture, LitByLight draws are unchanged.
 /// </para>
+/// <para>
+/// Churn, if any, covers the same tiles too: what SpriteDrawMode.Churn draws read.
+/// </para>
 /// </remarks>
-public readonly record struct SpriteEffectGlow(Texture2D? Texture, SpriteEffectTileTransform Transform, Vector2 TextureSize, Texture2D? LightTexture = null)
+public readonly record struct SpriteEffectGlow(Texture2D? Texture, SpriteEffectTileTransform Transform, Vector2 TextureSize, Texture2D? LightTexture = null, SpriteEffectChurn Churn = default)
 {
     public static SpriteEffectGlow None => default;
 

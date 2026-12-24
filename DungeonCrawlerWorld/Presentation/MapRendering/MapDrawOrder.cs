@@ -27,8 +27,6 @@ public enum MapDrawItemKind : byte
     /// <summary>A Phasing occupant, drawn translucently over the Blocking one, from its footprint's anchor tile (ITileProjection.AnchorTileOf).</summary>
     Phasing,
 
-    /// <summary>A tile's up/down arrows for occupied layers above and below the one shown, the Flying layer's left out while Ground is shown (it casts a Shadow instead); always after every occupant.</summary>
-    LayerBadge,
 
     /// <summary>A wall's face or top that covers a tile something can stand on, drawn at the start of its wall's band, ahead of that band's occupants.</summary>
     Overhang,
@@ -41,12 +39,12 @@ public enum MapDrawItemKind : byte
 }
 
 /// <summary>One thing the map draws, in the order it must be drawn.</summary>
-/// <param name="MapX">The footprint's top-left tile for an entity; the tile itself for a Tiny occupant or a layer badge; the tile it is drawn on for an overhang.</param>
-/// <param name="EntityId">-1 for a layer badge or a shadow; the piece's index in its list for an overhang or a wall slab.</param>
-/// <param name="Size">The footprint in tiles; 1x1 for a Tiny occupant, a layer badge, an overhang or a shadow.</param>
+/// <param name="MapX">The footprint's top-left tile for an entity; the tile itself for a Tiny occupant; the tile it is drawn on for an overhang.</param>
+/// <param name="EntityId">-1 for a shadow; the piece's index in its list for an overhang or a wall slab.</param>
+/// <param name="Size">The footprint in tiles; 1x1 for a Tiny occupant, an overhang or a shadow.</param>
 /// <param name="LinkMask">A shadow's Cardinal mask (SpriteLinks): which of its four neighbours are shadowed too; 0 for every other kind.</param>
 /// <param name="SlideOffset">How far in tiles from its footprint it is drawn, mid-step (MapEntityMotion); a shadow's is its caster's.</param>
-public readonly record struct MapDrawItem(MapDrawItemKind Kind, int EntityId, int MapX, int MapY, Vector2Byte Size, bool HasHigherLayer = false, bool HasLowerLayer = false, byte LinkMask = 0, Vector2 SlideOffset = default)
+public readonly record struct MapDrawItem(MapDrawItemKind Kind, int EntityId, int MapX, int MapY, Vector2Byte Size, byte LinkMask = 0, Vector2 SlideOffset = default)
 {
     /// <summary>Whether it is an entity, which is drawn, and picked, only where the sight can see it (IMapSight.CanSee).</summary>
     public bool IsEntity =>
@@ -84,8 +82,7 @@ public readonly record struct MapOverhang(int WallX, int WallY, int AnchorX, int
 /// <para>
 /// <b>Overscan.</b> The walk covers the grid widened by the projection's reach box (TileOverscan.Reaching), the
 /// farthest anything may draw from its anchor tile (which a Huge 3x3 footprint fills), so an entity anchored just outside the grid still draws the part
-/// that reaches into view. Tiny occupants and layer badges, which stay inside their tile, are only planned for the
-/// grid itself.
+/// that reaches into view. Tiny occupants, which stay inside their tile, are only planned for the grid itself.
 /// </para>
 /// <para>
 /// <b>Walls' overhangs first in their band.</b> A wall's face or top that covers a tile something can stand on is drawn at the
@@ -97,10 +94,7 @@ public readonly record struct MapOverhang(int WallX, int WallY, int AnchorX, int
 /// show; elsewhere it lies on the floor. Its link mask reads the tiles one past the grid too, so a shadow the screen's edge
 /// cuts stays joined.
 /// </para>
-/// <para>
-/// <b>Layer badges last.</b> They describe a tile, and a later band's tall sprite would paint over them, so they are
-/// planned after every occupant, from a second scan of the grid over the other layers.
-/// </para>
+
 /// <para>
 /// <b>Only occupied tiles are visited.</b> The walk reads the map's occupied cells (IMapViewQuery.GetOccupiedCellsIn), so an
 /// empty or off-map tile costs nothing but its bit in a column mask.
@@ -133,10 +127,10 @@ public sealed class MapDrawOrder
     /// <summary>The last Plan's items, in draw order; good until the next Plan.</summary>
     public ReadOnlySpan<MapDrawItem> Items => CollectionsMarshal.AsSpan(_items);
 
-    /// <param name="grid">The tiles the view shows: Tiny occupants, shadows and layer badges are planned only there.</param>
+    /// <param name="grid">The tiles the view shows: Tiny occupants and shadows are planned only there.</param>
     /// <param name="walk">The grid widened by the reach box (TileOverscan.Reaching), so anything anchored outside the view that reaches into it is planned.</param>
     /// <param name="projection">Decides the band and depth everything is drawn at.</param>
-    /// <param name="layerCount">How many map layers there are, for which layers count as above and below mapLayer.</param>
+    /// <param name="layerCount">How many map layers there are, for which cast shadows onto mapLayer.</param>
     /// <param name="overhangs">The walls' live faces and tops, in any order.</param>
     /// <param name="slabs">The walls' slabs and pillars, in any order.</param>
     /// <param name="motion">Where what is mid-step is drawn.</param>
@@ -146,11 +140,7 @@ public sealed class MapDrawOrder
         _bandedItems.Clear();
         _motion = motion;
 
-        var allLayersMask = (1 << layerCount) - 1;
-        var shadowCastingLayerMask = FlyingShadows.CastingLayerMaskOnto(mapLayer, layerCount);
-        var higherLayerMask = allLayersMask & ~((1 << (mapLayer + 1)) - 1) & ~shadowCastingLayerMask;
-        var lowerLayerMask = (1 << mapLayer) - 1;
-        CollectShadows(map, grid, shadowCastingLayerMask);
+        CollectShadows(map, grid, FlyingShadows.CastingLayerMaskOnto(mapLayer, layerCount));
 
         AddWalls(projection, overhangs, slabs);
         AddOccupants(map, grid, walk, projection, mapLayer);
@@ -162,19 +152,9 @@ public sealed class MapDrawOrder
         }
 
         SortIntoItems();
-
-        foreach (var column in map.GetOccupiedColumnsIn(grid.MinX, grid.MinY, grid.MaxXExclusive, grid.MaxYExclusive, (byte)(higherLayerMask | lowerLayerMask)))
-        {
-            if (!grid.Contains(column.X, column.Y))
-            {
-                continue;
-            }
-
-            _items.Add(new MapDrawItem(MapDrawItemKind.LayerBadge, -1, column.X, column.Y, new Vector2Byte(1, 1), (column.LayerMask & higherLayerMask) != 0, (column.LayerMask & lowerLayerMask) != 0));
-        }
     }
 
-    /// <summary>Plans only the entities anchored in region, in the order Plan draws them: no walls, shadows or layer badges, for a reader that picks one (MapEntityPicker).</summary>
+    /// <summary>Plans only the entities anchored in region, in the order Plan draws them: no walls or shadows, for a reader that picks one (MapEntityPicker).</summary>
     public void PlanEntities(IMapViewQuery map, TileRegion region, ITileProjection projection, int mapLayer, MapEntityMotion motion)
     {
         _items.Clear();

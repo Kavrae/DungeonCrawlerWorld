@@ -1,5 +1,6 @@
 using Engine.Modules;
 using Game.Blueprints;
+using Game.Effects;
 using Game.Floors;
 using Game.Modules.Actions;
 using Game.Modules.Containers;
@@ -31,6 +32,7 @@ public sealed class ItemPilesModule : IGameModule
         ActionsModule.ModuleId,
         ShopModule.ModuleId,
         BlueprintsModule.ModuleId,
+        .. EffectServices.RequiredModuleIds,
     ];
 
     public void RegisterComponents(ComponentRegistration registration)
@@ -58,5 +60,5 @@ public sealed class ItemPilesModule : IGameModule
 
     /// <summary>The drop rule over context's session.</summary>
     public static ItemDrops ItemDropsFor(GameModuleContext context) =>
-        new(context.ComponentManager, context.EntityManager, context.Items, context.PlayerQuery, context.MapQuery, context.TargetResolution, context.EntityFactory, context.Definitions, context.SimulationClock, context.PlayerSight);
+        new(context.ComponentManager, context.EntityManager, context.Items, context.PlayerQuery, context.MapQuery, context.TargetResolution, context.EntityFactory, context.Definitions, context.SimulationClock, context.PlayerSight, new FallingDrops(context.EffectServices, context.SimulationClock));
 }

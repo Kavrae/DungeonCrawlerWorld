@@ -42,6 +42,8 @@ public sealed class ItemDropPresentationTests
 
         public bool CanDropAt(ItemDrop drop, Vector3Int tile) => tile != TwoTilesAway;
 
+        public bool CanLandAt(ItemDrop drop, Vector3Int tile) => CanDropAt(drop, tile);
+
         public bool TryDropAt(ItemDrop drop, Vector3Int tile)
         {
             ConfirmedDrops.Add((drop, tile));

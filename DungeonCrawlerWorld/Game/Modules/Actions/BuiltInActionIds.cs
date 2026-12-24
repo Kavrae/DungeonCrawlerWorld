@@ -23,4 +23,9 @@ public static class BuiltInActionIds
     public static readonly Guid Claw = new("504ee342-fc58-4134-af49-197bd7c69d71");
     public static readonly Guid ChillingTouch = new("655e75c6-4166-4cb0-94b5-4b8ef75bd6bf");
     public static readonly Guid Spark = new("942c56a0-8449-40db-8476-663cf1150509");
+    public static readonly Guid Ascend = new("5e0c7b1a-3d42-4f8e-9a61-000000000101");
+    public static readonly Guid Descend = new("5e0c7b1a-3d42-4f8e-9a61-000000000102");
+    public static readonly Guid SkySense = new("5e0c7b1a-3d42-4f8e-9a61-000000000103");
+    public static readonly Guid EarthSense = new("5e0c7b1a-3d42-4f8e-9a61-000000000104");
+    public static readonly Guid EarthMissile = new("5e0c7b1a-3d42-4f8e-9a61-000000000105");
 }

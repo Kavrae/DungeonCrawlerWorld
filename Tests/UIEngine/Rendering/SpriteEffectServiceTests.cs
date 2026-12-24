@@ -66,6 +66,39 @@ public sealed class SpriteEffectServiceTests
         }
     }
 
+    [TestMethod]
+    [DataRow(0f, 0)]
+    [DataRow(0.5f, 128)]
+    [DataRow(1f, 0)]
+    [DataRow(2.25f, 64)]
+    [DataRow(-0.25f, 192)]
+    public void DrawStyle_WritesHowFarThroughTheirCycleSoundWavesAre(float phase, int expectedParameter)
+    {
+        Assert.AreEqual(new SpriteEffectVertexStyle((byte)SpriteDrawMode.SoundWaves, 0, 0, (byte)expectedParameter, Vector2.Zero), SpriteDrawStyle.Plain.WithSoundWaves(phase).ToVertexStyle());
+
+        var match = Regex.Match(File.ReadAllText(ShaderPath("SpriteUber.fx")), @"SoundWavePhaseSteps\s*=\s*([0-9.]+)\s*;");
+        Assert.AreEqual(SpriteEffectVertexStyle.SoundWavePhaseSteps, float.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture));
+    }
+
+    [TestMethod]
+    [DataRow((byte)3, (byte)3)]
+    [DataRow((byte)200, SpriteEffectVertexStyle.MaximumBlurRadiusPixels)]
+    public void DrawStyle_WritesItsBlurRadius_AsTheShaderUnpacksIt(byte radiusPixels, byte expectedParameter)
+    {
+        Assert.AreEqual(new SpriteEffectVertexStyle((byte)SpriteDrawMode.Blur, 0, 0, expectedParameter, Vector2.Zero), SpriteDrawStyle.Plain.WithBlur(radiusPixels).ToVertexStyle());
+
+        var match = Regex.Match(File.ReadAllText(ShaderPath("SpriteUber.fx")), @"BlurMipLevelStride\s*=\s*([0-9.]+)\s*;");
+        Assert.AreEqual(SpriteEffectVertexStyle.BlurMipLevelStride, float.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture));
+    }
+
+    [TestMethod]
+    public void Shader_RepeatsItsChurnAsOftenAsTheBatchWrapsIt()
+    {
+        var match = Regex.Match(File.ReadAllText(ShaderPath("SpriteUber.fx")), @"ChurnPeriodTiles\s*=\s*([0-9.]+)\s*;");
+
+        Assert.AreEqual(SpriteEffectChurn.PeriodTiles, float.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture));
+    }
+
     /// <summary>Every glow beyond None is a constant in the shader with the value SpriteDrawStyle writes into the vertex.</summary>
     [TestMethod]
     public void Shader_DeclaresEveryGlowWithItsValue()

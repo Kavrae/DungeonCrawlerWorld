@@ -23,6 +23,9 @@ public enum MapClickKind : byte
     /// <summary>Attacks the creature, or walks up to it when the player has nothing to attack it with.</summary>
     AttackOrWalkUpTo,
 
+    /// <summary>Nothing: the map shows another layer than the player's, where they can only look. Always refused (IsRefused).</summary>
+    OnAnotherLayer,
+
     /// <summary>Attacks the entity from where the player stands, if it can be attacked.</summary>
     AttackInPlace,
 }

@@ -244,21 +244,18 @@ public sealed class ProcessingTierResolver(DirectComponentPool<ProcessingTierCom
         ComputeTier(position, reference, Neighborhoods.CellOf(reference.X), Neighborhoods.CellOf(reference.Y), previousTier);
 
     /// <summary>
-    /// Classifies a position relative to the reference and the window centre. Local is the reference's own MapLayer only,
-    /// with hysteresis: entering requires Chebyshev distance &lt;= LocalRadiusTiles, leaving requires
+    /// Classifies a position relative to the reference and the window centre. Local is a radius around the
+    /// reference on every MapLayer, with hysteresis: entering requires Chebyshev distance &lt;= LocalRadiusTiles, leaving requires
     /// &gt; LocalExitRadiusTiles. Otherwise the tier is the position's neighborhood's: the centre
-    /// neighborhood is Neighborhood, the 8 around it Borough, anything further Beyond -- on every
-    /// MapLayer alike, since another layer is classified by its X/Y, just never as Local.
+    /// neighborhood is Neighborhood, the 8 around it Borough, anything further Beyond. A MapLayer never
+    /// matters: every layer is classified by its X/Y.
     /// </summary>
     public static ProcessingTierLevel ComputeTier(Vector3Int position, Vector3Int reference, int centerCellX, int centerCellY, ProcessingTierLevel? previousTier)
     {
-        if (position.Z == reference.Z)
+        var localRadius = previousTier == ProcessingTierLevel.Local ? LocalExitRadiusTiles : LocalRadiusTiles;
+        if (ChebyshevDistance(position, reference) <= localRadius)
         {
-            var localRadius = previousTier == ProcessingTierLevel.Local ? LocalExitRadiusTiles : LocalRadiusTiles;
-            if (ChebyshevDistance(position, reference) <= localRadius)
-            {
-                return ProcessingTierLevel.Local;
-            }
+            return ProcessingTierLevel.Local;
         }
 
         return NeighborhoodTier(System.Math.Max(System.Math.Abs(Neighborhoods.CellOf(position.X) - centerCellX), System.Math.Abs(Neighborhoods.CellOf(position.Y) - centerCellY)));
@@ -272,7 +269,7 @@ public sealed class ProcessingTierResolver(DirectComponentPool<ProcessingTierCom
         _ => ProcessingTierLevel.Beyond,
     };
 
-    /// <summary>Chebyshev (X/Y) distance -- Z is handled separately by ComputeTier.</summary>
+    /// <summary>Chebyshev (X/Y) distance; Z is ignored.</summary>
     public static int ChebyshevDistance(Vector3Int a, Vector3Int b) =>
         System.Math.Max(System.Math.Abs(a.X - b.X), System.Math.Abs(a.Y - b.Y));
 

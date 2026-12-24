@@ -41,6 +41,46 @@ public sealed class WindupTelegraphTests
         Assert.IsFalse(MapGameOverlay.IsTelegraphSeen(new TestMapSight([], _ => false), CasterEntityId, landsOn), "An unseen creature's attack on unseen tiles is not shown.");
     }
 
+    [TestMethod]
+    [DataRow((int)MapLayer.UnderGround, false)]
+    [DataRow((int)MapLayer.Ground, false)]
+    [DataRow((int)MapLayer.Flying, true)]
+    public void ATelegraph_IsDrawnOnlyWhileItsOwnLayerIsShown(int shownLayer, bool expected)
+    {
+        var actionCatalog = new ActionCatalog();
+        var burst = new ActionDefinition(BurstActionId, "Test Burst", null, "*", default, [], Effects: [Effect.None],
+            Activator: new DirectAction(new TargetingSpec(TargetShape.Circle, MaximumRange: 10, AreaSize: 1), new ActionTiming(ActionTimingCategory.Delayed, ActionLockFrames: 60)));
+        actionCatalog.Register(burst);
+        var harness = TestMapWindows.Create(300, 300, 3, PlayerPosition with { Z = (int)MapLayer.Ground }, actionCatalog);
+        var casterPosition = new Vector3Int(PlayerPosition.X + 2, PlayerPosition.Y, (int)MapLayer.Flying);
+        harness.ComponentManager.Merge(CasterEntityId, new ActionInstanceComponent(BurstActionId, overrideDefinition: null));
+        TestTransforms.Set(harness.ComponentManager, CasterEntityId, new TransformComponent(casterPosition, new Vector2Byte(1, 1)));
+        harness.ComponentManager.Merge(CasterEntityId, PendingWindupComponent.ForAction(burst, TargetSelection.Ground(casterPosition with { X = casterPosition.X + 2 }, burst.Activator.Targeting), readyAtFrame: 60));
+
+        harness.MapViewState.CurrentMapLayer = shownLayer;
+
+        Assert.AreEqual(expected, !harness.Overlay.FillTexels().IsEmpty);
+    }
+
+    [TestMethod]
+    [DataRow((int)MapLayer.UnderGround)]
+    [DataRow((int)MapLayer.Ground)]
+    [DataRow((int)MapLayer.Flying)]
+    public void ThePlayersOwnWindup_IsDrawnOnWhicheverLayerIsShown(int shownLayer)
+    {
+        var actionCatalog = new ActionCatalog();
+        var burst = new ActionDefinition(BurstActionId, "Test Burst", null, "*", default, [], Effects: [Effect.None],
+            Activator: new DirectAction(new TargetingSpec(TargetShape.Circle, MaximumRange: 10, AreaSize: 1, CrossLayers: MapLayers.Ground | MapLayers.Flying), new ActionTiming(ActionTimingCategory.Delayed, ActionLockFrames: 60)));
+        actionCatalog.Register(burst);
+        var harness = TestMapWindows.Create(300, 300, 3, PlayerPosition with { Z = (int)MapLayer.Ground }, actionCatalog);
+        var aimedTile = new Vector3Int(PlayerPosition.X + 2, PlayerPosition.Y, (int)MapLayer.Flying);
+        harness.ComponentManager.Merge(TestMapWindows.PlayerEntityId, PendingWindupComponent.ForAction(burst, TargetSelection.Ground(aimedTile, burst.Activator.Targeting), readyAtFrame: 60));
+
+        harness.MapViewState.CurrentMapLayer = shownLayer;
+
+        Assert.IsFalse(harness.Overlay.FillTexels().IsEmpty);
+    }
+
     private static void AssertTelegraphFollowsItsTarget(TestMapSight? sight)
     {
         var actionCatalog = new ActionCatalog();

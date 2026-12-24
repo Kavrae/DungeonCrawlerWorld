@@ -37,9 +37,9 @@ namespace Game.Modules.ProcessingTier.Systems;
 /// neighborhoods (the player's own, the 8 around it, everything else), applying on every MapLayer
 /// alike, so they only change when the player crosses into another neighborhood -- then this retiers
 /// the neighborhoods whose tier changed through ProcessingTierResolver.Membership, never by scanning
-/// every entity slot. Local is the only player-relative tier (and only on the player's own
-/// layer), and a player step changes
-/// Local membership only along the edges. Those edges are read as rectangles of occupied cells
+/// every entity slot. Local is the only player-relative tier, a radius on every
+/// MapLayer alike, so a player step changes Local membership only along the edges and a change of
+/// MapLayer alone changes nothing. Those edges are read as rectangles of occupied cells
 /// (IOccupiedCellQuery), every occupant Blocking or not, rather than by visiting every
 /// entity.</item>
 /// </list>
@@ -166,8 +166,7 @@ public sealed class ProcessingTierSystem : ISystem
     /// <summary>
     /// The reference moved from oldReference to newReference. When that moves the window centre (or, with
     /// no window, crosses into another neighborhood) the neighborhoods whose tier changed are retiered, on
-    /// every MapLayer; a MapLayer change rebuilds Local on the
-    /// old and new layers; otherwise the Local edges are walked. See this class's own remarks for why
+    /// every MapLayer; then the Local edges are walked, on every MapLayer. See this class's own remarks for why
     /// there are two edges.
     /// </summary>
     /// <remarks>
@@ -176,9 +175,7 @@ public sealed class ProcessingTierSystem : ISystem
     /// distance from the reference's, independent of MapLayer, and every neighborhood further than
     /// one from both references is Beyond before and after -- so only the 3x3 around each reference
     /// can change, and within those only the neighborhoods whose tier differs are walked. Local
-    /// membership is the edge walk's proof (this class's remarks) on the same layer; across a layer
-    /// change, everything Local on the old layer is within the exit radius of the old reference and
-    /// everything that can become Local on the new one is within the entry radius of the new.
+    /// membership is the edge walk's proof (this class's remarks), which reads only X and Y.
     /// </remarks>
     private void OnReferenceMoved(Vector3Int oldReference, Vector3Int newReference)
     {
@@ -196,23 +193,11 @@ public sealed class ProcessingTierSystem : ISystem
             QueueChangedNeighborhoods(Neighborhoods.CellOf(oldReference.X), Neighborhoods.CellOf(oldReference.Y), Neighborhoods.CellOf(newReference.X), Neighborhoods.CellOf(newReference.Y));
         }
 
-        if (oldReference.Z != newReference.Z)
-        {
-            // Local is only ever the reference's own layer, so a layer change demotes everything
-            // within the exit radius on the old layer and promotes everything within the entry radius
-            // on the new one. Nothing else on either layer can change tier from the Z change alone.
-            RetierSquare(oldReference, ProcessingTierResolver.LocalExitRadiusTiles, oldReference.Z);
-            RetierSquare(newReference, ProcessingTierResolver.LocalRadiusTiles, newReference.Z);
-            return;
-        }
-
-        var z = newReference.Z;
-
         // Promote candidates: newly inside the entry radius.
-        RetierDifference(SquareAround(newReference, ProcessingTierResolver.LocalRadiusTiles), SquareAround(oldReference, ProcessingTierResolver.LocalRadiusTiles), z);
+        RetierDifference(SquareAround(newReference, ProcessingTierResolver.LocalRadiusTiles), SquareAround(oldReference, ProcessingTierResolver.LocalRadiusTiles));
 
         // Demote candidates: newly outside the exit radius.
-        RetierDifference(SquareAround(oldReference, ProcessingTierResolver.LocalExitRadiusTiles), SquareAround(newReference, ProcessingTierResolver.LocalExitRadiusTiles), z);
+        RetierDifference(SquareAround(oldReference, ProcessingTierResolver.LocalExitRadiusTiles), SquareAround(newReference, ProcessingTierResolver.LocalExitRadiusTiles));
     }
 
     /// <summary>Every positioned entity, recomputed, by scanning every entity slot. Only for the missing-reference case, where nothing was tiered or indexed at creation; each Retier also indexes the entity, so later cell walks can find it.</summary>
@@ -275,34 +260,27 @@ public sealed class ProcessingTierSystem : ISystem
     private static int CellDistance(int cellX, int cellY, int otherCellX, int otherCellY) =>
         System.Math.Max(System.Math.Abs(cellX - otherCellX), System.Math.Abs(cellY - otherCellY));
 
-    /// <summary>Retiers every entity on tiles within Chebyshev radius of center, on layer z.</summary>
-    private void RetierSquare(Vector3Int center, int radius, int z)
-    {
-        var (minX, minY, maxX, maxY) = SquareAround(center, radius);
-        RetierRectangle(minX, minY, maxX, maxY, z);
-    }
-
     /// <summary>Inclusive tile rectangle of Chebyshev radius around center.</summary>
     private static (int MinX, int MinY, int MaxX, int MaxY) SquareAround(Vector3Int center, int radius) =>
         (center.X - radius, center.Y - radius, center.X + radius, center.Y + radius);
 
     /// <summary>
-    /// Retiers every entity on tiles in a \ b, on layer z. For two equal squares offset by (dx, dy)
+    /// Retiers every entity on tiles in a \ b, on every MapLayer. For two equal squares offset by (dx, dy)
     /// the difference is at most two strips -- the columns of a outside b's x-range, then the rows of
     /// a inside b's x-range but outside its y-range -- so the cost is proportional to how far the
     /// reference moved, not to the square's area. If the squares do not overlap at all, the first
     /// strip is all of a.
     /// </summary>
-    private void RetierDifference((int MinX, int MinY, int MaxX, int MaxY) a, (int MinX, int MinY, int MaxX, int MaxY) b, int z)
+    private void RetierDifference((int MinX, int MinY, int MaxX, int MaxY) a, (int MinX, int MinY, int MaxX, int MaxY) b)
     {
         if (a.MinX < b.MinX)
         {
-            RetierRectangle(a.MinX, a.MinY, System.Math.Min(a.MaxX, b.MinX - 1), a.MaxY, z);
+            RetierRectangle(a.MinX, a.MinY, System.Math.Min(a.MaxX, b.MinX - 1), a.MaxY);
         }
 
         if (a.MaxX > b.MaxX)
         {
-            RetierRectangle(System.Math.Max(a.MinX, b.MaxX + 1), a.MinY, a.MaxX, a.MaxY, z);
+            RetierRectangle(System.Math.Max(a.MinX, b.MaxX + 1), a.MinY, a.MaxX, a.MaxY);
         }
 
         var overlapMinX = System.Math.Max(a.MinX, b.MinX);
@@ -314,16 +292,16 @@ public sealed class ProcessingTierSystem : ISystem
 
         if (a.MinY < b.MinY)
         {
-            RetierRectangle(overlapMinX, a.MinY, overlapMaxX, System.Math.Min(a.MaxY, b.MinY - 1), z);
+            RetierRectangle(overlapMinX, a.MinY, overlapMaxX, System.Math.Min(a.MaxY, b.MinY - 1));
         }
 
         if (a.MaxY > b.MaxY)
         {
-            RetierRectangle(overlapMinX, System.Math.Max(a.MinY, b.MaxY + 1), overlapMaxX, a.MaxY, z);
+            RetierRectangle(overlapMinX, System.Math.Max(a.MinY, b.MaxY + 1), overlapMaxX, a.MaxY);
         }
     }
 
-    /// <summary>Retiers every entity occupying a tile in the inclusive rectangle, Blocking or not, found Y ascending and then X ascending.</summary>
+    /// <summary>Retiers every entity occupying a tile in the inclusive rectangle on every MapLayer, Blocking or not, found layer by layer, Y ascending and then X ascending.</summary>
     /// <remarks>
     /// Every occupant is collected before any is retiered: a tier change raises events whose handlers can build a creature
     /// or change who occupies a tile, and nothing may change occupants while the scan is open. A multi-tile entity is
@@ -331,18 +309,21 @@ public sealed class ProcessingTierSystem : ISystem
     /// still be retiered more than once -- harmless, since Retier is idempotent and computes from the entity's own origin
     /// Position. Terrain isn't an entity and has no tier.
     /// </remarks>
-    private void RetierRectangle(int minX, int minY, int maxX, int maxY, int z)
+    private void RetierRectangle(int minX, int minY, int maxX, int maxY)
     {
         _occupantIdsScratch.Clear();
-        var lastCollectedId = -1;
-        foreach (var cell in _occupiedCells.GetOccupiedCellsIn(minX, minY, maxX + 1, maxY + 1, z))
+        for (var z = 0; z < _mapQuery.Bounds.Depth; z++)
         {
-            foreach (var occupantId in cell.Occupants)
+            var lastCollectedId = -1;
+            foreach (var cell in _occupiedCells.GetOccupiedCellsIn(minX, minY, maxX + 1, maxY + 1, z))
             {
-                if (occupantId != lastCollectedId)
+                foreach (var occupantId in cell.Occupants)
                 {
-                    _occupantIdsScratch.Add(occupantId);
-                    lastCollectedId = occupantId;
+                    if (occupantId != lastCollectedId)
+                    {
+                        _occupantIdsScratch.Add(occupantId);
+                        lastCollectedId = occupantId;
+                    }
                 }
             }
         }

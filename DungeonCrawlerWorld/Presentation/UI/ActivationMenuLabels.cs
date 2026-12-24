@@ -24,11 +24,12 @@ public static class ActivationMenuLabels
     public const string TurnOff = "Turn off";
 
     /// <summary>The label for using something with tags in mode: a toggle turns off, or on -- armed first in Ground mode (ToggleArming), so "Arm" until it is; anything else arms, or, already armed from this place, is used (UseVerbFor).</summary>
-    public static string For(bool isToggle, bool isToggledOn, bool isArmedHere, TargetingMode mode, GameplayTagSet tags)
+    /// <param name="placesOnTile">Whether a toggle puts something on a tile when it turns on (ToggleArming.PlacesOnTile), as every toggle item does.</param>
+    public static string For(bool isToggle, bool isToggledOn, bool isArmedHere, TargetingMode mode, GameplayTagSet tags, bool placesOnTile = true)
     {
         if (isToggle)
         {
-            return isToggledOn ? TurnOff : ToggleArming.ArmsFirst(isToggledOn, mode) && !isArmedHere ? Arm : TurnOn;
+            return isToggledOn ? TurnOff : placesOnTile && ToggleArming.ArmsFirst(isToggledOn, mode) && !isArmedHere ? Arm : TurnOn;
         }
 
         return isArmedHere ? UseVerbFor(tags) : Arm;

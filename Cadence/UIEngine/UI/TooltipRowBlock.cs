@@ -1,3 +1,5 @@
+using Engine.Text;
+using FontStashSharp;
 using Microsoft.Xna.Framework;
 using UIEngine.Fonts;
 using UIEngine.Rendering;
@@ -55,6 +57,47 @@ public sealed class TooltipRowBlock
         TooltipRowDrawing.LayOutRows(fontMeasurer, _rows, _rowLayouts);
         _middleColumnLeft = TooltipRowDrawing.MeasureMiddleColumnLeft(_rows, _rowLayouts);
     }
+
+    /// <summary>The width the widest row of LeftText alone takes on one line; 0 with none.</summary>
+    public float WidestSingleColumnRow(FontStashTextMeasurer fontMeasurer)
+    {
+        var widest = 0f;
+        foreach (var row in _rows)
+        {
+            if (IsSingleColumn(row))
+            {
+                widest = System.Math.Max(widest, fontMeasurer.LayOut(row.LeftText, float.PositiveInfinity, TextLayoutMode.SingleLine).DrawnWidth);
+            }
+        }
+
+        return widest;
+    }
+
+    /// <summary>Wraps each row of LeftText alone to rowWidth; a row with columns stays on one line.</summary>
+    public void WrapTo(FontStashTextMeasurer fontMeasurer, float rowWidth)
+    {
+        for (var index = 0; index < _rows.Count; index++)
+        {
+            if (IsSingleColumn(_rows[index]))
+            {
+                _rowLayouts[index] = _rowLayouts[index] with { Left = fontMeasurer.LayOut(_rows[index].LeftText, rowWidth, TextLayoutMode.WrapHyphenated) };
+            }
+        }
+    }
+
+    /// <summary>The height of every row together, as last laid out.</summary>
+    public float HeightIn(SpriteFontBase font)
+    {
+        var height = 0f;
+        foreach (var rowLayouts in _rowLayouts)
+        {
+            height += rowLayouts.HeightIn(font);
+        }
+
+        return height;
+    }
+
+    private static bool IsSingleColumn(in TooltipRow row) => !row.IsDivider && !row.LeftText.IsEmpty && row.MiddleText.IsEmpty && row.RightText.IsEmpty;
 
     /// <summary>Draws the rows from topLeft down, each rowWidth wide, in the font they were laid out in.</summary>
     /// <param name="elapsedSinceRowGlowPulseStart">How long the rows' glows have been pulsing; null draws every glow steady at full strength.</param>

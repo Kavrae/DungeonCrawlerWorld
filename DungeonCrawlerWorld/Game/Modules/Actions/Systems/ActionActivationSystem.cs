@@ -129,6 +129,8 @@ public sealed class ActionActivationSystem : ISystem
 
         public bool IsToggledOn => isToggledOn;
 
+        public bool IsAimedInReachOfLayer => system._targetResolution.LayerAimRefusalOf(entityId, action.Activator.Targeting, selection.AimedTile.Z) == LayerAimRefusal.None;
+
         public bool IsOnCooldown(long now) => system._actions.IsOnCooldown(entityId, action.Id, now);
 
         public void StartCooldown(long now)

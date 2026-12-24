@@ -49,6 +49,30 @@ public interface IMapSight
     /// <summary>Whether the player themselves sees the tile now, whatever else is shown: walls between the viewer and it are cut low only then. With no player, as in a tool, false leaves every wall tall and true cuts every wall that hides a floor.</summary>
     bool IsInPlayersView(int x, int y, int layer) => false;
 
+    /// <summary>Whether the map may be switched to show layer: the player's own, or one they can sense.</summary>
+    bool CanView(int layer) => true;
+
+    /// <summary>Whether what flies above layer shows its shadow on it.</summary>
+    bool ShowsFlyingShadowsOn(int layer) => true;
+
+    /// <summary>Whether the viewer feels what moves under the Ground they stand on: where they see its floor, it is drawn broken up (ChurnedGround).</summary>
+    bool FeelsBelowGround => false;
+
+    /// <summary>Whether the viewer, from Ground, feels entityId moving underneath: a living creature on Underground, in reach. That something is there and how big, never what.</summary>
+    bool FeelsBelow(int entityId) => false;
+
+    /// <summary>Whether the viewer, from Underground, feels what moves on Ground above: each creature there sends out rings (Tremors).</summary>
+    bool FeelsAboveUnderground => false;
+
+    /// <summary>Whether the viewer, from Underground, feels entityId moving overhead: a living creature on Ground, in reach, through walls and darkness. That something is there and how big, never what.</summary>
+    bool FeelsAbove(int entityId) => false;
+
+    /// <summary>Whether the viewer, from Flying, makes out what is on Ground below: each creature there is drawn small and blurred (BirdsEyeView).</summary>
+    bool MakesOutGroundFromAbove => false;
+
+    /// <summary>Whether the viewer, from Flying, makes out entityId below: a living creature on a Ground tile they see, in reach.</summary>
+    bool MakesOutBelow(int entityId) => false;
+
     /// <summary>Whether any tile of the footprint at position, size tiles across (an empty size one tile), is seen.</summary>
     bool SeesAnyOf(Vector3Int position, Vector2Byte size)
     {

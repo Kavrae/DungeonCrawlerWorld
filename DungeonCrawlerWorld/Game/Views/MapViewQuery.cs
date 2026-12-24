@@ -237,7 +237,7 @@ public sealed class MapViewQuery : IMapViewQuery
     public bool HasBeenOpened(int entityId) => _looted.Has(entityId);
 
     public DropReceiverKind FindDropReceiverAt(Vector3Int tile, out int receiverEntityId) =>
-        _dropReceivers.Find(_world.PlayerEntityId, _world.GetOccupantEntityIdSpanAt(tile), out receiverEntityId);
+        _dropReceivers.FindAt(_world.PlayerEntityId, _world, tile, out receiverEntityId);
 
     private string ResolveName(int entityId) => _naming.NameOf(entityId);
 

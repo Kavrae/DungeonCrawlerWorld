@@ -32,11 +32,11 @@ public readonly struct PathGoal
         _layer = layer;
     }
 
-    private PathGoal(Vector3Int aimedTile, Vector2Byte walkerSize, TargetRanges aimRanges, LineOfSightRule aimLineOfSight, ISightBlockers walls)
+    private PathGoal(Vector3Int aimedTile, int walkerLayer, Vector2Byte walkerSize, TargetRanges aimRanges, LineOfSightRule aimLineOfSight, ISightBlockers walls)
     {
         _isAim = true;
         _aimedTile = aimedTile;
-        _layer = aimedTile.Z;
+        _layer = walkerLayer;
         _walkerSize = walkerSize;
         _aimRanges = aimRanges;
         _aimLineOfSight = aimLineOfSight;
@@ -52,8 +52,9 @@ public readonly struct PathGoal
         new(targetOrigin.X - walkerSize.X, targetOrigin.Y - walkerSize.Y, targetOrigin.X + targetSize.X, targetOrigin.Y + targetSize.Y, targetOrigin.Z);
 
     /// <summary>Every origin from which a footprint of walkerSize may aim at aimedTile by aimRanges and aimLineOfSight (AimRule): in range, outside any minimum, and seen when sight is required.</summary>
-    public static PathGoal AimingAt(Vector3Int aimedTile, Vector2Byte walkerSize, TargetRanges aimRanges, LineOfSightRule aimLineOfSight, ISightBlockers walls) =>
-        new(aimedTile, walkerSize, aimRanges, aimLineOfSight, walls);
+    /// <remarks>The walker stays on walkerLayer whichever layer aimedTile is on; walls are those between the two (AimWalls).</remarks>
+    public static PathGoal AimingAt(Vector3Int aimedTile, int walkerLayer, Vector2Byte walkerSize, TargetRanges aimRanges, LineOfSightRule aimLineOfSight, ISightBlockers walls) =>
+        new(aimedTile, walkerLayer, walkerSize, aimRanges, aimLineOfSight, walls);
 
     /// <summary>A tile the goal is around -- the aimed tile, else the goal's lowest corner -- that a search's area is laid out to include.</summary>
     public Vector3Int AnchorTile => _isAim ? _aimedTile : new Vector3Int(_minimumX, _minimumY, _layer);
@@ -67,7 +68,7 @@ public readonly struct PathGoal
         }
 
         return _isAim
-            ? AimRule.IsAllowedFrom(_aimRanges, _aimLineOfSight, origin, _walkerSize, _aimedTile, _walls!)
+            ? AimRule.IsAllowedFrom(_aimRanges, _aimLineOfSight, origin with { Z = _aimedTile.Z }, _walkerSize, _aimedTile, _walls!)
             : origin.X >= _minimumX && origin.X <= _maximumX && origin.Y >= _minimumY && origin.Y <= _maximumY;
     }
 

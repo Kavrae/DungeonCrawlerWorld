@@ -200,6 +200,7 @@ public sealed class MapWindow : Window, IContentDropTarget
         _wasAdminModeOn = AdminMode.IsOn;
 
         FollowPlayer((float)gameTime.ElapsedGameTime.TotalSeconds);
+        ReturnFromLayerNoLongerSensed();
 
         // Over another window (the hotbar, a menu), the tile beneath it isn't hovered: the cursor isn't on the map. Nor is
         // one while something is dragged: a drop never confirms an armed action, so no preview invites one -- unless the
@@ -236,6 +237,11 @@ public sealed class MapWindow : Window, IContentDropTarget
         var hasMoved = position != _lastKnownPlayerPosition;
         var isJump = position.Z != _lastKnownPlayerPosition.Z
             || System.Math.Max(System.Math.Abs(position.X - _lastKnownPlayerPosition.X), System.Math.Abs(position.Y - _lastKnownPlayerPosition.Y)) > 1;
+        if (position.Z != _lastKnownPlayerPosition.Z)
+        {
+            SetCurrentMapLayer(position.Z);
+        }
+
         _lastKnownPlayerPosition = position;
         if (!_cameraFollowsPlayer)
         {
@@ -251,6 +257,19 @@ public sealed class MapWindow : Window, IContentDropTarget
 
         _cameraFollow.Update(_mapViewState.EntityMotion.HasSimulationAdvanced ? elapsedSeconds : 0f, new TileGround(drawnPosition, new Vector2(player.Size.X, player.Size.Y)), hasMoved, IsCameraHeld());
     }
+
+    /// <summary>Shows the player's own layer again once the sense that let them view another has ended.</summary>
+    private void ReturnFromLayerNoLongerSensed()
+    {
+        if (IsShowingAnotherLayer(out var playerPosition) && !_mapViewState.Sight.CanView(_mapViewState.CurrentMapLayer))
+        {
+            SetCurrentMapLayer(playerPosition.Z);
+        }
+    }
+
+    /// <summary>Whether the map shows another layer than the one the player is on, where they can only look.</summary>
+    private bool IsShowingAnotherLayer(out Vector3Int playerPosition) =>
+        TryGetPlayerPosition(out playerPosition) && playerPosition.Z >= 0 && playerPosition.Z != _mapViewState.CurrentMapLayer;
 
     /// <summary>Whether a press that started no walk is still down on the map, or something dragged is over it.</summary>
     private bool IsCameraHeld()
@@ -340,7 +359,13 @@ public sealed class MapWindow : Window, IContentDropTarget
     private Point PointInView(Point screenPosition) =>
         new((int)(screenPosition.X - ContentAbsolutePosition.X), (int)(screenPosition.Y - ContentAbsolutePosition.Y));
 
-    /// <summary>Switches the single MapLayer this window renders, by delta layers.</summary>
+    /// <summary>What the cursor says when Page Up or Page Down finds a layer the player can't sense.</summary>
+    public const string LayerNotSensedText = "You can't sense that layer";
+
+    /// <summary>Raised when ChangeLayer is refused, the player not sensing the layer it would show.</summary>
+    public event Action? LayerViewRefused;
+
+    /// <summary>Switches the single MapLayer this window renders, by delta layers, to one the player may view: their own or one they can sense (IMapSight.CanView), every layer in Admin Mode.</summary>
     /// <remarks>
     /// Stored on MapViewState.CurrentMapLayer, not locally, so SelectionWindowContent can scope
     /// the inspector to the same layer this window is actually showing. Called from OnHotkeysAction (Page Up/Down).
@@ -348,7 +373,14 @@ public sealed class MapWindow : Window, IContentDropTarget
     /// <param name="delta">Layers to move by -- positive moves up, negative moves down (clamped to the map's own depth by SetCurrentMapLayer).</param>
     public void ChangeLayer(int delta)
     {
-        SetCurrentMapLayer(_mapViewState.CurrentMapLayer + delta);
+        var layer = System.Math.Clamp(_mapViewState.CurrentMapLayer + delta, 0, _tileDepth - 1);
+        if (!_mapViewState.Sight.CanView(layer))
+        {
+            LayerViewRefused?.Invoke();
+            return;
+        }
+
+        SetCurrentMapLayer(layer);
     }
 
     /// <summary>Scrolls the camera by scrollChange tiles, clamped against the map edge.</summary>
@@ -396,6 +428,10 @@ public sealed class MapWindow : Window, IContentDropTarget
             case MapClickKind.Inspect:
                 return false;
 
+            case MapClickKind.OnAnotherLayer:
+                _playerMovement.Refuse(action.Tile, OtherLayerText);
+                return false;
+
             case MapClickKind.AttackInPlace:
                 _isPressOnEntity = TryAttack(action.EntityId, action.Tile, standsInPlace: true);
                 return _isPressOnEntity;
@@ -432,7 +468,7 @@ public sealed class MapWindow : Window, IContentDropTarget
     {
         if (_mapViewState.IsAnythingArmed)
         {
-            return default;
+            return _actionTargeting.ArmedLayerRefusalText is { } armedRefusal ? new MapClickAction(MapClickKind.None, Text: armedRefusal, IsRefused: true) : default;
         }
 
         if ((modifiers & KeyModifiers.Control) != 0)
@@ -443,6 +479,11 @@ public sealed class MapWindow : Window, IContentDropTarget
         if (!TryGetPointerHit(mousePosition, MapPickTarget.AnythingButPlayer, out var hit))
         {
             return default;
+        }
+
+        if (IsShowingAnotherLayer(out _))
+        {
+            return new MapClickAction(MapClickKind.OnAnotherLayer, hit.Tile, Text: OtherLayerText, IsRefused: true);
         }
 
         var isAltHeld = (modifiers & KeyModifiers.Alt) != 0;
@@ -502,6 +543,9 @@ public sealed class MapWindow : Window, IContentDropTarget
 
     private const string InspectText = "Inspect";
 
+    /// <summary>What the cursor says over the map, and when it is clicked, while it shows another layer than the player's.</summary>
+    public const string OtherLayerText = "Not on your layer";
+
     private const string ForceMoveText = "Force Move";
 
     /// <summary>What a left click under the cursor would do now (DecideClick); nothing with the cursor not on the map, a drag, or a button already down, whose held walk ignores what the cursor passes over.</summary>
@@ -527,7 +571,7 @@ public sealed class MapWindow : Window, IContentDropTarget
     /// <summary>While the left button stays down after a press on the ground, the walk follows the cursor (PlayerMovementController.HoldWalkTo), searching only at the next step -- once the cursor has moved a drag's distance from where it went down, so a click held still keeps its walk while the camera follows the player. A press on a container or creature keeps it until the button is let go, wherever the cursor goes.</summary>
     protected override void OnContentPressHeldAction(Point mousePosition)
     {
-        if (_mapViewState.IsAnythingArmed || _isPressOnEntity || !TryGetPointerHit(mousePosition, MapPickTarget.AnythingButPlayer, out var hit))
+        if (_mapViewState.IsAnythingArmed || _isPressOnEntity || IsShowingAnotherLayer(out _) || !TryGetPointerHit(mousePosition, MapPickTarget.AnythingButPlayer, out var hit))
         {
             return;
         }
@@ -851,7 +895,7 @@ public sealed class MapWindow : Window, IContentDropTarget
         if (!IsKnownBlocked(groundTile))
         {
             var label = plainClick.Kind == MapClickKind.Walk ? "Walk here" + DefaultOptionMark : "Walk here";
-            options.Add(new DropdownOption(label, null, true, () => _playerMovement.WalkTo(groundTile)));
+            options.Add(new DropdownOption(label, null, !IsShowingAnotherLayer(out _), () => _playerMovement.WalkTo(groundTile)));
         }
 
         if (AdminMode.IsOn)
@@ -870,12 +914,13 @@ public sealed class MapWindow : Window, IContentDropTarget
     private void AddEntityGroup(List<DropdownOption> options, int entityId, Vector3Int entityTile, bool isClickTarget)
     {
         var interaction = _mapView.GetInteraction(entityId);
+        var isOnPlayersLayer = !IsShowingAnotherLayer(out _);
         options.Add(DropdownOption.Header(interaction.Name));
 
         if (interaction.WindowKind != ContainerWindowKind.None && OnOpenContainerRequested is not null)
         {
             var label = OpenOptionLabel(interaction);
-            options.Add(new DropdownOption(isClickTarget ? label + DefaultOptionMark : label, null, CanOpenOrWalkTo(interaction.AccessRefusal), () => OpenOrWalkToContainer(entityId, entityTile)));
+            options.Add(new DropdownOption(isClickTarget ? label + DefaultOptionMark : label, null, isOnPlayersLayer && CanOpenOrWalkTo(interaction.AccessRefusal), () => OpenOrWalkToContainer(entityId, entityTile)));
         }
 
         if (OffersTakeAll(in interaction) && OnTakeAllRequested is not null)
@@ -886,7 +931,7 @@ public sealed class MapWindow : Window, IContentDropTarget
         if (interaction.CanBeAttacked)
         {
             var isDefault = isClickTarget && _playerMovement.DefaultAttackName is not null;
-            options.Add(new DropdownOption(isDefault ? "Attack" + DefaultOptionMark : "Attack", null, _playerMovement.DefaultAttackBlocker is ActivationBlocker.None, () => TryAttack(entityId, entityTile)));
+            options.Add(new DropdownOption(isDefault ? "Attack" + DefaultOptionMark : "Attack", null, isOnPlayersLayer && _playerMovement.DefaultAttackBlocker is ActivationBlocker.None, () => TryAttack(entityId, entityTile)));
         }
 
         options.Add(new DropdownOption("Inspect", null, true, () => InspectEntity(entityId)));

@@ -36,5 +36,14 @@ public sealed class ActivationMenuLabelsTests
         Assert.AreEqual("Arm", ActivationMenuLabels.For(isToggle: true, isToggledOn: false, isArmedHere: false, TargetingMode.Ground, GameplayTagSet.Empty));
         Assert.AreEqual("Turn on", ActivationMenuLabels.For(isToggle: true, isToggledOn: false, isArmedHere: true, TargetingMode.Ground, GameplayTagSet.Empty));
         Assert.AreEqual("Turn off", ActivationMenuLabels.For(isToggle: true, isToggledOn: true, isArmedHere: false, TargetingMode.Ground, GameplayTagSet.Empty));
+        Assert.AreEqual("Turn on", ActivationMenuLabels.For(isToggle: true, isToggledOn: false, isArmedHere: false, TargetingMode.Ground, GameplayTagSet.Empty, placesOnTile: false), "Nothing to aim.");
+    }
+
+    [TestMethod]
+    public void OnlyAToggleActionHoldingAnAura_PlacesSomethingOnATile()
+    {
+        Assert.IsTrue(ToggleArming.PlacesOnTile(TestContent.Action(BuiltInActionIds.Lantern)));
+        Assert.IsFalse(ToggleArming.PlacesOnTile(TestContent.Action(BuiltInActionIds.SkySense)));
+        Assert.IsFalse(ToggleArming.PlacesOnTile(TestContent.Action(BuiltInActionIds.EarthSense)));
     }
 }

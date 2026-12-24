@@ -26,6 +26,9 @@ namespace Game.Modules.ItemPiles;
 /// window. Any other tile takes it onto the ground -- the dropper's own footprint or a tile next to it (Targeting), never a
 /// wall -- in a new pile. Units move through InventoryActions, keeping everything that is the unit's (its Override, its lit
 /// state), so ToggleItemHolderSync follows. A drop takes no action lock and needs none clear (ItemDropCommands).
+/// From the air (Falling) it is aimed the same way, on the dropper's own layer, and lands on Ground straight below: always
+/// on the floor, in the pile there or a new one, never into a container, a corpse or a shop, and never where a wall is. It
+/// hits whoever is there and takes the dropper's action lock (FallingDrops).
 /// </remarks>
 public sealed class ItemDrops(
     ComponentManager componentManager,
@@ -37,7 +40,8 @@ public sealed class ItemDrops(
     EntityFactory entityFactory,
     BlueprintRegistry blueprints,
     SimulationClock simulationClock,
-    IEntitySight sight)
+    IEntitySight sight,
+    FallingDrops fallingDrops)
 {
     /// <summary>Where a drop onto the ground can land: one tile, the dropper's own or one touching its footprint, diagonals included.</summary>
     public static TargetingSpec Targeting => TargetingSpec.FootprintOrAdjacent;
@@ -67,7 +71,8 @@ public sealed class ItemDrops(
     public ItemDropRefusal GetRefusal(int dropperEntityId, in ItemDrop drop) => _refusals.GetRefusal(dropperEntityId, in drop);
 
     /// <summary>Why dropperEntityId can't drop drop on tile now, or None.</summary>
-    public ItemDropRefusal GetRefusal(int dropperEntityId, in ItemDrop drop, Vector3Int tile)
+    /// <param name="isPartOfUse">Whether the drop is part of a use that has already met and taken the action lock itself, so a drop from the air doesn't ask for it again.</param>
+    public ItemDropRefusal GetRefusal(int dropperEntityId, in ItemDrop drop, Vector3Int tile, bool isPartOfUse = false)
     {
         var refusal = GetRefusal(dropperEntityId, in drop);
         if (refusal != ItemDropRefusal.None)
@@ -79,15 +84,36 @@ public sealed class ItemDrops(
         {
             DropReceiverKind.Shop => ItemDropRefusal.IntoShop,
             DropReceiverKind.Container => ContainerRefusal(dropperEntityId, containerEntityId),
-            _ => targetResolution.IsAimable(dropperEntityId, Targeting, tile) ? ItemDropRefusal.None : ItemDropRefusal.OutOfReach,
+            _ => GroundRefusal(dropperEntityId, tile, isPartOfUse),
         };
     }
 
-    /// <summary>Drops drop from dropperEntityId onto tile: into the container there, or onto the ground in a new pile.</summary>
-    /// <returns>None when it was dropped; otherwise why not, with nothing changed.</returns>
-    public ItemDropRefusal TryDrop(int dropperEntityId, in ItemDrop drop, Vector3Int tile)
+    private ItemDropRefusal GroundRefusal(int dropperEntityId, Vector3Int tile, bool isPartOfUse)
     {
-        var refusal = GetRefusal(dropperEntityId, in drop, tile);
+        if (!targetResolution.IsAimable(dropperEntityId, Targeting, tile))
+        {
+            return ItemDropRefusal.OutOfReach;
+        }
+
+        if (!Falling.HasNoFloor(tile.Z))
+        {
+            return ItemDropRefusal.None;
+        }
+
+        if (mapQuery.IsCellBlocked(Falling.TileBelow(tile)))
+        {
+            return ItemDropRefusal.NothingToLandOn;
+        }
+
+        return !isPartOfUse && fallingDrops.IsLocked(dropperEntityId) ? ItemDropRefusal.ActionLocked : ItemDropRefusal.None;
+    }
+
+    /// <summary>Drops drop from dropperEntityId onto tile: into the container there, or onto the ground in a new pile.</summary>
+    /// <param name="isPartOfUse">See GetRefusal.</param>
+    /// <returns>None when it was dropped; otherwise why not, with nothing changed.</returns>
+    public ItemDropRefusal TryDrop(int dropperEntityId, in ItemDrop drop, Vector3Int tile, bool isPartOfUse = false)
+    {
+        var refusal = GetRefusal(dropperEntityId, in drop, tile, isPartOfUse);
         if (refusal != ItemDropRefusal.None)
         {
             return refusal;
@@ -96,6 +122,11 @@ public sealed class ItemDrops(
         if (FindReceiver(dropperEntityId, tile, out var containerEntityId) == DropReceiverKind.Container)
         {
             return Move(dropperEntityId, containerEntityId, in drop) ? ItemDropRefusal.None : ItemDropRefusal.NoRoom;
+        }
+
+        if (Falling.HasNoFloor(tile.Z))
+        {
+            return DropThroughTheAir(dropperEntityId, in drop, Falling.TileBelow(tile), isPartOfUse);
         }
 
         if (!TrySpawnPileAt(tile, out var pileEntityId))
@@ -112,6 +143,33 @@ public sealed class ItemDrops(
         return ItemDropRefusal.NothingToDrop;
     }
 
+    private ItemDropRefusal DropThroughTheAir(int dropperEntityId, in ItemDrop drop, Vector3Int landingTile, bool isPartOfUse)
+    {
+        var joinsPile = TryFindPileAt(landingTile, out var pileEntityId);
+        if (!joinsPile && !TrySpawnPileAt(landingTile, out pileEntityId))
+        {
+            return ItemDropRefusal.OutOfReach;
+        }
+
+        if (!Move(dropperEntityId, pileEntityId, in drop))
+        {
+            if (!joinsPile)
+            {
+                entityManager.DestroyEntity(pileEntityId);
+            }
+
+            return ItemDropRefusal.NothingToDrop;
+        }
+
+        if (!isPartOfUse)
+        {
+            fallingDrops.Lock(dropperEntityId);
+        }
+
+        fallingDrops.HitCreaturesOn(landingTile, dropperEntityId);
+        return ItemDropRefusal.None;
+    }
+
     /// <summary>Spawns an empty item pile on tile; false off the map.</summary>
     /// <remarks>An empty pile lasts until something leaves it (ItemPileEndings), so the caller fills it at once.</remarks>
     public bool TrySpawnPileAt(Vector3Int tile, out int pileEntityId)
@@ -122,7 +180,7 @@ public sealed class ItemDrops(
 
     /// <summary>What on tile a drop from dropperEntityId goes into (DropReceivers).</summary>
     private DropReceiverKind FindReceiver(int dropperEntityId, Vector3Int tile, out int containerEntityId) =>
-        _receivers.Find(dropperEntityId, mapQuery.GetOccupantEntityIdSpanAt(tile), out containerEntityId);
+        _receivers.FindAt(dropperEntityId, mapQuery, tile, out containerEntityId);
 
     /// <summary>Why containerEntityId can't take a drop from dropperEntityId: the dropper can't reach its items (ContainerAccess).</summary>
     private ItemDropRefusal ContainerRefusal(int dropperEntityId, int containerEntityId) => _containerAccess.GetRefusal(dropperEntityId, containerEntityId) switch
