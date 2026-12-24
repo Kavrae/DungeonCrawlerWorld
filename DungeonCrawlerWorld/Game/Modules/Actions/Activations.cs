@@ -116,6 +116,20 @@ public sealed class Activations(
         return true;
     }
 
+    /// <summary>Turns off use, a toggle that is on, for a user whose simulation an open menu holds. False, changing nothing, when it isn't on or its cooldown still holds.</summary>
+    /// <remarks>Neither waits for the action lock nor sets it: like a drop, it is inventory management while no time passes. Its cooldown starts as usual.</remarks>
+    public static bool TryTurnOffAtOnce<TUse>(ref TUse use, long now) where TUse : struct, IActivationUse
+    {
+        if (!use.IsToggledOn || use.IsOnCooldown(now))
+        {
+            return false;
+        }
+
+        use.StartCooldown(now);
+        use.TurnOff(now);
+        return true;
+    }
+
     private bool TryApply<TUse>(int entityId, ref TUse use, ActionTiming timing, long now) where TUse : struct, IActivationUse
     {
         if (!use.TrySpend(now))

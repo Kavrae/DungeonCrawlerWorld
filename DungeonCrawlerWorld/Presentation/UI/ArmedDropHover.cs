@@ -47,7 +47,7 @@ public sealed class ArmedDropHover
         }
 
         var isShop = receiver == DropReceiverKind.Shop;
-        _mapViewState.ContainerDropHighlight = (containerEntityId, !isShop && _playerItemDrops.CanDropAt(drop, tile));
+        _mapViewState.ContainerDropHighlight = (containerEntityId, !isShop && _playerItemDrops.CanPutDown(drop, tile));
         _setsHighlight = true;
         _dropCursorText.SetArmedDropOverContainer(!isShop);
     }

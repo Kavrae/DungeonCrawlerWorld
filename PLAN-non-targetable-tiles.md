@@ -1,7 +1,7 @@
 # Plan: Non-targetable tiles in Ground mode
 
-**Status:** written 2026-12-24, decisions awaiting confirmation. From TODO.md "Non-targetable tiles in Ground mode" (the
-item that says "a wall is a valid Ground target").
+**Status:** Complete 2026-12-24, all four phases built and checked. Decisions 1-4 were confirmed 2026-12-24; Decision 5 was
+added on request, and Decision 3 changed on request. From TODO.md "Non-targetable tiles in Ground mode" (the item that says "a wall is a valid Ground target").
 
 ## Goal
 
@@ -31,7 +31,9 @@ and the hover preview always agree.
    shows the refusal cursor. The click asks about the fallback tile beside it, so the lantern is set down anyway. The
    documented rule is that this follows the Drop rule, which refuses a wall.
 3. **A re-press past the range does nothing, silently,** where a click on the same tile walks into range.
-4. **The preview washes the wall itself** when nothing in reach is near it (`MapGameOverlay.AddTargetingHighlights`), as if
+4. **Aiming gives away unexplored walls.** The highlight leaves out a wall the player has never seen, and everything hidden
+   behind it. The hover preview changes shape around it too.
+5. **The preview washes the wall itself** when nothing in reach is near it (`MapGameOverlay.AddTargetingHighlights`), as if
    the wall would be hit.
 
 ## Decisions
@@ -55,26 +57,41 @@ and the hover preview always agree.
 - **Alternative:** let both fall back. Rejected because a drag onto a wall is refused, and a menu option never gets rules
   of its own.
 
-### 3. A Ground-mode re-press past the range walks into range, as a click does
+### 3. A single re-press is a click at the cursor; a double-tap uses it in place
 
-- The re-press means "a click at the cursor", so the two take one path.
-- Unchanged:
-  - A self-targeting potion's re-press still drinks it.
-  - In Target mode, a re-press with no target near the cursor still stays armed. Existing tests hold this on purpose.
-  - With the cursor off the map or over a window, a Ground re-press still does nothing: there is no tile to mean.
-- **Alternative:** land at the edge of the range toward the cursor, as Shift-click does. It would make the same press mean
-  different things by key and by mouse.
+- Changed at the user's request, 2026-12-24, after Phase 2 was checked. It first covered only Ground mode past the range,
+  and left potions, melee swings and Target mode as they were.
+- **A single re-press does exactly what a click at the cursor does,** for every action and item and in both modes, walking
+  into range included. Over the player, a potion is drunk in Target mode and splashes in Ground mode.
+- **A double-tap** (a re-press within the operating system's double-click time) never walks:
+  - A melee swing swings where the player stands.
+  - A potion is drunk, whatever the mode and wherever the cursor is.
+  - Anything else lands as far as it reaches toward the cursor, as a Shift-click does.
+- The first press of a pair is never held back, so a double-tap on a slot that was already armed acts as a click on its
+  first press.
+- With the cursor off the map or over a window there is no tile to click, so that re-press is unchanged: it swings, drinks
+  or marks a target near the player, and does nothing for anything else aimed in Ground mode.
 
 ### 4. The substitute is Game's rule
 
 - `TargetResolution` gains the walk's half of Decision 1, a search for the nearest targetable tile in a clear line, exposed
   through `TargetingView`. The search distance stays Presentation's and is passed in.
+- It applies in Ground mode. In Target mode a click on a wall keeps looking for a target near it, as today.
 - NPCs don't call it: they aim at creatures, and `IsAimable` already refuses walls for them.
+
+### 5. Aiming shows only walls the player has explored
+
+- Added at the user's request, 2026-12-24. An unexplored tile counts as open for the highlight, the hover preview and the
+  fallback, as it already does for walking (`IExploredTiles`). Off the map still counts as closed.
+- What lands is still worked out from the real walls. Only what is shown before the confirm changes.
+- **A confirm that an unseen wall stops is refused:** it stays armed, nothing is paid, and the cursor says "Can't aim
+  there". The player learns of the wall only by trying to aim there.
+- **Alternative:** let it fire and hit the unseen wall, at full cost. Rejected for now, since nothing would show why it
+  landed nowhere.
+- NPCs keep reading the real walls. In Admin Mode, where the map shows everything, the player's aim does too.
 
 ## Out of scope
 
-- **Unexplored walls.** `IsTargetableTile` reads the real walls, so the highlight can show one the player hasn't explored.
-  Walking treats an unexplored tile as open. Making aiming do the same is a separate choice about hidden information.
 - **How a blocked aim looks** (shadowed tiles, why a path stopped): TODO "Targeting indicator improvements".
 - **The search distance as a setting:** TODO "Player setting for the target search distance".
 
@@ -84,7 +101,7 @@ and the hover preview always agree.
 
 - **Game:** `TargetResolution.NearestTargetableTile(casterEntityId, tile, maximumDistance)`: `IsTargetableTile`, a clear line
   from the caster's footprint (`LineOfSight.IsVisibleFromFootprint` over `AimWalls`), nearest first, ties nearer the caster.
-  At most 13 tiles are tested. `TargetingView` passes it on.
+  Only the tiles within that distance are tested. `TargetingView` passes it on.
 - **`ActionTargetingController`:**
   - `TryGetWalkIntoRangeAt` puts the substitute in the wall's place instead of returning false. The in-reach check still
     comes first, so a wall beside a tile in reach fires at once.
@@ -114,18 +131,44 @@ and the hover preview always agree.
 - Split `TryGetWalkIntoRangeAt` into the pointer lookup and a tile-based half that both inputs call.
 - `ActionTargetingController` can't start a walk itself. The re-press raises a request that `MapWindow` answers with the same
   code its click runs (`WalkToUse`, then `DisarmIfArmed`), moved out of `OnContentClickAction` into one method.
-- Ground mode only, and never for a drop, a toggle being placed or a self-targeting use.
+- Both modes, and never for a drop or a toggle being placed.
+- Shift doesn't hold a re-press in place, because Shift with a key names a different hotbar slot. Alt makes the walk a Force
+  Move, as with a click.
 - **Tests:** a re-press past the range walks, carries what was armed and disarms it; the same over a far wall; the hotbar
-  slot clicked with the mouse still does nothing, since the cursor is off the map; the Target-mode and off-map tests pass
-  unchanged; paused, it is refused as a click is.
+  slot clicked with the mouse still does nothing, since the cursor is off the map; paused, it is refused as a click is; a
+  click and a single press give the same result for a ranged action, a swing and a potion, in both modes; a double-tap of
+  each stays in place.
 - **Check in game:**
   1. Arm Fireball in Ground mode, point past its range and press its key again: you walk into range and it fires.
-  2. The same in Target mode with no enemy near the cursor: it stays armed.
-  3. Re-press a potion's key while pointing far away: you drink it.
+  2. Arm a potion, wait a second and press its key with the cursor on a tile in reach: it splashes there in Ground mode.
+  3. The same with the cursor over the player: drunk in Target mode, a splash in Ground mode.
+  4. Double-tap a potion's key with the cursor anywhere: you drink it, in either mode.
+  5. Arm a melee swing, wait a second and press again pointing at a far enemy: you walk up and swing. Double-tap it: you
+     swing where you stand.
 
-### Phase 3: Documentation
+### Phase 3: Unexplored walls stay hidden
+
+- **Game:** `KnownWalls`, the walls the player knows, as an `ISightBlockers` over the real ones: a wall blocks only once
+  explored, while Earth Sense feels it, or in Admin Mode, which is when the map draws it. Its version changes with the walls
+  and with what is known, so the cached highlight and preview follow.
+- A second `TargetResolution` over them (`GameModuleContext.PlayerAimResolution`) answers `TargetingView` for what is shown to
+  the player: `ResolveReachable`, the preview's `Resolve`, `IsAimable`, `IsTargetableTile` and `NearestTargetableTile`.
+  Activations, windups, NPCs and walks into range keep the real walls.
+- The confirm asks the real walls once (`TargetingView.IsStoppedByUnseenWall`), and refuses as in Decision 5. Only the aim is
+  asked: a shape an unseen wall merely cuts short still lands. A walk into range already searches with the real walls.
+- **Added on request, 2026-12-24:** a projectile's preview also passes through creatures the player can't see or sense, so it
+  doesn't give one away (`TargetResolution`'s `pathsMeetOnlyWhatIsSeen`, on for `PlayerAimResolution` alone). The shot itself
+  still hits them. Dropping and putting a toggle down keep the real walls: they reach only the tiles beside the player,
+  which are always seen.
+- **Tests:** an unexplored wall stays in the highlight, and so does the floor behind it; exploring it removes both; the
+  preview's shape matches; a confirm onto it is refused, unpaid and still armed; an NPC's aim is unchanged; Admin Mode.
+- **Check in game:** stand near a dark, unexplored room and arm a ranged spell. The highlight is an unbroken circle over the
+  dark. Click where a wall turns out to be: nothing is spent and the cursor says why. Light it up: the wall leaves the
+  highlight.
+
+### Phase 4: Documentation
 
 - IMPLEMENTATION-NOTES: the activation-selection paragraph ("Ground mode never searches ... a wall excepted") and the armed
   part of "Pathfinding and click-to-move". Its toggle paragraph already states Decision 2's rule.
 - CLAUDE.md: one line under Targeting for the substitute tile.
-- Delete the TODO item, and add one for unexplored walls if you want it kept.
+- Delete the TODO item.

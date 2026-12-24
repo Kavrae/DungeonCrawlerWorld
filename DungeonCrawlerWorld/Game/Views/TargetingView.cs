@@ -8,15 +8,21 @@ using Game.Tags;
 namespace Game.Views;
 
 /// <summary>Targeting for anything outside Game: the selection a confirm queues, the tiles it would land on, and where a windup in progress lands now.</summary>
-/// <remarks>Every answer comes from TargetResolution, the function activations and windups resolve through, so a preview or telegraph draws exactly what lands.</remarks>
-public sealed class TargetingView(TargetResolution targetResolution)
+/// <remarks>
+/// Every answer comes from TargetResolution, the function activations and windups resolve through. What the player's aim is
+/// shown with before a confirm is worked out over the walls they know of and the entities they see (playerAimResolution), so
+/// nothing drawn gives away one they haven't; a confirm asks IsStoppedByUnseenWall. A windup's telegraph draws exactly what
+/// lands.
+/// </remarks>
+/// <param name="targetResolution">Over the map's walls: what lands.</param>
+/// <param name="playerAimResolution">Over the walls the player knows of and the entities they see (GameModuleContext.PlayerAimResolution).</param>
+public sealed class TargetingView(TargetResolution targetResolution, TargetResolution playerAimResolution)
 {
-
     /// <summary>A resolve's shape and path tiles, each once in order: AddPathTiles' scratch.</summary>
     private readonly TileSet _drawnTiles = new();
 
     /// <inheritdoc cref="TargetResolution.SightVersion"/>
-    public int SightVersion => targetResolution.SightVersion;
+    public int SightVersion => playerAimResolution.SightVersion;
 
     /// <inheritdoc cref="TargetResolution.EffectiveSpec"/>
     public TargetingSpec EffectiveSpec(int casterEntityId, IActionActivator activator) => targetResolution.EffectiveSpec(casterEntityId, activator);
@@ -33,22 +39,32 @@ public sealed class TargetingView(TargetResolution targetResolution)
     public MarkingPriority? MarkingPriorityAt(int viewerEntityId, Vector3Int tile) => targetResolution.MarkingPriorityAt(viewerEntityId, tile);
 
     /// <inheritdoc cref="TargetResolution.IsTargetableTile"/>
-    public bool IsTargetableTile(int casterEntityId, Vector3Int tile) => targetResolution.IsTargetableTile(casterEntityId, tile);
+    public bool IsTargetableTile(int casterEntityId, Vector3Int tile) => playerAimResolution.IsTargetableTile(casterEntityId, tile);
+
+    /// <inheritdoc cref="TargetResolution.NearestTargetableTile"/>
+    public Vector3Int? NearestTargetableTile(int casterEntityId, Vector3Int tile, int maximumDistance) => playerAimResolution.NearestTargetableTile(casterEntityId, tile, maximumDistance);
 
     /// <inheritdoc cref="TargetResolution.LayerAimRefusalOf"/>
     public LayerAimRefusal LayerAimRefusalOf(int casterEntityId, TargetingSpec spec, int layer) => targetResolution.LayerAimRefusalOf(casterEntityId, spec, layer);
 
     /// <summary>Whether casterEntityId, where it stands, may aim spec at tile: its aim ranges and line of sight (TargetResolution.IsAimable).</summary>
-    public bool IsAimable(int casterEntityId, TargetingSpec spec, Vector3Int tile) => targetResolution.IsAimable(casterEntityId, spec, tile);
+    public bool IsAimable(int casterEntityId, TargetingSpec spec, Vector3Int tile) => playerAimResolution.IsAimable(casterEntityId, spec, tile);
+
+    /// <summary>Whether a wall the player hasn't seen stops casterEntityId aiming spec at aimedTile, which looks in reach: the confirm that finds out is refused (PLAN-non-targetable-tiles.md, Decision 5).</summary>
+    /// <remarks>Never for what lands around its caster wherever it is aimed.</remarks>
+    public bool IsStoppedByUnseenWall(int casterEntityId, TargetingSpec spec, Vector3Int aimedTile) =>
+        !TargetShapeResolver.IsAimIndependent(spec.Shape, spec.Anchor) &&
+        playerAimResolution.CanReachAim(casterEntityId, spec, aimedTile) &&
+        !targetResolution.CanReachAim(casterEntityId, spec, aimedTile);
 
     /// <inheritdoc cref="TargetResolution.ResolveReachable"/>
     public void ResolveReachable(TargetingSpec spec, Vector3Int origin, Vector2Byte originSize, int aimedLayer, List<Vector3Int> aimableTiles, List<Vector3Int> reachedTiles) =>
-        targetResolution.ResolveReachable(spec, origin, originSize, aimedLayer, aimableTiles, reachedTiles);
+        playerAimResolution.ResolveReachable(spec, origin, originSize, aimedLayer, aimableTiles, reachedTiles);
 
-    /// <summary>Fills tiles with where selection would land for casterEntityId activating activator, now, and the tiles its path crosses on the way, for drawing.</summary>
+    /// <summary>Fills tiles with where selection would land for casterEntityId activating activator, now, and the tiles its path crosses on the way, for drawing, as far as the player knows: past walls and creatures they haven't seen.</summary>
     public ResolvedTargets Resolve(int casterEntityId, IActionActivator activator, TargetSelection selection, List<Vector3Int> tiles)
     {
-        var resolved = targetResolution.Resolve(casterEntityId, activator.Targeting, selection, tiles);
+        var resolved = playerAimResolution.Resolve(casterEntityId, activator.Targeting, selection, tiles);
         AddPathTiles(resolved, tiles);
         return resolved;
     }

@@ -53,5 +53,6 @@ public sealed class GameCommands(World.World world, GameModuleContext context, P
         context.TargetResolution,
         context.EventBus,
         playerWalk,
-        PlayerAttackRules.For(context));
+        PlayerAttackRules.For(context),
+        context.Toggles);
 }

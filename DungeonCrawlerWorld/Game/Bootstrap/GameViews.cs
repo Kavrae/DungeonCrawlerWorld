@@ -27,7 +27,7 @@ public sealed class GameViews
         StatModifierView = new StatModifierView(componentManager);
         AbilityScoreView = new AbilityScoreView(componentManager);
         ActionStateView = new ActionStateView(componentManager, EntityActions, context.Items, localTierRoster, context.EffectServices, context.Toggles, context.SimulationClock);
-        TargetingView = new TargetingView(context.TargetResolution);
+        TargetingView = new TargetingView(context.TargetResolution, context.PlayerAimResolution);
         TransformView = new TransformView(componentManager);
         EntityStepView = new EntityStepView(componentManager, context.MovedEntities, context.SimulationClock);
         AuraView = new AuraView(context.AuraField, context.AuraPulses, context.Auras);

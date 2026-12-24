@@ -7,6 +7,7 @@ using Engine.Events;
 using Engine.Math;
 using Engine.Settings;
 using Engine.Tags;
+using Engine.Tiles;
 using Game.Areas;
 using Game.Blueprints;
 using Game.Blueprints.Objects;
@@ -114,7 +115,11 @@ public sealed class GameModuleContext
         _effectServices = new Lazy<EffectServices>(() => EffectServices.For(componentManager, EntityKeys, eventBus, RandomStreams.Get(EffectServices.RandomStream), PlayerQuery, Definitions, Actions, StatusEffectAppliers, Auras, Immunities, FloatingTextFeed,
             entityManager, world, Teleporter, EntityFactory.SizeChanges, InventoryStackExpansion, position => EntityFactory.Spawn(SpawnRequest.At(Definitions.GetId(AuraAnchor.Id), position))));
         _toggles = new Lazy<Toggles>(() => new Toggles(componentManager.GetMultiPool<ActiveToggleComponent>(), EffectServices));
-        _targetResolution = new Lazy<TargetResolution>(() => new TargetResolution(world, world, transforms, EntityKeys, EffectServices.DeadEntities, componentManager.GetMultiPool<NonBlockingComponent>(), EffectServices.AbilityScores, SimulationScope, PlayerSight, LayerSenses));
+        _targetResolution = new Lazy<TargetResolution>(() => TargetResolutionOver(world, pathsMeetOnlyWhatIsSeen: false));
+        _playerAimResolution = new Lazy<TargetResolution>(() => TargetResolutionOver(new Modules.Sight.KnownWalls(world, world, PlayerSight, LayerSenses, PlayerQuery, transforms), pathsMeetOnlyWhatIsSeen: true));
+
+        TargetResolution TargetResolutionOver(ISightBlockers walls, bool pathsMeetOnlyWhatIsSeen) =>
+            new(world, walls, transforms, EntityKeys, EffectServices.DeadEntities, componentManager.GetMultiPool<NonBlockingComponent>(), EffectServices.AbilityScores, SimulationScope, PlayerSight, LayerSenses, pathsMeetOnlyWhatIsSeen);
     }
 
     private readonly Lazy<EntityTeleporter> _teleporter;
@@ -124,6 +129,8 @@ public sealed class GameModuleContext
     private readonly Lazy<Toggles> _toggles;
 
     private readonly Lazy<TargetResolution> _targetResolution;
+
+    private readonly Lazy<TargetResolution> _playerAimResolution;
 
     public IMapQuery MapQuery { get; }
 
@@ -282,6 +289,9 @@ public sealed class GameModuleContext
     /// <summary>Turns a caster's TargetSelection into the tiles an activation lands on, for every activation, windup, NPC choice and preview.</summary>
     /// <remarks>Made on first use, like Toggles: a module that reads this lists EffectServices.RequiredModuleIds in Requires.</remarks>
     public TargetResolution TargetResolution => _targetResolution.Value;
+
+    /// <summary>TargetResolution over the walls the player knows of (KnownWalls) and the entities they see: what their aim is shown and chosen with before a confirm, never what lands.</summary>
+    public TargetResolution PlayerAimResolution => _playerAimResolution.Value;
 
     /// <summary>The stable key table every entity is issued into -- the EntityManager's own.</summary>
     public EntityKeys EntityKeys { get; }

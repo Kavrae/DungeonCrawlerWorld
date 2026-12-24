@@ -14,7 +14,7 @@ namespace Game.Modules.Actions.Systems;
 
 /// <summary>Consumes a PendingActionActivationComponent (queued by Presentation or an NPC) and uses the action through Activations.</summary>
 /// <cleanupVersion>1</cleanupVersion>
-public sealed class ActionActivationSystem : ISystem
+public sealed class ActionActivationSystem : ISystem, IToggleTurnOff
 {
     private const byte StripeCountValue = 1;
 
@@ -88,11 +88,27 @@ public sealed class ActionActivationSystem : ISystem
                 continue;
             }
 
-            var toggleKey = 0u;
-            var isToggledOn = action.Toggle is not null && _toggles.TryGetKey(entityId, ActivatableReference.Action(action.Id), out toggleKey);
-            var use = new ActionUse(this, entityId, action, request.Selection, isToggledOn, toggleKey);
+            var use = UseOf(entityId, action, request.Selection);
             _activations.TryUse(entityId, ref use, time.FrameCount);
         }
+    }
+
+    public bool TryTurnOffAtOnce(int holderEntityId, in ActivatableReference toggle, HotkeySlot? activatedFromSlot, long now)
+    {
+        if (_deadEntities.Has(holderEntityId) || !_actions.TryGetEffectiveAction(holderEntityId, toggle.ActionId, out var action))
+        {
+            return false;
+        }
+
+        var use = UseOf(holderEntityId, action, selection: default);
+        return Activations.TryTurnOffAtOnce(ref use, now);
+    }
+
+    private ActionUse UseOf(int entityId, ActionDefinition action, TargetSelection selection)
+    {
+        var toggleKey = 0u;
+        var isToggledOn = action.Toggle is not null && _toggles.TryGetKey(entityId, ActivatableReference.Action(action.Id), out toggleKey);
+        return new ActionUse(this, entityId, action, selection, isToggledOn, toggleKey);
     }
 
     /// <summary>Resolves the selection into tiles now and applies the action there: an Immediate or FreeCast activation lands where its target is at the moment it is confirmed, whatever the mode.</summary>

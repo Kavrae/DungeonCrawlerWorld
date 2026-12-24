@@ -107,6 +107,7 @@ public sealed class InventoryModule : IGameModule
             context.SimulationClock,
             componentManager);
         context.Toggles.RegisterOwner(ActivatableKind.Item, toggleItemHolderSync);
+        context.Toggles.RegisterTurnOff(ActivatableKind.Item, itemActivationSystem);
         context.WindupResolvers.RegisterItemResolver(itemActivationSystem);
         context.InventoryStackExpansion.RegisterGrowth(new InventoryStackGrowth(componentManager, context.PlayerQuery));
     }

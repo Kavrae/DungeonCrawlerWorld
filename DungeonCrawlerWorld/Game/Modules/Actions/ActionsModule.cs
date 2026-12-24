@@ -121,7 +121,7 @@ public sealed class ActionsModule : IGameModule
             context.WindupResolvers,
             context.TargetResolution));
 
-        systemManager.Register(new ActionActivationSystem(
+        var actionActivationSystem = new ActionActivationSystem(
             componentManager.GetPackedPool<PendingActionActivationComponent>(),
             componentManager.GetPackedPool<ActionLockComponent>(),
             componentManager.GetPackedPool<MovementComponent>(),
@@ -133,7 +133,9 @@ public sealed class ActionsModule : IGameModule
             dodgingEntities,
             processingTiers,
             context.Toggles,
-            context.TargetResolution));
+            context.TargetResolution);
+        systemManager.Register(actionActivationSystem);
+        context.Toggles.RegisterTurnOff(ActivatableKind.Action, actionActivationSystem);
 
         var entityActions = EntityActions.For(componentManager, context.Actions, context.Definitions);
         context.Toggles.RegisterOwner(ActivatableKind.Action, new ActionToggleOwner(entityActions, context.Toggles));

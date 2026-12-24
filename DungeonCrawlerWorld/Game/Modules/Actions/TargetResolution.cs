@@ -22,7 +22,8 @@ namespace Game.Modules.Actions;
 /// marked on the aimed tile -- a Blocking one, else a Tiny one (picked by a roll seeded from the tile
 /// and frame, so the same input picks the same one), else a Phasing one. Dead entities, and ones
 /// that aren't simulated, are never marked or met by a path. The player's aim marks only an entity
-/// the player can see (IEntitySight: the player's PlayerSight); a path still meets what it can't. With nothing to mark, a
+/// the player can see (IEntitySight: the player's PlayerSight); a path still meets what it can't, except in what the player's
+/// aim is shown with (pathsMeetOnlyWhatIsSeen). With nothing to mark, a
 /// Target selection resolves as Ground.
 /// </para>
 /// <para>
@@ -40,6 +41,7 @@ namespace Game.Modules.Actions;
 /// it lands is lost, as a destroyed one is.
 /// </para>
 /// </remarks>
+/// <param name="pathsMeetOnlyWhatIsSeen">Whether a traced path passes through an entity its caster can't see or sense, so a preview never gives one away. False for anything that lands.</param>
 public sealed class TargetResolution(
     IMapQuery map,
     ISightBlockers walls,
@@ -50,7 +52,8 @@ public sealed class TargetResolution(
     PackedComponentPool<AbilityScoresComponent> abilityScores,
     SimulationScope simulation,
     IEntitySight sight,
-    LayerSenses layerSenses) : IPathOccupants
+    LayerSenses layerSenses,
+    bool pathsMeetOnlyWhatIsSeen = false) : IPathOccupants
 {
     private readonly AimWalls _aimWalls = new(walls);
 
@@ -63,6 +66,14 @@ public sealed class TargetResolution(
     private readonly List<int> _pathHitEntityIds = [];
 
     private readonly List<Vector3Int> _wouldLandTiles = [];
+
+    /// <summary>CanReachAim's reachable tiles; the second is only filled because ResolveReachable fills both.</summary>
+    private readonly List<Vector3Int> _reachableAimTiles = [];
+
+    private readonly List<Vector3Int> _reachableHitTiles = [];
+
+    /// <summary>NearestTargetableTile's candidates.</summary>
+    private readonly List<Vector3Int> _nearestTargetableCandidates = [];
 
     /// <summary>The caster of the path being traced, which never meets itself (IPathOccupants.EntityMetAt).</summary>
     private int _pathCasterEntityId = -1;
@@ -198,7 +209,13 @@ public sealed class TargetResolution(
     int IPathOccupants.EntityMetAt(Vector3Int tile)
     {
         var entityId = map.GetEntityIdAt(tile);
-        return entityId == -1 || entityId == _pathCasterEntityId || !IsLivingAndSimulated(entityId) ? -1 : entityId;
+        if (entityId == -1 || entityId == _pathCasterEntityId)
+        {
+            return -1;
+        }
+
+        var isMet = pathsMeetOnlyWhatIsSeen ? IsMarkable(_pathCasterEntityId, entityId) : IsLivingAndSimulated(entityId);
+        return isMet ? entityId : -1;
     }
 
     /// <summary>Whether entityId can be marked or met by a path: alive, and simulated, since no activation reaches across the simulated/frozen seam (ActivationEffectResolver).</summary>
@@ -267,6 +284,18 @@ public sealed class TargetResolution(
         LayerAimRefusalOf(casterEntityId, spec, tile.Z) == LayerAimRefusal.None &&
         AimRule.IsAllowedFrom(spec.AimRanges, spec.AimLineOfSight, transform.Position with { Z = tile.Z }, transform.Size, tile, _aimWalls.Between(transform.Position.Z, tile.Z));
 
+    /// <summary>Whether tile is one of those ResolveReachable says casterEntityId can aim spec at from where it stands.</summary>
+    public bool CanReachAim(int casterEntityId, TargetingSpec spec, Vector3Int tile)
+    {
+        if (!transforms.TryGetReadonly(casterEntityId, out var transform))
+        {
+            return false;
+        }
+
+        ResolveReachable(spec, transform.Position, transform.Size, tile.Z, _reachableAimTiles, _reachableHitTiles);
+        return _reachableAimTiles.Contains(tile);
+    }
+
     /// <summary>Why casterEntityId can't aim spec at map layer layer from the layer it is on, or None when it can: spec reaches it and the caster senses it.</summary>
     /// <remarks>Never refused for what lands around its caster wherever it is aimed, nor for the caster's own layer. The rule every use is held to before anything is spent (Activations).</remarks>
     public LayerAimRefusal LayerAimRefusalOf(int casterEntityId, TargetingSpec spec, int layer)
@@ -290,6 +319,39 @@ public sealed class TargetResolution(
     {
         var casterLayer = transforms.TryGetReadonly(casterEntityId, out var transform) ? transform.Position.Z : tile.Z;
         return !_aimWalls.Between(casterLayer, tile.Z).BlocksSight(tile.X, tile.Y, tile.Z);
+    }
+
+    /// <summary>The targetable tile (IsTargetableTile) nearest tile, no further from it than maximumDistance, that casterEntityId has a clear line to from where it stands; null when there is none.</summary>
+    /// <remarks>
+    /// What an aim at a wall out of reach stands for: the floor beside it. Ties go to the tile nearer the caster. The clear
+    /// line is asked whatever the activation's own aim rule is, so a wall never stands for floor on its far side, in a room
+    /// the caster can't see into.
+    /// </remarks>
+    public Vector3Int? NearestTargetableTile(int casterEntityId, Vector3Int tile, int maximumDistance)
+    {
+        if (!transforms.TryGetReadonly(casterEntityId, out var transform))
+        {
+            return null;
+        }
+
+        var aimWalls = _aimWalls.Between(transform.Position.Z, tile.Z);
+        var origin = transform.Position with { Z = tile.Z };
+        _nearestTargetableCandidates.Clear();
+        for (var y = tile.Y - maximumDistance; y <= tile.Y + maximumDistance; y++)
+        {
+            for (var x = tile.X - maximumDistance; x <= tile.X + maximumDistance; x++)
+            {
+                var candidate = new Vector3Int(x, y, tile.Z);
+                if (GridDistance.IsWithinRoundedRadius(tile, candidate, maximumDistance) &&
+                    !aimWalls.BlocksSight(x, y, tile.Z) &&
+                    LineOfSight.IsVisibleFromFootprint(origin, transform.Size, candidate, aimWalls))
+                {
+                    _nearestTargetableCandidates.Add(candidate);
+                }
+            }
+        }
+
+        return ClosestPointSelector.SelectClosest(tile, origin, CollectionsMarshal.AsSpan(_nearestTargetableCandidates));
     }
 
     /// <summary>The kind of entity Target mode would mark on tile for viewerEntityId (PickMarked), or null when it would mark nothing there.</summary>

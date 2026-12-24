@@ -145,7 +145,8 @@ public sealed class MapGameOverlay : IDisposable
     /// that wouldn't actually be hit.
     ///
     /// The tile under the cursor is washed too when neither covers it: a click there walks into range and uses it there
-    /// (ActionTargetingController.TryGetWalkIntoRangeAt).
+    /// (ActionTargetingController.TryConfirmActivationAtTile). Over a wall that is the floor beside it, and nothing when the click
+    /// wouldn't walk (HoveredWalkAimTile).
     ///
     /// Once a Delayed ability is actually queued, Disarm already clears TargetableTiles (there's
     /// nothing left to aim), but the player benefits from still seeing exactly which tiles are
@@ -178,9 +179,9 @@ public sealed class MapGameOverlay : IDisposable
                 }
             }
 
-            if (_mapViewState.HoveredTile is { } hoveredTile && !targetableTiles.Contains(hoveredTile) && !_actionTargeting.HoveredFootprintContains(hoveredTile))
+            if (_actionTargeting.HoveredWalkAimTile is { } walkAimTile && !targetableTiles.Contains(walkAimTile) && !_actionTargeting.HoveredFootprintContains(walkAimTile))
             {
-                AddTargetWash(hoveredTile, CombatTargetPalette.PlayerTargetColor * TargetSelectionMaskAlpha);
+                AddTargetWash(walkAimTile, CombatTargetPalette.PlayerTargetColor * TargetSelectionMaskAlpha);
             }
         }
         else if (_actionTargeting.PendingWindupTargetTiles is { } pendingTargetTiles)

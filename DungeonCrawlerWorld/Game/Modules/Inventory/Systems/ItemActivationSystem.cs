@@ -62,7 +62,7 @@ namespace Game.Modules.Inventory.Systems;
 /// tiering to save -- the same reasoning as ActionActivationSystem, which drains the equivalent queue for actions.
 /// </para>
 /// </remarks>
-public sealed class ItemActivationSystem : ISystem, IItemWindupResolver
+public sealed class ItemActivationSystem : ISystem, IItemWindupResolver, IToggleTurnOff
 {
     private const byte StripeCountValue = 1;
 
@@ -156,16 +156,31 @@ public sealed class ItemActivationSystem : ISystem, IItemWindupResolver
             // so there's no outcome that should leave this request standing for a future visit.
             _pendingActivations.Remove(entityId);
 
-            if (!InventoryQueries.TryFindByStackInstanceId(_componentManager.GetMultiPool<InventoryItemStackComponent>(), entityId, request.StackInstanceId, out var stack) ||
-                !InventoryQueries.TryResolveEffectiveItem(_itemCatalog, in stack, out var item) ||
-                item.Activator is not { } activator)
+            if (TryGetUse(entityId, request, out var use))
             {
-                continue;
+                _activations.TryUse(entityId, ref use, _now);
             }
-
-            var use = new ItemUse(this, entityId, stack, item, activator, request);
-            _activations.TryUse(entityId, ref use, _now);
         }
+    }
+
+    public bool TryTurnOffAtOnce(int holderEntityId, in ActivatableReference toggle, HotkeySlot? activatedFromSlot, long now) =>
+        !_deadEntities.Has(holderEntityId) &&
+        TryGetUse(holderEntityId, new PendingItemActivationComponent(toggle.StackInstanceId, selection: default, activatedFromSlot), out var use) &&
+        Activations.TryTurnOffAtOnce(ref use, now);
+
+    /// <summary>The use request asks for; false when entityId no longer holds the stack or its item can't be used.</summary>
+    private bool TryGetUse(int entityId, PendingItemActivationComponent request, out ItemUse use)
+    {
+        if (!InventoryQueries.TryFindByStackInstanceId(_componentManager.GetMultiPool<InventoryItemStackComponent>(), entityId, request.StackInstanceId, out var stack) ||
+            !InventoryQueries.TryResolveEffectiveItem(_itemCatalog, in stack, out var item) ||
+            item.Activator is not { } activator)
+        {
+            use = default;
+            return false;
+        }
+
+        use = new ItemUse(this, entityId, stack, item, activator, request);
+        return true;
     }
 
     /// <summary>Resolves an item's windup with the definition it captured: a toggle lights one unit if the holder still has it unlit; anything else applies its effects, its unit or charge having been spent when the windup began.</summary>

@@ -1096,9 +1096,11 @@ public sealed class MapWindowTests
         Assert.IsFalse(pending.Selection.HasMarkedEntity);
     }
 
-    /// <summary>A potion's hotkey re-press drinks it in Ground mode too: the Self rule skips the mode on the hotbar.</summary>
+    /// <summary>A potion's hotkey double-tapped drinks it in Ground mode too, wherever the cursor is.</summary>
     [TestMethod]
-    public void HandleHotkeys_PressingArmedSelfPotionSlotAgainInGroundMode_DrinksIt()
+    [DataRow(102)]
+    [DataRow(106)]
+    public void HandleHotkeys_DoubleTappingASelfPotionSlotInGroundMode_DrinksIt(int hoveredX)
     {
         var (world, mapViewState, mapWindow, componentManager, itemCatalog) = BuildMapWindowWithPlayerAndItems(300, 300, 1, new Vector3Int(100, 100, 0));
         RegisterTestPotion(itemCatalog);
@@ -1107,7 +1109,7 @@ public sealed class MapWindowTests
         mapViewState.TargetingMode = TargetingMode.Ground;
 
         PressKeys(mapWindow, new KeyboardState(Keys.D1), new KeyboardState());
-        mapWindow.UpdateHoveredTile(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(102, 100, 0)));
+        mapWindow.UpdateHoveredTile(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(hoveredX, 100, 0)));
         PressKeys(mapWindow, new KeyboardState(Keys.D1), new KeyboardState());
 
         var pending = componentManager.GetPackedPool<PendingItemActivationComponent>().GetReadonly(PlayerEntityId);
@@ -1459,6 +1461,336 @@ public sealed class MapWindowTests
         var pendingActivations = componentManager.GetPackedPool<PendingActionActivationComponent>();
         Assert.IsTrue(pendingActivations.Has(PlayerEntityId));
         Assert.AreEqual(new Vector3Int(102, 100, 0), pendingActivations.GetReadonly(PlayerEntityId).Selection.AimedTile, "Four tiles are one from the wall; the one nearest the caster wins.");
+    }
+
+    /// <summary>A player at (100, 100) in Ground mode with a ranged action of range 3 armed, and a wall on each of wallTiles.</summary>
+    private static (TestMapWindows.MapWindowHarness Harness, Guid ActionId, List<string> Refusals) BuildArmedNearWalls(params Vector3Int[] wallTiles) =>
+        BuildArmedNearUnexploredWalls([], wallTiles);
+
+    private static (TestMapWindows.MapWindowHarness Harness, Guid ActionId, List<string> Refusals) BuildArmedNearUnexploredWalls(HashSet<Vector3Int> unexploredTiles, params Vector3Int[] wallTiles)
+    {
+        var actionCatalog = new ActionCatalog();
+        var harness = TestMapWindows.Create(300, 300, 1, new Vector3Int(100, 100, 0), actionCatalog, unexploredTiles: unexploredTiles);
+        UnlockPlayer(harness.ComponentManager);
+        var actionId = RegisterTestRangedAction(actionCatalog, harness.ComponentManager, HotkeySlot.Slot5, maximumRange: 3);
+        var wall = harness.World.Terrain.Register(TestTerrain.Define("test:wall", "Wall", "", "#", Color.Gray, BlocksMovement: true));
+        foreach (var wallTile in wallTiles)
+        {
+            harness.World.SetStructure(wallTile, new Game.Terrain.TerrainCell(wall));
+        }
+
+        harness.MapViewState.TargetingMode = TargetingMode.Ground;
+        var refusals = new List<string>();
+        harness.ActionTargetingController.AimRefused += refusals.Add;
+        harness.ActionTargetingController.HandleHotkeySlotPress(HotkeySlot.Slot5);
+        Assert.AreEqual(actionId, harness.MapViewState.ArmedActionId);
+        LetDoubleTapWindowPass(harness);
+        return (harness, actionId, refusals);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void AConfirmOnAWallThePlayerHasntSeen_IsRefused_UnpaidAndStillArmed_UntilItIsExplored(bool isKeyPress)
+    {
+        var wallTile = new Vector3Int(102, 100, 0);
+        HashSet<Vector3Int> unexploredTiles = [wallTile];
+        var (harness, actionId, refusals) = BuildArmedNearUnexploredWalls(unexploredTiles, wallTile);
+        var screenPosition = ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, wallTile);
+
+        void Confirm()
+        {
+            harness.MapWindow.UpdateHoveredTile(screenPosition);
+            LetDoubleTapWindowPass(harness);
+            if (isKeyPress)
+            {
+                harness.ActionTargetingController.HandleHotkeySlotPress(HotkeySlot.Slot5);
+            }
+            else
+            {
+                harness.MapWindow.HandleClick(screenPosition);
+            }
+        }
+
+        harness.MapWindow.UpdateHoveredTile(screenPosition);
+        Assert.IsTrue(harness.MapViewState.TargetableTiles!.Contains(wallTile), "The highlight doesn't give it away.");
+        Assert.IsFalse(harness.ActionTargetingController.IsArmedConfirmRefused, "Nor does the cursor.");
+
+        Confirm();
+
+        Assert.IsFalse(PendingActionsOf(harness).Has(PlayerEntityId));
+        Assert.IsFalse(harness.PlayerMovement.Walk!.IsWalking);
+        Assert.AreEqual(actionId, harness.MapViewState.ArmedActionId);
+        CollectionAssert.AreEqual(new[] { ActionTargetingController.CantAimThereText }, refusals);
+
+        unexploredTiles.Clear();
+        Confirm();
+
+        Assert.HasCount(1, refusals);
+        Assert.AreEqual(new Vector3Int(101, 100, 0), PendingActionsOf(harness).GetReadonly(PlayerEntityId).Selection.AimedTile, "Known now, it stands for the floor beside it.");
+    }
+
+    /// <summary>Makes the next press of the slot pressed last a single one.</summary>
+    private static void LetDoubleTapWindowPass(TestMapWindows.MapWindowHarness harness)
+    {
+        for (var frame = 0; frame <= global::UIEngine.Input.UiInputController.DoubleClickWindowFrames; frame++)
+        {
+            harness.ActionTargetingController.AdvanceInputFrame();
+        }
+    }
+
+    public enum ArmedKind
+    {
+        Ranged,
+        AdjacentSwing,
+        Potion,
+    }
+
+    /// <summary>A player at (100, 100) with kind armed from Slot5, a creature at (102, 100), and the cursor on hoveredTile.</summary>
+    private static TestMapWindows.MapWindowHarness BuildArmed(ArmedKind kind, TargetingMode mode, Vector3Int hoveredTile)
+    {
+        var actionCatalog = new ActionCatalog();
+        var itemCatalog = new ItemCatalog();
+        var harness = TestMapWindows.Create(300, 300, 1, new Vector3Int(100, 100, 0), actionCatalog, itemCatalog);
+        var components = harness.ComponentManager;
+        UnlockPlayer(components);
+        PlaceTestTarget(harness.World, components, entityId: 2, new Vector3Int(102, 100, 0));
+        switch (kind)
+        {
+            case ArmedKind.Ranged:
+                RegisterTestRangedAction(actionCatalog, components, HotkeySlot.Slot5, maximumRange: 3);
+                break;
+            case ArmedKind.AdjacentSwing:
+                RegisterTestAdjacentAction(actionCatalog);
+                components.Merge(PlayerEntityId, new ActionInstanceComponent(TestActionId, overrideDefinition: null));
+                components.Merge(PlayerEntityId, new ActionHotkeyBindingComponent(HotkeySlot.Slot5, TestActionId));
+                break;
+            case ArmedKind.Potion:
+                RegisterTestPotion(itemCatalog);
+                components.Merge(PlayerEntityId, new ItemHotkeyBindingComponent(HotkeySlot.Slot5, InventoryActions.AddItem(components, PlayerEntityId, TestPotionId, quantity: 1)));
+                break;
+        }
+
+        harness.MapViewState.TargetingMode = mode;
+        harness.ActionTargetingController.HandleHotkeySlotPress(HotkeySlot.Slot5);
+        Assert.AreEqual(HotkeySlot.Slot5, harness.MapViewState.ArmedSlot);
+        harness.MapWindow.UpdateHoveredTile(ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, hoveredTile));
+        return harness;
+    }
+
+    private static TargetSelection? QueuedSelectionOf(TestMapWindows.MapWindowHarness harness)
+    {
+        var items = harness.ComponentManager.GetPackedPool<PendingItemActivationComponent>();
+        return PendingActionsOf(harness).Has(PlayerEntityId) ? PendingActionsOf(harness).GetReadonly(PlayerEntityId).Selection
+            : items.Has(PlayerEntityId) ? items.GetReadonly(PlayerEntityId).Selection
+            : null;
+    }
+
+    [TestMethod]
+    [DataRow(ArmedKind.Ranged, TargetingMode.Ground)]
+    [DataRow(ArmedKind.Ranged, TargetingMode.Target)]
+    [DataRow(ArmedKind.AdjacentSwing, TargetingMode.Ground)]
+    [DataRow(ArmedKind.AdjacentSwing, TargetingMode.Target)]
+    [DataRow(ArmedKind.Potion, TargetingMode.Ground)]
+    [DataRow(ArmedKind.Potion, TargetingMode.Target)]
+    public void ASinglePressOfAnArmedSlot_DoesExactlyWhatAClickAtTheCursorDoes(ArmedKind kind, TargetingMode mode)
+    {
+        foreach (var hoveredX in new[] { 100, 101, 102, 104, 107 })
+        {
+            var hoveredTile = new Vector3Int(hoveredX, 100, 0);
+            var clicked = BuildArmed(kind, mode, hoveredTile);
+            var pressed = BuildArmed(kind, mode, hoveredTile);
+            LetDoubleTapWindowPass(pressed);
+
+            clicked.MapWindow.HandleClick(ComputeScreenPositionForMapPosition(clicked.MapWindow, clicked.MapViewState, hoveredTile));
+            pressed.ActionTargetingController.HandleHotkeySlotPress(HotkeySlot.Slot5);
+
+            Assert.AreEqual(QueuedSelectionOf(clicked), QueuedSelectionOf(pressed), $"What was used, at {hoveredX}.");
+            Assert.AreEqual(clicked.PlayerMovement.Walk!.IsWalking, pressed.PlayerMovement.Walk!.IsWalking, $"Walking, at {hoveredX}.");
+            Assert.AreEqual(clicked.PlayerMovement.Walk.AimedTile, pressed.PlayerMovement.Walk.AimedTile, $"The walk's aim, at {hoveredX}.");
+            Assert.AreEqual(clicked.MapViewState.ArmedSlot, pressed.MapViewState.ArmedSlot, $"What stays armed, at {hoveredX}.");
+        }
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void APotionUsedWithTheCursorOverThePlayer_IsDrunkInTargetMode_AndSplashesInGroundMode(bool isClick)
+    {
+        var playerTile = new Vector3Int(100, 100, 0);
+        foreach (var mode in new[] { TargetingMode.Target, TargetingMode.Ground })
+        {
+            var harness = BuildArmed(ArmedKind.Potion, mode, playerTile);
+            LetDoubleTapWindowPass(harness);
+            if (isClick)
+            {
+                harness.MapWindow.HandleClick(ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, playerTile));
+            }
+            else
+            {
+                harness.ActionTargetingController.HandleHotkeySlotPress(HotkeySlot.Slot5);
+            }
+
+            var selection = QueuedSelectionOf(harness)!.Value;
+            Assert.AreEqual(mode, selection.Mode);
+            Assert.AreEqual(mode == TargetingMode.Target, selection.MarkedEntity == harness.World.EntityKeys.GetKey(PlayerEntityId));
+            Assert.AreEqual(playerTile, selection.AimedTile);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(TargetingMode.Ground)]
+    [DataRow(TargetingMode.Target)]
+    public void ADoubleTap_WithTheCursorFarAway_UsesItWhereThePlayerStands(TargetingMode mode)
+    {
+        var farTile = new Vector3Int(107, 100, 0);
+        foreach (var kind in Enum.GetValues<ArmedKind>())
+        {
+            var harness = BuildArmed(kind, mode, farTile);
+
+            harness.ActionTargetingController.HandleHotkeySlotPress(HotkeySlot.Slot5);
+
+            var selection = QueuedSelectionOf(harness)!.Value;
+            Assert.IsFalse(harness.PlayerMovement.Walk!.IsWalking, $"{kind}");
+            Assert.IsNull(harness.MapViewState.ArmedSlot, $"{kind}");
+            Assert.AreEqual(new Vector3Int(kind == ArmedKind.Ranged ? 103 : 100, 100, 0), selection.AimedTile, $"{kind}: on the player, or as far as it reaches toward the cursor.");
+            if (kind == ArmedKind.Potion)
+            {
+                Assert.AreEqual(harness.World.EntityKeys.GetKey(PlayerEntityId), selection.MarkedEntity, "Drunk, whatever the mode.");
+            }
+        }
+    }
+
+    /// <summary>Every tile around centre out to radius, centre included.</summary>
+    private static Vector3Int[] BlockAround(Vector3Int centre, int radius) =>
+        [.. from x in Enumerable.Range(-radius, (2 * radius) + 1) from y in Enumerable.Range(-radius, (2 * radius) + 1) select centre + new Vector3Int(x, y, 0)];
+
+    [TestMethod]
+    public void AnArmedClickOnAWallOutOfRange_WalksIntoRangeOfTheFloorBesideIt()
+    {
+        var wallTile = new Vector3Int(106, 100, 0);
+        var (harness, _, refusals) = BuildArmedNearWalls(wallTile);
+        var screenPosition = ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, wallTile);
+
+        harness.MapWindow.UpdateHoveredTile(screenPosition);
+        Assert.AreEqual(new Vector3Int(105, 100, 0), harness.ActionTargetingController.HoveredWalkAimTile, "The highlight is on the floor that will be hit, never the wall.");
+        harness.MapWindow.HandleClick(screenPosition);
+
+        Assert.IsFalse(PendingActionsOf(harness).Has(PlayerEntityId));
+        Assert.IsNotNull(harness.ComponentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).TargetMapPosition);
+        Assert.AreEqual(new Vector3Int(105, 100, 0), harness.PlayerMovement.Walk?.AimedTile);
+        Assert.IsNull(harness.MapViewState.ArmedActionId, "The walk carries it.");
+        Assert.IsEmpty(refusals);
+    }
+
+    [TestMethod]
+    public void AnArmedClickOnAWallJustPastRange_FiresAtOnceOnTheTileInReachBesideIt()
+    {
+        var wallTile = new Vector3Int(104, 100, 0);
+        var (harness, _, _) = BuildArmedNearWalls(wallTile);
+        var screenPosition = ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, wallTile);
+
+        harness.MapWindow.UpdateHoveredTile(screenPosition);
+        Assert.IsNull(harness.ActionTargetingController.HoveredWalkAimTile);
+        harness.MapWindow.HandleClick(screenPosition);
+
+        Assert.AreEqual(new Vector3Int(103, 100, 0), PendingActionsOf(harness).GetReadonly(PlayerEntityId).Selection.AimedTile);
+        Assert.IsNull(harness.ComponentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).TargetMapPosition);
+    }
+
+    [TestMethod]
+    public void AnArmedClickDeepInRock_StaysArmed_AndSaysWhy()
+    {
+        var rockCentre = new Vector3Int(108, 100, 0);
+        var (harness, actionId, refusals) = BuildArmedNearWalls(BlockAround(rockCentre, radius: 3));
+        var screenPosition = ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, rockCentre);
+
+        harness.MapWindow.UpdateHoveredTile(screenPosition);
+        Assert.IsNull(harness.ActionTargetingController.HoveredWalkAimTile);
+        harness.MapWindow.HandleClick(screenPosition);
+
+        Assert.IsFalse(PendingActionsOf(harness).Has(PlayerEntityId));
+        Assert.IsNull(harness.ComponentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).TargetMapPosition);
+        Assert.AreEqual(actionId, harness.MapViewState.ArmedActionId);
+        CollectionAssert.AreEqual(new[] { ActionTargetingController.CantAimThereText }, refusals);
+    }
+
+    [TestMethod]
+    public void AnArmedShiftClickOnAWallOutOfRange_LandsAsFarAsItReaches_WithoutWalking()
+    {
+        var wallTile = new Vector3Int(106, 100, 0);
+        var (harness, _, _) = BuildArmedNearWalls(wallTile);
+
+        harness.MapWindow.HandleClick(ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, wallTile), global::UIEngine.Input.KeyModifiers.Shift);
+
+        Assert.AreEqual(new Vector3Int(103, 100, 0), PendingActionsOf(harness).GetReadonly(PlayerEntityId).Selection.AimedTile);
+        Assert.IsNull(harness.ComponentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).TargetMapPosition);
+    }
+
+    [TestMethod]
+    [DataRow(false, 106)]
+    [DataRow(true, 105)]
+    public void ARepressAimedPastTheRange_WalksIntoRange_AsAClickThereDoes(bool isWallHovered, int expectedAimX)
+    {
+        var hoveredTile = new Vector3Int(106, 100, 0);
+        var (harness, _, refusals) = BuildArmedNearWalls(isWallHovered ? [hoveredTile] : []);
+        harness.MapWindow.UpdateHoveredTile(ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, hoveredTile));
+
+        harness.ActionTargetingController.HandleHotkeySlotPress(HotkeySlot.Slot5);
+
+        Assert.IsFalse(PendingActionsOf(harness).Has(PlayerEntityId));
+        Assert.IsTrue(harness.PlayerMovement.Walk!.IsWalking);
+        Assert.AreEqual(new Vector3Int(expectedAimX, 100, 0), harness.PlayerMovement.Walk.AimedTile);
+        Assert.AreEqual("Test Ranged", harness.PlayerMovement.ArrivalLabel);
+        Assert.IsNull(harness.MapViewState.ArmedSlot, "The walk carries it.");
+        Assert.IsEmpty(refusals);
+    }
+
+    [TestMethod]
+    public void ARepressAimedDeepInRock_StaysArmed_AndSaysWhy()
+    {
+        var rockCentre = new Vector3Int(108, 100, 0);
+        var (harness, _, refusals) = BuildArmedNearWalls(BlockAround(rockCentre, radius: 3));
+        harness.MapWindow.UpdateHoveredTile(ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, rockCentre));
+
+        harness.ActionTargetingController.HandleHotkeySlotPress(HotkeySlot.Slot5);
+
+        Assert.IsFalse(harness.PlayerMovement.Walk!.IsWalking);
+        Assert.AreEqual(HotkeySlot.Slot5, harness.MapViewState.ArmedSlot);
+        CollectionAssert.AreEqual(new[] { ActionTargetingController.CantAimThereText }, refusals);
+    }
+
+    [TestMethod]
+    public void ARepressAimedPastTheRange_WhilePaused_IsDenied_AndStaysArmed()
+    {
+        var (harness, _, _) = BuildArmedNearWalls();
+        harness.MapWindow.UpdateHoveredTile(ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, new Vector3Int(106, 100, 0)));
+        harness.MapViewState.IsPausedByPlayer = true;
+        var denials = 0;
+        harness.ActionTargetingController.ActivationDeniedWhilePaused += () => denials++;
+
+        harness.ActionTargetingController.HandleHotkeySlotPress(HotkeySlot.Slot5);
+
+        Assert.AreEqual(1, denials);
+        Assert.IsFalse(harness.PlayerMovement.Walk!.IsWalking);
+        Assert.AreEqual(HotkeySlot.Slot5, harness.MapViewState.ArmedSlot);
+    }
+
+    [TestMethod]
+    public void APressAfterTheDoubleTapWindow_IsASinglePress_AndOneOnItsLastFrame_IsADoubleTap()
+    {
+        foreach (var isWithinWindow in new[] { true, false })
+        {
+            var harness = BuildArmed(ArmedKind.Potion, TargetingMode.Ground, new Vector3Int(102, 100, 0));
+            for (var frame = 0; frame < global::UIEngine.Input.UiInputController.DoubleClickWindowFrames + (isWithinWindow ? 0 : 1); frame++)
+            {
+                harness.ActionTargetingController.AdvanceInputFrame();
+            }
+
+            harness.ActionTargetingController.HandleHotkeySlotPress(HotkeySlot.Slot5);
+
+            Assert.AreEqual(isWithinWindow, QueuedSelectionOf(harness)!.Value.HasMarkedEntity, "Drunk within the window, splashed after it.");
+        }
     }
 
     [TestMethod]

@@ -56,14 +56,20 @@ public sealed class IntentWriter(
         }
     }
 
+    /// <summary>Withdraws entityId's pending activation, if any, leaving its step.</summary>
+    public void WithdrawUse(int entityId)
+    {
+        pendingActions.Remove(entityId);
+        pendingItemActivations.Remove(entityId);
+    }
+
     /// <summary>Has entityId step to tile next, withdrawing any pending activation; null stands it still.</summary>
     /// <param name="keepsPendingUse">Whether a pending activation stays: it is FreeCast and moves nobody.</param>
     public void Step(int entityId, Vector3Int? tile, bool keepsPendingUse = false)
     {
         if (!keepsPendingUse)
         {
-            pendingActions.Remove(entityId);
-            pendingItemActivations.Remove(entityId);
+            WithdrawUse(entityId);
         }
 
         movements.TryUpdate(entityId, new SetNextMapPositionUpdate(tile));

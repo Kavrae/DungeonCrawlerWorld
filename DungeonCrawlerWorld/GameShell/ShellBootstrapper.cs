@@ -85,7 +85,7 @@ public static class ShellBootstrapper
             itemDropPlacement,
             menuCommands);
         var playerMovementController = new PlayerMovementController(commands.PlayerCommands, views.PlayerWalk, shellServices.Camera);
-        var playerItemDrops = new PlayerItemDrops(itemDropPlacement, actionTargetingController);
+        var playerItemDrops = new PlayerItemDrops(actionTargetingController);
         var dropCursorText = new DropCursorText(shellServices.CursorTextContent, actionTargetingController);
         _ = new ArmedDropHover(views.MapView, mapViewState, playerItemDrops, dropCursorText, actionTargetingController);
         _ = new ActivationRefusalCursorText(shellServices.CursorTextContent, actionTargetingController);

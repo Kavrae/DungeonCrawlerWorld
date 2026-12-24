@@ -36,12 +36,13 @@ internal static class TestActionStateViews
             mana: componentManager.IsRegistered<ManaComponent>() ? componentManager.GetPackedPool<ManaComponent>() : null);
 
     /// <summary>A TargetingView over a test's own pools and map, resolving through the same TargetResolution activations do. A pool the test didn't register reads as empty; with no key table nothing can be marked, so every selection lands as Ground.</summary>
-    public static TargetingView Targeting(ComponentManager componentManager, IMapQuery mapQuery, ActionCatalog? actionCatalog = null, ItemCatalog? itemCatalog = null, EntityKeys? entityKeys = null) =>
-        new(TargetResolution(componentManager, mapQuery, entityKeys));
+    /// <param name="knownWalls">The walls the player knows of; null for all of them.</param>
+    public static TargetingView Targeting(ComponentManager componentManager, IMapQuery mapQuery, ActionCatalog? actionCatalog = null, ItemCatalog? itemCatalog = null, EntityKeys? entityKeys = null, Engine.Tiles.ISightBlockers? knownWalls = null) =>
+        new(TargetResolution(componentManager, mapQuery, entityKeys), TargetResolution(componentManager, mapQuery, entityKeys, knownWalls));
 
     /// <summary>The TargetResolution under Targeting.</summary>
-    public static TargetResolution TargetResolution(ComponentManager componentManager, IMapQuery mapQuery, EntityKeys? entityKeys = null) =>
-        new(mapQuery, mapQuery as Engine.Tiles.ISightBlockers ?? EmptyPools.NoWalls,
+    public static TargetResolution TargetResolution(ComponentManager componentManager, IMapQuery mapQuery, EntityKeys? entityKeys = null, Engine.Tiles.ISightBlockers? walls = null) =>
+        new(mapQuery, walls ?? mapQuery as Engine.Tiles.ISightBlockers ?? EmptyPools.NoWalls,
                 componentManager.IsRegistered<TransformComponent>() ? componentManager.GetDirectPool<TransformComponent>() : EmptyPools.Direct<TransformComponent>(),
                 entityKeys ?? new EntityKeys(),
                 componentManager.IsRegistered<DeadComponent>() ? componentManager.GetPackedPool<DeadComponent>() : EmptyPools.Packed<DeadComponent>(),

@@ -89,6 +89,7 @@ public sealed class PlayerCommands
     private readonly TargetResolution _targetResolution;
     private readonly PlayerWalk? _walk;
     private readonly PlayerAttackRules? _attackRules;
+    private readonly Toggles? _toggles;
 
     /// <summary>The default attack under way: on whom, with what, and whether the player stands where they are instead of walking into range.</summary>
     private readonly record struct RepeatingAttack(EntityKey Target, Guid ActionId, string ActionName, bool StandsInPlace);
@@ -135,7 +136,8 @@ public sealed class PlayerCommands
         TargetResolution targetResolution,
         EventBus eventBus,
         PlayerWalk? walk = null,
-        PlayerAttackRules? attackRules = null)
+        PlayerAttackRules? attackRules = null,
+        Toggles? toggles = null)
     {
         _world = world;
         _transformPool = transformPool;
@@ -152,6 +154,7 @@ public sealed class PlayerCommands
         _targetResolution = targetResolution;
         _walk = walk;
         _attackRules = attackRules;
+        _toggles = toggles;
         if (walk is not null)
         {
             walk.Stopped += OnWalkStopped;
@@ -239,6 +242,22 @@ public sealed class PlayerCommands
 
     /// <summary>Whether the player holds the stack <paramref name="stackInstanceId"/> and its item will be ready before a command buffered now would expire.</summary>
     public bool CanQueueItemActivation(uint stackInstanceId) => WaitOfItem(stackInstanceId, _simulationClock.CurrentFrame) is { IsAccepted: true };
+
+    /// <summary>Turns off the player's <paramref name="toggle"/> now rather than on the next frame, replacing a waiting use and ending the default attack as any use does. Returns false, changing nothing, when it isn't on or its cooldown still holds.</summary>
+    /// <remarks>For a toggle turned off while an open menu holds the simulation, where a queued use would only happen once the menu closed. It neither waits for the action lock nor sets it, as a drop doesn't.</remarks>
+    /// <param name="activatedFromSlot">The hotkey slot it came from, if any: the slot that follows an item's unit to the stack it moves to.</param>
+    public bool TryTurnOffAtOnce(ActivatableReference toggle, HotkeySlot? activatedFromSlot = null)
+    {
+        if (_toggles is null || !_toggles.TryTurnOffAtOnce(_world.PlayerEntityId, in toggle, activatedFromSlot, _simulationClock.CurrentFrame))
+        {
+            return false;
+        }
+
+        EndAttack();
+        ClearUse();
+        _intents.WithdrawUse(_world.PlayerEntityId);
+        return true;
+    }
 
     /// <summary>How long a use has to wait.</summary>
     /// <param name="FramesUntilReady">ActivationQueries.FramesUntilReady.</param>

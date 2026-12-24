@@ -24,6 +24,9 @@ public sealed class ItemDropPresentationTests
     private static readonly Vector3Int PlayerPosition = new(20, 20, 0);
     private static readonly Vector3Int AdjacentTile = new(21, 21, 0);
     private static readonly Vector3Int TwoTilesAway = new(22, 20, 0);
+    private static readonly Vector3Int FarTile = new(26, 20, 0);
+    private static readonly Vector3Int BesideTheFarTile = new(25, 20, 0);
+    private static readonly Vector3Int FarShopTile = new(20, 26, 0);
     private static readonly Guid PotionItemId = Guid.NewGuid();
 
     private sealed record MapFixture(TestMapWindows.MapWindowHarness Map, uint StackInstanceId, RecordingDropPlacement Placement)
@@ -35,19 +38,33 @@ public sealed class ItemDropPresentationTests
         public List<(ItemDrop Drop, Vector3Int Tile)> ConfirmedDrops => Placement.ConfirmedDrops;
     }
 
-    /// <summary>Takes a drop on any tile but TwoTilesAway, recording every one it is asked to place.</summary>
+    /// <summary>Takes a drop within a tile of the player, refusing any farther as out of reach and any on FarShopTile as a shop's, and records every one it is asked to place.</summary>
     private sealed class RecordingDropPlacement : IItemDropPlacement
     {
         public List<(ItemDrop Drop, Vector3Int Tile)> ConfirmedDrops { get; } = [];
 
-        public bool CanDropAt(ItemDrop drop, Vector3Int tile) => tile != TwoTilesAway;
+        public Func<Vector3Int> PlayerPositionNow { get; set; } = () => PlayerPosition;
 
-        public bool CanLandAt(ItemDrop drop, Vector3Int tile) => CanDropAt(drop, tile);
+        /// <summary>What refuses a drop in reach, if anything.</summary>
+        public ItemDropRefusal RefusalInReach { get; set; }
 
-        public bool TryDropAt(ItemDrop drop, Vector3Int tile)
+        public ItemDropRefusal RefusalAt(ItemDrop drop, Vector3Int tile)
+        {
+            if (tile == FarShopTile)
+            {
+                return ItemDropRefusal.IntoShop;
+            }
+
+            var player = PlayerPositionNow();
+            return Math.Abs(tile.X - player.X) <= 1 && Math.Abs(tile.Y - player.Y) <= 1 ? RefusalInReach : ItemDropRefusal.OutOfReach;
+        }
+
+        public bool CanLandAt(ItemDrop drop, Vector3Int tile) => RefusalAt(drop, tile) == ItemDropRefusal.None;
+
+        public ItemDropRefusal TryDropAt(ItemDrop drop, Vector3Int tile)
         {
             ConfirmedDrops.Add((drop, tile));
-            return CanDropAt(drop, tile);
+            return RefusalAt(drop, tile);
         }
     }
 
@@ -58,8 +75,137 @@ public sealed class ItemDropPresentationTests
         var placement = new RecordingDropPlacement();
         var map = TestMapWindows.Create(60, 60, 1, PlayerPosition, itemCatalog: itemCatalog, dropPlacement: placement);
         map.ComponentManager.Merge(PlayerEntityId, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
+        placement.PlayerPositionNow = () => map.ComponentManager.GetDirectPool<TransformComponent>().GetReadonly(PlayerEntityId).Position;
         var stackInstanceId = InventoryActions.AddItem(map.ComponentManager, PlayerEntityId, PotionItemId, quantity: 3);
         return new MapFixture(map, stackInstanceId, placement);
+    }
+
+    private static void ArriveAt(MapFixture fixture, Vector3Int position)
+    {
+        var components = fixture.Map.ComponentManager;
+        var transform = components.GetDirectPool<TransformComponent>().GetReadonly(PlayerEntityId);
+        fixture.Map.World.MoveEntity(PlayerEntityId, position, transform);
+        TestTransforms.Set(components, PlayerEntityId, transform with { Position = position });
+        var movements = components.GetPackedPool<Game.Modules.Movement.Components.MovementComponent>();
+        movements.TrySet(PlayerEntityId, movements.GetReadonly(PlayerEntityId) with { NextMapPosition = null });
+        fixture.Targeting.FlushBufferedActivation();
+    }
+
+    private static Point ScreenPointOver(MapFixture fixture, Vector3Int tile)
+    {
+        var bounds = fixture.Map.MapWindow.Rectangle;
+        for (var screenY = bounds.Top; screenY < bounds.Bottom; screenY += 4)
+        {
+            for (var screenX = bounds.Left; screenX < bounds.Right; screenX += 4)
+            {
+                if (fixture.Map.Camera.TryGetHoveredTile(new Point(screenX, screenY), Vector2.Zero, out var columnRow) && columnRow.X == tile.X && columnRow.Y == tile.Y)
+                {
+                    return new Point(screenX, screenY);
+                }
+            }
+        }
+
+        throw new AssertFailedException($"{tile} isn't on screen.");
+    }
+
+    private static void PlaceWall(MapFixture fixture, Vector3Int tile) =>
+        fixture.Map.World.SetStructure(tile, new Game.Terrain.TerrainCell(fixture.Map.World.Terrain.Register(TestTerrain.Define("test:wall", "Wall", "", "#", Color.Gray, BlocksMovement: true))));
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void ADropOutOfReach_WalksThere_AndLandsOnArrival_WhetherConfirmedOrDragged(bool isDragged)
+    {
+        var fixture = BuildMap();
+        var drop = ItemDrop.OneUnitOf(fixture.StackInstanceId);
+        if (isDragged)
+        {
+            Assert.IsTrue(fixture.Targeting.CanPutDown(drop, FarTile));
+            fixture.Targeting.PutDown(drop, FarTile);
+        }
+        else
+        {
+            fixture.Targeting.ArmDrop(drop);
+            fixture.State.HoveredTile = FarTile;
+            Assert.IsFalse(fixture.Targeting.IsArmedConfirmRefused);
+            fixture.Targeting.TryConfirmActivationAtTile(FarTile);
+        }
+
+        Assert.IsTrue(fixture.Map.PlayerMovement.Walk!.IsWalking);
+        Assert.AreEqual(DropCursorText.DropText, fixture.Map.PlayerMovement.ArrivalLabel);
+        Assert.IsNull(fixture.State.ArmedDrop, "The walk carries it.");
+        Assert.IsEmpty(fixture.ConfirmedDrops);
+
+        ArriveAt(fixture, BesideTheFarTile);
+
+        CollectionAssert.AreEqual(new[] { (drop, FarTile) }, fixture.ConfirmedDrops);
+    }
+
+    [TestMethod]
+    public void ADropRefusedOnArrival_SaysWhy_AndArmsNothing()
+    {
+        var fixture = BuildMap();
+        var refusals = new List<string>();
+        fixture.Map.PlayerMovement.WalkRefused += refusals.Add;
+        fixture.Targeting.PutDown(ItemDrop.OneUnitOf(fixture.StackInstanceId), FarTile);
+
+        fixture.Placement.RefusalInReach = ItemDropRefusal.LootReserved;
+        ArriveAt(fixture, BesideTheFarTile);
+
+        CollectionAssert.AreEqual(new[] { ItemDropRefusalText.Describe(ItemDropRefusal.LootReserved) }, refusals);
+        Assert.IsFalse(fixture.State.IsAnythingArmed);
+    }
+
+    [TestMethod]
+    public void AFarWallOrShop_IsRefused_WithNoWalk()
+    {
+        var fixture = BuildMap();
+        var drop = ItemDrop.OneUnitOf(fixture.StackInstanceId);
+        PlaceWall(fixture, FarTile);
+        fixture.Targeting.ArmDrop(drop);
+
+        foreach (var tile in new[] { FarTile, FarShopTile })
+        {
+            fixture.State.HoveredTile = tile;
+            Assert.IsTrue(fixture.Targeting.IsArmedConfirmRefused, $"{tile}");
+            Assert.IsFalse(fixture.Targeting.CanPutDown(drop, tile), $"{tile}");
+            fixture.Targeting.TryConfirmActivationAtTile(tile);
+            Assert.IsFalse(fixture.Map.PlayerMovement.Walk!.IsWalking, $"{tile}");
+            Assert.AreEqual(drop, fixture.State.ArmedDrop, $"{tile}");
+        }
+    }
+
+    [TestMethod]
+    public void WhilePaused_AFarDropIsRefused_AndOneInReachLands()
+    {
+        var fixture = BuildMap();
+        var drop = ItemDrop.OneUnitOf(fixture.StackInstanceId);
+        fixture.State.IsPausedByPlayer = true;
+
+        Assert.IsFalse(fixture.Targeting.CanPutDown(drop, FarTile));
+        Assert.IsTrue(fixture.Targeting.CanPutDown(drop, AdjacentTile));
+        fixture.Targeting.PutDown(drop, FarTile);
+
+        Assert.IsFalse(fixture.Map.PlayerMovement.Walk!.IsWalking);
+    }
+
+    [TestMethod]
+    public void AFarTileIsLitUnderAnArmedDrop_OnlyWhereAClickWouldWalk()
+    {
+        var fixture = BuildMap();
+        fixture.Targeting.ArmDrop(ItemDrop.OneUnitOf(fixture.StackInstanceId));
+        var overFarTile = ScreenPointOver(fixture, FarTile);
+
+        fixture.Targeting.UpdateHoveredTile(overFarTile, Vector2.Zero);
+        Assert.AreEqual(FarTile, fixture.Targeting.HoveredWalkAimTile);
+
+        fixture.Targeting.UpdateHoveredTile(overFarTile, Vector2.Zero, standsInPlace: true);
+        Assert.IsNull(fixture.Targeting.HoveredWalkAimTile);
+        Assert.IsTrue(fixture.Targeting.IsArmedConfirmRefused, "With Shift held a click never walks.");
+
+        PlaceWall(fixture, FarTile);
+        fixture.Targeting.UpdateHoveredTile(overFarTile, Vector2.Zero);
+        Assert.IsNull(fixture.Targeting.HoveredWalkAimTile);
     }
 
     [TestMethod]
@@ -99,7 +245,7 @@ public sealed class ItemDropPresentationTests
         fixture.State.HoveredTile = AdjacentTile;
         Assert.IsFalse(fixture.Targeting.IsArmedConfirmRefused);
 
-        fixture.State.HoveredTile = TwoTilesAway;
+        fixture.State.HoveredTile = FarShopTile;
         Assert.IsTrue(fixture.Targeting.IsArmedConfirmRefused);
 
         fixture.State.HoveredTile = null;
@@ -107,15 +253,15 @@ public sealed class ItemDropPresentationTests
     }
 
     [TestMethod]
-    public void AConfirmThePlacementRefuses_StaysArmed()
+    public void AShiftClickOutOfReach_NeverWalks_AndStaysArmed()
     {
         var fixture = BuildMap();
         fixture.Targeting.ArmDrop(ItemDrop.OneUnitOf(fixture.StackInstanceId), HotkeySlot.Slot1);
-        fixture.State.HoveredTile = TwoTilesAway;
 
-        fixture.Targeting.HandleHotkeySlotPress(HotkeySlot.Slot1);
+        fixture.Targeting.TryConfirmActivationInPlace(ScreenPointOver(fixture, TwoTilesAway), Vector2.Zero);
 
         CollectionAssert.AreEqual(new[] { (ItemDrop.OneUnitOf(fixture.StackInstanceId), TwoTilesAway) }, fixture.ConfirmedDrops, "Any tile is offered: the drop rule decides.");
+        Assert.IsFalse(fixture.Map.PlayerMovement.Walk!.IsWalking);
         Assert.IsNotNull(fixture.State.ArmedDrop);
     }
 

@@ -66,6 +66,13 @@ public sealed class LayerSenses(MultiComponentPool<LayerSenseComponent> senses, 
         return sense == LayerSense.Earth || sight.Sees(entityId, otherEntityId);
     }
 
+    /// <summary>Whether entityId feels tile by Earth Sense, through walls and darkness: on the layer it joins to its own, in range.</summary>
+    public bool Feels(int entityId, Vector3Int tile) =>
+        transforms.TryGetReadonly(entityId, out var transform) &&
+        SenseBetween(transform.Position.Z, tile.Z) == LayerSense.Earth &&
+        Has(entityId, LayerSense.Earth) &&
+        GridDistance.ChebyshevDistance(transform.Position, transform.Size, tile, new Vector2Byte(1, 1)) <= RangeTiles;
+
     /// <summary>Gives entityId sense under heldGrantKey, its toggle's key or LayerSenseComponent.NoHeldGrantKey for one that lasts for good, which is never held twice.</summary>
     public static void Grant(MultiComponentPool<LayerSenseComponent> senses, int entityId, LayerSense sense, uint heldGrantKey)
     {

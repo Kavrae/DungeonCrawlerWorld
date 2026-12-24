@@ -23,6 +23,15 @@ public interface IToggleOwner
     bool EndsWhenHolderDies(ActivatableDefinition definition);
 }
 
+/// <summary>Turns a kind of toggle (an action, an item) off for its holder as a use of it does, but at once and whatever the action lock.</summary>
+/// <remarks>Registered with Toggles.RegisterTurnOff by the feature that runs the kind's uses.</remarks>
+public interface IToggleTurnOff
+{
+    /// <summary>Turns off toggle, starting its cooldown and publishing the use. False, changing nothing, when the holder is dead, it isn't on or its cooldown still holds.</summary>
+    /// <param name="activatedFromSlot">The hotkey slot it came from, if any: the slot that follows an item's unit to the stack it moves to.</param>
+    bool TryTurnOffAtOnce(int holderEntityId, in ActivatableReference toggle, HotkeySlot? activatedFromSlot, long now);
+}
+
 /// <summary>Switches an entity's toggles on and off: the one place a toggle's held effects are applied and taken back.</summary>
 /// <remarks>
 /// Each toggle that is on is an ActiveToggleComponent with a key of its own, and its definition's
@@ -34,6 +43,8 @@ public interface IToggleOwner
 public sealed class Toggles(MultiComponentPool<ActiveToggleComponent> activeToggles, EffectServices effectServices)
 {
     private readonly IToggleOwner?[] _owners = new IToggleOwner?[Enum.GetValues<ActivatableKind>().Length];
+
+    private readonly IToggleTurnOff?[] _turnOffs = new IToggleTurnOff?[Enum.GetValues<ActivatableKind>().Length];
 
     private uint _lastKey;
 
@@ -47,6 +58,21 @@ public sealed class Toggles(MultiComponentPool<ActiveToggleComponent> activeTogg
 
         _owners[(int)kind] = owner;
     }
+
+    /// <summary>Registers what turns toggles of this kind off at once. One per kind.</summary>
+    public void RegisterTurnOff(ActivatableKind kind, IToggleTurnOff turnOff)
+    {
+        if (_turnOffs[(int)kind] is not null)
+        {
+            throw new InvalidOperationException($"Toggles of kind {kind} already have a turn-off.");
+        }
+
+        _turnOffs[(int)kind] = turnOff;
+    }
+
+    /// <summary>Turns off holderEntityId's toggle as a use of it does, but at once and whatever the action lock (IToggleTurnOff). False when it stays as it was.</summary>
+    public bool TryTurnOffAtOnce(int holderEntityId, in ActivatableReference toggle, HotkeySlot? activatedFromSlot, long now) =>
+        _turnOffs[(int)toggle.Kind] is { } turnOff && turnOff.TryTurnOffAtOnce(holderEntityId, in toggle, activatedFromSlot, now);
 
     /// <summary>The feature that owns toggles of this kind; false when the build has none.</summary>
     public bool TryGetOwner(ActivatableKind kind, out IToggleOwner owner)

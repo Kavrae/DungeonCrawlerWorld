@@ -6,6 +6,7 @@ using Engine.Tiles;
 using Game.Modules.Actions;
 using Game.Modules.Containers;
 using Game.Modules.Core.Components;
+using Game.Modules.ItemPiles;
 using Presentation.Input;
 using Game.Views;
 using Game.World;
@@ -130,6 +131,8 @@ public sealed class MapWindow : Window, IContentDropTarget
         _pointerState = pointerState;
         _floatingTextController = floatingTextController;
         _floatingTextRenderer = floatingTextRenderer;
+
+        _actionTargeting.WalkToUseRequested += WalkToUse;
 
         // The renderer's cached images are told when the terrain under them changes -- World.SetTerrain
         // and World.SetStructure publish these for every runtime change, streaming per row.
@@ -612,17 +615,9 @@ public sealed class MapWindow : Window, IContentDropTarget
             {
                 _actionTargeting.TryConfirmActivationInPlace(mousePosition, ContentAbsolutePosition);
             }
-            else if (!IsPaused && _actionTargeting.TryGetWalkIntoRangeAt(mousePosition, ContentAbsolutePosition, out var armedWalk))
-            {
-                var activation = armedWalk.Activation;
-                if (_playerMovement.WalkToUse(armedWalk, IsPaused, () => UseOnArrival(activation), isForceMove: (InputModifiers & KeyModifiers.Alt) != 0))
-                {
-                    _actionTargeting.DisarmIfArmed(activation);
-                }
-            }
             else
             {
-                _actionTargeting.TryConfirmActivation(mousePosition, ContentAbsolutePosition);
+                _actionTargeting.TryConfirmActivation(mousePosition, ContentAbsolutePosition, isForceMove: (InputModifiers & KeyModifiers.Alt) != 0);
             }
 
             return true;
@@ -634,6 +629,21 @@ public sealed class MapWindow : Window, IContentDropTarget
         }
 
         return true;
+    }
+
+    /// <summary>Walks into range of armedWalk's aim and uses it on arrival, disarming it once the walk has taken it over -- the one path an armed click, a re-press of the armed slot and a drag released out of reach take.</summary>
+    private void WalkToUse(ArmedWalk armedWalk, bool isForceMove)
+    {
+        var activation = armedWalk.Activation;
+        if (activation.Drop is not null && _mapView.FindDropReceiverAt(armedWalk.Selection.AimedTile, out _) == DropReceiverKind.Container)
+        {
+            armedWalk = armedWalk with { Label = DropCursorText.AddText };
+        }
+
+        if (_playerMovement.WalkToUse(armedWalk, IsPaused, () => UseOnArrival(activation), isForceMove))
+        {
+            _actionTargeting.DisarmIfArmed(activation);
+        }
     }
 
     /// <summary>Uses what a walk into range set out to use, on arrival, at the aim as it stands now (a marked entity followed) -- whatever has been armed since, which stays armed: arming something only shows its reach. When it can't be used, the cursor says why and nothing is armed again.</summary>

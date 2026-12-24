@@ -10,8 +10,8 @@ namespace Presentation.Input.DragDrop;
 /// <summary>An item or currency dropped on the map goes into the container or corpse on that tile, or else is put down on the ground there.</summary>
 /// <remarks>
 /// What the player drags out of their own inventory or currency row (the whole stack, or all of
-/// one currency) is put down by IPlayerItemDrops.TryDropAt, the rule a menu Drop follows too: into a corpse or a container on
-/// any of its footprint tiles, or onto the ground on the player's own tile or one beside it. Anything else -- dragged from a
+/// one currency) is put down by IPlayerItemDrops.PutDown, the rule a menu Drop follows too: into a corpse or a container on
+/// any of its footprint tiles, or onto the ground, walking there first when it is out of reach. Anything else -- dragged from a
 /// corpse's or a container's window -- goes into a container on the tile (IMapViewQuery.FindDropReceiverAt, Game's decision) through the same transfer a drop
 /// on its window makes (InventoryTransferDropHandler), and onto the ground never. While held over a container, it is lit green
 /// when it would take the drop and red when it wouldn't (MapViewState.ContainerDropHighlight): no room, out of reach, its loot
@@ -40,7 +40,7 @@ public sealed class MapDropHandler(IMapViewQuery mapView, ShopView shopView, Map
             return false;
         }
 
-        return !TryGetGroundDrop(payload, out var drop) || !playerItemDrops.CanDropAt(drop, hit.Tile);
+        return !TryGetGroundDrop(payload, out var drop) || !playerItemDrops.CanPutDown(drop, hit.Tile);
     }
 
     public bool TryDrop(object payload, object? dropTarget, Point position)
@@ -54,7 +54,7 @@ public sealed class MapDropHandler(IMapViewQuery mapView, ShopView shopView, Map
 
             if (TryGetGroundDrop(payload, out var playerDrop) && dropTarget is MapPointerHit containerHit)
             {
-                playerItemDrops.TryDropAt(playerDrop, containerHit.Tile);
+                playerItemDrops.PutDown(playerDrop, containerHit.Tile);
             }
             else
             {
@@ -71,7 +71,7 @@ public sealed class MapDropHandler(IMapViewQuery mapView, ShopView shopView, Map
 
         if (TryGetGroundDrop(payload, out var drop))
         {
-            playerItemDrops.TryDropAt(drop, hit.Tile);
+            playerItemDrops.PutDown(drop, hit.Tile);
         }
 
         return true;
@@ -121,7 +121,7 @@ public sealed class MapDropHandler(IMapViewQuery mapView, ShopView shopView, Map
 
         if (TryGetGroundDrop(payload, out var playerDrop))
         {
-            accepts = playerItemDrops.CanDropAt(playerDrop, hit.Tile);
+            accepts = playerItemDrops.CanPutDown(playerDrop, hit.Tile);
             return true;
         }
 

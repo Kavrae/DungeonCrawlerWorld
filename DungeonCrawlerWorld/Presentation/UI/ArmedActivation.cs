@@ -1,11 +1,13 @@
 using Game.Modules.Actions;
+using Game.Modules.ItemPiles;
 
 namespace Presentation.UI;
 
-/// <summary>An action or an item stack as it is armed, with the hotbar slot that armed it: what a walk into range keeps and uses on arrival, whatever is armed by then.</summary>
-/// <param name="Activatable">The action or item stack, or null when nothing is armed.</param>
+/// <summary>An action, an item stack or a drop as it is armed, with the hotbar slot that armed it: what a walk into range keeps and uses on arrival, whatever is armed by then.</summary>
+/// <param name="Activatable">The action or item stack, or null when nothing, or a drop, is armed.</param>
 /// <param name="Slot">The hotbar slot it was armed from, or null for none.</param>
-public readonly record struct ArmedActivation(ActivatableReference? Activatable, HotkeySlot? Slot)
+/// <param name="Drop">What is being dropped, or null when it isn't a drop.</param>
+public readonly record struct ArmedActivation(ActivatableReference? Activatable, HotkeySlot? Slot, ItemDrop? Drop = null)
 {
     /// <summary>The armed action, or null for an item or nothing.</summary>
     public Guid? ActionId => Activatable is { Kind: ActivatableKind.Action } action ? action.ActionId : null;

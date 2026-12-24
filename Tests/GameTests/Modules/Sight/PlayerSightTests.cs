@@ -143,6 +143,103 @@ public sealed class PlayerSightTests
         Assert.IsTrue(scene.Sight.IsExplored(Tile(50 - PlayerSight.RadiusTiles, 50 - PlayerSight.RadiusTiles)));
     }
 
+    private static KnownWalls KnownWallsOf(Scene scene, MultiComponentPool<Game.Modules.Sight.Components.LayerSenseComponent>? senses = null) =>
+        new(scene.World, scene.Walls, scene.Sight, new LayerSenses(senses ?? NewSensePool(), scene.Transforms, scene.Sight), scene.World, scene.Transforms);
+
+    private static MultiComponentPool<Game.Modules.Sight.Components.LayerSenseComponent> NewSensePool() =>
+        BuiltInTestComponents.RegisterAll(new Engine.ECS.Components.ComponentManager(100, 50)).GetMultiPool<Game.Modules.Sight.Components.LayerSenseComponent>();
+
+    [TestMethod]
+    public void KnownWalls_HoldAWallOnlyOnceItIsExplored_AndKeepItAfter()
+    {
+        var scene = OpenRoom();
+        scene.Walls.Add(52, 50);
+        scene.Light.Darken(51, 49);
+        scene.Light.Darken(51, 50);
+        scene.Light.Darken(51, 51);
+        scene.Light.Darken(52, 49);
+        scene.Light.Darken(52, 51);
+        scene.Light.Darken(53, 49);
+        scene.Light.Darken(53, 50);
+        scene.Light.Darken(53, 51);
+        var known = KnownWallsOf(scene);
+        scene.Sight.Refresh();
+        var darkVersion = known.Version;
+
+        Assert.IsFalse(known.BlocksSight(52, 50, Ground), "In view, but too dark to see.");
+
+        scene.Light.Brighten(51, 50);
+        scene.Sight.Refresh();
+
+        Assert.IsTrue(known.BlocksSight(52, 50, Ground));
+        Assert.AreNotEqual(darkVersion, known.Version);
+
+        scene.MovePlayer(Tile(150, 150));
+        scene.Sight.Refresh();
+
+        Assert.IsTrue(known.BlocksSight(52, 50, Ground), "Explored for the session.");
+    }
+
+    [TestMethod]
+    public void KnownWalls_ChangeVersionOnlyWhenWhatIsKnownMay()
+    {
+        var scene = OpenRoom();
+        var known = KnownWallsOf(scene);
+        scene.Sight.Refresh();
+        scene.MovePlayer(Tile(51, 50));
+        scene.Sight.Refresh();
+        var version = known.Version;
+
+        scene.MovePlayer(Tile(50, 50));
+        scene.Sight.Refresh();
+
+        Assert.AreEqual(version, known.Version, "A step that explores nothing new.");
+
+        scene.Walls.Add(70, 50);
+
+        Assert.AreNotEqual(version, known.Version);
+    }
+
+    [TestMethod]
+    public void KnownWalls_AreAllOfThem_WhileAdminModeSeesEverything_AndTheMapsEdgeAlwaysBlocks()
+    {
+        var scene = OpenRoom();
+        scene.Walls.Add(150, 150);
+        scene.Walls.Add(-1, 50);
+        var known = KnownWallsOf(scene);
+        scene.Sight.Refresh();
+        var version = known.Version;
+
+        Assert.IsFalse(known.BlocksSight(150, 150, Ground));
+        Assert.IsTrue(known.BlocksSight(-1, 50, Ground));
+
+        scene.Sight.SetSeesEverything(true);
+
+        Assert.IsTrue(known.BlocksSight(150, 150, Ground));
+        Assert.AreNotEqual(version, known.Version);
+    }
+
+    [TestMethod]
+    public void KnownWalls_HoldTheWallsEarthSenseFeels_OnTheOtherLayer_InRange()
+    {
+        const int underGround = (int)MapLayer.UnderGround;
+        var scene = OpenRoom();
+        scene.Walls.Add(60, 50);
+        scene.Walls.Add(50 + LayerSenses.RangeTiles + 1, 50);
+        var senses = NewSensePool();
+        var known = KnownWallsOf(scene, senses);
+        scene.Sight.Refresh();
+
+        Assert.IsFalse(known.BlocksSight(60, 50, underGround));
+        var version = known.Version;
+
+        LayerSenses.Grant(senses, PlayerEntityId, LayerSense.Earth, Game.Modules.Sight.Components.LayerSenseComponent.NoHeldGrantKey);
+
+        Assert.IsTrue(known.BlocksSight(60, 50, underGround));
+        Assert.IsFalse(known.BlocksSight(50 + LayerSenses.RangeTiles + 1, 50, underGround));
+        Assert.AreNotEqual(version, known.Version);
+    }
+
     [TestMethod]
     public void AWall_HidesWhatIsBehindIt_ButIsSeenItself()
     {

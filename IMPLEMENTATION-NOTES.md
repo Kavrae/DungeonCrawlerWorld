@@ -155,25 +155,52 @@ games' own dodge timings -- the numbers used are TODO.md's own, not independentl
   `Tag.Self` special case the single-press re-confirm path (`HandleActionSlotPress`) already has: a
   `Tag.Self` action (Heal, Dodge) always auto-targets the caster's own tile directly, bypassing the
   occupied-tile hunt entirely rather than needing an occupant to exist.
-- The double-tap window is gone (2026-10-27): with Ground and Target modes there is no reason for a
-  quick re-press to differ from a slow one. Re-pressing an armed hotbar slot always activates. Every
-  activation -- key re-press, hotbar-slot click, map click, Dodge's WASD -- and the hover preview go
+- **A press of an armed slot is a click at the cursor; a double-tap uses it in place** (2026-12-24, replacing the
+  2026-10-27 rule that a quick re-press and a slow one were the same, and drank a potion either way). A single re-press
+  takes the click's own path (`ActionTargetingController.TryConfirmActivationAtTile`), walk into range included, in both
+  modes: a potion splashes or marks as a click there would, a melee swing walks up first. A re-press within the
+  double-click time of the press before it (`UiInputController.DoubleClickWindowFrames`, counted in input updates by
+  `AdvanceInputFrame`, so it works paused) never walks: a swing swings where the player stands, a potion is drunk, anything
+  else lands as far as it reaches toward the cursor, as a Shift-click does. The first press of a pair is never held back,
+  so double-tapping a slot that was already armed uses it as a click on the first press. With the cursor off the map there
+  is no tile to click, and a single re-press swings, drinks or marks a target near the player.
+- Every activation -- key re-press, hotbar-slot click, map click -- and the hover preview go
   through one selection, `ActionTargetingController.TrySelectActivationTarget`, one rule for actions
   and items: an Adjacent/Self shape lands around the caster, whatever the mode; a
-  `GameTags.TargetingSelf` action or item used from the hotbar lands on the player (a potion is drunk,
-  Dodge dodges in place), while a map click with one follows the mode; Ground mode (the player's, or a
+  `GameTags.TargetingSelf` action or item double-tapped lands on the player (a potion is drunk),
+  while a click or single re-press with one follows the mode; Ground mode (the player's, or a
   GroundOnly activator's) lands on the cursor tile in range -- a potion splashes; Target mode marks the
   target on the cursor tile in range, else (a TargetingSelf map click) the player, else the target in
   range nearest the cursor, or nearest the player with the cursor off the map -- searched only
   `MapViewState.TargetSearchDistanceTiles` (default 2, Manhattan) around that point. That search is fuzzy
   targeting (2026-11-20): equally near tiles go to the one whose target Target mode prefers on a single
   tile -- Blocking, then Tiny, then Phasing (`MarkingPriority`, `TargetResolution.MarkingPriorityAt`, the
-  same rule as `PickMarked`) -- and only then to the one nearer the player. Ground mode never searches: it
-  is exactly the tile aimed at (a wall excepted). Nothing to land on, or a
+  same rule as `PickMarked`) -- and only then to the one nearer the player. Ground mode is exactly the tile
+  aimed at, except that a wall stands for the floor beside it (next bullet). Nothing to land on, or a
   refused confirm, leaves it armed with nothing paid. "Off the map" includes over another window: the
   map reads a hovered tile only while `PointerState.IsOver` it (`PointerState.HoveredElement`, the
   element the input handlers were handed that frame), so a hotbar click isn't aimed at the tile under
   the hotbar.
+- **In Ground mode a wall stands for the floor beside it** (2026-12-24, PLAN-non-targetable-tiles.md). What can't be aimed
+  at is Game's `TargetResolution.IsTargetableTile`: a wall, or off the map. The search distance is
+  `MapViewState.TargetSearchDistanceTiles`.
+  - **In reach near it:** the use lands on the nearest tile in reach, ties going to the one nearer the player.
+  - **Out of reach:** the click walks into range of the nearest floor the player has a clear line to
+    (`TargetResolution.NearestTargetableTile`), whatever the action's own aim rule is, so a wall never stands for a room
+    behind it.
+  - **Neither:** the confirm is refused with "Can't aim there", armed and unpaid.
+  - **Not for a drop or a toggle being put down:** those follow the drop rule, on the tile pointed at (walked to when it is
+    out of reach: "Item piles and dropping") or nowhere.
+- **The player's aim shows only what they know** (same plan, Decision 5), so aiming never gives away a wall or a creature.
+  - `GameModuleContext.PlayerAimResolution` is a second `TargetResolution`, which `TargetingView` answers the highlight, the
+    hover preview and the choice of tile from. Whatever lands, windup telegraphs, NPCs and the search for a walk into range
+    use the real one.
+  - **Walls** are `KnownWalls`: a wall blocks once explored, while Earth Sense feels it, or in Admin Mode, which is when the
+    map draws it. Its `Version` follows what is known, so a cached highlight or preview does too.
+  - **Creatures:** a previewed projectile passes through one the player can't see or sense (`pathsMeetOnlyWhatIsSeen`). The
+    shot itself still hits it, so it may stop short of its preview.
+  - **An aim an unseen wall stops** is refused when confirmed (`TargetingView.IsStoppedByUnseenWall`): "Can't aim there",
+    armed and unpaid. Only the aim is asked: a shape such a wall merely cuts short still lands.
 - Ground mode fires on a tile with nothing on it, for every shape and every activator, and pays its
   activation effects as usual (decided 2026-11-02): aiming at a space that holds no target when it is
   aimed is deliberate, and future gameplay depends on it; a miss animation will show it. Only Target
@@ -535,7 +562,15 @@ Landed 2026-11-07 to 2026-11-08 (replaced TODO.md "Dropping items on the ground"
   - The menu arms `MapViewState.ArmedDrop`. `ActionTargetingController` aims it through a private `DropTargeting`
     activator; a Game activator would need a content codec.
   - A confirm places it on the exact tile through `IItemDropPlacement` (`ItemDropPlacement` over `ItemDropCommands`, a
-    constructor dependency of `ActionTargetingController`), whose `CanDropAt` drives the refusal cursor.
+    constructor dependency of `ActionTargetingController`), whose `RefusalAt` says why a tile won't take it now.
+  - **Out of reach, it walks there and then drops** (2026-12-24), as an attack out of range does: a menu Drop's click or single
+    re-press, a drag released on the map (`IPlayerItemDrops.PutDown`, armed or not), and a toggle item or toggle action being
+    put down. One question decides it, `ActionTargetingController.TryGetWalkToPutDown`: only `OutOfReach` stops the drop, and
+    the tile isn't a wall the player knows. The refusal cursor, the container wash and the lit tile (`HoveredWalkAimTile`) all
+    ask it. The walk ends where the aimed tile is within `ItemDrops.Targeting`, for a container too, and carries the drop
+    (`ArmedActivation.Drop`), disarming it. On arrival it goes through `TryDropAt`, and a refusal that only shows from close by
+    (loot reserved, no room, a wall seen on the way) is said at the cursor. Never with Shift or a double-tap, and never while
+    paused, where a drop in reach still lands. A standing shop is refused from any distance.
   - An armed drop carries the drag ghost (`DragGhostContent`, at hotbar-slot size), and `ArmedDropHover` gives it a drag's
     green/red container wash and "Add". A menu option behaves exactly like its matching gesture.
   - A drag of the player's own goods held over the map for `ItemDetailsWindowController.PointerAwayGraceFrames` arms its
@@ -3352,7 +3387,8 @@ remembers what they have seen, and walls stop light and every aura. The dungeon 
   - **Floating text** asks the sight when a text is released, in `Update` after the frame's `SightSystem`, never as
     its event is published mid-frame against the frame before's sight.
   - **Target mode** marks only what the player sees: `TargetingView.Select`/`MarkingPriorityAt` take the viewer's id and
-    Game asks its sight; an NPC's aim is never limited. A windup is telegraphed when the player sees the creature or
+    Game asks its sight; an NPC's aim is never limited. The rest of the player's aim shows only what they know too ("The
+    player's aim shows only what they know"). A windup is telegraphed when the player sees the creature or
     any tile it will land on (`MapGameOverlay.IsTelegraphSeen`).
   - **The inspector:** an inspected entity out of sight shows "Out of sight" and stays inspected.
   - **Admin Mode** sees everything, fully lit, in Game: `GameLoop` carries the F12 flag to
@@ -3461,8 +3497,10 @@ that is the step rule repeated.
     the ground follows the cursor. The hold follows only once the cursor has moved `TapThresholdPixels` on screen,
     since the camera moves the map under a still cursor. A held Force Move passing over a tile known to be blocked keeps
     the destination it had.
-  - **Armed.** An armed action confirmed out of range walks into range, then confirms (`TryGetWalkIntoRangeAt`); with
-    Alt the walk into range is a Force Move. With Shift it never walks: what is armed is used from where the player
+  - **Armed.** An armed action confirmed out of range, by a click or a single re-press of its slot, walks into range, then
+    confirms (`TryConfirmActivationAtTile`, which raises `WalkToUseRequested` for the map window to start the walk); in Ground
+    mode a wall walks to the floor beside it. With
+    Alt the walk into range is a Force Move. With Shift, or on a double-tap, it never walks: what is armed is used from where the player
     stands, on the clicked tile when it is in reach; else, in Target mode, on a target in reach near it (as a click would
     mark one, `NearestTargetTile`); else on the nearest tile it can be aimed at toward it -- a spell
     cast at its maximum range toward the target, a swing at the air (`TryConfirmActivationInPlace`, `standsInPlace` on
@@ -3856,6 +3894,15 @@ never a copy. A menu option that can't be taken now is shown disabled, not left 
   goes out the first time a pile can't pay. A refused drop leaves it lit and carried. Design B of the two considered:
   anchoring the aura while the item stayed carried was rejected, since it leaves the item in the pack while it works
   elsewhere and needs a placement state every transfer must carry.
+- **Turning a toggle off behind an open menu happens at once** (2026-12-24). "Turn off" in the inventory seemed not to
+  refresh the cell. The cell was right: the use was queued, an open menu window holds the simulation, and so the item stayed
+  lit until the window closed (or for good, when the action lock had more than the buffer's 0.25 s left). Drops had the same
+  problem. While `UiLayerStack.IsMenuModeActive`, `ActionTargetingController` calls `PlayerCommands.TryTurnOffAtOnce`, for
+  items and actions, from a grid or a hotbar slot. It goes through the activation systems' own uses
+  (`Toggles.TryTurnOffAtOnce`, `IToggleTurnOff`, `Activations.TryTurnOffAtOnce`), so it starts the cooldown, publishes
+  `ActivationUsedEvent` and moves the pressed slot as ever, but neither waits for the action lock nor sets it. A cooldown
+  still running refuses it, and doesn't run down while the menu is open. With no menu open a turn-off is queued and timed as
+  before; turning on closes the windows and is queued.
 
 ### AuraExposureComponent growth: not a leak (leak detector fix)
 
@@ -5898,7 +5945,7 @@ Decision 5). Magic Missile joins Ground and Flying; Earth Missile, a test copy t
   shaped by none of their stats, as terrain's is. The creature's own IncomingDamage modifiers and immunities count.
 - **It waits for the action lock and takes it** (`ActionLocked`), since otherwise a stack dropped one at a time is a free hit
   each. Paused, that means one drop. A toggle item lit in Ground mode is dropped by a use with a lock of its own, so it does
-  neither (`isPartOfUse`), and Presentation asks `CanLandAt` rather than `CanDropAt` for it.
+  neither (`isPartOfUse`), and Presentation asks `CanLandAt` rather than `RefusalAt` for it.
 - **A dead flyer** (`FallingFlyers`, subscribed after `DeathSystem`, so it is already a corpse that blocks nothing) goes
   through `EntityTeleporter` to the nearest place its whole footprint fits between walls (`OpenTiles`, which item piles
   put back after an unload use too), and hurts nobody. With none within 16 tiles it stays in the air.

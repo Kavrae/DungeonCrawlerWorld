@@ -32,11 +32,11 @@ public sealed class DragDropArmingTests
 
         public void ArmDrop(ItemDrop drop, HotkeySlot? slot = null) => actionTargeting.ArmDrop(drop, slot);
 
-        public bool CanDropAt(ItemDrop drop, Vector3Int tile) => true;
+        public bool CanPutDown(ItemDrop drop, Vector3Int tile) => true;
 
-        public bool CanLandAt(ItemDrop drop, Vector3Int tile) => true;
-
-        public bool TryDropAt(ItemDrop drop, Vector3Int tile) => true;
+        public void PutDown(ItemDrop drop, Vector3Int tile)
+        {
+        }
     }
 
     private sealed record Fixture(TestMapWindows.MapWindowHarness Map, DragDropArming Handler, CursorTextContent CursorText, DropCursorText DropCursorText, uint StackInstanceId)

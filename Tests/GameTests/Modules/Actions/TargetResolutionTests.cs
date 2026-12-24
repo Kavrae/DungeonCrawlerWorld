@@ -46,10 +46,12 @@ public sealed class TargetResolutionTests
         }
 
         /// <summary>A resolution over this session where the caster sees only seenEntityIds and anyone else everything, as the player's sight is asked.</summary>
-        public TargetResolution ResolutionSeeing(params int[] seenEntityIds) =>
+        public TargetResolution ResolutionSeeing(params int[] seenEntityIds) => ResolutionSeeing(pathsMeetOnlyWhatIsSeen: false, seenEntityIds);
+
+        public TargetResolution ResolutionSeeing(bool pathsMeetOnlyWhatIsSeen, params int[] seenEntityIds) =>
             new(Build.World, Build.World, Components.GetDirectPool<TransformComponent>(), Build.Context.EntityKeys, Components.GetPackedPool<DeadComponent>(),
                 Components.GetMultiPool<NonBlockingComponent>(), Components.GetPackedPool<Game.Modules.AbilityScores.Components.AbilityScoresComponent>(), Build.Context.SimulationScope,
-                new CasterSeeing(CasterId, seenEntityIds), Build.Context.LayerSenses);
+                new CasterSeeing(CasterId, seenEntityIds), Build.Context.LayerSenses, pathsMeetOnlyWhatIsSeen);
 
         public void GiveSense(LayerSense sense) => LayerSenses.Grant(Components.GetMultiPool<LayerSenseComponent>(), CasterId, sense, LayerSenseComponent.NoHeldGrantKey);
 
@@ -407,6 +409,154 @@ public sealed class TargetResolutionTests
         Assert.IsFalse(session.Resolution.IsAimable(session.CasterId, SingleTargetRangeEight.Targeting, wallTile));
         Assert.IsTrue(session.Resolution.IsTargetableTile(session.CasterId, behindWall));
         Assert.IsTrue(session.Resolution.IsAimable(session.CasterId, SingleTargetRangeEight.Targeting, behindWall), "With no sight rule, the tile behind the wall is still aimable.");
+    }
+
+    /// <summary>Nothing is explored in this session, so every wall in it is one the player hasn't seen.</summary>
+    [TestMethod]
+    public void AWallThePlayerHasntSeen_StaysInTheirAim_AndSoDoesTheFloorBehindIt_WhileWhatLandsReadsIt()
+    {
+        var session = BuildSession();
+        var activator = Immediate(new TargetingSpec(TargetShape.Circle, MaximumRange: 8, AreaSize: 2, AimLineOfSight: LineOfSightRule.Required, ShapeLineOfSight: LineOfSightRule.Required));
+        var spec = activator.Targeting;
+        var floorBehind = TargetPosition with { X = TargetPosition.X + 1 };
+        var openFloor = TargetPosition with { X = TargetPosition.X - 1 };
+        session.Wall(TargetPosition);
+        var view = new Game.Views.TargetingView(session.Resolution, session.Build.Context.PlayerAimResolution);
+        List<Vector3Int> aimable = [], reached = [], previewed = [];
+
+        view.ResolveReachable(spec, CasterPosition, new Vector2Byte(1, 1), Ground, aimable, reached);
+        view.Resolve(session.CasterId, activator, TargetSelection.Ground(openFloor, spec), previewed);
+
+        CollectionAssert.Contains(aimable, TargetPosition);
+        CollectionAssert.Contains(aimable, floorBehind);
+        CollectionAssert.Contains(previewed, floorBehind);
+        Assert.IsTrue(view.IsTargetableTile(session.CasterId, TargetPosition));
+        Assert.IsTrue(view.IsStoppedByUnseenWall(session.CasterId, spec, TargetPosition));
+        Assert.IsTrue(view.IsStoppedByUnseenWall(session.CasterId, spec, floorBehind));
+        Assert.IsFalse(view.IsStoppedByUnseenWall(session.CasterId, spec, openFloor), "Its area is cut short by the wall, but it lands.");
+        Assert.IsFalse(session.Resolution.IsAimable(session.CasterId, spec, TargetPosition), "An NPC's aim.");
+        Assert.IsFalse(session.Resolution.IsAimable(session.CasterId, spec, floorBehind));
+        CollectionAssert.DoesNotContain(session.Resolve(activator, TargetSelection.Ground(openFloor, spec)).Tiles, floorBehind);
+
+        session.Build.Context.PlayerSight.SetSeesEverything(true);
+        view.ResolveReachable(spec, CasterPosition, new Vector2Byte(1, 1), Ground, aimable, reached);
+
+        CollectionAssert.DoesNotContain(aimable, TargetPosition);
+        CollectionAssert.DoesNotContain(aimable, floorBehind);
+        Assert.IsFalse(view.IsStoppedByUnseenWall(session.CasterId, spec, floorBehind), "Nothing is unseen, so it is out of reach like any other tile.");
+    }
+
+    [TestMethod]
+    public void APreviewedPath_PassesThroughACreatureTheCasterDoesntSee_AndStopsOnOneItDoes_WhileWhatLandsHitsEither()
+    {
+        var session = BuildSession();
+        var bolt = Immediate(new TargetingSpec(TargetShape.None, MaximumRange: 8, Path: TargetPath.Projectile, ProjectileHitCount: 1));
+        var creatureId = session.Spawn(Goblin.Id, TargetPosition);
+        var floorBehind = TargetPosition with { X = TargetPosition.X + 1 };
+        var selection = TargetSelection.Ground(TargetPosition with { X = TargetPosition.X + 3 }, bolt.Targeting);
+        List<Vector3Int> landed = [], previewedUnseen = [], previewedSeen = [];
+
+        new Game.Views.TargetingView(session.Resolution, session.ResolutionSeeing(pathsMeetOnlyWhatIsSeen: true)).Resolve(session.CasterId, bolt, selection, previewedUnseen);
+        new Game.Views.TargetingView(session.Resolution, session.ResolutionSeeing(pathsMeetOnlyWhatIsSeen: true, creatureId)).Resolve(session.CasterId, bolt, selection, previewedSeen);
+        var resolved = session.ResolutionSeeing().Resolve(session.CasterId, bolt.Targeting, selection, landed);
+
+        CollectionAssert.Contains(previewedUnseen, floorBehind);
+        CollectionAssert.Contains(previewedSeen, TargetPosition);
+        CollectionAssert.DoesNotContain(previewedSeen, floorBehind);
+        CollectionAssert.AreEqual(new[] { creatureId }, resolved.PathHitEntityIds.ToArray());
+    }
+
+    [TestMethod]
+    public void ThePlayersPreviewedPath_PassesThroughACreatureInTheDark_UntilAdminModeSeesIt()
+    {
+        var session = BuildSession();
+        session.Build.World.PlayerEntityId = session.CasterId;
+        var bolt = Immediate(new TargetingSpec(TargetShape.None, MaximumRange: 8, Path: TargetPath.Projectile, ProjectileHitCount: 1));
+        var creatureId = session.Spawn(Goblin.Id, TargetPosition);
+        var floorBehind = TargetPosition with { X = TargetPosition.X + 1 };
+        var selection = TargetSelection.Ground(TargetPosition with { X = TargetPosition.X + 3 }, bolt.Targeting);
+        var view = new Game.Views.TargetingView(session.Resolution, session.Build.Context.PlayerAimResolution);
+        List<Vector3Int> previewed = [];
+
+        view.Resolve(session.CasterId, bolt, selection, previewed);
+
+        CollectionAssert.Contains(previewed, floorBehind);
+        CollectionAssert.AreEqual(new[] { creatureId }, session.Resolve(bolt, selection).Resolved.PathHitEntityIds.ToArray(), "What lands still hits it.");
+
+        session.Build.Context.PlayerSight.SetSeesEverything(true);
+        view.Resolve(session.CasterId, bolt, selection, previewed);
+
+        CollectionAssert.Contains(previewed, TargetPosition);
+        CollectionAssert.DoesNotContain(previewed, floorBehind);
+    }
+
+    [TestMethod]
+    public void NearestTargetableTile_BesideAWall_IsTheOneNearestTheCaster()
+    {
+        var session = BuildSession();
+        var wallTile = new Vector3Int(20, 5, Ground);
+        session.Wall(wallTile);
+
+        Assert.AreEqual(new Vector3Int(19, 5, Ground), session.Resolution.NearestTargetableTile(session.CasterId, wallTile, 2), "Four tiles are one from the wall; the caster is to the west.");
+    }
+
+    [TestMethod]
+    public void NearestTargetableTile_InThickRock_IsOnTheCastersSide_OrNone()
+    {
+        var session = BuildSession();
+        for (var x = 20; x < 24; x++)
+        {
+            for (var y = 0; y < 40; y++)
+            {
+                session.Wall(new Vector3Int(x, y, Ground));
+            }
+        }
+
+        Assert.AreEqual(new Vector3Int(19, 5, Ground), session.Resolution.NearestTargetableTile(session.CasterId, new Vector3Int(21, 5, Ground), 2));
+        Assert.IsNull(session.Resolution.NearestTargetableTile(session.CasterId, new Vector3Int(22, 5, Ground), 2), "The floor two tiles on, at 24, is out of sight behind the rock.");
+    }
+
+    [TestMethod]
+    public void NearestTargetableTile_AtTheMapsEdge_NeverLeavesTheMap()
+    {
+        var session = BuildSession();
+        var cornerWall = new Vector3Int(0, 0, Ground);
+        foreach (var (x, y) in new[] { (0, 0), (1, 0), (0, 1), (2, 0), (0, 2) })
+        {
+            session.Wall(new Vector3Int(x, y, Ground));
+        }
+
+        Assert.AreEqual(new Vector3Int(1, 1, Ground), session.Resolution.NearestTargetableTile(session.CasterId, cornerWall, 2));
+    }
+
+    [TestMethod]
+    public void NearestTargetableTile_IsSeenFromAnyTileOfALargeFootprint()
+    {
+        var session = BuildSession();
+        var largeId = session.Spawn(Goblin.Id, new Vector3Int(5, 20, Ground), new Vector2Byte(2, 2));
+        for (var x = 0; x < 40; x++)
+        {
+            if (x != 6)
+            {
+                session.Wall(new Vector3Int(x, 22, Ground));
+            }
+        }
+
+        var wallTile = new Vector3Int(6, 30, Ground);
+        session.Wall(wallTile);
+
+        Assert.AreEqual(new Vector3Int(6, 29, Ground), session.Resolution.NearestTargetableTile(largeId, wallTile, 2), "Seen through the gap from the footprint's east column.");
+    }
+
+    [TestMethod]
+    public void NearestTargetableTile_OnAnotherLayer_MeetsTheWallsOfBoth()
+    {
+        var session = BuildSession();
+        const int Flying = (int)MapLayer.Flying;
+        session.Wall(new Vector3Int(20, 5, Flying));
+        session.Wall(new Vector3Int(19, 5, Ground));
+
+        Assert.AreEqual(new Vector3Int(18, 5, Flying), session.Resolution.NearestTargetableTile(session.CasterId, new Vector3Int(19, 5, Flying), 2));
     }
 
     [TestMethod]

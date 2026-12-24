@@ -57,6 +57,9 @@ public sealed class PlayerSight(IPlayerQuery playerQuery, DirectComponentPool<Tr
     /// <summary>Changes whenever the view is worked out again or lost, or SeesEverything changes, so a cache of what is seen or explored can be kept until it does.</summary>
     public int Version { get; private set; }
 
+    /// <summary>Changes whenever some tile is explored for the first time (IsExplored).</summary>
+    public int ExploredVersion { get; private set; }
+
     /// <summary>Admin Mode's sight: the player sees every entity (CanSee, Sees) and the map is drawn all lit. Set through SightAdminCommands.</summary>
     public bool SeesEverything { get; private set; }
 
@@ -216,6 +219,7 @@ public sealed class PlayerSight(IPlayerQuery playerQuery, DirectComponentPool<Tr
 
     private void Explore()
     {
+        var hasExplored = false;
         var maxX = _inView.MinX + _inView.Width;
         var maxY = _inView.MinY + _inView.Height;
         for (var y = _inView.MinY; y < maxY; y++)
@@ -226,8 +230,14 @@ public sealed class PlayerSight(IPlayerQuery playerQuery, DirectComponentPool<Tr
                 if (!_explored.IsSet(tile) && IsSeenOnSightLayer(x, y, _inView.Layer) && map.IsOnMap(tile))
                 {
                     _explored.Set(tile);
+                    hasExplored = true;
                 }
             }
+        }
+
+        if (hasExplored)
+        {
+            ExploredVersion++;
         }
     }
 

@@ -42,6 +42,17 @@ public sealed class ToggleItemPresentationTests
         public required ActionTargetingController ActionTargeting { get; init; }
         public required MapViewState MapViewState { get; init; }
         public required Game.World.World World { get; init; }
+        public required UiLayerStack Layers { get; init; }
+
+        public int ActiveToggleCount => Ecs.ComponentManager.GetMultiPool<ActiveToggleComponent>().CountForEntity(PlayerEntityId);
+
+        /// <summary>Opens a menu window, as the Inventory and Actions windows are: from then on the game runs no frames.</summary>
+        public void OpenMenuWindow()
+        {
+            var window = TestElementPoolServiceFactory.Create(TestFonts.Shared).CreateElement<Window>(null, new ElementOptions());
+            Layers.Add(UiLayer.DynamicHud, window);
+            Layers.OpenMenuWindow(window);
+        }
 
         public Vector3Int PlayerPosition => Ecs.ComponentManager.GetDirectPool<TransformComponent>().GetReadonly(PlayerEntityId).Position;
 
@@ -98,22 +109,23 @@ public sealed class ToggleItemPresentationTests
         components.Merge(playerEntityId, new HotkeyExpansionUnlockComponent(unlockedSlotCount: 10));
 
         var mapViewState = new MapViewState { TargetingMode = TargetingMode.Target };
-        var entityActions = EntityActions.For(components, session.Catalogs.ActionCatalog, session.Catalogs.Definitions);
+        var layers = new UiLayerStack();
+
         var actionTargeting = new ActionTargetingController(
             world,
             mapViewState,
             TestMapCameras.Over(world),
-            new UiLayerStack(),
+            layers,
             session.Catalogs.ItemCatalog,
             new TransformView(components),
             new HotkeyBindingView(components),
             new InventoryView(components, session.Catalogs.ItemCatalog),
-            new ActionStateView(components, entityActions, session.Catalogs.ItemCatalog, localTierRoster: null, TestActionStateViews.EffectServicesOver(components)),
+            session.Views.ActionStateView,
             session.Views.TargetingView,
             session.Commands.PlayerCommands,
             simulationClock: ecs.SystemManager.Clock, dropPlacement: new global::Presentation.UI.Inventory.ItemDropPlacement(session.Commands.ItemDropCommands, mapViewState), menuCommands: new MenuCommandCatalog());
 
-        return new InputHarness { Ecs = ecs, Items = session.Catalogs.ItemCatalog, PlayerEntityId = playerEntityId, ActionTargeting = actionTargeting, MapViewState = mapViewState, World = world };
+        return new InputHarness { Ecs = ecs, Items = session.Catalogs.ItemCatalog, PlayerEntityId = playerEntityId, ActionTargeting = actionTargeting, MapViewState = mapViewState, World = world, Layers = layers };
     }
 
     [TestMethod]
@@ -192,19 +204,101 @@ public sealed class ToggleItemPresentationTests
         Assert.AreEqual(2, announcements);
     }
 
+    /// <summary>Confirms what is armed on tile the way named: a double-tap or single re-press of slot, or a map click.</summary>
+    private static void Confirm(InputHarness harness, HotkeySlot slot, Vector3Int tile, ConfirmGesture gesture)
+    {
+        harness.MapViewState.HoveredTile = tile;
+        if (gesture == ConfirmGesture.Click)
+        {
+            harness.ActionTargeting.TryConfirmActivationAtTile(tile);
+            return;
+        }
+
+        if (gesture == ConfirmGesture.Repress)
+        {
+            for (var frame = 0; frame <= global::UIEngine.Input.UiInputController.DoubleClickWindowFrames; frame++)
+            {
+                harness.ActionTargeting.AdvanceInputFrame();
+            }
+        }
+
+        harness.ActionTargeting.HandleHotkeySlotPress(slot);
+    }
+
+    public enum ConfirmGesture
+    {
+        DoubleTap,
+        Repress,
+        Click,
+    }
+
     [TestMethod]
-    public void AGroundModeToggleArmedOverATileOutOfDropReach_IsRefusedByTheDropRule_AndStaysArmed()
+    [DataRow(ConfirmGesture.Repress)]
+    [DataRow(ConfirmGesture.Click)]
+    public void AGroundModeToggleArmedOverATileOutOfDropReach_WalksThere_AndIsPutDownLitOnArrival(ConfirmGesture gesture)
     {
         var harness = BuildInput();
         harness.MapViewState.TargetingMode = TargetingMode.Ground;
         harness.FrameUntil(() => !harness.IsPlayerLocked);
         harness.ActionTargeting.HandleHotkeySlotPress(HotkeySlot.Slot6);
+        ArmedWalk? requested = null;
+        harness.ActionTargeting.WalkToUseRequested += (walk, _) => requested = walk;
+        var farTile = harness.PlayerPosition + new Vector3Int(3, 0, 0);
 
-        harness.MapViewState.HoveredTile = harness.PlayerPosition + new Vector3Int(3, 0, 0);
+        harness.MapViewState.HoveredTile = farTile;
+        Assert.IsFalse(harness.ActionTargeting.IsArmedConfirmRefused);
+        Confirm(harness, HotkeySlot.Slot6, farTile, gesture);
+
+        Assert.AreEqual(farTile, requested?.Selection.AimedTile);
+        Assert.IsFalse(harness.IsIdolLit);
+
+        var transform = harness.Ecs.ComponentManager.GetDirectPool<TransformComponent>().GetReadonly(harness.PlayerEntityId);
+        var besideIt = farTile + new Vector3Int(-1, 0, 0);
+        harness.World.MoveEntity(harness.PlayerEntityId, besideIt, transform);
+        TestTransforms.Set(harness.Ecs.ComponentManager, harness.PlayerEntityId, transform with { Position = besideIt });
+        Assert.IsNull(harness.ActionTargeting.TryActivateAtTile(requested!.Value.Activation, farTile));
+        harness.FrameUntil(() => harness.PileAt(farTile) is not null);
+    }
+
+    [TestMethod]
+    public void AGroundModeToggleDoubleTappedOutOfDropReach_NeverWalks_AndStaysArmed()
+    {
+        var harness = BuildInput();
+        harness.MapViewState.TargetingMode = TargetingMode.Ground;
+        harness.FrameUntil(() => !harness.IsPlayerLocked);
+        harness.ActionTargeting.HandleHotkeySlotPress(HotkeySlot.Slot6);
+        var walks = 0;
+        harness.ActionTargeting.WalkToUseRequested += (_, _) => walks++;
+
+        Confirm(harness, HotkeySlot.Slot6, harness.PlayerPosition + new Vector3Int(3, 0, 0), ConfirmGesture.DoubleTap);
+
+        Assert.AreEqual(0, walks);
+        Assert.AreEqual(HotkeySlot.Slot6, harness.MapViewState.ArmedSlot);
+    }
+
+    [TestMethod]
+    [DataRow(ConfirmGesture.DoubleTap)]
+    [DataRow(ConfirmGesture.Repress)]
+    [DataRow(ConfirmGesture.Click)]
+    public void AGroundModeToggleArmedOverAWallBesideThePlayer_IsRefusedAsADropIs_AndNeverFallsBackToTheFloorNearIt(ConfirmGesture gesture)
+    {
+        var harness = BuildInput();
+        harness.MapViewState.TargetingMode = TargetingMode.Ground;
+        harness.FrameUntil(() => !harness.IsPlayerLocked);
+        var wallTile = harness.PlayerPosition + new Vector3Int(1, 0, 0);
+        harness.World.SetStructure(wallTile, new Game.Terrain.TerrainCell(harness.World.Terrain.GetId(Game.Terrain.BuiltInTerrainIds.StoneWall)));
+        harness.ActionTargeting.HandleHotkeySlotPress(HotkeySlot.Slot6);
+
+        harness.MapViewState.HoveredTile = wallTile;
+        var walks = 0;
+        harness.ActionTargeting.WalkToUseRequested += (_, _) => walks++;
 
         Assert.IsTrue(harness.ActionTargeting.IsArmedConfirmRefused);
-        harness.ActionTargeting.HandleHotkeySlotPress(HotkeySlot.Slot6);
+        Confirm(harness, HotkeySlot.Slot6, wallTile, gesture);
+        harness.Frame();
+        Assert.AreEqual(0, walks);
         Assert.AreEqual(HotkeySlot.Slot6, harness.MapViewState.ArmedSlot);
+        Assert.IsFalse(harness.IsIdolLit);
     }
 
     [TestMethod]
@@ -250,6 +344,92 @@ public sealed class ToggleItemPresentationTests
         harness.FrameUntil(() => harness.IsIdolLit);
 
         Assert.IsTrue(harness.IsIdolLit);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void TurningAnItemOffWithAMenuOpen_HappensAtOnce_WhateverTheActionLock(bool isActionLocked)
+    {
+        var harness = BuildInput();
+        harness.FrameUntil(() => !harness.IsPlayerLocked);
+        harness.ActionTargeting.HandleHotkeySlotPress(HotkeySlot.Slot6);
+        harness.FrameUntil(() => harness.IsIdolLit);
+        if (isActionLocked)
+        {
+            harness.LockPlayer();
+        }
+
+        harness.OpenMenuWindow();
+        harness.ActionTargeting.ArmItemFromStack(harness.IdolStacks().Single().StackInstanceId);
+
+        Assert.IsFalse(harness.IsIdolLit, "The open menu holds the simulation, so a queued use would leave it lit until the menu closed.");
+        Assert.AreEqual(0, harness.ActiveToggleCount);
+        Assert.IsTrue(harness.Layers.IsMenuModeActive, "Turning off closes nothing.");
+
+        harness.Frame();
+        Assert.IsFalse(harness.IsIdolLit, "Nothing was queued besides to flip it back.");
+    }
+
+    [TestMethod]
+    public void TurningAnItemOffWithNoMenuOpen_StillWaitsForTheActionLock()
+    {
+        var harness = BuildInput();
+        harness.FrameUntil(() => !harness.IsPlayerLocked);
+        harness.ActionTargeting.HandleHotkeySlotPress(HotkeySlot.Slot6);
+        harness.FrameUntil(() => harness.IsIdolLit);
+        harness.LockPlayer();
+
+        harness.ActionTargeting.HandleHotkeySlotPress(HotkeySlot.Slot6);
+        harness.Frame();
+
+        Assert.IsTrue(harness.IsIdolLit);
+    }
+
+    [TestMethod]
+    public void AHotbarPressWithAMenuOpen_TurnsOffOneOfTwoLitUnits_AndItsSlotFollowsThatUnit()
+    {
+        var harness = BuildInput();
+        harness.FrameUntil(() => !harness.IsPlayerLocked);
+        var components = harness.Ecs.ComponentManager;
+        InventoryActions.AddItem(components, harness.PlayerEntityId, BuiltInItemIds.ToxicIdol, quantity: 1);
+        var plainStackId = harness.IdolStacks().Single().StackInstanceId;
+        Assert.IsTrue(ToggleItemActions.TryToggle(components, harness.Items, harness.PlayerEntityId, plainStackId, out _));
+        Assert.IsTrue(ToggleItemActions.TryToggle(components, harness.Items, harness.PlayerEntityId, plainStackId, out _));
+        Assert.AreEqual(2, harness.ActiveToggleCount);
+
+        harness.OpenMenuWindow();
+        harness.ActionTargeting.HandleHotkeySlotPress(HotkeySlot.Slot6);
+
+        Assert.AreEqual(1, harness.ActiveToggleCount);
+        var unlitStack = harness.IdolStacks().Single(stack => stack.Override is null);
+        Assert.IsTrue(new HotkeyBindingView(components).TryGetBoundItem(harness.PlayerEntityId, HotkeySlot.Slot6, out var boundStackId));
+        Assert.AreEqual(unlitStack.StackInstanceId, boundStackId);
+    }
+
+    [TestMethod]
+    public void TurningAnActionOffWithAMenuOpen_HappensAtOnce_OnceItsCooldownIsOver()
+    {
+        var harness = BuildInput();
+        var components = harness.Ecs.ComponentManager;
+        var manaPool = components.GetPackedPool<Game.Modules.Mana.Components.ManaComponent>();
+        manaPool.TrySet(harness.PlayerEntityId, manaPool.GetReadonly(harness.PlayerEntityId) with { BaseMaximumMana = 50, CurrentMana = 50 });
+        harness.ActionTargeting.ArmActionFromWindow(BuiltInActionIds.ToxicAura);
+        harness.FrameUntil(() => harness.ActiveToggleCount == 1);
+
+        harness.OpenMenuWindow();
+        harness.ActionTargeting.ArmActionFromWindow(BuiltInActionIds.ToxicAura);
+        Assert.AreEqual(1, harness.ActiveToggleCount, "Its cooldown still holds.");
+
+        for (var frame = 0; frame < 61; frame++)
+        {
+            harness.Frame();
+        }
+
+        Assert.AreEqual(1, harness.ActiveToggleCount);
+        harness.ActionTargeting.ArmActionFromWindow(BuiltInActionIds.ToxicAura);
+
+        Assert.AreEqual(0, harness.ActiveToggleCount);
     }
 
     private sealed record GridFixture(InventoryGridContent Grid, Window HostWindow, ComponentManager ComponentManager, ItemCatalog ItemCatalog, ContextMenuController ContextMenuController, List<uint> ActivateRequests)
@@ -331,6 +511,7 @@ public sealed class ToggleItemPresentationTests
         fixture.Refresh();
 
         Assert.IsFalse(fixture.Cells.Any(cell => cell.IsToggledOn), "A pooled cell that was lit is not left marked once it shows an unlit stack.");
+        Assert.IsTrue(MenuOption(fixture, fixture.Cells.Single(), "Turn on").Enabled);
     }
 
     [TestMethod]

@@ -151,17 +151,69 @@ public sealed class ToggleModeSwitchTests
     }
 
     [TestMethod]
-    public void ALanternArmedInGroundMode_AimedOutOfReach_StaysArmedAndUnlit()
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    public void ALanternArmedInGroundMode_AimedAtAWall_IsRefused_AndStaysArmedAndUnlit(bool isDoubleTap, bool isMapClick)
+    {
+        var session = Build();
+        session.MapViewState.TargetingMode = TargetingMode.Ground;
+        var wallTile = PlayerPosition + new Vector3Int(-1, 0, 0);
+        session.Game.World.SetStructure(wallTile, new Game.Terrain.TerrainCell(session.Game.World.Terrain.GetId(Game.Terrain.BuiltInTerrainIds.StoneWall)));
+        session.PressLantern();
+        session.MapViewState.HoveredTile = PlayerPosition;
+        Assert.IsFalse(session.Targeting.IsArmedConfirmRefused);
+
+        session.MapViewState.HoveredTile = wallTile;
+
+        Assert.IsTrue(session.Targeting.IsArmedConfirmRefused);
+        var walks = 0;
+        session.Targeting.WalkToUseRequested += (_, _) => walks++;
+        if (isMapClick)
+        {
+            session.Targeting.TryConfirmActivationAtTile(wallTile);
+        }
+        else
+        {
+            session.Targeting.HandleHotkeySlotPress(HotkeySlot.Slot1);
+            if (isDoubleTap)
+            {
+                session.Targeting.HandleHotkeySlotPress(HotkeySlot.Slot1);
+            }
+        }
+
+        session.RunFrames(FramesPerSecond);
+        Assert.AreEqual(0, walks);
+        Assert.IsFalse(session.LanternIsOn);
+        Assert.AreEqual(BuiltInActionIds.Lantern, session.MapViewState.ArmedActionId);
+    }
+
+    [TestMethod]
+    public void ALanternArmedInGroundMode_AimedOutOfReach_WalksThere_AndIsSetDownOnArrival()
     {
         var session = Build();
         session.MapViewState.TargetingMode = TargetingMode.Ground;
         session.PressLantern();
 
-        session.MapViewState.HoveredTile = PlayerPosition + new Vector3Int(PlayerSize(session).X + 2, 0, 0);
+        ArmedWalk? requested = null;
+        session.Targeting.WalkToUseRequested += (walk, _) => requested = walk;
+        var farTile = PlayerPosition + new Vector3Int(PlayerSize(session).X + 2, 0, 0);
+        session.MapViewState.HoveredTile = farTile;
+        Assert.IsFalse(session.Targeting.IsArmedConfirmRefused);
         session.PressLantern();
 
         Assert.IsFalse(session.LanternIsOn);
-        Assert.AreEqual(BuiltInActionIds.Lantern, session.MapViewState.ArmedActionId);
+        Assert.AreEqual(farTile, requested?.Selection.AimedTile);
+
+        var transform = session.Game.EcsContext.ComponentManager.GetDirectPool<Game.Modules.Core.Components.TransformComponent>().GetReadonly(session.PlayerId);
+        var besideIt = PlayerPosition + new Vector3Int(2, 0, 0);
+        session.Game.World.MoveEntity(session.PlayerId, besideIt, transform);
+        TestTransforms.Set(session.Game.EcsContext.ComponentManager, session.PlayerId, transform with { Position = besideIt });
+        Assert.IsNull(session.Targeting.TryActivateAtTile(requested!.Value.Activation, farTile));
+        session.RunFrames(FramesPerSecond);
+
+        Assert.IsTrue(session.LanternIsOn);
+        CollectionAssert.AreEqual(new[] { farTile }, AnchorPositions(session));
     }
 
     [TestMethod]

@@ -3609,18 +3609,6 @@ Target mode with no target under the cursor marks the nearest target within
 cursor off the map. It is a session field today; make it a player setting (saved, with a control in an
 options window) once there is somewhere for player settings to live.
 
-#### Non-targetable tiles in Ground mode
-
-A hotbar re-press in Ground mode lands on the hovered tile (`ActionTargetingController.TrySelectActivationTarget`),
-and a click confirms on whatever tile was clicked, as long as it is in `TargetableTiles` -- which is only
-range today, so a wall is a valid Ground target. A tile that can't be targeted (e.g. a wall) should fall
-back to the nearest targetable ground tile instead, for the re-press and the click alike. Investigate
-which other tiles should not be targetable, for example: off-map and unloaded cells, structures other
-than walls, tiles with no line of sight from the caster (behind a wall), tiles a Dodge step or a placed
-anchor can't occupy, and the cursor off the map or past the range (where a re-press does nothing today
--- the same nearest-tile fallback may suit it). Decide whether "targetable" is Game's
-(`TargetResolution`) so NPCs and the preview share it.
-
 #### Target Mode Clarity
 
 The player's targeting mode (`MapViewState.TargetingMode`) shows only as cursor text for a moment after T

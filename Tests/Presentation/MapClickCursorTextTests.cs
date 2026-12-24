@@ -275,7 +275,7 @@ public sealed class MapClickCursorTextTests
         components.Merge(TestMapWindows.PlayerEntityId, new Game.Modules.Actions.Components.ActionHotkeyBindingComponent(HotkeySlot.Slot4, BoltId));
         components.Merge(TestMapWindows.PlayerEntityId, new Game.Modules.Core.Components.ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
         var refusals = new List<string>();
-        fixture.Map.ActionTargetingController.LayerRefused += refusals.Add;
+        fixture.Map.ActionTargetingController.AimRefused += refusals.Add;
         fixture.Map.ActionTargetingController.HandleHotkeySlotPress(HotkeySlot.Slot4);
         Assert.AreEqual(BoltId, fixture.Map.MapViewState.ArmedActionId);
         return (fixture, refusals);
