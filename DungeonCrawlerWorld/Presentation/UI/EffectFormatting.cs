@@ -4,6 +4,7 @@ using Game;
 using Game.Content;
 using Game.Effects;
 using Game.Effects.Entries;
+using Game.Modules.Core.Components;
 using Game.Modules.AbilityScores;
 using Game.Modules.Actions.Effects;
 using Game.Modules.Auras;
@@ -45,6 +46,7 @@ public static class EffectFormatting
             TerrainChange terrainChange => Line("Ground becomes ", names.TerrainNameOf(terrainChange.TerrainId), names.TerrainColorOf(terrainChange.TerrainId)),
             DodgeActivation => Line("", "Dodge", null, " one tile"),
             LayerChange change => Line("", change.Direction == LayerDirection.Up ? "Rise" : "Sink", null, " one layer"),
+            SizeChange change => Line("", change.Direction == SizeChangeDirection.Grow ? "Grow" : "Shrink", null, $" one size{DurationSuffix(amounts.Whole(EffectAmount.Duration, change.DurationFrames))}"),
             LayerSenseGrant sense => Line("", sense.Sense == LayerSense.Sky ? "Sky Sense" : "Earth Sense", null),
             StatModifierGrant modifier when IsDamageReduction(modifier) => FormatDamageReduction(modifier, names, amounts),
             StatModifierGrant modifier => FormatStatModifierGrant(modifier, names, amounts),

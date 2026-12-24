@@ -7,12 +7,9 @@ namespace Game.Blueprints.Classes;
 
 /// <summary>Tanks have 10% more max health than their race baseline, plus 10% more health regeneration.</summary>
 /// <remarks>
-/// Order-independent: if a race blueprint already ran, Tank boosts whichever health it established;
-/// if not (Tank built standalone, or composed before a race), Tank merges in its own Simple baseline
-/// first, so the class's mechanic still functions rather than silently doing nothing because of
-/// composition order. Merging that baseline onto an entity that already has body parts would be
-/// actively wrong -- HealthDamage dispatches Simple-first, so it would take the entity's parts out
-/// of play entirely -- which is why it is conditional and the modifiers are not.
+/// If a race blueprint already ran, Tank boosts whichever health it established. If not (Tank built
+/// standalone, or composed before a race), Tank grants a simple baseline first, so the class's
+/// mechanic still functions; a race that comes later averages that baseline with its own health.
 /// </remarks>
 public static class Tank
 {
@@ -32,9 +29,9 @@ public static class Tank
 
         var source = context.PartSource();
 
-        if (!componentManager.GetPackedPool<SimpleHealthComponent>().Has(entityId) && !EntityBodyParts.For(componentManager, context.Definitions).Has(entityId))
+        if (!componentManager.GetPackedPool<SimpleHealthComponent>().Has(entityId))
         {
-            MaximumHealthShift.MergeBaseMaximum(componentManager, entityId, BaselineMaximumHealth);
+            MaximumHealthShift.MergeBaseMaximum(componentManager, context.Definitions, entityId, BaselineMaximumHealth);
         }
 
         MaximumHealthShift.ApplyModifier(componentManager, context.Definitions, entityId, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff,

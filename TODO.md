@@ -1378,46 +1378,6 @@ any effect plugs into, with Paralysis as the second concrete implementation.
 Poison follows as the third, restricted to the `Internal` body part -- or, for an entity
 with simple health, the entire entity.
 
-#### Merging body plans when an entity gains a second race
-
-Bug: `EntityBodyParts.Update` seeds a body plan (`CreateState`) only when the entity has no
-`BodyPartStateComponent` yet. Once one exists it bounds-checks `partId` against the fixed
-`BodyPartStateComponent.MaximumParts` (16), not the entity's current `Count`. If a damaged entity
-then gains a race (`EntityFactory.Apply`, e.g. Admin Mode "Apply > Human"; `RaceSlotsComponent`
-merges it into the next empty slot), the new race's parts are never seeded: they read as 0 health,
-and Damage/Heal writes to them go through without any error. Two 11-part races also give 22 parts,
-more than `MaximumParts` allows, so `CreateState` throws for an undamaged hybrid and any damaged
-entity's parts past index 16 can't be written at all.
-
-A bounds-check fix alone isn't enough. The real gap is that a second race's body plan is just
-concatenated onto the first (`TemplatesOf` returns first then second, and a part's id is its index
-in that list). Plan the merge before fixing it:
-
-- **Overlapping plans.** Human + Goblin both have a Head, Torso, Arms, Legs and so on. Decide whether
-  a hybrid gets one of each overlapping part (whose template wins -- the first race, like appearance?
-  the larger maximum health?) or both. A second Head or a third and fourth Arm has to mean something
-  to `BodyPartEffectsSystem`'s movement/melee penalties and to whether an entity dies from a vital
-  part.
-- **Different plans.** Parts only one race has (wings, a tail) get added. Whatever the final count
-  is, it must fit `MaximumParts`, or `MaximumParts` needs revisiting against the component size
-  (see "Component size audit").
-- **Position.** `VerticalPosition` only means something relative to the same race's other parts.
-  Concatenating two races mixes two scales, so `BodyPartSelection.PickTopmost/PickBottommost` (and
-  anything else using `BodyPartTargetRule`) can pick the wrong part. The merge has to produce one
-  consistent ordering, e.g. positions normalized per race, or merged parts placed relative to the
-  part they attach to.
-- **Part ids.** Ids are indices stored in `BodyPartBurningTimerComponent` and anything else that
-  names a part. Gaining a race on a live entity must not shift an existing part's id, or must remap
-  every holder.
-- **Live state.** Gaining a race while the entity has a state component must seed the added parts at
-  full health and keep existing parts' damage, disabled flags and regen lockouts. Losing a race (if
-  that ever becomes possible) needs the reverse.
-- The merged plan belongs in `BlueprintRegistry.Resolve` / `ResolvedBlueprint` (cached, spawn record +
-  applied list), not re-derived per read in `EntityBodyParts.TemplatesOf`.
-
-Cover it with a test: damage a Goblin, apply Human, then check every part's health, the part count,
-the topmost/bottommost picks, and that a burning part keeps its id.
-
 #### Real map generation -- neighborhood templates, replacing TestMapBuilder
 
 Authored pieces come from map areas (areas, palettes and fixed placements as content, stamped into the plan; IMPLEMENTATION-NOTES "Map areas, fixed placements and the Workshop Map tab") and "Area pools" (Medium); the generator asks pools for areas by tag instead of their eligibility, and joins areas through "Area entry points" (Medium).
@@ -3213,6 +3173,26 @@ state change itself. The mechanism is "Gameplay Cues -- presentation feedback ra
 (Medium, above): Game raises a tagged cue at each of these points, and Presentation chooses what to
 show (flash, floating text, particles, sound). What's still undesigned is the feedback itself, per
 event. Floating text already covers damage taken.
+
+#### Janitor Mobs
+
+A collection of NPC races that clean up corpses. Each floor chooses one of them whenever it is generated.
+
+- **The collection:** Rats, Brindle Grubs, Street Urchins, Janitor Ghouls, Concierge Sharks and Moon Reapers.
+- **By floor:** each can only be chosen on specific floors. Rats: floors 1, 2 and 3. The others' floors are undecided.
+- **The choice** is derived from the session seed and floor number (`SeedMix`), never drawn, so a seeded session always gets
+  the same one. Needs floors ("Floors: an 18-floor run with steep difficulty by depth").
+- **Special gameplay rules:** each comes with its own rules for how it behaves. Undecided for all but the shared cleaning.
+- **Cleaning:** a janitor destroys a corpse, including the items it holds, once a set timespan has passed since the death.
+  - **Long enough** that players who stumble across the corpses of an NPC-on-NPC battle get a chance to loot them.
+  - **Short enough** that players shouldn't pass up opportunistic looting.
+  - It must be longer than the 30 s of owner-only loot rights (`LootRights`).
+- **Rats come first:** the first concrete example, and the simplest and least dangerous. The Rat race itself comes from
+  `PLAN-merging-body-plans.md`; this item adds its cleaning behavior and its place on floors 1 to 3.
+- **How it fits:** cleaning is an NPC behavior granted on the race, beside `LootNearby`, ending in
+  `EntityManager.DestroyEntity`.
+- **Open:** the timespan; whether item piles are cleaned too; what happens to a corpse whose loot window is open.
+- See also "Corpse decay/destruction and destructible terrain" (next).
 
 #### Corpse decay/destruction and destructible terrain
 

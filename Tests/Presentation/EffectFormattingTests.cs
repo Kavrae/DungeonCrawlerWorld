@@ -193,6 +193,13 @@ public sealed class EffectFormattingTests
     }
 
     [TestMethod]
+    public void ASizeChange_NamesItsWay_AndHowLongItLasts()
+    {
+        Assert.AreEqual("Grow one size (10s)", SimpleText(new SizeChange(Game.Modules.Core.Components.SizeChangeDirection.Grow, DurationFrames: 600)));
+        Assert.AreEqual("Shrink one size (10s)", SimpleText(new SizeChange(Game.Modules.Core.Components.SizeChangeDirection.Shrink, DurationFrames: 600)));
+    }
+
+    [TestMethod]
     public void Dodge_StepsOneTile()
     {
         Assert.AreEqual("Dodge one tile", SimpleText(new DodgeActivation()));

@@ -2,6 +2,8 @@ using Engine.Decisions;
 using Engine.Math;
 using Game.Modules.Actions;
 using Game.Modules.Core.Components;
+using Game.Modules.Race.Components;
+using Game.Modules.Health;
 using Game.Modules.Lootboxes;
 using Game.Spawning;
 
@@ -28,6 +30,7 @@ public sealed class BlueprintRegistry
 
     private readonly List<BlueprintDefinition?> _definitions = [null];
     private readonly Dictionary<Guid, ushort> _idsByGuid = [];
+    private readonly Dictionary<(ushort First, ushort Second), BodyPartTemplate[]> _mergedBodyPlans = [];
     private ResolvedBlueprint?[] _resolved = [null];
 
     public BlueprintRegistry()
@@ -53,6 +56,7 @@ public sealed class BlueprintRegistry
         {
             _definitions[existingId] = definition;
             Array.Clear(_resolved);
+            _mergedBodyPlans.Clear();
             return existingId;
         }
 
@@ -123,6 +127,35 @@ public sealed class BlueprintRegistry
         return true;
     }
 
+    /// <summary>The body plan of an entity holding these races, first race first; either may be None. Empty when neither has body parts.</summary>
+    /// <remarks>
+    /// Kept by the pair of races rather than on a ResolvedBlueprint, since a race gained through EntityFactory.Apply is in no
+    /// one resolved blueprint. A merge is made the first time a pair is asked for and shared by every entity of that pair.
+    /// Main thread only.
+    /// </remarks>
+    public BodyPartTemplate[] BodyPlanOf(ushort firstRaceId, ushort secondRaceId)
+    {
+        var first = Races.TryGet(firstRaceId, out var firstRace) ? firstRace.Race!.BodyParts : [];
+        if (secondRaceId == None)
+        {
+            return first;
+        }
+
+        var second = Races.TryGet(secondRaceId, out var secondRace) ? secondRace.Race!.BodyParts : [];
+        if (firstRace is null || secondRace is null || (first.Length == 0 && second.Length == 0))
+        {
+            return first.Length == 0 ? second : first;
+        }
+
+        if (!_mergedBodyPlans.TryGetValue((firstRaceId, secondRaceId), out var merged))
+        {
+            merged = BodyPlanMerge.Merge(firstRace.Race!, secondRace.Race!);
+            _mergedBodyPlans.Add((firstRaceId, secondRaceId), merged);
+        }
+
+        return merged;
+    }
+
     /// <summary>The id of a blueprint made of exactly includes, in that order, registering it the first time it is asked for.</summary>
     /// <remarks>
     /// For a combination that doesn't justify a named definition of its own -- a runtime or data-driven
@@ -174,6 +207,9 @@ public sealed class BlueprintRegistry
     public string NameFor(SpawnRecordComponent record) =>
         TryResolve(record.BlueprintId, out var resolved) ? resolved.NameFor(record.Seed) : string.Empty;
 
+    /// <summary>The footprint of a creature of raceId alone: 1x1 when the race names none.</summary>
+    public Vector2Byte SizeOfRace(ushort raceId) => Get(raceId).Size ?? new Vector2Byte(1, 1);
+
     private ResolvedBlueprint ResolveUncached(ushort id)
     {
         var buildOrder = new List<ushort>();
@@ -191,7 +227,8 @@ public sealed class BlueprintRegistry
         var behaviorModifiers = new List<BehaviorModifier>();
         var appearance = new AppearanceBuilder();
         MapLayer? layer = null;
-        Vector2Byte? size = null;
+        Vector2Byte? raceSize = null;
+        Vector2Byte? ownSize = null;
         LootboxReward? lootbox = null;
 
         foreach (var partId in buildOrder)
@@ -207,12 +244,31 @@ public sealed class BlueprintRegistry
                 }
 
                 layer = part.Layer ?? layer;
-                size = part.Size ?? size;
             }
 
-            if (part.Race is not null)
+            if (part.Race is { } race)
             {
+                if (race.BodyParts.Length > RaceFacet.MaximumBodyParts)
+                {
+                    throw new InvalidOperationException($"Race '{part.Name}' has {race.BodyParts.Length} body parts, more than the {RaceFacet.MaximumBodyParts} a race can have.");
+                }
+
+                if (race.BodyParts.Length > 0 && race.SimpleMaximumHealth > 0)
+                {
+                    throw new InvalidOperationException($"Race '{part.Name}' has both body parts and a simple maximum health; a race has one or the other.");
+                }
+
+                if (races.Count < RaceSlotsComponent.MaximumRaces)
+                {
+                    var partSize = SizeOfRace(partId);
+                    raceSize = raceSize is { } firstRaceSize ? ResolvedBlueprint.AverageOfRaceSizes(firstRaceSize, partSize) : partSize;
+                }
+
                 races.Add(partId);
+            }
+            else
+            {
+                ownSize = part.Size ?? ownSize;
             }
 
             if (part.Class is not null)
@@ -277,7 +333,7 @@ public sealed class BlueprintRegistry
             behaviorModifiers.AddRange(part.BehaviorModifiers);
         }
 
-        var resolvedSize = size ?? new Vector2Byte(1, 1);
+        var resolvedSize = ownSize ?? raceSize ?? new Vector2Byte(1, 1);
         ResolvedBlueprint.RequireFootprintWithinCap(resolvedSize, $"Blueprint '{Get(id).Name}'");
 
         return new ResolvedBlueprint(Get(id), [.. buildOrder], [.. races], [.. classes], [.. actions], [.. auras], [.. immunities], [.. nonBlocking], appearance.Build(), layer ?? MapLayer.Ground, resolvedSize, lootbox, [.. contentActionIds], [.. contentItemIds], [.. behaviorGrantLists], [.. behaviorModifiers]);

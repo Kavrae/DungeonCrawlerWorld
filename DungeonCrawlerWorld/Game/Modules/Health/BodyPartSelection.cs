@@ -34,12 +34,12 @@ public static class BodyPartSelection
         // Bits, not views: this runs on every melee hit and every burning tick, and a BodyPartView
         // per part per pass was what made the damage path cost more than the chain walk it replaced.
         var partCount = bodyParts.Count(entityId);
-        var disabled = aliveOnly ? bodyParts.DisabledMask(entityId) : (ushort)0;
+        var disabled = aliveOnly ? bodyParts.DisabledMask(entityId) : 0u;
 
         var count = 0;
         for (var partId = 0; partId < partCount; partId++)
         {
-            if ((disabled & (1 << partId)) == 0)
+            if ((disabled & (1u << partId)) == 0)
             {
                 count++;
             }
@@ -54,7 +54,7 @@ public static class BodyPartSelection
         var ordinal = 0;
         for (var partId = 0; partId < partCount; partId++)
         {
-            if ((disabled & (1 << partId)) != 0)
+            if ((disabled & (1u << partId)) != 0)
             {
                 continue;
             }
@@ -154,7 +154,7 @@ public static class BodyPartSelection
     private static int PickExtreme(EntityBodyParts bodyParts, int entityId, bool preferHigher, bool aliveOnly)
     {
         var bestPartId = -1;
-        var bestPosition = preferHigher ? -1 : byte.MaxValue + 1;
+        var bestPosition = preferHigher ? float.NegativeInfinity : float.PositiveInfinity;
 
         foreach (var part in bodyParts.Parts(entityId))
         {

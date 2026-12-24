@@ -84,6 +84,10 @@ public sealed class ResolvedBlueprint
     /// </remarks>
     public const byte MaximumFootprintTiles = 3;
 
+    /// <summary>The size of a creature of two races: each side averaged on its own and rounded down.</summary>
+    public static Vector2Byte AverageOfRaceSizes(Vector2Byte first, Vector2Byte second) =>
+        new((byte)((first.X + second.X) / 2), (byte)((first.Y + second.Y) / 2));
+
     /// <summary>Throws when size is past MaximumFootprintTiles on either axis, naming whatever asked for it.</summary>
     /// <exception cref="InvalidOperationException">size is too big; the message names subject and the limit.</exception>
     public static void RequireFootprintWithinCap(Vector2Byte size, string subject)

@@ -90,6 +90,12 @@ public sealed class TerrainContactSystemTests
             transforms.Merge(MoverEntityId, new TransformComponent(to, size));
             MovedEntities.Record(new EntityMovedEvent(MoverEntityId, from, to, size));
         }
+
+        public void Resize(Vector3Int from, Vector2Byte oldSize, Vector3Int to, Vector2Byte size)
+        {
+            transforms.Merge(MoverEntityId, new TransformComponent(to, size));
+            MovedEntities.Record(new EntityMovedEvent(MoverEntityId, from, to, size) { OldSize = oldSize });
+        }
     }
 
     private static readonly Vector3Int OffHazard = new(4, 5, 0);
@@ -215,6 +221,31 @@ public sealed class TerrainContactSystemTests
         harness.Move(new Vector3Int(3, 4, 0), new Vector3Int(3, 5, 0), HugeSize);
         harness.Step();
         Assert.AreEqual(70, health.GetReadonly(MoverEntityId).CurrentHealth, "Two hazard tiles came under the new row.");
+    }
+
+    [TestMethod]
+    public void AChangeOfSize_IsHitOnlyForHazardTilesItAdds_AndShrinkingOffTheHazardEndsIt()
+    {
+        var (harness, _, exposures, health, mapQuery, _) = Build();
+        var hazard = mapQuery.GetTerrainAt(OnHazard).TypeId;
+        harness.Move(OffHazard, OnHazard);
+        harness.Step();
+        Assert.AreEqual(90, health.GetReadonly(MoverEntityId).CurrentHealth);
+
+        mapQuery.SetTerrain(new Vector3Int(6, 6, 0), hazard);
+        harness.Resize(OnHazard, new Vector2Byte(1, 1), OnHazard, HugeSize);
+        harness.Step();
+        Assert.AreEqual(80, health.GetReadonly(MoverEntityId).CurrentHealth, "Only (6, 6) came under it.");
+
+        harness.Resize(OnHazard, HugeSize, OnHazard, new Vector2Byte(2, 2));
+        harness.Step();
+        Assert.AreEqual(80, health.GetReadonly(MoverEntityId).CurrentHealth, "Shrinking brings no tile under it.");
+        Assert.IsTrue(exposures.Has(MoverEntityId));
+
+        mapQuery.SetTerrain(OnHazard, default);
+        harness.Resize(OnHazard, new Vector2Byte(2, 2), OnHazard, new Vector2Byte(1, 1));
+        harness.Step();
+        Assert.IsFalse(exposures.Has(MoverEntityId));
     }
 
     [TestMethod]

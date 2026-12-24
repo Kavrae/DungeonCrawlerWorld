@@ -3,7 +3,7 @@ using Game.Modules.Health.Components;
 
 namespace Game.ComponentProperties;
 
-/// <summary>BodyPartStateComponent's property table, by hand: three rows per part, held in inline arrays read through methods that take a part id.</summary>
+/// <summary>BodyPartStateComponent's property table, by hand: three rows per part, held in inline arrays read through methods that take a part id, and the body's own scale.</summary>
 /// <remarks>Every part slot is read; which are real, and what each is called, is the entity's race's (the BodyPartId meaning).</remarks>
 public sealed class BodyPartStateComponentPropertyAccess : ComponentPropertyAccess<BodyPartStateComponent>
 {
@@ -17,9 +17,11 @@ public sealed class BodyPartStateComponentPropertyAccess : ComponentPropertyAcce
     private static readonly ComponentPropertyDescriptor RegenLockedUntilProperty = new(1, "RegenLockedUntilFrame", ComponentPropertyKind.Indexed, typeof(uint), BodyPartId, ComponentPropertyFlags.None, element: RegenLockedUntilRow);
     private static readonly ComponentPropertyDescriptor DisabledProperty = new(2, "Disabled", ComponentPropertyKind.Indexed, typeof(bool), BodyPartId, ComponentPropertyFlags.None, element: DisabledRow);
 
+    private static readonly ComponentPropertyDescriptor MaximumHealthScaleProperty = new(3, "MaximumHealthScale", ComponentPropertyKind.Number, typeof(float), default, ComponentPropertyFlags.None);
+
     public static readonly BodyPartStateComponentPropertyAccess Instance = new();
 
-    public static ComponentPropertyTable Description { get; } = new(typeof(BodyPartStateComponent), [CurrentHealthProperty, RegenLockedUntilProperty, DisabledProperty]);
+    public static ComponentPropertyTable Description { get; } = new(typeof(BodyPartStateComponent), [CurrentHealthProperty, RegenLockedUntilProperty, DisabledProperty, MaximumHealthScaleProperty]);
 
     public override ComponentPropertyTable Table => Description;
 
@@ -46,10 +48,23 @@ public sealed class BodyPartStateComponentPropertyAccess : ComponentPropertyAcce
         }
 
         visitor.EndIndexed(DisabledProperty);
+        visitor.Number(MaximumHealthScaleProperty, component.MaximumHealthScale);
     }
 
     public override bool Write(ref BodyPartStateComponent component, ReadOnlySpan<int> path, in ComponentPropertyValue value)
     {
+        if (path is [3])
+        {
+            var scale = (float)value.Number;
+            if (value.IsAbsent || !float.IsFinite(scale) || scale <= 0f)
+            {
+                return false;
+            }
+
+            component.MaximumHealthScale = scale;
+            return true;
+        }
+
         if (path.Length != 2 || (uint)path[1] >= BodyPartStateComponent.MaximumParts || value.IsAbsent)
         {
             return false;

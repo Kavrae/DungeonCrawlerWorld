@@ -14,6 +14,7 @@ using Game.Modules.Crawler.Components;
 using Game.Modules.Inventory;
 using Game.Modules.ProcessingTier;
 using Game.Modules.ProcessingTier.Components;
+using Game.Modules.Race.Components;
 using Game.World;
 
 namespace Game.Spawning;
@@ -66,6 +67,7 @@ public sealed class EntityFactory
     private readonly DirectComponentPool<ProcessingTierComponent> _tiers;
     private readonly DirectComponentPool<TransformComponent> _transforms;
 
+
     /// <summary>Builds and spawns, into world and the ECS its pools belong to.</summary>
     /// <param name="tierResolver">Every entity is created through it, born with its processing tier as its first component, so no tiered consumer ever has to migrate it.</param>
     /// <param name="clock">The simulation's "now", which a freshly built entity's action-lock stagger counts from.</param>
@@ -102,6 +104,7 @@ public sealed class EntityFactory
         _transforms = componentManager.GetDirectPool<TransformComponent>();
         _tiers = componentManager.GetDirectPool<ProcessingTierComponent>();
         SpawnMoves = new SpawnMoves(movedEntities, entityManager.Keys);
+        SizeChanges = new SizeChanges(new EntityResizer(world, _transforms, SpawnMoves), _transforms, world.NonBlockingComponents, componentManager.GetPackedPool<SizeChangeComponent>());
 
         Skeletons = new CreatureSkeletons(this, SpawnMoves, componentManager, clock);
         entityManager.EntityDestroying += Skeletons.Forget;
@@ -110,6 +113,9 @@ public sealed class EntityFactory
 
     /// <summary>Where every spawn's move is recorded -- register it first in the frame (see SpawnMoves).</summary>
     public SpawnMoves SpawnMoves { get; }
+
+    /// <summary>What changes the size of an entity already in the world: for a while, or for good as it gains a race (Apply).</summary>
+    public SizeChanges SizeChanges { get; }
 
     /// <summary>The skeletons an entity born into an unsimulated tier is spawned as, built only once simulated (see CreatureSkeletons).</summary>
     /// <remarks>Created by the factory itself, since CreatureSkeletons is built around it. Forgets an entity as it is destroyed, ahead of any destruction handler registered after the factory, and builds one promoted into a simulated tier.</remarks>
@@ -228,10 +234,12 @@ public sealed class EntityFactory
     /// </para>
     /// <para>
     /// An applied part takes effect the way it can on a live entity: its race or class is granted (a
-    /// class as classGrantedBy, since it did not come with the entity), its occupancy is added and its
-    /// Build step runs. Its definition data is read through the applied list: its actions (see
-    /// EntityActions), and its class name and name suffix (see EntityNaming). The rest of its appearance
-    /// does not change the entity's, and the spawn record is untouched -- it stays what the entity was
+    /// class as classGrantedBy, since it did not come with the entity), its occupancy is added (non-blocking wins
+    /// over blocking, whichever part came first, but never over a ForceBlockingComponent) and its Build step runs. Its definition data is read through the applied list: its actions (see
+    /// EntityActions), and its class name and name suffix (see EntityNaming). A race it gains
+    /// averages its size with the entity's own, a size change for a while (SizeChanges) staying on top of the average
+    /// (EntityResizer finds the room). The rest
+    /// of its appearance does not change the entity's, and the spawn record is untouched -- it stays what the entity was
     /// spawned as.
     /// </para>
     /// <para>
@@ -243,7 +251,48 @@ public sealed class EntityFactory
     {
         LoadContentFor(blueprintId);
         Skeletons.EnsureBuilt(entityId);
+        if (_definitions.Resolve(blueprintId).Races.Count == 0)
+        {
+            ApplyParts(entityId, blueprintId, classGrantedBy);
+            return;
+        }
+
+        var races = _componentManager.GetPackedPool<RaceSlotsComponent>();
+        races.TryGetReadonly(entityId, out var racesBefore);
+        ApplyParts(entityId, blueprintId, classGrantedBy);
+        races.TryGetReadonly(entityId, out var racesAfter);
+        AverageSizeWithGainedRaces(entityId, racesBefore, racesAfter);
+    }
+
+    /// <summary>Builds the blueprint's parts onto entityId, and frees the tiles it blocked when one of them makes it non-blocking.</summary>
+    private void ApplyParts(int entityId, ushort blueprintId, ClassGrantKind classGrantedBy)
+    {
+        var wasBlocking = _world.IsBlocking(entityId);
         _builder.Apply(_componentManager, entityId, blueprintId, classGrantedBy);
+        if (wasBlocking && !_world.IsBlocking(entityId) && _transforms.Has(entityId))
+        {
+            using var transform = _transforms.Write(entityId);
+            _world.ConvertToNonBlocking(entityId, ref transform.Value);
+        }
+    }
+
+    private void AverageSizeWithGainedRaces(int entityId, RaceSlotsComponent racesBefore, RaceSlotsComponent racesAfter)
+    {
+        if (!_transforms.Has(entityId))
+        {
+            return;
+        }
+
+        var size = SizeChanges.OwnSizeOf(entityId);
+        foreach (var raceId in (ReadOnlySpan<ushort>)[racesAfter.Race1, racesAfter.Race2])
+        {
+            if (raceId != RaceSlotsComponent.Empty && !racesBefore.Has(raceId))
+            {
+                size = ResolvedBlueprint.AverageOfRaceSizes(size, _definitions.SizeOfRace(raceId));
+            }
+        }
+
+        SizeChanges.TrySetOwnSize(entityId, size);
     }
 
     /// <inheritdoc cref="EntityBuilder.AddStep"/>

@@ -5,6 +5,7 @@ using Engine.Tags;
 using Game.Effects;
 using Game.Effects.Entries;
 using Game.Modules.Core.Components;
+using Game.Modules.Core.Systems;
 using Game.Tags;
 using Microsoft.Xna.Framework;
 
@@ -87,6 +88,8 @@ public sealed class CoreModule : IGameModule
         // Always very rare -- start small, grow on demand.
         componentManager.RegisterMultiPool<ForceBlockingComponent>(initialCapacity: 16);
 
+        componentManager.RegisterPackedPool<SizeChangeComponent>(static (ref existing, incoming) => existing = incoming, initialCapacity: 16);
+
         componentManager.RegisterDirectPool<TransformComponent>(static (ref existing, incoming) =>
         {
             existing.Size = new Vector2Byte(
@@ -105,12 +108,12 @@ public sealed class CoreModule : IGameModule
         });
     }
 
-    /// <summary>
-    /// No systems of its own any more. ActionLockSystem used to count every entity's lock down
-    /// here; the lock is a deadline now (see ActionLockComponent), so nothing has to visit an
-    /// entity for it to become unlocked.
-    /// </summary>
     public void RegisterBehavior(BehaviorRegistration<GameModuleContext> registration)
     {
+        var context = registration.Context;
+        registration.SystemManager.Register(new SizeChangeExpirySystem(
+            registration.ComponentManager.GetPackedPool<SizeChangeComponent>(),
+            context.EntityFactory.SizeChanges,
+            context.SimulationScope));
     }
 }

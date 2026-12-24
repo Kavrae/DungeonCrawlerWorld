@@ -6,10 +6,10 @@ using Engine.Math;
 using Engine.Text;
 using Engine.Utilities;
 using Game.Blueprints;
-using Game.Modules.Class.Components;
+using Game.Modules.Core;
+using Game.Modules.Core.Components;
 using Game.Modules.Health;
 using Game.Modules.Health.Components;
-using Game.Modules.Race.Components;
 using Game.Modules.StatModifiers.Components;
 using Game.Spawning;
 using Game.Views;
@@ -105,8 +105,12 @@ public sealed class InspectionWindowContent(
     private const float MaximumTextRowHeight = 10000f;
 
     private readonly DirectComponentPool<SpawnRecordComponent> _spawnRecords = componentManager.GetDirectPool<SpawnRecordComponent>();
+    private readonly DirectComponentPool<TransformComponent> _transforms = componentManager.GetDirectPool<TransformComponent>();
 
     private readonly List<int> _lastSubjectIds = [];
+    private readonly List<SubjectIdentity> _scratchSubjectIdentities = [];
+    private readonly List<SubjectIdentity> _lastSubjectIdentities = [];
+    private SubjectIdentity _lastDetailIdentity;
     private int _lastSkeletonCount;
     private bool _lastDetailWasSkeleton;
     private InspectionMode _lastDetailMode;
@@ -333,11 +337,13 @@ public sealed class InspectionWindowContent(
         // The structure, then terrain, always appear last -- every occupant is added before them, regardless of the
         // order World.GetOccupantEntityIdsAt happens to return them in.
         _scratchSubjectIds.Clear();
+        _scratchSubjectIdentities.Clear();
         foreach (var entityId in world.GetOccupantEntityIdsAt(new Vector3Int(selected.X, selected.Y, currentMapLayer)))
         {
             if (mapViewState.Sight.CanSee(entityId))
             {
                 _scratchSubjectIds.Add(entityId);
+                _scratchSubjectIdentities.Add(IdentityOf(entityId));
             }
         }
 
@@ -364,7 +370,7 @@ public sealed class InspectionWindowContent(
         var sightState = Input.AdminMode.IsOn ? SightStateAt(new Vector3Int(selected.X, selected.Y, currentMapLayer)) : null;
 
         var skeletonCount = _scratchSubjectIds.Count(IsSkeleton);
-        if (_hasContent && selected == _lastBasicPosition && currentMapLayer == _lastBasicMapLayer && _scratchSubjectIds.SequenceEqual(_lastSubjectIds) && skeletonCount == _lastSkeletonCount && structure == _lastStructure && terrain == _lastTerrain && _scratchAuras.SequenceEqual(_lastAuras) && shadowCasterSize == _lastShadowCasterSize && sizeBelow == _lastSizeBelow && sizeAbove == _lastSizeAbove && sizeOnGround == _lastSizeOnGround && sightState == _lastSightState)
+        if (_hasContent && selected == _lastBasicPosition && currentMapLayer == _lastBasicMapLayer && _scratchSubjectIds.SequenceEqual(_lastSubjectIds) && _scratchSubjectIdentities.SequenceEqual(_lastSubjectIdentities) && skeletonCount == _lastSkeletonCount && structure == _lastStructure && terrain == _lastTerrain && _scratchAuras.SequenceEqual(_lastAuras) && shadowCasterSize == _lastShadowCasterSize && sizeBelow == _lastSizeBelow && sizeAbove == _lastSizeAbove && sizeOnGround == _lastSizeOnGround && sightState == _lastSightState)
         {
             return;
         }
@@ -377,6 +383,8 @@ public sealed class InspectionWindowContent(
         _lastBasicMapLayer = currentMapLayer;
         _lastSubjectIds.Clear();
         _lastSubjectIds.AddRange(_scratchSubjectIds);
+        _lastSubjectIdentities.Clear();
+        _lastSubjectIdentities.AddRange(_scratchSubjectIdentities);
         _lastStructure = structure;
         _lastTerrain = terrain;
         _lastAuras.Clear();
@@ -482,12 +490,14 @@ public sealed class InspectionWindowContent(
         }
 
         _showsOutOfSight = false;
-        if (entityId != _lastDetailEntityId || IsSkeleton(entityId) != _lastDetailWasSkeleton || mapViewState.InspectionMode != _lastDetailMode || IsEditingNow != _isEditing)
+        var identity = IdentityOf(entityId);
+        if (entityId != _lastDetailEntityId || identity != _lastDetailIdentity || IsSkeleton(entityId) != _lastDetailWasSkeleton || mapViewState.InspectionMode != _lastDetailMode || IsEditingNow != _isEditing)
         {
             var keepsScroll = entityId == _lastShownEntityId;
             var scrollOffset = _body.ScrollOffset;
             _lastShownEntityId = entityId;
             _lastDetailEntityId = entityId;
+            _lastDetailIdentity = identity;
             _lastDetailWasSkeleton = IsSkeleton(entityId);
             _lastDetailMode = mapViewState.InspectionMode;
             _lastBasicPosition = null; // Invalidates Basic's own cache so it rebuilds fresh if Basic mode resumes later.
@@ -600,8 +610,17 @@ public sealed class InspectionWindowContent(
         BuildSpacer(blockWidth);
     }
 
+    /// <summary>What a subject's header shows that can change while it is on screen, compared to know when to build the header again.</summary>
+    private readonly record struct SubjectIdentity(EntityHeritage Heritage, Vector2Byte Size, NonBlockingKind Kind);
+
+    private SubjectIdentity IdentityOf(int entityId)
+    {
+        _transforms.TryGetReadonly(entityId, out var transform);
+        return new SubjectIdentity(EntityHeritage.Of(componentManager, entityId), transform.Size, NonBlockingQueries.CombinedKind(world.NonBlockingComponents, entityId));
+    }
+
     /// <summary>What a subject block shows for an entity: the entity itself, or for a skeleton, what its spawn record rebuilds to.</summary>
-    private readonly record struct SubjectView(string Name, string? RaceName, string? ClassName, float? HealthFraction, string Description, bool IsUnsimulatedDefaults);
+    private readonly record struct SubjectView(string Name, string? RaceNames, string? ClassNames, float? HealthFraction, string Description, bool IsUnsimulatedDefaults);
 
     private bool IsSkeleton(int entityId) => skeletons.IsSkeleton(entityId);
 
@@ -617,28 +636,15 @@ public sealed class InspectionWindowContent(
         return subject;
     }
 
-    /// <summary>The name of the entity's first race, or null when it has none.</summary>
-    private string? RaceNameOf(ComponentManager source, int entityId) =>
-        source.GetPackedPool<RaceSlotsComponent>().TryGetReadonly(entityId, out var slots)
-            && creatures.Races.TryGet(slots.Primary, out var race)
-                ? race.Name
-                : null;
-
-    /// <inheritdoc cref="RaceNameOf"/>
-    private string? ClassNameOf(ComponentManager source, int entityId) =>
-        source.GetPackedPool<ClassSlotsComponent>().TryGetReadonly(entityId, out var slots)
-            && creatures.Classes.TryGet(slots.Primary, out var definition)
-                ? definition.Name
-                : null;
-
     private SubjectView ReadSubject(ComponentManager source, int entityId, bool isUnsimulatedDefaults)
     {
         var naming = EntityNaming.For(source, creatures);
+        var heritage = EntityHeritage.Of(source, entityId);
 
         return new SubjectView(
             naming.NameOf(entityId),
-            RaceNameOf(source, entityId),
-            ClassNameOf(source, entityId),
+            heritage.RaceNames(creatures),
+            heritage.ClassNames(creatures),
             ReadHealthFraction(source, entityId),
             naming.DescriptionOf(entityId),
             isUnsimulatedDefaults);
@@ -726,7 +732,7 @@ public sealed class InspectionWindowContent(
 
     private void BuildSubjectIconSummary(int entityId, SubjectView subject, float blockWidth)
     {
-        var lineCount = 1 + (subject.RaceName is null ? 0 : 1) + (subject.ClassName is null ? 0 : 1) + (subject.IsUnsimulatedDefaults ? 1 : 0) + (subject.HealthFraction is null ? 0 : 1);
+        var lineCount = 1 + (subject.RaceNames is null ? 0 : 1) + (subject.ClassNames is null ? 0 : 1) + (subject.IsUnsimulatedDefaults ? 1 : 0) + (subject.HealthFraction is null ? 0 : 1);
         var characteristicIcons = mapView.TryGetOccupant(entityId, out var occupant) ? CharacteristicIcons.For(occupant) : [];
         var characteristicRowHeight = characteristicIcons.Count == 0 ? 0f : CharacteristicRowGapAbove + CharacteristicIconSize + CharacteristicRowGapBelow;
         var iconSummary = CreateIconSummary(blockWidth, lineCount * RowHeight + characteristicRowHeight);
@@ -738,15 +744,15 @@ public sealed class InspectionWindowContent(
         AddSummaryLine(iconSummary, y, subject.Name);
         y += RowHeight;
 
-        if (subject.RaceName is { } raceName)
+        if (subject.RaceNames is { } raceNames)
         {
-            AddSummaryLine(iconSummary, y, $"Race: {raceName}");
+            AddSummaryLine(iconSummary, y, $"Race: {raceNames}");
             y += RowHeight;
         }
 
-        if (subject.ClassName is { } className)
+        if (subject.ClassNames is { } classNames)
         {
-            AddSummaryLine(iconSummary, y, $"Class: {className}");
+            AddSummaryLine(iconSummary, y, $"Class: {classNames}");
             y += RowHeight;
         }
 

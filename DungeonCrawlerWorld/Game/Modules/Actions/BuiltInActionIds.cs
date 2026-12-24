@@ -28,4 +28,6 @@ public static class BuiltInActionIds
     public static readonly Guid SkySense = new("5e0c7b1a-3d42-4f8e-9a61-000000000103");
     public static readonly Guid EarthSense = new("5e0c7b1a-3d42-4f8e-9a61-000000000104");
     public static readonly Guid EarthMissile = new("5e0c7b1a-3d42-4f8e-9a61-000000000105");
+    public static readonly Guid Grow = new("5e0c7b1a-3d42-4f8e-9a61-000000000106");
+    public static readonly Guid Shrink = new("5e0c7b1a-3d42-4f8e-9a61-000000000107");
 }

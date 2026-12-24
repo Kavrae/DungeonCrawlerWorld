@@ -42,7 +42,7 @@ public sealed class LayerSenseView(ComponentManager componentManager, IPlayerQue
     /// <summary>Whether the player senses entityId on a layer next to their own.</summary>
     public bool Senses(int entityId) => senses.Senses(playerQuery.PlayerEntityId, entityId);
 
-    /// <summary>Whether entityId is a creature, one spawned from a blueprint with a race, and alive: what can be felt moving through the ground, as a chest, a pile and a corpse can't.</summary>
+    /// <summary>Whether entityId is a living creature (LivingCreatures): what can be felt moving through the ground, as a chest, a pile and a corpse can't.</summary>
     public bool IsLivingCreature(int entityId) => _livingCreatures.Contains(entityId);
 
     /// <summary>Whether the tile at (x, y) of another layer is within reach of a sense from a footprint at position.</summary>

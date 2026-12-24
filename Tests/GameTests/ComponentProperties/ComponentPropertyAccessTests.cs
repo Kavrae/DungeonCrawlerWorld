@@ -94,9 +94,12 @@ public sealed class ComponentPropertyAccessTests
 
         Assert.IsTrue(access.Write(ref state, [0, 4], ComponentPropertyValue.FromNumber(1.5)));
         Assert.IsTrue(access.Write(ref state, [2, 5], ComponentPropertyValue.FromBoolean(true)));
-        Assert.IsFalse(access.Write(ref state, [0, 16], ComponentPropertyValue.FromNumber(1)));
+        Assert.IsFalse(access.Write(ref state, [0, BodyPartStateComponent.MaximumParts], ComponentPropertyValue.FromNumber(1)));
+        Assert.IsTrue(access.Write(ref state, [3], ComponentPropertyValue.FromNumber(0.5)));
+        Assert.IsFalse(access.Write(ref state, [3], ComponentPropertyValue.FromNumber(0)));
 
         Assert.AreEqual(1.5f, state.CurrentHealthOf(4));
+        Assert.AreEqual(0.5f, state.MaximumHealthScale);
         Assert.IsTrue(state.IsDisabled(5));
     }
 

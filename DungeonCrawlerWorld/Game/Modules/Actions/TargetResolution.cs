@@ -373,9 +373,13 @@ public sealed class TargetResolution(
             return false;
         }
 
-        markedTile = new Vector3Int(transform.Position.X + selection.MarkedFootprintOffset.X, transform.Position.Y + selection.MarkedFootprintOffset.Y, transform.Position.Z);
+        markedTile = FootprintTileAt(transform.Position, transform.Size, selection.MarkedFootprintOffset);
         return true;
     }
+
+    /// <summary>The footprint tile offset from origin, or the nearest one there is when the footprint is now too small to have it.</summary>
+    internal static Vector3Int FootprintTileAt(Vector3Int origin, Vector2Byte size, Vector2Byte offset) =>
+        new(origin.X + System.Math.Min((int)offset.X, size.X - 1), origin.Y + System.Math.Min((int)offset.Y, size.Y - 1), origin.Z);
 
     /// <summary>target, or -- for a shape anchored where its path ends, whose target is outside the range band -- the tile in the band nearest it on the line from the caster (TargetShapeResolver.ClampToRangeBand). A shape anchored on the caster takes a direction, not an anchor, so it is not clamped.</summary>
     private static Vector3Int ClampToRangeBand(Vector3Int casterPosition, Vector2Byte casterSize, Vector3Int target, TargetingSpec spec, TargetRanges ranges) =>

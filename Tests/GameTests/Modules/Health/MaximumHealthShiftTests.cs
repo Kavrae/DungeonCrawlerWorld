@@ -54,7 +54,7 @@ public sealed class MaximumHealthShiftTests
     {
         var componentManager = CreateComponentManager();
 
-        MaximumHealthShift.MergeBaseMaximum(componentManager, EntityId, 100f);
+        MaximumHealthShift.MergeBaseMaximum(componentManager, BodyPartTestWorld.CreaturesOf(componentManager), EntityId, 100f);
 
         var health = componentManager.GetPackedPool<SimpleHealthComponent>().GetReadonly(EntityId);
         Assert.AreEqual(100f, health.BaseMaximumHealth, 0.001f);
@@ -68,7 +68,7 @@ public sealed class MaximumHealthShiftTests
         componentManager.GetPackedPool<SimpleHealthComponent>().Add(EntityId, new SimpleHealthComponent(currentHealth: 100, baseMaximumHealth: 100));
         GrantFiftyPercentBuff(componentManager);
 
-        MaximumHealthShift.MergeBaseMaximum(componentManager, EntityId, 200f);
+        MaximumHealthShift.MergeBaseMaximum(componentManager, BodyPartTestWorld.CreaturesOf(componentManager), EntityId, 200f);
 
         var health = componentManager.GetPackedPool<SimpleHealthComponent>().GetReadonly(EntityId);
         Assert.AreEqual(150f, health.BaseMaximumHealth, 0.001f, "The bases average: 100 and 200.");
@@ -82,7 +82,7 @@ public sealed class MaximumHealthShiftTests
         componentManager.GetPackedPool<SimpleHealthComponent>().Add(EntityId, new SimpleHealthComponent(currentHealth: 60, baseMaximumHealth: 100));
         GrantFiftyPercentBuff(componentManager);
 
-        MaximumHealthShift.MergeBaseMaximum(componentManager, EntityId, 200f);
+        MaximumHealthShift.MergeBaseMaximum(componentManager, BodyPartTestWorld.CreaturesOf(componentManager), EntityId, 200f);
 
         Assert.AreEqual(185f, componentManager.GetPackedPool<SimpleHealthComponent>().GetReadonly(EntityId).CurrentHealth, 0.001f, "40 short of 150 before, 40 short of 225 after.");
     }
@@ -93,7 +93,7 @@ public sealed class MaximumHealthShiftTests
         var componentManager = CreateComponentManager();
         GrantFiftyPercentBuff(componentManager);
 
-        MaximumHealthShift.MergeBaseMaximum(componentManager, EntityId, 100f);
+        MaximumHealthShift.MergeBaseMaximum(componentManager, BodyPartTestWorld.CreaturesOf(componentManager), EntityId, 100f);
 
         Assert.AreEqual(150f, componentManager.GetPackedPool<SimpleHealthComponent>().GetReadonly(EntityId).CurrentHealth, 0.001f);
     }

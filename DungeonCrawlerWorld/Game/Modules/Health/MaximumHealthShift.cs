@@ -1,7 +1,9 @@
 using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
 using Game.Blueprints;
+using Game.Modules.Death.Components;
 using Game.Modules.Health.Components;
+using Game.Modules.Race.Components;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatModifiers.Components;
 using Game.World;
@@ -90,14 +92,20 @@ public static class MaximumHealthShift
         Apply(componentManager, creatures, entityId, additiveBefore, multiplicativeBefore);
     }
 
-    /// <summary>Merges a source's base maximum into entityId's simple health -- added at full health when it has none -- and moves current health by as far as its modified maximum travelled.</summary>
+    /// <summary>Merges a source's base maximum into entityId's simple health -- added at full health when it has none -- and moves current health by as far as its modified maximum travelled. An entity with body parts is left as it is: it never holds both kinds of health.</summary>
     /// <remarks>
-    /// For what originates health (a race, a class, an object's blueprint), whenever it is built: the bases merge by the
-    /// pool's policy and the entity's MaximumHealth modifiers apply on top of the result, so a race merged onto a boss
-    /// raises the base the boss's multiplier scales. Missing health is kept, as for any change of maximum.
+    /// For what originates health (a race without body parts, a class, an object's blueprint), whenever it is built: the
+    /// bases merge by the pool's policy and the entity's MaximumHealth modifiers apply on top of the result, so a race
+    /// merged onto a boss raises the base the boss's multiplier scales. Missing health is kept, as for any change of
+    /// maximum. A corpse gains none.
     /// </remarks>
-    public static void MergeBaseMaximum(ComponentManager componentManager, int entityId, float baseMaximumHealth)
+    public static void MergeBaseMaximum(ComponentManager componentManager, BlueprintRegistry creatures, int entityId, float baseMaximumHealth)
     {
+        if (BodyPartsOf(componentManager, creatures).Has(entityId))
+        {
+            return;
+        }
+
         var health = componentManager.GetPackedPool<SimpleHealthComponent>();
         Capture(componentManager, entityId, out var additiveSum, out var multiplicativeSum);
         var hadHealth = health.TryGetReadonly(entityId, out var before);
@@ -105,13 +113,158 @@ public static class MaximumHealthShift
         componentManager.Merge(entityId, new SimpleHealthComponent(baseMaximumHealth, baseMaximumHealth));
 
         var baseAfter = health.GetReadonly(entityId).BaseMaximumHealth;
+        var modifiedAfter = StatModifierMath.CalculateTotal(baseAfter, additiveSum, multiplicativeSum);
+        if (componentManager.GetPackedPool<DeadComponent>().Has(entityId))
+        {
+            using var corpse = health.Write(entityId);
+            corpse.Value.CurrentHealth = hadHealth ? System.Math.Min(before.CurrentHealth, modifiedAfter) : 0f;
+            return;
+        }
+
         var baseBefore = hadHealth ? before.BaseMaximumHealth : 0f;
         var modifiedBefore = hadHealth ? StatModifierMath.CalculateTotal(baseBefore, additiveSum, multiplicativeSum) : 0f;
-        var modifiedTravel = StatModifierMath.CalculateTotal(baseAfter, additiveSum, multiplicativeSum) - modifiedBefore;
+        var modifiedTravel = modifiedAfter - modifiedBefore;
         var baseTravel = baseAfter - baseBefore;
         if (modifiedTravel != baseTravel)
         {
             health.TryUpdate(entityId, new ShiftedHealthUpdate(modifiedTravel - baseTravel));
+        }
+    }
+
+    /// <summary>Makes entityId one of raceId's race as well, carrying the health it has onto its new body. Does nothing for a race it already is, or a third one.</summary>
+    /// <remarks>
+    /// The one way a race is granted, at build time or mid-game. A part the entity had keeps its missing health as its
+    /// maximum changes; a disabled one stays disabled at 0. A part it gains starts at its full modified maximum. Simple
+    /// health turns into the body parts of the first race that has any, each at the fraction of health the entity had, and
+    /// a race without body parts grants simple health only to an entity that has none either. A corpse gains no health: its
+    /// new parts are destroyed ones, and the parts it had are only ever lowered to a smaller maximum. An unhurt, unmodified
+    /// entity holds no body part state and needs none written.
+    /// </remarks>
+    public static void GrantRace(ComponentManager componentManager, BlueprintRegistry creatures, int entityId, ushort raceId)
+    {
+        var hadRace = componentManager.GetPackedPool<RaceSlotsComponent>().TryGetReadonly(entityId, out var slotsBefore);
+        if (hadRace && (slotsBefore.Has(raceId) || slotsBefore.Race2 != RaceSlotsComponent.Empty))
+        {
+            return;
+        }
+
+        var bodyParts = BodyPartsOf(componentManager, creatures);
+        if (bodyParts.Has(entityId))
+        {
+            ExtendBody(componentManager, bodyParts, entityId, raceId);
+            return;
+        }
+
+        componentManager.Merge(entityId, new RaceSlotsComponent(raceId));
+
+        var race = creatures.Get(raceId).Race!;
+        if (race.BodyParts.Length == 0)
+        {
+            if (race.SimpleMaximumHealth > 0)
+            {
+                MergeBaseMaximum(componentManager, creatures, entityId, race.SimpleMaximumHealth);
+            }
+
+            return;
+        }
+
+        var firstRaceSimpleMaximum = hadRace ? creatures.Get(slotsBefore.Race1).Race!.SimpleMaximumHealth : 0f;
+        GiveFirstBody(componentManager, bodyParts, entityId, race, firstRaceSimpleMaximum);
+    }
+
+    /// <summary>Adds raceId to an entity that already has body parts, keeping what each of them is missing.</summary>
+    private static void ExtendBody(ComponentManager componentManager, EntityBodyParts bodyParts, int entityId, ushort raceId)
+    {
+        Capture(componentManager, entityId, out var additiveSum, out var multiplicativeSum);
+        var isDead = componentManager.GetPackedPool<DeadComponent>().Has(entityId);
+        var isChanged = isDead
+            || componentManager.GetPackedPool<BodyPartStateComponent>().Has(entityId)
+            || additiveSum != 0f || multiplicativeSum != 0f;
+        if (!isChanged)
+        {
+            componentManager.Merge(entityId, new RaceSlotsComponent(raceId));
+            return;
+        }
+
+        Span<float> maximumBefore = stackalloc float[BodyPartStateComponent.MaximumParts];
+        Span<float> currentBefore = stackalloc float[BodyPartStateComponent.MaximumParts];
+        var countBefore = 0;
+        foreach (var part in bodyParts.Parts(entityId))
+        {
+            maximumBefore[countBefore] = StatModifierMath.CalculateTotal(part.BaseMaximumHealth, additiveSum, multiplicativeSum);
+            currentBefore[countBefore] = part.CurrentHealth;
+            countBefore++;
+        }
+
+        componentManager.Merge(entityId, new RaceSlotsComponent(raceId));
+
+        foreach (var part in bodyParts.Parts(entityId))
+        {
+            var maximum = StatModifierMath.CalculateTotal(part.BaseMaximumHealth, additiveSum, multiplicativeSum);
+            if (part.PartId >= countBefore)
+            {
+                SetHealthOrDestroy(bodyParts, entityId, part.PartId, isDead ? 0f : maximum);
+            }
+            else if (!part.IsDisabled)
+            {
+                var current = currentBefore[part.PartId];
+                bodyParts.SetCurrentHealth(entityId, part.PartId, isDead
+                    ? System.Math.Min(current, maximum)
+                    : Shifted(current, maximum - maximumBefore[part.PartId]));
+            }
+        }
+    }
+
+    /// <summary>Gives the entity, which has just become race, the health of its first body parts, turning any simple health into them.</summary>
+    /// <remarks>
+    /// The body plan already averages in the first race's simple maximum (BodyPlanMerge). Simple health that came from
+    /// anything else -- a chest's, a Tank's baseline -- is known only here, so its share is the entity's own scale.
+    /// </remarks>
+    private static void GiveFirstBody(ComponentManager componentManager, EntityBodyParts bodyParts, int entityId, RaceFacet race, float firstRaceSimpleMaximum)
+    {
+        Capture(componentManager, entityId, out var additiveSum, out var multiplicativeSum);
+        var fraction = componentManager.GetPackedPool<DeadComponent>().Has(entityId) ? 0f : 1f;
+
+        var simpleHealth = componentManager.GetPackedPool<SimpleHealthComponent>();
+        if (simpleHealth.TryGetReadonly(entityId, out var simple))
+        {
+            var simpleMaximum = StatModifierMath.CalculateTotal(simple.BaseMaximumHealth, additiveSum, multiplicativeSum);
+            fraction *= simpleMaximum <= 0f ? 0f : System.Math.Clamp(simple.CurrentHealth / simpleMaximum, 0f, 1f);
+            simpleHealth.Remove(entityId);
+
+            if (simple.BaseMaximumHealth != firstRaceSimpleMaximum
+                && bodyParts.TryGetCurrentAndBaseMaximumTotals(entityId, out _, out var planTotal) && planTotal > 0f)
+            {
+                var raceTotal = 0f;
+                foreach (var part in race.BodyParts)
+                {
+                    raceTotal += part.BaseMaximumHealth;
+                }
+
+                bodyParts.SetMaximumHealthScale(entityId, (raceTotal + simple.BaseMaximumHealth) / 2f / planTotal);
+            }
+        }
+
+        if (fraction == 1f && additiveSum == 0f && multiplicativeSum == 0f && !componentManager.GetPackedPool<BodyPartStateComponent>().Has(entityId))
+        {
+            return;
+        }
+
+        foreach (var part in bodyParts.Parts(entityId))
+        {
+            SetHealthOrDestroy(bodyParts, entityId, part.PartId, fraction * StatModifierMath.CalculateTotal(part.BaseMaximumHealth, additiveSum, multiplicativeSum));
+        }
+    }
+
+    private static void SetHealthOrDestroy(EntityBodyParts bodyParts, int entityId, int partId, float currentHealth)
+    {
+        if (currentHealth > 0f)
+        {
+            bodyParts.SetCurrentHealth(entityId, partId, currentHealth);
+        }
+        else
+        {
+            bodyParts.Destroy(entityId, partId);
         }
     }
 

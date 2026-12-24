@@ -297,6 +297,69 @@ alongside it, found while chasing the framerate regressions that surfaced during
   random/most-damaged/a specific type -- or every part at once) is now shared by damage and heal, see
   "Damage/heal modifier & targeting consistency" below.
 
+### One body from two races (2026-12-24)
+
+**Any two races make one body by rule, with no pair written by hand** (`PLAN-merging-body-plans.md`, which also says how other
+games do it). Before this the second race's parts were appended to the first's: two heads, four arms, a throw on the first hit.
+
+- **`BodyPlanMerge`**, a pure function over a list of `RaceFacet`s. A part matches one of the same `BodyPartType`, by name and
+  then in order. Matched parts become one at the average of their maximums, vital if either was; unmatched ones are added at
+  their own. So a body has the larger of the two counts of each type.
+- **A race without body parts scales the other's**, so the total is the average of the two (Goblin 390 + Fairy 100: 245). Simple
+  health that came from something else (a chest, a Tank's baseline) is known only on the entity, so its share is kept there
+  (`BodyPartStateComponent.MaximumHealthScale`). No entity ever holds both kinds of health.
+- **Part ids never move:** the first race's parts come first and later ones only add after them, so a burning part, a wound and
+  a snapshot stay on the right part.
+- **The first race sets the posture.** `VerticalPosition` only orders one race's own parts, so a matched part keeps the first
+  race's height and an added one is placed between the parts the two share. Averaging was refused: the scales differ.
+- **Limits:** `RaceFacet.MaximumBodyParts` 16, checked by name at build; `BodyPartStateComponent.MaximumParts` 32. Every pair
+  fits, so nothing checks a pair. `BlueprintRegistry.BodyPlanOf(race1, race2)` caches each, dropped when a definition is replaced.
+- **`MaximumHealthShift.GrantRace` is the one way a race is granted**, at build or on a live entity. A part keeps its missing
+  health, a disabled one stays disabled, an added one starts full, simple health becomes the same fraction of every part, and a
+  corpse gains none.
+- **Two races at most** (`RaceSlotsComponent.MaximumRaces`); a third is dropped. The merge takes a list so that three could
+  each count equally: chained pair by pair, the last race would weigh half.
+- **`EntityHeritage`** (races, classes, applied part count) is what a view compares to know a name or race line has changed. The
+  inspector's race line once kept showing the old race.
+- **The Rat** is the first race that isn't upright (four legs, head level with its torso), spawned only from Admin Mode until
+  TODO "Janitor Mobs".
+- **Measured** (headless Release A/B, seed 1, frames 600-3600, 3 runs a side): all systems 1.293 to 1.311 ms a frame, +1.4%
+  against a 1.7% spread, nothing flagged. The two builds played different worlds, as expected: Goblin Fairies are among the
+  spawns. `ComplexHealthRegenSystem` (-25%) and `BodyPartEffectsSystem` (-32%) got cheaper for the same number of hurt creatures,
+  probably from reading one array where there were two; that wasn't isolated. Memory: `BodyPartStateComponent` +2.5 MB for
+  11,577 holders, live heap +5.1 MB, one run a side. Hybrids being hit or gaining a race aren't measured on their own.
+
+### Changing size: hybrids, Grow and Shrink (2026-12-24)
+
+**An entity's footprint can change while it is on the map, and only through `EntityResizer`.**
+
+- **Two races' size is the average of each side, rounded down** (`ResolvedBlueprint.AverageOfRaceSizes`), replacing "the first
+  race's". A size named by anything that isn't a race still wins at spawn. On a live entity its own size, whatever set it, is
+  averaged with the new race's.
+- **Shrinking always fits**, from the same origin tile. **Growing** takes the nearest position that still covers where it stands,
+  else the nearest open place within 3 tiles that no wall hides from it (`LineOfSight`), else fails and changes nothing. A
+  target marked on a tile the footprint no longer has is aimed at the nearest one it does (`TargetResolution.FootprintTileAt`).
+- **When races merge, non-blocking wins over blocking**, whichever came first and whether it was spawned with or gained: a
+  ghost-rat and a rat-ghost both share their tile. `EntityFactory.Apply` frees the tiles of an entity a gained part makes
+  non-blocking. It says nothing about effects: a `ForceBlockingComponent` makes any of them block, and beats every
+  non-blocking part, Tiny included.
+- **A change is a move.** `World.ResizeEntity` updates the tiles and `SpawnMoves` records an `EntityMovedEvent` with its
+  `OldSize`, so auras, tiers and light follow and terrain contact charges only the tiles newly covered. The player's walk works
+  its destination out again for the new size.
+- **`SizeChanges`** is a size held for a while over the entity's own (`SizeChangeComponent`, one at a time): the same change again
+  only lasts longer, the opposite one ends it. Each side changes alone within 1 to 3, so a 2x3 grows to 3x3. A race gained
+  meanwhile changes the own size under it (`TrySetOwnSize`).
+- **Tiny is the size below 1x1.** A 1x1 shrinks to it and a Tiny one grows out of it at the footprint it has. It is still an
+  occupancy marker (`NonBlockingKind.Tiny`), so a creature can be Tiny from several sources; growing takes them all and gives
+  one back.
+- **`SizeChangeExpirySystem`** (Core's only system) puts the size back, trying again every half second while there is no room.
+- **Corpses change size too**, and never block: `DeathSystem` gives every corpse a `NonBlockingComponent` of its own, since one
+  that died Tiny would block again once the spell ended. A Tiny corpse is crossed out in its cell of the tile's grid.
+- **`SizeChange`** is the effect entry, for creatures and their corpses; a chest or a shop is one only
+  once it has gained a race (`LivingCreatures`). The Grow and Shrink spells are
+  test content the player starts with (marked TEMPORARY in `PlayerKit`).
+- **Not shown** in the Health window or the status icons, only in Admin Mode's inspection.
+
 ### Limb-specific gameplay penalties
 
 `Game/Modules/BodyPartEffects/BodyPartEffectsSystem`:
@@ -1526,8 +1589,8 @@ gone; what replaced them is in `CLAUDE.md`'s Blueprints section. Six phases, eac
   on top of it anyway); deferral stays "includes a race" (a skeleton shop would have no `ShopComponent`
   while visible in the frozen Borough).
 - **Appearance rules.** Each field an `AppearanceFacet` sets replaces what came before, except that a
-  second race is ignored, so a hybrid looks, is named, spawns on the layer and at the size of its first
-  race -- chosen over blending glyph colours, which the plan had proposed, for one predictable rule. An
+  second race is ignored, so a hybrid looks, is named and spawns on the layer of its first
+  race (its size too, until "Changing size" averaged the two, 2026-12-24) -- chosen over blending glyph colours, which the plan had proposed, for one predictable rule. An
   explicit `Name` replaces the composed one outright (the player, the shops); otherwise the seeded
   display name is followed by each class and `NameSuffix`. The player's and the shops' sprite variants
   moved from `Rolls` to the seed hash, which shifted later rolls: seed 1's headless fingerprint went

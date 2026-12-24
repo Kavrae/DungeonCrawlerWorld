@@ -149,7 +149,18 @@ internal static class TestActionEffects
             floatingTextFeed ?? EmptyPools.FloatingTextFeed(),
             effectWorld,
             TeleporterOver(componentManager, effectWorld, eventBus, entityKeys),
+            SizeChangesOver(componentManager, effectWorld, entityKeys),
             componentManager.IsRegistered<DisabledActivationComponent>() ? componentManager.GetMultiPool<DisabledActivationComponent>() : EmptyPools.Multi<DisabledActivationComponent>());
+    }
+
+    private static SizeChanges SizeChangesOver(ComponentManager componentManager, Game.World.World world, EntityKeys entityKeys)
+    {
+        var transforms = componentManager.IsRegistered<TransformComponent>() ? componentManager.GetDirectPool<TransformComponent>() : EmptyPools.Direct<TransformComponent>();
+        return new SizeChanges(
+            new EntityResizer(world, transforms, new SpawnMoves(new Engine.ECS.Systems.FrameEventBuffer<EntityMovedEvent>(), entityKeys)),
+            transforms,
+            world.NonBlockingComponents,
+            componentManager.IsRegistered<SizeChangeComponent>() ? componentManager.GetPackedPool<SizeChangeComponent>() : EmptyPools.Packed<SizeChangeComponent>());
     }
 
     /// <summary>A teleporter over the pools a test registered; it knows of no skeletons.</summary>

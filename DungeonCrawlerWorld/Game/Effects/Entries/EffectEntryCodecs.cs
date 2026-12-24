@@ -1,6 +1,7 @@
 using Engine.Content;
 using Engine.Tags;
 using Game.Content;
+using Game.Modules.Core.Components;
 using Game.Modules.Health;
 using Game.Modules.Sight;
 using Game.Modules.StatModifiers;
@@ -29,6 +30,7 @@ internal static class EffectEntryCodecs
         contentTypes.RegisterPolymorphic<IEffectEntry, TerrainChange>(nameof(TerrainChange), new TerrainChangeCodec());
         contentTypes.RegisterPolymorphic<IEffectEntry, LayerChange>(nameof(LayerChange), new LayerChangeCodec());
         contentTypes.RegisterPolymorphic<IEffectEntry, LayerSenseGrant>(nameof(LayerSenseGrant), new LayerSenseGrantCodec());
+        contentTypes.RegisterPolymorphic<IEffectEntry, SizeChange>(nameof(SizeChange), new SizeChangeCodec());
     }
 
     private sealed class LayerChangeCodec : ContentCodec<LayerChange>
@@ -41,6 +43,24 @@ internal static class EffectEntryCodecs
         public override void WriteProperties(ContentWriter writer, LayerChange value) => writer.Enum("dir", value.Direction);
 
         public override LayerChange Read(ContentObject element) => new(element.Enum<LayerDirection>("dir"));
+    }
+
+    private sealed class SizeChangeCodec : ContentCodec<SizeChange>
+    {
+        public override ContentSchema Schema { get; } = new(nameof(SizeChange),
+        [
+            ContentField.Enum<SizeChangeDirection>("dir", "Direction", isRequired: true),
+            ContentField.Integer("d", "Duration in frames", 1, ushort.MaxValue),
+        ]);
+
+        public override void WriteProperties(ContentWriter writer, SizeChange value)
+        {
+            writer.Enum("dir", value.Direction);
+            writer.Integer("d", value.DurationFrames);
+        }
+
+        public override SizeChange Read(ContentObject element) =>
+            new(element.Enum<SizeChangeDirection>("dir"), ContentNumbers.UInt16(element.Integer("d"), "d"));
     }
 
     private sealed class LayerSenseGrantCodec : ContentCodec<LayerSenseGrant>

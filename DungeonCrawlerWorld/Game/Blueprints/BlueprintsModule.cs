@@ -21,6 +21,7 @@ public sealed class BlueprintsModule : IGameModule
         Fairy.Definition,
         Ghost.Definition,
         Human.Definition,
+        Rat.Definition,
 
         Engineer.Definition,
         Tank.Definition,

@@ -122,6 +122,24 @@ public sealed class TargetingModeActivationTests
     }
 
     [TestMethod]
+    public void TargetMode_AimedAtTheFarTileOfACreatureThatShrinks_StillLandsOnIt()
+    {
+        var session = BuildSession();
+        var nearTile = new Vector3Int(8, 5, Ground);
+        var activator = TestContent.Action(BuiltInActionIds.Grow).Activator;
+        var targetId = session.Build.Factory.Spawn(SpawnRequest.At(session.Build.Context.Definitions.GetId(Goblin.Id), nearTile) with { Seed = 1, Size = new Vector2Byte(2, 2) });
+        session.Components.GetPackedPool<MovementComponent>().Remove(targetId);
+        var farTile = new Vector3Int(nearTile.X + 1, nearTile.Y + 1, Ground);
+        var resolution = session.Build.Context.TargetResolution;
+        var selection = resolution.Select(session.CasterId, activator, TargetingMode.Target, farTile, session.Build.Context.SimulationClock.CurrentFrame);
+        Assert.AreEqual(farTile, resolution.Resolve(session.CasterId, activator.Targeting, selection, []).Centre);
+
+        Assert.IsTrue(session.Build.Factory.SizeChanges.TrySetOwnSize(targetId, new Vector2Byte(1, 1)));
+
+        Assert.AreEqual(nearTile, resolution.Resolve(session.CasterId, activator.Targeting, selection, []).Centre);
+    }
+
+    [TestMethod]
     public void Fireball_GroundMode_HitsWhoeverWalksIn_AndMissesWhoeverWalksOut()
     {
         var session = BuildSession();

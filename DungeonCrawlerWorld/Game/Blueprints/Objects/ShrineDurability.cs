@@ -21,7 +21,7 @@ public static class ShrineDurability
         var componentManager = context.ComponentManager;
         var entityId = context.EntityId;
 
-        MaximumHealthShift.MergeBaseMaximum(componentManager, entityId, MaximumHealth);
+        MaximumHealthShift.MergeBaseMaximum(componentManager, context.Definitions, entityId, MaximumHealth);
 
         StatModifierEffects.Apply(componentManager, entityId, StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff,
             canModify: false, -DamageResistance, FrameDeadline.Never, context.PartSource());

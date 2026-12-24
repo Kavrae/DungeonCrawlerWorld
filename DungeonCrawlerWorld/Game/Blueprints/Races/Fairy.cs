@@ -5,7 +5,6 @@ using Game.Modules.AbilityScores;
 using Game.Modules.Actions;
 using Game.Modules.Actions.Activators;
 using Game.Modules.Core.Components;
-using Game.Modules.Health;
 using Game.Modules.Mana.Components;
 using Game.Modules.Movement.Components;
 using Game.Modules.Sight;
@@ -83,7 +82,7 @@ public static class Fairy
         Build = Build,
         UsesItems = NPCs.TemporaryNpcLootGrant.AllCoreItemIds,
         Appearance = Appearance,
-        Race = new RaceFacet { DefaultAttack = BuiltInActionIds.Spark },
+        Race = new RaceFacet { SimpleMaximumHealth = MaximumHealth, DefaultAttack = BuiltInActionIds.Spark },
         Actions = ActionGrants,
         Behaviors = StandardBehaviors.Grants,
         Layer = MapLayer.Flying
@@ -94,7 +93,6 @@ public static class Fairy
         var componentManager = context.ComponentManager;
         var entityId = context.EntityId;
 
-        MaximumHealthShift.MergeBaseMaximum(componentManager, entityId, MaximumHealth);
         componentManager.Merge(entityId, new MovementComponent(null, null));
         componentManager.Merge(entityId, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
         componentManager.Merge(entityId, new ManaComponent(MaximumMana, MaximumMana));

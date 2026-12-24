@@ -77,6 +77,7 @@ public sealed record BlueprintDefinition(Guid Id, string Name)
     public MapLayer? Layer { get; init; }
 
     /// <summary>The footprint an entity of it spawns with when the spawn names none.</summary>
+    /// <remarks>Two races' are averaged (ResolvedBlueprint.AverageOfRaceSizes), a race that names none counting as 1x1; one named by a part that isn't a race replaces them.</remarks>
     public Vector2Byte? Size { get; init; }
 
     /// <summary>The loot box the player is granted for landing the killing blow on an entity built with this definition, or null for none -- see BossLootboxAwarder.</summary>
@@ -89,8 +90,15 @@ public sealed record BlueprintDefinition(Guid Id, string Name)
 /// <cleanupVersion>1</cleanupVersion>
 public sealed record RaceFacet(BodyPartTemplate[]? BodyParts = null)
 {
+    /// <summary>The most body parts one race can have; the build refuses a race with more, by name.</summary>
+    public const int MaximumBodyParts = 16;
+
     /// <remarks>An array rather than a list: EntityBodyParts indexes it once per part on hot paths, where interface dispatch showed up in the benchmark.</remarks>
     public BodyPartTemplate[] BodyParts { get; init; } = BodyParts ?? [];
+
+    /// <summary>The maximum health of a race with no body parts, or 0 for one that has them; the build refuses a race with both.</summary>
+    /// <remarks>Granted as simple health with the race. Merged with a race that has body parts, it scales them instead (BodyPlanMerge).</remarks>
+    public ushort SimpleMaximumHealth { get; init; }
 
     /// <summary>The action the player's DefaultAttack slot starts with when they are this race, by Guid; null leaves the slot empty.</summary>
     /// <remarks>Only the player is given it (PlayerKit): creatures choose among the race's own Actions, and aim a melee one at their own tile.</remarks>

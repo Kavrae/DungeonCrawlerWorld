@@ -64,7 +64,7 @@ public static class PlayerKit
     public static readonly BlueprintDefinition Definition = new(Id, Name)
     {
         Build = Build,
-        UsesActions = [BuiltInActionIds.Heal, BuiltInActionIds.MagicMissile, BuiltInActionIds.ToxicStrike, BuiltInActionIds.ToxicAura, BuiltInActionIds.Lantern, BuiltInActionIds.Fireball, BuiltInActionIds.LightningBolt, BuiltInActionIds.FireFan, BuiltInActionIds.WallOfFire, BuiltInActionIds.RingOfLava, BuiltInActionIds.BattleFury, BuiltInActionIds.Torch, BuiltInActionIds.Dodge, BuiltInActionIds.PowerAttack, BuiltInActionIds.QuickAttack, BuiltInActionIds.Ascend, BuiltInActionIds.Descend, BuiltInActionIds.SkySense, BuiltInActionIds.EarthSense, BuiltInActionIds.EarthMissile],
+        UsesActions = [BuiltInActionIds.Heal, BuiltInActionIds.MagicMissile, BuiltInActionIds.ToxicStrike, BuiltInActionIds.ToxicAura, BuiltInActionIds.Lantern, BuiltInActionIds.Fireball, BuiltInActionIds.LightningBolt, BuiltInActionIds.FireFan, BuiltInActionIds.WallOfFire, BuiltInActionIds.RingOfLava, BuiltInActionIds.BattleFury, BuiltInActionIds.Torch, BuiltInActionIds.Dodge, BuiltInActionIds.PowerAttack, BuiltInActionIds.QuickAttack, BuiltInActionIds.Ascend, BuiltInActionIds.Descend, BuiltInActionIds.SkySense, BuiltInActionIds.EarthSense, BuiltInActionIds.EarthMissile, BuiltInActionIds.Grow, BuiltInActionIds.Shrink],
         UsesItems = [BuiltInItemIds.WandOfFireball, BuiltInItemIds.HealthPotion, BuiltInItemIds.ManaPotion, BuiltInItemIds.HotkeyExpansionPotion, BuiltInItemIds.DamagePotion, BuiltInItemIds.ToxicPotion, BuiltInItemIds.ToxicIdol, BuiltInItemIds.DreadIdol, BuiltInItemIds.ScrollOfHealing, BuiltInItemIds.ScrollOfTorch, BuiltInItemIds.ImmunityTestPotion, BuiltInItemIds.ResistanceTestPotion, BuiltInItemIds.DraughtOfPlenty, BuiltInItemIds.DraughtOfThrift, BuiltInItemIds.DraughtOfVenom, BuiltInItemIds.DraughtOfRadiance, BuiltInItemIds.DraughtOfDampening],
         Auras = [new AuraGrant(BuiltInAuraIds.CrawlersLight, CrawlersLightPower, CrawlersLightSize)],
         Appearance = new() { Name = PlayerName, Description = PlayerDescription, Glyph = "@", GlyphColor = Color.White, SpriteId = BuiltInSpriteIds.Player },
@@ -124,6 +124,10 @@ public static class PlayerKit
         ActionGrantEffects.Grant(componentManager, actions, entityId, BuiltInActionIds.SkySense, overrideDefinition: null);
         ActionGrantEffects.Grant(componentManager, actions, entityId, BuiltInActionIds.EarthSense, overrideDefinition: null);
         ActionGrantEffects.Grant(componentManager, actions, entityId, BuiltInActionIds.EarthMissile, overrideDefinition: null);
+
+        // TEMPORARY, for testing creatures that change size. Used from the Actions window: neither is bound to a slot.
+        ActionGrantEffects.Grant(componentManager, actions, entityId, BuiltInActionIds.Grow, overrideDefinition: null);
+        ActionGrantEffects.Grant(componentManager, actions, entityId, BuiltInActionIds.Shrink, overrideDefinition: null);
 
         // TEMPORARY, for testing spells (Fireball costs 15): 30 mana whatever Intelligence would give. Remove once mana is balanced.
         var mana = componentManager.GetPackedPool<ManaComponent>();

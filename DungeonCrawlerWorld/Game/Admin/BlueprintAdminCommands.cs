@@ -20,7 +20,7 @@ public sealed class BlueprintAdminCommands(EntityFactory factory, BlueprintRegis
     /// <summary>Every blueprint that declares enough to be spawned on its own, by name.</summary>
     public IReadOnlyList<BlueprintChoice> Spawnable() => Choices(static blueprint => blueprint.IsSpawnable);
 
-    /// <summary>Every blueprint that can't be spawned alone but does something when built onto an entity -- a class, a trait -- by name.</summary>
+    /// <summary>Every race, and every other blueprint that can't be spawned alone but does something when built onto an entity -- a class, a trait -- by name.</summary>
     public IReadOnlyList<BlueprintChoice> Applicable() => Choices(IsApplicable);
 
     /// <summary>Spawns blueprintId at position, on position's layer; false when it landed off the map.</summary>
@@ -33,9 +33,14 @@ public sealed class BlueprintAdminCommands(EntityFactory factory, BlueprintRegis
     /// <inheritdoc cref="EntityFactory.Apply"/>
     public void Apply(int entityId, ushort blueprintId) => factory.Apply(entityId, blueprintId);
 
-    /// <summary>Not spawnable, and has something to build: a blueprint, a race or class, actions, auras or occupancy -- a definition that only declares appearance would change nothing on a live entity.</summary>
+    /// <summary>A race, or not spawnable with something to build: a blueprint, a race or class, actions, auras or occupancy -- a definition that only declares appearance would change nothing on a live entity.</summary>
     private bool IsApplicable(ResolvedBlueprint blueprint)
     {
+        if (blueprint.Definition.Race is not null)
+        {
+            return true;
+        }
+
         if (blueprint.IsSpawnable)
         {
             return false;

@@ -4,7 +4,6 @@ using Game.Modules.AbilityScores;
 using Game.Modules.Actions;
 using Game.Modules.Core.Components;
 using Game.Modules.Movement.Components;
-using Game.Modules.Health;
 using Game.Modules.Immunity;
 using Microsoft.Xna.Framework;
 
@@ -52,7 +51,7 @@ public static class Ghost
         Build = Build,
         UsesItems = NPCs.TemporaryNpcLootGrant.AllCoreItemIds,
         Appearance = Appearance,
-        Race = new RaceFacet { DefaultAttack = BuiltInActionIds.ChillingTouch },
+        Race = new RaceFacet { SimpleMaximumHealth = MaximumHealth, DefaultAttack = BuiltInActionIds.ChillingTouch },
         NonBlocking = NonBlockingKind.Phasing,
         Immunities = [BuiltInImmunityIds.Physical, BuiltInImmunityIds.Fire, BuiltInImmunityIds.Toxic],
         Actions = ActionGrants,
@@ -65,7 +64,6 @@ public static class Ghost
         var componentManager = context.ComponentManager;
         var entityId = context.EntityId;
 
-        MaximumHealthShift.MergeBaseMaximum(componentManager, entityId, MaximumHealth);
         componentManager.Merge(entityId, new MovementComponent(null, null));
         componentManager.Merge(entityId, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
 

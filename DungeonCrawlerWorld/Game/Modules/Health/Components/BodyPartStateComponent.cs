@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Engine.ECS.Properties;
 using Engine.ECS.Systems;
+using Game.Blueprints;
 
 namespace Game.Modules.Health.Components;
 
@@ -14,15 +15,14 @@ namespace Game.Modules.Health.Components;
 /// one component for each creature that has actually been hurt.
 ///
 /// Indexed by part id, which is the part's index in its entity's own template list, so the arrays
-/// line up with EntityBodyParts' enumeration order. MaximumParts caps a body plan: nothing near it
-/// exists today (Goblin and Human have 11), and a definition that exceeded it would silently lose
-/// parts, so EntityBodyParts throws instead.
+/// line up with EntityBodyParts' enumeration order. MaximumParts is two races at their own limit
+/// (RaceFacet.MaximumBodyParts), so any two races' merged body fits.
 /// </remarks>
 [DescribedByHand(typeof(Game.ComponentProperties.BodyPartStateComponentPropertyAccess))]
 public struct BodyPartStateComponent
 {
     /// <summary>The most body parts one entity can have.</summary>
-    public const int MaximumParts = 16;
+    public const int MaximumParts = 2 * RaceFacet.MaximumBodyParts;
 
     [InlineArray(MaximumParts)]
     private struct HealthValues
@@ -38,7 +38,10 @@ public struct BodyPartStateComponent
 
     private HealthValues _currentHealth;
     private FrameValues _regenLockedUntilFrame;
-    private ushort _disabled;
+    private uint _disabled;
+
+    /// <summary>What this entity's own maximums are multiplied by, on top of its body plan's: 1, unless it had simple health of its own when it gained its body (MaximumHealthShift.GrantRace).</summary>
+    public float MaximumHealthScale { readonly get; set; }
 
     public readonly float CurrentHealthOf(int partId) => _currentHealth[partId];
 
@@ -47,7 +50,7 @@ public struct BodyPartStateComponent
     public readonly bool IsDisabled(int partId) => (_disabled & Mask(partId)) != 0;
 
     /// <summary>Every disabled part as a bit per part id -- what selection reads instead of a view per part.</summary>
-    public readonly ushort DisabledMask => _disabled;
+    public readonly uint DisabledMask => _disabled;
 
     public void SetDisabled(int partId, bool disabled)
     {
@@ -57,7 +60,7 @@ public struct BodyPartStateComponent
         }
         else
         {
-            _disabled = (ushort)(_disabled & ~Mask(partId));
+            _disabled = _disabled & ~Mask(partId);
         }
     }
 
@@ -68,5 +71,5 @@ public struct BodyPartStateComponent
     /// <summary>True while the part is still inside its regen lockout as of now.</summary>
     public readonly bool IsRegenLockedOut(int partId, long now) => !FrameDeadline.IsReached(_regenLockedUntilFrame[partId], now);
 
-    private static ushort Mask(int partId) => (ushort)(1 << partId);
+    private static uint Mask(int partId) => 1u << partId;
 }

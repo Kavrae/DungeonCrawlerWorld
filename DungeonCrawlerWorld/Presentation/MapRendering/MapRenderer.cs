@@ -1015,7 +1015,17 @@ public sealed class MapRenderer : IDisposable
     {
         var subCell = _camera.Projection.SubdivisionOnScreen(tile, TinyGridDimension, new Point(drawnBefore % TinyGridDimension, drawnBefore / TinyGridDimension));
 
-        return TryDrawEntityVisual(batch, entityId, _tinyFontMeasurer, subCell, new Vector2Byte(1, 1));
+        if (!TryDrawEntityVisual(batch, entityId, _tinyFontMeasurer, subCell, new Vector2Byte(1, 1)))
+        {
+            return false;
+        }
+
+        if (_mapView.TryGetOccupant(entityId, out var occupant) && occupant.IsDead)
+        {
+            DrawCorpseMarker(batch, subCell);
+        }
+
+        return true;
     }
 
     /// <summary>A Blocking occupant, its health bar and loot badge, its charging badge and its dodge glow. The health bar and charging badge follow the drawn sprite (a tall sprite's head would otherwise cover them); the loot badge and dodge glow are about the footprint and stay on it.</summary>
@@ -1054,7 +1064,7 @@ public sealed class MapRenderer : IDisposable
     private static void DrawCorpseMarker<TTarget>(TTarget batch, TileFootprintScreen footprint)
         where TTarget : ISpriteDrawTarget
     {
-        var tileExtent = Math.Min(footprint.TileScreenSize.X, footprint.TileScreenSize.Y);
+        var tileExtent = Math.Min(Math.Min(footprint.TileScreenSize.X, footprint.TileScreenSize.Y), Math.Min(footprint.Size.X, footprint.Size.Y));
         var thickness = Math.Max(1f, tileExtent * CorpseMarkerThicknessFraction);
         CrossRenderer.Draw(batch, footprint.TopLeft, footprint.Size, tileExtent * CorpseMarkerInsetFraction, thickness, CorpseMarkerColor, SpriteDrawStyle.Plain);
     }

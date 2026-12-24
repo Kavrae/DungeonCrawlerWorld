@@ -112,7 +112,7 @@ public sealed class GameModuleContext
         EntityFactory = new EntityFactory(Definitions, Auras, Immunities, Actions, Items, world, entityManager, componentManager, MovedEntities, SimulationClock, ProcessingTierEvents, ProcessingTierResolver, crawlerNumbers, RandomStreams.SeedFor(EntityFactory.RuntimeSeedStream), loadsContentById ? ContentCatalogLoader : null);
         _teleporter = new Lazy<EntityTeleporter>(() => new EntityTeleporter(world, transforms, EntityFactory.SpawnMoves, eventBus, EntityFactory.Skeletons, componentManager.GetPackedPool<Modules.Movement.Components.MovementComponent>(), componentManager.GetPackedPool<PendingWindupComponent>()));
         _effectServices = new Lazy<EffectServices>(() => EffectServices.For(componentManager, EntityKeys, eventBus, RandomStreams.Get(EffectServices.RandomStream), PlayerQuery, Definitions, Actions, StatusEffectAppliers, Auras, Immunities, FloatingTextFeed,
-            entityManager, world, Teleporter, InventoryStackExpansion, position => EntityFactory.Spawn(SpawnRequest.At(Definitions.GetId(AuraAnchor.Id), position))));
+            entityManager, world, Teleporter, EntityFactory.SizeChanges, InventoryStackExpansion, position => EntityFactory.Spawn(SpawnRequest.At(Definitions.GetId(AuraAnchor.Id), position))));
         _toggles = new Lazy<Toggles>(() => new Toggles(componentManager.GetMultiPool<ActiveToggleComponent>(), EffectServices));
         _targetResolution = new Lazy<TargetResolution>(() => new TargetResolution(world, world, transforms, EntityKeys, EffectServices.DeadEntities, componentManager.GetMultiPool<NonBlockingComponent>(), EffectServices.AbilityScores, SimulationScope, PlayerSight, LayerSenses));
     }

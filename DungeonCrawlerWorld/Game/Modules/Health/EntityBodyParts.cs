@@ -12,7 +12,7 @@ namespace Game.Modules.Health;
 /// <remarks>CurrentHealth already includes the entity's MaximumHealth modifiers; BaseMaximumHealth does not. Compare current health only with the modified maximum (StatModifierMath.CalculateTotal over the entity's MaximumHealth sums), never with BaseMaximumHealth.</remarks>
 /// <param name="PartId">The part's index in its entity's own body plan -- stable for the entity's lifetime, and what anything addressing one part names it by.</param>
 /// <cleanupVersion>1</cleanupVersion>
-public readonly record struct BodyPartView(int PartId, string Name, BodyPartType Type, byte VerticalPosition, float BaseMaximumHealth, bool IsVital, float CurrentHealth, bool IsDisabled, uint RegenLockedUntilFrame)
+public readonly record struct BodyPartView(int PartId, string Name, BodyPartType Type, float VerticalPosition, float BaseMaximumHealth, bool IsVital, float CurrentHealth, bool IsDisabled, uint RegenLockedUntilFrame)
 {
     /// <summary>True while this part is still inside its regen lockout as of now.</summary>
     public bool IsRegenLockedOut(long now) => !FrameDeadline.IsReached(RegenLockedUntilFrame, now);
@@ -24,8 +24,8 @@ public readonly record struct BodyPartView(int PartId, string Name, BodyPartType
 /// of a body part goes through here.
 /// </summary>
 /// <remarks>
-/// A creature with two races has both body plans, first race first, and a part's id is its index in
-/// that concatenation. An entity with no state component is simply undamaged -- reads fall back to
+/// A creature with two races has one body merged from both (BlueprintRegistry.BodyPlanOf), and a
+/// part's id is its index in that plan. An entity with no state component is simply undamaged -- reads fall back to
 /// the templates, and the first write creates the component with every part at its template health,
 /// so nothing else has to know whether it exists. A view over pools with no state of its own.
 /// </remarks>
@@ -35,9 +35,6 @@ public sealed class EntityBodyParts(
     PackedComponentPool<BodyPartStateComponent> states,
     PackedComponentPool<RaceSlotsComponent> raceSlots)
 {
-    private static readonly BodyPartTemplate[] NoParts = [];
-
-
     /// <summary>Builds one from a ComponentManager, for callers that hold the manager rather than the pools.</summary>
     public static EntityBodyParts For(ComponentManager componentManager, BlueprintRegistry creatures)
     {
@@ -53,40 +50,31 @@ public sealed class EntityBodyParts(
     public bool Has(int entityId) => Count(entityId) > 0;
 
     /// <summary>How many parts the entity has.</summary>
-    public int Count(int entityId)
-    {
-        var (first, second) = TemplatesOf(entityId);
-        return first.Length + second.Length;
-    }
+    public int Count(int entityId) => TemplatesOf(entityId).Length;
 
     /// <summary>The entity's part with this id, or false if it has no such part.</summary>
     public bool TryGet(int entityId, int partId, out BodyPartView part)
     {
-        var (first, second) = TemplatesOf(entityId);
-        if (partId < 0 || partId >= first.Length + second.Length)
+        var templates = TemplatesOf(entityId);
+        if (partId < 0 || partId >= templates.Length)
         {
             part = default;
             return false;
         }
 
-        ref readonly var template = ref partId < first.Length ? ref first[partId] : ref second[partId - first.Length];
-        part = ViewOf(partId, in template, states.GetDenseIndex(entityId));
+        part = ViewOf(partId, in templates[partId], states.GetDenseIndex(entityId));
         return true;
     }
 
     /// <summary>Every disabled part of the entity as a bit per part id, or 0 when nothing has happened to it -- the whole-body read selection needs, without building a view per part.</summary>
-    public ushort DisabledMask(int entityId)
+    public uint DisabledMask(int entityId)
     {
         var stateDenseIndex = states.GetDenseIndex(entityId);
-        return stateDenseIndex < 0 ? (ushort)0 : states.GetReadonlyByDenseIndex(stateDenseIndex).DisabledMask;
+        return stateDenseIndex < 0 ? 0u : states.GetReadonlyByDenseIndex(stateDenseIndex).DisabledMask;
     }
 
     /// <summary>Walks the entity's parts in body-plan order, allocating nothing.</summary>
-    public PartEnumerator Parts(int entityId)
-    {
-        var (first, second) = TemplatesOf(entityId);
-        return new PartEnumerator(this, first, second, states.GetDenseIndex(entityId));
-    }
+    public PartEnumerator Parts(int entityId) => new(this, TemplatesOf(entityId), states.GetDenseIndex(entityId));
 
     /// <summary>Takes amount off the part, clamped to its effective maximum, disabling it and locking it out of regen for lockoutFrames the moment it lands at 0.</summary>
     public void Damage(int entityId, int partId, float amount, float effectiveMaximumHealth, long now, ushort lockoutFrames) =>
@@ -103,6 +91,22 @@ public sealed class EntityBodyParts(
     /// <summary>Writes the part's current health outright, touching nothing else -- for bookkeeping that is neither damage nor healing (MaximumHealthShift).</summary>
     public void SetCurrentHealth(int entityId, int partId, float value) =>
         Update(entityId, new SetPartHealthUpdate(partId, value));
+
+    /// <summary>Multiplies the maximum of every one of the entity's parts by scale, leaving current health as it is -- see BodyPartStateComponent.MaximumHealthScale.</summary>
+    public void SetMaximumHealthScale(int entityId, float scale)
+    {
+        if (!Has(entityId))
+        {
+            return;
+        }
+
+        var stateDenseIndex = states.GetDenseIndex(entityId);
+        states.UpdateByDenseIndex(stateDenseIndex < 0 ? CreateState(entityId) : stateDenseIndex, new SetMaximumHealthScaleUpdate(scale));
+    }
+
+    /// <summary>Takes the part to 0 and disables it outright, as bookkeeping rather than damage -- a part a corpse gains (MaximumHealthShift.GrantRace).</summary>
+    public void Destroy(int entityId, int partId) =>
+        Update(entityId, new DestroyPartUpdate(partId));
 
     /// <summary>The entity's current health and its base maximum (before MaximumHealth modifiers), summed across its parts.</summary>
     /// <remarks>The two are in different units -- current health already includes the modifiers -- so never compare them: HealthQueries.TryGetTotals gives the modified maximum.</remarks>
@@ -126,19 +130,15 @@ public sealed class EntityBodyParts(
     private void Update<TUpdater>(int entityId, TUpdater updater) where TUpdater : unmanaged, IBodyPartUpdater
     {
         var partId = updater.PartId;
+        if (partId < 0 || partId >= Count(entityId))
+        {
+            return;
+        }
+
         var stateDenseIndex = states.GetDenseIndex(entityId);
         if (stateDenseIndex < 0)
         {
-            if (partId < 0 || partId >= Count(entityId))
-            {
-                return;
-            }
-
             stateDenseIndex = CreateState(entityId);
-        }
-        else if (partId < 0 || partId >= BodyPartStateComponent.MaximumParts)
-        {
-            return;
         }
 
         states.UpdateByDenseIndex(stateDenseIndex, updater);
@@ -147,17 +147,11 @@ public sealed class EntityBodyParts(
     /// <summary>Gives the entity a state component holding every part at its template health, and returns its dense slot.</summary>
     private int CreateState(int entityId)
     {
-        var (first, second) = TemplatesOf(entityId);
-        var count = first.Length + second.Length;
-        if (count > BodyPartStateComponent.MaximumParts)
+        var templates = TemplatesOf(entityId);
+        var state = new BodyPartStateComponent { MaximumHealthScale = 1f };
+        for (var partId = 0; partId < templates.Length; partId++)
         {
-            throw new InvalidOperationException($"Entity {entityId} has {count} body parts, more than the {BodyPartStateComponent.MaximumParts} one entity can hold.");
-        }
-
-        var state = default(BodyPartStateComponent);
-        for (var partId = 0; partId < count; partId++)
-        {
-            state.SetCurrentHealth(partId, partId < first.Length ? first[partId].BaseMaximumHealth : second[partId - first.Length].BaseMaximumHealth);
+            state.SetCurrentHealth(partId, templates[partId].BaseMaximumHealth);
         }
 
         states.Add(entityId, state);
@@ -173,24 +167,15 @@ public sealed class EntityBodyParts(
         }
 
         ref readonly var state = ref states.GetReadonlyByDenseIndex(stateDenseIndex);
-        return new BodyPartView(partId, template.Name, template.Type, template.VerticalPosition, template.BaseMaximumHealth, template.IsVital, state.CurrentHealthOf(partId), state.IsDisabled(partId), state.RegenLockedUntilFrameOf(partId));
+        return new BodyPartView(partId, template.Name, template.Type, template.VerticalPosition, template.BaseMaximumHealth * state.MaximumHealthScale, template.IsVital, state.CurrentHealthOf(partId), state.IsDisabled(partId), state.RegenLockedUntilFrameOf(partId));
     }
 
-    /// <summary>The entity's body plan: its first race's templates, then its second's.</summary>
-    private (BodyPartTemplate[] First, BodyPartTemplate[] Second) TemplatesOf(int entityId)
-    {
-        if (!raceSlots.TryGetReadonly(entityId, out var slots))
-        {
-            return (NoParts, NoParts);
-        }
-
-        return (
-            creatures.Races.TryGet(slots.Race1, out var race1) ? race1.Race!.BodyParts : NoParts,
-            creatures.Races.TryGet(slots.Race2, out var race2) ? race2.Race!.BodyParts : NoParts);
-    }
+    /// <summary>The entity's body plan: its race's templates, or its two races' merged.</summary>
+    private BodyPartTemplate[] TemplatesOf(int entityId) =>
+        raceSlots.TryGetReadonly(entityId, out var slots) ? creatures.BodyPlanOf(slots.Race1, slots.Race2) : [];
 
     /// <summary>Walks one entity's parts without allocating -- templates from its races, condition from its state component.</summary>
-    public struct PartEnumerator(EntityBodyParts owner, BodyPartTemplate[] first, BodyPartTemplate[] second, int stateDenseIndex)
+    public struct PartEnumerator(EntityBodyParts owner, BodyPartTemplate[] templates, int stateDenseIndex)
     {
         private int _partId = -1;
 
@@ -201,13 +186,12 @@ public sealed class EntityBodyParts(
         public bool MoveNext()
         {
             _partId++;
-            if (_partId >= first.Length + second.Length)
+            if (_partId >= templates.Length)
             {
                 return false;
             }
 
-            ref readonly var template = ref _partId < first.Length ? ref first[_partId] : ref second[_partId - first.Length];
-            Current = owner.ViewOf(_partId, in template, stateDenseIndex);
+            Current = owner.ViewOf(_partId, in templates[_partId], stateDenseIndex);
             return true;
         }
     }
@@ -256,6 +240,22 @@ public sealed class EntityBodyParts(
         public int PartId => partId;
 
         public void Update(ref BodyPartStateComponent state) => state.SetRegenLockedUntilFrame(partId, regenLockedUntilFrame);
+    }
+
+    private readonly struct SetMaximumHealthScaleUpdate(float scale) : IComponentUpdater<BodyPartStateComponent>
+    {
+        public void Update(ref BodyPartStateComponent state) => state.MaximumHealthScale = scale;
+    }
+
+    private readonly struct DestroyPartUpdate(int partId) : IBodyPartUpdater
+    {
+        public int PartId => partId;
+
+        public void Update(ref BodyPartStateComponent state)
+        {
+            state.SetCurrentHealth(partId, 0f);
+            state.SetDisabled(partId, true);
+        }
     }
 
     private readonly struct SetPartHealthUpdate(int partId, float health) : IBodyPartUpdater

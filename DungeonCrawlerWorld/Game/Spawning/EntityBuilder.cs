@@ -11,10 +11,10 @@ using Game.Modules.Immunity;
 using Game.Modules.Immunity.Components;
 using Game.Modules.Class;
 using Game.Modules.Class.Components;
+using Game.Modules.Health;
 using Game.Modules.Core.Components;
 using Game.Modules.Inventory;
 using Game.Modules.Mana;
-using Game.Modules.Race.Components;
 
 namespace Game.Spawning;
 
@@ -190,7 +190,7 @@ public sealed class EntityBuilder
 
         if (definition.Race is not null)
         {
-            componentManager.Merge(context.EntityId, new RaceSlotsComponent(partId));
+            MaximumHealthShift.GrantRace(componentManager, _definitions, context.EntityId, partId);
         }
 
         if (definition.Class is not null)

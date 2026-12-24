@@ -118,7 +118,7 @@ public sealed class MapEntityMotion(IEntityStepView steps)
     {
         var columns = Math.Abs(move.NewPosition.X - move.OldPosition.X);
         var rows = Math.Abs(move.NewPosition.Y - move.OldPosition.Y);
-        return move.NewPosition.Z == move.OldPosition.Z && Math.Max(columns, rows) == 1;
+        return move.NewPosition.Z == move.OldPosition.Z && move.OldSize == move.Size && Math.Max(columns, rows) == 1;
     }
 
     /// <summary>One step being drawn; it moves the first part of its way on the frame of the step, so steps taken back to back run at one speed.</summary>

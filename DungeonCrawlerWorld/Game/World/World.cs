@@ -55,7 +55,7 @@ public sealed class World(
     public event Action<int, Vector3Int>? EntityPlaced;
 
     /// <summary>Raised after a Blocking entity stops blocking the cells it stood on, with the position and size it stood at: taken off the map (RemoveEntityFromMap) or turned non-blocking where it stands (ConvertToNonBlocking).</summary>
-    /// <remarks>With BlockingEntityPlaced, what PathFixtureChanges counts a fixture's coming and going by. A move is neither.</remarks>
+    /// <remarks>With BlockingEntityPlaced, what PathFixtureChanges counts a fixture's coming and going by. A move is neither; a change of size (ResizeEntity) is both.</remarks>
     public event Action<int, Vector3Int, Vector2Byte>? BlockingEntityLeft;
 
     /// <summary>Raised after a Blocking entity is placed on the map by PlaceEntityOnMap, after EntityPlaced, with the position and size it was placed at.</summary>
@@ -287,6 +287,24 @@ public sealed class World(
         if (isBlocking)
         {
             BlockingEntityPlaced?.Invoke(entityId, newPosition, size);
+        }
+    }
+
+    /// <summary>Moves entityId, already on the map, from the footprint it stands on to one of newSize at newPosition, and writes both into transformComponent.</summary>
+    /// <remarks>Doesn't check that the new footprint is free: EntityResizer, its one caller, has. Cells of an unloaded neighborhood are left out; they come back as it loads (RestoreFootprintWithin).</remarks>
+    internal void ResizeEntity(int entityId, Vector3Int newPosition, Vector2Byte newSize, ref TransformComponent transformComponent)
+    {
+        var oldPosition = transformComponent.Position;
+        var oldSize = transformComponent.Size;
+        RemoveFootprint(entityId, oldPosition, oldSize);
+        RestoreFootprintWithin(entityId, newPosition, newSize, new MapBounds(newPosition.X, newPosition.Y, newPosition.X + newSize.X, newPosition.Y + newSize.Y, Map.Bounds.Depth));
+        transformComponent.Position = newPosition;
+        transformComponent.Size = newSize;
+
+        if (IsBlocking(entityId))
+        {
+            BlockingEntityLeft?.Invoke(entityId, oldPosition, oldSize);
+            BlockingEntityPlaced?.Invoke(entityId, newPosition, newSize);
         }
     }
 

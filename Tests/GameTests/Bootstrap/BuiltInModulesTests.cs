@@ -101,6 +101,7 @@ public sealed class BuiltInModulesTests
         string[] expectedSystemOrder =
         [
             "SpawnMoves",
+            "SizeChangeExpirySystem",
             "SimpleHealthRegenSystem",
             "ComplexHealthRegenSystem",
             "DamageLedgerExpirySystem",

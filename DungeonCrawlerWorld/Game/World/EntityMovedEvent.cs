@@ -15,5 +15,13 @@ namespace Game.World;
 /// spawned directly onto/next to a hazard (TerrainContactSystem/AuraSystem, both
 /// EntityMovedEvent-driven) would stay undetected until it next actually moved. Any future spawn
 /// path (a monster spawner, once one exists) must do the same.
+///
+/// A change of size (EntityResizer) is recorded as one too, whether or not the origin tile changes: OldSize differs
+/// from Size, which is how it is told from a spawn.
 /// </summary>
-public readonly record struct EntityMovedEvent(int EntityId, Vector3Int OldPosition, Vector3Int NewPosition, Vector2Byte Size);
+/// <param name="Size">The footprint it has now.</param>
+public readonly record struct EntityMovedEvent(int EntityId, Vector3Int OldPosition, Vector3Int NewPosition, Vector2Byte Size)
+{
+    /// <summary>The footprint it had at OldPosition: Size, unless the entity changed size.</summary>
+    public Vector2Byte OldSize { get; init; } = Size;
+}

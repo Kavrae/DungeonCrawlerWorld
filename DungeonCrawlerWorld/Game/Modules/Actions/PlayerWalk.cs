@@ -130,12 +130,15 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
     private bool _searchesWide;
     private bool _isForceMove;
     /// <summary>The last walk refused, where the player stood and the walls, sight and fixtures it was refused over: the same ask again, with none of them changed, is refused without searching.</summary>
-    private (PlayerWalkTarget Target, Vector3Int Position, int WallsVersion, int SightVersion, int FixturesVersion)? _lastRefusal;
+    private (PlayerWalkTarget Target, Vector3Int Position, Vector2Byte WalkerSize, int WallsVersion, int SightVersion, int FixturesVersion)? _lastRefusal;
     private int _walkerEntityId = -1;
     private int _nextStepIndex;
     private Vector3Int _expectedPosition;
     private Vector3Int _end;
     private Vector2Byte _walkerSize;
+
+    /// <summary>The player's footprint _goal was built for.</summary>
+    private Vector2Byte _goalWalkerSize;
     private bool _isStale;
     private int _wallsVersion;
     private int _sightVersion;
@@ -257,7 +260,7 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
         }
 
         var fixturesVersion = _fixtureChanges.VersionIn(GridPathArea.Around(transform.Position, goal.AnchorTile, WideSearchMargin));
-        if (_lastRefusal is { } lastRefusal && lastRefusal == (target, transform.Position, _world.SightVersion, _readSightVersion(), fixturesVersion))
+        if (_lastRefusal is { } lastRefusal && lastRefusal == (target, transform.Position, transform.Size, _world.SightVersion, _readSightVersion(), fixturesVersion))
         {
             return RefusalFor(target);
         }
@@ -278,7 +281,7 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
         if (_detourSteps.Count == 0 || isAimOutOfReach)
         {
             (_target, _goal, _isForceMove, _searchesWide) = previous;
-            _lastRefusal = (target, transform.Position, _world.SightVersion, _readSightVersion(), fixturesVersion);
+            _lastRefusal = (target, transform.Position, transform.Size, _world.SightVersion, _readSightVersion(), fixturesVersion);
             return RefusalFor(target);
         }
 
@@ -294,6 +297,7 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
 
         _targetOrigin = targetOrigin;
         _targetSize = targetSize;
+        _goalWalkerSize = transform.Size;
         AdoptPath(transform.Position, transform.Size, result);
         IsWalking = true;
         _destination = DestinationOf(target, goal, targetOrigin, transform.Position.Z);
@@ -331,6 +335,7 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
 
         _target = target;
         _goal = goal;
+        _goalWalkerSize = transform.Size;
         _isForceMove = isForceMove;
         _searchesWide = false;
         _destination = target.Tile;
@@ -671,12 +676,12 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
 
     /// <summary>The tile of a marked entity's footprint at origin the aim names, kept inside the footprint if it has shrunk.</summary>
     private static Vector3Int AimedTileOn(in PlayerWalkTarget target, Vector3Int origin, Vector2Byte size) =>
-        new(origin.X + System.Math.Min((int)target.MarkedFootprintOffset.X, size.X - 1), origin.Y + System.Math.Min((int)target.MarkedFootprintOffset.Y, size.Y - 1), origin.Z);
+        TargetResolution.FootprintTileAt(origin, size, target.MarkedFootprintOffset);
 
-    /// <summary>Rebuilds the goal of a walk to an entity when the entity has moved or changed size, marking the path stale; false when it is gone.</summary>
+    /// <summary>Rebuilds the goal when the player has changed size, or the entity walked to has moved or changed size, marking the path stale; false when that entity is gone.</summary>
     private bool FollowTarget(int layer, Vector2Byte walkerSize)
     {
-        if (_target.TargetEntity.IsNone)
+        if (_target.TargetEntity.IsNone && walkerSize == _goalWalkerSize)
         {
             return true;
         }
@@ -686,9 +691,10 @@ public sealed class PlayerWalk : IExploredTiles, IPlayerWalkView
             return false;
         }
 
-        if (targetOrigin != _targetOrigin || targetSize != _targetSize)
+        if (targetOrigin != _targetOrigin || targetSize != _targetSize || walkerSize != _goalWalkerSize)
         {
             _goal = goal;
+            _goalWalkerSize = walkerSize;
             _targetOrigin = targetOrigin;
             _targetSize = targetSize;
             _destination = DestinationOf(_target, goal, targetOrigin, layer);

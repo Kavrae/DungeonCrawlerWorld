@@ -59,6 +59,7 @@ public sealed record EffectServices(
     FloatingTextFeed FloatingTextFeed,
     World.World World,
     EntityTeleporter Teleporter,
+    SizeChanges SizeChanges,
     MultiComponentPool<DisabledActivationComponent> DisabledActivations)
 {
     /// <summary>The stream every effect entry rolls from: damage variance, crits, procs, and the body part an effect lands on.</summary>
@@ -78,6 +79,7 @@ public sealed record EffectServices(
     /// <summary>The services over a build's registered pools.</summary>
     /// <param name="world">The build's world, through which an effect changes terrain (World.SetTerrain).</param>
     /// <param name="teleporter">What moves an entity straight to another cell, for an effect that does.</param>
+    /// <param name="sizeChanges">What grows and shrinks an entity for a while, for an effect that does.</param>
     /// <param name="inventoryStackExpansion">What grows the inventory of anything but the player a hotkey expansion reaches.</param>
     /// <param name="spawnAuraAnchor">Spawns an AuraAnchor at a tile, for an aura placed there (AuraAnchors).</param>
     public static EffectServices For(
@@ -95,6 +97,7 @@ public sealed record EffectServices(
         EntityManager entityManager,
         World.World world,
         EntityTeleporter teleporter,
+        SizeChanges sizeChanges,
         InventoryStackExpansion inventoryStackExpansion,
         Func<Vector3Int, int> spawnAuraAnchor)
     {
@@ -125,6 +128,7 @@ public sealed record EffectServices(
             floatingTextFeed,
             world,
             teleporter,
+            sizeChanges,
             componentManager.GetMultiPool<DisabledActivationComponent>());
     }
 }

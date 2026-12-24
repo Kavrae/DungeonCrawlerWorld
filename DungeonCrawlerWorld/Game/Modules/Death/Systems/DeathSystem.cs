@@ -74,10 +74,13 @@ public sealed class DeathSystem : ISystem
         // its tile with a real Blocking occupant, so touching Map's Blocking slot for it would
         // incorrectly clear that other occupant's registration (see ConvertToNonBlocking's own
         // doc comment). Either way the corpse stays fully in place -- findable/renderable at
-        // its death position, just no longer physically blocking -- unlike a full despawn.
-        if (_mapQuery.IsBlocking(died.EntityId))
+        // its death position, just no longer physically blocking -- unlike a full despawn. The
+        // corpse's own source is added whatever it held before, so it stays non-Blocking when one
+        // that lasts for a while (a shrunk creature's Tiny) ends.
+        var wasBlocking = _mapQuery.IsBlocking(died.EntityId);
+        _nonBlockingEntities.Add(died.EntityId, new NonBlockingComponent());
+        if (wasBlocking)
         {
-            _nonBlockingEntities.Add(died.EntityId, new NonBlockingComponent());
             using var transform = _transforms.Write(died.EntityId);
             _entityMoveSync.ConvertToNonBlocking(died.EntityId, ref transform.Value);
         }

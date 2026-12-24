@@ -53,6 +53,15 @@ public abstract class MapEntityMotionTests
     }
 
     [TestMethod]
+    public void AChangeOfSizeThatShiftsTheTile_IsNotDrawnAsAStep()
+    {
+        Advance(TestEntitySteps.Move(Goblin, 101, 100, 100, 100) with { Size = new Vector2Byte(2, 2) });
+
+        Assert.AreEqual(Vector2.Zero, OffsetAt(100, 100));
+        Assert.IsFalse(_motion.IsAnythingSliding);
+    }
+
+    [TestMethod]
     [DataRow(30, 1, 0, DisplayName = "Straight")]
     [DataRow(42, 1, 1, DisplayName = "Diagonal")]
     [DataRow(240, 1, 0, DisplayName = "On badly wounded legs")]

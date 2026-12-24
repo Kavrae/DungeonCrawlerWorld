@@ -162,6 +162,33 @@ public sealed class EntitySnapshotTests
     }
 
     [TestMethod]
+    public void AHurtCreatureThatGainedARace_RestoresWithTheSameBody()
+    {
+        var source = BuiltInTestModules.Build(new Map(new Vector3Int(20, 20, 3)));
+        var entityId = source.Factory.Spawn(Game.Blueprints.Races.Goblin.Id, 2, 2);
+        source.Context.EntityFactory.Skeletons.EnsureBuilt(entityId);
+        var sourceParts = source.Context.EffectServices.BodyParts;
+        sourceParts.Damage(entityId, partId: 1, amount: 30, effectiveMaximumHealth: 100, now: 0, lockoutFrames: 0);
+        source.Factory.Apply(entityId, source.Context.Definitions.GetId(Game.Blueprints.Races.Rat.Id));
+        var json = new GameEntitySnapshots(source.Context, source.World).Capture([entityId]).Json!;
+
+        var target = BuiltInTestModules.Build(new Map(new Vector3Int(20, 20, 3)));
+        var targetSnapshots = new GameEntitySnapshots(target.Context, target.World);
+        var restored = targetSnapshots.Restore(json);
+
+        Assert.IsEmpty(restored.Problems);
+        var targetParts = target.Context.EffectServices.BodyParts;
+        Assert.AreEqual(15, targetParts.Count(restored.EntityIds[0]));
+        foreach (var part in sourceParts.Parts(entityId))
+        {
+            Assert.IsTrue(targetParts.TryGet(restored.EntityIds[0], part.PartId, out var restoredPart));
+            Assert.AreEqual(part, restoredPart);
+        }
+
+        AssertSameJson(json, targetSnapshots.Capture(restored.EntityIds).Json!);
+    }
+
+    [TestMethod]
     public void AFrame_RestoresAsFarFromTheRestoreFrameAsItWasFromTheCapture_AndNeverStaysNever()
     {
         var source = BuiltInTestModules.Build(new Map(new Vector3Int(20, 20, 3)));

@@ -103,7 +103,7 @@ public sealed class TerrainContactSystem : ISystem
     {
         foreach (var moved in _movedEntities.ItemSpan)
         {
-            StepOnto(moved.EntityId, moved.NewPosition, moved.Size, time.FrameCount, moved.OldPosition);
+            StepOnto(moved.EntityId, moved.NewPosition, moved.Size, time.FrameCount, moved);
         }
 
         _wheel.Tick(time.FrameCount, _tick);
@@ -111,12 +111,12 @@ public sealed class TerrainContactSystem : ISystem
 
     /// <summary>Ends each repeat whose terrain is no longer under the footprint at position, then applies contacts to entityId as stepping onto it and starts or restarts their repeats.</summary>
     /// <remarks>
-    /// A move (fromPosition given) applies a terrain's contact once for every tile of the new footprint the old one didn't
+    /// A move applies a terrain's contact once for every tile of the new footprint the old one didn't
     /// cover, so a large creature walking onto lava with three tiles at once is hit three times, and one keeping a tile on
-    /// lava while it moves isn't hit for that tile again. A spawn, a build or a change of layer covers every tile anew.
-    /// With no fromPosition (an entity resuming) each terrain under the footprint applies once. The repeat stays one per terrain.
+    /// lava while it moves isn't hit for that tile again. A spawn, a build or a change of layer covers every tile anew;
+    /// a change of size only the tiles it adds. With no move (an entity resuming) each terrain under the footprint applies once. The repeat stays one per terrain.
     /// </remarks>
-    private void StepOnto(int entityId, Vector3Int position, Vector2Byte size, long now, Vector3Int? fromPosition = null)
+    private void StepOnto(int entityId, Vector3Int position, Vector2Byte size, long now, EntityMovedEvent? move = null)
     {
         if (_deadEntities.Has(entityId))
         {
@@ -141,7 +141,7 @@ public sealed class TerrainContactSystem : ISystem
             _exposures.RemoveFirst(entityId, new TimerKeyMatcher<TerrainContactExposureComponent>(staleTerrainTypeId));
         }
 
-        if (fromPosition is not { } from)
+        if (move is not { } moved)
         {
             foreach (var terrainTypeId in contactTerrains)
             {
@@ -153,14 +153,14 @@ public sealed class TerrainContactSystem : ISystem
 
         Span<ushort> newTileTerrains = stackalloc ushort[MaximumFootprintTerrains];
         var newTileCount = 0;
-        var everyTileIsNew = from == position;
+        var isSpawn = moved.OldPosition == position && moved.OldSize == size;
         for (var deltaY = 0; deltaY < size.Y; deltaY++)
         {
             for (var deltaX = 0; deltaX < size.X; deltaX++)
             {
                 var tile = position + new Vector3Int(deltaX, deltaY, 0);
                 var terrainTypeId = _mapQuery.GetTerrainAt(tile).TypeId;
-                if ((everyTileIsNew || !IsInFootprint(tile, from, size)) && _terrain.TryGetContact(terrainTypeId, out _))
+                if ((isSpawn || !IsInFootprint(tile, moved.OldPosition, moved.OldSize)) && _terrain.TryGetContact(terrainTypeId, out _))
                 {
                     newTileTerrains[newTileCount++] = terrainTypeId;
                 }

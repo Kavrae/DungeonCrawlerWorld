@@ -17,6 +17,9 @@ public partial struct RaceSlotsComponent(ushort race1, ushort race2 = BlueprintR
 {
     public const ushort Empty = BlueprintRegistry.None;
 
+    /// <summary>How many races an entity holds; a later one is dropped.</summary>
+    public const int MaximumRaces = 2;
+
     [PropertyMeaning(GamePropertyMeanings.BlueprintId)]
     public ushort Race1 { get; set; } = race1;
 

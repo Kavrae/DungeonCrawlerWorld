@@ -108,7 +108,7 @@ public sealed class DeathSystemTests
         eventBus.DispatchBuffered<EntityDiedEvent>();
 
         Assert.AreEqual(0, entityMoveSync.ConvertToNonBlockingCallCount);
-        Assert.IsFalse(nonBlockingEntities.Has(0));
+        Assert.IsTrue(nonBlockingEntities.Has(0), "A corpse has a source of its own, so it stays non-Blocking when another one ends.");
     }
 
     [TestMethod]

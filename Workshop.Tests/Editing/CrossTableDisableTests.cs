@@ -121,7 +121,7 @@ public sealed class CrossTableDisableTests
         var plan = editing.Workspace.PlanDisable(actions, dodge.Id);
 
         Assert.IsNotNull(plan.CascadeRefusal);
-        foreach (var race in new[] { "Human", "Goblin", "Fairy", "Ghost" })
+        foreach (var race in new[] { "Human", "Goblin", "Fairy", "Ghost", "Rat" })
         {
             Assert.IsTrue(plan.NotEditable.Any(dependent => dependent.Name.StartsWith(race, StringComparison.Ordinal)), $"{race} grants Dodge in code.");
         }

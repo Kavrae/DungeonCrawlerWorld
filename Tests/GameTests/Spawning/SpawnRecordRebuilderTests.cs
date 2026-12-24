@@ -113,7 +113,7 @@ public sealed class SpawnRecordRebuilderTests
         var ecs = result.EcsContext;
         var builder = SessionBuilder(result);
 
-        foreach (var race in new[] { Goblin.Id, Fairy.Id, Ghost.Id, Human.Id })
+        foreach (var race in new[] { Goblin.Id, Fairy.Id, Ghost.Id, Human.Id, Rat.Id })
         {
             for (var seed = 0u; seed < 5; seed++)
             {

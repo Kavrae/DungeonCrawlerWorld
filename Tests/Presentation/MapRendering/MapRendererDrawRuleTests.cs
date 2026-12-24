@@ -248,6 +248,10 @@ public sealed class MapRendererDrawRuleTests
         Assert.IsTrue(StaysOn(camera, Footprint(camera, 26, 24), alone));
         Assert.IsLessThan(Footprint(camera, 26, 24).Width, alone.Bounds.Width, "A tiny occupant is drawn small even alone.");
 
+        var corpseMarks = recording.Draws.Where(static draw => draw.Color == new Color(200, 30, 30) * 0.8f).ToList();
+        Assert.HasCount(2, corpseMarks, "Only the dead tiny occupant is crossed out.");
+        Assert.IsTrue(corpseMarks.All(mark => Footprint(camera, 27, 25).Contains(new Point((int)((mark.Position.X + mark.TurnedEnd.X) / 2f), (int)((mark.Position.Y + mark.TurnedEnd.Y) / 2f)))));
+
         var phasingHero = SpriteStandingOn(recording, camera, Hero, 25, 26);
         var phasingBrute = SpriteStandingOn(recording, camera, Brute, 23, 27, 2, 2);
         Assert.IsLessThan(255, (int)phasingHero.Color.A);
@@ -781,6 +785,7 @@ public sealed class MapRendererDrawRuleTests
                 }
 
                 map.SetVisual(map.AddNonBlocking(26, 24, new Vector2Byte(1, 1), NonBlockingKind.Tiny, layer: Ground), Visual(Imp));
+                map.SetVisual(map.AddNonBlocking(27, 25, new Vector2Byte(1, 1), NonBlockingKind.Tiny, isDead: true, layer: Ground), Visual(Imp));
                 map.SetVisual(map.AddNonBlocking(25, 26, new Vector2Byte(1, 1), NonBlockingKind.Phasing, layer: Ground), Visual(Hero));
                 map.SetVisual(map.AddNonBlocking(23, 27, new Vector2Byte(2, 2), NonBlockingKind.Phasing, layer: Ground), Visual(Brute));
                 break;

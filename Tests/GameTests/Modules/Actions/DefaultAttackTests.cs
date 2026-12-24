@@ -32,7 +32,7 @@ public sealed class DefaultAttackTests
     [TestMethod]
     public void EveryBuiltInRace_NamesADefaultAttackTheSlotCanHold()
     {
-        foreach (var race in new[] { Human.Definition, Goblin.Definition, Fairy.Definition, Ghost.Definition })
+        foreach (var race in new[] { Human.Definition, Goblin.Definition, Fairy.Definition, Ghost.Definition, Rat.Definition })
         {
             Assert.IsNotNull(race.Race!.DefaultAttack, race.Name);
             var action = TestContent.Action(race.Race.DefaultAttack.Value);

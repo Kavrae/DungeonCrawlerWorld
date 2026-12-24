@@ -34,7 +34,7 @@ internal static class ComponentPropertySamples
 
     public static BodyPartStateComponent BodyParts(int i)
     {
-        var state = new BodyPartStateComponent();
+        var state = new BodyPartStateComponent { MaximumHealthScale = 1f + i % 3 };
         for (var part = 0; part < 6; part++)
         {
             state.SetCurrentHealth(part, 10 + part + i % 5);

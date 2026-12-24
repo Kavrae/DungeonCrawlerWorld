@@ -41,7 +41,7 @@ public static class Shop
         var componentManager = context.ComponentManager;
         var entityId = context.EntityId;
 
-        MaximumHealthShift.MergeBaseMaximum(componentManager, entityId, MaximumHealth);
+        MaximumHealthShift.MergeBaseMaximum(componentManager, context.Definitions, entityId, MaximumHealth);
         componentManager.Merge(entityId, new ContainerComponent());
         componentManager.Merge(entityId, new CurrencyComponent(StartingGold, credits: 0));
     }

@@ -36,7 +36,7 @@ public sealed class EntityFactoryTests
         var definitions = BlueprintTestContext.Definitions;
         Guid[] spawned =
         [
-            Goblin.Id, Fairy.Id, Ghost.Id, GoblinEngineer.Id, GoblinForeman.Id, StationaryFairyEngineer.Id, GoblinFairy.Id,
+            Goblin.Id, Fairy.Id, Ghost.Id, Rat.Id, GoblinEngineer.Id, GoblinForeman.Id, StationaryFairyEngineer.Id, GoblinFairy.Id,
             GoblinEngineerTank.Id, TinyGoblin.Id, PhasingFairy.Id, LongDescriptionGoblin.Id, GeneralShop.Id, PotionShop.Id,
             TreasureChest.Id, TestDummyBlueprint.Id, Player.Id,
         ];

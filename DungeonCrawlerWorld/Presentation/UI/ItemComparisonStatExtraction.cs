@@ -4,6 +4,7 @@ using Engine.Tiles;
 using Game;
 using Game.Effects;
 using Game.Effects.Entries;
+using Game.Modules.Core.Components;
 using Game.Modules.Actions;
 using Game.Modules.Actions.Activators;
 using Game.Modules.Actions.Effects;
@@ -280,6 +281,7 @@ public static class ItemComparisonStatExtraction
             TerrainChange terrainChange => new ItemComparisonStat($"effect:terrain:{terrainChange.TerrainId}", displayText, null, HigherIsBetter: true),
             DodgeActivation => new ItemComparisonStat("effect:dodge", displayText, null, HigherIsBetter: true),
             LayerChange change => new ItemComparisonStat($"effect:layer:{change.Direction}", displayText, null, HigherIsBetter: true),
+            SizeChange change => new ItemComparisonStat($"effect:size:{change.Direction}", displayText, AsUsed(EffectAmount.Duration, change.DurationFrames), HigherIsBetter: true, Unit: StatUnit.Frames),
             LayerSenseGrant sense => new ItemComparisonStat($"effect:sense:{sense.Sense}", displayText, null, HigherIsBetter: true),
             AuraSourceGrant aura => new ItemComparisonStat($"effect:aura:{aura.Aura.Id}", displayText, AsUsed(EffectAmount.AuraPower, aura.Power), HigherIsBetter: true),
             _ => new ItemComparisonStat($"effect:{entry.GetType().Name}", displayText, null, HigherIsBetter: true),

@@ -41,7 +41,7 @@ public static class TestDummyBlueprint
     {
         Build = Build,
         UsesActions = [BuiltInActionIds.PowerAttack],
-        Race = new RaceFacet(),
+        Race = new RaceFacet { SimpleMaximumHealth = MaximumHealth },
         Behaviors = [new(BuiltInBehaviorIds.EngageMelee, Rank: 3)],
         Appearance = new() { Name = Name, Description = Description, Glyph = Glyph, GlyphColor = Color.Purple, SpriteId = AppearanceFacet.NoSprite }
     };
@@ -51,7 +51,6 @@ public static class TestDummyBlueprint
         var componentManager = context.ComponentManager;
         var entityId = context.EntityId;
 
-        MaximumHealthShift.MergeBaseMaximum(componentManager, entityId, MaximumHealth);
         componentManager.Merge(entityId, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
 
         foreach (var abilityScoreType in Enum.GetValues<AbilityScoreType>())
