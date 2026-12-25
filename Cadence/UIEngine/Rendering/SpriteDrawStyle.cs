@@ -23,7 +23,7 @@ public enum SpriteDrawMode : byte
     /// <summary>Plain, its strength reduced by the batch's glow under each pixel and never lit by it: a darkening that light cancels, full where there is none and gone under the brightest. Drawn with SpriteGlow.AtPixel.</summary>
     Shadow = 5,
 
-    /// <summary>The draw's colour wherever the texel is painted, at the texel's alpha: a sprite's flat shape, drawn faintly over what hides it.</summary>
+    /// <summary>The draw's colour wherever the texel is painted, at the texel's alpha, and only where the SilhouetteMask draws just before it are: the part of a sprite's flat shape that something hides.</summary>
     Silhouette = 6,
 
     /// <summary>A floor's picture broken into moving clods with dark earth between them, wherever the batch's churn (SpriteEffectGlow.Churn) says the tile under it is churned, and nothing elsewhere. Drawn over the floor itself, with the same picture on the same tile and SpriteGlow.AtPixel.</summary>
@@ -37,6 +37,9 @@ public enum SpriteDrawMode : byte
 
     /// <summary>Not the texel: the batch's areas (SpriteEffectGlow.Area) at each pixel -- the glow under it in the light, and over it, unlit, each area's line, gradient and ring. Drawn with FillRectangle as one quad over the tiles they cover.</summary>
     AreaIndicator = 10,
+
+    /// <summary>Shows nothing: marks where the texel is painted, for the Silhouette draws after it. The first after any other draw starts a new mask.</summary>
+    SilhouetteMask = 11,
 }
 
 /// <summary>Where a draw reads the batch's glow texture (SpriteEffectGlow), if at all.</summary>

@@ -251,7 +251,7 @@ public abstract class MapEntityPickerTests(ITileProjection projection)
     }
 
     [TestMethod]
-    public void ThePlayer_ShowsThroughWhatStandsInFront_AndOnlyThen()
+    public void ThePlayer_ShowsThroughWhatStandsInFront_AndOnlyWhereItCoversThem()
     {
         var player = AddPlayer(25, 25);
         Assert.HasCount(1, DrawnFigures(player), "In the open they are drawn once.");
@@ -259,12 +259,33 @@ public abstract class MapEntityPickerTests(ITileProjection projection)
         AddCreature(26, 26);
         var draws = DrawnFigures(player);
 
-        Assert.HasCount(3, draws);
+        Assert.HasCount(4, draws);
+        var mask = draws[^2];
+        Assert.AreEqual(CreatureColumn, ColumnOf(mask));
+        Assert.AreEqual(SpriteDrawMode.SilhouetteMask, mask.Style.Mode);
+        Assert.AreEqual(draws[1].Bounds, mask.Bounds, "The mask is what stands in front, where it is drawn.");
         var silhouette = draws[^1];
         Assert.AreEqual(PlayerColumn, ColumnOf(silhouette));
         Assert.AreEqual(SpriteDrawMode.Silhouette, silhouette.Style.Mode);
         Assert.AreEqual(draws[0].Bounds, silhouette.Bounds);
         Assert.AreEqual(MapPointerPalette.PlayerSilhouetteColor * MapPointerPalette.SilhouetteOpacity, silhouette.Color);
+    }
+
+    [TestMethod]
+    public void EverythingInFrontOfThePlayer_IsInOneMask()
+    {
+        var player = AddPlayer(25, 25);
+        AddCreature(26, 25);
+        AddCreature(26, 26);
+        AddCreature(25, 26);
+        var draws = DrawnFigures(player);
+        var playerBounds = draws.First(static draw => ColumnOf(draw) == PlayerColumn).Bounds;
+        var playerOrder = draws.FindIndex(static draw => ColumnOf(draw) == PlayerColumn);
+        var inFront = draws.Skip(playerOrder + 1).Where(draw => !draw.IsOfASilhouette && draw.Bounds.Intersects(playerBounds)).Select(static draw => draw.Bounds).ToList();
+
+        Assert.IsGreaterThan(1, inFront.Count);
+        CollectionAssert.AreEqual(inFront, draws.SkipLast(1).Where(static draw => draw.IsOfASilhouette).Select(static draw => draw.Bounds).ToList());
+        Assert.AreEqual(SpriteDrawMode.Silhouette, draws[^1].Style.Mode);
     }
 
     private Point ScreenPointOf(float x, float y)

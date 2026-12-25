@@ -52,7 +52,9 @@
 // under weak light, gone under the brightest. Lit by the light too, a shadow is scaled by its brightness, so none is drawn
 // where nothing lights the ground.
 //
-// A silhouette (SilhouetteMode) is the draw's colour at the texel's alpha: a sprite's flat shape, its own colours gone.
+// A silhouette (SilhouetteMode) is the draw's colour at the texel's alpha: a sprite's flat shape, its own colours gone. The batch
+// draws it only where the stencil is set, by the draws of what hides it (SilhouetteMaskMode): those write no colour, and a pixel
+// is discarded where the texel's alpha is under SilhouetteMaskMinimumAlpha, so a soft shadow around a sprite hides nothing.
 //
 // Every draw carries the part of its texture it may read (SourceBounds: left, top, right, bottom in texture coordinates, half a
 // texel in), so a mode that reads away from the pixel's own texel never picks up the next sprite on the sheet. Only
@@ -134,6 +136,8 @@ static const float AreaRingOpacity = 0.3;
 static const float2 AreaHatchStep = float2(3, -1);
 static const float AreaHatchFill = 0.35;
 static const float AreaHatchOpacity = 0.4;
+static const float SilhouetteMaskMode = 11;
+static const float SilhouetteMaskMinimumAlpha = 48.0 / 255;
 static const float ChurnPeriodTiles = 64;
 static const float ChurnClodsPerTile = 3;
 static const float ChurnMipLevelSteps = 16;
@@ -497,6 +501,7 @@ float4 ShadeSprite(ShadedVertex input) : COLOR0
     float2 glowTexelDown = ddy(input.GlowTexel);
     float4 texel = tex2D(SpriteSampler, input.TexCoord);
     float4 shaded = texel * input.Color;
+    clip(Is(input.Style.x, SilhouetteMaskMode) ? texel.a - SilhouetteMaskMinimumAlpha : 1);
 
     if (HasFlag(input.Style.z, OutlineOnlyFlag))
     {
@@ -536,7 +541,7 @@ float4 ShadeSprite(ShadedVertex input) : COLOR0
         shaded = Is(input.Style.y, NoGlow) ? shaded : shaded * (1 - GlowAt(input.GlowTexel).a);
         return HasFlag(input.Style.z, LitByLightFlag) ? shaded * dot(LightAt(input.GlowTexel).rgb, LuminanceWeights) : shaded;
     }
-    else if (input.Style.x > DesaturateMode + 0.5)
+    else if (input.Style.x > DesaturateMode + 0.5 && !Is(input.Style.x, SilhouetteMaskMode))
     {
         shaded *= FadeOf(input.TexCoord, texelAcross, texelDown, input.Style.x, input.Style.w);
     }

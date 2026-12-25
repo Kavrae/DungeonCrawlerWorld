@@ -33,9 +33,37 @@ namespace UIEngine.Rendering;
 /// source and quad grow by a texel on every side -- FontStashSharp's atlas leaves a clear gap of more than that between
 /// glyphs, so nothing of a neighbour is read -- and the sprite effect draws into it what the eight black copies would.
 /// </para>
+/// <para>
+/// A Silhouette draw shows only where the SilhouetteMask draws before it are painted, through the stencil buffer: the host
+/// asks for DepthStencilFormat, and without a stencil a silhouette shows whole.
+/// </para>
 /// </remarks>
 public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
 {
+    /// <summary>The back buffer format a host asks for, whose stencil holds the silhouette mask.</summary>
+    public const DepthFormat DepthStencilFormat = DepthFormat.Depth24Stencil8;
+
+    private static readonly DepthStencilState WriteSilhouetteMask = new()
+    {
+        DepthBufferEnable = false,
+        DepthBufferWriteEnable = false,
+        StencilEnable = true,
+        StencilFunction = CompareFunction.Always,
+        StencilPass = StencilOperation.Replace,
+        ReferenceStencil = 1,
+    };
+
+    private static readonly DepthStencilState InsideSilhouetteMask = new()
+    {
+        DepthBufferEnable = false,
+        DepthBufferWriteEnable = false,
+        StencilEnable = true,
+        StencilFunction = CompareFunction.Equal,
+        ReferenceStencil = 1,
+    };
+
+    private static readonly BlendState NoColor = new() { ColorWriteChannels = ColorWriteChannels.None };
+
     private const int QuadsPerDrawBuffer = 2048;
     private const int DiamondTextureWidth = 256;
     private const int DiamondTextureHeight = DiamondTextureWidth / 2;
@@ -75,6 +103,12 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
     private SpriteEffectVertex[] _vertices = new SpriteEffectVertex[QuadsPerDrawBuffer * SpriteEffectQuads.VerticesPerQuad];
     private Texture2D[] _textures = new Texture2D[QuadsPerDrawBuffer];
     private int _quadCount;
+
+    /// <summary>Whether any queued quad is a SilhouetteMask or Silhouette draw, so a flush without one never looks at its quads' modes.</summary>
+    private bool _isSilhouetteQueued;
+
+    /// <summary>Whether the last run drawn wrote the silhouette mask, so the next one that does adds to it.</summary>
+    private bool _isWritingSilhouetteMask;
 
     private bool _isDrawing;
     private SpriteEffectGlow _glow;
@@ -226,6 +260,7 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
         }
 
         _isDrawing = true;
+        _isWritingSilhouetteMask = false;
         _glow = SpriteEffectGlow.None;
         _tileOverlay = SpriteEffectTileOverlay.None;
         _placementDrawOffset = Vector2.Zero;
@@ -316,6 +351,7 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
         }
 
         QueueWhatStyleReads(style);
+        _isSilhouetteQueued |= style.Mode is SpriteDrawMode.SilhouetteMask or SpriteDrawMode.Silhouette;
         var corners = ReserveQuad(texture);
         var vertexStyle = style.ToVertexStyle();
         var readsPastItsTexel = style.Mode is SpriteDrawMode.Churn or SpriteDrawMode.Blur;
@@ -341,7 +377,7 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
             SpriteEffectQuads.Slant(corners, _textSlant, _textSlantBaselineY);
         }
 
-        if (_clipRectangle is { } clip && SpriteEffectQuads.LiesOutside(corners, clip))
+        if (style.Mode != SpriteDrawMode.SilhouetteMask && _clipRectangle is { } clip && SpriteEffectQuads.LiesOutside(corners, clip))
         {
             _quadCount--;
             _textures[_quadCount] = null!;
@@ -455,6 +491,13 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
             {
                 var runLength = SpriteEffectQuads.RunLength(bufferTextures, runStart);
                 var texture = bufferTextures[runStart];
+                if (_isSilhouetteQueued)
+                {
+                    var mode = ModeOf(bufferStart + runStart);
+                    runLength = RunLengthInMode(bufferStart + runStart, runLength, mode);
+                    ApplySilhouetteStates(graphicsDevice, mode);
+                }
+
                 if (texture.LevelCount > 1 != samplesSmoothly)
                 {
                     samplesSmoothly = texture.LevelCount > 1;
@@ -469,8 +512,50 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
 
         Array.Clear(_textures, 0, _quadCount);
         _quadCount = 0;
+        if (_isSilhouetteQueued)
+        {
+            graphicsDevice.BlendState = BlendState.AlphaBlend;
+            graphicsDevice.DepthStencilState = DepthStencilState.None;
+            _isSilhouetteQueued = false;
+        }
+        else
+        {
+            _isWritingSilhouetteMask = false;
+        }
+
         _queuedGlowVersion = NothingRead;
         _queuedTileOverlayVersion = NothingRead;
+    }
+
+    private SpriteDrawMode ModeOf(int quad) => (SpriteDrawMode)_vertices[quad * SpriteEffectQuads.VerticesPerQuad].Style.Mode;
+
+    /// <summary>How many of the runLength quads from firstQuad are drawn under the same silhouette states as mode.</summary>
+    private int RunLengthInMode(int firstQuad, int runLength, SpriteDrawMode mode)
+    {
+        var length = 1;
+        while (length < runLength && SilhouetteStateOf(ModeOf(firstQuad + length)) == SilhouetteStateOf(mode))
+        {
+            length++;
+        }
+
+        return length;
+    }
+
+    /// <summary>mode when it is drawn under states of its own, else Plain.</summary>
+    private static SpriteDrawMode SilhouetteStateOf(SpriteDrawMode mode) =>
+        mode is SpriteDrawMode.SilhouetteMask or SpriteDrawMode.Silhouette ? mode : SpriteDrawMode.Plain;
+
+    private void ApplySilhouetteStates(GraphicsDevice graphicsDevice, SpriteDrawMode mode)
+    {
+        var writesMask = mode == SpriteDrawMode.SilhouetteMask;
+        if (writesMask && !_isWritingSilhouetteMask)
+        {
+            graphicsDevice.Clear(ClearOptions.Stencil, Color.Transparent, 1f, 0);
+        }
+
+        _isWritingSilhouetteMask = writesMask;
+        graphicsDevice.BlendState = writesMask ? NoColor : BlendState.AlphaBlend;
+        graphicsDevice.DepthStencilState = writesMask ? WriteSilhouetteMask : mode == SpriteDrawMode.Silhouette ? InsideSilhouetteMask : DepthStencilState.None;
     }
 
     private static Texture2D DiamondTexture(GraphicsDevice graphicsDevice)

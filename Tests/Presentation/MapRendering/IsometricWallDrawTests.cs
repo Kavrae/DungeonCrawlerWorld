@@ -184,7 +184,7 @@ public sealed class IsometricWallDrawTests
         _sight = new SightOfAdminMode();
         AddHero(25, LastRoomTile, isPlayer: false);
 
-        var slab = PiecesStandingAt(Draw(), 26, LastRoomTile + 2).Single();
+        var slab = PiecesStandingAt(Draw(), 26, LastRoomTile + 2).Single(static draw => !draw.IsOfASilhouette);
 
         Assert.AreEqual(SpriteLinks.EdgeSlabAlongXTall, ColumnOf(slab));
         Assert.IsLessThan(255, (int)slab.Color.A);

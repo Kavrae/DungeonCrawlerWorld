@@ -3,6 +3,7 @@ using UIEngine.Fonts;
 using Microsoft.Xna.Framework.Graphics;
 using SDL3;
 using UIEngine.Bootstrap;
+using UIEngine.Rendering;
 using Workshop.Palettes;
 
 namespace Workshop;
@@ -86,6 +87,7 @@ public sealed class WorkshopHost : Microsoft.Xna.Framework.Game
         {
             PreferredBackBufferWidth = options.InitialClientSize.X,
             PreferredBackBufferHeight = options.InitialClientSize.Y,
+            PreferredDepthStencilFormat = SpriteEffectBatch.DepthStencilFormat,
         };
         IsMouseVisible = true;
         Window.AllowUserResizing = true;

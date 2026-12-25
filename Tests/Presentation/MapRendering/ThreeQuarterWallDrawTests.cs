@@ -155,7 +155,10 @@ public sealed class ThreeQuarterWallDrawTests
 
         var draws = Draw();
 
-        Assert.IsLessThan(255, (int)On(draws, TopColumn, 25, LastRoomTile).Single().Color.A);
+        var top = On(draws, TopColumn, 25, LastRoomTile);
+        Assert.HasCount(2, top, "The top, then the mask it makes for the silhouette.");
+        Assert.IsLessThan(255, (int)top[0].Color.A);
+        Assert.AreEqual(SpriteDrawMode.SilhouetteMask, top[1].Style.Mode);
         var heroes = On(draws, HeroColumn, 25, LastRoomTile);
         Assert.HasCount(2, heroes);
         Assert.AreEqual(SpriteDrawMode.Silhouette, heroes[^1].Style.Mode);

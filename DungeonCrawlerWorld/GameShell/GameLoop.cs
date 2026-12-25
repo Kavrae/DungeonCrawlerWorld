@@ -10,6 +10,7 @@ using Presentation.UI.Chrome;
 using Presentation.UI.ColorPalettes;
 using System.Net;
 using UIEngine.Bootstrap;
+using UIEngine.Rendering;
 
 namespace DungeonCrawlerWorld;
 
@@ -107,6 +108,7 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
         {
             PreferredBackBufferWidth = 1600,
             PreferredBackBufferHeight = 900,
+            PreferredDepthStencilFormat = SpriteEffectBatch.DepthStencilFormat,
         };
         Content.RootDirectory = "Content";
         IsMouseVisible = true;

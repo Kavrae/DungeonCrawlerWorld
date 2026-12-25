@@ -3331,6 +3331,10 @@ pack's own scheme, which the Gothic Crypt walls the game draws follow (`PLAN-iso
 - **The silhouette** (`MapRenderer.DrawSilhouetteIfCovered`, `SpriteDrawMode.Silhouette`): the player and the inspected
   entity are drawn again flat at 35% after the row walk, only while another sprite or a tall wall in front covers them.
   Always drawing it would tint them in the open.
+  - **Only the hidden part is tinted** (2026-12-25): what covers them is drawn first into the stencil
+    (`SpriteDrawMode.SilhouetteMask`, no colour, alpha under 48 left out as in picking), and the silhouette shows only
+    there. A mask starts with the first such draw after any other. Hosts ask for
+    `SpriteEffectBatch.DepthStencilFormat`; without a stencil the whole silhouette shows.
 - **Item labels** (`MapItemLabels`, while Left Alt is held): piles, corpses and opened chests
   (`IMapViewQuery.HasBeenOpened`) holding something. An unopened chest has none: what it holds isn't known. The first
   item and count, then "+N more". Placed from the bottom of the screen up, each pushed up until clear. A label is hit

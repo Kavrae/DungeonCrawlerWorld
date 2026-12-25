@@ -844,7 +844,7 @@ public sealed class MapRenderer : IDisposable
     /// <summary>How much farther the occupant pass reaches while anything slides: a step's length, so what steps out of the walk is drawn until it has.</summary>
     private static readonly TileOverscan SlideOverscan = new(1, 1, 1, 1);
 
-    /// <summary>A watched entity's flat shape, faintly over whatever was drawn in front of it, so the player never loses themselves or what they inspect behind something tall. Nothing while nothing covers it, so what stands in the open keeps its colours.</summary>
+    /// <summary>The hidden part of a watched entity's flat shape, faintly over whatever was drawn in front of it, so the player never loses themselves or what they inspect behind something tall. What nothing covers keeps its colours.</summary>
     private void DrawSilhouetteIfCovered<TTarget>(TTarget batch, int entityId)
         where TTarget : ISpriteDrawTarget
     {
@@ -858,7 +858,7 @@ public sealed class MapRenderer : IDisposable
         var item = _drawOrder.Items[itemIndex];
         var footprint = _entityLayout.FootprintDrawnAt(new Point(item.MapX, item.MapY), item.Size, item.SlideOffset + look.OffsetTiles);
         var (topLeft, size) = _entityLayout.DrawnAreaOf(look.Visual, sprite, footprint, item.Size);
-        if (!IsCovered(itemIndex, new Rectangle((int)topLeft.X, (int)topLeft.Y, (int)size.X, (int)size.Y), look.Visual, sprite, footprint))
+        if (!MaskWhatCovers(batch, itemIndex, new Rectangle((int)topLeft.X, (int)topLeft.Y, (int)size.X, (int)size.Y), look.Visual, sprite, footprint))
         {
             return;
         }
@@ -883,10 +883,12 @@ public sealed class MapRenderer : IDisposable
         return -1;
     }
 
-    /// <summary>Whether anything drawn after the item at itemIndex -- another entity's sprite, or a wall left tall in front of it -- is over the painted part of its sprite.</summary>
+    /// <summary>Draws into the silhouette mask (SpriteDrawMode.SilhouetteMask) everything drawn after the item at itemIndex -- another entity's sprite, or a wall left tall in front of it -- that is over the painted part of its sprite. Returns whether anything is.</summary>
     /// <remarks>What an entity looks like is asked only when its ground, grown by the farthest a sprite reaches, meets the covered sprite, and the painted parts are read only of two sprites whose whole boxes meet (SpriteSheetService.PaintedArea).</remarks>
-    private bool IsCovered(int itemIndex, Rectangle drawnArea, MapVisual visual, SpriteView sprite, TileFootprintScreen footprint)
+    private bool MaskWhatCovers<TTarget>(TTarget batch, int itemIndex, Rectangle drawnArea, MapVisual visual, SpriteView sprite, TileFootprintScreen footprint)
+        where TTarget : ISpriteDrawTarget
     {
+        var isCovered = false;
         var items = _drawOrder.Items;
         ref readonly var covered = ref items[itemIndex];
         var reach = _camera.Projection.ReachBox;
@@ -903,7 +905,7 @@ public sealed class MapRenderer : IDisposable
                 if (TryGetTallCover(item, coveredGround, out var cover) &&
                     cover.Intersects(drawnArea) && cover.Intersects(_entityLayout.PaintedAreaOf(visual, sprite, footprint, covered.Size)))
                 {
-                    return true;
+                    isCovered |= MaskWall(batch, item);
                 }
 
                 continue;
@@ -931,11 +933,45 @@ public sealed class MapRenderer : IDisposable
             if (drawnArea.Intersects(new Rectangle((int)topLeft.X, (int)topLeft.Y, (int)size.X, (int)size.Y)) &&
                 _entityLayout.PaintedAreaOf(look.Visual, coveringSprite, coveringFootprint, item.Size).Intersects(_entityLayout.PaintedAreaOf(visual, sprite, footprint, covered.Size)))
             {
-                return true;
+                isCovered |= MaskSprite(batch, coveringSprite, topLeft, size);
             }
         }
 
-        return false;
+        return isCovered;
+    }
+
+    /// <summary>Masks a wall's tall piece where DrawWallSlab or DrawOverhang drew it.</summary>
+    private bool MaskWall<TTarget>(TTarget batch, in MapDrawItem item)
+        where TTarget : ISpriteDrawTarget
+    {
+        if (item.Kind == MapDrawItemKind.WallSlab)
+        {
+            ref readonly var slab = ref _wallSight.Slabs[item.EntityId];
+            var (slabTopLeft, slabSize) = TileWallSlab.RectangleOf(slab.TallSprite, _camera.TileToScreen(slab.Piece.PivotTile), _camera.TileScale);
+            return MaskSprite(batch, slab.TallSprite, slabTopLeft, slabSize);
+        }
+
+        ref readonly var overhang = ref _wallSight.Overhangs[item.EntityId];
+        if (!_entityLayout.IsDrawnAsSprite(overhang.Visual, out var sprite))
+        {
+            return false;
+        }
+
+        var tile = _camera.FootprintOnScreen(new Point(overhang.AnchorX, overhang.AnchorY), OneTile);
+        var (topLeft, size) = _entityLayout.DrawnAreaOf(overhang.Visual, sprite, tile, new Vector2Byte(1, 1));
+        return MaskSprite(batch, sprite, topLeft, size);
+    }
+
+    private bool MaskSprite<TTarget>(TTarget batch, SpriteView sprite, Vector2 topLeft, Vector2 size)
+        where TTarget : ISpriteDrawTarget
+    {
+        if (_spriteSheetService.GetTexture(sprite.Sheet) is not { } texture)
+        {
+            return false;
+        }
+
+        SpriteRenderer.Draw(batch, texture, sprite.SourceRectangle, topLeft, size, SpriteFit.Fill, Color.White, sprite.Transform, new SpriteDrawStyle(SpriteDrawMode.SilhouetteMask));
+        return true;
     }
 
     /// <summary>What a wall's piece left standing in front of ground covers on the screen; false for one that is cut low or not in front of it.</summary>

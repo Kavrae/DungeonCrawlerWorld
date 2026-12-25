@@ -18,6 +18,9 @@ public enum RecordedDrawKind
 /// <param name="TurnedEnd">For a turned fill, the middle of its far end: where a line drawn from Position ends.</param>
 internal readonly record struct RecordedDraw(int Order, RecordedDrawKind Kind, string Texture, Rectangle? Source, Rectangle Bounds, Vector2 Position, Color Color, SpriteDrawStyle Style, string Text, Vector2 TurnedEnd = default)
 {
+    /// <summary>Whether it is a silhouette or its mask, which draw a sprite again after the world.</summary>
+    public bool IsOfASilhouette => Style.Mode is SpriteDrawMode.Silhouette or SpriteDrawMode.SilhouetteMask;
+
     /// <summary>Position, in whole pixels.</summary>
     public Point PositionPoint => new((int)Position.X, (int)Position.Y);
 }

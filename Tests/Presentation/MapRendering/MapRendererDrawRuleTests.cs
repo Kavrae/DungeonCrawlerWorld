@@ -367,7 +367,7 @@ public sealed class MapRendererDrawRuleTests
             map.SetVisual(map.AddBlocking(25, 28, new Vector2Byte(2, 2), layer: Ground), Visual(Brute));
             return FullMapSight.Instance;
         });
-        var full = SpritesNamed(onGround, Brute).First(static draw => draw.Style.Mode != SpriteDrawMode.Silhouette);
+        var full = SpritesNamed(onGround, Brute).First(static draw => !draw.IsOfASilhouette);
         var standsOn = camera.FootprintOnScreen(new Point(25, 28), new Point(2, 2)).GroundAnchor;
         Assert.AreEqual(full.Bounds.Width * BirdsEyeView.Scale, small.Bounds.Width, 1.5f);
         Assert.AreEqual(full.Bounds.Height * BirdsEyeView.Scale, small.Bounds.Height, 1.5f);
@@ -538,7 +538,7 @@ public sealed class MapRendererDrawRuleTests
         var (recording, _, _) = Record(scene, view, cameraSetting);
         string[] cues = [LootBag, Fireball];
 
-        var world = recording.Draws.Where(draw => draw.Kind == RecordedDrawKind.Sprite && NameOf(draw) is { Length: > 0 } name && draw.Style.Mode != SpriteDrawMode.Silhouette && !cues.Contains(name)).ToList();
+        var world = recording.Draws.Where(draw => draw.Kind == RecordedDrawKind.Sprite && NameOf(draw) is { Length: > 0 } name && !draw.IsOfASilhouette && !cues.Contains(name)).ToList();
         Assert.IsNotEmpty(world);
         Assert.IsTrue(world.All(static draw => draw.Style.LitByLight), $"Unlit: {string.Join(", ", world.Where(static draw => !draw.Style.LitByLight).Select(NameOf).Distinct())}.");
         Assert.IsTrue(recording.Draws.Where(static draw => draw.Kind == RecordedDrawKind.Text && draw.Text == "G").All(static draw => draw.Style.LitByLight), "A creature's glyph is in the light.");
@@ -587,7 +587,7 @@ public sealed class MapRendererDrawRuleTests
     {
         var footprint = Footprint(camera, x, y, columns, rows);
         var standing = SpritesNamed(recording, spriteName)
-            .Where(draw => draw.Style.Mode != SpriteDrawMode.Silhouette && Math.Abs(draw.Bounds.Bottom - StandingLineOf(camera, footprint)) <= 1 && Math.Abs(draw.Bounds.Center.X - footprint.Center.X) <= 1)
+            .Where(draw => !draw.IsOfASilhouette && Math.Abs(draw.Bounds.Bottom - StandingLineOf(camera, footprint)) <= 1 && Math.Abs(draw.Bounds.Center.X - footprint.Center.X) <= 1)
             .ToList();
         Assert.HasCount(1, standing, $"One {spriteName} stands on {footprint}.");
         return standing[0];
@@ -604,7 +604,7 @@ public sealed class MapRendererDrawRuleTests
 
     private static RecordedDraw Single(MapDrawRecording recording, string spriteName, Rectangle bounds)
     {
-        var found = SpritesNamed(recording, spriteName).Where(draw => draw.Bounds == bounds).ToList();
+        var found = SpritesNamed(recording, spriteName).Where(draw => !draw.IsOfASilhouette && draw.Bounds == bounds).ToList();
         Assert.HasCount(1, found, $"One {spriteName} at {bounds}.");
         return found[0];
     }
