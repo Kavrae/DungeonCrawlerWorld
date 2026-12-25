@@ -137,7 +137,7 @@ public sealed class ControlGalleryTabTests
 
         var headingCount = harness.Gallery.ChildElements.OfType<TextDivider>().Count();
 
-        Assert.AreEqual(10, headingCount, "eight group headings, the Text divider row and the Styled divider row");
+        Assert.AreEqual(11, headingCount, "nine group headings, the Text divider row and the Styled divider row");
     }
 
     /// <summary>The pointer on the cut label finds it, through the real input, with its whole text as its tooltip -- whether or not the gallery was laid out again after the label was added, which is when its scrollbar appears.</summary>
@@ -157,6 +157,18 @@ public sealed class ControlGalleryTabTests
         Assert.IsTrue(cutLabel.IsCut);
         Assert.IsTrue(cutLabel.IsPointerOver);
         Assert.AreEqual(cutLabel.FormattedText, cutLabel.TooltipText);
+    }
+
+    [TestMethod]
+    public void IconsCutShort_KeepTheirIconsInTheTooltip()
+    {
+        var harness = new Harness();
+        var caption = harness.Gallery.ChildElements.OfType<Label>().Single(label => label.Text == "Icons, cut short");
+        var cutLabel = harness.Gallery.ChildElements.OfType<Label>().Single(label => label != caption && label.Rectangle.Top == caption.Rectangle.Top);
+
+        Assert.IsTrue(cutLabel.IsCut);
+        Assert.AreEqual(cutLabel.FormattedText, cutLabel.TooltipText);
+        Assert.IsTrue(cutLabel.TooltipText!.Value.StyleRanges.ToArray().Any(static range => range.Style.Icon is not null));
     }
 
     /// <summary>A mistake in markup is shown as written, so the gallery's own text must show no tag but in the row that means to.</summary>

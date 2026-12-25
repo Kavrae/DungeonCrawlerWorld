@@ -12,7 +12,8 @@ namespace Engine.Text;
 /// <para>
 /// A wrapped line ends at a space, which is then on neither line, or within a word that doesn't fit, but never inside a
 /// character (TextCharacters): a space joined to what is beside it, such as an accent, is part of the word. A change of
-/// style is never a place to break. "\n" (or "\r\n") always ends a line and is on neither line. The spaces at the end of
+/// style is never a place to break. Nor is anywhere between an icon (TextStyle.Icon) and the word after it, unless the
+/// line has room for nothing else. "\n" (or "\r\n") always ends a line and is on neither line. The spaces at the end of
 /// a paragraph stay on its last line, however full it is, so typing one never starts another line. A single line breaks
 /// nowhere: a "\n" in it is measured and drawn as the font does.
 /// </para>
@@ -188,7 +189,8 @@ public sealed class TextLayout
             }
             else if (lastDrawnEnd > line.Start)
             {
-                var overhang = _textMeasurer.MeasureOverhang(Text.StyleAt(lastDrawnEnd - 1).Emphasis | _baseStyle.Emphasis);
+                var lastDrawnStyle = Text.StyleAt(lastDrawnEnd - 1);
+                var overhang = lastDrawnStyle.Icon is null ? _textMeasurer.MeasureOverhang(lastDrawnStyle.Emphasis | _baseStyle.Emphasis) : 0f;
                 widest = System.Math.Max(widest, MeasureRange(line.Start, lastDrawnEnd) + overhang);
             }
         }
@@ -215,12 +217,26 @@ public sealed class TextLayout
             {
                 var pieceEnd = System.Math.Min(TextMeasurement.StylePieceEnd(Text, position, out var style), line.End);
                 var segmentText = Text.Text.Substring(position, pieceEnd - position);
+                var segmentStyle = style.Within(_baseStyle);
+                if (segmentStyle.Icon is not null)
+                {
+                    segments.Add(new TextLayoutSegment(lineIndex, segmentText, segmentStyle, x, _textMeasurer.IconWidth));
+                    x += _textMeasurer.IconWidth;
+                    position = pieceEnd;
+                    if (pieceEnd == line.End && endingText.Length > 0)
+                    {
+                        var endingStyle = segmentStyle with { Icon = null };
+                        segments.Add(new TextLayoutSegment(lineIndex, endingText, endingStyle, x, _textMeasurer.MeasureWidth(endingText, endingStyle.Emphasis)));
+                    }
+
+                    continue;
+                }
+
                 if (pieceEnd == line.End)
                 {
                     segmentText += endingText;
                 }
 
-                var segmentStyle = style.Within(_baseStyle);
                 var segmentWidth = _textMeasurer.MeasureWidth(segmentText, segmentStyle.Emphasis);
                 segments.Add(new TextLayoutSegment(lineIndex, segmentText, segmentStyle, x, segmentWidth));
                 x += segmentWidth;
@@ -264,6 +280,8 @@ public sealed class TextLayout
         public float MeasureWidth(ReadOnlySpan<char> text, TextEmphasis emphasis) => 0f;
 
         public float MeasureOverhang(TextEmphasis emphasis) => 0f;
+
+        public float IconWidth => 0f;
     }
 
     /// <summary>Breaks one text into lines.</summary>
@@ -351,7 +369,7 @@ public sealed class TextLayout
 
                     var breakWithinWord = System.Math.Max(
                         wordStart + TextCharacters.Next(_characters.AsSpan(wordStart, wordEnd - wordStart), 0),
-                        FindEndBeforeEnding(wordStart, wordEnd, _wrapWidth, TextLineEnding.None));
+                        BeforeIconEndingAt(wordStart, FindEndBeforeEnding(wordStart, wordEnd, _wrapWidth, TextLineEnding.None)));
                     if (breakWithinWord < wordEnd)
                     {
                         AddLine(lineStart, breakWithinWord, TextLineEnding.None);
@@ -372,7 +390,7 @@ public sealed class TextLayout
             AddLine(lineStart, paragraphEnd, TextLineEnding.None);
         }
 
-        /// <summary>The first space from wordStart up to end that is a whole character, or -1; wordStart must be where a character starts.</summary>
+        /// <summary>The first space from wordStart up to end that is a whole character and isn't the one between an icon and its word, or -1; wordStart must be where a character starts.</summary>
         private int FindSpaceBetweenWords(int wordStart, int end)
         {
             var characters = _characters.AsSpan(wordStart, end - wordStart);
@@ -380,7 +398,8 @@ public sealed class TextLayout
             {
                 if (characters[index] == ' ' &&
                     TextCharacters.StartOf(characters, index) == index &&
-                    TextCharacters.StartOf(characters, index + 1) == index + 1)
+                    TextCharacters.StartOf(characters, index + 1) == index + 1 &&
+                    !IsIconBefore(wordStart + index))
                 {
                     return wordStart + index;
                 }
@@ -389,19 +408,50 @@ public sealed class TextLayout
             return -1;
         }
 
+        private bool IsIconBefore(int index) => index > 0 && text.StyleAt(index - 1).Icon is not null;
+
+        /// <summary>lineEnd, or where the icon before it starts when the line would end with one, or with one and its space, and something is before it.</summary>
+        private int BeforeIconEndingAt(int lineStart, int lineEnd)
+        {
+            var iconEnd = lineEnd > lineStart && _characters[lineEnd - 1] == ' ' ? lineEnd - 1 : lineEnd;
+            if (iconEnd <= lineStart || !IsIconBefore(iconEnd))
+            {
+                return lineEnd;
+            }
+
+            var iconStart = lineStart + TextCharacters.Previous(_characters.AsSpan(lineStart, iconEnd - lineStart), iconEnd - lineStart);
+            return iconStart > lineStart ? iconStart : lineEnd;
+        }
+
+        /// <summary>Where the word's letters start: past its last icon and the space after that, if it has any.</summary>
+        private int FindLettersStart(int wordStart, int wordEnd)
+        {
+            var lettersStart = wordStart;
+            foreach (var styleRange in text.StyleRanges)
+            {
+                if (styleRange.Style.Icon is not null && styleRange.Start < wordEnd && styleRange.End > wordStart)
+                {
+                    lettersStart = System.Math.Min(styleRange.End, wordEnd);
+                }
+            }
+
+            return lettersStart > wordStart && lettersStart < wordEnd && _characters[lettersStart] == ' ' ? lettersStart + 1 : lettersStart;
+        }
+
         /// <summary>Finds the last place the word can be split so that its start and a hyphen fit in availableWidth.</summary>
         private bool TryFindHyphenatedBreak(int wordStart, int wordEnd, float availableWidth, out int hyphenatedBreak)
         {
             hyphenatedBreak = wordStart;
             var spaceWidth = textMeasurer.MeasureWidth(" ", surroundingEmphasis);
-            if (wordEnd - wordStart < MinimumHyphenatedWordLength || availableWidth < spaceWidth * (MinimumHyphenatedWordLength + 1))
+            var lettersStart = FindLettersStart(wordStart, wordEnd);
+            if (wordEnd - lettersStart < MinimumHyphenatedWordLength || availableWidth < spaceWidth * (MinimumHyphenatedWordLength + 1))
             {
                 return false;
             }
 
             var lastAllowedBreak = wordStart + TextCharacters.StartOf(_characters.AsSpan(wordStart, wordEnd - wordStart), wordEnd - wordStart - MinimumCharactersBesideHyphen);
             hyphenatedBreak = FindEndBeforeEnding(wordStart, lastAllowedBreak, availableWidth, TextLineEnding.Hyphen);
-            return hyphenatedBreak >= wordStart + MinimumCharactersBesideHyphen;
+            return hyphenatedBreak >= lettersStart + MinimumCharactersBesideHyphen;
         }
 
         /// <summary>The last index from start to end where the characters from start, then ending, then any overhang, fit in availableWidth; start when none do.</summary>
@@ -429,11 +479,11 @@ public sealed class TextLayout
             return textMeasurer.MeasureWidth(EndingText(ending), EmphasisBefore(index));
         }
 
-        /// <summary>How far what is drawn last, of the characters from start up to end and then ending, can lean past its width; 0 when that draws nothing, as a space does.</summary>
+        /// <summary>How far what is drawn last, of the characters from start up to end and then ending, can lean past its width; 0 when that is an icon or draws nothing, as a space does.</summary>
         private float MeasureOverhang(int start, int end, TextLineEnding ending)
         {
-            var drawsNothingLast = ending == TextLineEnding.None && (start == end || char.IsWhiteSpace(_characters[end - 1]));
-            return drawsNothingLast ? 0f : textMeasurer.MeasureOverhang(EmphasisBefore(end));
+            var endsUpright = ending == TextLineEnding.None && (start == end || char.IsWhiteSpace(_characters[end - 1]) || IsIconBefore(end));
+            return endsUpright ? 0f : textMeasurer.MeasureOverhang(EmphasisBefore(end));
         }
 
         /// <summary>The emphasis of the character before index, which a line's ending there takes too.</summary>

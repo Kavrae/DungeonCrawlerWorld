@@ -167,7 +167,7 @@ public static class ItemComparisonStatExtraction
             var minimum = PortionValue(amounts, EffectAmount.DamageMinimum, portion.MinFlatDamage, index);
             var maximum = PortionValue(amounts, EffectAmount.DamageMaximum, portion.MaxFlatDamage, index);
             var stat = new ItemComparisonStat(DamageTypeKeyOf(portion.Type), EffectFormatting.FormatDamagePortion(damage, index, context), (minimum.Value + maximum.Value) / 2.0, HigherIsBetter: true,
-                EffectFormatting.DescribeDamageType(portion.Type, context.Names)?.Text, TooltipTitle: HeldEffectTooltip.TitleOfDamageType(portion.Type, context.Names));
+                EffectFormatting.DescribeDamageType(portion.Type, context.Names), TooltipTitle: HeldEffectTooltip.TitleOfDamageType(portion.Type, context.Names));
             if (amounts is not null)
             {
                 var shown = new List<ShownValue>(3);
@@ -201,7 +201,7 @@ public static class ItemComparisonStatExtraction
         var (changeText, isBuff) = change;
 
         var breakdown = PreviewedValueText.Tooltip(shown, names);
-        var tooltip = stat.TooltipText is { } description ? $"{description}\n{breakdown}" : breakdown;
+        var tooltip = stat.TooltipText is { } description && breakdown is { } steps ? FormattedText.Join("\n", [description, steps]) : breakdown;
         return mode == DetailsMode.Advanced
             ? stat with { ChangeText = changeText, ChangeIsBuff = isBuff, TooltipText = tooltip }
             : stat with { TooltipText = tooltip };
@@ -248,16 +248,16 @@ public static class ItemComparisonStatExtraction
     };
 
     /// <summary>What entry's line says on hover before any breakdown -- the title and description the same effect's tooltip carries where something holds it (HeldEffectTooltip): a status effect's or modifier's sentence, an immunity's what it stops; none for any other entry.</summary>
-    private static (FormattedText? Title, string? Description) DescriptionOf(IEffectEntry entry, EffectTextNames names) => entry switch
+    private static (FormattedText? Title, FormattedText? Description) DescriptionOf(IEffectEntry entry, EffectTextNames names) => entry switch
     {
-        StatusEffectGrant status => (HeldEffectTooltip.TitleOfStatusEffect(status.Type), EffectFormatting.DescribeStatusEffect(status.Type).Text),
-        StatusEffectRemoval removal => (HeldEffectTooltip.TitleOfStatusEffect(removal.Type), EffectFormatting.DescribeStatusEffect(removal.Type).Text),
+        StatusEffectGrant status => (HeldEffectTooltip.TitleOfStatusEffect(status.Type), EffectFormatting.DescribeStatusEffect(status.Type)),
+        StatusEffectRemoval removal => (HeldEffectTooltip.TitleOfStatusEffect(removal.Type), EffectFormatting.DescribeStatusEffect(removal.Type)),
         StatModifierGrant modifier => (
             HeldEffectTooltip.TitleOfModifier(modifier.Target, modifier.Operation, modifier.Magnitude, modifier.ConditionTag, names),
-            EffectFormatting.DescribeModifier(modifier.Target, modifier.Magnitude, modifier.ConditionTag, names).Text),
+            EffectFormatting.DescribeModifier(modifier.Target, modifier.Magnitude, modifier.ConditionTag, names)),
         ImmunityGrant grant when names.Immunities is { } immunities && immunities.TryGet(grant.ImmunityId, out var immunity) =>
-            (HeldEffectTooltip.TitleOfImmunity(immunity), EffectFormatting.DescribeImmunity(immunity, names).Text),
-        _ => default,
+            (HeldEffectTooltip.TitleOfImmunity(immunity), EffectFormatting.DescribeImmunity(immunity, names)),
+        _ => default((FormattedText?, FormattedText?)), // A bare default would be two empty texts, not none: the other arms' type isn't nullable.
     };
 
     private static ItemComparisonStat ExtractEffectStat(IEffectEntry entry, in EffectTextContext context)
@@ -510,7 +510,7 @@ public static class ItemComparisonStatExtraction
         ShownValue[] shown = [new ShownValue(label, asUsed, static amount => $"{amount:0.#}")];
         if (PreviewedValueText.Change(shown) is var (changeText, isBuff))
         {
-            var withBreakdown = stat with { TooltipText = $"{stat.TooltipText}\n{PreviewedValueText.Tooltip(shown, names)}" };
+            var withBreakdown = stat with { TooltipText = FormattedText.Join("\n", [describe($"{value}"), PreviewedValueText.Tooltip(shown, names) ?? FormattedText.Empty]) };
             return mode == DetailsMode.Advanced ? withBreakdown with { ChangeText = changeText, ChangeIsBuff = isBuff } : withBreakdown;
         }
 

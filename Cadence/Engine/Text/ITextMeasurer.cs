@@ -15,4 +15,7 @@ public interface ITextMeasurer
     /// <summary>How far text can be drawn past the right of its measured width: the lean of slanted letters, or 0.</summary>
     /// <remarks>Never part of a width, so the text that follows keeps its place; what holds the text leaves room for it at a line's end.</remarks>
     float MeasureOverhang(TextEmphasis emphasis);
+
+    /// <summary>How wide an icon among the text is (TextStyle.Icon): the same whether its sprite or its character is drawn.</summary>
+    float IconWidth { get; }
 }

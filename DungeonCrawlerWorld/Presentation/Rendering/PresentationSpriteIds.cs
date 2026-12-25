@@ -3,7 +3,7 @@ using Game.Modules.Rarity;
 
 namespace Presentation.Rendering;
 
-/// <summary>The sprites the game's own interface draws, by their Guids in the Sprites table: menu commands, currencies, notification and map badges.</summary>
+/// <summary>The sprites the game's own interface draws, by their Guids in the Sprites table: menu commands, currencies, notification and map badges, damage types.</summary>
 /// <remarks>Interface code names a sprite through one of these, never a Guid literal; what game content draws is named by the content (or BuiltInSpriteIds).</remarks>
 public static class PresentationSpriteIds
 {
@@ -26,6 +26,23 @@ public static class PresentationSpriteIds
     /// <summary>The wall torch as it hangs on a wall running along x (WallMounts); one along y takes the fixture's own sprite.</summary>
     public static readonly Guid WallTorchMirrored = new("1b2e9b56-5b5d-85ee-91a1-cf49d4ffe172");
 
+    /// <summary>Physical damage and every kind of it.</summary>
+    public static readonly Guid PhysicalDamage = new("b0a26941-d11f-8064-bc60-a4622a88597f");
+
+    public static readonly Guid MagicDamage = new("ceb713ae-99b6-8f9c-ba9d-e0a57a28c939");
+
+    public static readonly Guid LightningDamage = new("e4631b4c-c9a3-8188-bda2-11fbe09ff618");
+
+    public static readonly Guid EnergyDamage = new("57c818b3-3781-832d-a72b-f1fcd7e934f8");
+
+    /// <summary>Fire damage, and Burning.</summary>
+    public static readonly Guid FireDamage = new("367443d9-eaa5-823a-8557-c9129783435b");
+
+    /// <summary>Toxic damage, and Poison.</summary>
+    public static readonly Guid ToxicDamage = new("b2963134-249a-80d2-9bfa-658f3a774522");
+
+    public static readonly Guid BlastDamage = new("ba966777-b704-88e8-aafd-e0b4e380ad42");
+
     /// <summary>The frame around an icon for each rarity.</summary>
     public static readonly IReadOnlyDictionary<ItemRarity, Guid> RarityFrames = new Dictionary<ItemRarity, Guid>
     {
@@ -38,5 +55,5 @@ public static class PresentationSpriteIds
     };
 
     /// <summary>Every sprite the interface draws: the code users the Workshop lists for each.</summary>
-    public static readonly IReadOnlyList<Guid> UsedByTheInterface = [Inventory, AbilityScore, Actions, AchievementCenter, Gold, Credit, LootBag, WallTorchMirrored, BuiltInSpriteIds.WallTorch, .. RarityFrames.Values];
+    public static readonly IReadOnlyList<Guid> UsedByTheInterface = [Inventory, AbilityScore, Actions, AchievementCenter, Gold, Credit, LootBag, WallTorchMirrored, BuiltInSpriteIds.WallTorch, PhysicalDamage, MagicDamage, LightningDamage, EnergyDamage, FireDamage, ToxicDamage, BlastDamage, .. RarityFrames.Values];
 }

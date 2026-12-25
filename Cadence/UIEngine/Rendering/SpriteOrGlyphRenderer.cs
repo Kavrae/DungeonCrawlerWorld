@@ -1,4 +1,5 @@
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using UIEngine.Fonts;
 
 namespace UIEngine.Rendering;
@@ -34,8 +35,7 @@ public static class SpriteOrGlyphRenderer
     {
         if (sprite is { } spriteView && spriteSheetService.GetTexture(spriteView.Sheet) is { } texture)
         {
-            var tint = spriteView.Tint is { } cellTint ? Multiply(spriteTint, cellTint) : spriteTint;
-            SpriteRenderer.Draw(target, texture, spriteView.SourceRectangle, topLeft, size, fit, tint * alphaMultiplier, spriteView.Transform, style);
+            SpriteRenderer.Draw(target, texture, spriteView.SourceRectangle, topLeft, size, fit, TintOf(spriteView, spriteTint) * alphaMultiplier, spriteView.Transform, style);
             return true;
         }
 
@@ -47,6 +47,49 @@ public static class SpriteOrGlyphRenderer
 
         return false;
     }
+
+    /// <summary>Draw for an icon the size of text: its sprite crisp at that size (DrawSmallSprite), else its glyph.</summary>
+    public static bool DrawSmall<TTarget>(
+        TTarget target,
+        SpriteSheetService spriteSheetService,
+        SpriteView? sprite,
+        FontStashTextMeasurer glyphFontMeasurer,
+        string glyph,
+        Color glyphColor,
+        Vector2 topLeft,
+        Vector2 squareSize,
+        float alphaMultiplier = 1f,
+        bool outline = false,
+        SpriteDrawStyle style = default)
+        where TTarget : ISpriteDrawTarget
+    {
+        if (sprite is { } spriteView && spriteSheetService.GetTexture(spriteView.Sheet) is { } sheetTexture)
+        {
+            DrawSmallSprite(target, spriteSheetService, spriteView, sheetTexture, topLeft, squareSize, alphaMultiplier, style);
+            return true;
+        }
+
+        return Draw(target, spriteSheetService, null, glyphFontMeasurer, glyph, glyphColor, topLeft, squareSize, SpriteFit.Contain, Color.White, alphaMultiplier, outline, style);
+    }
+
+    /// <summary>Draws a sprite whose sheet can be drawn as an icon the size of text: from its small copy, at its own size (SpriteSheetService.GetSmallSprite), else fitted from its sheet.</summary>
+    /// <param name="squareSize">The square it stands in, each edge a whole number of pixels.</param>
+    public static void DrawSmallSprite<TTarget>(TTarget target, SpriteSheetService spriteSheetService, SpriteView sprite, Texture2D sheetTexture, Vector2 topLeft, Vector2 squareSize, float alphaMultiplier = 1f, SpriteDrawStyle style = default)
+        where TTarget : ISpriteDrawTarget
+    {
+        var tint = TintOf(sprite, Color.White) * alphaMultiplier;
+        if (spriteSheetService.GetSmallSprite(sprite, (int)Math.Min(squareSize.X, squareSize.Y)) is not { } smallSprite)
+        {
+            SpriteRenderer.Draw(target, sheetTexture, sprite.SourceRectangle, topLeft, squareSize, SpriteFit.Contain, tint, sprite.Transform, style);
+            return;
+        }
+
+        var source = new Rectangle(0, 0, smallSprite.Width, smallSprite.Height);
+        var drawnSize = sprite.Transform.IsQuarterTurn ? new Point(source.Height, source.Width) : new Point(source.Width, source.Height);
+        SpriteRenderer.Draw(target, smallSprite, source, SmallSprites.PlaceIn(topLeft, squareSize, drawnSize), new Vector2(drawnSize.X, drawnSize.Y), SpriteFit.Fill, tint, sprite.Transform, style);
+    }
+
+    private static Color TintOf(SpriteView sprite, Color spriteTint) => sprite.Tint is { } cellTint ? Multiply(spriteTint, cellTint) : spriteTint;
 
     /// <summary>Each channel of first multiplied by the same channel of second, as SpriteBatch does a sprite's pixels by its colour.</summary>
     private static Color Multiply(Color first, Color second) =>

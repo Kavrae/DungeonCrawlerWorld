@@ -29,7 +29,7 @@ public sealed class UiEngineContext(
     public ElementPoolService ElementPoolService { get; } = elementPoolService;
 
     /// <summary>The services every element is built with; what each factory hands its element.</summary>
-    public ElementServices ElementServices { get; } = new(fontService, textColors, elementPoolService, renderService);
+    public ElementServices ElementServices { get; } = new(fontService, textColors, spriteSheetService, elementPoolService, renderService);
 
     /// <summary>
     /// Fills RenderService with the device and what draws with it -- called once, from the host's LoadContent, after

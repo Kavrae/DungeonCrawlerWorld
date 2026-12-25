@@ -541,7 +541,7 @@ public sealed class HotbarContent(
             lines.Add(ToggleText.Active);
         }
 
-        lines.Add(FormattedText.Parse(definition.Summary));
+        lines.Add(AuthoredText.Parse(definition.Summary));
         foreach (var line in CostText.Lines(definition, _effectTextNames))
         {
             lines.Add(line);

@@ -33,7 +33,7 @@ public sealed class RecordRowTests
         var render = new UiRenderService();
         _pool = new ElementPoolService();
         _layers = new UiLayerStack();
-        var services = new ElementServices(SharedFonts, TestTextColors.Empty, _pool, render);
+        var services = new ElementServices(SharedFonts, TestTextColors.Empty, TestSpriteServices.Empty, _pool, render);
         var spriteSheets = new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, "Definitions", "Master", SpriteFormat.SpriteManifest.FileName), global::Presentation.MapRendering.GameMapView.PlacementRules));
         _pool.RegisterFactory(() => new Window(services));
         _pool.RegisterFactory(() => new TextWindow(services));

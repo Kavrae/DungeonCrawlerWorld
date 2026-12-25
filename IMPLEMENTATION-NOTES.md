@@ -3185,7 +3185,8 @@ art. This is the map of it; each piece has its own entry where one is named.
   reads them per pixel.
 - **A sheet is decoded once.** `SpriteSheetService` decodes the PNG on the processor, takes the painted pixels
   (`SpritePaintMask`, a bit each, which the picker's boxes are worked out from) and uploads the texture. Nothing is read
-  back from the graphics card, which stalled a frame.
+  back from the graphics card, which stalled a frame. (Its file is read again only to make an icon's small copy: "Icons in
+  text".)
 - **Smooth sheets.** A sheet's `Smooth` (`"sm"`) loads it with mipmaps (`SmoothTextures`, premultiplied), and the batch
   samples a mipmapped texture linearly. Pixel art stays point-sampled.
 - **The rest:** "Isometric walls", "Sprite packs and what a build copies", "Steps slide and the camera follows",
@@ -3743,8 +3744,10 @@ How it's built:
   `SpriteFitMath.Contain` and is snapped through `PixelRectangle`.
 - `Fill` is the map's placed sprites and the Workshop's placement and link previews (`SpriteCellDrawer`): placement
   (`SpritePlacementTiles`) has already sized their rectangle, and what they show is the map.
+- **An icon the size of text** goes through `SpriteOrGlyphRenderer.DrawSmall` instead, which shrinks it to exactly its pixels
+  ("Icons in text").
 - Everything else is `Contain`: every icon (through `IconElement` for buttons, details, rows and chips), item cells,
-  currency, the drag ghost, folders, the hotbar's radial fill, floating-text icons, and the map's loot-bag and charging
+  currency, the drag ghost, folders, the hotbar's radial fill, and the map's loot-bag and charging
   badges, which are icons over the map rather than placed sprites.
 - Every icon reaches the drawing through `SpriteOrGlyphRenderer`, so a new sprite drawn anywhere goes through it too,
   never a texture draw of its own.
@@ -3825,16 +3828,24 @@ like a tube map with a dimension drawing's numbers.
 potion cooldown -- is drawn and described from one answer per question, so the Health window, the HUD and the details
 views can't disagree.
 
-- **Icons.** `HeldEffectIcons` gives a `HeldEffectIcon` (glyph, colour name, `HeldEffectIconMark`):
-  - a status effect's glyph comes from Game's `StatusEffectTypeFacts.GlyphOf`, in `EffectKeywords.StatusColorOf`;
-  - each built-in damage type has a glyph, and a type with none takes its nearest ancestor's;
+- **Icons.** `HeldEffectIcons` gives a `HeldEffectIcon` (sprite, glyph, colour name, `HeldEffectIconMark`):
+  - each built-in damage type has a sprite (`PresentationSpriteIds.FireDamage`, ...) and a glyph, and a type with none
+    takes its nearest ancestor's (Slashing takes Physical's). A mod's type with neither shows only its name, never "?";
+  - a status effect takes the sprite of the damage type its ticks deal, so Burning is Fire's and Poison is Toxic's.
+    Paralysis has only its glyph. The glyph is Game's `StatusEffectTypeFacts.GlyphOf`, in `EffectKeywords.StatusColorOf`;
   - a modifier's glyph is derived from its target group, coloured by its condition's damage type or its target, and
     marked Buff or Debuff;
-  - an immunity shows what it stops (its first status effect, else its first damage type), struck through.
+  - an immunity shows what it stops (its first damage type, else its first status effect), inside a shield on the HUD
+    and alone in text, where it would be too small to read.
   Every glyph is in Symbola-Emoji.ttf, the font family's fallback. A glyph is never bold: the bold face has no fallback.
-- **Names and descriptions.** Every status effect name is written with its glyph first (`AppendStatusEffectName`), and
-  every named damage type in a hit's line too ("12-16 🔥 fire damage"; plain Physical stays unnamed and unmarked), its
-  line titled "🔥 Fire Damage" over the tag's description. Paralysis holds the action lock, so a Freecast action or item
+- **Names and descriptions.** Every status effect and damage type is written with its icon first, wherever it is named:
+  lines, titles, tooltips, conditions and sources (`EffectFormatting.AppendStatusEffectName`, `AppendDamageTypeName`; both
+  through `AppendIcon`, the one place an icon is written into text). Plain Physical stays unnamed but is marked
+  ("4 ⚔ damage"), because its keyword has no colour.
+- **Authored text gets its icons by itself** (`AuthoredText`): a word in a summary or description that names a damage type
+  or status effect, in that name's own colour, has its icon put before it. Both must match, so `[color=Fire]lava[/color]`
+  and a plain "fire" have none, and no record names an icon. The Workshop's previews show them too.
+- **Paralysis** holds the action lock, so a Freecast action or item
   still works while paralysed -- deliberately, as a quality-of-life rule, and its description says so. Paralysis holds
   the entity in place (`ActionLockGate.HoldInPlace`, `ActionLockComponent.HeldInPlaceUntilFrame`): until the hold ends
   no lock it is given ends sooner, so Dodge's `CancelsWindup` frees nothing; a dodge takes no step
@@ -3861,8 +3872,8 @@ views can't disagree.
   amount and time left. Stacks above one and the cooldown's seconds are a corner badge. A row past its width ends in a
   "+N" tile whose tooltip lists the rest. The rows are regrouped only when a signature of what is held changes; badges
   refresh in place. One hit-test covers both rows -- the tooltip path already takes a title and rows, so no element per
-  icon. Icons are 24 px, each drawn from its sprite where the manifest has one (`HeldEffectIcon.SpriteName`, as floating
-  text does), else its glyph; badge text is a `KeyedCache` per icon slot.
+  icon. Icons are 24 px, each drawn from its sprite where the manifest has one (`HeldEffectIcon.SpriteId`, through
+  `SpriteOrGlyphRenderer.DrawSmall`, as floating text's are), else its glyph; badge text is a `KeyedCache` per icon slot.
 - **Status effect damage.** A status effect deals its own damage type (`StatusEffectTypeFacts.DamageTypeOf`: Burning
   Fire, Poison Toxic -- the type was renamed from Poison so the two read apart), read by the tick systems. Resistances
   reduce a tick once, through the same IncomingDamage path as any hit, and never below
@@ -5669,6 +5680,7 @@ wrapped, in every UIEngine control.
   bold file has only 207 characters, so bold text can show one letter at normal weight. Faces share a baseline.
 - **`TextLayoutRenderer` draws every layout**, snapped to whole pixels once for the block, all outlines before any
   fill. A disabled control ignores the text's colours.
+- **Text can hold a sprite**: see "Icons in text" below.
 - **Controls take `FormattedText` wherever they show words** (`ControlsTakeFormattedTextArchitectureTests` lists each
   `string` left, with why).
 - **The spaces that end a paragraph stay on its last line**, however many there are, so they can run past the box. A
@@ -5693,6 +5705,29 @@ wrapped, in every UIEngine control.
   and floating text, which draws its critical marker on the map itself.
 - **Measured** (Release, a 5,000-row `ListView`): plain rows 0.34 ms a frame (0.32-0.33 before), fully formatted rows
   0.92-1.22 ms, and setting the rows 0.02-0.04 ms (42-46 ms before). The `phase-performance-testing` A/B was not run.
+
+### Icons in text (2026-12-25)
+
+(`PLAN-damage-type-icons.md`.) A sprite can stand in any formatted text. The first use is a damage type's icon before its
+name, so a player who can't tell the colours apart can still tell the types apart.
+
+- **An icon is one ordinary character with a style.** `FormattedTextBuilder.AppendIcon(spriteId, glyph, style)` appends the
+  glyph with `TextStyle.Icon` set. So `.Text`, search, sort, copy, the caret and cutting need no special case, and the glyph
+  is what is drawn when there is no sprite. Rejected: an image run that `.Text` leaves out, which would have made every
+  index into the text need translating.
+- **An icon is a square as tall as the line** (`ITextMeasurer.IconWidth`), with or without its sprite, so a line is the same
+  width whichever art is installed.
+- **Layout.** No line breaks between an icon and its word. A line ends with an icon only when it has room for nothing else.
+  Icons side by side stay separate. "..." after one is ordinary text, and so is what is typed after one.
+- **Drawing.** A sprite keeps its own colours, has no outline, and is grey in a disabled control. A glyph takes the text's
+  colour, never bold.
+- **A sprite shown at text size is shrunk ahead of time** (`SmallSprites`, `SpriteSheetService.GetSmallSprite`). Sampling a
+  mipmapped sheet at 14 px blends two copies, neither of that size, and looked fuzzy beside the text. Each pixel is instead
+  the average of exactly the art it covers, worked out once per sprite and size from the sheet's file. The cell's empty
+  margins are cut off first, so the figure fills its square. No small art is drawn or registered. Extra sharpening was
+  tried and left out: it made the poison sprite noisy.
+- **Measured** (Release, 5,000 formatted cells, layout and draw calls without the graphics card's part): no difference beyond
+  the noise between runs. A laid-out cell takes about 530 bytes more. The `ListView` benchmark above was not repeated.
 
 ### Tab order (2026-12-01)
 

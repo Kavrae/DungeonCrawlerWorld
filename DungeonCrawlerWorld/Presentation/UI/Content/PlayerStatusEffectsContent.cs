@@ -32,7 +32,7 @@ namespace Presentation.UI.Content;
 /// </summary>
 /// <remarks>
 /// Modifiers other than ability-score ones (the Ability Score window's) share an icon by target, operation, condition tag
-/// and polarity from any source; an immunity's icon is struck through; a status effect's stacks above one and the potion
+/// and polarity from any source; an immunity's icon is inside a shield; a status effect's stacks above one and the potion
 /// cooldown's seconds are a badge in the icon's corner. A row that holds more than fits ends with a "+N" tile listing the
 /// rest. Hovering an icon for PopupChrome.HoverTooltipDelayFrames shows the tooltip its Health window row shows
 /// (HeldEffectTooltip). The rows are regrouped and reordered only when what is held changes (a signature of every held
@@ -67,7 +67,11 @@ public sealed class PlayerStatusEffectsContent(
     /// <summary>How many icons a row holds, a "+N" tile included.</summary>
     internal static int IconsPerRow => (int)((Size.X + IconSpacing) / (IconSize + IconSpacing));
 
-    private static readonly Color ImmunityStrikeColor = new(220, 40, 40);
+    /// <summary>Neutral, so what is inside the shield is what stands out, in its own colour.</summary>
+    private static readonly Color ImmunityShieldColor = new(210, 210, 220);
+
+    /// <summary>The side of what an immunity's shield holds, as a share of the icon's.</summary>
+    private const float ShieldedIconFraction = 0.54f;
 
     private const string BuffMarkGlyph = "▲";
     private const string DebuffMarkGlyph = "▼";
@@ -125,6 +129,8 @@ public sealed class PlayerStatusEffectsContent(
 
     private Window _hostWindow = null!;
     private FontStashTextMeasurer _glyphFontMeasurer = null!;
+    private FontStashTextMeasurer _shieldFontMeasurer = null!;
+    private FontStashTextMeasurer _shieldedGlyphFontMeasurer = null!;
     private SpriteFontBase _badgeFont = null!;
     private SpriteFontBase _markFont = null!;
     private Color _buffMarkColor;
@@ -134,6 +140,8 @@ public sealed class PlayerStatusEffectsContent(
     {
         _hostWindow = hostWindow;
         _glyphFontMeasurer = fontService.GetTextMeasurer(fontService.GetFont((int)(IconSize * GameFontChrome.PlayerStatusGlyphFontFraction)));
+        _shieldFontMeasurer = fontService.GetTextMeasurer(fontService.GetFont((int)(IconSize * GameFontChrome.PlayerStatusShieldFontFraction)));
+        _shieldedGlyphFontMeasurer = fontService.GetTextMeasurer(fontService.GetFont((int)(IconSize * GameFontChrome.PlayerStatusShieldedGlyphFontFraction)));
         _badgeFont = fontService.GetFont((int)(IconSize * GameFontChrome.PlayerStatusBadgeFontFraction));
         _markFont = fontService.GetFont((int)(IconSize * GameFontChrome.PlayerStatusMarkFontFraction));
         _buffMarkColor = GameTextColors.ByName[GameTextColorNames.Positive];
@@ -558,12 +566,16 @@ public sealed class PlayerStatusEffectsContent(
         {
             if (itemCatalog.TryGet(BuiltInItemIds.HealthPotion, out var healthPotion))
             {
-                SpriteOrGlyphRenderer.Draw(spriteBatch, spriteSheetService, spriteSheetService.Sprites.FirstOrNull(healthPotion.SpriteId), _glyphFontMeasurer, healthPotion.Glyph, healthPotion.GlyphColor, origin, size, SpriteFit.Contain, Color.White);
+                SpriteOrGlyphRenderer.DrawSmall(spriteBatch, spriteSheetService, spriteSheetService.Sprites.FirstOrNull(healthPotion.SpriteId), _glyphFontMeasurer, healthPotion.Glyph, healthPotion.GlyphColor, origin, size);
             }
+        }
+        else if (effect.Icon.Mark == HeldEffectIconMark.InsideShield)
+        {
+            DrawInsideShield(spriteBatch, origin, size, effect.Icon);
         }
         else
         {
-            SpriteOrGlyphRenderer.Draw(spriteBatch, spriteSheetService, spriteSheetService.Sprites.FirstOrNull(effect.Icon.SpriteId), _glyphFontMeasurer, effect.Icon.Glyph, effect.Icon.Color, origin, size, SpriteFit.Contain, Color.White);
+            SpriteOrGlyphRenderer.DrawSmall(spriteBatch, spriteSheetService, spriteSheetService.Sprites.FirstOrNull(effect.Icon.SpriteId), _glyphFontMeasurer, effect.Icon.Glyph, effect.Icon.Color, origin, size);
         }
 
         switch (effect.Icon.Mark)
@@ -573,9 +585,6 @@ public sealed class PlayerStatusEffectsContent(
                 break;
             case HeldEffectIconMark.Debuff:
                 DrawMark(spriteBatch, origin, size, DebuffMarkGlyph, _debuffMarkColor);
-                break;
-            case HeldEffectIconMark.StruckThrough:
-                DrawStrike(spriteBatch, origin, size);
                 break;
         }
 
@@ -593,16 +602,14 @@ public sealed class PlayerStatusEffectsContent(
         ContrastTextRenderer.Draw(spriteBatch, _markFont, glyph, new Vector2(origin.X + size.X - markSize.X, origin.Y), fillColor: color);
     }
 
-    /// <summary>An immunity's red line, corner to corner from bottom-left to top-right, inside the border.</summary>
-    private static void DrawStrike(SpriteEffectBatch spriteBatch, Vector2 origin, Vector2 size)
+    /// <summary>An immunity's shield, with what it stops inside: a little above the middle, where the shield is widest.</summary>
+    private void DrawInsideShield(SpriteEffectBatch spriteBatch, Vector2 origin, Vector2 size, HeldEffectIcon icon)
     {
-        var left = (int)origin.X + 1;
-        var bottom = (int)(origin.Y + size.Y) - 3;
-        var length = (int)size.X - 3;
-        for (var step = 0; step < length; step++)
-        {
-            spriteBatch.FillRectangle(new Rectangle(left + step, bottom - step, 2, 2), ImmunityStrikeColor);
-        }
+        SpriteOrGlyphRenderer.Draw(spriteBatch, spriteSheetService, null, _shieldFontMeasurer, HeldEffectIcons.ShieldGlyph, ImmunityShieldColor, origin, size, SpriteFit.Contain, Color.White);
+
+        var shieldedSize = new Vector2(MathF.Round(size.X * ShieldedIconFraction), MathF.Round(size.Y * ShieldedIconFraction));
+        var shieldedOrigin = origin + new Vector2(MathF.Round((size.X - shieldedSize.X) / 2f), MathF.Round((size.Y - shieldedSize.Y) / 2f) - 1f);
+        SpriteOrGlyphRenderer.DrawSmall(spriteBatch, spriteSheetService, spriteSheetService.Sprites.FirstOrNull(icon.SpriteId), _shieldedGlyphFontMeasurer, icon.Glyph, icon.Color, shieldedOrigin, shieldedSize);
     }
 
     /// <summary>The square dark tile with a 1px grey border under every icon, so an icon reads in the colour its name is written in on the game's dark panels (HeldEffectIcon.Color).</summary>

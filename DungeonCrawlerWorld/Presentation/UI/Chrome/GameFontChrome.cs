@@ -38,6 +38,12 @@ public static class GameFontChrome
     public static float PlayerStatusBadgeFontFraction = 0.55f;
     public static float PlayerStatusMarkFontFraction = 0.45f;
 
+    /// <summary>The shield around an immunity's icon: its outline fills the icon inside its border.</summary>
+    public static float PlayerStatusShieldFontFraction = 1.17f;
+
+    /// <summary>What an immunity stops, inside the shield.</summary>
+    public static float PlayerStatusShieldedGlyphFontFraction = 0.5f;
+
     public static float DragGhostGlyphFontFraction = 0.6f;
 
     public static float InventoryStackIconGlyphFontFraction = 0.6f;

@@ -446,9 +446,9 @@ public sealed class HealthWindowTests
         new(target, operation, magnitude >= 0 ? StatModifierPolarity.Buff : StatModifierPolarity.Debuff, magnitude, conditionTag, remainingSeconds);
 
     [TestMethod]
-    [DataRow(600, "50% 🛡 Toxic Resist (10m)", DisplayName = "FormatModifierRow_TaggedIncomingDamageReduction_TenMinutes")]
-    [DataRow(45, "50% 🛡 Toxic Resist (45s)", DisplayName = "FormatModifierRow_DurationUnderSixtySeconds_StaysInSeconds")]
-    [DataRow(60, "50% 🛡 Toxic Resist (1m)", DisplayName = "FormatModifierRow_DurationExactlySixtySeconds_SwitchesToMinutes")]
+    [DataRow(600, "50% 🛡 ☠ Toxic Resist (10m)", DisplayName = "FormatModifierRow_TaggedIncomingDamageReduction_TenMinutes")]
+    [DataRow(45, "50% 🛡 ☠ Toxic Resist (45s)", DisplayName = "FormatModifierRow_DurationUnderSixtySeconds_StaysInSeconds")]
+    [DataRow(60, "50% 🛡 ☠ Toxic Resist (1m)", DisplayName = "FormatModifierRow_DurationExactlySixtySeconds_SwitchesToMinutes")]
     public void FormatModifierRow_ADamageReduction_ReadsAsItsResistWithItsDuration(int remainingSeconds, string expected)
     {
         var row = ModifierRow(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, -0.5f, GameTags.DamageToxic, remainingSeconds);
@@ -570,7 +570,7 @@ public sealed class HealthWindowTests
         var tooltip = HeldEffectTooltip.Immunity(Immunity(BuiltInImmunityIds.Fire), 300, sourceRows, EffectTextNames.None);
 
         Assert.AreEqual("🔥 Fire Immunity", tooltip.Title.Text);
-        Assert.AreEqual("Damage: Fire\nStatus effects: 🔥 Burning\n5m remaining\n", tooltip.Body.Text);
+        Assert.AreEqual("Damage: 🔥 Fire\nStatus effects: 🔥 Burning\n5m remaining\n", tooltip.Body.Text);
         Assert.AreSame<object>(sourceRows, tooltip.Rows);
     }
 
@@ -586,7 +586,7 @@ public sealed class HealthWindowTests
     [TestMethod]
     public void FormatImmunityRow_APermanentImmunity_HasNoDuration()
     {
-        Assert.AreEqual("⚡ Electrical Immunity", HealthWindow.FormatImmunityRow(new HealthWindow.ImmunityRow(Immunity(BuiltInImmunityIds.Electrical), null)).Text);
+        Assert.AreEqual("☇ Electrical Immunity", HealthWindow.FormatImmunityRow(new HealthWindow.ImmunityRow(Immunity(BuiltInImmunityIds.Electrical), null)).Text);
     }
 
     [TestMethod]
@@ -613,6 +613,6 @@ public sealed class HealthWindowTests
 
         var text = EffectFormatting.DescribeImmunity(Immunity(BuiltInImmunityIds.Electrical), names);
 
-        Assert.AreEqual("Damage: Lightning\nStatus effects: ⚡ Paralysis", text.Text);
+        Assert.AreEqual("Damage: ☇ Lightning\nStatus effects: ⚡ Paralysis", text.Text);
     }
 }

@@ -653,7 +653,7 @@ public sealed class InspectionWindowContent(
             heritage.RaceNames(creatures),
             heritage.ClassNames(creatures),
             ReadHealthFraction(source, entityId),
-            naming.DescriptionOf(entityId),
+            AuthoredText.WithIcons(naming.DescriptionOf(entityId)),
             isUnsimulatedDefaults);
     }
 
@@ -690,7 +690,7 @@ public sealed class InspectionWindowContent(
     {
         var nameAndStrength = $"Aura: {auraView.NameOf(aura.AuraId)}\nStrength: {aura.Power}";
         AddTextBlock(aura.Credit.Kind == ActionSourceKind.Aura ? nameAndStrength : $"{nameAndStrength}\nFrom: {actionSourceNaming.Describe(aura.Credit)}", blockWidth);
-        AddTextBlock(FormattedText.Parse(auraView.DescriptionOf(aura.AuraId)), blockWidth);
+        AddTextBlock(AuthoredText.Parse(auraView.DescriptionOf(aura.AuraId)), blockWidth);
         BuildSpacer(blockWidth);
     }
 

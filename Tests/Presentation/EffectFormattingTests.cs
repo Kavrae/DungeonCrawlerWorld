@@ -15,6 +15,7 @@ using Game.Modules.Inventory;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatusEffects;
 using Game.Tags;
+using Presentation.Rendering;
 using Presentation.UI;
 using Presentation.UI.Details;
 
@@ -104,6 +105,21 @@ public sealed class EffectFormattingTests
     }
 
     [TestMethod]
+    public void NoBuiltInLine_HasAnEmptyTooltip_AndOneWithNothingToSayHasNone()
+    {
+        foreach (var (entry, heldBy) in EveryBuiltInEntry())
+        {
+            foreach (var stat in ItemComparisonStatExtraction.ExtractEntryStats(entry, Names, DetailsMode.Advanced))
+            {
+                Assert.IsFalse(stat.TooltipText is { IsEmpty: true }, $"{heldBy}: '{stat.DisplayText}' has an empty tooltip.");
+                Assert.IsFalse(stat.TooltipTitle is { IsEmpty: true }, $"{heldBy}: '{stat.DisplayText}' has an empty tooltip title.");
+            }
+        }
+
+        Assert.IsNull(ItemComparisonStatExtraction.ExtractEntryStats(Action("Ring of Lava").Effects[0].Entries[0], Names, DetailsMode.Simple).Single().TooltipText);
+    }
+
+    [TestMethod]
     public void TheCurePoisonPotion_CuresPoison_AndGrantsAnImmunityForItsDuration()
     {
         var entries = TestContent.Item(BuiltInItemIds.CurePoisonPotion).Effects[0].Entries;
@@ -121,8 +137,8 @@ public sealed class EffectFormattingTests
 
         var stat = ItemComparisonStatExtraction.ExtractEntryStats(grant, Names, DetailsMode.Simple).Single();
 
-        Assert.AreEqual(EffectFormatting.DescribeImmunity(Context.Immunities.Get(Context.Immunities.GetId(BuiltInImmunityIds.Fire)), Names).Text, stat.TooltipText);
-        Assert.AreEqual("Damage: Fire\nStatus effects: 🔥 Burning", stat.TooltipText);
+        Assert.AreEqual(EffectFormatting.DescribeImmunity(Context.Immunities.Get(Context.Immunities.GetId(BuiltInImmunityIds.Fire)), Names), stat.TooltipText);
+        Assert.AreEqual("Damage: 🔥 Fire\nStatus effects: 🔥 Burning", stat.TooltipText?.Text);
         Assert.AreEqual("🔥 Fire Immunity", stat.TooltipTitle?.Text);
     }
 
@@ -132,7 +148,7 @@ public sealed class EffectFormattingTests
         var stat = ItemComparisonStatExtraction.ExtractEntryStats(new StatusEffectGrant(StatusEffectType.Poison, 2), Names, DetailsMode.Simple).Single();
 
         Assert.AreEqual("☠ Poison", stat.TooltipTitle?.Text);
-        Assert.AreEqual(StatusEffectTypeFacts.DescriptionOf(StatusEffectType.Poison), stat.TooltipText);
+        Assert.AreEqual("Takes 1 ☠ toxic damage per stack every second until it wears off.", stat.TooltipText?.Text);
     }
 
     [TestMethod]
@@ -142,8 +158,8 @@ public sealed class EffectFormattingTests
 
         var stat = ItemComparisonStatExtraction.ExtractEntryStats(grant, Names, DetailsMode.Simple).Single();
 
-        Assert.AreEqual("🛡 Fire Resist", stat.TooltipTitle?.Text);
-        Assert.AreEqual("Takes less fire damage, including status effects (min 1).", stat.TooltipText);
+        Assert.AreEqual("🛡 🔥 Fire Resist", stat.TooltipTitle?.Text);
+        Assert.AreEqual("Takes less 🔥 fire damage, including status effects (min 1).", stat.TooltipText?.Text);
     }
 
     [TestMethod]
@@ -220,11 +236,11 @@ public sealed class EffectFormattingTests
     [TestMethod]
     public void Damage_ShowsItsAmounts_AndNeverWhereItLands()
     {
-        Assert.AreEqual("35-40 damage", SimpleText(new DirectDamage(GameTags.DamagePhysical, 35, 40)));
-        Assert.AreEqual("5 + 10% max health damage", SimpleText(new DirectDamage(GameTags.DamagePhysical, 5, 5, percentageDamage: 0.1f)));
-        Assert.AreEqual("10% max health damage", SimpleText(new DirectDamage(GameTags.DamagePhysical, 0, 0, percentageDamage: 0.1f)));
-        Assert.AreEqual("3 damage", AdvancedText(new DirectDamage(GameTags.DamagePhysical, 3, 3, bodyPart: BodyPartTargeting.Of(BodyPartType.Foot))));
-        Assert.AreEqual("3 damage", AdvancedText(new DirectDamage(GameTags.DamagePhysical, 3, 3, bodyPartTargetMode: BodyPartTargetMode.All)));
+        Assert.AreEqual("35-40 ⚔ damage", SimpleText(new DirectDamage(GameTags.DamagePhysical, 35, 40)));
+        Assert.AreEqual("5 + 10% max health ⚔ damage", SimpleText(new DirectDamage(GameTags.DamagePhysical, 5, 5, percentageDamage: 0.1f)));
+        Assert.AreEqual("10% max health ⚔ damage", SimpleText(new DirectDamage(GameTags.DamagePhysical, 0, 0, percentageDamage: 0.1f)));
+        Assert.AreEqual("3 ⚔ damage", AdvancedText(new DirectDamage(GameTags.DamagePhysical, 3, 3, bodyPart: BodyPartTargeting.Of(BodyPartType.Foot))));
+        Assert.AreEqual("3 ⚔ damage", AdvancedText(new DirectDamage(GameTags.DamagePhysical, 3, 3, bodyPartTargetMode: BodyPartTargetMode.All)));
     }
 
     [TestMethod]
@@ -250,7 +266,7 @@ public sealed class EffectFormattingTests
 
         Assert.AreEqual("4 ⚔ blunt damage", blunt.Text);
         Assert.AreEqual(Keyword(null), StyleOf(blunt, "blunt"));
-        Assert.AreEqual("4 damage", SimpleText(new DirectDamage(GameTags.DamagePhysical, 4, 4)));
+        Assert.AreEqual("4 ⚔ damage", SimpleText(new DirectDamage(GameTags.DamagePhysical, 4, 4)));
     }
 
     [TestMethod]
@@ -310,7 +326,7 @@ public sealed class EffectFormattingTests
         Assert.AreEqual(Keyword(null), StyleOf(Simple(dread), "Caution"));
 
         var fireDamage = new StatModifierGrant(StatModifierTarget.OutgoingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, CanModify: true, Magnitude: 1f, DurationFrames: 7200, ConditionTag: GameTags.DamageFire);
-        Assert.AreEqual("x2 🗡 Fire Damage (2m)", SimpleText(fireDamage));
+        Assert.AreEqual("x2 🗡 🔥 Fire Damage (2m)", SimpleText(fireDamage));
         Assert.AreEqual(Keyword(GameTextColorNames.Fire), StyleOf(Simple(fireDamage), "Fire Damage"));
         Assert.AreEqual("+50% 🗡 Damage (10s)", SimpleText(fireDamage with { Magnitude = 0.5f, DurationFrames = 600, ConditionTag = default }));
         Assert.AreEqual("+3 ★ Strength (permanent)", SimpleText(fireDamage with { Target = StatModifierTarget.Strength, Operation = StatModifierOperation.Additive, Magnitude = 3f, DurationFrames = null, ConditionTag = default }));
@@ -350,7 +366,7 @@ public sealed class EffectFormattingTests
     {
         var insulation = Simple(TestContent.Item(BuiltInItemIds.ResistanceTestPotion).Effects[0].Entries[0]);
 
-        Assert.AreEqual("50% 🛡 Fire Resist (10m)", insulation.Text);
+        Assert.AreEqual("50% 🛡 🔥 Fire Resist (10m)", insulation.Text);
         Assert.AreEqual(Keyword(GameTextColorNames.Fire), StyleOf(insulation, "Fire"));
     }
 
@@ -410,15 +426,15 @@ public sealed class EffectFormattingTests
         var glyphStyle = StyleOf(line, StatusEffectTypeFacts.GlyphOf(StatusEffectType.Poison));
 
         Assert.AreEqual("+1 ☠ Poison", line.Text);
-        Assert.AreEqual(Keyword(GameTextColorNames.Toxic) with { Emphasis = TextEmphasis.None }, glyphStyle);
+        Assert.AreEqual(Keyword(GameTextColorNames.Toxic) with { Emphasis = TextEmphasis.None, Icon = PresentationSpriteIds.ToxicDamage }, glyphStyle);
         Assert.AreEqual(Keyword(GameTextColorNames.Toxic), StyleOf(line, "Poison"));
     }
 
     [TestMethod]
     [DataRow(StatModifierTarget.OutgoingDamage, 0.5f, "", "Deals more damage.")]
-    [DataRow(StatModifierTarget.IncomingDamage, -0.5f, "Damage.Fire", "Takes less fire damage, including status effects (min 1).")]
-    [DataRow(StatModifierTarget.IncomingDamage, 0.5f, "Damage.Toxic", "Takes more toxic damage, including status effects.")]
-    [DataRow(StatModifierTarget.IncomingDamage, -0.5f, "Damage.Physical", "Takes less physical damage.")]
+    [DataRow(StatModifierTarget.IncomingDamage, -0.5f, "Damage.Fire", "Takes less 🔥 fire damage, including status effects (min 1).")]
+    [DataRow(StatModifierTarget.IncomingDamage, 0.5f, "Damage.Toxic", "Takes more ☠ toxic damage, including status effects.")]
+    [DataRow(StatModifierTarget.IncomingDamage, -0.5f, "Damage.Physical", "Takes less ⚔ physical damage.")]
     [DataRow(StatModifierTarget.OutgoingDamage, 0.25f, "Delivery.Melee", "Deals more damage (Melee only).")]
     [DataRow(StatModifierTarget.MovementCooldownFrames, 0.5f, "", "Moves slower.")]
     [DataRow(StatModifierTarget.ActionLockFrames, -2f, "", "Acts faster.")]
@@ -439,5 +455,61 @@ public sealed class EffectFormattingTests
         {
             Assert.IsFalse(EffectFormatting.DescribeModifier(target, 1f, GameplayTag.None, Names).Text.StartsWith("Changes ", StringComparison.Ordinal), target.ToString());
         }
+    }
+
+    [TestMethod]
+    public void EveryBuiltInDamageType_HasItsIconBeforeItsName_InEveryKindOfText()
+    {
+        foreach (var damageType in GameTags.DamageTypes.Concat([GameTags.DamagePhysicalSlashing]))
+        {
+            var icon = HeldEffectIcons.DamageType(damageType)!.Value.Glyph;
+            var name = Names.DisplayNameOf(damageType);
+            var lowerName = name.ToLowerInvariant();
+
+            StringAssert.Contains(SimpleText(new DirectDamage(damageType, 1, 1)), damageType == GameTags.DamagePhysical ? $"{icon} damage" : $"{icon} {lowerName} damage");
+            Assert.AreEqual($"50% 🛡 {icon} {name} Resist", EffectFormatting.FormatModifier(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, -0.5f, damageType, Names).Text);
+            Assert.AreEqual($"Deals more {icon} {lowerName} damage.", EffectFormatting.DescribeModifier(StatModifierTarget.OutgoingDamage, 1f, damageType, Names).Text);
+            Assert.AreEqual($"Damage: {icon} {name}", EffectFormatting.DescribeImmunity(new ImmunityDefinition(Guid.NewGuid(), "Test", GameplayTagSet.Create([damageType]), []), Names).Text);
+            Assert.AreEqual($"{icon} {name}", EffectFormatting.AppendTagName(new FormattedTextBuilder(), damageType, Names).Build().Text);
+            Assert.AreEqual($"Modifier ({icon} {name}): +2", PreviewedValueText.ContributionText(new ValueContribution(ValueContributionKind.Modifier, StatModifierOperation.Additive, 2f, ConditionTag: damageType), Names).Text);
+        }
+    }
+
+    [TestMethod]
+    public void WhereverADamageTypeOrStatusEffectIsNamed_ItsIconIsItsSprite()
+    {
+        FormattedText[] fireTexts =
+        [
+            EffectFormatting.FormatEntry(new DirectDamage(GameTags.DamageFire, 4, 4), new EffectTextContext(Names, DetailsMode.Simple)),
+            EffectFormatting.FormatModifier(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, -0.5f, GameTags.DamageFire, Names),
+            EffectFormatting.DescribeModifier(StatModifierTarget.OutgoingDamage, 1f, GameTags.DamageFire, Names),
+            EffectFormatting.FormatImmunity(new ImmunityDefinition(Guid.NewGuid(), "Test", GameplayTagSet.Create([GameTags.DamageFire]), [])),
+            EffectFormatting.AppendStatusEffectName(new FormattedTextBuilder(), StatusEffectType.Burning, isBold: true).Build(),
+            AuthoredText.Parse("a [color=Fire]fire[/color]"),
+        ];
+
+        foreach (var text in fireTexts)
+        {
+            var iconIndex = text.Text.IndexOf("🔥", StringComparison.Ordinal);
+            Assert.AreEqual(PresentationSpriteIds.FireDamage, text.StyleAt(iconIndex).Icon, text.Text);
+            Assert.IsNull(text.StyleAt(iconIndex + "🔥".Length).Icon, text.Text);
+        }
+    }
+
+    [TestMethod]
+    public void ADamageTypeWithNoIcon_ShowsOnlyItsName()
+    {
+        var unknown = GameplayTag.Get("Damage.EffectFormattingTestsVoid");
+        var names = EffectTextNames.None;
+
+        Assert.AreEqual("4 effectformattingtestsvoid damage", EffectFormatting.FormatEntry(new DirectDamage(unknown, 4, 4), new EffectTextContext(names, DetailsMode.Simple)).Text);
+        Assert.AreEqual("50% 🛡 EffectFormattingTestsVoid Resist", EffectFormatting.FormatModifier(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, -0.5f, unknown, names).Text);
+        Assert.AreEqual("Test Immunity", EffectFormatting.FormatImmunity(new ImmunityDefinition(Guid.NewGuid(), "Test", GameplayTagSet.Create([unknown]), [])).Text);
+    }
+
+    [TestMethod]
+    public void ATagThatIsNoDamageType_HasNoIcon()
+    {
+        Assert.AreEqual("Magic", EffectFormatting.AppendTagName(new FormattedTextBuilder(), GameTags.Magic, Names).Build());
     }
 }

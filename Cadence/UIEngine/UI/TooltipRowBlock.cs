@@ -101,7 +101,7 @@ public sealed class TooltipRowBlock
 
     /// <summary>Draws the rows from topLeft down, each rowWidth wide, in the font they were laid out in.</summary>
     /// <param name="elapsedSinceRowGlowPulseStart">How long the rows' glows have been pulsing; null draws every glow steady at full strength.</param>
-    public void Draw<TTarget>(TTarget target, FontStashTextMeasurer fontMeasurer, TextColorPalette textColors, Vector2 topLeft, float rowWidth, TimeSpan? elapsedSinceRowGlowPulseStart)
+    public void Draw<TTarget>(TTarget target, FontStashTextMeasurer fontMeasurer, TextColorPalette textColors, SpriteSheetService spriteSheetService, Vector2 topLeft, float rowWidth, TimeSpan? elapsedSinceRowGlowPulseStart)
         where TTarget : ISpriteDrawTarget
     {
         if (_rows.Count == 0)
@@ -109,6 +109,6 @@ public sealed class TooltipRowBlock
             return;
         }
 
-        TooltipRowDrawing.Draw(target, fontMeasurer, textColors, _rows, _rowLayouts, _middleColumnLeft, topLeft, rowWidth, elapsedSinceRowGlowPulseStart);
+        TooltipRowDrawing.Draw(target, fontMeasurer, textColors, spriteSheetService, _rows, _rowLayouts, _middleColumnLeft, topLeft, rowWidth, elapsedSinceRowGlowPulseStart);
     }
 }

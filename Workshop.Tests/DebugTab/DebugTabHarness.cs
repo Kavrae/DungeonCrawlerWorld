@@ -27,7 +27,7 @@ internal sealed class DebugTabHarness : IDisposable
         var render = new UiRenderService();
         Pool = new ElementPoolService();
         Layers = new UiLayerStack();
-        var services = new ElementServices(fonts, TestTextColors.Empty, Pool, render);
+        var services = new ElementServices(fonts, TestTextColors.Empty, TestSpriteServices.Empty, Pool, render);
         Pool.RegisterFactory(() => new Window(services));
         Pool.RegisterFactory(() => new TextWindow(services));
         Pool.RegisterFactory(() => new Button(services));

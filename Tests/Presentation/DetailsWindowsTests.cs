@@ -74,7 +74,8 @@ public sealed class DetailsWindowsTests
         var displayNames = new List<string>();
         foreach (var tag in definition.Tags)
         {
-            displayNames.Add(gameplayTags.GetDisplayName(tag));
+            var icon = HeldEffectIcons.DamageType(tag) is { } damageTypeIcon ? $"{damageTypeIcon.Glyph} " : string.Empty;
+            displayNames.Add($"{icon}{gameplayTags.GetDisplayName(tag)}");
         }
 
         return string.Join(", ", displayNames);
@@ -96,7 +97,7 @@ public sealed class DetailsWindowsTests
 
         if (!string.IsNullOrWhiteSpace(definition.Description))
         {
-            expected.Add(FormattedText.Parse(definition.Description).Text);
+            expected.Add(AuthoredText.Parse(definition.Description).Text);
         }
 
         var searchFrom = 0;

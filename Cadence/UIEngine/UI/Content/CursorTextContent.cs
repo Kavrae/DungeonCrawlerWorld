@@ -152,5 +152,5 @@ public sealed class CursorTextContent(PointerState pointerState, FontService fon
         textLayoutCache.Get(fontMeasurer, text, float.PositiveInfinity, TextLayoutMode.WrapHyphenated);
 
     private void DrawText(FontStashTextMeasurer fontMeasurer, TextLayout textLayout, Vector2 position, float alphaMultiplier) =>
-        TextLayoutRenderer.Draw(_hostWindow.Render.Batch, fontMeasurer, _hostWindow.Services.TextColors, textLayout, position, TextColor, alphaMultiplier: alphaMultiplier);
+        TextLayoutRenderer.Draw(_hostWindow.Render.Batch, fontMeasurer, _hostWindow.Services.TextColors, _hostWindow.Services.SpriteSheetService, textLayout, position, TextColor, alphaMultiplier: alphaMultiplier);
 }

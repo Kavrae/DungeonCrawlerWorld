@@ -22,8 +22,17 @@ public static class TextMeasurement
         var width = 0f;
         while (position < measuredEnd)
         {
-            var pieceEnd = System.Math.Min(StylePieceEnd(text, position, out var style), measuredEnd);
-            width += textMeasurer.MeasureWidth(characters[position..pieceEnd], style.Emphasis | surroundingEmphasis);
+            var pieceEnd = StylePieceEnd(text, position, out var style);
+            if (style.Icon is null)
+            {
+                pieceEnd = System.Math.Min(pieceEnd, measuredEnd);
+                width += textMeasurer.MeasureWidth(characters[position..pieceEnd], style.Emphasis | surroundingEmphasis);
+            }
+            else if (pieceEnd <= measuredEnd)
+            {
+                width += textMeasurer.IconWidth;
+            }
+
             position = pieceEnd;
         }
 
@@ -67,11 +76,16 @@ public static class TextMeasurement
     private static int SurrogatePairStart(ReadOnlySpan<char> characters, int index) =>
         IsInsideSurrogatePair(characters, index) ? index - 1 : index;
 
-    /// <summary>Where the run of one style at index ends, never inside a surrogate pair.</summary>
+    /// <summary>Where the run of one style at index ends, never inside a surrogate pair; an icon is a run of its own, whatever is beside it.</summary>
     internal static int StylePieceEnd(FormattedText text, int index, out TextStyle style)
     {
         var pieceEnd = text.StyleEndAt(index, out style);
-        return IsInsideSurrogatePair(text.Text, pieceEnd) ? pieceEnd + 1 : pieceEnd;
+        if (IsInsideSurrogatePair(text.Text, pieceEnd))
+        {
+            pieceEnd++;
+        }
+
+        return style.Icon is null ? pieceEnd : index + TextCharacters.Next(text.Text.AsSpan(index, pieceEnd - index), 0);
     }
 
     private static bool IsInsideSurrogatePair(ReadOnlySpan<char> characters, int index) =>

@@ -49,7 +49,7 @@ internal static class HeldEffectTooltip
             BodyBeforeSources(EffectFormatting.DescribeModifier(modifier.Target, modifier.Magnitude, modifier.ConditionTag, names), remainingSeconds),
             ModifierDisplayFormatting.SourceRows(actionSourceNaming, modifier.Source, entityId));
 
-    /// <summary>The tooltip of modifiers sharing a HUD icon (one target, operation, condition and polarity, from any source): a lone one's is its Health window row's (Modifier); several are titled by their name ("🛡 Fire Resist"), then what they do, an empty line, and a row per source with its own amount and time left ("Holy Ground", "+2 (12s)").</summary>
+    /// <summary>The tooltip of modifiers sharing a HUD icon (one target, operation, condition and polarity, from any source): a lone one's is its Health window row's (Modifier); several are titled by their name ("🛡 🔥 Fire Resist"), then what they do, an empty line, and a row per source with its own amount and time left ("Holy Ground", "+2 (12s)").</summary>
     public static HeldEffectTooltipContent ModifierGroup(IReadOnlyList<HealthWindow.ModifierRow> members, int entityId, ActionSourceNaming actionSourceNaming, EffectTextNames names)
     {
         var first = members[0];
@@ -93,26 +93,13 @@ internal static class HeldEffectTooltip
     public static FormattedText TitleOfStatusEffect(StatusEffectType effectType) =>
         EffectFormatting.AppendStatusEffectName(new FormattedTextBuilder(), effectType, isBold: true).Build();
 
-    /// <summary>"🛡 Fire Resist", "🗡 Damage": a modifier's line without its amount -- its icon's glyph and name (EffectFormatting.ModifierNameOf), in its keyword's colour.</summary>
-    public static FormattedText TitleOfModifier(StatModifierTarget target, StatModifierOperation operation, float magnitude, GameplayTag conditionTag, EffectTextNames names)
-    {
-        var (name, colorName) = EffectFormatting.ModifierNameOf(target, operation, magnitude, conditionTag, names);
-        var style = EffectKeywords.Style(colorName);
-        return new FormattedTextBuilder()
-            .Append($"{HeldEffectIcons.Modifier(target, StatModifierPolarity.Buff, conditionTag).Glyph} ", style with { Emphasis = TextEmphasis.None })
-            .Append(name, style)
-            .Build();
-    }
+    /// <summary>"🛡 🔥 Fire Resist", "🗡 Damage": a modifier's line without its amount (EffectFormatting.AppendModifierName).</summary>
+    public static FormattedText TitleOfModifier(StatModifierTarget target, StatModifierOperation operation, float magnitude, GameplayTag conditionTag, EffectTextNames names) =>
+        EffectFormatting.AppendModifierName(new FormattedTextBuilder(), target, operation, magnitude, conditionTag, names).Build();
 
-    /// <summary>"🔥 Fire Damage": a damage type's glyph and name, as a hit's line for it marks it, in its colour.</summary>
-    public static FormattedText TitleOfDamageType(GameplayTag damageType, EffectTextNames names)
-    {
-        var style = EffectKeywords.Style(EffectKeywords.DamageTypeColorOf(damageType));
-        return new FormattedTextBuilder()
-            .Append($"{HeldEffectIcons.DamageType(damageType).Glyph} ", style with { Emphasis = TextEmphasis.None })
-            .Append($"{names.DisplayNameOf(damageType)} Damage", style)
-            .Build();
-    }
+    /// <summary>"🔥 Fire Damage": a damage type's icon and name, as a hit's line for it marks it, in its colour.</summary>
+    public static FormattedText TitleOfDamageType(GameplayTag damageType, EffectTextNames names) =>
+        EffectFormatting.AppendDamageTypeName(new FormattedTextBuilder(), damageType, $"{names.DisplayNameOf(damageType)} Damage", isBold: true).Build();
 
     /// <summary>"🔥 Fire Immunity", as its line names it.</summary>
     public static FormattedText TitleOfImmunity(ImmunityDefinition immunity) => EffectFormatting.FormatImmunity(immunity);

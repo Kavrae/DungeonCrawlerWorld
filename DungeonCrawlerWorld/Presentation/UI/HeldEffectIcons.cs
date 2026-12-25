@@ -4,17 +4,18 @@ using Game.Modules.StatModifiers;
 using Game.Modules.StatusEffects;
 using Game.Tags;
 using Microsoft.Xna.Framework;
+using Presentation.Rendering;
 using Presentation.UI.ColorPalettes;
 
 namespace Presentation.UI;
 
-/// <summary>What is drawn over an icon besides its glyph: nothing, whether a modifier helps or hurts, or the line struck through an immunity.</summary>
+/// <summary>What is drawn over an icon besides its glyph: nothing, whether a modifier helps or hurts, or the shield around what an immunity stops.</summary>
 public enum HeldEffectIconMark : byte
 {
     None,
     Buff,
     Debuff,
-    StruckThrough,
+    InsideShield,
 }
 
 /// <summary>An effect's icon: a sprite if the manifest has one by SpriteId, else Glyph, in the colour ColorName names (GameTextColors), and its Mark.</summary>
@@ -30,67 +31,98 @@ public static class HeldEffectIcons
 {
     private const string UnknownGlyph = "?";
 
-    /// <summary>The status effect's glyph in its colour; no status effect has a sprite yet (one would be a PresentationSpriteIds constant named here).</summary>
-    public static HeldEffectIcon StatusEffect(StatusEffectType effectType) =>
-        new(SpriteId: null, StatusEffectTypeFacts.GlyphOf(effectType), EffectKeywords.StatusColorOf(effectType));
+    /// <summary>Less damage taken, and drawn around what an immunity stops (HeldEffectIconMark.InsideShield): an empty outline.</summary>
+    public const string ShieldGlyph = "🛡";
 
-    /// <summary>A damage type's glyph in its colour; a type with no glyph of its own (Damage.Physical.Slashing) takes its nearest ancestor's.</summary>
-    public static HeldEffectIcon DamageType(GameplayTag damageType) =>
-        new(null, DamageTypeGlyphOf(damageType), EffectKeywords.DamageTypeColorOf(damageType));
+    private static readonly StatusEffectType[] StatusEffectTypes = Enum.GetValues<StatusEffectType>();
+
+    /// <summary>The sprite of the damage type its ticks deal, if they deal one, else its glyph in its colour.</summary>
+    public static HeldEffectIcon StatusEffect(StatusEffectType effectType) =>
+        new(OwnDamageTypeIconOf(StatusEffectTypeFacts.DamageTypeOf(effectType))?.SpriteId, StatusEffectTypeFacts.GlyphOf(effectType), EffectKeywords.StatusColorOf(effectType));
+
+    /// <summary>A damage type's sprite, or its glyph in its colour; a type with no icon of its own (Damage.Physical.Slashing) takes its nearest ancestor's. Null for one with none (a mod's Damage.Void) and for any other tag.</summary>
+    public static HeldEffectIcon? DamageType(GameplayTag damageType) =>
+        DamageTypeIconOf(damageType) is { } icon ? new HeldEffectIcon(icon.SpriteId, icon.Glyph, EffectKeywords.DamageTypeColorOf(damageType)) : null;
+
+    /// <summary>The icon of the damage type or status effect word names in the colour its name is written in ("fire" in Fire, "Poison" in Toxic), in any capitalisation; null when no name matches both.</summary>
+    public static HeldEffectIcon? OfColoredName(ReadOnlySpan<char> word, string colorName)
+    {
+        foreach (var (damageType, _, _) in DamageTypeIcons)
+        {
+            if (word.Equals(damageType.LastSegment, StringComparison.OrdinalIgnoreCase) && EffectKeywords.DamageTypeColorOf(damageType) == colorName)
+            {
+                return DamageType(damageType);
+            }
+        }
+
+        foreach (var effectType in StatusEffectTypes)
+        {
+            if (word.Equals(StatusEffectTypeFacts.DisplayNameOf(effectType), StringComparison.OrdinalIgnoreCase) && EffectKeywords.StatusColorOf(effectType) == colorName)
+            {
+                return StatusEffect(effectType);
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>A modifier's glyph, by what it changes, marked Buff or Debuff by its polarity: coloured by its condition's damage type when it has one ("50% Fire Resist"), else by its target (EffectKeywords.ModifierColorOf), as its line's keyword is.</summary>
     public static HeldEffectIcon Modifier(StatModifierTarget target, StatModifierPolarity polarity, GameplayTag conditionTag) =>
         new(null, ModifierGlyphOf(target), EffectKeywords.DamageTypeColorOf(conditionTag) ?? EffectKeywords.ModifierColorOf(target),
             polarity == StatModifierPolarity.Buff ? HeldEffectIconMark.Buff : HeldEffectIconMark.Debuff);
 
-    /// <summary>The icon of what an immunity stops, struck through: its first status effect's, else its first damage type's.</summary>
-    public static HeldEffectIcon Immunity(ImmunityDefinition immunity)
+    /// <summary>The icon of what an immunity stops, inside a shield: its first damage type's, else its first status effect's, as its colour is chosen (EffectKeywords.ImmunityColorOf); "?" when neither has one.</summary>
+    public static HeldEffectIcon Immunity(ImmunityDefinition immunity) =>
+        ImmunityOrNone(immunity) ?? new HeldEffectIcon(null, UnknownGlyph, EffectKeywords.ImmunityColorOf(immunity), HeldEffectIconMark.InsideShield);
+
+    /// <summary>Immunity's icon, or null where it would be "?": text names such an immunity with no icon.</summary>
+    public static HeldEffectIcon? ImmunityOrNone(ImmunityDefinition immunity)
     {
-        var stopped = immunity.StatusEffects.Count > 0 ? StatusEffect(immunity.StatusEffects[0]) : FirstDamageTypeIcon(immunity.DamageTypes);
-        return stopped with { ColorName = EffectKeywords.ImmunityColorOf(immunity), Mark = HeldEffectIconMark.StruckThrough };
+        var stopped = FirstDamageTypeIcon(immunity.DamageTypes) ?? (immunity.StatusEffects.Count > 0 ? StatusEffect(immunity.StatusEffects[0]) : null);
+        return stopped is { } icon ? icon with { ColorName = EffectKeywords.ImmunityColorOf(immunity), Mark = HeldEffectIconMark.InsideShield } : null;
     }
 
-    private static HeldEffectIcon FirstDamageTypeIcon(GameplayTagSet damageTypes)
+    private static HeldEffectIcon? FirstDamageTypeIcon(GameplayTagSet damageTypes)
     {
         foreach (var damageType in damageTypes)
         {
             return DamageType(damageType);
         }
 
-        return new HeldEffectIcon(null, UnknownGlyph, null);
+        return null;
     }
 
-    private static string DamageTypeGlyphOf(GameplayTag damageType)
+    private static (Guid SpriteId, string Glyph)? DamageTypeIconOf(GameplayTag damageType)
     {
         for (var tag = damageType; !tag.IsNone; tag = tag.Parent)
         {
-            if (OwnDamageTypeGlyphOf(tag) is { } glyph)
+            if (OwnDamageTypeIconOf(tag) is { } icon)
             {
-                return glyph;
+                return icon;
             }
         }
 
-        return UnknownGlyph;
+        return null;
     }
 
-    private static readonly (GameplayTag DamageType, string Glyph)[] DamageTypeGlyphs =
+    private static readonly (GameplayTag DamageType, Guid SpriteId, string Glyph)[] DamageTypeIcons =
     [
-        (GameTags.DamagePhysical, "⚔"),
-        (GameTags.DamageMagic, "✦"),
-        (GameTags.DamageLightning, "☇"),
-        (GameTags.DamageEnergy, "✺"),
-        (GameTags.DamageFire, "🔥"),
-        (GameTags.DamageToxic, "☠"),
-        (GameTags.DamageBlast, "💥"),
+        (GameTags.DamagePhysical, PresentationSpriteIds.PhysicalDamage, "⚔"),
+        (GameTags.DamageMagic, PresentationSpriteIds.MagicDamage, "✦"),
+        (GameTags.DamageLightning, PresentationSpriteIds.LightningDamage, "☇"),
+        (GameTags.DamageEnergy, PresentationSpriteIds.EnergyDamage, "✺"),
+        (GameTags.DamageFire, PresentationSpriteIds.FireDamage, "🔥"),
+        (GameTags.DamageToxic, PresentationSpriteIds.ToxicDamage, "☠"),
+        (GameTags.DamageBlast, PresentationSpriteIds.BlastDamage, "💥"),
     ];
 
-    private static string? OwnDamageTypeGlyphOf(GameplayTag tag)
+    private static (Guid SpriteId, string Glyph)? OwnDamageTypeIconOf(GameplayTag tag)
     {
-        foreach (var (damageType, glyph) in DamageTypeGlyphs)
+        foreach (var (damageType, spriteId, glyph) in DamageTypeIcons)
         {
             if (damageType == tag)
             {
-                return glyph;
+                return (spriteId, glyph);
             }
         }
 
@@ -100,7 +132,7 @@ public static class HeldEffectIcons
     private static string ModifierGlyphOf(StatModifierTarget target) => target switch
     {
         StatModifierTarget.OutgoingDamage => "🗡",
-        StatModifierTarget.IncomingDamage => "🛡",
+        StatModifierTarget.IncomingDamage => ShieldGlyph,
         StatModifierTarget.CritChance or StatModifierTarget.CritMultiplier => "🎯",
         StatModifierTarget.MaximumHealth or StatModifierTarget.HealthRegen or StatModifierTarget.OutgoingHealing or StatModifierTarget.IncomingHealing
             or StatModifierTarget.OutgoingHealthDrain or StatModifierTarget.IncomingHealthDrain => "♥",

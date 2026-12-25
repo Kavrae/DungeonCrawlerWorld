@@ -60,7 +60,7 @@ public sealed class TextLayoutRendererTests
     {
         var target = new ScreenRecordingTarget(Vector2.Zero);
         var textLayout = measurer.LayOut(FormattedText.Parse(markup), float.PositiveInfinity, TextLayoutMode.WrapExact);
-        TextLayoutRenderer.Draw(target, measurer, textColors ?? TestTextColors.Empty, textLayout, Vector2.Zero, Color.White, outline, alphaMultiplier, usesTextColors: usesTextColors);
+        TextLayoutRenderer.Draw(target, measurer, textColors ?? TestTextColors.Empty, TestSpriteServices.Empty, textLayout, Vector2.Zero, Color.White, outline, alphaMultiplier, usesTextColors: usesTextColors);
         return target;
     }
 
@@ -79,7 +79,7 @@ public sealed class TextLayoutRendererTests
         var textLayout = ThreeSegments;
         var target = new ScreenRecordingTarget(new Vector2(drawOffset));
 
-        TextLayoutRenderer.Draw(target, Measurer, TestTextColors.Empty, textLayout, new Vector2(position), Color.White);
+        TextLayoutRenderer.Draw(target, Measurer, TestTextColors.Empty, TestSpriteServices.Empty, textLayout, new Vector2(position), Color.White);
 
         var segments = textLayout.Segments;
         Assert.HasCount(segments.Length, target.Strings);
@@ -105,7 +105,7 @@ public sealed class TextLayoutRendererTests
                 LabelRenderer.Draw(expected, Measurer.Font, "Scroll", new Vector2(position), Color.White);
 
                 var target = new ScreenRecordingTarget(new Vector2(drawOffset));
-                TextLayoutRenderer.Draw(target, Measurer, TestTextColors.Empty, textLayout, new Vector2(position), Color.White);
+                TextLayoutRenderer.Draw(target, Measurer, TestTextColors.Empty, TestSpriteServices.Empty, textLayout, new Vector2(position), Color.White);
 
                 Assert.AreEqual(expected.Strings.Single(), target.Strings.Single(), $"At {position} with an offset of {drawOffset}.");
             }
@@ -118,7 +118,7 @@ public sealed class TextLayoutRendererTests
         var target = new ScreenRecordingTarget(Vector2.Zero);
         var style = SpriteDrawStyle.Desaturated;
 
-        TextLayoutRenderer.Draw(target, Measurer, TestTextColors.Empty, ThreeSegments, Vector2.Zero, Color.Yellow, outline: true, alphaMultiplier: 0.5f, style);
+        TextLayoutRenderer.Draw(target, Measurer, TestTextColors.Empty, TestSpriteServices.Empty, ThreeSegments, Vector2.Zero, Color.Yellow, outline: true, alphaMultiplier: 0.5f, style);
 
         var segmentCount = ThreeSegments.Segments.Length;
         Assert.HasCount(segmentCount * 2, target.Strings);

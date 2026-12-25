@@ -18,7 +18,7 @@ public static class ItemHoverSummary
             lines.Add(ToggleText.Active);
         }
 
-        lines.Add(FormattedText.Parse(definition.Summary));
+        lines.Add(AuthoredText.Parse(definition.Summary));
         if (definition.Activator is not { } activator)
         {
             return FormattedText.Join("\n", lines);

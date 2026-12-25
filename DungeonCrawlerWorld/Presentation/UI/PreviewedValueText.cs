@@ -1,3 +1,4 @@
+using Engine.Text;
 using Game.Effects;
 using Game.Modules.StatModifiers;
 
@@ -44,7 +45,7 @@ public static class PreviewedValueText
     }
 
     /// <summary>The tooltip over a line whose values changed: for each, "Base: 6", one line per step ("Intelligence: +13", "Draught of Venom (Item): x2"), with no total (the line shows it) -- headed by its label when several changed; a range changed by the same steps is one list (RangeTooltip). Null when none did.</summary>
-    public static string? Tooltip(IReadOnlyList<ShownValue> values, EffectTextNames names)
+    public static FormattedText? Tooltip(IReadOnlyList<ShownValue> values, EffectTextNames names)
     {
         var changed = Changed(values);
         if (changed.Count == 0)
@@ -57,7 +58,7 @@ public static class PreviewedValueText
             return rangeTooltip;
         }
 
-        var lines = new List<string>();
+        var lines = new List<FormattedText>();
         foreach (var shown in changed)
         {
             if (changed.Count > 1)
@@ -72,33 +73,33 @@ public static class PreviewedValueText
             }
         }
 
-        return string.Join('\n', lines);
+        return FormattedText.Join("\n", lines);
     }
 
     /// <summary>A range's tooltip -- its lowest and highest values changed by the same steps -- as one list: "Base: 10-14", then each step once, with no total (the line shows it). Null for anything else.</summary>
-    private static string? RangeTooltip(IReadOnlyList<ShownValue> values, EffectTextNames names)
+    private static FormattedText? RangeTooltip(IReadOnlyList<ShownValue> values, EffectTextNames names)
     {
         if (values.Count != 2 || values[0].Value.Base == values[1].Value.Base || !values[0].Value.Contributions.SequenceEqual(values[1].Value.Contributions))
         {
             return null;
         }
 
-        var lines = new List<string> { $"Base: {values[0].Format(values[0].Value.Base)}-{values[1].Format(values[1].Value.Base)}" };
+        var lines = new List<FormattedText> { $"Base: {values[0].Format(values[0].Value.Base)}-{values[1].Format(values[1].Value.Base)}" };
         foreach (var contribution in values[0].Value.Contributions)
         {
             lines.Add(ContributionText(contribution, names));
         }
 
-        return string.Join('\n', lines);
+        return FormattedText.Join("\n", lines);
     }
 
     /// <summary>One step as a tooltip line: what made it, then what it did.</summary>
-    public static string ContributionText(ValueContribution contribution, EffectTextNames names)
+    public static FormattedText ContributionText(ValueContribution contribution, EffectTextNames names)
     {
         var amount = EffectAmountModifierText.FormatAmount(contribution.Operation, contribution.Amount);
         return contribution.Kind switch
         {
-            ValueContributionKind.Modifier => $"{ModifierName(contribution, names)}: {amount}",
+            ValueContributionKind.Modifier => AppendModifierSource(new FormattedTextBuilder(), contribution, names).Append($": {amount}").Build(),
             ValueContributionKind.AbilityScore => $"{contribution.AbilityScore}: {amount}",
             ValueContributionKind.Strength => $"Aura strength: {amount}",
             ValueContributionKind.SpellIntelligence => $"Intelligence (spell): {amount}",
@@ -106,10 +107,13 @@ public static class PreviewedValueText
         };
     }
 
-    private static string ModifierName(ValueContribution contribution, EffectTextNames names)
+    /// <summary>What a modifier came from, and its condition when it has one: "Holy Ground (🔥 Fire)".</summary>
+    private static FormattedTextBuilder AppendModifierSource(FormattedTextBuilder builder, ValueContribution contribution, EffectTextNames names)
     {
-        var name = contribution.Source is { } source && names.Sources is { } sources ? sources.Describe(source) : "Modifier";
-        return contribution.ConditionTag.IsNone ? name : $"{name} ({names.DisplayNameOf(contribution.ConditionTag)})";
+        builder.Append(contribution.Source is { } source && names.Sources is { } sources ? sources.Describe(source) : "Modifier");
+        return contribution.ConditionTag.IsNone
+            ? builder
+            : EffectFormatting.AppendTagName(builder.Append(" ("), contribution.ConditionTag, names).Append(")");
     }
 
     /// <summary>The values that changed, each base-and-result pair once: a damage range whose ends are equal is one value.</summary>

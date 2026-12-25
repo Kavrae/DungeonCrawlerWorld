@@ -230,6 +230,6 @@ public sealed class Tooltip(ElementServices services)
 
         var blockTopLeft = new Vector2(LinePadding + RowPadding, TextLayout.Height + LinePadding + RowPadding);
         var rowWidth = System.Math.Max(0f, _contentState.Size.X - RowInsetDoubled);
-        _rowBlock.Draw(Render.Batch, FontService.GetTextMeasurer(ContentFont), Services.TextColors, blockTopLeft, rowWidth, elapsedSinceRowGlowPulseStart: null);
+        _rowBlock.Draw(Render.Batch, FontService.GetTextMeasurer(ContentFont), Services.TextColors, Services.SpriteSheetService, blockTopLeft, rowWidth, elapsedSinceRowGlowPulseStart: null);
     }
 }

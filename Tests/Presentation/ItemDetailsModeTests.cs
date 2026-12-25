@@ -106,7 +106,7 @@ public sealed class ItemDetailsModeTests
         var lines = Descendants(Open(CreateElementPool(), item, DetailsMode.Simple)).OfType<TextWindow>().ToList();
 
         Assert.IsFalse(lines.Single(static line => line.OriginalText == "[b]Potion").FormattedText.HasFormatting);
-        var description = lines.Single(static line => line.OriginalText == "Tastes of fire").FormattedText;
+        var description = lines.Single(static line => line.OriginalText == "Tastes of 🔥 fire").FormattedText;
         Assert.AreEqual("Fire", description.StyleAt(description.Length - 1).Color.Name);
     }
 

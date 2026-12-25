@@ -40,6 +40,6 @@ public sealed class TextDragGhostContent(PointerState pointerState, FontService 
         var cursor = pointerState.CursorPosition;
         var position = _hostWindow.ToContentLocal(RectangleClamp.ClampInside(new Vector2(cursor.X, cursor.Y) + CursorOffset, size, render.ScreenSize));
         render.Batch.FillRectangle(new Rectangle((int)position.X, (int)position.Y, (int)size.X, (int)size.Y), WindowPalette.PanelBackgroundColor);
-        TextLayoutRenderer.Draw(render.Batch, _fontMeasurer, _hostWindow.Services.TextColors, textLayout, position + TextPadding, WindowPalette.BodyTextColor, alphaMultiplier: 1f);
+        TextLayoutRenderer.Draw(render.Batch, _fontMeasurer, _hostWindow.Services.TextColors, _hostWindow.Services.SpriteSheetService, textLayout, position + TextPadding, WindowPalette.BodyTextColor, alphaMultiplier: 1f);
     }
 }

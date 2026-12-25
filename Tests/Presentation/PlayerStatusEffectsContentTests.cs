@@ -161,12 +161,12 @@ public sealed class PlayerStatusEffectsContentTests
         Assert.AreEqual(GameTags.DamageFire, harness.Content.TopRow[0].ConditionTag);
         var tooltip = FindTooltip(harness.Layers);
         Assert.IsTrue(tooltip.IsVisible);
-        Assert.AreEqual("🛡 Fire Resist", tooltip.TitleText.Text);
+        Assert.AreEqual("🛡 🔥 Fire Resist", tooltip.TitleText.Text);
         Assert.HasCount(2, tooltip.Rows);
     }
 
     [TestMethod]
-    public void AnImmunity_IsStruckThrough_AndComesAfterTheModifiers()
+    public void AnImmunity_IsInsideAShield_AndComesAfterTheModifiers()
     {
         var harness = Build(withStatusEffects: false);
         harness.ComponentManager.GetMultiPool<ImmunityComponent>().Add(PlayerEntityId, TestImmunities.Permanent(BuiltInImmunityIds.Fire));
@@ -175,7 +175,7 @@ public sealed class PlayerStatusEffectsContentTests
         HoverFor(harness, IconCentre(harness.HostWindow, 0, 1), PopupChrome.HoverTooltipDelayFrames);
 
         CollectionAssert.AreEqual(new[] { HudHeldEffectKind.Modifier, HudHeldEffectKind.Immunity }, harness.Content.TopRow.Select(static effect => effect.Kind).ToArray());
-        Assert.AreEqual(HeldEffectIconMark.StruckThrough, harness.Content.TopRow[1].Icon.Mark);
+        Assert.AreEqual(HeldEffectIconMark.InsideShield, harness.Content.TopRow[1].Icon.Mark);
         Assert.AreEqual("🔥 Fire Immunity", FindTooltip(harness.Layers).TitleText.Text);
     }
 
@@ -214,7 +214,7 @@ public sealed class PlayerStatusEffectsContentTests
         HoverFor(harness, IconCentre(harness.HostWindow, 0, 1), 1);
         Assert.IsTrue(tooltip.IsVisible);
         Assert.AreEqual("3 ☠ Poison", tooltip.TitleText.Text);
-        Assert.AreEqual($"{StatusEffectTypeFacts.DescriptionOf(StatusEffectType.Poison)}\n3s remaining\n", tooltip.OriginalText);
+        Assert.AreEqual($"{EffectFormatting.DescribeStatusEffect(StatusEffectType.Poison).Text}\n3s remaining\n", tooltip.OriginalText);
     }
 
     [TestMethod]

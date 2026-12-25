@@ -1177,9 +1177,9 @@ public class Element(ElementServices services)
     /// </remarks>
     public virtual void DrawContent(GameTime gameTime) { }
 
-    /// <summary>Draws a layout through this element's batch, its named colours found in this element's palette -- see TextLayoutRenderer.Draw.</summary>
+    /// <summary>Draws a layout through this element's batch, its named colours found in this element's palette and its icons in its sprites -- see TextLayoutRenderer.Draw.</summary>
     protected void DrawTextLayout(FontStashTextMeasurer fontMeasurer, TextLayout textLayout, Vector2 position, Color color, bool outline = false, float alphaMultiplier = 1f, bool usesTextColors = true) =>
-        TextLayoutRenderer.Draw(Render.Batch, fontMeasurer, Services.TextColors, textLayout, position, color, outline, alphaMultiplier, usesTextColors: usesTextColors);
+        TextLayoutRenderer.Draw(Render.Batch, fontMeasurer, Services.TextColors, Services.SpriteSheetService, textLayout, position, color, outline, alphaMultiplier, usesTextColors: usesTextColors);
 
     /// <summary>Where DrawContent's (0, 0) is on screen: the content area's top-left, less the scroll for a scrollable element.</summary>
     public Vector2 ContentDrawOrigin => RequiresContentViewport

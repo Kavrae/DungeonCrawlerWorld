@@ -3860,25 +3860,6 @@ as if a key were pressed, a ready shape for "Replay by recording input" and "In-
 
 ### Medium Priority
 
-#### Damage type icons before their keyword
-
-Follows the damage types (IMPLEMENTATION-NOTES "Damage types and immunities"). Give every damage type a small sprite, with a glyph
-for when the manifest has none, and draw it just before the type's keyword wherever the type is named: effect lines
-in Item Details and Action Details (simple, advanced, hover, comparison), hotbar and sidebar summaries, the Health
-window's resistances and immunities, and tooltips.
-- **Where the icon is chosen:** one table, beside `EffectKeywords.DamageTypeColorOf`, keyed by the `Damage.*` tag. A
-  sub-type falls back to its parent's icon (Slashing to Physical), and a mod's type with no entry shows none. Sprite
-  names are content, never code-only.
-- **How it is drawn:** inline in the `FormattedText` line, so it wraps, is cut with "..." and is measured with the
-  text. Decide whether that is an inline sprite run in `FormattedText`/`TextLayout` (UIEngine: an image run sized to
-  the line height, which `.Text` ignores so search, sort and copy are unchanged) or a glyph from the font. The inline
-  run is the general answer and would serve status effects and immunities next.
-- **Immunity icons:** an immunity's icon is its first damage type's, else its status's.
-- Physical's icon matters most, because its keyword has no colour.
-
-Checks: every damage line shows its type's icon before the keyword, in both modes; a cut line keeps the icon; search
-and copy of a line give the same text as before.
-
 #### Target schematic: what's left
 
 The target schematic (PLAN-target-schematic.md, complete 2026-11-27) replaced the shape grid. These pieces of the
@@ -4400,7 +4381,7 @@ falling off quickly on the far side -- a rounded look, the cheap form of the nor
 #### Rich text
 
 Builds on formatted text (IMPLEMENTATION-NOTES "Formatted text": bold, italic, underline, strikethrough and colour within
-one text, in every control). What is left is user-entered formatting, the content mistake work, inline icons, links and
+one text, in every control). What is left is user-entered formatting, the content mistake work, more inline icons, links and
 per-run effects.
 
 **User-entered formatting:**
@@ -4443,8 +4424,8 @@ the rule should cover new tags as they are added (icons, links and effects).
 
 **Icons, links and effects.** Wanted by the chat log and speech ("Chat and speech", Low), item tooltips and details,
 notifications and achievements, and "Ability score buffs name where they come from":
-- **Inline icons** (an item, a status effect, a currency coin, a key glyph for "press F"), each laid out as one
-  unbreakable character sized to the line height.
+- **More inline icons**: an item, a currency coin, a key glyph for "press F", and a tag authors can write. Text can already
+  hold a sprite (IMPLEMENTATION-NOTES "Icons in text").
 - **Links**: hover for a tooltip, click to open an item or entity.
 - Later: per-run effects (shake, wave, a rainbow for legendary items) for flavour text, and a typewriter reveal.
 - Content in a tooltip stays read-only (IMPLEMENTATION-NOTES "Tooltips are only to be read"), so a link in one can't be

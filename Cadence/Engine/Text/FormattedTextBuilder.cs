@@ -18,6 +18,19 @@ public sealed class FormattedTextBuilder
     /// <summary>Adds text with its own styles inside surroundingStyle.</summary>
     public FormattedTextBuilder Append(FormattedText text, TextStyle surroundingStyle) => AppendPart(text, 0, text.Length, surroundingStyle);
 
+    /// <summary>Adds an icon: spriteId's sprite, as tall and as wide as a line of the text around it, or glyph in style where there is no such sprite.</summary>
+    /// <remarks>In the text it is the one character glyph, so searching, sorting and copying read that. A line never wraps between an icon and what follows it, nor at one space between them.</remarks>
+    /// <exception cref="ArgumentException">glyph isn't exactly one character.</exception>
+    public FormattedTextBuilder AppendIcon(Guid spriteId, string glyph, TextStyle style = default)
+    {
+        if (TextCharacters.Count(glyph) != 1)
+        {
+            throw new ArgumentException($"An icon's glyph is one character, not '{glyph}'.", nameof(glyph));
+        }
+
+        return AppendCharacters(glyph, style with { Icon = spriteId });
+    }
+
     public FormattedText Build() => new(_text.ToString(), _styleRanges.Count == 0 ? null : [.. _styleRanges]);
 
     internal FormattedTextBuilder AppendCharacters(ReadOnlySpan<char> characters, TextStyle style)

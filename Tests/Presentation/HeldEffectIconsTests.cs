@@ -4,11 +4,12 @@ using Game.Modules.Immunity;
 using Game.Modules.StatModifiers;
 using Game.Modules.StatusEffects;
 using Game.Tags;
+using Presentation.Rendering;
 using Presentation.UI;
 
 namespace Tests.Presentation;
 
-/// <summary>Every held or granted effect has one icon, read by every view: a status effect's glyph, a damage type's (or its ancestor's), a modifier's by what it changes, an immunity's by what it stops, struck through.</summary>
+/// <summary>Every held or granted effect has one icon, read by every view: a status effect's glyph, a damage type's (or its ancestor's), a modifier's by what it changes, an immunity's by what it stops, inside a shield.</summary>
 [TestClass]
 public sealed class HeldEffectIconsTests
 {
@@ -24,8 +25,26 @@ public sealed class HeldEffectIconsTests
 
         Assert.AreEqual(StatusEffectTypeFacts.GlyphOf(effectType), icon.Glyph);
         Assert.AreEqual(colorName, icon.ColorName);
-        Assert.IsNull(icon.SpriteId);
         Assert.AreEqual(HeldEffectIconMark.None, icon.Mark);
+    }
+
+    [TestMethod]
+    public void AStatusEffectThatDealsDamage_HasItsDamageTypesSprite_AndParalysisHasNone()
+    {
+        Assert.AreEqual(PresentationSpriteIds.FireDamage, HeldEffectIcons.StatusEffect(StatusEffectType.Burning).SpriteId);
+        Assert.AreEqual(PresentationSpriteIds.ToxicDamage, HeldEffectIcons.StatusEffect(StatusEffectType.Poison).SpriteId);
+        Assert.IsNull(HeldEffectIcons.StatusEffect(StatusEffectType.Paralysis).SpriteId);
+    }
+
+    [TestMethod]
+    public void EveryBuiltInDamageType_HasASpriteOfItsOwn_AndASubtypeAndAnImmunityTakeIt()
+    {
+        var spriteIds = GameTags.DamageTypes.Select(static damageType => HeldEffectIcons.DamageType(damageType)?.SpriteId).ToList();
+
+        CollectionAssert.AllItemsAreNotNull(spriteIds);
+        CollectionAssert.AllItemsAreUnique(spriteIds);
+        Assert.AreEqual(PresentationSpriteIds.PhysicalDamage, HeldEffectIcons.DamageType(GameTags.DamagePhysicalSlashing)?.SpriteId);
+        Assert.AreEqual(PresentationSpriteIds.LightningDamage, HeldEffectIcons.Immunity(Immunity(BuiltInImmunityIds.Electrical)).SpriteId);
     }
 
     [TestMethod]
@@ -41,11 +60,11 @@ public sealed class HeldEffectIconsTests
     [TestMethod]
     public void EveryBuiltInDamageType_HasAGlyphOfItsOwn_AndASubtypeTakesItsParents()
     {
-        var glyphs = GameTags.DamageTypes.Select(static damageType => HeldEffectIcons.DamageType(damageType).Glyph).ToList();
+        var glyphs = GameTags.DamageTypes.Select(static damageType => HeldEffectIcons.DamageType(damageType)?.Glyph).ToList();
 
-        CollectionAssert.DoesNotContain(glyphs, "?");
+        CollectionAssert.AllItemsAreNotNull(glyphs);
         CollectionAssert.AllItemsAreUnique(glyphs);
-        Assert.AreEqual(HeldEffectIcons.DamageType(GameTags.DamagePhysical).Glyph, HeldEffectIcons.DamageType(GameTags.DamagePhysicalSlashing).Glyph);
+        Assert.AreEqual(HeldEffectIcons.DamageType(GameTags.DamagePhysical)?.Glyph, HeldEffectIcons.DamageType(GameTags.DamagePhysicalSlashing)?.Glyph);
     }
 
     [TestMethod]
@@ -70,20 +89,36 @@ public sealed class HeldEffectIconsTests
     }
 
     [TestMethod]
-    public void AnImmunity_IsItsFirstStatusEffectsIcon_StruckThrough()
+    public void AnImmunity_IsItsFirstDamageTypesIcon_BeforeItsStatusEffects_InsideAShield()
     {
         var electrical = HeldEffectIcons.Immunity(Immunity(BuiltInImmunityIds.Electrical));
 
-        Assert.AreEqual(StatusEffectTypeFacts.GlyphOf(StatusEffectType.Paralysis), electrical.Glyph);
-        Assert.AreEqual(HeldEffectIconMark.StruckThrough, electrical.Mark);
+        Assert.AreEqual(HeldEffectIcons.DamageType(GameTags.DamageLightning)?.Glyph, electrical.Glyph);
+        Assert.AreEqual(HeldEffectIconMark.InsideShield, electrical.Mark);
     }
 
     [TestMethod]
-    public void AnImmunityStoppingNoStatusEffect_IsItsFirstDamageTypesIcon_StruckThrough()
+    public void AnImmunityStoppingNoStatusEffect_IsItsFirstDamageTypesIcon_InsideAShield()
     {
         var physical = HeldEffectIcons.Immunity(Immunity(BuiltInImmunityIds.Physical));
 
-        Assert.AreEqual(HeldEffectIcons.DamageType(GameTags.DamagePhysical).Glyph, physical.Glyph);
-        Assert.AreEqual(HeldEffectIconMark.StruckThrough, physical.Mark);
+        Assert.AreEqual(HeldEffectIcons.DamageType(GameTags.DamagePhysical)?.Glyph, physical.Glyph);
+        Assert.AreEqual(HeldEffectIconMark.InsideShield, physical.Mark);
+    }
+
+    [TestMethod]
+    public void AnImmunityStoppingNoDamage_IsItsFirstStatusEffectsIcon()
+    {
+        var paralysis = HeldEffectIcons.Immunity(new ImmunityDefinition(Guid.NewGuid(), "Paralysis", default, [StatusEffectType.Paralysis]));
+
+        Assert.AreEqual(StatusEffectTypeFacts.GlyphOf(StatusEffectType.Paralysis), paralysis.Glyph);
+    }
+
+    [TestMethod]
+    public void ATypeWithNoIcon_AndATagThatIsNoDamageType_HaveNone()
+    {
+        Assert.IsNull(HeldEffectIcons.DamageType(GameplayTag.Get("Damage.HeldEffectIconsTestsVoid")));
+        Assert.IsNull(HeldEffectIcons.DamageType(GameTags.Magic));
+        Assert.IsNull(HeldEffectIcons.DamageType(GameplayTag.None));
     }
 }

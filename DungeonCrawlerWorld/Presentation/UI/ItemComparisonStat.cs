@@ -34,7 +34,7 @@ public readonly record struct ItemComparisonStat(
     FormattedText DisplayText,
     double? ComparableValue,
     bool HigherIsBetter,
-    string? TooltipText = null,
+    FormattedText? TooltipText = null,
     string? ChangeText = null,
     bool ChangeIsBuff = true,
     StatUnit Unit = StatUnit.Number,

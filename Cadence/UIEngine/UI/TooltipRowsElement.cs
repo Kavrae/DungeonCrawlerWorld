@@ -34,6 +34,6 @@ public sealed class TooltipRowsElement(ElementServices services)
         }
 
         _rowGlowPulse.StartPendingAt(gameTime.TotalGameTime);
-        _rowBlock.Draw(Render.Batch, FontService.GetTextMeasurer(_font), Services.TextColors, Vector2.Zero, LocalContentRectangle.Width, _rowGlowPulse.ElapsedAt(gameTime.TotalGameTime));
+        _rowBlock.Draw(Render.Batch, FontService.GetTextMeasurer(_font), Services.TextColors, Services.SpriteSheetService, Vector2.Zero, LocalContentRectangle.Width, _rowGlowPulse.ElapsedAt(gameTime.TotalGameTime));
     }
 }

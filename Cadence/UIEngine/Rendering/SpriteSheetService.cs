@@ -22,6 +22,7 @@ public sealed class SpriteSheetService
     private readonly Dictionary<(string Path, bool Smooth), LoadedSheet> _sheetsByPath = [];
     private readonly HashSet<string> _failedPaths = new(StringComparer.Ordinal);
     private readonly SpriteOpaqueParts _opaqueParts = new();
+    private readonly Dictionary<(string Path, Rectangle Source, int SquareSize), Texture2D?> _smallSprites = [];
     private int _texturesVersion;
 
     /// <summary>A sheet's texture, and which of its pixels are painted, both from the one decode of its file.</summary>
@@ -76,6 +77,28 @@ public sealed class SpriteSheetService
         return sheet.Texture;
     }
 
+    /// <summary>sprite's figure, without its cell's empty margins, shrunk to fit a square of squareSize pixels and drawn at its own size (SmallSprites); null when it needs no shrinking or its sheet can't be read, so it is drawn from its sheet.</summary>
+    /// <remarks>Made the first time it is asked for, by reading the sheet's file again, and kept until ForgetTextures. Its cell's turn, flips and tint are left to whoever draws it.</remarks>
+    public Texture2D? GetSmallSprite(SpriteView sprite, int squareSize)
+    {
+        if (_graphicsDevice is null || GetTexture(sprite.Sheet) is null || sprite.Sheet.PaintMask is not { } paintMask)
+        {
+            return null;
+        }
+
+        var key = (sprite.Sheet.RelativePath, sprite.SourceRectangle, squareSize);
+        if (!_smallSprites.TryGetValue(key, out var smallSprite))
+        {
+            var painted = paintMask.PaintedIn(sprite.SourceRectangle);
+            smallSprite = SmallSprites.SizeOf(new Point(painted.Width, painted.Height), squareSize) is { } size
+                ? MakeSmallSprite(_graphicsDevice, sprite.Sheet.RelativePath, new Rectangle(sprite.SourceRectangle.X + painted.X, sprite.SourceRectangle.Y + painted.Y, painted.Width, painted.Height), size)
+                : null;
+            _smallSprites.Add(key, smallSprite);
+        }
+
+        return smallSprite;
+    }
+
     /// <summary>The part of topLeft and size, where sprite is drawn, that its opaque pixels cover: the box around the figure without its cell's empty margins. All of it when the sheet can't be read.</summary>
     public Rectangle PaintedArea(SpriteView sprite, Vector2 topLeft, Vector2 size) =>
         _graphicsDevice is not null && GetTexture(sprite.Sheet) is not null && sprite.Sheet.PaintMask is { } paintMask
@@ -90,7 +113,13 @@ public sealed class SpriteSheetService
             loaded.Texture.Dispose();
         }
 
+        foreach (var smallSprite in _smallSprites.Values)
+        {
+            smallSprite?.Dispose();
+        }
+
         _sheetsByPath.Clear();
+        _smallSprites.Clear();
         _failedPaths.Clear();
         _opaqueParts.Clear();
         _texturesVersion++;
@@ -113,11 +142,10 @@ public sealed class SpriteSheetService
             return Fail(relativePath, pathProblem);
         }
 
-        var resolvedPath = Path.Combine(AppContext.BaseDirectory, _spritesheetsDirectory, relativePath);
         FileStream stream;
         try
         {
-            stream = File.OpenRead(resolvedPath);
+            stream = File.OpenRead(ResolvedPathOf(relativePath));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -140,16 +168,34 @@ public sealed class SpriteSheetService
         }
     }
 
+    private string ResolvedPathOf(string relativePath) => Path.Combine(AppContext.BaseDirectory, _spritesheetsDirectory, relativePath);
+
+    /// <summary>part of the sheet at relativePath at size; null when its file can no longer be read or no longer holds part.</summary>
+    private Texture2D? MakeSmallSprite(GraphicsDevice graphicsDevice, string relativePath, Rectangle part, Point size)
+    {
+        try
+        {
+            using var stream = File.OpenRead(ResolvedPathOf(relativePath));
+            var (sheetPixels, sheetWidth, sheetHeight) = Decode(stream);
+            if (!new Rectangle(0, 0, sheetWidth, sheetHeight).Contains(part))
+            {
+                return null;
+            }
+
+            var smallSprite = new Texture2D(graphicsDevice, size.X, size.Y);
+            smallSprite.SetData(SmallSprites.Shrink(sheetPixels, sheetWidth, part, size));
+            return smallSprite;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Decodes stream once, taking the paint mask from the pixels before they are uploaded.</summary>
     private static LoadedSheet Upload(GraphicsDevice graphicsDevice, Stream stream, bool smooth)
     {
-        Texture2D.TextureDataFromStreamEXT(stream, out var width, out var height, out var bytes);
-        if (bytes is null || width <= 0 || height <= 0)
-        {
-            throw new InvalidOperationException("The image won't decode.");
-        }
-
-        var pixels = MemoryMarshal.Cast<byte, Color>(bytes.AsSpan(0, width * height * 4)).ToArray();
+        var (pixels, width, height) = Decode(stream);
         var paintMask = new SpritePaintMask(pixels, width, height);
         if (smooth)
         {
@@ -159,6 +205,17 @@ public sealed class SpriteSheetService
         var texture = new Texture2D(graphicsDevice, width, height);
         texture.SetData(pixels);
         return new LoadedSheet(texture, paintMask);
+    }
+
+    private static (Color[] Pixels, int Width, int Height) Decode(Stream stream)
+    {
+        Texture2D.TextureDataFromStreamEXT(stream, out var width, out var height, out var bytes);
+        if (bytes is null || width <= 0 || height <= 0)
+        {
+            throw new InvalidOperationException("The image won't decode.");
+        }
+
+        return (MemoryMarshal.Cast<byte, Color>(bytes.AsSpan(0, width * height * 4)).ToArray(), width, height);
     }
 
     private LoadedSheet? Fail(string relativePath, string reason)

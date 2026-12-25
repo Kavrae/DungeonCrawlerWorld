@@ -166,7 +166,7 @@ public readonly struct FormattedText : IEquatable<FormattedText>
     }
 
     /// <summary>This text with the given part removed and insertedText, which is never read as markup, put in its place.</summary>
-    /// <remarks>insertedText takes the style of the character before it, or none at the start of the text: what typing there does. Characters that stay keep their styles.</remarks>
+    /// <remarks>insertedText takes the style of the character before it, or none at the start of the text: what typing there does. After an icon it takes the icon's emphasis and colour, and is text. Characters that stay keep their styles.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The part isn't wholly within the text.</exception>
     public FormattedText ReplaceText(int start, int length, string insertedText)
     {
@@ -178,7 +178,7 @@ public readonly struct FormattedText : IEquatable<FormattedText>
             return string.Concat(Text.AsSpan(0, start), insertedText, Text.AsSpan(end));
         }
 
-        var insertedStyle = start == 0 ? TextStyle.Plain : StyleAt(start - 1);
+        var insertedStyle = start == 0 ? TextStyle.Plain : StyleAt(start - 1) with { Icon = null };
         return new FormattedTextBuilder()
             .AppendPart(this, 0, start, TextStyle.Plain)
             .Append(insertedText, insertedStyle)

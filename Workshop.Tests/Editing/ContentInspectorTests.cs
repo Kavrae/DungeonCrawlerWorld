@@ -58,7 +58,7 @@ public sealed class ContentInspectorTests
             var render = new UiRenderService();
             Pool = new ElementPoolService();
             Layers = new UiLayerStack();
-            var services = new ElementServices(SharedFonts, TestTextColors.Empty, Pool, render);
+            var services = new ElementServices(SharedFonts, TestTextColors.Empty, TestSpriteServices.Empty, Pool, render);
             var dropdowns = new DropdownController(Pool, render) { ScreenBoundsOverrideForTests = new Rectangle(0, 0, (int)ScreenSize.X, (int)ScreenSize.Y) };
             Pool.RegisterFactory(() => new Window(services));
             Pool.RegisterFactory(() => new TextWindow(services));

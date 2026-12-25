@@ -57,7 +57,7 @@ public sealed class ShopWindow(
 
     protected override int? StackCapacity => null;
 
-    protected override IReadOnlyList<FormattedText> BuildSummaryLines() => [entityNaming.NameOf(EntityId), entityNaming.DescriptionOf(EntityId)];
+    protected override IReadOnlyList<FormattedText> BuildSummaryLines() => [entityNaming.NameOf(EntityId), AuthoredText.WithIcons(entityNaming.DescriptionOf(EntityId))];
 
     protected override void OnConfigured() => _dropTarget = new InventoryDropTarget(EntityId);
 

@@ -81,6 +81,7 @@ public sealed partial class ControlGalleryTab : IIdeTab
         var y = 0f;
         AddTextEntryGroup(ref y);
         AddFormattedTextGroup(ref y);
+        AddInlineIconsGroup(ref y);
         AddFormattedControlsGroup(ref y);
         AddChoiceGroup(ref y);
         AddListsGroup(ref y);
@@ -159,7 +160,7 @@ public sealed partial class ControlGalleryTab : IIdeTab
         disabledButton.Enabled = false;
 
         var wrappingPane = Add<SplitPane>(ref y, "Drag to wrap", new Vector2(WideControlWidth, RowHeight * 7), FramedLook, pane => pane.Configure(SplitOrientation.SideBySide, SplitSizedPane.First, 240));
-        AddWrappedFormattedText(wrappingPane.FirstPane, ElementDisplayMode.Fill, Vector2.Zero);
+        AddWrappedFormattedText(wrappingPane.FirstPane, WrappedText, ElementDisplayMode.Fill, Vector2.Zero);
 
         var dialogButton = Add<Button>(ref y, "Movable dialog", new Vector2(FieldWidth / 2, RowHeight), EditableLook, control => control.SetText("Open dialog"));
         dialogButton.Clicked += _ => OpenFormattedTextDialog();
@@ -173,13 +174,13 @@ public sealed partial class ControlGalleryTab : IIdeTab
         y += RowHeight + RowGap;
     }
 
-    private void AddWrappedFormattedText(Window parent, ElementDisplayMode displayMode, Vector2 size)
+    private void AddWrappedFormattedText(Window parent, FormattedText wrappedText, ElementDisplayMode displayMode, Vector2 size)
     {
         var text = _context.UiEngine.ElementPoolService.CreateElement<TextWindow>(parent, new ElementOptions
         {
             Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, Size = size, DisplayMode = displayMode, IsTransparent = true },
             Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
-            Text = new TextOptions { Text = WrappedText, TextColor = WindowPalette.BodyTextColor },
+            Text = new TextOptions { Text = wrappedText, TextColor = WindowPalette.BodyTextColor },
         });
         parent.AddChild(text);
     }
@@ -195,7 +196,7 @@ public sealed partial class ControlGalleryTab : IIdeTab
         {
             DefaultButtonIndex = 0,
             BodySize = FormattedTextDialogBodySize,
-            FillBody = body => AddWrappedFormattedText(body, ElementDisplayMode.Fixed, FormattedTextDialogBodySize),
+            FillBody = body => AddWrappedFormattedText(body, WrappedText, ElementDisplayMode.Fixed, FormattedTextDialogBodySize),
         });
 
     private void AddChoiceGroup(ref float y)

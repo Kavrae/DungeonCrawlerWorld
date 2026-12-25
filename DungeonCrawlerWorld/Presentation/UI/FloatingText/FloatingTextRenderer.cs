@@ -17,8 +17,8 @@ namespace Presentation.UI.FloatingText;
 /// top of the entity's footprint on screen; falling text has its top edge there, so it starts at its bottom. It moves
 /// straight up or down the screen, in any projection. The row is an optional status effect icon (stacks added, Immune), an optional yellow "!" (a critical hit),
 /// then the label. Heals read "+N", stacks "+N", damage a plain "N". A critical hit's row starts CritPopScale times its
-/// size and shrinks back over CritPopFrames. A status effect's icon is its "StatusEffect-&lt;Type&gt;" sprite when the
-/// manifest has one, otherwise its glyph (HeldEffectIcons) in the effect's color. Amount strings are cached up to
+/// size and shrinks back over CritPopFrames. A status effect's icon is HeldEffectIcons': its sprite when the
+/// manifest has it, otherwise its glyph in the effect's color. Amount strings are cached up to
 /// MaxCachedAmount so drawing a text allocates nothing. Texts are published for the whole Local tier, far wider than the
 /// viewport, so a text more than ViewportMarginTiles outside the view on screen is skipped before any measuring. The font is sized in proportion to the camera's scale against the game's.
 /// </remarks>
@@ -115,7 +115,7 @@ public sealed class FloatingTextRenderer(
     private void DrawStatusEffectIcon(SpriteEffectBatch spriteBatch, SpriteFontBase font, StatusEffectType effectType, Vector2 topLeft, float size, float alpha)
     {
         var glyph = HeldEffectIcons.StatusEffect(effectType).Glyph;
-        SpriteOrGlyphRenderer.Draw(spriteBatch, _spriteSheetService, GetStatusEffectSprite(effectType), _fontService.GetTextMeasurer(font), glyph, FloatingTextPalette.GetStatusEffectColor(effectType), topLeft, new Vector2(size, size), SpriteFit.Contain, Color.White, alpha, outline: true);
+        SpriteOrGlyphRenderer.DrawSmall(spriteBatch, _spriteSheetService, GetStatusEffectSprite(effectType), _fontService.GetTextMeasurer(font), glyph, FloatingTextPalette.GetStatusEffectColor(effectType), topLeft, new Vector2(size, size), alpha, outline: true);
     }
 
     private SpriteView? GetStatusEffectSprite(StatusEffectType effectType)

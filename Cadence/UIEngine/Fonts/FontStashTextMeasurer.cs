@@ -50,6 +50,9 @@ public sealed class FontStashTextMeasurer(SpriteFontBase font, Func<SpriteFontBa
 
     public float MeasureOverhang(TextEmphasis emphasis) => GetFace(emphasis).Overhang;
 
+    /// <summary>A square as tall as a line, so an icon never makes its line taller.</summary>
+    public float IconWidth { get; } = MathF.Ceiling(font.LineHeight);
+
     /// <summary>text laid out in this font, each line as tall as the regular font's own.</summary>
     /// <remarks>For something kept; what a draw asks for each frame goes through a TextLayoutCache.</remarks>
     /// <param name="baseStyle">The style of what shows the text, which its own styles are inside.</param>
@@ -79,7 +82,7 @@ public sealed class FontStashTextMeasurer(SpriteFontBase font, Func<SpriteFontBa
     }
 
     /// <summary>The centre of everything a one-line layout inks, drawn at (0, 0); (0, 0) when it draws nothing.</summary>
-    /// <remarks>GetInkCenterAtOrigin for text in more than one face. Not kept: the caller keeps it with the layout.</remarks>
+    /// <remarks>GetInkCenterAtOrigin for text in more than one face. An icon counts as its whole square, whatever is drawn in it. Not kept: the caller keeps it with the layout.</remarks>
     public Vector2 MeasureInkCenter(TextLayout textLayout)
     {
         var segments = textLayout.Segments;
@@ -92,6 +95,15 @@ public sealed class FontStashTextMeasurer(SpriteFontBase font, Func<SpriteFontBa
         var (left, top, right, bottom) = (float.MaxValue, float.MaxValue, float.MinValue, float.MinValue);
         foreach (var segment in segments)
         {
+            if (segment.Style.Icon is not null)
+            {
+                left = System.Math.Min(left, segment.X);
+                top = System.Math.Min(top, 0f);
+                right = System.Math.Max(right, segment.X + segment.Width);
+                bottom = System.Math.Max(bottom, textLayout.LineHeight);
+                continue;
+            }
+
             var face = GetFace(segment.Style.Emphasis);
             var inkBounds = face.GetInkBounds(segment.Text);
             var baselineShift = regularBaselineY - face.BaselineYOf(segment.Text);

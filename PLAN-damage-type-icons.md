@@ -1,7 +1,8 @@
 # Plan: Damage type icons before their keyword
 
-**Status:** proposed 2026-12-25, awaiting answers to the four questions at the end. From TODO.md "Damage type icons before their
-keyword".
+**Status:** confirmed 2026-12-25, all four recommendations accepted. Phase 1 built and checked 2026-12-25; Phase 2 built and checked 2026-12-25;
+Phase 3 built and checked 2026-12-25; Phase 4 written 2026-12-25. **Complete.** See IMPLEMENTATION-NOTES "Icons in text" and
+"Held effect icons and tooltips".
 
 ## Goal
 
@@ -54,7 +55,7 @@ the fallback glyph would have to be kept somewhere else.
 
 ### 3. Drawing
 
-- A sprite is drawn in its own colours, whole (`SpriteFit.Contain`), centred in its square. A glyph keeps the keyword's colour.
+- A sprite is drawn in its own colours, whole but for its cell's empty margins, in its square. A glyph keeps the keyword's colour.
 - In a disabled control the sprite is greyed. In outlined text the sprite has no outline and the glyph does.
 - `TextLayoutRenderer` finds sprites through `SpriteSheetService`, which `ElementServices` gains, so every control can show icons.
 
@@ -121,8 +122,18 @@ Each phase ends with your in-game check.
 - Draught of Insulation (fire and toxic resistance): its summary, both lines and both tooltips show 🔥 and ☠, in simple and advanced mode.
 - Drink it: the Health window rows, their tooltips and the HUD tooltip use the same words.
 - Fireball on the hotbar: its summary shows 🔥 before "fire" and before "Burning".
-- Power Attack shows ⚔ in its line and its Tags.
+- Power Attack shows ⚔ in its line.
 - The Comparison window: lines still pair up by type.
+
+**Built, and where it differs from the above:**
+- Authored text is `AuthoredText.Parse` / `WithIcons`. A name must be a whole word: "[color=Fire]fireball[/color]" gets no icon.
+- The `Magic` tag gets no icon: it says how something is done, not what damage it deals. `Damage.Magic` has ✦.
+- Burning's and Poison's own tooltips have the icon too ("Takes 1 🔥 fire damage per stack").
+- At 12 px the widest resistance row is about 170 px, in Health window columns of about 240, so none should be cut.
+- An icon can still be left at the end of a wrapped line; Phase 2's layout rule fixes that.
+
+**Changed after the first check (2026-12-25):** on the HUD an immunity's icon is inside a shield instead of struck through, and a line with
+nothing to say on hover has no tooltip again.
 
 ### Phase 2: text can hold a sprite
 
@@ -132,16 +143,39 @@ Each phase ends with your in-game check.
 
 **Check:** the gallery row, including resizing the window so the text wraps and cuts. The game looks the same as after Phase 1.
 
+**As built:**
+- An icon is `TextStyle.Icon`, set by `FormattedTextBuilder.AppendIcon(spriteId, glyph, style)`. Its glyph must be one character.
+- `ITextMeasurer.IconWidth` is the font's line height, whatever is drawn.
+- A word is hyphenated only by its letters: at least three after its icon stay before the hyphen.
+- A line ends with an icon only when it has room for nothing else.
+- The gallery's "Icons in text" group takes three sprites from the running game by name, since the engine can't name the game's own, and one
+  that doesn't exist.
+- **Sprites are shrunk ahead of time**, after the gallery check found them fuzzy beside the text. The graphics card blends two copies, each
+  half the size of the last, and neither is 14 px. `SmallSprites` averages the art straight to the pixels it is drawn at, once per sprite
+  and size, and cuts off the cell's empty margins so a figure fills its square. No small art needs drawing or registering.
+- **Timing** (5,000 formatted cells, Release, old and new builds alternated three times; layout and draw calls only, without the GPU batch):
+  9.8-16.6 us to lay a cell out, 11.4-16.0 before; 0.14-0.29 us to draw it, 0.16-0.22 before. That is within the noise between runs. A
+  laid-out cell takes about 530 bytes more, once. The whole `ListView` benchmark was not repeated.
+
 ### Phase 3: the sprites
 
 - The seven constants, `HeldEffectIcons` naming them, and every glyph written into text becoming an icon.
 - Burning and Poison share their type's sprite.
+- The HUD's and floating text's icons drawn through `SpriteOrGlyphRenderer.DrawSmall`, so they are as crisp as those in text.
+- The HUD's immunity shield holds the type's sprite; the shield itself may become a sprite, if one leaves its middle clear.
 
 **Check:**
 - Item Details and Action Details for Fireball, Magic Missile and Volatile Concoction, in both modes, on hover and compared.
 - Whether each sprite is clear at 12 px, above all Physical and Energy. Swap any that isn't.
 - Stand in lava: the HUD icon, floating text and Health window show the same flame.
 - Rename the `Spritesheets` folder and start the game: glyphs everywhere, and every line exactly as wide as before.
+
+**As built:**
+- `PresentationSpriteIds` names the seven (`FireDamage`, ...). `HeldEffectIcons` pairs each with its glyph, and a status effect takes the
+  sprite of the damage type its ticks deal (`StatusEffectTypeFacts.DamageTypeOf`).
+- `EffectFormatting.AppendIcon` is the one place text gets a sprite. An icon with none (Paralysis, modifiers) stays plain text.
+- The HUD, an immunity's shield and floating text draw through `SpriteOrGlyphRenderer.DrawSmall`, the HUD's potion included.
+- The shield itself is still a glyph.
 
 ### Phase 4: documents
 
@@ -172,10 +206,10 @@ Each phase ends with your in-game check.
 
 - Icons of their own for Slashing, Piercing and Blunt.
 - Sprites for Paralysis and for modifiers (shield, dagger, heart).
-- The strike-through an immunity's icon has on the HUD: its text line has never had it.
+- An immunity's shield in text: at 12 px what it holds would be about 5 px, too small to read.
 - Links in text, and an icon tag for authors.
 
-## Questions
+## Questions (all answered 2026-12-25: yes to 1-3, start with the seven sprites for 4)
 
 1. **Should plain Physical be marked, "4 ⚔ damage"?** Recommended: yes. The TODO asks for it on every damage line, but it reverses the
    earlier decision that plain Physical stays "4 damage". It would still not be named.

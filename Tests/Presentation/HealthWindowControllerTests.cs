@@ -200,7 +200,7 @@ public sealed class HealthWindowControllerTests
         HoverFor(harness, window, bodyPartBurningRow.Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
         Assert.IsTrue(tooltip.IsVisible);
         Assert.AreEqual("3 🔥 Burning", tooltip.TitleText.Text);
-        StringAssert.StartsWith(tooltip.OriginalText, StatusEffectTypeFacts.DescriptionOf(StatusEffectType.Burning));
+        StringAssert.StartsWith(tooltip.OriginalText, EffectFormatting.DescribeStatusEffect(StatusEffectType.Burning).Text);
 
         HoverFor(harness, window, new Point(1999, 1999), 1);
         Assert.IsFalse(tooltip.IsVisible);

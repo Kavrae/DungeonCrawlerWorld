@@ -104,11 +104,11 @@ public sealed class ActivationPreviewTests
         var advanced = ItemComparisonStatExtraction.ExtractEffectStats(action, EffectTextNames.None, DetailsMode.Advanced, preview).Single();
         var simple = ItemComparisonStatExtraction.ExtractEffectStats(action, EffectTextNames.None, DetailsMode.Simple, preview).Single();
 
-        Assert.AreEqual("14 damage", advanced.DisplayText.Text);
+        Assert.AreEqual("14 ⚔ damage", advanced.DisplayText.Text);
         Assert.AreEqual("(+7)", advanced.ChangeText);
         Assert.IsTrue(advanced.ChangeIsBuff);
         Assert.AreEqual("Base: 7\nModifier: x2", advanced.TooltipText);
-        Assert.AreEqual("14 damage", simple.DisplayText.Text);
+        Assert.AreEqual("14 ⚔ damage", simple.DisplayText.Text);
         Assert.IsNull(simple.ChangeText);
         Assert.AreEqual(advanced.TooltipText, simple.TooltipText);
     }

@@ -14,6 +14,8 @@ public sealed class TextLayoutTests
     /// <summary>One width for every character, wider when bold, leaning over when italic, and, like the real fonts, unable to measure half a surrogate pair.</summary>
     private sealed class FixedWidthTextMeasurer(float widthPerCharacter, float extraWidthPerBoldCharacter = 0f, float italicOverhang = 0f) : ITextMeasurer
     {
+        public float IconWidth => 0f;
+
         public float MeasureOverhang(TextEmphasis emphasis) => emphasis.HasFlag(TextEmphasis.Italic) ? italicOverhang : 0f;
 
         public float MeasureWidth(ReadOnlySpan<char> text, TextEmphasis emphasis)
@@ -26,6 +28,8 @@ public sealed class TextLayoutTests
     /// <summary>Space is narrow and every other character very wide, so a word is far wider than a space suggests.</summary>
     private sealed class VariableWidthTextMeasurer : ITextMeasurer
     {
+        public float IconWidth => 0f;
+
         public float MeasureOverhang(TextEmphasis emphasis) => 0f;
 
         public float MeasureWidth(ReadOnlySpan<char> text, TextEmphasis emphasis)

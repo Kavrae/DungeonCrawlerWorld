@@ -58,7 +58,7 @@ public static class TooltipRowDrawing
     /// RightText is inset from the row's right edge by the glow's width, on every row so the column lines up, so it never sits under the glow's brightest ring.
     /// A null elapsedSinceRowGlowPulseStart draws every row's glow steady, whatever its GlowAnimation.
     /// </remarks>
-    public static void Draw<TTarget>(TTarget target, FontStashTextMeasurer fontMeasurer, TextColorPalette textColors, IReadOnlyList<TooltipRow> rows, IReadOnlyList<TooltipRowLayouts> rowLayouts, float middleColumnLeft, Vector2 topLeft, float rowWidth, TimeSpan? elapsedSinceRowGlowPulseStart)
+    public static void Draw<TTarget>(TTarget target, FontStashTextMeasurer fontMeasurer, TextColorPalette textColors, SpriteSheetService spriteSheetService, IReadOnlyList<TooltipRow> rows, IReadOnlyList<TooltipRowLayouts> rowLayouts, float middleColumnLeft, Vector2 topLeft, float rowWidth, TimeSpan? elapsedSinceRowGlowPulseStart)
         where TTarget : ISpriteDrawTarget
     {
         var font = fontMeasurer.Font;
@@ -81,9 +81,9 @@ public static class TooltipRowDrawing
             }
 
             var (left, middle, right) = rowLayouts[rowIndex];
-            TextLayoutRenderer.Draw(target, fontMeasurer, textColors, left, rowPosition, row.Color);
-            TextLayoutRenderer.Draw(target, fontMeasurer, textColors, middle, rowPosition + new Vector2(middleColumnLeft, 0), row.Color);
-            TextLayoutRenderer.Draw(target, fontMeasurer, textColors, right, LabelRenderer.GetRightAlignedPosition(font, right.DrawnWidth, rowPosition, rightColumnSize), row.Color);
+            TextLayoutRenderer.Draw(target, fontMeasurer, textColors, spriteSheetService, left, rowPosition, row.Color);
+            TextLayoutRenderer.Draw(target, fontMeasurer, textColors, spriteSheetService, middle, rowPosition + new Vector2(middleColumnLeft, 0), row.Color);
+            TextLayoutRenderer.Draw(target, fontMeasurer, textColors, spriteSheetService, right, LabelRenderer.GetRightAlignedPosition(font, right.DrawnWidth, rowPosition, rightColumnSize), row.Color);
 
             if (row.GlowColor is not { } glowColor)
             {

@@ -189,7 +189,7 @@ public sealed partial class ControlGalleryTab
         public void Initialize(Window hostWindow)
         {
             _hostWindow = hostWindow;
-            gallery.AddWrappedFormattedText(hostWindow, ElementDisplayMode.Fixed, hostWindow.ContentSize);
+            gallery.AddWrappedFormattedText(hostWindow, WrappedText, ElementDisplayMode.Fixed, hostWindow.ContentSize);
         }
 
         public void Update(GameTime gameTime)

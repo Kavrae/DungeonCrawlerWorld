@@ -338,7 +338,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
 
         if (!string.IsNullOrWhiteSpace(aura.Description))
         {
-            BuildWrappingTextLine(host, width, FormattedText.Parse(aura.Description));
+            BuildWrappingTextLine(host, width, AuthoredText.Parse(aura.Description));
         }
     }
 
@@ -626,7 +626,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         }
 
         BuildDivider(host, width);
-        BuildWrappingTextLine(host, width, FormattedText.Parse(description));
+        BuildWrappingTextLine(host, width, AuthoredText.Parse(description));
     }
 
     /// <summary>A plain divider and the tags' display names, comma-separated, each tag's description in the line's tooltip.</summary>
@@ -657,7 +657,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
     }
 
     /// <summary>One line of text, marked with the tooltip indicator when it has a tooltip.</summary>
-    private TextWindow AddText(Window parent, Vector2 position, float width, FormattedText text, Color color, string? tooltip = null, FormattedText? tooltipTitle = null)
+    private TextWindow AddText(Window parent, Vector2 position, float width, FormattedText text, Color color, FormattedText? tooltip = null, FormattedText? tooltipTitle = null)
     {
         var line = elementPoolService.CreateElement<TextWindow>(parent, new ElementOptions
         {
@@ -720,33 +720,35 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         divider.Configure(label, GameWindowPalette.HeaderTextColor, DividerWidthFraction, textPosition);
     }
 
-    /// <summary>tags' display names, comma-separated.</summary>
-    public string TagDisplayText(GameplayTagSet tags)
+    /// <summary>tags' display names, comma-separated, a damage type's with its icon (EffectFormatting.AppendTagName).</summary>
+    public FormattedText TagDisplayText(GameplayTagSet tags)
     {
-        var displayNames = new List<string>(tags.Count);
+        var displayText = new FormattedTextBuilder();
+        var isFirst = true;
         foreach (var tag in tags)
         {
-            displayNames.Add(names.DisplayNameOf(tag));
+            EffectFormatting.AppendTagName(isFirst ? displayText : displayText.Append(", "), tag, names);
+            isFirst = false;
         }
 
-        return string.Join(", ", displayNames);
+        return displayText.Build();
     }
 
-    /// <summary>One line per tag: its display name and its description; null for no tags.</summary>
-    public string? TagDescriptionText(GameplayTagSet tags)
+    /// <summary>One line per tag: its name as TagDisplayText writes it, and its description; null for no tags.</summary>
+    public FormattedText? TagDescriptionText(GameplayTagSet tags)
     {
         if (tags.IsEmpty)
         {
             return null;
         }
 
-        var lines = new List<string>(tags.Count);
+        var lines = new List<FormattedText>(tags.Count);
         foreach (var tag in tags)
         {
-            lines.Add($"{names.DisplayNameOf(tag)}: {names.DescriptionOf(tag)}");
+            lines.Add(EffectFormatting.AppendTagName(new FormattedTextBuilder(), tag, names).Append($": {names.DescriptionOf(tag)}").Build());
         }
 
-        return string.Join('\n', lines);
+        return FormattedText.Join("\n", lines);
     }
 
     /// <summary>A row of width, the host's own vertical padding above and below its content and none at its sides, so everything in it starts at the host's left edge as a line added straight to the host does.</summary>
