@@ -141,6 +141,11 @@ public sealed class TerrainContactSystem : ISystem
             _exposures.RemoveFirst(entityId, new TimerKeyMatcher<TerrainContactExposureComponent>(staleTerrainTypeId));
         }
 
+        if (contactTerrains.IsEmpty)
+        {
+            return;
+        }
+
         if (move is not { } moved)
         {
             foreach (var terrainTypeId in contactTerrains)

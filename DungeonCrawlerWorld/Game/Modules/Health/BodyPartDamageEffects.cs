@@ -18,21 +18,21 @@ public static class BodyPartDamageEffects
     /// <summary>Clamps the part's current health down by amount against its modifier-effective MaximumHealth, disabling the part (and locking it out of regen for a fresh 10 seconds from now) the instant it lands at 0 -- re-armed on every hit that leaves it at 0, not only the first transition into 0.</summary>
     /// <param name="now">The simulation frame this hit lands on -- the lockout is a deadline measured from it (see BodyPartStateComponent).</param>
     /// <returns>The health the part actually lost: amount, capped at what the part had left.</returns>
-    public static float ApplyToPart(EntityBodyParts bodyParts, int entityId, int partId, MultiComponentPool<StatModifierComponent> statModifiers, float amount, long now)
+    public static float ApplyToPart(EntityBodyParts bodyParts, int entityId, int partId, MultiComponentPool<StatModifierComponent> statModifiers, float amount, long now) =>
+        ApplyToPart(bodyParts, entityId, partId, statModifiers, amount, now, out _);
+
+    /// <inheritdoc cref="ApplyToPart(EntityBodyParts, int, int, MultiComponentPool{StatModifierComponent}, float, long)"/>
+    /// <param name="damagedPart">The part as the damage left it, for PublishDamageEvents.</param>
+    public static float ApplyToPart(EntityBodyParts bodyParts, int entityId, int partId, MultiComponentPool<StatModifierComponent> statModifiers, float amount, long now, out BodyPartView damagedPart)
     {
         ArgumentNullException.ThrowIfNull(bodyParts);
 
-        if (!bodyParts.TryGet(entityId, partId, out var part))
-        {
-            return 0f;
-        }
-
-        var effectiveMaximumHealth = StatModifierMath.GetEffectiveValue(statModifiers, entityId, StatModifierTarget.MaximumHealth, part.BaseMaximumHealth);
-        bodyParts.Damage(entityId, partId, amount, effectiveMaximumHealth, now, RegenLockoutFrames);
-
-        bodyParts.TryGet(entityId, partId, out var damagedPart);
-        return MathF.Max(0f, part.CurrentHealth - damagedPart.CurrentHealth);
+        return bodyParts.Damage(entityId, partId, amount, statModifiers, now, RegenLockoutFrames, out damagedPart);
     }
+
+    /// <summary>ApplyToPart for one tick of a sustained affliction, which locks the part out of regen as ResetRegenLockout does whatever health it has left.</summary>
+    public static float ApplyAfflictionTickToPart(EntityBodyParts bodyParts, int entityId, int partId, MultiComponentPool<StatModifierComponent> statModifiers, float amount, long now, out BodyPartView damagedPart) =>
+        bodyParts.Damage(entityId, partId, amount, statModifiers, now, RegenLockoutFrames, out damagedPart, alwaysLocksOut: true);
 
     /// <summary>Unconditionally pushes the part's regen lockout out to a fresh 10 seconds from now, regardless of whether this hit actually landed the part at 0.</summary>
     /// <remarks>
@@ -52,12 +52,13 @@ public static class BodyPartDamageEffects
         bodyParts.LockOutOfRegen(entityId, partId, now, RegenLockoutFrames);
 
     /// <summary>Publishes EntityDiedEvent (on a Vital part's own wasAlive-to-0 transition) and, for player-involved damage, EntityDamagedEvent with the entity's real summed totals -- the same post-clamp bookkeeping ComplexHealthDamage.Apply always did inline, now shared with BodyPartBurningSystem's own tick.</summary>
+    /// <param name="damagedPart">The part hit, as the damage left it.</param>
     public static void PublishDamageEvents(
         PackedComponentPool<SimpleHealthComponent> health,
         EntityBodyParts bodyParts,
         EventBus eventBus,
         int entityId,
-        int partId,
+        in BodyPartView damagedPart,
         float effectiveAmount,
         ActionSource source,
         IPlayerQuery playerQuery,
@@ -65,9 +66,7 @@ public static class BodyPartDamageEffects
         MultiComponentPool<StatModifierComponent> statModifiers,
         PackedComponentPool<DeadComponent> deadEntities)
     {
-        bodyParts.TryGet(entityId, partId, out var updatedPart);
-
-        if (updatedPart.IsVital && updatedPart.CurrentHealth == 0 && !deadEntities.Has(entityId) && entityId != playerQuery.PlayerEntityId)
+        if (damagedPart.IsVital && damagedPart.CurrentHealth == 0 && !deadEntities.Has(entityId) && entityId != playerQuery.PlayerEntityId)
         {
             eventBus.Publish(new EntityDiedEvent(entityId, source));
         }

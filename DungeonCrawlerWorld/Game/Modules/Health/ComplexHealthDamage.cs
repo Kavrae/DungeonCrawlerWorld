@@ -51,9 +51,9 @@ public static class ComplexHealthDamage
             return 0;
         }
 
-        var healthRemoved = BodyPartDamageEffects.ApplyToPart(bodyParts, entityId, partId, statModifiers, effectiveAmount, now);
+        var healthRemoved = BodyPartDamageEffects.ApplyToPart(bodyParts, entityId, partId, statModifiers, effectiveAmount, now, out var damagedPart);
         damageLedger.Record(entityId, source, healthRemoved, now);
-        BodyPartDamageEffects.PublishDamageEvents(health, bodyParts, eventBus, entityId, partId, effectiveAmount, source, playerQuery, damageType, statModifiers, deadEntities);
+        BodyPartDamageEffects.PublishDamageEvents(health, bodyParts, eventBus, entityId, in damagedPart, effectiveAmount, source, playerQuery, damageType, statModifiers, deadEntities);
         return effectiveAmount;
     }
 

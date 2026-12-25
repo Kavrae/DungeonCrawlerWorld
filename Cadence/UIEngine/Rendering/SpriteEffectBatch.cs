@@ -9,8 +9,13 @@ namespace UIEngine.Rendering;
 /// <remarks>
 /// <para>
 /// Draws exactly where SpriteBatch would -- the same corners (SpriteEffectQuads), the same premultiplied colour, AlphaBlend, no
-/// depth -- so a renderer moved onto it looks the same until it asks for a style. Quads are kept until End (or a change of Glow), then
+/// depth -- so a renderer moved onto it looks the same until it asks for a style. Quads are kept until End, then
 /// drawn in the order they were given, one draw call per run of quads sharing a texture, as SpriteBatch's Deferred mode does.
+/// </para>
+/// <para>
+/// Everything queued together is drawn under one glow and one tile overlay. Setting either draws nothing: only a quad that reads
+/// it, while quads queued before it read another, has those drawn first. So the map's light, set for its own draws and cleared
+/// after them, never splits it from the interface around it.
 /// </para>
 /// <para>
 /// Strings reach it through FontStashSharp's IFontStashRenderer, one sprite per glyph -- the route FontStashSharp's own
@@ -71,6 +76,22 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
 
     /// <summary>The DrawOffset in force when Glow or TileOverlay was set (or the offset last changed while one was): their transforms were given in draw space before it.</summary>
     private Vector2 _placementDrawOffset;
+
+    /// <summary>Goes up whenever Glow, TileOverlay or where they are placed changes, so whether a quad reads what the queued ones do is one comparison.</summary>
+    private int _placementVersion;
+
+    /// <summary>The glow the queued quads that read one are drawn under, the offset it was placed at, and the _placementVersion it was taken at; NothingRead while none reads one.</summary>
+    private SpriteEffectGlow _queuedGlow;
+    private Vector2 _queuedGlowDrawOffset;
+    private int _queuedGlowVersion = NothingRead;
+
+    /// <summary>The same for the tile overlay.</summary>
+    private SpriteEffectTileOverlay _queuedTileOverlay;
+    private Vector2 _queuedTileOverlayDrawOffset;
+    private int _queuedTileOverlayVersion = NothingRead;
+
+    private const int NothingRead = -1;
+
     private Vector2 _drawOffset;
     private Rectangle? _clipRectangle;
     private SpriteEffectClipRectangle _vertexClip = SpriteEffectClipRectangle.None;
@@ -114,7 +135,7 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
     public GraphicsDevice GraphicsDevice { get; }
 
     /// <summary>The light the lit draws read; None (unlit) from each Begin until set.</summary>
-    /// <remarks>Setting a different glow ends the run: the quads queued before it are drawn under the glow they were queued with, so a pass can light one part (the map) and leave the rest unlit. Its transform is in draw space as the caller sees it, before DrawOffset.</remarks>
+    /// <remarks>Each quad is drawn under the glow it was queued with, so a pass can light one part (the map) and leave the rest unlit. Its transform is in draw space as the caller sees it, before DrawOffset.</remarks>
     public SpriteEffectGlow Glow
     {
         get => _glow;
@@ -125,14 +146,14 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
                 return;
             }
 
-            Flush();
             _glow = value;
             _placementDrawOffset = _drawOffset;
+            _placementVersion++;
         }
     }
 
     /// <summary>What TileOverlay draws read; None from each Begin until set.</summary>
-    /// <remarks>Setting a different overlay ends the run, as Glow does. Its transform is in draw space as the caller sees it, before DrawOffset.</remarks>
+    /// <remarks>Each TileOverlay draw reads the one it was queued with, as with Glow. Its transform is in draw space as the caller sees it, before DrawOffset.</remarks>
     public SpriteEffectTileOverlay TileOverlay
     {
         get => _tileOverlay;
@@ -143,14 +164,14 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
                 return;
             }
 
-            Flush();
             _tileOverlay = value;
             _placementDrawOffset = _drawOffset;
+            _placementVersion++;
         }
     }
 
     /// <summary>Added to every position drawn from now on: how a scrolled element's content, drawn in its own coordinates, lands on screen. Zero from each Begin.</summary>
-    /// <remarks>Changing it draws nothing, except while a glow or tile overlay is set: each is placed in the draw space it was set in, so the quads queued before the change are drawn first.</remarks>
+    /// <remarks>Changing it draws nothing. A glow or tile overlay set now moves with it: what reads either after the change reads it placed at the new offset.</remarks>
     public Vector2 DrawOffset
     {
         get => _drawOffset;
@@ -163,8 +184,8 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
 
             if (_glow.Texture is not null || _tileOverlay.Texture is not null)
             {
-                Flush();
                 _placementDrawOffset = value;
+                _placementVersion++;
             }
 
             _drawOffset = value;
@@ -196,6 +217,7 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
         _glow = SpriteEffectGlow.None;
         _tileOverlay = SpriteEffectTileOverlay.None;
         _placementDrawOffset = Vector2.Zero;
+        _placementVersion = 0;
         _drawOffset = Vector2.Zero;
         ClipRectangle = null;
     }
@@ -281,6 +303,7 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
             return;
         }
 
+        QueueWhatStyleReads(style);
         var corners = ReserveQuad(texture);
         var vertexStyle = style.ToVertexStyle();
         var readsPastItsTexel = style.Mode is SpriteDrawMode.Churn or SpriteDrawMode.Blur;
@@ -310,6 +333,38 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
         {
             _quadCount--;
             _textures[_quadCount] = null!;
+        }
+    }
+
+    /// <summary>Makes the glow or tile overlay style reads the queued one, first drawing what is queued when that reads a different one.</summary>
+    private void QueueWhatStyleReads(SpriteDrawStyle style)
+    {
+        var readsTileOverlay = style.Mode == SpriteDrawMode.TileOverlay;
+        var readsGlow = style.Glow != SpriteGlow.None || style.LitByLight || style.Mode == SpriteDrawMode.Churn;
+        var isTileOverlayQueued = !readsTileOverlay || _queuedTileOverlayVersion == _placementVersion;
+        var isGlowQueued = !readsGlow || _queuedGlowVersion == _placementVersion;
+        if (isTileOverlayQueued && isGlowQueued)
+        {
+            return;
+        }
+
+        if ((!isTileOverlayQueued && _queuedTileOverlayVersion != NothingRead) || (!isGlowQueued && _queuedGlowVersion != NothingRead))
+        {
+            Flush();
+        }
+
+        if (readsTileOverlay)
+        {
+            _queuedTileOverlay = _tileOverlay;
+            _queuedTileOverlayDrawOffset = _placementDrawOffset;
+            _queuedTileOverlayVersion = _placementVersion;
+        }
+
+        if (readsGlow)
+        {
+            _queuedGlow = _glow;
+            _queuedGlowDrawOffset = _placementDrawOffset;
+            _queuedGlowVersion = _placementVersion;
         }
     }
 
@@ -344,9 +399,9 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
         var graphicsDevice = GraphicsDevice;
         var viewport = graphicsDevice.Viewport;
         _matrixTransform.SetValue(Matrix.CreateOrthographicOffCenter(0f, viewport.Width, viewport.Height, 0f, 0f, 1f));
-        var glow = _glow;
+        var glow = _queuedGlowVersion != NothingRead ? _queuedGlow : SpriteEffectGlow.None;
         _glowTexture.SetValue(glow.Texture ?? _noGlowTexture);
-        var glowTransform = glow.Texture is null ? default : glow.Transform.AfterOffset(_placementDrawOffset);
+        var glowTransform = glow.Texture is null ? default : glow.Transform.AfterOffset(_queuedGlowDrawOffset);
         _glowTransformX.SetValue(glowTransform.RowX);
         _glowTransformY.SetValue(glowTransform.RowY);
         _glowTexelSize.SetValue(glow.Texture is null ? Vector2.One : Vector2.One / glow.TextureSize);
@@ -354,9 +409,9 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
         _churnTexture.SetValue(glow.Texture is not null && glow.Churn.Texture is { } churnTexture ? churnTexture : _noGlowTexture);
         _churnFirstTile.SetValue(glow.Churn.WrappedFirstTile);
         _churnPhase.SetValue(glow.Churn.Phase);
-        var tileOverlay = _tileOverlay;
+        var tileOverlay = _queuedTileOverlayVersion != NothingRead ? _queuedTileOverlay : SpriteEffectTileOverlay.None;
         _tileOverlayTexture.SetValue(tileOverlay.Texture ?? _noGlowTexture);
-        var tileOverlayTransform = tileOverlay.Texture is null ? new SpriteEffectTileTransform(Vector3.UnitX, Vector3.UnitY) : tileOverlay.Transform.AfterOffset(_placementDrawOffset);
+        var tileOverlayTransform = tileOverlay.Texture is null ? new SpriteEffectTileTransform(Vector3.UnitX, Vector3.UnitY) : tileOverlay.Transform.AfterOffset(_queuedTileOverlayDrawOffset);
         _tileOverlayTransformX.SetValue(tileOverlayTransform.RowX);
         _tileOverlayTransformY.SetValue(tileOverlayTransform.RowY);
         _tileOverlayTilePixels.SetValue(tileOverlay.Texture is null ? Vector2.One : tileOverlay.TilePixels);
@@ -396,6 +451,8 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
 
         Array.Clear(_textures, 0, _quadCount);
         _quadCount = 0;
+        _queuedGlowVersion = NothingRead;
+        _queuedTileOverlayVersion = NothingRead;
     }
 
     private static Texture2D DiamondTexture(GraphicsDevice graphicsDevice)

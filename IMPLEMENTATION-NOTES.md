@@ -2009,6 +2009,74 @@ gameplay roll), and so did the headless fingerprint.
 `baseline-build-release-deterministic-generation` and `Log/phase-benchmarks/20261027-233439.json`. Runs on earlier
 builds play a different world and aren't comparable row for row.
 
+### Performance cleanup and the 60 fps limit (2026-12-24)
+
+**The limit is a steady 60 fps: 16.67 ms a frame, on average and at worst.** The game is expected to get gradually slower as
+it gains features, and that is accepted within it. The first frames of a session always go over it, as in almost every
+game, and are a loading screen's to cover (TODO "Loading screen"). No limit is set on drift: a cleanup like this one is run
+from time to time to take it back. The benchmark skill prints each run against the budget and saves the answer
+(`withinBudget`).
+
+**The drift** (headless Release A/Bs of old commits against this one, `EcsContext.Update` ms/frame): since 13 November
+0.958 to 1.360, since 26 November 1.219 to 1.376, since 15 December 1.313 to 1.355, since 17 December 1.335 to 1.353.
+
+**What was fixed.** The world simulated is the same before and after (one fingerprint).
+- **Cheap questions first.** An NPC's decision, a move and a terrain contact each ask what most often says no before reading
+  anything dearer; regeneration asks whether health is missing before working out its rate; an aura asks whether the entity is
+  already exposed before the power reaching it, and an entity with no source of its own reads the cell's total.
+- **One look-up instead of several.** A burning body part's tick finds its body plan and state once (`EntityBodyParts`); a step
+  clears itself and starts its cooldown in one write (`MovementCooldown.StartStep`).
+- **`LineOfSight.IsVisible`** answers at once for a tile and the four beside it.
+- **Only what is seen is planned** (`MapDrawOrder` takes the `IMapSight`), so a crowd in the dark is never laid out or sorted.
+- **A windup too far off to be seen isn't resolved** (`ActionTargetingController.CouldBeSeen`), by a distance that errs toward
+  resolving.
+- **What covers the player** is asked only of what is drawn near them on screen (`MapRenderer.IsCovered`).
+- **The glow image ignores light auras** (`RemoveLightSources`), so a lantern carried through the view doesn't rebuild it.
+- **One tile's terrain or wall change** redraws the terrain image only when it is near the view.
+- **The hotbar resolves a slot once an update** (`SlotState`), and Draw reads that. The pointer's pick for the cursor text is
+  reused by the hovered outline. The map's light no longer splits the batch (`SpriteEffectBatch`).
+
+**Measured** (Release, seed 1). Headless, frames 600-3600, five runs a side and then four: `EcsContext.Update` 1.557 to 1.516
+(-2.7%) and 1.485 to 1.374 (-7.4%), both within the runs' own spread (8% and 20%), so the total is only probably lower. The
+rows aimed at fell both times: `SimpleHealthRegenSystem` -31% and -33%, `ComplexHealthRegenSystem` -21% and -26%,
+`BodyPartBurningSystem` -16% and -22%, `TerrainContactSystem` -12% and -15%. `NpcDecisionSystem`, `AuraSystem` and
+`MovementSystem` fell 1 to 6%, no more than noise. Windowed, frames 600-1500, two runs a side interleaved: `Shell.Draw` plus
+`SpriteBatch.End` 0.495 and 0.394 before, 0.374 and 0.368 after. `SpriteBatch.End` alone rose (0.04 to 0.11), because the
+frame's quads are now sent there rather than in the middle of `Shell.Draw`. A whole windowed frame averages 2.1 ms, 13% of the
+budget. **Most of the drift is features' own cost and remains.**
+
+### Staged compilation (2026-12-24)
+
+GameShell runs with .NET's tiered compilation on (`TieredCompilation` in `GameShell.csproj`): a method is compiled quickly at
+its first call, and again, fully optimised, on a background thread once it is called often. With it off, every method is
+compiled fully optimised at its first call, on the thread that called it, and never again.
+
+**Measured** (Release, seed 1, map 3072; off is the baseline `post-drift-cleanup`, on is the same code with the setting
+changed; medians, one world).
+
+| | Off | On |
+|---|---|---|
+| Headless, frames 600-3600, average (5 runs) | 1.284 | 1.159 (-10%) |
+| Headless, frames 600-3600, worst | 8.5 | 4.9 |
+| Headless, frames 9000-12000, average (2 runs) | 1.156 | 0.905 (-22%) |
+| Headless, frames 1-599, total | 1123 | 2110 |
+| Windowed, frames 600-1500, average of the whole frame (3 runs) | 2.15 | 1.82 (-15%) |
+| Windowed, frames 600-1500, worst simulation / draw | 8.5 / 0.7 | 4.2 / 6.9 |
+| Windowed, frames 1-600, average of the whole frame (3 runs) | 3.63 | 3.51 |
+| Windowed, frames 1-600, worst simulation / draw | 239 / 135 | 160 / 71 |
+
+All in ms. The cost is the first frames run headless, which take twice as long because they run on the quickly compiled code;
+windowed, at 60 fps, they don't. One draw of 6-7 ms appears in frames 600-1500, within the budget; its cause wasn't traced.
+
+**Compiling ahead of time was tried and not kept** (ReadyToRun over the six engine and game assemblies). Alone it is slower
+for the whole session: 1.46 against 1.18 with neither, frames 600-3600, and still 1.46 against 1.13 by frame 9000. Together
+with tiered compilation it starts best (first frame 100 ms against 159) but is slower than tiered compilation alone headless
+(1.48 against 1.06, then 0.98 against 0.90 once settled) and no faster windowed. Its best form also needs crossgen2's
+`--inputbubble` with reference assemblies, which its own help calls unsupported.
+
+**Comparing builds:** a build from before this setting differs by it alone, so a change is measured against a baseline saved
+since.
+
 ### Performance pass (2026-10-29)
 
 TODO "Resolve highest performance costs". Every number is headless Release, seed 1, frames 600-3600, map 3072.
@@ -2023,7 +2091,8 @@ from real work.
 
 **The worst frame is JIT, not a rescan.** Frame 727's 6.5-16 ms is the first aura source ever removed (a Healing
 shrine, size 4, 41 cells, 3 occupants): 7.6 ms of `DeathSystem`'s 7.8 is the JIT compiling 14 methods. Every later
-removal costs 3-45 µs. GameShell sets `TieredCompilation=false`, so a method's first call compiles it fully optimised.
+removal costs 3-45 µs. GameShell had `TieredCompilation` off then, so a method's
+first call compiled it fully optimised (now on: "Staged compilation").
 
 **TestCombatBehaviorSystem.** Its cost is the Neighborhood tier (visited every 120 frames): ~560 decisions a frame,
 91% ending in a wander. Each read the 8 tiles around the NPC for an enemy, then the same 3x3 again for a corpse --
@@ -2162,8 +2231,8 @@ and one over the bounding square were about twice as slow at reach 8 and slower 
 every tile of a rectangle is read.
 
 **Timing a short probe:** with tiered compilation on, identical builds swung up to 7x between runs as methods were
-recompiled mid-run. Run a probe of a few seconds with `DOTNET_TieredCompilation=0` (as GameShell does), with the old and
-new code alternating in one process.
+recompiled mid-run. Run a probe of a few seconds with `DOTNET_TieredCompilation=0`, with the old and new
+code alternating in one process.
 
 A separate bitset (64 tiles a word) pays over the byte masks only on scans around 64 tiles wide or more; none is that
 wide today.
@@ -3146,7 +3215,7 @@ pack's own scheme, which the Gothic Crypt walls the game draws follow (`PLAN-iso
   (`HasDrawableSlabs`).
 - **Merging sheets into larger ones isn't worth it yet** (measured 2026-12-22, Release, camera panning). Sprites break
   into about 70 draw calls a flush. With every one forced onto a single texture, the most merging could save, a flush
-  took 25 µs instead of 48: about 0.07 ms a frame at roughly three flushes a frame. That is processor time; the graphics
+  took 25 µs instead of 48: about 0.07 ms a frame at the roughly three flushes a frame there were then. That is processor time; the graphics
   card's wasn't measured. If it ever matters, pack the sheets automatically at build or load, never by hand: the
   Workshop edits them one file at a time.
 - **The Workshop's inspector shows a sprite at the size the game draws it** (`SpriteGameScale`): the sheet opens at that
@@ -4763,8 +4832,8 @@ own, in one pass; nothing in the UI uses `SpriteBatch`, and nothing ends the pas
   `SpriteBatchDrawTarget` and `ContrastTextRenderer.DrawCopies` are gone). `SpriteDrawTargetExtensions` gives any
   `ISpriteDrawTarget` `SpriteBatch`'s `Draw`/`DrawString` shapes with an optional style, so the conversion was a type change
   at each call site; the helpers stay generic over the target so tests can record draws. The map sets the batch's `Glow`,
-  draws, and clears it -- a change of `Glow` flushes what is queued, so the map's quads draw lit and nothing else reads its
-  light. Every UI pixel goes through the uber shader on purpose: a plain-draw shader would end a run at every plain/styled
+  draws, and clears it, which draws nothing: each quad that reads a glow or a tile overlay is drawn under the one it was
+  queued with, and the batch flushes only when a quad reads a different one from those queued (`QueueWhatStyleReads`). Every UI pixel goes through the uber shader on purpose: a plain-draw shader would end a run at every plain/styled
   boundary, and the UI interleaves them (an icon, its outlined text, the next icon); an unlit, unoutlined draw costs one
   texture read and a few compares on flags uniform per quad. If a GPU capture ever shows the UI's shader time mattering,
   the first step is a branch-free plain technique from the same `.fx`, chosen per flush when every quad in it is plain (no
@@ -4841,7 +4910,7 @@ own, in one pass; nothing in the UI uses `SpriteBatch`, and nothing ends the pas
   holds a `DrawOffset` added to positions as they are queued -- `CameraTransform` was only ever a translation. So
   `UiRenderService.RenderState` is `(DrawOffset, ClipRectangle?)`, push and pop set them on the batch without ending it,
   and the device's viewport and scissor are the screen's all frame. A quad wholly outside its clip is never queued. A glow
-  or tile overlay is placed in the draw space it was set in, so changing the offset while one is set flushes first.
+  or tile overlay set while the offset changes moves with it, and what was queued before keeps the placement it was queued with.
   **MojoShader refuses `texkill` straight from an input register** (`clip(input.ClipDistances)` compiled under `fxc` and
   crashed the game at load); the shader discards on a computed minimum. No test loads the effect, so a shader change is
   only proven by running the game -- the windowed benchmark caught this one.
@@ -6034,7 +6103,7 @@ is there can be guessed, never read** (`PLAN-map-layer-interaction.md`, Phase 5)
   is sight, so a creature in the dark or behind a wall doesn't show. Chests, piles and corpses never do. Admin Mode shows
   every creature.
 - **Where it is drawn** (`MapRenderer.DrawCreaturesBelow`): after the wash that dims Ground's floor, before the ground marks
-  and everything that flies. It is planned as the Ground view is (`MapDrawOrder.PlanEntities`, a plan of its own), so
+  and everything that flies. It is planned as the Ground view is (`MapDrawOrder.PlanCreaturesBelow`, a plan of its own), so
   creatures below cover each other in the right order. No health bars or badges.
 - **Shrunk toward the point it stands on** (`BirdsEyeView.Shrunk`), so its feet stay on its tile. Glyphs use fonts of the
   smaller size rather than scaling the full one.

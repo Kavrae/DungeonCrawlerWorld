@@ -60,7 +60,7 @@ public sealed class HybridBodyTests
             Assert.IsTrue(bodyParts.TryGet(entityId, partId, out var before));
             Assert.AreEqual(before.BaseMaximumHealth, before.CurrentHealth, $"{before.Name} is unhurt until it is hit.");
 
-            bodyParts.Damage(entityId, partId, amount: 0.5f, effectiveMaximumHealth: before.BaseMaximumHealth, now: 0, lockoutFrames: 0);
+            bodyParts.Damage(entityId, partId, amount: 0.5f, EmptyPools.Multi<Game.Modules.StatModifiers.Components.StatModifierComponent>(), now: 0, lockoutFrames: 0, out _);
 
             Assert.IsTrue(bodyParts.TryGet(entityId, partId, out var after));
             Assert.AreEqual(before.BaseMaximumHealth - 0.5f, after.CurrentHealth, 0.001f, before.Name);
@@ -84,7 +84,7 @@ public sealed class HybridBodyTests
         var session = Build();
         var entityId = Spawn(session, x: 5, Goblin.Id);
         var bodyParts = session.Views.EntityBodyParts;
-        bodyParts.Damage(entityId, partId: 0, amount: 1, effectiveMaximumHealth: 90, now: 0, lockoutFrames: 0);
+        bodyParts.Damage(entityId, partId: 0, amount: 1, EmptyPools.Multi<Game.Modules.StatModifiers.Components.StatModifierComponent>(), now: 0, lockoutFrames: 0, out _);
 
         bodyParts.SetCurrentHealth(entityId, partId: 11, value: 7);
 

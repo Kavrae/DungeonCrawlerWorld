@@ -89,24 +89,28 @@ public sealed class NpcDecisionSystem : ITieredSystem
         }
 
         var decision = services.Decisions.GetReadonly(entityId);
-        if (!FrameDeadline.IsReached(decision.WaitUntilFrame, now) ||
-            ActionLockGate.IsHeldInPlace(services.ActionLocks, entityId, now) ||
-            !services.Transforms.TryGetReadonly(entityId, out var transform))
+        if (!FrameDeadline.IsReached(decision.WaitUntilFrame, now))
         {
             return false;
         }
 
         var canMove = services.Movements.TryGetReadonly(entityId, out var movement);
-        if (canMove &&
-            (!FrameDeadline.IsReached(MovementCooldown.BusyUntilFrame(in movement), now) ||
-             (movement.NextMapPosition is { } step && step != transform.Position)))
+        if (canMove && !FrameDeadline.IsReached(MovementCooldown.BusyUntilFrame(in movement), now))
+        {
+            return false;
+        }
+
+        var hasLock = services.ActionLocks.TryGetReadonly(entityId, out var actionLock);
+        if ((hasLock && ActionLockGate.IsHeldInPlace(in actionLock, now)) ||
+            !services.Transforms.TryGetReadonly(entityId, out var transform) ||
+            (canMove && movement.NextMapPosition is { } step && step != transform.Position))
         {
             return false;
         }
 
         var set = _state.Sets.Get(decision.BehaviorSetId);
         var commitment = CommitmentOf(set, entityId);
-        var isLocked = ActionLockGate.IsBlocked(services.ActionLocks, entityId, now);
+        var isLocked = !hasLock || ActionLockGate.IsLocked(in actionLock, now);
         if (isLocked && !commitment.IsLiveAt(now))
         {
             return false;

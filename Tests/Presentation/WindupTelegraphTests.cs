@@ -31,6 +31,27 @@ public sealed class WindupTelegraphTests
     public void AWindupByACreatureThePlayerCannotSee_IsStillListed() =>
         AssertTelegraphFollowsItsTarget(TestMapSight.SeeingNoEntity);
 
+    /// <summary>Sight reaches 32 tiles; the burst reaches 10 and lands 1 tile around.</summary>
+    [TestMethod]
+    [DataRow(40, false, true)]
+    [DataRow(60, false, false)]
+    [DataRow(60, true, true)]
+    public void AnUnseenWindup_IsListedOnlyWhileItCouldLandWhereThePlayerSees(int distance, bool isCasterSeen, bool expected)
+    {
+        var actionCatalog = new ActionCatalog();
+        var burst = new ActionDefinition(BurstActionId, "Test Burst", null, "*", default, [], Effects: [Effect.None],
+            Activator: new DirectAction(new TargetingSpec(TargetShape.Circle, MaximumRange: 10, AreaSize: 1), new ActionTiming(ActionTimingCategory.Delayed, ActionLockFrames: 60)));
+        actionCatalog.Register(burst);
+        var harness = TestMapWindows.Create(300, 300, 1, PlayerPosition, actionCatalog, sight: new TestMapSight(isCasterSeen ? [CasterEntityId] : []));
+        var casterPosition = PlayerPosition with { X = PlayerPosition.X + distance };
+        TestTransforms.Set(harness.ComponentManager, CasterEntityId, new TransformComponent(casterPosition, new Vector2Byte(1, 1)));
+        harness.ComponentManager.Merge(CasterEntityId, PendingWindupComponent.ForAction(burst, TargetSelection.Ground(casterPosition with { X = casterPosition.X - 9 }, burst.Activator.Targeting), readyAtFrame: 60));
+
+        var isListed = harness.ActionTargetingController.AllPendingWindupTargets().Any(windup => windup.EntityId == CasterEntityId);
+
+        Assert.AreEqual(expected, isListed);
+    }
+
     [TestMethod]
     public void AWindupIsTelegraphed_WhenTheCreatureOrAnyTileItLandsOnIsSeen()
     {

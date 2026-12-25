@@ -127,11 +127,15 @@ public sealed class HotbarContent(
     private SpriteFontBase _overlayFont = null!;
     private SpriteFontBase _countdownFont = null!;
 
-    /// <summary>Whether each slot is currently active (usable) -- refreshed once per Update (see RefreshSlotActiveStates), not recomputed during Draw. Deciding *whether* a slot is disabled (locked, or blocked -- see RefreshSlotActiveStates) is state/game logic; Draw only ever asks "is this slot active" and independently decides how that reads visually (see AlphaFor) -- the two are deliberately kept separate rather than DrawActionSlot/DrawItemSlot each computing and returning their own alpha for the rest of DrawSlot to reuse.</summary>
-    private readonly Dictionary<HotkeySlot, bool> _slotActiveStates = [];
+    /// <summary>What a slot holds and whether it can be used: at most one of Action, Item (with its Stack) and Command is set.</summary>
+    /// <param name="IsActive">Usable: neither locked nor blocked. How that reads is Draw's to decide (AlphaFor).</param>
+    private readonly record struct SlotState(bool IsActive, ActionDefinition? Action = null, Guid ActionId = default, ItemDefinition? Item = null, InventoryItemStackComponent Stack = default, MenuCommand? Command = null)
+    {
+        public bool IsBound => Action is not null || Item is not null || Command is not null;
+    }
 
-    /// <summary>Whether each slot holds something that resolves -- refreshed alongside _slotActiveStates, from the same binding lookup.</summary>
-    private readonly Dictionary<HotkeySlot, bool> _slotBoundStates = [];
+    /// <summary>Each slot's state, resolved once per Update (RefreshSlotStates) and only read by Draw.</summary>
+    private readonly Dictionary<HotkeySlot, SlotState> _slotStates = [];
 
     /// <summary>Every laid-out slot, as a child element of the host window -- rebuilt only when the revealed rows or pages change (see RebuildSlots).</summary>
     private readonly List<HotbarSlotElement> _slotElements = [];
@@ -199,19 +203,19 @@ public sealed class HotbarContent(
     {
         _unlockedExpansionSlots = GetUnlockedExpansionSlots(hotkeyBindingView, world.PlayerEntityId);
         RefreshLayoutIfChanged();
-        RefreshSlotActiveStates();
+        RefreshSlotStates();
     }
 
     /// <summary>
-    /// Whether each slot is disabled -- locked (see IsSlotLocked), or an action or item the player
+    /// What each slot holds, and whether it is disabled -- locked (see IsSlotLocked), or an action or item the player
     /// can't use right now (its ActivationBlocker) -- is entirely decided here, once per frame, not inside Draw.
     /// playerEntityId can still be -1 on the very first Update (see GetUnlockedExpansionSlots'
     /// own doc comment on why) -- skip entirely rather than indexing the component pools with it;
-    /// DrawSlot's own GetValueOrDefault(slot, true) fallback keeps every slot looking active for
+    /// SlotStateOf keeps every slot looking empty and active for
     /// that one frame, which is harmless since nothing meaningful is bound before the player
     /// exists anyway.
     /// </summary>
-    private void RefreshSlotActiveStates()
+    private void RefreshSlotStates()
     {
         var playerEntityId = world.PlayerEntityId;
         if (playerEntityId < 0)
@@ -221,14 +225,30 @@ public sealed class HotbarContent(
 
         foreach (var entry in HotkeySlotLayout.Entries)
         {
-            var isBound = TryGetSlotBlocker(playerEntityId, entry.Slot, out var blocker);
-            _slotBoundStates[entry.Slot] = isBound;
-
-            // Unbound but unlocked is empty, not disabled (nothing to fade).
-            _slotActiveStates[entry.Slot] = !IsSlotLocked(entry.Slot) && (!isBound || blocker == ActivationBlocker.None) &&
-                (!TryGetBoundMenuCommand(playerEntityId, entry.Slot, out var command) || command.CanRun());
+            _slotStates[entry.Slot] = ResolveSlotState(playerEntityId, entry.Slot);
         }
     }
+
+    /// <summary>slot's state now. An empty slot that isn't locked is active: nothing to fade.</summary>
+    private SlotState ResolveSlotState(int playerEntityId, HotkeySlot slot)
+    {
+        var isUnlocked = !IsSlotLocked(slot);
+        if (hotkeyBindingView.TryGetBoundAction(playerEntityId, slot, out var actionId) && actionStateView.TryGetEffectiveAction(playerEntityId, actionId, out var action))
+        {
+            return new SlotState(isUnlocked && actionStateView.GetActionBlocker(playerEntityId, actionId) == ActivationBlocker.None, Action: action, ActionId: actionId);
+        }
+
+        if (hotkeyBindingView.TryGetBoundItem(playerEntityId, slot, out var stackInstanceId) && TryResolveBoundItem(playerEntityId, stackInstanceId, out var item, out var stack))
+        {
+            return new SlotState(isUnlocked && actionStateView.GetItemBlocker(playerEntityId, stackInstanceId) == ActivationBlocker.None, Item: item, Stack: stack);
+        }
+
+        return TryGetBoundMenuCommand(playerEntityId, slot, out var command)
+            ? new SlotState(isUnlocked && command.CanRun(), Command: command)
+            : new SlotState(isUnlocked);
+    }
+
+    private SlotState SlotStateOf(HotkeySlot slot) => _slotStates.GetValueOrDefault(slot, new SlotState(IsActive: true));
 
     /// <summary>The menu command slot is bound to, if it is bound to one the catalog holds.</summary>
     private bool TryGetBoundMenuCommand(int playerEntityId, HotkeySlot slot, out MenuCommand command)
@@ -246,8 +266,8 @@ public sealed class HotbarContent(
     internal bool TryGetSlotMenuCommand(HotkeySlot slot, out MenuCommand command) => TryGetBoundMenuCommand(world.PlayerEntityId, slot, out command);
 
     /// <summary>Whether slot holds an action, item stack or menu command that resolves, as of the last Update -- exactly when TryGetSlotSummary has something to describe, without building its text.</summary>
-    /// <remarks>Read every frame the cursor rests on the hotbar, so it's the answer RefreshSlotActiveStates already resolved rather than a fresh binding lookup.</remarks>
-    internal bool IsSlotBound(HotkeySlot slot) => _slotBoundStates.GetValueOrDefault(slot);
+    /// <remarks>Read every frame the cursor rests on the hotbar, so it's the answer RefreshSlotStates already resolved rather than a fresh binding lookup.</remarks>
+    internal bool IsSlotBound(HotkeySlot slot) => SlotStateOf(slot).IsBound;
 
     /// <summary>Why the player can't use what slot holds right now (None if they can, and always for a menu command) -- false if the slot holds nothing. The blocker TryGetSlotSummary reports, without building its text.</summary>
     internal bool TryGetSlotBlocker(HotkeySlot slot, out ActivationBlocker blocker) => TryGetSlotBlocker(world.PlayerEntityId, slot, out blocker);
@@ -396,8 +416,8 @@ public sealed class HotbarContent(
         }
     }
 
-    /// <summary>Whether slot is usable as of the last Update (see RefreshSlotActiveStates) -- true until the first one has run.</summary>
-    internal bool IsSlotActive(HotkeySlot slot) => _slotActiveStates.GetValueOrDefault(slot, true);
+    /// <summary>Whether slot is usable as of the last Update (see RefreshSlotStates) -- true until the first one has run.</summary>
+    internal bool IsSlotActive(HotkeySlot slot) => SlotStateOf(slot).IsActive;
 
     /// <summary>The element of slot, if it is laid out.</summary>
     internal HotbarSlotElement? FindSlotElement(HotkeySlot slot)
@@ -706,7 +726,7 @@ public sealed class HotbarContent(
     /// <summary>Whether the open context menu was opened for slotElement, or for anything showing what its slot is bound to: an inventory cell of its stack, an Actions window cell of its action or command, another slot bound to it.</summary>
     internal bool IsContextMenuAbout(HotbarSlotElement slotElement)
     {
-        if (_contextMenus is null)
+        if (_contextMenus is not { IsOpen: true })
         {
             return false;
         }
@@ -756,38 +776,39 @@ public sealed class HotbarContent(
     private void DrawSlot(SpriteEffectBatch spriteBatch, int playerEntityId, HotkeySlot slot, Rectangle bounds)
     {
         var contentBounds = BorderThickness.Inset(bounds, SlotBorderThickness);
-        var isActive = IsSlotActive(slot);
+        var state = SlotStateOf(slot);
+        var isActive = state.IsActive;
         var alpha = AlphaFor(isActive);
 
-        if (hotkeyBindingView.TryGetBoundAction(playerEntityId, slot, out var actionId) && actionStateView.TryGetEffectiveAction(playerEntityId, actionId, out var action))
+        if (state.Action is { } action)
         {
             DrawSlotVisual(spriteBatch, slot, bounds, contentBounds, BuildActionVisual(playerEntityId, action, isActive), alpha);
 
-            if (actionStateView.IsActionToggledOn(playerEntityId, actionId))
+            if (actionStateView.IsActionToggledOn(playerEntityId, state.ActionId))
             {
                 ToggleActiveMarker.Draw(spriteBatch, contentBounds, alpha);
             }
 
-            if (actionId == mapViewState.SelectedActionId)
+            if (state.ActionId == mapViewState.SelectedActionId)
             {
                 DrawSelectionGlow(spriteBatch, bounds);
             }
         }
-        else if (hotkeyBindingView.TryGetBoundItem(playerEntityId, slot, out var stackInstanceId) && TryResolveBoundItem(playerEntityId, stackInstanceId, out var item, out var stack))
+        else if (state.Item is { } item)
         {
-            DrawSlotVisual(spriteBatch, slot, bounds, contentBounds, BuildItemVisual(playerEntityId, slot, item, stack, isActive), alpha);
+            DrawSlotVisual(spriteBatch, slot, bounds, contentBounds, BuildItemVisual(playerEntityId, slot, item, state.Stack, isActive), alpha);
 
             if (ToggleText.IsLit(item))
             {
                 ToggleActiveMarker.Draw(spriteBatch, contentBounds, alpha);
             }
 
-            if (stackInstanceId == mapViewState.SelectedItemStackInstanceId)
+            if (state.Stack.StackInstanceId == mapViewState.SelectedItemStackInstanceId)
             {
                 DrawSelectionGlow(spriteBatch, bounds);
             }
         }
-        else if (TryGetBoundMenuCommand(playerEntityId, slot, out var command))
+        else if (state.Command is { } command)
         {
             DrawSlotVisual(spriteBatch, slot, bounds, contentBounds, new SlotVisual(command.SpriteId, command.Glyph, command.GlyphColor, FillPercentage: 0f, Costs: default, QuantityText: null, CountdownSecondsAboveSlot: null), alpha);
 
@@ -825,7 +846,7 @@ public sealed class HotbarContent(
     /// <summary>The one place isActive turns into an opacity -- every draw call in DrawSlot (border, icon, every text overlay) goes through this same mapping, rather than each piece deciding its own alpha.</summary>
     private static float AlphaFor(bool isActive) => isActive ? 1f : DisabledSlotAlpha;
 
-    /// <summary>isActive (see RefreshSlotActiveStates -- an Update-time decision) drives both the icon's opacity and whether the cooldown/lock wedge shows at all: an inactive (blocked) action suppresses the radial fill entirely (0f) rather than showing a mask that would read as "almost ready" when it's actually unusable.</summary>
+    /// <summary>isActive (see RefreshSlotStates -- an Update-time decision) drives both the icon's opacity and whether the cooldown/lock wedge shows at all: an inactive (blocked) action suppresses the radial fill entirely (0f) rather than showing a mask that would read as "almost ready" when it's actually unusable.</summary>
     private SlotVisual BuildActionVisual(int playerEntityId, ActionDefinition action, bool isActive)
     {
         return new SlotVisual(
@@ -858,7 +879,7 @@ public sealed class HotbarContent(
     }
 
     /// <summary>
-    /// isActive (see RefreshSlotActiveStates -- an Update-time decision) drives both the icon's
+    /// isActive (see RefreshSlotStates -- an Update-time decision) drives both the icon's
     /// opacity and whether the cooldown/lock wedge shows at all, the same as BuildActionVisual.
     /// The potion-cooldown countdown is independent of isActive/stock -- the cooldown is the
     /// consumer's own status, still meaningful even once this slot's item is out of stock (e.g.

@@ -129,6 +129,49 @@ function Write-RunDetails {
     }
 }
 
+# The one limit: a frame must fit in 1/60 s. Costs may creep up from feature to feature, so long as the
+# game holds a steady 60 fps; periodic cleanups take the drift back.
+$FrameBudgetMs = 1000.0 / 60.0
+
+# Everything measured in a frame: the simulation, and when windowed the UI's update and draw with the
+# sprite batch's flush.
+$FrameParts = @(
+    @{ Category = "Update"; Name = "EcsContext.Update (all systems)" },
+    @{ Category = "Update"; Name = "Shell.Update" },
+    @{ Category = "Draw"; Name = "Shell.Draw" },
+    @{ Category = "Draw"; Name = "SpriteBatch.End" })
+
+# Prints a frame's measured processor time against $FrameBudgetMs, on average and at worst, as the median
+# of one side's runs: every run plays the same frames, so one that is really too dear is too dear in most
+# of them, and a spike in a single run (listed by Write-RunDetails) is the machine's. Returns whether both fit.
+function Write-FrameBudget {
+    param($Runs, [string]$Label)
+
+    $averages = @()
+    $worsts = @()
+    foreach ($run in $Runs) {
+        $average = 0.0
+        $worst = 0.0
+        foreach ($part in $FrameParts) {
+            $item = @($run.Report.($part.Category).GameLoop) | Where-Object { $_.Name -eq $part.Name } | Select-Object -First 1
+            if ($null -eq $item) { continue }
+            $average += [double]$item.MillisecondsPerFrame
+            if ($null -ne $item.WorstMilliseconds) { $worst += [double]$item.WorstMilliseconds }
+        }
+        $averages += $average
+        $worsts += $worst
+    }
+
+    $average = Get-Median -Values $averages
+    $worst = Get-Median -Values $worsts
+    $averageFits = $average -le $FrameBudgetMs
+    $worstFits = $worst -le $FrameBudgetMs
+    $averageText = if ($averageFits) { "within" } else { "OVER BUDGET" }
+    $worstText = if ($worstFits) { "within" } else { "OVER BUDGET" }
+    Write-Host ("  {0}: average {1:N2} ms ({2:P0} of {3:N2} ms at 60 fps, {4}); worst at most {5:N2} ms ({6:P0}, {7})" -f $Label, $average, ($average / $FrameBudgetMs), $FrameBudgetMs, $averageText, $worst, ($worst / $FrameBudgetMs), $worstText)
+    return $averageFits -and $worstFits
+}
+
 function Get-Median {
     param([double[]]$Values)
 
@@ -437,6 +480,11 @@ if ($Compare) {
     Write-RunDetails -Runs $runsB -Label "B"
     Write-Host ""
 
+    Write-Host "Frame budget (simulation only):"
+    $null = Write-FrameBudget -Runs $runsA -Label "A"
+    $withinBudget = Write-FrameBudget -Runs $runsB -Label "B"
+    Write-Host ""
+
     $summaryA = Get-Summary -Runs $runsA
     $summaryB = Get-Summary -Runs $runsB
     $keys = @($summaryA.Keys) + @($summaryB.Keys) | Select-Object -Unique |
@@ -489,6 +537,8 @@ if ($Compare) {
         sameWorld      = $sameWorld
         worstFrameMsA  = @($runsA | ForEach-Object { $_.WorstFrameMs })
         worstFrameMsB  = @($runsB | ForEach-Object { $_.WorstFrameMs })
+        frameBudgetMs  = [math]::Round($FrameBudgetMs, 2)
+        withinBudget   = $withinBudget
         systems        = $rows
     }
     New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
@@ -523,6 +573,8 @@ if ($Headless) {
     }
 }
 Write-RunDetails -Runs $runs -Label $(if ($Headless) { "Headless" } else { "Windowed" })
+Write-Host "Frame budget ($(if ($Headless) { 'simulation only' } else { 'simulation, UI update and draw' })):"
+$withinBudget = Write-FrameBudget -Runs $runs -Label $(if ($Headless) { "Headless" } else { "Windowed" })
 
 if ($Gauges) {
     # One run's gauges stand for all: the same seed plays the same world, and only the timing
@@ -562,6 +614,8 @@ $result = [ordered]@{
     runs                  = $runCount
     fingerprint           = $runs[0].Fingerprint
     worstFrameMs          = @($runs | ForEach-Object { $_.WorstFrameMs })
+    frameBudgetMs         = [math]::Round($FrameBudgetMs, 2)
+    withinBudget          = $withinBudget
     wallClockMilliseconds = @($runs | ForEach-Object { [math]::Round([double]$_.Report.WallClockMilliseconds, 1) })
     fellBehind            = $fellBehind
     gaugeReports          = @($runs | Where-Object { $_.GaugeFile } | ForEach-Object { $_.GaugeFile })

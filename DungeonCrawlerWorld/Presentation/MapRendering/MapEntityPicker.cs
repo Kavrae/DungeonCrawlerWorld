@@ -70,13 +70,13 @@ internal sealed class MapEntityPicker(IMapViewQuery mapView, TileMapCamera camer
         var pointInView = new Vector2(pointerPosition.X - viewPosition.X, pointerPosition.Y - viewPosition.Y);
         var pointInTiles = camera.TilePositionAt(pointerPosition, viewPosition);
         camera.FillRegionAround(pointInView, TileOverscan.Reaching(camera.Projection.ReachBox).Plus(FootprintOverscan), _region);
-        _drawOrder.PlanEntities(mapView, _region, camera.Projection, mapLayer, entityMotion);
+        _drawOrder.PlanEntities(mapView, _region, camera.Projection, mapLayer, entityMotion, Sight);
 
         var items = _drawOrder.Items;
         for (var index = items.Length - 1; index >= 0; index--)
         {
             ref readonly var item = ref items[index];
-            if (!item.IsEntity || !Sight.CanSee(item.EntityId) ||
+            if (!item.IsEntity ||
                 (target != MapPickTarget.Anything && item.EntityId == mapView.PlayerEntityId) ||
                 !IsUnder(pointInView, pointInTiles, item, index))
             {
@@ -130,7 +130,7 @@ internal sealed class MapEntityPicker(IMapViewQuery mapView, TileMapCamera camer
                 break;
             }
 
-            if (Sight.CanSee(other.EntityId) && layout.TryGetLook(other.EntityId, out _))
+            if (layout.TryGetLook(other.EntityId, out _))
             {
                 drawnBefore++;
             }

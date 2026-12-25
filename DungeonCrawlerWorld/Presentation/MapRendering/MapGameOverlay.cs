@@ -193,11 +193,10 @@ public sealed class MapGameOverlay : IDisposable
             }
         }
 
-        // The player's own telegraph is already added above (dark green), so it's skipped here.
-        // AllPendingWindupTargets itself already scopes this to the Local processing tier.
+        // AllPendingWindupTargets leaves out the player, whose telegraph is added above (dark green), and scopes this to the Local processing tier.
         foreach (var (entityId, targetTiles, isDodgeable) in _actionTargeting.AllPendingWindupTargets())
         {
-            if (entityId == _mapView.PlayerEntityId || !IsTelegraphSeen(_mapViewState.Sight, entityId, targetTiles))
+            if (!IsTelegraphSeen(_mapViewState.Sight, entityId, targetTiles))
             {
                 continue;
             }

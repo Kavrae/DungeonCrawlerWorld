@@ -137,8 +137,8 @@ public sealed class MovementSystem : ITieredSystem
         }
 
         var isPaid = movementComponent.IsNextStepPaid;
-        if (ActionLockGate.IsHeldInPlace(_actionLocks, entityId, now) ||
-            (!isPaid && MovementCooldown.HoldsStep(in movementComponent, now)))
+        if ((!isPaid && MovementCooldown.HoldsStep(in movementComponent, now)) ||
+            ActionLockGate.IsHeldInPlace(_actionLocks, entityId, now))
         {
             return;
         }
@@ -162,10 +162,9 @@ public sealed class MovementSystem : ITieredSystem
         var isBlocking = _mapQuery.IsBlocking(entityId);
         var isDiagonal = newPosition.X != oldPosition.X && newPosition.Y != oldPosition.Y;
 
-        ClearStep(entityId);
-
         if (!MovementCandidates.CanStep(_mapQuery, oldPosition, newPosition, transformComponent.Size, entityId, isBlocking))
         {
+            ClearStep(entityId);
             return;
         }
 
@@ -173,6 +172,7 @@ public sealed class MovementSystem : ITieredSystem
         {
             if (!movedTransform.Found)
             {
+                ClearStep(entityId);
                 return;
             }
 
@@ -185,9 +185,13 @@ public sealed class MovementSystem : ITieredSystem
             var visits = (stepFrames + framesPerVisit - 1) / framesPerVisit;
             MovementCooldown.StartStep(_movementComponents, entityId, now, MathUtility.ClampUShort(visits * framesPerVisit, 1, ushort.MaxValue));
         }
-        else if (isDiagonal)
+        else
         {
-            MovementCooldown.AddDiagonalExtra(_movementComponents, entityId, now, stepFrames - MovementCooldown.ResolveStepFrames(_abilityScores, _statModifiers, entityId));
+            ClearStep(entityId);
+            if (isDiagonal)
+            {
+                MovementCooldown.AddDiagonalExtra(_movementComponents, entityId, now, stepFrames - MovementCooldown.ResolveStepFrames(_abilityScores, _statModifiers, entityId));
+            }
         }
 
         var entityMovedEvent = new EntityMovedEvent(entityId, oldPosition, newPosition, transformComponent.Size);

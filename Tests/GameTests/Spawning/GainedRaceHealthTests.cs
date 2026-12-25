@@ -57,7 +57,7 @@ public sealed class GainedRaceHealthTests
     private static void Hurt(GameSession session, int entityId, string name, float amount)
     {
         var part = Part(session, entityId, name);
-        session.Views.EntityBodyParts.Damage(entityId, part.PartId, amount, ModifiedMaximum(session, entityId, part), now: 10, lockoutFrames: 500);
+        session.Views.EntityBodyParts.Damage(entityId, part.PartId, amount, session.EcsContext.ComponentManager.GetMultiPool<Game.Modules.StatModifiers.Components.StatModifierComponent>(), now: 10, lockoutFrames: 500, out _);
     }
 
     [TestMethod]

@@ -2,11 +2,13 @@ using UIEngine.TileMaps;
 using Engine.ECS.Systems;
 using Engine.Math;
 using Engine.Tiles;
+using Game.Blueprints;
 using Game.Modules.Actions;
 using Game.Modules.Actions.Components;
 using Game.Modules.Core.Components;
 using Game.Modules.Inventory;
 using Game.Modules.ItemPiles;
+using Game.Modules.Sight;
 using Game.Tags;
 using Game.Views;
 using Game.World;
@@ -124,11 +126,14 @@ public sealed class ActionTargetingController(
     private readonly List<List<Vector3Int>> _windupTileListPool = [];
 
     /// <summary>
-    /// Every entity mid-windup within the Local tier (the player always), with where its windup would land if it ended
-    /// now and whether that action is Dodgeable -- so MapWindow can telegraph an enemy's incoming attack
-    /// (red/yellow, see CombatTargetPalette) as well as the player's own (dark green), following a Target-mode target.
+    /// Every entity but the player mid-windup within the Local tier, with where its windup would land if it ended
+    /// now and whether that action is Dodgeable -- so MapGameOverlay can telegraph an enemy's incoming attack
+    /// (red/yellow, see CombatTargetPalette), following a Target-mode target. The player's own is PendingWindupTargetTiles.
     /// </summary>
-    /// <remarks>Which windups count as Local is ActionStateView.CopyLocalPendingWindups'.</remarks>
+    /// <remarks>
+    /// Which windups count as Local is ActionStateView.CopyLocalPendingWindups'. One too far away for the player to see
+    /// anything of (CouldBeSeen) is left out without being resolved.
+    /// </remarks>
     public IReadOnlyList<(int EntityId, IReadOnlyList<Vector3Int> TargetTiles, bool IsDodgeable)> AllPendingWindupTargets()
     {
         actionStateView.CopyLocalPendingWindups(world.PlayerEntityId, _localPendingWindupsScratch);
@@ -136,6 +141,11 @@ public sealed class ActionTargetingController(
         _pendingWindupTargetsBuffer.Clear();
         foreach (var (entityId, pending) in _localPendingWindupsScratch)
         {
+            if (entityId == world.PlayerEntityId || !CouldBeSeen(entityId, pending.Selection))
+            {
+                continue;
+            }
+
             if (_windupTileListPool.Count <= _pendingWindupTargetsBuffer.Count)
             {
                 _windupTileListPool.Add([]);
@@ -152,6 +162,20 @@ public sealed class ActionTargetingController(
         }
 
         return _pendingWindupTargetsBuffer;
+    }
+
+    /// <summary>False only when the player can see neither casterEntityId nor any tile selection could land on, going by distance alone: farther than sight and the attack together reach.</summary>
+    private bool CouldBeSeen(int casterEntityId, TargetSelection selection)
+    {
+        if (mapViewState.Sight.CanSee(casterEntityId) ||
+            !transformView.TryGetTransform(world.PlayerEntityId, out var playerTransform) || !transformView.TryGetTransform(casterEntityId, out var casterTransform))
+        {
+            return true;
+        }
+
+        var aimDistance = GridDistance.ChebyshevDistance(casterTransform.Position, casterTransform.Size, selection.AimedTile, new Vector2Byte(1, 1));
+        var attackReach = Math.Max(selection.MaximumRange, aimDistance) + selection.AreaSize + ResolvedBlueprint.MaximumFootprintTiles;
+        return GridDistance.ChebyshevDistance(playerTransform.Position, playerTransform.Size, casterTransform.Position, casterTransform.Size) <= PlayerSight.RadiusTiles + attackReach;
     }
 
     /// <summary>Disarms whatever is armed once the player can no longer use it -- called once per MapWindow.Update, before anything else this class does that frame.</summary>

@@ -66,6 +66,31 @@ public static class HealthHeal
             return false;
         }
 
+        ApplyToMissingHealth(health, entityId, percentOfMaxHealth, now, statModifiers, bodyParts, eventBus, playerQuery, floatingTextFeed, healCategory, flatAmount, sourceEntityId, activatorTags, targetMode, targetRule, mathUtility, healType, appliesHealingModifiers);
+        return true;
+    }
+
+    /// <summary>Apply for a caller that has already found entityId alive and with health to restore.</summary>
+    internal static void ApplyToMissingHealth(
+        PackedComponentPool<SimpleHealthComponent> health,
+        int entityId,
+        float percentOfMaxHealth,
+        long now,
+        MultiComponentPool<StatModifierComponent> statModifiers,
+        EntityBodyParts bodyParts,
+        EventBus eventBus,
+        IPlayerQuery playerQuery,
+        FloatingTextFeed floatingTextFeed,
+        ResourceGainCategory healCategory,
+        float flatAmount,
+        int? sourceEntityId,
+        GameplayTagSet activatorTags,
+        BodyPartTargetMode targetMode,
+        BodyPartTargetRule? targetRule,
+        MathUtility? mathUtility,
+        string healType,
+        bool appliesHealingModifiers)
+    {
         var healthBefore = 0f;
         var showsHealedText = floatingTextFeed.IsShownFor(entityId)
             && HealthQueries.TryGetTotals(health, bodyParts, statModifiers, entityId, out healthBefore, out _);
@@ -76,8 +101,6 @@ public static class HealthHeal
         {
             PublishHealed(floatingTextFeed, entityId, healthBefore, healthAfter, healCategory);
         }
-
-        return true;
     }
 
     /// <summary>Publishes the floating text for the health entityId gained, as the HUD displays it.</summary>
@@ -169,12 +192,13 @@ public static class HealthHeal
     /// <summary>Shared by the Simple path here and every ComplexHealthHeal path -- publishes EntityHealedEvent only when the player is involved as either entityId or sourceEntityId, mirroring HealthDamage.Apply's identical playerInvolved gate.</summary>
     internal static void PublishHealEvent(EventBus eventBus, IPlayerQuery playerQuery, int entityId, int? sourceEntityId, float amount, string healType, float currentHealth, float maximumHealth)
     {
-        var playerInvolved = entityId == playerQuery.PlayerEntityId || sourceEntityId == playerQuery.PlayerEntityId;
-        if (!playerInvolved)
+        if (IsPlayerInvolved(playerQuery, entityId, sourceEntityId))
         {
-            return;
+            eventBus.Publish(new EntityHealedEvent(entityId, amount, sourceEntityId, currentHealth, maximumHealth, healType));
         }
-
-        eventBus.Publish(new EntityHealedEvent(entityId, amount, sourceEntityId, currentHealth, maximumHealth, healType));
     }
+
+    /// <summary>Whether the player is the one healed or the one healing, so EntityHealedEvent is published.</summary>
+    internal static bool IsPlayerInvolved(IPlayerQuery playerQuery, int entityId, int? sourceEntityId) =>
+        entityId == playerQuery.PlayerEntityId || sourceEntityId == playerQuery.PlayerEntityId;
 }

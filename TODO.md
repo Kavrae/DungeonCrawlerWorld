@@ -1182,7 +1182,8 @@ fingerprint `816159193C649584`, after the combat scan, aura lookup and movement 
 "Performance pass (2026-10-29)"): `EcsContext.Update` 1.15 ms/frame, of which `TestCombatBehaviorSystem` (now `NpcDecisionSystem`) 0.40,
 `AuraSystem` 0.26, `MovementSystem` 0.14 and `BurningSystem` 0.07 (a quiet machine; a busy one reads ~10% higher on
 every row). Since Ghosts became immune to Burning and Poison the world differs (fingerprint `EA01C26D6323B7D0`):
-`BurningSystem` ~0.02, `AuraSystem` ~10% higher; save a fresh baseline before comparing. Run-to-run spread is ~1-5%, so a change must beat that to count. How to profile per method here (the
+`BurningSystem` ~0.02, `AuraSystem` ~10% higher; save a fresh baseline before comparing. Latest figures (2026-12-24):
+IMPLEMENTATION-NOTES "Performance cleanup and the 60 fps limit". Run-to-run spread is ~1-5%, so a change must beat that to count. How to profile per method here (the
 sampler's bias, the probes): that section.
 - **AuraSystem, further:** `PLAN-aura-scaling.md` is done (IMPLEMENTATION-NOTES "Aura scaling", 2026-11-27): strongest
   wins, pulses for moving sources, one tick per target; the stress benchmark is
@@ -1203,12 +1204,8 @@ sampler's bias, the probes): that section.
   ~400 ns a body part through `BodyPartBurningSystem`) and burns ticking on corpses (~40 k ticks in the range,
   ~0.007 ms/frame). Poison costs the same per tick on the same target, except a body-part creature (~870 ns: it goes
   through the general complex-health path rather than straight to one part).
-- **First-use JIT stalls:** the worst frame (727, 6.5-16 ms) is the JIT compiling the first aura source removal's code
-  path (7.6 of `DeathSystem`'s 7.8 ms); smaller ones at frames 736, 1228 and 1802. GameShell sets
-  `TieredCompilation=false`, so every method is fully optimised on first call (~0.5 ms each). Tiered compilation on
-  through the environment cut frame 727 to 3.0 ms but moved the run's worst frame elsewhere (9.4 ms) with the same
-  average. Try compiling the gameplay assemblies ahead of time (ReadyToRun) or preparing the hot paths during loading,
-  and A/B both the average and the worst frame.
+- **One draw of 6-7 ms in frames 600-1500**, windowed, since tiered compilation (IMPLEMENTATION-NOTES "Staged
+  compilation"; under 1 ms before it). Within the budget; its cause wasn't traced.
 - **GC pauses:** since the timer wheels reuse their slot lists (2026-11-27, IMPLEMENTATION-NOTES "Aura scaling"), a
   frame allocates ~3 KB on average without stress (it was ~27 KB, and ~64 KB before that) and the range 600-3600 has no
   gen-0 collection; what is left is the startup frames (970: ~0.5 MB) and, under stress, effects.
@@ -2401,6 +2398,18 @@ an entity despawns it when the state is left, which is a tidy rule for UI and pe
 game-over screen, a floor's contents on a floor transition). Bevy has no run-level object like
 `UGameInstance`; resources simply persist across states unless removed. Pairs with "Named schedules,
 system sets and run conditions" (Engine), where "in state X" is a run condition.
+
+#### Loading screen
+
+A loading screen that stays up until the first frames are over, so the player never sees them. **The first frames always
+going over 16.67 ms is expected, as in almost every game, and isn't a performance problem:** the 60 fps limit is for play.
+- **What it covers** (Release, windowed, 2026-12-24): the first simulated frame, ~160 ms, and the first draws, ~70 ms, once
+  a session. Most of it is code compiled at its first use (IMPLEMENTATION-NOTES "Staged compilation").
+- **When it goes away:** once the session is built and the first simulated frame and draws have run behind it. Decide
+  whether it also waits for the frame cost to settle, or for a fixed few frames.
+- **What it shows:** the loading icon and its timing are "Loading icon" under "Game flow"; the screen is that item's loading
+  state, used again for a floor transition and a loaded game.
+- **Requires** the loading state of "Game flow -- start menu, session states, floor transitions".
 
 #### NeighborhoodStreamer and neighborhood records built with the session
 

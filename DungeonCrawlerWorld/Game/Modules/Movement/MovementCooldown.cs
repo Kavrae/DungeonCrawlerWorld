@@ -72,9 +72,9 @@ public static class MovementCooldown
         !FrameDeadline.IsReached(movement.CooldownEndsAtFrame, now) ||
         (movement.HeldByWindupUntilFrame != 0 && (!FrameDeadline.IsReached(movement.HeldByWindupUntilFrame, now) || movement.HeldByWindupUntilFrame == now));
 
-    /// <summary>Starts the cooldown of a step taken now.</summary>
+    /// <summary>Starts the cooldown of a step taken now, which entityId is no longer about to take.</summary>
     public static void StartStep(PackedComponentPool<MovementComponent> movements, int entityId, long now, ushort stepFrames) =>
-        movements.TryUpdate(entityId, new SetCooldownUpdate(MovementCooldownCause.Step, stepFrames, FrameDeadline.After(now, stepFrames)));
+        movements.TryUpdate(entityId, new TakeStepUpdate(stepFrames, FrameDeadline.After(now, stepFrames)));
 
     /// <summary>Holds entityId still until its windup ends at endsAtFrame, leaving the cooldown of the step under way as it is.</summary>
     public static void HoldForWindup(PackedComponentPool<MovementComponent> movements, int entityId, uint endsAtFrame) =>
@@ -102,11 +102,13 @@ public static class MovementCooldown
         public void Update(ref MovementComponent movement) => movement.HeldByWindupUntilFrame = untilFrame;
     }
 
-    private readonly struct SetCooldownUpdate(MovementCooldownCause cause, ushort totalFrames, uint endsAtFrame) : IComponentUpdater<MovementComponent>
+    private readonly struct TakeStepUpdate(ushort totalFrames, uint endsAtFrame) : IComponentUpdater<MovementComponent>
     {
         public void Update(ref MovementComponent movement)
         {
-            movement.CooldownCause = cause;
+            movement.NextMapPosition = null;
+            movement.IsNextStepPaid = false;
+            movement.CooldownCause = MovementCooldownCause.Step;
             movement.CooldownTotalFrames = totalFrames;
             movement.CooldownEndsAtFrame = endsAtFrame;
         }

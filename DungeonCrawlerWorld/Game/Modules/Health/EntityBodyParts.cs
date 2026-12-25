@@ -4,6 +4,8 @@ using Engine.ECS.Systems;
 using Engine.Math;
 using Game.Modules.Health.Components;
 using Game.Modules.Race.Components;
+using Game.Modules.StatModifiers;
+using Game.Modules.StatModifiers.Components;
 using Game.Blueprints;
 
 namespace Game.Modules.Health;
@@ -76,13 +78,42 @@ public sealed class EntityBodyParts(
     /// <summary>Walks the entity's parts in body-plan order, allocating nothing.</summary>
     public PartEnumerator Parts(int entityId) => new(this, TemplatesOf(entityId), states.GetDenseIndex(entityId));
 
-    /// <summary>Takes amount off the part, clamped to its effective maximum, disabling it and locking it out of regen for lockoutFrames the moment it lands at 0.</summary>
-    public void Damage(int entityId, int partId, float amount, float effectiveMaximumHealth, long now, ushort lockoutFrames) =>
-        Update(entityId, new DamagePartUpdate(partId, amount, effectiveMaximumHealth, FrameDeadline.After(now, lockoutFrames)));
+    /// <summary>Takes amount off the part, clamped to its modifier-effective maximum, disabling it and locking it out of regen for lockoutFrames whenever it lands at 0.</summary>
+    /// <param name="damagedPart">The part as the damage left it.</param>
+    /// <param name="alwaysLocksOut">Locks it out of regen however much health it has left.</param>
+    /// <returns>The health the part actually lost; 0 when the entity has no such part.</returns>
+    public float Damage(int entityId, int partId, float amount, MultiComponentPool<StatModifierComponent> statModifiers, long now, ushort lockoutFrames, out BodyPartView damagedPart, bool alwaysLocksOut = false)
+    {
+        var templates = TemplatesOf(entityId);
+        if (partId < 0 || partId >= templates.Length)
+        {
+            damagedPart = default;
+            return 0f;
+        }
 
-    /// <summary>Puts amount back onto the part, clamped to its effective maximum, re-enabling it once it is above 0.</summary>
-    public void Heal(int entityId, int partId, float amount, float effectiveMaximumHealth) =>
-        Update(entityId, new HealPartUpdate(partId, amount, effectiveMaximumHealth));
+        var stateDenseIndex = StateOf(entityId);
+        var part = ViewOf(partId, in templates[partId], stateDenseIndex);
+        var effectiveMaximumHealth = StatModifierMath.GetEffectiveValue(statModifiers, entityId, StatModifierTarget.MaximumHealth, part.BaseMaximumHealth);
+        states.UpdateByDenseIndex(stateDenseIndex, new DamagePartUpdate(partId, amount, effectiveMaximumHealth, FrameDeadline.After(now, lockoutFrames), alwaysLocksOut));
+
+        damagedPart = ViewOf(partId, in templates[partId], stateDenseIndex);
+        return MathF.Max(0f, part.CurrentHealth - damagedPart.CurrentHealth);
+    }
+
+    /// <summary>Puts amount back onto the part, clamped to its modifier-effective maximum, re-enabling it once it is above 0.</summary>
+    public void Heal(int entityId, int partId, float amount, MultiComponentPool<StatModifierComponent> statModifiers)
+    {
+        var templates = TemplatesOf(entityId);
+        if (partId < 0 || partId >= templates.Length)
+        {
+            return;
+        }
+
+        var stateDenseIndex = StateOf(entityId);
+        var part = ViewOf(partId, in templates[partId], stateDenseIndex);
+        var effectiveMaximumHealth = StatModifierMath.GetEffectiveValue(statModifiers, entityId, StatModifierTarget.MaximumHealth, part.BaseMaximumHealth);
+        states.UpdateByDenseIndex(stateDenseIndex, new HealPartUpdate(partId, amount, effectiveMaximumHealth));
+    }
 
     /// <summary>Pushes the part's regen lockout out to lockoutFrames from now, whatever its health.</summary>
     public void LockOutOfRegen(int entityId, int partId, long now, ushort lockoutFrames) =>
@@ -100,8 +131,7 @@ public sealed class EntityBodyParts(
             return;
         }
 
-        var stateDenseIndex = states.GetDenseIndex(entityId);
-        states.UpdateByDenseIndex(stateDenseIndex < 0 ? CreateState(entityId) : stateDenseIndex, new SetMaximumHealthScaleUpdate(scale));
+        states.UpdateByDenseIndex(StateOf(entityId), new SetMaximumHealthScaleUpdate(scale));
     }
 
     /// <summary>Takes the part to 0 and disables it outright, as bookkeeping rather than damage -- a part a corpse gains (MaximumHealthShift.GrantRace).</summary>
@@ -135,14 +165,12 @@ public sealed class EntityBodyParts(
             return;
         }
 
-        var stateDenseIndex = states.GetDenseIndex(entityId);
-        if (stateDenseIndex < 0)
-        {
-            stateDenseIndex = CreateState(entityId);
-        }
-
-        states.UpdateByDenseIndex(stateDenseIndex, updater);
+        states.UpdateByDenseIndex(StateOf(entityId), updater);
     }
+
+    /// <summary>The dense slot of the entity's state component, created if this is the first thing to happen to it.</summary>
+    private int StateOf(int entityId) =>
+        states.GetDenseIndex(entityId) is var stateDenseIndex && stateDenseIndex >= 0 ? stateDenseIndex : CreateState(entityId);
 
     /// <summary>Gives the entity a state component holding every part at its template health, and returns its dense slot.</summary>
     private int CreateState(int entityId)
@@ -202,10 +230,8 @@ public sealed class EntityBodyParts(
         int PartId { get; }
     }
 
-    private readonly struct DamagePartUpdate(int partId, float amount, float effectiveMaximumHealth, uint regenLockedUntilFrame) : IBodyPartUpdater
+    private readonly struct DamagePartUpdate(int partId, float amount, float effectiveMaximumHealth, uint regenLockedUntilFrame, bool alwaysLocksOut) : IComponentUpdater<BodyPartStateComponent>
     {
-        public int PartId => partId;
-
         public void Update(ref BodyPartStateComponent state)
         {
             var current = MathUtility.Clamp(state.CurrentHealthOf(partId) - amount, 0f, effectiveMaximumHealth);
@@ -214,15 +240,17 @@ public sealed class EntityBodyParts(
             if (current == 0)
             {
                 state.SetDisabled(partId, true);
+            }
+
+            if (current == 0 || alwaysLocksOut)
+            {
                 state.SetRegenLockedUntilFrame(partId, regenLockedUntilFrame);
             }
         }
     }
 
-    private readonly struct HealPartUpdate(int partId, float amount, float effectiveMaximumHealth) : IBodyPartUpdater
+    private readonly struct HealPartUpdate(int partId, float amount, float effectiveMaximumHealth) : IComponentUpdater<BodyPartStateComponent>
     {
-        public int PartId => partId;
-
         public void Update(ref BodyPartStateComponent state)
         {
             var current = MathUtility.Clamp(state.CurrentHealthOf(partId) + amount, 0f, effectiveMaximumHealth);

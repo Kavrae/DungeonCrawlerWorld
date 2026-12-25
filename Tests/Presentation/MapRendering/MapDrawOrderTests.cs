@@ -17,10 +17,10 @@ public sealed class MapDrawOrderTests
     private const int GridRows = 10;
     private static readonly Point Scroll = new(10, 10);
 
-    private static List<MapDrawItem> Plan(FakeMapView map, int mapLayer = 0, int layerCount = 1, MapOverhang[]? overhangs = null, ITileProjection? projection = null, TileWallSlab[]? slabs = null, MapEntityMotion? motion = null)
+    private static List<MapDrawItem> Plan(FakeMapView map, int mapLayer = 0, int layerCount = 1, MapOverhang[]? overhangs = null, ITileProjection? projection = null, TileWallSlab[]? slabs = null, MapEntityMotion? motion = null, IMapSight? sight = null)
     {
         var drawOrder = new MapDrawOrder();
-        drawOrder.Plan(map, TestRegions.Around(Scroll, GridColumns, GridRows), TestRegions.Around(Scroll, GridColumns, GridRows, TileOverscan.Reaching(ThreeQuarterTestView.ReachBox)), projection ?? ThreeQuarterTestView.Projection, mapLayer, layerCount, overhangs ?? [], slabs ?? [], motion ?? MapEntityMotion.None);
+        drawOrder.Plan(map, TestRegions.Around(Scroll, GridColumns, GridRows), TestRegions.Around(Scroll, GridColumns, GridRows, TileOverscan.Reaching(ThreeQuarterTestView.ReachBox)), projection ?? ThreeQuarterTestView.Projection, mapLayer, layerCount, overhangs ?? [], slabs ?? [], motion ?? MapEntityMotion.None, sight ?? FullMapSight.Instance);
         return [.. drawOrder.Items];
     }
 
@@ -59,6 +59,19 @@ public sealed class MapDrawOrderTests
 
             steps.Advance();
         }
+    }
+
+    [TestMethod]
+    public void Plan_HoldsOnlyWhatTheSightSees()
+    {
+        var map = new FakeMapView();
+        var seen = map.AddBlocking(15, 15);
+        map.AddBlocking(16, 15);
+        map.AddBlocking(17, 15, new Vector2Byte(3, 3));
+
+        var planned = Plan(map, sight: new TestMapSight([seen])).Where(item => item.IsEntity).Select(item => item.EntityId).ToList();
+
+        CollectionAssert.AreEqual(new[] { seen }, planned);
     }
 
     [TestMethod]
@@ -137,7 +150,7 @@ public sealed class MapDrawOrderTests
                 camera.ScrollBy(camera.ApplyDrag(dragOffset));
                 camera.FillGridRegion(TileOverscan.None, grid);
                 camera.FillGridRegion(TileOverscan.Reaching(Isometric.ReachBox), walk);
-                drawOrder.Plan(map, grid, walk, Isometric, 0, 1, [], [], MapEntityMotion.None);
+                drawOrder.Plan(map, grid, walk, Isometric, 0, 1, [], [], MapEntityMotion.None, FullMapSight.Instance);
                 var footprint = camera.FootprintOnScreen(new Point(30, 30), new Point(3, 3)).Bounds;
                 var planned = drawOrder.Items.ToArray().Any(item => item.EntityId == huge && item.Kind == MapDrawItemKind.Blocking);
                 if (footprint.Intersects(screen) && !planned)
@@ -277,8 +290,8 @@ public sealed class MapDrawOrderTests
         var whole = new MapDrawOrder();
         var entities = new MapDrawOrder();
 
-        whole.Plan(map, region, region, projection, (int)MapLayer.Ground, 3, [], [], MapEntityMotion.None);
-        entities.PlanEntities(map, region, projection, (int)MapLayer.Ground, MapEntityMotion.None);
+        whole.Plan(map, region, region, projection, (int)MapLayer.Ground, 3, [], [], MapEntityMotion.None, FullMapSight.Instance);
+        entities.PlanEntities(map, region, projection, (int)MapLayer.Ground, MapEntityMotion.None, FullMapSight.Instance);
 
         Assert.IsTrue(whole.Items.ToArray().Any(static item => !item.IsEntity));
         CollectionAssert.AreEqual(whole.Items.ToArray().Where(static item => item.IsEntity).ToList(), entities.Items.ToArray());

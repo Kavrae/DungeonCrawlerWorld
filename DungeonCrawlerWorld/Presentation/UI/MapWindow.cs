@@ -136,8 +136,8 @@ public sealed class MapWindow : Window, IContentDropTarget
 
         // The renderer's cached images are told when the terrain under them changes -- World.SetTerrain
         // and World.SetStructure publish these for every runtime change, streaming per row.
-        eventBus.Subscribe<TerrainChangedEvent>(_ => _renderer.InvalidateTerrain());
-        eventBus.Subscribe<StructureChangedEvent>(_ => _renderer.InvalidateTerrain());
+        eventBus.Subscribe<TerrainChangedEvent>(changed => _renderer.InvalidateTerrainIn(new MapBounds(changed.X, changed.Y, changed.X + 1, changed.Y + 1, Depth: 1)));
+        eventBus.Subscribe<StructureChangedEvent>(changed => _renderer.InvalidateTerrainIn(new MapBounds(changed.Position.X, changed.Position.Y, changed.Position.X + 1, changed.Position.Y + 1, Depth: 1)));
         eventBus.Subscribe<TerrainLoadedEvent>(loaded => _renderer.InvalidateTerrainIn(loaded.Area));
         eventBus.Subscribe<TerrainUnloadingEvent>(unloading => _renderer.InvalidateTerrainIn(unloading.Area));
 
@@ -211,6 +211,7 @@ public sealed class MapWindow : Window, IContentDropTarget
         _actionTargeting.UpdateHoveredTile(IsPointerOver && (!_pointerState.ContentDrag.Visible || _mapViewState.ArmedDrop is not null) ? _pointerState.CursorPosition : null, ContentAbsolutePosition, standsInPlace: (_pointerState.HeldModifiers & KeyModifiers.Shift) != 0);
 
         _itemLabels.Update(isShown: (_pointerState.HeldModifiers & KeyModifiers.Alt) != 0);
+        _lastClickPick = null;
         HoveredClick = DecideHoveredClick();
 
         // Last, after the camera-follow above, so a frame that re-centres rebuilds the renderer's
@@ -344,7 +345,7 @@ public sealed class MapWindow : Window, IContentDropTarget
     internal void AddHoveredMark(List<MapGroundMark> groundMarks)
     {
         var target = (_pointerState.HeldModifiers & KeyModifiers.Control) != 0 ? MapPickTarget.Anything : MapPickTarget.AnythingButPlayer;
-        if (!IsPointerOver || _pointerState.ContentDrag.Visible || !TryGetPointerHit(_pointerState.CursorPosition, target, out var hit))
+        if (!IsPointerOver || _pointerState.ContentDrag.Visible || !TryGetHoveredHit(_pointerState.CursorPosition, target, out var hit))
         {
             return;
         }
@@ -476,10 +477,10 @@ public sealed class MapWindow : Window, IContentDropTarget
 
         if ((modifiers & KeyModifiers.Control) != 0)
         {
-            return TryGetPointerHit(mousePosition, out var inspected) ? new MapClickAction(MapClickKind.Inspect, inspected.Tile, Text: InspectText) : default;
+            return TryGetClickHit(mousePosition, MapPickTarget.Anything, out var inspected) ? new MapClickAction(MapClickKind.Inspect, inspected.Tile, Text: InspectText) : default;
         }
 
-        if (!TryGetPointerHit(mousePosition, MapPickTarget.AnythingButPlayer, out var hit))
+        if (!TryGetClickHit(mousePosition, MapPickTarget.AnythingButPlayer, out var hit))
         {
             return default;
         }
@@ -794,6 +795,29 @@ public sealed class MapWindow : Window, IContentDropTarget
         hit = new MapPointerHit(tile, OrderTopmostFirst(tile, occupants, pickedEntityId)) { GroundTile = groundTile, PickedEntityId = pickedEntityId, IsOnItemLabel = isOnItemLabel };
         _lastPointerHit = hit;
         return true;
+    }
+
+    /// <summary>What DecideClick last found under the pointer since this Update began, a miss included; null before it has looked.</summary>
+    private (Point ScreenPosition, MapPickTarget Target, MapPointerHit? Hit)? _lastClickPick;
+
+    /// <summary>TryGetPointerHit for DecideClick, kept for the hovered outline drawn after it (TryGetHoveredHit).</summary>
+    private bool TryGetClickHit(Point screenPosition, MapPickTarget target, out MapPointerHit hit)
+    {
+        var isHit = TryGetPointerHit(screenPosition, target, out hit);
+        _lastClickPick = (screenPosition, target, isHit ? hit : null);
+        return isHit;
+    }
+
+    /// <summary>TryGetPointerHit, or what DecideClick found at the same place this Update: a frame's outline and its cursor text are one pick.</summary>
+    private bool TryGetHoveredHit(Point screenPosition, MapPickTarget target, out MapPointerHit hit)
+    {
+        if (_lastClickPick is { } last && last.ScreenPosition == screenPosition && last.Target == target)
+        {
+            hit = last.Hit!;
+            return last.Hit is not null;
+        }
+
+        return TryGetPointerHit(screenPosition, target, out hit);
     }
 
     private MapPointerHit? _lastPointerHit;

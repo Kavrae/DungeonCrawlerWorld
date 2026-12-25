@@ -46,6 +46,19 @@ public sealed class LineOfSightTests
     }
 
     [TestMethod]
+    public void ATileAlwaysSeesItselfAndTheFourBesideIt()
+    {
+        var walls = new Walls((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1));
+
+        foreach (var tile in new[] { Tile(0, 0), Tile(1, 0), Tile(-1, 0), Tile(0, 1), Tile(0, -1) })
+        {
+            Assert.IsTrue(LineOfSight.IsVisible(Tile(0, 0), tile, walls), $"{tile}");
+        }
+
+        Assert.IsFalse(LineOfSight.IsVisible(Tile(0, 0), Tile(1, 1), walls), "diagonally, between two walls touching at their corners");
+    }
+
+    [TestMethod]
     public void AWallStraightAhead_HidesTheTileBehindIt()
     {
         var walls = new Walls((2, 0));

@@ -163,7 +163,7 @@ public sealed class SimpleHealthRaceTests
     {
         var build = Build();
         var entityId = Spawn(build, Goblin.Id);
-        BodyParts(build).Damage(entityId, partId: 1, amount: 30, effectiveMaximumHealth: 100, now: 0, lockoutFrames: 0);
+        BodyParts(build).Damage(entityId, partId: 1, amount: 30, EmptyPools.Multi<Game.Modules.StatModifiers.Components.StatModifierComponent>(), now: 0, lockoutFrames: 0, out _);
 
         Apply(build, entityId, Fairy.Id);
 

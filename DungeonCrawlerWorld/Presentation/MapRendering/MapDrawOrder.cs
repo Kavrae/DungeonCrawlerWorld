@@ -99,6 +99,10 @@ public readonly record struct MapOverhang(int WallX, int WallY, int AnchorX, int
 /// <b>Only occupied tiles are visited.</b> The walk reads the map's occupied cells (IMapViewQuery.GetOccupiedCellsIn), so an
 /// empty or off-map tile costs nothing but its bit in a column mask.
 /// </para>
+/// <para>
+/// <b>Only what is shown is planned.</b> An entity the sight doesn't show is passed over before anything is read of it, so a
+/// crowd in the dark costs a question each, and whoever draws or picks from the plan need not ask again.
+/// </para>
 /// </remarks>
 public sealed class MapDrawOrder
 {
@@ -122,6 +126,11 @@ public sealed class MapDrawOrder
 
     private MapEntityMotion _motion = MapEntityMotion.None;
 
+    private IMapSight _sight = FullMapSight.Instance;
+
+    /// <summary>Whether this plan holds what the sight makes out below (PlanCreaturesBelow) rather than what it sees.</summary>
+    private bool _plansCreaturesBelow;
+
     private int _shadowedTilesWidth;
 
     /// <summary>The last Plan's items, in draw order; good until the next Plan.</summary>
@@ -134,11 +143,10 @@ public sealed class MapDrawOrder
     /// <param name="overhangs">The walls' live faces and tops, in any order.</param>
     /// <param name="slabs">The walls' slabs and pillars, in any order.</param>
     /// <param name="motion">Where what is mid-step is drawn.</param>
-    public void Plan(IMapViewQuery map, TileRegion grid, TileRegion walk, ITileProjection projection, int mapLayer, int layerCount, ReadOnlySpan<MapOverhang> overhangs, ReadOnlySpan<TileWallSlab> slabs, MapEntityMotion motion)
+    /// <param name="sight">Which entities may be drawn (IMapSight.CanSee): no other is planned.</param>
+    public void Plan(IMapViewQuery map, TileRegion grid, TileRegion walk, ITileProjection projection, int mapLayer, int layerCount, ReadOnlySpan<MapOverhang> overhangs, ReadOnlySpan<TileWallSlab> slabs, MapEntityMotion motion, IMapSight sight)
     {
-        _items.Clear();
-        _bandedItems.Clear();
-        _motion = motion;
+        Begin(motion, sight, plansCreaturesBelow: false);
 
         CollectShadows(map, grid, FlyingShadows.CastingLayerMaskOnto(mapLayer, layerCount));
 
@@ -154,15 +162,32 @@ public sealed class MapDrawOrder
         SortIntoItems();
     }
 
-    /// <summary>Plans only the entities anchored in region, in the order Plan draws them: no walls or shadows, for a reader that picks one (MapEntityPicker).</summary>
-    public void PlanEntities(IMapViewQuery map, TileRegion region, ITileProjection projection, int mapLayer, MapEntityMotion motion)
+    /// <summary>Plans only the entities anchored in region that sight sees, in the order Plan draws them: no walls or shadows, for a reader that picks one (MapEntityPicker).</summary>
+    public void PlanEntities(IMapViewQuery map, TileRegion region, ITileProjection projection, int mapLayer, MapEntityMotion motion, IMapSight sight)
+    {
+        Begin(motion, sight, plansCreaturesBelow: false);
+        AddOccupants(map, region, region, projection, mapLayer);
+        SortIntoItems();
+    }
+
+    /// <summary>PlanEntities for the creatures sight makes out on mapLayer from above it (IMapSight.MakesOutBelow).</summary>
+    public void PlanCreaturesBelow(IMapViewQuery map, TileRegion region, ITileProjection projection, int mapLayer, MapEntityMotion motion, IMapSight sight)
+    {
+        Begin(motion, sight, plansCreaturesBelow: true);
+        AddOccupants(map, region, region, projection, mapLayer);
+        SortIntoItems();
+    }
+
+    private void Begin(MapEntityMotion motion, IMapSight sight, bool plansCreaturesBelow)
     {
         _items.Clear();
         _bandedItems.Clear();
         _motion = motion;
-        AddOccupants(map, region, region, projection, mapLayer);
-        SortIntoItems();
+        _sight = sight;
+        _plansCreaturesBelow = plansCreaturesBelow;
     }
+
+    private bool IsShown(int entityId) => _plansCreaturesBelow ? _sight.MakesOutBelow(entityId) : _sight.CanSee(entityId);
 
     private void AddWalls(ITileProjection projection, ReadOnlySpan<MapOverhang> overhangs, ReadOnlySpan<TileWallSlab> slabs)
     {
@@ -449,7 +474,7 @@ public sealed class MapDrawOrder
 
         foreach (var entityId in occupants)
         {
-            if (entityId == blockingEntityId || !map.TryGetOccupant(entityId, out var occupant))
+            if (entityId == blockingEntityId || !IsShown(entityId) || !map.TryGetOccupant(entityId, out var occupant))
             {
                 continue;
             }
@@ -486,7 +511,7 @@ public sealed class MapDrawOrder
             }
         }
 
-        if (blockingEntityId != -1 && map.TryGetOccupant(blockingEntityId, out var blocking) && IsAnchorTile(projection, blocking, mapX, mapY))
+        if (blockingEntityId != -1 && IsShown(blockingEntityId) && map.TryGetOccupant(blockingEntityId, out var blocking) && IsAnchorTile(projection, blocking, mapX, mapY))
         {
             _items.Add(new MapDrawItem(MapDrawItemKind.Blocking, blockingEntityId, blocking.Position.X, blocking.Position.Y, blocking.Size, SlideOffset: _motion.OffsetOf(blockingEntityId, blocking.Position)));
         }

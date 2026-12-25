@@ -50,17 +50,18 @@ public static class ComplexHealthHeal
     {
         var partCount = bodyParts.Count(entityId);
 
-        if (partCount == 0 || !HealthQueries.TryGetEffectiveMaximum(health, bodyParts, statModifiers, entityId, out var effectiveMaximumHealth))
+        if (partCount == 0)
         {
             return;
         }
 
+        var effectiveMaximumHealth = EffectiveMaximumFor(percentOfMaxHealth, bodyParts, health, statModifiers, entityId);
         var totalAmount = HealthHeal.ComputeAmount(statModifiers, sourceEntityId, entityId, activatorTags, percentOfMaxHealth, flatAmount, effectiveMaximumHealth, appliesHealingModifiers);
         var perPartAmount = totalAmount / partCount;
 
         for (var partId = 0; partId < partCount; partId++)
         {
-            ApplyToPart(bodyParts, entityId, partId, statModifiers, perPartAmount);
+            bodyParts.Heal(entityId, partId, perPartAmount, statModifiers);
         }
 
         PublishAggregateHealEvent(bodyParts, health, eventBus, playerQuery, entityId, sourceEntityId, totalAmount, healType, statModifiers);
@@ -85,13 +86,14 @@ public static class ComplexHealthHeal
         bool appliesHealingModifiers = true)
     {
         var partId = ResolvePartId(bodyParts, entityId, statModifiers, targetRule, targetMode, mathUtility, now);
-        if (partId == -1 || !HealthQueries.TryGetEffectiveMaximum(health, bodyParts, statModifiers, entityId, out var effectiveMaximumHealth))
+        if (partId == -1)
         {
             return;
         }
 
+        var effectiveMaximumHealth = EffectiveMaximumFor(percentOfMaxHealth, bodyParts, health, statModifiers, entityId);
         var amount = HealthHeal.ComputeAmount(statModifiers, sourceEntityId, entityId, activatorTags, percentOfMaxHealth, flatAmount, effectiveMaximumHealth, appliesHealingModifiers);
-        ApplyToPart(bodyParts, entityId, partId, statModifiers, amount);
+        bodyParts.Heal(entityId, partId, amount, statModifiers);
 
         PublishAggregateHealEvent(bodyParts, health, eventBus, playerQuery, entityId, sourceEntityId, amount, healType, statModifiers);
     }
@@ -113,19 +115,17 @@ public static class ComplexHealthHeal
             : BodyPartSelection.PickRandom(bodyParts, entityId, mathUtility);
     }
 
-    private static void ApplyToPart(EntityBodyParts bodyParts, int entityId, int partId, MultiComponentPool<StatModifierComponent> statModifiers, float amount)
+    /// <summary>The entity's modifier-effective maximum health for a heal that is a share of it; 0, without summing its parts, for a flat one.</summary>
+    private static float EffectiveMaximumFor(float percentOfMaxHealth, EntityBodyParts bodyParts, PackedComponentPool<SimpleHealthComponent> health, MultiComponentPool<StatModifierComponent> statModifiers, int entityId) =>
+        percentOfMaxHealth != 0f && HealthQueries.TryGetEffectiveMaximum(health, bodyParts, statModifiers, entityId, out var effectiveMaximumHealth) ? effectiveMaximumHealth : 0f;
+
+    private static void PublishAggregateHealEvent(EntityBodyParts bodyParts, PackedComponentPool<SimpleHealthComponent> health, EventBus eventBus, IPlayerQuery playerQuery, int entityId, int? sourceEntityId, float amount, string healType, MultiComponentPool<StatModifierComponent> statModifiers)
     {
-        if (!bodyParts.TryGet(entityId, partId, out var part))
+        if (!HealthHeal.IsPlayerInvolved(playerQuery, entityId, sourceEntityId))
         {
             return;
         }
 
-        var effectiveMaximumHealth = StatModifierMath.GetEffectiveValue(statModifiers, entityId, StatModifierTarget.MaximumHealth, part.BaseMaximumHealth);
-        bodyParts.Heal(entityId, partId, amount, effectiveMaximumHealth);
-    }
-
-    private static void PublishAggregateHealEvent(EntityBodyParts bodyParts, PackedComponentPool<SimpleHealthComponent> health, EventBus eventBus, IPlayerQuery playerQuery, int entityId, int? sourceEntityId, float amount, string healType, MultiComponentPool<StatModifierComponent> statModifiers)
-    {
         HealthQueries.TryGetTotals(health, bodyParts, statModifiers, entityId, out var totalCurrent, out var effectiveMaximumHealthForEvent);
         HealthHeal.PublishHealEvent(eventBus, playerQuery, entityId, sourceEntityId, amount, healType, totalCurrent, effectiveMaximumHealthForEvent);
     }

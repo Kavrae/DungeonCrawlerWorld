@@ -10,7 +10,10 @@ public static class ActionLockGate
 {
     /// <summary>Whether entityId is currently barred from acting. An entity with no ActionLockComponent at all reads as blocked, unchanged from when this was a countdown.</summary>
     public static bool IsBlocked(PackedComponentPool<ActionLockComponent> actionLocks, int entityId, long now) =>
-        !actionLocks.TryGetReadonly(entityId, out var actionLock) || !FrameDeadline.IsReached(actionLock.UnlockedAtFrame, now);
+        !actionLocks.TryGetReadonly(entityId, out var actionLock) || IsLocked(in actionLock, now);
+
+    /// <summary>Whether actionLock bars its entity from acting as of now, for a caller that already holds it.</summary>
+    public static bool IsLocked(in ActionLockComponent actionLock, long now) => !FrameDeadline.IsReached(actionLock.UnlockedAtFrame, now);
 
     /// <summary>Locks entityId for framesToWait frames from now. Sets the UI's total alongside the deadline, so a fresh action always resets the fraction's denominator too.</summary>
     /// <remarks>A lock with no duration of its own is the entity's standard lock -- the caller resolves it (StandardActionLockFrames). While the entity is held in place (HoldInPlace), a lock ending before the hold does changes only the lock a cure (EndHold) puts back.</remarks>
@@ -84,7 +87,10 @@ public static class ActionLockGate
 
     /// <summary>Whether entityId is held in place as of now (HoldInPlace).</summary>
     public static bool IsHeldInPlace(PackedComponentPool<ActionLockComponent> actionLocks, int entityId, long now) =>
-        actionLocks.TryGetReadonly(entityId, out var actionLock) && !FrameDeadline.IsReached(actionLock.HeldInPlaceUntilFrame, now);
+        actionLocks.TryGetReadonly(entityId, out var actionLock) && IsHeldInPlace(in actionLock, now);
+
+    /// <summary>Whether actionLock holds its entity in place as of now, for a caller that already holds it.</summary>
+    public static bool IsHeldInPlace(in ActionLockComponent actionLock, long now) => !FrameDeadline.IsReached(actionLock.HeldInPlaceUntilFrame, now);
 
     /// <summary>Frees entityId from its current lock as of now -- not while it is held in place.</summary>
     public static void Release(PackedComponentPool<ActionLockComponent> actionLocks, int entityId, long now) =>

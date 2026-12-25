@@ -341,6 +341,8 @@ public sealed class AuraSystem : ISystem
             }
         }
 
+        _sourcePlacementsInField[entityId] = new SourcePlacement(currentPosition);
+
         // A source that isn't simulated is surrounded by occupants that aren't either, and those gain
         // no exposure while frozen (see StartExposuresNear): a shrine spawned into a frozen
         // neighborhood has nothing to scan for. A simulated occupant just across a tier boundary
@@ -360,8 +362,6 @@ public sealed class AuraSystem : ISystem
                 StartExposuresNear(currentPosition, reach);
             }
         }
-
-        _sourcePlacementsInField[entityId] = new SourcePlacement(currentPosition);
     }
 
     /// <summary>Takes every source entityId still carries out of the field, for an entity that left the map: its reach goes with it.</summary>
@@ -597,7 +597,7 @@ public sealed class AuraSystem : ISystem
 
         foreach (var auraId in _auraField.AuraIdsInField)
         {
-            if (_auras.Get(auraId).HasEffects && PowerReachingFootprint(entityId, position, size, auraId) > 0 && !HasExposure(entityId, auraId))
+            if (_auras.Get(auraId).HasEffects && !HasExposure(entityId, auraId) && PowerReachingFootprint(entityId, position, size, auraId) > 0)
             {
                 _exposures.Add(entityId, new AuraExposureComponent(auraId));
                 EnsureTick(entityId);
@@ -628,11 +628,13 @@ public sealed class AuraSystem : ISystem
     }
 
     /// <summary>The strongest power of the aura reaching any tile of a footprint, the sources the entity carries left out (AuraField.PowerReaching): a large entity is in an aura wherever any of its tiles is, and a source never affects the entity carrying it.</summary>
+    /// <remarks>An entity with no source in the field has nothing to leave out, so each tile's total is its power.</remarks>
     private int PowerReachingFootprint(int entityId, Vector3Int position, Vector2Byte size, byte auraId)
     {
+        var hasSourceInField = _sourcePlacementsInField.ContainsKey(entityId);
         if (size.X <= 1 && size.Y <= 1)
         {
-            return _auraField.PowerReaching(position, auraId, entityId);
+            return hasSourceInField ? _auraField.PowerReaching(position, auraId, entityId) : _auraField.GetTotalPowerAt(position, auraId);
         }
 
         var strongest = 0;
@@ -641,9 +643,10 @@ public sealed class AuraSystem : ISystem
             for (var deltaX = 0; deltaX < size.X; deltaX++)
             {
                 var tile = position + new Vector3Int(deltaX, deltaY, 0);
-                if (_auraField.GetTotalPowerAt(tile, auraId) > strongest)
+                var total = _auraField.GetTotalPowerAt(tile, auraId);
+                if (total > strongest)
                 {
-                    strongest = Math.Max(strongest, _auraField.PowerReaching(tile, auraId, entityId));
+                    strongest = hasSourceInField ? Math.Max(strongest, _auraField.PowerReaching(tile, auraId, entityId)) : total;
                 }
             }
         }

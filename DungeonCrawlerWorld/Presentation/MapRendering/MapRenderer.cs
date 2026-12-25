@@ -318,6 +318,18 @@ public sealed class MapRenderer : IDisposable
         }
     }
 
+    /// <summary>Drops the sources that light rather than glow: a light aura draws no glow (AuraGlowBlend), so one carried across the view never rebuilds the glow image.</summary>
+    private void RemoveLightSources(List<PulseSourceReach> pulseSources)
+    {
+        for (var index = pulseSources.Count - 1; index >= 0; index--)
+        {
+            if (_auraView.EmitsLightOf(pulseSources[index].AuraId))
+            {
+                pulseSources.RemoveAt(index);
+            }
+        }
+    }
+
     /// <summary>What the glow image is as of: the field's version with every pulse source reaching the view folded in, so the image is rebuilt when a visible carried aura moves or changes, and not when one out of view does.</summary>
     private static int GlowVersionOf(int fieldVersion, List<PulseSourceReach> pulseSources)
     {
@@ -334,7 +346,7 @@ public sealed class MapRenderer : IDisposable
     /// <summary>Draws one frame of the map: the flat fill, the ground, the ground marks, the walls' tops, then the occupant pass -- lit by the auras' glow.</summary>
     /// <remarks>
     /// Drawn into the UI's one pass (UiRenderService.Batch), in its place among the windows and under their draw offset
-    /// and clip: the map sets the batch's Glow for its own draws and clears it after, which ends the run, so nothing
+    /// and clip: the map sets the batch's Glow for its own draws and clears it after, so nothing
     /// drawn before or after reads the map's light. The ground and the tops are
     /// blitted from their cached images when those match what the camera shows, and drawn directly otherwise (the frame or two
     /// before the first render, a camera moved since Update) -- the same pixels at the old cost.
@@ -351,6 +363,7 @@ public sealed class MapRenderer : IDisposable
         var reach = _camera.Projection.ReachBox;
         var glowRegion = _camera.GridRegionWith(MapGlowTexels.OverscanFor(reach));
         _auraView.CopyPulseSourcesReaching(glowRegion.MinX, glowRegion.MinY, glowRegion.MaxXExclusive, glowRegion.MaxYExclusive, mapLayer, _pulseSourcesInView);
+        RemoveLightSources(_pulseSourcesInView);
         var glowTexture = _glowTexture.Ensure(_renderService.GraphicsDevice, key, glowRegion, GlowVersionOf(_auraView.Version, _pulseSourcesInView), _pulseSourcesInView);
         var batch = _renderService.Batch;
         var lightTexture = _lightTexture.Ensure(_renderService.GraphicsDevice, key, glowRegion, _sight);
@@ -647,10 +660,10 @@ public sealed class MapRenderer : IDisposable
         }
 
         var overscan = TileOverscan.Reaching(_camera.Projection.ReachBox);
-        _belowDrawOrder.PlanEntities(_mapView, _camera.GridRegionWith(_entityMotion.IsAnythingSliding ? overscan.Plus(SlideOverscan) : overscan), _camera.Projection, (int)MapLayer.Ground, _entityMotion);
+        _belowDrawOrder.PlanCreaturesBelow(_mapView, _camera.GridRegionWith(_entityMotion.IsAnythingSliding ? overscan.Plus(SlideOverscan) : overscan), _camera.Projection, (int)MapLayer.Ground, _entityMotion, _sight);
         foreach (ref readonly var item in _belowDrawOrder.Items)
         {
-            if (!_sight.MakesOutBelow(item.EntityId) || !_entityLayout.TryGetLook(item.EntityId, out var look) || look.IsHidden)
+            if (!_entityLayout.TryGetLook(item.EntityId, out var look) || look.IsHidden)
             {
                 continue;
             }
@@ -713,7 +726,8 @@ public sealed class MapRenderer : IDisposable
             _mapView.Bounds.Depth,
             _wallSight.Overhangs,
             _wallSight.Slabs,
-            _entityMotion);
+            _entityMotion,
+            _sight);
 
         var tinyTile = new Point(int.MinValue, int.MinValue);
         var tinyDrawnCount = 0;
@@ -729,11 +743,6 @@ public sealed class MapRenderer : IDisposable
             if (item.Kind == MapDrawItemKind.Overhang)
             {
                 DrawOverhang(batch, _wallSight.Overhangs[item.EntityId]);
-                continue;
-            }
-
-            if (item.IsEntity && !_sight.CanSee(item.EntityId))
-            {
                 continue;
             }
 
@@ -799,8 +808,7 @@ public sealed class MapRenderer : IDisposable
         where TTarget : ISpriteDrawTarget
     {
         var itemIndex = IndexOfStanding(entityId);
-        if (itemIndex < 0 || !_sight.CanSee(entityId) ||
-            !_entityLayout.TryGetLook(entityId, out var look) || look.IsHidden ||
+        if (itemIndex < 0 || !_entityLayout.TryGetLook(entityId, out var look) || look.IsHidden ||
             !_entityLayout.IsDrawnAsSprite(look.Visual, out var sprite) || _spriteSheetService.GetTexture(sprite.Sheet) is not { } texture)
         {
             return;
@@ -835,18 +843,23 @@ public sealed class MapRenderer : IDisposable
     }
 
     /// <summary>Whether anything drawn after the item at itemIndex -- another entity's sprite, or a wall left tall in front of it -- is over the painted part of its sprite.</summary>
-    /// <remarks>The painted parts are read only of two sprites whose whole boxes meet (SpriteSheetService.PaintedArea).</remarks>
+    /// <remarks>What an entity looks like is asked only when its ground, grown by the farthest a sprite reaches, meets the covered sprite, and the painted parts are read only of two sprites whose whole boxes meet (SpriteSheetService.PaintedArea).</remarks>
     private bool IsCovered(int itemIndex, Rectangle drawnArea, SpriteView sprite, TileFootprintScreen footprint)
     {
         var items = _drawOrder.Items;
         ref readonly var covered = ref items[itemIndex];
-        var ground = new TileGround(new Vector2(covered.MapX, covered.MapY), new Vector2(covered.Size.X, covered.Size.Y));
+        var reach = _camera.Projection.ReachBox;
+        var tile = footprint.TileScreenSize;
+        var reachAbove = (reach.RowsAbove + 1) * tile.Y;
+        var reachBeside = (reach.ColumnsBeside + 1) * tile.X;
+        var reachBelow = (reach.RowsBelow + 1) * tile.Y;
+        var coveredGround = new TileGround(new Vector2(covered.MapX, covered.MapY), new Vector2(covered.Size.X, covered.Size.Y));
         for (var index = itemIndex + 1; index < items.Length; index++)
         {
             ref readonly var item = ref items[index];
             if (item.Kind is MapDrawItemKind.WallSlab or MapDrawItemKind.Overhang)
             {
-                if (TryGetTallCover(item, ground, out var cover) &&
+                if (TryGetTallCover(item, coveredGround, out var cover) &&
                     cover.Intersects(drawnArea) && cover.Intersects(_entityLayout.PaintedAreaOf(sprite, footprint, covered.Size)))
                 {
                     return true;
@@ -855,8 +868,19 @@ public sealed class MapRenderer : IDisposable
                 continue;
             }
 
-            if (item.Kind is not (MapDrawItemKind.Blocking or MapDrawItemKind.Phasing) || !_sight.CanSee(item.EntityId) ||
-                !_entityLayout.TryGetLook(item.EntityId, out var look) || look.IsHidden || !_entityLayout.IsDrawnAsSprite(look.Visual, out var coveringSprite))
+            if (item.Kind is not (MapDrawItemKind.Blocking or MapDrawItemKind.Phasing))
+            {
+                continue;
+            }
+
+            var ground = _entityLayout.FootprintDrawnAt(new Point(item.MapX, item.MapY), item.Size, item.SlideOffset);
+            if (ground.TopLeft.X - reachBeside >= drawnArea.Right || ground.TopLeft.X + ground.Size.X + reachBeside <= drawnArea.Left ||
+                ground.TopLeft.Y - reachAbove >= drawnArea.Bottom || ground.TopLeft.Y + ground.Size.Y + reachBelow <= drawnArea.Top)
+            {
+                continue;
+            }
+
+            if (!_entityLayout.TryGetLook(item.EntityId, out var look) || look.IsHidden || !_entityLayout.IsDrawnAsSprite(look.Visual, out var coveringSprite))
             {
                 continue;
             }

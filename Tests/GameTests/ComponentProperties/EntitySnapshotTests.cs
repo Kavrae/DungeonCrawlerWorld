@@ -168,7 +168,7 @@ public sealed class EntitySnapshotTests
         var entityId = source.Factory.Spawn(Game.Blueprints.Races.Goblin.Id, 2, 2);
         source.Context.EntityFactory.Skeletons.EnsureBuilt(entityId);
         var sourceParts = source.Context.EffectServices.BodyParts;
-        sourceParts.Damage(entityId, partId: 1, amount: 30, effectiveMaximumHealth: 100, now: 0, lockoutFrames: 0);
+        sourceParts.Damage(entityId, partId: 1, amount: 30, EmptyPools.Multi<Game.Modules.StatModifiers.Components.StatModifierComponent>(), now: 0, lockoutFrames: 0, out _);
         source.Factory.Apply(entityId, source.Context.Definitions.GetId(Game.Blueprints.Races.Rat.Id));
         var json = new GameEntitySnapshots(source.Context, source.World).Capture([entityId]).Json!;
 

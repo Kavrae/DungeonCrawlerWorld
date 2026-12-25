@@ -90,20 +90,19 @@ public sealed class BodyPartBurningSystem : ISystem
 
         var source = timer.Source;
 
-        if (_bodyParts.TryGet(entityId, timer.PartId, out _) && !_immunities.IsImmuneTo(entityId, StatusEffectTypeFacts.DamageTypeOf(StatusEffectType.Burning)))
+        if (timer.PartId < _bodyParts.Count(entityId) && !_immunities.IsImmuneTo(entityId, StatusEffectTypeFacts.DamageTypeOf(StatusEffectType.Burning)))
         {
             var effectiveAmount = MathF.Max(HealthDamage.MinimumStatusEffectTickDamage, HealthDamage.ReducedByModifiers(_statModifiers, entityId, new DamagePortionAmount(StatusEffectTypeFacts.DamageTypeOf(StatusEffectType.Burning), stackCount), GameplayTagSet.Empty));
             var wasDead = _deadEntities.Has(entityId);
 
-            var healthRemoved = BodyPartDamageEffects.ApplyToPart(_bodyParts, entityId, timer.PartId, _statModifiers, effectiveAmount, now);
-            _damageLedger.Record(entityId, source, healthRemoved, now);
-            // Refreshed unconditionally, not only when ApplyToPart's own 0-only lockout fires --
+            // The lockout is refreshed on every tick, not only when the part lands at 0 --
             // a part that gets singed but never fully disabled (a small part like a Foot against
             // a lightly-stacked burn) would otherwise have zero regen protection once the fire's
             // stacks run out, since BodyPartSelection.PickLowestPercentage's separate "is
             // currently burning" exclusion stops applying the instant the last stack ticks off.
-            BodyPartDamageEffects.ResetRegenLockout(_bodyParts, entityId, timer.PartId, now);
-            BodyPartDamageEffects.PublishDamageEvents(_health, _bodyParts, _eventBus, entityId, timer.PartId, effectiveAmount, source, _playerQuery, StatusEffectLabel.Describe(StatusEffectType.Burning), _statModifiers, _deadEntities);
+            var healthRemoved = BodyPartDamageEffects.ApplyAfflictionTickToPart(_bodyParts, entityId, timer.PartId, _statModifiers, effectiveAmount, now, out var burnedPart);
+            _damageLedger.Record(entityId, source, healthRemoved, now);
+            BodyPartDamageEffects.PublishDamageEvents(_health, _bodyParts, _eventBus, entityId, in burnedPart, effectiveAmount, source, _playerQuery, StatusEffectLabel.Describe(StatusEffectType.Burning), _statModifiers, _deadEntities);
 
             if (!wasDead)
             {

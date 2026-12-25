@@ -56,7 +56,7 @@ public sealed class ComponentInspectionViewTests
     {
         var session = Bootstrap();
         var entityId = session.Internals.Factory.Spawn(SpawnRequest.At(session.Catalogs.Definitions.GetId(Goblin.Id), new Vector3Int(5, 5, (int)MapLayer.Ground)) with { Seed = 1 });
-        session.Views.EntityBodyParts.Damage(entityId, partId: 0, amount: 5, effectiveMaximumHealth: 90, now: 0, lockoutFrames: 0);
+        session.Views.EntityBodyParts.Damage(entityId, partId: 0, amount: 5, session.EcsContext.ComponentManager.GetMultiPool<StatModifierComponent>(), now: 0, lockoutFrames: 0, out _);
         var parts = new List<Game.Modules.Health.BodyPartView>();
         foreach (var part in session.Views.EntityBodyParts.Parts(entityId))
         {

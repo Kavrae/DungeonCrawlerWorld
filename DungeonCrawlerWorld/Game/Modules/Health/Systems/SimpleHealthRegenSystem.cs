@@ -73,7 +73,7 @@ public sealed class SimpleHealthRegenSystem : ITieredSystem
     private void Regenerate(int entityId, float seconds, long now)
     {
         // A corpse shouldn't regenerate back above 0.
-        if (_deadEntities.Has(entityId))
+        if (_deadEntities.Has(entityId) || !HealthQueries.HasMissingHealth(_healthComponents, _bodyParts, _statModifiers, entityId))
         {
             return;
         }
@@ -85,6 +85,6 @@ public sealed class SimpleHealthRegenSystem : ITieredSystem
             return;
         }
 
-        HealthHeal.Apply(_healthComponents, entityId, percentOfMaxHealth: 0f, now, _statModifiers, _bodyParts, _deadEntities, flatAmount: effectiveRegen, sourceEntityId: entityId, eventBus: _eventBus, playerQuery: _playerQuery, floatingTextFeed: _floatingTextFeed, healCategory: ResourceGainCategory.Regeneration, healType: "Regeneration", appliesHealingModifiers: false);
+        HealthHeal.ApplyToMissingHealth(_healthComponents, entityId, percentOfMaxHealth: 0f, now, _statModifiers, _bodyParts, _eventBus, _playerQuery, _floatingTextFeed, ResourceGainCategory.Regeneration, flatAmount: effectiveRegen, sourceEntityId: entityId, activatorTags: default, BodyPartTargetMode.All, targetRule: null, mathUtility: null, healType: "Regeneration", appliesHealingModifiers: false);
     }
 }

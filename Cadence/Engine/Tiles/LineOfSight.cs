@@ -33,7 +33,9 @@ public static class LineOfSight
     ];
 
     /// <summary>Whether to is visible from from, on from's map layer.</summary>
-    public static bool IsVisible(Vector3Int from, Vector3Int to, ISightBlockers walls) => FindLine(from, to, walls, out _);
+    /// <remarks>A tile always sees itself and the four beside it: no tile lies between them, and no corner gap.</remarks>
+    public static bool IsVisible(Vector3Int from, Vector3Int to, ISightBlockers walls) =>
+        System.Math.Abs(to.X - from.X) + System.Math.Abs(to.Y - from.Y) <= 1 || FindLine(from, to, walls, out _);
 
     /// <summary>Whether tile is visible from any tile of the footprint at origin.</summary>
     /// <remarks>The footprint tile nearest tile is tried first, since it is the likeliest to see it.</remarks>
