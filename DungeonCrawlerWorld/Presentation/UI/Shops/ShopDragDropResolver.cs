@@ -1,6 +1,7 @@
-using Game.Modules.Shops;
+using Game.Modules.Currency;
 using Game.Views;
 using Presentation.Input.DragDrop;
+using Presentation.UI.Inventory;
 
 namespace Presentation.UI.Shops;
 
@@ -12,41 +13,33 @@ namespace Presentation.UI.Shops;
 /// never itself shop-registered, but a trade column's real shop-side counterpart is -- Trade gets
 /// first refusal on anything touching its own reserved entities).
 /// </summary>
-internal sealed class ShopDragDropResolver(ShopView shopView, ShopCommands shopCommands) : IDragDropResolver
+internal sealed class ShopDragDropResolver(ShopView shopView, StackMoves stackMoves) : IDragDropResolver
 {
-    public bool TryResolve(in DragDropContext context)
+    public bool TryResolveStack(in DragDropContext context, uint stackInstanceId, out StackMove? move)
     {
-        var originIsShop = shopView.IsTradingShop(context.OriginEntityId);
-        var destinationIsShop = shopView.IsTradingShop(context.DestinationEntityId);
-
-        if (context.ItemStackInstanceId is { } stackInstanceId)
+        if (shopView.IsTradingShop(context.OriginEntityId))
         {
-            if (originIsShop)
-            {
-                // Dragged out of the shop's own grid, into the player's -- a purchase.
-                shopCommands.TryBuyFromShop(context.DestinationEntityId, context.OriginEntityId, stackInstanceId);
-                return true;
-            }
-
-            if (destinationIsShop)
-            {
-                // Dragged out of the player's own grid, into the shop's -- a sale.
-                shopCommands.TrySellToShop(context.OriginEntityId, context.DestinationEntityId, stackInstanceId);
-                return true;
-            }
-
-            return false;
+            move = stackMoves.Purchase(context.DestinationEntityId, context.OriginEntityId, holderEntityId: context.OriginEntityId, stackInstanceId);
+            return true;
         }
 
-        if (context.CurrencyType is not null)
+        if (shopView.IsTradingShop(context.DestinationEntityId))
         {
-            // A shop's own currency can never be directly dragged out -- claim and no-op. A
-            // non-shop-origin currency drag (including one landing on a shop, an ordinary Give) is
-            // left to PlainInventoryDragDropResolver, which already routes through the same
-            // shop-aware ShopActions.TryGiveCurrencyToShop chokepoint.
-            return originIsShop;
+            move = stackMoves.Sale(context.OriginEntityId, context.DestinationEntityId, holderEntityId: context.OriginEntityId, stackInstanceId);
+            return true;
         }
 
+        move = null;
         return false;
+    }
+
+    /// <remarks>
+    /// A shop's own currency can never be directly dragged out -- claimed, and nothing moves. Any other currency drag
+    /// (including one landing on a shop, an ordinary Give) is left to PlainInventoryDragDropResolver.
+    /// </remarks>
+    public bool TryResolveCurrency(in DragDropContext context, CurrencyType currencyType, out StackMove? move)
+    {
+        move = null;
+        return shopView.IsTradingShop(context.OriginEntityId);
     }
 }

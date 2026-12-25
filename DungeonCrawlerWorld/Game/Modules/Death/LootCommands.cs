@@ -39,7 +39,7 @@ public sealed class LootCommands(ComponentManager componentManager, ItemCatalog 
          InventoryActions.CanLootAny(componentManager, itemCatalog, lootedEntityId, looterEntityId, playerQuery));
 
     /// <summary>Moves everything lootedEntityId holds -- every item stack, merging into the looter's interchangeable ones, and all currency -- to looterEntityId, marking it looted.</summary>
-    /// <remarks>The one Take All: a loot window's option and the map's on a chest or pile both call it. The caller has checked the looter may reach it (ContainerAccess). What doesn't fit stays.</remarks>
+    /// <remarks>The one Take All: a loot window's button and the map's option on a chest or pile both call it. The caller has checked the looter may reach it (ContainerAccess). What doesn't fit stays.</remarks>
     public void TakeAll(int lootedEntityId, int looterEntityId)
     {
         MarkLooted(lootedEntityId);

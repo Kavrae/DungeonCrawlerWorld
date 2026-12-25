@@ -10,5 +10,6 @@ public readonly record struct ContentDragStart(object Payload, Vector2 SourceSiz
 public interface IContentDragSource
 {
     /// <summary>Whether a press at pressPosition picks something up, and if so what.</summary>
-    bool TryBeginContentDrag(Point pressPosition, out ContentDragStart start);
+    /// <param name="modifiers">The modifier keys held as the button went down: how much is picked up can depend on them, and nothing held or let go of later changes it.</param>
+    bool TryBeginContentDrag(Point pressPosition, KeyModifiers modifiers, out ContentDragStart start);
 }

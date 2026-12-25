@@ -18,7 +18,7 @@ using UIEngine.UI;
 
 namespace Tests.Presentation;
 
-/// <summary>While a loot or shop window is open, a double-click on a stack moves the whole stack as the "Give"/"Take" or "Sell All"/"Buy All" option does, in place of activating it.</summary>
+/// <summary>While a loot or shop window is open, a double-click on a stack moves the whole stack as the "Give"/"Take" or "Sell"/"Buy" option does, in place of activating it.</summary>
 [TestClass]
 [DoNotParallelize]
 public sealed class InventoryGridContentSecondaryDoubleClickTests
@@ -146,7 +146,7 @@ public sealed class InventoryGridContentSecondaryDoubleClickTests
         var broke = Build(CorpseEntityId, secondaryTargetEntityId: CorpseEntityId, secondaryIsShop: true);
         var brokeCell = Cell(broke);
         brokeCell.HandleDoubleClick(brokeCell.Rectangle.Center);
-        Assert.AreEqual(0, UnitsHeldBy(broke, PlayerEntityId), "Refused as Buy All is: the player hasn't the Gold.");
+        Assert.AreEqual(0, UnitsHeldBy(broke, PlayerEntityId), "Refused as Buy is: the player hasn't the Gold.");
 
         var fixture = Build(CorpseEntityId, secondaryTargetEntityId: CorpseEntityId, secondaryIsShop: true, playerGold: 1000);
         var cell = Cell(fixture);

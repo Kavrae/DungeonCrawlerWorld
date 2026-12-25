@@ -1,3 +1,6 @@
+using Game.Modules.Currency;
+using Presentation.UI.Inventory;
+
 namespace Presentation.Input.DragDrop;
 
 /// <summary>
@@ -6,14 +9,17 @@ namespace Presentation.Input.DragDrop;
 /// the drag, instead of accumulating every feature's eligibility rules inline. See
 /// InventoryTransferDropHandler's constructor for registration order.
 /// </summary>
+/// <remarks>
+/// A resolver claims a drag by who the origin and destination entities are, whether or not anything can move (an
+/// unaffordable purchase is still claimed). One that isn't the right owner for the drag returns false, so the next one in
+/// priority order gets a chance.
+/// </remarks>
 internal interface IDragDropResolver
 {
-    /// <summary>
-    /// Returns true once this resolver has claimed the drag -- based on who the origin/destination
-    /// entities are, regardless of whether the underlying action it performed inside actually
-    /// succeeded (e.g. an unaffordable shop purchase still claims the drag, it just moves nothing).
-    /// Dispatch stops at the first true; a resolver that isn't the right owner for this drag returns
-    /// false so the next one in priority order gets a chance.
-    /// </summary>
-    bool TryResolve(in DragDropContext context);
+    /// <summary>Whether this resolver claims the drag of context's stack, and the move it makes there -- the handler carries it out by the amount dragged.</summary>
+    /// <param name="move">Null when the drag is claimed and may not move anything.</param>
+    bool TryResolveStack(in DragDropContext context, uint stackInstanceId, out StackMove? move);
+
+    /// <summary>TryResolveStack for a drag of context's currency.</summary>
+    bool TryResolveCurrency(in DragDropContext context, CurrencyType currencyType, out StackMove? move);
 }

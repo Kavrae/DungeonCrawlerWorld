@@ -388,6 +388,32 @@ public sealed class TradeWindowTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void StagedCredits_GoBackToTheirOwners_WhetherOrNotTheTradeCompletes(bool completes)
+    {
+        var (window, componentManager, _) = Build();
+        componentManager.Merge(TradePlayerEntityId, new CurrencyComponent(gold: 10, credits: 5));
+        componentManager.Merge(TradeShopEntityId, new CurrencyComponent(gold: 0, credits: 3));
+        window.Update(new GameTime());
+
+        if (completes)
+        {
+            var complete = FindButton(window, "Complete");
+            complete.HandleClick(complete.Rectangle.Center);
+        }
+        else
+        {
+            window.ReturnEverythingToOwners();
+        }
+
+        var currencies = componentManager.GetPackedPool<CurrencyComponent>();
+        Assert.AreEqual((completes ? 0 : 10, 5), (currencies.GetReadonly(PlayerEntityId).Gold, currencies.GetReadonly(PlayerEntityId).Credits));
+        Assert.AreEqual((completes ? 10 : 0, 3), (currencies.GetReadonly(ShopEntityId).Gold, currencies.GetReadonly(ShopEntityId).Credits));
+        Assert.AreEqual((0, 0), (currencies.GetReadonly(TradePlayerEntityId).Credits, currencies.GetReadonly(TradeShopEntityId).Credits));
+    }
+
+    [TestMethod]
     public void Complete_AnItemThePlayerAlreadyHolds_MergesIntoThePlayersExistingStack()
     {
         var (window, componentManager, _) = Build();

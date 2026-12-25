@@ -84,6 +84,8 @@ public sealed class ItemWindowCoordinator
 
         ItemComparison = new ItemComparisonController(_mapViewState, ItemDetails, comparisonWindow, contents, inventoryView, itemCatalog, () => OpenGridWindows(trade), entityId => WindowHoldingItemsOf(entityId, trade));
         shellServices.ItemHoverDetails.Popup = ItemComparison;
+        shellServices.AmountPrompt.Opened += _ => shellServices.ItemHoverDetails.IsAmountAsked = true;
+        shellServices.AmountPrompt.Closed += () => shellServices.ItemHoverDetails.IsAmountAsked = false;
         ItemDetails.OnCompareRequested = (entityId, stackInstanceId) => ItemComparison.Arm(entityId, stackInstanceId);
 
         Inventory.OnItemSelected = OnItemClicked;

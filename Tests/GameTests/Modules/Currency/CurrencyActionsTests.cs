@@ -1,6 +1,7 @@
 using Engine.ECS.Components;
 using Game.Modules.Currency;
 using Game.Modules.Currency.Components;
+using Game.Modules.Inventory;
 
 namespace Tests.GameTests.Modules.Currency;
 
@@ -15,38 +16,38 @@ public sealed class CurrencyActionsTests
     }
 
     [TestMethod]
-    public void TryTransfer_SameEntity_ReturnsFalseAndDoesNotChangeBalance()
+    public void MoveCurrency_SameEntity_MovesNothingAndDoesNotChangeBalance()
     {
         var manager = CreateRegisteredManager();
         manager.Merge(0, new CurrencyComponent(gold: 5, credits: 0));
 
-        var result = CurrencyActions.TryTransfer(manager, sourceEntityId: 0, destinationEntityId: 0, CurrencyType.Gold);
+        var result = CurrencyActions.MoveCurrency(manager, sourceEntityId: 0, destinationEntityId: 0, CurrencyType.Gold, TransferAmount.Whole);
 
-        Assert.IsFalse(result);
+        Assert.AreEqual(0, result);
         Assert.AreEqual(5, manager.GetPackedPool<CurrencyComponent>().GetReadonly(0).Gold);
     }
 
     [TestMethod]
-    public void TryTransfer_ZeroBalance_ReturnsFalse()
+    public void MoveCurrency_ZeroBalance_MovesNothing()
     {
         var manager = CreateRegisteredManager();
         manager.Merge(0, new CurrencyComponent(gold: 0, credits: 3));
 
-        var result = CurrencyActions.TryTransfer(manager, sourceEntityId: 0, destinationEntityId: 1, CurrencyType.Gold);
+        var result = CurrencyActions.MoveCurrency(manager, sourceEntityId: 0, destinationEntityId: 1, CurrencyType.Gold, TransferAmount.Whole);
 
-        Assert.IsFalse(result);
+        Assert.AreEqual(0, result);
     }
 
     [TestMethod]
-    public void TryTransfer_Gold_NonzeroBalance_MovesEntireBalanceAndZeroesSource()
+    public void MoveCurrency_Gold_NonzeroBalance_MovesEntireBalanceAndZeroesSource()
     {
         var manager = CreateRegisteredManager();
         manager.Merge(0, new CurrencyComponent(gold: 7, credits: 2));
         manager.Merge(1, new CurrencyComponent(gold: 3, credits: 1));
 
-        var result = CurrencyActions.TryTransfer(manager, sourceEntityId: 0, destinationEntityId: 1, CurrencyType.Gold);
+        var result = CurrencyActions.MoveCurrency(manager, sourceEntityId: 0, destinationEntityId: 1, CurrencyType.Gold, TransferAmount.Whole);
 
-        Assert.IsTrue(result);
+        Assert.IsGreaterThan(0, result);
         var pool = manager.GetPackedPool<CurrencyComponent>();
         var source = pool.GetReadonly(0);
         var destination = pool.GetReadonly(1);
@@ -57,15 +58,15 @@ public sealed class CurrencyActionsTests
     }
 
     [TestMethod]
-    public void TryTransfer_Credits_NonzeroBalance_MovesEntireBalanceAndZeroesSource()
+    public void MoveCurrency_Credits_NonzeroBalance_MovesEntireBalanceAndZeroesSource()
     {
         var manager = CreateRegisteredManager();
         manager.Merge(0, new CurrencyComponent(gold: 4, credits: 6));
         manager.Merge(1, new CurrencyComponent(gold: 1, credits: 2));
 
-        var result = CurrencyActions.TryTransfer(manager, sourceEntityId: 0, destinationEntityId: 1, CurrencyType.Credits);
+        var result = CurrencyActions.MoveCurrency(manager, sourceEntityId: 0, destinationEntityId: 1, CurrencyType.Credits, TransferAmount.Whole);
 
-        Assert.IsTrue(result);
+        Assert.IsGreaterThan(0, result);
         var pool = manager.GetPackedPool<CurrencyComponent>();
         var source = pool.GetReadonly(0);
         var destination = pool.GetReadonly(1);
@@ -73,6 +74,22 @@ public sealed class CurrencyActionsTests
         Assert.AreEqual(0, source.Credits);
         Assert.AreEqual(1, destination.Gold);
         Assert.AreEqual(8, destination.Credits);
+    }
+
+    [TestMethod]
+    [DataRow(70000, 70000)]
+    [DataRow(500000, 100000)]
+    public void MoveCurrency_AnExactAmount_MovesItOrWhatThereIs(int asked, int expectedMoved)
+    {
+        var manager = CreateRegisteredManager();
+        manager.Merge(0, new CurrencyComponent(gold: 100000, credits: 6));
+        manager.Merge(1, new CurrencyComponent(gold: 1, credits: 2));
+
+        Assert.AreEqual(expectedMoved, CurrencyActions.MoveCurrency(manager, sourceEntityId: 0, destinationEntityId: 1, CurrencyType.Gold, TransferAmount.Exactly(asked)));
+
+        var pool = manager.GetPackedPool<CurrencyComponent>();
+        Assert.AreEqual((100000 - expectedMoved, 6), (pool.GetReadonly(0).Gold, pool.GetReadonly(0).Credits));
+        Assert.AreEqual((1 + expectedMoved, 2), (pool.GetReadonly(1).Gold, pool.GetReadonly(1).Credits));
     }
 
     [TestMethod]
@@ -109,9 +126,9 @@ public sealed class CurrencyActionsTests
     {
         var manager = CreateRegisteredManager();
 
-        var result = CurrencyActions.TryTransfer(manager, sourceEntityId: 0, destinationEntityId: 1, CurrencyType.Gold);
+        var result = CurrencyActions.MoveCurrency(manager, sourceEntityId: 0, destinationEntityId: 1, CurrencyType.Gold, TransferAmount.Whole);
 
-        Assert.IsFalse(result);
+        Assert.AreEqual(0, result);
     }
 
     [TestMethod]

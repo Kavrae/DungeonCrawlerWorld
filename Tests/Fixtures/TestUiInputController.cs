@@ -39,7 +39,8 @@ internal static class TestUiInputController
         AbilityScoreWindowController? abilityScoreWindowController = null,
         DiagnosticsWindowController? diagnosticsWindowController = null,
         PointerState? pointerState = null,
-        TargetingModeSwitch? targetingModeSwitch = null)
+        TargetingModeSwitch? targetingModeSwitch = null,
+        IAmountPrompt? amountPrompt = null)
     {
         List<IUiInputHandler> inputHandlers = [new AdminModeInputHandler()];
         AddKeyPress(inputHandlers, Keys.U, healthWindowController is null ? null : healthWindowController.ToggleHealthWindow);
@@ -62,7 +63,7 @@ internal static class TestUiInputController
 
         List<IContentDropHandler> contentDropHandlers =
         [
-            new InventoryTransferDropHandler(mapViewState ?? new MapViewState(), new ShopView(componentManager), new InventoryView(componentManager, itemCatalog), new InventoryCommands(componentManager, itemCatalog, playerQuery), new ShopCommands(componentManager, itemCatalog, eventBus, playerQuery), new CurrencyCommands(componentManager), playerQuery),
+            new InventoryTransferDropHandler(mapViewState ?? new MapViewState(), new ShopView(componentManager), new InventoryView(componentManager, itemCatalog, playerQuery), new StackMoves(itemCatalog, new InventoryView(componentManager, itemCatalog, playerQuery), new InventoryCommands(componentManager, itemCatalog, playerQuery), new ShopCommands(componentManager, itemCatalog, eventBus, playerQuery)), new CurrencyMoves(new CurrencyView(componentManager), new CurrencyCommands(componentManager), new ShopCommands(componentManager, itemCatalog, eventBus, playerQuery)), playerQuery, amountPrompt ?? new TestAmountPrompt()),
         ];
 
         if (layers[UiLayer.StaticHud].OfType<Window>().Select(window => window.Content).OfType<HotbarContent>().FirstOrDefault() is { } hotbarContent)

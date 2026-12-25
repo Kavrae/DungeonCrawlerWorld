@@ -27,10 +27,10 @@ namespace Game.Modules.Inventory.Components;
 /// (InventoryActions.AddItem/AddItemWithOverride) gets a fresh timestamp for
 /// free, with no explicit code at any of them. Merging into an existing stack
 /// only ever mutates that stack's Quantity in place, so its original timestamp is
-/// never touched -- and InventoryActions.TryTransferStack moves a stack by copying this whole
+/// never touched -- and InventoryActions.MoveUnits moves a whole stack by copying this whole
 /// struct verbatim, so a transferred stack normally keeps the timestamp it already had. It has a
 /// setter (unlike the otherwise-identical-shaped StackInstanceId, which never changes) for exactly
-/// one exception: TryTransferStack re-stamps it to "now" when the destination is the player --
+/// one exception: MoveUnits re-stamps it to "now" when the destination is the player --
 /// looting an item into the player's own inventory reads as a fresh acquisition for sort purposes,
 /// regardless of how long it sat in a corpse or another entity's inventory first. Powers the
 /// "recently acquired" sort (see InventorySortOrder.RecentlyAcquiredDescending).
@@ -56,7 +56,7 @@ public partial struct InventoryItemStackComponent(Guid itemDefinitionId, ushort 
     /// <remarks>Public for a snapshot restore, which issues a restored stack a fresh id (decision 17).</remarks>
     public static uint NextStackInstanceId() => (uint)System.Threading.Interlocked.Increment(ref _lastStackInstanceId);
 
-    /// <summary>Hands out the next acquisition sequence number. Its own counter, because TryTransferStack re-stamps a looted stack without changing its identity.</summary>
+    /// <summary>Hands out the next acquisition sequence number. Its own counter, because MoveUnits re-stamps a looted stack without changing its identity.</summary>
     public static uint NextAcquiredSequence() => (uint)System.Threading.Interlocked.Increment(ref _lastAcquiredSequence);
 
     private static int _lastAcquiredSequence;

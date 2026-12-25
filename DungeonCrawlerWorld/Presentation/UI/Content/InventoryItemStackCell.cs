@@ -33,7 +33,7 @@ public enum CellCompareState
 /// </summary>
 /// <summary>Not sealed -- ShopItemStackCell subclasses this for the shop-mode grid (sprite+name+price layout instead of icon+quantity-badge), reusing Configure/the base fill+hover/selected/eligible-glow drawing via its own DrawContent override. See that class's own doc comment.</summary>
 public class InventoryItemStackCell(ElementServices services, SpriteSheetService spriteSheetService)
-    : Element(services), IContentDragSource, IShowsItemStacks
+    : Element(services), IContentDragSource, IContentDropTarget, IShowsItemStacks
 {
     /// <summary>Item Details Comparison's own "eligible to add" glow -- distinct from WindowPalette.AttentionGlow (Gold, the grid-square selected/armed color); also the same color a comparison column's own advantage-highlighted lines use (ItemDetailsWindow.BetterColor), so "green" reads consistently as "good" everywhere this feature touches. Also reused as-is by ShopItemStackCell's own eligible-glow (shop trade eligibility, not comparison, but the same "green means you can" visual language).</summary>
     public static readonly Color CompareEligibleGlowColor = Color.LightGreen;
@@ -60,9 +60,11 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
 
     private readonly TextSizeCache _quantityBadgeTextSize = new();
 
+    private InventoryDropTarget? _dropTarget;
+
     public Guid ItemDefinitionId { get; private set; }
 
-    /// <summary>The entity whose inventory this cell belongs to -- what UiInputController's content-drag path reads as a transfer's origin entity when dropped onto a different entity's own grid (see InventoryActions.TryTransferStack). Every inventory grid has exactly one owning entity, so this is the same value for every cell InventoryGridContent builds.</summary>
+    /// <summary>The entity whose inventory this cell belongs to -- what UiInputController's content-drag path reads as a transfer's origin entity when dropped onto a different entity's own grid (see InventoryActions.MoveUnits). Every inventory grid has exactly one owning entity, so this is the same value for every cell InventoryGridContent builds.</summary>
     public int EntityId { get; private set; }
 
     /// <summary>The exact stack this cell represents -- what UiInputController's content-drag path reads to bind a hotbar slot to one specific physical stack, not just "some stack of this item id" (see ItemHotkeyBindingComponent's own doc comment).</summary>
@@ -96,7 +98,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     /// CompareState by InventoryGridContent.UpdateShopEligibilityState -- true when this item can be
     /// traded with the open shop (ShopActions.CanTrade tag match) AND whichever side would be paying
     /// Gold can currently afford it. False greys the icon out (see DrawBaseAndIcon) and blocks a
-    /// direct drag/Give/Take/Sell All/Buy All (see InventoryTransferDropHandler.AllowsDragStart and
+    /// direct drag/Give/Take/Sell/Buy (see InventoryTransferDropHandler.AllowsDragStart and
     /// BuildItemContextMenu's isShopIneligible) -- closes the currency-drain-style exploit a naive
     /// reuse of plain Give/Take would otherwise open for wrong-tag or unaffordable trades. Distinct
     /// from CanStageInTrade (tag match only, ignoring affordability, see its own doc comment) -- an
@@ -141,6 +143,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
         EntityId = entityId;
         ItemDefinitionId = itemDefinitionId;
         StackInstanceId = stackInstanceId;
+        _dropTarget = null;
         KeyLabel = null;
         _sprite = spriteSheetService.Sprites.FirstOrNull(spriteId);
         _glyph = glyph;
@@ -237,6 +240,9 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
         return isGreyedOut;
     }
 
+    /// <summary>This cell's inventory, and the stack in it dropped on; null for a cell that only displays an item.</summary>
+    public object? DropTargetFor(object payload, Point position) => IsDragSource ? _dropTarget ??= new InventoryDropTarget(EntityId, StackInstanceId) : null;
+
     /// <summary>
     /// Picks up this cell's stack. An item that can neither leave its owner's inventory nor bind to the hotbar (a loot box) has nowhere a drop could send it, and a display-only cell (a
     /// loot box reward) stands for an item rather than holding it -- neither starts a drag.
@@ -245,7 +251,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     /// The ghost is square at the cell's smaller side whatever the cell's shape -- a ShopItemStackCell is 4x wider than
     /// tall, and the ghost draws only the item's icon, which stretched to the cell's width read as squashed (confirmed live).
     /// </remarks>
-    public bool TryBeginContentDrag(Point pressPosition, out ContentDragStart start)
+    public bool TryBeginContentDrag(Point pressPosition, KeyModifiers modifiers, out ContentDragStart start)
     {
         if (!IsDragSource || (!CanTrade && !CanBindToHotbar))
         {
@@ -253,7 +259,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
             return false;
         }
 
-        var payload = new DragPayload(DragPayloadOrigin.InventoryCell, ItemStackInstanceId: StackInstanceId, OriginEntityId: EntityId, CanStageInTrade: CanStageInTrade);
+        var payload = new DragPayload(DragPayloadOrigin.InventoryCell, ItemStackInstanceId: StackInstanceId, OriginEntityId: EntityId, CanStageInTrade: CanStageInTrade).WithAmountFor(modifiers, _quantity);
         var ghostDimension = System.Math.Min(CurrentSize.X, CurrentSize.Y);
         start = new ContentDragStart(payload, new Vector2(ghostDimension, ghostDimension));
         return true;

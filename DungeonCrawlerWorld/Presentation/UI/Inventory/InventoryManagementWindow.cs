@@ -61,7 +61,7 @@ public sealed class InventoryManagementWindow(
         _currentTags = ToTagSet(tagCounts);
         _gridToolbar = new GridControlToolbar(ElementPoolService, InventoryTabContent.SortOptionLabels, InventoryTabContent.TogglesFor(inventoryServices.GridViews.Inventory), InventoryTabContent.SearchGhostText);
         _tabbedContent = new TabbedContent(BuildTabDefinitions(tagCounts), ElementPoolService, FontService, WindowPalette.PanelBackgroundColor, toolbar: _gridToolbar, toolbarHeight: GridControl.RowHeight);
-        _currencyRowContent = new CurrencyRowContent(entityId, inventoryServices, world, contextMenuController, ElementPoolService, _getSecondaryTargetEntityId);
+        _currencyRowContent = new CurrencyRowContent(entityId, inventoryServices, world, contextMenuController, ElementPoolService, _getSecondaryTargetEntityId, mapViewState);
         SetContent(_tabbedContent);
         SetFooterContent(_currencyRowContent, CurrencyRowContent.Height);
 

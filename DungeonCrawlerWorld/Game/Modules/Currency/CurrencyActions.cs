@@ -1,51 +1,30 @@
 using Engine.ECS.Components;
 using Game.Modules.Currency.Components;
+using Game.Modules.Inventory;
 
 namespace Game.Modules.Currency;
 
-/// <summary>
-/// Transfers an entity's entire current balance of one (or every) currency to another entity --
-/// no partial amounts yet, see TODO.md's Context menu amount picker entry. Unlike
-/// InventoryActions.TryTransferStack there's no capacity concept to check (CurrencyComponent is a
-/// single packed value per entity, not a stack list) and no IPlayerQuery needed. Every transfer
-/// reads then writes the WHOLE component on each side (never a partial-field Merge) since
-/// CurrencyModule's registered merge policy is a full overwrite (existing = incoming) -- merging
-/// just a delta would silently zero out the untouched currency field.
-/// </summary>
+/// <summary>Moves currency from one entity to another: an amount of one, or every currency whole.</summary>
+/// <remarks>
+/// Currency has no capacity, so nothing is refused for room. Each side's whole component is read, then written: CurrencyModule's
+/// merge policy overwrites, so merging a partial one would zero the other currency.
+/// </remarks>
 public static class CurrencyActions
 {
-    public static bool TryTransfer(ComponentManager componentManager, int sourceEntityId, int destinationEntityId, CurrencyType type)
+    /// <summary>Moves amount of one currency, as much of it as sourceEntityId holds.</summary>
+    /// <returns>How much moved.</returns>
+    public static int MoveCurrency(ComponentManager componentManager, int sourceEntityId, int destinationEntityId, CurrencyType type, TransferAmount amount)
     {
-        if (sourceEntityId == destinationEntityId)
-        {
-            return false;
-        }
-
-        var pool = componentManager.GetPackedPool<CurrencyComponent>();
-        pool.TryGetReadonly(sourceEntityId, out var source); // defaults to (0,0) if the entity has none yet
-        var amount = GetAmount(source, type);
-        if (amount <= 0)
-        {
-            return false;
-        }
-
-        SetAmount(ref source, type, 0);
-        componentManager.Merge(sourceEntityId, source);
-
-        pool.TryGetReadonly(destinationEntityId, out var destination);
-        SetAmount(ref destination, type, GetAmount(destination, type) + amount);
-        componentManager.Merge(destinationEntityId, destination);
-
-        return true;
+        componentManager.GetPackedPool<CurrencyComponent>().TryGetReadonly(sourceEntityId, out var source);
+        var movedAmount = amount.UnitsOf(source.AmountOf(type));
+        return movedAmount > 0 && TryTransfer(componentManager, sourceEntityId, destinationEntityId, type, movedAmount) ? movedAmount : 0;
     }
 
     /// <summary>
     /// Transfers exactly amount of one currency -- the Shops chokepoint (a trade's Gold side is
     /// never the payer's whole balance). amount &lt;= 0 is a no-op that returns true (a 0-Value item
     /// trades for free, not a failed trade); otherwise fails with no state changed if the source
-    /// can't cover amount. Reads/writes the whole CurrencyComponent on each side same as the
-    /// whole-balance overload above, for the same reason (a partial-field Merge would zero the
-    /// untouched currency).
+    /// can't cover amount. MoveCurrency moves what there is instead.
     /// </summary>
     public static bool TryTransfer(ComponentManager componentManager, int sourceEntityId, int destinationEntityId, CurrencyType type, int amount)
     {
@@ -61,39 +40,32 @@ public static class CurrencyActions
 
         var pool = componentManager.GetPackedPool<CurrencyComponent>();
         pool.TryGetReadonly(sourceEntityId, out var source);
-        if (GetAmount(source, type) < amount)
+        if (source.AmountOf(type) < amount)
         {
             return false;
         }
 
-        SetAmount(ref source, type, GetAmount(source, type) - amount);
+        SetAmount(ref source, type, source.AmountOf(type) - amount);
         componentManager.Merge(sourceEntityId, source);
 
         pool.TryGetReadonly(destinationEntityId, out var destination);
-        SetAmount(ref destination, type, GetAmount(destination, type) + amount);
+        SetAmount(ref destination, type, destination.AmountOf(type) + amount);
         componentManager.Merge(destinationEntityId, destination);
 
         return true;
     }
 
-    /// <summary>Every currency at once -- "Give All"/"Take All" in the Currency context menu. Iterates CurrencyType's own values rather than naming Gold/Credits individually, so a future third currency is picked up automatically.</summary>
+    /// <summary>Every currency at once, whole: looting. Iterates CurrencyType's own values rather than naming Gold/Credits individually, so a future third currency is picked up automatically.</summary>
     public static bool TryTransferAll(ComponentManager componentManager, int sourceEntityId, int destinationEntityId)
     {
         var transferredAny = false;
         foreach (var type in Enum.GetValues<CurrencyType>())
         {
-            transferredAny |= TryTransfer(componentManager, sourceEntityId, destinationEntityId, type);
+            transferredAny |= MoveCurrency(componentManager, sourceEntityId, destinationEntityId, type, TransferAmount.Whole) > 0;
         }
 
         return transferredAny;
     }
-
-    private static int GetAmount(CurrencyComponent currency, CurrencyType type) => type switch
-    {
-        CurrencyType.Gold => currency.Gold,
-        CurrencyType.Credits => currency.Credits,
-        _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
-    };
 
     private static void SetAmount(ref CurrencyComponent currency, CurrencyType type, int amount)
     {

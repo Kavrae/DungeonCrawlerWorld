@@ -294,6 +294,25 @@ public sealed class ToggleItemTests
     }
 
     [TestMethod]
+    public void SplittingALitStack_AndCombiningItAgain_KeepsOneToggleAndOneSourcePerLitUnit_AndAnUnlitOneNeverJoins()
+    {
+        var harness = BuildWithIdols(3);
+        var player = harness.PlayerEntityId;
+        var inventory = harness.Session.Commands.InventoryCommands;
+        harness.Light(player);
+        var litStackId = harness.Light(player);
+
+        var splitStackId = inventory.SplitStack(player, litStackId, TransferAmount.Exactly(1));
+        Assert.AreEqual((2, 2), (harness.ActiveToggleCount(player), harness.HeldSourceCount(player)));
+        Assert.AreEqual(0, inventory.CombineStacks(player, harness.PlainIdolStackId(player), litStackId, TransferAmount.Whole));
+
+        Assert.AreEqual(1, inventory.CombineStacks(player, splitStackId, litStackId, TransferAmount.Whole));
+        Assert.AreEqual((2, 2), (harness.ActiveToggleCount(player), harness.HeldSourceCount(player)));
+        Assert.AreEqual(2, harness.LitIdolStack(player).Quantity);
+        Assert.AreEqual(IdolStrength, harness.PoisonStrengthAt(harness.PlayerAuraTile));
+    }
+
+    [TestMethod]
     public void TransferringALitStack_MovesItsToggleAndSourceToTheReceiver_AndItStaysLit()
     {
         var harness = Build();
@@ -301,7 +320,7 @@ public sealed class ToggleItemTests
         var receiver = harness.CreatePlacedEntity(OtherPosition);
         var litStackId = harness.Light(player);
 
-        Assert.IsTrue(harness.Session.Commands.InventoryCommands.TryTransferStack(player, receiver, litStackId));
+        Assert.IsGreaterThan(0, harness.Session.Commands.InventoryCommands.MoveUnits(player, receiver, litStackId, TransferAmount.Whole));
 
         Assert.AreEqual(0, harness.ActiveToggleCount(player));
         Assert.AreEqual(0, harness.PoisonStrengthAt(harness.PlayerAuraTile));
@@ -310,7 +329,7 @@ public sealed class ToggleItemTests
         Assert.AreEqual(IdolStrength, harness.PoisonStrengthAt(OtherPosition));
         Assert.AreEqual(1, harness.LitIdolStack(receiver).Quantity);
 
-        Assert.IsTrue(harness.Session.Commands.InventoryCommands.TryTransferStack(receiver, player, litStackId));
+        Assert.IsGreaterThan(0, harness.Session.Commands.InventoryCommands.MoveUnits(receiver, player, litStackId, TransferAmount.Whole));
 
         Assert.AreEqual(0, harness.ActiveToggleCount(receiver));
         Assert.AreEqual(0, harness.PoisonStrengthAt(OtherPosition));
@@ -319,7 +338,7 @@ public sealed class ToggleItemTests
     }
 
     [TestMethod]
-    public void MergingTwoLitStacks_KeepsOneToggleAndOneSourcePerLitUnit()
+    public void GivingALitStackToTheHolderOfAnother_JoinsThem_AndKeepsOneToggleAndOneSourcePerLitUnit()
     {
         var harness = Build();
         var player = harness.PlayerEntityId;
@@ -327,10 +346,7 @@ public sealed class ToggleItemTests
         InventoryActions.AddItem(harness.Components, giver, BuiltInItemIds.ToxicIdol, quantity: 1);
         var givenLitStackId = harness.Light(giver);
         harness.Light(player);
-        Assert.IsTrue(harness.Session.Commands.InventoryCommands.TryTransferStack(giver, player, givenLitStackId));
-        Assert.AreEqual(2, harness.ActiveToggleCount(player));
-
-        harness.Session.Commands.InventoryCommands.MergeIntoEquivalentStack(player, givenLitStackId);
+        Assert.IsGreaterThan(0, harness.Session.Commands.InventoryCommands.MoveUnits(giver, player, givenLitStackId, TransferAmount.Whole));
 
         Assert.AreEqual(2, harness.LitIdolStack(player).Quantity);
         Assert.AreEqual(2, harness.ActiveToggleCount(player));
@@ -347,7 +363,7 @@ public sealed class ToggleItemTests
         harness.Components.Merge(corpse, new DeadComponent(TestSources.Entity(player), DiedAtFrame: 0));
         var litStackId = harness.Light(player);
 
-        Assert.IsTrue(harness.Session.Commands.InventoryCommands.TryTransferStack(player, corpse, litStackId));
+        Assert.IsGreaterThan(0, harness.Session.Commands.InventoryCommands.MoveUnits(player, corpse, litStackId, TransferAmount.Whole));
 
         Assert.AreEqual(1, harness.ActiveToggleCount(corpse));
         Assert.AreEqual(IdolStrength, harness.PoisonStrengthAt(OtherPosition));
@@ -361,13 +377,13 @@ public sealed class ToggleItemTests
         var offMapHolder = harness.Ecs.EntityManager.CreateEntity();
         var litStackId = harness.Light(player);
 
-        Assert.IsTrue(harness.Session.Commands.InventoryCommands.TryTransferStack(player, offMapHolder, litStackId));
+        Assert.IsGreaterThan(0, harness.Session.Commands.InventoryCommands.MoveUnits(player, offMapHolder, litStackId, TransferAmount.Whole));
 
         Assert.AreEqual(1, harness.ActiveToggleCount(offMapHolder));
         Assert.AreEqual(0, harness.PoisonStrengthAt(harness.PlayerAuraTile));
         Assert.AreEqual(1, harness.LitIdolStack(offMapHolder).Quantity);
 
-        Assert.IsTrue(harness.Session.Commands.InventoryCommands.TryTransferStack(offMapHolder, player, litStackId));
+        Assert.IsGreaterThan(0, harness.Session.Commands.InventoryCommands.MoveUnits(offMapHolder, player, litStackId, TransferAmount.Whole));
 
         Assert.AreEqual(0, harness.ActiveToggleCount(offMapHolder));
         Assert.AreEqual(IdolStrength, harness.PoisonStrengthAt(harness.PlayerAuraTile));

@@ -127,7 +127,7 @@ internal static class TestMapWindows
             resolvedItemCatalog,
             new TransformView(componentManager),
             new HotkeyBindingView(componentManager),
-            new InventoryView(componentManager, resolvedItemCatalog),
+            new InventoryView(componentManager, resolvedItemCatalog, world),
             TestActionStateViews.Over(componentManager, resolvedActionCatalog, resolvedItemCatalog),
             TestActionStateViews.Targeting(componentManager, world, resolvedActionCatalog, resolvedItemCatalog, world.EntityKeys, new WallsKnownExcept(world, unexploredTiles ?? [])),
             playerCommands, simulationClock: new SimulationClock(), dropPlacement: dropPlacement ?? new TestPlayerItemDrops(), menuCommands: new MenuCommandCatalog());
@@ -144,7 +144,7 @@ internal static class TestMapWindows
         var mapRenderer = new MapRenderer(mapView, auraView, mapViewState.Sight, mapViewState.EntityMotion, camera, services.RenderService, fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver));
         var mapGameOverlay = new MapGameOverlay(mapView, mapViewState, camera, actionTargeting, playerMovement, fontService);
 
-        var mapItemLabels = new MapItemLabels(mapView, mapViewState, camera, new InventoryView(componentManager, resolvedItemCatalog), new CurrencyView(componentManager), resolvedItemCatalog, fontService);
+        var mapItemLabels = new MapItemLabels(mapView, mapViewState, camera, new InventoryView(componentManager, resolvedItemCatalog, world), new CurrencyView(componentManager), resolvedItemCatalog, fontService);
 
         windowService.RegisterFactory(() => new MapWindow(
             services, mapView, mapViewState, eventBus,

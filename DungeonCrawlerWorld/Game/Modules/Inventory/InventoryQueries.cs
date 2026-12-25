@@ -1,6 +1,7 @@
 using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
 using Game.Modules.Actions;
+using Game.Modules.Actions.Components;
 using Game.Modules.Core.Components;
 using Game.Modules.Inventory.Components;
 using Game.Modules.Movement.Components;
@@ -76,6 +77,11 @@ public static class InventoryQueries
         stack = default;
         return false;
     }
+
+    /// <summary>Whether entityId is winding up a use of its stack stackInstanceId, or has one queued: its units may not leave it until then.</summary>
+    public static bool IsStackInUse(ComponentManager componentManager, int entityId, uint stackInstanceId) =>
+        (componentManager.GetPackedPool<PendingWindupComponent>().TryGetReadonly(entityId, out var windup) && windup.Activatable == ActivatableReference.ItemStack(stackInstanceId)) ||
+        (componentManager.GetPackedPool<PendingItemActivationComponent>().TryGetReadonly(entityId, out var activation) && activation.StackInstanceId == stackInstanceId);
 
     internal readonly struct ItemDefinitionMatcher(Guid itemDefinitionId) : IComponentMatcher<InventoryItemStackComponent>
     {

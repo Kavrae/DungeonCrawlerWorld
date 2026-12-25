@@ -3649,35 +3649,6 @@ Related traps:
 Read-only view, tabs, drag-onto-hotbar, and click-to-inspect all landed (`IMPLEMENTATION-NOTES.md`).
 Still open: dragging one grid cell onto another to reorder -- blocked on Standard widget set below.
 
-#### Stack Controls and Partial Stacks
-
-Supersedes the former "Manual stack splitting and merging" entry -- broader scope. Today every
-stack-moving interaction (mouse drag, context menu Give/Take/Sell/Buy, the trade window's Add/Remove)
-is all-or-nothing: the whole stack moves or none of it. Needs a single, consistent control scheme --
-across both mouse actions (drag gestures, modifier keys) and context-menu options -- covering all
-three: move the whole stack, move half (rounded down), and move a player-chosen exact amount (a
-quantity-prompt UI, still not built). Whatever scheme is chosen must work identically in *any* item
-grid (player inventory, corpse/chest loot, shop, trade window), not be special-cased per window.
-Splitting also needs a real primitive: peeling part of a stack off into a new, separate stack instead
-of only being able to move a stack as a whole. And the reverse -- combining two stacks of the same
-item (only stacks with equivalent Overrides can merge, per
-`InventoryActions.AreEquivalentOverrides`) into one, which today only happens automatically as a
-side effect of `AddItem`/`AddItemWithOverride`'s own capacity-driven merging, never player-initiated.
-Investigate how other games solve this (Minecraft's right-click-half/right-click-drag-spread and
-shift-click quick-transfer; WoW's vendor shift-click quantity popup; Path of Exile's shift-click-drag
-quantity slider) before settling on this game's own scheme -- see the industry-standard interface
-investigation in this session's transcript for a starting comparison. Blocked on grid drag-to-reorder
-(above) and a quantity-prompt UI (needs Context menu / mouse button coverage's remaining scope).
-The scheme also covers drags onto the map (`PLAN-unified-pointer-picking.md` Phase 5): into a container on
-a tile and onto the ground both move the whole stack in v1; v2 gives them the same half / exact-amount
-controls as a drag between grids.
-Investigate merging the item drop rules (`Game.Modules.ItemPiles`: `ItemDrop`'s kinds -- one unit, whole
-stack, currency -- moved by `ItemDrops.Move` through `InventoryActions.TryGiveOneUnit`/
-`TryLootStack`) into the new split logic, so a drop is just a split whose destination
-is a tile (a container there, or a new pile) and "Drop" / "Drop All" become the split scheme's whole /
-one / exact-amount choices rather than a separate set of quantities. `TryGiveOneUnit` is already a
-one-unit split into another inventory and is the likely starting point for the split primitive.
-
 #### Equipped-item comparison
 
 Blocked on Equipment existing (Game + Presentation). See Item Details Comparison in
@@ -4187,20 +4158,15 @@ Shift+click a stack to move all of it in one click, with no drag:
 
 Applies to currency and items alike. Dragging a stack already moves all of it, so this is a click
 shortcut for the same transfers: route it through the same calls the drag-drop resolvers make
-(`ShopActions.TryBuyFromShop`/`TrySellToShop`, `ShopActions.TryGiveCurrencyToShop` for currency
-given to a shop, the loot transfer for corpses and containers), so rules like shop eligibility,
+(`StackMoves` for items, `CurrencyMoves` for currency), so rules like shop eligibility,
 pricing, inventory capacity and the Angel Investor trigger can't diverge from dragging.
 
 - **Trade window**: shift+click adds the whole stack to the trade offer, the same as dragging it in.
 - **Not enough money**: transfer as many units as the buyer can afford, and leave the rest.
 - **Not enough inventory room**: transfer as many units as fit, until the inventory is full.
 
-Partial transfers need a way to move part of a stack: `TryBuyFromShop`/`TrySellToShop` move one
-exact stack today, all or nothing. The affordable quantity comes from `ShopStockPricing`'s bulk
-bracket pricing, where each unit's price depends on the shop's stock, so find it by pricing
-quantities against it rather than dividing by a unit price. Room is counted in stacks
-(`InventoryCapacity.HasRoomForNewStack`), so as much as fits means topping up existing stacks of
-the item to their max stack size, then filling free slots.
+The most that can be bought, sold or taken is already worked out ("Stack controls" in `IMPLEMENTATION-NOTES.md`):
+a `StackMove` is limited by price and room, so a click would carry out the same one its drag does.
 
 #### Draw neighborhood borders and the Local radius in Admin Mode
 
@@ -4242,8 +4208,7 @@ action animations, High), plan the sheet layout for them up front.
 
 Research item. Look at Dungeon Settlers' party inventory UI and Elden Ring's inventory/equipment
 screens, and note what's worth adopting for the Inventory window and the Equipment menu (Low,
-below). Check it against the still-open Stack Controls and Partial Stacks (High, above), which
-already calls for a similar industry comparison. A party's members come from Parties (Game).
+below). Check it against the stack controls (`IMPLEMENTATION-NOTES.md`). A party's members come from Parties (Game).
 
 #### Diagonal movement input timing
 
@@ -4679,15 +4644,6 @@ nothing says at a glance that the reason is the cost. Decide whether an unafford
 -- a blue fill on the slot, or the cost badge drawn in a warning colour -- independent of the cooldown sweep
 (`RadialFillRenderer`), since cooldown and affordability are separate reasons a slot can't be used and both are
 worth showing at once.
-
-#### Context menu amount picker
-
-`CurrencyRowContent`'s Give/Take (and their "All" variants)
-always move a currency's *entire* balance; a currency element dragged onto another entity's grid/row
-does the same. Add a textbox popup (reusing `TextBox`, same mechanism `TextBox context menu wiring`
-above wants for Cut/Copy/Paste) letting the player specify a partial amount instead, both for the
-context menu options and (harder -- needs a way to intercept a drag-drop before it resolves) a
-partial-amount drag.
 
 #### Mark items as Sell ("junk"), and a bulk-sell-tab button in shop mode
 

@@ -262,4 +262,20 @@ public sealed class SubmenuTests
 
         Assert.AreEqual(new Vector2(300, 0), DropdownController.PlaceBeside(parent, 0, new Vector2(150, 900), screen), "Taller than the screen: its top stays on screen.");
     }
+
+    [TestMethod]
+    public void ASubmenuOpenedDuringMenuMode_IsNoMenuWindow_SoClosingTheWindowEndsMenuMode()
+    {
+        var harness = new ControlTestHarness();
+        var dialog = ModalDialog.Show(harness.Pool, harness.Layers, ControlTestHarness.ScreenBounds, new ModalDialogRequest("Title", [new DialogButton("OK", static () => { })], CancelButtonIndex: 0));
+        harness.Dropdowns.OpenAt(new Vector2(300, 200), ThreeLevels().Options);
+        harness.Click(Row(harness.Dropdowns.Menu, 1));
+        Assert.IsFalse(harness.Layers.IsMenuWindow(Open(harness)[1]));
+
+        harness.Click(Row(Open(harness)[1], 1));
+        harness.Click(Row(Open(harness)[2], 1));
+        dialog.Close();
+
+        Assert.IsFalse(harness.Layers.IsMenuModeActive);
+    }
 }

@@ -129,14 +129,14 @@ public sealed class DisabledActionInputTests
             itemCatalog,
             new TransformView(componentManager),
             new HotkeyBindingView(componentManager),
-            new InventoryView(componentManager, itemCatalog),
+            new InventoryView(componentManager, itemCatalog, world),
             actionStateView,
             TestActionStateViews.Targeting(componentManager, world, actionCatalog, itemCatalog),
             playerCommands,
             simulationClock: clock, dropPlacement: new TestPlayerItemDrops(), menuCommands: new MenuCommandCatalog());
 
-        var hotbarContent = new HotbarContent(world, mapViewState, new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog), actionStateView, new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus(), TestActionStateViews.EntityActions(componentManager)), itemCatalog, TestFonts.Shared, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), new Vector2(1920, 1080), simulationClock: clock, menuCommands: new MenuCommandCatalog());
-        var hotbarController = new HotbarController(mapViewState, hotbarContent, actionTargeting, new TooltipController(), TestElementPoolServiceFactory.CreateContextMenuController(TestElementPoolServiceFactory.Create(TestFonts.Shared), new UiLayerStack()));
+        var hotbarContent = new HotbarContent(world, mapViewState, new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog, world), actionStateView, new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus(), TestActionStateViews.EntityActions(componentManager)), itemCatalog, TestFonts.Shared, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), new Vector2(1920, 1080), simulationClock: clock, menuCommands: new MenuCommandCatalog());
+        var hotbarController = new HotbarController(mapViewState, hotbarContent, actionTargeting, new TooltipController(), TestElementPoolServiceFactory.CreateContextMenuController(TestElementPoolServiceFactory.Create(TestFonts.Shared), new UiLayerStack()), new TestPlayerItemDrops(), new TestAmountPrompt());
 
         return new Harness
         {

@@ -24,7 +24,7 @@ public static class InventoryCapacity
         NonPlayerHasRoomForNewStacks(componentManager.GetMultiPool<InventoryItemStackComponent>().CountForEntity(entityId), additionalStackCount, StackCapacityOf(componentManager.GetPackedPool<InventoryStackCapacityBonusComponent>(), entityId));
 
     /// <summary>Whether a non-player entity already holding currentStackCount stacks, of stackCapacity, can take additionalStackCount more.</summary>
-    public static bool NonPlayerHasRoomForNewStacks(int currentStackCount, int additionalStackCount, int stackCapacity) =>
+    private static bool NonPlayerHasRoomForNewStacks(int currentStackCount, int additionalStackCount, int stackCapacity) =>
         currentStackCount + additionalStackCount <= stackCapacity;
 
     /// <summary>How many stacks a non-player, limited entity holds at most: MaxNonPlayerStackCount plus its bonus.</summary>

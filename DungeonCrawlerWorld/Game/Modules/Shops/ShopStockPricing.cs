@@ -180,7 +180,7 @@ public static class ShopStockPricing
     /// *effective* current stock level it wants banding computed against, rather than "however much
     /// is literally sitting on shopEntityId's own component pool right now" -- the trade window's
     /// own trade-shop column needs this: a stack staged there has already physically moved off the
-    /// real shop entity (a plain InventoryActions.TryTransferStack, see UiInputController.
+    /// real shop entity (a plain InventoryActions.MoveTradeOfferUnits, see UiInputController.
     /// ResolveTradeAwareItemDrag's "Shop grid &lt;-&gt; Trade: shop column" branch), but hasn't
     /// actually left the shop's *true* ownership yet -- no Gold has changed hands, the trade could
     /// still be cancelled. Deriving currentStock from shopEntityId alone would undercount it (down

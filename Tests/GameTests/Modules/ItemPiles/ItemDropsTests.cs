@@ -194,17 +194,19 @@ public sealed class ItemDropsTests
     }
 
     [TestMethod]
-    public void Currency_DropsOneTypeOrAll_AndNoneHeldIsRefused()
+    public void Currency_DropsTheAmountAskedOfOneType_AndNoneHeldIsRefused()
     {
         var harness = CreateHarness();
         harness.Components.Merge(harness.PlayerEntityId, new CurrencyComponent(gold: 25, credits: 3));
 
-        Assert.AreEqual(ItemDropRefusal.None, harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.AllOf(CurrencyType.Gold), AdjacentTile));
+        Assert.AreEqual(ItemDropRefusal.None, harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.OfCurrency(CurrencyType.Gold, TransferAmount.Exactly(10)), AdjacentTile));
         var pile = harness.PileAt(AdjacentTile);
+        Assert.AreEqual((10, 15), (harness.Currencies.GetReadonly(pile).Gold, harness.Currencies.GetReadonly(harness.PlayerEntityId).Gold));
+        Assert.AreEqual(ItemDropRefusal.None, harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.OfCurrency(CurrencyType.Gold, TransferAmount.Whole), AdjacentTile));
         Assert.AreEqual(25, harness.Currencies.GetReadonly(pile).Gold);
-        Assert.AreEqual(ItemDropRefusal.NothingToDrop, harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.AllOf(CurrencyType.Gold), AdjacentTile));
+        Assert.AreEqual(ItemDropRefusal.NothingToDrop, harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.OfCurrency(CurrencyType.Gold, TransferAmount.Whole), AdjacentTile));
 
-        Assert.AreEqual(ItemDropRefusal.None, harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.AllCurrency, AdjacentTile));
+        Assert.AreEqual(ItemDropRefusal.None, harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.OfCurrency(CurrencyType.Credits, TransferAmount.Whole), AdjacentTile));
         Assert.AreEqual(3, harness.Currencies.GetReadonly(pile).Credits);
         Assert.AreEqual(0, harness.Currencies.GetReadonly(harness.PlayerEntityId).Credits);
     }
@@ -341,7 +343,7 @@ public sealed class ItemDropsTests
         var stackId = harness.GiveItem(Guid.NewGuid(), quantity: 1);
         harness.Components.Merge(harness.PlayerEntityId, new CurrencyComponent(gold: 5, credits: 0));
         harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.WholeStackOf(stackId), AdjacentTile);
-        harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.AllCurrency, AdjacentTile);
+        harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.OfCurrency(CurrencyType.Gold, TransferAmount.Whole), AdjacentTile);
         var pile = harness.PileAt(AdjacentTile);
 
         InventoryActions.LootEveryStack(harness.Components, harness.Build.Context.Items, pile, harness.PlayerEntityId, harness.Build.World);

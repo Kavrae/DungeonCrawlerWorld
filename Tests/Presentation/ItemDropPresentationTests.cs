@@ -1,3 +1,8 @@
+using Game.Views;
+using UIEngine.UI.Content;
+using UIEngine.Input;
+using Presentation.Input.DragDrop;
+using Presentation.Input;
 using Engine.ECS.Components;
 using Engine.Math;
 using Game.Modules.Actions;
@@ -139,6 +144,29 @@ public sealed class ItemDropPresentationTests
         ArriveAt(fixture, BesideTheFarTile);
 
         CollectionAssert.AreEqual(new[] { (drop, FarTile) }, fixture.ConfirmedDrops);
+    }
+
+    [TestMethod]
+    public void ShiftHeldForTheDrag_StillWalks_UntilItIsLetGoAndHeldAgain()
+    {
+        var fixture = BuildMap();
+        var drop = ItemDrop.OneUnitOf(fixture.StackInstanceId);
+        void Hover(bool isShiftHeld) => fixture.Targeting.UpdateHoveredTile(null, Vector2.Zero, standsInPlace: isShiftHeld);
+        Hover(isShiftHeld: true);
+        Assert.IsFalse(fixture.Targeting.CanPutDown(drop, FarTile));
+
+        var arming = new DragDropArming(fixture.Map.MapView, fixture.State, new TestPlayerItemDrops(), fixture.Targeting, new DropCursorText(new CursorTextContent(new PointerState(), TestFonts.Shared), fixture.Targeting), new InventoryView(fixture.Map.ComponentManager, new ItemCatalog(), fixture.Map.World));
+        var drag = new DragPayload(DragPayloadOrigin.InventoryCell, ItemStackInstanceId: fixture.StackInstanceId, OriginEntityId: PlayerEntityId);
+        arming.OnDragStarted(drag);
+        Assert.IsFalse(fixture.Targeting.CanPutDown(drop, FarTile), "A plain drag leaves Shift meaning stand still.");
+        arming.OnDragStarted(drag.WithAmountFor(KeyModifiers.Shift, 3));
+        Assert.IsTrue(fixture.Targeting.CanPutDown(drop, FarTile));
+        Hover(isShiftHeld: true);
+        Assert.IsTrue(fixture.Targeting.CanPutDown(drop, FarTile), "Shift is still held once the amount is asked.");
+
+        Hover(isShiftHeld: false);
+        Hover(isShiftHeld: true);
+        Assert.IsFalse(fixture.Targeting.CanPutDown(drop, FarTile));
     }
 
     [TestMethod]
@@ -310,14 +338,14 @@ public sealed class ItemDropPresentationTests
     }
 
     [TestMethod]
-    public void AHotbarItemSlot_DropsOneUnitOfItsStack()
+    public void AHotbarItemSlot_AnswersItsStackAndItsItemsName()
     {
         var fixture = BuildMap();
         fixture.Map.ComponentManager.GetMultiPool<ItemHotkeyBindingComponent>().Add(PlayerEntityId, new ItemHotkeyBindingComponent(HotkeySlot.Slot2, fixture.StackInstanceId));
 
-        Assert.IsTrue(fixture.Targeting.TryGetSlotDrop(HotkeySlot.Slot2, out var drop));
-        Assert.AreEqual(ItemDrop.OneUnitOf(fixture.StackInstanceId), drop);
-        Assert.IsFalse(fixture.Targeting.TryGetSlotDrop(HotkeySlot.Slot3, out _));
+        Assert.IsTrue(fixture.Targeting.TryGetSlotStack(HotkeySlot.Slot2, out var stack, out var itemName));
+        Assert.AreEqual((fixture.StackInstanceId, "Test Potion"), (stack.StackInstanceId, itemName));
+        Assert.IsFalse(fixture.Targeting.TryGetSlotStack(HotkeySlot.Slot3, out _, out _));
     }
 
     private sealed record GridFixture(Window HostWindow, ContextMenuController ContextMenuController, TestPlayerItemDrops Drops, uint StackInstanceId);
@@ -371,17 +399,14 @@ public sealed class ItemDropPresentationTests
     private static void ClickButton(Button button) => button.HandleClick(button.Rectangle.Center);
 
     [TestMethod]
-    public void ThePlayersOwnCell_OffersDropAndDropAll_ArmingOneUnitAndTheStack()
+    public void ThePlayersOwnCell_OffersDrop_OpeningHowMuch_AndAllArmsTheWholeStack()
     {
         var fixture = BuildGrid(PlayerEntityId);
         var buttons = OpenMenu(fixture);
-
         ClickButton(buttons.Single(button => MenuRows.LabelOf(button) == "Drop"));
-        ClickButton(OpenMenu(fixture).Single(button => MenuRows.LabelOf(button) == "Drop All"));
+        ClickButton(fixture.ContextMenuController.Dropdowns.OpenMenus[1].ChildElements.OfType<Button>().Single(button => MenuRows.LabelOf(button) == "All"));
 
-        CollectionAssert.AreEqual(
-            new[] { ItemDrop.OneUnitOf(fixture.StackInstanceId), ItemDrop.WholeStackOf(fixture.StackInstanceId) },
-            fixture.Drops.ArmedDrops.Select(armed => armed.Drop).ToArray());
+        Assert.AreEqual(ItemDrop.WholeStackOf(fixture.StackInstanceId), fixture.Drops.ArmedDrops.Single().Drop);
     }
 
     [TestMethod]

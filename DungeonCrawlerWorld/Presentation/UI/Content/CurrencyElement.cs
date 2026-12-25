@@ -36,7 +36,7 @@ public sealed class CurrencyElement(ElementServices services, SpriteSheetService
     /// <summary>The entity whose Currency this element represents -- what UiInputController's content-drag path reads as a transfer's origin entity, and what the owning CurrencyRowContent's context menu reads to decide Give vs. Take (mirrors InventoryItemStackCell.EntityId exactly).</summary>
     public int EntityId { get; private set; }
 
-    /// <summary>Which currency this element represents -- which sprite/label it draws, and (via CurrencyActions.TryTransfer) which balance a drag/Give/Take moves.</summary>
+    /// <summary>Which currency this element represents -- which sprite/label it draws, and (via CurrencyMoves) which balance a drag or menu option moves.</summary>
     public CurrencyType Type { get; private set; }
 
     /// <summary>True (the default) draws "Gold : 10" -- Configure's own showLabel param sets this false for just "10" instead, for CurrencyRowContent's trade-window callers, the column being too narrow to spare the label. Set in Configure, not a bare settable property, so a pooled-and-reused element can't carry a stale value from its previous consumer.</summary>
@@ -91,10 +91,10 @@ public sealed class CurrencyElement(ElementServices services, SpriteSheetService
         SpriteOrGlyphRenderer.Draw(spriteBatch, spriteSheetService, sprite, _glyphFontMeasurer, glyph, glyphColor, iconPosition, IconSize, SpriteFit.Contain, Color.White);
     }
 
-    /// <summary>Picks up this row's currency. The ghost is IconSize -- the square icon alone; the whole "Gold : 10 [sprite]" bounds stretched it horizontally.</summary>
-    public bool TryBeginContentDrag(Point pressPosition, out ContentDragStart start)
+    /// <summary>Picks up this row's currency, by the amount modifiers call for (DragPayload.WithAmountFor). The ghost is IconSize -- the square icon alone; the whole "Gold : 10 [sprite]" bounds stretched it horizontally.</summary>
+    public bool TryBeginContentDrag(Point pressPosition, KeyModifiers modifiers, out ContentDragStart start)
     {
-        start = new ContentDragStart(new DragPayload(DragPayloadOrigin.Currency, CurrencyType: Type, OriginEntityId: EntityId), IconSize);
+        start = new ContentDragStart(new DragPayload(DragPayloadOrigin.Currency, CurrencyType: Type, OriginEntityId: EntityId).WithAmountFor(modifiers, _amount), IconSize);
         return true;
     }
 }

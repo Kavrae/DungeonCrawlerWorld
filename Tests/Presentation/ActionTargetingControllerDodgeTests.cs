@@ -100,7 +100,7 @@ public sealed class ActionTargetingControllerDodgeTests
             itemCatalog,
             new TransformView(componentManager),
             new HotkeyBindingView(componentManager),
-            new InventoryView(componentManager, itemCatalog),
+            new InventoryView(componentManager, itemCatalog, world),
             TestActionStateViews.Over(componentManager, actionCatalog, itemCatalog),
             TestActionStateViews.Targeting(componentManager, world, actionCatalog, itemCatalog),
             playerCommands, simulationClock: new SimulationClock(), dropPlacement: new TestPlayerItemDrops(), menuCommands: new MenuCommandCatalog());

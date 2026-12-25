@@ -43,7 +43,7 @@ public sealed class PressHookDispatchTests
 
     private sealed class DragSourceElement(ElementServices services) : PressRecordingElement(services), IContentDragSource
     {
-        public bool TryBeginContentDrag(Point pressPosition, out ContentDragStart start)
+        public bool TryBeginContentDrag(Point pressPosition, KeyModifiers modifiers, out ContentDragStart start)
         {
             start = new ContentDragStart("payload", new Vector2(10, 10));
             return true;

@@ -155,33 +155,13 @@ public static class InventoryActions
         return stackInstanceId;
     }
 
-    /// <summary>
-    /// Manual dense-index walk over entityId's own chain, stopping at the first component matching
-    /// predicate -- the same "no id-indexed direct lookup, so scan by hand" shape
-    /// AbilityScoreEffects.SetBaseValue and InventoryQueries.TryFindByStackInstanceId both already
-    /// use. Returns -1 if nothing matches. Needed (rather than TryGetFirst/TryUpdateFirst) wherever
-    /// the *dense index itself* -- not just the matched value -- is what a caller needs, to mutate
-    /// via UpdateByDenseIndex or read fields (like StackInstanceId) off the match afterward.
-    /// </summary>
-    /// <summary>FindMatchingDenseIndex with the predicate's state passed in rather than captured, so a hot caller allocates no closure per call.</summary>
+    /// <summary>The dense index of entityId's first stack matching predicate, or -1.</summary>
+    /// <remarks>For a caller that needs the index itself, to update or remove the match. The predicate's state is passed in rather than captured, so a call allocates no closure.</remarks>
     private static int FindMatchingDenseIndex<TState>(MultiComponentPool<InventoryItemStackComponent> stacks, int entityId, TState state, Func<InventoryItemStackComponent, TState, bool> predicate)
     {
         for (var denseIndex = stacks.GetFirstDenseIndex(entityId); denseIndex != -1; denseIndex = stacks.GetNextDenseIndex(denseIndex))
         {
             if (predicate(stacks.GetReadonlyByDenseIndex(denseIndex), state))
-            {
-                return denseIndex;
-            }
-        }
-
-        return -1;
-    }
-
-    private static int FindMatchingDenseIndex(MultiComponentPool<InventoryItemStackComponent> stacks, int entityId, Func<InventoryItemStackComponent, bool> predicate)
-    {
-        for (var denseIndex = stacks.GetFirstDenseIndex(entityId); denseIndex != -1; denseIndex = stacks.GetNextDenseIndex(denseIndex))
-        {
-            if (predicate(stacks.GetReadonlyByDenseIndex(denseIndex)))
             {
                 return denseIndex;
             }
@@ -284,166 +264,249 @@ public static class InventoryActions
     public static void SetInventoryDisabled(ComponentManager componentManager, int entityId, bool disabled) =>
         componentManager.Merge(entityId, new InventoryDisabledComponent(disabled));
 
-    /// <summary>
-    /// Moves one exact stack from sourceEntityId to destinationEntityId, preserving its exact
-    /// identity (StackInstanceId, Override, cooldown) -- never merges into an
-    /// existing stack on the destination, even one matching the same item id (looting merges --
-    /// see TryLootStack; giving and trade staging don't, since staging undoes a move by StackInstanceId). Refuses (returns false, no state changed) if source and
-    /// destination are the same entity -- a drop back onto the grid it came from should never
-    /// remove-then-re-add a stack it's already looking at -- or if the stack isn't found, or if the
-    /// destination is a non-player entity already at its stack cap (see InventoryCapacity), or if the
-    /// stack's item can't be traded (ItemDefinition.CanTrade -- a loot box never leaves its owner).
-    ///
-    /// AcquiredSequence is the one field NOT preserved verbatim: when destinationEntityId is
-    /// the player (e.g. "Take" from a corpse/loot window), it's re-stamped to now -- since this
-    /// method never merges, every transfer onto the player is by definition a new stack there, and
-    /// looting something should read as freshly acquired regardless of how long it sat wherever it
-    /// came from. A transfer to any other entity (e.g. "Give" from the player, or between two
-    /// non-player entities) leaves it untouched.
-    /// </summary>
-    public static bool TryTransferStack(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, uint stackInstanceId, IPlayerQuery playerQuery)
+    /// <summary>Moves amount of sourceEntityId's stack stackInstanceId to destinationEntityId: tops up the interchangeable stacks there first, then starts a new one with whatever is left.</summary>
+    /// <remarks>
+    /// Stacks topped up keep their identity, so a hotkey bound to one stays bound, and so does the stack units are taken
+    /// from. A new stack needs a free slot (InventoryCapacity); without one, what didn't fit stays on the source. It keeps
+    /// the moved stack's StackInstanceId when the whole stack was asked for, and is a stack of its own otherwise. Either way
+    /// its units keep their item, Override and cooldown, and on the player it reads as freshly acquired (AcquiredSequence).
+    /// Moves nothing between an entity and itself, or of an item that can't be traded (ItemDefinition.CanTrade).
+    /// </remarks>
+    /// <returns>How many units moved.</returns>
+    public static int MoveUnits(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, uint stackInstanceId, TransferAmount amount, IPlayerQuery playerQuery) =>
+        MoveUnits(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceId, amount, playerQuery, out _, out _);
+
+    /// <summary>MoveUnits between an owner and their trade column, the player's hotkeys following the units they can still use.</summary>
+    /// <remarks>A staged stack is still its owner's, so a slot bound to it must still work once the trade is cancelled, whichever stacks it joined on the way out and back: it follows a stack used up by joining another. It also follows a part taken back
+    /// to the player, whose units stay with them when the trade completes and the rest goes to the shop.</remarks>
+    /// <returns>How many units moved.</returns>
+    public static int MoveTradeOfferUnits(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, uint stackInstanceId, TransferAmount amount, IPlayerQuery playerQuery)
     {
-        if (sourceEntityId == destinationEntityId)
+        var movedQuantity = MoveUnits(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceId, amount, playerQuery, out var landedStackInstanceId, out var isSourceStackGone);
+        if (landedStackInstanceId is { } newStackInstanceId && (isSourceStackGone || destinationEntityId == playerQuery.PlayerEntityId))
         {
-            return false;
+            ItemHotkeyBindingActions.RepointAfterUnitMoved(
+                componentManager.GetMultiPool<ItemHotkeyBindingComponent>(),
+                playerQuery.PlayerEntityId,
+                stackInstanceId,
+                newStackInstanceId,
+                activatedFromSlot: null,
+                oldStackStillHeld: false);
         }
 
-        var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
-
-        var sourceDenseIndex = FindMatchingDenseIndex(stacks, sourceEntityId, stack => stack.StackInstanceId == stackInstanceId);
-        if (sourceDenseIndex == -1 || !InventoryCapacity.HasRoomForNewStack(componentManager, destinationEntityId, playerQuery))
-        {
-            return false;
-        }
-
-        var snapshot = stacks.GetReadonlyByDenseIndex(sourceDenseIndex);
-        if (!CanTrade(itemCatalog, in snapshot))
-        {
-            return false;
-        }
-
-        stacks.RemoveByDenseIndex(sourceDenseIndex);
-
-        if (destinationEntityId == playerQuery.PlayerEntityId)
-        {
-            snapshot.AcquiredSequence = InventoryItemStackComponent.NextAcquiredSequence();
-        }
-
-        InventoryGrant.EnsureInventoryComponentExists(componentManager, destinationEntityId);
-        stacks.Add(destinationEntityId, snapshot);
-        return true;
+        return movedQuantity;
     }
 
-    /// <summary>Loots one stack from sourceEntityId into destinationEntityId: tops up the destination's interchangeable stacks first, then moves whatever is left as its own stack.</summary>
-    /// <remarks>
-    /// Taking from a corpse or a container, as opposed to TryTransferStack, which never merges (trade staging undoes a
-    /// move by StackInstanceId). Stacks merged into keep their identity, so a hotkey bound to one stays bound. The
-    /// remainder keeps the looted stack's StackInstanceId and needs a free stack slot (InventoryCapacity); without one it
-    /// stays on the source with its quantity reduced, so a full NPC still tops up what it already carries. A remainder
-    /// landing on the player is re-stamped as freshly acquired, as TryTransferStack does. Refuses an untradeable item.
-    /// </remarks>
-    /// <returns>Whether any quantity moved.</returns>
-    public static bool TryLootStack(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, uint stackInstanceId, IPlayerQuery playerQuery)
+    /// <param name="landedStackInstanceId">The stack the last unit landed in, which is the moved stack itself when it moved whole into a slot of its own; null when nothing moved.</param>
+    /// <param name="isSourceStackGone">Whether the source holds nothing of the moved stack any more.</param>
+    private static int MoveUnits(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, uint stackInstanceId, TransferAmount amount, IPlayerQuery playerQuery, out uint? landedStackInstanceId, out bool isSourceStackGone)
     {
+        landedStackInstanceId = null;
+        isSourceStackGone = false;
         if (sourceEntityId == destinationEntityId)
         {
-            return false;
+            return 0;
         }
 
         var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
         var sourceDenseIndex = FindMatchingDenseIndex(stacks, sourceEntityId, stackInstanceId, static (stack, id) => stack.StackInstanceId == id);
         if (sourceDenseIndex == -1)
         {
-            return false;
-        }
-
-        var looted = stacks.GetReadonlyByDenseIndex(sourceDenseIndex);
-        if (!CanTrade(itemCatalog, in looted))
-        {
-            return false;
-        }
-
-        var remaining = TopUpInterchangeableStacks(componentManager, stacks, destinationEntityId, in looted);
-
-        if (remaining == 0)
-        {
-            stacks.RemoveByDenseIndex(sourceDenseIndex);
-            return true;
-        }
-
-        if (InventoryCapacity.HasRoomForNewStack(componentManager, destinationEntityId, playerQuery))
-        {
-            stacks.RemoveByDenseIndex(sourceDenseIndex);
-            var remainder = looted with { Quantity = remaining };
-            if (destinationEntityId == playerQuery.PlayerEntityId)
-            {
-                remainder.AcquiredSequence = InventoryItemStackComponent.NextAcquiredSequence();
-            }
-
-            InventoryGrant.EnsureInventoryComponentExists(componentManager, destinationEntityId);
-            stacks.Add(destinationEntityId, remainder);
-            return true;
-        }
-
-        if (remaining == looted.Quantity)
-        {
-            return false;
-        }
-
-        using var lootedStack = stacks.WriteByDenseIndex(sourceDenseIndex);
-        lootedStack.Value.Quantity = remaining;
-        return true;
-    }
-
-    /// <summary>Moves one unit of sourceEntityId's stack stackInstanceId to destinationEntityId, topping up an interchangeable stack there or starting one.</summary>
-    /// <remarks>
-    /// The unit keeps everything a unit of its stack is: its item, Override and cooldown. The stack's
-    /// last unit moves as TryLootStack moves a stack, keeping its StackInstanceId. A unit that starts a new stack needs a
-    /// free stack slot (InventoryCapacity) and is re-stamped as freshly acquired. Refuses an untradeable item.
-    /// </remarks>
-    /// <returns>Whether the unit moved.</returns>
-    public static bool TryGiveOneUnit(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, uint stackInstanceId, IPlayerQuery playerQuery)
-    {
-        if (sourceEntityId == destinationEntityId)
-        {
-            return false;
-        }
-
-        var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
-        var sourceDenseIndex = FindMatchingDenseIndex(stacks, sourceEntityId, stackInstanceId, static (stack, id) => stack.StackInstanceId == id);
-        if (sourceDenseIndex == -1)
-        {
-            return false;
+            return 0;
         }
 
         var source = stacks.GetReadonlyByDenseIndex(sourceDenseIndex);
-        if (source.Quantity <= 1)
-        {
-            return TryLootStack(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceId, playerQuery);
-        }
-
         if (!CanTrade(itemCatalog, in source))
         {
-            return false;
+            return 0;
         }
 
-        var unit = source with { Quantity = 1 };
-        if (TopUpInterchangeableStacks(componentManager, stacks, destinationEntityId, in unit) > 0)
+        var template = StackTemplate.Of(in source);
+        var requestedQuantity = amount.UnitsOf(source.Quantity);
+        var remainingQuantity = TopUpInterchangeableStacks(componentManager, stacks, destinationEntityId, in template, requestedQuantity, out var lastJoinedStackInstanceId);
+        var startsNewStack = remainingQuantity > 0 && InventoryCapacity.HasRoomForNewStack(componentManager, destinationEntityId, playerQuery);
+        var movedQuantity = (ushort)(startsNewStack ? requestedQuantity : requestedQuantity - remainingQuantity);
+        if (movedQuantity == 0)
         {
-            if (!InventoryCapacity.HasRoomForNewStack(componentManager, destinationEntityId, playerQuery))
+            return 0;
+        }
+
+        landedStackInstanceId = lastJoinedStackInstanceId;
+        isSourceStackGone = movedQuantity == source.Quantity;
+        if (isSourceStackGone)
+        {
+            stacks.RemoveByDenseIndex(sourceDenseIndex);
+        }
+        else
+        {
+            stacks.UpdateByDenseIndex(sourceDenseIndex, new RemoveQuantityUpdate(movedQuantity));
+        }
+
+        if (startsNewStack)
+        {
+            var newStack = requestedQuantity == source.Quantity ? source with { Quantity = remainingQuantity } : template.CreateStack(remainingQuantity);
+            if (destinationEntityId == playerQuery.PlayerEntityId)
             {
-                return false;
+                newStack.AcquiredSequence = InventoryItemStackComponent.NextAcquiredSequence();
             }
 
             InventoryGrant.EnsureInventoryComponentExists(componentManager, destinationEntityId);
-            stacks.Add(destinationEntityId, StackTemplate.Of(in source).CreateStack(1));
+            stacks.Add(destinationEntityId, newStack);
+            landedStackInstanceId = newStack.StackInstanceId;
         }
 
-        RemoveOneUnit(componentManager, sourceEntityId, stackInstanceId);
-        return true;
+        return movedQuantity;
     }
 
-    /// <summary>Loots every stack sourceEntityId holds into destinationEntityId, each as TryLootStack would, and returns how many stacks gave up any quantity.</summary>
+    /// <summary>How many units of sourceEntityId's stack stackInstanceId MoveUnits would move to destinationEntityId if asked for the whole stack.</summary>
+    /// <remarks>Reads only. All of it with a free slot there, otherwise what the interchangeable stacks there have room for; 0 for a move MoveUnits refuses.</remarks>
+    public static int QuantityThatFits(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, uint stackInstanceId, IPlayerQuery playerQuery)
+    {
+        var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
+        if (sourceEntityId == destinationEntityId ||
+            !InventoryQueries.TryFindByStackInstanceId(stacks, sourceEntityId, stackInstanceId, out var source) ||
+            !CanTrade(itemCatalog, in source))
+        {
+            return 0;
+        }
+
+        return InventoryCapacity.HasRoomForNewStack(componentManager, destinationEntityId, playerQuery)
+            ? source.Quantity
+            : RoomInInterchangeableStacks(stacks, destinationEntityId, StackTemplate.Of(in source), GetEffectiveMaxStackSize(componentManager, destinationEntityId), source.Quantity);
+    }
+
+    /// <summary>Splits amount of entityId's stack stackInstanceId off into a stack of its own.</summary>
+    /// <remarks>
+    /// The stack split keeps its identity, so a hotkey bound to it stays bound. The new one's units keep their item, Override
+    /// and cooldown, and it sorts as acquired when they were. Nothing protects the split: whatever adds units later may top up either
+    /// stack. Refused as QuantityThatSplits says, and for an amount that would leave nothing behind.
+    /// </remarks>
+    /// <returns>The new stack's StackInstanceId, or 0 with nothing changed.</returns>
+    public static uint SplitStack(ComponentManager componentManager, int entityId, uint stackInstanceId, TransferAmount amount, IPlayerQuery playerQuery)
+    {
+        if (QuantityThatSplits(componentManager, entityId, stackInstanceId, playerQuery) == 0)
+        {
+            return 0;
+        }
+
+        var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
+        var sourceDenseIndex = FindMatchingDenseIndex(stacks, entityId, stackInstanceId, static (stack, id) => stack.StackInstanceId == id);
+        var source = stacks.GetReadonlyByDenseIndex(sourceDenseIndex);
+        var splitQuantity = amount.UnitsOf(source.Quantity);
+        if (splitQuantity >= source.Quantity)
+        {
+            return 0;
+        }
+
+        var newStack = StackTemplate.Of(in source).CreateStack(splitQuantity);
+        newStack.AcquiredSequence = source.AcquiredSequence;
+        stacks.UpdateByDenseIndex(sourceDenseIndex, new RemoveQuantityUpdate(splitQuantity));
+        stacks.Add(entityId, newStack);
+        return newStack.StackInstanceId;
+    }
+
+    /// <summary>The most units SplitStack could split off entityId's stack stackInstanceId: all but one.</summary>
+    /// <remarks>Reads only. 0 for a stack of one, one in use (InventoryQueries.IsStackInUse), or an inventory with no free slot.</remarks>
+    public static int QuantityThatSplits(ComponentManager componentManager, int entityId, uint stackInstanceId, IPlayerQuery playerQuery) =>
+        InventoryQueries.TryFindByStackInstanceId(componentManager.GetMultiPool<InventoryItemStackComponent>(), entityId, stackInstanceId, out var stack) &&
+        !InventoryQueries.IsStackInUse(componentManager, entityId, stackInstanceId) &&
+        InventoryCapacity.HasRoomForNewStack(componentManager, entityId, playerQuery)
+            ? stack.Quantity - 1
+            : 0;
+
+    /// <summary>Moves amount of entityId's stack sourceStackInstanceId into its stack targetStackInstanceId, as many as that one's cap allows.</summary>
+    /// <remarks>The target keeps its identity, and so does the source while anything is left of it. A source used up takes entityId's hotkeys on it to the target. Refused as QuantityThatCombines says.</remarks>
+    /// <returns>How many units moved.</returns>
+    public static int CombineStacks(ComponentManager componentManager, int entityId, uint sourceStackInstanceId, uint targetStackInstanceId, TransferAmount amount)
+    {
+        var mostQuantity = QuantityThatCombines(componentManager, entityId, sourceStackInstanceId, targetStackInstanceId);
+        if (mostQuantity == 0)
+        {
+            return 0;
+        }
+
+        var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
+        var sourceDenseIndex = FindMatchingDenseIndex(stacks, entityId, sourceStackInstanceId, static (stack, id) => stack.StackInstanceId == id);
+        var targetDenseIndex = FindMatchingDenseIndex(stacks, entityId, targetStackInstanceId, static (stack, id) => stack.StackInstanceId == id);
+        var heldQuantity = stacks.GetReadonlyByDenseIndex(sourceDenseIndex).Quantity;
+        var movedQuantity = (ushort)System.Math.Min(amount.UnitsOf(heldQuantity), mostQuantity);
+
+        stacks.UpdateByDenseIndex(targetDenseIndex, new AddQuantityUpdate(movedQuantity));
+        if (movedQuantity < heldQuantity)
+        {
+            stacks.UpdateByDenseIndex(sourceDenseIndex, new RemoveQuantityUpdate(movedQuantity));
+            return movedQuantity;
+        }
+
+        stacks.RemoveByDenseIndex(sourceDenseIndex);
+        ItemHotkeyBindingActions.RepointAfterUnitMoved(
+            componentManager.GetMultiPool<ItemHotkeyBindingComponent>(),
+            entityId,
+            sourceStackInstanceId,
+            targetStackInstanceId,
+            activatedFromSlot: null,
+            oldStackStillHeld: false);
+        return movedQuantity;
+    }
+
+    /// <summary>Gathers every stack entityId holds with units interchangeable with targetStackInstanceId's into it, each as CombineStacks does.</summary>
+    /// <returns>How many units moved.</returns>
+    public static int CombineEveryEqualStack(ComponentManager componentManager, int entityId, uint targetStackInstanceId)
+    {
+        var heldStacks = new List<InventoryItemStackComponent>();
+        InventoryQueries.CopyStacksForEntity(componentManager.GetMultiPool<InventoryItemStackComponent>(), entityId, heldStacks);
+
+        var movedQuantity = 0;
+        foreach (var stack in heldStacks)
+        {
+            movedQuantity += CombineStacks(componentManager, entityId, stack.StackInstanceId, targetStackInstanceId, TransferAmount.Whole);
+        }
+
+        return movedQuantity;
+    }
+
+    /// <summary>How many units CombineStacks would move if asked for the whole of entityId's stack sourceStackInstanceId.</summary>
+    /// <remarks>Reads only. 0 when the two aren't different stacks of interchangeable units (AreInterchangeable), the source is in use (InventoryQueries.IsStackInUse), or the target is full.</remarks>
+    public static int QuantityThatCombines(ComponentManager componentManager, int entityId, uint sourceStackInstanceId, uint targetStackInstanceId)
+    {
+        var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
+        return AreInterchangeable(stacks, entityId, sourceStackInstanceId, targetStackInstanceId, out var source, out var target) &&
+            !InventoryQueries.IsStackInUse(componentManager, entityId, sourceStackInstanceId)
+                ? System.Math.Clamp(GetEffectiveMaxStackSize(componentManager, entityId) - target.Quantity, 0, source.Quantity)
+                : 0;
+    }
+
+    /// <summary>Whether entityId holds both stacks, they aren't the same one, and their units are interchangeable: the same item, Override and cooldown.</summary>
+    public static bool AreInterchangeable(MultiComponentPool<InventoryItemStackComponent> stacks, int entityId, uint stackInstanceId, uint otherStackInstanceId) =>
+        AreInterchangeable(stacks, entityId, stackInstanceId, otherStackInstanceId, out _, out _);
+
+    private static bool AreInterchangeable(MultiComponentPool<InventoryItemStackComponent> stacks, int entityId, uint stackInstanceId, uint otherStackInstanceId, out InventoryItemStackComponent stack, out InventoryItemStackComponent other)
+    {
+        other = default;
+        return InventoryQueries.TryFindByStackInstanceId(stacks, entityId, stackInstanceId, out stack) &&
+            stackInstanceId != otherStackInstanceId &&
+            InventoryQueries.TryFindByStackInstanceId(stacks, entityId, otherStackInstanceId, out other) &&
+            StackTemplate.Of(in stack).Matches(in other);
+    }
+
+    /// <summary>Whether entityId holds another stack of units interchangeable with stackInstanceId's.</summary>
+    /// <param name="canCombine">Whether CombineEveryEqualStack into stackInstanceId would move any.</param>
+    public static bool HoldsEqualStack(ComponentManager componentManager, int entityId, uint stackInstanceId, out bool canCombine)
+    {
+        canCombine = false;
+        var holdsEqualStack = false;
+        var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
+        for (var denseIndex = stacks.GetFirstDenseIndex(entityId); denseIndex != -1 && !canCombine; denseIndex = stacks.GetNextDenseIndex(denseIndex))
+        {
+            var otherStackInstanceId = stacks.GetReadonlyByDenseIndex(denseIndex).StackInstanceId;
+            holdsEqualStack |= AreInterchangeable(stacks, entityId, otherStackInstanceId, stackInstanceId);
+            canCombine = QuantityThatCombines(componentManager, entityId, otherStackInstanceId, stackInstanceId) > 0;
+        }
+
+        return holdsEqualStack;
+    }
+
+    /// <summary>Loots every stack sourceEntityId holds into destinationEntityId, each whole as MoveUnits moves it, and returns how many stacks gave up any quantity.</summary>
     /// <remarks>Not all or nothing: a stack that can't be traded stays behind, and so does whatever a non-player destination has no room left for.</remarks>
     public static int LootEveryStack(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, IPlayerQuery playerQuery)
     {
@@ -458,7 +521,7 @@ public static class InventoryActions
         var lootedStackCount = 0;
         foreach (var stack in sourceStacks)
         {
-            if (TryLootStack(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stack.StackInstanceId, playerQuery))
+            if (MoveUnits(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stack.StackInstanceId, TransferAmount.Whole, playerQuery) > 0)
             {
                 lootedStackCount++;
             }
@@ -487,32 +550,39 @@ public static class InventoryActions
                 continue;
             }
 
-            if (hasRoomForNewStack)
+            if (hasRoomForNewStack || RoomInInterchangeableStacks(stacks, destinationEntityId, StackTemplate.Of(in looted), effectiveCap, neededQuantity: 1) > 0)
             {
                 return true;
-            }
-
-            var template = StackTemplate.Of(in looted);
-            for (var destinationIndex = stacks.GetFirstDenseIndex(destinationEntityId); destinationIndex != -1; destinationIndex = stacks.GetNextDenseIndex(destinationIndex))
-            {
-                ref readonly var held = ref stacks.GetReadonlyByDenseIndex(destinationIndex);
-                if (held.Quantity < effectiveCap && template.Matches(in held))
-                {
-                    return true;
-                }
             }
         }
 
         return false;
     }
 
-    /// <summary>Adds looted's units to the stacks entityId already holds that are interchangeable with them, each up to entityId's stack size cap.</summary>
-    /// <returns>The quantity that didn't fit.</returns>
-    private static ushort TopUpInterchangeableStacks(ComponentManager componentManager, MultiComponentPool<InventoryItemStackComponent> stacks, int entityId, in InventoryItemStackComponent looted)
+    /// <summary>How many of neededQuantity units shaped by template the stacks entityId already holds could take, each up to effectiveCap.</summary>
+    private static int RoomInInterchangeableStacks(MultiComponentPool<InventoryItemStackComponent> stacks, int entityId, in StackTemplate template, ushort effectiveCap, int neededQuantity)
     {
-        var template = StackTemplate.Of(in looted);
+        var room = 0;
+        for (var denseIndex = stacks.GetFirstDenseIndex(entityId); denseIndex != -1 && room < neededQuantity; denseIndex = stacks.GetNextDenseIndex(denseIndex))
+        {
+            ref readonly var held = ref stacks.GetReadonlyByDenseIndex(denseIndex);
+            if (held.Quantity < effectiveCap && template.Matches(in held))
+            {
+                room += effectiveCap - held.Quantity;
+            }
+        }
+
+        return System.Math.Min(room, neededQuantity);
+    }
+
+    /// <summary>Adds quantity units shaped by template to the stacks entityId already holds that are interchangeable with them, each up to entityId's stack size cap.</summary>
+    /// <param name="lastJoinedStackInstanceId">The stack the last unit joined; null when none joined any.</param>
+    /// <returns>The quantity that didn't fit.</returns>
+    private static ushort TopUpInterchangeableStacks(ComponentManager componentManager, MultiComponentPool<InventoryItemStackComponent> stacks, int entityId, in StackTemplate template, ushort quantity, out uint? lastJoinedStackInstanceId)
+    {
         var effectiveCap = GetEffectiveMaxStackSize(componentManager, entityId);
-        var remaining = looted.Quantity;
+        var remaining = quantity;
+        lastJoinedStackInstanceId = null;
 
         for (var denseIndex = stacks.GetFirstDenseIndex(entityId); denseIndex != -1 && remaining > 0; denseIndex = stacks.GetNextDenseIndex(denseIndex))
         {
@@ -523,6 +593,7 @@ public static class InventoryActions
             }
 
             var added = (ushort)System.Math.Min(remaining, effectiveCap - existing.Quantity);
+            lastJoinedStackInstanceId = existing.StackInstanceId;
             stacks.UpdateByDenseIndex(denseIndex, new AddQuantityUpdate(added));
             remaining -= added;
         }

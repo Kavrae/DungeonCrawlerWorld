@@ -1,6 +1,6 @@
-using Game.Modules.Inventory;
-using Game.Modules.Shops;
+using Game.Modules.Currency;
 using Game.World;
+using Presentation.UI.Inventory;
 
 namespace Presentation.Input.DragDrop;
 
@@ -10,36 +10,25 @@ namespace Presentation.Input.DragDrop;
 /// feature-specific resolver (Trade, Shop) has already declined the drag. Not itself a "feature"
 /// opting in, unlike ShopDragDropResolver/TradeDragDropResolver.
 /// </summary>
-/// <remarks>
-/// With trades and shops already claimed, an item dragged from another entity onto the player is
-/// taken from a corpse or a container -- looting, which merges into the player's interchangeable
-/// stacks. Every other item drag (a Give) moves the stack whole.
-/// </remarks>
-internal sealed class PlainInventoryDragDropResolver(InventoryCommands inventoryCommands, ShopCommands shopCommands, IPlayerQuery playerQuery) : IDragDropResolver
+/// <remarks>With trades and shops already claimed, an item drag is a Give or a Take: one move (InventoryActions.MoveUnits), joining equal stacks where it lands.</remarks>
+internal sealed class PlainInventoryDragDropResolver(StackMoves stackMoves, CurrencyMoves currencyMoves, IPlayerQuery playerQuery) : IDragDropResolver
 {
-    public bool TryResolve(in DragDropContext context)
+    public bool TryResolveStack(in DragDropContext context, uint stackInstanceId, out StackMove? move)
     {
-        var isLooting = context.DestinationEntityId == playerQuery.PlayerEntityId && context.OriginEntityId != playerQuery.PlayerEntityId;
-
-        if (context.ItemStackInstanceId is { } stackInstanceId)
-        {
-            if (isLooting)
-            {
-                inventoryCommands.TryLootStack(context.OriginEntityId, context.DestinationEntityId, stackInstanceId);
-                return true;
-            }
-
-            inventoryCommands.TryTransferStack(context.OriginEntityId, context.DestinationEntityId, stackInstanceId);
-        }
-        else if (context.CurrencyType is { } currencyType)
-        {
-            // Unconditional -- TryGiveCurrencyToShop already checks internally whether
-            // the destination is shop-registered before announcing the gift (ShopDealCompletedEvent), so this
-            // one call degrades to a plain transfer when it isn't. ShopDragDropResolver has already
-            // claimed and refused any shop-*origin* currency drag before this resolver ever runs.
-            shopCommands.TryGiveCurrencyToShop(context.OriginEntityId, context.DestinationEntityId, currencyType);
-        }
-
+        move = stackMoves.Transfer(VerbFor(context), context.OriginEntityId, context.DestinationEntityId, stackInstanceId);
         return true;
     }
+
+    /// <remarks>
+    /// A Give to a shop is announced as one by CurrencyMoves.Transfer's own command, which is a plain transfer to anything else.
+    /// ShopDragDropResolver has already claimed and refused any drag of a shop's own currency.
+    /// </remarks>
+    public bool TryResolveCurrency(in DragDropContext context, CurrencyType currencyType, out StackMove? move)
+    {
+        move = currencyMoves.Transfer(VerbFor(context), context.OriginEntityId, context.DestinationEntityId, currencyType);
+        return true;
+    }
+
+    private string VerbFor(in DragDropContext context) =>
+        context.OriginEntityId == playerQuery.PlayerEntityId ? "Give" : context.DestinationEntityId == playerQuery.PlayerEntityId ? "Take" : "Move";
 }

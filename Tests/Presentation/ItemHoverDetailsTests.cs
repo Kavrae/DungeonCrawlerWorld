@@ -127,7 +127,7 @@ public sealed class ItemHoverDetailsTests
     public void WhileHeldBack_OnlyNamesTheItem()
     {
         var (hover, label, popup) = Build();
-        hover.IsPopupHeldBack = true;
+        hover.IsDragHeld = true;
 
         hover.Hover(this, Potion, ItemHoverDetails.DetailsDelayFrames * 2, new NoShopPricing());
 
@@ -136,12 +136,25 @@ public sealed class ItemHoverDetailsTests
     }
 
     [TestMethod]
+    public void ADragEndingAsItsAmountIsAsked_StillHoldsThePopupBack()
+    {
+        var (hover, _, popup) = Build();
+        hover.IsDragHeld = true;
+        hover.IsAmountAsked = true;
+        hover.IsDragHeld = false;
+
+        hover.Hover(this, Potion, ItemHoverDetails.DetailsDelayFrames * 2, new NoShopPricing());
+
+        Assert.IsNull(popup.Shown);
+    }
+
+    [TestMethod]
     public void AHoverThatOutlastsTheHoldingBack_WaitsTheWholeDelayAfterIt()
     {
         var (hover, _, popup) = Build();
-        hover.IsPopupHeldBack = true;
+        hover.IsDragHeld = true;
         hover.Hover(this, Potion, ItemHoverDetails.DetailsDelayFrames * 2, new NoShopPricing());
-        hover.IsPopupHeldBack = false;
+        hover.IsDragHeld = false;
 
         hover.Hover(this, Potion, ItemHoverDetails.DetailsDelayFrames * 3 - 1, new NoShopPricing());
         Assert.IsNull(popup.Shown, "Released with the pointer already past the delay on the cell.");
@@ -154,9 +167,9 @@ public sealed class ItemHoverDetailsTests
     public void AHoverThatStartsOverAfterTheHoldingBack_CountsFromItsOwnStart()
     {
         var (hover, _, popup) = Build();
-        hover.IsPopupHeldBack = true;
+        hover.IsDragHeld = true;
         hover.Hover(this, Potion, ItemHoverDetails.DetailsDelayFrames * 2, new NoShopPricing());
-        hover.IsPopupHeldBack = false;
+        hover.IsDragHeld = false;
         hover.EndHover(this);
 
         hover.Hover(this, Potion, ItemHoverDetails.DetailsDelayFrames, new NoShopPricing());

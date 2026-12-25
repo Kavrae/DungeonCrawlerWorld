@@ -491,46 +491,43 @@ public sealed class InventoryActionsTests
     }
 
     [TestMethod]
-    public void TryTransferStack_SameSourceAndDestination_ReturnsFalseAndDoesNotModify()
+    public void MoveUnits_SameSourceAndDestination_MovesNothing()
     {
         var manager = CreateRegisteredManager();
         var itemId = Guid.NewGuid();
         var stackInstanceId = InventoryActions.AddItem(manager, entityId: 0, itemId, quantity: 1);
 
-        var result = InventoryActions.TryTransferStack(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 0, stackInstanceId, TestPlayerQuery.NoPlayer);
+        var movedQuantity = InventoryActions.MoveUnits(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 0, stackInstanceId, TransferAmount.Whole, TestPlayerQuery.NoPlayer);
 
-        Assert.IsFalse(result);
+        Assert.AreEqual(0, movedQuantity);
         Assert.AreEqual(1, manager.GetMultiPool<InventoryItemStackComponent>().CountForEntity(0));
     }
 
     [TestMethod]
-    public void TryTransferStack_UnknownStackInstanceId_ReturnsFalse()
+    public void MoveUnits_UnknownStackInstanceId_MovesNothing()
     {
         var manager = CreateRegisteredManager();
 
-        var result = InventoryActions.TryTransferStack(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, stackInstanceId: 9999, TestPlayerQuery.NoPlayer);
+        var movedQuantity = InventoryActions.MoveUnits(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, stackInstanceId: 9999, TransferAmount.Whole, TestPlayerQuery.NoPlayer);
 
-        Assert.IsFalse(result);
+        Assert.AreEqual(0, movedQuantity);
     }
 
     [TestMethod]
-    public void TryTransferStack_MovesStackPreservingIdentityAndDoesNotMergeWithExistingDestinationStack()
+    public void MoveUnits_BesideAStackOfTheItemWithoutTheOverride_KeepsItsIdentity()
     {
         var manager = CreateRegisteredManager();
         var itemId = Guid.NewGuid();
 
-        // Destination already owns a stack of the same item -- the transferred stack must land as
-        // its own distinct entry, not merge into this one (stack splitting/merging is a separate,
-        // not-yet-built feature).
         InventoryActions.AddItem(manager, entityId: 1, itemId, quantity: 2);
 
         InventoryActions.AddItemWithOverride(manager, entityId: 0, CreateDefinition(itemId, charges: 7), quantity: 3);
         var pool = manager.GetMultiPool<InventoryItemStackComponent>();
         var sourceStack = pool.GetReadonlyByDenseIndex(pool.GetFirstDenseIndex(0));
 
-        var result = InventoryActions.TryTransferStack(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, sourceStack.StackInstanceId, TestPlayerQuery.NoPlayer);
+        var movedQuantity = InventoryActions.MoveUnits(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, sourceStack.StackInstanceId, TransferAmount.Whole, TestPlayerQuery.NoPlayer);
 
-        Assert.IsTrue(result);
+        Assert.AreEqual(3, movedQuantity);
         Assert.AreEqual(0, pool.CountForEntity(0));
         Assert.AreEqual(2, pool.CountForEntity(1));
 
@@ -540,7 +537,7 @@ public sealed class InventoryActionsTests
     }
 
     [TestMethod]
-    public void TryTransferStack_DestinationNonPlayerAtCap_ReturnsFalseAndDoesNotModify()
+    public void MoveUnits_DestinationNonPlayerAtCap_MovesNothing()
     {
         var manager = CreateRegisteredManager();
         for (var i = 0; i < InventoryCapacity.MaxNonPlayerStackCount; i++)
@@ -551,16 +548,16 @@ public sealed class InventoryActionsTests
         var sourceItemId = Guid.NewGuid();
         var stackInstanceId = InventoryActions.AddItem(manager, entityId: 0, sourceItemId, quantity: 1);
 
-        var result = InventoryActions.TryTransferStack(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, stackInstanceId, TestPlayerQuery.NoPlayer);
+        var movedQuantity = InventoryActions.MoveUnits(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, stackInstanceId, TransferAmount.Whole, TestPlayerQuery.NoPlayer);
 
-        Assert.IsFalse(result);
+        Assert.AreEqual(0, movedQuantity);
         var pool = manager.GetMultiPool<InventoryItemStackComponent>();
         Assert.AreEqual(1, pool.CountForEntity(0));
         Assert.AreEqual(InventoryCapacity.MaxNonPlayerStackCount, pool.CountForEntity(1));
     }
 
     [TestMethod]
-    public void TryTransferStack_DestinationIsThePlayerAtWhatWouldOtherwiseBeTheCap_StillSucceeds()
+    public void MoveUnits_DestinationIsThePlayerAtWhatWouldOtherwiseBeTheCap_StillSucceeds()
     {
         var manager = CreateRegisteredManager();
         var playerQuery = new TestPlayerQuery(playerEntityId: 1);
@@ -571,14 +568,14 @@ public sealed class InventoryActionsTests
 
         var stackInstanceId = InventoryActions.AddItem(manager, entityId: 0, Guid.NewGuid(), quantity: 1);
 
-        var result = InventoryActions.TryTransferStack(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, stackInstanceId, playerQuery);
+        var movedQuantity = InventoryActions.MoveUnits(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, stackInstanceId, TransferAmount.Whole, playerQuery);
 
-        Assert.IsTrue(result);
+        Assert.AreEqual(1, movedQuantity);
         Assert.AreEqual(InventoryCapacity.MaxNonPlayerStackCount + 1, manager.GetMultiPool<InventoryItemStackComponent>().CountForEntity(1));
     }
 
     [TestMethod]
-    public void TryTransferStack_DestinationWithUnlimitedStackCount_TakesAStackPastTheCap()
+    public void MoveUnits_DestinationWithUnlimitedStackCount_TakesAStackPastTheCap()
     {
         var manager = CreateRegisteredManager();
         manager.Merge(1, new UnlimitedStackCountComponent());
@@ -589,9 +586,9 @@ public sealed class InventoryActionsTests
 
         var stackInstanceId = InventoryActions.AddItem(manager, entityId: 0, Guid.NewGuid(), quantity: 1);
 
-        var result = InventoryActions.TryTransferStack(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, stackInstanceId, TestPlayerQuery.NoPlayer);
+        var movedQuantity = InventoryActions.MoveUnits(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, stackInstanceId, TransferAmount.Whole, TestPlayerQuery.NoPlayer);
 
-        Assert.IsTrue(result);
+        Assert.AreEqual(1, movedQuantity);
         Assert.AreEqual(InventoryCapacity.MaxNonPlayerStackCount + 1, manager.GetMultiPool<InventoryItemStackComponent>().CountForEntity(1));
     }
 
@@ -655,21 +652,21 @@ public sealed class InventoryActionsTests
     }
 
     [TestMethod]
-    public void TryTransferStack_DestinationIsNotThePlayer_PreservesFirstAcquiredAcrossTheMove()
+    public void MoveUnits_DestinationIsNotThePlayer_PreservesFirstAcquiredAcrossTheMove()
     {
         var manager = CreateRegisteredManager();
         var stackInstanceId = InventoryActions.AddItem(manager, entityId: 0, Guid.NewGuid(), quantity: 1);
         var pool = manager.GetMultiPool<InventoryItemStackComponent>();
         var originalFirstAcquired = pool.GetReadonlyByDenseIndex(pool.GetFirstDenseIndex(0)).AcquiredSequence;
 
-        InventoryActions.TryTransferStack(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, stackInstanceId, TestPlayerQuery.NoPlayer);
+        InventoryActions.MoveUnits(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, stackInstanceId, TransferAmount.Whole, TestPlayerQuery.NoPlayer);
 
         Assert.IsTrue(InventoryQueries.TryFindByStackInstanceId(pool, 1, stackInstanceId, out var movedStack));
         Assert.AreEqual(originalFirstAcquired, movedStack.AcquiredSequence);
     }
 
     [TestMethod]
-    public void TryTransferStack_DestinationIsThePlayer_ResetsFirstAcquiredToNow()
+    public void MoveUnits_DestinationIsThePlayer_ResetsFirstAcquiredToNow()
     {
         // Simulates "Take" from a corpse/loot window into the player's own inventory -- the item
         // may have sat in the source's inventory for a long time, but landing in the player's own
@@ -681,7 +678,7 @@ public sealed class InventoryActionsTests
         var originalFirstAcquired = pool.GetReadonlyByDenseIndex(pool.GetFirstDenseIndex(0)).AcquiredSequence;
 
         var beforeTransfer = InventoryItemStackComponent.NextAcquiredSequence();
-        InventoryActions.TryTransferStack(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: playerQuery.PlayerEntityId, stackInstanceId, playerQuery);
+        InventoryActions.MoveUnits(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: playerQuery.PlayerEntityId, stackInstanceId, TransferAmount.Whole, playerQuery);
         var afterTransfer = InventoryItemStackComponent.NextAcquiredSequence();
 
         Assert.IsTrue(InventoryQueries.TryFindByStackInstanceId(pool, playerQuery.PlayerEntityId, stackInstanceId, out var movedStack));
@@ -698,15 +695,15 @@ public sealed class InventoryActionsTests
     }
 
     [TestMethod]
-    public void TryTransferStack_UntradeableItem_ReturnsFalseAndDoesNotModify()
+    public void MoveUnits_UntradeableItem_MovesNothing()
     {
         var manager = CreateRegisteredManager();
         var itemId = Guid.NewGuid();
         var stackInstanceId = InventoryActions.AddItem(manager, entityId: 0, itemId, quantity: 3);
 
-        var result = InventoryActions.TryTransferStack(manager, CatalogWithUntradeable(itemId), sourceEntityId: 0, destinationEntityId: 1, stackInstanceId, TestPlayerQuery.NoPlayer);
+        var movedQuantity = InventoryActions.MoveUnits(manager, CatalogWithUntradeable(itemId), sourceEntityId: 0, destinationEntityId: 1, stackInstanceId, TransferAmount.Whole, TestPlayerQuery.NoPlayer);
 
-        Assert.IsFalse(result);
+        Assert.AreEqual(0, movedQuantity);
         var pool = manager.GetMultiPool<InventoryItemStackComponent>();
         Assert.AreEqual(1, pool.CountForEntity(0));
         Assert.AreEqual(0, pool.CountForEntity(1));
@@ -844,7 +841,7 @@ public sealed class InventoryActionsTests
         manager.GetMultiPool<InventoryItemStackComponent>().GetReadonlyByDenseIndex(manager.GetMultiPool<InventoryItemStackComponent>().GetFirstDenseIndex(entityId)).StackInstanceId;
 
     [TestMethod]
-    public void TryLootStack_TopsUpTheLootersInterchangeableStack_KeepingItsIdentity()
+    public void MoveUnits_TopsUpTheLootersInterchangeableStack_KeepingItsIdentity()
     {
         var manager = CreateRegisteredManager();
         var playerQuery = new TestPlayerQuery(playerEntityId: 1);
@@ -852,9 +849,9 @@ public sealed class InventoryActionsTests
         var playerStackInstanceId = InventoryActions.AddItem(manager, entityId: 1, itemId, quantity: 3);
         var lootedStackInstanceId = InventoryActions.AddItem(manager, entityId: 0, itemId, quantity: 2);
 
-        var looted = InventoryActions.TryLootStack(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, lootedStackInstanceId, playerQuery);
+        var movedQuantity = InventoryActions.MoveUnits(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, lootedStackInstanceId, TransferAmount.Whole, playerQuery);
 
-        Assert.IsTrue(looted);
+        Assert.AreEqual(2, movedQuantity);
         var pool = manager.GetMultiPool<InventoryItemStackComponent>();
         Assert.AreEqual(0, pool.CountForEntity(0));
         Assert.AreEqual(1, pool.CountForEntity(1));
@@ -864,7 +861,7 @@ public sealed class InventoryActionsTests
     }
 
     [TestMethod]
-    public void TryLootStack_DifferentOverride_MovesAsItsOwnStack()
+    public void MoveUnits_DifferentOverride_MovesAsItsOwnStack()
     {
         var manager = CreateRegisteredManager();
         var playerQuery = new TestPlayerQuery(playerEntityId: 1);
@@ -872,7 +869,7 @@ public sealed class InventoryActionsTests
         InventoryActions.AddItem(manager, entityId: 1, itemId, quantity: 3);
         var lootedStackInstanceId = InventoryActions.AddItemWithOverride(manager, entityId: 0, CreateDefinition(itemId, charges: 4), quantity: 1);
 
-        InventoryActions.TryLootStack(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, lootedStackInstanceId, playerQuery);
+        InventoryActions.MoveUnits(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, lootedStackInstanceId, TransferAmount.Whole, playerQuery);
 
         var pool = manager.GetMultiPool<InventoryItemStackComponent>();
         Assert.AreEqual(2, pool.CountForEntity(1));
@@ -880,7 +877,7 @@ public sealed class InventoryActionsTests
     }
 
     [TestMethod]
-    public void TryLootStack_PastTheStackSizeCap_TheRestBecomesItsOwnStack()
+    public void MoveUnits_PastTheStackSizeCap_TheRestBecomesItsOwnStack()
     {
         var manager = CreateRegisteredManager();
         var playerQuery = new TestPlayerQuery(playerEntityId: 1);
@@ -889,7 +886,7 @@ public sealed class InventoryActionsTests
         InventoryActions.AddItem(manager, entityId: 1, itemId, quantity: 4);
         var lootedStackInstanceId = InventoryActions.AddItem(manager, entityId: 0, itemId, quantity: 3);
 
-        InventoryActions.TryLootStack(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, lootedStackInstanceId, playerQuery);
+        InventoryActions.MoveUnits(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, lootedStackInstanceId, TransferAmount.Whole, playerQuery);
 
         var pool = manager.GetMultiPool<InventoryItemStackComponent>();
         Assert.AreEqual(0, pool.CountForEntity(0));
@@ -898,7 +895,7 @@ public sealed class InventoryActionsTests
     }
 
     [TestMethod]
-    public void TryLootStack_FullNonPlayerLooter_TopsUpWhatItCarriesAndLeavesTheRest()
+    public void MoveUnits_FullNonPlayerLooter_TopsUpWhatItCarriesAndLeavesTheRest()
     {
         var manager = CreateRegisteredManager();
         manager.Merge(1, new MaxStackSizeComponent(5));
@@ -911,9 +908,9 @@ public sealed class InventoryActionsTests
 
         var lootedStackInstanceId = InventoryActions.AddItem(manager, entityId: 0, itemId, quantity: 3);
 
-        var looted = InventoryActions.TryLootStack(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, lootedStackInstanceId, TestPlayerQuery.NoPlayer);
+        var movedQuantity = InventoryActions.MoveUnits(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, lootedStackInstanceId, TransferAmount.Whole, TestPlayerQuery.NoPlayer);
 
-        Assert.IsTrue(looted);
+        Assert.AreEqual(1, movedQuantity);
         var pool = manager.GetMultiPool<InventoryItemStackComponent>();
         Assert.AreEqual(InventoryCapacity.MaxNonPlayerStackCount, pool.CountForEntity(1));
         Assert.IsTrue(InventoryQueries.TryFindByStackInstanceId(pool, 0, lootedStackInstanceId, out var leftBehind));
@@ -921,7 +918,7 @@ public sealed class InventoryActionsTests
     }
 
     [TestMethod]
-    public void TryLootStack_FullNonPlayerLooterWithNothingInterchangeable_MovesNothing()
+    public void MoveUnits_FullNonPlayerLooterWithNothingInterchangeable_MovesNothing()
     {
         var manager = CreateRegisteredManager();
         for (var i = 0; i < InventoryCapacity.MaxNonPlayerStackCount; i++)
@@ -931,38 +928,10 @@ public sealed class InventoryActionsTests
 
         var lootedStackInstanceId = InventoryActions.AddItem(manager, entityId: 0, Guid.NewGuid(), quantity: 3);
 
-        var looted = InventoryActions.TryLootStack(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, lootedStackInstanceId, TestPlayerQuery.NoPlayer);
+        var movedQuantity = InventoryActions.MoveUnits(manager, new ItemCatalog(), sourceEntityId: 0, destinationEntityId: 1, lootedStackInstanceId, TransferAmount.Whole, TestPlayerQuery.NoPlayer);
 
-        Assert.IsFalse(looted);
+        Assert.AreEqual(0, movedQuantity);
         Assert.IsTrue(InventoryQueries.TryFindByStackInstanceId(manager.GetMultiPool<InventoryItemStackComponent>(), 0, lootedStackInstanceId, out var untouched));
         Assert.AreEqual(3, untouched.Quantity);
-    }
-
-    [TestMethod]
-    public void TryLootStack_UntradeableItem_MovesNothing()
-    {
-        var manager = CreateRegisteredManager();
-        var playerQuery = new TestPlayerQuery(playerEntityId: 1);
-        var itemId = Guid.NewGuid();
-        var lootedStackInstanceId = InventoryActions.AddItem(manager, entityId: 0, itemId, quantity: 1);
-
-        var looted = InventoryActions.TryLootStack(manager, CatalogWithUntradeable(itemId), sourceEntityId: 0, destinationEntityId: 1, lootedStackInstanceId, playerQuery);
-
-        Assert.IsFalse(looted);
-        Assert.AreEqual(1, manager.GetMultiPool<InventoryItemStackComponent>().CountForEntity(0));
-    }
-
-    [TestMethod]
-    public void TryTransferStack_NeverMerges_SoGivingAndTradeStagingKeepWholeStacks()
-    {
-        var manager = CreateRegisteredManager();
-        var playerQuery = new TestPlayerQuery(playerEntityId: 1);
-        var itemId = Guid.NewGuid();
-        InventoryActions.AddItem(manager, entityId: 0, itemId, quantity: 3);
-        var givenStackInstanceId = InventoryActions.AddItem(manager, entityId: 1, itemId, quantity: 2);
-
-        InventoryActions.TryTransferStack(manager, new ItemCatalog(), sourceEntityId: 1, destinationEntityId: 0, givenStackInstanceId, playerQuery);
-
-        Assert.AreEqual(2, manager.GetMultiPool<InventoryItemStackComponent>().CountForEntity(0));
     }
 }

@@ -107,38 +107,24 @@ public sealed class InventoryGridContentShopModeTests
         Assert.AreEqual(InventoryGridContent.CellSize.Y, shopCell.CurrentSize.Y);
     }
 
-    /// <summary>
-    /// The player's starting kit and a shop's own random stock draw from the same item catalog, so
-    /// buying an item the player already carries some of is the common case.
-    /// InventoryActions.TryTransferStack never merges into an existing stack on the destination (see
-    /// its own doc comment), so the player ends up with two stacks of the same item -- two
-    /// independently priced, independently sellable cells.
-    /// </summary>
     [TestMethod]
-    public void BuyingItemAlreadyOwned_ShowsBothStacksAsSellableCells()
+    public void BuyingItemAlreadyOwned_ShowsOneSellableCellHoldingBoth()
     {
         var (grid, hostWindow, componentManager, mapViewState) = Build(PlayerEntityId);
-        InventoryActions.AddItem(componentManager, PlayerEntityId, PotionItemId, quantity: 5); // the player's own "starting kit" stack
+        InventoryActions.AddItem(componentManager, PlayerEntityId, PotionItemId, quantity: 5);
         componentManager.Merge(ShopEntityId, new ShopComponent(acceptedItems: Engine.Tags.GameplayTagQuery.Any([GameTags.ItemConsumablePotion]), buyMultiplier: 1.10f, sellMultiplier: 0.90f));
         componentManager.Merge(ShopEntityId, new CurrencyComponent(gold: 1000, credits: 0));
-
         mapViewState.OpenShopEntityId = ShopEntityId;
         grid.Update(new GameTime());
-        Assert.HasCount(1, hostWindow.ChildElements.OfType<ShopItemStackCell>(), "Sanity check: a single starting stack, no collision yet.");
 
-        // Simulate a purchase landing a second, separate stack of the SAME item under the player --
-        // exactly what ShopActions.TryBuyFromShop's own InventoryActions.TryTransferStack call
-        // does, without needing the full drag/UiInputController machinery here.
-        InventoryActions.AddItem(componentManager, ShopEntityId, PotionItemId, quantity: 2);
-        var shopStacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
-        InventoryQueries.TryGetStack(shopStacks, ShopEntityId, PotionItemId, out var boughtStack);
-        InventoryActions.TryTransferStack(componentManager, new ItemCatalog(), ShopEntityId, PlayerEntityId, boughtStack.StackInstanceId, playerQuery: TestPlayerQuery.NoPlayer);
-
+        var shopStackInstanceId = InventoryActions.AddItem(componentManager, ShopEntityId, PotionItemId, quantity: 2);
+        InventoryActions.MoveUnits(componentManager, new ItemCatalog(), ShopEntityId, PlayerEntityId, shopStackInstanceId, TransferAmount.Whole, playerQuery: TestPlayerQuery.NoPlayer);
         grid.Update(new GameTime());
 
-        var playerCells = hostWindow.ChildElements.OfType<ShopItemStackCell>().ToList();
-        Assert.HasCount(2, playerCells.Select(cell => cell.StackInstanceId).Distinct(), "Each stack renders as a cell of its own.");
-        Assert.IsTrue(playerCells.All(cell => cell.ShopTradeEligible), "Both stacks are Potion-tagged and the shop can easily afford to buy either back.");
+        var playerCell = hostWindow.ChildElements.OfType<ShopItemStackCell>().Single();
+        Assert.IsTrue(InventoryQueries.TryFindByStackInstanceId(componentManager.GetMultiPool<InventoryItemStackComponent>(), PlayerEntityId, playerCell.StackInstanceId, out var heldStack));
+        Assert.AreEqual((ushort)7, heldStack.Quantity);
+        Assert.IsTrue(playerCell.ShopTradeEligible);
     }
 
     [TestMethod]
@@ -448,8 +434,8 @@ public sealed class InventoryGridContentShopModeTests
 
     /// <summary>
     /// Same shape as Build, but parameterized on getSecondaryTargetEntityId/tradeGridIsShopSide and
-    /// returning the ContextMenuController/World too -- what BuildItemContextMenu's own "Sell All"/
-    /// "Buy All"/"Add to trade" and the trade-grid right-click-removes-immediately tests below all
+    /// returning the ContextMenuController/World too -- what BuildItemContextMenu's own "Sell"/
+    /// "Buy"/"Add to trade" and the trade-grid right-click-removes-immediately tests below all
     /// need, none of which Build's own callers (secondary target always null, never a trade column)
     /// exercise.
     /// </summary>
@@ -497,7 +483,7 @@ public sealed class InventoryGridContentShopModeTests
         contextMenuController.Menu.ChildElements.OfType<Button>().Select(b => MenuRows.LabelOf(b)).ToArray();
 
     [TestMethod]
-    public void RightClick_PlayerCellWithShopSecondaryTarget_ShowsSellAllNotGive()
+    public void RightClick_PlayerCellWithShopSecondaryTarget_ShowsSellNotGive()
     {
         var (grid, hostWindow, componentManager, mapViewState, contextMenuController, _) = BuildForContextMenu(PlayerEntityId, () => ShopEntityId);
         InventoryActions.AddItem(componentManager, PlayerEntityId, PotionItemId, quantity: 1);
@@ -510,12 +496,12 @@ public sealed class InventoryGridContentShopModeTests
         cell.OnRightClicked!.Invoke(Point.Zero);
 
         Assert.IsTrue(contextMenuController.IsOpen);
-        CollectionAssert.Contains(MenuLabels(contextMenuController), "Sell All");
+        CollectionAssert.Contains(MenuLabels(contextMenuController), "Sell");
         CollectionAssert.DoesNotContain(MenuLabels(contextMenuController), "Give");
     }
 
     [TestMethod]
-    public void RightClick_ShopCellWithShopSecondaryTarget_ShowsBuyAllNotTake()
+    public void RightClick_ShopCellWithShopSecondaryTarget_ShowsBuyNotTake()
     {
         var (grid, hostWindow, componentManager, mapViewState, contextMenuController, _) = BuildForContextMenu(ShopEntityId, () => ShopEntityId);
         InventoryActions.AddItem(componentManager, ShopEntityId, PotionItemId, quantity: 1);
@@ -529,7 +515,7 @@ public sealed class InventoryGridContentShopModeTests
         cell.OnRightClicked!.Invoke(Point.Zero);
 
         Assert.IsTrue(contextMenuController.IsOpen);
-        CollectionAssert.Contains(MenuLabels(contextMenuController), "Buy All");
+        CollectionAssert.Contains(MenuLabels(contextMenuController), "Buy");
         CollectionAssert.DoesNotContain(MenuLabels(contextMenuController), "Take");
     }
 
@@ -546,7 +532,7 @@ public sealed class InventoryGridContentShopModeTests
 
         Assert.IsTrue(contextMenuController.IsOpen);
         CollectionAssert.Contains(MenuLabels(contextMenuController), "Give");
-        CollectionAssert.DoesNotContain(MenuLabels(contextMenuController), "Sell All");
+        CollectionAssert.DoesNotContain(MenuLabels(contextMenuController), "Sell");
     }
 
     [TestMethod]
@@ -577,7 +563,7 @@ public sealed class InventoryGridContentShopModeTests
 
     /// <summary>
     /// "Add to trade" was never explicitly
-    /// capped, relying entirely on InventoryActions.TryTransferStack's own
+    /// capped, relying entirely on InventoryActions.MoveUnits' own
     /// InventoryCapacity.HasRoomForNewStack check (the same 20-stack, non-player cap every other
     /// transfer destination already respects) -- this confirms that generic check actually holds
     /// for a trade-offer entity specifically, refusing a 21st stack rather than silently exceeding
@@ -597,7 +583,7 @@ public sealed class InventoryGridContentShopModeTests
         var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
         for (var i = 0; i < InventoryCapacity.MaxNonPlayerStackCount; i++)
         {
-            stacks.Add(tradePlayerEntityId, new InventoryItemStackComponent(PotionItemId, quantity: 1));
+            stacks.Add(tradePlayerEntityId, new InventoryItemStackComponent(Guid.NewGuid(), quantity: 1));
         }
 
         grid.Update(new GameTime());
@@ -642,12 +628,12 @@ public sealed class InventoryGridContentShopModeTests
     /// <summary>
     /// An unaffordable-but-right-tag item (0 Gold, Potion vs. a Potion-only shop) must still offer
     /// "Add to trade" (CanStageInTrade, tag match only -- see its own doc comment) but must NOT
-    /// "Add to trade" (CanStageInTrade, tag match only -- see its own doc comment) but shows "Buy All"
+    /// "Add to trade" (CanStageInTrade, tag match only -- see its own doc comment) but shows "Buy"
     /// disabled: the deal rule refuses it (the player hasn't the Gold), so it can be staged for a
     /// trade/barter, just not bought outright.
     /// </summary>
     [TestMethod]
-    public void RightClick_UnaffordableShopCell_OffersAddToTrade_AndBuyAllDisabled()
+    public void RightClick_UnaffordableShopCell_OffersAddToTrade_AndBuyDisabled()
     {
         const int tradeShopEntityId = 51;
         var (grid, hostWindow, componentManager, mapViewState, contextMenuController, _) = BuildForContextMenu(ShopEntityId, () => ShopEntityId);
@@ -667,7 +653,7 @@ public sealed class InventoryGridContentShopModeTests
 
         Assert.IsTrue(contextMenuController.IsOpen);
         CollectionAssert.Contains(MenuLabels(contextMenuController), "Add to trade");
-        Assert.IsFalse(contextMenuController.Menu.ChildElements.OfType<Button>().Single(button => MenuRows.LabelOf(button) == "Buy All").Enabled);
+        Assert.IsFalse(contextMenuController.Menu.ChildElements.OfType<Button>().Single(button => MenuRows.LabelOf(button) == "Buy").Enabled);
     }
 
     [TestMethod]
@@ -813,5 +799,52 @@ public sealed class InventoryGridContentShopModeTests
         var goldAfter = componentManager.GetPackedPool<CurrencyComponent>().GetReadonly(PlayerEntityId).Gold;
 
         Assert.AreEqual(displayedPrice, goldBefore - goldAfter, "The price the real shop grid displayed must equal what TryBuyFromShop actually charged -- staged trade stock must not change the real grid's own price.");
+    }
+
+    private const int TradePlayerEntityId = 50;
+    private const int TradeShopEntityId = 51;
+    private const int CorpseEntityId = 99;
+
+    [TestMethod]
+    [DataRow("Give", PlayerEntityId, CorpseEntityId, null)]
+    [DataRow("Take", CorpseEntityId, PlayerEntityId, null)]
+    [DataRow("Sell", PlayerEntityId, ShopEntityId, null)]
+    [DataRow("Buy", ShopEntityId, PlayerEntityId, null)]
+    [DataRow("Add to trade", PlayerEntityId, TradePlayerEntityId, null)]
+    [DataRow("Add to trade", ShopEntityId, TradeShopEntityId, null)]
+    [DataRow("Remove from trade", TradePlayerEntityId, PlayerEntityId, false)]
+    [DataRow("Remove from trade", TradeShopEntityId, ShopEntityId, true)]
+    public void EveryWindowsMenu_MovesHalfAStackFromItsVerbsSubmenu(string verb, int gridEntityId, int destinationEntityId, bool? tradeGridIsShopSide)
+    {
+        var isLooting = verb is "Give" or "Take";
+        var (grid, hostWindow, componentManager, mapViewState, contextMenuController, _) = BuildForContextMenu(gridEntityId, () => isLooting ? CorpseEntityId : ShopEntityId, tradeGridIsShopSide);
+        InventoryActions.AddItem(componentManager, gridEntityId, PotionItemId, quantity: 20);
+        componentManager.Merge(PlayerEntityId, new CurrencyComponent(gold: 10000, credits: 0));
+        if (!isLooting)
+        {
+            componentManager.Merge(ShopEntityId, new ShopComponent(acceptedItems: Engine.Tags.GameplayTagQuery.Any([GameTags.ItemConsumablePotion]), buyMultiplier: 1.10f, sellMultiplier: 0.90f));
+            componentManager.Merge(ShopEntityId, new CurrencyComponent(gold: 10000, credits: 0));
+            mapViewState.OpenShopEntityId = ShopEntityId;
+            mapViewState.ReservedEntityIds = new ReservedEntityIds(TradePlayerEntityId, TradeShopEntityId);
+        }
+
+        grid.Update(new GameTime());
+        hostWindow.ChildElements.OfType<InventoryItemStackCell>().Single().OnRightClicked!.Invoke(Point.Zero);
+
+        var labels = MenuLabels(contextMenuController);
+        CollectionAssert.Contains(labels, verb);
+        Click(contextMenuController.Dropdowns.Menu, label => label == verb);
+        Click(contextMenuController.Dropdowns.OpenMenus[1], static label => label.StartsWith("Half (10)", StringComparison.Ordinal));
+
+        var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
+        Assert.IsTrue(InventoryQueries.TryGetStack(stacks, gridEntityId, PotionItemId, out var left));
+        Assert.IsTrue(InventoryQueries.TryGetStack(stacks, destinationEntityId, PotionItemId, out var moved));
+        Assert.AreEqual(((ushort)10, (ushort)10), (left.Quantity, moved.Quantity));
+
+        static void Click(Element menu, Func<string, bool> isWanted)
+        {
+            var row = menu.ChildElements.OfType<Button>().Single(button => isWanted(MenuRows.LabelOf(button)));
+            row.HandleClick(row.Rectangle.Center);
+        }
     }
 }

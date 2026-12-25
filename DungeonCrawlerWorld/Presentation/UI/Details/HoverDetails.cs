@@ -67,8 +67,14 @@ public class HoverDetails<TTarget, TContext, TPopup>(CursorTextContent cursorLab
 
     public TPopup? Popup { get; set; }
 
-    /// <summary>True while something is being dragged: a hover shows only the name, never the popup.</summary>
-    public bool IsPopupHeldBack { get; set; }
+    /// <summary>Whether something is being dragged.</summary>
+    public bool IsDragHeld { get; set; }
+
+    /// <summary>Whether the player is being asked for an amount (AmountPrompt).</summary>
+    public bool IsAmountAsked { get; set; }
+
+    /// <summary>True while something is being dragged or the player is asked for an amount: a hover shows only the name, never the popup.</summary>
+    public bool IsPopupHeldBack => IsDragHeld || IsAmountAsked;
 
     /// <summary>owner's hovered cell this update, hovered for hoveredFrames updates so far (1 on the first).</summary>
     public void Hover(object owner, in TTarget target, int hoveredFrames, TContext context)

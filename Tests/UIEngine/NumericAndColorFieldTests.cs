@@ -36,6 +36,34 @@ public sealed class NumericAndColorFieldTests
     }
 
     [TestMethod]
+    public void TheSpinnerButtons_ShowTheArrowCursor_AndTheTextTheIBeam()
+    {
+        var harness = new ControlTestHarness();
+        var field = harness.AddRoot<NumericField>(new Vector2(100, 100), FieldSize, field => field.Configure(5, 0, 10, showsSpinnerButtons: true));
+        var spinnerX = field.ContentRectangle.Right - (int)(NumericField.SpinnerWidth / 2f);
+
+        harness.MoveTo(field.Rectangle.Center);
+        Assert.AreEqual(MouseCursor.IBeam, harness.Input.CurrentCursor);
+        harness.MoveTo(new Point(spinnerX, field.ContentRectangle.Top + 2));
+        Assert.AreEqual(MouseCursor.Arrow, harness.Input.CurrentCursor);
+        harness.MoveTo(new Point(spinnerX, field.ContentRectangle.Bottom - 2));
+        Assert.AreEqual(MouseCursor.Arrow, harness.Input.CurrentCursor);
+        harness.MoveTo(field.Rectangle.Center);
+        Assert.AreEqual(MouseCursor.IBeam, harness.Input.CurrentCursor);
+    }
+
+    [TestMethod]
+    public void ABoxWithNoSpinner_ShowsTheIBeamToItsEdge()
+    {
+        var harness = new ControlTestHarness();
+        var field = AddNumber(harness, value: 5, minimum: 0, maximum: 10);
+
+        harness.MoveTo(new Point(field.ContentRectangle.Right - 2, field.Rectangle.Center.Y));
+
+        Assert.AreEqual(MouseCursor.IBeam, harness.Input.CurrentCursor);
+    }
+
+    [TestMethod]
     public void TheWheel_StepsTheValue_WithinItsLimits()
     {
         var harness = new ControlTestHarness();

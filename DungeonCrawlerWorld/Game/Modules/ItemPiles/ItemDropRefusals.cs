@@ -1,8 +1,5 @@
 using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
-using Game.Modules.Actions;
-using Game.Modules.Actions.Components;
-using Game.Modules.Currency;
 using Game.Modules.Currency.Components;
 using Game.Modules.Death.Components;
 using Game.Modules.Inventory;
@@ -17,8 +14,6 @@ public sealed class ItemDropRefusals(ComponentManager componentManager, ItemCata
     private readonly PackedComponentPool<DeadComponent> _deadEntities = componentManager.GetPackedPool<DeadComponent>();
     private readonly MultiComponentPool<InventoryItemStackComponent> _inventoryStacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
     private readonly PackedComponentPool<CurrencyComponent> _currencies = componentManager.GetPackedPool<CurrencyComponent>();
-    private readonly PackedComponentPool<PendingWindupComponent> _pendingWindups = componentManager.GetPackedPool<PendingWindupComponent>();
-    private readonly PackedComponentPool<PendingItemActivationComponent> _pendingItemActivations = componentManager.GetPackedPool<PendingItemActivationComponent>();
 
     /// <summary>Why dropperEntityId can't drop drop now, or None.</summary>
     public ItemDropRefusal GetRefusal(int dropperEntityId, in ItemDrop drop)
@@ -30,7 +25,7 @@ public sealed class ItemDropRefusals(ComponentManager componentManager, ItemCata
 
         return drop.Kind switch
         {
-            ItemDropKind.OneUnit or ItemDropKind.WholeStack => RefusalForStack(dropperEntityId, drop.StackInstanceId),
+            ItemDropKind.Stack => RefusalForStack(dropperEntityId, drop.StackInstanceId),
             _ => HoldsCurrency(dropperEntityId, in drop) ? ItemDropRefusal.None : ItemDropRefusal.NothingToDrop,
         };
     }
@@ -47,22 +42,9 @@ public sealed class ItemDropRefusals(ComponentManager componentManager, ItemCata
             return ItemDropRefusal.CannotTrade;
         }
 
-        return IsStackInUse(dropperEntityId, stack.StackInstanceId) ? ItemDropRefusal.StackInUse : ItemDropRefusal.None;
+        return InventoryQueries.IsStackInUse(componentManager, dropperEntityId, stack.StackInstanceId) ? ItemDropRefusal.StackInUse : ItemDropRefusal.None;
     }
 
-    private bool HoldsCurrency(int entityId, in ItemDrop drop)
-    {
-        if (!_currencies.TryGetReadonly(entityId, out var currency))
-        {
-            return false;
-        }
-
-        return drop.Kind == ItemDropKind.AllCurrency
-            ? currency.Gold > 0 || currency.Credits > 0
-            : (drop.CurrencyType == CurrencyType.Gold ? currency.Gold : currency.Credits) > 0;
-    }
-
-    private bool IsStackInUse(int entityId, uint stackInstanceId) =>
-        (_pendingWindups.TryGetReadonly(entityId, out var windup) && windup.Activatable == ActivatableReference.ItemStack(stackInstanceId)) ||
-        (_pendingItemActivations.TryGetReadonly(entityId, out var activation) && activation.StackInstanceId == stackInstanceId);
+    private bool HoldsCurrency(int entityId, in ItemDrop drop) =>
+        _currencies.TryGetReadonly(entityId, out var currency) && currency.AmountOf(drop.CurrencyType) > 0;
 }

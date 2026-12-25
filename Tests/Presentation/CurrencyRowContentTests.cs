@@ -3,12 +3,17 @@ using Engine.Events;
 using Engine.Math;
 using Game.Modules.Currency;
 using Game.Modules.Currency.Components;
+using Game.Floors;
 using Game.Modules.Inventory;
+using Game.Modules.ItemPiles;
 using Game.Modules.Shops;
 using Game.Modules.Shops.Components;
 using Microsoft.Xna.Framework;
+using Presentation.Input.DragDrop;
+using Presentation.UI;
 using Presentation.UI.Content;
 using Tests.UIEngine;
+using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.UI;
 
@@ -38,7 +43,7 @@ public sealed class CurrencyRowContentTests
         var contextMenuController = new ContextMenuController(new DropdownController(windowService, TestElementServices.RenderFor(windowService)));
         contextMenuController.Dropdowns.Initialize(new UiLayerStack());
 
-        var content = new CurrencyRowContent(EntityId, TestInventoryServices.Over(componentManager, new ItemCatalog(), world, new EventBus()), world, contextMenuController, windowService, static () => null);
+        var content = new CurrencyRowContent(EntityId, TestInventoryServices.Over(componentManager, new ItemCatalog(), world, new EventBus()), world, contextMenuController, windowService, static () => null, new MapViewState());
 
         var hostWindow = windowService.CreateElement<Window>(null, new ElementOptions
         {
@@ -98,10 +103,10 @@ public sealed class CurrencyRowContentTests
     /// getSecondaryTargetEntityId fixed to secondaryTargetEntityId -- enough to drive
     /// BuildCurrencyContextMenu's own Give/Take decision (see CurrencyRowContent's own doc
     /// comment) without needing a real InventoryManagementWindow/ShopWindow around it. Unlike
-    /// Build() above, registers CurrencyComponent and ShopComponent so TransferOne/TransferAll's
-    /// real balance reads/shop checks have something to act on.
+    /// Build() above, registers CurrencyComponent and ShopComponent so real
+    /// balance reads and shop checks have something to act on.
     /// </summary>
-    private static (CurrencyElement GoldElement, ComponentManager ComponentManager, ContextMenuController ContextMenuController) BuildForGiveTake(int rowEntityId, int secondaryTargetEntityId, EventBus? eventBus = null)
+    private static (CurrencyElement GoldElement, ComponentManager ComponentManager, ContextMenuController ContextMenuController) BuildForGiveTake(int rowEntityId, int? secondaryTargetEntityId, EventBus? eventBus = null, MapViewState? mapViewState = null, TestAmountPrompt? amountPrompt = null, TestPlayerItemDrops? playerItemDrops = null)
     {
         var componentManager = BuiltInTestComponents.RegisterAll(new ComponentManager(initialEntityCapacity: 20, initialComponentCapacity: 10));
         var fontService = TestFonts.Shared;
@@ -112,7 +117,7 @@ public sealed class CurrencyRowContentTests
         var world = TestWorlds.Create(new Game.World.Map(new Vector3Int(10, 10, 1)), playerEntityId: PlayerEntityId);
         var contextMenuController = TestElementPoolServiceFactory.CreateContextMenuController(windowService, new UiLayerStack());
 
-        var content = new CurrencyRowContent(rowEntityId, TestInventoryServices.Over(componentManager, new ItemCatalog(), world, eventBus ?? new EventBus()), world, contextMenuController, windowService, () => secondaryTargetEntityId);
+        var content = new CurrencyRowContent(rowEntityId, TestInventoryServices.Over(componentManager, new ItemCatalog(), world, eventBus ?? new EventBus(), amountPrompt: amountPrompt, playerItemDrops: playerItemDrops), world, contextMenuController, windowService, () => secondaryTargetEntityId, mapViewState ?? new MapViewState());
 
         var hostWindow = windowService.CreateElement<Window>(null, new ElementOptions
         {
@@ -127,88 +132,148 @@ public sealed class CurrencyRowContentTests
         return (goldElement, componentManager, contextMenuController);
     }
 
-    [TestMethod]
-    public void RightClickPlayerRow_SecondaryTargetIsShop_OffersOnlyGiveAllNotGiveOrTake()
+    private const int TradePlayerEntityId = 14;
+    private const int TradeShopEntityId = 15;
+    private const int ChestEntityId = 13;
+
+    private static MapViewState TradingState() =>
+        new() { OpenShopEntityId = ShopEntityId, ReservedEntityIds = new ReservedEntityIds(TradePlayerEntityId, TradeShopEntityId) };
+
+    private static ShopComponent Shop() => new(acceptedItems: null, buyMultiplier: 1.2f, sellMultiplier: 0.8f);
+
+    private static string[] LabelsOf(ContextMenuController contextMenu) =>
+        contextMenu.IsOpen ? contextMenu.Menu.ChildElements.OfType<Button>().Select(MenuRows.LabelOf).ToArray() : [];
+
+    private static int GoldOf(ComponentManager components, int entityId) =>
+        components.GetPackedPool<CurrencyComponent>().TryGetReadonly(entityId, out var currency) ? currency.Gold : 0;
+
+    /// <summary>Opens verb's amounts and presses the one labelled amount, through the menu's own rows.</summary>
+    private static void Choose(CurrencyElement element, ContextMenuController contextMenu, string verb, string amount)
     {
-        var (goldElement, componentManager, contextMenuController) = BuildForGiveTake(PlayerEntityId, ShopEntityId);
-        componentManager.Merge(ShopEntityId, new ShopComponent(acceptedItems: null, buyMultiplier: 1.2f, sellMultiplier: 0.8f));
+        element.OnRightClicked!.Invoke(Point.Zero);
+        var verbRow = contextMenu.Menu.ChildElements.OfType<Button>().Single(button => MenuRows.LabelOf(button) == verb);
+        verbRow.HandleClick(verbRow.Rectangle.Center);
+        var amountRow = contextMenu.Dropdowns.OpenMenus.Last().ChildElements.OfType<Button>().Single(button => MenuRows.LabelOf(button) == amount);
+        amountRow.HandleClick(amountRow.Rectangle.Center);
+    }
+
+    [TestMethod]
+    [DataRow(PlayerEntityId, null, false, "Drop")]
+    [DataRow(PlayerEntityId, ChestEntityId, false, "Give,Drop")]
+    [DataRow(ChestEntityId, ChestEntityId, false, "Take")]
+    [DataRow(PlayerEntityId, ShopEntityId, true, "Add to trade,Give")]
+    [DataRow(ShopEntityId, ShopEntityId, true, "Add to trade")]
+    [DataRow(TradePlayerEntityId, null, true, "Remove from trade")]
+    [DataRow(TradeShopEntityId, null, true, "Remove from trade")]
+    public void EachRow_OffersOnlyWhatItsCurrencyCanDo(int rowEntityId, int? secondaryTargetEntityId, bool isTrading, string expectedLabels)
+    {
+        var (goldElement, components, contextMenu) = BuildForGiveTake(rowEntityId, secondaryTargetEntityId, mapViewState: isTrading ? TradingState() : null);
+        components.Merge(ShopEntityId, Shop());
+        components.Merge(rowEntityId, new CurrencyComponent(gold: 20, credits: 0));
 
         goldElement.OnRightClicked!.Invoke(Point.Zero);
 
-        Assert.IsTrue(contextMenuController.IsOpen);
-        var labels = contextMenuController.Menu.ChildElements.OfType<Button>().Select(button => MenuRows.LabelOf(button)).ToList();
-        CollectionAssert.DoesNotContain(labels, "Give", "A shop only ever offers \"Give All\" -- see CurrencyRowContent.BuildCurrencyContextMenu's own ShopComponent check.");
-        CollectionAssert.Contains(labels, "Give All");
-        CollectionAssert.DoesNotContain(labels, "Take");
-        CollectionAssert.DoesNotContain(labels, "Take All");
+        CollectionAssert.AreEqual(expectedLabels.Split(','), LabelsOf(contextMenu));
     }
 
     [TestMethod]
-    public void RightClickShopRow_SecondaryTargetIsItself_OffersNoOptionsAtAll()
+    [DataRow(PlayerEntityId, ChestEntityId, false, "Give", ChestEntityId)]
+    [DataRow(ChestEntityId, ChestEntityId, false, "Take", PlayerEntityId)]
+    [DataRow(PlayerEntityId, ShopEntityId, true, "Give", ShopEntityId)]
+    [DataRow(PlayerEntityId, ShopEntityId, true, "Add to trade", TradePlayerEntityId)]
+    [DataRow(ShopEntityId, ShopEntityId, true, "Add to trade", TradeShopEntityId)]
+    [DataRow(TradePlayerEntityId, null, true, "Remove from trade", PlayerEntityId)]
+    [DataRow(TradeShopEntityId, null, true, "Remove from trade", ShopEntityId)]
+    public void EveryVerb_MovesTheAmountChosen(int rowEntityId, int? secondaryTargetEntityId, bool isTrading, string verb, int destinationEntityId)
     {
-        var (shopGoldElement, componentManager, contextMenuController) = BuildForGiveTake(ShopEntityId, ShopEntityId);
-        componentManager.Merge(ShopEntityId, new ShopComponent(acceptedItems: null, buyMultiplier: 1.2f, sellMultiplier: 0.8f));
+        var prompt = new TestAmountPrompt { Answer = 4 };
+        var (goldElement, components, contextMenu) = BuildForGiveTake(rowEntityId, secondaryTargetEntityId, mapViewState: isTrading ? TradingState() : null, amountPrompt: prompt);
+        components.Merge(ShopEntityId, Shop());
+        components.Merge(rowEntityId, new CurrencyComponent(gold: 20, credits: 0));
 
-        shopGoldElement.OnRightClicked!.Invoke(Point.Zero);
+        Choose(goldElement, contextMenu, verb, "Half (10)");
+        Assert.AreEqual((10, 10), (GoldOf(components, rowEntityId), GoldOf(components, destinationEntityId)));
 
-        Assert.IsFalse(contextMenuController.IsOpen, "A shop can never Take/Take All its own currency back from the player -- see CurrencyRowContent.BuildCurrencyContextMenu's own ShopComponent check.");
+        Choose(goldElement, contextMenu, verb, "One");
+        Assert.AreEqual((9, 11), (GoldOf(components, rowEntityId), GoldOf(components, destinationEntityId)));
+
+        Choose(goldElement, contextMenu, verb, "Choose");
+        Assert.AreEqual((5, 15), (GoldOf(components, rowEntityId), GoldOf(components, destinationEntityId)));
+
+        Choose(goldElement, contextMenu, verb, "All");
+        Assert.AreEqual((0, 20), (GoldOf(components, rowEntityId), GoldOf(components, destinationEntityId)));
     }
 
     [TestMethod]
-    public void GiveAllGoldToShop_AnnouncesAGiftDealWithTheAmountGiven()
+    public void Drop_ArmsTheAmountChosen()
+    {
+        var drops = new TestPlayerItemDrops();
+        var (goldElement, components, contextMenu) = BuildForGiveTake(PlayerEntityId, null, playerItemDrops: drops);
+        components.Merge(PlayerEntityId, new CurrencyComponent(gold: 20, credits: 0));
+
+        Choose(goldElement, contextMenu, "Drop", "Half (10)");
+
+        Assert.AreEqual(ItemDrop.OfCurrency(CurrencyType.Gold, TransferAmount.Exactly(10)), drops.ArmedDrops.Single().Drop);
+    }
+
+    [TestMethod]
+    public void PartOfThePlayersGoldGivenToAShop_IsAnnouncedAsAGiftOfThatAmount()
     {
         var eventBus = new EventBus();
-        var (goldElement, componentManager, contextMenuController) = BuildForGiveTake(PlayerEntityId, ShopEntityId, eventBus);
-        componentManager.Merge(PlayerEntityId, new CurrencyComponent(gold: 42, credits: 0));
-        componentManager.Merge(ShopEntityId, new ShopComponent(acceptedItems: null, buyMultiplier: 1.2f, sellMultiplier: 0.8f));
+        var (goldElement, components, contextMenu) = BuildForGiveTake(PlayerEntityId, ShopEntityId, eventBus);
+        components.Merge(PlayerEntityId, new CurrencyComponent(gold: 42, credits: 0));
+        components.Merge(ShopEntityId, Shop());
+        var published = new List<ShopDealCompletedEvent>();
+        eventBus.Subscribe<ShopDealCompletedEvent>(published.Add);
 
-        ShopDealCompletedEvent? published = null;
-        eventBus.Subscribe<ShopDealCompletedEvent>(e => published = e);
+        Choose(goldElement, contextMenu, "Give", "Half (21)");
 
-        goldElement.OnRightClicked!.Invoke(Point.Zero);
-        var giveAllButton = contextMenuController.Menu.ChildElements.OfType<Button>().Single(button => MenuRows.LabelOf(button) == "Give All");
-        giveAllButton.HandleClick(giveAllButton.Rectangle.Center);
-
-        Assert.IsNotNull(published);
-        Assert.AreEqual(PlayerEntityId, published!.Value.PlayerEntityId);
-        Assert.AreEqual(ShopEntityId, published.Value.ShopEntityId);
-        Assert.AreEqual(42, published.Value.PlayerOfferGold);
-        Assert.AreEqual(0, componentManager.GetPackedPool<CurrencyComponent>().GetReadonly(PlayerEntityId).Gold, "The whole Gold balance moved -- a shop only ever offers Give All (see BuildCurrencyContextMenu's own ShopComponent check), which still moves the entire amount per currency type, same as CurrencyActions.TryTransfer's own doc comment.");
+        Assert.AreEqual((PlayerEntityId, ShopEntityId, 21, true), (published.Single().PlayerEntityId, published[0].ShopEntityId, published[0].PlayerOfferGold, published[0].ShopOfferIsEmpty));
+        Assert.AreEqual(21, GoldOf(components, PlayerEntityId));
     }
 
     [TestMethod]
-    public void GiveGoldToNonShopTarget_DoesNotAnnounceAShopDeal()
+    public void GoldGivenToAnythingElse_IsNotAnnounced()
     {
-        const int corpseEntityId = 12;
         var eventBus = new EventBus();
-        var (goldElement, componentManager, contextMenuController) = BuildForGiveTake(PlayerEntityId, corpseEntityId, eventBus);
-        componentManager.Merge(PlayerEntityId, new CurrencyComponent(gold: 42, credits: 0));
-
+        var (goldElement, components, contextMenu) = BuildForGiveTake(PlayerEntityId, ChestEntityId, eventBus);
+        components.Merge(PlayerEntityId, new CurrencyComponent(gold: 42, credits: 0));
         var publishedCount = 0;
         eventBus.Subscribe<ShopDealCompletedEvent>(_ => publishedCount++);
 
-        goldElement.OnRightClicked!.Invoke(Point.Zero);
-        var giveButton = contextMenuController.Menu.ChildElements.OfType<Button>().Single(button => MenuRows.LabelOf(button) == "Give");
-        giveButton.HandleClick(giveButton.Rectangle.Center);
+        Choose(goldElement, contextMenu, "Give", "All");
 
-        Assert.AreEqual(0, publishedCount);
-        Assert.AreEqual(0, componentManager.GetPackedPool<CurrencyComponent>().GetReadonly(PlayerEntityId).Gold, "Give itself must still have happened -- only the shop-specific event is what's suppressed for a non-shop target.");
+        Assert.AreEqual((0, 42), (publishedCount, GoldOf(components, ChestEntityId)));
     }
 
     [TestMethod]
-    public void AnEmptyChestsRow_ShowsTakeAndTakeAllDisabled_AndEnablesThemOnceItHoldsGold()
+    public void AnEmptyChestsRow_ShowsTakeDisabled_AndEnablesItOnceItHoldsGold()
     {
-        const int chestEntityId = 13;
-        var (goldElement, componentManager, contextMenuController) = BuildForGiveTake(chestEntityId, chestEntityId);
-        Button Option(string label) => contextMenuController.Menu.ChildElements.OfType<Button>().Single(button => MenuRows.LabelOf(button) == label);
+        var (goldElement, components, contextMenu) = BuildForGiveTake(ChestEntityId, ChestEntityId);
+        bool IsTakeEnabled()
+        {
+            goldElement.OnRightClicked!.Invoke(Point.Zero);
+            return contextMenu.Menu.ChildElements.OfType<Button>().Single(button => MenuRows.LabelOf(button) == "Take").Enabled;
+        }
 
-        goldElement.OnRightClicked!.Invoke(Point.Zero);
-        Assert.IsFalse(Option("Take").Enabled);
-        Assert.IsFalse(Option("Take All").Enabled);
+        Assert.IsFalse(IsTakeEnabled());
+        components.Merge(ChestEntityId, new CurrencyComponent(gold: 3, credits: 0));
+        Assert.IsTrue(IsTakeEnabled());
+    }
 
-        componentManager.Merge(chestEntityId, new CurrencyComponent(gold: 3, credits: 0));
-        goldElement.OnRightClicked!.Invoke(Point.Zero);
-        Assert.IsTrue(Option("Take").Enabled);
-        Assert.IsTrue(Option("Take All").Enabled);
+    [TestMethod]
+    [DataRow(KeyModifiers.None, false)]
+    [DataRow(KeyModifiers.Control, false)]
+    [DataRow(KeyModifiers.Shift, true)]
+    public void ADragOffTheRow_CarriesTheAmountItsKeysCallFor(KeyModifiers modifiers, bool asksForAmount)
+    {
+        var (goldElement, _, _) = BuildForGiveTake(PlayerEntityId, null);
+        goldElement.SetAmount(100001);
+
+        Assert.IsTrue(goldElement.TryBeginContentDrag(Point.Zero, modifiers, out var start));
+
+        var drag = (DragPayload)start.Payload;
+        Assert.AreEqual(modifiers == KeyModifiers.Control ? TransferAmount.Exactly(50000) : TransferAmount.Whole, drag.Amount);
+        Assert.AreEqual(asksForAmount, drag.AsksForAmount);
     }
 }

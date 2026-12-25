@@ -1,7 +1,4 @@
 using Game.Modules.Currency;
-using Game.Modules.Currency.Components;
-using Game.Modules.ItemPiles;
-using Game.Modules.Shops;
 using Game.Views;
 using Game.World;
 using Microsoft.Xna.Framework;
@@ -27,6 +24,7 @@ public sealed class CurrencyRowContent(
     ContextMenuController contextMenuController,
     ElementPoolService elementPoolService,
     Func<int?> getSecondaryTargetEntityId,
+    MapViewState mapViewState,
     // False for the trade window's own two currency footers -- "10 [sprite]"
     // instead of "Gold : 10 [sprite]", the column being too narrow to spare the label.
     bool showLabels = true,
@@ -35,8 +33,7 @@ public sealed class CurrencyRowContent(
 {
     private readonly CurrencyView _currencyView = inventoryServices.CurrencyView;
     private readonly ShopView _shopView = inventoryServices.ShopView;
-    private readonly CurrencyCommands _currencyCommands = inventoryServices.CurrencyCommands;
-    private readonly ShopCommands _shopCommands = inventoryServices.ShopCommands;
+    private readonly CurrencyMoves _currencyMoves = new(inventoryServices.CurrencyView, inventoryServices.CurrencyCommands, inventoryServices.ShopCommands);
 
     public const float Height = 24f;
 
@@ -166,61 +163,66 @@ public sealed class CurrencyRowContent(
         _creditsElement!.SetAmount(credits);
     }
 
-    /// <summary>On the player's own row while no shop is open, "Drop" (all of the clicked currency) and "Drop All" (both) first. Then mirrors InventoryGridContent.BuildItemContextMenu's exact Give/Take decision logic. "Give"/"Take" move only the clicked element's own currency; "Give All"/"Take All" move both regardless of which element was right-clicked. A shop never offers "Take"/"Take All" -- a player can Give Gold to a shop but never take it back out (see this class's own doc comment). A shop also never offers plain "Give": giving one currency type at a time isn't a meaningful shop gesture, so only "Give All" is shown once the secondary target carries a ShopComponent -- a corpse/container still gets both.</summary>
+    /// <summary>The clicked currency's moves, in the order an item's menu lists them: "Add to trade" or "Remove from trade", "Give" or "Take", and "Drop". Each opens the amounts (StackMove.ToOption), and is disabled while none is held.</summary>
+    /// <remarks>
+    /// "Add to trade" is offered while a shop is open, on the player's own row and the shop's. "Give" is offered on the
+    /// player's row while another window is open beside it, "Take" on that window's, and never on a shop's: Gold given to a
+    /// shop is never taken back. "Drop" is offered on the player's row while no shop is open, as for an item.
+    /// </remarks>
     private List<DropdownOption> BuildCurrencyContextMenu(CurrencyElement element)
     {
         List<DropdownOption> options = [];
-        var openSecondaryTargetEntityId = getSecondaryTargetEntityId();
+        var currencyType = element.Type;
+        var playerEntityId = world.PlayerEntityId;
 
-        if (element.EntityId == world.PlayerEntityId && (openSecondaryTargetEntityId is not { } openTarget || !_shopView.IsTradingShop(openTarget)))
+        if (FindTradeMove(currencyType) is { } tradeMove)
         {
-            AddDropOption(options, "Drop", ItemDrop.AllOf(element.Type));
-            AddDropOption(options, "Drop All", ItemDrop.AllCurrency);
+            options.Add(tradeMove.ToOption(inventoryServices.AmountPrompt));
         }
 
-        if (openSecondaryTargetEntityId is not { } secondaryTargetEntityId)
+        if (getSecondaryTargetEntityId() is { } secondaryTargetEntityId && secondaryTargetEntityId != playerEntityId)
         {
-            return options;
-        }
-
-        var secondaryIsShop = _shopView.IsTradingShop(secondaryTargetEntityId);
-
-        if (element.EntityId == world.PlayerEntityId && secondaryTargetEntityId != world.PlayerEntityId)
-        {
-            if (!secondaryIsShop)
+            if (entityId == playerEntityId)
             {
-                options.Add(new DropdownOption("Give", null, Enabled: true, () => TransferOne(element, world.PlayerEntityId, secondaryTargetEntityId)));
+                options.Add(_currencyMoves.Transfer("Give", playerEntityId, secondaryTargetEntityId, currencyType).ToOption(inventoryServices.AmountPrompt));
             }
-
-            options.Add(new DropdownOption("Give All", null, Enabled: true, () => TransferAll(world.PlayerEntityId, secondaryTargetEntityId)));
+            else if (entityId == secondaryTargetEntityId && !_shopView.IsTradingShop(secondaryTargetEntityId))
+            {
+                options.Add(_currencyMoves.Transfer("Take", secondaryTargetEntityId, playerEntityId, currencyType).ToOption(inventoryServices.AmountPrompt));
+            }
         }
-        else if (element.EntityId == secondaryTargetEntityId && secondaryTargetEntityId != world.PlayerEntityId && !secondaryIsShop)
+
+        if (entityId == playerEntityId && mapViewState.OpenShopEntityId is null)
         {
-            // Nothing to take reads disabled, not absent: an empty chest or pile still shows its row.
-            _currencyView.TryGetCurrency(secondaryTargetEntityId, out var held);
-            options.Add(new DropdownOption("Take", null, Enabled: AmountOf(held, element.Type) > 0, () => TransferOne(element, secondaryTargetEntityId, world.PlayerEntityId)));
-            options.Add(new DropdownOption("Take All", null, Enabled: held.Gold > 0 || held.Credits > 0, () => _currencyCommands.TryTransferAll(secondaryTargetEntityId, world.PlayerEntityId)));
+            options.Add(_currencyMoves.Drop(inventoryServices.PlayerItemDrops, playerEntityId, currencyType).ToOption(inventoryServices.AmountPrompt));
         }
 
         return options;
     }
 
-    private static int AmountOf(CurrencyComponent currency, CurrencyType type) => type == CurrencyType.Gold ? currency.Gold : currency.Credits;
-
-    /// <summary>Adds an option arming drop (IPlayerItemDrops), disabled while it can't be armed.</summary>
-    private void AddDropOption(List<DropdownOption> options, string label, ItemDrop drop) =>
-        options.Add(new DropdownOption(label, null, Enabled: inventoryServices.PlayerItemDrops.CanArmDrop(drop), () => inventoryServices.PlayerItemDrops.ArmDrop(drop)));
-
-    /// <summary>Moves one currency type's whole balance through ShopCommands.TryGiveCurrencyToShop -- the shared chokepoint every "give currency to a shop" gesture (this context menu or a direct currency drag) routes through, so the gift is announced (ShopDealCompletedEvent, read by the "Angel Investor" and "Scammed" achievements) the same way regardless of which gesture the player used. Take never reaches the shop branch: destinationEntityId is always world.PlayerEntityId on that path, which never carries ShopComponent.</summary>
-    private void TransferOne(CurrencyElement element, int sourceEntityId, int destinationEntityId) =>
-        _shopCommands.TryGiveCurrencyToShop(sourceEntityId, destinationEntityId, element.Type);
-
-    /// <summary>"Give All" -- same chokepoint as TransferOne, once per CurrencyType (mirrors CurrencyActions.TryTransferAll's own "iterate every type" shape) so Credits still move even when there's no Gold to trigger the achievement.</summary>
-    private void TransferAll(int sourceEntityId, int destinationEntityId)
+    /// <summary>Staging this row's currency in the open trade, or taking it back out; null with no shop open, or for a row on neither side of it.</summary>
+    private StackMove? FindTradeMove(CurrencyType currencyType)
     {
-        foreach (var type in Enum.GetValues<CurrencyType>())
+        if (mapViewState.OpenShopEntityId is not { } shopEntityId || mapViewState.ReservedEntityIds is not { } reservedEntityIds)
         {
-            _shopCommands.TryGiveCurrencyToShop(sourceEntityId, destinationEntityId, type);
+            return null;
         }
+
+        if (entityId == world.PlayerEntityId)
+        {
+            return _currencyMoves.AddToTrade(entityId, reservedEntityIds.TradeOfferPlayerEntityId, currencyType);
+        }
+
+        if (entityId == shopEntityId)
+        {
+            return _currencyMoves.AddToTrade(entityId, reservedEntityIds.TradeOfferShopEntityId, currencyType);
+        }
+
+        if (entityId == reservedEntityIds.TradeOfferPlayerEntityId)
+        {
+            return _currencyMoves.RemoveFromTrade(entityId, world.PlayerEntityId, currencyType);
+        }
+
+        return entityId == reservedEntityIds.TradeOfferShopEntityId ? _currencyMoves.RemoveFromTrade(entityId, shopEntityId, currencyType) : null;
     }
 }

@@ -420,7 +420,7 @@ public sealed class AncestorDragSourceTests
     {
         public int Asked { get; private set; }
 
-        public bool TryBeginContentDrag(Point pressPosition, out ContentDragStart start)
+        public bool TryBeginContentDrag(Point pressPosition, KeyModifiers modifiers, out ContentDragStart start)
         {
             Asked++;
             start = new ContentDragStart("payload", Vector2.One);

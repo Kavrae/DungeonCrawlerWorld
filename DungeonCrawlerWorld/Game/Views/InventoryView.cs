@@ -3,11 +3,12 @@ using Engine.ECS.Components.Stores;
 using Engine.Tags;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
+using Game.World;
 
 namespace Game.Views;
 
 /// <summary>What an entity carries, read for display and for checking a gesture before it becomes a command.</summary>
-public sealed class InventoryView(ComponentManager componentManager, ItemCatalog itemCatalog)
+public sealed class InventoryView(ComponentManager componentManager, ItemCatalog itemCatalog, IPlayerQuery playerQuery)
 {
     private readonly MultiComponentPool<InventoryItemStackComponent> _stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
     private readonly PackedComponentPool<InventoryDisabledComponent> _disabled = componentManager.GetPackedPool<InventoryDisabledComponent>();
@@ -26,6 +27,26 @@ public sealed class InventoryView(ComponentManager componentManager, ItemCatalog
 
     /// <inheritdoc cref="InventoryCapacity.StackCapacityOf"/>
     public int StackCapacityOf(int entityId) => InventoryCapacity.StackCapacityOf(_capacityBonuses, entityId);
+
+    /// <inheritdoc cref="InventoryActions.QuantityThatFits"/>
+    public int QuantityThatFits(int sourceEntityId, int destinationEntityId, uint stackInstanceId) =>
+        InventoryActions.QuantityThatFits(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceId, playerQuery);
+
+    /// <inheritdoc cref="InventoryActions.QuantityThatSplits"/>
+    public int QuantityThatSplits(int entityId, uint stackInstanceId) =>
+        InventoryActions.QuantityThatSplits(componentManager, entityId, stackInstanceId, playerQuery);
+
+    /// <inheritdoc cref="InventoryActions.QuantityThatCombines"/>
+    public int QuantityThatCombines(int entityId, uint sourceStackInstanceId, uint targetStackInstanceId) =>
+        InventoryActions.QuantityThatCombines(componentManager, entityId, sourceStackInstanceId, targetStackInstanceId);
+
+    /// <summary>Whether entityId holds both stacks and could combine them, room aside: different stacks of the same item, Override and cooldown.</summary>
+    public bool AreInterchangeable(int entityId, uint stackInstanceId, uint otherStackInstanceId) =>
+        InventoryActions.AreInterchangeable(_stacks, entityId, stackInstanceId, otherStackInstanceId);
+
+    /// <inheritdoc cref="InventoryActions.HoldsEqualStack"/>
+    public bool HoldsEqualStack(int entityId, uint stackInstanceId, out bool canCombine) =>
+        InventoryActions.HoldsEqualStack(componentManager, entityId, stackInstanceId, out canCombine);
 
     /// <summary>Changes whenever any of entityId's stacks is added, updated or removed.</summary>
     public uint GetVersion(int entityId) => _stacks.GetEntityVersion(entityId);

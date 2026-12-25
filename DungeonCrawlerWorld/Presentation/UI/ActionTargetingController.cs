@@ -7,6 +7,7 @@ using Game.Modules.Actions;
 using Game.Modules.Actions.Components;
 using Game.Modules.Core.Components;
 using Game.Modules.Inventory;
+using Game.Modules.Inventory.Components;
 using Game.Modules.ItemPiles;
 using Game.Modules.Sight;
 using Game.Tags;
@@ -73,6 +74,9 @@ public sealed class ActionTargetingController(
 
     /// <summary>Whether Shift was held at the last UpdateHoveredTile: a click never walks.</summary>
     private bool _standsInPlace;
+
+    /// <summary>Whether the Shift held now was spent on something else (SpendShift), so it keeps nobody standing.</summary>
+    private bool _isShiftSpent;
 
     /// <summary>The entity whose sprite the cursor was on when MapViewState.HoveredTile was found, null for bare ground: what a hotkey's re-press marks first.</summary>
     private int? _hoveredEntityId;
@@ -304,6 +308,8 @@ public sealed class ActionTargetingController(
 
     private void RefreshHoveredTile(Point? mousePosition, Vector2 contentAbsolutePosition, bool standsInPlace)
     {
+        _isShiftSpent &= standsInPlace;
+        standsInPlace &= !_isShiftSpent;
         _standsInPlace = standsInPlace;
         if (!TryGetArmedActivator(out var activator) || !transformView.TryGetTransform(world.PlayerEntityId, out var playerTransform))
         {
@@ -509,6 +515,13 @@ public sealed class ActionTargetingController(
     /// <summary>Whether a click on tile now would walk there to put activation down: only distance stops it (TryGetWalkToPutDown), the game isn't paused, and Shift isn't held.</summary>
     private bool WalksToPutDown(ArmedActivation activation, Vector3Int tile) =>
         !_standsInPlace && !mapViewState.IsGamePaused && TryGetWalkToPutDown(activation, tile, out _);
+
+    /// <summary>Shift is held for something other than standing still -- a drag picked up with it, to choose an amount -- so a drop walks as it would without it, until Shift is let go.</summary>
+    internal void SpendShift()
+    {
+        _isShiftSpent = true;
+        _standsInPlace = false;
+    }
 
     /// <summary>Whether drop, armed or not, would be put down on tile by PutDown: at once, or by walking there first.</summary>
     internal bool CanPutDown(ItemDrop drop, Vector3Int tile) =>
@@ -1277,16 +1290,19 @@ public sealed class ActionTargetingController(
         RaiseIfAimedDropChanged();
     }
 
-    /// <summary>The drop a hotbar slot's "Drop" arms: one unit of the stack bound to it -- the unit an activation from that slot would use. False for a slot with no item.</summary>
-    public bool TryGetSlotDrop(HotkeySlot slot, out ItemDrop drop)
+    /// <summary>The player's stack bound to slot and what its item is called, or false for a slot with no item.</summary>
+    public bool TryGetSlotStack(HotkeySlot slot, out InventoryItemStackComponent stack, out string itemName)
     {
-        if (hotkeyBindingView.TryGetBoundItem(world.PlayerEntityId, slot, out var stackInstanceId))
+        if (hotkeyBindingView.TryGetBoundItem(world.PlayerEntityId, slot, out var stackInstanceId) &&
+            inventoryView.TryGetStack(world.PlayerEntityId, stackInstanceId, out stack) &&
+            InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out var item))
         {
-            drop = ItemDrop.OneUnitOf(stackInstanceId);
+            itemName = item.Name;
             return true;
         }
 
-        drop = default;
+        stack = default;
+        itemName = string.Empty;
         return false;
     }
 

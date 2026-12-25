@@ -1,6 +1,7 @@
 using Game.Modules.Actions;
 using Microsoft.Xna.Framework;
 using Presentation.UI.Content;
+using Presentation.UI.Inventory;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
 
@@ -23,6 +24,8 @@ public sealed class HotbarController
     private readonly ActionTargetingController _actionTargeting;
     private readonly TooltipController _tooltipController;
     private readonly ContextMenuController _contextMenuController;
+    private readonly IPlayerItemDrops _playerItemDrops;
+    private readonly IAmountPrompt _amountPrompt;
 
     private HotkeySlot? _hoveredSlot;
     private int _hoveredSlotFrames;
@@ -30,13 +33,15 @@ public sealed class HotbarController
     private bool _displayedSummaryIsBound;
     private ActivationBlocker _displayedSummaryBlocker;
 
-    public HotbarController(MapViewState mapViewState, HotbarContent hotbarContent, ActionTargetingController actionTargeting, TooltipController tooltipController, ContextMenuController contextMenuController)
+    public HotbarController(MapViewState mapViewState, HotbarContent hotbarContent, ActionTargetingController actionTargeting, TooltipController tooltipController, ContextMenuController contextMenuController, IPlayerItemDrops playerItemDrops, IAmountPrompt amountPrompt)
     {
         _mapViewState = mapViewState;
         _hotbarContent = hotbarContent;
         _actionTargeting = actionTargeting;
         _tooltipController = tooltipController;
         _contextMenuController = contextMenuController;
+        _playerItemDrops = playerItemDrops;
+        _amountPrompt = amountPrompt;
         hotbarContent.SlotClicked += OnSlotClicked;
         hotbarContent.SlotRightClicked += OnSlotRightClicked;
     }
@@ -44,7 +49,7 @@ public sealed class HotbarController
     /// <summary>A click on a slot -- a press and release on it that never became a drag -- is the same as pressing its key: it arms the slot, or confirms an armed one.</summary>
     public void OnSlotClicked(HotkeySlot slot) => _actionTargeting.HandleHotkeySlotPress(slot);
 
-    /// <summary>A bound slot's menu: what a press of the slot does (ActivationMenuLabels: Arm; on the armed slot Drink, Cast or Activate; Turn on/Turn off for a toggle; a menu command's own label, MenuCommand.MenuOptionLabel), then, for an item, Drop (one unit), then Unbind.</summary>
+    /// <summary>A bound slot's menu: what a press of the slot does (ActivationMenuLabels: Arm; on the armed slot Drink, Cast or Activate; Turn on/Turn off for a toggle; a menu command's own label, MenuCommand.MenuOptionLabel), then, for an item, Drop (StackMove), then Unbind.</summary>
     /// <remarks>An option the slot can't take right now (blocked, locked) is shown disabled, not left out.</remarks>
     public void OnSlotRightClicked(HotkeySlot slot, Point position)
     {
@@ -58,9 +63,9 @@ public sealed class HotbarController
             new DropdownOption(pressLabel, null, isUsable, () => _actionTargeting.HandleHotkeySlotPress(slot)),
         ];
 
-        if (_actionTargeting.TryGetSlotDrop(slot, out var drop))
+        if (_actionTargeting.TryGetSlotStack(slot, out var stack, out var itemName))
         {
-            options.Add(new DropdownOption("Drop", null, _actionTargeting.CanArmDrop(drop), () => _actionTargeting.ArmDrop(drop, slot)));
+            options.Add(StackMove.Drop(_playerItemDrops, itemName, stack.StackInstanceId, stack.Quantity, slot).ToOption(_amountPrompt));
         }
 
         options.Add(new DropdownOption("Unbind", null, true, () => Unbind(slot)));

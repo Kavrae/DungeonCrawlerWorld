@@ -2308,7 +2308,7 @@ public sealed class UiInputControllerTests
         cell.Initialize();
 
         var hotbar = new HotbarContent(
-            world, new MapViewState(), new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog), TestActionStateViews.Over(componentManager, itemCatalog: itemCatalog), new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus(), TestActionStateViews.EntityActions(componentManager)), itemCatalog,
+            world, new MapViewState(), new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog, world), TestActionStateViews.Over(componentManager, itemCatalog: itemCatalog), new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus(), TestActionStateViews.EntityActions(componentManager)), itemCatalog,
             fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), new Vector2(1920, 1080), simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog());
         var hotbarWindow = windowService.CreateElement<Window>(null, new ElementOptions
         {
@@ -2349,7 +2349,7 @@ public sealed class UiInputControllerTests
         cell.Initialize();
 
         var hotbar = new HotbarContent(
-            world, new MapViewState(), new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog), TestActionStateViews.Over(componentManager, itemCatalog: itemCatalog), new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus(), TestActionStateViews.EntityActions(componentManager)), itemCatalog,
+            world, new MapViewState(), new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog, world), TestActionStateViews.Over(componentManager, itemCatalog: itemCatalog), new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus(), TestActionStateViews.EntityActions(componentManager)), itemCatalog,
             fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), new Vector2(1920, 1080), simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog());
         var hotbarWindow = windowService.CreateElement<Window>(null, new ElementOptions
         {
@@ -2661,16 +2661,36 @@ public sealed class UiInputControllerTests
     }
 
     [TestMethod]
-    public void Drag_FromThePlayersGridOntoACorpses_GivesTheStackWhole()
+    [DataRow(true, false, 1)]
+    [DataRow(false, true, 3)]
+    public void Drag_ReadsCtrlAtThePressOnly(bool isCtrlHeldAtThePress, bool isCtrlHeldAtTheRelease, int expectedMoved)
     {
-        var (corpseGridWindow, playerGridWindow, componentManager, world, _, _, playerStackInstanceId) = BuildLootDragHarness();
+        var (corpseGridWindow, playerGridWindow, componentManager, world, itemId, corpseStackInstanceId, _) = BuildLootDragHarness();
+        var controller = CreateController([corpseGridWindow, playerGridWindow], [], [], [], LargeScreenSize, componentManager: componentManager, playerQuery: world);
+        var ctrl = new KeyboardState(Keys.LeftControl);
+        var pressPoint = playerGridWindow.ChildElements.OfType<InventoryItemStackCell>().Single().ContentRectangle.Center;
+        var dropPoint = corpseGridWindow.ContentRectangle.Center;
+
+        controller.Update(isCtrlHeldAtThePress ? ctrl : NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Released));
+        controller.Update(isCtrlHeldAtThePress ? ctrl : NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Pressed));
+        controller.Update(isCtrlHeldAtTheRelease ? ctrl : NoKeys, MouseAt(dropPoint.X, dropPoint.Y, ButtonState.Pressed));
+        controller.Update(isCtrlHeldAtTheRelease ? ctrl : NoKeys, MouseAt(dropPoint.X, dropPoint.Y, ButtonState.Released));
+
+        Assert.IsTrue(InventoryQueries.TryFindByStackInstanceId(componentManager.GetMultiPool<InventoryItemStackComponent>(), 2, corpseStackInstanceId, out var corpseStack));
+        Assert.AreEqual(2 + expectedMoved, corpseStack.Quantity);
+    }
+
+    [TestMethod]
+    public void Drag_FromThePlayersGridOntoACorpses_MergesIntoTheCorpsesStack()
+    {
+        var (corpseGridWindow, playerGridWindow, componentManager, world, itemId, _, _) = BuildLootDragHarness();
         var controller = CreateController([corpseGridWindow, playerGridWindow], [], [], [], LargeScreenSize, componentManager: componentManager, playerQuery: world);
 
         DragCellOnto(controller, playerGridWindow, corpseGridWindow);
 
         var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
-        Assert.AreEqual(2, stacks.CountForEntity(2));
-        Assert.IsTrue(InventoryQueries.TryFindByStackInstanceId(stacks, 2, playerStackInstanceId, out _));
+        Assert.AreEqual(0, stacks.CountForEntity(world.PlayerEntityId));
+        AssertOneStackOf(5, stacks, entityId: 2, itemId);
     }
 
     [TestMethod]
@@ -3121,7 +3141,7 @@ public sealed class UiInputControllerTests
 
         var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
         Assert.IsFalse(InventoryQueries.TryGetStack(stacks, playerEntityId, potionItemId, out _));
-        Assert.AreEqual(2, CountStacksOfItem(stacks, tradePlayerEntityId, potionItemId), "The trade-player column already started with one unit -- this drag adds a second, separate stack.");
+        AssertOneStackOf(2, stacks, tradePlayerEntityId, potionItemId);
         Assert.AreEqual(1000, componentManager.GetPackedPool<Game.Modules.Currency.Components.CurrencyComponent>().GetReadonly(playerEntityId).Gold, "No real transaction -- just staging a stack, no Gold should move.");
     }
 
@@ -3150,7 +3170,7 @@ public sealed class UiInputControllerTests
 
         var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
         Assert.IsFalse(InventoryQueries.TryGetStack(stacks, shopEntityId, potionItemId, out _));
-        Assert.AreEqual(2, CountStacksOfItem(stacks, tradeShopEntityId, potionItemId));
+        AssertOneStackOf(2, stacks, tradeShopEntityId, potionItemId);
         Assert.AreEqual(1000, componentManager.GetPackedPool<Game.Modules.Currency.Components.CurrencyComponent>().GetReadonly(shopEntityId).Gold, "Offering stock for trade isn't a sale -- the shop's own starting Gold must be untouched.");
     }
 
@@ -3244,7 +3264,7 @@ public sealed class UiInputControllerTests
         // no money changes hands yet, so affordability doesn't matter for this gesture.
         DragPotionCell(controller, shopGridWindow, tradeShopGridWindow);
         Assert.IsFalse(InventoryQueries.TryGetStack(stacks, shopEntityId, potionItemId, out _));
-        Assert.AreEqual(2, CountStacksOfItem(stacks, tradeShopEntityId, potionItemId), "The trade-shop column already started with one unit (see BuildTradeDragHarness) -- this stages a second.");
+        AssertOneStackOf(2, stacks, tradeShopEntityId, potionItemId);
     }
 
     /// <summary>
@@ -3291,6 +3311,13 @@ public sealed class UiInputControllerTests
     /// <summary>Every entity's own potionItemId stack count, snapshotted so a disallowed-drag test can assert nothing moved anywhere at all (not even bounced through some other entity along the way).</summary>
     private static Dictionary<int, int> SnapshotStackCounts(MultiComponentPool<InventoryItemStackComponent> stacks, Guid itemDefinitionId, params int[] entityIds) =>
         entityIds.ToDictionary(id => id, id => CountStacksOfItem(stacks, id, itemDefinitionId));
+
+    private static void AssertOneStackOf(int expectedQuantity, MultiComponentPool<InventoryItemStackComponent> stacks, int entityId, Guid itemDefinitionId)
+    {
+        Assert.AreEqual(1, CountStacksOfItem(stacks, entityId, itemDefinitionId));
+        Assert.IsTrue(InventoryQueries.TryGetStack(stacks, entityId, itemDefinitionId, out var stack));
+        Assert.AreEqual(expectedQuantity, stack.Quantity);
+    }
 
     private static int CountStacksOfItem(MultiComponentPool<InventoryItemStackComponent> stacks, int entityId, Guid itemDefinitionId)
     {
@@ -3384,7 +3411,7 @@ public sealed class UiInputControllerTests
 
         Window BuildCurrencyWindow(int entityId, Vector2 position)
         {
-            var content = new CurrencyRowContent(entityId, TestInventoryServices.Over(componentManager, new ItemCatalog(), world, new EventBus()), world, contextMenuController, windowService, static () => null);
+            var content = new CurrencyRowContent(entityId, TestInventoryServices.Over(componentManager, new ItemCatalog(), world, new EventBus()), world, contextMenuController, windowService, static () => null, new MapViewState());
             var window = windowService.CreateElement<Window>(null, new ElementOptions
             {
                 Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
@@ -3668,7 +3695,7 @@ public sealed class UiInputControllerTests
         var windowService = TestElementPoolServiceFactory.Create(fontService);
 
         var hotbar = new HotbarContent(
-            world, new MapViewState(), new HotkeyBindingView(componentManager), new InventoryView(componentManager, new ItemCatalog()), TestActionStateViews.Over(componentManager, actionCatalog), new HotkeyBindingCommands(componentManager, new ItemCatalog(), new EventBus(), TestActionStateViews.EntityActions(componentManager, actionCatalog)), new ItemCatalog(),
+            world, new MapViewState(), new HotkeyBindingView(componentManager), new InventoryView(componentManager, new ItemCatalog(), world), TestActionStateViews.Over(componentManager, actionCatalog), new HotkeyBindingCommands(componentManager, new ItemCatalog(), new EventBus(), TestActionStateViews.EntityActions(componentManager, actionCatalog)), new ItemCatalog(),
             fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), new Vector2(1920, 1080), simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog());
         var hotbarWindow = windowService.CreateElement<Window>(null, new ElementOptions
         {

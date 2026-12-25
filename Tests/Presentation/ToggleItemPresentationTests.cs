@@ -119,7 +119,7 @@ public sealed class ToggleItemPresentationTests
             session.Catalogs.ItemCatalog,
             new TransformView(components),
             new HotkeyBindingView(components),
-            new InventoryView(components, session.Catalogs.ItemCatalog),
+            new InventoryView(components, session.Catalogs.ItemCatalog, world),
             session.Views.ActionStateView,
             session.Views.TargetingView,
             session.Commands.PlayerCommands,

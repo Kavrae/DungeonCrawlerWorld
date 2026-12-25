@@ -226,7 +226,7 @@ public sealed class ToggleWindupTests
         harness.QueueItem(stackId);
         harness.Frame(3);
 
-        Assert.IsTrue(harness.Session.Commands.InventoryCommands.TryTransferStack(harness.PlayerEntityId, receiver, stackId));
+        Assert.IsGreaterThan(0, harness.Session.Commands.InventoryCommands.MoveUnits(harness.PlayerEntityId, receiver, stackId, TransferAmount.Whole));
         harness.RunPastAWindup();
 
         Assert.AreEqual(0, harness.LitCount(harness.PlayerEntityId));

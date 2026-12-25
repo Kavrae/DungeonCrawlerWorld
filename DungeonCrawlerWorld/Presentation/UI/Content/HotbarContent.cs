@@ -1016,12 +1016,12 @@ public sealed class HotbarContent(
     }
 
     /// <summary>Picks up the item, action or menu command bound to slot, at SlotSize; dragging it anywhere unbinds that slot (see HotbarBindingDropHandler).</summary>
-    /// <remarks>A bound item is one of the player's own stacks, so its drag names the player as its origin: dropped on another inventory -- a container on the map, a corpse's window -- it moves there as if dragged from the inventory.</remarks>
+    /// <remarks>The drag names no inventory as its origin and carries no amount, whichever keys are held: the item itself never moves, wherever it is dropped.</remarks>
     internal bool TryBeginSlotDrag(HotkeySlot slot, out ContentDragStart start)
     {
         if (TryGetBoundItemStackInstanceId(slot, out var boundStackInstanceId))
         {
-            start = new ContentDragStart(new DragPayload(DragPayloadOrigin.HotbarSlot, ItemStackInstanceId: boundStackInstanceId, OriginEntityId: world.PlayerEntityId, OriginSlot: slot), SlotSize);
+            start = new ContentDragStart(new DragPayload(DragPayloadOrigin.HotbarSlot, ItemStackInstanceId: boundStackInstanceId, OriginSlot: slot), SlotSize);
             return true;
         }
 

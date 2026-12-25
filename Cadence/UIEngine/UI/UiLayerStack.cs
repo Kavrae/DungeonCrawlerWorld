@@ -211,7 +211,8 @@ public sealed class UiLayerStack
     /// An element already marked menu-mode-exempt is never promoted: exempt means reachable during
     /// menu mode without being a menu window, so it can't hold menu mode (and the simulation's
     /// pause) open after the menu windows it opened beside have closed. Neither is anything in the
-    /// Tooltip layer, which is only to be read.
+    /// Tooltip layer, which is only to be read, or in the ContextMenu layer: a menu is reachable during menu mode as it is,
+    /// and a submenu stays in its layer, hidden, after it closes.
     /// </summary>
     /// <exception cref="ArgumentException">layer is Tooltip and element breaks TooltipContentRule.</exception>
     public void Add(UiLayer layer, Element element)
@@ -230,12 +231,13 @@ public sealed class UiLayerStack
         _layerByElement[element] = layer;
         Version++;
 
-        if (IsMenuModeActive && layer != UiLayer.Tooltip && !IsMenuModeExempt(element))
+        if (IsMenuModeActive && layer is not (UiLayer.Tooltip or UiLayer.ContextMenu) && !IsMenuModeExempt(element))
         {
             OpenMenuWindow(element);
         }
     }
 
+    /// <summary>Takes element out of layer, and out of the open menu windows, so nothing that has left the screen holds menu mode open.</summary>
     public bool Remove(UiLayer layer, Element element)
     {
         if (!ElementsIn(layer).Remove(element))
@@ -247,6 +249,8 @@ public sealed class UiLayerStack
         {
             _layerByElement.Remove(element);
         }
+
+        CloseMenuWindow(element);
 
         if (layer == UiLayer.Tooltip)
         {

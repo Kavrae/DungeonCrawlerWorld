@@ -128,7 +128,7 @@ public sealed class DodgeDuringActionLockTests
             result.Catalogs.ItemCatalog,
             new TransformView(components),
             new HotkeyBindingView(components),
-            new InventoryView(components, result.Catalogs.ItemCatalog),
+            new InventoryView(components, result.Catalogs.ItemCatalog, world),
             new ActionStateView(components, EntityActions.For(components, result.Catalogs.ActionCatalog, result.Catalogs.Definitions), result.Catalogs.ItemCatalog, localTierRoster: null, TestActionStateViews.EffectServicesOver(components)),
             result.Views.TargetingView,
             playerCommands,

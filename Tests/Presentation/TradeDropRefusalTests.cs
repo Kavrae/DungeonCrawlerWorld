@@ -7,6 +7,7 @@ using Game.Modules.Inventory;
 using Game.Modules.Shops;
 using Game.Views;
 using Microsoft.Xna.Framework;
+using Presentation.UI.Inventory;
 using Presentation.Input.DragDrop;
 using Presentation.UI;
 
@@ -30,7 +31,7 @@ public sealed class TradeDropRefusalTests
         var playerQuery = TestWorlds.Create(new Game.World.Map(new Vector3Int(10, 10, 1)), playerEntityId: PlayerEntityId);
         var mapViewState = new MapViewState { OpenShopEntityId = ShopEntityId, ReservedEntityIds = new ReservedEntityIds(TradePlayerEntityId, TradeShopEntityId) };
 
-        return new InventoryTransferDropHandler(mapViewState, new ShopView(componentManager), new InventoryView(componentManager, itemCatalog), new InventoryCommands(componentManager, itemCatalog, playerQuery), new ShopCommands(componentManager, itemCatalog, new EventBus(), playerQuery), new CurrencyCommands(componentManager), playerQuery);
+        return new InventoryTransferDropHandler(mapViewState, new ShopView(componentManager), new InventoryView(componentManager, itemCatalog, playerQuery), new StackMoves(itemCatalog, new InventoryView(componentManager, itemCatalog, playerQuery), new InventoryCommands(componentManager, itemCatalog, playerQuery), new ShopCommands(componentManager, itemCatalog, new EventBus(), playerQuery)), new CurrencyMoves(new CurrencyView(componentManager), new CurrencyCommands(componentManager), new ShopCommands(componentManager, itemCatalog, new EventBus(), playerQuery)), playerQuery, new TestAmountPrompt());
     }
 
     private static bool IsGoldFromRefusedOn(int originEntityId, int destinationEntityId) =>
@@ -58,4 +59,28 @@ public sealed class TradeDropRefusalTests
     [TestMethod]
     public void ThePlayersCurrency_OnTheirTradeColumn_IsNotRefused() =>
         Assert.IsFalse(IsGoldFromRefusedOn(PlayerEntityId, TradePlayerEntityId));
+
+    [TestMethod]
+    public void AStackOverAFullTradeColumn_IsRefusedUnlessItTopsUpAStackThere()
+    {
+        var componentManager = BuiltInTestComponents.RegisterAll(new ComponentManager(initialEntityCapacity: 20, initialComponentCapacity: 20));
+        var itemCatalog = new ItemCatalog();
+        var playerQuery = new TestPlayerQuery(PlayerEntityId);
+        var mapViewState = new MapViewState { ReservedEntityIds = new ReservedEntityIds(TradePlayerEntityId, TradeShopEntityId) };
+        var handler = new InventoryTransferDropHandler(mapViewState, new ShopView(componentManager), new InventoryView(componentManager, itemCatalog, playerQuery), new StackMoves(itemCatalog, new InventoryView(componentManager, itemCatalog, playerQuery), new InventoryCommands(componentManager, itemCatalog, playerQuery), new ShopCommands(componentManager, itemCatalog, new EventBus(), playerQuery)), new CurrencyMoves(new CurrencyView(componentManager), new CurrencyCommands(componentManager), new ShopCommands(componentManager, itemCatalog, new EventBus(), playerQuery)), playerQuery, new TestAmountPrompt());
+        var stagedItemId = Guid.NewGuid();
+        InventoryActions.AddItem(componentManager, TradePlayerEntityId, stagedItemId, quantity: 1);
+        for (var added = 1; added < InventoryCapacity.MaxNonPlayerStackCount; added++)
+        {
+            InventoryActions.AddItem(componentManager, TradePlayerEntityId, Guid.NewGuid(), quantity: 1);
+        }
+
+        bool IsRefused(Guid itemId) => handler.IsDropRefusedAt(
+            new DragPayload(DragPayloadOrigin.InventoryCell, ItemStackInstanceId: InventoryActions.AddItem(componentManager, PlayerEntityId, itemId, quantity: 2), OriginEntityId: PlayerEntityId),
+            new InventoryDropTarget(TradePlayerEntityId),
+            Point.Zero);
+
+        Assert.IsTrue(IsRefused(Guid.NewGuid()));
+        Assert.IsFalse(IsRefused(stagedItemId));
+    }
 }

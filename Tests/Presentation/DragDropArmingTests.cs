@@ -1,3 +1,4 @@
+using Game.Views;
 using Engine.Math;
 using Game.Modules.Actions;
 using Game.Modules.Containers.Components;
@@ -6,6 +7,7 @@ using Game.Modules.Inventory;
 using Game.Modules.ItemPiles;
 using Game.Modules.Shops.Components;
 using Microsoft.Xna.Framework;
+using Presentation.UI.Content;
 using Presentation.Input.DragDrop;
 using Presentation.UI;
 using Presentation.UI.Inventory;
@@ -62,7 +64,7 @@ public sealed class DragDropArmingTests
         var stackInstanceId = InventoryActions.AddItem(map.ComponentManager, PlayerEntityId, PotionItemId, quantity: 3);
         var cursorText = new CursorTextContent(new PointerState(), TestFonts.Shared);
         var dropCursorText = new DropCursorText(cursorText, map.ActionTargetingController);
-        var handler = new DragDropArming(map.MapView, map.MapViewState, new ControllerArming(map.ActionTargetingController), map.ActionTargetingController, dropCursorText);
+        var handler = new DragDropArming(map.MapView, map.MapViewState, new ControllerArming(map.ActionTargetingController), map.ActionTargetingController, dropCursorText, new InventoryView(map.ComponentManager, itemCatalog, map.World));
         return new Fixture(map, handler, cursorText, dropCursorText, stackInstanceId);
     }
 
@@ -161,7 +163,7 @@ public sealed class DragDropArmingTests
     public void AHotbarDrag_SaysUnbindOffTheSlots_AndNeverArmsADrop()
     {
         var fixture = Build();
-        var fromSlot = new DragPayload(DragPayloadOrigin.HotbarSlot, ItemStackInstanceId: fixture.StackInstanceId, OriginEntityId: PlayerEntityId, OriginSlot: HotkeySlot.Slot1);
+        var fromSlot = new DragPayload(DragPayloadOrigin.HotbarSlot, ItemStackInstanceId: fixture.StackInstanceId, OriginSlot: HotkeySlot.Slot1);
 
         fixture.HoldOverMap(fromSlot, GraceFrames + 1, EmptyHit(AdjacentTile));
 
@@ -211,5 +213,58 @@ public sealed class DragDropArmingTests
         fixture.Handler.OnDragEnded(fixture.FromInventory);
 
         Assert.AreEqual("Select next item...", fixture.CursorText.ShownText);
+    }
+
+    [TestMethod]
+    public void ACtrlDragOverTheMap_ArmsHalf()
+    {
+        var fixture = Build();
+        fixture.HoldOverMap(fixture.FromInventory.WithAmountFor(KeyModifiers.Control, 3), GraceFrames + 1, EmptyHit(AdjacentTile));
+        Assert.AreEqual(ItemDrop.OneUnitOf(fixture.StackInstanceId), fixture.State.ArmedDrop);
+    }
+
+    [TestMethod]
+    public void TheGhost_NumbersAPart_AsksForAnAmountStillToCome_AndNumbersNothingOverASlot()
+    {
+        var fixture = Build();
+        var ghost = new DragGhostContent(new PointerState(), fixture.Map.ActionTargetingController, fixture.Map.World, null!, null!, null!, null!, TestFonts.Shared, null!, null!, fixture.DropCursorText);
+        var drag = fixture.FromInventory;
+
+        Assert.IsNull(ghost.AmountTextOf(drag, 20));
+        Assert.AreEqual("10", ghost.AmountTextOf(drag.WithAmountFor(KeyModifiers.Control, 20), 20));
+        Assert.AreEqual("?", ghost.AmountTextOf(drag.WithAmountFor(KeyModifiers.Shift, 20), 20));
+        Assert.AreEqual("?", ghost.AmountTextOf(drag.WithAmountFor(KeyModifiers.Shift | KeyModifiers.Control, 20), 20));
+        Assert.IsNull(ghost.AmountTextOf(drag.WithAmountFor(KeyModifiers.Shift, 1), 1));
+
+        fixture.DropCursorText.SetDragText(DropCursorText.BindText);
+        Assert.IsNull(ghost.AmountTextOf(drag.WithAmountFor(KeyModifiers.Control, 20), 20));
+    }
+
+    [TestMethod]
+    public void OverThePlayersOwnInventory_TheCursorSaysSplitOrCombine_OnlyWhereAReleaseWouldDoIt()
+    {
+        var fixture = Build();
+        var equalStackInstanceId = InventoryActions.SplitStack(fixture.Map.ComponentManager, PlayerEntityId, fixture.StackInstanceId, TransferAmount.Exactly(1), fixture.Map.World);
+        var otherStackInstanceId = InventoryActions.AddItem(fixture.Map.ComponentManager, PlayerEntityId, Guid.NewGuid(), quantity: 1);
+        var whole = fixture.FromInventory;
+        var half = whole.WithAmountFor(KeyModifiers.Control, 2);
+
+        string TextOver(DragPayload drag, int entityId, uint? stackInstanceId)
+        {
+            fixture.Handler.OnDragOver(drag, new InventoryDropTarget(entityId, stackInstanceId), Point.Zero);
+            return fixture.CursorText.ShownText;
+        }
+
+        Assert.AreEqual(DropCursorText.CombineText, TextOver(whole, PlayerEntityId, equalStackInstanceId));
+        Assert.AreEqual(DropCursorText.CombineText, TextOver(half, PlayerEntityId, equalStackInstanceId));
+        Assert.AreEqual(DropCursorText.SplitText, TextOver(half, PlayerEntityId, null));
+        Assert.AreEqual(DropCursorText.SplitText, TextOver(half, PlayerEntityId, otherStackInstanceId));
+        Assert.AreEqual(string.Empty, TextOver(half, PlayerEntityId, fixture.StackInstanceId));
+        Assert.AreEqual(string.Empty, TextOver(whole, PlayerEntityId, null));
+        Assert.AreEqual(string.Empty, TextOver(whole, PlayerEntityId, otherStackInstanceId));
+        Assert.AreEqual(string.Empty, TextOver(half, ChestEntityId, null));
+
+        fixture.Handler.OnDragOver(whole with { OriginSlot = HotkeySlot.Slot2, OriginEntityId = null }, new InventoryDropTarget(PlayerEntityId, equalStackInstanceId), Point.Zero);
+        Assert.AreEqual(DropCursorText.UnbindText, fixture.CursorText.ShownText);
     }
 }

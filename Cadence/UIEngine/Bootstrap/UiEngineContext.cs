@@ -64,6 +64,7 @@ public sealed class UiEngineContext(
         pool.RegisterFactory(() => new ListEditor(services));
         pool.RegisterFactory(() => new SplitPane(services));
         pool.RegisterFactory(() => new ModalDialog(services));
+        pool.RegisterFactory(() => new NumberEntryPopup(services));
         pool.RegisterFactory(() => new Tooltip(services));
         pool.RegisterFactory(() => new TooltipRowsElement(services));
         pool.RegisterFactory(() => new Folder(services, sprites));

@@ -21,7 +21,7 @@ namespace Game.Modules.Inventory;
 /// <param name="GoldValue">The item's base worth in Gold -- what a shop's buy/sell price is computed from (see Game/Modules/Shops/ShopActions.cs), and shown in the item details window. Not itself a price; a shop applies its own buy/sell multiplier on top.</param>
 /// <param name="MaximumShopStock">The stock level at which a shop's overstock price curve bottoms out (see Game/Modules/Shops/ShopStockPricing.cs). Null falls back to ShopStockPricing.DefaultMaximumShopStock (999), which covers most items -- only a handful of rare/heavy items need a lower override.</param>
 /// <param name="Contents">What the item grants when it's opened; null for an item that isn't opened.</param>
-/// <param name="CanTrade">False for an item that never leaves its owner's inventory: it can't be traded, looted, sold, bought, dropped or destroyed (a loot box). See InventoryActions.TryTransferStack.</param>
+/// <param name="CanTrade">False for an item that never leaves its owner's inventory: it can't be traded, looted, sold, bought, dropped or destroyed (a loot box). See InventoryActions.MoveUnits.</param>
 /// <param name="Toggle">Set exactly when Activator is a ToggleItemActivator: what the item holds, takes and does as a toggle.</param>
 /// <remarks>Max stack size is not an item property -- every item stack shares whichever entity holds it own cap instead (see InventoryActions.GetEffectiveMaxStackSize/MaxStackSizeComponent), uniformly across every item that entity carries.</remarks>
 /// <cleanupVersion>1</cleanupVersion>

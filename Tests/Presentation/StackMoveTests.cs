@@ -1,0 +1,125 @@
+using Game.Modules.Actions;
+using Game.Modules.Inventory;
+using Game.Modules.ItemPiles;
+using Presentation.UI.Inventory;
+using UIEngine.UI;
+
+namespace Tests.Presentation;
+
+[TestClass]
+public sealed class StackMoveTests
+{
+    private readonly List<TransferAmount> _moved = [];
+    private readonly TestAmountPrompt _prompt = new();
+
+    private StackMove Move(string verb, int held, int most) => new("Potion", verb, held, most, _moved.Add);
+
+    private static string[] Labels(IEnumerable<DropdownOption> options) => options.Select(option => option.Label.Text).ToArray();
+
+    [TestMethod]
+    public void AStacksVerb_OpensAllHalfOneAndChoose()
+    {
+        var option = Move("Give", held: 21, most: 21).ToOption(_prompt);
+
+        Assert.AreEqual("Give", option.Label.Text);
+        CollectionAssert.AreEqual(new[] { "All", "Half (10)", "One", "Choose" }, Labels(option.Submenu!));
+
+        option.Submenu![0].OnSelect();
+        option.Submenu![1].OnSelect();
+        option.Submenu![2].OnSelect();
+        CollectionAssert.AreEqual(new[] { TransferAmount.Whole, TransferAmount.Exactly(10), TransferAmount.Exactly(1) }, _moved);
+    }
+
+    [TestMethod]
+    public void ASplit_OffersNoAll_AndAsksWithNoNoteOnItsLimit()
+    {
+        var split = Move("Split", held: 20, most: 19) with { OffersWhole = false, LimitReason = null };
+        split.Choose(_prompt);
+
+        CollectionAssert.AreEqual(new[] { "Half (10)", "One", "Choose" }, Labels(split.ToOption(_prompt).Submenu!));
+        Assert.AreEqual(19, _prompt.Requests.Single().Maximum);
+        Assert.IsNull(_prompt.Requests.Single().Note);
+    }
+
+    [TestMethod]
+    public void Choosing_WhenNoneCouldMove_AsksNothing()
+    {
+        Move("Give", held: 20, most: 0).Choose(_prompt);
+
+        Assert.IsEmpty(_prompt.Requests);
+    }
+
+    [TestMethod]
+    public void AStackOfOnesVerb_MovesIt()
+    {
+        var option = Move("Give", held: 1, most: 1).ToOption(_prompt);
+
+        Assert.IsNull(option.Submenu);
+        option.OnSelect();
+
+        CollectionAssert.AreEqual(new[] { TransferAmount.Whole }, _moved);
+    }
+
+    [TestMethod]
+    public void Choosing_AsksForTheItemByName_OutOfTheStack_WithAButtonNamedForTheAction()
+    {
+        (Move("Add to trade", held: 20, most: 20) with { AcceptLabel = "Trade" }).Choose(_prompt);
+        Move("Sell", held: 20, most: 20).Choose(_prompt);
+
+        var request = _prompt.Requests[0];
+        Assert.AreEqual(("Potion", "Trade", "of 20"), (request.Title.Text, request.AcceptLabel.Text, request.Suffix!.Value.Text));
+        Assert.IsNull(request.Note);
+        Assert.AreEqual("Sell", _prompt.Requests[1].AcceptLabel.Text);
+    }
+
+    [TestMethod]
+    public void Choosing_AsksUpToWhatCanMove_SayingWhy_AndMovesTheAnswer()
+    {
+        var move = Move("Give", held: 20, most: 6);
+        move.Choose(_prompt);
+        Assert.IsEmpty(_moved);
+
+        _prompt.Answer = 4;
+        move.Choose(_prompt);
+
+        Assert.AreEqual((1, 6), (_prompt.Requests[0].Minimum, _prompt.Requests[0].Maximum));
+        Assert.AreEqual("At most 6: no more room", _prompt.Requests[0].Note!.Value.Text);
+        CollectionAssert.AreEqual(new[] { TransferAmount.Exactly(4) }, _moved);
+    }
+
+    [TestMethod]
+    public void WhereOnlySomeFit_EveryRowMovesWhatFits_AndWhereNoneDo_TheVerbIsDisabled()
+    {
+        var some = Move("Give", held: 20, most: 6).ToOption(_prompt);
+        Assert.IsTrue(some.Enabled);
+        Assert.IsTrue(some.Submenu!.All(option => option.Enabled));
+
+        Assert.IsFalse(Move("Give", held: 20, most: 0).ToOption(_prompt).Enabled);
+        Assert.IsFalse(Move("Give", held: 1, most: 0).ToOption(_prompt).Enabled);
+    }
+
+    [TestMethod]
+    public void AtAPrice_EachAmountShowsWhatItCosts_AndOneBeyondTheMostIsDisabled()
+    {
+        var option = (Move("Buy", held: 20, most: 6) with { PriceOf = static quantity => quantity * 5 }).ToOption(_prompt);
+        var amounts = option.Submenu!;
+
+        CollectionAssert.AreEqual(new[] { "All - 100G", "Half (10) - 50G", "One - 5G", "Choose" }, Labels(amounts));
+        CollectionAssert.AreEqual(new[] { false, false, true, true }, amounts.Select(amount => amount.Enabled).ToArray());
+        Assert.IsTrue(option.Enabled);
+
+        amounts[3].OnSelect();
+        Assert.AreEqual("Total: 15G", _prompt.Requests.Single().DescriptionOf!(3).Text);
+    }
+
+    [TestMethod]
+    public void ADrop_ArmsTheAmount_FromTheSlotItCameFrom()
+    {
+        var drops = new TestPlayerItemDrops();
+        _prompt.Answer = 7;
+
+        StackMove.Drop(drops, "Potion", stackInstanceId: 9, heldQuantity: 20, HotkeySlot.Slot2).Choose(_prompt);
+
+        Assert.AreEqual((ItemDrop.OfStack(9, TransferAmount.Exactly(7)), (HotkeySlot?)HotkeySlot.Slot2), drops.ArmedDrops.Single());
+    }
+}

@@ -15,11 +15,11 @@ public sealed class ActionDragDetailsDismissal(ActionDetailsCoordinator actionDe
             return;
         }
 
-        actionDetails.HoverDetails.IsPopupHeldBack = true;
+        actionDetails.HoverDetails.IsDragHeld = true;
         actionDetails.CloseForDrag();
     }
 
-    public void OnDragEnded(object payload) => actionDetails.HoverDetails.IsPopupHeldBack = false;
+    public void OnDragEnded(object payload) => actionDetails.HoverDetails.IsDragHeld = false;
 
     public bool TryDrop(object payload, object? dropTarget, Point position) => false;
 

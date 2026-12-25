@@ -99,7 +99,7 @@ public abstract class ContainerInventoryWindow(
 
         // This window is the secondary target for as long as it exists, so its currency row only ever offers "Take".
         var footerButton = BuildFooterButton();
-        _currencyRow = new CurrencyRowContent(entityId, inventoryServices, world, contextMenuController, ElementPoolService, () => EntityId, showLabels: footerButton is null, rowButton: footerButton);
+        _currencyRow = new CurrencyRowContent(entityId, inventoryServices, world, contextMenuController, ElementPoolService, () => EntityId, mapViewState, showLabels: footerButton is null, rowButton: footerButton);
         SetFooterContent(_currencyRow, _currencyRow.RequiredHeight);
     }
 

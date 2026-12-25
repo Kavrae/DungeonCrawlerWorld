@@ -468,8 +468,8 @@ target with a body-part-condition-granted one.
   containers landed), both menu-mode windows.
   `SecondaryInventoryWindowController` owns open/close/replace, written generically for chest/shop
   reuse.
-- Items drag both directions. Taking from a corpse or container merges (`InventoryActions.TryLootStack`,
-  see "Corpse loot rights and mob looting" below); giving moves the stack whole (`TryTransferStack`).
+- Items drag both directions. Taking from a corpse or container and giving both join equal stacks
+  (`InventoryActions.MoveUnits`: "Stack controls").
   `UiInputController` locates the drop target's grid via `Element.Tag`, not `Window.Content` (some
   grids never set Content -- was a real bug source, fixed).
 - Non-player inventories capped at 20 distinct stacks (`InventoryCapacity.MaxNonPlayerStackCount`);
@@ -500,11 +500,10 @@ looting corpses").
   are never reserved. Rights only widen, so checking when a loot starts is enough.
 - **Player**: the map's "Loot" option reads `EntityInteractionView.IsLootReservedFromPlayer` and shows a
   disabled "Loot (reserved)"; Admin Mode ignores it. It is the only way a loot window opens.
-- **Merging**: `InventoryActions.TryLootStack` tops up the looter's interchangeable stacks (the
+- **Merging**: `InventoryActions.MoveUnits` tops up the looter's interchangeable stacks (the
   `StackTemplate` match) before moving any remainder whole, so a non-player looter with no free slot can
   still top up what it carries. `LootEveryStack` (the loot window's Take All) builds on
-  it. Used for Take, Take All, a plain drag from another entity onto the player, and NPC looting. Give and
-  trade staging keep `TryTransferStack` -- staging undoes a move by `StackInstanceId`.
+  it. Every move between inventories uses it, NPC looting included; trade staging uses `MoveTradeOfferUnits`.
 - **NPCs** (`NpcLooting`, formerly `NpcCorpseLooting`, a branch of `TestCombatBehaviorSystem` after heal/melee/ranged, before
   wander): loots the first corpse on or around its footprint that is simulated, not yet looted and holds a
   stack or currency, if `LootRights` allows -- marking it looted first, whether or not anything fits.
@@ -546,8 +545,7 @@ Landed 2026-11-07 to 2026-11-08 (replaced TODO.md "Dropping items on the ground"
     room refuse.
   - A standing shop refuses (`IntoShop`).
   - Any other tile within `ItemDrops.Targeting` (the dropper's own tile and the 8 around it, never a wall) gets a new pile.
-  - What moves is the drop's own kind (`ItemDrop`): one unit (`InventoryActions.TryGiveOneUnit`, new), the stack
-    (`TryLootStack`, merging), or currency.
+  - What moves is the drop's own amount (`ItemDrop`) of a stack or a currency ("Stack controls").
   - Each unit keeps its `Override` and lit state, so `ToggleItemHolderSync` moves a lit toggle with it, and a pile radiates.
   - Refusals are `ItemDropRefusal` (`ItemDropRefusals` holds the per-entity ones that `ActionStateView.GetDropRefusal`
     shares), not `ActivationBlocker`: a drop isn't an activation.
@@ -557,7 +555,7 @@ Landed 2026-11-07 to 2026-11-08 (replaced TODO.md "Dropping items on the ground"
   tedious.
 - **Presentation: one placer, `PlayerItemDrops` (`IPlayerItemDrops`).** It is carried on `InventoryServices`, and given to
   `MapDropHandler` and `DragDropArming`.
-  - Menus: Drop / Drop All on the player's own grid cells and currency row, and Drop (one unit) on a hotbar item slot. They
+  - Menus: Drop on the player's own grid cells, currency row and hotbar item slots, each opening the amounts. They
     are disabled while refused or while a shop is open.
   - The menu arms `MapViewState.ArmedDrop`. `ActionTargetingController` aims it through a private `DropTargeting`
     activator; a Game activator would need a content codec.
@@ -576,7 +574,8 @@ Landed 2026-11-07 to 2026-11-08 (replaced TODO.md "Dropping items on the ground"
   - A drag of the player's own goods held over the map for `ItemDetailsWindowController.PointerAwayGraceFrames` arms its
     drop (`DragDropArming`), which closes the inventory while the drag goes on. The drop is disarmed when the drag ends.
   - Cursor text is `DropCursorText`: "Drop", "Add", "Bind" over a hotbar slot, "Unbind" off one. It hides only what it
-    showed. A drag off a hotbar slot never drops (`DragPayload.TryGetGroundDrop` refuses an `OriginSlot`).
+    showed. A drag off a hotbar slot only unbinds: it names no inventory as its origin, so nothing
+    moves its item, over a window or a container on the map alike.
 - **Kept through unloading.** `NeighborhoodStreamer` publishes `NeighborhoodUnloadingEvent` as an unload job starts,
   `NeighborhoodUnloadedEvent` once its stores drop, and `NeighborhoodPopulatedEvent` after a load's population. Between the
   first two, `ItemPileKeeping` keeps each pile the unload destroys (on `EntityDestroying`) in
@@ -641,10 +640,8 @@ Landed 2026-11-07 to 2026-11-08 (replaced TODO.md "Dropping items on the ground"
 
 Builds directly on the Currency/container work above.
 
-- `CurrencyActions` (`Game/Modules/Currency/`): `TryTransfer(componentManager, source,
-  destination, CurrencyType type)` and `TryTransferAll`, mirroring `InventoryActions.
-  TryTransferStack`'s shape -- always moves the source's *entire* current balance of that currency
-  (no partial amounts yet, see TODO.md's Context menu amount picker entry), reading then writing
+- `CurrencyActions` (`Game/Modules/Currency/`): `MoveCurrency` moves a
+  `TransferAmount` of one currency ("Stack controls") and `TryTransferAll` every one whole, reading then writing
   the whole `CurrencyComponent` on each side (never a partial-field `Merge`, since the overwrite
   merge policy would zero the untouched field). No capacity concept -- `InventoryCapacity` is
   purely about distinct stack count, meaningless for a single packed value. `CurrencyType`
@@ -654,8 +651,7 @@ Builds directly on the Currency/container work above.
 - The old static `CurrencyRow` (one read-only `TextWindow` per window) is gone, replaced by
   `CurrencyElement` (`Presentation/UI/Content/`, one per currency -- sprite + "{Label} : {n}" text,
   hover/drag/right-click, mirrors `InventoryItemStackCell`'s shape) and `CurrencyRowContent` (owns
-  both elements, hover polling, the Give/Give All/Take/Take All context menu -- mirrors
-  `InventoryGridContent.BuildItemContextMenu`'s exact Give/Take decision logic). Icon sits
+  both elements, hover polling, the context menu: "Stack controls"). Icon sits
   `IconGap` (4px) past the text's own measured width, not pinned to the row's far edge.
 - `IInventoryDropTarget` (`Presentation/UI/Content/`, `{ int EntityId { get; } }`) -- implemented
   by both `InventoryGridContent` and `CurrencyRowContent`, so `UiInputController`'s drop-target walk
@@ -1781,13 +1777,13 @@ record in Achievements.
 **Untradeable items and the hotbar**
 - `ItemDefinition.CanTrade` (default true), not the tag, is the "can't be traded, looted, sold, bought,
   dropped or destroyed" rule, so a future quest item can reuse it. Named to match `CanBindToHotbar`.
-- `InventoryActions.TryTransferStack` now takes the `ItemCatalog` and refuses
+- `InventoryActions.MoveUnits` takes the `ItemCatalog` and refuses
   an untradeable stack with no state changed -- the one check behind give, take, corpse looting, shop
   buy/sell, trade staging and plain drag-drop. An item the catalog doesn't know carries no restriction.
   To pass the catalog, `UiInputController`'s `ItemCatalog` became required (it was optional for tests)
   and the shop/trade drag-drop resolvers lost their no-catalog branches.
 - `ShopActions.CanTrade` is false for an untradeable item, so shop and trade UI grey it out. The item
-  context menu offers no Give/Take/Sell All/Buy All/Add to trade for it.
+  context menu offers no Give/Take/Sell/Buy/Add to trade for it.
 - Not hotbar-bindable is separate from `CanTrade` (an untradeable quest item may still be usable):
   `ItemHotkeyBindingQueries.CanBind` is false for `Tag.Lootbox`, read by the cell's `CanBindToHotbar`
   and `HotbarContent.BindItem`.
@@ -2633,12 +2629,8 @@ centred on its anchor tile rather than its footprint's middle (`AuraSystem.Sourc
   (`= DateTime.UtcNow.Ticks`), the same "assigned in the property initializer, not a ctor param"
   shape as `StackInstanceId` -- every genuinely-new-stack call site in `InventoryActions` gets a
   fresh timestamp for free, while merging into an existing stack only
-  ever mutates `Quantity` in place, leaving it untouched; `TryTransferStack` copies the whole struct,
-  so a transferred stack normally keeps its original timestamp -- except when the destination is the
-  player (has a setter for exactly this one case), where it's re-stamped to now: since
-  `TryTransferStack` never merges, a transfer onto the player is always a new stack there, so looting
-  something (e.g. "Take" from a corpse/loot window) should read as freshly acquired regardless of how
-  long it sat wherever it came from. Powers the "New" sort option
+  ever mutates `Quantity` in place, leaving it untouched. A new stack in the
+  player's inventory is stamped as acquired now, however long it sat where it came from. Powers the "New" sort option
   (`InventorySortOrder.RecentlyAcquiredDescending`).
 
 ### Context menu
@@ -3926,7 +3918,7 @@ never a copy. A menu option that can't be taken now is shown disabled, not left 
   and ListView's own timer are gone.
 - **What a double-click does:** the map opens the topmost container on the tile the first click selected (never after a
   click that confirmed an armed activation); a notification category badge opens them all (its menu's Open All); a stack
-  moves whole while a loot window is open (Take / Give) or buys or sells while a shop is open (Buy All / Sell All), in
+  moves whole while a loot window is open (Take / Give) or buys or sells whole while a shop is open, in
   place of arming; a trade column's stack leaves the trade; otherwise the player's stack arms (or opens loot boxes).
 - **Reaching a container is Game's** (`Game.Modules.Containers.ContainerAccess`): which window an entity's items open in
   (`ContainerWindowKind`: a dead entity's loot, a standing shop's shop, a container's loot) and why the player can't
@@ -3934,9 +3926,9 @@ never a copy. A menu option that can't be taken now is shown disabled, not left 
   container and `MapViewQuery.GetInteraction` hands it to Presentation (`EntityInteractionView`: also `IsContainer` and
   `HoldsAnything`). `MapWindow.TryOpenContainer` and `TryTakeAll` are the map's one path for each option and gesture.
   Admin Mode's override of loot reservations stays Presentation's (`MapWindow.AllowsAccess`).
-- **Take All is one command** (`LootCommands.TakeAll`: mark looted, every stack, all currency): the loot window's option
-  and the map's on a chest or pile (not a corpse), disabled when it holds nothing or is out of reach. The loot window's
-  currency Take/Take All are disabled when there's nothing to take.
+- **Take All is one command** (`LootCommands.TakeAll`: mark looted, every stack, all currency): the loot window's button
+  and the map's menu option on a chest or pile (not a corpse), disabled when it holds nothing or is out of reach. The loot window's
+  currency Take is disabled when there's nothing to take.
 - **Every shop trade is a deal** (`Game.Modules.Shops.ShopDeals`): each side's stacks and Gold from a holder (the player
   or shop, or a trade offer entity), valued at the shop's stock-aware bulk prices (same-item stacks together, the shop's
   staged stacks counted as its stock), refused by one rule (`ShopDealRefusal`: not a shop, stack missing, not accepted,
@@ -3948,8 +3940,8 @@ never a copy. A menu option that can't be taken now is shown disabled, not left 
   a currency drag (`ShopCommands.TryGiveCurrencyToShop`) -- is announced the same way, as a deal whose shop side is
   empty. "Scammed" unlocks on the first deal where the shop gave something but less than the player's side was worth,
   "Angel Investor" on the first that gave the shop Gold for nothing (Gold given outright among them) -- never both from
-  one deal. Buy All / Sell All are enabled by the deal rule
-  (`ShopCommands.GetPurchaseRefusal`/`GetSaleRefusal`).
+  one deal. Buy and Sell offer the amounts the deal rule takes
+  (`ShopCommands.GetPurchaseLimit`/`GetSaleLimit`).
 - **Arming goes through the action lock** everywhere, as a hotbar press always did: only the confirm waits on it. The
   inventory grid no longer reads the lock.
 - **One set of words** (`ActivationMenuLabels`): "Arm"; on the armed hotbar slot, what its press does -- "Drink" (a
@@ -3972,6 +3964,40 @@ never a copy. A menu option that can't be taken now is shown disabled, not left 
   `ActivationUsedEvent` and moves the pressed slot as ever, but neither waits for the action lock nor sets it. A cooldown
   still running refuses it, and doesn't run down while the menu is open. With no menu open a turn-off is queued and timed as
   before; turning on closes the windows and is queued.
+
+### Stack controls: all, half, one or an exact amount (2026-12-24)
+
+Plan: `PLAN-stack-controls.md`. Replaced TODO.md "Stack Controls and Partial Stacks" and "Context menu amount picker".
+
+- **One scheme everywhere**, for items, Gold and Credits: every grid, trade column, currency row, item hotbar slot's menu and drop on the map.
+  A drag off a hotbar slot only unbinds it, whichever keys are held.
+  - A plain drag or a double-click moves all of it, Ctrl+drag half (rounded down), and Shift+drag asks where the drag ends.
+    The keys are read at the press (`IContentDragSource.TryBeginContentDrag`), so letting go of one mid-drag changes nothing.
+  - In a menu the verb opens All, Half, One and Choose. A single unit has no submenu: its verb moves it.
+  - The currency row has no "Drop All", "Give All" or "Take All" for both currencies at once. The loot window's button and the
+    map's "Take All" still take everything.
+- **`TransferAmount`** (Whole, or Exactly n) is resolved against what is held as the move is made, so asking for more than is
+  left takes what there is. It holds an int: a stack is at most 65,535 units, but a Gold balance isn't.
+  - `InventoryActions.MoveUnits` is the one move between inventories, joining equal stacks where it lands, and
+    `MoveTradeOfferUnits` the one for a trade column, whose hotkeys follow: a stack used up by joining another, and a part the
+    player takes back, so a slot never stays on what goes to the shop. They replaced `TryTransferStack`, `TryLootStack` and
+    `TryGiveOneUnit`.
+  - `CurrencyActions.MoveCurrency` is the same for a currency. `TryTransfer` with an int stays all or nothing, for shop deals.
+  - `ItemDrop` and `ShopDealStack` carry an amount.
+- **A menu row and its drag are one `StackMove`** (Presentation): what is held, the most that can move, the price if any, and
+  the action. `StackMoves` makes them for items and `CurrencyMoves` for currency. The menu shows it (`ToOption`), and a drag
+  carries it out (`DragPayload.Carry`), so they limit, price and ask alike.
+- **The prompt** is UIEngine's `NumberEntryPopup`, opened through `IAmountPrompt`: a menu window, so the game holds still. It knows
+  nothing of items, and has closed by the time it hands the number over, so a drop that must walk can start.
+- **Shift normally means "stand still"** for a drop on the map. A drag picked up with it spends it (`ActionTargetingController.SpendShift`),
+  so that drop still walks there.
+- **Split and combine** are for the player's own inventory only, since a move into any other joins equal stacks anyway.
+  - `InventoryActions.SplitStack`, `CombineStacks` and `CombineEveryEqualStack` (the menu's Combine). Equal means the same item,
+    `Override` and cooldown. The stack split and the stack dropped on keep their identity, and a used-up stack's hotkeys follow.
+  - What releasing a drag there does is one answer, `StackRearrangements`, read by the cursor text, the refusal and the drop.
+  - A stack in use (`InventoryQueries.IsStackInUse`, which drops ask too) gives up no units, but others may join it.
+- **A trade deals in Gold alone.** Credits staged in it go back to their owners however it ends. Only Gold did before, which left
+  staged Credits in the trade column's entity.
 
 ### AuraExposureComponent growth: not a leak (leak detector fix)
 

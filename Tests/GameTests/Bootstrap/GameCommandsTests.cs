@@ -34,26 +34,26 @@ public sealed class GameCommandsTests
         gameSession.Catalogs.ItemCatalog.Get(BuiltInItemIds.HealthPotion);
 
     [TestMethod]
-    public void InventoryCommands_TryTransferStack_MovesTheStackInTheSessionsPools()
+    public void InventoryCommands_MoveUnits_MovesTheStackInTheSessionsPools()
     {
         var (gameSession, sourceEntityId, playerEntityId) = BuildWithPlayer();
         var componentManager = gameSession.EcsContext.ComponentManager;
         var stackInstanceId = ItemGrants.Grant(componentManager, sourceEntityId, AnyBindableItem(gameSession), quantity: 1);
 
-        Assert.IsTrue(gameSession.Commands.InventoryCommands.TryTransferStack(sourceEntityId, playerEntityId, stackInstanceId));
+        Assert.IsGreaterThan(0, gameSession.Commands.InventoryCommands.MoveUnits(sourceEntityId, playerEntityId, stackInstanceId, TransferAmount.Whole));
 
         var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
         Assert.IsTrue(InventoryQueries.TryFindByStackInstanceId(stacks, playerEntityId, stackInstanceId, out _));
     }
 
     [TestMethod]
-    public void CurrencyCommands_TryTransfer_MovesTheSessionsCurrency()
+    public void CurrencyCommands_MoveCurrency_MovesTheSessionsCurrency()
     {
         var (gameSession, sourceEntityId, playerEntityId) = BuildWithPlayer();
         var componentManager = gameSession.EcsContext.ComponentManager;
         componentManager.Merge(sourceEntityId, new CurrencyComponent(gold: 5, credits: 0));
 
-        Assert.IsTrue(gameSession.Commands.CurrencyCommands.TryTransfer(sourceEntityId, playerEntityId, CurrencyType.Gold));
+        Assert.AreEqual(5, gameSession.Commands.CurrencyCommands.MoveCurrency(sourceEntityId, playerEntityId, CurrencyType.Gold, TransferAmount.Whole));
 
         Assert.AreEqual(5, componentManager.GetPackedPool<CurrencyComponent>().GetReadonly(playerEntityId).Gold);
     }
@@ -65,7 +65,7 @@ public sealed class GameCommandsTests
         var componentManager = gameSession.EcsContext.ComponentManager;
         componentManager.Merge(playerEntityId, new CurrencyComponent(gold: 3, credits: 0));
 
-        Assert.IsTrue(gameSession.Commands.ShopCommands.TryGiveCurrencyToShop(playerEntityId, sourceEntityId, CurrencyType.Gold));
+        Assert.IsTrue(gameSession.Commands.ShopCommands.TryGiveCurrencyToShop(playerEntityId, sourceEntityId, CurrencyType.Gold, TransferAmount.Whole));
 
         Assert.AreEqual(3, componentManager.GetPackedPool<CurrencyComponent>().GetReadonly(sourceEntityId).Gold);
     }

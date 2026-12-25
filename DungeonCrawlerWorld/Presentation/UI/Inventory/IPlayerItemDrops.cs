@@ -4,7 +4,7 @@ using Game.Modules.ItemPiles;
 
 namespace Presentation.UI.Inventory;
 
-/// <summary>The player putting items and currency down: armed from an item window's "Drop" and "Drop All", or dragged straight onto a tile.</summary>
+/// <summary>The player putting items and currency down: armed from an item window's or a hotbar slot's "Drop", or dragged straight onto a tile.</summary>
 public interface IPlayerItemDrops
 {
     /// <summary>Whether drop can be armed now.</summary>

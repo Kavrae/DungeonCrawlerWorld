@@ -134,7 +134,7 @@ public sealed class PlayerCommandsTests
             new ItemCatalog(),
             new TransformView(componentManager),
             new HotkeyBindingView(componentManager),
-            new InventoryView(componentManager, new ItemCatalog()),
+            new InventoryView(componentManager, new ItemCatalog(), world),
             TestActionStateViews.Over(componentManager, actionCatalog),
             TestActionStateViews.Targeting(componentManager, world, actionCatalog),
             playerCommands,

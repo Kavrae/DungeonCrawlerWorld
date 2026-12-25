@@ -35,7 +35,7 @@ public sealed class PointerEventRoutingTests
 
     private sealed class DragSourceWindow(ElementPoolService pool) : Window(TestElementServices.For(pool)), IContentDragSource
     {
-        public bool TryBeginContentDrag(Point pressPosition, out ContentDragStart start)
+        public bool TryBeginContentDrag(Point pressPosition, KeyModifiers modifiers, out ContentDragStart start)
         {
             start = new ContentDragStart("payload", new Vector2(10, 10));
             return true;

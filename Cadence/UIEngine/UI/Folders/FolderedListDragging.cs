@@ -45,7 +45,7 @@ public sealed class FolderedListDragging<TItem, TKey> : IContentDropHandler, ICo
 
     private sealed class RowSource(FolderedListDragging<TItem, TKey> dragging, TItem item) : IContentDragSource
     {
-        public bool TryBeginContentDrag(Point pressPosition, out ContentDragStart start)
+        public bool TryBeginContentDrag(Point pressPosition, KeyModifiers modifiers, out ContentDragStart start)
         {
             var items = dragging._itemsDraggedWith(item);
             IReadOnlyList<TKey> keys = [.. items.Select(dragging._keyOf)];

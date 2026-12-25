@@ -19,7 +19,7 @@ public sealed class GameViews
         EntityBodyParts = EntityBodyParts.For(componentManager, context.Definitions);
         EntityActions = EntityActions.For(componentManager, context.Actions, context.Definitions);
         EntityNaming = EntityNaming.For(componentManager, context.Definitions);
-        InventoryView = new InventoryView(componentManager, context.Items);
+        InventoryView = new InventoryView(componentManager, context.Items, context.PlayerQuery);
         ShopView = new ShopView(componentManager);
         CurrencyView = new CurrencyView(componentManager);
         HotkeyBindingView = new HotkeyBindingView(componentManager);

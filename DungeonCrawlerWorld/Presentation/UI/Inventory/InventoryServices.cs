@@ -25,4 +25,5 @@ public sealed record InventoryServices(
     ItemHoverDetails ItemHoverDetails,
     IPlayerItemDrops PlayerItemDrops,
     LootCommands LootCommands,
-    GridViewSettings GridViews);
+    GridViewSettings GridViews,
+    IAmountPrompt AmountPrompt);

@@ -11,4 +11,11 @@ public partial struct CurrencyComponent(int gold, int credits)
 {
     public int Gold { get; set; } = gold;
     public int Credits { get; set; } = credits;
+
+    public readonly int AmountOf(CurrencyType type) => type switch
+    {
+        CurrencyType.Gold => Gold,
+        CurrencyType.Credits => Credits,
+        _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
+    };
 }

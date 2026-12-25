@@ -1,3 +1,4 @@
+using UIEngine.Input;
 using Engine.ECS.Components;
 using Engine.Events;
 using Engine.Math;
@@ -5,6 +6,7 @@ using Game.Modules.Actions;
 using Game.Modules.Containers.Components;
 using Game.Modules.Core.Components;
 using Game.Modules.Currency;
+using Game.Modules.Currency.Components;
 using Game.Modules.Death.Components;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
@@ -13,6 +15,7 @@ using Game.Modules.Shops;
 using Game.Modules.Shops.Components;
 using Game.Views;
 using Microsoft.Xna.Framework;
+using Presentation.UI.Inventory;
 using Presentation.Input.DragDrop;
 using Presentation.UI;
 
@@ -29,7 +32,7 @@ public sealed class MapDropTests
     private static readonly Vector3Int DistantTile = new(105, 100, 0);
     private static readonly Guid PotionItemId = Guid.NewGuid();
 
-    private sealed record Harness(TestMapWindows.MapWindowHarness Map, ItemCatalog ItemCatalog, MapDropHandler Handler, TestPlayerItemDrops Drops)
+    private sealed record Harness(TestMapWindows.MapWindowHarness Map, ItemCatalog ItemCatalog, MapDropHandler Handler, TestPlayerItemDrops Drops, TestAmountPrompt Prompt)
     {
         public ComponentManager ComponentManager => Map.ComponentManager;
     }
@@ -41,9 +44,10 @@ public sealed class MapDropTests
         var map = TestMapWindows.Create(300, 300, 1, PlayerPosition, itemCatalog: itemCatalog);
         var componentManager = map.ComponentManager;
         var shopView = new ShopView(componentManager);
-        var inventoryTransfer = new InventoryTransferDropHandler(map.MapViewState, shopView, new InventoryView(componentManager, itemCatalog), new InventoryCommands(componentManager, itemCatalog, map.World), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World), new CurrencyCommands(componentManager), map.World);
+        var prompt = new TestAmountPrompt();
+        var inventoryTransfer = new InventoryTransferDropHandler(map.MapViewState, shopView, new InventoryView(componentManager, itemCatalog, map.World), new StackMoves(itemCatalog, new InventoryView(componentManager, itemCatalog, map.World), new InventoryCommands(componentManager, itemCatalog, map.World), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), new CurrencyMoves(new CurrencyView(componentManager), new CurrencyCommands(componentManager), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), map.World, prompt);
         var drops = new TestPlayerItemDrops();
-        return new Harness(map, itemCatalog, new MapDropHandler(map.MapView, shopView, map.MapViewState, inventoryTransfer, drops), drops);
+        return new Harness(map, itemCatalog, new MapDropHandler(map.MapView, shopView, map.MapViewState, inventoryTransfer, drops, new StackMoves(itemCatalog, new InventoryView(componentManager, itemCatalog, map.World), new InventoryCommands(componentManager, itemCatalog, map.World), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), new CurrencyMoves(new CurrencyView(componentManager), new CurrencyCommands(componentManager), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), prompt), drops, prompt);
     }
 
     private static void Place(Harness harness, int entityId, Vector3Int position, byte size = 1, NonBlockingKind? nonBlockingKind = null)
@@ -208,7 +212,24 @@ public sealed class MapDropTests
 
         harness.Handler.TryDrop(goldPayload, HitAt(harness, PlayerPosition), Point.Zero);
 
-        Assert.AreEqual(ItemDrop.AllOf(CurrencyType.Gold), harness.Drops.PlacedDrops.Single().Drop);
+        Assert.AreEqual(ItemDrop.OfCurrency(CurrencyType.Gold, TransferAmount.Whole), harness.Drops.PlacedDrops.Single().Drop);
+    }
+
+    [TestMethod]
+    public void PartOfACurrency_IsPutDown_ByCtrlOrByWhatIsAnswered()
+    {
+        var harness = Build();
+        harness.Map.ComponentManager.Merge(PlayerEntityId, new CurrencyComponent(gold: 21, credits: 0));
+        var gold = new DragPayload(DragPayloadOrigin.Currency, CurrencyType: CurrencyType.Gold, OriginEntityId: PlayerEntityId);
+        harness.Prompt.Answer = 7;
+
+        harness.Handler.TryDrop(gold.WithAmountFor(KeyModifiers.Control, 21), HitAt(harness, PlayerPosition), Point.Zero);
+        harness.Handler.TryDrop(gold.WithAmountFor(KeyModifiers.Shift, 21), HitAt(harness, PlayerPosition), Point.Zero);
+
+        CollectionAssert.AreEqual(
+            new[] { ItemDrop.OfCurrency(CurrencyType.Gold, TransferAmount.Exactly(10)), ItemDrop.OfCurrency(CurrencyType.Gold, TransferAmount.Exactly(7)) },
+            harness.Drops.PlacedDrops.Select(placed => placed.Drop).ToArray());
+        Assert.AreEqual(("Gold", "Drop", 21), (harness.Prompt.Requests.Single().Title.Text, harness.Prompt.Requests.Single().AcceptLabel.Text, harness.Prompt.Requests.Single().Maximum));
     }
 
     [TestMethod]
@@ -249,7 +270,7 @@ public sealed class MapDropTests
     }
 
     private static DragPayload FromHotbarSlot(uint stackInstanceId) =>
-        new(DragPayloadOrigin.HotbarSlot, ItemStackInstanceId: stackInstanceId, OriginEntityId: PlayerEntityId, OriginSlot: HotkeySlot.Slot1);
+        new(DragPayloadOrigin.HotbarSlot, ItemStackInstanceId: stackInstanceId, OriginSlot: HotkeySlot.Slot1);
 
     private static void FillWithStacks(Harness harness, int entityId)
     {
@@ -260,15 +281,20 @@ public sealed class MapDropTests
     }
 
     [TestMethod]
-    public void AnItemFromAHotbarSlot_GoesIntoAnAdjacentChest()
+    public void AnItemFromAHotbarSlot_OverAnAdjacentChest_IsLeftToTheHotbar()
     {
         var harness = Build();
         PlaceChest(harness, 10, AdjacentTile);
         var stackInstanceId = GivePlayerAPotion(harness);
 
-        Assert.IsTrue(harness.Handler.TryDrop(FromHotbarSlot(stackInstanceId), HitAt(harness, AdjacentTile), Point.Zero));
+        var hit = HitAt(harness, AdjacentTile);
 
-        Assert.IsTrue(Holds(harness, 10, stackInstanceId));
+        harness.Handler.OnDragOver(FromHotbarSlot(stackInstanceId), hit, Point.Zero);
+
+        Assert.IsNull(harness.Map.MapViewState.ContainerDropHighlight);
+        Assert.IsFalse(harness.Handler.IsDropRefusedAt(FromHotbarSlot(stackInstanceId), hit, Point.Zero));
+        Assert.IsFalse(harness.Handler.TryDrop(FromHotbarSlot(stackInstanceId), hit, Point.Zero));
+        Assert.IsTrue(Holds(harness, PlayerEntityId, stackInstanceId));
     }
 
     [TestMethod]
@@ -308,5 +334,59 @@ public sealed class MapDropTests
 
         Assert.IsFalse(harness.Handler.IsDropRefusedAt(fromSlot, hit, Point.Zero));
         Assert.IsFalse(harness.Handler.TryDrop(fromSlot, hit, Point.Zero));
+    }
+
+    private static DragPayload PartOf(Harness harness, uint stackInstanceId, KeyModifiers modifiers) =>
+        PlayerPotion(stackInstanceId).WithAmountFor(modifiers, 20);
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ACtrlDrag_PutsHalfTheStackDown_AndAShiftDragWhatIsAnswered(bool isOntoAChest)
+    {
+        var harness = Build();
+        if (isOntoAChest)
+        {
+            PlaceChest(harness, 10, AdjacentTile);
+        }
+
+        var stackInstanceId = InventoryActions.AddItem(harness.ComponentManager, PlayerEntityId, PotionItemId, quantity: 20);
+        var hit = HitAt(harness, AdjacentTile);
+
+        Assert.IsTrue(harness.Handler.TryDrop(PartOf(harness, stackInstanceId, KeyModifiers.Control), hit, Point.Zero));
+        Assert.IsTrue(harness.Handler.TryDrop(PartOf(harness, stackInstanceId, KeyModifiers.Shift), hit, Point.Zero));
+        Assert.HasCount(1, harness.Drops.PlacedDrops, "Cancelled: nothing more is put down.");
+        harness.Prompt.Answer = 7;
+        Assert.IsTrue(harness.Handler.TryDrop(PartOf(harness, stackInstanceId, KeyModifiers.Shift), hit, Point.Zero));
+
+        CollectionAssert.AreEqual(
+            new[] { (ItemDrop.OfStack(stackInstanceId, TransferAmount.Exactly(10)), AdjacentTile), (ItemDrop.OfStack(stackInstanceId, TransferAmount.Exactly(7)), AdjacentTile) },
+            harness.Drops.PlacedDrops);
+        Assert.AreEqual(isOntoAChest ? "Add" : "Drop", harness.Prompt.Requests[0].AcceptLabel.Text);
+    }
+
+    [TestMethod]
+    [DataRow(true, 5)]
+    [DataRow(false, 20)]
+    public void AShiftDragOntoAChest_AsksUpToItsRoom_KnownOnlyInReach(bool isInReach, int expectedMaximum)
+    {
+        var harness = Build();
+        var tile = isInReach ? AdjacentTile : DistantTile;
+        PlaceChest(harness, 10, tile);
+        FillLeavingRoomFor(harness, 10, units: 5);
+        var stackInstanceId = InventoryActions.AddItem(harness.ComponentManager, PlayerEntityId, PotionItemId, quantity: 20);
+
+        harness.Handler.TryDrop(PartOf(harness, stackInstanceId, KeyModifiers.Shift), HitAt(harness, tile), Point.Zero);
+
+        Assert.AreEqual(expectedMaximum, harness.Prompt.Requests.Single().Maximum);
+    }
+
+    private static void FillLeavingRoomFor(Harness harness, int entityId, int units)
+    {
+        InventoryActions.AddItem(harness.ComponentManager, entityId, PotionItemId, quantity: (ushort)(InventoryActions.DefaultMaxStackSize - units));
+        for (var added = 1; added < InventoryCapacity.MaxNonPlayerStackCount; added++)
+        {
+            InventoryActions.AddItem(harness.ComponentManager, entityId, Guid.NewGuid(), quantity: 1);
+        }
     }
 }

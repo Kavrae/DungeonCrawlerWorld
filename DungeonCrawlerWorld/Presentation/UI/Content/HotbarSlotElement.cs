@@ -59,7 +59,7 @@ public sealed class HotbarSlotElement(ElementServices services)
         return true;
     }
 
-    public bool TryBeginContentDrag(Point pressPosition, out ContentDragStart start) => _hotbar.TryBeginSlotDrag(Slot, out start);
+    public bool TryBeginContentDrag(Point pressPosition, KeyModifiers modifiers, out ContentDragStart start) => _hotbar.TryBeginSlotDrag(Slot, out start);
 
     public object? DropTargetFor(object payload, Point position) => _dropTarget;
 }

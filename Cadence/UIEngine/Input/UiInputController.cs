@@ -876,7 +876,7 @@ public sealed class UiInputController
         for (var candidate = _activeInteraction.Element; candidate is not null; candidate = candidate.ParentElement)
         {
             var source = candidate as IContentDragSource ?? (candidate as Window)?.Content as IContentDragSource ?? candidate.DragSource;
-            if (source is not null && source.TryBeginContentDrag(clickPosition, out start))
+            if (source is not null && source.TryBeginContentDrag(clickPosition, _pressModifiers, out start))
             {
                 return true;
             }
@@ -2080,7 +2080,7 @@ public sealed class UiInputController
         MouseCursor cursor;
         if (_activeInteraction is { Kind: ElementDragInteractionKind.Resize or ElementDragInteractionKind.Move } or { Kind: ElementDragInteractionKind.PointerDrag, Element: not null })
         {
-            cursor = GetHoverCursor(_activeInteraction);
+            cursor = GetHoverCursor(_activeInteraction, position);
             SetHoveredPressable(null); // No hover feedback while a drag is actually in progress.
             SetHoveredScrollbar(null, ScrollbarPart.None);
         }
@@ -2100,7 +2100,7 @@ public sealed class UiInputController
             }
             else
             {
-                cursor = GetHoverCursor(_hoveredInteraction);
+                cursor = GetHoverCursor(_hoveredInteraction, position);
                 SetHoveredPressable(_hoveredInteraction.Pressable);
                 SetHoveredScrollbar(_hoveredInteraction.ScrollbarPart != ScrollbarPart.None ? _hoveredInteraction.Element : null, _hoveredInteraction.ScrollbarPart);
             }
@@ -2243,12 +2243,12 @@ public sealed class UiInputController
         return false;
     }
 
-    private static MouseCursor GetHoverCursor(ElementInteraction interaction) => interaction.Kind switch
+    private static MouseCursor GetHoverCursor(ElementInteraction interaction, Point position) => interaction.Kind switch
     {
         ElementDragInteractionKind.Resize => GetResizeCursor(interaction.Edges),
         ElementDragInteractionKind.Move => MouseCursor.SizeAll,
         ElementDragInteractionKind.PointerDrag when interaction.Element is { } element => element.PointerDragCursor,
-        ElementDragInteractionKind.None when interaction.Element is TextBox => MouseCursor.IBeam,
+        ElementDragInteractionKind.None when interaction.Element is TextBox textBox && textBox.ShowsTextCursorAt(position) => MouseCursor.IBeam,
         _ => MouseCursor.Arrow,
     };
 

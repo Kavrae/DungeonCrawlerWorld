@@ -21,4 +21,5 @@ public sealed record ShellServices(
     PointerState PointerState,
     CursorTextContent CursorTextContent,
     ItemHoverDetails ItemHoverDetails,
-    ItemDetailsModeSetting DetailsMode);
+    ItemDetailsModeSetting DetailsMode,
+    AmountPrompt AmountPrompt);

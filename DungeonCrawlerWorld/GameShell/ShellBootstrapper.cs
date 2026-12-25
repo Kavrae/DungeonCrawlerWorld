@@ -52,8 +52,9 @@ public static class ShellBootstrapper
 
         var pointerState = new PointerState();
         var cursorTextContent = new CursorTextContent(pointerState, uiEngine.FontService);
+        var uiLayers = new UiLayerStack();
         var shellServices = new ShellServices(
-            new UiLayerStack(),
+            uiLayers,
             new MapViewState { ReservedEntityIds = worldSession.ReservedEntityIds, Sight = new PlayerMapSight(views.SightView, views.LayerSenseView), EntityMotion = new MapEntityMotion(views.EntityStepView) },
             GameMapView.CameraOver(views.MapView, mapTileScale),
             new ContextMenuController(new DropdownController(uiEngine.ElementPoolService, uiEngine.RenderService)),
@@ -61,8 +62,8 @@ public static class ShellBootstrapper
             pointerState,
             cursorTextContent,
             new ItemHoverDetails(cursorTextContent),
-            new ItemDetailsModeSetting());
-        var uiLayers = shellServices.Layers;
+            new ItemDetailsModeSetting(),
+            new AmountPrompt(uiEngine.ElementPoolService, uiLayers, screenSize));
         var mapViewState = shellServices.MapViewState;
         var contextMenuController = shellServices.ContextMenuController;
         var tooltipController = shellServices.TooltipController;
@@ -95,7 +96,7 @@ public static class ShellBootstrapper
         var detailsContents = new DetailsContentFactory(uiEngine.ElementServices, EffectTextNames.Of(catalogs, views.ActionSourceNaming), views.ActionStateView, views.ActivationPreviews, world);
         var comparisonWindow = new ComparisonWindowController(uiEngine.ElementPoolService, () => screenSize, shellServices.DetailsMode);
         var actionDetails = new ActionDetailsCoordinator(uiEngine.ElementPoolService, screenSize, pointerState, shellServices.CursorTextContent, actionWindows, shellServices.DetailsMode, mapViewState, views.ActionStateView, views.HotkeyBindingView, menuCommands, world, comparisonWindow, detailsContents, () => actionsController?.Window);
-        var dragGhostContent = new DragGhostContent(pointerState, actionTargetingController, world, catalogs.ActionCatalog, catalogs.ItemCatalog, views.InventoryView, uiEngine.FontService, uiEngine.SpriteSheetService, menuCommands);
+        var dragGhostContent = new DragGhostContent(pointerState, actionTargetingController, world, catalogs.ActionCatalog, catalogs.ItemCatalog, views.InventoryView, views.CurrencyView, uiEngine.FontService, uiEngine.SpriteSheetService, menuCommands, dropCursorText);
 
         ElementFactoryRegistry.RegisterAll(uiEngine, gameSession, worldSession.AdminTools, shellServices, actionTargetingController, playerMovementController, playerItemDrops, menuCommands, actionDetails.HoverDetails);
 
@@ -109,7 +110,7 @@ public static class ShellBootstrapper
         mapWindow.OnInspectionOpened = () => inspectionWindow.SetDisplayMode(ElementDisplayMode.Fixed);
         var (notificationCenter, healthController) = BuildDynamicHudWindows(uiEngine, world, ecsContext.EventBus, contextMenuController, uiLayers);
         var itemWindows = new ItemWindowCoordinator(uiEngine.ElementPoolService, shellServices, world, mapWindow, actionTargetingController, views.InventoryView, catalogs.ItemCatalog, catalogs.LootboxCatalog, commands.LootCommands, commands.LootboxCommands, worldSession.ReservedEntityIds, comparisonWindow, detailsContents);
-        var hotbarController = BuildHotbarController(mapViewState, hotbarContent, actionTargetingController, tooltipController, contextMenuController);
+        var hotbarController = BuildHotbarController(mapViewState, hotbarContent, actionTargetingController, tooltipController, contextMenuController, playerItemDrops, shellServices.AmountPrompt);
         BuildUserWindows(uiEngine, [dragGhostContent, shellServices.CursorTextContent], uiLayers);
 
         var abilityScoreController = BuildAbilityScoreWindowController(uiEngine, world, views.InventoryView, itemWindows.Inventory, mapWindow, contextMenuController, uiLayers, tooltipController);
@@ -154,7 +155,9 @@ public static class ShellBootstrapper
             new ActivationRefusalInputHandler(),
             new MapClickRefusalInputHandler(mapClickCursorText),
         ];
-        var inventoryTransferDropHandler = new InventoryTransferDropHandler(mapViewState, views.ShopView, views.InventoryView, commands.InventoryCommands, commands.ShopCommands, commands.CurrencyCommands, world);
+        var stackMoves = new StackMoves(catalogs.ItemCatalog, views.InventoryView, commands.InventoryCommands, commands.ShopCommands);
+        var currencyMoves = new CurrencyMoves(views.CurrencyView, commands.CurrencyCommands, commands.ShopCommands);
+        var inventoryTransferDropHandler = new InventoryTransferDropHandler(mapViewState, views.ShopView, views.InventoryView, stackMoves, currencyMoves, world, shellServices.AmountPrompt);
         IContentDropHandler[] contentDropHandlers =
         [
             new ItemDragDetailsDismissal(itemWindows, shellServices.ItemHoverDetails),
@@ -162,8 +165,8 @@ public static class ShellBootstrapper
             new HotbarBindingDropHandler(hotbarContent, world),
             new ActionCellDropRefusal(),
             inventoryTransferDropHandler,
-            new MapDropHandler(views.MapView, views.ShopView, mapViewState, inventoryTransferDropHandler, playerItemDrops),
-            new DragDropArming(views.MapView, mapViewState, playerItemDrops, actionTargetingController, dropCursorText),
+            new MapDropHandler(views.MapView, views.ShopView, mapViewState, inventoryTransferDropHandler, playerItemDrops, stackMoves, currencyMoves, shellServices.AmountPrompt),
+            new DragDropArming(views.MapView, mapViewState, playerItemDrops, actionTargetingController, dropCursorText, views.InventoryView),
         ];
         var inputController = new UiInputController(uiLayers, screenSize, pointerState, inputHandlers, contentDropHandlers, contextMenuController.Dropdowns, tooltipController);
         inputController.SetDefaultFocusElement(mapWindow);
@@ -176,6 +179,9 @@ public static class ShellBootstrapper
         // A notification popping up (fresh, or promoted from the unread queue) takes focus --
         // see NotificationCenter.ActiveNotificationOpened.
         notificationCenter.ActiveNotificationOpened += notificationWindow => inputController.FocusElement(notificationWindow);
+        shellServices.AmountPrompt.Opened += numberBox => inputController.FocusElement(numberBox);
+        shellServices.AmountPrompt.Opened += _ => actionDetails.HoverDetails.IsAmountAsked = true;
+        shellServices.AmountPrompt.Closed += () => actionDetails.HoverDetails.IsAmountAsked = false;
 
         // Opening the quest composer focuses its TextBox (via UiInputController.SetFocus's
         // own NextTextBoxAfter redirect) immediately -- OpenQuestComposer returns the popup
@@ -400,8 +406,8 @@ public static class ShellBootstrapper
 
     /// <summary>Constructs HotbarController -- its Armed Hotkey Summary popup is shown/hidden through the shared TooltipController (built once at the top of Build), not a window of its own. Needs mapViewState/hotbarContent (from BuildStaticHudWindows) and actionTargetingController (constructed at the top of Build, shared with MapWindow's own factory).</summary>
     private static HotbarController BuildHotbarController(
-        MapViewState mapViewState, HotbarContent hotbarContent, ActionTargetingController actionTargeting, TooltipController tooltipController, ContextMenuController contextMenuController) =>
-        new(mapViewState, hotbarContent, actionTargeting, tooltipController, contextMenuController);
+        MapViewState mapViewState, HotbarContent hotbarContent, ActionTargetingController actionTargeting, TooltipController tooltipController, ContextMenuController contextMenuController, PlayerItemDrops playerItemDrops, AmountPrompt amountPrompt) =>
+        new(mapViewState, hotbarContent, actionTargeting, tooltipController, contextMenuController, playerItemDrops, amountPrompt);
 
     /// <summary>User tier: one zero-size, transparent window per content drawn at the pointer through PointerState (the drag ghost, cursor text, the hovered item's name) -- see UiLayer's own doc comment for what this tier is for.</summary>
     /// <remarks>Each content draws at the live mouse position, not relative to its window's bounds, so a window exists only to host its content and get its DrawContent called.</remarks>

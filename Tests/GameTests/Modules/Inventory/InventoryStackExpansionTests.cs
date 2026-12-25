@@ -51,7 +51,7 @@ public sealed class InventoryStackExpansionTests
 
         var heldStackCount = session.Components.GetMultiPool<InventoryItemStackComponent>().CountForEntity(session.GoblinId);
         Assert.AreEqual(10, session.Components.GetPackedPool<InventoryStackCapacityBonusComponent>().GetReadonly(session.GoblinId).ExtraStackCount);
-        Assert.AreEqual(InventoryCapacity.MaxNonPlayerStackCount + 10, new InventoryView(session.Components, session.Build.Context.Items).StackCapacityOf(session.GoblinId));
+        Assert.AreEqual(InventoryCapacity.MaxNonPlayerStackCount + 10, new InventoryView(session.Components, session.Build.Context.Items, session.Build.World).StackCapacityOf(session.GoblinId));
         Assert.IsTrue(session.HasRoomFor(session.GoblinId, InventoryCapacity.MaxNonPlayerStackCount + 10 - heldStackCount));
         Assert.IsFalse(session.HasRoomFor(session.GoblinId, InventoryCapacity.MaxNonPlayerStackCount + 11 - heldStackCount));
     }

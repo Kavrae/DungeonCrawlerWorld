@@ -324,7 +324,7 @@ public sealed class ToggleActionTests
         harness.QueueItem(stackId);
         harness.Frame();
 
-        Assert.IsTrue(harness.Session.Commands.InventoryCommands.TryTransferStack(player, corpse, harness.LitStackId(player)));
+        Assert.IsGreaterThan(0, harness.Session.Commands.InventoryCommands.MoveUnits(player, corpse, harness.LitStackId(player), TransferAmount.Whole));
         harness.Frame(2);
 
         Assert.AreEqual(0, harness.LitCount(corpse));
@@ -343,7 +343,7 @@ public sealed class ToggleActionTests
         harness.QueueItem(stackId);
         harness.Frame();
 
-        Assert.IsTrue(harness.Session.Commands.InventoryCommands.TryTransferStack(player, offMapHolder, harness.LitStackId(player)));
+        Assert.IsGreaterThan(0, harness.Session.Commands.InventoryCommands.MoveUnits(player, offMapHolder, harness.LitStackId(player), TransferAmount.Whole));
         harness.Frame(100);
 
         Assert.AreEqual(1, harness.LitCount(offMapHolder), "A holder with no mana pool couldn't pay, but nothing is asked of a holder off the map.");

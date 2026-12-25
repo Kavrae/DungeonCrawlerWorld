@@ -52,7 +52,7 @@ public sealed class ItemWindowCoordinatorTests
 
     private static readonly Guid PotionItemId = Guid.NewGuid();
 
-    private sealed record Harness(ItemWindowCoordinator Coordinator, MapWindow MapWindow, MapViewState MapViewState, Engine.ECS.Components.ComponentManager ComponentManager, UiLayerStack Layers, ItemCatalog ItemCatalog, ContextMenuController ContextMenuController, Game.Terrain.TerrainRegistry Terrain, PointerState PointerState, ItemHoverDetails HoverDetails, ComparisonWindowController ComparisonWindow);
+    private sealed record Harness(ItemWindowCoordinator Coordinator, MapWindow MapWindow, MapViewState MapViewState, Engine.ECS.Components.ComponentManager ComponentManager, UiLayerStack Layers, ItemCatalog ItemCatalog, ContextMenuController ContextMenuController, Game.Terrain.TerrainRegistry Terrain, PointerState PointerState, ItemHoverDetails HoverDetails, ComparisonWindowController ComparisonWindow, AmountPrompt AmountPrompt);
 
     private static Harness Build()
     {
@@ -77,6 +77,8 @@ public sealed class ItemWindowCoordinatorTests
         var fontService = TestFonts.Shared;
         var spriteSheetService = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);
         var elementPool = TestElementPoolServiceFactory.Create(fontService);
+        elementPool.RegisterFactory(() => new NumericField(TestElementServices.For(elementPool, fontService)));
+        elementPool.RegisterFactory(() => new NumberEntryPopup(TestElementServices.For(elementPool, fontService)));
         var layers = new UiLayerStack();
         var pointerState = new PointerState();
         var tooltipController = new TooltipController();
@@ -90,7 +92,8 @@ public sealed class ItemWindowCoordinatorTests
             pointerState,
             cursorTextContent,
             new ItemHoverDetails(cursorTextContent),
-            new ItemDetailsModeSetting());
+            new ItemDetailsModeSetting(),
+            new global::Presentation.UI.Inventory.AmountPrompt(elementPool, layers, new Vector2(1920, 1080)));
 
         var eventBus = new EventBus();
         var inventoryServices = TestInventoryServices.Over(componentManager, itemCatalog, world, eventBus, shellServices.ItemHoverDetails);
@@ -141,7 +144,7 @@ public sealed class ItemWindowCoordinatorTests
             comparisonWindow,
             detailsContents);
 
-        return new Harness(coordinator, mapHarness.MapWindow, mapViewState, componentManager, layers, itemCatalog, contextMenuController, terrain, pointerState, shellServices.ItemHoverDetails, comparisonWindow);
+        return new Harness(coordinator, mapHarness.MapWindow, mapViewState, componentManager, layers, itemCatalog, contextMenuController, terrain, pointerState, shellServices.ItemHoverDetails, comparisonWindow, shellServices.AmountPrompt);
     }
 
     private static int? OpenSecondaryTarget(Harness harness) => harness.Coordinator.Inventory.GetSecondaryTargetEntityId!();
@@ -256,7 +259,7 @@ public sealed class ItemWindowCoordinatorTests
     }
 
     private static void TakeFromCorpse(Harness harness, uint stackInstanceId) =>
-        InventoryActions.TryTransferStack(harness.ComponentManager, harness.ItemCatalog, CorpseEntityId, PlayerEntityId, stackInstanceId, TestPlayerQuery.NoPlayer);
+        InventoryActions.MoveUnits(harness.ComponentManager, harness.ItemCatalog, CorpseEntityId, PlayerEntityId, stackInstanceId, TransferAmount.Whole, TestPlayerQuery.NoPlayer);
 
     private static string HeaderText(SecondaryInventoryWindow window) =>
         window.ChildElements.OfType<TextWindow>().Single(line => line.OriginalText.Contains('/')).OriginalText;
@@ -373,6 +376,27 @@ public sealed class ItemWindowCoordinatorTests
         Assert.IsGreaterThanOrEqualTo(slainBy.Rectangle.Bottom, diedAt.Rectangle.Top);
         Assert.IsGreaterThanOrEqualTo(diedAt.Rectangle.Bottom, header.Rectangle.Top);
         Assert.IsGreaterThanOrEqualTo(header.Rectangle.Bottom, grid.Rectangle.Top);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void ALootWindowsItemMenu_OffersTake_ButNoTakeAllOfTheWholeContainer(bool isContainer)
+    {
+        var harness = Build();
+        if (isContainer)
+        {
+            harness.ComponentManager.Merge(CorpseEntityId, new Game.Modules.Containers.Components.ContainerComponent());
+        }
+
+        InventoryActions.AddItem(harness.ComponentManager, CorpseEntityId, PotionItemId, quantity: 4);
+        var (_, grid) = OpenCorpseLoot(harness);
+        var cell = grid.ChildElements.OfType<InventoryItemStackCell>().First(cell => cell.StackInstanceId != 0);
+
+        cell.OnRightClicked!(cell.Rectangle.Center);
+
+        var labels = harness.ContextMenuController.Menu.ChildElements.OfType<Button>().Select(button => MenuRows.LabelOf(button)).ToArray();
+        CollectionAssert.AreEqual(new[] { "Compare", "Take" }, labels);
     }
 
     [TestMethod]
@@ -1170,5 +1194,67 @@ public sealed class ItemWindowCoordinatorTests
 
         Assert.IsFalse(harness.Coordinator.ItemComparison.IsComparing);
         Assert.IsNull(OpenComparisonWindow(harness));
+    }
+
+    private static void HoldEscape(Harness harness)
+    {
+        var controller = Controller(harness);
+        controller.Update(new KeyboardState(), new MouseState());
+        for (var frame = 0; frame < 120; frame++)
+        {
+            controller.Update(new KeyboardState(Keys.Escape), new MouseState());
+        }
+
+        controller.Update(new KeyboardState(), new MouseState());
+    }
+
+    [TestMethod]
+    [DataRow(typeof(TradeWindow), false)]
+    [DataRow(typeof(ShopWindow), false)]
+    [DataRow(typeof(InventoryManagementWindow), false)]
+    [DataRow(typeof(TradeWindow), true)]
+    [DataRow(typeof(ShopWindow), true)]
+    [DataRow(typeof(InventoryManagementWindow), true)]
+    public void HoldingEscapeDuringATrade_LeavesMenuMode_WhicheverWindowIsInFront(Type frontWindowType, bool submenuWasOpened)
+    {
+        var harness = Build();
+        InventoryActions.AddItem(harness.ComponentManager, PlayerEntityId, PotionItemId, quantity: 4);
+        InventoryActions.AddItem(harness.ComponentManager, TradeOfferPlayerEntityId, PotionItemId, quantity: 4);
+        harness.Coordinator.OpenShop(ShopEntityId);
+        Assert.IsTrue(harness.Layers.IsMenuModeActive);
+        foreach (var window in harness.Layers[UiLayer.DynamicHud].ToArray())
+        {
+            window.Update(new GameTime());
+        }
+
+        harness.Layers.RaiseToFront(harness.Layers[UiLayer.DynamicHud].Single(window => window.GetType() == frontWindowType));
+        if (submenuWasOpened)
+        {
+            harness.ContextMenuController.Open(new Vector2(10, 10), [DropdownOption.Opening("Drop", [new DropdownOption("One", null, true, static () => { })])]);
+            var row = harness.ContextMenuController.Dropdowns.Menu.ChildElements.OfType<Button>().Single();
+            row.HandleClick(row.Rectangle.Center);
+            Assert.HasCount(2, harness.ContextMenuController.Dropdowns.OpenMenus);
+        }
+
+        HoldEscape(harness);
+
+        Assert.IsFalse(harness.Layers[UiLayer.DynamicHud].Any(window => window is Window { CanUserClose: true }), "Every window closed.");
+        Assert.IsFalse(harness.Layers.IsMenuModeActive);
+    }
+
+    [TestMethod]
+    public void WhileAnAmountIsAsked_HoveringOpensNoDetails_AndAPressInAnotherWindowClosesOnlyThePrompt()
+    {
+        var harness = Build();
+        harness.Coordinator.Inventory.OpenInventoryWindow();
+        harness.AmountPrompt.Ask(new NumberEntryRequest("Test Potion", "Drop", 1, 5), static _ => Assert.Fail("Nothing was accepted."));
+        Assert.IsTrue(harness.HoverDetails.IsPopupHeldBack);
+        var inventoryWindow = harness.Coordinator.Inventory.PlayerInventoryWindow!;
+
+        Press(Controller(harness), new Point(inventoryWindow.Rectangle.Left + 3, inventoryWindow.Rectangle.Bottom - 3));
+
+        Assert.IsFalse(harness.Layers[UiLayer.DynamicHud].OfType<NumberEntryPopup>().Any());
+        Assert.IsFalse(harness.HoverDetails.IsPopupHeldBack);
+        Assert.AreSame(inventoryWindow, harness.Coordinator.Inventory.PlayerInventoryWindow);
     }
 }

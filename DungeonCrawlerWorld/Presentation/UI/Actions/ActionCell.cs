@@ -159,7 +159,7 @@ public sealed class ActionCell(ElementServices services, SpriteSheetService spri
     public bool ShowsMenuCommand(Guid menuCommandId) => Subject.MenuCommandId == menuCommandId;
 
     /// <summary>Picks up the action or menu command, at the cell's size, to bind to a hotbar slot.</summary>
-    public bool TryBeginContentDrag(Point pressPosition, out ContentDragStart start)
+    public bool TryBeginContentDrag(Point pressPosition, KeyModifiers modifiers, out ContentDragStart start)
     {
         start = new ContentDragStart(new DragPayload(DragPayloadOrigin.ActionCell, ActionId: Subject.ActionId, MenuCommandId: Subject.MenuCommandId), CurrentSize);
         return true;

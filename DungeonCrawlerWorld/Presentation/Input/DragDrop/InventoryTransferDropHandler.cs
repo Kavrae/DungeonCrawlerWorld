@@ -1,10 +1,8 @@
-using Game.Modules.Currency;
-using Game.Modules.Inventory;
-using Game.Modules.Shops;
 using Game.Views;
 using Game.World;
 using Microsoft.Xna.Framework;
 using Presentation.UI;
+using Presentation.UI.Inventory;
 using Presentation.UI.Shops;
 using Presentation.UI.Trade;
 using UIEngine.Input;
@@ -15,31 +13,36 @@ namespace Presentation.Input.DragDrop;
 /// <remarks>
 /// What the drop means depends on who the two entities are, and each feature owns that through its own IDragDropResolver,
 /// tried in a fixed order until one claims it: Trade before Shop (a trade-offer entity must never reach ShopDragDropResolver
-/// -- see TradeDragDropResolver's own doc comment), Plain last, always claiming. The same-entity guard lives in
-/// InventoryActions/CurrencyActions themselves, so dropping back on the origin is a safe no-op.
+/// -- see TradeDragDropResolver's own doc comment), Plain last, always claiming. What it finds
+/// is the same StackMove the menu makes there, carried out by the amount dragged (DragPayload.Carry). A drop back on
+/// the inventory it came from splits or combines the player's own stacks (StackRearrangements), and does nothing in any other.
 /// </remarks>
 public sealed class InventoryTransferDropHandler : IContentDropHandler
 {
     private readonly MapViewState _mapViewState;
     private readonly ShopView _shopView;
     private readonly InventoryView _inventoryView;
+    private readonly IAmountPrompt _amountPrompt;
+    private readonly StackMoves _stackMoves;
     private readonly IPlayerQuery _playerQuery;
     private readonly TradeDragDropResolver _tradeDragDropResolver;
     private readonly IReadOnlyList<IDragDropResolver> _dragDropResolvers;
 
-    public InventoryTransferDropHandler(MapViewState mapViewState, ShopView shopView, InventoryView inventoryView, InventoryCommands inventoryCommands, ShopCommands shopCommands, CurrencyCommands currencyCommands, IPlayerQuery playerQuery)
+    public InventoryTransferDropHandler(MapViewState mapViewState, ShopView shopView, InventoryView inventoryView, StackMoves stackMoves, CurrencyMoves currencyMoves, IPlayerQuery playerQuery, IAmountPrompt amountPrompt)
     {
         _mapViewState = mapViewState;
         _shopView = shopView;
         _inventoryView = inventoryView;
+        _amountPrompt = amountPrompt;
+        _stackMoves = stackMoves;
         _playerQuery = playerQuery;
 
-        _tradeDragDropResolver = new TradeDragDropResolver(mapViewState, shopView, inventoryCommands, shopCommands, currencyCommands, playerQuery);
+        _tradeDragDropResolver = new TradeDragDropResolver(mapViewState, shopView, stackMoves, currencyMoves, playerQuery);
         _dragDropResolvers =
         [
             _tradeDragDropResolver,
-            new ShopDragDropResolver(shopView, shopCommands),
-            new PlainInventoryDragDropResolver(inventoryCommands, shopCommands, playerQuery),
+            new ShopDragDropResolver(shopView, stackMoves),
+            new PlainInventoryDragDropResolver(stackMoves, currencyMoves, playerQuery),
         ];
     }
 
@@ -70,22 +73,18 @@ public sealed class InventoryTransferDropHandler : IContentDropHandler
         return true;
     }
 
-    /// <summary>Refuses an item or currency held over a trade column it may never be staged in -- the other side's column, or one from the other column -- and an item stack held over an inventory with no room for it.</summary>
+    /// <summary>Refuses an item or currency held over a trade column it may never be staged in -- the other side's column, or one from the other column -- and an item stack held over an inventory with no room for it, or over the player's own where it can't be split or combined now.</summary>
     public bool IsDropRefusedAt(object payload, object? dropTarget, Point position) =>
-        TryBuildContext(payload, dropTarget, out var context) && (_tradeDragDropResolver.IsRefused(context) || !HasRoomFor(context));
+        TryBuildContext(payload, dropTarget, out var context) &&
+        (_tradeDragDropResolver.IsRefused(context) || !HasRoomFor(context) || FindRearrangement((DragPayload)payload, dropTarget) is { MostQuantity: 0 });
 
-    /// <summary>Whether context's destination can hold the stack it would gain; currency gains it none.</summary>
-    /// <remarks>The player's inventory is unlimited, a drop back on its origin moves nothing, and a shop buys and sells by its own rules, so none of them is ever full here (InventoryCapacity).</remarks>
-    private bool HasRoomFor(in DragDropContext context)
-    {
-        var destinationEntityId = context.DestinationEntityId;
-        if (destinationEntityId == _playerQuery.PlayerEntityId || destinationEntityId == context.OriginEntityId || _shopView.IsTradingShop(destinationEntityId) || _shopView.IsTradingShop(context.OriginEntityId))
-        {
-            return true;
-        }
-
-        return context.ItemStackInstanceId is null || InventoryCapacity.NonPlayerHasRoomForNewStacks(_inventoryView.CountStacks(destinationEntityId), additionalStackCount: 1, _inventoryView.StackCapacityOf(destinationEntityId));
-    }
+    /// <summary>Whether context's destination can take any of the stack dragged to it (InventoryView.QuantityThatFits); currency always fits.</summary>
+    /// <remarks>A drop back on its origin takes no new units, and a sale is refused by the shop's own rule, so neither is ever full here.</remarks>
+    private bool HasRoomFor(in DragDropContext context) =>
+        context.ItemStackInstanceId is not { } stackInstanceId ||
+        context.DestinationEntityId == context.OriginEntityId ||
+        _shopView.IsTradingShop(context.DestinationEntityId) ||
+        _inventoryView.QuantityThatFits(context.OriginEntityId, context.DestinationEntityId, stackInstanceId) > 0;
 
     /// <summary>Claims a drop of an item or currency from an inventory onto any inventory (InventoryDropTarget) -- whichever grid, currency row or whole window named it.</summary>
     public bool TryDrop(object payload, object? dropTarget, Point position)
@@ -95,15 +94,48 @@ public sealed class InventoryTransferDropHandler : IContentDropHandler
             return false;
         }
 
-        foreach (var resolver in _dragDropResolvers)
+        var drag = (DragPayload)payload;
+        if (context.DestinationEntityId == context.OriginEntityId)
         {
-            if (resolver.TryResolve(context))
+            if (FindRearrangement(drag, dropTarget) is { } rearrangement)
             {
-                break;
+                drag.Carry(rearrangement, _amountPrompt);
             }
+
+            return true;
+        }
+
+        if (FindMove(context) is { } move)
+        {
+            drag.Carry(move, _amountPrompt);
         }
 
         return true;
+    }
+
+    /// <summary>The split or combine a drop of drag on dropTarget makes among the player's own stacks; null for none.</summary>
+    private StackMove? FindRearrangement(DragPayload drag, object? dropTarget) => StackRearrangements.Of(drag, dropTarget, _playerQuery.PlayerEntityId, _inventoryView) switch
+    {
+        StackRearrangement.Split => _stackMoves.Split(_playerQuery.PlayerEntityId, drag.ItemStackInstanceId!.Value),
+        StackRearrangement.Combine => _stackMoves.Combine(_playerQuery.PlayerEntityId, drag.ItemStackInstanceId!.Value, ((InventoryDropTarget)dropTarget!).StackInstanceId!.Value),
+        _ => null,
+    };
+
+    private StackMove? FindMove(in DragDropContext context)
+    {
+        foreach (var resolver in _dragDropResolvers)
+        {
+            StackMove? move = null;
+            var isClaimed = context.ItemStackInstanceId is { } stackInstanceId
+                ? resolver.TryResolveStack(context, stackInstanceId, out move)
+                : context.CurrencyType is { } currencyType && resolver.TryResolveCurrency(context, currencyType, out move);
+            if (isClaimed)
+            {
+                return move;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>context for a drop of payload on another inventory -- false for anything else.</summary>

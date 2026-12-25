@@ -192,10 +192,8 @@ public sealed class ItemDrops(
 
     private bool Move(int dropperEntityId, int receiverEntityId, in ItemDrop drop) => drop.Kind switch
     {
-        ItemDropKind.OneUnit => InventoryActions.TryGiveOneUnit(componentManager, itemCatalog, dropperEntityId, receiverEntityId, drop.StackInstanceId, playerQuery),
-        ItemDropKind.WholeStack => InventoryActions.TryLootStack(componentManager, itemCatalog, dropperEntityId, receiverEntityId, drop.StackInstanceId, playerQuery),
-        ItemDropKind.Currency => CurrencyActions.TryTransfer(componentManager, dropperEntityId, receiverEntityId, drop.CurrencyType),
-        ItemDropKind.AllCurrency => CurrencyActions.TryTransferAll(componentManager, dropperEntityId, receiverEntityId),
+        ItemDropKind.Stack => InventoryActions.MoveUnits(componentManager, itemCatalog, dropperEntityId, receiverEntityId, drop.StackInstanceId, drop.Amount, playerQuery) > 0,
+        ItemDropKind.Currency => CurrencyActions.MoveCurrency(componentManager, dropperEntityId, receiverEntityId, drop.CurrencyType, drop.Amount) > 0,
         _ => throw new ArgumentOutOfRangeException(nameof(drop), drop.Kind, null),
     };
 }

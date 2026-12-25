@@ -38,6 +38,7 @@ namespace Tests.Presentation;
 public sealed class HotbarControllerTests
 {
     private const int PlayerEntityId = 1;
+    private static readonly Guid StackedItemId = Guid.NewGuid();
     private static readonly Vector3Int PlayerPosition = new(5, 5, 0);
     private static readonly Guid TestActionId = new("55555555-6666-7777-8888-999999999999");
 
@@ -71,6 +72,7 @@ public sealed class HotbarControllerTests
                 new TargetingSpec(TargetShape.Self, MaximumRange: 0, Anchor: TargetAnchor.Caster),
                 new ActionTiming(ActionTimingCategory.Immediate, ActionLockFrames: 30, CooldownFrames: null))));
         var itemCatalog = new ItemCatalog();
+        itemCatalog.Register(new ItemDefinition(StackedItemId, "Test Stack", null, "s", Color.White, Tags: [], Effects: []));
 
         var camera = TestMapCameras.Over(world);
         var actionTargeting = new ActionTargetingController(
@@ -81,7 +83,7 @@ public sealed class HotbarControllerTests
             itemCatalog,
             new TransformView(componentManager),
             new HotkeyBindingView(componentManager),
-            new InventoryView(componentManager, itemCatalog),
+            new InventoryView(componentManager, itemCatalog, world),
             TestActionStateViews.Over(componentManager, actionCatalog, itemCatalog),
             TestActionStateViews.Targeting(componentManager, world, actionCatalog, itemCatalog),
             new PlayerCommands(
@@ -101,14 +103,14 @@ public sealed class HotbarControllerTests
             simulationClock: new SimulationClock(), dropPlacement: new TestPlayerItemDrops(), menuCommands: menuCommands);
 
         var fontService = TestFonts.Shared;
-        var hotbarContent = new HotbarContent(world, mapViewState, new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog), TestActionStateViews.Over(componentManager, actionCatalog, itemCatalog), new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus(), TestActionStateViews.EntityActions(componentManager)), itemCatalog, fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), new Vector2(1920, 1080), simulationClock: new SimulationClock(), menuCommands: menuCommands);
+        var hotbarContent = new HotbarContent(world, mapViewState, new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog, world), TestActionStateViews.Over(componentManager, actionCatalog, itemCatalog), new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus(), TestActionStateViews.EntityActions(componentManager)), itemCatalog, fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), new Vector2(1920, 1080), simulationClock: new SimulationClock(), menuCommands: menuCommands);
         var tooltipPool = TestElementPoolServiceFactory.Create(fontService);
         tooltipPool.RegisterFactory<Tooltip>(() => new Tooltip(TestElementServices.For(tooltipPool, fontService)));
         var tooltipController = new TooltipController { ScreenBoundsOverrideForTests = new Rectangle(0, 0, 2000, 2000) };
         var popupLayers = new UiLayerStack();
         tooltipController.Initialize(tooltipPool, popupLayers);
         var contextMenuController = TestElementPoolServiceFactory.CreateContextMenuController(tooltipPool, popupLayers);
-        var hotbarController = new HotbarController(mapViewState, hotbarContent, actionTargeting, tooltipController, contextMenuController);
+        var hotbarController = new HotbarController(mapViewState, hotbarContent, actionTargeting, tooltipController, contextMenuController, new global::Presentation.UI.Inventory.PlayerItemDrops(actionTargeting), new TestAmountPrompt());
 
         return new Parts(hotbarController, mapViewState, componentManager, hotbarContent, contextMenuController, actionTargeting, popupLayers[UiLayer.Tooltip].OfType<Tooltip>().Single());
     }
@@ -134,6 +136,22 @@ public sealed class HotbarControllerTests
 
     private static Button MenuOption(ContextMenuController contextMenuController, string label) =>
         contextMenuController.Dropdowns.Menu.ChildElements.OfType<Button>().Single(button => MenuRows.LabelOf(button) == label);
+
+    [TestMethod]
+    public void RightClickingAnItemSlot_OffersDrop_OpeningHowMuchOfTheStack()
+    {
+        var parts = BuildParts(new MenuCommandCatalog());
+        var stackInstanceId = InventoryActions.AddItem(parts.ComponentManager, PlayerEntityId, StackedItemId, quantity: 20);
+        parts.ComponentManager.GetMultiPool<ItemHotkeyBindingComponent>().Add(PlayerEntityId, new ItemHotkeyBindingComponent(HotkeySlot.Slot2, stackInstanceId));
+        parts.HotbarContent.Update(new GameTime());
+
+        parts.Controller.OnSlotRightClicked(HotkeySlot.Slot2, new Point(100, 100));
+
+        var labels = parts.ContextMenuController.Dropdowns.Menu.ChildElements.OfType<Button>().Select(button => MenuRows.LabelOf(button)).ToArray();
+        CollectionAssert.AreEqual(new[] { "Drop", "Unbind" }, labels[1..]);
+        MenuOption(parts.ContextMenuController, "Drop").HandleClick(MenuOption(parts.ContextMenuController, "Drop").Rectangle.Center);
+        CollectionAssert.AreEqual(new[] { "All", "Half (10)", "One", "Choose" }, parts.ContextMenuController.Dropdowns.OpenMenus[1].ChildElements.OfType<Button>().Select(button => MenuRows.LabelOf(button)).ToArray());
+    }
 
     [TestMethod]
     public void RightClickingABoundActionSlot_OffersArmThenUnbind()
@@ -379,6 +397,20 @@ public sealed class HotbarControllerTests
         var unbind = MenuOption(parts.ContextMenuController, "Unbind");
         unbind.HandleClick(unbind.Rectangle.Center);
         Assert.IsFalse(parts.ComponentManager.GetMultiPool<MenuCommandHotkeyBindingComponent>().Has(PlayerEntityId));
+    }
+
+    [TestMethod]
+    public void DraggingAnItemOffItsSlot_NamesNoInventory_AndTakesAllOfTheStack()
+    {
+        var parts = BuildParts(new MenuCommandCatalog());
+        var stackInstanceId = InventoryActions.AddItem(parts.ComponentManager, PlayerEntityId, StackedItemId, quantity: 20);
+        parts.ComponentManager.GetMultiPool<ItemHotkeyBindingComponent>().Add(PlayerEntityId, new ItemHotkeyBindingComponent(HotkeySlot.Slot2, stackInstanceId));
+
+        Assert.IsTrue(parts.HotbarContent.TryBeginSlotDrag(HotkeySlot.Slot2, out var start));
+
+        Assert.AreEqual(
+            new global::Presentation.Input.DragDrop.DragPayload(global::Presentation.Input.DragDrop.DragPayloadOrigin.HotbarSlot, ItemStackInstanceId: stackInstanceId, OriginSlot: HotkeySlot.Slot2),
+            start.Payload);
     }
 
     [TestMethod]

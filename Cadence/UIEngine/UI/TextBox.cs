@@ -410,6 +410,13 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
         _caretIndexAfterLastEdit = -1;
     }
 
+    /// <summary>Selects the whole text with the caret at its end, as Ctrl+A does.</summary>
+    public void SelectAll()
+    {
+        MoveCaretTo(OriginalText.Length);
+        _selectionAnchor = 0;
+    }
+
     /// <summary>Raises TextSubmitted with the current text, as Enter does, leaving focus where it is.</summary>
     public void Submit() => TextSubmitted?.Invoke(OriginalText);
 
@@ -443,8 +450,7 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
 
         if (ctrlHeld && WasKeyPressed(keyboardState, previousKeyboardState, Keys.A))
         {
-            MoveCaretTo(OriginalText.Length);
-            _selectionAnchor = 0;
+            SelectAll();
             return;
         }
 
@@ -700,11 +706,7 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
             new DropdownOption("Cut", "Ctrl+X", hasCopyableSelection && AcceptsEdits, CutSelection),
             new DropdownOption("Copy", "Ctrl+C", hasCopyableSelection, () => CopySelectionToClipboard()),
             new DropdownOption("Paste", "Ctrl+V", AcceptsEdits && HasClipboardText(), PasteFromClipboard),
-            new DropdownOption("Select All", "Ctrl+A", OriginalText.Length > 0, () =>
-            {
-                MoveCaretTo(OriginalText.Length);
-                _selectionAnchor = 0;
-            }),
+            new DropdownOption("Select All", "Ctrl+A", OriginalText.Length > 0, SelectAll),
         ];
     }
 
@@ -1076,6 +1078,10 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
 
     /// <summary>Width kept free of text at the content's right edge, for something a derived box draws there (a number field's spinner); none by default.</summary>
     protected virtual float TrailingReservedWidth => 0f;
+
+    /// <summary>Whether the pointer at position (screen coordinates) shows the text cursor: over the box, except what TrailingReservedWidth keeps for something else, a spinner, which shows the arrow.</summary>
+    internal bool ShowsTextCursorAt(Point position) =>
+        TrailingReservedWidth == 0f || ToContentLocal(new Vector2(position.X, position.Y)).X < LocalContentRectangle.Right - TrailingReservedWidth;
 
     /// <summary>Whether a typed or pasted char goes into the text -- every printable one by default, both halves of a surrogate pair included; a number field takes only what a number is written with.</summary>
     protected virtual bool AcceptsCharacter(char character) => true;

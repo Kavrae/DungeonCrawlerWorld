@@ -6,19 +6,27 @@ namespace Game.Modules.Inventory;
 /// <summary>A session's inventory moves, for code outside a system: InventoryActions with the session's pools, catalog and player bound.</summary>
 public sealed class InventoryCommands(ComponentManager componentManager, ItemCatalog itemCatalog, IPlayerQuery playerQuery)
 {
-    /// <inheritdoc cref="InventoryActions.TryTransferStack"/>
-    public bool TryTransferStack(int sourceEntityId, int destinationEntityId, uint stackInstanceId) =>
-        InventoryActions.TryTransferStack(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceId, playerQuery);
+    /// <inheritdoc cref="InventoryActions.MoveUnits(ComponentManager, ItemCatalog, int, int, uint, TransferAmount, IPlayerQuery)"/>
+    public int MoveUnits(int sourceEntityId, int destinationEntityId, uint stackInstanceId, TransferAmount amount) =>
+        InventoryActions.MoveUnits(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceId, amount, playerQuery);
 
-    /// <inheritdoc cref="InventoryActions.TryLootStack"/>
-    public bool TryLootStack(int sourceEntityId, int destinationEntityId, uint stackInstanceId) =>
-        InventoryActions.TryLootStack(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceId, playerQuery);
+    /// <inheritdoc cref="InventoryActions.MoveTradeOfferUnits"/>
+    public int MoveTradeOfferUnits(int sourceEntityId, int destinationEntityId, uint stackInstanceId, TransferAmount amount) =>
+        InventoryActions.MoveTradeOfferUnits(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceId, amount, playerQuery);
+
+    /// <inheritdoc cref="InventoryActions.SplitStack"/>
+    public uint SplitStack(int entityId, uint stackInstanceId, TransferAmount amount) =>
+        InventoryActions.SplitStack(componentManager, entityId, stackInstanceId, amount, playerQuery);
+
+    /// <inheritdoc cref="InventoryActions.CombineStacks"/>
+    public int CombineStacks(int entityId, uint sourceStackInstanceId, uint targetStackInstanceId, TransferAmount amount) =>
+        InventoryActions.CombineStacks(componentManager, entityId, sourceStackInstanceId, targetStackInstanceId, amount);
+
+    /// <inheritdoc cref="InventoryActions.CombineEveryEqualStack"/>
+    public int CombineEveryEqualStack(int entityId, uint targetStackInstanceId) =>
+        InventoryActions.CombineEveryEqualStack(componentManager, entityId, targetStackInstanceId);
 
     /// <inheritdoc cref="InventoryActions.LootEveryStack"/>
     public int LootEveryStack(int sourceEntityId, int destinationEntityId) =>
         InventoryActions.LootEveryStack(componentManager, itemCatalog, sourceEntityId, destinationEntityId, playerQuery);
-
-    /// <inheritdoc cref="InventoryActions.MergeIntoEquivalentStack"/>
-    public uint MergeIntoEquivalentStack(int entityId, uint stackInstanceId) =>
-        InventoryActions.MergeIntoEquivalentStack(componentManager, entityId, stackInstanceId);
 }

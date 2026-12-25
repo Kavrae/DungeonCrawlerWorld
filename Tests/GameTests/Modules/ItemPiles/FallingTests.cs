@@ -259,7 +259,7 @@ public sealed class FallingTests
         harness.Components.GetPackedPool<CurrencyComponent>().Remove(harness.PlayerEntityId);
         harness.Components.Merge(harness.PlayerEntityId, new CurrencyComponent(gold: 30, credits: 0));
 
-        Assert.AreEqual(ItemDropRefusal.None, harness.Drop(ItemDrop.AllOf(CurrencyType.Gold)));
+        Assert.AreEqual(ItemDropRefusal.None, harness.Drop(ItemDrop.OfCurrency(CurrencyType.Gold, TransferAmount.Whole)));
 
         Assert.AreEqual(30, harness.Components.GetPackedPool<CurrencyComponent>().GetReadonly(harness.PileAt(LandingTile)).Gold);
     }

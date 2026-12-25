@@ -25,32 +25,30 @@ public static class ShopActions
     /// <remarks>A bought stack merges into an equivalent stack the player already holds, so buying more of something tops up that stack.</remarks>
     public static bool TryBuyFromShop(ComponentManager componentManager, ItemCatalog itemCatalog, int playerEntityId, int shopEntityId, uint stackInstanceId, IPlayerQuery playerQuery)
     {
-        var deal = ShopDeals.Purchase(componentManager, itemCatalog, playerEntityId, shopEntityId, stackInstanceId, playerQuery);
+        var deal = ShopDeals.Purchase(componentManager, itemCatalog, playerEntityId, shopEntityId, holderEntityId: shopEntityId, stackInstanceId, TransferAmount.Whole, playerQuery);
         return ShopDeals.TryComplete(componentManager, itemCatalog, in deal, playerQuery).Refusal == ShopDealRefusal.None;
     }
 
     /// <summary>The player sells one stack to the shop for its price: a one-stack shop deal (ShopDeals.Sale), refused as any deal is -- the shop's sell cap among them.</summary>
     public static bool TrySellToShop(ComponentManager componentManager, ItemCatalog itemCatalog, int playerEntityId, int shopEntityId, uint stackInstanceId, IPlayerQuery playerQuery)
     {
-        var deal = ShopDeals.Sale(componentManager, itemCatalog, playerEntityId, shopEntityId, stackInstanceId, playerQuery);
+        var deal = ShopDeals.Sale(componentManager, itemCatalog, playerEntityId, shopEntityId, holderEntityId: playerEntityId, stackInstanceId, TransferAmount.Whole, playerQuery);
         return ShopDeals.TryComplete(componentManager, itemCatalog, in deal, playerQuery).Refusal == ShopDealRefusal.None;
     }
 
-    /// <summary>Moves sourceEntityId's whole balance of currencyType to destinationEntityId, announcing Gold that reached a trading shop (TradingShops) as a completed trade in which the giver got nothing back (ShopDealCompletedEvent).</summary>
-    /// <remarks>Every gesture that gives currency outright -- the currency row's Give and Give All, a currency drag -- goes through here, so each is announced the same way; to anything but a shop it is a plain transfer.</remarks>
-    public static bool TryGiveCurrencyToShop(ComponentManager componentManager, EventBus eventBus, int sourceEntityId, int destinationEntityId, CurrencyType currencyType)
+    /// <summary>Moves amount of sourceEntityId's currencyType to destinationEntityId, announcing Gold that reached a trading shop (TradingShops) as a completed trade in which the giver got nothing back (ShopDealCompletedEvent).</summary>
+    /// <remarks>Every gesture that gives currency outright -- the currency row's Give and Take, a currency drag -- goes through here, so each is announced the same way; to anything but a shop it is a plain transfer.</remarks>
+    public static bool TryGiveCurrencyToShop(ComponentManager componentManager, EventBus eventBus, int sourceEntityId, int destinationEntityId, CurrencyType currencyType, TransferAmount amount)
     {
-        componentManager.GetPackedPool<CurrencyComponent>().TryGetReadonly(sourceEntityId, out var sourceCurrencyBefore);
-        var amountBefore = currencyType == CurrencyType.Gold ? sourceCurrencyBefore.Gold : sourceCurrencyBefore.Credits;
-
-        if (!CurrencyActions.TryTransfer(componentManager, sourceEntityId, destinationEntityId, currencyType))
+        var movedAmount = CurrencyActions.MoveCurrency(componentManager, sourceEntityId, destinationEntityId, currencyType, amount);
+        if (movedAmount == 0)
         {
             return false;
         }
 
-        if (currencyType == CurrencyType.Gold && amountBefore > 0 && TradingShops.IsTrading(componentManager, destinationEntityId))
+        if (currencyType == CurrencyType.Gold && TradingShops.IsTrading(componentManager, destinationEntityId))
         {
-            eventBus.Publish(new ShopDealCompletedEvent(sourceEntityId, destinationEntityId, PlayerOfferValue: amountBefore, ShopOfferValue: 0, PlayerOfferGold: amountBefore, ShopOfferIsEmpty: true));
+            eventBus.Publish(new ShopDealCompletedEvent(sourceEntityId, destinationEntityId, PlayerOfferValue: movedAmount, ShopOfferValue: 0, PlayerOfferGold: movedAmount, ShopOfferIsEmpty: true));
         }
 
         return true;

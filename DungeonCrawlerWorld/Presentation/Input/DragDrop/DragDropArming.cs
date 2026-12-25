@@ -15,12 +15,22 @@ namespace Presentation.Input.DragDrop;
 /// While armed, the cursor reads what the armed drop does (DropCursorText, ArmedDropHover): "Drop", or "Add" over a container.
 /// Over a hotbar slot, anything a slot can hold reads "Bind", from the inventory or another slot; a drag off a hotbar slot reads
 /// "Unbind" anywhere else: it only ever unbinds, never drops.
+/// Over the player's own inventory it reads "Split" or "Combine" where a release would do that (StackRearrangements).
+/// A drag picked up with Shift asks for an amount, so the Shift held no longer means standing still: its drop walks there.
 /// Claims no drop itself.
 /// </remarks>
-public sealed class DragDropArming(IMapViewQuery mapView, MapViewState mapViewState, IPlayerItemDrops playerItemDrops, ActionTargetingController actionTargeting, DropCursorText dropCursorText) : IContentDropHandler
+public sealed class DragDropArming(IMapViewQuery mapView, MapViewState mapViewState, IPlayerItemDrops playerItemDrops, ActionTargetingController actionTargeting, DropCursorText dropCursorText, InventoryView inventoryView) : IContentDropHandler
 {
     private int _framesOverMap;
     private bool _armedThisDrag;
+
+    public void OnDragStarted(object payload)
+    {
+        if (payload is DragPayload { IsPickedUpWithShift: true })
+        {
+            actionTargeting.SpendShift();
+        }
+    }
 
     public void OnDragOver(object payload, object? dropTarget, Point position)
     {
@@ -58,7 +68,12 @@ public sealed class DragDropArming(IMapViewQuery mapView, MapViewState mapViewSt
                 _framesOverMap = 0;
             }
 
-            dropCursorText.SetDragText(null);
+            dropCursorText.SetDragText(StackRearrangements.Of(drag, dropTarget, mapView.PlayerEntityId, inventoryView) switch
+            {
+                StackRearrangement.Split => DropCursorText.SplitText,
+                StackRearrangement.Combine => DropCursorText.CombineText,
+                _ => null,
+            });
             return;
         }
 

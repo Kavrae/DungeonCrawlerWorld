@@ -98,8 +98,8 @@ public sealed class TradeWindow(
     private int _shopEntityId;
 
     private readonly List<InventoryItemStackComponent> _columnStacksScratch = [];
-    private readonly List<uint> _playerOfferStackInstanceIds = [];
-    private readonly List<uint> _shopOfferStackInstanceIds = [];
+    private readonly List<ShopDealStack> _playerOfferStacks = [];
+    private readonly List<ShopDealStack> _shopOfferStacks = [];
 
 
     /// <summary>Recomputed every Update from the deal's valuation (BuildDeal) -- "0G" only until the first Update ever runs, or while no shop is open. Public for testability, same reasoning as ShopItemStackCell.TotalPrice/StockStatus.</summary>
@@ -222,22 +222,22 @@ public sealed class TradeWindow(
     private ShopDeal BuildDeal() => new(
         world.PlayerEntityId,
         _shopEntityId,
-        OfferOf(_playerSideEntityId, _playerOfferStackInstanceIds),
-        OfferOf(_shopSideEntityId, _shopOfferStackInstanceIds));
+        OfferOf(_playerSideEntityId, _playerOfferStacks),
+        OfferOf(_shopSideEntityId, _shopOfferStacks));
 
-    private ShopDealSide OfferOf(int tradeEntityId, List<uint> stackInstanceIds)
+    private ShopDealSide OfferOf(int tradeEntityId, List<ShopDealStack> offeredStacks)
     {
         _inventoryView.CopyStacks(tradeEntityId, _columnStacksScratch);
-        stackInstanceIds.Clear();
+        offeredStacks.Clear();
         foreach (var stack in _columnStacksScratch)
         {
-            stackInstanceIds.Add(stack.StackInstanceId);
+            offeredStacks.Add(new ShopDealStack(stack.StackInstanceId, TransferAmount.Whole));
         }
 
-        return new ShopDealSide(tradeEntityId, stackInstanceIds, _currencyView.TryGetCurrency(tradeEntityId, out var currency) ? currency.Gold : 0);
+        return new ShopDealSide(tradeEntityId, offeredStacks, _currencyView.TryGetCurrency(tradeEntityId, out var currency) ? currency.Gold : 0);
     }
 
-    /// <summary>Moves every item stack sourceEntityId holds to destinationEntityId as it is -- ReturnEverythingToOwners' unwind.</summary>
+    /// <summary>Moves every item stack sourceEntityId holds to destinationEntityId, joining equal stacks there -- ReturnEverythingToOwners' unwind.</summary>
     /// <remarks>Copies the stack list first, since each transfer removes from the chain being walked.</remarks>
     private void TransferAllStacksTo(int sourceEntityId, int destinationEntityId)
     {
@@ -245,7 +245,7 @@ public sealed class TradeWindow(
         _inventoryView.CopyStacks(sourceEntityId, stacks);
         foreach (var stack in stacks)
         {
-            _inventoryCommands.TryTransferStack(sourceEntityId, destinationEntityId, stack.StackInstanceId);
+            _inventoryCommands.MoveTradeOfferUnits(sourceEntityId, destinationEntityId, stack.StackInstanceId, TransferAmount.Whole);
         }
     }
 
@@ -260,20 +260,33 @@ public sealed class TradeWindow(
     {
         TransferAllStacksTo(_playerSideEntityId, world.PlayerEntityId);
         TransferAllStacksTo(_shopSideEntityId, _shopEntityId);
-        _currencyCommands.TryTransfer(_playerSideEntityId, world.PlayerEntityId, CurrencyType.Gold);
-        _currencyCommands.TryTransfer(_shopSideEntityId, _shopEntityId, CurrencyType.Gold);
+        ReturnCurrencyToOwners();
+    }
+
+    private void ReturnCurrencyToOwners()
+    {
+        _currencyCommands.TryTransferAll(_playerSideEntityId, world.PlayerEntityId);
+        _currencyCommands.TryTransferAll(_shopSideEntityId, _shopEntityId);
     }
 
     /// <summary>Completes the trade as one shop deal (ShopCommands.TryCompleteDeal): both columns' stacks and Gold change hands, refused by the same rule a direct buy or sale is.</summary>
-    /// <remarks>Real stacks move into and out of the shop, so its stock bands for the next trade read the change from live state.</remarks>
+    /// <remarks>Real stacks move into and out of the shop, so its stock bands for the next trade read the change from live state. A deal is in Gold alone, so staged Credits go back to their owners.</remarks>
     /// <returns>Whether it completed; when refused, nothing moved and everything stays staged.</returns>
-    private bool CompleteTrade() => _shopCommands.TryCompleteDeal(BuildDeal()) == ShopDealRefusal.None;
+    private bool CompleteTrade()
+    {
+        if (_shopCommands.TryCompleteDeal(BuildDeal()) != ShopDealRefusal.None)
+        {
+            return false;
+        }
+
+        ReturnCurrencyToOwners();
+        return true;
+    }
 
     /// <summary>
     /// Rebuilds both columns' Gold from a clean slate every click, rather than only topping up the
     /// short side on top of whatever Gold already happens to be sitting there: first removes *all*
-    /// Gold from both trade columns, returning each amount to its own real owner (the whole-balance
-    /// `CurrencyActions.TryTransfer` overload, a no-op if a column already has none), so both
+    /// Gold from both trade columns, returning each amount to its own real owner (a no-op if a column already has none), so both
     /// columns' Values now reflect only their item contents. Then tops up whichever side that
     /// leaves short using *that side's own real, outside-the-trade currency*. If the payer can't
     /// fully cover the deficit, it adds as much as it has and stops -- values stay unequal, Complete
@@ -286,8 +299,8 @@ public sealed class TradeWindow(
     /// </summary>
     private void BalanceOffer()
     {
-        _currencyCommands.TryTransfer(_playerSideEntityId, world.PlayerEntityId, CurrencyType.Gold);
-        _currencyCommands.TryTransfer(_shopSideEntityId, _shopEntityId, CurrencyType.Gold);
+        _currencyCommands.MoveCurrency(_playerSideEntityId, world.PlayerEntityId, CurrencyType.Gold, TransferAmount.Whole);
+        _currencyCommands.MoveCurrency(_shopSideEntityId, _shopEntityId, CurrencyType.Gold, TransferAmount.Whole);
 
         var valuation = _shopCommands.EvaluateDeal(BuildDeal());
         var playerValue = valuation.PlayerOfferValue;
@@ -385,7 +398,7 @@ public sealed class TradeWindow(
         // trade grid's own transparent background just above. Always stacked: half this column
         // can't hold a two-digit amount and its icon, and a fixed height keeps the buttons below
         // from moving under the cursor as Balance Offer changes the amounts.
-        footerWindow.SetContent(new CurrencyRowContent(entityId, inventoryServices, world, contextMenuController, ElementPoolService, static () => null, showLabels: false, alwaysStacksAmounts: true));
+        footerWindow.SetContent(new CurrencyRowContent(entityId, inventoryServices, world, contextMenuController, ElementPoolService, static () => null, mapViewState, showLabels: false, alwaysStacksAmounts: true));
         AddChild(footerWindow);
     }
 

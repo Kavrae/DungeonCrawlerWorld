@@ -1,3 +1,4 @@
+using UIEngine.Input;
 using UIEngine.TileMaps;
 using Engine.ECS.Components;
 using Engine.ECS.Systems;
@@ -98,7 +99,7 @@ public sealed class ActionsWindowTests
             new EventBus());
         var actionTargeting = new ActionTargetingController(
             world, mapViewState, ThreeQuarterTestView.CameraOver(new MapViewQuery(world, componentManager, new Game.Terrain.TerrainRegistry(), creatures: new BlueprintRegistry(), new SimulationClock(), Game.Modules.Sight.SeesEverything.Instance)), ui.Layers, itemCatalog,
-            new TransformView(componentManager), new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog), actionStateView,
+            new TransformView(componentManager), new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog, world), actionStateView,
             TestActionStateViews.Targeting(componentManager, world, actionCatalog, itemCatalog, world.EntityKeys),
             playerCommands, simulationClock: new SimulationClock(), dropPlacement: new TestPlayerItemDrops(), menuCommands: menuCommands);
         var contextMenus = new ContextMenuController(ui.Dropdowns);
@@ -257,7 +258,7 @@ public sealed class ActionsWindowTests
 
     private static HotbarContent HotbarOver(Harness harness) =>
         new(TestWorlds.Create(new Game.World.Map(new Vector3Int(20, 20, 1)), playerEntityId: PlayerEntityId), harness.MapViewState,
-            new HotkeyBindingView(harness.ComponentManager), new InventoryView(harness.ComponentManager, new ItemCatalog()), TestActionStateViews.Over(harness.ComponentManager, harness.Actions),
+            new HotkeyBindingView(harness.ComponentManager), new InventoryView(harness.ComponentManager, new ItemCatalog(), new TestPlayerQuery(PlayerEntityId)), TestActionStateViews.Over(harness.ComponentManager, harness.Actions),
             new HotkeyBindingCommands(harness.ComponentManager, new ItemCatalog(), new EventBus(), TestActionStateViews.EntityActions(harness.ComponentManager)), new ItemCatalog(), TestFonts.Shared, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver),
             new Vector2(1920, 1080), simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog());
 
@@ -325,7 +326,7 @@ public sealed class ActionsWindowTests
     {
         var harness = Build(BuiltInActionIds.Fireball);
         var hotbar = HotbarOver(harness);
-        Assert.IsTrue(CellNamed(harness.Window, "Fireball").TryBeginContentDrag(Point.Zero, out var start));
+        Assert.IsTrue(CellNamed(harness.Window, "Fireball").TryBeginContentDrag(Point.Zero, KeyModifiers.None, out var start));
         var refusal = new ActionCellDropRefusal();
         var slot = new HotbarSlotDropTarget(hotbar, HotkeySlot.Base1);
 
@@ -529,7 +530,7 @@ public sealed class ActionsWindowTests
         var harness = Build(BuiltInActionIds.Fireball);
         var fireball = CellNamed(harness.Window, "Fireball");
         HoverUntilDetailsOpen(harness, fireball);
-        Assert.IsTrue(fireball.TryBeginContentDrag(Point.Zero, out var start));
+        Assert.IsTrue(fireball.TryBeginContentDrag(Point.Zero, KeyModifiers.None, out var start));
         var dismissal = new ActionDragDetailsDismissal(harness.Details);
 
         dismissal.OnDragStarted(start.Payload);

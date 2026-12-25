@@ -17,11 +17,11 @@ namespace Tests.Fixtures;
 internal static class TestInventoryServices
 {
     /// <param name="itemHoverDetails">The hover hub the grids report to; a fresh one, with no popup, when null.</param>
-    /// <param name="playerItemDrops">What Drop and Drop All arm; a TestPlayerItemDrops when null.</param>
-    public static InventoryServices Over(ComponentManager componentManager, ItemCatalog itemCatalog, IPlayerQuery playerQuery, EventBus? eventBus = null, ItemHoverDetails? itemHoverDetails = null, IPlayerItemDrops? playerItemDrops = null) =>
+    /// <param name="playerItemDrops">What Drop arms; a TestPlayerItemDrops when null.</param>
+    public static InventoryServices Over(ComponentManager componentManager, ItemCatalog itemCatalog, IPlayerQuery playerQuery, EventBus? eventBus = null, ItemHoverDetails? itemHoverDetails = null, IPlayerItemDrops? playerItemDrops = null, IAmountPrompt? amountPrompt = null) =>
         new(
             itemCatalog,
-            new InventoryView(componentManager, itemCatalog),
+            new InventoryView(componentManager, itemCatalog, playerQuery),
             new ShopView(componentManager),
             new CurrencyView(componentManager),
             TestActionStateViews.Over(componentManager, itemCatalog: itemCatalog),
@@ -33,5 +33,6 @@ internal static class TestInventoryServices
             itemHoverDetails ?? new ItemHoverDetails(new CursorTextContent(new PointerState(), TestFonts.Shared)),
             playerItemDrops ?? new TestPlayerItemDrops(),
             new LootCommands(componentManager, itemCatalog, playerQuery),
-            GridViewSettings.CreateDefault());
+            GridViewSettings.CreateDefault(),
+            amountPrompt ?? new TestAmountPrompt());
 }

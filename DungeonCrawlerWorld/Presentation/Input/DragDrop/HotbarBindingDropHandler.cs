@@ -32,7 +32,7 @@ public sealed class HotbarBindingDropHandler(HotbarContent hotbarContent, IPlaye
         IsSlotOfThisHotbar(dropTarget, out var slot) &&
         (!drag.CanBindToHotbar || IsFromNonPlayerInventory(drag) || !hotbarContent.CanSlotHold(slot, drag));
 
-    /// <summary>Claims a drop on one of this hotbar's slots, binding it; a drag from a slot that lands anywhere else unbinds that slot and leaves the drop to the handlers after it -- an item can go on into a container.</summary>
+    /// <summary>Claims a drop on one of this hotbar's slots, binding it; a drag from a slot that lands anywhere else unbinds that slot and does nothing else: it names no inventory, so no later handler moves the item.</summary>
     public bool TryDrop(object payload, object? dropTarget, Point position)
     {
         if (payload is not DragPayload drag || !drag.CanBindToHotbar)

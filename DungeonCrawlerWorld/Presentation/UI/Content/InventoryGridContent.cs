@@ -65,9 +65,7 @@ public sealed class InventoryGridContent(
     private readonly ShopView _shopView = inventoryServices.ShopView;
     private readonly CurrencyView _currencyView = inventoryServices.CurrencyView;
     private readonly ActionStateView _actionStateView = inventoryServices.ActionStateView;
-    private readonly InventoryCommands _inventoryCommands = inventoryServices.InventoryCommands;
-    private readonly CurrencyCommands _currencyCommands = inventoryServices.CurrencyCommands;
-    private readonly ShopCommands _shopCommands = inventoryServices.ShopCommands;
+    private readonly StackMoves _stackMoves = new(inventoryServices.ItemCatalog, inventoryServices.InventoryView, inventoryServices.InventoryCommands, inventoryServices.ShopCommands);
 
     /// <summary>50% larger than the original (24,24) for readability. internal, not private -- SecondaryInventoryWindow/ShopWindow both derive their own fixed grid width from this and CellGap rather than hand-duplicating the numbers (see their own doc comments on why that duplication was a landmine).</summary>
     public static readonly Vector2 CellSize = new(36, 36);
@@ -255,7 +253,7 @@ public sealed class InventoryGridContent(
     /// TradeWindow's own Header: Player Value/Shop Value computation both price against, instead of
     /// a bare ShopStockPricing.GetTotalStock(shopEntityId, ...) call. A stack staged in the
     /// trade-shop column has already physically moved off the real shop entity (a plain
-    /// InventoryActions.TryTransferStack, see UiInputController.ResolveTradeAwareItemDrag's "Shop
+    /// InventoryActions.MoveTradeOfferUnits, see UiInputController.ResolveTradeAwareItemDrag's "Shop
     /// grid &lt;-&gt; Trade: shop column" branch), but hasn't actually left the shop's *true*
     /// ownership yet -- no Gold has changed hands, the trade could still be cancelled. Without this,
     /// a stack that has entirely left the shop's own pool reads as 0 stock, which
@@ -271,7 +269,7 @@ public sealed class InventoryGridContent(
     /// TryBuyFromShop/TrySellToShop, the methods that actually charge/cap a direct buy or sell, only
     /// ever read the shop's plain physical stock, so pricing/gating those two grids against the
     /// trade-inclusive total here would let the displayed price and eligibility disagree with what
-    /// a direct Buy All/Sell All (or a plain drag, bypassing the trade window entirely) actually
+    /// a direct Buy/Sell (or a plain drag, bypassing the trade window entirely) actually
     /// charges.
     /// </summary>
     internal static int GetEffectiveShopStock(ShopView shopView, MapViewState mapViewState, int shopEntityId, Guid itemDefinitionId)
@@ -403,7 +401,7 @@ public sealed class InventoryGridContent(
     /// ShopComponent (tag match) AND whichever side would be paying Gold can afford it -- the
     /// shop's own grid checks the player's Gold (a purchase), the player's own grid checks the
     /// shop's Gold (a sale). False
-    /// cells grey out (existing isGreyedOut logic) and refuse to drag/Give/Take/Sell All/Buy All
+    /// cells grey out (existing isGreyedOut logic) and refuse to drag/Give/Take/Sell/Buy
     /// (see InventoryTransferDropHandler.AllowsDragStart and BuildItemContextMenu below) -- closes the
     /// currency-drain-style exploit a naive reuse of plain Give/Take would otherwise open for
     /// wrong-tag or unaffordable trades. Computed entirely independently of CompareState (Item
@@ -692,7 +690,7 @@ public sealed class InventoryGridContent(
 
     /// <summary>
     /// A double-click on a stack: while a loot or shop window is open, it moves the whole stack between the player and
-    /// it, exactly as the "Give"/"Take" or "Sell All"/"Buy All" option (TryGetSecondaryTransfer) -- in place of
+    /// it, exactly as the "Give"/"Take" or "Sell"/"Buy" option (TryGetSecondaryMove) -- in place of
     /// activating, and a no-op where that option isn't offered or allowed; otherwise, on the player's own stack, the
     /// "Activate" option's arm (or opening loot boxes). The first click already selected the stack. Wired for
     /// cells of the player's grid and the open loot or shop window's (RebuildCells).
@@ -706,9 +704,9 @@ public sealed class InventoryGridContent(
 
         if (IsTradingWithSecondary())
         {
-            if (TryGetSecondaryTransfer(cell, out _, out var isAllowed, out var transfer) && isAllowed)
+            if (TryGetSecondaryMove(cell, out var move) && move.CanMoveWhole)
             {
-                transfer();
+                move.Move(TransferAmount.Whole);
             }
 
             return;
@@ -784,9 +782,9 @@ public sealed class InventoryGridContent(
     /// toggle item, which is queued at once and closes nothing -- ActivationMenuLabels),
     /// reads "Turn on"/"Turn off" for a toggle item, which is queued at once and closes nothing),
     /// "Compare" (arms Item Details Comparison against this stack -- see ItemComparisonController.
-    /// Arm), "Add to trade" (this grid's own entity -> the matching trade-offer entity, only while a
-    /// shop -- and so a trade window -- is open, see below), plus "Give"/"Sell All" (this grid's own
-    /// entity -> the currently-open secondary target) or "Take"/"Buy All" (the currently-open
+    /// Arm), "Split" and "Combine" (AddRearrangeOptions), "Add to trade" (this grid's own entity -> the matching trade-offer entity, only while a
+    /// shop -- and so a trade window -- is open, see below), plus "Give"/"Sell" (this grid's own
+    /// entity -> the currently-open secondary target) or "Take"/"Buy" (the currently-open
     /// secondary target -> this grid's own entity) -- never both of the latter two, and neither if
     /// no secondary window is currently open (getSecondaryTargetEntityId returns null). For SecondaryInventoryWindow's own grid, getSecondaryTargetEntityId
     /// always returns that corpse's own entityId (it *is* the secondary target for as long as it
@@ -794,33 +792,9 @@ public sealed class InventoryGridContent(
     /// actually open right now (see InventoryWindowController.GetSecondaryTargetEntityId), so "Give"
     /// only appears while a secondary window is open. Trade-grid cells never reach this method at all
     /// (see this grid's own OnRightClicked wiring in RebuildCells): their menu holds only "Remove from
-    /// trade". A loot window's cells (see IsLootCell) also end with "Take All" ("Loot All" on a
-    /// corpse), on every cell, an untradeable one included.
+    /// trade".
     /// </summary>
     private List<DropdownOption> BuildItemContextMenu(InventoryItemStackCell cell)
-    {
-        var options = BuildStackContextMenu(cell);
-
-        if (IsLootCell(cell))
-        {
-            var lootCommands = inventoryServices.LootCommands;
-            options.Add(new DropdownOption(Looting.TakeAllLabel.For(lootCommands, cell.EntityId), null, Enabled: lootCommands.CanTakeAll(cell.EntityId, world.PlayerEntityId), () => TakeAll(cell.EntityId)));
-        }
-
-        return options;
-    }
-
-    /// <summary>A cell of the open corpse or container window's own grid: the secondary target, which is neither the player nor a shop.</summary>
-    private bool IsLootCell(InventoryItemStackCell cell) =>
-        getSecondaryTargetEntityId() is { } secondaryTargetEntityId &&
-        cell.EntityId == secondaryTargetEntityId &&
-        secondaryTargetEntityId != world.PlayerEntityId &&
-        !_shopView.IsTradingShop(secondaryTargetEntityId);
-
-    /// <summary>Moves every item and all currency lootedEntityId holds to the player.</summary>
-    private void TakeAll(int lootedEntityId) => inventoryServices.LootCommands.TakeAll(lootedEntityId, world.PlayerEntityId);
-
-    private List<DropdownOption> BuildStackContextMenu(InventoryItemStackCell cell)
     {
         List<DropdownOption> options = [];
 
@@ -837,6 +811,7 @@ public sealed class InventoryGridContent(
         }
 
         options.Add(new DropdownOption("Compare", null, Enabled: true, () => inventoryServices.ItemHoverDetails.Compare(cell.EntityId, stackInstanceId, this)));
+        AddRearrangeOptions(cell, options);
 
         if (!cell.CanTrade)
         {
@@ -844,7 +819,7 @@ public sealed class InventoryGridContent(
         }
 
         // "Add to trade" -- gated on CanStageInTrade (tag match only, see its own doc comment), not
-        // the deal rule Sell All/Buy All below are enabled by (ShopDeals: tags, cap, room, Gold) --
+        // the deal rule Sell/Buy below are enabled by (ShopDeals: tags, cap, room, Gold) --
         // an unaffordable item can still be staged in the trade window even though it can't be
         // directly bought/sold there or on the shop's own grid; it just stays greyed out. Only on
         // the player's own grid (-> ReservedEntityIds.TradeOfferPlayerEntityId) or the real shop's
@@ -862,40 +837,55 @@ public sealed class InventoryGridContent(
 
             if (tradeTargetEntityId is { } tradeTarget)
             {
-                options.Add(new DropdownOption("Add to trade", null, Enabled: true, () =>
-                    _inventoryCommands.TryTransferStack(cell.EntityId, tradeTarget, stackInstanceId)));
+                options.Add(_stackMoves.AddToTrade(cell.EntityId, tradeTarget, stackInstanceId).ToOption(inventoryServices.AmountPrompt));
             }
         }
 
-        if (TryGetSecondaryTransfer(cell, out var transferLabel, out var isTransferAllowed, out var transfer))
+        if (TryGetSecondaryMove(cell, out var secondaryMove))
         {
-            options.Add(new DropdownOption(transferLabel, null, Enabled: isTransferAllowed, transfer));
+            options.Add(secondaryMove.ToOption(inventoryServices.AmountPrompt));
         }
 
         if (IsPlayersOwnDropCell(cell))
         {
-            AddDropOption(options, "Drop", ItemDrop.OneUnitOf(stackInstanceId));
-            AddDropOption(options, "Drop All", ItemDrop.WholeStackOf(stackInstanceId));
+            options.Add(StackMove.Drop(inventoryServices.PlayerItemDrops, _stackMoves.ItemNameOf(cell.EntityId, stackInstanceId), stackInstanceId, _stackMoves.QuantityOf(cell.EntityId, stackInstanceId)).ToOption(inventoryServices.AmountPrompt));
         }
 
         return options;
     }
 
-    /// <summary>The whole-stack move between the player and the open secondary window for cell -- the one path its menu option and a double-click both take.</summary>
+    /// <summary>"Split" on a stack of more than one of the player's own, and "Combine" on one they hold another equal stack of: it gathers them all into the one clicked. Disabled while refused.</summary>
+    private void AddRearrangeOptions(InventoryItemStackCell cell, List<DropdownOption> options)
+    {
+        if (cell.EntityId != world.PlayerEntityId)
+        {
+            return;
+        }
+
+        var playerEntityId = cell.EntityId;
+        var stackInstanceId = cell.StackInstanceId;
+        if (_stackMoves.QuantityOf(playerEntityId, stackInstanceId) > 1)
+        {
+            options.Add(_stackMoves.Split(playerEntityId, stackInstanceId).ToOption(inventoryServices.AmountPrompt));
+        }
+
+        if (_inventoryView.HoldsEqualStack(playerEntityId, stackInstanceId, out var canCombine))
+        {
+            options.Add(new DropdownOption(DropCursorText.CombineText, null, canCombine, () => inventoryServices.InventoryCommands.CombineEveryEqualStack(playerEntityId, stackInstanceId)));
+        }
+    }
+
+    /// <summary>Moving cell's stack between the player and the open secondary window -- the one path its menu options and a double-click both take.</summary>
     /// <remarks>
-    /// From the player's grid it goes to the secondary target ("Give", or "Sell All" to a shop); from the secondary target's
-    /// grid to the player ("Take", or "Buy All" from a shop). A shop's is a one-stack shop deal (ShopCommands), allowed only
-    /// when the deal rule allows it now; a plain move is the one a drag makes (PlainInventoryDragDropResolver): a Take merges
-    /// into the player's interchangeable stacks, a Give moves the stack whole. None for an item that can't change hands, or
+    /// From the player's grid it goes to the secondary target ("Give", or "Sell" to a shop); from the secondary target's
+    /// grid to the player ("Take", or "Buy" from a shop). A shop's is a one-stack shop deal (ShopCommands), allowed as far
+    /// as the deal rule allows it now; a plain move is the one a drag makes (PlainInventoryDragDropResolver), joining equal
+    /// stacks where it lands, and allowed while any of the stack fits. None for an item that can't change hands, or
     /// with no secondary window open.
     /// </remarks>
-    /// <param name="isAllowed">Whether it would go ahead now -- the menu option's Enabled.</param>
-    private bool TryGetSecondaryTransfer(InventoryItemStackCell cell, out string label, out bool isAllowed, out Action transfer)
+    private bool TryGetSecondaryMove(InventoryItemStackCell cell, out StackMove move)
     {
-        var stackInstanceId = cell.StackInstanceId;
-        label = "";
-        isAllowed = false;
-        transfer = static () => { };
+        move = null!;
         if (!cell.CanTrade || getSecondaryTargetEntityId() is not { } secondaryTargetEntityId || secondaryTargetEntityId == world.PlayerEntityId)
         {
             return false;
@@ -904,21 +894,13 @@ public sealed class InventoryGridContent(
         var isShopSecondary = _shopView.IsTradingShop(secondaryTargetEntityId);
         if (cell.EntityId == world.PlayerEntityId)
         {
-            label = isShopSecondary ? "Sell All" : "Give";
-            isAllowed = !isShopSecondary || _shopCommands.GetSaleRefusal(world.PlayerEntityId, secondaryTargetEntityId, stackInstanceId) == ShopDealRefusal.None;
-            transfer = isShopSecondary
-                ? () => _shopCommands.TrySellToShop(world.PlayerEntityId, secondaryTargetEntityId, stackInstanceId)
-                : () => _inventoryCommands.TryTransferStack(world.PlayerEntityId, secondaryTargetEntityId, stackInstanceId);
+            move = isShopSecondary ? _stackMoves.Sale(world.PlayerEntityId, secondaryTargetEntityId, holderEntityId: world.PlayerEntityId, cell.StackInstanceId) : _stackMoves.Transfer("Give", cell.EntityId, secondaryTargetEntityId, cell.StackInstanceId);
             return true;
         }
 
         if (cell.EntityId == secondaryTargetEntityId)
         {
-            label = isShopSecondary ? "Buy All" : "Take";
-            isAllowed = !isShopSecondary || _shopCommands.GetPurchaseRefusal(world.PlayerEntityId, secondaryTargetEntityId, stackInstanceId) == ShopDealRefusal.None;
-            transfer = isShopSecondary
-                ? () => _shopCommands.TryBuyFromShop(world.PlayerEntityId, secondaryTargetEntityId, stackInstanceId)
-                : () => _inventoryCommands.TryLootStack(secondaryTargetEntityId, world.PlayerEntityId, stackInstanceId);
+            move = isShopSecondary ? _stackMoves.Purchase(world.PlayerEntityId, secondaryTargetEntityId, holderEntityId: secondaryTargetEntityId, cell.StackInstanceId) : _stackMoves.Transfer("Take", cell.EntityId, world.PlayerEntityId, cell.StackInstanceId);
             return true;
         }
 
@@ -930,28 +912,27 @@ public sealed class InventoryGridContent(
         getSecondaryTargetEntityId() is { } secondaryTargetEntityId &&
         secondaryTargetEntityId != world.PlayerEntityId;
 
-    /// <summary>A cell of the player's own inventory holding something that may leave it, while no shop is open: where Drop and Drop All are offered.</summary>
+    /// <summary>A cell of the player's own inventory holding something that may leave it, while no shop is open: where Drop is offered.</summary>
     /// <remarks>Never a corpse's, a container's, a shop's or a trade offer's cell. A loot box never leaves its owner (CanTrade), so it isn't offered.</remarks>
     private bool IsPlayersOwnDropCell(InventoryItemStackCell cell) =>
         cell.EntityId == world.PlayerEntityId && cell.CanTrade && mapViewState.OpenShopEntityId is null;
-
-    /// <summary>Adds an option arming drop (IPlayerItemDrops), disabled while it can't be armed.</summary>
-    private void AddDropOption(List<DropdownOption> options, string label, ItemDrop drop) =>
-        options.Add(new DropdownOption(label, null, Enabled: inventoryServices.PlayerItemDrops.CanArmDrop(drop), () => inventoryServices.PlayerItemDrops.ArmDrop(drop)));
 
     /// <summary>
     /// A trade column's stack out of the trade -- its menu's "Remove from trade" and its double-click (RebuildCells) --
     /// moving it back to whichever real entity it came from (the real player for
     /// the player-side column, the real shop for the shop-side column), the same transfer "Add to
-    /// trade" performs in reverse. A no-op if isTradeShopSide's own real owner (OpenShopEntityId) is somehow unset.
+    /// trade" performs in reverse. False if isTradeShopSide's own real owner (OpenShopEntityId) is somehow unset.
     /// </summary>
-    private void RemoveFromTrade(InventoryItemStackCell cell, bool isTradeShopSide)
+    private bool TryGetRemoveFromTrade(InventoryItemStackCell cell, bool isTradeShopSide, out StackMove move)
     {
-        var realOwnerEntityId = isTradeShopSide ? mapViewState.OpenShopEntityId : world.PlayerEntityId;
-        if (realOwnerEntityId is { } destination)
+        if ((isTradeShopSide ? mapViewState.OpenShopEntityId : world.PlayerEntityId) is { } realOwnerEntityId)
         {
-            _inventoryCommands.TryTransferStack(cell.EntityId, destination, cell.StackInstanceId);
+            move = _stackMoves.RemoveFromTrade(cell.EntityId, realOwnerEntityId, cell.StackInstanceId);
+            return true;
         }
+
+        move = null!;
+        return false;
     }
 
     /// <summary>Rebuilds every cell, again if the host's content width changed while doing so.</summary>
@@ -1099,12 +1080,21 @@ public sealed class InventoryGridContent(
             // (RemoveFromTrade), the same as every other cell's right-click opening a menu.
             if (tradeGridIsShopSide is { } isTradeShopSide)
             {
-                cell.DoubleClicked += _ => RemoveFromTrade(cell, isTradeShopSide);
+                cell.DoubleClicked += _ =>
+                {
+                    if (TryGetRemoveFromTrade(cell, isTradeShopSide, out var move) && move.CanMoveWhole)
+                    {
+                        move.Move(TransferAmount.Whole);
+                    }
+                };
 
-                cell.OnRightClicked = position => contextMenuController.Open(new Vector2(position.X, position.Y),
-                [
-                    new DropdownOption("Remove from trade", null, Enabled: true, () => RemoveFromTrade(cell, isTradeShopSide)),
-                ], cell);
+                cell.OnRightClicked = position =>
+                {
+                    if (TryGetRemoveFromTrade(cell, isTradeShopSide, out var move))
+                    {
+                        contextMenuController.Open(new Vector2(position.X, position.Y), [move.ToOption(inventoryServices.AmountPrompt)], cell);
+                    }
+                };
             }
             else
             {
