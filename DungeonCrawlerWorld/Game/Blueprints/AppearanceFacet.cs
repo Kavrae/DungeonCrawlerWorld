@@ -36,4 +36,8 @@ public sealed record AppearanceFacet
     /// <summary>The sprite manifest entry a container draws as once it has been opened (LootedComponent), or null for one that looks the same.</summary>
     /// <remarks>It belongs to <see cref="SpriteId"/>: a later facet that sets another sprite and no opened one leaves the entity with none.</remarks>
     public Guid? OpenedSpriteId { get; init; }
+
+    /// <summary>Whether an entity holding one kind of item and no currency looks like that item and is called what it is (ItemPileContents).</summary>
+    /// <remarks>It belongs to <see cref="SpriteId"/>, as <see cref="OpenedSpriteId"/> does.</remarks>
+    public bool ShowsOnlyItemHeld { get; init; }
 }

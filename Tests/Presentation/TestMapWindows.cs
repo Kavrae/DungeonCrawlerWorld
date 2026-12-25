@@ -89,7 +89,7 @@ internal static class TestMapWindows
         var resolvedActionCatalog = actionCatalog ?? new ActionCatalog();
         var resolvedItemCatalog = itemCatalog ?? new ItemCatalog();
         var terrain = new Game.Terrain.TerrainRegistry();
-        var mapView = new MapViewQuery(world, componentManager, terrain, creatures: new BlueprintRegistry(), new SimulationClock(), Game.Modules.Sight.SeesEverything.Instance);
+        var mapView = new MapViewQuery(world, componentManager, terrain, creatures: new BlueprintRegistry(), new Game.Modules.Inventory.ItemCatalog(), new SimulationClock(), Game.Modules.Sight.SeesEverything.Instance);
         var camera = new TileMapCamera(new MapViewTileArea(mapView), projection ?? ThreeQuarterTestView.Projection, ThreeQuarterTestView.TileScale);
         var eventBus = new EventBus();
         var auras = TestAuras.GlowOnlyCatalog();

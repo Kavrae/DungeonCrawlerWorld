@@ -149,7 +149,7 @@ public sealed class HealthWindowControllerTests
     public void HoveringAModifierRow_ShowsTheWiderSourcePopup()
     {
         var harness = BuildHarness();
-        var selfSource = ActionSource.FromEntity(harness.ComponentManager, harness.ComponentManager.Keys, PlayerEntityId, new BlueprintRegistry(), new SourceCause(SourceCauseKind.Class, "Tank"));
+        var selfSource = ActionSource.FromEntity(harness.ComponentManager, harness.ComponentManager.Keys, PlayerEntityId, TestSources.NamingIn(harness.ComponentManager), new SourceCause(SourceCauseKind.Class, "Tank"));
         harness.ComponentManager.GetMultiPool<StatModifierComponent>().Add(PlayerEntityId, new StatModifierComponent(StatModifierTarget.IncomingDamage, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff,
             canModify: true, magnitude: -0.5f, expiresAtFrame: FrameDeadline.Never, selfSource));
         var window = OpenWindow(harness);

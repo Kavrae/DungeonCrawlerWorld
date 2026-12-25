@@ -354,16 +354,15 @@ public sealed class MapRenderer : IDisposable
         return hash.ToHashCode();
     }
 
-    /// <summary>Draws one frame of the map: the flat fill, the ground, the areas auras cover, the ground marks, the walls' tops, then the occupant pass, whatever stands on the ground lit by the auras' glow.</summary>
+    /// <summary>Draws one frame of the map: the flat fill, the ground, the areas auras cover, the ground marks, the walls' tops, then the occupant pass, whatever stands on the ground in its own colours, never an aura's.</summary>
     /// <remarks>
     /// Drawn into the UI's one pass (UiRenderService.Batch), in its place among the windows and under their draw offset
     /// and clip: the map sets the batch's Glow for its own draws and clears it after, so nothing
     /// drawn before or after reads the map's light. The ground and the tops are
     /// blitted from their cached images when those match what the camera shows, and drawn directly otherwise (the frame or two
     /// before the first render, a camera moved since Update) -- the same pixels at the old cost.
-    /// The glow is light, not an overlay: the effect reads it from a texture of one texel per tile (MapGlowTexels) for the
-    /// creatures and things on the ground, along their footprint's ground row, and never for the ground itself, whose glow is the areas' fill
-    /// (MapAreaTexels), walls, or the cues drawn over the map (health bars, badges).
+    /// The auras' glow colours only the ground, as the areas' fill (MapAreaTexels), read from a texture of one texel per tile (MapGlowTexels).
+    /// Creatures, items and fixtures take only the light at their footprint's ground point, so an area never hides what stands in it.
     /// </remarks>
     /// <param name="watchedEntityIds">The entities whose drawn sprites overhangs fade over, so whoever stands behind a wall stays visible.</param>
     /// <param name="groundMarks">Rings drawn on the ground, unlit, after it and before anything standing on it -- the host's selection.</param>
@@ -711,9 +710,9 @@ public sealed class MapRenderer : IDisposable
             }
 
             var footprint = _entityLayout.FootprintDrawnAt(new Point(item.MapX, item.MapY), item.Size, item.SlideOffset + look.OffsetTiles);
-            var style = look.Visual.DrawStyle.WithGlowAtGroundPoint(footprint.GroundPoint).WithLight().WithBlur(BirdsEyeView.BlurRadiusPixels(footprint));
+            var style = (look.Visual.DrawStyle with { Glow = SpriteGlow.LightOnlyAtGroundPoint, GroundPoint = footprint.GroundPoint }).WithLight().WithBlur(BirdsEyeView.BlurRadiusPixels(footprint));
             var (topLeft, size) = _entityLayout.IsDrawnAsSprite(look.Visual, out var sprite)
-                ? _entityLayout.DrawnAreaOf(sprite, footprint, item.Size)
+                ? _entityLayout.DrawnAreaOf(look.Visual, sprite, footprint, item.Size)
                 : (footprint.TopLeft, footprint.Size);
             var (shrunkTopLeft, shrunkSize) = BirdsEyeView.Shrunk(topLeft, size, footprint);
             SpriteOrGlyphRenderer.Draw(batch, _spriteSheetService, look.Visual.Sprite, BelowFontMeasurerForSize(item.Size.X), look.Visual.Glyph, look.Visual.GlyphColor, shrunkTopLeft, shrunkSize, SpriteFit.Fill, Color.White, style: style);
@@ -858,8 +857,8 @@ public sealed class MapRenderer : IDisposable
 
         var item = _drawOrder.Items[itemIndex];
         var footprint = _entityLayout.FootprintDrawnAt(new Point(item.MapX, item.MapY), item.Size, item.SlideOffset + look.OffsetTiles);
-        var (topLeft, size) = _entityLayout.DrawnAreaOf(sprite, footprint, item.Size);
-        if (!IsCovered(itemIndex, new Rectangle((int)topLeft.X, (int)topLeft.Y, (int)size.X, (int)size.Y), sprite, footprint))
+        var (topLeft, size) = _entityLayout.DrawnAreaOf(look.Visual, sprite, footprint, item.Size);
+        if (!IsCovered(itemIndex, new Rectangle((int)topLeft.X, (int)topLeft.Y, (int)size.X, (int)size.Y), look.Visual, sprite, footprint))
         {
             return;
         }
@@ -886,7 +885,7 @@ public sealed class MapRenderer : IDisposable
 
     /// <summary>Whether anything drawn after the item at itemIndex -- another entity's sprite, or a wall left tall in front of it -- is over the painted part of its sprite.</summary>
     /// <remarks>What an entity looks like is asked only when its ground, grown by the farthest a sprite reaches, meets the covered sprite, and the painted parts are read only of two sprites whose whole boxes meet (SpriteSheetService.PaintedArea).</remarks>
-    private bool IsCovered(int itemIndex, Rectangle drawnArea, SpriteView sprite, TileFootprintScreen footprint)
+    private bool IsCovered(int itemIndex, Rectangle drawnArea, MapVisual visual, SpriteView sprite, TileFootprintScreen footprint)
     {
         var items = _drawOrder.Items;
         ref readonly var covered = ref items[itemIndex];
@@ -902,7 +901,7 @@ public sealed class MapRenderer : IDisposable
             if (item.Kind is MapDrawItemKind.WallSlab or MapDrawItemKind.Overhang)
             {
                 if (TryGetTallCover(item, coveredGround, out var cover) &&
-                    cover.Intersects(drawnArea) && cover.Intersects(_entityLayout.PaintedAreaOf(sprite, footprint, covered.Size)))
+                    cover.Intersects(drawnArea) && cover.Intersects(_entityLayout.PaintedAreaOf(visual, sprite, footprint, covered.Size)))
                 {
                     return true;
                 }
@@ -928,9 +927,9 @@ public sealed class MapRenderer : IDisposable
             }
 
             var coveringFootprint = _entityLayout.FootprintDrawnAt(new Point(item.MapX, item.MapY), item.Size, item.SlideOffset + look.OffsetTiles);
-            var (topLeft, size) = _entityLayout.DrawnAreaOf(coveringSprite, coveringFootprint, item.Size);
+            var (topLeft, size) = _entityLayout.DrawnAreaOf(look.Visual, coveringSprite, coveringFootprint, item.Size);
             if (drawnArea.Intersects(new Rectangle((int)topLeft.X, (int)topLeft.Y, (int)size.X, (int)size.Y)) &&
-                _entityLayout.PaintedAreaOf(coveringSprite, coveringFootprint, item.Size).Intersects(_entityLayout.PaintedAreaOf(sprite, footprint, covered.Size)))
+                _entityLayout.PaintedAreaOf(look.Visual, coveringSprite, coveringFootprint, item.Size).Intersects(_entityLayout.PaintedAreaOf(visual, sprite, footprint, covered.Size)))
             {
                 return true;
             }
@@ -981,7 +980,10 @@ public sealed class MapRenderer : IDisposable
             }
 
             var footprint = _entityLayout.FootprintOf(entityId, occupant);
-            var drawnSprite = OverhangFade.WatchedRectangle(_camera.Projection, footprint, occupant.Size, _spriteSheetService.Sprites.Resolve(visual).Sprite);
+            var mapVisual = _spriteSheetService.Sprites.Resolve(visual);
+            var drawnSprite = mapVisual.IsItem
+                ? WatchedItemRectangle(mapVisual, footprint, occupant.Size)
+                : OverhangFade.WatchedRectangle(_camera.Projection, footprint, occupant.Size, mapVisual.Sprite);
             _watchedRectangles.Add(entityId == _mapView.PlayerEntityId
                 ? OverhangFade.PlayerRectangle(drawnSprite, footprint)
                 : drawnSprite);
@@ -990,6 +992,17 @@ public sealed class MapRenderer : IDisposable
         }
     }
 
+    /// <summary>Where a watched item lying on the ground is drawn: its small sprite, or the corner of its tile its glyph lies in.</summary>
+    private Rectangle WatchedItemRectangle(MapVisual visual, TileFootprintScreen footprint, Vector2Byte footprintTiles)
+    {
+        if (!_entityLayout.IsDrawnAsSprite(visual, out var sprite))
+        {
+            return _entityLayout.ItemGroundOf(footprint, footprintTiles).Bounds;
+        }
+
+        var (topLeft, size) = _entityLayout.DrawnAreaOf(visual, sprite, footprint, footprintTiles);
+        return new Rectangle((int)topLeft.X, (int)topLeft.Y, (int)size.X, (int)size.Y);
+    }
 
     /// <summary>A wall's live face or top, faded where it is drawn over a watched entity (OverhangFade). A face is lit at each pixel, as a cached face is when the ground image is blitted, so a wall reads the same whichever way its face is drawn; a top is never lit.</summary>
     /// <remarks>Where its wall is cut low (MapWallSight) the top lies on the wall's own tile, hiding the face; a wall with no top has nothing lower to show, so its face fades.</remarks>
@@ -1050,24 +1063,30 @@ public sealed class MapRenderer : IDisposable
             footprint = footprint.Translated(_camera.TileOffsetOnScreen(look.OffsetTiles));
         }
 
-        return look.IsHidden || DrawVisual(batch, look.Visual, fontMeasurer, footprint, footprintTiles, SpriteGlow.AtGroundPoint, out drawnTop, alphaMultiplier);
+        return look.IsHidden || DrawVisual(batch, look.Visual, fontMeasurer, footprint, footprintTiles, SpriteGlow.LightOnlyAtGroundPoint, out drawnTop, alphaMultiplier);
     }
 
     /// <summary>The one place that turns a resolved visual into a draw, shared by every per-tile visual draw. A sprite with a placement is sized and positioned by it (SpritePlacementMath) -- it may reach above and beside its footprint -- and one without fills the footprint, as a glyph does. A corpse draws in its own colours, desaturated by the sprite effect (MapVisual.DrawStyle). Delegates the actual draw to SpriteOrGlyphRenderer, shared with Folder/inventory item cells.</summary>
     /// <param name="footprintTiles">The footprint in tiles, which a placed sprite scales with; null draws a sprite stretched to the footprint whatever its placement (a floor).</param>
-    /// <param name="glow">Where it reads the glow: at each pixel for a floor or a face, along the footprint's ground row for anything else standing, never for a top.</param>
+    /// <param name="glow">Where it reads the glow and light: LightOnlyAtGroundPoint for anything standing, which no aura colours; None for a floor or a wall's piece, AtPixel for churned ground.</param>
     private bool DrawVisual<TTarget>(TTarget batch, MapVisual visual, FontStashTextMeasurer fontMeasurer, TileFootprintScreen footprint, Vector2Byte? footprintTiles, SpriteGlow glow, out float drawnTop, float alphaMultiplier = 1f)
         where TTarget : ISpriteDrawTarget
     {
         drawnTop = footprint.TopLeft.Y;
-        var style = visual.DrawStyle with { Glow = glow, GroundPoint = glow == SpriteGlow.AtGroundPoint ? footprint.GroundPoint : default, LitByLight = _lightsDraws };
+        var style = visual.DrawStyle with { Glow = glow, GroundPoint = glow == SpriteGlow.LightOnlyAtGroundPoint ? footprint.GroundPoint : default, LitByLight = _lightsDraws };
         if (!_entityLayout.IsDrawnAsSprite(visual, out var sprite))
         {
+            if (visual.IsItem && footprintTiles is { } itemTiles)
+            {
+                footprint = _entityLayout.ItemGroundOf(footprint, itemTiles);
+                fontMeasurer = _tinyFontMeasurer;
+            }
+
             return SpriteOrGlyphRenderer.Draw(batch, _spriteSheetService, (SpriteView?)null, fontMeasurer, visual.Glyph, visual.GlyphColor, footprint.TopLeft, footprint.Size, SpriteFit.Fill, Color.White, alphaMultiplier, outline: true, style);
         }
 
         var (drawnTopLeft, drawnSize) = footprintTiles is { } tiles
-            ? _entityLayout.DrawnAreaOf(sprite, footprint, tiles)
+            ? _entityLayout.DrawnAreaOf(visual, sprite, footprint, tiles)
             : (footprint.TopLeft, footprint.Size);
         drawnTop = drawnTopLeft.Y;
         return SpriteOrGlyphRenderer.Draw(batch, _spriteSheetService, sprite, fontMeasurer, string.Empty, Color.White, drawnTopLeft, drawnSize, SpriteFit.Fill, Color.White, alphaMultiplier, outline: true, style);

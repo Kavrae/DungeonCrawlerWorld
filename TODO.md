@@ -3901,22 +3901,6 @@ cell on the inputs that change it (stack, both sides' Gold, the shop's stock of 
 span of stack ids. Keep the trade columns' own meaning: an item that can't be bought outright can still be staged
 (`CanStageInTrade`, tags only).
 
-#### An item pile holding one item looks like that item
-
-An item pile (`ItemPile`, drawn as a `FloorObject`) whose contents are a single item -- one stack, or several stacks of
-the same item, and no currency -- takes that item's name and its sprite or glyph, so to the player the item is simply
-lying on the ground: a dropped Toxic Idol (lit in Ground mode) reads as the idol, not
-"Item Pile".
-- **Where it's decided:** names and looks are read through the spawn record (`MapViewQuery`, `EntityNaming`), with
-  per-instance overrides (`DisplayTextComponent`/`GlyphComponent`/`SpriteComponent`) only for something like a destroyed
-  container. Prefer a view rule ("a pile with one item shows that item", read from its contents) over writing override
-  components on every inventory change -- so it can't fall out of step when a stack is taken or added.
-- **Everywhere a name shows:** the map, the right-click menu header, Inspection, the loot window's title and icon
-  (`EntityIconElement`), drop cursor text and the map's container wash.
-- **Back to a pile:** a second item, any currency, or a quantity the sprite should show (a stack count badge?) -- decide
-  whether a stack of 5 potions shows as a potion with a count.
-- A lit toggle item lying there could draw its lit marker (`ToggleActiveMarker`) too.
-
 #### Drag a throwable item onto the map: drop when adjacent, throw when farther
 
 Dragging an item from the inventory onto the map always drops it today (`MapDropHandler` through `ItemDrops`, the one
@@ -4391,6 +4375,7 @@ falling off quickly on the far side -- a rounded look, the cheap form of the nor
   row; their difference gives the light's side and how far it leans. Equal on both sides (standing in the middle of lava)
   is an even glow. Left and right only: the glow is read along the ground row, and top-to-bottom shading in a three-quarter
   top-down view reads as front lighting, not roundness.
+- **It would have to read the light.** Since 2026-12-25 no aura's glow colours a standing sprite, only the light does.
 - **It shapes only the glow.** The glow is a tint over the sprite, not darkness, so only sprites in light look rounded and
   the far side never goes darker than the sprite's own colour. A darker far side needs an ambient light level -- "Visual 2D
   lighting" (Presentation, Medium) -- and would use the same curve.

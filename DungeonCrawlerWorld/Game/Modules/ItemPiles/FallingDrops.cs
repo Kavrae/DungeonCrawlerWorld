@@ -54,7 +54,7 @@ public sealed class FallingDrops(EffectServices effectServices, SimulationClock 
             return;
         }
 
-        var source = ActionSource.FromEntity(effectServices.ComponentManager, effectServices.EntityKeys, dropperEntityId, effectServices.Definitions);
+        var source = ActionSource.FromEntity(effectServices.ComponentManager, effectServices.EntityKeys, dropperEntityId, effectServices.EntityNaming);
         var context = new EffectContext(effectServices, source, GrantorId: Guid.Empty, SourceEntityId: null, EffectContext.NoTargetEntity, FallingItemName, GameplayTagSet.Empty, simulationClock.CurrentFrame);
         foreach (var creatureEntityId in _creaturesHit)
         {

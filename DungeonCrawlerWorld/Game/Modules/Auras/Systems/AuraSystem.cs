@@ -387,7 +387,7 @@ public sealed class AuraSystem : ISystem
     private ActionSource AttributionOf(int entityId) =>
         _anchors.TryGetReadonly(entityId, out var anchor)
             ? anchor.PlacedBy
-            : ActionSource.FromEntity(_effectServices.ComponentManager, _effectServices.EntityKeys, entityId, _effectServices.Definitions);
+            : ActionSource.FromEntity(_effectServices.ComponentManager, _effectServices.EntityKeys, entityId, _effectServices.EntityNaming);
 
     /// <summary>Fails open to Beyond for a source with no ProcessingTierComponent yet -- the same "unknown = probably far" bias the stripe sets use -- so its moves are queued rather than resynced on the spot.</summary>
     private ProcessingTierLevel GetSourceTier(int entityId) =>

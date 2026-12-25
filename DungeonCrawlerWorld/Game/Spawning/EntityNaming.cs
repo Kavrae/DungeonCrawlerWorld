@@ -1,6 +1,9 @@
 using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
+using Engine.Text;
 using Game.Modules.Core.Components;
+using Game.Modules.Inventory;
+using Game.Modules.ItemPiles;
 using Game.Blueprints;
 
 namespace Game.Spawning;
@@ -13,21 +16,23 @@ namespace Game.Spawning;
 /// renamed by ContainerDestructionSystem. The class names and name suffixes of parts applied to it after it
 /// spawned (EntityFactory.Apply) follow its blueprint's name, unless the blueprint names it outright. The
 /// same resolution serves an entity that has never been built, since it reads the spawn record rather
-/// than anything a build writes.
+/// than anything a build writes. A blueprint that shows the only item it holds (AppearanceFacet.ShowsOnlyItemHeld:
+/// an item pile) is called and described as that item while it holds one.
 /// </remarks>
 /// <cleanupVersion>1</cleanupVersion>
 public sealed class EntityNaming(
     PackedComponentPool<DisplayTextComponent> displayTexts,
     DirectComponentPool<SpawnRecordComponent> spawnRecords,
     BlueprintRegistry creatures,
-    MultiComponentPool<AppliedBlueprintComponent> appliedParts)
+    MultiComponentPool<AppliedBlueprintComponent> appliedParts,
+    ItemPileContents pileContents)
 {
     /// <summary>What an entity is called when neither it nor its blueprint names it.</summary>
     public const string UnknownName = "Unknown";
 
 
     /// <summary>Builds one from a ComponentManager, for callers that hold the manager rather than the pools.</summary>
-    public static EntityNaming For(ComponentManager componentManager, BlueprintRegistry creatures)
+    public static EntityNaming For(ComponentManager componentManager, BlueprintRegistry creatures, ItemCatalog items)
     {
         ArgumentNullException.ThrowIfNull(componentManager);
 
@@ -35,31 +40,8 @@ public sealed class EntityNaming(
             componentManager.GetPackedPool<DisplayTextComponent>(),
             componentManager.GetDirectPool<SpawnRecordComponent>(),
             creatures,
-            componentManager.GetMultiPool<AppliedBlueprintComponent>());
-    }
-
-    /// <summary>The entity's name without building a resolver, for a caller on a hot path that holds only the manager (ActionSource.FromEntity, once per hit).</summary>
-    public static bool TryResolveName(ComponentManager componentManager, BlueprintRegistry creatures, int entityId, out string name)
-    {
-        if (componentManager.GetPackedPool<DisplayTextComponent>().TryGetReadonly(entityId, out var displayText) && !string.IsNullOrEmpty(displayText.Name))
-        {
-            name = displayText.Name;
-            return true;
-        }
-
-        if (componentManager.GetDirectPool<SpawnRecordComponent>().TryGetReadonly(entityId, out var record)
-            && BlueprintName(
-                creatures,
-                record,
-                entityId,
-                componentManager.GetMultiPool<AppliedBlueprintComponent>()) is { Length: > 0 } creatureName)
-        {
-            name = creatureName;
-            return true;
-        }
-
-        name = string.Empty;
-        return false;
+            componentManager.GetMultiPool<AppliedBlueprintComponent>(),
+            new ItemPileContents(componentManager, items));
     }
 
     /// <summary>The entity's name, or fallback when nothing names it.</summary>
@@ -75,7 +57,13 @@ public sealed class EntityNaming(
             return true;
         }
 
-        if (spawnRecords.TryGetReadonly(entityId, out var record) && BlueprintName(creatures, record, entityId, appliedParts) is { Length: > 0 } creatureName)
+        if (TryGetOnlyItemShown(entityId, out var item))
+        {
+            name = item.Name;
+            return true;
+        }
+
+        if (spawnRecords.TryGetReadonly(entityId, out var record) && BlueprintName(record, entityId) is { Length: > 0 } creatureName)
         {
             name = creatureName;
             return true;
@@ -85,12 +73,32 @@ public sealed class EntityNaming(
         return false;
     }
 
+    /// <summary>The item entityId is named and described as, because its blueprint shows the only item it holds and it holds one; false for everything else.</summary>
+    /// <remarks>It changes as the contents do, so whatever keeps a name or description on screen compares it.</remarks>
+    public bool TryGetOnlyItemShown(int entityId, out ItemDefinition item)
+    {
+        if (spawnRecords.TryGetReadonly(entityId, out var record)
+            && creatures.TryGetAppearance(record.BlueprintId, out var appearance)
+            && appearance.ShowsOnlyItemHeld)
+        {
+            return pileContents.TryGetOnlyItem(entityId, out item);
+        }
+
+        item = null!;
+        return false;
+    }
+
     /// <summary>The entity's description, or empty when it has none.</summary>
-    public string DescriptionOf(int entityId)
+    public FormattedText DescriptionOf(int entityId)
     {
         if (displayTexts.TryGetReadonly(entityId, out var displayText) && !string.IsNullOrEmpty(displayText.Description))
         {
             return displayText.Description;
+        }
+
+        if (TryGetOnlyItemShown(entityId, out var item))
+        {
+            return FormattedText.Parse(item.Description);
         }
 
         return spawnRecords.TryGetReadonly(entityId, out var record)
@@ -100,11 +108,7 @@ public sealed class EntityNaming(
     }
 
     /// <summary>What record's blueprint calls the entity, followed by each applied part's name suffix and class name in the order they were applied -- unless the blueprint gives it an explicit name, which nothing extends (the player stays "Player1").</summary>
-    private static string BlueprintName(
-        BlueprintRegistry creatures,
-        SpawnRecordComponent record,
-        int entityId,
-        MultiComponentPool<AppliedBlueprintComponent> appliedParts)
+    private string BlueprintName(SpawnRecordComponent record, int entityId)
     {
         if (!creatures.TryResolve(record.BlueprintId, out var blueprint))
         {

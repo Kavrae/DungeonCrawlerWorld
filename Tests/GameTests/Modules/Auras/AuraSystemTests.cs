@@ -194,7 +194,7 @@ public sealed class AuraSystemTests
                 deadEntities: componentManager.GetPackedPool<DeadComponent>(),
                 floatingTextFeed: floatingTextFeed),
             simulationScope: scope,
-            pulses: new AuraPulseSources(componentManager, new EntityKeys(), new Game.Blueprints.BlueprintRegistry(), TestWorlds.Create(new Map(new Vector3Int(64, 64, 3))), mapQuery, auras, scope),
+            pulses: new AuraPulseSources(componentManager, new EntityKeys(), TestSources.NamingIn(componentManager), TestWorlds.Create(new Map(new Vector3Int(64, 64, 3))), mapQuery, auras, scope),
             occupiedCells: TestWorlds.Create(new Map(new Vector3Int(64, 64, 3))),
             processingTierEvents: new Game.Modules.ProcessingTier.ProcessingTierEvents(),
             walls: mapQuery);

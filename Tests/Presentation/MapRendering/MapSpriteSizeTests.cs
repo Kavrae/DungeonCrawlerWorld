@@ -32,7 +32,6 @@ public sealed class MapSpriteSizeTests
     [TestMethod]
     [DataRow("Stone Crypt Chest Closed", 1, 1)]
     [DataRow("Stone Crypt Chest Open", 1, 1)]
-    [DataRow("Stone Crypt Sacks", 1, 1)]
     [DataRow("Stone Crypt Wall Torch", 1, 1)]
     [DataRow("Stone Crypt Wall Torch Mirrored", 1, 1)]
     [DataRow("Stone Crypt Barrel", 1, 1)]
@@ -52,6 +51,21 @@ public sealed class MapSpriteSizeTests
 
         Assert.AreEqual(0f, drawn.Bottom, Tolerance);
         Assert.AreEqual(0f, (drawn.Left + drawn.Right) / 2f, 0.01f);
+    }
+
+    /// <summary>A mixed pile's bag lies around the middle of its tile, about half as tall as whoever stands beside it.</summary>
+    [TestMethod]
+    [DynamicData(nameof(Creatures))]
+    public void AnItemPilesBag_IsMuchSmallerThanACreature_AndLiesOverItsTilesCentre(Guid creatureSpriteId)
+    {
+        var bag = Drawn(BuiltInSpriteIds.LootBag, 1, 1);
+
+        Assert.IsLessThan(0.6f, bag.Width);
+        Assert.IsLessThan(0.6f, bag.Height / Drawn(creatureSpriteId, 1, 1).Height);
+        Assert.AreEqual(0f, (bag.Left + bag.Right) / 2f, 0.01f);
+        Assert.IsLessThan(-0.5f, bag.Top);
+        Assert.IsGreaterThan(-0.5f, bag.Bottom);
+        Assert.IsLessThan(0f, bag.Bottom);
     }
 
     [TestMethod]

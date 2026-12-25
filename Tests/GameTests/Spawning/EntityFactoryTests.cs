@@ -73,7 +73,7 @@ public sealed class EntityFactoryTests
         Assert.IsFalse(components.GetPackedPool<DisplayTextComponent>().Has(entityId));
         Assert.IsFalse(components.GetPackedPool<GlyphComponent>().Has(entityId));
         Assert.IsFalse(components.GetPackedPool<SpriteComponent>().Has(entityId));
-        Assert.AreEqual(TestDummyBlueprint.Name, Game.Spawning.EntityNaming.For(components, result.Catalogs.Definitions).NameOf(entityId));
+        Assert.AreEqual(TestDummyBlueprint.Name, Game.Spawning.EntityNaming.For(components, result.Catalogs.Definitions, result.Catalogs.ItemCatalog).NameOf(entityId));
     }
 
     private static TransformComponent TransformOf(GameSession result, int entityId) =>
@@ -267,7 +267,7 @@ public sealed class EntityFactoryTests
         Assert.IsTrue(components.GetPackedPool<ClassSlotsComponent>().GetReadonly(goblin).Has(engineerId));
         Assert.IsLessThan(before, afterOnce, "Engineer shortens the lock it finds.");
         Assert.AreEqual(afterOnce, TestActionLocks.StandardLockOf(components, goblin), "A class the entity already holds is skipped.");
-        StringAssert.EndsWith(Game.Spawning.EntityNaming.For(components, result.Catalogs.Definitions).NameOf(goblin), $" Goblin {Engineer.Name}");
+        StringAssert.EndsWith(Game.Spawning.EntityNaming.For(components, result.Catalogs.Definitions, result.Catalogs.ItemCatalog).NameOf(goblin), $" Goblin {Engineer.Name}");
     }
 
     [TestMethod]
@@ -299,7 +299,7 @@ public sealed class EntityFactoryTests
 
         bodyParts.TryGetCurrentAndBaseMaximumTotals(goblin, out var after, out _);
         Assert.AreEqual(before * 2, after, 0.01f);
-        StringAssert.EndsWith(Game.Spawning.EntityNaming.For(components, result.Catalogs.Definitions).NameOf(goblin), $" Goblin {Boss.Name}");
+        StringAssert.EndsWith(Game.Spawning.EntityNaming.For(components, result.Catalogs.Definitions, result.Catalogs.ItemCatalog).NameOf(goblin), $" Goblin {Boss.Name}");
     }
 
     [TestMethod]
@@ -326,7 +326,7 @@ public sealed class EntityFactoryTests
 
         result.Internals.Factory.Apply(dummy, result.Catalogs.Definitions.GetId(Tank.Id));
 
-        Assert.AreEqual(TestDummyBlueprint.Name, Game.Spawning.EntityNaming.For(result.EcsContext.ComponentManager, result.Catalogs.Definitions).NameOf(dummy));
+        Assert.AreEqual(TestDummyBlueprint.Name, Game.Spawning.EntityNaming.For(result.EcsContext.ComponentManager, result.Catalogs.Definitions, result.Catalogs.ItemCatalog).NameOf(dummy));
     }
 
     [TestMethod]
@@ -402,6 +402,6 @@ public sealed class EntityFactoryTests
 
         var entityId = result.Internals.Factory.Spawn(new SpawnRequest(composed, 5, 5));
 
-        StringAssert.EndsWith(Game.Spawning.EntityNaming.For(result.EcsContext.ComponentManager, result.Catalogs.Definitions).NameOf(entityId), " Goblin Engineer Boss");
+        StringAssert.EndsWith(Game.Spawning.EntityNaming.For(result.EcsContext.ComponentManager, result.Catalogs.Definitions, result.Catalogs.ItemCatalog).NameOf(entityId), " Goblin Engineer Boss");
     }
 }

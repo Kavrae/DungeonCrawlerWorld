@@ -315,7 +315,7 @@ public static class ShellBootstrapper
                 CanUserMinimize = true,
             },
         });
-        inspectionWindow.SetContent(new InspectionWindowContent(world, mapView, mapViewState, ecsContext.ComponentManager, ecsContext.EntityManager, uiEngine.ElementPoolService, catalogs.Definitions, gameSession.Internals.SpawnRecordRebuilder, gameSession.Internals.Skeletons, gameSession.Views.AuraView, gameSession.Views.SightView, gameSession.Views.ActionSourceNaming, gameSession.Views.NpcDecisions, gameSession.Views.ComponentInspection, componentPropertyEdits));
+        inspectionWindow.SetContent(new InspectionWindowContent(world, mapView, mapViewState, ecsContext.ComponentManager, ecsContext.EntityManager, uiEngine.ElementPoolService, catalogs.Definitions, catalogs.ItemCatalog, gameSession.Internals.SpawnRecordRebuilder, gameSession.Internals.Skeletons, gameSession.Views.AuraView, gameSession.Views.SightView, gameSession.Views.ActionSourceNaming, gameSession.Views.NpcDecisions, gameSession.Views.ComponentInspection, componentPropertyEdits));
         inspectionWindow.Initialize();
         layers.Add(UiLayer.StaticHud, inspectionWindow);
 

@@ -13,6 +13,7 @@ internal sealed class AppearanceBuilder
     private Color? _glyphColor;
     private Guid? _spriteId;
     private Guid? _openedSpriteId;
+    private bool _showsOnlyItemHeld;
 
     public void Apply(AppearanceFacet facet)
     {
@@ -22,6 +23,7 @@ internal sealed class AppearanceBuilder
         _glyph = facet.Glyph ?? _glyph;
         _glyphColor = facet.GlyphColor ?? _glyphColor;
         _openedSpriteId = facet.OpenedSpriteId ?? (facet.SpriteId is null ? _openedSpriteId : null);
+        _showsOnlyItemHeld = facet.ShowsOnlyItemHeld || (facet.SpriteId is null && _showsOnlyItemHeld);
         _spriteId = facet.SpriteId ?? _spriteId;
 
         if (facet.NameSuffix is { } suffix)
@@ -64,6 +66,7 @@ internal sealed class AppearanceBuilder
             _glyphColor ?? Color.White,
             _spriteId == AppearanceFacet.NoSprite ? null : _spriteId,
             _openedSpriteId,
+            _showsOnlyItemHeld,
             missing);
     }
 }

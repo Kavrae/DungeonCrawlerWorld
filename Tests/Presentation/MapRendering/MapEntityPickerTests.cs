@@ -48,12 +48,21 @@ public abstract class MapEntityPickerTests(ITileProjection projection)
         return creature;
     }
 
+    private int AddItem(int x, int y, string? sprite)
+    {
+        var item = _map.AddNonBlocking(x, y, new Vector2Byte(1, 1), NonBlockingKind.None, layer: Ground);
+        _map.SetVisual(item, new EntityVisualView(sprite is null ? null : SpriteManifestEntry.IdFor(sprite), 0, "!", Color.White, IsDead: false, IsItem: true));
+        return item;
+    }
+
     private int AddPlayer(int x, int y) => _map.PlayerEntityId = AddCreature(x, y, "player");
 
     private MapRenderer CreateRenderer()
     {
         static SpriteManifestEntry Entry(string name, int column) => new(name, [TestSpriteSheets.Cell(SheetPath, column, 0)], PixelsPerTile: 8) { Id = SpriteManifestEntry.IdFor(name) };
-        var manifest = SpriteManifest.FromEntries([Entry("floor", 0), Entry("creature", CreatureColumn), Entry("player", PlayerColumn)], TestSpriteSheets.Of(SheetPath), projection.PlacementRules);
+        var tall = new SpriteManifestEntry("tall", [TestSpriteSheets.Cell(SheetPath, 3, 0) with { RowSpan = 2 }], PixelsPerTile: 16) { Id = SpriteManifestEntry.IdFor("tall") };
+        var wide = new SpriteManifestEntry("wide", [TestSpriteSheets.Cell(SheetPath, 4, 0) with { ColumnSpan = 2 }], PixelsPerTile: 16) { Id = SpriteManifestEntry.IdFor("wide") };
+        var manifest = SpriteManifest.FromEntries([Entry("floor", 0), Entry("creature", CreatureColumn), Entry("player", PlayerColumn), tall, wide], TestSpriteSheets.Of(SheetPath), projection.PlacementRules);
         Assert.IsEmpty(manifest.Problems);
         var sprites = new SpriteManifestResolver(manifest);
         _texture = MapDrawRecording.TextureStandIn();
@@ -202,6 +211,43 @@ public abstract class MapEntityPickerTests(ITileProjection projection)
         Assert.IsTrue(TryPick(ScreenPointOf(25.16f, 25.5f), out var fourth));
         Assert.AreEqual(tinies[3], fourth.EntityId);
         Assert.IsFalse(TryPick(ScreenPointOf(25.83f, 25.83f), out _));
+    }
+
+    [TestMethod]
+    [DataRow("creature", 1f)]
+    [DataRow("wide", 0.5f)]
+    [DataRow("tall", 2f)]
+    public void AnItem_IsDrawnSmallInItsTilesFront_InItsOwnShape_AndPickedThere(string sprite, float heightOverWidth)
+    {
+        var item = AddItem(25, 25, sprite);
+        _ = Renderer;
+        var drawn = DrawnFigures().Single().Bounds;
+        var tile = _camera.FootprintOnScreen(new Point(25, 25), new Point(1, 1));
+        var longestSide = tile.TileScreenSize.X * MapEntityLayout.GroundItemTiles;
+
+        Assert.AreEqual(longestSide, Math.Max(drawn.Width, drawn.Height), 2f);
+        Assert.AreEqual(heightOverWidth, drawn.Height / (float)drawn.Width, 0.2f);
+        Assert.IsGreaterThan(tile.TopLeft.Y + tile.Size.Y / 2f, drawn.Bottom, "Its foot is in the tile's front half.");
+        Assert.IsLessThanOrEqualTo(tile.TopLeft.Y + tile.Size.Y + 1f, drawn.Bottom);
+        Assert.IsTrue(drawn.Left >= tile.TopLeft.X - 1f && drawn.Right <= tile.TopLeft.X + tile.Size.X + 1f);
+
+        Assert.IsTrue(TryPick(drawn.Center, out var pick));
+        Assert.AreEqual(item, pick.EntityId);
+        Assert.AreEqual(new Point(25, 25), pick.Position);
+        Assert.IsFalse(TryPick(new Point(drawn.Left - 3, drawn.Center.Y), out _));
+    }
+
+    [TestMethod]
+    public void AnItemWithNoSprite_IsItsGlyph_DrawnAndPickedInTheTilesFrontCorner()
+    {
+        var item = AddItem(25, 25, sprite: null);
+        var recording = new MapDrawRecording();
+        Renderer.DrawInto(recording, Ground, [], [], MapDrawRecording.TextureStandIn());
+
+        Assert.IsTrue(recording.Draws.Any(static draw => draw.Kind == RecordedDrawKind.Text && draw.Text == "!"));
+        Assert.IsTrue(TryPick(ScreenPointOf(25.8f, 25.8f), out var pick));
+        Assert.AreEqual(item, pick.EntityId);
+        Assert.IsFalse(TryPick(ScreenPointOf(25.3f, 25.3f), out _));
     }
 
     [TestMethod]

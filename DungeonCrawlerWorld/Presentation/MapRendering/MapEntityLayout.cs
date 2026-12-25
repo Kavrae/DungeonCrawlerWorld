@@ -2,6 +2,7 @@ using Engine.Math;
 using Game.Views;
 using Microsoft.Xna.Framework;
 using Presentation.Rendering;
+using SpriteFormat;
 using UIEngine.Rendering;
 using UIEngine.TileMaps;
 
@@ -17,6 +18,9 @@ internal readonly record struct MapEntityLook(MapVisual Visual, bool IsHidden, V
 /// <param name="cutWalls">The walls drawn cut low this frame, which show nothing hung on them.</param>
 internal sealed class MapEntityLayout(IMapViewQuery mapView, TileMapCamera camera, MapEntityMotion entityMotion, SpriteSheetService spriteSheetService, MapTerrainCells terrainCells, HashSet<Point> cutWalls)
 {
+    /// <summary>How much of its tile, across and down, an item lying on the ground takes: much smaller than a creature, and still recognizable.</summary>
+    public const float GroundItemTiles = 0.4f;
+
     /// <summary>What entityId is drawn as now; false when it has no look at all.</summary>
     public bool TryGetLook(int entityId, out MapEntityLook look)
     {
@@ -62,17 +66,38 @@ internal sealed class MapEntityLayout(IMapViewQuery mapView, TileMapCamera camer
         return visual.Sprite is not null && spriteSheetService.GetTexture(sprite.Sheet) is not null;
     }
 
-    /// <summary>Where sprite is drawn for a footprint of footprintTiles, by its placement: it may reach above and beside the footprint.</summary>
-    public (Vector2 TopLeft, Vector2 Size) DrawnAreaOf(SpriteView sprite, TileFootprintScreen footprint, Vector2Byte footprintTiles)
+    /// <summary>The ground an item lying on footprint takes: GroundItemTiles of it, in its front corner, where it shows below the feet of whoever stands there. It is lit as its tile is.</summary>
+    public TileFootprintScreen ItemGroundOf(TileFootprintScreen footprint, Vector2Byte footprintTiles)
+    {
+        var centre = footprint.TopLeft + footprint.Size / 2f;
+        var towardFront = (1f - GroundItemTiles) / 2f;
+        var itemCentre = centre + (camera.Transform.XAxis * footprintTiles.X + camera.Transform.YAxis * footprintTiles.Y) * towardFront;
+        return footprint with
+        {
+            TopLeft = itemCentre + (footprint.TopLeft - centre) * GroundItemTiles,
+            Size = footprint.Size * GroundItemTiles,
+            GroundAnchor = itemCentre + (footprint.GroundAnchor - centre) * GroundItemTiles,
+            TileScreenSize = footprint.TileScreenSize * GroundItemTiles,
+        };
+    }
+
+    /// <summary>Where visual's sprite is drawn for a footprint of footprintTiles, by its placement: it may reach above and beside the footprint. An item's is fitted to ItemGroundOf by its longer side, whatever its placement, so every item lies there at one size.</summary>
+    public (Vector2 TopLeft, Vector2 Size) DrawnAreaOf(MapVisual visual, SpriteView sprite, TileFootprintScreen footprint, Vector2Byte footprintTiles)
     {
         var sourceSize = new Point(sprite.SourceRectangle.Width, sprite.SourceRectangle.Height);
+        if (visual.IsItem)
+        {
+            var itemPlacement = new SpritePlacement(System.Math.Max(sourceSize.X, sourceSize.Y), sourceSize.X / 2, sourceSize.Y);
+            return SpritePlacementMath.DrawnRectangle(camera.Projection, ItemGroundOf(footprint, footprintTiles), footprintTiles, sourceSize, itemPlacement);
+        }
+
         return SpritePlacementMath.DrawnRectangle(camera.Projection, footprint, footprintTiles, sourceSize, SpritePlacementMath.UprightPlacement(camera.Projection, sourceSize, sprite.Placement));
     }
 
     /// <summary>The part of DrawnAreaOf the sprite's opaque pixels cover (SpriteSheetService.PaintedArea).</summary>
-    public Rectangle PaintedAreaOf(SpriteView sprite, TileFootprintScreen footprint, Vector2Byte footprintTiles)
+    public Rectangle PaintedAreaOf(MapVisual visual, SpriteView sprite, TileFootprintScreen footprint, Vector2Byte footprintTiles)
     {
-        var (topLeft, size) = DrawnAreaOf(sprite, footprint, footprintTiles);
+        var (topLeft, size) = DrawnAreaOf(visual, sprite, footprint, footprintTiles);
         return spriteSheetService.PaintedArea(sprite, topLeft, size);
     }
 

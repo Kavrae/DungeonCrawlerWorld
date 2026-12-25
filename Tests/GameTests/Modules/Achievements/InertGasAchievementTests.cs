@@ -1,4 +1,3 @@
-using Game.Blueprints;
 using Engine.ECS.Context;
 using Engine.Events;
 using Engine.Math;
@@ -39,7 +38,7 @@ public sealed class InertGasAchievementTests
         world.PlayerEntityId = playerEntityId;
         ecsContext.ComponentManager.GetMultiPool<NonBlockingComponent>().Add(ghostEntityId, new NonBlockingComponent(NonBlockingKind.Phasing));
 
-        eventBus.Publish(new StatusEffectAppliedEvent(ghostEntityId, StatusEffectType.Paralysis, ActionSource.FromEntity(ecsContext.ComponentManager, ecsContext.EntityManager.Keys, playerEntityId, creatures: new BlueprintRegistry())));
+        eventBus.Publish(new StatusEffectAppliedEvent(ghostEntityId, StatusEffectType.Paralysis, ActionSource.FromEntity(ecsContext.ComponentManager, ecsContext.EntityManager.Keys, playerEntityId, TestSources.NamingIn(ecsContext.ComponentManager))));
 
         Assert.IsTrue(AchievementQueries.HasEarned(
             ecsContext.ComponentManager.GetMultiPool<AchievementUnlockedComponent>(),
@@ -55,7 +54,7 @@ public sealed class InertGasAchievementTests
         var goblinEntityId = ecsContext.EntityManager.CreateEntity();
         world.PlayerEntityId = playerEntityId;
 
-        eventBus.Publish(new StatusEffectAppliedEvent(goblinEntityId, StatusEffectType.Paralysis, ActionSource.FromEntity(ecsContext.ComponentManager, ecsContext.EntityManager.Keys, playerEntityId, creatures: new BlueprintRegistry())));
+        eventBus.Publish(new StatusEffectAppliedEvent(goblinEntityId, StatusEffectType.Paralysis, ActionSource.FromEntity(ecsContext.ComponentManager, ecsContext.EntityManager.Keys, playerEntityId, TestSources.NamingIn(ecsContext.ComponentManager))));
 
         Assert.IsFalse(AchievementQueries.HasEarned(
             ecsContext.ComponentManager.GetMultiPool<AchievementUnlockedComponent>(),
@@ -72,7 +71,7 @@ public sealed class InertGasAchievementTests
         world.PlayerEntityId = playerEntityId;
         ecsContext.ComponentManager.GetMultiPool<NonBlockingComponent>().Add(ghostEntityId, new NonBlockingComponent(NonBlockingKind.Phasing));
 
-        eventBus.Publish(new StatusEffectAppliedEvent(ghostEntityId, StatusEffectType.Poison, ActionSource.FromEntity(ecsContext.ComponentManager, ecsContext.EntityManager.Keys, playerEntityId, creatures: new BlueprintRegistry())));
+        eventBus.Publish(new StatusEffectAppliedEvent(ghostEntityId, StatusEffectType.Poison, ActionSource.FromEntity(ecsContext.ComponentManager, ecsContext.EntityManager.Keys, playerEntityId, TestSources.NamingIn(ecsContext.ComponentManager))));
 
         Assert.IsFalse(AchievementQueries.HasEarned(
             ecsContext.ComponentManager.GetMultiPool<AchievementUnlockedComponent>(),
@@ -90,7 +89,7 @@ public sealed class InertGasAchievementTests
         world.PlayerEntityId = playerEntityId;
         ecsContext.ComponentManager.GetMultiPool<NonBlockingComponent>().Add(ghostEntityId, new NonBlockingComponent(NonBlockingKind.Phasing));
 
-        eventBus.Publish(new StatusEffectAppliedEvent(ghostEntityId, StatusEffectType.Paralysis, ActionSource.FromEntity(ecsContext.ComponentManager, ecsContext.EntityManager.Keys, otherEntityId, creatures: new BlueprintRegistry())));
+        eventBus.Publish(new StatusEffectAppliedEvent(ghostEntityId, StatusEffectType.Paralysis, ActionSource.FromEntity(ecsContext.ComponentManager, ecsContext.EntityManager.Keys, otherEntityId, TestSources.NamingIn(ecsContext.ComponentManager))));
 
         Assert.IsFalse(AchievementQueries.HasEarned(
             ecsContext.ComponentManager.GetMultiPool<AchievementUnlockedComponent>(),
@@ -106,7 +105,7 @@ public sealed class InertGasAchievementTests
         world.PlayerEntityId = playerEntityId;
         ecsContext.ComponentManager.GetMultiPool<NonBlockingComponent>().Add(playerEntityId, new NonBlockingComponent(NonBlockingKind.Phasing));
 
-        eventBus.Publish(new StatusEffectAppliedEvent(playerEntityId, StatusEffectType.Paralysis, ActionSource.FromEntity(ecsContext.ComponentManager, ecsContext.EntityManager.Keys, playerEntityId, creatures: new BlueprintRegistry())));
+        eventBus.Publish(new StatusEffectAppliedEvent(playerEntityId, StatusEffectType.Paralysis, ActionSource.FromEntity(ecsContext.ComponentManager, ecsContext.EntityManager.Keys, playerEntityId, TestSources.NamingIn(ecsContext.ComponentManager))));
 
         Assert.IsFalse(AchievementQueries.HasEarned(
             ecsContext.ComponentManager.GetMultiPool<AchievementUnlockedComponent>(),

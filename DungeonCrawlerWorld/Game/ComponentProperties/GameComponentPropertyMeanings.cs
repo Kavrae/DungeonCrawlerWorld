@@ -21,8 +21,8 @@ public static class GameComponentPropertyMeanings
     public static ComponentPropertyMeanings For(GameModuleContext context)
     {
         var meanings = ComponentPropertyMeanings.WithEngineResolvers(context.SimulationClock);
-        meanings.Register(ComponentPropertyMeaningNames.EntityKey, new EntityKeyResolver(context.EntityKeys, context.Definitions));
-        meanings.Register(ComponentPropertyMeaningNames.EntityId, new EntityIdResolver(context.Definitions));
+        meanings.Register(ComponentPropertyMeaningNames.EntityKey, new EntityKeyResolver(context.EntityKeys, context.Definitions, context.Items));
+        meanings.Register(ComponentPropertyMeaningNames.EntityId, new EntityIdResolver(context.Definitions, context.Items));
         meanings.Register(GamePropertyMeanings.BlueprintId, new BlueprintResolver(context.Definitions));
         meanings.Register(GamePropertyMeanings.AuraId, new AuraResolver(context.Auras));
         meanings.Register(GamePropertyMeanings.ImmunityId, new ImmunityResolver(context.Immunities));
@@ -39,7 +39,7 @@ public static class GameComponentPropertyMeanings
     }
 
     /// <summary>The entity a key names, read where the value was: "none" for no key, "gone" for one whose entity was destroyed.</summary>
-    private sealed class EntityKeyResolver(EntityKeys keys, BlueprintRegistry definitions) : IComponentPropertyMeaningResolver
+    private sealed class EntityKeyResolver(EntityKeys keys, BlueprintRegistry definitions, ItemCatalog items) : IComponentPropertyMeaningResolver
     {
         public string? DescribeInteger(in ComponentPropertyContext context, long value)
         {
@@ -50,15 +50,15 @@ public static class GameComponentPropertyMeanings
             }
 
             return keys.TryGetEntityId(key, out var entityId)
-                ? $"{EntityNaming.For(context.Source, definitions).NameOf(entityId)} (entity {entityId})"
+                ? $"{EntityNaming.For(context.Source, definitions, items).NameOf(entityId)} (entity {entityId})"
                 : $"{key} (gone)";
         }
     }
 
-    private sealed class EntityIdResolver(BlueprintRegistry definitions) : IComponentPropertyMeaningResolver
+    private sealed class EntityIdResolver(BlueprintRegistry definitions, ItemCatalog items) : IComponentPropertyMeaningResolver
     {
         public string? DescribeInteger(in ComponentPropertyContext context, long value) =>
-            $"{EntityNaming.For(context.Source, definitions).NameOf((int)value)} (entity {value})";
+            $"{EntityNaming.For(context.Source, definitions, items).NameOf((int)value)} (entity {value})";
     }
 
     private sealed class BlueprintResolver(BlueprintRegistry definitions) : IComponentPropertyMeaningResolver

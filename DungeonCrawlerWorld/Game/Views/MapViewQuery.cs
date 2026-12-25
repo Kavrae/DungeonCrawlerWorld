@@ -15,8 +15,10 @@ using Game.Modules.Currency.Components;
 using Game.Modules.Death.Components;
 using Game.Modules.Health;
 using Game.Modules.Health.Components;
+using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
 using Game.Modules.ItemPiles;
+using Game.Modules.ItemPiles.Components;
 using Game.Modules.Shops.Components;
 using Game.Modules.Sight;
 using Game.Modules.StatModifiers.Components;
@@ -47,6 +49,8 @@ public sealed class MapViewQuery : IMapViewQuery
     private readonly PackedComponentPool<CurrencyComponent> _currencies;
     private readonly PackedComponentPool<ContainerComponent> _containers;
     private readonly PackedComponentPool<ShopComponent> _shops;
+    private readonly PackedComponentPool<ItemPileComponent> _itemPiles;
+    private readonly ItemPileContents _pileContents;
     private readonly PackedComponentPool<ActionLockComponent> _actionLocks;
     private readonly PackedComponentPool<PendingWindupComponent> _pendingWindups;
     private readonly PackedComponentPool<DodgingComponent> _dodging;
@@ -58,9 +62,10 @@ public sealed class MapViewQuery : IMapViewQuery
     private readonly AttackTargets _attackTargets;
 
     /// <param name="creatures">The blueprint definitions, for drawing and naming every entity that holds no visual or name of its own -- which is nearly all of them, built or skeleton.</param>
+    /// <param name="items">The items a pile of only one of them is drawn and named as.</param>
     /// <param name="simulationClock">The current simulation frame, which a windup's progress is measured against.</param>
     /// <param name="sight">Who sees whom, for which container on a tile takes the player's drop (DropReceivers): the player's sight in a game.</param>
-    public MapViewQuery(World.World world, ComponentManager componentManager, TerrainRegistry terrain, BlueprintRegistry creatures, SimulationClock simulationClock, IEntitySight sight)
+    public MapViewQuery(World.World world, ComponentManager componentManager, TerrainRegistry terrain, BlueprintRegistry creatures, ItemCatalog items, SimulationClock simulationClock, IEntitySight sight)
     {
         _simulationClock = simulationClock;
         _world = world;
@@ -68,7 +73,7 @@ public sealed class MapViewQuery : IMapViewQuery
         _transforms = componentManager.GetDirectPool<TransformComponent>();
         _glyphs = componentManager.GetPackedPool<GlyphComponent>();
         _sprites = componentManager.GetPackedPool<SpriteComponent>();
-        _naming = EntityNaming.For(componentManager, creatures);
+        _naming = EntityNaming.For(componentManager, creatures, items);
         _nonBlocking = componentManager.GetMultiPool<NonBlockingComponent>();
         _health = componentManager.GetPackedPool<SimpleHealthComponent>();
         _bodyParts = EntityBodyParts.For(componentManager, creatures);
@@ -79,6 +84,8 @@ public sealed class MapViewQuery : IMapViewQuery
         _currencies = componentManager.GetPackedPool<CurrencyComponent>();
         _containers = componentManager.GetPackedPool<ContainerComponent>();
         _shops = componentManager.GetPackedPool<ShopComponent>();
+        _itemPiles = componentManager.GetPackedPool<ItemPileComponent>();
+        _pileContents = new ItemPileContents(componentManager, items);
         _actionLocks = componentManager.GetPackedPool<ActionLockComponent>();
         _pendingWindups = componentManager.GetPackedPool<PendingWindupComponent>();
         _dodging = componentManager.GetPackedPool<DodgingComponent>();
@@ -128,7 +135,7 @@ public sealed class MapViewQuery : IMapViewQuery
         return true;
     }
 
-    /// <remarks>An entity's own SpriteComponent or GlyphComponent -- a per-instance override -- wins over its blueprint's appearance. The glyph pool is only read when there is no sprite: every skipped read is a scattered access into an entity-indexed array on the per-tile draw path. The blueprint path carries the glyph beside the sprite name (a reader draws the glyph when the manifest has no such sprite), so a reader that only shows glyphs still gets one. A blueprint with an opened sprite draws as it once the entity has been opened; the looted pool is read only for such a blueprint.</remarks>
+    /// <remarks>An entity's own SpriteComponent or GlyphComponent -- a per-instance override -- wins over its blueprint's appearance. The glyph pool is only read when there is no sprite: every skipped read is a scattered access into an entity-indexed array on the per-tile draw path. The blueprint path carries the glyph beside the sprite name (a reader draws the glyph when the manifest has no such sprite), so a reader that only shows glyphs still gets one. A blueprint with an opened sprite draws as it once the entity has been opened; the looted pool is read only for such a blueprint, and what an entity holds only for one that shows the only item it holds.</remarks>
     public bool TryGetVisual(int entityId, out EntityVisualView visual)
     {
         var isDead = _dead.Has(entityId);
@@ -147,6 +154,12 @@ public sealed class MapViewQuery : IMapViewQuery
 
         if (TryGetBlueprintAppearance(entityId, out var record, out var appearance) && (appearance.SpriteId is not null || appearance.Glyph.Length > 0))
         {
+            if (appearance.ShowsOnlyItemHeld && _pileContents.TryGetOnlyItem(entityId, out var item))
+            {
+                visual = new EntityVisualView(item.SpriteId, 0, item.Glyph, item.GlyphColor, isDead, IsItem: true);
+                return true;
+            }
+
             var spriteId = appearance.OpenedSpriteId is { } openedSpriteId && _looted.Has(entityId) ? openedSpriteId : appearance.SpriteId;
             visual = new EntityVisualView(spriteId, record.Seed, appearance.Glyph, appearance.GlyphColor, isDead);
             return true;
@@ -168,11 +181,11 @@ public sealed class MapViewQuery : IMapViewQuery
         return true;
     }
 
-    /// <remarks>The loot bag is only resolved for a container or a corpse, the two things that ever show one -- every live creature carries inventory stacks, and counting them for each visible occupant every frame would be wasted work. Either one shows it while it holds anything to loot: a stack, or any Gold or Credits. A shop is a container only so its destruction wipes its stock; standing, it trades rather than being looted, so it shows a bag only once destroyed, as a corpse does. A standing container drawn open shows none: the open picture is what says it was opened. Once destroyed it shows the grey bag, as a corpse does.</remarks>
+    /// <remarks>The loot bag is only resolved for a container or a corpse, the two things that ever show one -- every live creature carries inventory stacks, and counting them for each visible occupant every frame would be wasted work. Either one shows it while it holds anything to loot: a stack, or any Gold or Credits. A shop is a container only so its destruction wipes its stock; standing, it trades rather than being looted, so it shows a bag only once destroyed, as a corpse does. A standing container drawn open shows none: the open picture is what says it was opened. Once destroyed it shows the grey bag, as a corpse does. An item pile never shows one: what lies there already says there is something to take.</remarks>
     public EntityStatusView GetStatus(int entityId)
     {
         var isContainer = _containers.Has(entityId) && !_shops.Has(entityId);
-        var lootBag = (isContainer || _dead.Has(entityId)) && HoldsLoot(entityId)
+        var lootBag = (isContainer || _dead.Has(entityId)) && !_itemPiles.Has(entityId) && HoldsLoot(entityId)
             ? !_looted.Has(entityId) ? LootBagState.Unlooted : !_dead.Has(entityId) && IsDrawnOpen(entityId) ? LootBagState.None : LootBagState.Looted
             : LootBagState.None;
 

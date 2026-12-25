@@ -119,7 +119,7 @@ public sealed class ActionSourceNamingTests
             entityKeys.Issue(id);
         }
 
-        var source = ActionSource.FromEntity(componentManager, entityKeys, GoblinEntityId, new BlueprintRegistry(), cause);
+        var source = ActionSource.FromEntity(componentManager, entityKeys, GoblinEntityId, TestSources.NamingIn(componentManager), cause);
         return (TestActionSources.Naming(entityKeys: entityKeys), source, entityKeys);
     }
 }

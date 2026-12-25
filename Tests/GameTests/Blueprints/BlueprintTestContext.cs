@@ -23,7 +23,7 @@ internal static class BlueprintTestContext
     public static Game.Modules.Inventory.ItemCatalog Items => BuiltIns.Value!.Context.Items;
 
     public static BlueprintContext ContextFor(this EcsContext ecsContext, int entityId, int seed = 1, BlueprintRegistry? creatures = null) =>
-        new(ecsContext.ComponentManager, entityId, new MathUtility(new SeededRandom((ulong)seed)), ecsContext.EntityManager.Keys, (uint)seed, creatures ?? Definitions, Actions, Items);
+        new(ecsContext.ComponentManager, entityId, new MathUtility(new SeededRandom((ulong)seed)), ecsContext.EntityManager.Keys, (uint)seed, creatures ?? Definitions, EntityNaming.For(ecsContext.ComponentManager, creatures ?? Definitions, Items), Actions, Items);
 
     /// <summary>The player's blueprint (see FloorBuilder.CreatePlayer).</summary>
     public static ushort PlayerBlueprint => Definitions.GetId(Player.Id);
@@ -41,7 +41,7 @@ internal static class BlueprintTestContext
 
     /// <summary>What the game calls the entity -- its own DisplayTextComponent if it has one, else its blueprint's name for its seed.</summary>
     public static string NameOf(this EcsContext ecsContext, int entityId) =>
-        EntityNaming.For(ecsContext.ComponentManager, Definitions).NameOf(entityId);
+        EntityNaming.For(ecsContext.ComponentManager, Definitions, Items).NameOf(entityId);
 
     /// <summary>How every entity of the built-in definition definitionId looks and is called.</summary>
     public static EntityAppearance AppearanceOf(Guid definitionId) =>

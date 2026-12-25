@@ -52,7 +52,7 @@ public sealed class ItemWindowCoordinatorTests
 
     private static readonly Guid PotionItemId = Guid.NewGuid();
 
-    private sealed record Harness(ItemWindowCoordinator Coordinator, MapWindow MapWindow, MapViewState MapViewState, Engine.ECS.Components.ComponentManager ComponentManager, UiLayerStack Layers, ItemCatalog ItemCatalog, ContextMenuController ContextMenuController, Game.Terrain.TerrainRegistry Terrain, PointerState PointerState, ItemHoverDetails HoverDetails, ComparisonWindowController ComparisonWindow, AmountPrompt AmountPrompt);
+    private sealed record Harness(ItemWindowCoordinator Coordinator, MapWindow MapWindow, MapViewState MapViewState, Engine.ECS.Components.ComponentManager ComponentManager, UiLayerStack Layers, ItemCatalog ItemCatalog, ContextMenuController ContextMenuController, Game.Terrain.TerrainRegistry Terrain, PointerState PointerState, ItemHoverDetails HoverDetails, ComparisonWindowController ComparisonWindow, AmountPrompt AmountPrompt, BlueprintRegistry Definitions);
 
     private static Harness Build()
     {
@@ -98,10 +98,10 @@ public sealed class ItemWindowCoordinatorTests
         var eventBus = new EventBus();
         var inventoryServices = TestInventoryServices.Over(componentManager, itemCatalog, world, eventBus, shellServices.ItemHoverDetails);
         var definitions = new BlueprintRegistry();
-        var entityNaming = EntityNaming.For(componentManager, definitions);
+        var entityNaming = EntityNaming.For(componentManager, definitions, itemCatalog);
         var healthView = new HealthView(componentManager, Game.Modules.Health.EntityBodyParts.For(componentManager, definitions), TestContent.Immunities);
         var terrain = new Game.Terrain.TerrainRegistry();
-        var mapView = new MapViewQuery(world, componentManager, terrain, definitions, new SimulationClock(), Game.Modules.Sight.SeesEverything.Instance);
+        var mapView = new MapViewQuery(world, componentManager, terrain, definitions, itemCatalog, new SimulationClock(), Game.Modules.Sight.SeesEverything.Instance);
         var contextMenuController = shellServices.ContextMenuController;
 
         elementPool.RegisterFactory<Tooltip>(() => new Tooltip(TestElementServices.For(elementPool, fontService)));
@@ -144,7 +144,7 @@ public sealed class ItemWindowCoordinatorTests
             comparisonWindow,
             detailsContents);
 
-        return new Harness(coordinator, mapHarness.MapWindow, mapViewState, componentManager, layers, itemCatalog, contextMenuController, terrain, pointerState, shellServices.ItemHoverDetails, comparisonWindow, shellServices.AmountPrompt);
+        return new Harness(coordinator, mapHarness.MapWindow, mapViewState, componentManager, layers, itemCatalog, contextMenuController, terrain, pointerState, shellServices.ItemHoverDetails, comparisonWindow, shellServices.AmountPrompt, definitions);
     }
 
     private static int? OpenSecondaryTarget(Harness harness) => harness.Coordinator.Inventory.GetSecondaryTargetEntityId!();
@@ -299,12 +299,70 @@ public sealed class ItemWindowCoordinatorTests
     private static string SlainByLine(SecondaryInventoryWindow window) =>
         window.ChildElements.OfType<TextWindow>().Single(line => line.OriginalText.StartsWith("Slain by:")).OriginalText;
 
+    /// <summary>The summary's lines, top to bottom.</summary>
+    private static List<string> SummaryLines(SecondaryInventoryWindow window) =>
+        [.. window.ChildElements.OfType<TextWindow>().Where(line => !line.OriginalText.Contains('/')).OrderBy(line => line.RelativePosition.Y).Select(line => line.OriginalText)];
+
+    [TestMethod]
+    public void AnOpenPilesWindow_IsNamedAfterItsOnlyItem_AndFollowsItsContents()
+    {
+        var harness = Build();
+        harness.ComponentManager.Merge(CorpseEntityId, new SpawnRecordComponent(harness.Definitions.Register(Game.Blueprints.Objects.ItemPile.Definition), seed: 1));
+        InventoryActions.AddItem(harness.ComponentManager, CorpseEntityId, PotionItemId, quantity: 1);
+        var (window, _) = OpenCorpseLoot(harness);
+        CollectionAssert.AreEqual(new[] { "Test Potion" }, SummaryLines(window));
+
+        var trinketStackId = AddDifferentItems(harness, count: 1).Single();
+        window.Update(new GameTime());
+        CollectionAssert.AreEqual(new[] { Game.Blueprints.Objects.ItemPile.Name }, SummaryLines(window));
+
+        TakeFromCorpse(harness, trinketStackId);
+        window.Update(new GameTime());
+        CollectionAssert.AreEqual(new[] { "Test Potion" }, SummaryLines(window));
+    }
+
+    [TestMethod]
+    public void ANameThatWraps_MovesTheGridDown_AndBackWhenItGoes()
+    {
+        var harness = Build();
+        harness.ComponentManager.Merge(CorpseEntityId, new SpawnRecordComponent(harness.Definitions.Register(Game.Blueprints.Objects.ItemPile.Definition), seed: 1));
+        var (window, grid) = OpenCorpseLoot(harness);
+        var gridTop = grid.RelativePosition.Y;
+        var windowHeight = window.CurrentSize.Y;
+        var longNamedItemId = Guid.NewGuid();
+        harness.ItemCatalog.Register(new ItemDefinition(longNamedItemId, string.Join(' ', Enumerable.Repeat("Everlasting", 20)), null, "t", Color.White, Tags: [], Effects: []));
+
+        InventoryActions.AddItem(harness.ComponentManager, CorpseEntityId, longNamedItemId, quantity: 1);
+        window.Update(new GameTime());
+        Assert.IsGreaterThan(gridTop, grid.RelativePosition.Y);
+        Assert.AreEqual(grid.RelativePosition.Y - gridTop, window.CurrentSize.Y - windowHeight, 0.01f);
+
+        AddDifferentItems(harness, count: 1);
+        window.Update(new GameTime());
+        Assert.AreEqual(gridTop, grid.RelativePosition.Y);
+        Assert.AreEqual(windowHeight, window.CurrentSize.Y);
+    }
+
+    [TestMethod]
+    public void SomethingDestroyedWhileItsWindowIsOpen_GainsItsDeathLines()
+    {
+        var harness = Build();
+        var (window, _) = OpenCorpseLoot(harness);
+        Assert.HasCount(1, SummaryLines(window));
+
+        harness.ComponentManager.Merge(CorpseEntityId, new DeadComponent(ActionSource.Admin, DiedAtFrame: 12));
+        window.Update(new GameTime());
+
+        Assert.HasCount(3, SummaryLines(window));
+        Assert.AreEqual("Died at tick: 12", SummaryLines(window)[2]);
+    }
+
     [TestMethod]
     public void ACorpseThatKilledItself_IsSlainBySelf()
     {
         var harness = Build();
         harness.ComponentManager.Keys.Issue(CorpseEntityId);
-        var killer = ActionSource.FromEntity(harness.ComponentManager, harness.ComponentManager.Keys, CorpseEntityId, new BlueprintRegistry());
+        var killer = ActionSource.FromEntity(harness.ComponentManager, harness.ComponentManager.Keys, CorpseEntityId, TestSources.NamingIn(harness.ComponentManager));
         harness.ComponentManager.Merge(CorpseEntityId, new DeadComponent(killer, DiedAtFrame: 0));
 
         var (window, _) = OpenCorpseLoot(harness);

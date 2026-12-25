@@ -151,7 +151,7 @@ public static class WorldSessionBootstrapper
         // (see FloorBuilder.CreatePlayer's own comment on why both exist). Population itself
         // (PopulateFloor, just below) never publishes EntityMovedEvent this way -- only the
         // buffered path -- so subscribing this early doesn't log anything spurious.
-        var playerActivityLog = new PlayerActivityLog(world, ecsContext.ComponentManager, ecsContext.EventBus, ecsContext.Clock, playerActivityLogTarget.BasePath, gameSession.Catalogs.Definitions, gameSession.Views.ActionSourceNaming);
+        var playerActivityLog = new PlayerActivityLog(world, ecsContext.EventBus, ecsContext.Clock, playerActivityLogTarget.BasePath, gameSession.Views.EntityNaming, gameSession.Views.ActionSourceNaming);
         Console.WriteLine($"[PlayerActivityLog] Writing to {playerActivityLog.FilePath}");
 
         // The tier reference is set to where the player is aimed at spawning BEFORE population, so
@@ -175,7 +175,7 @@ public static class WorldSessionBootstrapper
 
         using (EngineHooks.DiagnosticScope("Player Spawn"))
         {
-            FloorBuilder.CreatePlayer(world, ecsContext, randomSeed, gameSession.Internals.Factory, gameSession.Catalogs.Definitions, playerEntityId, playerSpawnOrigin, tierResolver);
+            FloorBuilder.CreatePlayer(world, ecsContext, randomSeed, gameSession.Internals.Factory, gameSession.Catalogs.Definitions, gameSession.Views.EntityNaming, playerEntityId, playerSpawnOrigin, tierResolver);
             world.PlayerEntityId = playerEntityId;
 
             ecsContext.EventBus.Publish(new EnteredDungeonEvent());

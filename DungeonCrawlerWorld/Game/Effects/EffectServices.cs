@@ -23,6 +23,7 @@ using Game.Modules.StatModifiers.Components;
 using Game.Modules.StatusEffects;
 using Game.Modules.Immunity;
 using Game.Modules.Immunity.Components;
+using Game.Spawning;
 using Game.World;
 
 namespace Game.Effects;
@@ -40,6 +41,7 @@ public sealed record EffectServices(
     MathUtility MathUtility,
     IPlayerQuery PlayerQuery,
     BlueprintRegistry Definitions,
+    EntityNaming EntityNaming,
     PackedComponentPool<SimpleHealthComponent> Health,
     EntityBodyParts BodyParts,
     PackedComponentPool<DeadComponent> DeadEntities,
@@ -89,6 +91,7 @@ public sealed record EffectServices(
         MathUtility mathUtility,
         IPlayerQuery playerQuery,
         BlueprintRegistry definitions,
+        EntityNaming entityNaming,
         ActionCatalog actionCatalog,
         StatusEffectApplierRegistry statusEffectAppliers,
         AuraCatalog auras,
@@ -109,6 +112,7 @@ public sealed record EffectServices(
             mathUtility,
             playerQuery,
             definitions,
+            entityNaming,
             componentManager.GetPackedPool<SimpleHealthComponent>(),
             EntityBodyParts.For(componentManager, definitions),
             componentManager.GetPackedPool<DeadComponent>(),

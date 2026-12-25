@@ -15,10 +15,10 @@ public sealed class GameViews
         PlayerWalk = playerWalk;
         var componentManager = context.ComponentManager;
 
-        MapView = new MapViewQuery(world, componentManager, context.Terrain, context.Definitions, context.SimulationClock, context.PlayerSight);
+        MapView = new MapViewQuery(world, componentManager, context.Terrain, context.Definitions, context.Items, context.SimulationClock, context.PlayerSight);
         EntityBodyParts = EntityBodyParts.For(componentManager, context.Definitions);
         EntityActions = EntityActions.For(componentManager, context.Actions, context.Definitions);
-        EntityNaming = EntityNaming.For(componentManager, context.Definitions);
+        EntityNaming = context.EntityNaming;
         InventoryView = new InventoryView(componentManager, context.Items, context.PlayerQuery);
         ShopView = new ShopView(componentManager);
         CurrencyView = new CurrencyView(componentManager);

@@ -1,3 +1,4 @@
+using Engine.Text;
 using Game.Spawning;
 using Game.World;
 using Microsoft.Xna.Framework;
@@ -56,7 +57,7 @@ public sealed class ShopWindow(
 
     protected override int? StackCapacity => null;
 
-    protected override IReadOnlyList<string> BuildSummaryLines() => [entityNaming.NameOf(EntityId), entityNaming.DescriptionOf(EntityId)];
+    protected override IReadOnlyList<FormattedText> BuildSummaryLines() => [entityNaming.NameOf(EntityId), entityNaming.DescriptionOf(EntityId)];
 
     protected override void OnConfigured() => _dropTarget = new InventoryDropTarget(EntityId);
 

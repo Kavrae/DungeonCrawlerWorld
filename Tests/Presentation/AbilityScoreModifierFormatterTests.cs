@@ -1,7 +1,6 @@
 using Engine.ECS.Components;
 using Engine.ECS.Entities;
 using Engine.ECS.Systems;
-using Game.Blueprints;
 using Game.Modules.AbilityScores;
 using Game.Modules.Core.Components;
 using Game.Modules.StatModifiers;
@@ -109,7 +108,7 @@ public sealed class AbilityScoreModifierFormatterTests
         var manager = CreateRegisteredManager();
         AbilityScoreEffects.Grant(manager, 0, AbilityScoreType.Strength, 5);
         manager.Merge(1, new DisplayTextComponent("Iron Ring", "A plain iron ring."));
-        GrantModifier(manager, 0, AbilityScoreType.Strength, StatModifierOperation.Additive, 1f, ActionSource.FromEntity(manager, new EntityKeys(), 1, creatures: new BlueprintRegistry()));
+        GrantModifier(manager, 0, AbilityScoreType.Strength, StatModifierOperation.Additive, 1f, ActionSource.FromEntity(manager, new EntityKeys(), 1, TestSources.NamingIn(manager)));
 
         var lines = AbilityScoreModifierFormatter.GetOrderedLines(new AbilityScoreView(manager), new StatModifierView(manager), TestActionSources.Naming(), 0, AbilityScoreType.Strength, now: 0);
 
@@ -126,8 +125,8 @@ public sealed class AbilityScoreModifierFormatterTests
         AbilityScoreEffects.Grant(manager, 0, AbilityScoreType.Strength, 5);
         manager.Merge(0, new DisplayTextComponent("Player1", ""));
         manager.Merge(1, new DisplayTextComponent("Iron Ring", "A plain iron ring."));
-        GrantModifier(manager, 0, AbilityScoreType.Strength, StatModifierOperation.Additive, 2f, ActionSource.FromEntity(manager, entityKeys, 0, creatures: new BlueprintRegistry()));
-        GrantModifier(manager, 0, AbilityScoreType.Strength, StatModifierOperation.Additive, 1f, ActionSource.FromEntity(manager, entityKeys, 1, creatures: new BlueprintRegistry()));
+        GrantModifier(manager, 0, AbilityScoreType.Strength, StatModifierOperation.Additive, 2f, ActionSource.FromEntity(manager, entityKeys, 0, TestSources.NamingIn(manager)));
+        GrantModifier(manager, 0, AbilityScoreType.Strength, StatModifierOperation.Additive, 1f, ActionSource.FromEntity(manager, entityKeys, 1, TestSources.NamingIn(manager)));
 
         var lines = AbilityScoreModifierFormatter.GetOrderedLines(new AbilityScoreView(manager), new StatModifierView(manager), TestActionSources.Naming(entityKeys: entityKeys), 0, AbilityScoreType.Strength, now: 0);
 
@@ -142,7 +141,7 @@ public sealed class AbilityScoreModifierFormatterTests
         AbilityScoreEffects.Grant(manager, 0, AbilityScoreType.Strength, 5);
         manager.Merge(1, new DisplayTextComponent("Iron Ring", "A plain iron ring."));
         manager.Merge(1, new Game.Modules.Crawler.Components.CrawlerComponent(4242));
-        GrantModifier(manager, 0, AbilityScoreType.Strength, StatModifierOperation.Additive, 1f, ActionSource.FromEntity(manager, new EntityKeys(), 1, creatures: new BlueprintRegistry()));
+        GrantModifier(manager, 0, AbilityScoreType.Strength, StatModifierOperation.Additive, 1f, ActionSource.FromEntity(manager, new EntityKeys(), 1, TestSources.NamingIn(manager)));
 
         manager.RemoveAllComponents(1);
         manager.Merge(1, new DisplayTextComponent("Goblin", "Someone else."));
@@ -159,7 +158,7 @@ public sealed class AbilityScoreModifierFormatterTests
         var manager = CreateRegisteredManager();
         AbilityScoreEffects.Grant(manager, 0, AbilityScoreType.Strength, 5);
         manager.Merge(1, new Game.Modules.Crawler.Components.CrawlerComponent(4242));
-        GrantModifier(manager, 0, AbilityScoreType.Strength, StatModifierOperation.Additive, 1f, ActionSource.FromEntity(manager, new EntityKeys(), 1, creatures: new BlueprintRegistry()));
+        GrantModifier(manager, 0, AbilityScoreType.Strength, StatModifierOperation.Additive, 1f, ActionSource.FromEntity(manager, new EntityKeys(), 1, TestSources.NamingIn(manager)));
 
         var lines = AbilityScoreModifierFormatter.GetOrderedLines(new AbilityScoreView(manager), new StatModifierView(manager), TestActionSources.Naming(), 0, AbilityScoreType.Strength, now: 0);
 

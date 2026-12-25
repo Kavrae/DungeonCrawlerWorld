@@ -10,6 +10,7 @@ using Game.Modules.Core;
 using Game.Modules.Core.Components;
 using Game.Modules.Health;
 using Game.Modules.Health.Components;
+using Game.Modules.Inventory;
 using Game.Modules.StatModifiers.Components;
 using Game.Spawning;
 using Game.Views;
@@ -71,6 +72,7 @@ public sealed class InspectionWindowContent(
     EntityManager entityManager,
     ElementPoolService elementPoolService,
     BlueprintRegistry creatures,
+    ItemCatalog items,
     SpawnRecordRebuilder spawnRecordRebuilder,
     CreatureSkeletons skeletons,
     AuraView auraView,
@@ -106,6 +108,7 @@ public sealed class InspectionWindowContent(
 
     private readonly DirectComponentPool<SpawnRecordComponent> _spawnRecords = componentManager.GetDirectPool<SpawnRecordComponent>();
     private readonly DirectComponentPool<TransformComponent> _transforms = componentManager.GetDirectPool<TransformComponent>();
+    private readonly EntityNaming _naming = EntityNaming.For(componentManager, creatures, items);
 
     private readonly List<int> _lastSubjectIds = [];
     private readonly List<SubjectIdentity> _scratchSubjectIdentities = [];
@@ -611,16 +614,20 @@ public sealed class InspectionWindowContent(
     }
 
     /// <summary>What a subject's header shows that can change while it is on screen, compared to know when to build the header again.</summary>
-    private readonly record struct SubjectIdentity(EntityHeritage Heritage, Vector2Byte Size, NonBlockingKind Kind);
+    private readonly record struct SubjectIdentity(EntityHeritage Heritage, Vector2Byte Size, NonBlockingKind Kind, Guid? OnlyItemShown);
 
     private SubjectIdentity IdentityOf(int entityId)
     {
         _transforms.TryGetReadonly(entityId, out var transform);
-        return new SubjectIdentity(EntityHeritage.Of(componentManager, entityId), transform.Size, NonBlockingQueries.CombinedKind(world.NonBlockingComponents, entityId));
+        return new SubjectIdentity(
+            EntityHeritage.Of(componentManager, entityId),
+            transform.Size,
+            NonBlockingQueries.CombinedKind(world.NonBlockingComponents, entityId),
+            _naming.TryGetOnlyItemShown(entityId, out var item) ? item.Id : null);
     }
 
     /// <summary>What a subject block shows for an entity: the entity itself, or for a skeleton, what its spawn record rebuilds to.</summary>
-    private readonly record struct SubjectView(string Name, string? RaceNames, string? ClassNames, float? HealthFraction, string Description, bool IsUnsimulatedDefaults);
+    private readonly record struct SubjectView(string Name, string? RaceNames, string? ClassNames, float? HealthFraction, FormattedText Description, bool IsUnsimulatedDefaults);
 
     private bool IsSkeleton(int entityId) => skeletons.IsSkeleton(entityId);
 
@@ -638,7 +645,7 @@ public sealed class InspectionWindowContent(
 
     private SubjectView ReadSubject(ComponentManager source, int entityId, bool isUnsimulatedDefaults)
     {
-        var naming = EntityNaming.For(source, creatures);
+        var naming = EntityNaming.For(source, creatures, items);
         var heritage = EntityHeritage.Of(source, entityId);
 
         return new SubjectView(

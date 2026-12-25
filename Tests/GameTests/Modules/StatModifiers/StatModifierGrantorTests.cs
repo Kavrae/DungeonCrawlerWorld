@@ -146,7 +146,7 @@ public sealed class StatModifierGrantorTests
 
         foreach (var idolId in new[] { session.CasterId, session.OtherCasterId })
         {
-            var source = ActionSource.FromEntity(session.Build.EcsContext.ComponentManager, session.Build.Context.EntityKeys, idolId, session.Build.Context.Definitions);
+            var source = ActionSource.FromEntity(session.Build.EcsContext.ComponentManager, session.Build.Context.EntityKeys, idolId, session.Build.Context.EntityNaming);
             EffectSequence.Apply(dread.Effects, new EffectContext(session.Build.Context.EffectServices, source, dread.Id, SourceEntityId: null, session.TargetId, dread.EffectName, dread.Tags, Now: 0));
         }
 

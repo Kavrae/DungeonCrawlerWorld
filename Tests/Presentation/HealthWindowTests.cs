@@ -545,8 +545,8 @@ public sealed class HealthWindowTests
     {
         var componentManager = BuiltInTestComponents.RegisterAll(new ComponentManager(initialEntityCapacity: 10, initialComponentCapacity: 10));
         componentManager.Keys.Issue(1);
-        var playerSource = ActionSource.FromEntity(componentManager, componentManager.Keys, 1, new Game.Blueprints.BlueprintRegistry(), new SourceCause(SourceCauseKind.Race, "Player"));
-        var potionSource = ActionSource.FromEntity(componentManager, componentManager.Keys, 1, new Game.Blueprints.BlueprintRegistry(), new SourceCause(SourceCauseKind.Item, "Fire Ward"));
+        var playerSource = ActionSource.FromEntity(componentManager, componentManager.Keys, 1, TestSources.NamingIn(componentManager), new SourceCause(SourceCauseKind.Race, "Player"));
+        var potionSource = ActionSource.FromEntity(componentManager, componentManager.Keys, 1, TestSources.NamingIn(componentManager), new SourceCause(SourceCauseKind.Item, "Fire Ward"));
         List<ActiveImmunity> instances =
         [
             new(Immunity(BuiltInImmunityIds.Fire), FrameDeadline.Never, playerSource),

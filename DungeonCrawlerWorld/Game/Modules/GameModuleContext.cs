@@ -90,7 +90,8 @@ public sealed class GameModuleContext
         var transforms = componentManager.GetDirectPool<TransformComponent>();
 
         SimulationScope = new SimulationScope(new ProcessingTierQuery(tiers).IsSimulated);
-        AuraPulses = new AuraPulseSources(componentManager, EntityKeys, Definitions, world, world, Auras, SimulationScope);
+        EntityNaming = EntityNaming.For(componentManager, Definitions, Items);
+        AuraPulses = new AuraPulseSources(componentManager, EntityKeys, EntityNaming, world, world, Auras, SimulationScope);
 
         ProcessingTierResolver = new ProcessingTierResolver(tiers, transforms, ProcessingTierEvents);
 
@@ -112,7 +113,7 @@ public sealed class GameModuleContext
         FloatingTextFeed = new FloatingTextFeed(eventBus, tiers, transforms);
         EntityFactory = new EntityFactory(Definitions, Auras, Immunities, Actions, Items, world, entityManager, componentManager, MovedEntities, SimulationClock, ProcessingTierEvents, ProcessingTierResolver, crawlerNumbers, RandomStreams.SeedFor(EntityFactory.RuntimeSeedStream), loadsContentById ? ContentCatalogLoader : null);
         _teleporter = new Lazy<EntityTeleporter>(() => new EntityTeleporter(world, transforms, EntityFactory.SpawnMoves, eventBus, EntityFactory.Skeletons, componentManager.GetPackedPool<Modules.Movement.Components.MovementComponent>(), componentManager.GetPackedPool<PendingWindupComponent>()));
-        _effectServices = new Lazy<EffectServices>(() => EffectServices.For(componentManager, EntityKeys, eventBus, RandomStreams.Get(EffectServices.RandomStream), PlayerQuery, Definitions, Actions, StatusEffectAppliers, Auras, Immunities, FloatingTextFeed,
+        _effectServices = new Lazy<EffectServices>(() => EffectServices.For(componentManager, EntityKeys, eventBus, RandomStreams.Get(EffectServices.RandomStream), PlayerQuery, Definitions, EntityNaming, Actions, StatusEffectAppliers, Auras, Immunities, FloatingTextFeed,
             entityManager, world, Teleporter, EntityFactory.SizeChanges, InventoryStackExpansion, position => EntityFactory.Spawn(SpawnRequest.At(Definitions.GetId(AuraAnchor.Id), position))));
         _toggles = new Lazy<Toggles>(() => new Toggles(componentManager.GetMultiPool<ActiveToggleComponent>(), EffectServices));
         _targetResolution = new Lazy<TargetResolution>(() => TargetResolutionOver(world, pathsMeetOnlyWhatIsSeen: false));
@@ -206,6 +207,9 @@ public sealed class GameModuleContext
 
     /// <summary>Where every aura reaches, for the aura system to apply and the map to draw the glow from. Follows the map's terrain itself; AurasModule's system puts entity sources into it.</summary>
     public AuraField AuraField { get; }
+
+    /// <summary>What every entity of the build is called and how it describes itself: the one a source is credited through (ActionSource.FromEntity) and Presentation reads.</summary>
+    public EntityNaming EntityNaming { get; }
 
     /// <summary>The aura sources that pulse rather than sit in the AuraField: every source on an entity that can move (PLAN-aura-scaling.md, Decision 2).</summary>
     public AuraPulseSources AuraPulses { get; }

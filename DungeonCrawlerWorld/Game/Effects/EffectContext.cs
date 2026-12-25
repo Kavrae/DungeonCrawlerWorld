@@ -72,7 +72,7 @@ public readonly record struct EffectContext(
     public static EffectContext FromEntity(EffectServices services, int sourceEntityId, int targetEntityId, ActivatableDefinition definition, long now, float durationScaleMultiplier = 1.0f) =>
         new(
             services,
-            ActionSource.FromEntity(services.ComponentManager, services.EntityKeys, sourceEntityId, services.Definitions, SourceCause.Of(definition)),
+            ActionSource.FromEntity(services.ComponentManager, services.EntityKeys, sourceEntityId, services.EntityNaming, SourceCause.Of(definition)),
             definition.ActivatorOrNone is ScrollActivator scroll ? scroll.Spell.Id : definition.Id,
             sourceEntityId,
             targetEntityId,

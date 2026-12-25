@@ -18,7 +18,7 @@ public sealed class SourcePopupTests
     public void AnEntitysOwnSourceWithACause_HasASelfRowAndALabelledCauseRow()
     {
         var (naming, components, keys) = Setup();
-        var source = ActionSource.FromEntity(components, keys, PlayerEntityId, new BlueprintRegistry(), new SourceCause(SourceCauseKind.Class, "Tank"));
+        var source = ActionSource.FromEntity(components, keys, PlayerEntityId, TestSources.NamingIn(components), new SourceCause(SourceCauseKind.Class, "Tank"));
 
         var (body, rows) = ModifierDisplayFormatting.SourcePopupShowingSeconds(naming, source, PlayerEntityId, "+10% Health Regen", remainingSeconds: null);
 
@@ -30,7 +30,7 @@ public sealed class SourcePopupTests
     public void AnotherEntitysSourceWithACause_NamesTheEntityAndTheCause()
     {
         var (naming, components, keys) = Setup();
-        var source = ActionSource.FromEntity(components, keys, GoblinEntityId, new BlueprintRegistry(), new SourceCause(SourceCauseKind.Spell, "Toxic Strike"));
+        var source = ActionSource.FromEntity(components, keys, GoblinEntityId, TestSources.NamingIn(components), new SourceCause(SourceCauseKind.Spell, "Toxic Strike"));
 
         var (_, rows) = ModifierDisplayFormatting.SourcePopupShowingSeconds(naming, source, PlayerEntityId, "Poison x2", remainingSeconds: 4);
 
@@ -41,7 +41,7 @@ public sealed class SourcePopupTests
     public void AnEntitysOwnSourceWithNoCause_HasOnlyTheSelfRow()
     {
         var (naming, components, keys) = Setup();
-        var source = ActionSource.FromEntity(components, keys, PlayerEntityId, new BlueprintRegistry());
+        var source = ActionSource.FromEntity(components, keys, PlayerEntityId, TestSources.NamingIn(components));
 
         var (_, rows) = ModifierDisplayFormatting.SourcePopupShowingSeconds(naming, source, PlayerEntityId, "+1 Strength", remainingSeconds: null);
 

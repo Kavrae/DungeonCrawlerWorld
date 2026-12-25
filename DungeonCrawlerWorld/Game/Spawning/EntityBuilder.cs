@@ -45,6 +45,8 @@ public sealed class EntityBuilder
     private readonly SeededRandom _random = new();
     private readonly MathUtility _rolls;
     private readonly List<IEntityBuildStep> _steps = [];
+    private ComponentManager? _namedComponentManager;
+    private EntityNaming? _naming;
 
     /// <summary>The identity handles blueprint immunities have been credited to, so building another of the same creature takes no lock (EntityIdentities.Intern); a crawler's, unique to it, is never kept.</summary>
     private readonly Dictionary<World.EntityIdentity, int> _identityHandles = [];
@@ -58,6 +60,18 @@ public sealed class EntityBuilder
         _items = items;
         _entityKeys = entityKeys;
         _rolls = new MathUtility(_random);
+    }
+
+    /// <summary>What entities in componentManager are called, kept from one build to the next: a builder builds into one world.</summary>
+    private EntityNaming NamingIn(ComponentManager componentManager)
+    {
+        if (_naming is null || !ReferenceEquals(_namedComponentManager, componentManager))
+        {
+            _namedComponentManager = componentManager;
+            _naming = EntityNaming.For(componentManager, _definitions, _items);
+        }
+
+        return _naming;
     }
 
     /// <summary>Has every later build and application run step after the blueprint's own parts.</summary>
@@ -98,7 +112,7 @@ public sealed class EntityBuilder
     {
         var resolved = _definitions.Resolve(blueprintId);
         _random.Reseed(seed);
-        var context = new BlueprintContext(componentManager, entityId, _rolls, _entityKeys, seed, _definitions, _actions, _items);
+        var context = new BlueprintContext(componentManager, entityId, _rolls, _entityKeys, seed, _definitions, NamingIn(componentManager), _actions, _items);
 
         var buildOrder = resolved.BuildOrder;
         for (var index = 0; index < buildOrder.Count; index++)
@@ -141,7 +155,7 @@ public sealed class EntityBuilder
         }
 
         _random.Reseed(SeedMix.Mix(seed, SeedMix.Of(blueprint.Definition.Id)));
-        var context = new BlueprintContext(componentManager, entityId, _rolls, _entityKeys, seed, _definitions, _actions, _items);
+        var context = new BlueprintContext(componentManager, entityId, _rolls, _entityKeys, seed, _definitions, NamingIn(componentManager), _actions, _items);
 
         foreach (var partId in blueprint.BuildOrder)
         {
@@ -235,7 +249,7 @@ public sealed class EntityBuilder
         }
 
         var immunities = componentManager.GetMultiPool<ImmunityComponent>();
-        var identity = World.ActionSource.IdentityOf(componentManager, _definitions, entityId, World.SourceCause.Of(part));
+        var identity = World.ActionSource.IdentityOf(componentManager, NamingIn(componentManager), entityId, World.SourceCause.Of(part));
         int identityHandle;
         if (identity.CrawlerNumber is not null)
         {

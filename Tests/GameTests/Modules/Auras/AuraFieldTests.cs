@@ -480,7 +480,7 @@ public sealed class AuraFieldTests
             keys.Issue(id);
         }
 
-        return ActionSource.FromEntity(components, keys, entityId, new Game.Blueprints.BlueprintRegistry());
+        return ActionSource.FromEntity(components, keys, entityId, TestSources.NamingIn(components));
     }
 
     /// <summary>A terrain's effects may hold several aura grants: every cell of it radiates each, at its own power and size.</summary>

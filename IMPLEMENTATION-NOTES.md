@@ -535,10 +535,25 @@ Landed 2026-11-07 to 2026-11-08 (replaced TODO.md "Dropping items on the ground"
 
 - **A pile is an ordinary entity.** `ItemPile` (`Game/Blueprints/Objects/`) is a non-blocking (`NonBlockingKind.None`)
   container with no health and no stack limit (`ItemPileComponent`, `ContainerComponent`, `UnlimitedStackCountComponent`).
-  So the loot bag, the loot window, Take/Take All and NPC looting all work on it unchanged. `ItemPileEndings` observes the
+  So the loot window, Take/Take All and NPC looting all work on it unchanged. `ItemPileEndings` observes the
   stack and currency pools, and `ItemPileEndingSystem` destroys a pile the frame after it holds nothing. It is never marked
   looted (`LootCommands.MarkLooted` skips it), and the map draws it as a `MapDrawItemKind.FloorObject`: a living non-blocking
   entity that is neither Tiny nor Phasing, lying at its footprint like a corpse with no corpse marker.
+- **A pile of one item is that item** (2026-12-25, `PLAN-single-item-piles.md`). While every stack is of one item and there is no
+  Gold or Credits, the pile has the item's name, description and picture wherever a name or look shows.
+  - **One question, read each time:** `ItemPileContents.TryGetOnlyItem`, never stored, so it can't fall out of step. Units that
+    differ (a lit idol, a wand's charges) are still one item. Only a blueprint with `AppearanceFacet.ShowsOnlyItemHeld` is asked,
+    so a chest holding one item is still a chest, and an entity's own name or sprite component still wins.
+  - **What keeps a name on screen compares the item** (`EntityNaming.TryGetOnlyItemShown`): Inspection and an open loot window
+    follow the contents.
+  - **Size and place:** `MapEntityLayout` fits an item (`EntityVisualView.IsItem`) into `GroundItemTiles` (0.4) of a tile by its
+    longer side, whatever its sprite's placement, in the tile's front corner, where it shows below the feet of whoever stands on
+    it. The renderer and the pointer picker both ask it. With no sprite it is the glyph in the small map font.
+  - **Any other pile is a small bag,** centred, 0.55 of a tile wide by its sprite's own `PixelsPerTile`.
+  - **No loot bag badge on any pile,** which would be as big as the item, and no count: the Left Alt labels give both.
+  - **Credit:** `ActionSource.FromEntity` takes the build's one `EntityNaming` (`GameModuleContext.EntityNaming`), so a lit idol
+    lying alone is credited by name. Credit is fixed when the aura is placed: a second item later doesn't change it, and an idol
+    dropped into a pile of other things is credited as "Item Pile".
 - **One drop rule, `ItemDrops`, for every way to drop.** It covers a menu Drop, a drag, onto the ground or into a container:
   - A corpse or a container on the tile takes the drop, on any of its footprint tiles, as long as its footprint touches the
     dropper's. Preference goes corpse, then container, then pile. A reserved corpse (`LootRights`) and a container with no
@@ -3165,7 +3180,7 @@ art. This is the map of it; each piece has its own entry where one is named.
   larger footprint scales it by (columns + rows) / 2. `PixelsPerTile` counts source pixels per tile **width**: 128 for the
   painted art, 32 for Pixel Crawler creatures. The reach box is 8 tile heights above, 2 tile widths beside, 0 below.
 - **Floors** are 128 x 64 pictures with no pivot, laid flat over the diamond in the cached terrain image.
-- **Light.** An upright sprite reads the glow and the light at one point, the ground it stands on
+- **Light.** An upright sprite reads the light at one point, the ground it stands on, and never an aura's glow ("Aura look")
   (`SpriteDrawStyle.GroundPoint`), since a tall picture crosses several tiles' ground and would be striped. What lies flat
   reads them per pixel.
 - **A sheet is decoded once.** `SpriteSheetService` decodes the PNG on the processor, takes the painted pixels
@@ -4990,8 +5005,8 @@ own, in one pass; nothing in the UI uses `SpriteBatch`, and nothing ends the pas
   beside it for a fill's rise and a ring's depth); the effect reads it with linear filtering (its own `sampler_state`), so light shades
   smoothly, and lights nothing where the read point's own tile is unlit, so the gradient stops in a hard line at an aura's
   last tile, on purpose. Floors and wall faces (the ground image as blitted, the fill, and live face overhangs, so a face
-  looks the same cached or live) read it per pixel; anything else standing -- occupants, glyphs -- reads it at the pixel's x
-  along its footprint's ground row, so it shades side to side like its floor and a tall head never takes the row above. Wall tops, health bars and badges are unlit (the overlay used to tint them).
+  looks the same cached or live) read it per pixel; anything else standing -- occupants, glyphs --
+  no longer reads it at all ("Aura look"). Wall tops, health bars and badges are unlit (the overlay used to tint them).
   The cached terrain image is two: the ground (lit as blitted) and the tops (unlit). Each aura's opacity at full power is
   its own, `AuraDefinition.GlowOpacityMultiplier` (content key `go`, default 0.5; lava 0.75), averaged by power where auras
   overlap.
@@ -6250,6 +6265,9 @@ only lighting** (`PLAN-aura-look.md`, Decisions 1-9, with the references, the ot
   (`PulseSourceReach.CarrierId`), since a source leaves its carrier alone; another's source of the same aura is still harmful.
 - **Taken from FFXIV:** a still boundary, a thin line with a gradient fading inward, a nearly clear middle, one ring a second,
   the theme in the fill, and drawn on the floor under everything.
+- **An area never colours what is in it** (2026-12-25). Creatures, corpses, items and fixtures are drawn over the area in their own
+  colours, taking only the light (`SpriteGlow.LightOnlyAtGroundPoint`, as walls do). They used to be blended with the glow of the
+  tile they stand on, which hid an item lying in a healing shrine's area.
 - **Left out:** smooth circles (a half-covered tile would look safe), an outline per aura (areas of one meaning share theirs, so
   a lava lake is edged only at its shore), and textured fills (the fill is the aura's own glow).
 - **The secondary option wasn't needed:** the soft bleed with a highlight line, had this look read badly.

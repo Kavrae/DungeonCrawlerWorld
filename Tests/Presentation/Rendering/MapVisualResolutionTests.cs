@@ -20,6 +20,17 @@ public sealed class MapVisualResolutionTests
     }
 
     [TestMethod]
+    public void Resolve_AnItem_IsTheCellItsIconShows_WhateverTheSeed()
+    {
+        Assert.IsTrue(TestSprites.Resolver.TryGetFirst(FloorSprite, out var icon));
+
+        for (var seed = 0u; seed < 20; seed++)
+        {
+            Assert.AreEqual(icon, TestSprites.Resolver.Resolve(new EntityVisualView(FloorSprite, seed, "!", default, IsDead: false, IsItem: true)).Sprite);
+        }
+    }
+
+    [TestMethod]
     public void Resolve_ATerrainCell_IsItsFloorOptionForTheSeed_OrItsGlyph()
     {
         Assert.IsTrue(TestSprites.Resolver.TryGetTerrainSprites(FloorSprite, out var floor));

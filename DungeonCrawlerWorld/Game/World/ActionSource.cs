@@ -1,7 +1,6 @@
 using Engine.ECS.Components;
 using Engine.ECS.Entities;
 using Engine.ECS.Properties;
-using Game.Blueprints;
 using Game.Modules.Crawler.Components;
 using Game.Spawning;
 
@@ -79,22 +78,20 @@ public readonly record struct ActionSource
     public SourceCause Cause => Identity.Cause;
 
     /// <summary>A source for entityId, recording its key, its current name and crawler number, and what it acts through.</summary>
-    /// <param name="creatures">The session's races and classes, so a creature that is named by its race rather than by a component of its own (see EntityNaming) is still named here.</param>
+    /// <param name="naming">The build's one EntityNaming, so a source is credited by the name the entity shows everywhere else: a creature's race, an item pile's only item.</param>
     /// <param name="cause">The race, class, trait, action, spell or item the effect comes through; None when there is nothing more specific than the entity.</param>
-    public static ActionSource FromEntity(ComponentManager componentManager, EntityKeys entityKeys, int entityId, BlueprintRegistry creatures, SourceCause cause = default)
+    public static ActionSource FromEntity(ComponentManager componentManager, EntityKeys entityKeys, int entityId, EntityNaming naming, SourceCause cause = default)
     {
         ArgumentNullException.ThrowIfNull(componentManager);
         ArgumentNullException.ThrowIfNull(entityKeys);
 
-        return new ActionSource(ActionSourceKind.Entity, entityKeys.GetKey(entityId), EntityIdentities.Intern(IdentityOf(componentManager, creatures, entityId, cause)));
+        return new ActionSource(ActionSourceKind.Entity, entityKeys.GetKey(entityId), EntityIdentities.Intern(IdentityOf(componentManager, naming, entityId, cause)));
     }
 
     /// <summary>Who entityId is now, acting through cause: the identity FromEntity records.</summary>
-    internal static EntityIdentity IdentityOf(ComponentManager componentManager, BlueprintRegistry creatures, int entityId, SourceCause cause)
+    internal static EntityIdentity IdentityOf(ComponentManager componentManager, EntityNaming naming, int entityId, SourceCause cause)
     {
-        var name = EntityNaming.TryResolveName(componentManager, creatures, entityId, out var resolved)
-            ? resolved
-            : null;
+        var name = naming.TryGetName(entityId, out var resolved) ? resolved : null;
         int? crawlerNumber = componentManager.GetPackedPool<CrawlerComponent>().TryGetReadonly(entityId, out var crawler)
             ? crawler.CrawlerNumber
             : null;

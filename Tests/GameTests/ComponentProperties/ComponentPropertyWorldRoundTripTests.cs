@@ -101,7 +101,7 @@ public sealed class ComponentPropertyWorldRoundTripTests
         var context = pass.Context;
         var playerEntityId = FloorBuilder.ReservePlayerEntity(ecsContext);
         FloorBuilder.PopulateFloor(world, ecsContext, new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber), pass.Factory, context.Terrain, context.Auras, context.Definitions, context.Areas, context.UniqueEntities);
-        FloorBuilder.CreatePlayer(world, ecsContext, sessionSeed: 1, pass.Factory, context.Definitions, playerEntityId, FloorBuilder.PlayerSpawnOrigin(context.Areas));
+        FloorBuilder.CreatePlayer(world, ecsContext, sessionSeed: 1, pass.Factory, context.Definitions, context.EntityNaming, playerEntityId, FloorBuilder.PlayerSpawnOrigin(context.Areas));
         world.PlayerEntityId = playerEntityId;
 
         var frameDuration = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / FramesPerSecond);

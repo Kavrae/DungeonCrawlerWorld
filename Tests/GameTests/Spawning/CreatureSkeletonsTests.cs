@@ -36,7 +36,7 @@ public sealed class CreatureSkeletonsTests
 
         var playerEntityId = FloorBuilder.ReservePlayerEntity(ecs);
         FloorBuilder.PopulateFloor(world, ecs, new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber), result.Internals.Factory, result.Catalogs.Terrain, result.Catalogs.Auras, result.Catalogs.Definitions, result.Catalogs.Areas, result.Internals.UniqueEntities);
-        FloorBuilder.CreatePlayer(world, ecs, sessionSeed: 1, result.Internals.Factory, result.Catalogs.Definitions, playerEntityId, FloorBuilder.PlayerSpawnOrigin(result.Catalogs.Areas), resolver);
+        FloorBuilder.CreatePlayer(world, ecs, sessionSeed: 1, result.Internals.Factory, result.Catalogs.Definitions, result.Views.EntityNaming, playerEntityId, FloorBuilder.PlayerSpawnOrigin(result.Catalogs.Areas), resolver);
         world.PlayerEntityId = playerEntityId;
         result.Internals.MovedEntities.ClearFrame();
 
@@ -289,7 +289,7 @@ public sealed class CreatureSkeletonsTests
     public void Skeleton_DrawsAndIsNamedExactlyAsItWillBeOnceBuilt()
     {
         var session = BuildSession();
-        var mapView = new MapViewQuery(session.World, session.Ecs.ComponentManager, session.Result.Catalogs.Terrain, session.Result.Catalogs.Definitions, session.Ecs.SystemManager.Clock, Game.Modules.Sight.SeesEverything.Instance);
+        var mapView = new MapViewQuery(session.World, session.Ecs.ComponentManager, session.Result.Catalogs.Terrain, session.Result.Catalogs.Definitions, session.Result.Catalogs.ItemCatalog, session.Ecs.SystemManager.Clock, Game.Modules.Sight.SeesEverything.Instance);
 
         foreach (var raceId in new[] { Goblin.Id, Fairy.Id, Ghost.Id })
         {

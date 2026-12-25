@@ -28,7 +28,7 @@ public sealed class BossLootboxAwarderTests
         public void Kill(int entityId, int killerEntityId)
         {
             var componentManager = Result.EcsContext.ComponentManager;
-            var source = ActionSource.FromEntity(componentManager, Result.EcsContext.EntityManager.Keys, killerEntityId, Result.Catalogs.Definitions);
+            var source = ActionSource.FromEntity(componentManager, Result.EcsContext.EntityManager.Keys, killerEntityId, Result.Views.EntityNaming);
             Result.EcsContext.EventBus.Publish(new EntityDiedEvent(entityId, source));
             Result.EcsContext.EventBus.DispatchBuffered<EntityDiedEvent>();
         }
@@ -104,7 +104,7 @@ public sealed class BossLootboxAwarderTests
         var componentManager = result.EcsContext.ComponentManager;
         var goblin = result.Internals.Factory.Spawn(new SpawnRequest(result.Catalogs.Definitions.GetId(Goblin.Id), 5, 5) { Crawler = true });
         new BlueprintAdminCommands(result.Internals.Factory, result.Catalogs.Definitions).Apply(goblin, result.Catalogs.Definitions.GetId(Boss.Id));
-        var source = ActionSource.FromEntity(componentManager, result.EcsContext.EntityManager.Keys, setup.PlayerEntityId, result.Catalogs.Definitions);
+        var source = ActionSource.FromEntity(componentManager, result.EcsContext.EntityManager.Keys, setup.PlayerEntityId, result.Views.EntityNaming);
         var deadEntities = componentManager.GetPackedPool<Game.Modules.Death.Components.DeadComponent>();
 
         for (var hit = 0; hit < 50 && !deadEntities.Has(goblin); hit++)

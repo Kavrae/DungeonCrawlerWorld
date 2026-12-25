@@ -176,7 +176,8 @@ public static class FloorBuilder
     /// <param name="tierResolver">When supplied, the player is pinned Local before its blueprint is built, so every tiered pool it joins sees Local from the start and the player is never recomputed afterwards -- including while off the map. Optional for the same reason as PopulateFloor's: ProcessingTierSystem pins the player on its first update if nothing did here.</param>
     /// <param name="factory">The one spawn path (see EntityFactory) -- the player is a blueprint and a seed like every other entity, so it too carries a spawn record.</param>
     /// <param name="sessionSeed">The session seed the player's and the test dummy's spawn seeds are derived from.</param>
-    public static void CreatePlayer(Game.World.World world, EcsContext ecsContext, int sessionSeed, EntityFactory factory, BlueprintRegistry definitions, int entityId, Vector3Int spawnOrigin, ProcessingTierResolver? tierResolver = null)
+    /// <param name="naming">The build's EntityNaming, which the player's own modifiers are credited through.</param>
+    public static void CreatePlayer(Game.World.World world, EcsContext ecsContext, int sessionSeed, EntityFactory factory, BlueprintRegistry definitions, EntityNaming naming, int entityId, Vector3Int spawnOrigin, ProcessingTierResolver? tierResolver = null)
     {
         tierResolver?.PinLocalAndNotify(entityId);
 
@@ -193,7 +194,7 @@ public static class FloorBuilder
             AbilityScoreEffects.GrantModifier(ecsContext.ComponentManager, entityId, seed.Type, StatModifierOperation.Additive, StatModifierPolarity.Debuff,
                 canModify: true, seed.NegativeFlat, expiresAtFrame: FrameDeadline.Never, ActionSource.AI);
             AbilityScoreEffects.GrantModifier(ecsContext.ComponentManager, entityId, seed.Type, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff,
-                canModify: true, seed.PositiveMultiplier, expiresAtFrame: FrameDeadline.Never, ActionSource.FromEntity(ecsContext.ComponentManager, ecsContext.EntityManager.Keys, entityId, definitions));
+                canModify: true, seed.PositiveMultiplier, expiresAtFrame: FrameDeadline.Never, ActionSource.FromEntity(ecsContext.ComponentManager, ecsContext.EntityManager.Keys, entityId, naming));
             AbilityScoreEffects.GrantModifier(ecsContext.ComponentManager, entityId, seed.Type, StatModifierOperation.Multiplicative, StatModifierPolarity.Debuff,
                 canModify: true, seed.NegativeMultiplier, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin);
         }

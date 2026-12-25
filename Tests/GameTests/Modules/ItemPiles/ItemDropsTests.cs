@@ -3,6 +3,7 @@ using Engine.ECS.Components.Stores;
 using Engine.ECS.Systems;
 using Engine.Math;
 using Game.Blueprints.Composites;
+using Game.Blueprints.Objects;
 using Game.Blueprints.Races;
 using Game.Bootstrap;
 using Game.Modules.Actions.Activators;
@@ -19,6 +20,7 @@ using Game.Modules.ItemPiles;
 using Game.Modules.Sight;
 using Game.Spawning;
 using Game.Terrain;
+using Game.Views;
 using Game.World;
 
 namespace Tests.GameTests.Modules.ItemPiles;
@@ -209,6 +211,46 @@ public sealed class ItemDropsTests
         Assert.AreEqual(ItemDropRefusal.None, harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.OfCurrency(CurrencyType.Credits, TransferAmount.Whole), AdjacentTile));
         Assert.AreEqual(3, harness.Currencies.GetReadonly(pile).Credits);
         Assert.AreEqual(0, harness.Currencies.GetReadonly(harness.PlayerEntityId).Credits);
+    }
+
+    private static string CreditedNameAt(Harness harness, Vector3Int tile)
+    {
+        Assert.IsTrue(harness.Build.Context.Auras.TryGetId(BuiltInAuraIds.ToxicIdolPoison, out var auraId));
+        var auras = new List<AuraAtCell>();
+        TestAuraViews.Of(harness.Build.Context).CopyAurasAt(tile.X, tile.Y, tile.Z, auras);
+        return auras.Single(aura => aura.AuraId == auraId).Credit.Identity.DisplayName;
+    }
+
+    [TestMethod]
+    public void ALitIdolLyingAlone_IsCreditedByName_AndStaysSoOnceAnotherItemJoinsIt()
+    {
+        var harness = CreateHarness();
+        var idolStackId = harness.GiveItem(BuiltInItemIds.ToxicIdol, quantity: 1);
+        Assert.IsTrue(ToggleItemActions.TryToggle(harness.Components, harness.Build.Context.Items, harness.PlayerEntityId, idolStackId, out var litStackId));
+        harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.WholeStackOf(litStackId), AdjacentTile);
+        harness.RunFrame();
+        var idolName = harness.Build.Context.Items.Get(BuiltInItemIds.ToxicIdol).Name;
+        Assert.AreEqual(idolName, CreditedNameAt(harness, AdjacentTile));
+
+        harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.WholeStackOf(harness.GiveItem(BuiltInItemIds.DreadIdol, quantity: 1)), AdjacentTile);
+        harness.RunFrame();
+
+        Assert.AreEqual(ItemPile.Name, harness.Build.Context.EntityNaming.NameOf(harness.PileAt(AdjacentTile)), "Sanity check: the pile is mixed now.");
+        Assert.AreEqual(idolName, CreditedNameAt(harness, AdjacentTile));
+    }
+
+    [TestMethod]
+    public void ALitIdolDroppedOntoAnotherItem_IsCreditedAsThePile()
+    {
+        var harness = CreateHarness();
+        harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.WholeStackOf(harness.GiveItem(BuiltInItemIds.DreadIdol, quantity: 1)), AdjacentTile);
+        var idolStackId = harness.GiveItem(BuiltInItemIds.ToxicIdol, quantity: 1);
+        Assert.IsTrue(ToggleItemActions.TryToggle(harness.Components, harness.Build.Context.Items, harness.PlayerEntityId, idolStackId, out var litStackId));
+
+        harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.WholeStackOf(litStackId), AdjacentTile);
+        harness.RunFrame();
+
+        Assert.AreEqual(ItemPile.Name, CreditedNameAt(harness, AdjacentTile));
     }
 
     [TestMethod]

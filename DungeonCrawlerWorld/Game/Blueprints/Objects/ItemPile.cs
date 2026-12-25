@@ -10,7 +10,7 @@ namespace Game.Blueprints.Objects;
 /// <summary>Items and currency put down on a tile.</summary>
 /// <remarks>
 /// A non-blocking container with no health: it opens in the loot window as a chest does, nothing can destroy it, and it holds
-/// any number of stacks. Spawned empty by ItemDrops, which fills it, and destroyed once it holds nothing (ItemPileEndings).
+/// any number of stacks. Holding one kind of item and no currency, it looks like that item and is called what it is. Spawned empty by ItemDrops, which fills it, and destroyed once it holds nothing (ItemPileEndings).
 /// </remarks>
 public static class ItemPile
 {
@@ -24,7 +24,7 @@ public static class ItemPile
     {
         Build = Build,
         NonBlocking = NonBlockingKind.None,
-        Appearance = new() { Name = Name, Description = Description, Glyph = "%", GlyphColor = Color.SandyBrown, SpriteId = BuiltInSpriteIds.LootBag },
+        Appearance = new() { Name = Name, Description = Description, Glyph = "%", GlyphColor = Color.SandyBrown, SpriteId = BuiltInSpriteIds.LootBag, ShowsOnlyItemHeld = true },
     };
 
     private static void Build(BlueprintContext context)

@@ -291,7 +291,7 @@ public sealed class EntitySnapshotTests
         var context = pass.Context;
         var playerEntityId = FloorBuilder.ReservePlayerEntity(pass.EcsContext);
         FloorBuilder.PopulateFloor(pass.World, pass.EcsContext, new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber), pass.Factory, context.Terrain, context.Auras, context.Definitions, context.Areas, context.UniqueEntities);
-        FloorBuilder.CreatePlayer(pass.World, pass.EcsContext, sessionSeed: 1, pass.Factory, context.Definitions, playerEntityId, FloorBuilder.PlayerSpawnOrigin(context.Areas));
+        FloorBuilder.CreatePlayer(pass.World, pass.EcsContext, sessionSeed: 1, pass.Factory, context.Definitions, context.EntityNaming, playerEntityId, FloorBuilder.PlayerSpawnOrigin(context.Areas));
         pass.World.PlayerEntityId = playerEntityId;
         Simulate(pass, 3 * FramesPerSecond);
         return pass;

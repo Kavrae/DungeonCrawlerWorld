@@ -13,6 +13,7 @@ using Game.Modules.Actions.Components;
 using Game.Modules.Death.Components;
 using Game.Modules.Health;
 using Game.Modules.Health.Components;
+using Game.Modules.Inventory;
 using Game.Modules.Core.Components;
 using Game.Modules.Mana.Components;
 using Game.Modules.Movement.Components;
@@ -130,6 +131,7 @@ internal static class TestActionEffects
             mathUtility,
             playerQuery ?? TestPlayerQuery.NoPlayer,
             blueprints,
+            EntityNaming.For(componentManager, blueprints, new ItemCatalog()),
             health ?? EmptyPools.Packed<SimpleHealthComponent>(),
             bodyParts ?? EmptyPools.BodyParts(),
             deadEntities ?? EmptyPools.Packed<DeadComponent>(),

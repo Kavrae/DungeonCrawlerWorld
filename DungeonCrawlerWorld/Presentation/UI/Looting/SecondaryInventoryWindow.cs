@@ -1,3 +1,4 @@
+using Engine.Text;
 using Game.Modules.Death;
 using Game.Modules.Inventory;
 using Game.Spawning;
@@ -9,7 +10,7 @@ using UIEngine.UI;
 
 namespace Presentation.UI.Looting;
 
-/// <summary>The non-player side of looting -- a corpse, or a container such as a treasure chest (lootable while alive) -- with its name, killer and death tick above a five-column grid.</summary>
+/// <summary>The non-player side of looting -- a corpse, or a container such as a treasure chest (lootable while alive) -- with its name, and once it has died its killer and death tick, above a five-column grid.</summary>
 /// <remarks>
 /// No tabs, sort or filter (TODO.md "Corpse looting"). Holds at most its InventoryCapacity.StackCapacityOf stacks,
 /// which the header counts against; the grid's four rows fit MaxNonPlayerStackCount and scroll past it (ContainerInventoryWindow has the shared layout rules).
@@ -42,19 +43,18 @@ public sealed class SecondaryInventoryWindow(
 
     protected override int? StackCapacity => _inventoryView.StackCapacityOf(EntityId);
 
-    protected override IReadOnlyList<string> BuildSummaryLines() =>
-        [entityNaming.NameOf(EntityId), $"Slain by: {ResolveKillerName()}", $"Died at tick: {ResolveDiedAtFrame()}"];
+    protected override IReadOnlyList<FormattedText> BuildSummaryLines() =>
+        healthView.TryGetDeath(EntityId, out var death)
+            ? [entityNaming.NameOf(EntityId), $"Slain by: {actionSourceNaming.Describe(death.KilledBy, EntityId)}", $"Died at tick: {death.DiedAtFrame}"]
+            : [entityNaming.NameOf(EntityId)];
+
+    protected override SummarySubject Subject => new(
+        entityNaming.TryGetOnlyItemShown(EntityId, out var item) ? item.Id : null,
+        healthView.TryGetDeath(EntityId, out _));
 
     protected override CurrencyRowButton BuildFooterButton() => new(
         TakeAllLabel.For(_lootCommands, EntityId),
         TakeAllButtonWidth,
         () => _lootCommands.CanTakeAll(EntityId, _world.PlayerEntityId),
         () => _lootCommands.TakeAll(EntityId, _world.PlayerEntityId));
-
-    private string ResolveKillerName() =>
-        healthView.TryGetDeath(EntityId, out var death)
-            ? actionSourceNaming.Describe(death.KilledBy, EntityId)
-            : "Unknown";
-
-    private long ResolveDiedAtFrame() => healthView.TryGetDeath(EntityId, out var death) ? death.DiedAtFrame : 0;
 }

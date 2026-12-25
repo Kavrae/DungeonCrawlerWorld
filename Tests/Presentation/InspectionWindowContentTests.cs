@@ -1,8 +1,10 @@
 using Engine.Math;
+using Engine.Text;
 using Game.Blueprints.Classes;
 using Game.Blueprints.Races;
 using Game.Bootstrap;
 using Game.Modules.Core.Components;
+using Game.Modules.Inventory;
 using Game.Spawning;
 using Game.World;
 using Microsoft.Xna.Framework;
@@ -49,11 +51,13 @@ public sealed class InspectionWindowContentTests
         }
     }
 
-    private static Harness Inspect(InspectionMode mode)
+    private static Harness Inspect(InspectionMode mode) => Inspect(mode, Goblin.Id);
+
+    private static Harness Inspect(InspectionMode mode, Guid blueprintId)
     {
         var session = GameBootstrapper.Build(ValidatedMods.None, new Map(new Vector3Int(20, 20, 3)), TestContent.Layers, sessionSeed: 1, initialEntityCapacity: 100, initialComponentCapacity: 50);
         session.Internals.ProcessingTierResolver.SetReferencePosition(Tile);
-        var entityId = session.Internals.Factory.Spawn(SpawnRequest.At(session.Catalogs.Definitions.GetId(Goblin.Id), Tile));
+        var entityId = session.Internals.Factory.Spawn(SpawnRequest.At(session.Catalogs.Definitions.GetId(blueprintId), Tile));
 
         var pool = TestElementPoolServiceFactory.Create(TestFonts.Shared);
         var services = TestElementServices.For(pool, TestFonts.Shared);
@@ -64,7 +68,7 @@ public sealed class InspectionWindowContentTests
 
         var mapViewState = new MapViewState { SelectedMapNodePosition = new Point(Tile.X, Tile.Y), InspectedEntityId = entityId, InspectionMode = mode };
         var content = new InspectionWindowContent(session.World, session.Views.MapView, mapViewState, session.EcsContext.ComponentManager, session.EcsContext.EntityManager, pool,
-            session.Catalogs.Definitions, session.Internals.SpawnRecordRebuilder, session.Internals.Skeletons, session.Views.AuraView, session.Views.SightView,
+            session.Catalogs.Definitions, session.Catalogs.ItemCatalog, session.Internals.SpawnRecordRebuilder, session.Internals.Skeletons, session.Views.AuraView, session.Views.SightView,
             session.Views.ActionSourceNaming, session.Views.NpcDecisions, session.Views.ComponentInspection, TestAdminTools.Create(session).ComponentPropertyEdits);
         var window = pool.CreateElement<Window>(null, new ElementOptions
         {
@@ -134,6 +138,29 @@ public sealed class InspectionWindowContentTests
 
         Assert.IsNull(FootprintOf(harness.Window));
     }
+
+    [TestMethod]
+    [DataRow(InspectionMode.Basic)]
+    [DataRow(InspectionMode.Detail)]
+    public void AnInspectedPile_IsNamedAndDescribedAsItsOnlyItem_AndFollowsItsContents(InspectionMode mode)
+    {
+        var harness = Inspect(mode, Game.Blueprints.Objects.ItemPile.Id);
+        var components = harness.Session.EcsContext.ComponentManager;
+        var idol = harness.Session.Catalogs.ItemCatalog.Get(BuiltInItemIds.ToxicIdol);
+        CollectionAssert.Contains(harness.Lines(), Game.Blueprints.Objects.ItemPile.Name);
+
+        InventoryActions.AddItem(components, harness.EntityId, BuiltInItemIds.ToxicIdol, quantity: 1);
+        CollectionAssert.Contains(harness.Lines(), idol.Name);
+        Assert.IsTrue(Texts(harness.Window).Contains(FormattedText.Parse(idol.Description).Text));
+
+        InventoryActions.AddItem(components, harness.EntityId, BuiltInItemIds.DreadIdol, quantity: 1);
+        var lines = harness.Lines();
+        CollectionAssert.Contains(lines, Game.Blueprints.Objects.ItemPile.Name);
+        CollectionAssert.DoesNotContain(lines, idol.Name);
+    }
+
+    private static IEnumerable<string> Texts(Element element) =>
+        element.ChildElements.SelectMany(child => child is TextWindow text ? Texts(child).Prepend(text.OriginalText) : Texts(child));
 
     private static Vector2Byte? FootprintOf(Element element) =>
         element is FootprintIconElement icon ? icon.Footprint : element.ChildElements.Select(FootprintOf).FirstOrDefault(footprint => footprint is not null);

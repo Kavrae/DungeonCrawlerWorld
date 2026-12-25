@@ -357,7 +357,7 @@ public sealed class MapRendererDrawRuleTests
 
         var small = recording.Draws.Single(static draw => draw.Style.Mode == SpriteDrawMode.Blur);
         Assert.AreEqual(Brute, NameOf(small));
-        Assert.IsTrue(small.Style is { Glow: SpriteGlow.AtGroundPoint, LitByLight: true });
+        Assert.IsTrue(small.Style is { Glow: SpriteGlow.LightOnlyAtGroundPoint, LitByLight: true });
         Assert.IsEmpty(SpritesNamed(recording, Imp).ToList());
         var wash = recording.Draws.Single(draw => draw.Kind == RecordedDrawKind.Fill && draw.Bounds == camera.GridScreenBounds && draw.Color.A is > 0 and < 255);
         Assert.IsGreaterThan(wash.Order, small.Order);
@@ -473,6 +473,19 @@ public sealed class MapRendererDrawRuleTests
         var (withoutAuras, _, _) = Record(Scene.GroundMarks, view, cameraSetting);
         Assert.IsFalse(withoutAuras.Draws.Any(static draw => draw.Style.Mode == SpriteDrawMode.AreaIndicator));
         Assert.IsTrue(withoutAuras.Draws.Where(static draw => NameOf(draw) is Floor or Wall).All(static draw => draw.Style.Glow is SpriteGlow.None or SpriteGlow.LightOnlyAtGroundPoint), "The ground and walls don't read the glow.");
+    }
+
+    /// <summary>An aura colours the ground, never what is on it: creatures, corpses, items and fixtures keep their own colours, in the light of the ground they stand on.</summary>
+    [TestMethod]
+    [DynamicData(nameof(CameraSettings))]
+    public void WhatStandsInAnAurasArea_KeepsItsOwnColours_InItsTilesLight(View view, CameraSetting cameraSetting)
+    {
+        var (recording, _, _) = Record(Scene.LargeCreatureBesideWalls, view, cameraSetting, addAuras: static field => field.AddSource(new Vector3Int(25, 25, Ground), new AuraSourceComponent(TestAuras.PoisonId, power: 9, size: 8)));
+
+        Assert.IsTrue(recording.Draws.Any(static draw => draw.Style.Mode == SpriteDrawMode.AreaIndicator));
+        var standing = recording.Draws.Where(static draw => NameOf(draw) is Brute or Carcass or Chest || draw.Text == "G").ToList();
+        Assert.IsGreaterThanOrEqualTo(4, standing.Count);
+        Assert.IsTrue(standing.All(static draw => draw.Style is { Glow: SpriteGlow.LightOnlyAtGroundPoint, LitByLight: true } && draw.Style.GroundPoint != default));
     }
 
     /// <summary>A line runs from one footprint's centre to the next on the ground, and an outline's four edges lie on its footprint; both are drawn unlit, after the floors and wall faces and before the walls' tops and whoever stands there.</summary>

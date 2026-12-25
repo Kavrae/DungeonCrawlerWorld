@@ -43,6 +43,7 @@ public sealed class MapViewQueryTests
         public Game.World.World World { get; }
         public ComponentManager Components { get; } = BuiltInTestComponents.RegisterAll(new ComponentManager(32, 16));
         public ActionCatalog Actions { get; } = new();
+        public Game.Modules.Inventory.ItemCatalog Items { get; } = new();
         public TerrainRegistry Terrain { get; } = new();
         public SimulationClock Clock { get; } = new();
         public MapViewQuery Query { get; }
@@ -50,7 +51,7 @@ public sealed class MapViewQueryTests
         public Fixture(BlueprintRegistry? creatures = null)
         {
             World = TestWorlds.Over(new Map(new Vector3Int(10, 10, 3)), Components);
-            Query = new MapViewQuery(World, Components, Terrain, creatures: creatures ?? new BlueprintRegistry(), Clock, Game.Modules.Sight.SeesEverything.Instance);
+            Query = new MapViewQuery(World, Components, Terrain, creatures: creatures ?? new BlueprintRegistry(), Items, Clock, Game.Modules.Sight.SeesEverything.Instance);
         }
 
         public void Place(int entityId, Vector3Int position)
@@ -138,7 +139,7 @@ public sealed class MapViewQueryTests
             world.PopulateStructure(new Vector3Int(x, 5, Ground), new TerrainCell(wall));
         }
 
-        var query = new MapViewQuery(world, components, terrain, new BlueprintRegistry(), new SimulationClock(), Game.Modules.Sight.SeesEverything.Instance);
+        var query = new MapViewQuery(world, components, terrain, new BlueprintRegistry(), new Game.Modules.Inventory.ItemCatalog(), new SimulationClock(), Game.Modules.Sight.SeesEverything.Instance);
         var cells = new MapCellBuffer();
         query.CopyCells(1016, 2, 20, 6, Ground, cells);
 

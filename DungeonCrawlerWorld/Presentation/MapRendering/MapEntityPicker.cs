@@ -48,7 +48,7 @@ public sealed class NoMapEntityPicker : IMapEntityPicker
 /// <remarks>
 /// <para>
 /// An entity is picked by the box around its sprite's opaque pixels, where it is drawn mid-step; one drawn as a glyph by the
-/// ground of its footprint, and a Tiny one by its cell of the tile's sub-grid. Of several, the last drawn. Walls are never picked.
+/// ground of its footprint (an item's by the corner it lies in), and a Tiny one by its cell of the tile's sub-grid. Of several, the last drawn. Walls are never picked.
 /// </para>
 /// <para>
 /// Each pick plans only the few tiles something could stand on and still reach the pointer, so a hover can ask every frame.
@@ -110,11 +110,12 @@ internal sealed class MapEntityPicker(IMapViewQuery mapView, TileMapCamera camer
 
         if (!layout.IsDrawnAsSprite(look.Visual, out var sprite))
         {
-            return pointOnGround.X >= 0f && pointOnGround.X < item.Size.X && pointOnGround.Y >= 0f && pointOnGround.Y < item.Size.Y;
+            var firstPart = look.Visual.IsItem ? 1f - MapEntityLayout.GroundItemTiles : 0f;
+            return pointOnGround.X >= firstPart * item.Size.X && pointOnGround.X < item.Size.X && pointOnGround.Y >= firstPart * item.Size.Y && pointOnGround.Y < item.Size.Y;
         }
 
         var footprint = layout.FootprintDrawnAt(new Point(item.MapX, item.MapY), item.Size, item.SlideOffset + look.OffsetTiles);
-        return layout.PaintedAreaOf(sprite, footprint, item.Size).Contains((int)pointInView.X, (int)pointInView.Y);
+        return layout.PaintedAreaOf(look.Visual, sprite, footprint, item.Size).Contains((int)pointInView.X, (int)pointInView.Y);
     }
 
     /// <summary>How many of the tile's Tiny occupants are drawn before the one at index, which is its cell in the tile's sub-grid.</summary>

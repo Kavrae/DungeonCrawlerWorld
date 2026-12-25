@@ -1,6 +1,6 @@
 # Plan: An item pile holding one item looks like that item
 
-**Status:** proposed 2026-12-25. From TODO.md "An item pile holding one item looks like that item", with one addition: what
+**Status:** confirmed 2026-12-25 with all three recommendations (see Questions). Phase 1 built and checked 2026-12-25; Phase 2 built and checked 2026-12-25; Phase 3 built and checked 2026-12-25. Complete. From TODO.md "An item pile holding one item looks like that item", with one addition: what
 lies on a tile is drawn much smaller than a creature, but still recognizable.
 
 ## Goal
@@ -61,7 +61,7 @@ things is a small bag called "Item Pile".
 
 - In the tile's front corner, not its centre. Drops often land on the player's own tile, where a small item at the centre would be
   completely hidden behind the player. At the front, a little over half of a potion shows below their feet.
-- It uses the front cell of the 3x3 split that Tiny creatures already use (`SubdivisionOnScreen`), so it works in both views and
+- It lies in the front corner of its tile's ground, on a box the item's own size (`MapEntityLayout.ItemGroundOf`), so it works in both views and
   takes its tile's light.
 - The bag stays centred, where it shows on both sides of a creature.
 
@@ -102,6 +102,7 @@ stays on chests and corpses.
 - `ItemPileContents`, `ShowsOnlyItemHeld`, `TryGetVisual`, and `EntityNaming` with the item catalog. Its callers follow:
   `GameViews`, `MapViewQuery`, `PlayerActivityLog`, `GameComponentPropertyMeanings` and `InspectionWindowContent`.
 - Inspection and the loot window (Decision 6).
+- The loot bag badge goes from piles (Decision 5).
 - Items are still a full tile wide until Phase 2.
 
 Check in game:
@@ -109,10 +110,11 @@ Check in game:
 - Drop a scroll on it: it becomes "Item Pile". Take the scroll back with the window open: map and window both return to the potion.
 - Drop Gold on a lone potion: "Item Pile".
 - Drop two wands with different charges: one wand.
+- Piles have no loot bag badge. Chests and corpses keep theirs.
 
 ### Phase 2: size and place
 
-- `MapEntityLayout` places the item, for the renderer and the pointer picker alike. The sacks' `PixelsPerTile`. The badge goes.
+- `MapEntityLayout` places the item, for the renderer and the pointer picker alike. The sacks' `PixelsPerTile`.
 
 Check in game:
 - Drop a potion, a scroll, a wand and a mixed pile side by side near a goblin: each is clearly smaller than the goblin, and you
@@ -120,7 +122,6 @@ Check in game:
 - Drop one under yourself: you can see it at your feet.
 - Look at them in dim light and beside a torch, and at a smaller tile scale (`--map-tile-scale`).
 - Click the item, then the empty part of its tile: both open it.
-- Chests and corpses keep their badge.
 
 ### Phase 3: credit and documents
 
@@ -148,8 +149,6 @@ Check in game:
   look the same. Telling them apart needs their own sprites, set in the Workshop's Items tab. This plan doesn't choose them.
 - **Small dark items on a dark floor** may be hard to see. If Phase 2's check shows it, raise the box size first. A faint outline
   is the fallback.
-- **Files with uncommitted work:** the grid multi-select's Phase 1 has changes in `ContainerInventoryWindow`, which Phase 1 here
-  also edits. Commit that first if you can.
 - Performance: one short walk over a visible pile's stacks each frame. Piles are few, so I don't plan a benchmark.
 
 ## Not in this plan
@@ -159,6 +158,8 @@ Check in game:
 - Using an item where it lies (TODO).
 
 ## Questions
+
+All three answered yes, 2026-12-25.
 
 1. **Should the mixed pile's bag shrink too** (Decision 3)? I recommend yes: at its present size it is as tall as the player.
 2. **Does the loot bag badge go from piles** (Decision 5)? I recommend yes.

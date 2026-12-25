@@ -1,4 +1,6 @@
 using Game.Blueprints;
+using Game.Modules.Inventory;
+using Game.Spawning;
 using Game.Modules.Immunity;
 ﻿using Engine.ECS.Components;
 using Engine.ECS.Entities;
@@ -46,7 +48,7 @@ public sealed class PlayerActivityLogTests
         var logPath = CreateTempLogPath();
         try
         {
-            var log = new PlayerActivityLog(world, CreateComponentManager(), eventBus, simulationClock, logPath, creatures: new BlueprintRegistry(), actionSourceNaming: TestActionSources.Naming());
+            var log = new PlayerActivityLog(world, eventBus, simulationClock, logPath, EntityNaming.For(CreateComponentManager(), new BlueprintRegistry(), new ItemCatalog()), actionSourceNaming: TestActionSources.Naming());
             simulationClock.Advance(5);
 
             eventBus.Publish(new EntityMovedEvent(0, new Vector3Int(1, 1, 0), new Vector3Int(2, 1, 0), new Vector2Byte(1, 1)));
@@ -71,7 +73,7 @@ public sealed class PlayerActivityLogTests
         var logPath = CreateTempLogPath();
         try
         {
-            using var log = new PlayerActivityLog(world, CreateComponentManager(), eventBus, simulationClock, logPath, creatures: new BlueprintRegistry(), actionSourceNaming: TestActionSources.Naming());
+            using var log = new PlayerActivityLog(world, eventBus, simulationClock, logPath, EntityNaming.For(CreateComponentManager(), new BlueprintRegistry(), new ItemCatalog()), actionSourceNaming: TestActionSources.Naming());
             simulationClock.Advance(1);
 
             eventBus.Publish(new EntityMovedEvent(1, new Vector3Int(1, 1, 0), new Vector3Int(2, 1, 0), new Vector2Byte(1, 1)));
@@ -93,7 +95,7 @@ public sealed class PlayerActivityLogTests
         var logPath = CreateTempLogPath();
         try
         {
-            var log = new PlayerActivityLog(world, CreateComponentManager(), eventBus, simulationClock, logPath, creatures: new BlueprintRegistry(), actionSourceNaming: TestActionSources.Naming());
+            var log = new PlayerActivityLog(world, eventBus, simulationClock, logPath, EntityNaming.For(CreateComponentManager(), new BlueprintRegistry(), new ItemCatalog()), actionSourceNaming: TestActionSources.Naming());
             simulationClock.Advance(9);
 
             eventBus.Publish(new EntityDamagedEvent(0, 7, ActionSource.Admin, 93, 100, "Status Effect (Burning)"));
@@ -120,7 +122,7 @@ public sealed class PlayerActivityLogTests
         var logPath = CreateTempLogPath();
         try
         {
-            using var log = new PlayerActivityLog(world, CreateComponentManager(), eventBus, simulationClock, logPath, creatures: new BlueprintRegistry(), actionSourceNaming: TestActionSources.Naming());
+            using var log = new PlayerActivityLog(world, eventBus, simulationClock, logPath, EntityNaming.For(CreateComponentManager(), new BlueprintRegistry(), new ItemCatalog()), actionSourceNaming: TestActionSources.Naming());
             simulationClock.Advance(1);
 
             eventBus.Publish(new EntityDamagedEvent(1, 7, ActionSource.Admin, 93, 100, "Status Effect (Burning)"));
@@ -143,10 +145,10 @@ public sealed class PlayerActivityLogTests
         var logPath = CreateTempLogPath();
         try
         {
-            var log = new PlayerActivityLog(world, CreateComponentManager(), eventBus, simulationClock, logPath, creatures: new BlueprintRegistry(), actionSourceNaming: TestActionSources.Naming());
+            var log = new PlayerActivityLog(world, eventBus, simulationClock, logPath, EntityNaming.For(CreateComponentManager(), new BlueprintRegistry(), new ItemCatalog()), actionSourceNaming: TestActionSources.Naming());
             simulationClock.Advance(3);
 
-            eventBus.Publish(new EntityDamagedEvent(5, 12, ActionSource.FromEntity(CreateComponentManager(), IssueKeys(new EntityKeys()), 0, creatures: new BlueprintRegistry()), 88, 100, "Default Attack"));
+            eventBus.Publish(new EntityDamagedEvent(5, 12, ActionSource.FromEntity(CreateComponentManager(), IssueKeys(new EntityKeys()), 0, TestSources.NamingIn(CreateComponentManager())), 88, 100, "Default Attack"));
             log.Dispose();
 
             var contents = File.ReadAllText(log.FilePath);
@@ -171,10 +173,10 @@ public sealed class PlayerActivityLogTests
         componentManager.Merge(5, new DisplayTextComponent("Goblin1", "A goblin."));
         try
         {
-            var log = new PlayerActivityLog(world, componentManager, eventBus, simulationClock, logPath, creatures: new BlueprintRegistry(), actionSourceNaming: TestActionSources.Naming());
+            var log = new PlayerActivityLog(world, eventBus, simulationClock, logPath, EntityNaming.For(componentManager, new BlueprintRegistry(), new ItemCatalog()), actionSourceNaming: TestActionSources.Naming());
             simulationClock.Advance(4);
 
-            eventBus.Publish(new EntityDamagedEvent(5, 12, ActionSource.FromEntity(CreateComponentManager(), IssueKeys(new EntityKeys()), 0, creatures: new BlueprintRegistry()), 88, 100, "Default Attack"));
+            eventBus.Publish(new EntityDamagedEvent(5, 12, ActionSource.FromEntity(CreateComponentManager(), IssueKeys(new EntityKeys()), 0, TestSources.NamingIn(CreateComponentManager())), 88, 100, "Default Attack"));
             log.Dispose();
 
             var contents = File.ReadAllText(log.FilePath);
@@ -197,10 +199,10 @@ public sealed class PlayerActivityLogTests
         componentManager.Merge(0, new DisplayTextComponent("PlayerOne", "The player."));
         try
         {
-            var log = new PlayerActivityLog(world, componentManager, eventBus, simulationClock, logPath, creatures: new BlueprintRegistry(), actionSourceNaming: TestActionSources.Naming());
+            var log = new PlayerActivityLog(world, eventBus, simulationClock, logPath, EntityNaming.For(componentManager, new BlueprintRegistry(), new ItemCatalog()), actionSourceNaming: TestActionSources.Naming());
             simulationClock.Advance(4);
 
-            eventBus.Publish(new EntityDamagedEvent(5, 12, ActionSource.FromEntity(componentManager, IssueKeys(new EntityKeys()), 0, creatures: new BlueprintRegistry()), 88, 100, "Default Attack"));
+            eventBus.Publish(new EntityDamagedEvent(5, 12, ActionSource.FromEntity(componentManager, IssueKeys(new EntityKeys()), 0, TestSources.NamingIn(componentManager)), 88, 100, "Default Attack"));
             log.Dispose();
 
             var contents = File.ReadAllText(log.FilePath);
@@ -224,9 +226,9 @@ public sealed class PlayerActivityLogTests
         componentManager.Merge(0, new DisplayTextComponent("PlayerOne", "The player."));
         try
         {
-            var log = new PlayerActivityLog(world, componentManager, eventBus, simulationClock, logPath, creatures: new BlueprintRegistry(), actionSourceNaming: TestActionSources.Naming(entityKeys: entityKeys));
+            var log = new PlayerActivityLog(world, eventBus, simulationClock, logPath, EntityNaming.For(componentManager, new BlueprintRegistry(), new ItemCatalog()), actionSourceNaming: TestActionSources.Naming(entityKeys: entityKeys));
 
-            eventBus.Publish(new EntityDamagedEvent(0, 12, ActionSource.FromEntity(componentManager, entityKeys, 0, creatures: new BlueprintRegistry()), 88, 100, "Default Attack"));
+            eventBus.Publish(new EntityDamagedEvent(0, 12, ActionSource.FromEntity(componentManager, entityKeys, 0, TestSources.NamingIn(componentManager)), 88, 100, "Default Attack"));
             log.Dispose();
 
             var contents = File.ReadAllText(log.FilePath);
@@ -251,9 +253,9 @@ public sealed class PlayerActivityLogTests
         componentManager.Merge(5, new DisplayTextComponent("Goblin", "A goblin."));
         try
         {
-            var log = new PlayerActivityLog(world, componentManager, eventBus, simulationClock, logPath, creatures: new BlueprintRegistry(), actionSourceNaming: TestActionSources.Naming(entityKeys: entityKeys));
+            var log = new PlayerActivityLog(world, eventBus, simulationClock, logPath, EntityNaming.For(componentManager, new BlueprintRegistry(), new ItemCatalog()), actionSourceNaming: TestActionSources.Naming(entityKeys: entityKeys));
 
-            var source = ActionSource.FromEntity(componentManager, entityKeys, 5, creatures: new BlueprintRegistry(), new SourceCause(SourceCauseKind.Action, "Toxic Strike"));
+            var source = ActionSource.FromEntity(componentManager, entityKeys, 5, TestSources.NamingIn(componentManager), new SourceCause(SourceCauseKind.Action, "Toxic Strike"));
             eventBus.Publish(new EntityDamagedEvent(0, 12, source, 88, 100, "Toxic Strike"));
             log.Dispose();
 
@@ -274,7 +276,7 @@ public sealed class PlayerActivityLogTests
         var logPath = CreateTempLogPath();
         try
         {
-            var log = new PlayerActivityLog(world, CreateComponentManager(), eventBus, simulationClock, logPath, creatures: new BlueprintRegistry(), actionSourceNaming: TestActionSources.Naming());
+            var log = new PlayerActivityLog(world, eventBus, simulationClock, logPath, EntityNaming.For(CreateComponentManager(), new BlueprintRegistry(), new ItemCatalog()), actionSourceNaming: TestActionSources.Naming());
 
             eventBus.Publish(new EntityHealedEvent(0, 12f, 0, 93f, 100f, "Healing Potion"));
             log.Dispose();
@@ -296,7 +298,7 @@ public sealed class PlayerActivityLogTests
         var logPath = CreateTempLogPath();
         try
         {
-            var log = new PlayerActivityLog(world, CreateComponentManager(), eventBus, simulationClock, logPath, creatures: new BlueprintRegistry(), actionSourceNaming: TestActionSources.Naming());
+            var log = new PlayerActivityLog(world, eventBus, simulationClock, logPath, EntityNaming.For(CreateComponentManager(), new BlueprintRegistry(), new ItemCatalog()), actionSourceNaming: TestActionSources.Naming());
             simulationClock.Advance(9);
 
             eventBus.Publish(new EntityHealedEvent(0, 12f, null, 93f, 100f, "Regeneration"));
@@ -323,7 +325,7 @@ public sealed class PlayerActivityLogTests
         var logPath = CreateTempLogPath();
         try
         {
-            using var log = new PlayerActivityLog(world, CreateComponentManager(), eventBus, simulationClock, logPath, creatures: new BlueprintRegistry(), actionSourceNaming: TestActionSources.Naming());
+            using var log = new PlayerActivityLog(world, eventBus, simulationClock, logPath, EntityNaming.For(CreateComponentManager(), new BlueprintRegistry(), new ItemCatalog()), actionSourceNaming: TestActionSources.Naming());
             simulationClock.Advance(1);
 
             eventBus.Publish(new EntityHealedEvent(1, 12f, null, 93f, 100f, "Regeneration"));
@@ -346,7 +348,7 @@ public sealed class PlayerActivityLogTests
         var logPath = CreateTempLogPath();
         try
         {
-            var log = new PlayerActivityLog(world, CreateComponentManager(), eventBus, simulationClock, logPath, creatures: new BlueprintRegistry(), actionSourceNaming: TestActionSources.Naming());
+            var log = new PlayerActivityLog(world, eventBus, simulationClock, logPath, EntityNaming.For(CreateComponentManager(), new BlueprintRegistry(), new ItemCatalog()), actionSourceNaming: TestActionSources.Naming());
             simulationClock.Advance(3);
 
             eventBus.Publish(new EntityHealedEvent(5, 20f, 0, 88f, 100f, "Heal"));
@@ -372,10 +374,10 @@ public sealed class PlayerActivityLogTests
         var logPath = CreateTempLogPath();
         try
         {
-            var log = new PlayerActivityLog(world, CreateComponentManager(), eventBus, simulationClock, logPath, creatures: new BlueprintRegistry(), actionSourceNaming: TestActionSources.Naming());
+            var log = new PlayerActivityLog(world, eventBus, simulationClock, logPath, EntityNaming.For(CreateComponentManager(), new BlueprintRegistry(), new ItemCatalog()), actionSourceNaming: TestActionSources.Naming());
             simulationClock.Advance(9);
 
-            eventBus.Publish(new ImmunityBlockedEvent(0, StatusEffectType.Burning, ActionSource.FromEntity(CreateComponentManager(), IssueKeys(new EntityKeys()), 7, creatures: new BlueprintRegistry())));
+            eventBus.Publish(new ImmunityBlockedEvent(0, StatusEffectType.Burning, ActionSource.FromEntity(CreateComponentManager(), IssueKeys(new EntityKeys()), 7, TestSources.NamingIn(CreateComponentManager()))));
             log.Dispose();
 
             var contents = File.ReadAllText(log.FilePath);
@@ -398,7 +400,7 @@ public sealed class PlayerActivityLogTests
         var logPath = CreateTempLogPath();
         try
         {
-            using var log = new PlayerActivityLog(world, CreateComponentManager(), eventBus, simulationClock, logPath, creatures: new BlueprintRegistry(), actionSourceNaming: TestActionSources.Naming());
+            using var log = new PlayerActivityLog(world, eventBus, simulationClock, logPath, EntityNaming.For(CreateComponentManager(), new BlueprintRegistry(), new ItemCatalog()), actionSourceNaming: TestActionSources.Naming());
             simulationClock.Advance(1);
 
             eventBus.Publish(new ImmunityBlockedEvent(1, StatusEffectType.Poison, ActionSource.Admin));
@@ -421,10 +423,10 @@ public sealed class PlayerActivityLogTests
         var logPath = CreateTempLogPath();
         try
         {
-            var log = new PlayerActivityLog(world, CreateComponentManager(), eventBus, simulationClock, logPath, creatures: new BlueprintRegistry(), actionSourceNaming: TestActionSources.Naming());
+            var log = new PlayerActivityLog(world, eventBus, simulationClock, logPath, EntityNaming.For(CreateComponentManager(), new BlueprintRegistry(), new ItemCatalog()), actionSourceNaming: TestActionSources.Naming());
             simulationClock.Advance(3);
 
-            eventBus.Publish(new ImmunityBlockedEvent(5, StatusEffectType.Poison, ActionSource.FromEntity(CreateComponentManager(), IssueKeys(new EntityKeys()), 0, creatures: new BlueprintRegistry())));
+            eventBus.Publish(new ImmunityBlockedEvent(5, StatusEffectType.Poison, ActionSource.FromEntity(CreateComponentManager(), IssueKeys(new EntityKeys()), 0, TestSources.NamingIn(CreateComponentManager()))));
             log.Dispose();
 
             var contents = File.ReadAllText(log.FilePath);

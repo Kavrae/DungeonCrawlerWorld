@@ -44,6 +44,8 @@ public abstract class ContainerInventoryWindow(
     private bool _gridScrolls;
     private bool _windowSizeStale;
     private float _summaryHeight;
+    private readonly List<TextWindow> _summaryLines = [];
+    private SummarySubject _summarySubject;
     private CurrencyRowContent _currencyRow = null!;
     private readonly KeyedCache<(int StackCount, int? Capacity), string> _stackCountText = new();
     private readonly KeyedCache<(int Count, int HiddenCount), FormattedText> _selectionCountText = new();
@@ -77,8 +79,15 @@ public abstract class ContainerInventoryWindow(
     /// <summary>The view this window's grid shows, switched elsewhere (the shop's, from the player's Inventory window); null for a grid always in Icon view (the loot window).</summary>
     protected virtual GridViewSetting? GridViewSetting => null;
 
-    /// <summary>The summary's lines beside the icon, top to bottom -- built once, when the window opens; each wraps and pushes what follows down.</summary>
-    protected abstract IReadOnlyList<string> BuildSummaryLines();
+    /// <summary>The summary's lines beside the icon, top to bottom -- built when the window opens and again when Subject changes; each wraps and pushes what follows down.</summary>
+    protected abstract IReadOnlyList<FormattedText> BuildSummaryLines();
+
+    /// <summary>What the summary's lines depend on that can change while the window is open; the default for a window whose lines never change.</summary>
+    protected virtual SummarySubject Subject => default;
+
+    /// <param name="OnlyItemShown">The item an item pile is named after while it holds only that.</param>
+    /// <param name="IsDead">Whether there is a death to tell of.</param>
+    protected readonly record struct SummarySubject(Guid? OnlyItemShown, bool IsDead);
 
     private float GridColumnsWidth => GridColumns * GridCellWidth + (GridColumns - 1) * InventoryGridContent.CellGap;
 
@@ -95,6 +104,7 @@ public abstract class ContainerInventoryWindow(
         _gridScrolls = false;
         _windowSizeStale = false;
         _summaryHeight = IconSize.Y;
+        _summaryLines.Clear();
         OnConfigured();
 
         // This window is the secondary target for as long as it exists, so its currency row only ever offers "Take".
@@ -130,6 +140,7 @@ public abstract class ContainerInventoryWindow(
     {
         base.Update(gameTime);
         FitFooterToCurrency();
+        FollowSummarySubject();
         FitGridToCells();
         UpdateGridHeader();
     }
@@ -189,8 +200,40 @@ public abstract class ContainerInventoryWindow(
             SetWindowSize();
         }
 
-        _gridWindow.SetBounds(new Vector2(0, GridTop), new Vector2(GridWidth, rows * RowHeight));
+        PlaceGridAndHeader();
+    }
+
+    private void PlaceGridAndHeader()
+    {
+        _gridWindow.SetBounds(new Vector2(0, GridTop), new Vector2(GridWidth, _gridRows * RowHeight));
         _gridHeader.SetBounds(new Vector2(0, _summaryHeight + Padding), new Vector2(GridWidth, TextLineHeight));
+    }
+
+    /// <summary>Builds the summary's lines again when what they depend on has changed, moving the grid only when they need another height.</summary>
+    private void FollowSummarySubject()
+    {
+        if (Subject == _summarySubject)
+        {
+            return;
+        }
+
+        var previousHeight = _summaryHeight;
+        BuildSummaryText();
+        if (_summaryHeight == previousHeight)
+        {
+            return;
+        }
+
+        if (IsTemporarilyPlaced)
+        {
+            _windowSizeStale = true;
+        }
+        else
+        {
+            SetWindowSize();
+        }
+
+        PlaceGridAndHeader();
     }
 
     /// <summary>Whether the inventory can take one more stack: always without a StackCapacity (a shop), else while it holds fewer.</summary>
@@ -222,28 +265,35 @@ public abstract class ContainerInventoryWindow(
         icon.Configure(EntityId, IconSize);
         AddChild(icon);
 
+        BuildSummaryText();
+        SetWindowSize();
+    }
+
+    /// <summary>Replaces the summary's lines, each as tall as its text wraps to, and measures the summary's height from them.</summary>
+    private void BuildSummaryText()
+    {
+        foreach (var line in _summaryLines)
+        {
+            ElementPoolService.CloseElement(line);
+        }
+
+        _summaryLines.Clear();
+        _summarySubject = Subject;
+
         var textX = IconSize.X + Padding;
         var textWidth = GridColumnsWidth - textX;
-        var textLines = new List<(TextWindow Line, float Height)>();
         var textHeight = 0f;
         foreach (var text in BuildSummaryLines())
         {
             var line = CreateTextLine(new Vector2(textX, textHeight), new Vector2(textWidth, TextLineHeight), text);
             AddChild(line);
             var lineHeight = TextLineHeight + (line.TextLayout.LineCount - 1) * line.ContentFont.LineHeight;
-            textLines.Add((line, lineHeight));
+            line.SetBounds(new Vector2(textX, textHeight), new Vector2(textWidth, lineHeight));
+            _summaryLines.Add(line);
             textHeight += lineHeight;
         }
 
         _summaryHeight = System.Math.Max(textHeight, IconSize.Y);
-        SetWindowSize();
-
-        var lineTop = 0f;
-        foreach (var (line, lineHeight) in textLines)
-        {
-            line.SetBounds(new Vector2(textX, lineTop), new Vector2(textWidth, lineHeight));
-            lineTop += lineHeight;
-        }
     }
 
     /// <summary>The line above the grid: the stack count on the left (how many are selected, while several are), room on the right for what an inventory will also show (weight).</summary>
@@ -254,7 +304,7 @@ public abstract class ContainerInventoryWindow(
 
     }
 
-    private TextWindow CreateTextLine(Vector2 position, Vector2 size, string text) =>
+    private TextWindow CreateTextLine(Vector2 position, Vector2 size, FormattedText text) =>
         ElementPoolService.CreateElement<TextWindow>(this, new ElementOptions
         {
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = false },

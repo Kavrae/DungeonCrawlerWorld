@@ -1,6 +1,8 @@
 using Game.Blueprints;
 using Engine.ECS.Components;
 using Engine.ECS.Entities;
+using Game.Modules.Inventory;
+using Game.Spawning;
 using Game.World;
 
 namespace Tests.Fixtures;
@@ -20,6 +22,10 @@ internal static class TestSources
             entityKeys.Issue(id);
         }
 
-        return ActionSource.FromEntity(BuiltInTestComponents.RegisterAll(new ComponentManager(initialEntityCapacity: entityId + 1, initialComponentCapacity: 1)), entityKeys, entityId, creatures: new BlueprintRegistry());
+        var componentManager = BuiltInTestComponents.RegisterAll(new ComponentManager(initialEntityCapacity: entityId + 1, initialComponentCapacity: 1));
+        return ActionSource.FromEntity(componentManager, entityKeys, entityId, NamingIn(componentManager));
     }
+
+    /// <summary>What entities in componentManager are called with no blueprints or items: by their own DisplayTextComponent alone.</summary>
+    public static EntityNaming NamingIn(ComponentManager componentManager) => EntityNaming.For(componentManager, new BlueprintRegistry(), new ItemCatalog());
 }

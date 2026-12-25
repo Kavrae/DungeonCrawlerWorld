@@ -98,7 +98,7 @@ public sealed class ActionsWindowTests
             TestActionStateViews.TargetResolution(componentManager, world, world.EntityKeys),
             new EventBus());
         var actionTargeting = new ActionTargetingController(
-            world, mapViewState, ThreeQuarterTestView.CameraOver(new MapViewQuery(world, componentManager, new Game.Terrain.TerrainRegistry(), creatures: new BlueprintRegistry(), new SimulationClock(), Game.Modules.Sight.SeesEverything.Instance)), ui.Layers, itemCatalog,
+            world, mapViewState, ThreeQuarterTestView.CameraOver(new MapViewQuery(world, componentManager, new Game.Terrain.TerrainRegistry(), creatures: new BlueprintRegistry(), new Game.Modules.Inventory.ItemCatalog(), new SimulationClock(), Game.Modules.Sight.SeesEverything.Instance)), ui.Layers, itemCatalog,
             new TransformView(componentManager), new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog, world), actionStateView,
             TestActionStateViews.Targeting(componentManager, world, actionCatalog, itemCatalog, world.EntityKeys),
             playerCommands, simulationClock: new SimulationClock(), dropPlacement: new TestPlayerItemDrops(), menuCommands: menuCommands);

@@ -1,8 +1,6 @@
 using Engine.Diagnostics;
-using Engine.ECS.Components;
 using Engine.ECS.Systems;
 using Engine.Events;
-using Game.Blueprints;
 using Game.Modules.Immunity;
 using Game.Spawning;
 using Game.Views;
@@ -26,13 +24,14 @@ public sealed class PlayerActivityLog : IDisposable
 
     /// <param name="logFilePath">The log's name and folder: lines go to a file per day beside it (RollingLogFile).</param>
     /// <param name="simulationClock">The frame each line is stamped with.</param>
+    /// <param name="entityNaming">Names each entity a line is about.</param>
     /// <param name="actionSourceNaming">Names the source of each damage and blocked-effect line.</param>
-    public PlayerActivityLog(Game.World.World world, ComponentManager componentManager, EventBus eventBus, SimulationClock simulationClock, string logFilePath, BlueprintRegistry creatures, ActionSourceNaming actionSourceNaming)
+    public PlayerActivityLog(Game.World.World world, EventBus eventBus, SimulationClock simulationClock, string logFilePath, EntityNaming entityNaming, ActionSourceNaming actionSourceNaming)
     {
         _world = world;
         _simulationClock = simulationClock;
         _actionSourceNaming = actionSourceNaming;
-        _naming = EntityNaming.For(componentManager, creatures);
+        _naming = entityNaming;
 
         _writer = new RollingLogFile(logFilePath);
 

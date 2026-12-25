@@ -27,7 +27,7 @@ public sealed class NeighborhoodStreamerTests
 
     private static readonly Vector3Int Reference = new(10, 5, (int)MapLayer.Ground);
 
-    private sealed record Session(Game.World.World World, EcsContext Ecs, ProcessingTierResolver Resolver, NeighborhoodStreamer Streamer, FrameEventBuffer<EntityMovedEvent> MovedEntities, BlueprintRegistry Definitions, CreatureSkeletons Skeletons, EntityFactory Factory);
+    private sealed record Session(Game.World.World World, EcsContext Ecs, ProcessingTierResolver Resolver, NeighborhoodStreamer Streamer, FrameEventBuffer<EntityMovedEvent> MovedEntities, BlueprintRegistry Definitions, CreatureSkeletons Skeletons, EntityFactory Factory, Game.Modules.Inventory.ItemCatalog Items);
 
     private static Session Build(int budgetPerFrame = NeighborhoodStreamer.DefaultBudgetPerFrame)
     {
@@ -45,7 +45,7 @@ public sealed class NeighborhoodStreamerTests
 
         var builder = new TestMapBuilder(ecs.EntityManager, factory, result.Catalogs.Terrain, result.Catalogs.Auras, result.Catalogs.Definitions, result.Catalogs.Areas, result.Internals.UniqueEntities);
         var streamer = new NeighborhoodStreamer(world, ecs.EntityManager, ecs.ComponentManager.GetDirectPool<TransformComponent>(), ecs.EventBus, result.Internals.ProcessingTierResolver, records, builder, result.Internals.Skeletons) { BudgetPerFrame = budgetPerFrame };
-        return new Session(world, ecs, result.Internals.ProcessingTierResolver, streamer, result.Internals.MovedEntities, result.Catalogs.Definitions, result.Internals.Skeletons, factory);
+        return new Session(world, ecs, result.Internals.ProcessingTierResolver, streamer, result.Internals.MovedEntities, result.Catalogs.Definitions, result.Internals.Skeletons, factory, result.Catalogs.ItemCatalog);
     }
 
     /// <summary>Pumps the streamer until it has nothing left to do, returning how many entities each frame created or destroyed.</summary>
@@ -243,11 +243,11 @@ public sealed class NeighborhoodStreamerTests
         var session = Build();
         var components = session.Ecs.ComponentManager;
         // A creature is named by its race rather than by a component of its own (see EntityNaming).
-        var naming = EntityNaming.For(components, session.Definitions);
+        var naming = EntityNaming.For(components, session.Definitions, session.Items);
         var corpseEntityId = EntitiesIn(session, 0, 0).First(entityId => naming.TryGetName(entityId, out _));
         var killerEntityId = EntitiesIn(session, 1, 0).First(entityId => naming.TryGetName(entityId, out _));
         var killerName = naming.NameOf(killerEntityId);
-        components.GetPackedPool<DeadComponent>().Add(corpseEntityId, new DeadComponent(ActionSource.FromEntity(components, session.Ecs.EntityManager.Keys, killerEntityId, session.Definitions), DiedAtFrame: 0));
+        components.GetPackedPool<DeadComponent>().Add(corpseEntityId, new DeadComponent(ActionSource.FromEntity(components, session.Ecs.EntityManager.Keys, killerEntityId, naming), DiedAtFrame: 0));
 
         session.Streamer.TryRequestRegenerate(1, 0);
         RunUntilIdle(session);
@@ -297,7 +297,7 @@ public sealed class NeighborhoodStreamerTests
 
         var builder = new TestMapBuilder(ecs.EntityManager, factory, result.Catalogs.Terrain, result.Catalogs.Auras, result.Catalogs.Definitions, result.Catalogs.Areas, result.Internals.UniqueEntities);
         var streamer = new NeighborhoodStreamer(world, ecs.EntityManager, ecs.ComponentManager.GetDirectPool<TransformComponent>(), ecs.EventBus, result.Internals.ProcessingTierResolver, records, builder, skeletons);
-        return new Session(world, ecs, result.Internals.ProcessingTierResolver, streamer, result.Internals.MovedEntities, result.Catalogs.Definitions, skeletons, factory);
+        return new Session(world, ecs, result.Internals.ProcessingTierResolver, streamer, result.Internals.MovedEntities, result.Catalogs.Definitions, skeletons, factory, result.Catalogs.ItemCatalog);
     }
 
     /// <summary>Moves the player a neighborhood along and shifts the window there, the way ProcessingTierSystem does.</summary>

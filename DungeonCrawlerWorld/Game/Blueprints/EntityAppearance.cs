@@ -20,7 +20,7 @@ public sealed class EntityAppearance
     private readonly IReadOnlyList<string> _displayNames;
     private readonly string _nameSuffix;
 
-    internal EntityAppearance(string? name, IReadOnlyList<string> displayNames, IReadOnlyList<string> nameSuffixes, string description, string glyph, Color glyphColor, Guid? spriteId, Guid? openedSpriteId, IReadOnlyList<string> missing)
+    internal EntityAppearance(string? name, IReadOnlyList<string> displayNames, IReadOnlyList<string> nameSuffixes, string description, string glyph, Color glyphColor, Guid? spriteId, Guid? openedSpriteId, bool showsOnlyItemHeld, IReadOnlyList<string> missing)
     {
         _name = name;
         _displayNames = displayNames;
@@ -30,6 +30,7 @@ public sealed class EntityAppearance
         GlyphColor = glyphColor;
         SpriteId = spriteId;
         OpenedSpriteId = openedSpriteId;
+        ShowsOnlyItemHeld = showsOnlyItemHeld;
         Missing = missing;
     }
 
@@ -45,6 +46,9 @@ public sealed class EntityAppearance
 
     /// <summary>The sprite manifest entry the entity draws as once it has been opened, or null when opening it changes nothing.</summary>
     public Guid? OpenedSpriteId { get; }
+
+    /// <summary>Whether the entity looks like, and is called, the one item it holds while it holds only that (ItemPileContents).</summary>
+    public bool ShowsOnlyItemHeld { get; }
 
     /// <summary>Whether the blueprint declares the entity's whole name, which nothing composed onto it -- a class, a suffix -- extends.</summary>
     public bool HasExplicitName => _name is not null;

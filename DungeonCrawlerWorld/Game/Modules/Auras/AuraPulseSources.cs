@@ -4,11 +4,11 @@ using Engine.ECS.Entities;
 using Engine.ECS.Systems;
 using Engine.Math;
 using Engine.Tiles;
-using Game.Blueprints;
 using Game.Modules.Auras.Components;
 using Game.Modules.Auras.Systems;
 using Game.Modules.Core.Components;
 using Game.Modules.Movement.Components;
+using Game.Spawning;
 using Game.Views;
 using Game.World;
 
@@ -28,7 +28,7 @@ namespace Game.Modules.Auras;
 /// per frame. A carrier that isn't simulated pulses nothing, so it is never counted, and an unbuilt one is never read. Pools are fetched on first use, so a build without the Auras module never asks for them.
 /// </para>
 /// </remarks>
-public sealed class AuraPulseSources(ComponentManager componentManager, EntityKeys entityKeys, BlueprintRegistry definitions, IOccupiedCellQuery occupiedCells, ISightBlockers walls, AuraCatalog auras, SimulationScope simulationScope)
+public sealed class AuraPulseSources(ComponentManager componentManager, EntityKeys entityKeys, EntityNaming entityNaming, IOccupiedCellQuery occupiedCells, ISightBlockers walls, AuraCatalog auras, SimulationScope simulationScope)
 {
     private MultiComponentPool<AuraSourceComponent>? _sources;
     private DirectComponentPool<TransformComponent>? _transforms;
@@ -94,7 +94,7 @@ public sealed class AuraPulseSources(ComponentManager componentManager, EntityKe
     {
         VisitSourcesReaching(position, (carrierId, source, value) =>
         {
-            var credit = ActionSource.FromEntity(componentManager, entityKeys, carrierId, definitions);
+            var credit = ActionSource.FromEntity(componentManager, entityKeys, carrierId, entityNaming);
             if (!strongestByAura.TryGetValue(source.AuraId, out var held) || value > held.Power || (value == held.Power && credit.Key.Value < held.Credit.Key.Value))
             {
                 strongestByAura[source.AuraId] = (value, credit);
