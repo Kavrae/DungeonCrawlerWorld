@@ -26,6 +26,7 @@ public sealed class ItemDropRefusals(ComponentManager componentManager, ItemCata
         return drop.Kind switch
         {
             ItemDropKind.Stack => RefusalForStack(dropperEntityId, drop.StackInstanceId),
+            ItemDropKind.Stacks => RefusalForStacks(dropperEntityId, drop.StackInstanceIds!),
             _ => HoldsCurrency(dropperEntityId, in drop) ? ItemDropRefusal.None : ItemDropRefusal.NothingToDrop,
         };
     }
@@ -34,6 +35,29 @@ public sealed class ItemDropRefusals(ComponentManager componentManager, ItemCata
         InventoryQueries.TryFindByStackInstanceId(_inventoryStacks, dropperEntityId, stackInstanceId, out var stack)
             ? RefusalFor(dropperEntityId, in stack)
             : ItemDropRefusal.NothingToDrop;
+
+    /// <remarks>One stack that can't be dropped refuses them all, but one the dropper no longer holds is passed over while any is left.</remarks>
+    private ItemDropRefusal RefusalForStacks(int dropperEntityId, ItemStackInstanceIds stackInstanceIds)
+    {
+        var holdsAny = false;
+        foreach (var stackInstanceId in stackInstanceIds)
+        {
+            var refusal = RefusalForStack(dropperEntityId, stackInstanceId);
+            if (refusal == ItemDropRefusal.NothingToDrop)
+            {
+                continue;
+            }
+
+            if (refusal != ItemDropRefusal.None)
+            {
+                return refusal;
+            }
+
+            holdsAny = true;
+        }
+
+        return holdsAny ? ItemDropRefusal.None : ItemDropRefusal.NothingToDrop;
+    }
 
     private ItemDropRefusal RefusalFor(int dropperEntityId, in InventoryItemStackComponent stack)
     {

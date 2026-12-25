@@ -803,7 +803,7 @@ public sealed class HotbarContent(
                 ToggleActiveMarker.Draw(spriteBatch, contentBounds, alpha);
             }
 
-            if (state.Stack.StackInstanceId == mapViewState.SelectedItemStackInstanceId)
+            if (mapViewState.ItemSelection.IsSelected(playerEntityId, state.Stack.StackInstanceId))
             {
                 DrawSelectionGlow(spriteBatch, bounds);
             }

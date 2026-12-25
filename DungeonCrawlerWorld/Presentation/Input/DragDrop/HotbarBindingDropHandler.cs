@@ -10,7 +10,7 @@ namespace Presentation.Input.DragDrop;
 /// <remarks>
 /// The unbind-then-bind sequencing is HotbarContent.ResolveDroppedBinding's, on the one hotbar this handler is registered
 /// for -- a drag that left one of its bound slots unbinds it wherever it lands. Never bindable:
-/// currency (no hotbar concept), and an item from another entity's inventory (a
+/// currency (no hotbar concept), several stacks (a slot holds one), and an item from another entity's inventory (a
 /// corpse's, say -- a slot references one of the player's own stacks); hovering a slot with one shows the refusal cursor
 /// the whole time, as does hovering a slot that can't hold what is dragged (HotbarContent.CanSlotHold: the default attack's). The hotbar's accepting glow starts with the drag ghost, not on press, so tapping a slot to arm it never
 /// flashes every slot.
@@ -19,7 +19,7 @@ public sealed class HotbarBindingDropHandler(HotbarContent hotbarContent, IPlaye
 {
     public void OnDragGhostShown(object payload)
     {
-        if (payload is DragPayload drag && !IsFromNonPlayerInventory(drag))
+        if (payload is DragPayload { CanBindToHotbar: true } drag && !IsFromNonPlayerInventory(drag))
         {
             hotbarContent.BeginAcceptingDrag(drag);
         }

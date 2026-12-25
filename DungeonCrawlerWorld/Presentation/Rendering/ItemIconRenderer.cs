@@ -27,7 +27,16 @@ public static class ItemIconRenderer
     public static void DrawBottomAligned(SpriteEffectBatch spriteBatch, SpriteFontBase font, string text, Vector2 textSize, Vector2 contentPosition, Vector2 contentSize, bool alignRight, Color textColor)
     {
         var x = alignRight ? contentPosition.X + contentSize.X - textSize.X - QuantityTextPadding.X : contentPosition.X + QuantityTextPadding.X;
-        var textPosition = new Vector2(x, contentPosition.Y + contentSize.Y - textSize.Y - QuantityTextPadding.Y);
+        DrawShadowed(spriteBatch, font, text, new Vector2(x, contentPosition.Y + contentSize.Y - textSize.Y - QuantityTextPadding.Y), textColor);
+    }
+
+    /// <summary>Draws how many stacks an icon stands for in its top right corner, styled as its quantity is.</summary>
+    /// <param name="stackCountTextSize">stackCountText's measured size, from the caller's TextSizeCache.</param>
+    public static void DrawStackCountBadge(SpriteEffectBatch spriteBatch, SpriteFontBase font, string stackCountText, Vector2 stackCountTextSize, Vector2 contentPosition, Vector2 contentSize) =>
+        DrawShadowed(spriteBatch, font, stackCountText, new Vector2(contentPosition.X + contentSize.X - stackCountTextSize.X - QuantityTextPadding.X, contentPosition.Y + QuantityTextPadding.Y), QuantityTextColor);
+
+    private static void DrawShadowed(SpriteEffectBatch spriteBatch, SpriteFontBase font, string text, Vector2 textPosition, Color textColor)
+    {
         spriteBatch.DrawString(font, text, textPosition, QuantityShadowColor);
         spriteBatch.DrawString(font, text, textPosition + QuantityShadowOffset, textColor);
     }

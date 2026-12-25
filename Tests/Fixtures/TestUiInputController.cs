@@ -48,6 +48,11 @@ internal static class TestUiInputController
         AddKeyPress(inputHandlers, Keys.O, abilityScoreWindowController is null ? null : abilityScoreWindowController.ToggleAbilityScoreWindow);
         AddKeyPress(inputHandlers, Keys.F3, diagnosticsWindowController is null ? null : diagnosticsWindowController.ToggleDiagnosticsWindow);
         AddKeyPress(inputHandlers, Keys.T, targetingModeSwitch is null ? null : targetingModeSwitch.Switch);
+        pointerState ??= new PointerState();
+        if (mapViewState is not null)
+        {
+            inputHandlers.Add(new SelectAllItemsInputHandler(pointerState, layers, mapViewState.ItemSelection));
+        }
 
         if (itemComparisonController is not null)
         {
@@ -71,7 +76,7 @@ internal static class TestUiInputController
             contentDropHandlers.Insert(0, new HotbarBindingDropHandler(hotbarContent, playerQuery));
         }
 
-        return new(layers, screenSize, pointerState ?? new PointerState(), inputHandlers, contentDropHandlers, contextMenuController?.Dropdowns);
+        return new(layers, screenSize, pointerState, inputHandlers, contentDropHandlers, contextMenuController?.Dropdowns);
     }
 
     private static void AddKeyPress(List<IUiInputHandler> inputHandlers, Keys key, Action? onPressed)

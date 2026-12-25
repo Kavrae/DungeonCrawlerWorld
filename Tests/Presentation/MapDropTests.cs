@@ -227,7 +227,7 @@ public sealed class MapDropTests
         harness.Handler.TryDrop(gold.WithAmountFor(KeyModifiers.Shift, 21), HitAt(harness, PlayerPosition), Point.Zero);
 
         CollectionAssert.AreEqual(
-            new[] { ItemDrop.OfCurrency(CurrencyType.Gold, TransferAmount.Exactly(10)), ItemDrop.OfCurrency(CurrencyType.Gold, TransferAmount.Exactly(7)) },
+            new[] { ItemDrop.OfCurrency(CurrencyType.Gold, TransferAmount.Half), ItemDrop.OfCurrency(CurrencyType.Gold, TransferAmount.Exactly(7)) },
             harness.Drops.PlacedDrops.Select(placed => placed.Drop).ToArray());
         Assert.AreEqual(("Gold", "Drop", 21), (harness.Prompt.Requests.Single().Title.Text, harness.Prompt.Requests.Single().AcceptLabel.Text, harness.Prompt.Requests.Single().Maximum));
     }
@@ -360,9 +360,39 @@ public sealed class MapDropTests
         Assert.IsTrue(harness.Handler.TryDrop(PartOf(harness, stackInstanceId, KeyModifiers.Shift), hit, Point.Zero));
 
         CollectionAssert.AreEqual(
-            new[] { (ItemDrop.OfStack(stackInstanceId, TransferAmount.Exactly(10)), AdjacentTile), (ItemDrop.OfStack(stackInstanceId, TransferAmount.Exactly(7)), AdjacentTile) },
+            new[] { (ItemDrop.OfStack(stackInstanceId, TransferAmount.Half), AdjacentTile), (ItemDrop.OfStack(stackInstanceId, TransferAmount.Exactly(7)), AdjacentTile) },
             harness.Drops.PlacedDrops);
         Assert.AreEqual(isOntoAChest ? "Add" : "Drop", harness.Prompt.Requests[0].AcceptLabel.Text);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void SeveralStacks_ArePutDownAsOneDrop_AskedForOnce(bool isOntoAChest)
+    {
+        var harness = Build();
+        if (isOntoAChest)
+        {
+            PlaceChest(harness, 10, AdjacentTile);
+        }
+
+        var stacks = new ItemStackInstanceIds(
+        [
+            InventoryActions.AddItem(harness.ComponentManager, PlayerEntityId, PotionItemId, quantity: 5),
+            InventoryActions.AddItem(harness.ComponentManager, PlayerEntityId, Guid.NewGuid(), quantity: 2),
+        ]);
+        var several = new DragPayload(DragPayloadOrigin.InventoryCell, SeveralStacks: new DraggedStacks(stacks, stacks[1]), OriginEntityId: PlayerEntityId);
+        var hit = HitAt(harness, AdjacentTile);
+        harness.Prompt.Answer = 3;
+
+        Assert.IsFalse(harness.Handler.IsDropRefusedAt(several, hit, Point.Zero));
+        Assert.IsTrue(harness.Handler.TryDrop(several, hit, Point.Zero));
+        Assert.IsTrue(harness.Handler.TryDrop(several.WithAmountFor(KeyModifiers.Shift, 5), hit, Point.Zero));
+
+        CollectionAssert.AreEqual(
+            new[] { (ItemDrop.OfStacks(stacks, TransferAmount.Whole), AdjacentTile), (ItemDrop.OfStacks(stacks, TransferAmount.Exactly(3)), AdjacentTile) },
+            harness.Drops.PlacedDrops);
+        Assert.AreEqual(5, harness.Prompt.Requests.Single().Maximum);
     }
 
     [TestMethod]

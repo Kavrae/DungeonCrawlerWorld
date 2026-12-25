@@ -149,6 +149,7 @@ public static class ShellBootstrapper
             new HotbarKeyInputHandler(actionTargetingController),
             new KeyPressInputHandler(Keys.F3, diagnosticsController.ToggleDiagnosticsWindow),
             new KeyPressInputHandler(Keys.T, targetingModeSwitch.Switch),
+            new SelectAllItemsInputHandler(pointerState, uiLayers, mapViewState.ItemSelection),
             new ComparisonInputHandler(itemWindows.ItemComparison),
             new ComparisonInputHandler(actionDetails.Comparison),
             new HotbarInputHandler(hotbarController),

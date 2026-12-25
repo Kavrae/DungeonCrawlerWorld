@@ -38,17 +38,11 @@ public sealed class InventoryWindowController(
     /// </summary>
     public Func<int?>? GetSecondaryTargetEntityId { get; set; }
 
-    /// <summary>Settable late-bound callback for "the player clicked a real single-stack item cell in their own inventory grid" -- wired by ItemWindowCoordinator to ItemDetailsWindowController.Open once that controller exists (built after this one, and itself depends on this controller's PlayerInventoryWindow accessor, so the two can't reference each other via constructor injection -- same ordering cycle GetSecondaryTargetEntityId already breaks the same way). Threaded down to the player's own InventoryManagementWindow via CreateInventoryWindow's Configure call, and from there to every tab's own InventoryGridContent.</summary>
-    public Action<int, uint>? OnItemSelected { get; set; }
-
-    /// <summary>Settable late-bound callback for "the player chose Activate (or double-clicked) an inventory item cell" -- wired by ItemWindowCoordinator to arm the item via ActionTargetingController.ArmItemFromStack (which closes this window itself as part of arming -- see its own doc comment), the same ordering reason OnItemSelected is wired the same way. Threaded the same path.</summary>
+    /// <summary>Settable late-bound callback for "the player chose Activate (or double-clicked) an inventory item cell" -- wired by ItemWindowCoordinator to arm the item via ActionTargetingController.ArmItemFromStack (which closes this window itself as part of arming -- see its own doc comment), which is built after this one. Threaded through InventoryManagementWindow.Configure to every tab's InventoryGridContent.</summary>
     public Action<int, uint>? OnActivateRequested { get; set; }
 
     /// <summary>Settable late-bound callback for "the player chose Activate (or double-clicked) a loot box" -- wired by ItemWindowCoordinator to open every loot box the player holds (see LootboxCommands.OpenAll). Threaded the same path as OnActivateRequested.</summary>
     public Action<int>? OnOpenLootboxesRequested { get; set; }
-
-    /// <summary>Settable late-bound notification fired when the player's Inventory window closes.</summary>
-    public Action? OnClosed { get; set; }
 
     /// <summary>Opens the player's own Inventory window if it isn't already -- idempotent, same as WindowLifecycle.Open itself. Lets something other than the Inventory menu command (clicking a corpse to loot it) open it too.</summary>
     public void OpenInventoryWindow() => _windowLifecycle.Open();
@@ -59,7 +53,7 @@ public sealed class InventoryWindowController(
     public void Initialize(UiLayerStack layers)
     {
         _uiLayers = layers;
-        _windowLifecycle = new WindowLifecycle<InventoryManagementWindow>(CreateInventoryWindow, IsInventoryDisabled, layers, () => OnClosed?.Invoke(), itemWindows);
+        _windowLifecycle = new WindowLifecycle<InventoryManagementWindow>(CreateInventoryWindow, IsInventoryDisabled, layers, static () => { }, itemWindows);
     }
 
     /// <summary>Whether the player's inventory is disabled (InventoryDisabledComponent): its window won't open, and the Inventory menu command greys.</summary>
@@ -96,7 +90,6 @@ public sealed class InventoryWindowController(
         window.Configure(
             world.PlayerEntityId,
             () => GetSecondaryTargetEntityId?.Invoke(),
-            (entityId, stackInstanceId) => OnItemSelected?.Invoke(entityId, stackInstanceId),
             (entityId, stackInstanceId) => OnActivateRequested?.Invoke(entityId, stackInstanceId),
             entityId => OnOpenLootboxesRequested?.Invoke(entityId));
         DynamicHudContextMenus.WireCloseContextMenu(window, contextMenuController, _uiLayers);

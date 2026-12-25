@@ -108,6 +108,34 @@ public sealed class PlayerMovementControllerTests
     }
 
     [TestMethod]
+    public void AKeyPressedWithControlHeld_MovesNothing_UntilItIsPressedAgain()
+    {
+        var harness = Build(isStepping: false);
+
+        harness.Frame(10, Keys.LeftControl);
+        harness.Frame(11, Keys.LeftControl, Keys.D);
+        harness.Frame(12, Keys.LeftControl, Keys.D);
+        harness.Frame(13, Keys.D);
+        Assert.IsNull(harness.NextMapPosition);
+
+        harness.Frame(14);
+        harness.Frame(15, Keys.D);
+        Assert.AreEqual(East, harness.NextMapPosition);
+    }
+
+    [TestMethod]
+    public void AKeyHeldBeforeControl_GoesOnWalking()
+    {
+        var harness = Build();
+
+        harness.Frame(10, Keys.D);
+        harness.Frame(30, Keys.LeftControl, Keys.D);
+        harness.Frame(StepEndsAtFrame - 1, Keys.LeftControl, Keys.D);
+
+        Assert.AreEqual(East, harness.NextMapPosition);
+    }
+
+    [TestMethod]
     public void FreshPress_DuringAStep_WritesNothingUntilItEnds()
     {
         var harness = Build();

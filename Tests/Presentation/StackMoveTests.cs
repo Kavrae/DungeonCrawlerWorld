@@ -12,7 +12,9 @@ public sealed class StackMoveTests
     private readonly List<TransferAmount> _moved = [];
     private readonly TestAmountPrompt _prompt = new();
 
-    private StackMove Move(string verb, int held, int most) => new("Potion", verb, held, most, _moved.Add);
+    private StackMove Move(string verb, int held, int most) => new("Potion", verb, [held], most, _moved.Add);
+
+    private StackMove MoveSeveral(string verb, params int[] held) => new($"{held.Length} stacks", verb, held, held.Max(), _moved.Add);
 
     private static string[] Labels(IEnumerable<DropdownOption> options) => options.Select(option => option.Label.Text).ToArray();
 
@@ -27,7 +29,7 @@ public sealed class StackMoveTests
         option.Submenu![0].OnSelect();
         option.Submenu![1].OnSelect();
         option.Submenu![2].OnSelect();
-        CollectionAssert.AreEqual(new[] { TransferAmount.Whole, TransferAmount.Exactly(10), TransferAmount.Exactly(1) }, _moved);
+        CollectionAssert.AreEqual(new[] { TransferAmount.Whole, TransferAmount.Half, TransferAmount.Exactly(1) }, _moved);
     }
 
     [TestMethod]
@@ -99,9 +101,9 @@ public sealed class StackMoveTests
     }
 
     [TestMethod]
-    public void AtAPrice_EachAmountShowsWhatItCosts_AndOneBeyondTheMostIsDisabled()
+    public void AtAPrice_EachAmountShowsWhatItCosts_AndOneThatIsRefusedIsDisabled()
     {
-        var option = (Move("Buy", held: 20, most: 6) with { PriceOf = static quantity => quantity * 5 }).ToOption(_prompt);
+        var option = (Move("Buy", held: 20, most: 6) with { PriceOf = static amount => amount.UnitsOf(20) * 5, IsAllowed = static amount => amount.UnitsOf(20) <= 6 }).ToOption(_prompt);
         var amounts = option.Submenu!;
 
         CollectionAssert.AreEqual(new[] { "All - 100G", "Half (10) - 50G", "One - 5G", "Choose" }, Labels(amounts));
@@ -113,12 +115,66 @@ public sealed class StackMoveTests
     }
 
     [TestMethod]
+    [DataRow("Give", 0, "Give 3 stacks")]
+    [DataRow("Give", 1, "Give 3 stacks (1 hidden)")]
+    [DataRow("Add to trade", 0, "Add 3 stacks to trade")]
+    [DataRow("Remove from trade", 2, "Remove 3 stacks from trade (2 hidden)")]
+    public void SeveralStacks_AreCountedInTheRow(string verb, int hidden, string expected) =>
+        Assert.AreEqual(expected, (MoveSeveral(verb, 5, 2, 1) with { HiddenStackCount = hidden }).ToOption(_prompt).Label.Text);
+
+    [TestMethod]
+    public void SeveralStacks_OfferEachAmount_HalfBeingHalfOfEach()
+    {
+        var amounts = MoveSeveral("Give", 5, 3).ToOption(_prompt).Submenu!;
+
+        CollectionAssert.AreEqual(new[] { "All", "Half (3)", "One", "Choose" }, Labels(amounts));
+        amounts[1].OnSelect();
+        CollectionAssert.AreEqual(new[] { TransferAmount.Half }, _moved);
+    }
+
+    [TestMethod]
+    public void SeveralStacks_AreAskedForOnce_UpToTheLargest_SayingHowManyUnitsItComesTo()
+    {
+        _prompt.Answer = 3;
+        (MoveSeveral("Sell", 5, 2) with { PriceOf = static amount => (amount.UnitsOf(5) + amount.UnitsOf(2)) * 4 }).Choose(_prompt);
+
+        var request = _prompt.Requests.Single();
+        Assert.AreEqual(("2 stacks", "of each", 5), (request.Title.Text, request.Suffix!.Value.Text, request.Maximum));
+        Assert.AreEqual("5 units from 2 stacks. Total: 20G", request.DescriptionOf!(3).Text);
+        CollectionAssert.AreEqual(new[] { TransferAmount.Exactly(3) }, _moved);
+    }
+
+    [TestMethod]
+    public void SeveralSingleUnits_MoveAtOnce_WithTheirPriceOnTheRow()
+    {
+        var sale = MoveSeveral("Sell", 1, 1, 1) with { PriceOf = static amount => amount.UnitsOf(1) * 30 };
+        var option = sale.ToOption(_prompt);
+
+        Assert.AreEqual("Sell 3 stacks - 30G", option.Label.Text);
+        Assert.IsNull(option.Submenu);
+        Assert.IsFalse((sale with { IsAllowed = static _ => false }).ToOption(_prompt).Enabled);
+        option.OnSelect();
+        CollectionAssert.AreEqual(new[] { TransferAmount.Whole }, _moved);
+    }
+
+    [TestMethod]
+    public void ADropOfSeveral_ArmsThemTogether()
+    {
+        var drops = new TestPlayerItemDrops();
+        var stacks = new ItemStackInstanceIds([9, 4]);
+
+        StackMove.Drop(drops, "2 stacks", stacks, [5, 2]).ToOption(_prompt).Submenu![0].OnSelect();
+
+        Assert.AreEqual(ItemDrop.OfStacks(stacks, TransferAmount.Whole), drops.ArmedDrops.Single().Drop);
+    }
+
+    [TestMethod]
     public void ADrop_ArmsTheAmount_FromTheSlotItCameFrom()
     {
         var drops = new TestPlayerItemDrops();
         _prompt.Answer = 7;
 
-        StackMove.Drop(drops, "Potion", stackInstanceId: 9, heldQuantity: 20, HotkeySlot.Slot2).Choose(_prompt);
+        StackMove.Drop(drops, "Potion", new ItemStackInstanceIds([9]), [20], HotkeySlot.Slot2).Choose(_prompt);
 
         Assert.AreEqual((ItemDrop.OfStack(9, TransferAmount.Exactly(7)), (HotkeySlot?)HotkeySlot.Slot2), drops.ArmedDrops.Single());
     }

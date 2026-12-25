@@ -26,6 +26,26 @@ public sealed class ListSelectionTests
     }
 
     [TestMethod]
+    public void AListOfValues_TellsNoFocusFromItsDefaultValue()
+    {
+        int[] numbers = [3, 0, 7];
+        var selection = new ListSelection<int> { Mode = SelectionMode.Multiple };
+        Assert.IsFalse(selection.ToggleFocused());
+
+        selection.SelectAll(numbers);
+        Assert.AreEqual(3, selection.Focused);
+        Assert.AreEqual(3, selection.Anchor);
+
+        selection.Click(0, KeyModifiers.None, numbers);
+        selection.SelectAll(numbers);
+        selection.Click(7, KeyModifiers.Shift, numbers);
+        CollectionAssert.AreEqual(new[] { 0, 7 }, selection.SelectedInOrder(numbers).ToArray());
+
+        selection.Clear();
+        Assert.IsFalse(selection.ToggleFocused());
+    }
+
+    [TestMethod]
     public void ControlClick_TogglesOneItem_KeepingTheRest()
     {
         var selection = Multiple();

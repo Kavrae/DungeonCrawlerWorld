@@ -93,6 +93,54 @@ public sealed class StackDragTests
         Assert.AreEqual((0, StackQuantity), (HeldBy(originEntityId), HeldBy(destinationEntityId)));
     }
 
+    private static IEnumerable<object[]> EveryPairOfInventoriesByEveryAmount() =>
+        from origin in new[] { PlayerEntityId, ShopEntityId, TradePlayerEntityId, TradeShopEntityId, ChestEntityId }
+        from destination in new[] { PlayerEntityId, ShopEntityId, TradePlayerEntityId, TradeShopEntityId, ChestEntityId }
+        from modifiers in new[] { KeyModifiers.None, KeyModifiers.Control, KeyModifiers.Shift }
+        where origin != destination
+        select new object[] { origin, destination, modifiers };
+
+    [TestMethod]
+    [DynamicData(nameof(EveryPairOfInventoriesByEveryAmount))]
+    public void Several_MoveWhereOneMay_EachByTheAmount_AndTheCursorRefusesWhereNothingMoves(int originEntityId, int destinationEntityId, KeyModifiers modifiers)
+    {
+        _prompt.Answer = 3;
+        var alone = InventoryActions.AddItem(_components, originEntityId, Guid.NewGuid(), quantity: 5);
+        var target = new InventoryDropTarget(destinationEntityId);
+        var one = new DragPayload(DragPayloadOrigin.InventoryCell, ItemStackInstanceId: alone, OriginEntityId: originEntityId, CanStageInTrade: true).WithAmountFor(modifiers, 5);
+        var isOneRefused = _handler.IsDropRefusedAt(one, target, Point.Zero);
+
+        var first = InventoryActions.AddItem(_components, originEntityId, PotionItemId, quantity: 5);
+        var second = InventoryActions.AddItem(_components, originEntityId, Guid.NewGuid(), quantity: 2);
+        var several = new DragPayload(DragPayloadOrigin.InventoryCell, SeveralStacks: new DraggedStacks(new ItemStackInstanceIds([first, second]), first), OriginEntityId: originEntityId, CanStageInTrade: true).WithAmountFor(modifiers, 5);
+        var isRefused = _handler.IsDropRefusedAt(several, target, Point.Zero);
+        Assert.IsTrue(_handler.TryDrop(several, target, Point.Zero));
+
+        var expectedMoved = isRefused ? 0 : modifiers switch
+        {
+            KeyModifiers.Control => 2 + 1,
+            KeyModifiers.Shift => 3 + 2,
+            _ => 5 + 2,
+        };
+        Assert.AreEqual(isOneRefused, isRefused);
+        Assert.AreEqual((12 - expectedMoved, expectedMoved), (HeldBy(originEntityId), HeldBy(destinationEntityId)));
+        Assert.HasCount(modifiers == KeyModifiers.Shift && !isRefused ? 1 : 0, _prompt.Requests);
+    }
+
+    [TestMethod]
+    public void SeveralBackOnThePlayersOwnInventory_DoNothing_AndAreNotRefused()
+    {
+        var first = InventoryActions.AddItem(_components, PlayerEntityId, PotionItemId, quantity: 6);
+        var second = InventoryActions.SplitStack(_components, PlayerEntityId, first, TransferAmount.Exactly(2), new TestPlayerQuery(PlayerEntityId));
+        var target = new InventoryDropTarget(PlayerEntityId, second);
+        var several = new DragPayload(DragPayloadOrigin.InventoryCell, SeveralStacks: new DraggedStacks(new ItemStackInstanceIds([first, second]), first), OriginEntityId: PlayerEntityId).WithAmountFor(KeyModifiers.Control, 4);
+
+        Assert.IsFalse(_handler.IsDropRefusedAt(several, target, Point.Zero));
+        Assert.IsTrue(_handler.TryDrop(several, target, Point.Zero));
+
+        CollectionAssert.AreEqual(new[] { 2, 4 }, PlayerStackQuantities());
+    }
+
     private int GoldOf(int entityId) => _components.GetPackedPool<CurrencyComponent>().TryGetReadonly(entityId, out var currency) ? currency.Gold : 0;
 
     [TestMethod]
@@ -283,7 +331,7 @@ public sealed class StackDragTests
         var stackInstanceId = InventoryActions.AddItem(_components, PlayerEntityId, PotionItemId, quantity: StackQuantity);
         var asked = new DeferredPrompt();
         var payload = new DragPayload(DragPayloadOrigin.InventoryCell, ItemStackInstanceId: stackInstanceId, OriginEntityId: PlayerEntityId).WithAmountFor(KeyModifiers.Shift, StackQuantity);
-        payload.Carry(MovesOverTheseComponents().Transfer("Give", PlayerEntityId, ChestEntityId, stackInstanceId), asked);
+        payload.Carry(MovesOverTheseComponents().Transfer("Give", PlayerEntityId, ChestEntityId, [stackInstanceId]), asked);
         Drag(PlayerEntityId, TradePlayerEntityId, stackInstanceId, KeyModifiers.None);
 
         asked.Accepted!(5);

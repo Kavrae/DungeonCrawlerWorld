@@ -37,7 +37,7 @@ public sealed class CurrencyMoves(CurrencyView currencyView, CurrencyCommands cu
     private StackMove MoveOf(string verb, int holderEntityId, CurrencyType currencyType, Action<TransferAmount> move)
     {
         var heldAmount = AmountHeldBy(holderEntityId, currencyType);
-        return new StackMove(currencyType.ToString(), verb, heldAmount, heldAmount, move);
+        return new StackMove(currencyType.ToString(), verb, [heldAmount], heldAmount, move);
     }
 
     /// <summary>How much of a currency entityId holds.</summary>

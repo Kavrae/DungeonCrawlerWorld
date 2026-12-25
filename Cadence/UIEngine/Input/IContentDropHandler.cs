@@ -20,7 +20,7 @@ public interface IContentDropHandler
     /// <summary>The drag has been held long enough to show its ghost -- a drop target may start inviting a drop.</summary>
     void OnDragGhostShown(object payload) { }
 
-    /// <summary>The drag has ended, dropped or not.</summary>
+    /// <summary>The drag has ended: dropped, dropped nowhere, or cancelled by Escape or a right press.</summary>
     void OnDragEnded(object payload) { }
 
     /// <summary>Every frame its ghost shows, the drag is held over dropTarget (what the nearest IContentDropTarget under the cursor named, null when none did) -- a target may show whether it would take the drop.</summary>

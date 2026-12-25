@@ -6,6 +6,7 @@ using Game.Modules.Core.Components;
 using Game.Modules.ItemPiles;
 using Microsoft.Xna.Framework;
 using Presentation.MapRendering;
+using Presentation.UI.Inventory;
 
 namespace Presentation.UI;
 
@@ -84,8 +85,8 @@ public sealed class MapViewState
     /// <summary>Whether the simulation is held: the player's own pause or the inspector's Edit mode. Gameplay a hotbar slot holds (an action, an item) waits for it to end; a menu command doesn't.</summary>
     public bool IsGamePaused => IsPausedByPlayer || IsEditingComponents;
 
-    /// <summary>The inventory item stack currently shown in the Item Details window, if any -- drives the selection glow on both InventoryGridContent's matching cell and HotbarContent's matching bound slot (see GlowRenderer.Draw, the same primitive ArmedSlot's own glow already uses). By StackInstanceId, not ItemDefinitionId -- same reasoning as ArmedItemStackInstanceId above. Set/cleared by ItemDetailsWindowController.Open/Close.</summary>
-    public uint? SelectedItemStackInstanceId;
+    /// <summary>The item stacks selected in the grids; their cells and every hotbar slot bound to one glow.</summary>
+    public readonly ItemSelection ItemSelection = new();
 
     /// <summary>The action a click in the Actions window selected -- its Actions cell and every hotbar slot bound to it glow, as an item's do, until another is selected or the Actions window closes (ActionGridContent, ActionsWindowController).</summary>
     public Guid? SelectedActionId;

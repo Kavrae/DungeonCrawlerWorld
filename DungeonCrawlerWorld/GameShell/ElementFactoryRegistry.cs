@@ -48,7 +48,7 @@ public static class ElementFactoryRegistry
         var mapView = views.MapView;
         var commands = gameSession.Commands;
         var gridViews = GridViewSettings.CreateDefault();
-        var inventoryServices = new InventoryServices(itemCatalog, views.InventoryView, views.ShopView, views.CurrencyView, views.ActionStateView, views.HotkeyBindingView, commands.InventoryCommands, commands.ShopCommands, commands.CurrencyCommands, catalogs.GameplayTags, shellServices.ItemHoverDetails, playerItemDrops, commands.LootCommands, gridViews, shellServices.AmountPrompt);
+        var inventoryServices = new InventoryServices(itemCatalog, views.InventoryView, views.ShopView, views.CurrencyView, views.ActionStateView, views.HotkeyBindingView, commands.InventoryCommands, commands.ShopCommands, commands.CurrencyCommands, catalogs.GameplayTags, shellServices.ItemHoverDetails, playerItemDrops, commands.LootCommands, gridViews, shellServices.AmountPrompt, cursorTextContent);
 
         uiEngineContext.RegisterFrameworkElementFactories(contextMenuController, cursorTextContent);
 

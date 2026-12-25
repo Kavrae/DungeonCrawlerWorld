@@ -1,5 +1,6 @@
 using Engine.Math;
 using Game.Modules.Containers;
+using Game.Modules.Inventory;
 using Game.Modules.ItemPiles;
 using Game.Views;
 using Microsoft.Xna.Framework;
@@ -11,8 +12,8 @@ namespace Presentation.Input.DragDrop;
 
 /// <summary>An item or currency dropped on the map goes into the container or corpse on that tile, or else is put down on the ground there.</summary>
 /// <remarks>
-/// What the player drags out of their own inventory or currency row (a stack or one currency, or the part of it
-/// dragged) is put down by IPlayerItemDrops.PutDown, the rule a menu Drop follows too: into a corpse or a container on
+/// What the player drags out of their own inventory or currency row (a stack, several or one currency, or the part of it
+/// dragged) is put down together by IPlayerItemDrops.PutDown, the rule a menu Drop follows too: into a corpse or a container on
 /// any of its footprint tiles, or onto the ground, walking there first when it is out of reach. Anything else -- dragged from a
 /// corpse's or a container's window -- goes into a container on the tile (IMapViewQuery.FindDropReceiverAt, Game's decision) through the same transfer a drop
 /// on its window makes (InventoryTransferDropHandler), and onto the ground never. While held over a container, it is lit green
@@ -90,7 +91,8 @@ public sealed class MapDropHandler(IMapViewQuery mapView, ShopView shopView, Map
         }
 
         var isContainerInReach = containerEntityId is { } entityId && mapView.GetInteraction(entityId).AccessRefusal == ContainerAccessRefusal.None;
-        drag.Carry(stackMoves.PutDown(playerItemDrops, mapView.PlayerEntityId, drop.StackInstanceId, tile, containerEntityId, isContainerInReach), amountPrompt);
+        var stackInstanceIds = drop.StackInstanceIds ?? new ItemStackInstanceIds([drop.StackInstanceId]);
+        drag.Carry(stackMoves.PutDown(playerItemDrops, mapView.PlayerEntityId, stackInstanceIds, tile, containerEntityId, isContainerInReach), amountPrompt);
     }
 
     /// <summary>A drag from an inventory or a currency row, not a hotbar slot, released over a map tile with no container that takes it -- one this handler answers for, putting it down or refusing it.</summary>
@@ -106,7 +108,7 @@ public sealed class MapDropHandler(IMapViewQuery mapView, ShopView shopView, Map
         return true;
     }
 
-    /// <summary>What a drag of payload puts down on the ground: the amount of the player's own stack dragged, or their currency. False for anything from another inventory.</summary>
+    /// <summary>What a drag of payload puts down on the ground: the amount dragged of the player's own stack or stacks, or their currency. False for anything from another inventory.</summary>
     private bool TryGetGroundDrop(object payload, out ItemDrop drop)
     {
         drop = default;

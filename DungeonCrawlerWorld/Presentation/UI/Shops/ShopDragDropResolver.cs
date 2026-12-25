@@ -1,4 +1,5 @@
 using Game.Modules.Currency;
+using Game.Modules.Inventory;
 using Game.Views;
 using Presentation.Input.DragDrop;
 using Presentation.UI.Inventory;
@@ -15,17 +16,17 @@ namespace Presentation.UI.Shops;
 /// </summary>
 internal sealed class ShopDragDropResolver(ShopView shopView, StackMoves stackMoves) : IDragDropResolver
 {
-    public bool TryResolveStack(in DragDropContext context, uint stackInstanceId, out StackMove? move)
+    public bool TryResolveStacks(in DragDropContext context, ItemStackInstanceIds stackInstanceIds, out StackMove? move)
     {
         if (shopView.IsTradingShop(context.OriginEntityId))
         {
-            move = stackMoves.Purchase(context.DestinationEntityId, context.OriginEntityId, holderEntityId: context.OriginEntityId, stackInstanceId);
+            move = stackMoves.Purchase(context.DestinationEntityId, context.OriginEntityId, holderEntityId: context.OriginEntityId, stackInstanceIds);
             return true;
         }
 
         if (shopView.IsTradingShop(context.DestinationEntityId))
         {
-            move = stackMoves.Sale(context.OriginEntityId, context.DestinationEntityId, holderEntityId: context.OriginEntityId, stackInstanceId);
+            move = stackMoves.Sale(context.OriginEntityId, context.DestinationEntityId, holderEntityId: context.OriginEntityId, stackInstanceIds);
             return true;
         }
 

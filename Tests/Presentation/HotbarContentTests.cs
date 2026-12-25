@@ -140,6 +140,22 @@ public sealed class HotbarContentTests
     }
 
     [TestMethod]
+    public void SeveralStacks_AreRefusedOnEverySlot_WhichInvitesNoDrop()
+    {
+        var (hotbar, _) = Build();
+        var handler = new HotbarBindingDropHandler(hotbar, new TestPlayerQuery(PlayerEntityId));
+        var several = new DragPayload(DragPayloadOrigin.InventoryCell, SeveralStacks: new DraggedStacks(new ItemStackInstanceIds([7u, 8u]), 7u), OriginEntityId: PlayerEntityId);
+        var slot = new HotbarSlotDropTarget(hotbar, HotkeySlot.Slot3);
+
+        handler.OnDragGhostShown(several);
+
+        Assert.IsFalse(hotbar.IsAcceptingDrag);
+        Assert.IsTrue(handler.IsDropRefusedAt(several, slot, Point.Zero));
+        Assert.IsFalse(handler.TryDrop(several, slot, Point.Zero));
+        Assert.IsFalse(hotbar.TryGetBoundItemStackInstanceId(HotkeySlot.Slot3, out _));
+    }
+
+    [TestMethod]
     public void ADragTheDefaultAttackSlotCantHold_IsRefusedThereAlone_AndTheSlotItCameFromKeepsItsBinding()
     {
         var actionCatalog = new ActionCatalog();

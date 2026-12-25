@@ -38,9 +38,8 @@ Still open:
 
 #### Multi-select in lists and the Workshop
 
-**Planned:** `PLAN-multi-select.md` (confirmed 2026-12-13). Follow-ups: "ListEditor: select several rows",
-"MultiChoiceField: range and toggle gestures in its list" (Engine, Medium) and "Inventory, loot and shop grids: select
-several cells" (Presentation, Medium).
+**Planned:** `PLAN-multi-select.md` (confirmed 2026-12-13). Follow-ups: "ListEditor: select several rows" and
+"MultiChoiceField: range and toggle gestures in its list" (Engine, Medium).
 
 Lists select one item at a time. Select several with the standard gestures, in UIEngine (no IDE or game concept, as
 `ListFilter` is), then use it in the Workshop's browsers.
@@ -3861,25 +3860,6 @@ as if a key were pressed, a ready shape for "Replay by recording input" and "In-
 
 ### Medium Priority
 
-#### Inventory, loot and shop grids: select several cells
-
-Follows `PLAN-multi-select.md` (Decision 11): the grids opt in to `ListSelection<TItem>` so the player can act on
-several cells at once. A game rule first, then the list feature:
-- **Decide the rules in Game, not Presentation**: what dropping, selling, buying, looting or moving several stacks
-  means, each through its one path -- the drop rule (`ItemDrops`, one pile or one container for all of them, refused
-  as a whole or per stack?), a `ShopDeal` holding several stacks (one deal, valued and announced once), the inventory
-  transfer for loot. A menu option and a drag of the selection go through the same call, as every gesture does.
-- **Gestures**: the list gestures, in the grid's reading order (row by row) -- Ctrl+click toggles a cell, Shift+click
-  the range, Ctrl+A every listed cell of the tab. A drag that starts on a selected cell picks up the selection (the
-  ghost showing a count); one on another cell picks up only it.
-- **Clarity** (core design principles: no ambiguity): a cell the current filter or tab
-  hides stays selected and is counted ("4 selected, 1 hidden"), as the Workshop does; selection ends when the window
-  closes.
-- Decide whether Item Details shows the focused cell only (likely) and whether Compare is offered with several selected
-  (likely not).
-- Checks: select three potions and drop them on the ground in one gesture, one pile; sell four items to a shop as one
-  deal and one `ShopDealCompletedEvent`; a drag of a selection onto a refused target refuses all of it with one cursor.
-
 #### Damage type icons before their keyword
 
 Follows the damage types (IMPLEMENTATION-NOTES "Damage types and immunities"). Give every damage type a small sprite, with a glyph
@@ -4149,24 +4129,13 @@ on player 0 HP" (High Priority, this section).
   main menu screen ("Main Menu and Mod menu", Engine, Medium; "Game flow", Game, Medium) can list past
   runs and show each one's recap again.
 
-#### Shift+click to move a whole stack when looting and shopping
+#### Buy or sell as many as can be afforded
 
-Shift+click a stack to move all of it in one click, with no drag:
-- **Looting**: take the whole stack from a corpse or container into the player's inventory.
-- **Shopping, buying**: buy the whole stack from the shop's inventory.
-- **Shopping, selling**: sell the whole stack from the player's inventory to the shop.
-
-Applies to currency and items alike. Dragging a stack already moves all of it, so this is a click
-shortcut for the same transfers: route it through the same calls the drag-drop resolvers make
-(`StackMoves` for items, `CurrencyMoves` for currency), so rules like shop eligibility,
-pricing, inventory capacity and the Angel Investor trigger can't diverge from dragging.
-
-- **Trade window**: shift+click adds the whole stack to the trade offer, the same as dragging it in.
-- **Not enough money**: transfer as many units as the buyer can afford, and leave the rest.
-- **Not enough inventory room**: transfer as many units as fit, until the inventory is full.
-
-The most that can be bought, sold or taken is already worked out ("Stack controls" in `IMPLEMENTATION-NOTES.md`):
-a `StackMove` is limited by price and room, so a click would carry out the same one its drag does.
+A stack whose whole price the buyer can't pay is refused: "All" is disabled, and a plain drag shows the refusal cursor. Choose
+already goes up to what can be afforded, but takes a menu and a prompt. Taking and giving already move what fits.
+- Offer it as one more amount in the "Buy" and "Sell" submenus, with its number and price ("Most (7) - 84G"), shown only while it is
+  less than all. The number is the `StackMove`'s `MostQuantity` ("Stack controls" in `IMPLEMENTATION-NOTES.md`).
+- Decide whether a drag or double-click should do it too: buying fewer than was asked for is a surprise, so probably not.
 
 #### Draw neighborhood borders and the Local radius in Admin Mode
 

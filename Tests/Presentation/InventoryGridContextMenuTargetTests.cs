@@ -52,7 +52,7 @@ public sealed class InventoryGridContextMenuTargetTests
 
         (InventoryGridContent, Window) AddGrid()
         {
-            var grid = new InventoryGridContent(world, inventoryServices, windowService, contextMenuController, PlayerEntityId, filterTag: Engine.Tags.GameplayTag.None, static () => null, new MapViewState(), static (_, _) => { }, static (_, _) => { }, static _ => { });
+            var grid = new InventoryGridContent(world, inventoryServices, windowService, contextMenuController, PlayerEntityId, filterTag: Engine.Tags.GameplayTag.None, static () => null, new MapViewState(), static (_, _) => { }, static _ => { });
             var hostWindow = windowService.CreateElement<Window>(null, new ElementOptions
             {
                 Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },

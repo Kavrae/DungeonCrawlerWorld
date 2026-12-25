@@ -1,4 +1,5 @@
 using Game.Modules.Currency;
+using Game.Modules.Inventory;
 using Presentation.UI.Inventory;
 
 namespace Presentation.Input.DragDrop;
@@ -16,10 +17,10 @@ namespace Presentation.Input.DragDrop;
 /// </remarks>
 internal interface IDragDropResolver
 {
-    /// <summary>Whether this resolver claims the drag of context's stack, and the move it makes there -- the handler carries it out by the amount dragged.</summary>
+    /// <summary>Whether this resolver claims the drag of context's stacks, and the one move they make there together -- the handler carries it out by the amount dragged.</summary>
     /// <param name="move">Null when the drag is claimed and may not move anything.</param>
-    bool TryResolveStack(in DragDropContext context, uint stackInstanceId, out StackMove? move);
+    bool TryResolveStacks(in DragDropContext context, ItemStackInstanceIds stackInstanceIds, out StackMove? move);
 
-    /// <summary>TryResolveStack for a drag of context's currency.</summary>
+    /// <summary>TryResolveStacks for a drag of context's currency.</summary>
     bool TryResolveCurrency(in DragDropContext context, CurrencyType currencyType, out StackMove? move);
 }

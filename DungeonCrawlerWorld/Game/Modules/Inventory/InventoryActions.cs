@@ -297,6 +297,39 @@ public static class InventoryActions
         return movedQuantity;
     }
 
+    /// <summary>Moves amount of each of sourceEntityId's stacks to destinationEntityId, in the order given, each as MoveUnits moves it.</summary>
+    /// <remarks>Not all or nothing: a stack that is gone or can't be traded is passed over, and what finds no room stays on the source.</remarks>
+    /// <returns>How many of the stacks gave up any units.</returns>
+    public static int MoveStacks(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount, IPlayerQuery playerQuery)
+    {
+        var movedStackCount = 0;
+        for (var index = 0; index < stackInstanceIds.Count; index++)
+        {
+            if (MoveUnits(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceIds[index], amount, playerQuery) > 0)
+            {
+                movedStackCount++;
+            }
+        }
+
+        return movedStackCount;
+    }
+
+    /// <summary>MoveStacks between an owner and their trade column, each stack as MoveTradeOfferUnits moves it.</summary>
+    /// <returns>How many of the stacks gave up any units.</returns>
+    public static int MoveTradeOfferStacks(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount, IPlayerQuery playerQuery)
+    {
+        var movedStackCount = 0;
+        for (var index = 0; index < stackInstanceIds.Count; index++)
+        {
+            if (MoveTradeOfferUnits(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceIds[index], amount, playerQuery) > 0)
+            {
+                movedStackCount++;
+            }
+        }
+
+        return movedStackCount;
+    }
+
     /// <param name="landedStackInstanceId">The stack the last unit landed in, which is the moved stack itself when it moved whole into a slot of its own; null when nothing moved.</param>
     /// <param name="isSourceStackGone">Whether the source holds nothing of the moved stack any more.</param>
     private static int MoveUnits(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, uint stackInstanceId, TransferAmount amount, IPlayerQuery playerQuery, out uint? landedStackInstanceId, out bool isSourceStackGone)
@@ -506,8 +539,7 @@ public static class InventoryActions
         return holdsEqualStack;
     }
 
-    /// <summary>Loots every stack sourceEntityId holds into destinationEntityId, each whole as MoveUnits moves it, and returns how many stacks gave up any quantity.</summary>
-    /// <remarks>Not all or nothing: a stack that can't be traded stays behind, and so does whatever a non-player destination has no room left for.</remarks>
+    /// <summary>Loots every stack sourceEntityId holds into destinationEntityId, each whole as MoveStacks moves it, and returns how many stacks gave up any quantity.</summary>
     public static int LootEveryStack(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, IPlayerQuery playerQuery)
     {
         if (sourceEntityId == destinationEntityId)
@@ -515,19 +547,14 @@ public static class InventoryActions
             return 0;
         }
 
-        var sourceStacks = new List<InventoryItemStackComponent>();
-        InventoryQueries.CopyStacksForEntity(componentManager.GetMultiPool<InventoryItemStackComponent>(), sourceEntityId, sourceStacks);
-
-        var lootedStackCount = 0;
-        foreach (var stack in sourceStacks)
+        var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
+        var stackInstanceIds = new List<uint>(stacks.CountForEntity(sourceEntityId));
+        for (var denseIndex = stacks.GetFirstDenseIndex(sourceEntityId); denseIndex != -1; denseIndex = stacks.GetNextDenseIndex(denseIndex))
         {
-            if (MoveUnits(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stack.StackInstanceId, TransferAmount.Whole, playerQuery) > 0)
-            {
-                lootedStackCount++;
-            }
+            stackInstanceIds.Add(stacks.GetReadonlyByDenseIndex(denseIndex).StackInstanceId);
         }
 
-        return lootedStackCount;
+        return MoveStacks(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceIds, TransferAmount.Whole, playerQuery);
     }
 
     /// <summary>Whether LootEveryStack from sourceEntityId into destinationEntityId would move anything: some stack sourceEntityId holds can be traded and has room to go -- topping up an interchangeable stack under its cap, or a new stack.</summary>

@@ -41,25 +41,23 @@ public sealed class InventoryManagementWindow(
     private int _entityId;
     private InventoryDropTarget? _dropTarget;
     private Func<int?> _getSecondaryTargetEntityId = static () => null;
-    private Action<int, uint> _onItemSelected = static (_, _) => { };
     private Action<int, uint> _onActivateRequested = static (_, _) => { };
     private Action<int> _onOpenLootboxesRequested = static _ => { };
     private readonly VersionWatcher _tagVersionWatcher = new();
     private HashSet<GameplayTag> _currentTags = [];
 
-    /// <summary>Builds this window's content for entityId's inventory. Must be called after CreateElement but before Initialize (see Window.SetContent's own doc comment) -- a fresh TabbedContent per open, since entityId varies across opens of a pooled/reused window instance. getSecondaryTargetEntityId lets each grid's own item context menu (see InventoryGridContent.BuildItemContextMenu) ask "is a secondary/corpse window currently open, and for whom" without this window needing a direct SecondaryInventoryWindowController reference -- see InventoryWindowController.GetSecondaryTargetEntityId, the actual settable source this is expected to be wired to. onItemSelected/onActivateRequested mirror that same settable-delegate shape for selecting the item/closing this window + ActionTargetingController.ArmItemFromStack -- see InventoryWindowController.OnItemSelected/OnActivateRequested. onOpenLootboxesRequested is Activate on a loot box, which opens every loot box the entity holds -- see InventoryWindowController.OnOpenLootboxesRequested.</summary>
-    public void Configure(int entityId, Func<int?> getSecondaryTargetEntityId, Action<int, uint> onItemSelected, Action<int, uint> onActivateRequested, Action<int> onOpenLootboxesRequested)
+    /// <summary>Builds this window's content for entityId's inventory. Must be called after CreateElement but before Initialize (see Window.SetContent's own doc comment) -- a fresh TabbedContent per open, since entityId varies across opens of a pooled/reused window instance. getSecondaryTargetEntityId lets each grid's own item context menu (see InventoryGridContent.BuildItemContextMenu) ask "is a secondary/corpse window currently open, and for whom" without this window needing a direct SecondaryInventoryWindowController reference -- see InventoryWindowController.GetSecondaryTargetEntityId, the actual settable source this is expected to be wired to. onActivateRequested mirrors that same settable-delegate shape for closing this window + ActionTargetingController.ArmItemFromStack -- see InventoryWindowController.OnActivateRequested. onOpenLootboxesRequested is Activate on a loot box, which opens every loot box the entity holds -- see InventoryWindowController.OnOpenLootboxesRequested.</summary>
+    public void Configure(int entityId, Func<int?> getSecondaryTargetEntityId, Action<int, uint> onActivateRequested, Action<int> onOpenLootboxesRequested)
     {
         _entityId = entityId;
         _dropTarget = new InventoryDropTarget(entityId);
         _getSecondaryTargetEntityId = getSecondaryTargetEntityId;
-        _onItemSelected = onItemSelected;
         _onActivateRequested = onActivateRequested;
         _onOpenLootboxesRequested = onOpenLootboxesRequested;
 
         var tagCounts = inventoryServices.InventoryView.GetItemCategoryCounts(entityId, inventoryServices.GameplayTags);
         _currentTags = ToTagSet(tagCounts);
-        _gridToolbar = new GridControlToolbar(ElementPoolService, InventoryTabContent.SortOptionLabels, InventoryTabContent.TogglesFor(inventoryServices.GridViews.Inventory), InventoryTabContent.SearchGhostText);
+        _gridToolbar = new GridControlToolbar(ElementPoolService, InventoryTabContent.SortOptionLabels, InventoryTabContent.TogglesFor(inventoryServices.GridViews.Inventory), InventoryTabContent.SearchGhostText, countsSelection: true);
         _tabbedContent = new TabbedContent(BuildTabDefinitions(tagCounts), ElementPoolService, FontService, WindowPalette.PanelBackgroundColor, toolbar: _gridToolbar, toolbarHeight: GridControl.RowHeight);
         _currencyRowContent = new CurrencyRowContent(entityId, inventoryServices, world, contextMenuController, ElementPoolService, _getSecondaryTargetEntityId, mapViewState);
         SetContent(_tabbedContent);
@@ -125,7 +123,7 @@ public sealed class InventoryManagementWindow(
 
     private InventoryTabContent CreateTabContent(GameplayTag filterTag)
     {
-        var gridContent = new InventoryGridContent(world, inventoryServices, ElementPoolService, contextMenuController, _entityId, filterTag, _getSecondaryTargetEntityId, mapViewState, _onItemSelected, _onActivateRequested, _onOpenLootboxesRequested, viewSetting: inventoryServices.GridViews.Inventory);
+        var gridContent = new InventoryGridContent(world, inventoryServices, ElementPoolService, contextMenuController, _entityId, filterTag, _getSecondaryTargetEntityId, mapViewState, _onActivateRequested, _onOpenLootboxesRequested, viewSetting: inventoryServices.GridViews.Inventory);
         return new InventoryTabContent(ElementPoolService, gridContent, _gridToolbar, () => ViewSettingInEffect);
     }
 }

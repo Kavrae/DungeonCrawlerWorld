@@ -77,9 +77,6 @@ public sealed class TradeWindowController(
     /// <summary>The open trade window, if any.</summary>
     public TradeWindow? Window => _window;
 
-    /// <summary>Settable late-bound callback for "the player clicked a real single-stack item cell in either trade column" -- see ShopWindowController.OnItemSelected's own doc comment.</summary>
-    public Action<int, uint>? OnItemSelected { get; set; }
-
     public void Initialize(UiLayerStack layers)
     {
         _layers = layers;
@@ -117,8 +114,7 @@ public sealed class TradeWindowController(
             },
             Content = new ElementContentOptions { ContentColor = WindowPalette.PanelBackgroundColor },
         });
-        window.Configure(tradeOfferPlayerEntityId, tradeOfferShopEntityId, shopEntityId,
-            (entityId, stackInstanceId) => OnItemSelected?.Invoke(entityId, stackInstanceId));
+        window.Configure(tradeOfferPlayerEntityId, tradeOfferShopEntityId, shopEntityId);
         window.OnCancelClicked = HandleCancelClicked;
         window.OnCompleteClicked = HandleCompleteClicked;
         window.Closed += HandleWindowClosed;

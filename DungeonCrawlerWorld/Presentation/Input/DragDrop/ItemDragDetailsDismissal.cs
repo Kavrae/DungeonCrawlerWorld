@@ -24,5 +24,5 @@ public sealed class ItemDragDetailsDismissal(ItemWindowCoordinator itemWindows, 
     public bool TryDrop(object payload, object? dropTarget, Point position) => false;
 
     private static bool IsItemDrag(object payload) =>
-        payload is DragPayload { ItemStackInstanceId: not null };
+        payload is DragPayload { IsOfItems: true };
 }

@@ -202,6 +202,35 @@ public sealed class ItemWindowCoordinatorTests
         Assert.IsNull(harness.Coordinator.ItemDetails.CurrentEntityId);
     }
 
+    private static void ClickCellOf(Harness harness, uint stackInstanceId)
+    {
+        var cell = DescendantsOf(harness.Coordinator.Inventory.PlayerInventoryWindow!).OfType<InventoryItemStackCell>().Single(candidate => candidate.StackInstanceId == stackInstanceId);
+        cell.HandleClick(cell.Rectangle.Center);
+    }
+
+    [TestMethod]
+    public void SeveralSelected_AreCountedInPlaceOfTheItems_WithTheToolbarStillClearOfTheSearchBox()
+    {
+        var harness = Build();
+        var first = InventoryActions.AddItem(harness.ComponentManager, PlayerEntityId, PotionItemId, quantity: 5);
+        InventoryActions.SplitStack(harness.ComponentManager, PlayerEntityId, first, TransferAmount.Exactly(2), new TestPlayerQuery(PlayerEntityId));
+        harness.Coordinator.Inventory.OpenInventoryWindow();
+        var window = harness.Coordinator.Inventory.PlayerInventoryWindow!;
+        var toolbar = SelfAndDescendants(window).OfType<GridControl>().Single();
+        string CountText() => toolbar.ChildElements.OfType<TextWindow>().First().OriginalText;
+
+        harness.MapViewState.ItemSelection.SelectAll(PlayerEntityId, [first, 999]);
+        window.Update(new GameTime());
+
+        Assert.AreEqual("2 selected, 1 hidden", CountText());
+        var searchBox = toolbar.ChildElements.OfType<TextBox>().Single();
+        Assert.IsTrue(toolbar.ChildElements.Where(child => child != searchBox).All(child => child.Rectangle.Right <= searchBox.Rectangle.Left));
+
+        harness.MapViewState.ItemSelection.Clear();
+        window.Update(new GameTime());
+        Assert.AreEqual("2 items", CountText());
+    }
+
     [TestMethod]
     public void ClickingAnItem_WithComparisonDisarmed_SelectsItAndOpensNothing()
     {
@@ -209,9 +238,9 @@ public sealed class ItemWindowCoordinatorTests
         var stackInstanceId = InventoryActions.AddItem(harness.ComponentManager, PlayerEntityId, PotionItemId, quantity: 1);
         harness.Coordinator.Inventory.OpenInventoryWindow();
 
-        harness.Coordinator.Inventory.OnItemSelected!(PlayerEntityId, stackInstanceId);
+        ClickCellOf(harness, stackInstanceId);
 
-        Assert.AreEqual(stackInstanceId, harness.MapViewState.SelectedItemStackInstanceId);
+        Assert.IsTrue(harness.MapViewState.ItemSelection.IsSelected(PlayerEntityId, stackInstanceId));
         Assert.IsFalse(harness.Coordinator.ItemDetails.IsOpen);
     }
 
@@ -726,12 +755,12 @@ public sealed class ItemWindowCoordinatorTests
         var harness = Build();
         var stackId = InventoryActions.AddItem(harness.ComponentManager, PlayerEntityId, PotionItemId, quantity: 1);
         harness.Coordinator.Inventory.OpenInventoryWindow();
-        harness.Coordinator.Inventory.OnItemSelected!(PlayerEntityId, stackId);
-        Assert.AreEqual(stackId, harness.MapViewState.SelectedItemStackInstanceId);
+        ClickCellOf(harness, stackId);
+        Assert.IsTrue(harness.MapViewState.ItemSelection.IsSelected(PlayerEntityId, stackId));
 
         harness.Coordinator.Inventory.ToggleInventoryWindow();
 
-        Assert.IsNull(harness.MapViewState.SelectedItemStackInstanceId);
+        Assert.AreEqual(0, harness.MapViewState.ItemSelection.Count);
     }
 
     [TestMethod]

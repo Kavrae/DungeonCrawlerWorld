@@ -1,4 +1,5 @@
 using Engine.Tags;
+using Engine.Text;
 using Game.World;
 using Microsoft.Xna.Framework;
 using Presentation.UI.Content;
@@ -35,7 +36,6 @@ public abstract class ContainerInventoryWindow(
     private const string UnlimitedCapacityText = "∞";
     private static readonly float RowHeight = InventoryGridContent.CellSize.Y + InventoryGridContent.CellGap;
 
-    private Action<int, uint> _onItemSelected = static (_, _) => { };
     private Window _gridWindow = null!;
     private InventoryGridContent _gridContent = null!;
     private TextWindow _gridHeader = null!;
@@ -46,6 +46,7 @@ public abstract class ContainerInventoryWindow(
     private float _summaryHeight;
     private CurrencyRowContent _currencyRow = null!;
     private readonly KeyedCache<(int StackCount, int? Capacity), string> _stackCountText = new();
+    private readonly KeyedCache<(int Count, int HiddenCount), FormattedText> _selectionCountText = new();
 
     /// <summary>One line of the summary or the grid header, at the default font size.</summary>
     private float TextLineHeight => TextWindow.SingleLineHeight(FontService.GetFont(FontChrome.DefaultFontSize));
@@ -86,10 +87,9 @@ public abstract class ContainerInventoryWindow(
     private float GridTop => _summaryHeight + Padding + TextLineHeight;
 
     /// <summary>Must be called after CreateElement but before Initialize. Registers the currency row here, so FooterHeight is set before the first measure.</summary>
-    public void Configure(int entityId, Action<int, uint> onItemSelected)
+    public void Configure(int entityId)
     {
         EntityId = entityId;
-        _onItemSelected = onItemSelected;
         _gridRows = 0;
         _gridColumns = 0;
         _gridScrolls = false;
@@ -143,8 +143,16 @@ public abstract class ContainerInventoryWindow(
         }
     }
 
-    private void UpdateGridHeader() =>
+    private void UpdateGridHeader()
+    {
+        if (_gridContent.SeveralSelected is { } selected)
+        {
+            _gridHeader.UpdateText(_selectionCountText.Get(selected, static key => GridControl.SelectionCountTextOf(key.Count, key.HiddenCount)));
+            return;
+        }
+
         _gridHeader.UpdateText(_stackCountText.Get((inventoryServices.InventoryView.CountStacks(EntityId), StackCapacity), static key => key.Capacity is { } capacity ? $"{key.StackCount}/{capacity}" : $"{key.StackCount}/{UnlimitedCapacityText}"));
+    }
 
     /// <summary>Resizes the window and its grid when the cells shown need another row or leave one spare, or the view changes its column count -- never otherwise.</summary>
     /// <remarks>While something else holds the window's size (a comparison: Element.IsTemporarilyPlaced) only the grid is resized, inside a window that scrolls; the window is fitted once that ends.</remarks>
@@ -238,7 +246,7 @@ public abstract class ContainerInventoryWindow(
         }
     }
 
-    /// <summary>The line above the grid: the stack count on the left, room on the right for what an inventory will also show (weight).</summary>
+    /// <summary>The line above the grid: the stack count on the left (how many are selected, while several are), room on the right for what an inventory will also show (weight).</summary>
     private void BuildGridHeader()
     {
         _gridHeader = CreateTextLine(new Vector2(0, _summaryHeight + Padding),new Vector2(GridWidth, TextLineHeight), string.Empty);
@@ -270,7 +278,7 @@ public abstract class ContainerInventoryWindow(
         _gridWindow.ContentPadding = Vector2.Zero;
 
         // Activate is player-inventory-only (InventoryGridContent.CanActivate), so it is never reached here.
-        _gridContent = new InventoryGridContent(world, inventoryServices, ElementPoolService, contextMenuController, EntityId, filterTag: GameplayTag.None, () => EntityId, mapViewState, _onItemSelected, static (_, _) => { }, static _ => { }, viewSetting: GridViewSetting);
+        _gridContent = new InventoryGridContent(world, inventoryServices, ElementPoolService, contextMenuController, EntityId, filterTag: GameplayTag.None, () => EntityId, mapViewState, static (_, _) => { }, static _ => { }, viewSetting: GridViewSetting);
         _gridWindow.SetContent(_gridContent);
         AddChild(_gridWindow);
     }

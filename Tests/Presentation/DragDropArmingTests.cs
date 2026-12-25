@@ -220,7 +220,35 @@ public sealed class DragDropArmingTests
     {
         var fixture = Build();
         fixture.HoldOverMap(fixture.FromInventory.WithAmountFor(KeyModifiers.Control, 3), GraceFrames + 1, EmptyHit(AdjacentTile));
-        Assert.AreEqual(ItemDrop.OneUnitOf(fixture.StackInstanceId), fixture.State.ArmedDrop);
+        Assert.AreEqual(ItemDrop.OfStack(fixture.StackInstanceId, TransferAmount.Half), fixture.State.ArmedDrop);
+    }
+
+    [TestMethod]
+    public void ADragOfSeveralStacksOverTheMap_ArmsThemAsOneDrop_AndTheEndOfTheDragDisarmsIt()
+    {
+        var fixture = Build();
+        var other = InventoryActions.AddItem(fixture.Map.ComponentManager, PlayerEntityId, Guid.NewGuid(), quantity: 1);
+        var stacks = new ItemStackInstanceIds([fixture.StackInstanceId, other]);
+        var several = new DragPayload(DragPayloadOrigin.InventoryCell, SeveralStacks: new DraggedStacks(stacks, other), OriginEntityId: PlayerEntityId);
+
+        fixture.HoldOverMap(several, GraceFrames + 1, EmptyHit(AdjacentTile));
+        Assert.AreEqual(ItemDrop.OfStacks(stacks, TransferAmount.Whole), fixture.State.ArmedDrop);
+
+        fixture.Handler.OnDragEnded(several);
+        Assert.IsNull(fixture.State.ArmedDrop);
+    }
+
+    [TestMethod]
+    public void TheGhostOfSeveralStacks_NumbersTheUnitsTheyGiveTogether_AndNothingForAllOfThem()
+    {
+        var components = BuiltInTestComponents.RegisterAll(new Engine.ECS.Components.ComponentManager(initialEntityCapacity: 20, initialComponentCapacity: 20));
+        var world = TestWorlds.Create(new Game.World.Map(new Vector3Int(10, 10, 1)), playerEntityId: 1);
+        var stacks = new ItemStackInstanceIds([InventoryActions.AddItem(components, 1, Guid.NewGuid(), 5), InventoryActions.AddItem(components, 1, Guid.NewGuid(), 2)]);
+        var ghost = new DragGhostContent(new PointerState(), null!, world, null!, null!, new Game.Views.InventoryView(components, new ItemCatalog(), world), null!, TestFonts.Shared, null!, null!, null!);
+
+        Assert.AreEqual("5", ghost.AmountTextOf(new DragPayload(DragPayloadOrigin.InventoryCell, OriginEntityId: 1, Amount: TransferAmount.Exactly(3)), 1, stacks));
+        Assert.IsNull(ghost.AmountTextOf(new DragPayload(DragPayloadOrigin.InventoryCell, OriginEntityId: 1, Amount: TransferAmount.Whole), 1, stacks));
+        Assert.AreEqual("?", ghost.AmountTextOf(new DragPayload(DragPayloadOrigin.InventoryCell, OriginEntityId: 1, AsksForAmount: true), 1, stacks));
     }
 
     [TestMethod]

@@ -373,7 +373,7 @@ public sealed class ItemDropPresentationTests
 
         var drops = new TestPlayerItemDrops();
         var services = TestInventoryServices.Over(componentManager, itemCatalog, world, playerItemDrops: drops);
-        var grid = new InventoryGridContent(world, services, windowService, contextMenuController, gridEntityId, filterTag: Engine.Tags.GameplayTag.None, static () => null, new MapViewState(), static (_, _) => { }, static (_, _) => { }, static _ => { });
+        var grid = new InventoryGridContent(world, services, windowService, contextMenuController, gridEntityId, filterTag: Engine.Tags.GameplayTag.None, static () => null, new MapViewState(), static (_, _) => { }, static _ => { });
 
         var hostWindow = windowService.CreateElement<Window>(null, new ElementOptions
         {

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Engine.Math;
 using Game.Modules.Actions;
 using Microsoft.Xna.Framework.Input;
+using UIEngine.Input;
 using UIEngine.TileMaps;
 
 namespace Presentation.UI;
@@ -15,6 +16,9 @@ namespace Presentation.UI;
 /// claimedKeys is MapWindow's per-frame set of keys an earlier handler already used (today, the movement keys a
 /// dodge stepped along, ActionTargetingController.ClaimKeysOfThisFramesDodge). A claimed key is neither a press nor held
 /// for this frame, so any future handler can intercept a movement key without this class knowing why.
+///
+/// A movement key pressed while Ctrl is held is a command (Ctrl+A selects every item), so it moves nothing until it is
+/// released and pressed again. One already held when Ctrl goes down goes on walking.
 ///
 /// A left press on the map walks the player there (WalkTo), holding it follows the cursor (HoldWalkTo), and Shift makes
 /// either a Force Move. A walk may carry an arrival purpose -- opening a container, using an armed action once in range
@@ -32,6 +36,12 @@ public sealed class PlayerMovementController
     private readonly PlayerCommands _playerCommands;
     private readonly TileMapCamera _camera;
     private Action? _onArrival;
+
+    /// <summary>The movement keys held down since a press made with Ctrl held.</summary>
+    private readonly HashSet<Keys> _keysPressedWithControl = [];
+
+    /// <summary>The movement keys that move nothing this frame: claimed, or pressed with Ctrl.</summary>
+    private readonly HashSet<Keys> _ignoredKeys = [];
 
     /// <summary>What a walk that has arrived will do once the player is drawn where they stand; null with nothing waiting.</summary>
     private (Action OnArrival, string? Label)? _waitingArrival;
@@ -55,13 +65,32 @@ public sealed class PlayerMovementController
 
     public void HandleInput(KeyboardState keyboardState, KeyboardState previousKeyboardState, IReadOnlySet<Keys> claimedKeys)
     {
-        var heldDirection = MovementKeys.HeldStep(_camera.Projection, keyboardState, claimedKeys);
+        var isControlHeld = (keyboardState.HeldModifiers() & KeyModifiers.Control) != 0;
         var isFreshPress = false;
+        _ignoredKeys.Clear();
         foreach (var (key, _) in MovementKeys.All)
         {
-            isFreshPress |= keyboardState.IsKeyDown(key) && !claimedKeys.Contains(key) && previousKeyboardState.IsKeyUp(key);
+            var isDown = keyboardState.IsKeyDown(key);
+            var isPressed = isDown && previousKeyboardState.IsKeyUp(key);
+            if (isPressed && isControlHeld)
+            {
+                _keysPressedWithControl.Add(key);
+            }
+            else if (isPressed || !isDown)
+            {
+                _keysPressedWithControl.Remove(key);
+            }
+
+            if (claimedKeys.Contains(key) || _keysPressedWithControl.Contains(key))
+            {
+                _ignoredKeys.Add(key);
+                continue;
+            }
+
+            isFreshPress |= isPressed;
         }
 
+        var heldDirection = MovementKeys.HeldStep(_camera.Projection, keyboardState, _ignoredKeys);
         if (isFreshPress)
         {
             DropWaitingArrival();

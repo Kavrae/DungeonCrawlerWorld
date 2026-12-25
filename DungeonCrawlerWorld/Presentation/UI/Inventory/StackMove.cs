@@ -2,56 +2,85 @@ using Game.Modules.Actions;
 using Game.Modules.Inventory;
 using Game.Modules.ItemPiles;
 using UIEngine.UI;
+using UIEngine.UI.Content;
 
 namespace Presentation.UI.Inventory;
 
-/// <summary>One thing that can be done with a stack or one currency, or a part of it -- give, take, sell, buy, drop, add to a trade, split -- and the menu row every window offers it by.</summary>
+/// <summary>One thing that can be done with a stack, with several stacks at once or with one currency, or a part of it -- give, take, sell, buy, drop, add to a trade, split -- and the menu row every window offers it by.</summary>
 /// <remarks>
 /// For a stack of more than one the verb opens a submenu: all of it, as a plain drag or a double-click moves, half (rounded
-/// down), one, or an amount the player is asked for. A stack of one has nothing to choose, so its verb moves it.
+/// down), one, or an amount the player is asked for. A stack of one has nothing to choose, so its verb moves it. With several
+/// stacks an amount is taken from each on its own, up to what it holds (TransferAmount), and the player is asked once.
 /// </remarks>
-/// <param name="ItemName">What the stack holds, or the currency: the title of the window asking for an amount.</param>
-/// <param name="Verb">What the menu calls it: "Give", "Add to trade".</param>
-/// <param name="HeldQuantity">How many units are held.</param>
-/// <param name="MostQuantity">How many of them could move now; 0 for none.</param>
+/// <param name="ItemName">What the stack holds, the currency, or how many stacks there are: the title of the window asking for an amount.</param>
+/// <param name="Verb">What the menu calls it for one stack: "Give", "Add to trade".</param>
+/// <param name="HeldQuantities">How many units each stack holds.</param>
+/// <param name="MostQuantity">The most units that could be asked for from each stack now; 0 when nothing could move.</param>
 /// <param name="Move">Moves an amount, checking it again as it does.</param>
-public sealed record StackMove(string ItemName, string Verb, int HeldQuantity, int MostQuantity, Action<TransferAmount> Move)
+public sealed record StackMove(string ItemName, string Verb, IReadOnlyList<int> HeldQuantities, int MostQuantity, Action<TransferAmount> Move)
 {
     /// <summary>What the button that moves a chosen amount says; the verb unless a shorter word does.</summary>
     public string AcceptLabel { get; init; } = Verb;
 
-    /// <summary>Why MostQuantity is less than the stack, as the end of a sentence: "no more room"; null when it needs no saying.</summary>
+    /// <summary>Why MostQuantity is less than the largest stack, as the end of a sentence: "no more room"; null when it needs no saying.</summary>
     public string? LimitReason { get; init; } = "no more room";
 
     /// <summary>Whether the whole stack is one of the amounts; not for a split, which leaves some behind.</summary>
     public bool OffersWhole { get; init; } = true;
 
-    /// <summary>What an amount costs or earns in Gold, for a shop; null when nothing is paid. A move with a price is all or nothing: an amount beyond MostQuantity is refused, where any other moves what fits.</summary>
-    public Func<int, int>? PriceOf { get; init; }
+    /// <summary>How many of the stacks a tab or search hides, said in the menu row.</summary>
+    public int HiddenStackCount { get; init; }
+
+    /// <summary>What an amount costs or earns in Gold, for a shop; null when nothing is paid.</summary>
+    public Func<TransferAmount, int>? PriceOf { get; init; }
+
+    /// <summary>Whether exactly an amount can move now, for a move that is all or nothing (a shop's); null for one that moves what fits.</summary>
+    public Func<TransferAmount, bool>? IsAllowed { get; init; }
+
+    private bool IsOfSeveralStacks => HeldQuantities.Count > 1;
+
+    private int LargestQuantity => HeldQuantities.Count == 0 ? 0 : HeldQuantities.Max();
 
     /// <summary>Whether the whole stack can be asked for now: "All", a double-click.</summary>
-    public bool CanMoveWhole => CanMove(HeldQuantity);
+    public bool CanMoveWhole => CanMove(TransferAmount.Whole);
 
-    /// <summary>Putting a stack down, armed as its own drag is (IPlayerItemDrops).</summary>
-    public static StackMove Drop(IPlayerItemDrops playerItemDrops, string itemName, uint stackInstanceId, int heldQuantity, HotkeySlot? slot = null) =>
-        new(itemName, "Drop", heldQuantity, playerItemDrops.CanArmDrop(ItemDrop.WholeStackOf(stackInstanceId)) ? heldQuantity : 0,
-            amount => playerItemDrops.ArmDrop(ItemDrop.OfStack(stackInstanceId, amount), slot));
+    /// <summary>The menu row's words: the verb, naming how many stacks when there are several -- "Give 4 stacks", "Add 4 stacks to trade (1 hidden)".</summary>
+    public string Label
+    {
+        get
+        {
+            if (!IsOfSeveralStacks)
+            {
+                return Verb;
+            }
+
+            var firstWordLength = Verb.IndexOf(' ') is var space and >= 0 ? space : Verb.Length;
+            var hidden = HiddenStackCount > 0 ? $" ({HiddenStackCount} hidden)" : string.Empty;
+            return $"{Verb[..firstWordLength]} {HeldQuantities.Count} stacks{Verb[firstWordLength..]}{hidden}";
+        }
+    }
+
+    /// <summary>Putting stacks down together, armed as a stack's own drag is (IPlayerItemDrops).</summary>
+    public static StackMove Drop(IPlayerItemDrops playerItemDrops, string itemName, ItemStackInstanceIds stackInstanceIds, IReadOnlyList<int> heldQuantities, HotkeySlot? slot = null) =>
+        new(itemName, DropCursorText.DropText, heldQuantities, playerItemDrops.CanArmDrop(ItemDrop.OfStacks(stackInstanceIds, TransferAmount.Whole)) ? heldQuantities.Max() : 0,
+            amount => playerItemDrops.ArmDrop(ItemDrop.OfStacks(stackInstanceIds, amount), slot));
 
     /// <summary>The verb's row.</summary>
     public DropdownOption ToOption(IAmountPrompt amountPrompt)
     {
-        if (HeldQuantity <= 1)
+        if (LargestQuantity <= 1)
         {
-            return new DropdownOption(Verb, null, CanMoveWhole, () => Move(TransferAmount.Whole));
+            return IsOfSeveralStacks
+                ? AmountOption(Label, TransferAmount.Whole)
+                : new DropdownOption(Label, null, CanMoveWhole, () => Move(TransferAmount.Whole));
         }
 
-        var half = HeldQuantity / 2;
-        DropdownOption[] whole = OffersWhole ? [AmountOption("All", HeldQuantity, TransferAmount.Whole)] : [];
-        return DropdownOption.Opening(Verb,
+        DropdownOption[] whole = OffersWhole ? [AmountOption("All", TransferAmount.Whole)] : [];
+        return DropdownOption.Opening(Label,
             [
                 .. whole,
-                AmountOption($"Half ({half})", half, TransferAmount.Exactly(half)),
-                AmountOption("One", 1, TransferAmount.Exactly(1)),
+                AmountOption($"Half ({UnitsOf(TransferAmount.Half)})", TransferAmount.Half),
+                AmountOption("One", TransferAmount.Exactly(1)),
                 new DropdownOption("Choose", null, MostQuantity > 0, () => Choose(amountPrompt)),
             ]) with { Enabled = MostQuantity > 0 };
     }
@@ -66,14 +95,24 @@ public sealed record StackMove(string ItemName, string Verb, int HeldQuantity, i
 
         amountPrompt.Ask(new NumberEntryRequest(ItemName, AcceptLabel, 1, MostQuantity)
         {
-            Suffix = $"of {HeldQuantity}",
-            Note = MostQuantity < HeldQuantity && LimitReason is not null ? $"At most {MostQuantity}: {LimitReason}" : null,
-            DescriptionOf = PriceOf is { } priceOf ? quantity => $"Total: {priceOf(quantity)}G" : null,
+            Suffix = IsOfSeveralStacks ? "of each" : $"of {LargestQuantity}",
+            Note = MostQuantity < LargestQuantity && LimitReason is not null ? $"At most {MostQuantity}: {LimitReason}" : null,
+            DescriptionOf = PriceOf is not null || IsOfSeveralStacks ? quantity => DescriptionOf(TransferAmount.Exactly(quantity)) : null,
         }, quantity => Move(TransferAmount.Exactly(quantity)));
     }
 
-    private bool CanMove(int quantity) => MostQuantity > 0 && (PriceOf is null || quantity <= MostQuantity);
+    private string DescriptionOf(TransferAmount amount)
+    {
+        var units = IsOfSeveralStacks ? $"{UnitsOf(amount)} units from {HeldQuantities.Count} stacks" : null;
+        var total = PriceOf is { } priceOf ? $"Total: {priceOf(amount)}G" : null;
+        return units is not null && total is not null ? $"{units}. {total}" : units ?? total ?? string.Empty;
+    }
 
-    private DropdownOption AmountOption(string label, int quantity, TransferAmount amount) =>
-        new(PriceOf is { } priceOf ? $"{label} - {priceOf(quantity)}G" : label, null, CanMove(quantity), () => Move(amount));
+    private int UnitsOf(TransferAmount amount) => HeldQuantities.Sum(amount.UnitsOf);
+
+    /// <summary>Whether amount can be asked for now.</summary>
+    public bool CanMove(TransferAmount amount) => MostQuantity > 0 && (IsAllowed is null || IsAllowed(amount));
+
+    private DropdownOption AmountOption(string label, TransferAmount amount) =>
+        new(PriceOf is { } priceOf ? $"{label} - {priceOf(amount)}G" : label, null, CanMove(amount), () => Move(amount));
 }

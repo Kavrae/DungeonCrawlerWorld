@@ -545,7 +545,7 @@ Landed 2026-11-07 to 2026-11-08 (replaced TODO.md "Dropping items on the ground"
     room refuse.
   - A standing shop refuses (`IntoShop`).
   - Any other tile within `ItemDrops.Targeting` (the dropper's own tile and the 8 around it, never a wall) gets a new pile.
-  - What moves is the drop's own amount (`ItemDrop`) of a stack or a currency ("Stack controls").
+  - What moves is the drop's own amount (`ItemDrop`) of a stack, of each of several, or of a currency ("Stack controls").
   - Each unit keeps its `Override` and lit state, so `ToggleItemHolderSync` moves a lit toggle with it, and a pile radiates.
   - Refusals are `ItemDropRefusal` (`ItemDropRefusals` holds the per-entity ones that `ActionStateView.GetDropRefusal`
     shares), not `ActivationBlocker`: a drop isn't an activation.
@@ -2329,8 +2329,7 @@ Level Up and Skill Up join later as new `FloatingTextKind` values.
   counts as on it.
 - A hover opens Item Details once: closed while its cell is still hovered (Escape, Stop Comparison), it
   stays closed until the hover ends or starts over (`ItemHoverDetails`), or the next update would reopen it.
-- A click only selects (`MapViewState.SelectedItemStackInstanceId`, later for sorting; cleared when the
-  player's Inventory window closes) and fires at once:
+- A click only selects (`MapViewState.ItemSelection`: "Selecting several stacks in the item grids") and fires at once:
   `UiInputController` raises a double-click-aware element's first click immediately and the second, within
   the OS double-click time (`OperatingSystemDoubleClickTime`, user32 `GetDoubleClickTime`, 0.3s elsewhere,
   no buffer), as `DoubleClicked` in its place -- so such an element's single click must be harmless as the
@@ -3914,7 +3913,7 @@ never a copy. A menu option that can't be taken now is shown disabled, not left 
   (`Element.HandleDoubleClick` -> `OnContentDoubleClickAction(Point)`, the `DoubleClicked` event its default) from the
   element under the cursor up to the first click's handler, and is a plain click when nothing takes it. The first click
   is never held back, so a double-clickable element's single click must be harmless as half of one. A double-click ends
-  the pair. `ListView` rows and the map use the position; the old opt-in (`WantsDoubleClickDetection`, `RaiseClicked`)
+  the pair, and a click with Ctrl or Shift held is never part of one: it changes a selection. `ListView` rows and the map use the position; the old opt-in (`WantsDoubleClickDetection`, `RaiseClicked`)
   and ListView's own timer are gone.
 - **What a double-click does:** the map opens the topmost container on the tile the first click selected (never after a
   click that confirmed an armed activation); a notification category badge opens them all (its menu's Open All); a stack
@@ -3932,8 +3931,8 @@ never a copy. A menu option that can't be taken now is shown disabled, not left 
 - **Every shop trade is a deal** (`Game.Modules.Shops.ShopDeals`): each side's stacks and Gold from a holder (the player
   or shop, or a trade offer entity), valued at the shop's stock-aware bulk prices (same-item stacks together, the shop's
   staged stacks counted as its stock), refused by one rule (`ShopDealRefusal`: not a shop, stack missing, not accepted,
-  sell cap, no room, Gold missing, offer too low) and completed all or nothing. A direct buy or sale is a one-stack deal
-  (`ShopActions.TryBuyFromShop`/`TrySellToShop`, `ShopDeals.Purchase`/`Sale`); the trade window's values, Complete and
+  sell cap, no room, Gold missing, offer too low) and completed all or nothing. A direct buy or sale is a deal of one stack or
+  several (`ShopDeals.Purchase`/`Sale`); the trade window's values, Complete and
   Balance Offer read the deal (`TradeWindow.BuildDeal`). Every completed deal, a direct buy or sale
   included, is announced once with both sides' values, the player's Gold and whether the shop's side was empty
   (`ShopDealCompletedEvent`, by `ShopCommands.TryCompleteDeal`); Gold given outright to a shop -- the currency row's Give,
@@ -3976,16 +3975,16 @@ Plan: `PLAN-stack-controls.md`. Replaced TODO.md "Stack Controls and Partial Sta
   - In a menu the verb opens All, Half, One and Choose. A single unit has no submenu: its verb moves it.
   - The currency row has no "Drop All", "Give All" or "Take All" for both currencies at once. The loot window's button and the
     map's "Take All" still take everything.
-- **`TransferAmount`** (Whole, or Exactly n) is resolved against what is held as the move is made, so asking for more than is
-  left takes what there is. It holds an int: a stack is at most 65,535 units, but a Gold balance isn't.
+- **`TransferAmount`** (Whole, Half, or Exactly n) is resolved against what is held as the move is made, so asking for more than is
+  left takes what there is, and one amount given for several stacks is taken from each on its own. It holds an int: a stack is at most 65,535 units, but a Gold balance isn't.
   - `InventoryActions.MoveUnits` is the one move between inventories, joining equal stacks where it lands, and
     `MoveTradeOfferUnits` the one for a trade column, whose hotkeys follow: a stack used up by joining another, and a part the
     player takes back, so a slot never stays on what goes to the shop. They replaced `TryTransferStack`, `TryLootStack` and
     `TryGiveOneUnit`.
   - `CurrencyActions.MoveCurrency` is the same for a currency. `TryTransfer` with an int stays all or nothing, for shop deals.
   - `ItemDrop` and `ShopDealStack` carry an amount.
-- **A menu row and its drag are one `StackMove`** (Presentation): what is held, the most that can move, the price if any, and
-  the action. `StackMoves` makes them for items and `CurrencyMoves` for currency. The menu shows it (`ToOption`), and a drag
+- **A menu row and its drag are one `StackMove`** (Presentation), of one stack or several: what each holds, the most that can move,
+  the price if any, and the action. `StackMoves` makes them for items and `CurrencyMoves` for currency. The menu shows it (`ToOption`), and a drag
   carries it out (`DragPayload.Carry`), so they limit, price and ask alike.
 - **The prompt** is UIEngine's `NumberEntryPopup`, opened through `IAmountPrompt`: a menu window, so the game holds still. It knows
   nothing of items, and has closed by the time it hands the number over, so a drop that must walk can start.
@@ -3998,6 +3997,44 @@ Plan: `PLAN-stack-controls.md`. Replaced TODO.md "Stack Controls and Partial Sta
   - A stack in use (`InventoryQueries.IsStackInUse`, which drops ask too) gives up no units, but others may join it.
 - **A trade deals in Gold alone.** Credits staged in it go back to their owners however it ends. Only Gold did before, which left
   staged Credits in the trade column's entity.
+
+### Selecting several stacks in the item grids (2026-12-25)
+
+Plan: `PLAN-grid-multi-select.md`. Replaced TODO.md "Inventory, loot and shop grids: select several cells".
+
+- **One selection in the game, in one inventory** (`ItemSelection`, on `MapViewState`: an entity and a UIEngine `ListSelection<uint>` of
+  stack ids). A gesture in another inventory's grid starts a new one there, so an action never means stacks of two inventories. The
+  Inventory window's tabs share it.
+  - It ends when the window showing it closes. A stack that leaves the inventory leaves it, and one only partly moved, or left behind for
+    want of room, stays selected.
+  - A stack a tab or the search hides stays selected and is acted on. The count is shown ("4 selected, 1 hidden"), in the menu row too.
+- **Gestures**, in reading order: click, Ctrl+click, Shift+click, Ctrl+Shift+click, and Ctrl+A (`SelectAllItemsInputHandler`) on the grid
+  under the pointer, else the one showing the selection. A click with Ctrl or Shift held is never half of a double-click, for any
+  control (`UiInputController.DispatchClick`).
+- **Only a stack that could be dragged away can be selected with others** (`InventoryGridContent.ReasonNotToJoinOthers`), so never a loot
+  box, nor, while a shop is open, what it doesn't trade in. Ctrl+click on one says why at the cursor, and ranges and Ctrl+A pass over it.
+  Otherwise one loot box would make every action on Ctrl+A refuse.
+- **An amount applies to each stack on its own**: Choose asks once, and 3 from stacks of 5 and 2 takes 3 and 2.
+- **What each action does is Game's:**
+  - Giving, taking and staging move what fits, in order (`InventoryActions.MoveStacks`, `MoveTradeOfferStacks`), refused only when nothing
+    fits.
+  - Buying and selling are one `ShopDeal`, all or nothing, priced together: ten potions in two stacks cost what ten in one do, so the
+    total can differ from the prices on the cells.
+  - A drop is one `ItemDrop` of kind `Stacks`: one pile, and from the air one hit and one action lock. One stack in use refuses them all,
+    while one gone by the time a walk arrives is passed over.
+- **One path for one stack and several.** `StackMoves` and the drag resolvers take a list, and one stack is a list of one. "Arm",
+  "Compare", "Split" and "Combine" act on one stack, and are shown disabled with several selected.
+- **A drag from a selected cell carries the whole selection.** From any other cell it selects only that one as it starts
+  (`ItemSelection.BeginDrag`), so what glows is what is carried.
+  - `DragPayload.SeveralStacks` leaves `ItemStackInstanceId` empty, so code that reads one stack can't mistake a set for it.
+  - The ghost is the pressed cell's icon with "x4" in the top corner, and the units carried when that is only part of them.
+  - A hotbar slot holds one stack and refuses several. Dropped back on the player's own grid, several do nothing.
+- **The refusal cursor asks the move the release would make** (`InventoryTransferDropHandler.AreStacksRefused`, `DragPayload.CanCarry`), so
+  a shop that can't afford the stacks, or one stack, now shows it. Valuing a deal is too slow for every frame with a large selection, so
+  the answer is kept until something in `RefusalInputs` changes: the drag, its target, an inventory's version or the Gold. A new thing a
+  move's refusal depends on that can change during a drag belongs there.
+- **Escape or a right press cancels the drag itself** (`UiInputController.TryCancelContentDrag`), for every content drag, and does nothing
+  else. It used to clear only the map's armed drop, and the release then dropped the item anyway.
 
 ### AuraExposureComponent growth: not a leak (leak detector fix)
 

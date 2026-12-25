@@ -48,7 +48,7 @@ public sealed class InventoryTabContent(ElementPoolService elementPoolService, I
         gridContent.Initialize(_gridWindow);
         gridContent.SortOrder = (InventorySortOrder)toolbar.SortOptionIndex;
         gridContent.NameFilter = toolbar.AppliedSearchText;
-        toolbar.SetItemCount(gridContent.VisibleItemCount);
+        ShowCount();
 
         toolbar.SortOptionCycled += OnSortOptionCycled;
         toolbar.SearchFilterChanged += OnSearchFilterChanged;
@@ -60,7 +60,19 @@ public sealed class InventoryTabContent(ElementPoolService elementPoolService, I
     public void Update(GameTime gameTime)
     {
         gridContent.Update(gameTime);
-        toolbar.SetItemCount(gridContent.VisibleItemCount);
+        ShowCount();
+    }
+
+    private void ShowCount()
+    {
+        if (gridContent.SeveralSelected is { } selected)
+        {
+            toolbar.SetSelectionCount(selected.Count, selected.HiddenCount);
+        }
+        else
+        {
+            toolbar.SetItemCount(gridContent.VisibleItemCount);
+        }
     }
 
     public void DrawContent(GameTime gameTime)

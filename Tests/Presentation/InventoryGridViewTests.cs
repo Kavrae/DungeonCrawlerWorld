@@ -36,7 +36,7 @@ public sealed class InventoryGridViewTests
         var inventoryServices = TestInventoryServices.Over(componentManager, itemCatalog, world);
         var mapViewState = new MapViewState();
 
-        var grid = new InventoryGridContent(world, inventoryServices, pool, TestElementPoolServiceFactory.CreateContextMenuController(pool, new UiLayerStack()), PlayerEntityId, Engine.Tags.GameplayTag.None, static () => null, mapViewState, static (_, _) => { }, static (_, _) => { }, static _ => { }, viewSetting: inventoryServices.GridViews.Inventory);
+        var grid = new InventoryGridContent(world, inventoryServices, pool, TestElementPoolServiceFactory.CreateContextMenuController(pool, new UiLayerStack()), PlayerEntityId, Engine.Tags.GameplayTag.None, static () => null, mapViewState, static (_, _) => { }, static _ => { }, viewSetting: inventoryServices.GridViews.Inventory);
         var hostWindow = pool.CreateElement<Window>(null, new ElementOptions
         {
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },

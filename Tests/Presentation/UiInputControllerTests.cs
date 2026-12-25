@@ -2550,7 +2550,7 @@ public sealed class UiInputControllerTests
     /// entities, one item stack granted to SourceEntityId, positioned far enough apart that any
     /// press-then-release pair between them exceeds ContentDragTapThresholdPixels.
     /// </summary>
-    private static (Window SourceGridWindow, Window DestinationGridWindow, InventoryItemStackCell Cell, ComponentManager ComponentManager, Guid ItemId, int SourceEntityId, int DestinationEntityId) BuildInventoryToInventoryDragHarness(Action<int, uint>? onItemSelected = null)
+    private static (Window SourceGridWindow, Window DestinationGridWindow, InventoryItemStackCell Cell, ComponentManager ComponentManager, Guid ItemId, int SourceEntityId, int DestinationEntityId, ItemSelection Selection) BuildInventoryToInventoryDragHarness()
     {
         const int sourceEntityId = 1;
         const int destinationEntityId = 2;
@@ -2573,7 +2573,6 @@ public sealed class UiInputControllerTests
         var world = TestWorlds.Create(new Game.World.Map(new Vector3Int(10, 10, 1)));
         var contextMenuController = TestElementPoolServiceFactory.CreateContextMenuController(windowService, new UiLayerStack());
         var mapViewState = new MapViewState();
-        Action<int, uint> resolvedOnItemSelected = onItemSelected ?? (static (_, _) => { });
 
         Window BuildGridWindow(int entityId, Vector2 position)
         {
@@ -2583,7 +2582,7 @@ public sealed class UiInputControllerTests
                 Layout = new ElementLayoutOptions { RelativePosition = position, Size = new Vector2(200, 200), DisplayMode = ElementDisplayMode.Fixed },
                 Chrome = new ElementChromeOptions { ShowBorder = true, CanUserFocus = false },
             });
-            window.SetContent(new InventoryGridContent(world, TestInventoryServices.Over(componentManager, itemCatalog, world), windowService, contextMenuController, entityId, filterTag: Engine.Tags.GameplayTag.None, static () => null, mapViewState, resolvedOnItemSelected, static (_, _) => { }, static _ => { }));
+            window.SetContent(new InventoryGridContent(world, TestInventoryServices.Over(componentManager, itemCatalog, world), windowService, contextMenuController, entityId, filterTag: Engine.Tags.GameplayTag.None, static () => null, mapViewState, static (_, _) => { }, static _ => { }));
             window.Initialize();
             return window;
         }
@@ -2592,7 +2591,7 @@ public sealed class UiInputControllerTests
         var destinationGridWindow = BuildGridWindow(destinationEntityId, new Vector2(500, 0));
         var cell = sourceGridWindow.ChildElements.OfType<InventoryItemStackCell>().Single();
 
-        return (sourceGridWindow, destinationGridWindow, cell, componentManager, itemId, sourceEntityId, destinationEntityId);
+        return (sourceGridWindow, destinationGridWindow, cell, componentManager, itemId, sourceEntityId, destinationEntityId, mapViewState.ItemSelection);
     }
 
     /// <summary>A corpse's grid and the player's, each holding one stack of the same item.</summary>
@@ -2628,7 +2627,7 @@ public sealed class UiInputControllerTests
                 Layout = new ElementLayoutOptions { RelativePosition = position, Size = new Vector2(200, 200), DisplayMode = ElementDisplayMode.Fixed },
                 Chrome = new ElementChromeOptions { ShowBorder = true, CanUserFocus = false },
             });
-            window.SetContent(new InventoryGridContent(world, TestInventoryServices.Over(componentManager, itemCatalog, world), windowService, contextMenuController, entityId, filterTag: Engine.Tags.GameplayTag.None, static () => null, mapViewState, static (_, _) => { }, static (_, _) => { }, static _ => { }));
+            window.SetContent(new InventoryGridContent(world, TestInventoryServices.Over(componentManager, itemCatalog, world), windowService, contextMenuController, entityId, filterTag: Engine.Tags.GameplayTag.None, static () => null, mapViewState, static (_, _) => { }, static _ => { }));
             window.Initialize();
             return window;
         }
@@ -2696,7 +2695,7 @@ public sealed class UiInputControllerTests
     [TestMethod]
     public void Drag_FromInventoryCellToAnotherEntitysGrid_TransfersTheStack()
     {
-        var (sourceGridWindow, destinationGridWindow, cell, componentManager, itemId, sourceEntityId, destinationEntityId) = BuildInventoryToInventoryDragHarness();
+        var (sourceGridWindow, destinationGridWindow, cell, componentManager, itemId, sourceEntityId, destinationEntityId, _) = BuildInventoryToInventoryDragHarness();
         var controller = CreateController([sourceGridWindow, destinationGridWindow], [], [], [], LargeScreenSize, componentManager: componentManager, playerQuery: null);
 
         var pressPoint = cell.ContentRectangle.Center;
@@ -2716,14 +2715,13 @@ public sealed class UiInputControllerTests
     /// the origin cell's own ordinary Clicked handler on release (e.g. opening/toggling Item
     /// Details for the dragged item) purely because _activeInteraction.Element still referred to
     /// the pressed cell, with nothing suppressing the click just because a genuine drag-and-drop
-    /// happened. A real drag (release past ContentDragTapThresholdPixels away) must not also invoke
-    /// onItemSelected for the origin cell.
+    /// happened. A real drag (release past ContentDragTapThresholdPixels away) must not also select
+    /// the origin cell's stack.
     /// </summary>
     [TestMethod]
-    public void Drag_FromInventoryCellToAnotherEntitysGrid_DoesNotAlsoInvokeOnItemSelected()
+    public void Drag_FromInventoryCellToAnotherEntitysGrid_DoesNotAlsoSelectItsStack()
     {
-        var selectedCount = 0;
-        var (sourceGridWindow, destinationGridWindow, cell, componentManager, _, _, _) = BuildInventoryToInventoryDragHarness(onItemSelected: (_, _) => selectedCount++);
+        var (sourceGridWindow, destinationGridWindow, cell, componentManager, _, _, _, selection) = BuildInventoryToInventoryDragHarness();
         var controller = CreateController([sourceGridWindow, destinationGridWindow], [], [], [], LargeScreenSize, componentManager: componentManager, playerQuery: null);
 
         var pressPoint = cell.ContentRectangle.Center;
@@ -2733,14 +2731,64 @@ public sealed class UiInputControllerTests
         var dropPoint = destinationGridWindow.ContentRectangle.Center;
         controller.Update(NoKeys, MouseAt(dropPoint.X, dropPoint.Y, ButtonState.Released));
 
-        Assert.AreEqual(0, selectedCount, "A genuine drag-and-drop must not also fire the origin cell's own click.");
+        Assert.AreEqual(0, selection.Count, "A genuine drag-and-drop must not also fire the origin cell's own click.");
+    }
+
+    [TestMethod]
+    public void EscapeDuringADragToAnotherEntitysGrid_LeavesTheStackWhereItWas()
+    {
+        var (sourceGridWindow, destinationGridWindow, cell, componentManager, itemId, sourceEntityId, destinationEntityId, selection) = BuildInventoryToInventoryDragHarness();
+        var controller = CreateController([sourceGridWindow, destinationGridWindow], [], [], [], LargeScreenSize, componentManager: componentManager, playerQuery: null);
+        var pressPoint = cell.ContentRectangle.Center;
+        var dropPoint = destinationGridWindow.ContentRectangle.Center;
+
+        controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Released));
+        controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Pressed));
+        controller.Update(NoKeys, MouseAt(dropPoint.X, dropPoint.Y, ButtonState.Pressed));
+        controller.Update(new KeyboardState(Keys.Escape), MouseAt(dropPoint.X, dropPoint.Y, ButtonState.Pressed));
+        controller.Update(NoKeys, MouseAt(dropPoint.X, dropPoint.Y, ButtonState.Released));
+
+        var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
+        Assert.IsTrue(InventoryQueries.TryGetStack(stacks, sourceEntityId, itemId, out _));
+        Assert.AreEqual(0, stacks.CountForEntity(destinationEntityId));
+        Assert.AreEqual(0, selection.Count);
+    }
+
+    [TestMethod]
+    public void EscapeThatCancelsADrag_ClosesNoWindowHoweverLongItIsHeld_AndTheNextHoldDoes()
+    {
+        var (sourceGridWindow, destinationGridWindow, cell, componentManager, _, _, _, _) = BuildInventoryToInventoryDragHarness();
+        var windowService = CreateWindowService();
+        var back = CreateRootWindowWithCloseButton(windowService, new Vector2(0, 700));
+        var front = CreateRootWindowWithCloseButton(windowService, new Vector2(300, 700));
+        var controller = CreateController([sourceGridWindow, destinationGridWindow], [], [back, front], [], LargeScreenSize, componentManager: componentManager, playerQuery: null);
+        var pressPoint = cell.ContentRectangle.Center;
+        var dropPoint = destinationGridWindow.ContentRectangle.Center;
+        void HoldEscape(ButtonState leftButton)
+        {
+            for (var frame = 0; frame < 40; frame++)
+            {
+                controller.Update(new KeyboardState(Keys.Escape), MouseAt(dropPoint.X, dropPoint.Y, leftButton));
+            }
+        }
+
+        controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Released));
+        controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Pressed));
+        controller.Update(NoKeys, MouseAt(dropPoint.X, dropPoint.Y, ButtonState.Pressed));
+        HoldEscape(ButtonState.Pressed);
+        Assert.IsTrue(back.IsVisible);
+        Assert.IsTrue(front.IsVisible);
+
+        controller.Update(NoKeys, MouseAt(dropPoint.X, dropPoint.Y, ButtonState.Released));
+        HoldEscape(ButtonState.Released);
+        Assert.IsFalse(back.IsVisible);
+        Assert.IsFalse(front.IsVisible);
     }
 
     [TestMethod]
     public void Drag_FromInventoryCellOutAndBackToWhereItStarted_NeitherClicksNorMovesTheStack()
     {
-        var selectedCount = 0;
-        var (sourceGridWindow, _, cell, componentManager, itemId, sourceEntityId, _) = BuildInventoryToInventoryDragHarness(onItemSelected: (_, _) => selectedCount++);
+        var (sourceGridWindow, _, cell, componentManager, itemId, sourceEntityId, _, selection) = BuildInventoryToInventoryDragHarness();
         var controller = CreateController([sourceGridWindow], [], [], [], LargeScreenSize, componentManager: componentManager, playerQuery: null);
 
         var pressPoint = cell.ContentRectangle.Center;
@@ -2750,15 +2798,14 @@ public sealed class UiInputControllerTests
         controller.Update(NoKeys, MouseAt(pressPoint.X + 1, pressPoint.Y, ButtonState.Pressed));
         controller.Update(NoKeys, MouseAt(pressPoint.X + 1, pressPoint.Y, ButtonState.Released));
 
-        Assert.AreEqual(0, selectedCount);
+        Assert.AreEqual(0, selection.Count);
         Assert.IsTrue(InventoryQueries.TryGetStack(componentManager.GetMultiPool<InventoryItemStackComponent>(), sourceEntityId, itemId, out _));
     }
 
     [TestMethod]
     public void Drag_FromInventoryCellPastTheThresholdOnlyAtRelease_DropsWithoutClicking()
     {
-        var selectedCount = 0;
-        var (sourceGridWindow, destinationGridWindow, cell, componentManager, itemId, sourceEntityId, destinationEntityId) = BuildInventoryToInventoryDragHarness(onItemSelected: (_, _) => selectedCount++);
+        var (sourceGridWindow, destinationGridWindow, cell, componentManager, itemId, sourceEntityId, destinationEntityId, selection) = BuildInventoryToInventoryDragHarness();
         var controller = CreateController([sourceGridWindow, destinationGridWindow], [], [], [], LargeScreenSize, componentManager: componentManager, playerQuery: null);
 
         var pressPoint = cell.ContentRectangle.Center;
@@ -2769,7 +2816,7 @@ public sealed class UiInputControllerTests
         var dropPoint = destinationGridWindow.ContentRectangle.Center;
         controller.Update(NoKeys, MouseAt(dropPoint.X, dropPoint.Y, ButtonState.Released));
 
-        Assert.AreEqual(0, selectedCount);
+        Assert.AreEqual(0, selection.Count);
         Assert.AreEqual(0, componentManager.GetMultiPool<InventoryItemStackComponent>().CountForEntity(sourceEntityId));
         Assert.IsTrue(InventoryQueries.TryGetStack(componentManager.GetMultiPool<InventoryItemStackComponent>(), destinationEntityId, itemId, out _));
     }
@@ -2777,7 +2824,7 @@ public sealed class UiInputControllerTests
     [TestMethod]
     public void HoveringAnInventoryCellUnderAnotherWindow_NeitherHighlightsItNorCountsItAsHovered()
     {
-        var (sourceGridWindow, _, cell, componentManager, _, _, _) = BuildInventoryToInventoryDragHarness();
+        var (sourceGridWindow, _, cell, componentManager, _, _, _, _) = BuildInventoryToInventoryDragHarness();
         var coveringWindow = CreateMovableWindow(CreateWindowService(), Vector2.Zero);
         coveringWindow.SetBounds(Vector2.Zero, new Vector2(300, 300));
         var controller = CreateController([], [], [sourceGridWindow, coveringWindow], [], LargeScreenSize, componentManager: componentManager, playerQuery: null);
@@ -2790,17 +2837,11 @@ public sealed class UiInputControllerTests
         Assert.IsFalse(cell.IsPointerOver);
     }
 
-    /// <summary>Sanity counterpart to the regression test above -- a plain click (press and release at the same position, well under ContentDragTapThresholdPixels) must still invoke onItemSelected exactly once.</summary>
+    /// <summary>Sanity counterpart to the regression test above -- a plain click (press and release at the same position, well under ContentDragTapThresholdPixels) must select its stack.</summary>
     [TestMethod]
-    public void Click_OnInventoryCellWithNoMovement_StillInvokesOnItemSelected()
+    public void Click_OnInventoryCellWithNoMovement_SelectsItsStack()
     {
-        var selectedCount = 0;
-        int? selectedEntityId = null;
-        var (sourceGridWindow, _, cell, componentManager, itemId, sourceEntityId, _) = BuildInventoryToInventoryDragHarness(onItemSelected: (entityId, _) =>
-        {
-            selectedCount++;
-            selectedEntityId = entityId;
-        });
+        var (sourceGridWindow, _, cell, componentManager, itemId, sourceEntityId, _, selection) = BuildInventoryToInventoryDragHarness();
         var controller = CreateController([sourceGridWindow], [], [], [], LargeScreenSize, componentManager: componentManager, playerQuery: null);
 
         var pressPoint = cell.ContentRectangle.Center;
@@ -2808,8 +2849,8 @@ public sealed class UiInputControllerTests
         controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Pressed));
         controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Released));
 
-        Assert.AreEqual(1, selectedCount);
-        Assert.AreEqual(sourceEntityId, selectedEntityId);
+        Assert.AreEqual(1, selection.Count);
+        Assert.AreEqual(sourceEntityId, selection.EntityId);
 
         var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
         Assert.IsTrue(InventoryQueries.TryGetStack(stacks, sourceEntityId, itemId, out _), "A plain click must never move the stack.");
@@ -2818,7 +2859,7 @@ public sealed class UiInputControllerTests
     [TestMethod]
     public void Drag_FromInventoryCellBackOntoItsOwnGrid_LeavesTheStackWhereItWas()
     {
-        var (sourceGridWindow, _, cell, componentManager, itemId, sourceEntityId, _) = BuildInventoryToInventoryDragHarness();
+        var (sourceGridWindow, _, cell, componentManager, itemId, sourceEntityId, _, _) = BuildInventoryToInventoryDragHarness();
         var controller = CreateController([sourceGridWindow], [], [], [], LargeScreenSize, componentManager: componentManager, playerQuery: null);
 
         var pressPoint = cell.ContentRectangle.Center;
@@ -2889,7 +2930,7 @@ public sealed class UiInputControllerTests
                 Layout = new ElementLayoutOptions { RelativePosition = position, Size = new Vector2(200, 200), DisplayMode = ElementDisplayMode.Fixed },
                 Chrome = new ElementChromeOptions { ShowBorder = true, CanUserFocus = false },
             });
-            window.SetContent(new InventoryGridContent(world, TestInventoryServices.Over(componentManager, itemCatalog, world), windowService, contextMenuController, entityId, filterTag: Engine.Tags.GameplayTag.None, static () => null, mapViewState, static (_, _) => { }, static (_, _) => { }, static _ => { }));
+            window.SetContent(new InventoryGridContent(world, TestInventoryServices.Over(componentManager, itemCatalog, world), windowService, contextMenuController, entityId, filterTag: Engine.Tags.GameplayTag.None, static () => null, mapViewState, static (_, _) => { }, static _ => { }));
             window.Initialize();
             return window;
         }
@@ -3035,7 +3076,7 @@ public sealed class UiInputControllerTests
                 Layout = new ElementLayoutOptions { RelativePosition = position, Size = new Vector2(200, 200), DisplayMode = ElementDisplayMode.Fixed },
                 Chrome = new ElementChromeOptions { ShowBorder = true, CanUserFocus = false },
             });
-            window.SetContent(new InventoryGridContent(world, TestInventoryServices.Over(componentManager, itemCatalog, world), windowService, contextMenuController, entityId, filterTag: Engine.Tags.GameplayTag.None, static () => null, mapViewState, static (_, _) => { }, static (_, _) => { }, static _ => { }, tradeGridIsShopSide));
+            window.SetContent(new InventoryGridContent(world, TestInventoryServices.Over(componentManager, itemCatalog, world), windowService, contextMenuController, entityId, filterTag: Engine.Tags.GameplayTag.None, static () => null, mapViewState, static (_, _) => { }, static _ => { }, tradeGridIsShopSide));
             window.Initialize();
             return window;
         }
@@ -3609,7 +3650,7 @@ public sealed class UiInputControllerTests
             Layout = new ElementLayoutOptions { RelativePosition = new Vector2(0, 0), Size = new Vector2(200, 200), DisplayMode = ElementDisplayMode.Fixed },
             Chrome = new ElementChromeOptions { ShowBorder = true, CanUserFocus = false },
         });
-        sourceGridWindow.SetContent(new InventoryGridContent(world, TestInventoryServices.Over(componentManager, itemCatalog, world), windowService, contextMenuController, sourceEntityId, filterTag: Engine.Tags.GameplayTag.None, static () => null, mapViewState, static (_, _) => { }, static (_, _) => { }, static _ => { }));
+        sourceGridWindow.SetContent(new InventoryGridContent(world, TestInventoryServices.Over(componentManager, itemCatalog, world), windowService, contextMenuController, sourceEntityId, filterTag: Engine.Tags.GameplayTag.None, static () => null, mapViewState, static (_, _) => { }, static _ => { }));
         sourceGridWindow.Initialize();
         var cell = sourceGridWindow.ChildElements.OfType<InventoryItemStackCell>().Single();
 
@@ -3619,7 +3660,7 @@ public sealed class UiInputControllerTests
             Layout = new ElementLayoutOptions { RelativePosition = new Vector2(500, 0), Size = new Vector2(300, 300), DisplayMode = ElementDisplayMode.Fixed },
             Chrome = new ElementChromeOptions { ShowBorder = true, ShowTitle = true, CanUserFocus = false },
         });
-        destinationWindow.Configure(destinationEntityId, static () => null, static (_, _) => { }, static (_, _) => { }, static _ => { });
+        destinationWindow.Configure(destinationEntityId, static () => null, static (_, _) => { }, static _ => { });
         destinationWindow.Initialize();
 
         var controller = CreateController([], [], [sourceGridWindow, destinationWindow], [], LargeScreenSize, componentManager: componentManager, playerQuery: null);

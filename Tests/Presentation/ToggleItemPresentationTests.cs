@@ -461,7 +461,7 @@ public sealed class ToggleItemPresentationTests
         tooltipController.Initialize(windowService, new UiLayerStack());
 
         var activateRequests = new List<uint>();
-        var grid = new InventoryGridContent(world, TestInventoryServices.Over(componentManager, itemCatalog, world), windowService, contextMenuController, GridPlayerEntityId, filterTag: Engine.Tags.GameplayTag.None, static () => null, new MapViewState { TargetingMode = targetingMode }, static (_, _) => { }, (_, stackInstanceId) => activateRequests.Add(stackInstanceId), static _ => { });
+        var grid = new InventoryGridContent(world, TestInventoryServices.Over(componentManager, itemCatalog, world), windowService, contextMenuController, GridPlayerEntityId, filterTag: Engine.Tags.GameplayTag.None, static () => null, new MapViewState { TargetingMode = targetingMode }, (_, stackInstanceId) => activateRequests.Add(stackInstanceId), static _ => { });
 
         var hostWindow = windowService.CreateElement<Window>(null, new ElementOptions
         {

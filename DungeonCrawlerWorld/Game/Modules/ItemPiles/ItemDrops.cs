@@ -19,7 +19,7 @@ namespace Game.Modules.ItemPiles;
 
 /// <summary>Puts items and currency down on a tile: into the container there, or onto the ground in the item pile there or a new one.</summary>
 /// <remarks>
-/// The one rule for every drop, whether it is dragged or chosen from a menu, so the two gestures always do the same thing.
+/// The one rule for every drop, whether it is dragged or chosen from a menu, so the two gestures always do the same thing. Several stacks are one drop: one pile, and from the air one hit and one lock; a container takes as many as it has room for.
 /// A tile holding a corpse or a container takes the drop into it (a corpse first, then a container, then an item pile),
 /// whichever of its footprint tiles was aimed at -- among those the dropper can see (DropReceivers) -- as long as the dropper can reach its items (ContainerAccess: footprints
 /// touching, and a corpse's loot not reserved for someone else). A standing shop on the tile refuses: items reach a shop only through its
@@ -193,6 +193,7 @@ public sealed class ItemDrops(
     private bool Move(int dropperEntityId, int receiverEntityId, in ItemDrop drop) => drop.Kind switch
     {
         ItemDropKind.Stack => InventoryActions.MoveUnits(componentManager, itemCatalog, dropperEntityId, receiverEntityId, drop.StackInstanceId, drop.Amount, playerQuery) > 0,
+        ItemDropKind.Stacks => InventoryActions.MoveStacks(componentManager, itemCatalog, dropperEntityId, receiverEntityId, drop.StackInstanceIds!, drop.Amount, playerQuery) > 0,
         ItemDropKind.Currency => CurrencyActions.MoveCurrency(componentManager, dropperEntityId, receiverEntityId, drop.CurrencyType, drop.Amount) > 0,
         _ => throw new ArgumentOutOfRangeException(nameof(drop), drop.Kind, null),
     };

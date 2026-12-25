@@ -18,12 +18,17 @@ public enum DragPayloadOrigin : byte
     ActionCell,
 }
 
-/// <summary>What a game content drag carries: an item stack, an action, a menu command or a currency, and where it was picked up.</summary>
+/// <summary>Several selected stacks dragged together.</summary>
+/// <param name="StackInstanceIds">The stacks, in the order they are to be moved.</param>
+/// <param name="PressedStackInstanceId">The one whose cell was pressed, whose icon stands for them all.</param>
+public sealed record DraggedStacks(ItemStackInstanceIds StackInstanceIds, uint PressedStackInstanceId);
+
+/// <summary>What a game content drag carries: an item stack, several of them, an action, a menu command or a currency, and where it was picked up.</summary>
 /// <remarks>
-/// Exactly one of ItemStackInstanceId, ActionId, MenuCommandId and CurrencyType is set. OriginEntityId is the inventory
+/// Exactly one of ItemStackInstanceId, SeveralStacks, ActionId, MenuCommandId and CurrencyType is set. OriginEntityId is the inventory
 /// or currency row's entity, null for a hotbar slot (always the player's). OriginSlot is the hotbar slot a bound
 /// item, action or menu command was dragged off, unbound on release wherever the drag ends. CanStageInTrade is the cell's, read only while
-/// a shop is open. Amount is how much of the stack or currency is dragged, except that AsksForAmount asks the player for it where the drag
+/// a shop is open. Amount is how much of the stack, of each stack or of the currency is dragged, except that AsksForAmount asks the player for it where the drag
 /// ends; IsPickedUpWithShift is why a drop still walks with Shift held (DragDropArming).
 /// </remarks>
 public sealed record DragPayload(
@@ -37,15 +42,16 @@ public sealed record DragPayload(
     Guid? MenuCommandId = null,
     TransferAmount Amount = default,
     bool AsksForAmount = false,
-    bool IsPickedUpWithShift = false)
+    bool IsPickedUpWithShift = false,
+    DraggedStacks? SeveralStacks = null)
 {
-    /// <summary>This payload for a stack or a currency of heldQuantity picked up with modifiers held: Shift asks for an exact amount where the drag ends, Ctrl takes half (rounded down), anything else all of it. A single unit is always taken whole.</summary>
+    /// <summary>This payload for a stack or a currency of heldQuantity, or several stacks the largest of which holds that, picked up with modifiers held: Shift asks for an exact amount where the drag ends, Ctrl takes half (rounded down), anything else all of it. A single unit is always taken whole.</summary>
     public DragPayload WithAmountFor(KeyModifiers modifiers, int heldQuantity)
     {
         var isShiftHeld = (modifiers & KeyModifiers.Shift) != 0;
         return this with
         {
-            Amount = heldQuantity > 1 && !isShiftHeld && (modifiers & KeyModifiers.Control) != 0 ? TransferAmount.Exactly(heldQuantity / 2) : TransferAmount.Whole,
+            Amount = heldQuantity > 1 && !isShiftHeld && (modifiers & KeyModifiers.Control) != 0 ? TransferAmount.Half : TransferAmount.Whole,
             AsksForAmount = heldQuantity > 1 && isShiftHeld,
             IsPickedUpWithShift = isShiftHeld,
         };
@@ -66,10 +72,16 @@ public sealed record DragPayload(
         move.Move(Amount);
     }
 
-    /// <summary>Whether this is anything a hotbar slot could hold: everything but currency.</summary>
-    public bool CanBindToHotbar => CurrencyType is null;
+    /// <summary>Whether Carry would move anything by move now: the amount dragged, or any amount while it is still to be asked.</summary>
+    public bool CanCarry(StackMove move) => AsksForAmount ? move.MostQuantity > 0 : move.CanMove(Amount);
 
-    /// <summary>What this drag puts down on the ground: the amount dragged of the player's own stack or currency, all of it while the amount is still to be asked. False for a drag from a hotbar slot or from any other inventory.</summary>
+    /// <summary>Whether this carries an item stack, or several.</summary>
+    public bool IsOfItems => ItemStackInstanceId is not null || SeveralStacks is not null;
+
+    /// <summary>Whether this is anything a hotbar slot could hold: everything but currency and several stacks.</summary>
+    public bool CanBindToHotbar => CurrencyType is null && SeveralStacks is null;
+
+    /// <summary>What this drag puts down on the ground: the amount dragged of the player's own stack, stacks or currency, all of it while the amount is still to be asked. False for a drag from a hotbar slot or from any other inventory.</summary>
     public bool TryGetGroundDrop(int playerEntityId, out ItemDrop drop)
     {
         drop = default;
@@ -87,6 +99,12 @@ public sealed record DragPayload(
         if (ItemStackInstanceId is { } stackInstanceId)
         {
             drop = ItemDrop.OfStack(stackInstanceId, Amount);
+            return true;
+        }
+
+        if (SeveralStacks is { } severalStacks)
+        {
+            drop = ItemDrop.OfStacks(severalStacks.StackInstanceIds, Amount);
             return true;
         }
 

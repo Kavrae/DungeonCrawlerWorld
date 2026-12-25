@@ -213,7 +213,7 @@ public sealed class CurrencyRowContentTests
 
         Choose(goldElement, contextMenu, "Drop", "Half (10)");
 
-        Assert.AreEqual(ItemDrop.OfCurrency(CurrencyType.Gold, TransferAmount.Exactly(10)), drops.ArmedDrops.Single().Drop);
+        Assert.AreEqual(ItemDrop.OfCurrency(CurrencyType.Gold, TransferAmount.Half), drops.ArmedDrops.Single().Drop);
     }
 
     [TestMethod]
@@ -273,7 +273,7 @@ public sealed class CurrencyRowContentTests
         Assert.IsTrue(goldElement.TryBeginContentDrag(Point.Zero, modifiers, out var start));
 
         var drag = (DragPayload)start.Payload;
-        Assert.AreEqual(modifiers == KeyModifiers.Control ? TransferAmount.Exactly(50000) : TransferAmount.Whole, drag.Amount);
+        Assert.AreEqual(modifiers == KeyModifiers.Control ? TransferAmount.Half : TransferAmount.Whole, drag.Amount);
         Assert.AreEqual(asksForAmount, drag.AsksForAmount);
     }
 }

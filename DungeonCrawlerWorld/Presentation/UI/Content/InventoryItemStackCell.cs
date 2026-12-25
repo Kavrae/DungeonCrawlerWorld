@@ -82,7 +82,10 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     /// <summary>False for a cell that only displays an item and never starts a drag, such as a loot box reward; reset to true by every Configure.</summary>
     public bool IsDragSource { get; set; }
 
-    /// <summary>Drives GridSquareRenderer's own gold inner+outer selected glow (see DrawStateOverlay, the same treatment HotbarContent's own ArmedSlot glow uses) -- true when this cell's StackInstanceId matches MapViewState.SelectedItemStackInstanceId, the item currently shown in the Item Details window. Set every frame by InventoryGridContent, not a rebuild-driven Configure parameter, since selection changes independently of any grid rebuild.</summary>
+    /// <summary>The several selected stacks a drag from this cell carries, with how many units the largest holds; null, or giving null, when it carries only this cell's. Set by InventoryGridContent after Configure, which resets it.</summary>
+    public Func<(DraggedStacks Stacks, int LargestQuantity)?>? SeveralStacksToDrag { get; set; }
+
+    /// <summary>Drives GridSquareRenderer's own gold inner+outer selected glow (see DrawStateOverlay, the same treatment HotbarContent's own ArmedSlot glow uses) -- true when this cell's stack is selected (MapViewState.ItemSelection). Set every frame by InventoryGridContent, not a rebuild-driven Configure parameter, since selection changes independently of any grid rebuild.</summary>
     public bool IsSelected { get; set; }
 
     /// <summary>Whether the open context menu is about a stack this cell shows -- opened for this cell, another showing the same stack, or a hotbar slot bound to it -- as InventoryGridContent last read it from the menu; drawn over selection and hover.</summary>
@@ -149,6 +152,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
         _glyph = glyph;
         _glyphColor = glyphColor;
         IsDragSource = true;
+        SeveralStacksToDrag = null;
         _quantity = quantity;
         IsBlocked = false;
         ShopTradeEligible = true;
@@ -244,7 +248,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     public object? DropTargetFor(object payload, Point position) => IsDragSource ? _dropTarget ??= new InventoryDropTarget(EntityId, StackInstanceId) : null;
 
     /// <summary>
-    /// Picks up this cell's stack. An item that can neither leave its owner's inventory nor bind to the hotbar (a loot box) has nowhere a drop could send it, and a display-only cell (a
+    /// Picks up this cell's stack, or every selected one when it is one of several (SeveralStacksToDrag). An item that can neither leave its owner's inventory nor bind to the hotbar (a loot box) has nowhere a drop could send it, and a display-only cell (a
     /// loot box reward) stands for an item rather than holding it -- neither starts a drag.
     /// </summary>
     /// <remarks>
@@ -259,7 +263,10 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
             return false;
         }
 
-        var payload = new DragPayload(DragPayloadOrigin.InventoryCell, ItemStackInstanceId: StackInstanceId, OriginEntityId: EntityId, CanStageInTrade: CanStageInTrade).WithAmountFor(modifiers, _quantity);
+        var payload = new DragPayload(DragPayloadOrigin.InventoryCell, OriginEntityId: EntityId, CanStageInTrade: CanStageInTrade);
+        payload = SeveralStacksToDrag?.Invoke() is { } several
+            ? (payload with { SeveralStacks = several.Stacks }).WithAmountFor(modifiers, several.LargestQuantity)
+            : (payload with { ItemStackInstanceId = StackInstanceId }).WithAmountFor(modifiers, _quantity);
         var ghostDimension = System.Math.Min(CurrentSize.X, CurrentSize.Y);
         start = new ContentDragStart(payload, new Vector2(ghostDimension, ghostDimension));
         return true;

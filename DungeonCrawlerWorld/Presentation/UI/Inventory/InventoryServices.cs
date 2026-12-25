@@ -6,6 +6,7 @@ using Game.Modules.Shops;
 using Game.Views;
 
 using Presentation.UI.Content;
+using UIEngine.UI.Content;
 
 namespace Presentation.UI.Inventory;
 
@@ -26,4 +27,5 @@ public sealed record InventoryServices(
     IPlayerItemDrops PlayerItemDrops,
     LootCommands LootCommands,
     GridViewSettings GridViews,
-    IAmountPrompt AmountPrompt);
+    IAmountPrompt AmountPrompt,
+    CursorTextContent CursorText);

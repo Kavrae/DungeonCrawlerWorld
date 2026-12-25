@@ -1,4 +1,5 @@
 using Game.Modules.Actions;
+using Game.Modules.Inventory;
 using Microsoft.Xna.Framework;
 using Presentation.UI.Content;
 using Presentation.UI.Inventory;
@@ -65,7 +66,7 @@ public sealed class HotbarController
 
         if (_actionTargeting.TryGetSlotStack(slot, out var stack, out var itemName))
         {
-            options.Add(StackMove.Drop(_playerItemDrops, itemName, stack.StackInstanceId, stack.Quantity, slot).ToOption(_amountPrompt));
+            options.Add(StackMove.Drop(_playerItemDrops, itemName, new ItemStackInstanceIds([stack.StackInstanceId]), [stack.Quantity], slot).ToOption(_amountPrompt));
         }
 
         options.Add(new DropdownOption("Unbind", null, true, () => Unbind(slot)));

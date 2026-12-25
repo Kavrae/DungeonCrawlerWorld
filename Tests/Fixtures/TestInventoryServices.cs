@@ -18,7 +18,7 @@ internal static class TestInventoryServices
 {
     /// <param name="itemHoverDetails">The hover hub the grids report to; a fresh one, with no popup, when null.</param>
     /// <param name="playerItemDrops">What Drop arms; a TestPlayerItemDrops when null.</param>
-    public static InventoryServices Over(ComponentManager componentManager, ItemCatalog itemCatalog, IPlayerQuery playerQuery, EventBus? eventBus = null, ItemHoverDetails? itemHoverDetails = null, IPlayerItemDrops? playerItemDrops = null, IAmountPrompt? amountPrompt = null) =>
+    public static InventoryServices Over(ComponentManager componentManager, ItemCatalog itemCatalog, IPlayerQuery playerQuery, EventBus? eventBus = null, ItemHoverDetails? itemHoverDetails = null, IPlayerItemDrops? playerItemDrops = null, IAmountPrompt? amountPrompt = null, CursorTextContent? cursorText = null) =>
         new(
             itemCatalog,
             new InventoryView(componentManager, itemCatalog, playerQuery),
@@ -34,5 +34,6 @@ internal static class TestInventoryServices
             playerItemDrops ?? new TestPlayerItemDrops(),
             new LootCommands(componentManager, itemCatalog, playerQuery),
             GridViewSettings.CreateDefault(),
-            amountPrompt ?? new TestAmountPrompt());
+            amountPrompt ?? new TestAmountPrompt(),
+            cursorText ?? new CursorTextContent(new PointerState(), TestFonts.Shared));
 }

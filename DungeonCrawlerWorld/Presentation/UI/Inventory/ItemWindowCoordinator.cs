@@ -88,12 +88,6 @@ public sealed class ItemWindowCoordinator
         shellServices.AmountPrompt.Closed += () => shellServices.ItemHoverDetails.IsAmountAsked = false;
         ItemDetails.OnCompareRequested = (entityId, stackInstanceId) => ItemComparison.Arm(entityId, stackInstanceId);
 
-        Inventory.OnItemSelected = OnItemClicked;
-        _secondaryInventory.OnItemSelected = OnItemClicked;
-        _shop.OnItemSelected = OnItemClicked;
-        trade.OnItemSelected = OnItemClicked;
-        Inventory.OnClosed = () => _mapViewState.SelectedItemStackInstanceId = null;
-
         Inventory.OnActivateRequested = (_, stackInstanceId) => actionTargetingController.ArmItemFromStack(stackInstanceId);
 
         var lootboxResults = new LootboxResultsWindowController(elementPoolService, lootboxCatalog, itemCatalog, tooltipController, contextMenuController, Inventory, mapWindow, world, itemWindows);
@@ -188,8 +182,6 @@ public sealed class ItemWindowCoordinator
             ItemDetails.Close();
         }
     }
-
-    private void OnItemClicked(int entityId, uint stackInstanceId) => _mapViewState.SelectedItemStackInstanceId = stackInstanceId;
 
     /// <summary>The open item grid windows, in the order they sit on screen: the player's Inventory, the loot window, then the trade window and the shop beside it.</summary>
     private List<Window> OpenGridWindows(TradeWindowController trade)

@@ -172,7 +172,7 @@ public static class ShopStockPricing
     }
 
     /// <summary>Total Gold for buying quantity units from the shop -- bracket pricing, each unit priced at the band the stock level it actually leaves at falls into, as the shop's stock depletes. See this class's own doc comment.</summary>
-    public static int ComputeBulkBuyPrice(ComponentManager componentManager, int shopEntityId, ShopComponent shop, ItemDefinition item, ushort quantity) =>
+    public static int ComputeBulkBuyPrice(ComponentManager componentManager, int shopEntityId, ShopComponent shop, ItemDefinition item, int quantity) =>
         ComputeBulkBuyPrice(GetTotalStock(componentManager, shopEntityId, item.Id), GetPreferredStockLevel(componentManager, shopEntityId, item.Id), shop, item, quantity);
 
     /// <summary>
@@ -189,15 +189,15 @@ public static class ShopStockPricing
     /// confirmed live as the trade window's own "buying 5 scrolls back out of the trade column only
     /// charges for 1" bug.
     /// </summary>
-    public static int ComputeBulkBuyPrice(int currentStock, byte preferredStockLevel, ShopComponent shop, ItemDefinition item, ushort quantity) =>
+    public static int ComputeBulkBuyPrice(int currentStock, byte preferredStockLevel, ShopComponent shop, ItemDefinition item, int quantity) =>
         ComputeBulkPrice(currentStock, preferredStockLevel, shop, item, quantity, ascending: false);
 
     /// <summary>Total Gold for selling quantity units to the shop -- bracket pricing, each unit priced at the band the stock level it actually arrives at falls into, as the shop's stock builds. See this class's own doc comment.</summary>
-    public static int ComputeBulkSellPrice(ComponentManager componentManager, int shopEntityId, ShopComponent shop, ItemDefinition item, ushort quantity) =>
+    public static int ComputeBulkSellPrice(ComponentManager componentManager, int shopEntityId, ShopComponent shop, ItemDefinition item, int quantity) =>
         ComputeBulkSellPrice(GetTotalStock(componentManager, shopEntityId, item.Id), GetPreferredStockLevel(componentManager, shopEntityId, item.Id), shop, item, quantity);
 
     /// <summary>See the explicit-stock ComputeBulkBuyPrice overload's own doc comment -- identical reasoning, sell direction.</summary>
-    public static int ComputeBulkSellPrice(int currentStock, byte preferredStockLevel, ShopComponent shop, ItemDefinition item, ushort quantity) =>
+    public static int ComputeBulkSellPrice(int currentStock, byte preferredStockLevel, ShopComponent shop, ItemDefinition item, int quantity) =>
         ComputeBulkPrice(currentStock, preferredStockLevel, shop, item, quantity, ascending: true);
 
     /// <summary>
@@ -208,7 +208,7 @@ public static class ShopStockPricing
     /// regardless of quantity (up to a few hundred units in practice), where the old continuous
     /// curve needed one loop iteration per unit.
     /// </summary>
-    private static int ComputeBulkPrice(int currentStock, byte preferredStockLevel, ShopComponent shop, ItemDefinition item, ushort quantity, bool ascending)
+    private static int ComputeBulkPrice(int currentStock, byte preferredStockLevel, ShopComponent shop, ItemDefinition item, int quantity, bool ascending)
     {
         if (quantity == 0)
         {

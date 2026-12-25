@@ -63,7 +63,7 @@ public sealed class InventoryGridContentSecondaryDoubleClickTests
         componentManager.Merge(PlayerEntityId, new CurrencyComponent(gold: playerGold, credits: 0));
         var activateRequests = new List<uint>();
         var inventoryServices = TestInventoryServices.Over(componentManager, itemCatalog, world);
-        var grid = new InventoryGridContent(world, inventoryServices, windowService, contextMenuController, gridEntityId, filterTag: Engine.Tags.GameplayTag.None, () => secondaryTargetEntityId, mapViewState, static (_, _) => { }, (_, stackInstanceId) => activateRequests.Add(stackInstanceId), static _ => { });
+        var grid = new InventoryGridContent(world, inventoryServices, windowService, contextMenuController, gridEntityId, filterTag: Engine.Tags.GameplayTag.None, () => secondaryTargetEntityId, mapViewState, (_, stackInstanceId) => activateRequests.Add(stackInstanceId), static _ => { });
 
         var hostWindow = windowService.CreateElement<Window>(null, new ElementOptions
         {

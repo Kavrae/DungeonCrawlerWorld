@@ -95,7 +95,7 @@ public sealed class ShopDealsTests
         var bought = InventoryActions.AddItem(fixture.Manager, ShopEntityId, PotionItemId, quantity: 1);
         fixture.Manager.Merge(PlayerEntityId, new CurrencyComponent(gold: 100, credits: 0));
 
-        Assert.IsTrue(fixture.Commands.TryBuyFromShop(PlayerEntityId, ShopEntityId, ShopEntityId, bought, TransferAmount.Whole));
+        Assert.IsTrue(fixture.Commands.TryBuyFromShop(PlayerEntityId, ShopEntityId, ShopEntityId, [bought], TransferAmount.Whole));
 
         Assert.HasCount(1, fixture.Completed);
         Assert.AreEqual(fixture.Completed[0].PlayerOfferValue, fixture.Completed[0].ShopOfferValue);
@@ -112,7 +112,7 @@ public sealed class ShopDealsTests
         var sold = InventoryActions.AddItem(fixture.Manager, PlayerEntityId, CappedItemId, quantity: 1);
 
         Assert.AreEqual(ShopDealRefusal.ShopStockFull, fixture.Commands.TryCompleteDeal(TradeOf(fixture, [Whole(offered)], [])));
-        Assert.AreEqual(ShopDealRefusal.ShopStockFull, fixture.Commands.GetSaleRefusal(PlayerEntityId, ShopEntityId, PlayerEntityId, sold, TransferAmount.Whole));
+        Assert.AreEqual(ShopDealRefusal.ShopStockFull, fixture.Commands.GetSaleRefusal(PlayerEntityId, ShopEntityId, PlayerEntityId, [sold], TransferAmount.Whole));
 
         Assert.AreEqual(1, fixture.Manager.GetMultiPool<InventoryItemStackComponent>().CountForEntity(PlayerOfferEntityId));
         Assert.AreEqual(1000, GoldOf(fixture.Manager, ShopEntityId));
@@ -138,9 +138,9 @@ public sealed class ShopDealsTests
         var halves = Build();
         var halvedStack = InventoryActions.AddItem(halves.Manager, PlayerEntityId, PotionItemId, quantity: 10);
 
-        Assert.IsTrue(whole.Commands.TrySellToShop(PlayerEntityId, ShopEntityId, PlayerEntityId, wholeStack, TransferAmount.Whole));
-        Assert.IsTrue(halves.Commands.TrySellToShop(PlayerEntityId, ShopEntityId, PlayerEntityId, halvedStack, TransferAmount.Exactly(5)));
-        Assert.IsTrue(halves.Commands.TrySellToShop(PlayerEntityId, ShopEntityId, PlayerEntityId, halvedStack, TransferAmount.Exactly(5)));
+        Assert.IsTrue(whole.Commands.TrySellToShop(PlayerEntityId, ShopEntityId, PlayerEntityId, [wholeStack], TransferAmount.Whole));
+        Assert.IsTrue(halves.Commands.TrySellToShop(PlayerEntityId, ShopEntityId, PlayerEntityId, [halvedStack], TransferAmount.Exactly(5)));
+        Assert.IsTrue(halves.Commands.TrySellToShop(PlayerEntityId, ShopEntityId, PlayerEntityId, [halvedStack], TransferAmount.Exactly(5)));
 
         Assert.AreEqual(GoldOf(whole.Manager, PlayerEntityId), GoldOf(halves.Manager, PlayerEntityId), delta: 1);
         var shopStacks = halves.Manager.GetMultiPool<InventoryItemStackComponent>();
@@ -158,7 +158,7 @@ public sealed class ShopDealsTests
         var price = fixture.Commands.EvaluateDeal(new ShopDeal(PlayerEntityId, ShopEntityId, new ShopDealSide(PlayerEntityId, [], 0), new ShopDealSide(ShopEntityId, [new ShopDealStack(stackInstanceId, TransferAmount.Exactly(3))], 0))).ShopOfferValue;
         var priceOfAll = fixture.Commands.EvaluateDeal(new ShopDeal(PlayerEntityId, ShopEntityId, new ShopDealSide(PlayerEntityId, [], 0), new ShopDealSide(ShopEntityId, [Whole(stackInstanceId)], 0))).ShopOfferValue;
 
-        Assert.IsTrue(fixture.Commands.TryBuyFromShop(PlayerEntityId, ShopEntityId, ShopEntityId, stackInstanceId, TransferAmount.Exactly(3)));
+        Assert.IsTrue(fixture.Commands.TryBuyFromShop(PlayerEntityId, ShopEntityId, ShopEntityId, [stackInstanceId], TransferAmount.Exactly(3)));
 
         Assert.IsLessThan(priceOfAll, price);
         Assert.AreEqual(1000 - price, GoldOf(fixture.Manager, PlayerEntityId));
@@ -172,7 +172,7 @@ public sealed class ShopDealsTests
         var fixture = Build();
         var staged = InventoryActions.AddItem(fixture.Manager, PlayerOfferEntityId, PotionItemId, quantity: 4);
 
-        Assert.IsTrue(fixture.Commands.TrySellToShop(PlayerEntityId, ShopEntityId, PlayerOfferEntityId, staged, TransferAmount.Whole));
+        Assert.IsTrue(fixture.Commands.TrySellToShop(PlayerEntityId, ShopEntityId, PlayerOfferEntityId, [staged], TransferAmount.Whole));
 
         Assert.IsGreaterThan(0, GoldOf(fixture.Manager, PlayerEntityId));
         Assert.AreEqual(0, GoldOf(fixture.Manager, PlayerOfferEntityId));
@@ -190,8 +190,8 @@ public sealed class ShopDealsTests
         var staged = InventoryActions.AddItem(fromColumn.Manager, ShopOfferEntityId, PotionItemId, quantity: 4);
         fromColumn.Manager.Merge(PlayerEntityId, new CurrencyComponent(gold: 1000, credits: 0));
 
-        Assert.IsTrue(fromGrid.Commands.TryBuyFromShop(PlayerEntityId, ShopEntityId, ShopEntityId, onSale, TransferAmount.Whole));
-        Assert.IsTrue(fromColumn.Commands.TryBuyFromShop(PlayerEntityId, ShopEntityId, ShopOfferEntityId, staged, TransferAmount.Whole));
+        Assert.IsTrue(fromGrid.Commands.TryBuyFromShop(PlayerEntityId, ShopEntityId, ShopEntityId, [onSale], TransferAmount.Whole));
+        Assert.IsTrue(fromColumn.Commands.TryBuyFromShop(PlayerEntityId, ShopEntityId, ShopOfferEntityId, [staged], TransferAmount.Whole));
 
         Assert.AreEqual(GoldOf(fromGrid.Manager, PlayerEntityId), GoldOf(fromColumn.Manager, PlayerEntityId));
         Assert.AreEqual(2000, GoldOf(fromColumn.Manager, PlayerEntityId) + GoldOf(fromColumn.Manager, ShopEntityId));
@@ -203,7 +203,7 @@ public sealed class ShopDealsTests
         var fixture = Build();
         var staged = InventoryActions.AddItem(fixture.Manager, ShopOfferEntityId, PotionItemId, quantity: 4);
 
-        Assert.IsFalse(fixture.Commands.TryBuyFromShop(PlayerEntityId, ShopEntityId, ShopOfferEntityId, staged, TransferAmount.Whole));
+        Assert.IsFalse(fixture.Commands.TryBuyFromShop(PlayerEntityId, ShopEntityId, ShopOfferEntityId, [staged], TransferAmount.Whole));
 
         Assert.IsTrue(InventoryQueries.TryFindByStackInstanceId(fixture.Manager.GetMultiPool<InventoryItemStackComponent>(), ShopOfferEntityId, staged, out var stack));
         Assert.AreEqual((ushort)4, stack.Quantity);
@@ -221,11 +221,11 @@ public sealed class ShopDealsTests
         var stackInstanceId = InventoryActions.AddItem(fixture.Manager, ShopEntityId, PotionItemId, quantity: 20);
         fixture.Manager.Merge(PlayerEntityId, new CurrencyComponent(gold: gold, credits: 0));
 
-        var limit = fixture.Commands.GetPurchaseLimit(PlayerEntityId, ShopEntityId, ShopEntityId, stackInstanceId);
+        var limit = fixture.Commands.GetPurchaseLimit(PlayerEntityId, ShopEntityId, ShopEntityId, [stackInstanceId]);
 
         for (var quantity = 1; quantity <= 20; quantity++)
         {
-            var refusal = fixture.Commands.GetPurchaseRefusal(PlayerEntityId, ShopEntityId, ShopEntityId, stackInstanceId, TransferAmount.Exactly(quantity));
+            var refusal = fixture.Commands.GetPurchaseRefusal(PlayerEntityId, ShopEntityId, ShopEntityId, [stackInstanceId], TransferAmount.Exactly(quantity));
             Assert.AreEqual(quantity <= limit.Quantity, refusal == ShopDealRefusal.None, $"{quantity} of at most {limit.Quantity}");
         }
 
@@ -242,11 +242,140 @@ public sealed class ShopDealsTests
         InventoryActions.AddItem(fixture.Manager, ShopEntityId, CappedItemId, quantity: 5);
         var capped = InventoryActions.AddItem(fixture.Manager, PlayerEntityId, CappedItemId, quantity: 4);
 
-        var limit = fixture.Commands.GetSaleLimit(PlayerEntityId, ShopEntityId, PlayerEntityId, potions);
+        var limit = fixture.Commands.GetSaleLimit(PlayerEntityId, ShopEntityId, PlayerEntityId, [potions]);
 
         Assert.IsTrue(limit.Quantity is > 0 and < 20, $"The shop has {shopGold}G and takes {limit.Quantity}.");
         Assert.AreEqual(ShopDealRefusal.GoldMissing, limit.Refusal);
-        Assert.IsLessThanOrEqualTo(shopGold, fixture.Commands.GetSalePrice(PlayerEntityId, ShopEntityId, PlayerEntityId, potions, TransferAmount.Exactly(limit.Quantity)));
-        Assert.AreEqual(new ShopDealLimit(0, ShopDealRefusal.ShopStockFull), fixture.Commands.GetSaleLimit(PlayerEntityId, ShopEntityId, PlayerEntityId, capped));
+        Assert.IsLessThanOrEqualTo(shopGold, fixture.Commands.GetSalePrice(PlayerEntityId, ShopEntityId, PlayerEntityId, [potions], TransferAmount.Exactly(limit.Quantity)));
+        Assert.AreEqual(new ShopDealLimit(0, ShopDealRefusal.ShopStockFull), fixture.Commands.GetSaleLimit(PlayerEntityId, ShopEntityId, PlayerEntityId, [capped]));
+    }
+
+    /// <summary>A stack of 5 and a stack of 2 of one item, and 3 of another, held by holderEntityId.</summary>
+    private static uint[] GiveThreeStacks(Fixture fixture, int holderEntityId)
+    {
+        fixture.Manager.Merge(holderEntityId, new MaxStackSizeComponent(5));
+        InventoryActions.AddItem(fixture.Manager, holderEntityId, PotionItemId, quantity: 7);
+        InventoryActions.AddItem(fixture.Manager, holderEntityId, CappedItemId, quantity: 3);
+        var stacks = new List<InventoryItemStackComponent>();
+        InventoryQueries.CopyStacksForEntity(fixture.Manager.GetMultiPool<InventoryItemStackComponent>(), holderEntityId, stacks);
+        return [.. stacks.OrderBy(stack => stack.StackInstanceId).Select(stack => stack.StackInstanceId)];
+    }
+
+    private static int UnitsOf(Fixture fixture, int entityId) => ShopStockPricing.GetTotalStock(fixture.Manager, entityId, PotionItemId) + ShopStockPricing.GetTotalStock(fixture.Manager, entityId, CappedItemId);
+
+    [TestMethod]
+    public void SellingSeveralStacks_IsOneDeal_PricingEqualItemsTogether()
+    {
+        var several = Build();
+        var stackInstanceIds = GiveThreeStacks(several, PlayerEntityId);
+        var joined = Build();
+        var potions = InventoryActions.AddItem(joined.Manager, PlayerEntityId, PotionItemId, quantity: 7);
+        var capped = InventoryActions.AddItem(joined.Manager, PlayerEntityId, CappedItemId, quantity: 3);
+        var expectedPrice =
+            joined.Commands.GetSalePrice(PlayerEntityId, ShopEntityId, PlayerEntityId, [potions], TransferAmount.Whole) +
+            joined.Commands.GetSalePrice(PlayerEntityId, ShopEntityId, PlayerEntityId, [capped], TransferAmount.Whole);
+
+        Assert.AreEqual(expectedPrice, several.Commands.GetSalePrice(PlayerEntityId, ShopEntityId, PlayerEntityId, stackInstanceIds, TransferAmount.Whole));
+        Assert.IsTrue(several.Commands.TrySellToShop(PlayerEntityId, ShopEntityId, PlayerEntityId, stackInstanceIds, TransferAmount.Whole));
+
+        Assert.HasCount(1, several.Completed);
+        Assert.AreEqual(expectedPrice, GoldOf(several.Manager, PlayerEntityId));
+        Assert.AreEqual(0, UnitsOf(several, PlayerEntityId));
+        Assert.AreEqual(10, UnitsOf(several, ShopEntityId));
+    }
+
+    [TestMethod]
+    public void BuyingAChosenNumber_TakesUpToWhatEachStackHolds()
+    {
+        var fixture = Build();
+        var stackInstanceIds = GiveThreeStacks(fixture, ShopEntityId);
+        fixture.Manager.Merge(PlayerEntityId, new CurrencyComponent(gold: 1000, credits: 0));
+        var price = fixture.Commands.GetPurchasePrice(PlayerEntityId, ShopEntityId, ShopEntityId, stackInstanceIds, TransferAmount.Exactly(3));
+
+        Assert.IsTrue(fixture.Commands.TryBuyFromShop(PlayerEntityId, ShopEntityId, ShopEntityId, stackInstanceIds, TransferAmount.Exactly(3)));
+
+        Assert.AreEqual(5, ShopStockPricing.GetTotalStock(fixture.Manager, PlayerEntityId, PotionItemId));
+        Assert.AreEqual(3, ShopStockPricing.GetTotalStock(fixture.Manager, PlayerEntityId, CappedItemId));
+        Assert.AreEqual(1000 - price, GoldOf(fixture.Manager, PlayerEntityId));
+    }
+
+    [TestMethod]
+    public void ADealRefusedForOneStack_MovesNone()
+    {
+        var fixture = Build();
+        InventoryActions.AddItem(fixture.Manager, ShopEntityId, CappedItemId, quantity: 5);
+        var stackInstanceIds = GiveThreeStacks(fixture, PlayerEntityId);
+
+        Assert.AreEqual(ShopDealRefusal.ShopStockFull, fixture.Commands.GetSaleRefusal(PlayerEntityId, ShopEntityId, PlayerEntityId, stackInstanceIds, TransferAmount.Whole));
+        Assert.IsFalse(fixture.Commands.TrySellToShop(PlayerEntityId, ShopEntityId, PlayerEntityId, stackInstanceIds, TransferAmount.Whole));
+
+        Assert.AreEqual(10, UnitsOf(fixture, PlayerEntityId));
+        Assert.AreEqual(0, GoldOf(fixture.Manager, PlayerEntityId));
+        Assert.IsEmpty(fixture.Completed);
+    }
+
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(30)]
+    [DataRow(80)]
+    [DataRow(1000)]
+    public void TheLimitForSeveralStacks_IsTheMostTheDealRuleTakesFromEach(int gold)
+    {
+        var fixture = Build();
+        var stackInstanceIds = GiveThreeStacks(fixture, ShopEntityId);
+        fixture.Manager.Merge(PlayerEntityId, new CurrencyComponent(gold: gold, credits: 0));
+
+        var limit = fixture.Commands.GetPurchaseLimit(PlayerEntityId, ShopEntityId, ShopEntityId, stackInstanceIds);
+
+        for (var quantity = 1; quantity <= 5; quantity++)
+        {
+            var refusal = fixture.Commands.GetPurchaseRefusal(PlayerEntityId, ShopEntityId, ShopEntityId, stackInstanceIds, TransferAmount.Exactly(quantity));
+            Assert.AreEqual(quantity <= limit.Quantity, refusal == ShopDealRefusal.None, $"{quantity} of at most {limit.Quantity}");
+        }
+    }
+
+    [TestMethod]
+    public void MoreUnitsThanAStackCanCount_AreAllPriced()
+    {
+        var fixture = Build();
+        fixture.Manager.Merge(PlayerEntityId, new MaxStackSizeComponent(ushort.MaxValue));
+        uint[] stackInstanceIds =
+        [
+            InventoryActions.AddItem(fixture.Manager, PlayerEntityId, PotionItemId, ushort.MaxValue),
+            InventoryActions.AddItem(fixture.Manager, PlayerEntityId, PotionItemId, ushort.MaxValue),
+        ];
+
+        var priceOfOne = fixture.Commands.GetSalePrice(PlayerEntityId, ShopEntityId, PlayerEntityId, [stackInstanceIds[0]], TransferAmount.Whole);
+
+        Assert.IsGreaterThan(priceOfOne, fixture.Commands.GetSalePrice(PlayerEntityId, ShopEntityId, PlayerEntityId, stackInstanceIds, TransferAmount.Whole));
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    [TestCategory("Performance")]
+    public void ValuingTwoHundredStacks_TakesASmallPartOfAFrame()
+    {
+        const int StackCount = 200;
+        const int Repeats = 200;
+        var fixture = Build();
+        fixture.Manager.Merge(PlayerEntityId, new MaxStackSizeComponent(1));
+        InventoryActions.AddItem(fixture.Manager, PlayerEntityId, PotionItemId, quantity: StackCount);
+        var stacks = new List<InventoryItemStackComponent>();
+        InventoryQueries.CopyStacksForEntity(fixture.Manager.GetMultiPool<InventoryItemStackComponent>(), PlayerEntityId, stacks);
+        uint[] stackInstanceIds = [.. stacks.Select(stack => stack.StackInstanceId)];
+        for (var repeat = 0; repeat < Repeats; repeat++)
+        {
+            fixture.Commands.GetSaleRefusal(PlayerEntityId, ShopEntityId, PlayerEntityId, stackInstanceIds, TransferAmount.Whole);
+        }
+
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        for (var repeat = 0; repeat < Repeats; repeat++)
+        {
+            fixture.Commands.GetSaleRefusal(PlayerEntityId, ShopEntityId, PlayerEntityId, stackInstanceIds, TransferAmount.Whole);
+        }
+
+        var milliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds / Repeats;
+        Console.WriteLine($"One refusal check of {StackCount} stacks: {milliseconds:0.000} ms");
+        Assert.IsLessThan(2.0, milliseconds);
     }
 }

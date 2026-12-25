@@ -513,4 +513,70 @@ public sealed class ItemDropsTests
 
         Assert.IsTrue(harness.Components.GetPackedPool<LootedComponent>().Has(goblin));
     }
+
+    [TestMethod]
+    public void SeveralStacks_GoIntoOnePile_AnAmountOfEach()
+    {
+        var harness = CreateHarness();
+        var stackIds = new ItemStackInstanceIds([harness.GiveItem(Guid.NewGuid(), quantity: 5), harness.GiveItem(Guid.NewGuid(), quantity: 2)]);
+
+        Assert.AreEqual(ItemDropRefusal.None, harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.OfStacks(stackIds, TransferAmount.Exactly(3)), AdjacentTile));
+
+        CollectionAssert.AreEquivalent(new[] { 3, 2 }, harness.StacksOf(harness.PileAt(AdjacentTile)).Select(stack => (int)stack.Quantity).ToArray());
+        Assert.AreEqual(2, harness.StacksOf(harness.PlayerEntityId).Single().Quantity);
+        Assert.AreEqual(1, harness.Components.GetPackedPool<Game.Modules.ItemPiles.Components.ItemPileComponent>().Count);
+    }
+
+    [TestMethod]
+    public void OneStackInUse_RefusesTheWholeDrop()
+    {
+        var harness = CreateHarness();
+        var inUse = harness.GiveItem(Guid.NewGuid(), quantity: 1);
+        var stackIds = new ItemStackInstanceIds([harness.GiveItem(Guid.NewGuid(), quantity: 1), inUse]);
+        harness.Components.Merge(harness.PlayerEntityId, new PendingItemActivationComponent { StackInstanceId = inUse });
+
+        Assert.AreEqual(ItemDropRefusal.StackInUse, harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.OfStacks(stackIds, TransferAmount.Whole), AdjacentTile));
+
+        Assert.AreEqual(-1, harness.PileAt(AdjacentTile));
+        Assert.HasCount(2, harness.StacksOf(harness.PlayerEntityId));
+    }
+
+    [TestMethod]
+    public void AStackGoneByTheTimeOfTheDrop_LeavesTheRestToBeDropped_AndNoneLeftIsRefused()
+    {
+        var harness = CreateHarness();
+        var gone = harness.GiveItem(Guid.NewGuid(), quantity: 1);
+        var drop = ItemDrop.OfStacks(new ItemStackInstanceIds([gone, harness.GiveItem(Guid.NewGuid(), quantity: 4)]), TransferAmount.Whole);
+        InventoryActions.RemoveOneUnit(harness.Components, harness.PlayerEntityId, gone);
+
+        Assert.AreEqual(ItemDropRefusal.None, harness.Drops.TryDrop(harness.PlayerEntityId, drop, AdjacentTile));
+        Assert.AreEqual(4, harness.StacksOf(harness.PileAt(AdjacentTile)).Single().Quantity);
+        Assert.AreEqual(ItemDropRefusal.NothingToDrop, harness.Drops.TryDrop(harness.PlayerEntityId, drop, DiagonalTile));
+    }
+
+    [TestMethod]
+    public void AChestWithRoomForSome_TakesThose_AndTheRestStay()
+    {
+        var harness = CreateHarness();
+        var chest = harness.Build.Factory.Spawn(SpawnRequest.At(harness.Build.Context.Definitions.GetId(Game.Blueprints.Objects.TreasureChest.Id), AdjacentTile) with { Seed = 1 });
+        while (harness.StacksOf(chest).Count < InventoryCapacity.MaxNonPlayerStackCount - 2)
+        {
+            InventoryActions.AddItem(harness.Components, chest, Guid.NewGuid(), quantity: 1);
+        }
+
+        uint[] stackIds = [.. Enumerable.Range(0, 4).Select(_ => harness.GiveItem(Guid.NewGuid(), quantity: 1))];
+        var drop = ItemDrop.OfStacks(new ItemStackInstanceIds(stackIds), TransferAmount.Whole);
+
+        Assert.AreEqual(ItemDropRefusal.None, harness.Drops.TryDrop(harness.PlayerEntityId, drop, AdjacentTile));
+
+        CollectionAssert.AreEquivalent(stackIds[2..], harness.StacksOf(harness.PlayerEntityId).Select(stack => stack.StackInstanceId).ToArray());
+        Assert.AreEqual(ItemDropRefusal.NoRoom, harness.Drops.TryDrop(harness.PlayerEntityId, drop, AdjacentTile));
+    }
+
+    [TestMethod]
+    public void ADropOfSeveralStacks_IsComparedByValue_AndOneStackIsAnOrdinaryDrop()
+    {
+        Assert.AreEqual(ItemDrop.OfStacks(new ItemStackInstanceIds([1, 2]), TransferAmount.Half), ItemDrop.OfStacks(new ItemStackInstanceIds([1, 2]), TransferAmount.Half));
+        Assert.AreEqual(ItemDrop.WholeStackOf(1), ItemDrop.OfStacks(new ItemStackInstanceIds([1]), TransferAmount.Whole));
+    }
 }

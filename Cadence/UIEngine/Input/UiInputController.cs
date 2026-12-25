@@ -39,7 +39,7 @@ public sealed class UiInputController
     /// <summary>Consecutive frames Escape has been held down, 0 while it's up -- HandleEscape's own edge/hold distinction (1 == a fresh press).</summary>
     private int _escapeHeldFrames;
 
-    /// <summary>Guards UiLayerStack.CloseAllClosableWindows to firing once per hold, not every frame past EscapeHoldCloseAllFrames -- reset the moment Escape is released.</summary>
+    /// <summary>Guards UiLayerStack.CloseAllClosableWindows to firing once per hold, not every frame past EscapeHoldCloseAllFrames, and to never firing in a hold whose press cancelled a content drag -- reset the moment Escape is released.</summary>
     private bool _escapeHoldCloseAllFired;
 
     /// <summary>Advances once per Update -- the frame clock the double-click window is measured on.</summary>
@@ -417,9 +417,9 @@ public sealed class UiInputController
         }
 
         HandleFocusCycling(keyboardState);
-        HandleEscape(keyboardState);
+        var escapeCancelledDrag = HandleEscape(keyboardState);
         RouteKeysToInputHandlers(keyboardState);
-        if (!dropdownTookKey)
+        if (!dropdownTookKey && !escapeCancelledDrag)
         {
             RouteKeyPressesToFocusedElement(keyboardState);
         }
@@ -640,19 +640,26 @@ public sealed class UiInputController
     /// sweep a host uses for any other "clear everything" trigger -- so a player buried under several popups can clear them all without repeated
     /// presses.
     /// </summary>
-    private void HandleEscape(KeyboardState keyboardState)
+    /// <returns>Whether this press cancelled a content drag, which is then all it does (TryCancelContentDrag).</returns>
+    private bool HandleEscape(KeyboardState keyboardState)
     {
         if (!keyboardState.IsKeyDown(Keys.Escape))
         {
             _escapeHeldFrames = 0;
             _escapeHoldCloseAllFired = false;
-            return;
+            return false;
         }
 
         _escapeHeldFrames++;
 
         if (_escapeHeldFrames == 1)
         {
+            if (TryCancelContentDrag())
+            {
+                _escapeHoldCloseAllFired = true;
+                return true;
+            }
+
             // An open context menu absorbs Escape entirely, before anything else below -- it
             // must take priority even over an already-open menu window's own TopmostMenuWindow
             // short-circuit (CloseTopmostClosableWindow), which would otherwise close the
@@ -661,14 +668,14 @@ public sealed class UiInputController
             if (_dropdownController is { IsOpen: true } dropdownController)
             {
                 dropdownController.CloseDeepest();
-                return;
+                return false;
             }
 
             foreach (var handler in _inputHandlers)
             {
                 if (handler.TryConsumeEscape())
                 {
-                    return;
+                    return false;
                 }
             }
 
@@ -694,7 +701,7 @@ public sealed class UiInputController
             }
 
             CloseTopmostClosableWindow();
-            return;
+            return false;
         }
 
         if (!_escapeHoldCloseAllFired && _escapeHeldFrames >= EscapeHoldCloseAllFrames)
@@ -702,6 +709,8 @@ public sealed class UiInputController
             _escapeHoldCloseAllFired = true;
             _layers.CloseAllClosableWindows(ClosableWindowSweep.Everything);
         }
+
+        return false;
     }
 
     /// <summary>
@@ -1091,10 +1100,18 @@ public sealed class UiInputController
     /// The first click is never held back, so an element that takes double-clicks makes its single click harmless as the
     /// first half of one (the inventory's selects). A double-click ends the pair, so a third click starts a new one. A
     /// click that doesn't open a pair (a header button's, the release of a window moved or resized) can still be the
-    /// second half of one, and is never the first.
+    /// second half of one, and is never the first. A click with Ctrl or Shift held is neither half: it adds to a selection,
+    /// so two quick ones are two clicks.
     /// </remarks>
     private void DispatchClick(Element? element, Point mousePosition, bool opensDoubleClickPair)
     {
+        if ((_pressModifiers & (KeyModifiers.Control | KeyModifiers.Shift)) != 0)
+        {
+            TryDispatchClick(element, mousePosition);
+            _lastClickHandler = null;
+            return;
+        }
+
         if (TryDispatchDoubleClick(element, mousePosition) || !TryDispatchClick(element, mousePosition) || !opensDoubleClickPair)
         {
             _lastClickHandler = null;
@@ -1207,15 +1224,36 @@ public sealed class UiInputController
         }
         finally
         {
-            _contentDrag = null;
-            _contentDragHeldFrames = 0;
-            _contentDragStartAnnounced = false;
-
-            foreach (var handler in _contentDropHandlers)
-            {
-                handler.OnDragEnded(contentDrag.Payload);
-            }
+            EndContentDrag(contentDrag);
         }
+    }
+
+    private void EndContentDrag(ContentDragStart contentDrag)
+    {
+        _contentDrag = null;
+        _contentDragHeldFrames = 0;
+        _contentDragStartAnnounced = false;
+
+        foreach (var handler in _contentDropHandlers)
+        {
+            handler.OnDragEnded(contentDrag.Payload);
+        }
+    }
+
+    /// <summary>Escape or a right press while something is dragged: ends the drag with nothing dropped, and the button's release then does nothing. False when nothing is being dragged, a press that is still a click included.</summary>
+    private bool TryCancelContentDrag()
+    {
+        if (_contentDrag is not { } contentDrag || !(IsContentDragPastTapThreshold || ContentDragGhostVisible))
+        {
+            return false;
+        }
+
+        EndContentDrag(contentDrag);
+        PressedPressable?.SetPressed(false);
+        PressedPressable = null;
+        _activeInteraction = ElementInteraction.NotHit;
+        InvalidateHoveredInteraction();
+        return true;
     }
 
     /// <summary>Tells the drop handlers, once per drag, that the press holding contentDrag has become a drag -- checked every update and again on release, so one that crosses the threshold and is released in the same update is still announced before it drops.</summary>
@@ -1322,6 +1360,10 @@ public sealed class UiInputController
         var position = CurrentMousePosition;
         _rightGesture.Press(position);
         _rightDragElement = null;
+        if (TryCancelContentDrag())
+        {
+            return;
+        }
 
         var closedDropdown = _dropdownController is { IsOpen: true };
         _dropdownController?.Close();

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Xna.Framework.Input;
 using UIEngine.Input;
 
@@ -37,6 +38,12 @@ public sealed class ListSelection<TItem>(IEqualityComparer<TItem>? comparer = nu
 
     private bool _changed;
 
+    /// <summary>Whether Focused is an item: a value type's default can't be told from one.</summary>
+    private bool _hasFocus;
+
+    /// <summary>Whether Anchor is an item, as _hasFocus is for Focused.</summary>
+    private bool _hasAnchor;
+
     /// <summary>Raised once after a gesture or call that changed the selected items, the focus or the anchor.</summary>
     public event Action? Changed;
 
@@ -49,7 +56,7 @@ public sealed class ListSelection<TItem>(IEqualityComparer<TItem>? comparer = nu
             field = value;
             if (value == SelectionMode.Single && _selected.Count > 1)
             {
-                Collapse(Focused is { } focused && _selected.Contains(focused) ? focused : _selected.First());
+                Collapse(TryGetFocused(out var focused) && _selected.Contains(focused) ? focused : _selected.First());
                 RaiseIfChanged();
             }
         }
@@ -71,7 +78,7 @@ public sealed class ListSelection<TItem>(IEqualityComparer<TItem>? comparer = nu
     public IReadOnlyCollection<TItem> Selected => _selected;
 
     /// <summary>The focused item when it is selected; default otherwise -- what a list shows as its one selected item.</summary>
-    public TItem? FocusedIfSelected => Focused is { } focused && _selected.Contains(focused) ? focused : default;
+    public TItem? FocusedIfSelected => TryGetFocused(out var focused) && _selected.Contains(focused) ? focused : default;
 
     public bool IsSelected(TItem item) => _selected.Contains(item);
 
@@ -124,8 +131,8 @@ public sealed class ListSelection<TItem>(IEqualityComparer<TItem>? comparer = nu
             _changed = true;
         }
 
-        SetFocus(default);
-        SetAnchor(default);
+        ClearFocus();
+        ClearAnchor();
         RaiseIfChanged();
     }
 
@@ -159,14 +166,14 @@ public sealed class ListSelection<TItem>(IEqualityComparer<TItem>? comparer = nu
             _changed = true;
         }
 
-        if (Focused is { } focused && !keep(focused))
+        if (TryGetFocused(out var focused) && !keep(focused))
         {
-            SetFocus(default);
+            ClearFocus();
         }
 
-        if (Anchor is { } anchor && !keep(anchor))
+        if (TryGetAnchor(out var anchor) && !keep(anchor))
         {
-            SetAnchor(default);
+            ClearAnchor();
         }
 
         RaiseIfChanged();
@@ -234,7 +241,7 @@ public sealed class ListSelection<TItem>(IEqualityComparer<TItem>? comparer = nu
     public bool TryMoveByKey(Keys key, KeyModifiers modifiers, IReadOnlyList<TItem> displayOrder, int rowsPerPage, out TItem? target)
     {
         target = default;
-        if (!ListKeyNavigation.TryMove(key, IndexOf(Focused, displayOrder), displayOrder.Count, rowsPerPage, out var targetIndex))
+        if (!ListKeyNavigation.TryMove(key, TryGetFocused(out var focused) ? IndexOf(focused, displayOrder) : -1, displayOrder.Count, rowsPerPage, out var targetIndex))
         {
             return false;
         }
@@ -281,7 +288,7 @@ public sealed class ListSelection<TItem>(IEqualityComparer<TItem>? comparer = nu
             }
         }
 
-        if (Focused is null && displayOrder.Count > 0)
+        if (!_hasFocus && displayOrder.Count > 0)
         {
             SetFocus(displayOrder[0]);
             SetAnchor(displayOrder[0]);
@@ -294,7 +301,7 @@ public sealed class ListSelection<TItem>(IEqualityComparer<TItem>? comparer = nu
     /// <summary>Ctrl+Space: selects or unselects the focused item, making it the anchor; false when nothing is focused or the list is Single.</summary>
     public bool ToggleFocused()
     {
-        if (!IsMultiple || Focused is not { } focused)
+        if (!IsMultiple || !TryGetFocused(out var focused))
         {
             return false;
         }
@@ -313,7 +320,7 @@ public sealed class ListSelection<TItem>(IEqualityComparer<TItem>? comparer = nu
     /// <summary>Escape: selects only the focused item; false, changing nothing, when the list is Single, nothing is selected, or the focused item is already all that is.</summary>
     public bool CollapseToFocused()
     {
-        if (!IsMultiple || Focused is not { } focused || _selected.Count == 0 || _selected.Count == 1 && _selected.Contains(focused))
+        if (!IsMultiple || !TryGetFocused(out var focused) || _selected.Count == 0 || _selected.Count == 1 && _selected.Contains(focused))
         {
             return false;
         }
@@ -326,7 +333,7 @@ public sealed class ListSelection<TItem>(IEqualityComparer<TItem>? comparer = nu
     private void SelectRange(TItem item, IReadOnlyList<TItem> displayOrder, bool adding)
     {
         var itemIndex = IndexOf(item, displayOrder);
-        var anchorIndex = IndexOf(Anchor, displayOrder);
+        var anchorIndex = TryGetAnchor(out var anchor) ? IndexOf(anchor, displayOrder) : -1;
         if (anchorIndex < 0)
         {
             anchorIndex = itemIndex;
@@ -375,13 +382,8 @@ public sealed class ListSelection<TItem>(IEqualityComparer<TItem>? comparer = nu
         SetAnchor(item);
     }
 
-    private int IndexOf(TItem? item, IReadOnlyList<TItem> displayOrder)
+    private int IndexOf(TItem item, IReadOnlyList<TItem> displayOrder)
     {
-        if (item is null)
-        {
-            return -1;
-        }
-
         for (var index = 0; index < displayOrder.Count; index++)
         {
             if (_comparer.Equals(displayOrder[index], item))
@@ -393,26 +395,51 @@ public sealed class ListSelection<TItem>(IEqualityComparer<TItem>? comparer = nu
         return -1;
     }
 
-    private void SetFocus(TItem? item)
+    private bool TryGetFocused([MaybeNullWhen(false)] out TItem focused)
     {
-        if (!Same(Focused, item))
+        focused = Focused;
+        return _hasFocus;
+    }
+
+    private bool TryGetAnchor([MaybeNullWhen(false)] out TItem anchor)
+    {
+        anchor = Anchor;
+        return _hasAnchor;
+    }
+
+    private void SetFocus(TItem item)
+    {
+        if (!TryGetFocused(out var focused) || !_comparer.Equals(focused, item))
         {
             Focused = item;
+            _hasFocus = true;
             _changed = true;
         }
     }
 
-    private void SetAnchor(TItem? item)
+    private void SetAnchor(TItem item)
     {
-        if (!Same(Anchor, item))
+        if (!TryGetAnchor(out var anchor) || !_comparer.Equals(anchor, item))
         {
             Anchor = item;
+            _hasAnchor = true;
             _changed = true;
         }
     }
 
-    private bool Same(TItem? left, TItem? right) =>
-        left is null ? right is null : right is not null && _comparer.Equals(left, right);
+    private void ClearFocus()
+    {
+        _changed |= _hasFocus;
+        Focused = default;
+        _hasFocus = false;
+    }
+
+    private void ClearAnchor()
+    {
+        _changed |= _hasAnchor;
+        Anchor = default;
+        _hasAnchor = false;
+    }
 
     private void RaiseIfChanged()
     {

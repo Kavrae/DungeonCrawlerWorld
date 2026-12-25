@@ -39,7 +39,7 @@ public sealed class InventoryRearrangeMenuTests
         itemCatalog.Register(new ItemDefinition(PotionItemId, "Test Potion", null, "p", Color.White, Tags: [], Effects: []));
         itemCatalog.Register(new ItemDefinition(BoundItemId, "Test Keepsake", null, "k", Color.White, Tags: [], Effects: []) { CanTrade = false });
         var world = TestWorlds.Create(new Game.World.Map(new Vector3Int(10, 10, 1)), playerEntityId: PlayerEntityId);
-        var grid = new InventoryGridContent(world, TestInventoryServices.Over(_components, itemCatalog, world), pool, _contextMenu, entityId, filterTag: Engine.Tags.GameplayTag.None, static () => null, new MapViewState(), static (_, _) => { }, static (_, _) => { }, static _ => { });
+        var grid = new InventoryGridContent(world, TestInventoryServices.Over(_components, itemCatalog, world), pool, _contextMenu, entityId, filterTag: Engine.Tags.GameplayTag.None, static () => null, new MapViewState(), static (_, _) => { }, static _ => { });
         var hostWindow = pool.CreateElement<Window>(null, new ElementOptions
         {
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },

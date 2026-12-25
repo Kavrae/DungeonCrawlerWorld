@@ -49,7 +49,7 @@ public enum ShopDealRefusal : byte
 /// <summary>What a deal's two offers are worth at the shop's prices now, and why it can't complete, if it can't.</summary>
 public readonly record struct ShopDealValuation(int PlayerOfferValue, int ShopOfferValue, ShopDealRefusal Refusal);
 
-/// <summary>The most units of a stack a one-stack deal takes now, and why it takes no more; None when it takes them all.</summary>
+/// <summary>The most units a deal takes now from each of its stacks, and why it takes no more; None when it takes them all.</summary>
 public readonly record struct ShopDealLimit(int Quantity, ShopDealRefusal Refusal);
 
 /// <summary>The one rule for trading with a shop: a direct buy or sale and a completed trade are all shop deals, valued, refused and completed here.</summary>
@@ -60,30 +60,41 @@ public readonly record struct ShopDealLimit(int Quantity, ShopDealRefusal Refusa
 /// </remarks>
 public static class ShopDeals
 {
-    /// <summary>The player buys amount of one stack from the shop for its price.</summary>
-    /// <param name="holderEntityId">Who has the stack: the shop itself, or its trade column.</param>
-    public static ShopDeal Purchase(ComponentManager componentManager, ItemCatalog itemCatalog, int playerEntityId, int shopEntityId, int holderEntityId, uint stackInstanceId, TransferAmount amount, IPlayerQuery playerQuery)
+    /// <summary>The player buys amount of each stack from the shop for what they are worth together.</summary>
+    /// <param name="holderEntityId">Who has the stacks: the shop itself, or its trade column.</param>
+    public static ShopDeal Purchase(ComponentManager componentManager, ItemCatalog itemCatalog, int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount, IPlayerQuery playerQuery)
     {
-        var deal = new ShopDeal(playerEntityId, shopEntityId, new ShopDealSide(playerEntityId, [], 0), new ShopDealSide(holderEntityId, [new ShopDealStack(stackInstanceId, amount)], 0));
+        var deal = new ShopDeal(playerEntityId, shopEntityId, new ShopDealSide(playerEntityId, [], 0), new ShopDealSide(holderEntityId, StacksOf(stackInstanceIds, amount), 0));
         var price = Evaluate(componentManager, itemCatalog, deal, playerQuery).ShopOfferValue;
         return deal with { PlayerOffer = deal.PlayerOffer with { Gold = price } };
     }
 
-    /// <summary>The player sells amount of one stack to the shop for its price.</summary>
-    /// <param name="holderEntityId">Who has the stack: the player, or their trade column.</param>
-    public static ShopDeal Sale(ComponentManager componentManager, ItemCatalog itemCatalog, int playerEntityId, int shopEntityId, int holderEntityId, uint stackInstanceId, TransferAmount amount, IPlayerQuery playerQuery)
+    /// <summary>The player sells amount of each stack to the shop for what they are worth together.</summary>
+    /// <param name="holderEntityId">Who has the stacks: the player, or their trade column.</param>
+    public static ShopDeal Sale(ComponentManager componentManager, ItemCatalog itemCatalog, int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount, IPlayerQuery playerQuery)
     {
-        var deal = new ShopDeal(playerEntityId, shopEntityId, new ShopDealSide(holderEntityId, [new ShopDealStack(stackInstanceId, amount)], 0), new ShopDealSide(shopEntityId, [], 0));
+        var deal = new ShopDeal(playerEntityId, shopEntityId, new ShopDealSide(holderEntityId, StacksOf(stackInstanceIds, amount), 0), new ShopDealSide(shopEntityId, [], 0));
         var price = Evaluate(componentManager, itemCatalog, deal, playerQuery).PlayerOfferValue;
         return deal with { ShopOffer = deal.ShopOffer with { Gold = price } };
     }
 
-    /// <summary>The most units of a stack holding heldQuantity that a one-stack deal takes, found by asking refusalOf (the deal rule) -- never by dividing by a price, since each unit has its own.</summary>
+    private static ShopDealStack[] StacksOf(IReadOnlyList<uint> stackInstanceIds, TransferAmount amount)
+    {
+        var stacks = new ShopDealStack[stackInstanceIds.Count];
+        for (var index = 0; index < stacks.Length; index++)
+        {
+            stacks[index] = new ShopDealStack(stackInstanceIds[index], amount);
+        }
+
+        return stacks;
+    }
+
+    /// <summary>The most units a deal takes from each of its stacks, the largest holding largestHeldQuantity, found by asking refusalOf (the deal rule) -- never by dividing by a price, since each unit has its own.</summary>
     /// <remarks>Relies on a deal that is refused at one amount being refused at every larger one: a larger one only costs its payer more.</remarks>
-    public static ShopDealLimit FindLimit(int heldQuantity, Func<TransferAmount, ShopDealRefusal> refusalOf)
+    public static ShopDealLimit FindLimit(int largestHeldQuantity, Func<TransferAmount, ShopDealRefusal> refusalOf)
     {
         var accepted = 0;
-        var refused = heldQuantity + 1;
+        var refused = largestHeldQuantity + 1;
         var refusal = ShopDealRefusal.None;
         while (refused - accepted > 1)
         {
@@ -184,11 +195,28 @@ public static class ShopDeals
     private static int ValueSide(ComponentManager componentManager, ItemCatalog itemCatalog, in ShopDeal deal, ShopComponent shop, ShopDealSide side, bool isShopSide, out ShopDealRefusal refusal)
     {
         refusal = ShopDealRefusal.None;
-        var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
-        var total = 0;
-        for (var index = 0; index < side.Stacks.Count; index++)
+        if (side.Stacks.Count == 0)
         {
-            if (!TryResolve(stacks, itemCatalog, side.HolderEntityId, side.Stacks[index].StackInstanceId, out _, out var item))
+            return 0;
+        }
+
+        var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
+        var items = new ItemDefinition?[side.Stacks.Count];
+        var unpricedQuantities = new Dictionary<Guid, int>();
+        for (var index = 0; index < items.Length; index++)
+        {
+            var offered = side.Stacks[index];
+            if (TryResolve(stacks, itemCatalog, side.HolderEntityId, offered.StackInstanceId, out var stack, out var resolvedItem))
+            {
+                items[index] = resolvedItem;
+                unpricedQuantities[resolvedItem.Id] = unpricedQuantities.GetValueOrDefault(resolvedItem.Id) + offered.Amount.UnitsOf(stack.Quantity);
+            }
+        }
+
+        var total = 0;
+        foreach (var item in items)
+        {
+            if (item is null)
             {
                 RefuseFirst(ref refusal, ShopDealRefusal.StackMissing);
                 continue;
@@ -199,12 +227,11 @@ public static class ShopDeals
                 RefuseFirst(ref refusal, ShopDealRefusal.NotAccepted);
             }
 
-            if (IsPricedAtAnEarlierStack(stacks, itemCatalog, side, index, item.Id))
+            if (!unpricedQuantities.Remove(item.Id, out var quantity))
             {
                 continue;
             }
 
-            var quantity = QuantityOf(stacks, itemCatalog, side, index, item.Id);
             var stock = ShopStockOf(componentManager, in deal, item.Id);
             if (!isShopSide && stock >= (item.MaximumShopStock ?? ShopStockPricing.DefaultMaximumShopStock))
             {
@@ -213,8 +240,8 @@ public static class ShopDeals
 
             var preferredStockLevel = ShopStockPricing.GetPreferredStockLevel(componentManager, deal.ShopEntityId, item.Id);
             total += isShopSide
-                ? ShopStockPricing.ComputeBulkBuyPrice(stock, preferredStockLevel, shop, item, (ushort)Math.Min(quantity, ushort.MaxValue))
-                : ShopStockPricing.ComputeBulkSellPrice(stock, preferredStockLevel, shop, item, (ushort)Math.Min(quantity, ushort.MaxValue));
+                ? ShopStockPricing.ComputeBulkBuyPrice(stock, preferredStockLevel, shop, item, quantity)
+                : ShopStockPricing.ComputeBulkSellPrice(stock, preferredStockLevel, shop, item, quantity);
         }
 
         return total;
@@ -238,34 +265,6 @@ public static class ShopDeals
         }
 
         return stock;
-    }
-
-    private static bool IsPricedAtAnEarlierStack(MultiComponentPool<InventoryItemStackComponent> stacks, ItemCatalog itemCatalog, ShopDealSide side, int index, Guid itemDefinitionId)
-    {
-        for (var earlier = 0; earlier < index; earlier++)
-        {
-            if (TryResolve(stacks, itemCatalog, side.HolderEntityId, side.Stacks[earlier].StackInstanceId, out _, out var earlierItem) && earlierItem.Id == itemDefinitionId)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>The units of itemDefinitionId in side's stacks from index on.</summary>
-    private static int QuantityOf(MultiComponentPool<InventoryItemStackComponent> stacks, ItemCatalog itemCatalog, ShopDealSide side, int index, Guid itemDefinitionId)
-    {
-        var quantity = 0;
-        for (var later = index; later < side.Stacks.Count; later++)
-        {
-            if (TryResolve(stacks, itemCatalog, side.HolderEntityId, side.Stacks[later].StackInstanceId, out var stack, out var item) && item.Id == itemDefinitionId)
-            {
-                quantity += side.Stacks[later].Amount.UnitsOf(stack.Quantity);
-            }
-        }
-
-        return quantity;
     }
 
     private static bool TryResolve(MultiComponentPool<InventoryItemStackComponent> stacks, ItemCatalog itemCatalog, int holderEntityId, uint stackInstanceId, out InventoryItemStackComponent stack, out ItemDefinition item)

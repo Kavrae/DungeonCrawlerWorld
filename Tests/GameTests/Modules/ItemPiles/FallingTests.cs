@@ -359,4 +359,20 @@ public sealed class FallingTests
 
         Assert.IsFalse(OpenTiles.TryFindNearest(harness.Build.World, position, new Vector2Byte(2, 1), maximumRadius: 3, new MapBounds(position.X, position.Y, position.X + 2, position.Y + 1, 3), out _));
     }
+
+    [TestMethod]
+    public void SeveralStacksDroppedTogether_AreOnePileOneHitAndOneLock()
+    {
+        var harness = CreateHarness();
+        var dummy = harness.Spawn(TestDummyBlueprint.Id, LandingTile);
+        var healthBefore = harness.HealthOf(dummy);
+        var stackIds = new ItemStackInstanceIds([harness.GiveItem(quantity: 3), harness.GiveItem(quantity: 1), harness.GiveItem(quantity: 2)]);
+
+        Assert.AreEqual(ItemDropRefusal.None, harness.Drop(ItemDrop.OfStacks(stackIds, TransferAmount.Whole)));
+
+        Assert.HasCount(3, harness.StacksOf(harness.PileAt(LandingTile)));
+        Assert.AreEqual(FallingDrops.Damage, healthBefore - harness.HealthOf(dummy), 0.01f);
+        Assert.IsTrue(harness.IsPlayerLocked);
+        Assert.IsEmpty(harness.StacksOf(harness.PlayerEntityId));
+    }
 }

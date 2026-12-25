@@ -224,4 +224,133 @@ public sealed class MoveUnitsTests
 
         Assert.AreEqual(stackInstanceId, BoundTo(manager, HotkeySlot.Slot1));
     }
+
+    [TestMethod]
+    [DataRow(1, 1)]
+    [DataRow(2, 1)]
+    [DataRow(5, 2)]
+    [DataRow(8, 4)]
+    public void Half_IsRoundedDown_AndTakesASingleUnitWhole(int held, int taken)
+    {
+        Assert.AreEqual(taken, TransferAmount.Half.UnitsOf(held));
+        Assert.AreEqual((ushort)taken, TransferAmount.Half.UnitsOf((ushort)held));
+    }
+
+    private static readonly Dictionary<string, TransferAmount> AmountsByName = new()
+    {
+        ["Whole"] = TransferAmount.Whole,
+        ["Half"] = TransferAmount.Half,
+        ["One"] = TransferAmount.Exactly(1),
+        ["Three"] = TransferAmount.Exactly(3),
+    };
+
+    private static uint[] GiveStacksOfFiveAndTwo(ComponentManager manager, int entityId)
+    {
+        manager.Merge(entityId, new MaxStackSizeComponent(5));
+        InventoryActions.AddItem(manager, entityId, ItemId, quantity: 7);
+        return [.. StacksOf(manager, entityId).OrderByDescending(stack => stack.Quantity).Select(stack => stack.StackInstanceId)];
+    }
+
+    private static int MoveSeveral(ComponentManager manager, bool isTradeOffer, uint[] stackInstanceIds, TransferAmount amount) => isTradeOffer
+        ? InventoryActions.MoveTradeOfferStacks(manager, new ItemCatalog(), PlayerEntityId, OtherEntityId, stackInstanceIds, amount, PlayerQuery)
+        : InventoryActions.MoveStacks(manager, new ItemCatalog(), PlayerEntityId, OtherEntityId, stackInstanceIds, amount, PlayerQuery);
+
+    [TestMethod]
+    [DataRow("Whole", 0, 0)]
+    [DataRow("Half", 3, 1)]
+    [DataRow("One", 4, 1)]
+    [DataRow("Three", 2, 0)]
+    public void AnAmountOfSeveralStacks_IsTakenFromEachOnItsOwn(string amountName, int leftOfFive, int leftOfTwo)
+    {
+        foreach (var isTradeOffer in new[] { false, true })
+        {
+            var manager = CreateRegisteredManager();
+            var stackInstanceIds = GiveStacksOfFiveAndTwo(manager, PlayerEntityId);
+
+            Assert.AreEqual(2, MoveSeveral(manager, isTradeOffer, stackInstanceIds, AmountsByName[amountName]));
+
+            var left = StacksOf(manager, PlayerEntityId).ToDictionary(stack => stack.StackInstanceId, stack => (int)stack.Quantity);
+            Assert.AreEqual(leftOfFive, left.GetValueOrDefault(stackInstanceIds[0]));
+            Assert.AreEqual(leftOfTwo, left.GetValueOrDefault(stackInstanceIds[1]));
+            Assert.AreEqual(7 - leftOfFive - leftOfTwo, CountUnits(manager, OtherEntityId));
+        }
+    }
+
+    [TestMethod]
+    public void SeveralStacks_MoveAsTheyWouldOneAtATime_WhateverRoomThereIs()
+    {
+        foreach (var (amountName, amount) in AmountsByName)
+        {
+            foreach (var isTradeOffer in new[] { false, true })
+            {
+                foreach (var otherStackCount in new[] { 0, InventoryCapacity.MaxNonPlayerStackCount - 1, InventoryCapacity.MaxNonPlayerStackCount })
+                {
+                    var together = CreateRegisteredManager();
+                    var oneAtATime = CreateRegisteredManager();
+                    var idsTogether = PrepareMove(together, otherStackCount);
+                    var idsOneAtATime = PrepareMove(oneAtATime, otherStackCount);
+
+                    MoveSeveral(together, isTradeOffer, idsTogether, amount);
+                    foreach (var stackInstanceId in idsOneAtATime)
+                    {
+                        MoveSeveral(oneAtATime, isTradeOffer, [stackInstanceId], amount);
+                    }
+
+                    var scenario = $"{amountName}, trade offer: {isTradeOffer}, {otherStackCount} other stacks";
+                    foreach (var entityId in new[] { PlayerEntityId, OtherEntityId })
+                    {
+                        CollectionAssert.AreEqual(QuantitiesOf(oneAtATime, entityId), QuantitiesOf(together, entityId), scenario);
+                    }
+
+                    Assert.AreEqual(8, CountUnits(together, PlayerEntityId) + CountUnits(together, OtherEntityId), scenario);
+                }
+            }
+        }
+
+        static uint[] PrepareMove(ComponentManager manager, int otherStackCount)
+        {
+            manager.Merge(OtherEntityId, new MaxStackSizeComponent(4));
+            if (otherStackCount > 0)
+            {
+                InventoryActions.AddItem(manager, OtherEntityId, ItemId, quantity: 1);
+            }
+
+            for (var index = 1; index < otherStackCount; index++)
+            {
+                InventoryActions.AddItem(manager, OtherEntityId, Guid.NewGuid(), quantity: 1);
+            }
+
+            var stackInstanceIds = GiveStacksOfFiveAndTwo(manager, PlayerEntityId);
+            if (otherStackCount == 0)
+            {
+                InventoryActions.AddItem(manager, OtherEntityId, ItemId, quantity: 1);
+            }
+
+            return stackInstanceIds;
+        }
+
+        static List<int> QuantitiesOf(ComponentManager manager, int entityId) =>
+            [.. StacksOf(manager, entityId).Where(stack => stack.ItemDefinitionId == ItemId).Select(stack => (int)stack.Quantity).Order()];
+    }
+
+    [TestMethod]
+    public void AStackThatIsGone_IsPassedOver()
+    {
+        var manager = CreateRegisteredManager();
+        var stackInstanceIds = GiveStacksOfFiveAndTwo(manager, PlayerEntityId);
+
+        Assert.AreEqual(1, MoveSeveral(manager, isTradeOffer: false, [uint.MaxValue, stackInstanceIds[1]], TransferAmount.Whole));
+        Assert.AreEqual(2, CountUnits(manager, OtherEntityId));
+    }
+
+    [TestMethod]
+    public void NamedStacks_AreEqualByValueAndOrder_AndHoldEachOnce()
+    {
+        var stackInstanceIds = new ItemStackInstanceIds([3, 1, 3]);
+
+        CollectionAssert.AreEqual(new uint[] { 3, 1 }, stackInstanceIds.ToArray());
+        Assert.AreEqual(new ItemStackInstanceIds([3, 1]), stackInstanceIds);
+        Assert.AreEqual(new ItemStackInstanceIds([3, 1]).GetHashCode(), stackInstanceIds.GetHashCode());
+        Assert.AreNotEqual(new ItemStackInstanceIds([1, 3]), stackInstanceIds);
+    }
 }

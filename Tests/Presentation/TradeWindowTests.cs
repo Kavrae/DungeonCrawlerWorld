@@ -45,7 +45,7 @@ public sealed class TradeWindowTests
     private const byte PreferredStockLevel = 50;
 
     private static (TradeWindow Window, ComponentManager ComponentManager, MapViewState MapViewState) Build(
-        EventBus? eventBus = null, Action<int, uint>? onItemSelected = null)
+        EventBus? eventBus = null)
     {
         var componentManager = BuiltInTestComponents.RegisterAll(new ComponentManager(initialEntityCapacity: 20, initialComponentCapacity: 20));
 
@@ -85,8 +85,7 @@ public sealed class TradeWindowTests
             Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, DisplayMode = ElementDisplayMode.Fixed },
             Chrome = new ElementChromeOptions { ShowTitle = true, TitleText = "Trade", ShowBorder = true, CanUserClose = true, CanUserMove = true, CanUserResize = false, CanUserFocus = true },
         });
-        Action<int, uint> resolvedOnItemSelected = onItemSelected ?? (static (_, _) => { });
-        window.Configure(TradePlayerEntityId, TradeShopEntityId, ShopEntityId, resolvedOnItemSelected);
+        window.Configure(TradePlayerEntityId, TradeShopEntityId, ShopEntityId);
         window.Initialize();
 
         return (window, componentManager, mapViewState);
@@ -113,23 +112,10 @@ public sealed class TradeWindowTests
         Assert.IsLessThanOrEqualTo(window.Rectangle.Bottom, FindButton(window, "Complete").Rectangle.Bottom);
     }
 
-    /// <summary>
-    /// Regression coverage for wiring the trade window's two grids into the same comparison-aware
-    /// click dispatch every other inventory grid already uses (see TradeWindowController.OnItemSelected/
-    /// TradeWindow.Configure) -- clicking a real item cell in either trade column must invoke the
-    /// caller-supplied onItemSelected with that cell's own entity/stack id, not silently do nothing
-    /// (the old, hardcoded no-op behavior this replaces).
-    /// </summary>
     [TestMethod]
-    public void ClickingATradeColumnCell_InvokesOnItemSelected()
+    public void ClickingATradeColumnCell_SelectsItsStack()
     {
-        int? selectedEntityId = null;
-        uint? selectedStackInstanceId = null;
-        var (window, componentManager, _) = Build(onItemSelected: (entityId, stackInstanceId) =>
-        {
-            selectedEntityId = entityId;
-            selectedStackInstanceId = stackInstanceId;
-        });
+        var (window, componentManager, mapViewState) = Build();
         InventoryActions.AddItem(componentManager, TradePlayerEntityId, PotionItemId, quantity: 1);
         window.Update(new GameTime());
 
@@ -141,8 +127,7 @@ public sealed class TradeWindowTests
             .Single(c => c.StackInstanceId == stack.StackInstanceId);
         cell.HandleClick(cell.Rectangle.Center);
 
-        Assert.AreEqual(TradePlayerEntityId, selectedEntityId);
-        Assert.AreEqual(stack.StackInstanceId, selectedStackInstanceId);
+        Assert.IsTrue(mapViewState.ItemSelection.IsSelected(TradePlayerEntityId, stack.StackInstanceId));
     }
 
     [TestMethod]
@@ -556,7 +541,7 @@ public sealed class TradeWindowTests
             Layout = new ElementLayoutOptions { RelativePosition = new Vector2(500, 500), Size = new Vector2(200, 200), DisplayMode = ElementDisplayMode.Fixed },
             Chrome = new ElementChromeOptions { ShowBorder = true, CanUserFocus = false },
         });
-        playerGridWindow.SetContent(new InventoryGridContent(world, TestInventoryServices.Over(componentManager, itemCatalog, world), windowService, contextMenuController, PlayerEntityId, filterTag: Engine.Tags.GameplayTag.None, static () => null, mapViewState, static (_, _) => { }, static (_, _) => { }, static _ => { }));
+        playerGridWindow.SetContent(new InventoryGridContent(world, TestInventoryServices.Over(componentManager, itemCatalog, world), windowService, contextMenuController, PlayerEntityId, filterTag: Engine.Tags.GameplayTag.None, static () => null, mapViewState, static (_, _) => { }, static _ => { }));
         playerGridWindow.Initialize();
 
         var layers = new UiLayerStack();
@@ -619,7 +604,7 @@ public sealed class TradeWindowTests
             Layout = new ElementLayoutOptions { RelativePosition = new Vector2(500, 500), Size = new Vector2(200, 200), DisplayMode = ElementDisplayMode.Fixed },
             Chrome = new ElementChromeOptions { ShowBorder = true, CanUserFocus = false },
         });
-        playerGridWindow.SetContent(new InventoryGridContent(world, TestInventoryServices.Over(componentManager, itemCatalog, world), windowService, contextMenuController, PlayerEntityId, filterTag: Engine.Tags.GameplayTag.None, static () => null, mapViewState, static (_, _) => { }, static (_, _) => { }, static _ => { }));
+        playerGridWindow.SetContent(new InventoryGridContent(world, TestInventoryServices.Over(componentManager, itemCatalog, world), windowService, contextMenuController, PlayerEntityId, filterTag: Engine.Tags.GameplayTag.None, static () => null, mapViewState, static (_, _) => { }, static _ => { }));
         playerGridWindow.Initialize();
 
         var layers = new UiLayerStack();

@@ -8,13 +8,13 @@ public enum ItemDropRefusal : byte
     /// <summary>The dropper is dead.</summary>
     DropperDead,
 
-    /// <summary>The dropper doesn't hold the stack, or holds none of the currency.</summary>
+    /// <summary>The dropper holds none of the stacks, or none of the currency.</summary>
     NothingToDrop,
 
     /// <summary>The item can never leave its owner (ItemDefinition.CanTrade).</summary>
     CannotTrade,
 
-    /// <summary>The stack is winding up or has an activation pending.</summary>
+    /// <summary>A stack is winding up or has an activation pending.</summary>
     StackInUse,
 
     /// <summary>The tile is a wall, off the map, or beyond the dropper's own footprint and the tiles around it (ItemDrops.Targeting).</summary>

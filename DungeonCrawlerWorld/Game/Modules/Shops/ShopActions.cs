@@ -25,14 +25,14 @@ public static class ShopActions
     /// <remarks>A bought stack merges into an equivalent stack the player already holds, so buying more of something tops up that stack.</remarks>
     public static bool TryBuyFromShop(ComponentManager componentManager, ItemCatalog itemCatalog, int playerEntityId, int shopEntityId, uint stackInstanceId, IPlayerQuery playerQuery)
     {
-        var deal = ShopDeals.Purchase(componentManager, itemCatalog, playerEntityId, shopEntityId, holderEntityId: shopEntityId, stackInstanceId, TransferAmount.Whole, playerQuery);
+        var deal = ShopDeals.Purchase(componentManager, itemCatalog, playerEntityId, shopEntityId, holderEntityId: shopEntityId, [stackInstanceId], TransferAmount.Whole, playerQuery);
         return ShopDeals.TryComplete(componentManager, itemCatalog, in deal, playerQuery).Refusal == ShopDealRefusal.None;
     }
 
     /// <summary>The player sells one stack to the shop for its price: a one-stack shop deal (ShopDeals.Sale), refused as any deal is -- the shop's sell cap among them.</summary>
     public static bool TrySellToShop(ComponentManager componentManager, ItemCatalog itemCatalog, int playerEntityId, int shopEntityId, uint stackInstanceId, IPlayerQuery playerQuery)
     {
-        var deal = ShopDeals.Sale(componentManager, itemCatalog, playerEntityId, shopEntityId, holderEntityId: playerEntityId, stackInstanceId, TransferAmount.Whole, playerQuery);
+        var deal = ShopDeals.Sale(componentManager, itemCatalog, playerEntityId, shopEntityId, holderEntityId: playerEntityId, [stackInstanceId], TransferAmount.Whole, playerQuery);
         return ShopDeals.TryComplete(componentManager, itemCatalog, in deal, playerQuery).Refusal == ShopDealRefusal.None;
     }
 

@@ -32,6 +32,9 @@ public sealed class GridControl(ElementServices services)
     /// <summary>Widest count text this control ever needs room for without visibly resizing as digits come and go -- four digits.</summary>
     private const string WidestCountText = "9999 items";
 
+    /// <summary>The widest count text of a control that also counts a selection (Configure's countsSelection).</summary>
+    private static readonly FormattedText WidestSelectionCountText = SelectionCountTextOf(999, 999);
+
     /// <summary>How long the search box's text must sit unchanged before it's applied -- see DebouncedTextFilter.</summary>
     private static readonly int SearchDebounceFrames = GameTiming.FramesForSeconds(0.3f);
 
@@ -59,6 +62,10 @@ public sealed class GridControl(ElementServices services)
     private readonly List<Toggle> _toggles = [];
     private FormattedText _searchGhostText;
     private int _sortOptionIndex;
+    private bool _countsSelection;
+
+    /// <summary>What the count tile shows: the item count, or how many are selected and how many of those are hidden.</summary>
+    private (int ItemCount, int SelectedCount, int HiddenCount) _shownCount;
 
     private SpriteFontBase _font = null!;
     private FontStashTextMeasurer _fontMeasurer = null!;
@@ -84,8 +91,8 @@ public sealed class GridControl(ElementServices services)
         ContentPadding = Vector2.Zero;
     }
 
-    /// <summary>Must be called after CreateElement but before Initialize (the usual Configure contract) -- sortOptionLabels must be non-empty, since the sort button always shows whichever one is currently selected. toggles may be empty (no toggles at all).</summary>
-    public void Configure(IReadOnlyList<FormattedText> sortOptionLabels, IReadOnlyList<(FormattedText Label, bool DefaultOn, Action<bool> OnToggled)> toggles, FormattedText searchGhostText)
+    /// <summary>Must be called after CreateElement but before Initialize (the usual Configure contract) -- sortOptionLabels must be non-empty, since the sort button always shows whichever one is currently selected. toggles may be empty (no toggles at all). countsSelection makes the count tile wide enough for SetSelectionCount.</summary>
+    public void Configure(IReadOnlyList<FormattedText> sortOptionLabels, IReadOnlyList<(FormattedText Label, bool DefaultOn, Action<bool> OnToggled)> toggles, FormattedText searchGhostText, bool countsSelection = false)
     {
         if (sortOptionLabels.Count == 0)
         {
@@ -97,6 +104,8 @@ public sealed class GridControl(ElementServices services)
         _toggleDefinitions = toggles;
         _toggles.Clear();
         _searchGhostText = searchGhostText;
+        _countsSelection = countsSelection;
+        _shownCount = default;
     }
 
     /// <summary>
@@ -117,7 +126,8 @@ public sealed class GridControl(ElementServices services)
         // restores this control's own original left inset now that it's no longer automatic.
         var x = LeftMargin;
 
-        _countLabel = CreateTile(WidestCountText, MeasureTileWidth(WidestCountText), x, showBorder: false);
+        var countTileWidth = System.Math.Max(MeasureTileWidth(WidestCountText), _countsSelection ? MeasureTileWidth(WidestSelectionCountText) : 0f);
+        _countLabel = CreateTile(WidestCountText, countTileWidth, x, showBorder: false);
         AddChild(_countLabel);
         x += _countLabel.CurrentSize.X + ControlGap;
 
@@ -174,7 +184,7 @@ public sealed class GridControl(ElementServices services)
 
         Resized += OnSelfResized;
 
-        UpdateCountLabelText(0);
+        _countLabel.UpdateText(ItemCountTextOf(0));
     }
 
     /// <summary>Keeps the search box right-aligned to this control's own right edge as it resizes -- mirrors TabbedContent's own OnHostWindowResized repositioning its search box the same way. The left-aligned count/sort/toggle tiles need no equivalent -- their own widths/positions are fixed regardless of this control's overall width.</summary>
@@ -193,7 +203,14 @@ public sealed class GridControl(ElementServices services)
     }
 
     /// <summary>Updates the count display in place -- fixed-width (see WidestCountText), so this never shifts the sort/toggle/search controls to its right.</summary>
-    public void SetItemCount(int count) => UpdateCountLabelText(count);
+    public void SetItemCount(int count) => ShowCount((count, 0, 0));
+
+    /// <summary>Shows how many items are selected, and how many of those aren't listed, in place of the item count.</summary>
+    public void SetSelectionCount(int selectedCount, int hiddenCount) => ShowCount((0, selectedCount, hiddenCount));
+
+    /// <summary>"4 selected", or "4 selected, 1 hidden".</summary>
+    public static FormattedText SelectionCountTextOf(int selectedCount, int hiddenCount) =>
+        hiddenCount > 0 ? $"{selectedCount} selected, {hiddenCount} hidden" : $"{selectedCount} selected";
 
     /// <summary>Shows the toggle at index as isOn without notifying its onToggled -- for a setting something else can change too.</summary>
     public void SetToggleOn(int index, bool isOn)
@@ -204,7 +221,16 @@ public sealed class GridControl(ElementServices services)
         }
     }
 
-    private void UpdateCountLabelText(int count) => _countLabel.UpdateText($"{count} items");
+    private static string ItemCountTextOf(int count) => $"{count} items";
+
+    private void ShowCount((int ItemCount, int SelectedCount, int HiddenCount) count)
+    {
+        if (count != _shownCount)
+        {
+            _shownCount = count;
+            _countLabel.UpdateText(count.SelectedCount > 0 ? SelectionCountTextOf(count.SelectedCount, count.HiddenCount) : ItemCountTextOf(count.ItemCount));
+        }
+    }
 
     private void CycleSortOption()
     {

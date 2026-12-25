@@ -13,7 +13,8 @@ public sealed class GridControlToolbar(
     ElementPoolService elementPoolService,
     IReadOnlyList<FormattedText> sortOptionLabels,
     IReadOnlyList<(FormattedText Label, bool DefaultOn)> toggles,
-    FormattedText searchGhostText) : IElementContent
+    FormattedText searchGhostText,
+    bool countsSelection = false) : IElementContent
 {
     private readonly bool[] _toggleStates = [.. toggles.Select(static toggle => toggle.DefaultOn)];
 
@@ -48,6 +49,9 @@ public sealed class GridControlToolbar(
     /// <summary>The count the control shows -- the shown tab's.</summary>
     public void SetItemCount(int count) => _gridControl?.SetItemCount(count);
 
+    /// <summary>The selection the control counts in place of the items (GridControl.SetSelectionCount).</summary>
+    public void SetSelectionCount(int selectedCount, int hiddenCount) => _gridControl?.SetSelectionCount(selectedCount, hiddenCount);
+
     public void Initialize(Window hostWindow)
     {
         _hostWindow = hostWindow;
@@ -66,7 +70,7 @@ public sealed class GridControlToolbar(
             toggleDefinitions.Add((toggles[index].Label, _toggleStates[index], isOn => OnToggled(toggleIndex, isOn)));
         }
 
-        _gridControl.Configure(sortOptionLabels, toggleDefinitions, searchGhostText);
+        _gridControl.Configure(sortOptionLabels, toggleDefinitions, searchGhostText, countsSelection);
         hostWindow.AddChild(_gridControl);
         _gridControl.SortOptionCycled += index => SortOptionCycled?.Invoke(index);
         _gridControl.SearchFilterChanged += text => SearchFilterChanged?.Invoke(text);

@@ -213,6 +213,41 @@ public sealed class PointerEventRoutingTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void EscapeOrARightPressDuringADrag_EndsItWithNothingDropped_AndDoesNothingElse(bool byRightPress)
+    {
+        var (source, handler, controller) = DragSourceWithLifecycleHandler();
+        source.CanUserClose = true;
+        var clicks = 0;
+        var rightTaps = 0;
+        var isClosed = false;
+        source.Closed += _ => isClosed = true;
+        source.Clicked += _ => clicks++;
+        source.OnRightClicked = _ => rightTaps++;
+        var start = source.Rectangle.Center;
+        var onSource = new Point(start.X + 15, start.Y);
+        var cancelKeys = byRightPress ? NoKeys : new KeyboardState(Keys.Escape);
+        var rightButton = byRightPress ? ButtonState.Pressed : ButtonState.Released;
+
+        controller.Update(NoKeys, Mouse(start));
+        controller.Update(NoKeys, Mouse(start, ButtonState.Pressed));
+        controller.Update(NoKeys, Mouse(onSource, ButtonState.Pressed));
+        controller.Update(cancelKeys, Mouse(onSource, ButtonState.Pressed, rightButton));
+        CollectionAssert.AreEqual(new[] { "started", "ended" }, handler.Calls);
+
+        controller.Update(NoKeys, Mouse(onSource, ButtonState.Pressed));
+        controller.Update(NoKeys, Mouse(onSource));
+
+        CollectionAssert.AreEqual(new[] { "started", "ended" }, handler.Calls);
+        Assert.AreEqual((0, 0), (clicks, rightTaps));
+        Assert.IsFalse(isClosed);
+
+        controller.Update(new KeyboardState(Keys.Escape), Mouse(onSource));
+        Assert.IsTrue(isClosed, "With nothing dragged, Escape closes the window as always.");
+    }
+
+    [TestMethod]
     public void ADrop_LandsOnTheNearestDropTargetAboveWhatIsUnderThePointer()
     {
         var pool = TestElementPoolServiceFactory.Create(TestFonts.Shared);

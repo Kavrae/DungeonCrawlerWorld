@@ -14,6 +14,14 @@ public sealed class InventoryCommands(ComponentManager componentManager, ItemCat
     public int MoveTradeOfferUnits(int sourceEntityId, int destinationEntityId, uint stackInstanceId, TransferAmount amount) =>
         InventoryActions.MoveTradeOfferUnits(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceId, amount, playerQuery);
 
+    /// <inheritdoc cref="InventoryActions.MoveStacks"/>
+    public int MoveStacks(int sourceEntityId, int destinationEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount) =>
+        InventoryActions.MoveStacks(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceIds, amount, playerQuery);
+
+    /// <inheritdoc cref="InventoryActions.MoveTradeOfferStacks"/>
+    public int MoveTradeOfferStacks(int sourceEntityId, int destinationEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount) =>
+        InventoryActions.MoveTradeOfferStacks(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceIds, amount, playerQuery);
+
     /// <inheritdoc cref="InventoryActions.SplitStack"/>
     public uint SplitStack(int entityId, uint stackInstanceId, TransferAmount amount) =>
         InventoryActions.SplitStack(componentManager, entityId, stackInstanceId, amount, playerQuery);

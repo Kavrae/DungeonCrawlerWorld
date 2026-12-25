@@ -1,4 +1,5 @@
 using Game.Modules.Currency;
+using Game.Modules.Inventory;
 using Game.World;
 using Presentation.UI.Inventory;
 
@@ -10,12 +11,12 @@ namespace Presentation.Input.DragDrop;
 /// feature-specific resolver (Trade, Shop) has already declined the drag. Not itself a "feature"
 /// opting in, unlike ShopDragDropResolver/TradeDragDropResolver.
 /// </summary>
-/// <remarks>With trades and shops already claimed, an item drag is a Give or a Take: one move (InventoryActions.MoveUnits), joining equal stacks where it lands.</remarks>
+/// <remarks>With trades and shops already claimed, an item drag is a Give or a Take: one move (InventoryActions.MoveStacks), joining equal stacks where it lands.</remarks>
 internal sealed class PlainInventoryDragDropResolver(StackMoves stackMoves, CurrencyMoves currencyMoves, IPlayerQuery playerQuery) : IDragDropResolver
 {
-    public bool TryResolveStack(in DragDropContext context, uint stackInstanceId, out StackMove? move)
+    public bool TryResolveStacks(in DragDropContext context, ItemStackInstanceIds stackInstanceIds, out StackMove? move)
     {
-        move = stackMoves.Transfer(VerbFor(context), context.OriginEntityId, context.DestinationEntityId, stackInstanceId);
+        move = stackMoves.Transfer(VerbFor(context), context.OriginEntityId, context.DestinationEntityId, stackInstanceIds);
         return true;
     }
 

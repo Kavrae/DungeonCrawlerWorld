@@ -36,6 +36,8 @@ namespace Presentation.UI.Content;
 /// another window or scrolled out of view is never hovered; it is reported to ItemHoverDetails every
 /// update, with this instance as the owner (one independent poller per tab, or per Trade column).
 /// While a shop is open it prices the items it shows for Item Details (IItemShopPricingSource).
+/// Its gestures change the one item selection (MapViewState.ItemSelection), and a menu opened on one of several
+/// selected cells acts on them all.
 /// </summary>
 public sealed class InventoryGridContent(
     World world,
@@ -46,7 +48,6 @@ public sealed class InventoryGridContent(
     GameplayTag filterTag,
     Func<int?> getSecondaryTargetEntityId,
     MapViewState mapViewState,
-    Action<int, uint> onItemSelected,
     Action<int, uint> onActivateRequested,
     Action<int> onOpenLootboxesRequested,
     // Null (every non-trade caller) -- this grid's own pricing direction/cell type derive from
@@ -90,6 +91,11 @@ public sealed class InventoryGridContent(
 
     private readonly List<InventoryItemStackComponent> _reusableStacks = [];
     private readonly List<CellEntry> _reusableCellEntries = [];
+
+    /// <summary>The stacks shown, in reading order.</summary>
+    private readonly List<uint> _listedStacks = [];
+
+    private readonly ItemSelection _itemSelection = mapViewState.ItemSelection;
     private readonly List<InventoryItemStackCell> _cells = [];
 
     /// <summary>The effective item each of the player's cells shows, by the cell's index in _cells: what UpdateBlocked asks about each frame without finding a stack again. Filled as cells are built, and only for the player's own grid.</summary>
@@ -168,6 +174,10 @@ public sealed class InventoryGridContent(
     /// <summary>How many cells the last rebuild actually produced, after tag/name/disabled filtering -- GridControl's item-count display reads this (see InventoryTabContent).</summary>
     public int VisibleItemCount { get; private set; }
 
+    /// <summary>How many of this inventory's stacks are selected and how many of those this grid doesn't show, while there are several; otherwise null.</summary>
+    public (int Count, int HiddenCount)? SeveralSelected =>
+        _itemSelection.IsSeveralOf(entityId) ? (_itemSelection.Count, _itemSelection.HiddenCount(entityId, _listedStacks)) : null;
+
     /// <summary>Property setters above can fire before Initialize (e.g. InventoryTabContent wiring GridControl's events right after CreateElement) -- RebuildCells needs _hostWindow, so skip until Initialize's own unconditional rebuild has run at least once.</summary>
     private void RebuildIfInitialized()
     {
@@ -191,6 +201,7 @@ public sealed class InventoryGridContent(
     {
         _hostWindow = hostWindow;
         hostWindow.ContentResized += OnHostWindowContentResized;
+        hostWindow.Clicked += OnEmptySpaceClicked;
 
         // Never assigned via hostWindow.SetContent (see this class's other consumer,
         // InventoryTabContent, whose own doc comment explains why: this instance's own Update is
@@ -203,7 +214,7 @@ public sealed class InventoryGridContent(
         // only invokes Closed on the exact window it's called on, and a child torn down as part of
         // its parent's own recursive close (ElementPoolService.CloseAllChildren) never fires its
         // own Closed at all. Walking up to whichever ancestor genuinely has no Window parent finds
-        // the one that's actually .Close()'d directly, so the hover still ends the moment
+        // the one that's actually .Close()'d directly, so the hover and the selection still end the moment
         // the real top-level window closes, regardless of how deep this grid is nested inside it.
         // Guarded to run once per instance -- TabbedContent re-Initializes the same instance every
         // time the player switches back to its tab (see this method's own doc comment), which would
@@ -217,7 +228,11 @@ public sealed class InventoryGridContent(
                 root = parentWindow;
             }
 
-            root.Closed += _ => inventoryServices.ItemHoverDetails.EndHover(this);
+            root.Closed += _ =>
+            {
+                inventoryServices.ItemHoverDetails.EndHover(this);
+                _itemSelection.EndFor(entityId);
+            };
         }
 
         _isShopMode = mapViewState.OpenShopEntityId is not null;
@@ -332,7 +347,7 @@ public sealed class InventoryGridContent(
         }
     }
 
-    /// <summary>Direct per-cell field set every frame, no rebuild, since selection (driven by the Item Details window, opened/changed/closed independently of this grid) and hotbar bindings can change without this grid ever rebuilding. Only the player's own grid shows bound keys.</summary>
+    /// <summary>Direct per-cell field set every frame, no rebuild, since selection (which every grid of this inventory shares) and hotbar bindings can change without this grid ever rebuilding. Only the player's own grid shows bound keys.</summary>
     private void UpdateSelection()
     {
         var showsBoundKeys = entityId == world.PlayerEntityId;
@@ -343,7 +358,7 @@ public sealed class InventoryGridContent(
 
         foreach (var cell in _cells)
         {
-            cell.IsSelected = cell.StackInstanceId == mapViewState.SelectedItemStackInstanceId;
+            cell.IsSelected = _itemSelection.IsSelected(cell.EntityId, cell.StackInstanceId);
             cell.IsContextMenuTarget = IsContextMenuAbout(cell);
             cell.KeyLabel = showsBoundKeys ? _keyLabels.ForItemStack(cell.StackInstanceId) : null;
         }
@@ -665,6 +680,7 @@ public sealed class InventoryGridContent(
         elementPoolService.CloseAllChildren(_hostWindow);
         _cells.Clear();
         _cellItems.Clear();
+        _listedStacks.Clear();
         _hoveredCell = null;
         _hoveredFrames = 0;
         _shopPricingRowsByCell.Clear();
@@ -673,7 +689,7 @@ public sealed class InventoryGridContent(
 
     private void OnHostWindowContentResized(Element _) => RebuildCells();
 
-    /// <summary>Clicking a cell goes to onItemSelected: selecting its stack, or picking it for a comparison.</summary>
+    /// <summary>Clicking a cell selects its stack, and picks it for a comparison; with Ctrl or Shift held it changes what is selected with it (ItemSelection.Click).</summary>
     private void OnCellClicked(Element element)
     {
         if (element is not InventoryItemStackCell cell)
@@ -681,12 +697,113 @@ public sealed class InventoryGridContent(
             return;
         }
 
-        onItemSelected(cell.EntityId, cell.StackInstanceId);
+        var modifiers = cell.InputModifiers & SelectionModifiers;
+        if (modifiers != KeyModifiers.None)
+        {
+            if (ReasonNotToJoinOthers(cell.StackInstanceId) is { } reason)
+            {
+                inventoryServices.CursorText.Show(reason);
+                return;
+            }
+
+            _itemSelection.Keep(entityId, CanJoinOthers);
+            _itemSelection.Click(entityId, cell.StackInstanceId, modifiers, ListedStacksThatCanJoinOthers());
+            return;
+        }
+
+        _itemSelection.Click(entityId, cell.StackInstanceId, modifiers, _listedStacks);
         if (TryResolveHoverTarget(cell, out var target))
         {
             inventoryServices.ItemHoverDetails.Choose(target, this);
         }
     }
+
+    private const KeyModifiers SelectionModifiers = KeyModifiers.Control | KeyModifiers.Shift;
+
+    internal const string CannotLeaveInventoryText = "Can't leave your inventory";
+
+    internal const string ShopDoesNotTradeText = "The shop doesn't trade in this";
+
+    /// <summary>A click on the grid beside its cells: selects nothing, unless it was aimed at adding to the selection.</summary>
+    private void OnEmptySpaceClicked(Element hostWindow)
+    {
+        if ((hostWindow.InputModifiers & SelectionModifiers) == KeyModifiers.None)
+        {
+            _itemSelection.Clear();
+        }
+    }
+
+    /// <summary>Selects every stack shown that can be selected with others, keeping the hidden ones selected.</summary>
+    public void SelectEveryListedStack()
+    {
+        var listedStacks = ListedStacksThatCanJoinOthers();
+        if (listedStacks.Count > 0)
+        {
+            _itemSelection.Keep(entityId, CanJoinOthers);
+            _itemSelection.SelectAll(entityId, listedStacks);
+        }
+    }
+
+    private List<uint> ListedStacksThatCanJoinOthers() => _listedStacks.FindAll(CanJoinOthers);
+
+    private bool CanJoinOthers(uint stackInstanceId) => ReasonNotToJoinOthers(stackInstanceId) is null;
+
+    /// <summary>Why a stack can't be selected with others, or null when it can: only what could be dragged away can, so an action on several is never refused for one that could never move.</summary>
+    private string? ReasonNotToJoinOthers(uint stackInstanceId)
+    {
+        if (!_inventoryView.TryGetStack(entityId, stackInstanceId, out var stack) ||
+            !InventoryQueries.TryResolveEffectiveItem(_itemCatalog, in stack, out var definition) ||
+            !definition.CanTrade)
+        {
+            return CannotLeaveInventoryText;
+        }
+
+        if (mapViewState.OpenShopEntityId is not { } shopEntityId)
+        {
+            return null;
+        }
+
+        return _shopView.TryGetTradingShop(shopEntityId, out var shop) && ShopActions.CanTrade(_shopView.ResolveEffectiveShop(shop, world.PlayerEntityId), definition)
+            ? null
+            : ShopDoesNotTradeText;
+    }
+
+    /// <summary>Lets go of selected stacks that left this inventory, and of several selected together any that can't be now -- a shop opened that doesn't trade in them.</summary>
+    private void ReleaseStacksThatCannotStaySelected()
+    {
+        if (_itemSelection.IsSeveralOf(entityId))
+        {
+            _itemSelection.Keep(entityId, CanJoinOthers);
+        }
+        else
+        {
+            _itemSelection.Keep(entityId, stackInstanceId => _inventoryView.TryGetStack(entityId, stackInstanceId, out _));
+        }
+    }
+
+    /// <summary>What an action chosen on cell acts on: every selected stack when cell is one of several, else its own.</summary>
+    private IReadOnlyList<uint> StacksToActOn(InventoryItemStackCell cell) =>
+        IsOneOfSeveralSelected(cell) ? _itemSelection.InActionOrder(_listedStacks) : [cell.StackInstanceId];
+
+    private bool IsOneOfSeveralSelected(InventoryItemStackCell cell) =>
+        _itemSelection.IsSeveralOf(entityId) && _itemSelection.IsSelected(entityId, cell.StackInstanceId);
+
+    /// <summary>The selected stacks a drag from cell carries, and how many units the largest holds; null when it carries only the cell's own.</summary>
+    private (DraggedStacks Stacks, int LargestQuantity)? SeveralStacksDraggedFrom(InventoryItemStackCell cell)
+    {
+        if (!IsOneOfSeveralSelected(cell))
+        {
+            return null;
+        }
+
+        var stackInstanceIds = new ItemStackInstanceIds(StacksToActOn(cell));
+        var largestQuantity = stackInstanceIds.Max(stackInstanceId => _inventoryView.TryGetStack(entityId, stackInstanceId, out var stack) ? stack.Quantity : 0);
+        return (new DraggedStacks(stackInstanceIds, cell.StackInstanceId), largestQuantity);
+    }
+
+    /// <summary>move's menu row, saying how many of the stacks it acts on are hidden.</summary>
+    private DropdownOption OptionFor(StackMove move) =>
+        (move with { HiddenStackCount = SeveralSelected?.HiddenCount ?? 0 }).ToOption(inventoryServices.AmountPrompt);
 
     /// <summary>
     /// A double-click on a stack: while a loot or shop window is open, it moves the whole stack between the player and
@@ -704,7 +821,7 @@ public sealed class InventoryGridContent(
 
         if (IsTradingWithSecondary())
         {
-            if (TryGetSecondaryMove(cell, out var move) && move.CanMoveWhole)
+            if (TryGetSecondaryMove(cell, [cell.StackInstanceId], out var move) && move.CanMoveWhole)
             {
                 move.Move(TransferAmount.Whole);
             }
@@ -797,6 +914,8 @@ public sealed class InventoryGridContent(
     private List<DropdownOption> BuildItemContextMenu(InventoryItemStackCell cell)
     {
         List<DropdownOption> options = [];
+        var stacks = StacksToActOn(cell);
+        var isOneStack = stacks.Count == 1;
 
         if (IsPlayerLootbox(cell))
         {
@@ -807,11 +926,11 @@ public sealed class InventoryGridContent(
         var stackInstanceId = cell.StackInstanceId;
         if (CanActivate(cell.EntityId, stackInstanceId))
         {
-            options.Add(new DropdownOption(ActivateLabel(stackInstanceId), null, Enabled: !IsBlocked(stackInstanceId), () => TryActivate(cell.EntityId, stackInstanceId)));
+            options.Add(new DropdownOption(ActivateLabel(stackInstanceId), null, Enabled: isOneStack && !IsBlocked(stackInstanceId), () => TryActivate(cell.EntityId, stackInstanceId)));
         }
 
-        options.Add(new DropdownOption("Compare", null, Enabled: true, () => inventoryServices.ItemHoverDetails.Compare(cell.EntityId, stackInstanceId, this)));
-        AddRearrangeOptions(cell, options);
+        options.Add(new DropdownOption("Compare", null, Enabled: isOneStack, () => inventoryServices.ItemHoverDetails.Compare(cell.EntityId, stackInstanceId, this)));
+        AddRearrangeOptions(cell, isOneStack, options);
 
         if (!cell.CanTrade)
         {
@@ -837,25 +956,25 @@ public sealed class InventoryGridContent(
 
             if (tradeTargetEntityId is { } tradeTarget)
             {
-                options.Add(_stackMoves.AddToTrade(cell.EntityId, tradeTarget, stackInstanceId).ToOption(inventoryServices.AmountPrompt));
+                options.Add(OptionFor(_stackMoves.AddToTrade(cell.EntityId, tradeTarget, stacks)));
             }
         }
 
-        if (TryGetSecondaryMove(cell, out var secondaryMove))
+        if (TryGetSecondaryMove(cell, stacks, out var secondaryMove))
         {
-            options.Add(secondaryMove.ToOption(inventoryServices.AmountPrompt));
+            options.Add(OptionFor(secondaryMove));
         }
 
         if (IsPlayersOwnDropCell(cell))
         {
-            options.Add(StackMove.Drop(inventoryServices.PlayerItemDrops, _stackMoves.ItemNameOf(cell.EntityId, stackInstanceId), stackInstanceId, _stackMoves.QuantityOf(cell.EntityId, stackInstanceId)).ToOption(inventoryServices.AmountPrompt));
+            options.Add(OptionFor(_stackMoves.Drop(inventoryServices.PlayerItemDrops, cell.EntityId, stacks)));
         }
 
         return options;
     }
 
-    /// <summary>"Split" on a stack of more than one of the player's own, and "Combine" on one they hold another equal stack of: it gathers them all into the one clicked. Disabled while refused.</summary>
-    private void AddRearrangeOptions(InventoryItemStackCell cell, List<DropdownOption> options)
+    /// <summary>"Split" on a stack of more than one of the player's own, and "Combine" on one they hold another equal stack of: it gathers them all into the one clicked. Disabled while refused, and with several stacks selected.</summary>
+    private void AddRearrangeOptions(InventoryItemStackCell cell, bool isOneStack, List<DropdownOption> options)
     {
         if (cell.EntityId != world.PlayerEntityId)
         {
@@ -866,24 +985,25 @@ public sealed class InventoryGridContent(
         var stackInstanceId = cell.StackInstanceId;
         if (_stackMoves.QuantityOf(playerEntityId, stackInstanceId) > 1)
         {
-            options.Add(_stackMoves.Split(playerEntityId, stackInstanceId).ToOption(inventoryServices.AmountPrompt));
+            var split = _stackMoves.Split(playerEntityId, stackInstanceId).ToOption(inventoryServices.AmountPrompt);
+            options.Add(isOneStack ? split : split with { Enabled = false });
         }
 
         if (_inventoryView.HoldsEqualStack(playerEntityId, stackInstanceId, out var canCombine))
         {
-            options.Add(new DropdownOption(DropCursorText.CombineText, null, canCombine, () => inventoryServices.InventoryCommands.CombineEveryEqualStack(playerEntityId, stackInstanceId)));
+            options.Add(new DropdownOption(DropCursorText.CombineText, null, isOneStack && canCombine, () => inventoryServices.InventoryCommands.CombineEveryEqualStack(playerEntityId, stackInstanceId)));
         }
     }
 
-    /// <summary>Moving cell's stack between the player and the open secondary window -- the one path its menu options and a double-click both take.</summary>
+    /// <summary>Moving stacks of cell's inventory between the player and the open secondary window -- the one path cell's menu options and a double-click both take.</summary>
     /// <remarks>
     /// From the player's grid it goes to the secondary target ("Give", or "Sell" to a shop); from the secondary target's
-    /// grid to the player ("Take", or "Buy" from a shop). A shop's is a one-stack shop deal (ShopCommands), allowed as far
+    /// grid to the player ("Take", or "Buy" from a shop). A shop's is one shop deal (ShopCommands), allowed as far
     /// as the deal rule allows it now; a plain move is the one a drag makes (PlainInventoryDragDropResolver), joining equal
     /// stacks where it lands, and allowed while any of the stack fits. None for an item that can't change hands, or
     /// with no secondary window open.
     /// </remarks>
-    private bool TryGetSecondaryMove(InventoryItemStackCell cell, out StackMove move)
+    private bool TryGetSecondaryMove(InventoryItemStackCell cell, IReadOnlyList<uint> stacks, out StackMove move)
     {
         move = null!;
         if (!cell.CanTrade || getSecondaryTargetEntityId() is not { } secondaryTargetEntityId || secondaryTargetEntityId == world.PlayerEntityId)
@@ -894,13 +1014,13 @@ public sealed class InventoryGridContent(
         var isShopSecondary = _shopView.IsTradingShop(secondaryTargetEntityId);
         if (cell.EntityId == world.PlayerEntityId)
         {
-            move = isShopSecondary ? _stackMoves.Sale(world.PlayerEntityId, secondaryTargetEntityId, holderEntityId: world.PlayerEntityId, cell.StackInstanceId) : _stackMoves.Transfer("Give", cell.EntityId, secondaryTargetEntityId, cell.StackInstanceId);
+            move = isShopSecondary ? _stackMoves.Sale(world.PlayerEntityId, secondaryTargetEntityId, holderEntityId: world.PlayerEntityId, stacks) : _stackMoves.Transfer("Give", cell.EntityId, secondaryTargetEntityId, stacks);
             return true;
         }
 
         if (cell.EntityId == secondaryTargetEntityId)
         {
-            move = isShopSecondary ? _stackMoves.Purchase(world.PlayerEntityId, secondaryTargetEntityId, holderEntityId: secondaryTargetEntityId, cell.StackInstanceId) : _stackMoves.Transfer("Take", cell.EntityId, world.PlayerEntityId, cell.StackInstanceId);
+            move = isShopSecondary ? _stackMoves.Purchase(world.PlayerEntityId, secondaryTargetEntityId, holderEntityId: secondaryTargetEntityId, stacks) : _stackMoves.Transfer("Take", cell.EntityId, world.PlayerEntityId, stacks);
             return true;
         }
 
@@ -918,16 +1038,16 @@ public sealed class InventoryGridContent(
         cell.EntityId == world.PlayerEntityId && cell.CanTrade && mapViewState.OpenShopEntityId is null;
 
     /// <summary>
-    /// A trade column's stack out of the trade -- its menu's "Remove from trade" and its double-click (RebuildCells) --
+    /// A trade column's stacks out of the trade -- its menu's "Remove from trade" and its double-click (RebuildCells) --
     /// moving it back to whichever real entity it came from (the real player for
     /// the player-side column, the real shop for the shop-side column), the same transfer "Add to
     /// trade" performs in reverse. False if isTradeShopSide's own real owner (OpenShopEntityId) is somehow unset.
     /// </summary>
-    private bool TryGetRemoveFromTrade(InventoryItemStackCell cell, bool isTradeShopSide, out StackMove move)
+    private bool TryGetRemoveFromTrade(InventoryItemStackCell cell, IReadOnlyList<uint> stacks, bool isTradeShopSide, out StackMove move)
     {
         if ((isTradeShopSide ? mapViewState.OpenShopEntityId : world.PlayerEntityId) is { } realOwnerEntityId)
         {
-            move = _stackMoves.RemoveFromTrade(cell.EntityId, realOwnerEntityId, cell.StackInstanceId);
+            move = _stackMoves.RemoveFromTrade(cell.EntityId, realOwnerEntityId, stacks);
             return true;
         }
 
@@ -968,6 +1088,8 @@ public sealed class InventoryGridContent(
         {
             _isRebuildingCells = false;
         }
+
+        ReleaseStacksThatCannotStaySelected();
     }
 
     /// <summary>The stack shown by the cell the open context menu was opened for, or null when it was opened for none of this grid's cells.</summary>
@@ -1017,6 +1139,8 @@ public sealed class InventoryGridContent(
 
         SortCellEntries();
         VisibleItemCount = _reusableCellEntries.Count;
+        _listedStacks.Clear();
+        _listedStacks.AddRange(_reusableCellEntries.Select(static entry => entry.StackInstanceId));
 
         var columns = ComputeColumnCount();
         var cellSize = ActiveCellSize;
@@ -1045,6 +1169,7 @@ public sealed class InventoryGridContent(
 
             cell.Configure(entityId, entry.Definition.Id, entry.StackInstanceId, entry.Definition.SpriteId, entry.Definition.Glyph, entry.Definition.GlyphColor, entry.Quantity, entry.Definition.CanTrade, ItemHotkeyBindingQueries.CanBind(entry.Definition), cellSize, entry.Definition.Rarity);
             cell.IsToggledOn = ToggleText.IsLit(entry.Definition);
+            cell.SeveralStacksToDrag = () => SeveralStacksDraggedFrom(cell);
 
             if (contextMenuTargetStack == entry.StackInstanceId)
             {
@@ -1082,7 +1207,7 @@ public sealed class InventoryGridContent(
             {
                 cell.DoubleClicked += _ =>
                 {
-                    if (TryGetRemoveFromTrade(cell, isTradeShopSide, out var move) && move.CanMoveWhole)
+                    if (TryGetRemoveFromTrade(cell, [cell.StackInstanceId], isTradeShopSide, out var move) && move.CanMoveWhole)
                     {
                         move.Move(TransferAmount.Whole);
                     }
@@ -1090,9 +1215,10 @@ public sealed class InventoryGridContent(
 
                 cell.OnRightClicked = position =>
                 {
-                    if (TryGetRemoveFromTrade(cell, isTradeShopSide, out var move))
+                    _itemSelection.ContextClick(entityId, cell.StackInstanceId);
+                    if (TryGetRemoveFromTrade(cell, StacksToActOn(cell), isTradeShopSide, out var move))
                     {
-                        contextMenuController.Open(new Vector2(position.X, position.Y), [move.ToOption(inventoryServices.AmountPrompt)], cell);
+                        contextMenuController.Open(new Vector2(position.X, position.Y), [OptionFor(move)], cell);
                     }
                 };
             }
@@ -1100,6 +1226,7 @@ public sealed class InventoryGridContent(
             {
                 cell.OnRightClicked = position =>
                 {
+                    _itemSelection.ContextClick(entityId, cell.StackInstanceId);
                     var options = BuildItemContextMenu(cell);
                     if (options.Count > 0)
                     {

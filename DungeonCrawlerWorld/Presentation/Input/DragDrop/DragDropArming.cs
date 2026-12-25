@@ -8,7 +8,7 @@ namespace Presentation.Input.DragDrop;
 
 /// <summary>A drag out of the player's inventory held over the map arms the drop it would make, and the cursor says what a held drag would do.</summary>
 /// <remarks>
-/// Once a drag of the player's own stack or currency has been over the map for as long as Item Details waits for
+/// Once a drag of the player's own stack, stacks or currency has been over the map for as long as Item Details waits for
 /// the pointer to come back (ItemDetailsWindowController.PointerAwayGraceFrames), it arms that drop (IPlayerItemDrops.ArmDrop),
 /// which closes the inventory -- the drag goes on -- and shows the tiles it can land on, with the hovered one under the cursor.
 /// The release is still MapDropHandler's. When the drag ends, however it ends, the drop it armed is disarmed.

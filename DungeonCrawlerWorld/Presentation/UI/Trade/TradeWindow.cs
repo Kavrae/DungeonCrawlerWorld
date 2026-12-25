@@ -82,7 +82,6 @@ public sealed class TradeWindow(
     private int _shopSideEntityId;
     private InventoryDropTarget? _playerSideDropTarget;
     private InventoryDropTarget? _shopSideDropTarget;
-    private Action<int, uint> _onItemSelected = static (_, _) => { };
 
     /// <summary>
     /// The *real* shop entity, captured once at Configure time -- not re-read from
@@ -134,19 +133,15 @@ public sealed class TradeWindow(
 
     /// <summary>
     /// Must be called after CreateElement but before Initialize -- same contract ShopWindow.Configure
-    /// follows. onItemSelected mirrors ShopWindow.Configure's own callback (see
-    /// ShopWindowController.OnItemSelected's own doc comment) -- routed by TradeWindowController into
-    /// the item-click dispatch every other inventory grid uses (ItemWindowCoordinator's), so a real
-    /// item cell in either trade column selects like any other grid's cell.
+    /// follows.
     /// </summary>
-    public void Configure(int playerSideEntityId, int shopSideEntityId, int shopEntityId, Action<int, uint> onItemSelected)
+    public void Configure(int playerSideEntityId, int shopSideEntityId, int shopEntityId)
     {
         _playerSideEntityId = playerSideEntityId;
         _shopSideEntityId = shopSideEntityId;
         _playerSideDropTarget = new InventoryDropTarget(playerSideEntityId);
         _shopSideDropTarget = new InventoryDropTarget(shopSideEntityId);
         _shopEntityId = shopEntityId;
-        _onItemSelected = onItemSelected;
     }
 
     /// <summary>
@@ -376,13 +371,12 @@ public sealed class TradeWindow(
         // getSecondaryTargetEntityId/onActivateRequested stay no-ops -- trade-offer entities can
         // never be a "secondary target" (see InventoryGridContent.GetSecondaryTargetEntityId's own
         // callers) and can never satisfy CanActivate's cellEntityId == world.PlayerEntityId check.
-        // onItemSelected is the real, wired item-click dispatch (see Configure's own doc comment).
         // A trade cell's OnRightClicked is hardcoded below to RemoveFromTrade, never
         // BuildItemContextMenu's "Compare" option; Compare on a trade-column item goes through its
         // hovered Item Details' Compare button instead. tradeGridIsShopSide: isShopSide
         // picks TradeItemStackCell and the correct buy/sell pricing direction for this column -- see
         // InventoryGridContent's own doc comment on that parameter.
-        gridWindow.SetContent(new InventoryGridContent(world, inventoryServices, ElementPoolService, contextMenuController, entityId, filterTag: GameplayTag.None, static () => null, mapViewState, _onItemSelected, static (_, _) => { }, static _ => { }, isShopSide));
+        gridWindow.SetContent(new InventoryGridContent(world, inventoryServices, ElementPoolService, contextMenuController, entityId, filterTag: GameplayTag.None, static () => null, mapViewState, static (_, _) => { }, static _ => { }, isShopSide));
         AddChild(gridWindow);
 
         var footerWindow = ElementPoolService.CreateElement<Window>(this, new ElementOptions
