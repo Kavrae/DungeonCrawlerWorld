@@ -38,7 +38,7 @@ public enum AuraMagnitude : byte
 /// <param name="Falloff">How each source's value changes from its power at the source to the edge of its size.</param>
 /// <param name="Description">What being in the aura does to whoever stands in it, written for the player; empty for none.</param>
 /// <param name="GlowOpacityMultiplier">The glow's opacity where the aura is at full power, scaled down with its power below that; half by default, so whatever the glow lies on still reads through. From 0 to 1; the glow clamps anything outside that.</param>
-/// <param name="EmitsLight">Whether the aura lights the tiles it reaches, with its own power and falloff, in its glow colour (PLAN-field-of-view-and-darkness.md, Decision 5): light adds up where sources overlap, unlike the aura's effects.</param>
+/// <param name="EmitsLight">Whether the aura gives light, in its glow colour (PLAN-field-of-view-and-darkness.md, Decision 5): as strong as its power at the source, fading to nothing LightExtension tiles past its size (LightField), and adding up where sources overlap, unlike the aura's effects.</param>
 public sealed record AuraDefinition(
     Guid Id,
     string Name,
@@ -55,6 +55,15 @@ public sealed record AuraDefinition(
 
     /// <summary>What entering a tile this aura reaches multiplies a path's step by (PathCosts), whatever its power there: above 1 a path goes around, below 1 out of its way to cross.</summary>
     public float PathCost { get; init; } = PathCosts.Neutral;
+
+    /// <summary>How many tiles past its size a light-emitting aura's light fades out over; its effects never reach any farther for it. Nothing for an aura that emits none.</summary>
+    public byte LightExtension { get; init; } = DefaultLightExtension;
+
+    /// <summary>The LightExtension of an aura that names none.</summary>
+    public const byte DefaultLightExtension = 3;
+
+    /// <summary>The most LightExtension an aura may have.</summary>
+    public const byte MaximumLightExtension = 16;
 
     /// <summary>Whether an entity in range holds an exposure to this aura at all.</summary>
     public bool HasEffects => Effects.Count > 0;
@@ -78,6 +87,7 @@ public sealed record AuraDefinition(
         GlowOpacityMultiplier == other.GlowOpacityMultiplier &&
         EmitsLight == other.EmitsLight &&
         PathCost == other.PathCost &&
+        LightExtension == other.LightExtension &&
         Effects.SequenceEqual(other.Effects);
 
     public override int GetHashCode()
@@ -93,6 +103,7 @@ public sealed record AuraDefinition(
         hash.Add(GlowOpacityMultiplier);
         hash.Add(EmitsLight);
         hash.Add(PathCost);
+        hash.Add(LightExtension);
         foreach (var effect in Effects)
         {
             hash.Add(effect);

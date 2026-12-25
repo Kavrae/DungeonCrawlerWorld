@@ -289,7 +289,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
     /// line per effect at the grant's strength, leaving out a status topped up to a level (the grant line sums it up),
     /// then the aura's description. Advanced puts "Each second:" over every effect, indented under it, adds the effects
     /// at the edge too where they differ, and draws the reach (with showsReach: its source's station in a diamond of the
-    /// grant's size, shaded by its strength, and its radius).
+    /// grant's size, or a circle of its light's radius for one that only gives light, shaded by its strength, and its radius).
     /// </summary>
     /// <remarks>
     /// Strength and size are the grant's as used (grantAmounts). The effects' lines carry no change in parentheses: an
@@ -356,7 +356,7 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         }
     }
 
-    /// <summary>lines in a column on the left, and the aura's reach to their right: its source's station in a diamond of its size, shaded by its strength, with its radius.</summary>
+    /// <summary>lines in a column on the left, and the aura's reach to their right: its source's station in its shaded reach, with its radius.</summary>
     private void BuildLinesBesideReach(Window host, float width, IReadOnlyList<(ItemComparisonStat Stat, LineStyle Style, float Indent)> lines, TargetSchematicAura aura)
     {
         var radius = ItemComparisonStatExtraction.AuraRadiusStat(aura);

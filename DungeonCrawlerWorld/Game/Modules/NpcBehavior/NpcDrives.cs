@@ -28,4 +28,18 @@ public static class NpcDrives
         (Aggression, StatModifierTarget.BehaviorAggression),
         (Caution, StatModifierTarget.BehaviorCaution),
     ];
+
+    /// <summary>Whether target scales a drive, and so does nothing to the player, whom nothing decides for.</summary>
+    public static bool IsRuntimeTarget(StatModifierTarget target)
+    {
+        foreach (var (_, runtimeTarget) in RuntimeTargets)
+        {
+            if (runtimeTarget == target)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

@@ -21,6 +21,8 @@ public enum LayerDirection : byte
 /// </remarks>
 public sealed record LayerChange(LayerDirection Direction) : IEffectEntry
 {
+    public EffectBearing Bearing => EffectBearing.Neutral;
+
     public EffectRefusal CanApply(in EffectContext context, ref EffectReservations reservations)
     {
         if (!TryGetDestination(in context, out var destination))

@@ -15,6 +15,8 @@ namespace Game.Modules.Actions.Effects;
 /// <param name="Spell">The spell taught.</param>
 public sealed record SpellGrant(ActionDefinition Spell) : IEffectEntry
 {
+    public EffectBearing Bearing => EffectBearing.Beneficial;
+
     /// <remarks>The spell's own tags and everything its effects name: none of them is reachable through a definition the build walks.</remarks>
     public IEnumerable<GameplayTag> ReferencedTags
     {

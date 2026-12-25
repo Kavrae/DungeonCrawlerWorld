@@ -1,3 +1,4 @@
+using Game.Modules.Immunity;
 using Game.Modules.StatModifiers;
 
 
@@ -18,6 +19,12 @@ public sealed record ChainedEffect(float TriggerChance, IReadOnlyList<Effect> Tr
     private static readonly (StatModifierTarget, StatModifierTarget)[] Modifiers = [(StatModifierTarget.OutgoingProcChance, StatModifierTarget.IncomingProcChance)];
 
     public IReadOnlyList<Effect> NestedEffects => TriggeredEffects;
+
+    /// <remarks>That of the effects it triggers.</remarks>
+    public EffectBearing Bearing => EffectBearings.Of(TriggeredEffects);
+
+    public EffectBearing BearingOnPlayer(int playerEntityId, in DamageImmunities immunities) =>
+        EffectBearings.OnPlayer(TriggeredEffects, playerEntityId, in immunities);
 
     public IReadOnlyList<(StatModifierTarget Outgoing, StatModifierTarget Incoming)> AmountModifiers => Modifiers;
 

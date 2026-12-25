@@ -238,6 +238,7 @@ public sealed class AuraPulseTests
 
         auraView.CopyPulseSourcesReaching(0, 0, 20, 20, GroundLayer, sources);
         Assert.HasCount(1, sources);
+        Assert.AreEqual(carrier, sources[0].CarrierId);
         auraView.CopyPulseSourcesReaching(30, 30, 40, 40, GroundLayer, sources);
         Assert.IsEmpty(sources, "Nothing it carries reaches that far.");
 
@@ -248,7 +249,7 @@ public sealed class AuraPulseTests
         Assert.AreNotEqual(versionBefore, auraView.VersionAt(farTile.X, farTile.Y, farTile.Z), "The carried aura now reaches the tile.");
     }
 
-    private static AuraView ViewOf(Session session) => new(session.Build.Context.AuraField, session.Build.Context.AuraPulses, session.Build.Context.Auras);
+    private static AuraView ViewOf(Session session) => TestAuraViews.Of(session.Build.Context);
 
     private static EntityTeleporter TeleporterOf(Session session)
     {

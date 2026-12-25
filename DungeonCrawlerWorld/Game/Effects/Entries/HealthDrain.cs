@@ -13,6 +13,8 @@ namespace Game.Effects.Entries;
 /// </remarks>
 public sealed record HealthDrain(ushort Amount) : IResourceDrain
 {
+    public EffectBearing Bearing => EffectBearing.Harmful;
+
     private static readonly (StatModifierTarget, StatModifierTarget)[] Modifiers = [(StatModifierTarget.OutgoingHealthDrain, StatModifierTarget.IncomingHealthDrain)];
 
     public DrainedResource Resource => DrainedResource.Health;

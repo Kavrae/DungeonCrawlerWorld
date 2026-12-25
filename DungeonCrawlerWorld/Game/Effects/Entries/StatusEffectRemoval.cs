@@ -1,3 +1,4 @@
+using Game.Modules.StatModifiers;
 using Game.Modules.StatusEffects;
 
 namespace Game.Effects.Entries;
@@ -12,6 +13,9 @@ namespace Game.Effects.Entries;
 /// </remarks>
 public sealed record StatusEffectRemoval(StatusEffectType Type) : IEffectEntry
 {
+    /// <remarks>The opposite of having the effect: ending a debuff helps.</remarks>
+    public EffectBearing Bearing => StatusEffectTypeFacts.PolarityOf(Type) == StatModifierPolarity.Debuff ? EffectBearing.Beneficial : EffectBearing.Harmful;
+
     public EffectOutcome Apply(in EffectContext context)
     {
         return context.Services.StatusEffectAppliers.TryGet(Type, out var applier) && applier.RemoveAllStacks(context.TargetEntityId, context.Now)

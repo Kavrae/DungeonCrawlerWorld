@@ -1,5 +1,7 @@
 using Engine.ECS.Systems;
 using Engine.Tags;
+using Game.Modules.Immunity;
+using Game.Modules.NpcBehavior;
 using Game.Modules.StatModifiers;
 
 namespace Game.Effects.Entries;
@@ -35,6 +37,12 @@ public sealed record StatModifierGrant(
     GameplayTag ConditionTag = default,
     bool FixedDuration = false) : IEffectEntry
 {
+    public EffectBearing Bearing => EffectBearings.Of(Polarity);
+
+    /// <remarks>Neutral for a modifier of an NPC drive: nothing decides for the player.</remarks>
+    public EffectBearing BearingOnPlayer(int playerEntityId, in DamageImmunities immunities) =>
+        NpcDrives.IsRuntimeTarget(Target) ? EffectBearing.Neutral : Bearing;
+
     /// <remarks>The duration of a timed modifier, by polarity, unless FixedDuration. The magnitude is not scaled.</remarks>
     public IReadOnlyList<(StatModifierTarget Outgoing, StatModifierTarget Incoming)> AmountModifiers =>
         DurationFrames is null || FixedDuration ? [] : EffectDurations.ModifiersFor(Polarity);

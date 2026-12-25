@@ -12,6 +12,8 @@ namespace Game.Effects.Entries;
 /// </remarks>
 public sealed record SizeChange(SizeChangeDirection Direction, ushort DurationFrames) : IEffectEntry
 {
+    public EffectBearing Bearing => EffectBearing.Neutral;
+
     public IReadOnlyList<(StatModifierTarget Outgoing, StatModifierTarget Incoming)> AmountModifiers => EffectDurations.ModifiersFor(StatModifierPolarity.Buff);
 
     public void PreviewAmounts(in EffectContext context, EffectAmountPreview preview)

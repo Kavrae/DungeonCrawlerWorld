@@ -129,7 +129,7 @@ public sealed class AuraPulseSources(ComponentManager componentManager, EntityKe
                     var source = Sources.GetReadonlyByDenseIndex(denseIndex);
                     if (deltaX + deltaY <= source.Size)
                     {
-                        sources.Add(new PulseSourceReach(source.AuraId, center, source.Power, source.Size, auras.Get(source.AuraId).Falloff));
+                        sources.Add(new PulseSourceReach(source.AuraId, center, source.Power, source.Size, auras.Get(source.AuraId).Falloff, carrierId));
                     }
                 }
             }

@@ -1,6 +1,7 @@
 using Engine.Tags;
 using Game.Modules.AbilityScores;
 using Game.Modules.Health;
+using Game.Modules.Immunity;
 using Game.Modules.StatModifiers;
 using Game.Resources;
 
@@ -46,6 +47,22 @@ public sealed record DirectDamage(
     BodyPartTargeting BodyPart = default,
     BodyPartTargetMode BodyPartTargetMode = BodyPartTargetMode.SingleTarget) : IEffectEntry
 {
+    public EffectBearing Bearing => EffectBearing.Harmful;
+
+    /// <remarks>Neutral when the player is immune to every portion's damage type.</remarks>
+    public EffectBearing BearingOnPlayer(int playerEntityId, in DamageImmunities immunities)
+    {
+        for (var index = 0; index < _portions.Count; index++)
+        {
+            if (!immunities.IsImmuneTo(playerEntityId, _portions[index].Type))
+            {
+                return Bearing;
+            }
+        }
+
+        return EffectBearing.Neutral;
+    }
+
     /// <remarks>Incoming is applied at HealthDamage, the chokepoint damage over time shares.</remarks>
     private static readonly (StatModifierTarget, StatModifierTarget)[] Modifiers = [(StatModifierTarget.OutgoingDamage, StatModifierTarget.IncomingDamage)];
 

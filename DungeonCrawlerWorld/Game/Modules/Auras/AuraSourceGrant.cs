@@ -38,6 +38,9 @@ public sealed record AuraSourceGrant(
     byte Size,
     ushort? DurationFrames = null) : IReversibleEffectEntry
 {
+    /// <remarks>That of what the aura does to whoever stands in it.</remarks>
+    public EffectBearing Bearing => EffectBearings.Of(Aura.Effects);
+
     private static readonly (StatModifierTarget, StatModifierTarget)[] PermanentModifiers =
     [
         (StatModifierTarget.OutgoingAuraPower, StatModifierTarget.IncomingAuraPower),

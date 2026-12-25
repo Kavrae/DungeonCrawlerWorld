@@ -30,7 +30,7 @@ public sealed class GameViews
         TargetingView = new TargetingView(context.TargetResolution, context.PlayerAimResolution);
         TransformView = new TransformView(componentManager);
         EntityStepView = new EntityStepView(componentManager, context.MovedEntities, context.SimulationClock);
-        AuraView = new AuraView(context.AuraField, context.AuraPulses, context.Auras);
+        AuraView = new AuraView(context.AuraField, context.AuraPulses, context.Auras, context.PlayerQuery, context.EffectServices.DamageImmunities);
         SightView = new SightView(context.PlayerSight, context.Light);
         LayerSenseView = new LayerSenseView(componentManager, context.PlayerQuery, context.LayerSenses, context.Definitions);
         ActionSourceNaming = new ActionSourceNaming(context.Terrain, context.Auras, context.EntityKeys);

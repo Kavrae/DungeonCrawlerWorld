@@ -21,6 +21,8 @@ namespace Game.Effects.Entries;
 /// <param name="FixedDuration">Whether DurationFrames is used as written, scaled by nothing.</param>
 public sealed record ActivationDisableGrant(GameplayTagQuery Query, ushort DurationFrames, bool FixedDuration = false) : IEffectEntry
 {
+    public EffectBearing Bearing => EffectBearing.Harmful;
+
     /// <remarks>The duration of the Disabled status; none when FixedDuration.</remarks>
     public IReadOnlyList<(StatModifierTarget Outgoing, StatModifierTarget Incoming)> AmountModifiers =>
         FixedDuration ? [] : EffectDurations.ModifiersFor(StatModifierPolarity.Debuff);

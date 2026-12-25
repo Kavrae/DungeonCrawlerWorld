@@ -5,6 +5,7 @@ using Engine.Text;
 using Game.Content;
 using Game.Modules.Actions;
 using Game.Modules.Actions.Activators;
+using Game.Modules.Auras;
 using Microsoft.Xna.Framework;
 using UIEngine.Rendering;
 using UIEngine.UI;
@@ -158,6 +159,14 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
         fields.Insert(glyphColor < 0 ? fields.Count : glyphColor + 1, activator);
         return fields;
     }
+
+    /// <summary>An aura's light extension only while it emits light.</summary>
+    public bool IsFieldShown(ContentSchema schema, ContentField field, JsonElement json) =>
+        schema.TypeName != nameof(AuraDefinition) || field.Key != AuraContentCodecs.LightExtensionKey ||
+        (json.TryGetProperty(AuraContentCodecs.EmitsLightKey, out var emitsLight) && emitsLight.ValueKind == JsonValueKind.True);
+
+    public bool DecidesShownFields(ContentSchema schema, ContentField field) =>
+        schema.TypeName == nameof(AuraDefinition) && field.Key == AuraContentCodecs.EmitsLightKey;
 
     /// <summary>An element of a list of effects is a group ("Group 0"): entries applied together, which later content gives conditions of their own (on a critical hit, on a hit landing).</summary>
     public string ElementTitle(ContentField field, int index, string? typeName) =>

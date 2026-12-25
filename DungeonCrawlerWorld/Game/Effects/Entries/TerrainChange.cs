@@ -14,6 +14,8 @@ namespace Game.Effects.Entries;
 /// <param name="TerrainId">The Guid of a record of the Terrain table, e.g. BuiltInTerrainIds.Lava.</param>
 public sealed record TerrainChange(Guid TerrainId) : IEffectEntry
 {
+    public EffectBearing Bearing => EffectBearing.Neutral;
+
     public IEnumerable<Guid> ReferencedTerrain => [TerrainId];
 
     /// <summary>Where every TerrainChange lands, known before one is decoded.</summary>

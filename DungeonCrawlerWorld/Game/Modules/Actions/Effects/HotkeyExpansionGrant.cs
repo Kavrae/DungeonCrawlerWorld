@@ -7,6 +7,8 @@ namespace Game.Modules.Actions.Effects;
 /// <cleanupVersion>1</cleanupVersion>
 public sealed record HotkeyExpansionGrant(byte Slots) : IEffectEntry
 {
+    public EffectBearing Bearing => EffectBearing.Beneficial;
+
     public EffectOutcome Apply(in EffectContext context)
     {
         if (Slots <= 0)

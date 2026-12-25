@@ -7,6 +7,8 @@ namespace Game.Effects.Entries;
 /// <remarks>The amount is never rounded: mana is held as a float. A target already at its effective maximum, or one whose modifiers cut the amount to nothing, is left alone and reported as NoEffect, as DirectHeal does.</remarks>
 public sealed record DirectManaRestore(float Fraction) : IEffectEntry
 {
+    public EffectBearing Bearing => EffectBearing.Beneficial;
+
     private static readonly (StatModifierTarget, StatModifierTarget)[] Modifiers = [(StatModifierTarget.OutgoingManaRestore, StatModifierTarget.IncomingManaRestore)];
 
     public IReadOnlyList<(StatModifierTarget Outgoing, StatModifierTarget Incoming)> AmountModifiers => Modifiers;

@@ -452,8 +452,11 @@ public static class ItemComparisonStatExtraction
 
     /// <summary>The label an aura's radius dimension shows: "r 4", its tooltip titled by the aura.</summary>
     public static ItemComparisonStat AuraRadiusStat(TargetSchematicAura aura) =>
-        new(TargetingKeyOf(TargetSchematicLabel.AuraRadius), $"r {aura.Size}", aura.Size, HigherIsBetter: true,
-            $"The {aura.Aura.Name} aura reaches {aura.Size} tiles from where it is held or placed.", TooltipTitle: $"{aura.Aura.Name} Aura {aura.Size}");
+        new(TargetingKeyOf(TargetSchematicLabel.AuraRadius), $"r {aura.Reach}", aura.Reach, HigherIsBetter: true,
+            aura.IsLightOnly
+                ? $"The {aura.Aura.Name} aura's light fades out {aura.Reach} tiles from where it is held or placed."
+                : $"The {aura.Aura.Name} aura reaches {aura.Reach} tiles from where it is held or placed.",
+            TooltipTitle: $"{aura.Aura.Name} Aura {aura.Reach}");
 
     /// <summary>The key of the targeting stat a schematic's label slot shows.</summary>
     public static string TargetingKeyOf(TargetSchematicLabel label) => $"targeting:{label}";

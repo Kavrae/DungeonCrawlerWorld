@@ -39,6 +39,8 @@ public sealed record DirectHeal(
     BodyPartTargeting BodyPart = default,
     BodyPartTargetMode BodyPartTargetMode = BodyPartTargetMode.All) : IEffectEntry
 {
+    public EffectBearing Bearing => EffectBearing.Beneficial;
+
     /// <remarks>Both are applied at HealthHeal, the chokepoint regeneration shares.</remarks>
     private static readonly (StatModifierTarget, StatModifierTarget)[] Modifiers = [(StatModifierTarget.OutgoingHealing, StatModifierTarget.IncomingHealing)];
 

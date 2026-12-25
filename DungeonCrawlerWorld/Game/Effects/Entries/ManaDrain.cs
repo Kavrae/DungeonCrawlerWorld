@@ -13,6 +13,8 @@ namespace Game.Effects.Entries;
 /// </remarks>
 public sealed record ManaDrain(ushort Amount) : IResourceDrain
 {
+    public EffectBearing Bearing => EffectBearing.Harmful;
+
     public DrainedResource Resource => DrainedResource.Mana;
 
     private static readonly (StatModifierTarget, StatModifierTarget)[] Modifiers = [(StatModifierTarget.OutgoingManaDrain, StatModifierTarget.IncomingManaDrain)];

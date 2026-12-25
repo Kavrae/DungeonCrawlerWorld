@@ -116,7 +116,7 @@ public static class TargetSchematicPlanner
         }
     }
 
-    /// <summary>The schematic of an aura held where its holder stands: the holder's station inside the aura's shaded diamond, and its radius.</summary>
+    /// <summary>The schematic of an aura held where its holder stands: the holder's station inside the aura's shaded reach, and its radius.</summary>
     public static TargetSchematic PlanAuraReachToFit(TargetSchematicAura aura, Vector2 labelSize, Vector2 maximumSize)
     {
         var holder = new TargetingSpec(TargetShape.None, 0, Anchor: TargetAnchor.Caster);
@@ -134,7 +134,7 @@ public static class TargetSchematicPlanner
         var auraStart = plan.Count;
         if (auras is not null)
         {
-            foreach (var aura in auras.OrderByDescending(static aura => aura.Size))
+            foreach (var aura in auras.OrderByDescending(static aura => aura.Reach))
             {
                 AddAuraReach(plan, aura, metrics);
             }
@@ -262,7 +262,7 @@ public static class TargetSchematicPlanner
             var measured = auras[0];
             var auraY = rowUsed ? NextRow(rowY, TargetSchematicLabel.AuraRadius, metrics) : rowY;
             var startFrom = rowUsed ? rowY : metrics.StationRadius + metrics.Gap;
-            var vertexX = anchor.X + AuraHalfDiagonal(measured, metrics);
+            var vertexX = anchor.X + DrawnAuraReach(measured, metrics);
             AddDimension(plan, TargetSchematicLabel.AuraRadius, anchor.X, vertexX, auraY, startFrom, anchor.Y + metrics.Gap, metrics);
             rowY = auraY;
             rowUsed = true;
@@ -282,11 +282,11 @@ public static class TargetSchematicPlanner
     private static float NextRow(float rowY, TargetSchematicLabel label, TargetSchematicMetrics metrics) =>
         rowY + metrics.SizeOf(label).Y + metrics.Gap * 2f;
 
-    /// <summary>How far an aura's diamond reaches from its source, drawn at its size's band.</summary>
-    private static float AuraHalfDiagonal(TargetSchematicAura aura, TargetSchematicMetrics metrics) =>
-        TargetSchematicBands.ShapeUnits(aura.Size) * metrics.Unit;
+    /// <summary>How far an aura is drawn from its source: its reach's band.</summary>
+    private static float DrawnAuraReach(TargetSchematicAura aura, TargetSchematicMetrics metrics) =>
+        TargetSchematicBands.ShapeUnits(aura.Reach) * metrics.Unit;
 
-    /// <summary>The most bands an aura's diamond is shaded in; a larger aura samples its distances evenly.</summary>
+    /// <summary>The most bands an aura's reach is shaded in; a larger aura samples its distances evenly.</summary>
     private const int MaximumAuraBands = 6;
 
     /// <summary>How far toward the aura's glow a band is shaded at no strength and at full strength.</summary>
@@ -294,20 +294,25 @@ public static class TargetSchematicPlanner
 
     private const float AuraStrongestShade = 0.75f;
 
-    /// <summary>An aura's reach about the origin: nested diamonds, outermost first, each in the aura's glow at its strength at that distance, then the outline.</summary>
+    /// <summary>An aura's reach about the origin: nested diamonds -- circles for one that only gives light --, outermost first, each in the aura's glow at its strength at that distance, then the outline.</summary>
     private static void AddAuraReach(SchematicBuilder plan, TargetSchematicAura aura, TargetSchematicMetrics metrics)
     {
-        var halfDiagonal = AuraHalfDiagonal(aura, metrics);
-        var bandCount = aura.Size <= 0 || aura.Aura.Falloff == AuraFalloff.None ? 1 : System.Math.Min(aura.Size + 1, MaximumAuraBands);
+        var drawnReach = DrawnAuraReach(aura, metrics);
+        var isFlat = !aura.IsLightOnly && aura.Aura.Falloff == AuraFalloff.None;
+        var bandCount = aura.Reach <= 0 || isFlat ? 1 : System.Math.Min(aura.Reach + 1, MaximumAuraBands);
         for (var band = 0; band < bandCount; band++)
         {
-            var distance = bandCount == 1 ? 0f : aura.Size - band * aura.Size / (float)(bandCount - 1);
-            var bandHalfDiagonal = bandCount == 1 ? halfDiagonal : halfDiagonal * (distance + 0.5f) / (aura.Size + 0.5f);
-            var strength = aura.Power <= 0 ? 0f : aura.Aura.Falloff.ValueAt(aura.Power, aura.Size, (int)MathF.Round(distance)) / (float)aura.Power;
-            plan.Add(TargetSchematicStroke.FillDiamond(TargetSchematicStrokeRole.AuraBand, Vector2.Zero, bandHalfDiagonal, AuraBandColor(aura, strength)));
+            var distance = bandCount == 1 ? 0f : aura.Reach - band * aura.Reach / (float)(bandCount - 1);
+            var drawnBand = bandCount == 1 ? drawnReach : drawnReach * (distance + 0.5f) / (aura.Reach + 0.5f);
+            var color = AuraBandColor(aura, aura.StrengthAt(distance));
+            plan.Add(aura.IsLightOnly
+                ? TargetSchematicStroke.FillCircle(TargetSchematicStrokeRole.AuraBand, Vector2.Zero, drawnBand, color)
+                : TargetSchematicStroke.FillDiamond(TargetSchematicStrokeRole.AuraBand, Vector2.Zero, drawnBand, color));
         }
 
-        plan.Add(TargetSchematicStroke.DiamondOutline(TargetSchematicStrokeRole.Shape, Vector2.Zero, halfDiagonal, metrics.ThinStrokeThickness));
+        plan.Add(aura.IsLightOnly
+            ? TargetSchematicStroke.Circle(TargetSchematicStrokeRole.Shape, Vector2.Zero, drawnReach, metrics.ThinStrokeThickness)
+            : TargetSchematicStroke.DiamondOutline(TargetSchematicStrokeRole.Shape, Vector2.Zero, drawnReach, metrics.ThinStrokeThickness));
     }
 
     /// <summary>The panel's cell colour toward the aura's glow, the more the stronger the aura is there.</summary>

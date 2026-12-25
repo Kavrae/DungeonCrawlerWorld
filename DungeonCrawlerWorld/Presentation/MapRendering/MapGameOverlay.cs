@@ -37,6 +37,8 @@ public sealed class MapGameOverlay : IDisposable
     private const int TexturesInFlight = 3;
 
     private readonly MapOverlayTexels _texels = new();
+    private readonly MapTelegraphTexels _telegraphTexels;
+    private readonly MapAreaTexture _telegraphTexture = new();
 
     private TileRegion _grid = new();
     private readonly Texture2D?[] _textures = new Texture2D?[TexturesInFlight];
@@ -46,6 +48,7 @@ public sealed class MapGameOverlay : IDisposable
     {
         _playerMovement = playerMovement;
         _mapView = mapView;
+        _telegraphTexels = new MapTelegraphTexels(mapView);
         _mapViewState = mapViewState;
         _camera = camera;
         _actionTargeting = actionTargeting;
@@ -69,34 +72,64 @@ public sealed class MapGameOverlay : IDisposable
         AddWalkMarks(groundMarks);
     }
 
-    /// <summary>Draws the targeting highlights as one tile overlay, then the arrival label.</summary>
+    /// <summary>Draws the edges of other creatures' telegraphs, the targeting highlights and charge fills over them as one tile overlay, then the arrival label.</summary>
     public void Draw(SpriteEffectBatch spriteBatch)
     {
         if (!FillTexels().IsEmpty)
         {
+            DrawTelegraphAreas(spriteBatch);
             DrawTileOverlay(spriteBatch);
         }
 
         DrawArrivalLabel(spriteBatch);
     }
 
-    /// <summary>Fills the overlay's texels with everything shown on the visible tiles of the layer shown this frame, and returns them.</summary>
+    /// <summary>Where other creatures' windups will land, as FillTexels last found it.</summary>
+    internal MapTelegraphTexels TelegraphTexels => _telegraphTexels;
+
+    /// <summary>Fills the overlay's texels, and TelegraphTexels, with everything shown on the visible tiles of the layer shown this frame, and returns the overlay's.</summary>
     internal MapOverlayTexels FillTexels()
     {
         _grid = _camera.GridRegionWith(TileOverscan.None);
         _texels.Begin(_grid);
+        _telegraphTexels.Begin(_grid, _mapViewState.CurrentMapLayer);
         AddTargetingHighlights();
         AddContainerDropHighlight();
         AddWalkRefusedMarks();
+        _telegraphTexels.Update(MapImageKey.Of(_camera, _mapViewState.CurrentMapLayer), _mapViewState.Sight);
         return _texels;
     }
 
     public void Dispose()
     {
+        _telegraphTexture.Dispose();
         for (var index = 0; index < _textures.Length; index++)
         {
             _textures[index]?.Dispose();
             _textures[index] = null;
+        }
+    }
+
+    /// <summary>The edge around where each other creature's windup will land, hatched where it can't be dodged, as one quad over the tiles that show any. No ring crosses it: the charge fill over it is what moves.</summary>
+    private void DrawTelegraphAreas(SpriteEffectBatch spriteBatch)
+    {
+        if (!_telegraphTexels.HasAny)
+        {
+            return;
+        }
+
+        var scroll = _camera.CurrentScrollPosition;
+        var origin = _telegraphTexels.OriginTile;
+        var area = new SpriteEffectArea(_telegraphTexture.Ensure(spriteBatch.GraphicsDevice, _telegraphTexels), AreaPalette.Harmful, AreaPalette.HarmfulUndodgeable, Color.Transparent, RingPhase: 0f, IsHatched: true);
+        var bounds = _camera.ScreenBoundsOf(_telegraphTexels.DrawnTiles);
+        spriteBatch.Glow = SpriteEffectGlow.OfAreaAlone(area, _camera.GridTransform, new Point(origin.X - scroll.X, origin.Y - scroll.Y));
+        try
+        {
+            spriteBatch.FillRectangle(new Vector2(bounds.X, bounds.Y) - _camera.RenderPixelOffset, new Vector2(bounds.Width, bounds.Height), 0f, Vector2.Zero, Color.White, new SpriteDrawStyle(SpriteDrawMode.AreaIndicator));
+        }
+        finally
+        {
+            spriteBatch.Glow = SpriteEffectGlow.None;
         }
     }
 
@@ -154,8 +187,8 @@ public sealed class MapGameOverlay : IDisposable
     /// ActionTargetingController.PendingWindupTargetTiles (the already-resolved, locked-in
     /// footprint) as a charge fill in the confirmed-target green, for as long as that pending action
     /// exists. Separately, every frame, every OTHER entity's own in-flight Delayed windup is
-    /// telegraphed too, in red or yellow depending on whether it's Dodgeable -- see
-    /// CombatTargetPalette and ActionTargetingController.AllPendingWindupTargets -- as long as the
+    /// telegraphed too, in orange when it can be dodged and hatched magenta when it can't, with an edge around it -- see
+    /// AreaPalette, MapTelegraphTexels and ActionTargetingController.AllPendingWindupTargets -- as long as the
     /// player can see the entity winding up or any tile it will land on (IsTelegraphSeen).
     ///
     /// A tile is marked only while its own MapLayer is the one shown, except those of the player's own windup, marked on
@@ -201,11 +234,12 @@ public sealed class MapGameOverlay : IDisposable
                 continue;
             }
 
-            var fillColor = isDodgeable ? CombatTargetPalette.EnemyDodgeableColor : CombatTargetPalette.EnemyUndodgeableColor;
+            var fillColor = isDodgeable ? AreaPalette.Harmful : AreaPalette.HarmfulUndodgeable;
             var fillFraction = _mapView.GetChargeFraction(entityId);
             foreach (var tile in targetTiles)
             {
                 AddChargeFill(tile, fillColor, fillFraction);
+                _telegraphTexels.Add(tile, isDodgeable);
             }
         }
     }

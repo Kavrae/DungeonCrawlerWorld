@@ -35,6 +35,12 @@ public interface IContentInspectorSource
     /// <summary>Whether field of schema, a list or an object, starts closed when a record is shown -- opened by the player, or by going to a field inside it (a sprite's cells, edited on its sheet).</summary>
     bool StartsClosed(ContentSchema schema, ContentField field) => false;
 
+    /// <summary>Whether field of schema is shown for the object json is -- not one that means nothing for it as it stands (a light's reach, on an aura that emits none).</summary>
+    bool IsFieldShown(ContentSchema schema, ContentField field, JsonElement json) => true;
+
+    /// <summary>Whether a change to field of schema may change which fields are shown (IsFieldShown), so the rows are built again after it.</summary>
+    bool DecidesShownFields(ContentSchema schema, ContentField field) => false;
+
     /// <summary>The heading field of schema is shown under, after the object's other fields and closed until opened -- for authoring aids few edits need ("Advanced"); null to show it among them.</summary>
     string? GroupOf(ContentSchema schema, ContentField field) => null;
 
@@ -580,6 +586,11 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         var grouped = new List<(string Group, ContentField Field)>();
         foreach (var field in source.FieldsInDisplayOrder(schema))
         {
+            if (!source.IsFieldShown(schema, field, json))
+            {
+                continue;
+            }
+
             if (source.GroupOf(schema, field) is { } group)
             {
                 grouped.Add((group, field));
@@ -1015,7 +1026,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
             }
 
             row.MarkSet();
-            Request(new ContentInspectorEdit($"Change {ContentFieldLabels.LabelOf(field)}", record => record.SetField(objectPath, schema, field.Key, node.DeepClone()), path.Text, ChangesShape: false));
+            Request(new ContentInspectorEdit($"Change {ContentFieldLabels.LabelOf(field)}", record => record.SetField(objectPath, schema, field.Key, node.DeepClone()), path.Text, ChangesShape: source.DecidesShownFields(schema, field)));
         };
     }
 

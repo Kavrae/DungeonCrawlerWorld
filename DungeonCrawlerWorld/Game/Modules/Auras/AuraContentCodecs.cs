@@ -12,9 +12,14 @@ namespace Game.Modules.Auras;
 /// Both are AurasModule's, the module that radiates and applies auras: a build without it can't radiate one, so it
 /// reads no Auras table and registers no aura (GameBuildPass reads the table only when this codec is declared).
 /// </remarks>
-internal static class AuraContentCodecs
+public static class AuraContentCodecs
 {
     public const string AurasTable = "Auras";
+
+    /// <summary>The key of whether an aura emits light, which decides whether LightExtensionKey means anything.</summary>
+    public const string EmitsLightKey = "li";
+
+    public const string LightExtensionKey = "lx";
 
     public static void RegisterDefinitions(ContentTypeDeclarations contentTypes) => contentTypes.RegisterValue(new AuraDefinitionCodec());
 
@@ -34,7 +39,8 @@ internal static class AuraContentCodecs
             ContentField.Enum("mg", "Magnitude", AuraMagnitude.Scaling),
             ContentField.Enum("fo", "Falloff", AuraFalloff.Linear),
             ContentField.Number("go", "Glow opacity multiplier", 0, 1, 0.5f),
-            ContentField.Boolean("li", "Emits light"),
+            ContentField.Boolean(EmitsLightKey, "Emits light"),
+            ContentField.Integer(LightExtensionKey, "Light extension (tiles its light fades out over past its size)", 0, AuraDefinition.MaximumLightExtension, AuraDefinition.DefaultLightExtension),
             ContentField.Number("pc", "Path cost (1 neutral; above, paths go around; below, out of their way to cross)", PathCosts.Minimum, PathCosts.Maximum, PathCosts.Neutral),
         ]);
 
@@ -49,7 +55,8 @@ internal static class AuraContentCodecs
             writer.Enum("mg", value.Magnitude, AuraMagnitude.Scaling);
             writer.Enum("fo", value.Falloff, AuraFalloff.Linear);
             writer.Number("go", value.GlowOpacityMultiplier, 0.5f);
-            writer.Boolean("li", value.EmitsLight);
+            writer.Boolean(EmitsLightKey, value.EmitsLight);
+            writer.Integer(LightExtensionKey, value.LightExtension, AuraDefinition.DefaultLightExtension);
             writer.Number("pc", value.PathCost, PathCosts.Neutral);
         }
 
@@ -63,9 +70,10 @@ internal static class AuraContentCodecs
             element.Enum("fo", AuraFalloff.Linear),
             element.Number("go", 0.5f),
             element.String("d"),
-            element.Boolean("li"))
+            element.Boolean(EmitsLightKey))
         {
             PathCost = element.Number("pc", PathCosts.Neutral),
+            LightExtension = ContentNumbers.Byte(element.Integer(LightExtensionKey, AuraDefinition.DefaultLightExtension), LightExtensionKey),
         };
     }
 

@@ -20,7 +20,7 @@ public static class WallTorch
 
     private const string Description = "A torch fixed to the wall, its flame pushing back the dark.";
 
-    /// <summary>Full light at the torch, a quarter of full five tiles out (Linear over WallTorchLightSize).</summary>
+    /// <summary>Full light at the torch, half three tiles out and a sixth five tiles out (LightFalloff over WallTorchLightSize and the aura's light extension).</summary>
     private const ushort WallTorchLightPower = 8;
 
     private const byte WallTorchLightSize = 5;

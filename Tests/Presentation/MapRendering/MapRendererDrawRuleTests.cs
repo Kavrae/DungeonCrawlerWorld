@@ -3,6 +3,7 @@ using UIEngine.TileMaps;
 using Engine.Events;
 using Engine.Math;
 using Game.Modules.Auras;
+using Game.Modules.Auras.Components;
 using Game.Modules.Core.Components;
 using Game.Terrain;
 using Game.Views;
@@ -453,6 +454,27 @@ public sealed class MapRendererDrawRuleTests
         SpriteStandingOn(recording, camera, Brute, 23, 25, 2, 2);
     }
 
+    /// <summary>What auras cover is one draw over just their tiles: after the floors and wall faces, before the ground marks, the walls' tops and whoever stands there. No aura, no draw.</summary>
+    [TestMethod]
+    [DynamicData(nameof(CameraSettings))]
+    public void AnAurasArea_LiesOnTheGround_UnderTheMarksAndWhatStands(View view, CameraSetting cameraSetting)
+    {
+        var (recording, camera, _) = Record(Scene.GroundMarks, view, cameraSetting, addAuras: static field => field.AddSource(new Vector3Int(24, 25, Ground), new AuraSourceComponent(TestAuras.PoisonId, power: 4, size: 1)));
+
+        var area = recording.Draws.Single(static draw => draw.Style.Mode == SpriteDrawMode.AreaIndicator);
+        Assert.IsTrue(area.Style is { Glow: SpriteGlow.None, LitByLight: false });
+        Assert.IsTrue(recording.Draws.Where(static draw => NameOf(draw) is Floor or Wall).All(draw => draw.Order < area.Order));
+        Assert.IsTrue(recording.Draws.Where(static draw => draw.Texture == GroundRing || NameOf(draw) is WallTop or Brute).All(draw => draw.Order > area.Order));
+        var tiles = Rectangle.Union(Rectangle.Union(Footprint(camera, 23, 25), Footprint(camera, 25, 25)), Rectangle.Union(Footprint(camera, 24, 24), Footprint(camera, 24, 26)));
+        Assert.IsLessThanOrEqualTo(1, Math.Abs(tiles.Left - area.Position.X), "Its left is its tiles'.");
+        Assert.IsLessThanOrEqualTo(1, Math.Abs(tiles.Right - area.TurnedEnd.X), "Its right is its tiles'.");
+        Assert.IsLessThanOrEqualTo(1, Math.Abs((tiles.Top + tiles.Bottom) / 2f - area.Position.Y), "It is centred down them.");
+
+        var (withoutAuras, _, _) = Record(Scene.GroundMarks, view, cameraSetting);
+        Assert.IsFalse(withoutAuras.Draws.Any(static draw => draw.Style.Mode == SpriteDrawMode.AreaIndicator));
+        Assert.IsTrue(withoutAuras.Draws.Where(static draw => NameOf(draw) is Floor or Wall).All(static draw => draw.Style.Glow is SpriteGlow.None or SpriteGlow.LightOnlyAtGroundPoint), "The ground and walls don't read the glow.");
+    }
+
     /// <summary>A line runs from one footprint's centre to the next on the ground, and an outline's four edges lie on its footprint; both are drawn unlit, after the floors and wall faces and before the walls' tops and whoever stands there.</summary>
     [TestMethod]
     [DynamicData(nameof(CameraSettings))]
@@ -665,7 +687,7 @@ public sealed class MapRendererDrawRuleTests
     /// <summary>A wall's cell drawn where walls have no face (isometric): its ground filled black, unlit.</summary>
     private static bool IsWallCell(RecordedDraw draw) => draw.Kind == RecordedDrawKind.Text || (draw.Kind == RecordedDrawKind.Fill && draw.Color == Color.Black && draw.Style.Mode == SpriteDrawMode.Plain);
 
-    private static (MapDrawRecording Recording, TileMapCamera Camera, Dictionary<Point, string> Walls) Record(Scene scene, View view, CameraSetting cameraSetting, Func<FakeMapView, TileMapCamera>? cameraOver = null, bool drawsBeforeSwitch = false, Func<FakeMapView, IMapSight>? sightOver = null, MapEntityMotion? motion = null, int shownLayer = Ground)
+    private static (MapDrawRecording Recording, TileMapCamera Camera, Dictionary<Point, string> Walls) Record(Scene scene, View view, CameraSetting cameraSetting, Func<FakeMapView, TileMapCamera>? cameraOver = null, bool drawsBeforeSwitch = false, Func<FakeMapView, IMapSight>? sightOver = null, MapEntityMotion? motion = null, int shownLayer = Ground, Action<AuraField>? addAuras = null)
     {
         var sprites = new SpriteManifestResolver(SpriteManifest.FromEntries(Entries(), TestSpriteSheets.Of(TestSpriteSheets.Sheet(SheetPath)), new ThreeQuarterProjection().PlacementRules));
         var sheetTexture = MapDrawRecording.TextureStandIn();
@@ -681,7 +703,9 @@ public sealed class MapRendererDrawRuleTests
 
         var camera = cameraOver is null ? CameraFor(map, view, cameraSetting) : cameraOver(map);
         var auras = TestAuras.GlowOnlyCatalog();
-        var auraView = TestAuraViews.Over(new AuraField(TestWorlds.Create(new Map(new Vector3Int(64, 64, 1))), EmptyPools.NoWalls, new TerrainRegistry(), auras, new EventBus()), auras);
+        var auraField = new AuraField(TestWorlds.Create(new Map(new Vector3Int(64, 64, 3))), EmptyPools.NoWalls, new TerrainRegistry(), auras, new EventBus());
+        addAuras?.Invoke(auraField);
+        var auraView = TestAuraViews.Over(auraField, auras);
         var renderer = new MapRenderer(map, auraView, sightOver?.Invoke(map) ?? FullMapSight.Instance, motion ?? MapEntityMotion.None, camera, new UiRenderService(), TestFonts.Shared, new SpriteSheetService(null, "Spritesheets", sprites));
 
         var recording = new MapDrawRecording();

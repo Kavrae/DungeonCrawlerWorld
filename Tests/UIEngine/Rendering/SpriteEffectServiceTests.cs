@@ -92,6 +92,16 @@ public sealed class SpriteEffectServiceTests
     }
 
     [TestMethod]
+    public void Shader_ReadsAreaDepthsAsTheirTexelsHoldThem()
+    {
+        var match = Regex.Match(File.ReadAllText(ShaderPath("SpriteUber.fx")), @"AreaDepthLevels\s*=\s*([0-9.]+)\s*;");
+
+        Assert.AreEqual(SpriteEffectArea.MaximumDepth, float.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture));
+        Assert.AreEqual(new Color(0, 85, 255, 255), SpriteEffectArea.TexelOf(0, 1, SpriteEffectArea.MaximumDepth, isDrawn: true));
+        Assert.AreEqual(new Color(170, 0, 0, 0), SpriteEffectArea.TexelOf(2, 0, 0, isDrawn: false));
+    }
+
+    [TestMethod]
     public void Shader_RepeatsItsChurnAsOftenAsTheBatchWrapsIt()
     {
         var match = Regex.Match(File.ReadAllText(ShaderPath("SpriteUber.fx")), @"ChurnPeriodTiles\s*=\s*([0-9.]+)\s*;");

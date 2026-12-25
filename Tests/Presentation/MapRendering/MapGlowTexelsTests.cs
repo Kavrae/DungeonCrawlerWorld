@@ -57,7 +57,7 @@ public sealed class MapGlowTexelsTests
         fieldTexels.Build(GlowAreaOf(Key), 0, []);
         var (_, pulseTexels) = Build();
 
-        pulseTexels.Build(GlowAreaOf(Key), 0, [new PulseSourceReach(OrangeAuraId, center, 8, 2, AuraFalloff.Linear)]);
+        pulseTexels.Build(GlowAreaOf(Key), 0, [new PulseSourceReach(OrangeAuraId, center, 8, 2, AuraFalloff.Linear, CarrierId: 1)]);
 
         for (var row = -1; row <= 5; row++)
         {
@@ -76,7 +76,7 @@ public sealed class MapGlowTexelsTests
         var (field, texels) = Build();
         field.AddSource(tile, new AuraSourceComponent(OrangeAuraId, power: 2, size: 0));
 
-        texels.Build(GlowAreaOf(Key), 0, [new PulseSourceReach(OrangeAuraId, tile, 6, 0, AuraFalloff.Linear)]);
+        texels.Build(GlowAreaOf(Key), 0, [new PulseSourceReach(OrangeAuraId, tile, 6, 0, AuraFalloff.Linear, CarrierId: 1)]);
 
         Assert.AreEqual(Color.Orange * (6f / MapGlowTexels.FullGlowPower * 0.5f), GridTexel(texels, 3, 2));
     }

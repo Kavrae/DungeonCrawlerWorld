@@ -1,6 +1,8 @@
 using Engine.Tiles;
 using Game.Modules.Actions;
 using Game.Modules.Auras;
+using Game.Modules.Inventory;
+using Game.Modules.Sight;
 using Microsoft.Xna.Framework;
 using Presentation.UI;
 using Presentation.UI.Details;
@@ -8,7 +10,7 @@ using Presentation.UI.Targeting;
 
 namespace Tests.Presentation.Targeting;
 
-/// <summary>An aura's reach is a shaded diamond with its radius: where an activation places it, in that activation's schematic; where something holds it, around the holder's station.</summary>
+/// <summary>An aura's reach is a shaded diamond, or a circle for a light, with its radius: where an activation places it, in that activation's schematic; where something holds it, around the holder's station.</summary>
 [TestClass]
 public sealed class TargetSchematicAuraTests
 {
@@ -26,7 +28,7 @@ public sealed class TargetSchematicAuraTests
     [TestMethod]
     public void ALinearAura_IsNeverShadedStrongerOutward()
     {
-        var aura = new TargetSchematicAura(TorchLight with { Falloff = AuraFalloff.Linear }, 16, 4);
+        var aura = new TargetSchematicAura(TorchLight with { EmitsLight = false, Falloff = AuraFalloff.Linear }, 16, 4);
         var bands = BandsOf(TargetSchematicPlanner.PlanAuraReachToFit(aura, Metrics.LabelSize, new Vector2(400f, 200f)));
 
         Assert.HasCount(5, bands, "one band per distance, 0 to 4");
@@ -40,7 +42,7 @@ public sealed class TargetSchematicAuraTests
     [TestMethod]
     public void AnAuraWithNoFalloff_IsOneFlatBand()
     {
-        var aura = new TargetSchematicAura(TorchLight with { Falloff = AuraFalloff.None }, 1, 4);
+        var aura = new TargetSchematicAura(TorchLight with { EmitsLight = false, Falloff = AuraFalloff.None }, 1, 4);
 
         var band = BandsOf(TargetSchematicPlanner.PlanAuraReachToFit(aura, Metrics.LabelSize, new Vector2(400f, 200f))).Single();
 
@@ -50,7 +52,7 @@ public sealed class TargetSchematicAuraTests
     [TestMethod]
     public void ALargeAura_SamplesItsDistancesEvenly_KeepingItsEdgeExact()
     {
-        var aura = new TargetSchematicAura(TorchLight with { Falloff = AuraFalloff.Linear }, 20, 12);
+        var aura = new TargetSchematicAura(TorchLight with { EmitsLight = false, Falloff = AuraFalloff.Linear }, 20, 12);
 
         var bands = BandsOf(TargetSchematicPlanner.PlanAuraReachToFit(aura, Metrics.LabelSize, new Vector2(400f, 200f)));
 
@@ -58,6 +60,50 @@ public sealed class TargetSchematicAuraTests
         var edgeStrength = AuraFalloff.Linear.ValueAt(aura.Power, aura.Size, aura.Size) / (float)aura.Power;
         Assert.AreEqual(TargetSchematicPlanner.AuraBandColor(aura, edgeStrength), bands[0].Fill);
         Assert.AreEqual(TargetSchematicPlanner.AuraBandColor(aura, 1f), bands[^1].Fill);
+    }
+
+    /// <summary>A light with no effects is drawn as it lights the map: round, fading by LightFalloff to nothing LightExtension tiles past its size.</summary>
+    [TestMethod]
+    public void ALight_IsShadedCircles_OutToWhereItFadesOut_WhateverItsFalloff()
+    {
+        var aura = new TargetSchematicAura(TorchLight with { Falloff = AuraFalloff.None, LightExtension = 2 }, 8, 3);
+
+        var schematic = TargetSchematicPlanner.PlanAuraReachToFit(aura, Metrics.LabelSize, new Vector2(400f, 200f));
+        var bands = BandsOf(schematic);
+
+        Assert.AreEqual(5, aura.Reach);
+        Assert.HasCount(6, bands, "one band per distance, 0 to 5");
+        Assert.IsTrue(bands.All(static band => band.Kind == TargetSchematicStrokeKind.FillCircle));
+        for (var index = 0; index < bands.Count; index++)
+        {
+            var distance = 5 - index;
+            Assert.AreEqual(TargetSchematicPlanner.AuraBandColor(aura, LightFalloff.StrengthAt(distance * distance, 5)), bands[index].Fill, $"{distance} tiles out");
+        }
+
+        var outline = schematic.Strokes.Single(static stroke => stroke.Role == TargetSchematicStrokeRole.Shape);
+        Assert.AreEqual(TargetSchematicStrokeKind.Arc, outline.Kind);
+        Assert.AreEqual(bands[0].Radius, outline.Radius, Tolerance);
+    }
+
+    [TestMethod]
+    public void ALightWithEffects_IsDrawnAsItsEffectsReach()
+    {
+        var effects = TestContent.Item(BuiltInItemIds.ToxicIdol).Effects.SelectMany(static effect => effect.Entries).OfType<AuraSourceGrant>().Single().Aura.Effects;
+        var aura = new TargetSchematicAura(TorchLight with { Effects = effects }, 8, 3);
+
+        Assert.AreEqual(3, aura.Reach);
+        Assert.IsTrue(BandsOf(TargetSchematicPlanner.PlanAuraReachToFit(aura, Metrics.LabelSize, new Vector2(400f, 200f))).All(static band => band.Kind == TargetSchematicStrokeKind.FillDiamond));
+    }
+
+    [TestMethod]
+    public void TheRadiusLabel_IsHowFarALightReaches_AndAnyOtherAurasSize()
+    {
+        var torch = ItemComparisonStatExtraction.AuraRadiusStat(ActivatableDetailsSections.AurasPlacedBy(Torch, preview: null).Single());
+        Assert.AreEqual("r 6", torch.DisplayText.Text);
+        Assert.AreEqual(6.0, torch.ComparableValue);
+
+        var unlit = ItemComparisonStatExtraction.AuraRadiusStat(new TargetSchematicAura(TorchLight with { EmitsLight = false }, 8, 3));
+        Assert.AreEqual("r 3", unlit.DisplayText.Text);
     }
 
     [TestMethod]
@@ -87,7 +133,7 @@ public sealed class TargetSchematicAuraTests
         var radius = schematic.Labels.Single(static slot => slot.Label == TargetSchematicLabel.AuraRadius);
         Assert.IsTrue(radius.Anchor.Y > range.Anchor.Y && radius.Anchor.X > range.Anchor.X, "the radius is measured on its own row, out from the aim");
         var path = schematic.Strokes.Where(static stroke => stroke.Role == TargetSchematicStrokeRole.Path && stroke.Kind == TargetSchematicStrokeKind.Line).Max(static stroke => stroke.End.X);
-        Assert.IsLessThan(aim.Start.X - TargetSchematicBands.ShapeUnits(aura.Size) * Metrics.Unit, path, "the path stops at the diamond's edge");
+        Assert.IsLessThan(aim.Start.X - TargetSchematicBands.ShapeUnits(aura.Reach) * Metrics.Unit, path, "the path stops at the light's edge");
     }
 
     [TestMethod]

@@ -11,8 +11,8 @@ namespace Presentation.MapRendering;
 /// </summary>
 /// <remarks>
 /// Used for the passes whose content only changes on an explicit event rather than continuously:
-/// the ground (floors and the cached walls' faces, blitted under everything and lit by the glow as
-/// it is blitted) and the cached walls' tops (a second image, because tops are never lit). Terrain
+/// the ground (floors and the cached walls' faces, blitted under everything) and the cached
+/// walls' tops (a second image, because they cover what is drawn on the ground). Terrain
 /// only changes through World.SetTerrain, which raises TerrainChangedEvent, and its visuals come
 /// from its TerrainDefinition -- so both images are a pure function of terrain.
 ///
@@ -137,7 +137,7 @@ public sealed class MapTileLayerCache : IDisposable
     /// </summary>
     /// <param name="key">What the image must show; an image rendered for anything else isn't drawn.</param>
     /// <returns>Whether anything was drawn -- false before the first successful render, and when the camera has moved since the image was rendered, so the caller can draw the tiles directly rather than show a stale or empty viewport for a frame.</returns>
-    /// <param name="style">How the sprite effect shades the image as it is blitted -- the ground is lit by the glow here, not when rendered.</param>
+    /// <param name="style">How the sprite effect shades the image as it is blitted -- it is lit here, not when rendered.</param>
     public bool Draw(SpriteEffectBatch batch, MapImageKey key, Vector2 offset, SpriteDrawStyle style)
     {
         if (_target is null || _target.IsDisposed || _isDirty || key != _renderedKey)

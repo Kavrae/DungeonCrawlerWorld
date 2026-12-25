@@ -18,16 +18,26 @@ namespace UIEngine.Rendering;
 /// never filters onto a tile it doesn't reach. With no LightTexture, LitByLight draws are unchanged.
 /// </para>
 /// <para>
-/// Churn, if any, covers the same tiles too: what SpriteDrawMode.Churn draws read.
+/// Churn, if any, covers the same tiles too: what SpriteDrawMode.Churn draws read. So does Area, for SpriteDrawMode.AreaIndicator.
 /// </para>
 /// </remarks>
-public readonly record struct SpriteEffectGlow(Texture2D? Texture, SpriteEffectTileTransform Transform, Vector2 TextureSize, Texture2D? LightTexture = null, SpriteEffectChurn Churn = default)
+public readonly record struct SpriteEffectGlow(Texture2D? Texture, SpriteEffectTileTransform Transform, Vector2 TextureSize, Texture2D? LightTexture = null, SpriteEffectChurn Churn = default, SpriteEffectArea Area = default)
 {
     public static SpriteEffectGlow None => default;
+
+    /// <summary>Whether it covers any tiles: with a glow, or with an area alone.</summary>
+    public bool IsPlaced => Texture is not null || Area.Texture is not null;
 
     /// <param name="tileToDraw">Where the grid's tiles are drawn.</param>
     /// <param name="firstTexelTile">The tile, in tileToDraw's coordinates, of the texture's first texel.</param>
     /// <param name="lightTexture">The light over the same tiles, the same size as texture; null for none.</param>
     public static SpriteEffectGlow OverTileGrid(Texture2D texture, TileScreenTransform tileToDraw, Point firstTexelTile, Texture2D? lightTexture = null) =>
         new(texture, SpriteEffectTileTransform.Inverting(tileToDraw, firstTexelTile), new Vector2(texture.Width, texture.Height), lightTexture);
+
+    /// <summary>Only an area, with no glow to fill it and no light.</summary>
+    /// <param name="area">An area with a texture.</param>
+    /// <param name="tileToDraw">Where the grid's tiles are drawn.</param>
+    /// <param name="firstTexelTile">The tile, in tileToDraw's coordinates, of the area's first texel.</param>
+    public static SpriteEffectGlow OfAreaAlone(SpriteEffectArea area, TileScreenTransform tileToDraw, Point firstTexelTile) =>
+        new(null, SpriteEffectTileTransform.Inverting(tileToDraw, firstTexelTile), new Vector2(area.Texture!.Width, area.Texture.Height), Area: area);
 }

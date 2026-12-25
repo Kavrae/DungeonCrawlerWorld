@@ -486,6 +486,8 @@ public sealed class ActivationEffectResolverTests
     {
         EffectPlacement IEffectEntry.Placement => Placement;
 
+        public EffectBearing Bearing => EffectBearing.Neutral;
+
         public EffectOutcome Apply(in EffectContext context)
         {
             Targets.Add(context.TargetEntityId);

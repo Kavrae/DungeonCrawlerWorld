@@ -49,6 +49,12 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
     private readonly EffectParameter _churnTexture;
     private readonly EffectParameter _churnFirstTile;
     private readonly EffectParameter _churnPhase;
+    private readonly EffectParameter _areaTexture;
+    private readonly EffectParameter _areaSolidColor;
+    private readonly EffectParameter _areaDashedColor;
+    private readonly EffectParameter _areaThinColor;
+    private readonly EffectParameter _areaRingPhase;
+    private readonly EffectParameter _areaHatching;
     private readonly EffectParameter _tileOverlayTexture;
     private readonly EffectParameter _tileOverlayTransformX;
     private readonly EffectParameter _tileOverlayTransformY;
@@ -115,6 +121,12 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
         _churnTexture = spriteEffect.Parameters["ChurnTexture"];
         _churnFirstTile = spriteEffect.Parameters["ChurnFirstTile"];
         _churnPhase = spriteEffect.Parameters["ChurnPhase"];
+        _areaTexture = spriteEffect.Parameters["AreaTexture"];
+        _areaSolidColor = spriteEffect.Parameters["AreaSolidColor"];
+        _areaDashedColor = spriteEffect.Parameters["AreaDashedColor"];
+        _areaThinColor = spriteEffect.Parameters["AreaThinColor"];
+        _areaRingPhase = spriteEffect.Parameters["AreaRingPhase"];
+        _areaHatching = spriteEffect.Parameters["AreaHatching"];
         _tileOverlayTexture = spriteEffect.Parameters["TileOverlayTexture"];
         _tileOverlayTransformX = spriteEffect.Parameters["TileOverlayTransformX"];
         _tileOverlayTransformY = spriteEffect.Parameters["TileOverlayTransformY"];
@@ -293,7 +305,7 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
 
     private void AddQuad(Texture2D texture, Vector2 position, Vector2 size, float rotation, Vector2 normalizedOrigin, Vector4 normalizedSource, Color color, SpriteEffects effects, SpriteDrawStyle style)
     {
-        if (style.Glow == SpriteGlow.AtGroundPoint)
+        if (style.Glow is SpriteGlow.AtGroundPoint or SpriteGlow.LightOnlyAtGroundPoint)
         {
             style = style with { GroundPoint = style.GroundPoint + _drawOffset };
         }
@@ -340,7 +352,7 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
     private void QueueWhatStyleReads(SpriteDrawStyle style)
     {
         var readsTileOverlay = style.Mode == SpriteDrawMode.TileOverlay;
-        var readsGlow = style.Glow != SpriteGlow.None || style.LitByLight || style.Mode == SpriteDrawMode.Churn;
+        var readsGlow = style.Glow != SpriteGlow.None || style.LitByLight || style.Mode is SpriteDrawMode.Churn or SpriteDrawMode.AreaIndicator;
         var isTileOverlayQueued = !readsTileOverlay || _queuedTileOverlayVersion == _placementVersion;
         var isGlowQueued = !readsGlow || _queuedGlowVersion == _placementVersion;
         if (isTileOverlayQueued && isGlowQueued)
@@ -401,14 +413,20 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
         _matrixTransform.SetValue(Matrix.CreateOrthographicOffCenter(0f, viewport.Width, viewport.Height, 0f, 0f, 1f));
         var glow = _queuedGlowVersion != NothingRead ? _queuedGlow : SpriteEffectGlow.None;
         _glowTexture.SetValue(glow.Texture ?? _noGlowTexture);
-        var glowTransform = glow.Texture is null ? default : glow.Transform.AfterOffset(_queuedGlowDrawOffset);
+        var glowTransform = !glow.IsPlaced ? default : glow.Transform.AfterOffset(_queuedGlowDrawOffset);
         _glowTransformX.SetValue(glowTransform.RowX);
         _glowTransformY.SetValue(glowTransform.RowY);
-        _glowTexelSize.SetValue(glow.Texture is null ? Vector2.One : Vector2.One / glow.TextureSize);
+        _glowTexelSize.SetValue(!glow.IsPlaced ? Vector2.One : Vector2.One / glow.TextureSize);
         _lightTexture.SetValue(glow.Texture is not null && glow.LightTexture is { } lightTexture ? lightTexture : _whiteTexture);
         _churnTexture.SetValue(glow.Texture is not null && glow.Churn.Texture is { } churnTexture ? churnTexture : _noGlowTexture);
         _churnFirstTile.SetValue(glow.Churn.WrappedFirstTile);
         _churnPhase.SetValue(glow.Churn.Phase);
+        _areaTexture.SetValue(glow.Area.Texture ?? _noGlowTexture);
+        _areaSolidColor.SetValue(glow.Area.SolidColor.ToVector3());
+        _areaDashedColor.SetValue(glow.Area.DashedColor.ToVector3());
+        _areaThinColor.SetValue(glow.Area.ThinColor.ToVector3());
+        _areaRingPhase.SetValue(glow.Area.RingPhase);
+        _areaHatching.SetValue(glow.Area.IsHatched ? 1f : 0f);
         var tileOverlay = _queuedTileOverlayVersion != NothingRead ? _queuedTileOverlay : SpriteEffectTileOverlay.None;
         _tileOverlayTexture.SetValue(tileOverlay.Texture ?? _noGlowTexture);
         var tileOverlayTransform = tileOverlay.Texture is null ? new SpriteEffectTileTransform(Vector3.UnitX, Vector3.UnitY) : tileOverlay.Transform.AfterOffset(_queuedTileOverlayDrawOffset);

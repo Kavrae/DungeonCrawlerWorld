@@ -131,58 +131,6 @@ rows one per line -- so a hand-written area and a saved one look the same.
   and saved unchanged is byte-identical; an area left with an undefined symbol saves to Drafts with its row and column
   in the Error List; undo a flood fill in one step.
 
-#### Aura look: an FFXIV-style indicator for every aura, separate from its light (after the isometric conversion)
-
-Do this once the isometric view overhaul is complete. Today an aura that gives no light shows a glow that stops hard at
-the last tile it reaches (`SpriteUber.fx`'s `GlowAt` lights nothing whose own tile has no glow, so it shades smoothly inside
-the area and is cut off square at its edge), while an aura that emits light (`AuraDefinition.EmitsLight`: lava, torches,
-the lantern) draws no glow at all -- its light is its look -- so where its effect applies is only as clear as its light,
-and a brighter light nearby can wash it out (lava under a torch; see the colour weighting in `LightField.LightAt`). Make
-every aura that does something read clearly as an area with an effect, lit or not, and let light be lighting.
-- **Light extends past the aura's bounds and fades smoothly**, rather than stopping at the last tile the aura reaches:
-  light is lighting, not the mark of the effect's area. Light stays an aura property (`EmitsLight`); what changes is its
-  reach and falloff, decided apart from the aura's size (a light radius or falloff of its own on the definition).
-- **Windowed inverse-square falloff for light**: `(1 - (d/r)^2)^2 / (1 + k*d^2)`, as Unreal and Frostbite do -- inverse
-  square near the source, exactly zero at the light radius `r` (content's number), so there is no endless tail to cut off
-  and sight never sweeps further for faint light. A light-only falloff, not a new `AuraFalloff` member: aura effects keep
-  theirs. Raise `LightField.FullLightPower` (8 today, e.g. to 256) with it: in eighths, true inverse square rounds a
-  torch to dark within about three tiles. The sums already have room (`int` power, `long` colour). The curve costs the
-  same per tile as linear (or a lookup per power and radius); the cost is the reach, about 2r^2 tiles per source for its
-  sight sweep and its sums, which the Cost bullet below measures.
-- **Primary: an FFXIV-style overlay as the aura's indicator.** FFXIV marks a lasting ground effect (a healer's Asylum or
-  Sacred Soil, a boss's puddle) as a decal on the ground drawn under characters and scenery. Here: an out-to-in gradient
-  -- strongest at its boundary, fading toward its centre -- so its edge is sharp and exactly where the effect stops, in a
-  more saturated version of the aura's colour (the light's colour for a light aura), so it stays readable inside its own
-  light and beside white light. Research first, from footage of the game, its colour, softness, blending, the rim's width
-  and any motion, and how it stays readable without hiding the ground or competing with combat telegraphs -- then build
-  the closest fit to this map's tiles and per-tile glow texture. Write down what was taken from it and what was left out,
-  in IMPLEMENTATION-NOTES.
-- **Secondary: a soft bleed plus a highlight line.** If the FFXIV look doesn't fit, or reads worse in game: let the glow
-  bleed a little past the affected tiles, and draw a thin highlight line along the boundary of the tiles the aura actually
-  reaches, so the player can still see exactly where its effect applies.
-- **Only auras that do something get the look.** A light aura with no effects (Torch's Light, the lantern, Crawler's
-  Light) is drawn as its light alone, so the indicator only ever means "something here affects you".
-- **Floor only, behind everything** (both options). The indicator draws on floor surfaces only -- never on walls' faces or
-  tops, never on entities -- and sits under every entity and wall, which draw over it. The ground image
-  (`MapTileLayerCache`) holds floors and walls' faces together and is lit per pixel as one quad, so the face pixels must be
-  told apart: render the faces into an image of their own (or a mask of the floor's pixels) so only the floor gets it.
-  Entities stay lit along their ground row (`SpriteGlow.AlongGroundRow`) by the reach as it is now, unless the experiment
-  shows they should change too.
-- **Not distracting.** Low alpha; any line a constant width in screen pixels at every zoom (the outline already sizes
-  itself this way from texture-coordinate derivatives). Motion only if the reference calls for it and it stays quiet.
-- **Where the edge comes from.** The glow texture is one texel per tile, already blended across auras (`AuraGlowBlend`),
-  so an edge taken from its coverage marks where glow starts and stops, not where one aura meets another. Decide whether
-  that is enough, or whether it needs per-aura coverage (a coverage bit per aura in the field, or a second per-tile texture
-  for edges) -- and keep `AuraView` as the only thing Presentation reads.
-- **Cost.** Every lit floor pixel pays for this, so measure GPU frame time windowed at a busy zoom before and after (the
-  headless benchmark draws nothing); read the neighbouring texels once, not per effect. A longer light reach costs on the
-  CPU too: `LightField` adds each source over every tile of its reach, and sight sweeps as far as anything is lit, so
-  benchmark moving lights (the crawler's own, a carried lantern) at the new reach. Pairs with "Sprite effect: overlap the
-  glow's two texture reads" (Medium), which changes the same reads.
-- Ends with an in-game check -- lava fields beside a torch, Holy Ground, a shrine, Toxic Aura, a lantern, alone and
-  overlapping, at the farthest and closest zooms -- and the decision recorded in IMPLEMENTATION-NOTES: which option won,
-  and how far light reaches past an aura.
-
 #### UiInputController.Update: one key and hotkey routing path
 
 `UiInputController.Update` hands the keyboard out through seven separate steps in a fixed order, each with its own
@@ -748,19 +696,18 @@ Investigate moving the shared core into Engine as optimized common elements, whi
   whether mods and the IDE gain from a stable engine-level contract.
 - The outcome may be "move these few, leave the rest"; the point is a decision backed by how shipped engines do it.
 
-#### Sprite effect: overlap the glow's two texture reads
+#### Sprite effect: overlap the light's two texture reads
 
-`SpriteUber.fx`'s `GlowAt` reads the glow texel of the tile under the read point, branches on its alpha, and only then
-reads the filtered glow -- so a lit pixel waits out two texture fetches one after the other, while an unlit tile skips the
-second read entirely. Every pixel of the map's ground image is lit (`SpriteGlow.AtPixel`), and most of it is usually unlit
-tiles, so which costs less depends on how much of the screen auras reach.
-- **The alternative:** issue both reads unconditionally and zero the filtered one by `step` on the own tile's alpha (or
-  `[flatten]` the branch), so the two fetches are in flight together and no lit pixel serializes them.
-- **Measure first:** windowed (the headless benchmark draws nothing), at a busy zoom, with few auras on screen and with
-  the screen mostly lit (Holy Ground, lava), on the branch and the flattened version; GPU frame time, not CPU. Keep
-  whichever wins on the common case, and only if the difference shows.
-- Already in place, so measure against it: the fill is part of the ground image (`MapTileLayerCache`'s background colour), the glow's read point and texel transform are the vertex
-  shader's, and one `GlowAt` serves both glow modes.
+`SpriteUber.fx`'s `LightAt` reads the light texel of the tile under the read point, branches on it, and only then reads the
+filtered light, so a seen pixel waits out two texture fetches one after the other. Every pixel of the map's ground image does
+this. `GlowAt` has the same shape, but the ground no longer reads it: its readers are the area indicator's quad (which reads
+both, for an aura's fill), creatures, shadows and churned ground.
+- **The alternative:** issue both reads unconditionally and choose between them with `step` on the own tile's alpha (or
+  `[flatten]` the branch), so the two fetches are in flight together.
+- **Measure first:** windowed, the graphics card's time and not the CPU's, as IMPLEMENTATION-NOTES "Aura look" measured it, with
+  most of the screen seen and with most of it dark. Keep whichever wins on the common case, and only if the difference shows.
+- **Little to win here:** the whole frame takes the development machine's card about 2 ms at under a third of its clock. This
+  matters only for a much weaker card.
 
 #### UIEngine: pointer enter/leave events instead of polled hover
 
@@ -4125,14 +4072,13 @@ versus Item Details. Costs now appear on the hotbar badge and in text: decide wh
 
 #### Telegraph whether an incoming attack is aimed at the ground or at you
 
-An enemy's windup is drawn on the tiles it will hit, red or yellow by whether it can be dodged
-(`CombatTargetPalette`, the `Trait.Dodgeable` tag). It doesn't say how it was aimed, which decides
+An enemy's windup is drawn on the tiles it will hit, edged orange when it can be dodged, magenta and hatched when it can't
+(`AreaPalette`, the `Trait.Dodgeable` tag). It doesn't say how it was aimed, which decides
 what avoids it:
 - **Ground** (`TargetingMode.Ground`): it lands on the tiles aimed at, so stepping off them avoids it.
 - **Target**: it follows you to the end of the windup (`TargetResolution`), so stepping away does
   nothing; only a Dodge, where allowed, does.
-Show the difference, for example a solid fill for a Target-mode windup and a hatched or outlined one
-for Ground, or a marker on the entity a Target-mode windup is following. Both kinds are in play
+Show the difference without hatching, which already means "can't be dodged": for example a marker on the entity a Target-mode windup is following. Both kinds are in play
 already: Fairies roll the mode for each Magic Missile (TEMPORARY content).
 - **Gated behind a Skill** eventually ("Skills", Game): without it the player sees only the tiles, as
   today; with it, the mode too. Build the display first, behind a plain check that reads the
@@ -4929,7 +4875,8 @@ through a palette texture, one palette row per variant, selected per sprite.
 
 #### Aura glows pulse outward from the source
 
-An aura's glow is a static tint today: `AuraGlowBlend` gives `MapRenderer` one colour per cell
+An aura's edge already sends one ring a second across its outer two tiles (IMPLEMENTATION-NOTES "Aura look"), so decide
+first whether this still adds anything. Its fill, the glow, is a static tint today: `AuraGlowBlend` gives `MapRenderer` one colour per cell
 (the aura colours there, weighted by strength, from `GameViews.AuraView`). Animate it instead as a
 pulse that travels outward from the source, drawn as a gradient within each tile rather than one flat
 colour per tile, so the wave reads as continuous across tile edges.

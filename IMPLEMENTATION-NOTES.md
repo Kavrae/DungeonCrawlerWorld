@@ -207,8 +207,8 @@ games' own dodge timings -- the numbers used are TODO.md's own, not independentl
   mode refuses for want of a target.
 - `MapWindow` telegraphs every entity's (not just the player's) in-flight `PendingDelayedActionComponent`
   every frame (`ActionTargetingController.AllPendingDelayedActionTargets`, a small `PackedComponentPool`
-  -- dense iteration, no spatial index needed): dark green for the player's own, red/yellow for an
-  enemy's depending on `Tag.Dodgeable` (`CombatTargetPalette`). A charging entity (player included) also
+  -- dense iteration, no spatial index needed): dark green for the player's own; an
+  enemy's in the area colours, by `Tag.Dodgeable` ("Aura look"). A charging entity (player included) also
   gets its action's sprite/glyph badged above its footprint (`MapWindow.DrawChargingBadge`) -- item
   windups are out of scope, nothing today has a delayed/charging item activation.
 - `TestDummyBlueprint` (`Game/Blueprints/NPCs/Generic/`): a stationary, high-regen (`Constitution` 300) practice
@@ -3415,7 +3415,7 @@ remembers what they have seen, and walls stop light and every aura. The dungeon 
   (power 4, size 4, no glow, on the `Player` blueprint) emit it, so every way to place an aura places light.
   - **`LightField`** works light out only over the player's view. Light adds and caps at full (`FullLightPower` 8),
     and its colour is the sources' glow colours weighted by what each gives; an aura's effects still use strongest
-    wins.
+    wins. How it fades and how far past the aura it reaches: "Aura look".
   - **The light's colour is blended in Game**, the one exception to "Game reports power, never a colour blend"
     (`AuraGlowBlend` mixes auras' glows in Presentation). Light is a hot path: the field keeps a power-weighted colour sum
     per tile, changed source by source as light comes and goes, so a tile's colour is one division. Blending in
@@ -3442,7 +3442,7 @@ remembers what they have seen, and walls stop light and every aura. The dungeon 
   - **No bleeding:** the shader reads the draw's own tile first and filters only when that tile is fully seen, so light
     never bleeds through a wall.
   - **Cached images** are drawn unlit and lit as they are put on screen. A light aura draws no glow, since its light
-    is its look, and flying shadows scale by the light under them.
+    tints the floor instead (its edge, when it does something, is drawn as any aura's), and flying shadows scale by the light under them.
 - **What the player can't see can't be read** (Decision 10):
   - **One sight object for what is shown:** `MapViewState.Sight` (an `IMapSight`) is asked by the renderer, the map
     window's pointer hit (selection, double-click, context menu), the overlay's rings, the inspector and floating text.
@@ -3762,7 +3762,8 @@ like a tube map with a dimension drawing's numbers.
   lands, as shaded diamonds under its shape, with the first one's "r N" on its own dimension row. Their sections show
   no reach of their own. A toggle's aura, or one granted with no activator, gets a schematic of its own: the station
   inside the diamond (`PlanAuraReachToFit`). Bands step outermost first, in the aura's glow at its strength there, up to
-  6 (`AuraBandColor`); `None` falloff is one flat band.
+  6 (`AuraBandColor`); `None` falloff is one flat band. An aura that only gives light is drawn as its light: circles shaded by `LightFalloff`,
+  out to its size plus `LightExtension`, which is also its "r N" (`TargetSchematicAura.Reach`).
 
 ### Held effect icons and tooltips (2026-12-04)
 
@@ -6118,6 +6119,63 @@ is there can be guessed, never read** (`PLAN-map-layer-interaction.md`, Phase 5)
 changes no simulation code. Windowed, frames 600-2100, two runs a side, `Shell.Draw` ms/frame: before 0.416 and 0.361, after
 0.379 and 0.366; a build that drew every living creature on Ground around the view a second time, small and blurred, 0.416
 and 0.413. CPU time only: the 25 reads a pixel are the graphics card's, which isn't measured.
+
+### Aura look: areas coloured by meaning, and light past the aura (2026-12-24)
+
+**An area on the ground is edged in the colour of what to do about it, whether it is an aura or an enemy's attack, and light is
+only lighting** (`PLAN-aura-look.md`, Decisions 1-9, with the references, the other games and what each phase built).
+
+- **Four meanings** (`AreaPalette`). Each has a second sign, so colour is never the only one:
+
+  | Meaning | Colour | Second sign | Used by |
+  |---|---|---|---|
+  | Harmful | Orange | Solid edge, a ring moving outward | Harmful auras, attacks that can be dodged |
+  | Harmful, can't be dodged | Magenta | Diagonal hatching | Enemy attacks only: any aura is left by walking |
+  | Beneficial | Cyan | Dashed edge, a ring moving inward | Healing Shrine, Holy Ground |
+  | Not for you | Pale grey | A thin line, nothing else | Any aura you carry yourself, Dread |
+
+- **Why these colours.** Differences (CIE76) under simulated colour blindness; under about 20 is easily confused. Orange beside
+  red falls to 16 for a deutan player and beside green to 16 for a protan one, so neither red nor green is used. The worst pairs
+  kept are orange/magenta 30 (tritan), magenta/cyan 39 (protan) and orange/cyan 100 (protan).
+- **Game decides the meaning, Presentation the colour.** Each entry states `IEffectEntry.Bearing`; any harmful entry makes an
+  aura harmful (`EffectBearings`). `AuraView.BearingOnPlayer` is null for an aura with no effects, which gets no edge, and
+  Neutral, "not for you", when nothing it does can touch the player. A source the player carries is Neutral too
+  (`PulseSourceReach.CarrierId`), since a source leaves its carrier alone; another's source of the same aura is still harmful.
+- **Taken from FFXIV:** a still boundary, a thin line with a gradient fading inward, a nearly clear middle, one ring a second,
+  the theme in the fill, and drawn on the floor under everything.
+- **Left out:** smooth circles (a half-covered tile would look safe), an outline per aura (areas of one meaning share theirs, so
+  a lava lake is edged only at its shore), and textured fills (the fill is the aura's own glow).
+- **The secondary option wasn't needed:** the soft bleed with a highlight line, had this look read badly.
+- **Drawing.** One quad over the floor after the ground image, before ground marks, walls and creatures. `MapAreaTexels` packs each
+  tile's meaning and its depth from the edge, and the shader's `AreaIndicator` mode draws line, gradient and ring from it, at a
+  constant width in screen pixels. Only tiles the player sees, and no line against a wall. `MapTelegraphTexels` does the same for
+  windups through the shared `MapAreaDepths`; the telegraph keeps its rising charge fill.
+- **Light** fades by `(1 - (d/r)²)² / (1 + 0.05·d²)` of its power (`LightFalloff`), `d` in straight-line distance and `r` the source's
+  size plus the aura's `LightExtension` (`"lx"`, 3 by default). So it is round, passes the aura's edge, and is exactly 0 at `r`. The
+  aura's `Falloff` and size stay its effects' alone. An extension of 2 was tried and dropped: Crawler's Light would have been seen
+  3 tiles instead of 4. `LightField` counts in 1/32 of a power, whole numbers, so a light taken out leaves exactly what was there.
+- **A lake of lights skips its sweeps.** From 64 standing lights, `LightField` counts the walls around the view once
+  (`SightBlockerCounts`), and a light with none in its square sees all of it without a line-of-sight sweep. The light is the same
+  (`ALakeOfLava_BesideWalls_LightsEachTile_AsEveryLavaTileItSeesWould`).
+
+**Measured** (Release, seed 1, against the commit before; the headless runs simulated the same worlds). Milliseconds a frame:
+
+| | Before | After |
+|---|---|---|
+| Whole simulation, player walking (headless, 3 runs a side) | 1.15 | 1.19 |
+| `SightSystem` in that run | 0.011 | 0.015 |
+| Whole simulation, aura stress at 100%, player walking | 6.45 | 6.47 |
+| `SightSystem` in that run | 0.185 | 0.229 |
+| `SightSystem`'s worst frame, walking through a lake of lava | 11.8-12.9 | 6.6-7.7 |
+| Graphics card, a lake of lava in view, 24 px tiles (3 runs a side) | 1.8-2.3 | 1.6-2.1 |
+| `Draw.MapWindow` (processor), the same runs | 0.28-0.30 | 0.37-0.54 |
+| Graphics card, the same at 64 px tiles (one run a side) | 2.3 | 2.0 |
+
+- **Every windowed run held 60 fps.** The 0.54 is from a run where the whole simulation was slow too; the other two are 0.37 and 0.38.
+- **The graphics card's time** is Windows' per-process "GPU Engine" running time over 12 s, on an RTX 5060 at under a third of its
+  full clock. It varies more between runs of one build than between the builds, so it shows only that the difference is small.
+- **A game's first frames** lay out all the light on code not yet optimised: about 15 ms at worst in `SightSystem`, against 12-13
+  before.
 
 ### Test isolation
 

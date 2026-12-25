@@ -32,6 +32,8 @@ namespace Game.Modules.Actions.Effects;
 /// </summary>
 public sealed record DodgeActivation : IEffectEntry
 {
+    public EffectBearing Bearing => EffectBearing.Beneficial;
+
     public EffectOutcome Apply(in EffectContext context)
     {
         if (context.SourceEntityId is not { } sourceEntityId)

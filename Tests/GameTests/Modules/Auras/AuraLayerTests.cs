@@ -78,7 +78,7 @@ public sealed class AuraLayerTests
 
         RunTwoAuraTicks(build);
 
-        var auraView = new AuraView(build.Context.AuraField, build.Context.AuraPulses, build.Context.Auras);
+        var auraView = TestAuraViews.Of(build.Context);
         foreach (var (layer, chest) in chests)
         {
             var isSourceLayer = layer == sourceLayer;

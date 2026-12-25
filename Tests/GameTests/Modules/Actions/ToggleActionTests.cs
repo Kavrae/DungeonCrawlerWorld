@@ -175,6 +175,25 @@ public sealed class ToggleActionTests
     }
 
     [TestMethod]
+    public void ToxicAura_IsNotForItsHolder_UntilItsImmunityEnds()
+    {
+        var harness = Build();
+        Assert.IsTrue(harness.Session.Catalogs.Auras.TryGetId(BuiltInAuraIds.ToxicAura, out var auraId));
+        Assert.AreEqual(EffectBearing.Harmful, harness.Session.Views.AuraView.BearingOnPlayer(auraId));
+
+        harness.QueueToxicAura();
+        harness.Frame();
+        Assert.IsTrue(harness.IsToxicAuraOn);
+        Assert.AreEqual(EffectBearing.Neutral, harness.Session.Views.AuraView.BearingOnPlayer(auraId));
+
+        harness.Frame(60);
+        harness.QueueToxicAura();
+        harness.Frame();
+        Assert.IsFalse(harness.IsToxicAuraOn);
+        Assert.AreEqual(EffectBearing.Harmful, harness.Session.Views.AuraView.BearingOnPlayer(auraId));
+    }
+
+    [TestMethod]
     public void ToxicAura_CooldownStartsBothWays()
     {
         var harness = Build();

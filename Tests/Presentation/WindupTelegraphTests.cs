@@ -6,6 +6,9 @@ using Game.Modules.Actions;
 using Game.Modules.Actions.Activators;
 using Game.Modules.Actions.Components;
 using Game.Modules.Core.Components;
+using Game.Tags;
+using Presentation.UI.ColorPalettes;
+using UIEngine.Rendering;
 
 namespace Tests.Presentation;
 
@@ -100,6 +103,32 @@ public sealed class WindupTelegraphTests
         harness.MapViewState.CurrentMapLayer = shownLayer;
 
         Assert.IsFalse(harness.Overlay.FillTexels().IsEmpty);
+    }
+
+    /// <summary>An attack that can be dodged is filled and edged in the harmful areas' colour and look, one that can't in its own.</summary>
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void ATelegraph_IsColouredAndEdged_ByWhetherItCanBeDodged(bool isDodgeable)
+    {
+        var actionCatalog = new ActionCatalog();
+        var burst = new ActionDefinition(BurstActionId, "Test Burst", null, "*", default, isDodgeable ? [GameTags.TraitDodgeable] : [], Effects: [Effect.None],
+            Activator: new DirectAction(new TargetingSpec(TargetShape.Circle, MaximumRange: 10, AreaSize: 1), new ActionTiming(ActionTimingCategory.Delayed, ActionLockFrames: 60)));
+        actionCatalog.Register(burst);
+        var harness = TestMapWindows.Create(300, 300, 1, PlayerPosition, actionCatalog);
+        var casterPosition = PlayerPosition with { X = PlayerPosition.X + 2 };
+        var center = casterPosition with { X = casterPosition.X + 2 };
+        TestTransforms.Set(harness.ComponentManager, CasterEntityId, new TransformComponent(casterPosition, new Vector2Byte(1, 1)));
+        harness.ComponentManager.Merge(CasterEntityId, PendingWindupComponent.ForAction(burst, TargetSelection.Ground(center, burst.Activator.Targeting), readyAtFrame: 60));
+
+        var overlay = harness.Overlay.FillTexels();
+
+        var telegraph = harness.Overlay.TelegraphTexels;
+        Assert.IsTrue(telegraph.HasAny);
+        Assert.AreEqual(isDodgeable ? SpriteEffectArea.TexelOf(2, 0, 0, isDrawn: true) : SpriteEffectArea.TexelOf(0, 2, 0, isDrawn: true), telegraph.TexelAt(center.X, center.Y));
+        var color = isDodgeable ? AreaPalette.Harmful : AreaPalette.HarmfulUndodgeable;
+        var fill = overlay.TexelAt(center.X - telegraph.OriginTile.X - 1, center.Y - telegraph.OriginTile.Y - 1, SpriteEffectTileOverlay.FirstFillTexel);
+        Assert.AreEqual(color * 0.5f, fill);
     }
 
     private static void AssertTelegraphFollowsItsTarget(TestMapSight? sight)

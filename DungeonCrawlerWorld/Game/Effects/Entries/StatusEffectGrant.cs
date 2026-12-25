@@ -59,6 +59,13 @@ public sealed record StatusEffectGrant(
     BodyPartTargeting BodyPart = default,
     ushort? DurationTicks = null) : IEffectEntry
 {
+    /// <remarks>By the effect's polarity (StatusEffectTypeFacts.PolarityOf).</remarks>
+    public EffectBearing Bearing => EffectBearings.Of(StatusEffectTypeFacts.PolarityOf(Type));
+
+    /// <remarks>Neutral when the player is immune to the effect.</remarks>
+    public EffectBearing BearingOnPlayer(int playerEntityId, in DamageImmunities immunities) =>
+        Immunities.HasStatusImmunity(immunities.Pool, playerEntityId, Type) ? EffectBearing.Neutral : Bearing;
+
     private static readonly (StatModifierTarget, StatModifierTarget) StackModifiers = (StatModifierTarget.OutgoingStatusStacks, StatModifierTarget.IncomingStatusStacks);
 
     private static readonly (StatModifierTarget, StatModifierTarget)[] UntimedModifiers = [StackModifiers];

@@ -14,6 +14,8 @@ namespace Game.Effects.Entries;
 /// </remarks>
 public sealed record ImmunityGrant(Guid ImmunityId, ushort? DurationFrames = null) : IReversibleEffectEntry
 {
+    public EffectBearing Bearing => EffectBearing.Beneficial;
+
     /// <remarks>The duration of a timed immunity.</remarks>
     public IReadOnlyList<(StatModifierTarget Outgoing, StatModifierTarget Incoming)> AmountModifiers => DurationFrames is null ? [] : EffectDurations.ModifiersFor(StatModifierPolarity.Buff);
 

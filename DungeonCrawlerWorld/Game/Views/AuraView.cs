@@ -1,6 +1,8 @@
 using Engine.Math;
 using Engine.Tiles;
+using Game.Effects;
 using Game.Modules.Auras;
+using Game.Modules.Immunity;
 using Game.World;
 using Microsoft.Xna.Framework;
 
@@ -12,7 +14,7 @@ namespace Game.Views;
 /// Presentation's. Every read builds the field first if nothing has yet, so a read before the first frame still
 /// sees the terrain's auras.
 /// </remarks>
-public sealed class AuraView(AuraField auraField, AuraPulseSources pulses, AuraCatalog auras)
+public sealed class AuraView(AuraField auraField, AuraPulseSources pulses, AuraCatalog auras, IPlayerQuery playerQuery, DamageImmunities immunities)
 {
     private const int NoEntity = -1;
 
@@ -122,6 +124,18 @@ public sealed class AuraView(AuraField auraField, AuraPulseSources pulses, AuraC
     /// <summary>What being in the aura does, for the player, read from its current definition; empty for none.</summary>
     /// <remarks>Markup (FormattedText.Parse).</remarks>
     public string DescriptionOf(byte auraId) => auras.Get(auraId).Description;
+
+    /// <summary>What the aura's effects come to for the player as they are now (EffectBearings.OnPlayer): Neutral when it can't do anything to them, null for an aura with no effects at all.</summary>
+    /// <remarks>Changes as the player gains and loses immunities, which Version doesn't follow. With no player, nothing is immune.</remarks>
+    public EffectBearing? BearingOnPlayer(byte auraId)
+    {
+        var definition = auras.Get(auraId);
+        return definition.HasEffects ? EffectBearings.OnPlayer(definition.Effects, playerQuery.PlayerEntityId, in immunities) : null;
+    }
+
+    /// <summary>What a pulse source's aura comes to for the player: BearingOnPlayer of its aura, but Neutral for one the player carries, since a source leaves its own carrier alone.</summary>
+    public EffectBearing? BearingOnPlayer(in PulseSourceReach source) =>
+        source.CarrierId == playerQuery.PlayerEntityId && auras.Get(source.AuraId).HasEffects ? EffectBearing.Neutral : BearingOnPlayer(source.AuraId);
 
     /// <summary>The colour the aura glows, read from its current definition.</summary>
     public Color GlowColorOf(byte auraId) => auras.Get(auraId).GlowColor;

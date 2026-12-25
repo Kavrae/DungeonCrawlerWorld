@@ -75,8 +75,19 @@
 // pixels, plus BlurMipLevelStride for each half mip level the reads are taken at, so a much larger picture leaves no gaps
 // between them.
 
+// An area indicator (AreaIndicatorMode, SpriteEffectArea) marks areas of whole tiles on the ground, over the glow's grid, as one
+// quad. Each area is one of three looks, a channel of AreaTexture each: solid (red), dashed (green), thin (blue). A texel holds how
+// many tiles deep its tile is in each, 0 outside and AreaDepthLevels at most, and its alpha whether the tile is drawn on at all.
+// A pixel's distance to its area's edge is the least, over its tile and the eight around it, of the distance to that tile plus
+// how deep it is, which agrees where two tiles meet; distances to tiles outside are also taken in screen pixels, so the line is as wide in
+// every projection. The area is the glow under it, in the light, and over that the looks, unlit: a line, a gradient inside it, and a ring that
+// crosses AreaRingReach tiles in the first half of a cycle (AreaRingPhase, 0 to 1), outward for solid and inward for dashed.
+// Dashes run along x + y, which along either grid axis is the way along the edge, so they keep to their tiles as the camera moves.
+// With AreaHatching at 1 the dashed look is a hatched one instead: a solid line, its rings outward, and diagonal stripes over the
+// whole area, one for each whole step of the tile position along AreaHatchStep, which is 45 degrees on screen in the isometric view.
+
 float4x4 MatrixTransform;
-float VertexVersion = 9;
+float VertexVersion = 10;
 float3 GlowTransformX;
 float3 GlowTransformY;
 float2 GlowTexelSize;
@@ -87,6 +98,11 @@ float3 TileOverlayRise;
 float2 TileOverlayTexelSize;
 float2 ChurnFirstTile;
 float ChurnPhase;
+float3 AreaSolidColor;
+float3 AreaDashedColor;
+float3 AreaThinColor;
+float AreaRingPhase;
+float AreaHatching;
 
 static const float DesaturateMode = 1;
 static const float FadeInwardMode = 2;
@@ -101,6 +117,23 @@ static const float SoundWavePhaseSteps = 256;
 static const float BlurMode = 9;
 static const float BlurMipLevelStride = 16;
 static const float BlurFalloff = 0.4;
+static const float AreaIndicatorMode = 10;
+static const float AreaDepthLevels = 3;
+static const float AreaLinePixels = 2;
+static const float AreaLineOpacity = 0.85;
+static const float AreaThinLinePixels = 1;
+static const float AreaThinLineOpacity = 0.55;
+static const float AreaDashesPerTile = 2;
+static const float AreaDashFill = 0.6;
+static const float AreaGradientTiles = 0.5;
+static const float AreaGradientOpacity = 0.45;
+static const float AreaGradientInnerOpacity = 0.1;
+static const float AreaRingReach = 2;
+static const float AreaRingHalfWidth = 0.35;
+static const float AreaRingOpacity = 0.3;
+static const float2 AreaHatchStep = float2(3, -1);
+static const float AreaHatchFill = 0.35;
+static const float AreaHatchOpacity = 0.4;
 static const float ChurnPeriodTiles = 64;
 static const float ChurnClodsPerTile = 3;
 static const float ChurnMipLevelSteps = 16;
@@ -114,6 +147,7 @@ static const float TileOverlayFractionsTexel = 4;
 static const float NoGlow = 0;
 static const float GlowAtPixel = 1;
 static const float GlowAtGroundPoint = 2;
+static const float GlowLightOnlyAtGroundPoint = 3;
 static const float OutlineOnlyFlag = 1;
 static const float LitByLightFlag = 2;
 static const float StyleFlagScale = 255;
@@ -165,6 +199,17 @@ sampler ChurnSampler : register(s4) = sampler_state
     AddressV = Clamp;
 };
 
+texture AreaTexture;
+sampler AreaSampler : register(s5) = sampler_state
+{
+    Texture = <AreaTexture>;
+    MinFilter = Point;
+    MagFilter = Point;
+    MipFilter = None;
+    AddressU = Clamp;
+    AddressV = Clamp;
+};
+
 struct SpriteVertex
 {
     float4 Position : POSITION0;
@@ -201,7 +246,7 @@ ShadedVertex TransformSprite(SpriteVertex input)
     output.TexCoord = input.TexCoord;
     output.Style = round(input.StyleFlags * StyleFlagScale);
 
-    float2 glowReadPoint = Is(output.Style.y, GlowAtGroundPoint) ? input.GroundPoint : input.Position.xy;
+    float2 glowReadPoint = output.Style.y > GlowAtPixel + 0.5 ? input.GroundPoint : input.Position.xy;
     output.GlowTexel = float2(dot(GlowTransformX, float3(glowReadPoint, 1)), dot(GlowTransformY, float3(glowReadPoint, 1)));
     output.ClipDistances = float4(input.Position.xy - input.ClipRectangle.xy, input.ClipRectangle.zw - input.Position.xy);
     output.OverlayTile = float2(dot(TileOverlayTransformX, float3(input.Position.xy, 1)), dot(TileOverlayTransformY, float3(input.Position.xy, 1)));
@@ -384,12 +429,72 @@ float SoundWavesAt(float2 texCoord, float phase)
     return crest * smoothstep(1, 0.35, radius);
 }
 
+float4 AreaTexelAt(float2 tile)
+{
+    return tex2Dlod(AreaSampler, float4((tile + 0.5) * GlowTexelSize, 0, 0));
+}
+
+float3 AreaRingsAt(float3 tilesFromEdge)
+{
+    float progress = saturate(AreaRingPhase * 2);
+    float3 ringAt = float3(1 - progress, lerp(progress, 1 - progress, AreaHatching), 0) * AreaRingReach;
+    float3 band = saturate(1 - abs(tilesFromEdge - ringAt) / AreaRingHalfWidth);
+    return band * band * (3 - 2 * band) * (saturate(progress * 4) * saturate((1 - progress) * 4) * AreaRingOpacity);
+}
+
+float4 AreaIndicatorAt(float2 gridTile, float2 tilesPerPixel)
+{
+    float2 tile = floor(gridTile);
+    float2 withinTile = gridTile - tile;
+    float4 ownTexel = AreaTexelAt(tile);
+    float3 ownDepth = round(ownTexel.rgb * AreaDepthLevels);
+    float3 tilesFromEdge = ownDepth;
+    float3 pixelsFromEdge = 1000;
+    [unroll] for (int down = -1; down <= 1; down++)
+    {
+        [unroll] for (int across = -1; across <= 1; across++)
+        {
+            if (across != 0 || down != 0)
+            {
+                float3 depth = round(AreaTexelAt(tile + float2(across, down)).rgb * AreaDepthLevels);
+                float2 toTile = float2(across == 0 ? 0 : across > 0 ? 1 - withinTile.x : withinTile.x, down == 0 ? 0 : down > 0 ? 1 - withinTile.y : withinTile.y);
+                tilesFromEdge = min(tilesFromEdge, length(toTile) + depth);
+                pixelsFromEdge = min(pixelsFromEdge, length(toTile / tilesPerPixel) + depth * 1000);
+            }
+        }
+    }
+
+    float3 isInside = saturate(ownDepth);
+    float3 lineWidth = float3(AreaLinePixels, AreaLinePixels, AreaThinLinePixels);
+    float3 lines = saturate(pixelsFromEdge + 0.5) * saturate(lineWidth + 0.5 - pixelsFromEdge) * float3(AreaLineOpacity, AreaLineOpacity, AreaThinLineOpacity);
+    float alongDash = abs(frac((gridTile.x + gridTile.y) * AreaDashesPerTile) - 0.5) / AreaDashesPerTile;
+    lines.y *= max(AreaHatching, saturate((AreaDashFill / 2 / AreaDashesPerTile - alongDash) / max(tilesPerPixel.x, tilesPerPixel.y) + 0.5));
+
+    float3 gradients = tilesFromEdge < AreaGradientTiles
+        ? lerp(AreaGradientOpacity, AreaGradientInnerOpacity, tilesFromEdge / AreaGradientTiles)
+        : AreaGradientInnerOpacity * saturate((1 - tilesFromEdge) / (1 - AreaGradientTiles));
+    gradients *= float3(1, 1 - isInside.x, 0);
+
+    float fromStripe = abs(frac(dot(gridTile, AreaHatchStep)) - 0.5);
+    float stripes = saturate((AreaHatchFill / 2 - fromStripe) / length(AreaHatchStep * tilesPerPixel) + 0.5);
+    float3 fills = saturate(gradients + AreaRingsAt(tilesFromEdge));
+    fills.y = max(fills.y, stripes * AreaHatchOpacity * AreaHatching);
+    float3 strengths = max(lines, fills) * isInside;
+    float4 shaded = InLight(GlowAt(gridTile), LightAt(gridTile));
+    shaded = Over(float4(AreaThinColor, 1) * strengths.z, shaded);
+    shaded = Over(float4(AreaDashedColor, 1) * strengths.y, shaded);
+    shaded = Over(float4(AreaSolidColor, 1) * strengths.x, shaded);
+    return shaded * step(0.5, ownTexel.a);
+}
+
 float4 ShadeSprite(ShadedVertex input) : COLOR0
 {
     clip(min(min(input.ClipDistances.x, input.ClipDistances.y), min(input.ClipDistances.z, input.ClipDistances.w)));
 
     float2 texelAcross = ddx(input.TexCoord);
     float2 texelDown = ddy(input.TexCoord);
+    float2 glowTexelAcross = ddx(input.GlowTexel);
+    float2 glowTexelDown = ddy(input.GlowTexel);
     float4 texel = tex2D(SpriteSampler, input.TexCoord);
     float4 shaded = texel * input.Color;
 
@@ -401,6 +506,10 @@ float4 ShadeSprite(ShadedVertex input) : COLOR0
     [branch] if (Is(input.Style.x, ChurnMode))
     {
         shaded = ChurnedFloor(input.TexCoord, input.SourceBounds, input.Style.w / ChurnMipLevelSteps, input.GlowTexel, input.Color);
+    }
+    else if (Is(input.Style.x, AreaIndicatorMode))
+    {
+        return AreaIndicatorAt(input.GlowTexel, float2(length(float2(glowTexelAcross.x, glowTexelDown.x)), length(float2(glowTexelAcross.y, glowTexelDown.y))));
     }
     else if (Is(input.Style.x, DesaturateMode))
     {
@@ -432,7 +541,7 @@ float4 ShadeSprite(ShadedVertex input) : COLOR0
         shaded *= FadeOf(input.TexCoord, texelAcross, texelDown, input.Style.x, input.Style.w);
     }
 
-    if (!Is(input.Style.y, NoGlow))
+    if (!Is(input.Style.y, NoGlow) && !Is(input.Style.y, GlowLightOnlyAtGroundPoint))
     {
         shaded = Lit(shaded, GlowAt(input.GlowTexel));
     }

@@ -18,15 +18,16 @@ namespace Game.Modules.Sight;
 /// <remarks>
 /// <para>
 /// PLAN-field-of-view-and-darkness.md, Decisions 5-7. Light is a property of an aura (AuraDefinition.EmitsLight): each
-/// source of one gives its falloff's value over FullLightPower to every tile it reaches -- the tiles of its reach it can
-/// see, walls stopping it as they stop every aura. Unlike an aura's effects, light adds: two torches light a tile more
+/// source of one lights the tiles around it that it can see, walls stopping it as they stop every aura, as strong as its
+/// power at the source and fading by straight-line distance to nothing LightExtension tiles past its size (LightFalloff);
+/// the aura's Falloff is its effects' alone. Unlike an aura's effects, light adds: two torches light a tile more
 /// than one. A tile's colour is the sources' glow colours weighted by what each gives and by the square of how saturated each is
 /// (ColorWeightOf): white, grey or uncoloured light brightens a tile without washing out a coloured source's tint, and a
 /// strongly coloured source outweighs a paler one, so lava's orange still shows under a torch and beside the crawler's light.
 /// </para>
 /// <para>
 /// Worked out only over the rectangle Refresh is given (the player's view), from every source that can reach it, held as
-/// whole sums of power and colour per tile in two layers:
+/// whole sums of light units (LightFalloff.UnitsPerPower) and colour per tile in two layers:
 /// </para>
 /// <list type="bullet">
 /// <item>Standing light -- terrain from the map, and sources that stand still from the AuraField's index -- is gathered
@@ -47,10 +48,18 @@ public sealed class LightField : ILightLevels
     /// <summary>The light level a tile in view must have to be seen, unless a field is given another (SeenLightLevel).</summary>
     public const float DefaultSeenLightLevel = 0.1f;
 
+    private const int FullLightUnits = FullLightPower * LightFalloff.UnitsPerPower;
+
     private const int LargestFootprintTiles = 3;
 
     /// <summary>How far past the rectangle asked for the light is worked out, so a step of the player inside it moves nothing.</summary>
     private const int RegionMarginTiles = 16;
+
+    /// <summary>How far past the light's region walls are counted (SightBlockerCounts): twice the radius of any ordinary light, so one standing outside the region is covered too.</summary>
+    private const int WallCountMarginTiles = 16;
+
+    /// <summary>The standing sources from which counting the walls costs less than the sweeps it saves.</summary>
+    private const int SourcesWorthCountingWallsFor = 64;
 
     private readonly ComponentManager _componentManager;
     private readonly IMapQuery _map;
@@ -63,6 +72,8 @@ public sealed class LightField : ILightLevels
     private readonly SimulationScope _simulationScope;
 
     private readonly TileVisibility _sourceSight = new();
+    private readonly SightBlockerCounts _wallCounts = new();
+    private bool _hasWallCounts;
     private readonly List<LightSource> _standingSources = [];
     private readonly List<LightSource> _movingSources = [];
     private readonly List<LightSource> _gatheredSources = [];
@@ -71,11 +82,14 @@ public sealed class LightField : ILightLevels
     private readonly List<(Vector3Int Position, ushort Power, byte Size)> _entityScratch = [];
 
     private MultiComponentPool<AuraSourceComponent>? _sourcePool;
+    private readonly LightFalloff _falloff = new();
     private bool[] _emitsLightByAuraId = [];
+    private int[] _lightExtensionByAuraId = [];
+    private int _maximumLightExtension;
     private int _emitsLightBuiltForAuraCount = -1;
     private AuraSourceComponent[]?[]? _lightAurasByTerrainTypeId;
     private int _lightTerrainBuiltForCount = -1;
-    private int _maximumTerrainLightSize;
+    private int _maximumTerrainLightRadius;
 
     private LightSum[] _standing = [];
     private LightSum[] _moving = [];
@@ -169,6 +183,11 @@ public sealed class LightField : ILightLevels
         }
 
         var relayAll = !sameRegion || wallsChanged;
+        if (relayAll)
+        {
+            _hasWallCounts = false;
+        }
+
         var changed = relayAll;
         if (standingStale)
         {
@@ -234,7 +253,7 @@ public sealed class LightField : ILightLevels
         return new LightSample(level, new Color((standing.Red + moving.Red) * scale, (standing.Green + moving.Green) * scale, (standing.Blue + moving.Blue) * scale));
     }
 
-    private float LevelOf(int index) => Math.Min(1f, AmbientLight + ((_standing[index].Power + _moving[index].Power) / (float)FullLightPower));
+    private float LevelOf(int index) => Math.Min(1f, AmbientLight + ((_standing[index].Units + _moving[index].Units) / (float)FullLightUnits));
 
     /// <summary>How far, in tiles of Chebyshev distance from the footprint, the farthest tile lit enough to be seen lies: every tile when the ambient level alone is enough, -1 when none is lit.</summary>
     /// <remarks>What sight need sweep no further than: a tile past it is too dark to be seen whatever is in view.</remarks>
@@ -279,10 +298,10 @@ public sealed class LightField : ILightLevels
         }
     }
 
-    /// <summary>A field source was added or removed: the standing light may have changed, if its aura emits light and it reaches the region.</summary>
+    /// <summary>A field source was added or removed: the standing light may have changed, if its aura emits light and that light reaches the region.</summary>
     private void OnFieldSourceReachChanged(byte auraId, Vector3Int position, int reach)
     {
-        if (!_standingMayHaveChanged && _hasRegion && EmitsLightByAuraId()[auraId] && IsNearRegion(position, reach))
+        if (!_standingMayHaveChanged && _hasRegion && EmitsLightByAuraId()[auraId] && IsNearRegion(position, reach + _lightExtensionByAuraId[auraId]))
         {
             _standingMayHaveChanged = true;
         }
@@ -297,12 +316,13 @@ public sealed class LightField : ILightLevels
         }
 
         var transforms = _transforms ??= _componentManager.GetDirectPool<TransformComponent>();
-        return !transforms.TryGetReadonly(entityId, out var transform) || IsNearRequest(transform.Position, source.Size);
+        return !transforms.TryGetReadonly(entityId, out var transform) || IsNearRequest(transform.Position, source.Size + _lightExtensionByAuraId[source.AuraId]);
     }
 
     private bool AnyLightCarrierMovedNear(MultiComponentPool<AuraSourceComponent> sourcePool)
     {
-        var reach = _pulses.MaximumReach;
+        EmitsLightByAuraId();
+        var reach = _pulses.MaximumReach + _maximumLightExtension;
         foreach (var moved in _movedEntities.ItemSpan)
         {
             if ((IsNearRequest(moved.OldPosition, reach) || IsNearRequest(moved.NewPosition, reach)) &&
@@ -357,6 +377,12 @@ public sealed class LightField : ILightLevels
 
         _standingSources.Clear();
         _standingSources.AddRange(_gatheredSources);
+        if (!_hasWallCounts && _standingSources.Count >= SourcesWorthCountingWallsFor)
+        {
+            _wallCounts.Count(_walls, _minX - WallCountMarginTiles, _minY - WallCountMarginTiles, _width + (2 * WallCountMarginTiles), _height + (2 * WallCountMarginTiles), _layer);
+            _hasWallCounts = true;
+        }
+
         Array.Clear(_standing, 0, _width * _height);
         foreach (var source in _standingSources)
         {
@@ -448,12 +474,21 @@ public sealed class LightField : ILightLevels
         }
 
         var emitsLight = new bool[AuraCatalog.Capacity];
+        var lightExtensions = new int[AuraCatalog.Capacity];
+        _maximumLightExtension = 0;
         for (var auraId = 0; auraId < _auras.Count; auraId++)
         {
-            emitsLight[auraId] = _auras.Get((byte)auraId).EmitsLight;
+            var aura = _auras.Get((byte)auraId);
+            if (aura.EmitsLight)
+            {
+                emitsLight[auraId] = true;
+                lightExtensions[auraId] = aura.LightExtension;
+                _maximumLightExtension = Math.Max(_maximumLightExtension, aura.LightExtension);
+            }
         }
 
         _emitsLightByAuraId = emitsLight;
+        _lightExtensionByAuraId = lightExtensions;
         _emitsLightBuiltForAuraCount = _auras.Count;
         _lightTerrainBuiltForCount = -1;
         return emitsLight;
@@ -467,7 +502,7 @@ public sealed class LightField : ILightLevels
             return _lightAurasByTerrainTypeId;
         }
 
-        _maximumTerrainLightSize = 0;
+        _maximumTerrainLightRadius = 0;
         _lightAurasByTerrainTypeId = null;
         if (TerrainAuraSources.AurasByTypeId(_terrain, _auras) is { } byTypeId)
         {
@@ -477,7 +512,7 @@ public sealed class LightField : ILightLevels
                 if (byTypeId[typeId]?.Where(aura => emitsLight[aura.AuraId]).ToArray() is { Length: > 0 } lightAuras)
                 {
                     lightByTypeId[typeId] = lightAuras;
-                    _maximumTerrainLightSize = Math.Max(_maximumTerrainLightSize, lightAuras.Max(aura => (int)aura.Size));
+                    _maximumTerrainLightRadius = Math.Max(_maximumTerrainLightRadius, lightAuras.Max(aura => aura.Size + _lightExtensionByAuraId[aura.AuraId]));
                     _lightAurasByTerrainTypeId = lightByTypeId;
                 }
             }
@@ -494,7 +529,7 @@ public sealed class LightField : ILightLevels
             return;
         }
 
-        var reach = _maximumTerrainLightSize;
+        var reach = _maximumTerrainLightRadius;
         for (var y = _minY - reach; y < _minY + _height + reach; y++)
         {
             for (var x = _minX - reach; x < _minX + _width + reach; x++)
@@ -513,7 +548,7 @@ public sealed class LightField : ILightLevels
 
                 foreach (var aura in lightAuras)
                 {
-                    _gatheredSources.Add(new LightSource(aura.AuraId, position, aura.Power, aura.Size, _auras.Get(aura.AuraId).Falloff));
+                    _gatheredSources.Add(new LightSource(aura.AuraId, position, aura.Power, aura.Size + _lightExtensionByAuraId[aura.AuraId]));
                 }
             }
         }
@@ -524,70 +559,86 @@ public sealed class LightField : ILightLevels
         var emitsLight = EmitsLightByAuraId();
         for (var auraId = 0; auraId < _auras.Count; auraId++)
         {
-            var reach = emitsLight[auraId] ? _auraField.MaximumEntitySourceSizeOf((byte)auraId) : 0;
-            if (reach == 0)
+            if (!emitsLight[auraId])
             {
                 continue;
             }
 
+            var extension = _lightExtensionByAuraId[auraId];
+            var reach = _auraField.MaximumEntitySourceSizeOf((byte)auraId) + extension;
             _entityScratch.Clear();
             _auraField.CollectEntitySourcesIn((byte)auraId, _minX - reach, _minY - reach, _minX + _width + reach, _minY + _height + reach, _entityScratch);
-            var falloff = _auras.Get((byte)auraId).Falloff;
             foreach (var (position, power, size) in _entityScratch)
             {
                 if (PlayerSight.SightLayerOf(position.Z) == _layer)
                 {
-                    _gatheredSources.Add(new LightSource((byte)auraId, position with { Z = _layer }, power, size, falloff));
+                    _gatheredSources.Add(new LightSource((byte)auraId, position with { Z = _layer }, power, size + extension));
                 }
             }
         }
     }
 
+    /// <remarks>
+    /// Collected over a wider rectangle, since a light reaches past its aura and is round where an aura is a diamond:
+    /// the extension covers a source beside the rectangle, a quarter of the reach more one off its corner.
+    /// </remarks>
     private void GatherPulseSources()
     {
         var emitsLight = EmitsLightByAuraId();
+        var margin = _maximumLightExtension + ((_pulses.MaximumReach + 3) / 4);
+        var minX = _requestedMinX - margin;
+        var minY = _requestedMinY - margin;
+        var maxX = _requestedMaxX + margin;
+        var maxY = _requestedMaxY + margin;
         _pulseScratch.Clear();
-        _pulses.CollectSourcesReaching(_requestedMinX, _requestedMinY, _requestedMaxX, _requestedMaxY, _layer, _pulseScratch);
+        _pulses.CollectSourcesReaching(minX, minY, maxX, maxY, _layer, _pulseScratch);
         if (_layer == (int)MapLayer.Ground)
         {
-            _pulses.CollectSourcesReaching(_requestedMinX, _requestedMinY, _requestedMaxX, _requestedMaxY, (int)MapLayer.Flying, _pulseScratch);
+            _pulses.CollectSourcesReaching(minX, minY, maxX, maxY, (int)MapLayer.Flying, _pulseScratch);
         }
 
         foreach (var pulse in _pulseScratch)
         {
             if (emitsLight[pulse.AuraId])
             {
-                _gatheredSources.Add(new LightSource(pulse.AuraId, pulse.Center with { Z = _layer }, pulse.Power, pulse.Size, pulse.Falloff));
+                _gatheredSources.Add(new LightSource(pulse.AuraId, pulse.Center with { Z = _layer }, pulse.Power, pulse.Size + _lightExtensionByAuraId[pulse.AuraId]));
             }
         }
     }
 
-    /// <summary>Adds source's light to sums over the tiles of its reach it can see (sign 1), or takes it back out (sign -1).</summary>
+    /// <summary>Adds source's light to sums over the tiles in its radius it can see (sign 1), or takes it back out (sign -1).</summary>
     private void AddLight(LightSource source, LightSum[] sums, int sign)
     {
         var center = source.Center;
-        var size = (int)source.Size;
-        LineOfSight.ComputeVisibleFromFootprint(center, new Vector2Byte(1, 1), size, _walls, _sourceSight);
+        var radius = source.Radius;
+        var unitsByDistanceSquared = _falloff.UnitsByDistanceSquared(source.Power, radius);
+        var seesAll = _hasWallCounts && _wallCounts.IsClearAround(center.X, center.Y, radius);
+        if (!seesAll)
+        {
+            LineOfSight.ComputeVisibleFromFootprint(center, new Vector2Byte(1, 1), radius, _walls, _sourceSight);
+        }
+
         var color = _auras.Get(source.AuraId).GlowColor;
         var saturation = ColorWeightOf(color);
-        var firstY = Math.Max(center.Y - size, _minY);
-        var lastY = Math.Min(center.Y + size, _minY + _height - 1);
+        var firstY = Math.Max(center.Y - radius, _minY);
+        var lastY = Math.Min(center.Y + radius, _minY + _height - 1);
         for (var y = firstY; y <= lastY; y++)
         {
-            var rowReach = size - Math.Abs(y - center.Y);
-            var firstX = Math.Max(center.X - rowReach, _minX);
-            var lastX = Math.Min(center.X + rowReach, _minX + _width - 1);
+            var rowDistanceSquared = (y - center.Y) * (y - center.Y);
+            var firstX = Math.Max(center.X - radius, _minX);
+            var lastX = Math.Min(center.X + radius, _minX + _width - 1);
             for (var x = firstX; x <= lastX; x++)
             {
-                if (!_sourceSight.IsVisible(x, y, center.Z))
+                var distanceSquared = rowDistanceSquared + ((x - center.X) * (x - center.X));
+                if (distanceSquared >= unitsByDistanceSquared.Length || (!seesAll && !_sourceSight.IsVisible(x, y, center.Z)))
                 {
                     continue;
                 }
 
-                var value = sign * source.Falloff.ValueAt(source.Power, size, Math.Abs(x - center.X) + Math.Abs(y - center.Y));
+                var units = sign * unitsByDistanceSquared[distanceSquared];
                 ref var sum = ref sums[((y - _minY) * _width) + (x - _minX)];
-                sum.Power += value;
-                var colorWeight = (long)value * saturation;
+                sum.Units += units;
+                var colorWeight = (long)units * saturation;
                 sum.ColorWeight += colorWeight;
                 sum.Red += colorWeight * color.R;
                 sum.Green += colorWeight * color.G;
@@ -614,7 +665,7 @@ public sealed class LightField : ILightLevels
     private void FindLitBounds()
     {
         _anyLit = false;
-        var threshold = (SeenLightLevel - AmbientLight) * FullLightPower;
+        var threshold = (SeenLightLevel - AmbientLight) * FullLightUnits;
         var firstRow = Math.Max(_requestedMinY - _minY, 0);
         var lastRow = Math.Min(_requestedMaxY - _minY, _height);
         var firstColumn = Math.Max(_requestedMinX - _minX, 0);
@@ -624,7 +675,7 @@ public sealed class LightField : ILightLevels
             var rowStart = row * _width;
             for (var column = firstColumn; column < lastColumn; column++)
             {
-                if (_standing[rowStart + column].Power + _moving[rowStart + column].Power < threshold)
+                if (_standing[rowStart + column].Units + _moving[rowStart + column].Units < threshold)
                 {
                     continue;
                 }
@@ -647,11 +698,11 @@ public sealed class LightField : ILightLevels
         }
     }
 
-    private readonly record struct LightSource(byte AuraId, Vector3Int Center, ushort Power, byte Size, AuraFalloff Falloff);
+    private readonly record struct LightSource(byte AuraId, Vector3Int Center, ushort Power, int Radius);
 
     private struct LightSum
     {
-        public int Power;
+        public int Units;
         public long ColorWeight;
         public long Red;
         public long Green;

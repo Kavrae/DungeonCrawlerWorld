@@ -16,7 +16,7 @@ using UIEngine.UI;
 
 namespace Presentation.MapRendering;
 
-/// <summary>Draws the map as the world looks through a camera: the flat fill, terrain and walls, and everything standing on them, lit by the auras' glow.</summary>
+/// <summary>Draws the map as the world looks through a camera: the flat fill, terrain and walls, the areas auras cover, and everything standing on them, lit by the auras' glow.</summary>
 /// <remarks>
 /// <para>
 /// Reads the world only through IMapViewQuery and AuraView, so the game feeds it a live session and a map editor an
@@ -34,7 +34,7 @@ namespace Presentation.MapRendering;
 /// Draw order is significant, not incidental -- each pass lands on top of the previous one with no depth buffer
 /// (SpriteEffectBatch draws in call order): the flat fill first so everything else has something to draw over,
 /// then the ground (a terrain's sprite is its background; terrain with none shows the flat fill under its glyph), the
-/// ground marks, the walls' tops, and the occupant pass. The glow is not a pass: the sprite effect lights each draw as it is made (see Draw).
+/// areas auras cover, the ground marks, the walls' tops, and the occupant pass. The glow is not a pass: the sprite effect lights each draw as it is made (see Draw).
 /// </para>
 /// </remarks>
 public sealed class MapRenderer : IDisposable
@@ -44,6 +44,9 @@ public sealed class MapRenderer : IDisposable
     internal const int TinyGridDimension = 3;
     /// <summary>How long one cycle of churned ground, or of a tremor's rings, takes: 2 s of simulation frames.</summary>
     private const int FeltMotionCycleFrames = 120;
+
+    /// <summary>How long one cycle of an area's ring takes: 1 s of simulation frames, as often as auras apply.</summary>
+    private const int AreaRingCycleFrames = 60;
 
     private const float HealthBarWidthFraction = 0.9f;
     private const int HealthBarHeightPixels = 4;
@@ -145,10 +148,10 @@ public sealed class MapRenderer : IDisposable
     private readonly Func<TileWallSlab, Rectangle> _tallSlabRectangleOf;
     private readonly Action<SpriteEffectBatch, MapImageKey> _drawTopsIntoCache;
 
-    /// <summary>Floors, off-map black and the cached walls' faces over the flat fill, rendered unlit and lit by the glow when blitted -- so the fill is lit once, as part of the image, and never drawn under it. Null until the first Update that finds a GraphicsDevice, and permanently null for a headless renderer that never gets one, which may Update but never Draw. Built on first use because UiRenderService only receives a GraphicsDevice in the host's LoadContent.</summary>
+    /// <summary>Floors, off-map black and the cached walls' faces over the flat fill, rendered unlit and lit when blitted -- so the fill is lit once, as part of the image, and never drawn under it. Null until the first Update that finds a GraphicsDevice, and permanently null for a headless renderer that never gets one, which may Update but never Draw. Built on first use because UiRenderService only receives a GraphicsDevice in the host's LoadContent.</summary>
     private MapTileLayerCache? _groundCache;
 
-    /// <summary>The cached walls' tops, a separate image from _groundCache because tops are never lit: a top is the wall's roof, rows above the floor the glow lies on. Null until a wall plan has any.</summary>
+    /// <summary>The cached walls' tops, a separate image from _groundCache because tops cover the areas and ground marks drawn between the two. Null until a wall plan has any.</summary>
     private MapTileLayerCache? _topsCache;
 
     /// <summary>The auras' glow as the texture the sprite effect reads, rebuilt when the grid or the auras change.</summary>
@@ -164,10 +167,14 @@ public sealed class MapRenderer : IDisposable
     private readonly MapChurnTexels _churnTexels;
     private readonly MapChurnTexture _churnTexture = new();
 
+    /// <summary>The areas auras cover, rebuilt when the grid, the sight, the auras or what they mean to the player change.</summary>
+    private readonly MapAreaTexels _areaTexels;
+    private readonly MapAreaTexture _areaTexture = new();
+
     /// <summary>Whether DrawVisual's draws are lit by the light: while DrawMap draws to the screen, never while an image is rendered for its cache (the light is applied as the image is drawn).</summary>
     private bool _lightsDraws;
 
-    /// <summary>The pulse sources reaching the view this frame, collected in Draw (AuraView.CopyPulseSourcesReaching).</summary>
+    /// <summary>The pulse sources reaching the view this frame (UpdateAreas), without the lights once Draw has brought the areas up to date.</summary>
     private readonly List<PulseSourceReach> _pulseSourcesInView = [];
 
     /// <summary>The grid _wallPlan was last planned for; the cached tops and the occupant pass's overhangs read the plan, so it must match what is drawn.</summary>
@@ -197,6 +204,7 @@ public sealed class MapRenderer : IDisposable
         _glowTexture = new MapGlowTexture(new MapGlowTexels(mapView, new AuraGlowBlend(auraView)));
         _lightTexture = new MapLightTexture(new MapLightTexels(mapView));
         _churnTexels = new MapChurnTexels(mapView, entityMotion);
+        _areaTexels = new MapAreaTexels(mapView, auraView);
         _terrainCells = new MapTerrainCells(mapView, spriteSheetService.Sprites);
         _wallSight = new MapWallSight(camera, _wallPlan);
         _entityLayout = new MapEntityLayout(mapView, camera, entityMotion, spriteSheetService, _terrainCells, _wallSight.CutWalls);
@@ -228,6 +236,7 @@ public sealed class MapRenderer : IDisposable
         _glowTexture.Dispose();
         _lightTexture.Dispose();
         _churnTexture.Dispose();
+        _areaTexture.Dispose();
         _groundRing.Dispose();
         _shadowShapes.Dispose();
         _groundCache = null;
@@ -251,6 +260,7 @@ public sealed class MapRenderer : IDisposable
             _sight = value;
             _entityPicker.Sight = value;
             _lightTexture.Invalidate();
+            _areaTexels.Invalidate();
         }
     }
 
@@ -262,6 +272,7 @@ public sealed class MapRenderer : IDisposable
         _topsCache?.Invalidate();
         _glowTexture.Invalidate();
         _lightTexture.Invalidate();
+        _areaTexels.Invalidate();
         _plannedWalls.Invalidate();
     }
 
@@ -343,16 +354,16 @@ public sealed class MapRenderer : IDisposable
         return hash.ToHashCode();
     }
 
-    /// <summary>Draws one frame of the map: the flat fill, the ground, the ground marks, the walls' tops, then the occupant pass -- lit by the auras' glow.</summary>
+    /// <summary>Draws one frame of the map: the flat fill, the ground, the areas auras cover, the ground marks, the walls' tops, then the occupant pass, whatever stands on the ground lit by the auras' glow.</summary>
     /// <remarks>
     /// Drawn into the UI's one pass (UiRenderService.Batch), in its place among the windows and under their draw offset
     /// and clip: the map sets the batch's Glow for its own draws and clears it after, so nothing
     /// drawn before or after reads the map's light. The ground and the tops are
     /// blitted from their cached images when those match what the camera shows, and drawn directly otherwise (the frame or two
     /// before the first render, a camera moved since Update) -- the same pixels at the old cost.
-    /// The glow is light, not an overlay: the effect reads it from a texture of one texel per tile (MapGlowTexels) for what
-    /// stands on the ground -- the fill, the ground and walls' faces at each pixel, everything else standing along its footprint's ground row --
-    /// and never for walls' tops or the cues drawn over the map (health bars, badges).
+    /// The glow is light, not an overlay: the effect reads it from a texture of one texel per tile (MapGlowTexels) for the
+    /// creatures and things on the ground, along their footprint's ground row, and never for the ground itself, whose glow is the areas' fill
+    /// (MapAreaTexels), walls, or the cues drawn over the map (health bars, badges).
     /// </remarks>
     /// <param name="watchedEntityIds">The entities whose drawn sprites overhangs fade over, so whoever stands behind a wall stays visible.</param>
     /// <param name="groundMarks">Rings drawn on the ground, unlit, after it and before anything standing on it -- the host's selection.</param>
@@ -362,7 +373,7 @@ public sealed class MapRenderer : IDisposable
         var key = MapImageKey.Of(_camera, mapLayer);
         var reach = _camera.Projection.ReachBox;
         var glowRegion = _camera.GridRegionWith(MapGlowTexels.OverscanFor(reach));
-        _auraView.CopyPulseSourcesReaching(glowRegion.MinX, glowRegion.MinY, glowRegion.MaxXExclusive, glowRegion.MaxYExclusive, mapLayer, _pulseSourcesInView);
+        UpdateAreas(key);
         RemoveLightSources(_pulseSourcesInView);
         var glowTexture = _glowTexture.Ensure(_renderService.GraphicsDevice, key, glowRegion, GlowVersionOf(_auraView.Version, _pulseSourcesInView), _pulseSourcesInView);
         var batch = _renderService.Batch;
@@ -371,7 +382,10 @@ public sealed class MapRenderer : IDisposable
         var churn = _churnTexels.HasAny
             ? new SpriteEffectChurn(_churnTexture.Ensure(batch.GraphicsDevice, _churnTexels), _churnTexels.OriginTile, FeltMotionPhase)
             : SpriteEffectChurn.None;
-        batch.Glow = SpriteEffectGlow.OverTileGrid(glowTexture, _camera.GridTransform, new Point(glowRegion.MinX - key.Scroll.X, glowRegion.MinY - key.Scroll.Y), lightTexture) with { Churn = churn };
+        var area = _areaTexels.HasAny
+            ? new SpriteEffectArea(_areaTexture.Ensure(batch.GraphicsDevice, _areaTexels), AreaPalette.Harmful, AreaPalette.Beneficial, AreaPalette.NotForYou, AreaRingPhase)
+            : SpriteEffectArea.None;
+        batch.Glow = SpriteEffectGlow.OverTileGrid(glowTexture, _camera.GridTransform, new Point(glowRegion.MinX - key.Scroll.X, glowRegion.MinY - key.Scroll.Y), lightTexture) with { Churn = churn, Area = area };
         try
         {
             DrawMap(batch, key, watchedEntityIds, groundMarks, _groundRing.TextureFor(batch.GraphicsDevice));
@@ -386,8 +400,10 @@ public sealed class MapRenderer : IDisposable
     internal void DrawInto<TTarget>(TTarget target, int mapLayer, IReadOnlyList<int> watchedEntityIds, IReadOnlyList<MapGroundMark> groundMarks, Texture2D groundRingTexture)
         where TTarget : ISpriteDrawTarget
     {
+        var key = MapImageKey.Of(_camera, mapLayer);
         _churnTexels.Build(_camera.GridRegionWith(MapGlowTexels.OverscanFor(_camera.Projection.ReachBox)), mapLayer, _sight);
-        DrawMap(target, MapImageKey.Of(_camera, mapLayer), watchedEntityIds, groundMarks, groundRingTexture);
+        UpdateAreas(key);
+        DrawMap(target, key, watchedEntityIds, groundMarks, groundRingTexture);
     }
 
     private void DrawMap<TTarget>(TTarget batch, MapImageKey key, IReadOnlyList<int> watchedEntityIds, IReadOnlyList<MapGroundMark> groundMarks, Texture2D groundRingTexture)
@@ -407,19 +423,20 @@ public sealed class MapRenderer : IDisposable
     private void DrawMapLit<TTarget>(TTarget batch, MapImageKey key, IReadOnlyList<int> watchedEntityIds, IReadOnlyList<MapGroundMark> groundMarks, Texture2D groundRingTexture)
         where TTarget : ISpriteDrawTarget
     {
-        var litAtPixel = SpriteDrawStyle.Plain.WithGlowAtPixel().WithLight();
+        var lit = SpriteDrawStyle.Plain.WithLight();
         var cacheBatch = batch as SpriteEffectBatch;
 
-        if (cacheBatch is null || _groundCache?.Draw(cacheBatch, key, -_camera.RenderPixelOffset, litAtPixel) != true)
+        if (cacheBatch is null || _groundCache?.Draw(cacheBatch, key, -_camera.RenderPixelOffset, lit) != true)
         {
-            batch.FillRectangle(_camera.GridScreenBounds, MapFillColor, litAtPixel);
-            DrawGroundDirectly(batch, key, _camera.RenderPixelOffset, SpriteGlow.AtPixel);
+            batch.FillRectangle(_camera.GridScreenBounds, MapFillColor, lit);
+            DrawGroundDirectly(batch, key, _camera.RenderPixelOffset);
         }
         else if (!_plannedWalls.IsCurrentFor(key))
         {
             PlanWalls(key);
         }
 
+        DrawAreas(batch);
         DrawChurnedGround(batch, key);
         DrawCreaturesBelow(batch, key);
         DrawGroundMarks(batch, key, groundMarks, groundRingTexture);
@@ -435,6 +452,31 @@ public sealed class MapRenderer : IDisposable
 
     /// <summary>How far through its cycle what is felt moving is, 0 to 1; it holds still while the game is paused.</summary>
     private float FeltMotionPhase => _entityMotion.CurrentFrame % FeltMotionCycleFrames / (float)FeltMotionCycleFrames;
+
+    /// <summary>How far through its cycle an area's ring is, 0 to 1; it holds still while the game is paused.</summary>
+    private float AreaRingPhase => _entityMotion.CurrentFrame % AreaRingCycleFrames / (float)AreaRingCycleFrames;
+
+    /// <summary>Collects the pulse sources around the view and brings the areas up to date with them.</summary>
+    private void UpdateAreas(MapImageKey key)
+    {
+        var glowOverscan = MapGlowTexels.OverscanFor(_camera.Projection.ReachBox);
+        var readArea = _camera.GridRegionWith(glowOverscan.Plus(MapAreaTexels.ReadMargin));
+        _auraView.CopyPulseSourcesReaching(readArea.MinX, readArea.MinY, readArea.MaxXExclusive, readArea.MaxYExclusive, key.MapLayer, _pulseSourcesInView);
+        _areaTexels.Update(key, _camera.GridRegionWith(TileOverscan.None), _camera.GridRegionWith(glowOverscan), readArea, _sight, _pulseSourcesInView);
+    }
+
+    /// <summary>The areas auras cover, each with its edge (MapAreaTexels), as one quad over the tiles that show any: on the ground, under everything else.</summary>
+    private void DrawAreas<TTarget>(TTarget batch)
+        where TTarget : ISpriteDrawTarget
+    {
+        if (!_areaTexels.HasAny)
+        {
+            return;
+        }
+
+        var bounds = _camera.ScreenBoundsOf(_areaTexels.DrawnTiles);
+        batch.FillRectangle(new Vector2(bounds.X, bounds.Y) - _camera.RenderPixelOffset, new Vector2(bounds.Width, bounds.Height), 0f, Vector2.Zero, Color.White, new SpriteDrawStyle(SpriteDrawMode.AreaIndicator));
+    }
 
     /// <summary>Rings around each creature felt moving overhead (Tremors), lying flat where it stands and following its steps. Over everything and unlit, since they are felt through walls and darkness.</summary>
     private void DrawTremors<TTarget>(TTarget batch, MapImageKey key)
@@ -468,7 +510,7 @@ public sealed class MapRenderer : IDisposable
 
     /// <summary>
     /// Renders the ground at whole-tile positions with no sub-tile offset, unlit, for MapTileLayerCache to capture into its
-    /// texture -- the caller applies the offset once when blitting that texture, and the glow with it.
+    /// texture -- the caller applies the offset once when blitting that texture, and the light with it.
     /// </summary>
     /// <remarks>
     /// Terrain is drawn as its own full pass, ahead of every occupant, and that ordering is
@@ -483,7 +525,7 @@ public sealed class MapRenderer : IDisposable
     {
         using (EngineHooks.FrameCost(TerrainCacheRebuildFrameCostRow))
         {
-            DrawGroundDirectly(batch, key, Vector2.Zero, SpriteGlow.None);
+            DrawGroundDirectly(batch, key, Vector2.Zero);
         }
     }
 
@@ -531,8 +573,8 @@ public sealed class MapRenderer : IDisposable
         return new Rectangle((int)topLeft.X, (int)topLeft.Y, (int)size.X, (int)size.Y);
     }
 
-    /// <summary>The uncached path for the ground: the same floors, off-map black and cached walls' faces MapTileLayerCache captures, drawn straight to the screen at the given sub-tile offset. Used to render into the cache (offset zero, unlit) and as Draw's fallback when the cache doesn't match (lit at each pixel, as the blit is). Either way it re-plans the walls, so the tops and the overhangs the occupant pass draws always match the image.</summary>
-    private void DrawGroundDirectly<TTarget>(TTarget batch, MapImageKey key, Vector2 pixelOffset, SpriteGlow glow)
+    /// <summary>The uncached path for the ground: the same floors, off-map black and cached walls' faces MapTileLayerCache captures, drawn straight to the screen at the given sub-tile offset. Used to render into the cache (offset zero) and as Draw's fallback when the cache doesn't match. Either way it re-plans the walls, so the tops and the overhangs the occupant pass draws always match the image.</summary>
+    private void DrawGroundDirectly<TTarget>(TTarget batch, MapImageKey key, Vector2 pixelOffset)
         where TTarget : ISpriteDrawTarget
     {
         PlanWalls(key);
@@ -556,13 +598,13 @@ public sealed class MapRenderer : IDisposable
                     _camera.Projection.FillGround(batch, tile, OffMapColor, SpriteDrawStyle.Plain);
                     if (!HasDrawableSlabs(mapNodeX, mapNodeY) && _terrainCells.TryGetFace(mapNodeX, mapNodeY, out var wall))
                     {
-                        DrawVisual(batch, wall with { Sprite = null }, _mediumFontMeasurer, tile, footprintTiles: null, glow, out _);
+                        DrawVisual(batch, wall with { Sprite = null }, _mediumFontMeasurer, tile, footprintTiles: null, SpriteGlow.None, out _);
                     }
 
                     continue;
                 }
 
-                DrawFloor(batch, mapNodeX, mapNodeY, tile, glow);
+                DrawFloor(batch, mapNodeX, mapNodeY, tile, SpriteGlow.None);
             }
         }
 
@@ -575,7 +617,7 @@ public sealed class MapRenderer : IDisposable
         {
             if (!piece.IsTop)
             {
-                DrawStructurePiece(batch, piece, pixelOffset, glow);
+                DrawStructurePiece(batch, piece, pixelOffset);
             }
         }
     }
@@ -592,17 +634,17 @@ public sealed class MapRenderer : IDisposable
         {
             if (piece.IsTop)
             {
-                DrawStructurePiece(batch, piece, pixelOffset, SpriteGlow.None);
+                DrawStructurePiece(batch, piece, pixelOffset);
             }
         }
     }
 
     /// <summary>A wall's face or top on the tile it sits on, sized and placed by its sprite's placement.</summary>
-    private void DrawStructurePiece<TTarget>(TTarget batch, in MapOverhang piece, Vector2 pixelOffset, SpriteGlow glow)
+    private void DrawStructurePiece<TTarget>(TTarget batch, in MapOverhang piece, Vector2 pixelOffset)
         where TTarget : ISpriteDrawTarget
     {
         var tile = _camera.FootprintOnScreen(new Point(piece.AnchorX, piece.AnchorY), OneTile, pixelOffset);
-        DrawVisual(batch, piece.Visual, _mediumFontMeasurer, tile, new Vector2Byte(1, 1), glow, out _);
+        DrawVisual(batch, piece.Visual, _mediumFontMeasurer, tile, new Vector2Byte(1, 1), SpriteGlow.None, out _);
     }
 
     /// <summary>The tile's floor, stretched to its tile -- static, so it belongs in the cached ground image. Walls are the wall plan's.</summary>
@@ -963,8 +1005,7 @@ public sealed class MapRenderer : IDisposable
         var tile = _camera.FootprintOnScreen(isCut ? MapWallSight.WallOf(overhang) : new Point(overhang.AnchorX, overhang.AnchorY), OneTile);
         var isLowered = isCut && overhang.IsTop;
         var alpha = isLowered ? 1f : isCut ? OverhangFade.FadedAlpha : OverhangFade.AlphaFor(_wallSight.CoverOf(overhang), _watchedRectangles);
-        var glow = overhang.IsTop ? SpriteGlow.None : SpriteGlow.AtPixel;
-        DrawVisual(batch, overhang.Visual, _mediumFontMeasurer, tile, new Vector2Byte(1, 1), glow, out _, alpha);
+        DrawVisual(batch, overhang.Visual, _mediumFontMeasurer, tile, new Vector2Byte(1, 1), SpriteGlow.None, out _, alpha);
     }
 
     /// <summary>A slab or pillar of a wall, in its wall's light over its whole height; its cut piece when its wall is cut (MapWallSight), faded in front of a watched entity other than the player.</summary>
@@ -984,7 +1025,7 @@ public sealed class MapRenderer : IDisposable
         }
 
         var (topLeft, size) = TileWallSlab.RectangleOf(sprite, _camera.TileToScreen(slab.Piece.PivotTile), _camera.TileScale);
-        var style = SpriteDrawStyle.Plain with { Glow = SpriteGlow.AtGroundPoint, GroundPoint = _camera.FootprintOnScreen(wall, OneTile).GroundPoint, LitByLight = _lightsDraws };
+        var style = SpriteDrawStyle.Plain with { Glow = SpriteGlow.LightOnlyAtGroundPoint, GroundPoint = _camera.FootprintOnScreen(wall, OneTile).GroundPoint, LitByLight = _lightsDraws };
         SpriteOrGlyphRenderer.Draw(batch, _spriteSheetService, sprite, _mediumFontMeasurer, string.Empty, Color.White, topLeft, size, SpriteFit.Fill, Color.White, alpha, outline: true, style);
     }
 

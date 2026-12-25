@@ -35,7 +35,7 @@ public sealed class AuraWallTests
 
         public AuraField Field => Build.Context.AuraField;
 
-        public AuraView AuraView { get; } = new(Build.Context.AuraField, Build.Context.AuraPulses, Build.Context.Auras);
+        public AuraView AuraView { get; } = TestAuraViews.Of(Build.Context);
 
         public byte HealingAuraId => Build.Context.Auras.GetId(BuiltInAuraIds.HealingShrine);
 

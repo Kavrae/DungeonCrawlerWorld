@@ -623,6 +623,34 @@ public sealed class ContentInspectorTests
         Assert.IsTrue(harness.FieldRows.Any(row => row.Description.Label == "[0] DirectHeal (removed)"), titles);
     }
 
+    [TestMethod]
+    public void AnAurasLightExtension_IsShownOnlyWhileItEmitsLight_AndEmittingLightBuildsTheRowsAgain()
+    {
+        const string LightExtensionLabel = "Light extension";
+        var session = ItemSession.Value;
+        var harness = new Harness(session.Catalogs.ContentTypes, new Builders.Editing.GameInspectorSource(new Builders.Editing.ContentWorkspace(session), new ElementPoolService()));
+        var record = new EditableContentRecord(GameContent.AurasTable, typeof(Game.Modules.Auras.AuraDefinition), $"{{\"id\":\"{ContentGuid.Format(BoxId)}\",\"n\":\"Glow\"}}");
+        harness.Inspector.EditRequested += edit =>
+        {
+            edit.Apply(record);
+            if (edit.ChangesShape)
+            {
+                harness.Inspector.RequestRebuild([]);
+            }
+        };
+        harness.Inspector.Show(record, []);
+        harness.Frame();
+        Assert.IsFalse(harness.FieldRows.Any(row => row.Description.Label == LightExtensionLabel));
+
+        harness.Click(harness.Row("Emits light").Editor.Rectangle.Center);
+        harness.Frame();
+        Assert.IsTrue(harness.FieldRows.Any(row => row.Description.Label == LightExtensionLabel), string.Join(" | ", harness.FieldRows.Select(row => row.Description.Label.Text)));
+
+        harness.Click(harness.Row("Emits light").Editor.Rectangle.Center);
+        harness.Frame();
+        Assert.IsFalse(harness.FieldRows.Any(row => row.Description.Label == LightExtensionLabel));
+    }
+
     private sealed class OffersNewAuras(string? refusal) : IContentInspectorSource
     {
         public IReadOnlyList<ContentReferenceChoice> ReferenceChoices(string tableName) => [];

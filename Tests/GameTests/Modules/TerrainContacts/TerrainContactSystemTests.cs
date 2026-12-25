@@ -453,6 +453,8 @@ public sealed class TerrainContactSystemTests
     /// <summary>Records each application it receives, for a test about when and in what order a contact's effects apply.</summary>
     private sealed class RecordingEntry(string name, List<string> applications) : IEffectEntry
     {
+        public EffectBearing Bearing => EffectBearing.Neutral;
+
         public EffectOutcome Apply(in EffectContext context)
         {
             applications.Add($"{name} entity {context.TargetEntityId} terrain {context.Source.TerrainTypeId} frame {context.Now}");

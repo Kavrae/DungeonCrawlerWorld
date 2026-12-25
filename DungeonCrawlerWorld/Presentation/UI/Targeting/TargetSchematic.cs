@@ -1,4 +1,6 @@
+using Engine.Tiles;
 using Game.Modules.Auras;
+using Game.Modules.Sight;
 using Microsoft.Xna.Framework;
 using UIEngine.Rendering;
 
@@ -102,8 +104,8 @@ public readonly record struct TargetSchematicStroke(
     public static TargetSchematicStroke Circle(TargetSchematicStrokeRole role, Vector2 centre, float radius, float thickness) =>
         Arc(role, centre, radius, 0f, MathHelper.TwoPi, thickness);
 
-    public static TargetSchematicStroke FillCircle(TargetSchematicStrokeRole role, Vector2 centre, float radius) =>
-        new(TargetSchematicStrokeKind.FillCircle, role, centre, centre, radius, 0f, 0f, 0f, default);
+    public static TargetSchematicStroke FillCircle(TargetSchematicStrokeRole role, Vector2 centre, float radius, Color fill = default) =>
+        new(TargetSchematicStrokeKind.FillCircle, role, centre, centre, radius, 0f, 0f, 0f, default, fill);
 
     public static TargetSchematicStroke Arrowhead(TargetSchematicStrokeRole role, Vector2 tip, float pointingRadians, float length, float spreadRadians, float thickness) =>
         new(TargetSchematicStrokeKind.Arrowhead, role, tip, tip, length, pointingRadians, spreadRadians, thickness, default);
@@ -146,7 +148,7 @@ public enum TargetSchematicLabel : byte
     /// <summary>A Ring's inner radius: where its band begins.</summary>
     InnerRadius,
 
-    /// <summary>The reach of the aura it places or holds, from its source to the diamond's edge.</summary>
+    /// <summary>The reach of the aura it places or holds, from its source to the drawn edge.</summary>
     AuraRadius,
 
     /// <summary>Advanced: the nearest the aimed tile may be.</summary>
@@ -172,7 +174,20 @@ public enum TargetSchematicLabel : byte
 }
 
 /// <summary>An aura a schematic draws: its definition at the power and size it is placed or held with.</summary>
-public sealed record TargetSchematicAura(AuraDefinition Aura, int Power, int Size);
+public sealed record TargetSchematicAura(AuraDefinition Aura, int Power, int Size)
+{
+    /// <summary>Whether all it does is give light, so its light is its reach: round, and LightExtension tiles past its size.</summary>
+    public bool IsLightOnly => Aura.EmitsLight && !Aura.HasEffects;
+
+    /// <summary>How many tiles from its source it reaches: its light's radius when that is all it is, else its size.</summary>
+    public int Reach => IsLightOnly ? Size + Aura.LightExtension : Size;
+
+    /// <summary>Its strength distance tiles from its source, as a fraction of its power there: its light's (LightFalloff) when that is all it is, else its Falloff's at the nearest whole tile.</summary>
+    public float StrengthAt(float distance) =>
+        Power <= 0 ? 0f
+        : IsLightOnly ? LightFalloff.StrengthAt(distance * distance, Reach)
+        : Aura.Falloff.ValueAt(Power, Size, (int)MathF.Round(distance)) / (float)Power;
+}
 
 /// <summary>What a shape's AreaSize dimension measures.</summary>
 public enum TargetSchematicAreaMeasure : byte

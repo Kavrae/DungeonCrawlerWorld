@@ -16,6 +16,8 @@ public sealed class EffectPlacementTests
     {
         EffectPlacement IEffectEntry.Placement => Placement;
 
+        public EffectBearing Bearing => EffectBearing.Neutral;
+
         public EffectOutcome Apply(in EffectContext context)
         {
             Log.Add((context.TargetEntityId, context.TargetLocation));

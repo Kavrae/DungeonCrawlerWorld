@@ -9,7 +9,7 @@ namespace UIEngine.Rendering;
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
 public struct SpriteEffectVertex : IVertexType
 {
-    public const float Version = 9f;
+    public const float Version = 10f;
 
     public static readonly VertexDeclaration Declaration = new(
         new VertexElement(0, VertexElementFormat.Vector2, VertexElementUsage.Position, 0),

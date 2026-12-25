@@ -128,7 +128,7 @@ public sealed class ActionTargetingController(
     /// <summary>
     /// Every entity but the player mid-windup within the Local tier, with where its windup would land if it ended
     /// now and whether that action is Dodgeable -- so MapGameOverlay can telegraph an enemy's incoming attack
-    /// (red/yellow, see CombatTargetPalette), following a Target-mode target. The player's own is PendingWindupTargetTiles.
+    /// (orange or hatched magenta, see AreaPalette), following a Target-mode target. The player's own is PendingWindupTargetTiles.
     /// </summary>
     /// <remarks>
     /// Which windups count as Local is ActionStateView.CopyLocalPendingWindups'. One too far away for the player to see

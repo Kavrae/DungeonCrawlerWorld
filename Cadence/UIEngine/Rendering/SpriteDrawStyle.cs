@@ -34,6 +34,9 @@ public enum SpriteDrawMode : byte
 
     /// <summary>Plain, blurred over ModeParameter pixels each way; the draw spreads that far past its own edges (WithBlur). Not for outlined text, whose outline would blur over its fill.</summary>
     Blur = 9,
+
+    /// <summary>Not the texel: the batch's areas (SpriteEffectGlow.Area) at each pixel -- the glow under it in the light, and over it, unlit, each area's line, gradient and ring. Drawn with FillRectangle as one quad over the tiles they cover.</summary>
+    AreaIndicator = 10,
 }
 
 /// <summary>Where a draw reads the batch's glow texture (SpriteEffectGlow), if at all.</summary>
@@ -47,13 +50,16 @@ public enum SpriteGlow : byte
 
     /// <summary>Lit by the glow at one ground point (SpriteDrawStyle.GroundPoint): something standing takes the light of the ground it stands on, whole, and nothing it reaches over changes it.</summary>
     AtGroundPoint = 2,
+
+    /// <summary>Unlit by the glow, but LitByLight reads the light at GroundPoint as AtGroundPoint does: something standing that auras don't colour.</summary>
+    LightOnlyAtGroundPoint = 3,
 }
 
 /// <summary>What a draw asks of the sprite effect: carried in each SpriteEffectVertex, ignored by a SpriteBatch.</summary>
-/// <param name="GroundPoint">For AtGroundPoint, the point in draw space the glow and light are read at -- the centre of the footprint's front tile.</param>
+/// <param name="GroundPoint">For AtGroundPoint and LightOnlyAtGroundPoint, the point in draw space the glow and light are read at -- the centre of the footprint's front tile.</param>
 /// <param name="OutlineOnly">A glyph drawn as its one-pixel black outline -- the layer SpriteEffectBatch.DrawOutlinedString draws under the fill.</param>
 /// <param name="ModeParameter">What Mode measures: for FadeInward and FadeOutward, how many screen pixels the fade runs over; for SoundWaves, how far through a cycle they are, in 256ths; for Blur, its radius in screen pixels.</param>
-/// <param name="LitByLight">Multiplied by the batch's light (SpriteEffectGlow.LightTexture) at the point the glow is read from -- each pixel, or the ground point for AtGroundPoint: darkened where it is dark, greyed where it is only remembered. Only a map's draws set it.</param>
+/// <param name="LitByLight">Multiplied by the batch's light (SpriteEffectGlow.LightTexture) at the point the glow is read from -- each pixel, or the ground point for AtGroundPoint and LightOnlyAtGroundPoint: darkened where it is dark, greyed where it is only remembered. Only a map's draws set it.</param>
 public readonly record struct SpriteDrawStyle(SpriteDrawMode Mode, SpriteGlow Glow = SpriteGlow.None, Vector2 GroundPoint = default, bool OutlineOnly = false, byte ModeParameter = 0, bool LitByLight = false)
 {
     public static SpriteDrawStyle Plain => default;

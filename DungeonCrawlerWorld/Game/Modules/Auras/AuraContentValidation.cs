@@ -36,6 +36,11 @@ public static class AuraContentValidation
             problems.Add(PathCosts.ProblemText("Aura", aura.Name, aura.PathCost));
         }
 
+        if (aura.LightExtension > AuraDefinition.MaximumLightExtension)
+        {
+            problems.Add($"Aura \"{aura.Name}\" has a light extension of {aura.LightExtension}; the most is {AuraDefinition.MaximumLightExtension}.");
+        }
+
         foreach (var effect in aura.Effects)
         {
             foreach (var entry in effect.Entries)

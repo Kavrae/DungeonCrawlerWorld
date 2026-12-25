@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Engine.Text;
 using Engine.Content;
@@ -20,6 +21,10 @@ public abstract class DelegatingContentInspectorSource(IContentInspectorSource i
     public virtual IReadOnlyList<ContentField> FieldsInDisplayOrder(ContentSchema schema) => inner.FieldsInDisplayOrder(schema);
 
     public virtual bool StartsClosed(ContentSchema schema, ContentField field) => inner.StartsClosed(schema, field);
+
+    public virtual bool IsFieldShown(ContentSchema schema, ContentField field, JsonElement json) => inner.IsFieldShown(schema, field, json);
+
+    public virtual bool DecidesShownFields(ContentSchema schema, ContentField field) => inner.DecidesShownFields(schema, field);
 
     public virtual string? GroupOf(ContentSchema schema, ContentField field) => inner.GroupOf(schema, field);
 

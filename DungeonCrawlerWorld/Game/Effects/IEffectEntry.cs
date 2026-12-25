@@ -1,5 +1,6 @@
 using Engine.Tags;
 using Game.Modules.Auras;
+using Game.Modules.Immunity;
 using Game.Modules.StatModifiers;
 
 namespace Game.Effects;
@@ -15,6 +16,13 @@ namespace Game.Effects;
 /// </remarks>
 public interface IEffectEntry
 {
+    /// <summary>Whether this helps or hurts whoever it lands on.</summary>
+    EffectBearing Bearing { get; }
+
+    /// <summary>What Bearing comes to for the player as they are now: Neutral when this can't do anything to them.</summary>
+    /// <remarks>Only reads: a refusal it finds is never announced.</remarks>
+    EffectBearing BearingOnPlayer(int playerEntityId, in DamageImmunities immunities) => Bearing;
+
     /// <summary>The gameplay tags this entry names, each of which a module in the build must declare and the Activation domain must accept (GameTagDomains).</summary>
     IEnumerable<GameplayTag> ReferencedTags => [];
 
