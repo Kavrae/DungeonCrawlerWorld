@@ -4,6 +4,7 @@ using SpriteFormat;
 using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.UI;
+using Workshop.Palettes;
 using Workshop.Sprites;
 
 namespace Workshop.Tests.Browsing;
@@ -43,6 +44,23 @@ public sealed class SpriteSheetWindowTests
         var second = Open(pool, entry);
         Assert.AreSame(first, second, "The pool hands the same pane out again.");
         Assert.IsTrue(second.ChildElements.OfType<SpriteSheetView>().Any(), "Its sheet is built again, not left as it was closed.");
+    }
+
+    [TestMethod]
+    public void ASheetViewHandedOutAgain_HasTheStandardBackground()
+    {
+        var pool = new ElementPoolService();
+        var services = new ElementServices(TestFonts.Shared, TestTextColors.Empty, pool, new UiRenderService());
+        pool.RegisterFactory(() => new SpriteSheetView(services));
+
+        var first = pool.CreateElement<SpriteSheetView>(null, new ElementOptions());
+        Assert.AreEqual(SpritesTabPalette.ViewBackground, first.ContentColor);
+        first.SetContentColor(Color.Magenta);
+        pool.CloseElement(first);
+
+        var second = pool.CreateElement<SpriteSheetView>(null, new ElementOptions());
+        Assert.AreSame(first, second);
+        Assert.AreEqual(SpritesTabPalette.ViewBackground, second.ContentColor);
     }
 
     private static SpriteSheetWindow Open(ElementPoolService pool, SpriteManifestEntry entry)

@@ -72,7 +72,7 @@ public sealed class InventoryGridContent(
     public static readonly Vector2 CellSize = new(36, 36);
 
     /// <summary>Width multiplier for a shop-mode cell (see ShopItemStackCell) -- 4x wider than CellSize at the same height, room for sprite + name + price instead of just an icon. internal, not private -- ShopWindow derives its own fixed grid width from this and CellSize/CellGap rather than hand-duplicating the number.</summary>
-    internal const float ShopCellWidthMultiplier = 4f;
+    internal const float ShopCellWidthMultiplier = 6f;
 
     internal const float CellGap = 1f;
 
@@ -241,7 +241,7 @@ public sealed class InventoryGridContent(
         _versionWatcher.HasChanged(_inventoryView.GetVersion(entityId));
     }
 
-    /// <summary>Whichever cell type/size is currently active -- ShopItemStackCell at 4x width while a shop is open (see MapViewState.OpenShopEntityId), plain InventoryItemStackCell at CellSize otherwise. Read by both this grid's own layout (RebuildCells/ComputeColumnCount) and, transiently, by whatever triggered the mode change.</summary>
+    /// <summary>Whichever cell type/size is currently active -- ShopItemStackCell at ShopCellWidthMultiplier times the width while a shop is open (see MapViewState.OpenShopEntityId), plain InventoryItemStackCell at CellSize otherwise. Read by both this grid's own layout (RebuildCells/ComputeColumnCount) and, transiently, by whatever triggered the mode change.</summary>
     private bool _isShopMode;
 
     /// <summary>Whether this grid draws Card cells (ShopItemStackCell) rather than Icon ones -- ComputeShowsCards, read each update.</summary>
@@ -1158,7 +1158,6 @@ public sealed class InventoryGridContent(
                 Hierarchy = new ElementHierarchyOptions { CanContainChildren = false },
                 Layout = new ElementLayoutOptions { RelativePosition = position, Size = cellSize, DisplayMode = ElementDisplayMode.Fixed },
                 Chrome = new ElementChromeOptions { ShowBorder = true, CanUserFocus = false },
-                Content = new ElementContentOptions { ContentColor = Color.Transparent },
             };
 
             InventoryItemStackCell cell = tradeGridIsShopSide is not null

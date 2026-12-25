@@ -83,8 +83,8 @@ public sealed class TradeWindowController(
     }
 
     /// <summary>
-    /// Opens the trade window centered on screen, then re-anchors the player's own inventory
-    /// window (left) and the just-opened shop window (right) beside it, top edges aligned. Subscribes
+    /// Opens the trade window, then puts the player's own inventory window (left), it and the
+    /// just-opened shop window (right) in a row, top edges aligned (TradeWindowRow). Subscribes
     /// to the inventory window's own Closed event in addition to relying on ShopWindowController.OnClosed: if the player's
     /// inventory window could close and reopen fresh while a trade with one shop is still
     /// mid-flight, walking up to a second, different shop must never resume or get confused by
@@ -122,16 +122,10 @@ public sealed class TradeWindowController(
         _layers.Add(UiLayer.DynamicHud, window);
         itemWindows.Join(window);
 
-        var screenSize = mapWindow.CurrentSize;
-        var centeredPosition = RectangleClamp.ClampInside((screenSize - window.CurrentSize) / 2f, window.CurrentSize, screenSize);
-        window.SetRelativePosition(centeredPosition);
-
-        var leftPosition = new Vector2(centeredPosition.X - WindowCascadePlacement.Gap - inventoryWindow.CurrentSize.X, centeredPosition.Y);
-        inventoryWindow.SetRelativePosition(RectangleClamp.ClampInside(leftPosition, inventoryWindow.CurrentSize, screenSize));
-
-        var shopSize = shopWindowController.Window?.CurrentSize ?? Vector2.Zero;
-        var rightPosition = new Vector2(centeredPosition.X + window.CurrentSize.X + WindowCascadePlacement.Gap, centeredPosition.Y);
-        shopWindowController.SetPosition(RectangleClamp.ClampInside(rightPosition, shopSize, screenSize));
+        var row = TradeWindowRow.Plan(mapWindow.CurrentSize, inventoryWindow.CurrentSize, window.CurrentSize, shopWindowController.Window?.CurrentSize ?? Vector2.Zero);
+        window.SetRelativePosition(row.Trade);
+        inventoryWindow.SetRelativePosition(row.Inventory);
+        shopWindowController.SetPosition(row.Shop);
 
         _window = window;
         _pendingCloseReason = CloseReason.Direct;

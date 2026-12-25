@@ -24,7 +24,6 @@ public sealed class SpritePlacementPreview(ElementServices services)
 
     private const int CrosshairHalfLength = 6;
 
-    private static Color BackgroundColor => SpritesTabPalette.ViewBackground;
     private static Color GridColor => SpritesTabPalette.PlacementGrid;
     private static Color FootprintColor => SpritesTabPalette.Footprint;
     private static Color ReachBoxColor => SpritesTabPalette.ReachBox;
@@ -51,6 +50,12 @@ public sealed class SpritePlacementPreview(ElementServices services)
     public int FootprintTiles { get; set; } = 1;
 
     protected override bool RequiresContentViewport => true;
+
+    public override void Build(Element? parent, ElementOptions options)
+    {
+        base.Build(parent, options);
+        SetContentColor(options.Content?.ContentColor ?? SpritesTabPalette.ViewBackground);
+    }
 
     public void Configure(SpriteCellDrawer drawer) => _drawer = drawer;
 
@@ -94,7 +99,6 @@ public sealed class SpritePlacementPreview(ElementServices services)
     {
         _drawnPieces.Clear();
         var transform = TransformFor(viewSize);
-        batch.FillRectangle(new Rectangle(0, 0, (int)viewSize.X, (int)viewSize.Y), BackgroundColor, SpriteDrawStyle.Plain);
         _drawer.Projection.FillGround(batch, _drawer.Projection.FootprintOnScreen(transform, Point.Zero, new Point(FootprintTiles, FootprintTiles)), FootprintColor, SpriteDrawStyle.Plain);
         TileGroundLines.DrawGrid(batch, transform, new Point(-GridTilesAround, -GridTilesAround), new Point(FootprintTiles + GridTilesAround, FootprintTiles + GridTilesAround), GridColor);
 

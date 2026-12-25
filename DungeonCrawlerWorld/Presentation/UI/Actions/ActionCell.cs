@@ -12,6 +12,7 @@ using UIEngine.Fonts;
 using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.UI;
+using UIEngine.UI.ColorPalettes;
 
 namespace Presentation.UI.Actions;
 
@@ -43,6 +44,7 @@ public sealed class ActionCell(ElementServices services, SpriteSheetService spri
     private Color _glyphColor;
     private FontStashTextMeasurer _glyphFontMeasurer = null!;
     private SpriteFontBase _costFont = null!;
+    private SpriteFontBase _keyLabelFont = null!;
     private SpriteFontBase _nameFont = null!;
 
     /// <summary>The name as drawn in Card view, shortened to the cell.</summary>
@@ -98,27 +100,23 @@ public sealed class ActionCell(ElementServices services, SpriteSheetService spri
         CompareState = CellCompareState.None;
         _glyphFontMeasurer = FontService.GetTextMeasurer(FontService.GetFont((int)(cellSize.Y * GameFontChrome.InventoryStackIconGlyphFontFraction)));
         _costFont = FontService.GetFont((int)(cellSize.Y * GameFontChrome.HotbarOverlayFontFraction));
+        _keyLabelFont = HotkeyKeyLabel.FontFrom(FontService);
         _nameFont = FontService.GetFont((int)(cellSize.Y * GameFontChrome.InventoryStackBadgeFontFraction));
         IsCard = cellSize.X > cellSize.Y;
+    }
+
+    protected override Color ContentBackgroundColor => WindowPalette.GridSquareBase;
+
+    protected override void AddHighlightsUnderContent(List<ElementHighlight> highlights)
+    {
+        base.AddHighlightsUnderContent(highlights);
+        GridCellHighlights.AddTo(highlights, IsContextMenuTarget, IsSelected, IsPointerOver, CompareState);
     }
 
     public override void DrawContent(GameTime gameTime)
     {
         var spriteBatch = Render.Batch;
         var bounds = LocalContentRectangle;
-
-        GridSquareRenderer.DrawBase(spriteBatch, bounds);
-        GridSquareRenderer.DrawStateOverlay(spriteBatch, bounds,
-            IsContextMenuTarget ? GridSquareState.ContextMenuTarget
-            : IsSelected ? GridSquareState.Selected
-            : IsPointerOver ? GridSquareState.Hovered
-            : GridSquareState.Normal);
-
-        if (CompareState == CellCompareState.Eligible)
-        {
-            GlowRenderer.Draw(spriteBatch, bounds, InventoryItemStackCell.CompareEligibleGlowColor, GlowMode.ExteriorFade);
-            GlowRenderer.Draw(spriteBatch, bounds, InventoryItemStackCell.CompareEligibleGlowColor, GlowMode.InteriorFade);
-        }
 
         var isGreyedOut = IsBlocked || CompareState == CellCompareState.Ineligible;
         _icon.SpriteTint = isGreyedOut ? Color.Gray : Color.White;
@@ -134,7 +132,7 @@ public sealed class ActionCell(ElementServices services, SpriteSheetService spri
 
         if (KeyLabel is { } keyLabel)
         {
-            HotkeyKeyLabel.Draw(spriteBatch, _costFont, keyLabel, iconBounds);
+            HotkeyKeyLabel.Draw(spriteBatch, _keyLabelFont, keyLabel, iconBounds);
         }
 
         var costsLeft = bounds.X + BadgePadding;

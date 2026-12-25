@@ -235,16 +235,7 @@ public sealed class DropdownField(ElementServices services, DropdownController d
         dropdowns.OpenBelow(this, _options, SelectedIndex, ListMaximumHeight);
     }
 
-    /// <summary>Draws the focus mark over everything else while focused.</summary>
-    public override void Draw(GameTime gameTime)
-    {
-        base.Draw(gameTime);
-
-        if (IsFocused)
-        {
-            DrawFocusIndicator(Rectangle);
-        }
-    }
+    protected internal override Rectangle? FocusBorderRectangle => Rectangle;
 
     /// <summary>Draws the arrow; the text is the label child's.</summary>
     public override void DrawContent(GameTime gameTime) => DrawArrow(Render.Batch, LocalContentRectangle);

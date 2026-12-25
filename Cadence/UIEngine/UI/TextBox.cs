@@ -1353,13 +1353,5 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
         }
     }
 
-    public override void Draw(GameTime gameTime)
-    {
-        base.Draw(gameTime);
-
-        if (IsFocused)
-        {
-            DrawFocusIndicator(Rectangle);
-        }
-    }
+    protected internal override Rectangle? FocusBorderRectangle => Rectangle;
 }

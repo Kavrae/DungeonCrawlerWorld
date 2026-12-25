@@ -34,7 +34,6 @@ public sealed class SpriteSheetView(ElementServices services)
     private SpriteCellDrawer _drawer = null!;
     private SpriteSheetRecord? _sheet;
     private SpriteCellSelection? _selected;
-    private Color _background = SpritesTabPalette.ViewBackground;
     private float _zoom = 1f;
     private float _openingZoom;
     private Vector2 _pan;
@@ -51,6 +50,12 @@ public sealed class SpriteSheetView(ElementServices services)
 
     protected override bool RequiresContentViewport => true;
 
+    public override void Build(Element? parent, ElementOptions options)
+    {
+        base.Build(parent, options);
+        SetContentColor(options.Content?.ContentColor ?? SpritesTabPalette.ViewBackground);
+    }
+
     public void Configure(SpriteCellDrawer drawer) => _drawer = drawer;
 
     /// <summary>Raised when a click lands on one of the entry's marked cells: the selected cell when it is one of those there, else the first listed.</summary>
@@ -58,9 +63,6 @@ public sealed class SpriteSheetView(ElementServices services)
 
     /// <summary>Raised when a press is released to place: with the grid cell pressed and the one released over (equal for a click).</summary>
     public event Action<(int Column, int Row), (int Column, int Row)>? PlaceRequested;
-
-    /// <summary>The colour behind the sheet.</summary>
-    public void SetBackground(Color background) => _background = background;
 
     /// <summary>Shows sheet, cut by its grid, with entry's cells on it marked and selected outlined; nothing marked when entry is null.</summary>
     /// <param name="gameScale">The scale the game draws it at (SpriteGameScale): what a different sheet than before, or the same one at a different scale, opens at.</param>
@@ -99,7 +101,6 @@ public sealed class SpriteSheetView(ElementServices services)
     public override void DrawContent(GameTime gameTime)
     {
         var spriteBatch = Render.Batch;
-        spriteBatch.FillRectangle(new Rectangle(0, 0, (int)ContentSize.X, (int)ContentSize.Y), _background);
 
         if (_sheet is not { } sheet || _drawer.TextureOf(sheet) is not { } texture)
         {

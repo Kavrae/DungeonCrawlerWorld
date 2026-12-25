@@ -226,7 +226,6 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
                 Hierarchy = new ElementHierarchyOptions { CanContainChildren = false },
                 Layout = new ElementLayoutOptions { RelativePosition = position, Size = cellSize, DisplayMode = ElementDisplayMode.Fixed },
                 Chrome = new ElementChromeOptions { ShowBorder = true, CanUserFocus = false },
-                Content = new ElementContentOptions { ContentColor = Color.Transparent },
             });
             cell.Configure(entry.Subject, entry.Name, entry.SpriteId, entry.Glyph, entry.GlyphColor, cellSize);
             cell.Clicked += _ => SelectCell(cell);

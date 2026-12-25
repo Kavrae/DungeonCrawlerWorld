@@ -35,8 +35,16 @@ public abstract class PressableElement(ElementServices services) : Element(servi
         ShowsHoverHighlight = true;
     }
 
-    /// <summary>Draws the hover highlight over the control's own fill, under what it shows, while it is hovered and shows one.</summary>
-    protected void DrawHoverHighlight() => DrawHoverHighlight(ToContentLocal(_contentState.BackgroundRectangle));
+    /// <summary>The hover highlight over the control's own fill, under what it shows, while it is hovered and shows one.</summary>
+    /// <remarks>A control whose highlight doesn't cover its text lights only a part of itself, which its DrawContent draws.</remarks>
+    protected internal override void AddHighlightsUnderContent(List<ElementHighlight> highlights)
+    {
+        base.AddHighlightsUnderContent(highlights);
+        if (IsHovered && ShowsHoverHighlight && HighlightsItsText)
+        {
+            HoverHighlight.AddTo(highlights);
+        }
+    }
 
     /// <summary>Draws the hover highlight over area, in content coordinates, while the control is hovered and shows one: the part of it that lights (a checkbox's box).</summary>
     protected void DrawHoverHighlight(Rectangle area)

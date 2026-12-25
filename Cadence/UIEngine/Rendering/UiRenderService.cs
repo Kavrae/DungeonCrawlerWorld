@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using UIEngine.UI;
 
 namespace UIEngine.Rendering;
 
@@ -55,6 +56,9 @@ public sealed class UiRenderService
 
     /// <summary>What every draw in the UI goes through, between BeginFrame and EndFrame.</summary>
     public SpriteEffectBatch Batch { get; private set; } = null!;
+
+    /// <summary>The highlights of the element being drawn: one list every element fills and draws in turn, so asking for them allocates nothing.</summary>
+    internal List<ElementHighlight> ElementHighlights { get; } = [];
 
     /// <summary>The state draws are under now; Element.Draw composes each scope's from it (ClippedTo, a new DrawOffset).</summary>
     public RenderState CurrentRenderState => _currentRenderState;

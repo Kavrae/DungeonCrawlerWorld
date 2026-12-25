@@ -122,7 +122,6 @@ public sealed class CurrencyRowContent(
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = false },
             Layout = new ElementLayoutOptions { RelativePosition = relativePosition, Size = size, DisplayMode = ElementDisplayMode.Fixed },
             Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
-            Content = new ElementContentOptions { ContentColor = Color.Transparent },
         });
         element.Configure(entityId, type, size, showLabels);
         _hostWindow.AddChild(element);

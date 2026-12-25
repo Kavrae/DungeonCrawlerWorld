@@ -1,3 +1,4 @@
+using Microsoft.Xna.Framework;
 using Game.Modules.Death;
 using Presentation.UI.Inventory;
 using UIEngine.UI;
@@ -51,29 +52,20 @@ public sealed class SecondaryInventoryWindowController(
     /// SecondaryInventoryWindow for targetEntityId -- replacing whichever target was previously open,
     /// if any -- and marks it looted.
     /// </summary>
-    public void OpenLoot(int targetEntityId) => _slot.OpenOrToggle(targetEntityId, playerWindow =>
+    public void OpenLoot(int targetEntityId) => _slot.OpenOrToggle(targetEntityId, mapWindow.CurrentSize, () =>
     {
         // Only marked once the player's own Inventory window is confirmed open (TargetedWindowLifecycle's
         // own guard) -- no window, no loot actually shown, so nothing should be marked looted either.
         lootCommands.MarkLooted(targetEntityId);
-        return CreateSecondaryInventoryWindow(targetEntityId, playerWindow);
+        return CreateSecondaryInventoryWindow(targetEntityId);
     });
 
-    private SecondaryInventoryWindow CreateSecondaryInventoryWindow(int targetEntityId, InventoryManagementWindow playerWindow)
+    private SecondaryInventoryWindow CreateSecondaryInventoryWindow(int targetEntityId)
     {
         var window = elementPoolService.CreateElement<SecondaryInventoryWindow>(null, new ElementOptions
         {
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
-            Layout = new ElementLayoutOptions
-            {
-                // Derived from the player window's own live position/size (both user-movable/
-                // resizable), not a hardcoded offset, so this stays adjacent even after the
-                // player drags their inventory window elsewhere. Singleton window (siblingCount
-                // 0), clamped to the map's own screen-bounds proxy so this can't spawn off-screen.
-                RelativePosition = WindowCascadePlacement.ComputePosition(playerWindow.Rectangle, playerWindow.CurrentSize, 0, mapWindow.CurrentSize),
-                Size = playerWindow.CurrentSize,
-                DisplayMode = ElementDisplayMode.Fixed,
-            },
+            Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, DisplayMode = ElementDisplayMode.Fixed },
             Chrome = new ElementChromeOptions
             {
                 ShowTitle = true,

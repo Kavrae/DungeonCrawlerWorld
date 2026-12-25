@@ -234,4 +234,65 @@ public void FillRectangle(Rectangle destination, Color color, SpriteDrawStyle st
 
         Assert.AreEqual(Color.Gold * GlowRenderer.FadeMaximumAlpha, target.Rectangles.Single().Color);
     }
+
+    private static readonly Rectangle AreaInsideBorder = new(12, 22, 28, 12);
+    private static readonly Rectangle OuterBounds = new(10, 20, 32, 16);
+    private static readonly Rectangle GrownOuterBounds = new(5, 15, 42, 26);
+
+    [TestMethod]
+    public void AFillHighlight_StaysInsideTheBorder()
+    {
+        var target = new RecordingDrawTarget();
+
+        ElementHighlight.Fill(Color.Gold).Draw(target, AreaInsideBorder, OuterBounds);
+
+        Assert.AreEqual((AreaInsideBorder, (Rectangle?)null, Color.Gold, default(SpriteDrawStyle)), target.Rectangles.Single());
+    }
+
+    [TestMethod]
+    public void AnOutlineHighlight_IsOnePixelJustInsideTheBorder()
+    {
+        var target = new RecordingDrawTarget();
+
+        ElementHighlight.Outline(Color.Gold).Draw(target, AreaInsideBorder, OuterBounds);
+
+        Assert.HasCount(4, target.Rectangles);
+        Assert.IsTrue(target.Rectangles.All(static edge => AreaInsideBorder.Contains(edge.Destination) && Math.Min(edge.Destination.Width, edge.Destination.Height) == 1));
+    }
+
+    [TestMethod]
+    [DataRow(GlowMode.InteriorFull)]
+    [DataRow(GlowMode.InteriorFade)]
+    [DataRow(GlowMode.ExteriorFade)]
+    public void AGlowHighlight_FadesInwardFromTheBorder_AndOutwardFromTheOuterEdge(GlowMode mode)
+    {
+        var target = new RecordingDrawTarget();
+
+        ElementHighlight.Glow(Color.Gold, mode, 0.5f).Draw(target, AreaInsideBorder, OuterBounds);
+
+        var glow = target.Rectangles.Single();
+        Assert.AreEqual(mode == GlowMode.ExteriorFade ? GrownOuterBounds : AreaInsideBorder, glow.Destination);
+        Assert.AreEqual(Color.Gold * (GlowRenderer.FadeMaximumAlpha * 0.5f), glow.Color);
+    }
+
+    [TestMethod]
+    public void AGlowHighlightBothWays_LeavesTheBorderClear()
+    {
+        var target = new RecordingDrawTarget();
+
+        ElementHighlight.Glow(Color.Gold, GlowMode.InteriorAndExteriorFade).Draw(target, AreaInsideBorder, OuterBounds);
+
+        CollectionAssert.AreEqual(new[] { GrownOuterBounds, AreaInsideBorder }, target.Rectangles.Select(static glow => glow.Destination).ToArray());
+        CollectionAssert.AreEqual(new[] { SpriteDrawMode.FadeOutward, SpriteDrawMode.FadeInward }, target.Rectangles.Select(static glow => glow.Style.Mode).ToArray());
+    }
+
+    [TestMethod]
+    public void AGlowBothWays_IsAnOutwardAndAnInwardFadeOnTheSameBounds()
+    {
+        var target = new RecordingDrawTarget();
+
+        GlowRenderer.Draw(target, OuterBounds, Color.Gold, GlowMode.InteriorAndExteriorFade);
+
+        CollectionAssert.AreEqual(new[] { GrownOuterBounds, OuterBounds }, target.Rectangles.Select(static glow => glow.Destination).ToArray());
+    }
 }

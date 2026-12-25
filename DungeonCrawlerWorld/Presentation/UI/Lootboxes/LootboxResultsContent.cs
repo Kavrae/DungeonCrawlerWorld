@@ -140,7 +140,6 @@ public sealed class LootboxResultsContent(
                     Hierarchy = new ElementHierarchyOptions { CanContainChildren = false },
                     Layout = new ElementLayoutOptions { RelativePosition = position, Size = cellSize, DisplayMode = ElementDisplayMode.Fixed },
                     Chrome = new ElementChromeOptions { ShowBorder = true, CanUserFocus = false },
-                    Content = new ElementContentOptions { ContentColor = Color.Transparent },
                 });
                 cell.Configure(playerEntityId, definition.Id, reward.StackInstanceId, definition.SpriteId, definition.Glyph, definition.GlyphColor, reward.Quantity,
                     canTrade: definition.CanTrade, canBindToHotbar: false, cellSize, definition.Rarity);

@@ -9,6 +9,7 @@ using UIEngine.Fonts;
 using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.UI;
+using UIEngine.UI.ColorPalettes;
 
 namespace Presentation.UI.Content;
 
@@ -31,13 +32,10 @@ public enum CellCompareState
 /// its stack as a DragPayload. Every cell stands for exactly one stack (StackInstanceId), so what a
 /// click, a drag or a menu option acts on is never in question.
 /// </summary>
-/// <summary>Not sealed -- ShopItemStackCell subclasses this for the shop-mode grid (sprite+name+price layout instead of icon+quantity-badge), reusing Configure/the base fill+hover/selected/eligible-glow drawing via its own DrawContent override. See that class's own doc comment.</summary>
+/// <summary>Not sealed -- ShopItemStackCell subclasses this for the shop-mode grid (sprite+name+price layout instead of icon+quantity-badge), reusing Configure and the state highlights (GridCellHighlights) with its own DrawContent override. See that class's own doc comment.</summary>
 public class InventoryItemStackCell(ElementServices services, SpriteSheetService spriteSheetService)
     : Element(services), IContentDragSource, IContentDropTarget, IShowsItemStacks
 {
-    /// <summary>Item Details Comparison's own "eligible to add" glow -- distinct from WindowPalette.AttentionGlow (Gold, the grid-square selected/armed color); also the same color a comparison column's own advantage-highlighted lines use (ItemDetailsWindow.BetterColor), so "green" reads consistently as "good" everywhere this feature touches. Also reused as-is by ShopItemStackCell's own eligible-glow (shop trade eligibility, not comparison, but the same "green means you can" visual language).</summary>
-    public static readonly Color CompareEligibleGlowColor = Color.LightGreen;
-
     /// <summary>protected, not private -- ShopItemStackCell's own DrawContent override reads these directly (its sprite/name/price layout replaces the icon+quantity-badge one below entirely, so it can't reuse this class's own DrawContent body, only its Configure-computed data).</summary>
     private SpriteView? _sprite;
     protected string _glyph = string.Empty;
@@ -48,12 +46,6 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     protected SpriteFontBase _quantityFont = null!;
     protected SpriteFontBase _nameFont = null!;
     private SpriteFontBase _keyLabelFont = null!;
-
-    /// <summary>As wide as the largest stack count can be: 1000, once Obsessive Collector raises the cap.</summary>
-    private const string WidestQuantityText = "0000";
-
-    /// <summary>The shadow drawn one pixel to the left of the count.</summary>
-    private const float QuantityShadowWidth = 1f;
 
     /// <summary>The quantity badge's text, rebuilt only when the quantity changes.</summary>
     private readonly KeyedCache<int, string> _quantityBadgeText = new();
@@ -85,7 +77,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     /// <summary>The several selected stacks a drag from this cell carries, with how many units the largest holds; null, or giving null, when it carries only this cell's. Set by InventoryGridContent after Configure, which resets it.</summary>
     public Func<(DraggedStacks Stacks, int LargestQuantity)?>? SeveralStacksToDrag { get; set; }
 
-    /// <summary>Drives GridSquareRenderer's own gold inner+outer selected glow (see DrawStateOverlay, the same treatment HotbarContent's own ArmedSlot glow uses) -- true when this cell's stack is selected (MapViewState.ItemSelection). Set every frame by InventoryGridContent, not a rebuild-driven Configure parameter, since selection changes independently of any grid rebuild.</summary>
+    /// <summary>Draws the gold inner+outer glow of a selected cell (GridCellHighlights.Selected), the look of an armed hotbar slot -- true when this cell's stack is selected (MapViewState.ItemSelection). Set every frame by InventoryGridContent, not a rebuild-driven Configure parameter, since selection changes independently of any grid rebuild.</summary>
     public bool IsSelected { get; set; }
 
     /// <summary>Whether the open context menu is about a stack this cell shows -- opened for this cell, another showing the same stack, or a hotbar slot bound to it -- as InventoryGridContent last read it from the menu; drawn over selection and hover.</summary>
@@ -100,14 +92,14 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     /// Shop mode only (true, the meaningless-outside-shop-mode default, otherwise), set alongside
     /// CompareState by InventoryGridContent.UpdateShopEligibilityState -- true when this item can be
     /// traded with the open shop (ShopActions.CanTrade tag match) AND whichever side would be paying
-    /// Gold can currently afford it. False greys the icon out (see DrawBaseAndIcon) and blocks a
+    /// Gold can currently afford it. False greys the icon out (see DrawIcon) and blocks a
     /// direct drag/Give/Take/Sell/Buy (see InventoryTransferDropHandler.AllowsDragStart and
     /// BuildItemContextMenu's isShopIneligible) -- closes the currency-drain-style exploit a naive
     /// reuse of plain Give/Take would otherwise open for wrong-tag or unaffordable trades. Distinct
     /// from CanStageInTrade (tag match only, ignoring affordability, see its own doc comment) -- an
     /// unaffordable-but-tradeable item still reads ShopTradeEligible false (greyed out, still blocked
     /// from a direct buy/sell) but CanStageInTrade true, so it can still be dragged into the trade
-    /// window to stage. Deliberately never drives the green eligible-glow (see DrawBaseAndIcon) --
+    /// window to stage. Deliberately never drives the green eligible-glow (see DrawIcon) --
     /// that glow is Item Details Comparison's own cue exclusively, so a shop-eligible item reads with
     /// no special highlight beyond its own price-line favorable/unfavorable coloring (ShopItemStackCell.
     /// PriceIsFavorable/PriceIsUnfavorable).
@@ -158,18 +150,9 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
         ShopTradeEligible = true;
         IsToggledOn = false;
         _iconGlyphFontMeasurer = FontService.GetTextMeasurer(FontService.GetFont((int)(cellSize.Y * GameFontChrome.InventoryStackIconGlyphFontFraction)));
-        _quantityFont = QuantityFontFittingWidestCount(cellSize);
+        _quantityFont = ItemIconRenderer.QuantityFontFor(FontService, cellSize);
         _nameFont = FontService.GetFont((int)(cellSize.Y * GameFontChrome.InventoryStackBadgeFontFraction));
-        _keyLabelFont = FontService.GetFont((int)(cellSize.Y * GameFontChrome.HotbarOverlayFontFraction));
-    }
-
-    /// <summary>The stack count's font: the chrome's fraction of the cell's height, made smaller only as far as the widest count needs to fit the cell's width.</summary>
-    private SpriteFontBase QuantityFontFittingWidestCount(Vector2 cellSize)
-    {
-        var fontSize = (int)(cellSize.Y * GameFontChrome.InventoryStackQuantityFontFraction);
-        var font = FontService.GetFont(fontSize);
-        var widestCountWidth = font.MeasureString(WidestQuantityText).X + QuantityShadowWidth;
-        return widestCountWidth <= cellSize.X ? font : FontService.GetFont((int)(fontSize * cellSize.X / widestCountWidth));
+        _keyLabelFont = HotkeyKeyLabel.FontFrom(FontService);
     }
 
     public override void DrawContent(GameTime gameTime)
@@ -177,7 +160,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
         var spriteBatch = Render.Batch;
         var bounds = LocalContentRectangle;
 
-        DrawBaseAndIcon(spriteBatch, bounds, ContentSize);
+        DrawIcon(spriteBatch, bounds, ContentSize);
 
         if (_quantity > 1)
         {
@@ -197,15 +180,16 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
         }
     }
 
-    /// <summary>The one state overlay the cell shows: a context menu's target over the selected item over the hovered one.</summary>
-    private GridSquareState StateOverlay =>
-        IsContextMenuTarget ? GridSquareState.ContextMenuTarget
-        : IsSelected ? GridSquareState.Selected
-        : IsPointerOver ? GridSquareState.Hovered
-        : GridSquareState.Normal;
+    protected override Color ContentBackgroundColor => WindowPalette.GridSquareBase;
+
+    protected override void AddHighlightsUnderContent(List<ElementHighlight> highlights)
+    {
+        base.AddHighlightsUnderContent(highlights);
+        GridCellHighlights.AddTo(highlights, IsContextMenuTarget, IsSelected, IsPointerOver, CompareState);
+    }
 
     /// <summary>
-    /// Shared grid-square base + state overlay + compare-eligible glow + sprite-or-glyph icon draw
+    /// Shared sprite-or-glyph icon and lit marker draw
     /// every cell in this family starts with -- ShopItemStackCell/TradeItemStackCell's own
     /// DrawContent overrides call this too (with their own iconSize -- ShopItemStackCell's own
     /// left-aligned sprite square is smaller than the cell itself, unlike this class's own
@@ -213,17 +197,8 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     /// their own layout. Returns isGreyedOut so a caller's own trailing text (name/price/quantity)
     /// can match this same disabled/ineligible tint without recomputing the same condition itself.
     /// </summary>
-    protected bool DrawBaseAndIcon(SpriteEffectBatch spriteBatch, Rectangle bounds, Vector2 iconSize)
+    protected bool DrawIcon(SpriteEffectBatch spriteBatch, Rectangle bounds, Vector2 iconSize)
     {
-        GridSquareRenderer.DrawBase(spriteBatch, bounds);
-        GridSquareRenderer.DrawStateOverlay(spriteBatch, bounds, StateOverlay);
-
-        if (CompareState == CellCompareState.Eligible)
-        {
-            GlowRenderer.Draw(spriteBatch, bounds, CompareEligibleGlowColor, GlowMode.ExteriorFade);
-            GlowRenderer.Draw(spriteBatch, bounds, CompareEligibleGlowColor, GlowMode.InteriorFade);
-        }
-
         var isGreyedOut = IsBlocked || CompareState == CellCompareState.Ineligible || !ShopTradeEligible;
         var spriteTint = isGreyedOut ? Color.Gray : Color.White;
         var glyphColor = isGreyedOut ? Color.Gray : _glyphColor;
@@ -252,7 +227,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     /// loot box reward) stands for an item rather than holding it -- neither starts a drag.
     /// </summary>
     /// <remarks>
-    /// The ghost is square at the cell's smaller side whatever the cell's shape -- a ShopItemStackCell is 4x wider than
+    /// The ghost is square at the cell's smaller side whatever the cell's shape -- a ShopItemStackCell is far wider than
     /// tall, and the ghost draws only the item's icon, which stretched to the cell's width read as squashed (confirmed live).
     /// </remarks>
     public bool TryBeginContentDrag(Point pressPosition, KeyModifiers modifiers, out ContentDragStart start)

@@ -133,7 +133,7 @@ public sealed class SpriteSheetWindow(ElementServices services, SpriteCellDrawer
         _spanColumnsField!.SetValue(span.Columns);
         _spanRowsField!.SetValue(span.Rows);
         _cellSizeLabel!.UpdateText(shown is null ? "" : $"Cells {shown.CellWidth} x {shown.CellHeight} px. Click a marked cell to select it; click elsewhere (or Shift+click) to place {SpanText(span)}, or drag to place what you drag over.");
-        _sheetView!.SetBackground(SpritesTabPalette.SheetShades[_shadeIndex].Color);
+        _sheetView!.SetContentColor(SpritesTabPalette.SheetShades[_shadeIndex].Color);
         _sheetView.Show(_view, shown, _selected, shown is null ? 1f : SpriteGameScale.Of([entry], shown, drawer.GameTileWidth));
     }
 
@@ -181,7 +181,7 @@ public sealed class SpriteSheetWindow(ElementServices services, SpriteCellDrawer
         shadeChoice.SelectionChanged += index =>
         {
             _shadeIndex = Math.Clamp(index, 0, SpritesTabPalette.SheetShades.Count - 1);
-            _sheetView?.SetBackground(SpritesTabPalette.SheetShades[_shadeIndex].Color);
+            _sheetView?.SetContentColor(SpritesTabPalette.SheetShades[_shadeIndex].Color);
         };
         toolbar.AddChild(shadeChoice);
 

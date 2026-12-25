@@ -3,13 +3,14 @@ using Microsoft.Xna.Framework;
 using Presentation.Input.DragDrop;
 using UIEngine.Input;
 using UIEngine.UI;
+using UIEngine.UI.ColorPalettes;
 
 namespace Presentation.UI.Content;
 
 /// <summary>One hotbar slot, as an element of its own: hovered, pressed, clicked, dragged from and dropped on through UiInputController like any other element.</summary>
 /// <remarks>
 /// Created and laid out by HotbarContent, which keeps what a slot shows and does -- its binding, whether it is usable,
-/// its drawing -- so every slot reads the same per-frame state. A click is a tap on the slot (the controller has already
+/// its icon, glows and text -- so every slot reads the same per-frame state. A click is a tap on the slot (the controller has already
 /// told a tap from a drag); dragging picks up what the slot holds; a drop lands on HotbarSlotDropTarget.
 /// </remarks>
 public sealed class HotbarSlotElement(ElementServices services)
@@ -39,7 +40,21 @@ public sealed class HotbarSlotElement(ElementServices services)
 
     public bool ShowsMenuCommand(Guid menuCommandId) => _hotbar.SlotShowsMenuCommand(Slot, menuCommandId);
 
-    public override void DrawContent(GameTime gameTime) => _hotbar.DrawSlot(Render.Batch, this, LocalContentRectangle);
+    protected override float BorderOpacity => _hotbar.SlotOpacity(Slot);
+
+    protected override Color ContentBackgroundColor => WindowPalette.ControlBackground * _hotbar.SlotOpacity(Slot);
+
+    public override void DrawContent(GameTime gameTime) => _hotbar.DrawSlotIcon(Render.Batch, Slot, LocalContentRectangle);
+
+    protected override void AddHighlightsOverContent(List<ElementHighlight> highlights)
+    {
+        base.AddHighlightsOverContent(highlights);
+        _hotbar.AddSlotHighlights(this, highlights);
+    }
+
+    protected override bool HasLabels => true;
+
+    protected override void DrawLabels(GameTime gameTime) => _hotbar.DrawSlotLabels(Render.Batch, Slot, ToContentLocal(Rectangle));
 
     protected override bool OnContentClickAction(Point mousePosition)
     {

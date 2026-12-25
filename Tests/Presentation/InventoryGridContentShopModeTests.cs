@@ -103,7 +103,7 @@ public sealed class InventoryGridContentShopModeTests
         var shopCell = hostWindow.ChildElements.OfType<ShopItemStackCell>().Single();
         // ShopItemStackCell IS an InventoryItemStackCell (subclass) -- every cell OfType<InventoryItemStackCell>() finds here must be the shop-mode subtype, not the plain base one.
         Assert.AreEqual(hostWindow.ChildElements.OfType<InventoryItemStackCell>().Count(), hostWindow.ChildElements.OfType<ShopItemStackCell>().Count());
-        Assert.AreEqual(InventoryGridContent.CellSize.X * 4, shopCell.CurrentSize.X);
+        Assert.AreEqual(InventoryGridContent.CellSize.X * InventoryGridContent.ShopCellWidthMultiplier, shopCell.CurrentSize.X);
         Assert.AreEqual(InventoryGridContent.CellSize.Y, shopCell.CurrentSize.Y);
     }
 

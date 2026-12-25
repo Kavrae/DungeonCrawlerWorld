@@ -44,11 +44,20 @@ public sealed class ActionsWindowController(
         mapViewState.SelectedMenuCommandId = null;
     }
 
+    /// <summary>Left of the inventory window, or right of it when only that side has more room; moved on screen, over part of the inventory, when neither side has enough.</summary>
+    internal static Vector2 PositionBeside(Rectangle inventoryBounds, Vector2 size, Vector2 screenSize)
+    {
+        var roomNeeded = size.X + WindowCascadePlacement.Gap;
+        var isLeft = inventoryBounds.Left >= roomNeeded || inventoryBounds.Left >= screenSize.X - inventoryBounds.Right;
+        var x = isLeft ? inventoryBounds.Left - roomNeeded : inventoryBounds.Right + WindowCascadePlacement.Gap;
+        return RectangleClamp.ClampInside(new Vector2(x, inventoryBounds.Top), size, screenSize);
+    }
+
     private ActionsWindow CreateActionsWindow()
     {
         var size = new Vector2(InventoryChrome.WindowWidth, InventoryChrome.WindowHeight);
         var position = inventory.PlayerInventoryWindow is { } inventoryWindow
-            ? RectangleClamp.ClampInside(new Vector2(inventoryWindow.Rectangle.Left - WindowCascadePlacement.Gap - size.X, inventoryWindow.Rectangle.Top), size, mapWindow.CurrentSize)
+            ? PositionBeside(inventoryWindow.Rectangle, size, mapWindow.CurrentSize)
             : InventoryChrome.WindowPosition;
 
         var window = elementPoolService.CreateElement<ActionsWindow>(null, new ElementOptions

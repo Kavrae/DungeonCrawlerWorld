@@ -12,7 +12,8 @@ public sealed record ComparisonLayoutPlan(IReadOnlyList<Rectangle?> GridWindows,
 /// <remarks>
 /// The grid windows take the height left once the Comparison window's budget (ComparisonChrome.HeightBudget) is kept
 /// below them, in whole rows of cells and never fewer than ComparisonChrome.MinimumGridRows, nor taller than they are
-/// now. Their widths are kept. The row takes the required window first, then the rest in the order given, while they fit
+/// now. Their widths are kept, except that the widest is narrowed as far as ComparisonChrome.MinimumNarrowedGridWindowWidth
+/// when that lets every window into the row. The row takes the required window first, then the rest in the order given, while they fit
 /// across the usable area; a window that doesn't fit is left where it is (null). The row keeps the order given, whichever
 /// were taken. Everything is centred across the screen and kept inside the usable area, which leaves out the HUD the
 /// comparison must not cover (the hotbar below, the sidebar at the side).
@@ -22,6 +23,7 @@ public static class ComparisonLayout
     /// <param name="requiredIndex">The window the row takes before any other (the one holding what is compared), or -1 for none.</param>
     public static ComparisonLayoutPlan Plan(Vector2 screenSize, Rectangle usableArea, float comparisonWidth, IReadOnlyList<Vector2> gridWindowSizes, int requiredIndex = -1)
     {
+        gridWindowSizes = NarrowedToFit(gridWindowSizes, usableArea.Width);
         var taken = new bool[gridWindowSizes.Count];
         var takenCount = 0;
         var rowWidth = 0f;
@@ -56,6 +58,27 @@ public static class ComparisonLayout
         var comparisonTop = takenCount == 0 ? usableArea.Top : usableArea.Top + tallestGridWindow + ComparisonChrome.Gap;
         var comparisonPosition = new Vector2(MathF.Round(CentredX(screenSize, usableArea, comparisonWidth)), comparisonTop);
         return new ComparisonLayoutPlan(gridWindows, comparisonPosition, System.Math.Max(0f, usableArea.Bottom - comparisonTop));
+    }
+
+    /// <summary>sizes with the widest narrowed by what the row is short of, or sizes as they are when they fit or that would make it too narrow.</summary>
+    private static IReadOnlyList<Vector2> NarrowedToFit(IReadOnlyList<Vector2> sizes, float usableWidth)
+    {
+        var excess = sizes.Sum(static size => size.X) + System.Math.Max(0, sizes.Count - 1) * ComparisonChrome.Gap - usableWidth;
+        if (excess <= 0f)
+        {
+            return sizes;
+        }
+
+        var narrowed = sizes.ToArray();
+        var widest = Array.FindIndex(narrowed, size => size.X == narrowed.Max(static other => other.X));
+        var width = MathF.Floor(narrowed[widest].X - excess);
+        if (width < ComparisonChrome.MinimumNarrowedGridWindowWidth)
+        {
+            return sizes;
+        }
+
+        narrowed[widest].X = width;
+        return narrowed;
     }
 
     /// <summary>The indexes in the order the row considers them: requiredIndex first, then the rest in order.</summary>

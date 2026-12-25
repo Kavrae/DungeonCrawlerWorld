@@ -56,23 +56,18 @@ public sealed class ShopWindowController(
     /// own inventory window (idempotent) alongside a fresh ShopWindow for targetEntityId --
     /// replacing whichever shop was previously open, if any.
     /// </summary>
-    public void OpenShop(int targetEntityId) => _slot.OpenOrToggle(targetEntityId, playerWindow => CreateShopWindow(targetEntityId, playerWindow), () =>
+    public void OpenShop(int targetEntityId) => _slot.OpenOrToggle(targetEntityId, mapWindow.CurrentSize, () => CreateShopWindow(targetEntityId), () =>
     {
         mapViewState.OpenShopEntityId = targetEntityId;
         OnOpened?.Invoke(targetEntityId);
     });
 
-    private ShopWindow CreateShopWindow(int targetEntityId, InventoryManagementWindow playerWindow)
+    private ShopWindow CreateShopWindow(int targetEntityId)
     {
         var window = elementPoolService.CreateElement<ShopWindow>(null, new ElementOptions
         {
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
-            Layout = new ElementLayoutOptions
-            {
-                RelativePosition = WindowCascadePlacement.ComputePosition(playerWindow.Rectangle, playerWindow.CurrentSize, 0, mapWindow.CurrentSize),
-                Size = playerWindow.CurrentSize,
-                DisplayMode = ElementDisplayMode.Fixed,
-            },
+            Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, DisplayMode = ElementDisplayMode.Fixed },
             Chrome = new ElementChromeOptions
             {
                 ShowTitle = true,

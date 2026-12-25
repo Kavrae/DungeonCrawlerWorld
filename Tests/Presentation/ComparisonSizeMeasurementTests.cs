@@ -17,7 +17,7 @@ namespace Tests.Presentation;
 [DoNotParallelize]
 public sealed class ComparisonSizeMeasurementTests
 {
-    private static readonly float ColumnWidth = InventoryChrome.WindowWidth;
+    private static readonly float ColumnWidth = ComparisonChrome.ColumnWidth;
 
     private static readonly Lazy<GameBuildPassResult> Build = new(() => BuiltInTestModules.Build(GameBuildPass.CreatePlaceholderMap()));
 

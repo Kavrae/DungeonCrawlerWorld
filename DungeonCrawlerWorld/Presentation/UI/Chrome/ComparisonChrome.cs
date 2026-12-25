@@ -10,6 +10,12 @@ public static class ComparisonChrome
     /// <summary>Between the row of grid windows and the Comparison window, and between the grid windows.</summary>
     public const float Gap = 8f;
 
+    /// <summary>One column's width: two of them fit a 1600 pixel wide screen, which two of the inventory's width would not.</summary>
+    public const float ColumnWidth = 613f;
+
+    /// <summary>The narrowest a grid window is made so that the rest fit in the row beside it.</summary>
+    public const float MinimumNarrowedGridWindowWidth = 613f;
+
     /// <summary>The height kept for the Comparison window when the grid windows are sized: the tallest built-in pair with its top row, and a little more.</summary>
     public const float HeightBudget = 500f;
 

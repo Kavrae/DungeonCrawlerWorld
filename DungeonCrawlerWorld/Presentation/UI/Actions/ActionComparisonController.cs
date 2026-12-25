@@ -126,7 +126,7 @@ public sealed class ActionComparisonController(
         _anchorWindow = window;
         window.Closed += HandleAnchorWindowClosed;
 
-        comparisonWindow.Open(_anchor, InventoryChrome.WindowWidth, EmptyComparedText, [window], window);
+        comparisonWindow.Open(_anchor, ComparisonChrome.ColumnWidth, EmptyComparedText, [window], window);
         BringAnchorCellIntoView(window, actionId);
         comparisonWindow.OnClosed = ClearComparison;
     }

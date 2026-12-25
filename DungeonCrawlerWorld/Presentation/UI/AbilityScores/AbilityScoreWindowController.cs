@@ -23,8 +23,8 @@ public sealed class AbilityScoreWindowController(
     ContextMenuController contextMenuController,
     TooltipController tooltipController)
 {
-    /// <summary>How much wider than the Inventory window this one opens: a third wider, so each column has room to read a source's name.</summary>
-    private const float WidthRelativeToInventoryWindow = 4f / 3f;
+    /// <summary>Wide enough for each column to read a source's name.</summary>
+    private const float WindowWidth = 817f;
 
     private WindowLifecycle<AbilityScoreWindow> _slot = null!;
     private UiLayerStack _layers = null!;
@@ -49,12 +49,11 @@ public sealed class AbilityScoreWindowController(
     /// </summary>
     private AbilityScoreWindow CreateAbilityScoreWindow()
     {
-        var inventoryWindowWidth = InventoryChrome.WindowWidth;
-        var childSize = new Vector2(inventoryWindowWidth * WidthRelativeToInventoryWindow, InventoryChrome.WindowHeight);
+        var childSize = new Vector2(WindowWidth, InventoryChrome.WindowHeight);
 
         var relativePosition = inventory.PlayerInventoryWindow is { } playerWindow
             ? WindowCascadePlacement.ComputePosition(playerWindow.Rectangle, childSize, 0, mapWindow.CurrentSize)
-            : RectangleClamp.ClampInside(new Vector2(InventoryChrome.WindowPosition.X + inventoryWindowWidth + WindowCascadePlacement.Gap, InventoryChrome.WindowPosition.Y), childSize, mapWindow.CurrentSize);
+            : RectangleClamp.ClampInside(new Vector2(InventoryChrome.WindowPosition.X + InventoryChrome.WindowWidth + WindowCascadePlacement.Gap, InventoryChrome.WindowPosition.Y), childSize, mapWindow.CurrentSize);
 
         var window = elementPoolService.CreateElement<AbilityScoreWindow>(null, new ElementOptions
         {

@@ -278,8 +278,11 @@ public class Element(ElementServices services)
 
     private static readonly BorderThickness FocusIndicatorThickness = BorderThickness.Uniform(new Vector2(2, 2));
 
-    /// <summary>The focused control's mark: a gold border (WindowPalette.FocusAccentColor) around screenRectangle -- what a TextBox, DropdownField, MultiChoiceField and Toggle draw while focused.</summary>
-    protected void DrawFocusIndicator(Rectangle screenRectangle)
+    /// <summary>Where the focus border is drawn on screen while this element has focus; null for an element that shows none.</summary>
+    protected internal virtual Rectangle? FocusBorderRectangle => null;
+
+    /// <summary>The focused control's mark: a gold border (WindowPalette.FocusAccentColor) around screenRectangle.</summary>
+    private void DrawFocusBorder(Rectangle screenRectangle)
     {
         var (top, bottom, left, right) = BorderThickness.GetEdgeRectangles(screenRectangle, FocusIndicatorThickness);
         BorderRenderer.Draw(Render.Batch, BorderStyle.Flat, WindowPalette.FocusAccentColor, top, bottom, left, right);
@@ -536,6 +539,9 @@ public class Element(ElementServices services)
     public BorderStyle BorderStyle { get => _border.Style; set => _border.Style = value; }
     public Color BorderColor => _border.Color;
 
+    /// <summary>What the border's alpha is multiplied by; an element that fades as a whole lowers it.</summary>
+    protected internal virtual float BorderOpacity => 1f;
+
     /*========Content========*/
     /// <summary>Content-area bookkeeping (ElementContentState). Named _contentState, not _content, to avoid colliding with the name of Window's own pluggable IElementContent field.</summary>
     private protected readonly ElementContentState _contentState = new();
@@ -558,6 +564,9 @@ public class Element(ElementServices services)
 
     /// <summary>The colour the content background is filled with: ContentColor, unless a control's state changes how it looks (a disabled text box darkens it).</summary>
     protected virtual Color ContentBackgroundColor => _contentState.BackgroundColor;
+
+    /// <summary>The colour the header is filled with, under what DrawHeader draws; null for no fill. A transparent element's header isn't filled.</summary>
+    protected internal virtual Color? HeaderBackgroundColor => null;
 
     /// <summary>Changes the gap tiled after this element (see RetileChildren) after creation -- ElementLayoutOptions.SpacingAfter only ever sets it once, at CreateElement time; this is for a pooled/reused element whose spacing needs to change later.</summary>
     public void SetSpacingAfter(float spacingAfter) => _geometry.SpacingAfter = spacingAfter;
@@ -867,8 +876,15 @@ public class Element(ElementServices services)
         }
     }
 
-    /// <summary>Reads the batch from Render rather than taking it as a parameter -- every override, and every recursive child Draw call below, does the same.</summary>
-    public virtual void Draw(GameTime gameTime)
+    /// <summary>Draws the element and its children, every part in one fixed order.</summary>
+    /// <remarks>
+    /// Border, glow, header fill, header, background, highlights under the content, content, children, overlay fill, overlay glow,
+    /// highlights over the content, labels, scrollbars, tooltip indicator, focus border. Never overridden: an element says what each step
+    /// shows through that step's own member (BorderOpacity, SetGlow, HeaderBackgroundColor, DrawHeader, ContentBackgroundColor,
+    /// AddHighlightsUnderContent, DrawContent, OverlayFillColor, SetOverlayGlow, AddHighlightsOverContent, HasLabels with DrawLabels,
+    /// FocusBorderRectangle). Every step reads the batch from Render.
+    /// </remarks>
+    public void Draw(GameTime gameTime)
     {
         if (!_isVisible)
         {
@@ -879,13 +895,18 @@ public class Element(ElementServices services)
 
         if (_border.Show)
         {
-            BorderRenderer.Draw(spriteBatch, _border.Style, _border.Color, _border.TopRectangle, _border.BottomRectangle, _border.LeftRectangle, _border.RightRectangle);
+            BorderRenderer.Draw(spriteBatch, _border.Style, _border.Color, _border.TopRectangle, _border.BottomRectangle, _border.LeftRectangle, _border.RightRectangle, BorderOpacity);
         }
 
         _glow.Draw(spriteBatch, _geometry.Rectangle, gameTime.TotalGameTime);
 
         if ((_geometry.DisplayMode != ElementDisplayMode.Minimized && _headerState.ShowHeader) || (_geometry.DisplayMode == ElementDisplayMode.Minimized && _headerState.ShowHeaderWhenMinimized))
         {
+            if (!_isTransparent && HeaderBackgroundColor is { } headerBackgroundColor)
+            {
+                spriteBatch.FillRectangle(HeaderRectangle, headerBackgroundColor);
+            }
+
             DrawHeader(gameTime);
         }
 
@@ -901,11 +922,17 @@ public class Element(ElementServices services)
                 spriteBatch.FillRectangle(_contentState.BackgroundRectangle, ContentBackgroundColor);
             }
 
+            var highlights = Render.ElementHighlights;
+            highlights.Clear();
+            AddHighlightsUnderContent(highlights);
+            DrawHighlights(spriteBatch, highlights);
+
             // The content is drawn in local coordinates, offset to ContentDrawOrigin, and a scrollable element's is
             // clipped to its viewport within whatever clip is already in force. Pushed/popped through Render, so an
             // Element nested inside another hands back the exact state it inherited.
             var contentRenderState = RequiresContentViewport ? Render.CurrentRenderState.ClippedTo(_contentState.Rectangle) : Render.CurrentRenderState;
-            Render.PushRenderState(contentRenderState with { DrawOffset = ContentDrawOrigin });
+            contentRenderState = contentRenderState with { DrawOffset = ContentDrawOrigin };
+            Render.PushRenderState(contentRenderState);
             DrawContent(gameTime);
             Render.PopRenderState();
 
@@ -944,6 +971,17 @@ public class Element(ElementServices services)
 
             _overlayGlow.Draw(spriteBatch, _contentState.Rectangle, gameTime.TotalGameTime);
 
+            highlights.Clear();
+            AddHighlightsOverContent(highlights);
+            DrawHighlights(spriteBatch, highlights);
+
+            if (HasLabels)
+            {
+                Render.PushRenderState(contentRenderState);
+                DrawLabels(gameTime);
+                Render.PopRenderState();
+            }
+
             if (_scrollbars.ShowVertical || _scrollbars.ShowHorizontal)
             {
                 DrawScrollbars(spriteBatch);
@@ -953,6 +991,33 @@ public class Element(ElementServices services)
             {
                 DrawTooltipIndicator(spriteBatch);
             }
+        }
+
+        if (_isFocused && FocusBorderRectangle is { } focusBorderRectangle)
+        {
+            DrawFocusBorder(focusBorderRectangle);
+        }
+    }
+
+    /// <summary>Adds the marks drawn over this element's background and under its content, in draw order; none by default.</summary>
+    /// <remarks>Called at every draw: add what the element's state shows now, and hold nothing.</remarks>
+    protected internal virtual void AddHighlightsUnderContent(List<ElementHighlight> highlights) { }
+
+    /// <summary>Adds the marks drawn over this element's content and children and under its labels, in draw order; none by default.</summary>
+    /// <remarks>Called at every draw, as AddHighlightsUnderContent is.</remarks>
+    protected internal virtual void AddHighlightsOverContent(List<ElementHighlight> highlights) { }
+
+    /// <summary>Whether this element draws labels (DrawLabels).</summary>
+    protected internal virtual bool HasLabels => false;
+
+    /// <summary>Draws the text that must stay readable under every highlight, in DrawContent's local coordinates and clip; called only while HasLabels.</summary>
+    protected virtual void DrawLabels(GameTime gameTime) { }
+
+    private void DrawHighlights(SpriteEffectBatch spriteBatch, List<ElementHighlight> highlights)
+    {
+        foreach (var highlight in highlights)
+        {
+            highlight.Draw(spriteBatch, _contentState.BackgroundRectangle, _geometry.Rectangle);
         }
     }
 
@@ -1365,11 +1430,12 @@ public class Element(ElementServices services)
     /// <remarks>
     /// The header always handles its own clicks. A content click is handled when OnContentClickAction says so or anything
     /// listens to Clicked; otherwise UiInputController offers it to the parent, so a label inside a clickable row clicks
-    /// the row. A click outside both is never handled. A disabled element handles every click by doing nothing, so its
+    /// the row. A click on the border counts as one just inside it, and a click outside all three is never handled. A disabled element handles every click by doing nothing, so its
     /// parent never gets it.
     /// </remarks>
     public bool HandleClick(Point mousePosition, KeyModifiers modifiers = KeyModifiers.None)
     {
+        mousePosition = MovedInsideBorder(mousePosition);
         InputModifiers = modifiers;
         if (!Enabled)
         {
@@ -1392,6 +1458,20 @@ public class Element(ElementServices services)
         // must still count as a content click, not fall through to a dead zone just because it
         // missed the smaller, children-only Rectangle.
         return _contentState.BackgroundRectangle.Contains(mousePosition) && HandleContentClick(mousePosition);
+    }
+
+    /// <summary>position, or the nearest point inside the border when it is on it: a click on the border is one on what it surrounds, and nothing is told of a position outside its own header or content.</summary>
+    private Point MovedInsideBorder(Point position)
+    {
+        if (!_border.Show || !_geometry.Rectangle.Contains(position))
+        {
+            return position;
+        }
+
+        var inside = BorderThickness.Inset(_geometry.Rectangle, _border.Thickness);
+        return inside is { Width: > 0, Height: > 0 }
+            ? new Point(System.Math.Clamp(position.X, inside.Left, inside.Right - 1), System.Math.Clamp(position.Y, inside.Top, inside.Bottom - 1))
+            : position;
     }
 
     private void HandleHeaderClick(Point mousePosition) => OnHeaderClickAction(mousePosition);
@@ -1637,11 +1717,14 @@ public class Element(ElementServices services)
     /// down -- never a press on a header, a scrollbar, a moved or resized window, or a content drag source, and never to a
     /// disabled element. The click still comes on release, as for any press.
     /// </remarks>
-    public bool HandlePress(Point mousePosition, KeyModifiers modifiers) =>
-        Enabled &&
-        !(_headerState.ShowHeader && _headerState.Rectangle.Contains(mousePosition)) &&
-        _contentState.BackgroundRectangle.Contains(mousePosition) &&
-        OnContentPressAction(mousePosition, modifiers);
+    public bool HandlePress(Point mousePosition, KeyModifiers modifiers)
+    {
+        mousePosition = MovedInsideBorder(mousePosition);
+        return Enabled &&
+            !(_headerState.ShowHeader && _headerState.Rectangle.Contains(mousePosition)) &&
+            _contentState.BackgroundRectangle.Contains(mousePosition) &&
+            OnContentPressAction(mousePosition, modifiers);
+    }
 
     /// <summary>Every frame the left button stays down after this element took its press (HandlePress), wherever the cursor is.</summary>
     public void HandlePressHeld(Point mousePosition) => OnContentPressHeldAction(mousePosition);
@@ -1666,6 +1749,7 @@ public class Element(ElementServices services)
     /// </remarks>
     public bool HandleDoubleClick(Point mousePosition)
     {
+        mousePosition = MovedInsideBorder(mousePosition);
         if (_headerState.ShowHeader && _headerState.Rectangle.Contains(mousePosition))
         {
             return OnHeaderDoubleClickAction(mousePosition);

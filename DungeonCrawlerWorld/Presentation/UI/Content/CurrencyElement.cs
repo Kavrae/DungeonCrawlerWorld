@@ -17,7 +17,7 @@ namespace Presentation.UI.Content;
 /// One half of a CurrencyRowContent -- "Gold : {n} [sprite]" or "Credits : {n} [sprite]" for one
 /// entity. A plain Element (not Window) -- no title/chrome needed, same reasoning
 /// InventoryItemStackCell/Folder/Button use -- hoverable/draggable/right-clickable exactly like
-/// InventoryItemStackCell (same base-fill+hover-overlay draw via GridSquareRenderer, highlighted while
+/// InventoryItemStackCell (same fill and hover look via GridCellHighlights, highlighted while
 /// IsPointerOver, OnRightClicked inherited free from Element). No
 /// IsSelected/click-to-inspect concept -- hover + drag + right-click only, matching what was asked.
 /// </summary>
@@ -66,13 +66,20 @@ public sealed class CurrencyElement(ElementServices services, SpriteSheetService
     /// <summary>Called every frame by the owning CurrencyRowContent -- Currency has no version watcher, so an unconditional re-read is the simplest correct option (same cost the old CurrencyRow.Format paid every Update).</summary>
     public void SetAmount(int amount) => _amount = amount;
 
+    protected override Color ContentBackgroundColor => WindowPalette.GridSquareBase;
+
+    protected override void AddHighlightsUnderContent(List<ElementHighlight> highlights)
+    {
+        base.AddHighlightsUnderContent(highlights);
+        if (IsPointerOver)
+        {
+            highlights.Add(GridCellHighlights.Hovered);
+        }
+    }
+
     public override void DrawContent(GameTime gameTime)
     {
         var spriteBatch = Render.Batch;
-        var bounds = LocalContentRectangle;
-
-        GridSquareRenderer.DrawBase(spriteBatch, bounds);
-        GridSquareRenderer.DrawStateOverlay(spriteBatch, bounds, IsPointerOver ? GridSquareState.Hovered : GridSquareState.Normal);
 
         var (label, spriteId, glyph, glyphColor) = TypeDisplay;
 

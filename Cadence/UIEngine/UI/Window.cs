@@ -329,14 +329,10 @@ public class Window : Element
         }
     }
 
+    protected internal override Color? HeaderBackgroundColor => _titleColor;
+
     protected override void DrawHeader(GameTime gameTime)
     {
-        var spriteBatch = Render.Batch;
-
-        if (!_isTransparent)
-        {
-            spriteBatch.FillRectangle(HeaderRectangle, _titleColor);
-        }
         var titleText = WindowDebugChrome.ShowsGeometryInTitles ? GeometryTitleText() : _titleText;
 
         // Most windows are sized to fit their own title (see MinimumHeaderWidth), so this is a

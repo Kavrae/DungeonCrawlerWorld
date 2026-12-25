@@ -97,6 +97,22 @@ public sealed class ComparisonLayoutTests
     }
 
     [TestMethod]
+    public void At1600Wide_TheInventoryIsNarrowed_SoTheTradeAndTheShopFitBesideIt()
+    {
+        var inventory = new Vector2(InventoryChrome.WindowWidth, InventoryChrome.WindowHeight);
+        var trade = new Vector2(180, 500);
+        var shop = new Vector2(467, 400);
+
+        var plan = ComparisonLayout.Plan(Screen, Area, ComparisonWidth, [inventory, trade, shop]);
+
+        Assert.IsLessThan((int)inventory.X, plan.GridWindows[0]!.Value.Width);
+        Assert.AreEqual((int)trade.X, plan.GridWindows[1]!.Value.Width);
+        Assert.AreEqual((int)shop.X, plan.GridWindows[2]!.Value.Width);
+        Assert.IsGreaterThanOrEqualTo(Area.Left, plan.GridWindows[0]!.Value.Left);
+        Assert.IsLessThanOrEqualTo(Area.Right, plan.GridWindows[2]!.Value.Right);
+    }
+
+    [TestMethod]
     public void WithNoGridWindows_TheComparisonStartsAtTheTop()
     {
         var plan = ComparisonLayout.Plan(Screen, Area, ComparisonWidth, []);

@@ -36,14 +36,18 @@ public sealed class AbilityScoreColumnHeader(ElementServices services)
         _totalFontMeasurer = FontService.GetTextMeasurer(FontService.GetFont((int)(headerSize.Y * GameFontChrome.AbilityScoreColumnTotalFontFraction)));
     }
 
+    protected override void AddHighlightsUnderContent(List<ElementHighlight> highlights)
+    {
+        base.AddHighlightsUnderContent(highlights);
+        if (IsPointerOver)
+        {
+            highlights.Add(ElementHighlight.Fill(WindowPalette.HighlightColor));
+        }
+    }
+
     public override void DrawContent(GameTime gameTime)
     {
         var spriteBatch = Render.Batch;
-
-        if (IsPointerOver)
-        {
-            spriteBatch.FillRectangle(LocalContentRectangle, WindowPalette.HighlightColor);
-        }
 
         var stripSize = new Vector2(ContentSize.X, ContentSize.Y / 2f);
 

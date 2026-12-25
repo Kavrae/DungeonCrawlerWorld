@@ -101,23 +101,17 @@ public sealed class Folder : Element
             : ElementDisplayMode.Minimized);
     }
 
-    /// <summary>Background fill, then sprite-else-glyph icon via the shared SpriteOrGlyphRenderer.</summary>
+    protected internal override Color? HeaderBackgroundColor => _backgroundColor;
+
+    /// <summary>Sprite-else-glyph icon via the shared SpriteOrGlyphRenderer.</summary>
     protected override void DrawHeader(GameTime gameTime)
     {
-        var spriteBatch = Render.Batch;
-
-        if (!IsTransparent)
-        {
-            spriteBatch.FillRectangle(HeaderRectangle, _backgroundColor);
-        }
-
         // The header grows wider than the icon once expanded (see
         // RecalculateWrapContentWindowSize, which widens _header.Size to match content) -- the
         // icon itself stays fixed at _iconSize regardless, centered within that wider header
         // rect rather than stretched to fill it.
         var iconTopLeft = HeaderAbsolutePosition + (HeaderSize - _iconSize) / 2f;
 
-
-        SpriteOrGlyphRenderer.Draw(spriteBatch, _spriteSheetService, _sprite, _fallbackGlyphFontMeasurer, _fallbackGlyph, Color.Black, iconTopLeft, _iconSize, SpriteFit.Contain, Color.White);
+        SpriteOrGlyphRenderer.Draw(Render.Batch, _spriteSheetService, _sprite, _fallbackGlyphFontMeasurer, _fallbackGlyph, Color.Black, iconTopLeft, _iconSize, SpriteFit.Contain, Color.White);
     }
 }

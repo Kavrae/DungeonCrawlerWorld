@@ -6,12 +6,12 @@ namespace Presentation.UI.Chrome;
 /// mutable fields rather than readonly.</summary>
 public static class InventoryChrome
 {
-    /// <summary>Same value as HealthWindowChrome.WindowPosition today, but kept as its own independent field -- two separately-owned windows that happen to coincide, not one true duplicate.</summary>
-    public static Vector2 WindowPosition = new(300, 150);
+    /// <summary>Right of the menu sidebar, and far enough left that a shop fits beside the window on a 1600 pixel wide screen.</summary>
+    public static Vector2 WindowPosition = new(100, 150);
 
     /// <summary>Height 30% taller than the original 350 (455) -- more room for the grid now that cells are smaller (see InventoryGridContent.CellSize).</summary>
     public static float WindowHeight = 455f;
 
-    /// <summary>The Inventory and Actions windows' width: 15 icons or 4 cards a row (InventoryGridContent.CellSize, ShopCellWidthMultiplier), whether or not the list shows its scrollbar.</summary>
-    public static float WindowWidth = 613f;
+    /// <summary>The Inventory and Actions windows' width: 24 icons or 4 cards a row (InventoryGridContent.CellSize, ShopCellWidthMultiplier), whether or not the list shows its scrollbar.</summary>
+    public static float WindowWidth = 920f;
 }

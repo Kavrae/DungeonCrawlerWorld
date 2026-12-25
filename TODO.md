@@ -3946,34 +3946,6 @@ Breach's projectile and artillery previews), then design:
   `ResolvedTargets` so what is marked is what lands.
 - All of it comes from the one `TargetResolution.Resolve`; nothing re-traces a path in Presentation.
 
-#### Separate the drawing of backgrounds, borders, content and titles across UI elements
-
-`Element.Draw` already draws configured steps: border (`_border`), glow, header (`DrawHeader`), content
-background (`ContentBackgroundColor`, which a control overrides rather than painting its own, as `TextBox`
-does for disabled), content, children, overlay glow, scrollbars. Window's and Folder's titles go through
-`DrawHeader`. What remains is moving the elements that still draw their own chrome onto those steps,
-leaving overrides only for what is truly the element's own content:
-- **The order.** Settle one: today the border and glow come before the header and background, and the
-  overlay glow before the scrollbars, where the intent is background, border, header, content,
-  scrollbars, overlays.
-- **More than one glow.** `Element` holds one glow and one overlay glow; the cells below stack an
-  exterior and an interior fade, and several at once (armed, selected, compare, accepting a drag). The
-  base needs a list of glow layers (colour, mode, strength) before they can move.
-- **UIEngine overrides:** `TextBox.Draw` paints its focus border after `base.Draw` (a focus border
-  state on `Element`); `Window.DrawHeader` and `Folder.DrawHeader` each fill their own header
-  background (a header colour on `ElementHeaderState`); `Button.DrawContent` draws its hover overlay and
-  focus marker; `ListView.DrawContent` draws its column header bar and row backgrounds; `Tooltip` draws
-  per-row glows in its content.
-- **Presentation cells:** `InventoryItemStackCell.DrawBaseAndIcon` (shared by `ShopItemStackCell` and
-  `TradeItemStackCell`) draws the grid-square base, the hover/selected overlay, the compare glows and
-  `ToggleActiveMarker`; `HotbarContent.DrawSlot` (drawn by
-  `HotbarSlotElement`) draws the slot fill, the inner vignette, the border and the armed, selected and
-  accepting-drag glows; `EmptyTradeSlotCell` draws its own glow.
-- **Workshop:** `SpriteSheetView` and `SpritePlacementPreview` fill a hard-coded background instead of
-  their content colour.
-- Content, not chrome, and staying as it is: `Toggle`'s checkbox, `ColorField`'s swatch, `SplitPane`'s
-  splitter, `DropdownField`'s arrow.
-
 #### Element behaviors as composed features
 
 `Element` (`Cadence/UIEngine/UI/Element.cs`, ~2200 lines) holds every behavior any element might want, and
@@ -3989,12 +3961,11 @@ geometry, measure/arrange, the draw and input pipeline) and doesn't become a "do
 - **A feature owns** its state, its options (today's `ElementChromeOptions`/`ElementLayoutOptions`
   pieces), its pooling reset (each one resets itself, replacing `Build`'s hand-kept list of fields to
   clear -- the stale-glow and stale-focus bugs that list exists for), and the hooks it uses: a draw step
-  at a named place in `Element.Draw`'s order (ties to "Separate the drawing of backgrounds, borders,
-  content and titles" above, which settles that order), update, input (hit-testing a scrollbar or a
-  drag handle), and measure (a header or footer adds size).
-- **Glow first:** it is the newest and the best-contained, and "More than one glow" above wants it anyway
-  -- one glow feature holding a list of layers (colour, mode, animation, pulse clock) serves the border
-  glow, the overlay glow and the cells' stacked glows.
+  at a named place in `Element.Draw`'s order (settled: IMPLEMENTATION-NOTES "Element draw steps"), update,
+  input (hit-testing a scrollbar or a drag handle), and measure (a header or footer adds size).
+- **Glow first:** it is the newest and the best-contained. The feature holds only the two glows switched on and
+  off (`SetGlow`, `SetOverlayGlow`), each with its animation and pulse clock: stacked glows are highlights, asked
+  for at each draw and never held (`ElementHighlight`).
 - **Cost:** no allocation per frame, and an element without a feature pays nothing for it (no virtual
   call, no empty list walk per frame for features it doesn't have). Features are pooled with their
   element. Benchmark the UI draw before and after.

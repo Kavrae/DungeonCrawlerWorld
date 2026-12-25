@@ -38,7 +38,7 @@ public sealed class TradeItemStackCell(ElementServices services, SpriteSheetServ
         var spriteBatch = Render.Batch;
         var bounds = LocalContentRectangle;
 
-        DrawBaseAndIcon(spriteBatch, bounds, ContentSize);
+        DrawIcon(spriteBatch, bounds, ContentSize);
 
         if (_quantity <= 0)
         {

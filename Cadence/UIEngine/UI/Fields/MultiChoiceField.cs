@@ -164,14 +164,5 @@ public sealed class MultiChoiceField(ElementServices services, DropdownControlle
     /// <summary>Draws the list arrow, as a DropdownField does; the text is the label child's.</summary>
     public override void DrawContent(GameTime gameTime) => DropdownField.DrawArrow(Render.Batch, LocalContentRectangle);
 
-    /// <summary>Draws the focus mark over everything else while focused.</summary>
-    public override void Draw(GameTime gameTime)
-    {
-        base.Draw(gameTime);
-
-        if (IsFocused)
-        {
-            DrawFocusIndicator(Rectangle);
-        }
-    }
+    protected internal override Rectangle? FocusBorderRectangle => Rectangle;
 }

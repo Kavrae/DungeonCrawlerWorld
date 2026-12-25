@@ -637,13 +637,13 @@ public sealed class ItemWindowCoordinatorTests
         inventoryCardViewSwitch.HandleClick(inventoryCardViewSwitch.Rectangle.Center);
         window.Update(new GameTime());
 
-        Assert.AreEqual(SquaresWide(7), grid.CurrentSize.X, "As many squares as fit two cards' width.");
+        Assert.AreEqual(SquaresWide(11), grid.CurrentSize.X, "As many squares as fit two cards' width.");
         Assert.AreEqual(widthBefore, window.CurrentSize.X);
         Assert.IsFalse(grid.ChildElements.OfType<ShopItemStackCell>().Any());
     }
 
     [TestMethod]
-    public void TheInventoryWindow_HoldsFifteenSquaresOrFourCardsARow_EvenWithItsScrollbarShowing()
+    public void TheInventoryWindow_HoldsTwentyFourSquaresOrFourCardsARow_EvenWithItsScrollbarShowing()
     {
         var harness = Build();
         AddDifferentItems(harness, 120, PlayerEntityId);
@@ -653,7 +653,7 @@ public sealed class ItemWindowCoordinatorTests
 
         inventoryWindow.Update(new GameTime());
         Assert.AreEqual(InventoryChrome.WindowWidth, inventoryWindow.CurrentSize.X);
-        Assert.AreEqual(15, CellsInFirstRow());
+        Assert.AreEqual(24, CellsInFirstRow());
 
         var cardViewSwitch = InventoryCardViewSwitch(inventoryWindow);
         cardViewSwitch.HandleClick(cardViewSwitch.Rectangle.Center);

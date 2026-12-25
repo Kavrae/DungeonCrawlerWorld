@@ -136,21 +136,17 @@ public sealed class Toggle(ElementServices services)
         _onToggled?.Invoke(IsOn);
     }
 
-    /// <summary>Draws the focus mark around the checkbox square while focused.</summary>
-    public override void Draw(GameTime gameTime)
+    /// <summary>Around the checkbox, not the whole control.</summary>
+    protected internal override Rectangle? FocusBorderRectangle
     {
-        base.Draw(gameTime);
-
-        if (!IsFocused)
+        get
         {
-            return;
+            var checkbox = CheckboxRectangle();
+            var origin = ContentDrawOrigin;
+            var onScreen = new Rectangle(checkbox.X + (int)origin.X, checkbox.Y + (int)origin.Y, checkbox.Width, checkbox.Height);
+            onScreen.Inflate(2, 2);
+            return onScreen;
         }
-
-        var checkbox = CheckboxRectangle();
-        var origin = ContentDrawOrigin;
-        var onScreen = new Rectangle(checkbox.X + (int)origin.X, checkbox.Y + (int)origin.Y, checkbox.Width, checkbox.Height);
-        onScreen.Inflate(2, 2);
-        DrawFocusIndicator(onScreen);
     }
 
     /// <summary>The checkbox, lit while any part of the control is hovered, under its mark.</summary>

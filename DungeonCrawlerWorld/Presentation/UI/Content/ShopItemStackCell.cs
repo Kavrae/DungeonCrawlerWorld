@@ -16,7 +16,7 @@ namespace Presentation.UI.Content;
 /// band breakdown live in the hover tooltip's own band table/receipt now (see InventoryGridContent.
 /// ComputeShopRows) -- this row only needs to answer "how many, for how much total," so it no
 /// longer repeats the per-unit figure the tooltip already shows. Same grid controls/hover/selection/
-/// eligibility-glow as the normal grid -- DrawStateOverlay/GlowRenderer are reused unchanged, only
+/// eligibility-glow as the normal grid -- its highlights (GridCellHighlights) are reused unchanged, only
 /// the icon-and-quantity portion of DrawContent is replaced. Named for what it's for (shop buy/sell
 /// pricing), not "detailed," which would read as easily confusable with the separate Item Details
 /// window. Configure (inherited) still drives everything but the price/name text -- SetItemName/
@@ -124,7 +124,7 @@ public class ShopItemStackCell(ElementServices services, SpriteSheetService spri
         var bounds = LocalContentRectangle;
         var spriteSize = new Vector2(ContentSize.Y, ContentSize.Y);
 
-        var isGreyedOut = DrawBaseAndIcon(spriteBatch, bounds, spriteSize);
+        var isGreyedOut = DrawIcon(spriteBatch, bounds, spriteSize);
         DrawKeyLabel(spriteBatch, new Rectangle(bounds.X, bounds.Y, (int)spriteSize.X, (int)spriteSize.Y));
 
         var textColor = isGreyedOut ? Color.Gray : Color.White;

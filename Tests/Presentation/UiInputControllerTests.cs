@@ -3000,13 +3000,13 @@ public sealed class UiInputControllerTests
         var controller = CreateController([playerGridWindow, shopGridWindow], [], [], [], LargeScreenSize, componentManager: componentManager, playerQuery: null, itemCatalog: itemCatalog, mapViewState: mapViewState);
 
         var potionCell = playerGridWindow.ChildElements.OfType<InventoryItemStackCell>().Single(c => c.ItemDefinitionId == potionItemId);
-        Assert.AreEqual(InventoryGridContent.CellSize.X * 4, potionCell.CurrentSize.X, "Sanity check: the cell itself really is the wide, 4x shop-mode shape, not a plain square one.");
+        Assert.IsGreaterThan(InventoryGridContent.CellSize.X, potionCell.CurrentSize.X, "Sanity check: the cell itself really is the wide shop-mode shape, not a plain square one.");
 
         var pressPoint = potionCell.ContentRectangle.Center;
         controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Released));
         controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Pressed));
 
-        Assert.AreEqual(InventoryGridContent.CellSize.Y, controller.ContentDragSourceSize.X, "The drag ghost must stay a square icon at the cell's own height, not stretch to its 4x width.");
+        Assert.AreEqual(InventoryGridContent.CellSize.Y, controller.ContentDragSourceSize.X, "The drag ghost must stay a square icon at the cell's own height, not stretch to the card's width.");
         Assert.AreEqual(InventoryGridContent.CellSize.Y, controller.ContentDragSourceSize.Y);
     }
 

@@ -195,16 +195,7 @@ public sealed class Button(ElementServices services)
         return true;
     }
 
-    /// <summary>Draws the focus mark over the button while it holds focus.</summary>
-    public override void Draw(GameTime gameTime)
-    {
-        base.Draw(gameTime);
-
-        if (IsFocused)
-        {
-            DrawFocusIndicator(Rectangle);
-        }
-    }
+    protected internal override Rectangle? FocusBorderRectangle => Rectangle;
 
     protected override void OnPressedChanged() => ApplyBorderStyle();
 
@@ -228,7 +219,4 @@ public sealed class Button(ElementServices services)
         RecalculateRectangles();
         LayOutChildrenInPlace();
     }
-
-    /// <summary>The hover highlight over the button's own fill, under what it shows.</summary>
-    public override void DrawContent(GameTime gameTime) => DrawHoverHighlight();
 }

@@ -146,7 +146,7 @@ public sealed class ItemComparisonController(
             _anchorWindow.Closed += HandleAnchorWindowClosed;
         }
 
-        comparisonWindow.Open(_anchor, InventoryChrome.WindowWidth, EmptyComparedText, openGridWindows(), _anchorWindow);
+        comparisonWindow.Open(_anchor, ComparisonChrome.ColumnWidth, EmptyComparedText, openGridWindows(), _anchorWindow);
         BringAnchorCellIntoView(entityId, stackId);
         comparisonWindow.OnClosed = ClearComparison;
     }

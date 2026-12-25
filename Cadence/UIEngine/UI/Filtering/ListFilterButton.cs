@@ -174,23 +174,13 @@ public sealed class ListFilterButton(ElementServices services, DropdownControlle
     /// <summary>How wide a host makes the button in font for a filter of choiceCount choices: its widest label (every choice checked) and a little room either side.</summary>
     public static float WidthFor(SpriteFontBase font, int choiceCount) => font.MeasureString(LabelFor(DefaultLabel, choiceCount).Text).X + LabelPadding * 2;
 
-    /// <summary>Draws the focus mark over everything else while focused.</summary>
-    public override void Draw(GameTime gameTime)
-    {
-        base.Draw(gameTime);
-
-        if (IsFocused)
-        {
-            DrawFocusIndicator(Rectangle);
-        }
-    }
+    protected internal override Rectangle? FocusBorderRectangle => Rectangle;
 
     /// <summary>Body text, the hover text colour while highlighted, or the disabled colour.</summary>
     private Color LabelColor => !Enabled ? WindowPalette.DisabledContentColor : IsHovered && ShowsHoverHighlight ? HoverHighlight.TextColorOver(WindowPalette.BodyTextColor) : WindowPalette.BodyTextColor;
 
     public override void DrawContent(GameTime gameTime)
     {
-        DrawHoverHighlight();
         var labelLayout = _drawnLabelLayout.Get(FontMeasurer, _drawnLabel, float.PositiveInfinity, TextLayoutMode.SingleLine);
         var left = System.Math.Max(0f, (ContentSize.X - labelLayout.DrawnWidth) / 2f);
         DrawTextLayout(FontMeasurer, labelLayout, new Vector2(left, (ContentSize.Y - ContentFont.LineHeight) / 2f), LabelColor, usesTextColors: Enabled);

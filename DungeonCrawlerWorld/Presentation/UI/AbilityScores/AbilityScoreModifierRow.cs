@@ -52,15 +52,18 @@ public sealed class AbilityScoreModifierRow(ElementServices services)
         _font = FontService.GetFont((int)(rowHeight * GameFontChrome.AbilityScoreModifierRowFontFraction));
     }
 
+    protected override void AddHighlightsUnderContent(List<ElementHighlight> highlights)
+    {
+        base.AddHighlightsUnderContent(highlights);
+        if (IsPointerOver && Source is not null)
+        {
+            highlights.Add(ElementHighlight.Fill(WindowPalette.HighlightColor));
+        }
+    }
+
     public override void DrawContent(GameTime gameTime)
     {
         var spriteBatch = Render.Batch;
-
-        if (IsPointerOver && Source is not null)
-        {
-            spriteBatch.FillRectangle(LocalContentRectangle, WindowPalette.HighlightColor);
-        }
-
         var footprintSize = new Vector2(ContentSize.X - Padding, ContentSize.Y);
         var drawnText = _drawnText.Get((_text, _sourceName, ModifierText, footprintSize.X, _font), FontService, static (key, fontService) => FitToWidth(fontService.GetTextMeasurer(key.Font), key.Text, key.SourceName, key.ModifierText, key.Width));
         LabelRenderer.DrawRightAligned(spriteBatch, _font, drawnText, _textSize.SizeOf(_font, drawnText).X, Vector2.Zero, footprintSize, TextColor);

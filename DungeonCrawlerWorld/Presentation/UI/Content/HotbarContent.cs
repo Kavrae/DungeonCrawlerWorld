@@ -35,10 +35,8 @@ namespace Presentation.UI.Content;
 /// changes as pages are revealed, so this window resizes/repositions itself at runtime (see
 /// RefreshLayoutIfChanged) rather than having a fixed Size the way most HUD windows do. Every
 /// slot always renders (bound, unbound, or not-yet-unlocked alike) with a permanent
-/// BorderStyle.FlatContrast border; the armed slot additionally gets GlowRenderer's gold inner+
-/// outer fade (see NotificationCenter's own unread-glow for the same primitive, and
-/// GridSquareRenderer.DrawStateOverlay's Selected case for the same treatment on a selected
-/// inventory cell). A slot that's disabled for
+/// BorderStyle.FlatContrast border; the armed slot additionally gets the gold inner+outer glow of a
+/// selected inventory cell (GridCellHighlights.Selected). A slot that's disabled for
 /// any reason -- an action or item the player can't use right now (ActionStateView.GetActionBlocker/GetItemBlocker), or a not-yet-unlocked
 /// Expansion slot in an already-revealed row/page -- draws its border, icon, and text overlays
 /// all at DisabledSlotAlpha; the radial cooldown/lock wedge (RadialFillRenderer) stays scoped to
@@ -80,7 +78,7 @@ public sealed class HotbarContent(
     private Vector2 OverlayPadding = new(4f, 2f);
     private const float CountdownTextGap = 2f;
     private const float DisabledSlotAlpha = 0.5f;
-    private static readonly BorderThickness SlotBorderThickness = BorderThickness.Uniform(new Vector2(2, 2));
+    private static readonly Vector2 SlotBorderSize = new(2, 2);
 
     /// <summary>Width for the Armed Hotkey Summary popup: 3 slots plus the 2 inter-slot gaps
     /// between them (see HotbarController.UpdateSummary, which centers this over whichever single
@@ -92,9 +90,8 @@ public sealed class HotbarContent(
     /// Set by HotbarBindingDropHandler while a content drag that could bind here (an inventory item
     /// cell, or an already-bound hotbar slot) is in progress, so every slot glows to invite the drop -- any slot can accept any item, so
     /// there's no single "hovered" target the way a more typical drop zone would highlight.
-    /// Cleared the moment the drag ends, drop accepted or not. Reuses GlowRenderer.Draw verbatim,
-    /// the same primitive NotificationCenter's folder already uses for its own unread-glow --
-    /// this is the pattern the later Equipment menu's own drop targets should follow too.
+    /// Cleared the moment the drag ends, drop accepted or not. Drawn as a highlight of
+    /// the slot (AddSlotHighlights).
     /// </summary>
     public bool IsAcceptingDrag { get; private set; }
 
@@ -125,10 +122,11 @@ public sealed class HotbarContent(
     private Window _hostWindow = null!;
     private FontStashTextMeasurer _glyphFontMeasurer = null!;
     private SpriteFontBase _overlayFont = null!;
+    private SpriteFontBase _quantityFont = null!;
     private SpriteFontBase _countdownFont = null!;
 
     /// <summary>What a slot holds and whether it can be used: at most one of Action, Item (with its Stack) and Command is set.</summary>
-    /// <param name="IsActive">Usable: neither locked nor blocked. How that reads is Draw's to decide (AlphaFor).</param>
+    /// <param name="IsActive">Usable: neither locked nor blocked. How that reads is the drawing's to decide (SlotOpacity).</param>
     private readonly record struct SlotState(bool IsActive, ActionDefinition? Action = null, Guid ActionId = default, ItemDefinition? Item = null, InventoryItemStackComponent Stack = default, MenuCommand? Command = null)
     {
         public bool IsBound => Action is not null || Item is not null || Command is not null;
@@ -190,7 +188,8 @@ public sealed class HotbarContent(
     {
         _hostWindow = hostWindow;
         _glyphFontMeasurer = fontService.GetTextMeasurer(fontService.GetFont((int)(SlotSize.Y * GameFontChrome.HotbarSlotGlyphFontFraction)));
-        _overlayFont = fontService.GetFont((int)(SlotSize.Y * GameFontChrome.HotbarOverlayFontFraction));
+        _overlayFont = HotkeyKeyLabel.FontFrom(fontService);
+        _quantityFont = ItemIconRenderer.QuantityFontFor(fontService, InventoryGridContent.CellSize);
         _countdownFont = fontService.GetFont((int)(SlotSize.Y * GameFontChrome.HotbarCountdownFontFraction));
 
         // The bar is exactly Size: its slots start at the window's own corner, not inset by padding.
@@ -312,7 +311,7 @@ public sealed class HotbarContent(
     public static Vector2 ComputeBottomCenteredPosition(Vector2 size, Vector2 screenSize) =>
         new((screenSize.X - size.X) / 2f, screenSize.Y - size.Y - HudChrome.Margin.Y * 1.5f);
 
-    /// <summary>Nothing of its own -- every slot is a child element that draws itself through DrawSlot.</summary>
+    /// <summary>Nothing of its own -- every slot is a child element that draws itself through DrawSlotIcon, AddSlotHighlights and DrawSlotLabels.</summary>
     public void DrawContent(GameTime gameTime)
     {
     }
@@ -384,8 +383,7 @@ public sealed class HotbarContent(
         {
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = false },
             Layout = new ElementLayoutOptions { RelativePosition = new Vector2((int)relativePosition.X, (int)relativePosition.Y), Size = SlotSize, DisplayMode = ElementDisplayMode.Fixed },
-            Chrome = new ElementChromeOptions { ShowBorder = false, CanUserFocus = false },
-            Content = new ElementContentOptions { ContentColor = Color.Transparent },
+            Chrome = new ElementChromeOptions { ShowBorder = true, BorderSize = SlotBorderSize, BorderStyle = BorderStyle.FlatContrast, CanUserFocus = false },
         });
         slotElement.Configure(this, slot);
         hostWindow.AddChild(slotElement);
@@ -664,23 +662,6 @@ public sealed class HotbarContent(
     /// <summary>Delegates to HotkeySlotLayout.IsLocked -- shared with ActionTargetingController's own activation gate, so rendering and activation can't disagree about which slots are actually usable.</summary>
     private bool IsSlotLocked(HotkeySlot slot) => HotkeySlotLayout.IsLocked(slot, _unlockedExpansionSlots);
 
-    /// <summary>
-    /// The action/item-agnostic shape DrawSlot actually renders -- BuildActionVisual/
-    /// BuildItemVisual are the only two places that know how to turn a binding into one of these;
-    /// everything downstream (radial fill, badge, countdown) is drawn identically regardless of
-    /// which kind produced it. Costs (bottom-left) are what using it takes now, one number per
-    /// resource in that resource's colour; QuantityText (bottom-center) is an item's stack count or
-    /// a wand's charges.
-    /// </summary>
-    private readonly record struct SlotVisual(
-        Guid? SpriteId,
-        string Glyph,
-        Color GlyphColor,
-        float FillPercentage,
-        ActivationCostTotals Costs,
-        string? QuantityText,
-        int? CountdownSecondsAboveSlot);
-
     /// <summary>A slot's drawn numbers -- its cost badges, its quantity or charges and its countdown -- each rebuilt and measured only when its number changes, not every frame the bar is drawn.</summary>
     private sealed class SlotTextCaches
     {
@@ -690,6 +671,7 @@ public sealed class HotbarContent(
         public TextSizeCache HealthCostSize { get; } = new();
         public KeyedCache<(bool IsWand, int Count, int MaximumCharges), string> Quantity { get; } = new();
         public TextSizeCache QuantitySize { get; } = new();
+        public TextSizeCache SmallQuantitySize { get; } = new();
         public KeyedCache<int, string> Countdown { get; } = new();
         public TextSizeCache CountdownSize { get; } = new();
     }
@@ -707,21 +689,135 @@ public sealed class HotbarContent(
         return textCaches;
     }
 
-    /// <summary>Draws slot within bounds, in its element's local coordinates -- the binding's icon and numbers, the border, the armed and selected glows, the key label, the highlight while its context menu is open, and the invitation to drop while a bindable drag is held.</summary>
-    internal void DrawSlot(SpriteEffectBatch spriteBatch, HotbarSlotElement slotElement, Rectangle bounds)
+    /// <summary>Draws the icon of what slot holds within contentBounds, its element's area inside the border in local coordinates: the sprite or glyph under its cooldown wedge, and the marker of a toggle that is on. An empty slot draws none.</summary>
+    internal void DrawSlotIcon(SpriteEffectBatch spriteBatch, HotkeySlot slot, Rectangle contentBounds)
     {
-        DrawSlot(spriteBatch, world.PlayerEntityId, slotElement.Slot, bounds);
+        var playerEntityId = world.PlayerEntityId;
+        var state = SlotStateOf(slot);
+        var alpha = AlphaFor(state.IsActive);
+
+        if (state.Action is { } action)
+        {
+            var fillPercentage = state.IsActive ? ActionSlotFill.Of(actionStateView, _actions, playerEntityId, action, simulationClock.CurrentFrame) : 0f;
+            DrawIcon(spriteBatch, action.SpriteId, action.Glyph, action.GlyphColor, fillPercentage, contentBounds, alpha);
+
+            if (actionStateView.IsActionToggledOn(playerEntityId, state.ActionId))
+            {
+                ToggleActiveMarker.Draw(spriteBatch, contentBounds, alpha);
+            }
+        }
+        else if (state.Item is { } item)
+        {
+            var fillPercentage = state.IsActive ? ComputeItemFillPercentage(playerEntityId, item, state.Stack) : 0f;
+            DrawIcon(spriteBatch, item.SpriteId, item.Glyph, GameWindowPalette.SlotGlyphColor, fillPercentage, contentBounds, alpha);
+
+            if (ToggleText.IsLit(item))
+            {
+                ToggleActiveMarker.Draw(spriteBatch, contentBounds, alpha);
+            }
+        }
+        else if (state.Command is { } command)
+        {
+            DrawIcon(spriteBatch, command.SpriteId, command.Glyph, command.GlyphColor, fillPercentage: 0f, contentBounds, alpha);
+        }
+    }
+
+    /// <param name="fillPercentage">How much of the icon the cooldown or lock wedge covers; 0 for a slot that can't be used, which a wedge would show as almost ready.</param>
+    private void DrawIcon(SpriteEffectBatch spriteBatch, Guid? spriteId, string glyph, Color glyphColor, float fillPercentage, Rectangle contentBounds, float alpha)
+    {
+        _radialFill.Sprite = spriteSheetService.Sprites.FirstOrNull(spriteId);
+        _radialFill.SpriteTint = Color.White;
+        _radialFill.Glyph = glyph;
+        _radialFill.GlyphColor = glyphColor;
+        _radialFill.BackgroundColor = Color.Transparent;
+        _radialFill.FillPercentage = fillPercentage;
+        _radialFill.Draw(spriteBatch, _glyphFontMeasurer, contentBounds, alpha);
+    }
+
+    /// <summary>Adds the glows over slotElement's icon, in draw order: the glow of a binding selected in Item Details or Action Details, the white vignette every slot has, then the armed slot's, the open menu's, and the invitation to drop.</summary>
+    internal void AddSlotHighlights(HotbarSlotElement slotElement, List<ElementHighlight> highlights)
+    {
+        var slot = slotElement.Slot;
+        if (IsBindingSelected(slot))
+        {
+            highlights.Add(GridCellHighlights.Selected);
+        }
+
+        highlights.Add(ElementHighlight.Glow(WindowPalette.Hover, GlowMode.InteriorFade, SlotOpacity(slot)));
+
+        if (mapViewState.ArmedSlot == slot)
+        {
+            highlights.Add(GridCellHighlights.Selected);
+        }
 
         if (IsContextMenuAbout(slotElement))
         {
-            GridSquareRenderer.DrawStateOverlay(spriteBatch, bounds, GridSquareState.ContextMenuTarget);
+            highlights.Add(GridCellHighlights.ContextMenuTarget);
         }
 
-        if (IsSlotAcceptingDrag(slotElement.Slot))
+        if (IsSlotAcceptingDrag(slot))
         {
-            GlowRenderer.Draw(spriteBatch, bounds, WindowPalette.AttentionGlow);
+            highlights.Add(AcceptingDrag);
         }
     }
+
+    /// <summary>The glow around a slot that could hold what is being dragged.</summary>
+    internal static ElementHighlight AcceptingDrag => ElementHighlight.Glow(WindowPalette.AttentionGlow, GlowMode.ExteriorFade);
+
+    /// <summary>Whether what slot holds is the item, action or menu command selected in the inventory or the Actions window.</summary>
+    private bool IsBindingSelected(HotkeySlot slot)
+    {
+        var state = SlotStateOf(slot);
+        return state switch
+        {
+            { Action: not null } => state.ActionId == mapViewState.SelectedActionId,
+            { Item: not null } => mapViewState.ItemSelection.IsSelected(world.PlayerEntityId, state.Stack.StackInstanceId),
+            { Command: { } command } => command.Id == mapViewState.SelectedMenuCommandId,
+            _ => false,
+        };
+    }
+
+    /// <summary>Draws slot's text over its glows, placed from slotBounds, the whole slot with its border in local coordinates: what using it takes now, an item's count or a wand's charges, the potion cooldown above the slot, and the key.</summary>
+    /// <remarks>The potion countdown is drawn in full whatever the slot's state: the cooldown is the player's own, still running once this slot's item is used up, and never blocks a second potion (PotionCooldownEffects).</remarks>
+    internal void DrawSlotLabels(SpriteEffectBatch spriteBatch, HotkeySlot slot, Rectangle slotBounds)
+    {
+        var playerEntityId = world.PlayerEntityId;
+        var state = SlotStateOf(slot);
+        var alpha = AlphaFor(state.IsActive);
+        var contentBounds = BorderThickness.Inset(slotBounds, BorderThickness.Uniform(SlotBorderSize));
+
+        if (state.Action is { } action)
+        {
+            DrawCosts(spriteBatch, slot, slotBounds, actionStateView.ActionCostsOf(playerEntityId, action.Id), alignRight: false, alpha);
+        }
+        else if (state.Item is { } item)
+        {
+            DrawCosts(spriteBatch, slot, slotBounds, actionStateView.ItemCostsOf(playerEntityId, state.Stack.StackInstanceId), alignRight: true, alpha);
+
+            if (QuantityTextOf(slot, item, state.Stack.Quantity) is { } quantityText)
+            {
+                DrawQuantity(spriteBatch, SlotTextCachesFor(slot), contentBounds, quantityText, alpha);
+            }
+
+            var cooldownFramesRemaining = item.Activator is PotionActivator && actionStateView.TryGetPotionCooldown(playerEntityId, out var cooldown)
+                ? PotionCooldownEffects.FramesRemaining(cooldown, simulationClock.CurrentFrame)
+                : 0;
+            if (cooldownFramesRemaining > 0)
+            {
+                DrawCountdownAboveSlot(spriteBatch, SlotTextCachesFor(slot), slotBounds, PotionCooldownEffects.RemainingSeconds(cooldownFramesRemaining));
+            }
+        }
+
+        DrawKeyLabel(spriteBatch, contentBounds, slot, alpha);
+    }
+
+    /// <summary>A wand's charges, else how many the stack holds when that is more than one.</summary>
+    private string? QuantityTextOf(HotkeySlot slot, ItemDefinition item, int quantity) =>
+        item.Activator is WandActivator wandActivator
+            ? SlotTextCachesFor(slot).Quantity.Get((true, wandActivator.Charges, wandActivator.MaxCharges), static key => $"{key.Count}/{key.MaximumCharges}")
+            : quantity > 1
+                ? SlotTextCachesFor(slot).Quantity.Get((false, quantity, 0), static key => key.Count.ToString())
+                : null;
 
     /// <summary>Whether the open context menu was opened for slotElement, or for anything showing what its slot is bound to: an inventory cell of its stack, an Actions window cell of its action or command, another slot bound to it.</summary>
     internal bool IsContextMenuAbout(HotbarSlotElement slotElement)
@@ -766,104 +862,16 @@ public sealed class HotbarContent(
         && hotkeyBindingView.TryGetBoundItem(entityId, slot, out var boundStackInstanceId)
         && boundStackInstanceId == stackInstanceId;
 
-    /// <summary>The glow of a slot bound to what Item Details or Action Details shows selected.</summary>
-    private static void DrawSelectionGlow(SpriteEffectBatch spriteBatch, Rectangle bounds)
-    {
-        GlowRenderer.Draw(spriteBatch, bounds, WindowPalette.AttentionGlow, GlowMode.ExteriorFade);
-        GlowRenderer.Draw(spriteBatch, bounds, WindowPalette.AttentionGlow, GlowMode.InteriorFade);
-    }
+    /// <summary>How opaque slot is drawn -- its border, fill, icon, vignette and text alike: half when what it holds can't be used, or it is locked.</summary>
+    internal float SlotOpacity(HotkeySlot slot) => AlphaFor(IsSlotActive(slot));
 
-    private void DrawSlot(SpriteEffectBatch spriteBatch, int playerEntityId, HotkeySlot slot, Rectangle bounds)
-    {
-        var contentBounds = BorderThickness.Inset(bounds, SlotBorderThickness);
-        var state = SlotStateOf(slot);
-        var isActive = state.IsActive;
-        var alpha = AlphaFor(isActive);
-
-        if (state.Action is { } action)
-        {
-            DrawSlotVisual(spriteBatch, slot, bounds, contentBounds, BuildActionVisual(playerEntityId, action, isActive), alpha);
-
-            if (actionStateView.IsActionToggledOn(playerEntityId, state.ActionId))
-            {
-                ToggleActiveMarker.Draw(spriteBatch, contentBounds, alpha);
-            }
-
-            if (state.ActionId == mapViewState.SelectedActionId)
-            {
-                DrawSelectionGlow(spriteBatch, bounds);
-            }
-        }
-        else if (state.Item is { } item)
-        {
-            DrawSlotVisual(spriteBatch, slot, bounds, contentBounds, BuildItemVisual(playerEntityId, slot, item, state.Stack, isActive), alpha);
-
-            if (ToggleText.IsLit(item))
-            {
-                ToggleActiveMarker.Draw(spriteBatch, contentBounds, alpha);
-            }
-
-            if (mapViewState.ItemSelection.IsSelected(playerEntityId, state.Stack.StackInstanceId))
-            {
-                DrawSelectionGlow(spriteBatch, bounds);
-            }
-        }
-        else if (state.Command is { } command)
-        {
-            DrawSlotVisual(spriteBatch, slot, bounds, contentBounds, new SlotVisual(command.SpriteId, command.Glyph, command.GlyphColor, FillPercentage: 0f, Costs: default, QuantityText: null, CountdownSecondsAboveSlot: null), alpha);
-
-            if (command.Id == mapViewState.SelectedMenuCommandId)
-            {
-                DrawSelectionGlow(spriteBatch, bounds);
-            }
-        }
-        else
-        {
-            // Genuinely unbound (or a not-yet-unlocked Expansion slot) -- DrawSlotVisual/
-            // RadialFillRenderer never runs for this branch, so this is the only place that needs
-            // to fill the slot's own background (DrawSlotVisual's own RadialFillRenderer.Draw call
-            // already fills contentBounds with this same color for the two branches above).
-            spriteBatch.FillRectangle(contentBounds, WindowPalette.ControlBackground * alpha);
-        }
-
-        // Every slot -- bound or not -- gets this same inward-fading white vignette layered on top
-        // of its own background/icon, framing the slot. Drawn after DrawSlotVisual (not before) so
-        // a bound slot's opaque icon background doesn't immediately paint over it.
-        GlowRenderer.Draw(spriteBatch, contentBounds, WindowPalette.Hover, GlowMode.InteriorFade, alpha);
-
-        var (top, bottom, left, right) = BorderThickness.GetEdgeRectangles(bounds, SlotBorderThickness);
-        BorderRenderer.Draw(spriteBatch, BorderStyle.FlatContrast, Color.White, top, bottom, left, right, alpha);
-
-        if (mapViewState.ArmedSlot == slot)
-        {
-            GlowRenderer.Draw(spriteBatch, bounds, WindowPalette.AttentionGlow, GlowMode.ExteriorFade);
-            GlowRenderer.Draw(spriteBatch, bounds, WindowPalette.AttentionGlow, GlowMode.InteriorFade);
-        }
-
-        DrawKeyLabel(spriteBatch, bounds, slot, alpha);
-    }
-
-    /// <summary>The one place isActive turns into an opacity -- every draw call in DrawSlot (border, icon, every text overlay) goes through this same mapping, rather than each piece deciding its own alpha.</summary>
     private static float AlphaFor(bool isActive) => isActive ? 1f : DisabledSlotAlpha;
-
-    /// <summary>isActive (see RefreshSlotStates -- an Update-time decision) drives both the icon's opacity and whether the cooldown/lock wedge shows at all: an inactive (blocked) action suppresses the radial fill entirely (0f) rather than showing a mask that would read as "almost ready" when it's actually unusable.</summary>
-    private SlotVisual BuildActionVisual(int playerEntityId, ActionDefinition action, bool isActive)
-    {
-        return new SlotVisual(
-            SpriteId: action.SpriteId,
-            Glyph: action.Glyph,
-            GlyphColor: action.GlyphColor,
-            FillPercentage: isActive ? ActionSlotFill.Of(actionStateView, _actions, playerEntityId, action, simulationClock.CurrentFrame) : 0f,
-            Costs: actionStateView.ActionCostsOf(playerEntityId, action.Id),
-            QuantityText: null,
-            CountdownSecondsAboveSlot: null);
-    }
 
     /// <summary>
     /// Resolves the stack bound to a hotkey slot (by StackInstanceId, see ItemHotkeyBindingComponent's
     /// own doc comment) to both its effective ItemDefinition (its own Override if it has one, else the
     /// plain catalog lookup) and the underlying stack itself -- callers need the stack directly
-    /// (e.g. BuildItemVisual's quantity/charges) rather than re-resolving it a second time by item
+    /// (e.g. DrawSlotLabels' quantity) rather than re-resolving it a second time by item
     /// id, which could find the *wrong* stack once more than one stack of the same
     /// ItemDefinitionId can exist side by side.
     /// </summary>
@@ -876,71 +884,6 @@ public sealed class HotbarContent(
         }
 
         return InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out item);
-    }
-
-    /// <summary>
-    /// isActive (see RefreshSlotStates -- an Update-time decision) drives both the icon's
-    /// opacity and whether the cooldown/lock wedge shows at all, the same as BuildActionVisual.
-    /// The potion-cooldown countdown is independent of isActive/stock -- the cooldown is the
-    /// consumer's own status, still meaningful even once this slot's item is out of stock (e.g.
-    /// right after using the last one while abusing the cooldown) -- see DrawSlotVisual, which
-    /// always draws it at full alpha regardless of the slot's own disabled state
-    /// (PotionCooldownEffects' own doc comment: the cooldown never blocks a second potion in the
-    /// first place). Takes the already-resolved stack directly (see TryResolveBoundItem) rather
-    /// than re-looking it up by item id, so a slot bound to one specific stack (e.g. a
-    /// wand) always shows *that* stack's own Quantity/charges, not whichever stack of the same
-    /// item id a fresh lookup happened to find first.
-    /// </summary>
-    private SlotVisual BuildItemVisual(int playerEntityId, HotkeySlot slot, ItemDefinition item, InventoryItemStackComponent stack, bool isActive)
-    {
-        var quantity = stack.Quantity;
-
-        var cooldownFramesRemaining = item.Activator is PotionActivator && actionStateView.TryGetPotionCooldown(playerEntityId, out var cooldown)
-            ? PotionCooldownEffects.FramesRemaining(cooldown, simulationClock.CurrentFrame)
-            : 0;
-        var countdownSeconds = cooldownFramesRemaining > 0
-            ? PotionCooldownEffects.RemainingSeconds(cooldownFramesRemaining)
-            : (int?)null;
-
-        return new SlotVisual(
-            SpriteId: item.SpriteId,
-            Glyph: item.Glyph,
-            GlyphColor: GameWindowPalette.SlotGlyphColor,
-            FillPercentage: isActive ? ComputeItemFillPercentage(playerEntityId, item, in stack) : 0f,
-            Costs: actionStateView.ItemCostsOf(playerEntityId, stack.StackInstanceId),
-            QuantityText: item.Activator is WandActivator wandActivator
-                ? SlotTextCachesFor(slot).Quantity.Get((true, wandActivator.Charges, wandActivator.MaxCharges), static key => $"{key.Count}/{key.MaximumCharges}")
-                : quantity > 1
-                    ? SlotTextCachesFor(slot).Quantity.Get((false, quantity, 0), static key => $"x{key.Count}")
-                    : null,
-            CountdownSecondsAboveSlot: countdownSeconds);
-    }
-
-    /// <summary>The one place a SlotVisual actually gets drawn -- radial fill/icon, then its costs (bottom-left), its quantity (bottom-center) and countdown, if any. Shared by both BuildActionVisual and BuildItemVisual outputs, regardless of which kind produced them.</summary>
-    private void DrawSlotVisual(SpriteEffectBatch spriteBatch, HotkeySlot slot, Rectangle bounds, Rectangle contentBounds, SlotVisual visual, float alpha)
-    {
-        _radialFill.Sprite = spriteSheetService.Sprites.FirstOrNull(visual.SpriteId);
-        _radialFill.SpriteTint = Color.White;
-        _radialFill.Glyph = visual.Glyph;
-        _radialFill.GlyphColor = visual.GlyphColor;
-        _radialFill.BackgroundColor = WindowPalette.ControlBackground;
-        _radialFill.FillPercentage = visual.FillPercentage;
-        _radialFill.Draw(spriteBatch, _glyphFontMeasurer, contentBounds, alpha);
-
-        if (!visual.Costs.IsFree)
-        {
-            DrawCosts(spriteBatch, SlotTextCachesFor(slot), bounds, visual.Costs, alpha);
-        }
-
-        if (visual.QuantityText is not null)
-        {
-            DrawBottomCenterText(spriteBatch, SlotTextCachesFor(slot).QuantitySize, bounds, visual.QuantityText, alpha);
-        }
-
-        if (visual.CountdownSecondsAboveSlot is { } seconds)
-        {
-            DrawCountdownAboveSlot(spriteBatch, SlotTextCachesFor(slot), bounds, seconds);
-        }
     }
 
     /// <summary>No symbol here (contrast PlayerStatusEffectsContent's status-bar icon) -- just the number, centered above the slot it belongs to.</summary>
@@ -957,13 +900,28 @@ public sealed class HotbarContent(
     private void DrawKeyLabel(SpriteEffectBatch spriteBatch, Rectangle bounds, HotkeySlot slot, float alpha) =>
         HotkeyKeyLabel.Draw(spriteBatch, _overlayFont, HotkeySlotLayout.GetKeyLabel(slot), bounds, alpha);
 
-    /// <summary>Bottom-left -- what using the slot takes, only ever called when it takes anything: each resource's amount in its own colour (CostBadgePalette), mana then health, to one decimal place since a modifier can leave a fraction.</summary>
-    private void DrawCosts(SpriteEffectBatch spriteBatch, SlotTextCaches textCaches, Rectangle bounds, ActivationCostTotals costs, float alpha)
+    /// <summary>Along the bottom -- what using the slot takes, from the left for an action and against the right for an item, whose count is on the left; nothing when it is free: each resource's amount in its own colour (CostBadgePalette), mana then health, to one decimal place since a modifier can leave a fraction.</summary>
+    private void DrawCosts(SpriteEffectBatch spriteBatch, HotkeySlot slot, Rectangle bounds, ActivationCostTotals costs, bool alignRight, float alpha)
     {
-        var x = bounds.X + OverlayPadding.X;
+        if (costs.IsFree)
+        {
+            return;
+        }
+
+        var textCaches = SlotTextCachesFor(slot);
+        var x = alignRight
+            ? bounds.Right - CostWidth(textCaches.ManaCost, textCaches.ManaCostSize, costs.Mana) - CostWidth(textCaches.HealthCost, textCaches.HealthCostSize, costs.Health)
+            : bounds.X + OverlayPadding.X;
         x = DrawCost(spriteBatch, textCaches.ManaCost, textCaches.ManaCostSize, bounds, x, costs.Mana, CostBadgePalette.Mana, alpha);
         DrawCost(spriteBatch, textCaches.HealthCost, textCaches.HealthCostSize, bounds, x, costs.Health, CostBadgePalette.Health, alpha);
     }
+
+    private static string CostTextOf(KeyedCache<float, string> costText, float amount) =>
+        costText.Get(amount, static cost => cost.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture));
+
+    /// <summary>The width one resource's amount takes with the gap after it, or 0 when it is 0.</summary>
+    private float CostWidth(KeyedCache<float, string> costText, TextSizeCache costTextSize, float amount) =>
+        amount <= 0 ? 0f : costTextSize.SizeOf(_overlayFont, CostTextOf(costText, amount)).X + OverlayPadding.X;
 
     /// <summary>One resource's amount at x along the bottom edge, or nothing when it is 0. Returns where the next one starts.</summary>
     private float DrawCost(SpriteEffectBatch spriteBatch, KeyedCache<float, string> costText, TextSizeCache costTextSize, Rectangle bounds, float x, float amount, Color color, float alpha)
@@ -973,25 +931,33 @@ public sealed class HotbarContent(
             return x;
         }
 
-        var text = costText.Get(amount, static cost => cost.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture));
+        var text = CostTextOf(costText, amount);
         var textSize = costTextSize.SizeOf(_overlayFont, text);
         ContrastTextRenderer.Draw(spriteBatch, _overlayFont, text, new Vector2(x, bounds.Bottom - textSize.Y - OverlayPadding.Y), alpha, color);
         return x + textSize.X + OverlayPadding.X;
     }
 
-    /// <summary>Bottom-center -- an item stack's quantity as "x{n}", only ever called when quantity > 1. Replaces the old ItemIconRenderer.DrawQuantityBadge call this element used to make (that method has since moved to the bottom-left corner instead, for consistency with Shop/TradeItemStackCell's own quantity placement -- InventoryItemStackCell is its one remaining consumer, unaffected by this element's own bottom-center choice).</summary>
-    private void DrawBottomCenterText(SpriteEffectBatch spriteBatch, TextSizeCache textSize, Rectangle bounds, string text, float alpha)
+    /// <summary>An item's count or a wand's charges, bottom left of contentBounds as an inventory cell draws it, in a smaller font only when it is wider than the slot.</summary>
+    private void DrawQuantity(SpriteEffectBatch spriteBatch, SlotTextCaches textCaches, Rectangle contentBounds, string text, float alpha)
     {
-        var measuredSize = textSize.SizeOf(_overlayFont, text);
-        var position = new Vector2(bounds.Center.X - measuredSize.X / 2f, bounds.Bottom - measuredSize.Y - OverlayPadding.Y);
-        ContrastTextRenderer.Draw(spriteBatch, _overlayFont, text, position, alpha);
+        var contentPosition = new Vector2(contentBounds.X, contentBounds.Y);
+        var contentSize = new Vector2(contentBounds.Width, contentBounds.Height);
+        var font = _quantityFont;
+        var measuredSize = textCaches.QuantitySize.SizeOf(font, text);
+        if (measuredSize.X > contentSize.X)
+        {
+            font = _overlayFont;
+            measuredSize = textCaches.SmallQuantitySize.SizeOf(font, text);
+        }
+
+        ItemIconRenderer.DrawQuantityBadge(spriteBatch, font, text, measuredSize, contentPosition, contentSize, alpha);
     }
 
     /// <summary>The slot's fill for an item, by the actions' rule (ActionSlotFill): the bound unit's own cooldown while it is cooling, else the shared ActionLock unless the item is FreeCast.</summary>
     /// <remarks>
     /// Deliberately not PotionCooldownComponent: that cooldown never blocks a second potion (see PotionCooldownEffects'
     /// own doc comment), so masking the slot as if it were on cooldown would be actively misleading -- it gets its own
-    /// separate, informational display instead (see BuildItemVisual's countdown text).
+    /// separate, informational display instead (see DrawSlotLabels' countdown text).
     /// </remarks>
     private float ComputeItemFillPercentage(int playerEntityId, ItemDefinition item, in InventoryItemStackComponent stack)
     {
