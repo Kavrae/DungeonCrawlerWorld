@@ -1,3 +1,4 @@
+using Game.Modules.Shops;
 using Game.Admin;
 using Game.Bootstrap;
 using Presentation.MapRendering;
@@ -29,6 +30,7 @@ public static class ElementFactoryRegistry
         ActionTargetingController actionTargetingController,
         PlayerMovementController playerMovementController,
         PlayerItemDrops playerItemDrops,
+        ShopCommands shopCommands,
         MenuCommandCatalog menuCommands,
         ActionHoverDetails actionHoverDetails)
     {
@@ -48,7 +50,7 @@ public static class ElementFactoryRegistry
         var mapView = views.MapView;
         var commands = gameSession.Commands;
         var gridViews = GridViewSettings.CreateDefault();
-        var inventoryServices = new InventoryServices(itemCatalog, views.InventoryView, views.ShopView, views.CurrencyView, views.ActionStateView, views.HotkeyBindingView, commands.InventoryCommands, commands.ShopCommands, commands.CurrencyCommands, catalogs.GameplayTags, shellServices.ItemHoverDetails, playerItemDrops, commands.LootCommands, gridViews, shellServices.AmountPrompt, cursorTextContent);
+        var inventoryServices = new InventoryServices(itemCatalog, views.InventoryView, views.ShopView, views.CurrencyView, views.ActionStateView, views.HotkeyBindingView, commands.InventoryCommands, shopCommands, commands.CurrencyCommands, catalogs.GameplayTags, shellServices.ItemHoverDetails, playerItemDrops, commands.LootCommands, gridViews, shellServices.AmountPrompt, cursorTextContent);
 
         uiEngineContext.RegisterFrameworkElementFactories(contextMenuController, cursorTextContent);
 

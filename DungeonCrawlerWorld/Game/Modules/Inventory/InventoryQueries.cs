@@ -85,6 +85,8 @@ public static class InventoryQueries
 
     internal readonly struct ItemDefinitionMatcher(Guid itemDefinitionId) : IComponentMatcher<InventoryItemStackComponent>
     {
-        public bool Matches(in InventoryItemStackComponent stack) => stack.ItemDefinitionId == itemDefinitionId;
+        private readonly ushort _itemId = ItemIds.IdFor(itemDefinitionId);
+
+        public bool Matches(in InventoryItemStackComponent stack) => stack.ItemId == _itemId;
     }
 }

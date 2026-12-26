@@ -46,7 +46,7 @@ public sealed class StackDragTests
         var inventoryView = new InventoryView(_components, itemCatalog, player);
         var shopCommands = new ShopCommands(_components, itemCatalog, new EventBus(), player);
         var stackMoves = new StackMoves(itemCatalog, inventoryView, new InventoryCommands(_components, itemCatalog, player), shopCommands);
-        _handler = new InventoryTransferDropHandler(mapViewState, new ShopView(_components), inventoryView, stackMoves, new CurrencyMoves(new CurrencyView(_components), new CurrencyCommands(_components), shopCommands), player, _prompt);
+        _handler = new InventoryTransferDropHandler(mapViewState, new ShopView(_components), new CurrencyView(_components), inventoryView, stackMoves, new CurrencyMoves(new CurrencyView(_components), new CurrencyCommands(_components), shopCommands), player, _prompt);
     }
 
     private int HeldBy(int entityId)

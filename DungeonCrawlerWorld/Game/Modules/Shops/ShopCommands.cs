@@ -10,21 +10,35 @@ namespace Game.Modules.Shops;
 /// <summary>A session's shop transactions, for code outside a system: ShopActions with the session's pools, catalog, bus and player bound.</summary>
 public sealed class ShopCommands(ComponentManager componentManager, ItemCatalog itemCatalog, EventBus eventBus, IPlayerQuery playerQuery)
 {
+    private readonly int? _playerOfferEntityId;
+    private readonly int? _shopOfferEntityId;
+
+    private ShopCommands(ComponentManager componentManager, ItemCatalog itemCatalog, EventBus eventBus, IPlayerQuery playerQuery, int playerOfferEntityId, int shopOfferEntityId)
+        : this(componentManager, itemCatalog, eventBus, playerQuery)
+    {
+        _playerOfferEntityId = playerOfferEntityId;
+        _shopOfferEntityId = shopOfferEntityId;
+    }
+
+    /// <summary>These commands with the trade window's two columns known: a direct buy or sale can also be paid with Gold its payer has staged there, after their own.</summary>
+    public ShopCommands WithTradeOffers(int playerOfferEntityId, int shopOfferEntityId) =>
+        new(componentManager, itemCatalog, eventBus, playerQuery, playerOfferEntityId, shopOfferEntityId);
+
     /// <summary>The player buys amount of each stack, held by the shop or its trade column, for their price: one deal (ShopDeals.Purchase) completed through TryCompleteDeal.</summary>
     public bool TryBuyFromShop(int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount) =>
-        TryCompleteDeal(ShopDeals.Purchase(componentManager, itemCatalog, playerEntityId, shopEntityId, holderEntityId, stackInstanceIds, amount, playerQuery)) == ShopDealRefusal.None;
+        TryCompleteDeal(ShopDeals.Purchase(componentManager, itemCatalog, playerEntityId, shopEntityId, holderEntityId, stackInstanceIds, amount, playerQuery, _playerOfferEntityId)) == ShopDealRefusal.None;
 
     /// <summary>The player sells amount of each stack, held by them or their trade column, to the shop for their price: one deal (ShopDeals.Sale) completed through TryCompleteDeal.</summary>
     public bool TrySellToShop(int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount) =>
-        TryCompleteDeal(ShopDeals.Sale(componentManager, itemCatalog, playerEntityId, shopEntityId, holderEntityId, stackInstanceIds, amount, playerQuery)) == ShopDealRefusal.None;
+        TryCompleteDeal(ShopDeals.Sale(componentManager, itemCatalog, playerEntityId, shopEntityId, holderEntityId, stackInstanceIds, amount, playerQuery, _shopOfferEntityId)) == ShopDealRefusal.None;
 
     /// <summary>Why the player can't buy amount of each stack from the shop for their price now (ShopDeals.Purchase), or None.</summary>
     public ShopDealRefusal GetPurchaseRefusal(int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount) =>
-        EvaluateDeal(ShopDeals.Purchase(componentManager, itemCatalog, playerEntityId, shopEntityId, holderEntityId, stackInstanceIds, amount, playerQuery)).Refusal;
+        ShopDeals.PurchaseRefusal(componentManager, itemCatalog, playerEntityId, shopEntityId, holderEntityId, stackInstanceIds, amount, playerQuery, _playerOfferEntityId);
 
     /// <summary>Why the player can't sell amount of each stack to the shop for their price now (ShopDeals.Sale), or None.</summary>
     public ShopDealRefusal GetSaleRefusal(int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount) =>
-        EvaluateDeal(ShopDeals.Sale(componentManager, itemCatalog, playerEntityId, shopEntityId, holderEntityId, stackInstanceIds, amount, playerQuery)).Refusal;
+        ShopDeals.SaleRefusal(componentManager, itemCatalog, playerEntityId, shopEntityId, holderEntityId, stackInstanceIds, amount, playerQuery, _shopOfferEntityId);
 
     /// <summary>The most of each stack the player can buy from the shop now, and why no more (ShopDeals.FindLimit).</summary>
     public ShopDealLimit GetPurchaseLimit(int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<uint> stackInstanceIds) =>
@@ -36,11 +50,11 @@ public sealed class ShopCommands(ComponentManager componentManager, ItemCatalog 
 
     /// <summary>The Gold the player would pay for amount of each stack now.</summary>
     public int GetPurchasePrice(int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount) =>
-        ShopDeals.Purchase(componentManager, itemCatalog, playerEntityId, shopEntityId, holderEntityId, stackInstanceIds, amount, playerQuery).PlayerOffer.Gold;
+        ShopDeals.Purchase(componentManager, itemCatalog, playerEntityId, shopEntityId, holderEntityId, stackInstanceIds, amount, playerQuery, _playerOfferEntityId).PlayerOffer.Gold;
 
     /// <summary>The Gold the shop would pay for amount of each stack now.</summary>
     public int GetSalePrice(int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount) =>
-        ShopDeals.Sale(componentManager, itemCatalog, playerEntityId, shopEntityId, holderEntityId, stackInstanceIds, amount, playerQuery).ShopOffer.Gold;
+        ShopDeals.Sale(componentManager, itemCatalog, playerEntityId, shopEntityId, holderEntityId, stackInstanceIds, amount, playerQuery, _shopOfferEntityId).ShopOffer.Gold;
 
     private int LargestQuantityOf(int holderEntityId, IReadOnlyList<uint> stackInstanceIds)
     {

@@ -55,12 +55,13 @@ public static class ShopStockPricing
     public static int GetTotalStock(ComponentManager componentManager, int shopEntityId, Guid itemDefinitionId)
     {
         var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
+        var itemId = ItemIds.IdFor(itemDefinitionId);
         var total = 0;
 
         for (var denseIndex = stacks.GetFirstDenseIndex(shopEntityId); denseIndex != -1; denseIndex = stacks.GetNextDenseIndex(denseIndex))
         {
-            var stack = stacks.GetReadonlyByDenseIndex(denseIndex);
-            if (stack.ItemDefinitionId == itemDefinitionId)
+            ref readonly var stack = ref stacks.GetReadonlyByDenseIndex(denseIndex);
+            if (stack.ItemId == itemId)
             {
                 total += stack.Quantity;
             }

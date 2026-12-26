@@ -24,9 +24,9 @@ public sealed class InventoryTransferDropHandler : IContentDropHandler
     private readonly MapViewState _mapViewState;
     private readonly ShopView _shopView;
     private readonly InventoryView _inventoryView;
+    private readonly CurrencyView _currencyView;
     private readonly IAmountPrompt _amountPrompt;
     private readonly StackMoves _stackMoves;
-    private readonly CurrencyMoves _currencyMoves;
     private readonly IPlayerQuery _playerQuery;
     private readonly TradeDragDropResolver _tradeDragDropResolver;
     private readonly IReadOnlyList<IDragDropResolver> _dragDropResolvers;
@@ -38,26 +38,22 @@ public sealed class InventoryTransferDropHandler : IContentDropHandler
     private bool _isRefused;
 
     /// <summary>Everything whether dragged stacks are refused is worked out from; the refusal is asked again only when one of them changes.</summary>
-    /// <remarks>The player's and the open shop's are here whatever the drag is between: a deal out of a trade column is paid by and moves into them.</remarks>
+    /// <remarks>The open shop's deal inputs are here whatever the drag is between: a deal out of a trade column is paid by and moves into the player and the shop.</remarks>
     private readonly record struct RefusalInputs(
         DragPayload? Drag,
         int DestinationEntityId,
-        int? OpenShopEntityId,
         uint OriginVersion,
         uint DestinationVersion,
-        uint PlayerVersion,
-        uint ShopVersion,
-        int PlayerGold,
-        int ShopGold);
+        ShopDealInputs ShopDeal);
 
-    public InventoryTransferDropHandler(MapViewState mapViewState, ShopView shopView, InventoryView inventoryView, StackMoves stackMoves, CurrencyMoves currencyMoves, IPlayerQuery playerQuery, IAmountPrompt amountPrompt)
+    public InventoryTransferDropHandler(MapViewState mapViewState, ShopView shopView, CurrencyView currencyView, InventoryView inventoryView, StackMoves stackMoves, CurrencyMoves currencyMoves, IPlayerQuery playerQuery, IAmountPrompt amountPrompt)
     {
         _mapViewState = mapViewState;
         _shopView = shopView;
         _inventoryView = inventoryView;
+        _currencyView = currencyView;
         _amountPrompt = amountPrompt;
         _stackMoves = stackMoves;
-        _currencyMoves = currencyMoves;
         _playerQuery = playerQuery;
 
         _tradeDragDropResolver = new TradeDragDropResolver(mapViewState, shopView, stackMoves, currencyMoves, playerQuery);
@@ -136,21 +132,12 @@ public sealed class InventoryTransferDropHandler : IContentDropHandler
         return _isRefused;
     }
 
-    private RefusalInputs RefusalInputsOf(DragPayload drag, in DragDropContext context)
-    {
-        var playerEntityId = _playerQuery.PlayerEntityId;
-        var openShopEntityId = _mapViewState.OpenShopEntityId;
-        return new RefusalInputs(
-            drag,
-            context.DestinationEntityId,
-            openShopEntityId,
-            _inventoryView.GetVersion(context.OriginEntityId),
-            _inventoryView.GetVersion(context.DestinationEntityId),
-            _inventoryView.GetVersion(playerEntityId),
-            openShopEntityId is { } shopEntityId ? _inventoryView.GetVersion(shopEntityId) : 0,
-            _currencyMoves.AmountHeldBy(playerEntityId, CurrencyType.Gold),
-            openShopEntityId is { } payingShopEntityId ? _currencyMoves.AmountHeldBy(payingShopEntityId, CurrencyType.Gold) : 0);
-    }
+    private RefusalInputs RefusalInputsOf(DragPayload drag, in DragDropContext context) => new(
+        drag,
+        context.DestinationEntityId,
+        _inventoryView.GetVersion(context.OriginEntityId),
+        _inventoryView.GetVersion(context.DestinationEntityId),
+        ShopDealInputs.Read(_mapViewState, _shopView, _inventoryView, _currencyView, _playerQuery.PlayerEntityId));
 
     public void OnDragEnded(object payload)
     {

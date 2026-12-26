@@ -11,7 +11,7 @@ namespace Presentation.UI.Content;
 
 /// <summary>
 /// The Card view item cell (GridView.Card), in a shop with its price -- sprite (left, a CellSize.Y square) + truncated item name (top-right)
-/// + a stack-count/total-cost row (bottom-right, quantity flush left, "{total}G" flush right)
+/// + a stack-count/total-cost row (bottom-right, quantity flush left, "{total}G" flush right; "10/50" and "50/250G" when the shop deal rule takes only part)
 /// instead of InventoryItemStackCell's own icon+quantity-badge layout. The per-unit price and any
 /// band breakdown live in the hover tooltip's own band table/receipt now (see InventoryGridContent.
 /// ComputeShopRows) -- this row only needs to answer "how many, for how much total," so it no
@@ -66,6 +66,15 @@ public class ShopItemStackCell(ElementServices services, SpriteSheetService spri
 
     private readonly TextSizeCache _totalPriceTextSize = new();
 
+    /// <summary>The parts of "10/50" and "50/250G" as drawn, each rebuilt only when its number changes.</summary>
+    private readonly KeyedCache<int, string> _dealableQuantityText = new();
+    private readonly KeyedCache<int, string> _ofQuantityText = new();
+    private readonly KeyedCache<int, string> _dealablePriceText = new();
+    private readonly KeyedCache<int, string> _ofTotalPriceText = new();
+    private readonly TextSizeCache _dealableQuantityTextSize = new();
+    private readonly TextSizeCache _dealablePriceTextSize = new();
+    private readonly TextSizeCache _ofTotalPriceTextSize = new();
+
     /// <summary>The quantity as drawn, rebuilt only when it changes; protected so TradeItemStackCell draws the same text.</summary>
     protected readonly KeyedCache<int, string> _quantityText = new();
 
@@ -76,6 +85,7 @@ public class ShopItemStackCell(ElementServices services, SpriteSheetService spri
     {
         _totalPrice = totalPrice;
         _quantity = quantity;
+        DealablePrice = 0;
         ShowsPrice = true;
     }
 
@@ -83,9 +93,16 @@ public class ShopItemStackCell(ElementServices services, SpriteSheetService spri
     public void SetQuantityWithoutPrice(int quantity)
     {
         _totalPrice = 0;
+        DealablePrice = 0;
         _quantity = quantity;
         ShowsPrice = false;
     }
+
+    /// <summary>What DealableQuantity units are bought or sold for, while that is part of the stack; set after SetPrice.</summary>
+    public int DealablePrice { get; set; }
+
+    /// <summary>Whether the open shop's deal rule takes part of the stack but not all of it, which the row shows as "10/50" and "50/250G".</summary>
+    private bool IsPartlyDealable => DealableQuantity > 0;
 
     /// <summary>Whether the bottom row ends with the total price: in a shop (SetPrice), not in Card view elsewhere (SetQuantityWithoutPrice).</summary>
     public bool ShowsPrice { get; private set; }
@@ -143,7 +160,14 @@ public class ShopItemStackCell(ElementServices services, SpriteSheetService spri
         var priceRowPosition = new Vector2(textLeft, halfHeight);
         var priceRowSize = new Vector2(textWidth, halfHeight);
 
-        if (_quantity > 1)
+        if (IsPartlyDealable)
+        {
+            var dealableQuantityText = _dealableQuantityText.Get(DealableQuantity!.Value, static quantity => quantity.ToString());
+            var dealableQuantityWidth = _dealableQuantityTextSize.SizeOf(priceFont, dealableQuantityText).X;
+            LabelRenderer.DrawLeftAligned(spriteBatch, priceFont, dealableQuantityText, priceRowPosition, priceRowSize, textColor);
+            LabelRenderer.DrawLeftAligned(spriteBatch, priceFont, _ofQuantityText.Get(_quantity, static quantity => $"/{quantity}"), priceRowPosition + new Vector2(dealableQuantityWidth, 0), priceRowSize, Color.Gray);
+        }
+        else if (_quantity > 1)
         {
             LabelRenderer.DrawLeftAligned(spriteBatch, priceFont, _quantityText.Get(_quantity, static quantity => quantity.ToString()), priceRowPosition, priceRowSize, textColor);
         }
@@ -159,6 +183,17 @@ public class ShopItemStackCell(ElementServices services, SpriteSheetService spri
         // FadeRingCount's own doc comment; Tooltip.DrawContent's band-table price column needed the
         // same fix for the same reason).
         var totalPriceRowSize = new Vector2(System.Math.Max(0f, priceRowSize.X - GlowRenderer.FadeRingCount), priceRowSize.Y);
+        if (IsPartlyDealable)
+        {
+            var ofTotalPriceText = _ofTotalPriceText.Get(_totalPrice, static totalPrice => $"/{totalPrice}G");
+            var ofTotalPriceWidth = _ofTotalPriceTextSize.SizeOf(priceFont, ofTotalPriceText).X;
+            LabelRenderer.DrawRightAligned(spriteBatch, priceFont, ofTotalPriceText, ofTotalPriceWidth, priceRowPosition, totalPriceRowSize, Color.Gray);
+
+            var dealablePriceText = _dealablePriceText.Get(DealablePrice, static dealablePrice => dealablePrice.ToString());
+            LabelRenderer.DrawRightAligned(spriteBatch, priceFont, dealablePriceText, _dealablePriceTextSize.SizeOf(priceFont, dealablePriceText).X, priceRowPosition, totalPriceRowSize - new Vector2(ofTotalPriceWidth, 0), priceColor);
+            return;
+        }
+
         var totalPriceText = _totalPriceText.Get(_totalPrice, static totalPrice => $"{totalPrice}G");
         LabelRenderer.DrawRightAligned(spriteBatch, priceFont, totalPriceText, _totalPriceTextSize.SizeOf(priceFont, totalPriceText).X, priceRowPosition, totalPriceRowSize, priceColor);
     }

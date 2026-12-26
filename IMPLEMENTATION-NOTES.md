@@ -2366,8 +2366,8 @@ Level Up and Skill Up join later as new `FloatingTextKind` values.
   over Description).
 - Equipped-item comparison still open (blocked on Equipment).
 - Comparison now works in shop mode and across the trade window: `InventoryItemStackCell.CompareState`
-  (comparison eligibility) and the new `ShopTradeEligible` bool (shop trade eligibility) are computed
-  independently every frame (`InventoryGridContent.UpdateCompareState`/`UpdateShopEligibilityState`)
+  (comparison eligibility) and `DealableQuantity` (what the open shop takes: "What a shop cell shows" below) are
+  set independently (`InventoryGridContent.UpdateCompareState`/`UpdateShopDeals`)
   instead of one overwriting the other -- the green eligible-glow is comparison-only now, a
   shop-eligible item shows no glow, just its own price-line coloring. `TradeWindow`'s two columns are
   wired into the same comparison-aware click dispatch (`onItemSelected`) every other inventory grid
@@ -4015,6 +4015,21 @@ never a copy. A menu option that can't be taken now is shown disabled, not left 
   "Angel Investor" on the first that gave the shop Gold for nothing (Gold given outright among them) -- never both from
   one deal. Buy and Sell offer the amounts the deal rule takes
   (`ShopCommands.GetPurchaseLimit`/`GetSaleLimit`).
+- **Gold staged in a trade is still its owner's.** A direct buy or sale counts it, and pays from the payer's own Gold first and their
+  trade column for the rest (`ShopDealSide.StagedGoldEntityId`). The shell binds the two columns once
+  (`ShopCommands.WithTradeOffers`), and everything in Presentation uses that `ShopCommands`; the session's own knows no columns.
+- **What a shop cell shows is the deal rule's answer** (`InventoryItemStackCell.DealableQuantity`; plan `PLAN-shop-cell-greying.md`):
+  - All of the stack: as usual. None: the cell is grey. Part: a card reads "10/50" and "50/250G", the wholes in grey, and an icon's
+    count is grey, since "123/999" can't be read at 36 pixels. Both prices are the rule's, because each unit has its own.
+  - It only informs. A plain drag or double-click still means the whole stack, and asks the rule itself (`StackMoves`).
+  - A trade column's cell is grey only when the item itself stops the trade (the shop is at its cap, say), never for Gold: goods may be
+    paying. The shop's column never is, and staging still asks only whether the shop trades in the item (`CanStageInTrade`).
+  - It is worked out for the whole grid when `ShopDealInputs` changes (the open shop and its prices for this player, the inventories'
+    versions, each side's Gold), prices and stock colours included, which used to go stale while the shop's stock was staged.
+    New cells always ask. A new thing a deal depends on belongs in `ShopDealInputs`, which the drag's refusal reads too.
+  - Cost: about 1 ms in Release for 200 stacks that can each be dealt only in part. Two things made it 8 ms: a refusal valued its stacks
+    twice (now `ShopDeals.PurchaseRefusal`/`SaleRefusal`, once), and `ShopStockPricing.GetTotalStock` read each stack's
+    `ItemDefinitionId`, which takes a lock. **A loop over stacks compares `ItemId`.**
 - **Arming goes through the action lock** everywhere, as a hotbar press always did: only the confirm waits on it. The
   inventory grid no longer reads the lock.
 - **One set of words** (`ActivationMenuLabels`): "Arm"; on the armed hotbar slot, what its press does -- "Drink" (a
@@ -4105,8 +4120,8 @@ Plan: `PLAN-grid-multi-select.md`. Replaced TODO.md "Inventory, loot and shop gr
   - A hotbar slot holds one stack and refuses several. Dropped back on the player's own grid, several do nothing.
 - **The refusal cursor asks the move the release would make** (`InventoryTransferDropHandler.AreStacksRefused`, `DragPayload.CanCarry`), so
   a shop that can't afford the stacks, or one stack, now shows it. Valuing a deal is too slow for every frame with a large selection, so
-  the answer is kept until something in `RefusalInputs` changes: the drag, its target, an inventory's version or the Gold. A new thing a
-  move's refusal depends on that can change during a drag belongs there.
+  the answer is kept until something in `RefusalInputs` changes: the drag, its target, their inventories' versions or the open
+  shop's `ShopDealInputs`. A new thing a move's refusal depends on that can change during a drag belongs there.
 - **Escape or a right press cancels the drag itself** (`UiInputController.TryCancelContentDrag`), for every content drag, and does nothing
   else. It used to clear only the map's armed drop, and the release then dropped the item anyway.
 

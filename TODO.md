@@ -3871,17 +3871,6 @@ earlier idea weren't part of it:
   indicator improvements").
 - **A larger caster:** the caster's station is one size whatever its footprint.
 
-#### Shop cells greyed by the shop deal rule
-
-An inventory cell in shop mode is greyed out, and refuses Give/Take/drag, by `InventoryItemStackCell.ShopTradeEligible`,
-which `InventoryGridContent.UpdateShopEligibilityState` computes every frame from tags and the payer's Gold alone. The
-rule that actually decides a direct buy or sale is `ShopDeals` (sell cap and room too), which "Buy All"/"Sell All"
-already read (`ShopCommands.GetPurchaseRefusal`/`GetSaleRefusal`) -- so a cell can look buyable while the shop is at its
-cap. Make the greyed look the deal rule's answer without evaluating a deal per cell per frame (it allocates): cache per
-cell on the inputs that change it (stack, both sides' Gold, the shop's stock of the item), or have `ShopDeals` take a
-span of stack ids. Keep the trade columns' own meaning: an item that can't be bought outright can still be staged
-(`CanStageInTrade`, tags only).
-
 #### Drag a throwable item onto the map: drop when adjacent, throw when farther
 
 Dragging an item from the inventory onto the map always drops it today (`MapDropHandler` through `ItemDrops`, the one

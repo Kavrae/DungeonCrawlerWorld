@@ -104,6 +104,71 @@ public sealed class ShopDealsTests
     }
 
     [TestMethod]
+    public void ADirectPurchase_IsPaidFromTheInventoryFirst_ThenFromTheTradeColumn()
+    {
+        var fixture = Build();
+        var commands = fixture.Commands.WithTradeOffers(PlayerOfferEntityId, ShopOfferEntityId);
+        var bought = InventoryActions.AddItem(fixture.Manager, ShopEntityId, PotionItemId, quantity: 1);
+        var price = commands.GetPurchasePrice(PlayerEntityId, ShopEntityId, ShopEntityId, [bought], TransferAmount.Whole);
+        fixture.Manager.Merge(PlayerEntityId, new CurrencyComponent(gold: 3, credits: 0));
+        fixture.Manager.Merge(PlayerOfferEntityId, new CurrencyComponent(gold: 100, credits: 7));
+
+        Assert.IsTrue(commands.TryBuyFromShop(PlayerEntityId, ShopEntityId, ShopEntityId, [bought], TransferAmount.Whole));
+
+        Assert.AreEqual(0, GoldOf(fixture.Manager, PlayerEntityId));
+        Assert.AreEqual(103 - price, GoldOf(fixture.Manager, PlayerOfferEntityId));
+        Assert.AreEqual(7, fixture.Manager.GetPackedPool<CurrencyComponent>().GetReadonly(PlayerOfferEntityId).Credits);
+        Assert.AreEqual(1000 + price, GoldOf(fixture.Manager, ShopEntityId));
+    }
+
+    [TestMethod]
+    public void ADirectPurchase_TheInventoryCanPay_LeavesTheTradeColumnsGold()
+    {
+        var fixture = Build();
+        var commands = fixture.Commands.WithTradeOffers(PlayerOfferEntityId, ShopOfferEntityId);
+        var bought = InventoryActions.AddItem(fixture.Manager, ShopEntityId, PotionItemId, quantity: 1);
+        fixture.Manager.Merge(PlayerEntityId, new CurrencyComponent(gold: 100, credits: 0));
+        fixture.Manager.Merge(PlayerOfferEntityId, new CurrencyComponent(gold: 100, credits: 0));
+
+        Assert.IsTrue(commands.TryBuyFromShop(PlayerEntityId, ShopEntityId, ShopEntityId, [bought], TransferAmount.Whole));
+
+        Assert.AreEqual(100, GoldOf(fixture.Manager, PlayerOfferEntityId));
+    }
+
+    [TestMethod]
+    public void ADirectPurchase_CostingOneMoreThanBothTogether_IsRefused_AndNothingMoves()
+    {
+        var fixture = Build();
+        var commands = fixture.Commands.WithTradeOffers(PlayerOfferEntityId, ShopOfferEntityId);
+        var bought = InventoryActions.AddItem(fixture.Manager, ShopEntityId, PotionItemId, quantity: 1);
+        var price = commands.GetPurchasePrice(PlayerEntityId, ShopEntityId, ShopEntityId, [bought], TransferAmount.Whole);
+        fixture.Manager.Merge(PlayerEntityId, new CurrencyComponent(gold: 3, credits: 0));
+        fixture.Manager.Merge(PlayerOfferEntityId, new CurrencyComponent(gold: price - 4, credits: 0));
+
+        Assert.AreEqual(ShopDealRefusal.GoldMissing, commands.GetPurchaseRefusal(PlayerEntityId, ShopEntityId, ShopEntityId, [bought], TransferAmount.Whole));
+        Assert.IsFalse(commands.TryBuyFromShop(PlayerEntityId, ShopEntityId, ShopEntityId, [bought], TransferAmount.Whole));
+
+        Assert.AreEqual(3, GoldOf(fixture.Manager, PlayerEntityId));
+        Assert.AreEqual(price - 4, GoldOf(fixture.Manager, PlayerOfferEntityId));
+    }
+
+    [TestMethod]
+    public void ADirectSale_CanBePaidWithGoldTheShopHasStaged()
+    {
+        var fixture = Build();
+        var commands = fixture.Commands.WithTradeOffers(PlayerOfferEntityId, ShopOfferEntityId);
+        var sold = InventoryActions.AddItem(fixture.Manager, PlayerEntityId, PotionItemId, quantity: 1);
+        var price = commands.GetSalePrice(PlayerEntityId, ShopEntityId, PlayerEntityId, [sold], TransferAmount.Whole);
+        fixture.Manager.Merge(ShopEntityId, new CurrencyComponent(gold: 1, credits: 0));
+        fixture.Manager.Merge(ShopOfferEntityId, new CurrencyComponent(gold: 100, credits: 0));
+
+        Assert.IsTrue(commands.TrySellToShop(PlayerEntityId, ShopEntityId, PlayerEntityId, [sold], TransferAmount.Whole));
+
+        Assert.AreEqual(price, GoldOf(fixture.Manager, PlayerEntityId));
+        Assert.AreEqual(101 - price, GoldOf(fixture.Manager, ShopOfferEntityId));
+    }
+
+    [TestMethod]
     public void ATradeSellingIntoAFullShop_IsRefusedAsADirectSaleIs_AndNothingMoves()
     {
         var fixture = Build();

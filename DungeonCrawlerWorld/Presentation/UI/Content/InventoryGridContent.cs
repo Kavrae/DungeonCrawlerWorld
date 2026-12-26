@@ -14,6 +14,7 @@ using Microsoft.Xna.Framework;
 using Presentation.Input;
 using Presentation.Input.DragDrop;
 using Presentation.UI.Inventory;
+using Presentation.UI.Shops;
 using UIEngine;
 using UIEngine.Input;
 using UIEngine.UI;
@@ -102,6 +103,9 @@ public sealed class InventoryGridContent(
     private readonly List<ItemDefinition> _cellItems = [];
 
     private readonly VersionWatcher _versionWatcher = new();
+
+    /// <summary>What the cells' shop deals were last worked out from; null when the cells are new.</summary>
+    private ShopDealInputs? _shopDealInputs;
 
     private Window _hostWindow = null!;
 
@@ -334,6 +338,7 @@ public sealed class InventoryGridContent(
         UpdateSelection();
         UpdateBlocked();
         UpdateCompareState();
+        UpdateShopDeals();
     }
 
     /// <summary>Greys each of the player's own cells whose stack it can't use right now (ActionStateView.GetItemBlocker), every frame: a blocker -- the Disabled status, a cost -- comes and goes with no inventory change to rebuild on.</summary>
@@ -370,13 +375,9 @@ public sealed class InventoryGridContent(
 
     /// <summary>
     /// Direct per-cell field set every frame, no rebuild -- mirrors UpdateSelection exactly.
-    /// Comparison and shop-trade eligibility are independent per-cell signals, always both computed
-    /// here regardless of mode (see InventoryItemStackCell.CompareState/ShopTradeEligible's own doc
-    /// comments) -- CompareState is None (comparison not armed) for every cell when MapViewState.
+    /// CompareState is None (comparison not armed) for every cell when MapViewState.
     /// CompareRequiredActivatorType is null; Ineligible for a cell whose effective item's Activator
-    /// concrete type doesn't match, Eligible when it does. ShopTradeEligible/CanStageInTrade stay at their meaningless-outside-shop-mode defaults
-    /// (true/false respectively) unless MapViewState.OpenShopEntityId is set, in which case
-    /// UpdateShopEligibilityState computes them for real.
+    /// concrete type doesn't match, Eligible when it does. Independent of what the open shop takes (UpdateShopDeals).
     /// </summary>
     private void UpdateCompareState()
     {
@@ -397,74 +398,95 @@ public sealed class InventoryGridContent(
 
             cell.CompareState = definition.Activator?.GetType() == requiredType ? CellCompareState.Eligible : CellCompareState.Ineligible;
         }
-
-        if (mapViewState.OpenShopEntityId is { } shopEntityId)
-        {
-            UpdateShopEligibilityState(shopEntityId);
-            return;
-        }
-
-        foreach (var cell in _cells)
-        {
-            cell.ShopTradeEligible = true; // Meaningless outside shop mode -- see its own doc comment.
-            cell.CanStageInTrade = false; // Never meaningful outside shop mode -- see its own doc comment.
-        }
     }
 
-    /// <summary>
-    /// ShopTradeEligible true when this cell's item can be traded with shopEntityId's own
-    /// ShopComponent (tag match) AND whichever side would be paying Gold can afford it -- the
-    /// shop's own grid checks the player's Gold (a purchase), the player's own grid checks the
-    /// shop's Gold (a sale). False
-    /// cells grey out (existing isGreyedOut logic) and refuse to drag/Give/Take/Sell/Buy
-    /// (see InventoryTransferDropHandler.AllowsDragStart and BuildItemContextMenu below) -- closes the
-    /// currency-drain-style exploit a naive reuse of plain Give/Take would otherwise open for
-    /// wrong-tag or unaffordable trades. Computed entirely independently of CompareState (Item
-    /// Details Comparison's own eligibility, above) -- the two coexist on the same cell rather than
-    /// one overwriting the other. CanStageInTrade is set independently (tag match only, ignoring
-    /// affordability) -- see its own doc comment for why an unaffordable item can still be greyed
-    /// out here yet still draggable into the trade window.
-    /// </summary>
-    private void UpdateShopEligibilityState(int shopEntityId)
+    /// <summary>Sets what every cell shows of the open shop -- how much of its stack the deal rule takes, the prices, the stock colour, whether it can be staged -- when anything they depend on has changed (ShopDealInputs), or the cells are new.</summary>
+    private void UpdateShopDeals()
     {
-        if (!_shopView.TryGetTradingShop(shopEntityId, out var shop))
+        var inputs = ShopDealInputs.Read(mapViewState, _shopView, _inventoryView, _currencyView, world.PlayerEntityId);
+        if (_shopDealInputs == inputs)
         {
-            foreach (var cell in _cells)
-            {
-                cell.ShopTradeEligible = false;
-                cell.CanStageInTrade = false;
-            }
-
             return;
         }
 
-        shop = _shopView.ResolveEffectiveShop(shop, world.PlayerEntityId);
-
-        var isThisGridTheShop = IsThisGridTheShop(shopEntityId);
-        var payerEntityId = isThisGridTheShop ? world.PlayerEntityId : shopEntityId;
-        _currencyView.TryGetCurrency(payerEntityId, out var payerCurrency);
-
+        _shopDealInputs = inputs;
         foreach (var cell in _cells)
         {
-            if (!_inventoryView.TryGetStack(cell.EntityId, cell.StackInstanceId, out var stack) ||
-                !InventoryQueries.TryResolveEffectiveItem(_itemCatalog, in stack, out var definition) ||
-                !ShopActions.CanTrade(shop, definition))
+            cell.DealableQuantity = null;
+            cell.CanStageInTrade = false;
+            if (inputs.OpenShopEntityId is { } shopEntityId)
             {
-                cell.ShopTradeEligible = false;
-                cell.CanStageInTrade = false;
-                continue;
+                UpdateShopDeal(cell, shopEntityId, inputs);
             }
-
-            cell.CanStageInTrade = true;
-
-            var effectiveStock = EffectiveStockForThisGrid(shopEntityId, definition.Id);
-            var preferredStockLevel = _shopView.GetPreferredStockLevel(shopEntityId, definition.Id);
-            var totalPrice = isThisGridTheShop
-                ? ShopStockPricing.ComputeBulkBuyPrice(effectiveStock, preferredStockLevel, shop, definition, stack.Quantity)
-                : ShopStockPricing.ComputeBulkSellPrice(effectiveStock, preferredStockLevel, shop, definition, stack.Quantity);
-            cell.ShopTradeEligible = payerCurrency.Gold >= totalPrice;
         }
     }
+
+    private void UpdateShopDeal(InventoryItemStackCell cell, int shopEntityId, in ShopDealInputs inputs)
+    {
+        if (!_inventoryView.TryGetStack(cell.EntityId, cell.StackInstanceId, out var stack) ||
+            !InventoryQueries.TryResolveEffectiveItem(_itemCatalog, in stack, out var definition))
+        {
+            cell.DealableQuantity = 0;
+            return;
+        }
+
+        cell.CanStageInTrade = inputs.IsTrading && ShopActions.CanTrade(inputs.Shop, definition);
+        cell.DealableQuantity = cell.CanStageInTrade ? FindDealableQuantity(cell.StackInstanceId, stack.Quantity, shopEntityId) : 0;
+
+        if (cell is ShopItemStackCell shopCell)
+        {
+            shopCell.SetPrice(ComputeShopTotalPrice(definition, stack.Quantity), stack.Quantity);
+            shopCell.SetStockStatus(ComputeShopStockStatus(definition), IsThisGridTheShop(shopEntityId));
+            shopCell.DealablePrice = cell.DealableQuantity is > 0 and { } quantity ? PriceOf(cell.StackInstanceId, quantity, shopEntityId) : 0;
+        }
+    }
+
+    /// <summary>The most units of a stack the shop deal rule takes now, or null when it takes them all: bought from the shop's grid, sold from the player's.</summary>
+    /// <remarks>In a trade column goods may pay, so Gold never limits a stack there: it is all or, when the item itself would stop the trade, none.</remarks>
+    private int? FindDealableQuantity(uint stackInstanceId, int heldQuantity, int shopEntityId)
+    {
+        if (tradeGridIsShopSide is { } isTradeShopSide)
+        {
+            return isTradeShopSide || !StopsTheTrade(stackInstanceId, shopEntityId) ? null : 0;
+        }
+
+        var shopCommands = inventoryServices.ShopCommands;
+        var isPurchase = IsThisGridTheShop(shopEntityId);
+        uint[] stacks = [stackInstanceId];
+        var refusal = isPurchase
+            ? shopCommands.GetPurchaseRefusal(world.PlayerEntityId, shopEntityId, entityId, stacks, TransferAmount.Whole)
+            : shopCommands.GetSaleRefusal(world.PlayerEntityId, shopEntityId, entityId, stacks, TransferAmount.Whole);
+        if (refusal == ShopDealRefusal.None)
+        {
+            return null;
+        }
+
+        if (heldQuantity <= 1)
+        {
+            return 0;
+        }
+
+        var limit = isPurchase
+            ? shopCommands.GetPurchaseLimit(world.PlayerEntityId, shopEntityId, entityId, stacks)
+            : shopCommands.GetSaleLimit(world.PlayerEntityId, shopEntityId, entityId, stacks);
+        return limit.Quantity;
+    }
+
+    /// <summary>Whether a stack in the player's trade column would refuse the trade whatever the shop gave for it: the shop is at its cap for the item, say.</summary>
+    private bool StopsTheTrade(uint stackInstanceId, int shopEntityId)
+    {
+        var offeredForNothing = new ShopDeal(
+            world.PlayerEntityId,
+            shopEntityId,
+            new ShopDealSide(entityId, [new ShopDealStack(stackInstanceId, TransferAmount.Whole)], 0),
+            new ShopDealSide(mapViewState.ReservedEntityIds?.TradeOfferShopEntityId ?? shopEntityId, [], 0));
+        return inventoryServices.ShopCommands.EvaluateDeal(offeredForNothing).Refusal is not (ShopDealRefusal.None or ShopDealRefusal.OfferTooLow);
+    }
+
+    /// <summary>What quantity units of a stack are bought or sold for now.</summary>
+    private int PriceOf(uint stackInstanceId, int quantity, int shopEntityId) => IsThisGridTheShop(shopEntityId)
+        ? inventoryServices.ShopCommands.GetPurchasePrice(world.PlayerEntityId, shopEntityId, entityId, [stackInstanceId], TransferAmount.Exactly(quantity))
+        : inventoryServices.ShopCommands.GetSalePrice(world.PlayerEntityId, shopEntityId, entityId, [stackInstanceId], TransferAmount.Exactly(quantity));
 
     /// <summary>Reports the cell under the pointer to ItemHoverDetails with how many updates it has been hovered, or that none is -- the count restarts when the cell changes.</summary>
     private void UpdateHover()
@@ -940,7 +962,7 @@ public sealed class InventoryGridContent(
         // "Add to trade" -- gated on CanStageInTrade (tag match only, see its own doc comment), not
         // the deal rule Sell/Buy below are enabled by (ShopDeals: tags, cap, room, Gold) --
         // an unaffordable item can still be staged in the trade window even though it can't be
-        // directly bought/sold there or on the shop's own grid; it just stays greyed out. Only on
+        // directly bought/sold there or on the shop's own grid. Only on
         // the player's own grid (-> ReservedEntityIds.TradeOfferPlayerEntityId) or the real shop's
         // own grid (-> ReservedEntityIds.TradeOfferShopEntityId), never a corpse/container grid; a shop being open implies the
         // trade window is too (TradeWindowController opens in lockstep with ShopWindowController,
@@ -1179,15 +1201,7 @@ public sealed class InventoryGridContent(
             if (cell is ShopItemStackCell shopCell)
             {
                 shopCell.SetItemName(entry.Definition.Name);
-                if (_isShopMode || tradeGridIsShopSide is not null)
-                {
-                    shopCell.SetPrice(ComputeShopTotalPrice(entry.Definition, entry.Quantity), entry.Quantity);
-                    shopCell.SetStockStatus(ComputeShopStockStatus(entry.Definition), tradeGridIsShopSide ?? mapViewState.OpenShopEntityId == entityId);
-                }
-                else
-                {
-                    shopCell.SetQuantityWithoutPrice(entry.Quantity);
-                }
+                shopCell.SetQuantityWithoutPrice(entry.Quantity);
             }
 
             cell.Clicked += OnCellClicked;
@@ -1304,6 +1318,8 @@ public sealed class InventoryGridContent(
         // a just-purchased item read as disabled in the player's own grid until manually
         // triggering an unrelated rebuild).
         UpdateCompareState();
+        _shopDealInputs = null;
+        UpdateShopDeals();
     }
 
     private int ComputeColumnCount()
@@ -1313,9 +1329,8 @@ public sealed class InventoryGridContent(
     }
 
     /// <summary>
-    /// 0 outside shop mode or when the open shop's own ShopComponent can't be resolved -- callers
-    /// only ever read this while building a ShopItemStackCell, which only happens while _isShopMode
-    /// is true. isThisGridTheShop mirrors UpdateShopEligibilityState's own direction rule: this grid
+    /// 0 outside shop mode or when the open shop's own ShopComponent can't be resolved.
+    /// isThisGridTheShop is the direction rule: this grid
     /// showing the shop's own stock prices a purchase, the player's own grid prices a sale. The real
     /// bulk-priced total for the whole stack -- what actually gets charged -- not a per-unit price;
     /// the cell itself no longer shows a per-unit breakdown (see ShopItemStackCell.SetPrice), the

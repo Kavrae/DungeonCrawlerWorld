@@ -85,38 +85,18 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
 
     public bool ShowsStack(int entityId, uint stackInstanceId) => entityId == EntityId && StackInstanceId == stackInstanceId;
 
-    /// <summary>Item Details Comparison's own per-frame state, set alongside IsSelected, independent of shop mode -- Eligible glows green (this item shares the anchor's Activator type, so clicking it would add it), Ineligible grey-tints the icon the same way IsDisabled already does, None (comparison not armed) draws neither. Comparison and shop-trade eligibility (ShopTradeEligible below) are computed and rendered independently -- a shop-ineligible item that's still comparison-eligible shows both cues at once (greyed icon, green comparison glow).</summary>
+    /// <summary>Item Details Comparison's own per-frame state, set alongside IsSelected, independent of shop mode -- Eligible glows green (this item shares the anchor's Activator type, so clicking it would add it), Ineligible grey-tints the icon the same way IsDisabled already does, None (comparison not armed) draws neither. Comparison and what the shop takes (DealableQuantity below) are computed and rendered independently -- an item the shop refuses that's still comparison-eligible shows both cues at once (greyed icon, green comparison glow).</summary>
     public CellCompareState CompareState { get; set; }
 
-    /// <summary>
-    /// Shop mode only (true, the meaningless-outside-shop-mode default, otherwise), set alongside
-    /// CompareState by InventoryGridContent.UpdateShopEligibilityState -- true when this item can be
-    /// traded with the open shop (ShopActions.CanTrade tag match) AND whichever side would be paying
-    /// Gold can currently afford it. False greys the icon out (see DrawIcon) and blocks a
-    /// direct drag/Give/Take/Sell/Buy (see InventoryTransferDropHandler.AllowsDragStart and
-    /// BuildItemContextMenu's isShopIneligible) -- closes the currency-drain-style exploit a naive
-    /// reuse of plain Give/Take would otherwise open for wrong-tag or unaffordable trades. Distinct
-    /// from CanStageInTrade (tag match only, ignoring affordability, see its own doc comment) -- an
-    /// unaffordable-but-tradeable item still reads ShopTradeEligible false (greyed out, still blocked
-    /// from a direct buy/sell) but CanStageInTrade true, so it can still be dragged into the trade
-    /// window to stage. Deliberately never drives the green eligible-glow (see DrawIcon) --
-    /// that glow is Item Details Comparison's own cue exclusively, so a shop-eligible item reads with
-    /// no special highlight beyond its own price-line favorable/unfavorable coloring (ShopItemStackCell.
-    /// PriceIsFavorable/PriceIsUnfavorable).
-    /// </summary>
-    public bool ShopTradeEligible { get; set; } = true;
+    /// <summary>The most units of this stack the open shop's deal rule takes now (a sale, or a purchase from the shop's grid), 0 for none; null when it takes them all, or no shop is open.</summary>
+    /// <remarks>
+    /// Set by InventoryGridContent.UpdateShopDeals. At 0 the cell is greyed; at part of the stack only its count is (and a card shows the
+    /// numbers). It only informs: what a menu, drag or double-click may do is asked of the deal rule as it is done (StackMoves). In a trade
+    /// column it is 0 when the item itself would stop the trade.
+    /// </remarks>
+    public int? DealableQuantity { get; set; }
 
-    /// <summary>
-    /// Shop mode only, set alongside ShopTradeEligible by InventoryGridContent.UpdateShopEligibilityState
-    /// -- true whenever this item's tags actually match the open shop's own AcceptedItems
-    /// (ShopActions.CanTrade), regardless of whether the paying side can currently afford it. An
-    /// unaffordable-but-tradeable item still reads ShopTradeEligible false (greyed out, still blocked
-    /// from a direct buy/sell -- ShopActions.TryBuyFromShop/TrySellToShop's own affordability check
-    /// refuses it with no state changed either way) but CanStageInTrade true, so
-    /// InventoryTransferDropHandler.AllowsDragStart/BuildItemContextMenu's "Add to trade" can still let it be picked up and
-    /// staged in the trade window -- only a wrong-tag item (CanTrade false) is ever fully blocked
-    /// from that. False outside shop mode entirely.
-    /// </summary>
+    /// <summary>Whether the open shop trades in this item (ShopActions.CanTrade), so the stack can be staged in the trade window even when it can't be dealt for Gold; false outside shop mode. Set with DealableQuantity; it gates "Add to trade" and starting a drag (InventoryTransferDropHandler.AllowsDragStart).</summary>
     public bool CanStageInTrade { get; set; }
 
     /// <summary>True for a lit unit of a toggle item -- draws ToggleActiveMarker. Set after Configure, which resets it, by whatever built the cell; a pooled cell never carries it over.</summary>
@@ -147,13 +127,17 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
         SeveralStacksToDrag = null;
         _quantity = quantity;
         IsBlocked = false;
-        ShopTradeEligible = true;
+        DealableQuantity = null;
+        CanStageInTrade = false;
         IsToggledOn = false;
         _iconGlyphFontMeasurer = FontService.GetTextMeasurer(FontService.GetFont((int)(cellSize.Y * GameFontChrome.InventoryStackIconGlyphFontFraction)));
         _quantityFont = ItemIconRenderer.QuantityFontFor(FontService, cellSize);
         _nameFont = FontService.GetFont((int)(cellSize.Y * GameFontChrome.InventoryStackBadgeFontFraction));
         _keyLabelFont = HotkeyKeyLabel.FontFrom(FontService);
     }
+
+    /// <summary>The count's colour: grey while the open shop's deal rule doesn't take the whole stack.</summary>
+    internal Color QuantityColor => DealableQuantity is null ? Color.White : Color.Gray;
 
     public override void DrawContent(GameTime gameTime)
     {
@@ -165,7 +149,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
         if (_quantity > 1)
         {
             var quantityText = _quantityBadgeText.Get(_quantity, static quantity => quantity.ToString());
-            ItemIconRenderer.DrawQuantityBadge(spriteBatch, _quantityFont, quantityText, _quantityBadgeTextSize.SizeOf(_quantityFont, quantityText), Vector2.Zero, ContentSize);
+            ItemIconRenderer.DrawBottomAligned(spriteBatch, _quantityFont, quantityText, _quantityBadgeTextSize.SizeOf(_quantityFont, quantityText), Vector2.Zero, ContentSize, alignRight: false, QuantityColor);
         }
 
         DrawKeyLabel(spriteBatch, bounds);
@@ -199,7 +183,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     /// </summary>
     protected bool DrawIcon(SpriteEffectBatch spriteBatch, Rectangle bounds, Vector2 iconSize)
     {
-        var isGreyedOut = IsBlocked || CompareState == CellCompareState.Ineligible || !ShopTradeEligible;
+        var isGreyedOut = IsBlocked || CompareState == CellCompareState.Ineligible || DealableQuantity == 0;
         var spriteTint = isGreyedOut ? Color.Gray : Color.White;
         var glyphColor = isGreyedOut ? Color.Gray : _glyphColor;
 

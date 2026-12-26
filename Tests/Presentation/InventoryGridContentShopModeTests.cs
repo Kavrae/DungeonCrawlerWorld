@@ -22,8 +22,8 @@ namespace Tests.Presentation;
 /// <summary>
 /// Shop-mode coverage for InventoryGridContent -- toggling MapViewState.OpenShopEntityId switches
 /// between plain InventoryItemStackCell and the wider, price-showing ShopItemStackCell (see
-/// InventoryGridContent.ActiveCellSize/RebuildCells), and drives per-cell ShopTradeEligible off shop
-/// trade eligibility (tag match + the paying side's own Gold, see UpdateShopEligibilityState) --
+/// InventoryGridContent.ActiveCellSize/RebuildCells), and drives per-cell DealableQuantity off shop
+/// trade eligibility (tag match + the paying side's own Gold, see UpdateShopDeals) --
 /// independent of, and computed alongside, CompareState's own Item Details Comparison eligibility.
 /// </summary>
 [TestClass]
@@ -124,7 +124,7 @@ public sealed class InventoryGridContentShopModeTests
         var playerCell = hostWindow.ChildElements.OfType<ShopItemStackCell>().Single();
         Assert.IsTrue(InventoryQueries.TryFindByStackInstanceId(componentManager.GetMultiPool<InventoryItemStackComponent>(), PlayerEntityId, playerCell.StackInstanceId, out var heldStack));
         Assert.AreEqual((ushort)7, heldStack.Quantity);
-        Assert.IsTrue(playerCell.ShopTradeEligible);
+        Assert.IsNull(playerCell.DealableQuantity);
     }
 
     [TestMethod]
@@ -159,7 +159,7 @@ public sealed class InventoryGridContentShopModeTests
         grid.Update(new GameTime());
 
         var cell = hostWindow.ChildElements.OfType<ShopItemStackCell>().Single();
-        Assert.IsFalse(cell.ShopTradeEligible);
+        Assert.AreEqual(0, cell.DealableQuantity);
     }
 
     [TestMethod]
@@ -174,12 +174,12 @@ public sealed class InventoryGridContentShopModeTests
         grid.Update(new GameTime());
 
         var cell = hostWindow.ChildElements.OfType<ShopItemStackCell>().Single();
-        Assert.IsTrue(cell.ShopTradeEligible);
+        Assert.IsNull(cell.DealableQuantity);
     }
 
     /// <summary>
     /// Regression coverage for the "Fix Compare in shop mode" fix -- CompareState (Item Details
-    /// Comparison) and ShopTradeEligible (shop trade eligibility) must be computed independently on
+    /// Comparison) and DealableQuantity (shop trade eligibility) must be computed independently on
     /// the same cell, neither one overwriting the other, so arming Compare while a shop is open (or
     /// vice versa) renders both cues correctly instead of one silently winning.
     /// </summary>
@@ -200,10 +200,10 @@ public sealed class InventoryGridContentShopModeTests
         var potionCell = cells.Single(c => c.ItemDefinitionId == PotionItemId);
         var toolCell = cells.Single(c => c.ItemDefinitionId == ToolItemId);
 
-        Assert.IsTrue(potionCell.ShopTradeEligible, "Potion is tag-matched and affordable -- shop eligibility must still work with Compare armed.");
+        Assert.IsNull(potionCell.DealableQuantity, "Potion is tag-matched and affordable -- shop eligibility must still work with Compare armed.");
         Assert.AreEqual(CellCompareState.Eligible, potionCell.CompareState, "Potion's Activator matches the armed comparison type.");
 
-        Assert.IsFalse(toolCell.ShopTradeEligible, "Tool doesn't match the shop's AcceptedItems.");
+        Assert.AreEqual(0, toolCell.DealableQuantity, "Tool doesn't match the shop's AcceptedItems.");
         Assert.AreEqual(CellCompareState.Ineligible, toolCell.CompareState, "Tool has no Activator at all, so it can never match the armed comparison type.");
     }
 
@@ -219,16 +219,16 @@ public sealed class InventoryGridContentShopModeTests
         grid.Update(new GameTime());
 
         var cell = hostWindow.ChildElements.OfType<ShopItemStackCell>().Single();
-        Assert.IsFalse(cell.ShopTradeEligible);
+        Assert.AreEqual(0, cell.DealableQuantity);
     }
 
     /// <summary>
     /// Regression test for a confirmed live bug: a just-purchased item landing in the player's own
     /// grid (a version-triggered RebuildCells, not the shop-mode-toggle one) rendered as disabled/
-    /// Ineligible until some unrelated later Update happened to run UpdateCompareState again --
+    /// greyed until some unrelated later Update happened to work its state out again --
     /// RebuildCells itself never used to leave freshly-built cells with correct eligibility, only
     /// Update's own trailing call did, and Initialize (the very first RebuildCells, with no
-    /// trailing UpdateCompareState of its own) never got that follow-up at all. Builds the grid
+    /// trailing call of its own) never got that follow-up at all. Builds the grid
     /// with shop mode ALREADY active and the item ALREADY in place before Initialize ever runs --
     /// mirrors a shop window that opens showing stock it can already afford -- and asserts
     /// eligibility is correct immediately, with no Update call at all.
@@ -276,7 +276,7 @@ public sealed class InventoryGridContentShopModeTests
         grid.Initialize(hostWindow); // No grid.Update(...) call anywhere in this test.
 
         var cell = hostWindow.ChildElements.OfType<ShopItemStackCell>().Single();
-        Assert.IsTrue(cell.ShopTradeEligible);
+        Assert.IsNull(cell.DealableQuantity);
     }
 
     [TestMethod]
@@ -291,7 +291,7 @@ public sealed class InventoryGridContentShopModeTests
         grid.Update(new GameTime());
 
         var cell = hostWindow.ChildElements.OfType<ShopItemStackCell>().Single();
-        Assert.IsTrue(cell.ShopTradeEligible);
+        Assert.IsNull(cell.DealableQuantity);
     }
 
     [TestMethod]
@@ -646,7 +646,7 @@ public sealed class InventoryGridContentShopModeTests
         grid.Update(new GameTime());
 
         var cell = hostWindow.ChildElements.OfType<InventoryItemStackCell>().Single();
-        Assert.IsFalse(cell.ShopTradeEligible, "Sanity check: 0 Gold can't afford this item.");
+        Assert.AreEqual(0, cell.DealableQuantity, "Sanity check: 0 Gold can't afford this item.");
         Assert.IsTrue(cell.CanStageInTrade, "Sanity check: the item's own tag still matches the shop.");
 
         cell.OnRightClicked!.Invoke(Point.Zero);

@@ -92,6 +92,8 @@ public static class InventoryActions
     /// <summary>What a unit is, apart from which stack holds it: the stacks it can join, and the stack it starts when none has room.</summary>
     private readonly struct StackTemplate(Guid itemDefinitionId, ItemDefinition? overrideDefinition, uint cooldownReadyAtFrame = FrameDeadline.Never)
     {
+        private readonly ushort _itemId = ItemIds.IdFor(itemDefinitionId);
+
         public Guid ItemDefinitionId { get; } = itemDefinitionId;
 
         public ItemDefinition? OverrideDefinition { get; } = overrideDefinition;
@@ -103,7 +105,7 @@ public static class InventoryActions
 
         /// <summary>Whether stack holds units interchangeable with this template's: the same item, the same Override (or neither has one), and the same cooldown.</summary>
         public bool Matches(in InventoryItemStackComponent stack) =>
-            stack.ItemDefinitionId == ItemDefinitionId &&
+            stack.ItemId == _itemId &&
             stack.CooldownReadyAtFrame == CooldownReadyAtFrame &&
             (stack.Override, OverrideDefinition) switch
             {

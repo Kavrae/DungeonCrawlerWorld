@@ -2879,11 +2879,11 @@ public sealed class UiInputControllerTests
     /// <summary>
     /// Same shape as BuildInventoryToInventoryDragHarness, but sourceEntityId is world.PlayerEntityId
     /// and destinationEntityId carries a ShopComponent -- for exercising the shop-aware branches of
-    /// InventoryTransferDropHandler.AllowsDragStart (refuses to even pick up an Ineligible cell) and ResolveContentDrag
+    /// InventoryTransferDropHandler.AllowsDragStart (refuses to even pick up a cell whose item the shop doesn't trade in) and ResolveContentDrag
     /// (routes through ShopActions.TrySellToShop/TryBuyFromShop instead of a plain transfer).
     /// mapViewState.OpenShopEntityId is set to shopEntityId, mirroring what ShopWindowController.
     /// OpenShop does for real. potionItemId carries GameTags.ItemConsumablePotion (tradeable with an allowedTags:
-    /// [GameTags.ItemConsumablePotion] shop); toolItemId does not (always Ineligible against that same shop).
+    /// [GameTags.ItemConsumablePotion] shop); toolItemId does not (never tradeable with that same shop).
     /// </summary>
     private static (Window PlayerGridWindow, Window ShopGridWindow, ComponentManager ComponentManager, MapViewState MapViewState, ItemCatalog ItemCatalog, Guid PotionItemId, Guid ToolItemId, int PlayerEntityId, int ShopEntityId) BuildShopDragHarness()
     {
@@ -2938,9 +2938,6 @@ public sealed class UiInputControllerTests
         var playerGridWindow = BuildGridWindow(playerEntityId, new Vector2(0, 0));
         var shopGridWindow = BuildGridWindow(shopEntityId, new Vector2(500, 0));
 
-        // A fresh Update resolves this frame's eligibility (ShopTradeEligible) against the
-        // just-merged ShopComponent/CurrencyComponent -- RebuildCells alone (run by Initialize)
-        // never sets ShopTradeEligible, only UpdateShopEligibilityState (run from Update) does.
         ((InventoryGridContent)playerGridWindow.DropTarget!).Update(new GameTime());
         ((InventoryGridContent)shopGridWindow.DropTarget!).Update(new GameTime());
 
@@ -2954,7 +2951,7 @@ public sealed class UiInputControllerTests
         var controller = CreateController([playerGridWindow, shopGridWindow], [], [], [], LargeScreenSize, componentManager: componentManager, playerQuery: null, itemCatalog: itemCatalog, mapViewState: mapViewState);
 
         var toolCell = playerGridWindow.ChildElements.OfType<InventoryItemStackCell>().Single(c => c.ItemDefinitionId == toolItemId);
-        Assert.IsFalse(toolCell.ShopTradeEligible, "Sanity check: a Tool-tagged item must read shop-ineligible against a Potion-only shop before the drag itself is attempted.");
+        Assert.AreEqual(0, toolCell.DealableQuantity, "Sanity check: a Tool-tagged item must read shop-ineligible against a Potion-only shop before the drag itself is attempted.");
 
         var pressPoint = toolCell.ContentRectangle.Center;
         controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Released));
@@ -2975,7 +2972,7 @@ public sealed class UiInputControllerTests
         var controller = CreateController([playerGridWindow, shopGridWindow], [], [], [], LargeScreenSize, componentManager: componentManager, playerQuery: null, itemCatalog: itemCatalog, mapViewState: mapViewState);
 
         var potionCell = playerGridWindow.ChildElements.OfType<InventoryItemStackCell>().Single(c => c.ItemDefinitionId == potionItemId);
-        Assert.IsTrue(potionCell.ShopTradeEligible, "Sanity check: a Potion-tagged item must read shop-eligible against a Potion-only shop -- the shop can always afford to buy since it starts with 1000 Gold.");
+        Assert.IsNull(potionCell.DealableQuantity, "Sanity check: a Potion-tagged item must read shop-eligible against a Potion-only shop -- the shop can always afford to buy since it starts with 1000 Gold.");
 
         var pressPoint = potionCell.ContentRectangle.Center;
         controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Released));
@@ -3022,8 +3019,8 @@ public sealed class UiInputControllerTests
     /// harness pre-seed those too would skew ShopStockPricing's stock-band math for the direct-
     /// sell/direct-buy price assertions (an extra unit already sitting on the shop shifts which
     /// band a sale/purchase prices against). Both the player and the shop start with 1000 Gold --
-    /// comfortably affording a sale in either direction, so UpdateShopEligibilityState never marks
-    /// a cell Ineligible for being unaffordable and InventoryTransferDropHandler.AllowsDragStart's own "can't drag what you
+    /// comfortably affording a sale in either direction, so no direct
+    /// deal is refused for Gold, and InventoryTransferDropHandler.AllowsDragStart's own "can't drag what you
     /// can't trade" gate never spuriously blocks a drag this harness needs to actually start.
     /// world (an IPlayerQuery, PlayerEntityId == playerEntityId) is returned as playerQuery -- the
     /// composed direct-sell/direct-buy branches need a real IPlayerQuery to resolve the trade-
@@ -3273,7 +3270,7 @@ public sealed class UiInputControllerTests
 
     /// <summary>
     /// A shop item the player can't currently afford (right tag, but insufficient Gold) reads
-    /// ShopTradeEligible false (greyed out) and refuses a direct buy, exactly as before -- but must
+    /// DealableQuantity 0 (greyed out) and refuses a direct buy, exactly as before -- but must
     /// still be draggable into the trade window to stage (InventoryItemStackCell.CanStageInTrade,
     /// tag match only, ignores affordability). Confirmed live requirement: an unaffordable item can
     /// still be offered up for trade (e.g. bartered against other items/Gold), it just can't be
@@ -3290,7 +3287,7 @@ public sealed class UiInputControllerTests
         var controller = CreateController([playerGridWindow, shopGridWindow, tradePlayerGridWindow, tradeShopGridWindow], [], [], [], LargeScreenSize, componentManager: componentManager, playerQuery: world, itemCatalog: itemCatalog, mapViewState: mapViewState);
 
         var shopCell = shopGridWindow.ChildElements.OfType<InventoryItemStackCell>().Single();
-        Assert.IsFalse(shopCell.ShopTradeEligible, "Sanity check: 0 Gold can't afford this item, so it must read shop-ineligible/greyed-out.");
+        Assert.AreEqual(0, shopCell.DealableQuantity, "Sanity check: 0 Gold can't afford this item, so it must read shop-ineligible/greyed-out.");
         Assert.IsTrue(shopCell.CanStageInTrade, "Sanity check: the item's own tag still matches the shop, so it must remain stageable despite being unaffordable.");
 
         var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();

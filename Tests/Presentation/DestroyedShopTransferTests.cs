@@ -34,7 +34,7 @@ public sealed class DestroyedShopTransferTests
         var map = TestMapWindows.Create(300, 300, 1, new Vector3Int(100, 100, 0), itemCatalog: itemCatalog);
         var componentManager = map.ComponentManager;
         var shopView = new ShopView(componentManager);
-        var handler = new InventoryTransferDropHandler(map.MapViewState, shopView, new InventoryView(componentManager, itemCatalog, map.World), new StackMoves(itemCatalog, new InventoryView(componentManager, itemCatalog, map.World), new InventoryCommands(componentManager, itemCatalog, map.World), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), new CurrencyMoves(new CurrencyView(componentManager), new CurrencyCommands(componentManager), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), map.World, new TestAmountPrompt());
+        var handler = new InventoryTransferDropHandler(map.MapViewState, shopView, new CurrencyView(componentManager), new InventoryView(componentManager, itemCatalog, map.World), new StackMoves(itemCatalog, new InventoryView(componentManager, itemCatalog, map.World), new InventoryCommands(componentManager, itemCatalog, map.World), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), new CurrencyMoves(new CurrencyView(componentManager), new CurrencyCommands(componentManager), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), map.World, new TestAmountPrompt());
 
         componentManager.Merge(ShopEntityId, new ContainerComponent());
         componentManager.Merge(ShopEntityId, new ShopComponent(acceptedItems: null, buyMultiplier: 1.2f, sellMultiplier: 0.8f));

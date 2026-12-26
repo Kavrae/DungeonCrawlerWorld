@@ -14,7 +14,8 @@ public readonly record struct ShopDealStack(uint StackInstanceId, TransferAmount
 
 /// <summary>What one side of a shop deal puts in: stacks and Gold its holder has.</summary>
 /// <param name="HolderEntityId">Who holds them until the deal completes: the player or the shop itself, or a trade offer entity.</param>
-public readonly record struct ShopDealSide(int HolderEntityId, IReadOnlyList<ShopDealStack> Stacks, int Gold);
+/// <param name="StagedGoldEntityId">Whose Gold pays what the holder's own can't: the holder's trade column, whose Gold is still theirs. Null when there is none.</param>
+public readonly record struct ShopDealSide(int HolderEntityId, IReadOnlyList<ShopDealStack> Stacks, int Gold, int? StagedGoldEntityId = null);
 
 /// <summary>A swap between the player and a shop: the player's offer goes to the shop, the shop's offer to the player.</summary>
 public readonly record struct ShopDeal(int PlayerEntityId, int ShopEntityId, ShopDealSide PlayerOffer, ShopDealSide ShopOffer);
@@ -62,21 +63,54 @@ public static class ShopDeals
 {
     /// <summary>The player buys amount of each stack from the shop for what they are worth together.</summary>
     /// <param name="holderEntityId">Who has the stacks: the shop itself, or its trade column.</param>
-    public static ShopDeal Purchase(ComponentManager componentManager, ItemCatalog itemCatalog, int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount, IPlayerQuery playerQuery)
+    /// <param name="stagedGoldEntityId">The player's trade column, whose Gold pays what the player's own can't (ShopDealSide).</param>
+    public static ShopDeal Purchase(ComponentManager componentManager, ItemCatalog itemCatalog, int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount, IPlayerQuery playerQuery, int? stagedGoldEntityId = null)
     {
-        var deal = new ShopDeal(playerEntityId, shopEntityId, new ShopDealSide(playerEntityId, [], 0), new ShopDealSide(holderEntityId, StacksOf(stackInstanceIds, amount), 0));
+        var deal = UnpaidPurchase(playerEntityId, shopEntityId, holderEntityId, stackInstanceIds, amount, stagedGoldEntityId);
         var price = Evaluate(componentManager, itemCatalog, deal, playerQuery).ShopOfferValue;
         return deal with { PlayerOffer = deal.PlayerOffer with { Gold = price } };
     }
 
     /// <summary>The player sells amount of each stack to the shop for what they are worth together.</summary>
     /// <param name="holderEntityId">Who has the stacks: the player, or their trade column.</param>
-    public static ShopDeal Sale(ComponentManager componentManager, ItemCatalog itemCatalog, int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount, IPlayerQuery playerQuery)
+    /// <param name="stagedGoldEntityId">The shop's trade column, whose Gold pays what the shop's own can't (ShopDealSide).</param>
+    public static ShopDeal Sale(ComponentManager componentManager, ItemCatalog itemCatalog, int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount, IPlayerQuery playerQuery, int? stagedGoldEntityId = null)
     {
-        var deal = new ShopDeal(playerEntityId, shopEntityId, new ShopDealSide(holderEntityId, StacksOf(stackInstanceIds, amount), 0), new ShopDealSide(shopEntityId, [], 0));
+        var deal = UnpaidSale(playerEntityId, shopEntityId, holderEntityId, stackInstanceIds, amount, stagedGoldEntityId);
         var price = Evaluate(componentManager, itemCatalog, deal, playerQuery).PlayerOfferValue;
         return deal with { ShopOffer = deal.ShopOffer with { Gold = price } };
     }
+
+    /// <summary>Why Purchase's deal can't complete now, or None: what Evaluate answers for it, valuing the stacks once instead of once for the price and again for the refusal.</summary>
+    public static ShopDealRefusal PurchaseRefusal(ComponentManager componentManager, ItemCatalog itemCatalog, int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount, IPlayerQuery playerQuery, int? stagedGoldEntityId = null)
+    {
+        var valuation = Evaluate(componentManager, itemCatalog, UnpaidPurchase(playerEntityId, shopEntityId, holderEntityId, stackInstanceIds, amount, stagedGoldEntityId), playerQuery);
+        return RefusalOncePaid(componentManager, valuation.Refusal, playerEntityId, stagedGoldEntityId, valuation.ShopOfferValue);
+    }
+
+    /// <summary>Why Sale's deal can't complete now, or None; see PurchaseRefusal.</summary>
+    public static ShopDealRefusal SaleRefusal(ComponentManager componentManager, ItemCatalog itemCatalog, int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount, IPlayerQuery playerQuery, int? stagedGoldEntityId = null)
+    {
+        var valuation = Evaluate(componentManager, itemCatalog, UnpaidSale(playerEntityId, shopEntityId, holderEntityId, stackInstanceIds, amount, stagedGoldEntityId), playerQuery);
+        return RefusalOncePaid(componentManager, valuation.Refusal, shopEntityId, stagedGoldEntityId, valuation.PlayerOfferValue);
+    }
+
+    /// <summary>An unpaid deal's refusal with its price put in: the payer must have it, and paying it is what answers OfferTooLow.</summary>
+    private static ShopDealRefusal RefusalOncePaid(ComponentManager componentManager, ShopDealRefusal unpaidRefusal, int payerEntityId, int? stagedGoldEntityId, int price)
+    {
+        if (unpaidRefusal is not (ShopDealRefusal.None or ShopDealRefusal.OfferTooLow))
+        {
+            return unpaidRefusal;
+        }
+
+        return GoldOf(componentManager, payerEntityId, stagedGoldEntityId) < price ? ShopDealRefusal.GoldMissing : ShopDealRefusal.None;
+    }
+
+    private static ShopDeal UnpaidPurchase(int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount, int? stagedGoldEntityId) =>
+        new(playerEntityId, shopEntityId, new ShopDealSide(playerEntityId, [], 0, stagedGoldEntityId), new ShopDealSide(holderEntityId, StacksOf(stackInstanceIds, amount), 0));
+
+    private static ShopDeal UnpaidSale(int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount, int? stagedGoldEntityId) =>
+        new(playerEntityId, shopEntityId, new ShopDealSide(holderEntityId, StacksOf(stackInstanceIds, amount), 0), new ShopDealSide(shopEntityId, [], 0, stagedGoldEntityId));
 
     private static ShopDealStack[] StacksOf(IReadOnlyList<uint> stackInstanceIds, TransferAmount amount)
     {
@@ -140,7 +174,7 @@ public static class ShopDeals
             refusal = ShopDealRefusal.NoRoom;
         }
 
-        if (refusal == ShopDealRefusal.None && (GoldOf(componentManager, deal.PlayerOffer.HolderEntityId) < deal.PlayerOffer.Gold || GoldOf(componentManager, deal.ShopOffer.HolderEntityId) < deal.ShopOffer.Gold))
+        if (refusal == ShopDealRefusal.None && (GoldOf(componentManager, deal.PlayerOffer.HolderEntityId, deal.PlayerOffer.StagedGoldEntityId) < deal.PlayerOffer.Gold || GoldOf(componentManager, deal.ShopOffer.HolderEntityId, deal.ShopOffer.StagedGoldEntityId) < deal.ShopOffer.Gold))
         {
             refusal = ShopDealRefusal.GoldMissing;
         }
@@ -173,17 +207,20 @@ public static class ShopDeals
             InventoryActions.MoveUnits(componentManager, itemCatalog, deal.ShopOffer.HolderEntityId, deal.PlayerEntityId, offered.StackInstanceId, offered.Amount, playerQuery);
         }
 
-        if (deal.PlayerOffer.Gold > 0)
-        {
-            CurrencyActions.TryTransfer(componentManager, deal.PlayerOffer.HolderEntityId, deal.ShopEntityId, CurrencyType.Gold, deal.PlayerOffer.Gold);
-        }
-
-        if (deal.ShopOffer.Gold > 0)
-        {
-            CurrencyActions.TryTransfer(componentManager, deal.ShopOffer.HolderEntityId, deal.PlayerEntityId, CurrencyType.Gold, deal.ShopOffer.Gold);
-        }
-
+        Pay(componentManager, deal.PlayerOffer, deal.ShopEntityId);
+        Pay(componentManager, deal.ShopOffer, deal.PlayerEntityId);
         return valuation;
+    }
+
+    /// <summary>Moves a side's Gold to receiverEntityId: the holder's own first, then what is still owed from its trade column.</summary>
+    private static void Pay(ComponentManager componentManager, in ShopDealSide side, int receiverEntityId)
+    {
+        var paidByHolder = Math.Min(side.Gold, GoldOf(componentManager, side.HolderEntityId, stagedGoldEntityId: null));
+        CurrencyActions.TryTransfer(componentManager, side.HolderEntityId, receiverEntityId, CurrencyType.Gold, paidByHolder);
+        if (side.StagedGoldEntityId is { } stagedGoldEntityId)
+        {
+            CurrencyActions.TryTransfer(componentManager, stagedGoldEntityId, receiverEntityId, CurrencyType.Gold, side.Gold - paidByHolder);
+        }
     }
 
     /// <summary>What side's stacks are worth at the shop's price -- what it charges for its own (isShopSide), else what it pays -- and the first thing about them that refuses the deal.</summary>
@@ -274,6 +311,11 @@ public static class ShopDeals
                InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out item);
     }
 
-    private static int GoldOf(ComponentManager componentManager, int entityId) =>
-        componentManager.GetPackedPool<CurrencyComponent>().TryGetReadonly(entityId, out var currency) ? currency.Gold : 0;
+    /// <summary>The Gold entityId can pay with: its own, and what it has staged in its trade column, if it has one.</summary>
+    private static int GoldOf(ComponentManager componentManager, int entityId, int? stagedGoldEntityId)
+    {
+        var currencies = componentManager.GetPackedPool<CurrencyComponent>();
+        var gold = currencies.TryGetReadonly(entityId, out var own) ? own.Gold : 0;
+        return stagedGoldEntityId is { } columnEntityId && currencies.TryGetReadonly(columnEntityId, out var staged) ? gold + staged.Gold : gold;
+    }
 }

@@ -98,7 +98,8 @@ public static class ShellBootstrapper
         var actionDetails = new ActionDetailsCoordinator(uiEngine.ElementPoolService, screenSize, pointerState, shellServices.CursorTextContent, actionWindows, shellServices.DetailsMode, mapViewState, views.ActionStateView, views.HotkeyBindingView, menuCommands, world, comparisonWindow, detailsContents, () => actionsController?.Window);
         var dragGhostContent = new DragGhostContent(pointerState, actionTargetingController, world, catalogs.ActionCatalog, catalogs.ItemCatalog, views.InventoryView, views.CurrencyView, uiEngine.FontService, uiEngine.SpriteSheetService, menuCommands, dropCursorText);
 
-        ElementFactoryRegistry.RegisterAll(uiEngine, gameSession, worldSession.AdminTools, shellServices, actionTargetingController, playerMovementController, playerItemDrops, menuCommands, actionDetails.HoverDetails);
+        var shopCommands = commands.ShopCommands.WithTradeOffers(worldSession.ReservedEntityIds.TradeOfferPlayerEntityId, worldSession.ReservedEntityIds.TradeOfferShopEntityId);
+        ElementFactoryRegistry.RegisterAll(uiEngine, gameSession, worldSession.AdminTools, shellServices, actionTargetingController, playerMovementController, playerItemDrops, shopCommands, menuCommands, actionDetails.HoverDetails);
 
         contextMenuController.Dropdowns.Initialize(uiLayers);
         tooltipController.Initialize(uiEngine.ElementPoolService, uiLayers);
@@ -156,9 +157,9 @@ public static class ShellBootstrapper
             new ActivationRefusalInputHandler(),
             new MapClickRefusalInputHandler(mapClickCursorText),
         ];
-        var stackMoves = new StackMoves(catalogs.ItemCatalog, views.InventoryView, commands.InventoryCommands, commands.ShopCommands);
-        var currencyMoves = new CurrencyMoves(views.CurrencyView, commands.CurrencyCommands, commands.ShopCommands);
-        var inventoryTransferDropHandler = new InventoryTransferDropHandler(mapViewState, views.ShopView, views.InventoryView, stackMoves, currencyMoves, world, shellServices.AmountPrompt);
+        var stackMoves = new StackMoves(catalogs.ItemCatalog, views.InventoryView, commands.InventoryCommands, shopCommands);
+        var currencyMoves = new CurrencyMoves(views.CurrencyView, commands.CurrencyCommands, shopCommands);
+        var inventoryTransferDropHandler = new InventoryTransferDropHandler(mapViewState, views.ShopView, views.CurrencyView, views.InventoryView, stackMoves, currencyMoves, world, shellServices.AmountPrompt);
         IContentDropHandler[] contentDropHandlers =
         [
             new ItemDragDetailsDismissal(itemWindows, shellServices.ItemHoverDetails),
