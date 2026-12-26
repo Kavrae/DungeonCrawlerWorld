@@ -110,8 +110,7 @@ public sealed class InventoryGridContent(
     private Window _hostWindow = null!;
 
     private readonly BoundHotkeyLabels _keyLabels = new(inventoryServices.HotkeyBindingView);
-    private InventoryItemStackCell? _hoveredCell;
-    private int _hoveredFrames;
+    private readonly HoverTimer<InventoryItemStackCell?> _hoverTimer = new();
 
     /// <summary>The shop pricing rows each cell's Item Details last asked for, rebuilt only when what they're built from changes -- one cache per cell, since Item Details and the Comparison window can ask for different cells of this grid.</summary>
     private readonly Dictionary<(int EntityId, uint? StackInstanceId, Guid DefinitionId), KeyedCache<ShopPricingRowsKey, IReadOnlyList<TooltipRow>>> _shopPricingRowsByCell = [];
@@ -493,15 +492,7 @@ public sealed class InventoryGridContent(
     {
         var candidate = FindHoverCandidate();
 
-        if (candidate == _hoveredCell)
-        {
-            _hoveredFrames++;
-        }
-        else
-        {
-            _hoveredCell = candidate;
-            _hoveredFrames = candidate is null ? 0 : 1;
-        }
+        var hoveredFrames = _hoverTimer.Update(candidate);
 
         if (candidate is null || !TryResolveHoverTarget(candidate, out var target))
         {
@@ -509,7 +500,7 @@ public sealed class InventoryGridContent(
             return;
         }
 
-        inventoryServices.ItemHoverDetails.Hover(this, target, _hoveredFrames, this);
+        inventoryServices.ItemHoverDetails.Hover(this, target, hoveredFrames, this);
     }
 
     /// <summary>The cell's effective item -- false when the stack is already gone.</summary>
@@ -703,8 +694,7 @@ public sealed class InventoryGridContent(
         _cells.Clear();
         _cellItems.Clear();
         _listedStacks.Clear();
-        _hoveredCell = null;
-        _hoveredFrames = 0;
+        _hoverTimer.Reset();
         _shopPricingRowsByCell.Clear();
         inventoryServices.ItemHoverDetails.EndHover(this);
     }

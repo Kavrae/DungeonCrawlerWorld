@@ -33,8 +33,7 @@ public sealed class LootboxResultsContent(
 
     private readonly List<(InventoryItemStackCell Cell, GrantedItem Reward)> _rewardCells = [];
     private Window _hostWindow = null!;
-    private InventoryItemStackCell? _hoveredCell;
-    private int _hoveredFrames;
+    private readonly HoverTimer<InventoryItemStackCell?> _hoverTimer = new();
 
     /// <summary>The hovered reward's summary, built once per definition rather than every frame the popup is up.</summary>
     private readonly KeyedCache<ItemDefinition, FormattedText> _hoverSummary = new();
@@ -62,8 +61,7 @@ public sealed class LootboxResultsContent(
     {
         _hostWindow.ElementPoolService.CloseAllChildren(_hostWindow);
         _rewardCells.Clear();
-        _hoveredCell = null;
-        _hoveredFrames = 0;
+        _hoverTimer.Reset();
         tooltipController.Hide(this);
     }
 
@@ -105,8 +103,7 @@ public sealed class LootboxResultsContent(
         var elementPoolService = _hostWindow.ElementPoolService;
         elementPoolService.CloseAllChildren(_hostWindow);
         _rewardCells.Clear();
-        _hoveredCell = null;
-        _hoveredFrames = 0;
+        _hoverTimer.Reset();
 
         var cellSize = InventoryGridContent.CellSize;
         var cellStep = cellSize + new Vector2(InventoryGridContent.CellGap);
@@ -169,17 +166,9 @@ public sealed class LootboxResultsContent(
             }
         }
 
-        if (candidate == _hoveredCell)
-        {
-            _hoveredFrames++;
-        }
-        else
-        {
-            _hoveredCell = candidate;
-            _hoveredFrames = candidate is null ? 0 : 1;
-        }
+        var hoveredFrames = _hoverTimer.Update(candidate);
 
-        if (candidate is null || _hoveredFrames < PopupChrome.HoverTooltipDelayFrames || !itemCatalog.TryGet(candidateReward.ItemDefinitionId, out var definition))
+        if (candidate is null || hoveredFrames < PopupChrome.HoverTooltipDelayFrames || !itemCatalog.TryGet(candidateReward.ItemDefinitionId, out var definition))
         {
             tooltipController.Hide(this);
             return;

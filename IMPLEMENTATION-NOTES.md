@@ -4962,6 +4962,16 @@ FontStashSharp; Presentation, the exe and Tests reference it.
   row was built with). The hotbar is menu-mode exempt and hovered while the game runs, so a timer in its summary must
   tick: `HotbarController.UpdateSummary` rebuilds only when its gate changes (slot, bound, blocker), so a timer added to
   the summary adds its shown seconds to that gate. None is shown there today -- cooldowns draw on the slot itself.
+- **Hover is polled, not sent as events** (decided 2026-12-26). `UiInputController` sets `Element.IsPointerOver`, and each
+  reader looks at it in its own update or draw; there is no pointer enter/leave event. Of the 14 classes that read it, 6
+  draw a highlight (they draw every frame anyway), 5 look for their hovered child and time it, and 3 need the cursor or a
+  timer every frame, so events would remove only the look: about 1 us for 200 cells. They would also add a second path
+  that must agree with the flag and must raise a leave before the pool clears an element's subscriptions. Reconsider only
+  for something done once as a hover starts (a sound), or for mods that react to hover.
+- **Hover delays are counted by `HoverTimer<TTarget>`** (UIEngine): the same target counts up, another starts over, none is
+  0. Whoever holds one calls `Reset` when it stops updating: a pooled window that didn't showed its popup with no delay
+  when reopened under a still pointer. A view that rebuilds its rows reads its hover before the rebuild (`HealthWindow.Update`),
+  since new rows aren't under the pointer until the next hit test; the target is then named by place, not by element.
 
 ### The sprite effect: shaders, SpriteEffectBatch, the gradient glow and outlined map text
 

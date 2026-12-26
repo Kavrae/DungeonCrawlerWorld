@@ -66,8 +66,7 @@ public sealed class AbilityScoreWindow(ElementServices services, AbilityScoreVie
     private int _entityId;
     private TooltipController _tooltipController = null!;
 
-    private Element? _hoveredCandidate;
-    private int _hoveredFrames;
+    private readonly HoverTimer<Element?> _hoverTimer = new();
 
     /// <summary>The hovered modifier row's source popup, rebuilt only when its source, whether that source is this window's entity itself, its effect or its shown remaining seconds change.</summary>
     private readonly KeyedCache<(ActionSource Source, bool IsOwnSource, string ModifierText, int? RemainingSeconds), (FormattedText Body, IReadOnlyList<TooltipRow> Rows)> _sourcePopup = new();
@@ -104,6 +103,8 @@ public sealed class AbilityScoreWindow(ElementServices services, AbilityScoreVie
     protected override void OnChildrenInitialized()
     {
         base.OnChildrenInitialized();
+
+        Closed += _ => _hoverTimer.Reset();
 
         _lastAdminModeOn = AdminMode.IsOn;
         BuildColumns();
@@ -150,17 +151,9 @@ public sealed class AbilityScoreWindow(ElementServices services, AbilityScoreVie
     {
         var candidate = FindHoverCandidate();
 
-        if (candidate == _hoveredCandidate)
-        {
-            _hoveredFrames++;
-        }
-        else
-        {
-            _hoveredCandidate = candidate;
-            _hoveredFrames = candidate is null ? 0 : 1;
-        }
+        var hoveredFrames = _hoverTimer.Update(candidate);
 
-        if (candidate is null || _hoveredFrames < PopupChrome.HoverTooltipDelayFrames)
+        if (candidate is null || hoveredFrames < PopupChrome.HoverTooltipDelayFrames)
         {
             _tooltipController.Hide(this);
             return;

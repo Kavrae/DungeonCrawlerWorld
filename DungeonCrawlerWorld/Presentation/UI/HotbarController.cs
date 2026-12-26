@@ -28,8 +28,7 @@ public sealed class HotbarController
     private readonly IPlayerItemDrops _playerItemDrops;
     private readonly IAmountPrompt _amountPrompt;
 
-    private HotkeySlot? _hoveredSlot;
-    private int _hoveredSlotFrames;
+    private readonly HoverTimer<HotkeySlot?> _hoverTimer = new();
     private HotkeySlot? _displayedSummarySlot;
     private bool _displayedSummaryIsBound;
     private ActivationBlocker _displayedSummaryBlocker;
@@ -86,17 +85,7 @@ public sealed class HotbarController
     /// <summary>Called by UiInputController every frame with its own hit-test result -- null if the cursor isn't over a bound hotbar slot, or during an active drag (see UiInputController's own suppression). Also drives the summary popup (see UpdateSummary) every call, not just when candidateSlot itself changes -- MapViewState.ArmedSlot can change from elsewhere (see ActionTargetingController), and this is the only place ticked every frame that knows to check for it.</summary>
     public void UpdateHover(HotkeySlot? candidateSlot)
     {
-        if (candidateSlot == _hoveredSlot)
-        {
-            _hoveredSlotFrames++;
-        }
-        else
-        {
-            _hoveredSlot = candidateSlot;
-            _hoveredSlotFrames = candidateSlot is null ? 0 : 1;
-        }
-
-        _mapViewState.HoverSlot = _hoveredSlotFrames >= PopupChrome.HoverTooltipDelayFrames ? candidateSlot : null;
+        _mapViewState.HoverSlot = _hoverTimer.Update(candidateSlot) >= PopupChrome.HoverTooltipDelayFrames ? candidateSlot : null;
 
         UpdateSummary();
     }

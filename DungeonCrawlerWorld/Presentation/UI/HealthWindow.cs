@@ -153,8 +153,7 @@ public sealed class HealthWindow(
     private long _immunityRowsBuiltOnUpdate = NotRead;
     private int _framesSinceLastTextRefresh;
 
-    private HoveredRow? _hoveredRow;
-    private int _hoveredFrames;
+    private readonly HoverTimer<HoveredRow?> _hoverTimer = new();
 
     /// <summary>Which list a hovered row is in.</summary>
     private enum HoveredRowKind
@@ -248,7 +247,11 @@ public sealed class HealthWindow(
         _debuffColumn = BuildColumn(2);
 
         Resized += HandleResized;
-        Closed += _ => tooltipController.Hide(this);
+        Closed += _ =>
+        {
+            _hoverTimer.Reset();
+            tooltipController.Hide(this);
+        };
     }
 
     /// <summary>
@@ -317,8 +320,9 @@ public sealed class HealthWindow(
         base.Update(gameTime);
         _updateCount++;
 
-        RefreshContent();
+        // Before RefreshContent: rows it rebuilds aren't under the pointer until UiInputController's next hit test.
         UpdateHover();
+        RefreshContent();
     }
 
     private void RefreshContent()
@@ -376,18 +380,10 @@ public sealed class HealthWindow(
             _highlightedRowWindow = rowWindow;
         }
 
-        if (hoveredRow == _hoveredRow)
-        {
-            _hoveredFrames++;
-        }
-        else
-        {
-            _hoveredRow = hoveredRow;
-            _hoveredFrames = hoveredRow is null ? 0 : 1;
-        }
+        var hoveredFrames = _hoverTimer.Update(hoveredRow);
 
         if (hoveredRow is not { } row
-            || _hoveredFrames < PopupChrome.HoverTooltipDelayFrames
+            || hoveredFrames < PopupChrome.HoverTooltipDelayFrames
             || !TryDescribeRowSource(row, out var sourcePopupKey))
         {
             tooltipController.Hide(this);

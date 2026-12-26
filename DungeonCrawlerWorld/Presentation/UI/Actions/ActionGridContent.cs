@@ -65,8 +65,7 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
     private Window? _hostWindow;
     private Window? _rootWindow;
     private bool _showsCards;
-    private ActionCell? _hoveredCell;
-    private int _hoveredFrames;
+    private readonly HoverTimer<ActionCell?> _hoverTimer = new();
     private ActionSortOrder _sortOrder;
     private string _nameFilter = string.Empty;
 
@@ -251,15 +250,7 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
             }
         }
 
-        if (candidate == _hoveredCell)
-        {
-            _hoveredFrames++;
-        }
-        else
-        {
-            _hoveredCell = candidate;
-            _hoveredFrames = candidate is null ? 0 : 1;
-        }
+        var hoveredFrames = _hoverTimer.Update(candidate);
 
         if (candidate is null || _rootWindow is null)
         {
@@ -267,13 +258,12 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
             return;
         }
 
-        services.ActionHoverDetails.Hover(this, new ActionHoverTarget(candidate.Subject, candidate.Name), _hoveredFrames, _rootWindow);
+        services.ActionHoverDetails.Hover(this, new ActionHoverTarget(candidate.Subject, candidate.Name), hoveredFrames, _rootWindow);
     }
 
     private void EndHover()
     {
-        _hoveredCell = null;
-        _hoveredFrames = 0;
+        _hoverTimer.Reset();
         services.ActionHoverDetails.EndHover(this);
     }
 

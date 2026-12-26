@@ -671,36 +671,6 @@ reopens it later as a `.utrace` file.
 - **Record to file as it streams** (optional, a checkbox in the Launch section), so a crash or a long session isn't lost.
 - Captures can be compared like benchmark runs (per-gauge and per-cost changes between two captures).
 
-#### Sprite effect: overlap the light's two texture reads
-
-`SpriteUber.fx`'s `LightAt` reads the light texel of the tile under the read point, branches on it, and only then reads the
-filtered light, so a seen pixel waits out two texture fetches one after the other. Every pixel of the map's ground image does
-this. `GlowAt` has the same shape, but the ground no longer reads it: its readers are the area indicator's quad (which reads
-both, for an aura's fill), creatures, shadows and churned ground.
-- **The alternative:** issue both reads unconditionally and choose between them with `step` on the own tile's alpha (or
-  `[flatten]` the branch), so the two fetches are in flight together.
-- **Measure first:** windowed, the graphics card's time and not the CPU's, as IMPLEMENTATION-NOTES "Aura look" measured it, with
-  most of the screen seen and with most of it dark. Keep whichever wins on the common case, and only if the difference shows.
-- **Little to win here:** the whole frame takes the development machine's card about 2 ms at under a third of its clock. This
-  matters only for a much weaker card.
-
-#### UIEngine: pointer enter/leave events instead of polled hover
-
-`UiInputController.RefreshHoveredInteraction` sets `Element.IsPointerOver` on the hovered element and its ancestors, and
-every consumer (tooltips, hover highlights, the hotbar) reads it in its own update -- Dear ImGui's model. Most
-retained-mode toolkits send events instead: the DOM's `pointerenter`/`pointerleave`, WPF's `MouseEnter`/`MouseLeave`,
-Unity's `IPointerEnterHandler`/`IPointerExitHandler`, Godot's `mouse_entered`/`mouse_exited`, bevy_picking's
-`Pointer<Over>`/`Pointer<Out>`. `PLAN-unified-pointer-picking.md` Phase 2 chose the flag alone because every consumer
-already updates. Investigate the pros and cons of adding events.
-- **For:** an element that does nothing until hovered needs no per-update check; hover-start work (a tooltip's delay
-  timer, a highlight, a sound) has one place to begin and end; a leave is never missed when an element stops reading
-  the flag mid-hover (closed, pooled, hidden).
-- **Against:** a second path beside the flag that must agree with it; event subscriptions on pooled elements
-  (`ElementPoolService` already clears events on close); ordering questions (leave before enter, ancestors, what a
-  re-test under a still cursor fires); and the hover timers that must tick live (the hotbar's) still poll.
-- **Decide with:** a count of today's `IsPointerOver` readers and what each does per update, and whether any of them
-  would get simpler or cheaper. The outcome may be "keep polling".
-
 #### ListEditor: select several rows
 
 Follows `PLAN-multi-select.md` (Decision 11): `ListEditor` opts in to `ListSelection<TItem>` (`SelectionMode.Multiple`)

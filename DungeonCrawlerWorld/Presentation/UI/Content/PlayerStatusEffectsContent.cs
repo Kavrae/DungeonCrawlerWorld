@@ -104,8 +104,7 @@ public sealed class PlayerStatusEffectsContent(
     /// <summary>A hovered icon: its row and column, and what it is (the "+N" tile when IsOverflow).</summary>
     private readonly record struct HoveredIcon(int Row, int Column, HudHeldEffect Effect, bool IsOverflow);
 
-    private HoveredIcon? _hoveredIcon;
-    private int _hoveredFrames;
+    private readonly HoverTimer<HoveredIcon?> _hoverTimer = new();
 
     private readonly KeyedCache<HeldEffectTooltip.StatusEffectKey, HeldEffectTooltipContent> _statusEffectPopup = new();
     private readonly KeyedCache<int, HeldEffectTooltipContent> _potionCooldownPopup = new();
@@ -319,17 +318,9 @@ public sealed class PlayerStatusEffectsContent(
     private void UpdateHover(int playerEntityId)
     {
         var hoveredIcon = FindHoveredIcon();
-        if (hoveredIcon == _hoveredIcon)
-        {
-            _hoveredFrames++;
-        }
-        else
-        {
-            _hoveredIcon = hoveredIcon;
-            _hoveredFrames = hoveredIcon is null ? 0 : 1;
-        }
+        var hoveredFrames = _hoverTimer.Update(hoveredIcon);
 
-        if (hoveredIcon is not { } icon || _hoveredFrames < PopupChrome.HoverTooltipDelayFrames || !TryGetPopup(icon, playerEntityId, out var popup))
+        if (hoveredIcon is not { } icon || hoveredFrames < PopupChrome.HoverTooltipDelayFrames || !TryGetPopup(icon, playerEntityId, out var popup))
         {
             tooltipController.Hide(this);
             return;

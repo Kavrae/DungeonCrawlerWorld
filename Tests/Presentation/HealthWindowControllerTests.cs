@@ -234,6 +234,56 @@ public sealed class HealthWindowControllerTests
         Assert.IsFalse(tooltip.IsVisible);
     }
 
+    private static StatModifierComponent PermanentModifier(StatModifierTarget target, StatModifierPolarity polarity) =>
+        new(target, StatModifierOperation.Multiplicative, polarity, canModify: true, magnitude: -0.5f, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin);
+
+    [TestMethod]
+    public void ReopeningTheWindowUnderAStillPointer_WaitsTheWholeDelayAgain()
+    {
+        var harness = BuildHarness();
+        harness.ComponentManager.GetMultiPool<StatModifierComponent>().Add(PlayerEntityId, PermanentModifier(StatModifierTarget.IncomingDamage, StatModifierPolarity.Buff));
+        var window = OpenWindow(harness);
+        var tooltip = FindTooltip(harness.Layers);
+        var overRow = FindRow(window, "Resist").Rectangle.Center;
+        HoverFor(harness, window, overRow, PopupChrome.HoverTooltipDelayFrames);
+        Assert.IsTrue(tooltip.IsVisible);
+
+        harness.Health.ToggleHealthWindow();
+        window = OpenWindow(harness);
+
+        HoverFor(harness, window, overRow, PopupChrome.HoverTooltipDelayFrames - 1);
+        Assert.IsFalse(tooltip.IsVisible);
+        HoverFor(harness, window, overRow, 1);
+        Assert.IsTrue(tooltip.IsVisible);
+    }
+
+    [TestMethod]
+    public void RowsRebuiltUnderAStillPointer_KeepThePopupUp()
+    {
+        var harness = BuildHarness();
+        var modifiers = harness.ComponentManager.GetMultiPool<StatModifierComponent>();
+        modifiers.Add(PlayerEntityId, PermanentModifier(StatModifierTarget.IncomingDamage, StatModifierPolarity.Buff));
+        var window = OpenWindow(harness);
+        var tooltip = FindTooltip(harness.Layers);
+        var row = FindRow(window, "Resist");
+        var overRow = row.Rectangle.Center;
+        HoverFor(harness, window, overRow, PopupChrome.HoverTooltipDelayFrames);
+        Assert.IsTrue(tooltip.IsVisible);
+        var title = tooltip.TitleText.Text;
+        var poolReturnsBefore = row.PoolReturnCount;
+
+        modifiers.Add(PlayerEntityId, PermanentModifier(StatModifierTarget.IncomingHealing, StatModifierPolarity.Debuff));
+
+        for (var frame = 0; frame < 3; frame++)
+        {
+            HoverFor(harness, window, overRow, 1);
+            Assert.IsTrue(tooltip.IsVisible, $"Hidden on update {frame} after the change.");
+            Assert.AreEqual(title, tooltip.TitleText.Text);
+        }
+
+        Assert.AreNotEqual(poolReturnsBefore, row.PoolReturnCount, "Sanity check: the rows were rebuilt.");
+    }
+
     private static Window OpenOtherDynamicHudWindow(Harness harness)
     {
         var otherWindow = harness.Pool.CreateElement<Window>(null, new ElementOptions
