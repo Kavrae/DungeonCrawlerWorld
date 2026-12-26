@@ -10,13 +10,13 @@ namespace Tests.Fixtures;
 internal static class BuiltInTestModules
 {
     /// <summary>Every built-in module, as a complete, self-contained build over map with no mods and default settings.</summary>
-    /// <param name="content">The content layers the build reads; the master manifest alone when null.</param>
+    /// <param name="content">The content layers the build reads; the test master alone when null.</param>
     public static GameBuildPassResult Build(Map map, int sessionSeed = 0, int initialEntityCapacity = 100, int initialComponentCapacity = 50, UniqueNumberAllocator? crawlerNumbers = null, Engine.Content.ContentLayers? content = null) =>
         GameBuildPass.Run(GameBootstrapper.BuiltInModules(), [], map, content ?? TestContent.Layers, sessionSeed, [], initialEntityCapacity, initialComponentCapacity, crawlerNumbers: crawlerNumbers);
 
     /// <summary>Builds modules alone -- the module build without what only a whole game session reads -- over map with default settings.</summary>
     /// <remarks>Any of GameModuleContext.FoundationModuleIds modules lacks is added ahead of them: every build needs the pools the context is built from. Each module is handed to the build through a factory that returns it.</remarks>
-    /// <param name="content">The content layers the build reads; the master manifest alone when null.</param>
+    /// <param name="content">The content layers the build reads; the test master alone when null.</param>
     public static GameModuleBuild BuildModules(IReadOnlyList<IModule<GameModuleContext>> modules, Map? map = null, int sessionSeed = 0, int initialEntityCapacity = 10, int initialComponentCapacity = 10, Engine.Content.ContentLayers? content = null)
     {
         var missingFoundation = GameBootstrapper.BuiltInModules().CreateAll()

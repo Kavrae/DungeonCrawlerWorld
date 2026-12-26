@@ -2,6 +2,7 @@ using DungeonCrawlerWorld.Workshop;
 using Engine.Content;
 using Game.Bootstrap;
 using Game.Content;
+using Workshop.Editing;
 
 namespace Workshop.Tests.Editing;
 
@@ -84,7 +85,7 @@ public sealed class ContentSessionTests
     [TestMethod]
     public void LoadProblems_ForACleanSessionAndTheShippedManifest_IsEmpty()
     {
-        var (session, _) = BuildOver(GameContent.MasterOnly(MasterManifestDirectory()));
+        var (session, _) = BuildOver(GameContent.MasterOnly(ShippedMaster.Directory));
 
         Assert.IsEmpty(ContentSession.LoadProblems(session));
     }
@@ -122,10 +123,10 @@ public sealed class ContentSessionTests
         }
     }
 
-    /// <summary>The source tree's master manifest, area files included, copied into directory.</summary>
+    /// <summary>The test master, area files included, copied into directory.</summary>
     private static void CopyManifest(string directory)
     {
-        var source = MasterManifestDirectory();
+        var source = TestMaster.Directory;
         foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
         {
             var target = Path.Combine(directory, Path.GetRelativePath(source, file));
@@ -163,8 +164,6 @@ public sealed class ContentSessionTests
         }
     }
 
-    private static string MasterManifestDirectory() => Path.Combine(TestRepository.Root, "DungeonCrawlerWorld", "Content", "Definitions", "Master");
-
     [TestMethod]
     public void AModsRecords_AreLabelledWithTheMod_AndMastersAreNot()
     {
@@ -187,12 +186,13 @@ public sealed class ContentSessionTests
             Assert.AreEqual("Mana Potion", origins.Label(GameContent.ItemsTable, Game.Modules.Inventory.BuiltInItemIds.ManaPotion, "Mana Potion"));
 
             var saving = new Builders.Editing.ContentSaving(
-                table => new Workshop.Editing.ContentTableFiles(table, Path.Combine(MasterManifestDirectory(), GameContent.FileNameOf(table)), Path.Combine(modsDirectory.FullName, "Drafts", GameContent.FileNameOf(table))),
-                () => ContentSession.ReadMasterFiles(MasterManifestDirectory()),
-                files => ContentSession.TrialBuild(files, []),
+                new ContentSaveSource(
+                    table => new ContentTableFiles(table, Path.Combine(TestMaster.Directory, GameContent.FileNameOf(table)), Path.Combine(modsDirectory.FullName, "Drafts", GameContent.FileNameOf(table))),
+                    () => ContentSession.ReadMasterFiles(TestMaster.Directory),
+                    files => ContentSession.TrialBuild(files, [])),
                 () => session);
             var workspace = new Builders.Editing.ContentWorkspace(session, saving);
-            var auras = new Builders.Editing.ContentEditingTable<Game.Modules.Auras.AuraDefinition>(workspace, GameContent.AurasTable, Builders.Auras.AurasTab.TabTitle, session.Content.Auras, aura => aura.Name, aura => workspace.Origins.ModOf(GameContent.AurasTable, aura.Id), aura => workspace.Checks.ProblemsOf(aura), placeholderJsonOf: Builders.Auras.AurasTab.PlaceholderJsonOf, capacity: Game.Modules.Auras.AuraCatalog.Capacity);
+            var auras = new ContentEditingTable<Game.Modules.Auras.AuraDefinition>(workspace, GameContent.AurasTable, Builders.Auras.AurasTab.TabTitle, session.Content.Auras, aura => aura.Name, aura => workspace.Origins.ModOf(GameContent.AurasTable, aura.Id), aura => workspace.Checks.ProblemsOf(aura), placeholderJsonOf: Builders.Auras.AurasTab.PlaceholderJsonOf, capacity: Game.Modules.Auras.AuraCatalog.Capacity);
             var lantern = auras.Documents.Single(document => document.Id == Game.Modules.Auras.BuiltInAuraIds.Lantern);
             var chill = auras.Documents.Single(document => document.Original.Name == "Example Chill");
             Assert.AreEqual(("ExampleMod", false), (lantern.ReplacedInGameBy, lantern.IsReadOnly), "Master's Lantern is edited as master's, the mod's loaded in its place.");

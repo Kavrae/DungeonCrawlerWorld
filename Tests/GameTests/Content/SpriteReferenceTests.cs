@@ -14,7 +14,7 @@ public sealed class SpriteReferenceTests
     private static readonly Guid NoSuchSprite = new("00000000-0000-0000-0000-00000000a001");
 
     private static string MasterLine(string fileName, Guid id) =>
-        File.ReadAllLines(Path.Combine(GameContent.DefaultMasterDirectory, fileName)).Single(line => ContentTable.TryReadId(line, out var lineId) && lineId == id);
+        File.ReadAllLines(TestMaster.PathOf(fileName)).Single(line => ContentTable.TryReadId(line, out var lineId) && lineId == id);
 
     private static string WithSprite(string line, Guid spriteId)
     {
@@ -27,7 +27,7 @@ public sealed class SpriteReferenceTests
         ContentLayer.FromText("Edited", kind, new Dictionary<string, string> { [GameContent.ItemsFileName] = $"{ContentTable.Header(GameContent.ItemsTable)}\n{line}\n" });
 
     [TestMethod]
-    public void TheShippedContent_NamesOnlySpritesTheTableHolds()
+    public void ContentNamingOnlySpritesTheTableHolds_HasNoFailure()
     {
         var content = GameContent.Open(TestContent.Layers, TestContent.Types);
 

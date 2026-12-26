@@ -28,7 +28,7 @@ public sealed class SpritesByGuidArchitectureTests
     [TestMethod]
     public void GameCode_NeverWritesASpritesGuid_ButItsConstant()
     {
-        var spriteIds = SpriteManifest.Load(Tests.UIEngine.TestSprites.ManifestPath, global::Presentation.MapRendering.GameMapView.PlacementRules).Entries.Select(entry => entry.Id).ToHashSet();
+        var spriteIds = SpriteManifest.Load(Tests.UIEngine.TestSprites.ShippedManifestPath, global::Presentation.MapRendering.GameMapView.PlacementRules).Entries.Select(entry => entry.Id).ToHashSet();
         var violations = new List<string>();
         foreach (var (relativePath, lines) in GameSourceFiles())
         {

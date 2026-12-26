@@ -1771,8 +1771,8 @@ record in Achievements.
   (type, rarity) pairs will never be granted. `LootboxCatalog.GetOrCreateItem(LootboxKind)` builds the
   pair's `ItemDefinition` on first grant and registers it into `ItemCatalog`. Its Id is a SHA-256
   name-based Guid of (TypeId, Rarity) (`ItemIdFor`), the same in every session and save.
-- `ItemCatalog.TryGet` is now overridable (`Catalog<T>.TryGet` virtual) and falls back to
-  `IItemDefinitionSource`s: `LootboxCatalog.TryResolveItem` recognizes any pair's id (it indexes every
+- `ItemCatalog.TryGet` (`LoadingCatalog`, Engine) falls back to
+  its definition sources (`ICatalogDefinitionSource<T>`): `LootboxCatalog.TryResolve` recognizes any pair's id (it indexes every
   registered type x 6 rarities, ids only, re-indexed when types were added) and creates the definition.
   Only a loaded save needs this today; it keeps the id scheme save-safe.
 - A box's definition: "{Rarity} {Type} Box", `[Tag.Lootbox]` (the inventory tab), `CanTrade: false`,
@@ -5270,6 +5270,35 @@ built first in `BuilderTabs.Create`, after the other tabs in the strip.
   is one line cut with "...", and carries the whole message as its tooltip. A running build's "Building..." never fades:
   another message shows over it for its 5 seconds, then it returns, and it goes when the build ends.
 
+### Loading content by id (2026-12-26)
+
+`PLAN-content-plumbing-to-engine.md`. A game indexes its tables and decodes a record the first time it is asked for. What
+does that is Engine's, over any record type; what the tables are is Game's.
+
+- **The pieces.** `IndexedContentTable<T, TSummary>` (`Engine.Content`) is one table: its index, what is decoded so far,
+  and the fall back to the record beneath when a save's fails. `CatalogTableLoader<T, TSummary>` checks a record and
+  registers it, what it holds first (its auras, a scroll's spell). `LoadingCatalog<T, TSummary>` (`Engine.Modules`) is a
+  catalog that asks its sources, in the order added, for a Guid it doesn't hold: `ActionCatalog` and `ItemCatalog` are
+  ones, and `ItemCatalog` asks `LootboxCatalog` before the content. A save's tables are `ContentStoreTable<T>`
+  (`Engine.Persistence`).
+- **Game keeps** the table and file names, `DefinitionSummary`, the tables read whole and the sprite reference check
+  (`GameContent`), and the order of it all (`ContentCatalogLoader`: a save's auras, then actions, then items).
+- **One load lock for all the tables of a read** (`ContentReadState`), and it must stay one: decoding nests (an item
+  decodes its scroll's spell, which decodes its auras), so with a lock per table two workers could each hold what the
+  other waits for. `IndexedContentTableTests.RecordsOfTwoTablesNamingEachOthers_LoadFromTwoThreadsWithoutDeadlock` holds
+  it.
+- **Auras load the same way and register their own.** `AuraCatalog`'s byte ids, its 256 limit and "the first registration
+  wins" are rules of the aura field, not of loading, so it isn't a `LoadingCatalog`.
+- **Measured** (Release, headless, seed 1): no difference in frame cost or startup, and no missed loads.
+- **Actions, items, auras and effects themselves stay in Game**, looked into when this moved:
+  - `Effect`, `IEffectEntry` and `EffectContext` name body parts, stat modifiers, immunities, auras and scrolls, and
+    24 of `EffectServices`' 28 members are Game types. What is generic is a few hundred lines of lists and loops.
+  - The definitions and `IActionActivator` hold effects, and the definitions use XNA's `Color`, which Engine doesn't
+    reference (TODO.md "Remove XNA from Game and Presentation, starting with a colour wrapper").
+  - The aura field's storage waits for a second user (TODO.md "Generalize the aura field's pieces when Explosions and
+    Traps land").
+  - A shared abilities project in `Cadence` is worth designing only once a second game exists to shape it.
+
 ### Workshop content editing (2026-11-14)
 
 `PLAN-workshop-edit-items.md`, Phases 0-3. The Items tab edits, saves and disables; everything under it is built for
@@ -5279,13 +5308,20 @@ outside the game build.
 - **Where it lives.** Engine (`Engine.Content`): `ContentField.Default`, `ContentTableLines` (a table file by Guid,
   every other line kept byte for byte, new lines at their Guid's place). UIEngine (`UIEngine.UI.Fields`): a row control
   per value kind behind `FieldEditorDescription`, which names no content type. `Cadence/Workshop/Editing`: the record as
-  JSON (`EditableContentRecord`), schema validation, the generated `ContentInspector`, the undo log, the reference walk
-  and `ContentTableFiles`. The game's Workshop (`Builders/Editing`): `ContentWorkspace` (the model: the session, the
-  log, the tables, what may be done to a record and doing it, the rebuild), `ContentSaver` (routing and writing a save),
-  `ContentEditing` (the side the tabs and the shell talk to: status text, the open tab's typed text, undo navigation,
-  the session swap), `ContentEditingTable<T>` (one table's documents), `ContentEditingTab<T, TPreview>` (the tab) and
-  `SessionContentTables` (each table a record can name, read from the session -- the one place a table name meets its
-  catalog).
+  JSON (`EditableContentRecord`), schema validation, the generated `ContentInspector`, the undo log, the reference walk,
+  `ContentTableFiles`, `ContentEditingTable<T>` (one table's documents), `ContentSaver` (routing and writing a save) and
+  `ContentReplacements` (following a disabled record to what replaces it). The game's Workshop (`Builders/Editing`):
+  `ContentWorkspace` (the model: the session, the log, the tables, what may be done to a record and doing it, the
+  rebuild), `ContentEditing` (the side the tabs and the shell talk to: status text, the open tab's typed text, undo
+  navigation, the session swap), `ContentEditingTab<T, TPreview>` (the tab) and `SessionContentTables` (each table a
+  record can name, read from the session -- the one place a table name meets its catalog).
+- **The table and the saver know no game** (2026-12-26, `PLAN-content-plumbing-to-engine.md`). A table asks its workspace
+  only for what `IContentEditingWorkspace` holds, and the saver gets a `ContentSaveSource` (where the files are, master
+  as read, the trial build); `ContentSaving` adds the game's session rebuild and the paths of what is kept beside the
+  content. `ContentEditingTableTests` runs both over a made-up record type with no session. The interface has one
+  implementation, so it holds only what the table calls: add to it when a table needs more, never in advance. The
+  workspace, `ContentEditing` and the tabs stay in the game's Workshop, since they read a `GameSession` and show
+  Presentation's windows.
 - **Rules live in the workspace, never the tab.** Delete (a published record only while nothing names it), Disable (a
   published record) and Enable each have a refusal (`ContentWorkspace.DeleteRefusal`/`DisableRefusal`/`EnableRefusal`)
   that the command's Enabled and tooltip read and the operation checks again, so every caller gets the same answer.
@@ -5305,7 +5341,7 @@ outside the game build.
   failure. There is no "held" state: once Ctrl+S stopped publishing, the only thing it did was keep a draft out of
   Publish. A deleted published record is saved as a removal line in Drafts (`{"id":…,"rm":true}`,
   `ContentTableFiles.RemovalLine`) and leaves master on the next publish; a draft identical to master's record is
-  removed rather than written. A publish reads master once (`ContentSaving.ReadMasterFiles`): its trial builds and its
+  removed rather than written. A publish reads master once (`ContentSaveSource.ReadMasterFiles`): its trial builds and its
   writes start from that one reading, so what was tried is what is written. It runs on the main thread, about 0.1 s a
   trial round warm: moving it to a worker would need edits frozen until it lands, since `CompleteSave` marks the records
   as saved.
@@ -6374,6 +6410,13 @@ only lighting** (`PLAN-aura-look.md`, Decisions 1-9, with the references, the ot
 
 `PLAN-unit-test-structure.md` holds the review, the baselines and the phases.
 
+- **Tests have content of their own.** The shipped tables are retuned, renamed and deleted freely, so no test expects a value
+  of them. Both suites read the test master (`Tests.Support/TestMaster`, through `TestMaster`): a copy of each table, its
+  sprites and sheets cut to the ones code, content and tests name. Its values change only with a test. It is a copy, not
+  the shipped files, because expectations worked out from live content still break when a record changes shape or goes.
+- **Shipped content is checked, never expected.** `ShippedContentTests` and the few files `ShippedContentArchitectureTests`
+  lists read it through `ShippedMaster`: it builds, is written canonically and in Guid order, its sprites load, and it
+  holds every record the game's code names by constant. Deleting one of those fails; deleting any other record doesn't.
 - **Three kinds of test.** Isolated (the default, in parallel), shared read-only, and serial (`[DoNotParallelize]`). A
   shared fixture is never written, and a catalog read that caches counts as a write: `ActionCatalog.GetOrCreateDerived`
   writes an unlocked dictionary, so `BlueprintTestContext` keeps one built session per test thread.

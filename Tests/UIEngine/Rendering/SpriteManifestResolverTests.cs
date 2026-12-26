@@ -18,15 +18,16 @@ public sealed class SpriteManifestResolverTests
     [TestMethod]
     public void TryGetFirst_EverySpriteCodeNames_IsInTheShippedManifest()
     {
+        var shipped = SpriteManifestResolver.Load(TestSprites.ShippedManifestPath, global::Presentation.MapRendering.GameMapView.PlacementRules);
         var named = typeof(BuiltInSpriteIds).GetFields().Concat(typeof(PresentationSpriteIds).GetFields()).Where(field => field.FieldType == typeof(Guid));
         foreach (var field in named)
         {
-            Assert.IsTrue(TestSprites.Resolver.TryGetFirst((Guid)field.GetValue(null)!, out _), $"{field.DeclaringType!.Name}.{field.Name} is not in master's Sprites table.");
+            Assert.IsTrue(shipped.TryGetFirst((Guid)field.GetValue(null)!, out _), $"{field.DeclaringType!.Name}.{field.Name} is not in master's Sprites table.");
         }
 
         foreach (var (rarity, frame) in PresentationSpriteIds.RarityFrames)
         {
-            Assert.IsTrue(TestSprites.Resolver.TryGetFirst(frame, out _), $"{rarity}'s frame is not in master's Sprites table.");
+            Assert.IsTrue(shipped.TryGetFirst(frame, out _), $"{rarity}'s frame is not in master's Sprites table.");
         }
     }
 
@@ -34,11 +35,12 @@ public sealed class SpriteManifestResolverTests
     [TestMethod]
     public void TryGetFirst_EveryShippedEntry_IsItsFirstCell()
     {
-        var manifest = SpriteManifest.Load(Tests.UIEngine.TestSprites.ManifestPath, global::Presentation.MapRendering.GameMapView.PlacementRules);
+        var manifest = SpriteManifest.Load(Tests.UIEngine.TestSprites.ShippedManifestPath, global::Presentation.MapRendering.GameMapView.PlacementRules);
+        var resolver = new SpriteManifestResolver(manifest);
 
         foreach (var entry in manifest.Entries)
         {
-            var found = TestSprites.Resolver.TryGetFirst(entry.Id, out var sprite);
+            var found = resolver.TryGetFirst(entry.Id, out var sprite);
 
             Assert.AreEqual(entry.Cells[0] is not null, found, $"'{entry.Name}'");
             if (entry.Cells[0] is { } first)

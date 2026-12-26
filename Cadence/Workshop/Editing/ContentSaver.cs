@@ -1,8 +1,6 @@
 using Engine.Content;
-using Game.Content;
-using Workshop.Editing;
 
-namespace Builders.Editing;
+namespace Workshop.Editing;
 
 /// <summary>Saves the workspace's tables: where each record and deletion goes, trying a publish in a build of master first, and the writes of every file.</summary>
 /// <remarks>
@@ -20,7 +18,7 @@ namespace Builders.Editing;
 /// whose files can't be moved into place stays unsaved, and the report says which.
 /// </para>
 /// </remarks>
-internal sealed class ContentSaver(ContentSaving saving, IReadOnlyList<IContentEditingTable> tables)
+public sealed class ContentSaver(ContentSaveSource source, IReadOnlyList<IContentEditingTable> tables)
 {
     /// <summary>Writes the records and deletions a save takes -- every one, or only those named -- to Drafts, or, when publishes, each that passes to master.</summary>
     public ContentSaveReport Save(IReadOnlySet<ContentRecordKey>? only, bool publishes)
@@ -141,11 +139,11 @@ internal sealed class ContentSaver(ContentSaving saving, IReadOnlyList<IContentE
     /// <summary>Master as it is now, read once: every file when publishing (what the trial builds are given), each edited table's lines either way.</summary>
     private MasterReading ReadMaster(bool publishes)
     {
-        var files = publishes ? saving.ReadMasterFiles() : null;
+        var files = publishes ? source.ReadMasterFiles() : null;
         var tableLines = new Dictionary<string, (ContentTableFiles, ContentTableLines)>(StringComparer.Ordinal);
         foreach (var table in tables)
         {
-            var tableFiles = saving.FilesOf(table.TableName);
+            var tableFiles = source.FilesOf(table.TableName);
             tableLines[table.TableName] = (tableFiles, files is null ? tableFiles.ReadMaster() : tableFiles.MasterFrom(files));
         }
 
@@ -219,7 +217,7 @@ internal sealed class ContentSaver(ContentSaving saving, IReadOnlyList<IContentE
         HashSet<(string File, Guid? RecordId, string Reason)>? failingAsSaved = null;
         while (candidates.Count > 0 || removals.Values.Any(ids => ids.Count > 0))
         {
-            var trial = saving.TrialBuild(master.FilesWith(candidates, removals));
+            var trial = source.TrialBuild(master.FilesWith(candidates, removals));
             if (trial.BuildFailure is { } buildFailure)
             {
                 return $"Master doesn't build with it: {buildFailure}";
@@ -256,15 +254,15 @@ internal sealed class ContentSaver(ContentSaving saving, IReadOnlyList<IContentE
         return null;
     }
 
-    private static bool IsFailureOf(ContentFailure failure, ContentSaveEntry candidate) =>
-        failure.RecordId == candidate.Id && GameContent.IsFileOf(candidate.TableName, failure.File);
+    private bool IsFailureOf(ContentFailure failure, ContentSaveEntry candidate) =>
+        failure.RecordId == candidate.Id && source.FilesOf(candidate.TableName).FileName == failure.File;
 
     private static (string File, Guid? RecordId, string Reason) FailureKeyOf(ContentFailure failure) => (failure.File, failure.RecordId, failure.Reason);
 
     /// <summary>What a trial of master as saved fails, by file, record and reason (lines move with a publish); none when it doesn't build at all, so every failure a publish's trial finds is taken as its own.</summary>
     private HashSet<(string File, Guid? RecordId, string Reason)> FailuresOfMasterAsSaved(MasterReading master)
     {
-        var trial = saving.TrialBuild(master.Files);
+        var trial = source.TrialBuild(master.Files);
         return trial.BuildFailure is null ? [.. trial.Failures.Select(FailureKeyOf)] : [];
     }
 

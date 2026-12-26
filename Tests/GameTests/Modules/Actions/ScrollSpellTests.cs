@@ -41,8 +41,8 @@ public sealed class ScrollSpellTests
     public void AScroll_IsItsSpellsEffectsTargetingAndTiming_WithoutItsCostsOrCooldown_AndCarriesItsTags()
     {
         var content = GameContent.Open(TestContent.Layers, Types);
-        Assert.IsTrue(content.TryLoadAction(BuiltInActionIds.Heal, out var heal));
-        Assert.IsTrue(content.TryLoadItem(BuiltInItemIds.ScrollOfHealing, out var scroll));
+        Assert.IsTrue(content.ActionTable.TryLoad(BuiltInActionIds.Heal, out var heal));
+        Assert.IsTrue(content.ItemTable.TryLoad(BuiltInItemIds.ScrollOfHealing, out var scroll));
 
         var activator = (ScrollActivator)scroll.Activator!;
         Assert.AreSame(heal, activator.Spell);
@@ -74,7 +74,7 @@ public sealed class ScrollSpellTests
     public void AScrollRecord_WritesOnlyItsSpell_AndReadsBackToTheSameBytes()
     {
         var content = GameContent.Open(TestContent.Layers, Types);
-        Assert.IsTrue(content.TryLoadItem(BuiltInItemIds.ScrollOfTorch, out var scroll));
+        Assert.IsTrue(content.ItemTable.TryLoad(BuiltInItemIds.ScrollOfTorch, out var scroll));
 
         var line = ItemLine(scroll);
 
@@ -89,7 +89,7 @@ public sealed class ScrollSpellTests
         var withEffects = ItemLine(TestContent.Item(BuiltInItemIds.ScrollOfHealing)).Replace("\"ac\":", "\"fx\":[{\"e\":[{\"$\":\"DirectHeal\",\"pct\":0.5}]}],\"ac\":");
         var content = GameContent.OpenCollectingFailures(TestContent.Layers.With(Layer("Mod", ContentLayerKind.Mod, GameContent.ItemsFileName, GameContent.ItemsTable, withEffects)), Types);
 
-        content.TryLoadItem(BuiltInItemIds.ScrollOfHealing, out _);
+        content.ItemTable.TryLoad(BuiltInItemIds.ScrollOfHealing, out _);
 
         StringAssert.Contains(Assert.ContainsSingle(content.Failures).Reason, "A scroll's effects are its spell's");
     }
@@ -100,7 +100,7 @@ public sealed class ScrollSpellTests
         var unknown = ItemLine(TestContent.Item(BuiltInItemIds.ScrollOfHealing)).Replace(ContentGuid.Format(BuiltInActionIds.Heal), ContentGuid.Format(Guid.NewGuid()));
         var content = GameContent.OpenCollectingFailures(TestContent.Layers.With(Layer("Mod", ContentLayerKind.Mod, GameContent.ItemsFileName, GameContent.ItemsTable, unknown)), Types);
 
-        content.TryLoadItem(BuiltInItemIds.ScrollOfHealing, out _);
+        content.ItemTable.TryLoad(BuiltInItemIds.ScrollOfHealing, out _);
 
         StringAssert.Contains(Assert.ContainsSingle(content.Failures).Reason, "which no ActionDefinition has");
     }
@@ -111,7 +111,7 @@ public sealed class ScrollSpellTests
         var disabledHeal = ContentTable.WriteDisabled(TestContent.Action(BuiltInActionIds.Heal), BuiltInActionIds.MagicMissile, Types);
         var content = GameContent.Open(TestContent.Layers.With(Layer("Mod", ContentLayerKind.Mod, GameContent.ActionsFileName, GameContent.ActionsTable, disabledHeal)), Types);
 
-        Assert.IsTrue(content.TryLoadItem(BuiltInItemIds.ScrollOfHealing, out var scroll));
+        Assert.IsTrue(content.ItemTable.TryLoad(BuiltInItemIds.ScrollOfHealing, out var scroll));
 
         var activator = (ScrollActivator)scroll.Activator!;
         Assert.AreEqual(BuiltInActionIds.Heal, activator.SpellId);

@@ -671,30 +671,6 @@ reopens it later as a `.utrace` file.
 - **Record to file as it streams** (optional, a checkbox in the Launch section), so a crash or a long session isn't lost.
 - Captures can be compared like benchmark runs (per-gauge and per-cost changes between two captures).
 
-#### Common game elements in Engine: actions, auras, items and the activator base
-
-Actions, auras, items and `IActionActivator` live in Game, but nearly every game this engine would host has them, they
-are among the hottest paths at the entity counts it runs (activation, aura fields and ticks, inventory and stack
-transfers, effect application), and the IDE's builders already treat them as content types any game would edit.
-Investigate moving the shared core into Engine as optimized common elements, while each game keeps its specifics.
-- **Research industry practice first, before any plan:** Unreal's Gameplay Ability System (`UGameplayAbility`,
-  `UGameplayEffect`, attribute sets and gameplay cues are an engine plugin; each game subclasses abilities and authors
-  effects as data), Unity's lack of any built-in equivalent and what popular packages provide, Godot's resource-based
-  items and abilities, Bevy's ecosystem crates, and data-driven roguelike engines (Cataclysm DDA, Caves of Qud) --
-  where each draws the line between engine and game, and what they optimize (pooled effect instances, tag queries,
-  attribute aggregation, network prediction).
-- **Candidates for Engine:** `ActivatableDefinition` and its catalogs, `ActionDefinition`/`ItemDefinition`/
-  `AuraDefinition` cores, the `IActionActivator` base, the targeting spec and shape resolver (already partly Engine:
-  `TargetShape`, `TargetShapeResolver`), the effect vocabulary's base (`Effect`, `IEffectEntry`, `EffectContext`),
-  and their **content codecs** (Workshop's builders would then be engine tools any game gets).
-- **Stays in Game:** each specific activator (Direct, Spell, Potion, Scroll, Wand, ToggleItem), each specific effect
-  entry, stat modifiers, body parts, and every rule that names a game concept.
-- **What to weigh:** Engine knowing no game (the layering rule CLAUDE.md enforces with architecture tests); how much of
-  today's types names Game concepts (body parts, stat modifier targets, status effect types) and would need an
-  extension point instead; the cost of indirection on hot paths versus the optimization a shared home allows; and
-  whether mods and the IDE gain from a stable engine-level contract.
-- The outcome may be "move these few, leave the rest"; the point is a decision backed by how shipped engines do it.
-
 #### Sprite effect: overlap the light's two texture reads
 
 `SpriteUber.fx`'s `LightAt` reads the light texel of the tile under the read point, branches on it, and only then reads the

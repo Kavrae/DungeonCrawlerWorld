@@ -29,7 +29,7 @@ public sealed class ContentRecordDiffTests
     private static string Parts(params string[] parts) => $",\"pr\":[{string.Join(",", parts)}]";
 
     private static IReadOnlyList<string> MasterItemLines() =>
-        [.. File.ReadAllLines(Path.Combine(GameContent.DefaultMasterDirectory, GameContent.ItemsFileName)).Skip(1).Where(line => line.Length > 0)];
+        [.. File.ReadAllLines(TestMaster.PathOf(GameContent.ItemsFileName)).Skip(1).Where(line => line.Length > 0)];
 
     private static IReadOnlyList<ContentFieldDifference> CompareItems(string baseline, string current) =>
         ContentRecordDiff.Compare(baseline, current, typeof(ItemDefinition), Session.Value.Catalogs.ContentTypes);

@@ -22,6 +22,7 @@ using Presentation.UI.Targeting;
 using UIEngine.Bootstrap;
 using UIEngine.UI;
 using SpriteFormat;
+using Workshop.Editing;
 using Workshop;
 using Workshop.Sprites;
 

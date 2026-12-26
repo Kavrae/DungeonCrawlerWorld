@@ -35,9 +35,9 @@ internal sealed class WorkshopContentBuilds(string modsDirectory, string masterD
     }
 
     /// <summary>How the workspace saves into master and Drafts, tries a publish and rebuilds.</summary>
-    public ContentSaving Saving() => new(
+    public ContentSaving Saving() => new(new ContentSaveSource(
         tableName => new ContentTableFiles(tableName, Path.Combine(masterDirectory, GameContent.FileNameOf(tableName)), Path.Combine(draftsDirectory, GameContent.FileNameOf(tableName))),
         () => ContentSession.ReadMasterFiles(masterDirectory),
-        files => ContentSession.TrialBuild(files, settingsSources),
+        files => ContentSession.TrialBuild(files, settingsSources)),
         BuildSession);
 }

@@ -224,7 +224,7 @@ public sealed class GameEntitySnapshots(GameModuleContext context, World.World w
 
             if (!context.Auras.TryGetId(guid, out var auraId))
             {
-                if (!context.Content.TryLoadAura(guid, out var aura))
+                if (!context.Content.AuraTable.TryLoad(guid, out var aura))
                 {
                     problem = $"no aura {guid} is in this session's content";
                     return false;
@@ -442,7 +442,7 @@ public sealed class GameEntitySnapshots(GameModuleContext context, World.World w
                     return true;
                 }
 
-                if (context.Content.TryLoadAura(id, out var aura))
+                if (context.Content.AuraTable.TryLoad(id, out var aura))
                 {
                     context.Auras.Register(aura);
                     value = (TValue)(object)aura;

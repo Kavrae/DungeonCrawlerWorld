@@ -37,7 +37,7 @@ public sealed class CoreActionsModule : IGameModule
             context.Actions.Register(action);
         }
 
-        foreach (var (from, to) in content.ActionRedirects)
+        foreach (var (from, to) in content.ActionTable.Redirects)
         {
             context.Actions.AddRedirect(from, to);
         }

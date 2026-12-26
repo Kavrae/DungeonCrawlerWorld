@@ -43,7 +43,8 @@ public sealed class ContentLoadingMeasurementTests
             var (byId, byIdTime, byIdAllocated, byIdHeld) = Measure("By id: index, then the player's kit", () =>
             {
                 var content = GameContent.Open(layers, Types);
-                content.Prefetch(startupActions, startupItems);
+                content.ActionTable.Prefetch(startupActions);
+                content.ItemTable.Prefetch(startupItems);
                 return content;
             });
             var (_, parseTime, parseAllocated, _) = Measure("JSON parse alone, every record line", () => ParseEveryLine(directory));
@@ -63,7 +64,7 @@ public sealed class ContentLoadingMeasurementTests
         }
     }
 
-    private static int Decoded(GameContent content) => content.LoadedCounts.Actions + content.LoadedCounts.Items + content.LoadedCounts.Auras;
+    private static int Decoded(GameContent content) => content.ActionTable.LoadedCount + content.ItemTable.LoadedCount + content.AuraTable.LoadedCount;
 
     private static GameSession BuildSession(ContentLayers layers, bool loadsContentById) =>
         GameBootstrapper.Build(ValidatedMods.None, GameBuildPass.CreatePlaceholderMap(), layers, sessionSeed: 1, initialEntityCapacity: 64, initialComponentCapacity: 64, buildsStagingWorldOnFirstRebuild: true, loadsContentById: loadsContentById);
@@ -110,12 +111,12 @@ public sealed class ContentLoadingMeasurementTests
         return lines;
     }
 
-    /// <summary>The shipped master with SyntheticActions and SyntheticItems more definitions: copies of the shipped ones, each under its own Guid and name, so every one decodes and passes its checks.</summary>
+    /// <summary>The test master with SyntheticActions and SyntheticItems more definitions: copies of its own, each under its own Guid and name, so every one decodes and passes its checks.</summary>
     private static void WriteSyntheticMaster(string directory)
     {
-        foreach (var file in Directory.EnumerateFiles(GameContent.DefaultMasterDirectory, "*", SearchOption.AllDirectories))
+        foreach (var file in Directory.EnumerateFiles(TestMaster.Directory, "*", SearchOption.AllDirectories))
         {
-            var target = Path.Combine(directory, Path.GetRelativePath(GameContent.DefaultMasterDirectory, file));
+            var target = Path.Combine(directory, Path.GetRelativePath(TestMaster.Directory, file));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file, target);
         }

@@ -1,5 +1,6 @@
 using Builders.Editing;
 using SpriteFormat;
+using Workshop.Editing;
 
 namespace Builders.Sprites;
 

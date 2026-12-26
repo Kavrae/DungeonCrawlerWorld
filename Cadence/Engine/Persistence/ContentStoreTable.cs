@@ -1,10 +1,9 @@
 using System.Text;
 using Engine.Content;
-using Engine.Persistence;
 
-namespace Game.Content;
+namespace Engine.Persistence;
 
-/// <summary>What a ContentStore call did with a definition.</summary>
+/// <summary>What a ContentStoreTable call did with a definition.</summary>
 public enum ContentStoreOutcome
 {
     /// <summary>Appended to the save's definitions: a new definition is registered at once, an override takes effect when the next session loads the save.</summary>
@@ -29,21 +28,21 @@ public enum ContentStoreOutcome
     Refused,
 }
 
-/// <summary>What a ContentStore call did: the outcome, the definition it ended with and its Guid, and every check it failed.</summary>
+/// <summary>What a ContentStoreTable call did: the outcome, the definition it ended with and its Guid, and every check it failed.</summary>
 /// <param name="Definition">The definition saved (Saved, AlreadySaved), the lower layer's definition the next session gets back (Removed, when it loads), or the draft as written (SavedAsDraft); null when there is none (a draft that doesn't decode, Refused, NothingToRemove).</param>
 /// <param name="Id">The Guid it is saved or drafted under.</param>
 /// <param name="Problems">Every check it failed, or why the call was refused; empty otherwise.</param>
 public sealed record ContentStoreResult<T>(ContentStoreOutcome Outcome, T? Definition, Guid Id, IReadOnlyList<string> Problems)
     where T : class;
 
-/// <summary>One table of a session's save -- actions, items or auras -- and the catalog its definitions are registered in.</summary>
+/// <summary>One table of a session's save and the catalog its definitions are registered in.</summary>
 /// <remarks>
 /// <para>
-/// A new definition's Guid is derived from what it is (Decision 11): its canonical line, written with an empty id, hashed
+/// A new definition's Guid is derived from what it is: its canonical line, written with an empty id, hashed
 /// under the table's namespace, so making the same definition twice gives one record and one line. An override keeps the
-/// Guid of the master or mod record it overrides. Either is checked first (ContentChecks); one that passes is appended to
-/// the save's Definitions table. One that fails is appended to the save's Drafts table under a working Guid (a random one
-/// for a new definition, its target's for an override) and registered nowhere.
+/// Guid of the master or mod record it overrides. Either is checked first (ContentStoreTableRules.ProblemsOf); one that
+/// passes is appended to the save's Definitions table. One that fails is appended to the save's Drafts table under a
+/// working Guid (a random one for a new definition, its target's for an override) and registered nowhere.
 /// </para>
 /// <para>
 /// A definition never changes during a session: what a Guid means is fixed when the session loads. So a new definition
@@ -67,7 +66,7 @@ public sealed class ContentStoreTable<T>
     private readonly HashSet<Guid> _overriddenIds;
     private Dictionary<Guid, string>? _lastDefinitionLines;
 
-    internal ContentStoreTable(ContentStoreTableRules<T> rules, SaveFolder save, ContentTypeRegistry types, IContentReferences references, ContentStoreTableRules<T>.TryGetDefinition tryGetLower, IEnumerable<Guid> overriddenIds)
+    public ContentStoreTable(ContentStoreTableRules<T> rules, SaveFolder save, ContentTypeRegistry types, IContentReferences references, ContentStoreTableRules<T>.TryGetDefinition tryGetLower, IEnumerable<Guid> overriddenIds)
     {
         _rules = rules;
         _save = save;
@@ -264,7 +263,7 @@ public sealed class ContentStoreTable<T>
 /// <summary>How a ContentStoreTable reads, names, checks and registers its definitions.</summary>
 /// <param name="RecordNoun">What one record is called in a refusal ("action").</param>
 /// <param name="IdNamespace">The namespace a new definition's Guid is derived under, one per table.</param>
-internal sealed record ContentStoreTableRules<T>(
+public sealed record ContentStoreTableRules<T>(
     string TableName,
     string FileName,
     string RecordNoun,

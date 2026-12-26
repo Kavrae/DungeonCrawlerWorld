@@ -101,7 +101,7 @@ public sealed class SpritePlacementMathTests
     public void DrawnTiles_EveryCheckedInPlacedCell_StaysInsideTheReachBoxAtEveryFootprintUpToHuge(bool isIsometric)
     {
         ITileProjection projection = isIsometric ? new IsometricProjection() : new ThreeQuarterProjection();
-        var entries = SpriteManifest.Load(Tests.UIEngine.TestSprites.ManifestPath, projection.PlacementRules).Entries;
+        var entries = SpriteManifest.Load(Tests.UIEngine.TestSprites.ShippedManifestPath, projection.PlacementRules).Entries;
         var parts = entries.Select(entry => (entry.Name, Part: entry.Face)).Concat(entries.Where(entry => entry.Top is not null).Select(entry => (entry.Name, Part: entry.Top!)));
 
         foreach (var (name, part) in parts)
@@ -112,7 +112,7 @@ public sealed class SpritePlacementMathTests
                 {
                     for (byte height = 1; height <= 3; height++)
                     {
-                        var sheet = Tests.UIEngine.TestSprites.Sheets.SheetOf(cell)!;
+                        var sheet = Tests.UIEngine.TestSprites.ShippedSheets.SheetOf(cell)!;
                         var frame = projection.PlacementFrameFor(new Point(width, height));
                         var area = SpritePlacementTiles.DrawnTiles(frame, cell.SourceWidthOn(sheet), cell.SourceHeightOn(sheet), part.PlacementFor(cell, sheet));
 

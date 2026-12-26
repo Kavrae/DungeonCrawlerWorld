@@ -153,7 +153,7 @@ public sealed class StatModifierGrantorTests
         Assert.ContainsSingle(session.Granted());
     }
 
-    /// <summary>Every shipped action and item, so a record added later is covered: a second use holds no more modifiers than the first.</summary>
+    /// <summary>Every action and item of the test master: a second use holds no more modifiers than the first.</summary>
     [TestMethod]
     public void EveryBuiltInActionAndItem_UsedTwice_HoldsNoMoreModifiersThanUsedOnce()
     {
@@ -170,7 +170,7 @@ public sealed class StatModifierGrantorTests
             granting += heldAfterOne > heldBefore ? 1 : 0;
         }
 
-        Assert.IsGreaterThan(5, granting, "The shipped content grants stat modifiers.");
+        Assert.IsGreaterThan(5, granting, "The test master grants stat modifiers.");
     }
 
     private static void ApplyStatModifierGrants(Session session, ActivatableDefinition definition) =>

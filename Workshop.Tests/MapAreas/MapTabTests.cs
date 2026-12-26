@@ -9,6 +9,7 @@ using Game.Bootstrap;
 using Game.Modules.Core.Components;
 using Game.Terrain;
 using Game.World;
+using Workshop.Editing;
 
 namespace Workshop.Tests.MapAreas;
 
@@ -25,7 +26,7 @@ public sealed class MapTabTests
     private static AreaDefinition StartingArea => Catalogs.Areas.Areas.Definitions.Single(area => area.Name == "Starting area");
 
     [TestMethod]
-    public void ThePreviewBuildOfEveryShippedArea_MatchesAStampIntoAPlainLayout_CellForCell()
+    public void ThePreviewBuildOfEveryArea_MatchesAStampIntoAPlainLayout_CellForCell()
     {
         var areas = Catalogs.Areas.Areas.Definitions.ToList();
         Assert.IsNotEmpty(areas);
@@ -170,7 +171,7 @@ public sealed class MapTabTests
     public void AnAreaPreview_ShowsAHeldTerrainEdit_BeforeAnythingIsSaved_AndBuildsAgainWhenItChanges()
     {
         var workspace = new Builders.Editing.ContentWorkspace(Session.Value);
-        var terrain = new Builders.Editing.ContentEditingTable<TerrainDefinition>(workspace, Game.Content.GameContent.TerrainTable, Builders.Terrain.TerrainTab.TabTitle, Session.Value.Content.Terrain.Select(static located => located.Value), definition => definition.Name, _ => null, definition => workspace.Checks.ProblemsOf(definition), Builders.Terrain.TerrainAppearance.Of, Builders.Terrain.TerrainAppearance.Fields, Builders.Terrain.TerrainTab.PlaceholderJsonOf);
+        var terrain = new ContentEditingTable<TerrainDefinition>(workspace, Game.Content.GameContent.TerrainTable, Builders.Terrain.TerrainTab.TabTitle, Session.Value.Content.Terrain.Select(static located => located.Value), definition => definition.Name, _ => null, definition => workspace.Checks.ProblemsOf(definition), Builders.Terrain.TerrainAppearance.Of, Builders.Terrain.TerrainAppearance.Fields, Builders.Terrain.TerrainTab.PlaceholderJsonOf);
         terrain.EvaluateAll();
         var cache = new AreaPreviewCache((map, heldEdits) => ContentSession.BuildPreview(Mods.Value, WorkshopTestContent.Master, map, [], heldEdits), workspace);
         var before = cache.Get(StartingArea, seed: 0);

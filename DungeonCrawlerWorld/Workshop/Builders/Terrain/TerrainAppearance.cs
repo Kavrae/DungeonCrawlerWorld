@@ -1,5 +1,6 @@
 using Builders.Editing;
 using Game.Terrain;
+using Workshop.Editing;
 
 namespace Builders.Terrain;
 

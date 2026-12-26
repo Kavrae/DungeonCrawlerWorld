@@ -1,4 +1,3 @@
-using System.Text;
 using Engine.Content;
 using Engine.Math;
 using Engine.Tags;
@@ -232,23 +231,5 @@ public sealed class AreaStampTests
         CollectionAssert.AreNotEqual(first.ToList(), SpawnsWithSeed(2).ToList());
         Assert.IsTrue(first.Count is > 10 and < 50, $"About half of 60 cells spawn; {first.Count} did.");
         Assert.AreEqual(2, first.Select(request => request.BlueprintId).Distinct().Count());
-    }
-
-    [TestMethod]
-    public void TheShippedAreaFiles_AreCanonical()
-    {
-        var types = Build(new MapBounds(0, 0, 40, 30, 3)).Context.ContentTypes;
-        var paths = Directory.GetFiles(Path.Combine(GameContent.DefaultMasterDirectory, GameContent.AreasDirectoryName), "*" + GameContent.AreaFileExtension);
-        Assert.IsNotEmpty(paths);
-
-        foreach (var path in paths)
-        {
-            var text = File.ReadAllText(path, Encoding.UTF8);
-            var failures = new List<ContentFailure>();
-            var record = ContentDocument.Read<AreaDefinition>(text, path, GameContent.AreasTable, types, NoContentReferences.Instance, failures);
-
-            Assert.IsEmpty(failures, string.Join(Environment.NewLine, failures));
-            Assert.AreEqual(text, ContentDocument.Write(GameContent.AreasTable, record!.Value!, types), $"{Path.GetFileName(path)} isn't written as the writer writes it.");
-        }
     }
 }

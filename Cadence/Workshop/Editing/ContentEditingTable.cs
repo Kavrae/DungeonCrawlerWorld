@@ -2,133 +2,8 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.Json;
 using Engine.Content;
-using Workshop;
-using Workshop.Editing;
 
-namespace Builders.Editing;
-
-/// <summary>What the workspace asks of a table it holds open, whatever its definitions' type.</summary>
-public interface IContentEditingTable
-{
-    string TableName { get; }
-
-    /// <summary>The tab that shows its records.</summary>
-    string TabTitle { get; }
-
-    bool Contains(Guid id);
-
-    /// <summary>The record's name as a browser shows it; its Guid when it has none.</summary>
-    string NameOf(Guid id);
-
-    /// <summary>The JSON of the record now.</summary>
-    string JsonOf(Guid id);
-
-    /// <summary>The type its codec reads a record as.</summary>
-    Type ValueType { get; }
-
-    /// <summary>The definition id last decoded to; null for a record not held.</summary>
-    object? DefinitionOf(Guid id);
-
-    /// <summary>Whether id is a mod's record, shown and never edited.</summary>
-    bool IsReadOnly(Guid id);
-
-    /// <summary>Puts json back into the record id -- what undo and redo do -- and evaluates it again; null takes the record away, and json for a record not held makes it again.</summary>
-    void Restore(Guid id, string? json);
-
-    /// <summary>Takes id away as a step of the workspace's log; false for a record not held. The workspace decides first whether it may be.</summary>
-    bool Delete(Guid id, string description);
-
-    /// <summary>Takes every one of ids held away as one step of the workspace's log, whose origin is the first; false when it holds none of them.</summary>
-    bool Delete(IReadOnlyList<Guid> ids, string description);
-
-    /// <summary>Its records as a reference picker lists them.</summary>
-    IReadOnlyList<ContentReferenceChoice> ReferenceChoices { get; }
-
-    /// <summary>How each of its records looks on the map and in a list (glyph, colour, sprite); none for a table whose records have no look.</summary>
-    IEnumerable<ContentAppearance> Appearances { get; }
-
-    /// <summary>Checks again what only the other records can say -- every record's look against every other's, and what each names that is disabled -- after a record of any table changed.</summary>
-    void RefreshCrossRecordProblems();
-
-    /// <summary>Whether id is held and disabled ("off").</summary>
-    bool IsDisabled(Guid id);
-
-    /// <summary>What replaces id while it is disabled; null for nothing, or a record not held.</summary>
-    Guid? ReplacementOf(Guid id);
-
-    /// <summary>The records that may replace a disabled one: published, enabled, and not exceptId.</summary>
-    IReadOnlyList<ContentReferenceChoice> ReplacementChoices(Guid exceptId);
-
-    /// <summary>Applies change to id's record outside the inspector -- the workspace's own steps (Disable, Cascade) -- and evaluates it again; the caller records the step.</summary>
-    void Change(Guid id, Action<EditableContentRecord> change);
-
-    /// <summary>Whether something changed that no save has written: a record, or a record taken away.</summary>
-    bool HasChanges { get; }
-
-    /// <summary>Whether a publish has something to put in master: HasChanges, or a draft that would publish (not one with errors, which stays a draft whatever is published).</summary>
-    bool HasUnpublishedChanges { get; }
-
-    /// <summary>What a save writes of it: every record that changed, and when publishing every unheld draft too -- or, given onlyIds, those records alone.</summary>
-    IReadOnlyList<ContentSaveEntry> SaveEntries(IReadOnlySet<Guid>? onlyIds, bool publishing);
-
-    /// <summary>The records taken away (Delete, a New undone) that a publish takes out of master and Drafts.</summary>
-    IReadOnlyList<Guid> PendingRemovals { get; }
-
-    /// <summary>The records taken away that master doesn't hold, which a save to Drafts takes out of Drafts.</summary>
-    IReadOnlyList<Guid> PendingDraftRemovals { get; }
-
-    /// <summary>The published records taken away and not yet saved so, which a save to Drafts records there as removal lines.</summary>
-    IReadOnlyList<Guid> PendingRemovalLines { get; }
-
-    /// <summary>Whether master holds id as saved, and the record is still held.</summary>
-    bool IsPublished(Guid id);
-
-    /// <summary>The most records a game can hold at once; null for a table with no limit.</summary>
-    int? Capacity { get; }
-
-    /// <summary>The records that count toward Capacity: every one held that isn't disabled, a draft included -- a disabled record's replacement is what a game registers.</summary>
-    int CountTowardCapacity { get; }
-
-    /// <summary>How this table makes a new record; null for one that makes none.</summary>
-    ContentNewRecords? NewRecords { get; }
-
-    /// <summary>A new record of this table as written: a fresh id and NewRecords' fields (fieldsOf's, when given), its name "New {singular}", numbered past any already called that.</summary>
-    string NewRecordJson(out Guid id, out string name, Func<string, JsonObject>? fieldsOf = null);
-
-    /// <summary>Moves whenever a record is evaluated, added or taken away -- so with any change to CountTowardCapacity.</summary>
-    int ProblemsVersion { get; }
-
-    /// <summary>Whether id is deleted and its deletion isn't final yet -- a master record not yet published so, a draft not yet saved so: listed as Deleted, and restorable.</summary>
-    bool IsDeleted(Guid id);
-
-    /// <summary>The table file of every record held here that differs from master and would load as it stands -- each written as the codec writes it, disabled ones with their replacement -- and a disabled line for each master record deleted and not yet published, so a build over it leaves that record out; null when none.</summary>
-    string? HeldEditsText();
-
-    /// <summary>After a save wrote the files: each record is what it was saved as, each removal is gone from them, and each of removalLines is saved as deleted -- kept out of master by a publish when removalReasons gives why.</summary>
-    void CompleteSave(IReadOnlyList<ContentSaveResult> results, IReadOnlyList<Guid> removed, IReadOnlyList<Guid> removalLines, IReadOnlyDictionary<Guid, IReadOnlyList<string>> removalReasons);
-
-    /// <summary>Its records that name any of tableName's ids, with the one named and the field naming it; one pass however many ids are asked about.</summary>
-    IEnumerable<(Guid NamedId, Guid Id, string Name, string FieldPath)> ReferencesTo(string tableName, IReadOnlySet<Guid> ids);
-
-    /// <summary>What id names as it is now, saved or not, with the field naming each; none for a record not held.</summary>
-    IReadOnlyList<ContentFieldReference> ReferencesOf(Guid id);
-
-    /// <summary>Evaluates every record again -- after the session it is checked against was rebuilt.</summary>
-    void EvaluateAll();
-
-    /// <summary>Evaluates again each of its records that names tableName's id, or a record whose replacements lead to it -- after that record changed, so one that decodes through it (a scroll through its spell) shows it as it is now.</summary>
-    /// <param name="namedTable">The held table tableName names, looked up once by the caller; null when it isn't held.</param>
-    void ReevaluateRecordsNaming(string tableName, Guid id, IContentEditingTable? namedTable);
-
-    /// <summary>Whether disabling a record offers Cascade: false for a table whose records nothing needs disabling with (a missing sprite fails nothing).</summary>
-    bool OffersCascade { get; }
-}
-
-/// <summary>How a record looks: its glyph and glyph colour, and its sprite, named for the warning that another record looks the same.</summary>
-public readonly record struct ContentAppearance(Guid Id, string Name, string Glyph, uint GlyphColor, Guid? SpriteId);
-
-/// <summary>Where a record's look is held: the keys of its glyph and its sprite, which a warning that it looks like another is shown at.</summary>
-public sealed record ContentAppearanceFields(string GlyphKey, string SpriteKey);
+namespace Workshop.Editing;
 
 /// <summary>
 /// One table's records held open for editing, one ContentRecordDocument per Guid: each master record as its line, each
@@ -153,7 +28,7 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
 {
     private static readonly IReadOnlySet<string> EnvelopeKeys = new HashSet<string>(StringComparer.Ordinal) { ContentTable.DisabledKey, ContentTable.ReplacementKey };
 
-    private readonly ContentWorkspace _workspace;
+    private readonly IContentEditingWorkspace _workspace;
     private readonly Func<T, string> _nameOf;
     private readonly Func<T, IReadOnlyList<string>> _checks;
     private readonly Func<T, ContentAppearance>? _appearanceOf;
@@ -175,7 +50,7 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
     /// <param name="appearanceOf">How a definition looks, for the warning that two records look the same; null for a table whose records have no look.</param>
     /// <param name="appearanceFields">Where that look is held in a record, for appearanceOf.</param>
     /// <param name="placeholderJsonOf">A record that decodes, standing in for one that doesn't (its name and glyph, read from it): what the browser and preview show of it until it decodes.</param>
-    public ContentEditingTable(ContentWorkspace workspace, string tableName, string tabTitle, IEnumerable<T> definitions, Func<T, string> nameOf, Func<T, string?> modNameOf, Func<T, IReadOnlyList<string>> checks, Func<T, ContentAppearance>? appearanceOf = null, ContentAppearanceFields? appearanceFields = null, Func<EditableContentRecord, string>? placeholderJsonOf = null, int? capacity = null, Func<EditableContentRecord, IReadOnlyList<ContentFieldProblem>>? treeProblemsOf = null, ContentNewRecords? newRecords = null, Func<IReadOnlyList<T>, Func<T, IReadOnlyList<ContentFieldProblem>>>? crossRecordProblemsOf = null, bool offersCascade = true)
+    public ContentEditingTable(IContentEditingWorkspace workspace, string tableName, string tabTitle, IEnumerable<T> definitions, Func<T, string> nameOf, Func<T, string?> modNameOf, Func<T, IReadOnlyList<string>> checks, Func<T, ContentAppearance>? appearanceOf = null, ContentAppearanceFields? appearanceFields = null, Func<EditableContentRecord, string>? placeholderJsonOf = null, int? capacity = null, Func<EditableContentRecord, IReadOnlyList<ContentFieldProblem>>? treeProblemsOf = null, ContentNewRecords? newRecords = null, Func<IReadOnlyList<T>, Func<T, IReadOnlyList<ContentFieldProblem>>>? crossRecordProblemsOf = null, bool offersCascade = true)
     {
         _workspace = workspace;
         _crossRecordProblemsOf = crossRecordProblemsOf;
@@ -392,7 +267,7 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
     }
 
     private ContentRecordState TodoStateOf(ContentRecordDocument<T> document) =>
-        _workspace.Marks.IsMarked(TableName, document.Id) ? ContentRecordState.Todo : ContentRecordState.None;
+        _workspace.IsMarked(TableName, document.Id) ? ContentRecordState.Todo : ContentRecordState.None;
 
     /// <summary>Whether a publish would write document, held and not deleted: any value differing from master's line, or -- master not holding it -- anything saved or changed.</summary>
     private bool DiffersFromMaster(ContentRecordDocument<T> document) =>
@@ -593,7 +468,7 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
     {
         foreach (var reference in document.ReferencesNamed(_workspace.Types))
         {
-            if (reference.TableName == tableName && ContentWorkspace.NameReaches(namedTable, reference.Id, id))
+            if (reference.TableName == tableName && ContentReplacements.Reaches(namedTable, reference.Id, id))
             {
                 return true;
             }
@@ -661,7 +536,7 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
             .OrderBy(choice => choice.Label, StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>Takes id away -- a step of its own, undone by bringing it back; it stays listed as Deleted until a publish takes it out of master (a draft: until a save takes it out of Drafts).</summary>
-    /// <remarks>Whether it may be is the workspace's to say (ContentWorkspace.DeleteRefusal); this only takes it away.</remarks>
+    /// <remarks>Whether it may be is the workspace's to say; this only takes it away.</remarks>
     public bool Delete(Guid id, string description)
     {
         if (Find(id) is not { } document)

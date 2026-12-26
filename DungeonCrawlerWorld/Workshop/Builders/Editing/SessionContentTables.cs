@@ -22,7 +22,7 @@ public static class SessionContentTables
             session => session.Catalogs.ItemCatalog.Definitions.Select(item => new ContentReferenceChoice(item.Id, item.Name))),
         new(GameContent.AurasTable, ContentRecordKind.Aura,
             (session, id) => session.Catalogs.Auras.TryGetId(id, out var auraId) ? session.Catalogs.Auras.Get(auraId).Name
-                : session.Content.TryLoadAura(id, out var aura) ? aura.Name : null,
+                : session.Content.AuraTable.TryLoad(id, out var aura) ? aura.Name : null,
             session => Enumerable.Range(0, session.Catalogs.Auras.Count).Select(id => session.Catalogs.Auras.Get((byte)id)).Select(aura => new ContentReferenceChoice(aura.Id, aura.Name))),
         new(GameContent.ImmunitiesTable, ContentRecordKind.Immunity,
             (session, id) => session.Catalogs.Immunities.TryGet(id, out var immunity) ? immunity.Name : null,

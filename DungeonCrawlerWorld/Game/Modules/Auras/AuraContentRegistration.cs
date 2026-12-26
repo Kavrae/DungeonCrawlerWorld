@@ -26,13 +26,13 @@ internal static class AuraContentRegistration
         var terrain = context.Terrain;
         var content = context.Content;
         var definitionsByGuid = new Dictionary<Guid, AuraDefinition>();
-        foreach (var (from, to) in content.AuraRedirects)
+        foreach (var (from, to) in content.AuraTable.Redirects)
         {
             auras.AddRedirect(from, to);
         }
 
         AuraDefinition Load(Guid auraId, string heldBy) =>
-            content.TryLoadAura(auraId, out var aura)
+            content.AuraTable.TryLoad(auraId, out var aura)
                 ? aura
                 : throw new InvalidOperationException($"{heldBy} radiates the aura {auraId}, which no content layer's Auras table holds.");
 

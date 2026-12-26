@@ -13,10 +13,10 @@ namespace Game.Modules.Lootboxes;
 /// exists up front: GetOrCreateItem builds one the first time its pair is needed and registers it into
 /// the ItemCatalog. Its id is a pure function of the pair (see ItemIdFor), so a box means the same item
 /// in every session, and an ItemCatalog lookup of a pair nothing has created yet still resolves through
-/// TryResolveItem.
+/// TryResolve.
 /// </remarks>
 /// <cleanupVersion>1</cleanupVersion>
-public sealed class LootboxCatalog(ItemCatalog itemCatalog) : Catalog<LootboxTypeDefinition>(static definition => definition.Id), IItemDefinitionSource
+public sealed class LootboxCatalog(ItemCatalog itemCatalog) : Catalog<LootboxTypeDefinition>(static definition => definition.Id), ICatalogDefinitionSource<ItemDefinition>
 {
     public const string DefaultGlyph = "L";
     public static readonly Color DefaultGlyphColor = Color.Gold;
@@ -104,7 +104,7 @@ public sealed class LootboxCatalog(ItemCatalog itemCatalog) : Catalog<LootboxTyp
         return _kindsByItemDefinitionId.TryGetValue(itemDefinitionId, out kind);
     }
 
-    public bool TryResolveItem(Guid itemDefinitionId, out ItemDefinition definition)
+    public bool TryResolve(Guid itemDefinitionId, out ItemDefinition definition)
     {
         if (TryGetKind(itemDefinitionId, out var kind))
         {

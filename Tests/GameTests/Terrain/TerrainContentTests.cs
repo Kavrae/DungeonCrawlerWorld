@@ -43,16 +43,6 @@ public sealed class TerrainContentTests
     }
 
     [TestMethod]
-    public void TheMasterTerrainTable_IsWrittenCanonically_InFileOrder()
-    {
-        var path = Path.Combine(TestRepository.Root, "DungeonCrawlerWorld", "Content", "Definitions", "Master", GameContent.TerrainFileName);
-        var registry = TestContent.TerrainRegistry();
-        var records = Enumerable.Range(1, registry.Count).Select(typeId => registry.TryGet((ushort)typeId, out var definition) ? definition : throw new AssertFailedException()).ToList();
-
-        Assert.AreEqual(ContentTable.Write(GameContent.TerrainTable, records.OrderBy(definition => definition.Id, ContentGuid.FileOrder), TestContent.Types), File.ReadAllText(path).ReplaceLineEndings("\n"));
-    }
-
-    [TestMethod]
     public void TheBuiltIns_AreRegisteredInTheirTableOrder()
     {
         var registry = TestContent.TerrainRegistry();

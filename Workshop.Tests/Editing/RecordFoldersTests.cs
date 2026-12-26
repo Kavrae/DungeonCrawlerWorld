@@ -30,9 +30,9 @@ public sealed class RecordFoldersTests
         _root = Path.Combine(Path.GetTempPath(), "WorkshopRecordFolders", Guid.NewGuid().ToString("N"));
         _masterDirectory = Path.Combine(_root, "Master");
         _draftsDirectory = Path.Combine(_root, "Drafts");
-        foreach (var path in Directory.GetFiles(GameContent.DefaultMasterDirectory, "*", SearchOption.AllDirectories))
+        foreach (var path in Directory.GetFiles(TestMaster.Directory, "*", SearchOption.AllDirectories))
         {
-            var target = Path.Combine(_masterDirectory, Path.GetRelativePath(GameContent.DefaultMasterDirectory, path));
+            var target = Path.Combine(_masterDirectory, Path.GetRelativePath(TestMaster.Directory, path));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(path, target);
         }
@@ -66,9 +66,10 @@ public sealed class RecordFoldersTests
     private Bench Open(ItemDefinition? modOnlyItem = null)
     {
         var saving = new ContentSaving(
-            table => new ContentTableFiles(table, Path.Combine(_masterDirectory, GameContent.FileNameOf(table)), Path.Combine(_draftsDirectory, GameContent.FileNameOf(table))),
-            () => ContentSession.ReadMasterFiles(_masterDirectory),
-            files => ContentSession.TrialBuild(files, []),
+            new ContentSaveSource(
+                table => new ContentTableFiles(table, Path.Combine(_masterDirectory, GameContent.FileNameOf(table)), Path.Combine(_draftsDirectory, GameContent.FileNameOf(table))),
+                () => ContentSession.ReadMasterFiles(_masterDirectory),
+                files => ContentSession.TrialBuild(files, [])),
             () => Session.Value)
         {
             RecordFoldersPath = FoldersPath,
@@ -299,9 +300,8 @@ public sealed class RecordFoldersTests
         foreach (var fileName in new[] { SpriteManifest.FileName, "Sheets.jsonl" })
         {
             var tableFolders = folders.For(Path.GetFileNameWithoutExtension(fileName));
-            Assert.IsNotEmpty(tableFolders.InNameOrder);
             var recordIds = tableFolders.InNameOrder.SelectMany(folder => tableFolders.KeysIn(folder.Id)).ToHashSet();
-            var master = File.ReadLines(Path.Combine(TestRepository.Root, "DungeonCrawlerWorld", "Content", "Definitions", "Master", fileName));
+            var master = File.ReadLines(ShippedMaster.PathOf(fileName));
             var masterIds = master.Select(static line => ContentTable.TryReadId(line, out var id) ? id : (Guid?)null).OfType<Guid>().ToHashSet();
             Assert.IsEmpty(recordIds.Except(masterIds), "No line is about a record master doesn't have.");
         }

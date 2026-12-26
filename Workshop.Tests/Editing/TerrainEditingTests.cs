@@ -52,10 +52,10 @@ public sealed class TerrainEditingTests
     }
 
     [TestMethod]
-    public void EveryShippedTerrain_OpensAsAMasterRecord_WritesBackToItsOwnLine_AndHasNoError()
+    public void EveryTerrain_OpensAsAMasterRecord_WritesBackToItsOwnLine_AndHasNoError()
     {
         var (editing, _, terrain, _) = Open();
-        var master = File.ReadAllLines(Path.Combine(GameContent.DefaultMasterDirectory, GameContent.TerrainFileName)).Skip(1)
+        var master = File.ReadAllLines(TestMaster.PathOf(GameContent.TerrainFileName)).Skip(1)
             .Where(line => line.Length > 0)
             .ToDictionary(line => ContentTable.TryReadId(line, out var id) ? id : Guid.Empty);
 

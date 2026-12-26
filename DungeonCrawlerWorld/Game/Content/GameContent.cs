@@ -14,17 +14,14 @@ namespace Game.Content;
 /// <remarks>
 /// Actions, items and auras are indexed, not read whole: opening the content starts a scan of their tables on a worker
 /// (ContentLayers.IndexTable), which finds every record's layer, file, line and bytes and a summary of it
-/// (DefinitionSummary) without decoding any. A record is decoded the first time it is asked for (TryLoadAction,
-/// TryLoadItem, TryLoadAura, or Prefetch from any thread), its auras with it, and the same instance is returned every
-/// time after; Actions, Items and Auras decode every record, for a build that wants them all. Whole-catalog questions
-/// are answered from the summaries, never from what happens to have been decoded.
+/// (DefinitionSummary) without decoding any. ActionTable, ItemTable and AuraTable decode a record the first time it is
+/// asked for (IndexedContentTable); Actions, Items and Auras decode every record, for a build that wants them all.
 ///
 /// Areas are in the Areas folder, one ContentDocument per file read in file name order, so an area's rows are one per
 /// line; they and the area tables are read whole the first time they are asked for. Every record keeps where it was
 /// read from (TryGetLocation, and LocatedRecord for areas, palettes and placements), its layer included.
 ///
-/// A disabled record isn't loaded; when it names a replacement, its Guid redirects to that record (AuraRedirects,
-/// ActionRedirects, ItemRedirects). A record that fails is a ContentFailure carrying its layer. Content opened to throw
+/// A disabled record isn't loaded; when it names a replacement, its Guid redirects to that record. A record that fails is a ContentFailure carrying its layer. Content opened to throw
 /// (the game's) stops when the failure is in a master or mod layer, which must load whole; a save's failing record is
 /// left out and kept in Failures, never stopping a game. Content opened for a tool collects every failure. The game reads
 /// the master copy under its output directory (Content.csproj copies Definitions/Master only, never Definitions/Drafts).
@@ -74,18 +71,10 @@ public sealed class GameContent
     private const string CanTradeKey = "tr";
     private const string ContentsKey = "ct";
 
-    private readonly ContentLayers _layers;
-    private readonly ContentTypeRegistry _types;
-    private readonly bool _throwsOnFailure;
-    private readonly List<ContentFailure> _failures = [];
+    private readonly ContentReadState _state;
     private readonly Dictionary<string, Dictionary<Guid, ContentRecordLocation>> _locationsByTable = [];
-    private readonly Lock _loadLock = new();
     private readonly Task<Indexes> _indexing;
-    private readonly LoadedTable<AuraDefinition> _loadedAuras = new();
-    private readonly LoadedTable<ActionDefinition> _loadedActions = new();
-    private readonly LoadedTable<ItemDefinition> _loadedItems = new();
-    private readonly AuraReferences _auraReferences;
-    private bool _hasStoppingFailure;
+    private readonly HeldReferences _heldReferences;
 
     private LayeredRecords<AreaDefinition>? _areas;
     private LayeredRecords<ImmunityDefinition>? _immunities;
@@ -96,10 +85,11 @@ public sealed class GameContent
 
     private GameContent(ContentLayers layers, ContentTypeRegistry types, bool throwsOnFailure)
     {
-        _layers = layers;
-        _types = types;
-        _throwsOnFailure = throwsOnFailure;
-        _auraReferences = new AuraReferences(this);
+        _state = new ContentReadState(layers, types, throwsOnFailure);
+        _heldReferences = new HeldReferences(this);
+        ActionTable = new IndexedContentTable<ActionDefinition, DefinitionSummary>(_state, ActionsTable, ActionsFileName, () => IndexesNow.Actions, _heldReferences);
+        ItemTable = new IndexedContentTable<ItemDefinition, DefinitionSummary>(_state, ItemsTable, ItemsFileName, () => IndexesNow.Items, _heldReferences);
+        AuraTable = new IndexedContentTable<AuraDefinition, DefinitionSummary>(_state, AurasTable, AurasFileName, () => IndexesNow.Auras, _heldReferences);
         _indexing = Task.Run(ScanIndexes);
     }
 
@@ -116,22 +106,25 @@ public sealed class GameContent
     public static IReadOnlyList<string> TableNames { get; } = [AurasTable, ImmunitiesTable, TerrainTable, ActionsTable, ItemsTable, AreaPalettesTable, AreaPlacementsTable, AreasTable, RedirectsTable];
 
     /// <summary>The layers this content is read across, lowest first.</summary>
-    public ContentLayers Layers => _layers;
+    public ContentLayers Layers => _state.Layers;
+
+    /// <summary>The actions, each decoded the first time it is asked for, with the auras it holds.</summary>
+    public IndexedContentTable<ActionDefinition, DefinitionSummary> ActionTable { get; }
+
+    /// <summary>The items, as ActionTable, a scroll's with its spell.</summary>
+    public IndexedContentTable<ItemDefinition, DefinitionSummary> ItemTable { get; }
+
+    /// <summary>The auras, as ActionTable.</summary>
+    public IndexedContentTable<AuraDefinition, DefinitionSummary> AuraTable { get; }
 
     /// <summary>Every enabled aura, decoded now if it wasn't already, in index order.</summary>
-    public IReadOnlyList<AuraDefinition> Auras => LoadAll<AuraDefinition>(IndexesNow.Auras, TryLoadAura);
+    public IReadOnlyList<AuraDefinition> Auras => AuraTable.LoadAll();
 
     /// <summary>Every enabled action, decoded now if it wasn't already, in index order (each Guid where it first appeared) -- the order the catalogs register them in.</summary>
-    public IReadOnlyList<ActionDefinition> Actions => LoadAll<ActionDefinition>(IndexesNow.Actions, TryLoadAction);
+    public IReadOnlyList<ActionDefinition> Actions => ActionTable.LoadAll();
 
     /// <summary>Every enabled item, decoded now if it wasn't already, in index order.</summary>
-    public IReadOnlyList<ItemDefinition> Items => LoadAll<ItemDefinition>(IndexesNow.Items, TryLoadItem);
-
-    /// <summary>Every enabled action's summary, in Guid order, without decoding any.</summary>
-    public IReadOnlyList<DefinitionSummary> ActionSummaries => IndexesNow.ActionSummaries;
-
-    /// <summary>Every enabled item's summary, in Guid order, without decoding any.</summary>
-    public IReadOnlyList<DefinitionSummary> ItemSummaries => IndexesNow.ItemSummaries;
+    public IReadOnlyList<ItemDefinition> Items => ItemTable.LoadAll();
 
     /// <summary>Every enabled area, one per file of the Areas folder (in file name order within a layer), with where it was read from.</summary>
     public IReadOnlyList<LocatedRecord<AreaDefinition>> Areas => Located(_areas ??= ReadAreas());
@@ -166,36 +159,15 @@ public sealed class GameContent
     /// <summary>Each disabled area placement that names a replacement, from its Guid to the replacement's.</summary>
     public IReadOnlyDictionary<Guid, Guid> AreaPlacementRedirects => (_areaPlacements ??= ReadTable<AreaPlacement>(AreaPlacementsFileName, AreaPlacementsTable)).Redirects;
 
-    /// <summary>Each disabled aura that names a replacement, from its Guid to the replacement's.</summary>
-    public IReadOnlyDictionary<Guid, Guid> AuraRedirects => IndexesNow.Auras.Redirects;
-
-    /// <summary>Each disabled action that names a replacement, from its Guid to the replacement's.</summary>
-    public IReadOnlyDictionary<Guid, Guid> ActionRedirects => IndexesNow.Actions.Redirects;
-
-    /// <summary>Each disabled item that names a replacement, from its Guid to the replacement's.</summary>
-    public IReadOnlyDictionary<Guid, Guid> ItemRedirects => IndexesNow.Items.Redirects;
-
     /// <summary>Every record that couldn't be indexed or loaded so far, each with its layer.</summary>
-    public IReadOnlyList<ContentFailure> Failures
-    {
-        get
-        {
-            lock (_failures)
-            {
-                return [.. _failures];
-            }
-        }
-    }
-
-    /// <summary>How many actions, items and auras have been decoded so far, each table counted apart.</summary>
-    public (int Actions, int Items, int Auras) LoadedCounts => (_loadedActions.Count, _loadedItems.Count, _loadedAuras.Count);
+    public IReadOnlyList<ContentFailure> Failures => _state.Failures;
 
     private Indexes IndexesNow
     {
         get
         {
             var indexes = _indexing.GetAwaiter().GetResult();
-            ThrowIfStopping();
+            _state.ThrowIfStopping();
             return indexes;
         }
     }
@@ -222,33 +194,6 @@ public sealed class GameContent
         return content;
     }
 
-    /// <summary>The action id names -- itself, or what its redirects lead to -- decoded the first time and the same instance after; a record that fails to decode is left out for the lower layer's it replaced; false when no layer holds it enabled or none of those decodes.</summary>
-    public bool TryLoadAction(Guid id, out ActionDefinition action) => TryLoad(IndexesNow.Actions, _loadedActions, _auraReferences, id, out action);
-
-    /// <summary>The item id names, as TryLoadAction.</summary>
-    public bool TryLoadItem(Guid id, out ItemDefinition item) => TryLoad(IndexesNow.Items, _loadedItems, _auraReferences, id, out item);
-
-    /// <summary>The aura id names, as TryLoadAction.</summary>
-    public bool TryLoadAura(Guid id, out AuraDefinition aura) => TryLoad(IndexesNow.Auras, _loadedAuras, _auraReferences, id, out aura);
-
-    /// <summary>Leaves out the action id's record loaded so far -- a save's that failed its checks -- and loads in its place the lower layer's record it replaced; false when there is none that decodes.</summary>
-    public bool TryLoadActionBeneath(Guid id, out ActionDefinition action) => TryLoadBeneath(IndexesNow.Actions, _loadedActions, _auraReferences, id, out action);
-
-    /// <summary>The item id names, as TryLoadActionBeneath.</summary>
-    public bool TryLoadItemBeneath(Guid id, out ItemDefinition item) => TryLoadBeneath(IndexesNow.Items, _loadedItems, _auraReferences, id, out item);
-
-    /// <summary>The aura id names, as TryLoadActionBeneath: what decodes it afterwards, whatever names it, gets the lower layer's.</summary>
-    public bool TryLoadAuraBeneath(Guid id, out AuraDefinition aura) => TryLoadBeneath(IndexesNow.Auras, _loadedAuras, _auraReferences, id, out aura);
-
-    /// <summary>Whether a layer holds action id (or what its redirects lead to) enabled, without decoding it.</summary>
-    public bool HasAction(Guid id) => IndexesNow.Actions.TryResolve(id, out _);
-
-    /// <summary>Whether a layer holds item id (or what its redirects lead to) enabled, without decoding it.</summary>
-    public bool HasItem(Guid id) => IndexesNow.Items.TryResolve(id, out _);
-
-    /// <summary>Whether a layer holds aura id (or what its redirects lead to) enabled, without decoding it.</summary>
-    public bool HasAura(Guid id) => IndexesNow.Auras.TryResolve(id, out _);
-
     /// <summary>Whether a layer's Sprites table holds id, directly or through a disabled sprite's replacement; read from the index alone, never decoding a sprite.</summary>
     public bool HasSprite(Guid id) => IndexesNow.Sprites.TryResolve(id, out _);
 
@@ -257,7 +202,7 @@ public sealed class GameContent
     public IReadOnlyList<ContentFailure> SpriteReferenceFailures()
     {
         var failures = new List<ContentFailure>();
-        foreach (var entry in IndexesNow.Actions.Entries.Concat(IndexesNow.Items.Entries))
+        foreach (var entry in ActionTable.Entries.Concat(ItemTable.Entries))
         {
             if (entry.Summary.SpriteId is { } spriteId && !HasSprite(spriteId))
             {
@@ -266,7 +211,7 @@ public sealed class GameContent
             }
         }
 
-        foreach (var terrain in _types.TryGetValueCodec(typeof(TerrainDefinition), out _) ? Terrain : [])
+        foreach (var terrain in _state.Types.TryGetValueCodec(typeof(TerrainDefinition), out _) ? Terrain : [])
         {
             if (terrain.Value.SpriteId is { } spriteId && !HasSprite(spriteId))
             {
@@ -279,49 +224,16 @@ public sealed class GameContent
         return failures;
     }
 
-    /// <summary>Whether table tableName's record id (or what its redirects lead to) has been decoded -- by a TryLoad or a Prefetch -- or failed to be; false for a Guid no layer holds.</summary>
-    public bool IsDecoded(string tableName, Guid id) =>
-        IndexOf(tableName) is { } index && index(IndexesNow).TryResolve(id, out var entry) && LoadedTableOf(tableName).IsDecoded(entry.Id);
-
-    /// <summary>The Guid of every record of table tableName that layer wins, in index order, without decoding any; empty for an area table.</summary>
-    public IReadOnlyList<Guid> RecordIdsIn(ContentLayer layer, string tableName) =>
-        IndexOf(tableName) is { } index ? [.. index(IndexesNow).Entries.Where(entry => ReferenceEquals(entry.Layer, layer)).Select(entry => entry.Id)] : [];
-
-    /// <summary>The Guid of every record of table tableName that layer wins over a lower layer's record of the same Guid, in index order, without decoding any; empty for an area table.</summary>
-    public IReadOnlyList<Guid> OverridingRecordIdsIn(ContentLayer layer, string tableName) =>
-        IndexOf(tableName) is { } index ? [.. index(IndexesNow).Entries.Where(entry => ReferenceEquals(entry.Layer, layer) && entry.Beneath is not null).Select(entry => entry.Id)] : [];
-
-    /// <summary>Decodes each of actionIds and itemIds that isn't yet, so a later TryLoad finds it at once. Safe from any thread: a worker planning a neighborhood calls it.</summary>
-    public void Prefetch(IEnumerable<Guid> actionIds, IEnumerable<Guid> itemIds)
-    {
-        foreach (var id in actionIds)
-        {
-            TryLoadAction(id, out _);
-        }
-
-        foreach (var id in itemIds)
-        {
-            TryLoadItem(id, out _);
-        }
-    }
-
     /// <summary>Where table tableName's record id was read from, once that table has been read or indexed; false for a Guid it doesn't hold.</summary>
     public bool TryGetLocation(string tableName, Guid id, out ContentRecordLocation location)
     {
-        location = null!;
-        if (IndexOf(tableName) is { } index)
+        if (IndexedTableOf(tableName) is { } indexedTable)
         {
-            if (!index(IndexesNow).TryGet(id, out var indexEntry))
-            {
-                return false;
-            }
-
-            var entry = LoadedTableOf(tableName).EntryOf(indexEntry);
-            location = new ContentRecordLocation(entry.Layer, entry.File, entry.Line);
-            return true;
+            return indexedTable.TryGetLocation(id, out location);
         }
 
-        lock (_failures)
+        location = null!;
+        lock (_locationsByTable)
         {
             return _locationsByTable.TryGetValue(tableName, out var locations) && locations.TryGetValue(id, out location!);
         }
@@ -331,27 +243,19 @@ public sealed class GameContent
     /// <remarks>An area table is read whole, so all it holds is decoded; an action, item or aura table counts a record decoded once something asked for it.</remarks>
     public ContentTableCounts CountIn(ContentLayer layer, string tableName)
     {
-        int records;
-        int loaded;
-        if (IndexOf(tableName) is { } index)
+        if (IndexedTableOf(tableName) is { } indexedTable)
         {
-            var loadedTable = LoadedTableOf(tableName);
-            var entries = index(IndexesNow).Entries.Where(entry => ReferenceEquals(loadedTable.EntryOf(entry).Layer, layer)).ToList();
-            records = entries.Count;
-            loaded = entries.Count(entry => loadedTable.IsLoaded(entry.Id));
+            return indexedTable.CountIn(layer);
         }
-        else
-        {
-            lock (_failures)
-            {
-                records = _locationsByTable.TryGetValue(tableName, out var locations) ? locations.Values.Count(location => ReferenceEquals(location.Layer, layer)) : 0;
-            }
 
-            loaded = records;
+        int records;
+        lock (_locationsByTable)
+        {
+            records = _locationsByTable.TryGetValue(tableName, out var locations) ? locations.Values.Count(location => ReferenceEquals(location.Layer, layer)) : 0;
         }
 
         var leftOut = Failures.Count(failure => failure.Layer == layer.Name && IsFileOf(tableName, failure.File));
-        return new ContentTableCounts(records, loaded, leftOut);
+        return new ContentTableCounts(records, records, leftOut);
     }
 
     /// <summary>The file table tableName is read from; throws for Areas, which is a folder of files.</summary>
@@ -388,57 +292,29 @@ public sealed class GameContent
     };
 
     /// <summary>Throws when any record read so far failed in a layer a game can't start without: master or a mod.</summary>
-    public void ThrowIfFailed()
-    {
-        var stopping = Failures.Where(StopsTheGame).ToList();
-        if (stopping.Count > 0)
-        {
-            throw new InvalidOperationException($"The content has records that can't be loaded:{Environment.NewLine}{string.Join(Environment.NewLine, stopping)}");
-        }
-    }
+    public void ThrowIfFailed() => _state.ThrowIfFailed(Failures);
 
     /// <summary>Throws when any of failures, found by a check over the content, is in a layer a game can't start without: master or a mod.</summary>
     /// <remarks>A save's is left to the check that loads its records (ContentChecks), which leaves the record out.</remarks>
-    public void ThrowIfFailed(IReadOnlyList<ContentFailure> failures)
-    {
-        var stopping = failures.Where(StopsTheGame).ToList();
-        if (stopping.Count > 0)
-        {
-            throw new InvalidOperationException($"The content has records that can't be loaded:{Environment.NewLine}{string.Join(Environment.NewLine, stopping)}");
-        }
-    }
+    public void ThrowIfFailed(IReadOnlyList<ContentFailure> failures) => _state.ThrowIfFailed(failures);
 
-    private void ThrowIfStopping()
+    /// <summary>The table tableName names when its records are indexed; null for one read whole.</summary>
+    private IIndexedContentTable? IndexedTableOf(string tableName) => tableName switch
     {
-        if (_throwsOnFailure && Volatile.Read(ref _hasStoppingFailure))
-        {
-            ThrowIfFailed();
-        }
-    }
-
-    private static Func<Indexes, ContentIndex<DefinitionSummary>>? IndexOf(string tableName) => tableName switch
-    {
-        ActionsTable => static indexes => indexes.Actions,
-        ItemsTable => static indexes => indexes.Items,
-        AurasTable => static indexes => indexes.Auras,
+        ActionsTable => ActionTable,
+        ItemsTable => ItemTable,
+        AurasTable => AuraTable,
         _ => null,
-    };
-
-    private ILoadedTable LoadedTableOf(string tableName) => tableName switch
-    {
-        ActionsTable => _loadedActions,
-        ItemsTable => _loadedItems,
-        _ => _loadedAuras,
     };
 
     private Indexes ScanIndexes()
     {
         var failures = new List<ContentFailure>();
-        var auras = _layers.IndexTable(AurasFileName, AurasTable, Summarize, failures);
-        var actions = _layers.IndexTable(ActionsFileName, ActionsTable, Summarize, failures);
-        var items = _layers.IndexTable(ItemsFileName, ItemsTable, Summarize, failures);
-        var sprites = _layers.IndexTable(SpritesFileName, SpritesTable, SummarizeSprite, failures);
-        AddFailures(failures);
+        var auras = _state.Layers.IndexTable(AurasFileName, AurasTable, Summarize, failures);
+        var actions = _state.Layers.IndexTable(ActionsFileName, ActionsTable, Summarize, failures);
+        var items = _state.Layers.IndexTable(ItemsFileName, ItemsTable, Summarize, failures);
+        var sprites = _state.Layers.IndexTable(SpritesFileName, SpritesTable, SummarizeSprite, failures);
+        _state.AddFailures(failures);
 
         return new Indexes(auras, actions, items, sprites);
     }
@@ -502,108 +378,15 @@ public sealed class GameContent
         return new DefinitionSummary(id, name, spriteId, GameplayTagSet.Create(tags.ToArray()), canTrade, hasContents, isCore);
     }
 
-    private bool TryLoad<T>(ContentIndex<DefinitionSummary> index, LoadedTable<T> loaded, IContentReferences references, Guid id, out T value)
-        where T : class
-    {
-        if (!index.TryResolve(id, out var entry))
-        {
-            value = null!;
-            return false;
-        }
-
-        if (loaded.TryGet(entry.Id, out value))
-        {
-            return true;
-        }
-
-        lock (_loadLock)
-        {
-            if (loaded.TryGet(entry.Id, out value))
-            {
-                return true;
-            }
-
-            if (loaded.IsDecoded(entry.Id))
-            {
-                value = null!;
-                return false;
-            }
-
-            return TryDecodeDownFrom(entry, loaded, references, out value);
-        }
-    }
-
-    private bool TryLoadBeneath<T>(ContentIndex<DefinitionSummary> index, LoadedTable<T> loaded, IContentReferences references, Guid id, out T value)
-        where T : class
-    {
-        if (!index.TryResolve(id, out var entry))
-        {
-            value = null!;
-            return false;
-        }
-
-        lock (_loadLock)
-        {
-            if (loaded.EntryOf(entry).Beneath is not { } beneath)
-            {
-                loaded.Fail(entry.Id);
-                value = null!;
-                return false;
-            }
-
-            return TryDecodeDownFrom(beneath, loaded, references, out value);
-        }
-    }
-
-    /// <summary>Decodes entry, else each lower layer's record it replaced in turn, so a failing record is left out as a whole-table read leaves it out; called under the load lock.</summary>
-    private bool TryDecodeDownFrom<T>(ContentIndexEntry<DefinitionSummary> entry, LoadedTable<T> loaded, IContentReferences references, out T value)
-        where T : class
-    {
-        for (ContentIndexEntry<DefinitionSummary>? candidate = entry; candidate is not null; candidate = candidate.Beneath)
-        {
-            var failures = new List<ContentFailure>();
-            var decoded = ContentLayers.Load<T, DefinitionSummary>(candidate, _types, references, failures);
-            AddFailures(failures);
-
-            if (decoded is not null)
-            {
-                loaded.Add(candidate, decoded);
-                value = decoded;
-                return true;
-            }
-
-            ThrowIfStopping();
-        }
-
-        loaded.Fail(entry.Id);
-        value = null!;
-        return false;
-    }
-
-    private IReadOnlyList<T> LoadAll<T>(ContentIndex<DefinitionSummary> index, TryLoadDefinition<T> tryLoad)
-        where T : class
-    {
-        var values = new List<T>(index.Count);
-        foreach (var entry in index.Entries)
-        {
-            if (tryLoad(entry.Id, out var value))
-            {
-                values.Add(value);
-            }
-        }
-
-        return values;
-    }
-
     private LayeredRecords<T> ReadTable<T>(string fileName, string tableName)
         where T : class =>
-        Read(failures => _layers.ReadTable<T>(fileName, tableName, _types, NoContentReferences.Instance, failures), tableName);
+        Read(failures => _state.Layers.ReadTable<T>(fileName, tableName, _state.Types, NoContentReferences.Instance, failures), tableName);
 
     private LayeredRecords<TerrainDefinition> ReadTerrain() =>
-        Read(failures => _layers.ReadTable<TerrainDefinition>(TerrainFileName, TerrainTable, _types, _auraReferences, failures), TerrainTable);
+        Read(failures => _state.Layers.ReadTable<TerrainDefinition>(TerrainFileName, TerrainTable, _state.Types, _heldReferences, failures), TerrainTable);
 
     private LayeredRecords<AreaDefinition> ReadAreas() =>
-        Read(failures => _layers.ReadDocuments<AreaDefinition>(AreasDirectoryName, AreaFileExtension, AreasTable, _types, NoContentReferences.Instance, failures), AreasTable);
+        Read(failures => _state.Layers.ReadDocuments<AreaDefinition>(AreasDirectoryName, AreaFileExtension, AreasTable, _state.Types, NoContentReferences.Instance, failures), AreasTable);
 
     /// <summary>Reads one whole table, remembers where each of its records came from, and throws if it failed where that stops the build.</summary>
     private LayeredRecords<T> Read<T>(Func<List<ContentFailure>, LayeredRecords<T>> read, string tableName)
@@ -617,37 +400,15 @@ public sealed class GameContent
             locations[record.Id] = LocationOf(record);
         }
 
-        lock (_failures)
+        lock (_locationsByTable)
         {
             _locationsByTable[tableName] = locations;
         }
 
-        AddFailures(failures);
-        ThrowIfStopping();
+        _state.AddFailures(failures);
+        _state.ThrowIfStopping();
         return records;
     }
-
-    /// <summary>Keeps failures, noting whether any of them stops the game, so a lookup checks one flag rather than every failure.</summary>
-    private void AddFailures(List<ContentFailure> failures)
-    {
-        if (failures.Count == 0)
-        {
-            return;
-        }
-
-        lock (_failures)
-        {
-            _failures.AddRange(failures);
-        }
-
-        if (failures.Exists(StopsTheGame))
-        {
-            Volatile.Write(ref _hasStoppingFailure, true);
-        }
-    }
-
-    private bool StopsTheGame(ContentFailure failure) =>
-        failure.Layer is null || !_layers.TryGetLayer(failure.Layer, out var layer) || layer.Kind is ContentLayerKind.Master or ContentLayerKind.Mod;
 
     private static ContentRecordLocation LocationOf<T>(ContentLayerRecord<T> record)
         where T : class =>
@@ -693,86 +454,22 @@ public sealed class GameContent
         return File.ReadAllLines(path).Skip(1).Where(line => line.Contains($"\"{ContentTable.DisabledKey}\":true", StringComparison.Ordinal));
     }
 
-    private delegate bool TryLoadDefinition<T>(Guid id, out T value);
-
-    private sealed record Indexes(ContentIndex<DefinitionSummary> Auras, ContentIndex<DefinitionSummary> Actions, ContentIndex<DefinitionSummary> Items, ContentIndex<string> Sprites)
-    {
-        public IReadOnlyList<DefinitionSummary> ActionSummaries { get; } = [.. Actions.Entries.Select(entry => entry.Summary).OrderBy(summary => summary.Id)];
-
-        public IReadOnlyList<DefinitionSummary> ItemSummaries { get; } = [.. Items.Entries.Select(entry => entry.Summary).OrderBy(summary => summary.Id)];
-    }
-
-    private interface ILoadedTable
-    {
-        bool IsLoaded(Guid id);
-
-        bool IsDecoded(Guid id);
-
-        ContentIndexEntry<DefinitionSummary> EntryOf(ContentIndexEntry<DefinitionSummary> indexEntry);
-    }
-
-    /// <summary>The records of one table decoded so far, by Guid, each with the entry it was decoded from, and the ones that failed to, so neither is tried again. Read without a lock; written under GameContent's.</summary>
-    private sealed class LoadedTable<T> : ILoadedTable
-        where T : class
-    {
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, T?> _valuesById = new();
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, ContentIndexEntry<DefinitionSummary>> _entriesById = new();
-
-        private int _count;
-
-        public int Count => _count;
-
-        public bool IsLoaded(Guid id) => _valuesById.TryGetValue(id, out var value) && value is not null;
-
-        public bool IsDecoded(Guid id) => _valuesById.ContainsKey(id);
-
-        public bool TryGet(Guid id, out T value)
-        {
-            var found = _valuesById.TryGetValue(id, out var stored);
-            value = stored!;
-            return found && stored is not null;
-        }
-
-        /// <summary>The entry indexEntry's record was decoded from: itself, or a lower layer's it fell back to.</summary>
-        public ContentIndexEntry<DefinitionSummary> EntryOf(ContentIndexEntry<DefinitionSummary> indexEntry) =>
-            _entriesById.TryGetValue(indexEntry.Id, out var used) ? used : indexEntry;
-
-        public void Add(ContentIndexEntry<DefinitionSummary> entry, T value)
-        {
-            var wasLoaded = IsLoaded(entry.Id);
-            _entriesById[entry.Id] = entry;
-            _valuesById[entry.Id] = value;
-            if (!wasLoaded)
-            {
-                Interlocked.Increment(ref _count);
-            }
-        }
-
-        public void Fail(Guid id)
-        {
-            if (IsLoaded(id))
-            {
-                Interlocked.Decrement(ref _count);
-            }
-
-            _valuesById[id] = null;
-        }
-    }
+    private sealed record Indexes(ContentIndex<DefinitionSummary> Auras, ContentIndex<DefinitionSummary> Actions, ContentIndex<DefinitionSummary> Items, ContentIndex<string> Sprites);
 
     /// <summary>What a record names and holds decoded, resolved by Guid through the content itself, each decoded with whatever names it: an action's, item's or aura's auras, and a scroll's spell.</summary>
     /// <remarks>A spell resolves as the action catalog will hold it: a disabled one to the end of its replacements, a save's that failed its checks to the record beneath (ContentCatalogLoader settles those before any item decodes).</remarks>
-    private sealed class AuraReferences(GameContent content) : IContentReferences
+    private sealed class HeldReferences(GameContent content) : IContentReferences
     {
         public bool TryResolve<T>(Guid id, out T value)
             where T : class
         {
-            if (typeof(T) == typeof(AuraDefinition) && content.TryLoadAura(id, out var aura))
+            if (typeof(T) == typeof(AuraDefinition) && content.AuraTable.TryLoad(id, out var aura))
             {
                 value = (T)(object)aura;
                 return true;
             }
 
-            if (typeof(T) == typeof(ActionDefinition) && content.TryLoadAction(id, out var action))
+            if (typeof(T) == typeof(ActionDefinition) && content.ActionTable.TryLoad(id, out var action))
             {
                 value = (T)(object)action;
                 return true;
@@ -787,6 +484,3 @@ public sealed class GameContent
 /// <summary>What a whole-catalog question needs of one action or item, read from its line without decoding it: its Guid, name, sprite, declared tags, whether it trades, whether it holds contents and whether it is a Core action.</summary>
 /// <remarks>Tags are the declared ones (an activator's implied tags aren't in the line). An action trades and holds nothing; an item is never Core.</remarks>
 public sealed record DefinitionSummary(Guid Id, string Name, Guid? SpriteId, GameplayTagSet DeclaredTags, bool CanTrade, bool HasContents, bool IsCore);
-
-/// <summary>One table's count in one layer: the records the layer wins, how many are decoded so far, and how many of its lines failed and were left out.</summary>
-public readonly record struct ContentTableCounts(int Records, int Loaded, int LeftOut);

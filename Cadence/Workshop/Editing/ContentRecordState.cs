@@ -1,4 +1,4 @@
-namespace Builders.Editing;
+namespace Workshop.Editing;
 
 /// <summary>What is true of a record the Workshop holds: the facts its browser row is marked with and its filters test.</summary>
 /// <remarks>
@@ -34,6 +34,6 @@ public enum ContentRecordState
     /// <summary>A field holds something a tool flags but the game accepts (a warning problem): a sheet whose file isn't there, a cell off its part's span.</summary>
     HasWarnings = 1 << 7,
 
-    /// <summary>Marked TODO, with or without notes (ContentWorkspace.Marks): someone means to come back to it.</summary>
+    /// <summary>Marked TODO, with or without notes: someone means to come back to it.</summary>
     Todo = 1 << 8,
 }

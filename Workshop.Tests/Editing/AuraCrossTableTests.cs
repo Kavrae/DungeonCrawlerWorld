@@ -32,9 +32,9 @@ public sealed class AuraCrossTableTests
         _root = Path.Combine(Path.GetTempPath(), "WorkshopAuraCrossTable", Guid.NewGuid().ToString("N"));
         _masterDirectory = Path.Combine(_root, "Master");
         _draftsDirectory = Path.Combine(_root, "Drafts");
-        foreach (var path in Directory.GetFiles(GameContent.DefaultMasterDirectory, "*", SearchOption.AllDirectories))
+        foreach (var path in Directory.GetFiles(TestMaster.Directory, "*", SearchOption.AllDirectories))
         {
-            var target = Path.Combine(_masterDirectory, Path.GetRelativePath(GameContent.DefaultMasterDirectory, path));
+            var target = Path.Combine(_masterDirectory, Path.GetRelativePath(TestMaster.Directory, path));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(path, target);
         }
@@ -53,9 +53,10 @@ public sealed class AuraCrossTableTests
     private (ContentEditing Editing, ContentEditingTable<AuraDefinition> Auras, ContentEditingTable<ActionDefinition> Actions, ContentEditingTable<ItemDefinition> Items) Open()
     {
         var saving = new ContentSaving(
-            table => new ContentTableFiles(table, Path.Combine(_masterDirectory, GameContent.FileNameOf(table)), Path.Combine(_draftsDirectory, GameContent.FileNameOf(table))),
-            () => ContentSession.ReadMasterFiles(_masterDirectory),
-            files => ContentSession.TrialBuild(files, []),
+            new ContentSaveSource(
+                table => new ContentTableFiles(table, Path.Combine(_masterDirectory, GameContent.FileNameOf(table)), Path.Combine(_draftsDirectory, GameContent.FileNameOf(table))),
+                () => ContentSession.ReadMasterFiles(_masterDirectory),
+                files => ContentSession.TrialBuild(files, [])),
             () => Session.Value);
         var session = Session.Value;
         var workspace = new ContentWorkspace(session, saving);

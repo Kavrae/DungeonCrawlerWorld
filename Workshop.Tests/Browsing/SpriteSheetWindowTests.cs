@@ -23,7 +23,7 @@ public sealed class SpriteSheetWindowTests
         var pool = new ElementPoolService();
         var layers = new UiLayerStack();
         var services = new ElementServices(TestFonts.Shared, TestTextColors.Empty, TestSpriteServices.Empty, pool, render);
-        var drawer = new SpriteCellDrawer(new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, "Definitions", "Master", SpriteManifest.FileName), global::Presentation.MapRendering.GameMapView.PlacementRules)), () => Sheets, static _ => false, global::Presentation.MapRendering.GameMapView.Projection, gameTileWidth: 64f);
+        var drawer = new SpriteCellDrawer(new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(TestMaster.PathOf(SpriteManifest.FileName), global::Presentation.MapRendering.GameMapView.PlacementRules)), () => Sheets, static _ => false, global::Presentation.MapRendering.GameMapView.Projection, gameTileWidth: 64f);
         pool.RegisterFactory(() => new Window(services));
         pool.RegisterFactory(() => new TextWindow(services));
         pool.RegisterFactory(() => new Label(services));

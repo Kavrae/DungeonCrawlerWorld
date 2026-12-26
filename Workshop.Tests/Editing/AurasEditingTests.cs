@@ -46,10 +46,10 @@ public sealed class AurasEditingTests
         auras.CreateNew(new JsonObject { [ContentTable.IdKey] = ContentGuid.Format(Guid.NewGuid()), [AurasTab.AuraNameKey] = name }.ToJsonString(), $"New aura {name}")!;
 
     [TestMethod]
-    public void EveryShippedAura_OpensAsAMasterRecord_WritesBackToItsOwnLine_AndHasNoError()
+    public void EveryAura_OpensAsAMasterRecord_WritesBackToItsOwnLine_AndHasNoError()
     {
         var (workspace, auras, _) = Open();
-        var master = File.ReadAllLines(Path.Combine(GameContent.DefaultMasterDirectory, GameContent.AurasFileName)).Skip(1)
+        var master = File.ReadAllLines(TestMaster.PathOf(GameContent.AurasFileName)).Skip(1)
             .Where(line => line.Length > 0)
             .ToDictionary(line => ContentTable.TryReadId(line, out var id) ? id : Guid.Empty);
 

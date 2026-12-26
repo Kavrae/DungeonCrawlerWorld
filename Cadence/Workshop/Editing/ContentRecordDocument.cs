@@ -1,8 +1,7 @@
 using System.Text.Json.Nodes;
 using Engine.Content;
-using Workshop.Editing;
 
-namespace Builders.Editing;
+namespace Workshop.Editing;
 
 /// <summary>Master's line for a record as found on disk by a publish, where it no longer matched what the record was opened with; Line is null when master no longer holds the record.</summary>
 public sealed record MovedMasterLine(string? Line);

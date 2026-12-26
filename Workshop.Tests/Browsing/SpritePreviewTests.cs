@@ -67,7 +67,7 @@ public sealed class SpritePreviewTests
     [TestMethod]
     public void EveryFloorTheGameDraws_IsTakenForOne()
     {
-        var masterDirectory = Path.Combine(AppContext.BaseDirectory, "Definitions", "Master");
+        var masterDirectory = TestMaster.Directory;
         var sheets = SpriteSheets.Load(Path.Combine(masterDirectory, SpriteSheets.FileName));
         var manifest = SpriteManifest.Load(Path.Combine(masterDirectory, SpriteManifest.FileName), GameMapView.PlacementRules);
         var floors = manifest.Entries.Where(static entry => entry.Name.StartsWith("Gothic Crypt Floor ", StringComparison.Ordinal)).ToList();
@@ -90,7 +90,7 @@ public sealed class SpritePreviewTests
         var sheet = TestSpriteSheets.Sheet(SheetPath, 160, 192);
         var entry = new SpriteManifestEntry("Crypt walls", [Cell(0), Cell(1), Cell(2), Cell(3), Cell(4), Cell(5)], PixelsPerTile: 128, PivotX: 80, PivotY: 176, Linking: SpriteLinking.Edges);
         var preview = new SpriteLinkPreview(services);
-        preview.Configure(new SpriteCellDrawer(new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, "Definitions", "Master", SpriteManifest.FileName), GameMapView.PlacementRules)), () => TestSpriteSheets.Of(sheet), static _ => false, Projection, gameTileWidth: 64f));
+        preview.Configure(new SpriteCellDrawer(new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(TestMaster.PathOf(SpriteManifest.FileName), GameMapView.PlacementRules)), () => TestSpriteSheets.Of(sheet), static _ => false, Projection, gameTileWidth: 64f));
         preview.Show(ViewOf(entry, sheet), null);
         var target = new RecordingDrawTarget();
 
@@ -120,7 +120,7 @@ public sealed class SpritePreviewTests
         var services = new ElementServices(TestFonts.Shared, TestTextColors.Empty, TestSpriteServices.Empty, new ElementPoolService(), new UiRenderService());
         var sheet = TestSpriteSheets.Sheet(SheetPath, 32, 48);
         var preview = new SpritePlacementPreview(services) { FootprintTiles = footprintTiles };
-        preview.Configure(new SpriteCellDrawer(new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, "Definitions", "Master", SpriteManifest.FileName), GameMapView.PlacementRules)), () => TestSpriteSheets.Of(sheet), static _ => false, Projection, gameTileWidth: 64f));
+        preview.Configure(new SpriteCellDrawer(new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(TestMaster.PathOf(SpriteManifest.FileName), GameMapView.PlacementRules)), () => TestSpriteSheets.Of(sheet), static _ => false, Projection, gameTileWidth: 64f));
         preview.Show(ViewOf(new SpriteManifestEntry("Crate", [Cell()], PixelsPerTile: 32), sheet), null);
         var target = new RecordingDrawTarget();
 

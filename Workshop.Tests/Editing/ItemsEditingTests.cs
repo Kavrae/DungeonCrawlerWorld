@@ -29,7 +29,7 @@ public sealed class ItemsEditingTests
         items.Documents.Single(document => document.Original.Name == name);
 
     private static IReadOnlyDictionary<Guid, string> MasterLines() =>
-        File.ReadAllLines(Path.Combine(GameContent.DefaultMasterDirectory, GameContent.ItemsFileName)).Skip(1)
+        File.ReadAllLines(TestMaster.PathOf(GameContent.ItemsFileName)).Skip(1)
             .Where(line => line.Length > 0 && !line.Contains("\"off\":true", StringComparison.Ordinal))
             .ToDictionary(line => ContentTable.TryReadId(line, out var id) ? id : Guid.Empty);
 

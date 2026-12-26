@@ -18,7 +18,7 @@ namespace Tests.GameTests.Content;
 public sealed class ContentMarkupTests
 {
     private static string MasterLine(string fileName, Guid id) =>
-        File.ReadAllLines(Path.Combine(GameContent.DefaultMasterDirectory, fileName)).Single(line => ContentTable.TryReadId(line, out var lineId) && lineId == id);
+        File.ReadAllLines(TestMaster.PathOf(fileName)).Single(line => ContentTable.TryReadId(line, out var lineId) && lineId == id);
 
     /// <summary>line with the text of key replaced by stringText, written as it is between the quotes.</summary>
     private static string WithText(string line, string key, string stringText)

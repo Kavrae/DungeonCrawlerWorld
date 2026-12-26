@@ -1,6 +1,7 @@
 using Builders.Editing;
 using SpriteFormat;
 using UIEngine.Rendering;
+using Workshop.Editing;
 
 namespace Builders.Sprites;
 

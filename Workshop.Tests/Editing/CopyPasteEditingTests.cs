@@ -5,6 +5,7 @@ using Engine.Content;
 using Game.Bootstrap;
 using Game.Content;
 using Game.Modules.Inventory;
+using Workshop.Editing;
 
 namespace Workshop.Tests.Editing;
 

@@ -6,6 +6,7 @@ using Engine.Settings;
 using Game.Bootstrap;
 using Game.Content;
 using Game.World;
+using Workshop.Editing;
 using Workshop;
 
 namespace DungeonCrawlerWorld.Workshop;

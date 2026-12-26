@@ -40,7 +40,7 @@ public sealed class ActionsEditingTests
     public void EveryBuiltInAction_OpensAsAMasterRecord_WritesBackToItsOwnLine_AndHasNoError()
     {
         var (workspace, actions, _) = Open();
-        var master = File.ReadAllLines(Path.Combine(GameContent.DefaultMasterDirectory, GameContent.ActionsFileName)).Skip(1)
+        var master = File.ReadAllLines(TestMaster.PathOf(GameContent.ActionsFileName)).Skip(1)
             .Where(line => line.Length > 0)
             .ToDictionary(line => ContentTable.TryReadId(line, out var id) ? id : Guid.Empty);
 

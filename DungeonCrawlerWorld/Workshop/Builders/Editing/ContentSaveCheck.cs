@@ -1,3 +1,4 @@
+using Workshop.Editing;
 using Workshop.Notes;
 
 namespace Builders.Editing;

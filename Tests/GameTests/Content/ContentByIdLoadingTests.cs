@@ -38,7 +38,7 @@ public sealed class ContentByIdLoadingTests
         var missedBefore = loader.MissedPlanLoads;
 
         Assert.IsFalse(IsRegistered(actions, BuiltInActionIds.Fireball));
-        Assert.IsLessThan(pass.Context.Content.ActionSummaries.Count, actions.Count);
+        Assert.IsLessThan(pass.Context.Content.ActionTable.Summaries.Count, actions.Count);
 
         var fireball = actions.Get(BuiltInActionIds.Fireball);
 
@@ -58,7 +58,7 @@ public sealed class ContentByIdLoadingTests
             () =>
             {
                 allReady.SignalAndWait();
-                content.TryLoadAction(BuiltInActionIds.MagicMissile, out loaded[index]);
+                content.ActionTable.TryLoad(BuiltInActionIds.MagicMissile, out loaded[index]);
             },
             CancellationToken.None,
             TaskCreationOptions.LongRunning,
@@ -67,7 +67,7 @@ public sealed class ContentByIdLoadingTests
 
         Assert.IsNotNull(loaded[0]);
         Assert.IsTrue(loaded.All(action => ReferenceEquals(action, loaded[0])));
-        Assert.AreEqual(1, content.LoadedCounts.Actions);
+        Assert.AreEqual(1, content.ActionTable.LoadedCount);
     }
 
     [TestMethod]
@@ -118,8 +118,8 @@ public sealed class ContentByIdLoadingTests
 
         Assert.IsNotEmpty(plan.Content.ActionIds);
         Assert.IsNotEmpty(plan.Content.ItemIds);
-        Assert.IsTrue(plan.Content.ActionIds.All(id => content.IsDecoded(GameContent.ActionsTable, id)));
-        Assert.IsTrue(plan.Content.ItemIds.All(id => content.IsDecoded(GameContent.ItemsTable, id)));
+        Assert.IsTrue(plan.Content.ActionIds.All(id => content.ActionTable.IsDecoded(id)));
+        Assert.IsTrue(plan.Content.ItemIds.All(id => content.ItemTable.IsDecoded(id)));
         Assert.IsFalse(plan.Content.ActionIds.All(id => IsRegistered(pass.Context.Actions, id)), "Precondition: planning registers nothing.");
 
         var missedBefore = pass.Context.ContentCatalogLoader.MissedPlanLoads;
@@ -197,6 +197,6 @@ public sealed class ContentByIdLoadingTests
 
         CollectionAssert.AreEquivalent(master, actions.CoreActionIds.ToArray());
         Assert.IsTrue(master.All(id => IsRegistered(actions, id)), "Every crawler has them, so none is decoded on the spot.");
-        Assert.IsFalse(pass.Context.Content.ItemSummaries.Any(summary => summary.IsCore));
+        Assert.IsFalse(pass.Context.Content.ItemTable.Summaries.Any(summary => summary.IsCore));
     }
 }

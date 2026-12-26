@@ -216,9 +216,9 @@ public static class GameBuildPass
     /// <summary>Gives diagnostics how many actions, items and auras a by-id session has decoded, and how many loads missed the plan -- decoded on the spot because no plan or startup kit named them.</summary>
     private static void RegisterContentGauges(EcsContext ecsContext, Content.GameContent content, Content.ContentCatalogLoader loader)
     {
-        ecsContext.Gauges.Register("Content", "ActionsLoaded", GaugeKind.Level, () => content.LoadedCounts.Actions);
-        ecsContext.Gauges.Register("Content", "ItemsLoaded", GaugeKind.Level, () => content.LoadedCounts.Items);
-        ecsContext.Gauges.Register("Content", "AurasLoaded", GaugeKind.Level, () => content.LoadedCounts.Auras);
+        ecsContext.Gauges.Register("Content", "ActionsLoaded", GaugeKind.Level, () => content.ActionTable.LoadedCount);
+        ecsContext.Gauges.Register("Content", "ItemsLoaded", GaugeKind.Level, () => content.ItemTable.LoadedCount);
+        ecsContext.Gauges.Register("Content", "AurasLoaded", GaugeKind.Level, () => content.AuraTable.LoadedCount);
         ecsContext.Gauges.Register("Content", "MissedPlanLoads", GaugeKind.Cumulative, () => loader.MissedPlanLoads);
     }
 

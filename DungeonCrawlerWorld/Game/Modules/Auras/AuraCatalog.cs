@@ -59,7 +59,7 @@ public sealed class AuraCatalog
 
     public AuraDefinition Get(byte auraId) => _definitions[auraId];
 
-    /// <summary>Makes from name whatever to names, whenever nothing is registered under from: a disabled record's replacement (GameContent.AuraRedirects), so terrain and blueprints, which hold Guids, radiate the replacement.</summary>
+    /// <summary>Makes from name whatever to names, whenever nothing is registered under from: a disabled record's replacement (GameContent.AuraTable.Redirects), so terrain and blueprints, which hold Guids, radiate the replacement.</summary>
     public void AddRedirect(Guid from, Guid to)
     {
         lock (_registrationLock)

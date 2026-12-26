@@ -15,7 +15,7 @@ public sealed class SpriteManifestFileTests
         return manifest.Problems[0];
     }
 
-    private static string CheckedInManifestPath => TestSprites.ManifestPath;
+    private static string CheckedInManifestPath => TestSprites.ShippedManifestPath;
 
     private static string CheckedInSheetsPath => Path.Combine(Path.GetDirectoryName(CheckedInManifestPath)!, SpriteSheets.FileName);
 
@@ -51,10 +51,10 @@ public sealed class SpriteManifestFileTests
 
     /// <summary>In 3/4 only art made for the isometric view may be left out: much of it reaches below its pivot, where 3/4 draws nothing. Every sprite on the 3/4 pack's sheets loads in both.</summary>
     [TestMethod]
-    public void Load_TheCheckedInTable_InThreeQuarter_KeepsEverySpriteOfTheThreeQuarterPack()
+    public void Load_InThreeQuarter_KeepsEverySpriteOfTheThreeQuarterPack()
     {
-        var threeQuarter = SpriteManifest.Load(CheckedInManifestPath, new ThreeQuarterProjection().PlacementRules);
-        var threeQuarterPack = SpriteManifest.ReadEntries(CheckedInManifestPath)
+        var threeQuarter = SpriteManifest.Load(TestSprites.ManifestPath, new ThreeQuarterProjection().PlacementRules);
+        var threeQuarterPack = SpriteManifest.ReadEntries(TestSprites.ManifestPath)
             .Where(static entry => entry.Cells.Any(static cell => cell is not null && Tests.UIEngine.TestSprites.Sheets.SheetOf(cell)!.Path.StartsWith("Pixel Crawler", StringComparison.Ordinal)))
             .ToList();
 
@@ -64,7 +64,7 @@ public sealed class SpriteManifestFileTests
             Assert.IsTrue(threeQuarter.TryGetEntry(entry.Id, out _), entry.Name);
         }
 
-        Assert.IsEmpty(SpriteManifest.Load(CheckedInManifestPath, new IsometricProjection().PlacementRules).Problems);
+        Assert.IsEmpty(SpriteManifest.Load(TestSprites.ManifestPath, new IsometricProjection().PlacementRules).Problems);
     }
 
     [TestMethod]

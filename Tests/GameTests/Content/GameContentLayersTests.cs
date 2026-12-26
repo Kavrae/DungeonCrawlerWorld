@@ -12,7 +12,7 @@ public sealed class GameContentLayersTests
     private static readonly ContentTypeRegistry Types = EcsBuilder.Declare(GameBootstrapper.BuiltInModules()).ContentTypes;
 
     private static string[] MasterActionLines() =>
-        File.ReadAllLines(Path.Combine(GameContent.DefaultMasterDirectory, GameContent.ActionsFileName)).Skip(1).ToArray();
+        File.ReadAllLines(TestMaster.PathOf(GameContent.ActionsFileName)).Skip(1).ToArray();
 
     private static ContentLayer ActionsLayer(string name, ContentLayerKind kind, params string[] lines) =>
         ContentLayer.FromText(name, kind, new Dictionary<string, string>

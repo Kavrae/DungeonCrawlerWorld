@@ -1,7 +1,6 @@
-using Engine.Content;
 using Engine.Json;
 
-namespace Game.Content;
+namespace Engine.Content;
 
 /// <summary>Where a record was read from, for a failure found after loading (a build's content checks) to point at, and for a tool to tell master's records from a mod's or a save's.</summary>
 /// <param name="Layer">The content layer the record's winning line is in.</param>

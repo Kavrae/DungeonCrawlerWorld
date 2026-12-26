@@ -34,7 +34,7 @@ public sealed class CoreItemsModule : IGameModule
             context.Items.Register(item);
         }
 
-        foreach (var (from, to) in content.ItemRedirects)
+        foreach (var (from, to) in content.ItemTable.Redirects)
         {
             context.Items.AddRedirect(from, to);
         }

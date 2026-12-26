@@ -236,7 +236,7 @@ public sealed class ContentStoreTests
 
         var session = BuildOver(save);
 
-        Assert.IsTrue(session.Content.IsDecoded(GameContent.ActionsTable, BuiltInActionIds.ToxicAura));
+        Assert.IsTrue(session.Content.ActionTable.IsDecoded(BuiltInActionIds.ToxicAura));
         Assert.IsTrue(session.ContentFailures.Any(failure => failure.Layer == save.DefinitionsLayer.Name && failure.RecordId == BuiltInActionIds.ToxicAura));
         Assert.AreEqual(TestContent.Action(BuiltInActionIds.ToxicAura).Name, session.Catalogs.ActionCatalog.Get(BuiltInActionIds.ToxicAura).Name);
     }
@@ -336,7 +336,7 @@ public sealed class ContentStoreTests
         using var save = OpenSave();
         var session = BuildOver(save);
         var original = TestContent.Aura(BuiltInAuraIds.ToxicAura);
-        Assert.IsFalse(session.Content.IsDecoded(GameContent.ActionsTable, BuiltInActionIds.ToxicAura));
+        Assert.IsFalse(session.Content.ActionTable.IsDecoded(BuiltInActionIds.ToxicAura));
 
         session.ContentStore!.Auras.Override(original with { Name = "Overridden" });
         var action = session.Catalogs.ActionCatalog.Get(BuiltInActionIds.ToxicAura);

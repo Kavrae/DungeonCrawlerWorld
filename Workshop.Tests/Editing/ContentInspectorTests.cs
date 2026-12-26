@@ -64,7 +64,7 @@ public sealed class ContentInspectorTests
             Pool.RegisterFactory(() => new TextWindow(services));
             Pool.RegisterFactory(() => new Button(services));
             Pool.RegisterFactory(() => new Label(services));
-            Pool.RegisterFactory(() => new IconElement(services, new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, "Definitions", "Master", SpriteFormat.SpriteManifest.FileName), global::Presentation.MapRendering.GameMapView.PlacementRules))));
+            Pool.RegisterFactory(() => new IconElement(services, new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(TestMaster.PathOf(SpriteFormat.SpriteManifest.FileName), global::Presentation.MapRendering.GameMapView.PlacementRules))));
             Pool.RegisterFactory(() => new Dropdown(services));
             Pool.RegisterFactory(() => new Toggle(services));
             Pool.RegisterFactory(() => new TextBox(services));
@@ -604,7 +604,7 @@ public sealed class ContentInspectorTests
     public void TheHealthPotionsOnlyEffectEntry_Deleted_LeavesADimmedRowInItsPlace()
     {
         var types = ItemSession.Value.Catalogs.ContentTypes;
-        var potion = File.ReadAllLines(Path.Combine(GameContent.DefaultMasterDirectory, GameContent.ItemsFileName)).Single(line => line.Contains("\"n\":\"Health Potion\"", StringComparison.Ordinal));
+        var potion = File.ReadAllLines(TestMaster.PathOf(GameContent.ItemsFileName)).Single(line => line.Contains("\"n\":\"Health Potion\"", StringComparison.Ordinal));
         var harness = new Harness(types);
         var record = new EditableContentRecord(GameContent.ItemsTable, typeof(ItemDefinition), potion);
         harness.Inspector.ComparisonOf = shown => new ContentComparison("Master", ContentRecordDiff.Compare(potion, shown.Json, typeof(ItemDefinition), types));
@@ -674,7 +674,7 @@ public sealed class ContentInspectorTests
     private static (Harness Harness, EditableContentRecord Record, List<ContentInspectorNewReference> Requests) ShowTorch(OffersNewAuras source)
     {
         var types = ItemSession.Value.Catalogs.ContentTypes;
-        var torch = File.ReadAllLines(Path.Combine(GameContent.DefaultMasterDirectory, GameContent.ActionsFileName)).Single(line => line.Contains("\"n\":\"Torch\"", StringComparison.Ordinal));
+        var torch = File.ReadAllLines(TestMaster.PathOf(GameContent.ActionsFileName)).Single(line => line.Contains("\"n\":\"Torch\"", StringComparison.Ordinal));
         var harness = new Harness(types, source);
         var record = new EditableContentRecord(GameContent.ActionsTable, typeof(Game.Modules.Actions.ActionDefinition), torch);
         var requests = new List<ContentInspectorNewReference>();
@@ -702,7 +702,7 @@ public sealed class ContentInspectorTests
     public void ASpriteRow_OffersNewThenSelect_AndSelectAsksForTheSpriteTable_FromTheSpriteItNames()
     {
         var types = ItemSession.Value.Catalogs.ContentTypes;
-        var torch = File.ReadAllLines(Path.Combine(GameContent.DefaultMasterDirectory, GameContent.ActionsFileName)).Single(line => line.Contains("\"n\":\"Torch\"", StringComparison.Ordinal));
+        var torch = File.ReadAllLines(TestMaster.PathOf(GameContent.ActionsFileName)).Single(line => line.Contains("\"n\":\"Torch\"", StringComparison.Ordinal));
         var harness = new Harness(types, new OffersSelectOfSprites());
         var named = Guid.NewGuid();
         var record = new EditableContentRecord(GameContent.ActionsTable, typeof(Game.Modules.Actions.ActionDefinition), torch);
@@ -797,7 +797,7 @@ public sealed class ContentInspectorTests
     public void TheHealthPotionGivenASecondEntry_ThenLosingItsFirst_ShowsTheFirstDimmed_AndTheSecondAdded()
     {
         var types = ItemSession.Value.Catalogs.ContentTypes;
-        var potion = File.ReadAllLines(Path.Combine(GameContent.DefaultMasterDirectory, GameContent.ItemsFileName)).Single(line => line.Contains("\"n\":\"Health Potion\"", StringComparison.Ordinal));
+        var potion = File.ReadAllLines(TestMaster.PathOf(GameContent.ItemsFileName)).Single(line => line.Contains("\"n\":\"Health Potion\"", StringComparison.Ordinal));
         var harness = new Harness(types);
         var record = new EditableContentRecord(GameContent.ItemsTable, typeof(ItemDefinition), potion);
         harness.Inspector.ComparisonOf = shown => new ContentComparison("Master", ContentRecordDiff.Compare(potion, shown.Json, typeof(ItemDefinition), types));

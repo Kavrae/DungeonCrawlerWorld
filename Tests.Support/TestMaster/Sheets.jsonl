@@ -1,0 +1,50 @@
+{"fmt":1,"table":"Sheets","ver":{"Sprites":2}}
+{"id":"4FD9DCajYYikvZFzVQmyDg","n":"Gothic Crypt Gargoyle","p":"iso-dungeon-collection-full/gothic-crypt-dungeon/props/@128/gargoyle.png","w":160,"h":160,"sm":true}
+{"id":"50E9jbwHJ4u40dqLOrDQkQ","n":"Stone Crypt Barrel","p":"StoneCrypt_LITE/sprites/@128/props/barrel.png","w":86,"h":120,"sm":true}
+{"id":"5J-CGCbbCIan6f60Q-JCvQ","n":"Stone Crypt UI Sk Rune Circle","p":"StoneCrypt_LITE/ui/sk_rune_circle.png","w":79,"h":76,"sm":true}
+{"id":"60K1VDCNxIm3gYr6LrMeEQ","n":"Stone Crypt UI Sk Arcane Missile","p":"StoneCrypt_LITE/ui/sk_arcane_missile.png","w":68,"h":66,"sm":true}
+{"id":"7LAv3PRSQY6CBBcnXTn8Vg","n":"Stone Crypt Crates","p":"StoneCrypt_LITE/sprites/@128/props/crates.png","w":78,"h":112,"sm":true}
+{"id":"7pM1qML7c4yqPrAhJ7zxCw","n":"Stone Crypt Icon Elixir","p":"StoneCrypt_LITE/icons/@128/elixir.png","w":128,"h":128,"sm":true}
+{"id":"BrcOQtq3yYewpHGf0PtVvQ","n":"Stone Crypt Stalagmites","p":"StoneCrypt_LITE/sprites/@128/props/stalagmites.png","w":134,"h":150,"sm":true}
+{"id":"BxnQ3hgVhYiIBF00qLNpBA","n":"Stone Crypt Chest Open","p":"StoneCrypt_LITE/sprites/@128/props/chest_open.png","w":114,"h":126,"sm":true}
+{"id":"FGJLZKNhpoirJLgWkD63Ug","n":"Stone Crypt Icon Wand","p":"StoneCrypt_LITE/icons/@128/wand.png","w":128,"h":128,"sm":true}
+{"id":"FQMYjXYFCYmMr3tYKiAbRg","n":"Stone Crypt UI Sk Poison","p":"StoneCrypt_LITE/ui/sk_poison.png","w":77,"h":70,"sm":true}
+{"id":"FTIWj6Ss2IuMWHjR-MQykw","n":"Gothic Crypt Icon Health Potion","p":"iso-dungeon-collection-full/gothic-crypt-dungeon/icons/@128/health_potion.png","w":128,"h":128,"sm":true}
+{"id":"GBZEuzXVDYO_Sv2BNLwQeQ","n":"Stone Crypt Rubble","p":"StoneCrypt_LITE/sprites/@128/props/rubble.png","w":194,"h":104,"sm":true}
+{"id":"H7H54F15loKALf1Uhr9qUQ","n":"Player - Idle","p":"Pixel Crawler - Free Pack/Entities/Characters/Body_A/Animations/Idle_Base/Idle_Down-Sheet.png","ox":8}
+{"id":"JW-vtg4pUYeZ3FvTCsLOOg","n":"Arcane Library Icon Star Shard","p":"iso-dungeon-collection-full/arcane-library-dungeon/icons/@128/star_shard.png","w":128,"h":128,"sm":true}
+{"id":"KJsQyazaco6PLCuIik_GgA","n":"Goblin - Idle","p":"Pixel Crawler - Free Pack/Entities/Mobs/Orc Crew/Orc/Idle/Idle-Sheet.png","w":32,"h":32}
+{"id":"NAYa8BCOU4S6NqH6mv16aw","n":"Gothic Crypt Floor Cracked Flagstones","p":"iso-dungeon-collection-full/gothic-crypt-dungeon/tiles/@128/cracked_flagstones.png","w":128,"h":64,"sm":true}
+{"id":"PePRXQK8boKyH-HGfWxxLA","n":"Gothic Crypt Icon Coins","p":"iso-dungeon-collection-full/gothic-crypt-dungeon/icons/@128/coins.png","w":128,"h":128,"sm":true}
+{"id":"PqqmY_BKGoKJoubLVyxk9Q","n":"Stone Crypt Table","p":"StoneCrypt_LITE/sprites/@128/props/table.png","w":168,"h":110,"sm":true}
+{"id":"PxO6s9hmM4mzUuNiSAqWkA","n":"Stone Crypt Sacks","p":"StoneCrypt_LITE/sprites/@128/props/sacks.png","w":128,"h":113,"sm":true}
+{"id":"St-AVlnJ0o2ixkWFiQTDcw","n":"Gothic Crypt Walls","p":"gothic-crypt-walls/gothic_crypt_walls.png","w":160,"h":192,"sm":true}
+{"id":"TNUdBJ2GVoiaCAFROZxpAw","n":"Emberforge Floor Lava","p":"iso-dungeon-collection-full/emberforge-dungeon/tiles/@128/lava.png","w":128,"h":64,"sm":true}
+{"id":"U2alCBCsSY-I4rBvBtlJ3A","n":"Gothic Crypt Bookshelf","p":"iso-dungeon-collection-full/gothic-crypt-dungeon/props/@128/bookshelf.png","w":166,"h":175,"sm":true}
+{"id":"U6EYqvIJS4-rBwANGm6hIg","n":"Gothic Crypt Icon Scroll","p":"iso-dungeon-collection-full/gothic-crypt-dungeon/icons/@128/scroll.png","w":128,"h":128,"sm":true}
+{"id":"W0eolz_H1IGSPmRvUwWNbQ","n":"Gothic Crypt Chest Open","p":"iso-dungeon-collection-full/gothic-crypt-dungeon/props/@128/chest_open.png","w":162,"h":118,"sm":true}
+{"id":"WIZXGtRt8oizrUaT3T2MWg","n":"Emberforge Icon Sword","p":"iso-dungeon-collection-full/emberforge-dungeon/icons/@128/sword.png","w":128,"h":128,"sm":true}
+{"id":"X3PbTZnlQICgI0ycDgOrqw","n":"Gothic Crypt Icon Mana Potion","p":"iso-dungeon-collection-full/gothic-crypt-dungeon/icons/@128/mana_potion.png","w":128,"h":128,"sm":true}
+{"id":"XB443y4QrYaI1WpxTo5a3w","n":"Neon Vault Energy Crystals","p":"iso-dungeon-collection-full/neon-vault-dungeon/nature/@128/energy_crystals.png","w":100,"h":106,"sm":true}
+{"id":"XMwcIamLFYexiltQq_F-wg","n":"Stone Crypt Sarcophagus Closed","p":"StoneCrypt_LITE/sprites/@128/props/sarcophagus_closed.png","w":230,"h":127,"sm":true}
+{"id":"ZDHD7DuQgoybydbpiL6h8A","n":"Gothic Crypt Chest Closed","p":"iso-dungeon-collection-full/gothic-crypt-dungeon/props/@128/chest_closed.png","w":120,"h":93,"sm":true}
+{"id":"ZXK6IxjJrYWCUHjYaozV2g","n":"Stone Crypt UI Sk Level Up","p":"StoneCrypt_LITE/ui/sk_level_up.png","w":72,"h":69,"sm":true}
+{"id":"Zaorq--pNYi6AvbN_Y7SOQ","n":"Stone Crypt Icon Bomb","p":"StoneCrypt_LITE/icons/@128/bomb.png","w":128,"h":128,"sm":true}
+{"id":"_-V9OdLFiIeyFq28tfBEWw","n":"Stone Crypt Table @256","p":"StoneCrypt_LITE/sprites/@256/props/table.png","w":334,"h":220,"sm":true}
+{"id":"aSjsQ2zHy46hV0mHbxbrEA","n":"Stone Crypt UI Sk Fire Cast","p":"StoneCrypt_LITE/ui/sk_fire_cast.png","w":74,"h":73,"sm":true}
+{"id":"al-OJj0ALIindNdbocKtGQ","n":"Gothic Crypt Floor Crypt Flagstones","p":"iso-dungeon-collection-full/gothic-crypt-dungeon/tiles/@128/crypt_flagstones.png","w":128,"h":64,"sm":true}
+{"id":"bGCq6oN3BoSBfMLHkSlYHg","n":"Stone Crypt UI Sk Lightning","p":"StoneCrypt_LITE/ui/sk_lightning.png","w":67,"h":75,"sm":true}
+{"id":"bSTTl-BlnYqK8tWkcGY-Pg","n":"Stone Crypt Bone Pile","p":"StoneCrypt_LITE/sprites/@128/props/bone_pile.png","w":92,"h":56,"sm":true}
+{"id":"cGilQGgWyoWwzTN22vaYag","n":"Stone Crypt Chest Closed","p":"StoneCrypt_LITE/sprites/@128/props/chest_closed.png","w":86,"h":99,"sm":true}
+{"id":"dpwa_Um5E4uO_76cXJ-IjQ","n":"Stone Crypt Floor Moss","p":"StoneCrypt_LITE/sprites/@128/floors/floor_moss.png","w":128,"h":64,"sm":true}
+{"id":"eNeXNjSeZ4qjmPlRfOAmBA","n":"Stone Crypt Icon Gold","p":"StoneCrypt_LITE/icons/@128/gold.png","w":128,"h":128,"sm":true}
+{"id":"egTcsgh0uoK7h7uOWmQboQ","n":"Gothic Crypt Floor Black Mud","p":"iso-dungeon-collection-full/gothic-crypt-dungeon/tiles/@128/black_mud.png","w":128,"h":64,"sm":true}
+{"id":"f1bSHT8LEoOQwYvs_Vi0ow","n":"Stone Crypt Floor Broken","p":"StoneCrypt_LITE/sprites/@128/floors/floor_broken.png","w":128,"h":64,"sm":true}
+{"id":"hOEdMYtWsYuj_IYmQ3sdtg","n":"Stone Crypt Wall Torch","p":"StoneCrypt_LITE/sprites/@128/props/wall_torch.png","w":94,"h":175,"sm":true}
+{"id":"hjuldV_k-oCVrggbSphsqA","n":"Rarity Frames","p":"rarity-frames/rarity_frames.png","w":128,"h":128,"sm":true}
+{"id":"hqilTrZZ_Ye87N11_g2Bxw","n":"Stone Crypt Icon Crown","p":"StoneCrypt_LITE/icons/@128/crown.png","w":128,"h":128,"sm":true}
+{"id":"kQBk1EqzQ46miBqiBXy04A","n":"Stone Crypt Icon Gloves","p":"StoneCrypt_LITE/icons/@128/gloves.png","w":128,"h":128,"sm":true}
+{"id":"lZdmPt-nRYOV46XKBiMqdg","n":"Stone Crypt UI Gl Bag","p":"StoneCrypt_LITE/ui/gl_bag.png","w":76,"h":68,"sm":true}
+{"id":"lfAgMMK-F4GY3z72sg7gvA","n":"Stone Crypt Brazier","p":"StoneCrypt_LITE/sprites/@128/props/brazier.png","w":60,"h":122,"sm":true}
+{"id":"wILqAEvE14KeLXmpLQBonQ","n":"Stone Crypt UI Sk Heal","p":"StoneCrypt_LITE/ui/sk_heal.png","w":75,"h":71,"sm":true}
+{"id":"y8eoHOyFSoihMiyvny0syg","n":"Gothic Crypt Altar On","p":"iso-dungeon-collection-full/gothic-crypt-dungeon/buildings/@128/altar_on.png","w":270,"h":207,"sm":true}

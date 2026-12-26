@@ -10,30 +10,30 @@ namespace Game.Content;
 /// <summary>Loads a by-id build's actions and items into its catalogs as they are needed: a record is decoded from the content, checked, and registered with its auras (and a scroll with its spell) the first time its Guid is asked for.</summary>
 /// <remarks>
 /// <para>
-/// The catalogs' definition source (IActionDefinitionSource, IItemDefinitionSource), so whatever resolves an id through
-/// a catalog finds it whether or not it was loaded. A load the game knew it would need is decoded ahead -- on the worker
-/// planning a neighborhood (Prefetch), and for the player's kit during startup -- and only registered on the main thread
-/// (Register); a lookup that has to decode on the spot is a load that missed the plan, counted in MissedPlanLoads.
+/// Each catalog has a loader of its own (CatalogTableLoader); this gives them what is the game's: the checks, and what a
+/// record registers with it. A load the game knew it would need is decoded ahead -- on the worker planning a neighborhood
+/// (Prefetch), and for the player's kit during startup -- and only registered on the main thread (Register); a lookup
+/// that has to decode on the spot is a load that missed the plan, counted in MissedPlanLoads.
 /// </para>
 /// <para>
 /// A record is checked as it is registered, by the per-record forms of the build's content checks (ContentChecks): one
 /// from a save that fails is reported and left out, as a save's record that fails to decode is, and the lower layer's
-/// record it overrode is loaded in its place; one from master or a
-/// mod can't fail here, since ModValidation's trial build checked all of them whole, and throws if it does.
+/// record it overrode is loaded in its place; one from master or a mod can't fail here, since ModValidation's trial build
+/// checked all of them whole, and throws if it does.
 /// </para>
 /// <para>
 /// Registering is main-thread work, as every catalog write is; decoding (GameContent) is safe from any thread.
 /// </para>
 /// </remarks>
-public sealed class ContentCatalogLoader : IActionDefinitionSource, IItemDefinitionSource
+public sealed class ContentCatalogLoader
 {
     private readonly Func<GameContent> _content;
     private readonly ActionCatalog _actions;
-    private readonly ItemCatalog _items;
     private readonly AuraCatalog _auras;
     private readonly Lazy<ContentChecks> _checks;
     private readonly Action<ContentFailure> _reportFailure;
-    private long _missedPlanLoads;
+    private readonly CatalogTableLoader<ActionDefinition, DefinitionSummary> _actionLoader;
+    private readonly CatalogTableLoader<ItemDefinition, DefinitionSummary> _itemLoader;
 
     /// <param name="content">The build's content, opened the first time it is asked for.</param>
     /// <param name="checks">The build's per-record checks, made the first time a record is checked -- after every module is configured.</param>
@@ -42,36 +42,21 @@ public sealed class ContentCatalogLoader : IActionDefinitionSource, IItemDefinit
     {
         _content = content;
         _actions = actions;
-        _items = items;
         _auras = auras;
         _checks = new Lazy<ContentChecks>(checks);
         _reportFailure = reportFailure;
+        _actionLoader = new CatalogTableLoader<ActionDefinition, DefinitionSummary>(() => content().ActionTable, actions, action => _checks.Value.ProblemsOf(action), reportFailure, RegisterWhatItHolds);
+        _itemLoader = new CatalogTableLoader<ItemDefinition, DefinitionSummary>(() => content().ItemTable, items, item => _checks.Value.ProblemsOf(item), reportFailure, RegisterWhatItHolds);
     }
 
     /// <summary>How many records had to be decoded on the spot, because nothing loaded them ahead: what a plan or the startup kit should have named.</summary>
-    public long MissedPlanLoads => Interlocked.Read(ref _missedPlanLoads);
+    public long MissedPlanLoads => _actionLoader.MissedPlanLoads + _itemLoader.MissedPlanLoads;
 
-    /// <summary>Starts serving the action catalog: it asks this for every id it doesn't hold, follows the content's redirects, and reads its summaries from the content.</summary>
-    public void ServeActions()
-    {
-        _actions.AddDefinitionSource(this);
-        _actions.UseSummaries(() => _content().ActionSummaries);
-        foreach (var (from, to) in _content().ActionRedirects)
-        {
-            _actions.AddRedirect(from, to);
-        }
-    }
+    /// <summary>Starts serving the action catalog from the content (CatalogTableLoader.Serve).</summary>
+    public void ServeActions() => _actionLoader.Serve();
 
     /// <summary>Starts serving the item catalog, as ServeActions.</summary>
-    public void ServeItems()
-    {
-        _items.AddDefinitionSource(this);
-        _items.UseSummaries(() => _content().ItemSummaries);
-        foreach (var (from, to) in _content().ItemRedirects)
-        {
-            _items.AddRedirect(from, to);
-        }
-    }
+    public void ServeItems() => _itemLoader.Serve();
 
     /// <summary>Decodes and checks every record a save layer wins -- auras first, then actions and items -- leaving out each one that fails for the lower layer's record it replaced, so the session's definitions are settled before anything uses one. Main thread, once every module is configured and before the build registers its auras.</summary>
     /// <remarks>
@@ -91,154 +76,57 @@ public sealed class ContentCatalogLoader : IActionDefinitionSource, IItemDefinit
                 continue;
             }
 
-            foreach (var auraId in content.RecordIdsIn(layer, GameContent.AurasTable))
+            foreach (var auraId in content.AuraTable.RecordIdsIn(layer))
             {
-                CheckAura(content, auraId);
+                content.AuraTable.TryLoadChecked(auraId, _checks.Value.ProblemsOf, _reportFailure, out _);
             }
 
-            var actionIds = content.RecordIdsIn(layer, GameContent.ActionsTable);
-            content.Prefetch(actionIds, []);
-            Register(actionIds, []);
-
-            var itemIds = content.RecordIdsIn(layer, GameContent.ItemsTable);
-            content.Prefetch([], itemIds);
-            Register([], itemIds);
+            PrefetchAndRegister(content.ActionTable.RecordIdsIn(layer), []);
+            PrefetchAndRegister([], content.ItemTable.RecordIdsIn(layer));
         }
     }
 
     /// <summary>Decodes and registers every Core action the content holds, so a crawler asking for one never decodes it on the spot. Main thread, after LoadSaveLayers.</summary>
     /// <remarks>Every crawler has them whatever it is built from, so no blueprint's UsesActions names them and no plan prefetches them. They are few.</remarks>
-    public void LoadCoreActions()
-    {
-        var coreActionIds = _actions.CoreActionIds.ToList();
-        _content().Prefetch(coreActionIds, []);
-        Register(coreActionIds, []);
-    }
+    public void LoadCoreActions() => PrefetchAndRegister(_actions.CoreActionIds, []);
 
     /// <summary>Decodes actionIds and itemIds now, registering nothing. Safe from any thread.</summary>
-    public void Prefetch(IEnumerable<Guid> actionIds, IEnumerable<Guid> itemIds) => _content().Prefetch(actionIds, itemIds);
+    public void Prefetch(IEnumerable<Guid> actionIds, IEnumerable<Guid> itemIds)
+    {
+        var content = _content();
+        content.ActionTable.Prefetch(actionIds);
+        content.ItemTable.Prefetch(itemIds);
+    }
 
     /// <summary>Registers each of actionIds and itemIds not yet in its catalog, decoding any that aren't yet. Main thread only.</summary>
     public void Register(IEnumerable<Guid> actionIds, IEnumerable<Guid> itemIds)
     {
-        foreach (var id in actionIds)
-        {
-            _actions.TryGet(id, out _);
-        }
-
-        foreach (var id in itemIds)
-        {
-            _items.TryGet(id, out _);
-        }
+        _actionLoader.Register(actionIds);
+        _itemLoader.Register(itemIds);
     }
 
-    public bool TryResolveAction(Guid actionId, out ActionDefinition definition)
+    private void PrefetchAndRegister(IReadOnlyList<Guid> actionIds, IReadOnlyList<Guid> itemIds)
     {
-        var content = _content();
-        CountMiss(content, GameContent.ActionsTable, actionId);
-        if (!content.TryLoadAction(actionId, out definition))
-        {
-            return false;
-        }
-
-        while (!PassesChecks(content, GameContent.ActionsTable, definition.Id, definition, _checks.Value.ProblemsOf))
-        {
-            if (!content.TryLoadActionBeneath(definition.Id, out definition))
-            {
-                definition = null!;
-                return false;
-            }
-        }
-
-        var action = definition;
-        RegisterAuras(entry => EffectEntries.ForEach(action, entry));
-        _actions.Register(action);
-        return true;
+        Prefetch(actionIds, itemIds);
+        Register(actionIds, itemIds);
     }
 
-    public bool TryResolveItem(Guid itemDefinitionId, out ItemDefinition definition)
+    private void RegisterWhatItHolds(ActionDefinition action) => EffectEntries.ForEach(action, RegisterAuras);
+
+    private void RegisterWhatItHolds(ItemDefinition item)
     {
-        var content = _content();
-        CountMiss(content, GameContent.ItemsTable, itemDefinitionId);
-        if (!content.TryLoadItem(itemDefinitionId, out definition))
-        {
-            return false;
-        }
-
-        while (!PassesChecks(content, GameContent.ItemsTable, definition.Id, definition, _checks.Value.ProblemsOf))
-        {
-            if (!content.TryLoadItemBeneath(definition.Id, out definition))
-            {
-                definition = null!;
-                return false;
-            }
-        }
-
-        var item = definition;
-        RegisterAuras(entry => EffectEntries.ForEach(item, entry));
+        EffectEntries.ForEach(item, RegisterAuras);
         if (item.Activator is ScrollActivator scroll)
         {
             _actions.TryGet(scroll.Spell.Id, out _);
         }
-
-        _items.Register(item);
-        return true;
     }
 
-    /// <summary>Decodes aura auraId and checks it, falling back to the lower layer's record while it fails.</summary>
-    private void CheckAura(GameContent content, Guid auraId)
+    private void RegisterAuras(IEffectEntry entry)
     {
-        if (!content.TryLoadAura(auraId, out var aura))
+        foreach (var aura in entry.ReferencedAuras)
         {
-            return;
-        }
-
-        while (!PassesChecks(content, GameContent.AurasTable, aura.Id, aura, _checks.Value.ProblemsOf))
-        {
-            if (!content.TryLoadAuraBeneath(aura.Id, out aura))
-            {
-                return;
-            }
+            _auras.Register(aura);
         }
     }
-
-    private void CountMiss(GameContent content, string tableName, Guid id)
-    {
-        if (!content.IsDecoded(tableName, id) && (tableName == GameContent.ActionsTable ? content.HasAction(id) : content.HasItem(id)))
-        {
-            Interlocked.Increment(ref _missedPlanLoads);
-        }
-    }
-
-    /// <summary>Whether definition passes its checks; one from a save that doesn't is reported, for its caller to fall back to the record beneath it, and one from master or a mod throws.</summary>
-    private bool PassesChecks<T>(GameContent content, string tableName, Guid id, T definition, Func<T, IReadOnlyList<string>> problemsOf)
-    {
-        var problems = problemsOf(definition);
-        if (problems.Count == 0)
-        {
-            return true;
-        }
-
-        content.TryGetLocation(tableName, id, out var location);
-        if (location?.Layer.Kind is not ContentLayerKind.Save)
-        {
-            throw new InvalidOperationException($"{tableName} record {id} fails its checks:{Environment.NewLine}{string.Join(Environment.NewLine, problems)}");
-        }
-
-        foreach (var problem in problems)
-        {
-            _reportFailure(new ContentFailure(location.File, location.Line, id, problem, Layer: location.Layer.Name));
-        }
-
-        return false;
-    }
-
-    private void RegisterAuras(Action<Action<IEffectEntry>> forEachEntry) =>
-        forEachEntry(entry =>
-        {
-            foreach (var aura in entry.ReferencedAuras)
-            {
-                _auras.Register(aura);
-            }
-        });
 }

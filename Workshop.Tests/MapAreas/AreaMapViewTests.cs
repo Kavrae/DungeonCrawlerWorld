@@ -31,7 +31,7 @@ public sealed class AreaMapViewTests
     {
         var pool = new ElementPoolService();
         var services = new ElementServices(TestFonts.Shared, TestTextColors.Empty, TestSpriteServices.Empty, pool, new UiRenderService());
-        pool.RegisterFactory(() => new AreaMapView(services, new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(Path.Combine(AppContext.BaseDirectory, "Definitions", "Master", SpriteManifest.FileName), GameMapView.PlacementRules))));
+        pool.RegisterFactory(() => new AreaMapView(services, new SpriteSheetService(null, "Spritesheets", SpriteManifestResolver.Load(TestMaster.PathOf(SpriteManifest.FileName), GameMapView.PlacementRules))));
         var view = pool.CreateElement<AreaMapView>(null, new ElementOptions
         {
             Layout = new ElementLayoutOptions { Size = ViewSize, DisplayMode = ElementDisplayMode.Fixed },

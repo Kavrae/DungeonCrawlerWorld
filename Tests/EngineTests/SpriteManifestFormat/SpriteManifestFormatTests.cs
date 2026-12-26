@@ -669,9 +669,9 @@ public sealed class SpriteManifestFormatTests
     [TestMethod]
     public void Parse_CheckedInManifest_LoadsWithEveryEntryInsideTheReachBox()
     {
-        var json = File.ReadAllText(Tests.UIEngine.TestSprites.ManifestPath);
+        var json = File.ReadAllText(Tests.UIEngine.TestSprites.ShippedManifestPath);
 
-        var entries = SpriteManifest.Read(json, SpriteManifest.FileName, Tests.UIEngine.TestSprites.Sheets, global::Presentation.MapRendering.GameMapView.PlacementRules);
+        var entries = SpriteManifest.Read(json, SpriteManifest.FileName, Tests.UIEngine.TestSprites.ShippedSheets, global::Presentation.MapRendering.GameMapView.PlacementRules);
 
         Assert.IsNotEmpty(entries.Entries);
         Assert.IsEmpty(entries.Problems);

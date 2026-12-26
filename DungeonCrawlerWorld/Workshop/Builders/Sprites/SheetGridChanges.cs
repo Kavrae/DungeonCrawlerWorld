@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Builders.Editing;
 using SpriteFormat;
+using Workshop.Editing;
 using Workshop.Notes;
 
 namespace Builders.Sprites;

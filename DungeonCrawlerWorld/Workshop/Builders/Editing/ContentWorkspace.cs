@@ -39,11 +39,8 @@ namespace Builders.Editing;
 /// Guid stands for (for the decode), from the records held open and then the session's content.
 /// </para>
 /// </remarks>
-public sealed class ContentWorkspace(GameSession session, ContentSaving? saving = null) : IContentReferenceLookup, IContentReferences
+public sealed class ContentWorkspace(GameSession session, ContentSaving? saving = null) : IContentEditingWorkspace
 {
-    /// <summary>How many replacements a lookup follows from a disabled record before giving up: past any real chain, so a cycle (which the table already flags at its field) ends.</summary>
-    private const int MaximumReplacementHops = 64;
-
     private readonly List<IContentEditingTable> _tables = [];
     private ContentReferenceIndex? _references;
     private ContentOrigins? _origins;
@@ -76,7 +73,7 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
             return Session.Content.HasSprite(id);
         }
 
-        var resolved = FollowReplacements(sprites, id);
+        var resolved = ContentReplacements.Follow(sprites, id);
         return sprites.Contains(resolved) && !sprites.IsDeleted(resolved) && !sprites.IsDisabled(resolved);
     }
 
@@ -136,7 +133,9 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
     public IContentEditingTable? TableNamed(string tableName) => _tables.FirstOrDefault(table => table.TableName == tableName);
 
     /// <summary>Where tableName is saved; null when this workspace saves nothing.</summary>
-    public ContentTableFiles? FilesOf(string tableName) => saving?.FilesOf(tableName);
+    public ContentTableFiles? FilesOf(string tableName) => saving?.Source.FilesOf(tableName);
+
+    public bool IsMarked(string tableName, Guid id) => Marks.IsMarked(tableName, id);
 
     /// <summary>Applies edit to record and records it as one step, whose origin is record.</summary>
     public void Record(IContentEditingTable table, EditableContentRecord record, ContentInspectorEdit edit)
@@ -948,7 +947,7 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
             return ContentSaveReport.Failed("Nothing is saved here.");
         }
 
-        var report = new ContentSaver(saving, _tables).Save(only, publishes);
+        var report = new ContentSaver(saving.Source, _tables).Save(only, publishes);
         if (report.Results.Count > 0 || report.RemovedCount > 0 || report.RefusedRemovals.Count > 0)
         {
             RequestRebuild();
@@ -1132,20 +1131,20 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
                 continue;
             }
 
-            if (table.DefinitionOf(FollowReplacements(table, id)) is T held)
+            if (table.DefinitionOf(ContentReplacements.Follow(table, id)) is T held)
             {
                 value = held;
                 return true;
             }
         }
 
-        if (typeof(T) == typeof(AuraDefinition) && Session.Content.TryLoadAura(id, out var aura))
+        if (typeof(T) == typeof(AuraDefinition) && Session.Content.AuraTable.TryLoad(id, out var aura))
         {
             value = (T)(object)aura;
             return true;
         }
 
-        if (typeof(T) == typeof(ActionDefinition) && Session.Content.TryLoadAction(id, out var action))
+        if (typeof(T) == typeof(ActionDefinition) && Session.Content.ActionTable.TryLoad(id, out var action))
         {
             value = (T)(object)action;
             return true;
@@ -1159,45 +1158,5 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
 
         value = null!;
         return false;
-    }
-
-    /// <summary>Whether naming named in table reaches id: named is id, or a held record on named's chain of replacements is -- so a scroll naming a disabled spell is re-evaluated when its replacement changes.</summary>
-    /// <param name="table">The held table named and id are in; null when it isn't held, so only named itself reaches.</param>
-    public static bool NameReaches(IContentEditingTable? table, Guid named, Guid id)
-    {
-        if (named == id)
-        {
-            return true;
-        }
-
-        if (table is null)
-        {
-            return false;
-        }
-
-        var current = named;
-        for (var hops = 0; hops < MaximumReplacementHops && table.IsDisabled(current) && table.ReplacementOf(current) is { } replacement; hops++)
-        {
-            if (replacement == id)
-            {
-                return true;
-            }
-
-            current = replacement;
-        }
-
-        return false;
-    }
-
-    /// <summary>What id stands for in table: itself, or the end of a disabled record's replacements.</summary>
-    private static Guid FollowReplacements(IContentEditingTable table, Guid id)
-    {
-        var resolved = id;
-        for (var hops = 0; hops < MaximumReplacementHops && table.IsDisabled(resolved) && table.ReplacementOf(resolved) is { } replacement; hops++)
-        {
-            resolved = replacement;
-        }
-
-        return resolved;
     }
 }

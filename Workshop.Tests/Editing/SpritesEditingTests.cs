@@ -22,7 +22,7 @@ public sealed class SpritesEditingTests
 {
     private static readonly Lazy<GameSession> Session = new(() => ContentSession.Build(ContentSession.ValidateMods(Path.Combine(AppContext.BaseDirectory, "NoMods"), WorkshopTestContent.Master, []), WorkshopTestContent.Master, [], TextWriter.Null));
 
-    private static string MasterSpritesPath => Path.Combine(GameContent.DefaultMasterDirectory, GameContent.SpritesFileName);
+    private static string MasterSpritesPath => TestMaster.PathOf(GameContent.SpritesFileName);
 
     /// <summary>The Sprites table, built first as the Workshop builds it, then the Terrain table, which names sprites.</summary>
     private static (ContentWorkspace Workspace, ContentEditingTable<SpriteManifestEntry> Sprites, ContentEditingTable<TerrainDefinition> Terrain) Open() => OpenWithSheets().Tables;
@@ -32,7 +32,7 @@ public sealed class SpritesEditingTests
     {
         var session = Session.Value;
         var workspace = new ContentWorkspace(session);
-        var sheetsTable = new ContentEditingTable<SpriteSheetRecord>(workspace, GameContent.SheetsTable, SheetsTab.TabTitle, SpriteSheets.Load(Path.Combine(GameContent.DefaultMasterDirectory, GameContent.SheetsFileName)).All, static sheet => sheet.Path, static _ => null, static _ => [], placeholderJsonOf: SheetsTab.PlaceholderJsonOf, newRecords: SheetsTab.NewRecords, offersCascade: false);
+        var sheetsTable = new ContentEditingTable<SpriteSheetRecord>(workspace, GameContent.SheetsTable, SheetsTab.TabTitle, SpriteSheets.Load(TestMaster.PathOf(GameContent.SheetsFileName)).All, static sheet => sheet.Path, static _ => null, static _ => [], placeholderJsonOf: SheetsTab.PlaceholderJsonOf, newRecords: SheetsTab.NewRecords, offersCascade: false);
         sheetsTable.EvaluateAll();
         var heldSheets = new HeldSheets(sheetsTable);
         ContentEditingTable<SpriteManifestEntry>? spritesTable = null;
@@ -67,7 +67,7 @@ public sealed class SpritesEditingTests
     }
 
     [TestMethod]
-    public void EveryShippedSprite_OpensAsAMasterRecord_WritesBackToItsOwnLine_AndHasNoError()
+    public void EverySprite_OpensAsAMasterRecord_WritesBackToItsOwnLine_AndHasNoError()
     {
         var (workspace, sprites, _) = Open();
         var master = File.ReadAllLines(MasterSpritesPath).Skip(1)

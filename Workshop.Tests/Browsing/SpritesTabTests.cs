@@ -151,8 +151,8 @@ public sealed class SpritesTabTests
     public void ShippedManifest_ReadsWithNoErrors()
     {
         var content = Path.Combine(TestRepository.Root, "DungeonCrawlerWorld", "Content");
-        var entries = SpriteManifest.ReadEntries(Path.Combine(content, "Definitions", "Master", SpriteManifest.FileName));
-        var sheets = SpriteSheets.Load(Path.Combine(content, "Definitions", "Master", SpriteSheets.FileName));
+        var entries = SpriteManifest.ReadEntries(ShippedMaster.PathOf(SpriteManifest.FileName));
+        var sheets = SpriteSheets.Load(ShippedMaster.PathOf(SpriteSheets.FileName));
 
         var views = entries.Select(entry => SpriteEntryView.Of(entry, sheets, sheetPath => File.Exists(Path.Combine(content, "Spritesheets", sheetPath)), global::Presentation.MapRendering.GameMapView.PlacementRules)).ToList();
 

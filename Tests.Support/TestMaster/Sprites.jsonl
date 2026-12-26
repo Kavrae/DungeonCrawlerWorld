@@ -1,0 +1,59 @@
+{"fmt":1,"table":"Sprites","ver":{"Sprites":2}}
+{"id":"0B98LkXYVIScMa6ncV1Mug","n":"Rarity Frame Gold","c":[{"sh":"hjuldV_k-oCVrggbSphsqA","x":2}]}
+{"id":"0g4jldDoCYiNQeivevqfsQ","n":"AbilityScore","c":[{"sh":"ZXK6IxjJrYWCUHjYaozV2g"}]}
+{"id":"0lshhs1DEo-GUE0pi9BtBw","n":"Rarity Frame Silver","c":[{"sh":"hjuldV_k-oCVrggbSphsqA","x":1}]}
+{"id":"2UN0NqXqOoKFV8kSl4NDWw","n":"Stone Crypt UI Sk Fire Cast","c":[{"sh":"aSjsQ2zHy46hV0mHbxbrEA"}]}
+{"id":"2bSUpwGaRImHlbmYEjmeQQ","n":"LootBag","c":[{"sh":"lZdmPt-nRYOV46XKBiMqdg"}]}
+{"id":"4WzbrSGbMoa4JLERmg-MkQ","n":"Currency-Gold","c":[{"sh":"eNeXNjSeZ4qjmPlRfOAmBA"}]}
+{"id":"68kEmKfNF4KkBRb4iBrDgA","n":"Gothic Crypt Floor Cracked Flagstones","c":[{"sh":"NAYa8BCOU4S6NqH6mv16aw"}],"ppt":128}
+{"id":"6g2achWFbIm4ncEjjh-kgg","n":"Gothic Crypt Floor Crypt Flagstones","c":[{"sh":"al-OJj0ALIindNdbocKtGQ"}],"ppt":128}
+{"id":"8ArA4z4qHI2vuhQROomOlw","n":"Stone Crypt Barrel","c":[{"sh":"50E9jbwHJ4u40dqLOrDQkQ"}],"ppt":128,"px":43,"py":88}
+{"id":"9FOrxNvFxYa8zrYAFRZhAg","n":"Stone Crypt Wall Torch","c":[{"sh":"hOEdMYtWsYuj_IYmQ3sdtg"}],"ppt":128,"px":47,"py":143}
+{"id":"C1S_RvTavka2d_Ed9ezSlg","n":"Health Potion","c":[{"sh":"FTIWj6Ss2IuMWHjR-MQykw"}]}
+{"id":"CMVqRwVTeISQgD1AKWPQKA","n":"Rarity Frame Legendary","c":[{"sh":"hjuldV_k-oCVrggbSphsqA","x":4}]}
+{"id":"CqGjGlOu24K-DuOLBoTg3Q","n":"Gothic Crypt Floor Black Mud","c":[{"sh":"egTcsgh0uoK7h7uOWmQboQ"}],"ppt":128}
+{"id":"EhKohvg8LYeDIKX_xmXgoQ","n":"Emberforge Floor Lava","c":[{"sh":"TNUdBJ2GVoiaCAFROZxpAw"}],"ppt":128}
+{"id":"GCK6pSR2OUWLlq24QE1gVA","n":"Wand","c":[{"sh":"FGJLZKNhpoirJLgWkD63Ug"}]}
+{"id":"J5-_Etsig025x_2ex0BZqw","n":"Mana Potion","c":[{"sh":"X3PbTZnlQICgI0ycDgOrqw"}]}
+{"id":"L4ExnF9cDI28rwtZSjQKcQ","n":"Stone Crypt Crates","c":[{"sh":"7LAv3PRSQY6CBBcnXTn8Vg"}],"ppt":128,"px":39,"py":80}
+{"id":"LL9_nVQwOom-ZgRK_J2KoQ","n":"Stone Crypt Chest Closed","c":[{"sh":"cGilQGgWyoWwzTN22vaYag"}],"ppt":128,"px":43,"py":67}
+{"id":"LMvmzrqwAI6y-nOYt8pNqw","n":"Scroll","c":[{"sh":"U6EYqvIJS4-rBwANGm6hIg"}]}
+{"id":"NDGWspok0oCb-mWPOndFIg","n":"Stone Crypt UI Sk Poison","c":[{"sh":"FQMYjXYFCYmMr3tYKiAbRg"}]}
+{"id":"NEcljP9EVo-VAfJB9KeZVw","n":"Spell-Moderate","c":[{"sh":"5J-CGCbbCIan6f60Q-JCvQ"}]}
+{"id":"No78_FrjDYOUNRCNJxIkDw","n":"Stone Crypt Stalagmites","c":[{"sh":"BrcOQtq3yYewpHGf0PtVvQ"}],"ppt":128,"px":67,"py":118}
+{"id":"OHsEo7gKu46QVJ70N5yxkA","n":"Goblin","c":[{"sh":"KJsQyazaco6PLCuIik_GgA"},{"sh":"KJsQyazaco6PLCuIik_GgA","x":1},{"sh":"KJsQyazaco6PLCuIik_GgA","x":2},{"sh":"KJsQyazaco6PLCuIik_GgA","x":3}],"ppt":32,"px":15}
+{"id":"PNa8763kfY6Ny_RI9Cqs6A","n":"Stone Crypt Brazier","c":[{"sh":"lfAgMMK-F4GY3z72sg7gvA"}],"ppt":128,"px":30,"py":90}
+{"id":"PbtlLUN7eoKPzoht1_psTA","n":"Stone Crypt Chest Open","c":[{"sh":"BxnQ3hgVhYiIBF00qLNpBA"}],"ppt":128,"px":57,"py":94}
+{"id":"QWmisB_RZIC8YKRiKohZfw","n":"Emberforge Icon Sword","c":[{"sh":"WIZXGtRt8oizrUaT3T2MWg"}]}
+{"id":"QZm9tNz39I2dikuQmnjllw","n":"Shrine","c":[{"sh":"y8eoHOyFSoihMiyvny0syg"}],"ppt":300,"px":135,"py":143}
+{"id":"SRuMv671zo6Qi8soTrS6ow","n":"Gothic Crypt Walls","c":[{"sh":"St-AVlnJ0o2ixkWFiQTDcw"},{"sh":"St-AVlnJ0o2ixkWFiQTDcw","x":1},{"sh":"St-AVlnJ0o2ixkWFiQTDcw","x":2},{"sh":"St-AVlnJ0o2ixkWFiQTDcw","y":1},{"sh":"St-AVlnJ0o2ixkWFiQTDcw","x":1,"y":1},{"sh":"St-AVlnJ0o2ixkWFiQTDcw","x":2,"y":1}],"ppt":128,"px":80,"py":176,"lk":"Edges","et":42}
+{"id":"T373P8x-XIakZO7TyBKvlw","n":"Default Potion","c":[{"sh":"7pM1qML7c4yqPrAhJ7zxCw"}]}
+{"id":"T77vrF7dN4eH3MMyNaC3ww","n":"Stone Crypt Floor Broken","c":[{"sh":"f1bSHT8LEoOQwYvs_Vi0ow"}],"ppt":128}
+{"id":"TBtj5KPJiIG9ohH74J_2GA","n":"Stone Crypt UI Sk Lightning","c":[{"sh":"bGCq6oN3BoSBfMLHkSlYHg"}]}
+{"id":"TKYycUTsxoeCVl8N1o0eow","n":"Shrine-AntiLiteracy","c":[{"sh":"U2alCBCsSY-I4rBvBtlJ3A"}],"ppt":128,"px":83,"py":143}
+{"id":"VpsuG11b7oWRoc9J1P_hcg","n":"Stone Crypt Wall Torch Mirrored","c":[{"sh":"hOEdMYtWsYuj_IYmQ3sdtg","fh":true}],"ppt":128,"px":47,"py":143}
+{"id":"XBqqPQ0vBICxUoiAbl_Svg","n":"Stone Crypt Bone Pile","c":[{"sh":"bSTTl-BlnYqK8tWkcGY-Pg"}],"ppt":128,"px":46,"py":24}
+{"id":"Xe9W0nHRUomjyTOLXTfHkA","n":"Stone Crypt Table","c":[{"sh":"PqqmY_BKGoKJoubLVyxk9Q"}],"ppt":128,"px":84,"py":78}
+{"id":"_2rxFAd7dIuRsJwR5MHeRQ","n":"Inventory","c":[{"sh":"lZdmPt-nRYOV46XKBiMqdg"}]}
+{"id":"_VeUpRfl6oaMBpwkRYtQKA","n":"Gothic Crypt Chest Closed","c":[{"sh":"ZDHD7DuQgoybydbpiL6h8A"}],"ppt":128,"px":60,"py":61}
+{"id":"_j1E48-SnouxKYRJpGV-VA","n":"Rarity Frame Celestial","c":[{"sh":"hjuldV_k-oCVrggbSphsqA","x":5}]}
+{"id":"axq02IMd9IyMyhZ-pRBnTA","n":"Stone Crypt Rubble","c":[{"sh":"GBZEuzXVDYO_Sv2BNLwQeQ"}],"ppt":128,"px":97,"py":72}
+{"id":"bKTwkj6HYomZLIBsrPizuQ","n":"AchievementCenter","c":[{"sh":"hqilTrZZ_Ye87N11_g2Bxw"}]}
+{"id":"bjLODvAavYS-ovX99gwsVQ","n":"Rarity Frame Bronze","c":[{"sh":"hjuldV_k-oCVrggbSphsqA"}]}
+{"id":"cCpMvkgv_42bA_hF9oY0pQ","n":"Stone Crypt Sarcophagus Closed","c":[{"sh":"XMwcIamLFYexiltQq_F-wg"}],"ppt":192,"px":83,"py":79}
+{"id":"d2eWugS36Iiq_eC044CtQg","n":"Stone Crypt Icon Bomb","c":[{"sh":"Zaorq--pNYi6AvbN_Y7SOQ"}]}
+{"id":"gNHz-oi5zIWZ7MK2eWrnHA","n":"Stone Crypt Sacks","c":[{"sh":"PxO6s9hmM4mzUuNiSAqWkA"}],"ppt":232,"px":64,"py":81}
+{"id":"gpyeSVYe046QND99kSYmdQ","n":"Gothic Crypt Chest Open","c":[{"sh":"W0eolz_H1IGSPmRvUwWNbQ"}],"ppt":128,"px":81,"py":86}
+{"id":"jVkHIAuQH4GdUdBlTzDSlQ","n":"Gothic Crypt Altar On","c":[{"sh":"y8eoHOyFSoihMiyvny0syg"}],"ppt":256,"px":135,"py":143}
+{"id":"j_2fJNQbY42rt_WZcpnmiA","n":"Spell-Weak","c":[{"sh":"wILqAEvE14KeLXmpLQBonQ"}]}
+{"id":"lbXUpMRue42er3aZXzBiGA","n":"Shrine-AntiMagic","c":[{"sh":"4FD9DCajYYikvZFzVQmyDg"}],"ppt":128,"px":80,"py":128}
+{"id":"m9nKeHTRVoarhfQr0CLzQg","n":"Currency-Credit","c":[{"sh":"PePRXQK8boKyH-HGfWxxLA"}]}
+{"id":"mRcqEvu-wY6EmV3G4l1avA","n":"Lootbox","c":[{"sh":"ZDHD7DuQgoybydbpiL6h8A"}]}
+{"id":"rIk_4-YK04KVPiBpw0JPJg","n":"Magic Missile","c":[{"sh":"60K1VDCNxIm3gYr6LrMeEQ"}]}
+{"id":"rhO3zraZnI-6neCleijJOQ","n":"Arcane Library Icon Star Shard","c":[{"sh":"JW-vtg4pUYeZ3FvTCsLOOg"}]}
+{"id":"rpJiTC5oHICWoAFZ1pv65w","n":"Stone Crypt Floor Moss","c":[{"sh":"dpwa_Um5E4uO_76cXJ-IjQ"}],"ppt":128}
+{"id":"rsrX3mpDTYKOGv59-EWBEg","n":"Rarity Frame Platinum","c":[{"sh":"hjuldV_k-oCVrggbSphsqA","x":3}]}
+{"id":"sxjIV4E3LYOnK_H81-k0-A","n":"Neon Vault Energy Crystals","c":[{"sh":"XB443y4QrYaI1WpxTo5a3w"}],"ppt":128,"px":50,"py":74}
+{"id":"ua-FnG5fVY6ZvrKjmkFvGA","n":"Punch","c":[{"sh":"kQBk1EqzQ46miBqiBXy04A"}]}
+{"id":"y7Qx8fRrSoWY6oLSzdh5eg","n":"shop-stand","c":[{"sh":"_-V9OdLFiIeyFq28tfBEWw"}],"ppt":340,"px":167,"py":156}
+{"id":"zo9VDGeny4a7I5ZhLzB6Zg","n":"Player","c":[{"sh":"H7H54F15loKALf1Uhr9qUQ","x":1,"y":1,"rs":2}],"ppt":32,"rs":2}

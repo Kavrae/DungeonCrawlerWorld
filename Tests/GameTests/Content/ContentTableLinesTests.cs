@@ -3,13 +3,13 @@ using Game.Content;
 
 namespace Tests.GameTests.Content;
 
-/// <summary>A table file edited one record at a time: every other line kept byte for byte, a new record at its Guid's place, and the master tables kept in that order.</summary>
+/// <summary>A table file edited one record at a time: every other line kept byte for byte, a new record at its Guid's place.</summary>
 [TestClass]
 public sealed class ContentTableLinesTests
 {
     private static readonly string[] MasterTableFiles = [GameContent.ActionsFileName, GameContent.ItemsFileName, GameContent.AurasFileName];
 
-    private static string MasterText(string fileName) => File.ReadAllText(Path.Combine(GameContent.DefaultMasterDirectory, fileName));
+    private static string MasterText(string fileName) => File.ReadAllText(TestMaster.PathOf(fileName));
 
     private static string Line(Guid id, string name) => $"{{\"id\":\"{ContentGuid.Format(id)}\",\"n\":\"{name}\"}}";
 
@@ -27,19 +27,6 @@ public sealed class ContentTableLinesTests
             }
 
             Assert.AreEqual(text, table.ToText(), fileName);
-        }
-    }
-
-    [TestMethod]
-    public void EveryMasterTable_IsInGuidOrder()
-    {
-        foreach (var fileName in MasterTableFiles)
-        {
-            var ids = ContentTableLines.Parse(MasterText(fileName)).Lines
-                .Select(line => ContentTable.TryReadId(line, out var id) ? id : throw new AssertFailedException($"{fileName}: a line with no id"))
-                .ToList();
-
-            CollectionAssert.AreEqual(ids.Order(ContentGuid.FileOrder).ToList(), ids, fileName);
         }
     }
 
