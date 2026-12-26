@@ -50,7 +50,7 @@ public sealed class SizeChangeSpellTests
         var definitions = scene.Session.Catalogs.Definitions;
         var blueprintId = definitions.Register(new BlueprintDefinition(Guid.NewGuid(), "Still creature")
         {
-            Race = new RaceFacet { SimpleMaximumHealth = 10 },
+            Race = TestRaces.OnePart(),
             Size = size,
             NonBlocking = kind == NonBlockingKind.None ? null : kind,
             Appearance = new AppearanceFacet { Name = "Still", Description = "A test race.", Glyph = "s", GlyphColor = Microsoft.Xna.Framework.Color.White, SpriteId = AppearanceFacet.NoSprite },

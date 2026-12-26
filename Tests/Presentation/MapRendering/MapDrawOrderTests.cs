@@ -368,6 +368,19 @@ public sealed class MapDrawOrderTests
     }
 
     [TestMethod]
+    public void Plan_ADeadPhasingOccupant_IsACorpse_UnderWhoeverSharesItsTile()
+    {
+        var map = new FakeMapView();
+        var ghost = map.AddNonBlocking(13, 13, new Vector2Byte(1, 1), NonBlockingKind.Phasing, isDead: true);
+        var standingOnCorpse = map.AddBlocking(13, 13);
+
+        var items = Plan(map);
+
+        Assert.AreEqual(MapDrawItemKind.Corpse, items.Single(item => item.EntityId == ghost).Kind);
+        Assert.IsLessThan(IndexOf(items, standingOnCorpse, MapDrawItemKind.Blocking), IndexOf(items, ghost, MapDrawItemKind.Corpse));
+    }
+
+    [TestMethod]
     public void Plan_ACorpse_IsYieldedInItsTopRow_AheadOfALiveOccupantOnItsLowerTile()
     {
         var map = new FakeMapView();

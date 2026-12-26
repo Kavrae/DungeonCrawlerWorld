@@ -413,8 +413,7 @@ public sealed class BlueprintTests
         ecsContext.BuildDefinition(entityId, Fairy.Id);
 
         Assert.IsTrue(ecsContext.ComponentManager.GetPackedPool<RaceSlotsComponent>().Has(entityId));
-        var health = ecsContext.ComponentManager.GetPackedPool<SimpleHealthComponent>().GetReadonly(entityId);
-        Assert.AreEqual(health.BaseMaximumHealth, health.CurrentHealth);
+        Assert.IsFalse(ecsContext.ComponentManager.GetPackedPool<SimpleHealthComponent>().Has(entityId));
         Assert.IsTrue(ecsContext.ComponentManager.GetPackedPool<MovementComponent>().Has(entityId));
         Assert.IsTrue(ecsContext.ComponentManager.GetPackedPool<ActionLockComponent>().Has(entityId));
         Assert.IsTrue(ecsContext.ComponentManager.GetDirectPool<TransformComponent>().Has(entityId));
@@ -703,12 +702,12 @@ public sealed class BlueprintTests
         var ecsContext = BuildEcsContext();
         var entityId = ecsContext.EntityManager.CreateEntity();
 
-        ecsContext.BuildDefinition(entityId, Fairy.Id);
+        ecsContext.BuildDefinition(entityId, TreasureChest.Id);
         ecsContext.BuildDefinition(entityId, Tank.Id);
 
         var health = ecsContext.ComponentManager.GetPackedPool<SimpleHealthComponent>().GetReadonly(entityId);
 
-        Assert.AreEqual(100f, health.BaseMaximumHealth, 0.001f, "Fairy's own maximum, left as it authored it.");
+        Assert.AreEqual(100f, health.BaseMaximumHealth, 0.001f, "The chest's own maximum, left as it authored it.");
         Assert.AreEqual(110f, health.CurrentHealth, 0.001f, "Full against the bonus-effective maximum.");
         Assert.IsTrue(HasMaximumHealthBonusModifier(ecsContext.ComponentManager, entityId, 0.10f));
     }

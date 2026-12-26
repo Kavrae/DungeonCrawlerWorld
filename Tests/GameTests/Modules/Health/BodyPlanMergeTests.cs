@@ -183,7 +183,7 @@ public sealed class BodyPlanMergeTests
     }
 
     [TestMethod]
-    public void EveryPairOfBuiltInRaces_HasAHeadOnTopAndAFootAtTheBottom()
+    public void EveryPairOfBuiltInRaces_HasTheFirstRacesHeadOnTopAndAnyFootAtTheBottom()
     {
         var definitions = BlueprintTestContext.Definitions;
         var raceIds = Enumerable.Range(1, definitions.Count).Select(id => (ushort)id).Where(id => definitions.Races.TryGet(id, out _)).ToList();
@@ -196,9 +196,14 @@ public sealed class BodyPlanMergeTests
                 var pair = $"{definitions.Get(first).Name} + {definitions.Get(second).Name}";
                 var plan = definitions.BodyPlanOf(first, second);
                 Assert.IsLessThanOrEqualTo(BodyPartStateComponent.MaximumParts, plan.Length, pair);
-                if (plan.Length > 0)
+                Assert.IsNotEmpty(plan, pair);
+                if (RaceOf(definitions.Get(first)).BodyParts.Any(part => part.Type == BodyPartType.Head))
                 {
                     Assert.AreEqual(BodyPartType.Head, plan.MaxBy(part => part.VerticalPosition).Type, pair);
+                }
+
+                if (plan.Any(part => part.Type == BodyPartType.Foot))
+                {
                     Assert.AreEqual(BodyPartType.Foot, plan.MinBy(part => part.VerticalPosition).Type, pair);
                 }
             }
@@ -234,25 +239,20 @@ public sealed class BodyPlanMergeTests
     }
 
     [TestMethod]
-    public void ARaceWithBothKindsOfHealth_IsRefusedByName()
+    [DataRow(false, DisplayName = "No parts")]
+    [DataRow(true, DisplayName = "No vital part")]
+    public void ARaceNothingCouldKill_IsRefusedByName(bool hasPart)
     {
         var definitions = new BlueprintRegistry();
-        definitions.Register(new BlueprintDefinition(Guid.NewGuid(), "Muddle")
+        definitions.Register(new BlueprintDefinition(Guid.NewGuid(), "Immortal")
         {
-            Race = Race(Part("Head", BodyPartType.Head)) with { SimpleMaximumHealth = 10 },
+            Race = hasPart ? Race(Part("Arm", BodyPartType.Arm)) : Race(),
         });
 
         var error = Assert.ThrowsExactly<InvalidOperationException>(definitions.ResolveAll);
-        StringAssert.Contains(error.Message, "Muddle");
-    }
 
-    [TestMethod]
-    public void ARaceWithoutBodyParts_CountsAsOneRaceAmongAllOfThem()
-    {
-        var plan = BodyPlanMerge.Merge(Race(Part("Head", BodyPartType.Head, health: 100)), Race(Part("Head", BodyPartType.Head, health: 200)), new RaceFacet { SimpleMaximumHealth = 30 });
-
-        AssertHealth(plan, ("Head", 110));
-        Assert.IsEmpty(BodyPlanMerge.Merge(new RaceFacet { SimpleMaximumHealth = 30 }));
+        StringAssert.Contains(error.Message, "Immortal");
+        StringAssert.Contains(error.Message, "vital");
     }
 
     [TestMethod]

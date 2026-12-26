@@ -11,7 +11,8 @@ public enum BodyPartType : byte
     Hand,
     Foot,
     Internal,
-
-
     Wing,
+
+    /// <summary>The magic that binds a creature with no physical form to the physical world (Ghost).</summary>
+    Binding,
 }

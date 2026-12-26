@@ -128,6 +128,27 @@ public sealed class NpcDecisionSystemTests
     }
 
     [TestMethod]
+    public void GoblinWithOnlyAVitalPartNearlyDestroyed_HealsItself()
+    {
+        var session = BuildSession();
+        var goblin = session.Spawn(Goblin.Id, CreaturePosition);
+        var bodyParts = session.Build.Context.EffectServices.BodyParts;
+        foreach (var part in bodyParts.Parts(goblin))
+        {
+            if (part.Type == BodyPartType.Head)
+            {
+                bodyParts.SetCurrentHealth(goblin, part.PartId, part.BaseMaximumHealth * 0.1f);
+            }
+        }
+
+        Assert.IsGreaterThan(0.5f, session.HealthFractionOf(goblin));
+
+        session.RunFrames(2 * FramesPerSecond);
+
+        Assert.AreEqual(BuiltInActionIds.Heal, session.UsedBy(goblin).First().DefinitionId);
+    }
+
+    [TestMethod]
     public void HurtGoblinWithoutMana_UsesAConsumableInstead()
     {
         var session = BuildSession();

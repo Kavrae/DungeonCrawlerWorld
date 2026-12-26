@@ -183,7 +183,7 @@ public sealed class BodyPartEffectsSystemTests
     }
 
     [TestMethod]
-    public void Update_TwoDamagedArms_PenaltiesCompoundMultiplicatively()
+    public void Update_TwoDamagedArms_PenaltiesAverage()
     {
         var world = BodyPartTestWorld.WithParts(0, ("Left Arm", BodyPartType.Arm, 50, 100, false), ("Right Arm", BodyPartType.Arm, 50, 100, false));
         var statModifiers = CreateStatModifiersPool();
@@ -191,7 +191,26 @@ public sealed class BodyPartEffectsSystemTests
 
         system.Update(default, 0);
 
-        Assert.AreEqual(25f, StatModifierMath.GetEffectiveValue(statModifiers, 0, StatModifierTarget.OutgoingDamage, 100f, new ModifierConditionTags([GameTags.DeliveryMelee])), 0.01f, "0.5 * 0.5 = 0.25x, not 0.5x.");
+        Assert.AreEqual(50f, StatModifierMath.GetEffectiveValue(statModifiers, 0, StatModifierTarget.OutgoingDamage, 100f, new ModifierConditionTags([GameTags.DeliveryMelee])), 0.01f, "Both arms at half health -> 0.5x, not 0.25x.");
+    }
+
+    [TestMethod]
+    public void Update_OneHandDestroyed_CostsOnlyItsShareOfMeleeDamage()
+    {
+        var world = BodyPartTestWorld.WithParts(
+            0,
+            ("Left Arm", BodyPartType.Arm, 100, 100, false),
+            ("Right Arm", BodyPartType.Arm, 100, 100, false),
+            ("Left Hand", BodyPartType.Hand, 0, 30, false),
+            ("Right Hand", BodyPartType.Hand, 30, 30, false));
+        var statModifiers = CreateStatModifiersPool();
+        var meleeDisabled = CreateMeleeDisabledPool();
+        var system = TestSystems.BodyPartEffectsSystem(world.BodyParts, world.States, CreateMovementDisabledPool(), meleeDisabled, CreateTiersPool(), new ProcessingTierEvents(), statModifiers);
+
+        system.Update(default, 0);
+
+        Assert.IsFalse(meleeDisabled.Has(0));
+        Assert.AreEqual(75f, StatModifierMath.GetEffectiveValue(statModifiers, 0, StatModifierTarget.OutgoingDamage, 100f, new ModifierConditionTags([GameTags.DeliveryMelee])), 0.01f);
     }
 
     [TestMethod]

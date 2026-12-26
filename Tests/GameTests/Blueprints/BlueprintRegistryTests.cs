@@ -9,7 +9,7 @@ public sealed class BlueprintRegistryTests
     private static readonly Guid SecondId = Guid.NewGuid();
 
     private static BlueprintDefinition Race(Guid id, string name) =>
-        new(id, name) { Race = new RaceFacet() };
+        new(id, name) { Race = TestRaces.OnePart() };
 
     private static BlueprintDefinition Plain(Guid id, string name, params Guid[] includes) => new(id, name) { Includes = includes };
 
@@ -195,8 +195,8 @@ public sealed class BlueprintRegistryTests
         var definitions = new BlueprintRegistry();
         var first = Guid.NewGuid();
         var second = Guid.NewGuid();
-        definitions.Register(new BlueprintDefinition(first, "First") { Race = new RaceFacet(), Appearance = Complete });
-        definitions.Register(new BlueprintDefinition(second, "Second") { Race = new RaceFacet(), Appearance = Complete with { Glyph = "s", DisplayNames = ["Other"] } });
+        definitions.Register(new BlueprintDefinition(first, "First") { Race = TestRaces.OnePart(), Appearance = Complete });
+        definitions.Register(new BlueprintDefinition(second, "Second") { Race = TestRaces.OnePart(), Appearance = Complete with { Glyph = "s", DisplayNames = ["Other"] } });
         var hybrid = definitions.Register(Plain(Guid.NewGuid(), "Hybrid", first, second));
 
         var appearance = definitions.Resolve(hybrid).Appearance;
@@ -212,7 +212,7 @@ public sealed class BlueprintRegistryTests
         var race = Guid.NewGuid();
         var job = Guid.NewGuid();
         var rank = Guid.NewGuid();
-        definitions.Register(new BlueprintDefinition(race, "Race") { Race = new RaceFacet(), Appearance = Complete });
+        definitions.Register(new BlueprintDefinition(race, "Race") { Race = TestRaces.OnePart(), Appearance = Complete });
         definitions.Register(new BlueprintDefinition(job, "Digger") { Class = new ClassFacet() });
         definitions.Register(new BlueprintDefinition(rank, "Chief") { Appearance = new() { NameSuffix = "Chief" } });
         var id = definitions.Register(Plain(Guid.NewGuid(), "Grub Digger Chief", race, job, rank));
@@ -226,7 +226,7 @@ public sealed class BlueprintRegistryTests
         var definitions = new BlueprintRegistry();
         var race = Guid.NewGuid();
         var job = Guid.NewGuid();
-        definitions.Register(new BlueprintDefinition(race, "Race") { Race = new RaceFacet(), Appearance = Complete });
+        definitions.Register(new BlueprintDefinition(race, "Race") { Race = TestRaces.OnePart(), Appearance = Complete });
         definitions.Register(new BlueprintDefinition(job, "Digger") { Class = new ClassFacet() });
         var id = definitions.Register(new BlueprintDefinition(Guid.NewGuid(), "Named") { Includes = [race, job], Appearance = new() { Name = "Gerald" } });
 

@@ -127,7 +127,7 @@ public sealed class BlueprintRegistry
         return true;
     }
 
-    /// <summary>The body plan of an entity holding these races, first race first; either may be None. Empty when neither has body parts.</summary>
+    /// <summary>The body plan of an entity holding these races, first race first; either may be None. Empty when both are.</summary>
     /// <remarks>
     /// Kept by the pair of races rather than on a ResolvedBlueprint, since a race gained through EntityFactory.Apply is in no
     /// one resolved blueprint. A merge is made the first time a pair is asked for and shared by every entity of that pair.
@@ -142,9 +142,9 @@ public sealed class BlueprintRegistry
         }
 
         var second = Races.TryGet(secondRaceId, out var secondRace) ? secondRace.Race!.BodyParts : [];
-        if (firstRace is null || secondRace is null || (first.Length == 0 && second.Length == 0))
+        if (firstRace is null || secondRace is null)
         {
-            return first.Length == 0 ? second : first;
+            return firstRace is null ? second : first;
         }
 
         if (!_mergedBodyPlans.TryGetValue((firstRaceId, secondRaceId), out var merged))
@@ -253,9 +253,9 @@ public sealed class BlueprintRegistry
                     throw new InvalidOperationException($"Race '{part.Name}' has {race.BodyParts.Length} body parts, more than the {RaceFacet.MaximumBodyParts} a race can have.");
                 }
 
-                if (race.BodyParts.Length > 0 && race.SimpleMaximumHealth > 0)
+                if (!race.BodyParts.Any(static bodyPart => bodyPart.IsVital))
                 {
-                    throw new InvalidOperationException($"Race '{part.Name}' has both body parts and a simple maximum health; a race has one or the other.");
+                    throw new InvalidOperationException($"Race '{part.Name}' has no vital body part; every race needs at least one, or nothing could kill it.");
                 }
 
                 if (races.Count < RaceSlotsComponent.MaximumRaces)

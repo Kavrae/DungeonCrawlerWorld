@@ -118,9 +118,10 @@ internal static class HeadlessBenchmark
 
     /// <summary>
     /// A hash of the final world state: living entity count, every pool's size, every positioned
-    /// entity's position, and every simple-health entity's health. Cheap relative to a run (one
-    /// pass over each), and sensitive to any divergence that matters -- one extra step, hit, death
-    /// or spawn changes it.
+    /// entity's position, every simple-health entity's health, and every hurt creature's body part
+    /// healths and disabled parts (one holding no BodyPartStateComponent is unhurt). Cheap relative
+    /// to a run (one pass over each), and sensitive to any divergence that matters -- one extra
+    /// step, hit, death or spawn changes it.
     /// </summary>
     private static string Fingerprint(WorldSessionContext session)
     {
@@ -154,6 +155,18 @@ internal static class HeadlessBenchmark
         {
             hash.Add(health.GetEntityIdByDenseIndex(denseIndex));
             hash.Add(BitConverter.SingleToInt32Bits(health.GetReadonlyByDenseIndex(denseIndex).CurrentHealth));
+        }
+
+        var bodyPartStates = componentManager.GetPackedPool<BodyPartStateComponent>();
+        for (var denseIndex = 0; denseIndex < bodyPartStates.Count; denseIndex++)
+        {
+            ref readonly var bodyPartState = ref bodyPartStates.GetReadonlyByDenseIndex(denseIndex);
+            hash.Add(bodyPartStates.GetEntityIdByDenseIndex(denseIndex));
+            hash.Add(unchecked((int)bodyPartState.DisabledMask));
+            for (var partId = 0; partId < BodyPartStateComponent.MaximumParts; partId++)
+            {
+                hash.Add(BitConverter.SingleToInt32Bits(bodyPartState.CurrentHealthOf(partId)));
+            }
         }
 
         return hash.Value.ToString("X16");

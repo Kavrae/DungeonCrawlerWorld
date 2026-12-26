@@ -94,10 +94,10 @@ public static class MaximumHealthShift
 
     /// <summary>Merges a source's base maximum into entityId's simple health -- added at full health when it has none -- and moves current health by as far as its modified maximum travelled. An entity with body parts is left as it is: it never holds both kinds of health.</summary>
     /// <remarks>
-    /// For what originates health (a race without body parts, a class, an object's blueprint), whenever it is built: the
-    /// bases merge by the pool's policy and the entity's MaximumHealth modifiers apply on top of the result, so a race
-    /// merged onto a boss raises the base the boss's multiplier scales. Missing health is kept, as for any change of
-    /// maximum. A corpse gains none.
+    /// For what originates health (a class, an object's blueprint), whenever it is built: the bases merge by the pool's
+    /// policy and the entity's MaximumHealth modifiers apply on top of the result, so a class merged onto a boss chest
+    /// raises the base the boss's multiplier scales. Missing health is kept, as for any change of maximum. A corpse gains
+    /// none.
     /// </remarks>
     public static void MergeBaseMaximum(ComponentManager componentManager, BlueprintRegistry creatures, int entityId, float baseMaximumHealth)
     {
@@ -135,15 +135,14 @@ public static class MaximumHealthShift
     /// <remarks>
     /// The one way a race is granted, at build time or mid-game. A part the entity had keeps its missing health as its
     /// maximum changes; a disabled one stays disabled at 0. A part it gains starts at its full modified maximum. Simple
-    /// health turns into the body parts of the first race that has any, each at the fraction of health the entity had, and
-    /// a race without body parts grants simple health only to an entity that has none either. A corpse gains no health: its
-    /// new parts are destroyed ones, and the parts it had are only ever lowered to a smaller maximum. An unhurt, unmodified
-    /// entity holds no body part state and needs none written.
+    /// health turns into the first race's body parts, each at the fraction of health the entity had. A corpse gains no
+    /// health: its new parts are destroyed ones, and the parts it had are only ever lowered to a smaller maximum. An
+    /// unhurt, unmodified entity holds no body part state and needs none written.
     /// </remarks>
     public static void GrantRace(ComponentManager componentManager, BlueprintRegistry creatures, int entityId, ushort raceId)
     {
-        var hadRace = componentManager.GetPackedPool<RaceSlotsComponent>().TryGetReadonly(entityId, out var slotsBefore);
-        if (hadRace && (slotsBefore.Has(raceId) || slotsBefore.Race2 != RaceSlotsComponent.Empty))
+        if (componentManager.GetPackedPool<RaceSlotsComponent>().TryGetReadonly(entityId, out var slotsBefore) &&
+            (slotsBefore.Has(raceId) || slotsBefore.Race2 != RaceSlotsComponent.Empty))
         {
             return;
         }
@@ -156,20 +155,7 @@ public static class MaximumHealthShift
         }
 
         componentManager.Merge(entityId, new RaceSlotsComponent(raceId));
-
-        var race = creatures.Get(raceId).Race!;
-        if (race.BodyParts.Length == 0)
-        {
-            if (race.SimpleMaximumHealth > 0)
-            {
-                MergeBaseMaximum(componentManager, creatures, entityId, race.SimpleMaximumHealth);
-            }
-
-            return;
-        }
-
-        var firstRaceSimpleMaximum = hadRace ? creatures.Get(slotsBefore.Race1).Race!.SimpleMaximumHealth : 0f;
-        GiveFirstBody(componentManager, bodyParts, entityId, race, firstRaceSimpleMaximum);
+        GiveFirstBody(componentManager, bodyParts, entityId);
     }
 
     /// <summary>Adds raceId to an entity that already has body parts, keeping what each of them is missing.</summary>
@@ -215,12 +201,12 @@ public static class MaximumHealthShift
         }
     }
 
-    /// <summary>Gives the entity, which has just become race, the health of its first body parts, turning any simple health into them.</summary>
+    /// <summary>Gives the entity, which has just gained its first race, the health of its body parts, turning any simple health into them.</summary>
     /// <remarks>
-    /// The body plan already averages in the first race's simple maximum (BodyPlanMerge). Simple health that came from
-    /// anything else -- a chest's, a Tank's baseline -- is known only here, so its share is the entity's own scale.
+    /// Simple health (a chest's, a Tank's baseline) averages with the race's total as another race would. The body plan is
+    /// shared by every entity of the race, so that share is the entity's own scale.
     /// </remarks>
-    private static void GiveFirstBody(ComponentManager componentManager, EntityBodyParts bodyParts, int entityId, RaceFacet race, float firstRaceSimpleMaximum)
+    private static void GiveFirstBody(ComponentManager componentManager, EntityBodyParts bodyParts, int entityId)
     {
         Capture(componentManager, entityId, out var additiveSum, out var multiplicativeSum);
         var fraction = componentManager.GetPackedPool<DeadComponent>().Has(entityId) ? 0f : 1f;
@@ -232,16 +218,9 @@ public static class MaximumHealthShift
             fraction *= simpleMaximum <= 0f ? 0f : System.Math.Clamp(simple.CurrentHealth / simpleMaximum, 0f, 1f);
             simpleHealth.Remove(entityId);
 
-            if (simple.BaseMaximumHealth != firstRaceSimpleMaximum
-                && bodyParts.TryGetCurrentAndBaseMaximumTotals(entityId, out _, out var planTotal) && planTotal > 0f)
+            if (bodyParts.TryGetCurrentAndBaseMaximumTotals(entityId, out _, out var planTotal) && planTotal > 0f)
             {
-                var raceTotal = 0f;
-                foreach (var part in race.BodyParts)
-                {
-                    raceTotal += part.BaseMaximumHealth;
-                }
-
-                bodyParts.SetMaximumHealthScale(entityId, (raceTotal + simple.BaseMaximumHealth) / 2f / planTotal);
+                bodyParts.SetMaximumHealthScale(entityId, (planTotal + simple.BaseMaximumHealth) / 2f / planTotal);
             }
         }
 

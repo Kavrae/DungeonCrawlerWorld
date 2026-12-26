@@ -86,19 +86,15 @@ public sealed record BlueprintDefinition(Guid Id, string Name)
 }
 
 /// <summary>What makes a definition a race: the body plan every creature of it shares, and its default attack.</summary>
-/// <param name="BodyParts">The race's body plan, or empty for a race that uses simple health -- see EntityBodyParts.</param>
+/// <param name="BodyParts">The race's body plan, at least one part of it Vital; the build refuses a race without -- see EntityBodyParts.</param>
 /// <cleanupVersion>1</cleanupVersion>
-public sealed record RaceFacet(BodyPartTemplate[]? BodyParts = null)
+public sealed record RaceFacet(BodyPartTemplate[] BodyParts)
 {
     /// <summary>The most body parts one race can have; the build refuses a race with more, by name.</summary>
     public const int MaximumBodyParts = 16;
 
     /// <remarks>An array rather than a list: EntityBodyParts indexes it once per part on hot paths, where interface dispatch showed up in the benchmark.</remarks>
-    public BodyPartTemplate[] BodyParts { get; init; } = BodyParts ?? [];
-
-    /// <summary>The maximum health of a race with no body parts, or 0 for one that has them; the build refuses a race with both.</summary>
-    /// <remarks>Granted as simple health with the race. Merged with a race that has body parts, it scales them instead (BodyPlanMerge).</remarks>
-    public ushort SimpleMaximumHealth { get; init; }
+    public BodyPartTemplate[] BodyParts { get; init; } = BodyParts;
 
     /// <summary>The action the player's DefaultAttack slot starts with when they are this race, by Guid; null leaves the slot empty.</summary>
     /// <remarks>Only the player is given it (PlayerKit): creatures choose among the race's own Actions, and aim a melee one at their own tile.</remarks>

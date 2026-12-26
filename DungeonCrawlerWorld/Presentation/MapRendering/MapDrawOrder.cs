@@ -24,7 +24,7 @@ public enum MapDrawItemKind : byte
     /// <summary>The tile's Blocking occupant, drawn from its footprint's anchor tile (ITileProjection.AnchorTileOf).</summary>
     Blocking,
 
-    /// <summary>A Phasing occupant, drawn translucently over the Blocking one, from its footprint's anchor tile (ITileProjection.AnchorTileOf).</summary>
+    /// <summary>A living Phasing occupant, drawn translucently over the Blocking one, from its footprint's anchor tile (ITileProjection.AnchorTileOf).</summary>
     Phasing,
 
 
@@ -479,7 +479,7 @@ public sealed class MapDrawOrder
                 continue;
             }
 
-            if ((occupant.Kind & NonBlockingKind.Phasing) != 0)
+            if (!occupant.IsDead && (occupant.Kind & NonBlockingKind.Phasing) != 0)
             {
                 if (IsAnchorTile(projection, occupant, mapX, mapY))
                 {

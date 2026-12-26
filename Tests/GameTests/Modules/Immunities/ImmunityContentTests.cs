@@ -203,16 +203,6 @@ public sealed class ImmunityContentTests
     private readonly record struct DamageEvent(float Amount);
 
     [TestMethod]
-    public void ABuiltGhost_HasHealthForWhatItIsntImmuneTo()
-    {
-        var ecsContext = BuiltInTestModules.Build(GameBuildPass.CreatePlaceholderMap()).EcsContext;
-        var ghost = ecsContext.EntityManager.CreateEntity();
-        ecsContext.BuildDefinition(ghost, Ghost.Id);
-
-        Assert.IsTrue(ecsContext.ComponentManager.GetPackedPool<SimpleHealthComponent>().Has(ghost));
-    }
-
-    [TestMethod]
     public void AnEntryNamingAnImmunityNoTableHolds_FailsItsChecks()
     {
         var context = Build.Value.Context;

@@ -309,17 +309,30 @@ alongside it, found while chasing the framerate regressions that surfaced during
 
 ### Body parts / Complex health
 
-- `SimpleHealthComponent`/`SimpleHealthRegenSystem` (single pool, most races) vs opt-in
-  `BodyPartComponent` (`MultiComponentPool`, Complex -- Goblin only today). No marker component --
-  decided by which components a blueprint grants.
+- **Every race has body parts; what isn't a creature (a chest, a shrine, a shop) has simple health** (2026-12-25,
+  `PLAN-complex-health-for-every-race.md`). A race has at least one Vital part or the build refuses it by name: with none,
+  nothing could kill it. One with nothing to injure (the test dummy) declares a single part.
+- Body parts are the race's `BodyPartTemplate`s, shared, plus a `BodyPartStateComponent` a creature gets the first time
+  something happens to it. No marker component: `EntityBodyParts.Has` is what "Complex" means. Simple health is
+  `SimpleHealthComponent`, ticked by `SimpleHealthRegenSystem`.
 - `HealthQueries.TryGetTotals` is the one chokepoint for current/max HP (Simple first, else sums
   parts). Its maximum has the `MaximumHealth` stat modifiers applied -- to each part, then summed, for
   Complex -- so callers never apply them again; the base is read only as `TryGetBaseMaximum`.
 - Regen: Simple ticks its pool; Complex regens the single lowest-%-HP part per due entity.
-- Death: Simple at 0 HP. Complex the instant any Vital part hits 0 (Goblin: Head+Torso), independent
-  of summed total.
-- Non-vital part at 0 -> `IsDisabled` + 10s regen lockout (not death). Nothing reads `IsDisabled` for
-  gameplay beyond the Limb-specific-penalties note below.
+- Death: Simple at 0 HP. Complex the instant any Vital part hits 0 (Goblin and Fairy: Head, Torso, Internal), independent
+  of summed total. So the same total lasts fewer hits as parts than as simple health: a Fairy's 100 took 20 hits of 5 before
+  and takes about 13 now. Accepted: totals are a balance pass's to change.
+- **A Ghost dies only by its Binding**, the magic that holds it to the physical world: every other part can be destroyed.
+  `BodyPartType.Binding` is a type of its own so that nothing aimed at `Internal` finds it. A hybrid keeps it Vital beside the
+  other race's vital parts, at its own 10 health.
+- **A Fairy's wings keep it at full speed** while either works, whatever happens to its legs (`BodyPartEffectsSystem`).
+- Non-vital part at 0 -> `IsDisabled` + 10s regen lockout (not death). `BodyPartEffectsSystem` turns injured and disabled
+  limbs into movement and melee penalties.
+- **Measured** (headless Release A/B, seed 1, frames 600-3600, 6 runs a side): no cost found and no memory added. Median all systems
+  1.488 to 1.344 ms a frame, but runs spread 1.38-1.81 before and 1.23-2.22 after, and the builds played different worlds
+  (8,001 corpses against 2,394), so the drop isn't a saving. The health, limb, burning and poison systems together: 0.179 to
+  0.170 ms. Pools 246.9 to 246.2 MB: `BodyPartStateComponent` 5.8 to 8.5 MB, `SimpleHealthComponent` 4.0 to 0.6 MB.
+  `ItemActivationSystem`'s worst frame rose from 2-4 to 6-8 ms in every run; not traced, and within the frame limit.
 - `HealthDamage.Apply`/`HealthHeal.Apply` dispatch Simple/Complex; targeting mode (single part --
   random/most-damaged/a specific type -- or every part at once) is now shared by damage and heal, see
   "Damage/heal modifier & targeting consistency" below.
@@ -332,9 +345,9 @@ games do it). Before this the second race's parts were appended to the first's: 
 - **`BodyPlanMerge`**, a pure function over a list of `RaceFacet`s. A part matches one of the same `BodyPartType`, by name and
   then in order. Matched parts become one at the average of their maximums, vital if either was; unmatched ones are added at
   their own. So a body has the larger of the two counts of each type.
-- **A race without body parts scales the other's**, so the total is the average of the two (Goblin 390 + Fairy 100: 245). Simple
-  health that came from something else (a chest, a Tank's baseline) is known only on the entity, so its share is kept there
-  (`BodyPartStateComponent.MaximumHealthScale`). No entity ever holds both kinds of health.
+- **Simple health that gains a race becomes its parts** (a chest, a Tank's baseline), averaged with the race's total. Body plans
+  are shared, so that share is kept on the entity (`BodyPartStateComponent.MaximumHealthScale`). No entity ever holds both kinds
+  of health.
 - **Part ids never move:** the first race's parts come first and later ones only add after them, so a burning part, a wound and
   a snapshot stay on the right part.
 - **The first race sets the posture.** `VerticalPosition` only orders one race's own parts, so a matched part keeps the first
@@ -392,8 +405,9 @@ games do it). Before this the second race's parts were appended to the first's: 
 `Game/Modules/BodyPartEffects/BodyPartEffectsSystem`:
 Leg/Foot condition -> `StatModifierTarget.MovementCooldownFrames` (MovementCooldown); Arm/Hand condition ->
 `StatModifierTarget.OutgoingDamage` scoped to `ConditionTag: Tag.Melee` (DirectDamage -- see below).
-Each damaged part's own linear-lerp penalty (1x-2x step time, 1x-0x damage by HP%) compounds multiplicatively
-across however many parts the entity has. All-parts-disabled -> hard block
+Each damaged part has its own linear-lerp penalty (1x-2x step time, 1x-0x damage by HP%): Leg/Foot penalties
+compound multiplicatively across however many parts the entity has, Arm/Hand ones are averaged, so one destroyed
+hand costs its share of melee damage and never all of it. All-parts-disabled -> hard block
 (`MovementDisabledComponent`/`MeleeDisabledComponent`) replaces the multiplier. `BodyPartType.Wing`
 suppresses the penalty entirely (unused by any race yet). Movement/melee consumption landed;
 lifting/pickup gating still open.

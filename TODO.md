@@ -1146,8 +1146,8 @@ sampler's bias, the probes): that section.
   and `MovementSystem` takes it in the same frame with hundreds of entities between, so each entity's data is fetched
   from memory twice. Deciding and stepping in one pass would halve that, but changes the order entities act in (and so
   every seeded world). Decided against in the NPC behavior plan: deciding and stepping stay two systems.
-- **BurningSystem, further:** with Ghosts immune, what is left is real burns (~540 ns a simple-health tick,
-  ~400 ns a body part through `BodyPartBurningSystem`) and burns ticking on corpses (~40 k ticks in the range,
+- **Burning, further:** every creature has body parts, so its burns tick in `BodyPartBurningSystem` (~400 ns a body part) and
+  `BurningSystem` is left with objects (~540 ns a tick). What is left is real burns and burns ticking on corpses (~40 k ticks in the range,
   ~0.007 ms/frame). Poison costs the same per tick on the same target, except a body-part creature (~870 ns: it goes
   through the general complex-health path rather than straight to one part).
 - **One draw of 6-7 ms in frames 600-1500**, windowed, since tiered compilation (IMPLEMENTATION-NOTES "Staged
@@ -1464,55 +1464,6 @@ the DamageOverride generalization above. Level 0-15 normally, unlockable to 20, 
 hundreds per player. Needs a `MultiComponentPool<SkillComponent>`-shaped store (per-entity/per-skill,
 not single-instance). See Spell leveling below for the same shape at smaller scale -- share one leveling
 primitive. Consumer: Player selection menu's skill-gated detail (Presentation, below).
-
-#### Complex health for every race, or none -- decide before body parts spread further
-
-Goblin and Human (so the player) grant `BodyPartComponent`; Fairy, Ghost and every non-creature
-holder use `SimpleHealthComponent`. That split is the order the races happened to be converted in,
-not a decision. Both extremes costed against Human's 11 parts (struct sizes from `Unsafe.SizeOf`,
-per-system costs from a headless benchmark -- seed 1, frames 600-3600, `EcsContext.Update` at 1.489
-ms/frame, 2026-09-17):
-
-**Memory is the whole argument.** A part costs 48 B (32 B struct + 16 B of `MultiComponentPool` dense
-side arrays) against `SimpleHealthComponent`'s 16 B (8 B + 8 B packed) -- **528 B vs 16 B per NPC,
-33x** -- and it is paid for the whole loaded window (~660k race NPCs: 9 neighborhoods x ~73k, at 3%
-ground / 2% underground / 2% flying of 1024²), not just the simulated part of it:
-
-- All Simple: 660k instances, ~18 MB including `WorldSessionBootstrapper`'s 1.467x reserve.
-- Today (~21% complex -- goblins are 49% of the ground roll only): 1.53M parts + 522k simple, ~116 MB.
-- All Complex: **7.27M parts, ~520 MB** -- roughly +400 MB over today.
-
-Two multipliers on top of that. Dense growth is linear (`_denseGrowthAmount` = 220k), so filling
-7.27M takes ~33 `Array.Resize` passes -- ~5.7 GB copied, ending on a ~350 MB LOH array -- during
-initial population, before the startup reserve exists to help. And `BodyPartComponent` holds a
-`string Name`, so all ~520 MB is traced by every gen-2 GC, where the reference-free
-`SimpleHealthComponent[]` is skipped outright. See "Component size audit" below.
-
-**CPU is the cheap half.** Only Local plus the centre neighborhood simulate
-(`SimulatedTierCount = 2`), so the health systems see ~10.8k entity-visits/sec whatever the world
-size. Measured per visit: `SimpleHealthRegenSystem` ~135 ns; `ComplexHealthRegenSystem` ~550 ns plus
-`BodyPartEffectsSystem` ~400 ns, which has no Simple counterpart -- **~7x per visit**. Extrapolated
-to the whole population: all Simple ~0.024 ms/frame, today 0.060, all Complex ~0.17, so +8% of the
-simulation budget at the top end. What rides along with it is worth more than the regen systems
-themselves: `NpcDecisionContext.HealthFraction` (SelfHeal) and `MapViewQuery.GetHealthBarFraction` (per
-visible entity, every Draw) turn `HealthQueries.TryGetTotals` into an 11-node chain walk;
-`ComplexHealthRegenSystem.AccrueWhileFrozen` walks every part and sorts lockouts on tier promotion,
-which lands on the window shift, already the spikiest frame; and a neighborhood load becomes 807k
-`MultiComponentPool.Add` calls instead of 73k, inside `NeighborhoodStreamer`'s per-frame budget.
-
-All of it scales linearly in part count -- 11 is Human's number, 6 parts halves everything above.
-
-If every race should have body parts, these come first, then measure again:
-
-1. Replace `BodyPartComponent.Name` with a `byte` id into a shared part-template table: 32 B -> 24 B,
-   and the dense array becomes reference-free so gen-2 stops tracing 10M+ references.
-2. Materialize parts lazily -- Simple until first damage, or on entry to a simulated tier -- so
-   memory tracks the ~73k simulated instead of the 660k loaded.
-3. Cache an entity's summed current/maximum so `HealthQueries.TryGetTotals` stops being a walk.
-
-Not yet verified as an A/B: the figures above extrapolate one mixed-population benchmark rather than
-two runs with every race converted each way. Do that A/B before committing to (2), which is the
-expensive one to build.
 
 #### Grid pathfinding and navigation
 
@@ -1886,7 +1837,7 @@ Re-plan it from the state model up:
 - Presentation: the Health window shows each part's state, and the HUD/tooltips name it.
 
 Open questions: how many states, and whether they're a ladder (each worse than the last) or independent
-flags; whether Simple-health entities get any of it; how a state interacts with Maximum Health changes
+flags; how a state interacts with Maximum Health changes
 (`MaximumHealthShift`).
 
 #### Timed buffs to maximum health and ability scores
@@ -1981,9 +1932,9 @@ equipment, and this entry supersedes them once settled.
 - **Equipment** (when it lands) binds to specific limbs: a weapon held in the right hand makes that hand
   the acting limb for its attacks and occupies it, so `Grasp` pooling counts only free limbs. Until then,
   pooling chooses.
-- **Simple-health entities** have no parts: they meet every requirement at full strength. A body plan
-  with no grasping limb (a slime, a wolf) can't use `Grasp` actions at all -- content must give it
-  `Strike`-based attacks (bite) instead, checked by a content validation like `TargetingContentValidation`.
+- **A body plan with no grasping limb** (a slime, a wolf) can't use `Grasp` actions at all -- content must
+  give it `Strike`-based attacks (bite) instead, checked by a content validation like
+  `TargetingContentValidation`.
 
 **Research leads**
 - RimWorld capacities: Manipulation and Moving are computed from parts (each hand/arm contributes, a lost
@@ -2934,10 +2885,9 @@ reproduce a layout).
 
 #### Equipment (Game)
 
-Slot/stat rules. Companion to the Engine/Presentation equipment items. Once Complex health exists more
-broadly, some slot *counts* (not just which slots exist) should scale with an entity's active,
-non-disabled body parts of the matching type (a ring per finger, shrinking if a hand is lost) -- Simple
-entities keep a fixed layout.
+Slot/stat rules. Companion to the Engine/Presentation equipment items. Some slot
+*counts* (not just which slots exist) should scale with an entity's active, non-disabled body parts of
+the matching type (a ring per finger, shrinking if a hand is lost).
 - **Weapons and the default attack** (IMPLEMENTATION-NOTES "Default attack"; the race's is `RaceFacet.DefaultAttack`, and the
   binding is still the race's when it holds that action):
   - Equipping a weapon while the race's default attack is bound replaces that binding with the weapon's default

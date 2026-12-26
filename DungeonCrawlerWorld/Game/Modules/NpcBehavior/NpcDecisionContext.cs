@@ -103,16 +103,12 @@ public ref struct NpcDecisionContext : IDecisionContext
         return multiplier;
     }
 
-    /// <summary>Its total health as a share of its maximum with its MaximumHealth modifiers applied (a Boss's doubled health included); 1 for an entity with none.</summary>
+    /// <summary>How close it is to dying (HealthQueries.TryGetSurvivalFraction): its total health as a share of its maximum, or its worst vital part's when that is lower; 1 for an entity with no health.</summary>
     public float HealthFraction()
     {
         if (float.IsNaN(_healthFraction))
         {
-            _healthFraction = 1f;
-            if (HealthQueries.TryGetTotals(_services.Health, _services.BodyParts, _services.Effects.StatModifiers, EntityId, out var current, out var maximum) && maximum > 0)
-            {
-                _healthFraction = current / maximum;
-            }
+            HealthQueries.TryGetSurvivalFraction(_services.Health, _services.BodyParts, _services.Effects.StatModifiers, EntityId, out _healthFraction);
         }
 
         return _healthFraction;

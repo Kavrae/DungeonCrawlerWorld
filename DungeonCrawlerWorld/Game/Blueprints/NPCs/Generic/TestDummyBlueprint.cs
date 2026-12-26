@@ -4,6 +4,7 @@ using Game.Modules.Actions;
 using Game.Modules.Actions.Activators;
 using Game.Modules.Core.Components;
 using Game.Modules.Health;
+using Game.Modules.Health.Components;
 using Game.Modules.NpcBehavior.Behaviors;
 using Microsoft.Xna.Framework;
 
@@ -26,12 +27,13 @@ public static class TestDummyBlueprint
 
     private const string Glyph = "t";
 
-    private const ushort MaximumHealth = 200;
+    /// <summary>One Vital part: a dummy has nothing to injure.</summary>
+    private static readonly BodyPartTemplate[] BodyParts = [new BodyPartTemplate("Body", BodyPartType.Torso, 0, 200, IsVital: true)];
 
     /// <summary>Flat default for every other NPC race (see TODO.md's Stats entry) -- this dummy only needs Constitution raised for regen, not the rest.</summary>
     private const ushort DefaultAbilityScoreBaseValue = 5;
 
-    /// <summary>Maxes SimpleHealthRegenSystem's own Constitution-scaled regen ramp (MaxHealthRegenPerSecond at total 300) -- a training dummy should shrug off repeated test hits without needing a respawn.</summary>
+    /// <summary>Maxes the Constitution-scaled health regen ramp (MaxHealthRegenPerSecond at total 300) -- a training dummy should shrug off repeated test hits without needing a respawn.</summary>
     private const ushort HighRegenConstitutionBaseValue = 300;
 
     /// <summary>How long this dummy waits after Power Attack's effect actually lands before it can act again.</summary>
@@ -41,7 +43,7 @@ public static class TestDummyBlueprint
     {
         Build = Build,
         UsesActions = [BuiltInActionIds.PowerAttack],
-        Race = new RaceFacet { SimpleMaximumHealth = MaximumHealth },
+        Race = new RaceFacet(BodyParts),
         Behaviors = [new(BuiltInBehaviorIds.EngageMelee, Rank: 3)],
         Appearance = new() { Name = Name, Description = Description, Glyph = Glyph, GlyphColor = Color.Purple, SpriteId = AppearanceFacet.NoSprite }
     };

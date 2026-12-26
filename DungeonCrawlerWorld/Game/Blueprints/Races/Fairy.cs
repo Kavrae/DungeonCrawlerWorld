@@ -5,6 +5,8 @@ using Game.Modules.AbilityScores;
 using Game.Modules.Actions;
 using Game.Modules.Actions.Activators;
 using Game.Modules.Core.Components;
+using Game.Modules.Health;
+using Game.Modules.Health.Components;
 using Game.Modules.Mana.Components;
 using Game.Modules.Movement.Components;
 using Game.Modules.Sight;
@@ -27,7 +29,27 @@ public static class Fairy
 
     public static readonly AppearanceFacet Appearance = new() { DisplayNames = DisplayNames, Description = Description, Glyph = "f", GlyphColor = Color.DeepPink, SpriteId = AppearanceFacet.NoSprite };
 
-    private const ushort MaximumHealth = 100;
+    /// <summary>A fairy's thirteen body parts, Head, Torso and Internal Vital, summing to 100.</summary>
+    /// <remarks>
+    /// The one race with wings: while either works, injured legs don't slow it (BodyPartEffectsSystem). VerticalPosition:
+    /// Head 5, Torso/Internal/Wings 4, Arms 3, Hands 2, Legs 1, Feet 0.
+    /// </remarks>
+    public static readonly BodyPartTemplate[] BodyParts =
+    [
+        new BodyPartTemplate("Head", BodyPartType.Head, 5, 14, IsVital: true),
+        new BodyPartTemplate("Torso", BodyPartType.Torso, 4, 20, IsVital: true),
+        new BodyPartTemplate("Internal", BodyPartType.Internal, 4, 10, IsVital: true),
+        new BodyPartTemplate("Left Wing", BodyPartType.Wing, 4, 10, IsVital: false),
+        new BodyPartTemplate("Right Wing", BodyPartType.Wing, 4, 10, IsVital: false),
+        new BodyPartTemplate("Left Arm", BodyPartType.Arm, 3, 5, IsVital: false),
+        new BodyPartTemplate("Right Arm", BodyPartType.Arm, 3, 5, IsVital: false),
+        new BodyPartTemplate("Left Hand", BodyPartType.Hand, 2, 3, IsVital: false),
+        new BodyPartTemplate("Right Hand", BodyPartType.Hand, 2, 3, IsVital: false),
+        new BodyPartTemplate("Left Leg", BodyPartType.Leg, 1, 7, IsVital: false),
+        new BodyPartTemplate("Right Leg", BodyPartType.Leg, 1, 7, IsVital: false),
+        new BodyPartTemplate("Left Foot", BodyPartType.Foot, 0, 3, IsVital: false),
+        new BodyPartTemplate("Right Foot", BodyPartType.Foot, 0, 3, IsVital: false),
+    ];
 
     /// <summary>Hardcoded stopgap until the Additive/Multiplicative bonuses system exists -- see TODO.md.</summary>
     private const ushort QuickAttackDamage = 3;
@@ -82,7 +104,7 @@ public static class Fairy
         Build = Build,
         UsesItems = NPCs.TemporaryNpcLootGrant.AllCoreItemIds,
         Appearance = Appearance,
-        Race = new RaceFacet { SimpleMaximumHealth = MaximumHealth, DefaultAttack = BuiltInActionIds.Spark },
+        Race = new RaceFacet(BodyParts) { DefaultAttack = BuiltInActionIds.Spark },
         Actions = ActionGrants,
         Behaviors = StandardBehaviors.Grants,
         Layer = MapLayer.Flying

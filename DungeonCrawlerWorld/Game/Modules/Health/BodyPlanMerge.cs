@@ -14,15 +14,11 @@ namespace Game.Modules.Health;
 /// an entity gains a race. The first race also sets the posture: a matched part stays at the height the body already had
 /// it, and an added one is placed between the parts the two share (see <see cref="PlaceBetweenSharedParts"/>).
 /// </para>
-/// <para>
-/// A race with no body parts adds none. Its simple maximum health scales every part alike instead, so the body's total is
-/// the average over all the races.
-/// </para>
 /// </remarks>
 /// <cleanupVersion>1</cleanupVersion>
 public static class BodyPlanMerge
 {
-    /// <summary>Merges the races' body plans, first race first. Empty when none has body parts.</summary>
+    /// <summary>Merges the races' body plans, first race first.</summary>
     public static BodyPartTemplate[] Merge(params ReadOnlySpan<RaceFacet> races)
     {
         var merged = new List<MergedPart>();
@@ -31,31 +27,7 @@ public static class BodyPlanMerge
             AddRace(merged, race.BodyParts);
         }
 
-        var scale = SimpleHealthScale(merged.Sum(static part => part.MaximumHealthSum / part.RaceCount), races);
-        return [.. merged.Select(part => part.Template with { BaseMaximumHealth = part.MaximumHealthSum / part.RaceCount * scale })];
-    }
-
-    /// <summary>What each part's maximum is multiplied by so that a body of total health, shared by every race with body parts, averages in the simple health of the races without.</summary>
-    private static float SimpleHealthScale(float total, ReadOnlySpan<RaceFacet> races)
-    {
-        var bodyRaceCount = 0;
-        var simpleRaceCount = 0;
-        var simpleSum = 0f;
-        foreach (var race in races)
-        {
-            if (race.BodyParts.Length > 0)
-            {
-                bodyRaceCount++;
-            }
-            else if (race.SimpleMaximumHealth > 0)
-            {
-                simpleRaceCount++;
-                simpleSum += race.SimpleMaximumHealth;
-            }
-        }
-
-        return simpleRaceCount == 0 || total <= 0f ? 1f
-            : (total * bodyRaceCount + simpleSum) / (bodyRaceCount + simpleRaceCount) / total;
+        return [.. merged.Select(part => part.Template with { BaseMaximumHealth = part.MaximumHealthSum / part.RaceCount })];
     }
 
     private static void AddRace(List<MergedPart> merged, BodyPartTemplate[] raceParts)
@@ -71,7 +43,7 @@ public static class BodyPlanMerge
         }
 
         var bodyHeights = merged.Count == 0 ? (Lowest: 0f, Highest: 0f) : HeightsOf(merged.Select(static part => part.Template));
-        var raceHeights = raceParts.Length == 0 ? (Lowest: 0f, Highest: 0f) : HeightsOf(raceParts);
+        var raceHeights = HeightsOf(raceParts);
         var isFirstBody = merged.Count == 0;
 
         for (var index = 0; index < raceParts.Length; index++)

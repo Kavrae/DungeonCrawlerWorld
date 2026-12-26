@@ -68,7 +68,7 @@ public sealed class EntityActionsTests
         var blueprints = new BlueprintRegistry();
         blueprints.Register(new BlueprintDefinition(RaceId, "Test Race")
         {
-            Race = new RaceFacet(),
+            Race = TestRaces.OnePart(),
             Actions = [new ActionGrant(RacialActionId, ActionWithDamage(RacialActionId, "Racial Attack", 11, cooldownFrames: 40))],
         });
         blueprints.Register(new BlueprintDefinition(ClassId, "Test Class") { Class = new ClassFacet(), Actions = [new ActionGrant(ClassActionId)] });

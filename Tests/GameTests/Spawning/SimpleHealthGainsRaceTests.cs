@@ -23,14 +23,14 @@ using Microsoft.Xna.Framework;
 
 namespace Tests.GameTests.Spawning;
 
-/// <summary>A race with body parts and one with simple health on the same entity: one body, scaled by both, and never both kinds of health.</summary>
+/// <summary>Something with simple health of its own (a chest, a Tank's baseline) that gains a race: its health becomes the race's body parts, and it never holds both kinds.</summary>
 [TestClass]
-public sealed class SimpleHealthRaceTests
+public sealed class SimpleHealthGainsRaceTests
 {
     private const float Tolerance = 0.01f;
     private const float GoblinTotal = 390f;
-    private const float FairyMaximum = 100f;
-    private const float GhostMaximum = 50f;
+    private const float ChestMaximum = 100f;
+    private const float GoblinChestTotal = (GoblinTotal + ChestMaximum) / 2f;
 
     private static GameBuildPassResult Build()
     {
@@ -106,107 +106,16 @@ public sealed class SimpleHealthRaceTests
     private static float CurrentTotal(GameBuildPassResult build, int entityId) => PartsOf(build, entityId).Sum(part => part.CurrentHealth);
 
     [TestMethod]
-    [DataRow(true, DisplayName = "Goblin first")]
-    [DataRow(false, DisplayName = "Fairy first")]
-    public void AGoblinFairy_HasAGoblinsPartsAtTheAverageTotal_HoweverItCameToBe(bool isGoblinFirst)
+    public void AHalfDeadChestBossThatGainsARace_IsAtHalfOfItsDoubledMaximums()
     {
         var build = Build();
-        var (first, second) = isGoblinFirst ? (Goblin.Id, Fairy.Id) : (Fairy.Id, Goblin.Id);
-
-        var spawned = Spawn(build, first, second);
-        var gained = Spawn(build, first);
-        Apply(build, gained, second);
-
-        AssertGoblinBody(build, spawned, (GoblinTotal + FairyMaximum) / 2f);
-        AssertGoblinBody(build, gained, (GoblinTotal + FairyMaximum) / 2f);
-        Assert.IsFalse(build.EcsContext.ComponentManager.GetPackedPool<BodyPartStateComponent>().Has(gained), "Unhurt, so it needs no state of its own.");
-    }
-
-    [TestMethod]
-    public void TheBuiltInGoblinFairy_HasBodyPartsOnly()
-    {
-        var build = Build();
-
-        var entityId = build.Factory.Spawn(SpawnRequest.At(build.Context.Definitions.GetId(GoblinFairy.Id), new Vector3Int(5, 5, (int)MapLayer.Ground)));
-
-        AssertGoblinBody(build, entityId, 245f);
-    }
-
-    [TestMethod]
-    public void AHalfDeadFairyThatGainsGoblin_HasEveryPartAtHalf()
-    {
-        var build = Build();
-        var entityId = Spawn(build, Fairy.Id);
-        SetSimpleHealth(build, entityId, 50f);
+        var entityId = Spawn(build, TreasureChest.Id, Boss.Id);
+        Assert.AreEqual(2f * ChestMaximum, SimpleHealthOf(build, entityId).CurrentHealth);
+        SetSimpleHealth(build, entityId, ChestMaximum);
 
         Apply(build, entityId, Goblin.Id);
 
-        AssertGoblinBody(build, entityId, 245f, fraction: 0.5f);
-        Assert.IsFalse(PartsOf(build, entityId).Any(part => part.IsDisabled));
-    }
-
-    [TestMethod]
-    public void AHalfDeadFairyBossThatGainsGoblin_IsAtHalfOfItsDoubledMaximums()
-    {
-        var build = Build();
-        var entityId = Spawn(build, Fairy.Id, Boss.Id);
-        Assert.AreEqual(2f * FairyMaximum, SimpleHealthOf(build, entityId).CurrentHealth);
-        SetSimpleHealth(build, entityId, FairyMaximum);
-
-        Apply(build, entityId, Goblin.Id);
-
-        AssertGoblinBody(build, entityId, 245f, fraction: 0.5f, modifier: 2f);
-    }
-
-    [TestMethod]
-    public void AHurtGoblinThatGainsFairy_KeepsWhatEachPartIsMissing()
-    {
-        var build = Build();
-        var entityId = Spawn(build, Goblin.Id);
-        BodyParts(build).Damage(entityId, partId: 1, amount: 30, EmptyPools.Multi<Game.Modules.StatModifiers.Components.StatModifierComponent>(), now: 0, lockoutFrames: 0, out _);
-
-        Apply(build, entityId, Fairy.Id);
-
-        Assert.IsFalse(HasSimpleHealth(build, entityId));
-        foreach (var part in PartsOf(build, entityId))
-        {
-            Assert.AreEqual(part.BaseMaximumHealth - (part.PartId == 1 ? 30f : 0f), part.CurrentHealth, Tolerance, part.Name);
-        }
-    }
-
-    [TestMethod]
-    [DataRow(true)]
-    [DataRow(false)]
-    public void TwoRacesWithoutBodyParts_AverageTheirSimpleHealth(bool isSpawnedAsBoth)
-    {
-        var build = Build();
-        var entityId = isSpawnedAsBoth ? Spawn(build, Fairy.Id, Ghost.Id) : Spawn(build, Fairy.Id);
-        if (!isSpawnedAsBoth)
-        {
-            Apply(build, entityId, Ghost.Id);
-        }
-
-        var health = SimpleHealthOf(build, entityId);
-
-        Assert.IsEmpty(PartsOf(build, entityId));
-        Assert.AreEqual((FairyMaximum + GhostMaximum) / 2f, health.BaseMaximumHealth, Tolerance);
-        Assert.AreEqual(health.BaseMaximumHealth, health.CurrentHealth, Tolerance);
-    }
-
-    [TestMethod]
-    public void AThirdRaceWithoutBodyParts_ChangesNoHealth()
-    {
-        var build = Build();
-        var hybrid = Spawn(build, Goblin.Id, Human.Id);
-        var before = PartsOf(build, hybrid);
-        var simple = Spawn(build, Fairy.Id, Ghost.Id);
-
-        Apply(build, hybrid, Fairy.Id);
-        Apply(build, simple, Goblin.Id);
-
-        CollectionAssert.AreEqual(before, PartsOf(build, hybrid));
-        Assert.IsFalse(HasSimpleHealth(build, hybrid));
-        Assert.AreEqual(75f, SimpleHealthOf(build, simple).BaseMaximumHealth, Tolerance);
+        AssertGoblinBody(build, entityId, GoblinChestTotal, fraction: 0.5f, modifier: 2f);
     }
 
     [TestMethod]
@@ -249,30 +158,24 @@ public sealed class SimpleHealthRaceTests
     }
 
     [TestMethod]
-    public void ACorpse_GainsNoHealth_FromEitherKindOfRace()
+    public void ACorpseWithSimpleHealth_GainsNoHealthFromARace()
     {
         var build = Build();
-        var fairyToGoblin = Spawn(build, Fairy.Id);
-        var ghostToFairy = Spawn(build, Ghost.Id);
-        foreach (var entityId in (int[])[fairyToGoblin, ghostToFairy])
-        {
-            SetSimpleHealth(build, entityId, 0f);
-            build.Context.EffectServices.DeadEntities.Add(entityId, new DeadComponent(ActionSource.Admin, DiedAtFrame: 0));
-        }
+        var entityId = Spawn(build, TreasureChest.Id);
+        SetSimpleHealth(build, entityId, 0f);
+        build.Context.EffectServices.DeadEntities.Add(entityId, new DeadComponent(ActionSource.Admin, DiedAtFrame: 0));
 
-        Apply(build, fairyToGoblin, Goblin.Id);
-        Apply(build, ghostToFairy, Fairy.Id);
+        Apply(build, entityId, Goblin.Id);
 
-        Assert.IsFalse(HasSimpleHealth(build, fairyToGoblin));
-        Assert.IsTrue(PartsOf(build, fairyToGoblin).All(part => part.CurrentHealth == 0f && part.IsDisabled));
-        Assert.AreEqual(0f, SimpleHealthOf(build, ghostToFairy).CurrentHealth);
+        Assert.IsFalse(HasSimpleHealth(build, entityId));
+        Assert.IsTrue(PartsOf(build, entityId).All(part => part.CurrentHealth == 0f && part.IsDisabled));
     }
 
     [TestMethod]
-    public void AConvertedCreature_TakesDamageHealsAndPays_ThroughItsBody()
+    public void AConvertedChest_TakesDamageHealsAndPays_ThroughItsBody()
     {
         var build = Build();
-        var entityId = Spawn(build, Fairy.Id);
+        var entityId = Spawn(build, TreasureChest.Id);
         SetSimpleHealth(build, entityId, 50f);
         Apply(build, entityId, Goblin.Id);
         var context = ContextFor(build, entityId);
@@ -285,16 +188,16 @@ public sealed class SimpleHealthRaceTests
         Assert.AreEqual(total - 12f, CurrentTotal(build, entityId), Tolerance);
 
         new DirectHeal(PercentOfMaxHealth: 100f).Apply(in context);
-        AssertGoblinBody(build, entityId, 245f);
+        AssertGoblinBody(build, entityId, GoblinChestTotal);
     }
 
     [TestMethod]
-    public void AConvertedCreature_IsPoisonedAndRegenerates_ThroughItsBody()
+    public void AConvertedTank_IsPoisonedAndRegenerates_ThroughItsBody()
     {
         var build = Build();
-        var poisoned = Spawn(build, Fairy.Id);
+        var poisoned = Spawn(build, Tank.Id);
         Apply(build, poisoned, Goblin.Id);
-        var regenerating = Spawn(build, Fairy.Id);
+        var regenerating = Spawn(build, Tank.Id);
         SetSimpleHealth(build, regenerating, 50f);
         Apply(build, regenerating, Goblin.Id);
         var poisonedBefore = CurrentTotal(build, poisoned);

@@ -34,7 +34,7 @@ public sealed class HybridSizeTests
             var id = Guid.NewGuid();
             return Session.Catalogs.Definitions.Register(new BlueprintDefinition(id, $"Race {id}")
             {
-                Race = new RaceFacet { SimpleMaximumHealth = 10 },
+                Race = TestRaces.OnePart(),
                 Size = new Vector2Byte((byte)width, (byte)height),
                 Appearance = new AppearanceFacet { Name = "Sized", Description = "A test race.", Glyph = "s", GlyphColor = Microsoft.Xna.Framework.Color.White, SpriteId = AppearanceFacet.NoSprite },
             });
@@ -262,7 +262,7 @@ public sealed class HybridSizeTests
         scene.RunFrames(2);
         Assert.AreEqual(5, scene.Session.Views.AuraView.FieldPowerAt(21, 11, Ground, auraId));
 
-        var rooted = definitions.Register(new BlueprintDefinition(Guid.NewGuid(), "Rooted race") { Race = new RaceFacet() });
+        var rooted = definitions.Register(new BlueprintDefinition(Guid.NewGuid(), "Rooted race") { Race = TestRaces.OnePart() });
         scene.Session.Internals.Factory.Apply(dummy, rooted);
         scene.RunFrames(2);
 

@@ -22,7 +22,8 @@ namespace Game.Modules.BodyPartEffects.Systems;
 /// <remarks>
 /// Each due entity's own Leg/Foot parts compound multiplicatively (per-part 1x at 100% HP up to
 /// 2x at 0% HP) into a single StatModifierTarget.MovementCooldownFrames debuff; Arm/Hand parts
-/// compound (per-part 1x down to 0x) into a StatModifierTarget.OutgoingDamage debuff scoped to
+/// average (per-part 1x down to 0x, so one destroyed hand costs its share of melee damage, never all
+/// of it) into a StatModifierTarget.OutgoingDamage debuff scoped to
 /// GameTags.DeliveryMelee via StatModifierComponent.ConditionTag (melee-only, unlike the movement debuff
 /// above, which applies unconditionally). A non-disabled
 /// Wing part suppresses the leg penalty (and the hard block below) entirely, checked before
@@ -130,9 +131,9 @@ public sealed class BodyPartEffectsSystem : ITieredSystem
 
     private void SyncArmPenalty(int entityId, float maximumHealthAdditive, float maximumHealthMultiplicative)
     {
-        var anyArmOrHand = false;
+        var armAndHandCount = 0;
         var allDisabled = true;
-        var combinedMultiplier = 1f;
+        var healthFractionSum = 0f;
 
         foreach (var part in _bodyParts.Parts(entityId))
         {
@@ -142,12 +143,12 @@ public sealed class BodyPartEffectsSystem : ITieredSystem
                 continue;
             }
 
-            anyArmOrHand = true;
+            armAndHandCount++;
             allDisabled &= part.IsDisabled;
-            combinedMultiplier *= HealthFraction(part, maximumHealthAdditive, maximumHealthMultiplicative);
+            healthFractionSum += HealthFraction(part, maximumHealthAdditive, maximumHealthMultiplicative);
         }
 
-        if (!anyArmOrHand)
+        if (armAndHandCount == 0)
         {
             _meleeDisabled.Remove(entityId);
             RemoveModifier(entityId, StatModifierTarget.OutgoingDamage, GameTags.DeliveryMelee);
@@ -166,7 +167,7 @@ public sealed class BodyPartEffectsSystem : ITieredSystem
         }
 
         _meleeDisabled.Remove(entityId);
-        SyncModifier(entityId, StatModifierTarget.OutgoingDamage, combinedMultiplier, GameTags.DeliveryMelee);
+        SyncModifier(entityId, StatModifierTarget.OutgoingDamage, healthFractionSum / armAndHandCount, GameTags.DeliveryMelee);
     }
 
     /// <summary>The part's current health over its maximum with the entity's MaximumHealth modifiers applied, clamped to [0, 1].</summary>

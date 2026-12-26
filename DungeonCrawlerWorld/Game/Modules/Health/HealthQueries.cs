@@ -51,6 +51,40 @@ public static class HealthQueries
         return any;
     }
 
+    /// <summary>How close entityId is to dying, from 1 (unhurt) to 0: its total health as a share of its maximum, or its worst vital part's share when that is lower; false for an entity with no health.</summary>
+    /// <remarks>A vital part at 0 kills whatever the rest of the body holds, so the total alone reads a nearly dead creature as healthy. MaximumHealth modifiers are applied, as in TryGetTotals.</remarks>
+    public static bool TryGetSurvivalFraction(
+        PackedComponentPool<SimpleHealthComponent> simpleHealth,
+        EntityBodyParts bodyParts,
+        MultiComponentPool<StatModifierComponent> statModifiers,
+        int entityId,
+        out float survivalFraction)
+    {
+        survivalFraction = 1f;
+        if (!TryGetTotals(simpleHealth, bodyParts, statModifiers, entityId, out var current, out var maximum) || maximum <= 0f)
+        {
+            return false;
+        }
+
+        survivalFraction = current / maximum;
+        if (simpleHealth.Has(entityId))
+        {
+            return true;
+        }
+
+        StatModifierMath.GetSums(statModifiers, entityId, StatModifierTarget.MaximumHealth, out var additiveSum, out var multiplicativeSum);
+        foreach (var part in bodyParts.Parts(entityId))
+        {
+            var vitalMaximum = part.IsVital ? StatModifierMath.CalculateTotal(part.BaseMaximumHealth, additiveSum, multiplicativeSum) : 0f;
+            if (vitalMaximum > 0f)
+            {
+                survivalFraction = MathF.Min(survivalFraction, part.CurrentHealth / vitalMaximum);
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>Its maximum health with its MaximumHealth modifiers applied -- what DirectDamage's and DirectHeal's percent-of-maximum amounts read.</summary>
     public static bool TryGetEffectiveMaximum(
         PackedComponentPool<SimpleHealthComponent> simpleHealth,

@@ -97,6 +97,7 @@ public static class BodyPartText
         BodyPartType.Foot => "a foot",
         BodyPartType.Internal => "an internal organ",
         BodyPartType.Wing => "a wing",
+        BodyPartType.Binding => "the binding",
         _ => type.ToString().ToLowerInvariant(),
     };
 }
