@@ -8,7 +8,7 @@ using UIEngine.TileMaps;
 namespace Presentation.MapRendering;
 
 /// <summary>What a flyer makes out of creatures on Ground below, small and blurred: the one rule for where, read by the map and the Inspection window, and how small and how blurred.</summary>
-/// <remarks>PLAN-map-layer-interaction.md, Decision 1. Only Ground is seen so, and only from Flying; which creatures are is the sight's to say (IMapSight.MakesOutBelow).</remarks>
+/// <remarks>IMPLEMENTATION-NOTES "Bird's-eye view". Only Ground is seen so, and only from Flying; which creatures are is the sight's to say (IMapSight.MakesOutBelow).</remarks>
 public static class BirdsEyeView
 {
     /// <summary>How large a creature is drawn, as a fraction of its size on its own layer.</summary>

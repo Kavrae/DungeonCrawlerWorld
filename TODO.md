@@ -8,7 +8,7 @@ Stances wait on a reversible `StatModifierGrant`: a toggle may only hold what it
 # Long-Term TODOs
 
 Non-urgent architectural items worth revisiting later. Organized by layer (Engine, Game, Presentation,
-Global), each split High/Medium/Low priority. Landed work lives in `IMPLEMENTATION-NOTES.md`, not here
+Global), each split High/Medium/Low priority. Landed work lives in `ImplementationNotes/` (index: `IMPLEMENTATION-NOTES.md`), not here
 -- cross-referenced by name where a still-open item depends on it.
 
 ## Engine
@@ -25,8 +25,7 @@ controls"); type-ahead in open lists, closed dropdown fields and list views (IMP
 Still open:
 - **TextBox**: IME composition (a candidate window for languages typed through one) and spell-check.
 - **Button**: access keys (Alt+letter, the letter underlined).
-- **ListView**: resizing a column by dragging its header edge, and reordering columns. Multi-select is "Multi-select in
-  lists and the Workshop" (below).
+- **ListView**: resizing a column by dragging its header edge, and reordering columns.
 - **ListEditor**: drag to reorder.
 - **SplitPane**: moving the splitter from the keyboard, collapsing a pane with a double-click on it, and remembering its size.
 - **Folder**: opening and closing from the keyboard (Enter/Space on a focused icon), and an open/close animation.
@@ -35,42 +34,6 @@ Still open:
 - **MultiChoiceField**: Up/Down while closed have no meaning for several choices -- decide whether Down should still open it (it does today).
 - **Missing controls**: radio buttons (a ToggleList with one choice), a slider, a progress bar and busy indicator (FractionBarElement half covers progress), a tree view, a tab strip as a control of its own, a date and time picker, a status bar, and a toolbar overflow menu.
 - **Across every control**: an accessibility layer (screen readers -- nothing exists), focus reachable everywhere by keyboard (a window can be finished without the mouse: WCAG 2.1.1), scaling with high-DPI and a user font-size setting (sizes are pixel constants: `RowHeight`, `WindowChrome`), and per-state styles in a theme (colours are static palette fields).
-
-#### Multi-select in lists and the Workshop
-
-**Planned:** `PLAN-multi-select.md` (confirmed 2026-12-13). Follow-up: "MultiChoiceField: range and toggle gestures in
-its list" (Engine, Medium).
-
-Lists select one item at a time. Select several with the standard gestures, in UIEngine (no IDE or game concept, as
-`ListFilter` is), then use it in the Workshop's browsers.
-- **The gestures**, as Windows Explorer and the WPF/WinForms list controls do them: Ctrl+click toggles one item, keeping
-  the rest; Shift+click selects the range from the anchor (the last item clicked without Shift) to the clicked one,
-  replacing the selection; Ctrl+Shift+click adds that range; Ctrl+A selects everything listed; Shift+Up/Down/Page
-  Up/Page Down/Home/End extend from the anchor through `ListKeyNavigation`; Ctrl+Up/Down move focus without changing the
-  selection and Ctrl+Space toggles the focused item; Escape, or a plain click, goes back to one item. Decide whether a
-  drag over empty space selects a rectangle (Explorer) or nothing (most lists).
-- **One selection model** (`ListSelection`, UIEngine): the selected items, the anchor and the focused item, and one
-  `SelectionChanged` event. `ListView` uses it first; then every control that lists things a user picks several of:
-  the Workshop browsers' record lists (`RecordBrowserTab`), `ListEditor`, `MultiChoiceField`'s list, and the game's
-  grids where it helps (several inventory cells to drop or sell). A control opts in; single-select stays the default.
-- **A list that hides a selected item** (a filter, a search) keeps it selected and says how many are hidden ("3
-  selected, 1 hidden"), as the browser pins a hidden selected record today; a command acts on every selected item,
-  listed or not, and says so.
-- **The Workshop:** select several records in a browser, then
-  - **Delete** (Delete key, the command bar, the right-click menu): one undo step for all of them, refused as a whole
-    when any one is refused, naming which (`ContentWorkspace.DeleteRefusal` per record);
-  - **Copy** (Ctrl+C) and **Paste** (Ctrl+V): the records as text, one JSON line each, pasted as new records with new
-    Guids and " copy" names, one step; a pasted line that doesn't decode is pasted as a draft with its problem, as an
-    edited record is. Paste into another tab is refused unless the line is that table's;
-  - Disable, Enable and Publish on all of them, each one step, as later uses of the same selection;
-  - the inspector and preview show the record the selection was last extended to (the focused one), and the title
-    says how many are selected.
-- "Workshop bulk editing" (Medium) builds on this: setting one field on every selected record. The retired
-  SpriteManifestBuilder deleted several entries at once (`PLAN-workshop-edit-sprites.md` Decision 12); this is
-  that, for every tab.
-- Checks: Shift+click then Ctrl+click in the Items browser and see exactly the expected rows; delete five drafts in one
-  step and undo it; copy three actions, paste them, and find three new drafts that publish; a refused delete names the
-  record that refused it; the same gestures behave the same in a `ListView` outside the Workshop.
 
 #### Class exceptions: runtime class grants
 
@@ -188,7 +151,6 @@ A mod's `Definitions/Sprites.jsonl` and `Sheets.jsonl` are read as layers, as it
 - A mod's sheets name their PNGs under the game's own `Content/Spritesheets`, so a mod can't ship art yet. Give each
   layer its own sheets folder, a sheet's path relative to its layer's, with `SpriteSheetService` resolving a sheet's
   file through the layer that holds it.
-- `PLAN-workshop-edit-sprites.md`, "Not built by this plan".
 
 #### Drag-and-drop reorder: sprite cells first, then any list
 
@@ -277,7 +239,7 @@ free hotbar slot where there is one -- so a change can be tried at once without 
 
 #### Workshop bulk editing: a table view, multi-select edits and queries
 
-The editing tabs edit one record at a time (`PLAN-workshop-edit-items.md` "Not built by this plan": multi-select
+The editing tabs edit one record at a time (not built: multi-select
 editing, copy and paste of fields or entries, search across field values). Balancing is comparing and changing one
 value across many records, which is what spreadsheets and grid editors are used for. Add, on the workspace's documents
 and log so every edit is an ordinary one -- checked, previewed, undone, saved and published as today:
@@ -352,8 +314,8 @@ table view there shows whatever these leave.
 - **One state, however it is entered.** Decide between a builder (rows of path, comparison, value, in a popup from
   the filter menu) and typed text (`damage.fire > 10`), or both. If typed, the text is the query and its chip is
   that text -- never a second state beside it -- with suggestions as it is typed and a mistyped query refused with
-  where it went wrong, not silently matching nothing. The filters plan chose not to type its fixed choices
-  (Decision 2); revisit that here so there is one rule for both.
+  where it went wrong, not silently matching nothing. The filters plan chose not to type its fixed choices;
+  revisit that here so there is one rule for both.
 - **The search box, if queries are typed:** it is one line about 220 px wide today. Decide whether it becomes a
   multi-line `TextBox` that grows and shrinks with its text (the list below taking what is left, as it does for the
   chip row), or whether a query is typed in a popup of its own and shown as a chip.
@@ -389,7 +351,7 @@ record and the copy never hears of the original again. The plan settles:
 
 Plan (design first, no code yet). Today a publish that finds a record's master line changed on disk since it was opened
 (git, another editor) refuses it, keeps it in Drafts and offers Reload Master, which takes the line on disk as the
-baseline and keeps the edits (`PLAN-workshop-draft-to-master-compare.md` Decision 9; `ContentSaver.RefuseMovedMaster`,
+baseline and keeps the edits (`ContentSaver.RefuseMovedMaster`,
 `ContentEditingTable.ReloadMaster`). Reload doesn't merge: the record still holds the old values of whatever the
 outside change touched, so publishing after it undoes that change -- shown in Changes, but easy to miss. Reload stays
 manual until this lands, never automatic.
@@ -420,7 +382,7 @@ is refused naming it, with both values; a list entry added on each side merges o
 
 #### Workshop field compare: a mod's record against its mod's line
 
-The compare against master is built (`PLAN-workshop-draft-to-master-compare.md`, complete 2026-11-15; IMPLEMENTATION-NOTES
+The compare against master is built (2026-11-15; IMPLEMENTATION-NOTES
 "Workshop compare with master"): markers and revert in the inspector, Changes, To Publish, Compare Previews. What is
 left waits on "Workshop: plan editing mods, layer by layer": once a mod's records are editable, a record a mod owns or
 replaces compares against that mod's line, its origin -- the layer it was opened from and is published to, read from
@@ -484,20 +446,30 @@ summing every effect at each read.
 
 The game starts into a Main Menu instead of loading everything at startup; a Mod menu views, adds, deletes, enables and
 disables the mods in `%LocalAppData%\DungeonCrawlerWorld\Mods\`, and starting a game from the menu loads everything that
-loads at startup today, with the enabled mods. The recommendation, and how other games do it, is in
-PLAN-data-driven-actions-and-items.md, "Later: mods chosen in a Mod menu, loaded per session":
+loads at startup today, with the enabled mods. Recommended 2026-11-05, not yet
+decided:
 - Load each mod DLL from its bytes (`LoadFromStream`), so the player's files are never locked.
+  Copy only what can't load from memory (a native library), into a per-session folder under
+  `%LocalAppData%\DungeonCrawlerWorld\`, never `bin`.
 - Snapshot each mod's tables into a hash-keyed cache on disk when the session starts: by-id loading reads offsets into
-  them later, and holding them in memory would cost twice their size.
-- Read assets once and release them, never copied. Mod sprites and lazily loaded textures are what an asset pack waits on.
+  them later, and holding them in memory would cost twice their size. The cache is `%LocalAppData%\DungeonCrawlerWorld\Cache\`;
+  an unchanged mod reuses its copy.
+- Read assets once and release them (opened sharing read and delete), never copied. An asset pack waits on mod sprites and on
+  textures loaded the first time a sprite is drawn, with a texture-memory gauge.
 - Cache each mod's validation by its hash, master's and the game's version (every start trial-builds every mod today):
   a matching start skips the trial, and the session skips per-record checks for validated layers -- safe only because
   it reads the hash-checked table cache. Saves are always checked, file and decode checks are never skipped, and there
-  is one decoder, never a second unchecked one.
-- Let mods require other mods, and check the whole enabled set once before the session.
-- Widen aura ids (256 a session).
-- Keep enabled state and load order in a mod-list file.
-- Unload the mods' collectible load contexts when the session ends, with a test that they are collected.
+  is one decoder, never a second unchecked one. Measure before skipping checks on master's records: they are a small
+  share of a decode.
+- Let mods require other mods, with a trial including them, and check the whole enabled set once before the session, for what
+  one-mod trials can't see: two mods replacing one module, overlapping placements, conflicting records.
+- Widen aura ids (bytes, 256 a session; nothing persists one). Blueprints, tags and terrain are 16-bit.
+- Keep enabled state and load order in a mod-list file, as Factorio's `mod-list.json` and RimWorld's `ModsConfig.xml` do; a
+  disabled mod stays in its folder.
+- Unload the mods' collectible load contexts when the session ends, with a test that they are collected (a static, cache
+  or event handler holding a mod's type keeps them loaded).
+- Others: RimWorld, Minecraft and Stardew restart to change mods; Factorio reloads its mod state before the next game; Mod
+  Organizer 2 overlays mods without touching the originals.
 
 Supersedes "Reload mods without restarting" below once it lands.
 
@@ -511,7 +483,7 @@ even where nothing in Game or Presentation uses them yet. That covers events, ov
 raised where the state changes, a default-bodied interface member caught by `InputHookImplementationTests`,
 or a listener-null-checked channel.
 
-Gaps already known (from PLAN-wrapcontent-sizing.md, 2026-11-01):
+Gaps already known (2026-11-01):
 - **`Element`** raises `Resized`, `ContentResized`, `Moved`, `DisplayModeChanged`, `FocusChanged`,
   `Opened` and `Closed`, but has no `VisibilityChanged`, `ChildAdded`/`ChildRemoved`, `ScrollOffsetChanged`
   or `MaxScrollOffsetChanged`. Code that cares watches by polling or by hooking the call site instead.
@@ -580,9 +552,9 @@ Code that must react when a component is added or removed on any entity has two 
 `ComponentChanged`/`ComponentRemoving` events (Packed and Multi pools only, subscribed by timer wheels,
 stripe sets and relationships) and `EntityManager.EntityDestroying` (every entity, whatever it holds).
 State kept outside the pools about an entity (map footprint, aura sources, UI selections, tier
-membership) has to remember to let go at `EntityDestroying`, and CLAUDE.md carries that as a rule
+membership) has to remember to let go at `EntityDestroying`, and `Cadence/Engine/ECS/CLAUDE.md` carries that as a rule
 because it's easy to miss. Links between entities already have their own mechanism (relationships,
-CLAUDE.md); a `Relationship` observes its link pool's events today and would move onto hooks.
+`Cadence/Engine/ECS/CLAUDE.md`); a `Relationship` observes its link pool's events today and would move onto hooks.
 - **Hooks per component type:** on add, on insert (add or replace), on replace (before the old value
   goes), on remove, and on destroy, registered with the pool. Cleanup lives next to the component:
   the map footprint clears in `TransformComponent`'s remove hook, whoever removes it and however the
@@ -645,7 +617,7 @@ without knowing about each other, which is the property wanted for mods here.
 
 **Planned:** `PLAN-workshop-debug-tab-launch-options.md` (2026-10-24, decisions settled 2026-10-25).
 
-The Debug Options tab was folded into the Debug tab (`PLAN-workshop-diagnostics-tab.md`, epic child 8, 2026-10-24),
+The Debug Options tab was folded into the Debug tab (epic child 8, 2026-10-24),
 which builds its Launch section with the diagnostics feature checkboxes only. Every other debug setting is still a
 command-line flag typed by hand: `--seed=N`, `--map-size=N`, `--benchmark-frames=START-END`, `--headless`, and
 `--setting=Module.Setting=Value` for module settings. Add them to the Launch section:
@@ -662,7 +634,7 @@ command-line flag typed by hand: `--seed=N`, `--map-size=N`, `--benchmark-frames
 
 #### Workshop Debug tab: save a live capture
 
-The Debug tab's Live section (`PLAN-workshop-diagnostics-tab.md`) keeps 10 minutes of a connected game's frames,
+The Debug tab's Live section keeps 10 minutes of a connected game's frames,
 gauges and reports in memory, and loses them on the next Play. Unreal Insights records a live session as it streams and
 reopens it later as a `.utrace` file.
 - **Save capture:** write the session -- the hello (seed, features, gauge descriptors), the frame history, every
@@ -672,17 +644,6 @@ reopens it later as a `.utrace` file.
   across the whole capture.
 - **Record to file as it streams** (optional, a checkbox in the Launch section), so a crash or a long session isn't lost.
 - Captures can be compared like benchmark runs (per-gauge and per-cost changes between two captures).
-
-#### MultiChoiceField: range and toggle gestures in its list
-
-Follows `PLAN-multi-select.md` (Decision 11). `MultiChoiceField`'s open list already picks several choices (a checkbox
-each); give it the list gestures through `ListSelection<TItem>`:
-- Shift+click checks or unchecks the range from the last choice clicked to this one, to the clicked choice's new state;
-  Ctrl+A checks every choice listed (a second Ctrl+A unchecks them all); Space toggles the highlighted choice, and
-  Shift+Up/Down extend the highlight, checking as they go.
-- Keep `ChoicesChanged` raised once per gesture, never per choice.
-- Decide whether type-ahead in the open list still only highlights (`PLAN-dropdown-type-ahead.md`) -- likely yes.
-- Checks: Shift+click checks five tags in one gesture, and one `ChoicesChanged` fires; Ctrl+A twice clears them.
 
 ### Low Priority
 
@@ -757,8 +718,8 @@ eight neighbours -- a diagonal counting only when both sides beside it join -- w
 
 #### Workshop Test Preview
 
-The Workshop always shows plain catalog values: a definition's own numbers, with no user (`PLAN-workshop-edit-actions.md`
-Decision 9). A Test Preview mode lets the editor pick two premade entities, a caster and a target. The previews of an
+The Workshop always shows plain catalog values: a definition's own numbers, with no user.
+A Test Preview mode lets the editor pick two premade entities, a caster and a target. The previews of an
 action or item then show the values that result: ability-score bonuses, Outgoing and Incoming modifiers, spell
 Intelligence scaling, immunities and what would be refused. It reads through `ActivationPreviews` as the game's details
 do, beside the plain view, never in its place. Depends on an **Entity Editor**, which makes entities with set ability
@@ -784,7 +745,7 @@ property tables").
 #### Partial module replacement
 
 A mod that replaces a built-in module by `Id` currently replaces all of it and must register every
-component the built-in did (the replacement contract, see CLAUDE.md's Modding section). Let a mod
+component the built-in did (the replacement contract, see `Cadence/Engine/Modules/CLAUDE.md`). Let a mod
 replace only the systems, only the components, or both. Whatever it doesn't replace comes from the
 original module. For example, a mod could swap `SimpleHealthRegenSystem` for its own regen rule and
 keep `HealthModule`'s pools and every other system. Open questions: how finely systems can be
@@ -801,7 +762,7 @@ while a replacement system runs in the same slot is one way to replace a single 
 
 #### Mod surface: hard to misuse
 
-After the build pipeline plan (`PLAN-engine-build-pipeline.md`), go over everything a mod author
+Go over everything a mod author
 touches -- `IModule`/`IModule<TContext>`, the registration and declaration objects, `ModuleFactory`,
 `GameModuleContext` -- and remove the ways to get it wrong that compile and fail silently. Known so far:
 - `IModule`'s phases have default bodies, so a phase with a mistyped signature (`Configure(GameModuleContext
@@ -898,7 +859,7 @@ and tooltips work in it; closing either window behaves; it opens where it was la
 
 #### IDE bottom panel: an Output tab
 
-The IDE's bottom panel (`PLAN-ide-shell-and-actions-items-tab.md`) has an Error List and a Dependents tab. Visual Studio
+The IDE's bottom panel has an Error List and a Dependents tab. Visual Studio
 puts the console output of a build and of a running program in an Output tab beside them. Here that would be the trial
 build's output (module load failures, settings failures, `Console.Error` lines that name no record), and the console
 of a game started with Play, which runs as its own process, captured through its standard output and error.
@@ -978,7 +939,7 @@ hold where it is.
 
 #### Isometric characters: art for the player and every creature (2026-12-22)
 
-Was Phase 5b of `PLAN-isometric-stone-crypt.md`; moved here because no suitable pack has been found. **Waits for the user
+Left out of the isometric work because no suitable pack has been found. **Waits for the user
 to find and add a pack of isometric characters.** Until then the Player and Goblin records draw Pixel Crawler's art, the
 only sprites still using it.
 
@@ -1067,14 +1028,14 @@ every row). Since Ghosts became immune to Burning and Poison the world differs (
 `BurningSystem` ~0.02, `AuraSystem` ~10% higher; save a fresh baseline before comparing. Latest figures (2026-12-24):
 IMPLEMENTATION-NOTES "Performance cleanup and the 60 fps limit". Run-to-run spread is ~1-5%, so a change must beat that to count. How to profile per method here (the
 sampler's bias, the probes): that section.
-- **AuraSystem, further:** `PLAN-aura-scaling.md` is done (IMPLEMENTATION-NOTES "Aura scaling", 2026-11-27): strongest
+- **AuraSystem, further:** aura scaling is done (IMPLEMENTATION-NOTES "Aura scaling", 2026-11-27): strongest
   wins, pulses for moving sources, one tick per target; the stress benchmark is
   `-ExtraArguments "--setting=AurasModule.StressAuraCreaturePercent=100"`. Left: pulse scans on workers (~3.9 ms a frame
   at 100% stress, ~0 without) once `PLAN-multithreading.md`'s fork-join exists -- workers scan, the main thread writes
   the records in order.
 - **NpcDecisionSystem, further:** 0.44 ms/frame in Release (2026-11-12; the stand-in it replaced read 0.31 on the same
   machine), ~560 decisions a frame through the arbiter, EngageMelee the dearest behavior (~1 µs a decision in Debug);
-  `PLAN-npc-behavior-composition.md` has the A/B. Its occupant scans now read the map's per-column occupancy masks
+  IMPLEMENTATION-NOTES "NPC decisions" has the costs. Its occupant scans now read the map's per-column occupancy masks
   (IMPLEMENTATION-NOTES "Occupied-cell scans": 0.538 -> 0.496 ms/frame, 2026-11-24), so a separate bit-per-cell map
   would only repeat them. What remains is the arbiter's own work per decision; profile it before choosing a change.
 - **MovementSystem, further:** ~257 steps a frame, each still ~650 ns of scattered reads (the destination re-check,
@@ -1382,7 +1343,7 @@ uses up a consumable resource: arrows and bolts, a lantern's oil, a torch's fuel
   Effects gaining a power-scaling concept. (Mastery teaches the spell the scroll casts; nothing is synthesised.)
 - Scroll skills (later) are stat modifiers conditioned on the `Item.Consumable.Scroll` activator tag, read live at
   use like any modifier. Range and area need targeting modifiers first; they join `SpellScalingEffects`, which is
-  every spell's Intelligence scaling, a scroll's included (`PLAN-workshop-edit-actions.md` Decision 11).
+  every spell's Intelligence scaling, a scroll's included.
 
 #### Experience module
 
@@ -1403,11 +1364,11 @@ primitive. Consumer: Player selection menu's skill-gated detail (Presentation, b
 
 #### Grid pathfinding and navigation
 
-The player paths (PLAN-pathfinding-and-click-to-move.md; IMPLEMENTATION-NOTES "Pathfinding and click-to-move"):
+The player paths (IMPLEMENTATION-NOTES "Pathfinding and click-to-move"):
 `Engine.Tiles.GridPathSearch` (A*, octile, allocation-free once warm) searches by Game's `PathRules` (the step rule,
 fixtures as walls, `"pc"` path costs on terrain and auras), and `PlayerWalk` follows, re-paths and waits on creatures.
 NPCs don't path yet. Creatures move by random adjacent steps (the `WanderStep` behavior), and the NPC behavior plan's
-Engage/Flee (`PLAN-npc-behavior-composition.md`) step one tile toward or away from a hostile, which gets stuck on the
+Engage/Flee step one tile toward or away from a hostile, which gets stuck on the
 first wall. Every planned feature that sends a creature somewhere needs this: `SeekTarget` ("Movement System"), NPCs
 using shops, mobs looting corpses, corpse-cleanup NPCs, companions following through `EndOfLevelStairs`, NPCs avoiding
 stairs, quest NPCs, and the plan's deferred errands.
@@ -1466,12 +1427,12 @@ Godot's `NavigationServer2D` also supports navigation layers per tile in a TileS
 
 #### Field of view and perception, shared by fog of war and NPCs
 
-**The player's half and light exist** (PLAN-field-of-view-and-darkness.md, IMPLEMENTATION-NOTES "Field of view and
+**The player's half and light exist** (IMPLEMENTATION-NOTES "Field of view and
 darkness"): the symmetric sight rule over any footprint (`LineOfSight.ComputeVisibleFromFootprint`), the player's sight
 (`PlayerSight`, in view and lit), light as an aura property added into a per-tile level (`LightField`, worked out only
 over the player's view), and walls stopping every aura. What is left is the creatures' half: the NPC plan's
-`NpcDecisionContext` still counts hostiles within a Chebyshev radius regardless of walls and light (NPCs ignore light,
-Decision 13), light-weakness damage needs light levels away from the player, and Digger detection needs a non-visual
+`NpcDecisionContext` still counts hostiles within a Chebyshev radius regardless of walls and light (NPCs ignore light),
+light-weakness damage needs light levels away from the player, and Digger detection needs a non-visual
 sense. Build them on what exists:
 - **Field of view:** the sight rule the player uses, per creature. Symmetric, so if A sees B, B sees A, and neither the
   player nor an NPC gets an unfair ambush. A sweep costs about 0.1-0.25 ms for 1x1-3x3 in open ground, so per-visit
@@ -1553,7 +1514,7 @@ stronger character (Strength), so the range is worked out per throw rather than 
 
 #### Auras granted by spells: Intelligence scaling and spell tags
 
-Found reviewing auras against the action and item changes (2026-11-26, `PLAN-aura-scaling.md` "Not built by this plan"):
+Found reviewing auras against the action and item changes (2026-11-26):
 - **Size:** Intelligence scales a spell's area (`SpellScalingEffects`), but an aura the spell grants
   (`AuraSourceGrant`'s size) doesn't grow with it.
 - **Tags:** an aura placed by a spell applies its effects with only the aura's own tags, so Anti-Magic doesn't affect it
@@ -1760,7 +1721,7 @@ Re-plan it from the state model up:
   - *Severed/Destroyed* -- nothing heals it; needs regeneration magic or a resurrection-tier effect.
   How a part enters each state (overkill damage beyond 0, damage type -- crushing breaks, slashing
   severs, a crit, a status effect like Paralysis V2 above) is part of the design. Health owns the states;
-  other features read them through Health's API (Poison/Burning are the model, CLAUDE.md "Modding").
+  other features read them through Health's API (Poison/Burning are the model, `DungeonCrawlerWorld/Game/CLAUDE.md`).
 - **Stop actions at thresholds, not only at 0 HP.** An action's requirement is a percentage or a state
   per body part type, so a badly damaged arm can refuse Power Attack before it refuses Quick Attack. This
   folds into "Melee actions should declare which body parts perform them" (Low Priority) and the
@@ -2002,7 +1963,7 @@ one leveling primitive. A spell's level would modify its `Effect` magnitude/dura
 heal, cheaper Magic Missile) -- exact "what changes" design still open.
 A scroll then holds its spell **at a set level** -- a poor scroll a level-1 Heal, a fine one a level-15 Heal --
 as a field on `ScrollActivator` with a default of 1, so no existing file changes. Scrolls have no level of their
-own; a scroll casts its spell as the spell is (`PLAN-workshop-edit-actions.md` Decisions 1-3).
+own; a scroll casts its spell as the spell is (IMPLEMENTATION-NOTES "Scrolls cast their spell").
 
 #### Mobs looting corpses by preference
 
@@ -2015,7 +1976,7 @@ happen to pass.
 
 Goblins/Fairies/Ghosts buying and selling at a `Shop`/`PotionShop`/`GeneralShop` autonomously via
 `ShopActions.TryBuyFromShop`/`TrySellToShop` (the player-only version already shipped). Needs actual economic decision-making (what to sell for spare Gold, what to buy when low
-on supplies) -- a behavior granted like the others in `PLAN-npc-behavior-composition.md` (Engine.Decisions),
+on supplies) -- a behavior granted like the others (Engine.Decisions, IMPLEMENTATION-NOTES "NPC decisions"),
 which is where that decision lives now that composition exists.
 
 #### Destroyed items
@@ -2039,7 +2000,7 @@ immutable content records today.
 
 #### Spatial queries for NPC decisions, and a per-NPC blackboard
 
-The NPC plan's behaviors (`PLAN-npc-behavior-composition.md`) decide *whether* to engage, flee or wander
+NPC behaviors decide *whether* to engage, flee or wander
 through dual utility, but not *where*: Flee picks "away", Wander picks a random adjacent tile, and
 nothing can ask for "a tile out of melee reach but within spell range", "a tile behind an ally", "the
 nearest shop that buys potions" or "a corpse I have rights to loot". Add a small query facility:
@@ -2123,19 +2084,19 @@ adding a decaying offset is the smallest piece.
 
 #### Immunities' codec out of Core
 
-The step `PLAN-terrain-as-content.md` (Decision 10) took for auras, for immunities: `ImmunityDefinition`'s codec and
+The step terrain as content took for auras, for immunities: `ImmunityDefinition`'s codec and
 `Immunities.jsonl`'s header move from `CoreModule` to a module of their own. Immunity has none yet, and it would own the
 codec, the catalog's fill and `ImmunityContentValidation`. `ImmunityCatalog` stays on `GameModuleContext`, so readers
 don't change.
 
 #### Blueprints as content
 
-After `PLAN-npc-behavior-composition.md` and `PLAN-workshop-edit-items.md`. Needs a plan of its own. A blueprint's
+Needs a plan of its own. A blueprint's
 facets are declarative (`Includes`, `Race`, `Class`, `Appearance`, `Actions`, `Auras`, `UsesActions`/`UsesItems`,
-`Behaviors` once the NPC plan lands), but its `Build` step is code, and that is the question to settle: a record names
+`Behaviors`), but its `Build` step is code, and that is the question to settle: a record names
 a registered step by Guid, or what the steps do becomes declarative entries.
 - Removes the last of `ICodeHeldReferences`, and with it the "code" marker, Cascade's refusal and the catalog index's
-  part in the Workshop's reference question (edit Items' Decisions 12 and 13).
+  part in the Workshop's reference question.
 - Gives `BehaviorGrant`/`BehaviorModifier` and the consideration family their codecs and a Creatures tab (the NPC
   plan's deferred follow-up).
 - Weigh against "Data tables for content", which says blueprints stay C#, and "Organize blueprints".
@@ -2200,7 +2161,7 @@ modalities (see Pause modality, `IMPLEMENTATION-NOTES.md`) cover pausing within 
 - **Transitions:** tearing down a session and building the next one is one operation with a loading
   state in between, also used by "Reload mods without restarting" (Engine) and a future "load game".
 - **Loading icon:** the loading state shows one; starting the game leaves an empty window for several seconds today
-  (6.5 s and 15.7 s in two saved startup reports). Settled 2026-12-22 in `PLAN-loading-icons.md`: nothing for the first
+  (6.5 s and 15.7 s in two saved startup reports). Settled 2026-12-22: nothing for the first
   second, a spinner from 1 second, and from 5 seconds a progress bar when the amount of work is known, else the spinner
   with text saying what is loading. It is a UIEngine control (the busy indicator under "Missing controls"), so the
   Workshop can use it: the Map tab's neighborhood preview (`AreaMapView.DrawLoading`, the look to start from) then
@@ -2317,7 +2278,7 @@ A new game opens on the player already standing in the starting area with every 
 
 Let a scroll hold effects of its own beside its spell, and hold several spells, cast either all at once or one after
 another. Today a scroll holds exactly one spell and nothing else: its effects, targeting and timing are the spell's,
-and a scroll record holding `fx` fails (`PLAN-workshop-edit-actions.md` Decision 1, which this relaxes). This is a step
+and a scroll record holding `fx` fails (a rule this relaxes). This is a step
 toward a calligraphy playstyle built on scrolls, temporary runes and other writing-based actions and items. Open
 questions: whose targeting a multi-spell scroll aims with (one aim for all, or one per spell); how "in sequence" is
 timed against windups and the action lock; and whether a scroll's own effects take the spell's Intelligence scaling.
@@ -2910,7 +2871,7 @@ Infra landed (`IMPLEMENTATION-NOTES.md`). Remaining:
 Only the player has an unlimited inventory (`InventoryCapacity`: the player or `UnlimitedStackCountComponent`);
 every other crawler (`SpawnFlags.Crawler`) is on the old system, capped at `MaxNonPlayerStackCount` like any NPC. In
 lore crawlers all have the updated system, so give it to every crawler -- which also makes the Hotkey Expansion
-Potion add hotkey slots to them rather than stack capacity (PLAN-details-simplification, Phase 6).
+Potion add hotkey slots to them rather than stack capacity.
 - Decide the marker: `UnlimitedStackCountComponent` on crawlers at build, or a crawler rule in `InventoryCapacity`.
 - **Test it doesn't cost performance**: NPC looting (`LootNearby`) with no cap lets a crawler's stacks grow without
   bound -- benchmark a long seeded run (`phase-performance-testing`) for the inventory stack pool's size, loot
@@ -3004,8 +2965,8 @@ A collection of NPC races that clean up corpses. Each floor chooses one of them 
   - **Long enough** that players who stumble across the corpses of an NPC-on-NPC battle get a chance to loot them.
   - **Short enough** that players shouldn't pass up opportunistic looting.
   - It must be longer than the 30 s of owner-only loot rights (`LootRights`).
-- **Rats come first:** the first concrete example, and the simplest and least dangerous. The Rat race itself comes from
-  `PLAN-merging-body-plans.md`; this item adds its cleaning behavior and its place on floors 1 to 3.
+- **Rats come first:** the first concrete example, and the simplest and least dangerous. The Rat race itself exists
+  already; this item adds its cleaning behavior and its place on floors 1 to 3.
 - **How it fits:** cleaning is an NPC behavior granted on the race, beside `LootNearby`, ending in
   `EntityManager.DestroyEntity`.
 - **Open:** the timespan; whether item piles are cleaned too; what happens to a corpse whose loot window is open.
@@ -3331,7 +3292,7 @@ is held and lands when the key is let go:
 
 #### Replace the text outline with SDF glyphs and an outline shader
 
-Epic child 7, after 7.3 (`PLAN-shader-follow-ups.md` Decision 8 left it out). Every outlined string in the UI -- map glyphs, hotbar and HUD numbers, floating text, the targeting overlay,
+Epic child 7, left out of 7.3. Every outlined string in the UI -- map glyphs, hotbar and HUD numbers, floating text, the targeting overlay,
 windows -- draws through the sprite effect in two quads a glyph (an outline layer, then the fill -- IMPLEMENTATION-NOTES
 "The sprite effect"; the nine-copy outline went in 7.2), from FontStashSharp's bitmap atlas. What is left is scaling:
 glyphs from a signed distance
@@ -3347,8 +3308,8 @@ alpha as parameters). A distance field also stays sharp when scaled, so one atla
   style on `SpriteUber.fx`, or a game effect from content.
 - **Batching and order.** All text already shares the UI's one batch with sprites (`SpriteEffectBatch`, 7.2). The atlas
   wants linear sampling where every pass here uses `SamplerState.PointClamp`.
-- **The look.** The outline is a hard 1 px pixel-art edge today. The shader's edge needn't match it pixel for pixel
-  (`PLAN-shader-follow-ups.md` Decision 9): it must read at least as clearly at every font size drawn, with its
+- **The look.** The outline is a hard 1 px pixel-art edge today. The shader's edge needn't match it pixel for
+  pixel: it must read at least as clearly at every font size drawn, with its
   thickness and softness chosen by eye at the smallest sizes (the 12 px hotbar numbers) -- a slightly thicker,
   anti-aliased or size-scaled outline is fine. Keep the outline under the fill across a whole string (neighbouring
   glyphs' outlines never cover a fill), which is a legibility rule, not a look.
@@ -3390,7 +3351,7 @@ home -- the engine IDE (epic child 5) will add its own.
 
 #### Item Details for the targeting model
 
-Item Details and Action Details show every targeting setting on the target schematic (PLAN-target-schematic.md: path,
+Item Details and Action Details show every targeting setting on the target schematic (path,
 hit count, path end, walls, line of sight, minimum range). What remains:
 - **Action tooltips** still say nothing of them.
 - **Comparison** (`ItemComparisonStatExtraction`): range, area size, cone width and a ring's inner radius compare.
@@ -3514,7 +3475,7 @@ asks its host to grow within the global/per-element maximum, and scrolls horizon
 per-window fix for each case.
 
 Related traps:
-- **Unset maximum (fixed by PLAN-wrapcontent-sizing.md Phase 1, 2026-11-01).** `Element.Build` used to
+- **Unset maximum (fixed 2026-11-01).** `Element.Build` used to
   default an unset `MaximumSize` to the parent's `ContentSize`, else to `Layout.Size`, so a parentless
   window was silently capped at the size it was built with. That is how the player health bar's hover
   popup (`PlayerHealthBarContent`) stayed a 2 px strip. An unset maximum now means the screen, which is
@@ -3593,8 +3554,8 @@ windows still want list/grid controls beyond what exists.
 #### Tile count and size closer to Dungeon Settlers
 
 Inspired by Dungeon Settlers. Match its on-screen tile size and how many tiles are visible at once
-more closely. Today the game draws at a fixed 36px (`GameMapView.TileScale`; the zoom levels were removed by
-PLAN-map-projection.md, the camera keeping a sliding scale), and the visible tile count isn't set directly --
+more closely. Today the game draws at a fixed 36px (`GameMapView.TileScale`; the zoom levels were removed
+2026-12-15, the camera keeping a sliding scale), and the visible tile count isn't set directly --
 the projection derives it from the map window's content size divided by tile size (+2 for partial
 edge tiles, `ThreeQuarterProjection`). So "tile count" is a function of tile size and the map window's layout in
 `ShellBootstrapper`, and both may need to change. Start by measuring Dungeon Settlers' visible
@@ -3642,8 +3603,8 @@ game code (an example, not a built-in); `bevy_animation`'s curves and animation 
 
 #### Autotiling with terrain sets
 
-**In isometric (2026-12-22):** the game's floors now meet on hard diamond edges. The choice deferred from
-`PLAN-isometric-stone-crypt.md` (Decision 12) is a **dual grid**: floors drawn half a tile offset, each drawn tile's four
+**In isometric (2026-12-22):** the game's floors now meet on hard diamond edges. The choice deferred
+then is a **dual grid**: floors drawn half a tile offset, each drawn tile's four
 corners read from the four world tiles around that point, as a new linking (`SpriteLinking.Corners`, 16 slots). It draws
 inner corners with 16 pieces instead of 47, but changes what a floor picture means, how the terrain image reads tiles, and
 the Workshop's previews. Compare it with the sets below before building either.
@@ -3748,7 +3709,7 @@ as if a key were pressed, a ready shape for "Replay by recording input" and "In-
 
 #### Target schematic: what's left
 
-The target schematic (PLAN-target-schematic.md, complete 2026-11-27) replaced the shape grid. These pieces of the
+The target schematic (2026-11-27) replaced the shape grid. These pieces of the
 earlier idea weren't part of it:
 - **A hover popup, possibly:** a small schematic in Item Details that opens a larger one on hover.
 - **An animation, possibly:** the activation travelling along its path, then landing. The player starts it, and it can
@@ -4001,7 +3962,7 @@ cardinal for a few frames to see if the second key arrives.
 #### Minimap + Fog of War at Neighborhood/Borough scale
 
 Collapsed minimap (bottom-right); expanding it is the game's zoom-out (the camera's Neighborhood and Borough zoom
-levels were removed by PLAN-map-projection.md, so nothing else zooms out). Its scales should match
+levels were removed 2026-12-15, so nothing else zooms out). Its scales should match
 the processing-tier regions (a 1024x1024 neighborhood, and the 3072x3072 3x3 window as Borough --
 today's 1000x1000/2000x2000 predate them) -- static structures + boss/landmark
 sprites only, no moving entities, snapping to preset regions instead of following the player.
@@ -4019,7 +3980,7 @@ expanded map at Neighborhood/Borough scale.
 #### Fog of War
 
 The player sees only what is in view and lit, remembers explored tiles in grey, and nothing unseen can be read
-(PLAN-field-of-view-and-darkness.md; IMPLEMENTATION-NOTES "Field of view and darkness"). What is left:
+(IMPLEMENTATION-NOTES "Field of view and darkness"). What is left:
 - **Explored is kept for the session only** (`PlayerSight`, per neighborhood). Saving it waits for world saves.
 - **Remembered tiles show current terrain**, not a last-seen snapshot. A snapshot (a wall destroyed out of sight still
   looks standing) is the RTS behaviour; revisit if hiding changes matters for play.
@@ -4029,8 +3990,8 @@ The player sees only what is in view and lit, remembers explored tiles in grey, 
 #### Wall-mounted items
 
 Something placed on a wall itself: a torch or banner hung on a wall face, taken down, hung back, facing a side. Today a
-wall torch is a fixture standing on the floor tile in front of the wall (`WallTorch`, PLAN-field-of-view-and-darkness.md
-Decision 8), so its light spreads from the room it faces and never the one behind; a mounted item needs the same: its
+wall torch is a fixture standing on the floor tile in front of the wall (`WallTorch`),
+so its light spreads from the room it faces and never the one behind; a mounted item needs the same: its
 light and effects start from the side it faces. Needs a place for entities on a structure (a wall holds no occupants),
 the face it hangs on, and drawing on that face, which differs in isometric (part 4 of the isometric overhaul).
 
@@ -4333,11 +4294,11 @@ from the UIEngine work, `IContentDropHandler`). The outcome may be "no change"; 
 #### Mouse button hotbars
 
 Optional hotbar slots on the mouse's middle and extra buttons (4, 5, and more where the mouse has them), never left or
-right, which drive moving, menus and confirming (`PLAN-pathfinding-and-click-to-move.md` Decision 11).
+right, which drive moving, menus and confirming.
 - **They use up existing slots**, never add to them: assigning a mouse button takes a slot from the hotbar's count
   (`HotkeySlotLayout`), so the number of things bound stays the same however the player plays.
 - **They behave as their keys do**, through the same press path (`HotbarKeyInputHandler`): arm and confirm, a
-  re-press confirming, a dodge going at once toward the cursor (Decision 12).
+  re-press confirming, a dodge going at once toward the cursor.
 - **Decide:** whether the setting is per slot or a whole row moved to the mouse; how the slot shows its mouse button
   (an icon in place of the key letter); what a mouse with no extra buttons shows.
 
@@ -4353,7 +4314,7 @@ beyond `Element` (or the map remembering the tile and asking `IsOpenFor(mapWindo
 `MapRenderer` and `MapGameOverlay` draw glyphs and badges with fixed font sizes (`GameFontChrome.MapMediumFontSize`
 24, `MapLargeFontSize`, `MapHugeFontSize`, `MapTinyFontSize`, `MapBadgeFontSize`) tuned for the game's
 36 px tiles (`GameMapView.TileScale`), so at a smaller tile scale -- the Workshop Map tab's sliding scale today; the
-game's zoom levels (Neighborhood 18 px, Borough 9 px) were removed by PLAN-map-projection.md -- a glyph is larger than
+game's zoom levels (Neighborhood 18 px, Borough 9 px) were removed 2026-12-15 -- a glyph is larger than
 its tile and spills into its neighbours. Most of the spill is covered by later draws; what shows is a white mark in the row south of every wall
 at 9 px -- the bottom of Stone floor's `][` glyph under the wall, poking out below the wall's face into the
 previous column (the terrain image is drawn column by column, top to bottom). Tile badges and entity glyphs
@@ -4562,7 +4523,7 @@ covers more than window geometry -- specifically its "Layered config files" user
 #### Default Item Details mode on the options menu
 
 Needs Options menu (above). A setting, **Default Item Mode**: Simple or Advanced (default Simple). It is the mode Item
-Details opens in at the start of a session (PLAN-item-details-complete.md, "The two modes"). The mode button beside
+Details opens in at the start of a session (IMPLEMENTATION-NOTES "Item Details: simple and advanced modes, values as used"). The mode button beside
 Compare still switches it for the rest of the session without changing the setting. Comparison is always Simple,
 whatever the setting.
 
@@ -4691,7 +4652,7 @@ first frames after unpausing cost less -- and the work of any frame where the re
 #### Find the one-off allocation in `WithTheLinkOn_ASimulationFrameAllocatesNothing`
 
 Failed once in 20 idle runs of `Tests` on 2026-11-22 (4,992 bytes where it expects 0) and hasn't recurred; the cause is
-unknown (`PLAN-unit-test-structure.md`, Phase 1 step 8). The test now names each allocating frame, its bytes, and the
+unknown. The test now names each allocating frame, its bytes, and the
 methods compiled and gen 0 collections during the measurement. When it fails again, read that message and fix the cause,
 never a retry or a looser zero.
 
@@ -4795,7 +4756,7 @@ since generation), so a revisited neighborhood holds the same creatures, corpses
   records are what a save holds, so they must be session state, and a loaded session gets its streamer
   from the build rather than the exe.
 - **References:** entities come back with new ids; anything that points at another entity already
-  holds its `EntityKey`, which is saved with it (plan decision 17). Crawler numbers are kept, never
+  holds its `EntityKey`, which is saved with it. Crawler numbers are kept, never
   re-minted.
 - **Time:** reloading catches up active timers the same way a Borough promotion does; whether more
   than that advances with elapsed time is the open question in "Unsimulated-tier time".
@@ -4897,7 +4858,7 @@ Needs: snapshot an entity's full component set into serializable form, remove it
 open questions: does this ride the general save/load system (Data storage above) or start as a narrower
 same-session freeze/thaw first; how do cross-entity references (an equipped item's owner, a pet's
 bonded player) stay valid across a storage/restore cycle (same class of problem Data storage's modded-
-content section already raises for saves generally). Live links are relationships (CLAUDE.md).
+content section already raises for saves generally). Live links are relationships (`Cadence/Engine/ECS/CLAUDE.md`).
 `RemoveAllComponents` is only safe inside `DestroyEntity`, which empties a relationship's target side
 first: called on its own, it removes the entity's links (raising `Unlinked`) and strips its
 `RelatedSourceComponent`s without telling the sources, which then still resolve to the stored entity's
@@ -5094,7 +5055,7 @@ engine at all.
 
 #### Engine tests in a project of their own
 
-`PLAN-ide-shell-and-actions-items-tab.md` puts the engine (Engine, UIEngine, SpriteFormat, the IDE shell library) under
+The repository puts the engine (Engine, UIEngine, SpriteFormat, the IDE shell library) under
 its own root folder, reusable by another game, and the game under another. It splits the tests only into the game's
 (`Tests`) and the IDE's (`Workshop.Tests`). Engine and UIEngine tests still live in `Tests`, beside the game's, so the
 engine can't be taken to another game together with its tests.

@@ -8,14 +8,14 @@ namespace Game.Modules.Movement.Pathing;
 /// <remarks>
 /// <para>
 /// A step is allowed exactly when MovementCandidates.CanStep allows a non-Blocking walker of this size, as far as the
-/// walker knows: a tile it hasn't explored is assumed open (PLAN-pathfinding-and-click-to-move.md, Decision 9), and a
+/// walker knows: a tile it hasn't explored is assumed open (IMPLEMENTATION-NOTES "Pathfinding and click-to-move"), and a
 /// tile off the map, unloaded included, is closed. A Blocking entity that can't move (a shrine, a fixture) on an explored
-/// tile is a wall (PathFixtures); creatures are not, and the walk deals with them as it meets them (Decision 8). Only the tiles a step enters are read: the footprint it leaves was open when it was entered.
+/// tile is a wall (PathFixtures); creatures are not, and the walk deals with them as it meets them. Only the tiles a step enters are read: the footprint it leaves was open when it was entered.
 /// </para>
 /// <para>
-/// What a footprint pays to enter (Decision 4) is the costliest of its tiles when any costs more than neutral, else the
+/// What a footprint pays to enter is the costliest of its tiles when any costs more than neutral, else the
 /// cheapest, so a large walker pays for lava under any of its tiles, as its contacts hit per tile, and gains from Holy
-/// Ground under any. Unexplored tiles are neutral. Force Move pays nothing anywhere: every tile is neutral (Decision 11).
+/// Ground under any. Unexplored tiles are neutral. Force Move pays nothing anywhere: every tile is neutral.
 /// </para>
 /// </remarks>
 public readonly struct PathRules : IGridPathRules
@@ -136,11 +136,11 @@ public readonly struct PathRules : IGridPathRules
 }
 
 /// <summary>Blocking creatures a path treats as walls: those within Radius tiles of the walker's footprint at Origin, other than the walker itself.</summary>
-/// <remarks>Only near ones: a creature further off will have moved by the time the walker gets there (PLAN-pathfinding-and-click-to-move.md, Decision 8). The default counts none.</remarks>
+/// <remarks>Only near ones: a creature further off will have moved by the time the walker gets there (IMPLEMENTATION-NOTES "Pathfinding and click-to-move"). The default counts none.</remarks>
 public readonly record struct PathCreatureWalls(int WalkerEntityId, Vector3Int Origin, int Radius);
 
 /// <summary>Blocking entities a path treats as walls wherever they are known: fixtures (PathFixtureChanges.IsFixture: they can't move), other than the walker.</summary>
-/// <remarks>A shrine or a fixture stays where it stands, so the search goes around it rather than meeting it (PLAN-pathfinding-and-click-to-move.md, Decision 8). The default counts none.</remarks>
+/// <remarks>A shrine or a fixture stays where it stands, so the search goes around it rather than meeting it (IMPLEMENTATION-NOTES "Pathfinding and click-to-move"). The default counts none.</remarks>
 public readonly record struct PathFixtures(int WalkerEntityId, PathFixtureChanges? Fixtures)
 {
     /// <summary>Whether cell holds a Blocking entity other than the walker that can't move.</summary>

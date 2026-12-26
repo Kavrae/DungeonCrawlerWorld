@@ -252,7 +252,7 @@ public sealed class MapGameOverlay : IDisposable
         }
     }
 
-    /// <summary>Whether another entity's windup is telegraphed: the player can see the entity winding up, or any tile its attack will land on (PLAN-field-of-view-and-darkness.md, Decision 10).</summary>
+    /// <summary>Whether another entity's windup is telegraphed: the player can see the entity winding up, or any tile its attack will land on (IMPLEMENTATION-NOTES "Field of view and darkness").</summary>
     internal static bool IsTelegraphSeen(IMapSight sight, int entityId, IReadOnlyList<Vector3Int> targetTiles)
     {
         if (sight.CanSee(entityId))
@@ -357,7 +357,7 @@ public sealed class MapGameOverlay : IDisposable
     private bool IsExploredUnder(Vector3Int origin, Vector2Byte walkerSize) =>
         _mapViewState.Sight.At(origin.X + (walkerSize.X - 1) / 2, origin.Y + (walkerSize.Y - 1) / 2, origin.Z).State != MapTileSightState.Unexplored;
 
-    /// <summary>A red mark on the tile of a click that could get no closer, for a moment, and on the tile a walk is going to but can't reach while it walks as near as it can (Decision 5).</summary>
+    /// <summary>A red mark on the tile of a click that could get no closer, for a moment, and on the tile a walk is going to but can't reach while it walks as near as it can.</summary>
     private void AddWalkRefusedMarks()
     {
         if (_playerMovement.RefusedMark is { } refused && Stopwatch.GetElapsedTime(refused.Timestamp) < PlayerMovementController.RefusedMarkDuration)

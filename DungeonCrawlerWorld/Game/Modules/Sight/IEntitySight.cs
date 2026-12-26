@@ -4,7 +4,7 @@ namespace Game.Modules.Sight;
 /// <remarks>
 /// The player sees by their sight (PlayerSight, everything while Admin Mode's SightAdminCommands.SeesEverything is on);
 /// anyone else sees everything, since NPCs ignore sight for now (TODO "Field of view and perception").
-/// PLAN-field-of-view-and-darkness.md, Decision 10.
+/// IMPLEMENTATION-NOTES "Field of view and darkness".
 /// </remarks>
 public interface IEntitySight
 {

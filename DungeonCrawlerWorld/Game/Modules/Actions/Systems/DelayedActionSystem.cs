@@ -23,8 +23,7 @@ namespace Game.Modules.Actions.Systems;
 /// The old "stay on the same tiered cadence as ActionLockSystem so the two can't drift" invariant
 /// this class used to defend is now structural: there is no second clock to drift, because the
 /// lock and the pending action hold the same deadline value, and nothing ticks either of them.
-/// MapWindow's charge-fill telegraph depends on that invariant (see PLAN-charge-attack-fill-
-/// indicator.md's own Design section) and is strictly better served by it.
+/// MapWindow's charge-fill telegraph depends on that invariant and is strictly better served by it.
 ///
 /// A cancelled action (right-click tap / Escape) simply removes the component; its wheel entry is
 /// dropped as stale when the frame comes round (lazy cancellation, see PackedTimerWheel).

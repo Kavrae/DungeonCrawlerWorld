@@ -6,7 +6,8 @@ decisions were settled; what is built and what is deliberately not built lives h
 IMPLEMENTATION-NOTES.
 
 **Status:** decisions 1-9 settled 2026-11-12. Nothing is built or measured yet. Phase 0, steps 2 and 3, can run at any
-time; everything else waits on `PLAN-npc-behavior-composition.md` (see "Order against NPC Behavior Composition").
+time; everything else waits on the NPC behavior plan, built 2026-11-13
+(IMPLEMENTATION-NOTES "NPC decisions"; see "Order against NPC Behavior Composition").
 
 ## What the research found
 
@@ -42,7 +43,7 @@ What follows from the table:
 ### 2. One model covers every candidate: read in parallel, write in order
 
 Every place threading has been considered in this codebase came out the same shape, each on its own:
-- NPC decisions (`PLAN-npc-behavior-composition.md`, "Shaped for workers, not threaded"): a parallel decide that only
+- NPC decisions (the NPC behavior plan): a parallel decide that only
   reads, a serial `Act` in entity order.
 - Aura scans (TODO.md, AuraSystem "further"): pure reads of the map and the source, added into `AuraField` on the main
   thread in a fixed order.
@@ -97,7 +98,7 @@ What each item becomes:
 
 ## Order against NPC Behavior Composition
 
-`PLAN-npc-behavior-composition.md` goes first. NPC decisions are the expected first forked system, and that plan
+The NPC behavior plan goes first. NPC decisions are the expected first forked system, and that plan
 replaces `TestCombatBehaviorSystem` with `NpcDecisionSystem` and adds work to every decision (sight checks,
 considerations, more behaviors), so today's 0.36 ms says little about what a fork would be judged against.
 
@@ -250,7 +251,7 @@ Each phase ends with its checks; stop after each for review.
 
 ### Phase 0 -- Measure (no production code)
 
-Steps 2 and 3 can run at any time. Steps 1, 4 and 5 run after `PLAN-npc-behavior-composition.md` Phase 5, on
+Steps 2 and 3 can run at any time. Steps 1, 4 and 5 run after the NPC behavior plan Phase 5, on
 `NpcDecisionSystem`.
 
 1. Run the `phase-performance-testing` skill headless on seed 1, frames 600-3600, and windowed over the same range.
@@ -273,7 +274,7 @@ Steps 2 and 3 can run at any time. Steps 1, 4 and 5 run after `PLAN-npc-behavior
 
 ### Phase 1 -- The ambiguity report
 
-After `PLAN-npc-behavior-composition.md` Phase 4, so the baseline is taken over the systems that will stay.
+After the NPC behavior plan Phase 4, so the baseline is taken over the systems that will stay.
 
 1. `SystemAccessRecorder` in Engine (Debug only), installed by a test, never by a game session.
 2. The report test and its baseline; `Log/diagnostics/system-access.md`.
@@ -353,7 +354,7 @@ its own step with its own A/B and in-game check, and is forked only after.
 
 - Done 2026-11-12: the four entries left TODO.md, and what referred to them (`FrameEventBuffer double-buffering`,
   "Component lifecycle hooks and observers", AuraSystem "further", the NPC decide note,
-  `PLAN-npc-behavior-composition.md`, IMPLEMENTATION-NOTES "Component writes") points here.
-- IMPLEMENTATION-NOTES gains a "Threading model" section as phases land: the rule (read in parallel, write in order),
+  the NPC behavior plan, IMPLEMENTATION-NOTES "Component writes") points here.
+- `ImplementationNotes/` gains a "Threading model" file as phases land: the rule (read in parallel, write in order),
   the triggers, and Phase 0's figures.
-- CLAUDE.md's ECS section gains the rule in one bullet once Phase 3 exists; until then nothing there changes.
+- `Cadence/Engine/ECS/CLAUDE.md` gains the rule in one bullet once Phase 3 exists; until then nothing there changes.

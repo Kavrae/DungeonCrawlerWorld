@@ -6,7 +6,7 @@ using UIEngine.TileMaps;
 
 namespace Presentation.MapRendering;
 
-/// <summary>Where each entity is drawn while it steps: a one-tile step slides from the old tile to the new one over the step's time (PLAN-isometric-stone-crypt.md, Decision 14).</summary>
+/// <summary>Where each entity is drawn while it steps: a one-tile step slides from the old tile to the new one over the step's time (IMPLEMENTATION-NOTES "Steps slide and the camera follows").</summary>
 /// <remarks>
 /// <para>
 /// Presentation only: Game moves a whole tile at once, and every rule reads the tile. Update reads the last simulated frame's

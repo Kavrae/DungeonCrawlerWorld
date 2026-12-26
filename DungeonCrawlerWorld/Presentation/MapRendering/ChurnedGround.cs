@@ -6,7 +6,7 @@ using Game.Views;
 namespace Presentation.MapRendering;
 
 /// <summary>The one rule for which Ground tiles are broken up by something moving under them, read by the map and the Inspection window.</summary>
-/// <remarks>PLAN-map-layer-interaction.md, Decision 1. Only Underground churns, and only Ground over it; which creatures the viewer can feel there is the sight's to say (IMapSight.FeelsBelow).</remarks>
+/// <remarks>IMPLEMENTATION-NOTES "Churned ground". Only Underground churns, and only Ground over it; which creatures the viewer can feel there is the sight's to say (IMapSight.FeelsBelow).</remarks>
 public static class ChurnedGround
 {
     /// <summary>Whether mapLayer is one whose floor what is under it breaks up, for a viewer who feels anything below at all.</summary>

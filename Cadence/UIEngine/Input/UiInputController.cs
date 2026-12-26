@@ -471,6 +471,11 @@ public sealed class UiInputController
         }
 
         UpdateMouseWheelScroll(keyboardState, mouseState);
+        if (mouseState != _previousMouseState)
+        {
+            _dropdownController?.HandlePointerUsed();
+        }
+
         UpdateCursor();
         UpdateElementTooltip(mouseState);
         NotifyInputHandlersOfPointer();
@@ -503,7 +508,7 @@ public sealed class UiInputController
         SyncTextInput();
     }
 
-    /// <summary>Up, Down and Enter pressed this frame go to an open dropdown before the focused element sees them -- a TextBox under a DropdownField's list must not also move its caret -- and Left and Right when they open or close a submenu. Returns whether one did.</summary>
+    /// <summary>Up, Down and Enter pressed this frame go to an open dropdown before the focused element sees them -- a TextBox under a DropdownField's list must not also move its caret -- Left and Right when they open or close a submenu, and Space and Ctrl+A when they check its options. Returns whether one did.</summary>
     private bool RouteNavigationKeysToOpenDropdown(KeyboardState keyboardState)
     {
         if (_dropdownController is not { IsOpen: true } dropdownController)
@@ -514,7 +519,7 @@ public sealed class UiInputController
         var tookKey = false;
         foreach (var key in DropdownNavigationKeys)
         {
-            if (IsKeyPressed(keyboardState, key) && dropdownController.HandleNavigationKey(key))
+            if (IsKeyPressed(keyboardState, key) && dropdownController.HandleNavigationKey(key, keyboardState.HeldModifiers()))
             {
                 tookKey = true;
             }
@@ -523,7 +528,7 @@ public sealed class UiInputController
         return tookKey;
     }
 
-    private static readonly Keys[] DropdownNavigationKeys = [Keys.Up, Keys.Down, Keys.Home, Keys.End, Keys.Enter, Keys.Left, Keys.Right];
+    private static readonly Keys[] DropdownNavigationKeys = [Keys.Up, Keys.Down, Keys.Home, Keys.End, Keys.Enter, Keys.Left, Keys.Right, Keys.Space, Keys.A];
 
     /// <summary>
     /// Routes the whole keyboard state to whichever element is focused, once per frame (see

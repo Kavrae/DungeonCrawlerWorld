@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Tests.Architecture;
 
 /// <summary>
-/// What the player can't see can't be read (PLAN-field-of-view-and-darkness.md, Decision 10): every Presentation file that
+/// What the player can't see can't be read (IMPLEMENTATION-NOTES "Field of view and darkness"): every Presentation file that
 /// reads what stands on the map, or hears of something happening there, is named here, either asking the player's sight
 /// (MapViewState.Sight, an IMapSight) or reading only what a reader that asks has already filtered. Read from the source,
 /// so a new reader fails until it is named and decided.

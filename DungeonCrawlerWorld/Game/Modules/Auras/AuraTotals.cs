@@ -15,7 +15,7 @@ namespace Game.Modules.Auras;
 /// cells in the same one.
 /// </para>
 /// <para>
-/// A cell holds the strongest value any source gives it (PLAN-aura-scaling.md, Decision 1): Raise only ever raises it,
+/// A cell holds the strongest value any source gives it (IMPLEMENTATION-NOTES "Aura scaling"): Raise only ever raises it,
 /// and a cell a removed source was holding is cleared and raised again from the sources still reaching it (AuraField).
 /// A chunk is freed when its last cell returns to zero, and a neighborhood's slots when its last
 /// chunk goes, so an unloaded neighborhood holds nothing. Freed ones are kept for reuse up to a small limit: a source

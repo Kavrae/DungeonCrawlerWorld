@@ -11,7 +11,11 @@ namespace UIEngine.UI.Fields;
 /// with a checkbox on every choice. Choosing one turns it on or off and leaves the list open, so several can be
 /// turned in one visit; a press outside, Escape or a press on the field closes it.
 /// </summary>
-/// <remarks>Configure before Initialize, the usual contract.</remarks>
+/// <remarks>
+/// While the list is open, Space flips the highlighted choice; Shift+click sets every choice from the last one flipped to
+/// the clicked one's new state; Shift+Up/Down/Home/End check what the highlight passes; Ctrl+A checks every choice, or
+/// unchecks them when all are. Configure before Initialize, the usual contract.
+/// </remarks>
 public sealed class MultiChoiceField(ElementServices services, DropdownController dropdowns)
     : Element(services)
 {
@@ -40,7 +44,7 @@ public sealed class MultiChoiceField(ElementServices services, DropdownControlle
     /// <summary>The chosen choices' indices, in order.</summary>
     public IReadOnlyList<int> ChosenIndices => [.. _chosen];
 
-    /// <summary>Raised with every chosen index, in order, each time the player turns one on or off.</summary>
+    /// <summary>Raised with every chosen index, in order, once per gesture that turned any on or off.</summary>
     public event Action<IReadOnlyList<int>>? ChoicesChanged;
 
     public bool IsListOpen => dropdowns.IsOpen && ReferenceEquals(dropdowns.Owner, this);
@@ -116,20 +120,16 @@ public sealed class MultiChoiceField(ElementServices services, DropdownControlle
         var options = new DropdownOption[_choices.Count];
         for (var index = 0; index < _choices.Count; index++)
         {
-            var capturedIndex = index;
-            options[index] = new DropdownOption(_choices[index], null, Enabled: true, () => Flip(capturedIndex)) { IsChecked = _chosen.Contains(index) };
+            options[index] = new DropdownOption(_choices[index], null, Enabled: true, static () => { }) { IsChecked = _chosen.Contains(index) };
         }
 
-        dropdowns.OpenBelow(this, options, -1, DropdownField.ListMaximumHeight);
+        dropdowns.OpenBelow(this, options, -1, DropdownField.ListMaximumHeight, OnChecksChanged);
     }
 
-    private void Flip(int index)
+    private void OnChecksChanged(IReadOnlyList<int> checkedIndices)
     {
-        if (!_chosen.Remove(index))
-        {
-            _chosen.Add(index);
-        }
-
+        _chosen.Clear();
+        _chosen.UnionWith(checkedIndices);
         _chosenLabel = BuildChosenLabel();
         ShowChosen();
         ChoicesChanged?.Invoke(ChosenIndices);

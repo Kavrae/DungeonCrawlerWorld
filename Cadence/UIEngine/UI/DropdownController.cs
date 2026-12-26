@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
+using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.UI.Chrome;
 
@@ -96,6 +97,7 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
         menu.Initialize();
         menu.SubmenuChosen = (optionIndex, submenu, fromKey) => OpenSubmenu(menu, optionIndex, submenu, fromKey);
         menu.OptionChosen = Close;
+        menu.ChecksChanged = null;
         menu.CloseSubmenus = () => CloseMenusBelow(menu);
         _layers.Add(UiLayer.ContextMenu, menu);
         return menu;
@@ -111,11 +113,12 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
         _minimumWidth = 0f;
         _maximumHeight = float.MaxValue;
         _indentsUnderHeadings = indentsUnderHeadings;
-        PlaceRoot(options, markedIndex: -1);
+        PlaceRoot(options, markedIndex: -1, checksChanged: null);
     }
 
     /// <summary>Opens options under owner, at least as wide as it, scrolling past maximumHeight, with markedIndex's option marked and highlighted (-1 for none).</summary>
-    public void OpenBelow(Element owner, IReadOnlyList<DropdownOption> options, int markedIndex = -1, float maximumHeight = float.MaxValue)
+    /// <param name="checksChanged">Given every checked option's index once after each gesture that changed any, which gives a list of checkbox options its gestures over several (Shift+click, Shift+arrows, Ctrl+A); null for a list whose options each run their own OnSelect.</param>
+    public void OpenBelow(Element owner, IReadOnlyList<DropdownOption> options, int markedIndex = -1, float maximumHeight = float.MaxValue, Action<IReadOnlyList<int>>? checksChanged = null)
     {
         ArgumentNullException.ThrowIfNull(owner);
 
@@ -126,7 +129,7 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
         _minimumWidth = owner.Rectangle.Width;
         _maximumHeight = maximumHeight;
         _indentsUnderHeadings = false;
-        PlaceRoot(options, markedIndex);
+        PlaceRoot(options, markedIndex, checksChanged);
     }
 
     /// <summary>Whether the open menu was opened for element, and element hasn't been closed since: what a target draws its highlight from.</summary>
@@ -161,8 +164,9 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
         }
     }
 
-    private void PlaceRoot(IReadOnlyList<DropdownOption> options, int markedIndex)
+    private void PlaceRoot(IReadOnlyList<DropdownOption> options, int markedIndex, Action<IReadOnlyList<int>>? checksChanged)
     {
+        _root.ChecksChanged = checksChanged;
         _typeAhead.Reset();
         ReturnClosedSubmenus();
         CloseSubmenusFrom(1);
@@ -302,6 +306,15 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
 
     public void Dismiss() => Close();
 
+    /// <summary>The pointer was used -- moved, a button pressed or released, the wheel turned: every open menu highlights the option under it again.</summary>
+    internal void HandlePointerUsed()
+    {
+        foreach (var menu in _openMenus)
+        {
+            menu.ReleaseHighlightToPointer();
+        }
+    }
+
     /// <summary>Moves the deepest open menu's highlight to the option the typed text finds (TypeAheadSearch), choosing nothing; nothing when typed text isn't the open list's (TakesTypedText).</summary>
     internal void HandleTypedText(string typedText, long nowMilliseconds)
     {
@@ -318,19 +331,35 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
         }
     }
 
-    /// <summary>Up/Down move the deepest open menu's highlight, Home/End move it to the first or last option, and Enter chooses it; Right opens the highlighted option's submenu and Left closes the deepest submenu. Returns whether the key was the dropdown's; nothing is when none is open.</summary>
-    /// <remarks>Enter with nothing highlighted in a list opened under an owner is the owner's (a searchable field resolves what was typed); a context menu keeps it. Left and Right are taken only when they open or close a submenu, so a field's text box under its list keeps them otherwise; Home and End are never taken from a text box owning the list.</remarks>
-    internal bool HandleNavigationKey(Keys key)
+    /// <summary>Up/Down move the deepest open menu's highlight, Home/End move it to the first or last option, and Enter chooses it; Right opens the highlighted option's submenu and Left closes the deepest submenu; Space flips a highlighted checkbox option, and in a list reporting its checks Shift with a move checks what it passes and Ctrl+A checks or unchecks every option. Returns whether the key was the dropdown's; nothing is when none is open.</summary>
+    /// <remarks>Enter with nothing highlighted in a list opened under an owner is the owner's (a searchable field resolves what was typed); a context menu keeps it. Left and Right are taken only when they open or close a submenu, so a field's text box under its list keeps them otherwise; Home and End are never taken from a text box owning the list. Space during a type-ahead search is a character of it.</remarks>
+    internal bool HandleNavigationKey(Keys key, KeyModifiers modifiers = KeyModifiers.None)
     {
         if (!IsOpen)
         {
             return false;
         }
 
-        _typeAhead.Reset();
         var deepest = _openMenus[^1];
+        if (key == Keys.Space)
+        {
+            return HandleSpace(deepest);
+        }
+
+        if (key == Keys.A && modifiers != KeyModifiers.Control)
+        {
+            return false;
+        }
+
+        _typeAhead.Reset();
+        var checksWhatItPasses = (modifiers & KeyModifiers.Shift) != 0;
         switch (key)
         {
+            case Keys.A:
+                return deepest.ToggleAllChecks();
+            case Keys.Down or Keys.End when checksWhatItPasses && deepest.MoveHighlightChecking(1, toEnd: key == Keys.End):
+            case Keys.Up or Keys.Home when checksWhatItPasses && deepest.MoveHighlightChecking(-1, toEnd: key == Keys.Home):
+                return true;
             case Keys.Down:
                 deepest.MoveHighlight(1);
                 return true;
@@ -353,5 +382,20 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
             default:
                 return false;
         }
+    }
+
+    private bool HandleSpace(Dropdown deepest)
+    {
+        if (!TakesTypedText || !deepest.IsCheckboxHighlighted)
+        {
+            return false;
+        }
+
+        if (!_typeAhead.IsSearchingAt(Environment.TickCount64))
+        {
+            deepest.ChooseHighlighted();
+        }
+
+        return true;
     }
 }

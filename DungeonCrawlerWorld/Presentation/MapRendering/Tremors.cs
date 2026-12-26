@@ -8,7 +8,7 @@ using UIEngine.TileMaps;
 namespace Presentation.MapRendering;
 
 /// <summary>What someone Underground feels of creatures moving on Ground overhead, as rings spreading from each like sound: the one rule for where, read by the map and the Inspection window, and the rings' look.</summary>
-/// <remarks>PLAN-map-layer-interaction.md, Decision 1. Only Ground is felt, and only from Underground; which creatures are is the sight's to say (IMapSight.FeelsAbove).</remarks>
+/// <remarks>IMPLEMENTATION-NOTES "Tremorsense". Only Ground is felt, and only from Underground; which creatures are is the sight's to say (IMapSight.FeelsAbove).</remarks>
 public static class Tremors
 {
     /// <summary>How wide the rings spread, in widths of the creature's footprint.</summary>

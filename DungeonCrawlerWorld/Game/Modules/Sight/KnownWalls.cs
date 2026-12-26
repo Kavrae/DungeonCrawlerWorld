@@ -8,7 +8,7 @@ namespace Game.Modules.Sight;
 
 /// <summary>The walls the player knows of: the map's, less those they have yet to see.</summary>
 /// <remarks>
-/// PLAN-non-targetable-tiles.md, Decision 5. What the player's aim is shown over, so a highlight or preview never gives away
+/// IMPLEMENTATION-NOTES "In Ground mode a wall stands for the floor beside it". What the player's aim is shown over, so a highlight or preview never gives away
 /// a wall the map draws as unexplored; what an activation lands on is worked out over the map's own walls. A wall is known
 /// once explored (PlayerSight.IsExplored), while Earth Sense feels it (LayerSenses.Feels), and always in Admin Mode
 /// (PlayerSight.SeesEverything): exactly when the map draws it. Off the map always blocks.

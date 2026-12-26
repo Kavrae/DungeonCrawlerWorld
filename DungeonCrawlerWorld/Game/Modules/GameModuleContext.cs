@@ -211,7 +211,7 @@ public sealed class GameModuleContext
     /// <summary>What every entity of the build is called and how it describes itself: the one a source is credited through (ActionSource.FromEntity) and Presentation reads.</summary>
     public EntityNaming EntityNaming { get; }
 
-    /// <summary>The aura sources that pulse rather than sit in the AuraField: every source on an entity that can move (PLAN-aura-scaling.md, Decision 2).</summary>
+    /// <summary>The aura sources that pulse rather than sit in the AuraField: every source on an entity that can move (IMPLEMENTATION-NOTES "Aura scaling").</summary>
     public AuraPulseSources AuraPulses { get; }
 
     /// <summary>Filled during Configure -- same reasoning as StatusEffectAppliers above.</summary>

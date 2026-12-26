@@ -9,7 +9,7 @@ namespace Tests.GameTests.Content;
 
 /// <summary>
 /// Measures loading content eagerly against loading it by id over a synthetic master of 10,000 definitions
-/// (PLAN-data-driven-actions-and-items.md Phase 5): time, allocation and what stays held, for the content alone and for a whole
+/// (IMPLEMENTATION-NOTES "Loading content by id"): time, allocation and what stays held, for the content alone and for a whole
 /// session build, and how much of an eager load is JSON parsing. Tagged Performance, so it runs only when asked for:
 /// `dotnet test Tests/Tests.csproj --filter "TestCategory=Performance&amp;FullyQualifiedName~ContentLoadingMeasurement" --logger "console;verbosity=detailed"`.
 /// It reports rather than judges; the one assertion is that by-id startup decodes far fewer records than an eager one.

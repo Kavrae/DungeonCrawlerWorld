@@ -448,7 +448,7 @@ having it maintained rather than re-derived is most of the value.
 ### DONE (2026-09-11): both halves
 
 - **Scheduling:** `ITieredSystem`, with the tier loop owned by `SystemManager`; the decision rule
-  is in CLAUDE.md and the scheduling audit above.
+  is in `Cadence/Engine/ECS/CLAUDE.md` and the scheduling audit above.
 - **Countdowns:** converged onto two Engine helpers split by what reaching 0 means --
   `RestingCountdown` (`IRestingCountdown`: ActionLock, ActionCooldown, Movement `FramesToWait`,
   body-part regen lockout) and `CountdownTicker`/`MultiCountdownTicker` (`ITickCountdown`, now

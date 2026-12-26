@@ -2,7 +2,7 @@ namespace Game.Modules.Sight;
 
 /// <summary>How a light fades with straight-line distance from its source: (1 - (d/r)²)² / (1 + 0.05·d²) of its power, exactly 0 at its radius r.</summary>
 /// <remarks>
-/// PLAN-aura-look.md, Decision 9: the inverse square gives the bright middle, the window takes it to 0 with no visible edge.
+/// IMPLEMENTATION-NOTES "Aura look": the inverse square gives the bright middle, the window takes it to 0 with no visible edge.
 /// Held in whole units, UnitsPerPower to a power, so light added and taken out again leaves exactly what was there, in a
 /// table per power and radius, made the first time each is asked for.
 /// </remarks>

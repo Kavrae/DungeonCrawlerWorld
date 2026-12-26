@@ -6,7 +6,7 @@ namespace Builders.MapAreas;
 
 /// <summary>A preview's light as the map would show it with every tile in view: lit tiles seen in their light, the rest dark; every entity drawn.</summary>
 /// <remarks>
-/// PLAN-field-of-view-and-darkness.md, Decision 12: the Map tab's Lighting toggle. The build's own light sources (wall
+/// IMPLEMENTATION-NOTES "Field of view and darkness": the Map tab's Lighting toggle. The build's own light sources (wall
 /// torches, lava) and the ambient level light it, worked out over the scene's rectangle -- the area's box, or the whole map
 /// for a neighborhood -- through the session's LightPreview (GameSessionInternals), since a preview has no player. Entities
 /// stay drawn wherever they are, so a designer sees what stands in the dark. With no player's side to read, a wall

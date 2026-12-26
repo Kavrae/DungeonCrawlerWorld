@@ -50,7 +50,7 @@ public sealed class TargetingView(TargetResolution targetResolution, TargetResol
     /// <summary>Whether casterEntityId, where it stands, may aim spec at tile: its aim ranges and line of sight (TargetResolution.IsAimable).</summary>
     public bool IsAimable(int casterEntityId, TargetingSpec spec, Vector3Int tile) => playerAimResolution.IsAimable(casterEntityId, spec, tile);
 
-    /// <summary>Whether a wall the player hasn't seen stops casterEntityId aiming spec at aimedTile, which looks in reach: the confirm that finds out is refused (PLAN-non-targetable-tiles.md, Decision 5).</summary>
+    /// <summary>Whether a wall the player hasn't seen stops casterEntityId aiming spec at aimedTile, which looks in reach: the confirm that finds out is refused (IMPLEMENTATION-NOTES "In Ground mode a wall stands for the floor beside it").</summary>
     /// <remarks>Never for what lands around its caster wherever it is aimed.</remarks>
     public bool IsStoppedByUnseenWall(int casterEntityId, TargetingSpec spec, Vector3Int aimedTile) =>
         !TargetShapeResolver.IsAimIndependent(spec.Shape, spec.Anchor) &&

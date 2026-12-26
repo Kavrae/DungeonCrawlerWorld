@@ -377,7 +377,7 @@ But creating that project on day one forces a big-bang migration of 57 Presentat
 
 Do **not** put the layer in `Presentation` -- that leaves Presentation referencing `Game` forever
 and achieves nothing but relocation. Do **not** put it in `Engine` -- it is game-specific by
-definition, and `Engine` has "no game-specific knowledge" per `CLAUDE.md`.
+definition, and `Engine` has "no game-specific knowledge" per `Cadence/Engine/CLAUDE.md`.
 
 ## Should there be a query layer between Engine and Game?
 
@@ -526,7 +526,7 @@ have to stand entirely on the coupling argument, with no performance story attac
 consumer needs. Pure refactor, no behaviour change, immediately reduces the coupling surface and
 makes the next stage's scope visible. ~10 call sites.
 
-**DONE 2026-09-29, differently**, by PLAN-shell-composition-cleanup.md: instead of narrower pools,
+**DONE 2026-09-29, differently**, by the shell composition cleanup: instead of narrower pools,
 consumers take per-session views (`GameSession.Views`) and command services (`GameSession.Commands`),
 so Presentation names no pool at all outside three exemptions.
 
@@ -560,7 +560,7 @@ performance motivation; do this only for the coupling, and only if Stages 1-2 pr
 pleasant to work with. ~517 Presentation tests are in scope here; expect this stage to dominate
 the total cost.
 
-**DONE 2026-09-29** (PLAN-shell-composition-cleanup.md Phase 5) for HUD windows, hotbar and every
+**DONE 2026-09-29** (the shell composition cleanup) for HUD windows, hotbar and every
 item window; inspection stays on the store. `PresentationStoreAccessArchitectureTests` bans
 `ComponentManager`/`EntityManager`/pools across all of Presentation, exempting `MapTintGrid`,
 `InspectionWindowContent` and `DiagnosticsWindow`. It allows component *values* (views return them),

@@ -9,7 +9,7 @@ namespace Game.Modules.Movement.Pathing;
 /// <remarks>
 /// <para>
 /// Only the field's auras count: a pulse source moves with its carrier, which will be elsewhere by the time the walker
-/// arrives (PLAN-pathfinding-and-click-to-move.md, Decision 4).
+/// arrives (IMPLEMENTATION-NOTES "Pathfinding and click-to-move").
 /// </para>
 /// <para>
 /// PrepareForSearch is called with each search's area before it: it gathers the auras that came into the field since the

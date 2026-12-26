@@ -19,7 +19,7 @@ namespace Presentation.UI.FloatingText;
 /// nor fade, and nothing new is released.
 ///
 /// An event where the player can't see -- no tile of its footprint seen when its text would be released -- makes no text
-/// (PLAN-field-of-view-and-darkness.md, Decision 10). Sight is asked at release, in Update, after the simulation's frame has
+/// (IMPLEMENTATION-NOTES "Field of view and darkness"). Sight is asked at release, in Update, after the simulation's frame has
 /// worked the player's sight out again, never as the event is published mid-frame against the frame before's.
 ///
 /// A text is anchored where the event happened -- where its entity was drawn when the text appeared, if it was mid-step

@@ -18,7 +18,7 @@ using Game.World;
 
 namespace Tests.GameTests.Modules.Auras;
 
-/// <summary>PLAN-aura-scaling.md, Phase 3: sources on entities that can move pulse instead of sitting in the field.</summary>
+/// <summary>IMPLEMENTATION-NOTES "Aura scaling": sources on entities that can move pulse instead of sitting in the field.</summary>
 [TestClass]
 public sealed class AuraPulseTests
 {

@@ -10,7 +10,7 @@ namespace Presentation.UI.Shops;
 /// SecondaryInventoryWindowController's own toggle/cascade-placement shape via TargetedWindowLifecycle
 /// (see that class's own doc comment): a shop never marks LootedComponent (it isn't lootable, it's
 /// tradeable) and its own open/close instead drives MapViewState.OpenShopEntityId, the shared flag
-/// Phase 4 of the Shops plan reads to switch both grids into their price-showing layout. One target
+/// that switches both grids into their price-showing layout. One target
 /// at a time, same toggle-to-close convention as looting.
 /// </summary>
 public sealed class ShopWindowController(

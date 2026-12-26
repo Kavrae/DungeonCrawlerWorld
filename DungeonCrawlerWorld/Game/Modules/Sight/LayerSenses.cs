@@ -10,7 +10,7 @@ namespace Game.Modules.Sight;
 /// <summary>The one rule for what an entity can tell of the map layer next to its own: whether it can sense a layer, how far, and whether it senses a creature there.</summary>
 /// <remarks>
 /// <para>
-/// PLAN-map-layer-interaction.md, Decision 1. Sky Sense joins Ground and Flying and Earth Sense joins Ground and
+/// IMPLEMENTATION-NOTES "Map layers". Sky Sense joins Ground and Flying and Earth Sense joins Ground and
 /// Underground, each both ways; Underground and Flying never sense each other. A sense reaches as far as the player sees
 /// on their own layer (RangeTiles), measured between footprints, and height adds nothing.
 /// </para>

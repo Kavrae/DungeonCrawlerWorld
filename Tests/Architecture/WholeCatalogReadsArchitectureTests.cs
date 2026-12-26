@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Tests.Architecture;
 
 /// <summary>
-/// A game loads its actions and items by id (PLAN-data-driven-actions-and-items.md Phase 5), so what an ActionCatalog or ItemCatalog
+/// A game loads its actions and items by id (IMPLEMENTATION-NOTES "Loading content by id"), so what an ActionCatalog or ItemCatalog
 /// holds is whatever happens to have been asked for: game code answers a whole-catalog question from the catalog's Summaries,
 /// never by enumerating Definitions. Read from the source of the game's own projects; the tools (the Workshop, the exporter)
 /// build eagerly and may enumerate.

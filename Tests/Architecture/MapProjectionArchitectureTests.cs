@@ -4,7 +4,7 @@ using UIEngine.TileMaps;
 namespace Tests.Architecture;
 
 /// <summary>
-/// The game chooses its projection once (PLAN-map-projection.md, Decision 9): only GameMapView names a concrete projection,
+/// The game chooses its projection once (IMPLEMENTATION-NOTES "Map projection"): only GameMapView names a concrete projection,
 /// and every other class is handed one, so switching the game's view is one line. Read from the source of the engine and
 /// the game, so a local, a `new` or a type test is caught as surely as a field; the tests may name any projection.
 /// </summary>

@@ -1,6 +1,7 @@
 using Engine.Text;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
+using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.UI.Chrome;
 using UIEngine.UI.ColorPalettes;
@@ -25,10 +26,11 @@ namespace UIEngine.UI;
 /// hotkey or count at the right end. A row is as wide as its content needs, and every row is then fixed at the widest.
 /// The rows draw no hover of their own: which row is current is the menu's to know, so it draws the row fills, the
 /// highlight and the mark behind them. A list taller than the height Show is given scrolls. At most one row at a time is
-/// highlighted -- the hovered one, gone again once the pointer is over no option, or the one Up/Down moved to (see
-/// MoveHighlight), which stays -- and Enter chooses it. Choosing a
-/// checkbox row turns it and leaves the list open. A marked row (a DropdownField's current value) draws an accent at
-/// its left edge.
+/// highlighted -- the hovered one, gone again once the pointer is over no option, or the one a key, typing or the marked
+/// value chose, which a resting pointer leaves alone until it is used again (ReleaseHighlightToPointer) -- and Enter
+/// chooses it. Choosing a checkbox row turns it and leaves the list open. A marked row (a DropdownField's current value) draws an accent at
+/// its left edge. A list given ChecksChanged takes the gestures that check several rows at once (SetChecks, MoveHighlightChecking,
+/// ToggleAllChecks) and reports every checked option once per gesture, in place of running each option's OnSelect.
 /// </remarks>
 public sealed class Dropdown(ElementServices services)
     : Window(services), ITypeAheadItems
@@ -89,6 +91,12 @@ public sealed class Dropdown(ElementServices services)
     /// <summary>Closes the menus below this one (DropdownController) -- choosing the row whose submenu is open again, a press on this menu off its options (a heading, empty space), or this menu scrolling.</summary>
     internal Action? CloseSubmenus { get; set; }
 
+    /// <summary>Given every checked option's index, in order, once after each gesture that changed any; null for a list whose checkbox rows each run their own OnSelect, which then has no gesture over several.</summary>
+    internal Action<IReadOnlyList<int>>? ChecksChanged { get; set; }
+
+    /// <summary>The checkbox row last flipped since the list was shown, where a Shift+click's range starts; -1 for none.</summary>
+    private int _lastFlippedIndex = -1;
+
     /// <summary>The option whose submenu is open beside this menu, drawn highlighted while it is; -1 for none.</summary>
     public int OpenSubmenuIndex
     {
@@ -121,6 +129,7 @@ public sealed class Dropdown(ElementServices services)
     /// <param name="indentsUnderHeadings">Whether every option after a heading is indented (HeadingIndent), so which heading it belongs to reads from its place.</param>
     public void Show(Vector2 topLeft, IReadOnlyList<DropdownOption> options, float minimumWidth = 0f, float maximumHeight = float.MaxValue, int markedIndex = -1, bool indentsUnderHeadings = false)
     {
+        _lastFlippedIndex = -1;
         BuildRows(topLeft, options, minimumWidth, maximumHeight, markedIndex, indentsUnderHeadings);
         ScrollTo(Vector2.Zero);
         SetHighlight(IsChoosable(markedIndex) ? markedIndex : -1);
@@ -140,9 +149,11 @@ public sealed class Dropdown(ElementServices services)
     {
         var scroll = ScrollOffset;
         var highlightedIndex = _highlightedIndex;
+        var isHeldFromPointer = _isHighlightHeldFromPointer;
         BuildRows(AbsolutePosition, options, _shownMinimumWidth, _shownMaximumHeight, _shownMarkedIndex, _shownIndentsUnderHeadings);
         ScrollTo(scroll);
         SetHighlight(IsChoosable(highlightedIndex) ? highlightedIndex : -1);
+        _isHighlightHeldFromPointer &= isHeldFromPointer;
     }
 
     private void BuildRows(Vector2 topLeft, IReadOnlyList<DropdownOption> options, float minimumWidth, float maximumHeight, int markedIndex, bool indentsUnderHeadings)
@@ -237,7 +248,7 @@ public sealed class Dropdown(ElementServices services)
         {
             var toggle = ElementPoolService.CreateElement<Toggle>(this, rowOptions);
             toggle.CheckboxStyle = ToggleCheckboxStyle.Flat;
-            toggle.Configure(isChecked, Color.White, Color.White, _ => Choose(optionIndex));
+            toggle.Configure(isChecked, Color.White, Color.White, _ => Choose(optionIndex, extendsRange: (toggle.InputModifiers & KeyModifiers.Shift) != 0));
             row = toggle;
         }
         else
@@ -286,8 +297,8 @@ public sealed class Dropdown(ElementServices services)
         return label;
     }
 
-    /// <summary>Runs the option at optionIndex: opens its submenu beside this menu (closes it when it is already open), or turns a checkbox row and leaves the list open with its scroll and highlight where they are, or runs it and closes.</summary>
-    private void Choose(int optionIndex, bool fromKey = false)
+    /// <summary>Runs the option at optionIndex: opens its submenu beside this menu (closes it when it is already open), or turns a checkbox row -- with every one from the row last flipped, when extendsRange in a list reporting its checks -- and leaves the list open with its scroll and highlight where they are, or runs it and closes.</summary>
+    private void Choose(int optionIndex, bool fromKey = false, bool extendsRange = false)
     {
         var option = _options[optionIndex];
         if (option.Submenu is { } submenu)
@@ -304,12 +315,15 @@ public sealed class Dropdown(ElementServices services)
 
         if (option.IsChecked is { } isChecked)
         {
-            _options[optionIndex] = option with { IsChecked = !isChecked };
-            if (_optionRows[optionIndex] is Toggle toggle)
+            if (ChecksChanged is not null)
             {
-                toggle.SetIsOn(!isChecked);
+                var rangeStart = extendsRange && _lastFlippedIndex >= 0 ? _lastFlippedIndex : optionIndex;
+                _lastFlippedIndex = optionIndex;
+                SetChecks(rangeStart, optionIndex, !isChecked);
+                return;
             }
 
+            WriteCheck(optionIndex, !isChecked);
             option.OnSelect();
             return;
         }
@@ -322,6 +336,85 @@ public sealed class Dropdown(ElementServices services)
         }
 
         Hide();
+    }
+
+    /// <summary>Checks or unchecks every enabled checkbox row between two options, both included, and reports the checks once if any changed.</summary>
+    private void SetChecks(int fromIndex, int toIndex, bool isChecked)
+    {
+        var hasChanged = false;
+        for (var index = System.Math.Min(fromIndex, toIndex); index <= System.Math.Max(fromIndex, toIndex); index++)
+        {
+            if (IsCheckable(index) && _options[index].IsChecked != isChecked)
+            {
+                WriteCheck(index, isChecked);
+                hasChanged = true;
+            }
+        }
+
+        if (hasChanged)
+        {
+            ChecksChanged?.Invoke([.. Enumerable.Range(0, _options.Count).Where(index => _options[index].IsChecked == true)]);
+        }
+    }
+
+    private void WriteCheck(int optionIndex, bool isChecked)
+    {
+        _options[optionIndex] = _options[optionIndex] with { IsChecked = isChecked };
+        if (_optionRows[optionIndex] is Toggle toggle)
+        {
+            toggle.SetIsOn(isChecked);
+        }
+    }
+
+    private bool IsCheckable(int optionIndex) => IsChoosable(optionIndex) && _options[optionIndex].IsChecked is not null;
+
+    /// <summary>Whether the highlighted option is a checkbox row, which Space flips.</summary>
+    internal bool IsCheckboxHighlighted => IsCheckable(_highlightedIndex);
+
+    /// <summary>Ctrl+A: checks every checkbox row, or unchecks them all when all are checked; false, changing nothing, in a list that doesn't report its checks.</summary>
+    internal bool ToggleAllChecks()
+    {
+        if (ChecksChanged is null)
+        {
+            return false;
+        }
+
+        var areAllChecked = !Enumerable.Range(0, _options.Count).Any(index => IsCheckable(index) && _options[index].IsChecked == false);
+        SetChecks(0, _options.Count - 1, !areAllChecked);
+        return true;
+    }
+
+    /// <summary>Shift+Up/Down (one choosable option in direction, never wrapping) or Shift+Home/End (toEnd): moves the highlight, checking the row left, the row reached and those between; false, changing nothing, in a list that doesn't report its checks.</summary>
+    internal bool MoveHighlightChecking(int direction, bool toEnd)
+    {
+        if (ChecksChanged is null)
+        {
+            return false;
+        }
+
+        var start = _highlightedIndex;
+        var reached = -1;
+        for (var index = start >= 0 ? start + direction : direction > 0 ? 0 : _options.Count - 1; index >= 0 && index < _options.Count; index += direction)
+        {
+            if (!IsChoosable(index))
+            {
+                continue;
+            }
+
+            reached = index;
+            if (!toEnd)
+            {
+                break;
+            }
+        }
+
+        if (reached >= 0)
+        {
+            HighlightOption(reached);
+            SetChecks(start >= 0 ? start : reached, reached, isChecked: true);
+        }
+
+        return true;
     }
 
     /// <summary>Moves the highlight to the next choosable option in direction (+1 down, -1 up), wrapping at either end, and scrolls it into view.</summary>
@@ -415,12 +508,19 @@ public sealed class Dropdown(ElementServices services)
 
     private bool IsChoosable(int optionIndex) => optionIndex >= 0 && optionIndex < _options.Count && _options[optionIndex] is { IsHeader: false, Enabled: true };
 
-    /// <summary>Highlights optionIndex as Up/Down, a replaced list or the marked value do; the pointer leaving the list leaves it highlighted.</summary>
+    /// <summary>Highlights optionIndex (-1 for none) as Up/Down, typing or the marked value do: a resting pointer doesn't take the highlight back, and the pointer leaving the list leaves it highlighted.</summary>
     private void SetHighlight(int optionIndex)
     {
         _highlightedIndex = optionIndex;
         _isHighlightFromPointer = false;
+        _isHighlightHeldFromPointer = optionIndex >= 0;
     }
+
+    /// <summary>The pointer was used (moved, a button, the wheel): the hovered option is highlighted again.</summary>
+    internal void ReleaseHighlightToPointer() => _isHighlightHeldFromPointer = false;
+
+    /// <summary>Whether the highlight stays where SetHighlight put it, whatever the pointer rests on.</summary>
+    private bool _isHighlightHeldFromPointer;
 
     /// <summary>Whether the highlight is where the pointer put it, and so goes once the pointer is over no option.</summary>
     private bool _isHighlightFromPointer;
@@ -428,6 +528,11 @@ public sealed class Dropdown(ElementServices services)
     /// <summary>Highlights the hovered option; once the pointer is over no option (off the list, on a heading or a disabled row), clears a highlight the pointer gave.</summary>
     private void FollowPointer()
     {
+        if (_isHighlightHeldFromPointer)
+        {
+            return;
+        }
+
         for (var rowIndex = 0; rowIndex < _optionRows.Count; rowIndex++)
         {
             if (_optionRows[rowIndex] is { IsHovered: true })

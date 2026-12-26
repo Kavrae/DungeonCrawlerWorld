@@ -18,7 +18,7 @@ public enum PlayerWalkTargetKind : byte
     Aim,
 }
 
-/// <summary>Where the player is asked to walk: a tile, an entity, or into range of an aim (PLAN-pathfinding-and-click-to-move.md, Decision 10).</summary>
+/// <summary>Where the player is asked to walk: a tile, an entity, or into range of an aim (IMPLEMENTATION-NOTES "Pathfinding and click-to-move").</summary>
 /// <param name="Kind">What the walk is for.</param>
 /// <param name="Tile">The tile to cover, or the aimed tile when nothing is marked.</param>
 /// <param name="TargetEntity">The entity to touch, or the marked entity of an aim; EntityKey.None for none.</param>

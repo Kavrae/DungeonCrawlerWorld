@@ -10,7 +10,7 @@ namespace Tests.Architecture;
 
 /// <summary>
 /// Code names a sprite only through BuiltInSpriteIds or PresentationSpriteIds, never a Guid literal, and code naming one is among the users its
-/// class declares, so the Workshop can list it as a code user of the sprite (PLAN-workshop-edit-sprites.md, Decisions 3 and 9).
+/// class declares, so the Workshop can list it as a code user of the sprite (IMPLEMENTATION-NOTES "Sprites as an editing tab").
 /// </summary>
 [TestClass]
 public sealed class SpritesByGuidArchitectureTests

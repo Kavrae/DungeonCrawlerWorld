@@ -12,7 +12,7 @@ namespace Presentation.MapRendering;
 /// <summary>The areas auras cover around the visible grid as texels for the sprite effect to read (SpriteEffectArea): one per tile, how many tiles deep it is inside harmful, beneficial and not-for-the-player areas.</summary>
 /// <remarks>
 /// <para>
-/// PLAN-aura-look.md, Decisions 2, 4 and 6. Coverage is per meaning (AuraView.BearingOnPlayer), so overlapping auras that mean
+/// IMPLEMENTATION-NOTES "Aura look". Coverage is per meaning (AuraView.BearingOnPlayer), so overlapping auras that mean
 /// the same share one outline. A light aura counts by its effects like any other; an aura with none marks no area, but its
 /// glow is still filled in where it has one.
 /// </para>

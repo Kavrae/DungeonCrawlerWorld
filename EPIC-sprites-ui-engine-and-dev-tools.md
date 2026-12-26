@@ -74,7 +74,7 @@ references nothing in the solution; UIEngine never references Game.
 
 Each is its own plan; numbering is the order. Arrows are hard dependencies.
 
-1. **Sprite format library + manifest out of Game.** Landed 2026-10-11 (`PLAN-sprite-format-and-manifest-out-of-game.md`; notes in IMPLEMENTATION-NOTES "Tall sprites, wall faces and tops, and the sprite manifest"). New dependency-free project holding the manifest
+1. **Sprite format library + manifest out of Game.** Landed 2026-10-11 (notes in IMPLEMENTATION-NOTES "Tall sprites, wall faces and tops, and the sprite manifest"). New dependency-free project holding the manifest
    model (authoring-only fields included), JSON, reach, links, placement and tint format. The manifest
    becomes an instance loaded by Presentation (not a static class reading a file), which also gives
    "Content-only mods" (TODO.md, Engine) one place to merge mod entries. Game keeps sprite names;
@@ -90,22 +90,22 @@ Each is its own plan; numbering is the order. Arrows are hard dependencies.
    how "Content-only mods" (TODO.md) merge authoring vs runtime files, and whether the same split applies to
    the other content the IDE will edit (actions and items, map layouts). The result decides the pattern for
    every IDE tab, not only sprites.
-2. **Rarity tints and aura glow out of Game** (→1). Landed 2026-10-13 (`PLAN-rarity-tints-and-aura-glow-out-of-game.md`; notes in IMPLEMENTATION-NOTES "Loot boxes" and "Auras, terrain contact, Healing Shrine, Holy Ground"). A loot box rarity is a tinted manifest entry ("Lootbox-Bronze");
+2. **Rarity tints and aura glow out of Game** (→1). Landed 2026-10-13 (notes in IMPLEMENTATION-NOTES "Loot boxes" and "Auras, terrain contact, Healing Shrine, Holy Ground"). A loot box rarity is a tinted manifest entry ("Lootbox-Bronze");
    `AuraPowerView` reports power, Presentation blends (`AuraGlowBlend`).
-3. **Map renderer out of `MapWindow`** (→1). Landed 2026-10-14 (`PLAN-map-renderer-out-of-map-window.md`; notes in IMPLEMENTATION-NOTES "Tall sprites, wall faces and tops, and the sprite manifest", "Where the map is drawn"): `MapRenderer`, `MapGameOverlay` and `MapCamera` in `Presentation.MapRendering`. Row walk, wall plan, overhang fade, glow, caches, drawn from
+3. **Map renderer out of `MapWindow`** (→1). Landed 2026-10-14 (notes in IMPLEMENTATION-NOTES "Tall sprites, wall faces and tops, and the sprite manifest", "Where the map is drawn"): `MapRenderer`, `MapGameOverlay` and `MapCamera` in `Presentation.MapRendering`. Row walk, wall plan, overhang fade, glow, caches, drawn from
    `IMapViewQuery` + camera; `MapWindow` becomes input, state and hosting. Fold in "Review MapWindow for
    properties that belong on MapViewState instead" (TODO.md, Presentation, Low).
 4. **Presentation / UIEngine split** (→1). Landed 2026-10-14, ahead of child 5 by choice
-   (`PLAN-presentation-uiengine-split.md`; notes in IMPLEMENTATION-NOTES "UIEngine: the window framework out of
+   (notes in IMPLEMENTATION-NOTES "UIEngine: the window framework out of
    Presentation"): a `UIEngine` project on Engine + SpriteFormat; `UiInputController`'s game branches behind
    `IUiInputHandler`, `IContentDragSource` and `IContentDropHandler`; `UiLayerHost` out of the exe; palettes and
    font sizes split by reader.
-5. **The IDE shell and its Actions & Items tab** (→4). Planned 2026-10-16 in `PLAN-ide-shell-and-actions-items-tab.md`, with
+5. **The IDE shell and its Actions & Items tab** (→4). Planned 2026-10-16, with
    every decision confirmed: Cadence Workshop, separate Items, Actions and Auras tabs, and a Phase 0 split of the
    repository into engine and game roots. Landed 2026-10-18 with view-only Items, Actions and Auras tabs, the editor controls and the bottom panel; editing (the plan's Phases 5-7) moved to TODO.md as "Workshop: edit Items", "Workshop: edit Actions" and "Workshop: edit Auras" (Engine, High). The IDE executable: a tab host on UIEngine +
    Presentation + a Game build, the place every later tool goes. Its first tab edits actions and items and
    reuses Item Details and `TargetShapePreviewElement`/`TargetShapePreviewGeometry` as they are. Pairs with
-   the data-driven actions and items plan (`PLAN-data-driven-actions-and-items.md`), which supplies the
+   the data-driven actions and items plan, which supplies the
    content format it edits. The smaller tool, so it proves the split first.
 6. **Map tab** (→3, →5). Planned 2026-10-18, **landed 2026-10-22** (IMPLEMENTATION-NOTES "Map areas, fixed placements and the Workshop Map tab"), **read-only**: named map areas
    (rows of symbols plus a legend, explicit entity placements, markers), palettes and fixed placements as content,
@@ -118,23 +118,23 @@ Each is its own plan; numbering is the order. Arrows are hard dependencies.
    the hand-placed layout format in Game and its merge into `NeighborhoodPlan`, which belongs with "Real map
    generation -- neighborhood templates" (TODO.md, Game, High): the tab authors layout templates and fixed
    pieces; "Composite buildings" (TODO.md, Game) are its first multi-entity placements.
-7. **Shaders, then the Sprites tab** (→4, →5). Landed 2026-10-22 (`PLAN-shaders-and-sprites-tab.md`; notes in
+7. **Shaders, then the Sprites tab** (→4, →5). Landed 2026-10-22 (notes in
    IMPLEMENTATION-NOTES "The sprite effect: shaders, SpriteEffectBatch, the gradient glow and outlined map text" and "The
-   Workshop Sprites tab (read-only)"): an `fxc` build step and an embedded sprite effect in UIEngine; the map draws through
+   Sprites tab"): an `fxc` build step and an embedded sprite effect in UIEngine; the map draws through
    `SpriteEffectBatch`, a vertex of its own carrying each draw's style rather than a packed colour, so the row walk keeps
    its order; corpses desaturate; the glow is light read by the effect, smooth across tiles, never on wall tops; outlined
    map text is two draws per glyph; and a read-only Sprites tab in `Cadence/Workshop`. Editing it and retiring the WinForms
    tool are TODO.md's "Workshop: edit sprites and retire SpriteManifestBuilder" (Engine, High), after "Workshop: edit
    Items"; the remaining shader work is "Sprite shaders and tinting" and "Replace the text outline with SDF glyphs".
    **7.1** (2026-10-23, commit e394572): shader performance -- a 28-byte vertex, the glow's read point in the vertex
-   shader. **7.2** (2026-10-23, `PLAN-ui-on-the-sprite-effect.md`; IMPLEMENTATION-NOTES "The sprite effect"): the whole UI
+   shader. **7.2** (2026-10-23; IMPLEMENTATION-NOTES "The sprite effect"): the whole UI
    draws through `SpriteEffectBatch` in one pass, no `SpriteBatch` left, outlined text two quads a glyph everywhere; total
-   draw -32% (median) against 7.1. **7.3** (2026-10-23/24, `PLAN-shader-follow-ups.md`; IMPLEMENTATION-NOTES "The sprite
+   draw -32% (median) against 7.1. **7.3** (2026-10-23/24; IMPLEMENTATION-NOTES "The sprite
    effect"): a glow is one quad faded in the shader (rounded corners), clipping and scrolling are per quad so nothing ends
    the pass, the map's targeting overlay is one quad over a per-tile texture, and a tilemap terrain shader was measured and
    not built (only the non-playable zooms rebuild slowly); the GPU captures are open. SDF glyphs were left out of 7.3 (they
    change the font pipeline, not the effect) and stay TODO.md's "Replace the text outline with SDF glyphs".
-8. **Diagnostics tab** (→5). Planned 2026-10-23 in `PLAN-workshop-diagnostics-tab.md`, decisions settled 2026-10-24:
+8. **Diagnostics tab** (→5). Planned 2026-10-23, decisions settled 2026-10-24:
    the IDE connects to the game Play started (a loopback link the game connects to, inside `DiagnosticsEngine`); one
    **Debug** tab (`Cadence/Workshop/Debug`, beside Play) holds Launch (the diagnostics feature checkboxes; the other
    options are TODO.md "Workshop Debug tab: launch options"), Live and Reports with benchmark Compare; saving a live
@@ -154,4 +154,4 @@ for `MapWindow`'s sake alone. 4 landed ahead of 5. 6, 7 and 8 are independent of
 - The IDE hosting a game session vs attaching to a game process (child 8's research).
 - The IDE's name and where its project lives: answered by child 5 (renamed 2026-10-17 from Murmuration). The engine is Cadence and the IDE
   Cadence Workshop. Its shell library sits under the engine root (`Cadence/Workshop`) and the game's IDE exe under
-  the game root (`DungeonCrawlerWorld/Workshop`); see `PLAN-ide-shell-and-actions-items-tab.md`, "File structure".
+  the game root (`DungeonCrawlerWorld/Workshop`).

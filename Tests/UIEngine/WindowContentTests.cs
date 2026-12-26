@@ -7,8 +7,8 @@ namespace Tests.UIEngine;
 /// <summary>
 /// Validates the IWindowContent hook wiring itself (Initialize/Update/DrawContent all
 /// forward from Window to whatever SetContent attached), independent of any concrete
-/// content implementation -- this is the actual "pluggable content abstraction" the plan
-/// asks Phase 4 to validate before DebugWindow/SelectionWindow/NotificationCenter commit to it.
+/// content implementation -- this is the "pluggable content abstraction" that
+/// DebugWindow/SelectionWindow/NotificationCenter build on.
 /// </summary>
 [TestClass]
 [DoNotParallelize]

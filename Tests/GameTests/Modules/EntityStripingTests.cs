@@ -11,9 +11,8 @@ using Game.World;
 namespace Tests.GameTests.Modules;
 
 /// <summary>
-/// Backs the Phase 5 entity-striping implementation (plan decision #11, reversed from the
-/// cheaper per-period offset fix once level 2's population was confirmed to grow
-/// exponentially -- see the plan). SystemManager no longer schedules by period/offset at
+/// Backs entity striping, chosen over the cheaper per-period offset fix once level 2's
+/// population was confirmed to grow exponentially. SystemManager no longer schedules by period/offset at
 /// all, so the old same-frame-collision concern (SystemSchedulingCollisionTests) is moot by
 /// construction; what actually needs proving now is that striping itself is correct: bounded
 /// per-frame work and full population coverage over one cycle.

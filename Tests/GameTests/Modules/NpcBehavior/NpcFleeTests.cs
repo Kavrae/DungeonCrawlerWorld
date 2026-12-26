@@ -19,7 +19,7 @@ using static Tests.GameTests.Modules.NpcBehavior.NpcDecisionSystemTests;
 
 namespace Tests.GameTests.Modules.NpcBehavior;
 
-/// <summary>Phase 5 of the NPC behavior plan: Boss's modifiers, pack courage and fear, and Flee with its commitment.</summary>
+/// <summary>Boss's modifiers, pack courage and fear, and Flee with its commitment.</summary>
 [TestClass]
 public sealed class NpcFleeTests
 {

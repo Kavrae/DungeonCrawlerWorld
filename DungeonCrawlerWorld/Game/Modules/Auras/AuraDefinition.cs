@@ -38,7 +38,7 @@ public enum AuraMagnitude : byte
 /// <param name="Falloff">How each source's value changes from its power at the source to the edge of its size.</param>
 /// <param name="Description">What being in the aura does to whoever stands in it, written for the player; empty for none.</param>
 /// <param name="GlowOpacityMultiplier">The glow's opacity where the aura is at full power, scaled down with its power below that; half by default, so whatever the glow lies on still reads through. From 0 to 1; the glow clamps anything outside that.</param>
-/// <param name="EmitsLight">Whether the aura gives light, in its glow colour (PLAN-field-of-view-and-darkness.md, Decision 5): as strong as its power at the source, fading to nothing LightExtension tiles past its size (LightField), and adding up where sources overlap, unlike the aura's effects.</param>
+/// <param name="EmitsLight">Whether the aura gives light, in its glow colour (IMPLEMENTATION-NOTES "Field of view and darkness"): as strong as its power at the source, fading to nothing LightExtension tiles past its size (LightField), and adding up where sources overlap, unlike the aura's effects.</param>
 public sealed record AuraDefinition(
     Guid Id,
     string Name,

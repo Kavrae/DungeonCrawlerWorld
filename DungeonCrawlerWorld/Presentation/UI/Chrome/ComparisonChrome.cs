@@ -4,7 +4,7 @@ using Presentation.UI.Content;
 namespace Presentation.UI.Chrome;
 
 /// <summary>How a comparison lays the screen out: the grid windows shrunk in a row along the top, the Comparison window below (ComparisonLayout).</summary>
-/// <remarks>The numbers come from measuring every built-in pair (PLAN-side-by-side-comparison, Phase 1 results).</remarks>
+/// <remarks>The numbers come from measuring every built-in pair (IMPLEMENTATION-NOTES "Comparison window").</remarks>
 public static class ComparisonChrome
 {
     /// <summary>Between the row of grid windows and the Comparison window, and between the grid windows.</summary>

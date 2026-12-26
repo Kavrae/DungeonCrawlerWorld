@@ -7,7 +7,7 @@ namespace Game.Blueprints.Objects;
 
 /// <summary>A torch fixed to a wall, standing on the floor tile in front of it and lighting the room it faces.</summary>
 /// <remarks>
-/// PLAN-field-of-view-and-darkness.md, Decision 8: a fixture on the floor, not on the wall, so its light spreads from the
+/// IMPLEMENTATION-NOTES "Field of view and darkness": a fixture on the floor, not on the wall, so its light spreads from the
 /// floor tile and walls stop it as they stop every aura -- it lights its own side of the wall and never the other. Placed
 /// by an area's fixed placements. Non-blocking and not Tiny, so it is walked past and never marked by Target mode.
 /// Something hung on a wall itself is its own feature (TODO "Wall-mounted items").

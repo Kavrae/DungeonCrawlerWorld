@@ -18,13 +18,13 @@ namespace Game.Modules.Auras;
 /// is what applies by construction.
 /// </para>
 /// <para>
-/// <b>Strongest wins</b> (PLAN-aura-scaling.md, Decision 1): a cell holds the strongest single source's value there,
+/// <b>Strongest wins</b> (IMPLEMENTATION-NOTES "Aura scaling"): a cell holds the strongest single source's value there,
 /// never a sum. Adding a source raises the cells it reaches. Removing or moving one clears each cell it was holding and
 /// raises it again from the sources still reaching it: the entity sources (AuraSourceIndex) and the terrain around it,
 /// read from the map. Field sources change rarely (terrain, stationary entities), so a removal pays that recompute.
 /// </para>
 /// <para>
-/// <b>Walls stop every aura</b> (PLAN-field-of-view-and-darkness.md, Decision 4): a source reaches only the tiles of its
+/// <b>Walls stop every aura</b> (IMPLEMENTATION-NOTES "Field of view and darkness"): a source reaches only the tiles of its
 /// reach it can see, by the sight rule (AuraGrid sweeps it; a single cell is asked with LineOfSight.IsVisible, which
 /// always agrees). A wall written or removed raises again every source within reach of it (OnStructureChanged), and a
 /// neighborhood that loads, the reach across its edges (OnNeighborhoodPopulated), so a source's reach is always swept over

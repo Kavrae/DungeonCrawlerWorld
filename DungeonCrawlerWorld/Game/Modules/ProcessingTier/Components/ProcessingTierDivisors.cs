@@ -7,7 +7,7 @@ namespace Game.Modules.ProcessingTier.Components;
 /// holds; they only keep the array's length equal to the tier count.
 ///
 /// A divisor coarsens how often an entity is visited, never how fast time passes for it: a tiered
-/// system is handed framesPerVisit and scales anything it accumulates by it (CLAUDE.md).
+/// system is handed framesPerVisit and scales anything it accumulates by it (Cadence/Engine/ECS/CLAUDE.md).
 ///
 /// ushort headroom, not byte: the largest base StripeCount in use is 60 (GameFrameRate.FramesPerSecond),
 /// so a bucket can reach 60 * 64 = 3,840 -- see EntityStripeSet.StripeCount.

@@ -8,7 +8,7 @@ namespace Presentation.MapRendering;
 /// <summary>The light over the glow's area as texels for the sprite effect to read (SpriteEffectGlow.LightTexture): one per tile, what the map's draws are multiplied by.</summary>
 /// <remarks>
 /// <para>
-/// PLAN-field-of-view-and-darkness.md, Decision 11. A seen tile's texel is opaque: its brightness, from MinimumSeenBrightness
+/// IMPLEMENTATION-NOTES "Field of view and darkness". A seen tile's texel is opaque: its brightness, from MinimumSeenBrightness
 /// at the least light that lets it be seen up to full, tinted toward the light's colour by LightTintStrength, up to SaturatedLightTintStrength for a fully saturated one. A remembered
 /// tile's is the fixed RememberedBrightness grey with no alpha, so the effect greys its colours too and memory never reads as
 /// dim light. An unexplored tile, a tile off the map and a tile outside the area are black and clear.

@@ -116,6 +116,29 @@ public sealed class CopyPasteEditingTests
     }
 
     [TestMethod]
+    public void ALineThatDecodesButFailsItsChecks_IsPasted_WithItsProblem()
+    {
+        var (workspace, items) = Open();
+        var good = Named(items, "Health Potion").Record.Json;
+        var failing = (JsonObject)JsonNode.Parse(good)!;
+        failing["ac"]!["tg"]!["wb"] = 8;
+
+        Assert.IsNull(workspace.Paste(items, good + "\n" + failing.ToJsonString(), NameKey, CopySuffix, out var made));
+
+        Assert.HasCount(2, made);
+        var pastedGood = Assert.ContainsSingle(made.Where(document => items.NameOf(document.Id) == "Health Potion copy"));
+        var pastedFailing = Assert.ContainsSingle(made.Where(document => items.NameOf(document.Id) == "Health Potion copy 2"));
+        Assert.IsFalse(pastedGood.HasErrors, "Only the failing line has a problem.");
+        Assert.IsNull(pastedFailing.DecodeFailure);
+        Assert.IsNotEmpty(pastedFailing.CheckProblems);
+        var error = Assert.ContainsSingle(items.Problems().Where(problem => problem.RecordId == pastedFailing.Id && problem.Severity == WorkshopProblemSeverity.Error));
+        Assert.AreEqual("ac.tg.wb", error.FieldPath);
+
+        Assert.IsNotNull(workspace.Undo());
+        Assert.IsFalse(made.Any(document => items.Contains(document.Id)), "One undo takes both away.");
+    }
+
+    [TestMethod]
     public void AnEmptyClipboard_PastesNothing()
     {
         var (workspace, items) = Open();

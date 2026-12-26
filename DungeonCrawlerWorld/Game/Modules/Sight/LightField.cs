@@ -17,7 +17,7 @@ namespace Game.Modules.Sight;
 /// <summary>How lit each tile of a rectangle is: every light-emitting aura reaching it added up, capped at full, over an ambient level.</summary>
 /// <remarks>
 /// <para>
-/// PLAN-field-of-view-and-darkness.md, Decisions 5-7. Light is a property of an aura (AuraDefinition.EmitsLight): each
+/// IMPLEMENTATION-NOTES "Field of view and darkness". Light is a property of an aura (AuraDefinition.EmitsLight): each
 /// source of one lights the tiles around it that it can see, walls stopping it as they stop every aura, as strong as its
 /// power at the source and fading by straight-line distance to nothing LightExtension tiles past its size (LightFalloff);
 /// the aura's Falloff is its effects' alone. Unlike an aura's effects, light adds: two torches light a tile more

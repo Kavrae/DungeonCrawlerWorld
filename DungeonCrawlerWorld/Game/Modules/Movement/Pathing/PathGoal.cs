@@ -5,7 +5,7 @@ namespace Game.Modules.Movement.Pathing;
 
 /// <summary>Where a walk ends, as the set of footprint origins that reach it: covering a tile, touching an entity, or able to aim at a tile.</summary>
 /// <remarks>
-/// A path's nodes are the walker's footprint origins (PLAN-pathfinding-and-click-to-move.md, Decision 3), so each goal
+/// A path's nodes are the walker's footprint origins (IMPLEMENTATION-NOTES "Pathfinding and click-to-move"), so each goal
 /// is every origin from which the footprint does what was asked. Covering and touching are a rectangle of origins; aiming
 /// is every origin AimRule allows, which a search finds only by reaching it.
 /// </remarks>

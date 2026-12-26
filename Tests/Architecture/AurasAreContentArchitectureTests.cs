@@ -1,6 +1,6 @@
 namespace Tests.Architecture;
 
-/// <summary>Every aura is content -- a record of an Auras table -- so game code never builds an AuraDefinition: only its codec decodes one (PLAN-workshop-edit-auras.md, Decision 9).</summary>
+/// <summary>Every aura is content -- a record of an Auras table -- so game code never builds an AuraDefinition: only its codec decodes one (IMPLEMENTATION-NOTES "Auras as edited content").</summary>
 [TestClass]
 public sealed class AurasAreContentArchitectureTests
 {

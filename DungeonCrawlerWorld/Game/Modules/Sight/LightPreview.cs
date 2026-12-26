@@ -7,7 +7,7 @@ namespace Game.Modules.Sight;
 /// <remarks>
 /// GameSessionInternals.LightPreview, never a view: Refresh points the session's one LightField at the rectangle, so in a
 /// session a player plays, where PlayerSight refreshes it every frame, the two would fight. The Workshop's Map tab
-/// (AreaLightingSight) uses it over a session it never simulates. PLAN-field-of-view-and-darkness.md, Decision 12.
+/// (AreaLightingSight) uses it over a session it never simulates. IMPLEMENTATION-NOTES "Field of view and darkness".
 /// </remarks>
 public sealed class LightPreview(ILightLevels light, ISightBlockers walls)
 {

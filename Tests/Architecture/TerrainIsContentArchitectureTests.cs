@@ -1,6 +1,6 @@
 namespace Tests.Architecture;
 
-/// <summary>Every terrain is content -- a record of a Terrain table -- so game code never builds a TerrainDefinition: only its codec decodes one (PLAN-terrain-as-content.md, Decision 4); and code that names a built-in terrain declares it, for the Workshop's Used By (Decision 6).</summary>
+/// <summary>Every terrain is content -- a record of a Terrain table -- so game code never builds a TerrainDefinition: only its codec decodes one (IMPLEMENTATION-NOTES "Terrain as content"); and code that names a built-in terrain declares it, for the Workshop's Used By.</summary>
 [TestClass]
 public sealed class TerrainIsContentArchitectureTests
 {

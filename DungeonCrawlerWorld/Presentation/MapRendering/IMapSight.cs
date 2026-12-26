@@ -25,7 +25,7 @@ public readonly record struct MapTileSight(MapTileSightState State, float Level,
 }
 
 /// <summary>What MapRenderer may show and how lit it is: the game hands it the player's sight, a tool everything fully lit or its own preview of the light.</summary>
-/// <remarks>PLAN-field-of-view-and-darkness.md, Decision 12. CanSee is whether an entity may be drawn or named: some tile of its footprint is seen (Decision 10). What Target mode marks and which container takes a drop are Game's to decide (IEntitySight), never this.</remarks>
+/// <remarks>IMPLEMENTATION-NOTES "Field of view and darkness". CanSee is whether an entity may be drawn or named: some tile of its footprint is seen. What Target mode marks and which container takes a drop are Game's to decide (IEntitySight), never this.</remarks>
 public interface IMapSight
 {
     /// <summary>Changes whenever any tile's sight or light may have changed, so what is built from them can be kept until it does.</summary>

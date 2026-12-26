@@ -17,7 +17,7 @@ namespace Game.Modules.Auras;
 /// <summary>The aura sources that pulse rather than sit in the field: every source on an entity that can move.</summary>
 /// <remarks>
 /// <para>
-/// PLAN-aura-scaling.md, Decision 2: terrain and every entity source on an entity with no MovementComponent are in the
+/// IMPLEMENTATION-NOTES "Aura scaling": terrain and every entity source on an entity with no MovementComponent are in the
 /// AuraField, written once where they stand. A source on an entity that can move -- a creature, the player, what they
 /// carry -- is never in the field: AuraSystem pulses it, scanning its reach on a schedule and writing what it reaches
 /// onto each target's exposure. Whether the entity is moving right now never decides it.

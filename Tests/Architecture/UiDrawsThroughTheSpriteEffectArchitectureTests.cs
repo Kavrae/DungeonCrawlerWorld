@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Tests.Architecture;
 
 /// <summary>
-/// The UI draws through one pass, SpriteEffectBatch (PLAN-ui-on-the-sprite-effect.md): no code in UIEngine, Presentation or
+/// The UI draws through one pass, SpriteEffectBatch (IMPLEMENTATION-NOTES "The sprite effect"): no code in UIEngine, Presentation or
 /// either Workshop names SpriteBatch, so nothing begins a pass the batch doesn't know about or draws outlined text as nine
 /// copies again. Read from the source, so a local, a cast or a `new` is caught as surely as a field or a parameter; comments
 /// may still compare the batch with SpriteBatch.

@@ -19,7 +19,7 @@ using static Tests.GameTests.Modules.NpcBehavior.NpcFleeTests;
 
 namespace Tests.GameTests.Modules.NpcBehavior;
 
-/// <summary>Phase 6 of the NPC behavior plan: drives scaled at runtime by stat modifiers, and the Dread Idol's fear.</summary>
+/// <summary>Drives scaled at runtime by stat modifiers, and the Dread Idol's fear.</summary>
 [TestClass]
 public sealed class NpcDreadTests
 {

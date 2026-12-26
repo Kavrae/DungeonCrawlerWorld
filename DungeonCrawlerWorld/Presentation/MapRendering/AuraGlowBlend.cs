@@ -16,7 +16,7 @@ namespace Presentation.MapRendering;
 /// laid out once per pass into a grid over the area, the strongest value per aura per cell, so a cell reads them as it
 /// reads the field. An aura's power at a cell is the field's or a pulse source's, whichever is stronger (strongest wins).
 /// </para>
-/// <para>An aura that gives light (AuraView.EmitsLightOf) is left out: its light is its look (PLAN-field-of-view-and-darkness.md, Decision 11).</para>
+/// <para>An aura that gives light (AuraView.EmitsLightOf) is left out: its light is its look (IMPLEMENTATION-NOTES "Field of view and darkness").</para>
 /// </remarks>
 public sealed class AuraGlowBlend(AuraView auraView)
 {

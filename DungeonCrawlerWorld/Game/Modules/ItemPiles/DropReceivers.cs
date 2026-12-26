@@ -27,7 +27,7 @@ public enum DropReceiverKind : byte
 /// <remarks>
 /// Shared by ItemDrops, which drops into it, and MapViewQuery.FindDropReceiverAt, which Presentation lights and labels, so what
 /// is shown is what is dropped into. Only an occupant the dropper can see (IEntitySight: the player's sight) takes a drop: one the
-/// player can't see is neither shown nor dropped into (PLAN-field-of-view-and-darkness.md, Decision 10).
+/// player can't see is neither shown nor dropped into (IMPLEMENTATION-NOTES "Field of view and darkness").
 /// </remarks>
 public sealed class DropReceivers(ComponentManager componentManager, IEntitySight sight)
 {

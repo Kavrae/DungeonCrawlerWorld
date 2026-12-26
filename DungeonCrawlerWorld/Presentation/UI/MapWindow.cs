@@ -604,7 +604,7 @@ public sealed class MapWindow : Window, IContentDropTarget
 
     /// <summary>
     /// A left-click confirms the armed ability/item's activation if either is armed -- or, when it can't be used there from
-    /// where the player stands but could be from somewhere, walks into range and confirms on arrival (Decision 10) -- with Alt, a Force Move into range.
+    /// where the player stands but could be from somewhere, walks into range and confirms on arrival -- with Alt, a Force Move into range.
     /// With Shift (stand and use) it never walks: it lands as far as reach goes toward the clicked tile. Otherwise
     /// Ctrl+click is the inspector's click-select. A plain click's press already walked.
     /// </summary>
@@ -1043,7 +1043,7 @@ public sealed class MapWindow : Window, IContentDropTarget
         }
     }
 
-    /// <summary>Whether a right-drag is panning the map: one started in Admin Mode, the only time the camera leaves the player (PLAN-pathfinding-and-click-to-move.md, Decision 13).</summary>
+    /// <summary>Whether a right-drag is panning the map: one started in Admin Mode, the only time the camera leaves the player (IMPLEMENTATION-NOTES "Pathfinding and click-to-move").</summary>
     private bool _isPanning;
 
     /// <summary>In Admin Mode, snapshots the scroll position the moment a right-mouse-drag starts, so OnRightDragAction always has a fixed anchor to measure the drag against; outside it a right drag moves nothing.</summary>

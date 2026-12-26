@@ -439,7 +439,7 @@ public sealed class ActionTargetingController(
         TryActivateArmed(clickedTile, isMapClick: true, fallsBackFromUntargetableTile: true, standsInPlace: true, clickedEntityId);
     }
 
-    /// <summary>The walk into range a use of what is armed on cursorTile asks for: something is armed that can't be used on that tile from where the player stands, but could be from somewhere (PLAN-pathfinding-and-click-to-move.md, Decision 10).</summary>
+    /// <summary>The walk into range a use of what is armed on cursorTile asks for: something is armed that can't be used on that tile from where the player stands, but could be from somewhere (IMPLEMENTATION-NOTES "Pathfinding and click-to-move").</summary>
     /// <remarks>
     /// False -- the click confirms or is refused as before -- when the click lands from here (TrySelectActivationTarget),
     /// when the armed thing is blocked, lands the same wherever it is aimed, and on a wall that stands for no walk (WalkAimTileFor).
@@ -1032,7 +1032,7 @@ public sealed class ActionTargetingController(
     /// <summary>The frame a dodge last stepped along the held movement keys: those keys are the dodge's that frame, never a move (ClaimKeysOfThisFramesDodge).</summary>
     private long? _keysDodgedAtFrame;
 
-    /// <summary>Dodges at once if actionId is a dodge (Dodges.IsDodge, so an enhanced dodge too) -- true when it is, whether or not it went (PLAN-pathfinding-and-click-to-move.md, Decision 12).</summary>
+    /// <summary>Dodges at once if actionId is a dodge (Dodges.IsDodge, so an enhanced dodge too) -- true when it is, whether or not it went (IMPLEMENTATION-NOTES "Pathfinding and click-to-move").</summary>
     /// <remarks>
     /// A dodge never arms. It steps the whole footprint one tile toward the held movement keys (combined, so W and D is a
     /// diagonal), else toward the tile under the pointer (DodgeFootprint.StepDirection). With neither -- the pointer over a

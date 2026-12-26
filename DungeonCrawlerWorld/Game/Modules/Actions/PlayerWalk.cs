@@ -65,8 +65,8 @@ public enum PlayerWalkStop : byte
 /// <summary>The player's walk to a tile, an entity or into range of an aim (PlayerWalkTarget): the path, followed a step at a time by PlayerCommands, searched again only when it has gone stale.</summary>
 /// <remarks>
 /// <para>
-/// A walk searches once when it starts, so a click that can get no closer is refused at once (PLAN-pathfinding-and-click-to-move.md,
-/// Decision 5), and then only before a step, when something has marked the path stale (Decision 8): the walls or what the
+/// A walk searches once when it starts, so a click that can get no closer is refused at once (IMPLEMENTATION-NOTES
+/// "Pathfinding and click-to-move"), and then only before a step, when something has marked the path stale: the walls or what the
 /// player has seen changed and a step ahead no longer passes, a source of an aura with a path cost was placed or removed, the
 /// player isn't where the path expects (a step refused), the path ran out short of the destination, a wall bumped into in
 /// the dark, or the entity walked to moved. However much changed, that is one check and at most one search, on the frame of

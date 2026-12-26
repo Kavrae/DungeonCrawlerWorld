@@ -8,7 +8,7 @@ namespace Game.Modules.Auras;
 /// Precomputed per-cell, per-aura strongest power across the whole map, for every aura at once.
 ///
 /// A source raises each cell of its reach to its value there (AuraFalloff), so a cell holds the strongest source's
-/// value (PLAN-aura-scaling.md, Decision 1). A removed source's cells are found (CollectHeldCells), cleared, and raised
+/// value (IMPLEMENTATION-NOTES "Aura scaling"). A removed source's cells are found (CollectHeldCells), cleared, and raised
 /// again from the sources still reaching them (RaiseCells) -- AuraField finds those, since it knows every source.
 ///
 /// The values are AuraTotals' dense chunks. Beside them, one bit per cell says whether any aura

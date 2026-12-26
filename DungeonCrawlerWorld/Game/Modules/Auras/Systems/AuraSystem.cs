@@ -67,14 +67,14 @@ namespace Game.Modules.Auras.Systems;
 /// A source is never changed in place: AuraSourceEffects replaces one by removing and adding.
 /// </para>
 /// <para>
-/// <b>Pulses</b> (PLAN-aura-scaling.md, Decisions 2 and 4): a source on an entity that can move is never in the field.
+/// <b>Pulses</b> (IMPLEMENTATION-NOTES "Aura scaling"): a source on an entity that can move is never in the field.
 /// Its carrier pulses on a schedule of its own -- every LocalPulsePeriodFrames at the Local tier, every
 /// NeighborhoodPulsePeriodFrames at the Neighborhood tier, never while frozen, the first one staggered by entity id
 /// across that period -- scanning each of its sources' reach for targets (the distance to a target's nearest footprint
 /// tile; never the carrier) and writing the strongest power and its credit onto each target's exposure, live for the
 /// period plus one frame. The target's tick takes that record or the field's value, whichever is stronger, so a slow
 /// pulse is as strong as a fast one. A carrier whose tier changes pulses at once and keeps the new period. Turning a
-/// pulse source off, or its carrier dying or walking away, leaves its records to run out (Decision 6).
+/// pulse source off, or its carrier dying or walking away, leaves its records to run out.
 /// </para>
 /// </remarks>
 public sealed class AuraSystem : ISystem
@@ -809,7 +809,7 @@ public sealed class AuraSystem : ISystem
     /// <summary>Runs every pulse due this frame, then schedules each carrier's next one.</summary>
     /// <remarks>
     /// A carrier that lost its sources leaves the schedule; one that can no longer move puts its sources in the field
-    /// instead (Decision 2); a frozen one owes nothing and is looked at again a Neighborhood period later.
+    /// instead; a frozen one owes nothing and is looked at again a Neighborhood period later.
     /// </remarks>
     private void RunDuePulses()
     {

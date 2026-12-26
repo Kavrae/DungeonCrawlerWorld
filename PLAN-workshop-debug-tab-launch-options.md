@@ -1,7 +1,7 @@
 # The Workshop Debug tab: launch options
 
 (TODO.md "Workshop Debug tab: launch options" (Engine, Medium), the follow-up named in Decision 8 of
-`PLAN-workshop-diagnostics-tab.md`, epic child 8 of `EPIC-sprites-ui-engine-and-dev-tools.md`. Planned 2026-10-24,
+the diagnostics tab plan, epic child 8 of `EPIC-sprites-ui-engine-and-dev-tools.md`. Planned 2026-10-24,
 decisions settled in review 2026-10-25. **Depends on child 8's Phase 2** (the Debug tab, its Launch section, Play
 passing that section's arguments, per-user persistence) and comes after it. Child 8 has in fact landed in the code
 (commit `5d8c352`, "IDE 8) Diagnostics and debug launch options"), all phases, so this plan is written against the real

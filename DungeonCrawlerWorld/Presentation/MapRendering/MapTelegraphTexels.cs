@@ -11,7 +11,7 @@ namespace Presentation.MapRendering;
 /// <summary>The tiles other creatures' windups will land on around the visible grid, as texels for the sprite effect to read (SpriteEffectArea): one per tile, how deep it is inside attacks that can be dodged and attacks that can't.</summary>
 /// <remarks>
 /// <para>
-/// PLAN-aura-look.md, Decision 8. Attacks of one kind share one outline, as auras of one meaning do. The first look is the
+/// IMPLEMENTATION-NOTES "Aura look". Attacks of one kind share one outline, as auras of one meaning do. The first look is the
 /// dodgeable attacks', the second, drawn hatched, the others'.
 /// </para>
 /// <para>

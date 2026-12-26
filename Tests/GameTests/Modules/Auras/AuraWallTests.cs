@@ -17,7 +17,7 @@ using Game.World;
 
 namespace Tests.GameTests.Modules.Auras;
 
-/// <summary>PLAN-field-of-view-and-darkness.md, Decision 4: walls stop every aura, its effects and its glow, by the sight rule.</summary>
+/// <summary>IMPLEMENTATION-NOTES "Field of view and darkness": walls stop every aura, its effects and its glow, by the sight rule.</summary>
 [TestClass]
 public sealed class AuraWallTests
 {

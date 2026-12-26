@@ -11,7 +11,7 @@ namespace Game.Modules.Sight;
 /// <para>
 /// In view is the sight rule (LineOfSight.ComputeVisibleFromFootprint over the map's walls) from every tile of the player's
 /// footprint, out to RadiusTiles -- inside Local's radius, so nothing in view is ever throttled or frozen. A tile in view
-/// is seen when it is lit too (ILightLevels, the game's LightField; PLAN-field-of-view-and-darkness.md, Decision 3).
+/// is seen when it is lit too (ILightLevels, the game's LightField; IMPLEMENTATION-NOTES "Field of view and darkness").
 /// The view is swept only as far as the farthest tile lit enough to be seen (ILightLevels.LitReachFrom), since nothing
 /// past it can be: in the dark, sight costs what the crawler's own light reaches. Refresh asks the light to work itself
 /// out again over the RadiusTiles rectangle, and sweeps again only when the player, their footprint, their layer, the

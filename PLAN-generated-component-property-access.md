@@ -6,7 +6,7 @@ High), removed from TODO.md on 2026-11-12 when its decisions were settled.
 **Status:** decisions 1-10 settled 2026-11-12, from a read of the code. Phase 0 built and measured 2026-11-17 (see
 "Phase 0 results" and the appendix): decisions 1, 5 and 6 confirmed; its five open questions settled 2026-11-18 as
 decisions 11-15. Phases 1-4 built and checked 2026-11-18 (see their results; Phase 4 settled decisions 16-19). Phase 5 only when wanted. Names of new types are
-provisional. `PLAN-npc-behavior-composition.md` is complete (2026-11-13), so
+provisional. The NPC behavior plan (built 2026-11-13, IMPLEMENTATION-NOTES "NPC decisions") is complete (2026-11-13), so
 nothing blocks Phase 1.
 
 ## What the research found
@@ -50,7 +50,7 @@ Reading the 64 structs, a member is one of these, and each needs different treat
 
 What follows:
 - **The unit is a declared property with a kind and a meaning**, not a field. The public auto-property is the right
-  default (CLAUDE.md "Component shape" already makes mutable state auto-properties), with opt-out and a hand-written
+  default (`Cadence/Engine/ECS/CLAUDE.md`, component shape, already makes mutable state auto-properties), with opt-out and a hand-written
   escape for the few odd ones.
 - **Meaning is the game's, not the engine's.** The engine's table says "this `ushort` is a `BlueprintId`"; Game
   registers what a `BlueprintId` is called, how it is picked and what Guid it saves as. That is the same split as
@@ -139,7 +139,7 @@ a diff compares, an editor applies one value.
      Admin Mode's inspection window (Phase 3) and, later, from the Workshop's live inspector over the link (Phase 5).
    - **The Workshop's content editors are a different thing and change nothing live.** They edit definitions in
      content files, with an undo of their own over `ContentSchema`; a running game never sees the change, because no
-     definition changes during a session (CLAUDE.md "Content as data"): it takes effect when the next session loads.
+     definition changes during a session (`DungeonCrawlerWorld/Game/Content/CLAUDE.md`): it takes effect when the next session loads.
      So editing a spell so that its next cast behaves differently is not part of this plan, and is ruled out by that
      decision, not by anything here.
    - **What would allow live tuning without breaking that rule** (a follow-up, not built here): a tuned definition is
@@ -330,7 +330,7 @@ code. 6 confirmed (above).
    `{ get; init; }` in Phase 1 step 2. And 14 **settable** members need a `[ReadOnlyProperty]` member attribute,
    because something else is indexed by their value or rebuilt from it (the appendix's "RO*"): a keyed timer's key
    (`AuraExposureComponent.AuraId`, `BodyPartBurningTimerComponent.PartId`), an aura source or its expiry (never changed in place,
-   CLAUDE.md), `TransformComponent` (the map's occupant index -- a move is `World.MoveEntity`), `ProcessingTierComponent`
+   `DungeonCrawlerWorld/Game/Modules/Auras/CLAUDE.md`), `TransformComponent` (the map's occupant index -- a move is `World.MoveEntity`), `ProcessingTierComponent`
    (the stripe sets), and `SpawnRecordComponent`/`AppliedBlueprintComponent` (a rebuild reads them; editing would make
    the record lie about what built the entity).
 5. **Private state can drop out silently.** Decision 2 makes a private member join only by `[ComponentProperty]`, so
@@ -615,7 +615,7 @@ A system inside the game that watches play and changes values as part of it is g
 
 ## Order against other plans
 
-- **After `PLAN-npc-behavior-composition.md`, all of it.** That plan is in flight and changes the components this one
+- **After the NPC behavior plan, all of it.** That plan is in flight and changes the components this one
   inventories (`NpcDecisionComponent` added, `TestDummyComponent` and `MovementMode` removed) and the same window
   (its decision block goes between the description and the dump). Phases 1 and 2 here sweep every component file and
   rewrite the dump, so running both at once means doing the inventory twice and merging the window twice. Its decision
@@ -624,7 +624,7 @@ A system inside the game that watches play and changes values as part of it is g
 - **Before `PLAN-multithreading.md`'s later phases.** The two don't touch: this plan adds nothing to a frame, and its
   edits apply between frames on the main thread, which is that plan's rule already. Multithreading Phases 3-4 wait on
   measured triggers that are far off; saves and inspection are wanted sooner. Its Phases 0-1 can go either side.
-- **After `PLAN-workshop-edit-items.md`** (written and confirmed 2026-11-12). The two share
+- **After editing Items in the Workshop** (written and confirmed 2026-11-12). The two share
   decision 6's field editors and nothing else. That plan builds them first, in `UIEngine.UI.Fields`, behind a
   description that names no content type (its Decision 9), because content schemas exist and are enforced today and
   hold the richer set of kinds. Phase 3 step 3 here then maps `ComponentPropertyDescriptor` onto those rows and adds
@@ -656,7 +656,7 @@ A system inside the game that watches play and changes values as part of it is g
   here.
 - IMPLEMENTATION-NOTES gains "Component property tables" as phases land; "Component shape" gains the described-struct
   rules.
-- CLAUDE.md's ECS section gains one bullet after Phase 1 (describe a new component; the namespace gameplay may not
+- `Cadence/Engine/ECS/CLAUDE.md` gains one bullet after Phase 1 (describe a new component; the namespace gameplay may not
   use) and the Presentation section loses the dump's description after Phase 2.
 - Phase 1 deletes the Phase 0 spike: `Mods.TestFixtures/ComponentPropertyPrototype`, `Mods.TestFixtures/DescribedComponentMod`,
   `Analyzers.Tests/ComponentPropertyPrototype`, `Tests/ComponentProperties/Prototype`, and their project references --

@@ -366,4 +366,132 @@ public sealed class DropdownTests
         Assert.AreEqual(1, harness.Dropdowns.Menu.HighlightedIndex);
         Assert.IsTrue(harness.Dropdowns.Menu.OptionRows.All(row => row is PressableElement { ShowsHoverHighlight: false }), "The menu draws which row is current; its rows draw no hover of their own.");
     }
+
+    private static readonly string[] ManyOptions = [.. Enumerable.Range(0, 60).Select(index => $"Option {index}")];
+
+    private static Dropdown OpenList(ControlTestHarness harness, IReadOnlyList<string> labels, int selectedIndex = 0)
+    {
+        harness.Click(AddField(harness, new Vector2(100, 100), labels, selectedIndex));
+        return harness.Dropdowns.Menu;
+    }
+
+    [TestMethod]
+    public void AKeyMovesTheHighlight_WithThePointerRestingOnTheList_UntilThePointerMoves()
+    {
+        var harness = new ControlTestHarness();
+        var menu = OpenList(harness, ["Red", "Green", "Blue", "Grey"]);
+        harness.MoveTo(Row(harness, 1).Rectangle.Center);
+        Assert.AreEqual(1, menu.HighlightedIndex);
+
+        harness.Press(Keys.Down);
+        Assert.AreEqual(2, menu.HighlightedIndex);
+        harness.Press(Keys.Down);
+        Assert.AreEqual(3, menu.HighlightedIndex);
+
+        harness.MoveTo(Row(harness, 1).Rectangle.Center + new Point(1, 0));
+        Assert.AreEqual(1, menu.HighlightedIndex);
+
+        harness.MoveTo(new Point(10, 10));
+        Assert.AreEqual(-1, menu.HighlightedIndex);
+    }
+
+    [TestMethod]
+    public void TypingMovesTheHighlight_WithThePointerRestingOnTheList()
+    {
+        var harness = new ControlTestHarness();
+        var menu = OpenList(harness, Colours);
+        harness.MoveTo(Row(harness, 1).Rectangle.Center);
+
+        harness.Type("b");
+        harness.Frame();
+
+        Assert.AreEqual(2, menu.HighlightedIndex);
+    }
+
+    [TestMethod]
+    public void AKeyThatScrollsTheListUnderAStillPointer_KeepsItsHighlight()
+    {
+        var harness = new ControlTestHarness();
+        var menu = OpenList(harness, ManyOptions);
+        harness.MoveTo(Row(harness, 1).Rectangle.Center);
+
+        harness.Press(Keys.End);
+        harness.Frame();
+
+        Assert.AreEqual(59, menu.HighlightedIndex);
+        Assert.AreEqual(menu.MaxScrollOffset.Y, menu.ScrollOffset.Y);
+    }
+
+    [TestMethod]
+    public void TurningTheWheel_GivesTheHighlightBackToThePointer()
+    {
+        var harness = new ControlTestHarness();
+        var menu = OpenList(harness, ManyOptions);
+        var position = Row(harness, 1).Rectangle.Center;
+        harness.MoveTo(position);
+        harness.Press(Keys.End);
+
+        harness.Wheel(position, notches: 1);
+        harness.Frame();
+
+        Assert.IsTrue(Row(harness, menu.HighlightedIndex).Rectangle.Contains(position));
+    }
+
+    [TestMethod]
+    public void AClickWithoutMovingThePointer_GivesTheHighlightBackToIt()
+    {
+        var harness = new ControlTestHarness();
+        harness.Dropdowns.OpenAt(new Vector2(300, 200),
+        [
+            new DropdownOption("Bold", null, Enabled: true, static () => { }) { IsChecked = false },
+            new DropdownOption("Italic", null, Enabled: true, static () => { }) { IsChecked = false },
+            new DropdownOption("Underlined", null, Enabled: true, static () => { }) { IsChecked = false },
+        ]);
+        var position = Row(harness, 0).Rectangle.Center;
+        harness.MoveTo(position);
+        harness.Press(Keys.End);
+        Assert.AreEqual(2, harness.Dropdowns.Menu.HighlightedIndex);
+
+        harness.Click(position);
+
+        Assert.AreEqual(0, harness.Dropdowns.Menu.HighlightedIndex);
+    }
+
+    [TestMethod]
+    public void AListOpenedByAKeyUnderAStillPointer_KeepsTheChosenOptionHighlighted()
+    {
+        var harness = new ControlTestHarness();
+        var menu = OpenList(harness, Colours, selectedIndex: 2);
+        var position = Row(harness, 0).Rectangle.Center;
+        harness.Press(Keys.Escape);
+        harness.MoveTo(position);
+
+        harness.Press(Keys.Space);
+        harness.Frame();
+
+        Assert.IsTrue(harness.Dropdowns.IsOpen);
+        Assert.AreEqual(2, menu.HighlightedIndex);
+    }
+
+    [TestMethod]
+    public void AKeyMovesASubmenusHighlight_WithThePointerRestingOnIt()
+    {
+        var harness = new ControlTestHarness();
+        harness.Dropdowns.OpenAt(new Vector2(300, 200),
+        [
+            DropdownOption.Opening("Grant",
+            [
+                new DropdownOption("Common", null, Enabled: true, static () => { }),
+                new DropdownOption("Rare", null, Enabled: true, static () => { }),
+                new DropdownOption("Epic", null, Enabled: true, static () => { }),
+            ]),
+        ]);
+        harness.Click(Row(harness, 0));
+        var submenu = harness.Dropdowns.OpenMenus[1];
+        harness.MoveTo(submenu.OptionRows[1]!.Rectangle.Center);
+
+        harness.Press(Keys.Down);
+
+        Assert.AreEqual(2, submenu.HighlightedIndex);
+    }
 }

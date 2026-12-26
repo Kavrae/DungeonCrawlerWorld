@@ -131,6 +131,23 @@ public sealed class ListFilterButtonTests
     }
 
     [TestMethod]
+    public void Space_FlipsTheHighlightedRow_AndKeepsTheMenuOpen()
+    {
+        var harness = new ControlTestHarness();
+        var filter = NewFilter();
+        var button = AddButton(harness, filter);
+        harness.Click(button);
+        harness.Press(Keys.Down);
+
+        harness.Press(Keys.Space);
+        Assert.IsTrue(filter.Selection.IsChecked(RipeRow));
+        harness.Press(Keys.Space);
+
+        Assert.IsTrue(filter.Selection.IsEmpty);
+        Assert.IsTrue(button.IsMenuOpen);
+    }
+
+    [TestMethod]
     public void ClearFilters_UnchecksEverything_AndClosesTheMenu()
     {
         var harness = new ControlTestHarness();

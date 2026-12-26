@@ -49,7 +49,7 @@ namespace Presentation.UI.Content;
 /// view. Ends the inspection and falls back to
 /// Minimized (ReleaseDestroyedEntity) if the followed entity is ever genuinely
 /// destroyed (EntityManager.EntityExists false) -- not on death alone, since DeathSystem never
-/// destroys a corpse (see CLAUDE.md's Death notes), so a killed target just keeps showing, now
+/// destroys a corpse, so a killed target just keeps showing, now
 /// with DeadComponent visible in the dump.</item>
 /// </list>
 /// A single subject's block (icon beside its name/race/class rows and HP bar, then description) is shared by both
