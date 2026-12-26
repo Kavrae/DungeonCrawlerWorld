@@ -341,9 +341,10 @@ public static class ItemComparisonStatExtraction
 
         switch (activator)
         {
-            case ScrollActivator scroll:
-                var castsText = $"Casts: {scroll.Spell.Name}";
-                stats.Add(new ItemComparisonStat("activator:casts", castsText, null, HigherIsBetter: true, $"Reading it casts {scroll.Spell.Name}, without the spell's own costs.", TooltipTitle: castsText));
+            case ISpellHoldingActivator holder:
+                var useText = holder is WandActivator ? "Firing it casts" : "Reading it casts";
+                var castsText = $"Casts: {holder.Spell.Name}";
+                stats.Add(new ItemComparisonStat("activator:casts", castsText, null, HigherIsBetter: true, $"{useText} {holder.Spell.Name}, without the spell's own costs.", TooltipTitle: castsText));
                 break;
 
         }

@@ -116,9 +116,9 @@ public sealed class ContentCatalogLoader
     private void RegisterWhatItHolds(ItemDefinition item)
     {
         EffectEntries.ForEach(item, RegisterAuras);
-        if (item.Activator is ScrollActivator scroll)
+        if (item.Activator is ISpellHoldingActivator holder)
         {
-            _actions.TryGet(scroll.Spell.Id, out _);
+            _actions.TryGet(holder.Spell.Id, out _);
         }
     }
 

@@ -3,24 +3,27 @@ using Game.Tags;
 
 namespace Game.Modules.Actions.Activators;
 
-/// <summary>
-/// Item-triggered activator for a wand -- immediate, no mana cost (Potion/Scroll already never
-/// cost mana; "does not use mana" falls out for free here by simply having no mana field at all),
-/// and works with any TargetingSpec (nothing here is shape-specific). Unlike PotionActivator/
-/// ScrollActivator, a wand isn't consumed from a shared stack of identical units on use -- each
-/// physical wand carries its own remaining Charges, ticking down independently of any other stack
-/// of the same item id (see InventoryActions.MoveOneUnit).
-/// MaxCharges is fixed once, at grant time, off the recipient's
-/// Intelligence (see WandActivationEffects/Game.Modules.Inventory.WandGrantEffects) -- never
-/// recomputed later, even if Intelligence changes afterward.
-/// </summary>
-/// <param name="Targeting">The targeting specification for the wand.</param>
+/// <summary>Item-triggered activator for a wand: it casts its spell for one of its charges, at the wand's own timing and a fixed power.</summary>
+/// <remarks>
+/// The wand's targeting is its spell's, and its item's effects are the spell's (ItemDefinition takes them from here). Its
+/// timing and cooldown are its own, and the spell's activation effects are left out: a wand costs a charge. Firing one is
+/// casting its spell, so the tags it implies are a wand's plus the spell's -- all but the ability scores the spell scales
+/// with, since a wand is as strong in anyone's hands (ScalesWithIntelligence is false for the same reason).
+/// Each physical wand carries its own remaining Charges (InventoryActions.MoveOneUnit). MaxCharges is fixed at grant time
+/// from the recipient's Intelligence (WandGrantEffects) and never worked out again.
+/// </remarks>
+/// <param name="SpellId">The spell the wand names, as its record holds it: the Guid written back, whatever it resolves to.</param>
+/// <param name="Spell">The spell SpellId resolves to this session -- itself, or the end of its replacements.</param>
 /// <param name="Timing">The timing specification for the wand.</param>
 /// <param name="Charges">Uses remaining on this specific wand.</param>
 /// <param name="MaxCharges">The charge count this wand started with when granted.</param>
-public sealed record WandActivator(TargetingSpec Targeting, ActionTiming Timing, ushort Charges, ushort MaxCharges) : IActionActivator
+public sealed record WandActivator(Guid SpellId, ActionDefinition Spell, ActionTiming Timing, ushort Charges, ushort MaxCharges) : ISpellHoldingActivator
 {
-    private static readonly GameplayTagSet WandImpliedTags = [GameTags.ItemWand, GameTags.Magic];
+    private static readonly GameplayTagSet WandTags = [GameTags.ItemWand, GameTags.Spell, GameTags.Magic];
 
-    public GameplayTagSet ImpliedTags => WandImpliedTags;
+    public TargetingSpec Targeting { get; } = Spell.Activator.Targeting;
+
+    public GameplayTagSet ImpliedTags { get; } = WandTags.Union(Spell.Tags.WithoutDescendantsOf(GameTags.StatsAbilityScore));
+
+    public bool ScalesWithIntelligence => false;
 }

@@ -67,7 +67,7 @@ internal static class StatModifierContentValidation
 
     /// <summary>A sentence naming heldBy for each modifier definition grants more than once.</summary>
     public static IReadOnlyList<string> ProblemsOf(ActivatableDefinition definition, string heldBy) =>
-        definition.ActivatorOrNone is ScrollActivator
+        definition.ActivatorOrNone is ISpellHoldingActivator
             ? ProblemsOf(definition.ActivationEffects, heldBy)
             : ProblemsOf(visit => EffectEntries.ForEach(definition, visit), heldBy);
 

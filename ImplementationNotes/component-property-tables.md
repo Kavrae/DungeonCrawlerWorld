@@ -84,6 +84,9 @@ diagnostics, generated at build time; nothing on the frame reads it.
   - **Order and placement:** links restore after everything else, so their targets exist. The game's host
     (`GameEntitySnapshots`) creates each entity tiered, places it as a spawn is, and recomputes its ability score
     totals.
+  - **A timer that another pool's write creates registers before that pool** (`ExpiringStatModifierComponent` before
+    `StatModifierComponent`): pools restore in registration order, so the saved timer must already be there for that
+    write to merge into, or it is refused as already held.
   - **Adding a meaning:** a new meaning a saved member uses registers its persistent form there, or the snapshot check
     (`GameEntitySnapshots.Check`, held empty by `EntitySnapshotTests`) names it.
   - **Not captured:** a skeleton, whose spawn record rebuilds it.

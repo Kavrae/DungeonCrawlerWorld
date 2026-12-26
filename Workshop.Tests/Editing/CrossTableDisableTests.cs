@@ -12,7 +12,7 @@ using Workshop.Editing;
 
 namespace Workshop.Tests.Editing;
 
-/// <summary>Disabling across the Actions and Items tables, saved into a copy of master: a spell and a scroll of it disabled together and brought back as one step, a replacement the scroll then casts, and what code names refusing Cascade.</summary>
+/// <summary>Disabling across the Actions and Items tables, saved into a copy of master: a spell and a scroll or wand of it disabled together and brought back as one step, a replacement they then cast, and what code names refusing Cascade.</summary>
 [TestClass]
 public sealed class CrossTableDisableTests
 {
@@ -66,51 +66,55 @@ public sealed class CrossTableDisableTests
     private static ContentRecordDocument<ActionDefinition> NamedAction(ContentEditingTable<ActionDefinition> actions, string name) =>
         actions.Documents.Single(document => document.Original.Name == name);
 
-    /// <summary>Test Bolt (a spell nothing in code names) and a scroll of it, both published.</summary>
-    private static (ContentRecordDocument<ActionDefinition> Bolt, ContentRecordDocument<ItemDefinition> Scroll) PublishBoltAndScroll(ContentEditing editing, ContentEditingTable<ActionDefinition> actions, ContentEditingTable<ItemDefinition> items)
+    /// <summary>Test Bolt (a spell nothing in code names) and a scroll or wand of it (activatorJson, up to the spell), both published.</summary>
+    private static (ContentRecordDocument<ActionDefinition> Bolt, ContentRecordDocument<ItemDefinition> Holder) PublishBoltAndHolder(ContentEditing editing, ContentEditingTable<ActionDefinition> actions, ContentEditingTable<ItemDefinition> items, string activatorJson, string holderName)
     {
         var boltId = Guid.NewGuid();
         var bolt = actions.CreateNew($"{{\"id\":\"{ContentGuid.Format(boltId)}\",\"n\":\"Test Bolt\",\"g\":\"b\",\"fx\":[{{\"e\":[{{\"$\":\"DirectDamage\",\"p\":[{{\"ty\":\"Damage.Physical\",\"mn\":3,\"mx\":3}}]}}]}}],\"ac\":{{\"$\":\"Spell\",\"tg\":{{\"sh\":\"SingleTarget\",\"r\":5}},\"tm\":{{}}}}}}", "New Test Bolt")!;
-        var scroll = items.CreateNew($"{{\"id\":\"{ContentGuid.Format(Guid.NewGuid())}\",\"n\":\"Scroll of Test Bolt\",\"g\":\"s\",\"ac\":{{\"$\":\"Scroll\",\"sp\":\"{ContentGuid.Format(boltId)}\"}}}}", "New Scroll of Test Bolt")!;
+        var holder = items.CreateNew($"{{\"id\":\"{ContentGuid.Format(Guid.NewGuid())}\",\"n\":\"{holderName}\",\"g\":\"s\",\"ac\":{{{activatorJson},\"sp\":\"{ContentGuid.Format(boltId)}\"}}}}", $"New {holderName}")!;
         StringAssert.StartsWith(editing.PublishAll(), "Saved 2 to master");
-        return (bolt, scroll);
+        return (bolt, holder);
     }
 
     [TestMethod]
-    public void ASpellAScrollCasts_CantBeDeleted_AndCascadeDisablesBoth_AsOneStepUndoneAtOnce()
+    [DataRow("\"$\":\"Scroll\"", "Scroll of Test Bolt")]
+    [DataRow("\"$\":\"Wand\",\"tm\":{},\"c\":3,\"mc\":3", "Wand of Test Bolt")]
+    public void ASpellAScrollOrWandCasts_CantBeDeleted_AndCascadeDisablesBoth_AsOneStepUndoneAtOnce(string activatorJson, string holderName)
     {
         var (editing, actions, items) = Open();
-        var (bolt, scroll) = PublishBoltAndScroll(editing, actions, items);
+        var (bolt, holder) = PublishBoltAndHolder(editing, actions, items, activatorJson, holderName);
 
-        StringAssert.Contains(editing.Workspace.DeleteRefusal(actions, bolt.Id), "Scroll of Test Bolt");
+        StringAssert.Contains(editing.Workspace.DeleteRefusal(actions, bolt.Id), holderName);
         var plan = editing.Workspace.PlanDisable(actions, bolt.Id);
         Assert.IsNull(plan.CascadeRefusal);
-        Assert.AreEqual(scroll.Id, Assert.ContainsSingle(plan.Cascaded).Id);
+        Assert.AreEqual(holder.Id, Assert.ContainsSingle(plan.Cascaded).Id);
 
         StringAssert.StartsWith(editing.DisableWithCascade(actions, bolt.Id), "Disabled Test Bolt and 1 more");
-        Assert.IsTrue(bolt.IsDisabled && scroll.IsDisabled);
+        Assert.IsTrue(bolt.IsDisabled && holder.IsDisabled);
 
         var undone = editing.Undo(null);
         StringAssert.Contains(undone, "1 action");
         StringAssert.Contains(undone, "1 item");
-        Assert.IsFalse(bolt.IsDisabled || scroll.IsDisabled);
+        Assert.IsFalse(bolt.IsDisabled || holder.IsDisabled);
     }
 
     [TestMethod]
-    public void ASpellDisabledWithAReplacement_IsWhatItsScrollThenCasts_AndTheScrollsLineDoesntChange()
+    [DataRow("\"$\":\"Scroll\"", "Scroll of Test Bolt")]
+    [DataRow("\"$\":\"Wand\",\"tm\":{},\"c\":3,\"mc\":3", "Wand of Test Bolt")]
+    public void ASpellDisabledWithAReplacement_IsWhatItsScrollOrWandThenCasts_AndTheirLineDoesntChange(string activatorJson, string holderName)
     {
         var (editing, actions, items) = Open();
-        var (bolt, scroll) = PublishBoltAndScroll(editing, actions, items);
-        var scrollLine = scroll.MasterLine;
+        var (bolt, holder) = PublishBoltAndHolder(editing, actions, items, activatorJson, holderName);
+        var holderLine = holder.MasterLine;
         var magicMissile = NamedAction(actions, "Magic Missile");
 
         editing.Disable(actions, bolt.Id, magicMissile.Id);
 
-        Assert.AreSame(magicMissile.LastGood, ((ScrollActivator)scroll.LastGood.Activator!).Spell, "The scroll follows the replacement before anything is saved.");
-        Assert.IsEmpty(scroll.ReferenceProblems);
+        Assert.AreSame(magicMissile.LastGood, ((ISpellHoldingActivator)holder.LastGood.Activator!).Spell, "It follows the replacement before anything is saved.");
+        Assert.IsEmpty(holder.ReferenceProblems);
 
         StringAssert.StartsWith(editing.PublishAll(), "Saved 1 to master");
-        Assert.AreEqual(scrollLine, scroll.MasterLine, "The scroll names its spell's Guid; only the spell's line changes.");
+        Assert.AreEqual(holderLine, holder.MasterLine, "It names its spell's Guid; only the spell's line changes.");
     }
 
     [TestMethod]

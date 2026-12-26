@@ -73,7 +73,7 @@ public readonly record struct EffectContext(
         new(
             services,
             ActionSource.FromEntity(services.ComponentManager, services.EntityKeys, sourceEntityId, services.EntityNaming, SourceCause.Of(definition)),
-            definition.ActivatorOrNone is ScrollActivator scroll ? scroll.Spell.Id : definition.Id,
+            definition.ActivatorOrNone is ISpellHoldingActivator holder ? holder.Spell.Id : definition.Id,
             sourceEntityId,
             targetEntityId,
             definition.Name,

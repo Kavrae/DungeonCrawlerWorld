@@ -13,7 +13,7 @@ namespace Game.Modules.Actions.Activators;
 /// <param name="SpellId">The spell the scroll names, as its record holds it: the Guid written back, whatever it resolves to.</param>
 /// <param name="Spell">The spell SpellId resolves to this session -- itself, or the end of its replacements.</param>
 /// <cleanupVersion>1</cleanupVersion>
-public sealed record ScrollActivator(Guid SpellId, ActionDefinition Spell) : IActionActivator
+public sealed record ScrollActivator(Guid SpellId, ActionDefinition Spell) : ISpellHoldingActivator
 {
     private static readonly GameplayTagSet ScrollTags = [GameTags.ItemConsumableScroll, GameTags.Spell, GameTags.Magic];
 

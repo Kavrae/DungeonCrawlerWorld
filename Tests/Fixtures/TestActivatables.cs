@@ -7,7 +7,7 @@ using Microsoft.Xna.Framework;
 
 namespace Tests.Fixtures;
 
-/// <summary>Action definitions and activators for a test that needs no content of its own: an action to apply effects through EffectContext.FromEntity, a spell, and a scroll of one.</summary>
+/// <summary>Action definitions and activators for a test that needs no content of its own: an action to apply effects through EffectContext.FromEntity, a spell, and a scroll or a wand of one.</summary>
 internal static class TestActivatables
 {
     public static ActionDefinition Action(string name = "Test", GameplayTagSet tags = default) =>
@@ -24,4 +24,8 @@ internal static class TestActivatables
 
     /// <summary>A scroll of a new spell with targeting and timing.</summary>
     public static ScrollActivator Scroll(TargetingSpec targeting, ActionTiming? timing = null) => Scroll(Spell(targeting, timing));
+
+    /// <summary>A wand of spell, naming it by its own Guid: Immediate unless timing is given.</summary>
+    public static WandActivator Wand(ActionDefinition spell, ActionTiming? timing = null, ushort charges = 3, ushort maxCharges = 3) =>
+        new(spell.Id, spell, timing ?? new ActionTiming(ActionTimingCategory.Immediate), charges, maxCharges);
 }

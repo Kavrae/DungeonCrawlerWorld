@@ -47,8 +47,9 @@ namespace Game.Modules.Inventory.Systems;
 /// it lands on, not whoever drank or threw it (PotionTargetRule). That stays this system's own rule rather than an
 /// IEffectEntry: it doesn't vary per potion, so every potion, a mod's included, gets it without its Effects having to
 /// remember it. A scroll casts its spell, which scales with its reader's Intelligence as any spell does
-/// (SpellScalingEffects), then records the read toward mastering its spell (ScrollMasteryEffects). A wand or a
-/// consumable has no rule of its own (a tome is a consumable, its effect a SpellGrant).
+/// (SpellScalingEffects), then records the read toward mastering its spell (ScrollMasteryEffects). A wand casts its
+/// spell too, at a fixed power, and teaches nothing: it and a
+/// consumable have no rule of their own (a tome is a consumable, its effect a SpellGrant).
 /// </para>
 /// <para>
 /// A toggle item spends nothing: using it flips one unit between lit and unlit (ToggleItemActions.TryLight, which also

@@ -67,7 +67,7 @@ public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet
             .. TargetingContentValidation.ProblemsOf(item),
             .. PotionTargetingContentValidation.ProblemsOf(item),
             .. ItemCooldownContentValidation.ProblemsOf(item),
-            .. ScrollContentValidation.ProblemsOf(item),
+            .. HeldSpellContentValidation.ProblemsOf(item),
             .. Dodges.ProblemsOf(item, heldBy),
             .. SpriteReferenceValidation.ProblemsOf(_spriteExists, item, heldBy),
             .. StatModifierContentValidation.ProblemsOf(item, heldBy),

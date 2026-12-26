@@ -239,7 +239,7 @@ internal static class ActionContentCodecs
     /// <summary>A scroll is its spell and nothing else: the Guid as written, and the spell it resolves to through the content (a disabled one's replacement), which must exist.</summary>
     private sealed class ScrollActivatorCodec : ContentCodec<ScrollActivator>
     {
-        private const string SpellKey = ActivatableContent.ScrollSpellKey;
+        private const string SpellKey = ActivatableContent.HeldSpellKey;
 
         public override ContentSchema Schema { get; } = new(nameof(ScrollActivator), [ContentField.Reference(SpellKey, "Spell (cast as it is, without its costs)", ActionsTable, isRequired: true)]);
 
@@ -248,22 +248,30 @@ internal static class ActionContentCodecs
         public override ScrollActivator Read(ContentObject element) => new(element.Guid(SpellKey), element.Reference<ActionDefinition>(SpellKey));
     }
 
-    /// <summary>Charges and MaxCharges are omitted at 0, as authored.</summary>
+    /// <summary>The spell is named as a scroll names one (ScrollActivatorCodec). Charges and MaxCharges are omitted at 0, as authored.</summary>
     private sealed class WandActivatorCodec : ContentCodec<WandActivator>
     {
-        public override ContentSchema Schema { get; } = ActivatorContent.TargetedSchema(nameof(WandActivator),
+        private const string SpellKey = ActivatableContent.HeldSpellKey;
+
+        public override ContentSchema Schema { get; } = new(nameof(WandActivator),
+        [
+            ContentField.Reference(SpellKey, "Spell (cast at a fixed power, without its costs)", ActionsTable, isRequired: true),
+            ContentField.Object<ActionTiming>("tm", "Timing", isRequired: true),
             ContentField.Integer("c", "Charges", 0, ushort.MaxValue),
-            ContentField.Integer("mc", "Maximum charges", 0, ushort.MaxValue));
+            ContentField.Integer("mc", "Maximum charges", 0, ushort.MaxValue),
+        ]);
 
         public override void WriteProperties(ContentWriter writer, WandActivator value)
         {
-            ActivatorContent.WriteTargeted(writer, value.Targeting, value.Timing);
+            writer.Guid(SpellKey, value.SpellId);
+            writer.Object("tm", value.Timing);
             writer.Integer("c", value.Charges);
             writer.Integer("mc", value.MaxCharges);
         }
 
         public override WandActivator Read(ContentObject element) => new(
-            ActivatorContent.Targeting(element),
+            element.Guid(SpellKey),
+            element.Reference<ActionDefinition>(SpellKey),
             ActivatorContent.Timing(element),
             ContentNumbers.UInt16(element.Integer("c"), "c"),
             ContentNumbers.UInt16(element.Integer("mc"), "mc"));
@@ -372,8 +380,8 @@ public static class ActivatableContent
 
     public const string ActivationEffectsKey = "ae";
 
-    /// <summary>A scroll's spell, in its activator (ScrollActivator).</summary>
-    public const string ScrollSpellKey = "sp";
+    /// <summary>The spell an activator names (ISpellHoldingActivator).</summary>
+    public const string HeldSpellKey = "sp";
 
     /// <summary>The activator's key, which each type writes after the leading fields.</summary>
     public const string ActivatorKey = "ac";

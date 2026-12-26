@@ -14,7 +14,7 @@ namespace Game.Modules.Inventory;
 /// <param name="Glyph">The fallback character used to represent the item in the UI.</param>
 /// <param name="GlyphColor">The color of the item's glyph.</param>
 /// <param name="Tags">The item's own tags; its activator's implied tags are added to them.</param>
-/// <param name="Effects">An optional list of effects triggered by the item; a scroll's are its spell's, whatever is passed (ScrollActivator).</param>
+/// <param name="Effects">An optional list of effects triggered by the item; one that holds a spell has its spell's, whatever is passed (ISpellHoldingActivator).</param>
 /// <param name="Description">The full description of the item.</param>
 /// <param name="Summary">A brief summary of the item.</param>
 /// <param name="Activator">The optional activator type for the item that determines how the effects are activated, if any.</param>
@@ -43,10 +43,10 @@ public sealed record ItemDefinition(
     ToggleSpec? Toggle = null)
     : ActivatableDefinition(Id, Name, SpriteId, Glyph, GlyphColor, (Activator is null ? Tags : Tags.Union(Activator.ImpliedTags)).Union(EffectEntries.ImpliedTagsOf(Effects)), Effects, Description, Summary, Toggle)
 {
-    /// <summary>The item's effects; a scroll's are always its spell's (ScrollActivator), read from the activator it holds now, so a copy with another scroll activator applies that one's spell.</summary>
+    /// <summary>The item's effects; one that holds a spell always has its spell's (ISpellHoldingActivator), read from the activator it holds now, so a copy with another applies that one's spell.</summary>
     public override IReadOnlyList<Effect> Effects
     {
-        get => Activator is ScrollActivator scroll ? scroll.Spell.Effects : base.Effects;
+        get => Activator is ISpellHoldingActivator holder ? holder.Spell.Effects : base.Effects;
         init => base.Effects = value;
     }
 

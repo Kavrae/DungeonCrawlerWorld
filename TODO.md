@@ -916,7 +916,7 @@ formatting in whatever the clipboard decision covers. On unformatted text, Copy 
 The inspector offers every option a field's type allows, then reports the invalid ones as errors once chosen: an
 `AuraSourceGrant` or `TerrainChange` in an aura's effects (an aura's tick places neither, `AuraContentValidation`),
 `Both` targeting modes for Melee or Dodge (`TargetingContentValidation`), a shape beside Self on a toggle action
-(`ToggleContentValidation`), a non-spell action for a scroll (`ScrollContentValidation`), a tag outside its field's
+(`ToggleContentValidation`), a non-spell action for a scroll (`HeldSpellContentValidation`), a tag outside its field's
 domain. Stop offering them: a dropdown, a polymorphic member list or a reference picker lists only what the record can
 hold where it is.
 - The validity comes from the same rule the check uses, asked before a choice instead of after (as
@@ -950,29 +950,6 @@ only sprites still using it.
 - Walking animation and facing the way a creature moves stay out ("Walking and action animations").
 - **Checked when** the player, goblins and larger creatures stand on their tiles at Phase 6's heights and look at home
   beside the walls, and nothing in the Sprites tab uses Pixel Crawler any more.
-
-#### Wands cast their spell, as scrolls do
-
-A wand is its own copy of a spell today: `WandActivator` carries its own targeting, and the record its own `fx`, so the
-Wand of Fireball (`Items.jsonl`) and the Fireball spell (`Actions.jsonl`) differ in damage, Burning stacking, range,
-area, projectile hits and timing, and editing one in the Workshop never changes the other. Make a wand name its spell
-by Guid the way a scroll does (IMPLEMENTATION-NOTES "Scrolls cast their spell"; `ScrollActivator`,
-`ScrollContentValidation`): its targeting, effects and tags are the spell's, while its charges, timing and activation
-effects stay the wand's own, and a wand record holds no `fx`. The spell must be a non-toggle `SpellActivator` action.
-Decided:
-- **Timing is the wand's own.** A wand never takes its spell's timing or cooldown (Immediate today, against
-  Fireball's 180-frame windup).
-- **Fixed power, never Intelligence.** A wand casts its spell at a fixed power, never scaled by its user's
-  Intelligence. `SpellScalingEffects.Applies` decides by the implied `Spell` tag today, so a wand carrying its spell's
-  tags would scale: the rule must leave wands out by their activator, not by a tag. Once spells have levels, a wand
-  holds its spell at a set level (as a scroll will).
-- **Delete the test wand** in `PlayerKit` (its targeting override has no place once targeting is the spell's) **and
-  the wand grant in `TemporaryNpcLootGrant`** (its `with` on `WandActivator`'s charges).
-- **The Workshop.** The wand's spell field offers Select... and New... (a new record starting as a spell, as a scroll's
-  does: `ContentInspectorNewOffer.FieldsOf`), and a spell's change re-evaluates every wand and scroll on it.
-- **Migrate the built-in wands**: each names a matching spell, or a new spell added for it.
-
-Hold actions and items alike.
 
 #### Actions and items that ignore self targeting
 
@@ -1888,8 +1865,8 @@ Where the bytes are (memory report of 2026-10-25, 662,885 entities, 184 MB of po
   with no references and ~1.4k instances; its `ActivatableReference` carries a `Guid` action id where a
   catalog index would do, not worth doing at that count.
 
-Overrides. Today an `Override` is rare and shared: only wands carry one, and every NPC rolling the
-same charges shares one `GetOrCreateDerived` definition. Overrides are expected to become rare and
+Overrides. Today an `Override` is rare and shared: only wands carry one, and one grant of several
+shares one definition. Overrides are expected to become rare and
 **unique** -- one sword with more damage, another with a better crit rate, a third with a fire element
 -- with identical ones the exception (the same healing item crafted many times with the same
 heal-over-time buff). That changes the weighing:
@@ -1961,9 +1938,9 @@ cost shows up in the diagnostics engine so it's visible when budgets are tuned.
 Same rules as Skills (level 0-15/20, XP with use, never decreases) -- land after Skills so both share
 one leveling primitive. A spell's level would modify its `Effect` magnitude/duration (bigger
 heal, cheaper Magic Missile) -- exact "what changes" design still open.
-A scroll then holds its spell **at a set level** -- a poor scroll a level-1 Heal, a fine one a level-15 Heal --
-as a field on `ScrollActivator` with a default of 1, so no existing file changes. Scrolls have no level of their
-own; a scroll casts its spell as the spell is (IMPLEMENTATION-NOTES "Scrolls cast their spell").
+A scroll or wand then holds its spell **at a set level** -- a poor scroll a level-1 Heal, a fine one a level-15 Heal --
+as a field on `ScrollActivator` and `WandActivator` with a default of 1, so no existing file changes. Neither has a level of its
+own; each casts its spell as the spell is, a wand at a fixed power (IMPLEMENTATION-NOTES "Scrolls and wands cast their spell").
 
 #### Mobs looting corpses by preference
 
@@ -2448,7 +2425,7 @@ exercise a mechanic on the test map.
   word wrap.
 - `GoblinForeman` and `Boss`: added to prove composites of composites.
 - The test dummy (TEMPORARY in `FloorBuilder`), `TemporaryNpcLootGrant`, and the temporary grants in
-  `PlayerKit` (test wand, test potions, permanent test modifiers).
+  `PlayerKit` (test potions, permanent test modifiers).
 
 For each, either design the long-term version it stands in for (real hybrid races, real bosses and
 elites, real small creatures, real starting kits), or delete it once nothing needs it. Keep a fixture

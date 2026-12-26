@@ -22,13 +22,15 @@ public sealed class StatModifiersModule : IGameModule
     {
         var componentManager = registration.ComponentManager;
 
-        componentManager.RegisterMultiPool<StatModifierComponent>(observation: ComponentChangeObservation.Observed);
-
         // Merging keeps the EARLIER deadline: this is an entity's "next modifier to expire", so a
         // newly granted modifier only ever pulls it forward, and one granted with a later deadline
         // leaves the pending firing alone (StatModifierExpirySystem re-arms to it in due course).
         componentManager.RegisterPackedPool<ExpiringStatModifierComponent>(static (ref existing, incoming) =>
             existing.NextTickFrame = System.Math.Min(existing.NextTickFrame, incoming.NextTickFrame));
+
+        // After the timer's pool: a snapshot restores pools in this order, and each modifier restored writes the timer,
+        // so a saved timer must already be there for that write to merge into.
+        componentManager.RegisterMultiPool<StatModifierComponent>(observation: ComponentChangeObservation.Observed);
     }
 
     public void RegisterBehavior(BehaviorRegistration<GameModuleContext> registration)

@@ -40,7 +40,7 @@ public static class TreasureChest
     private const int MinimumStartingCredits = 0;
     private const int MaximumStartingCredits = 1;
 
-    /// <summary>The items a chest can hold, by their BuiltInItemIds Guid -- the same set TemporaryNpcLootGrant draws from.</summary>
+    /// <summary>The items a chest can hold, by their BuiltInItemIds Guid.</summary>
     private static readonly Guid[] LootTable =
     [
         BuiltInItemIds.HealthPotion,

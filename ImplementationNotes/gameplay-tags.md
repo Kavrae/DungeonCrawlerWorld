@@ -24,7 +24,8 @@ Replaced the flat `Tag` enum (the plan, now deleted, landed in four phases on 20
   `Damage.Magic` (a share of a hit that is magic damage) and `Magic` (the use was magical) are two tags
   for two questions -- see "Damage types and immunities".
 - **Implied tags:** `IActionActivator.ImpliedTags` (Spell → `Spell` + `Magic`, Scroll →
-  `Item.Consumable.Scroll` + `Spell` + `Magic`, Potion → `Item.Consumable.Potion`, Wand → `Item.Wand` + `Magic`)
+  `Item.Consumable.Scroll` + `Spell` + `Magic`, Potion → `Item.Consumable.Potion`, Wand → `Item.Wand` + `Spell` + `Magic`;
+  a scroll and a wand add their spell's, a wand less its ability scores)
   are unioned in by `ActionDefinition`/`ItemDefinition` at construction, so every copy of a definition
   carries them, including ones never registered in a catalog. A `with` that swaps the activator kind
   keeps the old kind's implied tags. A mastered scroll's spell drops the scroll's `Item.*` tags.

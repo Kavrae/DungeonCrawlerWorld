@@ -20,7 +20,7 @@ file per rule or feature. Open work is in `TODO.md`, pre-execution design in a `
 - [Costs are activation effects (2026-10-06)](ImplementationNotes/costs-as-activation-effects.md) -- mana and health costs, refusals, no rounding
 - [Damage types and immunities](ImplementationNotes/damage-types-and-immunities.md) -- portions, resistances, named immunities
 - [Buffs from one definition never stack (2026-12-24)](ImplementationNotes/buffs-never-stack.md) -- grantor, renewing, strongest wins
-- [Scrolls cast their spell; Intelligence scales spells; dodges and disabled grants (2026-11-26)](ImplementationNotes/scrolls-spells-and-disabled-grants.md)
+- [Scrolls and wands cast their spell; Intelligence scales spells; dodges and disabled grants (2026-11-26, wands 2026-12-26)](ImplementationNotes/scrolls-spells-and-disabled-grants.md)
 - [Toggles: items and actions (aura stage 2, 2026-10-03)](ImplementationNotes/toggles.md) -- held effects, upkeep, lit items
 - [Input buffering, instant Dodge, and Stagger](ImplementationNotes/input-buffering-and-stagger.md)
 - [Disabled actions](ImplementationNotes/disabled-actions.md) -- activation disables by tag

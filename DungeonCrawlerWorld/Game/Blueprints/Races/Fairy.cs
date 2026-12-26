@@ -120,7 +120,7 @@ public static class Fairy
         componentManager.Merge(entityId, new ManaComponent(MaximumMana, MaximumMana));
         componentManager.Merge(entityId, new LayerSenseComponent(LayerSense.Sky));
 
-        TemporaryNpcLootGrant.GrantRandomStartingLoot(componentManager, entityId, context.Rolls, context.Items);
+        TemporaryNpcLootGrant.GrantRandomStartingLoot(componentManager, entityId, context.Rolls);
         StartingCurrencyGrant.GrantRandomStartingGoldAndCredits(componentManager, entityId, context.Rolls);
 
         AbilityScoreEffects.GrantDefaults(componentManager, entityId, DefaultAbilityScoreBaseValue);

@@ -33,7 +33,7 @@ internal static class InventoryContentCodecs
 
         public override void WriteProperties(ContentWriter writer, ItemDefinition value)
         {
-            ActivatableContent.WriteLeading(writer, value, writesEffects: value.Activator is not ScrollActivator);
+            ActivatableContent.WriteLeading(writer, value, writesEffects: value.Activator is not ISpellHoldingActivator);
             writer.Polymorphic(ActivatableContent.ActivatorKey, value.Activator);
             writer.Integer("gv", value.GoldValue);
             writer.OptionalInteger("ms", value.MaximumShopStock);
@@ -42,14 +42,15 @@ internal static class InventoryContentCodecs
             ActivatableContent.WriteTrailing(writer, value);
         }
 
-        /// <exception cref="ContentFormatException">A scroll holding effects of its own: a scroll's effects are its spell's.</exception>
+        /// <exception cref="ContentFormatException">A scroll or wand holding effects of its own: its effects are its spell's.</exception>
         public override ItemDefinition Read(ContentObject element)
         {
             var activator = element.Polymorphic<IActionActivator>(ActivatableContent.ActivatorKey);
             var effects = element.List<Effect>(ActivatableContent.EffectsKey);
-            if (activator is ScrollActivator && effects.Count > 0)
+            if (activator is ISpellHoldingActivator && effects.Count > 0)
             {
-                throw new ContentFormatException($"A scroll's effects are its spell's: an item with a Scroll activator holds no \"{ActivatableContent.EffectsKey}\" of its own.");
+                var kind = activator is WandActivator ? "wand" : "scroll";
+                throw new ContentFormatException($"A {kind}'s effects are its spell's: a {kind} holds no \"{ActivatableContent.EffectsKey}\" of its own.");
             }
 
             return new ItemDefinition(

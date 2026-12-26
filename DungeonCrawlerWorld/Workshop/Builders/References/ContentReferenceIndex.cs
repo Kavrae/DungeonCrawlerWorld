@@ -80,7 +80,7 @@ public readonly record struct ContentReference(ContentRecord From, ContentRecord
 /// <remarks>
 /// Built once from a GameSession's catalogs. Effect entries are walked with EffectEntries, the walk Game's own content
 /// checks use, so every entry that names an aura (IEffectEntry.ReferencedAuras) is found wherever it is held. A scroll's
-/// spell is the one its activator holds (ScrollActivator.Spell). Aura identity is the aura's Guid -- two sources of one aura name the same record.
+/// spell is the one its activator holds (ISpellHoldingActivator.Spell). Aura identity is the aura's Guid -- two sources of one aura name the same record.
 /// </remarks>
 public sealed class ContentReferenceIndex
 {
@@ -289,9 +289,9 @@ public sealed class ContentReferenceIndex
 
     private void AddActivatableReferences(ContentRecord from, ActivatableDefinition definition, GameCatalogs catalogs)
     {
-        if (ActivatorOf(definition) is ScrollActivator scroll)
+        if (ActivatorOf(definition) is ISpellHoldingActivator holder)
         {
-            Add(new ContentReference(from, new ContentRecord(ContentRecordKind.Action, scroll.Spell.Id, scroll.Spell.Name), ContentReferenceKind.CastsSpell));
+            Add(new ContentReference(from, new ContentRecord(ContentRecordKind.Action, holder.Spell.Id, holder.Spell.Name), ContentReferenceKind.CastsSpell));
         }
 
         EffectEntries.ForEach(definition, entry => AddEntryReferences(from, entry, catalogs));

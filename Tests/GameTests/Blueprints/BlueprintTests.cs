@@ -351,11 +351,11 @@ public sealed class BlueprintTests
         // 5 Scrolls of Healing, 5 Scrolls of Torch, 5 Vials of Warding (Burning+Poison immunity),
         // 5 Draughts of Insulation (Burning+Poison resistance) -- see the Effect/
         // ActionActivator plan's concrete test content. Plus a batch of 10 Wands of Fireball and
-        // one TEMPORARY Adjacent-targeting test wand -- two separate stacks sharing
-        // BuiltInItemIds.WandOfFireball, since their Overrides differ. Plus the TEMPORARY test tomes: one of Fireball, two of a composed spell, five Draughts of Dampening and five Draughts of Stillness (Paralysis).
+        // one stack sharing an Override.
+        // Plus the TEMPORARY test tomes: one of Fireball, two of a composed spell, five Draughts of Dampening and five Draughts of Stillness (Paralysis).
         var stacks = new List<InventoryItemStackComponent>();
         InventoryQueries.CopyStacksForEntity(ecsContext.ComponentManager.GetMultiPool<InventoryItemStackComponent>(), entityId, stacks);
-        Assert.HasCount(21, stacks);
+        Assert.HasCount(20, stacks);
         Assert.AreEqual(5, stacks.Single(stack => stack.ItemDefinitionId == BuiltInItemIds.DraughtOfDampening).Quantity);
         Assert.AreEqual(5, stacks.Single(stack => stack.ItemDefinitionId == BuiltInItemIds.DraughtOfStillness).Quantity);
 
@@ -389,12 +389,7 @@ public sealed class BlueprintTests
         var resistanceTestPotionStack = stacks.Single(stack => stack.ItemDefinitionId == BuiltInItemIds.ResistanceTestPotion);
         Assert.AreEqual(5, resistanceTestPotionStack.Quantity);
 
-        var wandOfFireballStacks = stacks.Where(stack => stack.ItemDefinitionId == BuiltInItemIds.WandOfFireball).ToList();
-        Assert.HasCount(2, wandOfFireballStacks);
-
-        var adjacentWandStack = wandOfFireballStacks.Single(stack => ((WandActivator)stack.Override!.Activator!).Targeting.Shape == TargetShape.Adjacent);
-        Assert.AreEqual(1, adjacentWandStack.Quantity);
-        var wandBatchStack = wandOfFireballStacks.Single(stack => stack.StackInstanceId != adjacentWandStack.StackInstanceId);
+        var wandBatchStack = stacks.Single(stack => stack.ItemDefinitionId == BuiltInItemIds.WandOfFireball);
         Assert.AreEqual(10, wandBatchStack.Quantity);
         Assert.IsInstanceOfType<WandActivator>(wandBatchStack.Override!.Activator);
 

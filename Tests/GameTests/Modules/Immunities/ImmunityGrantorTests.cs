@@ -91,13 +91,15 @@ public sealed class ImmunityGrantorTests
     }
 
     [TestMethod]
-    public void ASpellAndAScrollOfIt_HoldOneInstance()
+    public void ASpellAScrollAndAWandOfIt_HoldOneInstance()
     {
         var session = BuildSession();
         var spell = TestActivatables.Spell(new TargetingSpec(TargetShape.Self, MaximumRange: 0, Anchor: TargetAnchor.Caster), effects: [Ward]);
         var scroll = TestContent.Item(BuiltInItemIds.ScrollOfHealing) with { Id = Guid.NewGuid(), Activator = TestActivatables.Scroll(spell) };
+        var wand = TestContent.Item(BuiltInItemIds.WandOfFireball) with { Id = Guid.NewGuid(), Activator = TestActivatables.Wand(spell) };
 
         session.Use(scroll);
+        session.Use(wand);
         session.Use(spell);
 
         Assert.AreEqual(spell.Id, Assert.ContainsSingle(session.Held()).GrantorId);

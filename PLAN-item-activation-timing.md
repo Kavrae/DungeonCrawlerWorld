@@ -39,7 +39,7 @@ Where both do the same thing, they do it through the same code.
 - Ground-mode toggles: an action anchors its aura on the holder's tile; an item is put down as a one-unit Drop, and the pile owes its upkeep.
 - Kind-specific rules: potions' cooldown-abuse Poison (on whoever receives it); scrolls' Intelligence scaling (range, area size, durations) and mastery. These run as per-target and per-use hooks around the shared resolver, where an action kind's own rules (spell scaling, later) plug in the same way.
 - Toggles at the holder's death: an action's always end; an item's only with periodic effects.
-- Firing a wand isn't casting (`Magic`, not `Spell`).
+- Firing a wand casts its spell (since 2026-12-26), but at a fixed power and the wand's own timing (IMPLEMENTATION-NOTES "Scrolls and wands cast their spell").
 - Step on activation: actions only, until an item needs it.
 - A Delayed toggle item whose stack left the holder mid-windup lights nothing, while a spent unit's windup still lands (it was already used).
 - A potion counts only a target with health (Simple or Complex), dead or alive. Everything else follows the shared rule.
@@ -72,7 +72,7 @@ Where both do the same thing, they do it through the same code.
 - **D. Activation scaling -- per activation type; scrolls are the first.** A scroll scales range, area size and durations by its reader's Intelligence.
   - Later activation types (spells included) get scaling rules of their own.
   - Scaling is a per-kind hook, not an item-only one, so a spell action's rule plugs in the same way.
-- **E. Wands don't cast -- intentional.** A wand implies `Magic` but not `Spell`, so firing one isn't casting a spell (Spell Caster, "Cast" label).
+- **E. Wands don't cast -- reversed 2026-12-26.** A wand names a spell and firing it counts as casting (IMPLEMENTATION-NOTES "Scrolls and wands cast their spell").
 - **F. Step on activation -- intentional.** `PlayerCommands`' step after an activation (Dodge) is an action's buffered-command option only. An item that moves its user would add it then.
 
 ## Phase 1 -- item dispatch refactor, no behaviour change (built 2026-11-10)
@@ -228,7 +228,7 @@ Decided 2026-11-10:
 - **Parity:** nothing here is item-only or action-only. If something turns out to be, it goes on the divergence list.
 
 Test checklist:
-- Walk into the left hallway: within a second, spell actions on the hotbar show Disabled and refuse, and scrolls in the inventory grey out. Potions and wands still work.
+- Walk into the left hallway: within a second, spell actions on the hotbar show Disabled and refuse, and scrolls and wands in the inventory grey out. Potions still work.
   Walk out: they come back within about 1.5 s.
 - Start a Delayed spell windup, then (Admin Mode, "Spawn here >") spawn an Anti-Magic Shrine beside you before it ends: within a second the zone reaches you and the windup is cancelled. (Moving into the zone mid-windup isn't possible: movement waits for a windup, and Dodge cancels one.)
 - Turn on a Spell toggle, then walk in: it switches off, with no lock and no cooldown.

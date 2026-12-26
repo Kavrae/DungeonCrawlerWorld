@@ -217,6 +217,26 @@ public sealed class EntitySnapshotTests
     }
 
     [TestMethod]
+    public void ATimedStatModifier_RestoresWithItsExpiryTimer()
+    {
+        var source = BuiltInTestModules.Build(new Map(new Vector3Int(20, 20, 3)));
+        var entityId = source.Factory.Spawn(Game.Blueprints.NPCs.Generic.TestDummyBlueprint.Id, 2, 2);
+        source.Context.EntityFactory.Skeletons.EnsureBuilt(entityId);
+        Game.Modules.StatModifiers.StatModifierEffects.Apply(
+            source.EcsContext.ComponentManager, entityId, Game.Modules.StatModifiers.StatModifierTarget.OutgoingDamage, Game.Modules.StatModifiers.StatModifierOperation.Additive,
+            Game.Modules.StatModifiers.StatModifierPolarity.Buff, canModify: true, magnitude: 1f, expiresAtFrame: 120, ActionSource.Admin);
+        var json = new GameEntitySnapshots(source.Context, source.World).Capture([entityId]).Json!;
+        StringAssert.Contains(json, "ExpiringStatModifierComponent", "Precondition.");
+
+        var target = BuiltInTestModules.Build(new Map(new Vector3Int(20, 20, 3)));
+        var targetSnapshots = new GameEntitySnapshots(target.Context, target.World);
+        var restored = targetSnapshots.Restore(json);
+
+        Assert.IsEmpty(restored.Problems, string.Join(" | ", restored.Problems));
+        AssertSameJson(json, targetSnapshots.Capture(restored.EntityIds).Json!);
+    }
+
+    [TestMethod]
     public void ASpriteOverride_IsSavedByItsGuid_AndRestoresTheSameSprite()
     {
         var source = BuiltInTestModules.Build(new Map(new Vector3Int(20, 20, 3)));

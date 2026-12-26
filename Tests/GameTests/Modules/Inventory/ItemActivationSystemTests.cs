@@ -61,9 +61,10 @@ public sealed class ItemActivationSystemTests
 
     /// <summary>Catalog placeholder only -- Charges/MaxCharges always come from the specific Override each test's own AddItemWithOverride call constructs, mirroring how WandGrantEffects.Grant never grants the bare catalog entry directly. DirectDamage only (no StatusEffectGrant) -- only Poison's applier is wired in this fixture (for the abuse poison), and these tests are about charge/peel/repoint mechanics, not status effects, which DirectDamage/HealthOf already exercises well enough on its own.</summary>
     private static ItemDefinition CreateWandDefinition(ushort charges, ushort maxCharges) =>
-        new(WandId, "Test Wand", null, "w", Color.OrangeRed, Tags: [],
-            Effects: [new Effect([new DirectDamage(GameTags.DamagePhysical, 10, 10)])],
-            Activator: new WandActivator(new TargetingSpec(TargetShape.Circle, MaximumRange: 3, AreaSize: 1), new ActionTiming(ActionTimingCategory.Immediate, 60, null), charges, maxCharges));
+        new(WandId, "Test Wand", null, "w", Color.OrangeRed, Tags: [], Effects: [],
+            Activator: TestActivatables.Wand(WandSpell, new ActionTiming(ActionTimingCategory.Immediate, 60, null), charges, maxCharges));
+
+    private static readonly ActionDefinition WandSpell = TestActivatables.Spell(new TargetingSpec(TargetShape.Circle, MaximumRange: 3, AreaSize: 1), effects: [new Effect([new DirectDamage(GameTags.DamagePhysical, 10, 10)])]);
 
     private sealed class FakeMapQuery : IMapQuery
     {
@@ -861,5 +862,37 @@ public sealed class ItemActivationSystemTests
         Assert.AreEqual(20, HealthOf(componentManager, TargetEntityId));
         Assert.IsTrue(InventoryQueries.TryFindByStackInstanceId(componentManager.GetMultiPool<InventoryItemStackComponent>(), CasterEntityId, stackInstanceId, out var stackAfter));
         Assert.AreEqual((ushort)3, ((WandActivator)stackAfter.Override!.Activator!).Charges, "Blocked entirely by the shared ActionLock -- must never even spend a charge.");
+    }
+
+    [TestMethod]
+    public void Wand_WhileItsUserIsDisabledFromSpells_IsRefused_AndSpendsNoCharge()
+    {
+        var (system, componentManager, mapQuery, _) = Build();
+        mapQuery.SetOccupant(TargetTile, TargetEntityId);
+        componentManager.Merge(TargetEntityId, new SimpleHealthComponent(currentHealth: 20, baseMaximumHealth: 100));
+        DisabledActivations.Grant(componentManager.GetMultiPool<DisabledActivationComponent>(), CasterEntityId, Engine.Tags.GameplayTagQuery.Any([GameTags.Spell]), expiresAtFrame: 200);
+        var stackInstanceId = GrantWandAndGetStackInstanceId(componentManager, CasterEntityId, charges: 3, maxCharges: 3);
+        componentManager.Merge(CasterEntityId, new PendingItemActivationComponent(stackInstanceId, TestSelections.At(TargetTile)));
+        componentManager.Merge(CasterEntityId, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
+
+        system.Update(default, 0);
+
+        Assert.AreEqual(20, HealthOf(componentManager, TargetEntityId));
+        Assert.IsTrue(InventoryQueries.TryFindByStackInstanceId(componentManager.GetMultiPool<InventoryItemStackComponent>(), CasterEntityId, stackInstanceId, out var stack));
+        Assert.AreEqual((ushort)3, ((WandActivator)stack.Override!.Activator!).Charges);
+    }
+
+    [TestMethod]
+    public void Wand_Fired_RecordsNoMasteryOfItsSpell()
+    {
+        var (system, componentManager, _, _) = Build();
+        var stackInstanceId = GrantWandAndGetStackInstanceId(componentManager, CasterEntityId, charges: 3, maxCharges: 3);
+        componentManager.Merge(CasterEntityId, new PendingItemActivationComponent(stackInstanceId, TestSelections.At(TargetTile)));
+        componentManager.Merge(CasterEntityId, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
+
+        system.Update(default, 0);
+
+        Assert.IsFalse(InventoryQueries.TryFindByStackInstanceId(componentManager.GetMultiPool<InventoryItemStackComponent>(), CasterEntityId, stackInstanceId, out _), "Precondition: the wand was fired.");
+        Assert.AreEqual(0, componentManager.GetMultiPool<ScrollMasteryComponent>().CountForEntity(CasterEntityId));
     }
 }

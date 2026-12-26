@@ -233,8 +233,8 @@ public sealed class AuraCrossTableTests
         var scrollSchema = editing.Workspace.Types.GetMember(typeof(IActionActivator), typeof(ScrollActivator)).Codec.Schema;
 
         var refusal = editing.Workspace.CreateReferenced(items, scroll.Id, GameContent.ActionsTable,
-            id => record => record.SetField(activatorPath, scrollSchema, ActivatableContent.ScrollSpellKey, JsonValue.Create(ContentGuid.Format(id))),
-            activatorPath.Key(ActivatableContent.ScrollSpellKey).Text, out var madeId, ActionsTab.NewSpellFields);
+            id => record => record.SetField(activatorPath, scrollSchema, ActivatableContent.HeldSpellKey, JsonValue.Create(ContentGuid.Format(id))),
+            activatorPath.Key(ActivatableContent.HeldSpellKey).Text, out var madeId, ActionsTab.NewSpellFields);
 
         Assert.IsNull(refusal);
         var made = actions.Documents.Single(document => document.Id == madeId);

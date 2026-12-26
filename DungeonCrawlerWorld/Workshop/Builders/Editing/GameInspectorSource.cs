@@ -25,15 +25,17 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
     private const string TagsKey = ActivatableContent.TagsKey;
     private const string ActivatorKey = ActivatableContent.ActivatorKey;
     private const string ActivationEffectsKey = ActivatableContent.ActivationEffectsKey;
-    private const string ScrollSpellKey = ActivatableContent.ScrollSpellKey;
+    private const string HeldSpellKey = ActivatableContent.HeldSpellKey;
     private const string PotionMemberName = "Potion";
     private const float IconSize = 32f;
 
     private static readonly HashSet<string> ActivatableTypeNames = new(StringComparer.Ordinal) { nameof(ActionDefinition), nameof(Game.Modules.Inventory.ItemDefinition) };
 
+    private static readonly HashSet<string> SpellHoldingTypeNames = new(StringComparer.Ordinal) { nameof(ScrollActivator), nameof(WandActivator) };
+
     private static readonly HashSet<string> AppearanceTypeNames = new(StringComparer.Ordinal) { nameof(ActionDefinition), nameof(Game.Modules.Inventory.ItemDefinition), nameof(Game.Terrain.TerrainDefinition) };
 
-    /// <summary>"New..." on a reference to a held table that makes new records, refused while it is at its limit; a scroll's spell starts as a spell.</summary>
+    /// <summary>"New..." on a reference to a held table that makes new records, refused while it is at its limit; a scroll's or wand's spell starts as a spell.</summary>
     public ContentInspectorNewOffer? NewRecordOffer(ContentSchema schema, ContentField field) =>
         field.ReferencedTable is { } tableName && workspace.TableNamed(tableName) is { NewRecords: { } newRecords } table
             ? new ContentInspectorNewOffer(
@@ -41,19 +43,32 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
                     ? $"Opens the {table.TabTitle} tab to make a new {newRecords.SingularName} there, as its New does; the first made is named here."
                     : $"Make a new {newRecords.SingularName} and name it here, in one step. It is listed on the {table.TabTitle} tab.",
                 workspace.NewReferencedRefusal(tableName) is { } refusal ? $"Can't make a new {newRecords.SingularName}: {refusal}" : null,
-                IsScrollSpell(schema, field) ? Builders.Actions.ActionsTab.NewSpellFields : null)
+                IsHeldSpell(schema, field) ? Builders.Actions.ActionsTab.NewSpellFields : null)
             : null;
 
     public int NewRecordOffersVersion => workspace.TablesVersion;
 
-    /// <summary>"Select..." on a reference to the Sprites table: a sprite is chosen by looking at it, on the Sprites tab.</summary>
-    public FormattedText? SelectRecordOffer(ContentSchema schema, ContentField field) =>
-        field.ReferencedTable == GameContent.SpritesTable && workspace.TableNamed(GameContent.SpritesTable) is { } sprites
-            ? FormattedText.Parse($"Opens the {FormattedText.EscapeMarkup(sprites.TabTitle)} tab to choose a sprite.\n\n[b]Select[/b] a sprite with edits\n[b]Cancel[/b] to return unselected")
-            : (FormattedText?)null;
+    /// <summary>"Select..." on a reference to the Sprites table, a sprite being chosen by looking at it, and on a scroll's or wand's spell, chosen by reading what it does; each on its own tab.</summary>
+    public FormattedText? SelectRecordOffer(ContentSchema schema, ContentField field)
+    {
+        if (field.ReferencedTable is not { } tableName || workspace.TableNamed(tableName) is not { } table)
+        {
+            return null;
+        }
 
-    private static bool IsScrollSpell(ContentSchema schema, ContentField field) =>
-        schema.TypeName == nameof(ScrollActivator) && field.Key == ActivatableContent.ScrollSpellKey;
+        if (tableName == GameContent.SpritesTable)
+        {
+            return SelectOffer(table, "sprite", "a sprite with edits");
+        }
+
+        return IsHeldSpell(schema, field) ? SelectOffer(table, "spell", "a spell that isn't a toggle") : (FormattedText?)null;
+    }
+
+    private static FormattedText SelectOffer(IContentEditingTable table, string chosen, string selectable) =>
+        FormattedText.Parse($"Opens the {FormattedText.EscapeMarkup(table.TabTitle)} tab to choose a {chosen}.\n\n[b]Select[/b] {selectable}\n[b]Cancel[/b] to return unselected");
+
+    private static bool IsHeldSpell(ContentSchema schema, ContentField field) =>
+        SpellHoldingTypeNames.Contains(schema.TypeName) && field.Key == HeldSpellKey;
 
     /// <summary>A held table's published, enabled records but recordId; for a table not held, every record but it.</summary>
     public IReadOnlyList<ContentReferenceChoice> ReplacementChoices(string tableName, Guid recordId) =>
@@ -77,7 +92,7 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
 
     /// <summary>
     /// Under an action's or item's Tags, the tags its activator implies; under its Activation effects, what they cost as
-    /// declared ("Costs 2 mana"); under a scroll's Spell, what reading it casts ("Casts Heal as it is: Self, Immediate,
+    /// declared ("Costs 2 mana"); under a scroll's or wand's Spell, what using it casts ("Casts Heal as it is: Self, Immediate,
     /// without its 2 mana"). Each read from the record as it last decoded.
     /// </summary>
     public string? NoteFor(ContentSchema schema, ContentField field, EditableContentRecord record)
@@ -97,16 +112,19 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
             };
         }
 
-        return schema.TypeName == nameof(ScrollActivator) && field.Key == ScrollSpellKey && definition.ActivatorOrNone is ScrollActivator scroll
-            ? CastsText(scroll.Spell)
+        return IsHeldSpell(schema, field) && definition.ActivatorOrNone is ISpellHoldingActivator holder
+            ? CastsText(holder)
             : null;
     }
 
-    /// <summary>"Casts Heal as it is: Self, Immediate, without its 2 mana" -- the spell's shape and timing, and the cost a scroll waives.</summary>
-    private static string CastsText(ActionDefinition spell)
+    /// <summary>"Casts Heal as it is: Self, Immediate, without its 2 mana" -- the spell's shape and timing, and the cost a scroll waives; a wand's says what is its own instead of the spell's timing.</summary>
+    private static string CastsText(ISpellHoldingActivator holder)
     {
-        var casts = $"Casts {spell.Name} as it is: {spell.Activator.Targeting.Shape}, {spell.Activator.Timing.Category}";
-        return CostText(ActivationCosts.Declared(spell)) is { } cost ? $"{casts}, without its {cost}" : casts;
+        var spell = holder.Spell;
+        var waived = CostText(ActivationCosts.Declared(spell)) is { } cost ? $", without its {cost}" : string.Empty;
+        return holder is WandActivator
+            ? $"Casts {spell.Name}: {spell.Activator.Targeting.Shape}{waived}. The timing is the wand's own, and Intelligence doesn't scale it"
+            : $"Casts {spell.Name} as it is: {spell.Activator.Targeting.Shape}, {spell.Activator.Timing.Category}{waived}";
     }
 
     /// <summary>"2 mana", "1 health", "2 mana and 1 health" -- amounts as declared, never rounded; null for nothing.</summary>

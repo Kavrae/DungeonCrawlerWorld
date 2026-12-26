@@ -43,9 +43,6 @@ public static class PlayerKit
     /// <summary>TEMPORARY -- see Build.</summary>
     private const float TestingStartingMana = 30;
 
-    /// <summary>Charge count for the TEMPORARY Adjacent-targeting test wand below -- arbitrary, just needs to be a few shots' worth.</summary>
-    private const ushort TestAdjacentWandCharges = 5;
-
     /// <summary>Matches the Expansion group's old fixed slot count -- nobody loses hotkey access just because Expansion now grows past 10. See HotkeyExpansionUnlockComponent's own doc comment.</summary>
     private const byte DefaultUnlockedExpansionSlots = 5;
 
@@ -94,16 +91,6 @@ public static class PlayerKit
         var entityId = context.EntityId;
 
         ItemGrants.Grant(componentManager, entityId, context.Items.Get(BuiltInItemIds.WandOfFireball), quantity: WandOfFireballStartingQuantity);
-
-        // TEMPORARY -- exercises an Override in a field other than charges: a single Wand of
-        // Fireball with Adjacent targeting instead of the normal Circle, a stack of its own beside
-        // the batch above. Remove once a real, player-driven way to change a non-charge field exists.
-        var baseWand = context.Items.Get(BuiltInItemIds.WandOfFireball);
-        var adjacentTargetingWand = baseWand with
-        {
-            Activator = ((WandActivator)baseWand.Activator!) with { Targeting = new TargetingSpec(TargetShape.Adjacent, MaximumRange: 0, Modes: TargetingModes.GroundOnly, Anchor: TargetAnchor.Caster), Charges = TestAdjacentWandCharges, MaxCharges = TestAdjacentWandCharges },
-        };
-        InventoryActions.AddItemWithOverride(componentManager, entityId, adjacentTargetingWand, quantity: 1);
 
         var actions = context.Actions;
         var magicMissileOverride = ActionOverrideEffects.OverrideFlatDamage(actions.Get(BuiltInActionIds.MagicMissile), GameTags.DamageEnergy, MagicMissileDamage);

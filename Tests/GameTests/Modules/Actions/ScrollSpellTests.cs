@@ -181,7 +181,7 @@ public sealed class ScrollSpellTests
         Assert.AreEqual(6, torch.Activator.Targeting.MaximumRange, "Precondition: Torch's declared range.");
         Assert.AreEqual(24, cast.Range!.Value);
         Assert.AreEqual(24, read.Range!.Value);
-        Assert.IsNull(wand.Range, "A wand isn't a spell: its range is as declared.");
+        Assert.IsNull(wand.Range, "A wand casts at a fixed power: its range is as declared.");
         Assert.AreEqual(4f, SpellScalingEffects.MultiplierFor(build.Context.EffectServices.AbilityScores, casterId, torch.Activator));
         Assert.AreEqual(1f, SpellScalingEffects.MultiplierFor(build.Context.EffectServices.AbilityScores, casterId, TestContent.Item(BuiltInItemIds.WandOfFireball).Activator));
     }

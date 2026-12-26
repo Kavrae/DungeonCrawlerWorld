@@ -16,7 +16,7 @@ public static class GameTags
     public static readonly GameplayTag Action = GameplayTag.Get("Action");
     public static readonly GameplayTag ActionAttack = GameplayTag.Get("Action.Attack");
 
-    /// <summary>Casting a spell: a spell action, or reading a scroll of one.</summary>
+    /// <summary>Casting a spell: a spell action, reading a scroll of one, or firing a wand of one.</summary>
     public static readonly GameplayTag Spell = GameplayTag.Get("Spell");
 
     public static readonly GameplayTag Effect = GameplayTag.Get("Effect");
@@ -74,7 +74,7 @@ public static class GameTags
     public static readonly IReadOnlyList<(GameplayTag Root, string Description, bool Extensible)> Roots =
     [
         (Action, "What kind of thing an action does.", false),
-        (Spell, "Casting a spell: a spell action, or reading a scroll of one.", false),
+        (Spell, "Casting a spell: a spell action, reading a scroll of one, or firing a wand of one.", false),
         (Effect, "What kind of effect a use applies.", true),
         (Delivery, "How a use reaches its target: in melee or at range.", false),
         (Targeting, "Who or what a use is aimed at.", false),

@@ -34,7 +34,7 @@ Landed read-only 2026-10-22; an editing tab since 2026-12-11
 - **Picking a sprite (Phase 3).** A reference row may carry several actions (`FieldEditorDescription.Actions`, a
   `FieldRowAction` each, `FieldRow.ActionRequested` with its index), so a sprite field on an item, action or terrain
   shows New... and then Select... (`IContentInspectorSource.SelectRecordOffer`, offered by `GameInspectorSource` for
-  references to the Sprites table alone).
+  references to the Sprites table, and for a scroll's or wand's spell).
   - Select... raises `ContentInspector.SelectReferenceRequested`. The editing tab records the pick on
     `ContentEditing.PendingPick` (`ContentReferencePick`) and opens the referenced table's tab: on the record named, or
     as it was left (`TabNavigator.RequestOpenTab`).
