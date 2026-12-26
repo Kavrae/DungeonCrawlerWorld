@@ -30,6 +30,7 @@ namespace Game.Modules.Actions;
 /// <param name="WallBounceCount">How many times a path that bounces off walls may bounce.</param>
 /// <param name="ShapeLineOfSight">Whether each tile of the shape must be visible from its anchor.</param>
 /// <param name="CrossLayers">The map layers it reaches between: a caster on one of them may aim at any other it senses (LayerSenses). None, the default, stays on the caster's own layer.</param>
+/// <param name="NeverMarksUser">Whether Target mode passes over the user, as if it weren't on its own tiles: for what is meant only for others. Marking only: a shape that covers the user still hits it.</param>
 /// <cleanupVersion>1</cleanupVersion>
 public sealed record TargetingSpec(
     TargetShape Shape,
@@ -46,7 +47,8 @@ public sealed record TargetingSpec(
     PathWallRule PathWalls = PathWallRule.StopsAtWall,
     byte WallBounceCount = 0,
     LineOfSightRule ShapeLineOfSight = LineOfSightRule.NotRequired,
-    MapLayers CrossLayers = MapLayers.None)
+    MapLayers CrossLayers = MapLayers.None,
+    bool NeverMarksUser = false)
 {
     /// <summary>Whether a caster on casterLayer could aim it at layer, sense aside: its own layer, or both in CrossLayers.</summary>
     public bool ReachesLayer(int casterLayer, int layer) => casterLayer == layer || (CrossLayers.Contains(casterLayer) && CrossLayers.Contains(layer));

@@ -344,7 +344,7 @@ public sealed class ActionTargetingController(
         ClearHoveredFootprint();
     }
 
-    /// <summary>The tile the cursor aims at: with something armed to be put down, the container whose sprite is under the cursor; in Target mode, the entity whose sprite is (MapViewState.EntityPicker), so what the cursor is on is what is marked; otherwise the tile of ground under the cursor.</summary>
+    /// <summary>The tile the cursor aims at: with something armed to be put down, the container whose sprite is under the cursor; in Target mode, the entity whose sprite is (MapViewState.EntityPicker), so what the cursor is on is what is marked -- never the player's for what never marks its user; otherwise the tile of ground under the cursor.</summary>
     /// <param name="pointedAtEntityId">The entity picked, or null when the ground was.</param>
     private bool TryGetAimedTile(Point mousePosition, Vector2 contentAbsolutePosition, out Vector3Int tile, out int? pointedAtEntityId)
     {
@@ -354,7 +354,8 @@ public sealed class ActionTargetingController(
         tile = new Vector3Int(groundTile.X, groundTile.Y, mapLayer);
         MapPickTarget? target = mapViewState.ArmedDrop is not null || TryGetArmedToggleDrop(out _)
             ? MapPickTarget.DropReceiver
-            : mapViewState.TargetingMode == TargetingMode.Target ? MapPickTarget.Anything : null;
+            : mapViewState.TargetingMode != TargetingMode.Target ? null
+            : TryGetArmedTargeting(out var targeting) && targeting.NeverMarksUser ? MapPickTarget.AnythingButPlayer : MapPickTarget.Anything;
         if (target is { } pickTarget &&
             mapViewState.EntityPicker.TryPick(mousePosition, contentAbsolutePosition, mapLayer, pickTarget, out var pick))
         {
@@ -1512,7 +1513,7 @@ public sealed class ActionTargetingController(
     /// offers no other) lands on cursorTile when it is in reach -- a potion splashes there -- or, with
     /// fallsBackFromUntargetableTile, when cursorTile is one nothing may target (TargetingView.IsTargetableTile: a wall),
     /// on the tile in reach nearest it within MapViewState.TargetSearchDistanceTiles, ties going to the one nearer the
-    /// player. Something being put down (IsPutDown) lands on cursorTile or nowhere, as a drop does. Target mode marks the target on cursorTile when it is in reach, the player included; else, for a TargetingSelf map click, the
+    /// player. Something being put down (IsPutDown) lands on cursorTile or nowhere, as a drop does. Target mode marks the target on cursorTile when it is in reach, the player included unless the targeting never marks its user; else, for a TargetingSelf map click, the
     /// player; else the target in reach nearest cursorTile, or nearest the player with the cursor off
     /// the map, within MapViewState.TargetSearchDistanceTiles of it, never the player -- among equally near ones a Blocking target, then a
     /// Tiny one, then a Phasing one (NearestTargetTile). False when there is nothing to land on.
@@ -1565,7 +1566,7 @@ public sealed class ActionTargetingController(
              NearestAimableTileAtAnyDistance(nearestTo: outOfReachTile, tiebreakTile: playerPosition)) is { } tileInReachTowardCursor)
         {
             aimedTile = tileInReachTowardCursor;
-            selection = targetingView.Select(playerEntityId, activator, mode, tileInReachTowardCursor, now);
+            selection = targetingView.Select(playerEntityId, activator, mode, tileInReachTowardCursor, now, excludesCaster: true);
             return true;
         }
 
@@ -1587,7 +1588,7 @@ public sealed class ActionTargetingController(
             return true;
         }
 
-        if (cursorTileInReach is { } hoveredTile && targetingView.MarkingPriorityAt(playerEntityId, hoveredTile) is not null)
+        if (cursorTileInReach is { } hoveredTile && targetingView.MarkingPriorityAt(playerEntityId, hoveredTile, targeting.NeverMarksUser) is not null)
         {
             aimedTile = hoveredTile;
             selection = targetingView.Select(playerEntityId, activator, mode, hoveredTile, now, pointedAtEntityId);
@@ -1607,7 +1608,7 @@ public sealed class ActionTargetingController(
         }
 
         aimedTile = nearestTargetTile;
-        selection = targetingView.Select(playerEntityId, activator, mode, nearestTargetTile, now);
+        selection = targetingView.Select(playerEntityId, activator, mode, nearestTargetTile, now, excludesCaster: true);
         return true;
     }
 
@@ -1664,9 +1665,9 @@ public sealed class ActionTargetingController(
         return ClosestPointSelector.SelectClosest(nearestTo, tiebreakTile, CollectionsMarshal.AsSpan(_targetCandidateTilesBuffer));
     }
 
-    /// <summary>The kind of target Target mode would mark on tile (TargetingView.MarkingPriorityAt), or null when there is none or the player stands there.</summary>
+    /// <summary>The kind of target other than the player Target mode would mark on tile (TargetingView.MarkingPriorityAt), or null when there is none.</summary>
     private MarkingPriority? TargetPriorityAt(Vector3Int tile) =>
-        world.GetEntityIdAt(tile) == world.PlayerEntityId ? null : targetingView.MarkingPriorityAt(world.PlayerEntityId, tile);
+        targetingView.MarkingPriorityAt(world.PlayerEntityId, tile, excludesViewer: true);
 
     private bool IsSelfTargeting(ArmedActivation activation)
     {

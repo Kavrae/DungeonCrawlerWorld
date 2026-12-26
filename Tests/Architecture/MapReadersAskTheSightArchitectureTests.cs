@@ -24,7 +24,6 @@ public sealed class MapReadersAskTheSightArchitectureTests
     {
         [Path.Combine("UI", "MapWindow.cs")] = null,
         [Path.Combine("UI", "ArmedDropHover.cs")] = "shows the receiver Game decides (IMapViewQuery.FindDropReceiverAt), which is chosen among what the player sees",
-        [Path.Combine("UI", "ActionTargetingController.cs")] = "only asks whether the player stands on a tile; what Target mode marks is Game's decision (TargetResolution asks the player's sight)",
         [Path.Combine("UI", "Content", "InspectionWindowContent.cs")] = null,
         [Path.Combine("UI", "FloatingText", "FloatingTextController.cs")] = null,
         [Path.Combine("MapRendering", "MapGameOverlay.cs")] = null,

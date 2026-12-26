@@ -95,7 +95,8 @@ public sealed class TargetResolution(
     /// <summary>The selection for casterEntityId activating activator at aimedTile in mode, marking whoever stands there that the caster can see (IEntitySight) if Target mode applies.</summary>
     /// <param name="now">Seeds the pick among several Tiny entities on the tile.</param>
     /// <param name="pointedAtEntityId">The entity the caster pointed at, marked before any other on the tile when it may be marked and stands on aimedTile; null when only a tile was aimed at.</param>
-    public TargetSelection Select(int casterEntityId, IActionActivator activator, TargetingMode mode, Vector3Int aimedTile, long now, int? pointedAtEntityId = null)
+    /// <param name="excludesCaster">Leaves casterEntityId itself out, as TargetingSpec.NeverMarksUser does: for a tile a search for others chose.</param>
+    public TargetSelection Select(int casterEntityId, IActionActivator activator, TargetingMode mode, Vector3Int aimedTile, long now, int? pointedAtEntityId = null, bool excludesCaster = false)
     {
         var spec = EffectiveSpec(casterEntityId, activator);
         if (mode == TargetingMode.Ground || spec.Modes == TargetingModes.GroundOnly)
@@ -108,21 +109,22 @@ public sealed class TargetResolution(
             return Mark(spec, aimedTile, casterEntityId);
         }
 
-        var pickedEntityId = pointedAtEntityId is { } pointedAt && StandsOn(pointedAt, aimedTile) && IsMarkable(casterEntityId, pointedAt)
+        excludesCaster |= spec.NeverMarksUser;
+        var pickedEntityId = pointedAtEntityId is { } pointedAt && StandsOn(pointedAt, aimedTile) && IsMarkable(casterEntityId, pointedAt, excludesCaster)
             ? pointedAt
-            : PickMarked(casterEntityId, aimedTile, now);
+            : PickMarked(casterEntityId, aimedTile, now, excludesCaster);
         return pickedEntityId is { } markedEntityId
             ? Mark(spec, aimedTile, markedEntityId)
             : new TargetSelection(TargetingMode.Target, aimedTile, EntityKey.None, default, TargetSelection.ClampToUShort(spec.MaximumRange), TargetSelection.ClampToUShort(spec.AreaSize));
     }
 
-    /// <summary>A Target selection marking targetEntityId where it stands -- an NPC's choice, or a potion used on oneself. Ground at its tile when activator offers no Target mode.</summary>
+    /// <summary>A Target selection marking targetEntityId where it stands -- an NPC's choice, or a potion used on oneself. Ground at its tile when activator offers no Target mode, or never marks its user and targetEntityId is that user.</summary>
     public TargetSelection SelectEntity(int casterEntityId, IActionActivator activator, int targetEntityId)
     {
         var spec = EffectiveSpec(casterEntityId, activator);
         var position = transforms.TryGetReadonly(targetEntityId, out var transform) ? transform.Position : default;
 
-        return spec.Modes == TargetingModes.GroundOnly
+        return spec.Modes == TargetingModes.GroundOnly || (spec.NeverMarksUser && targetEntityId == casterEntityId)
             ? TargetSelection.Ground(position, spec)
             : Mark(spec, position, targetEntityId);
     }
@@ -214,7 +216,7 @@ public sealed class TargetResolution(
             return -1;
         }
 
-        var isMet = pathsMeetOnlyWhatIsSeen ? IsMarkable(_pathCasterEntityId, entityId) : IsLivingAndSimulated(entityId);
+        var isMet = pathsMeetOnlyWhatIsSeen ? IsMarkable(_pathCasterEntityId, entityId, excludesViewer: false) : IsLivingAndSimulated(entityId);
         return isMet ? entityId : -1;
     }
 
@@ -223,7 +225,9 @@ public sealed class TargetResolution(
     private bool IsLivingAndSimulated(int entityId) => simulation.IsSimulated(entityId) && !deadEntities.Has(entityId);
 
     /// <summary>Whether Target mode may mark entityId for viewerEntityId: living and simulated, and seen by viewerEntityId (IEntitySight) or, on another map layer, sensed (LayerSenses).</summary>
-    private bool IsMarkable(int viewerEntityId, int entityId) =>
+    /// <param name="excludesViewer">Leaves viewerEntityId itself out (TargetingSpec.NeverMarksUser).</param>
+    private bool IsMarkable(int viewerEntityId, int entityId, bool excludesViewer) =>
+        !(excludesViewer && entityId == viewerEntityId) &&
         IsLivingAndSimulated(entityId) && (AreOnOneLayer(viewerEntityId, entityId) ? sight.Sees(viewerEntityId, entityId) : layerSenses.Senses(viewerEntityId, entityId));
 
     private bool AreOnOneLayer(int entityId, int otherEntityId) =>
@@ -356,10 +360,11 @@ public sealed class TargetResolution(
 
     /// <summary>The kind of entity Target mode would mark on tile for viewerEntityId (PickMarked), or null when it would mark nothing there.</summary>
     /// <remarks>How a search for a target near a missed aim orders tiles that are equally near it, so it prefers what Target mode prefers on one tile.</remarks>
-    public MarkingPriority? MarkingPriorityAt(int viewerEntityId, Vector3Int tile)
+    /// <param name="excludesViewer">Leaves viewerEntityId itself out (TargetingSpec.NeverMarksUser).</param>
+    public MarkingPriority? MarkingPriorityAt(int viewerEntityId, Vector3Int tile, bool excludesViewer = false)
     {
         var blockingEntityId = map.GetEntityIdAt(tile);
-        if (blockingEntityId != -1 && IsMarkable(viewerEntityId, blockingEntityId))
+        if (blockingEntityId != -1 && IsMarkable(viewerEntityId, blockingEntityId, excludesViewer))
         {
             return MarkingPriority.Blocking;
         }
@@ -367,7 +372,7 @@ public sealed class TargetResolution(
         var kinds = NonBlockingKind.None;
         foreach (var occupantId in map.GetOccupantEntityIdSpanAt(tile))
         {
-            if (IsMarkable(viewerEntityId, occupantId))
+            if (IsMarkable(viewerEntityId, occupantId, excludesViewer))
             {
                 kinds |= NonBlockingQueries.CombinedKind(nonBlocking, occupantId);
             }
@@ -382,10 +387,11 @@ public sealed class TargetResolution(
     }
 
     /// <summary>The entity Target mode marks on tile for viewerEntityId: a living Blocking one, else a Tiny one (several: picked by a roll seeded from tile and now), else a Phasing one -- each only if viewerEntityId can see it (IEntitySight). Null for none.</summary>
-    public int? PickMarked(int viewerEntityId, Vector3Int tile, long now)
+    /// <param name="excludesViewer">Leaves viewerEntityId itself out (TargetingSpec.NeverMarksUser).</param>
+    public int? PickMarked(int viewerEntityId, Vector3Int tile, long now, bool excludesViewer = false)
     {
         var blockingEntityId = map.GetEntityIdAt(tile);
-        if (blockingEntityId != -1 && IsMarkable(viewerEntityId, blockingEntityId))
+        if (blockingEntityId != -1 && IsMarkable(viewerEntityId, blockingEntityId, excludesViewer))
         {
             return blockingEntityId;
         }
@@ -398,7 +404,7 @@ public sealed class TargetResolution(
             var candidateCount = 0;
             foreach (var occupantId in occupantIds)
             {
-                if (candidateCount < candidateBuffer.Length && IsMarkable(viewerEntityId, occupantId) && (NonBlockingQueries.CombinedKind(nonBlocking, occupantId) & kind) != 0)
+                if (candidateCount < candidateBuffer.Length && IsMarkable(viewerEntityId, occupantId, excludesViewer) && (NonBlockingQueries.CombinedKind(nonBlocking, occupantId) & kind) != 0)
                 {
                     candidateBuffer[candidateCount++] = occupantId;
                 }

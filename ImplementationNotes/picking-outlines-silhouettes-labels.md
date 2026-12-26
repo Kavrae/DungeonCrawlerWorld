@@ -9,7 +9,8 @@
   out once per cell from the sheet's `SpritePaintMask` and kept; alpha under 48 is ignored so a soft shadow doesn't widen it); a glyph by its
   footprint's ground; a Tiny one by its cell of the tile's sub-grid.
 - **What each reader may pick** (`MapPickTarget`): a press, a hold and the hover outline never the player, who would
-  otherwise block clicks on the ground behind them; Ctrl+click, the context menu and Target mode anything; a drop only
+  otherwise block clicks on the ground behind them; Ctrl+click, the context menu and Target mode anything -- but Target mode never the player
+  for what never marks its user (`TargetingSpec.NeverMarksUser`); a drop only
   what would take it (`FindDropReceiverAt`).
 - **Two tiles.** `MapPointerHit.Tile` is the picked entity's tile nearest the pointer, `GroundTile` the tile of ground. A
   sprite at the map's edge is picked where it reaches over ground that is off the map; its `GroundTile` is then its own.

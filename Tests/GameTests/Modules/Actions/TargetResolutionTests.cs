@@ -249,6 +249,65 @@ public sealed class TargetResolutionTests
         Assert.AreEqual(keys.GetKey(blockingId), PointingAt(tinyId).MarkedEntity, "The dead are never marked.");
     }
 
+    private static readonly IActionActivator NeverMarksItsUser = Immediate(new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 8, NeverMarksUser: true));
+
+    [TestMethod]
+    [DataRow(0, 0)]
+    [DataRow(1, 0)]
+    [DataRow(0, 1)]
+    [DataRow(1, 1)]
+    public void NeverMarksUser_AimedAtAnyTileOfItsUser_MarksNobody_ByTileOrPointedAt(int offsetX, int offsetY)
+    {
+        var session = BuildSession();
+        var userId = session.Spawn(Goblin.Id, new Vector3Int(10, 10, Ground), new Vector2Byte(2, 2));
+        var aimedTile = new Vector3Int(10 + offsetX, 10 + offsetY, Ground);
+
+        Assert.IsFalse(session.Resolution.Select(userId, NeverMarksItsUser, TargetingMode.Target, aimedTile, Now).HasMarkedEntity);
+        Assert.IsFalse(session.Resolution.Select(userId, NeverMarksItsUser, TargetingMode.Target, aimedTile, Now, userId).HasMarkedEntity);
+        Assert.IsNull(session.Resolution.MarkingPriorityAt(userId, aimedTile, excludesViewer: true));
+
+        Assert.IsTrue(session.Resolution.Select(userId, SingleTargetRangeEight, TargetingMode.Target, aimedTile, Now).HasMarkedEntity, "Without the setting the user is marked.");
+        Assert.AreEqual(MarkingPriority.Blocking, session.Resolution.MarkingPriorityAt(userId, aimedTile));
+    }
+
+    [TestMethod]
+    public void NeverMarksUser_StillMarksEveryoneElse_ATinyCreatureOnItsUsersTileIncluded()
+    {
+        var session = BuildSession();
+        var keys = session.Build.EcsContext.EntityManager.Keys;
+        var otherId = session.Spawn(Goblin.Id, TargetPosition);
+        var tinyId = session.Spawn(TinyGoblin.Id, CasterPosition);
+
+        Assert.AreEqual(keys.GetKey(otherId), session.Resolution.Select(session.CasterId, NeverMarksItsUser, TargetingMode.Target, TargetPosition, Now).MarkedEntity);
+        Assert.AreEqual(keys.GetKey(tinyId), session.Resolution.Select(session.CasterId, NeverMarksItsUser, TargetingMode.Target, CasterPosition, Now).MarkedEntity);
+        Assert.AreEqual(MarkingPriority.Tiny, session.Resolution.MarkingPriorityAt(session.CasterId, CasterPosition, excludesViewer: true));
+    }
+
+    [TestMethod]
+    public void NeverMarksUser_SelectEntity_OnItsUserIsGround_AndOnAnyoneElseMarksThem()
+    {
+        var session = BuildSession();
+        var otherId = session.Spawn(Goblin.Id, TargetPosition);
+
+        var onUser = session.Resolution.SelectEntity(session.CasterId, NeverMarksItsUser, session.CasterId);
+
+        Assert.AreEqual(TargetingMode.Ground, onUser.Mode);
+        Assert.AreEqual(CasterPosition, onUser.AimedTile);
+        Assert.IsTrue(session.Resolution.SelectEntity(session.CasterId, NeverMarksItsUser, otherId).HasMarkedEntity);
+        Assert.IsTrue(session.Resolution.SelectEntity(session.CasterId, SingleTargetRangeEight, session.CasterId).HasMarkedEntity);
+    }
+
+    [TestMethod]
+    public void NeverMarksUser_InGroundMode_StillLandsOnItsUsersTile()
+    {
+        var session = BuildSession();
+
+        var selection = session.Resolution.Select(session.CasterId, NeverMarksItsUser, TargetingMode.Ground, CasterPosition, Now);
+
+        CollectionAssert.AreEqual(new[] { CasterPosition }, session.Resolve(NeverMarksItsUser, selection).Tiles);
+        Assert.IsTrue(session.Resolution.IsAimable(session.CasterId, NeverMarksItsUser.Targeting, CasterPosition));
+    }
+
     [TestMethod]
     public void PickMarked_NeverADeadEntity()
     {

@@ -57,6 +57,7 @@ internal static class ActionContentCodecs
             ContentField.Integer("wb", "Wall bounce count", 0, byte.MaxValue),
             ContentField.Enum("sl", "Shape line of sight", LineOfSightRule.NotRequired),
             ContentField.Enum("cl", "Reaches between map layers", MapLayers.None),
+            ContentField.Boolean("nu", "Never marks its user"),
         ]);
 
         public override void WriteProperties(ContentWriter writer, TargetingSpec value)
@@ -76,6 +77,7 @@ internal static class ActionContentCodecs
             writer.Integer("wb", value.WallBounceCount);
             writer.Enum("sl", value.ShapeLineOfSight, LineOfSightRule.NotRequired);
             writer.Enum("cl", value.CrossLayers, MapLayers.None);
+            writer.Boolean("nu", value.NeverMarksUser);
         }
 
         public override TargetingSpec Read(ContentObject element) => new(
@@ -93,7 +95,8 @@ internal static class ActionContentCodecs
             element.Enum("pw", PathWallRule.StopsAtWall),
             ContentNumbers.Byte(element.Integer("wb"), "wb"),
             element.Enum("sl", LineOfSightRule.NotRequired),
-            element.Enum("cl", MapLayers.None));
+            element.Enum("cl", MapLayers.None),
+            element.Boolean("nu"));
     }
 
     private sealed class ActionTimingCodec : ContentCodec<ActionTiming>

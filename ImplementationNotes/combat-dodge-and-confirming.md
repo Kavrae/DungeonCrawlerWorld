@@ -121,7 +121,11 @@ games' own dodge timings -- the numbers used are TODO.md's own, not independentl
   targeting (2026-11-20): equally near tiles go to the one whose target Target mode prefers on a single
   tile -- Blocking, then Tiny, then Phasing (`MarkingPriority`, `TargetResolution.MarkingPriorityAt`, the
   same rule as `PickMarked`) -- and only then to the one nearer the player. Ground mode is exactly the tile
-  aimed at, except that a wall stands for the floor beside it (next bullet). Nothing to land on, or a
+  aimed at, except that a wall stands for the floor beside it (next bullet). What never marks its user
+  (`TargetingSpec.NeverMarksUser`, content `"nu"`, 2026-12-26) treats the player's own tile as one without them, so
+  hovering yourself with an attack takes the target near the cursor, or nothing. Every attack offering Target mode
+  sets it; Grow, Shrink, Torch and Ring of Lava are for the caster too, and Toxic Flask and Volatile Concoction stay
+  drinkable by choice. `IsAimable` doesn't read it: it knows no mode, and would refuse Ground mode at your own feet. Nothing to land on, or a
   refused confirm, leaves it armed with nothing paid. "Off the map" includes over another window: the
   map reads a hovered tile only while `PointerState.IsOver` it (`PointerState.HoveredElement`, the
   element the input handlers were handed that frame), so a hotbar click isn't aimed at the tile under

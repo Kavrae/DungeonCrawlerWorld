@@ -28,15 +28,16 @@ public sealed class TargetingView(TargetResolution targetResolution, TargetResol
     public TargetingSpec EffectiveSpec(int casterEntityId, IActionActivator activator) => targetResolution.EffectiveSpec(casterEntityId, activator);
 
     /// <inheritdoc cref="TargetResolution.Select"/>
-    public TargetSelection Select(int casterEntityId, IActionActivator activator, TargetingMode mode, Vector3Int aimedTile, long now, int? pointedAtEntityId = null) =>
-        targetResolution.Select(casterEntityId, activator, mode, aimedTile, now, pointedAtEntityId);
+    public TargetSelection Select(int casterEntityId, IActionActivator activator, TargetingMode mode, Vector3Int aimedTile, long now, int? pointedAtEntityId = null, bool excludesCaster = false) =>
+        targetResolution.Select(casterEntityId, activator, mode, aimedTile, now, pointedAtEntityId, excludesCaster);
 
     /// <inheritdoc cref="TargetResolution.SelectEntity"/>
     public TargetSelection SelectEntity(int casterEntityId, IActionActivator activator, int targetEntityId) =>
         targetResolution.SelectEntity(casterEntityId, activator, targetEntityId);
 
     /// <inheritdoc cref="TargetResolution.MarkingPriorityAt"/>
-    public MarkingPriority? MarkingPriorityAt(int viewerEntityId, Vector3Int tile) => targetResolution.MarkingPriorityAt(viewerEntityId, tile);
+    public MarkingPriority? MarkingPriorityAt(int viewerEntityId, Vector3Int tile, bool excludesViewer = false) =>
+        targetResolution.MarkingPriorityAt(viewerEntityId, tile, excludesViewer);
 
     /// <inheritdoc cref="TargetResolution.IsTargetableTile"/>
     public bool IsTargetableTile(int casterEntityId, Vector3Int tile) => playerAimResolution.IsTargetableTile(casterEntityId, tile);

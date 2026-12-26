@@ -46,6 +46,17 @@ public sealed class TargetingContentValidationTests
     }
 
     [TestMethod]
+    public void NeverMarkingItsUser_IsRefused_WhereNobodyIsMarked_AndWhereTheUserIsTheTarget()
+    {
+        var aimed = new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 5, NeverMarksUser: true);
+        Build(Action("Bolt", aimed));
+
+        Assert.Contains("Action 'Jab' never marks its user but offers no Target mode", Assert.ThrowsExactly<InvalidOperationException>(() => Build(Action("Jab", aimed with { Modes = TargetingModes.GroundOnly }))).Message);
+        Assert.Contains("Self shape", Assert.ThrowsExactly<InvalidOperationException>(() => Build(Action("Focus", new TargetingSpec(TargetShape.Self, MaximumRange: 0, Anchor: TargetAnchor.Caster, NeverMarksUser: true)))).Message);
+        Assert.Contains("tagged Targeting.Self", Assert.ThrowsExactly<InvalidOperationException>(() => Build(Action("Mend", aimed, GameTags.TargetingSelf))).Message);
+    }
+
+    [TestMethod]
     public void MeleeOfferingTargetMode_Throws_NamingTheAction()
     {
         var exception = Assert.ThrowsExactly<InvalidOperationException>(() => Build(Action("Lunge", new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 1), GameTags.DeliveryMelee)));

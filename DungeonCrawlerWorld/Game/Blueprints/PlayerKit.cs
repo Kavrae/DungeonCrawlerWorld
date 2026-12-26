@@ -78,7 +78,7 @@ public static class PlayerKit
         Id = TestComposedSpellId,
         Name = "Ember Lance",
         Activator = new SpellActivator(
-            new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 6, Path: TargetPath.Projectile, ProjectileHitCount: 1, AimLineOfSight: LineOfSightRule.Required),
+            new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 6, Path: TargetPath.Projectile, ProjectileHitCount: 1, AimLineOfSight: LineOfSightRule.Required, NeverMarksUser: true),
             new ActionTiming(ActionTimingCategory.Immediate)),
         Description = "A thin spear of flame thrown at a single foe, searing it and leaving it burning.",
         Summary = "Fire damage to one target, inflicts Burning.",

@@ -919,6 +919,7 @@ public sealed class MapWindowTests
 
     private static void PlaceTestTarget(Game.World.World world, ComponentManager componentManager, int entityId, Vector3Int position)
     {
+        world.EntityKeys.Issue(entityId);
         var transform = new TransformComponent(position, new Vector2Byte(1, 1));
         componentManager.Merge(entityId, transform);
         world.PlaceEntityOnMap(entityId, position, ref transform);
@@ -1838,6 +1839,171 @@ public sealed class MapWindowTests
         Assert.AreEqual(1, pending.Selection.AreaSize);
     }
 
+    private static readonly Vector3Int NeverMarksUserPlayerPosition = new(100, 100, 0);
+
+    /// <summary>A map in mode with an action or item that never marks its user armed by a press of its slot, after placeTargets.</summary>
+    private static (TestMapWindows.MapWindowHarness Harness, Func<TargetSelection?> Queued) BuildArmedNeverMarkingUser(bool isItem, TargetingMode mode, Action<TestMapWindows.MapWindowHarness>? placeTargets = null)
+    {
+        var actionCatalog = new ActionCatalog();
+        var itemCatalog = new ItemCatalog();
+        var harness = TestMapWindows.Create(300, 300, 1, NeverMarksUserPlayerPosition, actionCatalog, itemCatalog);
+        var components = harness.ComponentManager;
+        UnlockPlayer(components);
+        harness.MapViewState.TargetingMode = mode;
+        var targeting = new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 3, NeverMarksUser: true);
+        var timing = new ActionTiming(ActionTimingCategory.Immediate, 30, null);
+        if (isItem)
+        {
+            itemCatalog.Register(new ItemDefinition(TestNonSelfPotionId, "Test Flask", null, "p", Color.Green, Tags: [], Effects: [Effect.None], Activator: new PotionActivator(targeting, timing)));
+            components.Merge(PlayerEntityId, new ItemHotkeyBindingComponent(HotkeySlot.Slot5, InventoryActions.AddItem(components, PlayerEntityId, TestNonSelfPotionId, quantity: 1)));
+        }
+        else
+        {
+            var actionId = Guid.NewGuid();
+            actionCatalog.Register(new ActionDefinition(actionId, "Test Bolt", null, "*", default, [], Effects: [Effect.None], Activator: new DirectAction(targeting, timing)));
+            components.Merge(PlayerEntityId, new ActionInstanceComponent(actionId, overrideDefinition: null));
+            components.Merge(PlayerEntityId, new ActionHotkeyBindingComponent(HotkeySlot.Slot5, actionId));
+        }
+
+        placeTargets?.Invoke(harness);
+        harness.ActionTargetingController.HandleHotkeySlotPress(HotkeySlot.Slot5);
+        Assert.IsTrue(harness.MapViewState.IsAnythingArmed);
+        LetDoubleTapWindowPass(harness);
+
+        return (harness, () => isItem
+            ? components.GetPackedPool<PendingItemActivationComponent>().TryGetReadonly(PlayerEntityId, out var item) ? item.Selection : null
+            : components.GetPackedPool<PendingActionActivationComponent>().TryGetReadonly(PlayerEntityId, out var action) ? action.Selection : null);
+    }
+
+    private static void ConfirmAt(TestMapWindows.MapWindowHarness harness, Vector3Int tile, bool isKeyPress)
+    {
+        var screenPosition = ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, tile);
+        harness.MapWindow.UpdateHoveredTile(screenPosition);
+        if (isKeyPress)
+        {
+            harness.ActionTargetingController.HandleHotkeySlotPress(HotkeySlot.Slot5);
+            return;
+        }
+
+        harness.MapWindow.HandleClick(screenPosition);
+    }
+
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
+    public void NeverMarksUser_ConfirmedOnThePlayerInTargetMode_MarksTheNearestTarget_AsThePreviewShows(bool isItem, bool isKeyPress)
+    {
+        var targetPosition = new Vector3Int(102, 100, 0);
+        var (harness, queued) = BuildArmedNeverMarkingUser(isItem, TargetingMode.Target, built => PlaceTestTarget(built.World, built.ComponentManager, entityId: 2, targetPosition));
+
+        harness.MapWindow.UpdateHoveredTile(ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, NeverMarksUserPlayerPosition));
+        Assert.IsTrue(harness.ActionTargetingController.HoveredFootprintContains(targetPosition));
+        Assert.IsFalse(harness.ActionTargetingController.HoveredFootprintContains(NeverMarksUserPlayerPosition));
+
+        ConfirmAt(harness, NeverMarksUserPlayerPosition, isKeyPress);
+
+        Assert.AreEqual(harness.World.EntityKeys.GetKey(2), queued()!.Value.MarkedEntity);
+    }
+
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
+    public void NeverMarksUser_ConfirmedOnThePlayerWithNoTargetNear_DoesWhatAnEmptyTileDoes(bool isItem, bool isKeyPress)
+    {
+        (bool IsQueued, bool IsArmed, int HighlightedTiles, Vector3Int? Step) ConfirmedAt(Vector3Int tile)
+        {
+            var (harness, queued) = BuildArmedNeverMarkingUser(isItem, TargetingMode.Target);
+            harness.MapWindow.UpdateHoveredTile(ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, tile));
+            var highlightedTiles = harness.ActionTargetingController.HoveredFootprint.Count;
+            ConfirmAt(harness, tile, isKeyPress);
+            return (queued() is not null, harness.MapViewState.IsAnythingArmed, highlightedTiles, harness.ComponentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).TargetMapPosition);
+        }
+
+        var onPlayer = ConfirmedAt(NeverMarksUserPlayerPosition);
+
+        Assert.IsFalse(onPlayer.IsQueued);
+        Assert.AreEqual(0, onPlayer.HighlightedTiles);
+        Assert.IsNull(onPlayer.Step);
+        Assert.AreEqual(ConfirmedAt(new Vector3Int(101, 101, 0)), onPlayer);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void NeverMarksUser_ConfirmedOnThePlayerInGroundMode_LandsThere(bool isItem)
+    {
+        var (harness, queued) = BuildArmedNeverMarkingUser(isItem, TargetingMode.Ground, built => PlaceTestTarget(built.World, built.ComponentManager, entityId: 2, new Vector3Int(102, 100, 0)));
+
+        ConfirmAt(harness, NeverMarksUserPlayerPosition, isKeyPress: false);
+
+        var selection = queued()!.Value;
+        Assert.AreEqual(TargetingMode.Ground, selection.Mode);
+        Assert.AreEqual(NeverMarksUserPlayerPosition, selection.AimedTile);
+    }
+
+    [TestMethod]
+    public void WithoutNeverMarksUser_ConfirmedOnThePlayerInTargetMode_MarksThePlayer()
+    {
+        var (world, mapViewState, mapWindow, componentManager, actionCatalog) = BuildMapWindowWithPlayerAndActions(300, 300, 1, NeverMarksUserPlayerPosition);
+        mapViewState.TargetingMode = TargetingMode.Target;
+        RegisterTestRangedAction(actionCatalog, componentManager, HotkeySlot.Slot5);
+        PlaceTestTarget(world, componentManager, entityId: 2, new Vector3Int(102, 100, 0));
+        PressKeys(mapWindow, new KeyboardState(Keys.D5), new KeyboardState());
+
+        mapWindow.HandleClick(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, NeverMarksUserPlayerPosition));
+
+        Assert.AreEqual(world.EntityKeys.GetKey(PlayerEntityId), componentManager.GetPackedPool<PendingActionActivationComponent>().GetReadonly(PlayerEntityId).Selection.MarkedEntity);
+    }
+
+    [TestMethod]
+    public void TheNearestTargetSearch_FindsATinyCreatureOnThePlayersOwnTile()
+    {
+        var (world, mapViewState, mapWindow, componentManager, actionCatalog) = BuildMapWindowWithPlayerAndActions(300, 300, 1, NeverMarksUserPlayerPosition);
+        mapViewState.TargetingMode = TargetingMode.Target;
+        RegisterTestRangedAction(actionCatalog, componentManager, HotkeySlot.Slot5);
+        componentManager.GetMultiPool<NonBlockingComponent>().Add(2, new NonBlockingComponent(NonBlockingKind.Tiny));
+        world.NonBlockingComponents.Add(2, new NonBlockingComponent(NonBlockingKind.Tiny));
+        PlaceTestTarget(world, componentManager, entityId: 2, NeverMarksUserPlayerPosition);
+        PressKeys(mapWindow, new KeyboardState(Keys.D5), new KeyboardState());
+
+        mapWindow.HandleClick(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(101, 100, 0)));
+
+        var selection = componentManager.GetPackedPool<PendingActionActivationComponent>().GetReadonly(PlayerEntityId).Selection;
+        Assert.AreEqual(NeverMarksUserPlayerPosition, selection.AimedTile);
+        Assert.AreEqual(world.EntityKeys.GetKey(2), selection.MarkedEntity);
+    }
+
+    /// <summary>Picks nothing, keeping what it was last asked for.</summary>
+    private sealed class RecordingPicker : IMapEntityPicker
+    {
+        public MapPickTarget? AskedFor { get; private set; }
+
+        public bool TryPick(Point pointerPosition, Vector2 viewPosition, int mapLayer, MapPickTarget target, out MapEntityPick pick)
+        {
+            AskedFor = target;
+            pick = default;
+            return false;
+        }
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void NeverMarksUser_InTargetMode_NeverPicksThePlayersSprite(bool isItem)
+    {
+        var (harness, _) = BuildArmedNeverMarkingUser(isItem, TargetingMode.Target);
+        var picker = new RecordingPicker();
+        harness.MapViewState.EntityPicker = picker;
+
+        harness.MapWindow.UpdateHoveredTile(ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, NeverMarksUserPlayerPosition));
+
+        Assert.AreEqual(MapPickTarget.AnythingButPlayer, picker.AskedFor);
+    }
+
     /// <summary>In Target mode, clicking an empty tile in range marks the target nearest the clicked tile, even with another nearer the player.</summary>
     [TestMethod]
     public void HandleClick_ArmedActionInTargetMode_ClickEmptyTile_MarksTheTargetNearestTheClick()
@@ -2415,7 +2581,6 @@ public sealed class MapWindowTests
         harness.MapViewState.TargetingMode = mode;
         var attackId = RegisterTestRangedAction(actionCatalog, harness.ComponentManager, isBound ? HotkeySlot.DefaultAttack : HotkeySlot.Slot5, maximumRange: 3);
         PlaceTestTarget(harness.World, harness.ComponentManager, CorpseEntityId, creaturePosition);
-        harness.World.EntityKeys.Issue(CorpseEntityId);
         return (harness, attackId, ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, creaturePosition));
     }
 

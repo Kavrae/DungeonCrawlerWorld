@@ -13,7 +13,9 @@ namespace Game.Modules.Actions;
 /// anchored on its caster (aimed within its own area), Self away from the caster or SingleTarget on it, an area size on
 /// shapes with no size, a Lobbed path that doesn't land on its aim, hit counts and path ends without a Projectile, wall
 /// rules without a path, and bounces without BouncesOffWalls. Layers to reach between (CrossLayers) are refused on a melee
-/// swing and on a shape anchored on its caster, which strike around the caster where it stands, and must be at least two. ProblemsOf is the same rules for one definition, for one made at
+/// swing and on a shape anchored on its caster, which strike around the caster where it stands, and must be at least two. Never marking its
+/// user (NeverMarksUser) is refused where nobody is marked (GroundOnly) and where the user is the target (a Self shape on the
+/// caster, GameTags.TargetingSelf). ProblemsOf is the same rules for one definition, for one made at
 /// runtime. Run beside ToggleContentValidation, so a mod breaking it fails
 /// its dry run.
 /// </remarks>
@@ -58,6 +60,11 @@ internal static class TargetingContentValidation
             AddCrossLayerProblems(targeting, tags, definedBy, problems);
         }
 
+        if (targeting.NeverMarksUser)
+        {
+            AddNeverMarksUserProblems(targeting, tags, definedBy, problems);
+        }
+
         if (targeting.Modes == TargetingModes.GroundOnly)
         {
             return problems;
@@ -74,6 +81,24 @@ internal static class TargetingContentValidation
         }
 
         return problems;
+    }
+
+    private static void AddNeverMarksUserProblems(TargetingSpec targeting, GameplayTagSet tags, string definedBy, List<string> problems)
+    {
+        if (targeting.Modes == TargetingModes.GroundOnly)
+        {
+            problems.Add($"{definedBy} never marks its user but offers no Target mode, so it never marks anyone: leave the setting out.");
+        }
+
+        if (targeting.IsSelfOnly)
+        {
+            problems.Add($"{definedBy} never marks its user but has a Self shape anchored on its caster, which reaches no one else.");
+        }
+
+        if (tags.Has(GameTags.TargetingSelf))
+        {
+            problems.Add($"{definedBy} never marks its user but is tagged Targeting.Self, which uses it on them.");
+        }
     }
 
     private static void AddCrossLayerProblems(TargetingSpec targeting, GameplayTagSet tags, string definedBy, List<string> problems)

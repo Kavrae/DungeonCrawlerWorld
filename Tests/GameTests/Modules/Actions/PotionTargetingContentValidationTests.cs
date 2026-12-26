@@ -41,6 +41,18 @@ public sealed class PotionTargetingContentValidationTests
     }
 
     [TestMethod]
+    public void APotionThatNeverMarksItsUser_Builds_UnlessItIsTaggedTargetingSelf()
+    {
+        var drinkable = HealthPotionWith(targeting => targeting with { NeverMarksUser = true });
+
+        var exception = Assert.ThrowsExactly<InvalidOperationException>(() => BuildWith(drinkable));
+
+        Assert.Contains("Item 'Odd Draught'", exception.Message);
+        Assert.Contains("tagged Targeting.Self", exception.Message);
+        BuildWith(new ItemDefinition(Guid.NewGuid(), "Acid Flask", null, "a", default, Tags: [], Effects: drinkable.Effects, Activator: drinkable.Activator));
+    }
+
+    [TestMethod]
     public void APotionThatIsPlaced_ThrowsNamingTheItem()
     {
         var exception = Assert.ThrowsExactly<InvalidOperationException>(() => BuildWith(HealthPotionWith(targeting => targeting with { Path = TargetPath.Placed })));

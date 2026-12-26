@@ -951,17 +951,6 @@ only sprites still using it.
 - **Checked when** the player, goblins and larger creatures stand on their tiles at Phase 6's heights and look at home
   beside the walls, and nothing in the Sprites tab uses Pixel Crawler any more.
 
-#### Actions and items that ignore self targeting
-
-In Target mode, hovering any tile of the player's footprint marks the player for every action and item
-(`ActionTargetingController.TrySelectActivationTarget`, through `TargetingView.MarkingPriorityAt`), so an attack hovered
-over yourself marks you. That is right for Heal, potions and the Lantern, but not for something meant only for others.
-Let a definition say it ignores its user as a target: a field on `TargetingSpec` (content, in its codec and schema, so
-the Workshop shows it), read by the one marking rule in Game (`TargetResolution`), never by Presentation alone. While
-it is set, the player's footprint marks nothing in Target mode and resolves as Ground, as an empty tile does; NPC aiming
-(`TargetResolution.IsAimable`) and the nearest-target pick (which already never picks the player) follow the same rule.
-Decide which built-ins set it (attacks, Magic Missile, Fireball) and hold the rule for actions and items alike.
-
 #### Damage mitigation (armor)
 
 Armor reduces the damage an entity takes by a share that grows with armor, never reaches 100%, and never makes a weak

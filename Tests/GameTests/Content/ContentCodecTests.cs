@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Engine.Content;
+using Engine.Tiles;
 using Game.Bootstrap;
 using Game.Effects;
 using Game.Effects.Entries;
@@ -139,6 +140,19 @@ public sealed class ContentCodecTests
         Assert.EndsWith(",\"core\":true}", ActionLine(powerAttack));
         Assert.IsFalse(fireball.Core);
         Assert.DoesNotContain("\"core\"", ActionLine(fireball));
+    }
+
+    [TestMethod]
+    public void NeverMarksUser_RoundTripsWhenSet_AndIsOmittedOtherwise()
+    {
+        var unset = new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 5);
+        var set = unset with { NeverMarksUser = true };
+
+        var written = ContentWriter.WriteRecord(Types, set);
+
+        Assert.EndsWith(",\"nu\":true}", Encoding.UTF8.GetString(written));
+        Assert.AreEqual(set, ReadBack<TargetingSpec>(written));
+        Assert.DoesNotContain("\"nu\"", Encoding.UTF8.GetString(ContentWriter.WriteRecord(Types, unset)));
     }
 
     [TestMethod]
