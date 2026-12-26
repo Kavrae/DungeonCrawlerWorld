@@ -19,6 +19,12 @@ public interface IContentInspectorSource
     /// <summary>The records of tableName a reference field may name, as a picker lists them.</summary>
     IReadOnlyList<ContentReferenceChoice> ReferenceChoices(string tableName);
 
+    /// <summary>Whether place's field can hold choice -- an enum member, a flag, a tag or a family member, by name -- where it is; the check that refuses it answers. What the record already holds is listed whatever the answer.</summary>
+    bool Offers(ContentInspectorPlace place, string choice) => true;
+
+    /// <summary>Why place's reference can't name its table's id, as a sentence; null when it can. A picker leaves it out unless the record already names it, and Select refuses it with this.</summary>
+    string? ReferenceRefusal(ContentInspectorPlace place, Guid id) => null;
+
     /// <summary>What a picker offers for a text field of schema (sprite names); null for plain text.</summary>
     IReadOnlyList<string>? TextChoices(ContentSchema schema, ContentField field);
 
@@ -31,7 +37,7 @@ public interface IContentInspectorSource
     /// <summary>A row of schema's shown as a property though no field holds it -- a choice read from the object and made by changing other fields (a sprite's Kind); null for none.</summary>
     ContentInspectorChoice? ChoiceFor(ContentSchema schema) => null;
 
-    /// <summary>The order schema's fields are shown in -- the schema's own unless a field reads better beside another (an activator before the tags it implies). Every field, each once.</summary>
+    /// <summary>The order schema's fields are shown in -- the schema's own unless a field reads better beside another (an activator after the tags that limit it). Every field, each once.</summary>
     IReadOnlyList<ContentField> FieldsInDisplayOrder(ContentSchema schema) => schema.Fields;
 
     /// <summary>Whether field of schema, a list or an object, starts closed when a record is shown -- opened by the player, or by going to a field inside it (a sprite's cells, edited on its sheet).</summary>
@@ -40,8 +46,9 @@ public interface IContentInspectorSource
     /// <summary>Whether field of schema is shown for the object json is -- not one that means nothing for it as it stands (a light's reach, on an aura that emits none).</summary>
     bool IsFieldShown(ContentSchema schema, ContentField field, JsonElement json) => true;
 
-    /// <summary>Whether a change to field of schema may change which fields are shown (IsFieldShown), so the rows are built again after it.</summary>
-    bool DecidesShownFields(ContentSchema schema, ContentField field) => false;
+    /// <summary>The keys of schema's fields that nothing reads in the object at objectPath, given what else the record holds. Each is hidden, or, holding a value, shown with a button that takes it out.</summary>
+    /// <remarks>Beside what the schema itself says (ContentField.ReadWhen), for what depends on more than one choice of the same object.</remarks>
+    IReadOnlySet<string> UnreadKeys(EditableContentRecord record, ContentPath objectPath, ContentSchema schema, JsonElement json) => System.Collections.Frozen.FrozenSet<string>.Empty;
 
     /// <summary>The heading field of schema is shown under, after the object's other fields and closed until opened -- for authoring aids few edits need ("Advanced"); null to show it among them.</summary>
     string? GroupOf(ContentSchema schema, ContentField field) => null;
@@ -92,12 +99,16 @@ public sealed record ContentInspectorNewOffer(string Tooltip, string? Refusal, F
 /// <param name="FieldsOf">The new record's fields given its name (ContentInspectorNewOffer.FieldsOf); null for its table's own.</param>
 public sealed record ContentInspectorNewReference(string TableName, Func<Guid, Action<EditableContentRecord>> PointAt, string FieldPath, Func<string, JsonObject>? FieldsOf = null);
 
+/// <summary>Where a choice is made: the record, the path and schema of the object holding the field, and the field.</summary>
+public readonly record struct ContentInspectorPlace(EditableContentRecord Record, ContentPath ObjectPath, ContentSchema Schema, ContentField Field);
+
 /// <summary>A property row no field holds, placed before BeforeKey's row (first, when null): Label and a list of Choices, the one shown read from the object by Current, Chosen called with the one picked and the object as it stands.</summary>
 public sealed record ContentInspectorChoice(string Label, string? BeforeKey, IReadOnlyList<string> Choices, Func<JsonElement, int> Current, Action<int> Chosen, FormattedText? Hint = null);
 
 /// <summary>A "Select..." the inspector asks for: a record of TableName chosen on its own tab, starting at Current, and the edit pointing the reference at it, given the chosen record's id.</summary>
 /// <param name="FieldPath">The reference's field, focused again on returning, and which undo and redo focus.</param>
-public sealed record ContentInspectorSelectReference(string TableName, Guid? Current, Func<Guid, Action<EditableContentRecord>> PointAt, string FieldPath);
+/// <param name="RefusalOf">Why the reference can't name a record, given its id (IContentInspectorSource.ReferenceRefusal).</param>
+public sealed record ContentInspectorSelectReference(string TableName, Guid? Current, Func<Guid, Action<EditableContentRecord>> PointAt, string FieldPath, Func<Guid, string?> RefusalOf);
 
 /// <summary>A preview among an object's rows: a heading, then a host of Height filled from the object's JSON, placed before BeforeKey's row (first, when null) and filled again after every edit.</summary>
 public sealed record ContentInspectorDecoration(string Title, string? BeforeKey, float Height, Action<Window, JsonElement, float> Fill)
@@ -210,6 +221,15 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
     /// <summary>Each row showing "New...", with the field it offers it for: asked again whenever the source's NewRecordOffersVersion moves.</summary>
     private readonly List<(FieldRow Row, ContentSchema Schema, ContentField Field)> _newOfferRows = [];
     private int _newOffersVersion;
+
+    /// <summary>Each row's list of choices the source may narrow (Offers): the value's path, the list it was built with, and the list for the value the record holds now.</summary>
+    private readonly List<(ContentPath ValuePath, IReadOnlyList<string> Shown, Func<JsonElement?, IReadOnlyList<string>> ChoicesNow)> _narrowedRows = [];
+
+    /// <summary>The fields each object's rows were built for (ShownFieldsOf).</summary>
+    private readonly List<(ContentPath Path, List<(ContentField Field, bool IsRead)> Shown)> _shownFields = [];
+
+    /// <summary>An edit changed what a row should offer, or which fields have one: the rows are built again once no list is open.</summary>
+    private bool _choicesAreStale;
     private bool _showsChangedOnly;
 
     private Window? _host;
@@ -283,6 +303,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         _listRows.Clear();
         _rowsByPath.Clear();
         _newOfferRows.Clear();
+        ForgetNarrowedRows();
         _decorations.Clear();
     }
 
@@ -330,7 +351,39 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         ApplyProblems();
         ApplyDifferences();
         RefillDecorations();
+        _choicesAreStale = HaveChoicesOrFieldsChanged();
     }
+
+    private bool HaveChoicesOrFieldsChanged()
+    {
+        if (_record is not { } record)
+        {
+            return false;
+        }
+
+        using var document = JsonDocument.Parse(record.Json);
+        foreach (var (path, shown) in _shownFields)
+        {
+            if (ElementAt(document.RootElement, path) is not { ValueKind: JsonValueKind.Object } json
+                || ContentSchemas.ObjectSchemaAt(types, record.ValueType, record.Root, path) is not { } schema
+                || !ShownFieldsOf(json, schema, path).SequenceEqual(shown))
+            {
+                return true;
+            }
+        }
+
+        foreach (var (valuePath, shown, choicesNow) in _narrowedRows)
+        {
+            if (!choicesNow(ElementAt(document.RootElement, valuePath)).SequenceEqual(shown))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsAListOpen => _rowsByPath.Values.Any(static row => row is FieldRow { Editor: DropdownField { IsListOpen: true } or SearchableChoiceField { IsListOpen: true } or MultiChoiceField { IsListOpen: true } });
 
     /// <summary>Rebuilds every row on the next Update, with problems on them -- after an edit that changed which rows there are, or undo.</summary>
     public void RequestRebuild(IReadOnlyList<ContentFieldProblem> problems)
@@ -348,6 +401,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         ForgetSelection();
         _rowsByPath.Clear();
         _newOfferRows.Clear();
+        ForgetNarrowedRows();
         _decorations.Clear();
         _ownDifferences.Clear();
         _removedRows.Clear();
@@ -426,6 +480,12 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
     public void Update()
     {
         RefreshNewOffers();
+        if (_choicesAreStale && !IsAListOpen)
+        {
+            _pendingFocus ??= FocusedPath;
+            _rebuildRequested = true;
+        }
+
         if (_record is not null && System.Math.Abs(RowWidth - _builtRowWidth) > 0.5f)
         {
             _rebuildRequested = true;
@@ -518,6 +578,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         _listRows.Clear();
         _rowsByPath.Clear();
         _newOfferRows.Clear();
+        ForgetNarrowedRows();
         _decorations.Clear();
         _removedRows.Clear();
         _builtRowWidth = RowWidth;
@@ -758,6 +819,23 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         };
     }
 
+    /// <summary>The fields of the object json at path that get a row, in display order, and whether anything reads each: one nothing reads is there only while it holds a value to take out.</summary>
+    private List<(ContentField Field, bool IsRead)> ShownFieldsOf(JsonElement json, ContentSchema schema, ContentPath path)
+    {
+        var unreadKeys = source.UnreadKeys(_record!, path, schema, json);
+        var shown = new List<(ContentField Field, bool IsRead)>();
+        foreach (var field in source.FieldsInDisplayOrder(schema))
+        {
+            var isRead = schema.IsRead(field, json) && !unreadKeys.Contains(field.Key);
+            if (source.IsFieldShown(schema, field, json) && (isRead || ContentSchema.HoldsMoreThanDefault(field, json)))
+            {
+                shown.Add((field, isRead));
+            }
+        }
+
+        return shown;
+    }
+
     private void BuildObject(JsonElement json, ContentSchema schema, ContentPath path, int depth, bool isRoot)
     {
         var decoration = source.DecorationFor(schema);
@@ -778,17 +856,14 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
             AddPicker(picker, json, path, depth);
         }
 
-        var grouped = new List<(string Group, ContentField Field)>();
-        foreach (var field in source.FieldsInDisplayOrder(schema))
+        var grouped = new List<(string Group, (ContentField Field, bool IsRead) Shown)>();
+        var shownFields = ShownFieldsOf(json, schema, path);
+        _shownFields.Add((path, shownFields));
+        foreach (var (field, isRead) in shownFields)
         {
-            if (!source.IsFieldShown(schema, field, json))
-            {
-                continue;
-            }
-
             if (source.GroupOf(schema, field) is { } group)
             {
-                grouped.Add((group, field));
+                grouped.Add((group, (field, isRead)));
                 continue;
             }
 
@@ -808,7 +883,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
             }
 
             var has = json.TryGetProperty(field.Key, out var value);
-            BuildField(has ? value : null, field, schema, path, depth);
+            BuildField(has ? value : null, field, schema, path, depth, isRead);
             if (_record is { } record && source.NoteFor(schema, field, record) is { } note)
             {
                 AddNote(note, depth + 1);
@@ -817,7 +892,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
 
         foreach (var group in grouped.Select(static grouped => grouped.Group).Distinct())
         {
-            BuildGroup(json, schema, path, depth, group, [.. grouped.Where(grouped => grouped.Group == group).Select(static grouped => grouped.Field)]);
+            BuildGroup(json, schema, path, depth, group, [.. grouped.Where(grouped => grouped.Group == group).Select(static grouped => grouped.Shown)]);
         }
 
         if (decoration is { AfterFields: true })
@@ -849,10 +924,10 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
     }
 
     /// <summary>The fields of schema the source groups under group (GroupOf): a heading closed until opened -- or until a field under it is gone to --, then the fields one level in.</summary>
-    private void BuildGroup(JsonElement json, ContentSchema schema, ContentPath objectPath, int depth, string group, IReadOnlyList<ContentField> fields)
+    private void BuildGroup(JsonElement json, ContentSchema schema, ContentPath objectPath, int depth, string group, IReadOnlyList<(ContentField Field, bool IsRead)> fields)
     {
         var key = $"{objectPath.Text}#{group}";
-        if (_pendingFocus is { } focus && fields.Any(field => focus.IsWithin(objectPath.Key(field.Key))))
+        if (_pendingFocus is { } focus && fields.Any(shown => focus.IsWithin(objectPath.Key(shown.Field.Key))))
         {
             _opened.Add(key);
         }
@@ -880,10 +955,10 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
             return;
         }
 
-        foreach (var field in fields)
+        foreach (var (field, isRead) in fields)
         {
             var has = json.TryGetProperty(field.Key, out var value);
-            BuildField(has ? value : null, field, schema, objectPath, depth + 1);
+            BuildField(has ? value : null, field, schema, objectPath, depth + 1, isRead);
             if (_record is { } record && source.NoteFor(schema, field, record) is { } note)
             {
                 AddNote(note, depth + 2);
@@ -905,7 +980,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         _removedRows.Add(row);
     }
 
-    private void BuildField(JsonElement? value, ContentField field, ContentSchema schema, ContentPath objectPath, int depth)
+    private void BuildField(JsonElement? value, ContentField field, ContentSchema schema, ContentPath objectPath, int depth, bool isRead)
     {
         var path = objectPath.Key(field.Key);
         switch (field.Kind)
@@ -917,10 +992,10 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
                 BuildPolymorphicField(value, field, schema, objectPath, path, depth);
                 return;
             case ContentFieldKind.List:
-                BuildListField(value, field, schema, objectPath, path, depth);
+                BuildListField(value, field, schema, objectPath, path, depth, isRead);
                 return;
             default:
-                BuildScalarField(value, field, field.Kind, schema, objectPath, path, depth);
+                BuildScalarField(value, field, field.Kind, schema, objectPath, path, depth, isRead);
                 return;
         }
     }
@@ -967,8 +1042,8 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
             return;
         }
 
-        var members = types.MembersOf(field.ValueType!);
-        var memberNames = ContentFieldValues.Alphabetical(members.Select(member => member.Name));
+        var memberNames = MemberChoices(field, objectPath, value);
+        Narrows(path, memberNames, now => MemberChoices(field, objectPath, now));
         var choices = field.IsRequired ? memberNames.ToList() : [NoneChoice, .. memberNames];
         var name = value is { } json ? ContentSchemas.DiscriminatorOf(json) : null;
         var selected = name is null ? (field.IsRequired ? -1 : 0) : choices.IndexOf(name);
@@ -1000,7 +1075,8 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         }
     }
 
-    private void BuildListField(JsonElement? value, ContentField field, ContentSchema schema, ContentPath objectPath, ContentPath path, int depth)
+    /// <param name="isRead">Whether anything reads the list: one held where nothing does has Remove for all of it in place of Add.</param>
+    private void BuildListField(JsonElement? value, ContentField field, ContentSchema schema, ContentPath objectPath, ContentPath path, int depth, bool isRead)
     {
         if (source.IsShownByPicker(schema, field))
         {
@@ -1017,10 +1093,14 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         var removedElements = new Queue<ContentFieldDifference>(RemovedRowsIn(path).Where(removed => removed.IsRemovedElement).OrderBy(removed => removed.BaselinePath!.Last.Index));
         var isExpanded = IsExpanded(path, source.StartsClosed(schema, field));
         var (label, hint) = ContentFieldLabels.Split(field.DisplayName);
-        var header = AddHeader(path, $"{label} ({count})", depth, isCollapsible: count > 0 || removedElements.Count > 0, isExpanded, [AddLabel], hint: HintOf(schema, field, hint));
+        var header = AddHeader(path, $"{label} ({count})", depth, isCollapsible: count > 0 || removedElements.Count > 0, isExpanded, [isRead ? AddLabel : RemoveLabel], hint: HintOf(schema, field, hint));
         header.ButtonClicked += _ =>
         {
-            if (NewElement(field) is { } element)
+            if (!isRead)
+            {
+                Request(new ContentInspectorEdit($"Remove {ContentFieldLabels.LabelOf(field)}", record => record.RemoveField(objectPath, field.Key), null, ChangesShape: true) { FieldPath = path.Text });
+            }
+            else if (NewElement(field, objectPath) is { } element)
             {
                 _collapsed.Remove(path.Text);
                 _opened.Add(path.Text);
@@ -1130,8 +1210,8 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
 
     private void BuildElementTypePicker(JsonElement element, ContentField field, ContentPath objectPath, ContentPath path, int index, int depth)
     {
-        var members = types.MembersOf(field.ValueType!);
-        var choices = ContentFieldValues.Alphabetical(members.Select(member => member.Name)).ToList();
+        var choices = MemberChoices(field, objectPath, element).ToList();
+        Narrows(path, choices, now => MemberChoices(field, objectPath, now));
         var oldSchema = ContentSchemas.MemberSchema(types, field.ValueType!, element);
         var name = ContentSchemas.DiscriminatorOf(element);
         var typePath = path.Key(ContentWriter.DiscriminatorKey);
@@ -1148,7 +1228,8 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
 
     private void BuildScalarElement(JsonElement element, ContentField field, ContentFieldKind elementKind, ContentPath objectPath, ContentPath path, int index, int depth)
     {
-        var values = ValuesFor(field, elementKind, null);
+        var values = ValuesFor(field, elementKind, null, objectPath, element);
+        Narrows(field, elementKind, null, objectPath, path, values);
         if (!values.CanShow(element))
         {
             AddRawRow($"[{index}]", element, objectPath, field.Key, depth, index);
@@ -1165,9 +1246,11 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         };
     }
 
-    private void BuildScalarField(JsonElement? value, ContentField field, ContentFieldKind kind, ContentSchema schema, ContentPath objectPath, ContentPath path, int depth)
+    /// <param name="isRead">Whether the object's other choices have it read (ContentSchema.IsRead): a value held where they don't gets a Remove button.</param>
+    private void BuildScalarField(JsonElement? value, ContentField field, ContentFieldKind kind, ContentSchema schema, ContentPath objectPath, ContentPath path, int depth, bool isRead)
     {
-        var values = ValuesFor(field, kind, schema);
+        var values = ValuesFor(field, kind, schema, objectPath, value);
+        Narrows(field, kind, schema, objectPath, path, values);
         if (value is { } present && !values.CanShow(present))
         {
             AddRawRow(ContentFieldLabels.LabelOf(field), present, objectPath, field.Key, depth);
@@ -1200,6 +1283,12 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
             actions.Add(new FieldRowAction(SelectReferenceLabel, selectOffer));
         }
 
+        var removeIndex = isRead || !isSet ? -1 : actions.Count;
+        if (removeIndex >= 0)
+        {
+            actions.Add(new FieldRowAction(RemoveLabel, "Takes the value out: nothing reads it."));
+        }
+
         if (actions.Count > 0)
         {
             description = description with { Actions = actions };
@@ -1214,18 +1303,21 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
 
         if (actions.Count > 0)
         {
-            var tableName = field.ReferencedTable!;
             Guid? current = value is { ValueKind: JsonValueKind.String } text && ContentGuid.TryParse(text.GetString()!, out var currentId) ? currentId : null;
             Action<EditableContentRecord> PointAt(Guid id) => record => record.SetField(objectPath, schema, field.Key, JsonValue.Create(ContentGuid.Format(id)));
             row.ActionRequested += index =>
             {
-                if (newOffer is not null && index == 0)
+                if (index == removeIndex)
                 {
-                    NewReferenceRequested?.Invoke(new ContentInspectorNewReference(tableName, PointAt, path.Text, newOffer.FieldsOf));
+                    Request(new ContentInspectorEdit($"Remove {ContentFieldLabels.LabelOf(field)}", record => record.RemoveField(objectPath, field.Key), path.Text, ChangesShape: true));
+                }
+                else if (newOffer is not null && index == 0)
+                {
+                    NewReferenceRequested?.Invoke(new ContentInspectorNewReference(field.ReferencedTable!, PointAt, path.Text, newOffer.FieldsOf));
                 }
                 else
                 {
-                    SelectReferenceRequested?.Invoke(new ContentInspectorSelectReference(tableName, current, PointAt, path.Text));
+                    SelectReferenceRequested?.Invoke(new ContentInspectorSelectReference(field.ReferencedTable!, current, PointAt, path.Text, ReferenceRefusals(field, objectPath)));
                 }
             };
         }
@@ -1248,25 +1340,81 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
             }
 
             row.MarkSet();
-            Request(new ContentInspectorEdit($"Change {ContentFieldLabels.LabelOf(field)}", record => record.SetField(objectPath, schema, field.Key, node.DeepClone()), path.Text, ChangesShape: source.DecidesShownFields(schema, field)));
+            Request(new ContentInspectorEdit($"Change {ContentFieldLabels.LabelOf(field)}", record => record.SetField(objectPath, schema, field.Key, node.DeepClone()), path.Text, ChangesShape: false));
         };
     }
 
-    private ContentFieldValues ValuesFor(ContentField field, ContentFieldKind kind, ContentSchema? schema)
+    private void ForgetNarrowedRows()
     {
-        var textChoices = kind == ContentFieldKind.Text && schema is not null ? source.TextChoices(schema, field) : null;
-        var references = kind == ContentFieldKind.Reference && field.ReferencedTable is { } table ? source.ReferenceChoices(table) : [];
-        var tagNames = kind is ContentFieldKind.Tag or ContentFieldKind.TagSet ? ContentSchemas.TagNames(types, field.TagDomain) : [];
-        return ContentFieldValues.For(field, kind, textChoices, references, tagNames);
+        _narrowedRows.Clear();
+        _shownFields.Clear();
+        _choicesAreStale = false;
     }
 
-    /// <summary>A new element for a list of field: an empty object, the family's first member, or an empty scalar; null when the list's kind can't hold one.</summary>
-    private JsonNode? NewElement(ContentField field) => field.ElementKind switch
+    private void Narrows(ContentPath valuePath, IReadOnlyList<string> shown, Func<JsonElement?, IReadOnlyList<string>> choicesNow) => _narrowedRows.Add((valuePath, shown, choicesNow));
+
+    private void Narrows(ContentField field, ContentFieldKind kind, ContentSchema? schema, ContentPath objectPath, ContentPath valuePath, ContentFieldValues values)
+    {
+        if (kind is ContentFieldKind.Enum or ContentFieldKind.Tag or ContentFieldKind.TagSet)
+        {
+            Narrows(valuePath, values.ChoiceLabels, now => ValuesFor(field, kind, schema, objectPath, now).ChoiceLabels);
+        }
+        else if (kind == ContentFieldKind.Reference && field.ReferencedTable is { } table && NameableReferences(field, objectPath, table, null).Count < source.ReferenceChoices(table).Count)
+        {
+            Narrows(valuePath, values.ChoiceLabels, now => ValuesFor(field, kind, schema, objectPath, now).ChoiceLabels);
+        }
+    }
+
+    private bool IsOffered(ContentField field, ContentPath objectPath, string choice) =>
+        _record is not { } record
+        || ContentSchemas.ObjectSchemaAt(types, record.ValueType, record.Root, objectPath) is not { } schema
+        || source.Offers(new ContentInspectorPlace(record, objectPath, schema, field), choice);
+
+    /// <summary>The records of table field can name, and heldId whatever it is.</summary>
+    private IReadOnlyList<ContentReferenceChoice> NameableReferences(ContentField field, ContentPath objectPath, string table, Guid? heldId)
+    {
+        var refusalOf = ReferenceRefusals(field, objectPath);
+        return [.. source.ReferenceChoices(table).Where(choice => choice.Id == heldId || refusalOf(choice.Id) is null)];
+    }
+
+    /// <summary>Why field of the object at objectPath can't name a record, given its id (IContentInspectorSource.ReferenceRefusal): the place is found once, for asking about many.</summary>
+    private Func<Guid, string?> ReferenceRefusals(ContentField field, ContentPath objectPath)
+    {
+        if (_record is not { } record || ContentSchemas.ObjectSchemaAt(types, record.ValueType, record.Root, objectPath) is not { } schema)
+        {
+            return static _ => null;
+        }
+
+        var place = new ContentInspectorPlace(record, objectPath, schema, field);
+        return id => source.ReferenceRefusal(place, id);
+    }
+
+    /// <summary>The members of field's family it can hold, and the one json is, alphabetically.</summary>
+    private IReadOnlyList<string> MemberChoices(ContentField field, ContentPath objectPath, JsonElement? json)
+    {
+        var held = json is { } value ? ContentSchemas.DiscriminatorOf(value) : null;
+        return ContentFieldValues.Alphabetical(types.MembersOf(field.ValueType!).Select(static member => member.Name).Where(name => name == held || IsOffered(field, objectPath, name)));
+    }
+
+    private ContentFieldValues ValuesFor(ContentField field, ContentFieldKind kind, ContentSchema? schema, ContentPath objectPath, JsonElement? value)
+    {
+        var textChoices = kind == ContentFieldKind.Text && schema is not null ? source.TextChoices(schema, field) : null;
+        var heldId = kind == ContentFieldKind.Reference && value is { ValueKind: JsonValueKind.String } text && ContentGuid.TryParse(text.GetString()!, out var parsedId) ? parsedId : (Guid?)null;
+        IReadOnlyList<ContentReferenceChoice> references = kind == ContentFieldKind.Reference && field.ReferencedTable is { } table
+            ? NameableReferences(field, objectPath, table, heldId)
+            : [];
+        var tagNames = kind is ContentFieldKind.Tag or ContentFieldKind.TagSet ? ContentSchemas.TagNames(types, field.TagDomain) : [];
+        var held = ContentFieldValues.NamesHeld(field, value);
+        return ContentFieldValues.For(field, kind, textChoices, references, tagNames, choice => held.Contains(choice) || IsOffered(field, objectPath, choice));
+    }
+
+    /// <summary>A new element for the list of field in the object at objectPath: an empty object, the first member of the family it can hold, or an empty scalar; null when the list's kind can't hold one.</summary>
+    private JsonNode? NewElement(ContentField field, ContentPath objectPath) => field.ElementKind switch
     {
         ContentFieldKind.Object => new JsonObject(),
-        ContentFieldKind.Polymorphic when types.MembersOf(field.ValueType!) is { Count: > 0 } members => new JsonObject { [ContentWriter.DiscriminatorKey] = members[0].Name },
+        ContentFieldKind.Polymorphic when types.MembersOf(field.ValueType!).Select(static member => member.Name).FirstOrDefault(name => IsOffered(field, objectPath, name)) is { } memberName => new JsonObject { [ContentWriter.DiscriminatorKey] = memberName },
         ContentFieldKind.Text => JsonValue.Create(string.Empty),
-        ContentFieldKind.Reference when field.ReferencedTable is { } table && source.ReferenceChoices(table) is { Count: > 0 } choices => JsonValue.Create(ContentGuid.Format(choices[0].Id)),
+        ContentFieldKind.Reference when field.ReferencedTable is { } table && NameableReferences(field, objectPath, table, null) is [var first, ..] => JsonValue.Create(ContentGuid.Format(first.Id)),
         ContentFieldKind.Guid => JsonValue.Create(ContentGuid.Format(Guid.Empty)),
         _ => null,
     };
@@ -1411,7 +1559,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         }
 
         var objectPath = listPath.Parent;
-        if (ContentSchemas.ObjectSchemaAt(types, record.ValueType, record.Root, objectPath) is not { } schema || schema.FieldOf(key) is not { Kind: ContentFieldKind.List } field || (given ?? NewElement(field)) is not { } element)
+        if (ContentSchemas.ObjectSchemaAt(types, record.ValueType, record.Root, objectPath) is not { } schema || schema.FieldOf(key) is not { Kind: ContentFieldKind.List } field || (given ?? NewElement(field, objectPath)) is not { } element)
         {
             return;
         }

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Engine.Tags;
 
 namespace Engine.Content;
@@ -74,6 +75,9 @@ public sealed record ContentField(
     /// <summary>For Integer: the only values an editor offers, in this order, as a list to choose from; null for any number in its range. Reading and writing are the same either way.</summary>
     public IReadOnlyList<long>? IntegerChoices { get; init; }
 
+    /// <summary>What must be chosen beside it for the field to be read at all; null when it always is.</summary>
+    public ContentFieldCondition? ReadWhen { get; init; }
+
     public static ContentField Text(string key, string displayName, bool isRequired = false, string defaultValue = "") => new(key, displayName, ContentFieldKind.Text, IsRequired: isRequired, Default: defaultValue);
 
     /// <summary>A Markup field: the codec reads and writes it as a string, and what shows it calls FormattedText.Parse.</summary>
@@ -122,6 +126,7 @@ public sealed record ContentField(
 public sealed class ContentSchema
 {
     private readonly Dictionary<string, ContentField> _fieldsByKey;
+    private readonly List<ContentField> _conditionalFields = [];
 
     public ContentSchema(string typeName, IReadOnlyList<ContentField> fields)
     {
@@ -140,7 +145,68 @@ public sealed class ContentSchema
                 throw new ArgumentException($"{typeName} declares the key '{field.Key}' twice.", nameof(fields));
             }
         }
+
+        foreach (var field in fields)
+        {
+            if (field.ReadWhen is not { } condition)
+            {
+                continue;
+            }
+
+            if (!_fieldsByKey.TryGetValue(condition.Key, out var choice) || choice.Kind != ContentFieldKind.Enum || !condition.Names.All(Enum.GetNames(choice.ValueType!).Contains))
+            {
+                throw new ArgumentException($"{typeName}'s '{field.Key}' is read by '{condition.Key}', which isn't an enum field of its own with every name it asks for.", nameof(fields));
+            }
+
+            _conditionalFields.Add(field);
+        }
     }
+
+    /// <summary>The fields read only beside a choice (ContentField.ReadWhen).</summary>
+    public IReadOnlyList<ContentField> ConditionalFields => _conditionalFields;
+
+    /// <summary>Whether json's choices have field read: always, for one with no condition, and where the choice is malformed, which is its own problem.</summary>
+    public bool IsRead(ContentField field, JsonElement json)
+    {
+        if (field.ReadWhen is not { } condition)
+        {
+            return true;
+        }
+
+        var choice = _fieldsByKey[condition.Key];
+        var name = !json.TryGetProperty(condition.Key, out var value) ? choice.Default?.ToString()
+            : value.ValueKind == JsonValueKind.String ? value.GetString()
+            : null;
+        return name is null || condition.Names.Contains(name) || !Enum.GetNames(choice.ValueType!).Contains(name);
+    }
+
+    /// <summary>Whether json holds a value for field that leaving it out wouldn't mean: not its default written out, nor an empty list.</summary>
+    public static bool HoldsMoreThanDefault(ContentField field, JsonElement json) =>
+        json.TryGetProperty(field.Key, out var value) && value.ValueKind switch
+        {
+            JsonValueKind.Array => value.GetArrayLength() > 0,
+            JsonValueKind.String => value.GetString() != field.Default?.ToString(),
+            JsonValueKind.True or JsonValueKind.False => !(field.Default is bool isOn && isOn == value.GetBoolean()),
+            JsonValueKind.Number => field.Default switch
+            {
+                long whole => !value.TryGetInt64(out var held) || held != whole,
+                float number => !value.TryGetSingle(out var held) || held != number,
+                _ => true,
+            },
+            _ => true,
+        };
+
+    /// <summary>Why json's value of a field its choices leave unread fails the record; null when it is read, isn't there, or says nothing (HoldsMoreThanDefault).</summary>
+    public string? UnreadProblem(ContentField field, JsonElement json) =>
+        IsRead(field, json) || !HoldsMoreThanDefault(field, json)
+            ? null
+            : $"{TypeName}'s \"{field.Key}\" is read only when \"{field.ReadWhen!.Key}\" is {string.Join(" or ", field.ReadWhen.Names)}: leave it out, or change \"{field.ReadWhen.Key}\".";
+
+    /// <summary>Why json fails without a field its choices ask for; null when it is there or isn't asked for.</summary>
+    public string? MissingProblem(ContentField field, JsonElement json) =>
+        field.ReadWhen is { IsRequired: true } condition && !json.TryGetProperty(field.Key, out _) && IsRead(field, json)
+            ? $"{TypeName} needs \"{field.Key}\" ({field.DisplayName}) when \"{condition.Key}\" is {string.Join(" or ", condition.Names)}."
+            : null;
 
     public string TypeName { get; }
 

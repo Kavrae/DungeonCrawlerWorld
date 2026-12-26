@@ -16,8 +16,13 @@ public static class AuraContentCodecs
 {
     public const string AurasTable = "Auras";
 
+    public const string EffectsKey = "fx";
+
     /// <summary>The key of whether an aura emits light, which decides whether LightExtensionKey means anything.</summary>
     public const string EmitsLightKey = "li";
+
+    /// <summary>An AuraSourceGrant's duration, which a terrain's own grants never have.</summary>
+    public const string SourceGrantDurationKey = "d";
 
     public const string LightExtensionKey = "lx";
 
@@ -34,7 +39,7 @@ public static class AuraContentCodecs
             ContentField.Text("n", "Name (unique display name)", isRequired: true),
             ContentField.Markup("d", "Description") with { IsMultiline = true },
             ContentColors.Field("gc", "Glow colour"),
-            ContentField.ListOf<Effect>("fx", "Effects each tick", ContentFieldKind.Object),
+            ContentField.ListOf<Effect>(EffectsKey, "Effects each tick", ContentFieldKind.Object),
             ContentField.TagSet("t", "Tags", GameTagDomains.Activation),
             ContentField.Enum("mg", "Magnitude", AuraMagnitude.Scaling),
             ContentField.Enum("fo", "Falloff", AuraFalloff.Linear),
@@ -50,7 +55,7 @@ public static class AuraContentCodecs
             writer.String("n", value.Name);
             writer.String("d", value.Description);
             writer.Color("gc", value.GlowColor);
-            writer.List("fx", value.Effects);
+            writer.List(EffectsKey, value.Effects);
             writer.Tags("t", value.Tags);
             writer.Enum("mg", value.Magnitude, AuraMagnitude.Scaling);
             writer.Enum("fo", value.Falloff, AuraFalloff.Linear);
@@ -64,7 +69,7 @@ public static class AuraContentCodecs
             element.Guid(ContentTable.IdKey),
             element.String("n"),
             element.Color("gc"),
-            element.List<Effect>("fx"),
+            element.List<Effect>(EffectsKey),
             element.Tags("t"),
             element.Enum("mg", AuraMagnitude.Scaling),
             element.Enum("fo", AuraFalloff.Linear),
@@ -85,7 +90,7 @@ public static class AuraContentCodecs
             ContentField.Reference("au", "Aura", AurasTable, isRequired: true),
             ContentField.Integer("p", "Power", 0, ushort.MaxValue),
             ContentField.Integer("s", "Size", 0, byte.MaxValue),
-            ContentField.OptionalInteger("d", "Duration in frames (none: until revoked)", 0, ushort.MaxValue),
+            ContentField.OptionalInteger(SourceGrantDurationKey, "Duration in frames (none: until revoked)", 0, ushort.MaxValue),
         ]);
 
         public override void WriteProperties(ContentWriter writer, AuraSourceGrant value)
@@ -93,13 +98,13 @@ public static class AuraContentCodecs
             writer.Guid("au", value.Aura.Id);
             writer.Integer("p", value.Power);
             writer.Integer("s", value.Size);
-            writer.OptionalInteger("d", value.DurationFrames);
+            writer.OptionalInteger(SourceGrantDurationKey, value.DurationFrames);
         }
 
         public override AuraSourceGrant Read(ContentObject element) => new(
             element.Reference<AuraDefinition>("au"),
             ContentNumbers.UInt16(element.Integer("p"), "p"),
             ContentNumbers.Byte(element.Integer("s"), "s"),
-            ContentNumbers.UInt16(element.OptionalInteger("d"), "d"));
+            ContentNumbers.UInt16(element.OptionalInteger(SourceGrantDurationKey), SourceGrantDurationKey));
     }
 }

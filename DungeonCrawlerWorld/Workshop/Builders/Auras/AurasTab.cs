@@ -22,10 +22,6 @@ public sealed class AurasTab(ContentEditingTable<AuraDefinition> table, ContentE
 
     public const string AuraNameKey = "n";
 
-    private const string EffectsKey = "fx";
-
-    private const string EntriesKey = "e";
-
     private const string GlowSwatchGlyph = "●";
 
     public override string Title => TabTitle;
@@ -82,39 +78,9 @@ public sealed class AurasTab(ContentEditingTable<AuraDefinition> table, ContentE
     }
 
     /// <summary>Each entry of record's effects whose type its tick can't place (AuraContentValidation), at the entry: shown the moment the type is chosen, before the entry's own fields are filled in and the record decodes.</summary>
-    public static IReadOnlyList<ContentFieldProblem> TickPlacementProblemsOf(EditableContentRecord record, ContentTypeRegistry types)
-    {
-        if (record.Root[EffectsKey] is not JsonArray effects)
-        {
-            return [];
-        }
-
-        var auraName = record.Root[AuraNameKey] is JsonValue value && value.TryGetValue<string>(out var name) ? name : string.Empty;
-        var problems = new List<ContentFieldProblem>();
-        for (var effectIndex = 0; effectIndex < effects.Count; effectIndex++)
-        {
-            if (effects[effectIndex] is not JsonObject effect || effect[EntriesKey] is not JsonArray entries)
-            {
-                continue;
-            }
-
-            for (var entryIndex = 0; entryIndex < entries.Count; entryIndex++)
-            {
-                if (entries[entryIndex] is not JsonObject entry
-                    || entry[ContentWriter.DiscriminatorKey] is not JsonValue member || !member.TryGetValue<string>(out var memberName)
-                    || !types.TryGetMember(typeof(IEffectEntry), memberName, out var codec)
-                    || AuraContentValidation.PlacementOfEntryType(codec.ValueType) is var placement && placement == EffectPlacement.OnEachTarget)
-                {
-                    continue;
-                }
-
-                var path = ContentPath.Root.Key(EffectsKey).Element(effectIndex).Key(EntriesKey).Element(entryIndex);
-                problems.Add(new ContentFieldProblem(path, path.Text, AuraContentValidation.ProblemText(auraName, codec.ValueType.Name, placement)));
-            }
-        }
-
-        return problems;
-    }
+    public static IReadOnlyList<ContentFieldProblem> TickPlacementProblemsOf(EditableContentRecord record, ContentTypeRegistry types) =>
+        GameChoiceRules.EntryTypeProblemsOf(record, types, AuraNameKey, static (auraName, entryType) =>
+            AuraContentValidation.ProblemText(auraName, entryType.Name, AuraContentValidation.PlacementOfEntryType(entryType)));
 
     /// <summary>A record standing in for one that doesn't decode: its own name when it has one as text, else "Aura {Guid}".</summary>
     public static string PlaceholderJsonOf(EditableContentRecord record) =>

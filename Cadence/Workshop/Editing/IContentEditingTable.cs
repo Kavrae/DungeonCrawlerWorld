@@ -25,6 +25,9 @@ public interface IContentEditingTable
     /// <summary>The definition id last decoded to; null for a record not held.</summary>
     object? DefinitionOf(Guid id);
 
+    /// <summary>Whether id's record doesn't decode as it is now, so DefinitionOf is an earlier form of it or a stand-in; false for a record not held.</summary>
+    bool FailsToDecode(Guid id);
+
     /// <summary>Whether id is a mod's record, shown and never edited.</summary>
     bool IsReadOnly(Guid id);
 

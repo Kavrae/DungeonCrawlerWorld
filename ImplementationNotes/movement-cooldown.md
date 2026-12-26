@@ -22,7 +22,7 @@ steps and dodges, and only a windup holds both.**
   | FreeCast | ignored | ignored |
   | Dodge | ignored | waits only for another dodge's; adds a step's length to what is left |
 
-- **A dodge adds, never resets** (`"mc"`, `ActionTiming.UsesMovementCooldown`, FreeCast only and never beside `"cd"`), so
+- **A dodge adds, never resets** (`"ck":"CostsMovement"`, `ActionTiming.UsesMovementCooldown`, FreeCast only and in place of a cooldown of its own), so
   dodging is never faster than walking. It cancels the step under way and leaves its user on the new tile. Its step is
   taken the frame after the dodge, and a use of the player's that takes a turn is held until then
   (`PlayerCommands.HasPaidStep`): writing one clears the step.

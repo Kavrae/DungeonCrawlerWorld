@@ -103,4 +103,39 @@ public sealed class ToggleContentValidationTests
         Assert.Contains("Item 'Other Half'", exception.Message);
         Assert.Contains(nameof(ToggleItemActivator), exception.Message);
     }
+
+    [TestMethod]
+    public void AToggleActionAimedAwayFromItsUser_IsRefusedForItsShape_AndForItsAnchor()
+    {
+        var problems = Game.Content.ActivatableContentRules.TargetingProblemsOf(new TargetingSpec(Engine.Tiles.TargetShape.Circle, MaximumRange: 3), new TargetingUse(IsPotion: false, IsToggleAction: true, IsMelee: false, IsTaggedSelf: false), "Action 'Beacon'");
+
+        CollectionAssert.AreEqual(new[] { TargetingKeys.Shape, TargetingKeys.Anchor }, problems.Select(static problem => problem.FieldKey).ToArray());
+    }
+
+    [TestMethod]
+    public void AnActivatorOfTheOtherKind_FailsTheBuild_NamingTheDefinition()
+    {
+        var selfTargeting = new TargetingSpec(Engine.Tiles.TargetShape.Self, MaximumRange: 0, Anchor: Engine.Tiles.TargetAnchor.Caster);
+        var timing = new ActionTiming(ActionTimingCategory.Immediate);
+        var action = new ActionDefinition(Guid.NewGuid(), "Gulp", null, "?", Color.White, GameplayTagSet.Empty, [], new ConsumableActivator(selfTargeting, timing));
+
+        var itemProblem = BuildWith(new ItemDefinition(Guid.NewGuid(), "Spell Stone", null, "?", Color.White, GameplayTagSet.Empty, [], Activator: new SpellActivator(selfTargeting, timing)));
+        var actionProblem = Assert.ThrowsExactly<InvalidOperationException>(() => BuiltInTestModules.BuildModules([new RegisteringModule(context => context.Actions.Register(action))]));
+
+        Assert.Contains("Item 'Spell Stone' has a SpellActivator, which only an action can have", itemProblem.Message);
+        Assert.Contains("Action 'Gulp' has a ConsumableActivator, which only an item can have", actionProblem.Message);
+    }
+
+    [TestMethod]
+    public void ATimingWithBothCooldowns_ThrowsNamingTheItem_AndEitherAloneBuilds()
+    {
+        var exception = BuildWith(WithTiming(new ActionTiming(ActionTimingCategory.FreeCast, CooldownFrames: 60, UsesMovementCooldown: true)));
+
+        Assert.Contains("Item 'Timed Charm'", exception.Message);
+        Assert.Contains("one or the other", exception.Message);
+        BuildsWith(WithTiming(new ActionTiming(ActionTimingCategory.FreeCast, CooldownFrames: 60)));
+        BuildsWith(WithTiming(new ActionTiming(ActionTimingCategory.FreeCast, UsesMovementCooldown: true)));
+
+        static ItemDefinition WithTiming(ActionTiming timing) => ToggleItem("Timed Charm", [TimedModifier]) with { Activator = new ToggleItemActivator(timing) };
+    }
 }

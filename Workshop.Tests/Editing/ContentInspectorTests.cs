@@ -789,6 +789,10 @@ public sealed class ContentInspectorTests
             {
                 harness.Inspector.RequestRebuild([]);
             }
+            else
+            {
+                harness.Inspector.Refresh([]);
+            }
         };
         harness.Inspector.Show(record, []);
         harness.Frame();
@@ -1385,4 +1389,338 @@ public sealed class ContentInspectorTests
         Assert.AreEqual(0, values.ValueOf(null).ChoiceIndex);
         Assert.AreEqual("180", values.JsonOf(UIEngine.UI.Fields.FieldValue.OfChoice(2))!.ToJsonString());
     }
+
+    private sealed class Refuses(params string[] refused) : IContentInspectorSource
+    {
+        public IReadOnlyList<ContentReferenceChoice> ReferenceChoices(string tableName) => [];
+
+        public IReadOnlyList<string>? TextChoices(ContentSchema schema, ContentField field) => null;
+
+        public string? NoteFor(ContentSchema schema, ContentField field, EditableContentRecord record) => null;
+
+        public ContentInspectorDecoration? DecorationFor(ContentSchema schema) => null;
+
+        public bool Offers(ContentInspectorPlace place, string choice) => !refused.Contains(choice);
+    }
+
+    private sealed class WithoutPreviews(IContentInspectorSource inner) : DelegatingContentInspectorSource(inner)
+    {
+        public override ContentInspectorDecoration? DecorationFor(ContentSchema schema) => null;
+    }
+
+    private static (Harness Harness, EditableContentRecord Record) ShowEdited(string json, IContentInspectorSource source, ContentTypeRegistry? types = null, string tableName = TableName, Type? recordType = null)
+    {
+        var harness = new Harness(types, source);
+        var record = new EditableContentRecord(tableName, recordType ?? typeof(Box), json);
+        harness.Inspector.EditRequested += edit =>
+        {
+            edit.Apply(record);
+            if (edit.ChangesShape)
+            {
+                harness.Inspector.RequestRebuild([]);
+            }
+            else
+            {
+                harness.Inspector.Refresh([]);
+            }
+        };
+        harness.Inspector.Show(record, []);
+        harness.Frame();
+        return (harness, record);
+    }
+
+    private static string[] ChoicesOf(Harness harness, string label) => [.. harness.Row(label).Description.Choices.Select(static choice => choice.Text)];
+
+    private static void Choose(Harness harness, string label, string choice)
+    {
+        harness.Click(harness.Row(label).Editor.Rectangle.Center);
+        harness.Click(OpenList(harness).ChildElements.OfType<Button>().Single(button => button.ChildElements.OfType<Label>().Any(text => text.Text == choice)).Rectangle.Center);
+    }
+
+    [TestMethod]
+    public void ARefusedChoice_IsNotListed_AndAddMakesTheFirstMemberOffered()
+    {
+        var (harness, record) = ShowEdited(BoxWith(string.Empty), new Refuses("Peg", "Dark"));
+
+        CollectionAssert.AreEqual(new[] { "Bright", "Plain" }, ChoicesOf(harness, "Shade"));
+        CollectionAssert.AreEqual(new[] { "(none)", "Hook" }, ChoicesOf(harness, "Part"));
+
+        harness.Click(harness.Headers.Single(header => HeaderTitle(header).StartsWith("Parts", StringComparison.Ordinal)).Buttons[0].Rectangle.Center);
+        harness.Frame();
+
+        Assert.AreEqual("Hook", record.Root["pr"]![0]!["$"]!.GetValue<string>());
+        CollectionAssert.AreEqual(new[] { "Hook" }, ChoicesOf(harness, "Type"));
+    }
+
+    [TestMethod]
+    public void ARefusedDefault_IsStillShown_WhenTheFieldIsUnset()
+    {
+        var (harness, _) = ShowEdited(BoxWith(string.Empty), new Refuses("Plain"));
+
+        CollectionAssert.AreEqual(new[] { "Bright", "Dark", "Plain" }, ChoicesOf(harness, "Shade"));
+    }
+
+    [TestMethod]
+    public void ARefusedValueAlreadyHeld_StaysListed_UntilAnotherIsChosen()
+    {
+        var (harness, record) = ShowEdited(BoxWith(",\"sh\":\"Dark\",\"pr\":[{\"$\":\"Hook\"}]"), new Refuses("Hook", "Dark"));
+
+        CollectionAssert.AreEqual(new[] { "Bright", "Dark", "Plain" }, ChoicesOf(harness, "Shade"));
+        CollectionAssert.AreEqual(new[] { "Hook", "Peg" }, ChoicesOf(harness, "Type"));
+
+        Choose(harness, "Shade", "Bright");
+        harness.Frame();
+
+        Assert.AreEqual("Bright", record.Root["sh"]!.GetValue<string>());
+        CollectionAssert.AreEqual(new[] { "Bright", "Plain" }, ChoicesOf(harness, "Shade"));
+    }
+
+    [TestMethod]
+    public void UntickingARefusedTag_KeepsTheListOpen_AndTheTagLeavesItOnceClosed()
+    {
+        var session = ItemSession.Value;
+        var source = new Builders.Editing.GameInspectorSource(new Builders.Editing.ContentWorkspace(session), new ElementPoolService());
+        var (harness, record) = ShowEdited($"{{\"id\":\"{ContentGuid.Format(BoxId)}\",\"n\":\"Glow\",\"t\":[\"Damage\"]}}", source, session.Catalogs.ContentTypes, GameContent.AurasTable, typeof(Game.Modules.Auras.AuraDefinition));
+        var index = Array.IndexOf(ChoicesOf(harness, "Tags"), "Damage");
+        Assert.IsGreaterThanOrEqualTo(0, index);
+
+        harness.Click(harness.Row("Tags").Editor.Rectangle.Center);
+        var tag = OpenList(harness).ChildElements.OfType<Toggle>().ElementAt(index);
+        tag.BringIntoView();
+        harness.Frame();
+        harness.Click(tag.Rectangle.Center);
+
+        Assert.IsEmpty(record.Root["t"]!.AsArray());
+        Assert.IsTrue(((MultiChoiceField)harness.Row("Tags").Editor).IsListOpen);
+        CollectionAssert.Contains(ChoicesOf(harness, "Tags"), "Damage");
+
+        harness.Press(Keys.Escape);
+        harness.Frame();
+
+        CollectionAssert.DoesNotContain(ChoicesOf(harness, "Tags"), "Damage");
+    }
+
+    [TestMethod]
+    public void ChoosingAPath_ChangesWhatTheFieldsThatFollowItOffer_AndLeavesTheirValues()
+    {
+        var session = ItemSession.Value;
+        var source = new WithoutPreviews(new Builders.Editing.GameInspectorSource(new Builders.Editing.ContentWorkspace(session), new ElementPoolService()));
+        var json = $"{{\"id\":\"{ContentGuid.Format(BoxId)}\",\"n\":\"Bolt\",\"g\":\"?\",\"ac\":{{\"$\":\"Direct\",\"tg\":{{\"sh\":\"SingleTarget\",\"r\":5,\"an\":\"Caster\"}},\"tm\":{{}}}}}}";
+        var (harness, record) = ShowEdited(json, source, session.Catalogs.ContentTypes, GameContent.ActionsTable, typeof(Game.Modules.Actions.ActionDefinition));
+
+        CollectionAssert.AreEqual(new[] { "Direct", "Spell" }, ChoicesOf(harness, "Activator"));
+        CollectionAssert.AreEqual(new[] { "Caster", "PathEnd" }, ChoicesOf(harness, "Anchor"), "The refused anchor it holds stays listed.");
+        Assert.IsFalse(Shows(harness, "Path walls"), "Nothing travels, so nothing reaches a wall.");
+
+        harness.Row("Path").Editor.BringIntoView();
+        harness.Frame();
+        Choose(harness, "Path", "Projectile");
+        harness.Frame();
+
+        Assert.HasCount(3, ChoicesOf(harness, "Path walls"));
+        Assert.AreEqual("Caster", record.Root["ac"]!["tg"]!["an"]!.GetValue<string>());
+    }
+
+    [TestMethod]
+    [DataRow("Scroll")]
+    [DataRow("Wand")]
+    public void AHeldSpell_ListsOnlyWhatItCanCast_AndTheOneItHolds_AndSelectCarriesTheRefusal(string activatorName)
+    {
+        var session = ItemSession.Value;
+        var workspace = new Builders.Editing.ContentWorkspace(session);
+        _ = new ContentEditingTable<Game.Modules.Actions.ActionDefinition>(workspace, GameContent.ActionsTable, "Actions", session.Catalogs.ActionCatalog.Definitions, static action => action.Name, static _ => null, action => workspace.Checks.ProblemsOf(action), Builders.Editing.ActivatableAppearance.Of, Builders.Editing.ActivatableAppearance.Fields, Builders.Actions.ActionsTab.PlaceholderJsonOf, newRecords: Builders.Actions.ActionsTab.NewRecords);
+        var source = new WithoutPreviews(new Builders.Editing.GameInspectorSource(workspace, new ElementPoolService()));
+        var actions = session.Catalogs.ActionCatalog.Definitions;
+        var refused = actions.Where(static action => action.Activator is not Game.Modules.Actions.Activators.SpellActivator || action.Toggle is not null).ToList();
+        var held = refused[0];
+        var castable = actions.Except(refused).Select(static action => action.Name).ToList();
+        var json = $"{{\"id\":\"{ContentGuid.Format(BoxId)}\",\"n\":\"Holder\",\"g\":\"?\",\"ac\":{{\"$\":\"{activatorName}\",\"{Game.Modules.Actions.ActivatableContent.HeldSpellKey}\":\"{ContentGuid.Format(held.Id)}\"}}}}";
+        var (harness, _) = ShowEdited(json, source, session.Catalogs.ContentTypes, GameContent.ItemsTable, typeof(Game.Modules.Inventory.ItemDefinition));
+        var requests = new List<ContentInspectorSelectReference>();
+        harness.Inspector.SelectReferenceRequested += requests.Add;
+
+        CollectionAssert.AreEquivalent(castable.Append(held.Name).ToList(), ChoicesOf(harness, "Spell"));
+
+        var select = harness.Row("Spell").ActionButtons[^1];
+        select.BringIntoView();
+        harness.Frame();
+        harness.Click(select.Rectangle.Center);
+
+        Assert.HasCount(1, requests);
+        StringAssert.Contains(requests[0].RefusalOf(held.Id), held.Name);
+        Assert.IsNull(requests[0].RefusalOf(actions.First(action => action.Name == castable[0]).Id));
+    }
+
+    private static (Harness Harness, EditableContentRecord Record) ShowTiming(string timing)
+    {
+        var session = ItemSession.Value;
+        var source = new WithoutPreviews(new Builders.Editing.GameInspectorSource(new Builders.Editing.ContentWorkspace(session), new ElementPoolService()));
+        var json = $"{{\"id\":\"{ContentGuid.Format(BoxId)}\",\"n\":\"Wand\",\"g\":\"?\",\"ac\":{{\"$\":\"Wand\",\"tm\":{timing}}}}}";
+        return ShowEdited(json, source, session.Catalogs.ContentTypes, GameContent.ItemsTable, typeof(Game.Modules.Inventory.ItemDefinition));
+    }
+
+    private static bool Shows(Harness harness, string label) => harness.FieldRows.Any(row => row.Description.Label == label);
+
+    [TestMethod]
+    public void AFieldReadOnlyBesideAChoice_IsShownWithIt_AndHiddenWithout()
+    {
+        var (harness, record) = ShowTiming("{\"c\":\"FreeCast\"}");
+        Assert.IsFalse(Shows(harness, "Cooldown in frames"));
+
+        Choose(harness, "Cooldown", "NumberOfFrames");
+        harness.Frame();
+        Assert.IsTrue(Shows(harness, "Cooldown in frames"));
+        Assert.IsNull(record.Find(ContentPath.Root.Key("ac").Key("tm").Key("cd")), "The number is left for the user to fill in.");
+
+        Choose(harness, "Cooldown", "CostsMovement");
+        harness.Frame();
+        Assert.IsFalse(Shows(harness, "Cooldown in frames"));
+    }
+
+    [TestMethod]
+    public void AValueNothingReadsAnyMore_KeepsItsRow_UntilItsRemoveTakesItOut()
+    {
+        var (harness, record) = ShowTiming("{\"ck\":\"NumberOfFrames\",\"cd\":60}");
+        Assert.IsEmpty(harness.Row("Cooldown in frames").ActionButtons);
+
+        Choose(harness, "Cooldown", "None");
+        harness.Frame();
+        Assert.AreEqual(60, record.Root["ac"]!["tm"]!["cd"]!.GetValue<int>());
+
+        var remove = Assert.ContainsSingle(harness.Row("Cooldown in frames").ActionButtons);
+        remove.BringIntoView();
+        harness.Frame();
+        harness.Click(remove.Rectangle.Center);
+        harness.Frame();
+
+        Assert.IsFalse(Shows(harness, "Cooldown in frames"));
+        Assert.IsFalse(record.Root["ac"]!["tm"]!.AsObject().ContainsKey("cd"));
+    }
+
+    [TestMethod]
+    [DataRow("{\"ck\":\"NumberOfFrames\"}", true)]
+    [DataRow("{\"cd\":60}", false)]
+    public void AFieldItsChoiceAsksFor_IsMissing_AndOneItLeavesUnread_IsWrong_EachAtTheField(string timing, bool isMissing)
+    {
+        var types = ItemSession.Value.Catalogs.ContentTypes;
+        var record = new EditableContentRecord(GameContent.ItemsTable, typeof(Game.Modules.Inventory.ItemDefinition), $"{{\"id\":\"{ContentGuid.Format(BoxId)}\",\"n\":\"Wand\",\"g\":\"?\",\"ac\":{{\"$\":\"ToggleItem\",\"tm\":{timing}}}}}");
+
+        var problem = Assert.ContainsSingle(ContentSchemaValidation.Validate(record, types, new Builders.Editing.ContentWorkspace(ItemSession.Value)));
+
+        Assert.AreEqual("ac.tm.cd", problem.Path.Text);
+        Assert.AreEqual(isMissing, problem.IsMissing);
+    }
+
+    private static readonly string[] ProjectileLabels = ["Projectile path end", "Projectile hit count", "Path walls"];
+
+    private static (Harness Harness, EditableContentRecord Record) ShowGameRecord(string tableName, Type recordType, string fields)
+    {
+        var session = ItemSession.Value;
+        var source = new WithoutPreviews(new Builders.Editing.GameInspectorSource(new Builders.Editing.ContentWorkspace(session), new ElementPoolService()));
+        return ShowEdited($"{{\"id\":\"{ContentGuid.Format(BoxId)}\",\"n\":\"Test\",\"g\":\"?\",{fields}}}", source, session.Catalogs.ContentTypes, tableName, recordType);
+    }
+
+    private static void ClickRemove(Harness harness, string label)
+    {
+        var remove = Assert.ContainsSingle(harness.Row(label).ActionButtons);
+        remove.BringIntoView();
+        harness.Frame();
+        harness.Click(remove.Rectangle.Center);
+        harness.Frame();
+    }
+
+    [TestMethod]
+    public void ASelfActionsTargeting_ShowsNoRangeOrPathFields_UntilItsPathIsAProjectile_AndAHitCountLeftBehindStaysUntilRemoved()
+    {
+        var (harness, record) = ShowGameRecord(GameContent.ActionsTable, typeof(Game.Modules.Actions.ActionDefinition), "\"ac\":{\"$\":\"Direct\",\"tg\":{\"sh\":\"Self\",\"an\":\"Caster\"},\"tm\":{}}");
+        foreach (var label in (string[])["Maximum range", "Minimum range", "Area size", "Wall bounce count", .. ProjectileLabels])
+        {
+            Assert.IsFalse(Shows(harness, label), label);
+        }
+
+        var labels = harness.FieldRows.Select(static row => row.Description.Label.Text).ToList();
+        Assert.IsLessThan(labels.IndexOf("Shape"), labels.IndexOf("Path"));
+        Assert.IsLessThan(labels.IndexOf("Anchor"), labels.IndexOf("Shape"));
+
+        var schema = ItemSession.Value.Catalogs.ContentTypes.GetValueCodec(typeof(Game.Modules.Actions.TargetingSpec)).Schema;
+        var targeting = ContentPath.Root.Key("ac").Key("tg");
+        SetAndRefresh("Projectile");
+        foreach (var label in ProjectileLabels)
+        {
+            Assert.IsTrue(Shows(harness, label), label);
+            Assert.IsEmpty(harness.Row(label).ActionButtons, label);
+        }
+
+        record.SetField(targeting, schema, "ph", System.Text.Json.Nodes.JsonValue.Create(2));
+        SetAndRefresh("Placed");
+        Assert.IsTrue(Shows(harness, "Projectile hit count"));
+        Assert.IsFalse(Shows(harness, "Path walls"));
+
+        ClickRemove(harness, "Projectile hit count");
+        Assert.IsFalse(Shows(harness, "Projectile hit count"));
+        Assert.IsNull(record.Find(targeting.Key("ph")));
+
+        void SetAndRefresh(string path)
+        {
+            record.SetField(targeting, schema, "pa", System.Text.Json.Nodes.JsonValue.Create(path));
+            harness.Inspector.Refresh([]);
+            harness.Frame();
+        }
+    }
+
+    [TestMethod]
+    [DataRow("Wand", false, false)]
+    [DataRow("Scroll", false, false)]
+    [DataRow("Potion", true, false)]
+    [DataRow("ToggleItem", true, true)]
+    public void AnItemsEffectsAndToggle_AreShownOnlyForAnActivatorThatUsesThem(string activatorName, bool showsEffects, bool showsToggle)
+    {
+        var (harness, _) = ShowGameRecord(GameContent.ItemsTable, typeof(Game.Modules.Inventory.ItemDefinition), $"\"ac\":{{\"$\":\"{activatorName}\"}}");
+
+        Assert.AreEqual(showsEffects, ShowsHeader(harness, "Effects (0)"));
+        Assert.AreEqual(showsToggle, harness.Headers.Any(static header => header.Title.StartsWith("Toggle", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public void AShownObjectThatBecomesSomethingElse_IsRefreshedAndRebuilt_AndBackAgain()
+    {
+        var (harness, record) = ShowGameRecord(GameContent.ItemsTable, typeof(Game.Modules.Inventory.ItemDefinition), "\"ac\":{\"$\":\"ToggleItem\",\"tm\":{}}");
+        var types = ItemSession.Value.Catalogs.ContentTypes;
+        var activatorPath = ContentPath.Root.Key("ac");
+        var activatorSchema = types.GetMember(typeof(Game.Modules.Actions.IActionActivator), typeof(Game.Modules.Actions.Activators.ToggleItemActivator)).Codec.Schema;
+        Assert.IsTrue(Shows(harness, "Cooldown"));
+
+        SetTiming(System.Text.Json.Nodes.JsonValue.Create(5));
+        Assert.IsFalse(Shows(harness, "Cooldown"));
+
+        SetTiming(new System.Text.Json.Nodes.JsonObject());
+        Assert.IsTrue(Shows(harness, "Cooldown"));
+
+        void SetTiming(System.Text.Json.Nodes.JsonNode timing)
+        {
+            record.SetField(activatorPath, activatorSchema, "tm", timing);
+            harness.Inspector.RequestRebuild([]);
+            harness.Inspector.Refresh([]);
+            harness.Frame();
+        }
+    }
+
+    [TestMethod]
+    public void AWandsOwnEffects_StayShown_UntilRemovedWhole()
+    {
+        var (harness, record) = ShowGameRecord(GameContent.ItemsTable, typeof(Game.Modules.Inventory.ItemDefinition), "\"fx\":[{}],\"ac\":{\"$\":\"Wand\"}".Replace("fx", Game.Modules.Actions.ActivatableContent.EffectsKey, StringComparison.Ordinal));
+        var problem = Assert.ContainsSingle(Builders.Editing.ActivatableRecordRules.ProblemsOf(record, ItemSession.Value.Catalogs.ContentTypes));
+        Assert.AreEqual(Game.Modules.Actions.ActivatableContent.EffectsKey, problem.Path.Text);
+
+        var header = harness.Headers.Single(static header => header.Title == "Effects (1)");
+        header.BringIntoView();
+        harness.Frame();
+        harness.Click(Assert.ContainsSingle(header.Buttons).Rectangle.Center);
+        harness.Frame();
+
+        Assert.IsFalse(ShowsHeader(harness, "Effects (0)"));
+        Assert.IsNull(record.Root[Game.Modules.Actions.ActivatableContent.EffectsKey]);
+    }
+
+    private static bool ShowsHeader(Harness harness, string label) => harness.Headers.Any(header => header.Title == label);
 }

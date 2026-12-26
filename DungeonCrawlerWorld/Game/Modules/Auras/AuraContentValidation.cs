@@ -45,7 +45,7 @@ public static class AuraContentValidation
         {
             foreach (var entry in effect.Entries)
             {
-                if (entry.Placement != EffectPlacement.OnEachTarget)
+                if (!CanBePlaced(entry.Placement))
                 {
                     problems.Add(ProblemText(aura.Name, entry.GetType().Name, entry.Placement));
                 }
@@ -60,6 +60,11 @@ public static class AuraContentValidation
         entryType == typeof(AuraSourceGrant) ? AuraSourceGrant.PlacedAs
         : entryType == typeof(TerrainChange) ? TerrainChange.PlacedAs
         : EffectPlacement.OnEachTarget;
+
+    /// <summary>Whether an aura's effects may hold an entry of entryType, answered by type, before the entry decodes.</summary>
+    public static bool AllowsEntryType(Type entryType) => CanBePlaced(PlacementOfEntryType(entryType));
+
+    private static bool CanBePlaced(EffectPlacement placement) => placement == EffectPlacement.OnEachTarget;
 
     /// <summary>The problem an aura named auraName has holding an entry of entryTypeName placed so.</summary>
     public static string ProblemText(string auraName, string entryTypeName, EffectPlacement placement) =>

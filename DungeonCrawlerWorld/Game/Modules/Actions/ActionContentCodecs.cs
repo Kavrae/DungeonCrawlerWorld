@@ -42,104 +42,92 @@ internal static class ActionContentCodecs
     {
         public override ContentSchema Schema { get; } = new(nameof(TargetingSpec),
         [
-            ContentField.Enum<TargetShape>("sh", "Shape"),
-            ContentField.Integer("r", "Maximum range", 0),
-            ContentField.Integer("a", "Area size", 0),
-            ContentField.Enum("mo", "Targeting modes", TargetingModes.Both),
-            ContentField.Enum("ta", "Target mode affects", TargetModeAffects.Area),
-            ContentField.Enum("an", "Anchor", TargetAnchor.PathEnd),
-            ContentField.Integer("mn", "Minimum range", 0),
-            ContentField.Enum("pa", "Path", TargetPath.Placed),
-            ContentField.Enum("pe", "Projectile path end", ProjectilePathEnd.AtAimedTile),
-            ContentField.Integer("ph", "Projectile hit count (65535: every entity on the way)", 0, ushort.MaxValue),
-            ContentField.Enum("al", "Aim line of sight", LineOfSightRule.NotRequired),
-            ContentField.Enum("pw", "Path walls", PathWallRule.StopsAtWall),
-            ContentField.Integer("wb", "Wall bounce count", 0, byte.MaxValue),
-            ContentField.Enum("sl", "Shape line of sight", LineOfSightRule.NotRequired),
-            ContentField.Enum("cl", "Reaches between map layers", MapLayers.None),
-            ContentField.Boolean("nu", "Never marks its user"),
+            ContentField.Enum<TargetShape>(TargetingKeys.Shape, "Shape"),
+            ContentField.Integer(TargetingKeys.MaximumRange, "Maximum range", 0),
+            ContentField.Integer(TargetingKeys.AreaSize, "Area size", 0),
+            ContentField.Enum(TargetingKeys.Modes, "Targeting modes", TargetingModes.Both),
+            ContentField.Enum(TargetingKeys.TargetModeAffects, "Target mode affects", TargetModeAffects.Area),
+            ContentField.Enum(TargetingKeys.Anchor, "Anchor", TargetAnchor.PathEnd),
+            ContentField.Integer(TargetingKeys.MinimumRange, "Minimum range", 0),
+            ContentField.Enum(TargetingKeys.Path, "Path", TargetPath.Placed),
+            ContentField.Enum(TargetingKeys.PathEnd, "Projectile path end", ProjectilePathEnd.AtAimedTile),
+            ContentField.Integer(TargetingKeys.ProjectileHitCount, "Projectile hit count (65535: every entity on the way)", 0, ushort.MaxValue),
+            ContentField.Enum(TargetingKeys.AimLineOfSight, "Aim line of sight", LineOfSightRule.NotRequired),
+            ContentField.Enum(TargetingKeys.PathWalls, "Path walls", PathWallRule.StopsAtWall),
+            ContentField.Integer(TargetingKeys.WallBounceCount, "Wall bounce count", 0, byte.MaxValue),
+            ContentField.Enum(TargetingKeys.ShapeLineOfSight, "Shape line of sight", LineOfSightRule.NotRequired),
+            ContentField.Enum(TargetingKeys.CrossLayers, "Reaches between map layers", MapLayers.None),
+            ContentField.Boolean(TargetingKeys.NeverMarksUser, "Never marks its user"),
         ]);
 
         public override void WriteProperties(ContentWriter writer, TargetingSpec value)
         {
-            writer.Enum("sh", value.Shape);
-            writer.Integer("r", value.MaximumRange);
-            writer.Integer("a", value.AreaSize);
-            writer.Enum("mo", value.Modes, TargetingModes.Both);
-            writer.Enum("ta", value.TargetModeAffects, TargetModeAffects.Area);
-            writer.Enum("an", value.Anchor, TargetAnchor.PathEnd);
-            writer.Integer("mn", value.MinimumRange);
-            writer.Enum("pa", value.Path, TargetPath.Placed);
-            writer.Enum("pe", value.PathEnd, ProjectilePathEnd.AtAimedTile);
-            writer.Integer("ph", value.ProjectileHitCount);
-            writer.Enum("al", value.AimLineOfSight, LineOfSightRule.NotRequired);
-            writer.Enum("pw", value.PathWalls, PathWallRule.StopsAtWall);
-            writer.Integer("wb", value.WallBounceCount);
-            writer.Enum("sl", value.ShapeLineOfSight, LineOfSightRule.NotRequired);
-            writer.Enum("cl", value.CrossLayers, MapLayers.None);
-            writer.Boolean("nu", value.NeverMarksUser);
+            writer.Enum(TargetingKeys.Shape, value.Shape);
+            writer.Integer(TargetingKeys.MaximumRange, value.MaximumRange);
+            writer.Integer(TargetingKeys.AreaSize, value.AreaSize);
+            writer.Enum(TargetingKeys.Modes, value.Modes, TargetingModes.Both);
+            writer.Enum(TargetingKeys.TargetModeAffects, value.TargetModeAffects, TargetModeAffects.Area);
+            writer.Enum(TargetingKeys.Anchor, value.Anchor, TargetAnchor.PathEnd);
+            writer.Integer(TargetingKeys.MinimumRange, value.MinimumRange);
+            writer.Enum(TargetingKeys.Path, value.Path, TargetPath.Placed);
+            writer.Enum(TargetingKeys.PathEnd, value.PathEnd, ProjectilePathEnd.AtAimedTile);
+            writer.Integer(TargetingKeys.ProjectileHitCount, value.ProjectileHitCount);
+            writer.Enum(TargetingKeys.AimLineOfSight, value.AimLineOfSight, LineOfSightRule.NotRequired);
+            writer.Enum(TargetingKeys.PathWalls, value.PathWalls, PathWallRule.StopsAtWall);
+            writer.Integer(TargetingKeys.WallBounceCount, value.WallBounceCount);
+            writer.Enum(TargetingKeys.ShapeLineOfSight, value.ShapeLineOfSight, LineOfSightRule.NotRequired);
+            writer.Enum(TargetingKeys.CrossLayers, value.CrossLayers, MapLayers.None);
+            writer.Boolean(TargetingKeys.NeverMarksUser, value.NeverMarksUser);
         }
 
         public override TargetingSpec Read(ContentObject element) => new(
-            element.Enum<TargetShape>("sh"),
-            ContentNumbers.Int32(element.Integer("r"), "r"),
-            ContentNumbers.Int32(element.Integer("a"), "a"),
-            element.Enum("mo", TargetingModes.Both),
-            element.Enum("ta", TargetModeAffects.Area),
-            element.Enum("an", TargetAnchor.PathEnd),
-            ContentNumbers.Int32(element.Integer("mn"), "mn"),
-            element.Enum("pa", TargetPath.Placed),
-            element.Enum("pe", ProjectilePathEnd.AtAimedTile),
-            ContentNumbers.UInt16(element.Integer("ph"), "ph"),
-            element.Enum("al", LineOfSightRule.NotRequired),
-            element.Enum("pw", PathWallRule.StopsAtWall),
-            ContentNumbers.Byte(element.Integer("wb"), "wb"),
-            element.Enum("sl", LineOfSightRule.NotRequired),
-            element.Enum("cl", MapLayers.None),
-            element.Boolean("nu"));
+            element.Enum<TargetShape>(TargetingKeys.Shape),
+            ContentNumbers.Int32(element.Integer(TargetingKeys.MaximumRange), TargetingKeys.MaximumRange),
+            ContentNumbers.Int32(element.Integer(TargetingKeys.AreaSize), TargetingKeys.AreaSize),
+            element.Enum(TargetingKeys.Modes, TargetingModes.Both),
+            element.Enum(TargetingKeys.TargetModeAffects, TargetModeAffects.Area),
+            element.Enum(TargetingKeys.Anchor, TargetAnchor.PathEnd),
+            ContentNumbers.Int32(element.Integer(TargetingKeys.MinimumRange), TargetingKeys.MinimumRange),
+            element.Enum(TargetingKeys.Path, TargetPath.Placed),
+            element.Enum(TargetingKeys.PathEnd, ProjectilePathEnd.AtAimedTile),
+            ContentNumbers.UInt16(element.Integer(TargetingKeys.ProjectileHitCount), TargetingKeys.ProjectileHitCount),
+            element.Enum(TargetingKeys.AimLineOfSight, LineOfSightRule.NotRequired),
+            element.Enum(TargetingKeys.PathWalls, PathWallRule.StopsAtWall),
+            ContentNumbers.Byte(element.Integer(TargetingKeys.WallBounceCount), TargetingKeys.WallBounceCount),
+            element.Enum(TargetingKeys.ShapeLineOfSight, LineOfSightRule.NotRequired),
+            element.Enum(TargetingKeys.CrossLayers, MapLayers.None),
+            element.Boolean(TargetingKeys.NeverMarksUser));
     }
 
     private sealed class ActionTimingCodec : ContentCodec<ActionTiming>
     {
         public override ContentSchema Schema { get; } = new(nameof(ActionTiming),
         [
-            ContentField.Enum<ActionTimingCategory>("c", "Category"),
-            ContentField.OptionalInteger("lf", "Action lock in frames (none: the entity's own)", 0, ushort.MaxValue),
-            ContentField.OptionalInteger("cd", "Cooldown in frames", 0, ushort.MaxValue),
-            ContentField.Boolean("cw", "Cancels the user's windup"),
-            ContentField.Boolean("mc", "Costs a step of the user's movement cooldown"),
+            ContentField.Enum<ActionTimingCategory>(ActionTimingKeys.Category, "Category"),
+            ContentField.OptionalInteger(ActionTimingKeys.ActionLockFrames, "Action lock in frames (none: the entity's own)", 0, ushort.MaxValue),
+            ContentField.Enum<ActionCooldownKind>(ActionTimingKeys.Cooldown, "Cooldown"),
+            ContentField.OptionalInteger(ActionTimingKeys.CooldownFrames, "Cooldown in frames", 0, ushort.MaxValue) with { ReadWhen = ContentFieldCondition.On(ActionTimingKeys.Cooldown, isRequired: true, ActionCooldownKind.NumberOfFrames) },
+            ContentField.Boolean(ActionTimingKeys.CancelsWindup, "Cancels the user's windup"),
         ]);
 
         public override void WriteProperties(ContentWriter writer, ActionTiming value)
         {
-            writer.Enum("c", value.Category);
-            writer.OptionalInteger("lf", value.ActionLockFrames);
-            writer.OptionalInteger("cd", value.CooldownFrames);
-            writer.Boolean("cw", value.CancelsWindup);
-            writer.Boolean("mc", value.UsesMovementCooldown);
+            writer.Enum(ActionTimingKeys.Category, value.Category);
+            writer.OptionalInteger(ActionTimingKeys.ActionLockFrames, value.ActionLockFrames);
+            writer.Enum(ActionTimingKeys.Cooldown, value.Cooldown);
+            writer.OptionalInteger(ActionTimingKeys.CooldownFrames, value.CooldownFrames);
+            writer.Boolean(ActionTimingKeys.CancelsWindup, value.CancelsWindup);
         }
 
         public override ActionTiming Read(ContentObject element)
         {
-            var cooldownFrames = ContentNumbers.UInt16(element.OptionalInteger("cd"), "cd");
-            var category = element.Enum<ActionTimingCategory>("c");
-            var usesMovementCooldown = element.Boolean("mc");
-            if (usesMovementCooldown && cooldownFrames is not null)
-            {
-                throw new ContentFormatException("A timing either has a cooldown in frames (\"cd\") or uses its user's movement cooldown (\"mc\"), not both.");
-            }
-
-            if (usesMovementCooldown && category != ActionTimingCategory.FreeCast)
-            {
-                throw new ContentFormatException("Only a FreeCast timing can use its user's movement cooldown (\"mc\").");
-            }
-
-            return new ActionTiming(
-                category,
-                ContentNumbers.UInt16(element.OptionalInteger("lf"), "lf"),
-                cooldownFrames,
-                element.Boolean("cw"),
-                usesMovementCooldown);
+            var timing = new ActionTiming(
+                element.Enum<ActionTimingCategory>(ActionTimingKeys.Category),
+                ContentNumbers.UInt16(element.OptionalInteger(ActionTimingKeys.ActionLockFrames), ActionTimingKeys.ActionLockFrames),
+                ContentNumbers.UInt16(element.OptionalInteger(ActionTimingKeys.CooldownFrames), ActionTimingKeys.CooldownFrames),
+                element.Boolean(ActionTimingKeys.CancelsWindup),
+                element.Enum<ActionCooldownKind>(ActionTimingKeys.Cooldown) == ActionCooldownKind.CostsMovement);
+            return ActionTimingRules.ProblemWith(timing.Category, timing.Cooldown) is { } problem ? throw element.Problem(problem.FieldKey, problem.Message) : timing;
         }
     }
 
@@ -204,7 +192,7 @@ internal static class ActionContentCodecs
                 activator,
                 element.String("d"),
                 element.String("su"),
-                element.Object<ToggleSpec>("tog"))
+                element.Object<ToggleSpec>(ActivatableContent.ToggleKey))
             {
                 ActivationEffects = element.List<Effect>(ActivatableContent.ActivationEffectsKey),
                 Core = element.Boolean(CoreKey),
@@ -259,7 +247,7 @@ internal static class ActionContentCodecs
         public override ContentSchema Schema { get; } = new(nameof(WandActivator),
         [
             ContentField.Reference(SpellKey, "Spell (cast at a fixed power, without its costs)", ActionsTable, isRequired: true),
-            ContentField.Object<ActionTiming>("tm", "Timing", isRequired: true),
+            ContentField.Object<ActionTiming>(ActivatableContent.TimingKey, "Timing", isRequired: true),
             ContentField.Integer("c", "Charges", 0, ushort.MaxValue),
             ContentField.Integer("mc", "Maximum charges", 0, ushort.MaxValue),
         ]);
@@ -267,7 +255,7 @@ internal static class ActionContentCodecs
         public override void WriteProperties(ContentWriter writer, WandActivator value)
         {
             writer.Guid(SpellKey, value.SpellId);
-            writer.Object("tm", value.Timing);
+            writer.Object(ActivatableContent.TimingKey, value.Timing);
             writer.Integer("c", value.Charges);
             writer.Integer("mc", value.MaxCharges);
         }
@@ -284,13 +272,13 @@ internal static class ActionContentCodecs
     {
         public override ContentSchema Schema { get; } = new(nameof(ToggleItemActivator),
         [
-            ContentField.Object<ActionTiming>("tm", "Timing", isRequired: true),
+            ContentField.Object<ActionTiming>(ActivatableContent.TimingKey, "Timing", isRequired: true),
             ContentField.Boolean("on", "Toggled on"),
         ]);
 
         public override void WriteProperties(ContentWriter writer, ToggleItemActivator value)
         {
-            writer.Object("tm", value.Timing);
+            writer.Object(ActivatableContent.TimingKey, value.Timing);
             writer.Boolean("on", value.IsToggledOn);
         }
 
@@ -342,20 +330,70 @@ internal static class ActivatorContent
 {
     public static ContentSchema TargetedSchema(string typeName, params ContentField[] extraFields) => new(typeName,
     [
-        ContentField.Object<TargetingSpec>("tg", "Targeting", isRequired: true),
-        ContentField.Object<ActionTiming>("tm", "Timing", isRequired: true),
+        ContentField.Object<TargetingSpec>(ActivatableContent.TargetingKey, "Targeting", isRequired: true),
+        ContentField.Object<ActionTiming>(ActivatableContent.TimingKey, "Timing", isRequired: true),
         .. extraFields,
     ]);
 
     public static void WriteTargeted(ContentWriter writer, TargetingSpec targeting, ActionTiming timing)
     {
-        writer.Object("tg", targeting);
-        writer.Object("tm", timing);
+        writer.Object(ActivatableContent.TargetingKey, targeting);
+        writer.Object(ActivatableContent.TimingKey, timing);
     }
 
-    public static TargetingSpec Targeting(ContentObject element) => element.Object<TargetingSpec>("tg")!;
+    public static TargetingSpec Targeting(ContentObject element) => element.Object<TargetingSpec>(ActivatableContent.TargetingKey)!;
 
-    public static ActionTiming Timing(ContentObject element) => element.Object<ActionTiming>("tm")!;
+    public static ActionTiming Timing(ContentObject element) => element.Object<ActionTiming>(ActivatableContent.TimingKey)!;
+}
+
+/// <summary>The keys of a TargetingSpec's record.</summary>
+public static class TargetingKeys
+{
+    public const string Shape = "sh";
+
+    public const string MaximumRange = "r";
+
+    public const string AreaSize = "a";
+
+    public const string Modes = "mo";
+
+    public const string TargetModeAffects = "ta";
+
+    public const string Anchor = "an";
+
+    public const string MinimumRange = "mn";
+
+    public const string Path = "pa";
+
+    public const string PathEnd = "pe";
+
+    public const string ProjectileHitCount = "ph";
+
+    public const string AimLineOfSight = "al";
+
+    public const string PathWalls = "pw";
+
+    public const string WallBounceCount = "wb";
+
+    public const string ShapeLineOfSight = "sl";
+
+    public const string CrossLayers = "cl";
+
+    public const string NeverMarksUser = "nu";
+}
+
+/// <summary>The keys of an ActionTiming's record.</summary>
+public static class ActionTimingKeys
+{
+    public const string Category = "c";
+
+    public const string ActionLockFrames = "lf";
+
+    public const string Cooldown = "ck";
+
+    public const string CooldownFrames = "cd";
+
+    public const string CancelsWindup = "cw";
 }
 
 /// <summary>The keys of an action's record that items don't share.</summary>
@@ -386,6 +424,14 @@ public static class ActivatableContent
     /// <summary>The spell an activator names (ISpellHoldingActivator).</summary>
     public const string HeldSpellKey = "sp";
 
+    public const string ToggleKey = "tog";
+
+    /// <summary>An activator's targeting, in a kind that has its own.</summary>
+    public const string TargetingKey = "tg";
+
+    /// <summary>An activator's timing, in a kind that has its own.</summary>
+    public const string TimingKey = "tm";
+
     /// <summary>The activator's key, which each type writes after the leading fields.</summary>
     public const string ActivatorKey = "ac";
 
@@ -404,7 +450,7 @@ public static class ActivatableContent
     [
         ContentField.Markup("d", "Description") with { IsMultiline = true },
         ContentField.Markup("su", "Summary"),
-        ContentField.Object<ToggleSpec>("tog", "Toggle"),
+        ContentField.Object<ToggleSpec>(ActivatableContent.ToggleKey, "Toggle"),
         ContentField.ListOf<Effect>(ActivationEffectsKey, "Activation effects (the costs on the user to activate it: applied to whoever uses it, all or nothing, before anything else -- a mana drain, a health drain)", ContentFieldKind.Object),
     ];
 
@@ -427,7 +473,7 @@ public static class ActivatableContent
     {
         writer.String("d", value.Description);
         writer.String("su", value.Summary);
-        writer.Object("tog", value.Toggle);
+        writer.Object(ActivatableContent.ToggleKey, value.Toggle);
         writer.List(ActivationEffectsKey, value.ActivationEffects);
     }
 }

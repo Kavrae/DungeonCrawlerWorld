@@ -24,6 +24,10 @@ internal static class StatusEffectContentValidation
         });
     }
 
+    /// <summary>Whether a grant of type may name a duration; true for one no module registers, which nothing is known of.</summary>
+    public static bool TakesDuration(StatusEffectApplierRegistry appliers, StatusEffectType type) =>
+        !appliers.TryGet(type, out var applier) || applier.TakesDuration;
+
     /// <summary>The problem with entry's duration, if any, as a sentence naming heldBy -- the per-record form, for a definition made at runtime.</summary>
     public static IEnumerable<string> ProblemsOf(StatusEffectApplierRegistry appliers, IEffectEntry entry, string heldBy)
     {
@@ -34,8 +38,7 @@ internal static class StatusEffectContentValidation
         }
 
         if (entry is StatusEffectGrant { DurationTicks: not null } grant
-            && appliers.TryGet(grant.Type, out var applier)
-            && !applier.TakesDuration)
+            && !TakesDuration(appliers, grant.Type))
         {
             yield return $"{heldBy} grants {StatusEffectTypeFacts.DisplayNameOf(grant.Type)} with a duration, but {StatusEffectTypeFacts.DisplayNameOf(grant.Type)} takes none.";
         }

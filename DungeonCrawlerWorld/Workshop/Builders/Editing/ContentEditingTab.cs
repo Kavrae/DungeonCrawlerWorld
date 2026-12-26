@@ -505,7 +505,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         }
 
         var forName = origin.Contains(pick.OriginId) ? origin.NameOf(pick.OriginId) : "what asked for it";
-        var refusal = ContentWorkspace.SelectRefusal(Table, document.Id);
+        var refusal = ContentWorkspace.SelectRefusal(Table, document.Id, pick.RefusalOf);
         return
         [
             new RecordCommand(SelectLabel, refusal is { } refused ? $"Can't select: {refused}" : $"Choose {Table.NameOf(document.Id)} for {forName} and go back to it.", refusal is null, () => SelectForPick(pick, origin, document)),
@@ -518,7 +518,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
 
     private void SelectForPick(ContentReferencePick pick, IContentEditingTable origin, ContentRecordDocument<T> document)
     {
-        if (Workspace.SelectReferenced(origin, pick.OriginId, Table, document.Id, pick.PointAt(document.Id), pick.FieldPath) is { } refusal)
+        if (Workspace.SelectReferenced(origin, pick.OriginId, Table, document.Id, pick.PointAt(document.Id), pick.FieldPath, pick.RefusalOf) is { } refusal)
         {
             Context.Status.Show(refusal);
             return;
@@ -1209,7 +1209,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
             return;
         }
 
-        Editing.BeginPick(new ContentReferencePick(Table.TableName, document.Id, request.TableName, request.PointAt, request.FieldPath));
+        Editing.BeginPick(new ContentReferencePick(Table.TableName, document.Id, request.TableName, request.PointAt, request.FieldPath, RefusalOf: request.RefusalOf));
         Context.Status.Show($"Choose one for {Table.NameOf(document.Id)} on the {table.TabTitle} tab, then Select (or Cancel).");
         if (request.Current is { } current && table.Contains(current))
         {

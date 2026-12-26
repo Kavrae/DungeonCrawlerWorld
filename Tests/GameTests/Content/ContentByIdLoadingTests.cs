@@ -138,7 +138,7 @@ public sealed class ContentByIdLoadingTests
         {
             Id = Guid.NewGuid(),
             Name = "Broken",
-            Activator = (Game.Modules.Actions.Activators.DirectAction)toxicAura.Activator with { Targeting = new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 4) },
+            Activator = (Game.Modules.Actions.Activators.DirectAction)toxicAura.Activator with { Targeting = new TargetingSpec(TargetShape.Circle, MaximumRange: 0, AreaSize: 2, Anchor: TargetAnchor.Caster) },
         };
         var save = ContentLayer.FromText("Save Test", ContentLayerKind.Save, new Dictionary<string, string>
         {

@@ -37,6 +37,9 @@ public sealed record StatModifierGrant(
     GameplayTag ConditionTag = default,
     bool FixedDuration = false) : IEffectEntry
 {
+    public StatModifierDurationKind DurationKind =>
+        DurationFrames is null ? StatModifierDurationKind.Permanent : FixedDuration ? StatModifierDurationKind.NumberOfFramesNeverScaled : StatModifierDurationKind.NumberOfFrames;
+
     public EffectBearing Bearing => EffectBearings.Of(Polarity);
 
     /// <remarks>Neutral for a modifier of an NPC drive: nothing decides for the player.</remarks>

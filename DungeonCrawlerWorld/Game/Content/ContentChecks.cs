@@ -14,7 +14,7 @@ namespace Game.Content;
 /// <summary>The build's content checks for one definition at a time, for a definition made or overridden during a session: declared tags, markup, toggle and targeting rules, the auras, terrain and sprite it names.</summary>
 /// <remarks>
 /// The same rules the build runs over its whole content after every Configure (ContentTagValidation,
-/// ContentMarkupValidation, ToggleContentValidation, TargetingContentValidation, PotionTargetingContentValidation, AuraContentRegistration, TerrainReferenceValidation, StatusEffectContentValidation, StatModifierContentValidation, ImmunityContentValidation): each
+/// ContentMarkupValidation, ActivatorContentValidation, ToggleContentValidation, TargetingContentValidation, PotionTargetingContentValidation, AuraContentRegistration, TerrainReferenceValidation, StatusEffectContentValidation, StatModifierContentValidation, ImmunityContentValidation): each
 /// whole-build check is its per-record form run over every definition, so the two can't disagree. Each problem is a
 /// sentence naming the definition and the rule; none means it passes.
 /// </remarks>
@@ -40,6 +40,9 @@ public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet
     public ContentChecks ResolvingSpritesThrough(Func<Guid, bool> spriteExists) =>
         new(gameplayTags, textColorNames, auras, terrain, statusEffectAppliers, immunities, _heldAuraOf, _terrainExists, spriteExists);
 
+    /// <summary>Whether a grant of type may name a duration.</summary>
+    public bool TakesDuration(StatusEffectType type) => StatusEffectContentValidation.TakesDuration(statusEffectAppliers, type);
+
     public IReadOnlyList<string> ProblemsOf(ActionDefinition action)
     {
         var heldBy = $"Action '{action.Name}'";
@@ -47,6 +50,7 @@ public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet
         [
             .. ContentTagValidation.ProblemsOf(gameplayTags, action, heldBy),
             .. ContentMarkupValidation.ProblemsOf(textColorNames, action, heldBy),
+            .. ActivatorContentValidation.ProblemsOf(action),
             .. ToggleContentValidation.ProblemsOf(action),
             .. TargetingContentValidation.ProblemsOf(action),
             .. Dodges.ProblemsOf(action, heldBy),
@@ -63,6 +67,7 @@ public sealed class ContentChecks(GameplayTagRegistry gameplayTags, IReadOnlySet
         [
             .. ContentTagValidation.ProblemsOf(gameplayTags, item, heldBy),
             .. ContentMarkupValidation.ProblemsOf(textColorNames, item, heldBy),
+            .. ActivatorContentValidation.ProblemsOf(item),
             .. ToggleContentValidation.ProblemsOf(item),
             .. TargetingContentValidation.ProblemsOf(item),
             .. PotionTargetingContentValidation.ProblemsOf(item),

@@ -186,6 +186,7 @@ file per rule or feature. Open work is in `TODO.md`, pre-execution design in a `
 
 - [Workshop content editing (2026-11-14)](ImplementationNotes/workshop-content-editing.md) -- tables, drafts, publish, adding an editing tab
 - [Workshop compare with master (2026-11-15)](ImplementationNotes/workshop-compare-with-master.md)
+- [The inspector offers only valid choices (2026-12-26)](ImplementationNotes/workshop-valid-choices.md) -- which field a rule blames, hidden fields, what stays an error
 - [Auras as edited content (2026-12-08)](ImplementationNotes/workshop-auras.md)
 - [The Sprites tab](ImplementationNotes/workshop-sprites-tab.md)
 - [Sprites as an editing tab (2026-12-11)](ImplementationNotes/workshop-sprites-editing.md)

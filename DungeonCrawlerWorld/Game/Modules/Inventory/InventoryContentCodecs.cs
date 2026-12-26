@@ -47,10 +47,9 @@ internal static class InventoryContentCodecs
         {
             var activator = element.Polymorphic<IActionActivator>(ActivatableContent.ActivatorKey);
             var effects = element.List<Effect>(ActivatableContent.EffectsKey);
-            if (activator is ISpellHoldingActivator && effects.Count > 0)
+            if (effects.Count > 0 && HeldSpellContentValidation.OwnEffectsProblem(activator?.GetType()) is { } problem)
             {
-                var kind = activator is WandActivator ? "wand" : "scroll";
-                throw new ContentFormatException($"A {kind}'s effects are its spell's: a {kind} holds no \"{ActivatableContent.EffectsKey}\" of its own.");
+                throw element.Problem(problem.FieldKey, problem.Message);
             }
 
             return new ItemDefinition(
@@ -68,7 +67,7 @@ internal static class InventoryContentCodecs
                 ContentNumbers.Int32(element.OptionalInteger("ms"), "ms"),
                 element.Polymorphic<IItemContents>("ct"),
                 element.Boolean("tr", defaultValue: true),
-                element.Object<ToggleSpec>("tog"))
+                element.Object<ToggleSpec>(ActivatableContent.ToggleKey))
             {
                 ActivationEffects = element.List<Effect>(ActivatableContent.ActivationEffectsKey),
             };

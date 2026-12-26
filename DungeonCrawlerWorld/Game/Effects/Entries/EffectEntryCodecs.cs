@@ -80,15 +80,15 @@ internal static class EffectEntryCodecs
         public override ContentSchema Schema { get; } = new(nameof(DirectDamage),
         [
             ContentField.ListOf<DamagePortion>("p", "Portions", ContentFieldKind.Object),
-            BodyPartTargetingContent.Field,
-            ContentField.Enum("bm", "Body part target mode", BodyPartTargetMode.SingleTarget),
+            BodyPartTargetingContent.Field with { ReadWhen = ContentFieldCondition.On(BodyPartTargetingContent.ModeKey, isRequired: false, BodyPartTargetMode.SingleTarget) },
+            ContentField.Enum(BodyPartTargetingContent.ModeKey, "Body part target mode", BodyPartTargetMode.SingleTarget),
         ]);
 
         public override void WriteProperties(ContentWriter writer, DirectDamage value)
         {
             writer.List("p", value.Portions);
-            BodyPartTargetingContent.Write(writer, value.BodyPart);
-            writer.Enum("bm", value.BodyPartTargetMode, BodyPartTargetMode.SingleTarget);
+            BodyPartTargetingContent.Write(writer, value.BodyPart, value.BodyPartTargetMode);
+            writer.Enum(BodyPartTargetingContent.ModeKey, value.BodyPartTargetMode, BodyPartTargetMode.SingleTarget);
         }
 
         public override DirectDamage Read(ContentObject element)
@@ -99,7 +99,7 @@ internal static class EffectEntryCodecs
                 throw element.Problem("p", problem);
             }
 
-            return new(portions, BodyPartTargetingContent.Read(element), element.Enum("bm", BodyPartTargetMode.SingleTarget));
+            return new(portions, BodyPartTargetingContent.Read(element), element.Enum(BodyPartTargetingContent.ModeKey, BodyPartTargetMode.SingleTarget));
         }
     }
 
@@ -132,23 +132,23 @@ internal static class EffectEntryCodecs
         [
             ContentField.Number("pct", "Percent of maximum health"),
             ContentField.Number("fl", "Flat amount"),
-            BodyPartTargetingContent.Field,
-            ContentField.Enum("bm", "Body part target mode", BodyPartTargetMode.All),
+            BodyPartTargetingContent.Field with { ReadWhen = ContentFieldCondition.On(BodyPartTargetingContent.ModeKey, isRequired: false, BodyPartTargetMode.SingleTarget) },
+            ContentField.Enum(BodyPartTargetingContent.ModeKey, "Body part target mode", BodyPartTargetMode.All),
         ]);
 
         public override void WriteProperties(ContentWriter writer, DirectHeal value)
         {
             writer.Number("pct", value.PercentOfMaxHealth);
             writer.Number("fl", value.FlatAmount);
-            BodyPartTargetingContent.Write(writer, value.BodyPart);
-            writer.Enum("bm", value.BodyPartTargetMode, BodyPartTargetMode.All);
+            BodyPartTargetingContent.Write(writer, value.BodyPart, value.BodyPartTargetMode);
+            writer.Enum(BodyPartTargetingContent.ModeKey, value.BodyPartTargetMode, BodyPartTargetMode.All);
         }
 
         public override DirectHeal Read(ContentObject element) => new(
             element.Number("pct"),
             element.Number("fl"),
             BodyPartTargetingContent.Read(element),
-            element.Enum("bm", BodyPartTargetMode.All));
+            element.Enum(BodyPartTargetingContent.ModeKey, BodyPartTargetMode.All));
     }
 
     private sealed class DirectManaRestoreCodec : ContentCodec<DirectManaRestore>
@@ -196,9 +196,9 @@ internal static class EffectEntryCodecs
             ContentField.Enum<StatModifierPolarity>(StatModifierGrantContent.PolarityKey, "Polarity", isRequired: true),
             ContentField.Boolean("cm", "Can be modified"),
             ContentField.Number("m", "Magnitude"),
-            ContentField.OptionalInteger("d", "Duration in frames (none: permanent)", 0, ushort.MaxValue),
+            ContentField.Enum<StatModifierDurationKind>(StatModifierGrantContent.DurationKindKey, "Duration"),
+            ContentField.OptionalInteger(StatModifierGrantContent.DurationKey, "Duration in frames", 0, ushort.MaxValue) with { ReadWhen = ContentFieldCondition.On(StatModifierGrantContent.DurationKindKey, isRequired: true, StatModifierDurationKind.NumberOfFrames, StatModifierDurationKind.NumberOfFramesNeverScaled) },
             ContentField.Tag(StatModifierGrantContent.ConditionTagKey, "Condition tag", GameTagDomains.Activation),
-            ContentField.Boolean("fd", "Duration is fixed (never scaled)"),
         ]);
 
         public override void WriteProperties(ContentWriter writer, StatModifierGrant value)
@@ -208,9 +208,9 @@ internal static class EffectEntryCodecs
             writer.Enum(StatModifierGrantContent.PolarityKey, value.Polarity);
             writer.Boolean("cm", value.CanModify);
             writer.Number("m", value.Magnitude);
-            writer.OptionalInteger("d", value.DurationFrames);
+            writer.Enum(StatModifierGrantContent.DurationKindKey, value.DurationKind);
+            writer.OptionalInteger(StatModifierGrantContent.DurationKey, value.DurationFrames);
             writer.Tag(StatModifierGrantContent.ConditionTagKey, value.ConditionTag);
-            writer.Boolean("fd", value.FixedDuration);
         }
 
         public override StatModifierGrant Read(ContentObject element) => new(
@@ -219,37 +219,37 @@ internal static class EffectEntryCodecs
             element.Enum<StatModifierPolarity>(StatModifierGrantContent.PolarityKey),
             element.Boolean("cm"),
             element.Number("m"),
-            ContentNumbers.UInt16(element.OptionalInteger("d"), "d"),
+            ContentNumbers.UInt16(element.OptionalInteger(StatModifierGrantContent.DurationKey), StatModifierGrantContent.DurationKey),
             element.Tag(StatModifierGrantContent.ConditionTagKey),
-            element.Boolean("fd"));
+            element.Enum<StatModifierDurationKind>(StatModifierGrantContent.DurationKindKey) == StatModifierDurationKind.NumberOfFramesNeverScaled);
     }
 
     private sealed class StatusEffectGrantCodec : ContentCodec<StatusEffectGrant>
     {
         public override ContentSchema Schema { get; } = new(nameof(StatusEffectGrant),
         [
-            ContentField.Enum<StatusEffectType>("ty", "Status effect", isRequired: true),
+            ContentField.Enum<StatusEffectType>(StatusEffectGrantContent.TypeKey, "Status effect", isRequired: true),
             ContentField.Integer("c", "Stacks", 0, defaultValue: 1),
             ContentField.Enum("md", "Mode", StatusEffectGrantMode.Add),
             BodyPartTargetingContent.Field,
-            ContentField.OptionalInteger("d", "Duration in the effect's ticks (none: the effect's own)", 1, ushort.MaxValue),
+            ContentField.OptionalInteger(StatusEffectGrantContent.DurationKey, "Duration in the effect's ticks (none: the effect's own)", 1, ushort.MaxValue),
         ]);
 
         public override void WriteProperties(ContentWriter writer, StatusEffectGrant value)
         {
-            writer.Enum("ty", value.Type);
+            writer.Enum(StatusEffectGrantContent.TypeKey, value.Type);
             writer.Integer("c", value.StackCount, defaultValue: 1);
             writer.Enum("md", value.Mode, StatusEffectGrantMode.Add);
             BodyPartTargetingContent.Write(writer, value.BodyPart);
-            writer.OptionalInteger("d", value.DurationTicks);
+            writer.OptionalInteger(StatusEffectGrantContent.DurationKey, value.DurationTicks);
         }
 
         public override StatusEffectGrant Read(ContentObject element) => new(
-            element.Enum<StatusEffectType>("ty"),
+            element.Enum<StatusEffectType>(StatusEffectGrantContent.TypeKey),
             ContentNumbers.Int32(element.Integer("c", 1), "c"),
             element.Enum("md", StatusEffectGrantMode.Add),
             BodyPartTargetingContent.Read(element),
-            ContentNumbers.UInt16(element.OptionalInteger("d"), "d"));
+            ContentNumbers.UInt16(element.OptionalInteger(StatusEffectGrantContent.DurationKey), StatusEffectGrantContent.DurationKey));
     }
 
     /// <summary>The immunity is its Guid in the Immunities table, checked once the build has read it (ImmunityContentValidation).</summary>
@@ -339,11 +339,20 @@ public static class TerrainChangeContent
     public const string TerrainKey = "tr";
 }
 
-/// <summary>The keys of a StatModifierGrant record that say which modifier it is, for finding a repeated one in a record.</summary>
+/// <summary>The keys of a StatusEffectGrant record that say what it grants and for how long.</summary>
+public static class StatusEffectGrantContent
+{
+    public const string TypeKey = "ty";
+    public const string DurationKey = "d";
+}
+
+/// <summary>The keys of a StatModifierGrant record: which modifier it is (for finding a repeated one in a record), and how long it holds.</summary>
 internal static class StatModifierGrantContent
 {
     public const string TargetKey = "tg";
     public const string OperationKey = "op";
     public const string PolarityKey = "pol";
     public const string ConditionTagKey = "ct";
+    public const string DurationKindKey = "dk";
+    public const string DurationKey = "d";
 }

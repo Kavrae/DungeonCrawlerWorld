@@ -59,6 +59,13 @@ public sealed class HeldSpellEditingTests
         return id => record => record.SetField(ActivatorPath, schema, ActivatableContent.HeldSpellKey, JsonValue.Create(ContentGuid.Format(id)));
     }
 
+    private static Func<Guid, string?> RefusalFor(ContentWorkspace workspace, ContentRecordDocument<ItemDefinition> holder)
+    {
+        var schema = ActivatorSchemaOf(holder);
+        Assert.IsTrue(schema.TryGetField(ActivatableContent.HeldSpellKey, out var spellField));
+        return id => SourceOver(workspace).ReferenceRefusal(new ContentInspectorPlace(holder.Record, ActivatorPath, schema, spellField), id);
+    }
+
     private static Action<EditableContentRecord> ChangeActivator(string from, string to, JsonObject? start = null) =>
         record => record.ChangeType(ContentPath.Root, ItemSchema, ActivatableContent.ActivatorKey, to, ActivatorSchemaNamed(from), ActivatorSchemaNamed(to), start);
 
@@ -112,7 +119,7 @@ public sealed class HeldSpellEditingTests
     [TestMethod]
     [DataRow(ScrollName)]
     [DataRow(WandName)]
-    public void SelectingAnotherSpell_IsOneStep_AndSelectingWhatIsntASpell_IsReportedByTheChecks(string holderName)
+    public void SelectingAnotherSpell_IsOneStep_AndWhatIsntASpell_IsRefused_ButReportedWhenWrittenAnyway(string holderName)
     {
         var (workspace, actions, items) = Open();
         var holder = Named(items, holderName);
@@ -125,13 +132,78 @@ public sealed class HeldSpellEditingTests
         Assert.AreSame(magicMissile.LastGood, ((ISpellHoldingActivator)holder.LastGood.Activator!).Spell);
         Assert.IsFalse(holder.HasErrors, string.Join(" | ", holder.CheckProblems));
 
-        Assert.IsNull(workspace.SelectReferenced(items, holder.Id, actions, quickAttack.Id, PointSpellOf(holder)(quickAttack.Id), SpellPath.Text));
+        var afterSelect = holder.Record.Json;
+        var refusal = workspace.SelectReferenced(items, holder.Id, actions, quickAttack.Id, PointSpellOf(holder)(quickAttack.Id), SpellPath.Text, RefusalFor(workspace, holder));
+
+        StringAssert.Contains(refusal, "Quick Attack isn't a spell");
+        Assert.AreEqual(afterSelect, holder.Record.Json);
+
+        items.Apply(holder, new ContentInspectorEdit("Change Spell", PointSpellOf(holder)(quickAttack.Id), SpellPath.Text, ChangesShape: false));
 
         Assert.IsTrue(holder.CheckProblems.Any(problem => problem.Contains("isn't a spell", StringComparison.Ordinal)), string.Join(" | ", holder.CheckProblems));
 
         workspace.Undo();
         workspace.Undo();
         Assert.AreEqual(before, holder.Record.Json);
+    }
+
+    [TestMethod]
+    [DataRow(ScrollName)]
+    [DataRow(WandName)]
+    public void AHeldSpell_OffersExactlyTheActionsItsChecksAccept(string holderName)
+    {
+        var (workspace, actions, items) = Open();
+        var holder = Named(items, holderName);
+        var refusalOf = RefusalFor(workspace, holder);
+        var refused = 0;
+
+        foreach (var action in actions.Documents)
+        {
+            items.Apply(holder, new ContentInspectorEdit("Change Spell", PointSpellOf(holder)(action.Id), SpellPath.Text, ChangesShape: false));
+            Assert.AreEqual(holder.HasErrors, refusalOf(action.Id) is not null, $"{action.Original.Name}: {string.Join(" | ", holder.CheckProblems)}");
+            refused += holder.HasErrors ? 1 : 0;
+        }
+
+        Assert.IsGreaterThan(0, refused);
+        Assert.IsLessThan(actions.Documents.Count, refused);
+    }
+
+    [TestMethod]
+    [DataRow(ScrollName)]
+    [DataRow(WandName)]
+    public void AnActionThatDoesntDecode_IsRefusedNothing_UntilItDoes(string holderName)
+    {
+        var (workspace, actions, items) = Open();
+        var refusalOf = RefusalFor(workspace, Named(items, holderName));
+        var action = Named(actions, "Quick Attack");
+        Assert.IsNotNull(refusalOf(action.Id));
+
+        var actionSchema = Session.Value.Catalogs.ContentTypes.GetValueCodec(typeof(ActionDefinition)).Schema;
+        actions.Apply(action, new ContentInspectorEdit("Break Activator", record => record.SetField(ContentPath.Root, actionSchema, ActivatableContent.ActivatorKey, JsonValue.Create(5)), ActivatableContent.ActivatorKey, ChangesShape: true));
+        Assert.IsNotNull(action.DecodeFailure);
+        Assert.IsNull(refusalOf(action.Id));
+
+        workspace.Undo();
+        Assert.IsNotNull(refusalOf(action.Id));
+    }
+
+    [TestMethod]
+    [DataRow(ScrollName)]
+    [DataRow(WandName)]
+    public void MakingAHeldSpellAToggle_RefusesItAtOnce_AndTheHolderSaysWhy(string holderName)
+    {
+        var (workspace, actions, items) = Open();
+        var holder = Named(items, holderName);
+        var spell = actions.Documents.Single(document => document.Id == ((ISpellHoldingActivator)holder.LastGood.Activator!).Spell.Id);
+        var refusalOf = RefusalFor(workspace, holder);
+        Assert.IsNull(refusalOf(spell.Id));
+
+        var toggle = actions.Documents.First(document => document.Original.Toggle is not null).Record.Find(ContentPath.Root.Key(ActivatableContent.ToggleKey))!;
+        var actionSchema = Session.Value.Catalogs.ContentTypes.GetValueCodec(typeof(ActionDefinition)).Schema;
+        actions.Apply(spell, new ContentInspectorEdit("Add Toggle", record => record.SetField(ContentPath.Root, actionSchema, ActivatableContent.ToggleKey, toggle.DeepClone()), ActivatableContent.ToggleKey, ChangesShape: true));
+
+        StringAssert.Contains(refusalOf(spell.Id), "is a toggle");
+        Assert.IsTrue(holder.CheckProblems.Any(problem => problem.Contains("is a toggle", StringComparison.Ordinal)), string.Join(" | ", holder.CheckProblems));
     }
 
     [TestMethod]

@@ -156,6 +156,7 @@ public static class GameBuildPass
 
         ContentTagValidation.EnsureDeclared(context);
         ContentMarkupValidation.EnsureValid(context);
+        ActivatorContentValidation.EnsureValid(context);
         ToggleContentValidation.EnsureValid(context);
         TargetingContentValidation.EnsureValid(context);
         PotionTargetingContentValidation.EnsureValid(context);

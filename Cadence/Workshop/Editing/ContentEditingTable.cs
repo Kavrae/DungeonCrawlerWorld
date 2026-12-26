@@ -279,6 +279,8 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
 
     public object? DefinitionOf(Guid id) => Find(id)?.LastGood;
 
+    public bool FailsToDecode(Guid id) => Find(id) is { DecodeFailure: not null };
+
     public bool IsReadOnly(Guid id) => (Find(id) ?? _removed.GetValueOrDefault(id)) is { IsReadOnly: true };
 
     /// <summary>Opens every record: the session's definitions (each master one as its master line, or its draft when it has one), then each master line the session left out, then each draft of a record of its own; a published record Drafts holds a removal line for is opened as taken away.</summary>

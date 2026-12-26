@@ -38,7 +38,7 @@ public sealed class ContentStoreTests
         return toxicAura with
         {
             Name = "Incomplete",
-            Activator = (DirectAction)toxicAura.Activator with { Targeting = new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 4) },
+            Activator = (DirectAction)toxicAura.Activator with { Targeting = new TargetingSpec(TargetShape.Circle, MaximumRange: 0, AreaSize: 2, Anchor: TargetAnchor.Caster) },
         };
     }
 

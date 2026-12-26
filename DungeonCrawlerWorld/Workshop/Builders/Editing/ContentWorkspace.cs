@@ -845,7 +845,7 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
     }
 
     /// <summary>Points originTable's originId at table's id through pointAt -- what Select does -- as one step whose field is fieldPath; returns why not when the origin can't be changed or id can't be chosen, else null.</summary>
-    public string? SelectReferenced(IContentEditingTable originTable, Guid originId, IContentEditingTable table, Guid id, Action<EditableContentRecord> pointAt, string fieldPath)
+    public string? SelectReferenced(IContentEditingTable originTable, Guid originId, IContentEditingTable table, Guid id, Action<EditableContentRecord> pointAt, string fieldPath, Func<Guid, string?>? refusalOf = null)
     {
         if (!originTable.Contains(originId) || originTable.IsDeleted(originId))
         {
@@ -857,7 +857,7 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
             return $"{originTable.NameOf(originId)} is a mod's record, shown and never edited.";
         }
 
-        if (SelectRefusal(table, id) is { } refusal)
+        if (SelectRefusal(table, id, refusalOf) is { } refusal)
         {
             return refusal;
         }
@@ -866,11 +866,11 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
         return null;
     }
 
-    /// <summary>Why table's id can't be chosen by a Select -- deleted, or disabled; null when it can.</summary>
-    public static string? SelectRefusal(IContentEditingTable table, Guid id) =>
+    /// <summary>Why table's id can't be chosen by a Select -- deleted, disabled, or refused by what asked (refusalOf); null when it can.</summary>
+    public static string? SelectRefusal(IContentEditingTable table, Guid id, Func<Guid, string?>? refusalOf = null) =>
         !table.Contains(id) || table.IsDeleted(id) ? $"{table.NameOf(id)} is deleted: restore it first, or choose another."
         : table.IsDisabled(id) ? $"{table.NameOf(id)} is disabled: the game loads what replaces it. Enable it first, or choose another."
-        : null;
+        : refusalOf?.Invoke(id);
 
     /// <summary>Applies each change to its record, in order, as one step of the log whose origin is originTable's originId.</summary>
     private void ApplyStep(string description, IContentEditingTable originTable, Guid originId, IReadOnlyList<(IContentEditingTable Table, Guid Id, Action<EditableContentRecord> Change)> changes, string? originFieldPath)

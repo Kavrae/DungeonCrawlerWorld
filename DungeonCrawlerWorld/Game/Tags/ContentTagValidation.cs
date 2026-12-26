@@ -19,12 +19,12 @@ namespace Game.Tags;
 /// with (Game.Content.ContentChecks).
 /// </remarks>
 /// <cleanupVersion>1</cleanupVersion>
-internal static class ContentTagValidation
+public static class ContentTagValidation
 {
     private const string BareDamageProblem = "'Damage', the root of the damage types, which is never a type itself: name one (Damage.Fire).";
 
     /// <exception cref="InvalidOperationException">A definition uses a tag no module declared or that its field's domain doesn't accept, naming both.</exception>
-    public static void EnsureDeclared(GameModuleContext context)
+    internal static void EnsureDeclared(GameModuleContext context)
     {
         var gameplayTags = context.GameplayTags;
 
@@ -57,6 +57,9 @@ internal static class ContentTagValidation
 
         ThrowFirst(DomainProblemsOf(gameplayTags, GameTagDomains.AbilityScore, AbilityScoreTagBonus.Tags, nameof(AbilityScoreTagBonus)));
     }
+
+    /// <summary>Whether a definition or an entry it holds may use tag, its domain aside: any but Damage, the root of the damage types.</summary>
+    public static bool CanBeHeld(GameplayTag tag) => tag != GameTags.Damage;
 
     /// <summary>Every tag definition or an entry it holds uses that no module declared or that isn't an Activation tag, as a sentence naming heldBy.</summary>
     public static IReadOnlyList<string> ProblemsOf(GameplayTagRegistry gameplayTags, ActivatableDefinition definition, string heldBy)
@@ -111,7 +114,7 @@ internal static class ContentTagValidation
             {
                 problems.Add($"{heldBy}: {problem}");
             }
-            else if (tag == GameTags.Damage)
+            else if (!CanBeHeld(tag))
             {
                 problems.Add($"{heldBy} uses {BareDamageProblem}");
             }
@@ -132,7 +135,7 @@ internal static class ContentTagValidation
             {
                 problems.Add($"{heldBy} has an effect that names a tag outside its domain: {problem}");
             }
-            else if (tag == GameTags.Damage)
+            else if (!CanBeHeld(tag))
             {
                 problems.Add($"{heldBy} has an effect that names {BareDamageProblem}");
             }

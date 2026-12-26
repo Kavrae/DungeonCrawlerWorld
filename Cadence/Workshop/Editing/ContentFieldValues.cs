@@ -51,7 +51,8 @@ public sealed class ContentFieldValues
     /// <param name="textChoices">For Text: what a picker offers (free text still allowed); null for plain text.</param>
     /// <param name="references">For Reference: the records of the field's table.</param>
     /// <param name="tagNames">For Tag and TagSet: the tags the field's domain accepts.</param>
-    public static ContentFieldValues For(ContentField field, ContentFieldKind kind, IReadOnlyList<string>? textChoices, IReadOnlyList<ContentReferenceChoice> references, IReadOnlyList<string> tagNames) => kind switch
+    /// <param name="offers">For Enum, Tag and TagSet: whether the row lists a choice; every one when null.</param>
+    public static ContentFieldValues For(ContentField field, ContentFieldKind kind, IReadOnlyList<string>? textChoices, IReadOnlyList<ContentReferenceChoice> references, IReadOnlyList<string> tagNames, Func<string, bool>? offers = null) => kind switch
     {
         ContentFieldKind.Text when textChoices is not null => new(field, FieldValueKind.SearchableChoice, Alphabetical(textChoices), []),
         ContentFieldKind.Text when field.IsMultiline && field.Kind == ContentFieldKind.Text => new(field, FieldValueKind.MultilineText, [], []),
@@ -61,13 +62,22 @@ public sealed class ContentFieldValues
         ContentFieldKind.Integer => new(field, FieldValueKind.Integer, [], []),
         ContentFieldKind.Number => new(field, FieldValueKind.Number, [], []),
         ContentFieldKind.Boolean => new(field, FieldValueKind.Boolean, [], []),
-        ContentFieldKind.Enum when field.ValueType is { IsEnum: true } flagsType && IsFlagsEnum(flagsType) => new(field, FieldValueKind.MultiChoice, Alphabetical(FlagNames(flagsType)), []),
-        ContentFieldKind.Enum => new(field, FieldValueKind.Choice, field.ValueType is { IsEnum: true } enumType ? Alphabetical(Enum.GetNames(enumType)) : [], []),
+        ContentFieldKind.Enum when field.ValueType is { IsEnum: true } flagsType && IsFlagsEnum(flagsType) => new(field, FieldValueKind.MultiChoice, Alphabetical(FlagNames(flagsType).Where(name => offers?.Invoke(name) ?? true)), []),
+        ContentFieldKind.Enum => new(field, FieldValueKind.Choice, field.ValueType is { IsEnum: true } enumType ? Alphabetical(Enum.GetNames(enumType).Where(name => offers?.Invoke(name) ?? true)) : [], []),
         ContentFieldKind.Color => new(field, FieldValueKind.Color, [], []),
         ContentFieldKind.Reference => AlphabeticalReferences(field, references),
-        ContentFieldKind.Tag => new(field, FieldValueKind.SearchableChoice, Alphabetical(tagNames), []),
-        ContentFieldKind.TagSet => new(field, FieldValueKind.MultiChoice, Alphabetical(tagNames), []),
+        ContentFieldKind.Tag => new(field, FieldValueKind.SearchableChoice, Alphabetical(tagNames.Where(name => offers?.Invoke(name) ?? true)), []),
+        ContentFieldKind.TagSet => new(field, FieldValueKind.MultiChoice, Alphabetical(tagNames.Where(name => offers?.Invoke(name) ?? true)), []),
         _ => new(field, FieldValueKind.ReadOnlyText, [], []),
+    };
+
+    /// <summary>The names json holds for field -- an enum member, flags, a tag or tags -- or its default's when json is null, so a row can always show them.</summary>
+    public static IReadOnlySet<string> NamesHeld(ContentField field, JsonElement? json) => json switch
+    {
+        null => field is { IsRequired: false, Default: Enum member } ? SplitFlags(member.ToString()).ToHashSet(StringComparer.Ordinal) : [],
+        { ValueKind: JsonValueKind.String } text => SplitFlags(text.GetString()!).ToHashSet(StringComparer.Ordinal),
+        { ValueKind: JsonValueKind.Array } array => array.EnumerateArray().Where(static element => element.ValueKind == JsonValueKind.String).Select(static element => element.GetString()!).ToHashSet(StringComparer.Ordinal),
+        _ => [],
     };
 
     /// <summary>Choices as every Workshop dropdown lists them: alphabetically, case ignored.</summary>

@@ -911,28 +911,6 @@ Copying formatted text can either keep the formatting or leave it out. Offer bot
 Checks: Copy and Ctrl+C on formatted text give plain text in Notepad, with no tags. Copy With Formatting keeps the
 formatting in whatever the clipboard decision covers. On unformatted text, Copy With Formatting is disabled.
 
-#### Workshop: offer only valid choices
-
-The inspector offers every option a field's type allows, then reports the invalid ones as errors once chosen: an
-`AuraSourceGrant` or `TerrainChange` in an aura's effects (an aura's tick places neither, `AuraContentValidation`),
-`Both` targeting modes for Melee or Dodge (`TargetingContentValidation`), a shape beside Self on a toggle action
-(`ToggleContentValidation`), a non-spell action for a scroll (`HeldSpellContentValidation`), a tag outside its field's
-domain. Stop offering them: a dropdown, a polymorphic member list or a reference picker lists only what the record can
-hold where it is.
-- The validity comes from the same rule the check uses, asked before a choice instead of after (as
-  `AuraContentValidation.PlacementOfEntryType` already answers for an entry type), never a copy of it kept in the
-  inspector.
-- An option offered nowhere stays reachable through the record's JSON, so **the errors stay**, as the safety net for
-  hand-edited lines, mods and drafts written before a rule changed.
-- Decide whether a value already held that a rule now refuses is shown greyed in the list or only as its error.
-- **Fields that only matter for another field's value**, everywhere in the content: stop showing a field the record
-  never reads. The first case is body-part targeting (`BodyPartTargeting`): Part type and Fallback are read only when
-  Kind is Type, yet always shown, Part type reading Head (the enum's first value, since `BodyPartType` has no "none").
-  Replace Kind and Part type with one choice -- Unspecified, Ground contact, Random, Head, Torso, Arm, ... -- with
-  Fallback shown only for a part type. That changes the content format (a codec version step, existing lines read
-  as before). Look for the same shape in every schema (a kind field and fields only one kind reads) and fold each
-  the same way, or show the dependent fields only when they apply.
-
 ## Game
 
 ### High Priority

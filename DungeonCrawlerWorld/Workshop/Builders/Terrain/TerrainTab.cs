@@ -28,8 +28,6 @@ public sealed class TerrainTab(ContentEditingTable<TerrainDefinition> table, Con
     public const string AurasChoice = "Auras only";
     public const string NeitherChoice = "Neither";
 
-    private const string EntriesKey = "e";
-
     private static readonly IReadOnlyList<string> HeadingsInOrder = [FloorsHeading, StructuresHeading];
 
     private static readonly IReadOnlyList<string> EffectChoicesInOrder = [ContactsAndAurasChoice, ContactsChoice, AurasChoice, NeitherChoice];
@@ -81,39 +79,9 @@ public sealed class TerrainTab(ContentEditingTable<TerrainDefinition> table, Con
     }
 
     /// <summary>Each entry of record's effects whose type a cell can't apply (TerrainContentValidation), at the entry: shown the moment the type is chosen, before the entry's own fields are filled in and the record decodes.</summary>
-    public static IReadOnlyList<ContentFieldProblem> EntryTypeProblemsOf(EditableContentRecord record, ContentTypeRegistry types)
-    {
-        if (record.Root[TerrainContentCodecs.EffectsKey] is not JsonArray effects)
-        {
-            return [];
-        }
-
-        var terrainName = record.Root[TerrainContentCodecs.NameKey] is JsonValue value && value.TryGetValue<string>(out var name) ? name : string.Empty;
-        var problems = new List<ContentFieldProblem>();
-        for (var effectIndex = 0; effectIndex < effects.Count; effectIndex++)
-        {
-            if (effects[effectIndex] is not JsonObject effect || effect[EntriesKey] is not JsonArray entries)
-            {
-                continue;
-            }
-
-            for (var entryIndex = 0; entryIndex < entries.Count; entryIndex++)
-            {
-                if (entries[entryIndex] is not JsonObject entry
-                    || entry[ContentWriter.DiscriminatorKey] is not JsonValue member || !member.TryGetValue<string>(out var memberName)
-                    || !types.TryGetMember(typeof(IEffectEntry), memberName, out var codec)
-                    || TerrainContentValidation.AllowsEntryType(codec.ValueType))
-                {
-                    continue;
-                }
-
-                var path = ContentPath.Root.Key(TerrainContentCodecs.EffectsKey).Element(effectIndex).Key(EntriesKey).Element(entryIndex);
-                problems.Add(new ContentFieldProblem(path, path.Text, TerrainContentValidation.ProblemText(terrainName, codec.ValueType.Name)));
-            }
-        }
-
-        return problems;
-    }
+    public static IReadOnlyList<ContentFieldProblem> EntryTypeProblemsOf(EditableContentRecord record, ContentTypeRegistry types) =>
+        GameChoiceRules.EntryTypeProblemsOf(record, types, TerrainContentCodecs.NameKey, static (terrainName, entryType) =>
+            TerrainContentValidation.ProblemText(terrainName, entryType.Name));
 
     /// <summary>A record standing in for one that doesn't decode: its own name when it has one as text, else "Terrain {Guid}".</summary>
     public static string PlaceholderJsonOf(EditableContentRecord record) =>

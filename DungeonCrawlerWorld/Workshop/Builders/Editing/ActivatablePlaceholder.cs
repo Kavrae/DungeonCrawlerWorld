@@ -15,8 +15,8 @@ public static class ActivatablePlaceholder
     public static JsonObject SelfActivator() => new()
     {
         ["$"] = "Direct",
-        ["tg"] = new JsonObject { ["sh"] = "Self", ["an"] = "Caster" },
-        ["tm"] = new JsonObject(),
+        [ActivatableContent.TargetingKey] = new JsonObject { ["sh"] = "Self", ["an"] = "Caster" },
+        [ActivatableContent.TimingKey] = new JsonObject(),
     };
 
     /// <summary>SelfActivator as a Spell: what a new action a scroll names starts with, since a scroll casts only a spell.</summary>
@@ -30,7 +30,7 @@ public static class ActivatablePlaceholder
     /// <summary>What a Potion activator starts with when one is chosen: thrown (Lobbed) at a single target 3 tiles away, reaching only whom it marks -- so it may be thrown at its user's own tile and drunk.</summary>
     public static JsonObject ThrownPotionStart() => new()
     {
-        ["tg"] = new JsonObject { ["sh"] = "SingleTarget", ["r"] = 3, ["ta"] = "MarkedOnly", ["pa"] = "Lobbed" },
+        [ActivatableContent.TargetingKey] = new JsonObject { ["sh"] = "SingleTarget", ["r"] = 3, ["ta"] = "MarkedOnly", ["pa"] = "Lobbed" },
     };
 
     /// <summary>record's stand-in: its Guid, its name ("{kindName} {Guid}" when it has none) and its glyph, plus withActivator's activator when the kind requires one (an action).</summary>

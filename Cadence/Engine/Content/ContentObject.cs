@@ -88,6 +88,14 @@ public readonly struct ContentObject
             }
         }
 
+        foreach (var field in schema.ConditionalFields)
+        {
+            if ((schema.UnreadProblem(field, element) ?? schema.MissingProblem(field, element)) is { } problem)
+            {
+                throw new ContentFormatException(problem);
+            }
+        }
+
         return codec.Read(new ContentObject(element, types, references, schema));
     }
 

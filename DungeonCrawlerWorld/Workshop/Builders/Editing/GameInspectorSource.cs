@@ -3,6 +3,8 @@ using System.Text.Json.Nodes;
 using Engine.Content;
 using Engine.Text;
 using Game.Content;
+using Game.Effects;
+using Game.Effects.Entries;
 using Game.Modules.Actions;
 using Game.Modules.Actions.Activators;
 using Game.Modules.Auras;
@@ -88,6 +90,17 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
             : [];
     }
 
+    public bool Offers(ContentInspectorPlace place, string choice) => GameChoiceRules.Offers(place, choice, workspace.Types);
+
+    /// <summary>A scroll's or wand's spell must be one it can cast, as the actions are edited now; one that doesn't resolve, or doesn't decode, is refused nothing.</summary>
+    public string? ReferenceRefusal(ContentInspectorPlace place, Guid id) =>
+        IsHeldSpell(place.Schema, place.Field) && !IsUndecodedAction(id) && workspace.TryResolve<ActionDefinition>(id, out var spell)
+            ? ActivatableContentRules.HeldSpellRefusal(spell, isWand: place.Schema.TypeName == nameof(WandActivator))
+            : null;
+
+    private bool IsUndecodedAction(Guid id) =>
+        workspace.TableNamed(GameContent.ActionsTable) is { } actions && actions.FailsToDecode(ContentReplacements.Follow(actions, id));
+
     public IReadOnlyList<string>? TextChoices(ContentSchema schema, ContentField field) => null;
 
     /// <summary>
@@ -164,18 +177,23 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
         return names;
     }
 
-    /// <summary>An action's or item's activator right after its glyph colour, before the tags: the tags it implies are noted under them, so it reads first.</summary>
-    public IReadOnlyList<ContentField> FieldsInDisplayOrder(ContentSchema schema)
+    /// <summary>Each field above those it limits: an action's or item's tags, then its activator; a targeting's path, shape, then anchor; an entry's body part target mode, then its body part.</summary>
+    public IReadOnlyList<ContentField> FieldsInDisplayOrder(ContentSchema schema) => schema.TypeName switch
     {
-        if (!ActivatableTypeNames.Contains(schema.TypeName) || schema.FieldOf(ActivatorKey) is not { } activator)
-        {
-            return schema.Fields;
-        }
+        nameof(TargetingSpec) => WithFirst(schema.Fields, TargetingKeys.Path, TargetingKeys.Shape, TargetingKeys.Anchor),
+        nameof(DirectDamage) or nameof(DirectHeal) => WithAfter(schema.Fields, BodyPartTargetingContent.Key, BodyPartTargetingContent.ModeKey),
+        _ when ActivatableTypeNames.Contains(schema.TypeName) => WithAfter(schema.Fields, ActivatorKey, TagsKey),
+        _ => schema.Fields,
+    };
 
-        var fields = schema.Fields.Where(field => field.Key != ActivatorKey).ToList();
-        var glyphColor = fields.FindIndex(field => field.Key == GlyphColorKey);
-        fields.Insert(glyphColor < 0 ? fields.Count : glyphColor + 1, activator);
-        return fields;
+    private static IReadOnlyList<ContentField> WithFirst(IReadOnlyList<ContentField> fields, params string[] keys) =>
+        [.. keys.Select(key => fields.Single(field => field.Key == key)), .. fields.Where(field => !keys.Contains(field.Key))];
+
+    /// <summary>fields with key's right after leaderKey's.</summary>
+    private static IReadOnlyList<ContentField> WithAfter(IReadOnlyList<ContentField> fields, string key, string leaderKey)
+    {
+        var moved = fields.Single(field => field.Key == key);
+        return [.. fields.Where(field => field.Key != key).SelectMany(field => field.Key == leaderKey ? new[] { field, moved } : [field])];
     }
 
     /// <summary>An aura's light extension only while it emits light.</summary>
@@ -183,8 +201,8 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
         schema.TypeName != nameof(AuraDefinition) || field.Key != AuraContentCodecs.LightExtensionKey ||
         (json.TryGetProperty(AuraContentCodecs.EmitsLightKey, out var emitsLight) && emitsLight.ValueKind == JsonValueKind.True);
 
-    public bool DecidesShownFields(ContentSchema schema, ContentField field) =>
-        schema.TypeName == nameof(AuraDefinition) && field.Key == AuraContentCodecs.EmitsLightKey;
+    public IReadOnlySet<string> UnreadKeys(EditableContentRecord record, ContentPath objectPath, ContentSchema schema, JsonElement json) =>
+        GameChoiceRules.UnreadKeysOf(record, objectPath, schema, json, workspace.Types, workspace.Checks);
 
     /// <summary>An element of a list of effects is a group ("Group 0"): entries applied together, which later content gives conditions of their own (on a critical hit, on a hit landing).</summary>
     public string ElementTitle(ContentField field, int index, string? typeName) =>

@@ -160,8 +160,17 @@ public static class ContentSchemaValidation
                     {
                         problems.Add(new ContentFieldProblem(fieldPath, fieldDisplay, $"{schema.TypeName} needs \"{field.Key}\" ({ContentFieldLabels.LabelOf(field)}).", IsMissing: true));
                     }
+                    else if (schema.MissingProblem(field, json) is { } missing)
+                    {
+                        problems.Add(new ContentFieldProblem(fieldPath, fieldDisplay, missing, IsMissing: true));
+                    }
 
                     continue;
+                }
+
+                if (schema.UnreadProblem(field, json) is { } unread)
+                {
+                    Error(fieldPath, fieldDisplay, unread);
                 }
 
                 Field(value, field, schema, fieldPath, fieldDisplay);

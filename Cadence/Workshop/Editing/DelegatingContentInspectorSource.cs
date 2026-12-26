@@ -10,6 +10,10 @@ public abstract class DelegatingContentInspectorSource(IContentInspectorSource i
 {
     public virtual IReadOnlyList<ContentReferenceChoice> ReferenceChoices(string tableName) => inner.ReferenceChoices(tableName);
 
+    public virtual bool Offers(ContentInspectorPlace place, string choice) => inner.Offers(place, choice);
+
+    public virtual string? ReferenceRefusal(ContentInspectorPlace place, Guid id) => inner.ReferenceRefusal(place, id);
+
     public virtual IReadOnlyList<string>? TextChoices(ContentSchema schema, ContentField field) => inner.TextChoices(schema, field);
 
     public virtual string? NoteFor(ContentSchema schema, ContentField field, EditableContentRecord record) => inner.NoteFor(schema, field, record);
@@ -24,7 +28,7 @@ public abstract class DelegatingContentInspectorSource(IContentInspectorSource i
 
     public virtual bool IsFieldShown(ContentSchema schema, ContentField field, JsonElement json) => inner.IsFieldShown(schema, field, json);
 
-    public virtual bool DecidesShownFields(ContentSchema schema, ContentField field) => inner.DecidesShownFields(schema, field);
+    public virtual IReadOnlySet<string> UnreadKeys(EditableContentRecord record, ContentPath objectPath, ContentSchema schema, JsonElement json) => inner.UnreadKeys(record, objectPath, schema, json);
 
     public virtual string? GroupOf(ContentSchema schema, ContentField field) => inner.GroupOf(schema, field);
 

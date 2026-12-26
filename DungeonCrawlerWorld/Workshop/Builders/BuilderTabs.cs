@@ -132,6 +132,7 @@ public static class BuilderTabs
             ActivatableAppearance.Of,
             ActivatableAppearance.Fields,
             ActionsTab.PlaceholderJsonOf,
+            treeProblemsOf: record => ActivatableRecordRules.ProblemsOf(record, workspace.Types),
             newRecords: ActionsTab.NewRecords);
         var items = new ContentEditingTable<ItemDefinition>(
             workspace,
@@ -144,6 +145,7 @@ public static class BuilderTabs
             ActivatableAppearance.Of,
             ActivatableAppearance.Fields,
             ItemsTab.PlaceholderJsonOf,
+            treeProblemsOf: record => ActivatableRecordRules.ProblemsOf(record, workspace.Types),
             newRecords: ItemsTab.NewRecords);
         actions.EvaluateAll();
         items.EvaluateAll();

@@ -214,15 +214,109 @@ public sealed class ContentCodecTests
     }
 
     [TestMethod]
-    [DataRow("{\"c\":\"FreeCast\",\"cd\":60,\"mc\":true}", "not both")]
-    [DataRow("{\"c\":\"Immediate\",\"mc\":true}", "Only a FreeCast timing")]
-    [DataRow("{\"c\":\"Delayed\",\"mc\":true}", "Only a FreeCast timing")]
-    public void AMovementCooldownBesideACooldown_OrOnAnythingButFreeCast_FailsTheRecord(string text, string expectedMessage)
+    [DataRow("{\"c\":\"FreeCast\",\"ck\":\"CostsMovement\",\"cd\":60}", "\"cd\" is read only when")]
+    [DataRow("{\"cd\":60}", "\"cd\" is read only when")]
+    [DataRow("{\"ck\":\"NumberOfFrames\"}", "needs \"cd\"")]
+    [DataRow("{\"c\":\"Immediate\",\"ck\":\"CostsMovement\"}", "Only a FreeCast timing")]
+    [DataRow("{\"c\":\"Delayed\",\"ck\":\"CostsMovement\"}", "Only a FreeCast timing")]
+    [DataRow("{\"c\":\"FreeCast\",\"mc\":true}", "\"mc\"")]
+    public void ACooldownWhoseNumberDoesntFitIt_OrThatItsCategoryCantHave_FailsTheRecord(string text, string expectedMessage)
     {
         using var document = JsonDocument.Parse(text);
 
         var failure = Assert.Throws<ContentFormatException>(() => ContentObject.Read<ActionTiming>(document.RootElement, Types, References));
         StringAssert.Contains(failure.Message, expectedMessage);
+    }
+
+    [TestMethod]
+    [DataRow("{\"$\":\"StatModifierGrant\",\"tg\":\"IncomingDamage\",\"pol\":\"Buff\",\"d\":60}", "\"d\" is read only when")]
+    [DataRow("{\"$\":\"StatModifierGrant\",\"tg\":\"IncomingDamage\",\"pol\":\"Buff\",\"dk\":\"NumberOfFrames\"}", "needs \"d\"")]
+    [DataRow("{\"$\":\"StatModifierGrant\",\"tg\":\"IncomingDamage\",\"pol\":\"Buff\",\"dk\":\"NumberOfFrames\",\"d\":60,\"fd\":true}", "\"fd\"")]
+    [DataRow("{\"$\":\"StatusEffectGrant\",\"ty\":\"Burning\",\"bp\":{\"k\":\"Type\"}}", "\"k\" is \"Type\"")]
+    [DataRow("{\"$\":\"StatusEffectGrant\",\"ty\":\"Burning\",\"bp\":{\"k\":\"Head\",\"pt\":\"Head\"}}", "\"pt\"")]
+    [DataRow("{\"$\":\"StatusEffectGrant\",\"ty\":\"Burning\",\"bp\":{\"k\":\"Random\",\"fb\":\"Bottommost\"}}", "\"fb\" is read only when")]
+    public void AnEntrysDurationOrBodyPart_InItsOldForm_OrWithAValueNothingReads_FailsTheRecord_NamingTheKey(string entry, string expectedMessage)
+    {
+        using var document = JsonDocument.Parse($"{{\"e\":[{entry}]}}");
+
+        var failure = Assert.Throws<ContentFormatException>(() => ContentObject.Read<Effect>(document.RootElement, Types, References));
+        StringAssert.Contains(failure.Message, expectedMessage);
+    }
+
+    [TestMethod]
+    public void EveryCooldown_ReadsBackAsItWasWritten()
+    {
+        ActionTiming[] timings = [new(ActionTimingCategory.Immediate), new(ActionTimingCategory.Delayed, CooldownFrames: 60), new(ActionTimingCategory.FreeCast, CooldownFrames: 0), new(ActionTimingCategory.FreeCast, UsesMovementCooldown: true)];
+
+        foreach (var timing in timings)
+        {
+            Assert.AreEqual(timing, ReadBack<ActionTiming>(ContentWriter.WriteRecord(Types, timing)));
+        }
+
+        CollectionAssert.AreEquivalent(Enum.GetValues<ActionCooldownKind>(), timings.Select(static timing => timing.Cooldown).Distinct().ToArray());
+    }
+
+    [TestMethod]
+    public void EveryModifierDuration_ReadsBackAsItWasWritten()
+    {
+        StatModifierGrant[] grants = [Granting(null, false), Granting(60, false), Granting(60, true)];
+
+        foreach (var grant in grants)
+        {
+            var read = ReadBack<Effect>(ContentWriter.WriteRecord(Types, new Effect([grant])));
+            Assert.AreEqual(grant, Assert.ContainsSingle(read.Entries));
+        }
+
+        CollectionAssert.AreEquivalent(Enum.GetValues<StatModifierDurationKind>(), grants.Select(static grant => grant.DurationKind).ToArray());
+
+        static StatModifierGrant Granting(int? durationFrames, bool isFixed) =>
+            new(Game.Modules.StatModifiers.StatModifierTarget.IncomingDamage, Game.Modules.StatModifiers.StatModifierOperation.Multiplicative, Game.Modules.StatModifiers.StatModifierPolarity.Buff, false, 0.5f, (ushort?)durationFrames, FixedDuration: isFixed);
+    }
+
+    [TestMethod]
+    public void EveryBodyPart_HasAChoice_ThatReadsBackAsItWasWritten()
+    {
+        var partTypes = Enum.GetValues<Game.Modules.Health.Components.BodyPartType>();
+        BodyPartTargeting[] targetings =
+        [
+            BodyPartTargeting.Unspecified, BodyPartTargeting.GroundContact, BodyPartTargeting.Random,
+            .. partTypes.SelectMany(static partType => Enum.GetValues<Game.Modules.Health.BodyPartFallback>().Select(fallback => BodyPartTargeting.Of(partType, fallback))),
+        ];
+
+        foreach (var targeting in targetings)
+        {
+            Assert.AreEqual(targeting, ReadBack<BodyPartTargeting>(ContentWriter.WriteRecord(Types, targeting)));
+        }
+
+        CollectionAssert.AreEquivalent(Enum.GetValues<BodyPartChoice>(), targetings.Select(BodyPartChoices.Of).Distinct().ToArray());
+    }
+
+    [TestMethod]
+    public void ABodyPartItsTargetModeNeverReads_IsLeftOut_AndTheRecordReadsBack()
+    {
+        var head = BodyPartTargeting.Of(Game.Modules.Health.Components.BodyPartType.Head);
+        foreach (var mode in Enum.GetValues<Game.Modules.Health.BodyPartTargetMode>())
+        {
+            var expected = mode == Game.Modules.Health.BodyPartTargetMode.SingleTarget ? head : BodyPartTargeting.Unspecified;
+
+            var read = ReadBack<Effect>(ContentWriter.WriteRecord(Types, new Effect([new DirectHeal(0.5f, BodyPart: head, BodyPartTargetMode: mode), new DirectDamage([new DamagePortion(GameTags.DamageFire, 1, 2)], head, mode)])));
+
+            Assert.AreEqual(new DirectHeal(0.5f, BodyPart: expected, BodyPartTargetMode: mode), read.Entries[0], mode.ToString());
+            Assert.AreEqual(expected, ((DirectDamage)read.Entries[1]).BodyPart, mode.ToString());
+        }
+    }
+
+    [TestMethod]
+    [DataRow(BodyPartTargetingKind.GroundContact)]
+    [DataRow(BodyPartTargetingKind.Random)]
+    public void AFallbackOnABodyPartWithNoType_IsLeftOut_AndTheRecordReadsBack(BodyPartTargetingKind kind)
+    {
+        var targeting = BodyPartTargeting.Random with { Kind = kind, Fallback = Game.Modules.Health.BodyPartFallback.Bottommost };
+
+        var read = ReadBack<BodyPartTargeting>(ContentWriter.WriteRecord(Types, targeting));
+
+        Assert.AreEqual(kind, read.Kind);
+        Assert.AreEqual(Game.Modules.Health.BodyPartFallback.Random, read.Fallback);
     }
 
     [TestMethod]
