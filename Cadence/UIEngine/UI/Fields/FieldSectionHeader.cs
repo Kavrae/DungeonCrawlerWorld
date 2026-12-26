@@ -5,6 +5,7 @@ using UIEngine.Fonts;
 using UIEngine.Rendering;
 using UIEngine.UI.Chrome;
 using UIEngine.UI.ColorPalettes;
+using UIEngine.UI.Selection;
 
 namespace UIEngine.UI.Fields;
 
@@ -41,6 +42,7 @@ public sealed class FieldSectionHeader(ElementServices services)
     private FormattedText _title;
     private FormattedText? _hint;
     private bool _buttonsFollowTitle;
+    private bool _hasSelectionHandle;
 
     /// <summary>A gap between the title and buttons that follow it.</summary>
     private const float TitleButtonsGap = 8f;
@@ -84,6 +86,9 @@ public sealed class FieldSectionHeader(ElementServices services)
     /// <summary>The buttons at the right, in the order Configure was given their labels.</summary>
     public IReadOnlyList<Button> Buttons => _buttons;
 
+    /// <summary>The handle at the row's start that selects it as one of its list's rows; null unless Configure asked for one.</summary>
+    public RowSelectionHandle? SelectionHandle { get; private set; }
+
     /// <summary>Raised with the new state when the heading is opened or closed.</summary>
     public event Action<bool>? ExpandToggled;
 
@@ -94,10 +99,13 @@ public sealed class FieldSectionHeader(ElementServices services)
     /// <param name="buttonsEnabled">Whether each button can be pressed; null for all of them.</param>
     /// <param name="hint">What explains the group beyond its title, shown in its tooltip; null for none.</param>
     /// <param name="buttonsFollowTitle">The buttons sit just right of the title (a list element's move and remove, beside what they act on) rather than at the row's right edge.</param>
-    public void Configure(FormattedText title, int depth, bool isCollapsible, bool isExpanded, IReadOnlyList<FormattedText> buttonLabels, IReadOnlyList<bool>? buttonsEnabled = null, FormattedText? hint = null, bool buttonsFollowTitle = false)
+    /// <param name="hasSelectionHandle">The row starts with a handle that selects it (SelectionHandle).</param>
+    public void Configure(FormattedText title, int depth, bool isCollapsible, bool isExpanded, IReadOnlyList<FormattedText> buttonLabels, IReadOnlyList<bool>? buttonsEnabled = null, FormattedText? hint = null, bool buttonsFollowTitle = false, bool hasSelectionHandle = false)
     {
         _title = title;
         _buttonsFollowTitle = buttonsFollowTitle;
+        _hasSelectionHandle = hasSelectionHandle;
+        SelectionHandle = null;
         _hint = hint;
         TooltipText = hint;
         ShowsTooltipIndicator = true;
@@ -150,6 +158,12 @@ public sealed class FieldSectionHeader(ElementServices services)
         base.Initialize();
 
         ContentPadding = Vector2.Zero;
+        if (_hasSelectionHandle)
+        {
+            SelectionHandle = RowSelectionHandle.Create(ElementPoolService, this, ButtonHeight, takesFocus: true);
+            AddChild(SelectionHandle);
+        }
+
         for (var index = 0; index < _buttonLabels.Count; index++)
         {
             var capturedIndex = index;
@@ -186,6 +200,7 @@ public sealed class FieldSectionHeader(ElementServices services)
     /// <summary>The revert button's place at the right edge, kept whether it is shown or not; the other buttons follow the title or stand left of it.</summary>
     private void LayOutButtons()
     {
+        SelectionHandle?.SetBounds(new Vector2(HandleLeft, ButtonTop), new Vector2(RowSelectionHandle.Width, ButtonHeight));
         _revertButton.SetBounds(new Vector2(ContentSize.X - ButtonWidth, ButtonTop), new Vector2(ButtonWidth, ButtonHeight));
         if (_buttonsFollowTitle)
         {
@@ -210,8 +225,12 @@ public sealed class FieldSectionHeader(ElementServices services)
         }
     }
 
-    /// <summary>Where the title starts: the inset, the indent, and the open/closed marker when there is one.</summary>
-    private float TitleLeft => TextInset + _depth * IndentWidth + (_isCollapsible ? MarkerWidth : 0f);
+    private float HandleLeft => TextInset + _depth * IndentWidth;
+
+    private float MarkerLeft => HandleLeft + (_hasSelectionHandle ? RowSelectionHandle.Width + ButtonGap : 0f);
+
+    /// <summary>Where the title starts: the inset, the indent, and the selection handle and open/closed marker when there are any.</summary>
+    private float TitleLeft => MarkerLeft + (_isCollapsible ? MarkerWidth : 0f);
 
     private float ButtonTop => System.Math.Max(0f, (ContentSize.Y - ButtonHeight) / 2f);
 
@@ -245,6 +264,14 @@ public sealed class FieldSectionHeader(ElementServices services)
         }
     }
 
+    protected internal override void AddHighlightsUnderContent(List<ElementHighlight> highlights)
+    {
+        if (SelectionHandle is { IsSelected: true })
+        {
+            highlights.Add(ElementHighlight.Fill(WindowPalette.SelectedRowHeadingColor));
+        }
+    }
+
     public override void DrawContent(GameTime gameTime)
     {
         if (_isChangeMarked)
@@ -255,7 +282,7 @@ public sealed class FieldSectionHeader(ElementServices services)
         var x = TitleLeft;
         if (_isCollapsible)
         {
-            LabelRenderer.DrawLeftAligned(Render.Batch, _font, IsExpanded ? ExpandedMarker : CollapsedMarker, new Vector2(TextInset + _depth * IndentWidth, 0), new Vector2(MarkerWidth, ContentSize.Y), _titleColor);
+            LabelRenderer.DrawLeftAligned(Render.Batch, _font, IsExpanded ? ExpandedMarker : CollapsedMarker, new Vector2(MarkerLeft, 0), new Vector2(MarkerWidth, ContentSize.Y), _titleColor);
         }
 
         DrawTextLayout(FontService.GetTextMeasurer(_font), DrawnTitleLayout, new Vector2(x, (ContentSize.Y - _font.LineHeight) / 2f), _titleColor);

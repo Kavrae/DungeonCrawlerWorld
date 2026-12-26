@@ -278,18 +278,19 @@ public sealed partial class ControlGalleryTab : IIdeTab
             FillListEditor(listEditor);
             _context.Status.Show($"List editor: added, {_listEditorEntries.Count} entries");
         };
-        listEditor.RemoveRequested += index =>
+        listEditor.RemoveRequested += rows =>
         {
-            var removed = _listEditorEntries[index];
-            _listEditorEntries.RemoveAt(index);
+            var removed = string.Join(", ", rows.Select(row => _listEditorEntries[row]));
+            ListRowMoves.Remove(_listEditorEntries, rows);
             FillListEditor(listEditor);
             _context.Status.Show($"List editor: removed {removed}");
         };
-        listEditor.MoveRequested += (from, to) =>
+        listEditor.MoveRequested += (rows, step) =>
         {
-            (_listEditorEntries[from], _listEditorEntries[to]) = (_listEditorEntries[to], _listEditorEntries[from]);
+            var moved = string.Join(", ", rows.Select(row => _listEditorEntries[row]));
+            ListRowMoves.Move(_listEditorEntries, rows, step);
             FillListEditor(listEditor);
-            _context.Status.Show($"List editor: moved {_listEditorEntries[to]} from {from + 1} to {to + 1}");
+            _context.Status.Show($"List editor: moved {moved} {(step < 0 ? "up" : "down")}");
         };
         FillListEditor(listEditor);
 

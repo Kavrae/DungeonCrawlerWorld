@@ -27,6 +27,15 @@ public static class WorkshopPalette
     /// <summary>The open tab's label.</summary>
     public static Color SelectedTileText => WorkshopColors.OnAccent;
 
+    /// <summary>The heading of a selected row of an editable list: violet, as the headings themselves are the navy Selection is close to.</summary>
+    public static Color SelectedRowHeading => WorkshopColors.AccentTint;
+
+    /// <summary>The handle of a selected row of an editable list.</summary>
+    public static Color SelectedRowHandle => WorkshopColors.Accent;
+
+    /// <summary>The grip lines on SelectedRowHandle.</summary>
+    public static Color SelectedRowHandleGrip => WorkshopColors.OnAccent;
+
     /// <summary>An error in the Error List.</summary>
     public static Color ErrorSymbol => WorkshopColors.Error;
 
@@ -71,6 +80,9 @@ public static class WorkshopPalette
         WindowPalette.HighlightColor = WorkshopColors.Selection;
         WindowPalette.ListSelectionColor = WorkshopColors.Selection;
         WindowPalette.ListSelectionMarkerColor = WorkshopColors.Accent;
+        WindowPalette.SelectedRowHeadingColor = SelectedRowHeading;
+        WindowPalette.SelectedRowHandleColor = SelectedRowHandle;
+        WindowPalette.SelectedRowHandleGripColor = SelectedRowHandleGrip;
         WindowPalette.ListAlternateRowColor = WorkshopColors.White * 0.03f;
         WindowPalette.TextSelectionColor = WorkshopColors.Accent * 0.45f;
 

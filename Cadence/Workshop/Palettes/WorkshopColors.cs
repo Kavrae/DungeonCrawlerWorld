@@ -61,7 +61,7 @@ public static class WorkshopColors
     /// <summary>Text on Accent.</summary>
     public static readonly Color OnAccent = new(0x17, 0x13, 0x1F);
 
-    /// <summary>Behind what is hovered or wants attention.</summary>
+    /// <summary>Behind what is hovered or wants attention, and the heading of a selected row of an editable list.</summary>
     public static readonly Color AccentTint = new(0x3A, 0x2D, 0x52);
 
     /// <summary>Text on AccentTint.</summary>

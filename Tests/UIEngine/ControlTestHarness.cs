@@ -25,6 +25,7 @@ internal sealed class ControlTestHarness
         Pool.RegisterFactory(() => new DropdownField(TestElementServices.For(Pool, fontService), Dropdowns));
         Pool.RegisterFactory(() => new ListView(TestElementServices.For(Pool, fontService)));
         Pool.RegisterFactory(() => new ListEditor(TestElementServices.For(Pool, fontService)));
+        Pool.RegisterFactory(() => new global::UIEngine.UI.Selection.RowSelectionHandle(TestElementServices.For(Pool, fontService)));
         Pool.RegisterFactory(() => new SplitPane(TestElementServices.For(Pool, fontService)));
         Pool.RegisterFactory(() => new ModalDialog(TestElementServices.For(Pool, fontService)));
         Pool.RegisterFactory(() => new NumberEntryPopup(TestElementServices.For(Pool, fontService)));

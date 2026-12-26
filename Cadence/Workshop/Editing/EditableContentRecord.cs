@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Engine.Content;
+using UIEngine.UI.Selection;
 
 namespace Workshop.Editing;
 
@@ -204,6 +205,36 @@ public sealed class EditableContentRecord
         var element = array[from];
         array.RemoveAt(from);
         array.Insert(to, element);
+        MarkChanged();
+    }
+
+    /// <summary>Takes elements rows (ascending) out of the list at key of the object at objectPath, and the key itself once the list is empty, as RemoveElement does.</summary>
+    public void RemoveElements(ContentPath objectPath, string key, IReadOnlyList<int> rows)
+    {
+        var obj = ObjectAt(objectPath);
+        if (obj[key] is not JsonArray array || rows.Count == 0 || rows[0] < 0 || rows[^1] >= array.Count)
+        {
+            return;
+        }
+
+        ListRowMoves.Remove(array, rows);
+        if (array.Count == 0)
+        {
+            obj.Remove(key);
+        }
+
+        MarkChanged();
+    }
+
+    /// <summary>Moves elements rows (ascending) of the list at key of the object at objectPath one place up (step -1) or down (1), together or not at all.</summary>
+    public void MoveElements(ContentPath objectPath, string key, IReadOnlyList<int> rows, int step)
+    {
+        if (ObjectAt(objectPath)[key] is not JsonArray array || !ListRowMoves.CanMove(rows, array.Count, step))
+        {
+            return;
+        }
+
+        ListRowMoves.Move(array, rows, step);
         MarkChanged();
     }
 

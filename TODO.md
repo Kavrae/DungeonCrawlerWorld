@@ -27,7 +27,7 @@ Still open:
 - **Button**: access keys (Alt+letter, the letter underlined).
 - **ListView**: resizing a column by dragging its header edge, and reordering columns. Multi-select is "Multi-select in
   lists and the Workshop" (below).
-- **ListEditor**: drag to reorder, and keys (Ctrl+Up/Down to move the focused row, Delete to remove it).
+- **ListEditor**: drag to reorder.
 - **SplitPane**: moving the splitter from the keyboard, collapsing a pane with a double-click on it, and remembering its size.
 - **Folder**: opening and closing from the keyboard (Enter/Space on a focused icon), and an open/close animation.
 - **ModalDialog**: keeping Tab inside the dialog while it is open (check whether focus can leave it), and focusing its first control when it opens.
@@ -38,8 +38,8 @@ Still open:
 
 #### Multi-select in lists and the Workshop
 
-**Planned:** `PLAN-multi-select.md` (confirmed 2026-12-13). Follow-ups: "ListEditor: select several rows" and
-"MultiChoiceField: range and toggle gestures in its list" (Engine, Medium).
+**Planned:** `PLAN-multi-select.md` (confirmed 2026-12-13). Follow-up: "MultiChoiceField: range and toggle gestures in
+its list" (Engine, Medium).
 
 Lists select one item at a time. Select several with the standard gestures, in UIEngine (no IDE or game concept, as
 `ListFilter` is), then use it in the Workshop's browsers.
@@ -289,7 +289,9 @@ and log so every edit is an ordinary one -- checked, previewed, undone, saved an
   the selected records disagree on shows as mixed. Decide how a polymorphic slot or a list is handled when the
   selected records differ in shape (likely: only paths every selected record has are editable).
 - **Copy and paste** of a field, an object or a list entry (an effect entry) between records, checked against the
-  target's schema at the path it lands on; a paste that doesn't fit is refused with the reason.
+  target's schema at the path it lands on; a paste that doesn't fit is refused with the reason. Several list entries are
+  selected together already (IMPLEMENTATION-NOTES "Selecting several rows of an editable list"): Ctrl+C on a row's
+  handle copies them, through the table-excerpt text Copy and Paste use.
 - **Queries** are "Workshop filters: field-value queries" and "Workshop filters: saved filter sets" (below); the
   table shows whatever the browser's filters leave.
 - Decide whether a table copies out as tab-separated text for a spreadsheet, and whether pasting one back is an edit.
@@ -670,18 +672,6 @@ reopens it later as a `.utrace` file.
   across the whole capture.
 - **Record to file as it streams** (optional, a checkbox in the Launch section), so a crash or a long session isn't lost.
 - Captures can be compared like benchmark runs (per-gauge and per-cost changes between two captures).
-
-#### ListEditor: select several rows
-
-Follows `PLAN-multi-select.md` (Decision 11): `ListEditor` opts in to `ListSelection<TItem>` (`SelectionMode.Multiple`)
-so the inspector's lists (effect entries, a sprite's cells) can act on several rows at once.
-- Remove (its X and the Delete key) takes every selected row as one change; Move up and Move down (and Ctrl+Up/Down,
-  "UIEngine controls" above) move the selected rows together, keeping their order and stopping as a block at either end.
-- Decide what a row is selected by: a click on the row's own content would reach its fields first, so likely a
-  selection handle at the row's start, or a click on its empty space.
-- Decide whether the Workshop's inspector copies and pastes selected entries between records -- the "copy and paste of a
-  list entry" half of "Workshop bulk editing" -- through the same table-excerpt clipboard text Copy and Paste use.
-- Checks: select three effect entries and remove them in one undo step; move two non-adjacent rows up together.
 
 #### MultiChoiceField: range and toggle gestures in its list
 

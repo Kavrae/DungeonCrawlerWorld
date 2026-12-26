@@ -6,6 +6,7 @@ using UIEngine.UI.Content;
 using UIEngine.UI.Fields;
 using UIEngine.UI.Filtering;
 using UIEngine.UI.Folders;
+using UIEngine.UI.Selection;
 
 namespace UIEngine.Bootstrap;
 
@@ -62,6 +63,7 @@ public sealed class UiEngineContext(
         pool.RegisterFactory(() => new DropdownField(services, contextMenuController.Dropdowns));
         pool.RegisterFactory(() => new ListView(services));
         pool.RegisterFactory(() => new ListEditor(services));
+        pool.RegisterFactory(() => new RowSelectionHandle(services));
         pool.RegisterFactory(() => new SplitPane(services));
         pool.RegisterFactory(() => new ModalDialog(services));
         pool.RegisterFactory(() => new NumberEntryPopup(services));

@@ -130,6 +130,15 @@ public static class WindowPalette
     /// <summary>The outline around a list's focused row -- the one keys move from -- while several rows are selected.</summary>
     public static Color ListFocusOutlineColor = Color.DimGray;
 
+    /// <summary>The heading of a selected row of an editable list: a hue of its own, since HighlightColor is close to HeaderBackground in the Workshop.</summary>
+    public static Color SelectedRowHeadingColor = Color.Gold * 0.5f;
+
+    /// <summary>The handle of a selected row of an editable list, filled so each selected row shows by more than its heading.</summary>
+    public static Color SelectedRowHandleColor = Color.Gold;
+
+    /// <summary>The grip lines on SelectedRowHandleColor.</summary>
+    public static Color SelectedRowHandleGripColor = Color.Black;
+
     /// <summary>Behind the selected part of a text box's text.</summary>
     public static Color TextSelectionColor = Color.CornflowerBlue * 0.4f;
 

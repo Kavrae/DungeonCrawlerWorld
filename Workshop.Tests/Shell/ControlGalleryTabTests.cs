@@ -263,6 +263,10 @@ public sealed class ControlGalleryTabTests
         CollectionAssert.Contains(harness.Status.Messages, expectedMessage);
     }
 
+    /// <summary>Where a click focuses control itself: its middle, but a list editor's first row handle, since its rows hold controls of their own.</summary>
+    private static Point FocusingPointOf(Element control) =>
+        control is ListEditor { RowCount: > 0 } editor ? editor.RowHandles.First().Rectangle.Center : control.Rectangle.Center;
+
     /// <summary>Every tab stop that a click focuses is clicked in turn: Tab goes to the next one, and Shift+Tab twice from there to the one before.</summary>
     [TestMethod]
     public void Tab_FromAClickedControl_GoesToTheNextOne_AndShiftTabToTheOneBefore()
@@ -280,7 +284,7 @@ public sealed class ControlGalleryTabTests
             }
 
             clicked.BringIntoView();
-            harness.Click(clicked.Rectangle.Center);
+            harness.Click(FocusingPointOf(clicked));
             Assert.AreSame(clicked, harness.Input.FocusedElement, $"Control {index}, a {clicked.GetType().Name}, is focused by a click.");
             clickedCount++;
 

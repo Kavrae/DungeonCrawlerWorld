@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using UIEngine.UI;
+using UIEngine.UI.Selection;
 using UIEngine.UI.Chrome;
 
 namespace Tests.UIEngine;
@@ -82,7 +83,7 @@ public sealed class SplitPaneAndListEditorTests
         Fill(8);
 
         Assert.IsTrue(editor.ShowsRowScrollbar);
-        var expectedWidth = editor.ContentSize.X - WindowChrome.ScrollbarThickness - ListEditor.RowButtonWidth * 3 - 2f * 3;
+        var expectedWidth = editor.ContentSize.X - WindowChrome.ScrollbarThickness - RowSelectionHandle.Width - ListEditor.RowButtonWidth * 3 - 2f * 4;
         foreach (var content in editor.RowContents)
         {
             Assert.AreEqual(expectedWidth, content.CurrentSize.X);
@@ -122,8 +123,8 @@ public sealed class SplitPaneAndListEditorTests
             content.AddChild(label);
         });
         editor = harness.AddRoot<ListEditor>(new Vector2(50, 50), new Vector2(300, 200), list => list.Configure(rowHeight: 24));
-        editor.RemoveRequested += index => { items.RemoveAt(index); Fill(); };
-        editor.MoveRequested += (from, to) => { (items[from], items[to]) = (items[to], items[from]); Fill(); };
+        editor.RemoveRequested += rows => { ListRowMoves.Remove(items, rows); Fill(); };
+        editor.MoveRequested += (rows, step) => { ListRowMoves.Move(items, rows, step); Fill(); };
         editor.AddRequested += () => { items.Add("new"); Fill(); };
         Fill();
 
@@ -166,7 +167,7 @@ public sealed class SplitPaneAndListEditorTests
         }
 
         editor = harness.AddRoot<ListEditor>(new Vector2(50, 50), new Vector2(300, 200), list => list.Configure(rowHeight: 24));
-        editor.MoveRequested += (from, to) => { (items[from], items[to]) = (items[to], items[from]); Fill(); };
+        editor.MoveRequested += (rows, step) => { ListRowMoves.Move(items, rows, step); Fill(); };
         Fill();
 
         harness.Click(rowTextBoxes[0]);

@@ -68,6 +68,9 @@ public sealed class ListSelection<TItem>(IEqualityComparer<TItem>? comparer = nu
     /// <summary>The item keys move from: the one the last gesture landed on, selected or not (a Ctrl+click can unselect it); default for none.</summary>
     public TItem? Focused { get; private set; }
 
+    /// <summary>Whether Focused is an item -- what tells a value type's default from none.</summary>
+    public bool HasFocused => _hasFocus;
+
     /// <summary>Where a Shift gesture's range starts: the last item chosen without Shift; default for none.</summary>
     public TItem? Anchor { get; private set; }
 

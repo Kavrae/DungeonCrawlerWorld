@@ -3,10 +3,12 @@ using System.Text.Json.Nodes;
 using Engine.Content;
 using Engine.Text;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
 using UIEngine.UI.ColorPalettes;
 using UIEngine.UI.Fields;
+using UIEngine.UI.Selection;
 
 namespace Workshop.Editing;
 
@@ -156,6 +158,12 @@ public sealed record ContentInspectorEdit(string Description, Action<EditableCon
 /// a heading opened or closed, undo) keeps both, and so does showing the same record again in a new host after its tab
 /// reopens (RememberScroll as it closes). Another record starts open and at the top.
 /// </para>
+/// <para>
+/// The elements of a list of objects are selected by the handle at each heading's start, in one list at a time, and
+/// moved and removed together as one edit: by a selected element's own buttons, or by the keys while a handle has focus
+/// (EditableRowSelection). The selection follows an edit made here; a list changed any other way (undo, a revert)
+/// selects nothing, since other elements may stand at the same places.
+/// </para>
 /// </remarks>
 public sealed class ContentInspector(ElementPoolService elementPool, ContentTypeRegistry types, IContentInspectorSource source, Action<Element> focus) : IUncommittedFieldText
 {
@@ -181,6 +189,23 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
     private readonly List<(Window Host, ContentInspectorDecoration Decoration, ContentPath ObjectPath)> _decorations = [];
     private readonly Dictionary<Element, ContentFieldDifference> _ownDifferences = [];
     private readonly HashSet<Element> _removedRows = [];
+
+    /// <summary>A list whose elements have headings of their own: the object and field holding it, its path, and each element's heading, in order.</summary>
+    private sealed record ListRows(ContentPath ObjectPath, ContentField Field, ContentPath Path, List<FieldSectionHeader> Headers);
+
+    /// <summary>Every open list whose elements can be selected, by path.</summary>
+    private readonly Dictionary<string, ListRows> _listRows = new(StringComparer.Ordinal);
+
+    private readonly EditableRowSelection _rowSelection = new();
+
+    /// <summary>The list _rowSelection's rows are of; null while nothing has been selected.</summary>
+    private ContentPath? _selectedList;
+
+    /// <summary>The selected list as it stood when the selection last followed it; a list that reads otherwise was changed by something else.</summary>
+    private string? _selectedListJson;
+
+    /// <summary>An edit moved or removed the focused element, so the one now focused is scrolled to once the rows are rebuilt.</summary>
+    private bool _revealsFocusedElement;
 
     /// <summary>Each row showing "New...", with the field it offers it for: asked again whenever the source's NewRecordOffersVersion moves.</summary>
     private readonly List<(FieldRow Row, ContentSchema Schema, ContentField Field)> _newOfferRows = [];
@@ -249,6 +274,13 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         _host = host;
         _record = null;
         _rebuildRequested = false;
+        _rowSelection.Changed -= ShowSelection;
+        _rowSelection.RemoveRequested -= RemoveSelected;
+        _rowSelection.MoveRequested -= MoveSelected;
+        _rowSelection.Changed += ShowSelection;
+        _rowSelection.RemoveRequested += RemoveSelected;
+        _rowSelection.MoveRequested += MoveSelected;
+        _listRows.Clear();
         _rowsByPath.Clear();
         _newOfferRows.Clear();
         _decorations.Clear();
@@ -261,6 +293,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         {
             _collapsed.Clear();
             _opened.Clear();
+            ForgetSelection();
             _stateRecord = record;
             _rememberedScroll = Vector2.Zero;
         }
@@ -311,6 +344,8 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
     {
         _record = null;
         _rebuildRequested = false;
+        _listRows.Clear();
+        ForgetSelection();
         _rowsByPath.Clear();
         _newOfferRows.Clear();
         _decorations.Clear();
@@ -478,7 +513,9 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
             return;
         }
 
+        var hadHandleFocused = _listRows.Values.Any(static list => list.Headers.Any(static header => header.SelectionHandle is { IsFocused: true }));
         elementPool.CloseAllChildren(host);
+        _listRows.Clear();
         _rowsByPath.Clear();
         _newOfferRows.Clear();
         _decorations.Clear();
@@ -508,6 +545,164 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
                 row.BringToTopOfView();
             }
         }
+
+        RestoreSelection(host, hadHandleFocused);
+    }
+
+    /// <summary>
+    /// Shows the selection on rows just rebuilt, letting go of it when its list is no longer shown or was changed by
+    /// something else, and of each element hidden. A handle that had focus gives it to the focused element's new one, or to
+    /// the rows' own window, so a key pressed again is never taken by what is around the inspector.
+    /// </summary>
+    private void RestoreSelection(Window host, bool hadHandleFocused)
+    {
+        if (_selectedList is { } path)
+        {
+            if (_listRows.TryGetValue(path.Text, out var list) && JsonOf(path) == _selectedListJson)
+            {
+                _rowSelection.ShowOnly(ShownElementsOf(list));
+            }
+            else
+            {
+                ForgetSelection();
+            }
+        }
+
+        ShowSelection();
+        var reveals = _revealsFocusedElement;
+        _revealsFocusedElement = false;
+        if (FocusedElementHandle is { } handle)
+        {
+            if (hadHandleFocused)
+            {
+                focus(handle);
+            }
+
+            if (reveals)
+            {
+                handle.BringIntoView();
+            }
+        }
+        else if (hadHandleFocused)
+        {
+            focus(host);
+        }
+    }
+
+    private static List<int> ShownElementsOf(ListRows list) => [.. Enumerable.Range(0, list.Headers.Count).Where(index => list.Headers[index].IsVisible)];
+
+    private ListRows? SelectedListRows => _selectedList is { } path ? _listRows.GetValueOrDefault(path.Text) : null;
+
+    /// <summary>The handle of the element the keys move from; null for none.</summary>
+    private RowSelectionHandle? FocusedElementHandle =>
+        SelectedListRows is { } list && _rowSelection.FocusedRow is { } focused && focused < list.Headers.Count ? list.Headers[focused].SelectionHandle : null;
+
+    private string? JsonOf(ContentPath path) => _record?.Find(path)?.ToJsonString();
+
+    private void ForgetSelection()
+    {
+        _selectedList = null;
+        _selectedListJson = null;
+        _rowSelection.SetRows(0);
+    }
+
+    private IReadOnlyList<int> ElementsActedOnFrom(ListRows list, int index) => list.Path.Equals(_selectedList) ? _rowSelection.RowsActedOnFrom(index) : [index];
+
+    /// <summary>Shows which elements are selected, and has each one's buttons allow and say what they would do now.</summary>
+    private void ShowSelection()
+    {
+        foreach (var list in _listRows.Values)
+        {
+            var isSelectedList = list.Path.Equals(_selectedList);
+            for (var index = 0; index < list.Headers.Count; index++)
+            {
+                var header = list.Headers[index];
+                header.SelectionHandle?.Show(isSelectedList && _rowSelection.IsSelected(index), isSelectedList && _rowSelection.ShowsFocusOn(index));
+                EditableRowButtons.Show(ElementsActedOnFrom(list, index), list.Headers.Count, header.Buttons[0], header.Buttons[1], header.Buttons[2]);
+            }
+        }
+    }
+
+    private void ClickHandle(ListRows list, int index, RowSelectionHandle handle)
+    {
+        if (!list.Path.Equals(_selectedList))
+        {
+            _selectedList = list.Path;
+            _selectedListJson = JsonOf(list.Path);
+            _rowSelection.SetRows(list.Headers.Count);
+            _rowSelection.ShowOnly(ShownElementsOf(list));
+        }
+
+        _rowSelection.Click(index, handle.InputModifiers);
+    }
+
+    private bool OnHandleKeyPressed(RowSelectionHandle handle, Keys key)
+    {
+        if (_host is not { } host || !_rowSelection.HandleKey(key, handle.InputModifiers, (int)(host.ContentSize.Y / FieldRow.RowHeight)))
+        {
+            return false;
+        }
+
+        if (FocusedElementHandle is { } focused)
+        {
+            focus(focused);
+            focused.BringIntoView();
+        }
+
+        return true;
+    }
+
+    private void RemoveSelected(IReadOnlyList<int> indexes)
+    {
+        if (SelectedListRows is { } list)
+        {
+            RequestRemove(list, indexes);
+        }
+    }
+
+    private void MoveSelected(IReadOnlyList<int> indexes, int step)
+    {
+        if (SelectedListRows is { } list)
+        {
+            RequestMove(list, indexes, step);
+        }
+    }
+
+    private void RequestRemove(ListRows list, IReadOnlyList<int> indexes) =>
+        RequestElementsChange(
+            list,
+            indexes,
+            new ContentInspectorEdit($"Remove {NameOf(list, indexes)}", record => record.RemoveElements(list.ObjectPath, list.Field.Key, indexes), null, ChangesShape: true) { FieldPath = indexes.Count == 1 ? list.Path.Element(indexes[0]).Text : list.Path.Text },
+            () => _rowSelection.Removed(indexes));
+
+    private void RequestMove(ListRows list, IReadOnlyList<int> indexes, int step) =>
+        RequestElementsChange(
+            list,
+            indexes,
+            new ContentInspectorEdit($"Move {NameOf(list, indexes)} {(step < 0 ? "up" : "down")}", record => record.MoveElements(list.ObjectPath, list.Field.Key, indexes, step), null, ChangesShape: true) { FieldPath = list.Path.Text },
+            () => _rowSelection.Moved(indexes, step));
+
+    /// <summary>"Entries[2]", or "3 of Entries" for several.</summary>
+    private static string NameOf(ListRows list, IReadOnlyList<int> indexes)
+    {
+        var label = ContentFieldLabels.LabelOf(list.Field);
+        return indexes.Count == 1 ? $"{label}[{indexes[0]}]" : $"{indexes.Count} of {label}";
+    }
+
+    /// <summary>Asks for edit, which acts on the elements of list at indexes; once the owner has applied it, a selection in that list follows them.</summary>
+    private void RequestElementsChange(ListRows list, IReadOnlyList<int> indexes, ContentInspectorEdit edit, Action follow)
+    {
+        var before = JsonOf(list.Path);
+        Request(edit);
+        var after = JsonOf(list.Path);
+        if (after == before || !list.Path.Equals(_selectedList))
+        {
+            return;
+        }
+
+        _selectedListJson = after;
+        _revealsFocusedElement = _rowSelection.FocusedRow is { } focused && indexes.Contains(focused);
+        follow();
     }
 
     /// <summary>What the removed rows were built for: every Removed difference's place in the baseline, so a refresh that removes or brings back something rebuilds.</summary>
@@ -839,6 +1034,11 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
             return;
         }
 
+        if (field.ElementKind is null or ContentFieldKind.Object or ContentFieldKind.Polymorphic)
+        {
+            _listRows[path.Text] = new ListRows(objectPath, field, path, []);
+        }
+
         var index = 0;
         foreach (var element in value is { } array ? array.EnumerateArray().ToArray() : [])
         {
@@ -847,7 +1047,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
                 AddRemovedElementRow(removedElements.Dequeue(), field, depth + 1);
             }
 
-            BuildElement(element, field, schema, objectPath, path.Element(index), index, count, depth + 1);
+            BuildElement(element, field, objectPath, path.Element(index), index, depth + 1);
             index++;
         }
 
@@ -869,7 +1069,8 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         AddRemovedRow(removed, source.ElementTitle(field, removed.BaselinePath!.Last.Index, typeName), depth);
     }
 
-    private void BuildElement(JsonElement element, ContentField field, ContentSchema schema, ContentPath objectPath, ContentPath path, int index, int count, int depth, string? title = null, bool offersMoveAndDelete = true)
+    /// <param name="offersSelection">Whether it can be selected, moved and removed, as an element of a list shown whole (_listRows).</param>
+    private void BuildElement(JsonElement element, ContentField field, ContentPath objectPath, ContentPath path, int index, int depth, string? title = null, bool offersSelection = true)
     {
         var elementKind = field.ElementKind ?? ContentFieldKind.Object;
         if (elementKind is not (ContentFieldKind.Object or ContentFieldKind.Polymorphic))
@@ -880,15 +1081,36 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
 
         var isExpanded = !_collapsed.Contains(path.Text);
         var name = elementKind == ContentFieldKind.Polymorphic ? ContentSchemas.DiscriminatorOf(element) : null;
-        var header = offersMoveAndDelete
-            ? AddHeader(path, title ?? source.ElementTitle(field, index, name), depth, isCollapsible: true, isExpanded, [MoveUpLabel, MoveDownLabel, DeleteLabel], [index > 0, index < count - 1, true], buttonsFollowTitle: true)
-            : AddHeader(path, title ?? source.ElementTitle(field, index, name), depth, isCollapsible: true, isExpanded, []);
-        header.ButtonClicked += button => Request(button switch
+        var heading = title ?? source.ElementTitle(field, index, name);
+        if (offersSelection)
         {
-            0 => new ContentInspectorEdit($"Move {ContentFieldLabels.LabelOf(field)}[{index}] up", record => record.MoveElement(objectPath, field.Key, index, index - 1), null, ChangesShape: true) { FieldPath = objectPath.Key(field.Key).Text },
-            1 => new ContentInspectorEdit($"Move {ContentFieldLabels.LabelOf(field)}[{index}] down", record => record.MoveElement(objectPath, field.Key, index, index + 1), null, ChangesShape: true) { FieldPath = objectPath.Key(field.Key).Text },
-            _ => new ContentInspectorEdit($"Remove {ContentFieldLabels.LabelOf(field)}[{index}]", record => record.RemoveElement(objectPath, field.Key, index), null, ChangesShape: true) { FieldPath = path.Text },
-        });
+            var list = _listRows[path.Parent.Text];
+            var header = AddHeader(path, heading, depth, isCollapsible: true, isExpanded, [MoveUpLabel, MoveDownLabel, DeleteLabel], buttonsFollowTitle: true, hasSelectionHandle: true);
+            list.Headers.Add(header);
+            header.ButtonClicked += button =>
+            {
+                var indexes = ElementsActedOnFrom(list, index);
+                switch (button)
+                {
+                    case 0:
+                        RequestMove(list, indexes, -1);
+                        break;
+                    case 1:
+                        RequestMove(list, indexes, 1);
+                        break;
+                    default:
+                        RequestRemove(list, indexes);
+                        break;
+                }
+            };
+            var handle = header.SelectionHandle!;
+            handle.Clicked += _ => ClickHandle(list, index, handle);
+            handle.OnKeyPressed = key => OnHandleKeyPressed(handle, key);
+        }
+        else
+        {
+            AddHeader(path, heading, depth, isCollapsible: true, isExpanded, []);
+        }
 
         if (!isExpanded)
         {
@@ -1080,11 +1302,11 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         return row;
     }
 
-    private FieldSectionHeader AddHeader(ContentPath path, FormattedText title, int depth, bool isCollapsible, bool isExpanded, IReadOnlyList<FormattedText> buttons, IReadOnlyList<bool>? buttonsEnabled = null, FormattedText? hint = null, bool buttonsFollowTitle = false)
+    private FieldSectionHeader AddHeader(ContentPath path, FormattedText title, int depth, bool isCollapsible, bool isExpanded, IReadOnlyList<FormattedText> buttons, FormattedText? hint = null, bool buttonsFollowTitle = false, bool hasSelectionHandle = false)
     {
         var host = _host!;
         var header = elementPool.CreateElement<FieldSectionHeader>(host, RowOptions(FieldRow.RowHeight, WindowPalette.HeaderBackground));
-        header.Configure(title, depth, isCollapsible, isExpanded, buttons, buttonsEnabled, hint, buttonsFollowTitle);
+        header.Configure(title, depth, isCollapsible, isExpanded, buttons, hint: hint, buttonsFollowTitle: buttonsFollowTitle, hasSelectionHandle: hasSelectionHandle);
         header.ExpandToggled += expanded =>
         {
             if (expanded)
@@ -1177,7 +1399,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
             return;
         }
 
-        BuildElement(list[elementPath.Last.Index], field, schema, objectPath, elementPath, elementPath.Last.Index, list.GetArrayLength(), depth, title, offersMoveAndDelete: false);
+        BuildElement(list[elementPath.Last.Index], field, objectPath, elementPath, elementPath.Last.Index, depth, title, offersSelection: false);
     }
 
     /// <summary>Asks for element at the end of the list at listPath -- or, when null, what the list's own Add makes.</summary>
@@ -1209,7 +1431,14 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         };
     }
 
-    private void Request(ContentInspectorEdit edit) => EditRequested?.Invoke(edit);
+    private void Request(ContentInspectorEdit edit)
+    {
+        EditRequested?.Invoke(edit);
+        if (!edit.ChangesShape && _selectedList is { } path)
+        {
+            _selectedListJson = JsonOf(path);
+        }
+    }
 
     private void ApplyProblems()
     {

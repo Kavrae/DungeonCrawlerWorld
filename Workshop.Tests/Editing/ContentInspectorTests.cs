@@ -9,6 +9,7 @@ using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.UI;
 using UIEngine.UI.Fields;
+using UIEngine.UI.Selection;
 using Workshop.Editing;
 using static Workshop.Tests.Editing.EditingTestSchema;
 using UIEngine.TileMaps;
@@ -75,6 +76,7 @@ public sealed class ContentInspectorTests
             Pool.RegisterFactory(() => new MultiChoiceField(services, dropdowns));
             Pool.RegisterFactory(() => new FieldRow(services));
             Pool.RegisterFactory(() => new FieldSectionHeader(services));
+            Pool.RegisterFactory(() => new RowSelectionHandle(services));
             dropdowns.Initialize(Layers);
             Input = new UiInputController(Layers, ScreenSize, new PointerState(), [], [], dropdowns) { StartTextInput = static () => { }, StopTextInput = static () => { } };
 
@@ -114,13 +116,23 @@ public sealed class ContentInspectorTests
             Frame();
         }
 
-        public void Click(Point position)
+        public void Click(Point position, params Keys[] heldKeys)
         {
             Frame(Mouse(position, ButtonState.Released));
+            _keyboard = new KeyboardState(heldKeys);
             Frame(Mouse(position, ButtonState.Pressed));
             Frame(Mouse(position, ButtonState.Released));
+            _keyboard = new KeyboardState();
             Frame(Mouse(position, ButtonState.Released));
         }
+
+        /// <summary>The headings of list elements, in order: those with a selection handle.</summary>
+        public IReadOnlyList<FieldSectionHeader> Elements => [.. Headers.Where(header => header.SelectionHandle is not null)];
+
+        public void ClickHandle(int index, params Keys[] heldKeys) => Click(Elements[index].SelectionHandle!.Rectangle.Center, heldKeys);
+
+        /// <summary>The indexes of the elements shown selected.</summary>
+        public int[] SelectedElements => [.. Enumerable.Range(0, Elements.Count).Where(index => Elements[index].SelectionHandle!.IsSelected)];
 
         private static MouseState Mouse(Point position, ButtonState left) =>
             new(position.X, position.Y, 0, left, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
@@ -235,6 +247,146 @@ public sealed class ContentInspectorTests
         CollectionAssert.Contains(harness.Headers.Select(header => header.Title).ToArray(), "Lid");
         CollectionAssert.Contains(harness.FieldRows.Select(row => row.Description.Label.Text).ToArray(), "Height");
         Assert.IsFalse(harness.FieldRows.Any(row => row.ChildElements.OfType<Button>().Any(button => button.IsVisible)));
+    }
+
+    private static string FiveParts => BoxWith(",\"pr\":[" + string.Join(",", Enumerable.Range(1, 5).Select(length => $"{{\"$\":\"Peg\",\"ln\":{length}}}")) + "]");
+
+    private static string LengthsOf(EditableContentRecord record) =>
+        string.Concat(((System.Text.Json.Nodes.JsonArray)record.Find(ContentPath.Root.Key("pr"))!).Select(part => part!["ln"]!.ToJsonString()));
+
+    [TestMethod]
+    public void SeveralElementsSelected_AreRemovedByDelete_AsOneEdit_AndASecondDeleteIsTakenAndDoesNothing()
+    {
+        var (harness, record) = ShowCompared(FiveParts, FiveParts);
+        var keysPastTheInspector = new List<Keys>();
+        harness.Host.OnKeyPressed = key =>
+        {
+            keysPastTheInspector.Add(key);
+            return false;
+        };
+        harness.ClickHandle(0);
+        harness.ClickHandle(2, Keys.LeftControl);
+        harness.ClickHandle(4, Keys.LeftControl);
+        CollectionAssert.AreEqual(new[] { 0, 2, 4 }, harness.SelectedElements);
+        Assert.IsTrue(harness.Elements[0].IsExpanded, "A click on a handle never opens or closes its heading.");
+
+        harness.Press(Keys.Delete);
+
+        Assert.AreEqual("Remove 3 of Parts", Assert.ContainsSingle(harness.Edits).Description);
+        Assert.AreEqual("24", LengthsOf(record));
+        Assert.IsEmpty(harness.SelectedElements);
+
+        harness.Press(Keys.Delete);
+        Assert.HasCount(1, harness.Edits);
+        CollectionAssert.DoesNotContain(keysPastTheInspector, Keys.Delete);
+    }
+
+    [TestMethod]
+    public void TwoElementsApart_MoveUpTogether_StaySelected_AndStopAsABlock()
+    {
+        var (harness, record) = ShowCompared(FiveParts, FiveParts);
+        harness.ClickHandle(1);
+        harness.ClickHandle(3, Keys.LeftControl);
+
+        harness.Press(Keys.LeftControl, Keys.Up);
+
+        Assert.AreEqual("21435", LengthsOf(record));
+        CollectionAssert.AreEqual(new[] { 0, 2 }, harness.SelectedElements);
+        Assert.IsFalse(harness.Elements[2].Buttons[0].Enabled);
+
+        harness.Press(Keys.LeftControl, Keys.Up);
+        Assert.HasCount(1, harness.Edits);
+
+        harness.Click(harness.Elements[0].Buttons[1].Rectangle.Center);
+        Assert.AreEqual("12345", LengthsOf(record));
+        CollectionAssert.AreEqual(new[] { 1, 3 }, harness.SelectedElements);
+    }
+
+    [TestMethod]
+    public void AnUnselectedElementsButton_ActsOnItAlone_AndTheSelectionFollows()
+    {
+        var (harness, record) = ShowCompared(FiveParts, FiveParts);
+        harness.ClickHandle(2);
+        harness.ClickHandle(3, Keys.LeftShift);
+
+        harness.Click(harness.Elements[0].Buttons[2].Rectangle.Center);
+
+        Assert.AreEqual("Remove Parts[0]", harness.Edits[^1].Description);
+        Assert.AreEqual("2345", LengthsOf(record));
+        CollectionAssert.AreEqual(new[] { 1, 2 }, harness.SelectedElements);
+    }
+
+    [TestMethod]
+    public void AListChangedByAnythingElse_SelectsNothing_AndOneUnchangedKeepsItsSelection()
+    {
+        var (harness, record) = ShowCompared(FiveParts, FiveParts);
+        harness.ClickHandle(1);
+
+        harness.Inspector.RequestRebuild([]);
+        harness.Frame();
+        CollectionAssert.AreEqual(new[] { 1 }, harness.SelectedElements);
+
+        record.RemoveElement(ContentPath.Root, "pr", 0);
+        harness.Inspector.RequestRebuild([]);
+        harness.Frame();
+        Assert.IsEmpty(harness.SelectedElements);
+    }
+
+    [TestMethod]
+    public void AnUnselectedElementsButton_LeavesTheScrollWhereItWas()
+    {
+        var parts = BoxWith(",\"pr\":[" + string.Join(",", Enumerable.Range(1, 30).Select(length => $"{{\"$\":\"Peg\",\"ln\":{length}}}")) + "]");
+        var (harness, _) = ShowCompared(parts, parts);
+        harness.ClickHandle(0);
+        harness.Elements[25].BringIntoView();
+        var scroll = harness.Host.ScrollOffset;
+        Assert.IsGreaterThan(0f, scroll.Y);
+
+        harness.Click(harness.Elements[25].Buttons[0].Rectangle.Center);
+
+        Assert.AreEqual("Move Parts[25] up", Assert.ContainsSingle(harness.Edits).Description);
+        Assert.AreEqual(scroll, harness.Host.ScrollOffset);
+        CollectionAssert.AreEqual(new[] { 0 }, harness.SelectedElements);
+    }
+
+    [TestMethod]
+    public void WhenTheFocusedElementIsHidden_TheOthersStaySelected_ThroughAMove()
+    {
+        var current = FiveParts.Replace("\"ln\":2", "\"ln\":7").Replace("\"ln\":4", "\"ln\":9");
+        var (harness, record) = ShowCompared(FiveParts, current);
+        harness.Inspector.ShowsChangedOnly = true;
+        harness.Frame();
+        harness.ClickHandle(1);
+        harness.ClickHandle(3, Keys.LeftControl);
+
+        var length = harness.FieldRows.Last(row => row.IsVisible && row.Editor is NumericField);
+        harness.Click(length.Editor.Rectangle.Center);
+        ((NumericField)length.Editor).SetText("4");
+        Assert.IsTrue(length.CommitUncommitted());
+        harness.Inspector.RequestRebuild([]);
+        harness.Frame();
+        Assert.AreEqual("17345", LengthsOf(record));
+        CollectionAssert.AreEqual(new[] { 1 }, harness.SelectedElements);
+
+        harness.Click(harness.Elements[1].Buttons[1].Rectangle.Center);
+
+        Assert.AreEqual("13745", LengthsOf(record));
+        CollectionAssert.AreEqual(new[] { 2 }, harness.SelectedElements);
+    }
+
+    [TestMethod]
+    public void WithOnlyChangesShown_ASelectionNeverReachesAHiddenElement()
+    {
+        var current = FiveParts.Replace("\"ln\":2", "\"ln\":7").Replace("\"ln\":4", "\"ln\":9");
+        var (harness, record) = ShowCompared(FiveParts, current);
+        harness.Inspector.ShowsChangedOnly = true;
+        harness.Frame();
+        harness.ClickHandle(1);
+
+        harness.Press(Keys.LeftControl, Keys.A);
+        harness.Press(Keys.Delete);
+
+        Assert.AreEqual("135", LengthsOf(record));
     }
 
     [TestMethod]
