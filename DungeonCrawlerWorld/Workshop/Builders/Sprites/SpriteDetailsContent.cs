@@ -11,7 +11,8 @@ namespace Builders.Sprites;
 /// <remarks>
 /// Header is the name row, the selected cell's row ("Cell 2 of 5", its ‹ › arrows choosing the one before or after,
 /// CellChosen), then the placement preview drawing that cell (SpritePlacementPreview, on FootprintTiles) and, for a linked
-/// set or a wall, the link preview showing its variant set and marking its slot (SpriteLinkPreview). A click on a piece in
+/// set or a wall, the link preview showing its variant set and marking its slot (SpriteLinkPreview); for a sprite with sizes,
+/// the picture at each size the game draws icons at (SpriteSizesPreview). A click on a piece in
 /// either preview chooses the cell it was drawn from. It has no lines to compare, so Compare Previews puts the previews
 /// side by side.
 /// </remarks>
@@ -98,6 +99,16 @@ public sealed class SpriteDetailsContent(ElementServices services, SpriteCellDra
 
             PlacementPreview = preview;
         });
+        if (view.Entry.Sizes.Count > 0)
+        {
+            var sizes = SpriteSizesPreview.SizesOf(view.Entry, drawer.Sheets, GameIcons.DrawnPixels);
+            DetailsPreviewRow.Build<SpriteSizesPreview>(services.ElementPoolService, host, width, SpriteSizesPreview.HeightOf(sizes, width, GameIcons.Backgrounds.Count), preview =>
+            {
+                preview.Configure(drawer, GameIcons.Backgrounds);
+                preview.Show(view.Entry, sizes);
+            });
+        }
+
         if (view.Kind != SpriteEntryKind.Options)
         {
             DetailsPreviewRow.Build<SpriteLinkPreview>(services.ElementPoolService, host, width, SpriteLinkPreview.ShowsARoom(view) ? RoomPreviewHeight : LinkPreviewHeight, preview =>

@@ -24,8 +24,9 @@ elements".
 - **A count and a key look the same on a slot and a cell.** `ItemIconRenderer.QuantityFontFor` with `DrawQuantityBadge`, and
   `HotkeyKeyLabel`, are the only sizes and places. The count's left edge is the key's (`HotkeyKeyLabel.Padding`), and it stands clear of the
   bottom edge's inward glow. An item's cost is at the bottom right, since its count is at the left; an action's is at the left.
-- **The wider inventory** (920 px) takes most of a 1600 px screen:
-  - `TradeWindowRow` lays the inventory, the trade window and the shop out as one row.
+- **The wider inventory** (968 px) takes most of a 1600 px screen:
+  - `TradeWindowRow` lays the inventory, the trade window and the shop out as one row, narrowing the inventory
+    until they fit (one column of icons on a 1600 px screen); a trade closes the inventory, so nothing puts it back.
   - A comparison narrows the widest grid window when that lets all of them into its row (`ComparisonLayout`).
   - A shop or loot window is placed once it has fitted itself, by its own size (`TargetedWindowLifecycle`).
 

@@ -49,13 +49,20 @@ public interface ISpriteCellPicking
 /// sprite's first sheet, else the first sheet held. Going to a field inside a cell (a problem, a change) picks that cell.
 /// Changing one set's chance shares the rest among the others in proportion (Rebalanced), so the chances always add up to
 /// 100; New variant set copies the last set and gives the copy an equal share; Delete beside each set, while there are several, removes it
-/// and its slots, sharing its chance among the rest (WithoutSet). Each is one undo step.
+/// and its slots, sharing its chance among the rest (WithoutSet). Each is one undo step. A sprite of one cell has a second
+/// picker under its cells, its sizes (SpriteSizePicker), picked and edited as a cell is.
 /// </remarks>
 public sealed class SpriteInspectorSource(IContentInspectorSource inner, ElementPoolService elementPool, SpriteCellDrawer drawer)
     : DelegatingContentInspectorSource(inner)
 {
     /// <summary>The picker's heading.</summary>
     public const string CellsTitle = "Cells";
+
+    /// <summary>The sizes picker's heading.</summary>
+    public const string SizesTitle = "Sizes";
+
+    /// <summary>The list a sprite's sizes are in.</summary>
+    public static readonly ContentPath SizesPath = ContentPath.Root.Key(SpriteContentCodecs.SizesKey);
 
     private static readonly HashSet<string> PartTypeNames = new(StringComparer.Ordinal) { nameof(SpriteManifestEntry), nameof(SpriteManifestPart) };
 
@@ -92,7 +99,7 @@ public sealed class SpriteInspectorSource(IContentInspectorSource inner, Element
         PartTypeNames.Contains(schema.TypeName) && field.Key == SpriteContentCodecs.LinkingKey ? LinkingHint : base.HintFor(schema, field);
 
     public override bool IsShownByPicker(ContentSchema schema, ContentField field) =>
-        PartTypeNames.Contains(schema.TypeName) && field.Key is SpriteContentCodecs.CellsKey or SpriteContentCodecs.VariantWeightsKey || base.IsShownByPicker(schema, field);
+        PartTypeNames.Contains(schema.TypeName) && field.Key is SpriteContentCodecs.CellsKey or SpriteContentCodecs.VariantWeightsKey or SpriteContentCodecs.SizesKey || base.IsShownByPicker(schema, field);
 
     private static readonly SpriteEntryKind[] KindsInOrder = [SpriteEntryKind.Options, SpriteEntryKind.LinkedSet, SpriteEntryKind.Wall];
 
@@ -132,11 +139,11 @@ public sealed class SpriteInspectorSource(IContentInspectorSource inner, Element
         _ => "Options",
     };
 
-    public override ContentInspectorPicker? PickerFor(ContentSchema schema) => schema.TypeName switch
+    public override IReadOnlyList<ContentInspectorPicker> PickersFor(ContentSchema schema, JsonElement json) => schema.TypeName switch
     {
-        nameof(SpriteManifestEntry) => PickerOf(0),
-        nameof(SpriteManifestPart) => PickerOf(1),
-        _ => base.PickerFor(schema),
+        nameof(SpriteManifestEntry) => InspectedWith(0) is var (_, view) && (view.Entry.Sizes.Count > 0 || SpritePartEdits.CanHaveSizes(view.Entry)) ? [PickerOf(0), SizesPicker()] : [PickerOf(0)],
+        nameof(SpriteManifestPart) => [PickerOf(1)],
+        _ => base.PickersFor(schema, json),
     };
 
     public override void FocusingField(ContentPath path)
@@ -152,6 +159,27 @@ public sealed class SpriteInspectorSource(IContentInspectorSource inner, Element
     /// <summary>The picker of part partIndex -- the face's (or an options sprite's) at the root, a wall top's under Top -- each under its own Linking.</summary>
     private ContentInspectorPicker PickerOf(int partIndex) =>
         new(CellsTitle, SpriteContentCodecs.CellsKey, (json, width) => HeightOf(partIndex, width), fill => Fill(partIndex, fill), (json, _) => PickedElement(partIndex, json), ElementTitle);
+
+    /// <summary>The picker of the sprite's sizes, under its cells: only for a sprite that may have sizes, or that has some to remove.</summary>
+    private ContentInspectorPicker SizesPicker() =>
+        new(SizesTitle, SpriteContentCodecs.CellsKey,
+            (_, width) => SpriteSizePicker.HeightOf(InspectedWith(0)?.View.Entry.Sizes.Count ?? 0, width),
+            FillSizes,
+            (_, _) => InspectedWith(0) is var (id, view) && Picking?.SelectedCellOf(id) is { IsSize: true } size && size.CellIn(view) is not null ? SizesPath.Element(size.CellIndex) : null,
+            ElementTitle);
+
+    private void FillSizes(ContentInspectorPickerFill fill)
+    {
+        if (InspectedWith(0) is not var (id, view) || Picking is not { } picking)
+        {
+            return;
+        }
+
+        SpriteSizePicker.Build(elementPool, fill.Host, fill.Width, drawer, view, picking.SelectedCellOf(id), cell => WorstProblemOf(fill.Problems, cell),
+            chosen: cell => picking.ChooseCell(id, cell),
+            added: () => picking.Edit(id, entry => SpritePartEdits.AddSize(entry, drawer.Sheets)),
+            removed: cell => picking.Edit(id, entry => SpritePartEdits.RemoveSize(entry, cell.CellIndex)));
+    }
 
     /// <summary>The inspected sprite as last decoded, when it has part partIndex.</summary>
     private (Guid Id, SpriteEntryView View)? InspectedWith(int partIndex) =>
@@ -318,10 +346,15 @@ public sealed class SpriteInspectorSource(IContentInspectorSource inner, Element
         });
     }
 
-    /// <summary>The cell of part partIndex picked, json being the part: the one chosen while the part holds it, else the sprite's first when that is in this part; null when the chosen cell is in the other part.</summary>
+    /// <summary>The cell of part partIndex picked, json being the part: the one chosen while the part holds it, else the sprite's first when that is in this part; null when the chosen cell is in the other part, or is a size.</summary>
     private ContentPath? PickedElement(int partIndex, JsonElement json)
     {
         if (InspectedWith(partIndex) is not var (id, view) || Picking is not { } picking)
+        {
+            return null;
+        }
+
+        if (picking.SelectedCellOf(id) is { IsSize: true } size && size.CellIn(view) is not null)
         {
             return null;
         }

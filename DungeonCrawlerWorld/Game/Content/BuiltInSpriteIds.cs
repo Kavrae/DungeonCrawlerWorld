@@ -1,6 +1,6 @@
 namespace Game.Content;
 
-/// <summary>The sprites game definitions and systems name, by their Guids in the Sprites table: blueprints' appearances and loot boxes.</summary>
+/// <summary>The sprites game definitions and systems name, by their Guids in the Sprites table: blueprints' appearances, loot boxes and tomes.</summary>
 /// <remarks>
 /// Code names a sprite through one of these, never a Guid literal, until blueprints are content with sprite references of their own.
 /// The Guids were derived from each sprite's name when the table was made (SpriteManifestEntry.IdFor) and are fixed since: renaming a
@@ -19,7 +19,7 @@ public static class BuiltInSpriteIds
     public static readonly Guid AntiMagicShrine = new("a4d4b595-6ec4-8d7b-9eaf-76995f306218");
 
     /// <summary>An item pile on the ground.</summary>
-    public static readonly Guid LootBag = new("faf3d180-b988-85cc-99ec-c2b6796ae71c");
+    public static readonly Guid LootBag = new("e84527ad-6ed5-452f-a311-23a12423c4e9");
 
     public static readonly Guid ShopStand = new("f131b4cb-6bf4-854a-98ea-82d2cdd8797a");
 
@@ -35,9 +35,15 @@ public static class BuiltInSpriteIds
     /// <summary>A loot box of any type that names no sprite of its own; its rarity is the frame drawn around it, never another sprite or a tint.</summary>
     public static readonly Guid Lootbox = new("122a1799-befb-8ec1-8499-5dc6e25d5abc");
 
+    /// <summary>Every tome, whatever spell it teaches.</summary>
+    public static readonly Guid Tome = new("dd563e50-1c53-4346-bbf0-8b6632584992");
+
     /// <summary>The sprites blueprints draw: the code users the Workshop lists for each, until blueprints are content.</summary>
     public static readonly IReadOnlyList<Guid> UsedByBlueprints = [Player, Goblin, Shrine, AntiLiteracyShrine, AntiMagicShrine, LootBag, ShopStand, Chest, ChestOpen, WallTorch];
 
     /// <summary>The sprites loot box types draw: the code users the Workshop lists for each.</summary>
     public static readonly IReadOnlyList<Guid> UsedByLootboxes = [Lootbox];
+
+    /// <summary>The sprites tomes draw: the code users the Workshop lists for each.</summary>
+    public static readonly IReadOnlyList<Guid> UsedByTomes = [Tome];
 }

@@ -29,7 +29,7 @@
   the placement preview draws it, the link preview shows its variant set with the selected slot outlined, and the
   inspector builds its fields under the picker. Sprite Details is only the name, the cell arrows (one width) and the
   previews: what it said about a cell or a sprite is the inspector's.
-- **The cell picker.** `IContentInspectorSource.PickerFor` names, for an object's schema, a `ContentInspectorPicker`:
+- **The cell picker.** `IContentInspectorSource.PickersFor` names, for an object and its schema, each `ContentInspectorPicker`:
   a block drawn by the source (placed at the top or before a field), the element it picks (built under it, at its own
   path, by the inspector's own element rows) and an `AddTo` that appends an element the source gives. `IsShownByPicker`
   leaves out the list rows it stands for. The Sprites tab's (`SpriteInspectorSource`, over the game's source through

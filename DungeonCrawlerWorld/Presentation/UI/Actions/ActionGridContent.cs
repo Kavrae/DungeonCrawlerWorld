@@ -52,8 +52,8 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
 {
     private static readonly Vector2 IconCellSize = InventoryGridContent.CellSize;
 
-    /// <summary>A card is as wide as an inventory card (InventoryGridContent.ShopCellWidthMultiplier squares), one square tall.</summary>
-    private static readonly Vector2 CardCellSize = new(InventoryGridContent.CellSize.X * InventoryGridContent.ShopCellWidthMultiplier, InventoryGridContent.CellSize.Y);
+    /// <summary>A card is as wide as an inventory card (InventoryGridContent.CardWidth), one square tall.</summary>
+    private static readonly Vector2 CardCellSize = new(InventoryGridContent.CardWidth, InventoryGridContent.CellSize.Y);
     private const float CellGap = InventoryGridContent.CellGap;
 
     private readonly List<ActionCell> _cells = [];

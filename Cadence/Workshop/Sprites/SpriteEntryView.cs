@@ -58,7 +58,7 @@ public sealed record SpriteEntryView(SpriteManifestEntry Entry, SpriteEntryKind 
             ? [new("Face", face, LayoutOf(face.Linking), 0), new("Top", entry.Top!, LayoutOf(entry.Top!.Linking), face.HeightRows(sheets))]
             : [new(kind == SpriteEntryKind.LinkedSet ? "Linked set" : "Options", face, LayoutOf(face.Linking), 0)];
 
-        var entrySheets = parts.SelectMany(static part => part.Part.Cells).OfType<SpriteManifestCell>().Select(cell => cell.SheetId).Distinct()
+        var entrySheets = entry.AllCells.Select(static cell => cell.SheetId).Distinct()
             .Select(id => sheets.TryGet(id, out var sheet) ? sheet : null).OfType<SpriteSheetRecord>().ToList();
         return new SpriteEntryView(entry, kind, parts, entrySheets, ProblemsOf(entry, parts, sheets, entrySheets, sheetExists, reachBox));
     }

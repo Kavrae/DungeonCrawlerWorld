@@ -92,7 +92,7 @@ public sealed class InspectionWindowContent(
     private const float RowHeight = 16f;
     private const float RowTextGap = 6f;
     private const float BarHeight = 8f;
-    private const float CharacteristicIconSize = 20f;
+    private const float CharacteristicIconSize = 24f;
     private const float CharacteristicIconGap = 4f;
     private const float CharacteristicRowGapAbove = 6f;
     private const float CharacteristicRowGapBelow = 2f;

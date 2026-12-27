@@ -66,7 +66,7 @@ public enum ContentReferenceKind : byte
     /// <summary>Code lays a terrain, named by its Guid (TestMapBuilder.TerrainUsed, StructureAdminCommands.TerrainUsed, AreaPreviewBuild.TerrainUsed).</summary>
     LaysTerrainInCode,
 
-    /// <summary>Code draws a sprite, named by its Guid (BuiltInSpriteIds.UsedByBlueprints, UsedByLootboxes; PresentationSpriteIds.UsedByTheInterface).</summary>
+    /// <summary>Code draws a sprite, named by its Guid (BuiltInSpriteIds.UsedByBlueprints, UsedByLootboxes, UsedByTomes; PresentationSpriteIds.UsedByTheInterface).</summary>
     DrawsSpriteInCode,
 }
 
@@ -172,6 +172,7 @@ public sealed class ContentReferenceIndex
         AddCodeTerrainReferences(MapPreviewsRecord, Builders.MapAreas.AreaPreviewBuild.TerrainUsed, catalogs);
         AddCodeSpriteReferences(BlueprintsCodeRecord, Game.Content.BuiltInSpriteIds.UsedByBlueprints);
         AddCodeSpriteReferences(LootboxesCodeRecord, Game.Content.BuiltInSpriteIds.UsedByLootboxes);
+        AddCodeSpriteReferences(TomesCodeRecord, Game.Content.BuiltInSpriteIds.UsedByTomes);
         AddCodeSpriteReferences(InterfaceCodeRecord, Presentation.Rendering.PresentationSpriteIds.UsedByTheInterface);
     }
 
@@ -194,6 +195,8 @@ public sealed class ContentReferenceIndex
     private static readonly ContentRecord LootboxesCodeRecord = new(ContentRecordKind.Code, new Guid("6f1d2c8a-3b4e-4d5f-9a6b-7c8d9e0f1005"), "Loot boxes (code)");
 
     private static readonly ContentRecord InterfaceCodeRecord = new(ContentRecordKind.Code, new Guid("6f1d2c8a-3b4e-4d5f-9a6b-7c8d9e0f1006"), "Interface (code)");
+
+    private static readonly ContentRecord TomesCodeRecord = new(ContentRecordKind.Code, new Guid("6f1d2c8a-3b4e-4d5f-9a6b-7c8d9e0f1007"), "Tomes (code)");
 
     private static ContentRecord AuraRecord(AuraDefinition aura) => new(ContentRecordKind.Aura, aura.Id, aura.Name);
 

@@ -46,7 +46,7 @@ public abstract class DelegatingContentInspectorSource(IContentInspectorSource i
 
     public virtual FormattedText? SelectRecordOffer(ContentSchema schema, ContentField field) => inner.SelectRecordOffer(schema, field);
 
-    public virtual ContentInspectorPicker? PickerFor(ContentSchema schema) => inner.PickerFor(schema);
+    public virtual IReadOnlyList<ContentInspectorPicker> PickersFor(ContentSchema schema, JsonElement json) => inner.PickersFor(schema, json);
 
     public virtual bool IsShownByPicker(ContentSchema schema, ContentField field) => inner.IsShownByPicker(schema, field);
 

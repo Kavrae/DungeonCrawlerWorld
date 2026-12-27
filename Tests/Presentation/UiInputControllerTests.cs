@@ -3003,8 +3003,8 @@ public sealed class UiInputControllerTests
         controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Released));
         controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Pressed));
 
-        Assert.AreEqual(InventoryGridContent.CellSize.Y, controller.ContentDragSourceSize.X, "The drag ghost must stay a square icon at the cell's own height, not stretch to the card's width.");
-        Assert.AreEqual(InventoryGridContent.CellSize.Y, controller.ContentDragSourceSize.Y);
+        Assert.AreEqual(potionCell.ContentSize.Y, controller.ContentDragSourceSize.X, "The drag ghost must stay a square the size of the card's icon, not stretch to the card's width.");
+        Assert.AreEqual(potionCell.ContentSize.Y, controller.ContentDragSourceSize.Y);
     }
 
     /// <summary>

@@ -19,6 +19,7 @@ internal enum HudHeldEffectKind : byte
 /// <param name="StackCount">A status effect's stacks, as its title counts them.</param>
 /// <param name="FirstModifier">The first of a modifier group's members in the Health window's order, with no time left: what the group's icon, title and order are read from.</param>
 /// <param name="ModifierCount">How many modifiers share the icon.</param>
+/// <param name="ConditionIcon">The icon of the damage type a modifier group is limited to, drawn in the icon's bottom-left corner; null for none.</param>
 internal readonly record struct HudHeldEffect(
     HudHeldEffectKind Kind,
     HeldEffectIcon Icon,
@@ -28,7 +29,8 @@ internal readonly record struct HudHeldEffect(
     int StackCount = 0,
     HealthWindow.ModifierRow FirstModifier = default,
     int ModifierCount = 0,
-    ImmunityDefinition? Immunity = null)
+    ImmunityDefinition? Immunity = null,
+    HeldEffectIcon? ConditionIcon = null)
 {
     public StatModifierTarget ModifierTarget => FirstModifier.Target;
 

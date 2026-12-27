@@ -111,7 +111,7 @@ public static class SpriteCellPicker
                 var position = new Vector2(cellIndex % columns * (TileSize + TileGap), y + cellIndex / columns * (TileSize + TileGap));
                 if (cellIndex == cells.Count)
                 {
-                    AddPlusTile(elementPool, host, position, $"Add a cell to the {part.Label.ToLowerInvariant()}", actions.Added);
+                    AddPlusTile(elementPool, host, position, $"Add a cell to the {part.Label.ToLowerInvariant()}", actions.Added, view.Entry.Sizes.Count > 0 && cells.Count > 0 ? SpritePartEdits.OneCellWithSizes : null);
                 }
                 else
                 {
@@ -258,7 +258,7 @@ public static class SpriteCellPicker
         host.AddChild(deleteButton);
     }
 
-    private static void AddLabel(ElementPoolService elementPool, Window host, Vector2 position, float width, float height, string text, Color color)
+    internal static void AddLabel(ElementPoolService elementPool, Window host, Vector2 position, float width, float height, string text, Color color)
     {
         var label = elementPool.CreateElement<Label>(host, new ElementOptions
         {
@@ -273,38 +273,50 @@ public static class SpriteCellPicker
     {
         var manifestCell = cell.CellIn(view);
         var isSelected = cell == selected;
+        var part = view.Parts[cell.PartIndex];
+        var fallback = part.Layout is { } layout ? FallbackFor(part.Part.Cells, layout, cell.CellIndex) : null;
+        AddTile(elementPool, host, position, isSelected, TooltipOf(view, cell, manifestCell, drawer.Sheets),
+            tile => tile.Configure(drawer, part.Part, manifestCell, fallback, isSelected, manifestCell is null ? null : problemOf(cell)),
+            () => actions.Chosen(cell),
+            manifestCell is null ? null : (part.Layout is null ? "Remove this option" : "Empty this slot", () => actions.Removed(cell)));
+    }
+
+    /// <summary>A picture on a button that picks it, with a close button at its top right when close has a tooltip and an action.</summary>
+    internal static void AddTile(ElementPoolService elementPool, Window host, Vector2 position, bool isSelected, FormattedText tooltip, Action<SpriteCellTile> configure, Action chosen, (string Tooltip, Action Pressed)? close)
+    {
         var button = TileButton(elementPool, host, position);
         button.IsSelected = isSelected;
-        button.TooltipText = TooltipOf(view, cell, manifestCell, drawer.Sheets);
+        button.TooltipText = tooltip;
         var tile = elementPool.CreateElement<SpriteCellTile>(button, new ElementOptions
         {
             Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, DisplayMode = ElementDisplayMode.Fill, IsTransparent = true },
             Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
         });
-        var fallback = view.Parts[cell.PartIndex].Layout is { } layout ? FallbackFor(view.Parts[cell.PartIndex].Part.Cells, layout, cell.CellIndex) : null;
-        tile.Configure(drawer, view.Parts[cell.PartIndex].Part, manifestCell, fallback, isSelected, manifestCell is null ? null : problemOf(cell));
+        configure(tile);
         button.AddChild(tile);
-        button.Clicked += _ => actions.Chosen(cell);
-        if (manifestCell is not null)
+        button.Clicked += _ => chosen();
+        if (close is { } closing)
         {
-            var close = elementPool.CreateElement<Button>(button, new ElementOptions
+            var closeButton = elementPool.CreateElement<Button>(button, new ElementOptions
             {
                 Layout = new ElementLayoutOptions { RelativePosition = new Vector2(TileSize - CloseButtonSize - 2f, 2f), Size = new Vector2(CloseButtonSize, CloseButtonSize), DisplayMode = ElementDisplayMode.Fixed },
             });
-            close.SetText(CloseText);
-            close.TooltipText = view.Parts[cell.PartIndex].Layout is null ? "Remove this option" : "Empty this slot";
-            close.Clicked += _ => actions.Removed(cell);
-            button.AddChild(close);
+            closeButton.SetText(CloseText);
+            closeButton.TooltipText = closing.Tooltip;
+            closeButton.Clicked += _ => closing.Pressed();
+            button.AddChild(closeButton);
         }
 
         host.AddChild(button);
     }
 
-    private static void AddPlusTile(ElementPoolService elementPool, Window host, Vector2 position, string tooltip, Action added)
+    /// <param name="refusal">Why nothing can be added now, which greys the tile and is its tooltip; null when something can.</param>
+    internal static void AddPlusTile(ElementPoolService elementPool, Window host, Vector2 position, string tooltip, Action added, string? refusal = null)
     {
         var button = TileButton(elementPool, host, position);
         button.SetText(AddText);
-        button.TooltipText = tooltip;
+        button.TooltipText = refusal ?? tooltip;
+        button.Enabled = refusal is null;
         button.Clicked += _ => added();
         host.AddChild(button);
     }
@@ -415,7 +427,7 @@ public static class SpriteCellPicker
     /// <summary>The variant sets a linked part shows: every set it has begun, at least one.</summary>
     private static int SetsShown(int cellCount, SpriteLinkLayout layout) => Math.Max(1, (cellCount + layout.SlotCount - 1) / layout.SlotCount);
 
-    private static int ColumnsAt(float width) => Math.Max(1, (int)((width + TileGap) / (TileSize + TileGap)));
+    internal static int ColumnsAt(float width) => Math.Max(1, (int)((width + TileGap) / (TileSize + TileGap)));
 
-    private static int RowsOfOptions(int tiles, int columns) => (tiles + columns - 1) / columns;
+    internal static int RowsOfOptions(int tiles, int columns) => (tiles + columns - 1) / columns;
 }

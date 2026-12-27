@@ -96,6 +96,14 @@ public sealed class SpriteSheetView(ElementServices services)
                 }
             }
         }
+
+        for (var sizeIndex = 0; sizeIndex < entry.Entry.Sizes.Count; sizeIndex++)
+        {
+            if (entry.Entry.Sizes[sizeIndex].Cell is var sizeCell && sizeCell.SheetId == sheet.Id)
+            {
+                _markedCells.Add((sizeCell.SourceRectangleOn(sheet), SpritesTabPalette.SizeOutline, SpriteCellSelection.OfSize(sizeIndex)));
+            }
+        }
     }
 
     public override void DrawContent(GameTime gameTime)

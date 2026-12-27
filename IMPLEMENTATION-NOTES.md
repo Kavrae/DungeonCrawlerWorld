@@ -133,6 +133,7 @@ file per rule or feature. Open work is in `TODO.md`, pre-execution design in a `
 - [Picking by the drawn sprite, outlines, silhouettes and item labels (2026-12-22)](ImplementationNotes/picking-outlines-silhouettes-labels.md)
 - [The sprite effect: shaders, SpriteEffectBatch, the gradient glow and outlined map text](ImplementationNotes/sprite-effect.md) -- shaders, the batch, glows, clipping, outlined text
 - [Sprite fit outside the map (2026-11-20)](ImplementationNotes/sprite-fit.md)
+- [Icon art: the look, and how an icon is made (2026-12-26)](ImplementationNotes/icon-art.md) -- the tattoo style, families, contrast rules, adding an icon
 
 ## UIEngine: the framework
 

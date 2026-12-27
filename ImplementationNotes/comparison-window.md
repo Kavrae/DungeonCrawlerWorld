@@ -38,7 +38,7 @@ never re-laid on a hover or click, so nothing moves under the pointer:
   actions the Actions window -- go in one row along the top of the usable area (right of the sidebar, above the
   hotbar fully expanded), centred, each its own width and shrunk to the height left above the comparison's budget
   (`HeightBudget` 500, the worst built-in pair with its top row) in whole icon rows, never fewer than
-  `MinimumGridRows` (3; at 1600x900, 229 px). One the row has no room for is left where it is; the anchor's window is
+  `MinimumGridRows` (3; at 1600x900, 235 px). One the row has no room for is left where it is; the anchor's window is
   always taken.
 - The Comparison window goes centred below, a `Gap` under the row, and grows downward to the hotbar, scrolling past it.
 - Each grid window holds a locked, scrolling `TemporaryPlacement` (`Element.PlaceTemporarily`): no move or resize

@@ -30,12 +30,10 @@ public sealed class ShopWindow(
 {
     private InventoryDropTarget? _dropTarget;
 
-    private static readonly float CardWidth = InventoryGridContent.CellSize.X * InventoryGridContent.ShopCellWidthMultiplier;
-
     /// <summary>Two cards a row -- a scannable list, tall rather than wide.</summary>
     private const int CardColumns = 2;
 
-    private static readonly float CardColumnsWidth = CardColumns * CardWidth + (CardColumns - 1) * InventoryGridContent.CellGap;
+    private static readonly float CardColumnsWidth = CardColumns * InventoryGridContent.CardWidth + (CardColumns - 1) * InventoryGridContent.CellGap;
 
     /// <summary>As many squares as fit the two cards' width.</summary>
     private static readonly int IconColumns = (int)((CardColumnsWidth + InventoryGridContent.CellGap) / (InventoryGridContent.CellSize.X + InventoryGridContent.CellGap));
@@ -45,7 +43,7 @@ public sealed class ShopWindow(
     /// <summary>Two cards and a scrollbar's room, so the window keeps its width whether or not its list scrolls, and in either view.</summary>
     protected override float? FixedWindowWidth => CardColumnsWidth + WindowChrome.ScrollbarThickness + ContentInset.X;
 
-    protected override float GridCellWidth => GridViewSetting.ShowsCards ? CardWidth : InventoryGridContent.CellSize.X;
+    protected override float GridCellWidth => GridViewSetting.ShowsCards ? InventoryGridContent.CardWidth : InventoryGridContent.CellSize.X;
 
     /// <summary>The shop's view (GridViewSettings.Shop), which the player's inventory beside it follows.</summary>
     protected override GridViewSetting GridViewSetting => InventoryServices.GridViews.Shop;

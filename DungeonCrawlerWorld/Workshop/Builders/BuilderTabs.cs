@@ -61,7 +61,7 @@ public static class BuilderTabs
         var drawer = new SpriteCellDrawer(uiEngine.SpriteSheetService, () => heldSheets.Current, spritesheetFiles.Exists, GameMapView.Projection, GameMapView.DefaultTileScale);
         SpritesTab.RegisterElementFactories(uiEngine.ElementPoolService, uiEngine.ElementServices, drawer);
         ContentEditingTable<SpriteManifestEntry>? spritesTable = null;
-        Func<Guid, int> spritesDrawingFrom = sheetId => spritesTable?.Documents.Count(document => document.LastGood.Cells.Concat(document.LastGood.Top?.Cells ?? []).Any(cell => cell?.SheetId == sheetId)) ?? 0;
+        Func<Guid, int> spritesDrawingFrom = sheetId => spritesTable?.Documents.Count(document => document.LastGood.AllCells.Any(cell => cell.SheetId == sheetId)) ?? 0;
         Func<SpriteSheetRecord, float> gameScaleOf = sheet => SpriteGameScale.Of(spritesTable?.Documents.Select(static document => document.LastGood) ?? [], sheet, drawer.GameTileWidth);
         RegisterElementFactories(uiEngine, workspace.Session, new AreaPreviewCache(buildPreviewSession, workspace), drawer, replaces: false);
         var editing = new ContentEditing(workspace, session => RegisterElementFactories(uiEngine, session, new AreaPreviewCache(buildPreviewSession, workspace), drawer, replaces: true));

@@ -514,4 +514,25 @@ public sealed class HotbarControllerTests
         CollectionAssert.AreEqual(new[] { Keys.Y, Keys.U, Keys.I, Keys.O, Keys.P }, sidebar.Select(entry => entry.Key!.Value).ToArray());
         Assert.IsTrue(sidebar.All(entry => !HotkeySlotLayout.IsLocked(entry.Slot, unlockedExpansionSlots: 0)));
     }
+
+    [TestMethod]
+    public void TheMenuSidebarsSlots_AreTheHotbarsSlotSize()
+    {
+        var (parts, _) = BuildWithMenuCommandOn(HotkeySlot.Menu2, TestMenuCommandId);
+        var sidebarWindow = TestElementPoolServiceFactory.Create(TestFonts.Shared).CreateElement<Window>(null, new ElementOptions
+        {
+            Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
+            Layout = new ElementLayoutOptions { Size = HotbarContent.MenuSidebarSize, DisplayMode = ElementDisplayMode.Fixed },
+            Chrome = new ElementChromeOptions { ShowTitle = false, ShowBorder = false },
+        });
+        sidebarWindow.Initialize();
+
+        parts.HotbarContent.AddMenuSidebar(sidebarWindow);
+
+        foreach (var entry in HotkeySlotLayout.Entries.Where(entry => entry.Category == HotkeyCategory.Menu))
+        {
+            var bounds = parts.HotbarContent.FindSlotElement(entry.Slot)!.Rectangle;
+            Assert.AreEqual(((int)HotbarContent.SlotSize.X, (int)HotbarContent.SlotSize.Y), (bounds.Width, bounds.Height), entry.Slot.ToString());
+        }
+    }
 }

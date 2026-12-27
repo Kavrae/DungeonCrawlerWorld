@@ -6,6 +6,7 @@ using Game.Modules.StatusEffects;
 using Game.Tags;
 using Presentation.Rendering;
 using Presentation.UI;
+using Tests.UIEngine;
 
 namespace Tests.Presentation;
 
@@ -29,11 +30,11 @@ public sealed class HeldEffectIconsTests
     }
 
     [TestMethod]
-    public void AStatusEffectThatDealsDamage_HasItsDamageTypesSprite_AndParalysisHasNone()
+    public void AStatusEffectThatDealsDamage_HasItsDamageTypesSprite_AndParalysisItsOwn()
     {
         Assert.AreEqual(PresentationSpriteIds.FireDamage, HeldEffectIcons.StatusEffect(StatusEffectType.Burning).SpriteId);
         Assert.AreEqual(PresentationSpriteIds.ToxicDamage, HeldEffectIcons.StatusEffect(StatusEffectType.Poison).SpriteId);
-        Assert.IsNull(HeldEffectIcons.StatusEffect(StatusEffectType.Paralysis).SpriteId);
+        Assert.AreEqual(PresentationSpriteIds.Paralysis, HeldEffectIcons.StatusEffect(StatusEffectType.Paralysis).SpriteId);
     }
 
     [TestMethod]
@@ -73,6 +74,32 @@ public sealed class HeldEffectIconsTests
         foreach (var target in Enum.GetValues<StatModifierTarget>())
         {
             Assert.AreNotEqual("?", HeldEffectIcons.Modifier(target, StatModifierPolarity.Buff, GameplayTag.None).Glyph, target.ToString());
+        }
+    }
+
+    [TestMethod]
+    public void AModifiersSprite_IsChosenByWhatItChanges_WhateverItsConditionOrPolarity()
+    {
+        var damage = HeldEffectIcons.Modifier(StatModifierTarget.OutgoingDamage, StatModifierPolarity.Buff, GameplayTag.None);
+
+        Assert.AreEqual(PresentationSpriteIds.DamageDealtModifier, damage.SpriteId);
+        Assert.AreEqual(damage.SpriteId, HeldEffectIcons.Modifier(StatModifierTarget.OutgoingDamage, StatModifierPolarity.Debuff, GameTags.DamageFire).SpriteId);
+        Assert.AreEqual(PresentationSpriteIds.DamageTakenModifier, HeldEffectIcons.Modifier(StatModifierTarget.IncomingDamage, StatModifierPolarity.Buff, GameplayTag.None).SpriteId);
+        Assert.AreEqual(PresentationSpriteIds.MovementSpeedModifier, HeldEffectIcons.Modifier(StatModifierTarget.MovementCooldownFrames, StatModifierPolarity.Buff, GameplayTag.None).SpriteId);
+        Assert.AreEqual(PresentationSpriteIds.EffectDurationModifier, HeldEffectIcons.Modifier(StatModifierTarget.IncomingDebuffDuration, StatModifierPolarity.Buff, GameplayTag.None).SpriteId);
+    }
+
+    [TestMethod]
+    public void EveryModifierTarget_AndEveryStatusEffect_HasASpriteInTheSpritesTable()
+    {
+        foreach (var target in Enum.GetValues<StatModifierTarget>())
+        {
+            Assert.IsNotNull(TestSprites.Resolver.FirstOrNull(HeldEffectIcons.Modifier(target, StatModifierPolarity.Buff, GameplayTag.None).SpriteId), target.ToString());
+        }
+
+        foreach (var effectType in Enum.GetValues<StatusEffectType>())
+        {
+            Assert.IsNotNull(TestSprites.Resolver.FirstOrNull(HeldEffectIcons.StatusEffect(effectType).SpriteId), effectType.ToString());
         }
     }
 

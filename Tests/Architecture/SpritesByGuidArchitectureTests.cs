@@ -22,6 +22,7 @@ public sealed class SpritesByGuidArchitectureTests
     [
         (Path.Combine("Game", "Blueprints"), BuiltInSpriteIds.UsedByBlueprints, "BuiltInSpriteIds.UsedByBlueprints"),
         (Path.Combine("Game", "Modules", "Lootboxes"), BuiltInSpriteIds.UsedByLootboxes, "BuiltInSpriteIds.UsedByLootboxes"),
+        (Path.Combine("Game", "Modules", "Inventory"), BuiltInSpriteIds.UsedByTomes, "BuiltInSpriteIds.UsedByTomes"),
         ("Presentation", PresentationSpriteIds.UsedByTheInterface, "PresentationSpriteIds.UsedByTheInterface"),
     ];
 

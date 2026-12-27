@@ -8,8 +8,11 @@ namespace Presentation.Rendering;
 /// <summary>The frame around an item's icon that says its rarity: the same for every kind of thing that has one, so the icon inside says only what the thing is.</summary>
 public static class RarityFrameRenderer
 {
-    /// <summary>How far in from each edge the icon sits inside a frame, as a fraction of the frame's size.</summary>
-    private const float IconInsetFraction = 0.12f;
+    /// <summary>The largest an icon may be inside a frame and stay clear of its edges, as a fraction of the frame's size.</summary>
+    private const float LargestIconFraction = 0.76f;
+
+    /// <summary>The sizes icons are made at, smallest first.</summary>
+    private static readonly int[] MadeIconSizes = [16, 24, 32, 36, 44];
 
     private const int FallbackThickness = 2;
 
@@ -34,10 +37,20 @@ public static class RarityFrameRenderer
         return IconAreaWithin(topLeft, size);
     }
 
-    /// <summary>The area a frame over topLeft and size leaves for the icon.</summary>
+    /// <summary>The area a frame over topLeft and size leaves for the icon: the largest size icons are made at that clears the frame, a whole number of pixels in from each edge.</summary>
     public static (Vector2 TopLeft, Vector2 Size) IconAreaWithin(Vector2 topLeft, Vector2 size)
     {
-        var inset = size * IconInsetFraction;
-        return (topLeft + inset, size - inset * 2f);
+        var largestIconSize = MathF.Min(size.X, size.Y) * LargestIconFraction;
+        var iconSize = MathF.Floor(largestIconSize);
+        foreach (var madeIconSize in MadeIconSizes)
+        {
+            if (madeIconSize <= largestIconSize)
+            {
+                iconSize = madeIconSize;
+            }
+        }
+
+        var inset = new Vector2(MathF.Floor((size.X - iconSize) / 2f), MathF.Floor((size.Y - iconSize) / 2f));
+        return (topLeft + inset, new Vector2(iconSize, iconSize));
     }
 }

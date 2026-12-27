@@ -16,7 +16,8 @@ name, so a player who can't tell the colours apart can still tell the types apar
 - **A sprite shown at text size is shrunk ahead of time** (`SmallSprites`, `SpriteSheetService.GetSmallSprite`). Sampling a
   mipmapped sheet at 14 px blends two copies, neither of that size, and looked fuzzy beside the text. Each pixel is instead
   the average of exactly the art it covers, worked out once per sprite and size from the sheet's file. The cell's empty
-  margins are cut off first, so the figure fills its square. No small art is drawn or registered. Extra sharpening was
+  margins are cut off first, so the figure fills its square. A sprite with sizes
+  ("Sprite fit outside the map") is shrunk from its nearest larger one, a simpler drawing for some. Extra sharpening was
   tried and left out: it made the poison sprite noisy.
 - **Measured** (Release, 5,000 formatted cells, layout and draw calls without the graphics card's part): no difference beyond
   the noise between runs. A laid-out cell takes about 530 bytes more. The `ListView` benchmark above was not repeated.

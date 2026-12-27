@@ -13,6 +13,7 @@ using Game.Modules.StatusEffects;
 using Game.Views;
 using Game.World;
 using Microsoft.Xna.Framework;
+using Presentation.Rendering;
 using Presentation.UI.Chrome;
 using Presentation.UI.ColorPalettes;
 using UIEngine;
@@ -73,6 +74,9 @@ public sealed class PlayerStatusEffectsContent(
     /// <summary>The side of what an immunity's shield holds, as a share of the icon's.</summary>
     private const float ShieldedIconFraction = 0.54f;
 
+    /// <summary>The side of the condition's icon in a modifier's corner: a size icons are made at.</summary>
+    private const int ConditionIconPixels = 16;
+
     private const string BuffMarkGlyph = "▲";
     private const string DebuffMarkGlyph = "▼";
 
@@ -130,6 +134,7 @@ public sealed class PlayerStatusEffectsContent(
     private FontStashTextMeasurer _glyphFontMeasurer = null!;
     private FontStashTextMeasurer _shieldFontMeasurer = null!;
     private FontStashTextMeasurer _shieldedGlyphFontMeasurer = null!;
+    private FontStashTextMeasurer _conditionGlyphFontMeasurer = null!;
     private SpriteFontBase _badgeFont = null!;
     private SpriteFontBase _markFont = null!;
     private Color _buffMarkColor;
@@ -141,6 +146,7 @@ public sealed class PlayerStatusEffectsContent(
         _glyphFontMeasurer = fontService.GetTextMeasurer(fontService.GetFont((int)(IconSize * GameFontChrome.PlayerStatusGlyphFontFraction)));
         _shieldFontMeasurer = fontService.GetTextMeasurer(fontService.GetFont((int)(IconSize * GameFontChrome.PlayerStatusShieldFontFraction)));
         _shieldedGlyphFontMeasurer = fontService.GetTextMeasurer(fontService.GetFont((int)(IconSize * GameFontChrome.PlayerStatusShieldedGlyphFontFraction)));
+        _conditionGlyphFontMeasurer = fontService.GetTextMeasurer(fontService.GetFont((int)(IconSize * GameFontChrome.PlayerStatusConditionGlyphFontFraction)));
         _badgeFont = fontService.GetFont((int)(IconSize * GameFontChrome.PlayerStatusBadgeFontFraction));
         _markFont = fontService.GetFont((int)(IconSize * GameFontChrome.PlayerStatusMarkFontFraction));
         _buffMarkColor = GameTextColors.ByName[GameTextColorNames.Positive];
@@ -266,7 +272,7 @@ public sealed class PlayerStatusEffectsContent(
             {
                 var first = row with { RemainingSeconds = null, RemainingDurationFrames = null };
                 destination.Add((1, HealthWindow.ColumnOrderKeyOf(row, _names),
-                    new HudHeldEffect(HudHeldEffectKind.Modifier, HeldEffectIcons.Modifier(row.Target, polarity, row.ConditionTag), polarity, FirstModifier: first, ModifierCount: 1)));
+                    new HudHeldEffect(HudHeldEffectKind.Modifier, HeldEffectIcons.Modifier(row.Target, polarity, row.ConditionTag), polarity, FirstModifier: first, ModifierCount: 1, ConditionIcon: HeldEffectIcons.DamageType(row.ConditionTag))));
                 continue;
             }
 
@@ -579,6 +585,11 @@ public sealed class PlayerStatusEffectsContent(
                 break;
         }
 
+        if (effect.ConditionIcon is { } conditionIcon)
+        {
+            DrawConditionIcon(spriteBatch, origin, size, conditionIcon);
+        }
+
         if (effect.Badge is { } badge)
         {
             var (text, textSize) = badgeCache.Get((badge, false), _badgeFont, BuildBadge);
@@ -593,10 +604,19 @@ public sealed class PlayerStatusEffectsContent(
         ContrastTextRenderer.Draw(spriteBatch, _markFont, glyph, new Vector2(origin.X + size.X - markSize.X, origin.Y), fillColor: color);
     }
 
+    /// <summary>The damage type a modifier is limited to, on a dark patch in the icon's bottom-left corner, so it reads over the modifier's own sprite.</summary>
+    private void DrawConditionIcon(SpriteEffectBatch spriteBatch, Vector2 origin, Vector2 size, HeldEffectIcon conditionIcon)
+    {
+        var conditionSize = new Vector2(ConditionIconPixels, ConditionIconPixels);
+        var conditionOrigin = new Vector2(origin.X, origin.Y + size.Y - conditionSize.Y);
+        spriteBatch.FillRectangle(new Rectangle((int)conditionOrigin.X, (int)conditionOrigin.Y, (int)conditionSize.X, (int)conditionSize.Y), WindowPalette.PanelBackgroundColor);
+        SpriteOrGlyphRenderer.DrawSmall(spriteBatch, spriteSheetService, spriteSheetService.Sprites.FirstOrNull(conditionIcon.SpriteId), _conditionGlyphFontMeasurer, conditionIcon.Glyph, conditionIcon.Color, conditionOrigin, conditionSize);
+    }
+
     /// <summary>An immunity's shield, with what it stops inside: a little above the middle, where the shield is widest.</summary>
     private void DrawInsideShield(SpriteEffectBatch spriteBatch, Vector2 origin, Vector2 size, HeldEffectIcon icon)
     {
-        SpriteOrGlyphRenderer.Draw(spriteBatch, spriteSheetService, null, _shieldFontMeasurer, HeldEffectIcons.ShieldGlyph, ImmunityShieldColor, origin, size, SpriteFit.Contain, Color.White);
+        SpriteOrGlyphRenderer.DrawSmall(spriteBatch, spriteSheetService, spriteSheetService.Sprites.FirstOrNull(PresentationSpriteIds.ImmunityShield), _shieldFontMeasurer, HeldEffectIcons.ShieldGlyph, ImmunityShieldColor, origin, size);
 
         var shieldedSize = new Vector2(MathF.Round(size.X * ShieldedIconFraction), MathF.Round(size.Y * ShieldedIconFraction));
         var shieldedOrigin = origin + new Vector2(MathF.Round((size.X - shieldedSize.X) / 2f), MathF.Round((size.Y - shieldedSize.Y) / 2f) - 1f);

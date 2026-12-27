@@ -19,6 +19,9 @@ public readonly record struct RecordRowAppearance(string Name, Guid? SpriteId, s
 {
     public bool IsDimmed { get; init; }
 
+    /// <summary>A few dimmed words after the name, before the symbols ("5 sizes"); null for none.</summary>
+    public string? Detail { get; init; }
+
     /// <summary>The symbols after the name, in reading order, each with its own tooltip; none by default.</summary>
     public IReadOnlyList<RecordRowMarker> Markers { get; init; } = [];
 }

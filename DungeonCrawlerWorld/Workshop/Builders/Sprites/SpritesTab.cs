@@ -75,7 +75,7 @@ public sealed class SpritesTab(ContentEditingTable<SpriteManifestEntry> table, C
         RecordFilterGroups.OneOf<ContentRecordDocument<SpriteManifestEntry>>("kind", "Kind", KindsInOrder, static document => SpriteDetailsContent.KindText(SpritePartEdits.KindOf(document.LastGood))),
     ];
 
-    protected override RecordRowAppearance LookOf(SpriteManifestEntry entry) => new(entry.Name, entry.Id, "?", WindowPalette.BodyTextColor);
+    protected override RecordRowAppearance LookOf(SpriteManifestEntry entry) => new(entry.Name, entry.Id, "?", WindowPalette.BodyTextColor) { Detail = entry.Sizes.Count switch { 0 => null, 1 => "1 size", var count => $"{count} sizes" } };
 
     protected override void ShowDefinition(SpriteDetailsWindow preview, SpriteManifestEntry entry, float contentWidth) =>
         preview.Configure(entry, contentWidth, SelectedCellOf(entry.Id), cell => ChooseCell(entry.Id, cell), (partIndex, x, y) => Edit(entry.Id, current => SpritePartEdits.SetPivot(current, partIndex, x, y)));
@@ -105,13 +105,15 @@ public sealed class SpritesTab(ContentEditingTable<SpriteManifestEntry> table, C
     private SpriteEditResult PlaceAtShownSelection(SpriteManifestEntry entry, SpriteCellSelection? selected, SpriteManifestCell cell)
     {
         var shown = SpriteCellSelection.Resolve(SpriteEntryView.Of(entry, drawer.Sheets, drawer.SheetExists, drawer.PlacementRules), selected);
-        return SpritePartEdits.Place(entry, shown?.PartIndex ?? 0, shown, cell);
+        return shown is { IsSize: true } size
+            ? SpritePartEdits.PlaceSize(entry, size.CellIndex, cell, drawer.Sheets)
+            : SpritePartEdits.Place(entry, shown?.PartIndex ?? 0, shown, cell);
     }
 
     /// <summary>
     /// Runs edit on sprite id as its record reads now, writes what it makes back through the codec -- keeping the record's
     /// disabled envelope -- and applies it as one undo step, then selects the cell it names; a refusal, or a record that doesn't
-    /// decode, goes to the status line.
+    /// decode, goes to the status line, and the inspector is shown again as the record stands (a Kind picked but refused).
     /// </summary>
     public void Edit(Guid id, Func<SpriteManifestEntry, SpriteEditResult> edit)
     {
@@ -124,6 +126,11 @@ public sealed class SpritesTab(ContentEditingTable<SpriteManifestEntry> table, C
         if (result.IsRefused)
         {
             Context.Status.Show(result.Description);
+            if (SelectedRecord?.Id == id)
+            {
+                RebuildInspector();
+            }
+
             return;
         }
 
@@ -284,11 +291,12 @@ public sealed class SpritesTab(ContentEditingTable<SpriteManifestEntry> table, C
     /// <summary>The cell chosen last for sprite id while the IDE runs; null before one is (the windows then show its first).</summary>
     public SpriteCellSelection? SelectedCellOf(Guid id) => _selectedCells.TryGetValue(id, out var cell) ? cell : null;
 
-    /// <summary>The cell a path in a sprite record is inside: under a part's cells (the face's at the root, a wall's top under "top"), the element it is in; null anywhere else.</summary>
+    /// <summary>The cell a path in a sprite record is inside: under a part's cells (the face's at the root, a wall's top under "top") or its sizes, the element it is in; null anywhere else.</summary>
     public static SpriteCellSelection? CellAt(ContentPath path) => path.Segments switch
     {
         [{ Key: SpriteContentCodecs.CellsKey }, { IsIndex: true } cell, ..] => new SpriteCellSelection(0, cell.Index),
         [{ Key: SpriteContentCodecs.TopKey }, { Key: SpriteContentCodecs.CellsKey }, { IsIndex: true } cell, ..] => new SpriteCellSelection(1, cell.Index),
+        [{ Key: SpriteContentCodecs.SizesKey }, { IsIndex: true } size, ..] => SpriteCellSelection.OfSize(size.Index),
         _ => null,
     };
 
@@ -327,6 +335,7 @@ public sealed class SpritesTab(ContentEditingTable<SpriteManifestEntry> table, C
         elementPool.RegisterFactory(() => new SpritePlacementPreview(services));
         elementPool.RegisterFactory(() => new SpriteLinkPreview(services));
         elementPool.RegisterFactory(() => new SpriteCellTile(services));
+        elementPool.RegisterFactory(() => new SpriteSizesPreview(services));
         elementPool.RegisterFactory(() => new SpriteSheetWindow(services, drawer));
     }
 }

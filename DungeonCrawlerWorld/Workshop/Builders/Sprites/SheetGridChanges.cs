@@ -38,7 +38,7 @@ public sealed class SheetGridChanges(ContentEditingTable<SpriteSheetRecord> shee
 
             foreach (var (before, after) in changed)
             {
-                if (CellsOf(sprite.LastGood).Any(cell => cell is not null && cell.SheetId == after.Id && cell.SourceRectangleOn(before) != cell.SourceRectangleOn(after)))
+                if (sprite.LastGood.AllCells.Any(cell => cell.SheetId == after.Id && cell.SourceRectangleOn(before) != cell.SourceRectangleOn(after)))
                 {
                     marks.Add(new ContentSaveCheckMark(sprites, sprite.Id, $"{sprites.NameOf(sprite.Id)}  ({after.DisplayName})", new WorkshopNote(NoteOf(before, after), written)));
                     break;
@@ -83,8 +83,6 @@ public sealed class SheetGridChanges(ContentEditingTable<SpriteSheetRecord> shee
 
         return changed;
     }
-
-    private static IEnumerable<SpriteManifestCell?> CellsOf(SpriteManifestEntry entry) => entry.Cells.Concat(entry.Top?.Cells ?? []);
 
     /// <summary>sheet with the grid json holds, each value omitted read as its default.</summary>
     private static SpriteSheetRecord WithGridOf(SpriteSheetRecord sheet, JsonObject json) => sheet with

@@ -26,6 +26,9 @@ public static class SpritesTabPalette
     /// <summary>The outlines of the selected entry's cells on its sheet, one colour per part, in turn.</summary>
     public static Color[] PartOutlines => [WorkshopColors.Accent, WorkshopColors.Information];
 
+    /// <summary>The outlines of the selected entry's sizes on their sheets.</summary>
+    public static Color SizeOutline => WorkshopColors.Success;
+
     /// <summary>The outline of the selected cell, on its sheet and in the slot it fills.</summary>
     public static Color SelectedCell => WorkshopColors.White;
 
@@ -46,6 +49,12 @@ public static class SpritesTabPalette
 
     /// <summary>The floor a linked set is laid on in its preview.</summary>
     public static Color LinkPreviewFloor => WorkshopColors.Control;
+
+    /// <summary>An icon size's label over the game's own backgrounds, in the sizes preview.</summary>
+    public static Color SizeLabel => WorkshopColors.Text;
+
+    /// <summary>The label of a size the game has to shrink a larger picture for.</summary>
+    public static Color ShrunkSizeLabel => WorkshopColors.Warning;
 
     /// <summary>The outline of a picked tile whose cell has an error.</summary>
     public static Color TileError => WorkshopColors.Error;

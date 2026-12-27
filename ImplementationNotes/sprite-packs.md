@@ -6,6 +6,9 @@
   The packs hold about five times as much on disk. A sheet registered in the Workshop is copied by the next build.
 - **`gothic-crypt-walls`** is ours, cut from the Gothic Crypt pack's two straight walls and its pillar; its low pieces are
   the same slabs with the middle taken out.
+- **`crypt-icons` and `crypt-tiles`** are ours too: SVG sources and the script that renders them are in each one's `source` folder.
+  `crypt-icons` has one sheet per size (`@16` to `@128`), every icon at the same column and row on each.
+  A floor tile must be cut to the hard-edged diamond `build-tiles.ps1` uses; a smoothed edge shows as a seam.
 - **`ContentTableLines` reads each line's Guid once.** It used to parse every line to find one record, so opening a table of
   1,800 records parsed about three million.
 - `Spritesheets/LICENSES.md` lists every pack, its terms and its credit line.

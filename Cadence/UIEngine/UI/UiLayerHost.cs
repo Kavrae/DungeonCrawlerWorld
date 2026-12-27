@@ -48,6 +48,8 @@ public sealed class UiLayerHost(UiLayerStack layers, UiRenderService renderServi
         {
             DrawWindowLayer(layer, gameTime);
         }
+
+        IconDraws.Channel.Listener?.WindowDrawing(null);
     }
 
     /// <summary>Fills _menuModeExemptElements with every element UiLayerStack.IsMenuModeExempt currently considers exempt, across every layer, in ascending draw order -- none while menu mode is inactive.</summary>
@@ -127,6 +129,7 @@ public sealed class UiLayerHost(UiLayerStack layers, UiRenderService renderServi
     /// <param name="layer">The layer whose row it is drawn under; null for a menu-mode-exempt element drawn above the dim.</param>
     private void DrawWindow(Element window, GameTime gameTime, UiLayer? layer)
     {
+        IconDraws.Channel.Listener?.WindowDrawing(window.GetType());
         if (EngineHooks.FrameCosts.Listener is null)
         {
             window.Draw(gameTime);

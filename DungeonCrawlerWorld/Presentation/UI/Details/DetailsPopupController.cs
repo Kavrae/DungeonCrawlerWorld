@@ -26,7 +26,7 @@ public static class DetailsPopupTiming
 /// Showing something else while it is open updates it in place and moves it to the cursor. It stays open while the
 /// pointer is over what it shows (IsPointerOverShown, the subclass's rule), over the popup itself or over a context menu;
 /// otherwise it closes once the pointer has been away for DetailsPopupTiming.PointerAwayGraceFrames. A press outside every
-/// window of popupGroup closes it (light dismiss). Its width is the width source window's; it is a menu window in
+/// window of popupGroup closes it (light dismiss). Its width is the width source window's, up to MaximumWidth; it is a menu window in
 /// DynamicHud, a member of popupGroup.
 /// </remarks>
 public abstract class DetailsPopupController<TWindow>(
@@ -38,6 +38,9 @@ public abstract class DetailsPopupController<TWindow>(
 {
     /// <summary>How far below and right of the cursor the popup's top-left lands, so a double-click on what is shown never lands on the popup's edge.</summary>
     private static readonly Vector2 CursorOffset = new(16, 16);
+
+    /// <summary>The widest a popup is, however wide its width source window: room for its text, and no wider.</summary>
+    private const float MaximumWidth = 920f;
 
     private UiLayerStack _layers = null!;
     private TWindow? _window;
@@ -82,7 +85,7 @@ public abstract class DetailsPopupController<TWindow>(
             Layout = new ElementLayoutOptions
             {
                 RelativePosition = openPosition,
-                MaximumSize = new Vector2(widthSourceWindow.CurrentSize.X, screenSize().Y),
+                MaximumSize = new Vector2(MathF.Min(widthSourceWindow.CurrentSize.X, MaximumWidth), screenSize().Y),
                 DisplayMode = ElementDisplayMode.WrapContent,
             },
             Chrome = new ElementChromeOptions

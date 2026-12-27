@@ -70,7 +70,17 @@ public sealed class HotbarContent(
     /// <summary>Optional for the same reason as the clock: a test that never shows an action cooldown needs no action lookups at all.</summary>
     private readonly EntityActions? _actions = actions;
 
-    public static readonly Vector2 SlotSize = new(HudChrome.EntrySize.Y * 2.25f, HudChrome.EntrySize.Y * 2.25f);
+    /// <summary>The square a slot's icon fills: one of the sizes icons are made at, so it is drawn pixel for pixel.</summary>
+    public const int IconPixels = 44;
+
+    private const int SlotBorderPixels = 2;
+    private static readonly Vector2 SlotBorderSize = new(SlotBorderPixels, SlotBorderPixels);
+
+    /// <summary>A slot's icon alone, which a drag from a slot is drawn at.</summary>
+    public static readonly Vector2 IconSize = new(IconPixels, IconPixels);
+
+    /// <summary>A slot's icon and the border around it.</summary>
+    public static readonly Vector2 SlotSize = new(IconPixels + SlotBorderPixels * 2, IconPixels + SlotBorderPixels * 2);
 
     /// <summary>Fallback only -- every real entity that can open a hotbar gets one from PlayerKit. Matches Expansion's old fixed slot count, so a missing component still shows a sensible bar rather than an empty/degenerate one.</summary>
     private const short DefaultUnlockedExpansionSlots = 10;
@@ -78,7 +88,6 @@ public sealed class HotbarContent(
     private Vector2 OverlayPadding = new(4f, 2f);
     private const float CountdownTextGap = 2f;
     private const float DisabledSlotAlpha = 0.5f;
-    private static readonly Vector2 SlotBorderSize = new(2, 2);
 
     /// <summary>Width for the Armed Hotkey Summary popup: 3 slots plus the 2 inter-slot gaps
     /// between them (see HotbarController.UpdateSummary, which centers this over whichever single
@@ -405,6 +414,7 @@ public sealed class HotbarContent(
     public void AddMenuSidebar(Window sidebarWindow)
     {
         sidebarWindow.ContentPadding = Vector2.Zero;
+        sidebarWindow.SetFixedSize(MenuSidebarSize);
         foreach (var entry in HotkeySlotLayout.Entries)
         {
             if (entry.Category == HotkeyCategory.Menu)
@@ -981,25 +991,25 @@ public sealed class HotbarContent(
         return 0f;
     }
 
-    /// <summary>Picks up the item, action or menu command bound to slot, at SlotSize; dragging it anywhere unbinds that slot (see HotbarBindingDropHandler).</summary>
+    /// <summary>Picks up the item, action or menu command bound to slot, at IconSize; dragging it anywhere unbinds that slot (see HotbarBindingDropHandler).</summary>
     /// <remarks>The drag names no inventory as its origin and carries no amount, whichever keys are held: the item itself never moves, wherever it is dropped.</remarks>
     internal bool TryBeginSlotDrag(HotkeySlot slot, out ContentDragStart start)
     {
         if (TryGetBoundItemStackInstanceId(slot, out var boundStackInstanceId))
         {
-            start = new ContentDragStart(new DragPayload(DragPayloadOrigin.HotbarSlot, ItemStackInstanceId: boundStackInstanceId, OriginSlot: slot), SlotSize);
+            start = new ContentDragStart(new DragPayload(DragPayloadOrigin.HotbarSlot, ItemStackInstanceId: boundStackInstanceId, OriginSlot: slot), IconSize);
             return true;
         }
 
         if (TryGetBoundActionId(slot, out var boundActionId))
         {
-            start = new ContentDragStart(new DragPayload(DragPayloadOrigin.HotbarSlot, ActionId: boundActionId, OriginSlot: slot), SlotSize);
+            start = new ContentDragStart(new DragPayload(DragPayloadOrigin.HotbarSlot, ActionId: boundActionId, OriginSlot: slot), IconSize);
             return true;
         }
 
         if (hotkeyBindingView.TryGetBoundMenuCommand(world.PlayerEntityId, slot, out var boundMenuCommandId))
         {
-            start = new ContentDragStart(new DragPayload(DragPayloadOrigin.HotbarSlot, MenuCommandId: boundMenuCommandId, OriginSlot: slot), SlotSize);
+            start = new ContentDragStart(new DragPayload(DragPayloadOrigin.HotbarSlot, MenuCommandId: boundMenuCommandId, OriginSlot: slot), IconSize);
             return true;
         }
 

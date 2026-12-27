@@ -3174,6 +3174,21 @@ the first glitches, all presentation-only: none changes what the simulation does
 
 ### High Priority
 
+#### Research how other games reconcile stylised item icons with realistic items on the map or on a character
+
+Items, actions and interface icons are now drawn in one bold, flat tattoo style ("Crypt ..." sprites), while the map's art
+is painted and closer to realistic. The two meet wherever one item is shown both ways: a dropped item or a single-item pile
+draws its icon on the ground, a charging badge floats over a creature, and equipped items will one day be drawn on a
+character.
+- **Research how other games handle it.** Look at games that use one picture everywhere, a separate world sprite per item, a
+  generic stand-in on the ground (a bag, a beam, a label), the icon in a frame or on a token so it reads as interface, or a
+  shader or palette pass that brings the two closer; and at how equipped items are shown (paper dolls, layers, one look
+  per weapon type, not at all). Note what each costs in art per item and how recognisable the item stays.
+- **Decide for this game:** what a dropped item looks like on the ground; whether an item record gets a second, optional map
+  sprite; how equipment shows on the isometric characters (8 directions and animation multiply every item drawn); and
+  whether the icons, the map art or neither should move toward the other.
+- **Deliverable:** a short comparison with a recommendation, before any more map or equipment art is made.
+
 #### Vertically centred text centres on its body, not its descenders
 
 Text centred in a box sits too high: the Workshop's tab buttons (Auras, Map, Sprites, Controls) show more space below

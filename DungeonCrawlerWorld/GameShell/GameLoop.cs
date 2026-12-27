@@ -46,6 +46,8 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
     private UiEngineContext _uiEngine = null!;
     private ShellContext _shell = null!;
     private readonly DiagnosticsEngine _diagnostics;
+    private readonly bool _reportsIconSizes;
+    private IconSizeReport? _iconSizeReport;
     private int _frameCount;
 
     /// <summary>The seed this session's simulation was generated from.</summary>
@@ -84,8 +86,10 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
     /// <param name="benchmarkCameraPan">Moves the camera on its own while simulating, or null -- see BenchmarkCameraPan (Program.cs passes --benchmark-camera-pan here).</param>
     /// <param name="benchmarkPlayerWalk">Walks the player on their own while simulating, or null -- see BenchmarkPlayerWalk (Program.cs passes --benchmark-player-walk here).</param>
     /// <param name="mapTileScale">Pixels a map tile is drawn at, or null for GameMapView.DefaultTileScale -- see MapTileScaleArgument (Program.cs passes --map-tile-scale= here).</param>
-    public GameLoop(IReadOnlyList<ISettingsSource> settingsSources, DiagnosticsFeatures diagnosticsFeatures = DiagnosticsFeatures.None, int? randomSeed = null, BenchmarkFrameRange? benchmarkFrameRange = null, int? mapSizeOverride = null, IPEndPoint? diagnosticsLink = null, string? saveName = null, string? masterContentDirectory = null, BenchmarkCameraPan? benchmarkCameraPan = null, BenchmarkPlayerWalk? benchmarkPlayerWalk = null, int? mapTileScale = null)
+    /// <param name="reportsIconSizes">Whether to write the sizes icons are drawn at -- see IconSizeReport (Program.cs passes --icon-sizes here).</param>
+    public GameLoop(IReadOnlyList<ISettingsSource> settingsSources, DiagnosticsFeatures diagnosticsFeatures = DiagnosticsFeatures.None, int? randomSeed = null, BenchmarkFrameRange? benchmarkFrameRange = null, int? mapSizeOverride = null, IPEndPoint? diagnosticsLink = null, string? saveName = null, string? masterContentDirectory = null, BenchmarkCameraPan? benchmarkCameraPan = null, BenchmarkPlayerWalk? benchmarkPlayerWalk = null, int? mapTileScale = null, bool reportsIconSizes = false)
     {
+        _reportsIconSizes = reportsIconSizes;
         _mapTileScale = mapTileScale ?? Presentation.MapRendering.GameMapView.DefaultTileScale;
         _benchmarkCameraPan = benchmarkCameraPan;
         _benchmarkPlayerWalk = benchmarkPlayerWalk;
@@ -129,6 +133,7 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
         {
             _uiEngine = UiEngineBootstrapper.Build(GraphicsDevice, "Fonts", GameFontFamily.Files, GameTextColors.ByName, "Spritesheets", SpriteFormat.SpriteManifest.Load(_worldSession.GameSession.Content.Layers, Presentation.MapRendering.GameMapView.PlacementRules), "Effects");
             _uiEngine.SpriteSheetService.Sprites.ReportManifestProblems(Console.Error);
+            _iconSizeReport = _reportsIconSizes ? new IconSizeReport(_uiEngine.SpriteSheetService, Path.Combine(FindProjectRoot(), "Log", "diagnostics")) : null;
             MissingSpriteCheck.Report(_worldSession.GameSession.Views.ContentSpriteIds, _uiEngine.SpriteSheetService.Sprites, Console.Error);
         }
 
@@ -209,6 +214,7 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
         }
 
         EngineHooks.HostFrames.Listener?.HostDrew();
+        _iconSizeReport?.FrameDrawn(gameTime.TotalGameTime);
         base.Draw(gameTime);
     }
 
@@ -216,6 +222,7 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
     {
         if (disposing)
         {
+            _iconSizeReport?.Dispose();
             _worldSession?.Dispose();
             _diagnostics.Dispose();
         }

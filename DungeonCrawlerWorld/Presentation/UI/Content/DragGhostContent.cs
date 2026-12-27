@@ -74,7 +74,7 @@ public sealed class DragGhostContent(
         }
         else if (actionTargeting.AimedDrop is { } armedDrop)
         {
-            (drag, size, mousePosition) = (PayloadOf(armedDrop), HotbarContent.SlotSize, pointerState.CursorPosition);
+            (drag, size, mousePosition) = (PayloadOf(armedDrop), HotbarContent.IconSize, pointerState.CursorPosition);
             severalStacks = armedDrop.StackInstanceIds;
         }
         else

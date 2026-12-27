@@ -34,6 +34,12 @@ public static class SpriteEntrySummary
             }
         }
 
+        if (entry.Entry.Sizes.Count > 0)
+        {
+            text.AppendLine();
+            text.AppendLine($"Sizes for icons: {string.Join(", ", entry.Entry.Sizes.Select(static size => $"{size.Pixels} px"))}");
+        }
+
         foreach (var problem in entry.Problems)
         {
             text.AppendLine();

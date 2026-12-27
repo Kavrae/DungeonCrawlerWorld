@@ -1,4 +1,4 @@
-{"fmt":1,"table":"Sheets","ver":{"Sprites":2}}
+{"fmt":1,"table":"Sheets","ver":{"Sprites":3}}
 {"id":"-5c5-dzAyo-RUyjxS-TwVw","n":"Stone Crypt Floor Flag Broken 04","p":"StoneCrypt_LITE/sprites/@128/floors/floor_flag_broken_04.png","w":128,"h":64,"sm":true}
 {"id":"-78G7v0NroqMa2olB2v7bg","n":"Stone Crypt Icon Wand Common","p":"StoneCrypt_LITE/icons/@128/wand_common.png","w":128,"h":128,"sm":true}
 {"id":"-7Qb5Ht0lIKBo60WvZXcpQ","n":"Stone Crypt VFX Teleport Glow","p":"StoneCrypt_LITE/vfx/@128/vfx_teleport_glow.png","w":80,"h":160,"sm":true}
@@ -151,6 +151,7 @@
 {"id":"45WxBTFOaoq15Izw4yLxOw","n":"Stone Crypt Icon Gold Common","p":"StoneCrypt_LITE/icons/@128/gold_common.png","w":128,"h":128,"sm":true}
 {"id":"46CUmBgD8YeeRIc3OXkIBg","n":"Stone Crypt Icon Scroll Rare","p":"StoneCrypt_LITE/icons/@128/scroll_rare.png","w":128,"h":128,"sm":true}
 {"id":"46qbCHiFiICsdHX5yyIxKQ","n":"Sun Tomb Icon Canopic Jar","p":"iso-dungeon-collection-full/sun-tomb-dungeon/icons/@128/canopic_jar.png","w":128,"h":128,"sm":true}
+{"id":"49npt9wr7UuV9anPd5C1Nw","n":"Crypt Icons @24","p":"crypt-icons/@24.png","w":24,"h":24,"sm":true}
 {"id":"4ACG0q0-W4-_XQdhWI1NnA","n":"Sunken Jade Temple Bars 03","p":"iso-dungeon-collection-full/sunken-jade-temple/connectors/@128/bars_03.png","w":67,"h":168,"sm":true}
 {"id":"4BWf4-558YeCR9IDvohUbg","n":"Smugglers Cove Wall 01","p":"iso-dungeon-collection-full/smugglers-cove-dungeon/connectors/@128/wall_01.png","w":66,"h":160,"sm":true}
 {"id":"4FD9DCajYYikvZFzVQmyDg","n":"Gothic Crypt Gargoyle","p":"iso-dungeon-collection-full/gothic-crypt-dungeon/props/@128/gargoyle.png","w":160,"h":160,"sm":true}
@@ -324,6 +325,7 @@
 {"id":"A4gMZBgwzIaRAESUGfLcRQ","n":"Stone Crypt Icon Bow","p":"StoneCrypt_LITE/icons/@128/bow.png","w":128,"h":128,"sm":true}
 {"id":"A94pm1_vQoeMBhLgQ7a0VA","n":"Neon Vault Floor At Steel Plates Hazard Walk S","p":"iso-dungeon-collection-full/neon-vault-dungeon/tiles/@128/at_steel_plates_hazard_walk_s.png","w":128,"h":64,"sm":true}
 {"id":"A9o8jZN4EoCZNDMigZl7TQ","n":"Gothic Crypt Bars 06","p":"iso-dungeon-collection-full/gothic-crypt-dungeon/connectors/@128/bars_06.png","w":67,"h":178,"sm":true}
+{"id":"ABPI03UuO0m-ubNxWOWPTA","n":"Crypt Icons @36","p":"crypt-icons/@36.png","w":36,"h":36,"sm":true}
 {"id":"ABV9BHemBYOYFH50puEPng","n":"Smugglers Cove Bars 06","p":"iso-dungeon-collection-full/smugglers-cove-dungeon/connectors/@128/bars_06.png","w":67,"h":180,"sm":true}
 {"id":"AJsq82XeH4aP-yJbGw1O1A","n":"Gothic Crypt Floor At Crypt Flagstones Crimson Runner Ns","p":"iso-dungeon-collection-full/gothic-crypt-dungeon/tiles/@128/at_crypt_flagstones_crimson_runner_ns.png","w":128,"h":64,"sm":true}
 {"id":"AN6H-V6BI4aw63EHLj5Vzg","n":"Smugglers Cove Floor At Cave Sand Tide Rocks Nes","p":"iso-dungeon-collection-full/smugglers-cove-dungeon/tiles/@128/at_cave_sand_tide_rocks_nes.png","w":128,"h":64,"sm":true}
@@ -410,6 +412,7 @@
 {"id":"Cwac_cBtFom3-biQh9bzyw","n":"Arcane Library Icon Scroll","p":"iso-dungeon-collection-full/arcane-library-dungeon/icons/@128/scroll.png","w":128,"h":128,"sm":true}
 {"id":"CxFy5m2Xm4eqkC46Yl4m3g","n":"Sunken Jade Temple Wall 10","p":"iso-dungeon-collection-full/sunken-jade-temple/connectors/@128/wall_10.png","w":67,"h":169,"sm":true}
 {"id":"D65FDBXojIiunZZjxgiZIQ","n":"Emberforge Icon Shield","p":"iso-dungeon-collection-full/emberforge-dungeon/icons/@128/shield.png","w":128,"h":128,"sm":true}
+{"id":"D7DTlNQ440Oj7b0uG6LM2w","n":"Crypt Floor Holy Ground","p":"crypt-tiles/@128/holy-ground.png","w":128,"h":64,"sm":true}
 {"id":"DCROYnqwKou-WqaAqiIuSQ","n":"Emberforge Floor At Basalt Floor Scorched Rock N","p":"iso-dungeon-collection-full/emberforge-dungeon/tiles/@128/at_basalt_floor_scorched_rock_n.png","w":128,"h":64,"sm":true}
 {"id":"DEF_HDA7xoifDjwGHynPPg","n":"Smugglers Cove Bars 12","p":"iso-dungeon-collection-full/smugglers-cove-dungeon/connectors/@128/bars_12.png","w":67,"h":180,"sm":true}
 {"id":"DJHUbZzdtIG4Fnsuhnw2LQ","n":"Emberforge Floor At Scorched Rock Lava New","p":"iso-dungeon-collection-full/emberforge-dungeon/tiles/@128/at_scorched_rock_lava_new.png","w":128,"h":64,"sm":true}
@@ -589,6 +592,7 @@
 {"id":"Jkn8UbTq_IW-d0r4RvFrag","n":"Stone Crypt Chest Locked","p":"StoneCrypt_LITE/sprites/@128/props/chest_locked.png","w":138,"h":123,"sm":true}
 {"id":"JlcPVqYn0YWmbEJmR7K5Mg","n":"Emberforge Icon Health Potion","p":"iso-dungeon-collection-full/emberforge-dungeon/icons/@128/health_potion.png","w":128,"h":128,"sm":true}
 {"id":"Jp4CCtoFdoiVz4l5k2IpQA","n":"Sunken Jade Temple Icon Mask","p":"iso-dungeon-collection-full/sunken-jade-temple/icons/@128/mask.png","w":128,"h":128,"sm":true}
+{"id":"JqyPuB8EMk2NVlxiGRR3pA","n":"Crypt Icons @128","p":"crypt-icons/@128.png","w":128,"h":128,"sm":true}
 {"id":"Ju7T7TK71oO9wIOAO6z9rw","n":"Stone Crypt Icon Boots Common","p":"StoneCrypt_LITE/icons/@128/boots_common.png","w":128,"h":128,"sm":true}
 {"id":"JuYhNa1tJYe7-TjBNs2QnA","n":"Stone Crypt Wall Moss Doorway Y","p":"StoneCrypt_LITE/sprites/@128/walls/wall_moss_doorway_y.png","w":232,"h":234,"sm":true}
 {"id":"JxOM74m07YSCZduGr3q3Hg","n":"Gothic Crypt Icon Skull","p":"iso-dungeon-collection-full/gothic-crypt-dungeon/icons/@128/skull.png","w":128,"h":128,"sm":true}
@@ -767,6 +771,7 @@
 {"id":"QfRgu_ZkxoCtj-JhEw_FcQ","n":"Sun Tomb Icon Khopesh","p":"iso-dungeon-collection-full/sun-tomb-dungeon/icons/@128/khopesh.png","w":128,"h":128,"sm":true}
 {"id":"QnS82O0aroKHvhlVscF1RQ","n":"Sunken Jade Temple Bars 11","p":"iso-dungeon-collection-full/sunken-jade-temple/connectors/@128/bars_11.png","w":67,"h":178,"sm":true}
 {"id":"Qo4pe-mv-oGpw8PK7lQ15w","n":"Arcane Library Crystals","p":"iso-dungeon-collection-full/arcane-library-dungeon/nature/@128/crystals.png","w":98,"h":106,"sm":true}
+{"id":"Qqb5lBYllkiaZHGRcPUv7A","n":"Crypt Icons @16","p":"crypt-icons/@16.png","sm":true}
 {"id":"QyZFG9XKC4OoQj7RWxBfyw","n":"Emberforge Ore Cart","p":"iso-dungeon-collection-full/emberforge-dungeon/props/@128/ore_cart.png","w":110,"h":104,"sm":true}
 {"id":"R1H6RzhEVo-IBMm1X9kzvA","n":"Stone Crypt Forge Wall Doorway Y","p":"StoneCrypt_LITE/sprites/@128/walls/forge_wall_doorway_y.png","w":232,"h":234,"sm":true}
 {"id":"R1W5LZdaT4SdLraAPjeVmQ","n":"Neon Vault Floor At Steel Plates Oil Stains Nes","p":"iso-dungeon-collection-full/neon-vault-dungeon/tiles/@128/at_steel_plates_oil_stains_nes.png","w":128,"h":64,"sm":true}
@@ -1224,6 +1229,7 @@
 {"id":"fxUc6GxZiYOBym1IosODFQ","n":"Stone Crypt VFX Arcane Missile Glow","p":"StoneCrypt_LITE/vfx/@128/vfx_arcane_missile_glow.png","w":80,"h":48,"sm":true}
 {"id":"fycOYgKp24Spof1ywoMKaw","n":"Gothic Crypt Wall 11","p":"iso-dungeon-collection-full/gothic-crypt-dungeon/connectors/@128/wall_11.png","w":67,"h":175,"sm":true}
 {"id":"fyfMeCmReY2AW41-vJ19IQ","n":"Emberforge Wall 03","p":"iso-dungeon-collection-full/emberforge-dungeon/connectors/@128/wall_03.png","w":67,"h":160,"sm":true}
+{"id":"fzLCxrAjD0uP1RtOnG2qTQ","n":"Crypt Icons @32","p":"crypt-icons/@32.png","w":32,"h":32,"sm":true}
 {"id":"g5S7udzVBoKesLQp4xX4QA","n":"Neon Vault Crates","p":"iso-dungeon-collection-full/neon-vault-dungeon/props/@128/crates.png","w":136,"h":121,"sm":true}
 {"id":"g6QYu-8NLYqptyQTzQeG-g","n":"Stone Crypt Icon Shield Epic","p":"StoneCrypt_LITE/icons/@128/shield_epic.png","w":128,"h":128,"sm":true}
 {"id":"g83SFVrBVoqTdMzIL3Yb1Q","n":"Smugglers Cove Floor At Tide Rocks Sea Water S","p":"iso-dungeon-collection-full/smugglers-cove-dungeon/tiles/@128/at_tide_rocks_sea_water_s.png","w":128,"h":64,"sm":true}
@@ -1666,6 +1672,7 @@
 {"id":"w5DFVCIZDoafIeVshuDyBg","n":"Sun Tomb Brazier On","p":"iso-dungeon-collection-full/sun-tomb-dungeon/props/@128/brazier_on.png","w":118,"h":155,"sm":true}
 {"id":"w8opOpxmPI6qKCEmQVdjaw","n":"Stone Crypt Icon Armor Uncommon","p":"StoneCrypt_LITE/icons/@128/armor_uncommon.png","w":128,"h":128,"sm":true}
 {"id":"wAT6bquepoWNsxtI0tbzAw","n":"Gothic Crypt Spikes Open","p":"iso-dungeon-collection-full/gothic-crypt-dungeon/props/@128/spikes_open.png","w":142,"h":92,"sm":true}
+{"id":"wDXK3EK2YkiK_9B5kjbXvw","n":"Crypt Icons @44","p":"crypt-icons/@44.png","w":44,"h":44,"sm":true}
 {"id":"wFp1jyz9Y4-TVUufqPcHow","n":"Neon Vault Teleporter Off","p":"iso-dungeon-collection-full/neon-vault-dungeon/buildings/@128/teleporter_off.png","w":302,"h":208,"sm":true}
 {"id":"wHGPFnpJWouxLiha1IRt-A","n":"Magic VFX Ghost Wisp Fade Purple","p":"DungeonMagicVFX_FULL/sheets/128/purple/ghost_wisp_fade.png","w":130,"h":260,"sm":true}
 {"id":"wHYlwfqTT4yxuVvxZYfxCQ","n":"Stone Crypt Forge Floor Basalt Magma 04","p":"StoneCrypt_LITE/sprites/@128/floors/forge_floor_basalt_magma_04.png","w":128,"h":64,"sm":true}

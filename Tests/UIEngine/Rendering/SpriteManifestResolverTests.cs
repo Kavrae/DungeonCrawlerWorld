@@ -46,7 +46,7 @@ public sealed class SpriteManifestResolverTests
             if (entry.Cells[0] is { } first)
             {
                 var sheet = manifest.Sheets.SheetOf(first)!;
-                Assert.AreEqual(SpriteManifestResolver.ToSpriteView(first, sheet, entry.PlacementFor(first, sheet)), sprite, $"'{entry.Name}'");
+                Assert.AreEqual(SpriteManifestResolver.ToSpriteView(first, sheet, entry.PlacementFor(first, sheet)), sprite with { Sizes = null }, $"'{entry.Name}'");
             }
         }
     }

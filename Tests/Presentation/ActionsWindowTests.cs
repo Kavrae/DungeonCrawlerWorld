@@ -326,7 +326,9 @@ public sealed class ActionsWindowTests
     {
         var harness = Build(BuiltInActionIds.Fireball);
         var hotbar = HotbarOver(harness);
-        Assert.IsTrue(CellNamed(harness.Window, "Fireball").TryBeginContentDrag(Point.Zero, KeyModifiers.None, out var start));
+        var fireball = CellNamed(harness.Window, "Fireball");
+        Assert.IsTrue(fireball.TryBeginContentDrag(Point.Zero, KeyModifiers.None, out var start));
+        Assert.AreEqual(new Vector2(fireball.ContentSize.Y, fireball.ContentSize.Y), start.SourceSize, "The ghost is the size of the cell's icon.");
         var refusal = new ActionCellDropRefusal();
         var slot = new HotbarSlotDropTarget(hotbar, HotkeySlot.Base1);
 

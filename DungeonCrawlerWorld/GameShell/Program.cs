@@ -27,6 +27,6 @@ if (HeadlessArgument.IsPresent(args))
     return DungeonCrawlerWorld.HeadlessBenchmark.Run(randomSeed, headlessRange, settingsSources, mapSizeOverride, diagnosticsFeatures, diagnosticsLink, saveName, masterContentDirectory, benchmarkPlayerWalk);
 }
 
-using var game = new DungeonCrawlerWorld.GameLoop(settingsSources, diagnosticsFeatures, randomSeed, benchmarkFrameRange, mapSizeOverride, diagnosticsLink, saveName, masterContentDirectory, benchmarkCameraPan, benchmarkPlayerWalk, mapTileScale);
+using var game = new DungeonCrawlerWorld.GameLoop(settingsSources, diagnosticsFeatures, randomSeed, benchmarkFrameRange, mapSizeOverride, diagnosticsLink, saveName, masterContentDirectory, benchmarkCameraPan, benchmarkPlayerWalk, mapTileScale, DungeonCrawlerWorld.IconSizeReport.IsAskedFor(args));
 game.Run();
 return 0;

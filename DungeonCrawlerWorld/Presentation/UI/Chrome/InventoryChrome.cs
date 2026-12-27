@@ -12,6 +12,6 @@ public static class InventoryChrome
     /// <summary>Height 30% taller than the original 350 (455) -- more room for the grid now that cells are smaller (see InventoryGridContent.CellSize).</summary>
     public static float WindowHeight = 455f;
 
-    /// <summary>The Inventory and Actions windows' width: 24 icons or 4 cards a row (InventoryGridContent.CellSize, ShopCellWidthMultiplier), whether or not the list shows its scrollbar.</summary>
-    public static float WindowWidth = 920f;
+    /// <summary>The Inventory and Actions windows' width: 24 icons or 4 cards a row (InventoryGridContent.CellSize, CardWidth), whether or not the list shows its scrollbar.</summary>
+    public static float WindowWidth = 968f;
 }

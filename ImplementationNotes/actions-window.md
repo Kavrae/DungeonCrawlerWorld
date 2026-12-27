@@ -56,7 +56,7 @@ session): the "Card view" checkbox on the Inventory and Actions toolbars. While 
 window's checkbox switches the shop's view (`InventoryManagementWindow.ViewSettingInEffect`), which both sides show;
 the shop window has no checkbox of its own. A card outside a shop shows no price (`ShopItemStackCell.ShowsPrice`). The
 loot window and the trade columns don't change. The Inventory and Actions windows are `InventoryChrome.WindowWidth`
-(920 px: 24 icons or 4 cards a row, scrollbar or not); the shop is two cards and a scrollbar wide, 11 icons in Icon view.
+(968 px: 24 icons or 4 cards a row, scrollbar or not); the shop is two cards and a scrollbar wide, 11 icons in Icon view.
 
 **Root causes found on the way:** a raise to front raised a child rather than its window (an icon drawn over a key
 label); focus kept on an element returned to its pool (`UiInputController.ReleaseFocusIfPooled`); `TabbedContent`

@@ -643,7 +643,7 @@ public sealed class ItemWindowCoordinatorTests
         return (window, grid);
     }
 
-    private static float CardsWide(int count) => count * InventoryGridContent.CellSize.X * InventoryGridContent.ShopCellWidthMultiplier + (count - 1) * InventoryGridContent.CellGap;
+    private static float CardsWide(int count) => count * InventoryGridContent.CardWidth + (count - 1) * InventoryGridContent.CellGap;
 
     private static IEnumerable<Element> SelfAndDescendants(Element element) => element.ChildElements.SelectMany(SelfAndDescendants).Prepend(element);
 
@@ -996,6 +996,23 @@ public sealed class ItemWindowCoordinatorTests
         harness.Coordinator.ItemComparison.ClearComparison();
 
         Assert.AreEqual(inventoryBefore, inventory.CapturePlacement());
+    }
+
+    [TestMethod]
+    public void ATrade_NarrowsTheInventorySoNothingCoversIt_AndItOpensAtItsUsualWidthAfter()
+    {
+        var harness = Build();
+        harness.MapWindow.SetSize(new Vector2(1600, 900));
+        OpenShop(harness);
+        var tradeWindow = harness.Layers[UiLayer.DynamicHud].OfType<global::Presentation.UI.Trade.TradeWindow>().Single();
+        var inventory = harness.Coordinator.Inventory.PlayerInventoryWindow!;
+
+        Assert.IsLessThanOrEqualTo(tradeWindow.AbsolutePosition.X, inventory.AbsolutePosition.X + inventory.CurrentSize.X);
+
+        tradeWindow.Close();
+        harness.Coordinator.Inventory.OpenInventoryWindow();
+
+        Assert.AreEqual(InventoryChrome.WindowWidth, harness.Coordinator.Inventory.PlayerInventoryWindow!.CurrentSize.X);
     }
 
     [TestMethod]

@@ -11,7 +11,7 @@ public sealed class SpriteContentTypes : IContentTypeOwner
 
     public void DeclareContentTypes(ContentTypeDeclarations contentTypes)
     {
-        contentTypes.ContentVersion = 2;
+        contentTypes.ContentVersion = 3;
         SpriteContentCodecs.Register(contentTypes);
     }
 }
@@ -35,6 +35,9 @@ public static class SpriteContentCodecs
     public const string VariantWeightsKey = "vw";
     public const string EdgeThicknessKey = "et";
     public const string TopKey = "top";
+    public const string SizesKey = "sz";
+    public const string SizePixelsKey = "s";
+    public const string SizeCellKey = "c";
 
     public const string SheetKey = "sh";
     public const string ColumnKey = "x";
@@ -60,6 +63,7 @@ public static class SpriteContentCodecs
         contentTypes.RegisterValue(new SheetCodec());
         contentTypes.RegisterValue(new CellCodec());
         contentTypes.RegisterValue(new PartCodec());
+        contentTypes.RegisterValue(new SizeCodec());
         contentTypes.RegisterValue(new EntryCodec());
     }
 
@@ -130,6 +134,7 @@ public static class SpriteContentCodecs
             ContentField.Text(NameKey, "Name (unique display name)", isRequired: true),
             .. PartFields,
             ContentField.Object<SpriteManifestPart>(TopKey, "Top (a wall's top, drawn above its face: its own Linking and cells, apart from the face's)"),
+            ContentField.ListOf<SpriteManifestSize>(SizesKey, "Sizes (the same picture made at other sizes, for an icon: it draws the one of exactly its size, else the next larger, else the largest, the sprite's own cell among them. Only for a sprite of one cell; the map ignores them)", ContentFieldKind.Object),
         ]);
 
         public override void WriteProperties(ContentWriter writer, SpriteManifestEntry value)
@@ -138,6 +143,7 @@ public static class SpriteContentCodecs
             writer.String(NameKey, value.Name);
             WritePart(writer, value.Face);
             writer.Object(TopKey, value.Top);
+            writer.List(SizesKey, value.Sizes);
         }
 
         public override SpriteManifestEntry Read(ContentObject element)
@@ -157,8 +163,27 @@ public static class SpriteContentCodecs
                 face.EdgeThicknessPixels)
             {
                 Id = element.Guid(ContentTable.IdKey),
+                Sizes = element.List<SpriteManifestSize>(SizesKey),
             };
         }
+    }
+
+    private sealed class SizeCodec : ContentCodec<SpriteManifestSize>
+    {
+        public override ContentSchema Schema { get; } = new(nameof(SpriteManifestSize),
+        [
+            ContentField.Integer(SizePixelsKey, "Pixels (the longer edge of the cell, and the size of icon it is made for)", minimum: 1),
+            ContentField.Object<SpriteManifestCell>(SizeCellKey, "Cell (the picture at this size)", isRequired: true),
+        ]);
+
+        public override void WriteProperties(ContentWriter writer, SpriteManifestSize value)
+        {
+            writer.Integer(SizePixelsKey, value.Pixels);
+            writer.Object(SizeCellKey, value.Cell);
+        }
+
+        public override SpriteManifestSize Read(ContentObject element) =>
+            new((int)element.Integer(SizePixelsKey), element.Object<SpriteManifestCell>(SizeCellKey)!);
     }
 
     private sealed class PartCodec : ContentCodec<SpriteManifestPart>

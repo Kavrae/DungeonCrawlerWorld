@@ -111,6 +111,24 @@ public sealed class RecordRowTests
     }
 
     [TestMethod]
+    public void ADetail_IsWholeBetweenTheNameAndTheSymbols_AndTheNameIsCutForIt()
+    {
+        var appearance = new RecordRowAppearance("A Remarkably Long Sprite Name That Will Never Fit Beside It", null, "!", Color.White)
+        {
+            Detail = "5 sizes",
+            Markers = ContentRecordMarkers.Of(ContentRecordState.Draft, null),
+        };
+        var row = RecordRow.Create(_pool, _host, RowWidth, appearance, isSelected: false);
+        _host.AddChild(row);
+        var labels = row.ChildElements.OfType<Label>().ToList();
+
+        StringAssert.EndsWith(labels[0].ShownText, "...");
+        Assert.AreEqual("5 sizes", labels[1].ShownText);
+        Assert.IsLessThanOrEqualTo(labels[1].Rectangle.Left, labels[0].Rectangle.Right);
+        Assert.IsLessThanOrEqualTo(SymbolsOf(row)[0].Rectangle.Left, labels[1].Rectangle.Right);
+    }
+
+    [TestMethod]
     public void AShortName_IsWhole_AndTheRowHasNoTooltip()
     {
         var row = AddRow("Potion", ContentRecordState.Draft);

@@ -36,9 +36,9 @@ public static class HeldEffectIcons
 
     private static readonly StatusEffectType[] StatusEffectTypes = Enum.GetValues<StatusEffectType>();
 
-    /// <summary>The sprite of the damage type its ticks deal, if they deal one, else its glyph in its colour.</summary>
+    /// <summary>Its own sprite, or that of the damage type its ticks deal, else its glyph in its colour.</summary>
     public static HeldEffectIcon StatusEffect(StatusEffectType effectType) =>
-        new(OwnDamageTypeIconOf(StatusEffectTypeFacts.DamageTypeOf(effectType))?.SpriteId, StatusEffectTypeFacts.GlyphOf(effectType), EffectKeywords.StatusColorOf(effectType));
+        new(effectType == StatusEffectType.Paralysis ? PresentationSpriteIds.Paralysis : OwnDamageTypeIconOf(StatusEffectTypeFacts.DamageTypeOf(effectType))?.SpriteId, StatusEffectTypeFacts.GlyphOf(effectType), EffectKeywords.StatusColorOf(effectType));
 
     /// <summary>A damage type's sprite, or its glyph in its colour; a type with no icon of its own (Damage.Physical.Slashing) takes its nearest ancestor's. Null for one with none (a mod's Damage.Void) and for any other tag.</summary>
     public static HeldEffectIcon? DamageType(GameplayTag damageType) =>
@@ -66,9 +66,10 @@ public static class HeldEffectIcons
         return null;
     }
 
-    /// <summary>A modifier's glyph, by what it changes, marked Buff or Debuff by its polarity: coloured by its condition's damage type when it has one ("50% Fire Resist"), else by its target (EffectKeywords.ModifierColorOf), as its line's keyword is.</summary>
+    /// <summary>A modifier's sprite, or its glyph, by what it changes, marked Buff or Debuff by its polarity: the glyph coloured by its condition's damage type when it has one ("50% Fire Resist"), else by its target (EffectKeywords.ModifierColorOf), as its line's keyword is.</summary>
+    /// <remarks>A sprite keeps its own colours, so a view showing the icon alone also shows its condition's (DamageType).</remarks>
     public static HeldEffectIcon Modifier(StatModifierTarget target, StatModifierPolarity polarity, GameplayTag conditionTag) =>
-        new(null, ModifierGlyphOf(target), EffectKeywords.DamageTypeColorOf(conditionTag) ?? EffectKeywords.ModifierColorOf(target),
+        new(ModifierSpriteOf(target), ModifierGlyphOf(target), EffectKeywords.DamageTypeColorOf(conditionTag) ?? EffectKeywords.ModifierColorOf(target),
             polarity == StatModifierPolarity.Buff ? HeldEffectIconMark.Buff : HeldEffectIconMark.Debuff);
 
     /// <summary>The icon of what an immunity stops, inside a shield: its first damage type's, else its first status effect's, as its colour is chosen (EffectKeywords.ImmunityColorOf); "?" when neither has one.</summary>
@@ -128,6 +129,31 @@ public static class HeldEffectIcons
 
         return null;
     }
+
+    /// <summary>The sprite of what a modifier changes; null for a target this doesn't know.</summary>
+    private static Guid? ModifierSpriteOf(StatModifierTarget target) => target switch
+    {
+        StatModifierTarget.OutgoingDamage => PresentationSpriteIds.DamageDealtModifier,
+        StatModifierTarget.IncomingDamage => PresentationSpriteIds.DamageTakenModifier,
+        StatModifierTarget.MovementCooldownFrames => PresentationSpriteIds.MovementSpeedModifier,
+        StatModifierTarget.OutgoingBuffDuration or StatModifierTarget.IncomingBuffDuration
+            or StatModifierTarget.OutgoingDebuffDuration or StatModifierTarget.IncomingDebuffDuration => PresentationSpriteIds.EffectDurationModifier,
+        StatModifierTarget.CritChance or StatModifierTarget.CritMultiplier => PresentationSpriteIds.CriticalHitModifier,
+        StatModifierTarget.MaximumHealth or StatModifierTarget.HealthRegen or StatModifierTarget.OutgoingHealing or StatModifierTarget.IncomingHealing
+            or StatModifierTarget.OutgoingHealthDrain or StatModifierTarget.IncomingHealthDrain => PresentationSpriteIds.HealthModifier,
+        StatModifierTarget.MaximumMana or StatModifierTarget.ManaRegen or StatModifierTarget.OutgoingManaRestore or StatModifierTarget.IncomingManaRestore
+            or StatModifierTarget.OutgoingManaDrain or StatModifierTarget.IncomingManaDrain => PresentationSpriteIds.ManaModifier,
+        StatModifierTarget.ActionLockFrames => PresentationSpriteIds.ActionSpeedModifier,
+        StatModifierTarget.Strength or StatModifierTarget.Intelligence or StatModifierTarget.Constitution or StatModifierTarget.Dexterity
+            or StatModifierTarget.Charisma or StatModifierTarget.Luck or StatModifierTarget.Wisdom => PresentationSpriteIds.AbilityScoreModifier,
+        StatModifierTarget.OutgoingStatusStacks or StatModifierTarget.IncomingStatusStacks => PresentationSpriteIds.StatusStacksModifier,
+        StatModifierTarget.OutgoingProcChance or StatModifierTarget.IncomingProcChance => PresentationSpriteIds.ProcChanceModifier,
+        StatModifierTarget.OutgoingAuraPower or StatModifierTarget.IncomingAuraPower
+            or StatModifierTarget.OutgoingAuraSize or StatModifierTarget.IncomingAuraSize => PresentationSpriteIds.AuraModifier,
+        StatModifierTarget.BehaviorAggression => PresentationSpriteIds.AggressionModifier,
+        StatModifierTarget.BehaviorCaution => PresentationSpriteIds.CautionModifier,
+        _ => null,
+    };
 
     private static string ModifierGlyphOf(StatModifierTarget target) => target switch
     {

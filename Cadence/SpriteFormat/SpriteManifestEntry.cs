@@ -36,6 +36,12 @@ public sealed record SpriteManifestEntry(
     /// <summary>The entry's identity in the Sprites table: what a record names it by. Its name is a label.</summary>
     public Guid Id { get; init; }
 
+    /// <summary>The picture again, made to be drawn at other sizes: an icon draws from the one that fits it best, its ordinary cell when none does. The map never reads them.</summary>
+    public IReadOnlyList<SpriteManifestSize> Sizes { get; init; } = [];
+
+    /// <summary>Every cell the entry holds: its own, its top's and its sizes'.</summary>
+    public IEnumerable<SpriteManifestCell> AllCells => Cells.Concat(Top?.Cells ?? []).OfType<SpriteManifestCell>().Concat(Sizes.Select(static size => size.Cell));
+
     /// <summary>A Guid derived from a name alone: the id a sprite converted from the old manifest, or made by a tool that names it, is given.</summary>
     public static Guid IdFor(string name) => ContentGuid.Derive(NameIdNamespace, System.Text.Encoding.UTF8.GetBytes(name));
 

@@ -69,11 +69,11 @@ public sealed class InventoryGridContent(
     private readonly ActionStateView _actionStateView = inventoryServices.ActionStateView;
     private readonly StackMoves _stackMoves = new(inventoryServices.ItemCatalog, inventoryServices.InventoryView, inventoryServices.InventoryCommands, inventoryServices.ShopCommands);
 
-    /// <summary>50% larger than the original (24,24) for readability. internal, not private -- SecondaryInventoryWindow/ShopWindow both derive their own fixed grid width from this and CellGap rather than hand-duplicating the numbers (see their own doc comments on why that duplication was a landmine).</summary>
-    public static readonly Vector2 CellSize = new(36, 36);
+    /// <summary>A 36 pixel icon, a size icons are made at, inside a 1 pixel border. internal, not private -- SecondaryInventoryWindow/ShopWindow both derive their own fixed grid width from this and CellGap rather than hand-duplicating the numbers (see their own doc comments on why that duplication was a landmine).</summary>
+    public static readonly Vector2 CellSize = new(38, 38);
 
-    /// <summary>Width multiplier for a shop-mode cell (see ShopItemStackCell) -- 4x wider than CellSize at the same height, room for sprite + name + price instead of just an icon. internal, not private -- ShopWindow derives its own fixed grid width from this and CellSize/CellGap rather than hand-duplicating the number.</summary>
-    internal const float ShopCellWidthMultiplier = 6f;
+    /// <summary>A card's width (see ShopItemStackCell), at an icon cell's height: room for sprite, name and price instead of just an icon. internal, not private -- ShopWindow and ActionGridContent size their own cards from it.</summary>
+    internal const float CardWidth = 220f;
 
     internal const float CellGap = 1f;
 
@@ -244,7 +244,7 @@ public sealed class InventoryGridContent(
         _versionWatcher.HasChanged(_inventoryView.GetVersion(entityId));
     }
 
-    /// <summary>Whichever cell type/size is currently active -- ShopItemStackCell at ShopCellWidthMultiplier times the width while a shop is open (see MapViewState.OpenShopEntityId), plain InventoryItemStackCell at CellSize otherwise. Read by both this grid's own layout (RebuildCells/ComputeColumnCount) and, transiently, by whatever triggered the mode change.</summary>
+    /// <summary>Whichever cell type/size is currently active -- ShopItemStackCell, CardWidth wide, while a shop is open (see MapViewState.OpenShopEntityId), plain InventoryItemStackCell at CellSize otherwise. Read by both this grid's own layout (RebuildCells/ComputeColumnCount) and, transiently, by whatever triggered the mode change.</summary>
     private bool _isShopMode;
 
     /// <summary>Whether this grid draws Card cells (ShopItemStackCell) rather than Icon ones -- ComputeShowsCards, read each update.</summary>
@@ -259,7 +259,7 @@ public sealed class InventoryGridContent(
         tradeGridIsShopSide is null && (_isShopMode ? inventoryServices.GridViews.Shop.ShowsCards : viewSetting?.ShowsCards == true);
 
     /// <summary>TradeItemStackCell stays a plain CellSize square -- unlike ShopItemStackCell, it has no name to make room for (see TradeItemStackCell's own doc comment), so it doesn't need the extra width.</summary>
-    private Vector2 ActiveCellSize => _showsCards ? new Vector2(CellSize.X * ShopCellWidthMultiplier, CellSize.Y) : CellSize;
+    private Vector2 ActiveCellSize => _showsCards ? new Vector2(CardWidth, CellSize.Y) : CellSize;
 
     /// <summary>True when this grid represents the shop's own side of a buy/sell (BuyMultiplier pricing), false for the paying side (SellMultiplier pricing) -- ordinarily entityId == shopEntityId, but tradeGridIsShopSide overrides this for the trade window's own two columns, neither of which is ever the real shop entity. See tradeGridIsShopSide's own doc comment (constructor parameter list).</summary>
     private bool IsThisGridTheShop(int shopEntityId) => tradeGridIsShopSide ?? entityId == shopEntityId;

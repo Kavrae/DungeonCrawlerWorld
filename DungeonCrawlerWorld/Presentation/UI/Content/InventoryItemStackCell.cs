@@ -211,7 +211,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     /// loot box reward) stands for an item rather than holding it -- neither starts a drag.
     /// </summary>
     /// <remarks>
-    /// The ghost is square at the cell's smaller side whatever the cell's shape -- a ShopItemStackCell is far wider than
+    /// The ghost is the size of the cell's icon whatever the cell's shape -- a ShopItemStackCell is far wider than
     /// tall, and the ghost draws only the item's icon, which stretched to the cell's width read as squashed (confirmed live).
     /// </remarks>
     public bool TryBeginContentDrag(Point pressPosition, KeyModifiers modifiers, out ContentDragStart start)
@@ -226,7 +226,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
         payload = SeveralStacksToDrag?.Invoke() is { } several
             ? (payload with { SeveralStacks = several.Stacks }).WithAmountFor(modifiers, several.LargestQuantity)
             : (payload with { ItemStackInstanceId = StackInstanceId }).WithAmountFor(modifiers, _quantity);
-        var ghostDimension = System.Math.Min(CurrentSize.X, CurrentSize.Y);
+        var ghostDimension = System.Math.Min(ContentSize.X, ContentSize.Y);
         start = new ContentDragStart(payload, new Vector2(ghostDimension, ghostDimension));
         return true;
     }

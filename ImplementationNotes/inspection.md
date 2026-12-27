@@ -30,7 +30,7 @@ glance:
 The first icon is **Size**:
 - The category is Game's one rule, `EntitySizeCategories.Of(footprint, kind)` (`Game.Blueprints`): Tiny when the
   entity is Tiny, else the footprint's largest dimension (1 Normal, 2 Large, 3 Huge; a 1x2 is Large).
-- Tiny draws `⁘` (sprite name `characteristic-size-tiny`). Any other size draws the entity's own footprint, one
+- Tiny draws `PresentationSpriteIds.TinySize`, or `⁘` without the art. Any other size draws the entity's own footprint, one
   square per tile (`FootprintIconElement`), on the scale of the largest footprint
   (`ResolvedBlueprint.MaximumFootprintTiles`). A 1x1 is visibly smaller than a 2x2, and a larger maximum later only
   makes the squares smaller.

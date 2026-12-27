@@ -9,9 +9,9 @@ namespace Builders.Browsing;
 /// <summary>A symbol on a browser row after the record's name: a glyph (or a sprite, when it names one), its colour, and what it means, shown as its own tooltip under TooltipTitle when it has one.</summary>
 public readonly record struct RecordRowMarker(string Glyph, Guid? SpriteId, Color Color, FormattedText Tooltip, FormattedText? TooltipTitle = null);
 
-/// <summary>A browser row: the record's icon, its name, and its marker symbols packed against the row's right end.</summary>
+/// <summary>A browser row: the record's icon, its name, a few words of detail when it has any, and its marker symbols packed against the row's right end.</summary>
 /// <remarks>
-/// The row is one line laid out by its own tiling: the icon, the name taking what the symbols leave, then the symbols. A
+/// The row is one line laid out by its own tiling: the icon, the name taking what the rest leaves, the detail, then the symbols. A
 /// name too long for that is cut short with "...", never a symbol, and carries the full name as its tooltip only while it
 /// is cut. Each symbol is an element of its own carrying its tooltip. A dimmed row greys its name and blends its symbols
 /// toward the same grey, so they still tell apart. A click on any child reaches the row.
@@ -52,11 +52,21 @@ public static class RecordRow
 
         var name = elementPool.CreateElement<Label>(row, new ElementOptions
         {
-            Layout = new ElementLayoutOptions { FillsRemaining = true, SpacingAfter = appearance.Markers.Count == 0 ? SideInset : MarkerGap },
+            Layout = new ElementLayoutOptions { FillsRemaining = true, SpacingAfter = appearance.Detail is not null ? NameGap : appearance.Markers.Count == 0 ? SideInset : MarkerGap },
             Text = new TextOptions { Text = appearance.Name, TextColor = appearance.IsDimmed ? WindowPalette.DimmedRowTextColor : WindowPalette.BodyTextColor },
         });
         name.ShowsFullTextWhenCut = true;
         row.AddChild(name);
+
+        if (appearance.Detail is { } detailText)
+        {
+            var detail = elementPool.CreateElement<Label>(row, new ElementOptions
+            {
+                Layout = new ElementLayoutOptions { DisplayMode = ElementDisplayMode.WrapContent, SpacingAfter = appearance.Markers.Count == 0 ? SideInset : MarkerGap },
+                Text = new TextOptions { Text = detailText, TextColor = appearance.IsDimmed ? WindowPalette.DimmedRowTextColor : WindowPalette.DimmedLabelTextColor },
+            });
+            row.AddChild(detail);
+        }
 
         for (var index = 0; index < appearance.Markers.Count; index++)
         {

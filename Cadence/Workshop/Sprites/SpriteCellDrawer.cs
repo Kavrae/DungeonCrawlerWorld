@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using SpriteFormat;
+using UIEngine.Fonts;
 using UIEngine.Rendering;
 using UIEngine.TileMaps;
 
@@ -64,6 +65,26 @@ public sealed class SpriteCellDrawer(SpriteSheetService spriteSheetService, Func
         var tint = cell.TintColor is { } cellTint ? new Color(cellTint.R, cellTint.G, cellTint.B, cellTint.A) : Color.White;
         SpriteRenderer.Draw(target, texture, new Rectangle(source.X, source.Y, source.Width, source.Height), topLeft, size, SpriteFit.Fill, tint * alphaMultiplier, SpriteCellTransform.Of(cell));
     }
+
+    /// <summary>entry as the game's icons draw it: its own cell with its sizes, those whose sheet can't be drawn left out; null when it has no drawable cell of its own.</summary>
+    public SpriteView? IconOf(SpriteManifestEntry entry)
+    {
+        if (entry.Cells is not [{ } own, ..] || ViewOf(own) is not { } ownView)
+        {
+            return null;
+        }
+
+        var sizes = entry.Sizes.Select(size => (size.Pixels, Sprite: ViewOf(size.Cell))).Where(static size => size.Sprite is not null).Select(static size => (size.Pixels, size.Sprite!.Value));
+        return ownView with { Sizes = new SpriteSizes(sizes) };
+
+        SpriteView? ViewOf(SpriteManifestCell cell) =>
+            Sheets.SheetOf(cell) is { } sheet && sheetExists(sheet.Path) ? SpriteManifestResolver.ToSpriteView(cell, sheet, placement: null) : null;
+    }
+
+    /// <summary>icon drawn into a square of pixels at topLeft, as the game draws an icon that large.</summary>
+    public void DrawIcon<TTarget>(TTarget target, SpriteView icon, FontStashTextMeasurer fontMeasurer, Vector2 topLeft, int pixels)
+        where TTarget : ISpriteDrawTarget =>
+        SpriteOrGlyphRenderer.Draw(target, spriteSheetService, icon, fontMeasurer, string.Empty, Color.White, topLeft, new Vector2(pixels, pixels), SpriteFit.Contain, Color.White);
 
     /// <summary>A flat rectangle's outline, thickness pixels wide, inside it.</summary>
     public static void DrawOutline<TTarget>(TTarget target, Rectangle rectangle, Color color, int thickness)

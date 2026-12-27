@@ -157,6 +157,7 @@ public sealed class SpritesEditingTests
         Assert.IsNotNull(workspace.DeleteRefusal(sprites, BuiltInSpriteIds.Player));
         Assert.IsTrue(workspace.UsedByOf(GameContent.SpritesTable, Presentation.Rendering.PresentationSpriteIds.Inventory).Any(user => user.Name == "Interface (code)"));
         Assert.IsTrue(workspace.UsedByOf(GameContent.SpritesTable, BuiltInSpriteIds.Lootbox).Any(user => user.Name == "Loot boxes (code)"));
+        Assert.IsTrue(workspace.UsedByOf(GameContent.SpritesTable, BuiltInSpriteIds.Tome).Any(user => user.Name == "Tomes (code)"));
     }
 
     [TestMethod]
@@ -420,7 +421,7 @@ public sealed class SpritesEditingTests
     public void AGesture_IsOneStepWrittenThroughTheCodec_ThatOneUndoTakesBackExactly()
     {
         var (workspace, sprites, _) = Open();
-        var document = sprites.Documents.First(document => SpritePartEdits.KindOf(document.LastGood) == Workshop.Sprites.SpriteEntryKind.Options && document.LastGood.Cells.Count > 0);
+        var document = sprites.Documents.First(document => SpritePartEdits.KindOf(document.LastGood) == Workshop.Sprites.SpriteEntryKind.Options && document.LastGood.Cells.Count > 0 && document.LastGood.Sizes.Count == 0);
         var before = document.Record.Json;
         var cellCount = document.LastGood.Cells.Count;
         var sheetId = document.LastGood.Cells[0]!.SheetId;
@@ -437,7 +438,7 @@ public sealed class SpritesEditingTests
     public void ARefusedGesture_ChangesNothing()
     {
         var (workspace, sprites, _) = Open();
-        var document = sprites.Documents.First(document => SpritePartEdits.KindOf(document.LastGood) == Workshop.Sprites.SpriteEntryKind.Options && document.LastGood.Cells.Count > 0);
+        var document = sprites.Documents.First(document => SpritePartEdits.KindOf(document.LastGood) == Workshop.Sprites.SpriteEntryKind.Options && document.LastGood.Cells.Count > 0 && document.LastGood.Sizes.Count == 0);
         var before = document.Record.Json;
 
         var result = SpritesTab.ApplyEdit(sprites, workspace.Types, document, entry => SpritePartEdits.Place(entry, 0, null, entry.Cells[0]!));
@@ -527,6 +528,22 @@ public sealed class SpritesEditingTests
         {
             TestDirectory.TryDelete(folder);
         }
+    }
+
+    [TestMethod]
+    public void ASizesCellPastItsSheetsImage_IsAnErrorAtItsColumn()
+    {
+        var sheets = TestSpriteSheets.Of(TestSpriteSheets.Sheet("large.png", 32, 32), TestSpriteSheets.Sheet("small.png"));
+        var entry = new SpriteManifestEntry("Icon", [TestSpriteSheets.Cell("large.png", 0, 0)])
+        {
+            Id = SpriteManifestEntry.IdFor("Icon"),
+            Sizes = [new SpriteManifestSize(16, TestSpriteSheets.Cell("small.png", 2, 0))],
+        };
+
+        var problem = Assert.ContainsSingle(SpriteRecordProblems.Of([entry], sheets, global::Presentation.MapRendering.GameMapView.PlacementRules, static _ => null, static _ => (32, 32))(entry));
+
+        Assert.AreEqual("sz[0].c.x", problem.Path.Text);
+        StringAssert.Contains(problem.Message, "lies outside small.png");
     }
 
     [TestMethod]

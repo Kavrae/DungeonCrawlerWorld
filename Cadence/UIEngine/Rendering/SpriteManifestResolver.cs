@@ -40,6 +40,11 @@ public sealed class SpriteManifestResolver
                 }
             }
 
+            if (entry.Sizes.Count > 0 && cells[0] is { } master)
+            {
+                cells[0] = master with { Sizes = SizesOf(entry, manifest.Sheets) };
+            }
+
             _entriesById[entry.Id] = new ResolvedEntry(cells, new TerrainSpriteSet(entry, manifest.Sheets, SheetFor));
         }
 
@@ -123,6 +128,20 @@ public sealed class SpriteManifestResolver
         var source = cell.SourceRectangleOn(sheetRecord);
         Color? tint = cell.TintColor is { } color ? new Color(color.R, color.G, color.B, color.A) : null;
         return new SpriteView(sheet, new Rectangle(source.X, source.Y, source.Width, source.Height), placement, SpriteCellTransform.Of(cell), tint);
+    }
+
+    private SpriteSizes SizesOf(SpriteManifestEntry entry, SpriteSheets sheets)
+    {
+        var sizes = new List<(int Pixels, SpriteView Sprite)>(entry.Sizes.Count);
+        foreach (var size in entry.Sizes)
+        {
+            if (sheets.SheetOf(size.Cell) is { } sheet)
+            {
+                sizes.Add((size.Pixels, ToSpriteView(size.Cell, sheet, placement: null, SheetFor(sheet))));
+            }
+        }
+
+        return new SpriteSizes(sizes);
     }
 
     private SpriteSheet SheetFor(SpriteSheetRecord sheetRecord)

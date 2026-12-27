@@ -2,6 +2,7 @@ using Engine.Math;
 using Game.Modules.Core.Components;
 using Game.Views;
 using Microsoft.Xna.Framework;
+using Presentation.Rendering;
 using Presentation.UI.Characteristics;
 
 namespace Tests.Presentation;
@@ -33,13 +34,13 @@ public sealed class CharacteristicIconsTests
     }
 
     [TestMethod]
-    public void Size_Tiny_IsTheFourDots_AndStillNamesItsFootprint()
+    public void Size_Tiny_IsItsSpriteOrTheFourDots_AndStillNamesItsFootprint()
     {
         var icon = CharacteristicIcons.Size(new Vector2Byte(1, 1), NonBlockingKind.Tiny);
 
         Assert.IsNull(icon.Footprint);
         Assert.AreEqual(CharacteristicIcons.TinyGlyph, icon.Glyph);
-        Assert.IsNull(icon.SpriteId);
+        Assert.AreEqual(PresentationSpriteIds.TinySize, icon.SpriteId);
         Assert.AreEqual("Size : Tiny\nFootprint : 1x1", icon.TooltipText);
     }
 

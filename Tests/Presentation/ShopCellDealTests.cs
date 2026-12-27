@@ -359,7 +359,7 @@ public sealed class ShopCellDealTests
         var font = TestFonts.Shared.GetFont((int)(InventoryGridContent.CellSize.Y * GameFontChromeFraction));
         const float SpriteAndPadding = 36 + 4;
         const float Borders = 4;
-        var rowWidth = InventoryGridContent.CellSize.X * InventoryGridContent.ShopCellWidthMultiplier - SpriteAndPadding - Borders - GlowRenderer.FadeRingCount;
+        var rowWidth = InventoryGridContent.CardWidth - SpriteAndPadding - Borders - GlowRenderer.FadeRingCount;
 
         Assert.IsLessThan(rowWidth, font.MeasureString("999/1000").X + font.MeasureString(" 99999/999999G").X);
     }

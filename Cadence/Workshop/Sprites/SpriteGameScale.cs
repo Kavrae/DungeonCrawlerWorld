@@ -10,7 +10,7 @@ public static class SpriteGameScale
     public static float Of(SpriteManifestPart part, SpriteManifestCell cell, SpriteSheetRecord sheet, float tileWidth) =>
         tileWidth / Math.Max(1, part.PixelsPerTile ?? cell.SourceWidthOn(sheet));
 
-    /// <summary>The scale entry's cells on sheet are drawn at, its first there when they differ; null when none is on it.</summary>
+    /// <summary>The scale entry's cells on sheet are drawn at, its first there when they differ, a size's at its real pixels; null when none is on it.</summary>
     public static float? Of(SpriteManifestEntry entry, SpriteSheetRecord sheet, float tileWidth)
     {
         SpriteManifestPart?[] parts = [entry.Face, entry.Top];
@@ -22,7 +22,7 @@ public static class SpriteGameScale
             }
         }
 
-        return null;
+        return entry.Sizes.Any(size => size.Cell.SheetId == sheet.Id) ? 1f : null;
     }
 
     /// <summary>The scale the first of entries drawing from sheet is drawn at; one grid cell across a tile when none does.</summary>

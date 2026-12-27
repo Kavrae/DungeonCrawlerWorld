@@ -25,7 +25,8 @@ public sealed class ItemWindowPlacementTests
         var row = TradeWindowRow.Plan(new Vector2(screenWidth, 900), Inventory, Trade, Shop);
 
         Assert.IsGreaterThanOrEqualTo(0f, row.Inventory.X);
-        Assert.AreEqual(row.Inventory.X + Inventory.X + WindowCascadePlacement.Gap, row.Trade.X, 0.01f);
+        Assert.IsLessThanOrEqualTo(Inventory.X, row.InventoryWidth);
+        Assert.AreEqual(row.Inventory.X + row.InventoryWidth + WindowCascadePlacement.Gap, row.Trade.X, 0.01f);
         Assert.AreEqual(row.Trade.X + Trade.X + WindowCascadePlacement.Gap, row.Shop.X, 0.01f);
         Assert.IsLessThanOrEqualTo((float)screenWidth, row.Shop.X + Shop.X);
         Assert.AreEqual(row.Trade.Y, row.Inventory.Y);

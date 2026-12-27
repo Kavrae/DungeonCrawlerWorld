@@ -166,6 +166,23 @@ public sealed class PlayerStatusEffectsContentTests
     }
 
     [TestMethod]
+    public void AModifierLimitedToADamageType_ShowsThatTypesIcon_AndNoOtherModifierDoes()
+    {
+        var harness = Build(withStatusEffects: false);
+        AddModifier(harness, StatModifierTarget.IncomingDamage, -0.5f, StatModifierPolarity.Buff, ActionSource.Admin, GameTags.DamageFire);
+        AddModifier(harness, StatModifierTarget.IncomingDamage, -0.25f, StatModifierPolarity.Buff, ActionSource.Admin);
+        AddModifier(harness, StatModifierTarget.OutgoingDamage, 0.25f, StatModifierPolarity.Buff, ActionSource.Admin, GameTags.Magic);
+
+        harness.Content.Update(new GameTime());
+
+        Assert.HasCount(3, harness.Content.TopRow);
+        foreach (var effect in harness.Content.TopRow)
+        {
+            Assert.AreEqual(effect.ConditionTag == GameTags.DamageFire ? HeldEffectIcons.DamageType(GameTags.DamageFire) : null, effect.ConditionIcon);
+        }
+    }
+
+    [TestMethod]
     public void AnImmunity_IsInsideAShield_AndComesAfterTheModifiers()
     {
         var harness = Build(withStatusEffects: false);

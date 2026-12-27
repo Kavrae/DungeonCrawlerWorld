@@ -124,6 +124,7 @@ public sealed class TradeWindowController(
 
         var row = TradeWindowRow.Plan(mapWindow.CurrentSize, inventoryWindow.CurrentSize, window.CurrentSize, shopWindowController.Window?.CurrentSize ?? Vector2.Zero);
         window.SetRelativePosition(row.Trade);
+        NarrowTo(inventoryWindow, row.InventoryWidth);
         inventoryWindow.SetRelativePosition(row.Inventory);
         shopWindowController.SetPosition(row.Shop);
 
@@ -131,6 +132,18 @@ public sealed class TradeWindowController(
         _pendingCloseReason = CloseReason.Direct;
         _subscribedInventoryWindow = inventoryWindow;
         inventoryWindow.Closed += HandleInventoryWindowClosed;
+    }
+
+    /// <summary>Makes inventoryWindow width wide if it is wider, below its usual minimum if need be; it opens at its usual width again, since a trade closes it.</summary>
+    private static void NarrowTo(Element inventoryWindow, float width)
+    {
+        if (inventoryWindow.CurrentSize.X <= width)
+        {
+            return;
+        }
+
+        inventoryWindow.SetMinimumSize(new Vector2(MathF.Min(inventoryWindow.MinimumSize.X, width), inventoryWindow.MinimumSize.Y));
+        inventoryWindow.SetSize(new Vector2(width, inventoryWindow.CurrentSize.Y));
     }
 
     /// <summary>Wired to ShopWindowController.OnClosed -- a no-op if no trade is open (e.g. the inventory-close path below already tore it down this same frame). Closes the trade window, then the inventory window too (the shop already closed itself by the time this runs) -- never re-closes the shop.</summary>

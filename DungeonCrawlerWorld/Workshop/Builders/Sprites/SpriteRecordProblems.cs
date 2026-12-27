@@ -71,25 +71,36 @@ public static class SpriteRecordProblems
 
             for (var cellIndex = 0; cellIndex < part.Part.Cells.Count; cellIndex++)
             {
-                if (part.Part.Cells[cellIndex] is not { } cell || sheets.SheetOf(cell) is not { } sheet)
+                if (part.Part.Cells[cellIndex] is { } cell)
                 {
-                    continue;
-                }
-
-                if (sheetProblemOf(sheet.Path) is { } sheetProblem)
-                {
-                    var cellPath = cellsPath.Element(cellIndex).Key(SpriteContentCodecs.SheetKey);
-                    problems.Add(new ContentFieldProblem(cellPath, $"{displayPath} > [{cellIndex}] > Sheet", $"Draws from {sheet.DisplayName}, which can't be drawn: {sheetProblem}"));
-                }
-                else if (sheetSizeOf(sheet.Path) is { } size && OutsideProblemOf(cell, sheet, size) is { } outside)
-                {
-                    var cellPath = cellsPath.Element(cellIndex).Key(SpriteContentCodecs.ColumnKey);
-                    problems.Add(new ContentFieldProblem(cellPath, $"{displayPath} > [{cellIndex}] > Column", outside));
+                    AddCellProblem(cell, cellsPath.Element(cellIndex), $"{displayPath} > [{cellIndex}]");
                 }
             }
         }
 
+        for (var sizeIndex = 0; sizeIndex < entry.Sizes.Count; sizeIndex++)
+        {
+            AddCellProblem(entry.Sizes[sizeIndex].Cell, ContentPath.Root.Key(SpriteContentCodecs.SizesKey).Element(sizeIndex).Key(SpriteContentCodecs.SizeCellKey), $"Sizes > [{sizeIndex}] > Cell");
+        }
+
         return problems;
+
+        void AddCellProblem(SpriteManifestCell cell, ContentPath cellPath, string displayPath)
+        {
+            if (sheets.SheetOf(cell) is not { } sheet)
+            {
+                return;
+            }
+
+            if (sheetProblemOf(sheet.Path) is { } sheetProblem)
+            {
+                problems.Add(new ContentFieldProblem(cellPath.Key(SpriteContentCodecs.SheetKey), $"{displayPath} > Sheet", $"Draws from {sheet.DisplayName}, which can't be drawn: {sheetProblem}"));
+            }
+            else if (sheetSizeOf(sheet.Path) is { } size && OutsideProblemOf(cell, sheet, size) is { } outside)
+            {
+                problems.Add(new ContentFieldProblem(cellPath.Key(SpriteContentCodecs.ColumnKey), $"{displayPath} > Column", outside));
+            }
+        }
     }
 
     /// <summary>Why cell reaches past the edge of sheet's image, size pixels: its grid has fewer columns or rows than the cell asks for, so it would draw past the art; null when it lies inside.</summary>

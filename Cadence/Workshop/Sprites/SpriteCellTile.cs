@@ -21,9 +21,11 @@ public sealed class SpriteCellTile(ElementServices services)
     private SpriteManifestCell? _fallback;
     private bool _isSelected;
     private WorkshopProblemSeverity? _problem;
+    private bool _isAtRealPixels;
 
     /// <summary>Shows part's cell (null: an empty slot, drawing fallback faintly when it has one), selected or not, outlined for its worst problem when it has one.</summary>
-    public void Configure(SpriteCellDrawer drawer, SpriteManifestPart part, SpriteManifestCell? cell, SpriteManifestCell? fallback, bool isSelected, WorkshopProblemSeverity? problem)
+    /// <param name="isAtRealPixels">Whether the cell is drawn a screen pixel to each of its own (one of a sprite's sizes) rather than at the scale the map draws part.</param>
+    public void Configure(SpriteCellDrawer drawer, SpriteManifestPart part, SpriteManifestCell? cell, SpriteManifestCell? fallback, bool isSelected, WorkshopProblemSeverity? problem, bool isAtRealPixels = false)
     {
         _drawer = drawer;
         _part = part;
@@ -31,6 +33,7 @@ public sealed class SpriteCellTile(ElementServices services)
         _fallback = fallback;
         _isSelected = isSelected;
         _problem = problem;
+        _isAtRealPixels = isAtRealPixels;
     }
 
     public override void DrawContent(GameTime gameTime)
@@ -79,7 +82,7 @@ public sealed class SpriteCellTile(ElementServices services)
         var sourceWidth = (float)(isQuarterTurned ? cell.SourceHeightOn(sheet) : cell.SourceWidthOn(sheet));
         var sourceHeight = (float)(isQuarterTurned ? cell.SourceWidthOn(sheet) : cell.SourceHeightOn(sheet));
         var room = new Vector2(ContentSize.X - Inset * 2, ContentSize.Y - Inset * 2);
-        var scale = Math.Min(SpriteGameScale.Of(_part, cell, sheet, _drawer.GameTileWidth), Math.Min(room.X / Math.Max(1f, sourceWidth), room.Y / Math.Max(1f, sourceHeight)));
+        var scale = Math.Min(_isAtRealPixels ? 1f : SpriteGameScale.Of(_part, cell, sheet, _drawer.GameTileWidth), Math.Min(room.X / Math.Max(1f, sourceWidth), room.Y / Math.Max(1f, sourceHeight)));
         var size = new Vector2(sourceWidth * scale, sourceHeight * scale);
         _drawer.Draw(batch, cell, (ContentSize - size) / 2f, size, alpha);
     }

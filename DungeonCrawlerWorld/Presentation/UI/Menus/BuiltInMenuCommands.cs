@@ -14,7 +14,7 @@ public static class BuiltInMenuCommands
     /// <summary>♥ (U+2665): drawn by the default font with no fallback needed.</summary>
     private const string HeartGlyph = "♥";
 
-    /// <summary>◎ (U+25CE): the targeting-mode switch has no sprite of its own.</summary>
+    /// <summary>◎ (U+25CE).</summary>
     private const string TargetingModeGlyph = "◎";
 
     public static void Register(
@@ -27,7 +27,7 @@ public static class BuiltInMenuCommands
     {
         catalog.Register(new MenuCommand(
             BuiltInMenuCommandIds.Health, "Health", "Opens your body parts' health, and the buffs and debuffs on you.",
-            SpriteId: null, HeartGlyph, GameWindowPalette.HeartGlyphColor, "Open",
+            PresentationSpriteIds.Health, HeartGlyph, GameWindowPalette.HeartGlyphColor, "Open",
             health.ToggleHealthWindow, static () => true));
 
         catalog.Register(new MenuCommand(
@@ -47,7 +47,7 @@ public static class BuiltInMenuCommands
 
         catalog.Register(new MenuCommand(
             BuiltInMenuCommandIds.SwitchTargetingMode, "Switch targeting mode", "Switches between Target and Ground targeting (also T).",
-            SpriteId: null, TargetingModeGlyph, GameWindowPalette.SlotGlyphColor, "Switch",
+            PresentationSpriteIds.TargetingMode, TargetingModeGlyph, GameWindowPalette.SlotGlyphColor, "Switch",
             targetingModeSwitch.Switch, static () => true));
     }
 }

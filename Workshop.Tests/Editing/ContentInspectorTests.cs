@@ -1280,6 +1280,7 @@ public sealed class ContentInspectorTests
         Assert.IsFalse(titles.Any(title => title.StartsWith("Parts", StringComparison.Ordinal)), string.Join(", ", titles));
         Assert.DoesNotContain("[0] Peg", titles);
         Assert.IsLessThan(titles.IndexOf("Picked hook"), titles.IndexOf(PartsPicked.PickerTitle));
+        Assert.IsLessThan(titles.IndexOf(PartsPicked.SecondPickerTitle), titles.IndexOf("Picked hook"), "Pickers before one field come in their order.");
         Assert.AreEqual(PartsPicked.AfterTitle, titles[^1], "A decoration placed after the fields comes after every one of them.");
         Assert.IsTrue(harness.FieldRows.Any(row => row.Description.Label == "Open"), "The picked element's fields are built under the picker.");
         Assert.IsNotNull(source.LastFill);
@@ -1350,6 +1351,7 @@ public sealed class ContentInspectorTests
     private sealed class PartsPicked : IContentInspectorSource
     {
         public const string PickerTitle = "Pick a part";
+        public const string SecondPickerTitle = "Pick another part";
         public const string AfterTitle = "After everything";
 
         public ContentInspectorPickerFill? LastFill { get; private set; }
@@ -1365,10 +1367,10 @@ public sealed class ContentInspectorTests
         public ContentInspectorDecoration? DecorationFor(ContentSchema schema) =>
             schema.TypeName == nameof(Box) ? new ContentInspectorDecoration(AfterTitle, null, 20f, static (_, _, _) => { }) { AfterFields = true } : null;
 
-        public ContentInspectorPicker? PickerFor(ContentSchema schema) =>
+        public IReadOnlyList<ContentInspectorPicker> PickersFor(ContentSchema schema, JsonElement json) =>
             schema.TypeName == nameof(Box)
-                ? new ContentInspectorPicker(PickerTitle, "pr", static (_, _) => 30f, fill => LastFill = fill, static (_, _) => ContentPath.Root.Key("pr").Element(1), static _ => "Picked hook")
-                : null;
+                ? [new ContentInspectorPicker(PickerTitle, "pr", static (_, _) => 30f, fill => LastFill = fill, static (_, _) => ContentPath.Root.Key("pr").Element(1), static _ => "Picked hook"), new ContentInspectorPicker(SecondPickerTitle, "pr", static (_, _) => 30f, static _ => { }, static (_, _) => null, static _ => "")]
+                : [];
 
         public bool IsShownByPicker(ContentSchema schema, ContentField field) => field.Key == "pr";
 

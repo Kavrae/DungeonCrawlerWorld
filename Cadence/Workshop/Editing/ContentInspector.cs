@@ -75,8 +75,8 @@ public interface IContentInspectorSource
     /// <summary>Changes whenever a NewRecordOffer answer may have (a record made, deleted, disabled), so the inspector asks again; 0, the default, for answers that never change.</summary>
     int NewRecordOffersVersion => 0;
 
-    /// <summary>A picker drawn among the rows of an object of schema, standing for lists at or below it (IsShownByPicker); null for none.</summary>
-    ContentInspectorPicker? PickerFor(ContentSchema schema) => null;
+    /// <summary>The pickers drawn among the rows of json, an object of schema, each standing for lists at or below it (IsShownByPicker); those before one field in this order. None by default.</summary>
+    IReadOnlyList<ContentInspectorPicker> PickersFor(ContentSchema schema, JsonElement json) => [];
 
     /// <summary>Whether field of schema, a list, is shown only through a picker: its own heading and elements left out, the element the picker has picked built under the picker.</summary>
     bool IsShownByPicker(ContentSchema schema, ContentField field) => false;
@@ -850,11 +850,8 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
             AddChoice(choice, json, path, depth);
         }
 
-        var picker = source.PickerFor(schema);
-        if (picker is { BeforeKey: null })
-        {
-            AddPicker(picker, json, path, depth);
-        }
+        var pickers = source.PickersFor(schema, json);
+        AddPickersBefore(null);
 
         var grouped = new List<(string Group, (ContentField Field, bool IsRead) Shown)>();
         var shownFields = ShownFieldsOf(json, schema, path);
@@ -877,10 +874,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
                 AddChoice(choice, json, path, depth);
             }
 
-            if (picker is { BeforeKey: { } pickerBeforeKey } && pickerBeforeKey == field.Key)
-            {
-                AddPicker(picker, json, path, depth);
-            }
+            AddPickersBefore(field.Key);
 
             var has = json.TryGetProperty(field.Key, out var value);
             BuildField(has ? value : null, field, schema, path, depth, isRead);
@@ -920,6 +914,17 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
 
             var label = isRoot && key == ContentTable.DisabledKey ? "Disabled" : isRoot && key == ContentTable.ReplacementKey ? "Replacement" : $"{key} (unknown field)";
             AddRemovedRow(removed, label, depth);
+        }
+
+        void AddPickersBefore(string? key)
+        {
+            foreach (var picker in pickers)
+            {
+                if (picker.BeforeKey == key)
+                {
+                    AddPicker(picker, json, path, depth);
+                }
+            }
         }
     }
 

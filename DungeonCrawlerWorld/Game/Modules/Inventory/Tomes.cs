@@ -3,6 +3,7 @@ using Engine.ECS.Components;
 using Engine.Tags;
 using Engine.Text;
 using Engine.Tiles;
+using Game.Content;
 using Game.Effects;
 using Game.Modules.Actions;
 using Game.Modules.Actions.Activators;
@@ -48,7 +49,7 @@ public static class Tomes
         return new ItemDefinition(
             ItemIdFor(spell.Id),
             $"Tome of {spell.Name}",
-            SpriteId: null,
+            BuiltInSpriteIds.Tome,
             Glyph,
             GlyphColor,
             TomeTags,

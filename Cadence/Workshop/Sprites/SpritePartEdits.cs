@@ -121,6 +121,11 @@ public static class SpritePartEdits
 
         if (SpriteEntryView.LayoutOf(part.Linking) is not { } layout)
         {
+            if (entry.Sizes.Count > 0 && part.Cells.Count > 0)
+            {
+                return SpriteEditResult.Refused(OneCellWithSizes);
+            }
+
             if (part.Cells.FindIndex(existing => existing == cell) is var identical and >= 0)
             {
                 return SpriteEditResult.Refused($"That exact option is already option {identical + 1}; adding it again would double its odds.");
@@ -154,6 +159,91 @@ public static class SpritePartEdits
         cells.RemoveAt(cellIndex);
         return new SpriteEditResult(WithPart(entry, partIndex, part with { Cells = cells }), $"Remove option {cellIndex + 1}", cells.Count > 0 ? new SpriteCellSelection(partIndex, Math.Min(cellIndex, cells.Count - 1)) : null);
     }
+
+    /// <summary>Why a sprite with sizes takes no second cell.</summary>
+    public const string OneCellWithSizes = "A sprite with sizes has exactly one cell, the picture its sizes repeat: remove its sizes before adding another option.";
+
+    /// <summary>Whether entry may have sizes: it is one cell, neither linked nor a wall.</summary>
+    public static bool CanHaveSizes(SpriteManifestEntry entry) => KindOf(entry) == SpriteEntryKind.Options && entry.Cells is [not null];
+
+    /// <summary>
+    /// Adds the next size entry lacks: the smallest whose sheet is held, its path the sprite's own sheet's with another size
+    /// after its "@" ("icons/@128.png", "icons/@24.png"), cut at the same column and row. With no such sheet it starts as the
+    /// sprite's own cell, to be pointed at another.
+    /// </summary>
+    public static SpriteEditResult AddSize(SpriteManifestEntry entry, SpriteSheets sheets)
+    {
+        if (!CanHaveSizes(entry))
+        {
+            return SpriteEditResult.Refused("Only a sprite of one cell, neither linked nor a wall, has sizes.");
+        }
+
+        var own = entry.Cells[0]!;
+        if (sheets.SheetOf(own) is not { } ownSheet)
+        {
+            return SpriteEditResult.Refused("The sprite's own cell is on a sheet no record holds; choose its sheet first.");
+        }
+
+        var ownPixels = PixelsOf(own, ownSheet);
+        var next = sheets.All
+            .Select(sheet => (Cell: own with { SheetId = sheet.Id }, Sheet: sheet))
+            .Select(static candidate => (candidate.Cell, candidate.Sheet, Pixels: PixelsOf(candidate.Cell, candidate.Sheet)))
+            .Where(candidate => candidate.Pixels != ownPixels
+                && ownSheet.Path.Contains($"@{ownPixels}", StringComparison.Ordinal)
+                && candidate.Sheet.Path == ownSheet.Path.Replace($"@{ownPixels}", $"@{candidate.Pixels}", StringComparison.Ordinal)
+                && entry.Sizes.All(size => size.Pixels != candidate.Pixels))
+            .OrderBy(static candidate => candidate.Pixels)
+            .Select(static candidate => new SpriteManifestSize(candidate.Pixels, candidate.Cell))
+            .FirstOrDefault();
+        if (next is null && entry.Sizes.Any(size => size.Pixels == ownPixels))
+        {
+            return SpriteEditResult.Refused($"No other held sheet has this picture at a size it lacks. Pick its {ownPixels} px size, then click the picture it should draw on another sheet.");
+        }
+
+        next ??= new SpriteManifestSize(ownPixels, own);
+        return WithSizes(entry, [.. entry.Sizes, next], next, $"Add the {next.Pixels} px size");
+    }
+
+    /// <summary>Points size sizeIndex at cell, keeping its turn, flips and tint, and makes it as many pixels as cell is; refused when another size already is.</summary>
+    public static SpriteEditResult PlaceSize(SpriteManifestEntry entry, int sizeIndex, SpriteManifestCell cell, SpriteSheets sheets)
+    {
+        if (sizeIndex < 0 || sizeIndex >= entry.Sizes.Count || sheets.SheetOf(cell) is not { } sheet)
+        {
+            return SpriteEditResult.Refused("There is no size there to place.");
+        }
+
+        var pixels = PixelsOf(cell, sheet);
+        List<SpriteManifestSize> sizes = [.. entry.Sizes];
+        if (sizes.Where((size, index) => index != sizeIndex && size.Pixels == pixels).Any())
+        {
+            return SpriteEditResult.Refused($"The sprite already has a {pixels} px size, and that cell is {pixels} px: pick that size to change it.");
+        }
+
+        var placed = new SpriteManifestSize(pixels, sizes[sizeIndex].Cell with { SheetId = cell.SheetId, Column = cell.Column, Row = cell.Row, ColumnSpan = cell.ColumnSpan, RowSpan = cell.RowSpan });
+        sizes[sizeIndex] = placed;
+        return WithSizes(entry, sizes, placed, $"Place the {pixels} px size");
+    }
+
+    public static SpriteEditResult RemoveSize(SpriteManifestEntry entry, int sizeIndex)
+    {
+        if (sizeIndex < 0 || sizeIndex >= entry.Sizes.Count)
+        {
+            return SpriteEditResult.Refused("There is no size there to remove.");
+        }
+
+        List<SpriteManifestSize> sizes = [.. entry.Sizes];
+        sizes.RemoveAt(sizeIndex);
+        return new SpriteEditResult(entry with { Sizes = sizes }, $"Remove the {entry.Sizes[sizeIndex].Pixels} px size", sizes.Count > 0 ? SpriteCellSelection.OfSize(Math.Min(sizeIndex, sizes.Count - 1)) : new SpriteCellSelection(0, 0));
+    }
+
+    /// <summary>entry with sizes, smallest first, changed selected after.</summary>
+    private static SpriteEditResult WithSizes(SpriteManifestEntry entry, IEnumerable<SpriteManifestSize> sizes, SpriteManifestSize changed, string description)
+    {
+        List<SpriteManifestSize> ordered = [.. sizes.OrderBy(static size => size.Pixels)];
+        return new SpriteEditResult(entry with { Sizes = ordered }, description, SpriteCellSelection.OfSize(ordered.FindIndex(size => ReferenceEquals(size, changed))));
+    }
+
+    private static int PixelsOf(SpriteManifestCell cell, SpriteSheetRecord sheet) => Math.Max(cell.SourceWidthOn(sheet), cell.SourceHeightOn(sheet));
 
     /// <summary>cell turned or mirrored by turn.</summary>
     public static SpriteManifestCell Turned(SpriteManifestCell cell, SpriteCellTurn turn) => turn switch
@@ -276,6 +366,11 @@ public static class SpritePartEdits
         if (current == kind)
         {
             return SpriteEditResult.Refused($"The sprite is already {TextOf(kind)}.");
+        }
+
+        if (entry.Sizes.Count > 0 && kind != SpriteEntryKind.Options)
+        {
+            return SpriteEditResult.Refused($"Only a sprite of one cell has sizes: remove this one's sizes before making it {TextOf(kind)}.");
         }
 
         var face = entry.Face;

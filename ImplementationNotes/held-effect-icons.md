@@ -10,9 +10,11 @@ views can't disagree.
   - each built-in damage type has a sprite (`PresentationSpriteIds.FireDamage`, ...) and a glyph, and a type with none
     takes its nearest ancestor's (Slashing takes Physical's). A mod's type with neither shows only its name, never "?";
   - a status effect takes the sprite of the damage type its ticks deal, so Burning is Fire's and Poison is Toxic's.
-    Paralysis has only its glyph. The glyph is Game's `StatusEffectTypeFacts.GlyphOf`, in `EffectKeywords.StatusColorOf`;
-  - a modifier's glyph is derived from its target group, coloured by its condition's damage type or its target, and
-    marked Buff or Debuff;
+    Paralysis has a sprite of its own. The glyph is Game's `StatusEffectTypeFacts.GlyphOf`, in `EffectKeywords.StatusColorOf`;
+  - a modifier's sprite and glyph are derived from its target group; the glyph is coloured by its condition's damage type
+    or its target, and either is marked Buff or Debuff. Every built-in group has a sprite (`ModifierSpriteOf`). A
+    sprite keeps its own colours, so on the HUD a modifier limited to a damage type also carries that type's icon in its
+    bottom-left corner (`HudHeldEffect.ConditionIcon`); text already writes it after the modifier's;
   - an immunity shows what it stops (its first damage type, else its first status effect), inside a shield on the HUD
     and alone in text, where it would be too small to read.
   Every glyph is in Symbola-Emoji.ttf, the font family's fallback. A glyph is never bold: the bold face has no fallback.

@@ -44,6 +44,9 @@ public static class GameFontChrome
     /// <summary>What an immunity stops, inside the shield.</summary>
     public static float PlayerStatusShieldedGlyphFontFraction = 0.5f;
 
+    /// <summary>The damage type in a conditional modifier's corner.</summary>
+    public static float PlayerStatusConditionGlyphFontFraction = 0.67f;
+
     public static float DragGhostGlyphFontFraction = 0.6f;
 
     public static float InventoryStackIconGlyphFontFraction = 0.6f;
