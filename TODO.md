@@ -32,7 +32,7 @@ Still open:
 - **ModalDialog**: keeping Tab inside the dialog while it is open (check whether focus can leave it), and focusing its first control when it opens.
 - **Tooltip**: a setting for how long it stays shown.
 - **MultiChoiceField**: Up/Down while closed have no meaning for several choices -- decide whether Down should still open it (it does today).
-- **Missing controls**: radio buttons (a ToggleList with one choice), a slider, a progress bar and busy indicator (FractionBarElement half covers progress), a tree view, a tab strip as a control of its own, a date and time picker, a status bar, and a toolbar overflow menu.
+- **Missing controls**: a progress bar and busy indicator (FractionBarElement half covers progress), a tree view (its first user is "Workshop tag selection: a popup with checkboxes", below, which decides what it needs), a tab strip as a control of its own, a date and time picker, a status bar, and a toolbar overflow menu.
 - **Across every control**: an accessibility layer (screen readers -- nothing exists), focus reachable everywhere by keyboard (a window can be finished without the mouse: WCAG 2.1.1), scaling with high-DPI and a user font-size setting (sizes are pixel constants: `RowHeight`, `WindowChrome`), and per-state styles in a theme (colours are static palette fields).
 
 #### Class exceptions: runtime class grants
@@ -778,6 +778,22 @@ touches -- `IModule`/`IModule<TContext>`, the registration and declaration objec
   commands.
 - Failure text: every `ModuleFailure` a mod can cause should name the mod, the phase and the fix.
 
+#### Mod trust: what a mod's code is allowed to do
+
+A mod's DLLs run with everything the game can do: read and write the player's files, open network connections, start
+programs. .NET has no sandbox for code in the same process (`AssemblyLoadContext` isolates versions, not permissions), and
+nothing tells the player. It costs nothing while the only mods are ours, but needs deciding before mods are shared publicly.
+- **Tell code and content mods apart.** A mod with only `Definitions` runs no code, so it can be enabled freely. The mod
+  list ("Main Menu and Mod menu", Medium) shows which mods run code.
+- **Ask once per code mod**, naming the mod, before its DLLs are loaded, and again when they change (by hash).
+- **Reduce the need for code:** whatever content can express ("Blueprints as content", Game) is a mod that needs no trust.
+- **Decide** whether consent is enough or code mods need real isolation (a separate process, or a scripting language given
+  only what the game hands it). Isolation is a large cost, and `GameModuleContext` hands out pools directly today.
+- "Mod surface: hard to misuse" (above) is about mistakes; this is about intent.
+
+**Engine reference:** Unreal plugins and Godot mods run unrestricted too; a Godot `.pck` can carry scripts, so even an art
+pack isn't safe there. Keeping content mods free of code is an advantage over both.
+
 #### Reload mods without restarting
 
 `ModuleLoader` already loads each mod DLL into its own collectible `AssemblyLoadContext`, so unloading
@@ -806,32 +822,22 @@ freely, reload code only at a boundary.
 
 #### Content-only mods -- overriding files by path
 
-Mods are DLLs only: `ModuleLoader` looks for `*.dll` and constructs `IModule` types. Replacing a
-sprite, a sound or (once "Data tables for content", Game, exists) a table row means writing and
-compiling a C# project, which excludes most would-be modders, and there's no way to ship art alone.
-- **A mod folder can hold content:** files under a mod's `Content/` override the game's file at the
-  same relative path (`Spritesheets/Wall_Tiles.png`, `SpriteManifest.json`, a loot table), in mod load
-  order, the last mod winning. A mod may contain content, code or both.
-- **Merging for structured files:** a whole-file override is right for images and sounds; for
-  manifests and tables, a mod should add or replace entries by key rather than replace the file, so
-  two mods adding sprites don't erase each other (the same rule as the Data tables item).
-- **One lookup:** every content read goes through a single path resolver that knows the mod stack, so
-  `SpriteSheetService`, fonts, audio and tables don't each learn about mods.
-- **Reported like code mods:** a content file that fails to load is a `ModuleFailure`-style entry with
-  the mod's name, and the game falls back to the base file.
-- Pairs with "Reload mods without restarting" (above): content can reload in place, since it has no
-  type identity to leak.
-- **Sprite manifests merge in one place:** Presentation loads the manifest into one
-  `SpriteManifestResolver` (`SpriteSheetService.Sprites`, built by `PresentationBootstrapper`); a mod's
-  `SpriteManifest.json` entries merge there by name, checked by `SpriteManifestValidation` like the base
-  file, and the startup missing-sprite check (`MissingSpriteCheck`) then sees the merged set.
+A mod needs no code: each subfolder of the mods folder is one mod, and its `Definitions` tables are read as a content
+layer that adds records or replaces them by Guid (`Cadence/Engine/Modules/CLAUDE.md`), sprite and sheet records
+included. What is left is every file that isn't a table:
+- **Art** is "Mods' sprites" (Medium): a mod's sheets can't name PNGs of their own yet.
+- **Other files:** fonts today, and sounds once "Audio" (Presentation) lands. A mod's file overrides the game's at the
+  same relative path, in mod load order, the last mod winning. Tables keep merging by Guid, never by whole file.
+- **One lookup:** a single path resolver that knows the mod layers, shared with "Mods' sprites", so
+  `SpriteSheetService`, fonts and audio don't each learn about mods.
+- **A file that fails to load** is reported with the mod's name, and the game falls back to its own file.
 
 **Godot reference:** resource packs. `ProjectSettings.load_resource_pack("mod.pck", replace_files =
 true)` mounts a `.pck` or `.zip` into the virtual `res://` file system, and its files replace the
 game's at the same paths for every later load. That's the standard way Godot games take mods, and it
-works for any file type because everything loads through `ResourceLoader` by path. Its weakness is the
-one noted above: two packs that both replace the same file conflict wholesale, so games with many mods
-add their own merge layer for data files.
+works for any file type because everything loads through `ResourceLoader` by path. Its weakness is
+that two packs replacing the same file conflict wholesale, so games with many mods
+add their own merge layer for data files, as the content layers do here.
 
 #### Equipment (Engine)
 
@@ -1374,12 +1380,14 @@ Godot's `NavigationServer2D` also supports navigation layers per tile in a TileS
 **The player's half and light exist** (IMPLEMENTATION-NOTES "Field of view and
 darkness"): the symmetric sight rule over any footprint (`LineOfSight.ComputeVisibleFromFootprint`), the player's sight
 (`PlayerSight`, in view and lit), light as an aura property added into a per-tile level (`LightField`, worked out only
-over the player's view), and walls stopping every aura. What is left is the creatures' half: the NPC plan's
-`NpcDecisionContext` still counts hostiles within a Chebyshev radius regardless of walls and light (NPCs ignore light),
+over the player's view), and walls stopping every aura. NPCs already respect walls:
+`NpcDecisionContext.HostilesInSight` asks `LineOfSight` before counting a hostile. What is left is the rest of the
+creatures' half: NPCs ignore light, have no other sense, remember nothing they lose sight of and have no factions,
 light-weakness damage needs light levels away from the player, and Digger detection needs a non-visual
 sense. Build them on what exists:
-- **Field of view:** the sight rule the player uses, per creature. Symmetric, so if A sees B, B sees A, and neither the
-  player nor an NPC gets an unfair ambush. A sweep costs about 0.1-0.25 ms for 1x1-3x3 in open ground, so per-visit
+- **Field of view:** NPCs ask the player's sight rule one hostile at a time today. It is symmetric, so if A sees B, B sees
+  A, and neither the player nor an NPC gets an unfair ambush. Only a sense that needs every visible tile needs a sweep,
+  which costs about 0.1-0.25 ms for 1x1-3x3 in open ground, so per-visit
   NPC sweeps need the budget below.
 - **Light:** a tile is seen if it's in view and lit, or within a creature's own darkvision radius. `LightField` would
   need to cover wherever a perceiving creature stands, not only the player's view.
@@ -2036,25 +2044,21 @@ a registered step by Guid, or what the steps do becomes declarative entries.
   part in the Workshop's reference question.
 - Gives `BehaviorGrant`/`BehaviorModifier` and the consideration family their codecs and a Creatures tab (the NPC
   plan's deferred follow-up).
-- Weigh against "Data tables for content", which says blueprints stay C#, and "Organize blueprints".
+- Weigh against "Organize blueprints" (Low).
 
 #### Data tables for content
 
-Content that is really a table is written as C# today: loot box contents (`RandomSingleStackContents`),
-shop stock, prices, per-race baseline scores, achievement criteria. Several planned items are tables or
-curves: "Lootbox drop tables", "Preferred stock for items added to shops", "CVS (Cosmic Value Shop)
-general store", "Achievement content backlog", Dexterity → standard action lock
-(`StandardActionLockFrames`), Intelligence → durations, falloff shapes. Add a data table
-facility:
-- A table is a list of rows of one struct type, keyed by name or Guid, loaded from JSON in `Content/`
-  the way `SpriteManifest.json` is. Rows reference other content by Guid (items, blueprints, tags).
-- Curves: a list of (x, y) keys with an interpolation mode, sampled by a stat (Dexterity 1..300 →
-  0.5 s..1 s). This replaces hand-written formula constants and makes scaling tunable without a
-  rebuild.
-- Mods add rows, or add a table that overrides rows of a built-in one by key, in load order -- the same
-  replace-by-Id rule `ModuleSet.Combine` and `BlueprintRegistry` already use.
-- Validated at load, as part of each mod's dry run: a row referencing a missing Guid fails the load.
-- Blueprints stay C# (their `Build` steps are code); this is for rows of numbers and references.
+The facility exists: JSON Lines tables keyed by Guid, layered master, mod and save, checked at load and edited in the
+Workshop (`DungeonCrawlerWorld/Game/Content/CLAUDE.md`). Actions, items, auras, immunities, terrain, sprites and map areas
+use it. What is left is the content still written as C#, and curves:
+- **Tables to move:** loot box contents (`RandomSingleStackContents`), shop stock (`ShopStock`, `GeneralShopStock`,
+  `PotionShopStock`), prices, per-race baseline scores and achievement criteria. The items that need them: "Lootbox drop
+  tables", "Preferred stock for items added to shops", "CVS (Cosmic Value Shop) general store" and "Achievement content
+  backlog". Each gets a codec, a master table and, when wanted, a Workshop tab.
+- **Curves:** a list of (x, y) keys with an interpolation mode, sampled by a stat, as a value any record can hold. This
+  replaces formulas written in code, such as Dexterity's action lock (`StandardActionLockFrames`), so scaling can be
+  tuned without a rebuild.
+- **Blueprints** are their own question: "Blueprints as content" (above).
 
 **Unreal Engine reference:** `UDataTable` (rows of one `FTableRowBase`-derived struct, keyed by
 `FName`, imported from CSV or JSON), `UCurveTable` and `UCurveFloat` (keyed curves with per-key
@@ -2068,9 +2072,8 @@ shops and scaling.
 while the game runs. `asset_server.load("loot/alchemist.ron")` returns a `Handle<T>` at once and loads
 in the background through an `AssetLoader` for that file type; with the `file_watcher` feature, editing
 the file reloads it and raises `AssetEvent::Modified`, and systems holding the handle see the new
-data next frame. For here: tables load through one loader per table type, a file watcher in Debug
-reloads a changed table between frames, and anything that caches derived data from a table listens
-for the reload. Tuning a drop table or a scaling curve then needs no restart.
+data next frame. Not for here: definitions don't change during a session, so a changed table is read by
+the next one.
 
 **Godot reference:** custom `Resource` classes (saved as `.tres`) are Godot's data definitions, and
 their default is the rule this project already follows for GC reasons: loading the same resource path
@@ -3459,7 +3462,9 @@ Related traps:
 #### Inventory management -- grid cell reorder still open
 
 Read-only view, tabs, drag-onto-hotbar, and click-to-inspect all landed (`IMPLEMENTATION-NOTES.md`).
-Still open: dragging one grid cell onto another to reorder -- blocked on Standard widget set below.
+Still open: dragging one grid cell onto another to reorder. The drag itself exists; what is missing
+is an order to keep, since the grid always shows one of its sorts: a custom order saved per tab, beside those (see
+"Advanced sort control" and "Inventory tab reordering", below), then "Drag-and-drop reorder" (Engine, High) for the gesture.
 
 #### Equipped-item comparison
 
@@ -3510,12 +3515,6 @@ Submenus beside their menu are built (IMPLEMENTATION-NOTES "Context menu": `Drop
 #### Player stats v1
 
 Persisted view of the player's active stats -- fixed set.
-
-#### Standard widget set
-
-No checkbox, radio button, dropdown, slider, list box, or tree view (`Toggle` covers checkbox --
-`IMPLEMENTATION-NOTES.md`; the radio button group is specified under "Options menu" (Global), its first user). Tabs exist (`TabbedContent`). Inventory/spell hotbar and equipment/stats
-windows still want list/grid controls beyond what exists.
 
 #### Tile count and size closer to Dungeon Settlers
 
@@ -3601,7 +3600,7 @@ visible, since generated shapes are irregular.
 - **Tile animation:** a terrain can declare frames with durations (lava, water, torches on walls),
   advanced by presentation time with a per-cell random start so a pool doesn't pulse in unison.
   Needs `MapTileLayerCache` to redraw animated cells, or to draw them in a separate pass.
-- `DevTools/SpriteManifestBuilder` already edits 16-slot linked sets and link groups; terrain sets
+- The Workshop's Sprites tab already edits 16-slot linked sets and link groups; terrain sets
   need corner slots and multi-terrain transitions on top of that.
 
 **Godot reference:** a Godot `TileSet` has *terrain sets*, each in one of three modes -- match corners
@@ -4024,7 +4023,7 @@ so the playback layer is there; what's missing is everything around it:
   camera centre, with a max audible distance. Nothing outside Local plays.
 - **Concurrency limits:** at most N instances of a sound (or of a group like "hits") at once, dropping
   the quietest or oldest -- otherwise a 20-goblin fight is 20 overlapping hit sounds.
-- **Volume categories:** master, music, effects, UI, ambient -- each a slider on the Options menu,
+- **Volume categories:** master, music, effects, UI, ambient -- each a `Slider` on the Options menu,
   persisted with the other settings. Ducking (lowering music during a boss roar) is a later nicety.
 - **Music:** looping tracks with crossfades, chosen by context (exploring, combat, shop, boss).
 - Headless benchmark runs never load or play audio.
@@ -4427,11 +4426,28 @@ Settings it holds:
     `GameTiming.FramesForSeconds`.
   What shows at once (an item's name above the cursor) is neither kind and is unaffected.
 
-Controls it needs that don't exist yet:
-- **Radio button group** (UIEngine, from "Standard widget set"): a group of options where exactly one is selected.
-  Each option is a radio button plus its label text; clicking either one selects that option. Each option can carry
-  tooltip text, shown when the pointer hovers over the option's radio button or its text. Built for Activation Style
-  first. Default Targeting Mode is the same shape, so it uses the control too.
+Activation Style and Default Targeting Mode are each a `RadioGroup`, whose options carry their own tooltips
+(IMPLEMENTATION-NOTES "Radio group and slider").
+
+#### Display settings: window size, fullscreen and vsync
+
+The game window is always 1600x900 (`GameLoop`'s constructor, which has a TODO for it), can't be resized and has no
+fullscreen. Vsync is left at the framework's default with no way to change it.
+- **Modes:** windowed (resizable), borderless fullscreen and exclusive fullscreen, plus the monitor to use. Borderless is
+  the likely default.
+- **Resizing has to reach the UI.** `ShellBootstrapper.Build` takes the screen size once. The Workshop's host already
+  resizes its back buffer and calls `UiLayerStack.MeasureAndArrangeRoots`; "Complete the Engine and UIEngine hooks"
+  (Engine, Medium) would add the change event the HUD and windows need. Windows left outside the new size move back in.
+- **More tiles on a bigger window:** the map shows more at the same tile scale, so check draw cost at the largest size
+  against the 60 fps limit, and decide whether how far the player can see may depend on their monitor.
+- **Vsync:** on or off. The simulation counts fixed steps, so neither may change its speed.
+- **Confirm a mode change,** going back by itself after a few seconds if the player doesn't answer.
+- Needs "Options menu" (above) and "Layered config files" (Global), and is read before the window opens. Goes with "UI
+  scale option" (Accessibility).
+
+**Engine reference:** Unreal's `UGameUserSettings` holds resolution, fullscreen mode, vsync and frame limit, with
+`ConfirmVideoMode` and `RevertVideoMode` for the confirmation. Godot has `DisplayServer.window_set_mode` and
+`window_set_vsync_mode`, Bevy the `Window` component's `mode` and `present_mode`.
 
 #### Floating text settings on the options menu
 
@@ -4449,7 +4465,7 @@ whatever the setting.
 
 #### Keybindings page on the options menu
 
-Needs Options menu (above) to live in, and Standard widget set (needs at least something list-like) --
+Needs Options menu (above) to live in; `ListView` can hold the list --
 today's hotkeys are hardcoded in `MapWindow.OnHotkeysAction`/`UiInputController`. Would eventually want
 persisted storage for rebinds (see Data storage under Global, which today only covers window geometry).
 Depends on "Input actions and mapping contexts" (High): the page lists input actions per mapping
@@ -4764,6 +4780,43 @@ them into its own log window or crash report; and errors surface in the editor's
 stack that raised them. For here: route unhandled exceptions and `Console.Error` output into the same
 sink, and keep the last N lines in memory for an in-game log window in Admin Mode.
 
+#### Crash reports
+
+Nothing handles an unhandled exception: `Program.cs` calls `game.Run()` with nothing around it, and no
+`AppDomain.UnhandledException` handler is registered. The game is a WinExe, so a crash closes the window and shows nothing,
+and a player has nothing to send.
+- **Write a report** beside the logs: the exception, the game's version, seed, frame, save name, loaded mods, graphics
+  device, and the last log lines once "Debug/event logging with levels" (above) exists.
+- **Name a likely mod:** if the stack passes through a mod's assembly, say which one.
+- **Tell the player** in a plain message box (SDL's works when the graphics device is gone) with the report's path.
+  Nothing is sent anywhere by itself.
+- **Cover startup too:** loading mods, content and the graphics device all happen before the first frame.
+- **Never hide it:** the process still exits with a failure code, and a debugger still breaks where it was thrown.
+- With "Replay by recording input" (below), the report carries the recording that reproduces the crash.
+
+**Engine reference:** Unreal ships a separate `CrashReportClient` process, so a report survives a broken game. Godot
+prints a backtrace and Bevy leaves it to Rust's panic hook.
+
+#### Packaging: a build a player can run
+
+There is no publish profile or script, and nothing has checked that the game runs outside the repository.
+- **One command** that makes a self-contained Release folder (no .NET install needed) for each platform supported,
+  starting with Windows, then a zip. Run it from CI once "CI step for the performance-filtered tests" (High) exists.
+- **Paths that assume the repository:** `GameLoop.FindProjectRoot` looks for the `.sln` and otherwise uses the exe's
+  folder, so an installed game would write its logs there, which may not be writable. Logs move beside mods and saves
+  in `%LocalAppData%` ("Save Location", Options menu).
+- **What goes in:** fonts, the master tables, compiled shaders and the art. The spritesheets are local-only and not in git,
+  so a build from a clean checkout has no art, and each pack's license has to allow shipping it
+  (`Spritesheets/LICENSES.md`).
+- **What stays out:** drafts, the Workshop, tests. Decide whether the Workshop ships separately for modders.
+- **No trimming:** modules and mods are found by reflection. Measure ReadyToRun against startup time before turning it on.
+- **A version number** in the build, shown in the title and written to saves, logs and crash reports.
+- **Check:** unzip on a machine without the SDK or the repository, start, save, load a mod, and exit.
+
+**Engine reference:** Unreal cooks and packages per platform (`RunUAT BuildCookRun`), Godot exports from presets with
+prebuilt templates (`--export-release`), and Bevy documents `cargo build --release` beside an `assets` folder, which is the
+closest to what is needed here.
+
 #### Entity storage -- suspend an entity from processing without per-system checks
 
 `World.RemoveEntityFromMap` already carries an inline TODO: it zeroes `TransformComponent.Position`
@@ -4986,6 +5039,22 @@ engine can't be taken to another game together with its tests.
   tests as an integration test.
 - An architecture test then holds the engine's test project to the same rule as the engine: no reference under the game
   root.
+
+#### A minimal second game on Cadence
+
+Cadence is meant to serve another game, but only this one has been built on it, so what it lacks is a guess. A very small
+sample would find out: one room, a player who walks, one creature, one window, in a few files.
+- **It references only `Cadence/`,** and lives outside `DungeonCrawlerWorld/`. An architecture test holds it to that.
+- **What it will likely show missing:** a main loop to start from (`GameLoop` and `WorkshopHost` each write their own), a
+  tile map and its renderer (`Map` is in Game, `MapRenderer` in Presentation), and which entities are simulated and
+  streamed (`ProcessingTierResolver`, `NeighborhoodStreamer`, both in Game).
+- **Write each gap down first, then decide** whether it moves to Cadence or is really this game's. Moving code for a sample
+  alone is the thing to avoid.
+- **Afterwards** it is the engine's working example, a build check, and a place for "Engine tests in a project of their
+  own" (above) to get fixtures.
+
+**Engine reference:** Bevy's repository keeps a large set of small examples that are built in its CI, so a broken API shows
+at once. Godot and Unreal ship demo projects and templates that new games start from.
 
 ## Accessibility
 

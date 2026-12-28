@@ -361,6 +361,18 @@ public sealed class ControlGalleryTabTests
     }
 
     [TestMethod]
+    public void RadioGroup_ClickOnAnOption_ShowsItOnTheStatusLine()
+    {
+        var harness = new Harness();
+        var option = ((RadioGroup)harness.ControlCaptioned("Radio group")).OptionButton(1);
+
+        harness.Click(option.Rectangle.Center);
+
+        Assert.AreSame(option, harness.Input.FocusedElement);
+        CollectionAssert.Contains(harness.Status.Messages, "Radio group: List");
+    }
+
+    [TestMethod]
     public void DisabledToggle_Click_ShowsNothing()
     {
         var harness = new Harness();

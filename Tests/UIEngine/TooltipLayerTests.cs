@@ -119,6 +119,7 @@ public sealed class TooltipLayerTests
         var first = AddButtonTo(out var window, "First");
         var second = AddButton(window, "Second", 60);
         _input.FocusElement(first);
+        Update(new Point(1500, 900), ButtonState.Released);
         _input.Update(new KeyboardState(Keys.Tab), new MouseState(1500, 900, 0, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released));
         RestAt(new Point(1500, 900));
         Assert.AreSame(second, _input.FocusedElement);

@@ -156,11 +156,40 @@ public sealed class ElementTooltipTests
         Assert.AreEqual("Inventory", _tooltip.OriginalText);
     }
 
-    private Button AddButton(string? tooltipText)
+    [TestMethod]
+    public void ArrowToARadioOption_ShowsItsTooltip_UntilThePointerIsUsed()
+    {
+        _pool.RegisterFactory(() => new RadioButton(TestElementServices.For(_pool)));
+        _pool.RegisterFactory(() => new RadioGroup(TestElementServices.For(_pool)));
+        var group = _pool.CreateElement<RadioGroup>(null, new ElementOptions
+        {
+            Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
+            Layout = new ElementLayoutOptions { RelativePosition = new Vector2(100, 100), Size = new Vector2(200, RadioGroup.HeightFor(2)), DisplayMode = ElementDisplayMode.Fixed },
+        });
+        group.Configure([new RadioOption("First", "About the first"), new RadioOption("Second", "About the second")], 0, Color.Black, Color.Gold, Color.Gray);
+        group.Initialize();
+        _layers.Add(UiLayer.DynamicHud, group);
+        _input.FocusElement(group.OptionButton(0));
+        Hover(new Point(1000, 1000), 1);
+
+        _input.Update(new KeyboardState(Keys.Down), new MouseState(1000, 1000, 0, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released));
+        Hover(new Point(1000, 1000), PopupChrome.HoverTooltipDelayFrames);
+        Assert.IsTrue(_tooltip.IsVisible);
+        Assert.AreEqual("About the second", _tooltip.OriginalText);
+
+        var controlWithNoTooltip = AddButton(null, new Vector2(500, 100));
+        Hover(controlWithNoTooltip.Rectangle.Center, PopupChrome.HoverTooltipDelayFrames * 2);
+        Assert.IsFalse(_tooltip.IsVisible);
+
+        Hover(group.OptionButton(0).ChildElements.OfType<Label>().Single().Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
+        Assert.AreEqual("About the first", _tooltip.OriginalText);
+    }
+
+    private Button AddButton(string? tooltipText, Vector2? position = null)
     {
         var button = _pool.CreateElement<Button>(null, new ElementOptions
         {
-            Layout = new ElementLayoutOptions { RelativePosition = new Vector2(100, 100), Size = new Vector2(40, 40), DisplayMode = ElementDisplayMode.Fixed },
+            Layout = new ElementLayoutOptions { RelativePosition = position ?? new Vector2(100, 100), Size = new Vector2(40, 40), DisplayMode = ElementDisplayMode.Fixed },
             Chrome = new ElementChromeOptions { ShowBorder = true },
         });
         button.Initialize();

@@ -4,7 +4,7 @@
 control before an editor uses it. A control added to UIEngine gets a row here.
 
 - **Groups**, each opened by a `TextDivider` heading: Text entry (text boxes, numbers, colour, free-text choice), Choice
-  (buttons, dropdowns, searchable and multi-choice, toggles, `ToggleList`), Lists (`ListView`, `ListEditor`), Layout
+  (buttons, dropdowns, searchable and multi-choice, toggles, `ToggleList`, `RadioGroup`, `Slider`), Lists (`ListView`, `ListEditor`), Layout
   (`SplitPane`, a tiled row showing `ChildGap`/`ChildCrossAlignment`/`FillsRemaining`, a line `TextDivider`, `Folder`,
   `FieldSectionHeader`, `FieldRow`s), Feedback (a hover `TooltipText`, the context menu with headings, a disabled row, a
   checkbox row and a submenu, `FractionBarElement` with -/+ buttons, `ModalDialog`), Filtering (`ListFilterButton` over a

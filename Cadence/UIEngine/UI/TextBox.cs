@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using System.Text;
 using UIEngine.Fonts;
+using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.UI.ColorPalettes;
 using UIEngine.UI.Content;
@@ -42,12 +43,6 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
 
     /// <summary>Roughly standard OS double-click timing -- a second click on (near) the same character within this window counts as a double-click; a third, a triple-click. See RegisterClickForMultiClick.</summary>
     private static readonly int MultiClickWindowFrames = GameTiming.FramesForSeconds(0.4f);
-
-    /// <summary>How long a repeatable key (Backspace/Delete/Left/Right/Up/Down) must be held before it starts auto-repeating -- see ShouldFire.</summary>
-    private static readonly int KeyRepeatInitialDelayFrames = GameTiming.FramesForSeconds(0.4f);
-
-    /// <summary>How often a held repeatable key re-fires once past the initial delay -- see ShouldFire.</summary>
-    private static readonly int KeyRepeatIntervalFrames = GameTiming.FramesForSeconds(0.05f);
 
     private static Color SelectionColor => WindowPalette.TextSelectionColor;
 
@@ -89,8 +84,7 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     /// </summary>
     private int? _selectionAnchor;
 
-    /// <summary>Per-key held-frame counters driving ShouldFire's repeat timing -- see its own doc comment.</summary>
-    private readonly Dictionary<Keys, int> _heldFramesByRepeatableKey = new();
+    private readonly KeyRepeat _keyRepeat = new();
 
     private int _framesSinceLastClick = int.MaxValue;
     private int _consecutiveClickCount;
@@ -206,7 +200,7 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
         _caretBlinkFrames = 0;
         _caretVisible = true;
         _selectionAnchor = null;
-        _heldFramesByRepeatableKey.Clear();
+        _keyRepeat.Clear();
         _framesSinceLastClick = int.MaxValue;
         _consecutiveClickCount = 0;
         _lastClickIndex = -1;
@@ -240,7 +234,7 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
         {
             _caretBlinkFrames = 0;
             _caretVisible = true;
-            _heldFramesByRepeatableKey.Clear();
+            _keyRepeat.Clear();
             return;
         }
 
@@ -497,8 +491,8 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
         }
 
         // Backspace/Delete/Left/Right/Up/Down all repeat while held (ShouldFire), instead of the
-        // edit-hook's own edge-triggered HandleKeyPress -- see ShouldFire's own doc comment for
-        // why Backspace/Delete moved here alongside the arrows rather than staying split across
+        // edit-hook's own edge-triggered HandleKeyPress -- see KeyRepeat for the timing.
+        // Backspace/Delete moved here alongside the arrows rather than staying split across
         // two different input hooks with two different repeat behaviors.
         if (ShouldFire(Keys.Back, keyboardState) && AcceptsEdits)
         {
@@ -710,41 +704,8 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
         ];
     }
 
-    /// <summary>
-    /// True the frame a repeatable key is first pressed, then again after
-    /// KeyRepeatInitialDelayFrames, then every KeyRepeatIntervalFrames while still held -- the
-    /// standard press-then-repeat shape every OS text field uses, applied uniformly to
-    /// Backspace/Delete/Left/Right/Up/Down (the TODO's key-repeat item only calls out
-    /// Backspace/Delete explicitly, but every OS text field also repeats held arrow-key
-    /// navigation, so building one shared mechanism now avoids redoing this the first time
-    /// arrow-hold is noticed not to repeat). Always called once per repeatable key per frame
-    /// (even when its own action wouldn't fire, e.g. Backspace at index 0) so held-frame
-    /// tracking stays accurate regardless of what the caller does with the result.
-    /// </summary>
-    protected bool ShouldFire(Keys key, KeyboardState keyboardState)
-    {
-        if (!keyboardState.IsKeyDown(key))
-        {
-            _heldFramesByRepeatableKey.Remove(key);
-            return false;
-        }
-
-        if (!_heldFramesByRepeatableKey.TryGetValue(key, out var heldFrames))
-        {
-            _heldFramesByRepeatableKey[key] = 0;
-            return true;
-        }
-
-        heldFrames++;
-        _heldFramesByRepeatableKey[key] = heldFrames;
-
-        if (heldFrames < KeyRepeatInitialDelayFrames)
-        {
-            return false;
-        }
-
-        return (heldFrames - KeyRepeatInitialDelayFrames) % KeyRepeatIntervalFrames == 0;
-    }
+    /// <summary>Whether a key that repeats while held acts this frame (KeyRepeat).</summary>
+    protected bool ShouldFire(Keys key, KeyboardState keyboardState) => _keyRepeat.ShouldFire(key, keyboardState);
 
     /// <summary>
     /// Click-to-position-cursor, double-click-selects-word, triple-click-selects-line, and

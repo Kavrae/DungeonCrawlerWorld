@@ -47,7 +47,7 @@ public sealed class ElementDrawStepsTests
         var harness = new ControlTestHarness();
         var toggle = harness.AddRoot<Toggle>(Position, Size);
 
-        var checkboxOnScreen = toggle.CheckboxRectangle();
+        var checkboxOnScreen = toggle.MarkRectangle();
         checkboxOnScreen.Offset(toggle.ContentRectangle.Location);
         checkboxOnScreen.Inflate(2, 2);
         Assert.AreEqual(checkboxOnScreen, toggle.FocusBorderRectangle);

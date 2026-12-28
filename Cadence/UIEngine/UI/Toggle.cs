@@ -1,5 +1,3 @@
-using Engine.Text;
-using FontStashSharp;
 using Microsoft.Xna.Framework;
 using UIEngine.Rendering;
 using UIEngine.UI.ColorPalettes;
@@ -17,25 +15,23 @@ namespace UIEngine.UI;
 /// mark, border and label dimmed, and takes a click without flipping.
 /// </remarks>
 public sealed class Toggle(ElementServices services)
-    : PressableElement(services)
+    : MarkedChoiceElement(services)
 {
     /// <summary>Side length of the checkbox square -- public so a caller sizing its own row can compute how much width a label needs beside it.</summary>
-    public const float CheckboxSize = 14f;
+    public const float CheckboxSize = DefaultMarkSide;
 
     /// <summary>Gap between the checkbox square and what follows it.</summary>
-    public const float LabelGap = 4f;
+    public const float LabelGap = DefaultMarkGap;
 
     /// <summary>How far the on-state X's four endpoints sit in from the checkbox square's own edges -- keeps the mark from touching/overlapping the checkbox's own border.</summary>
     private const float CheckMarkInset = 2f;
 
     private const float CheckMarkThickness = 2f;
-    private const float DisabledOpacity = 0.45f;
     private static Color CheckMarkColor => WindowPalette.CheckMarkColor;
 
     private Color _onColor;
     private Color _offColor;
     private Action<bool>? _onToggled;
-    private Label? _label;
 
     public bool IsOn { get; private set; }
 
@@ -55,13 +51,14 @@ public sealed class Toggle(ElementServices services)
 
     /// <summary>Tiled children start after the checkbox and its gap, so a menu row's icon and text follow it.</summary>
     protected override float LeadingTileInset =>
-        CheckboxStyle == ToggleCheckboxStyle.Flat ? FlatCheckboxReserve : (int)(CheckboxSize + LabelGap);
+        CheckboxStyle == ToggleCheckboxStyle.Flat ? FlatCheckboxReserve : base.LeadingTileInset;
+
+    protected override float MarkSide => CheckboxStyle == ToggleCheckboxStyle.Flat ? FlatCheckboxSize : CheckboxSize;
 
     public override void Build(Element? parent, ElementOptions options)
     {
         base.Build(parent, options);
 
-        _label = null;
         CheckboxStyle = ToggleCheckboxStyle.Raised;
         IsIndeterminate = false;
     }
@@ -94,38 +91,12 @@ public sealed class Toggle(ElementServices services)
         Enabled = true;
     }
 
-    /// <summary>Shows text from the left of the space after the checkbox, in font and color (dimmed while disabled); a later call changes the text shown.</summary>
-    public Label SetLabel(FormattedText text, SpriteFontBase font, Color color)
-    {
-        if (_label is { } label)
-        {
-            label.TextColor = color;
-            label.DisabledTextColor = color * DisabledOpacity;
-            label.SetFont(font);
-            label.SetText(text);
-            return label;
-        }
-
-        label = ElementPoolService.CreateElement<Label>(this, new ElementOptions
-        {
-            Layout = new ElementLayoutOptions { RelativePosition = new Vector2((int)(ContentIndent + CheckboxSize + LabelGap), 0), DisplayMode = ElementDisplayMode.Fill },
-            Text = new TextOptions { Text = text, TextColor = color },
-        });
-        label.DisabledTextColor = color * DisabledOpacity;
-        label.SetFont(font);
-        _label = label;
-        AddChild(label);
-        return label;
-    }
-
     /// <summary>Flips the state and notifies onToggled.</summary>
     protected override bool OnContentClickAction(Point mousePosition)
     {
         Flip();
         return true;
     }
-
-    protected override bool HighlightsItsText => false;
 
     protected override void OnActivated() => Flip();
 
@@ -136,24 +107,11 @@ public sealed class Toggle(ElementServices services)
         _onToggled?.Invoke(IsOn);
     }
 
-    /// <summary>Around the checkbox, not the whole control.</summary>
-    protected internal override Rectangle? FocusBorderRectangle
-    {
-        get
-        {
-            var checkbox = CheckboxRectangle();
-            var origin = ContentDrawOrigin;
-            var onScreen = new Rectangle(checkbox.X + (int)origin.X, checkbox.Y + (int)origin.Y, checkbox.Width, checkbox.Height);
-            onScreen.Inflate(2, 2);
-            return onScreen;
-        }
-    }
-
     /// <summary>The checkbox, lit while any part of the control is hovered, under its mark.</summary>
     public override void DrawContent(GameTime gameTime)
     {
         var spriteBatch = Render.Batch;
-        var checkboxRectangle = CheckboxRectangle();
+        var checkboxRectangle = MarkRectangle();
         var thickness = BorderThickness.Uniform(Vector2.One);
         var (top, bottom, left, right) = BorderThickness.GetEdgeRectangles(checkboxRectangle, thickness);
         var checkboxCorner = new Vector2(checkboxRectangle.X, checkboxRectangle.Y);
@@ -199,12 +157,5 @@ public sealed class Toggle(ElementServices services)
         var inset = (int)CheckMarkInset + 1;
         var thickness = (int)CheckMarkThickness;
         return new Rectangle(checkboxRectangle.X + inset, checkboxRectangle.Y + (checkboxRectangle.Height - thickness) / 2, checkboxRectangle.Width - inset * 2, thickness);
-    }
-
-    /// <summary>The checkbox square at the content's left edge past ContentIndent, centred vertically, its side set by CheckboxStyle.</summary>
-    internal Rectangle CheckboxRectangle()
-    {
-        var side = CheckboxStyle == ToggleCheckboxStyle.Flat ? FlatCheckboxSize : CheckboxSize;
-        return new Rectangle((int)ContentIndent, (int)((ContentSize.Y - side) / 2f), (int)side, (int)side);
     }
 }

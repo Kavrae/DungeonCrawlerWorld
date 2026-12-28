@@ -73,6 +73,9 @@ public sealed class UiEngineContext(
         pool.RegisterFactory(() => new GridControl(services));
         pool.RegisterFactory(() => new Toggle(services));
         pool.RegisterFactory(() => new ToggleList(services));
+        pool.RegisterFactory(() => new RadioButton(services));
+        pool.RegisterFactory(() => new RadioGroup(services));
+        pool.RegisterFactory(() => new Slider(services));
         pool.RegisterFactory(() => new TextDivider(services));
         pool.RegisterFactory(() => new FractionBarElement(services));
         pool.RegisterFactory(() => new SearchableChoiceField(services, contextMenuController.Dropdowns, cursorTextContent, contextMenuController));

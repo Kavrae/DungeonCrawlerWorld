@@ -286,7 +286,7 @@ public sealed class DropdownTests
         var before = (Toggle)Row(harness, 0);
         var under = (Toggle)Row(harness, 2);
         var indent = (int)Dropdown.HeadingIndent;
-        Assert.AreEqual(before.CheckboxRectangle().X + indent, under.CheckboxRectangle().X);
+        Assert.AreEqual(before.MarkRectangle().X + indent, under.MarkRectangle().X);
         Assert.AreEqual(before.ChildElements.OfType<IconElement>().Single().Rectangle.Left + indent, under.ChildElements.OfType<IconElement>().Single().Rectangle.Left);
         Assert.AreEqual(before.ChildElements.OfType<Label>().Single(label => label.FillsRemaining).Rectangle.Left + indent, under.ChildElements.OfType<Label>().Single(label => label.FillsRemaining).Rectangle.Left);
     }
@@ -340,7 +340,7 @@ public sealed class DropdownTests
         var before = (Toggle)Row(harness, 0);
         var under = (Toggle)Row(harness, 2);
         Assert.AreEqual(0f, under.ContentIndent);
-        Assert.AreEqual(before.CheckboxRectangle().X, under.CheckboxRectangle().X);
+        Assert.AreEqual(before.MarkRectangle().X, under.MarkRectangle().X);
         Assert.AreEqual(before.ChildElements.OfType<Label>().Single(label => label.FillsRemaining).Rectangle.Left, under.ChildElements.OfType<Label>().Single(label => label.FillsRemaining).Rectangle.Left);
     }
 

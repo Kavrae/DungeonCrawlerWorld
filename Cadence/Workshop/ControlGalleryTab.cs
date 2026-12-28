@@ -47,6 +47,12 @@ public sealed partial class ControlGalleryTab : IIdeTab
     private static readonly string[] ManyOptions = [.. Enumerable.Range(1, 40).Select(index => $"Option {index}")];
     private static readonly string[] SortOrders = ["Name", "Newest", "Value"];
     private static readonly ToggleListItem[] ToggleListElements = [new("Fire", true), new("Frost", false), new("Poison", true)];
+    private static readonly RadioOption[] LayoutOptions =
+    [
+        new("Grid", "Shows each item as an icon."),
+        new("List", "Shows each item as a row."),
+    ];
+    private static readonly RadioOption[] LimitedRadioOptions = [new("Low"), new("Medium", "Disabled, so the arrow keys pass over it.", Enabled: false), new("High")];
 
     private static readonly GalleryControlLook EditableLook = new(WindowPalette.EditableControlBackground, WindowPalette.BodyTextColor, ShowsBorder: true);
     private static readonly GalleryControlLook FramedLook = new(ContentColor: null, TextColor: null, ShowsBorder: true);
@@ -258,6 +264,25 @@ public sealed partial class ControlGalleryTab : IIdeTab
         var toggleListHeight = ToggleList.HeightFor(ToggleListElements.Length, hasAll: true, RowHeight);
         var toggleList = Add<ToggleList>(ref y, "Toggle list", new Vector2(FieldWidth, toggleListHeight), BareLook, list => list.Configure(ToggleListElements, "All", WindowPalette.ControlLabelTextColor, FieldRow.ToggleOnColor, WindowPalette.EditableControlBackground, RowHeight));
         toggleList.Changed += () => _context.Status.Show($"Toggle list: {DescribeTickedItems(toggleList)}");
+
+        var radioGroup = Add<RadioGroup>(ref y, "Radio group", new Vector2(FieldWidth, RadioGroup.HeightFor(LayoutOptions.Length, RowHeight)), BareLook, group => group.Configure(LayoutOptions, 0, WindowPalette.ControlLabelTextColor, FieldRow.ToggleOnColor, WindowPalette.EditableControlBackground, RowHeight));
+        radioGroup.SelectionChanged += index => _context.Status.Show($"Radio group: {LayoutOptions[index].Label}");
+
+        var limitedRadioGroup = Add<RadioGroup>(ref y, "Disabled option", new Vector2(FieldWidth, RadioGroup.HeightFor(LimitedRadioOptions.Length, RowHeight)), BareLook, group => group.Configure(LimitedRadioOptions, 0, WindowPalette.ControlLabelTextColor, FieldRow.ToggleOnColor, WindowPalette.EditableControlBackground, RowHeight));
+        limitedRadioGroup.SelectionChanged += index => _context.Status.Show($"Disabled option: {LimitedRadioOptions[index].Label}");
+
+        AddSlider(ref y, "Slider", 0.8, maximum: 1, step: 0.01, static value => $"{value * 100:F0}%");
+        AddSlider(ref y, "Slider, five steps", 2, maximum: 5, step: 1, static value => $"{value:F0}");
+        AddSlider(ref y, "Slider, no text", 30, maximum: 100, step: 1, formatValue: null);
+        AddSlider(ref y, "Disabled slider", 0.4, maximum: 1, step: 0.01, static value => $"{value * 100:F0}%").Enabled = false;
+    }
+
+    private Slider AddSlider(ref float y, string caption, double value, double maximum, double step, Func<double, FormattedText>? formatValue)
+    {
+        var slider = Add<Slider>(ref y, caption, new Vector2(FieldWidth, RowHeight), BareLook, control => control.Configure(value, 0, maximum, step, formatValue));
+        slider.ValueChanged += changed => _context.Status.Show($"{caption}: {changed}");
+        slider.ValueCommitted += committed => _context.Status.Show($"{caption}: settled on {committed}");
+        return slider;
     }
 
     private void AddListsGroup(ref float y)

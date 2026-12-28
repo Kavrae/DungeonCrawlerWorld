@@ -276,6 +276,12 @@ public class Element(ElementServices services)
     /// <remarks>Also true of a control a click focuses but Tab skips: a read-only text box, a list.</remarks>
     public virtual bool IsTabStart => IsTabStop;
 
+    /// <summary>Whether this and other are parts of one control Tab stops at once, so Tab from this passes over other.</summary>
+    internal virtual bool SharesTabStopWith(Element other) => false;
+
+    /// <summary>What takes focus given to this element: itself, unless it is a group that passes focus to one of its parts.</summary>
+    internal virtual Element FocusTarget => this;
+
     private static readonly BorderThickness FocusIndicatorThickness = BorderThickness.Uniform(new Vector2(2, 2));
 
     /// <summary>Where the focus border is drawn on screen while this element has focus; null for an element that shows none.</summary>
@@ -1422,7 +1428,7 @@ public class Element(ElementServices services)
             }
             if (candidate.IsVisible && candidate.CanUserFocus)
             {
-                return candidate;
+                return candidate.FocusTarget;
             }
         }
 
@@ -3018,6 +3024,10 @@ public class Element(ElementServices services)
         _temporaryPlacement?.Abandon();
         _temporaryPlacement = null;
     }
+
+    /// <summary>Called as the element closes, however it is closed, while its events still have their subscribers; does nothing by default.</summary>
+    /// <remarks>For raising a last event about something left unfinished (a Slider's drag). Its children have closed by now, and what holds it is closing or about to lose it.</remarks>
+    protected internal virtual void OnClosing() { }
 
     /// <summary>True from the moment Close starts until the element is back in its pool.</summary>
     private bool _isClosing;

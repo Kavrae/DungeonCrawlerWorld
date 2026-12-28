@@ -488,6 +488,7 @@ public sealed class UiInputController
         if (mouseState != _previousMouseState)
         {
             _dropdownController?.HandlePointerUsed();
+            _keyboardFocusedElement = null;
         }
 
         AnnounceRefusedContentDragIfPastTapThreshold(mouseState);
@@ -848,6 +849,11 @@ public sealed class UiInputController
                     _scrollTrackPageDirection = ActiveInteraction.Element.GetScrollbarPageDirectionToward(ActiveInteraction.ScrollbarPart, clickPosition);
                     ActiveInteraction.Element.PageScrollbar(ActiveInteraction.ScrollbarPart, _scrollTrackPageDirection);
                 }
+
+                if (ActiveInteraction is { Kind: ElementDragInteractionKind.PointerDrag, Element: { IsTabStop: true, CanUserFocus: true } draggedControl })
+                {
+                    SetFocus(draggedControl);
+                }
             }
         }
         else
@@ -925,8 +931,8 @@ public sealed class UiInputController
     /// <summary>
     /// Shows the TooltipText of the button or element under a resting pointer once it has stayed there for
     /// PopupChrome.HoverTooltipDelayFrames, below and right of the cursor where it was then (flipped where it wouldn't fit);
-    /// any press, drag or window interaction hides it and starts the wait again. While the pointer rests on nothing with a
-    /// tooltip, the element Tab moved focus to shows its own after the same wait, under the element.
+    /// any press, drag or window interaction hides it and starts the wait again. The element a key
+    /// moved focus to shows its own after the same wait, under the element, until the pointer is used.
     /// </summary>
     private void UpdateElementTooltip(MouseState mouseState)
     {
@@ -998,7 +1004,7 @@ public sealed class UiInputController
         return pressable;
     }
 
-    /// <summary>The element Tab last moved focus to, whose tooltip shows while it keeps focus and the pointer rests on nothing with a tooltip of its own.</summary>
+    /// <summary>The element a key last moved focus to (Tab, or an arrow in a radio group), whose tooltip shows while it keeps focus and the pointer rests on nothing with a tooltip of its own; null once the pointer moves, presses or scrolls.</summary>
     private Element? _keyboardFocusedElement;
 
     /// <summary>Where the pointer was when the element tooltip showing now appeared -- it stays there, below and right of the cursor, while the pointer moves within the element.</summary>
@@ -1051,6 +1057,12 @@ public sealed class UiInputController
         var isPointerDrag = ActiveInteraction.Kind == ElementDragInteractionKind.PointerDrag;
         if (isPointerDrag)
         {
+            var dragDelta = new Vector2(releasePosition.X, releasePosition.Y) - _leftGesture.PressPosition;
+            if (dragDelta != DragDelta)
+            {
+                ActiveInteraction.Element?.DragPointer(dragDelta);
+            }
+
             ActiveInteraction.Element?.EndPointerDrag();
         }
 
@@ -1693,7 +1705,7 @@ public sealed class UiInputController
     {
         var target = newElement is { IsTabStop: true }
             ? newElement
-            : newElement?.NextFocusableDescendant(null) ?? newElement ?? _defaultFocusElement;
+            : FocusTargetOf(newElement) ?? _defaultFocusElement;
 
         if (_focusedElement == target && !IsFocusedElementPooledSince())
         {
@@ -1739,6 +1751,17 @@ public sealed class UiInputController
         SyncTextInput();
     }
 
+    /// <summary>What a container passes focus to: its own FocusTarget, else its first focusable child, else itself.</summary>
+    private static Element? FocusTargetOf(Element? container)
+    {
+        if (container is null || container.FocusTarget != container)
+        {
+            return container?.FocusTarget;
+        }
+
+        return container.NextFocusableDescendant(null) ?? container;
+    }
+
     /// <summary>Starts the operating system's text input when something takes typed text (IsTakingTypedText) and stops it when nothing does.</summary>
     /// <remarks>
     /// SDL's text input is meant to bracket the lifetime of whatever is receiving typed characters, not run for the whole
@@ -1781,7 +1804,12 @@ public sealed class UiInputController
         _focusedElementAncestorChain.Clear();
     }
 
-    private void OnFocusedElementRequestedFocus(Element requestedElement) => SetFocus(requestedElement);
+    /// <remarks>Only a key press asks for this (Enter in a text box, an arrow in a radio group), so the newly focused element shows its tooltip as one Tab reached does.</remarks>
+    private void OnFocusedElementRequestedFocus(Element requestedElement)
+    {
+        SetFocus(requestedElement);
+        _keyboardFocusedElement = _focusedElement;
+    }
 
     /// <summary>Whether the focused element has gone back to its pool since it gained focus.</summary>
     private bool IsFocusedElementPooledSince() => _focusedElement is { } focused && focused.PoolReturnCount != _focusedElementPoolReturnCount;
@@ -1940,6 +1968,7 @@ public sealed class UiInputController
 
         var tabStops = new List<Element>();
         focused.RootElement.CollectTabStops(tabStops, start: focused);
+        tabStops.RemoveAll(focused.SharesTabStopWith);
         var index = tabStops.IndexOf(focused);
         if (tabStops.Count < 2 || index < 0)
         {

@@ -102,7 +102,7 @@ public sealed class ElementPoolService
 
     /// <summary>Closes element and its whole subtree, returning each to its type's pool.</summary>
     /// <remarks>
-    /// Children and title buttons close first, then every event subscription is cleared, so a pooled element never
+    /// Children and title buttons close first, then the element settles what it was doing (OnClosing) and every event subscription is cleared, so a pooled element never
     /// carries a handler into its next use. Closing an element that is already pooled does nothing. An element whose type
     /// has no pool (one constructed directly) is torn down the same way but kept by nobody.
     /// </remarks>
@@ -125,6 +125,7 @@ public sealed class ElementPoolService
 
         CloseAllTitleButtons(element);
         CloseAllChildren(element, parentRelaysOut: false);
+        element.OnClosing();
         ClearEventSubscriptions(element);
         element.OnClosed();
         element.PoolReturnCount++;
@@ -200,7 +201,8 @@ public sealed class ElementPoolService
     /// <summary>Closes every child of parent, each returning to its own type's pool.</summary>
     /// <remarks>
     /// Each child leaves parent's child list as it is pooled, and parent lays itself out once, after the last, rather than
-    /// once a child. A child added to parent while they close is not one of them and stays.
+    /// once a child. A child added to parent while they close is not one of them and stays,
+    /// even when it is one of them handed out again by the pool.
     /// </remarks>
     public void CloseAllChildren(Element parent) => CloseAllChildren(parent, parentRelaysOut: true);
 
@@ -212,11 +214,11 @@ public sealed class ElementPoolService
             return;
         }
 
-        var closingChildren = ArrayPool<Element>.Shared.Rent(children.Count);
+        var closingChildren = ArrayPool<HeldElement>.Shared.Rent(children.Count);
         var closingChildCount = children.Count;
         for (var childIndex = 0; childIndex < closingChildCount; childIndex++)
         {
-            closingChildren[childIndex] = children[childIndex];
+            closingChildren[childIndex] = new HeldElement(children[childIndex]);
         }
 
         var detachedAny = false;
@@ -224,7 +226,11 @@ public sealed class ElementPoolService
         {
             for (var childIndex = 0; childIndex < closingChildCount; childIndex++)
             {
-                var child = closingChildren[childIndex];
+                if (closingChildren[childIndex].Current is not { } child)
+                {
+                    continue;
+                }
+
                 var closedNow = TryTearDown(child);
                 if ((closedNow || _pooledElements.Contains(child)) && parent.DetachChildWithoutLayout(child))
                 {
@@ -235,7 +241,7 @@ public sealed class ElementPoolService
         finally
         {
             Array.Clear(closingChildren, 0, closingChildCount);
-            ArrayPool<Element>.Shared.Return(closingChildren);
+            ArrayPool<HeldElement>.Shared.Return(closingChildren);
 
             if (detachedAny)
             {

@@ -30,6 +30,6 @@ toolkits have that ours don't". `Tests/UIEngine/KeyboardControlTests` covers eac
   select text); optional spinner buttons (`Configure(..., showsSpinnerButtons: true)`) step from their top and
   bottom halves. A step reads what is typed first, wheel included.
 - **Tooltips on keyboard focus**: the element Tab moved focus to shows its `TooltipText` under itself after the
-  hover delay, while the pointer rests on nothing with a tooltip of its own (`UiInputController.UpdateElementTooltip`).
+  hover delay, until the pointer is used: over a control with no tooltip nothing shows (`UiInputController.UpdateElementTooltip`).
 - The Controls tab shows each: a limited and a password text box, a number field with spinners, the button's
   tooltip by Tab, ToggleList's indeterminate All, and the dialog's bold Replace.
