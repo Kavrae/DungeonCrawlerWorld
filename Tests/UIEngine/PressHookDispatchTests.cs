@@ -30,7 +30,7 @@ public sealed class PressHookDispatchTests
             return true;
         }
 
-        protected override void OnContentPressHeldAction(Point mousePosition) => Events.Add($"Held ({mousePosition.X}, {mousePosition.Y})");
+        protected override void OnContentPressHeldAction(Point mousePosition, bool isDrag) => Events.Add($"Held ({mousePosition.X}, {mousePosition.Y}){(isDrag ? " drag" : "")}");
 
         protected override void OnContentPressReleasedAction(Point mousePosition) => Events.Add($"Released ({mousePosition.X}, {mousePosition.Y})");
 
@@ -80,6 +80,20 @@ public sealed class PressHookDispatchTests
         controller.Update(NoKeys, Mouse(new Point(26, 25)));
 
         CollectionAssert.AreEqual(new[] { "Press (25, 25) None", "Held (26, 25)", "Released (26, 25)", "Click" }, element.Events);
+    }
+
+    [TestMethod]
+    public void AHeldPress_IsADragFromFourPixels_AndStaysOneAfterComingBack()
+    {
+        var (controller, element) = Build(services => new PressRecordingElement(services));
+
+        controller.Update(NoKeys, Mouse(PressPosition));
+        controller.Update(NoKeys, Mouse(PressPosition, ButtonState.Pressed));
+        controller.Update(NoKeys, Mouse(new Point(28, 25), ButtonState.Pressed));
+        controller.Update(NoKeys, Mouse(new Point(29, 25), ButtonState.Pressed));
+        controller.Update(NoKeys, Mouse(PressPosition, ButtonState.Pressed));
+
+        CollectionAssert.AreEqual(new[] { "Press (25, 25) None", "Held (28, 25)", "Held (29, 25) drag", "Held (25, 25) drag" }, element.Events);
     }
 
     [TestMethod]

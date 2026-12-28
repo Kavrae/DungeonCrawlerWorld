@@ -123,7 +123,7 @@ public sealed class MapWindow : Window, IContentDropTarget
         _renderer = renderer;
         _overlay = overlay;
         _itemLabels = itemLabels;
-        mapViewState.EntityPicker = renderer.EntityPicker;
+        mapViewState.EntityPicker = new LabelsFirstEntityPicker(itemLabels, renderer.EntityPicker);
         _actionTargeting = actionTargeting;
         _playerMovement = playerMovement;
         _contextMenuController = contextMenuController;
@@ -205,12 +205,13 @@ public sealed class MapWindow : Window, IContentDropTarget
         FollowPlayer((float)gameTime.ElapsedGameTime.TotalSeconds);
         ReturnFromLayerNoLongerSensed();
 
+        _itemLabels.Update(isShown: (_pointerState.HeldModifiers & KeyModifiers.Alt) != 0);
+
         // Over another window (the hotbar, a menu), the tile beneath it isn't hovered: the cursor isn't on the map. Nor is
         // one while something is dragged: a drop never confirms an armed action, so no preview invites one -- unless the
         // drag armed a drop (DragDropArming), whose preview shows where the release will put it.
         _actionTargeting.UpdateHoveredTile(IsPointerOver && (!_pointerState.ContentDrag.Visible || _mapViewState.ArmedDrop is not null) ? _pointerState.CursorPosition : null, ContentAbsolutePosition, standsInPlace: (_pointerState.HeldModifiers & KeyModifiers.Shift) != 0);
 
-        _itemLabels.Update(isShown: (_pointerState.HeldModifiers & KeyModifiers.Alt) != 0);
         _lastClickPick = null;
         HoveredClick = DecideHoveredClick();
 
@@ -441,7 +442,6 @@ public sealed class MapWindow : Window, IContentDropTarget
                 return _isPressOnEntity;
         }
 
-        _pressScreenPosition = mousePosition;
         _isPressForceMove = (modifiers & KeyModifiers.Alt) != 0;
         _isPressOnEntity = action.Kind is MapClickKind.OpenContainer or MapClickKind.AttackOrWalkUpTo;
         switch (action.Kind)
@@ -573,28 +573,15 @@ public sealed class MapWindow : Window, IContentDropTarget
     }
 
     /// <summary>While the left button stays down after a press on the ground, the walk follows the cursor (PlayerMovementController.HoldWalkTo), searching only at the next step -- once the cursor has moved a drag's distance from where it went down, so a click held still keeps its walk while the camera follows the player. A press on a container or creature keeps it until the button is let go, wherever the cursor goes.</summary>
-    protected override void OnContentPressHeldAction(Point mousePosition)
+    protected override void OnContentPressHeldAction(Point mousePosition, bool isDrag)
     {
-        if (_mapViewState.IsAnythingArmed || _isPressOnEntity || IsShowingAnotherLayer(out _) || !TryGetPointerHit(mousePosition, MapPickTarget.AnythingButPlayer, out var hit))
+        if (!isDrag || _mapViewState.IsAnythingArmed || _isPressOnEntity || IsShowingAnotherLayer(out _) || !TryGetPointerHit(mousePosition, MapPickTarget.AnythingButPlayer, out var hit))
         {
             return;
         }
 
-        if (_pressScreenPosition is { } pressScreenPosition)
-        {
-            if (Vector2.Distance(new Vector2(pressScreenPosition.X, pressScreenPosition.Y), new Vector2(mousePosition.X, mousePosition.Y)) < UiInputController.TapThresholdPixels)
-            {
-                return;
-            }
-
-            _pressScreenPosition = null;
-        }
-
         _playerMovement.HoldWalkTo(hit.GroundTile, _isPressForceMove);
     }
-
-    /// <summary>Where on the screen the left button went down, until the cursor moves a drag's distance from it: until then the press's own walk stands, however the camera moves the map under a still cursor.</summary>
-    private Point? _pressScreenPosition;
 
     /// <summary>Whether Alt was held as the left button went down: the held walk is Force Move too.</summary>
     private bool _isPressForceMove;
@@ -753,15 +740,13 @@ public sealed class MapWindow : Window, IContentDropTarget
         var groundTile = new Vector3Int(mapPosition.X, mapPosition.Y, _mapViewState.CurrentMapLayer);
         var tile = groundTile;
         int? pickedEntityId = null;
-        var isOnItemLabel = _itemLabels.TryGetEntityAt(PointInView(screenPosition), out var labelledEntityId, out var labelled);
-        if (isOnItemLabel)
-        {
-            pickedEntityId = labelledEntityId;
-            tile = labelled.Position;
-        }
-        else if (_mapViewState.EntityPicker.TryPick(screenPosition, ContentAbsolutePosition, _mapViewState.CurrentMapLayer, target, out var pick))
+        var isOnItemLabel = false;
+        var refusesDrop = false;
+        if (_mapViewState.EntityPicker.TryPick(screenPosition, ContentAbsolutePosition, _mapViewState.CurrentMapLayer, target, out var pick))
         {
             pickedEntityId = pick.EntityId;
+            isOnItemLabel = pick.IsOnItemLabel;
+            refusesDrop = pick.RefusesDrop;
             tile = pick.Tile;
         }
         else if (!isGroundOnMap)
@@ -785,14 +770,14 @@ public sealed class MapWindow : Window, IContentDropTarget
         }
 
         var occupants = CollectionsMarshal.AsSpan(_seenOccupants);
-        if (_lastPointerHit is { } lastHit && lastHit.Tile == tile && lastHit.GroundTile == groundTile && lastHit.PickedEntityId == pickedEntityId && lastHit.IsOnItemLabel == isOnItemLabel && occupants.SequenceEqual(_lastPointerHitOccupants))
+        if (_lastPointerHit is { } lastHit && lastHit.Tile == tile && lastHit.GroundTile == groundTile && lastHit.PickedEntityId == pickedEntityId && lastHit.IsOnItemLabel == isOnItemLabel && lastHit.RefusesDrop == refusesDrop && occupants.SequenceEqual(_lastPointerHitOccupants))
         {
             hit = lastHit;
             return true;
         }
 
         _lastPointerHitOccupants = occupants.ToArray();
-        hit = new MapPointerHit(tile, OrderTopmostFirst(tile, occupants, pickedEntityId)) { GroundTile = groundTile, PickedEntityId = pickedEntityId, IsOnItemLabel = isOnItemLabel };
+        hit = new MapPointerHit(tile, OrderTopmostFirst(tile, occupants, pickedEntityId)) { GroundTile = groundTile, PickedEntityId = pickedEntityId, IsOnItemLabel = isOnItemLabel, RefusesDrop = refusesDrop };
         _lastPointerHit = hit;
         return true;
     }

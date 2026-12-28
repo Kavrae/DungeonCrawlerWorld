@@ -19,4 +19,7 @@ public sealed record MapPointerHit(Vector3Int Tile, int[] OccupantEntityIds)
 
     /// <summary>Whether the pointer is on an item label (MapItemLabels).</summary>
     public bool IsOnItemLabel { get; init; }
+
+    /// <summary>Whether a drop here is refused: the item label under the pointer names something the drop wouldn't go into (MapEntityPick.RefusesDrop).</summary>
+    public bool RefusesDrop { get; init; }
 }

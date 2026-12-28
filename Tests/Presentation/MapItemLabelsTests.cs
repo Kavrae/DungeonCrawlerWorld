@@ -1,13 +1,19 @@
 using Engine.ECS.Components;
 using Engine.Math;
+using Engine.Tiles;
+using Game.Modules.Actions;
+using Game.Modules.Actions.Activators;
+using Game.Modules.Actions.Components;
 using Game.Modules.Containers.Components;
 using Game.Modules.Core.Components;
 using Game.Modules.Currency.Components;
 using Game.Modules.Death.Components;
-using Game.Modules.Inventory.Components;
+using Game.Modules.Inventory;
+using Game.Modules.ItemPiles;
 using Microsoft.Xna.Framework;
 using Presentation.MapRendering;
 using Presentation.UI;
+using Presentation.UI.Inventory;
 using UIEngine.Input;
 
 namespace Tests.Presentation;
@@ -147,6 +153,87 @@ public sealed class MapItemLabelsTests
 
         CollectionAssert.AreEqual(new[] { 10 }, opened);
         Assert.IsFalse(harness.PlayerMovement.Walk?.IsWalking ?? false);
+    }
+
+    private static readonly Guid PotionItemId = Guid.NewGuid();
+    private static readonly Vector3Int PileTile = new(101, 100, 0);
+
+    /// <summary>A pile at PileTile, a potion to drop and an action to aim, with the cursor on the pile's label where the ground under it is another tile; Alt isn't held yet.</summary>
+    private static (TestMapWindows.MapWindowHarness Harness, uint StackInstanceId, Vector3Int GroundTile) CreateWithCursorOnALabelOffItsTile(TargetingMode mode, IItemDropPlacement? dropPlacement = null)
+    {
+        var actionCatalog = new ActionCatalog();
+        var itemCatalog = new ItemCatalog();
+        itemCatalog.Register(new ItemDefinition(PotionItemId, "Test Potion", null, "p", Color.White, Tags: [], Effects: []));
+        var harness = TestMapWindows.Create(300, 300, 1, new Vector3Int(100, 100, 0), actionCatalog, itemCatalog, dropPlacement);
+        harness.MapWindow.Update(OneFrame);
+        harness.MapViewState.TargetingMode = mode;
+        var stackInstanceId = InventoryActions.AddItem(harness.ComponentManager, TestMapWindows.PlayerEntityId, PotionItemId, quantity: 3);
+        var actionId = Guid.NewGuid();
+        actionCatalog.Register(new ActionDefinition(
+            actionId, "Test Bolt", null, "*", default, [], Effects: [Game.Effects.Effect.None],
+            Activator: new DirectAction(new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 10), new ActionTiming(ActionTimingCategory.Immediate, 30, null))));
+        harness.ComponentManager.Merge(TestMapWindows.PlayerEntityId, new ActionInstanceComponent(actionId, overrideDefinition: null));
+        harness.ComponentManager.Merge(TestMapWindows.PlayerEntityId, new ActionHotkeyBindingComponent(HotkeySlot.Slot5, actionId));
+
+        PlacePile(harness, 10, PileTile.X, PileTile.Y, gold: 100000);
+        var area = ShownLabels(harness).Labels.Single().Area;
+        harness.PointerState.HeldModifiers = KeyModifiers.None;
+        harness.MapWindow.Update(OneFrame);
+
+        var origin = harness.MapWindow.ContentAbsolutePosition;
+        for (var x = area.Left; x < area.Right; x++)
+        {
+            var cursor = new Point((int)origin.X + x, (int)origin.Y + area.Top + 1);
+            if (harness.MapWindow.TryGetPointerHit(cursor, out var hit) && hit.PickedEntityId is null && hit.GroundTile != PileTile)
+            {
+                harness.PointerState.CursorPosition = cursor;
+                harness.MapWindow.IsPointerOver = true;
+                return (harness, stackInstanceId, hit.GroundTile);
+            }
+        }
+
+        throw new AssertFailedException("The label lies wholly over its own tile.");
+    }
+
+    private static void HoldAlt(TestMapWindows.MapWindowHarness harness)
+    {
+        harness.PointerState.HeldModifiers = KeyModifiers.Alt;
+        harness.MapWindow.Update(OneFrame);
+    }
+
+    [TestMethod]
+    public void AnArmedDropOnALabel_GoesIntoWhatItNames_FromTheFrameAltGoesDown_AsAPressAndADragDo()
+    {
+        var drops = new TestPlayerItemDrops();
+        var (harness, stackInstanceId, groundTile) = CreateWithCursorOnALabelOffItsTile(TargetingMode.Ground, drops);
+        harness.ActionTargetingController.ArmDrop(ItemDrop.OneUnitOf(stackInstanceId));
+        harness.MapWindow.Update(OneFrame);
+        Assert.AreEqual(groundTile, harness.MapViewState.HoveredTile, "No label shows without Alt.");
+
+        HoldAlt(harness);
+
+        var cursor = harness.PointerState.CursorPosition;
+        Assert.AreEqual(PileTile, harness.MapViewState.HoveredTile);
+        Assert.IsTrue(harness.MapWindow.TryGetPointerHit(cursor, out var hit));
+        Assert.AreEqual((PileTile, 10, true), (hit.Tile, hit.PickedEntityId, hit.IsOnItemLabel));
+        Assert.AreEqual(PileTile, ((MapPointerHit)harness.MapWindow.DropTargetFor(new object(), cursor)!).Tile);
+
+        harness.MapWindow.HandleClick(cursor, KeyModifiers.Alt);
+        Assert.AreEqual((ItemDrop.OneUnitOf(stackInstanceId), PileTile), drops.PlacedDrops.Single());
+    }
+
+    [TestMethod]
+    [DataRow(TargetingMode.Target)]
+    [DataRow(TargetingMode.Ground)]
+    public void AnArmedActionOnALabel_PointsAtWhatItNamesInTargetMode_AndAtTheGroundInGroundMode(TargetingMode mode)
+    {
+        var (harness, _, groundTile) = CreateWithCursorOnALabelOffItsTile(mode);
+        harness.ActionTargetingController.HandleHotkeySlotPress(HotkeySlot.Slot5);
+        Assert.IsTrue(harness.MapViewState.IsAnythingArmed);
+
+        HoldAlt(harness);
+
+        Assert.AreEqual(mode == TargetingMode.Target ? PileTile : groundTile, harness.MapViewState.HoveredTile);
     }
 
     [TestMethod]

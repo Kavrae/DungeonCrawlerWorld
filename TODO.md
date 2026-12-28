@@ -3174,6 +3174,20 @@ the first glitches, all presentation-only: none changes what the simulation does
 
 ### High Priority
 
+#### Labels naming entities while Left Alt is held
+
+Holding Left Alt labels item piles, corpses and opened chests with what they hold (`MapItemLabels`). Label the other
+entities too, with what they are: "Goblin", "Anti-Magic Shrine".
+- The name is the one the right-click menu already heads its groups with (`EntityInteractionView.Name`), and only what the
+  player sees is named (`MapViewState.Sight`).
+- A click on a label acts on what it names, armed or not (`LabelsFirstEntityPicker`), so a press on "Goblin" attacks it as a
+  press on its sprite does. That picker answers a label whatever was asked for, which is right only while a label always
+  names something that opens or takes a drop: it must then respect `MapPickTarget` (a drop never goes to a creature, and a
+  press never picks the player).
+- Labels never overlap, each pushed up until clear, so a crowd could stack them far from what they name. Settle it in the plan.
+- To decide: whether an unopened chest reads "Chest" (its contents stay unknown), whether a corpse shows its name as well
+  as its loot, whether the player is labelled, and whether creatures and items look different.
+
 #### Research how other games reconcile stylised item icons with realistic items on the map or on a character
 
 Items, actions and interface icons are now drawn in one bold, flat tattoo style ("Crypt ..." sprites), while the map's art
@@ -3280,7 +3294,7 @@ it with the next FNA.NET upgrade.
 
 #### Investigate breaking UiInputController into smaller pieces
 
-`UIEngine/Input/UiInputController.cs` is ~1750 lines and 127 members. The UIEngine split moved its game half out
+`UIEngine/Input/UiInputController.cs` is ~2330 lines. The UIEngine split moved its game half out
 (`IUiInputHandler`, `IContentDragSource`, `IContentDropHandler`), but the framework half is still one class doing
 every job at once:
 - hit-testing across layers and menu mode (`TryHitTestInteraction`, `TryHitTestWhere`), and the cached hovered
@@ -4289,25 +4303,6 @@ Show an icon for each boss and each crawler an entity has killed, in two places:
 (for whichever entity is inspected) and the player's status window. Needs a per-entity record of kills
 by kind (boss/crawler), fed from `EntityDiedEvent` the same way `BossLootboxAwarder` reads a slain
 boss's blueprint. Blocked on "Player status window" (Medium Priority, this section).
-
-#### Compare input hit-testing against a unified picking pipeline
-
-Pointer handling is split: `UiInputController` hit-tests windows and elements, the map resolves tiles
-and entities in `MapWindow`/`ActionTargetingController`, and drag-drop resolves through
-`IDragDropResolver`s. Live testing has turned up hit-test, popup and tap-versus-drag bugs repeatedly,
-each fixed in the shared layer. Worth a design review, not a rewrite: would one pipeline -- every
-pointer position resolved once per frame to a stack of hits (topmost UI element, then map entity, then
-tile), with standard pointer events (over, out, down, up, click, drag start, drag, drop) sent to the
-hit and bubbling up the element tree until handled -- remove whole classes of those bugs? Compare
-against how `UiLayerStack`, the tap threshold and the drag-drop resolvers work today before deciding.
-
-**Bevy reference:** `bevy_picking` (0.15). *Backends* (sprites, UI nodes, meshes, or custom) each report
-what's under each pointer with a depth; a single pass sorts the hits and decides which entities are
-hovered, respecting `Pickable { should_block_lower, is_hoverable }`. It then emits `Pointer<Over>`,
-`Pointer<Out>`, `Pointer<Press>`, `Pointer<Click>`, `Pointer<DragStart>`, `Pointer<Drag>`,
-`Pointer<DragDrop>` and friends as entity-targeted events that bubble up `ChildOf` to parents through
-observers, where a handler can stop propagation. Map entities and UI elements go through the same
-events, so a drag from the inventory onto a map tile is one drag, not two systems handing off.
 
 #### Blood pool under dead entities
 

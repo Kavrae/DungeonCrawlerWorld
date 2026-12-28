@@ -25,10 +25,10 @@
   `MapViewState.EntityMotion.OffsetOf(entityId, position)`; whatever marks a tile doesn't. A slide lasts the step's movement cooldown, a dodge's 2.5 times as
   fast. A container walked to opens once the player's slide ends (`PlayerMovementController.UpdateArrival`).
 - **The pointer picks what is drawn** (IMPLEMENTATION-NOTES "Picking by the drawn sprite, outlines, silhouettes and item
-  labels"). Every pointer reader asks `MapViewState.EntityPicker` (`MapEntityPicker`, the renderer's) through
+  labels"). Every pointer reader asks `MapViewState.EntityPicker` (`LabelsFirstEntityPicker`: `MapItemLabels`, then the renderer's `MapEntityPicker`) through
   `MapWindow.TryGetPointerHit` or `ActionTargetingController.TryGetAimedTile`, never a tile lookup of its own.
   - It walks the renderer's own draw order front to back over sprites' painted boxes (`MapEntityLayout`, shared with
     drawing), and only what the player sees.
   - `MapPointerHit.Tile` is the picked entity's; `GroundTile` is for walking, Ground-mode aiming and ground drops.
-  - Left Alt held shows item labels (`MapItemLabels`) over piles, corpses and opened chests holding something; a label is hit before any sprite, and a press on one loots its
-    pile rather than Force Moving.
+  - Left Alt held shows item labels (`MapItemLabels`) over piles, corpses and opened chests holding something; a label is hit before any sprite, armed or not (Ground mode aims at the ground), and a press on one loots its
+    pile rather than Force Moving. A drop on one, armed or dragged, goes into what it names or is refused (`MapEntityPick.RefusesDrop`).

@@ -381,7 +381,7 @@ public sealed class UiInputController
     /// <summary>UiLayerStack.Version when _hoveredInteraction was hit-tested -- a window opened, closed or raised under a still mouse changes it.</summary>
     private int _hoveredInteractionLayersVersion;
 
-    /// <summary>Element.TreeVersion when _hoveredInteraction was hit-tested -- a child added, removed, shown or hidden under a still mouse changes it.</summary>
+    /// <summary>Element.TreeVersion when _hoveredInteraction was hit-tested -- a child added, removed, shown, hidden, moved or resized under a still mouse changes it.</summary>
     private int _hoveredInteractionTreeVersion;
 
     /// <summary>The elements whose IsPointerOver this controller last set: the hovered element and its ancestors.</summary>
@@ -454,7 +454,7 @@ public sealed class UiInputController
 
         if (mouseState.LeftButton == ButtonState.Pressed && _previousMouseState.LeftButton == ButtonState.Pressed && CurrentPressHolder() is { } pressHolder)
         {
-            pressHolder.HandlePressHeld(CurrentMousePosition);
+            pressHolder.HandlePressHeld(CurrentMousePosition, _leftGesture.IsDrag);
         }
 
         if (mouseState.RightButton == ButtonState.Pressed && _previousMouseState.RightButton == ButtonState.Released)
@@ -2170,7 +2170,7 @@ public sealed class UiInputController
     /// <remarks>
     /// Re-tested after every press, release, wheel scroll and keyboard change, and whenever UiLayerStack.Version or
     /// Element.TreeVersion changes, so a window opened by a click, a hotkey or the game, content scrolled under the
-    /// cursor, or a list rebuilt by the game is seen without the mouse moving. Each re-test moves Element.IsPointerOver.
+    /// cursor, or a list rebuilt or re-laid out by the game is seen without the mouse moving. Each re-test moves Element.IsPointerOver.
     /// </remarks>
     private void RefreshHoveredInteraction(Point position)
     {

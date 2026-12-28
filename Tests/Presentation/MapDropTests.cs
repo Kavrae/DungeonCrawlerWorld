@@ -3,6 +3,8 @@ using Engine.ECS.Components;
 using Engine.Events;
 using Engine.Math;
 using Game.Modules.Actions;
+using Game.Modules.Actions.Activators;
+using Game.Modules.Actions.Components;
 using Game.Modules.Containers.Components;
 using Game.Modules.Core.Components;
 using Game.Modules.Currency;
@@ -11,6 +13,7 @@ using Game.Modules.Death.Components;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
 using Game.Modules.ItemPiles;
+using Game.Modules.ItemPiles.Components;
 using Game.Modules.Shops;
 using Game.Modules.Shops.Components;
 using Game.Views;
@@ -18,6 +21,7 @@ using Microsoft.Xna.Framework;
 using Presentation.UI.Inventory;
 using Presentation.Input.DragDrop;
 using Presentation.UI;
+using UIEngine.UI.Content;
 
 namespace Tests.Presentation;
 
@@ -41,12 +45,12 @@ public sealed class MapDropTests
     {
         var itemCatalog = new ItemCatalog();
         itemCatalog.Register(new ItemDefinition(PotionItemId, "Test Potion", null, "p", Color.White, Tags: [Game.Tags.GameTags.ItemConsumablePotion], Effects: [], GoldValue: 10));
-        var map = TestMapWindows.Create(300, 300, 1, PlayerPosition, itemCatalog: itemCatalog);
+        var drops = new TestPlayerItemDrops();
+        var map = TestMapWindows.Create(300, 300, 1, PlayerPosition, itemCatalog: itemCatalog, dropPlacement: drops);
         var componentManager = map.ComponentManager;
         var shopView = new ShopView(componentManager);
         var prompt = new TestAmountPrompt();
         var inventoryTransfer = new InventoryTransferDropHandler(map.MapViewState, shopView, new CurrencyView(componentManager), new InventoryView(componentManager, itemCatalog, map.World), new StackMoves(itemCatalog, new InventoryView(componentManager, itemCatalog, map.World), new InventoryCommands(componentManager, itemCatalog, map.World), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), new CurrencyMoves(new CurrencyView(componentManager), new CurrencyCommands(componentManager), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), map.World, prompt);
-        var drops = new TestPlayerItemDrops();
         return new Harness(map, itemCatalog, new MapDropHandler(map.MapView, shopView, map.MapViewState, inventoryTransfer, drops, new StackMoves(itemCatalog, new InventoryView(componentManager, itemCatalog, map.World), new InventoryCommands(componentManager, itemCatalog, map.World), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), new CurrencyMoves(new CurrencyView(componentManager), new CurrencyCommands(componentManager), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), prompt), drops, prompt);
     }
 
@@ -409,6 +413,122 @@ public sealed class MapDropTests
         harness.Handler.TryDrop(PartOf(harness, stackInstanceId, KeyModifiers.Shift), HitAt(harness, tile), Point.Zero);
 
         Assert.AreEqual(expectedMaximum, harness.Prompt.Requests.Single().Maximum);
+    }
+
+    private const int PileEntityId = 10;
+    private const int CorpseEntityId = 11;
+    private static readonly GameTime OneFrame = new(TimeSpan.Zero, TimeSpan.FromSeconds(1 / 60.0));
+
+    /// <summary>A pile and a corpse on AdjacentTile, both labelled, where a drop goes into the corpse.</summary>
+    private static Harness BuildWithAPileUnderACorpse()
+    {
+        var harness = Build();
+        Place(harness, PileEntityId, AdjacentTile, nonBlockingKind: NonBlockingKind.None);
+        harness.ComponentManager.Merge(PileEntityId, new ContainerComponent());
+        harness.ComponentManager.Merge(PileEntityId, new ItemPileComponent());
+        harness.ComponentManager.Merge(PileEntityId, new CurrencyComponent(5, 0));
+        PlaceCorpse(harness, CorpseEntityId, AdjacentTile);
+        harness.ComponentManager.Merge(CorpseEntityId, new CurrencyComponent(7, 0));
+        harness.Map.MapViewState.TargetingMode = TargetingMode.Ground;
+        return harness;
+    }
+
+    private static Point HoldAltOverTheLabelOf(Harness harness, int entityId)
+    {
+        var mapWindow = harness.Map.MapWindow;
+        harness.Map.PointerState.HeldModifiers = KeyModifiers.Alt;
+        mapWindow.Update(OneFrame);
+        var center = mapWindow.ItemLabels.Labels.Single(label => label.EntityId == entityId).Area.Center;
+        var cursor = new Point((int)mapWindow.ContentAbsolutePosition.X + center.X, (int)mapWindow.ContentAbsolutePosition.Y + center.Y);
+        harness.Map.PointerState.CursorPosition = cursor;
+        mapWindow.IsPointerOver = true;
+        mapWindow.Update(OneFrame);
+        return cursor;
+    }
+
+    [TestMethod]
+    [DataRow(KeyModifiers.Alt)]
+    [DataRow(KeyModifiers.Alt | KeyModifiers.Shift)]
+    public void AnArmedDropOnALabel_GoesOnlyIntoWhatItNames(KeyModifiers clickModifiers)
+    {
+        var harness = BuildWithAPileUnderACorpse();
+        var targeting = harness.Map.ActionTargetingController;
+        _ = new ArmedDropHover(harness.Map.MapView, harness.Map.MapViewState, harness.Drops, new DropCursorText(new CursorTextContent(harness.Map.PointerState, TestFonts.Shared), targeting), targeting);
+        var drop = ItemDrop.OneUnitOf(GivePlayerAPotion(harness));
+        targeting.ArmDrop(drop, HotkeySlot.Slot5);
+
+        var onPile = HoldAltOverTheLabelOf(harness, PileEntityId);
+        Assert.IsTrue(harness.Map.MapWindow.IsArmedConfirmRefused);
+        Assert.AreEqual((PileEntityId, false), harness.Map.MapViewState.ContainerDropHighlight);
+        harness.Map.MapWindow.HandleClick(onPile, clickModifiers);
+        targeting.HandleHotkeySlotPress(HotkeySlot.Slot5);
+        Assert.IsEmpty(harness.Drops.PlacedDrops);
+        Assert.AreEqual(drop, harness.Map.MapViewState.ArmedDrop, "A refused drop stays armed.");
+
+        var onCorpse = HoldAltOverTheLabelOf(harness, CorpseEntityId);
+        Assert.IsFalse(harness.Map.MapWindow.IsArmedConfirmRefused);
+        Assert.AreEqual((CorpseEntityId, true), harness.Map.MapViewState.ContainerDropHighlight);
+        harness.Map.MapWindow.HandleClick(onCorpse, clickModifiers);
+        Assert.AreEqual((drop, AdjacentTile), harness.Drops.PlacedDrops.Single());
+    }
+
+    [TestMethod]
+    public void ADraggedDropOnALabel_GoesOnlyIntoWhatItNames()
+    {
+        var harness = BuildWithAPileUnderACorpse();
+        var stackInstanceId = GivePlayerAPotion(harness);
+        var payload = PlayerPotion(stackInstanceId);
+
+        var onPile = HoldAltOverTheLabelOf(harness, PileEntityId);
+        var pileTarget = harness.Map.MapWindow.DropTargetFor(payload, onPile);
+        harness.Handler.OnDragOver(payload, pileTarget, onPile);
+        Assert.IsTrue(harness.Handler.IsDropRefusedAt(payload, pileTarget, onPile));
+        Assert.AreEqual((PileEntityId, false), harness.Map.MapViewState.ContainerDropHighlight);
+        harness.Handler.TryDrop(payload, pileTarget, onPile);
+        Assert.IsEmpty(harness.Drops.PlacedDrops);
+
+        var onCorpse = HoldAltOverTheLabelOf(harness, CorpseEntityId);
+        var corpseTarget = harness.Map.MapWindow.DropTargetFor(payload, onCorpse);
+        harness.Handler.OnDragOver(payload, corpseTarget, onCorpse);
+        Assert.IsFalse(harness.Handler.IsDropRefusedAt(payload, corpseTarget, onCorpse));
+        Assert.AreEqual((CorpseEntityId, true), harness.Map.MapViewState.ContainerDropHighlight);
+        harness.Handler.TryDrop(payload, corpseTarget, onCorpse);
+        Assert.AreEqual((ItemDrop.WholeStackOf(stackInstanceId), AdjacentTile), harness.Drops.PlacedDrops.Single());
+    }
+
+    [TestMethod]
+    public void AToggleRePressedOverALabelThatRefusesIt_StaysArmed_NeverPutDownAtThePlayersFeet()
+    {
+        var harness = BuildWithAPileUnderACorpse();
+        harness.ComponentManager.Merge(PlayerEntityId, new ActionLockComponent());
+        var toggleItemId = Guid.NewGuid();
+        harness.ItemCatalog.Register(new ItemDefinition(
+            toggleItemId, "Test Idol", null, "i", Color.White, Tags: [Game.Tags.GameTags.TargetingSelf], Effects: [],
+            Activator: new ToggleItemActivator(new ActionTiming(ActionTimingCategory.Immediate, ActionLockFrames: 1)), Toggle: new ToggleSpec(null)));
+        var stackInstanceId = InventoryActions.AddItem(harness.ComponentManager, PlayerEntityId, toggleItemId, quantity: 1);
+        harness.ComponentManager.Merge(PlayerEntityId, new ItemHotkeyBindingComponent(HotkeySlot.Slot5, stackInstanceId));
+        var targeting = harness.Map.ActionTargetingController;
+        targeting.HandleHotkeySlotPress(HotkeySlot.Slot5);
+        Assert.IsNotNull(targeting.AimedDrop);
+
+        HoldAltOverTheLabelOf(harness, PileEntityId);
+        PressAgainAfterADoubleTap(targeting);
+        Assert.IsNotNull(targeting.AimedDrop);
+
+        harness.Map.MapWindow.IsPointerOver = false;
+        harness.Map.MapWindow.Update(OneFrame);
+        PressAgainAfterADoubleTap(targeting);
+        Assert.IsNull(targeting.AimedDrop, "Off the map a re-press uses it on the player.");
+    }
+
+    private static void PressAgainAfterADoubleTap(ActionTargetingController targeting)
+    {
+        for (var frame = 0; frame <= UiInputController.DoubleClickWindowFrames; frame++)
+        {
+            targeting.AdvanceInputFrame();
+        }
+
+        targeting.HandleHotkeySlotPress(HotkeySlot.Slot5);
     }
 
     private static void FillLeavingRoomFor(Harness harness, int entityId, int units)

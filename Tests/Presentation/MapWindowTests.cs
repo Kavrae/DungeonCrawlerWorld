@@ -2771,7 +2771,7 @@ public sealed class MapWindowTests
         world.EntityKeys.Issue(CorpseEntityId);
 
         Assert.IsTrue(mapWindow.HandlePress(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, creaturePosition), global::UIEngine.Input.KeyModifiers.None));
-        mapWindow.HandlePressHeld(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(100, 106, 0)));
+        mapWindow.HandlePressHeld(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(100, 106, 0)), isDrag: true);
 
         Assert.AreEqual(creaturePosition, componentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).TargetMapPosition);
     }
@@ -2793,7 +2793,7 @@ public sealed class MapWindowTests
         }
 
         Assert.IsTrue(mapWindow.HandlePress(pressPosition, global::UIEngine.Input.KeyModifiers.None));
-        mapWindow.HandlePressHeld(new Point(pressPosition.X + 2, pressPosition.Y));
+        mapWindow.HandlePressHeld(new Point(pressPosition.X + 2, pressPosition.Y), isDrag: false);
 
         Assert.AreEqual(chestPosition, componentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).TargetMapPosition, "A press held still is a click: the camera moving the map under it changes nothing.");
     }
@@ -2806,10 +2806,10 @@ public sealed class MapWindowTests
         var movements = componentManager.GetPackedPool<MovementComponent>();
 
         mapWindow.HandlePress(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(104, 100, 0)), global::UIEngine.Input.KeyModifiers.None);
-        mapWindow.HandlePressHeld(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(100, 106, 0)));
+        mapWindow.HandlePressHeld(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(100, 106, 0)), isDrag: true);
         Assert.AreEqual(new Vector3Int(100, 106, 0), movements.GetReadonly(PlayerEntityId).TargetMapPosition);
 
-        mapWindow.HandlePressHeld(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(100, 100, 0)));
+        mapWindow.HandlePressHeld(ComputeScreenPositionForMapPosition(mapWindow, mapViewState, new Vector3Int(100, 100, 0)), isDrag: true);
         Assert.IsNull(movements.GetReadonly(PlayerEntityId).TargetMapPosition);
     }
 

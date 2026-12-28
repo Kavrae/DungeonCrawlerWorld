@@ -81,6 +81,9 @@ public sealed class ActionTargetingController(
     /// <summary>The entity whose sprite the cursor was on when MapViewState.HoveredTile was found, null for bare ground: what a hotkey's re-press marks first.</summary>
     private int? _hoveredEntityId;
 
+    /// <summary>What the item label under the cursor names when it refuses the drop being aimed (MapEntityPick.RefusesDrop); null otherwise.</summary>
+    internal int? RefusedDropEntityId { get; private set; }
+
     /// <summary>What _nearestTargetableTile was last found for; the search runs again only when it changes.</summary>
     private NearestTargetableTileKey? _nearestTargetableTileKey;
 
@@ -311,6 +314,7 @@ public sealed class ActionTargetingController(
         _isShiftSpent &= standsInPlace;
         standsInPlace &= !_isShiftSpent;
         _standsInPlace = standsInPlace;
+        RefusedDropEntityId = null;
         if (!TryGetArmedActivator(out var activator) || !transformView.TryGetTransform(world.PlayerEntityId, out var playerTransform))
         {
             ClearHoveredFootprint();
@@ -322,8 +326,10 @@ public sealed class ActionTargetingController(
         var spec = ArmedSpec(activator);
         RefreshTargetableTiles(spec, playerTransform.Position, playerTransform.Size, mapViewState.CurrentMapLayer);
 
-        if (mousePosition is not { } mouse || ArmedLayerRefusal(isMapClick: true) != LayerAimRefusal.None || !TryGetAimedTile(mouse, contentAbsolutePosition, out var hoveredTile, out _hoveredEntityId))
+        var refusesDrop = false;
+        if (mousePosition is not { } mouse || ArmedLayerRefusal(isMapClick: true) != LayerAimRefusal.None || !TryGetAimedTile(mouse, contentAbsolutePosition, out var hoveredTile, out _hoveredEntityId, out refusesDrop))
         {
+            RefusedDropEntityId = refusesDrop ? _hoveredEntityId : null;
             ClearHoveredFootprint();
             mapViewState.HoveredTile = null;
             HoveredWalkAimTile = null;
@@ -344,10 +350,12 @@ public sealed class ActionTargetingController(
         ClearHoveredFootprint();
     }
 
-    /// <summary>The tile the cursor aims at: with something armed to be put down, the container whose sprite is under the cursor; in Target mode, the entity whose sprite is (MapViewState.EntityPicker), so what the cursor is on is what is marked -- never the player's for what never marks its user; otherwise the tile of ground under the cursor.</summary>
+    /// <summary>The tile the cursor aims at: with something armed to be put down, the container whose sprite or item label is under the cursor; in Target mode, the entity whose sprite or label is (MapViewState.EntityPicker), so what the cursor is on is what is marked -- never the player's for what never marks its user; otherwise the tile of ground under the cursor. False off the map, and on an item label that refuses the drop.</summary>
     /// <param name="pointedAtEntityId">The entity picked, or null when the ground was.</param>
-    private bool TryGetAimedTile(Point mousePosition, Vector2 contentAbsolutePosition, out Vector3Int tile, out int? pointedAtEntityId)
+    /// <param name="refusesDrop">Whether the item label picked refuses the drop being aimed (MapEntityPick.RefusesDrop).</param>
+    private bool TryGetAimedTile(Point mousePosition, Vector2 contentAbsolutePosition, out Vector3Int tile, out int? pointedAtEntityId, out bool refusesDrop)
     {
+        refusesDrop = false;
         var mapLayer = mapViewState.CurrentMapLayer;
         pointedAtEntityId = null;
         var isGroundOnMap = camera.TryGetHoveredTile(mousePosition, contentAbsolutePosition, out var groundTile);
@@ -361,7 +369,8 @@ public sealed class ActionTargetingController(
         {
             tile = pick.Tile;
             pointedAtEntityId = pick.EntityId;
-            return true;
+            refusesDrop = pick.RefusesDrop;
+            return !refusesDrop;
         }
 
         return isGroundOnMap;
@@ -421,7 +430,7 @@ public sealed class ActionTargetingController(
     /// <param name="isForceMove">Alt held: a walk into range is a Force Move.</param>
     public void TryConfirmActivation(Point mousePosition, Vector2 contentAbsolutePosition, bool isForceMove = false)
     {
-        if (!TryGetAimedTile(mousePosition, contentAbsolutePosition, out var clickedTile, out var clickedEntityId))
+        if (!TryGetAimedTile(mousePosition, contentAbsolutePosition, out var clickedTile, out var clickedEntityId, out _))
         {
             return;
         }
@@ -432,7 +441,7 @@ public sealed class ActionTargetingController(
     /// <summary>A Shift-click: uses what is armed from where the player stands, never walking -- on the clicked tile when it is in reach, else as far as reach goes toward it (a spell cast at its maximum range toward the target, a swing at the air).</summary>
     public void TryConfirmActivationInPlace(Point mousePosition, Vector2 contentAbsolutePosition)
     {
-        if (!TryGetAimedTile(mousePosition, contentAbsolutePosition, out var clickedTile, out var clickedEntityId))
+        if (!TryGetAimedTile(mousePosition, contentAbsolutePosition, out var clickedTile, out var clickedEntityId, out _))
         {
             return;
         }
@@ -1440,6 +1449,11 @@ public sealed class ActionTargetingController(
         if (!isDoubleTap && mapViewState.HoveredTile is { } hoveredTile)
         {
             TryConfirmActivationAtTile(hoveredTile, _hoveredEntityId, IsForceMoveHeld);
+            return;
+        }
+
+        if (!isDoubleTap && RefusedDropEntityId is not null)
+        {
             return;
         }
 

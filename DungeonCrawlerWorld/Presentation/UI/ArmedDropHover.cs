@@ -5,7 +5,7 @@ using Presentation.UI.Inventory;
 
 namespace Presentation.UI;
 
-/// <summary>What an armed drop is over: a container it would go into reads "Add" at the cursor and is lit green, or red where it would refuse; a standing shop is always red.</summary>
+/// <summary>What an armed drop is over: a container it would go into reads "Add" at the cursor and is lit green, or red where it would refuse; a standing shop is always red, and so is what an item label names when the drop would go into something else on its tile.</summary>
 /// <remarks>
 /// The armed drop's side of what a drag over a container shows (MapDropHandler), so a menu Drop and a drag look the same before
 /// they land. Driven by ActionTargetingController.ArmedDropHovered every update while a drop is armed, held or not; it clears
@@ -33,6 +33,14 @@ public sealed class ArmedDropHover
 
     private void OnArmedDropHovered(Vector3Int? hoveredTile)
     {
+        if (_actionTargeting.RefusedDropEntityId is { } refusedEntityId)
+        {
+            _mapViewState.ContainerDropHighlight = (refusedEntityId, false);
+            _setsHighlight = true;
+            _dropCursorText.SetArmedDropOverContainer(false);
+            return;
+        }
+
         if (_actionTargeting.AimedDrop is not { } drop || hoveredTile is not { } tile)
         {
             ClearOverContainer();

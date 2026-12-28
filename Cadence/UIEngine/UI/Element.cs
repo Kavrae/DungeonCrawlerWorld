@@ -339,7 +339,7 @@ public class Element(ElementServices services)
 
     private static int _treeVersion;
 
-    /// <summary>Changes whenever any element gains or loses a child or changes visibility -- UiInputController hit-tests again when it does, so content rebuilt under a still mouse is hovered the same frame it would be after a move.</summary>
+    /// <summary>Changes whenever any element gains or loses a child, changes visibility, or -- while visible -- moves or changes size (RecalculateRectangles) -- UiInputController hit-tests again when it does, so content rebuilt, scrolled or re-laid out under a still mouse is hovered the same frame it would be after a move.</summary>
     internal static int TreeVersion => Volatile.Read(ref _treeVersion);
 
     private static void MarkTreeChanged() => Interlocked.Increment(ref _treeVersion);
@@ -1647,8 +1647,9 @@ public class Element(ElementServices services)
             return ElementInteraction.PointerDrag(this);
         }
 
-        // A Minimized element's children aren't drawn, so they are never what was hit, wherever they sit.
-        var childCount = _geometry.DisplayMode == ElementDisplayMode.Minimized ? 0 : _children.Count;
+        // Children are hit only where Draw shows them: never in a Minimized element, nor outside a scrolled one's viewport.
+        var areChildrenDrawnHere = _geometry.DisplayMode != ElementDisplayMode.Minimized && (!RequiresContentViewport || _contentState.Rectangle.Contains(position));
+        var childCount = areChildrenDrawnHere ? _children.Count : 0;
         for (var index = childCount - 1; index >= 0; index--)
         {
             var childInteraction = _children[index].TryHitTestInteraction(position);
@@ -1727,7 +1728,8 @@ public class Element(ElementServices services)
     }
 
     /// <summary>Every frame the left button stays down after this element took its press (HandlePress), wherever the cursor is.</summary>
-    public void HandlePressHeld(Point mousePosition) => OnContentPressHeldAction(mousePosition);
+    /// <param name="isDrag">Whether the press has become a drag (PointerGesture.IsDrag).</param>
+    public void HandlePressHeld(Point mousePosition, bool isDrag) => OnContentPressHeldAction(mousePosition, isDrag);
 
     /// <summary>The release of a press this element took (HandlePress), wherever the cursor is; before the click it may make.</summary>
     public void HandlePressReleased(Point mousePosition) => OnContentPressReleasedAction(mousePosition);
@@ -1736,7 +1738,8 @@ public class Element(ElementServices services)
     protected virtual bool OnContentPressAction(Point mousePosition, KeyModifiers modifiers) => false;
 
     /// <summary>What each frame of a press this element took does while the button stays down. Nothing by default.</summary>
-    protected virtual void OnContentPressHeldAction(Point mousePosition) { }
+    /// <param name="isDrag">Whether the cursor has gone a drag's distance from the press (PointerGesture), and stays so once it has.</param>
+    protected virtual void OnContentPressHeldAction(Point mousePosition, bool isDrag) { }
 
     /// <summary>What the release of a press this element took does. Nothing by default.</summary>
     protected virtual void OnContentPressReleasedAction(Point mousePosition) { }
@@ -2640,6 +2643,7 @@ public class Element(ElementServices services)
     /// </summary>
     private protected void RecalculateRectangles()
     {
+        var previousRectangles = (_geometry.Rectangle, _headerState.Rectangle, _contentState.Rectangle);
         _geometry.Rectangle = new Rectangle((int)_geometry.AbsolutePosition.X, (int)_geometry.AbsolutePosition.Y, (int)_geometry.CurrentSize.X, (int)_geometry.CurrentSize.Y);
         _headerState.Rectangle = new Rectangle((int)_headerState.AbsolutePosition.X, (int)_headerState.AbsolutePosition.Y, (int)_headerState.Size.X, (int)_headerState.Size.Y);
         _contentState.Rectangle = new Rectangle((int)_contentState.AbsolutePosition.X, (int)_contentState.AbsolutePosition.Y, (int)_contentState.Size.X, (int)_contentState.Size.Y);
@@ -2647,6 +2651,11 @@ public class Element(ElementServices services)
 
         RecalculateBorderRectangles();
         RecalculateScrollbarRectangles();
+
+        if (_isVisible && previousRectangles != (_geometry.Rectangle, _headerState.Rectangle, _contentState.Rectangle))
+        {
+            MarkTreeChanged();
+        }
     }
 
     /// <summary>Tracks run along the right and bottom of the content background, above any footer; thumbs follow ScrollOffset, so this runs on every Arrange, including the one ScrollBy triggers.</summary>

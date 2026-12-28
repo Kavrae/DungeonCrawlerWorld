@@ -3,6 +3,7 @@ using Engine.Math;
 using Game.Modules.Containers;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
+using Game.Modules.ItemPiles;
 using Game.Views;
 using Microsoft.Xna.Framework;
 using Presentation.UI;
@@ -110,6 +111,10 @@ public sealed class MapItemLabels
         occupant = default;
         return false;
     }
+
+    /// <summary>Whether a drop on tile goes into entityId (IMapViewQuery.FindDropReceiverAt), not into something else there.</summary>
+    public bool TakesDrop(int entityId, Vector3Int tile) =>
+        _mapView.FindDropReceiverAt(tile, out var receiverEntityId) == DropReceiverKind.Container && receiverEntityId == entityId;
 
     /// <param name="pointerInView">Where the pointer is, to light the label under it; null when it isn't over the map.</param>
     public void Draw(SpriteEffectBatch batch, Point? pointerInView)

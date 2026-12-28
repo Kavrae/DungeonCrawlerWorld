@@ -19,15 +19,22 @@ public enum MapPickTarget : byte
     DropReceiver,
 }
 
-/// <summary>An entity picked by its drawn sprite.</summary>
+/// <summary>An entity picked by its drawn sprite or its item label.</summary>
 /// <param name="Tile">The tile of its footprint nearest the ground under the pointer, which is where it was picked at for every rule that reads tiles.</param>
 /// <param name="Position">Its footprint's top-left tile.</param>
-public readonly record struct MapEntityPick(int EntityId, Vector3Int Tile, Point Position, Vector2Byte Size);
+public readonly record struct MapEntityPick(int EntityId, Vector3Int Tile, Point Position, Vector2Byte Size)
+{
+    /// <summary>Whether its item label was under the pointer (MapItemLabels), not its sprite.</summary>
+    public bool IsOnItemLabel { get; init; }
+
+    /// <summary>Whether a drop on its item label is refused: a drop on its tile would go into something else there. Asked only for MapPickTarget.DropReceiver.</summary>
+    public bool RefusesDrop { get; init; }
+}
 
 /// <summary>Finds the entity drawn under the pointer: the one answer every pointer reader asks (MapViewState.EntityPicker).</summary>
 public interface IMapEntityPicker
 {
-    /// <summary>The front-most entity the player sees on mapLayer whose drawn sprite is under pointerPosition; false when the ground is.</summary>
+    /// <summary>The front-most entity the player sees on mapLayer whose item label or drawn sprite is under pointerPosition; false when the ground is.</summary>
     /// <param name="viewPosition">The screen position of the map view's top-left corner.</param>
     bool TryPick(Point pointerPosition, Vector2 viewPosition, int mapLayer, MapPickTarget target, out MapEntityPick pick);
 }

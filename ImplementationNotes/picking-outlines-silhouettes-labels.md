@@ -1,6 +1,6 @@
 # Picking by the drawn sprite, outlines, silhouettes and item labels (2026-12-22)
 
-- **One picker.** `IMapEntityPicker` (`MapViewState.EntityPicker`, set by `MapWindow` from its renderer) answers which
+- **One picker.** `IMapEntityPicker` (`MapViewState.EntityPicker`, set by `MapWindow`: its item labels, then its renderer's) answers which
   entity is drawn under the pointer. `MapEntityPicker` plans the renderer's own draw order (`MapDrawOrder`) over the few
   tiles whose occupants could reach the pointer (`TileMapCamera.FillRegionAround` with the reach box) and takes the last
   drawn one under it. Drawing and picking share `MapEntityLayout` (look, wall mount, footprint, sprite rectangle), so
@@ -31,6 +31,14 @@
   (`IMapViewQuery.HasBeenOpened`) holding something. An unopened chest has none: what it holds isn't known. The first
   item and count, then "+N more". Placed from the bottom of the screen up, each pushed up until clear. A label is hit
   before any sprite. A corpse whose loot is reserved is labelled too; the click says why it won't open.
+  - **A label is part of the one pick** (2026-12-27, `LabelsFirstEntityPicker`, which `MapWindow` sets as the `EntityPicker`), so
+    an armed drop or Target-mode aim on a label means what it names, as a press and a dragged drop do. Ground mode still aims
+    at the ground under the cursor. Labels are laid out before the aim is worked out, so the preview is never a frame behind.
+    A drop on a label goes into what it names or is refused (`MapEntityPick.RefusesDrop`, one answer for an armed drop, a
+    toggle put down and a drag): with a pile and a corpse on one tile, `DropReceivers` picks the corpse, so the pile's label
+    refuses, with the refusal cursor and the pile lit red. Falling through to the ground under the cursor was rejected: it
+    would drop somewhere the player didn't point.
+    Hiding labels while something is armed was rejected: Alt+click could then not drop into a labelled pile.
 - **T switches the targeting mode**, a plain `KeyPressInputHandler`, so typing holds it back.
 - Tests: `MapEntityPickerTests`, `SpriteOpaquePartsTests`, `MapItemLabelsTests`, `TargetingModeSwitchTests`,
   `TargetResolutionTests`.

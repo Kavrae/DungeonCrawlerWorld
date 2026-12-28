@@ -40,6 +40,7 @@ public sealed class MapWindowArchitectureTests
     [TestMethod]
     [DataRow(typeof(MapEntityLayout))]
     [DataRow(typeof(MapEntityPicker))]
+    [DataRow(typeof(LabelsFirstEntityPicker))]
     [DataRow(typeof(MapEntityMotion))]
     [DataRow(typeof(MapWallSight))]
     [DataRow(typeof(MapDrawOrder))]

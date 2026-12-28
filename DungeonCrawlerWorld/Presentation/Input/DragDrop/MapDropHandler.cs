@@ -116,7 +116,7 @@ public sealed class MapDropHandler(IMapViewQuery mapView, ShopView shopView, Map
     }
 
     /// <summary>The container or corpse on the tile dropTarget names that a drop of payload from an inventory would go into, and whether it would take it -- false off the map, for a drag from no inventory, or a tile with none.</summary>
-    /// <remarks>A standing shop on the tile is found and never takes the drop: items reach a shop only through its window, and a drop there must not land on the ground under it instead.</remarks>
+    /// <remarks>A standing shop on the tile is found and never takes the drop: items reach a shop only through its window, and a drop there must not land on the ground under it instead. So is what an item label names when the drop would go into something else on its tile (MapPointerHit.RefusesDrop).</remarks>
     private bool TryFindContainer(object payload, object? dropTarget, out int containerEntityId, out bool accepts, Point position)
     {
         containerEntityId = -1;
@@ -124,6 +124,12 @@ public sealed class MapDropHandler(IMapViewQuery mapView, ShopView shopView, Map
         if (dropTarget is not MapPointerHit hit || payload is not DragPayload { OriginEntityId: { } originEntityId })
         {
             return false;
+        }
+
+        if (hit is { RefusesDrop: true, PickedEntityId: { } labelledEntityId })
+        {
+            containerEntityId = labelledEntityId;
+            return true;
         }
 
         var receiver = mapView.FindDropReceiverAt(hit.Tile, out containerEntityId);
