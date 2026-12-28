@@ -424,6 +424,52 @@ public sealed class GridSelectionTests
     }
 
     [TestMethod]
+    public void TheMenu_MarksEveryStackAsJunk_UntilAllAre_ThenUnmarksThem()
+    {
+        var stacks = AddNamed("ABC");
+        var (_, window) = Show();
+
+        ChooseFromMenuOf(stacks[0], "Mark as junk");
+        AssertJunk(stacks[0]);
+
+        PressControlA(window.Rectangle.Center);
+        ChooseFromMenuOf(stacks[1], "Mark 3 stacks as junk");
+        AssertJunk(stacks);
+
+        PressControlA(window.Rectangle.Center);
+        ChooseFromMenuOf(stacks[1], "Unmark 3 stacks as junk");
+        AssertJunk();
+
+        void ChooseFromMenuOf(uint stackInstanceId, string label)
+        {
+            RightClick(window, stackInstanceId);
+            Row(label).HandleClick(Row(label).Rectangle.Center);
+            _contextMenu.Close();
+            window.Update(new GameTime());
+        }
+
+        void AssertJunk(params uint[] expected) =>
+            CollectionAssert.AreEquivalent(expected, window.ChildElements.OfType<InventoryItemStackCell>().Where(static cell => cell.IsJunk).Select(static cell => cell.StackInstanceId).ToArray());
+    }
+
+    [TestMethod]
+    public void TheMenu_OffersNoJunkMark_OnAnItemThatCantBeTraded_OrInAnotherInventory()
+    {
+        var keepsake = Add("A", canTrade: false);
+        var chestStack = Add("B", entityId: ChestEntityId);
+        var (_, window) = Show();
+        var (_, chestWindow) = Show(ChestEntityId, left: 500);
+
+        RightClick(window, keepsake);
+        Assert.IsFalse(MenuLabels().Any(static label => label.Contains("junk")));
+        _contextMenu.Close();
+
+        RightClick(chestWindow, chestStack);
+        Assert.IsNotEmpty(MenuLabels());
+        Assert.IsFalse(MenuLabels().Any(static label => label.Contains("junk")));
+    }
+
+    [TestMethod]
     public void TheMenuForSeveral_DisablesWhatTakesOneStack()
     {
         var first = Add("A", 4);

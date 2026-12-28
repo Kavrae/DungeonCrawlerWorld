@@ -8,6 +8,7 @@ using Game.Content;
 using Game.Effects;
 using Game.Modules.Actions;
 using Game.Modules.Auras;
+using Game.Modules.Inventory;
 using Game.Tags;
 using Game.Terrain;
 using Workshop.Editing;
@@ -84,5 +85,16 @@ public sealed class GameChoiceRulesTests
 
             Assert.AreEqual(passes, GameChoiceRules.Offers(place, name, Types), name);
         }
+    }
+
+    [TestMethod]
+    public void AnItemIsNotOfferedTheJunkTag()
+    {
+        var schema = Types.GetValueCodec(typeof(ItemDefinition)).Schema;
+        var record = new EditableContentRecord(GameContent.ItemsTable, typeof(ItemDefinition), $"{{\"id\":\"{ContentGuid.Format(Guid.NewGuid())}\"}}");
+        var place = new ContentInspectorPlace(record, ContentPath.Root, schema, schema.FieldOf("t"));
+
+        Assert.IsFalse(GameChoiceRules.Offers(place, GameTags.ItemJunk.Name, Types));
+        Assert.IsTrue(GameChoiceRules.Offers(place, GameTags.ItemConsumable.Name, Types));
     }
 }

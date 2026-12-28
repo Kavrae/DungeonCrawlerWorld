@@ -9,6 +9,8 @@ using Game.Floors;
 using Game.Modules.Auras.Components;
 using Game.Modules.Burning.Components;
 using Game.Modules.Core.Components;
+using Game.Modules.Inventory;
+using Game.Modules.Inventory.Components;
 using Game.World;
 
 namespace Tests.GameTests.ComponentProperties;
@@ -73,9 +75,14 @@ public sealed class EntitySnapshotTests
     public void EveryEntityOfABuiltWorld_RestoresIntoASecondBuild_ReadingBackEqual()
     {
         var source = BuildPopulatedWorld();
+        var heldStacks = new List<InventoryItemStackComponent>();
+        InventoryQueries.CopyStacksForEntity(source.EcsContext.ComponentManager.GetMultiPool<InventoryItemStackComponent>(), source.World.PlayerEntityId, heldStacks);
+        Assert.IsGreaterThan(0, InventoryActions.SetJunk(source.EcsContext.ComponentManager, source.Context.Items, source.World.PlayerEntityId, [.. heldStacks.Select(static stack => stack.StackInstanceId)], isJunk: true, source.World), "Precondition: the player holds something that can be junk.");
+
         var entityIds = BuiltEntities(source);
         var captured = new GameEntitySnapshots(source.Context, source.World).Capture(entityIds);
         Assert.IsEmpty(captured.Problems, string.Join(" | ", captured.Problems.Take(25)));
+        StringAssert.Contains(captured.Json!, "\"IsJunk\":true");
 
         var target = BuildEmptyWorldAt(source.Context.SimulationClock.CurrentFrame, source.Context.ProcessingTierResolver.ReferencePosition!.Value);
         var targetSnapshots = new GameEntitySnapshots(target.Context, target.World);

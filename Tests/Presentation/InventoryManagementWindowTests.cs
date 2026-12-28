@@ -243,6 +243,33 @@ public sealed class InventoryManagementWindowTests
     }
 
     [TestMethod]
+    public void TheJunkTab_IsThereWhileAStackIsMarked_AndShowsOnlyThose()
+    {
+        var (window, componentManager, _, secondItemId, _) = Build(playerEntityId: EntityId);
+        var marked = InventoryActions.AddItem(componentManager, EntityId, secondItemId, quantity: 1);
+        window.Update(new GameTime());
+        Assert.IsNull(FindTabTile(window, "Junk"));
+
+        SetJunk(true);
+        var junkTab = FindTabTile(window, "Junk")!;
+        junkTab.HandleClick(junkTab.ContentRectangle.Center);
+        window.Update(new GameTime());
+        Assert.AreEqual(marked, GetOrderedCells(window).Single().StackInstanceId);
+        Assert.IsTrue(GetOrderedCells(window).Single().IsJunk);
+
+        SetJunk(false);
+        Assert.IsNull(FindTabTile(window, "Junk"));
+        Assert.HasCount(2, GetOrderedCells(window));
+        Assert.IsFalse(GetOrderedCells(window).Any(static cell => cell.IsJunk));
+
+        void SetJunk(bool isJunk)
+        {
+            InventoryActions.SetJunk(componentManager, new ItemCatalog(), EntityId, [marked], isJunk, new TestPlayerQuery(EntityId));
+            window.Update(new GameTime());
+        }
+    }
+
+    [TestMethod]
     public void SortOrder_RecentlyAcquiredDescending_OrdersCellsNewestFirst()
     {
         var (window, componentManager, firstItemId, secondItemId, scrollItemId) = Build();

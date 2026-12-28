@@ -52,9 +52,12 @@ public sealed class SecondaryInventoryWindow(
         entityNaming.TryGetOnlyItemShown(EntityId, out var item) ? item.Id : null,
         healthView.TryGetDeath(EntityId, out _));
 
-    protected override CurrencyRowButton BuildFooterButton() => new(
-        TakeAllLabel.For(_lootCommands, EntityId),
-        TakeAllButtonWidth,
-        () => _lootCommands.CanTakeAll(EntityId, _world.PlayerEntityId),
-        () => _lootCommands.TakeAll(EntityId, _world.PlayerEntityId));
+    protected override CurrencyRowButton BuildFooterButton()
+    {
+        var label = TakeAllLabel.For(_lootCommands, EntityId);
+        return new CurrencyRowButton(
+            TakeAllButtonWidth,
+            () => new CurrencyRowButtonState(label, _lootCommands.CanTakeAll(EntityId, _world.PlayerEntityId)),
+            () => _lootCommands.TakeAll(EntityId, _world.PlayerEntityId));
+    }
 }

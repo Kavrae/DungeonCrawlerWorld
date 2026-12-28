@@ -1,6 +1,7 @@
 using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Systems;
+using Game.Modules.Actions.Activators;
 using Game.Modules.Inventory.Components;
 using Game.World;
 
@@ -19,7 +20,7 @@ public static class InventoryActions
     /// ItemHotkeyBindingComponent for why binding is by stack). See AddUnits for how units are placed.
     /// </remarks>
     public static uint AddItem(ComponentManager componentManager, int entityId, Guid itemDefinitionId, ushort quantity) =>
-        AddUnits(componentManager, entityId, new StackTemplate(itemDefinitionId, overrideDefinition: null), quantity);
+        AddUnits(componentManager, entityId, new StackTemplate(itemDefinitionId, overrideDefinition: null).ArrivingAt(componentManager.GetMultiPool<InventoryItemStackComponent>(), entityId), quantity);
 
     /// <summary>Adds quantity units shaped by template to entityId, filling every interchangeable stack with room before starting new ones.</summary>
     /// <remarks>
@@ -90,7 +91,12 @@ public static class InventoryActions
         a.ActivationEffects.SequenceEqual(b.ActivationEffects);
 
     /// <summary>What a unit is, apart from which stack holds it: the stacks it can join, and the stack it starts when none has room.</summary>
-    private readonly struct StackTemplate(Guid itemDefinitionId, ItemDefinition? overrideDefinition, uint cooldownReadyAtFrame = FrameDeadline.Never)
+    /// <remarks>
+    /// Units join only a stack with their own junk mark, so what the player already holds never becomes junk, or stops being it, by
+    /// moving between their stacks. Units new to an inventory take the mark ArrivingAt gives them. Only the player combining stacks
+    /// by hand crosses it (IsInterchangeableWith).
+    /// </remarks>
+    private readonly struct StackTemplate(Guid itemDefinitionId, ItemDefinition? overrideDefinition, uint cooldownReadyAtFrame = FrameDeadline.Never, bool isJunk = false)
     {
         private readonly ushort _itemId = ItemIds.IdFor(itemDefinitionId);
 
@@ -100,13 +106,30 @@ public static class InventoryActions
 
         public uint CooldownReadyAtFrame { get; } = cooldownReadyAtFrame;
 
+        public bool IsJunk { get; } = isJunk;
+
         public static StackTemplate Of(in InventoryItemStackComponent stack) =>
-            new(stack.ItemDefinitionId, stack.Override, stack.CooldownReadyAtFrame);
+            new(stack.ItemDefinitionId, stack.Override, stack.CooldownReadyAtFrame, stack.IsJunk);
+
+        /// <summary>These units as they join entityId's inventory from outside it: junk when entityId holds the same item as junk and none of it unmarked, whatever is cooling down or lit.</summary>
+        public StackTemplate ArrivingAt(MultiComponentPool<InventoryItemStackComponent> stacks, int entityId)
+        {
+            var arrivesAsJunk =
+                FindMatchingDenseIndex(stacks, entityId, this, static (stack, template) => stack.IsJunk && template.IsSameItemAs(in stack)) != -1 &&
+                FindMatchingDenseIndex(stacks, entityId, this, static (stack, template) => !stack.IsJunk && template.IsSameItemLitOrUnlit(in stack)) == -1;
+            return new StackTemplate(ItemDefinitionId, OverrideDefinition, CooldownReadyAtFrame, arrivesAsJunk);
+        }
+
+        /// <summary>Whether this template's units may join stack by themselves: interchangeable units, with the same junk mark.</summary>
+        public bool Matches(in InventoryItemStackComponent stack) =>
+            stack.IsJunk == IsJunk && IsInterchangeableWith(in stack);
 
         /// <summary>Whether stack holds units interchangeable with this template's: the same item, the same Override (or neither has one), and the same cooldown.</summary>
-        public bool Matches(in InventoryItemStackComponent stack) =>
+        public bool IsInterchangeableWith(in InventoryItemStackComponent stack) =>
+            stack.CooldownReadyAtFrame == CooldownReadyAtFrame && IsSameItemAs(in stack);
+
+        private bool IsSameItemAs(in InventoryItemStackComponent stack) =>
             stack.ItemId == _itemId &&
-            stack.CooldownReadyAtFrame == CooldownReadyAtFrame &&
             (stack.Override, OverrideDefinition) switch
             {
                 (null, null) => true,
@@ -114,8 +137,57 @@ public static class InventoryActions
                 _ => false,
             };
 
+        /// <summary>IsSameItemAs, with a lit unit of a toggle item counted as the unlit one it turns back into.</summary>
+        private bool IsSameItemLitOrUnlit(in InventoryItemStackComponent stack) =>
+            stack.ItemId == _itemId &&
+            (stack.Override, OverrideDefinition) switch
+            {
+                (null, null) => true,
+                ({ } stackOverride, { } templateOverride) => AreEquivalentOverrides(Unlit(stackOverride), Unlit(templateOverride)),
+                ({ } stackOverride, null) => IsLit(stackOverride),
+                (null, { } templateOverride) => IsLit(templateOverride),
+            };
+
+        private static bool IsLit(ItemDefinition definition) => definition.Activator is ToggleItemActivator { IsToggledOn: true };
+
+        private static ItemDefinition Unlit(ItemDefinition definition) =>
+            definition.Activator is ToggleItemActivator { IsToggledOn: true } lit ? definition with { Activator = lit with { IsToggledOn = false } } : definition;
+
         public InventoryItemStackComponent CreateStack(ushort quantity) =>
-            new(ItemDefinitionId, quantity, OverrideDefinition, CooldownReadyAtFrame);
+            new(ItemDefinitionId, quantity, OverrideDefinition, CooldownReadyAtFrame) { IsJunk = IsJunk };
+    }
+
+    /// <summary>Marks or unmarks as junk each of entityId's stacks that can be: the player's own, of an item that can be traded (ItemDefinition.CanTrade).</summary>
+    /// <returns>How many stacks changed.</returns>
+    public static int SetJunk(ComponentManager componentManager, ItemCatalog itemCatalog, int entityId, IReadOnlyList<uint> stackInstanceIds, bool isJunk, IPlayerQuery playerQuery)
+    {
+        if (entityId != playerQuery.PlayerEntityId)
+        {
+            return 0;
+        }
+
+        var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
+        var changedStackCount = 0;
+        for (var index = 0; index < stackInstanceIds.Count; index++)
+        {
+            var denseIndex = FindMatchingDenseIndex(stacks, entityId, stackInstanceIds[index], static (stack, id) => stack.StackInstanceId == id);
+            if (denseIndex == -1)
+            {
+                continue;
+            }
+
+            var held = stacks.GetReadonlyByDenseIndex(denseIndex);
+            if (held.IsJunk == isJunk || !CanTrade(itemCatalog, in held))
+            {
+                continue;
+            }
+
+            using var write = stacks.WriteByDenseIndex(denseIndex);
+            write.Value.IsJunk = isJunk;
+            changedStackCount++;
+        }
+
+        return changedStackCount;
     }
 
     /// <summary>Moves stack stackInstanceId's units into another stack entityId already holds with interchangeable units, as many as that stack's cap allows, removing stackInstanceId once it's empty.</summary>
@@ -178,12 +250,12 @@ public static class InventoryActions
     /// StackInstanceId the last unit landed in.
     /// </remarks>
     public static uint AddItemWithOverride(ComponentManager componentManager, int entityId, ItemDefinition effectiveDefinition, ushort quantity) =>
-        AddUnits(componentManager, entityId, new StackTemplate(effectiveDefinition.Id, effectiveDefinition), quantity);
+        AddUnits(componentManager, entityId, new StackTemplate(effectiveDefinition.Id, effectiveDefinition).ArrivingAt(componentManager.GetMultiPool<InventoryItemStackComponent>(), entityId), quantity);
 
     /// <summary>Changes one unit of entityId's stack stackInstanceId into newOverrideDefinition, moving it to the stack it now belongs in.</summary>
     /// <remarks>
     /// A null newOverrideDefinition returns the unit to a plain stack of its item; any other becomes its Override. The unit
-    /// keeps its stack's cooldown. It joins an interchangeable stack with room when there is one -- which may be the stack it left, if nothing about it changed -- and starts its own otherwise.
+    /// keeps its stack's cooldown and junk mark. It joins an interchangeable stack with room when there is one -- which may be the stack it left, if nothing about it changed -- and starts its own otherwise.
     /// Returns the StackInstanceId the unit landed in, or 0, changing nothing, when entityId doesn't hold the stack.
     /// </remarks>
     public static uint MoveOneUnit(ComponentManager componentManager, int entityId, uint stackInstanceId, ItemDefinition? newOverrideDefinition)
@@ -197,8 +269,8 @@ public static class InventoryActions
 
         var source = stacks.GetReadonlyByDenseIndex(sourceDenseIndex);
         var template = newOverrideDefinition is null
-            ? new StackTemplate(source.ItemDefinitionId, overrideDefinition: null, source.CooldownReadyAtFrame)
-            : new StackTemplate(newOverrideDefinition.Id, newOverrideDefinition, source.CooldownReadyAtFrame);
+            ? new StackTemplate(source.ItemDefinitionId, overrideDefinition: null, source.CooldownReadyAtFrame, source.IsJunk)
+            : new StackTemplate(newOverrideDefinition.Id, newOverrideDefinition, source.CooldownReadyAtFrame, source.IsJunk);
 
         RemoveOneUnit(componentManager, entityId, stackInstanceId);
         return AddUnits(componentManager, entityId, template, quantity: 1);
@@ -216,7 +288,7 @@ public static class InventoryActions
         }
 
         var source = stacks.GetReadonlyByDenseIndex(sourceDenseIndex);
-        var template = new StackTemplate(source.ItemDefinitionId, source.Override, cooldownReadyAtFrame);
+        var template = new StackTemplate(source.ItemDefinitionId, source.Override, cooldownReadyAtFrame, source.IsJunk);
 
         RemoveOneUnit(componentManager, entityId, stackInstanceId);
         return AddUnits(componentManager, entityId, template, quantity: 1);
@@ -272,19 +344,20 @@ public static class InventoryActions
     /// from. A new stack needs a free slot (InventoryCapacity); without one, what didn't fit stays on the source. It keeps
     /// the moved stack's StackInstanceId when the whole stack was asked for, and is a stack of its own otherwise. Either way
     /// its units keep their item, Override and cooldown, and on the player it reads as freshly acquired (AcquiredSequence).
+    /// Their junk mark stays behind: they take the one units arriving there get (StackTemplate.ArrivingAt).
     /// Moves nothing between an entity and itself, or of an item that can't be traded (ItemDefinition.CanTrade).
     /// </remarks>
     /// <returns>How many units moved.</returns>
     public static int MoveUnits(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, uint stackInstanceId, TransferAmount amount, IPlayerQuery playerQuery) =>
-        MoveUnits(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceId, amount, playerQuery, out _, out _);
+        MoveUnits(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceId, amount, playerQuery, keepsJunkMark: false, out _, out _);
 
-    /// <summary>MoveUnits between an owner and their trade column, the player's hotkeys following the units they can still use.</summary>
+    /// <summary>MoveUnits between an owner and their trade column, the units keeping their junk mark and the player's hotkeys following the units they can still use.</summary>
     /// <remarks>A staged stack is still its owner's, so a slot bound to it must still work once the trade is cancelled, whichever stacks it joined on the way out and back: it follows a stack used up by joining another. It also follows a part taken back
     /// to the player, whose units stay with them when the trade completes and the rest goes to the shop.</remarks>
     /// <returns>How many units moved.</returns>
     public static int MoveTradeOfferUnits(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, uint stackInstanceId, TransferAmount amount, IPlayerQuery playerQuery)
     {
-        var movedQuantity = MoveUnits(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceId, amount, playerQuery, out var landedStackInstanceId, out var isSourceStackGone);
+        var movedQuantity = MoveUnits(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceId, amount, playerQuery, keepsJunkMark: true, out var landedStackInstanceId, out var isSourceStackGone);
         if (landedStackInstanceId is { } newStackInstanceId && (isSourceStackGone || destinationEntityId == playerQuery.PlayerEntityId))
         {
             ItemHotkeyBindingActions.RepointAfterUnitMoved(
@@ -334,7 +407,7 @@ public static class InventoryActions
 
     /// <param name="landedStackInstanceId">The stack the last unit landed in, which is the moved stack itself when it moved whole into a slot of its own; null when nothing moved.</param>
     /// <param name="isSourceStackGone">Whether the source holds nothing of the moved stack any more.</param>
-    private static int MoveUnits(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, uint stackInstanceId, TransferAmount amount, IPlayerQuery playerQuery, out uint? landedStackInstanceId, out bool isSourceStackGone)
+    private static int MoveUnits(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, uint stackInstanceId, TransferAmount amount, IPlayerQuery playerQuery, bool keepsJunkMark, out uint? landedStackInstanceId, out bool isSourceStackGone)
     {
         landedStackInstanceId = null;
         isSourceStackGone = false;
@@ -356,7 +429,7 @@ public static class InventoryActions
             return 0;
         }
 
-        var template = StackTemplate.Of(in source);
+        var template = keepsJunkMark ? StackTemplate.Of(in source) : StackTemplate.Of(in source).ArrivingAt(stacks, destinationEntityId);
         var requestedQuantity = amount.UnitsOf(source.Quantity);
         var remainingQuantity = TopUpInterchangeableStacks(componentManager, stacks, destinationEntityId, in template, requestedQuantity, out var lastJoinedStackInstanceId);
         var startsNewStack = remainingQuantity > 0 && InventoryCapacity.HasRoomForNewStack(componentManager, destinationEntityId, playerQuery);
@@ -379,7 +452,7 @@ public static class InventoryActions
 
         if (startsNewStack)
         {
-            var newStack = requestedQuantity == source.Quantity ? source with { Quantity = remainingQuantity } : template.CreateStack(remainingQuantity);
+            var newStack = requestedQuantity == source.Quantity ? source with { Quantity = remainingQuantity, IsJunk = template.IsJunk } : template.CreateStack(remainingQuantity);
             if (destinationEntityId == playerQuery.PlayerEntityId)
             {
                 newStack.AcquiredSequence = InventoryItemStackComponent.NextAcquiredSequence();
@@ -395,7 +468,8 @@ public static class InventoryActions
 
     /// <summary>How many units of sourceEntityId's stack stackInstanceId MoveUnits would move to destinationEntityId if asked for the whole stack.</summary>
     /// <remarks>Reads only. All of it with a free slot there, otherwise what the interchangeable stacks there have room for; 0 for a move MoveUnits refuses.</remarks>
-    public static int QuantityThatFits(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, uint stackInstanceId, IPlayerQuery playerQuery)
+    /// <param name="keepsJunkMark">Whether the move is one between an owner and their trade column (MoveTradeOfferUnits), whose units join only stacks with their own junk mark.</param>
+    public static int QuantityThatFits(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, uint stackInstanceId, IPlayerQuery playerQuery, bool keepsJunkMark = false)
     {
         var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
         if (sourceEntityId == destinationEntityId ||
@@ -405,15 +479,19 @@ public static class InventoryActions
             return 0;
         }
 
-        return InventoryCapacity.HasRoomForNewStack(componentManager, destinationEntityId, playerQuery)
-            ? source.Quantity
-            : RoomInInterchangeableStacks(stacks, destinationEntityId, StackTemplate.Of(in source), GetEffectiveMaxStackSize(componentManager, destinationEntityId), source.Quantity);
+        if (InventoryCapacity.HasRoomForNewStack(componentManager, destinationEntityId, playerQuery))
+        {
+            return source.Quantity;
+        }
+
+        var template = keepsJunkMark ? StackTemplate.Of(in source) : StackTemplate.Of(in source).ArrivingAt(stacks, destinationEntityId);
+        return RoomInInterchangeableStacks(stacks, destinationEntityId, in template, GetEffectiveMaxStackSize(componentManager, destinationEntityId), source.Quantity);
     }
 
     /// <summary>Splits amount of entityId's stack stackInstanceId off into a stack of its own.</summary>
     /// <remarks>
-    /// The stack split keeps its identity, so a hotkey bound to it stays bound. The new one's units keep their item, Override
-    /// and cooldown, and it sorts as acquired when they were. Nothing protects the split: whatever adds units later may top up either
+    /// The stack split keeps its identity, so a hotkey bound to it stays bound. The new one's units keep their item, Override,
+    /// cooldown and junk mark, and it sorts as acquired when they were. Nothing protects the split: whatever adds units later may top up either
     /// stack. Refused as QuantityThatSplits says, and for an amount that would leave nothing behind.
     /// </remarks>
     /// <returns>The new stack's StackInstanceId, or 0 with nothing changed.</returns>
@@ -450,7 +528,7 @@ public static class InventoryActions
             : 0;
 
     /// <summary>Moves amount of entityId's stack sourceStackInstanceId into its stack targetStackInstanceId, as many as that one's cap allows.</summary>
-    /// <remarks>The target keeps its identity, and so does the source while anything is left of it. A source used up takes entityId's hotkeys on it to the target. Refused as QuantityThatCombines says.</remarks>
+    /// <remarks>The target keeps its identity and its junk mark, whatever the source's, and so does the source while anything is left of it. A source used up takes entityId's hotkeys on it to the target. Refused as QuantityThatCombines says.</remarks>
     /// <returns>How many units moved.</returns>
     public static int CombineStacks(ComponentManager componentManager, int entityId, uint sourceStackInstanceId, uint targetStackInstanceId, TransferAmount amount)
     {
@@ -521,7 +599,7 @@ public static class InventoryActions
         return InventoryQueries.TryFindByStackInstanceId(stacks, entityId, stackInstanceId, out stack) &&
             stackInstanceId != otherStackInstanceId &&
             InventoryQueries.TryFindByStackInstanceId(stacks, entityId, otherStackInstanceId, out other) &&
-            StackTemplate.Of(in stack).Matches(in other);
+            StackTemplate.Of(in stack).IsInterchangeableWith(in other);
     }
 
     /// <summary>Whether entityId holds another stack of units interchangeable with stackInstanceId's.</summary>
@@ -579,7 +657,7 @@ public static class InventoryActions
                 continue;
             }
 
-            if (hasRoomForNewStack || RoomInInterchangeableStacks(stacks, destinationEntityId, StackTemplate.Of(in looted), effectiveCap, neededQuantity: 1) > 0)
+            if (hasRoomForNewStack || RoomInInterchangeableStacks(stacks, destinationEntityId, StackTemplate.Of(in looted).ArrivingAt(stacks, destinationEntityId), effectiveCap, neededQuantity: 1) > 0)
             {
                 return true;
             }

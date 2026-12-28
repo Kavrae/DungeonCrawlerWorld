@@ -49,12 +49,12 @@ public sealed class CurrencyRowContent(
 
     public int EntityId => entityId;
 
-    /// <summary>The height the row needs for the amounts held now: one row, or one per currency when it always stacks or a row with a button holds an amount past four digits.</summary>
+    /// <summary>The height the row needs for the amounts held now: one row, or one per currency when it always stacks or a row with a button that asks for it (CurrencyRowButton.StacksLargeAmounts) holds an amount past four digits.</summary>
     public float RequiredHeight => StacksAmounts ? StackedHeight : Height;
 
     private bool StacksAmounts =>
         alwaysStacksAmounts ||
-        (rowButton is not null &&
+        (rowButton is { StacksLargeAmounts: true } &&
          _currencyView.TryGetCurrency(EntityId, out var currency) &&
          (currency.Gold > LargestAmountSharingARow || currency.Credits > LargestAmountSharingARow));
 
@@ -108,11 +108,21 @@ public sealed class CurrencyRowContent(
             Layout = new ElementLayoutOptions { RelativePosition = relativePosition, Size = new Vector2(definition.Width, Height), DisplayMode = ElementDisplayMode.Fixed },
             Chrome = new ElementChromeOptions { ShowBorder = true, BorderStyle = BorderStyle.Outset, CanUserFocus = false },
         });
-        button.SetText(definition.Label);
-        button.Enabled = definition.CanPress();
+        ApplyState(button, definition.GetState());
         button.Clicked += _ => definition.Pressed();
         _hostWindow.AddChild(button);
         return button;
+    }
+
+    private static void ApplyState(Button button, CurrencyRowButtonState state)
+    {
+        if (button.Text != state.Label)
+        {
+            button.SetText(state.Label);
+        }
+
+        button.Enabled = state.IsEnabled;
+        button.IsVisible = state.IsShown;
     }
 
     private CurrencyElement CreateElement(CurrencyType type, Vector2 relativePosition, Vector2 size)
@@ -141,7 +151,7 @@ public sealed class CurrencyRowContent(
         RefreshAmounts();
         if (_rowButtonElement is not null)
         {
-            _rowButtonElement.Enabled = rowButton!.CanPress();
+            ApplyState(_rowButtonElement, rowButton!.GetState());
         }
     }
 

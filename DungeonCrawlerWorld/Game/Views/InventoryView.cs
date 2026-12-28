@@ -29,8 +29,8 @@ public sealed class InventoryView(ComponentManager componentManager, ItemCatalog
     public int StackCapacityOf(int entityId) => InventoryCapacity.StackCapacityOf(_capacityBonuses, entityId);
 
     /// <inheritdoc cref="InventoryActions.QuantityThatFits"/>
-    public int QuantityThatFits(int sourceEntityId, int destinationEntityId, uint stackInstanceId) =>
-        InventoryActions.QuantityThatFits(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceId, playerQuery);
+    public int QuantityThatFits(int sourceEntityId, int destinationEntityId, uint stackInstanceId, bool keepsJunkMark = false) =>
+        InventoryActions.QuantityThatFits(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceId, playerQuery, keepsJunkMark);
 
     /// <inheritdoc cref="InventoryActions.QuantityThatSplits"/>
     public int QuantityThatSplits(int entityId, uint stackInstanceId) =>

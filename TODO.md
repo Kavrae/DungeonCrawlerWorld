@@ -4341,15 +4341,6 @@ nothing says at a glance that the reason is the cost. Decide whether an unafford
 (`RadialFillRenderer`), since cooldown and affordability are separate reasons a slot can't be used and both are
 worth showing at once.
 
-#### Mark items as Sell ("junk"), and a bulk-sell-tab button in shop mode
-
-A per-stack "Sell" marking -- the bulk-sale equivalent of other games' "junk" flag -- likely a new
-`InventoryItemStackComponent` field alongside the existing `IsDisabled` one. While a shop is open
-(`MapViewState.OpenShopEntityId`), add a button to the player's own inventory tab (`GridControl`/
-`InventoryTabContent`) that sells every Sell-marked, currently-eligible item in the *active* tab
-through `ShopActions.TrySellToShop` in one action -- any tab, not only a
-dedicated "Sell" tab; marking curates what a sweep picks up, it isn't itself a tab requirement.
-
 #### Player stats v2
 
 Let the player choose which stats to display. Follow-on to Player stats v1.

@@ -40,6 +40,9 @@ namespace Game.Modules.Inventory.Components;
 /// the unit, not its user, so a unit just used moves to a stack cooling until then, and units cool together only
 /// when they end on the same frame. It is a scheduled timer: ItemCooldownSystem returns the stack's units to an
 /// interchangeable ready stack when it ends. FrameDeadline.Never when the units aren't cooling down.
+///
+/// IsJunk is the player's mark on a stack of their own (InventoryActions.SetJunk): the stack then has the tag Item.Junk
+/// (InventoryTagQueries), which its item's definition never does. It ends when the stack leaves them, a trade column aside.
 /// </remarks>
 [DescribedComponent]
 public partial struct InventoryItemStackComponent(Guid itemDefinitionId, ushort quantity, ItemDefinition? overrideDefinition = null, uint cooldownReadyAtFrame = FrameDeadline.Never) : IKeyedScheduledTimer
@@ -78,6 +81,9 @@ public partial struct InventoryItemStackComponent(Guid itemDefinitionId, ushort 
     /// <summary>The frame the units' cooldown ends, or FrameDeadline.Never when they aren't cooling down.</summary>
     [PropertyMeaning(ComponentPropertyMeaningNames.Frame)]
     public uint CooldownReadyAtFrame { get; set; } = cooldownReadyAtFrame;
+
+    /// <summary>Whether the player marked the stack as junk.</summary>
+    public bool IsJunk { get; set; }
 
     private uint _timerWheelMark;
 

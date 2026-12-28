@@ -34,6 +34,10 @@ public sealed class InventoryCommands(ComponentManager componentManager, ItemCat
     public int CombineEveryEqualStack(int entityId, uint targetStackInstanceId) =>
         InventoryActions.CombineEveryEqualStack(componentManager, entityId, targetStackInstanceId);
 
+    /// <inheritdoc cref="InventoryActions.SetJunk"/>
+    public int SetJunk(int entityId, IReadOnlyList<uint> stackInstanceIds, bool isJunk) =>
+        InventoryActions.SetJunk(componentManager, itemCatalog, entityId, stackInstanceIds, isJunk, playerQuery);
+
     /// <inheritdoc cref="InventoryActions.LootEveryStack"/>
     public int LootEveryStack(int sourceEntityId, int destinationEntityId) =>
         InventoryActions.LootEveryStack(componentManager, itemCatalog, sourceEntityId, destinationEntityId, playerQuery);

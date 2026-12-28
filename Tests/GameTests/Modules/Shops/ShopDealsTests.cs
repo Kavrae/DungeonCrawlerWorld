@@ -78,6 +78,20 @@ public sealed class ShopDealsTests
     }
 
     [TestMethod]
+    public void MarkingAStackAsJunk_DoesNotChangeWhatAShopGivesForIt()
+    {
+        var fixture = Build();
+        var sold = InventoryActions.AddItem(fixture.Manager, PlayerEntityId, PotionItemId, quantity: 2);
+        var before = fixture.Commands.EvaluateDeal(DealOf());
+
+        Assert.AreEqual(1, InventoryActions.SetJunk(fixture.Manager, new ItemCatalog(), PlayerEntityId, [sold], isJunk: true, new TestPlayerQuery(PlayerEntityId)));
+
+        Assert.AreEqual(before, fixture.Commands.EvaluateDeal(DealOf()));
+
+        ShopDeal DealOf() => new(PlayerEntityId, ShopEntityId, new ShopDealSide(PlayerEntityId, [Whole(sold)], 0), new ShopDealSide(ShopOfferEntityId, [], 0));
+    }
+
+    [TestMethod]
     public void ARefusedTrade_IsNotAnnounced()
     {
         var fixture = Build();

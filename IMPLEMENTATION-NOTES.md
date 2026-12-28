@@ -47,6 +47,7 @@ file per rule or feature. Open work is in `TODO.md`, pre-execution design in a `
 - [Storage containers and Currency](ImplementationNotes/storage-containers-and-currency.md)
 - [Loot currency](ImplementationNotes/loot-currency.md)
 - [Shops](ImplementationNotes/shops.md) -- pricing, stock, buying and selling
+- [Junk: mark stacks, sell them in one press (2026-12-27)](ImplementationNotes/junk.md) -- the mark, who joins a marked stack, the sale
 - [Loot boxes](ImplementationNotes/loot-boxes.md) -- tiers, odds, opening
 - [Stack controls: all, half, one or an exact amount (2026-12-24)](ImplementationNotes/stack-controls.md) -- all, half, one, exact
 - [Selecting several stacks in the item grids (2026-12-25)](ImplementationNotes/selecting-several-stacks.md)

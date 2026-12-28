@@ -29,6 +29,9 @@ Replaced the flat `Tag` enum (the plan, now deleted, landed in four phases on 20
   are unioned in by `ActionDefinition`/`ItemDefinition` at construction, so every copy of a definition
   carries them, including ones never registered in a catalog. A `with` that swaps the activator kind
   keeps the old kind's implied tags. A mastered scroll's spell drops the scroll's `Item.*` tags.
+- **A tag a stack holds:** `Item.Junk` is the player's mark on a stack, never on a definition, so content naming it is refused
+  (`ContentTagValidation.CanBeHeld`). Whatever asks for a stack's categories asks `InventoryTagQueries.IsInCategory`, not
+  `definition.Tags`; see "Junk".
 - **Consumers:** `StatModifierComponent.ConditionTag` is a `GameplayTag` (`None` = unconditional),
   matched parent-aware -- a `Damage.Fire` resistance covers any `Damage.Fire.*`, the melee penalty and
   lockout cover Unarmed. `ShopComponent.AcceptedItems` is a shared `GameplayTagQuery?` (null = any).

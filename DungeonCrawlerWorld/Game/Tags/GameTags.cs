@@ -39,6 +39,9 @@ public static class GameTags
     public static readonly GameplayTag ItemLootbox = GameplayTag.Get("Item.Lootbox");
     public static readonly GameplayTag ItemToggle = GameplayTag.Get("Item.Toggle");
 
+    /// <summary>A stack the player marked to sell. The stack has it (InventoryItemStackComponent.IsJunk), never an item's definition (ContentTagValidation.CanBeHeld).</summary>
+    public static readonly GameplayTag ItemJunk = GameplayTag.Get("Item.Junk");
+
     public static readonly GameplayTag Damage = GameplayTag.Get("Damage");
     public static readonly GameplayTag DamagePhysical = GameplayTag.Get("Damage.Physical");
     public static readonly GameplayTag DamagePhysicalSlashing = GameplayTag.Get("Damage.Physical.Slashing");
@@ -101,6 +104,7 @@ public static class GameTags
         (ItemWand, "A wand: casts its spell for a charge."),
         (ItemLootbox, "A loot box: opened for what is inside."),
         (ItemToggle, "Switched on and off, holding its effects while on."),
+        (ItemJunk, "Marked by the player to be sold."),
         (DamagePhysical, "Physical damage: a blow, a cut or a stab."),
         (DamagePhysicalSlashing, "Physical damage from a cut."),
         (DamagePhysicalPiercing, "Physical damage from a stab or a point."),
@@ -137,6 +141,7 @@ public static class GameTags
         [ItemWand] = "Wands",
         [ItemLootbox] = "Lootboxes",
         [ItemToggle] = "Toggles",
+        [ItemJunk] = "Junk",
     };
 
     /// <summary>Every tag above, roots first.</summary>

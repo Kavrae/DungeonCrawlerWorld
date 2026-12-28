@@ -32,6 +32,17 @@ public sealed class ShopCommands(ComponentManager componentManager, ItemCatalog 
     public bool TrySellToShop(int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount) =>
         TryCompleteDeal(ShopDeals.Sale(componentManager, itemCatalog, playerEntityId, shopEntityId, holderEntityId, stackInstanceIds, amount, playerQuery, _shopOfferEntityId)) == ShopDealRefusal.None;
 
+    /// <summary>The junk the shop would take from the player now, and for how much (ShopDeals.SaleOfJunk).</summary>
+    public JunkSale GetJunkSale(int playerEntityId, int shopEntityId) =>
+        ShopDeals.SaleOfJunk(componentManager, itemCatalog, playerEntityId, shopEntityId, playerQuery, _shopOfferEntityId);
+
+    /// <summary>The player sells the shop the junk it takes now (GetJunkSale): one deal completed through TryCompleteDeal, or nothing when it takes none.</summary>
+    public bool TrySellJunkToShop(int playerEntityId, int shopEntityId)
+    {
+        var sale = GetJunkSale(playerEntityId, shopEntityId);
+        return sale.StackCount > 0 && TryCompleteDeal(sale.Deal) == ShopDealRefusal.None;
+    }
+
     /// <summary>Why the player can't buy amount of each stack from the shop for their price now (ShopDeals.Purchase), or None.</summary>
     public ShopDealRefusal GetPurchaseRefusal(int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount) =>
         ShopDeals.PurchaseRefusal(componentManager, itemCatalog, playerEntityId, shopEntityId, holderEntityId, stackInstanceIds, amount, playerQuery, _playerOfferEntityId);

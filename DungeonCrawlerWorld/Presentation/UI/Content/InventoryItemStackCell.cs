@@ -102,6 +102,9 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     /// <summary>True for a lit unit of a toggle item -- draws ToggleActiveMarker. Set after Configure, which resets it, by whatever built the cell; a pooled cell never carries it over.</summary>
     public bool IsToggledOn { get; set; }
 
+    /// <summary>Whether the player marked this stack as junk -- draws JunkMarker. Set after Configure, which resets it, as IsToggledOn is.</summary>
+    public bool IsJunk { get; set; }
+
     /// <summary>Whether the cell's owner can't use its stack right now (ActionStateView.GetItemBlocker): the icon is greyed. Refreshed every frame by the grid, since a blocker comes and goes with no inventory change (the Disabled status).</summary>
     public bool IsBlocked { get; set; }
 
@@ -130,6 +133,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
         DealableQuantity = null;
         CanStageInTrade = false;
         IsToggledOn = false;
+        IsJunk = false;
         _iconGlyphFontMeasurer = FontService.GetTextMeasurer(FontService.GetFont((int)(cellSize.Y * GameFontChrome.InventoryStackIconGlyphFontFraction)));
         _quantityFont = ItemIconRenderer.QuantityFontFor(FontService, cellSize);
         _nameFont = FontService.GetFont((int)(cellSize.Y * GameFontChrome.InventoryStackBadgeFontFraction));
@@ -188,6 +192,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
         var glyphColor = isGreyedOut ? Color.Gray : _glyphColor;
 
         var iconTopLeft = Vector2.Zero;
+        var iconSquareWidth = iconSize.X;
         if (_rarity is { } rarity)
         {
             (iconTopLeft, iconSize) = RarityFrameRenderer.Draw(spriteBatch, spriteSheetService, rarity, Vector2.Zero, iconSize, spriteTint);
@@ -198,6 +203,11 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
         if (IsToggledOn)
         {
             ToggleActiveMarker.Draw(spriteBatch, bounds);
+        }
+
+        if (IsJunk)
+        {
+            JunkMarker.Draw(spriteBatch, spriteSheetService, FontService, iconSquareWidth);
         }
 
         return isGreyedOut;

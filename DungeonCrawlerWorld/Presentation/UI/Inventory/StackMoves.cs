@@ -86,7 +86,7 @@ public sealed class StackMoves(ItemCatalog itemCatalog, InventoryView inventoryV
             amount => inventoryCommands.CombineStacks(entityId, sourceStackInstanceId, targetStackInstanceId, amount));
 
     private StackMove TradeOfferMove(string verb, string acceptLabel, int sourceEntityId, int destinationEntityId, IReadOnlyList<uint> stackInstanceIds) =>
-        new(NameOf(sourceEntityId, stackInstanceIds), verb, QuantitiesOf(sourceEntityId, stackInstanceIds), MostThatFits(sourceEntityId, destinationEntityId, stackInstanceIds),
+        new(NameOf(sourceEntityId, stackInstanceIds), verb, QuantitiesOf(sourceEntityId, stackInstanceIds), MostThatFits(sourceEntityId, destinationEntityId, stackInstanceIds, keepsJunkMark: true),
             amount => inventoryCommands.MoveTradeOfferStacks(sourceEntityId, destinationEntityId, stackInstanceIds, amount)) { AcceptLabel = acceptLabel };
 
     private static string LimitReasonOf(ShopDealRefusal refusal, string goldMissingReason) => refusal switch
@@ -103,14 +103,14 @@ public sealed class StackMoves(ItemCatalog itemCatalog, InventoryView inventoryV
         [.. stackInstanceIds.Select(stackInstanceId => QuantityOf(entityId, stackInstanceId))];
 
     /// <summary>The most worth asking for from each stack: what fits of one; with several, the largest stack while any unit of any stack fits, since each moves what it can.</summary>
-    private int MostThatFits(int sourceEntityId, int destinationEntityId, IReadOnlyList<uint> stackInstanceIds)
+    private int MostThatFits(int sourceEntityId, int destinationEntityId, IReadOnlyList<uint> stackInstanceIds, bool keepsJunkMark = false)
     {
         if (stackInstanceIds.Count == 1)
         {
-            return inventoryView.QuantityThatFits(sourceEntityId, destinationEntityId, stackInstanceIds[0]);
+            return inventoryView.QuantityThatFits(sourceEntityId, destinationEntityId, stackInstanceIds[0], keepsJunkMark);
         }
 
-        return stackInstanceIds.Any(stackInstanceId => inventoryView.QuantityThatFits(sourceEntityId, destinationEntityId, stackInstanceId) > 0)
+        return stackInstanceIds.Any(stackInstanceId => inventoryView.QuantityThatFits(sourceEntityId, destinationEntityId, stackInstanceId, keepsJunkMark) > 0)
             ? QuantitiesOf(sourceEntityId, stackInstanceIds).Max()
             : 0;
     }

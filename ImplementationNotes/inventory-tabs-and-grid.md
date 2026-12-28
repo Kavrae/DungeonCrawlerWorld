@@ -8,7 +8,7 @@
 - **One cell per stack, in every grid.** Units share a stack when they are interchangeable: the same item, an equal
   `Override` and the same cooldown (`InventoryActions`' `StackTemplate`). What a unit has of its own -- a wand's charges, a
   lit toggle, a cooldown -- is in those, so it is what keeps two stacks apart, and nothing else marks a stack as
-  different: a wand fired down to another stack's charges joins it. A cell therefore always has one `StackInstanceId`,
+  different, the player's junk mark aside (see "Junk"): a wand fired down to another stack's charges joins it. A cell therefore always has one `StackInstanceId`,
   and a click, a drag, a hotbar binding or a menu option always means that stack. An earlier version folded every stack
   of an item into one cell, badged "+", that expanded on click (removed 2026-12-23): a folded cell named no one stack, so
   every action on a cell needed a second rule for it or refused it. Ties in a sort order break by item and then by

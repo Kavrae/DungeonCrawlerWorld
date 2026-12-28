@@ -14,7 +14,7 @@ namespace Game.Tags;
 /// contact and aura registered by then, and every tag an effect entry any of them holds names -- all of them
 /// Activation tags (GameTagDomains) -- every damage type a hit deals (a Damage type tag), and the tags code holds in one role (AbilityScoreTagBonus's table). Content read
 /// from a file is checked against its fields' domains as it is read; these checks cover what code declares too, and refuse the Damage root
-/// itself anywhere: it is never a type. The
+/// itself anywhere: it is never a type, and Item.Junk: only the player gives it, to a stack. The
 /// per-record forms (ProblemsOf) are the same rules for one definition, which a definition made at runtime is checked
 /// with (Game.Content.ContentChecks).
 /// </remarks>
@@ -22,6 +22,8 @@ namespace Game.Tags;
 public static class ContentTagValidation
 {
     private const string BareDamageProblem = "'Damage', the root of the damage types, which is never a type itself: name one (Damage.Fire).";
+
+    private const string JunkProblem = "'Item.Junk', which only the player gives, to a stack they mark: no content holds it.";
 
     /// <exception cref="InvalidOperationException">A definition uses a tag no module declared or that its field's domain doesn't accept, naming both.</exception>
     internal static void EnsureDeclared(GameModuleContext context)
@@ -58,8 +60,13 @@ public static class ContentTagValidation
         ThrowFirst(DomainProblemsOf(gameplayTags, GameTagDomains.AbilityScore, AbilityScoreTagBonus.Tags, nameof(AbilityScoreTagBonus)));
     }
 
-    /// <summary>Whether a definition or an entry it holds may use tag, its domain aside: any but Damage, the root of the damage types.</summary>
-    public static bool CanBeHeld(GameplayTag tag) => tag != GameTags.Damage;
+    /// <summary>Whether a definition or an entry it holds may use tag, its domain aside: any but Damage, the root of the damage types, and Item.Junk, the player's mark on a stack.</summary>
+    public static bool CanBeHeld(GameplayTag tag) => ProblemWithHolding(tag) is null;
+
+    private static string? ProblemWithHolding(GameplayTag tag) =>
+        tag == GameTags.Damage ? BareDamageProblem
+        : tag == GameTags.ItemJunk ? JunkProblem
+        : null;
 
     /// <summary>Every tag definition or an entry it holds uses that no module declared or that isn't an Activation tag, as a sentence naming heldBy.</summary>
     public static IReadOnlyList<string> ProblemsOf(GameplayTagRegistry gameplayTags, ActivatableDefinition definition, string heldBy)
@@ -114,9 +121,9 @@ public static class ContentTagValidation
             {
                 problems.Add($"{heldBy}: {problem}");
             }
-            else if (!CanBeHeld(tag))
+            else if (ProblemWithHolding(tag) is { } holdingProblem)
             {
-                problems.Add($"{heldBy} uses {BareDamageProblem}");
+                problems.Add($"{heldBy} uses {holdingProblem}");
             }
         }
     }
@@ -135,9 +142,9 @@ public static class ContentTagValidation
             {
                 problems.Add($"{heldBy} has an effect that names a tag outside its domain: {problem}");
             }
-            else if (!CanBeHeld(tag))
+            else if (ProblemWithHolding(tag) is { } holdingProblem)
             {
-                problems.Add($"{heldBy} has an effect that names {BareDamageProblem}");
+                problems.Add($"{heldBy} has an effect that names {holdingProblem}");
             }
         }
 

@@ -53,6 +53,15 @@ public readonly record struct ShopDealValuation(int PlayerOfferValue, int ShopOf
 /// <summary>The most units a deal takes now from each of its stacks, and why it takes no more; None when it takes them all.</summary>
 public readonly record struct ShopDealLimit(int Quantity, ShopDealRefusal Refusal);
 
+/// <summary>The sale of the player's junk that a shop takes now; of no stacks when it takes none.</summary>
+public readonly record struct JunkSale(ShopDeal Deal)
+{
+    public int StackCount => Deal.PlayerOffer.Stacks?.Count ?? 0;
+
+    /// <summary>What the shop pays for it.</summary>
+    public int Gold => Deal.ShopOffer.Gold;
+}
+
 /// <summary>The one rule for trading with a shop: a direct buy or sale and a completed trade are all shop deals, valued, refused and completed here.</summary>
 /// <remarks>
 /// Each side is worth its stacks at the shop's stock-aware bulk price (ShopStockPricing -- what the shop pays for the
@@ -76,9 +85,107 @@ public static class ShopDeals
     /// <param name="stagedGoldEntityId">The shop's trade column, whose Gold pays what the shop's own can't (ShopDealSide).</param>
     public static ShopDeal Sale(ComponentManager componentManager, ItemCatalog itemCatalog, int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount, IPlayerQuery playerQuery, int? stagedGoldEntityId = null)
     {
-        var deal = UnpaidSale(playerEntityId, shopEntityId, holderEntityId, stackInstanceIds, amount, stagedGoldEntityId);
-        var price = Evaluate(componentManager, itemCatalog, deal, playerQuery).PlayerOfferValue;
-        return deal with { ShopOffer = deal.ShopOffer with { Gold = price } };
+        return Paid(componentManager, itemCatalog, UnpaidSale(playerEntityId, shopEntityId, holderEntityId, StacksOf(stackInstanceIds, amount), stagedGoldEntityId), playerQuery);
+    }
+
+    /// <summary>The player sells the shop every stack they hold marked as junk that it takes now, for what they are worth together.</summary>
+    /// <remarks>
+    /// Junk the shop doesn't trade in, or already holds its limit of, is left out. When the shop can't take all the rest -- its
+    /// Gold runs out, or its room -- it takes the longest-held first: each stack that fits whole, passing over any it can't take one
+    /// unit of, up to the first it takes only a part of. Junk staged in the trade column isn't held by the player, so it stays there.
+    /// </remarks>
+    /// <param name="stagedGoldEntityId">The shop's trade column, whose Gold pays what the shop's own can't (ShopDealSide).</param>
+    public static JunkSale SaleOfJunk(ComponentManager componentManager, ItemCatalog itemCatalog, int playerEntityId, int shopEntityId, IPlayerQuery playerQuery, int? stagedGoldEntityId = null)
+    {
+        var junk = JunkOf(componentManager, playerEntityId);
+        junk.RemoveAll(stack => RefusalOf([Whole(stack)]) is ShopDealRefusal.NotAShop or ShopDealRefusal.StackMissing or ShopDealRefusal.NotAccepted or ShopDealRefusal.ShopStockFull);
+
+        var sold = junk.ConvertAll(Whole);
+        if (sold.Count > 0 && RefusalOf(sold) != ShopDealRefusal.None)
+        {
+            sold = MostTaken(componentManager, itemCatalog, SaleOf([]), junk, playerQuery);
+        }
+
+        return new JunkSale(Paid(componentManager, itemCatalog, SaleOf(sold), playerQuery));
+
+        static ShopDealStack Whole(InventoryItemStackComponent stack) => new(stack.StackInstanceId, TransferAmount.Whole);
+
+        ShopDeal SaleOf(IReadOnlyList<ShopDealStack> stacks) => UnpaidSale(playerEntityId, shopEntityId, playerEntityId, stacks, stagedGoldEntityId);
+
+        ShopDealRefusal RefusalOf(IReadOnlyList<ShopDealStack> stacks) => SaleRefusal(componentManager, itemCatalog, SaleOf(stacks), playerQuery);
+    }
+
+    /// <summary>What unpaidSale's shop has the Gold and the room to take of stacks, each of which it takes alone, in order: each whole while it can, and a part of the first that only fits in part, which ends it.</summary>
+    /// <remarks>
+    /// Keeps what each item sold so far comes to instead of valuing the whole deal again for each stack, which took 16 ms for 200 stacks.
+    /// It prices as ValueSide does -- same-item units together, by the first of them -- so the deal rule accepts exactly what this takes.
+    /// </remarks>
+    private static List<ShopDealStack> MostTaken(ComponentManager componentManager, ItemCatalog itemCatalog, ShopDeal unpaidSale, List<InventoryItemStackComponent> stacks, IPlayerQuery playerQuery)
+    {
+        var taken = new List<ShopDealStack>();
+        if (!TryGetShop(componentManager, in unpaidSale, out var shop))
+        {
+            return taken;
+        }
+
+        var goldLeft = GoldOf(componentManager, unpaidSale.ShopEntityId, unpaidSale.ShopOffer.StagedGoldEntityId);
+        var soldItems = new Dictionary<Guid, SoldItem>();
+        foreach (var stack in stacks)
+        {
+            if (!InventoryCapacity.HasRoomForNewStacks(componentManager, unpaidSale.ShopEntityId, playerQuery, taken.Count + 1))
+            {
+                break;
+            }
+
+            if (!InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out var item))
+            {
+                continue;
+            }
+
+            if (!soldItems.TryGetValue(item.Id, out var sold))
+            {
+                sold = new SoldItem(item, ShopStockOf(componentManager, in unpaidSale, item.Id), ShopStockPricing.GetPreferredStockLevel(componentManager, unpaidSale.ShopEntityId, item.Id), Quantity: 0, Price: 0);
+            }
+
+            var limit = FindLimit(stack.Quantity, amount => PriceWith(amount.UnitsOf(stack.Quantity)) - sold.Price <= goldLeft ? ShopDealRefusal.None : ShopDealRefusal.GoldMissing);
+            if (limit.Quantity == 0)
+            {
+                continue;
+            }
+
+            var price = PriceWith(limit.Quantity);
+            goldLeft -= price - sold.Price;
+            soldItems[item.Id] = sold with { Quantity = sold.Quantity + limit.Quantity, Price = price };
+            taken.Add(new ShopDealStack(stack.StackInstanceId, TransferAmount.Exactly(limit.Quantity)));
+            if (limit.Quantity < stack.Quantity)
+            {
+                break;
+            }
+
+            int PriceWith(int moreUnits) => ShopStockPricing.ComputeBulkSellPrice(sold.ShopStock, sold.PreferredStockLevel, shop, sold.Item, sold.Quantity + moreUnits);
+        }
+
+        return taken;
+    }
+
+    /// <summary>The units of one item MostTaken has sold so far, and what they come to together.</summary>
+    private readonly record struct SoldItem(ItemDefinition Item, int ShopStock, byte PreferredStockLevel, int Quantity, int Price);
+
+    /// <summary>The stacks entityId holds marked as junk, the longest-held first.</summary>
+    private static List<InventoryItemStackComponent> JunkOf(ComponentManager componentManager, int entityId)
+    {
+        var stacks = new List<InventoryItemStackComponent>();
+        InventoryQueries.CopyStacksForEntity(componentManager.GetMultiPool<InventoryItemStackComponent>(), entityId, stacks);
+        stacks.RemoveAll(static stack => !stack.IsJunk);
+        stacks.Sort(static (first, second) => (first.AcquiredSequence, first.StackInstanceId).CompareTo((second.AcquiredSequence, second.StackInstanceId)));
+        return stacks;
+    }
+
+    /// <summary>unpaidSale with the shop putting in the Gold the player's stacks are worth.</summary>
+    private static ShopDeal Paid(ComponentManager componentManager, ItemCatalog itemCatalog, ShopDeal unpaidSale, IPlayerQuery playerQuery)
+    {
+        var price = Evaluate(componentManager, itemCatalog, unpaidSale, playerQuery).PlayerOfferValue;
+        return unpaidSale with { ShopOffer = unpaidSale.ShopOffer with { Gold = price } };
     }
 
     /// <summary>Why Purchase's deal can't complete now, or None: what Evaluate answers for it, valuing the stacks once instead of once for the price and again for the refusal.</summary>
@@ -91,8 +198,13 @@ public static class ShopDeals
     /// <summary>Why Sale's deal can't complete now, or None; see PurchaseRefusal.</summary>
     public static ShopDealRefusal SaleRefusal(ComponentManager componentManager, ItemCatalog itemCatalog, int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount, IPlayerQuery playerQuery, int? stagedGoldEntityId = null)
     {
-        var valuation = Evaluate(componentManager, itemCatalog, UnpaidSale(playerEntityId, shopEntityId, holderEntityId, stackInstanceIds, amount, stagedGoldEntityId), playerQuery);
-        return RefusalOncePaid(componentManager, valuation.Refusal, shopEntityId, stagedGoldEntityId, valuation.PlayerOfferValue);
+        return SaleRefusal(componentManager, itemCatalog, UnpaidSale(playerEntityId, shopEntityId, holderEntityId, StacksOf(stackInstanceIds, amount), stagedGoldEntityId), playerQuery);
+    }
+
+    private static ShopDealRefusal SaleRefusal(ComponentManager componentManager, ItemCatalog itemCatalog, in ShopDeal unpaidSale, IPlayerQuery playerQuery)
+    {
+        var valuation = Evaluate(componentManager, itemCatalog, in unpaidSale, playerQuery);
+        return RefusalOncePaid(componentManager, valuation.Refusal, unpaidSale.ShopEntityId, unpaidSale.ShopOffer.StagedGoldEntityId, valuation.PlayerOfferValue);
     }
 
     /// <summary>An unpaid deal's refusal with its price put in: the payer must have it, and paying it is what answers OfferTooLow.</summary>
@@ -109,8 +221,8 @@ public static class ShopDeals
     private static ShopDeal UnpaidPurchase(int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount, int? stagedGoldEntityId) =>
         new(playerEntityId, shopEntityId, new ShopDealSide(playerEntityId, [], 0, stagedGoldEntityId), new ShopDealSide(holderEntityId, StacksOf(stackInstanceIds, amount), 0));
 
-    private static ShopDeal UnpaidSale(int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount, int? stagedGoldEntityId) =>
-        new(playerEntityId, shopEntityId, new ShopDealSide(holderEntityId, StacksOf(stackInstanceIds, amount), 0), new ShopDealSide(shopEntityId, [], 0, stagedGoldEntityId));
+    private static ShopDeal UnpaidSale(int playerEntityId, int shopEntityId, int holderEntityId, IReadOnlyList<ShopDealStack> stacks, int? stagedGoldEntityId) =>
+        new(playerEntityId, shopEntityId, new ShopDealSide(holderEntityId, stacks, 0), new ShopDealSide(shopEntityId, [], 0, stagedGoldEntityId));
 
     private static ShopDealStack[] StacksOf(IReadOnlyList<uint> stackInstanceIds, TransferAmount amount)
     {
@@ -151,12 +263,10 @@ public static class ShopDeals
     /// <summary>What each offer is worth now, and why the deal can't complete, or None.</summary>
     public static ShopDealValuation Evaluate(ComponentManager componentManager, ItemCatalog itemCatalog, in ShopDeal deal, IPlayerQuery playerQuery)
     {
-        if (!TradingShops.TryGetTrading(componentManager, deal.ShopEntityId, out var shop))
+        if (!TryGetShop(componentManager, in deal, out var shop))
         {
             return new ShopDealValuation(0, 0, ShopDealRefusal.NotAShop);
         }
-
-        shop = ShopMarginPricing.ResolveEffectiveShop(componentManager, shop, deal.PlayerEntityId);
 
         var playerItems = ValueSide(componentManager, itemCatalog, in deal, shop, deal.PlayerOffer, isShopSide: false, out var refusal);
         var shopItems = ValueSide(componentManager, itemCatalog, in deal, shop, deal.ShopOffer, isShopSide: true, out var shopSideRefusal);
@@ -185,6 +295,18 @@ public static class ShopDeals
         }
 
         return valuation with { Refusal = refusal };
+    }
+
+    /// <summary>deal's shop at the multipliers its player trades at, Charisma included.</summary>
+    private static bool TryGetShop(ComponentManager componentManager, in ShopDeal deal, out ShopComponent shop)
+    {
+        if (!TradingShops.TryGetTrading(componentManager, deal.ShopEntityId, out shop))
+        {
+            return false;
+        }
+
+        shop = ShopMarginPricing.ResolveEffectiveShop(componentManager, shop, deal.PlayerEntityId);
+        return true;
     }
 
     /// <summary>Completes deal: the stacks, each as much of it as its side offers, and the Gold of each side move to the other, or, when anything refuses it, nothing does.</summary>

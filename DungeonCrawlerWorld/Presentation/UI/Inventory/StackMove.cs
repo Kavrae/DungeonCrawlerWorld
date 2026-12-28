@@ -45,19 +45,19 @@ public sealed record StackMove(string ItemName, string Verb, IReadOnlyList<int> 
     public bool CanMoveWhole => CanMove(TransferAmount.Whole);
 
     /// <summary>The menu row's words: the verb, naming how many stacks when there are several -- "Give 4 stacks", "Add 4 stacks to trade (1 hidden)".</summary>
-    public string Label
-    {
-        get
-        {
-            if (!IsOfSeveralStacks)
-            {
-                return Verb;
-            }
+    public string Label => LabelFor(Verb, HeldQuantities.Count, HiddenStackCount);
 
-            var firstWordLength = Verb.IndexOf(' ') is var space and >= 0 ? space : Verb.Length;
-            var hidden = HiddenStackCount > 0 ? $" ({HiddenStackCount} hidden)" : string.Empty;
-            return $"{Verb[..firstWordLength]} {HeldQuantities.Count} stacks{Verb[firstWordLength..]}{hidden}";
+    /// <summary>Label's words for any menu row acting on stackCount stacks, hiddenStackCount of them hidden.</summary>
+    public static string LabelFor(string verb, int stackCount, int hiddenStackCount)
+    {
+        if (stackCount <= 1)
+        {
+            return verb;
         }
+
+        var firstWordLength = verb.IndexOf(' ') is var space and >= 0 ? space : verb.Length;
+        var hidden = hiddenStackCount > 0 ? $" ({hiddenStackCount} hidden)" : string.Empty;
+        return $"{verb[..firstWordLength]} {stackCount} stacks{verb[firstWordLength..]}{hidden}";
     }
 
     /// <summary>Putting stacks down together, armed as a stack's own drag is (IPlayerItemDrops).</summary>

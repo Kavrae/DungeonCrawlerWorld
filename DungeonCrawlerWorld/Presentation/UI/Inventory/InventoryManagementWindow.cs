@@ -4,6 +4,7 @@ using Microsoft.Xna.Framework;
 
 using Presentation.Input.DragDrop;
 using Presentation.UI.Content;
+using Presentation.UI.Shops;
 using UIEngine;
 using UIEngine.Input;
 using UIEngine.UI;
@@ -24,7 +25,7 @@ namespace Presentation.UI.Inventory;
 /// every inventory version bump: InventoryTagQueries.GetItemCategoryCounts sorts by count, so a quantity change can
 /// reorder it, and SetTabs rebuilds every tab. Each tab's grid refreshes its stacks itself. Close-only, made fresh by
 /// InventoryWindowController on each open and returned to its pool on close. The Currency row is the footer
-/// (SetFooterContent).
+/// (SetFooterContent), and holds the "Sell junk" button: like the row, it is the whole inventory's, not a tab's.
 /// </para>
 /// </remarks>
 public sealed class InventoryManagementWindow(
@@ -59,7 +60,7 @@ public sealed class InventoryManagementWindow(
         _currentTags = ToTagSet(tagCounts);
         _gridToolbar = new GridControlToolbar(ElementPoolService, InventoryTabContent.SortOptionLabels, InventoryTabContent.TogglesFor(inventoryServices.GridViews.Inventory), InventoryTabContent.SearchGhostText, countsSelection: true);
         _tabbedContent = new TabbedContent(BuildTabDefinitions(tagCounts), ElementPoolService, FontService, WindowPalette.PanelBackgroundColor, toolbar: _gridToolbar, toolbarHeight: GridControl.RowHeight);
-        _currencyRowContent = new CurrencyRowContent(entityId, inventoryServices, world, contextMenuController, ElementPoolService, _getSecondaryTargetEntityId, mapViewState);
+        _currencyRowContent = new CurrencyRowContent(entityId, inventoryServices, world, contextMenuController, ElementPoolService, _getSecondaryTargetEntityId, mapViewState, rowButton: entityId == world.PlayerEntityId ? new SellJunkButton(inventoryServices, mapViewState, world).Definition : null);
         SetContent(_tabbedContent);
         SetFooterContent(_currencyRowContent, CurrencyRowContent.Height);
 

@@ -24,7 +24,7 @@ namespace Presentation.UI.Content;
 
 /// <summary>
 /// Grid of item-stack icons for one entity's inventory, optionally filtered to stacks whose item
-/// has filterTag (GameplayTag.None shows every stack -- the "All" tab) -- one InventoryItemStackCell per
+/// is in category filterTag (InventoryTagQueries.IsInCategory; GameplayTag.None shows every stack -- the "All" tab) -- one InventoryItemStackCell per
 /// stack, no empty filler cells, wraps to hostWindow's width and scrolls vertically without limit
 /// (the host tab body window already has CanUserScrollVertical -- see TabbedContent). Sorted
 /// alphabetically by item name by default (SortOrder), further narrowed by NameFilter (a
@@ -123,7 +123,7 @@ public sealed class InventoryGridContent(
     private bool _showsTrailingEmptyRow;
 
     /// <summary>One stack the grid shows, with its effective item and what the sort orders compare.</summary>
-    private readonly record struct CellEntry(ItemDefinition Definition, uint StackInstanceId, ushort Quantity, uint AcquiredSequence);
+    private readonly record struct CellEntry(ItemDefinition Definition, uint StackInstanceId, ushort Quantity, uint AcquiredSequence, bool IsJunk);
 
     /// <summary>Defaults to NameAscending, reproducing this class's original always-alphabetical behavior exactly. Setting to the same value is a no-op -- doesn't force a rebuild.</summary>
     public InventorySortOrder SortOrder
@@ -911,7 +911,7 @@ public sealed class InventoryGridContent(
     /// toggle item, which is queued at once and closes nothing -- ActivationMenuLabels),
     /// reads "Turn on"/"Turn off" for a toggle item, which is queued at once and closes nothing),
     /// "Compare" (arms Item Details Comparison against this stack -- see ItemComparisonController.
-    /// Arm), "Split" and "Combine" (AddRearrangeOptions), "Add to trade" (this grid's own entity -> the matching trade-offer entity, only while a
+    /// Arm), "Split" and "Combine" (AddRearrangeOptions), "Mark as junk" or "Unmark as junk" (BuildJunkOption, the player's own grid only), "Add to trade" (this grid's own entity -> the matching trade-offer entity, only while a
     /// shop -- and so a trade window -- is open, see below), plus "Give"/"Sell" (this grid's own
     /// entity -> the currently-open secondary target) or "Take"/"Buy" (the currently-open
     /// secondary target -> this grid's own entity) -- never both of the latter two, and neither if
@@ -947,6 +947,11 @@ public sealed class InventoryGridContent(
         if (!cell.CanTrade)
         {
             return options;
+        }
+
+        if (cell.EntityId == world.PlayerEntityId)
+        {
+            options.Add(BuildJunkOption(stacks));
         }
 
         // "Add to trade" -- gated on CanStageInTrade (tag match only, see its own doc comment), not
@@ -1005,6 +1010,19 @@ public sealed class InventoryGridContent(
         {
             options.Add(new DropdownOption(DropCursorText.CombineText, null, isOneStack && canCombine, () => inventoryServices.InventoryCommands.CombineEveryEqualStack(playerEntityId, stackInstanceId)));
         }
+    }
+
+    internal const string MarkAsJunkText = "Mark as junk";
+
+    internal const string UnmarkAsJunkText = "Unmark as junk";
+
+    /// <summary>Marks the player's stacks as junk, or unmarks them when every one is marked already.</summary>
+    private DropdownOption BuildJunkOption(IReadOnlyList<uint> stacks)
+    {
+        var marks = stacks.Any(stackInstanceId => _inventoryView.TryGetStack(world.PlayerEntityId, stackInstanceId, out var stack) && !stack.IsJunk);
+        var verb = marks ? MarkAsJunkText : UnmarkAsJunkText;
+        return new DropdownOption(StackMove.LabelFor(verb, stacks.Count, SeveralSelected?.HiddenCount ?? 0), null, Enabled: true,
+            () => inventoryServices.InventoryCommands.SetJunk(world.PlayerEntityId, stacks, marks));
     }
 
     /// <summary>Moving stacks of cell's inventory between the player and the open secondary window -- the one path cell's menu options and a double-click both take.</summary>
@@ -1136,7 +1154,7 @@ public sealed class InventoryGridContent(
                 continue;
             }
 
-            if (!filterTag.IsNone && !definition.Tags.Has(filterTag))
+            if (!filterTag.IsNone && !InventoryTagQueries.IsInCategory(in stack, definition, filterTag))
             {
                 continue;
             }
@@ -1146,7 +1164,7 @@ public sealed class InventoryGridContent(
                 continue;
             }
 
-            _reusableCellEntries.Add(new CellEntry(definition, stack.StackInstanceId, stack.Quantity, stack.AcquiredSequence));
+            _reusableCellEntries.Add(new CellEntry(definition, stack.StackInstanceId, stack.Quantity, stack.AcquiredSequence, stack.IsJunk));
         }
 
         SortCellEntries();
@@ -1180,6 +1198,7 @@ public sealed class InventoryGridContent(
 
             cell.Configure(entityId, entry.Definition.Id, entry.StackInstanceId, entry.Definition.SpriteId, entry.Definition.Glyph, entry.Definition.GlyphColor, entry.Quantity, entry.Definition.CanTrade, ItemHotkeyBindingQueries.CanBind(entry.Definition), cellSize, entry.Definition.Rarity);
             cell.IsToggledOn = ToggleText.IsLit(entry.Definition);
+            cell.IsJunk = entry.IsJunk;
             cell.SeveralStacksToDrag = () => SeveralStacksDraggedFrom(cell);
 
             if (contextMenuTargetStack == entry.StackInstanceId)

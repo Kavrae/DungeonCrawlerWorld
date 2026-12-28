@@ -152,8 +152,7 @@ slot (refused); drag Gold and several stacks over the hotbar (refused).
   per press. No benchmark is needed.
 - **Main risk:** Phase 2 replaces the check that kept untradeable goods out of the trade column. `AddToTrade` therefore goes in
   first, with its own test, before the start check is loosened.
-- **Overlap:** `PLAN-remove-xna.md` (mostly `using`s) and `PLAN-junk-and-sell-junk.md` (`InventoryItemStackCell`, the grid) touch
-  the same Presentation files. Do one plan at a time.
+- **Overlap:** `PLAN-remove-xna.md` (mostly `using`s) touches the same Presentation files. Do one plan at a time.
 
 ## Not in this plan
 
