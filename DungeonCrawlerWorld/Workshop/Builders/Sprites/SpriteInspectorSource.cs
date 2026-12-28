@@ -113,7 +113,7 @@ public sealed class SpriteInspectorSource(IContentInspectorSource inner, Element
     /// <summary>Kind, a property row above Linking: Options, Linked set or Wall, read from the sprite's fields; a change reshapes the cells as one step (SpritePartEdits.ChangeKind).</summary>
     public override ContentInspectorChoice? ChoiceFor(ContentSchema schema) =>
         schema.TypeName == nameof(SpriteManifestEntry)
-            ? new ContentInspectorChoice("Kind", SpriteContentCodecs.LinkingKey, [.. KindsInOrder.Select(KindText)], static json => Array.IndexOf(KindsInOrder, KindOf(json)), ChooseKind, KindHint)
+            ? new ContentInspectorChoice("Kind", SpriteContentCodecs.LinkingKey, [.. KindsInOrder.Select(SpriteDetailsContent.KindText)], static json => Array.IndexOf(KindsInOrder, KindOf(json)), ChooseKind, KindHint)
             : base.ChoiceFor(schema);
 
     /// <summary>The kind the sprite's fields make: SpritePartEdits.KindOf, the browser's and ChangeKind's rule, of the record as it decodes; read from the same two fields directly while it doesn't decode.</summary>
@@ -131,13 +131,6 @@ public sealed class SpriteInspectorSource(IContentInspectorSource inner, Element
             picking.Edit(id, entry => SpritePartEdits.ChangeKind(entry, KindsInOrder[index]));
         }
     }
-
-    private static string KindText(SpriteEntryKind kind) => kind switch
-    {
-        SpriteEntryKind.LinkedSet => "Linked set",
-        SpriteEntryKind.Wall => "Wall",
-        _ => "Options",
-    };
 
     public override IReadOnlyList<ContentInspectorPicker> PickersFor(ContentSchema schema, JsonElement json) => schema.TypeName switch
     {

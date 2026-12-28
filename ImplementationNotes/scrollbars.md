@@ -18,9 +18,14 @@
   - WrapContent: a capped WrapContent element (a `TextWindow`, or any element whose children reach its
     cap) scrolls. It adds the gutter within its own `MaximumSize`.
 - **`ContentResized`**: raised at the end of `Measure` whenever `ContentSize` changed. A gutter
-  changes `ContentSize` without `CurrentSize`, so `Resized` misses it. Anything laying children out
-  from `ContentSize` should listen to it: `InventoryGridContent` does. Its `RebuildCells` runs in a
-  layout batch and loops, rather than re-entering, when a rebuild is requested during one.
+  changes `ContentSize` without `CurrentSize`, so `Resized` misses it. Anything moving or
+  resizing its children to fit `ContentSize` listens to it.
+- **Content that recreates its children for `ContentSize` goes through `ContentRebuild`** (2026-12-27), never a
+  `ContentResized` handler of its own: `InventoryGridContent`, `ActionGridContent` and `LootboxResultsContent` do. Adding
+  the children can add the scrollbar, which raises the event in the middle of the build. The class owns the subscription,
+  the guard and the layout batch: a request during a pass runs another after it, never inside it. A guard on the event
+  alone would miss a build started any other way (`Initialize`, a changed version), which is how the Actions window overflowed
+  the stack with more cards than fit.
 - **Input**:
   - `ElementDragInteractionKind.ScrollThumb`/`ScrollTrack` carry an `ElementInteraction.ScrollbarPart`.
   - Thumb drag is measured from the offset at press (`Element.DragScrollbarThumb`).

@@ -19,6 +19,12 @@ namespace Presentation.UI.Inventory;
 /// <param name="Move">Moves an amount, checking it again as it does.</param>
 public sealed record StackMove(string ItemName, string Verb, IReadOnlyList<int> HeldQuantities, int MostQuantity, Action<TransferAmount> Move)
 {
+    /// <summary>The verb for a move from the player's inventory into the one open beside it.</summary>
+    public const string GiveText = "Give";
+
+    /// <summary>The verb for a move from the inventory open beside the player's into theirs.</summary>
+    public const string TakeText = "Take";
+
     /// <summary>What the button that moves a chosen amount says; the verb unless a shorter word does.</summary>
     public string AcceptLabel { get; init; } = Verb;
 

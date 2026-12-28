@@ -5,13 +5,13 @@ namespace Game.Modules.Immunity;
 /// <summary>Checks that every immunity the build's blueprints and content name is in the content's Immunities table.</summary>
 /// <remarks>
 /// Run once every module is configured, so a blueprint or an effect naming an immunity that doesn't exist (a typo, or a
-/// mod's immunity whose mod isn't loaded) fails the build instead of at its first grant. Reaches every entry through
-/// EffectContent and asks it what it names (IEffectEntry.ReferencedImmunities).
+/// mod's immunity whose mod isn't loaded) fails the build instead of at its first grant.
 /// </remarks>
 internal static class ImmunityContentValidation
 {
-    /// <exception cref="InvalidOperationException">A blueprint or a definition's effect names an immunity no content layer holds, naming both.</exception>
-    public static void EnsureValid(GameModuleContext context)
+    /// <summary>Checks what the blueprints name; a definition's effects are DefinitionContentValidation's.</summary>
+    /// <exception cref="InvalidOperationException">A blueprint names an immunity no content layer holds, naming both.</exception>
+    public static void EnsureBlueprintsValid(GameModuleContext context)
     {
         var immunities = context.Immunities;
         var blueprints = context.Definitions;
@@ -30,14 +30,6 @@ internal static class ImmunityContentValidation
                 }
             }
         }
-
-        EffectContent.ForEachEntry(context, (entry, heldBy) =>
-        {
-            foreach (var problem in ProblemsOf(immunities, entry, heldBy))
-            {
-                throw new InvalidOperationException(problem);
-            }
-        });
     }
 
     /// <summary>Every immunity entry names that the catalog doesn't hold, as a sentence naming heldBy -- the per-record form, for a definition made at runtime.</summary>

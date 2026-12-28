@@ -1,3 +1,4 @@
+using Engine.ECS.Systems;
 using Engine.Text;
 using Game;
 using Game.Modules.StatModifiers;
@@ -61,7 +62,14 @@ public static class ModifierDisplayFormatting
 
     /// <summary>The whole seconds a remaining duration is shown as (see FormatDuration) -- null for a permanent one.</summary>
     public static int? RemainingSecondsShown(int? remainingDurationFrames) =>
-        remainingDurationFrames is { } frames ? (int)System.Math.Ceiling(frames / (float)GameFrameRate.FramesPerSecond) : null;
+        remainingDurationFrames is { } frames ? SecondsShown(frames) : null;
+
+    /// <summary>The whole seconds frames are shown as, rounded up so a time still running never reads 0.</summary>
+    public static int SecondsShown(int frames) => (int)System.Math.Ceiling(frames / (float)GameFrameRate.FramesPerSecond);
+
+    /// <summary>The whole seconds shown until expiresAtFrame; null for something that never ends.</summary>
+    public static int? RemainingSecondsShown(uint expiresAtFrame, long now) =>
+        expiresAtFrame == FrameDeadline.Never ? null : SecondsShown(FrameDeadline.Remaining(expiresAtFrame, now));
 
     /// <summary>"Permanent" for null, else "{n}s remaining".</summary>
     public static string FormatRemainingSeconds(int? remainingSeconds) =>

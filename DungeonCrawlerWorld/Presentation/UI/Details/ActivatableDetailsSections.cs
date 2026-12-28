@@ -629,6 +629,22 @@ public sealed class ActivatableDetailsSections(ElementPoolService elementPoolSer
         BuildWrappingTextLine(host, width, AuthoredText.Parse(description));
     }
 
+    /// <summary>One line of text in color, a row high.</summary>
+    public TextWindow BuildTextLine(Window host, float width, string text, Color color)
+    {
+        var size = new Vector2(width, RowHeight);
+        var line = elementPoolService.CreateElement<TextWindow>(host, new ElementOptions
+        {
+            Layout = new ElementLayoutOptions { Size = size, MinimumSize = size, MaximumSize = size, DisplayMode = ElementDisplayMode.Fixed },
+            Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
+            Content = new ElementContentOptions { ContentColor = Color.Transparent },
+            Text = new TextOptions { Text = text, TextColor = color },
+        });
+        line.ContentFont = BodyFont;
+        host.AddChild(line);
+        return line;
+    }
+
     /// <summary>A plain divider and the tags' display names, comma-separated, each tag's description in the line's tooltip.</summary>
     public void BuildTagsSection(Window host, ActivatableDefinition definition, float width) => BuildTagsSection(host, definition.Tags, width);
 

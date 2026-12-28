@@ -14,20 +14,6 @@ namespace Game.Modules.Actions;
 /// </remarks>
 internal static class ToggleContentValidation
 {
-    /// <exception cref="InvalidOperationException">A definition breaks a toggle rule, naming the definition and the rule.</exception>
-    public static void EnsureValid(GameModuleContext context)
-    {
-        foreach (var action in context.Actions.Definitions)
-        {
-            ThrowFirst(ProblemsOf(action));
-        }
-
-        foreach (var item in context.Items.Definitions)
-        {
-            ThrowFirst(ProblemsOf(item));
-        }
-    }
-
     /// <summary>Every toggle rule action breaks, as a sentence naming it.</summary>
     public static IReadOnlyList<string> ProblemsOf(ActionDefinition action)
     {
@@ -108,14 +94,6 @@ internal static class ToggleContentValidation
                     problems.Add($"{heldBy} is a toggle holding a {entry.GetType().Name} with no end, which can't be taken back when the toggle is switched off.");
                 }
             });
-        }
-    }
-
-    private static void ThrowFirst(IReadOnlyList<string> problems)
-    {
-        if (problems.Count > 0)
-        {
-            throw new InvalidOperationException(problems[0]);
         }
     }
 }

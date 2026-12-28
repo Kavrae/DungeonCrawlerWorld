@@ -1,3 +1,4 @@
+using Game;
 using Engine.Diagnostics;
 using Engine.ECS.Components;
 using Engine.ECS.Systems;
@@ -36,7 +37,6 @@ namespace DungeonCrawlerWorld;
 /// <cleanupVersion>1</cleanupVersion>
 internal static class HeadlessBenchmark
 {
-    private const int FramesPerSecond = 60;
 
     /// <param name="diagnosticsFeatures">Memory adds a PoolMemoryReport and Gauges a GaugeSeriesReport over the same frame range; the other features have nothing to report headless.</param>
     /// <param name="diagnosticsLink">Where an IDE listens for this run's frame records and benchmark completion, or null.</param>
@@ -68,7 +68,7 @@ internal static class HeadlessBenchmark
 
         try
         {
-            var frameDuration = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / FramesPerSecond);
+            var frameDuration = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / GameFrameRate.FramesPerSecond);
 
             for (var frame = 1; !diagnostics.IsBenchmarkComplete; frame++)
             {

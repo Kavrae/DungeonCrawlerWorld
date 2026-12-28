@@ -892,11 +892,8 @@ public sealed class ActionTargetingController(
     /// an ItemHotkeyBindingComponent directly, bypassing HotbarContent.BindItem's own lock
     /// refusal), not just render dim.
     /// </summary>
-    private bool IsSlotLocked(HotkeySlot slot)
-    {
-        hotkeyBindingView.TryGetUnlockedExpansionSlots(world.PlayerEntityId, out var unlockedSlots);
-        return HotkeySlotLayout.IsLocked(slot, unlockedSlots);
-    }
+    private bool IsSlotLocked(HotkeySlot slot) =>
+        HotkeySlotLayout.IsLocked(slot, HotkeySlotLayout.UnlockedExpansionSlotsOf(hotkeyBindingView, world.PlayerEntityId));
 
     /// <summary>
     /// Arms the pressed slot's action, or -- if it's already armed -- activates it (see
@@ -999,16 +996,8 @@ public sealed class ActionTargetingController(
     /// </summary>
     private void HandleItemSlotPress(HotkeySlot slot, uint stackInstanceId, bool isDoubleTap)
     {
-        if (!inventoryView.TryGetStack(world.PlayerEntityId, stackInstanceId, out var stack) ||
-            !InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out var item) ||
-            actionStateView.GetItemBlocker(world.PlayerEntityId, stackInstanceId) != ActivationBlocker.None)
+        if (IsItemPressBlockedOrToggled(stackInstanceId, slot))
         {
-            return;
-        }
-
-        if (item.Toggle is not null && item.Activator is { } toggleActivator && !ToggleArming.ArmsFirst(ToggleText.IsLit(item), mapViewState.TargetingMode))
-        {
-            QueueToggleItem(stackInstanceId, toggleActivator, slot, ToggleText.IsLit(item));
             return;
         }
 
@@ -1019,6 +1008,26 @@ public sealed class ActionTargetingController(
         }
 
         ArmItem(slot, stackInstanceId);
+    }
+
+    /// <summary>Whether using the player's stack stackInstanceId ends before anything is armed: it is gone or can't be used now, or it is a toggle queued at once. The one rule for a hotbar press and for the inventory's Activate.</summary>
+    /// <param name="slot">The hotbar slot it was used from, if any.</param>
+    private bool IsItemPressBlockedOrToggled(uint stackInstanceId, HotkeySlot? slot)
+    {
+        if (!inventoryView.TryGetStack(world.PlayerEntityId, stackInstanceId, out var stack) ||
+            !InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out var item) ||
+            actionStateView.GetItemBlocker(world.PlayerEntityId, stackInstanceId) != ActivationBlocker.None)
+        {
+            return true;
+        }
+
+        if (item.Toggle is null || item.Activator is not { } toggleActivator || ToggleArming.ArmsFirst(ToggleText.IsLit(item), mapViewState.TargetingMode))
+        {
+            return false;
+        }
+
+        QueueToggleItem(stackInstanceId, toggleActivator, slot, ToggleText.IsLit(item));
+        return true;
     }
 
     /// <summary>What the cursor says when a dodge finds no way to go and dodges in place: no movement key held and the cursor over the player, or that way and the ones either side of it blocked.</summary>
@@ -1195,20 +1204,10 @@ public sealed class ActionTargetingController(
     /// </summary>
     public void ArmItemFromStack(uint stackInstanceId)
     {
-        if (!inventoryView.TryGetStack(world.PlayerEntityId, stackInstanceId, out var stack) ||
-            !InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out var item) ||
-            actionStateView.GetItemBlocker(world.PlayerEntityId, stackInstanceId) != ActivationBlocker.None)
+        if (!IsItemPressBlockedOrToggled(stackInstanceId, slot: null))
         {
-            return;
+            ArmItem(null, stackInstanceId);
         }
-
-        if (item.Toggle is not null && item.Activator is { } toggleActivator && !ToggleArming.ArmsFirst(ToggleText.IsLit(item), mapViewState.TargetingMode))
-        {
-            QueueToggleItem(stackInstanceId, toggleActivator, activatedFromSlot: null, ToggleText.IsLit(item));
-            return;
-        }
-
-        ArmItem(null, stackInstanceId);
     }
 
     /// <summary>Queues a toggle item's activation on the player's own tile, in the player's targeting mode, with nothing armed -- exactly as a toggle action is queued (TryQueueToggleActionAtOnce), closing every closable window when it turns on.</summary>

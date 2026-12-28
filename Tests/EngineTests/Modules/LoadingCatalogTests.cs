@@ -104,6 +104,20 @@ public sealed class LoadingCatalogTests
         Assert.IsEmpty(_catalog.Summaries);
     }
 
+    [TestMethod]
+    public void LoadingWhatTheSourceSummarizes_KeepsTheSummaries_ButNotOnesAnotherRegistrationMadeStale()
+    {
+        _catalog.UseSummaries(() => [new BadgeSummary(FirstId, "First")]);
+        var summaries = _catalog.Summaries;
+
+        _catalog.RegisterSummarized(new Badge(FirstId, "First"));
+        Assert.AreSame(summaries, _catalog.Summaries);
+
+        _catalog.Register(new Badge(SecondId, "Second"));
+        _catalog.RegisterSummarized(new Badge(FirstId, "First"));
+        Assert.HasCount(2, _catalog.Summaries);
+    }
+
     private sealed record Badge(Guid Id, string Name);
 
     private sealed record BadgeSummary(Guid Id, string Name);

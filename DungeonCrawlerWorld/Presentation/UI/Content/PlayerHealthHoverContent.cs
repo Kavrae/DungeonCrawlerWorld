@@ -38,10 +38,21 @@ public sealed class PlayerHealthHoverContent(
     private const float BarHeight = 8f;
     private const float NameBarGap = 6f;
 
-    /// <summary>The popup's content-area size for the regeneration row plus bodyPartCount body-part rows.</summary>
-    public static Vector2 ContentSizeFor(int bodyPartCount) => new(RowContentWidth, RowHeight * (bodyPartCount + 1));
+    /// <summary>The popup's content-area size for playerEntityId's regeneration row and health rows (BuildRows).</summary>
+    public Vector2 ContentSizeFor(int playerEntityId) => new(RowContentWidth, RowHeight * (HealthRowCountOf(playerEntityId) + 1));
+
+    private int HealthRowCountOf(int playerEntityId)
+    {
+        if (playerEntityId < 0)
+        {
+            return 0;
+        }
+
+        return healthView.TryGetSimpleHealth(playerEntityId, out _) ? 1 : bodyParts.Count(playerEntityId);
+    }
 
     private readonly List<RowData> _scratchRows = [];
+    private readonly List<HealthWindow.BodyPartRow> _scratchParts = [];
 
     /// <summary>The regeneration row's text, rebuilt only when the rate shown changes.</summary>
     private readonly KeyedCache<int, string> _regenerationTextCache = new();
@@ -91,7 +102,7 @@ public sealed class PlayerHealthHoverContent(
         }
     }
 
-    /// <summary>One row per BodyPartComponent the player owns, in whatever order the MultiComponentPool's own chain enumerates them (no re-sorting) -- empty if the player has none (e.g. a hypothetical Simple-health player). Pure data, no rendering -- split out from DrawContent so a test can assert row assembly headlessly, without a GraphicsDevice-backed SpriteBatch to actually draw with.</summary>
+    /// <summary>The rows the Health window lists (HealthWindow.BuildBodyPartRows): one per body part, or one "HP" row for a player with simple health. Pure data, no rendering -- split out from DrawContent so a test can assert row assembly headlessly, without a GraphicsDevice-backed SpriteBatch to actually draw with.</summary>
     internal void BuildRows(List<RowData> destination)
     {
         destination.Clear();
@@ -102,11 +113,10 @@ public sealed class PlayerHealthHoverContent(
             return;
         }
 
-        foreach (var part in bodyParts.Parts(playerEntityId))
+        HealthWindow.BuildBodyPartRows(_scratchParts, playerEntityId, healthView, bodyParts, statModifierView);
+        foreach (var part in _scratchParts)
         {
-            var effectiveMaximumHealth = statModifierView.GetEffectiveValue(playerEntityId, StatModifierTarget.MaximumHealth, part.BaseMaximumHealth);
-            var partFraction = effectiveMaximumHealth > 0 ? MathHelper.Clamp(part.CurrentHealth / effectiveMaximumHealth, 0f, 1f) : 0f;
-            destination.Add(new RowData(part.Name, partFraction, effectiveMaximumHealth > 0));
+            destination.Add(new RowData(part.Name, HealthWindow.ComputeFraction(part), part.MaximumHealth > 0));
         }
     }
 

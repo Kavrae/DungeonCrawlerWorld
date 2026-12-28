@@ -66,13 +66,7 @@ public sealed class NpcBehaviorSets(BlueprintRegistry definitions, BehaviorCatal
             return spawnBlueprintId;
         }
 
-        var applied = new List<AppliedBlueprintComponent>();
-        for (var denseIndex = appliedParts.GetFirstDenseIndex(entityId); denseIndex != -1; denseIndex = appliedParts.GetNextDenseIndex(denseIndex))
-        {
-            applied.Add(appliedParts.GetReadonlyByDenseIndex(denseIndex));
-        }
-
-        applied.Sort(static (first, second) => first.Order.CompareTo(second.Order));
+        var applied = AppliedBlueprints.InOrder(appliedParts, entityId);
         Guid[] includes = [definitions.Get(spawnBlueprintId).Id, .. applied.Select(part => definitions.Get(part.BlueprintId).Id)];
         return definitions.Compose(includes);
     }

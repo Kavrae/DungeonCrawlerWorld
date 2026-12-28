@@ -143,4 +143,13 @@ public sealed class ComplexHealthHealTests
         Assert.AreEqual(90f, parts["Head"].CurrentHealth, "Untouched -- only the most-damaged part is healed.");
         Assert.AreEqual(40f, parts["Leg"].CurrentHealth, "20 + 20 = 40.");
     }
+
+    [TestMethod]
+    public void ApplyToSinglePart_ARandomPartWithNoRandomness_Throws()
+    {
+        var bodyParts = BodyPartTestWorld.WithParts(0, ("Head", BodyPartType.Head, 90, 100, true)).BodyParts;
+
+        Assert.ThrowsExactly<InvalidOperationException>(() =>
+            ComplexHealthHeal.ApplyToSinglePart(bodyParts, CreateHealthPool(), 0, percentOfMaxHealth: 0.1f, flatAmount: 0f, statModifiers: EmptyPools.Multi<StatModifierComponent>(), sourceEntityId: null, activatorTags: default, targetRule: null, targetMode: BodyPartTargetMode.SingleTarget, mathUtility: null, now: 0, eventBus: new EventBus(), playerQuery: TestPlayerQuery.NoPlayer));
+    }
 }

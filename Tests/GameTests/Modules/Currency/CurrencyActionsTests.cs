@@ -182,4 +182,22 @@ public sealed class CurrencyActionsTests
 
         Assert.IsFalse(result);
     }
+
+    [TestMethod]
+    public void IsEmpty_IsFalseForAnyOneCurrency()
+    {
+        Assert.IsTrue(default(CurrencyComponent).IsEmpty());
+        foreach (var type in Enum.GetValues<CurrencyType>())
+        {
+            var held = type switch
+            {
+                CurrencyType.Gold => new CurrencyComponent(gold: 1, credits: 0),
+                CurrencyType.Credits => new CurrencyComponent(gold: 0, credits: 1),
+                _ => throw new InvalidOperationException($"{type} is new: hold one of it here, and count it in {nameof(CurrencyComponent.IsEmpty)}."),
+            };
+
+            Assert.AreEqual(1, held.AmountOf(type));
+            Assert.IsFalse(held.IsEmpty(), type.ToString());
+        }
+    }
 }

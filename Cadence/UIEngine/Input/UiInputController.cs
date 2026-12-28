@@ -46,19 +46,13 @@ public sealed class UiInputController
     private int _frameCounter;
 
     /// <summary>The element that handled the last click, while a second click may still pair with it -- see DispatchClick.</summary>
-    private Element? _lastClickHandler;
+    private HeldElement _lastClickHandler;
 
     /// <summary>The frame _lastClickHandler handled its click on.</summary>
     private int _lastClickFrame;
 
-    /// <summary>_lastClickHandler's PoolReturnCount when it handled its click -- a different count is the instance's later use.</summary>
-    private int _lastClickHandlerPoolReturnCount;
-
-    /// <summary>The element that took the left press now held (Element.HandlePress), or null -- it gets every held frame and the release.</summary>
-    private Element? _pressHolder;
-
-    /// <summary>_pressHolder's PoolReturnCount when it took the press -- a different count means it went back to its pool since.</summary>
-    private int _pressHolderPoolReturnCount;
+    /// <summary>The element that took the left press now held (Element.HandlePress), or none once it has closed -- it gets every held frame and the release.</summary>
+    private HeldElement _pressHolder;
 
     private readonly UiLayerStack _layers;
     private Vector2 _screenSize;
@@ -93,8 +87,8 @@ public sealed class UiInputController
     /// <summary>The right button's current press -- a tap or a pan.</summary>
     private readonly PointerGesture _rightGesture = new();
 
-    /// <summary>The element a right-mouse-button drag started over (hit-tested on press), or null while no right-drag is in progress -- see HandleRightDragStart/HandleRightDrag.</summary>
-    private Element? _rightDragElement;
+    /// <summary>The element a right-mouse-button drag started over (hit-tested on press), or none while no right-drag is in progress or once it has closed -- see HandleRightDragStart/HandleRightDrag.</summary>
+    private HeldElement _rightDragElement;
 
     /// <summary>
     /// The TextBox a left-button press landed on with Kind None, if any -- drives click-drag text
@@ -104,15 +98,15 @@ public sealed class UiInputController
     /// fits a text-selection gesture, and a click-drag on a TextBox always resolves to Kind None
     /// (it's a plain content click, not a window-chrome drag).
     /// </summary>
-    private TextBox? _textSelectionDragBox;
+    private HeldElement _textSelectionDragBox;
 
     /// <summary>Whether the current left press on a TextBox has become a selection drag -- its release then skips the ordinary content click, which would collapse the selection back down.</summary>
-    private bool IsTextSelectionDrag => _textSelectionDragBox is not null && _leftGesture.IsDrag;
+    private bool IsTextSelectionDrag => _textSelectionDragBox.Current is not null && _leftGesture.IsDrag;
 
     /// <summary>
     /// The content drag in progress, if any: what the pressed IContentDragSource picked up (see TryStartContentDrag),
     /// resolved against whatever's under the cursor on release by the IContentDropHandlers (see ResolveContentDrag).
-    /// Independent of _activeInteraction.Kind (which stays None for a plain content click on a drag source) -- tracked
+    /// Independent of ActiveInteraction.Kind (which stays None for a plain content click on a drag source) -- tracked
     /// entirely by its own fields instead.
     /// </summary>
     private ContentDragStart? _contentDrag;
@@ -279,7 +273,13 @@ public sealed class UiInputController
     /// the nearest pressable above what was hit, so pressing a label inside a button presses the button. Drives the
     /// control's pressed look through SetPressed.
     /// </summary>
-    internal PressableElement? PressedPressable { get; private set; }
+    internal PressableElement? PressedPressable
+    {
+        get => _pressedPressable.Current as PressableElement;
+        private set => _pressedPressable = new HeldElement(value);
+    }
+
+    private HeldElement _pressedPressable;
 
     /// <summary>
     /// The pressable control under the cursor, if any -- the nearest pressable above what the per-frame hover hit-test
@@ -321,7 +321,18 @@ public sealed class UiInputController
     }
 
     /// <summary>The drag/resize interaction currently in progress (or ElementInteraction.NotHit if none). Move is wired to SetRelativePosition and Resize to SetBounds, both each held frame -- see ComputeResize for the resize math.</summary>
-    internal ElementInteraction ActiveInteraction => _activeInteraction;
+    /// <remarks>It ends when its element closes, so a drag held over a window torn down under it never reaches what the pool makes of that window next.</remarks>
+    internal ElementInteraction ActiveInteraction
+    {
+        get => _activeInteractionElement.WasGiven && _activeInteractionElement.Current is null ? ElementInteraction.NotHit : _activeInteraction;
+        private set
+        {
+            _activeInteraction = value;
+            _activeInteractionElement = new HeldElement(value.Element);
+        }
+    }
+
+    private HeldElement _activeInteractionElement;
 
     /// <summary>The element currently holding keyboard focus, if any -- see SetFocus/RouteKeyPressesToFocusedElement/CycleFocus.</summary>
     internal Element? FocusedElement => _focusedElement;
@@ -443,16 +454,16 @@ public sealed class UiInputController
         {
             HandleMouseRelease();
         }
-        else if (mouseState.LeftButton == ButtonState.Pressed && _activeInteraction.Kind != ElementDragInteractionKind.None)
+        else if (mouseState.LeftButton == ButtonState.Pressed && ActiveInteraction.Kind != ElementDragInteractionKind.None)
         {
             HandleMouseDrag();
         }
-        else if (mouseState.LeftButton == ButtonState.Pressed && _textSelectionDragBox is not null)
+        else if (mouseState.LeftButton == ButtonState.Pressed && _textSelectionDragBox.Current is not null)
         {
             HandleTextSelectionDrag(leftButtonBecameDrag);
         }
 
-        if (mouseState.LeftButton == ButtonState.Pressed && _previousMouseState.LeftButton == ButtonState.Pressed && CurrentPressHolder() is { } pressHolder)
+        if (mouseState.LeftButton == ButtonState.Pressed && _previousMouseState.LeftButton == ButtonState.Pressed && _pressHolder.Current is { } pressHolder)
         {
             pressHolder.HandlePressHeld(CurrentMousePosition, _leftGesture.IsDrag);
         }
@@ -465,7 +476,7 @@ public sealed class UiInputController
         {
             HandleRightDragEnd();
         }
-        else if (mouseState.RightButton == ButtonState.Pressed && _rightDragElement is not null)
+        else if (mouseState.RightButton == ButtonState.Pressed && _rightDragElement.Current is not null)
         {
             HandleRightDrag();
         }
@@ -767,7 +778,7 @@ public sealed class UiInputController
 
         if (TryLightDismissAt(HitTestAt(clickPosition).Element))
         {
-            _activeInteraction = ElementInteraction.NotHit;
+            ActiveInteraction = ElementInteraction.NotHit;
             return;
         }
 
@@ -778,60 +789,60 @@ public sealed class UiInputController
         {
             if (handler.TryConsumePress(clickPosition))
             {
-                _activeInteraction = ElementInteraction.NotHit;
+                ActiveInteraction = ElementInteraction.NotHit;
                 return;
             }
         }
 
-        _activeInteraction = HitTestAt(clickPosition);
-        if (_activeInteraction is { Kind: ElementDragInteractionKind.PointerDrag, Element: { } pointerDragged })
+        ActiveInteraction = HitTestAt(clickPosition);
+        if (ActiveInteraction is { Kind: ElementDragInteractionKind.PointerDrag, Element: { } pointerDragged })
         {
             pointerDragged.StartPointerDrag(clickPosition);
         }
 
-        PressedPressable = _activeInteraction.Pressable;
+        PressedPressable = ActiveInteraction.Pressable;
         PressedPressable?.SetPressed(true);
         DragDelta = Vector2.Zero;
 
-        _textSelectionDragBox = _activeInteraction.Kind == ElementDragInteractionKind.None && _activeInteraction.Element is TextBox { Enabled: true } pressedTextBox ? pressedTextBox : null;
+        _textSelectionDragBox = ActiveInteraction.Kind == ElementDragInteractionKind.None && ActiveInteraction.Element is TextBox { Enabled: true } pressedTextBox ? new HeldElement(pressedTextBox) : default;
 
-        if (_activeInteraction.Element is not null)
+        if (ActiveInteraction.Element is not null)
         {
-            RaiseToFront(_activeInteraction.Element);
+            RaiseToFront(ActiveInteraction.Element);
 
-            if (_activeInteraction.Kind == ElementDragInteractionKind.None)
+            if (ActiveInteraction.Kind == ElementDragInteractionKind.None)
             {
                 // A button click is a momentary trigger, never a focus target (see Button's own
                 // CanUserFocus -- always false) -- skip SetFocus entirely rather than falling
-                // through to _activeInteraction.Element, which for a header button is the owning
+                // through to ActiveInteraction.Element, which for a header button is the owning
                 // window (so RaiseToFront above still raises it), not the button. SetFocus on
                 // that window would otherwise redirect via NextFocusableDescendant into whatever
                 // unrelated child happens to be focusable -- clicking a window's
                 // Close button would focus its search box. Any other pressable (a toggle) is
                 // focused itself, whichever of its children was hit, and so is a control that holds
                 // content (a dropdown's label: ControlHoldingContent).
-                if (_activeInteraction.Pressable is not Button)
+                if (ActiveInteraction.Pressable is not Button)
                 {
-                    var focusCandidate = _activeInteraction.Pressable ?? ControlHoldingContent(_activeInteraction.Element);
+                    var focusCandidate = ActiveInteraction.Pressable ?? ControlHoldingContent(ActiveInteraction.Element);
                     SetFocus(focusCandidate is { CanUserFocus: true, Enabled: true } focusable ? focusable : null);
                 }
             }
             else
             {
-                _dragStartRelativePosition = _activeInteraction.Element.RelativePosition;
-                _dragStartSize = _activeInteraction.Element.CurrentSize;
-                _dragStartScrollOffset = _activeInteraction.Element.ScrollOffset;
+                _dragStartRelativePosition = ActiveInteraction.Element.RelativePosition;
+                _dragStartSize = ActiveInteraction.Element.CurrentSize;
+                _dragStartScrollOffset = ActiveInteraction.Element.ScrollOffset;
 
-                if (_activeInteraction.ScrollbarPart != ScrollbarPart.None)
+                if (ActiveInteraction.ScrollbarPart != ScrollbarPart.None)
                 {
-                    _activeInteraction.Element.SetScrollbarPressedPart(_activeInteraction.ScrollbarPart);
+                    ActiveInteraction.Element.SetScrollbarPressedPart(ActiveInteraction.ScrollbarPart);
                 }
 
-                if (_activeInteraction.Kind == ElementDragInteractionKind.ScrollTrack)
+                if (ActiveInteraction.Kind == ElementDragInteractionKind.ScrollTrack)
                 {
                     _scrollTrackHeldFrames = 0;
-                    _scrollTrackPageDirection = _activeInteraction.Element.GetScrollbarPageDirectionToward(_activeInteraction.ScrollbarPart, clickPosition);
-                    _activeInteraction.Element.PageScrollbar(_activeInteraction.ScrollbarPart, _scrollTrackPageDirection);
+                    _scrollTrackPageDirection = ActiveInteraction.Element.GetScrollbarPageDirectionToward(ActiveInteraction.ScrollbarPart, clickPosition);
+                    ActiveInteraction.Element.PageScrollbar(ActiveInteraction.ScrollbarPart, _scrollTrackPageDirection);
                 }
             }
         }
@@ -845,13 +856,13 @@ public sealed class UiInputController
 
         foreach (var handler in _inputHandlers)
         {
-            handler.OnPress(_activeInteraction.Element, clickPosition);
+            handler.OnPress(ActiveInteraction.Element, clickPosition);
         }
     }
 
     /// <summary>
     /// Captures a content-drag payload if the press landed on a drag source (TryPickUpContent) -- unless a drop handler refuses it. Independent of
-    /// _activeInteraction.Kind: a plain content click on a source resolves to Kind None, so this runs on every press rather
+    /// ActiveInteraction.Kind: a plain content click on a source resolves to Kind None, so this runs on every press rather
     /// than being folded into the Kind-gated branch above.
     /// </summary>
     private void TryStartContentDrag(Point clickPosition)
@@ -860,7 +871,7 @@ public sealed class UiInputController
         _contentDragHeldFrames = 0;
         _contentDragStartAnnounced = false;
 
-        if (_activeInteraction.Element is { Enabled: false })
+        if (ActiveInteraction.Element is { Enabled: false })
         {
             return;
         }
@@ -886,8 +897,8 @@ public sealed class UiInputController
     /// <remarks>The search stops at a control (a button, a text box) that isn't a source, so a button on a draggable row is only ever pressed; and a press on a scrollbar or a window's frame asks the pressed element alone.</remarks>
     private bool TryPickUpContent(Point clickPosition, out ContentDragStart start)
     {
-        var isContentPress = _activeInteraction.Kind == ElementDragInteractionKind.None && _activeInteraction.ScrollbarPart == ScrollbarPart.None;
-        for (var candidate = _activeInteraction.Element; candidate is not null; candidate = candidate.ParentElement)
+        var isContentPress = ActiveInteraction.Kind == ElementDragInteractionKind.None && ActiveInteraction.ScrollbarPart == ScrollbarPart.None;
+        for (var candidate = ActiveInteraction.Element; candidate is not null; candidate = candidate.ParentElement)
         {
             var source = candidate as IContentDragSource ?? (candidate as Window)?.Content as IContentDragSource ?? candidate.DragSource;
             if (source is not null && source.TryBeginContentDrag(clickPosition, _pressModifiers, out start))
@@ -920,7 +931,7 @@ public sealed class UiInputController
 
         var isPointerResting = mouseState.LeftButton == ButtonState.Released
             && mouseState.RightButton == ButtonState.Released
-            && _activeInteraction.Kind == ElementDragInteractionKind.None;
+            && ActiveInteraction.Kind == ElementDragInteractionKind.None;
         var hoveredElement = isPointerResting ? TooltipOwnerOf(_hoveredInteraction) : null;
         var keyboardFocusedElement = hoveredElement?.TooltipText is null
             && _keyboardFocusedElement is { TooltipText: not null, IsVisible: true } focused
@@ -990,7 +1001,7 @@ public sealed class UiInputController
     /// <summary>Tells every input handler what the pointer is over and where, once per frame after the cursor is chosen, and whether a window move, resize or scrollbar drag is under way (the hovered element isn't refreshed during one).</summary>
     private void NotifyInputHandlersOfPointer()
     {
-        var isInteractionInProgress = _activeInteraction.Kind != ElementDragInteractionKind.None;
+        var isInteractionInProgress = ActiveInteraction.Kind != ElementDragInteractionKind.None;
         foreach (var handler in _inputHandlers)
         {
             handler.OnPointerUpdate(_hoveredInteraction.Element, CurrentMousePosition, isInteractionInProgress);
@@ -1008,40 +1019,45 @@ public sealed class UiInputController
     private void HandleMouseRelease()
     {
         var releasePosition = CurrentMousePosition;
-        if (CurrentPressHolder() is { } pressHolder)
+
+        // Before the click, which may close the control: once closed it is no longer held to be told.
+        PressedPressable?.SetPressed(false);
+        PressedPressable = null;
+
+        if (_pressHolder.Current is { } pressHolder)
         {
-            _pressHolder = null;
+            _pressHolder = default;
             pressHolder.HandlePressReleased(releasePosition);
         }
 
-        if (_leftGesture.Track(releasePosition) && _textSelectionDragBox is not null)
+        if (_leftGesture.Track(releasePosition) && _textSelectionDragBox.Current is not null)
         {
             HandleTextSelectionDrag(becameDrag: true);
         }
 
         // A text-selection drag or a content drag skips the ordinary content click -- otherwise a
         // cell dragged and dropped elsewhere would ALSO fire its own origin Clicked handler on
-        // release, purely because _activeInteraction.Element still refers to the pressed cell.
+        // release, purely because ActiveInteraction.Element still refers to the pressed cell.
         // Both read the one latched gesture, so a drag that comes back to where it started is
         // still a drag and clicks nothing.
         // A scrollbar press is chrome, not content -- releasing it never clicks the scrolled element.
-        var isScrollbarInteraction = _activeInteraction.ScrollbarPart != ScrollbarPart.None;
-        var isPointerDrag = _activeInteraction.Kind == ElementDragInteractionKind.PointerDrag;
+        var isScrollbarInteraction = ActiveInteraction.ScrollbarPart != ScrollbarPart.None;
+        var isPointerDrag = ActiveInteraction.Kind == ElementDragInteractionKind.PointerDrag;
         if (isPointerDrag)
         {
-            _activeInteraction.Element?.EndPointerDrag();
+            ActiveInteraction.Element?.EndPointerDrag();
         }
 
         if (!isScrollbarInteraction && !isPointerDrag && !IsTextSelectionDrag && !IsContentDragPastTapThreshold)
         {
-            var opensDoubleClickPair = _activeInteraction.Pressable is not Button &&
-                !(_leftGesture.IsDrag && _activeInteraction.Kind is ElementDragInteractionKind.Move or ElementDragInteractionKind.Resize);
-            DispatchClick(_activeInteraction.Element, releasePosition, opensDoubleClickPair);
+            var opensDoubleClickPair = ActiveInteraction.Pressable is not Button &&
+                !(_leftGesture.IsDrag && ActiveInteraction.Kind is ElementDragInteractionKind.Move or ElementDragInteractionKind.Resize);
+            DispatchClick(ActiveInteraction.Element, releasePosition, opensDoubleClickPair);
         }
 
         if (isScrollbarInteraction)
         {
-            _activeInteraction.Element?.SetScrollbarPressedPart(ScrollbarPart.None);
+            ActiveInteraction.Element?.SetScrollbarPressedPart(ScrollbarPart.None);
         }
 
         // Hit-tested once, after the click (which may have opened or closed something under the cursor), and shared by
@@ -1062,38 +1078,24 @@ public sealed class UiInputController
             InvalidateHoveredInteraction();
         }
 
-        PressedPressable?.SetPressed(false);
-        PressedPressable = null;
-        _activeInteraction = ElementInteraction.NotHit;
+        ActiveInteraction = ElementInteraction.NotHit;
         DragDelta = Vector2.Zero;
-        _textSelectionDragBox = null;
+        _textSelectionDragBox = default;
     }
 
     /// <summary>Offers a press to the pressed element, then each ancestor, until one takes it (Element.HandlePress) -- only a plain press on content: no window move or resize, no scrollbar, no content drag source.</summary>
     private void OfferPress(Point clickPosition)
     {
-        _pressHolder = null;
-        if (_activeInteraction.Kind != ElementDragInteractionKind.None || _activeInteraction.ScrollbarPart != ScrollbarPart.None || _contentDrag is not null)
+        _pressHolder = default;
+        if (ActiveInteraction.Kind != ElementDragInteractionKind.None || ActiveInteraction.ScrollbarPart != ScrollbarPart.None || _contentDrag is not null)
         {
             return;
         }
 
-        if (_activeInteraction.Element?.FirstSelfOrAncestor((clickPosition, _pressModifiers), static (candidate, press) => candidate.HandlePress(press.clickPosition, press._pressModifiers)) is { } holder)
+        if (ActiveInteraction.Element?.FirstSelfOrAncestor((clickPosition, _pressModifiers), static (candidate, press) => candidate.HandlePress(press.clickPosition, press._pressModifiers)) is { } holder)
         {
-            _pressHolder = holder;
-            _pressHolderPoolReturnCount = holder.PoolReturnCount;
+            _pressHolder = new HeldElement(holder);
         }
-    }
-
-    /// <summary>The element holding the left press, while it hasn't gone back to its pool since it took it.</summary>
-    private Element? CurrentPressHolder()
-    {
-        if (_pressHolder is { } holder && holder.PoolReturnCount != _pressHolderPoolReturnCount)
-        {
-            _pressHolder = null;
-        }
-
-        return _pressHolder;
     }
 
     /// <summary>
@@ -1113,13 +1115,13 @@ public sealed class UiInputController
         if ((_pressModifiers & (KeyModifiers.Control | KeyModifiers.Shift)) != 0)
         {
             TryDispatchClick(element, mousePosition);
-            _lastClickHandler = null;
+            _lastClickHandler = default;
             return;
         }
 
         if (TryDispatchDoubleClick(element, mousePosition) || !TryDispatchClick(element, mousePosition) || !opensDoubleClickPair)
         {
-            _lastClickHandler = null;
+            _lastClickHandler = default;
         }
     }
 
@@ -1131,8 +1133,7 @@ public sealed class UiInputController
             return false;
         }
 
-        _lastClickHandler = handler;
-        _lastClickHandlerPoolReturnCount = handler.PoolReturnCount;
+        _lastClickHandler = new HeldElement(handler);
         _lastClickFrame = _frameCounter;
         return true;
     }
@@ -1144,8 +1145,7 @@ public sealed class UiInputController
     /// </remarks>
     private bool TryDispatchDoubleClick(Element? element, Point mousePosition)
     {
-        if (_lastClickHandler is not { } firstHandler ||
-            firstHandler.PoolReturnCount != _lastClickHandlerPoolReturnCount ||
+        if (_lastClickHandler.Current is not { } firstHandler ||
             _frameCounter - _lastClickFrame > DoubleClickWindowFrames ||
             !IsSelfOrAncestor(firstHandler, element))
         {
@@ -1256,7 +1256,7 @@ public sealed class UiInputController
         EndContentDrag(contentDrag);
         PressedPressable?.SetPressed(false);
         PressedPressable = null;
-        _activeInteraction = ElementInteraction.NotHit;
+        ActiveInteraction = ElementInteraction.NotHit;
         InvalidateHoveredInteraction();
         return true;
     }
@@ -1276,24 +1276,27 @@ public sealed class UiInputController
         }
     }
 
+    /// <remarks>A move or a resize lays the whole window out, so one held still does neither.</remarks>
     private void HandleMouseDrag()
     {
-        DragDelta = new Vector2(CurrentMousePosition.X, CurrentMousePosition.Y) - _leftGesture.PressPosition;
+        var dragDelta = new Vector2(CurrentMousePosition.X, CurrentMousePosition.Y) - _leftGesture.PressPosition;
+        var hasMoved = dragDelta != DragDelta;
+        DragDelta = dragDelta;
 
-        if (_activeInteraction.Element is not { } element)
+        if (ActiveInteraction.Element is not { } element)
         {
             return;
         }
 
-        switch (_activeInteraction.Kind)
+        switch (ActiveInteraction.Kind)
         {
-            case ElementDragInteractionKind.Move:
+            case ElementDragInteractionKind.Move when hasMoved:
                 var desiredPosition = _dragStartRelativePosition + DragDelta;
                 element.SetRelativePosition(ClampMoveToBounds(desiredPosition, element.CurrentSize, GetPositionBounds(element)));
                 break;
 
-            case ElementDragInteractionKind.Resize:
-                var (relativePosition, size) = ComputeResize(element, _activeInteraction.Edges, _dragStartRelativePosition, _dragStartSize, DragDelta);
+            case ElementDragInteractionKind.Resize when hasMoved:
+                var (relativePosition, size) = ComputeResize(element, ActiveInteraction.Edges, _dragStartRelativePosition, _dragStartSize, DragDelta);
                 (relativePosition, size) = ClampResizeToBounds(relativePosition, size, GetPositionBounds(element), element.MinimumSize);
                 element.SetBounds(relativePosition, size);
                 break;
@@ -1303,14 +1306,14 @@ public sealed class UiInputController
                 break;
 
             case ElementDragInteractionKind.ScrollThumb:
-                element.DragScrollbarThumb(_activeInteraction.ScrollbarPart, _dragStartScrollOffset, DragDelta);
+                element.DragScrollbarThumb(ActiveInteraction.ScrollbarPart, _dragStartScrollOffset, DragDelta);
                 break;
 
             case ElementDragInteractionKind.ScrollTrack:
                 // Only ever in the press's own direction: a page that rounds the thumb a pixel past the
                 // cursor must stop there, not page back the other way.
                 _scrollTrackHeldFrames++;
-                var part = _activeInteraction.ScrollbarPart;
+                var part = ActiveInteraction.ScrollbarPart;
                 if (IsScrollTrackRepeatFrame(_scrollTrackHeldFrames) &&
                     _scrollTrackPageDirection != 0 &&
                     element.GetScrollbarPageDirectionToward(part, CurrentMousePosition) == _scrollTrackPageDirection)
@@ -1334,17 +1337,17 @@ public sealed class UiInputController
     /// </summary>
     private void HandleTextSelectionDrag(bool becameDrag)
     {
-        if (!_leftGesture.IsDrag)
+        if (!_leftGesture.IsDrag || _textSelectionDragBox.Current is not TextBox textBox)
         {
             return;
         }
 
         if (becameDrag)
         {
-            _textSelectionDragBox?.BeginSelectionDrag(_leftGesture.PressPoint);
+            textBox.BeginSelectionDrag(_leftGesture.PressPoint);
         }
 
-        _textSelectionDragBox?.ExtendSelectionDrag(CurrentMousePosition);
+        textBox.ExtendSelectionDrag(CurrentMousePosition);
     }
 
     /// <summary>
@@ -1364,7 +1367,7 @@ public sealed class UiInputController
     {
         var position = CurrentMousePosition;
         _rightGesture.Press(position);
-        _rightDragElement = null;
+        _rightDragElement = default;
         if (TryCancelContentDrag())
         {
             return;
@@ -1384,15 +1387,15 @@ public sealed class UiInputController
             handler.OnRightPress(pressedElement, position);
         }
 
-        _rightDragElement = pressedElement;
-        _rightDragElement?.HandleRightDragStart();
+        _rightDragElement = new HeldElement(pressedElement);
+        pressedElement?.HandleRightDragStart();
     }
 
     /// <summary>Forwards the total mouse-pixel delta since the press (not this frame's increment) to whichever element the drag started over -- see Window.HandleRightDrag -- so the receiving element never accumulates drift from many small deltas.</summary>
     private void HandleRightDrag()
     {
         _rightGesture.Track(CurrentMousePosition);
-        _rightDragElement?.HandleRightDrag(new Vector2(CurrentMousePosition.X, CurrentMousePosition.Y) - _rightGesture.PressPosition);
+        _rightDragElement.Current?.HandleRightDrag(new Vector2(CurrentMousePosition.X, CurrentMousePosition.Y) - _rightGesture.PressPosition);
     }
 
     /// <summary>A press that never became a drag reads as a right-click tap (a cancel, say) instead of a drag-end -- offered to the element it started over, then each ancestor, until one handles it. A real drag's own end-of-gesture handling (e.g. MapWindow settling its smooth scroll onto the tile grid) has nothing to do for a tap anyway, since it never moved.</summary>
@@ -1402,14 +1405,14 @@ public sealed class UiInputController
         _rightGesture.Track(releasePosition);
         if (_rightGesture.IsDrag)
         {
-            _rightDragElement?.HandleRightDragEnd();
+            _rightDragElement.Current?.HandleRightDragEnd();
         }
         else
         {
-            _rightDragElement?.FirstSelfOrAncestor(releasePosition, static (candidate, position) => candidate.HandleRightClickTap(position));
+            _rightDragElement.Current?.FirstSelfOrAncestor(releasePosition, static (candidate, position) => candidate.HandleRightClickTap(position));
         }
 
-        _rightDragElement = null;
+        _rightDragElement = default;
         InvalidateHoveredInteraction();
     }
 
@@ -1649,6 +1652,11 @@ public sealed class UiInputController
     /// _defaultFocusElement when that still leaves no target at all (newElement itself null, e.g.
     /// RedirectFocusAwayFrom finding no sibling to move to).
     /// </remarks>
+    /// <remarks>
+    /// Losing focus runs the old element's handlers, which can rebuild a form and close the element focus was going to, or give
+    /// focus to another. One closed is never focused: focus stays where a handler put it, else goes to the default. One still
+    /// open takes focus from whatever a handler gave it to.
+    /// </remarks>
     private void SetFocus(Element? newElement)
     {
         var target = newElement is { IsTabStop: true }
@@ -1660,9 +1668,23 @@ public sealed class UiInputController
             return;
         }
 
+        var heldTarget = new HeldElement(target);
+        var previouslyFocused = IsFocusedElementPooledSince() ? null : _focusedElement;
         UnsubscribeFocusTracking();
-        _focusedElement?.SetFocused(false);
+        previouslyFocused?.SetFocused(false);
 
+        if (previouslyFocused is not null && _focusedElement != previouslyFocused)
+        {
+            if (heldTarget.WasGiven && heldTarget.Current is null)
+            {
+                return;
+            }
+
+            UnsubscribeFocusTracking();
+            _focusedElement?.SetFocused(false);
+        }
+
+        target = heldTarget.WasGiven ? heldTarget.Current ?? _defaultFocusElement : null;
         _focusedElement = target;
         _focusedElementPoolReturnCount = target?.PoolReturnCount ?? 0;
         _focusedElementSiblings = target is not null
@@ -2125,13 +2147,13 @@ public sealed class UiInputController
         var position = CurrentMousePosition;
 
         MouseCursor cursor;
-        if (_activeInteraction is { Kind: ElementDragInteractionKind.Resize or ElementDragInteractionKind.Move } or { Kind: ElementDragInteractionKind.PointerDrag, Element: not null })
+        if (ActiveInteraction is { Kind: ElementDragInteractionKind.Resize or ElementDragInteractionKind.Move } or { Kind: ElementDragInteractionKind.PointerDrag, Element: not null })
         {
-            cursor = GetHoverCursor(_activeInteraction, position);
+            cursor = GetHoverCursor(ActiveInteraction, position);
             SetHoveredPressable(null); // No hover feedback while a drag is actually in progress.
             SetHoveredScrollbar(null, ScrollbarPart.None);
         }
-        else if (_activeInteraction.Kind is ElementDragInteractionKind.ScrollThumb or ElementDragInteractionKind.ScrollTrack)
+        else if (ActiveInteraction.Kind is ElementDragInteractionKind.ScrollThumb or ElementDragInteractionKind.ScrollTrack)
         {
             cursor = MouseCursor.Arrow;
             SetHoveredPressable(null);

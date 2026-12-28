@@ -1,3 +1,4 @@
+using Engine.Tiles;
 using Engine.Math;
 using Game.Areas;
 using Game.Modules.Core.Components;
@@ -78,6 +79,6 @@ public static class AreaCellReadout
         var definitions = session.Catalogs.Definitions;
         var size = request.Size ?? definitions.Resolve(request.BlueprintId).Size;
         var layer = (int)(request.Layer ?? definitions.Resolve(request.BlueprintId).Layer);
-        return layer == position.Z && position.X >= request.X && position.X < request.X + size.X && position.Y >= request.Y && position.Y < request.Y + size.Y;
+        return TileFootprint.Contains(new Vector3Int(request.X, request.Y, layer), size, position);
     }
 }

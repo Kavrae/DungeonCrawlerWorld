@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Entities;
@@ -71,9 +72,9 @@ public sealed class PlayerAttackRules(
             context.SimulationClock);
 
     /// <summary>The action in playerEntityId's DefaultAttack slot, as they have it.</summary>
-    public bool TryGetAction(int playerEntityId, out ActionDefinition action)
+    public bool TryGetAction(int playerEntityId, [MaybeNullWhen(false)] out ActionDefinition action)
     {
-        action = null!;
+        action = null;
         return ActionHotkeyBindingQueries.TryGet(_bindings, playerEntityId, HotkeySlot.DefaultAttack, out var actionId) &&
             entityActions.TryGetEffectiveAction(playerEntityId, actionId, out action);
     }

@@ -1,6 +1,6 @@
 # Engine
 
-- **Engine**: generic ECS + modding infra. No game-specific knowledge. Its 2D tile math (distances, shapes, falloff, map bounds) is `Engine.Tiles`; the game decides how it uses them (`TargetingSpec` is Game's). The engine holds the update rate (`GameTiming`) and the game sets it (`Game.GameFrameRate.Apply()`, first thing in every exe and test assembly; every build applies `EcsBuildRequest.FramesPerSecond` too); reading it unset throws.
+- **Engine**: generic ECS + modding infra. No game-specific knowledge. Its 2D tile math (distances, shapes, falloff, map bounds) is `Engine.Tiles` -- a footprint's tiles and distances are `TileFootprint` and `GridDistance`, never worked out where they are needed; the game decides how it uses them (`TargetingSpec` is Game's). The engine holds the update rate (`GameTiming`) and the game sets it (`Game.GameFrameRate.Apply()`, first thing in every exe and test assembly; every build applies `EcsBuildRequest.FramesPerSecond` too); reading it unset throws.
 
 ## Randomness and tags
 

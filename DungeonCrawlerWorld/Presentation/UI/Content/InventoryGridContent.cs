@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Engine.Tags;
 using Game.Modules.Actions;
 using Game.Modules.Actions.Activators;
@@ -115,8 +116,7 @@ public sealed class InventoryGridContent(
     /// <summary>The shop pricing rows each cell's Item Details last asked for, rebuilt only when what they're built from changes -- one cache per cell, since Item Details and the Comparison window can ask for different cells of this grid.</summary>
     private readonly Dictionary<(int EntityId, uint? StackInstanceId, Guid DefinitionId), KeyedCache<ShopPricingRowsKey, IReadOnlyList<TooltipRow>>> _shopPricingRowsByCell = [];
     private bool _closeHookupSubscribed;
-    private bool _isRebuildingCells;
-    private bool _isRebuildCellsRequestedDuringRebuild;
+    private ContentRebuild _cellsRebuild = null!;
 
     private InventorySortOrder _sortOrder = InventorySortOrder.NameAscending;
     private string _nameFilter = string.Empty;
@@ -181,12 +181,12 @@ public sealed class InventoryGridContent(
     public (int Count, int HiddenCount)? SeveralSelected =>
         _itemSelection.IsSeveralOf(entityId) ? (_itemSelection.Count, _itemSelection.HiddenCount(entityId, _listedStacks)) : null;
 
-    /// <summary>Property setters above can fire before Initialize (e.g. InventoryTabContent wiring GridControl's events right after CreateElement) -- RebuildCells needs _hostWindow, so skip until Initialize's own unconditional rebuild has run at least once.</summary>
+    /// <summary>Property setters above can fire before Initialize (e.g. InventoryTabContent wiring GridControl's events right after CreateElement) -- rebuilding needs _hostWindow, so skip until Initialize's own unconditional rebuild has run at least once.</summary>
     private void RebuildIfInitialized()
     {
         if (_hostWindow is not null)
         {
-            RebuildCells();
+            _cellsRebuild.Run();
         }
     }
 
@@ -203,7 +203,7 @@ public sealed class InventoryGridContent(
     public void Initialize(Window hostWindow)
     {
         _hostWindow = hostWindow;
-        hostWindow.ContentResized += OnHostWindowContentResized;
+        _cellsRebuild = new ContentRebuild(hostWindow, RebuildCells);
         hostWindow.Clicked += OnEmptySpaceClicked;
 
         // Never assigned via hostWindow.SetContent (see this class's other consumer,
@@ -225,13 +225,7 @@ public sealed class InventoryGridContent(
         if (!_closeHookupSubscribed)
         {
             _closeHookupSubscribed = true;
-            var root = hostWindow;
-            while (root.ParentElement is Window parentWindow)
-            {
-                root = parentWindow;
-            }
-
-            root.Closed += _ =>
+            CellGridLayout.RootWindowOf(hostWindow).Closed += _ =>
             {
                 inventoryServices.ItemHoverDetails.EndHover(this);
                 _itemSelection.EndFor(entityId);
@@ -240,7 +234,7 @@ public sealed class InventoryGridContent(
 
         _isShopMode = mapViewState.OpenShopEntityId is not null;
         _showsCards = ComputeShowsCards();
-        RebuildCells();
+        _cellsRebuild.Run();
         _versionWatcher.HasChanged(_inventoryView.GetVersion(entityId));
     }
 
@@ -264,55 +258,10 @@ public sealed class InventoryGridContent(
     /// <summary>True when this grid represents the shop's own side of a buy/sell (BuyMultiplier pricing), false for the paying side (SellMultiplier pricing) -- ordinarily entityId == shopEntityId, but tradeGridIsShopSide overrides this for the trade window's own two columns, neither of which is ever the real shop entity. See tradeGridIsShopSide's own doc comment (constructor parameter list).</summary>
     private bool IsThisGridTheShop(int shopEntityId) => tradeGridIsShopSide ?? entityId == shopEntityId;
 
-    /// <summary>
-    /// shopEntityId's own current stock of itemDefinitionId, plus whatever's currently staged in
-    /// the trade window's shop-side column for that same item (if a trade window even exists) --
-    /// what a trade grid's own cells (this file, via EffectiveStockForThisGrid below) and
-    /// TradeWindow's own Header: Player Value/Shop Value computation both price against, instead of
-    /// a bare ShopStockPricing.GetTotalStock(shopEntityId, ...) call. A stack staged in the
-    /// trade-shop column has already physically moved off the real shop entity (a plain
-    /// InventoryActions.MoveTradeOfferUnits, see UiInputController.ResolveTradeAwareItemDrag's "Shop
-    /// grid &lt;-&gt; Trade: shop column" branch), but hasn't actually left the shop's *true*
-    /// ownership yet -- no Gold has changed hands, the trade could still be cancelled. Without this,
-    /// a stack that has entirely left the shop's own pool reads as 0 stock, which
-    /// ShopStockPricing.ComputeBulkPrice/ComputeBulkBreakdown clamp down to a single stock level --
-    /// pricing only 1 unit of a bulk stack regardless of its real Quantity (confirmed live as the
-    /// trade window's own "buying 5 scrolls back out of the trade column only charges for 1" bug).
-    /// A no-op (equal to the plain GetTotalStock call) whenever no trade window exists at all, or
-    /// shopEntityId somehow already *is* the trade-shop entity (never true in practice, just
-    /// defensive). Static and internal, not an instance method here -- TradeWindow's own Header
-    /// computation needs the identical correction without owning an InventoryGridContent instance
-    /// of its own. Deliberately NOT used for the real shop's own grid or the player's own grid while
-    /// shop mode is active outside a trade column (see EffectiveStockForThisGrid) -- ShopActions.
-    /// TryBuyFromShop/TrySellToShop, the methods that actually charge/cap a direct buy or sell, only
-    /// ever read the shop's plain physical stock, so pricing/gating those two grids against the
-    /// trade-inclusive total here would let the displayed price and eligibility disagree with what
-    /// a direct Buy/Sell (or a plain drag, bypassing the trade window entirely) actually
-    /// charges.
-    /// </summary>
-    internal static int GetEffectiveShopStock(ShopView shopView, MapViewState mapViewState, int shopEntityId, Guid itemDefinitionId)
-    {
-        var stock = shopView.GetTotalStock(shopEntityId, itemDefinitionId);
-        if (mapViewState.ReservedEntityIds?.TradeOfferShopEntityId is { } tradeShopEntityId && tradeShopEntityId != shopEntityId)
-        {
-            stock += shopView.GetTotalStock(tradeShopEntityId, itemDefinitionId);
-        }
-
-        return stock;
-    }
-
-    /// <summary>
-    /// The stock level THIS grid's own pricing/eligibility/status reads should walk -- GetEffectiveShopStock's
-    /// trade-inclusive total only while this grid genuinely is one of the trade window's own two
-    /// columns (tradeGridIsShopSide is not null), the shop's plain physical stock otherwise (the
-    /// real shop's own grid, or the player's own grid while shop mode is active but no trade column
-    /// is involved). See GetEffectiveShopStock's own doc comment for why the two grids must not
-    /// share the trade-inclusive number.
-    /// </summary>
+    /// <summary>How many of itemDefinitionId this grid prices against: the shop's own, and in a trade column those staged with it, as the trade itself does (ShopDeals.ShopStockOf).</summary>
+    /// <remarks>A direct buy or sale is charged against the shop's own stock alone, so every other grid shows that.</remarks>
     private int EffectiveStockForThisGrid(int shopEntityId, Guid itemDefinitionId) =>
-        tradeGridIsShopSide is not null
-            ? GetEffectiveShopStock(_shopView, mapViewState, shopEntityId, itemDefinitionId)
-            : _shopView.GetTotalStock(shopEntityId, itemDefinitionId);
+        _shopView.GetStock(shopEntityId, tradeGridIsShopSide is null ? null : mapViewState.ReservedEntityIds?.TradeOfferShopEntityId, itemDefinitionId);
 
     public void Update(GameTime gameTime)
     {
@@ -321,16 +270,16 @@ public sealed class InventoryGridContent(
         {
             _isShopMode = shopModeNow;
             _showsCards = ComputeShowsCards();
-            RebuildCells();
+            _cellsRebuild.Run();
         }
         else if (ComputeShowsCards() != _showsCards)
         {
             _showsCards = !_showsCards;
-            RebuildCells();
+            _cellsRebuild.Run();
         }
         else if (_versionWatcher.HasChanged(_inventoryView.GetVersion(entityId)))
         {
-            RebuildCells();
+            _cellsRebuild.Run();
         }
 
         UpdateHover();
@@ -434,9 +383,9 @@ public sealed class InventoryGridContent(
 
         if (cell is ShopItemStackCell shopCell)
         {
-            shopCell.SetPrice(ComputeShopTotalPrice(definition, stack.Quantity), stack.Quantity);
+            shopCell.SetPrice(inputs.IsTrading ? PriceOf(cell.StackInstanceId, TransferAmount.Whole, shopEntityId) : 0, stack.Quantity);
             shopCell.SetStockStatus(ComputeShopStockStatus(definition), IsThisGridTheShop(shopEntityId));
-            shopCell.DealablePrice = cell.DealableQuantity is > 0 and { } quantity ? PriceOf(cell.StackInstanceId, quantity, shopEntityId) : 0;
+            shopCell.DealablePrice = cell.DealableQuantity is > 0 and { } quantity ? PriceOf(cell.StackInstanceId, TransferAmount.Exactly(quantity), shopEntityId) : 0;
         }
     }
 
@@ -472,25 +421,33 @@ public sealed class InventoryGridContent(
     }
 
     /// <summary>Whether a stack in the player's trade column would refuse the trade whatever the shop gave for it: the shop is at its cap for the item, say.</summary>
-    private bool StopsTheTrade(uint stackInstanceId, int shopEntityId)
-    {
-        var offeredForNothing = new ShopDeal(
-            world.PlayerEntityId,
-            shopEntityId,
-            new ShopDealSide(entityId, [new ShopDealStack(stackInstanceId, TransferAmount.Whole)], 0),
-            new ShopDealSide(mapViewState.ReservedEntityIds?.TradeOfferShopEntityId ?? shopEntityId, [], 0));
-        return inventoryServices.ShopCommands.EvaluateDeal(offeredForNothing).Refusal is not (ShopDealRefusal.None or ShopDealRefusal.OfferTooLow);
-    }
+    private bool StopsTheTrade(uint stackInstanceId, int shopEntityId) =>
+        OfferedForNothing(stackInstanceId, TransferAmount.Whole, shopEntityId).Refusal is not (ShopDealRefusal.None or ShopDealRefusal.OfferTooLow);
 
-    /// <summary>What quantity units of a stack are bought or sold for now.</summary>
-    private int PriceOf(uint stackInstanceId, int quantity, int shopEntityId) => IsThisGridTheShop(shopEntityId)
-        ? inventoryServices.ShopCommands.GetPurchasePrice(world.PlayerEntityId, shopEntityId, entityId, [stackInstanceId], TransferAmount.Exactly(quantity))
-        : inventoryServices.ShopCommands.GetSalePrice(world.PlayerEntityId, shopEntityId, entityId, [stackInstanceId], TransferAmount.Exactly(quantity));
+    /// <summary>What the trade makes of amount of a stack in the player's trade column with nothing asked for it.</summary>
+    private ShopDealValuation OfferedForNothing(uint stackInstanceId, TransferAmount amount, int shopEntityId) => inventoryServices.ShopCommands.EvaluateDeal(new ShopDeal(
+        world.PlayerEntityId,
+        shopEntityId,
+        new ShopDealSide(entityId, [new ShopDealStack(stackInstanceId, amount)], 0),
+        new ShopDealSide(mapViewState.ReservedEntityIds?.TradeOfferShopEntityId ?? shopEntityId, [], 0)));
+
+    /// <summary>What amount of a stack is bought or sold for now, or in the player's trade column, what it counts for in the trade.</summary>
+    private int PriceOf(uint stackInstanceId, TransferAmount amount, int shopEntityId)
+    {
+        if (tradeGridIsShopSide is false)
+        {
+            return OfferedForNothing(stackInstanceId, amount, shopEntityId).PlayerOfferValue;
+        }
+
+        return IsThisGridTheShop(shopEntityId)
+            ? inventoryServices.ShopCommands.GetPurchasePrice(world.PlayerEntityId, shopEntityId, entityId, [stackInstanceId], amount)
+            : inventoryServices.ShopCommands.GetSalePrice(world.PlayerEntityId, shopEntityId, entityId, [stackInstanceId], amount);
+    }
 
     /// <summary>Reports the cell under the pointer to ItemHoverDetails with how many updates it has been hovered, or that none is -- the count restarts when the cell changes.</summary>
     private void UpdateHover()
     {
-        var candidate = FindHoverCandidate();
+        var candidate = CellGridLayout.HoveredOf(_cells);
 
         var hoveredFrames = _hoverTimer.Update(candidate);
 
@@ -591,13 +548,9 @@ public sealed class InventoryGridContent(
 
         var effectiveStock = inputs.EffectiveStock;
 
-        if (!isThisGridTheShop)
+        if (!isThisGridTheShop && ShopDeals.SaleRefusalOf(shop, definition, effectiveStock) != ShopDealRefusal.None)
         {
-            var maximumShopStock = definition.MaximumShopStock ?? ShopStockPricing.DefaultMaximumShopStock;
-            if (!ShopActions.CanTrade(shop, definition) || effectiveStock >= maximumShopStock)
-            {
-                return [new TooltipRow("Shop will not buy", string.Empty, UnfavorableStatusColor)];
-            }
+            return [new TooltipRow("Shop will not buy", string.Empty, UnfavorableStatusColor)];
         }
 
         var preferredStockLevel = inputs.PreferredStockLevel;
@@ -668,19 +621,6 @@ public sealed class InventoryGridContent(
         _ => Color.White,
     };
 
-    private InventoryItemStackCell? FindHoverCandidate()
-    {
-        foreach (var cell in _cells)
-        {
-            if (cell.IsPointerOver)
-            {
-                return cell;
-            }
-        }
-
-        return null;
-    }
-
     public void DrawContent(GameTime gameTime)
     {
         // Nothing to draw directly -- every stack is its own child InventoryItemStackCell,
@@ -698,8 +638,6 @@ public sealed class InventoryGridContent(
         _shopPricingRowsByCell.Clear();
         inventoryServices.ItemHoverDetails.EndHover(this);
     }
-
-    private void OnHostWindowContentResized(Element _) => RebuildCells();
 
     /// <summary>Clicking a cell selects its stack, and picks it for a comparison; with Ctrl or Shift held it changes what is selected with it (ItemSelection.Click).</summary>
     private void OnCellClicked(Element element)
@@ -860,7 +798,7 @@ public sealed class InventoryGridContent(
         }
     }
 
-    private bool TryGetPlayerItem(uint stackInstanceId, out ItemDefinition item)
+    private bool TryGetPlayerItem(uint stackInstanceId, [MaybeNullWhen(false)] out ItemDefinition item)
     {
         if (_inventoryView.TryGetStack(world.PlayerEntityId, stackInstanceId, out var stack) &&
             InventoryQueries.TryResolveEffectiveItem(_itemCatalog, in stack, out item))
@@ -868,7 +806,7 @@ public sealed class InventoryGridContent(
             return true;
         }
 
-        item = null!;
+        item = null;
         return false;
     }
 
@@ -1044,13 +982,13 @@ public sealed class InventoryGridContent(
         var isShopSecondary = _shopView.IsTradingShop(secondaryTargetEntityId);
         if (cell.EntityId == world.PlayerEntityId)
         {
-            move = isShopSecondary ? _stackMoves.Sale(world.PlayerEntityId, secondaryTargetEntityId, holderEntityId: world.PlayerEntityId, stacks) : _stackMoves.Transfer("Give", cell.EntityId, secondaryTargetEntityId, stacks);
+            move = isShopSecondary ? _stackMoves.Sale(world.PlayerEntityId, secondaryTargetEntityId, holderEntityId: world.PlayerEntityId, stacks) : _stackMoves.Transfer(StackMove.GiveText, cell.EntityId, secondaryTargetEntityId, stacks);
             return true;
         }
 
         if (cell.EntityId == secondaryTargetEntityId)
         {
-            move = isShopSecondary ? _stackMoves.Purchase(world.PlayerEntityId, secondaryTargetEntityId, holderEntityId: secondaryTargetEntityId, stacks) : _stackMoves.Transfer("Take", cell.EntityId, world.PlayerEntityId, stacks);
+            move = isShopSecondary ? _stackMoves.Purchase(world.PlayerEntityId, secondaryTargetEntityId, holderEntityId: secondaryTargetEntityId, stacks) : _stackMoves.Transfer(StackMove.TakeText, cell.EntityId, world.PlayerEntityId, stacks);
             return true;
         }
 
@@ -1062,10 +1000,10 @@ public sealed class InventoryGridContent(
         getSecondaryTargetEntityId() is { } secondaryTargetEntityId &&
         secondaryTargetEntityId != world.PlayerEntityId;
 
-    /// <summary>A cell of the player's own inventory holding something that may leave it, while no shop is open: where Drop is offered.</summary>
+    /// <summary>A cell of the player's own inventory holding something that may leave it: where Drop is offered, disabled while a shop is open (ActionTargetingController.CanArmDrop).</summary>
     /// <remarks>Never a corpse's, a container's, a shop's or a trade offer's cell. A loot box never leaves its owner (CanTrade), so it isn't offered.</remarks>
     private bool IsPlayersOwnDropCell(InventoryItemStackCell cell) =>
-        cell.EntityId == world.PlayerEntityId && cell.CanTrade && mapViewState.OpenShopEntityId is null;
+        cell.EntityId == world.PlayerEntityId && cell.CanTrade;
 
     /// <summary>
     /// A trade column's stacks out of the trade -- its menu's "Remove from trade" and its double-click (RebuildCells) --
@@ -1085,43 +1023,6 @@ public sealed class InventoryGridContent(
         return false;
     }
 
-    /// <summary>Rebuilds every cell, again if the host's content width changed while doing so.</summary>
-    /// <remarks>
-    /// Filling the grid can make it overflow, which shows the host's scrollbar, which narrows its
-    /// content and changes the column count -- raising ContentResized back into this method. That
-    /// nested request is recorded and served by another pass once the current one finishes, rather
-    /// than rebuilding the cells out from under the pass still adding them. The layout batch makes
-    /// the host settle its scrollbar once per pass instead of on every cell closed or added.
-    /// </remarks>
-    private void RebuildCells()
-    {
-        if (_isRebuildingCells)
-        {
-            _isRebuildCellsRequestedDuringRebuild = true;
-            return;
-        }
-
-        _isRebuildingCells = true;
-        try
-        {
-            do
-            {
-                _isRebuildCellsRequestedDuringRebuild = false;
-                using (_hostWindow.BeginLayoutBatch())
-                {
-                    RebuildCellsForCurrentContentSize();
-                }
-            }
-            while (_isRebuildCellsRequestedDuringRebuild);
-        }
-        finally
-        {
-            _isRebuildingCells = false;
-        }
-
-        ReleaseStacksThatCannotStaySelected();
-    }
-
     /// <summary>The stack shown by the cell the open context menu was opened for, or null when it was opened for none of this grid's cells.</summary>
     private uint? FindContextMenuTargetStack()
     {
@@ -1137,7 +1038,7 @@ public sealed class InventoryGridContent(
     }
 
     /// <remarks>A context menu open for one of the old cells moves to the new cell showing the same stack, so its highlight stays; with none, it highlights nothing.</remarks>
-    private void RebuildCellsForCurrentContentSize()
+    private void RebuildCells()
     {
         var contextMenuTargetStack = FindContextMenuTargetStack();
         elementPoolService.CloseAllChildren(_hostWindow);
@@ -1159,7 +1060,7 @@ public sealed class InventoryGridContent(
                 continue;
             }
 
-            if (_nameFilter.Length > 0 && !definition.Name.Contains(_nameFilter, StringComparison.OrdinalIgnoreCase))
+            if (!CellGridLayout.MatchesName(_nameFilter, definition.Name))
             {
                 continue;
             }
@@ -1172,16 +1073,14 @@ public sealed class InventoryGridContent(
         _listedStacks.Clear();
         _listedStacks.AddRange(_reusableCellEntries.Select(static entry => entry.StackInstanceId));
 
-        var columns = ComputeColumnCount();
         var cellSize = ActiveCellSize;
+        var layout = CellGridLayout.Fitting(_hostWindow.ContentSize.X, cellSize, CellGap);
+        var columns = layout.Columns;
 
         for (var i = 0; i < _reusableCellEntries.Count; i++)
         {
             var entry = _reusableCellEntries[i];
-
-            var column = i % columns;
-            var row = i / columns;
-            var position = new Vector2(column * (cellSize.X + CellGap), row * (cellSize.Y + CellGap));
+            var position = layout.PositionOf(i);
 
             var options = new ElementOptions
             {
@@ -1281,9 +1180,7 @@ public sealed class InventoryGridContent(
         {
             for (var i = _reusableCellEntries.Count; i < InventoryCapacity.MaxNonPlayerStackCount; i++)
             {
-                var column = i % columns;
-                var row = i / columns;
-                var position = new Vector2(column * (cellSize.X + CellGap), row * (cellSize.Y + CellGap));
+                var position = layout.PositionOf(i);
 
                 var emptyCell = elementPoolService.CreateElement<EmptyTradeSlotCell>(_hostWindow, new ElementOptions
                 {
@@ -1303,7 +1200,7 @@ public sealed class InventoryGridContent(
                 Hierarchy = new ElementHierarchyOptions { CanContainChildren = false },
                 Layout = new ElementLayoutOptions
                 {
-                    RelativePosition = new Vector2(0, _reusableCellEntries.Count / columns * (cellSize.Y + CellGap)),
+                    RelativePosition = layout.PositionOf(_reusableCellEntries.Count),
                     Size = new Vector2(columns * (cellSize.X + CellGap) - CellGap, cellSize.Y),
                     DisplayMode = ElementDisplayMode.Fixed,
                     IsTransparent = true,
@@ -1329,46 +1226,14 @@ public sealed class InventoryGridContent(
         UpdateCompareState();
         _shopDealInputs = null;
         UpdateShopDeals();
-    }
-
-    private int ComputeColumnCount()
-    {
-        var cellSize = ActiveCellSize;
-        return System.Math.Max(1, (int)((_hostWindow.ContentSize.X + CellGap) / (cellSize.X + CellGap)));
-    }
-
-    /// <summary>
-    /// 0 outside shop mode or when the open shop's own ShopComponent can't be resolved.
-    /// isThisGridTheShop is the direction rule: this grid
-    /// showing the shop's own stock prices a purchase, the player's own grid prices a sale. The real
-    /// bulk-priced total for the whole stack -- what actually gets charged -- not a per-unit price;
-    /// the cell itself no longer shows a per-unit breakdown (see ShopItemStackCell.SetPrice), the
-    /// hover tooltip's own band table/receipt covers that in full.
-    /// </summary>
-    private int ComputeShopTotalPrice(ItemDefinition definition, int quantity)
-    {
-        if (mapViewState.OpenShopEntityId is not { } shopEntityId || !_shopView.TryGetTradingShop(shopEntityId, out var shop))
-        {
-            return 0;
-        }
-
-        shop = _shopView.ResolveEffectiveShop(shop, world.PlayerEntityId);
-
-        var isThisGridTheShop = IsThisGridTheShop(shopEntityId);
-        var effectiveStock = EffectiveStockForThisGrid(shopEntityId, definition.Id);
-        var preferredStockLevel = _shopView.GetPreferredStockLevel(shopEntityId, definition.Id);
-        return isThisGridTheShop
-            ? ShopStockPricing.ComputeBulkBuyPrice(effectiveStock, preferredStockLevel, shop, definition, (ushort)quantity)
-            : ShopStockPricing.ComputeBulkSellPrice(effectiveStock, preferredStockLevel, shop, definition, (ushort)quantity);
+        ReleaseStacksThatCannotStaySelected();
     }
 
     /// <summary>
     /// The shop's own stock status for definition -- always keyed off the shop entity regardless of
     /// which grid is being built (the shop's own grid or the player's own grid while shop mode is
-    /// active both describe the same shop's stock, see ComputeShopTotalPrice's own doc comment for
-    /// the matching isThisGridTheShop direction rule). Normal (no color) outside shop mode or when
-    /// the open shop's own ShopComponent can't be resolved -- same fallback ComputeShopTotalPrice
-    /// uses.
+    /// active both describe the same shop's stock). Normal (no color) outside shop mode or when
+    /// the open shop's own ShopComponent can't be resolved.
     /// </summary>
     private StockStatus ComputeShopStockStatus(ItemDefinition definition)
     {

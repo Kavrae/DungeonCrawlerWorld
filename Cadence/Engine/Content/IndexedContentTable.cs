@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Collections.Concurrent;
 
 namespace Engine.Content;
@@ -8,7 +9,7 @@ public interface IIndexedContentTable
     string TableName { get; }
 
     /// <summary>Where record id was read from, a redirect not followed; false for a Guid no layer holds enabled.</summary>
-    bool TryGetLocation(Guid id, out ContentRecordLocation location);
+    bool TryGetLocation(Guid id, [MaybeNullWhen(false)] out ContentRecordLocation location);
 
     /// <summary>In layer: how many records it wins, how many of those are decoded so far, and how many of its lines failed and were left out.</summary>
     ContentTableCounts CountIn(ContentLayer layer);
@@ -79,11 +80,11 @@ public sealed class IndexedContentTable<T, TSummary>(ContentReadState state, str
         [.. index().Entries.Where(entry => ReferenceEquals(entry.Layer, layer) && entry.Beneath is not null).Select(entry => entry.Id)];
 
     /// <summary>The record id names -- itself, or what its redirects lead to -- decoded the first time and the same instance after; a record that fails to decode is left out for the lower layer's it replaced; false when no layer holds it enabled or none of those decodes.</summary>
-    public bool TryLoad(Guid id, out T value)
+    public bool TryLoad(Guid id, [MaybeNullWhen(false)] out T value)
     {
         if (!index().TryResolve(id, out var entry))
         {
-            value = null!;
+            value = null;
             return false;
         }
 
@@ -94,21 +95,24 @@ public sealed class IndexedContentTable<T, TSummary>(ContentReadState state, str
     /// <param name="problemsOf">Every check a record fails; empty when it passes.</param>
     /// <param name="reportFailure">Where each problem of a save's record goes.</param>
     /// <exception cref="InvalidOperationException">A master or mod record fails its checks: those are checked before a game starts, so it can't be left out quietly.</exception>
-    public bool TryLoadChecked(Guid id, Func<T, IReadOnlyList<string>> problemsOf, Action<ContentFailure> reportFailure, out T value)
+    public bool TryLoadChecked(Guid id, Func<T, IReadOnlyList<string>> problemsOf, Action<ContentFailure> reportFailure, [MaybeNullWhen(false)] out T value)
     {
         if (!index().TryResolve(id, out var entry))
         {
-            value = null!;
+            value = null;
             return false;
         }
 
-        var found = TryLoadEntry(entry, out value);
-        while (found && !PassesChecks(entry, problemsOf(value), reportFailure))
+        for (var found = TryLoadEntry(entry, out value); found && value is not null; found = TryLoadBeneath(entry, out value))
         {
-            found = TryLoadBeneath(entry, out value);
+            if (PassesChecks(entry, problemsOf(value), reportFailure))
+            {
+                return true;
+            }
         }
 
-        return found;
+        value = null;
+        return false;
     }
 
     /// <summary>Decodes each of ids that isn't yet, so a later TryLoad finds it at once.</summary>
@@ -120,11 +124,11 @@ public sealed class IndexedContentTable<T, TSummary>(ContentReadState state, str
         }
     }
 
-    public bool TryGetLocation(Guid id, out ContentRecordLocation location)
+    public bool TryGetLocation(Guid id, [MaybeNullWhen(false)] out ContentRecordLocation location)
     {
         if (!index().TryGet(id, out var entry))
         {
-            location = null!;
+            location = null;
             return false;
         }
 
@@ -140,26 +144,27 @@ public sealed class IndexedContentTable<T, TSummary>(ContentReadState state, str
         return new ContentTableCounts(entries.Count, entries.Count(entry => IsLoaded(entry.Id)), leftOut);
     }
 
-    private bool TryLoadEntry(ContentIndexEntry<TSummary> entry, out T value)
+    /// <remarks>A record already found not to load is refused without the lock, as a loaded one is given: neither waits for another thread's decode.</remarks>
+    private bool TryLoadEntry(ContentIndexEntry<TSummary> entry, [MaybeNullWhen(false)] out T value)
     {
-        if (TryGetLoaded(entry.Id, out value))
+        if (_valuesById.TryGetValue(entry.Id, out value))
         {
-            return true;
+            return value is not null;
         }
 
         lock (state.LoadLock)
         {
-            if (TryGetLoaded(entry.Id, out value))
+            if (_valuesById.TryGetValue(entry.Id, out value))
             {
-                return true;
+                return value is not null;
             }
 
-            return !_valuesById.ContainsKey(entry.Id) && TryDecodeDownFrom(entry, out value);
+            return TryDecodeDownFrom(entry, out value);
         }
     }
 
     /// <summary>Leaves out the record loaded for entry so far and loads in its place the lower layer's it replaced; false when there is none that decodes.</summary>
-    private bool TryLoadBeneath(ContentIndexEntry<TSummary> entry, out T value)
+    private bool TryLoadBeneath(ContentIndexEntry<TSummary> entry, [MaybeNullWhen(false)] out T value)
     {
         lock (state.LoadLock)
         {
@@ -169,13 +174,13 @@ public sealed class IndexedContentTable<T, TSummary>(ContentReadState state, str
             }
 
             MarkFailed(entry.Id);
-            value = null!;
+            value = null;
             return false;
         }
     }
 
     /// <summary>Decodes entry, else each lower layer's record it replaced in turn, as a whole-table read does; called under the load lock.</summary>
-    private bool TryDecodeDownFrom(ContentIndexEntry<TSummary> entry, out T value)
+    private bool TryDecodeDownFrom(ContentIndexEntry<TSummary> entry, [MaybeNullWhen(false)] out T value)
     {
         for (ContentIndexEntry<TSummary>? candidate = entry; candidate is not null; candidate = candidate.Beneath)
         {
@@ -194,7 +199,7 @@ public sealed class IndexedContentTable<T, TSummary>(ContentReadState state, str
         }
 
         MarkFailed(entry.Id);
-        value = null!;
+        value = null;
         return false;
     }
 
@@ -224,13 +229,6 @@ public sealed class IndexedContentTable<T, TSummary>(ContentReadState state, str
         _entriesById.TryGetValue(entry.Id, out var used) ? used : entry;
 
     private bool IsLoaded(Guid id) => _valuesById.TryGetValue(id, out var value) && value is not null;
-
-    private bool TryGetLoaded(Guid id, out T value)
-    {
-        _valuesById.TryGetValue(id, out var stored);
-        value = stored!;
-        return stored is not null;
-    }
 
     private void MarkLoaded(ContentIndexEntry<TSummary> entry, T value)
     {

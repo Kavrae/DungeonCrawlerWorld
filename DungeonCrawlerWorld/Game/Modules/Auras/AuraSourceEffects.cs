@@ -36,6 +36,22 @@ public static class AuraSourceEffects
         sources.Add(entityId, new AuraSourceComponent(auraId, power, size));
     }
 
+    /// <summary>Ends entityId's unkeyed source of the aura on expiresAtFrame, in place of any end already set for that aura; its other auras' are untouched.</summary>
+    public static void ExpireAt(MultiComponentPool<AuraSourceExpiryComponent> expiries, int entityId, byte auraId, uint expiresAtFrame)
+    {
+        for (var denseIndex = expiries.GetFirstDenseIndex(entityId); denseIndex != -1; denseIndex = expiries.GetNextDenseIndex(denseIndex))
+        {
+            if (expiries.GetReadonlyByDenseIndex(denseIndex).AuraId == auraId)
+            {
+                using var expiry = expiries.WriteByDenseIndex(denseIndex);
+                expiry.Value.ExpiresAtFrame = expiresAtFrame;
+                return;
+            }
+        }
+
+        expiries.Add(entityId, new AuraSourceExpiryComponent(auraId, expiresAtFrame));
+    }
+
     /// <summary>Removes entityId's unkeyed source of the aura, if it has one.</summary>
     public static void Revoke(MultiComponentPool<AuraSourceComponent> sources, EventBus eventBus, int entityId, byte auraId) =>
         RemoveFirstMatching(sources, eventBus, entityId, auraId, AuraSourceComponent.NoHeldGrantKey);

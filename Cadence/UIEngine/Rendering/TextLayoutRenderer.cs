@@ -21,6 +21,9 @@ namespace UIEngine.Rendering;
 /// colours and with no outline, in a square as tall as the line. One with no
 /// sprite to draw has its character centred in the same square, in the text's colour and never bold or slanted.
 /// </para>
+/// <para>
+/// A line the target's clip hides is skipped, with a line's height to spare either side for what a glyph draws past its line.
+/// </para>
 /// </remarks>
 public static class TextLayoutRenderer
 {
@@ -59,6 +62,12 @@ public static class TextLayoutRenderer
         var regularBaselineY = fontMeasurer.GetFace(TextEmphasis.None).BaselineY;
         foreach (var segment in textLayout.Segments)
         {
+            var lineTop = origin.Y + LineTop(textLayout, segment.LineIndex);
+            if (!target.CouldShowBetween(lineTop - textLayout.LineHeight, lineTop + textLayout.LineHeight * 2f))
+            {
+                continue;
+            }
+
             if (segment.Style.Icon is { } spriteId)
             {
                 var iconTopLeft = origin + new Vector2(MathF.Round(segment.X), LineTop(textLayout, segment.LineIndex));

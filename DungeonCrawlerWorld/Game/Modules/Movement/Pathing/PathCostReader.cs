@@ -66,8 +66,9 @@ public sealed class PathCostReader(Game.World.World world, AuraField auraField, 
         _area = area;
         if (_cachedCosts.Length < area.TileCount)
         {
-            _cachedCosts = new float[area.TileCount];
-            _cachedGenerations = new uint[area.TileCount];
+            var capacity = System.Math.Max(area.TileCount, _cachedCosts.Length * 2);
+            _cachedCosts = new float[capacity];
+            _cachedGenerations = new uint[capacity];
             _generation = 0;
         }
 

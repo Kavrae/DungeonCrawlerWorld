@@ -219,12 +219,10 @@ public ref struct NpcDecisionContext : IDecisionContext
 
         var position = Transform.Position;
         var size = Transform.Size;
-        var footprintMaxXExclusive = position.X + size.X;
-        var footprintMaxYExclusive = position.Y + size.Y;
-        foreach (var cell in _services.OccupiedCells.GetOccupiedCellsIn(position.X - 1, position.Y - 1, footprintMaxXExclusive + 1, footprintMaxYExclusive + 1, position.Z))
+        foreach (var cell in _services.OccupiedCells.GetOccupiedCellsIn(position.X - 1, position.Y - 1, position.X + size.X + 1, position.Y + size.Y + 1, position.Z))
         {
             var tile = cell.Position;
-            if (tile.X >= position.X && tile.X < footprintMaxXExclusive && tile.Y >= position.Y && tile.Y < footprintMaxYExclusive)
+            if (TileFootprint.Contains(position, size, tile))
             {
                 continue;
             }
@@ -305,12 +303,6 @@ public ref struct NpcDecisionContext : IDecisionContext
     }
 
     /// <summary>How many tiles tile is from its footprint, Chebyshev: 0 on it, 1 beside it.</summary>
-    public readonly int DistanceFromFootprint(Vector3Int tile)
-    {
-        var position = Transform.Position;
-        var size = Transform.Size;
-        var distanceX = System.Math.Max(0, System.Math.Max(position.X - tile.X, tile.X - (position.X + size.X - 1)));
-        var distanceY = System.Math.Max(0, System.Math.Max(position.Y - tile.Y, tile.Y - (position.Y + size.Y - 1)));
-        return System.Math.Max(distanceX, distanceY);
-    }
+    public readonly int DistanceFromFootprint(Vector3Int tile) =>
+        GridDistance.ChebyshevDistance(Transform.Position, Transform.Size, tile, new Vector2Byte(1, 1));
 }

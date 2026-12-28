@@ -19,8 +19,7 @@ public static class ActionTagQueries
         var actionIds = new List<Guid>();
         entityActions.CopyActionIds(entityId, actionIds);
 
-        var counts = new Dictionary<GameplayTag, int>();
-        var actionCategories = new HashSet<GameplayTag>();
+        var categories = new TagCategoryCounter(gameplayTags, IsCategory);
         foreach (var actionId in actionIds)
         {
             if (entityActions.IsCore(actionId) || !entityActions.TryGetEffectiveAction(entityId, actionId, out var definition))
@@ -28,40 +27,10 @@ public static class ActionTagQueries
                 continue;
             }
 
-            actionCategories.Clear();
-            foreach (var tag in definition.Tags)
-            {
-                for (var category = tag; IsCategory(gameplayTags, category); category = category.Parent)
-                {
-                    actionCategories.Add(category);
-                }
-            }
-
-            foreach (var category in actionCategories)
-            {
-                counts[category] = counts.GetValueOrDefault(category) + 1;
-            }
+            categories.Count(definition.Tags);
         }
 
-        var result = new List<(GameplayTag Tag, int Count)>(counts.Count);
-        foreach (var (tag, count) in counts)
-        {
-            result.Add((tag, count));
-        }
-
-        result.Sort((a, b) =>
-        {
-            var byCount = b.Count.CompareTo(a.Count);
-            if (byCount != 0)
-            {
-                return byCount;
-            }
-
-            var byDisplayName = string.CompareOrdinal(gameplayTags.GetDisplayName(a.Tag), gameplayTags.GetDisplayName(b.Tag));
-            return byDisplayName != 0 ? byDisplayName : string.CompareOrdinal(a.Tag.Name, b.Tag.Name);
-        });
-
-        return result;
+        return categories.MostPopulatedFirst();
     }
 
     private static bool IsCategory(GameplayTagRegistry gameplayTags, GameplayTag tag) =>

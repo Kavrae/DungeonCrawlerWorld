@@ -68,18 +68,8 @@ public sealed class HotbarController
             options.Add(StackMove.Drop(_playerItemDrops, itemName, new ItemStackInstanceIds([stack.StackInstanceId]), [stack.Quantity], slot).ToOption(_amountPrompt));
         }
 
-        options.Add(new DropdownOption("Unbind", null, true, () => Unbind(slot)));
+        options.Add(new DropdownOption("Unbind", null, true, () => _hotbarContent.ClearSlot(slot)));
         _contextMenuController.Open(new Vector2(position.X, position.Y), options, _hotbarContent.FindSlotElement(slot));
-    }
-
-    /// <summary>Clears slot, and the armed slot if it was this one -- whatever was armed from it stays armed, confirmed by a map click.</summary>
-    private void Unbind(HotkeySlot slot)
-    {
-        _hotbarContent.ClearSlot(slot);
-        if (_mapViewState.ArmedSlot == slot)
-        {
-            _mapViewState.ArmedSlot = null;
-        }
     }
 
     /// <summary>Called by UiInputController every frame with its own hit-test result -- null if the cursor isn't over a bound hotbar slot, or during an active drag (see UiInputController's own suppression). Also drives the summary popup (see UpdateSummary) every call, not just when candidateSlot itself changes -- MapViewState.ArmedSlot can change from elsewhere (see ActionTargetingController), and this is the only place ticked every frame that knows to check for it.</summary>

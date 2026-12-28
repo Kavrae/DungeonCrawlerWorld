@@ -612,7 +612,7 @@ public sealed class AuraField
             var falloff = FalloffOf(auraId);
             foreach (var (position, power, size) in _remainingSourcesScratch)
             {
-                if (DistanceToRectangle(position, minX, minY, maxX, maxY) <= size)
+                if (GridDistance.ManhattanDistanceToRectangle(position, minX, minY, maxX, maxY) <= size)
                 {
                     _auraGrid.RaiseSource(position, power, size, falloff, auraId);
                     raised = true;
@@ -639,10 +639,6 @@ public sealed class AuraField
             CollectTerrainSources(auraId, minX, minY, maxXExclusive, maxYExclusive, layer: -1);
         }
     }
-
-    /// <summary>The Manhattan distance from position to the nearest tile of the rectangle; 0 inside it.</summary>
-    private static int DistanceToRectangle(Vector3Int position, int minX, int minY, int maxXExclusive, int maxYExclusive) =>
-        Math.Max(Math.Max(minX - position.X, position.X - (maxXExclusive - 1)), 0) + Math.Max(Math.Max(minY - position.Y, position.Y - (maxYExclusive - 1)), 0);
 
     /// <summary>Raises again every source within reach of a wall written or removed, over the walls as they are now.</summary>
     /// <remarks>

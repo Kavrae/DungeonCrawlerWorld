@@ -361,6 +361,22 @@ public sealed class FallingTests
     }
 
     [TestMethod]
+    public void AFreeGroundCell_IsTheOneNearestInAStraightLine_ClearOfWallsAndCreatures()
+    {
+        var harness = CreateHarness();
+        var origin = LandingTile;
+        harness.PutWallAt(origin);
+        harness.PutWallAt(origin with { Y = origin.Y - 1 });
+        harness.Spawn(Goblin.Id, origin with { X = origin.X - 1 });
+
+        var nearest = Game.Floors.FloorBuilder.FindFreeGroundCellNear(harness.Build.World, origin);
+
+        Assert.AreEqual(1, System.Math.Abs(nearest.X - origin.X) + System.Math.Abs(nearest.Y - origin.Y), "A side neighbour before a corner.");
+        Assert.AreEqual(-1, harness.Build.World.GetEntityIdAt(nearest));
+        Assert.IsFalse(harness.Build.World.IsCellBlocked(nearest));
+    }
+
+    [TestMethod]
     public void SeveralStacksDroppedTogether_AreOnePileOneHitAndOneLock()
     {
         var harness = CreateHarness();

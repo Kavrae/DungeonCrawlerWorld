@@ -19,6 +19,9 @@ namespace Presentation.UI.Actions;
 /// <summary>What an Actions window cell stands for: one of the player's actions, or a menu command.</summary>
 public readonly record struct ActionCellSubject(Guid? ActionId, Guid? MenuCommandId)
 {
+    /// <summary>Whichever of the two is set.</summary>
+    public Guid Id => ActionId ?? MenuCommandId ?? Guid.Empty;
+
     public static ActionCellSubject Action(Guid actionId) => new(actionId, null);
 
     public static ActionCellSubject MenuCommand(Guid menuCommandId) => new(null, menuCommandId);
@@ -36,10 +39,7 @@ public sealed class ActionCell(ElementServices services, SpriteSheetService spri
     private const float BadgePadding = 3f;
 
     private readonly RadialFillRenderer _icon = new(spriteSheetService);
-    private readonly KeyedCache<float, string> _manaCostText = new();
-    private readonly TextSizeCache _manaCostTextSize = new();
-    private readonly KeyedCache<float, string> _healthCostText = new();
-    private readonly TextSizeCache _healthCostTextSize = new();
+    private readonly CostBadges _costBadges = new();
 
     private Color _glyphColor;
     private FontStashTextMeasurer _glyphFontMeasurer = null!;
@@ -142,11 +142,7 @@ public sealed class ActionCell(ElementServices services, SpriteSheetService spri
             DrawCardName(bounds, costsLeft, isGreyedOut);
         }
 
-        if (!Costs.IsFree)
-        {
-            var x = DrawCost(spriteBatch, bounds, costsLeft, Costs.Mana, CostBadgePalette.Mana, _manaCostText, _manaCostTextSize);
-            DrawCost(spriteBatch, bounds, x, Costs.Health, CostBadgePalette.Health, _healthCostText, _healthCostTextSize);
-        }
+        _costBadges.Draw(spriteBatch, _costFont, Costs, costsLeft, bounds.Bottom - BadgePadding, BadgePadding);
     }
 
     /// <summary>Takes a click -- which selects it (its grid's Clicked handler), as an inventory cell's does -- so a quick second one pairs with it as a double-click (UiInputController pairs only with a click something handled).</summary>
@@ -172,19 +168,5 @@ public sealed class ActionCell(ElementServices services, SpriteSheetService spri
         var nameLayout = _nameLayout.Get(nameMeasurer, Name, width, TextLayoutMode.SingleLineEllipsis);
         var namePosition = LabelRenderer.GetLeftAlignedPosition(_nameFont, new Vector2(left, bounds.Y + BadgePadding), new Vector2(width, bounds.Height / 2f - BadgePadding));
         DrawTextLayout(nameMeasurer, nameLayout, namePosition, isGreyedOut ? Color.Gray : Color.White);
-    }
-
-    /// <summary>One resource's amount at x along the bottom edge, to one decimal place, or nothing when it is 0. Returns where the next one starts.</summary>
-    private float DrawCost(SpriteEffectBatch spriteBatch, Rectangle bounds, float x, float amount, Color color, KeyedCache<float, string> text, TextSizeCache textSize)
-    {
-        if (amount <= 0)
-        {
-            return x;
-        }
-
-        var costText = text.Get(amount, static cost => cost.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture));
-        var size = textSize.SizeOf(_costFont, costText);
-        ContrastTextRenderer.Draw(spriteBatch, _costFont, costText, new Vector2(x, bounds.Bottom - size.Y - BadgePadding), fillColor: color);
-        return x + size.X + BadgePadding;
     }
 }

@@ -1,3 +1,4 @@
+using Engine.Tiles;
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Systems;
 using Engine.Math;
@@ -165,7 +166,7 @@ public sealed class TerrainContactSystem : ISystem
             {
                 var tile = position + new Vector3Int(deltaX, deltaY, 0);
                 var terrainTypeId = _mapQuery.GetTerrainAt(tile).TypeId;
-                if ((isSpawn || !IsInFootprint(tile, moved.OldPosition, moved.OldSize)) && _terrain.TryGetContact(terrainTypeId, out _))
+                if ((isSpawn || !TileFootprint.Contains(moved.OldPosition, moved.OldSize, tile)) && _terrain.TryGetContact(terrainTypeId, out _))
                 {
                     newTileTerrains[newTileCount++] = terrainTypeId;
                 }
@@ -177,12 +178,6 @@ public sealed class TerrainContactSystem : ISystem
             StepOntoTerrain(entityId, terrainTypeId, now);
         }
     }
-
-    /// <summary>Whether tile is one of the tiles of a footprint of size at position.</summary>
-    private static bool IsInFootprint(Vector3Int tile, Vector3Int position, Vector2Byte size) =>
-        tile.Z == position.Z &&
-        (uint)(tile.X - position.X) < size.X &&
-        (uint)(tile.Y - position.Y) < size.Y;
 
     /// <summary>Applies one terrain's contact to entityId as one stepping onto it, and starts or restarts its repeat, or ends it for a contact that doesn't repeat.</summary>
     private void StepOntoTerrain(int entityId, ushort terrainTypeId, long now)

@@ -272,6 +272,19 @@ public sealed class InventoryActionsTests
     }
 
     [TestMethod]
+    public void AddItemWithOverride_OverridesDifferingOnlyInRarity_KeepSeparateStacks()
+    {
+        var manager = CreateRegisteredManager();
+        var itemId = Guid.NewGuid();
+        var rarities = Enum.GetValues<Game.Modules.Rarity.ItemRarity>();
+
+        InventoryActions.AddItemWithOverride(manager, entityId: 0, CreateDefinition(itemId, charges: 10) with { Rarity = rarities[0] }, quantity: 4);
+        InventoryActions.AddItemWithOverride(manager, entityId: 0, CreateDefinition(itemId, charges: 10) with { Rarity = rarities[1] }, quantity: 6);
+
+        Assert.AreEqual(2, manager.GetMultiPool<InventoryItemStackComponent>().CountForEntity(0));
+    }
+
+    [TestMethod]
     public void AddItemWithOverride_OverridesDifferingOnlyInMaximumShopStock_KeepSeparateStacks()
     {
         var manager = CreateRegisteredManager();

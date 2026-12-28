@@ -103,6 +103,6 @@ public static class Goblin
         componentManager.Merge(entityId, new ManaComponent(MaximumMana, MaximumMana));
 
         StatModifierEffects.Apply(componentManager, entityId, StatModifierTarget.IncomingDamage, StatModifierOperation.Additive, StatModifierPolarity.Buff,
-            canModify: true, magnitude: DamageReductionAmount, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin);
+            canModify: true, magnitude: DamageReductionAmount, expiresAtFrame: FrameDeadline.Never, context.PartSource());
     }
 }

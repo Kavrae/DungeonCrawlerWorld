@@ -96,7 +96,7 @@ public static class ShellBootstrapper
         var detailsContents = new DetailsContentFactory(uiEngine.ElementServices, EffectTextNames.Of(catalogs, views.ActionSourceNaming), views.ActionStateView, views.ActivationPreviews, world);
         var comparisonWindow = new ComparisonWindowController(uiEngine.ElementPoolService, () => screenSize, shellServices.DetailsMode);
         var actionDetails = new ActionDetailsCoordinator(uiEngine.ElementPoolService, screenSize, pointerState, shellServices.CursorTextContent, actionWindows, shellServices.DetailsMode, mapViewState, views.ActionStateView, views.HotkeyBindingView, menuCommands, world, comparisonWindow, detailsContents, () => actionsController?.Window);
-        var dragGhostContent = new DragGhostContent(pointerState, actionTargetingController, world, catalogs.ActionCatalog, catalogs.ItemCatalog, views.InventoryView, views.CurrencyView, uiEngine.FontService, uiEngine.SpriteSheetService, menuCommands, dropCursorText);
+        var dragGhostContent = new DragGhostContent(pointerState, actionTargetingController, world, views.ActionStateView, catalogs.ItemCatalog, views.InventoryView, views.CurrencyView, uiEngine.FontService, uiEngine.SpriteSheetService, menuCommands, dropCursorText);
 
         var shopCommands = commands.ShopCommands.WithTradeOffers(worldSession.ReservedEntityIds.TradeOfferPlayerEntityId, worldSession.ReservedEntityIds.TradeOfferShopEntityId);
         ElementFactoryRegistry.RegisterAll(uiEngine, gameSession, worldSession.AdminTools, shellServices, actionTargetingController, playerMovementController, playerItemDrops, shopCommands, menuCommands, actionDetails.HoverDetails);

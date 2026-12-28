@@ -72,19 +72,7 @@ public static class StatModifierMath
                 continue;
             }
 
-            if (modifier.Operation == StatModifierOperation.Additive)
-            {
-                additiveSum += modifier.Magnitude;
-            }
-            else if (modifier.Magnitude >= 0f)
-            {
-                vulnerabilitySum += modifier.Magnitude;
-            }
-            else
-            {
-                resistanceProduct *= MathF.Max(0f, 1f + modifier.Magnitude);
-            }
-
+            AddIncomingTerm(in modifier, ref additiveSum, ref vulnerabilitySum, ref resistanceProduct);
             contributions?.Add(new ValueContribution(ValueContributionKind.Modifier, modifier.Operation, modifier.Magnitude, modifier.Source, ConditionTag: modifier.ConditionTag));
         }
 

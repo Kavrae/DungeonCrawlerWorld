@@ -35,7 +35,7 @@ public sealed class DragGhostContent(
     PointerState pointerState,
     ActionTargetingController actionTargeting,
     World world,
-    ActionCatalog actionCatalog,
+    ActionStateView actionStateView,
     ItemCatalog itemCatalog,
     InventoryView inventoryView,
     CurrencyView currencyView,
@@ -96,7 +96,7 @@ public sealed class DragGhostContent(
             (spriteId, glyph, glyphColor, rarity) = (item.SpriteId, item.Glyph, item.GlyphColor, item.Rarity);
             amountText = severalStacks is null ? AmountTextOf(drag, stack.Quantity) : AmountTextOf(drag, holderEntityId, severalStacks);
         }
-        else if (drag.ActionId is { } actionId && actionCatalog.TryGet(actionId, out var action))
+        else if (drag.ActionId is { } actionId && actionStateView.TryGetEffectiveAction(world.PlayerEntityId, actionId, out var action))
         {
             (spriteId, glyph, glyphColor) = (action.SpriteId, action.Glyph, action.GlyphColor);
         }
@@ -106,12 +106,8 @@ public sealed class DragGhostContent(
         }
         else if (drag.CurrencyType is { } currencyType)
         {
-            (spriteId, glyph, glyphColor) = currencyType switch
-            {
-                CurrencyType.Gold => (PresentationSpriteIds.Gold, "G", Color.Gold),
-                CurrencyType.Credits => (PresentationSpriteIds.Credit, "C", Color.LightBlue),
-                _ => throw new ArgumentOutOfRangeException(),
-            };
+            var look = CurrencyLook.Of(currencyType);
+            (spriteId, glyph, glyphColor) = (look.SpriteId, look.Glyph, look.GlyphColor);
             if (currencyView.TryGetCurrency(holderEntityId, out var currency))
             {
                 amountText = AmountTextOf(drag, currency.AmountOf(currencyType));

@@ -47,10 +47,10 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
     private bool _indentsUnderHeadings;
 
     /// <summary>What the open context menu's options act on, or null.</summary>
-    private Element? _target;
+    private HeldElement _target;
 
-    /// <summary>_target's PoolReturnCount when it became the target -- a different count is the instance's later use.</summary>
-    private int _targetPoolReturnCount;
+    /// <summary>What the open dropdown was opened under, or none for one opened at a point.</summary>
+    private HeldElement _owner;
 
     /// <summary>The deepest open menu's type-ahead, reset whenever that menu or its highlight changes some other way.</summary>
     private readonly TypeAheadSearch _typeAhead = new();
@@ -66,8 +66,8 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
     /// <summary>Every open menu, the root first and the deepest submenu last.</summary>
     internal IReadOnlyList<Dropdown> OpenMenus => _openMenus;
 
-    /// <summary>The element the open dropdown was opened under, or null for one opened at a point. A press on it is not an outside press, so the element can close what it opened rather than reopening it.</summary>
-    public Element? Owner { get; private set; }
+    /// <summary>The element the open dropdown was opened under, or null for one opened at a point or once that element has closed. A press on it is not an outside press, so the element can close what it opened rather than reopening it.</summary>
+    public Element? Owner => _owner.Current;
 
     /// <summary>
     /// Test-only override for the screen bounds opening clamps against -- lets a test drive the
@@ -106,7 +106,7 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
     /// <summary>Opens options with the dropdown's top-left at point (flipped and clamped to stay on screen) -- a context menu -- for target, the element its options act on (null for none), indenting the options under each heading when indentsUnderHeadings.</summary>
     public void OpenAt(Vector2 point, IReadOnlyList<DropdownOption> options, Element? target = null, bool indentsUnderHeadings = false)
     {
-        Owner = null;
+        _owner = default;
         SetTarget(target);
         _placementAnchor = new Rectangle((int)point.X, (int)point.Y, 0, 0);
         _placedBelowAnchor = false;
@@ -122,7 +122,7 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
     {
         ArgumentNullException.ThrowIfNull(owner);
 
-        Owner = owner;
+        _owner = new HeldElement(owner);
         SetTarget(null);
         _placementAnchor = owner.Rectangle;
         _placedBelowAnchor = true;
@@ -137,22 +137,18 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
 
     /// <summary>The element the open menu was opened for, while it hasn't been closed since; null when no menu with a live target is open.</summary>
     public Element? Target =>
-        IsOpen && _target is not null && _target.PoolReturnCount == _targetPoolReturnCount ? _target : null;
+        IsOpen ? _target.Current : null;
 
     /// <summary>Makes target what the open menu acts on in place of the element it was opened for: the same thing shown by a new element (a grid that rebuilt its cells). Nothing when no menu with a target is open.</summary>
     public void Retarget(Element target)
     {
-        if (IsOpen && _target is not null)
+        if (IsOpen && _target.WasGiven)
         {
             SetTarget(target);
         }
     }
 
-    private void SetTarget(Element? target)
-    {
-        _target = target;
-        _targetPoolReturnCount = target?.PoolReturnCount ?? 0;
-    }
+    private void SetTarget(Element? target) => _target = new HeldElement(target);
 
     /// <summary>Replaces the options of the list opened under owner on the next Update, keeping its place, scroll and highlight; nothing when no list of owner's is open.</summary>
     public void ReplaceOptions(Element owner, IReadOnlyList<DropdownOption> options)
@@ -280,7 +276,7 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
         CloseSubmenusFrom(1);
         _root.Hide();
         _openMenus.Clear();
-        Owner = null;
+        _owner = default;
         SetTarget(null);
         _layers.CloseLightDismiss(this);
     }

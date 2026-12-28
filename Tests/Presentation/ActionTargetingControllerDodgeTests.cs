@@ -78,20 +78,7 @@ public sealed class ActionTargetingControllerDodgeTests
         var camera = TestMapCameras.Over(world);
         var clock = new SimulationClock();
         var eventBus = new EventBus();
-        var playerCommands = new PlayerCommands(
-            world,
-            componentManager.GetDirectPool<TransformComponent>(),
-            componentManager.GetPackedPool<MovementComponent>(),
-            componentManager.GetPackedPool<ActionLockComponent>(),
-            componentManager.GetPackedPool<PendingActionActivationComponent>(),
-            componentManager.GetPackedPool<PendingItemActivationComponent>(),
-            componentManager.GetPackedPool<PendingWindupComponent>(),
-            componentManager.GetMultiPool<InventoryItemStackComponent>(),
-            itemCatalog,
-            clock,
-            TestActionStateViews.EntityActions(componentManager, actionCatalog),
-            TestActionStateViews.TargetResolution(componentManager, world, world.EntityKeys),
-            eventBus);
+        var playerCommands = TestPlayerCommands.For(world, componentManager, clock, eventBus, actionCatalog, itemCatalog);
         var actionTargeting = new ActionTargetingController(
             world,
             mapViewState,

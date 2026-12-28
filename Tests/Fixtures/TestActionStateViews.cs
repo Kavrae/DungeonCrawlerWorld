@@ -1,5 +1,6 @@
 using Engine.ECS.Components;
 using Engine.ECS.Entities;
+using Engine.ECS.Systems;
 using Engine.Events;
 using Engine.Math;
 using Game.Effects;
@@ -11,19 +12,38 @@ using Game.Modules.Death.Components;
 using Game.World;
 using Game.Blueprints;
 using Game.Modules.Actions;
+using Game.Modules.Actions.Components;
+using Game.Modules.NpcBehavior.Components;
+using Game.Modules.ProcessingTier;
+using Game.Modules.ProcessingTier.Components;
 using Game.Modules.Inventory;
 using Game.Views;
 
 namespace Tests.Fixtures;
 
-/// <summary>Builds an ActionStateView and the EntityActions under it over a test's own pools and catalogs, with no tiers and no blueprints.</summary>
+/// <summary>Builds an ActionStateView and the EntityActions under it over a test's own pools and catalogs, with no blueprints.</summary>
 internal static class TestActionStateViews
 {
     public static EntityActions EntityActions(ComponentManager componentManager, ActionCatalog? actionCatalog = null) =>
         Game.Modules.Actions.EntityActions.For(componentManager, actionCatalog ?? new ActionCatalog(), new BlueprintRegistry());
 
-    public static ActionStateView Over(ComponentManager componentManager, ActionCatalog? actionCatalog = null, ItemCatalog? itemCatalog = null) =>
-        new(componentManager, EntityActions(componentManager, actionCatalog), itemCatalog ?? new ItemCatalog(), localTierRoster: null, EffectServicesOver(componentManager));
+    /// <param name="simulationClock">Null for one that stays on frame 0.</param>
+    public static ActionStateView Over(ComponentManager componentManager, ActionCatalog? actionCatalog = null, ItemCatalog? itemCatalog = null, SimulationClock? simulationClock = null)
+    {
+        var effectServices = EffectServicesOver(componentManager);
+        return new(componentManager, EntityActions(componentManager, actionCatalog), itemCatalog ?? new ItemCatalog(), LocalTierRosterOver(componentManager), effectServices,
+            TogglesOver(componentManager, effectServices), simulationClock ?? new SimulationClock());
+    }
+
+    /// <summary>The creatures of a test's own pools that are in the Local tier; nobody where it registered no tiers.</summary>
+    public static LocalTierRoster LocalTierRosterOver(ComponentManager componentManager) =>
+        new(componentManager.IsRegistered<NpcDecisionComponent>() ? componentManager.GetPackedPool<NpcDecisionComponent>() : EmptyPools.Packed<NpcDecisionComponent>(),
+            componentManager.IsRegistered<ProcessingTierComponent>() ? componentManager.GetDirectPool<ProcessingTierComponent>() : EmptyPools.Direct<ProcessingTierComponent>(),
+            new ProcessingTierEvents());
+
+    /// <summary>Toggles over a test's own pool; nothing is on where it registered none.</summary>
+    public static Toggles TogglesOver(ComponentManager componentManager, EffectServices effectServices) =>
+        new(componentManager.IsRegistered<ActiveToggleComponent>() ? componentManager.GetMultiPool<ActiveToggleComponent>() : EmptyPools.Multi<ActiveToggleComponent>(), effectServices);
 
     /// <summary>An ActivationPreviews over a test's own pools, as Over's ActionStateView sees them.</summary>
     public static ActivationPreviews Previews(ComponentManager componentManager) =>

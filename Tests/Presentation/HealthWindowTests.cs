@@ -590,6 +590,15 @@ public sealed class HealthWindowTests
     }
 
     [TestMethod]
+    public void ColumnOrderKeyOf_AnImmunity_IsWhatItsRowReadsAfterTheIcon()
+    {
+        var row = new HealthWindow.ImmunityRow(Immunity(BuiltInImmunityIds.Fire), null);
+        var rowText = HealthWindow.FormatImmunityRow(row).Text;
+
+        Assert.AreEqual(rowText[(rowText.IndexOf(' ') + 1)..], HealthWindow.ColumnOrderKeyOf(row).Subject);
+    }
+
+    [TestMethod]
     public void FormatImmunityRow_AStatusOnlyImmunity_TakesItsStatusColour()
     {
         var statusOnly = new ImmunityDefinition(Guid.NewGuid(), "Paralysis", default, [StatusEffectType.Paralysis]);

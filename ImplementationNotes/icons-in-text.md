@@ -18,6 +18,8 @@ name, so a player who can't tell the colours apart can still tell the types apar
   the average of exactly the art it covers, worked out once per sprite and size from the sheet's file. The cell's empty
   margins are cut off first, so the figure fills its square. A sprite with sizes
   ("Sprite fit outside the map") is shrunk from its nearest larger one, a simpler drawing for some. Extra sharpening was
-  tried and left out: it made the poison sprite noisy.
+  tried and left out: it made the poison sprite noisy. A sheet is decoded once for
+  all the small sprites a window makes from it (`DecodedSheets`, held weakly). They never share the pixels the sheet's own texture
+  is made from: `SmoothTextures.WithMipmaps` premultiplies those in place.
 - **Measured** (Release, 5,000 formatted cells, layout and draw calls without the graphics card's part): no difference beyond
   the noise between runs. A laid-out cell takes about 530 bytes more. The `ListView` benchmark above was not repeated.

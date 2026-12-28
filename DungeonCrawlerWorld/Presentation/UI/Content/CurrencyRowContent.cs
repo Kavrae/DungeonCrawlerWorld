@@ -176,7 +176,7 @@ public sealed class CurrencyRowContent(
     /// <remarks>
     /// "Add to trade" is offered while a shop is open, on the player's own row and the shop's. "Give" is offered on the
     /// player's row while another window is open beside it, "Take" on that window's, and never on a shop's: Gold given to a
-    /// shop is never taken back. "Drop" is offered on the player's row while no shop is open, as for an item.
+    /// shop is never taken back. "Drop" is offered on the player's row, disabled while a shop is open, as for an item.
     /// </remarks>
     private List<DropdownOption> BuildCurrencyContextMenu(CurrencyElement element)
     {
@@ -193,15 +193,15 @@ public sealed class CurrencyRowContent(
         {
             if (entityId == playerEntityId)
             {
-                options.Add(_currencyMoves.Transfer("Give", playerEntityId, secondaryTargetEntityId, currencyType).ToOption(inventoryServices.AmountPrompt));
+                options.Add(_currencyMoves.Transfer(StackMove.GiveText, playerEntityId, secondaryTargetEntityId, currencyType).ToOption(inventoryServices.AmountPrompt));
             }
             else if (entityId == secondaryTargetEntityId && !_shopView.IsTradingShop(secondaryTargetEntityId))
             {
-                options.Add(_currencyMoves.Transfer("Take", secondaryTargetEntityId, playerEntityId, currencyType).ToOption(inventoryServices.AmountPrompt));
+                options.Add(_currencyMoves.Transfer(StackMove.TakeText, secondaryTargetEntityId, playerEntityId, currencyType).ToOption(inventoryServices.AmountPrompt));
             }
         }
 
-        if (entityId == playerEntityId && mapViewState.OpenShopEntityId is null)
+        if (entityId == playerEntityId)
         {
             options.Add(_currencyMoves.Drop(inventoryServices.PlayerItemDrops, playerEntityId, currencyType).ToOption(inventoryServices.AmountPrompt));
         }

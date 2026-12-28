@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Engine.ECS.Components;
 using Engine.ECS.Systems;
 using Engine.Utilities;
@@ -45,7 +46,7 @@ public sealed class ComponentPropertyMeanings
         _resolvers[meaning] = resolver;
     }
 
-    public bool TryGet(ComponentPropertyMeaning meaning, out IComponentPropertyMeaningResolver resolver)
+    public bool TryGet(ComponentPropertyMeaning meaning, [MaybeNullWhen(false)] out IComponentPropertyMeaningResolver resolver)
     {
         if (meaning.Name is { } name && _resolvers.TryGetValue(name, out var found))
         {
@@ -53,7 +54,7 @@ public sealed class ComponentPropertyMeanings
             return true;
         }
 
-        resolver = null!;
+        resolver = null;
         return false;
     }
 

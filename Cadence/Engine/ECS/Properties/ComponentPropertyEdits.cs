@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Engine.ECS.Components;
 using Engine.ECS.Entities;
 using Engine.ECS.Systems;
@@ -209,9 +210,10 @@ public sealed class ComponentPropertyEdits(ComponentManager componentManager, Sy
 
     private ComponentPropertyEditResult Write(in ComponentPropertyTarget target, ComponentPropertyInstanceIdentity identity, int[] path, in ComponentPropertyValue value)
     {
-        if (Locate(target, identity, path, out var entityId, out var pool, out var instance, out var leaf) is { } locateRefusal)
+        var locateRefusal = Locate(target, identity, path, out var entityId, out var pool, out var instance, out var leaf);
+        if (locateRefusal is not null || pool is null)
         {
-            return new ComponentPropertyEditResult(null, locateRefusal);
+            return new ComponentPropertyEditResult(null, locateRefusal ?? ComponentPropertyRefusals.Undescribed);
         }
 
         if (!pool.WriteProperty(entityId, instance, path, in value, out var refusal))
@@ -238,9 +240,9 @@ public sealed class ComponentPropertyEdits(ComponentManager componentManager, Sy
     }
 
     /// <summary>Finds the instance target names now, and the value at path in it: null when found, else why nothing can be written.</summary>
-    private string? Locate(in ComponentPropertyTarget target, ComponentPropertyInstanceIdentity identity, int[] path, out int entityId, out IDescribedComponentPool pool, out int instance, out (ComponentPropertyDescriptor Property, ComponentPropertyValue Value) leaf)
+    private string? Locate(in ComponentPropertyTarget target, ComponentPropertyInstanceIdentity identity, int[] path, out int entityId, out IDescribedComponentPool? pool, out int instance, out (ComponentPropertyDescriptor Property, ComponentPropertyValue Value) leaf)
     {
-        pool = null!;
+        pool = null;
         instance = -1;
         leaf = default;
         entityId = -1;
@@ -275,7 +277,7 @@ public sealed class ComponentPropertyEdits(ComponentManager componentManager, Sy
         return null;
     }
 
-    private bool TryGetPool(Type componentType, out IDescribedComponentPool pool)
+    private bool TryGetPool(Type componentType, [MaybeNullWhen(false)] out IDescribedComponentPool pool)
     {
         if (componentManager.TryGetPool(componentType, out var candidate) && candidate is IDescribedComponentPool { PropertyTable: not null } described)
         {
@@ -283,7 +285,7 @@ public sealed class ComponentPropertyEdits(ComponentManager componentManager, Sy
             return true;
         }
 
-        pool = null!;
+        pool = null;
         return false;
     }
 

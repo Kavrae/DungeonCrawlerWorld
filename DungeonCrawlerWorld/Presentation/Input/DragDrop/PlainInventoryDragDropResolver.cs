@@ -31,5 +31,5 @@ internal sealed class PlainInventoryDragDropResolver(StackMoves stackMoves, Curr
     }
 
     private string VerbFor(in DragDropContext context) =>
-        context.OriginEntityId == playerQuery.PlayerEntityId ? "Give" : context.DestinationEntityId == playerQuery.PlayerEntityId ? "Take" : "Move";
+        context.OriginEntityId == playerQuery.PlayerEntityId ? StackMove.GiveText : context.DestinationEntityId == playerQuery.PlayerEntityId ? StackMove.TakeText : "Move";
 }

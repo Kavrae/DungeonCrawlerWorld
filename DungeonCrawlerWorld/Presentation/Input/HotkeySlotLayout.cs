@@ -1,4 +1,5 @@
 using Game.Modules.Actions;
+using Game.Views;
 using Microsoft.Xna.Framework.Input;
 
 namespace Presentation.Input;
@@ -95,6 +96,13 @@ public static class HotkeySlotLayout
     }
 
     public static HotkeySlotLayoutEntry GetEntry(HotkeySlot slot) => EntryBySlot[slot];
+
+    /// <summary>What an entity with no HotkeyExpansionUnlockComponent, or no player yet, counts as having unlocked: one whole page. Every real player gets the component from PlayerKit.</summary>
+    private const short DefaultUnlockedExpansionSlots = SlotsPerExpansionPage;
+
+    /// <summary>How many Expansion slots playerEntityId has unlocked, for IsLocked; playerEntityId may be World's unset -1, before the player is spawned.</summary>
+    public static short UnlockedExpansionSlotsOf(HotkeyBindingView hotkeyBindingView, int playerEntityId) =>
+        playerEntityId >= 0 && hotkeyBindingView.TryGetUnlockedExpansionSlots(playerEntityId, out var unlockedSlotCount) ? unlockedSlotCount : DefaultUnlockedExpansionSlots;
 
     /// <summary>
     /// Whether slot is still locked given unlockedExpansionSlots -- Base/Utility slots are

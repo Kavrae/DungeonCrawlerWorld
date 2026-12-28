@@ -1,3 +1,4 @@
+using Engine.Tiles;
 using Engine.Decisions;
 using Engine.ECS.Entities;
 using Engine.Math;
@@ -70,12 +71,12 @@ public sealed class Flee() : NpcBehavior(BuiltInBehaviorIds.Flee, "Flee", [NpcDr
         var position = context.Transform.Position;
         var size = context.Transform.Size;
         var isBlocking = services.Map.IsBlocking(context.EntityId);
-        var bestDistance = SquaredDistanceBetweenFootprints(position, size, hostileTransform.Position, hostileTransform.Size);
+        var bestDistance = GridDistance.SquaredDistance(position, size, hostileTransform.Position, hostileTransform.Size);
         var found = false;
         foreach (var offset in StepOffsets)
         {
             var candidate = new Vector3Int(position.X + offset.X, position.Y + offset.Y, position.Z);
-            var distance = SquaredDistanceBetweenFootprints(candidate, size, hostileTransform.Position, hostileTransform.Size);
+            var distance = GridDistance.SquaredDistance(candidate, size, hostileTransform.Position, hostileTransform.Size);
             if (distance > bestDistance && MovementCandidates.CanStep(services.Map, position, candidate, size, context.EntityId, isBlocking))
             {
                 bestDistance = distance;
@@ -85,13 +86,5 @@ public sealed class Flee() : NpcBehavior(BuiltInBehaviorIds.Flee, "Flee", [NpcDr
         }
 
         return found;
-    }
-
-    /// <summary>The squared distance between the nearest tiles of two footprints: 0 when they overlap, 1 when they touch along a side.</summary>
-    private static int SquaredDistanceBetweenFootprints(Vector3Int first, Vector2Byte firstSize, Vector3Int second, Vector2Byte secondSize)
-    {
-        var x = System.Math.Max(0, System.Math.Max(second.X - (first.X + firstSize.X - 1), first.X - (second.X + secondSize.X - 1)));
-        var y = System.Math.Max(0, System.Math.Max(second.Y - (first.Y + firstSize.Y - 1), first.Y - (second.Y + secondSize.Y - 1)));
-        return x * x + y * y;
     }
 }

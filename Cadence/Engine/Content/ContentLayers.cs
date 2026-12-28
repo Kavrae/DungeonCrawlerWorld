@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Engine.Json;
 
@@ -74,7 +75,7 @@ public sealed class ContentLayers
     public ContentLayers With(ContentLayer layer) => new([.. Layers, layer]);
 
     /// <summary>The layer named name; false when none is.</summary>
-    public bool TryGetLayer(string name, out ContentLayer layer)
+    public bool TryGetLayer(string name, [MaybeNullWhen(false)] out ContentLayer layer)
     {
         layer = Layers.FirstOrDefault(candidate => candidate.Name == name)!;
         return layer is not null;

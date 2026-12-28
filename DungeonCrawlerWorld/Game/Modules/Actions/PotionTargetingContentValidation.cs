@@ -14,19 +14,6 @@ namespace Game.Modules.Actions;
 /// </remarks>
 internal static class PotionTargetingContentValidation
 {
-    /// <exception cref="InvalidOperationException">A potion isn't thrown or can't reach its user, naming the potion and why.</exception>
-    public static void EnsureValid(GameModuleContext context)
-    {
-        foreach (var item in context.Items.Definitions)
-        {
-            var problems = ProblemsOf(item);
-            if (problems.Count > 0)
-            {
-                throw new InvalidOperationException(problems[0]);
-            }
-        }
-    }
-
     /// <summary>Every potion targeting rule item breaks, as a sentence naming it; none for an item that isn't a potion.</summary>
     public static IReadOnlyList<string> ProblemsOf(ItemDefinition item) =>
         item.Activator is PotionActivator potion ? [.. ProblemsOf(potion.Targeting, $"Item '{item.Name}'").Select(static problem => problem.Message)] : [];

@@ -161,7 +161,7 @@ public sealed class CurrencyRowContentTests
     [DataRow(PlayerEntityId, null, false, "Drop")]
     [DataRow(PlayerEntityId, ChestEntityId, false, "Give,Drop")]
     [DataRow(ChestEntityId, ChestEntityId, false, "Take")]
-    [DataRow(PlayerEntityId, ShopEntityId, true, "Add to trade,Give")]
+    [DataRow(PlayerEntityId, ShopEntityId, true, "Add to trade,Give,Drop")]
     [DataRow(ShopEntityId, ShopEntityId, true, "Add to trade")]
     [DataRow(TradePlayerEntityId, null, true, "Remove from trade")]
     [DataRow(TradeShopEntityId, null, true, "Remove from trade")]
@@ -214,6 +214,17 @@ public sealed class CurrencyRowContentTests
         Choose(goldElement, contextMenu, "Drop", "Half (10)");
 
         Assert.AreEqual(ItemDrop.OfCurrency(CurrencyType.Gold, TransferAmount.Half), drops.ArmedDrops.Single().Drop);
+    }
+
+    [TestMethod]
+    public void Drop_IsDisabled_WhereNothingCanBeDropped()
+    {
+        var (goldElement, components, contextMenu) = BuildForGiveTake(PlayerEntityId, null, playerItemDrops: new TestPlayerItemDrops { AcceptsDrops = false });
+        components.Merge(PlayerEntityId, new CurrencyComponent(gold: 20, credits: 0));
+
+        goldElement.OnRightClicked!.Invoke(Point.Zero);
+
+        Assert.IsFalse(contextMenu.Menu.ChildElements.OfType<Button>().Single(button => MenuRows.LabelOf(button) == "Drop").Enabled);
     }
 
     [TestMethod]

@@ -1,3 +1,4 @@
+using Game.Modules.Death.Components;
 using Engine.ECS.Components;
 using Engine.ECS.Systems;
 using Engine.Math;
@@ -128,6 +129,19 @@ public sealed class AuraPulseTests
         var heals = session.CountHeals(target, 4 * AuraEffects.TickIntervalFrames);
 
         Assert.AreEqual(4, heals, "One heal a second for four seconds, from a carrier that pulsed once or twice in that time.");
+    }
+
+    [TestMethod]
+    public void ACarrierThatDies_KeepsRadiating()
+    {
+        var session = BuildSession(CarrierPosition);
+        var carrier = session.StandingGoblin(CarrierPosition);
+        var target = session.Chest(TargetPosition, health: 1);
+        session.GiveHealingSource(carrier);
+        session.Components.GetPackedPool<DeadComponent>().Add(carrier, new DeadComponent(KilledBy: ActionSource.Admin, DiedAtFrame: 0));
+        session.RunFrames(AuraSystem.LocalPulsePeriodFrames + AuraEffects.TickIntervalFrames + 1);
+
+        Assert.AreEqual(3, session.CountHeals(target, 3 * AuraEffects.TickIntervalFrames));
     }
 
     [TestMethod]

@@ -16,9 +16,7 @@ namespace Presentation.UI.Lootboxes;
 /// group granted rather than the size of the stack it landed in. They only stand for items: they
 /// never start a drag (IsDragSource) and offer no context menu. Hovering one shows the inventory's
 /// basic tooltip after the usual delay; clicking one hands its GrantedItem to onRewardClicked.
-/// Sections re-flow whenever the host's content width changes, guarded against the rebuild that a
-/// scrollbar appearing mid-rebuild would otherwise start inside the one still adding cells -- the
-/// same shape as InventoryGridContent.RebuildCells.
+/// Sections re-flow whenever the host's content size changes (ContentRebuild).
 /// </remarks>
 /// <cleanupVersion>1</cleanupVersion>
 public sealed class LootboxResultsContent(
@@ -37,8 +35,6 @@ public sealed class LootboxResultsContent(
 
     /// <summary>The hovered reward's summary, built once per definition rather than every frame the popup is up.</summary>
     private readonly KeyedCache<ItemDefinition, FormattedText> _hoverSummary = new();
-    private bool _isRebuilding;
-    private bool _isRebuildRequestedDuringRebuild;
 
     /// <summary>The header text of every section, in order -- "Bronze Adventurer Box", or "... x3" for three boxes of one kind.</summary>
     public IReadOnlyList<string> SectionHeaders => [.. openedGroups.Select(HeaderText)];
@@ -46,9 +42,8 @@ public sealed class LootboxResultsContent(
     public void Initialize(Window hostWindow)
     {
         _hostWindow = hostWindow;
-        hostWindow.ContentResized += _ => Rebuild();
         hostWindow.Closed += _ => tooltipController.Hide(this);
-        Rebuild();
+        new ContentRebuild(hostWindow, BuildSections).Run();
     }
 
     public void Update(GameTime gameTime) => UpdateHover();
@@ -69,33 +64,6 @@ public sealed class LootboxResultsContent(
     {
         var name = lootboxCatalog.DisplayName(group.Kind);
         return group.Count > 1 ? $"{name} x{group.Count}" : name;
-    }
-
-    private void Rebuild()
-    {
-        if (_isRebuilding)
-        {
-            _isRebuildRequestedDuringRebuild = true;
-            return;
-        }
-
-        _isRebuilding = true;
-        try
-        {
-            do
-            {
-                _isRebuildRequestedDuringRebuild = false;
-                using (_hostWindow.BeginLayoutBatch())
-                {
-                    BuildSections();
-                }
-            }
-            while (_isRebuildRequestedDuringRebuild);
-        }
-        finally
-        {
-            _isRebuilding = false;
-        }
     }
 
     private void BuildSections()

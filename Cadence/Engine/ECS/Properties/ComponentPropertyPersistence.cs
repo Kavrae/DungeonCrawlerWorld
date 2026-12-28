@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Engine.ECS.Systems;
 
@@ -18,7 +19,7 @@ public interface IComponentDefinitionPersistence
 {
     void Write(Utf8JsonWriter json, object definition);
 
-    bool TryRead(JsonElement element, out object definition, out string? problem);
+    bool TryRead(JsonElement element, [MaybeNullWhen(false)] out object definition, out string? problem);
 }
 
 /// <summary>Every meaning and definition type a snapshot can save, by name and by type; a saved property whose meaning or definition type isn't here fails the snapshot check (EntitySnapshots.Check).</summary>
@@ -54,20 +55,20 @@ public sealed class ComponentPropertyPersistence
 
     public void RegisterDefinition(Type definitionType, IComponentDefinitionPersistence persistence) => _definitions[definitionType] = persistence;
 
-    public bool TryGetMeaning(string meaning, out IComponentPropertyMeaningPersistence persistence) => _meanings.TryGetValue(meaning, out persistence!);
+    public bool TryGetMeaning(string meaning, [MaybeNullWhen(false)] out IComponentPropertyMeaningPersistence persistence) => _meanings.TryGetValue(meaning, out persistence);
 
     /// <summary>The persistence for a definition of declared type <paramref name="definitionType"/>: registered for that type or a base of it.</summary>
-    public bool TryGetDefinition(Type definitionType, out IComponentDefinitionPersistence persistence)
+    public bool TryGetDefinition(Type definitionType, [MaybeNullWhen(false)] out IComponentDefinitionPersistence persistence)
     {
         for (var type = definitionType; type is not null; type = type.BaseType)
         {
-            if (_definitions.TryGetValue(type, out persistence!))
+            if (_definitions.TryGetValue(type, out persistence))
             {
                 return true;
             }
         }
 
-        persistence = null!;
+        persistence = null;
         return false;
     }
 

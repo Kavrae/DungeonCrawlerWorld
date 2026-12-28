@@ -133,7 +133,7 @@ public static class GameBuildPass
             new TerrainRegistry());
     }
 
-    /// <summary>Resolves the blueprint definitions the modules registered, registers the auras their content names, and checks that content's tags are declared, its toggles can be switched off, its melee is Ground-only, its areas are sound and its Redirects table reads (kept, not yet applied)./summary>
+    /// <summary>Resolves the blueprint definitions the modules registered, registers the auras their content names, and checks every definition against the content rules (ContentChecks), that its areas are sound and that its Redirects table reads (kept, not yet applied).</summary>
     private static void CheckConfiguredContent(GameModuleContext context)
     {
         // Resolved now, so a broken include fails the load (or a mod's dry run) rather than its first spawn.
@@ -151,24 +151,12 @@ public static class GameBuildPass
         if (context.ContentTypes.TryGetValueCodec(typeof(AuraDefinition), out _))
         {
             AuraContentRegistration.RegisterAll(context);
-            AuraContentValidation.EnsureValid(context);
         }
 
-        ContentTagValidation.EnsureDeclared(context);
-        ContentMarkupValidation.EnsureValid(context);
-        ActivatorContentValidation.EnsureValid(context);
-        ToggleContentValidation.EnsureValid(context);
-        TargetingContentValidation.EnsureValid(context);
-        PotionTargetingContentValidation.EnsureValid(context);
-        ItemCooldownContentValidation.EnsureValid(context);
-        HeldSpellContentValidation.EnsureValid(context);
-        Dodges.EnsureValid(context);
-        TerrainReferenceValidation.EnsureRegistered(context);
+        ContentTagValidation.EnsureCodeTagsDeclared(context);
+        DefinitionContentValidation.EnsureValid(context);
         SpriteReferenceValidation.EnsureHeld(context);
-        TerrainContentValidation.EnsureValid(context);
-        ImmunityContentValidation.EnsureValid(context);
-        StatusEffectContentValidation.EnsureValid(context);
-        StatModifierContentValidation.EnsureValid(context);
+        ImmunityContentValidation.EnsureBlueprintsValid(context);
         AreaContentValidation.EnsureValid(context);
         _ = context.Content.Redirects;
     }

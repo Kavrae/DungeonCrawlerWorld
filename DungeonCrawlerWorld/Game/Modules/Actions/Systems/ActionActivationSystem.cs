@@ -1,6 +1,5 @@
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Systems;
-using Engine.Math;
 using Game.Effects;
 using Game.Modules.Actions.Components;
 using Game.Modules.BodyPartEffects.Components;
@@ -22,15 +21,10 @@ public sealed class ActionActivationSystem : ISystem, IToggleTurnOff
 
     private readonly PackedComponentPool<PendingActionActivationComponent> _pendingActivations;
     private readonly EntityActions _actions;
-    private readonly EffectServices _effectServices;
-    private readonly IMapQuery _mapQuery;
     private readonly PackedComponentPool<DeadComponent> _deadEntities;
-    private readonly PackedComponentPool<DodgingComponent> _dodgingEntities;
-    private readonly ProcessingTierQuery _processingTiers;
     private readonly Toggles _toggles;
     private readonly TargetResolution _targetResolution;
-    private readonly List<Vector3Int> _targetTilesScratch = [];
-    private readonly HashSet<int> _reachedScratch = [];
+    private readonly ActionResolution _resolution;
     private readonly EntityStripeSet _stripeSet;
     private readonly Activations _activations;
 
@@ -48,15 +42,12 @@ public sealed class ActionActivationSystem : ISystem, IToggleTurnOff
         Toggles toggles,
         TargetResolution targetResolution)
     {
-        _effectServices = effectServices;
         _pendingActivations = pendingActivations;
         _actions = actions;
-        _mapQuery = mapQuery;
         _deadEntities = effectServices.DeadEntities;
-        _dodgingEntities = dodgingEntities;
-        _processingTiers = processingTiers;
         _toggles = toggles;
         _targetResolution = targetResolution;
+        _resolution = new ActionResolution(effectServices, mapQuery, dodgingEntities, processingTiers, toggles, targetResolution);
 
         _stripeSet = EntityStripeSet.CreateAndWire(StripeCount, pendingActivations);
         _activations = new Activations(actionLocks, movements, pendingWindups, meleeDisabled, effectServices);
@@ -111,29 +102,6 @@ public sealed class ActionActivationSystem : ISystem, IToggleTurnOff
         return new ActionUse(this, entityId, action, selection, isToggledOn, toggleKey);
     }
 
-    /// <summary>Resolves the selection into tiles now and applies the action there: an Immediate or FreeCast activation lands where its target is at the moment it is confirmed, whatever the mode.</summary>
-    private void ApplyNow(int entityId, ActionDefinition action, TargetSelection selection, long now)
-    {
-        var resolved = _targetResolution.Resolve(entityId, action.Activator.Targeting, selection, _targetTilesScratch);
-        var everyTarget = default(EveryTargetRule);
-        ActivationEffectResolver.Apply(action, ActivatableKind.Action, entityId, _targetTilesScratch, resolved, _effectServices, _mapQuery, now, _dodgingEntities, _processingTiers, _reachedScratch, ref everyTarget);
-    }
-
-    /// <summary>A toggle action's flip: its Effects are what it holds while on (Toggles), applied to the entity itself. ActivationUsedEvent is published when it actually flips, as for any action.</summary>
-    private void FlipToggle(int entityId, ActionDefinition action, bool turnOn, uint toggleKey, TargetSelection selection, long now)
-    {
-        _effectServices.EventBus.Publish(new ActivationUsedEvent(entityId, ActivatableKind.Action, action.Id, action.Tags));
-
-        if (turnOn)
-        {
-            _toggles.TurnOn(entityId, ActivatableReference.Action(action.Id), action, now, placedAt: selection.Mode == TargetingMode.Ground ? selection.AimedTile : null);
-        }
-        else
-        {
-            _toggles.TurnOff(entityId, toggleKey, action, now);
-        }
-    }
-
     /// <summary>An action's side of the activation sequence: its cooldown is the entity's for that action, it spends nothing but its activation effects, and it applies through ActivationEffectResolver.</summary>
     private readonly struct ActionUse(ActionActivationSystem system, int entityId, ActionDefinition action, TargetSelection selection, bool isToggledOn, uint toggleKey) : IActivationUse
     {
@@ -159,11 +127,11 @@ public sealed class ActionActivationSystem : ISystem, IToggleTurnOff
 
         public bool TrySpend(long now) => true;
 
-        public void ApplyNow(long now) => system.ApplyNow(entityId, action, selection, now);
+        public void ApplyNow(long now) => system._resolution.Apply(entityId, action, selection, now);
 
-        public void TurnOn(long now) => system.FlipToggle(entityId, action, turnOn: true, toggleKey, selection, now);
+        public void TurnOn(long now) => system._resolution.TurnOn(entityId, action, selection, now);
 
-        public void TurnOff(long now) => system.FlipToggle(entityId, action, turnOn: false, toggleKey, selection, now);
+        public void TurnOff(long now) => system._resolution.TurnOff(entityId, action, toggleKey, now);
 
         public PendingWindupComponent CreateWindup() => PendingWindupComponent.ForAction(action, selection, readyAtFrame: 0);
     }

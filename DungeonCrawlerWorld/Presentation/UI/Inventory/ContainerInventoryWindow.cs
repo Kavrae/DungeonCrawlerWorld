@@ -36,6 +36,23 @@ public abstract class ContainerInventoryWindow(
     private const string UnlimitedCapacityText = "∞";
     private static readonly float RowHeight = InventoryGridContent.CellSize.Y + InventoryGridContent.CellGap;
 
+    /// <summary>What every window beside the player's inventory is created with.</summary>
+    internal static ElementOptions CreateOptions() => new ElementOptions
+    {
+        Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
+        Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, DisplayMode = ElementDisplayMode.Fixed },
+        Chrome = new ElementChromeOptions
+        {
+            ShowTitle = true,
+            ShowBorder = true,
+            CanUserClose = true,
+            CanUserMove = true,
+            CanUserResize = false,
+            CanUserFocus = true,
+        },
+        Content = new ElementContentOptions { ContentColor = WindowPalette.PanelBackgroundColor },
+    };
+
     private Window _gridWindow = null!;
     private InventoryGridContent _gridContent = null!;
     private TextWindow _gridHeader = null!;

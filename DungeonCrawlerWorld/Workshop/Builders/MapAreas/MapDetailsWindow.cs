@@ -129,8 +129,7 @@ public sealed class MapDetailsWindow(ElementServices services, GameCatalogs cata
         CreateLine(width, $"Offset ({placement.OffsetX}, {placement.OffsetY})", bodyColor);
         if (catalogs.Areas.Areas.TryGet(placement.Area, out var area))
         {
-            var originX = Game.World.Neighborhoods.OriginOf(placement.NeighborhoodX) + placement.OffsetX;
-            var originY = Game.World.Neighborhoods.OriginOf(placement.NeighborhoodY) + placement.OffsetY;
+            var (originX, originY) = placement.WorldOrigin;
             _sections.BuildWrappingTextLine(this, width, $"Covers world x {originX} to {originX + area.Width - 1}, y {originY} to {originY + area.Height - 1}");
         }
 
@@ -174,17 +173,5 @@ public sealed class MapDetailsWindow(ElementServices services, GameCatalogs cata
     private string BlueprintName(Guid blueprint) =>
         catalogs.Definitions.TryGetId(blueprint, out var id) ? catalogs.Definitions.Get(id).Name ?? ContentGuid.Format(blueprint) : ContentGuid.Format(blueprint);
 
-    private TextWindow CreateLine(float width, string text, Color color)
-    {
-        var line = ElementPoolService.CreateElement<TextWindow>(this, new ElementOptions
-        {
-            Layout = new ElementLayoutOptions { Size = new Vector2(width, RowHeight), MinimumSize = new Vector2(width, RowHeight), MaximumSize = new Vector2(width, RowHeight), DisplayMode = ElementDisplayMode.Fixed },
-            Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
-            Content = new ElementContentOptions { ContentColor = Color.Transparent },
-            Text = new TextOptions { Text = text, TextColor = color },
-        });
-        line.ContentFont = _sections.BodyFont;
-        AddChild(line);
-        return line;
-    }
+    private TextWindow CreateLine(float width, string text, Color color) => _sections.BuildTextLine(this, width, text, color);
 }

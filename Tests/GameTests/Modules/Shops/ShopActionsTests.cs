@@ -45,7 +45,7 @@ public sealed class ShopActionsTests
     public void CanTrade_AcceptedItemsNull_AnyItemMatches()
     {
         var (_, catalog) = BuildManager();
-        catalog.TryGet(ToolItemId, out var tool);
+        var tool = catalog.Get(ToolItemId);
 
         Assert.IsTrue(ShopActions.CanTrade(GeneralShop, tool));
     }
@@ -54,7 +54,7 @@ public sealed class ShopActionsTests
     public void CanTrade_ItemHasMatchingTag_ReturnsTrue()
     {
         var (_, catalog) = BuildManager();
-        catalog.TryGet(PotionItemId, out var potion);
+        var potion = catalog.Get(PotionItemId);
 
         Assert.IsTrue(ShopActions.CanTrade(PotionOnlyShop, potion));
     }
@@ -63,7 +63,7 @@ public sealed class ShopActionsTests
     public void CanTrade_UntradeableItem_ReturnsFalse_EvenForAShopThatTradesAnything()
     {
         var (_, catalog) = BuildManager();
-        catalog.TryGet(UntradeableItemId, out var untradeable);
+        var untradeable = catalog.Get(UntradeableItemId);
 
         Assert.IsFalse(ShopActions.CanTrade(GeneralShop, untradeable));
         Assert.IsFalse(ShopActions.CanTrade(PotionOnlyShop, untradeable));
@@ -89,7 +89,7 @@ public sealed class ShopActionsTests
     public void CanTrade_ItemHasNoMatchingTag_ReturnsFalse()
     {
         var (_, catalog) = BuildManager();
-        catalog.TryGet(ToolItemId, out var tool);
+        var tool = catalog.Get(ToolItemId);
 
         Assert.IsFalse(ShopActions.CanTrade(PotionOnlyShop, tool));
     }
@@ -98,7 +98,7 @@ public sealed class ShopActionsTests
     public void ComputeBuyPrice_RoundsValueByBuyMultiplier()
     {
         var (_, catalog) = BuildManager();
-        catalog.TryGet(PotionItemId, out var potion);
+        var potion = catalog.Get(PotionItemId);
 
         // 10 * 1.10 = 11 exactly.
         Assert.AreEqual(11, ShopActions.ComputeBuyPrice(PotionOnlyShop, potion));
@@ -108,7 +108,7 @@ public sealed class ShopActionsTests
     public void ComputeSellPrice_RoundsValueBySellMultiplier()
     {
         var (_, catalog) = BuildManager();
-        catalog.TryGet(PotionItemId, out var potion);
+        var potion = catalog.Get(PotionItemId);
 
         // 10 * 0.90 = 9 exactly.
         Assert.AreEqual(9, ShopActions.ComputeSellPrice(PotionOnlyShop, potion));
@@ -122,7 +122,7 @@ public sealed class ShopActionsTests
         manager.Merge(ShopEntityId, new CurrencyComponent(gold: 0, credits: 0));
         manager.Merge(PlayerEntityId, new CurrencyComponent(gold: 1000, credits: 0));
         var stackId = InventoryActions.AddItem(manager, ShopEntityId, PotionItemId, quantity: 3);
-        catalog.TryGet(PotionItemId, out var potion);
+        var potion = catalog.Get(PotionItemId);
         // Not a flat ComputeBuyPrice * quantity any more -- ShopStockPricing's stock-aware bracket
         // price is what actually gets charged (see ShopStockPricingTests for the pricing math
         // itself; this test only cares that the trade charges exactly what that pricing says).
@@ -207,7 +207,7 @@ public sealed class ShopActionsTests
         manager.Merge(ShopEntityId, new CurrencyComponent(gold: 1000, credits: 0));
         manager.Merge(PlayerEntityId, new CurrencyComponent(gold: 0, credits: 0));
         var stackId = InventoryActions.AddItem(manager, PlayerEntityId, PotionItemId, quantity: 4);
-        catalog.TryGet(PotionItemId, out var potion);
+        var potion = catalog.Get(PotionItemId);
         // Not a flat ComputeSellPrice * quantity any more -- ShopStockPricing's stock-aware bracket
         // price is what actually gets paid (the shop starts with zero of this item, so it's
         // Understocked and pays a premium; see ShopStockPricingTests for the pricing math itself).

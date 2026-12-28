@@ -12,14 +12,7 @@ public sealed class StatModifierView(ComponentManager componentManager)
     private readonly MultiComponentPool<StatModifierComponent> _statModifiers = componentManager.GetMultiPool<StatModifierComponent>();
 
     /// <summary>Replaces destination's contents with every modifier on entityId.</summary>
-    public void CopyStatModifiers(int entityId, List<StatModifierComponent> destination)
-    {
-        destination.Clear();
-        for (var denseIndex = _statModifiers.GetFirstDenseIndex(entityId); denseIndex != -1; denseIndex = _statModifiers.GetNextDenseIndex(denseIndex))
-        {
-            destination.Add(_statModifiers.GetReadonlyByDenseIndex(denseIndex));
-        }
-    }
+    public void CopyStatModifiers(int entityId, List<StatModifierComponent> destination) => _statModifiers.CopyAll(entityId, destination);
 
     /// <summary>Changes whenever a modifier on entityId is added, updated or removed.</summary>
     public uint GetVersion(int entityId) => _statModifiers.GetEntityVersion(entityId);

@@ -18,7 +18,7 @@ namespace UIEngine.UI;
 public sealed class Label(ElementServices services) : Element(services)
 {
     private FormattedText _text;
-    private SpriteFontBase _font = services.FontService.GetFont(FontChrome.DefaultFontSize);
+    private FontStashTextMeasurer _fontMeasurer = services.FontService.GetTextMeasurer(services.FontService.GetFont(FontChrome.DefaultFontSize));
     private bool _isBold;
     private bool _showsFullTextWhenCut;
 
@@ -36,7 +36,7 @@ public sealed class Label(ElementServices services) : Element(services)
     /// <summary>The text with its formatting.</summary>
     public FormattedText FormattedText => _text;
 
-    public SpriteFontBase Font => _font;
+    public SpriteFontBase Font => _fontMeasurer.Font;
 
     public Color TextColor { get; set; }
 
@@ -89,11 +89,9 @@ public sealed class Label(ElementServices services) : Element(services)
     /// <summary>Whether the label cuts its text short at its current width.</summary>
     public bool IsCut => ShownLayout.IsCut;
 
-    private FontStashTextMeasurer FontMeasurer => FontService.GetTextMeasurer(_font);
-
     private TextStyle BaseStyle => _isBold ? new TextStyle(TextEmphasis.Bold) : TextStyle.Plain;
 
-    private TextLayout ShownLayout => _shownLayout.Get(FontMeasurer, _text, ContentSize.X, TextLayoutMode.SingleLineEllipsis, BaseStyle);
+    private TextLayout ShownLayout => _shownLayout.Get(_fontMeasurer, _text, ContentSize.X, TextLayoutMode.SingleLineEllipsis, BaseStyle);
 
     public override void Build(Element? parent, ElementOptions options)
     {
@@ -116,7 +114,7 @@ public sealed class Label(ElementServices services) : Element(services)
         IsOutlined = false;
         _isBold = false;
         _showsFullTextWhenCut = false;
-        _font = FontService.GetFont(FontChrome.DefaultFontSize);
+        _fontMeasurer = FontService.GetTextMeasurer(FontService.GetFont(FontChrome.DefaultFontSize));
     }
 
     /// <summary>Shows text, re-laying out the label; the text already shown does nothing, so a caller may push the same text every refresh.</summary>
@@ -134,20 +132,20 @@ public sealed class Label(ElementServices services) : Element(services)
     /// <summary>Draws the text in font, re-laying out the label; the font already used does nothing.</summary>
     public void SetFont(SpriteFontBase font)
     {
-        if (ReferenceEquals(font, _font))
+        if (ReferenceEquals(font, Font))
         {
             return;
         }
 
-        _font = font;
+        _fontMeasurer = FontService.GetTextMeasurer(font);
         MeasureAndArrange();
     }
 
     protected override void RecalculateWrapContentSize()
     {
-        var textWidth = _wholeLayout.Get(FontMeasurer, _text, float.PositiveInfinity, TextLayoutMode.SingleLine, BaseStyle).DrawnWidth;
+        var textWidth = _wholeLayout.Get(_fontMeasurer, _text, float.PositiveInfinity, TextLayoutMode.SingleLine, BaseStyle).DrawnWidth;
 
-        var naturalSize = new Vector2(MathF.Ceiling(textWidth), MathF.Ceiling(_font.LineHeight)) + BorderInsetDoubled;
+        var naturalSize = new Vector2(MathF.Ceiling(textWidth), MathF.Ceiling(Font.LineHeight)) + BorderInsetDoubled;
         _geometry.CurrentSize = Vector2.Max(Vector2.Zero, Vector2.Min(Vector2.Max(naturalSize, _geometry.MinimumSize), EffectiveMaximumSize));
         _contentState.BackgroundSize = Vector2.Max(Vector2.Zero, _geometry.CurrentSize - BorderInsetDoubled);
         _contentState.Size = _contentState.BackgroundSize;
@@ -183,10 +181,11 @@ public sealed class Label(ElementServices services) : Element(services)
             return;
         }
 
-        var isDisabled = PressableElement.IsHeldByDisabledControl(this);
-        var color = isDisabled && !IsOutlined ? DisabledTextColor : PressableElement.IsHeldByHighlightedControl(this) ? HoverHighlight.TextColorOver(TextColor) : TextColor;
+        var holder = PressableElement.HolderOf(this);
+        var isDisabled = holder is { Enabled: false };
+        var color = isDisabled && !IsOutlined ? DisabledTextColor : holder is { IsHighlightingItsText: true } ? HoverHighlight.TextColorOver(TextColor) : TextColor;
         var alphaMultiplier = isDisabled && IsOutlined ? DisabledOutlineOpacity : 1f;
-        DrawTextLayout(FontMeasurer, shownLayout, GetTextPosition(shownLayout), color, IsOutlined, alphaMultiplier, usesTextColors: !isDisabled || IsOutlined);
+        DrawTextLayout(_fontMeasurer, shownLayout, GetTextPosition(shownLayout), color, IsOutlined, alphaMultiplier, usesTextColors: !isDisabled || IsOutlined);
     }
 
     /// <summary>The right end of the shown text, at its line's top, where DrawContent puts it.</summary>
@@ -209,12 +208,12 @@ public sealed class Label(ElementServices services) : Element(services)
     {
         if (IsCentered)
         {
-            var inkCenter = _inkCenter.Get((shownLayout, FontMeasurer), static key => key.FontMeasurer.MeasureInkCenter(key.ShownLayout));
-            var inkCenterY = VerticalCentering == LabelVerticalCentering.TextInk ? inkCenter.Y : FontMeasurer.LineInkCenterYAtOrigin;
+            var inkCenter = _inkCenter.Get((shownLayout, _fontMeasurer), static key => key.FontMeasurer.MeasureInkCenter(key.ShownLayout));
+            var inkCenterY = VerticalCentering == LabelVerticalCentering.TextInk ? inkCenter.Y : _fontMeasurer.LineInkCenterYAtOrigin;
             return ContentSize / 2f - new Vector2(inkCenter.X, inkCenterY);
         }
 
-        return new Vector2(0, System.Math.Max(0f, MathF.Floor((ContentSize.Y - _font.LineHeight) / 2f)));
+        return new Vector2(0, System.Math.Max(0f, MathF.Floor((ContentSize.Y - Font.LineHeight) / 2f)));
     }
 
     /// <summary>How opaque an outlined label is while its control is disabled.</summary>

@@ -37,7 +37,8 @@ The TODO entry lists five places. "Can this leave its owner" and "can this be bo
 
 ### Problems found
 
-1. **Dragging a hotbar binding onto a locked slot loses it.** `HotbarContent.CanSlotHold` doesn't check for a locked slot, so the
+1. **Fixed 2026-12-28** (a locked slot refuses every drop and doesn't glow; the rest of this plan is untouched).
+   **Dragging a hotbar binding onto a locked slot lost it.** `HotbarContent.CanSlotHold` didn't check for a locked slot, so the
    slot glows and isn't refused. `ResolveDroppedBinding` then clears the old slot, and `BindItem`/`BindAction` refuse the new one.
    It needs a visible locked slot, which means 6-9 or 11-19 unlocked expansion slots. The player starts with 5, so it can't
    happen yet.

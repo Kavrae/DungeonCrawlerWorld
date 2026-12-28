@@ -259,4 +259,16 @@ public sealed class MaximumHealthShiftTests
 
         throw new InvalidOperationException($"No body part named {name}.");
     }
+
+    [TestMethod]
+    public void Apply_OnACorpse_NeverRaisesItsHealth_WhenTheMaximumFalls()
+    {
+        var componentManager = CreateComponentManager();
+        componentManager.GetPackedPool<SimpleHealthComponent>().Add(EntityId, new SimpleHealthComponent(currentHealth: 0, baseMaximumHealth: 100));
+        componentManager.GetPackedPool<Game.Modules.Death.Components.DeadComponent>().Add(EntityId, default);
+
+        MaximumHealthShift.Apply(componentManager, Creatures(componentManager), EntityId, additiveBefore: 50f, multiplicativeBefore: 0f);
+
+        Assert.AreEqual(0f, componentManager.GetPackedPool<SimpleHealthComponent>().GetReadonly(EntityId).CurrentHealth);
+    }
 }

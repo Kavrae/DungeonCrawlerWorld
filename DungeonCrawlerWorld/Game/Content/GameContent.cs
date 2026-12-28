@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Engine.Content;
 using Engine.Tags;
@@ -225,17 +226,17 @@ public sealed class GameContent
     }
 
     /// <summary>Where table tableName's record id was read from, once that table has been read or indexed; false for a Guid it doesn't hold.</summary>
-    public bool TryGetLocation(string tableName, Guid id, out ContentRecordLocation location)
+    public bool TryGetLocation(string tableName, Guid id, [MaybeNullWhen(false)] out ContentRecordLocation location)
     {
         if (IndexedTableOf(tableName) is { } indexedTable)
         {
             return indexedTable.TryGetLocation(id, out location);
         }
 
-        location = null!;
+        location = null;
         lock (_locationsByTable)
         {
-            return _locationsByTable.TryGetValue(tableName, out var locations) && locations.TryGetValue(id, out location!);
+            return _locationsByTable.TryGetValue(tableName, out var locations) && locations.TryGetValue(id, out location);
         }
     }
 
@@ -460,7 +461,7 @@ public sealed class GameContent
     /// <remarks>A spell resolves as the action catalog will hold it: a disabled one to the end of its replacements, a save's that failed its checks to the record beneath (ContentCatalogLoader settles those before any item decodes).</remarks>
     private sealed class HeldReferences(GameContent content) : IContentReferences
     {
-        public bool TryResolve<T>(Guid id, out T value)
+        public bool TryResolve<T>(Guid id, [MaybeNullWhen(false)] out T value)
             where T : class
         {
             if (typeof(T) == typeof(AuraDefinition) && content.AuraTable.TryLoad(id, out var aura))
@@ -475,7 +476,7 @@ public sealed class GameContent
                 return true;
             }
 
-            value = null!;
+            value = null;
             return false;
         }
     }

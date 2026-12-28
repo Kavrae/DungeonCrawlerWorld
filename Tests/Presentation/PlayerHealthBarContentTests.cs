@@ -250,7 +250,7 @@ public sealed class PlayerHealthBarContentTests
     }
 
     [TestMethod]
-    public void BuildRows_SimpleHealthFixture_NoRows()
+    public void BuildRows_SimpleHealthFixture_OneHealthRowThePopupHasRoomFor()
     {
         var (content, _, _) = Build(complexHealth: false);
         var hoverContent = (PlayerHealthHoverContent)content.HoverPopup.Content!;
@@ -258,7 +258,8 @@ public sealed class PlayerHealthBarContentTests
         var rows = new List<PlayerHealthHoverContent.RowData>();
         hoverContent.BuildRows(rows);
 
-        Assert.IsEmpty(rows, "A Simple-health entity has no body parts to enumerate, and there's no Total row to fall back to.");
+        Assert.AreEqual("HP", rows.Single().Name);
+        Assert.AreEqual(hoverContent.ContentSizeFor(-1).Y * 2, hoverContent.ContentSizeFor(PlayerEntityId).Y, "the regeneration row and the health row");
     }
 
     [TestMethod]
@@ -298,7 +299,9 @@ public sealed class PlayerHealthBarContentTests
             Frame(input, content, insidePoint);
         }
 
-        Assert.AreEqual(PlayerHealthHoverContent.ContentSizeFor(6), content.HoverPopup.ContentSize);
+        var hoverContent = (PlayerHealthHoverContent)content.HoverPopup.Content!;
+        Assert.AreEqual(hoverContent.ContentSizeFor(PlayerEntityId), content.HoverPopup.ContentSize);
+        Assert.AreEqual(hoverContent.ContentSizeFor(-1).Y * 7, content.HoverPopup.ContentSize.Y);
         Assert.AreEqual(content.HoverPopup.RelativePosition + new Vector2(1f) + content.HoverPopup.ContentPadding, content.HoverPopup.ContentAbsolutePosition);
         Assert.IsGreaterThan(0f, content.HoverPopup.ContentPadding.X);
     }

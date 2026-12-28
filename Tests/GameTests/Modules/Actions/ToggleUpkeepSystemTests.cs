@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Engine.ECS.Components;
 using Engine.ECS.Entities;
 using Engine.ECS.Systems;
@@ -36,8 +37,8 @@ public sealed class ToggleUpkeepSystemTests
 
         public bool EndsWithHolder { get; set; } = true;
 
-        public bool TryResolveDefinition(int holderEntityId, in ActiveToggleComponent toggle, out ActivatableDefinition definition) =>
-            Definitions.TryGetValue(toggle.Owner.ActionId, out definition!);
+        public bool TryResolveDefinition(int holderEntityId, in ActiveToggleComponent toggle, [MaybeNullWhen(false)] out ActivatableDefinition definition) =>
+            Definitions.TryGetValue(toggle.Owner.ActionId, out definition);
 
         public void SwitchOff(int holderEntityId, in ActiveToggleComponent toggle, ActivatableDefinition definition, long now) =>
             toggles.TurnOff(holderEntityId, toggle.Key, definition, now);

@@ -850,8 +850,11 @@ public class Element(ElementServices services)
             return;
         }
 
-        foreach (var childElement in _children)
+        // By index, since a child's own Update may add or remove its siblings.
+        for (var childIndex = 0; childIndex < _children.Count; childIndex++)
         {
+            var childElement = _children[childIndex];
+
             // Gated here, at the caller, rather than inside Update() itself -- subclasses
             // (Window among them) call base.Update() and then do
             // their own additional work afterward, which an early-return guard at the top of
@@ -2146,15 +2149,7 @@ public class Element(ElementServices services)
     /// <summary>The first visible child marked FillsRemaining when this element has bounded space along its tiling axis to leave it, else null.</summary>
     private Element? FindRemainingSpaceFiller()
     {
-        var leavesSpace = _hasAddedFillsRemainingChild
-            && _geometry.DisplayMode != ElementDisplayMode.WrapContent
-            && _childrenTileMode switch
-            {
-                ChildElementTileMode.Horizontal => !CanUserScrollHorizontal,
-                ChildElementTileMode.Vertical => !CanUserScrollVertical,
-                _ => false,
-            };
-        if (!leavesSpace)
+        if (!LeavesRemainingSpace)
         {
             return null;
         }
@@ -2170,10 +2165,20 @@ public class Element(ElementServices services)
         return null;
     }
 
+    /// <summary>Whether a child marked FillsRemaining has been added and this element has bounded space along its tiling axis to leave it.</summary>
+    private bool LeavesRemainingSpace => _hasAddedFillsRemainingChild
+        && _geometry.DisplayMode != ElementDisplayMode.WrapContent
+        && _childrenTileMode switch
+        {
+            ChildElementTileMode.Horizontal => !CanUserScrollHorizontal,
+            ChildElementTileMode.Vertical => !CanUserScrollVertical,
+            _ => false,
+        };
+
     /// <summary>The main-axis size of the filler tiled before child, or zero when none is: space child's position counts that is the filler's to give back, so a child after it may grow into it.</summary>
     private float FillerSpaceBefore(Element child)
     {
-        if (FindRemainingSpaceFiller() is not { } filler || filler == child)
+        if (!LeavesRemainingSpace)
         {
             return 0f;
         }
@@ -2185,9 +2190,9 @@ public class Element(ElementServices services)
                 return 0f;
             }
 
-            if (childElement == filler)
+            if (childElement.IsVisible && childElement._geometry.FillsRemaining)
             {
-                return _childrenTileMode == ChildElementTileMode.Horizontal ? filler._geometry.CurrentSize.X : filler._geometry.CurrentSize.Y;
+                return _childrenTileMode == ChildElementTileMode.Horizontal ? childElement._geometry.CurrentSize.X : childElement._geometry.CurrentSize.Y;
             }
         }
 

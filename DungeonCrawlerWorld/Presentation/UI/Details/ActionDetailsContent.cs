@@ -89,7 +89,7 @@ public sealed class ActionDetailsContent(
 
     private int ComputeCooldownSeconds() =>
         UserEntityId is { } entityId
-            ? (int)System.Math.Ceiling(user!.ActionStateView.ActionCooldownFramesRemaining(entityId, _definition!.Id) / (float)GameTiming.FramesPerSecond)
+            ? ModifierDisplayFormatting.SecondsShown(user!.ActionStateView.ActionCooldownFramesRemaining(entityId, _definition!.Id))
             : 0;
 
     private bool ComputeToggledOn() =>

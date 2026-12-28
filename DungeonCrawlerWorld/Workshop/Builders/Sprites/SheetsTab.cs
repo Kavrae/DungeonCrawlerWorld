@@ -212,11 +212,7 @@ public sealed class SheetsTab(ContentEditingTable<SpriteSheetRecord> table, Cont
 
     /// <summary>A record standing in for one that doesn't decode: its own path when it has one as text, else "Sheet {Guid}".</summary>
     public static string PlaceholderJsonOf(EditableContentRecord record) =>
-        new JsonObject
-        {
-            [ContentTable.IdKey] = ContentGuid.Format(record.Id),
-            [SpriteContentCodecs.SheetPathKey] = record.Root[SpriteContentCodecs.SheetPathKey] is JsonValue value && value.TryGetValue<string>(out var path) && path.Length > 0 ? path : $"Sheet {ContentGuid.Format(record.Id)}",
-        }.ToJsonString();
+        RecordPlaceholder.For(record, SpriteContentCodecs.SheetPathKey, "Sheet").ToJsonString();
 
     /// <summary>Given every sheet, what is wrong with each against the others and the folder, each an error that keeps it in Drafts: a path another sheet also names, and a path that leaves the folder, names no file or names one that isn't a PNG (SpritesheetFiles.ProblemOf).</summary>
     public static Func<SpriteSheetRecord, IReadOnlyList<ContentFieldProblem>> CrossRecordProblemsOf(IReadOnlyList<SpriteSheetRecord> sheets, SpritesheetFiles files)

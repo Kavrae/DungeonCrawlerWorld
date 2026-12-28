@@ -32,12 +32,7 @@ public static class BirdsEyeView
     }
 
     /// <summary>What the Inspection window says of a tile something of size is made out under.</summary>
-    public static string DescriptionFor(EntitySizeCategory size) => size switch
-    {
-        EntitySizeCategory.Large => "Something large is on the ground below this tile.",
-        EntitySizeCategory.Huge => "Something huge is on the ground below this tile.",
-        _ => "Something is on the ground below this tile.",
-    };
+    public static string DescriptionFor(EntitySizeCategory size) => SensedCreatures.Describe(size, "is on the ground below this tile");
 
     /// <summary>An area drawn for footprint, shrunk toward the point it stands on, so its feet stay where they are.</summary>
     public static (Vector2 TopLeft, Vector2 Size) Shrunk(Vector2 topLeft, Vector2 size, TileFootprintScreen footprint) =>

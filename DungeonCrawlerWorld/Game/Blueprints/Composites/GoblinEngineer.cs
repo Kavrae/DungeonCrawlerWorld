@@ -31,5 +31,5 @@ public static class GoblinEngineer
 
     private static void Build(BlueprintContext context) =>
         StatModifierEffects.Apply(context.ComponentManager, context.EntityId, StatModifierTarget.ActionLockFrames, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff,
-            canModify: false, magnitude: ActionLockMultiplier, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin);
+            canModify: false, magnitude: ActionLockMultiplier, expiresAtFrame: FrameDeadline.Never, context.PartSource());
 }

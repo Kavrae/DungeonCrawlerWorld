@@ -90,7 +90,7 @@ public static class DiagnosticsReportReader
     {
         try
         {
-            return JsonSerializer.Deserialize<T>(json) ?? throw new InvalidDataException($"A {typeof(T).Name} was null.");
+            return DiagnosticsJson.Read<T>(json) ?? throw new InvalidDataException($"A {typeof(T).Name} was null.");
         }
         catch (JsonException exception)
         {

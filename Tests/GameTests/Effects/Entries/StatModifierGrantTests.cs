@@ -118,4 +118,64 @@ public sealed class StatModifierGrantTests
 
         Assert.AreEqual(150u, GetGrantedModifier(componentManager).ExpiresAtFrame, "100 * (1 + 0.5) = 150 -- the IncomingDebuffDuration modifier must not apply to a Buff grant.");
     }
+
+    private static StatModifierGrant MaximumHealthGrant(float magnitude) =>
+        new(StatModifierTarget.MaximumHealth, StatModifierOperation.Additive, StatModifierPolarity.Buff, CanModify: true, magnitude, DurationFrames: 100);
+
+    private static float CurrentHealthOf(ComponentManager componentManager) =>
+        componentManager.GetPackedPool<SimpleHealthComponent>().GetReadonly(TargetEntityId).CurrentHealth;
+
+    [TestMethod]
+    public void AMaximumHealthGrant_MovesCurrentHealthWithTheMaximum_AndARenewalMovesItNoFurther()
+    {
+        var componentManager = Build();
+        componentManager.GetPackedPool<SimpleHealthComponent>().Add(TargetEntityId, new SimpleHealthComponent(currentHealth: 60, baseMaximumHealth: 100));
+        var context = BuildContext(componentManager, durationScaleMultiplier: 1f);
+
+        MaximumHealthGrant(50f).Apply(context);
+        Assert.AreEqual(110f, CurrentHealthOf(componentManager), "40 short before, 40 short after.");
+
+        MaximumHealthGrant(50f).Apply(context);
+        Assert.AreEqual(110f, CurrentHealthOf(componentManager));
+    }
+
+    [TestMethod]
+    public void AStrongerMaximumHealthGrant_AddsOnlyTheDifference_AndAWeakerOneNothing()
+    {
+        var componentManager = Build();
+        componentManager.GetPackedPool<SimpleHealthComponent>().Add(TargetEntityId, new SimpleHealthComponent(currentHealth: 100, baseMaximumHealth: 100));
+        var context = BuildContext(componentManager, durationScaleMultiplier: 1f);
+
+        MaximumHealthGrant(20f).Apply(context);
+        MaximumHealthGrant(50f).Apply(context);
+        Assert.AreEqual(150f, CurrentHealthOf(componentManager));
+
+        MaximumHealthGrant(10f).Apply(context);
+        Assert.AreEqual(150f, CurrentHealthOf(componentManager));
+    }
+
+    [TestMethod]
+    public void AMaximumHealthGrant_OnACorpse_GivesItNoHealth()
+    {
+        var componentManager = Build();
+        componentManager.GetPackedPool<SimpleHealthComponent>().Add(TargetEntityId, new SimpleHealthComponent(currentHealth: 0, baseMaximumHealth: 100));
+        componentManager.GetPackedPool<Game.Modules.Death.Components.DeadComponent>().Add(TargetEntityId, default);
+
+        MaximumHealthGrant(50f).Apply(BuildContext(componentManager, durationScaleMultiplier: 1f));
+
+        Assert.AreEqual(0f, CurrentHealthOf(componentManager));
+    }
+
+    [TestMethod]
+    public void AnAbilityScoreGrant_RaisesTheStoredTotalAtOnce()
+    {
+        var componentManager = Build();
+        Game.Modules.AbilityScores.AbilityScoreEffects.Grant(componentManager, TargetEntityId, Game.Modules.AbilityScores.AbilityScoreType.Strength, baseValue: 10);
+
+        new StatModifierGrant(StatModifierTarget.Strength, StatModifierOperation.Additive, StatModifierPolarity.Buff, CanModify: true, Magnitude: 5f, DurationFrames: 100)
+            .Apply(BuildContext(componentManager, durationScaleMultiplier: 1f));
+
+        componentManager.GetPackedPool<Game.Modules.AbilityScores.Components.AbilityScoresComponent>().GetReadonly(TargetEntityId).TryGet(Game.Modules.AbilityScores.AbilityScoreType.Strength, out var strength);
+        Assert.AreEqual(15, strength.Total);
+    }
 }

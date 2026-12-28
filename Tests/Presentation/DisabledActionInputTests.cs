@@ -105,21 +105,8 @@ public sealed class DisabledActionInputTests
         var clock = new SimulationClock();
         clock.Advance(StartFrame);
         var entityActions = TestActionStateViews.EntityActions(componentManager, actionCatalog);
-        var actionStateView = new ActionStateView(componentManager, entityActions, itemCatalog, localTierRoster: null, TestActionStateViews.EffectServicesOver(componentManager));
-        var playerCommands = new PlayerCommands(
-            world,
-            componentManager.GetDirectPool<TransformComponent>(),
-            componentManager.GetPackedPool<MovementComponent>(),
-            componentManager.GetPackedPool<ActionLockComponent>(),
-            componentManager.GetPackedPool<PendingActionActivationComponent>(),
-            componentManager.GetPackedPool<PendingItemActivationComponent>(),
-            componentManager.GetPackedPool<PendingWindupComponent>(),
-            componentManager.GetMultiPool<InventoryItemStackComponent>(),
-            itemCatalog,
-            clock,
-            entityActions,
-            TestActionStateViews.TargetResolution(componentManager, world, world.EntityKeys),
-            new EventBus());
+        var actionStateView = TestActionStateViews.Over(componentManager, actionCatalog, itemCatalog);
+        var playerCommands = TestPlayerCommands.For(world, componentManager, clock, new EventBus(), itemCatalog: itemCatalog, entityActions: entityActions);
 
         var actionTargeting = new ActionTargetingController(
             world,

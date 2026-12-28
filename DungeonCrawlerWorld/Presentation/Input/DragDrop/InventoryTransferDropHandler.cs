@@ -28,7 +28,6 @@ public sealed class InventoryTransferDropHandler : IContentDropHandler
     private readonly IAmountPrompt _amountPrompt;
     private readonly StackMoves _stackMoves;
     private readonly IPlayerQuery _playerQuery;
-    private readonly TradeDragDropResolver _tradeDragDropResolver;
     private readonly IReadOnlyList<IDragDropResolver> _dragDropResolvers;
 
     private DragPayload? _stacksOfPayload;
@@ -37,13 +36,14 @@ public sealed class InventoryTransferDropHandler : IContentDropHandler
     private RefusalInputs _refusalInputs;
     private bool _isRefused;
 
-    /// <summary>Everything whether dragged stacks are refused is worked out from; the refusal is asked again only when one of them changes.</summary>
+    /// <summary>Everything whether what is dragged is refused is worked out from; the refusal is asked again only when one of them changes.</summary>
     /// <remarks>The open shop's deal inputs are here whatever the drag is between: a deal out of a trade column is paid by and moves into the player and the shop.</remarks>
     private readonly record struct RefusalInputs(
         DragPayload? Drag,
         int DestinationEntityId,
         uint OriginVersion,
         uint DestinationVersion,
+        int DraggedCurrency,
         ShopDealInputs ShopDeal);
 
     public InventoryTransferDropHandler(MapViewState mapViewState, ShopView shopView, CurrencyView currencyView, InventoryView inventoryView, StackMoves stackMoves, CurrencyMoves currencyMoves, IPlayerQuery playerQuery, IAmountPrompt amountPrompt)
@@ -56,10 +56,9 @@ public sealed class InventoryTransferDropHandler : IContentDropHandler
         _stackMoves = stackMoves;
         _playerQuery = playerQuery;
 
-        _tradeDragDropResolver = new TradeDragDropResolver(mapViewState, shopView, stackMoves, currencyMoves, playerQuery);
         _dragDropResolvers =
         [
-            _tradeDragDropResolver,
+            new TradeDragDropResolver(mapViewState, shopView, stackMoves, currencyMoves, playerQuery),
             new ShopDragDropResolver(shopView, stackMoves),
             new PlainInventoryDragDropResolver(stackMoves, currencyMoves, playerQuery),
         ];
@@ -102,7 +101,7 @@ public sealed class InventoryTransferDropHandler : IContentDropHandler
         return true;
     }
 
-    /// <summary>Refuses stacks held where releasing them would move nothing -- a trade column they may never be staged in, no room for any of them, a deal the shop or the player can't make for the amount dragged, or the player's own inventory where one can't be split or combined now -- and currency held over a trade column that may never hold it.</summary>
+    /// <summary>Refuses stacks held where releasing them would move nothing -- a trade column they may never be staged in, no room for any of them, a deal the shop or the player can't make for the amount dragged, or the player's own inventory where one can't be split or combined now -- and currency held anywhere it can't go, such as the other side's trade column.</summary>
     public bool IsDropRefusedAt(object payload, object? dropTarget, Point position)
     {
         if (!TryBuildContext(payload, dropTarget, out var context))
@@ -116,11 +115,11 @@ public sealed class InventoryTransferDropHandler : IContentDropHandler
             return FindRearrangement(drag, dropTarget) is { MostQuantity: 0 };
         }
 
-        return context.StackInstanceIds is null ? _tradeDragDropResolver.IsCurrencyRefused(context) : AreStacksRefused(drag, context);
+        return IsMoveRefused(drag, context);
     }
 
     /// <summary>Whether the move drag makes there, the very one the release makes, could move nothing.</summary>
-    private bool AreStacksRefused(DragPayload drag, in DragDropContext context)
+    private bool IsMoveRefused(DragPayload drag, in DragDropContext context)
     {
         var inputs = RefusalInputsOf(drag, context);
         if (inputs != _refusalInputs)
@@ -137,6 +136,7 @@ public sealed class InventoryTransferDropHandler : IContentDropHandler
         context.DestinationEntityId,
         _inventoryView.GetVersion(context.OriginEntityId),
         _inventoryView.GetVersion(context.DestinationEntityId),
+        context.CurrencyType is { } currencyType && _currencyView.TryGetCurrency(context.OriginEntityId, out var currency) ? currency.AmountOf(currencyType) : 0,
         ShopDealInputs.Read(_mapViewState, _shopView, _inventoryView, _currencyView, _playerQuery.PlayerEntityId));
 
     public void OnDragEnded(object payload)

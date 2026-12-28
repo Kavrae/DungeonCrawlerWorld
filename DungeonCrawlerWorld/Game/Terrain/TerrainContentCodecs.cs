@@ -27,7 +27,7 @@ public static class TerrainContentCodecs
         [
             ContentField.Guid(ContentTable.IdKey, "Id", isRequired: true),
             ContentField.Text(NameKey, "Name (unique display name)", isRequired: true),
-            ContentField.Text("d", "Description") with { IsMultiline = true },
+            ContentField.Markup("d", "Description") with { IsMultiline = true },
             ContentGlyphs.Field(GlyphKey, ContentGlyphs.DisplayName),
             ContentColors.Field(GlyphColorKey, "Glyph colour"),
             ContentField.Reference(SpriteKey, "Sprite", GameContent.SpritesTable),

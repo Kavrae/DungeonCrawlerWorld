@@ -1,15 +1,41 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Engine.Content;
 
 /// <summary>Guids in content files: 22-character base64url (the 16 bytes, '-' and '_' for '+' and '/', no padding).</summary>
 public static class ContentGuid
 {
     private const int EncodedLength = 22;
+    private const int PaddedLength = 24;
 
     /// <summary>The order records of a table are kept in: by their Guids as written in the file, compared ordinally -- so the order is what a reader sees.</summary>
-    public static IComparer<Guid> FileOrder { get; } = Comparer<Guid>.Create(static (left, right) => string.CompareOrdinal(Format(left), Format(right)));
+    public static IComparer<Guid> FileOrder { get; } = Comparer<Guid>.Create(CompareAsWritten);
 
-    public static string Format(Guid value) =>
-        Convert.ToBase64String(value.ToByteArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    public static string Format(Guid value)
+    {
+        Span<char> written = stackalloc char[PaddedLength];
+        WriteTo(written, value);
+        return new string(written[..EncodedLength]);
+    }
+
+    private static int CompareAsWritten(Guid left, Guid right)
+    {
+        Span<char> leftWritten = stackalloc char[PaddedLength];
+        Span<char> rightWritten = stackalloc char[PaddedLength];
+        WriteTo(leftWritten, left);
+        WriteTo(rightWritten, right);
+        return leftWritten.SequenceCompareTo(rightWritten);
+    }
+
+    /// <summary>Writes value's characters to the start of written, which is PaddedLength long; what follows them is padding.</summary>
+    private static void WriteTo(Span<char> written, Guid value)
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        value.TryWriteBytes(bytes);
+        Convert.TryToBase64Chars(bytes, written, out _);
+        written.Replace('+', '-');
+        written.Replace('/', '_');
+    }
 
     public static bool TryParse(string text, out Guid value)
     {
@@ -49,7 +75,7 @@ public static class ContentGuid
 /// <summary>Resolves a Guid a record names to the value it means -- the loader supplies what has been loaded so far (an action's aura from the auras table).</summary>
 public interface IContentReferences
 {
-    bool TryResolve<T>(Guid id, out T value)
+    bool TryResolve<T>(Guid id, [MaybeNullWhen(false)] out T value)
         where T : class;
 }
 
@@ -58,10 +84,10 @@ public sealed class NoContentReferences : IContentReferences
 {
     public static NoContentReferences Instance { get; } = new();
 
-    public bool TryResolve<T>(Guid id, out T value)
+    public bool TryResolve<T>(Guid id, [MaybeNullWhen(false)] out T value)
         where T : class
     {
-        value = null!;
+        value = null;
         return false;
     }
 }

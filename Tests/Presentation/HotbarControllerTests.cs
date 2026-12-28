@@ -86,20 +86,7 @@ public sealed class HotbarControllerTests
             new InventoryView(componentManager, itemCatalog, world),
             TestActionStateViews.Over(componentManager, actionCatalog, itemCatalog),
             TestActionStateViews.Targeting(componentManager, world, actionCatalog, itemCatalog),
-            new PlayerCommands(
-                world,
-                componentManager.GetDirectPool<TransformComponent>(),
-                componentManager.GetPackedPool<MovementComponent>(),
-                componentManager.GetPackedPool<ActionLockComponent>(),
-                componentManager.GetPackedPool<PendingActionActivationComponent>(),
-                componentManager.GetPackedPool<PendingItemActivationComponent>(),
-                componentManager.GetPackedPool<PendingWindupComponent>(),
-                componentManager.GetMultiPool<InventoryItemStackComponent>(),
-                itemCatalog,
-                new Engine.ECS.Systems.SimulationClock(),
-                TestActionStateViews.EntityActions(componentManager, actionCatalog),
-                TestActionStateViews.TargetResolution(componentManager, world, world.EntityKeys),
-                new EventBus()),
+            TestPlayerCommands.For(world, componentManager, new SimulationClock(), new EventBus(), actionCatalog, itemCatalog),
             simulationClock: new SimulationClock(), dropPlacement: new TestPlayerItemDrops(), menuCommands: menuCommands);
 
         var fontService = TestFonts.Shared;
@@ -413,6 +400,30 @@ public sealed class HotbarControllerTests
             start.Payload);
     }
 
+    /// <summary>What was armed from the slot stays armed for a map click; the slot itself is let go, so its next press is for what it holds now.</summary>
+    [TestMethod]
+    public void MovingTheArmedSlotsBinding_LetsGoOfTheSlot_ButNotOfTheAction()
+    {
+        var parts = BuildParts(new MenuCommandCatalog());
+        parts.Controller.OnSlotClicked(HotkeySlot.Slot1);
+
+        parts.HotbarContent.ResolveDroppedBinding(HotkeySlot.Slot1, HotkeySlot.Slot2, TestActionId, stackInstanceId: null, menuCommandId: null);
+
+        Assert.IsNull(parts.MapViewState.ArmedSlot);
+        Assert.AreEqual(TestActionId, parts.MapViewState.ArmedActionId);
+    }
+
+    [TestMethod]
+    public void DroppingTheArmedSlotsBindingBackOnIt_KeepsItArmed()
+    {
+        var parts = BuildParts(new MenuCommandCatalog());
+        parts.Controller.OnSlotClicked(HotkeySlot.Slot1);
+
+        parts.HotbarContent.ResolveDroppedBinding(HotkeySlot.Slot1, HotkeySlot.Slot1, TestActionId, stackInstanceId: null, menuCommandId: null);
+
+        Assert.AreEqual(HotkeySlot.Slot1, parts.MapViewState.ArmedSlot);
+    }
+
     [TestMethod]
     public void DraggingAMenuCommandSlotOntoAnother_MovesTheBinding()
     {
@@ -426,6 +437,31 @@ public sealed class HotbarControllerTests
         Assert.IsFalse(bindings.TryGetBoundMenuCommand(PlayerEntityId, HotkeySlot.Slot2, out _));
         Assert.IsTrue(bindings.TryGetBoundMenuCommand(PlayerEntityId, HotkeySlot.Base1, out var movedCommandId));
         Assert.AreEqual(TestMenuCommandId, movedCommandId);
+    }
+
+    [TestMethod]
+    public void ALockedSlot_RefusesEverythingDraggedToIt_AndTheOriginKeepsItsBinding()
+    {
+        var (parts, _) = BuildWithMenuCommandOn(HotkeySlot.Slot2, TestMenuCommandId);
+        var stackInstanceId = InventoryActions.AddItem(parts.ComponentManager, PlayerEntityId, StackedItemId, quantity: 1);
+        parts.ComponentManager.GetMultiPool<ItemHotkeyBindingComponent>().Add(PlayerEntityId, new ItemHotkeyBindingComponent(HotkeySlot.Slot3, stackInstanceId));
+        var dropHandler = new global::Presentation.Input.DragDrop.HotbarBindingDropHandler(parts.HotbarContent, new TestPlayerQuery(PlayerEntityId));
+        var lockedSlot = new global::Presentation.Input.DragDrop.HotbarSlotDropTarget(parts.HotbarContent, HotkeySlot.Slot6);
+
+        foreach (var origin in new[] { HotkeySlot.Slot1, HotkeySlot.Slot2, HotkeySlot.Slot3 })
+        {
+            Assert.IsTrue(parts.HotbarContent.TryBeginSlotDrag(origin, out var start));
+
+            Assert.IsTrue(dropHandler.IsDropRefusedAt(start.Payload, lockedSlot, Point.Zero));
+            dropHandler.TryDrop(start.Payload, lockedSlot, Point.Zero);
+        }
+
+        var bindings = new HotkeyBindingView(parts.ComponentManager);
+        Assert.IsTrue(bindings.TryGetBoundMenuCommand(PlayerEntityId, HotkeySlot.Slot2, out _));
+        Assert.IsFalse(bindings.TryGetBoundMenuCommand(PlayerEntityId, HotkeySlot.Slot6, out _));
+        Assert.IsTrue(ActionHotkeyBindingQueries.TryGet(parts.ComponentManager.GetMultiPool<ActionHotkeyBindingComponent>(), PlayerEntityId, HotkeySlot.Slot1, out _));
+        parts.HotbarContent.Update(new GameTime());
+        Assert.IsTrue(parts.HotbarContent.IsSlotBound(HotkeySlot.Slot3));
     }
 
     [TestMethod]

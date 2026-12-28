@@ -13,8 +13,10 @@ namespace Tests.UIEngine.Rendering;
 public sealed class TextLayoutRendererTests
 {
     /// <summary>Records strings and lines where SpriteEffectBatch would draw them on screen: moved by DrawOffset, strings put on a whole pixel.</summary>
-    private sealed class ScreenRecordingTarget(Vector2 drawOffset) : ISpriteDrawTarget
+    private sealed class ScreenRecordingTarget(Vector2 drawOffset, float? clipBottom = null) : ISpriteDrawTarget
     {
+        public bool CouldShowBetween(float top, float bottom) => clipBottom is not { } clip || top + drawOffset.Y < clip;
+
         public readonly List<(string Text, Vector2 ScreenPosition, Color Color, SpriteDrawStyle Style)> Strings = [];
         public readonly List<(SpriteFontBase Font, GlyphSynthesis GlyphSynthesis)> StringFaces = [];
         public readonly List<(Vector2 ScreenPosition, Vector2 Size, Color Color)> Lines = [];
@@ -62,6 +64,17 @@ public sealed class TextLayoutRendererTests
         var textLayout = measurer.LayOut(FormattedText.Parse(markup), float.PositiveInfinity, TextLayoutMode.WrapExact);
         TextLayoutRenderer.Draw(target, measurer, textColors ?? TestTextColors.Empty, TestSpriteServices.Empty, textLayout, Vector2.Zero, Color.White, outline, alphaMultiplier, usesTextColors: usesTextColors);
         return target;
+    }
+
+    [TestMethod]
+    public void LinesTheClipHides_AreNotDrawn()
+    {
+        var textLayout = Measurer.LayOut(FormattedText.Parse("a\nb\nc\nd\ne\nf"), float.PositiveInfinity, TextLayoutMode.WrapExact);
+        var target = new ScreenRecordingTarget(Vector2.Zero, clipBottom: textLayout.LineHeight * 2f);
+
+        TextLayoutRenderer.Draw(target, Measurer, TestTextColors.Empty, TestSpriteServices.Empty, textLayout, Vector2.Zero, Color.White);
+
+        CollectionAssert.AreEqual(new[] { "a", "b", "c" }, target.Strings.Select(drawn => drawn.Text).ToArray(), "Two lines show, and one more is drawn for what its glyphs may draw past their line.");
     }
 
     private static TextLayout ThreeSegments => Measurer.LayOut(FormattedText.Parse("i[b]W[/b]ide\n[i]x[/i]"), float.PositiveInfinity, TextLayoutMode.WrapExact);

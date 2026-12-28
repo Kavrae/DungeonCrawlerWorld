@@ -5,7 +5,7 @@ using Engine.Math;
 using Game.Floors;
 using Game.Modules.Containers.Components;
 using Game.Modules.Core.Components;
-using Game.Modules.Currency.Components;
+using Game.Modules.Currency;
 using Game.Modules.Death.Components;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
@@ -32,8 +32,8 @@ public sealed class OpenedContainerKeeping
     private readonly DirectComponentPool<TransformComponent> _transforms;
     private readonly DirectComponentPool<SpawnRecordComponent> _spawnRecords;
     private readonly MultiComponentPool<InventoryItemStackComponent> _inventoryStacks;
-    private readonly PackedComponentPool<CurrencyComponent> _currencies;
-    private readonly Dictionary<(int CellX, int CellY), NeighborhoodRecord> _unloadingRecords = [];
+    private readonly EntityHoldings _holdings;
+    private readonly UnloadingNeighborhoodRecords _unloadingRecords = new();
 
     public OpenedContainerKeeping(ComponentManager componentManager, EntityManager entityManager, IMapQuery mapQuery)
     {
@@ -45,30 +45,27 @@ public sealed class OpenedContainerKeeping
         _transforms = componentManager.GetDirectPool<TransformComponent>();
         _spawnRecords = componentManager.GetDirectPool<SpawnRecordComponent>();
         _inventoryStacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
-        _currencies = componentManager.GetPackedPool<CurrencyComponent>();
+        _holdings = EntityHoldings.For(componentManager);
 
         entityManager.EntityDestroying += OnEntityDestroying;
     }
 
     /// <summary>Starts keeping, in its record, each opened container the unloading neighborhood's unload destroys.</summary>
-    public void BeginKeeping(NeighborhoodUnloadingEvent unloading) =>
-        _unloadingRecords[(unloading.CellX, unloading.CellY)] = unloading.Record;
+    public void BeginKeeping(NeighborhoodUnloadingEvent unloading) => _unloadingRecords.Begin(unloading);
 
     /// <summary>Stops keeping containers for the neighborhood whose unload is done.</summary>
-    public void EndKeeping(NeighborhoodUnloadedEvent unloaded) => _unloadingRecords.Remove((unloaded.CellX, unloaded.CellY));
+    public void EndKeeping(NeighborhoodUnloadedEvent unloaded) => _unloadingRecords.End(unloaded);
 
     private void OnEntityDestroying(int entityId)
     {
-        if (_unloadingRecords.Count == 0 || !_containers.Has(entityId) || !_looted.Has(entityId) || _dead.Has(entityId) ||
+        if (_unloadingRecords.IsEmpty || !_containers.Has(entityId) || !_looted.Has(entityId) || _dead.Has(entityId) ||
             !_transforms.TryGetReadonly(entityId, out var transform) || !_spawnRecords.TryGetReadonly(entityId, out var spawnRecord) ||
-            !_unloadingRecords.TryGetValue((Neighborhoods.CellOf(transform.Position.X), Neighborhoods.CellOf(transform.Position.Y)), out var record))
+            !_unloadingRecords.TryGetRecordAt(transform.Position, out var record))
         {
             return;
         }
 
-        var stacks = new List<InventoryItemStackComponent>();
-        InventoryQueries.CopyStacksForEntity(_inventoryStacks, entityId, stacks);
-        _currencies.TryGetReadonly(entityId, out var currency);
+        var (stacks, currency) = _holdings.Copy(entityId);
         record.KeptOpenedContainers.Add(new OpenedContainerSnapshot(transform.Position, spawnRecord.BlueprintId, stacks, currency));
     }
 

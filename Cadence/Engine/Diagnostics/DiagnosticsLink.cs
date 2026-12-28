@@ -24,6 +24,10 @@ public sealed class DiagnosticsLink : IDisposable
     private const int FixedValueCount = 3;
     private const int SendIntervalMilliseconds = 8;
     private const int StopTimeoutMilliseconds = 2_000;
+
+    /// <summary>How many reports may wait to be sent: minutes of them, where a listener that is reading leaves one or two.</summary>
+    public const int MaximumQueuedMessages = 256;
+
     private static readonly long PausedRecordIntervalTimestampTicks = Stopwatch.Frequency;
 
     private readonly IPEndPoint _endPoint;
@@ -163,7 +167,7 @@ public sealed class DiagnosticsLink : IDisposable
     {
         if (!_isClosed)
         {
-            _queuedMessages.Enqueue(DiagnosticsLinkProtocol.JsonMessage(DiagnosticsLinkMessageType.BenchmarkCompleted, completion));
+            Queue(DiagnosticsLinkProtocol.JsonMessage(DiagnosticsLinkMessageType.BenchmarkCompleted, completion));
         }
     }
 
@@ -181,8 +185,21 @@ public sealed class DiagnosticsLink : IDisposable
     {
         if (!_isClosed)
         {
-            _queuedMessages.Enqueue(DiagnosticsLinkProtocol.JsonMessage(type, json));
+            Queue(DiagnosticsLinkProtocol.JsonMessage(type, json));
         }
+    }
+
+    /// <summary>Queues message for the sender, or closes the link when MaximumQueuedMessages already wait: a listener that stopped reading would otherwise have them pile up for the rest of the session.</summary>
+    private void Queue(byte[] message)
+    {
+        if (_queuedMessages.Count >= MaximumQueuedMessages)
+        {
+            Close($"the listener stopped reading, with {MaximumQueuedMessages} reports waiting");
+            _queuedMessages.Clear();
+            return;
+        }
+
+        _queuedMessages.Enqueue(message);
     }
 
     private void RunSender()

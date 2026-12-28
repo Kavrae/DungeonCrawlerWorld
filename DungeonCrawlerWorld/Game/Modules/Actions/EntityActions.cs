@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Systems;
@@ -39,8 +40,6 @@ public sealed class EntityActions(
     /// <summary>Builds one from a ComponentManager, for callers that hold the manager rather than the pools (bootstrappers, Presentation).</summary>
     public static EntityActions For(ComponentManager componentManager, ActionCatalog actionCatalog, BlueprintRegistry creatures)
     {
-        ArgumentNullException.ThrowIfNull(componentManager);
-
         return new EntityActions(
             actionCatalog,
             creatures,
@@ -54,11 +53,11 @@ public sealed class EntityActions(
     public bool Has(int entityId, Guid actionId) => TryGetGrant(entityId, actionId, out _);
 
     /// <summary>The definition the entity would actually use for actionId: its own override if it has one, else its race's or class's, else the catalog's.</summary>
-    public bool TryGetEffectiveAction(int entityId, Guid actionId, out ActionDefinition definition)
+    public bool TryGetEffectiveAction(int entityId, Guid actionId, [MaybeNullWhen(false)] out ActionDefinition definition)
     {
         if (!TryGetGrant(entityId, actionId, out var overrideDefinition))
         {
-            definition = null!;
+            definition = null;
             return false;
         }
 
@@ -68,7 +67,7 @@ public sealed class EntityActions(
             return true;
         }
 
-        return actionCatalog.TryGet(actionId, out definition!);
+        return actionCatalog.TryGet(actionId, out definition);
     }
 
     /// <summary>Fills destination with every action entityId can use, each once: its own grants, its applied parts', its spawn blueprint's, then for a crawler the Core actions.</summary>

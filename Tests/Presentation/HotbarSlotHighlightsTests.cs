@@ -79,6 +79,17 @@ public sealed class HotbarSlotHighlightsTests
     }
 
     [TestMethod]
+    public void ADrag_InvitesTheDropOnAnUnlockedSlot_ButNotOnALockedOne()
+    {
+        var fixture = Build();
+
+        fixture.Hotbar.BeginAcceptingDrag(new DragPayload(DragPayloadOrigin.HotbarSlot, ItemStackInstanceId: fixture.BoundStack, OriginSlot: BoundSlot));
+
+        CollectionAssert.Contains(HighlightsOverContentOf(fixture.Slot(HotkeySlot.Slot3)), HotbarContent.AcceptingDrag);
+        CollectionAssert.DoesNotContain(HighlightsOverContentOf(fixture.Slot(HotkeySlot.Slot5)), HotbarContent.AcceptingDrag);
+    }
+
+    [TestMethod]
     public void ALockedSlot_IsDimmed()
     {
         var locked = Build().Slot(HotkeySlot.Slot5);

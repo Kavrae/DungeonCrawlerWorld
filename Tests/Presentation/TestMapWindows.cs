@@ -43,13 +43,6 @@ internal static class TestMapWindows
         PointerState PointerState,
         TestEntitySteps Steps);
 
-    private sealed class EverythingExplored : Game.World.IExploredTiles
-    {
-        public static readonly EverythingExplored Instance = new();
-
-        public bool IsExplored(Vector3Int tile) => true;
-    }
-
     /// <summary>The world's walls, less those on tiles still in unexploredTiles.</summary>
     private sealed class WallsKnownExcept(Game.World.World world, HashSet<Vector3Int> unexploredTiles) : Engine.Tiles.ISightBlockers
     {
@@ -94,31 +87,8 @@ internal static class TestMapWindows
         var eventBus = new EventBus();
         var auras = TestAuras.GlowOnlyCatalog();
         var auraField = new AuraField(world, world, terrain, auras, eventBus);
-        var playerWalk = new PlayerWalk(world, componentManager.GetDirectPool<TransformComponent>(), componentManager.GetPackedPool<MovementComponent>(), EverythingExplored.Instance, Game.Modules.Sight.SeesEverything.Instance, static () => 0, new Game.Modules.Movement.Pathing.PathFixtureChanges(world), auraField, auras, world.EntityKeys);
-        var playerCommands = new PlayerCommands(
-            world,
-            componentManager.GetDirectPool<TransformComponent>(),
-            componentManager.GetPackedPool<MovementComponent>(),
-            componentManager.GetPackedPool<ActionLockComponent>(),
-            componentManager.GetPackedPool<PendingActionActivationComponent>(),
-            componentManager.GetPackedPool<PendingItemActivationComponent>(),
-            componentManager.GetPackedPool<PendingWindupComponent>(),
-            componentManager.GetMultiPool<InventoryItemStackComponent>(),
-            resolvedItemCatalog,
-            new SimulationClock(),
-            TestActionStateViews.EntityActions(componentManager, resolvedActionCatalog),
-            TestActionStateViews.TargetResolution(componentManager, world, world.EntityKeys),
-            eventBus,
-            playerWalk,
-            new PlayerAttackRules(
-                componentManager,
-                TestActionStateViews.EntityActions(componentManager, resolvedActionCatalog),
-                new AttackTargets(componentManager, new BlueprintRegistry(), world.EntityKeys, new SimulationClock()),
-                TestActionStateViews.TargetResolution(componentManager, world, world.EntityKeys),
-                TestActionStateViews.EffectServicesOver(componentManager),
-                Game.Modules.Sight.SeesEverything.Instance,
-                world.EntityKeys,
-                new SimulationClock()));
+        var playerWalk = TestPlayerCommands.Walk(world, componentManager, auraField, auras);
+        var playerCommands = TestPlayerCommands.For(world, componentManager, new SimulationClock(), eventBus, resolvedActionCatalog, resolvedItemCatalog, playerWalk);
         var actionTargeting = new ActionTargetingController(
             world,
             mapViewState,

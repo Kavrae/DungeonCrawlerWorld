@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Engine.Content;
 using Engine.Persistence;
@@ -40,19 +41,19 @@ public sealed class ContentStore
         Actions = new ContentStoreTable<ActionDefinition>(
             new ContentStoreTableRules<ActionDefinition>(GameContent.ActionsTable, GameContent.ActionsFileName, "action", ActionIdNamespace,
                 static action => action.Id, static (action, id) => action with { Id = id }, actionCatalog.TryGet, actionCatalog.Register, Checks.ProblemsOf),
-            save, types, references, (Guid id, out ActionDefinition action) => _lowerContent.Value.ActionTable.TryLoad(id, out action), content.ActionTable.OverridingRecordIdsIn(save.DefinitionsLayer));
+            save, types, references, (Guid id, [MaybeNullWhen(false)] out ActionDefinition action) => _lowerContent.Value.ActionTable.TryLoad(id, out action), content.ActionTable.OverridingRecordIdsIn(save.DefinitionsLayer));
 
         var itemCatalog = context.Items;
         Items = new ContentStoreTable<ItemDefinition>(
             new ContentStoreTableRules<ItemDefinition>(GameContent.ItemsTable, GameContent.ItemsFileName, "item", ItemIdNamespace,
                 static item => item.Id, static (item, id) => item with { Id = id }, itemCatalog.TryGet, itemCatalog.Register, Checks.ProblemsOf),
-            save, types, references, (Guid id, out ItemDefinition item) => _lowerContent.Value.ItemTable.TryLoad(id, out item), content.ItemTable.OverridingRecordIdsIn(save.DefinitionsLayer));
+            save, types, references, (Guid id, [MaybeNullWhen(false)] out ItemDefinition item) => _lowerContent.Value.ItemTable.TryLoad(id, out item), content.ItemTable.OverridingRecordIdsIn(save.DefinitionsLayer));
 
         var auraCatalog = context.Auras;
         Auras = new ContentStoreTable<AuraDefinition>(
             new ContentStoreTableRules<AuraDefinition>(GameContent.AurasTable, GameContent.AurasFileName, "aura", AuraIdNamespace,
-                static aura => aura.Id, static (aura, id) => aura with { Id = id }, (Guid id, out AuraDefinition aura) => TryGetRegisteredAura(auraCatalog, content, id, out aura), aura => auraCatalog.Register(aura), Checks.ProblemsOf),
-            save, types, references, (Guid id, out AuraDefinition aura) => _lowerContent.Value.AuraTable.TryLoad(id, out aura), content.AuraTable.OverridingRecordIdsIn(save.DefinitionsLayer));
+                static aura => aura.Id, static (aura, id) => aura with { Id = id }, (Guid id, [MaybeNullWhen(false)] out AuraDefinition aura) => TryGetRegisteredAura(auraCatalog, content, id, out aura), aura => auraCatalog.Register(aura), Checks.ProblemsOf),
+            save, types, references, (Guid id, [MaybeNullWhen(false)] out AuraDefinition aura) => _lowerContent.Value.AuraTable.TryLoad(id, out aura), content.AuraTable.OverridingRecordIdsIn(save.DefinitionsLayer));
     }
 
     public SaveFolder Save { get; }
@@ -88,7 +89,7 @@ public sealed class ContentStore
     }
 
     /// <summary>The aura id names in the session: the catalog's, else the session's content's (one an earlier session saved that nothing has loaded yet), which is then registered.</summary>
-    private static bool TryGetRegisteredAura(AuraCatalog auras, GameContent content, Guid id, out AuraDefinition aura)
+    private static bool TryGetRegisteredAura(AuraCatalog auras, GameContent content, Guid id, [MaybeNullWhen(false)] out AuraDefinition aura)
     {
         if (TryGetAura(auras, id, out aura))
         {
@@ -104,7 +105,7 @@ public sealed class ContentStore
         return false;
     }
 
-    private static bool TryGetAura(AuraCatalog auras, Guid id, out AuraDefinition aura)
+    private static bool TryGetAura(AuraCatalog auras, Guid id, [MaybeNullWhen(false)] out AuraDefinition aura)
     {
         if (auras.TryGetId(id, out var auraId))
         {
@@ -112,14 +113,14 @@ public sealed class ContentStore
             return true;
         }
 
-        aura = null!;
+        aura = null;
         return false;
     }
 
     /// <summary>A draft's auras and a scroll's spell, resolved by Guid against the session's catalogs (a crafted spell included), else its content (an aura nothing loaded yet).</summary>
     private sealed class CatalogReferences(AuraCatalog auras, ActionCatalog actions, GameContent content) : IContentReferences
     {
-        public bool TryResolve<T>(Guid id, out T value)
+        public bool TryResolve<T>(Guid id, [MaybeNullWhen(false)] out T value)
             where T : class
         {
             if (typeof(T) == typeof(AuraDefinition) && (TryGetAura(auras, id, out var aura) || content.AuraTable.TryLoad(id, out aura)))
@@ -134,7 +135,7 @@ public sealed class ContentStore
                 return true;
             }
 
-            value = null!;
+            value = null;
             return false;
         }
     }

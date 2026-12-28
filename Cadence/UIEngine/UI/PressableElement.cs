@@ -58,20 +58,8 @@ public abstract class PressableElement(ElementServices services) : Element(servi
     /// <summary>Whether the text inside the control takes WindowPalette.HoverTextColor while it is lit; false for a control whose highlight doesn't cover its text.</summary>
     protected virtual bool HighlightsItsText => true;
 
-    /// <summary>Whether the nearest pressable control holding element is hovered and showing its highlight; false when none holds it.</summary>
-    /// <remarks>How text inside a control knows to draw itself in WindowPalette.HoverTextColor.</remarks>
-    public static bool IsHeldByHighlightedControl(Element element)
-    {
-        for (var ancestor = element.ParentElement; ancestor is not null; ancestor = ancestor.ParentElement)
-        {
-            if (ancestor is PressableElement pressable)
-            {
-                return pressable.IsHovered && pressable.ShowsHoverHighlight && pressable.Enabled && pressable.HighlightsItsText;
-            }
-        }
-
-        return false;
-    }
+    /// <summary>Whether the text inside the control draws itself in WindowPalette.HoverTextColor now: the control is hovered and showing its highlight over it.</summary>
+    internal bool IsHighlightingItsText => IsHovered && ShowsHoverHighlight && Enabled && HighlightsItsText;
 
     /// <summary>Shows this control pressed in or released.</summary>
     public void SetPressed(bool isPressed)
@@ -105,9 +93,9 @@ public abstract class PressableElement(ElementServices services) : Element(servi
         get
         {
             Label? firstLabel = null;
-            foreach (var child in ChildElements)
+            for (var childIndex = 0; childIndex < _children.Count; childIndex++)
             {
-                if (child is not Label label)
+                if (_children[childIndex] is not Label label)
                 {
                     continue;
                 }
@@ -129,16 +117,19 @@ public abstract class PressableElement(ElementServices services) : Element(servi
 
     /// <summary>Whether the nearest pressable control holding element is disabled; false when none holds it.</summary>
     /// <remarks>How content drawn inside a control (a label, an icon) knows to draw itself disabled.</remarks>
-    public static bool IsHeldByDisabledControl(Element element)
+    public static bool IsHeldByDisabledControl(Element element) => HolderOf(element) is { Enabled: false };
+
+    /// <summary>The nearest pressable control holding element, or null when none does.</summary>
+    internal static PressableElement? HolderOf(Element element)
     {
         for (var ancestor = element.ParentElement; ancestor is not null; ancestor = ancestor.ParentElement)
         {
             if (ancestor is PressableElement pressable)
             {
-                return !pressable.Enabled;
+                return pressable;
             }
         }
 
-        return false;
+        return null;
     }
 }

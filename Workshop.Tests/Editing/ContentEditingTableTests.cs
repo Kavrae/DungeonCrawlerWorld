@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Nodes;
 using Engine.Content;
 using Workshop.Editing;
@@ -217,10 +218,10 @@ public sealed class ContentEditingTableTests
 
         public bool Exists(string tableName, Guid id) => TableNamed(tableName)?.Contains(id) == true;
 
-        public bool TryResolve<T>(Guid id, out T value)
+        public bool TryResolve<T>(Guid id, [MaybeNullWhen(false)] out T value)
             where T : class
         {
-            value = null!;
+            value = null;
             return false;
         }
 

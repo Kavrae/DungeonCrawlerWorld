@@ -11,8 +11,6 @@ public sealed class EngineHookChannel<TListener>(string channelName) where TList
     /// <exception cref="InvalidOperationException">The channel already has a listener.</exception>
     public IDisposable Subscribe(TListener listener)
     {
-        ArgumentNullException.ThrowIfNull(listener);
-
         if (Listener is { } existingListener)
         {
             throw new InvalidOperationException($"EngineHooks.{channelName} already has a listener ({existingListener.GetType().Name}).");

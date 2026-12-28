@@ -129,10 +129,10 @@ public sealed class AuraSourceGrantTests
         entry.Apply(BuildContext(componentManager, auraSources));
 
         Assert.IsTrue(auraSources.Has(TargetEntityId));
-        var expiries = componentManager.GetPackedPool<AuraSourceExpiryComponent>();
+        var expiries = componentManager.GetMultiPool<AuraSourceExpiryComponent>();
         Assert.IsTrue(expiries.Has(TargetEntityId));
-        Assert.AreEqual(100u, expiries.GetReadonly(TargetEntityId).ExpiresAtFrame);
-        Assert.AreEqual(TestAuras.LightId, expiries.GetReadonly(TargetEntityId).AuraId);
+        Assert.AreEqual(100u, expiries.GetReadonlyByDenseIndex(expiries.GetFirstDenseIndex(TargetEntityId)).ExpiresAtFrame);
+        Assert.AreEqual(TestAuras.LightId, expiries.GetReadonlyByDenseIndex(expiries.GetFirstDenseIndex(TargetEntityId)).AuraId);
     }
 
     [TestMethod]
@@ -143,7 +143,8 @@ public sealed class AuraSourceGrantTests
 
         entry.Apply(BuildContext(componentManager, auraSources, durationScaleMultiplier: 4.0f));
 
-        Assert.AreEqual(400u, componentManager.GetPackedPool<AuraSourceExpiryComponent>().GetReadonly(TargetEntityId).ExpiresAtFrame);
+        var expiries = componentManager.GetMultiPool<AuraSourceExpiryComponent>();
+        Assert.AreEqual(400u, expiries.GetReadonlyByDenseIndex(expiries.GetFirstDenseIndex(TargetEntityId)).ExpiresAtFrame);
     }
 
     /// <summary>Re-applying a timed grant before it expires refreshes it: one source afterwards.</summary>

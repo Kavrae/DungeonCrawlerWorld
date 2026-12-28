@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Engine.Content;
 using Engine.Math;
 using Game;
@@ -157,7 +158,7 @@ public sealed class TerrainContentTests
     /// <summary>Resolves the built-in auras a terrain record names, as the content does when it reads the table.</summary>
     private sealed class AuraReferences : IContentReferences
     {
-        public bool TryResolve<T>(Guid id, out T value)
+        public bool TryResolve<T>(Guid id, [MaybeNullWhen(false)] out T value)
             where T : class
         {
             value = (TestContent.Auras.FirstOrDefault(aura => aura.Id == id) as T)!;

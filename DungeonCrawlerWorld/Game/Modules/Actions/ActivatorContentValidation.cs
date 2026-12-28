@@ -8,20 +8,6 @@ namespace Game.Modules.Actions;
 /// <remarks>An activator a mod defines suits either. ProblemsOf is the same rule for one definition, for one made at runtime. Run beside TargetingContentValidation, so a mod breaking it fails its dry run.</remarks>
 internal static class ActivatorContentValidation
 {
-    /// <exception cref="InvalidOperationException">A definition has the other kind's activator, or a timing with both cooldowns, naming the definition.</exception>
-    public static void EnsureValid(GameModuleContext context)
-    {
-        foreach (var action in context.Actions.Definitions)
-        {
-            ThrowFirst(ProblemsOf(action));
-        }
-
-        foreach (var item in context.Items.Definitions)
-        {
-            ThrowFirst(ProblemsOf(item));
-        }
-    }
-
     public static IReadOnlyList<string> ProblemsOf(ActionDefinition action)
     {
         var definedBy = $"Action '{action.Name}'";
@@ -60,12 +46,4 @@ internal static class ActivatorContentValidation
         activatorType == typeof(DirectAction) || activatorType == typeof(SpellActivator)
             ? new ContentRuleProblem(ActivatableContent.ActivatorKey, $"{definedBy} has a {activatorType.Name}, which only an action can have.")
             : null;
-
-    private static void ThrowFirst(IReadOnlyList<string> problems)
-    {
-        if (problems.Count > 0)
-        {
-            throw new InvalidOperationException(problems[0]);
-        }
-    }
 }

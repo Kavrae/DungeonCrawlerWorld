@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Engine.Modules;
 using Engine.Tags;
 using Engine.Text;
@@ -109,7 +110,7 @@ public sealed class ContentTypeRegistry
 
     public bool IsPolymorphicBase(Type type) => _familiesByBaseType.ContainsKey(type);
 
-    public bool TryGetValueCodec(Type valueType, out IContentCodec codec) => _valueCodecsByType.TryGetValue(valueType, out codec!);
+    public bool TryGetValueCodec(Type valueType, [MaybeNullWhen(false)] out IContentCodec codec) => _valueCodecsByType.TryGetValue(valueType, out codec);
 
     public IContentCodec GetValueCodec(Type valueType) =>
         _valueCodecsByType.TryGetValue(valueType, out var codec)
@@ -130,10 +131,10 @@ public sealed class ContentTypeRegistry
     }
 
     /// <summary>The codec registered under name in baseType's family -- false for a name nothing registered (a removed mod's type).</summary>
-    public bool TryGetMember(Type baseType, string name, out IContentCodec codec)
+    public bool TryGetMember(Type baseType, string name, [MaybeNullWhen(false)] out IContentCodec codec)
     {
-        codec = null!;
-        return _familiesByBaseType.TryGetValue(baseType, out var family) && family.CodecsByName.TryGetValue(name, out codec!);
+        codec = null;
+        return _familiesByBaseType.TryGetValue(baseType, out var family) && family.CodecsByName.TryGetValue(name, out codec);
     }
 
     /// <summary>The name of the module that registered codec.</summary>

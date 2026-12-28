@@ -17,35 +17,10 @@ public static class FlyingShadows
     public static bool TryGetLargestCasterSize(IMapViewQuery map, int x, int y, int mapLayer, out EntitySizeCategory largest)
     {
         largest = EntitySizeCategory.Tiny;
-        if (CastingLayerMaskOnto(mapLayer, map.Bounds.Depth) == 0)
-        {
-            return false;
-        }
-
-        var found = false;
-        foreach (var entityId in map.GetOccupants(new Vector3Int(x, y, (int)MapLayer.Flying)))
-        {
-            if (!map.TryGetOccupant(entityId, out var occupant))
-            {
-                continue;
-            }
-
-            var size = EntitySizeCategories.Of(occupant.Size, occupant.Kind);
-            if (!found || size > largest)
-            {
-                largest = size;
-                found = true;
-            }
-        }
-
-        return found;
+        return CastingLayerMaskOnto(mapLayer, map.Bounds.Depth) != 0 &&
+            SensedCreatures.TryGetLargestSize(map, map, new Vector3Int(x, y, (int)MapLayer.Flying), static (_, _) => true, out largest);
     }
 
     /// <summary>What the Inspection window says of a shadow cast by something of size.</summary>
-    public static string DescriptionFor(EntitySizeCategory size) => size switch
-    {
-        EntitySizeCategory.Large => "Something large is in the sky above this tile.",
-        EntitySizeCategory.Huge => "Something huge is in the sky above this tile.",
-        _ => "Something is in the sky above this tile.",
-    };
+    public static string DescriptionFor(EntitySizeCategory size) => SensedCreatures.Describe(size, "is in the sky above this tile");
 }

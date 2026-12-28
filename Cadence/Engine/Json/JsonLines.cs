@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 
 namespace Engine.Json;
@@ -62,7 +63,7 @@ public static class JsonLines
     }
 
     /// <summary>The document line of bytes holds; false, with the parser's message, when it isn't JSON.</summary>
-    public static bool TryParse(byte[] bytes, JsonLine line, out JsonDocument document, out string problem)
+    public static bool TryParse(byte[] bytes, JsonLine line, [MaybeNullWhen(false)] out JsonDocument document, out string problem)
     {
         try
         {
@@ -72,7 +73,7 @@ public static class JsonLines
         }
         catch (JsonException exception)
         {
-            document = null!;
+            document = null;
             problem = exception.Message;
             return false;
         }

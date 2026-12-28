@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
 using Game.Modules.Actions;
@@ -45,7 +46,7 @@ public static class InventoryQueries
     /// specific stack in hand should use instead of a raw itemCatalog.TryGet, so a stack's
     /// own current data (e.g. a wand's remaining charges) is what actually gets read.
     /// </summary>
-    public static bool TryResolveEffectiveItem(ItemCatalog itemCatalog, in InventoryItemStackComponent stack, out ItemDefinition definition)
+    public static bool TryResolveEffectiveItem(ItemCatalog itemCatalog, in InventoryItemStackComponent stack, [MaybeNullWhen(false)] out ItemDefinition definition)
     {
         if (stack.Override is { } overrideDefinition)
         {
@@ -53,7 +54,7 @@ public static class InventoryQueries
             return true;
         }
 
-        return itemCatalog.TryGet(stack.ItemDefinitionId, out definition!);
+        return itemCatalog.TryGet(stack.ItemDefinitionId, out definition);
     }
 
     /// <summary>

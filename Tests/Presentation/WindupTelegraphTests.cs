@@ -1,3 +1,4 @@
+using Engine.ECS.Components;
 using Engine.Math;
 using Presentation.MapRendering;
 using Engine.Tiles;
@@ -6,6 +7,9 @@ using Game.Modules.Actions;
 using Game.Modules.Actions.Activators;
 using Game.Modules.Actions.Components;
 using Game.Modules.Core.Components;
+using Game.Modules.NpcBehavior.Components;
+using Game.Modules.ProcessingTier;
+using Game.Modules.ProcessingTier.Components;
 using Game.Tags;
 using Presentation.UI.ColorPalettes;
 using UIEngine.Rendering;
@@ -47,6 +51,7 @@ public sealed class WindupTelegraphTests
         actionCatalog.Register(burst);
         var harness = TestMapWindows.Create(300, 300, 1, PlayerPosition, actionCatalog, sight: new TestMapSight(isCasterSeen ? [CasterEntityId] : []));
         var casterPosition = PlayerPosition with { X = PlayerPosition.X + distance };
+        MakeLocalCreature(harness.ComponentManager, CasterEntityId);
         TestTransforms.Set(harness.ComponentManager, CasterEntityId, new TransformComponent(casterPosition, new Vector2Byte(1, 1)));
         harness.ComponentManager.Merge(CasterEntityId, PendingWindupComponent.ForAction(burst, TargetSelection.Ground(casterPosition with { X = casterPosition.X - 9 }, burst.Activator.Targeting), readyAtFrame: 60));
 
@@ -78,6 +83,7 @@ public sealed class WindupTelegraphTests
         var harness = TestMapWindows.Create(300, 300, 3, PlayerPosition with { Z = (int)MapLayer.Ground }, actionCatalog);
         var casterPosition = new Vector3Int(PlayerPosition.X + 2, PlayerPosition.Y, (int)MapLayer.Flying);
         harness.ComponentManager.Merge(CasterEntityId, new ActionInstanceComponent(BurstActionId, overrideDefinition: null));
+        MakeLocalCreature(harness.ComponentManager, CasterEntityId);
         TestTransforms.Set(harness.ComponentManager, CasterEntityId, new TransformComponent(casterPosition, new Vector2Byte(1, 1)));
         harness.ComponentManager.Merge(CasterEntityId, PendingWindupComponent.ForAction(burst, TargetSelection.Ground(casterPosition with { X = casterPosition.X + 2 }, burst.Activator.Targeting), readyAtFrame: 60));
 
@@ -118,6 +124,7 @@ public sealed class WindupTelegraphTests
         var harness = TestMapWindows.Create(300, 300, 1, PlayerPosition, actionCatalog);
         var casterPosition = PlayerPosition with { X = PlayerPosition.X + 2 };
         var center = casterPosition with { X = casterPosition.X + 2 };
+        MakeLocalCreature(harness.ComponentManager, CasterEntityId);
         TestTransforms.Set(harness.ComponentManager, CasterEntityId, new TransformComponent(casterPosition, new Vector2Byte(1, 1)));
         harness.ComponentManager.Merge(CasterEntityId, PendingWindupComponent.ForAction(burst, TargetSelection.Ground(center, burst.Activator.Targeting), readyAtFrame: 60));
 
@@ -131,6 +138,13 @@ public sealed class WindupTelegraphTests
         Assert.AreEqual(color * 0.5f, fill);
     }
 
+    /// <summary>Puts entityId in the Local tier as a creature that decides, whose windups are the ones telegraphed.</summary>
+    private static void MakeLocalCreature(ComponentManager components, int entityId)
+    {
+        components.Merge(entityId, new ProcessingTierComponent(ProcessingTierLevel.Local));
+        components.Merge(entityId, new NpcDecisionComponent());
+    }
+
     private static void AssertTelegraphFollowsItsTarget(TestMapSight? sight)
     {
         var actionCatalog = new ActionCatalog();
@@ -140,6 +154,7 @@ public sealed class WindupTelegraphTests
         var world = harness.World;
         var components = harness.ComponentManager;
         components.Merge(CasterEntityId, new ActionInstanceComponent(BurstActionId, overrideDefinition: null));
+        MakeLocalCreature(components, CasterEntityId);
         TestTransforms.Set(components, CasterEntityId, new TransformComponent(CasterPosition, new Vector2Byte(1, 1)));
         var targetTransform = new TransformComponent(TargetPosition, new Vector2Byte(1, 1));
         TestTransforms.Set(components, TargetEntityId, targetTransform);

@@ -64,6 +64,20 @@ public sealed class DropdownTests
     }
 
     [TestMethod]
+    public void ClosingAFieldWhoseListIsOpen_ClosesTheListWithIt()
+    {
+        var harness = new ControlTestHarness();
+        var field = AddField(harness, new Vector2(100, 100), Colours);
+        harness.Click(field);
+
+        harness.Layers.Remove(UiLayer.DynamicHud, field);
+        harness.Pool.CloseElement(field);
+
+        Assert.IsFalse(harness.Dropdowns.IsOpen);
+        Assert.IsNull(harness.Dropdowns.Owner);
+    }
+
+    [TestMethod]
     public void ChoosingTheOptionAlreadyChosen_RaisesNothing()
     {
         var harness = new ControlTestHarness();

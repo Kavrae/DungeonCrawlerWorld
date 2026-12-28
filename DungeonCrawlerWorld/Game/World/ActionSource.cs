@@ -82,9 +82,6 @@ public readonly record struct ActionSource
     /// <param name="cause">The race, class, trait, action, spell or item the effect comes through; None when there is nothing more specific than the entity.</param>
     public static ActionSource FromEntity(ComponentManager componentManager, EntityKeys entityKeys, int entityId, EntityNaming naming, SourceCause cause = default)
     {
-        ArgumentNullException.ThrowIfNull(componentManager);
-        ArgumentNullException.ThrowIfNull(entityKeys);
-
         return new ActionSource(ActionSourceKind.Entity, entityKeys.GetKey(entityId), EntityIdentities.Intern(IdentityOf(componentManager, naming, entityId, cause)));
     }
 

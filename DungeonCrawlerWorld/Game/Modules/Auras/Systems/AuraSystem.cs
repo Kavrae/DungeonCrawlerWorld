@@ -861,11 +861,12 @@ public sealed class AuraSystem : ISystem
     /// A target is reached by the distance from the carrier's source tile to the nearest tile of its footprint, and is
     /// counted once however many of its tiles are in reach. The carrier is never its own target, a dead or frozen target is
     /// passed over, and so is an aura with no effects: it only glows (AuraPulseSources answers for the glow and
-    /// inspection).
+    /// inspection). A dead carrier still pulses: death ends the auras that end with their holder by removing the source, so one
+    /// it still has, a lit item's, goes on.
     /// </remarks>
     private void Pulse(int carrierId, int period)
     {
-        if (_deadEntities.Has(carrierId) || !_transforms.TryGetReadonly(carrierId, out var carrierTransform) || !_mapQuery.IsOnMap(carrierTransform.Position))
+        if (!_transforms.TryGetReadonly(carrierId, out var carrierTransform) || !_mapQuery.IsOnMap(carrierTransform.Position))
         {
             return;
         }
@@ -941,7 +942,7 @@ public sealed class AuraSystem : ISystem
     {
         if (!IsLarge(transform))
         {
-            var distance = DistanceToFootprint(tile, transform);
+            var distance = GridDistance.ManhattanDistance(transform.Position, transform.Size, tile);
             return distance <= reach && LineOfSight.IsVisible(tile, transform.Position, _walls) ? distance : -1;
         }
 
@@ -962,15 +963,6 @@ public sealed class AuraSystem : ISystem
         }
 
         return nearest;
-    }
-
-    /// <summary>The Manhattan distance from tile to the nearest tile of transform's footprint, on its layer.</summary>
-    private static int DistanceToFootprint(Vector3Int tile, in TransformComponent transform)
-    {
-        var origin = transform.Position;
-        var deltaX = Math.Max(0, Math.Max(origin.X - tile.X, tile.X - (origin.X + transform.Size.X - 1)));
-        var deltaY = Math.Max(0, Math.Max(origin.Y - tile.Y, tile.Y - (origin.Y + transform.Size.Y - 1)));
-        return deltaX + deltaY;
     }
 
     /// <summary>Whether two pulse records were written by the same carrier: a carrier's newer pulse always replaces its own earlier one, so walking away weakens it at once, while within one pulse its strongest source of the aura holds.</summary>

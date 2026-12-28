@@ -4,11 +4,9 @@ using Engine.ECS.Entities;
 using Engine.ECS.Systems;
 using Game.Modules.Core.Components;
 using Game.Modules.Currency;
-using Game.Modules.Currency.Components;
 using Game.Modules.Death;
 using Game.Modules.Death.Components;
 using Game.Modules.Inventory;
-using Game.Modules.Inventory.Components;
 using Game.Modules.ItemPiles.Components;
 using Game.Modules.NpcBehavior.Components;
 using Game.Modules.ProcessingTier;
@@ -41,8 +39,7 @@ public sealed class NpcLooting(
     private readonly PackedComponentPool<LootedComponent> _looted = componentManager.GetPackedPool<LootedComponent>();
     private readonly PackedComponentPool<ItemPileComponent> _piles = componentManager.GetPackedPool<ItemPileComponent>();
     private readonly PackedComponentPool<CorpseLootRetryComponent> _retries = componentManager.GetPackedPool<CorpseLootRetryComponent>();
-    private readonly MultiComponentPool<InventoryItemStackComponent> _inventoryStacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
-    private readonly PackedComponentPool<CurrencyComponent> _currencies = componentManager.GetPackedPool<CurrencyComponent>();
+    private readonly EntityHoldings _holdings = EntityHoldings.For(componentManager);
     private readonly LootRights _lootRights = LootRights.For(componentManager, entityKeys);
 
     /// <summary>The first corpse looterEntityId may loot, or item pile it can take anything from, on or beside its footprint; reads only.</summary>
@@ -137,23 +134,13 @@ public sealed class NpcLooting(
     private bool IsCorpseCandidate(int entityId) =>
         _deadEntities.Has(entityId) &&
         !_looted.Has(entityId) &&
-        HoldsLoot(entityId);
+        _holdings.HoldsAnything(entityId);
 
     /// <remarks>Only for a simulated entity, as IsCorpseCandidate.</remarks>
     private bool IsPileCandidate(int entityId, int looterEntityId) =>
         _piles.Has(entityId) &&
-        (HoldsCurrency(entityId) || InventoryActions.CanLootAny(componentManager, itemCatalog, entityId, looterEntityId, playerQuery));
+        (_holdings.HoldsCurrency(entityId) || InventoryActions.CanLootAny(componentManager, itemCatalog, entityId, looterEntityId, playerQuery));
 
-    private bool HoldsLoot(int entityId) => _inventoryStacks.Has(entityId) || HoldsCurrency(entityId);
-
-    private bool HoldsCurrency(int entityId) =>
-        _currencies.TryGetReadonly(entityId, out var currency) && (currency.Gold > 0 || currency.Credits > 0);
-
-    /// <returns>Whether any stack or currency moved.</returns>
-    private bool TakeEverything(int lootedEntityId, int looterEntityId)
-    {
-        var lootedStackCount = InventoryActions.LootEveryStack(componentManager, itemCatalog, lootedEntityId, looterEntityId, playerQuery);
-        var tookCurrency = CurrencyActions.TryTransferAll(componentManager, lootedEntityId, looterEntityId);
-        return lootedStackCount > 0 || tookCurrency;
-    }
+    private bool TakeEverything(int lootedEntityId, int looterEntityId) =>
+        Looting.TakeEverything(componentManager, itemCatalog, lootedEntityId, looterEntityId, playerQuery);
 }

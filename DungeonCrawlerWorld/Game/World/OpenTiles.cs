@@ -4,7 +4,7 @@ using Game.Modules.Movement;
 
 namespace Game.World;
 
-/// <summary>Finds the nearest open place on a layer: one where something can lie (TryFindNearest), or one a given entity could stand in (TryFindNearestFor).</summary>
+/// <summary>Finds the nearest open place on a layer: one where something can lie (TryFindNearest), one a given entity could stand in (TryFindNearestFor), or one something not made yet could (TryFindNearestForNew).</summary>
 public static class OpenTiles
 {
     /// <summary>For something not blocking, which needs only no wall under any tile of its footprint -- a corpse or a pile lies under creatures and objects: position itself when it is open, else the open place nearest it in a straight line, at most maximumRadius tiles away on either axis.</summary>
@@ -22,6 +22,13 @@ public static class OpenTiles
             maximumRadius,
             candidate => MovementCandidates.CanOccupy(map, candidate, size, entityId, isBlocking) && IsAnyTileVisible(walls, position, currentSize, candidate, size),
             out nearest);
+    }
+
+    /// <summary>The place nearest position, at most maximumRadius tiles away on either axis, for something that blocks and isn't on the map yet, at size: clear of walls and of everything that blocks (MovementCandidates.CanOccupy), walls hiding it or not.</summary>
+    public static bool TryFindNearestForNew(IMapQuery map, Vector3Int position, Vector2Byte size, int maximumRadius, out Vector3Int nearest)
+    {
+        const int NoEntity = -1;
+        return TryFindNearest(position, maximumRadius, candidate => MovementCandidates.CanOccupy(map, candidate, size, NoEntity, isBlocking: true), out nearest);
     }
 
     private static bool IsAnyTileVisible(ISightBlockers walls, Vector3Int from, Vector2Byte fromSize, Vector3Int position, Vector2Byte size)

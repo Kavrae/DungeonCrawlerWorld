@@ -1,3 +1,4 @@
+using Engine.Modules;
 using System.Diagnostics.CodeAnalysis;
 using Game.World;
 
@@ -89,7 +90,7 @@ public sealed class TerrainRegistry
     /// <summary>The number of registered definitions, not counting None.</summary>
     public int Count => _definitions.Count - 1;
 
-    public bool TryGet(ushort typeId, out TerrainDefinition definition)
+    public bool TryGet(ushort typeId, [MaybeNullWhen(false)] out TerrainDefinition definition)
     {
         if (typeId < _definitions.Count && _definitions[typeId] is { } found)
         {
@@ -97,29 +98,13 @@ public sealed class TerrainRegistry
             return true;
         }
 
-        definition = null!;
+        definition = null;
         return false;
     }
 
     /// <summary>The id of terrainId, or of what its redirects lead to.</summary>
-    public bool TryGetId(Guid terrainId, out ushort typeId)
-    {
-        for (var hop = 0; hop <= _redirects.Count; hop++)
-        {
-            if (_idsByGuid.TryGetValue(terrainId, out typeId))
-            {
-                return true;
-            }
-
-            if (!_redirects.TryGetValue(terrainId, out terrainId))
-            {
-                break;
-            }
-        }
-
-        typeId = None;
-        return false;
-    }
+    public bool TryGetId(Guid terrainId, out ushort typeId) =>
+        RedirectChain.TryFollow(terrainId, _redirects, _idsByGuid, out _, out typeId);
 
     /// <summary>The id registered under terrainId, following its redirects; throws if nothing is.</summary>
     public ushort GetId(Guid terrainId) =>

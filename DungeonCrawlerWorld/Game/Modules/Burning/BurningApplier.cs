@@ -71,7 +71,7 @@ public sealed class BurningApplier(ComponentManager componentManager, BlueprintR
 
         var existingTimerDenseIndex = FindBodyPartTimer(entityId, partId);
         var existingStackCount = existingTimerDenseIndex == -1 ? 0 : _bodyPartTimers.GetReadonlyByDenseIndex(existingTimerDenseIndex).StackCount;
-        var stacksLanded = Math.Min(count, BurningEffects.MaxStacks - existingStackCount);
+        var stacksLanded = BurningEffects.StacksThatLand(count, existingStackCount);
         if (stacksLanded <= 0)
         {
             return StatusEffectStacksApplied.Landed(0);

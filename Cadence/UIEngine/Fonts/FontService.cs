@@ -22,8 +22,6 @@ public sealed class FontService : IDisposable
     /// </param>
     public FontService(string fontsDirectory, FontFamilyFiles fontFamilyFiles)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(fontsDirectory);
-
         _fontFamilyFiles = fontFamilyFiles;
         var resolvedFontsDirectory = Path.Combine(AppContext.BaseDirectory, fontsDirectory);
         string[] sharedFileNames = [fontFamilyFiles.Regular, .. fontFamilyFiles.Fallbacks];

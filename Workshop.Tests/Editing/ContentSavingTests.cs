@@ -887,4 +887,16 @@ public sealed class ContentSavingTests
         Assert.IsTrue(potion.IsChanged);
         Assert.IsTrue(editing.Workspace.Log.CanUndo);
     }
+
+    [TestMethod]
+    public void ADisabledRecordOnlyAModHas_IsEnabledInTheMod()
+    {
+        var modItem = Decoded(ItemJson(Guid.NewGuid(), "Mod Only Item"));
+        var (editing, items) = Open(item => item.Id == modItem.Id ? "TestMod" : null, [modItem]);
+        items.Find(modItem.Id)!.Record.SetField(ContentPath.Root, ItemSchema(editing.Workspace), ContentTable.DisabledKey, JsonValue.Create(true));
+        Assert.IsTrue(items.IsDisabled(modItem.Id) && items.IsReadOnly(modItem.Id));
+
+        Assert.AreEqual("A mod supplies it: enable it in the mod.", editing.Workspace.EnableRefusal(items, modItem.Id));
+        Assert.AreEqual(editing.Workspace.EnableRefusal(items, modItem.Id), Assert.ContainsSingle(editing.Workspace.EnableRefusals(items, [modItem.Id])).Reason);
+    }
 }

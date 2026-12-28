@@ -3,31 +3,27 @@ using Engine.ECS.Properties;
 
 namespace Game.Modules.Auras.Components;
 
-/// <summary>
-/// Backs AuraSourceGrant's timed (DurationFrames-bearing) usage -- present on an entity only
-/// while a timed aura source is still running, removed by AuraSourceExpirySystem on the frame it
-/// expires, the same "no instance means inactive" convention PotionCooldownComponent/
-/// TorchMarkComponent already use. Packed (at most one per entity), not Multi: today only one
-/// aura is ever granted with a duration at a time (Light, via Scroll of Torch) -- a
-/// second simultaneously-timed aura on the same entity would need this promoted to a Multi pool
-/// (a keyed timer, mirroring ScrollMasteryComponent's own (entityId, key)-keyed shape), not
-/// supported yet since nothing needs it.
-/// </summary>
-/// <remarks>A timer-wheel timer (IScheduledTimer) whose one firing is the expiry.</remarks>
+/// <summary>When an entity's timed source of one aura ends (AuraSourceGrant with a duration), removed by AuraSourceExpirySystem on that frame.</summary>
+/// <remarks>
+/// A scheduled timer whose one firing is the expiry. Multi pool: an entity can hold timed sources of several auras, each ending
+/// in its own time, and never two expiries for one aura (AuraSourceEffects.ExpireAt).
+/// </remarks>
 /// <param name="auraId">The session-local id (AuraCatalog) of the aura whose source expires.</param>
 /// <param name="expiresAtFrame">The simulation frame the aura source is revoked on.</param>
 [DescribedComponent]
-public partial struct AuraSourceExpiryComponent(byte auraId, uint expiresAtFrame) : IScheduledTimer
+public partial struct AuraSourceExpiryComponent(byte auraId, uint expiresAtFrame) : IKeyedScheduledTimer
 {
     private uint _timerWheelMark;
 
     [ReadOnlyProperty]
     [PropertyMeaning(GamePropertyMeanings.AuraId)]
-    public byte AuraId { get; set; } = auraId;
+    public byte AuraId { get; init; } = auraId;
 
     /// <summary>The simulation frame the aura source is revoked on.</summary>
     [PropertyMeaning(ComponentPropertyMeaningNames.Frame)]
     public uint ExpiresAtFrame { get; set; } = expiresAtFrame;
+
+    readonly int IKeyedScheduledTimer.TimerKey => AuraId;
 
     uint IScheduledTimer.NextTickFrame { readonly get => ExpiresAtFrame; set => ExpiresAtFrame = value; }
 

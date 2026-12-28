@@ -1,3 +1,5 @@
+using Game.Modules.AbilityScores;
+using Game.Modules.AbilityScores.Components;
 using Engine.ECS.Components;
 using Engine.ECS.Systems;
 using Engine.Math;
@@ -109,6 +111,26 @@ public sealed class FairyMagicMissileTests
     public void PlayerInRangeOnGround_FairyShootsDown_StraightDownToo(int playerX)
     {
         var session = BuildSession(new Vector3Int(playerX, 0, 0), playerLayer: MapLayer.Ground);
+
+        Assert.IsNotEmpty(session.RunCollectingCasts(3 * FramesPerSecond));
+    }
+
+    /// <summary>Two tiles from the player's own tile, but beside the nearest tile the player covers.</summary>
+    [TestMethod]
+    public void ALargePlayer_WhoseFootprintIsBesideTheFairy_IsAdjacent()
+    {
+        var session = BuildSession(new Vector3Int(-2, 0, 0));
+        var transforms = session.Components.GetDirectPool<TransformComponent>();
+        transforms.TrySet(session.PlayerId, transforms.GetReadonly(session.PlayerId) with { Size = new Vector2Byte(2, 2) });
+
+        Assert.IsEmpty(session.RunCollectingCasts(3 * FramesPerSecond));
+    }
+
+    [TestMethod]
+    public void AnIntelligentFairy_CastsAsFarAsItsSpellReaches()
+    {
+        var session = BuildSession(new Vector3Int(9, 0, 0));
+        session.Components.GetPackedPool<AbilityScoresComponent>().Merge(session.FairyId, AbilityScoreTestPools.Score(AbilityScoreType.Intelligence, baseValue: 200, total: 200));
 
         Assert.IsNotEmpty(session.RunCollectingCasts(3 * FramesPerSecond));
     }

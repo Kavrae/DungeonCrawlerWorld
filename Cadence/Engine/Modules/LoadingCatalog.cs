@@ -1,10 +1,12 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Engine.Modules;
 
 /// <summary>A source of definitions that aren't registered up front, asked when an id isn't in the catalog.</summary>
 public interface ICatalogDefinitionSource<T>
 {
     /// <summary>Creates and registers the definition for id, if this source knows it.</summary>
-    bool TryResolve(Guid id, out T definition);
+    bool TryResolve(Guid id, [MaybeNullWhen(false)] out T definition);
 }
 
 /// <summary>A catalog whose definitions may be registered the first time they are asked for, with a summary of every one it can name.</summary>
@@ -41,7 +43,7 @@ public class LoadingCatalog<T, TSummary>(Func<T, Guid> idSelector, Func<T, TSumm
     }
 
     /// <summary>Every definition this session can name, by Guid: the source's summaries, if there is one, and every registered definition beside them.</summary>
-    /// <remarks>The same list until a registration changes it.</remarks>
+    /// <remarks>The same list until a registration adds to it.</remarks>
     public IReadOnlyList<TSummary> Summaries
     {
         get
@@ -56,7 +58,19 @@ public class LoadingCatalog<T, TSummary>(Func<T, Guid> idSelector, Func<T, TSumm
         }
     }
 
-    public override bool TryGet(Guid id, out T definition)
+    /// <summary>Registers a definition whose summary the summary source already gives, so Summaries stays the list it is.</summary>
+    /// <remarks>Register alone has Summaries merged again, which costs every summary each time one record loads.</remarks>
+    public void RegisterSummarized(T definition)
+    {
+        var summariesAreCurrent = _summariesBuiltAtVersion == Version;
+        Register(definition);
+        if (summariesAreCurrent)
+        {
+            _summariesBuiltAtVersion = Version;
+        }
+    }
+
+    public override bool TryGet(Guid id, [MaybeNullWhen(false)] out T definition)
     {
         if (base.TryGet(id, out definition))
         {

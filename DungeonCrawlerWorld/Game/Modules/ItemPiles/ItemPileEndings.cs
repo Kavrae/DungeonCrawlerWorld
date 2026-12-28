@@ -1,6 +1,7 @@
 using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Entities;
+using Game.Modules.Currency;
 using Game.Modules.Currency.Components;
 using Game.Modules.Inventory.Components;
 using Game.Modules.ItemPiles.Components;
@@ -20,6 +21,7 @@ public sealed class ItemPileEndings
     private readonly PackedComponentPool<ItemPileComponent> _piles;
     private readonly MultiComponentPool<InventoryItemStackComponent> _inventoryStacks;
     private readonly PackedComponentPool<CurrencyComponent> _currencies;
+    private readonly EntityHoldings _holdings;
     private readonly List<EntityKey> _possiblyEmptiedPileKeys = [];
 
     public ItemPileEndings(ComponentManager componentManager, EntityManager entityManager)
@@ -29,6 +31,7 @@ public sealed class ItemPileEndings
         _piles = componentManager.GetPackedPool<ItemPileComponent>();
         _inventoryStacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
         _currencies = componentManager.GetPackedPool<CurrencyComponent>();
+        _holdings = new EntityHoldings(_inventoryStacks, _currencies);
 
         _inventoryStacks.ComponentRemoving += OnStackRemoving;
         _currencies.ComponentChanged += OnCurrencyChanged;
@@ -44,7 +47,7 @@ public sealed class ItemPileEndings
 
         foreach (var pileKey in _possiblyEmptiedPileKeys)
         {
-            if (_entityKeys.TryGetEntityId(pileKey, out var pileEntityId) && _piles.Has(pileEntityId) && !HoldsAnything(pileEntityId))
+            if (_entityKeys.TryGetEntityId(pileKey, out var pileEntityId) && _piles.Has(pileEntityId) && !_holdings.HoldsAnything(pileEntityId))
             {
                 _entityManager.DestroyEntity(pileEntityId);
             }
@@ -64,8 +67,4 @@ public sealed class ItemPileEndings
             _possiblyEmptiedPileKeys.Add(_entityKeys.GetKey(entityId));
         }
     }
-
-    private bool HoldsAnything(int pileEntityId) =>
-        _inventoryStacks.Has(pileEntityId) ||
-        (_currencies.TryGetReadonly(pileEntityId, out var currency) && (currency.Gold > 0 || currency.Credits > 0));
 }

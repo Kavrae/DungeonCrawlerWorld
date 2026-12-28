@@ -218,6 +218,17 @@ public sealed class DropdownField(ElementServices services, DropdownController d
         }
     }
 
+    /// <summary>Closes its list with it: the options left open would act on whatever the pool makes this field next.</summary>
+    protected internal override void OnClosed()
+    {
+        if (IsListOpen)
+        {
+            dropdowns.Close();
+        }
+
+        base.OnClosed();
+    }
+
     private void ToggleList()
     {
         if (IsListOpen)

@@ -1,3 +1,5 @@
+using Engine.Tiles;
+using System.Diagnostics.CodeAnalysis;
 using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Systems;
@@ -14,7 +16,7 @@ namespace Game.Modules.Actions;
 public interface IToggleOwner
 {
     /// <summary>The definition of holderEntityId's active toggle; false when it can no longer be resolved.</summary>
-    bool TryResolveDefinition(int holderEntityId, in ActiveToggleComponent toggle, out ActivatableDefinition definition);
+    bool TryResolveDefinition(int holderEntityId, in ActiveToggleComponent toggle, [MaybeNullWhen(false)] out ActivatableDefinition definition);
 
     /// <summary>Switches holderEntityId's active toggle off, with no timing and nothing taken: everything the owner keeps about it being on goes with it.</summary>
     void SwitchOff(int holderEntityId, in ActiveToggleComponent toggle, ActivatableDefinition definition, long now);
@@ -117,8 +119,7 @@ public sealed class Toggles(MultiComponentPool<ActiveToggleComponent> activeTogg
 
         var position = transform.Position;
         var isBesideFootprint = aimedTile.Z == position.Z &&
-            aimedTile.X >= position.X - 1 && aimedTile.X <= position.X + transform.Size.X &&
-            aimedTile.Y >= position.Y - 1 && aimedTile.Y <= position.Y + transform.Size.Y;
+            GridDistance.ChebyshevDistance(position, transform.Size, aimedTile, new Vector2Byte(1, 1)) <= 1;
         return isBesideFootprint && !effectServices.World.BlocksSight(aimedTile.X, aimedTile.Y, aimedTile.Z) ? aimedTile : position;
     }
 
@@ -154,14 +155,14 @@ public sealed class Toggles(MultiComponentPool<ActiveToggleComponent> activeTogg
     }
 
     /// <summary>The definition of holderEntityId's active toggle, through the feature owning it; false when it can no longer be resolved.</summary>
-    public bool TryResolveDefinition(int holderEntityId, in ActiveToggleComponent toggle, out ActivatableDefinition definition)
+    public bool TryResolveDefinition(int holderEntityId, in ActiveToggleComponent toggle, [MaybeNullWhen(false)] out ActivatableDefinition definition)
     {
         if (TryGetOwner(toggle.Owner.Kind, out var owner))
         {
             return owner.TryResolveDefinition(holderEntityId, in toggle, out definition);
         }
 
-        definition = null!;
+        definition = null;
         return false;
     }
 

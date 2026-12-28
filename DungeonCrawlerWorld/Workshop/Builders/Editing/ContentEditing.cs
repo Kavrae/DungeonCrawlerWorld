@@ -234,21 +234,16 @@ public sealed class ContentEditing(ContentWorkspace workspace, Action<GameSessio
     public string Disable(IContentEditingTable table, Guid id, Guid? replacement)
     {
         var name = table.NameOf(id);
-        if (Workspace.Disable(table, id, replacement) is { } refusal)
-        {
-            return $"Not disabled: {refusal}";
-        }
-
-        return replacement is { } replacementId ? $"Disabled {name}, replaced by {table.NameOf(replacementId)}." : $"Disabled {name}.";
+        var refusal = Workspace.Disable(table, id, replacement);
+        return DisabledText(refusal, replacement is { } replacementId ? $"{name}, replaced by {table.NameOf(replacementId)}" : name);
     }
 
     /// <summary>Disables id and every published record that names it, in turn, when the workspace allows it.</summary>
     public string DisableWithCascade(IContentEditingTable table, Guid id)
     {
         var name = table.NameOf(id);
-        return Workspace.DisableWithCascade(table, id, out var cascadedCount) is { } refusal
-            ? $"Not disabled: {refusal}"
-            : $"Disabled {name} and {cascadedCount} more.";
+        var refusal = Workspace.DisableWithCascade(table, id, out var cascadedCount);
+        return DisabledText(refusal, $"{name} and {cascadedCount} more");
     }
 
     /// <summary>Publish of every one of table's ids, once the save checks have been asked of them all -- one question for the set; see SaveChecked.</summary>
@@ -283,30 +278,29 @@ public sealed class ContentEditing(ContentWorkspace workspace, Action<GameSessio
     }
 
     /// <summary>Disables every one of table's ids, with nothing in their places, as one step, when the workspace allows it for them all.</summary>
-    public string Disable(IContentEditingTable table, IReadOnlyList<Guid> ids)
-    {
-        var count = ContentWorkspace.CountText(table, ids.Count);
-        return Workspace.Disable(table, ids) is { } refusal ? $"Not disabled: {refusal}" : $"Disabled {count}.";
-    }
+    public string Disable(IContentEditingTable table, IReadOnlyList<Guid> ids) =>
+        DisabledText(Workspace.Disable(table, ids), ContentWorkspace.CountText(table, ids.Count));
+
+    private static string DisabledText(string? refusal, string what) => refusal is null ? $"Disabled {what}." : $"Not disabled: {refusal}";
+
+    private static string EnabledText(string? refusal, string what) => refusal is null ? $"Enabled {what}." : $"Not enabled: {refusal}";
 
     /// <summary>Disables every one of table's ids and every published record that names them, in turn, as one step, when the workspace allows it.</summary>
     public string DisableWithCascade(IContentEditingTable table, IReadOnlyList<Guid> ids)
     {
         var count = ContentWorkspace.CountText(table, ids.Count);
-        return Workspace.DisableWithCascade(table, ids, out var cascadedCount) is { } refusal ? $"Not disabled: {refusal}" : $"Disabled {count} and {cascadedCount} more.";
+        var refusal = Workspace.DisableWithCascade(table, ids, out var cascadedCount);
+        return DisabledText(refusal, $"{count} and {cascadedCount} more");
     }
 
     /// <summary>Enables every one of table's ids as one step, when the workspace allows it for them all.</summary>
-    public string Enable(IContentEditingTable table, IReadOnlyList<Guid> ids)
-    {
-        var count = ContentWorkspace.CountText(table, ids.Count);
-        return Workspace.Enable(table, ids) is { } refusal ? $"Not enabled: {refusal}" : $"Enabled {count}.";
-    }
+    public string Enable(IContentEditingTable table, IReadOnlyList<Guid> ids) =>
+        EnabledText(Workspace.Enable(table, ids), ContentWorkspace.CountText(table, ids.Count));
 
     public string Enable(IContentEditingTable table, Guid id)
     {
         var name = table.NameOf(id);
-        return Workspace.Enable(table, id) is { } refusal ? $"Not enabled: {refusal}" : $"Enabled {name}.";
+        return EnabledText(Workspace.Enable(table, id), name);
     }
 
     /// <summary>Puts back typed text if there is any, else undoes the latest step and takes the player to it -- through navigator, when another tab must open.</summary>

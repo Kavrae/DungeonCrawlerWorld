@@ -1,3 +1,4 @@
+using Builders.References;
 using Builders.Editing;
 using Builders.MapAreas;
 using Engine.Content;
@@ -124,14 +125,18 @@ public static class ContentSession
         }
     }
 
-    /// <summary>The tab that shows records of file, for a failure to open them: the Map tab for an area, palette or placement, the Items tab for an item, the Actions tab for an action, the Auras tab for an aura, the Terrain tab for a terrain.</summary>
+    /// <summary>The tab that shows records of file, for a failure to open them (ContentLinks.TabTitleFor, of the kind file holds); null for a file no tab shows.</summary>
     private static string? TabTitleOf(string file) =>
-        IsAreaFile(file) ? MapTab.TabTitle
-        : file == GameContent.ItemsFileName ? Builders.Items.ItemsTab.TabTitle
-        : file == GameContent.ActionsFileName ? Builders.Actions.ActionsTab.TabTitle
-        : file == GameContent.AurasFileName ? Builders.Auras.AurasTab.TabTitle
-        : file == GameContent.TerrainFileName ? Builders.Terrain.TerrainTab.TabTitle
-        : null;
+        RecordKindOf(file) is { } kind ? ContentLinks.TabTitleFor(kind) : null;
+
+    private static ContentRecordKind? RecordKindOf(string file) => file switch
+    {
+        GameContent.ItemsFileName => ContentRecordKind.Item,
+        GameContent.ActionsFileName => ContentRecordKind.Action,
+        GameContent.AurasFileName => ContentRecordKind.Aura,
+        GameContent.TerrainFileName => ContentRecordKind.Terrain,
+        _ => IsAreaFile(file) ? ContentRecordKind.Area : null,
+    };
 
     private static bool IsAreaFile(string file) =>
         file.StartsWith($"{GameContent.AreasDirectoryName}/", StringComparison.Ordinal)

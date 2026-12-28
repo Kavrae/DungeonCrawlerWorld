@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Game.Modules.Actions;
 using Game.Views;
 using Game.World;
@@ -28,16 +29,17 @@ public sealed class ActionComparisonController(
     /// <summary>What the Comparison window's right side says while nothing is compared.</summary>
     public const string EmptyComparedText = "Hover an action to compare";
 
-    private Window? _anchorWindow;
-    private ActionDetailsContent? _anchor;
-    private (ActionCellSubject Subject, ActionDetailsContent Content)? _previewed;
-    private (ActionCellSubject Subject, ActionDetailsContent Content)? _chosen;
+    private readonly ComparisonSession<ActionCellSubject, ActionDetailsContent> _session = new(
+        comparisonWindow,
+        static (first, second) => first == second,
+        subject => subject.ActionId is { } actionId && !actionStateView.TryGetEffectiveAction(playerQuery.PlayerEntityId, actionId, out _),
+        () => mapViewState.CompareRequiredActionActivatorType = null);
 
     /// <summary>True from Compare until ClearComparison.</summary>
-    public bool IsComparing { get; private set; }
+    public bool IsComparing => _session.IsComparing;
 
     /// <summary>The anchor's content, shown on the left, while comparing.</summary>
-    public ActionDetailsContent? Anchor => _anchor;
+    public ActionDetailsContent? Anchor => _session.Anchor;
 
     /// <summary>Settable late-bound: called as compare mode starts, before anything is shown -- ends the other compare mode and closes Item Details.</summary>
     public Action? OnComparisonStarting { get; set; }
@@ -72,40 +74,24 @@ public sealed class ActionComparisonController(
             return false;
         }
 
-        if (_previewed is { } previewed && previewed.Subject == target.Subject)
+        if (!_session.IsPreviewing(target.Subject))
         {
-            return true;
+            Preview(target.Subject, action);
         }
 
-        var content = _chosen is { } chosen && chosen.Subject == target.Subject ? chosen.Content : contents.Action(action);
-        _previewed = (target.Subject, content);
-        comparisonWindow.Preview(content);
         return true;
     }
 
-    /// <summary>The hover left the grid without a click: the chosen action goes back on the right.</summary>
-    public void EndPreview()
-    {
-        if (!IsComparing || _previewed is null)
-        {
-            return;
-        }
+    private void Preview(ActionCellSubject subject, ActionDefinition action) => _session.Preview(subject, () => contents.Action(action));
 
-        _previewed = null;
-        comparisonWindow.EndPreview();
-    }
+    public void EndPreview() => _session.EndPreview();
 
     public void Choose(in ActionHoverTarget target, Window widthSourceWindow)
     {
-        if (!IsComparing || !TryGetComparable(target.Subject, out var action))
+        if (IsComparing && TryGetComparable(target.Subject, out var action))
         {
-            return;
+            _session.Choose(target.Subject, () => contents.Action(action));
         }
-
-        var content = _previewed is { } previewed && previewed.Subject == target.Subject ? previewed.Content : contents.Action(action);
-        _chosen = (target.Subject, content);
-        _previewed = null;
-        comparisonWindow.Choose(content);
     }
 
     /// <summary>Starts compare mode on the player's action actionId: closes every details window and opens the Comparison window on it, the Actions window shrunk above it. A comparison already running ends first; a no-op with no Actions window open or an action the player doesn't have.</summary>
@@ -120,74 +106,20 @@ public sealed class ActionComparisonController(
         OnComparisonStarting?.Invoke();
         actionDetails.Close();
 
-        IsComparing = true;
         mapViewState.CompareRequiredActionActivatorType = action.Activator.GetType();
-        _anchor = contents.Action(action);
-        _anchorWindow = window;
-        window.Closed += HandleAnchorWindowClosed;
-
-        comparisonWindow.Open(_anchor, ComparisonChrome.ColumnWidth, EmptyComparedText, [window], window);
-        BringAnchorCellIntoView(window, actionId);
-        comparisonWindow.OnClosed = ClearComparison;
+        _session.Start(contents.Action(action), window, EmptyComparedText, [window]);
+        _session.BringAnchorCellIntoView<ActionCell>(cell => cell.Subject.ActionId == actionId);
     }
 
     /// <summary>Ends compare mode and closes the Comparison window -- a no-op outside compare mode.</summary>
-    public void ClearComparison()
+    public void ClearComparison() => _session.End();
+
+    private bool TryGetComparable(ActionCellSubject subject, [MaybeNullWhen(false)] out ActionDefinition action)
     {
-        if (!IsComparing)
-        {
-            return;
-        }
-
-        IsComparing = false;
-        mapViewState.CompareRequiredActionActivatorType = null;
-        if (_anchorWindow is not null)
-        {
-            _anchorWindow.Closed -= HandleAnchorWindowClosed;
-            _anchorWindow = null;
-        }
-
-        _anchor = null;
-        _previewed = null;
-        _chosen = null;
-        comparisonWindow.Close();
-    }
-
-    private bool TryGetComparable(ActionCellSubject subject, out ActionDefinition action)
-    {
-        action = null!;
+        action = null;
         return subject.ActionId is { } actionId &&
             mapViewState.CompareRequiredActionActivatorType is { } requiredType &&
             actionStateView.TryGetEffectiveAction(playerQuery.PlayerEntityId, actionId, out action) &&
             action.Activator.GetType() == requiredType;
     }
-
-    /// <summary>Scrolls the shrunk Actions window so the anchor's cell shows.</summary>
-    private static void BringAnchorCellIntoView(Window window, Guid actionId)
-    {
-        if (FindCell(window, actionId) is { } cell)
-        {
-            cell.BringIntoView();
-        }
-    }
-
-    private static ActionCell? FindCell(Element element, Guid actionId)
-    {
-        foreach (var child in element.ChildElements)
-        {
-            if (child is ActionCell cell && cell.IsVisible && cell.Subject.ActionId == actionId)
-            {
-                return cell;
-            }
-
-            if (child.IsVisible && FindCell(child, actionId) is { } found)
-            {
-                return found;
-            }
-        }
-
-        return null;
-    }
-
-    private void HandleAnchorWindowClosed(Element _) => ClearComparison();
 }

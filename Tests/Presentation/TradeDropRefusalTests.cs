@@ -22,10 +22,11 @@ public sealed class TradeDropRefusalTests
     private const int TradeShopEntityId = 4;
     private const int OtherEntityId = 5;
 
-    private static InventoryTransferDropHandler BuildHandler()
+    private static InventoryTransferDropHandler BuildHandler(int goldHolderEntityId)
     {
         var componentManager = BuiltInTestComponents.RegisterAll(new ComponentManager(initialEntityCapacity: 20, initialComponentCapacity: 20));
         componentManager.Merge(ShopEntityId, new Game.Modules.Shops.Components.ShopComponent(acceptedItems: Engine.Tags.GameplayTagQuery.Any([Game.Tags.GameTags.ItemConsumablePotion]), buyMultiplier: 1.10f, sellMultiplier: 0.90f));
+        componentManager.Merge(goldHolderEntityId, new Game.Modules.Currency.Components.CurrencyComponent(gold: 10, credits: 0));
 
         var itemCatalog = new ItemCatalog();
         var playerQuery = TestWorlds.Create(new Game.World.Map(new Vector3Int(10, 10, 1)), playerEntityId: PlayerEntityId);
@@ -35,7 +36,7 @@ public sealed class TradeDropRefusalTests
     }
 
     private static bool IsGoldFromRefusedOn(int originEntityId, int destinationEntityId) =>
-        BuildHandler().IsDropRefusedAt(new DragPayload(DragPayloadOrigin.Currency, CurrencyType: CurrencyType.Gold, OriginEntityId: originEntityId), new InventoryDropTarget(destinationEntityId), Point.Zero);
+        BuildHandler(goldHolderEntityId: originEntityId).IsDropRefusedAt(new DragPayload(DragPayloadOrigin.Currency, CurrencyType: CurrencyType.Gold, OriginEntityId: originEntityId), new InventoryDropTarget(destinationEntityId), Point.Zero);
 
     [TestMethod]
     [DataRow(PlayerEntityId)]
@@ -59,6 +60,14 @@ public sealed class TradeDropRefusalTests
     [TestMethod]
     public void ThePlayersCurrency_OnTheirTradeColumn_IsNotRefused() =>
         Assert.IsFalse(IsGoldFromRefusedOn(PlayerEntityId, TradePlayerEntityId));
+
+    [TestMethod]
+    [DataRow(PlayerEntityId, OtherEntityId, false)]
+    [DataRow(TradePlayerEntityId, PlayerEntityId, false)]
+    [DataRow(TradePlayerEntityId, TradeShopEntityId, true)]
+    [DataRow(TradeShopEntityId, OtherEntityId, true)]
+    public void Currency_IsRefusedExactlyWhereItsReleaseWouldMoveNothing(int originEntityId, int destinationEntityId, bool expectedRefused) =>
+        Assert.AreEqual(expectedRefused, IsGoldFromRefusedOn(originEntityId, destinationEntityId));
 
     [TestMethod]
     public void AStackOverAFullTradeColumn_IsRefusedUnlessItTopsUpAStackThere()

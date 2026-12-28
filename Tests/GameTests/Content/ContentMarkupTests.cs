@@ -9,6 +9,7 @@ using Game.Modules.Inventory;
 using Game.Modules.Lootboxes;
 using Game.Modules.Rarity;
 using Game.Tags;
+using Game.Terrain;
 using Presentation.UI.ColorPalettes;
 
 namespace Tests.GameTests.Content;
@@ -58,6 +59,17 @@ public sealed class ContentMarkupTests
 
         Assert.AreEqual(TestContent.Action(BuiltInActionIds.Fireball).Description, content.Actions.Single(action => action.Id == BuiltInActionIds.Fireball).Description, "The save's record is left out, so the master's is used.");
         AssertFailsAt(content, line, mistakeText, expectedMessage);
+    }
+
+    [TestMethod]
+    public void AMistakeInATerrain_FailsItAtItsColumn()
+    {
+        var line = WithText(MasterLine(GameContent.TerrainFileName, BuiltInTerrainIds.Lava), "d", "Burns [color=Fier]you[/color].");
+
+        var content = OpenOver(GameContent.TerrainFileName, GameContent.TerrainTable, line);
+
+        Assert.IsNotEmpty(content.Terrain);
+        AssertFailsAt(content, line, "[color=Fier]", "No colour is named \"Fier\"");
     }
 
     [TestMethod]

@@ -13,19 +13,6 @@ namespace Game.Modules.Inventory;
 /// </remarks>
 internal static class HeldSpellContentValidation
 {
-    /// <exception cref="InvalidOperationException">A scroll or wand holds something it can't cast, naming the item.</exception>
-    public static void EnsureValid(GameModuleContext context)
-    {
-        foreach (var item in context.Items.Definitions)
-        {
-            var problems = ProblemsOf(item);
-            if (problems.Count > 0)
-            {
-                throw new InvalidOperationException(problems[0]);
-            }
-        }
-    }
-
     /// <summary>Every rule item breaks, as a sentence naming it; none for an item that holds no spell.</summary>
     public static IReadOnlyList<string> ProblemsOf(ItemDefinition item) =>
         item.Activator is ISpellHoldingActivator holder

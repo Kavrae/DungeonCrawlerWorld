@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Engine.Content;
 using Engine.Modules;
 
@@ -41,10 +42,10 @@ public sealed class IndexedContentTableTests
         CollectionAssert.AreEqual(new[] { "First", "Second" }, tables.Badges.Summaries.Select(summary => summary.Name).ToArray());
         Assert.AreEqual(0, tables.Badges.LoadedCount);
 
-        var loaded = new Badge[32];
+        var loaded = new Badge?[32];
         Parallel.For(0, loaded.Length, index => tables.Badges.TryLoad(FirstBadgeId, out loaded[index]));
 
-        Assert.IsTrue(loaded.All(badge => ReferenceEquals(badge, loaded[0])));
+        Assert.IsTrue(loaded.All(badge => badge is not null && ReferenceEquals(badge, loaded[0])));
         Assert.AreEqual(1, tables.Badges.LoadedCount);
         Assert.IsTrue(tables.Badges.IsDecoded(FirstBadgeId));
         Assert.IsFalse(tables.Badges.IsDecoded(SecondBadgeId));
@@ -182,7 +183,7 @@ public sealed class IndexedContentTableTests
 
         public IndexedContentTable<Ribbon, string> Ribbons { get; }
 
-        public bool TryResolve<T>(Guid id, out T value)
+        public bool TryResolve<T>(Guid id, [MaybeNullWhen(false)] out T value)
             where T : class
         {
             _resolving?.Invoke();

@@ -50,7 +50,7 @@ public sealed class AurasModule : IGameModule
         componentManager.RegisterMultiPool<AuraSourceComponent>(observation: ComponentChangeObservation.Observed);
         componentManager.RegisterMultiPool<AuraExposureComponent>();
         componentManager.RegisterPackedPool<AuraExposureTickComponent>(static (ref existing, incoming) => existing = incoming);
-        componentManager.RegisterPackedPool<AuraSourceExpiryComponent>(static (ref existing, incoming) => existing = incoming);
+        componentManager.RegisterMultiPool<AuraSourceExpiryComponent>();
         componentManager.RegisterPackedPool<AuraAnchorComponent>(static (ref existing, incoming) => existing = incoming, initialCapacity: 16);
         componentManager.RegisterRelationship<AuraAnchorOwnerLink>(new RelationshipSpec(TargetDestroyedPolicy.DestroySources), initialCapacity: 16);
     }
@@ -81,7 +81,7 @@ public sealed class AurasModule : IGameModule
             context.SightBlockers));
 
         systemManager.Register(new AuraSourceExpirySystem(
-            componentManager.GetPackedPool<AuraSourceExpiryComponent>(),
+            componentManager.GetMultiPool<AuraSourceExpiryComponent>(),
             componentManager.GetMultiPool<AuraSourceComponent>(),
             context.EventBus,
             context.SimulationScope));

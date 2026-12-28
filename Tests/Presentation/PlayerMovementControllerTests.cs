@@ -67,20 +67,7 @@ public sealed class PlayerMovementControllerTests
         }
 
         var clock = new SimulationClock();
-        var playerCommands = new PlayerCommands(
-            world,
-            componentManager.GetDirectPool<TransformComponent>(),
-            componentManager.GetPackedPool<MovementComponent>(),
-            componentManager.GetPackedPool<ActionLockComponent>(),
-            componentManager.GetPackedPool<PendingActionActivationComponent>(),
-            componentManager.GetPackedPool<PendingItemActivationComponent>(),
-            componentManager.GetPackedPool<PendingWindupComponent>(),
-            componentManager.GetMultiPool<InventoryItemStackComponent>(),
-            new Game.Modules.Inventory.ItemCatalog(),
-            clock,
-            TestActionStateViews.EntityActions(componentManager),
-            TestActionStateViews.TargetResolution(componentManager, world, world.EntityKeys),
-            new Engine.Events.EventBus());
+        var playerCommands = TestPlayerCommands.For(world, componentManager, clock, new Engine.Events.EventBus());
 
         var camera = TestMapCameras.Over(world);
         return new Harness { Controller = new PlayerMovementController(playerCommands, playerWalk: null, camera), Clock = clock, ComponentManager = componentManager, Camera = camera };

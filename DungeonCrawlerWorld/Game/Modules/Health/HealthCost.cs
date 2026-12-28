@@ -69,9 +69,9 @@ public static class HealthCost
         {
             health.TryUpdate(entityId, new TakeHealthUpdate(amount));
 
-            if (before.CurrentHealth > 0 && health.GetReadonly(entityId).CurrentHealth == 0 && entityId != playerQuery.PlayerEntityId)
+            if (before.CurrentHealth > 0 && health.GetReadonly(entityId).CurrentHealth == 0)
             {
-                eventBus.Publish(new EntityDiedEvent(entityId, source));
+                EntityDeaths.Publish(eventBus, playerQuery, entityId, source);
             }
 
             return;
@@ -89,18 +89,9 @@ public static class HealthCost
             BodyPartDamageEffects.ApplyToPart(bodyParts, entityId, partId, statModifiers, share, now);
         }
 
-        if (entityId == playerQuery.PlayerEntityId)
+        if (BodyPartDamageEffects.IsAnyVitalPartAtZero(bodyParts, entityId))
         {
-            return;
-        }
-
-        foreach (var part in bodyParts.Parts(entityId))
-        {
-            if (part.IsVital && part.CurrentHealth == 0)
-            {
-                eventBus.Publish(new EntityDiedEvent(entityId, source));
-                return;
-            }
+            EntityDeaths.Publish(eventBus, playerQuery, entityId, source);
         }
     }
 

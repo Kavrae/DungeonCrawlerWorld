@@ -107,7 +107,7 @@ public class ShopItemStackCell(ElementServices services, SpriteSheetService spri
     /// <summary>Whether the bottom row ends with the total price: in a shop (SetPrice), not in Card view elsewhere (SetQuantityWithoutPrice).</summary>
     public bool ShowsPrice { get; private set; }
 
-    /// <summary>Public for testability, same reasoning as StockStatus below -- what SetPrice last set, the real bulk-priced total for this cell's whole stack (see InventoryGridContent.ComputeShopTotalPrice).</summary>
+    /// <summary>Public for testability, same reasoning as StockStatus below -- what SetPrice last set, the real bulk-priced total for this cell's whole stack (see InventoryGridContent.PriceOf).</summary>
     public int TotalPrice => _totalPrice;
 
     /// <summary>Mirrors CompareState's own public-for-testability shape (see InventoryItemStackCell) -- what SetStockStatus below last set. See ShopStockPricing.GetStockStatus -- always the shop's own status regardless of which grid this cell belongs to.</summary>

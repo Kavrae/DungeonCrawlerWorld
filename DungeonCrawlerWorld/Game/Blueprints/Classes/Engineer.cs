@@ -31,6 +31,6 @@ public static class Engineer
         }
 
         StatModifierEffects.Apply(componentManager, entityId, StatModifierTarget.ActionLockFrames, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff,
-            canModify: false, magnitude: ActionLockMultiplier, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin);
+            canModify: false, magnitude: ActionLockMultiplier, expiresAtFrame: FrameDeadline.Never, context.PartSource());
     }
 }

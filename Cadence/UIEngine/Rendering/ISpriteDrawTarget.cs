@@ -29,6 +29,10 @@ public interface ISpriteDrawTarget
     /// <remarks>For what is drawn as several strings: moved once, and each placed whole pixels from there, they keep their places beside each other.</remarks>
     Vector2 SnapToWholePixel(Vector2 position);
 
+    /// <summary>Whether anything drawn between top and bottom could show; a target that clips says no where its clip hides all of it.</summary>
+    /// <remarks>For what draws many lines of text, which costs a walk over every glyph even where none is queued.</remarks>
+    bool CouldShowBetween(float top, float bottom) => true;
+
     /// <param name="glyphSynthesis">What is done to each glyph's place and shape; None leaves them as the font has them.</param>
     void DrawString(SpriteFontBase font, string text, Vector2 position, Color color, SpriteDrawStyle style, GlyphSynthesis glyphSynthesis);
 

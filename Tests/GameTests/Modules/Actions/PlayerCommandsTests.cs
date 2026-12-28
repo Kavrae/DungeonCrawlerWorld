@@ -110,20 +110,7 @@ public sealed class PlayerCommandsTests
         var clock = new SimulationClock();
         var eventBus = new EventBus();
         var entityActions = TestActionStateViews.EntityActions(componentManager, actionCatalog);
-        var playerCommands = new PlayerCommands(
-            world,
-            componentManager.GetDirectPool<TransformComponent>(),
-            componentManager.GetPackedPool<MovementComponent>(),
-            componentManager.GetPackedPool<ActionLockComponent>(),
-            componentManager.GetPackedPool<PendingActionActivationComponent>(),
-            componentManager.GetPackedPool<PendingItemActivationComponent>(),
-            componentManager.GetPackedPool<PendingWindupComponent>(),
-            componentManager.GetMultiPool<InventoryItemStackComponent>(),
-            new ItemCatalog(),
-            clock,
-            entityActions,
-            TestActionStateViews.TargetResolution(componentManager, world, world.EntityKeys),
-            eventBus);
+        var playerCommands = TestPlayerCommands.For(world, componentManager, clock, eventBus, entityActions: entityActions);
 
         var camera = TestMapCameras.Over(world);
         var actionTargeting = new ActionTargetingController(

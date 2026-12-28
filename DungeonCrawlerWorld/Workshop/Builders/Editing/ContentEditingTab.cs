@@ -398,27 +398,38 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
             return;
         }
 
-        var screen = Context.UiEngine.RenderService.ScreenSize;
+        var confirm = ConfirmDisable(plan, () => Editing.DisableWithCascade(Table, ids), () => Editing.Disable(Table, ids),
+            $"Disable them and the {plan.Cascaded.Count} published record(s) that name them, in turn, as one step.",
+            "Disable them with nothing in their places: whatever names them shows its glyph.");
+        var dialog = ShowDisableDialog(count, [confirm.Button], plan, choices: null, static _ => { });
+        dialog.Buttons[0].Enabled = confirm.IsEnabled;
+        dialog.Buttons[0].TooltipText = confirm.Tooltip;
+    }
+
+    /// <summary>The Disable dialog's button for what names the records: Confirm With Cascade, refused while code names any of it, or, for a table that offers none, Confirm With No Replacement.</summary>
+    private (DialogButton Button, bool IsEnabled, string Tooltip) ConfirmDisable(ContentDisablePlan plan, Func<string> disableWithCascade, Func<string> disable, string cascadeTooltip, string noReplacementTooltip) =>
+        Table.OffersCascade
+            ? (new DialogButton("Confirm With Cascade", () => Context.Status.Show(disableWithCascade())), plan.CascadeRefusal is null, plan.CascadeRefusal ?? cascadeTooltip)
+            : (new DialogButton("Confirm With No Replacement", () => Context.Status.Show(disable())), true, noReplacementTooltip);
+
+    /// <summary>The dialog Disable asks with: confirmButtons, then Cancel, under what names the records (FillDisableBody).</summary>
+    private ModalDialog ShowDisableDialog(string what, IReadOnlyList<DialogButton> confirmButtons, ContentDisablePlan plan, IReadOnlyList<ContentReferenceChoice>? choices, Action<Guid?> chosen)
+    {
         var bodySize = new Vector2(DisableDialogWidth, DisableDialogHeight);
-        var dialog = ModalDialog.Show(Context.UiEngine.ElementPoolService, Context.Layers, new Rectangle(0, 0, (int)screen.X, (int)screen.Y), new ModalDialogRequest($"Disable {count}",
-        [
-            Table.OffersCascade
-                ? new DialogButton("Confirm With Cascade", () => Context.Status.Show(Editing.DisableWithCascade(Table, ids)))
-                : new DialogButton("Confirm With No Replacement", () => Context.Status.Show(Editing.Disable(Table, ids))),
-            new DialogButton("Cancel", () => { }),
-        ], CancelButtonIndex: 1)
+        return ModalDialog.Show(Context.UiEngine.ElementPoolService, Context.Layers, ScreenBounds, new ModalDialogRequest($"Disable {what}",
+            [.. confirmButtons, new DialogButton("Cancel", () => { })], CancelButtonIndex: confirmButtons.Count)
         {
             BodySize = bodySize,
-            FillBody = body => FillDisableBody(body, plan, choices: null, bodySize, static _ => { }),
+            FillBody = body => FillDisableBody(body, plan, choices, bodySize, chosen),
         });
-        if (Table.OffersCascade)
+    }
+
+    private Rectangle ScreenBounds
+    {
+        get
         {
-            dialog.Buttons[0].Enabled = plan.CascadeRefusal is null;
-            dialog.Buttons[0].TooltipText = plan.CascadeRefusal ?? $"Disable them and the {plan.Cascaded.Count} published record(s) that name them, in turn, as one step.";
-        }
-        else
-        {
-            dialog.Buttons[0].TooltipText = "Disable them with nothing in their places: whatever names them shows its glyph.";
+            var screen = Context.UiEngine.RenderService.ScreenSize;
+            return new Rectangle(0, 0, (int)screen.X, (int)screen.Y);
         }
     }
 
@@ -450,24 +461,28 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
     /// <summary>Asks for one note (TextEntryDialog), then marks every one of documents TODO with it as one step; Cancel marks nothing.</summary>
     private void MarkTodo(IReadOnlyList<ContentRecordDocument<T>> documents)
     {
-        var count = CountOf(documents.Count);
-        var screen = Context.UiEngine.RenderService.ScreenSize;
-        var box = TextEntryDialog.Show(Context.UiEngine.ElementPoolService, Context.Layers, new Rectangle(0, 0, (int)screen.X, (int)screen.Y),
-            new TextEntryRequest($"Mark {count} as TODO", "Notes (optional)"),
+        AskForTodoNote(CountOf(documents.Count), (note, description) =>
+            Workspace.Mark(description, Table.TableName, OriginOf(documents), [.. documents.Select(document => (Table.TableName, document.Id, (WorkshopNote?)note))]));
+    }
+
+    /// <summary>Asks for a note, then has mark mark what with it, as the step it is given the description of; Cancel marks nothing.</summary>
+    private void AskForTodoNote(string what, Action<WorkshopNote, string> mark)
+    {
+        var box = TextEntryDialog.Show(Context.UiEngine.ElementPoolService, Context.Layers, ScreenBounds,
+            new TextEntryRequest($"Mark {what} as TODO", "Notes (optional)"),
             text =>
             {
-                var note = new WorkshopNote(text, DateOnly.FromDateTime(DateTime.Now));
-                Workspace.Mark($"Mark {count} as TODO", Table.TableName, OriginOf(documents), [.. documents.Select(document => (Table.TableName, document.Id, (WorkshopNote?)note))]);
-                Context.Status.Show($"Marked {count} as TODO.");
+                mark(new WorkshopNote(text, DateOnly.FromDateTime(DateTime.Now)), $"Mark {what} as TODO");
+                Context.Status.Show($"Marked {what} as TODO.");
             });
         Context.FocusElement(box);
     }
 
-    private void CompleteTodo(IReadOnlyList<ContentRecordDocument<T>> documents)
-    {
-        var count = CountOf(documents.Count);
-        Context.Status.Show(Workspace.Complete(Table, OriginOf(documents), [.. documents.Select(static document => document.Id)]) is { } refusal ? $"Can't complete {count}: {refusal}" : $"Completed {count}.");
-    }
+    private void CompleteTodo(IReadOnlyList<ContentRecordDocument<T>> documents) =>
+        ShowCompleted(CountOf(documents.Count), Workspace.Complete(Table, OriginOf(documents), [.. documents.Select(static document => document.Id)]));
+
+    private void ShowCompleted(string what, string? refusal) =>
+        Context.Status.Show(refusal is null ? $"Completed {what}." : $"Can't complete {what}: {refusal}");
 
     public const string MarkTodoLabel = "TODO...";
     public const string CompleteLabel = "Complete";
@@ -475,23 +490,11 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
     /// <summary>Asks for a note (TextEntryDialog), then marks the record TODO with it as one step -- a blank note marks it with none; Cancel marks nothing.</summary>
     private void MarkTodo(ContentRecordDocument<T> document)
     {
-        var name = Table.NameOf(document.Id);
-        var screen = Context.UiEngine.RenderService.ScreenSize;
-        var box = TextEntryDialog.Show(Context.UiEngine.ElementPoolService, Context.Layers, new Rectangle(0, 0, (int)screen.X, (int)screen.Y),
-            new TextEntryRequest($"Mark {name} as TODO", "Notes (optional)"),
-            text =>
-            {
-                Workspace.Mark(Table, document.Id, new WorkshopNote(text, DateOnly.FromDateTime(DateTime.Now)), $"Mark {name} as TODO");
-                Context.Status.Show($"Marked {name} as TODO.");
-            });
-        Context.FocusElement(box);
+        AskForTodoNote(Table.NameOf(document.Id), (note, description) => Workspace.Mark(Table, document.Id, note, description));
     }
 
-    private void CompleteTodo(ContentRecordDocument<T> document)
-    {
-        var name = Table.NameOf(document.Id);
-        Context.Status.Show(Workspace.Complete(Table, document.Id) is { } refusal ? $"Can't complete {name}: {refusal}" : $"Completed {name}.");
-    }
+    private void CompleteTodo(ContentRecordDocument<T> document) =>
+        ShowCompleted(Table.NameOf(document.Id), Workspace.Complete(Table, document.Id));
 
     /// <summary>One record at a time while a "Select..." waits for one of this table's records (ContentEditing.PendingPick).</summary>
     protected override bool SelectsOneRecord => Editing.PendingPick is { } pick && pick.TableName == Table.TableName;
@@ -777,9 +780,10 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         var choices = Table.ReplacementChoices(document.Id).OrderBy(static choice => choice.Label, ContentFieldValues.ChoiceOrder).ToList();
         Guid? replacement = null;
         ModalDialog? dialog = null;
-        var screen = Context.UiEngine.RenderService.ScreenSize;
-        var bodySize = new Vector2(DisableDialogWidth, DisableDialogHeight);
-        dialog = ModalDialog.Show(Context.UiEngine.ElementPoolService, Context.Layers, new Rectangle(0, 0, (int)screen.X, (int)screen.Y), new ModalDialogRequest($"Disable {Table.NameOf(document.Id)}",
+        var confirm = ConfirmDisable(plan, () => Editing.DisableWithCascade(Table, document.Id), () => Editing.Disable(Table, document.Id, replacement: null),
+            $"Disable it and the {plan.Cascaded.Count} published record(s) that name it, in turn, as one step.",
+            "Disable it with nothing in its place: whatever names it shows its glyph.");
+        dialog = ShowDisableDialog(Table.NameOf(document.Id),
         [
             new DialogButton("Confirm With Replacement", () =>
             {
@@ -788,33 +792,19 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
                     Context.Status.Show(Editing.Disable(Table, document.Id, replacementId));
                 }
             }),
-            Table.OffersCascade
-                ? new DialogButton("Confirm With Cascade", () => Context.Status.Show(Editing.DisableWithCascade(Table, document.Id)))
-                : new DialogButton("Confirm With No Replacement", () => Context.Status.Show(Editing.Disable(Table, document.Id, replacement: null))),
-            new DialogButton("Cancel", () => { }),
-        ], CancelButtonIndex: 2)
+            confirm.Button,
+        ], plan, choices, chosen =>
         {
-            BodySize = bodySize,
-            FillBody = body => FillDisableBody(body, plan, choices, bodySize, chosen =>
+            replacement = chosen;
+            if (dialog is { } shown)
             {
-                replacement = chosen;
-                if (dialog is { } shown)
-                {
-                    shown.Buttons[0].Enabled = chosen is not null;
-                }
-            }),
+                shown.Buttons[0].Enabled = chosen is not null;
+            }
         });
         dialog.Buttons[0].Enabled = false;
         dialog.Buttons[0].TooltipText = $"Pick the {SingularName} that takes its place first.";
-        if (Table.OffersCascade)
-        {
-            dialog.Buttons[1].Enabled = plan.CascadeRefusal is null;
-            dialog.Buttons[1].TooltipText = plan.CascadeRefusal ?? $"Disable it and the {plan.Cascaded.Count} published record(s) that name it, in turn, as one step.";
-        }
-        else
-        {
-            dialog.Buttons[1].TooltipText = "Disable it with nothing in its place: whatever names it shows its glyph.";
-        }
+        dialog.Buttons[1].Enabled = confirm.IsEnabled;
+        dialog.Buttons[1].TooltipText = confirm.Tooltip;
     }
 
     /// <summary>What names the record -- and what Cascade would disable, what it can't, and the drafts it leaves -- over the replacement picker, when choices offers one.</summary>
@@ -952,19 +942,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
             return null;
         }
 
-        var copyId = Guid.NewGuid();
-        originalIds[copyId] = document.Id;
-        copy[ContentTable.IdKey] = ContentGuid.Format(copyId);
-        var name = Table.UnusedName(Table.NameOf(document.Id) + CopySuffix, namesGiven);
-        namesGiven.Add(name);
-        copy[NameKey] = name;
-        copy.Remove(ContentTable.DisabledKey);
-        copy.Remove(ContentTable.ReplacementKey);
-        foreach (var key in KeysCopiesDrop)
-        {
-            copy.Remove(key);
-        }
-
+        originalIds[ContentWorkspace.MakeCopy(copy, Table, Table.NameOf(document.Id), NameKey, CopySuffix, namesGiven, KeysCopiesDrop)] = document.Id;
         return copy.ToJsonString();
     }
 

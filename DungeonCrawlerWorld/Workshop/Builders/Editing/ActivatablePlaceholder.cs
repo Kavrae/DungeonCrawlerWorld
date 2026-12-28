@@ -36,12 +36,8 @@ public static class ActivatablePlaceholder
     /// <summary>record's stand-in: its Guid, its name ("{kindName} {Guid}" when it has none) and its glyph, plus withActivator's activator when the kind requires one (an action).</summary>
     public static string JsonOf(EditableContentRecord record, string kindName, bool withActivator)
     {
-        var placeholder = new JsonObject
-        {
-            [ContentTable.IdKey] = ContentGuid.Format(record.Id),
-            [ActivatableContent.NameKey] = TextOf(record, ActivatableContent.NameKey) ?? $"{kindName} {ContentGuid.Format(record.Id)}",
-            [ActivatableContent.GlyphKey] = TextOf(record, ActivatableContent.GlyphKey) ?? Glyph,
-        };
+        var placeholder = RecordPlaceholder.For(record, ActivatableContent.NameKey, kindName,
+            (ActivatableContent.GlyphKey, RecordPlaceholder.TextOf(record, ActivatableContent.GlyphKey) ?? Glyph));
 
         if (withActivator)
         {
@@ -50,7 +46,4 @@ public static class ActivatablePlaceholder
 
         return placeholder.ToJsonString();
     }
-
-    private static string? TextOf(EditableContentRecord record, string key) =>
-        record.Root[key] is JsonValue value && value.TryGetValue<string>(out var text) && text.Length > 0 ? text : null;
 }

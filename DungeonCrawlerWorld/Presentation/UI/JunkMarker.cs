@@ -17,10 +17,10 @@ public static class JunkMarker
         SpriteOrGlyphRenderer.DrawSmall(
             spriteBatch,
             spriteSheetService,
-            spriteSheetService.Sprites.FirstOrNull(PresentationSpriteIds.Gold),
+            spriteSheetService.Sprites.FirstOrNull(CurrencyLook.Gold.SpriteId),
             fontService.GetTextMeasurer(fontService.GetFont(Size)),
-            "G",
-            Color.Gold,
+            CurrencyLook.Gold.Glyph,
+            CurrencyLook.Gold.GlyphColor,
             new Vector2(System.MathF.Floor(iconWidth) - Size - RightInset, 0f),
             new Vector2(Size, Size),
             outline: true);

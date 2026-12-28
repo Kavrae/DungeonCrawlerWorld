@@ -84,9 +84,5 @@ public sealed class AurasTab(ContentEditingTable<AuraDefinition> table, ContentE
 
     /// <summary>A record standing in for one that doesn't decode: its own name when it has one as text, else "Aura {Guid}".</summary>
     public static string PlaceholderJsonOf(EditableContentRecord record) =>
-        new JsonObject
-        {
-            [ContentTable.IdKey] = ContentGuid.Format(record.Id),
-            [AuraNameKey] = record.Root[AuraNameKey] is JsonValue value && value.TryGetValue<string>(out var name) && name.Length > 0 ? name : $"Aura {ContentGuid.Format(record.Id)}",
-        }.ToJsonString();
+        RecordPlaceholder.For(record, AuraNameKey, "Aura").ToJsonString();
 }

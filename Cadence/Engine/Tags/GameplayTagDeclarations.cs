@@ -76,6 +76,9 @@ public sealed class GameplayTagDeclarations
     /// <exception cref="InvalidOperationException">This module has no Id, the description is empty, or domain is already declared.</exception>
     public void DeclareDomain(GameplayTagDomain domain, string description, bool extensible, IReadOnlyList<GameplayTag> accepted)
     {
+        ArgumentNullException.ThrowIfNull(domain);
+        ArgumentNullException.ThrowIfNull(accepted);
+
         var moduleName = _declaringModule.Name;
         if (_declaringModule.Id == Guid.Empty)
         {
@@ -96,8 +99,12 @@ public sealed class GameplayTagDeclarations
     }
 
     /// <summary>Makes domain also accept the tags under accepted; domain must be this module's, or extensible.</summary>
-    public void AddToDomain(GameplayTagDomain domain, GameplayTag accepted) =>
+    public void AddToDomain(GameplayTagDomain domain, GameplayTag accepted)
+    {
+        ArgumentNullException.ThrowIfNull(domain);
+
         _declarations.DomainAdditions.Add((domain, accepted, _declaringModule));
+    }
 
     private void DeclareTag(GameplayTag tag, string description, string? displayName, string? pluralDisplayName, bool extensible)
     {

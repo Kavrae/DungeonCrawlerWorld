@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
 using Engine.Content;
@@ -127,9 +128,9 @@ public static class EntitySnapshotValues
         json.WriteEndArray();
     }
 
-    private static bool TryReadTagQuery(JsonElement element, out GameplayTagQuery query, out string? problem)
+    private static bool TryReadTagQuery(JsonElement element, [MaybeNullWhen(false)] out GameplayTagQuery query, out string? problem)
     {
-        query = null!;
+        query = null;
         if (!TryReadTagSet(element, AllKey, out var all, out problem)
             || !TryReadTagSet(element, AnyKey, out var any, out problem)
             || !TryReadTagSet(element, NoneKey, out var none, out problem))

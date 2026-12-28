@@ -14,7 +14,7 @@ Replaced the flat `Tag` enum (the plan, now deleted, landed in four phases on 20
 - **Registration:** `IModule.DeclareTags`, run by `GameBuildPass.BuildModules` before
   `RegisterComponents`; declaring a tag declares its parents. The built-in vocabulary is
   `Game/Tags/GameTags.cs`, declared by `CoreModule` so a tag shared between modules never forces a
-  `Requires`. `ContentTagValidation` (after Configure, beside `ResolveAll`) throws on an action or item
+  `Requires`. `ContentTagValidation` (one of `ContentChecks`' rules, run after Configure beside `ResolveAll`) throws on an action or item
   -- or one of its `StatModifierGrant` conditions -- using an undeclared tag, so a mod with a typo fails
   its dry run (`UndeclaredTagItemModule` fixture).
 - **Combine, don't nest:** a tag has a parent only if every child always is that parent

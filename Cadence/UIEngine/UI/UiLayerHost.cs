@@ -24,7 +24,7 @@ public sealed class UiLayerHost(UiLayerStack layers, UiRenderService renderServi
 
     private bool _dimDrawn;
 
-    /// <summary>A layer's windows copied before updating them, since a window's update can open or close windows in the same layer; reused every frame.</summary>
+    /// <summary>A layer's windows copied before updating them, since a window's update can open or close windows in the same layer (one closed before its turn is skipped); reused every frame.</summary>
     private readonly List<Element> _updateSnapshot = [];
 
     /// <summary>Each window type's frame-cost row per category and layer (MenuModeExempt draws keyed under a null layer), issued the first time it is measured.</summary>
@@ -83,6 +83,11 @@ public sealed class UiLayerHost(UiLayerStack layers, UiRenderService renderServi
         for (var index = 0; index < _updateSnapshot.Count; index++)
         {
             var window = _updateSnapshot[index];
+            if (layers.LayerOf(window) != layer)
+            {
+                continue;
+            }
+
             if (frameCostRecorder is null)
             {
                 window.Update(gameTime);

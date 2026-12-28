@@ -1,5 +1,7 @@
 using Engine.ECS.Systems;
 using Engine.Tags;
+using Game.Modules.AbilityScores;
+using Game.Modules.Health;
 using Game.Modules.Immunity;
 using Game.Modules.NpcBehavior;
 using Game.Modules.StatModifiers;
@@ -24,6 +26,8 @@ namespace Game.Effects.Entries;
 /// the first: it renews it, or replaces it when stronger (StatModifierEffects.ApplyOrRefresh), so a buff an entity keeps
 /// being given (terrain it stands on, an aura it stands in, a potion drunk twice) is held once. Magnitude
 /// is the modifier's own and is never scaled by context.Magnitude.
+/// What is worked out from the modified stat moves with every grant, a renewal and a stronger one replacing a weaker
+/// included: current health with MaximumHealth (MaximumHealthShift), an ability score's stored total with the score.
 /// FixedDuration uses DurationFrames as written, scaled by nothing: a grant that holds only by being applied again (an
 /// aura's tick) must never be shortened below its interval, or the modifier would lapse between applications.
 /// </summary>
@@ -69,9 +73,20 @@ public sealed record StatModifierGrant(
         var durationFrames = FixedDuration ? DurationFrames : EffectDurations.Scale(in context, DurationFrames, Polarity);
         var expiresAtFrame = durationFrames is { } frames ? FrameDeadline.After(context.Now, frames) : FrameDeadline.Never;
 
-        StatModifierEffects.ApplyOrRefresh(context.Services.StatModifiers, context.TargetEntityId, Target, Operation, Polarity, CanModify, Magnitude,
-            expiresAtFrame, context.Source, context.GrantorId, ConditionTag);
+        if (Target == StatModifierTarget.MaximumHealth)
+        {
+            MaximumHealthShift.Capture(context.Services.ComponentManager, context.TargetEntityId, out var additiveBefore, out var multiplicativeBefore);
+            AddModifier(in context, expiresAtFrame);
+            MaximumHealthShift.Apply(context.Services.ComponentManager, context.Services.Definitions, context.TargetEntityId, additiveBefore, multiplicativeBefore);
+            return EffectOutcome.Applied;
+        }
 
+        AddModifier(in context, expiresAtFrame);
+        AbilityScoreEffects.RecomputeIfAbilityScore(context.Services.ComponentManager, context.TargetEntityId, Target);
         return EffectOutcome.Applied;
     }
+
+    private void AddModifier(in EffectContext context, uint expiresAtFrame) =>
+        StatModifierEffects.ApplyOrRefresh(context.Services.StatModifiers, context.TargetEntityId, Target, Operation, Polarity, CanModify, Magnitude,
+            expiresAtFrame, context.Source, context.GrantorId, ConditionTag);
 }

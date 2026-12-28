@@ -70,7 +70,7 @@ public sealed class AuraAnchors(ComponentManager componentManager, EntityManager
 
         if (expiresAtFrame is { } expires)
         {
-            componentManager.Merge(anchorId, new AuraSourceExpiryComponent(auraSources.GetId(aura), expires));
+            AuraSourceEffects.ExpireAt(componentManager.GetMultiPool<AuraSourceExpiryComponent>(), anchorId, auraSources.GetId(aura), expires);
         }
 
         return anchorId;

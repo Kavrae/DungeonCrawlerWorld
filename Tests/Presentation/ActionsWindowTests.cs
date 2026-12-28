@@ -83,20 +83,7 @@ public sealed class ActionsWindowTests
         var itemCatalog = new ItemCatalog();
         var actionStateView = TestActionStateViews.Over(componentManager, actionCatalog, itemCatalog);
         var mapViewState = new MapViewState();
-        var playerCommands = new PlayerCommands(
-            world,
-            componentManager.GetDirectPool<TransformComponent>(),
-            componentManager.GetPackedPool<MovementComponent>(),
-            componentManager.GetPackedPool<ActionLockComponent>(),
-            componentManager.GetPackedPool<PendingActionActivationComponent>(),
-            componentManager.GetPackedPool<PendingItemActivationComponent>(),
-            componentManager.GetPackedPool<PendingWindupComponent>(),
-            componentManager.GetMultiPool<InventoryItemStackComponent>(),
-            itemCatalog,
-            new SimulationClock(),
-            TestActionStateViews.EntityActions(componentManager, actionCatalog),
-            TestActionStateViews.TargetResolution(componentManager, world, world.EntityKeys),
-            new EventBus());
+        var playerCommands = TestPlayerCommands.For(world, componentManager, new SimulationClock(), new EventBus(), actionCatalog, itemCatalog);
         var actionTargeting = new ActionTargetingController(
             world, mapViewState, ThreeQuarterTestView.CameraOver(new MapViewQuery(world, componentManager, new Game.Terrain.TerrainRegistry(), creatures: new BlueprintRegistry(), new Game.Modules.Inventory.ItemCatalog(), new SimulationClock(), Game.Modules.Sight.SeesEverything.Instance)), ui.Layers, itemCatalog,
             new TransformView(componentManager), new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog, world), actionStateView,
@@ -214,6 +201,41 @@ public sealed class ActionsWindowTests
         grid.SortOrder = ActionSortOrder.NameDescending;
         CollectionAssert.AreEqual(new[] { "Wall of Fire", "Fireball", "Fire Fan" }, CellNames(harness.Window));
         Assert.AreEqual(3, grid.VisibleItemCount);
+    }
+
+    [TestMethod]
+    public void ActionsSharingAName_KeepOneOrder_HoweverTheyWereGranted()
+    {
+        var firstId = new Guid("00000000-0000-0000-0000-000000000001");
+        var secondId = new Guid("00000000-0000-0000-0000-000000000002");
+
+        CollectionAssert.AreEqual(OrderWhenGranted(firstId, secondId), OrderWhenGranted(secondId, firstId));
+
+        static Guid?[] OrderWhenGranted(params Guid[] actionIds)
+        {
+            var harness = Build();
+            foreach (var actionId in actionIds)
+            {
+                harness.Actions.Register(TestContent.Action(BuiltInActionIds.Heal) with { Id = actionId, Name = "Twin" });
+                Grant(harness.ComponentManager, harness.Actions, actionId);
+            }
+
+            harness.Window.Update(new GameTime());
+            return [.. SelfAndDescendants(harness.Window).OfType<ActionCell>().Select(cell => cell.Subject.ActionId)];
+        }
+    }
+
+    [TestMethod]
+    public void TheGridRebuildingWhileACellsMenuIsOpen_KeepsTheMenuOnTheSameAction()
+    {
+        var harness = Build(BuiltInActionIds.Heal);
+        OpenMenuOn(CellNamed(harness.Window, "Heal"));
+
+        Grant(harness.ComponentManager, harness.Actions, BuiltInActionIds.Lantern);
+        harness.Window.Update(new GameTime());
+
+        Assert.IsTrue(CellNamed(harness.Window, "Heal").IsContextMenuTarget);
+        Assert.IsFalse(CellNamed(harness.Window, "Lantern").IsContextMenuTarget);
     }
 
     [TestMethod]

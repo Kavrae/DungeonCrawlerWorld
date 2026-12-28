@@ -323,7 +323,7 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
         return accepted.ToString();
     }
 
-    private bool HasSelection => _selectionAnchor is { } anchor && anchor != _caretIndex;
+    internal bool HasSelection => _selectionAnchor is { } anchor && anchor != _caretIndex;
 
     /// <summary>Where the selection starts; the caret when nothing is selected.</summary>
     private int SelectionStart => System.Math.Min(_selectionAnchor ?? _caretIndex, _caretIndex);

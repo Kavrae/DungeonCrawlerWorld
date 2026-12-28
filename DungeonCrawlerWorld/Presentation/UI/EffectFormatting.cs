@@ -96,7 +96,7 @@ public static class EffectFormatting
     }
 
     /// <summary>frames as a player reads a length of time: seconds under a minute, then minutes, then hours, each rounded up ("90s" is "2m").</summary>
-    public static string FormatDuration(int frames) => FormatDurationSeconds((int)System.Math.Ceiling(frames / (float)GameFrameRate.FramesPerSecond));
+    public static string FormatDuration(int frames) => FormatDurationSeconds(ModifierDisplayFormatting.SecondsShown(frames));
 
     /// <summary>FormatDuration of a length already in whole seconds.</summary>
     public static string FormatDurationSeconds(int seconds)
@@ -380,8 +380,13 @@ public static class EffectFormatting
         var duration = DurationSuffix(amounts.Whole(EffectAmount.Duration, grant.DurationFrames));
         return names.Immunities is not null && names.Immunities.TryGet(grant.ImmunityId, out var immunity)
             ? FormatImmunity(immunity, duration)
-            : Line("", names.ImmunityNameOf(grant.ImmunityId), null, $" Immunity{duration}");
+            : Line("", names.ImmunityNameOf(grant.ImmunityId), null, $"{ImmunitySuffix}{duration}");
     }
+
+    private const string ImmunitySuffix = " Immunity";
+
+    /// <summary>"Fire Immunity": the words FormatImmunity shows after the icon, which its row is ordered by.</summary>
+    internal static string ImmunityTextOf(ImmunityDefinition immunity) => immunity.Name + ImmunitySuffix;
 
     /// <summary>"🔥 Fire Immunity" as an ImmunityGrant line or a held immunity's row words it: its icon (HeldEffectIcons.ImmunityOrNone) and its name in its colour (EffectKeywords.ImmunityColorOf), then after.</summary>
     public static FormattedText FormatImmunity(ImmunityDefinition immunity, string after = "")
@@ -394,7 +399,7 @@ public static class EffectFormatting
 
         return builder
             .Append(immunity.Name, EffectKeywords.Style(EffectKeywords.ImmunityColorOf(immunity)))
-            .Append($" Immunity{after}")
+            .Append($"{ImmunitySuffix}{after}")
             .Build();
     }
 

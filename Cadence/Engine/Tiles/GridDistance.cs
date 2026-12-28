@@ -84,4 +84,36 @@ public static class GridDistance
     /// <returns>The Manhattan distance between the two positions.</returns>
     public static int ManhattanDistance(Vector3Int a, Vector3Int b) =>
         System.Math.Abs(a.X - b.X) + System.Math.Abs(a.Y - b.Y);
+
+    /// <summary>Calculates the Manhattan distance from a map position to the nearest tile of a footprint.</summary>
+    /// <param name="footprintOrigin">The footprint's origin tile.</param>
+    /// <param name="footprintSize">The footprint's size in tiles.</param>
+    /// <param name="tile">The map position measured from.</param>
+    /// <returns>The Manhattan distance; 0 on the footprint.</returns>
+    public static int ManhattanDistance(Vector3Int footprintOrigin, Vector2Byte footprintSize, Vector3Int tile) =>
+        ManhattanDistanceToRectangle(tile, footprintOrigin.X, footprintOrigin.Y, footprintOrigin.X + footprintSize.X, footprintOrigin.Y + footprintSize.Y);
+
+    /// <summary>Calculates the Manhattan distance from a map position to the nearest tile of a rectangle.</summary>
+    /// <param name="tile">The map position measured from.</param>
+    /// <param name="minX">The rectangle's first column.</param>
+    /// <param name="minY">The rectangle's first row.</param>
+    /// <param name="maxXExclusive">The column after the rectangle's last.</param>
+    /// <param name="maxYExclusive">The row after the rectangle's last.</param>
+    /// <returns>The Manhattan distance; 0 inside the rectangle.</returns>
+    public static int ManhattanDistanceToRectangle(Vector3Int tile, int minX, int minY, int maxXExclusive, int maxYExclusive) =>
+        GapBetweenSpans(tile.X, 1, minX, maxXExclusive - minX) + GapBetweenSpans(tile.Y, 1, minY, maxYExclusive - minY);
+
+    /// <summary>Calculates the squared straight-line distance between the nearest tiles of two footprints.</summary>
+    /// <remarks>0 when they overlap, 1 when they touch along a side, 2 at a corner.</remarks>
+    /// <param name="aOrigin">The first footprint's origin tile.</param>
+    /// <param name="aSize">The first footprint's size in tiles.</param>
+    /// <param name="bOrigin">The second footprint's origin tile.</param>
+    /// <param name="bSize">The second footprint's size in tiles.</param>
+    /// <returns>The squared distance between the footprints' nearest tiles.</returns>
+    public static int SquaredDistance(Vector3Int aOrigin, Vector2Byte aSize, Vector3Int bOrigin, Vector2Byte bSize)
+    {
+        var gapX = GapBetweenSpans(aOrigin.X, aSize.X, bOrigin.X, bSize.X);
+        var gapY = GapBetweenSpans(aOrigin.Y, aSize.Y, bOrigin.Y, bSize.Y);
+        return gapX * gapX + gapY * gapY;
+    }
 }

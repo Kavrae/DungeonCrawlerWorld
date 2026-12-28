@@ -4,6 +4,7 @@ using Engine.ECS.Entities;
 using Engine.Math;
 using Game.Floors;
 using Game.Modules.Core.Components;
+using Game.Modules.Currency;
 using Game.Modules.Currency.Components;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
@@ -35,7 +36,8 @@ public sealed class ItemPileKeeping
     private readonly DirectComponentPool<TransformComponent> _transforms;
     private readonly MultiComponentPool<InventoryItemStackComponent> _inventoryStacks;
     private readonly PackedComponentPool<CurrencyComponent> _currencies;
-    private readonly Dictionary<(int CellX, int CellY), NeighborhoodRecord> _unloadingRecords = [];
+    private readonly EntityHoldings _holdings;
+    private readonly UnloadingNeighborhoodRecords _unloadingRecords = new();
 
     public ItemPileKeeping(ComponentManager componentManager, EntityManager entityManager, IMapQuery mapQuery, ItemDrops itemDrops)
     {
@@ -46,30 +48,28 @@ public sealed class ItemPileKeeping
         _transforms = componentManager.GetDirectPool<TransformComponent>();
         _inventoryStacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
         _currencies = componentManager.GetPackedPool<CurrencyComponent>();
+        _holdings = new EntityHoldings(_inventoryStacks, _currencies);
 
         entityManager.EntityDestroying += OnEntityDestroying;
     }
 
     /// <summary>Starts keeping, in its record, each item pile the unloading neighborhood's unload destroys.</summary>
-    public void BeginKeeping(NeighborhoodUnloadingEvent unloading) =>
-        _unloadingRecords[(unloading.CellX, unloading.CellY)] = unloading.Record;
+    public void BeginKeeping(NeighborhoodUnloadingEvent unloading) => _unloadingRecords.Begin(unloading);
 
     /// <summary>Stops keeping piles for the neighborhood whose unload is done.</summary>
-    public void EndKeeping(NeighborhoodUnloadedEvent unloaded) => _unloadingRecords.Remove((unloaded.CellX, unloaded.CellY));
+    public void EndKeeping(NeighborhoodUnloadedEvent unloaded) => _unloadingRecords.End(unloaded);
 
     /// <summary>Keeps a pile holding anything, destroyed while its neighborhood unloads, exactly as it is at that moment.</summary>
     private void OnEntityDestroying(int entityId)
     {
-        if (_unloadingRecords.Count == 0 || !_piles.Has(entityId) || !_transforms.TryGetReadonly(entityId, out var transform) ||
-            !_unloadingRecords.TryGetValue((Neighborhoods.CellOf(transform.Position.X), Neighborhoods.CellOf(transform.Position.Y)), out var record))
+        if (_unloadingRecords.IsEmpty || !_piles.Has(entityId) || !_transforms.TryGetReadonly(entityId, out var transform) ||
+            !_unloadingRecords.TryGetRecordAt(transform.Position, out var record))
         {
             return;
         }
 
-        var stacks = new List<InventoryItemStackComponent>();
-        InventoryQueries.CopyStacksForEntity(_inventoryStacks, entityId, stacks);
-        _currencies.TryGetReadonly(entityId, out var currency);
-        if (stacks.Count == 0 && currency.Gold <= 0 && currency.Credits <= 0)
+        var (stacks, currency) = _holdings.Copy(entityId);
+        if (stacks.Count == 0 && currency.IsEmpty())
         {
             return;
         }
@@ -102,7 +102,7 @@ public sealed class ItemPileKeeping
             _inventoryStacks.Add(pileEntityId, stack);
         }
 
-        if (snapshot.Currency.Gold > 0 || snapshot.Currency.Credits > 0)
+        if (!snapshot.Currency.IsEmpty())
         {
             _currencies.TryGetReadonly(pileEntityId, out var held);
             _componentManager.Merge(pileEntityId, new CurrencyComponent(held.Gold + snapshot.Currency.Gold, held.Credits + snapshot.Currency.Credits));

@@ -153,7 +153,7 @@ public static class ShopStockPricing
     /// uses for each band it crosses. If a Charisma/shopping-skill margin reduction (see
     /// ShopMarginPricing) has narrowed BuyMultiplier/SellMultiplier enough that they'd round to the
     /// *same* price in this band, the buy side is pushed up by 1 and the sell side down by 1 so the
-    /// two are never equal, in every band -- a same-shop buy-then-sell-back round trip must never
+    /// two are never equal, in every band (a sell price stops at 0, never below) -- a same-shop buy-then-sell-back round trip must never
     /// break even, let alone turn a profit, regardless of which band it trades through.
     /// </summary>
     public static int GetBandPricePerUnit(ItemDefinition item, ShopComponent shop, StockStatus band, bool isBuyPrice)
@@ -169,7 +169,7 @@ public static class ShopStockPricing
             return thisPrice;
         }
 
-        return isBuyPrice ? thisPrice + 1 : thisPrice - 1;
+        return isBuyPrice ? thisPrice + 1 : System.Math.Max(0, thisPrice - 1);
     }
 
     /// <summary>Total Gold for buying quantity units from the shop -- bracket pricing, each unit priced at the band the stock level it actually leaves at falls into, as the shop's stock depletes. See this class's own doc comment.</summary>
@@ -209,7 +209,8 @@ public static class ShopStockPricing
     /// regardless of quantity (up to a few hundred units in practice), where the old continuous
     /// curve needed one loop iteration per unit.
     /// </summary>
-    private static int ComputeBulkPrice(int currentStock, byte preferredStockLevel, ShopComponent shop, ItemDefinition item, int quantity, bool ascending)
+    /// <param name="receipt">Given one entry per band crossed, in the order the trade walks them; null when only the total is wanted, so a trade allocates nothing.</param>
+    private static int ComputeBulkPrice(int currentStock, byte preferredStockLevel, ShopComponent shop, ItemDefinition item, int quantity, bool ascending, List<BulkPriceBand>? receipt = null)
     {
         if (quantity == 0)
         {
@@ -226,8 +227,12 @@ public static class ShopStockPricing
         var high = ascending ? currentStock + quantity - 1 : currentStock;
 
         var total = 0;
-        foreach (var status in AllBands)
+        for (var i = 0; i < AllBands.Length; i++)
         {
+            // Selling walks stock upward (Desperate -> Flooded, AllBands' own declared order);
+            // buying walks it downward (Flooded -> Desperate) as the shop's stock depletes -- the
+            // receipt should read in the order the trade actually happens, first unit moved first.
+            var status = ascending ? AllBands[i] : AllBands[AllBands.Length - 1 - i];
             var (bandLow, bandHigh) = GetBandRange(status, e1, e2, e3, e4);
             var overlapLow = System.Math.Max(low, bandLow);
             var overlapHigh = System.Math.Min(high, bandHigh);
@@ -237,7 +242,10 @@ public static class ShopStockPricing
                 continue;
             }
 
-            total += unitsInBand * GetBandPricePerUnit(item, shop, status, isBuyPrice: !ascending);
+            var perUnitPrice = GetBandPricePerUnit(item, shop, status, isBuyPrice: !ascending);
+            var subtotal = unitsInBand * perUnitPrice;
+            total += subtotal;
+            receipt?.Add(new BulkPriceBand(status, unitsInBand, perUnitPrice, subtotal));
         }
 
         return total;
@@ -262,13 +270,7 @@ public static class ShopStockPricing
     public static IReadOnlyList<BulkPriceBand> ComputeBulkSellBreakdown(int currentStock, byte preferredStockLevel, ShopComponent shop, ItemDefinition item, ushort quantity) =>
         ComputeBulkBreakdown(currentStock, preferredStockLevel, shop, item, quantity, ascending: true);
 
-    /// <summary>
-    /// Same band-overlap logic ComputeBulkPrice's own loop uses, kept as a separate method (rather
-    /// than having ComputeBulkPrice call this and sum the result) so the hot trade-execution path
-    /// (ShopActions.TryBuyFromShop/TrySellToShop, via ComputeBulkBuyPrice/ComputeBulkSellPrice)
-    /// never allocates a list just to immediately sum it away -- this one's for the UI, called once
-    /// per hovered item per frame, not once per trade.
-    /// </summary>
+    /// <summary>ComputeBulkPrice's own walk, kept as the receipt it writes rather than the total.</summary>
     private static IReadOnlyList<BulkPriceBand> ComputeBulkBreakdown(int currentStock, byte preferredStockLevel, ShopComponent shop, ItemDefinition item, ushort quantity, bool ascending)
     {
         if (quantity == 0)
@@ -276,32 +278,8 @@ public static class ShopStockPricing
             return [];
         }
 
-        var maximumShopStock = item.MaximumShopStock ?? DefaultMaximumShopStock;
-        var (e1, e2, e3, e4) = GetBandEdges(preferredStockLevel, maximumShopStock);
-
-        var low = ascending ? currentStock : System.Math.Max(0, currentStock - quantity + 1);
-        var high = ascending ? currentStock + quantity - 1 : currentStock;
-
-        var results = new List<BulkPriceBand>(AllBands.Length);
-        for (var i = 0; i < AllBands.Length; i++)
-        {
-            // Selling walks stock upward (Desperate -> Flooded, AllBands' own declared order);
-            // buying walks it downward (Flooded -> Desperate) as the shop's stock depletes -- the
-            // receipt should read in the order the trade actually happens, first unit moved first.
-            var status = ascending ? AllBands[i] : AllBands[AllBands.Length - 1 - i];
-            var (bandLow, bandHigh) = GetBandRange(status, e1, e2, e3, e4);
-            var overlapLow = System.Math.Max(low, bandLow);
-            var overlapHigh = System.Math.Min(high, bandHigh);
-            var unitsInBand = overlapHigh - overlapLow + 1;
-            if (unitsInBand <= 0)
-            {
-                continue;
-            }
-
-            var perUnitPrice = GetBandPricePerUnit(item, shop, status, isBuyPrice: !ascending);
-            results.Add(new BulkPriceBand(status, unitsInBand, perUnitPrice, unitsInBand * perUnitPrice));
-        }
-
-        return results;
+        var receipt = new List<BulkPriceBand>(AllBands.Length);
+        ComputeBulkPrice(currentStock, preferredStockLevel, shop, item, quantity, ascending, receipt);
+        return receipt;
     }
 }

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Entities;
@@ -109,7 +110,7 @@ internal sealed class ToggleItemHolderSync : IToggleOwner
         }
     }
 
-    public bool TryResolveDefinition(int holderEntityId, in ActiveToggleComponent toggle, out ActivatableDefinition definition)
+    public bool TryResolveDefinition(int holderEntityId, in ActiveToggleComponent toggle, [MaybeNullWhen(false)] out ActivatableDefinition definition)
     {
         if (InventoryQueries.TryFindByStackInstanceId(_stacks, holderEntityId, toggle.Owner.StackInstanceId, out var stack) &&
             InventoryQueries.TryResolveEffectiveItem(_itemCatalog, in stack, out var item))
@@ -118,7 +119,7 @@ internal sealed class ToggleItemHolderSync : IToggleOwner
             return true;
         }
 
-        definition = null!;
+        definition = null;
         return false;
     }
 

@@ -85,6 +85,19 @@ public sealed class ShopCommands(ComponentManager componentManager, ItemCatalog 
     /// <inheritdoc cref="ShopDeals.Evaluate"/>
     public ShopDealValuation EvaluateDeal(in ShopDeal deal) => ShopDeals.Evaluate(componentManager, itemCatalog, in deal, playerQuery);
 
+    /// <summary>Moves Gold from whichever of the player and the shop offers less into their side of deal, so the two are worth the same, or as much as they have when that is less.</summary>
+    public void StageBalancingGold(in ShopDeal deal)
+    {
+        var valuation = EvaluateDeal(in deal);
+        var playerOwes = valuation.ShopOfferValue > valuation.PlayerOfferValue;
+        var (payerEntityId, holderEntityId) = playerOwes ? (deal.PlayerEntityId, deal.PlayerOffer.HolderEntityId) : (deal.ShopEntityId, deal.ShopOffer.HolderEntityId);
+        var owed = Math.Abs(valuation.ShopOfferValue - valuation.PlayerOfferValue);
+        if (owed > 0)
+        {
+            CurrencyActions.MoveCurrency(componentManager, payerEntityId, holderEntityId, CurrencyType.Gold, TransferAmount.Exactly(owed));
+        }
+    }
+
     /// <summary>Completes deal (ShopDeals.TryComplete), announcing what each side was worth (ShopDealCompletedEvent).</summary>
     /// <returns>None when it completed; otherwise why not, with nothing changed.</returns>
     public ShopDealRefusal TryCompleteDeal(in ShopDeal deal)

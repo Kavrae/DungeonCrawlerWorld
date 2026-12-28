@@ -4,9 +4,9 @@ namespace Game.Effects;
 
 /// <summary>Walks every effect entry a build's registered content holds, whatever holds it.</summary>
 /// <remarks>
-/// The one enumeration the whole-build content checks share (AuraContentRegistration, TerrainReferenceValidation), over
+/// The enumeration a check over the whole build uses (AuraContentRegistration), over
 /// EffectEntries (the walk inside one holder, which code outside Game uses too), so a
-/// new kind of effect holder is added here once and every check covers it: actions and items (their
+/// new kind of effect holder is added here once: actions and items (their
 /// activation effects and a toggle's periodic effects included), terrain contacts and aura definitions, and
 /// the effects an entry applies in turn (a ChainedEffect's), to any depth.
 /// </remarks>

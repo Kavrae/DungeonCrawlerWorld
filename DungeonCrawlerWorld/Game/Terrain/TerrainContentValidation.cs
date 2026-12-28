@@ -14,19 +14,6 @@ namespace Game.Terrain;
 /// </remarks>
 public static class TerrainContentValidation
 {
-    /// <exception cref="InvalidOperationException">A terrain the build registers holds an entry a cell can't apply, naming the terrain and the entry.</exception>
-    internal static void EnsureValid(GameModuleContext context)
-    {
-        var terrain = context.Terrain;
-        for (var typeId = 1; typeId <= terrain.Count; typeId++)
-        {
-            if (terrain.TryGet((ushort)typeId, out var definition) && ProblemsOf(definition) is { Count: > 0 } problems)
-            {
-                throw new InvalidOperationException(problems[0]);
-            }
-        }
-    }
-
     /// <summary>Every entry of terrain's effects a cell can't apply, as a sentence naming the terrain and the entry; none when it passes.</summary>
     public static IReadOnlyList<string> ProblemsOf(TerrainDefinition terrain)
     {

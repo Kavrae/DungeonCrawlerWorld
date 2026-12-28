@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json;
 using Engine.Content;
@@ -24,7 +25,7 @@ public sealed class ContentCodecTests
     {
         private readonly Dictionary<Guid, AuraDefinition> _aurasById = auras.ToDictionary(aura => aura.Id);
 
-        public bool TryResolve<T>(Guid id, out T value)
+        public bool TryResolve<T>(Guid id, [MaybeNullWhen(false)] out T value)
             where T : class
         {
             if (typeof(T) == typeof(AuraDefinition) && _aurasById.TryGetValue(id, out var aura))
@@ -39,7 +40,7 @@ public sealed class ContentCodecTests
                 return true;
             }
 
-            value = null!;
+            value = null;
             return false;
         }
     }

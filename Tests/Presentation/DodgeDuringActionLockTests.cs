@@ -104,20 +104,7 @@ public sealed class DodgeDuringActionLockTests
         world.PlayerEntityId = playerEntityId;
 
         var clock = ecs.SystemManager.Clock;
-        var playerCommands = new PlayerCommands(
-            world,
-            components.GetDirectPool<TransformComponent>(),
-            components.GetPackedPool<MovementComponent>(),
-            components.GetPackedPool<ActionLockComponent>(),
-            components.GetPackedPool<PendingActionActivationComponent>(),
-            components.GetPackedPool<PendingItemActivationComponent>(),
-            components.GetPackedPool<PendingWindupComponent>(),
-            components.GetMultiPool<InventoryItemStackComponent>(),
-            result.Catalogs.ItemCatalog,
-            clock,
-            EntityActions.For(components, result.Catalogs.ActionCatalog, result.Catalogs.Definitions),
-            TestActionStateViews.TargetResolution(components, world, world.EntityKeys),
-            ecs.EventBus);
+        var playerCommands = TestPlayerCommands.For(world, components, clock, ecs.EventBus, itemCatalog: result.Catalogs.ItemCatalog, entityActions: EntityActions.For(components, result.Catalogs.ActionCatalog, result.Catalogs.Definitions));
 
         var camera = TestMapCameras.Over(world);
         var actionTargeting = new ActionTargetingController(
@@ -129,7 +116,7 @@ public sealed class DodgeDuringActionLockTests
             new TransformView(components),
             new HotkeyBindingView(components),
             new InventoryView(components, result.Catalogs.ItemCatalog, world),
-            new ActionStateView(components, EntityActions.For(components, result.Catalogs.ActionCatalog, result.Catalogs.Definitions), result.Catalogs.ItemCatalog, localTierRoster: null, TestActionStateViews.EffectServicesOver(components)),
+            result.Views.ActionStateView,
             result.Views.TargetingView,
             playerCommands,
             simulationClock: clock, dropPlacement: new TestPlayerItemDrops(), menuCommands: new MenuCommandCatalog());

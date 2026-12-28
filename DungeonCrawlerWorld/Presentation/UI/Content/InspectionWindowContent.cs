@@ -402,10 +402,7 @@ public sealed class InspectionWindowContent(
 
         _hostWindow.TitleText = $"Tile ({selected.X}, {selected.Y})";
 
-        elementPoolService.CloseAllChildren(_body);
-        _decisionWindow = null;
-        _adminDumpWindows.Clear();
-        _editableBlocks.Clear();
+        ClearBody();
         _hasContent = _scratchSubjectIds.Count > 0 || structure is not null || terrain is not null || _scratchAuras.Count > 0 || shadowCasterSize is not null || sizeBelow is not null || sizeAbove is not null || sizeOnGround is not null || sightState is not null;
 
         var blockWidth = _body.ContentSize.X;
@@ -503,21 +500,13 @@ public sealed class InspectionWindowContent(
             _lastDetailIdentity = identity;
             _lastDetailWasSkeleton = IsSkeleton(entityId);
             _lastDetailMode = mapViewState.InspectionMode;
-            _lastBasicPosition = null; // Invalidates Basic's own cache so it rebuilds fresh if Basic mode resumes later.
-            _lastBasicMapLayer = -1;
-            _lastSubjectIds.Clear();
-            _lastStructure = null;
-            _lastTerrain = null;
-            _lastAuras.Clear();
+            ForgetBasic();
             _updatesSinceLastAdminRefresh = 0;
 
             var subject = ReadSubject(entityId);
             _hostWindow.TitleText = subject.Name;
 
-            elementPoolService.CloseAllChildren(_body);
-            _decisionWindow = null;
-            _adminDumpWindows.Clear();
-            _editableBlocks.Clear();
+            ClearBody();
             _hasContent = true;
 
             var blockWidth = _body.ContentSize.X;
@@ -552,18 +541,10 @@ public sealed class InspectionWindowContent(
         _showsOutOfSight = true;
         _lastShownEntityId = -1;
         _lastDetailEntityId = -1;
-        _lastBasicPosition = null;
-        _lastBasicMapLayer = -1;
-        _lastSubjectIds.Clear();
-        _lastStructure = null;
-        _lastTerrain = null;
-        _lastAuras.Clear();
+        ForgetBasic();
         _hostWindow.TitleText = OutOfSightLabel;
 
-        elementPoolService.CloseAllChildren(_body);
-        _decisionWindow = null;
-        _adminDumpWindows.Clear();
-        _editableBlocks.Clear();
+        ClearBody();
         _hasContent = true;
         AddTextBlock(OutOfSightLabel, _body.ContentSize.X);
     }
@@ -589,18 +570,30 @@ public sealed class InspectionWindowContent(
         _hasContent = false;
         _showsOutOfSight = false;
         _lastShownEntityId = -1;
+        ForgetBasic();
+        _lastDetailEntityId = -1;
+        ClearBody();
+        npcDecisions.Inspect(-1);
+    }
+
+    /// <summary>Forgets what Basic last showed, so it is built anew the next time Basic shows a tile.</summary>
+    private void ForgetBasic()
+    {
         _lastBasicPosition = null;
         _lastBasicMapLayer = -1;
         _lastSubjectIds.Clear();
         _lastStructure = null;
         _lastTerrain = null;
         _lastAuras.Clear();
-        _lastDetailEntityId = -1;
-        _adminDumpWindows.Clear();
-        _editableBlocks.Clear();
+    }
+
+    /// <summary>Closes everything the body shows, and forgets the windows in it that are refreshed in place.</summary>
+    private void ClearBody()
+    {
         elementPoolService.CloseAllChildren(_body);
         _decisionWindow = null;
-        npcDecisions.Inspect(-1);
+        _adminDumpWindows.Clear();
+        _editableBlocks.Clear();
     }
 
     /// <summary>One subject's block -- the icon, beside it the name/race/class rows and the HP bar (entities with a SimpleHealthComponent or BodyPartComponent only), then the description and a padded separator -- shared by Basic's per-occupant loop and Detail's single followed entity.</summary>
@@ -681,7 +674,7 @@ public sealed class InspectionWindowContent(
         icon.Configure(terrain.Visual, new Vector2(IconSize, IconSize));
 
         AddSummaryLine(iconSummary, 0f, terrain.Name);
-        AddTextBlock(terrain.Description, blockWidth);
+        AddTextBlock(AuthoredText.Parse(terrain.Description), blockWidth);
         BuildSpacer(blockWidth);
     }
 

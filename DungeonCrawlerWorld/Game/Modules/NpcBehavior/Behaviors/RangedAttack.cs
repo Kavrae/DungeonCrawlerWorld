@@ -54,7 +54,7 @@ public sealed class RangedAttack() : NpcBehavior(BuiltInBehaviorIds.RangedAttack
         }
 
         playerPosition = playerTransform.Position;
-        return playerPosition.Z != context.Transform.Position.Z || GridDistance.ChebyshevDistance(context.Transform.Position, playerPosition) > 1;
+        return playerPosition.Z != context.Transform.Position.Z || GridDistance.ChebyshevDistance(context.Transform.Position, context.Transform.Size, playerPosition, playerTransform.Size) > 1;
     }
 
     /// <summary>Keeps, of the ranged attacks already in the services' candidate actions, those it could aim at playerPosition and use now, and returns how many.</summary>
@@ -66,7 +66,7 @@ public sealed class RangedAttack() : NpcBehavior(BuiltInBehaviorIds.RangedAttack
         for (var index = 0; index < candidates.Count; index++)
         {
             var action = candidates[index];
-            if (services.Targeting.IsAimable(context.EntityId, action.Activator.Targeting, playerPosition) && services.IsUsable(context.EntityId, action, context.Now))
+            if (services.Targeting.IsAimable(context.EntityId, services.Targeting.EffectiveSpec(context.EntityId, action.Activator), playerPosition) && services.IsUsable(context.EntityId, action, context.Now))
             {
                 candidates[kept++] = action;
             }

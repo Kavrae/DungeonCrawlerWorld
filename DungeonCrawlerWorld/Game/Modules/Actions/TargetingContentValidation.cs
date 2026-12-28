@@ -20,20 +20,6 @@ namespace Game.Modules.Actions;
 /// </remarks>
 internal static class TargetingContentValidation
 {
-    /// <exception cref="InvalidOperationException">A definition offers Target mode it can't have, naming the definition and why.</exception>
-    public static void EnsureValid(GameModuleContext context)
-    {
-        foreach (var action in context.Actions.Definitions)
-        {
-            ThrowFirst(ProblemsOf(action));
-        }
-
-        foreach (var item in context.Items.Definitions)
-        {
-            ThrowFirst(ProblemsOf(item));
-        }
-    }
-
     /// <summary>Every targeting rule action breaks, as a sentence naming it.</summary>
     public static IReadOnlyList<string> ProblemsOf(ActionDefinition action) => [.. ProblemsOf(action.Activator.Targeting, TargetingUse.Of(action), $"Action '{action.Name}'").Select(static problem => problem.Message)];
 
@@ -207,14 +193,6 @@ internal static class TargetingContentValidation
         if (targeting.WallBounceCount != 0 && unread.Contains(TargetingKeys.WallBounceCount))
         {
             problems.Add(new ContentRuleProblem(TargetingKeys.WallBounceCount, $"{definedBy} has a wall bounce count ({targeting.WallBounceCount}) but its path doesn't bounce off walls: leave it out."));
-        }
-    }
-
-    private static void ThrowFirst(IReadOnlyList<string> problems)
-    {
-        if (problems.Count > 0)
-        {
-            throw new InvalidOperationException(problems[0]);
         }
     }
 }

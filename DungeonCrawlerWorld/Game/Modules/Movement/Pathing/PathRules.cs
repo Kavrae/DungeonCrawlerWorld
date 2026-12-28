@@ -99,15 +99,10 @@ public readonly struct PathRules : IGridPathRules
     {
         for (var x = to.X; x < to.X + _size.X; x++)
         {
-            var insideFromColumn = x >= from.X && x < from.X + _size.X;
             for (var y = to.Y; y < to.Y + _size.Y; y++)
             {
-                if (insideFromColumn && y >= from.Y && y < from.Y + _size.Y)
-                {
-                    continue;
-                }
-
-                if (IsClosed(new Vector3Int(x, y, to.Z)))
+                var cell = new Vector3Int(x, y, to.Z);
+                if (!TileFootprint.Contains(from, _size, cell) && IsClosed(cell))
                 {
                     return false;
                 }

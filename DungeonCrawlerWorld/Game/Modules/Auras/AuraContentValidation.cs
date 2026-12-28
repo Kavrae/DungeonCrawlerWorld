@@ -13,20 +13,6 @@ namespace Game.Modules.Auras;
 /// </remarks>
 public static class AuraContentValidation
 {
-    /// <exception cref="InvalidOperationException">An aura the build holds has an entry its tick can't place, naming the aura and the entry.</exception>
-    internal static void EnsureValid(GameModuleContext context)
-    {
-        var auras = context.Auras;
-        for (var auraId = 0; auraId < auras.Count; auraId++)
-        {
-            var problems = ProblemsOf(auras.Get((byte)auraId));
-            if (problems.Count > 0)
-            {
-                throw new InvalidOperationException(problems[0]);
-            }
-        }
-    }
-
     /// <summary>Every entry of aura's effects its tick can't place, as a sentence naming the aura and the entry; none when it passes.</summary>
     public static IReadOnlyList<string> ProblemsOf(AuraDefinition aura)
     {

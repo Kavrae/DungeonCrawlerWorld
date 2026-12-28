@@ -1,3 +1,5 @@
+using Engine.Modules;
+
 namespace Game.Modules.Immunity;
 
 /// <summary>Every immunity the build's content holds, by session-local id and by Guid.</summary>
@@ -34,21 +36,7 @@ public sealed class ImmunityCatalog
     public bool TryGetId(Guid immunityGuid, out byte immunityId)
     {
         var contents = _contents.Value;
-        for (var hop = 0; hop <= contents.Redirects.Count; hop++)
-        {
-            if (contents.IdsByGuid.TryGetValue(immunityGuid, out immunityId))
-            {
-                return true;
-            }
-
-            if (!contents.Redirects.TryGetValue(immunityGuid, out immunityGuid))
-            {
-                break;
-            }
-        }
-
-        immunityId = 0;
-        return false;
+        return RedirectChain.TryFollow(immunityGuid, contents.Redirects, contents.IdsByGuid, out _, out immunityId);
     }
 
     /// <summary>The definition of immunityGuid, or of what its redirects lead to.</summary>

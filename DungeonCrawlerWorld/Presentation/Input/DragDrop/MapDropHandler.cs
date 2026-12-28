@@ -150,12 +150,9 @@ public sealed class MapDropHandler(IMapViewQuery mapView, ShopView shopView, Map
         }
 
         accepts =
-            !shopView.IsTradingShop(originEntityId) && !IsTradeOfferEntity(originEntityId) &&
+            !shopView.IsTradingShop(originEntityId) && mapViewState.ReservedEntityIds?.IsTradeOffer(originEntityId) != true &&
             MapWindow.AllowsAccess(mapView.GetInteraction(containerEntityId).AccessRefusal) &&
             !inventoryTransferDropHandler.IsDropRefusedAt(payload, new InventoryDropTarget(containerEntityId), position);
         return true;
     }
-
-    private bool IsTradeOfferEntity(int entityId) =>
-        mapViewState.ReservedEntityIds?.TradeOfferPlayerEntityId == entityId || mapViewState.ReservedEntityIds?.TradeOfferShopEntityId == entityId;
 }

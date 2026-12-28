@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Engine.Modules;
 
 /// <summary>Collects content definitions keyed by Guid.</summary>
@@ -25,6 +27,8 @@ public class Catalog<T>(Func<T, Guid> idSelector)
     /// <param name="definition">The definition to register.</param>
     public void Register(T definition)
     {
+        ArgumentNullException.ThrowIfNull(definition);
+
         _definitionsById[idSelector(definition)] = definition;
         Version++;
     }
@@ -57,40 +61,16 @@ public class Catalog<T>(Func<T, Guid> idSelector)
             return id;
         }
 
-        var current = id;
-        for (var hops = 0; hops <= _redirects.Count && !_definitionsById.ContainsKey(current) && _redirects.TryGetValue(current, out var next); hops++)
-        {
-            current = next;
-        }
-
-        return current;
+        RedirectChain.TryFollow(id, _redirects, _definitionsById, out var resolvedId, out _);
+        return resolvedId;
     }
 
     /// <summary>Tries to get a definition by its ID, following redirects.</summary>
     /// <param name="id">The ID of the definition to retrieve.</param>
     /// <param name="definition">The retrieved definition, or default if not found.</param>
     /// <returns>True if the definition was found; otherwise, false.</returns>
-    public virtual bool TryGet(Guid id, out T definition)
-    {
-        if (_definitionsById.TryGetValue(id, out definition!))
-        {
-            return true;
-        }
-
-        var current = id;
-        for (var hops = 0; hops <= _redirects.Count && _redirects.TryGetValue(current, out var next); hops++)
-        {
-            if (_definitionsById.TryGetValue(next, out definition!))
-            {
-                return true;
-            }
-
-            current = next;
-        }
-
-        definition = default!;
-        return false;
-    }
+    public virtual bool TryGet(Guid id, [MaybeNullWhen(false)] out T definition) =>
+        _definitionsById.TryGetValue(id, out definition) || RedirectChain.TryFollow(id, _redirects, _definitionsById, out _, out definition);
 
     /// <summary>The definition registered under id (or redirected to from it); throws when there is none.</summary>
     public T Get(Guid id) =>

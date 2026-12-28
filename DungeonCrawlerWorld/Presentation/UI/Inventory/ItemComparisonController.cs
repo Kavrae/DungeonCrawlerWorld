@@ -29,16 +29,17 @@ public sealed class ItemComparisonController(
     /// <summary>What the Comparison window's right side says while nothing is compared.</summary>
     public const string EmptyComparedText = "Hover an item to compare";
 
-    private Window? _anchorWindow;
-    private ItemDetailsContent? _anchor;
-    private (ItemHoverTarget Target, ItemDetailsContent Content)? _previewed;
-    private (ItemHoverTarget Target, ItemDetailsContent Content)? _chosen;
+    private readonly ComparisonSession<ItemHoverTarget, ItemDetailsContent> _session = new(
+        comparisonWindow,
+        static (first, second) => first.IsSameCellAs(second),
+        target => target.StackInstanceId is { } stackInstanceId && !inventoryView.TryGetStack(target.EntityId, stackInstanceId, out _),
+        () => mapViewState.CompareRequiredActivatorType = null);
 
     /// <summary>True from Arm until ClearComparison.</summary>
-    public bool IsComparing { get; private set; }
+    public bool IsComparing => _session.IsComparing;
 
     /// <summary>The anchor's content, shown on the left, while comparing.</summary>
-    public ItemDetailsContent? Anchor => _anchor;
+    public ItemDetailsContent? Anchor => _session.Anchor;
 
     /// <summary>Settable late-bound: called as compare mode starts, before anything is shown -- ends the other compare mode and closes Action Details.</summary>
     public Action? OnComparisonStarting { get; set; }
@@ -75,35 +76,17 @@ public sealed class ItemComparisonController(
             return false;
         }
 
-        if (_previewed is { } previewed && previewed.Target.IsSameCellAs(target))
+        if (!_session.IsPreviewing(target))
         {
-            return true;
+            Preview(target, shopPricing);
         }
 
-        var content = _chosen is { } chosen && chosen.Target.IsSameCellAs(target) ? chosen.Content : ContentOf(target, shopPricing);
-        _previewed = (target, content);
-        comparisonWindow.Preview(content);
         return true;
     }
 
-    /// <summary>The hover left the grid without a click: the chosen item goes back on the right, or the empty message once its stack is gone.</summary>
-    public void EndPreview()
-    {
-        if (!IsComparing || _previewed is null)
-        {
-            return;
-        }
+    private void Preview(ItemHoverTarget target, IItemShopPricingSource shopPricing) => _session.Preview(target, () => ContentOf(target, shopPricing));
 
-        _previewed = null;
-        if (_chosen is { } chosen && chosen.Target.StackInstanceId is { } stackInstanceId && !inventoryView.TryGetStack(chosen.Target.EntityId, stackInstanceId, out _))
-        {
-            _chosen = null;
-            comparisonWindow.Choose(null);
-            return;
-        }
-
-        comparisonWindow.EndPreview();
-    }
+    public void EndPreview() => _session.EndPreview();
 
     public void Choose(in ItemHoverTarget target, IItemShopPricingSource shopPricing)
     {
@@ -112,10 +95,8 @@ public sealed class ItemComparisonController(
             return;
         }
 
-        var content = _previewed is { } previewed && previewed.Target.IsSameCellAs(target) ? previewed.Content : ContentOf(target, shopPricing);
-        _chosen = (target, content);
-        _previewed = null;
-        comparisonWindow.Choose(content);
+        var chosenTarget = target;
+        _session.Choose(target, () => ContentOf(chosenTarget, shopPricing));
     }
 
     /// <summary>
@@ -137,48 +118,20 @@ public sealed class ItemComparisonController(
         OnComparisonStarting?.Invoke();
         itemDetails.Close();
 
-        IsComparing = true;
         mapViewState.CompareRequiredActivatorType = activator.GetType();
-        _anchor = contents.Item(entityId, stackId, definition, shopPricing);
-        _anchorWindow = windowHoldingItemsOf(entityId);
-        if (_anchorWindow is not null)
-        {
-            _anchorWindow.Closed += HandleAnchorWindowClosed;
-        }
-
-        comparisonWindow.Open(_anchor, ComparisonChrome.ColumnWidth, EmptyComparedText, openGridWindows(), _anchorWindow);
-        BringAnchorCellIntoView(entityId, stackId);
-        comparisonWindow.OnClosed = ClearComparison;
+        _session.Start(contents.Item(entityId, stackId, definition, shopPricing), windowHoldingItemsOf(entityId), EmptyComparedText, openGridWindows());
+        _session.BringAnchorCellIntoView<InventoryItemStackCell>(cell => cell.EntityId == entityId && cell.StackInstanceId == stackId);
     }
 
     /// <summary>Ends compare mode and closes the Comparison window -- a no-op outside compare mode.</summary>
-    public void ClearComparison()
-    {
-        if (!IsComparing)
-        {
-            return;
-        }
-
-        IsComparing = false;
-        mapViewState.CompareRequiredActivatorType = null;
-        if (_anchorWindow is not null)
-        {
-            _anchorWindow.Closed -= HandleAnchorWindowClosed;
-            _anchorWindow = null;
-        }
-
-        _anchor = null;
-        _previewed = null;
-        _chosen = null;
-        comparisonWindow.Close();
-    }
+    public void ClearComparison() => _session.End();
 
     public void Compare(int entityId, uint stackInstanceId, IItemShopPricingSource shopPricing) => Arm(entityId, stackInstanceId, shopPricing);
 
     /// <summary>Lets go of entityId before its id is reused: ends the comparison when its anchor or chosen item is entityId's.</summary>
     public void ReleaseEntity(int entityId)
     {
-        if (IsComparing && (_anchor?.EntityId == entityId || _chosen?.Target.EntityId == entityId || _previewed?.Target.EntityId == entityId))
+        if (IsComparing && (Anchor?.EntityId == entityId || _session.Chosen?.EntityId == entityId || _session.Previewed?.EntityId == entityId))
         {
             ClearComparison();
         }
@@ -186,33 +139,4 @@ public sealed class ItemComparisonController(
 
     private ItemDetailsContent ContentOf(in ItemHoverTarget target, IItemShopPricingSource shopPricing) =>
         contents.Item(target.EntityId, target.StackInstanceId ?? ItemDetailsWindow.NoStackInstanceId, target.Definition, shopPricing);
-
-    /// <summary>Scrolls the shrunk window holding the anchor so its cell shows.</summary>
-    private void BringAnchorCellIntoView(int entityId, uint stackInstanceId)
-    {
-        if (_anchorWindow is { } window && FindCell(window, entityId, stackInstanceId) is { } cell)
-        {
-            cell.BringIntoView();
-        }
-    }
-
-    private static InventoryItemStackCell? FindCell(Element element, int entityId, uint stackInstanceId)
-    {
-        foreach (var child in element.ChildElements)
-        {
-            if (child is InventoryItemStackCell cell && cell.EntityId == entityId && cell.StackInstanceId == stackInstanceId)
-            {
-                return cell;
-            }
-
-            if (FindCell(child, entityId, stackInstanceId) is { } found)
-            {
-                return found;
-            }
-        }
-
-        return null;
-    }
-
-    private void HandleAnchorWindowClosed(Element _) => ClearComparison();
 }

@@ -35,6 +35,7 @@ public sealed class AuraPulseSources(ComponentManager componentManager, EntityKe
     private PackedComponentPool<MovementComponent>? _movements;
     private PackedComponentPool<AuraAnchorComponent>? _anchors;
     private readonly HashSet<int> _countedCarriersScratch = [];
+    private readonly List<(int CarrierId, Vector3Int Center)> _carriersScratch = [];
 
     private MultiComponentPool<AuraSourceComponent> Sources => _sources ??= componentManager.GetMultiPool<AuraSourceComponent>();
 
@@ -105,10 +106,28 @@ public sealed class AuraPulseSources(ComponentManager componentManager, EntityKe
     /// <summary>Adds to sources every pulse source reaching the rectangle on layer, its own and every source of each carrier standing within MaximumReach of it -- for drawing, in one scan.</summary>
     public void CollectSourcesReaching(int minX, int minY, int maxXExclusive, int maxYExclusive, int layer, List<PulseSourceReach> sources)
     {
+        foreach (var (carrierId, center) in CarriersNear(minX, minY, maxXExclusive, maxYExclusive, layer))
+        {
+            var distance = GridDistance.ManhattanDistanceToRectangle(center, minX, minY, maxXExclusive, maxYExclusive);
+            for (var denseIndex = Sources.GetFirstDenseIndex(carrierId); denseIndex != -1; denseIndex = Sources.GetNextDenseIndex(denseIndex))
+            {
+                var source = Sources.GetReadonlyByDenseIndex(denseIndex);
+                if (distance <= source.Size)
+                {
+                    sources.Add(new PulseSourceReach(source.AuraId, center, source.Power, source.Size, auras.Get(source.AuraId).Falloff, carrierId));
+                }
+            }
+        }
+    }
+
+    /// <summary>Every simulated pulse carrier standing within MaximumReach of the rectangle on layer, once each, with the tile its sources radiate from; the list is refilled by the next call.</summary>
+    private List<(int CarrierId, Vector3Int Center)> CarriersNear(int minX, int minY, int maxXExclusive, int maxYExclusive, int layer)
+    {
+        _carriersScratch.Clear();
         var reach = MaximumReach;
         if (reach == 0)
         {
-            return;
+            return _carriersScratch;
         }
 
         _countedCarriersScratch.Clear();
@@ -116,24 +135,14 @@ public sealed class AuraPulseSources(ComponentManager componentManager, EntityKe
         {
             foreach (var carrierId in cell.Occupants)
             {
-                if (!simulationScope.IsSimulated(carrierId) || !Sources.Has(carrierId) || !_countedCarriersScratch.Add(carrierId) || !IsPulseCarrier(carrierId) || !Transforms.TryGetReadonly(carrierId, out var transform))
+                if (simulationScope.IsSimulated(carrierId) && Sources.Has(carrierId) && _countedCarriersScratch.Add(carrierId) && IsPulseCarrier(carrierId) && Transforms.TryGetReadonly(carrierId, out var transform))
                 {
-                    continue;
-                }
-
-                var center = AuraSystem.SourceTileOf(transform);
-                var deltaX = Math.Max(0, Math.Max(minX - center.X, center.X - (maxXExclusive - 1)));
-                var deltaY = Math.Max(0, Math.Max(minY - center.Y, center.Y - (maxYExclusive - 1)));
-                for (var denseIndex = Sources.GetFirstDenseIndex(carrierId); denseIndex != -1; denseIndex = Sources.GetNextDenseIndex(denseIndex))
-                {
-                    var source = Sources.GetReadonlyByDenseIndex(denseIndex);
-                    if (deltaX + deltaY <= source.Size)
-                    {
-                        sources.Add(new PulseSourceReach(source.AuraId, center, source.Power, source.Size, auras.Get(source.AuraId).Falloff, carrierId));
-                    }
+                    _carriersScratch.Add((carrierId, AuraSystem.SourceTileOf(transform)));
                 }
             }
         }
+
+        return _carriersScratch;
     }
 
     /// <summary>Fills sight with the tiles a pulse source radiating from center can see within size: the ones its reach covers.</summary>
@@ -143,36 +152,20 @@ public sealed class AuraPulseSources(ComponentManager componentManager, EntityKe
     /// <summary>Calls visit with each pulse source reaching position and its value there, from the carriers standing within MaximumReach of it, each that can see it (walls stop every aura).</summary>
     private void VisitSourcesReaching(Vector3Int position, Action<int, AuraSourceComponent, int> visit)
     {
-        var reach = MaximumReach;
-        if (reach == 0)
+        foreach (var (carrierId, center) in CarriersNear(position.X, position.Y, position.X + 1, position.Y + 1, position.Z))
         {
-            return;
-        }
-
-        _countedCarriersScratch.Clear();
-        foreach (var cell in occupiedCells.GetOccupiedCellsIn(position.X - reach - 2, position.Y - reach - 2, position.X + reach + 3, position.Y + reach + 3, position.Z))
-        {
-            foreach (var carrierId in cell.Occupants)
+            var distance = Math.Abs(center.X - position.X) + Math.Abs(center.Y - position.Y);
+            if (distance > MaximumReach || !LineOfSight.IsVisible(center, position, walls))
             {
-                if (!simulationScope.IsSimulated(carrierId) || !Sources.Has(carrierId) || !_countedCarriersScratch.Add(carrierId) || !IsPulseCarrier(carrierId) || !Transforms.TryGetReadonly(carrierId, out var transform))
-                {
-                    continue;
-                }
+                continue;
+            }
 
-                var center = AuraSystem.SourceTileOf(transform);
-                var distance = Math.Abs(center.X - position.X) + Math.Abs(center.Y - position.Y);
-                if (distance > MaximumReach || !LineOfSight.IsVisible(center, position, walls))
+            for (var denseIndex = Sources.GetFirstDenseIndex(carrierId); denseIndex != -1; denseIndex = Sources.GetNextDenseIndex(denseIndex))
+            {
+                var source = Sources.GetReadonlyByDenseIndex(denseIndex);
+                if (distance <= source.Size)
                 {
-                    continue;
-                }
-
-                for (var denseIndex = Sources.GetFirstDenseIndex(carrierId); denseIndex != -1; denseIndex = Sources.GetNextDenseIndex(denseIndex))
-                {
-                    var source = Sources.GetReadonlyByDenseIndex(denseIndex);
-                    if (distance <= source.Size)
-                    {
-                        visit(carrierId, source, auras.Get(source.AuraId).Falloff.ValueAt(source.Power, source.Size, distance));
-                    }
+                    visit(carrierId, source, auras.Get(source.AuraId).Falloff.ValueAt(source.Power, source.Size, distance));
                 }
             }
         }

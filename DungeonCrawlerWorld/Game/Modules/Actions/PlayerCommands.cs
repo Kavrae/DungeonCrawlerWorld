@@ -3,6 +3,7 @@ using Engine.ECS.Entities;
 using Engine.ECS.Systems;
 using Engine.Events;
 using Engine.Math;
+using Engine.Tiles;
 using Engine.Utilities;
 using Game.Modules.Actions.Components;
 using Game.Modules.Core.Components;
@@ -87,9 +88,9 @@ public sealed class PlayerCommands
     private readonly SimulationClock _simulationClock;
     private readonly EntityActions _entityActions;
     private readonly TargetResolution _targetResolution;
-    private readonly PlayerWalk? _walk;
-    private readonly PlayerAttackRules? _attackRules;
-    private readonly Toggles? _toggles;
+    private readonly PlayerWalk _walk;
+    private readonly PlayerAttackRules _attackRules;
+    private readonly Toggles _toggles;
 
     /// <summary>The default attack under way: on whom, with what, and whether the player stands where they are instead of walking into range.</summary>
     private readonly record struct RepeatingAttack(EntityKey Target, Guid ActionId, string ActionName, bool StandsInPlace);
@@ -135,9 +136,9 @@ public sealed class PlayerCommands
         EntityActions entityActions,
         TargetResolution targetResolution,
         EventBus eventBus,
-        PlayerWalk? walk = null,
-        PlayerAttackRules? attackRules = null,
-        Toggles? toggles = null)
+        PlayerWalk walk,
+        PlayerAttackRules attackRules,
+        Toggles toggles)
     {
         _world = world;
         _transformPool = transformPool;
@@ -155,11 +156,7 @@ public sealed class PlayerCommands
         _walk = walk;
         _attackRules = attackRules;
         _toggles = toggles;
-        if (walk is not null)
-        {
-            walk.Stopped += OnWalkStopped;
-        }
-
+        walk.Stopped += OnWalkStopped;
         eventBus.Subscribe<ActivationUsedEvent>(OnActivationUsed);
         eventBus.Subscribe<EntityInterruptedEvent>(OnEntityInterrupted);
         eventBus.Subscribe<EntityTeleportedEvent>(OnEntityTeleported);
@@ -177,11 +174,11 @@ public sealed class PlayerCommands
 
     /// <summary>What stops the player using the action in the DefaultAttack slot now; null when the slot holds none.</summary>
     public ActivationBlocker? DefaultAttackBlocker =>
-        _attackRules is { } rules && rules.TryGetAction(_world.PlayerEntityId, out var action) ? rules.BlockerOf(_world.PlayerEntityId, action) : null;
+        _attackRules.TryGetAction(_world.PlayerEntityId, out var action) ? _attackRules.BlockerOf(_world.PlayerEntityId, action) : null;
 
     /// <summary>The name of the action in the DefaultAttack slot, as the player has it; null when the slot holds none.</summary>
     public string? DefaultAttackName =>
-        _attackRules is { } rules && rules.TryGetAction(_world.PlayerEntityId, out var action) ? action.Name : null;
+        _attackRules.TryGetAction(_world.PlayerEntityId, out var action) ? action.Name : null;
 
     /// <summary>Buffers a one-tile move in <paramref name="direction"/>, replacing a waiting one and ending any walk; a waiting use stays.</summary>
     /// <remarks>A zero direction is a request to stand still: it clears any step already written once it is written itself.</remarks>
@@ -248,7 +245,7 @@ public sealed class PlayerCommands
     /// <param name="activatedFromSlot">The hotkey slot it came from, if any: the slot that follows an item's unit to the stack it moves to.</param>
     public bool TryTurnOffAtOnce(ActivatableReference toggle, HotkeySlot? activatedFromSlot = null)
     {
-        if (_toggles is null || !_toggles.TryTurnOffAtOnce(_world.PlayerEntityId, in toggle, activatedFromSlot, _simulationClock.CurrentFrame))
+        if (!_toggles.TryTurnOffAtOnce(_world.PlayerEntityId, in toggle, activatedFromSlot, _simulationClock.CurrentFrame))
         {
             return false;
         }
@@ -300,11 +297,6 @@ public sealed class PlayerCommands
     /// <summary>Starts walking the player until its footprint touches <paramref name="entityId"/>'s, following it as it moves, as MoveTo does.</summary>
     public PlayerWalkRefusal MoveToEntity(int entityId)
     {
-        if (_walk is null)
-        {
-            return PlayerWalkRefusal.NoWayCloser;
-        }
-
         var key = _walk.KeyOf(entityId);
         return key.IsNone ? PlayerWalkRefusal.TargetGone : StartWalkInsteadOfAttack(PlayerWalkTarget.ToEntity(key));
     }
@@ -319,17 +311,14 @@ public sealed class PlayerCommands
     /// <param name="isForceMove">Force Move: the walk into range ignores every path cost, as an Alt-click's walk to a tile does.</param>
     public PlayerWalkRefusal MoveToUse(TargetingSpec effectiveSpec, TargetSelection selection, bool isForceMove = false)
     {
-        if (_walk is null ||
-            selection.HasMarkedEntity ||
+        if (selection.HasMarkedEntity ||
             _walk.CreatureToFollow(_world.PlayerEntityId, effectiveSpec, selection.AimedTile) is not { } entityId ||
             !_transformPool.TryGetReadonly(entityId, out var followed))
         {
             return StartWalkInsteadOfAttack(PlayerWalkTarget.ToAim(effectiveSpec, selection, isForceMove: isForceMove));
         }
 
-        var offset = new Vector2Byte(
-            (byte)System.Math.Clamp(selection.AimedTile.X - followed.Position.X, 0, followed.Size.X - 1),
-            (byte)System.Math.Clamp(selection.AimedTile.Y - followed.Position.Y, 0, followed.Size.Y - 1));
+        var offset = TileFootprint.NearestTileOffset(followed.Position, followed.Size, selection.AimedTile);
         return StartWalkInsteadOfAttack(PlayerWalkTarget.ToAim(effectiveSpec, selection, _walk.KeyOf(entityId), offset, isForceMove));
     }
 
@@ -339,7 +328,8 @@ public sealed class PlayerCommands
     public PlayerAttackResult Attack(int targetEntityId, bool standsInPlace = false)
     {
         var playerEntityId = _world.PlayerEntityId;
-        if (_attackRules is not { } rules || !rules.TryGetAction(playerEntityId, out var action))
+        var rules = _attackRules;
+        if (!rules.TryGetAction(playerEntityId, out var action))
         {
             return new PlayerAttackResult(PlayerAttackRefusal.NoAttackBound);
         }
@@ -363,7 +353,7 @@ public sealed class PlayerCommands
         var isInRange = rules.TrySelect(playerEntityId, action, targetEntityId, out _);
         if (!standsInPlace && !isInRange)
         {
-            var refusal = StartAttackWalk(rules, playerEntityId, action, targetEntityId);
+            var refusal = StartAttackWalk(playerEntityId, action, targetEntityId);
             if (refusal != PlayerAttackRefusal.None)
             {
                 return new PlayerAttackResult(refusal);
@@ -382,18 +372,18 @@ public sealed class PlayerCommands
     }
 
     /// <summary>Walks the player into range of targetEntityId, aiming at the nearest tile of its footprint that can be reached.</summary>
-    private PlayerAttackRefusal StartAttackWalk(PlayerAttackRules rules, int playerEntityId, ActionDefinition action, int targetEntityId)
+    private PlayerAttackRefusal StartAttackWalk(int playerEntityId, ActionDefinition action, int targetEntityId)
     {
         if (!_transformPool.TryGetReadonly(targetEntityId, out var target))
         {
             return PlayerAttackRefusal.TargetGone;
         }
 
-        var spec = rules.EffectiveSpec(playerEntityId, action);
-        foreach (var tile in rules.FootprintNearestFirst(playerEntityId, targetEntityId))
+        var spec = _attackRules.EffectiveSpec(playerEntityId, action);
+        foreach (var tile in _attackRules.FootprintNearestFirst(playerEntityId, targetEntityId))
         {
             var offset = new Vector2Byte((byte)(tile.X - target.Position.X), (byte)(tile.Y - target.Position.Y));
-            switch (StartWalk(PlayerWalkTarget.ToAim(spec, TargetSelection.Ground(tile, spec), rules.KeyOf(targetEntityId), offset)))
+            switch (StartWalk(PlayerWalkTarget.ToAim(spec, TargetSelection.Ground(tile, spec), _attackRules.KeyOf(targetEntityId), offset)))
             {
                 case PlayerWalkRefusal.None:
                     return PlayerAttackRefusal.None;
@@ -412,7 +402,8 @@ public sealed class PlayerCommands
     private void TryWriteAttack()
     {
         var playerEntityId = _world.PlayerEntityId;
-        if (_attack is not { } attack || _attackRules is not { } rules || _useKind != UseKind.None || HasPendingUse(playerEntityId) || HasPaidStep(playerEntityId))
+        var rules = _attackRules;
+        if (_attack is not { } attack || _useKind != UseKind.None || HasPendingUse(playerEntityId) || HasPaidStep(playerEntityId))
         {
             return;
         }
@@ -446,7 +437,7 @@ public sealed class PlayerCommands
 
         if (!isInRange && !attack.StandsInPlace)
         {
-            if (_walk is not { IsWalking: true } && StartAttackWalk(rules, playerEntityId, action, targetEntityId) is var refusal && refusal != PlayerAttackRefusal.None)
+            if (!_walk.IsWalking && StartAttackWalk(playerEntityId, action, targetEntityId) is var refusal && refusal != PlayerAttackRefusal.None)
             {
                 RefuseAttack(new PlayerAttackResult(refusal));
             }
@@ -502,7 +493,7 @@ public sealed class PlayerCommands
 
     private void RefuseAttack(PlayerAttackResult result)
     {
-        var tile = _attack is { } attack && _attackRules is { } rules && rules.TryGetEntityId(attack.Target, out var targetEntityId) && _transformPool.TryGetReadonly(targetEntityId, out var target)
+        var tile = _attack is { } attack && _attackRules.TryGetEntityId(attack.Target, out var targetEntityId) && _transformPool.TryGetReadonly(targetEntityId, out var target)
             ? target.Position
             : PlayerPosition();
         EndAttack();
@@ -535,7 +526,7 @@ public sealed class PlayerCommands
     public void HoldWalkTo(Vector3Int tile, bool isForceMove)
     {
         var playerEntityId = _world.PlayerEntityId;
-        if (_walk is null || _waitingMove is not null)
+        if (_waitingMove is not null)
         {
             return;
         }
@@ -561,11 +552,6 @@ public sealed class PlayerCommands
 
     private PlayerWalkRefusal StartWalk(PlayerWalkTarget target)
     {
-        if (_walk is null)
-        {
-            return PlayerWalkRefusal.NoWayCloser;
-        }
-
         var playerEntityId = _world.PlayerEntityId;
         var refusal = _walk.Start(playerEntityId, target, _pendingWindups.Has(playerEntityId));
         if (refusal == PlayerWalkRefusal.None)
@@ -581,13 +567,13 @@ public sealed class PlayerCommands
     /// <summary>Stops the player's walk and ends the default attack, on purpose (Escape). Returns whether there was either.</summary>
     public bool StopWalking()
     {
-        var wasWalking = _walk is { IsWalking: true };
+        var wasWalking = _walk.IsWalking;
         var wasAttacking = EndAttack();
         StopWalk(PlayerWalkStop.Stopped);
         return wasWalking || wasAttacking;
     }
 
-    private void StopWalk(PlayerWalkStop reason) => _walk?.Stop(_world.PlayerEntityId, reason);
+    private void StopWalk(PlayerWalkStop reason) => _walk.Stop(_world.PlayerEntityId, reason);
 
     /// <summary>Drops the waiting use and move. Returns whether there was either.</summary>
     /// <remarks>A step waiting on an activation already written is not buffered input, so it is kept.</remarks>
@@ -653,7 +639,7 @@ public sealed class PlayerCommands
             _pendingActivationStep = null;
         }
 
-        _walk?.StopIfArrived(playerEntityId, MayUse(playerEntityId));
+        _walk.StopIfArrived(playerEntityId, MayUse(playerEntityId));
         TryWriteUse();
         TryWriteAttack();
         if (TryWriteMove() || _waitingMove is not null)
@@ -727,12 +713,12 @@ public sealed class PlayerCommands
     /// <summary>Writes the walk's next step, when the player is walking, may step (MayWriteStep) and is at rest.</summary>
     private void TryWriteWalkStep(int playerEntityId)
     {
-        if (_walk is not { IsWalking: true } walk || !MayWriteStep(playerEntityId) || !IsAtRest(playerEntityId))
+        if (!_walk.IsWalking || !MayWriteStep(playerEntityId) || !IsAtRest(playerEntityId))
         {
             return;
         }
 
-        if (walk.NextStep(playerEntityId, _simulationClock.CurrentFrame) is { } step)
+        if (_walk.NextStep(playerEntityId, _simulationClock.CurrentFrame) is { } step)
         {
             _writtenMove = null;
             _intents.Step(playerEntityId, step, keepsPendingUse: true);
@@ -806,7 +792,7 @@ public sealed class PlayerCommands
         _isPendingUseBesideMovement = wait is { IsBesideMovement: true } && stepDirectionOnActivation is null;
         if (!_isPendingUseBesideMovement && !IsAtRest(playerEntityId))
         {
-            _walk?.ReturnStep(playerEntityId);
+            _walk.ReturnStep(playerEntityId);
             if (stepDirectionOnActivation is null)
             {
                 _waitingMove ??= _writtenMove;

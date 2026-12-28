@@ -321,8 +321,8 @@ public static class ItemComparisonStatExtraction
 
         if (activator.Timing.ActionLockFrames is { } actionLockFrames)
         {
-            var windupText = $"Windup: {FormatSeconds(actionLockFrames)}";
-            var actionLockText = $"Action Lock: {FormatSeconds(actionLockFrames)}";
+            var windupText = $"Windup: {TimingText.Seconds(actionLockFrames)}";
+            var actionLockText = $"Action Lock: {TimingText.Seconds(actionLockFrames)}";
             stats.Add(category == ActionTimingCategory.Delayed
                 ? new ItemComparisonStat("activator:windup", windupText, actionLockFrames, HigherIsBetter: false, TimingText.WindupTooltip, Unit: StatUnit.Frames, ValueWhenAbsent: 0, TooltipTitle: windupText)
                 : new ItemComparisonStat("activator:actionLock", actionLockText, actionLockFrames, HigherIsBetter: false, TimingText.ActionLockTooltip, Unit: StatUnit.Frames, ValueWhenAbsent: 0, TooltipTitle: actionLockText));
@@ -330,7 +330,7 @@ public static class ItemComparisonStatExtraction
 
         if (activator.Timing.CooldownFrames is { } cooldownFrames)
         {
-            stats.Add(CooldownStat(cooldownFrames, FormatSeconds(cooldownFrames), TimingText.CooldownTooltip));
+            stats.Add(CooldownStat(cooldownFrames, TimingText.Seconds(cooldownFrames), TimingText.CooldownTooltip));
         }
         else if (activator.Timing.UsesMovementCooldown)
         {
@@ -521,7 +521,4 @@ public static class ItemComparisonStatExtraction
     /// <summary>"Cooldown: 3s": lower is better, and none is best (ValueWhenAbsent 0).</summary>
     private static ItemComparisonStat CooldownStat(ushort frames, string seconds, string tooltip) =>
         new("activator:cooldown", $"Cooldown: {seconds}", frames, HigherIsBetter: false, tooltip, Unit: StatUnit.Frames, ValueWhenAbsent: 0, TooltipTitle: $"Cooldown: {seconds}");
-
-    /// <summary>Same Ceiling(frames / GameFrameRate.FramesPerSecond) idiom ActionActivatorFormatting/ModifierDisplayFormatting already use.</summary>
-    private static string FormatSeconds(ushort frames) => $"{(int)System.Math.Ceiling(frames / (float)GameFrameRate.FramesPerSecond)}s";
 }

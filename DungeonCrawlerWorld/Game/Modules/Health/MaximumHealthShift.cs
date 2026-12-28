@@ -41,7 +41,7 @@ public static class MaximumHealthShift
     public static void Capture(ComponentManager componentManager, int entityId, out float additiveSum, out float multiplicativeSum) =>
         StatModifierMath.GetSums(StatModifiers(componentManager), entityId, StatModifierTarget.MaximumHealth, out additiveSum, out multiplicativeSum);
 
-    /// <summary>Moves current health by the distance the effective maximum travelled since <see cref="Capture"/>.</summary>
+    /// <summary>Moves current health by the distance the effective maximum travelled since <see cref="Capture"/>; a corpse's only ever comes down to the new maximum.</summary>
     public static void Apply(ComponentManager componentManager, BlueprintRegistry creatures, int entityId, float additiveBefore, float multiplicativeBefore)
     {
         var statModifiers = StatModifiers(componentManager);
@@ -52,14 +52,13 @@ public static class MaximumHealthShift
             return;
         }
 
+        var isDead = componentManager.GetPackedPool<DeadComponent>().Has(entityId);
         var health = componentManager.GetPackedPool<SimpleHealthComponent>();
         if (health.Has(entityId))
         {
-            var storedMaximum = health.GetReadonly(entityId).BaseMaximumHealth;
-            var shift = StatModifierMath.CalculateTotal(storedMaximum, additiveAfter, multiplicativeAfter)
-                - StatModifierMath.CalculateTotal(storedMaximum, additiveBefore, multiplicativeBefore);
-
-            health.TryUpdate(entityId, new ShiftedHealthUpdate(shift));
+            var before = health.GetReadonly(entityId);
+            using var shifted = health.Write(entityId);
+            shifted.Value.CurrentHealth = ShiftedWithMaximum(before.CurrentHealth, before.BaseMaximumHealth);
             return;
         }
 
@@ -67,15 +66,20 @@ public static class MaximumHealthShift
 
         foreach (var part in bodyParts.Parts(entityId))
         {
-            var shift = StatModifierMath.CalculateTotal(part.BaseMaximumHealth, additiveAfter, multiplicativeAfter)
-                - StatModifierMath.CalculateTotal(part.BaseMaximumHealth, additiveBefore, multiplicativeBefore);
+            bodyParts.SetCurrentHealth(entityId, part.PartId, ShiftedWithMaximum(part.CurrentHealth, part.BaseMaximumHealth));
+        }
 
-            bodyParts.SetCurrentHealth(entityId, part.PartId, Shifted(part.CurrentHealth, shift));
+        float ShiftedWithMaximum(float current, float baseMaximum)
+        {
+            var maximumAfter = StatModifierMath.CalculateTotal(baseMaximum, additiveAfter, multiplicativeAfter);
+            return isDead
+                ? System.Math.Min(current, maximumAfter)
+                : Shifted(current, maximumAfter - StatModifierMath.CalculateTotal(baseMaximum, additiveBefore, multiplicativeBefore));
         }
     }
 
     /// <summary>Grants a MaximumHealth modifier and moves current health with it, the one call a caller should use for this target.</summary>
-    /// <remarks>StatModifierEffects.Apply on its own raises the cap and leaves current health where it was, which is what this exists to prevent. Every MaximumHealth grant, at blueprint build time or mid-game, goes through here.</remarks>
+    /// <remarks>StatModifierEffects.Apply on its own raises the cap and leaves current health where it was, which is what this exists to prevent. A blueprint's grant goes through here; an effect's (StatModifierGrant), which may renew or replace an earlier one, captures and applies around its own.</remarks>
     public static void ApplyModifier(
         ComponentManager componentManager,
         BlueprintRegistry creatures,

@@ -43,7 +43,7 @@ public sealed class PlayerResourceBarContent : IElementContent
 
     /// <summary>The player's health bar; its popup lists the regeneration rate and every body part.</summary>
     public static PlayerResourceBarContent ForHealth(World world, HealthView healthView, EntityBodyParts bodyParts, StatModifierView statModifierView, FontService fontService, UiLayerStack layers) =>
-        new(world, new HealthSource(healthView, bodyParts, new PlayerHealthHoverContent(world, healthView, bodyParts, fontService, statModifierView)), layers);
+        new(world, new HealthSource(healthView, new PlayerHealthHoverContent(world, healthView, bodyParts, fontService, statModifierView)), layers);
 
     /// <summary>The player's mana bar; its popup shows the regeneration rate.</summary>
     public static PlayerResourceBarContent ForMana(World world, ActionStateView actionStateView, FontService fontService, UiLayerStack layers) =>
@@ -112,7 +112,7 @@ public sealed class PlayerResourceBarContent : IElementContent
         Vector2 HoverContentSize(int playerEntityId);
     }
 
-    private sealed class HealthSource(HealthView healthView, EntityBodyParts bodyParts, PlayerHealthHoverContent hoverContent) : IPlayerResourceBarSource
+    private sealed class HealthSource(HealthView healthView, PlayerHealthHoverContent hoverContent) : IPlayerResourceBarSource
     {
         public Color OutlineColor => HealthBarPalette.OutlineColor;
 
@@ -124,7 +124,7 @@ public sealed class PlayerResourceBarContent : IElementContent
 
         public Color FractionColor(float fraction) => HealthBarPalette.FractionColor(fraction);
 
-        public Vector2 HoverContentSize(int playerEntityId) => PlayerHealthHoverContent.ContentSizeFor(playerEntityId < 0 ? 0 : bodyParts.Count(playerEntityId));
+        public Vector2 HoverContentSize(int playerEntityId) => hoverContent.ContentSizeFor(playerEntityId);
     }
 
     private sealed class ManaSource(ActionStateView actionStateView, PlayerManaHoverContent hoverContent) : IPlayerResourceBarSource

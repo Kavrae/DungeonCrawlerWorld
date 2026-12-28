@@ -25,39 +25,11 @@ public static class ContentTagValidation
 
     private const string JunkProblem = "'Item.Junk', which only the player gives, to a stack they mark: no content holds it.";
 
-    /// <exception cref="InvalidOperationException">A definition uses a tag no module declared or that its field's domain doesn't accept, naming both.</exception>
-    internal static void EnsureDeclared(GameModuleContext context)
+    /// <summary>Checks the tags code holds in one role; a definition's are DefinitionContentValidation's.</summary>
+    /// <exception cref="InvalidOperationException">A tag no module declared or that its role's domain doesn't accept, naming both.</exception>
+    internal static void EnsureCodeTagsDeclared(GameModuleContext context)
     {
-        var gameplayTags = context.GameplayTags;
-
-        foreach (var action in context.Actions.Definitions)
-        {
-            ThrowFirst(ProblemsOf(gameplayTags, action, $"Action '{action.Name}'"));
-        }
-
-        foreach (var item in context.Items.Definitions)
-        {
-            ThrowFirst(ProblemsOf(gameplayTags, item, $"Item '{item.Name}'"));
-        }
-
-        var terrain = context.Terrain;
-        for (var terrainTypeId = 1; terrainTypeId <= terrain.Count; terrainTypeId++)
-        {
-            if (terrain.TryGet((ushort)terrainTypeId, out var terrainDefinition))
-            {
-                var heldBy = $"Terrain '{terrainDefinition.Name}'";
-                ThrowFirst(ProblemsOf(gameplayTags, terrainDefinition, heldBy));
-            }
-        }
-
-        var auras = context.Auras;
-        for (var auraId = 0; auraId < auras.Count; auraId++)
-        {
-            var aura = auras.Get((byte)auraId);
-            ThrowFirst(ProblemsOf(gameplayTags, aura, $"Aura '{aura.Name}'"));
-        }
-
-        ThrowFirst(DomainProblemsOf(gameplayTags, GameTagDomains.AbilityScore, AbilityScoreTagBonus.Tags, nameof(AbilityScoreTagBonus)));
+        ThrowFirst(DomainProblemsOf(context.GameplayTags, GameTagDomains.AbilityScore, AbilityScoreTagBonus.Tags, nameof(AbilityScoreTagBonus)));
     }
 
     /// <summary>Whether a definition or an entry it holds may use tag, its domain aside: any but Damage, the root of the damage types, and Item.Junk, the player's mark on a stack.</summary>

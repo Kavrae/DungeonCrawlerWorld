@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Engine.Content;
 
 /// <summary>One record of a table as ContentLayers.IndexTable resolved it: its Guid, the layer, file and line it is read from, where its bytes are, and its summary.</summary>
@@ -37,15 +39,15 @@ public sealed class ContentIndex<TSummary>
     public bool Contains(Guid id) => _entriesById.ContainsKey(id);
 
     /// <summary>The entry of id itself; false for a Guid no layer holds enabled (a redirect isn't followed here).</summary>
-    public bool TryGet(Guid id, out ContentIndexEntry<TSummary> entry) => _entriesById.TryGetValue(id, out entry!);
+    public bool TryGet(Guid id, [MaybeNullWhen(false)] out ContentIndexEntry<TSummary> entry) => _entriesById.TryGetValue(id, out entry);
 
     /// <summary>The entry id resolves to: its own, else through redirects (a cycle resolves to nothing).</summary>
-    public bool TryResolve(Guid id, out ContentIndexEntry<TSummary> entry)
+    public bool TryResolve(Guid id, [MaybeNullWhen(false)] out ContentIndexEntry<TSummary> entry)
     {
         var current = id;
         for (var hops = 0; hops <= Redirects.Count; hops++)
         {
-            if (_entriesById.TryGetValue(current, out entry!))
+            if (_entriesById.TryGetValue(current, out entry))
             {
                 return true;
             }
@@ -56,7 +58,7 @@ public sealed class ContentIndex<TSummary>
             }
         }
 
-        entry = null!;
+        entry = null;
         return false;
     }
 

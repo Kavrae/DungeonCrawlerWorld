@@ -51,7 +51,7 @@ public sealed class ContentByIdLoadingTests
     public async Task ARecordDecodedFromManyThreadsAtOnce_IsOneInstance()
     {
         var content = GameContent.Open(TestContent.Layers, Types);
-        var loaded = new ActionDefinition[32];
+        var loaded = new ActionDefinition?[32];
         using var allReady = new Barrier(loaded.Length);
 
         var decoders = Enumerable.Range(0, loaded.Length).Select(index => Task.Factory.StartNew(

@@ -22,16 +22,7 @@ public sealed partial class WholeCatalogReadsArchitectureTests
     private static readonly string[] AllowedFiles =
     [
         Path.Combine("DungeonCrawlerWorld", "Game", "Effects", "EffectContent.cs"),
-        Path.Combine("DungeonCrawlerWorld", "Game", "Tags", "ContentTagValidation.cs"),
-        Path.Combine("DungeonCrawlerWorld", "Game", "Content", "ContentMarkupValidation.cs"),
-        Path.Combine("DungeonCrawlerWorld", "Game", "Modules", "Actions", "ActivatorContentValidation.cs"),
-        Path.Combine("DungeonCrawlerWorld", "Game", "Modules", "Actions", "ToggleContentValidation.cs"),
-        Path.Combine("DungeonCrawlerWorld", "Game", "Modules", "Actions", "TargetingContentValidation.cs"),
-        Path.Combine("DungeonCrawlerWorld", "Game", "Modules", "Actions", "PotionTargetingContentValidation.cs"),
-        Path.Combine("DungeonCrawlerWorld", "Game", "Modules", "Inventory", "ItemCooldownContentValidation.cs"),
-        Path.Combine("DungeonCrawlerWorld", "Game", "Modules", "Inventory", "HeldSpellContentValidation.cs"),
-        Path.Combine("DungeonCrawlerWorld", "Game", "Modules", "Actions", "Dodges.cs"),
-        Path.Combine("DungeonCrawlerWorld", "Game", "Modules", "StatModifiers", "StatModifierContentValidation.cs"),
+        Path.Combine("DungeonCrawlerWorld", "Game", "Content", "DefinitionContentValidation.cs"),
     ];
 
     [TestMethod]

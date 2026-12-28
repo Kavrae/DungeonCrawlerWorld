@@ -1,18 +1,12 @@
 using Engine.Text;
-using Microsoft.Xna.Framework;
 using UIEngine.UI;
 using UIEngine.UI.Content;
 
 namespace Presentation.UI.Content;
 
-/// <summary>One Inventory tab: its InventoryGridContent in a scrolling window, driven by the GridControlToolbar every tab of the window shares.</summary>
-/// <remarks>
-/// The toolbar (count, sort, "Card view", search) is the TabbedContent's and survives tab switches, so a tab takes
-/// the toolbar's current sort, toggle and search as it opens and follows them while it is shown -- switching tabs keeps
-/// what was typed, and the search box keeps focus. TabbedContent keeps one instance per tab and initializes and deactivates
-/// it as the player switches tabs, so Deactivate tears down all Initialize built and stops listening to the toolbar.
-/// </remarks>
-public sealed class InventoryTabContent(ElementPoolService elementPoolService, InventoryGridContent gridContent, GridControlToolbar toolbar, Func<GridViewSetting> viewSetting) : IElementContent
+/// <summary>One Inventory tab: its InventoryGridContent, driven by the window's toolbar (GridTabContent).</summary>
+public sealed class InventoryTabContent(ElementPoolService elementPoolService, InventoryGridContent gridContent, GridControlToolbar toolbar, Func<GridViewSetting> viewSetting)
+    : GridTabContent<InventoryGridContent>(elementPoolService, gridContent, toolbar)
 {
     /// <summary>The sort labels the toolbar shows, by InventorySortOrder.</summary>
     public static readonly IReadOnlyList<FormattedText> SortOptionLabels = ["A-Z", "Z-A", "Qty Hi", "Qty Lo", "New"];
@@ -20,86 +14,23 @@ public sealed class InventoryTabContent(ElementPoolService elementPoolService, I
     /// <summary>The toggle the toolbar shows: "Card view", on when viewSetting -- the window kind's, held for the session -- shows cards. The window keeps it showing the view in effect, the shop's while a shop is open (InventoryManagementWindow.ViewSettingInEffect), which is also what it switches.</summary>
     public static IReadOnlyList<(FormattedText Label, bool DefaultOn)> TogglesFor(GridViewSetting viewSetting) => [(CardViewToggleLabel, viewSetting.ShowsCards)];
 
-    /// <summary>The switch between Icon and Card views (GridView), on every grid window's toolbar.</summary>
-    public const string CardViewToggleLabel = "Card view";
-
     public const string SearchGhostText = "Search Items";
 
-    /// <summary>"Card view"'s index among the toolbar's toggles.</summary>
-    public const int CardViewToggleIndex = 0;
+    protected override GridViewSetting ViewSetting => viewSetting();
 
-    private Window _hostWindow = null!;
-    private Window _gridWindow = null!;
+    protected override void SortBy(int sortOptionIndex) => Grid.SortOrder = (InventorySortOrder)sortOptionIndex;
 
-    public void Initialize(Window hostWindow)
+    protected override void FilterBy(string nameFilter) => Grid.NameFilter = nameFilter;
+
+    protected override void ShowCount()
     {
-        _hostWindow = hostWindow;
-        hostWindow.Resized -= OnHostWindowResized;
-
-        _gridWindow = elementPoolService.CreateElement<Window>(hostWindow, new ElementOptions
+        if (Grid.SeveralSelected is { } selected)
         {
-            Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
-            Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, Size = hostWindow.ContentSize, DisplayMode = ElementDisplayMode.Fixed },
-            Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserScrollVertical = true, CanUserFocus = false },
-            Content = new ElementContentOptions { ContentColor = Color.Transparent },
-        });
-        hostWindow.AddChild(_gridWindow);
-
-        gridContent.Initialize(_gridWindow);
-        gridContent.SortOrder = (InventorySortOrder)toolbar.SortOptionIndex;
-        gridContent.NameFilter = toolbar.AppliedSearchText;
-        ShowCount();
-
-        toolbar.SortOptionCycled += OnSortOptionCycled;
-        toolbar.SearchFilterChanged += OnSearchFilterChanged;
-        toolbar.ToggleChanged += OnToggleChanged;
-        hostWindow.Resized += OnHostWindowResized;
-    }
-
-    /// <summary>The grid is a plain IElementContent, not an Element in the tree, so nothing else calls its Update.</summary>
-    public void Update(GameTime gameTime)
-    {
-        gridContent.Update(gameTime);
-        ShowCount();
-    }
-
-    private void ShowCount()
-    {
-        if (gridContent.SeveralSelected is { } selected)
-        {
-            toolbar.SetSelectionCount(selected.Count, selected.HiddenCount);
+            Toolbar.SetSelectionCount(selected.Count, selected.HiddenCount);
         }
         else
         {
-            toolbar.SetItemCount(gridContent.VisibleItemCount);
+            Toolbar.SetItemCount(Grid.VisibleItemCount);
         }
     }
-
-    public void DrawContent(GameTime gameTime)
-    {
-    }
-
-    public void Deactivate()
-    {
-        toolbar.SortOptionCycled -= OnSortOptionCycled;
-        toolbar.SearchFilterChanged -= OnSearchFilterChanged;
-        toolbar.ToggleChanged -= OnToggleChanged;
-        gridContent.Deactivate();
-        elementPoolService.CloseAllChildren(_hostWindow);
-        _hostWindow.Resized -= OnHostWindowResized;
-    }
-
-    private void OnSortOptionCycled(int index) => gridContent.SortOrder = (InventorySortOrder)index;
-
-    private void OnSearchFilterChanged(string text) => gridContent.NameFilter = text;
-
-    private void OnToggleChanged(int index, bool isOn)
-    {
-        if (index == CardViewToggleIndex)
-        {
-            viewSetting().Choose(isOn ? GridView.Card : GridView.Icon);
-        }
-    }
-
-    private void OnHostWindowResized(Element _) => _gridWindow.SetSize(_hostWindow.ContentSize);
 }

@@ -224,6 +224,37 @@ public sealed class EntitySnapshotTests
     }
 
     [TestMethod]
+    public void ASaveMissingAValueThatIsNeverNull_IsReportedByName_AndTheComponentLeftOut()
+    {
+        var source = BuiltInTestModules.Build(new Map(new Vector3Int(20, 20, 3)));
+        var entityId = source.Factory.Spawn(Game.Blueprints.NPCs.Generic.TestDummyBlueprint.Id, 2, 2);
+        source.Context.EntityFactory.Skeletons.EnsureBuilt(entityId);
+        source.EcsContext.ComponentManager.GetMultiPool<Game.Modules.Actions.Components.DisabledActivationComponent>().Add(
+            entityId, new Game.Modules.Actions.Components.DisabledActivationComponent(Engine.Tags.GameplayTagQuery.Any([Game.Tags.GameTags.ItemConsumablePotion]), expiresAtFrame: 100, instanceKey: 1));
+        var json = System.Text.Json.Nodes.JsonNode.Parse(new GameEntitySnapshots(source.Context, source.World).Capture([entityId]).Json!)!;
+        RemoveProperty(json, "Query");
+
+        var target = BuiltInTestModules.Build(new Map(new Vector3Int(20, 20, 3)));
+        var restored = new GameEntitySnapshots(target.Context, target.World).Restore(json.ToJsonString());
+
+        StringAssert.Contains(Assert.ContainsSingle(restored.Problems), "DisabledActivationComponent.Query is missing");
+        Assert.IsFalse(target.EcsContext.ComponentManager.GetMultiPool<Game.Modules.Actions.Components.DisabledActivationComponent>().Has(restored.EntityIds[0]));
+    }
+
+    private static void RemoveProperty(System.Text.Json.Nodes.JsonNode? node, string name)
+    {
+        if (node is System.Text.Json.Nodes.JsonObject json)
+        {
+            json.Remove(name);
+        }
+
+        foreach (var child in node switch { System.Text.Json.Nodes.JsonObject holder => holder.Select(static pair => pair.Value), System.Text.Json.Nodes.JsonArray list => list, _ => [] })
+        {
+            RemoveProperty(child, name);
+        }
+    }
+
+    [TestMethod]
     public void ATimedStatModifier_RestoresWithItsExpiryTimer()
     {
         var source = BuiltInTestModules.Build(new Map(new Vector3Int(20, 20, 3)));

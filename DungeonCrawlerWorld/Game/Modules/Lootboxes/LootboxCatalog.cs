@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Engine.Modules;
 using Engine.Text;
 using Game.Modules.Inventory;
@@ -104,7 +105,7 @@ public sealed class LootboxCatalog(ItemCatalog itemCatalog) : Catalog<LootboxTyp
         return _kindsByItemDefinitionId.TryGetValue(itemDefinitionId, out kind);
     }
 
-    public bool TryResolve(Guid itemDefinitionId, out ItemDefinition definition)
+    public bool TryResolve(Guid itemDefinitionId, [MaybeNullWhen(false)] out ItemDefinition definition)
     {
         if (TryGetKind(itemDefinitionId, out var kind))
         {
@@ -112,7 +113,7 @@ public sealed class LootboxCatalog(ItemCatalog itemCatalog) : Catalog<LootboxTyp
             return true;
         }
 
-        definition = null!;
+        definition = null;
         return false;
     }
 

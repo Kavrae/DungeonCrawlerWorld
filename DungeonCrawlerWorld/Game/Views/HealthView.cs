@@ -35,7 +35,7 @@ public sealed class HealthView(ComponentManager componentManager, EntityBodyPart
     public float RegenerationPerSecond(int entityId) => HealthRegeneration.LandedPerSecond(_abilityScores, _statModifiers, entityId);
 
     /// <summary>Replaces destination's contents with every burning timer on entityId's body parts.</summary>
-    public void CopyBodyPartBurningTimers(int entityId, List<BodyPartBurningTimerComponent> destination) => CopyAll(_bodyPartBurningTimers, entityId, destination);
+    public void CopyBodyPartBurningTimers(int entityId, List<BodyPartBurningTimerComponent> destination) => _bodyPartBurningTimers.CopyAll(entityId, destination);
 
     /// <summary>Replaces destination's contents with every immunity entityId holds, once each, and until when.</summary>
     /// <remarks>An immunity held several times (under two toggles' keys, or for good and for a while) is one entry: its latest-lasting instance, with that instance's source.</remarks>
@@ -90,13 +90,4 @@ public sealed class HealthView(ComponentManager componentManager, EntityBodyPart
 
     /// <summary>Who killed entityId and when, if it's dead.</summary>
     public bool TryGetDeath(int entityId, out DeadComponent death) => _deaths.TryGetReadonly(entityId, out death);
-
-    private static void CopyAll<T>(MultiComponentPool<T> pool, int entityId, List<T> destination) where T : struct
-    {
-        destination.Clear();
-        for (var denseIndex = pool.GetFirstDenseIndex(entityId); denseIndex != -1; denseIndex = pool.GetNextDenseIndex(denseIndex))
-        {
-            destination.Add(pool.GetReadonlyByDenseIndex(denseIndex));
-        }
-    }
 }

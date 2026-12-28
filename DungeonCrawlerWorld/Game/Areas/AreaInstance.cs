@@ -14,8 +14,8 @@ public sealed record AreaInstance(AreaInstanceKey Key, AreaDefinition Definition
         new AreaInstanceKey(placement.Id),
         definition,
         AreaSeeds.ForFixedPlacement(layoutSeed, placement.Id),
-        Neighborhoods.OriginOf(placement.NeighborhoodX) + placement.OffsetX,
-        Neighborhoods.OriginOf(placement.NeighborhoodY) + placement.OffsetY);
+        placement.WorldOrigin.X,
+        placement.WorldOrigin.Y);
 
     /// <summary>Whether the world tile (x, y) is inside the instance's box.</summary>
     public bool Contains(int x, int y) =>

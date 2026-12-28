@@ -109,7 +109,7 @@ public sealed record AuraSourceGrant(
 
         if (expiresAtFrame is { } expires)
         {
-            context.Services.ComponentManager.Merge(context.TargetEntityId, new AuraSourceExpiryComponent(context.Services.AuraSources.GetId(Aura), expires));
+            AuraSourceEffects.ExpireAt(context.Services.ComponentManager.GetMultiPool<AuraSourceExpiryComponent>(), context.TargetEntityId, context.Services.AuraSources.GetId(Aura), expires);
         }
 
         return EffectOutcome.Applied;

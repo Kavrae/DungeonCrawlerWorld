@@ -1,3 +1,4 @@
+using Engine.Content;
 using Engine.Decisions;
 using Engine.Math;
 using Game.Modules.Actions;
@@ -372,21 +373,16 @@ public sealed class BlueprintRegistry
         }
     }
 
-    /// <summary>A Guid that is a pure function of includes: the first 16 bytes of a SHA-256 over them, stamped as an RFC 9562 version 8 (custom) Guid.</summary>
+    /// <summary>A Guid that is a pure function of includes, in order (ContentGuid.Derive).</summary>
     private static Guid ComposedId(Guid[] includes)
     {
-        Span<byte> bytes = stackalloc byte[16 * (includes.Length + 1)];
-        ComposedIdNamespace.TryWriteBytes(bytes, bigEndian: true, out _);
+        var bytes = new byte[16 * includes.Length];
         for (var index = 0; index < includes.Length; index++)
         {
-            includes[index].TryWriteBytes(bytes[(16 * (index + 1))..], bigEndian: true, out _);
+            includes[index].TryWriteBytes(bytes.AsSpan(16 * index), bigEndian: true, out _);
         }
 
-        Span<byte> hash = stackalloc byte[32];
-        System.Security.Cryptography.SHA256.HashData(bytes, hash);
-        hash[6] = (byte)((hash[6] & 0x0F) | 0x80);
-        hash[8] = (byte)((hash[8] & 0x3F) | 0x80);
-        return new Guid(hash[..16], bigEndian: true);
+        return ContentGuid.Derive(ComposedIdNamespace, bytes);
     }
 
     private string DescribePath(List<ushort> path, ushort next) =>

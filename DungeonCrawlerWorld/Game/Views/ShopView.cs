@@ -20,9 +20,9 @@ public sealed class ShopView(ComponentManager componentManager)
     public ShopComponent ResolveEffectiveShop(ShopComponent shop, int buyerOrSellerEntityId) =>
         ShopMarginPricing.ResolveEffectiveShop(componentManager, shop, buyerOrSellerEntityId);
 
-    /// <inheritdoc cref="ShopStockPricing.GetTotalStock"/>
-    public int GetTotalStock(int shopEntityId, Guid itemDefinitionId) =>
-        ShopStockPricing.GetTotalStock(componentManager, shopEntityId, itemDefinitionId);
+    /// <inheritdoc cref="ShopDeals.ShopStockOf(ComponentManager, int, int?, Guid)"/>
+    public int GetStock(int shopEntityId, int? shopOfferEntityId, Guid itemDefinitionId) =>
+        ShopDeals.ShopStockOf(componentManager, shopEntityId, shopOfferEntityId, itemDefinitionId);
 
     /// <inheritdoc cref="ShopStockPricing.GetPreferredStockLevel"/>
     public byte GetPreferredStockLevel(int shopEntityId, Guid itemDefinitionId) =>

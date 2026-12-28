@@ -88,26 +88,10 @@ public sealed class BodyPartBurningSystem : ISystem
             return true;
         }
 
-        var source = timer.Source;
-
         if (timer.PartId < _bodyParts.Count(entityId) && !_immunities.IsImmuneTo(entityId, StatusEffectTypeFacts.DamageTypeOf(StatusEffectType.Burning)))
         {
             var effectiveAmount = MathF.Max(HealthDamage.MinimumStatusEffectTickDamage, HealthDamage.ReducedByModifiers(_statModifiers, entityId, new DamagePortionAmount(StatusEffectTypeFacts.DamageTypeOf(StatusEffectType.Burning), stackCount), GameplayTagSet.Empty));
-            var wasDead = _deadEntities.Has(entityId);
-
-            // The lockout is refreshed on every tick, not only when the part lands at 0 --
-            // a part that gets singed but never fully disabled (a small part like a Foot against
-            // a lightly-stacked burn) would otherwise have zero regen protection once the fire's
-            // stacks run out, since BodyPartSelection.PickLowestPercentage's separate "is
-            // currently burning" exclusion stops applying the instant the last stack ticks off.
-            var healthRemoved = BodyPartDamageEffects.ApplyAfflictionTickToPart(_bodyParts, entityId, timer.PartId, _statModifiers, effectiveAmount, now, out var burnedPart);
-            _damageLedger.Record(entityId, source, healthRemoved, now);
-            BodyPartDamageEffects.PublishDamageEvents(_health, _bodyParts, _eventBus, entityId, in burnedPart, effectiveAmount, source, _playerQuery, StatusEffectLabel.Describe(StatusEffectType.Burning), _statModifiers, _deadEntities);
-
-            if (!wasDead)
-            {
-                HealthDamage.PublishDamageTaken(_floatingTextFeed, entityId, effectiveAmount, ResourceLossCategory.StatusEffect);
-            }
+            ComplexHealthDamage.ApplyAfflictionTick(_health, _bodyParts, _eventBus, entityId, timer.PartId, effectiveAmount, timer.Source, _playerQuery, StatusEffectLabel.Describe(StatusEffectType.Burning), _statModifiers, _deadEntities, _damageLedger, _floatingTextFeed, now);
         }
 
         var remainingStacks = (byte)(stackCount - 1);

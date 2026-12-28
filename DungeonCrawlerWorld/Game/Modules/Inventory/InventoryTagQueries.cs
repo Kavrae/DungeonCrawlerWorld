@@ -27,8 +27,7 @@ public static class InventoryTagQueries
         var reusableStacks = new List<InventoryItemStackComponent>();
         InventoryQueries.CopyStacksForEntity(stacks, entityId, reusableStacks);
 
-        var counts = new Dictionary<GameplayTag, int>();
-        var stackCategories = new HashSet<GameplayTag>();
+        var categories = new TagCategoryCounter(gameplayTags, static (registry, tag) => registry.AcceptsBelowItsRoots(GameTagDomains.ItemCategory, tag));
         foreach (var stack in reusableStacks)
         {
             if (!InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out var definition))
@@ -36,44 +35,9 @@ public static class InventoryTagQueries
                 continue;
             }
 
-            stackCategories.Clear();
-            foreach (var tag in definition.Tags)
-            {
-                for (var category = tag; gameplayTags.AcceptsBelowItsRoots(GameTagDomains.ItemCategory, category); category = category.Parent)
-                {
-                    stackCategories.Add(category);
-                }
-            }
-
-            if (stack.IsJunk)
-            {
-                stackCategories.Add(GameTags.ItemJunk);
-            }
-
-            foreach (var category in stackCategories)
-            {
-                counts[category] = counts.GetValueOrDefault(category) + 1;
-            }
+            categories.Count(definition.Tags, stack.IsJunk ? GameTags.ItemJunk : GameplayTag.None);
         }
 
-        var result = new List<(GameplayTag Tag, int Count)>(counts.Count);
-        foreach (var (tag, count) in counts)
-        {
-            result.Add((tag, count));
-        }
-
-        result.Sort((a, b) =>
-        {
-            var byCount = b.Count.CompareTo(a.Count);
-            if (byCount != 0)
-            {
-                return byCount;
-            }
-
-            var byDisplayName = string.CompareOrdinal(gameplayTags.GetDisplayName(a.Tag), gameplayTags.GetDisplayName(b.Tag));
-            return byDisplayName != 0 ? byDisplayName : string.CompareOrdinal(a.Tag.Name, b.Tag.Name);
-        });
-
-        return result;
+        return categories.MostPopulatedFirst();
     }
 }

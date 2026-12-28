@@ -36,6 +36,8 @@ public readonly struct GameplayTag : IEquatable<GameplayTag>
     /// <summary>The tag named name; false, with None, when name isn't a valid tag name.</summary>
     public static bool TryGet(string name, out GameplayTag tag)
     {
+        ArgumentNullException.ThrowIfNull(name);
+
         tag = GameplayTagNames.ValidateName(name) is null ? Get(name) : None;
         return tag != None;
     }

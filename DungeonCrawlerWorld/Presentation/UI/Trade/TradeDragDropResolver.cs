@@ -23,32 +23,7 @@ internal sealed class TradeDragDropResolver(MapViewState mapViewState, ShopView 
 
     /// <summary>True for either of the two reserved trade-offer entities -- false (never a false positive) whenever no trade window was ever wired, or entityId is any ordinary entity.</summary>
     private bool IsTradeOfferEntity(int entityId) =>
-        mapViewState.ReservedEntityIds?.TradeOfferPlayerEntityId == entityId || mapViewState.ReservedEntityIds?.TradeOfferShopEntityId == entityId;
-
-    /// <summary>Whether context drops currency into a trade column that may never hold it -- the player's own stages only in the player column, the open shop's only in the shop column -- or takes a shop's currency anywhere but its trade column.</summary>
-    /// <remarks>Never refuses a drop back onto the column it came from, nor anything but currency: a stack is refused by having no move (TryResolveStacks).</remarks>
-    public bool IsCurrencyRefused(in DragDropContext context)
-    {
-        if (context.CurrencyType is null || context.OriginEntityId == context.DestinationEntityId)
-        {
-            return false;
-        }
-
-        var isDestinationTradePlayer = mapViewState.ReservedEntityIds?.TradeOfferPlayerEntityId == context.DestinationEntityId;
-        var isDestinationTradeShop = mapViewState.ReservedEntityIds?.TradeOfferShopEntityId == context.DestinationEntityId;
-        if (shopView.IsTradingShop(context.OriginEntityId))
-        {
-            return !isDestinationTradeShop;
-        }
-
-        if (!isDestinationTradePlayer && !isDestinationTradeShop)
-        {
-            return false;
-        }
-
-        var owningEntityId = isDestinationTradePlayer ? playerQuery.PlayerEntityId : mapViewState.OpenShopEntityId;
-        return context.OriginEntityId != owningEntityId;
-    }
+        mapViewState.ReservedEntityIds?.IsTradeOffer(entityId) == true;
 
     public bool TryResolveStacks(in DragDropContext context, ItemStackInstanceIds stackInstanceIds, out StackMove? move)
     {

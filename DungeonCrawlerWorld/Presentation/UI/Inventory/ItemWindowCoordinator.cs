@@ -67,7 +67,7 @@ public sealed class ItemWindowCoordinator
         _shop = new ShopWindowController(elementPoolService, _mapViewState, Inventory, contextMenuController, mapWindow, itemWindows);
         _shop.Initialize(layers);
 
-        var trade = new TradeWindowController(elementPoolService, Inventory, _shop, mapWindow, reservedEntityIds.TradeOfferPlayerEntityId, reservedEntityIds.TradeOfferShopEntityId, itemWindows);
+        var trade = new TradeWindowController(elementPoolService, Inventory, _shop, contextMenuController, mapWindow, reservedEntityIds.TradeOfferPlayerEntityId, reservedEntityIds.TradeOfferShopEntityId, itemWindows);
         trade.Initialize(layers);
         _shop.OnOpened = trade.Open;
         _shop.OnClosed = trade.CloseForShopClosed;
@@ -223,7 +223,7 @@ public sealed class ItemWindowCoordinator
             return _secondaryInventory.Window;
         }
 
-        if (_mapViewState.ReservedEntityIds is { } reserved && (entityId == reserved.TradeOfferPlayerEntityId || entityId == reserved.TradeOfferShopEntityId))
+        if (_mapViewState.ReservedEntityIds?.IsTradeOffer(entityId) == true)
         {
             return trade.Window;
         }

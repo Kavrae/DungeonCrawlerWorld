@@ -149,6 +149,11 @@ public sealed class UiLayerStack
 
     private Element? FindMenuWindow(ReadOnlySpan<UiLayer> layers, bool reverse)
     {
+        if (!IsMenuModeActive)
+        {
+            return null;
+        }
+
         foreach (var layer in layers)
         {
             var elements = ElementsIn(layer);

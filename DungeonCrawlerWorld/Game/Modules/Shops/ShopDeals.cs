@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
 using Game.Modules.Currency;
@@ -392,9 +393,9 @@ public static class ShopDeals
             }
 
             var stock = ShopStockOf(componentManager, in deal, item.Id);
-            if (!isShopSide && stock >= (item.MaximumShopStock ?? ShopStockPricing.DefaultMaximumShopStock))
+            if (!isShopSide)
             {
-                RefuseFirst(ref refusal, ShopDealRefusal.ShopStockFull);
+                RefuseFirst(ref refusal, SaleRefusalOf(shop, item, stock));
             }
 
             var preferredStockLevel = ShopStockPricing.GetPreferredStockLevel(componentManager, deal.ShopEntityId, item.Id);
@@ -414,21 +415,36 @@ public static class ShopDeals
         }
     }
 
-    /// <summary>How many of itemDefinitionId the shop has: its own stacks, and its own staged in a trade offer.</summary>
-    private static int ShopStockOf(ComponentManager componentManager, in ShopDeal deal, Guid itemDefinitionId)
+    private static int ShopStockOf(ComponentManager componentManager, in ShopDeal deal, Guid itemDefinitionId) =>
+        ShopStockOf(componentManager, deal.ShopEntityId, deal.ShopOffer.HolderEntityId, itemDefinitionId);
+
+    /// <summary>How many of itemDefinitionId the shop has: its own stacks, and those staged in its trade column, which are still its own until the trade completes.</summary>
+    /// <param name="shopOfferEntityId">The shop's trade column; the shop itself, or null, when nothing is traded through one.</param>
+    public static int ShopStockOf(ComponentManager componentManager, int shopEntityId, int? shopOfferEntityId, Guid itemDefinitionId)
     {
-        var stock = ShopStockPricing.GetTotalStock(componentManager, deal.ShopEntityId, itemDefinitionId);
-        if (deal.ShopOffer.HolderEntityId != deal.ShopEntityId)
+        var stock = ShopStockPricing.GetTotalStock(componentManager, shopEntityId, itemDefinitionId);
+        if (shopOfferEntityId is { } offerEntityId && offerEntityId != shopEntityId)
         {
-            stock += ShopStockPricing.GetTotalStock(componentManager, deal.ShopOffer.HolderEntityId, itemDefinitionId);
+            stock += ShopStockPricing.GetTotalStock(componentManager, offerEntityId, itemDefinitionId);
         }
 
         return stock;
     }
 
-    private static bool TryResolve(MultiComponentPool<InventoryItemStackComponent> stacks, ItemCatalog itemCatalog, int holderEntityId, uint stackInstanceId, out InventoryItemStackComponent stack, out ItemDefinition item)
+    /// <summary>Why a shop holding shopStock of item takes no more of it whatever the price, or None.</summary>
+    public static ShopDealRefusal SaleRefusalOf(ShopComponent shop, ItemDefinition item, int shopStock)
     {
-        item = null!;
+        if (!ShopActions.CanTrade(shop, item))
+        {
+            return ShopDealRefusal.NotAccepted;
+        }
+
+        return shopStock >= (item.MaximumShopStock ?? ShopStockPricing.DefaultMaximumShopStock) ? ShopDealRefusal.ShopStockFull : ShopDealRefusal.None;
+    }
+
+    private static bool TryResolve(MultiComponentPool<InventoryItemStackComponent> stacks, ItemCatalog itemCatalog, int holderEntityId, uint stackInstanceId, out InventoryItemStackComponent stack, [MaybeNullWhen(false)] out ItemDefinition item)
+    {
+        item = null;
         return InventoryQueries.TryFindByStackInstanceId(stacks, holderEntityId, stackInstanceId, out stack) &&
                InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out item);
     }

@@ -115,7 +115,7 @@ public sealed class ItemDetailsContent(
                 break;
             case DetailsSection.Gold:
                 _sections.BuildDivider(host, width);
-                _sections.BuildIconTextRow(host, PresentationSpriteIds.Gold, "G", Color.Gold, CurrencyLines(column.Mode), width);
+                _sections.BuildIconTextRow(host, CurrencyLook.Gold.SpriteId, CurrencyLook.Gold.Glyph, CurrencyLook.Gold.GlyphColor, CurrencyLines(column.Mode), width);
                 break;
             case DetailsSection.Shop when _displayedShopPricingRows is { Count: > 0 } shopPricingRows:
                 BuildShopPricingSection(host, shopPricingRows, width);
@@ -150,7 +150,7 @@ public sealed class ItemDetailsContent(
     /// <summary>Whole seconds, rounded up, until the shown unit's own cooldown ends; 0 when it isn't cooling down or the stack isn't one held.</summary>
     private int ComputeCooldownSeconds() =>
         HeldStackInstanceId is { } stackInstanceId
-            ? (int)System.Math.Ceiling(actionStateView.ItemCooldownFramesRemaining(EntityId, stackInstanceId) / (float)GameTiming.FramesPerSecond)
+            ? ModifierDisplayFormatting.SecondsShown(actionStateView.ItemCooldownFramesRemaining(EntityId, stackInstanceId))
             : 0;
 
     /// <summary>

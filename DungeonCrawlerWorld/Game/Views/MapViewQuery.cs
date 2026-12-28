@@ -11,12 +11,11 @@ using Game.Modules.Containers.Components;
 using Game.Modules.Core;
 using Game.Modules.Core.Components;
 using Game.World;
-using Game.Modules.Currency.Components;
+using Game.Modules.Currency;
 using Game.Modules.Death.Components;
 using Game.Modules.Health;
 using Game.Modules.Health.Components;
 using Game.Modules.Inventory;
-using Game.Modules.Inventory.Components;
 using Game.Modules.ItemPiles;
 using Game.Modules.ItemPiles.Components;
 using Game.Modules.Shops.Components;
@@ -44,9 +43,8 @@ public sealed class MapViewQuery : IMapViewQuery
     private readonly EntityBodyParts _bodyParts;
     private readonly MultiComponentPool<StatModifierComponent> _statModifiers;
     private readonly PackedComponentPool<DeadComponent> _dead;
-    private readonly MultiComponentPool<InventoryItemStackComponent> _inventoryStacks;
     private readonly PackedComponentPool<LootedComponent> _looted;
-    private readonly PackedComponentPool<CurrencyComponent> _currencies;
+    private readonly EntityHoldings _holdings;
     private readonly PackedComponentPool<ContainerComponent> _containers;
     private readonly PackedComponentPool<ShopComponent> _shops;
     private readonly PackedComponentPool<ItemPileComponent> _itemPiles;
@@ -79,9 +77,8 @@ public sealed class MapViewQuery : IMapViewQuery
         _bodyParts = EntityBodyParts.For(componentManager, creatures);
         _statModifiers = componentManager.GetMultiPool<StatModifierComponent>();
         _dead = componentManager.GetPackedPool<DeadComponent>();
-        _inventoryStacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
         _looted = componentManager.GetPackedPool<LootedComponent>();
-        _currencies = componentManager.GetPackedPool<CurrencyComponent>();
+        _holdings = EntityHoldings.For(componentManager);
         _containers = componentManager.GetPackedPool<ContainerComponent>();
         _shops = componentManager.GetPackedPool<ShopComponent>();
         _itemPiles = componentManager.GetPackedPool<ItemPileComponent>();
@@ -185,7 +182,7 @@ public sealed class MapViewQuery : IMapViewQuery
     public EntityStatusView GetStatus(int entityId)
     {
         var isContainer = _containers.Has(entityId) && !_shops.Has(entityId);
-        var lootBag = (isContainer || _dead.Has(entityId)) && !_itemPiles.Has(entityId) && HoldsLoot(entityId)
+        var lootBag = (isContainer || _dead.Has(entityId)) && !_itemPiles.Has(entityId) && _holdings.HoldsAnything(entityId)
             ? !_looted.Has(entityId) ? LootBagState.Unlooted : !_dead.Has(entityId) && IsDrawnOpen(entityId) ? LootBagState.None : LootBagState.Looted
             : LootBagState.None;
 
@@ -196,10 +193,6 @@ public sealed class MapViewQuery : IMapViewQuery
     private bool IsDrawnOpen(int entityId) =>
         !_sprites.Has(entityId) && !_glyphs.Has(entityId) &&
         TryGetBlueprintAppearance(entityId, out _, out var appearance) && appearance.OpenedSpriteId is not null;
-
-    private bool HoldsLoot(int entityId) =>
-        _inventoryStacks.Has(entityId) ||
-        (_currencies.TryGetReadonly(entityId, out var currency) && (currency.Gold > 0 || currency.Credits > 0));
 
     /// <summary>Current over modifier-effective maximum, or null when the bar is hidden: no health at all, a non-positive maximum, or already full.</summary>
     private float? GetHealthBarFraction(int entityId)
@@ -244,7 +237,7 @@ public sealed class MapViewQuery : IMapViewQuery
         _containerAccess.WindowKindOf(entityId),
         _containerAccess.GetRefusal(_world.PlayerEntityId, entityId),
         _containers.Has(entityId),
-        HoldsLoot(entityId),
+        _holdings.HoldsAnything(entityId),
         _attackTargets.CanBeAttacked(_world.PlayerEntityId, entityId));
 
     public bool HasBeenOpened(int entityId) => _looted.Has(entityId);

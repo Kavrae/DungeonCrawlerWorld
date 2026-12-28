@@ -515,6 +515,11 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
 
     private void OnBottomPanelHeightDragged(float height)
     {
+        if (height == _bottomPanelHeight)
+        {
+            return;
+        }
+
         _bottomPanelHeight = height;
         LayOutBottomPanel();
         _tabs[_openTabIndex].Resize(TabArea());

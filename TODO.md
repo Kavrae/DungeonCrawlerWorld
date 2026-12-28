@@ -1681,13 +1681,6 @@ Open questions: how many states, and whether they're a ladder (each worse than t
 flags; how a state interacts with Maximum Health changes
 (`MaximumHealthShift`).
 
-#### Timed buffs to maximum health and ability scores
-
-A `StatModifierGrant` adds its modifier directly. A `MaximumHealth` one skips `MaximumHealthShift`, so current health
-doesn't move with the maximum when it is granted, though it does when it expires. An ability score one skips the
-recalculation (`AbilityScoreEffects.GrantModifier`), so the total doesn't change. No record grants either today, but the
-first one that does will be wrong. Cover the grant, a renewal, and a stronger grant replacing a weaker one.
-
 #### Limb requirements -- what an action needs from arms, hands, legs and feet, for any number of them
 
 Today `BodyPartEffectsSystem` decides limb effects with two blanket rules, and its modifiers carry the wrong

@@ -217,7 +217,7 @@ public sealed class GridPathSearch(int nodeBudget)
     {
         if (_nodes.Length < tileCount)
         {
-            _nodes = new NodeRecord[tileCount];
+            _nodes = new NodeRecord[System.Math.Max(tileCount, _nodes.Length * 2)];
             _generation = 0;
         }
 

@@ -458,7 +458,7 @@ public sealed class PlayerStatusEffectsContent(
                 continue;
             }
 
-            var remainingSeconds = held.ExpiresAtFrame == FrameDeadline.Never ? (int?)null : (int)System.Math.Ceiling(FrameDeadline.Remaining(held.ExpiresAtFrame, now) / (float)Game.GameFrameRate.FramesPerSecond);
+            var remainingSeconds = ModifierDisplayFormatting.RemainingSecondsShown(held.ExpiresAtFrame, now);
             popup = _immunityPopup.Get((held.Immunity, remainingSeconds, now / Game.GameFrameRate.FramesPerSecond), (this, playerEntityId), static (key, context) => context.Item1.BuildImmunityPopup(key.Immunity, key.RemainingSeconds, context.playerEntityId));
             return true;
         }

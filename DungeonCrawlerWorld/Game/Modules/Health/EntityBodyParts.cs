@@ -40,8 +40,6 @@ public sealed class EntityBodyParts(
     /// <summary>Builds one from a ComponentManager, for callers that hold the manager rather than the pools.</summary>
     public static EntityBodyParts For(ComponentManager componentManager, BlueprintRegistry creatures)
     {
-        ArgumentNullException.ThrowIfNull(componentManager);
-
         return new EntityBodyParts(
             creatures,
             componentManager.GetPackedPool<BodyPartStateComponent>(),

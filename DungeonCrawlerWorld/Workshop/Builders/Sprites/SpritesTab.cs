@@ -322,11 +322,7 @@ public sealed class SpritesTab(ContentEditingTable<SpriteManifestEntry> table, C
 
     /// <summary>A record standing in for one that doesn't decode: its own name when it has one as text, else "Sprite {Guid}", with no cells.</summary>
     public static string PlaceholderJsonOf(EditableContentRecord record) =>
-        new JsonObject
-        {
-            [ContentTable.IdKey] = ContentGuid.Format(record.Id),
-            [SpriteContentCodecs.NameKey] = record.Root[SpriteContentCodecs.NameKey] is JsonValue value && value.TryGetValue<string>(out var name) && name.Length > 0 ? name : $"Sprite {ContentGuid.Format(record.Id)}",
-        }.ToJsonString();
+        RecordPlaceholder.For(record, SpriteContentCodecs.NameKey, "Sprite").ToJsonString();
 
     /// <summary>The factories of the tab's windows that read no session: registered once per IDE run (Sprite Details reads the session's names, so BuilderTabs swaps its factory with the session's).</summary>
     public static void RegisterElementFactories(ElementPoolService elementPool, ElementServices services, SpriteCellDrawer drawer)

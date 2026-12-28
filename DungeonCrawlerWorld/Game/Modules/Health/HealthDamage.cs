@@ -124,15 +124,10 @@ public static class HealthDamage
         var updatedHealth = health.GetReadonlyByDenseIndex(healthDenseIndex);
         damageLedger.Record(entityId, source, beforeHealth.CurrentHealth - updatedHealth.CurrentHealth, now);
 
-        // Only on the wasAlive -> 0 transition, not every subsequent hit against an
-        // already-dead corpse -- and never for the player, who is deliberately exempted from
-        // dying for now (see TODO.md's Death at 0 HP item: the player-specific reaction, a game
-        // over screen, doesn't exist yet). Published unconditionally otherwise (unlike
-        // EntityDamagedEvent below, which only fires when the player is involved) since death needs
-        // to be knowable for any entity, not just player-involved damage.
-        if (wasAlive && updatedHealth.CurrentHealth == 0 && entityId != playerQuery.PlayerEntityId)
+        // Only on the wasAlive -> 0 transition, not every subsequent hit against an already-dead corpse.
+        if (wasAlive && updatedHealth.CurrentHealth == 0)
         {
-            eventBus.Publish(new EntityDiedEvent(entityId, source));
+            EntityDeaths.Publish(eventBus, playerQuery, entityId, source);
         }
 
         if (!wasDead)

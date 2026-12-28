@@ -62,21 +62,7 @@ public sealed class SecondaryInventoryWindowController(
 
     private SecondaryInventoryWindow CreateSecondaryInventoryWindow(int targetEntityId)
     {
-        var window = elementPoolService.CreateElement<SecondaryInventoryWindow>(null, new ElementOptions
-        {
-            Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
-            Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, DisplayMode = ElementDisplayMode.Fixed },
-            Chrome = new ElementChromeOptions
-            {
-                ShowTitle = true,
-                ShowBorder = true,
-                CanUserClose = true,
-                CanUserMove = true,
-                CanUserResize = false,
-                CanUserFocus = true,
-            },
-            Content = new ElementContentOptions { ContentColor = WindowPalette.PanelBackgroundColor },
-        });
+        var window = elementPoolService.CreateElement<SecondaryInventoryWindow>(null, ContainerInventoryWindow.CreateOptions());
         window.Configure(targetEntityId);
         return window;
     }

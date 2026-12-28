@@ -23,6 +23,7 @@ public sealed class SpriteSheetService
     private readonly HashSet<string> _failedPaths = new(StringComparer.Ordinal);
     private readonly SpriteOpaqueParts _opaqueParts = new();
     private readonly Dictionary<(string Path, Rectangle Source, int SquareSize), Texture2D?> _smallSprites = [];
+    private readonly DecodedSheets _decodedSheets;
     private int _texturesVersion;
 
     /// <summary>A sheet's texture, and which of its pixels are painted, both from the one decode of its file.</summary>
@@ -41,10 +42,9 @@ public sealed class SpriteSheetService
     /// <param name="sprites">The loaded sprite manifest every sprite name is looked up in.</param>
     public SpriteSheetService(GraphicsDevice? graphicsDevice, string spritesheetsDirectory, SpriteManifestResolver sprites)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(spritesheetsDirectory);
-
         _graphicsDevice = graphicsDevice;
         _spritesheetsDirectory = spritesheetsDirectory;
+        _decodedSheets = new DecodedSheets(DecodeFile);
         Sprites = sprites;
     }
 
@@ -78,7 +78,7 @@ public sealed class SpriteSheetService
     }
 
     /// <summary>sprite's figure, without its cell's empty margins, shrunk to fit a square of squareSize pixels and drawn at its own size (SmallSprites); null when it needs no shrinking or its sheet can't be read, so it is drawn from its sheet.</summary>
-    /// <remarks>Made the first time it is asked for, by reading the sheet's file again, and kept until ForgetTextures. Its cell's turn, flips and tint are left to whoever draws it.</remarks>
+    /// <remarks>Made the first time it is asked for, from the sheet's pixels, read from its file again unless it was decoded a moment ago (DecodedSheets), and kept until ForgetTextures. Its cell's turn, flips and tint are left to whoever draws it.</remarks>
     public Texture2D? GetSmallSprite(SpriteView sprite, int squareSize)
     {
         if (_graphicsDevice is null || GetTexture(sprite.Sheet) is null || sprite.Sheet.PaintMask is not { } paintMask)
@@ -122,6 +122,7 @@ public sealed class SpriteSheetService
         _smallSprites.Clear();
         _failedPaths.Clear();
         _opaqueParts.Clear();
+        _decodedSheets.Clear();
         _texturesVersion++;
     }
 
@@ -142,29 +143,20 @@ public sealed class SpriteSheetService
             return Fail(relativePath, pathProblem);
         }
 
-        FileStream stream;
-        try
+        if (_graphicsDevice is null)
         {
-            stream = File.OpenRead(ResolvedPathOf(relativePath));
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return Fail(relativePath, exception.Message);
+            return null;
         }
 
-        using (stream)
+        try
         {
-            ArgumentNullException.ThrowIfNull(_graphicsDevice);
-            try
-            {
-                loaded = Upload(_graphicsDevice, stream, smooth);
-                _sheetsByPath.Add((relativePath, smooth), loaded);
-                return loaded;
-            }
-            catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
-            {
-                return Fail(relativePath, exception.Message);
-            }
+            loaded = Upload(_graphicsDevice, DecodeFile(relativePath), smooth);
+            _sheetsByPath.Add((relativePath, smooth), loaded);
+            return loaded;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            return Fail(relativePath, exception.Message);
         }
     }
 
@@ -175,8 +167,7 @@ public sealed class SpriteSheetService
     {
         try
         {
-            using var stream = File.OpenRead(ResolvedPathOf(relativePath));
-            var (sheetPixels, sheetWidth, sheetHeight) = Decode(stream);
+            var (sheetPixels, sheetWidth, sheetHeight) = _decodedSheets.Get(relativePath);
             if (!new Rectangle(0, 0, sheetWidth, sheetHeight).Contains(part))
             {
                 return null;
@@ -192,10 +183,10 @@ public sealed class SpriteSheetService
         }
     }
 
-    /// <summary>Decodes stream once, taking the paint mask from the pixels before they are uploaded.</summary>
-    private static LoadedSheet Upload(GraphicsDevice graphicsDevice, Stream stream, bool smooth)
+    /// <summary>Takes the paint mask from the pixels before they are uploaded. Smoothing changes decoded's pixels, so it is never one DecodedSheets keeps.</summary>
+    private static LoadedSheet Upload(GraphicsDevice graphicsDevice, DecodedSheet decoded, bool smooth)
     {
-        var (pixels, width, height) = Decode(stream);
+        var (pixels, width, height) = decoded;
         var paintMask = new SpritePaintMask(pixels, width, height);
         if (smooth)
         {
@@ -207,15 +198,16 @@ public sealed class SpriteSheetService
         return new LoadedSheet(texture, paintMask);
     }
 
-    private static (Color[] Pixels, int Width, int Height) Decode(Stream stream)
+    private DecodedSheet DecodeFile(string relativePath)
     {
+        using var stream = File.OpenRead(ResolvedPathOf(relativePath));
         Texture2D.TextureDataFromStreamEXT(stream, out var width, out var height, out var bytes);
         if (bytes is null || width <= 0 || height <= 0)
         {
             throw new InvalidOperationException("The image won't decode.");
         }
 
-        return (MemoryMarshal.Cast<byte, Color>(bytes.AsSpan(0, width * height * 4)).ToArray(), width, height);
+        return new DecodedSheet(MemoryMarshal.Cast<byte, Color>(bytes.AsSpan(0, width * height * 4)).ToArray(), width, height);
     }
 
     private LoadedSheet? Fail(string relativePath, string reason)

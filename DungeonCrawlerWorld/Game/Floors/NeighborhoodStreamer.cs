@@ -60,8 +60,8 @@ public sealed class NeighborhoodStreamer : ISystem
     /// <summary>How many of this system's updates after a load is queued it may start, giving its worker time to plan it.</summary>
     public const int DefaultStartDelayFrames = 30;
 
-    /// <summary>How far past a loaded neighborhood's edge a multi-tile footprint can reach: the largest footprint is 3x3.</summary>
-    private const int FootprintReachTiles = 2;
+    /// <summary>How far past a loaded neighborhood's edge a multi-tile footprint can reach.</summary>
+    private const int FootprintReachTiles = Blueprints.ResolvedBlueprint.MaximumFootprintTiles - 1;
 
     private enum JobKind
     {

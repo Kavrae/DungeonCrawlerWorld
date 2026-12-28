@@ -821,8 +821,9 @@ public sealed class HealthWindow(
     internal static ColumnOrderKey ColumnOrderKeyOf(StatusEffectRow row) =>
         new(row.RemainingSeconds * GameFrameRate.FramesPerSecond, StatusEffectTypeFacts.DisplayNameOf(row.Type), StatModifierOperation.Additive, row.StackCount);
 
+    /// <summary>An immunity's order key: its subject is the words its row shows after the icon (EffectFormatting.ImmunityTextOf).</summary>
     internal static ColumnOrderKey ColumnOrderKeyOf(ImmunityRow row) =>
-        new(row.RemainingSeconds * GameFrameRate.FramesPerSecond, $"{row.Immunity.Name} Immunity", StatModifierOperation.Additive, 0f);
+        new(row.RemainingSeconds * GameFrameRate.FramesPerSecond, EffectFormatting.ImmunityTextOf(row.Immunity), StatModifierOperation.Additive, 0f);
 
     private void BuildBodyPartSection(Window parent)
     {
@@ -888,7 +889,7 @@ public sealed class HealthWindow(
         }
     }
 
-    private static float ComputeFraction(BodyPartRow row) => row.MaximumHealth > 0 ? MathHelper.Clamp(row.CurrentHealth / row.MaximumHealth, 0f, 1f) : 0f;
+    internal static float ComputeFraction(BodyPartRow row) => row.MaximumHealth > 0 ? MathHelper.Clamp(row.CurrentHealth / row.MaximumHealth, 0f, 1f) : 0f;
 
     private static (int Current, int Maximum) DisplayedValues(BodyPartRow row) => (ResourceBarRounding.DisplayedHealth(row.CurrentHealth), ResourceBarRounding.DisplayedMaximum(row.MaximumHealth));
 
@@ -1159,9 +1160,7 @@ public sealed class HealthWindow(
     /// <summary>One status effect as a row shows it: its remaining duration in real seconds and its stack count, null and 0 when it has no registered display.</summary>
     internal static StatusEffectRow StatusEffectRowOf(IStatusEffectDisplay? display, StatusEffectType effectType, int entityId, long now)
     {
-        var remainingFrames = display?.GetRemainingDurationFrames(entityId, now);
-        var remainingSeconds = remainingFrames is { } frames ? (int)System.Math.Ceiling(frames / (float)GameFrameRate.FramesPerSecond) : (int?)null;
-        return new StatusEffectRow(effectType, remainingSeconds, display?.GetStackCount(entityId) ?? 0);
+        return new StatusEffectRow(effectType, ModifierDisplayFormatting.RemainingSecondsShown(display?.GetRemainingDurationFrames(entityId, now)), display?.GetStackCount(entityId) ?? 0);
     }
 
     /// <summary>Pure data assembly, no rendering -- see BuildBodyPartRows' own doc comment for why. One row per active StatModifierComponent instance matching polarity (not grouped by Target the way Status Effects groups by type). Excludes any modifier targeting an ability score -- AbilityScoreMath.FromStatModifierTarget returning non-null is exactly AbilityScoreWindow's own test for "this is one of the 7 ability score targets" (see AbilityScoreModifierFormatter), which already shows these; duplicating them here would be redundant.</summary>
@@ -1177,8 +1176,7 @@ public sealed class HealthWindow(
             }
 
             var remainingFrames = modifier.ExpiresAtFrame == FrameDeadline.Never ? (int?)null : FrameDeadline.Remaining(modifier.ExpiresAtFrame, now);
-            var remainingSeconds = remainingFrames is { } frames ? (int)System.Math.Ceiling(frames / (float)GameFrameRate.FramesPerSecond) : (int?)null;
-            destination.Add(new ModifierRow(modifier.Target, modifier.Operation, modifier.Polarity, modifier.Magnitude, modifier.ConditionTag, remainingSeconds, modifier.Source, remainingFrames));
+            destination.Add(new ModifierRow(modifier.Target, modifier.Operation, modifier.Polarity, modifier.Magnitude, modifier.ConditionTag, ModifierDisplayFormatting.RemainingSecondsShown(remainingFrames), modifier.Source, remainingFrames));
         }
     }
 
@@ -1205,10 +1203,7 @@ public sealed class HealthWindow(
 
         foreach (var immunity in immunities)
         {
-            var remainingSeconds = immunity.ExpiresAtFrame == FrameDeadline.Never
-                ? (int?)null
-                : (int)System.Math.Ceiling(FrameDeadline.Remaining(immunity.ExpiresAtFrame, now) / (float)GameFrameRate.FramesPerSecond);
-            destination.Add(new ImmunityRow(immunity.Immunity, remainingSeconds, immunity.Source));
+            destination.Add(new ImmunityRow(immunity.Immunity, ModifierDisplayFormatting.RemainingSecondsShown(immunity.ExpiresAtFrame, now), immunity.Source));
         }
     }
 

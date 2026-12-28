@@ -45,13 +45,7 @@ public sealed class CurrencyElement(ElementServices services, SpriteSheetService
     /// <summary>The square icon's own on-screen size -- what TryBeginContentDrag uses as the drag ghost's size, not CurrentSize (this element's full "Gold : 10 [sprite]" bounds, much wider than tall): drawing the ghost at the whole element's size stretched the sprite horizontally.</summary>
     public Vector2 IconSize => new(ContentSize.Y, ContentSize.Y);
 
-    /// <summary>Label/sprite key/glyph-fallback char/glyph-fallback color for each CurrencyType -- the one place this element switches on it, so adding a new currency here (and to CurrencyType/CurrencyComponent) is enough for this element to draw it.</summary>
-    private (string Label, Guid SpriteId, string Glyph, Color GlyphColor) TypeDisplay => Type switch
-    {
-        CurrencyType.Gold => ("Gold", PresentationSpriteIds.Gold, "G", Color.Gold),
-        CurrencyType.Credits => ("Credits", PresentationSpriteIds.Credit, "C", Color.LightBlue),
-        _ => throw new ArgumentOutOfRangeException(),
-    };
+    private CurrencyLook TypeDisplay => CurrencyLook.Of(Type);
 
     /// <summary>elementSize sizes the sprite/glyph-fallback font -- same "known fixed size, not ContentSize" reasoning InventoryItemStackCell.Configure documents (this runs immediately after CreateElement, before layout has necessarily settled).</summary>
     public void Configure(int entityId, CurrencyType type, Vector2 elementSize, bool showLabel = true)

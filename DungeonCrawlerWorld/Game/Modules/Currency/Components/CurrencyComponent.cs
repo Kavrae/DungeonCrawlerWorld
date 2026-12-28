@@ -12,6 +12,9 @@ public partial struct CurrencyComponent(int gold, int credits)
     public int Gold { get; set; } = gold;
     public int Credits { get; set; } = credits;
 
+    /// <summary>Whether nothing of any currency is held.</summary>
+    public readonly bool IsEmpty() => Gold <= 0 && Credits <= 0;
+
     public readonly int AmountOf(CurrencyType type) => type switch
     {
         CurrencyType.Gold => Gold,

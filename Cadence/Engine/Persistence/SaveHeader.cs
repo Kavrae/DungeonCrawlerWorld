@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -78,9 +79,9 @@ public sealed record SaveHeader(int FormatVersion, DateTimeOffset CreatedUtc, in
     }
 
     /// <summary>The header text holds; false, with what is wrong, when it isn't one.</summary>
-    public static bool TryRead(string text, out SaveHeader header, out string problem)
+    public static bool TryRead(string text, [MaybeNullWhen(false)] out SaveHeader header, out string problem)
     {
-        header = null!;
+        header = null;
         try
         {
             using var document = JsonDocument.Parse(text);

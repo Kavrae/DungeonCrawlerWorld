@@ -11,19 +11,19 @@ namespace Game.Modules.Auras.Systems;
 /// can't accidentally re-add an already-off source) and removes the expiry.
 /// </summary>
 /// <remarks>
-/// Driven by a timer wheel (PackedTimerWheel), the same one-shot "always remove, no re-arm" shape
+/// Driven by a timer wheel (MultiTimerWheel), the same one-shot "always remove, no re-arm" shape
 /// as ParalysisSystem: only expiries actually due are touched, at every processing tier.
-/// AuraSourceGrant merging the component is all that schedules it.
+/// AuraSourceEffects.ExpireAt writing the component is all that schedules it.
 /// </remarks>
 public sealed class AuraSourceExpirySystem : ISystem
 {
     private readonly MultiComponentPool<AuraSourceComponent> _sources;
     private readonly EventBus _eventBus;
-    private readonly PackedTimerWheel<AuraSourceExpiryComponent> _wheel;
+    private readonly MultiTimerWheel<AuraSourceExpiryComponent> _wheel;
     private readonly TimerFired<AuraSourceExpiryComponent> _tick;
 
     public AuraSourceExpirySystem(
-        PackedComponentPool<AuraSourceExpiryComponent> expiries,
+        MultiComponentPool<AuraSourceExpiryComponent> expiries,
         MultiComponentPool<AuraSourceComponent> sources,
         EventBus eventBus,
         SimulationScope simulationScope)
@@ -31,7 +31,7 @@ public sealed class AuraSourceExpirySystem : ISystem
         _sources = sources;
         _eventBus = eventBus;
         _tick = Tick;
-        _wheel = new PackedTimerWheel<AuraSourceExpiryComponent>(expiries, simulationScope);
+        _wheel = new MultiTimerWheel<AuraSourceExpiryComponent>(expiries, simulationScope);
     }
 
     /// <summary>Every frame; the wheel only touches expiries actually due.</summary>

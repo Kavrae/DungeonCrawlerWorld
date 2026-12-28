@@ -1,7 +1,6 @@
 using Game.Effects;
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Systems;
-using Engine.Math;
 using Game.Modules.Actions.Components;
 using Game.Modules.Death.Components;
 using Game.Modules.ProcessingTier;
@@ -44,17 +43,11 @@ public sealed class DelayedActionSystem : ISystem
     public byte StripeCount => 1;
 
     private readonly PackedComponentPool<PendingWindupComponent> _pendingActions;
-    private readonly EffectServices _effectServices;
     private readonly ActionCatalog _actionCatalog;
-    private readonly IMapQuery _mapQuery;
     private readonly PackedComponentPool<DeadComponent> _deadEntities;
-    private readonly PackedComponentPool<DodgingComponent> _dodgingEntities;
-    private readonly ProcessingTierQuery _processingTiers;
     private readonly Toggles _toggles;
     private readonly WindupResolvers _windupResolvers;
-    private readonly TargetResolution _targetResolution;
-    private readonly List<Vector3Int> _targetTilesScratch = [];
-    private readonly HashSet<int> _reachedScratch = [];
+    private readonly ActionResolution _resolution;
     private readonly PackedTimerWheel<PendingWindupComponent> _wheel;
 
     // Cached once instead of passing the method group every Update -- an instance method group
@@ -74,16 +67,12 @@ public sealed class DelayedActionSystem : ISystem
         WindupResolvers windupResolvers,
         TargetResolution targetResolution)
     {
-        _effectServices = effectServices;
         _pendingActions = pendingActions;
         _actionCatalog = actionCatalog;
-        _mapQuery = mapQuery;
         _deadEntities = effectServices.DeadEntities;
-        _dodgingEntities = dodgingEntities;
-        _processingTiers = processingTiers;
         _toggles = toggles;
         _windupResolvers = windupResolvers;
-        _targetResolution = targetResolution;
+        _resolution = new ActionResolution(effectServices, mapQuery, dodgingEntities, processingTiers, toggles, targetResolution);
         _resolve = Resolve;
         _wheel = new PackedTimerWheel<PendingWindupComponent>(pendingActions, simulationScope);
 
@@ -118,19 +107,15 @@ public sealed class DelayedActionSystem : ISystem
 
         if (action.Toggle is not null)
         {
-            var owner = ActivatableReference.Action(action.Id);
-            if (!_toggles.IsOn(entityId, owner))
+            if (!_toggles.IsOn(entityId, ActivatableReference.Action(action.Id)))
             {
-                _effectServices.EventBus.Publish(new ActivationUsedEvent(entityId, ActivatableKind.Action, action.Id, action.Tags));
-                _toggles.TurnOn(entityId, owner, action, now, placedAt: pending.Selection.Mode == TargetingMode.Ground ? pending.Selection.AimedTile : null);
+                _resolution.TurnOn(entityId, action, pending.Selection, now);
             }
 
             return true;
         }
 
-        var resolved = _targetResolution.Resolve(entityId, action.Activator.Targeting, pending.Selection, _targetTilesScratch);
-        var everyTarget = default(EveryTargetRule);
-        ActivationEffectResolver.Apply(action, ActivatableKind.Action, entityId, _targetTilesScratch, resolved, _effectServices, _mapQuery, now, _dodgingEntities, _processingTiers, _reachedScratch, ref everyTarget);
+        _resolution.Apply(entityId, action, pending.Selection, now);
         return true;
     }
 }

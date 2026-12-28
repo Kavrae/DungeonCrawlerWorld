@@ -176,38 +176,42 @@ public sealed class Dropdown(ElementServices services)
         // Each row is first built as wide as its content needs, inside the widest this menu may be, then every row is
         // fixed at the widest (or what minimumWidth leaves), so the hotkey column lines up.
         SetBounds(topLeft, MaximumSize);
-        var rows = new List<Element>(options.Count);
-        var hasIcons = HasIcons(options);
-        var isUnderHeading = false;
-        var y = 0f;
-        for (var optionIndex = 0; optionIndex < options.Count; optionIndex++)
+        float width;
+        using (BeginLayoutBatch())
         {
-            var option = options[optionIndex];
-            if (option.IsHeader)
+            var rows = new List<Element>(options.Count);
+            var hasIcons = HasIcons(options);
+            var isUnderHeading = false;
+            var y = 0f;
+            for (var optionIndex = 0; optionIndex < options.Count; optionIndex++)
             {
-                rows.Add(AddHeaderRow(option, y));
-                _optionRows.Add(null);
-                isUnderHeading = indentsUnderHeadings;
-                y += HeaderRowHeight;
-                continue;
+                var option = options[optionIndex];
+                if (option.IsHeader)
+                {
+                    rows.Add(AddHeaderRow(option, y));
+                    _optionRows.Add(null);
+                    isUnderHeading = indentsUnderHeadings;
+                    y += HeaderRowHeight;
+                    continue;
+                }
+
+                var row = AddOptionRow(option, optionIndex, y, hasIcons, isUnderHeading);
+                rows.Add(row);
+                _optionRows.Add(row);
+                y += RowHeight;
             }
 
-            var row = AddOptionRow(option, optionIndex, y, hasIcons, isUnderHeading);
-            rows.Add(row);
-            _optionRows.Add(row);
-            y += RowHeight;
-        }
+            var widestRow = 0f;
+            foreach (var row in rows)
+            {
+                widestRow = System.Math.Max(widestRow, row.CurrentSize.X);
+            }
 
-        var widestRow = 0f;
-        foreach (var row in rows)
-        {
-            widestRow = System.Math.Max(widestRow, row.CurrentSize.X);
-        }
-
-        var width = System.Math.Max(widestRow, minimumWidth - BorderInsetDoubled.X - ChildContentPaddingDoubled.X - (scrolls ? WindowChrome.ScrollbarThickness : 0f));
-        for (var rowIndex = 0; rowIndex < rows.Count; rowIndex++)
-        {
-            rows[rowIndex].SetFixedSize(new Vector2(width, options[rowIndex].IsHeader ? HeaderRowHeight : RowHeight));
+            width = System.Math.Max(widestRow, minimumWidth - BorderInsetDoubled.X - ChildContentPaddingDoubled.X - (scrolls ? WindowChrome.ScrollbarThickness : 0f));
+            for (var rowIndex = 0; rowIndex < rows.Count; rowIndex++)
+            {
+                rows[rowIndex].SetFixedSize(new Vector2(width, options[rowIndex].IsHeader ? HeaderRowHeight : RowHeight));
+            }
         }
 
         // The outer window's own border AND ContentPadding (this Window has children) both eat into its ContentSize

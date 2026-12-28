@@ -316,8 +316,10 @@ public class Window : Element
 
     protected override void UpdateHeaderExtras(GameTime gameTime)
     {
-        foreach (var button in _titleButtons)
+        for (var buttonIndex = 0; buttonIndex < _titleButtons.Count; buttonIndex++)
         {
+            var button = _titleButtons[buttonIndex];
+
             // Same "a hidden element doesn't keep ticking" gate Element.Update already applies to
             // ordinary _children.
             if (!button.IsVisible)

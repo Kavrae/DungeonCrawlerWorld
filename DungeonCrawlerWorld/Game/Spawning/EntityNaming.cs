@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
 using Engine.Text;
@@ -34,8 +35,6 @@ public sealed class EntityNaming(
     /// <summary>Builds one from a ComponentManager, for callers that hold the manager rather than the pools.</summary>
     public static EntityNaming For(ComponentManager componentManager, BlueprintRegistry creatures, ItemCatalog items)
     {
-        ArgumentNullException.ThrowIfNull(componentManager);
-
         return new EntityNaming(
             componentManager.GetPackedPool<DisplayTextComponent>(),
             componentManager.GetDirectPool<SpawnRecordComponent>(),
@@ -75,7 +74,7 @@ public sealed class EntityNaming(
 
     /// <summary>The item entityId is named and described as, because its blueprint shows the only item it holds and it holds one; false for everything else.</summary>
     /// <remarks>It changes as the contents do, so whatever keeps a name or description on screen compares it.</remarks>
-    public bool TryGetOnlyItemShown(int entityId, out ItemDefinition item)
+    public bool TryGetOnlyItemShown(int entityId, [MaybeNullWhen(false)] out ItemDefinition item)
     {
         if (spawnRecords.TryGetReadonly(entityId, out var record)
             && creatures.TryGetAppearance(record.BlueprintId, out var appearance)
@@ -84,7 +83,7 @@ public sealed class EntityNaming(
             return pileContents.TryGetOnlyItem(entityId, out item);
         }
 
-        item = null!;
+        item = null;
         return false;
     }
 
@@ -121,11 +120,7 @@ public sealed class EntityNaming(
             return name;
         }
 
-        var applied = new List<AppliedBlueprintComponent>();
-        appliedParts.CopyAll(entityId, applied);
-        applied.Sort(static (left, right) => left.Order.CompareTo(right.Order));
-
-        foreach (var part in applied)
+        foreach (var part in AppliedBlueprints.InOrder(appliedParts, entityId))
         {
             if (!creatures.TryGet(part.BlueprintId, out var definition))
             {

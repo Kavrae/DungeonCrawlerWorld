@@ -85,10 +85,5 @@ public sealed class TerrainTab(ContentEditingTable<TerrainDefinition> table, Con
 
     /// <summary>A record standing in for one that doesn't decode: its own name when it has one as text, else "Terrain {Guid}".</summary>
     public static string PlaceholderJsonOf(EditableContentRecord record) =>
-        new JsonObject
-        {
-            [ContentTable.IdKey] = ContentGuid.Format(record.Id),
-            [TerrainContentCodecs.NameKey] = record.Root[TerrainContentCodecs.NameKey] is JsonValue value && value.TryGetValue<string>(out var name) && name.Length > 0 ? name : $"Terrain {ContentGuid.Format(record.Id)}",
-            [TerrainContentCodecs.GlyphKey] = "??",
-        }.ToJsonString();
+        RecordPlaceholder.For(record, TerrainContentCodecs.NameKey, "Terrain", (TerrainContentCodecs.GlyphKey, "??")).ToJsonString();
 }

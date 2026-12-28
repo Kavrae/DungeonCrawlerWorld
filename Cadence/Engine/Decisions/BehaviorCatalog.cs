@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Engine.Modules;
 using Engine.Tags;
 
@@ -34,6 +35,8 @@ public sealed class BehaviorCatalog<TContext>
     /// <exception cref="InvalidOperationException">The catalog is frozen.</exception>
     public void Register(IBehavior<TContext> behavior)
     {
+        ArgumentNullException.ThrowIfNull(behavior);
+
         EnsureNotFrozen($"register '{behavior.Name}'");
         _behaviors.Register(behavior);
     }
@@ -46,7 +49,7 @@ public sealed class BehaviorCatalog<TContext>
         _behaviors.AddRedirect(from, to);
     }
 
-    public bool TryGet(Guid id, out IBehavior<TContext> behavior) => _behaviors.TryGet(id, out behavior);
+    public bool TryGet(Guid id, [MaybeNullWhen(false)] out IBehavior<TContext> behavior) => _behaviors.TryGet(id, out behavior);
 
     /// <exception cref="InvalidOperationException">No behavior is registered under id, or redirected to from it.</exception>
     public IBehavior<TContext> Get(Guid id) => _behaviors.Get(id);

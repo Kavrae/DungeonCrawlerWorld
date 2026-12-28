@@ -29,7 +29,8 @@ public static class InventoryActions
     /// doesn't fit starts new stacks. A joined stack keeps its StackInstanceId and AcquiredSequence. Returns the
     /// StackInstanceId the last unit landed in, or 0 when quantity is 0.
     /// </remarks>
-    private static uint AddUnits(ComponentManager componentManager, int entityId, StackTemplate template, ushort quantity)
+    /// <param name="newStackAcquiredSequence">The AcquiredSequence of a stack this starts, for units entityId already held; null when they are newly acquired.</param>
+    private static uint AddUnits(ComponentManager componentManager, int entityId, StackTemplate template, ushort quantity, uint? newStackAcquiredSequence = null)
     {
         InventoryGrant.EnsureInventoryComponentExists(componentManager, entityId);
 
@@ -53,6 +54,7 @@ public static class InventoryActions
 
             var chunk = (ushort)System.Math.Min(remaining, effectiveCap);
             var newStack = template.CreateStack(chunk);
+            newStack.AcquiredSequence = newStackAcquiredSequence ?? newStack.AcquiredSequence;
             stacks.Add(entityId, newStack);
             lastStackInstanceId = newStack.StackInstanceId;
             remaining -= chunk;
@@ -75,6 +77,7 @@ public static class InventoryActions
     internal static bool AreEquivalentOverrides(ItemDefinition a, ItemDefinition b) =>
         a.Id == b.Id &&
         a.Name == b.Name &&
+        a.Rarity == b.Rarity &&
         a.SpriteId == b.SpriteId &&
         a.Glyph == b.Glyph &&
         a.GlyphColor == b.GlyphColor &&
@@ -255,7 +258,7 @@ public static class InventoryActions
     /// <summary>Changes one unit of entityId's stack stackInstanceId into newOverrideDefinition, moving it to the stack it now belongs in.</summary>
     /// <remarks>
     /// A null newOverrideDefinition returns the unit to a plain stack of its item; any other becomes its Override. The unit
-    /// keeps its stack's cooldown and junk mark. It joins an interchangeable stack with room when there is one -- which may be the stack it left, if nothing about it changed -- and starts its own otherwise.
+    /// keeps its stack's cooldown, junk mark and, in a stack of its own, AcquiredSequence. It joins an interchangeable stack with room when there is one -- which may be the stack it left, if nothing about it changed -- and starts its own otherwise.
     /// Returns the StackInstanceId the unit landed in, or 0, changing nothing, when entityId doesn't hold the stack.
     /// </remarks>
     public static uint MoveOneUnit(ComponentManager componentManager, int entityId, uint stackInstanceId, ItemDefinition? newOverrideDefinition)
@@ -273,7 +276,7 @@ public static class InventoryActions
             : new StackTemplate(newOverrideDefinition.Id, newOverrideDefinition, source.CooldownReadyAtFrame, source.IsJunk);
 
         RemoveOneUnit(componentManager, entityId, stackInstanceId);
-        return AddUnits(componentManager, entityId, template, quantity: 1);
+        return AddUnits(componentManager, entityId, template, quantity: 1, source.AcquiredSequence);
     }
 
     /// <summary>Moves one unit of entityId's stack stackInstanceId to a stack cooling down until cooldownReadyAtFrame, everything else about it unchanged.</summary>
@@ -291,7 +294,7 @@ public static class InventoryActions
         var template = new StackTemplate(source.ItemDefinitionId, source.Override, cooldownReadyAtFrame, source.IsJunk);
 
         RemoveOneUnit(componentManager, entityId, stackInstanceId);
-        return AddUnits(componentManager, entityId, template, quantity: 1);
+        return AddUnits(componentManager, entityId, template, quantity: 1, source.AcquiredSequence);
     }
 
     /// <summary>Ends stack stackInstanceId's cooldown and moves its units into an interchangeable ready stack entityId holds, as many as that stack's cap allows.</summary>

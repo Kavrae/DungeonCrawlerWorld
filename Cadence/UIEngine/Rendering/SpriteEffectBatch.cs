@@ -305,6 +305,9 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
 
     /// <summary>Draws text starting on a whole screen pixel -- see OnWholeScreenPixel; its glyphs keep their own places within the string.</summary>
     /// <remarks>Rounded once for the string, after DrawOffset: the atlas is point sampled, so text at a fractional screen position -- inside a window placed on a half pixel -- loses a row of its ink, while rounding each glyph apart would scatter them by a pixel.</remarks>
+    public bool CouldShowBetween(float top, float bottom) =>
+        _clipRectangle is not { } clip || (bottom + _drawOffset.Y > clip.Top && top + _drawOffset.Y < clip.Bottom);
+
     public void DrawString(SpriteFontBase font, string text, Vector2 position, Color color, SpriteDrawStyle style, GlyphSynthesis glyphSynthesis)
     {
         position = SnapToWholePixel(position);

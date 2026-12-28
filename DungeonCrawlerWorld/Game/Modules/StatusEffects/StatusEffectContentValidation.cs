@@ -11,19 +11,6 @@ namespace Game.Modules.StatusEffects;
 /// </remarks>
 internal static class StatusEffectContentValidation
 {
-    /// <exception cref="InvalidOperationException">A definition's grant names a duration for an effect that takes none, naming both.</exception>
-    public static void EnsureValid(GameModuleContext context)
-    {
-        var appliers = context.StatusEffectAppliers;
-        EffectContent.ForEachEntry(context, (entry, heldBy) =>
-        {
-            foreach (var problem in ProblemsOf(appliers, entry, heldBy))
-            {
-                throw new InvalidOperationException(problem);
-            }
-        });
-    }
-
     /// <summary>Whether a grant of type may name a duration; true for one no module registers, which nothing is known of.</summary>
     public static bool TakesDuration(StatusEffectApplierRegistry appliers, StatusEffectType type) =>
         !appliers.TryGet(type, out var applier) || applier.TakesDuration;

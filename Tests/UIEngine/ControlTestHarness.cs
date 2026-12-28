@@ -124,7 +124,14 @@ internal sealed class ControlTestHarness
         Frame();
     }
 
-    /// <summary>Releases the left button where the pointer is.</summary>
+    /// <summary>Moves to position with the right button down.</summary>
+    public void HoldRight(Point position)
+    {
+        _mouse = new MouseState(position.X, position.Y, _mouse.ScrollWheelValue, ButtonState.Released, ButtonState.Released, ButtonState.Pressed, ButtonState.Released, ButtonState.Released);
+        Frame();
+    }
+
+    /// <summary>Releases the held button where the pointer is.</summary>
     public void Release()
     {
         _mouse = new MouseState(_mouse.X, _mouse.Y, _mouse.ScrollWheelValue, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);

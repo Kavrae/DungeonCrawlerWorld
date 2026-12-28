@@ -40,6 +40,7 @@ public sealed class TradeWindowController(
     ElementPoolService elementPoolService,
     InventoryWindowController inventoryWindowController,
     ShopWindowController shopWindowController,
+    ContextMenuController contextMenuController,
     MapWindow mapWindow,
     int tradeOfferPlayerEntityId,
     int tradeOfferShopEntityId,
@@ -118,6 +119,7 @@ public sealed class TradeWindowController(
         window.OnCancelClicked = HandleCancelClicked;
         window.OnCompleteClicked = HandleCompleteClicked;
         window.Closed += HandleWindowClosed;
+        DynamicHudContextMenus.WireCloseContextMenu(window, contextMenuController, _layers);
         window.Initialize();
         _layers.Add(UiLayer.DynamicHud, window);
         itemWindows.Join(window);

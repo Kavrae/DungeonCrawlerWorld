@@ -200,6 +200,24 @@ public sealed class DiagnosticsLinkTests
     }
 
     [TestMethod]
+    public void AListenerThatStopsReading_ClosesTheLink_WithOneErrorLine()
+    {
+        var errors = new StringWriter();
+        using var link = new DiagnosticsLink(UnusedLoopbackEndPoint(), DiagnosticsFeatures.Gauges, randomSeed: 1, errors);
+
+        for (var index = 0; index < DiagnosticsLink.MaximumQueuedMessages; index++)
+        {
+            link.SendPeriodicReport("{}");
+        }
+
+        Assert.AreEqual(string.Empty, errors.ToString());
+        link.SendPeriodicReport("{}");
+        link.SendPeriodicReport("{}");
+
+        Assert.HasCount(1, errors.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [TestMethod]
     [DoNotParallelize]
     public void ASeededRun_EndsOnTheSameWorld_WithTheLinkOnOrOff()
     {

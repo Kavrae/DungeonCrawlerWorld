@@ -38,7 +38,7 @@ public static class BurningEffects
 
         var timers = componentManager.GetPackedPool<BurningTimerComponent>();
         var hasTimer = timers.TryGetReadonly(entityId, out var existingTimer);
-        var stacksLanded = Math.Min(count, MaxStacks - (hasTimer ? existingTimer.StackCount : 0));
+        var stacksLanded = StacksThatLand(count, hasTimer ? existingTimer.StackCount : 0);
         if (stacksLanded <= 0)
         {
             return StatusEffectStacksApplied.Landed(0);
@@ -55,6 +55,9 @@ public static class BurningEffects
 
         return StatusEffectStacksApplied.Landed(stacksLanded);
     }
+
+    /// <summary>How many of count stacks a burn already holding heldStacks takes before MaxStacks; 0 or less when it is full.</summary>
+    internal static int StacksThatLand(int count, int heldStacks) => Math.Min(count, MaxStacks - heldStacks);
 
     private readonly struct AddStacksUpdate(byte addedStacks) : IComponentUpdater<BurningTimerComponent>
     {

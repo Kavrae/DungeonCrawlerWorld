@@ -36,6 +36,38 @@ public sealed class SplitPaneAndListEditorTests
         Assert.AreEqual(260f, changes[^1]);
     }
 
+    private sealed class LayoutCountingElement(ElementServices services) : Element(services)
+    {
+        public int Layouts { get; private set; }
+
+        protected override void RecalculateFillSize()
+        {
+            Layouts++;
+            base.RecalculateFillSize();
+        }
+    }
+
+    [TestMethod]
+    public void ASplitterHeldStill_LaysNothingOut()
+    {
+        var harness = new ControlTestHarness();
+        harness.Pool.RegisterFactory(() => new LayoutCountingElement(TestElementServices.For(harness.Pool, TestFonts.Shared)));
+        var split = AddSplit(harness, SplitOrientation.SideBySide, SplitSizedPane.First, 200);
+        var content = harness.Pool.CreateElement<LayoutCountingElement>(split.FirstPane, new ElementOptions { Layout = new ElementLayoutOptions { DisplayMode = ElementDisplayMode.Fill } });
+        split.FirstPane.AddChild(content);
+        var splitter = SplitterCentre(split);
+        harness.Hold(splitter);
+        harness.MoveHeld(splitter + new Point(40, 0));
+        var layouts = content.Layouts;
+
+        harness.MoveHeld(splitter + new Point(40, 0));
+        harness.MoveHeld(splitter + new Point(40, 0));
+        Assert.AreEqual(layouts, content.Layouts);
+
+        harness.MoveHeld(splitter + new Point(60, 0));
+        Assert.IsGreaterThan(layouts, content.Layouts);
+    }
+
     [TestMethod]
     public void TheSplitter_StopsAtEitherPanesMinimum()
     {

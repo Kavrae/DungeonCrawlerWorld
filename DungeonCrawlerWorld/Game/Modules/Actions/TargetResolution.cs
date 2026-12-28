@@ -424,9 +424,7 @@ public sealed class TargetResolution(
         var offset = default(Vector2Byte);
         if (transforms.TryGetReadonly(markedEntityId, out var markedTransform))
         {
-            offset = new Vector2Byte(
-                (byte)System.Math.Clamp(aimedTile.X - markedTransform.Position.X, 0, markedTransform.Size.X - 1),
-                (byte)System.Math.Clamp(aimedTile.Y - markedTransform.Position.Y, 0, markedTransform.Size.Y - 1));
+            offset = TileFootprint.NearestTileOffset(markedTransform.Position, markedTransform.Size, aimedTile);
         }
 
         return new TargetSelection(TargetingMode.Target, aimedTile, entityKeys.GetKey(markedEntityId), offset, TargetSelection.ClampToUShort(spec.MaximumRange), TargetSelection.ClampToUShort(spec.AreaSize));

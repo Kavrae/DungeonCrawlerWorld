@@ -38,7 +38,7 @@ public sealed class TradeWindowTests
 
     private static readonly Guid PotionItemId = Guid.NewGuid();
 
-    /// <summary>A second, independent item -- only used by tests that need two sides' Values to come from items priced against *separate* stock counts (GetEffectiveShopStock sums per itemDefinitionId, so reusing PotionItemId on both sides would have each side's own stock count bleed into the other's price).</summary>
+    /// <summary>A second, independent item -- only used by tests that need two sides' Values to come from items priced against *separate* stock counts (ShopDeals.ShopStockOf sums per itemDefinitionId, so reusing PotionItemId on both sides would have each side's own stock count bleed into the other's price).</summary>
     private static readonly Guid GadgetItemId = Guid.NewGuid();
 
     /// <summary>PreferredStockLevel 50 keeps every stock level this file's tests touch (well under 25, the Desperate/Understocked boundary -- see ShopStockPricingTests' own precedent) inside a single, easy-to-hand-verify band, avoiding the preferredStockLevel-0 "any stock reads as Flooded" edge case UiInputControllerTests' own trade harness deliberately exercises instead.</summary>
@@ -179,7 +179,7 @@ public sealed class TradeWindowTests
         // 10 GoldValue * 0.90 SellMultiplier = 9G/unit -- matches ShopStockPricingTests' own
         // ComputeBulkBuyPrice_SingleUnitInsideNormalBand_MatchesFlatShopPrice precedent. Selling
         // from the trade-player column never touches the real shop's own stock count (only the
-        // shop-side column does, see GetEffectiveShopStock), so this 50 is purely a pricing anchor.
+        // shop-side column does, see ShopDeals.ShopStockOf), so this 50 is purely a pricing anchor.
         Assert.AreEqual("97G", window.PlayerValueText, "10 units * 9G + 7G footer Gold = 97G.");
         Assert.AreEqual("0G", window.ShopValueText);
     }
@@ -195,7 +195,7 @@ public sealed class TradeWindowTests
         window.Update(new GameTime());
 
         // Effective stock (real shop's 50 + trade-shop column's own 3) = 53, still inside Normal --
-        // flat 10 GoldValue * 1.10 BuyMultiplier = 11G/unit. Confirms GetEffectiveShopStock's own
+        // flat 10 GoldValue * 1.10 BuyMultiplier = 11G/unit. Confirms ShopDeals.ShopStockOf's own
         // correction is wired in here too, not just InventoryGridContent's cells -- without it,
         // this would price against the real shop's bare 50 (still Normal here, so wouldn't actually
         // catch a regression on its own) rather than 53.

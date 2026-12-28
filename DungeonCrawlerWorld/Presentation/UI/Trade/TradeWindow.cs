@@ -209,7 +209,7 @@ public sealed class TradeWindow(
             return false;
         }
 
-        return !_currencyView.TryGetCurrency(tradeEntityId, out var currency) || (currency.Gold == 0 && currency.Credits == 0);
+        return !_currencyView.TryGetCurrency(tradeEntityId, out var currency) || currency.IsEmpty();
     }
 
     /// <summary>The trade as a shop deal: each column's stacks and Gold, offered by its trade-offer entity -- what the header values show, Complete is enabled by, and Complete completes (ShopCommands).</summary>
@@ -297,30 +297,7 @@ public sealed class TradeWindow(
         _currencyCommands.MoveCurrency(_playerSideEntityId, world.PlayerEntityId, CurrencyType.Gold, TransferAmount.Whole);
         _currencyCommands.MoveCurrency(_shopSideEntityId, _shopEntityId, CurrencyType.Gold, TransferAmount.Whole);
 
-        var valuation = _shopCommands.EvaluateDeal(BuildDeal());
-        var playerValue = valuation.PlayerOfferValue;
-        var shopValue = valuation.ShopOfferValue;
-
-        if (shopValue > playerValue)
-        {
-            var deficit = shopValue - playerValue;
-            _currencyView.TryGetCurrency(world.PlayerEntityId, out var realPlayerCurrency);
-            var moveAmount = System.Math.Min(deficit, realPlayerCurrency.Gold);
-            if (moveAmount > 0)
-            {
-                _currencyCommands.TryTransfer(world.PlayerEntityId, _playerSideEntityId, CurrencyType.Gold, moveAmount);
-            }
-        }
-        else if (playerValue > shopValue)
-        {
-            var deficit = playerValue - shopValue;
-            _currencyView.TryGetCurrency(_shopEntityId, out var realShopCurrency);
-            var moveAmount = System.Math.Min(deficit, realShopCurrency.Gold);
-            if (moveAmount > 0)
-            {
-                _currencyCommands.TryTransfer(_shopEntityId, _shopSideEntityId, CurrencyType.Gold, moveAmount);
-            }
-        }
+        _shopCommands.StageBalancingGold(BuildDeal());
     }
 
     /// <summary>

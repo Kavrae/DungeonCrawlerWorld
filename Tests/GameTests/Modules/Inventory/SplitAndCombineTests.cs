@@ -197,4 +197,16 @@ public sealed class SplitAndCombineTests
     {
         public bool Matches(in InventoryItemStackComponent stack) => true;
     }
+
+    [TestMethod]
+    public void AUnitChangedInItsHoldersHands_KeepsWhenItWasAcquired()
+    {
+        var older = Give(20);
+        InventoryActions.AddItem(_components, PlayerEntityId, Guid.NewGuid(), 1);
+
+        var cooling = InventoryActions.MoveOneUnitIntoCooldown(_components, PlayerEntityId, older, cooldownReadyAtFrame: 500);
+
+        Assert.AreNotEqual(older, cooling);
+        Assert.AreEqual(StackOf(older).AcquiredSequence, StackOf(cooling).AcquiredSequence);
+    }
 }

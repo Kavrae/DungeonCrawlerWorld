@@ -143,7 +143,7 @@ public sealed class ShopStockPricingTests
     /// Reproduces the trade window's own "buying 5 scrolls back out of the trade column only
     /// charges for 1" bug: the entity-based overload derives currentStock from whatever's literally
     /// on shopEntityId's own component pool, which reads 0 once a whole stack has physically moved
-    /// off it (see InventoryGridContent.GetEffectiveShopStock's own doc comment) -- clamping the
+    /// off it (see ShopDeals.ShopStockOf) -- clamping the
     /// bulk-price walk down to a single stock level and pricing only 1 unit regardless of quantity.
     /// The explicit-stock overload, fed the correct effective stock (as if the stack had never
     /// left), must price the same as if it genuinely were still sitting on the shop.

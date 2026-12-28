@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
 using Game.Modules.Currency.Components;
@@ -15,13 +16,13 @@ public sealed class ItemPileContents(ComponentManager componentManager, ItemCata
 
     /// <summary>The one item every stack entityId holds is of; false when it holds none, two different ones, or any Gold or Credits.</summary>
     /// <remarks>What sets units of one item apart (a lit idol, a wand's charges) doesn't make them different items.</remarks>
-    public bool TryGetOnlyItem(int entityId, out ItemDefinition item)
+    public bool TryGetOnlyItem(int entityId, [MaybeNullWhen(false)] out ItemDefinition item)
     {
-        item = null!;
+        item = null;
         var inventoryStacks = _inventoryStacks ??= componentManager.GetMultiPool<InventoryItemStackComponent>();
         var currencies = _currencies ??= componentManager.GetPackedPool<CurrencyComponent>();
         var denseIndex = inventoryStacks.GetFirstDenseIndex(entityId);
-        if (denseIndex == -1 || (currencies.TryGetReadonly(entityId, out var currency) && (currency.Gold > 0 || currency.Credits > 0)))
+        if (denseIndex == -1 || (currencies.TryGetReadonly(entityId, out var currency) && !currency.IsEmpty()))
         {
             return false;
         }

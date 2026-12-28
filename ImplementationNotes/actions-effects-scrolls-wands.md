@@ -14,7 +14,8 @@
 - `ScrollMasteryEffects`: 200 uses of scrolls sharing a `SpellId` permanently grants that spell
   (`ActionCatalog` lookup, else synthesized from the scroll's `ItemDefinition`).
 - `AuraSourceGrant`: permanent flip-toggle (`DurationFrames: null`, `AuraSourceEffects.Toggle`) or
-  timed grant-refresh (`AuraSourceEffects.Apply` + `AuraSourceExpiryComponent`/System). Always targets
+  timed grant-refresh (`AuraSourceEffects.Apply` + `ExpireAt`: one `AuraSourceExpiryComponent` per aura, so timed
+  sources of two auras each end in their own time). Always targets
   `context.TargetEntityId` -- no separate Source/Target field (tried, removed); self-targeting is a
   Self-shaped `TargetingSpec` instead.
 - `WandActivator`: per-instance `Charges`/`MaxCharges` fixed at grant off Intelligence

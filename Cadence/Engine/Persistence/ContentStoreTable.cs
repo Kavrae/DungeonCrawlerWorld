@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Engine.Content;
 
@@ -86,7 +87,7 @@ public sealed class ContentStoreTable<T>
     public IReadOnlyCollection<Guid> OverriddenIds => _overriddenIds;
 
     /// <summary>The master or mod definition of id, under any override the save holds; false when no lower layer has one.</summary>
-    public bool TryGetLower(Guid id, out T definition) => _tryGetLower(id, out definition);
+    public bool TryGetLower(Guid id, [MaybeNullWhen(false)] out T definition) => _tryGetLower(id, out definition);
 
     /// <summary>The Guid CreatePersistent gives definition: a hash of its canonical line with an empty id, whatever its own id is.</summary>
     public Guid DerivedIdOf(T definition) =>
@@ -275,5 +276,5 @@ public sealed record ContentStoreTableRules<T>(
     Func<T, IReadOnlyList<string>> ProblemsOf)
     where T : class
 {
-    public delegate bool TryGetDefinition(Guid id, out T definition);
+    public delegate bool TryGetDefinition(Guid id, [MaybeNullWhen(false)] out T definition);
 }

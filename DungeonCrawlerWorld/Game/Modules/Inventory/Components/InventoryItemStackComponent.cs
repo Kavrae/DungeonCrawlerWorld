@@ -29,8 +29,10 @@ namespace Game.Modules.Inventory.Components;
 /// only ever mutates that stack's Quantity in place, so its original timestamp is
 /// never touched -- and InventoryActions.MoveUnits moves a whole stack by copying this whole
 /// struct verbatim, so a transferred stack normally keeps the timestamp it already had. It has a
-/// setter (unlike the otherwise-identical-shaped StackInstanceId, which never changes) for exactly
-/// one exception: MoveUnits re-stamps it to "now" when the destination is the player --
+/// setter (unlike the otherwise-identical-shaped StackInstanceId, which never changes) for two
+/// exceptions. A stack made of units its entity already held -- split off, or changed one at a time
+/// (SplitStack, MoveOneUnit, MoveOneUnitIntoCooldown) -- takes the one they came from's, since using
+/// an item acquires nothing. And MoveUnits re-stamps it to "now" when the destination is the player --
 /// looting an item into the player's own inventory reads as a fresh acquisition for sort purposes,
 /// regardless of how long it sat in a corpse or another entity's inventory first. Powers the
 /// "recently acquired" sort (see InventorySortOrder.RecentlyAcquiredDescending).

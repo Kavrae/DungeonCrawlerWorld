@@ -651,17 +651,5 @@ public sealed class MapPreviewWindow(ElementServices services, AreaPreviewCache 
         CellDetails?.ShowLines(lines);
     }
 
-    private TextWindow CreateLine(float width, string text, Color color)
-    {
-        var line = ElementPoolService.CreateElement<TextWindow>(this, new ElementOptions
-        {
-            Layout = new ElementLayoutOptions { Size = new Vector2(width, RowHeight), MinimumSize = new Vector2(width, RowHeight), MaximumSize = new Vector2(width, RowHeight), DisplayMode = ElementDisplayMode.Fixed },
-            Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
-            Content = new ElementContentOptions { ContentColor = Color.Transparent },
-            Text = new TextOptions { Text = text, TextColor = color },
-        });
-        line.ContentFont = _sections.BodyFont;
-        AddChild(line);
-        return line;
-    }
+    private TextWindow CreateLine(float width, string text, Color color) => _sections.BuildTextLine(this, width, text, color);
 }

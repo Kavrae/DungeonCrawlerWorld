@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Engine.ECS.Systems;
 using Engine.Tags;
 using Engine.Text;
@@ -82,9 +83,6 @@ public sealed class HotbarContent(
     /// <summary>A slot's icon and the border around it.</summary>
     public static readonly Vector2 SlotSize = new(IconPixels + SlotBorderPixels * 2, IconPixels + SlotBorderPixels * 2);
 
-    /// <summary>Fallback only -- every real entity that can open a hotbar gets one from PlayerKit. Matches Expansion's old fixed slot count, so a missing component still shows a sensible bar rather than an empty/degenerate one.</summary>
-    private const short DefaultUnlockedExpansionSlots = 10;
-
     private Vector2 OverlayPadding = new(4f, 2f);
     private const float CountdownTextGap = 2f;
     private const float DisabledSlotAlpha = 0.5f;
@@ -117,14 +115,14 @@ public sealed class HotbarContent(
     internal void EndAcceptingDrag() => IsAcceptingDrag = false;
 
     /// <summary>Whether slot is inviting the drag under way to drop on it.</summary>
-    internal bool IsSlotAcceptingDrag(HotkeySlot slot) => IsAcceptingDrag && (slot != HotkeySlot.DefaultAttack || _isDefaultAttackAcceptingDrag);
+    internal bool IsSlotAcceptingDrag(HotkeySlot slot) => IsAcceptingDrag && !IsSlotLocked(slot) && (slot != HotkeySlot.DefaultAttack || _isDefaultAttackAcceptingDrag);
 
-    /// <summary>Whether slot can hold the kind of thing drag carries, and for an action, that action (HotkeyBindingCommands).</summary>
+    /// <summary>Whether slot is unlocked and can hold the kind of thing drag carries, and for an action, that action (HotkeyBindingCommands).</summary>
     internal bool CanSlotHold(HotkeySlot slot, DragPayload drag) => CanSlotHold(slot, drag.ActionId);
 
-    private bool CanSlotHold(HotkeySlot slot, Guid? actionId) => actionId is { } action
+    private bool CanSlotHold(HotkeySlot slot, Guid? actionId) => !IsSlotLocked(slot) && (actionId is { } action
         ? hotkeyBindingCommands.CanBindAction(world.PlayerEntityId, slot, action)
-        : !HotkeyBindingCommands.HoldsOnlyActions(slot);
+        : !HotkeyBindingCommands.HoldsOnlyActions(slot));
 
     private readonly RadialFillRenderer _radialFill = new(spriteSheetService);
 
@@ -134,12 +132,15 @@ public sealed class HotbarContent(
     private SpriteFontBase _quantityFont = null!;
     private SpriteFontBase _countdownFont = null!;
 
-    /// <summary>What a slot holds and whether it can be used: at most one of Action, Item (with its Stack) and Command is set.</summary>
-    /// <param name="IsActive">Usable: neither locked nor blocked. How that reads is the drawing's to decide (SlotOpacity).</param>
-    private readonly record struct SlotState(bool IsActive, ActionDefinition? Action = null, Guid ActionId = default, ItemDefinition? Item = null, InventoryItemStackComponent Stack = default, MenuCommand? Command = null)
+    /// <summary>What a slot is bound to, resolved: at most one of Action, Item (with its Stack) and Command is set, and none when it is bound to nothing or to something that is gone.</summary>
+    private readonly record struct SlotContents(ActionDefinition? Action = null, Guid ActionId = default, ItemDefinition? Item = null, InventoryItemStackComponent Stack = default, MenuCommand? Command = null)
     {
         public bool IsBound => Action is not null || Item is not null || Command is not null;
     }
+
+    /// <summary>What a slot holds and whether it can be used.</summary>
+    /// <param name="IsActive">Usable: neither locked nor blocked. How that reads is the drawing's to decide (SlotOpacity).</param>
+    private readonly record struct SlotState(bool IsActive, SlotContents Contents = default);
 
     /// <summary>Each slot's state, resolved once per Update (RefreshSlotStates) and only read by Draw.</summary>
     private readonly Dictionary<HotkeySlot, SlotState> _slotStates = [];
@@ -157,10 +158,10 @@ public sealed class HotbarContent(
     public event Action<HotkeySlot, Point>? SlotRightClicked;
 
     /// <summary>Read at construction (not deferred to Initialize/Update) specifically so ShellBootstrapper can read a correct Size immediately after `new HotbarContent(...)`, before the host Window -- which needs that Size to construct itself -- exists at all. Field initializers can't reference another instance field (only the primary constructor's own parameters), hence re-resolving the pool from componentManager here rather than reusing _hotkeyExpansionUnlocks.</summary>
-    private short _unlockedExpansionSlots = GetUnlockedExpansionSlots(hotkeyBindingView, world.PlayerEntityId);
+    private short _unlockedExpansionSlots = HotkeySlotLayout.UnlockedExpansionSlotsOf(hotkeyBindingView, world.PlayerEntityId);
 
-    private int _lastLayoutRowsVisible = GetExpansionRowsVisible(GetUnlockedExpansionSlots(hotkeyBindingView, world.PlayerEntityId));
-    private int _lastLayoutPagesVisible = GetExpansionPagesVisible(GetUnlockedExpansionSlots(hotkeyBindingView, world.PlayerEntityId));
+    private int _lastLayoutRowsVisible = GetExpansionRowsVisible(HotkeySlotLayout.UnlockedExpansionSlotsOf(hotkeyBindingView, world.PlayerEntityId));
+    private int _lastLayoutPagesVisible = GetExpansionPagesVisible(HotkeySlotLayout.UnlockedExpansionSlotsOf(hotkeyBindingView, world.PlayerEntityId));
 
     /// <summary>The bar's current total bounding size -- depends on how many Expansion pages are currently revealed, so unlike most HUD content's Size this is an instance property, not a static constant.</summary>
     public Vector2 Size => ComputeSize(GetExpansionPagesVisible(_unlockedExpansionSlots));
@@ -189,10 +190,6 @@ public sealed class HotbarContent(
     private static int GetExpansionPagesVisible(short unlockedSlots) =>
         unlockedSlots > HotbarChrome.SlotsPerExpansionPage ? HotbarChrome.MaxExpansionPages : 1;
 
-    /// <summary>playerEntityId can still be World's unset sentinel (-1) here -- ShellBootstrapper constructs this class (and reads its Size) before GameLoop's first Update actually spawns the player (see FloorBuilder.CreatePlayer), so a negative id must fall back the same as "no component" rather than indexing the pool with it.</summary>
-    private static short GetUnlockedExpansionSlots(HotkeyBindingView hotkeyBindingView, int playerEntityId) =>
-        playerEntityId >= 0 && hotkeyBindingView.TryGetUnlockedExpansionSlots(playerEntityId, out var unlockedSlotCount) ? unlockedSlotCount : DefaultUnlockedExpansionSlots;
-
     public void Initialize(Window hostWindow)
     {
         _hostWindow = hostWindow;
@@ -209,7 +206,7 @@ public sealed class HotbarContent(
 
     public void Update(GameTime gameTime)
     {
-        _unlockedExpansionSlots = GetUnlockedExpansionSlots(hotkeyBindingView, world.PlayerEntityId);
+        _unlockedExpansionSlots = HotkeySlotLayout.UnlockedExpansionSlotsOf(hotkeyBindingView, world.PlayerEntityId);
         RefreshLayoutIfChanged();
         RefreshSlotStates();
     }
@@ -217,8 +214,7 @@ public sealed class HotbarContent(
     /// <summary>
     /// What each slot holds, and whether it is disabled -- locked (see IsSlotLocked), or an action or item the player
     /// can't use right now (its ActivationBlocker) -- is entirely decided here, once per frame, not inside Draw.
-    /// playerEntityId can still be -1 on the very first Update (see GetUnlockedExpansionSlots'
-    /// own doc comment on why) -- skip entirely rather than indexing the component pools with it;
+    /// playerEntityId can still be -1 on the very first Update (see HotkeySlotLayout.UnlockedExpansionSlotsOf) -- skip entirely rather than indexing the component pools with it;
     /// SlotStateOf keeps every slot looking empty and active for
     /// that one frame, which is harmless since nothing meaningful is bound before the player
     /// exists anyway.
@@ -240,20 +236,35 @@ public sealed class HotbarContent(
     /// <summary>slot's state now. An empty slot that isn't locked is active: nothing to fade.</summary>
     private SlotState ResolveSlotState(int playerEntityId, HotkeySlot slot)
     {
-        var isUnlocked = !IsSlotLocked(slot);
+        var contents = ContentsOf(playerEntityId, slot);
+        return new SlotState(!IsSlotLocked(slot) && BlockerOf(playerEntityId, contents) == ActivationBlocker.None && contents.Command?.CanRun() != false, contents);
+    }
+
+    /// <summary>What slot is bound to now.</summary>
+    private SlotContents ContentsOf(int playerEntityId, HotkeySlot slot)
+    {
         if (hotkeyBindingView.TryGetBoundAction(playerEntityId, slot, out var actionId) && actionStateView.TryGetEffectiveAction(playerEntityId, actionId, out var action))
         {
-            return new SlotState(isUnlocked && actionStateView.GetActionBlocker(playerEntityId, actionId) == ActivationBlocker.None, Action: action, ActionId: actionId);
+            return new SlotContents(Action: action, ActionId: actionId);
         }
 
         if (hotkeyBindingView.TryGetBoundItem(playerEntityId, slot, out var stackInstanceId) && TryResolveBoundItem(playerEntityId, stackInstanceId, out var item, out var stack))
         {
-            return new SlotState(isUnlocked && actionStateView.GetItemBlocker(playerEntityId, stackInstanceId) == ActivationBlocker.None, Item: item, Stack: stack);
+            return new SlotContents(Item: item, Stack: stack);
         }
 
-        return TryGetBoundMenuCommand(playerEntityId, slot, out var command)
-            ? new SlotState(isUnlocked && command.CanRun(), Command: command)
-            : new SlotState(isUnlocked);
+        return TryGetBoundMenuCommand(playerEntityId, slot, out var command) ? new SlotContents(Command: command) : default;
+    }
+
+    /// <summary>Why the player can't use contents right now; None if they can, and always for a menu command or nothing.</summary>
+    private ActivationBlocker BlockerOf(int playerEntityId, in SlotContents contents)
+    {
+        if (contents.Action is not null)
+        {
+            return actionStateView.GetActionBlocker(playerEntityId, contents.ActionId);
+        }
+
+        return contents.Item is not null ? actionStateView.GetItemBlocker(playerEntityId, contents.Stack.StackInstanceId) : ActivationBlocker.None;
     }
 
     private SlotState SlotStateOf(HotkeySlot slot) => _slotStates.GetValueOrDefault(slot, new SlotState(IsActive: true));
@@ -275,27 +286,14 @@ public sealed class HotbarContent(
 
     /// <summary>Whether slot holds an action, item stack or menu command that resolves, as of the last Update -- exactly when TryGetSlotSummary has something to describe, without building its text.</summary>
     /// <remarks>Read every frame the cursor rests on the hotbar, so it's the answer RefreshSlotStates already resolved rather than a fresh binding lookup.</remarks>
-    internal bool IsSlotBound(HotkeySlot slot) => SlotStateOf(slot).IsBound;
+    internal bool IsSlotBound(HotkeySlot slot) => SlotStateOf(slot).Contents.IsBound;
 
     /// <summary>Why the player can't use what slot holds right now (None if they can, and always for a menu command) -- false if the slot holds nothing. The blocker TryGetSlotSummary reports, without building its text.</summary>
-    internal bool TryGetSlotBlocker(HotkeySlot slot, out ActivationBlocker blocker) => TryGetSlotBlocker(world.PlayerEntityId, slot, out blocker);
-
-    private bool TryGetSlotBlocker(int playerEntityId, HotkeySlot slot, out ActivationBlocker blocker)
+    internal bool TryGetSlotBlocker(HotkeySlot slot, out ActivationBlocker blocker)
     {
-        if (hotkeyBindingView.TryGetBoundAction(playerEntityId, slot, out var actionId) && actionStateView.TryGetEffectiveAction(playerEntityId, actionId, out _))
-        {
-            blocker = actionStateView.GetActionBlocker(playerEntityId, actionId);
-            return true;
-        }
-
-        if (hotkeyBindingView.TryGetBoundItem(playerEntityId, slot, out var stackInstanceId) && TryResolveBoundItem(playerEntityId, stackInstanceId, out _, out _))
-        {
-            blocker = actionStateView.GetItemBlocker(playerEntityId, stackInstanceId);
-            return true;
-        }
-
-        blocker = ActivationBlocker.None;
-        return TryGetBoundMenuCommand(playerEntityId, slot, out _);
+        var contents = ContentsOf(world.PlayerEntityId, slot);
+        blocker = BlockerOf(world.PlayerEntityId, contents);
+        return contents.IsBound;
     }
 
     /// <summary>Unlocking more Expansion slots is rare and permanent (see HotkeyExpansion.Apply), so this only actually resizes/repositions the host window on the frame the row/page count changes, not every frame -- centered horizontally and anchored to the same bottom margin as before, recomputed against the new Size so the bar grows wider as page 2 appears (see ShellBootstrapper, which sizes/positions the window identically at construction).</summary>
@@ -455,34 +453,27 @@ public sealed class HotbarContent(
     /// <summary>A right tap on slot's element, at position -- raises SlotRightClicked.</summary>
     internal void RightClickSlot(HotkeySlot slot, Point position) => SlotRightClicked?.Invoke(slot, position);
 
-    /// <summary>Whether slot holds a toggle, and whether it is on -- false for anything else, or nothing.</summary>
     /// <summary>The tags of what slot holds -- the player's effective action or the bound stack's effective item -- empty for an empty slot.</summary>
     internal GameplayTagSet GetSlotTags(HotkeySlot slot)
     {
-        var playerEntityId = world.PlayerEntityId;
-        if (hotkeyBindingView.TryGetBoundAction(playerEntityId, slot, out var actionId) && actionStateView.TryGetEffectiveAction(playerEntityId, actionId, out var action))
-        {
-            return action.Tags;
-        }
-
-        return hotkeyBindingView.TryGetBoundItem(playerEntityId, slot, out var stackInstanceId) && TryResolveBoundItem(playerEntityId, stackInstanceId, out var item, out _)
-            ? item.Tags
-            : GameplayTagSet.Empty;
+        var contents = ContentsOf(world.PlayerEntityId, slot);
+        return contents.Action?.Tags ?? contents.Item?.Tags ?? GameplayTagSet.Empty;
     }
 
+    /// <summary>Whether slot holds a toggle, and whether it is on -- false for anything else, or nothing.</summary>
     /// <param name="placesOnTile">Whether turning it on in Ground mode puts something on a tile (ToggleArming.PlacesOnTile); always for an item.</param>
     internal bool TryGetSlotToggle(HotkeySlot slot, out bool isOn, out bool placesOnTile)
     {
         placesOnTile = true;
-        var playerEntityId = world.PlayerEntityId;
-        if (hotkeyBindingView.TryGetBoundAction(playerEntityId, slot, out var actionId) && actionStateView.TryGetEffectiveAction(playerEntityId, actionId, out var action))
+        var contents = ContentsOf(world.PlayerEntityId, slot);
+        if (contents.Action is { } action)
         {
-            isOn = actionStateView.IsActionToggledOn(playerEntityId, actionId);
+            isOn = actionStateView.IsActionToggledOn(world.PlayerEntityId, contents.ActionId);
             placesOnTile = ToggleArming.PlacesOnTile(action);
             return action.Toggle is not null;
         }
 
-        if (hotkeyBindingView.TryGetBoundItem(playerEntityId, slot, out var stackInstanceId) && TryResolveBoundItem(playerEntityId, stackInstanceId, out var item, out _))
+        if (contents.Item is { } item)
         {
             isOn = ToggleText.IsLit(item);
             return item.Toggle is not null;
@@ -509,37 +500,16 @@ public sealed class HotbarContent(
     internal bool TryGetSlotSummary(HotkeySlot slot, out string title, out FormattedText summary, out ActivationBlocker blocker)
     {
         var playerEntityId = world.PlayerEntityId;
-
-        if (hotkeyBindingView.TryGetBoundAction(playerEntityId, slot, out var actionId) &&
-            actionStateView.TryGetEffectiveAction(playerEntityId, actionId, out var action))
+        var contents = ContentsOf(playerEntityId, slot);
+        blocker = BlockerOf(playerEntityId, contents);
+        (title, summary) = contents switch
         {
-            title = action.Name;
-            summary = SummaryWithStateAndCostLines(action, actionStateView.IsActionToggledOn(playerEntityId, actionId));
-            blocker = actionStateView.GetActionBlocker(playerEntityId, actionId);
-            return true;
-        }
-
-        if (hotkeyBindingView.TryGetBoundItem(playerEntityId, slot, out var stackInstanceId) &&
-            TryResolveBoundItem(playerEntityId, stackInstanceId, out var item, out _))
-        {
-            title = item.Name;
-            summary = SummaryWithStateAndCostLines(item, ToggleText.IsLit(item));
-            blocker = actionStateView.GetItemBlocker(playerEntityId, stackInstanceId);
-            return true;
-        }
-
-        if (TryGetBoundMenuCommand(playerEntityId, slot, out var command))
-        {
-            title = command.Name;
-            summary = command.Description;
-            blocker = ActivationBlocker.None;
-            return true;
-        }
-
-        title = string.Empty;
-        summary = FormattedText.Empty;
-        blocker = ActivationBlocker.None;
-        return false;
+            { Action: { } action } => (action.Name, SummaryWithStateAndCostLines(action, actionStateView.IsActionToggledOn(playerEntityId, contents.ActionId))),
+            { Item: { } item } => (item.Name, SummaryWithStateAndCostLines(item, ToggleText.IsLit(item))),
+            { Command: { } command } => (command.Name, command.Description),
+            _ => (string.Empty, FormattedText.Empty),
+        };
+        return contents.IsBound;
     }
 
     /// <summary>definition's summary, with "Active" ahead of it while a toggle is on, and what using it takes after it (CostText).</summary>
@@ -607,7 +577,29 @@ public sealed class HotbarContent(
     internal void UnbindMenuCommandSlot(HotkeySlot slot) => hotkeyBindingCommands.UnbindMenuCommand(world.PlayerEntityId, slot);
 
     /// <summary>Removes slot's binding of any kind -- its context menu's Unbind.</summary>
-    internal void ClearSlot(HotkeySlot slot) => hotkeyBindingCommands.ClearSlot(world.PlayerEntityId, slot);
+    internal void ClearSlot(HotkeySlot slot) => ChangeBindings(() => hotkeyBindingCommands.ClearSlot(world.PlayerEntityId, slot));
+
+    /// <summary>Runs change, then lets go of the armed slot if it no longer holds what was armed from it: that stays armed, confirmed by a map click, and the slot's next press is for what it holds now.</summary>
+    private void ChangeBindings(Action change)
+    {
+        if (mapViewState.ArmedSlot is not { } armedSlot)
+        {
+            change();
+            return;
+        }
+
+        var armedBinding = BindingOf(armedSlot);
+        change();
+        if (BindingOf(armedSlot) != armedBinding)
+        {
+            mapViewState.ArmedSlot = null;
+        }
+    }
+
+    private (Guid? ActionId, uint? StackInstanceId, Guid? MenuCommandId) BindingOf(HotkeySlot slot) => (
+        TryGetBoundActionId(slot, out var actionId) ? actionId : null,
+        TryGetBoundItemStackInstanceId(slot, out var stackInstanceId) ? stackInstanceId : null,
+        hotkeyBindingView.TryGetBoundMenuCommand(world.PlayerEntityId, slot, out var menuCommandId) ? menuCommandId : null);
 
     /// <summary>
     /// Resolves a completed content-drag drop in one call -- unbinds originSlot first (if the
@@ -636,6 +628,11 @@ public sealed class HotbarContent(
             return;
         }
 
+        ChangeBindings(() => MoveBinding(originSlot, destinationSlot, actionId, stackInstanceId, menuCommandId));
+    }
+
+    private void MoveBinding(HotkeySlot? originSlot, HotkeySlot? destinationSlot, Guid? actionId, uint? stackInstanceId, Guid? menuCommandId)
+    {
         if (originSlot is { } slot)
         {
             if (actionId is not null)
@@ -675,10 +672,7 @@ public sealed class HotbarContent(
     /// <summary>A slot's drawn numbers -- its cost badges, its quantity or charges and its countdown -- each rebuilt and measured only when its number changes, not every frame the bar is drawn.</summary>
     private sealed class SlotTextCaches
     {
-        public KeyedCache<float, string> ManaCost { get; } = new();
-        public TextSizeCache ManaCostSize { get; } = new();
-        public KeyedCache<float, string> HealthCost { get; } = new();
-        public TextSizeCache HealthCostSize { get; } = new();
+        public CostBadges Costs { get; } = new();
         public KeyedCache<(bool IsWand, int Count, int MaximumCharges), string> Quantity { get; } = new();
         public TextSizeCache QuantitySize { get; } = new();
         public TextSizeCache SmallQuantitySize { get; } = new();
@@ -706,27 +700,27 @@ public sealed class HotbarContent(
         var state = SlotStateOf(slot);
         var alpha = AlphaFor(state.IsActive);
 
-        if (state.Action is { } action)
+        if (state.Contents.Action is { } action)
         {
             var fillPercentage = state.IsActive ? ActionSlotFill.Of(actionStateView, _actions, playerEntityId, action, simulationClock.CurrentFrame) : 0f;
             DrawIcon(spriteBatch, action.SpriteId, action.Glyph, action.GlyphColor, fillPercentage, contentBounds, alpha);
 
-            if (actionStateView.IsActionToggledOn(playerEntityId, state.ActionId))
+            if (actionStateView.IsActionToggledOn(playerEntityId, state.Contents.ActionId))
             {
                 ToggleActiveMarker.Draw(spriteBatch, contentBounds, alpha);
             }
         }
-        else if (state.Item is { } item)
+        else if (state.Contents.Item is { } item)
         {
-            var fillPercentage = state.IsActive ? ComputeItemFillPercentage(playerEntityId, item, state.Stack) : 0f;
-            DrawIcon(spriteBatch, item.SpriteId, item.Glyph, GameWindowPalette.SlotGlyphColor, fillPercentage, contentBounds, alpha);
+            var fillPercentage = state.IsActive ? ActionSlotFill.Of(actionStateView, playerEntityId, item, state.Contents.Stack, simulationClock.CurrentFrame) : 0f;
+            DrawIcon(spriteBatch, item.SpriteId, item.Glyph, item.GlyphColor, fillPercentage, contentBounds, alpha);
 
             if (ToggleText.IsLit(item))
             {
                 ToggleActiveMarker.Draw(spriteBatch, contentBounds, alpha);
             }
         }
-        else if (state.Command is { } command)
+        else if (state.Contents.Command is { } command)
         {
             DrawIcon(spriteBatch, command.SpriteId, command.Glyph, command.GlyphColor, fillPercentage: 0f, contentBounds, alpha);
         }
@@ -777,11 +771,11 @@ public sealed class HotbarContent(
     /// <summary>Whether what slot holds is the item, action or menu command selected in the inventory or the Actions window.</summary>
     private bool IsBindingSelected(HotkeySlot slot)
     {
-        var state = SlotStateOf(slot);
-        return state switch
+        var contents = SlotStateOf(slot).Contents;
+        return contents switch
         {
-            { Action: not null } => state.ActionId == mapViewState.SelectedActionId,
-            { Item: not null } => mapViewState.ItemSelection.IsSelected(world.PlayerEntityId, state.Stack.StackInstanceId),
+            { Action: not null } => contents.ActionId == mapViewState.SelectedActionId,
+            { Item: not null } => mapViewState.ItemSelection.IsSelected(world.PlayerEntityId, contents.Stack.StackInstanceId),
             { Command: { } command } => command.Id == mapViewState.SelectedMenuCommandId,
             _ => false,
         };
@@ -796,15 +790,15 @@ public sealed class HotbarContent(
         var alpha = AlphaFor(state.IsActive);
         var contentBounds = BorderThickness.Inset(slotBounds, BorderThickness.Uniform(SlotBorderSize));
 
-        if (state.Action is { } action)
+        if (state.Contents.Action is { } action)
         {
             DrawCosts(spriteBatch, slot, slotBounds, actionStateView.ActionCostsOf(playerEntityId, action.Id), alignRight: false, alpha);
         }
-        else if (state.Item is { } item)
+        else if (state.Contents.Item is { } item)
         {
-            DrawCosts(spriteBatch, slot, slotBounds, actionStateView.ItemCostsOf(playerEntityId, state.Stack.StackInstanceId), alignRight: true, alpha);
+            DrawCosts(spriteBatch, slot, slotBounds, actionStateView.ItemCostsOf(playerEntityId, state.Contents.Stack.StackInstanceId), alignRight: true, alpha);
 
-            if (QuantityTextOf(slot, item, state.Stack.Quantity) is { } quantityText)
+            if (QuantityTextOf(slot, item, state.Contents.Stack.Quantity) is { } quantityText)
             {
                 DrawQuantity(spriteBatch, SlotTextCachesFor(slot), contentBounds, quantityText, alpha);
             }
@@ -842,20 +836,13 @@ public sealed class HotbarContent(
             return true;
         }
 
-        var playerEntityId = world.PlayerEntityId;
-        var slot = slotElement.Slot;
-        if (hotkeyBindingView.TryGetBoundAction(playerEntityId, slot, out var actionId))
+        return BindingOf(slotElement.Slot) switch
         {
-            return ContextMenuActions.IsAboutAction(_contextMenus, actionId);
-        }
-
-        if (hotkeyBindingView.TryGetBoundMenuCommand(playerEntityId, slot, out var menuCommandId))
-        {
-            return ContextMenuActions.IsAboutMenuCommand(_contextMenus, menuCommandId);
-        }
-
-        return hotkeyBindingView.TryGetBoundItem(playerEntityId, slot, out var stackInstanceId)
-            && ContextMenuItemStacks.IsAbout(_contextMenus, playerEntityId, stackInstanceId);
+            { ActionId: { } actionId } => ContextMenuActions.IsAboutAction(_contextMenus, actionId),
+            { MenuCommandId: { } menuCommandId } => ContextMenuActions.IsAboutMenuCommand(_contextMenus, menuCommandId),
+            { StackInstanceId: { } stackInstanceId } => ContextMenuItemStacks.IsAbout(_contextMenus, world.PlayerEntityId, stackInstanceId),
+            _ => false,
+        };
     }
 
     /// <summary>Whether slot is bound to the player's action actionId.</summary>
@@ -885,11 +872,11 @@ public sealed class HotbarContent(
     /// id, which could find the *wrong* stack once more than one stack of the same
     /// ItemDefinitionId can exist side by side.
     /// </summary>
-    private bool TryResolveBoundItem(int playerEntityId, uint stackInstanceId, out ItemDefinition item, out InventoryItemStackComponent stack)
+    private bool TryResolveBoundItem(int playerEntityId, uint stackInstanceId, [MaybeNullWhen(false)] out ItemDefinition item, out InventoryItemStackComponent stack)
     {
         if (!inventoryView.TryGetStack(playerEntityId, stackInstanceId, out stack))
         {
-            item = null!;
+            item = null;
             return false;
         }
 
@@ -910,7 +897,7 @@ public sealed class HotbarContent(
     private void DrawKeyLabel(SpriteEffectBatch spriteBatch, Rectangle bounds, HotkeySlot slot, float alpha) =>
         HotkeyKeyLabel.Draw(spriteBatch, _overlayFont, HotkeySlotLayout.GetKeyLabel(slot), bounds, alpha);
 
-    /// <summary>Along the bottom -- what using the slot takes, from the left for an action and against the right for an item, whose count is on the left; nothing when it is free: each resource's amount in its own colour (CostBadgePalette), mana then health, to one decimal place since a modifier can leave a fraction.</summary>
+    /// <summary>Along the bottom -- what using the slot takes, from the left for an action and against the right for an item, whose count is on the left; nothing when it is free.</summary>
     private void DrawCosts(SpriteEffectBatch spriteBatch, HotkeySlot slot, Rectangle bounds, ActivationCostTotals costs, bool alignRight, float alpha)
     {
         if (costs.IsFree)
@@ -918,33 +905,9 @@ public sealed class HotbarContent(
             return;
         }
 
-        var textCaches = SlotTextCachesFor(slot);
-        var x = alignRight
-            ? bounds.Right - CostWidth(textCaches.ManaCost, textCaches.ManaCostSize, costs.Mana) - CostWidth(textCaches.HealthCost, textCaches.HealthCostSize, costs.Health)
-            : bounds.X + OverlayPadding.X;
-        x = DrawCost(spriteBatch, textCaches.ManaCost, textCaches.ManaCostSize, bounds, x, costs.Mana, CostBadgePalette.Mana, alpha);
-        DrawCost(spriteBatch, textCaches.HealthCost, textCaches.HealthCostSize, bounds, x, costs.Health, CostBadgePalette.Health, alpha);
-    }
-
-    private static string CostTextOf(KeyedCache<float, string> costText, float amount) =>
-        costText.Get(amount, static cost => cost.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture));
-
-    /// <summary>The width one resource's amount takes with the gap after it, or 0 when it is 0.</summary>
-    private float CostWidth(KeyedCache<float, string> costText, TextSizeCache costTextSize, float amount) =>
-        amount <= 0 ? 0f : costTextSize.SizeOf(_overlayFont, CostTextOf(costText, amount)).X + OverlayPadding.X;
-
-    /// <summary>One resource's amount at x along the bottom edge, or nothing when it is 0. Returns where the next one starts.</summary>
-    private float DrawCost(SpriteEffectBatch spriteBatch, KeyedCache<float, string> costText, TextSizeCache costTextSize, Rectangle bounds, float x, float amount, Color color, float alpha)
-    {
-        if (amount <= 0)
-        {
-            return x;
-        }
-
-        var text = CostTextOf(costText, amount);
-        var textSize = costTextSize.SizeOf(_overlayFont, text);
-        ContrastTextRenderer.Draw(spriteBatch, _overlayFont, text, new Vector2(x, bounds.Bottom - textSize.Y - OverlayPadding.Y), alpha, color);
-        return x + textSize.X + OverlayPadding.X;
+        var costBadges = SlotTextCachesFor(slot).Costs;
+        var left = alignRight ? bounds.Right - costBadges.WidthOf(_overlayFont, costs, OverlayPadding.X) : bounds.X + OverlayPadding.X;
+        costBadges.Draw(spriteBatch, _overlayFont, costs, left, bounds.Bottom - OverlayPadding.Y, OverlayPadding.X, alpha);
     }
 
     /// <summary>An item's count or a wand's charges, bottom left of contentBounds as an inventory cell draws it, in a smaller font only when it is wider than the slot.</summary>
@@ -963,57 +926,18 @@ public sealed class HotbarContent(
         ItemIconRenderer.DrawQuantityBadge(spriteBatch, font, text, measuredSize, contentPosition, contentSize, alpha);
     }
 
-    /// <summary>The slot's fill for an item, by the actions' rule (ActionSlotFill): the bound unit's own cooldown while it is cooling, else the shared ActionLock unless the item is FreeCast.</summary>
-    /// <remarks>
-    /// Deliberately not PotionCooldownComponent: that cooldown never blocks a second potion (see PotionCooldownEffects'
-    /// own doc comment), so masking the slot as if it were on cooldown would be actively misleading -- it gets its own
-    /// separate, informational display instead (see DrawSlotLabels' countdown text).
-    /// </remarks>
-    private float ComputeItemFillPercentage(int playerEntityId, ItemDefinition item, in InventoryItemStackComponent stack)
-    {
-        if (item.Activator is { Timing.UsesMovementCooldown: true })
-        {
-            return actionStateView.DodgeCooldownFraction(playerEntityId, simulationClock.CurrentFrame);
-        }
-
-        var cooldownFramesRemaining = stack.CooldownFramesRemaining(simulationClock.CurrentFrame);
-        if (cooldownFramesRemaining > 0 && item.Activator?.Timing.CooldownFrames is { } cooldownFrames && cooldownFrames > 0)
-        {
-            return System.Math.Min(1f, (float)cooldownFramesRemaining / cooldownFrames);
-        }
-
-        if (item.Activator?.Timing.Category != ActionTimingCategory.FreeCast &&
-            actionStateView.TryGetActionLock(playerEntityId, out var actionLock) && actionLock.CurrentLockTotalFrames > 0)
-        {
-            return (float)ActionLockGate.FramesRemaining(actionLock, simulationClock.CurrentFrame) / actionLock.CurrentLockTotalFrames;
-        }
-
-        return 0f;
-    }
-
     /// <summary>Picks up the item, action or menu command bound to slot, at IconSize; dragging it anywhere unbinds that slot (see HotbarBindingDropHandler).</summary>
     /// <remarks>The drag names no inventory as its origin and carries no amount, whichever keys are held: the item itself never moves, wherever it is dropped.</remarks>
     internal bool TryBeginSlotDrag(HotkeySlot slot, out ContentDragStart start)
     {
-        if (TryGetBoundItemStackInstanceId(slot, out var boundStackInstanceId))
+        var (actionId, stackInstanceId, menuCommandId) = BindingOf(slot);
+        if (actionId is null && stackInstanceId is null && menuCommandId is null)
         {
-            start = new ContentDragStart(new DragPayload(DragPayloadOrigin.HotbarSlot, ItemStackInstanceId: boundStackInstanceId, OriginSlot: slot), IconSize);
-            return true;
+            start = default;
+            return false;
         }
 
-        if (TryGetBoundActionId(slot, out var boundActionId))
-        {
-            start = new ContentDragStart(new DragPayload(DragPayloadOrigin.HotbarSlot, ActionId: boundActionId, OriginSlot: slot), IconSize);
-            return true;
-        }
-
-        if (hotkeyBindingView.TryGetBoundMenuCommand(world.PlayerEntityId, slot, out var boundMenuCommandId))
-        {
-            start = new ContentDragStart(new DragPayload(DragPayloadOrigin.HotbarSlot, MenuCommandId: boundMenuCommandId, OriginSlot: slot), IconSize);
-            return true;
-        }
-
-        start = default;
-        return false;
+        start = new ContentDragStart(new DragPayload(DragPayloadOrigin.HotbarSlot, ActionId: actionId, ItemStackInstanceId: stackInstanceId, MenuCommandId: menuCommandId, OriginSlot: slot), IconSize);
+        return true;
     }
 }

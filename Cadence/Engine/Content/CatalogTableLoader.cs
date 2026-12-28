@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Engine.Modules;
 
 namespace Engine.Content;
@@ -40,7 +41,7 @@ public sealed class CatalogTableLoader<T, TSummary>(Func<IndexedContentTable<T, 
         }
     }
 
-    public bool TryResolve(Guid id, out T definition)
+    public bool TryResolve(Guid id, [MaybeNullWhen(false)] out T definition)
     {
         var records = table();
         if (!records.IsDecoded(id) && records.Has(id))
@@ -54,7 +55,7 @@ public sealed class CatalogTableLoader<T, TSummary>(Func<IndexedContentTable<T, 
         }
 
         registerWhatItHolds(definition);
-        catalog.Register(definition);
+        catalog.RegisterSummarized(definition);
         return true;
     }
 }

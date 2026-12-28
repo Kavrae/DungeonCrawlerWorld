@@ -44,7 +44,7 @@ public static class DiagnosticsLinkProtocol
     {
         try
         {
-            return JsonSerializer.Deserialize<T>(payload, JsonOptions) ?? throw new InvalidDataException($"A {typeof(T).Name} payload was null.");
+            return DiagnosticsJson.Read<T>(payload) ?? throw new InvalidDataException($"A {typeof(T).Name} payload was null.");
         }
         catch (JsonException exception)
         {

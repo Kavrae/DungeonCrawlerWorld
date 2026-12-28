@@ -34,10 +34,10 @@ public sealed class ContentStoreTableTests
             IdNamespace,
             static badge => badge.Id,
             static (badge, id) => badge with { Id = id },
-            (Guid id, out Badge badge) => _registered.TryGetValue(id, out badge!),
+            (Guid id, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out Badge badge) => _registered.TryGetValue(id, out badge),
             badge => _registered.Add(badge.Id, badge),
             static badge => badge.Name.Length == 0 ? [NameProblem] : []);
-        return new ContentStoreTable<Badge>(rules, save, Types, NoContentReferences.Instance, (Guid id, out Badge badge) => lower.TryGetValue(id, out badge!), overriddenIds: []);
+        return new ContentStoreTable<Badge>(rules, save, Types, NoContentReferences.Instance, (Guid id, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out Badge badge) => lower.TryGetValue(id, out badge), overriddenIds: []);
     }
 
     private static string[] RecordLines(SaveFolder save, string path)

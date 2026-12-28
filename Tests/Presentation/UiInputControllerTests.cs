@@ -3310,12 +3310,12 @@ public sealed class UiInputControllerTests
     /// total/cell price as if only 1 unit existed to buy, because InventoryGridContent derived
     /// "the shop's current stock" from the real shop entity alone -- which reads 0 once the whole
     /// stack has physically moved off it into the trade-offer entity (see
-    /// InventoryGridContent.GetEffectiveShopStock's own doc comment). Fixed by adding back whatever
+    /// ShopDeals.ShopStockOf). Fixed by adding back whatever
     /// the trade-shop column itself currently holds of the same item when computing that stock.
     /// This asserts against ShopItemStackCell.TotalPrice (TradeItemStackCell's own inherited,
     /// SetPrice-populated total) rather than the tooltip's hover rows, since the tooltip's own rows
     /// aren't publicly readable -- both read through the exact same InventoryGridContent.
-    /// ComputeShopTotalPrice/GetEffectiveShopStock path the bug lived in.
+    /// PriceOf/ShopDeals.ShopStockOf path the bug lived in.
     /// </summary>
     [TestMethod]
     public void TradeShopColumnCell_MultiUnitStack_PricesTheWholeStackNotJustOneUnit()

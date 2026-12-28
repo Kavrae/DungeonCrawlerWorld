@@ -411,6 +411,10 @@ public static class EntitySnapshots
                 {
                     leaves.Add(new ComponentPropertyLeaf([.. path, property.Index], ComponentPropertyValue.Absent));
                 }
+                else if (HoldsReference(property))
+                {
+                    return $"{owner}.{property.Name} is missing";
+                }
 
                 continue;
             }
@@ -426,6 +430,10 @@ public static class EntitySnapshots
 
         return null;
     }
+
+    /// <summary>Whether property, left out of a save, would be left null rather than at a default its type allows.</summary>
+    private static bool HoldsReference(ComponentPropertyDescriptor property) =>
+        property.Kind is ComponentPropertyKind.Text or ComponentPropertyKind.Definition or ComponentPropertyKind.TagQuery;
 
     private static string? DecodeProperty(JsonElement value, ComponentPropertyDescriptor property, string name, ComponentPropertyPersistence persistence, EntitySnapshotRestore restore, List<int> path, List<ComponentPropertyLeaf> leaves)
     {

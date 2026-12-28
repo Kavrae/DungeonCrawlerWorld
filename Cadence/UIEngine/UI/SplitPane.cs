@@ -110,13 +110,22 @@ public sealed class SplitPane(ElementServices services)
         var secondExtent = System.Math.Max(0f, available - firstExtent);
         if (_orientation == SplitOrientation.SideBySide)
         {
-            FirstPane.SetBounds(Vector2.Zero, new Vector2(firstExtent, ContentSize.Y));
-            SecondPane.SetBounds(new Vector2(firstExtent + SplitterThickness, 0), new Vector2(secondExtent, ContentSize.Y));
+            PlacePane(FirstPane, Vector2.Zero, new Vector2(firstExtent, ContentSize.Y));
+            PlacePane(SecondPane, new Vector2(firstExtent + SplitterThickness, 0), new Vector2(secondExtent, ContentSize.Y));
             return;
         }
 
-        FirstPane.SetBounds(Vector2.Zero, new Vector2(ContentSize.X, firstExtent));
-        SecondPane.SetBounds(new Vector2(0, firstExtent + SplitterThickness), new Vector2(ContentSize.X, secondExtent));
+        PlacePane(FirstPane, Vector2.Zero, new Vector2(ContentSize.X, firstExtent));
+        PlacePane(SecondPane, new Vector2(0, firstExtent + SplitterThickness), new Vector2(ContentSize.X, secondExtent));
+    }
+
+    /// <summary>Sets pane's bounds unless it has them already: a splitter held still, or dragged past a minimum, lays nothing out.</summary>
+    private static void PlacePane(Window pane, Vector2 relativePosition, Vector2 size)
+    {
+        if (pane.RelativePosition != relativePosition || pane.CurrentSize != size)
+        {
+            pane.SetBounds(relativePosition, size);
+        }
     }
 
     private Rectangle SplitterRectangle

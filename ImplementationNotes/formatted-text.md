@@ -41,7 +41,7 @@ wrapped, in every UIEngine control.
     mistake, an unknown colour name included, fails the record at its line and column, whatever is escaped before it
     (`JsonStringText`). Only the record's first mistake is reported: a layer's left-out count is its number of failures.
   - The Workshop lists every mistake at its field, with its line and character in the text.
-  - `ContentMarkupValidation` is the same rule for definitions made in code, in every build and in `ContentChecks`. A
+  - `ContentMarkupValidation` is the same rule for definitions made in code, through `ContentChecks`, which every build runs. A
     crafted definition with a mistake becomes a draft, not a saved record the next session can't read.
 - **A stat line is one element** (`ActivatableDetailsSections.AddStatLine`): its text and its coloured suffix. It was
   the only line built from several text elements. Left alone: an ability score row, which cuts the name in its middle,

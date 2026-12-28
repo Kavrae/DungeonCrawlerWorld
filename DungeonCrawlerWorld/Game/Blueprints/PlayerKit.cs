@@ -217,8 +217,8 @@ public static class PlayerKit
         componentManager.Merge(entityId, new ItemHotkeyBindingComponent(HotkeySlot.Slot6, toxicIdolStackId));
 
         StatModifierEffects.Apply(componentManager, entityId, StatModifierTarget.OutgoingDamage, StatModifierOperation.Additive, StatModifierPolarity.Buff,
-            canModify: true, magnitude: PermanentOutgoingDamageBonus, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin);
+            canModify: true, magnitude: PermanentOutgoingDamageBonus, expiresAtFrame: FrameDeadline.Never, context.PartSource());
         MaximumHealthShift.ApplyModifier(componentManager, context.Definitions, entityId, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff,
-            canModify: true, magnitude: PermanentMaximumHealthMultiplierBonus, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin);
+            canModify: true, magnitude: PermanentMaximumHealthMultiplierBonus, expiresAtFrame: FrameDeadline.Never, context.PartSource());
     }
 }

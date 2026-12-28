@@ -10,4 +10,8 @@ namespace Game.Floors;
 /// currency into and back out of for a trade in progress. The shell tells ShopCommands.WithTradeOffers
 /// both, since Gold staged in one still pays for its owner; nothing else in the Game layer reads them. See FloorBuilder.ReserveTradeOfferEntities.
 /// </summary>
-public sealed record ReservedEntityIds(int TradeOfferPlayerEntityId, int TradeOfferShopEntityId);
+public sealed record ReservedEntityIds(int TradeOfferPlayerEntityId, int TradeOfferShopEntityId)
+{
+    /// <summary>Whether entityId is either column of the trade window.</summary>
+    public bool IsTradeOffer(int entityId) => entityId == TradeOfferPlayerEntityId || entityId == TradeOfferShopEntityId;
+}

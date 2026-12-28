@@ -13,19 +13,6 @@ namespace Game.Modules.Inventory;
 /// </remarks>
 internal static class ItemCooldownContentValidation
 {
-    /// <exception cref="InvalidOperationException">An item used up on use declares a cooldown, naming the item.</exception>
-    public static void EnsureValid(GameModuleContext context)
-    {
-        foreach (var item in context.Items.Definitions)
-        {
-            var problems = ProblemsOf(item);
-            if (problems.Count > 0)
-            {
-                throw new InvalidOperationException(problems[0]);
-            }
-        }
-    }
-
     /// <summary>The cooldown rule item breaks, as a sentence naming it; none for an item with no activator.</summary>
     public static IReadOnlyList<string> ProblemsOf(ItemDefinition item) =>
         item.Activator is { } activator && ProblemWith(activator.Timing.Cooldown, activator.GetType(), $"Item '{item.Name}'") is { } problem ? [problem.Message] : [];

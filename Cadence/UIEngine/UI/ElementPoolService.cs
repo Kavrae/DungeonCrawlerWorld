@@ -123,11 +123,11 @@ public sealed class ElementPoolService
             return false;
         }
 
-        element.PoolReturnCount++;
         CloseAllTitleButtons(element);
         CloseAllChildren(element, parentRelaysOut: false);
         ClearEventSubscriptions(element);
         element.OnClosed();
+        element.PoolReturnCount++;
 
         if (_elementPoolsByType.TryGetValue(element.GetType(), out var pool) && (!_poolByElement.TryGetValue(element, out var madeFor) || ReferenceEquals(madeFor, pool)))
         {

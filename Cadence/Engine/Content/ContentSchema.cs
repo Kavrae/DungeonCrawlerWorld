@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Engine.Tags;
 
@@ -214,7 +215,7 @@ public sealed class ContentSchema
 
     public bool HasKey(string key) => _fieldsByKey.ContainsKey(key);
 
-    public bool TryGetField(string key, out ContentField field) => _fieldsByKey.TryGetValue(key, out field!);
+    public bool TryGetField(string key, [MaybeNullWhen(false)] out ContentField field) => _fieldsByKey.TryGetValue(key, out field);
 
     /// <summary>The field declared under key; throws, naming the type, for a key the schema doesn't declare.</summary>
     public ContentField FieldOf(string key) =>

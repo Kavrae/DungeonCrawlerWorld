@@ -1,3 +1,4 @@
+using Presentation.UI.Details;
 using Engine.Text;
 using Game;
 using Game.Effects;
@@ -18,7 +19,7 @@ public static class CostText
     /// <summary>"Every 1s: ..." when a toggle does anything while on, or null.</summary>
     public static FormattedText? UpkeepLine(ActivatableDefinition definition, EffectTextNames names) =>
         definition.Toggle?.Periodic is { } periodic && Join(periodic.Effects, names, definition) is { } text
-            ? Prefixed($"Every {FormatInterval(periodic.IntervalFrames)}: ", text)
+            ? Prefixed($"Every {TimingText.Seconds(periodic.IntervalFrames)}: ", text)
             : (FormattedText?)null;
 
     /// <summary>The lines ActivationLine and UpkeepLine give, those that apply, for a summary that lists them after its own text.</summary>
@@ -40,7 +41,7 @@ public static class CostText
 
     /// <summary>A toggle's Cost-section label above what it takes every interval while on: "Each second:", as the aura section words it, else "Every 2s:".</summary>
     public static string UpkeepLabel(ushort intervalFrames) =>
-        intervalFrames == GameFrameRate.FramesPerSecond ? "Each second:" : $"Every {FormatInterval(intervalFrames)}:";
+        intervalFrames == GameFrameRate.FramesPerSecond ? ActivatableDetailsSections.EachSecondLabel : $"Every {TimingText.Seconds(intervalFrames)}:";
 
     private static FormattedText Prefixed(string prefix, FormattedText text) => new FormattedTextBuilder().Append(prefix).Append(text).Build();
 
@@ -51,11 +52,5 @@ public static class CostText
             .Where(static line => line.Text.Length > 0)
             .ToList();
         return lines.Count == 0 ? (FormattedText?)null : FormattedText.Join("; ", lines);
-    }
-
-    private static string FormatInterval(ushort intervalFrames)
-    {
-        var seconds = intervalFrames / (float)GameFrameRate.FramesPerSecond;
-        return seconds == MathF.Round(seconds) ? $"{seconds:0}s" : $"{seconds:0.##}s";
     }
 }

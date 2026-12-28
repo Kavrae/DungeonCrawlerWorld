@@ -440,7 +440,7 @@ public sealed class InventoryGridContentShopModeTests
     /// exercise.
     /// </summary>
     private static (InventoryGridContent Grid, Window HostWindow, ComponentManager ComponentManager, MapViewState MapViewState, ContextMenuController ContextMenuController, Game.World.World World) BuildForContextMenu(
-        int gridEntityId, Func<int?> getSecondaryTargetEntityId, bool? tradeGridIsShopSide = null)
+        int gridEntityId, Func<int?> getSecondaryTargetEntityId, bool? tradeGridIsShopSide = null, TestPlayerItemDrops? playerItemDrops = null)
     {
         var componentManager = BuiltInTestComponents.RegisterAll(new ComponentManager(initialEntityCapacity: 20, initialComponentCapacity: 20));
 
@@ -465,7 +465,7 @@ public sealed class InventoryGridContentShopModeTests
         var tooltipController = new TooltipController();
         tooltipController.Initialize(windowService, new UiLayerStack());
 
-        var grid = new InventoryGridContent(world, TestInventoryServices.Over(componentManager, itemCatalog, world), windowService, contextMenuController, gridEntityId, filterTag: Engine.Tags.GameplayTag.None, getSecondaryTargetEntityId, mapViewState, static (_, _) => { }, static _ => { }, tradeGridIsShopSide);
+        var grid = new InventoryGridContent(world, TestInventoryServices.Over(componentManager, itemCatalog, world, playerItemDrops: playerItemDrops), windowService, contextMenuController, gridEntityId, filterTag: Engine.Tags.GameplayTag.None, getSecondaryTargetEntityId, mapViewState, static (_, _) => { }, static _ => { }, tradeGridIsShopSide);
 
         var hostWindow = windowService.CreateElement<Window>(null, new ElementOptions
         {
@@ -517,6 +517,22 @@ public sealed class InventoryGridContentShopModeTests
         Assert.IsTrue(contextMenuController.IsOpen);
         CollectionAssert.Contains(MenuLabels(contextMenuController), "Buy");
         CollectionAssert.DoesNotContain(MenuLabels(contextMenuController), "Take");
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void RightClick_PlayerCellWithAShopOpen_OffersDrop_EnabledOnlyWhereADropWouldBeTaken(bool acceptsDrops)
+    {
+        var (grid, hostWindow, componentManager, mapViewState, contextMenuController, _) = BuildForContextMenu(PlayerEntityId, () => ShopEntityId, playerItemDrops: new TestPlayerItemDrops { AcceptsDrops = acceptsDrops });
+        InventoryActions.AddItem(componentManager, PlayerEntityId, PotionItemId, quantity: 1);
+        componentManager.Merge(ShopEntityId, new ShopComponent(acceptedItems: null, buyMultiplier: 1.10f, sellMultiplier: 0.90f));
+        mapViewState.OpenShopEntityId = ShopEntityId;
+        grid.Update(new GameTime());
+
+        hostWindow.ChildElements.OfType<InventoryItemStackCell>().Single().OnRightClicked!.Invoke(Point.Zero);
+
+        Assert.AreEqual(acceptsDrops, contextMenuController.Menu.ChildElements.OfType<Button>().Single(button => MenuRows.LabelOf(button) == "Drop").Enabled);
     }
 
     [TestMethod]

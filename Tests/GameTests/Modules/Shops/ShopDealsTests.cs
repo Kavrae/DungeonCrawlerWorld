@@ -78,6 +78,46 @@ public sealed class ShopDealsTests
     }
 
     [TestMethod]
+    public void BalancingATrade_StagesWhatThePlayerOwes()
+    {
+        var fixture = Build();
+        fixture.Manager.Merge(PlayerEntityId, new CurrencyComponent(gold: 500, credits: 0));
+        var bought = InventoryActions.AddItem(fixture.Manager, ShopOfferEntityId, PotionItemId, quantity: 2);
+        var price = fixture.Commands.EvaluateDeal(TradeOf(fixture, [], [Whole(bought)])).ShopOfferValue;
+
+        fixture.Commands.StageBalancingGold(TradeOf(fixture, [], [Whole(bought)]));
+        Assert.AreEqual((500 - price, price), (GoldOf(fixture.Manager, PlayerEntityId), GoldOf(fixture.Manager, PlayerOfferEntityId)));
+
+        fixture.Commands.StageBalancingGold(TradeOf(fixture, [], [Whole(bought)]));
+        Assert.AreEqual((500 - price, price), (GoldOf(fixture.Manager, PlayerEntityId), GoldOf(fixture.Manager, PlayerOfferEntityId)), "An even trade needs no more Gold.");
+    }
+
+    [TestMethod]
+    public void BalancingATrade_StagesWhatTheShopOwes()
+    {
+        var fixture = Build();
+        var sold = InventoryActions.AddItem(fixture.Manager, PlayerOfferEntityId, PotionItemId, quantity: 2);
+        var deal = TradeOf(fixture, [Whole(sold)], []);
+        var worth = fixture.Commands.EvaluateDeal(deal).PlayerOfferValue;
+
+        fixture.Commands.StageBalancingGold(deal);
+
+        Assert.AreEqual((1000 - worth, worth), (GoldOf(fixture.Manager, ShopEntityId), GoldOf(fixture.Manager, ShopOfferEntityId)));
+    }
+
+    [TestMethod]
+    public void BalancingATradeThePlayerCantAfford_StagesAllTheyHave()
+    {
+        var fixture = Build();
+        fixture.Manager.Merge(PlayerEntityId, new CurrencyComponent(gold: 1, credits: 0));
+        var bought = InventoryActions.AddItem(fixture.Manager, ShopOfferEntityId, PotionItemId, quantity: 2);
+
+        fixture.Commands.StageBalancingGold(TradeOf(fixture, [], [Whole(bought)]));
+
+        Assert.AreEqual((0, 1), (GoldOf(fixture.Manager, PlayerEntityId), GoldOf(fixture.Manager, PlayerOfferEntityId)));
+    }
+
+    [TestMethod]
     public void MarkingAStackAsJunk_DoesNotChangeWhatAShopGivesForIt()
     {
         var fixture = Build();
@@ -180,6 +220,18 @@ public sealed class ShopDealsTests
 
         Assert.AreEqual(price, GoldOf(fixture.Manager, PlayerEntityId));
         Assert.AreEqual(101 - price, GoldOf(fixture.Manager, ShopOfferEntityId));
+    }
+
+    [TestMethod]
+    public void TheShopsStock_CountsWhatItHasStaged_OnceEachWhereverItIs()
+    {
+        var fixture = Build();
+        InventoryActions.AddItem(fixture.Manager, ShopEntityId, PotionItemId, quantity: 3);
+        InventoryActions.AddItem(fixture.Manager, ShopOfferEntityId, PotionItemId, quantity: 2);
+
+        Assert.AreEqual(5, ShopDeals.ShopStockOf(fixture.Manager, ShopEntityId, ShopOfferEntityId, PotionItemId));
+        Assert.AreEqual(3, ShopDeals.ShopStockOf(fixture.Manager, ShopEntityId, shopOfferEntityId: null, PotionItemId));
+        Assert.AreEqual(3, ShopDeals.ShopStockOf(fixture.Manager, ShopEntityId, ShopEntityId, PotionItemId));
     }
 
     [TestMethod]

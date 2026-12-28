@@ -1,3 +1,5 @@
+using Engine.Modules;
+
 namespace Game.Modules.Auras;
 
 /// <summary>Every aura definition the session has met, by session-local id and by Guid.</summary>
@@ -73,22 +75,7 @@ public sealed class AuraCatalog
     {
         lock (_registrationLock)
         {
-            var current = auraGuid;
-            for (var hops = 0; hops <= _redirects.Count; hops++)
-            {
-                if (_auraIdsByGuid.TryGetValue(current, out auraId))
-                {
-                    return true;
-                }
-
-                if (!_redirects.TryGetValue(current, out current))
-                {
-                    break;
-                }
-            }
-
-            auraId = 0;
-            return false;
+            return RedirectChain.TryFollow(auraGuid, _redirects, _auraIdsByGuid, out _, out auraId);
         }
     }
 

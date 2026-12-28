@@ -63,6 +63,7 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
     private readonly BoundHotkeyLabels _keyLabels = new(services.HotkeyBindingView);
 
     private Window? _hostWindow;
+    private ContentRebuild? _cellsRebuild;
     private Window? _rootWindow;
     private bool _showsCards;
     private readonly HoverTimer<ActionCell?> _hoverTimer = new();
@@ -80,7 +81,7 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
             if (_sortOrder != value)
             {
                 _sortOrder = value;
-                RebuildIfInitialized();
+                _cellsRebuild?.Run();
             }
         }
     }
@@ -94,7 +95,7 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
             if (_nameFilter != value)
             {
                 _nameFilter = value;
-                RebuildIfInitialized();
+                _cellsRebuild?.Run();
             }
         }
     }
@@ -105,20 +106,15 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
     public void Initialize(Window hostWindow)
     {
         _hostWindow = hostWindow;
-        hostWindow.ContentResized += OnHostWindowContentResized;
+        _cellsRebuild = new ContentRebuild(hostWindow, RebuildCells);
         if (_rootWindow is null)
         {
-            _rootWindow = hostWindow;
-            while (_rootWindow.ParentElement is Window parentWindow)
-            {
-                _rootWindow = parentWindow;
-            }
-
+            _rootWindow = CellGridLayout.RootWindowOf(hostWindow);
             _rootWindow.Closed += _ => EndHover();
         }
 
         _showsCards = services.GridView.ShowsCards;
-        RebuildCells();
+        _cellsRebuild.Run();
         _versionWatcher.HasChanged(services.ActionStateView.GetActionSetVersion(entityId));
     }
 
@@ -126,12 +122,12 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
     {
         if (_versionWatcher.HasChanged(services.ActionStateView.GetActionSetVersion(entityId)))
         {
-            RebuildCells();
+            _cellsRebuild?.Run();
         }
         else if (services.GridView.ShowsCards != _showsCards)
         {
             _showsCards = !_showsCards;
-            RebuildCells();
+            _cellsRebuild?.Run();
         }
 
         UpdateCellStates();
@@ -151,16 +147,6 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
 
         _cells.Clear();
         EndHover();
-    }
-
-    private void OnHostWindowContentResized(Element _) => RebuildCells();
-
-    private void RebuildIfInitialized()
-    {
-        if (_hostWindow is not null)
-        {
-            RebuildCells();
-        }
     }
 
     /// <summary>What each cell shows this frame: whether it can be used now, its cooldown, whether it is on, and what it takes.</summary>
@@ -196,6 +182,7 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
         }
     }
 
+    /// <remarks>A context menu open for one of the old cells moves to the new cell showing the same thing, so its highlight stays; with none, it highlights nothing.</remarks>
     private void RebuildCells()
     {
         if (_hostWindow is not { } hostWindow)
@@ -203,6 +190,7 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
             return;
         }
 
+        var contextMenuTarget = FindContextMenuTarget();
         elementPoolService.CloseAllChildren(hostWindow);
         _cells.Clear();
 
@@ -210,16 +198,21 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
         _reusableEntries.Sort((a, b) =>
         {
             var byName = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+            if (byName == 0)
+            {
+                return a.Subject.Id.CompareTo(b.Subject.Id);
+            }
+
             return _sortOrder == ActionSortOrder.NameDescending ? -byName : byName;
         });
         VisibleItemCount = _reusableEntries.Count;
 
         var cellSize = _showsCards ? CardCellSize : IconCellSize;
-        var columns = System.Math.Max(1, (int)((hostWindow.ContentSize.X + CellGap) / (cellSize.X + CellGap)));
+        var layout = CellGridLayout.Fitting(hostWindow.ContentSize.X, cellSize, CellGap);
         for (var index = 0; index < _reusableEntries.Count; index++)
         {
             var entry = _reusableEntries[index];
-            var position = new Vector2(index % columns * (cellSize.X + CellGap), index / columns * (cellSize.Y + CellGap));
+            var position = layout.PositionOf(index);
             var cell = elementPoolService.CreateElement<ActionCell>(hostWindow, new ElementOptions
             {
                 Hierarchy = new ElementHierarchyOptions { CanContainChildren = false },
@@ -230,6 +223,11 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
             cell.Clicked += _ => SelectCell(cell);
             cell.DoubleClicked += _ => Activate(cell);
             cell.OnRightClicked = position => services.ContextMenus.Open(new Vector2(position.X, position.Y), BuildContextMenu(cell), cell);
+            if (contextMenuTarget == entry.Subject)
+            {
+                services.ContextMenus.Retarget(cell);
+            }
+
             hostWindow.AddChild(cell);
             _cells.Add(cell);
         }
@@ -237,19 +235,24 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
         UpdateCellStates();
     }
 
-    /// <summary>Reports the cell under the pointer to Action Details with how many updates it has been hovered, or that none is -- the count restarts when the cell changes.</summary>
-    private void UpdateHover()
+    /// <summary>What the cell the open context menu was opened for shows, or null when it was opened for none of this grid's cells.</summary>
+    private ActionCellSubject? FindContextMenuTarget()
     {
-        ActionCell? candidate = null;
         foreach (var cell in _cells)
         {
-            if (cell.IsPointerOver)
+            if (services.ContextMenus.IsOpenFor(cell))
             {
-                candidate = cell;
-                break;
+                return cell.Subject;
             }
         }
 
+        return null;
+    }
+
+    /// <summary>Reports the cell under the pointer to Action Details with how many updates it has been hovered, or that none is -- the count restarts when the cell changes.</summary>
+    private void UpdateHover()
+    {
+        var candidate = CellGridLayout.HoveredOf(_cells);
         var hoveredFrames = _hoverTimer.Update(candidate);
 
         if (candidate is null || _rootWindow is null)
@@ -302,7 +305,12 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
     /// <summary>A cell's menu: its activation option, then for an action "Compare", as an item's menu offers it (ActionHoverDetails.Compare).</summary>
     private List<DropdownOption> BuildContextMenu(ActionCell cell)
     {
-        List<DropdownOption> options = [BuildActivationOption(cell)];
+        List<DropdownOption> options = [];
+        if (BuildActivationOption(cell) is { } activationOption)
+        {
+            options.Add(activationOption);
+        }
+
         if (cell.Subject.ActionId is { } actionId)
         {
             options.Add(new DropdownOption("Compare", null, Enabled: true, () => services.ActionHoverDetails.Compare(actionId)));
@@ -311,8 +319,8 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
         return options;
     }
 
-    /// <summary>The cell's menu option: labelled as a hotbar slot's press option is (ActivationMenuLabels, or the command's own label), and disabled while the action is blocked or the command can't run -- the same answer the double-click's path gives.</summary>
-    private DropdownOption BuildActivationOption(ActionCell cell)
+    /// <summary>The cell's menu option: labelled as a hotbar slot's press option is (ActivationMenuLabels, or the command's own label), and disabled while the action is blocked or the command can't run -- the same answer the double-click's path gives. Null once the player no longer has the action.</summary>
+    private DropdownOption? BuildActivationOption(ActionCell cell)
     {
         if (cell.Subject.MenuCommandId is { } menuCommandId && services.MenuCommands.TryGet(menuCommandId, out var command))
         {
@@ -320,8 +328,11 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
         }
 
         var actionStateView = services.ActionStateView;
-        var actionId = cell.Subject.ActionId!.Value;
-        actionStateView.TryGetEffectiveAction(entityId, actionId, out var action);
+        if (cell.Subject.ActionId is not { } actionId || !actionStateView.TryGetEffectiveAction(entityId, actionId, out var action))
+        {
+            return null;
+        }
+
         var label = ActivationMenuLabels.For(action.Toggle is not null, actionStateView.IsActionToggledOn(entityId, actionId), isArmedHere: false, services.MapViewState.TargetingMode, action.Tags, ToggleArming.PlacesOnTile(action));
         return new DropdownOption(label, null, actionStateView.GetActionBlocker(entityId, actionId) == ActivationBlocker.None, () => Activate(cell));
     }
@@ -382,5 +393,5 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
         return false;
     }
 
-    private bool MatchesNameFilter(string name) => _nameFilter.Length == 0 || name.Contains(_nameFilter, StringComparison.OrdinalIgnoreCase);
+    private bool MatchesNameFilter(string name) => CellGridLayout.MatchesName(_nameFilter, name);
 }

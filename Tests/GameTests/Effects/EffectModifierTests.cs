@@ -210,7 +210,8 @@ public sealed class EffectModifierTests
 
         new AuraSourceGrant(Glow, Power: 8, Size: 3, DurationFrames: 60).Apply(context);
 
-        Assert.AreEqual(FrameDeadline.After(context.Now, 240), session.Components.GetPackedPool<AuraSourceExpiryComponent>().GetReadonly(session.TargetId).ExpiresAtFrame);
+        var expiries = session.Components.GetMultiPool<AuraSourceExpiryComponent>();
+        Assert.AreEqual(FrameDeadline.After(context.Now, 240), expiries.GetReadonlyByDenseIndex(expiries.GetFirstDenseIndex(session.TargetId)).ExpiresAtFrame);
     }
 
     [TestMethod]

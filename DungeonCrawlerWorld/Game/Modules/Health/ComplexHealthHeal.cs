@@ -23,9 +23,8 @@ namespace Game.Modules.Health;
 /// selected part -- random, a specific BodyPartType with fallback, or the most-damaged part
 /// (BodyPartSelection.PickLowestPercentage, excluding a part inside its regen lockout the same way
 /// ComplexHealthRegenSystem's own tick does). A
-/// SingleTarget pick that needs MathUtility (random, or a fallback resolving to random) and finds
-/// none wired in is a no-op, unlike HealthDamage.Apply's hard throw -- heal's default mode is All,
-/// which never needs it, so mathUtility is optional here rather than a real construction bug.
+/// SingleTarget pick needs MathUtility and throws without it, as HealthDamage.Apply does; it is
+/// optional only because All and LowestPercentage never draw.
 /// Both apply-to-part paths clear IsDisabled the instant a part's CurrentHealth ticks back above
 /// 0, and never check the regen lockout -- that lockout only ever gates passive regen,
 /// never an active heal. Each publishes one aggregate EntityHealedEvent for the whole heal (via
@@ -107,7 +106,7 @@ public static class ComplexHealthHeal
 
         if (mathUtility is null)
         {
-            return -1;
+            throw new InvalidOperationException($"{nameof(ComplexHealthHeal)}.{nameof(ApplyToSinglePart)} requires {nameof(mathUtility)} to be set to pick a body part (entityId {entityId}).");
         }
 
         return targetRule is { } rule

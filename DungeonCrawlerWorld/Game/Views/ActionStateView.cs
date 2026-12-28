@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Systems;
@@ -22,11 +23,11 @@ using Game.Modules.StatModifiers.Components;
 namespace Game.Views;
 
 /// <summary>What gates an entity's next action -- what blocks it, its action lock, mana, cooldowns and potion cooldown -- and the windup it's in, if any.</summary>
-/// <param name="localTierRoster">Scopes CopyLocalPendingWindups to the Local tier; null (a test without tiers) keeps every pending windup.</param>
+/// <param name="localTierRoster">Scopes CopyLocalPendingWindups to the Local tier.</param>
 /// <param name="effectServices">Asks and prices activation effects.</param>
-/// <param name="toggles">Answers which toggles are on; null (a test without toggles) reads every toggle as off.</param>
-/// <param name="simulationClock">The frame activation effects are asked on; null reads frame 0.</param>
-public sealed class ActionStateView(ComponentManager componentManager, EntityActions entityActions, ItemCatalog itemCatalog, LocalTierRoster? localTierRoster, EffectServices effectServices, Toggles? toggles = null, SimulationClock? simulationClock = null)
+/// <param name="toggles">Answers which toggles are on.</param>
+/// <param name="simulationClock">The frame activation effects are asked on.</param>
+public sealed class ActionStateView(ComponentManager componentManager, EntityActions entityActions, ItemCatalog itemCatalog, LocalTierRoster localTierRoster, EffectServices effectServices, Toggles toggles, SimulationClock simulationClock)
 {
     private readonly PackedComponentPool<ActionLockComponent> _actionLocks = componentManager.GetPackedPool<ActionLockComponent>();
     private readonly PackedComponentPool<MovementComponent> _movements = componentManager.GetPackedPool<MovementComponent>();
@@ -63,7 +64,7 @@ public sealed class ActionStateView(ComponentManager componentManager, EntityAct
 
     /// <inheritdoc cref="EntityActions.TryGetEffectiveAction"/>
     /// <remarks>False for an action the entity doesn't have, whatever the catalog holds.</remarks>
-    public bool TryGetEffectiveAction(int entityId, Guid actionId, out ActionDefinition action) => entityActions.TryGetEffectiveAction(entityId, actionId, out action);
+    public bool TryGetEffectiveAction(int entityId, Guid actionId, [MaybeNullWhen(false)] out ActionDefinition action) => entityActions.TryGetEffectiveAction(entityId, actionId, out action);
 
     /// <inheritdoc cref="EntityActions.CopyActionIds"/>
     public void CopyActionIds(int entityId, List<Guid> destination) => entityActions.CopyActionIds(entityId, destination);
@@ -114,9 +115,9 @@ public sealed class ActionStateView(ComponentManager componentManager, EntityAct
             : default;
 
     /// <summary>Whether entityId has the toggle action actionId on.</summary>
-    public bool IsActionToggledOn(int entityId, Guid actionId) => toggles is not null && toggles.IsOn(entityId, ActivatableReference.Action(actionId));
+    public bool IsActionToggledOn(int entityId, Guid actionId) => toggles.IsOn(entityId, ActivatableReference.Action(actionId));
 
-    private long Now => simulationClock?.CurrentFrame ?? 0;
+    private long Now => simulationClock.CurrentFrame;
 
     /// <inheritdoc cref="ActivationQueries.FramesUntilReady"/>
     /// <remarks>Reads the entity's effective action. An action the entity doesn't have is 0.</remarks>
@@ -173,14 +174,14 @@ public sealed class ActionStateView(ComponentManager componentManager, EntityAct
     {
         destination.Clear();
 
-        if (localTierRoster is null || _pendingWindups.Count <= localTierRoster.Count)
+        if (_pendingWindups.Count <= localTierRoster.Count)
         {
             var entityIds = _pendingWindups.EntityIds;
             var components = _pendingWindups.Components;
             for (var denseIndex = 0; denseIndex < _pendingWindups.Count; denseIndex++)
             {
                 var entityId = entityIds[denseIndex];
-                if (entityId == playerEntityId || localTierRoster is null || localTierRoster.IsLocal(entityId))
+                if (entityId == playerEntityId || localTierRoster.IsLocal(entityId))
                 {
                     destination.Add((entityId, components[denseIndex]));
                 }

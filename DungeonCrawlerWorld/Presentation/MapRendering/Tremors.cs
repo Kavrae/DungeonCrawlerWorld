@@ -31,12 +31,7 @@ public static class Tremors
     }
 
     /// <summary>What the Inspection window says of a tile something of size is felt over.</summary>
-    public static string DescriptionFor(EntitySizeCategory size) => size switch
-    {
-        EntitySizeCategory.Large => "Something large is moving above this tile.",
-        EntitySizeCategory.Huge => "Something huge is moving above this tile.",
-        _ => "Something is moving above this tile.",
-    };
+    public static string DescriptionFor(EntitySizeCategory size) => SensedCreatures.Describe(size, "is moving above this tile");
 
     /// <summary>The box the rings of a creature drawn on footprint fill, flat on the ground around its middle.</summary>
     public static Rectangle RingsAround(TileFootprintScreen footprint)

@@ -21,17 +21,31 @@ public sealed class ContentTypeDeclarations
     }
 
     /// <summary>Declares a colour name markup can use. The name only: the host gives it a colour (UIEngine's TextColorPalette).</summary>
-    public void DeclareTextColor(string name) => _registry.AddTextColorName(name, _moduleName);
+    public void DeclareTextColor(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        _registry.AddTextColorName(name, _moduleName);
+    }
 
     /// <summary>Registers the codec for a plain (non-polymorphic) value type, such as a definition or a spec it holds.</summary>
     public void RegisterValue<T>(ContentCodec<T> codec)
-        where T : notnull =>
+        where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(codec);
+
         _registry.AddValueCodec(codec, _moduleName);
+    }
 
     /// <summary>Registers TValue as a member of TBase's polymorphic family under name -- the discriminator written before its properties.</summary>
     /// <remarks>Names are stable: a file names the type by it, so renaming one breaks every file that holds it.</remarks>
     public void RegisterPolymorphic<TBase, TValue>(string name, ContentCodec<TValue> codec)
         where TBase : class
-        where TValue : notnull, TBase =>
+        where TValue : notnull, TBase
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(codec);
+
         _registry.AddPolymorphicCodec(typeof(TBase), name, codec, _moduleName);
+    }
 }

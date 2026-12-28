@@ -102,10 +102,8 @@ public sealed class AreaCatalog
             {
                 if (marker.Kind == AreaMarkerKind.PlayerSpawn)
                 {
-                    position = new Vector3Int(
-                        Neighborhoods.OriginOf(placement.NeighborhoodX) + placement.OffsetX + marker.X,
-                        Neighborhoods.OriginOf(placement.NeighborhoodY) + placement.OffsetY + marker.Y,
-                        (int)marker.Layer);
+                    var (originX, originY) = placement.WorldOrigin;
+                    position = new Vector3Int(originX + marker.X, originY + marker.Y, (int)marker.Layer);
                     return true;
                 }
             }

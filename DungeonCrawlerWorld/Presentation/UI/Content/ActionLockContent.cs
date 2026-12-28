@@ -47,9 +47,7 @@ public sealed class ActionLockContent(World world, ActionStateView actionStateVi
         _hasActionLock = true;
         _glyph = visual.Glyph;
         _glyphColor = visual.GlyphColor;
-        _fillPercentage = actionLock.CurrentLockTotalFrames > 0
-            ? (float)ActionLockGate.FramesRemaining(actionLock, simulationClock.CurrentFrame) / actionLock.CurrentLockTotalFrames
-            : 0f;
+        _fillPercentage = ActionSlotFill.LockFraction(in actionLock, simulationClock.CurrentFrame);
     }
 
     public void DrawContent(GameTime gameTime)

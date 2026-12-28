@@ -25,8 +25,6 @@ public static class BodyPartDamageEffects
     /// <param name="damagedPart">The part as the damage left it, for PublishDamageEvents.</param>
     public static float ApplyToPart(EntityBodyParts bodyParts, int entityId, int partId, MultiComponentPool<StatModifierComponent> statModifiers, float amount, long now, out BodyPartView damagedPart)
     {
-        ArgumentNullException.ThrowIfNull(bodyParts);
-
         return bodyParts.Damage(entityId, partId, amount, statModifiers, now, RegenLockoutFrames, out damagedPart);
     }
 
@@ -66,21 +64,8 @@ public static class BodyPartDamageEffects
         MultiComponentPool<StatModifierComponent> statModifiers,
         PackedComponentPool<DeadComponent> deadEntities)
     {
-        if (damagedPart.IsVital && damagedPart.CurrentHealth == 0 && !deadEntities.Has(entityId) && entityId != playerQuery.PlayerEntityId)
-        {
-            eventBus.Publish(new EntityDiedEvent(entityId, source));
-        }
-
-        var playerInvolved = entityId == playerQuery.PlayerEntityId
-            || source.IsEntity(playerQuery.PlayerEntityKey);
-        if (!playerInvolved)
-        {
-            return;
-        }
-
-        HealthQueries.TryGetTotals(health, bodyParts, statModifiers, entityId, out var totalCurrent, out var totalMaximum);
-        var effectiveMaximumHealthForEvent = MathUtility.ClampUShort(totalMaximum, 0, ushort.MaxValue);
-        eventBus.Publish(new EntityDamagedEvent(entityId, effectiveAmount, source, MathUtility.ClampUShort(totalCurrent, 0, ushort.MaxValue), effectiveMaximumHealthForEvent, damageType));
+        var isVitalPartAtZero = damagedPart.IsVital && damagedPart.CurrentHealth == 0;
+        PublishHit(health, bodyParts, eventBus, entityId, isVitalPartAtZero, effectiveAmount, source, playerQuery, damageType, statModifiers, deadEntities);
     }
 
     /// <summary>
@@ -102,19 +87,40 @@ public static class BodyPartDamageEffects
         MultiComponentPool<StatModifierComponent> statModifiers,
         PackedComponentPool<DeadComponent> deadEntities)
     {
-        var anyVitalPartAtZero = false;
+        PublishHit(health, bodyParts, eventBus, entityId, IsAnyVitalPartAtZero(bodyParts, entityId), effectiveAmount, source, playerQuery, damageType, statModifiers, deadEntities);
+    }
+
+    /// <summary>Whether any part entityId can't live without has no health left.</summary>
+    public static bool IsAnyVitalPartAtZero(EntityBodyParts bodyParts, int entityId)
+    {
         foreach (var part in bodyParts.Parts(entityId))
         {
             if (part.IsVital && part.CurrentHealth == 0)
             {
-                anyVitalPartAtZero = true;
-                break;
+                return true;
             }
         }
 
-        if (anyVitalPartAtZero && !deadEntities.Has(entityId) && entityId != playerQuery.PlayerEntityId)
+        return false;
+    }
+
+    /// <summary>The events of one hit already dealt to entityId's parts: its death, when the hit left a Vital part at 0, and what the player sees of it.</summary>
+    private static void PublishHit(
+        PackedComponentPool<SimpleHealthComponent> health,
+        EntityBodyParts bodyParts,
+        EventBus eventBus,
+        int entityId,
+        bool isVitalPartAtZero,
+        float effectiveAmount,
+        ActionSource source,
+        IPlayerQuery playerQuery,
+        string damageType,
+        MultiComponentPool<StatModifierComponent> statModifiers,
+        PackedComponentPool<DeadComponent> deadEntities)
+    {
+        if (isVitalPartAtZero && !deadEntities.Has(entityId))
         {
-            eventBus.Publish(new EntityDiedEvent(entityId, source));
+            EntityDeaths.Publish(eventBus, playerQuery, entityId, source);
         }
 
         var playerInvolved = entityId == playerQuery.PlayerEntityId

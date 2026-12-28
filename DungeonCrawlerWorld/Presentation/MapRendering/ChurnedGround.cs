@@ -21,10 +21,5 @@ public static class ChurnedGround
     }
 
     /// <summary>What the Inspection window says of ground churned by something of size.</summary>
-    public static string DescriptionFor(EntitySizeCategory size) => size switch
-    {
-        EntitySizeCategory.Large => "Something large is moving under this tile.",
-        EntitySizeCategory.Huge => "Something huge is moving under this tile.",
-        _ => "Something is moving under this tile.",
-    };
+    public static string DescriptionFor(EntitySizeCategory size) => SensedCreatures.Describe(size, "is moving under this tile");
 }

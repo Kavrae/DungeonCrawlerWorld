@@ -20,6 +20,8 @@ public sealed class SettingsDeclarations
     /// <exception cref="InvalidOperationException">The module has no Id, key belongs to another module, its name is empty or contains '.', '=' or whitespace, it or a setting with the same "ModuleName.SettingName" (ignoring case) is already declared, or defaultValue fails validate.</exception>
     public void Declare<T>(SettingKey<T> key, T defaultValue, Func<T, string?>? validate = null) where T : IParsable<T>
     {
+        ArgumentNullException.ThrowIfNull(key);
+
         var moduleName = _declaringModule.Name;
 
         if (_declaringModule.Id == Guid.Empty)

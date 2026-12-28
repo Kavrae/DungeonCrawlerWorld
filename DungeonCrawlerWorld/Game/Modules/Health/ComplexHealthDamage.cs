@@ -4,6 +4,7 @@ using Engine.Math;
 using Game.Modules.Death.Components;
 using Game.Modules.Health.Components;
 using Game.Modules.StatModifiers.Components;
+using Game.Resources;
 using Game.World;
 
 namespace Game.Modules.Health;
@@ -55,6 +56,40 @@ public static class ComplexHealthDamage
         damageLedger.Record(entityId, source, healthRemoved, now);
         BodyPartDamageEffects.PublishDamageEvents(health, bodyParts, eventBus, entityId, in damagedPart, effectiveAmount, source, playerQuery, damageType, statModifiers, deadEntities);
         return effectiveAmount;
+    }
+
+    /// <summary>Lands one tick of an affliction held on one body part (BodyPartBurningSystem): the damage, the regen lockout, the ledger record, the events and the floating text of a hit on that part.</summary>
+    /// <remarks>
+    /// The lockout is refreshed on every tick, not only when the part lands at 0: a small part singed by a light burn
+    /// would otherwise have no regen protection once the stacks run out, since BodyPartSelection.PickLowestPercentage's
+    /// separate "is currently burning" exclusion stops applying the instant the last stack ticks off.
+    /// </remarks>
+    /// <param name="effectiveAmount">The tick's damage, with the target's immunities and IncomingDamage modifiers already applied.</param>
+    public static void ApplyAfflictionTick(
+        PackedComponentPool<SimpleHealthComponent> health,
+        EntityBodyParts bodyParts,
+        EventBus eventBus,
+        int entityId,
+        int partId,
+        float effectiveAmount,
+        ActionSource source,
+        IPlayerQuery playerQuery,
+        string damageType,
+        MultiComponentPool<StatModifierComponent> statModifiers,
+        PackedComponentPool<DeadComponent> deadEntities,
+        DamageLedger damageLedger,
+        FloatingTextFeed floatingTextFeed,
+        long now)
+    {
+        var wasDead = deadEntities.Has(entityId);
+        var healthRemoved = BodyPartDamageEffects.ApplyAfflictionTickToPart(bodyParts, entityId, partId, statModifiers, effectiveAmount, now, out var damagedPart);
+        damageLedger.Record(entityId, source, healthRemoved, now);
+        BodyPartDamageEffects.PublishDamageEvents(health, bodyParts, eventBus, entityId, in damagedPart, effectiveAmount, source, playerQuery, damageType, statModifiers, deadEntities);
+
+        if (!wasDead)
+        {
+            HealthDamage.PublishDamageTaken(floatingTextFeed, entityId, effectiveAmount, ResourceLossCategory.StatusEffect);
+        }
     }
 
     /// <summary>

@@ -222,41 +222,10 @@ public static class FloorBuilder
 
     private static uint SpawnSeed(int sessionSeed, ulong salt) => (uint)SeedMix.Mix(SeedMix.Of(sessionSeed), salt);
 
-    /// <summary>Scans outward from origin in expanding square rings for the first on-map, unoccupied, unblocked Ground cell, falling back to origin itself if the whole map is full.</summary>
+    /// <summary>The free Ground cell nearest origin (OpenTiles.TryFindNearestForNew), falling back to origin itself if the whole map is full.</summary>
     public static Vector3Int FindFreeGroundCellNear(Game.World.World world, Vector3Int origin)
     {
-        if (IsFreeGroundCell(world, origin))
-        {
-            return origin;
-        }
-
         var bounds = world.Map.Bounds;
-        var maxRadius = Math.Max(bounds.Width, bounds.Height);
-        for (var radius = 1; radius <= maxRadius; radius++)
-        {
-            for (var deltaX = -radius; deltaX <= radius; deltaX++)
-            {
-                for (var deltaY = -radius; deltaY <= radius; deltaY++)
-                {
-                    var candidate = new Vector3Int(origin.X + deltaX, origin.Y + deltaY, origin.Z);
-
-                    // Ring only -- interior offsets were already checked at a smaller radius.
-                    if (GridDistance.ChebyshevDistance(origin, candidate) != radius)
-                    {
-                        continue;
-                    }
-
-                    if (IsFreeGroundCell(world, candidate))
-                    {
-                        return candidate;
-                    }
-                }
-            }
-        }
-
-        return origin;
+        return OpenTiles.TryFindNearestForNew(world, origin, new Vector2Byte(1, 1), Math.Max(bounds.Width, bounds.Height), out var nearest) ? nearest : origin;
     }
-
-    private static bool IsFreeGroundCell(Game.World.World world, Vector3Int position) =>
-        world.IsOnMap(position) && world.GetEntityIdAt(position) == -1 && !world.IsCellBlocked(position);
 }
