@@ -18,6 +18,7 @@ using Microsoft.Xna.Framework.Input;
 using Presentation.Input;
 using Presentation.MapRendering;
 using Presentation.UI.Inventory;
+using Presentation.UI.Shops;
 using Presentation.UI.Menus;
 using System.Runtime.InteropServices;
 using UIEngine.Input;
@@ -339,7 +340,7 @@ public sealed class ActionTargetingController(
         mapViewState.HoveredTile = hoveredTile;
         HoveredWalkAimTile = standsInPlace ? null
             : !IsPutDown(CurrentArmed) ? WalkAimTileFor(CurrentArmed, spec, hoveredTile)
-            : WalksToPutDown(CurrentArmed, hoveredTile) ? hoveredTile : null;
+            : WalksToPutDown(CurrentArmed, hoveredTile) || WalksToTradeAt(hoveredTile) ? hoveredTile : null;
 
         if (TrySelectActivationTarget(CurrentArmed, activator, hoveredTile, isMapClick: true, fallsBackFromUntargetableTile: true, out _, out var selection, standsInPlace, _hoveredEntityId))
         {
@@ -535,11 +536,101 @@ public sealed class ActionTargetingController(
 
     /// <summary>Whether drop, armed or not, would be put down on tile by PutDown: at once, or by walking there first.</summary>
     internal bool CanPutDown(ItemDrop drop, Vector3Int tile) =>
-        dropPlacement.CanDropAt(drop, tile) || WalksToPutDown(new ArmedActivation(null, null, drop), tile);
+        TryFindShopAt(tile, out var shopEntityId)
+            ? WhyNotTradedWith(shopEntityId, drop, tile, _standsInPlace) is null
+            : dropPlacement.CanDropAt(drop, tile) || WalksToPutDown(new ArmedActivation(null, null, drop), tile);
+
+    /// <summary>Why drop, armed or not, wouldn't be put down on tile by PutDown (DropRefusalText); null when it would.</summary>
+    internal string? WhyNotPutDown(ItemDrop drop, Vector3Int tile)
+    {
+        if (TryFindShopAt(tile, out var shopEntityId))
+        {
+            return WhyNotTradedWith(shopEntityId, drop, tile, _standsInPlace);
+        }
+
+        return CanPutDown(drop, tile) ? null : PutDownRefusalText(tile, dropPlacement.RefusalAt(drop, tile));
+    }
+
+    /// <summary>What putting something down on a shop does; null leaves shops refusing it.</summary>
+    /// <remarks>Settable once built, since it opens windows through the map window, which is built on this.</remarks>
+    public IShopDrops? ShopDrops { get; set; }
+
+    private bool TryFindShopAt(Vector3Int tile, out int shopEntityId)
+    {
+        shopEntityId = -1;
+        return ShopDrops?.TryFindShopAt(tile, out shopEntityId) == true;
+    }
+
+    /// <summary>Why drop, put down on the shop at tile, wouldn't open a trade with it: what stops it being put down anywhere, what the shop won't take, or a distance the player won't walk now -- paused or standing in place, as for any drop.</summary>
+    private string? WhyNotTradedWith(int shopEntityId, ItemDrop drop, Vector3Int tile, bool standsInPlace)
+    {
+        if (DropRefusalText.Of(actionStateView.GetDropRefusal(world.PlayerEntityId, in drop)) is { } dropRefusal)
+        {
+            return dropRefusal;
+        }
+
+        if (ShopDrops!.WhyNotTaken(drop, shopEntityId) is { } tradeRefusal)
+        {
+            return tradeRefusal;
+        }
+
+        if (ShopDrops.IsInReach(shopEntityId))
+        {
+            return null;
+        }
+
+        if (transformView.TryGetTransform(world.PlayerEntityId, out var playerTransform) && playerTransform.Position.Z != tile.Z)
+        {
+            return DropRefusalText.WrongLayer;
+        }
+
+        return standsInPlace || mapViewState.IsGamePaused ? DropRefusalText.TooFarAway : null;
+    }
+
+    /// <summary>Whether putting down what is armed on tile now would walk to the shop there first.</summary>
+    private bool WalksToTradeAt(Vector3Int tile) =>
+        mapViewState.ArmedDrop is { } drop && TryFindShopAt(tile, out var shopEntityId) && !ShopDrops!.IsInReach(shopEntityId) && WhyNotTradedWith(shopEntityId, drop, tile, _standsInPlace) is null;
+
+
+    /// <summary>Why what is aimed as a drop (AimedDrop), a toggle being put down included, wouldn't go on tile, or can't be lit now; null when it would, or nothing is.</summary>
+    internal string? WhyNotPutAimedDropDown(Vector3Int tile)
+    {
+        if (mapViewState.ArmedDrop is { } drop)
+        {
+            return WhyNotPutDown(drop, tile);
+        }
+
+        if (!TryGetArmedToggleDrop(out var toggleDrop))
+        {
+            return null;
+        }
+
+        if (!dropPlacement.CanLandAt(toggleDrop, tile) && !WalksToPutDown(CurrentArmed, tile))
+        {
+            return PutDownRefusalText(tile, dropPlacement.RefusalAt(toggleDrop, tile));
+        }
+
+        if (BlockerOf(CurrentArmed) is var blocker && blocker != ActivationBlocker.None)
+        {
+            return ActivationBlockerText.Describe(blocker);
+        }
+
+        return CanQueue(CurrentArmed) ? null : NotReadyText;
+    }
 
     /// <summary>Puts drop down on tile at once, or walks there and then does, as a click there with it armed does -- what a drag released on the map does, its drop armed or not.</summary>
     internal void PutDown(ItemDrop drop, Vector3Int tile)
     {
+        if (TryFindShopAt(tile, out var shopEntityId))
+        {
+            if (WhyNotTradedWith(shopEntityId, drop, tile, _standsInPlace) is null)
+            {
+                ShopDrops!.Trade(drop, shopEntityId, tile);
+            }
+
+            return;
+        }
+
         var activation = new ArmedActivation(null, null, drop);
         if (WalksToPutDown(activation, tile) && TryGetWalkToPutDown(activation, tile, out var armedWalk))
         {
@@ -550,9 +641,29 @@ public sealed class ActionTargetingController(
         dropPlacement.TryDropAt(drop, tile);
     }
 
-    /// <summary>What the cursor says when a walk arrives where what it carries can't be put down.</summary>
-    private string PutDownRefusalText(Vector3Int tile, ItemDropRefusal refusal) =>
-        targetingView.IsTargetableTile(world.PlayerEntityId, tile) ? ItemDropRefusalText.Describe(refusal) : CantAimThereText;
+    /// <summary>What the cursor says where something can't be put down, held over it or on arriving there.</summary>
+    private string PutDownRefusalText(Vector3Int tile, ItemDropRefusal refusal)
+    {
+        if (mapViewState.OpenShopEntityId is not null && refusal is (ItemDropRefusal.IntoShop or ItemDropRefusal.OutOfReach))
+        {
+            return DropRefusalText.CloseTheShopFirst;
+        }
+
+        if (refusal == ItemDropRefusal.OutOfReach)
+        {
+            if (transformView.TryGetTransform(world.PlayerEntityId, out var playerTransform) && playerTransform.Position.Z != tile.Z)
+            {
+                return DropRefusalText.WrongLayer;
+            }
+
+            if (!targetingView.IsTargetableTile(world.PlayerEntityId, tile))
+            {
+                return DropRefusalText.CantGoHere;
+            }
+        }
+
+        return DropRefusalText.Of(refusal) ?? DropRefusalText.CantGoHere;
+    }
 
     /// <summary>The tile a walk into range to use activation on cursorTile would aim at: cursorTile itself, or, when nothing may be aimed at it (a wall), the floor beside it in Ground mode. Null when a wall stands for nothing to walk to.</summary>
     /// <remarks>
@@ -972,6 +1083,9 @@ public sealed class ActionTargetingController(
     /// <summary>Why a map click can't land what is armed on the layer shown ("Fireball can't reach that layer"); null when that isn't what stops it, or for a drop, whose own cursor text stays.</summary>
     internal string? ArmedLayerRefusalText => AimedDrop is null ? LayerRefusalText(ArmedLayerRefusal(isMapClick: true), CurrentArmed) : null;
 
+    /// <summary>Why what is aimed as a drop can't go where the cursor is on the map because of the layer shown; null when that doesn't stop it, or the cursor is off the map.</summary>
+    internal string? AimedDropLayerRefusalText => AimedDrop is not null && _pointerTile is not null && ArmedLayerRefusal(isMapClick: true) != LayerAimRefusal.None ? DropOnOtherLayerText : null;
+
     /// <summary>What the cursor says when activation is refused a layer; null when it isn't.</summary>
     private string? LayerRefusalText(LayerAimRefusal refusal, ArmedActivation activation) => refusal switch
     {
@@ -981,7 +1095,7 @@ public sealed class ActionTargetingController(
     };
 
     /// <summary>What the cursor says when a drop is confirmed while another layer than the player's is shown.</summary>
-    public const string DropOnOtherLayerText = "Can't drop onto that layer";
+    public const string DropOnOtherLayerText = DropRefusalText.WrongLayer;
 
     /// <summary>
     /// A bound item the player can't use right now (ActionStateView.GetItemBlocker -- e.g. an
@@ -1462,7 +1576,7 @@ public sealed class ActionTargetingController(
     }
 
     /// <summary>Queues and disarms whatever is armed, aimed by TrySelectActivationTarget; nothing to land on, or a confirm that would be refused, leaves it armed with nothing paid.</summary>
-    /// <remarks>An armed drop in reach is put down on cursorTile itself (IItemDropPlacement.TryDropAt), by the same rule a drag onto that tile follows -- into a container there, or onto the ground -- and stays armed if it can't go there. A drop lands while the game is paused, as a drag does; an activation doesn't.</remarks>
+    /// <remarks>An armed drop in reach is put down on cursorTile itself (IItemDropPlacement.TryDropAt), by the same rule a drag onto that tile follows -- into a container there, or onto the ground -- and stays armed if it can't go there. On a shop it opens the trade instead (IShopDrops). A drop lands while the game is paused, as a drag does; an activation doesn't.</remarks>
     private void TryActivateArmed(Vector3Int? cursorTile, bool isMapClick, bool fallsBackFromUntargetableTile, bool standsInPlace = false, int? pointedAtEntityId = null)
     {
         if (ArmedLayerRefusal(isMapClick) is var layerRefusal && layerRefusal != LayerAimRefusal.None)
@@ -1473,6 +1587,16 @@ public sealed class ActionTargetingController(
 
         if (mapViewState.ArmedDrop is { } drop)
         {
+            if (cursorTile is { } shopTile && TryFindShopAt(shopTile, out var shopEntityId))
+            {
+                if (!IsArmedBlocked() && WhyNotTradedWith(shopEntityId, drop, shopTile, standsInPlace) is null && ShopDrops!.Trade(drop, shopEntityId, shopTile))
+                {
+                    DisarmDrop();
+                }
+
+                return;
+            }
+
             if (!IsArmedBlocked() && cursorTile is { } dropTile && dropPlacement.TryDropAt(drop, dropTile) == ItemDropRefusal.None)
             {
                 Disarm();

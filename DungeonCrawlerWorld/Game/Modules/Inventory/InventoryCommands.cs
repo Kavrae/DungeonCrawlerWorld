@@ -10,6 +10,10 @@ public sealed class InventoryCommands(ComponentManager componentManager, ItemCat
     public int MoveUnits(int sourceEntityId, int destinationEntityId, uint stackInstanceId, TransferAmount amount) =>
         InventoryActions.MoveUnits(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceId, amount, playerQuery);
 
+    /// <inheritdoc cref="InventoryActions.MoveUnits(ComponentManager, ItemCatalog, int, int, uint, TransferAmount, IPlayerQuery, out uint?)"/>
+    public int MoveUnits(int sourceEntityId, int destinationEntityId, uint stackInstanceId, TransferAmount amount, out uint? landedStackInstanceId) =>
+        InventoryActions.MoveUnits(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceId, amount, playerQuery, out landedStackInstanceId);
+
     /// <inheritdoc cref="InventoryActions.MoveTradeOfferUnits"/>
     public int MoveTradeOfferUnits(int sourceEntityId, int destinationEntityId, uint stackInstanceId, TransferAmount amount) =>
         InventoryActions.MoveTradeOfferUnits(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceId, amount, playerQuery);

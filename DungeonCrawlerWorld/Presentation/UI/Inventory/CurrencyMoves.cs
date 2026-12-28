@@ -30,14 +30,14 @@ public sealed class CurrencyMoves(CurrencyView currencyView, CurrencyCommands cu
         return playerItemDrops.CanArmDrop(ItemDrop.OfCurrency(currencyType, TransferAmount.Whole)) ? move : move with { MostQuantity = 0 };
     }
 
-    /// <summary>The player's own currency put down on tile (IPlayerItemDrops.PutDown): onto the ground, or into the container there.</summary>
-    public StackMove PutDown(IPlayerItemDrops playerItemDrops, int playerEntityId, CurrencyType currencyType, Vector3Int tile, bool isIntoContainer) =>
-        MoveOf(isIntoContainer ? DropCursorText.AddText : DropCursorText.DropText, playerEntityId, currencyType, amount => playerItemDrops.PutDown(ItemDrop.OfCurrency(currencyType, amount), tile));
+    /// <summary>The player's own currency put down on tile (IPlayerItemDrops.PutDown): onto the ground, into the container there, or into a trade with the shop there.</summary>
+    public StackMove PutDown(IPlayerItemDrops playerItemDrops, int playerEntityId, CurrencyType currencyType, Vector3Int tile, string verb) =>
+        MoveOf(verb, playerEntityId, currencyType, amount => playerItemDrops.PutDown(ItemDrop.OfCurrency(currencyType, amount), tile));
 
     private StackMove MoveOf(string verb, int holderEntityId, CurrencyType currencyType, Action<TransferAmount> move)
     {
         var heldAmount = AmountHeldBy(holderEntityId, currencyType);
-        return new StackMove(currencyType.ToString(), verb, [heldAmount], heldAmount, move);
+        return new StackMove(currencyType.ToString(), verb, [heldAmount], heldAmount, move) { NothingMovesReason = DropRefusalText.NothingToMove };
     }
 
     /// <summary>How much of a currency entityId holds.</summary>

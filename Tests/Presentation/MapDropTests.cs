@@ -50,8 +50,8 @@ public sealed class MapDropTests
         var componentManager = map.ComponentManager;
         var shopView = new ShopView(componentManager);
         var prompt = new TestAmountPrompt();
-        var inventoryTransfer = new InventoryTransferDropHandler(map.MapViewState, shopView, new CurrencyView(componentManager), new InventoryView(componentManager, itemCatalog, map.World), new StackMoves(itemCatalog, new InventoryView(componentManager, itemCatalog, map.World), new InventoryCommands(componentManager, itemCatalog, map.World), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), new CurrencyMoves(new CurrencyView(componentManager), new CurrencyCommands(componentManager), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), map.World, prompt);
-        return new Harness(map, itemCatalog, new MapDropHandler(map.MapView, shopView, map.MapViewState, inventoryTransfer, drops, new StackMoves(itemCatalog, new InventoryView(componentManager, itemCatalog, map.World), new InventoryCommands(componentManager, itemCatalog, map.World), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), new CurrencyMoves(new CurrencyView(componentManager), new CurrencyCommands(componentManager), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), prompt), drops, prompt);
+        var inventoryTransfer = new InventoryTransferDropHandler(map.MapViewState, shopView, new CurrencyView(componentManager), new InventoryView(componentManager, itemCatalog, map.World), new StackMoves(itemCatalog, new InventoryView(componentManager, itemCatalog, map.World), new ShopView(componentManager), new InventoryCommands(componentManager, itemCatalog, map.World), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), new CurrencyMoves(new CurrencyView(componentManager), new CurrencyCommands(componentManager), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), map.World, prompt);
+        return new Harness(map, itemCatalog, new MapDropHandler(map.MapView, shopView, map.MapViewState, inventoryTransfer, drops, new StackMoves(itemCatalog, new InventoryView(componentManager, itemCatalog, map.World), new ShopView(componentManager), new InventoryCommands(componentManager, itemCatalog, map.World), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), new CurrencyMoves(new CurrencyView(componentManager), new CurrencyCommands(componentManager), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), prompt), drops, prompt);
     }
 
     private static void Place(Harness harness, int entityId, Vector3Int position, byte size = 1, NonBlockingKind? nonBlockingKind = null)
@@ -134,7 +134,7 @@ public sealed class MapDropTests
     }
 
     [TestMethod]
-    public void ADropOnAShopkeeper_IsRefused()
+    public void APlayersDropOnAShopkeeper_FollowsTheDropRule()
     {
         var harness = Build();
         Place(harness, 10, AdjacentTile);
@@ -143,10 +143,10 @@ public sealed class MapDropTests
         var stackInstanceId = GivePlayerAPotion(harness);
         var hit = HitAt(harness, AdjacentTile);
 
-        Assert.IsTrue(harness.Handler.IsDropRefusedAt(PlayerPotion(stackInstanceId), hit, Point.Zero));
+        Assert.IsFalse(harness.Handler.IsDropRefusedAt(PlayerPotion(stackInstanceId), hit, Point.Zero));
         harness.Handler.TryDrop(PlayerPotion(stackInstanceId), hit, Point.Zero);
 
-        Assert.IsTrue(Holds(harness, PlayerEntityId, stackInstanceId));
+        Assert.AreEqual((ItemDrop.WholeStackOf(stackInstanceId), AdjacentTile), harness.Drops.PlacedDrops.Single());
     }
 
     [TestMethod]
@@ -193,6 +193,39 @@ public sealed class MapDropTests
         harness.Handler.OnDragOver(PlayerPotion(stackInstanceId), HitAt(harness, AdjacentTile), Point.Zero);
 
         Assert.AreEqual((11, true), harness.Map.MapViewState.ContainerDropHighlight);
+    }
+
+    [TestMethod]
+    public void EveryDropTheMapRefuses_SaysWhy()
+    {
+        var harness = Build();
+        var potion = PlayerPotion(GivePlayerAPotion(harness));
+        PlaceCorpse(harness, 10, AdjacentTile);
+        var fromCorpse = new DragPayload(DragPayloadOrigin.InventoryCell, ItemStackInstanceId: InventoryActions.AddItem(harness.ComponentManager, 10, PotionItemId, quantity: 1), OriginEntityId: 10);
+        var emptyTile = HitAt(harness, new Vector3Int(99, 100, 0));
+        var chestTile = new Vector3Int(100, 101, 0);
+        PlaceChest(harness, 11, chestTile);
+        string? ReasonOver(MapPointerHit hit, DragPayload drag) => harness.Handler.DropRefusalReasonAt(drag, hit, Point.Zero);
+
+        Assert.IsNull(ReasonOver(emptyTile, potion));
+        Assert.IsNull(ReasonOver(HitAt(harness, chestTile), fromCorpse));
+        Assert.AreEqual(DropRefusalText.TakeItFirst, ReasonOver(emptyTile, fromCorpse));
+
+        harness.Drops.AcceptsDrops = false;
+        Assert.AreEqual(TestPlayerItemDrops.RefusalReason, ReasonOver(emptyTile, potion));
+        Assert.AreEqual(TestPlayerItemDrops.RefusalReason, ReasonOver(HitAt(harness, chestTile), potion));
+        harness.Drops.AcceptsDrops = true;
+
+        FillLeavingRoomFor(harness, 11, units: 0);
+        Assert.AreEqual(DropRefusalText.NoRoom, ReasonOver(HitAt(harness, chestTile), fromCorpse));
+
+        harness.ComponentManager.Merge(11, new ShopComponent(acceptedItems: null, buyMultiplier: 1f, sellMultiplier: 1f));
+        Assert.IsNull(ReasonOver(HitAt(harness, chestTile), potion));
+        Assert.AreEqual(DropRefusalText.TakeItFirst, ReasonOver(HitAt(harness, chestTile), fromCorpse));
+        harness.Map.MapViewState.OpenShopEntityId = 11;
+        Assert.AreEqual(DropRefusalText.CloseTheShopFirst, ReasonOver(emptyTile, fromCorpse));
+        Assert.AreEqual(DropRefusalText.BuyItFirst, ReasonOver(emptyTile, fromCorpse with { OriginEntityId = 11 }));
+        Assert.AreEqual(DropRefusalText.NotForSale, ReasonOver(emptyTile, new DragPayload(DragPayloadOrigin.Currency, CurrencyType: Game.Modules.Currency.CurrencyType.Gold, OriginEntityId: 11)));
     }
 
     [TestMethod]
@@ -453,7 +486,7 @@ public sealed class MapDropTests
     {
         var harness = BuildWithAPileUnderACorpse();
         var targeting = harness.Map.ActionTargetingController;
-        _ = new ArmedDropHover(harness.Map.MapView, harness.Map.MapViewState, harness.Drops, new DropCursorText(new CursorTextContent(harness.Map.PointerState, TestFonts.Shared), targeting), targeting);
+        _ = new ArmedDropHover(harness.Map.MapView, harness.Map.MapViewState, new DropCursorText(new CursorTextContent(harness.Map.PointerState, TestFonts.Shared), targeting), targeting);
         var drop = ItemDrop.OneUnitOf(GivePlayerAPotion(harness));
         targeting.ArmDrop(drop, HotkeySlot.Slot5);
 

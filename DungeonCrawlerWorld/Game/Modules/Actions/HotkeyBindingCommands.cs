@@ -30,18 +30,21 @@ public sealed class HotkeyBindingCommands(ComponentManager componentManager, Ite
     /// <summary>Whether slot holds actions and nothing else, so refuses every item and menu command.</summary>
     public static bool HoldsOnlyActions(HotkeySlot slot) => slot == HotkeySlot.DefaultAttack;
 
-    /// <summary>Binds slot to entityId's stack stackInstanceId and publishes ItemHotkeyBoundEvent; false, changing nothing, when slot holds only actions or the item can never be bound (ItemHotkeyBindingQueries.CanBind).</summary>
+    /// <summary>Whether slot can hold entityId's stack stackInstanceId: not when slot holds only actions, or the item can never be bound (ItemRestrictions.CanBindToHotbar).</summary>
+    /// <remarks>A stack entityId no longer holds, or of an item the catalog doesn't know, carries no restriction.</remarks>
+    public bool CanBindItem(int entityId, HotkeySlot slot, uint stackInstanceId) =>
+        !HoldsOnlyActions(slot) &&
+        (!InventoryQueries.TryFindByStackInstanceId(_inventoryStacks, entityId, stackInstanceId, out var stack) ||
+         !InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out var item) ||
+         ItemRestrictions.CanBindToHotbar(item));
+
+    /// <summary>Whether slot can hold a menu command: every slot but one that holds only actions.</summary>
+    public static bool CanBindMenuCommand(HotkeySlot slot) => !HoldsOnlyActions(slot);
+
+    /// <summary>Binds slot to entityId's stack stackInstanceId and publishes ItemHotkeyBoundEvent; false, changing nothing, when slot can't hold it (CanBindItem).</summary>
     public bool TryBindItem(int entityId, HotkeySlot slot, uint stackInstanceId)
     {
-        if (HoldsOnlyActions(slot))
-        {
-            return false;
-        }
-
-        var stackFound = InventoryQueries.TryFindByStackInstanceId(_inventoryStacks, entityId, stackInstanceId, out var stack);
-        if (stackFound &&
-            InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out var item) &&
-            !ItemHotkeyBindingQueries.CanBind(item))
+        if (!CanBindItem(entityId, slot, stackInstanceId))
         {
             return false;
         }
@@ -49,7 +52,7 @@ public sealed class HotkeyBindingCommands(ComponentManager componentManager, Ite
         ClearSlot(entityId, slot);
         _itemHotkeyBindings.Add(entityId, new ItemHotkeyBindingComponent(slot, stackInstanceId));
 
-        if (stackFound)
+        if (InventoryQueries.TryFindByStackInstanceId(_inventoryStacks, entityId, stackInstanceId, out var stack))
         {
             eventBus.Publish(new ItemHotkeyBoundEvent(entityId, slot, stack.ItemDefinitionId));
         }
@@ -71,10 +74,10 @@ public sealed class HotkeyBindingCommands(ComponentManager componentManager, Ite
         return true;
     }
 
-    /// <summary>Binds slot to menu command menuCommandId and publishes MenuCommandHotkeyBoundEvent; false, changing nothing, when slot holds only actions.</summary>
+    /// <summary>Binds slot to menu command menuCommandId and publishes MenuCommandHotkeyBoundEvent; false, changing nothing, when slot can't hold it (CanBindMenuCommand).</summary>
     public bool TryBindMenuCommand(int entityId, HotkeySlot slot, Guid menuCommandId)
     {
-        if (HoldsOnlyActions(slot))
+        if (!CanBindMenuCommand(slot))
         {
             return false;
         }

@@ -11,9 +11,9 @@ namespace Game.Modules.Shops;
 /// <summary>Shop trading for systems and tests: what a shop accepts, its reference prices, a one-stack buy or sale (a shop deal, ShopDeals), and giving currency to a shop.</summary>
 public static class ShopActions
 {
-    /// <summary>AcceptedItems null means the shop trades any item (General Shop); otherwise the item's tags must match it (Potion Shop). An item that can't be traded at all (ItemDefinition.CanTrade) is never tradeable with any shop.</summary>
+    /// <summary>AcceptedItems null means the shop trades any item (General Shop); otherwise the item's tags must match it (Potion Shop). An item that can't be traded at all (ItemRestrictions.CanLeaveOwner) is never tradeable with any shop.</summary>
     public static bool CanTrade(ShopComponent shop, ItemDefinition item) =>
-        item.CanTrade && (shop.AcceptedItems?.Matches(item.Tags) ?? true);
+        ItemRestrictions.CanLeaveOwner(item) && (shop.AcceptedItems?.Matches(item.Tags) ?? true);
 
     /// <summary>The flat, stock-*un*aware base price: GoldValue marked up by the shop's BuyMultiplier, no ShopStockPricing curve applied. What a trade actually charges is ShopStockPricing.ComputeBulkBuyPrice below -- this stays as the simple "Normal band" reference value.</summary>
     public static int ComputeBuyPrice(ShopComponent shop, ItemDefinition item) => (int)MathF.Round(item.GoldValue * shop.BuyMultiplier);

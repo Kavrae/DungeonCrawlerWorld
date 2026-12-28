@@ -28,6 +28,8 @@ Replaced TODO.md "Stack Controls and Partial Stacks" and "Context menu amount pi
   - `InventoryActions.SplitStack`, `CombineStacks` and `CombineEveryEqualStack` (the menu's Combine). Equal means the same item,
     `Override` and cooldown. The stack split and the stack dropped on keep their identity, and a used-up stack's hotkeys follow.
   - What releasing a drag there does is one answer, `StackRearrangements`, read by the cursor text, the refusal and the drop.
-  - A stack in use (`InventoryQueries.IsStackInUse`, which drops ask too) gives up no units, but others may join it.
+  - A stack in use (`InventoryQueries.IsStackInUse`) gives up no units to anything -- a split, a combine, a drop, a move to another
+    inventory or trade column, a sale -- but others may join it. A dead holder is using nothing. A stack comes into use without its
+    inventory changing, so whoever keeps a move's answer keeps `StacksInUse` with it (`RefusalInputs`, `ShopDealInputs`).
 - **A trade deals in Gold alone.** Credits staged in it go back to their owners however it ends. Only Gold did before, which left
   staged Credits in the trade column's entity.

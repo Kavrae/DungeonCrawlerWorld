@@ -18,7 +18,7 @@ namespace Presentation.Input.DragDrop;
 internal interface IDragDropResolver
 {
     /// <summary>Whether this resolver claims the drag of context's stacks, and the one move they make there together -- the handler carries it out by the amount dragged.</summary>
-    /// <param name="move">Null when the drag is claimed and may not move anything.</param>
+    /// <param name="move">Null only when the drag isn't claimed; one that may not move anything is StackMove.Refused.</param>
     bool TryResolveStacks(in DragDropContext context, ItemStackInstanceIds stackInstanceIds, out StackMove? move);
 
     /// <summary>TryResolveStacks for a drag of context's currency.</summary>

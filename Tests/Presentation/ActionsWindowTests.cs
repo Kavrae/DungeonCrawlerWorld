@@ -356,7 +356,7 @@ public sealed class ActionsWindowTests
 
         Assert.IsTrue(refusal.IsDropRefusedAt(start.Payload, dropTarget: null, Point.Zero), "Over nothing, the map or another window, the drop is refused.");
         Assert.IsFalse(refusal.IsDropRefusedAt(start.Payload, slot, Point.Zero));
-        Assert.IsTrue(new HotbarBindingDropHandler(hotbar, new TestPlayerQuery(PlayerEntityId)).TryDrop(start.Payload, slot, Point.Zero));
+        Assert.IsTrue(TestHotbarDropHandlers.For(hotbar, harness.ComponentManager, new TestPlayerQuery(PlayerEntityId)).TryDrop(start.Payload, slot, Point.Zero));
         Assert.IsTrue(new HotkeyBindingView(harness.ComponentManager).TryGetBoundAction(PlayerEntityId, HotkeySlot.Base1, out var boundActionId));
         Assert.AreEqual(BuiltInActionIds.Fireball, boundActionId);
     }

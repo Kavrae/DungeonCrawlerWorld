@@ -198,7 +198,7 @@ public sealed class GridSelectionTests
         Click(window, first);
         Click(window, bound, Keys.LeftControl);
         AssertSelected(PlayerEntityId, first);
-        Assert.AreEqual(InventoryGridContent.CannotLeaveInventoryText, _cursorText.ShownText);
+        Assert.AreEqual(DropRefusalText.PlayerLocked, _cursorText.ShownText);
 
         Click(window, last, Keys.LeftShift);
         AssertSelected(PlayerEntityId, first, last);
@@ -220,7 +220,7 @@ public sealed class GridSelectionTests
         Click(window, stacks[1], Keys.LeftControl);
 
         AssertSelected(PlayerEntityId, stacks[0]);
-        Assert.AreEqual(InventoryGridContent.ShopDoesNotTradeText, _cursorText.ShownText);
+        Assert.AreEqual(DropRefusalText.ShopWontTakeThis, _cursorText.ShownText);
     }
 
     [TestMethod]

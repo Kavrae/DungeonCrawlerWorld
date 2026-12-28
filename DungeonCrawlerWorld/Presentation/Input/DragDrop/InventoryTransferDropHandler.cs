@@ -19,7 +19,7 @@ namespace Presentation.Input.DragDrop;
 /// is the same StackMove the menu makes there, carried out by the amount dragged (DragPayload.Carry). A drop back on
 /// the inventory it came from splits or combines the player's own stacks (StackRearrangements), and does nothing in any other.
 /// </remarks>
-public sealed class InventoryTransferDropHandler : IContentDropHandler
+public sealed class InventoryTransferDropHandler : IContentDropHandler, IDropRefusalReason
 {
     private readonly MapViewState _mapViewState;
     private readonly ShopView _shopView;
@@ -34,7 +34,7 @@ public sealed class InventoryTransferDropHandler : IContentDropHandler
     private ItemStackInstanceIds? _payloadStacks;
 
     private RefusalInputs _refusalInputs;
-    private bool _isRefused;
+    private string? _refusalReason;
 
     /// <summary>Everything whether what is dragged is refused is worked out from; the refusal is asked again only when one of them changes.</summary>
     /// <remarks>The open shop's deal inputs are here whatever the drag is between: a deal out of a trade column is paid by and moves into the player and the shop.</remarks>
@@ -44,6 +44,7 @@ public sealed class InventoryTransferDropHandler : IContentDropHandler
         uint OriginVersion,
         uint DestinationVersion,
         int DraggedCurrency,
+        StacksInUse OriginStacksInUse,
         ShopDealInputs ShopDeal);
 
     public InventoryTransferDropHandler(MapViewState mapViewState, ShopView shopView, CurrencyView currencyView, InventoryView inventoryView, StackMoves stackMoves, CurrencyMoves currencyMoves, IPlayerQuery playerQuery, IAmountPrompt amountPrompt)
@@ -74,61 +75,57 @@ public sealed class InventoryTransferDropHandler : IContentDropHandler
         }
     }
 
-    /// <remarks>
-    /// While a shop is open, a cell InventoryGridContent marked unable to even stage in the trade window (wrong
-    /// tag -- see InventoryItemStackCell.CanStageInTrade) never starts a drag, the same gate BuildItemContextMenu
-    /// applies to "Add to trade". An unaffordable-but-tradeable item is let through: it can be staged, just not bought or
-    /// sold directly. A shop's own currency can be picked up only while that shop is open, to stage in the trade-shop
-    /// column -- a direct Take from a shop is still refused at the drop (see TradeDragDropResolver).
-    /// </remarks>
-    public bool AllowsDragStart(object payload)
+    public bool IsDropRefusedAt(object payload, object? dropTarget, Point position) => DropRefusalReasonAt(payload, dropTarget, position) is not null;
+
+    /// <summary>Refuses stacks held where releasing them would move nothing -- a trade column they may never be staged in, no room for any of them, a deal the shop or the player can't make for the amount dragged, or the player's own inventory where one can't be split or combined now, a part of one over the inventory of someone else it came from -- and currency held anywhere it can't go, such as the other side's trade column. Either is refused where nothing takes a drop at all: the HUD, a details window.</summary>
+    public string? DropRefusalReasonAt(object payload, object? dropTarget, Point position)
     {
-        if (payload is not DragPayload drag)
+        if (dropTarget is null && payload is DragPayload { OriginEntityId: not null, OriginSlot: null })
         {
-            return true;
+            return DropRefusalText.CantGoHere;
         }
 
-        if (drag.Origin == DragPayloadOrigin.InventoryCell && !drag.CanStageInTrade && _mapViewState.OpenShopEntityId is not null)
-        {
-            return false;
-        }
-
-        if (drag.Origin == DragPayloadOrigin.Currency && drag.OriginEntityId is { } currencyOwnerEntityId)
-        {
-            return !_shopView.IsTradingShop(currencyOwnerEntityId) || currencyOwnerEntityId == _mapViewState.OpenShopEntityId;
-        }
-
-        return true;
-    }
-
-    /// <summary>Refuses stacks held where releasing them would move nothing -- a trade column they may never be staged in, no room for any of them, a deal the shop or the player can't make for the amount dragged, or the player's own inventory where one can't be split or combined now -- and currency held anywhere it can't go, such as the other side's trade column.</summary>
-    public bool IsDropRefusedAt(object payload, object? dropTarget, Point position)
-    {
         if (!TryBuildContext(payload, dropTarget, out var context))
         {
-            return false;
+            return null;
         }
 
         var drag = (DragPayload)payload;
         if (context.OriginEntityId == context.DestinationEntityId)
         {
-            return FindRearrangement(drag, dropTarget) is { MostQuantity: 0 };
+            return FindRearrangement(drag, dropTarget) is { } rearrangement ? rearrangement.WhyNothingMoves : WhyPartIsNotSplitOff(drag, (InventoryDropTarget)dropTarget!);
         }
 
-        return IsMoveRefused(drag, context);
+        return WhyMoveIsRefused(drag, context);
     }
 
-    /// <summary>Whether the move drag makes there, the very one the release makes, could move nothing.</summary>
-    private bool IsMoveRefused(DragPayload drag, in DragDropContext context)
+    /// <summary>Why the part drag carries can't become a stack of its own where it came from: only one stack at a time is split, and only the player's own. Null for a whole stack, or one held over itself, which a release just lets go of.</summary>
+    private string? WhyPartIsNotSplitOff(DragPayload drag, InventoryDropTarget target)
+    {
+        if (!drag.IsOfItems || !drag.IsPartOfStack || (target.StackInstanceId is { } hoveredStackInstanceId && StacksOf(drag)!.Contains(hoveredStackInstanceId)))
+        {
+            return null;
+        }
+
+        if (target.EntityId == _playerQuery.PlayerEntityId)
+        {
+            return DropRefusalText.OneStackAtATime;
+        }
+
+        return ShopGoods.AreHeldBy(target.EntityId, _shopView, _mapViewState) ? DropRefusalText.BuyItFirst : DropRefusalText.TakeItFirst;
+    }
+
+    /// <summary>Why the move drag makes there, the very one the release makes, could move nothing; null when it could.</summary>
+    private string? WhyMoveIsRefused(DragPayload drag, in DragDropContext context)
     {
         var inputs = RefusalInputsOf(drag, context);
         if (inputs != _refusalInputs)
         {
             _refusalInputs = inputs;
-            _isRefused = FindMove(context) is not { } move || !drag.CanCarry(move);
+            _refusalReason = FindMove(context) is { } move ? drag.WhyNotCarry(move) : DropRefusalText.CantGoHere;
         }
 
-        return _isRefused;
+        return _refusalReason;
     }
 
     private RefusalInputs RefusalInputsOf(DragPayload drag, in DragDropContext context) => new(
@@ -137,6 +134,7 @@ public sealed class InventoryTransferDropHandler : IContentDropHandler
         _inventoryView.GetVersion(context.OriginEntityId),
         _inventoryView.GetVersion(context.DestinationEntityId),
         context.CurrencyType is { } currencyType && _currencyView.TryGetCurrency(context.OriginEntityId, out var currency) ? currency.AmountOf(currencyType) : 0,
+        _inventoryView.StacksInUseBy(context.OriginEntityId),
         ShopDealInputs.Read(_mapViewState, _shopView, _inventoryView, _currencyView, _playerQuery.PlayerEntityId));
 
     public void OnDragEnded(object payload)

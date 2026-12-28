@@ -45,7 +45,7 @@ never a copy. A menu option that can't be taken now is shown disabled, not left 
     count is grey, since "123/999" can't be read at 36 pixels. Both prices are the rule's, because each unit has its own.
   - It only informs. A plain drag or double-click still means the whole stack, and asks the rule itself (`StackMoves`).
   - A trade column's cell is grey only when the item itself stops the trade (the shop is at its cap, say), never for Gold: goods may be
-    paying. The shop's column never is, and staging still asks only whether the shop trades in the item (`CanStageInTrade`).
+    paying. The shop's column never is, and staging still asks only whether the shop trades in the item (`ShopView.TradesIn`; the cell's `CanStageInTrade`).
   - It is worked out for the whole grid when `ShopDealInputs` changes (the open shop and its prices for this player, the inventories'
     versions, each side's Gold), prices and stock colours included, which used to go stale while the shop's stock was staged.
     New cells always ask. A new thing a deal depends on belongs in `ShopDealInputs`, which the drag's refusal reads too.

@@ -61,7 +61,7 @@ public sealed class ItemDropRefusals(ComponentManager componentManager, ItemCata
 
     private ItemDropRefusal RefusalFor(int dropperEntityId, in InventoryItemStackComponent stack)
     {
-        if (InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out var item) && !item.CanTrade)
+        if (InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out var item) && !ItemRestrictions.CanLeaveOwner(item))
         {
             return ItemDropRefusal.CannotTrade;
         }

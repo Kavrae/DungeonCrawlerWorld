@@ -472,8 +472,31 @@ public sealed class ItemDropsTests
         }
 
         var anotherStackId = harness.GiveItem(Guid.NewGuid(), quantity: 1);
+        Assert.AreEqual(ItemDropRefusal.NoRoom, harness.Drops.GetRefusal(harness.PlayerEntityId, ItemDrop.WholeStackOf(anotherStackId), AdjacentTile), "Known before it is let go.");
         Assert.AreEqual(ItemDropRefusal.NoRoom, harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.WholeStackOf(anotherStackId), AdjacentTile));
         Assert.HasCount(1, harness.StacksOf(harness.PlayerEntityId));
+    }
+
+    [TestMethod]
+    public void AFullChestHoldingTheLitItem_TakesAUnitBeingLit_WhichTheUnlitStackHasNoRoomFor()
+    {
+        var harness = CreateHarness();
+        var chest = harness.Build.Factory.Spawn(SpawnRequest.At(harness.Build.Context.Definitions.GetId(Game.Blueprints.Objects.TreasureChest.Id), AdjacentTile) with { Seed = 1 });
+        harness.Stacks.Remove(chest);
+        var stackId = harness.GiveItem(BuiltInItemIds.DreadIdol, quantity: 2);
+        Assert.IsTrue(ToggleItemActions.TryToggle(harness.Components, harness.Build.Context.Items, harness.PlayerEntityId, stackId, out var litStackId));
+        Assert.AreEqual(ItemDropRefusal.None, harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.WholeStackOf(litStackId), AdjacentTile));
+        while (harness.StacksOf(chest).Count() < InventoryCapacity.MaxNonPlayerStackCount)
+        {
+            InventoryActions.AddItem(harness.Components, chest, Guid.NewGuid(), quantity: 1);
+        }
+
+        var drop = ItemDrop.OneUnitOf(stackId);
+        Assert.AreEqual(ItemDropRefusal.NoRoom, harness.Drops.GetRefusal(harness.PlayerEntityId, drop, AdjacentTile));
+        Assert.AreEqual(ItemDropRefusal.None, harness.Drops.GetRefusal(harness.PlayerEntityId, drop, AdjacentTile, isPartOfUse: true));
+
+        Assert.IsTrue(ToggleItemActions.TryToggle(harness.Components, harness.Build.Context.Items, harness.PlayerEntityId, stackId, out var secondLitStackId));
+        Assert.AreEqual(ItemDropRefusal.None, harness.Drops.TryDrop(harness.PlayerEntityId, ItemDrop.OneUnitOf(secondLitStackId), AdjacentTile, isPartOfUse: true));
     }
 
     /// <summary>The dropper sees nothing but itself, as the player in the dark would.</summary>

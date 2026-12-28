@@ -15,8 +15,7 @@ public sealed class InventoryActionsTests
     private static ComponentManager CreateRegisteredManager()
     {
         var manager = new ComponentManager(initialEntityCapacity: 10, initialComponentCapacity: 4);
-        new InventoryModule().RegisterComponents(manager);
-        return manager;
+        return BuiltInTestComponents.RegisterAll(manager);
     }
 
     private static ItemDefinition CreateDefinition(Guid id, ushort charges) =>
@@ -770,13 +769,6 @@ public sealed class InventoryActionsTests
 
         Assert.AreEqual(0, lootedStackCount);
         Assert.AreEqual(1, manager.GetMultiPool<InventoryItemStackComponent>().CountForEntity(0));
-    }
-
-    [TestMethod]
-    public void ItemHotkeyBindingQueries_CanBind_IsFalseOnlyForALootbox()
-    {
-        Assert.IsTrue(ItemHotkeyBindingQueries.CanBind(CreateDefinition(Guid.NewGuid(), charges: 1)));
-        Assert.IsFalse(ItemHotkeyBindingQueries.CanBind(CreateDefinition(Guid.NewGuid(), charges: 1) with { Tags = [Game.Tags.GameTags.ItemLootbox] }));
     }
 
     private static uint AddSeparateStack(ComponentManager manager, Guid itemId, ushort quantity)

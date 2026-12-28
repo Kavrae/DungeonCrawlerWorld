@@ -38,7 +38,7 @@ public sealed class ShopCellDealTests
 
     private sealed record Fixture(ComponentManager Components, World World, MapViewState MapViewState, InventoryServices Services, ElementPoolService Pool)
     {
-        public StackMoves Moves { get; } = new(Services.ItemCatalog, Services.InventoryView, Services.InventoryCommands, Services.ShopCommands);
+        public StackMoves Moves { get; } = new(Services.ItemCatalog, Services.InventoryView, Services.ShopView, Services.InventoryCommands, Services.ShopCommands);
 
         public GridOf Grid(int entityId, bool? isTradeShopSide = null)
         {

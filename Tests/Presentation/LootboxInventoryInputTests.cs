@@ -95,12 +95,11 @@ public sealed class LootboxInventoryInputTests
     }
 
     [TestMethod]
-    public void LootboxCell_CanNeitherBeTradedNorBoundToTheHotbar()
+    public void LootboxCell_CanNotBeTraded()
     {
         var harness = Build();
 
         Assert.IsFalse(harness.LootboxCell.CanTrade);
-        Assert.IsFalse(harness.LootboxCell.CanBindToHotbar);
     }
 
     [TestMethod]

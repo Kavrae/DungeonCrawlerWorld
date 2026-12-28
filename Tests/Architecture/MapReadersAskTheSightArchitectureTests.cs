@@ -30,6 +30,7 @@ public sealed class MapReadersAskTheSightArchitectureTests
         [Path.Combine("MapRendering", "MapItemLabels.cs")] = null,
         [Path.Combine("MapRendering", "MapEntityPicker.cs")] = "picks only from what MapDrawOrder plans, which is what its IMapSight sees",
         [Path.Combine("Input", "DragDrop", "MapDropHandler.cs")] = "shows and drops into the receiver Game decides (IMapViewQuery.FindDropReceiverAt), which is chosen among what the player sees",
+        [Path.Combine("UI", "Shops", "ShopDrops.cs")] = "trades with the receiver Game decides (IMapViewQuery.FindDropReceiverAt), which is chosen among what the player sees",
         [Path.Combine("MapRendering", "MapDrawOrder.cs")] = null,
         [Path.Combine("MapRendering", "SensedCreatures.cs")] = "its caller says what counts, by the sight's FeelsBelow, FeelsAbove or MakesOutBelow (ChurnedGround, Tremors, BirdsEyeView), or every flyer for FlyingShadows: a flyer shares the ground's sight, so its shadow lies on a seen tile only when the flyer is seen; MapRenderer lights it and the inspector asks only of a seen tile",
     };

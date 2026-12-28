@@ -28,6 +28,8 @@ public sealed class StackDragTests
     private const int ChestEntityId = 5;
     private const int StackQuantity = 20;
     private static readonly Guid PotionItemId = Guid.NewGuid();
+    private static readonly Guid LoneItemId = Guid.NewGuid();
+    private static readonly Guid OtherItemId = Guid.NewGuid();
 
     private readonly TestAmountPrompt _prompt = new();
     private readonly ComponentManager _components = BuiltInTestComponents.RegisterAll(new ComponentManager(initialEntityCapacity: 20, initialComponentCapacity: 20));
@@ -37,6 +39,8 @@ public sealed class StackDragTests
     {
         var itemCatalog = new ItemCatalog();
         itemCatalog.Register(new ItemDefinition(PotionItemId, "Test Potion", null, "p", Color.White, Tags: [], Effects: [], GoldValue: 10));
+        itemCatalog.Register(new ItemDefinition(LoneItemId, "Lone", null, "l", Color.White, Tags: [], Effects: [], GoldValue: 10));
+        itemCatalog.Register(new ItemDefinition(OtherItemId, "Other", null, "o", Color.White, Tags: [], Effects: [], GoldValue: 10));
         _components.Merge(ShopEntityId, new ShopComponent(acceptedItems: null, buyMultiplier: 1f, sellMultiplier: 1f));
         _components.Merge(ShopEntityId, new CurrencyComponent(gold: 100000, credits: 0));
         _components.Merge(PlayerEntityId, new CurrencyComponent(gold: 100000, credits: 0));
@@ -45,7 +49,7 @@ public sealed class StackDragTests
         var mapViewState = new MapViewState { OpenShopEntityId = ShopEntityId, ReservedEntityIds = new ReservedEntityIds(TradePlayerEntityId, TradeShopEntityId) };
         var inventoryView = new InventoryView(_components, itemCatalog, player);
         var shopCommands = new ShopCommands(_components, itemCatalog, new EventBus(), player);
-        var stackMoves = new StackMoves(itemCatalog, inventoryView, new InventoryCommands(_components, itemCatalog, player), shopCommands);
+        var stackMoves = new StackMoves(itemCatalog, inventoryView, new ShopView(_components), new InventoryCommands(_components, itemCatalog, player), shopCommands);
         _handler = new InventoryTransferDropHandler(mapViewState, new ShopView(_components), new CurrencyView(_components), inventoryView, stackMoves, new CurrencyMoves(new CurrencyView(_components), new CurrencyCommands(_components), shopCommands), player, _prompt);
     }
 
@@ -58,7 +62,7 @@ public sealed class StackDragTests
 
     private void Drag(int originEntityId, int destinationEntityId, uint stackInstanceId, KeyModifiers modifiers, int heldQuantity = StackQuantity)
     {
-        var payload = new DragPayload(DragPayloadOrigin.InventoryCell, ItemStackInstanceId: stackInstanceId, OriginEntityId: originEntityId, CanStageInTrade: true).WithAmountFor(modifiers, heldQuantity);
+        var payload = new DragPayload(DragPayloadOrigin.InventoryCell, ItemStackInstanceId: stackInstanceId, OriginEntityId: originEntityId).WithAmountFor(modifiers, heldQuantity);
         Assert.IsTrue(_handler.TryDrop(payload, new InventoryDropTarget(destinationEntityId), Point.Zero));
     }
 
@@ -105,14 +109,14 @@ public sealed class StackDragTests
     public void Several_MoveWhereOneMay_EachByTheAmount_AndTheCursorRefusesWhereNothingMoves(int originEntityId, int destinationEntityId, KeyModifiers modifiers)
     {
         _prompt.Answer = 3;
-        var alone = InventoryActions.AddItem(_components, originEntityId, Guid.NewGuid(), quantity: 5);
+        var alone = InventoryActions.AddItem(_components, originEntityId, LoneItemId, quantity: 5);
         var target = new InventoryDropTarget(destinationEntityId);
-        var one = new DragPayload(DragPayloadOrigin.InventoryCell, ItemStackInstanceId: alone, OriginEntityId: originEntityId, CanStageInTrade: true).WithAmountFor(modifiers, 5);
+        var one = new DragPayload(DragPayloadOrigin.InventoryCell, ItemStackInstanceId: alone, OriginEntityId: originEntityId).WithAmountFor(modifiers, 5);
         var isOneRefused = _handler.IsDropRefusedAt(one, target, Point.Zero);
 
         var first = InventoryActions.AddItem(_components, originEntityId, PotionItemId, quantity: 5);
-        var second = InventoryActions.AddItem(_components, originEntityId, Guid.NewGuid(), quantity: 2);
-        var several = new DragPayload(DragPayloadOrigin.InventoryCell, SeveralStacks: new DraggedStacks(new ItemStackInstanceIds([first, second]), first), OriginEntityId: originEntityId, CanStageInTrade: true).WithAmountFor(modifiers, 5);
+        var second = InventoryActions.AddItem(_components, originEntityId, OtherItemId, quantity: 2);
+        var several = new DragPayload(DragPayloadOrigin.InventoryCell, SeveralStacks: new DraggedStacks(new ItemStackInstanceIds([first, second]), first), OriginEntityId: originEntityId).WithAmountFor(modifiers, 5);
         var isRefused = _handler.IsDropRefusedAt(several, target, Point.Zero);
         Assert.IsTrue(_handler.TryDrop(several, target, Point.Zero));
 
@@ -343,7 +347,7 @@ public sealed class StackDragTests
     {
         var itemCatalog = new ItemCatalog();
         var player = new TestPlayerQuery(PlayerEntityId);
-        return new StackMoves(itemCatalog, new InventoryView(_components, itemCatalog, player), new InventoryCommands(_components, itemCatalog, player), new ShopCommands(_components, itemCatalog, new EventBus(), player));
+        return new StackMoves(itemCatalog, new InventoryView(_components, itemCatalog, player), new ShopView(_components), new InventoryCommands(_components, itemCatalog, player), new ShopCommands(_components, itemCatalog, new EventBus(), player));
     }
 
     private sealed class DeferredPrompt : IAmountPrompt

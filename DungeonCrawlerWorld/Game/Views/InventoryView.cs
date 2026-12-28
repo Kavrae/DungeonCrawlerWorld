@@ -32,6 +32,12 @@ public sealed class InventoryView(ComponentManager componentManager, ItemCatalog
     public int QuantityThatFits(int sourceEntityId, int destinationEntityId, uint stackInstanceId, bool keepsJunkMark = false) =>
         InventoryActions.QuantityThatFits(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceId, playerQuery, keepsJunkMark);
 
+    /// <inheritdoc cref="InventoryQueries.IsStackInUse"/>
+    public bool IsStackInUse(int entityId, uint stackInstanceId) => InventoryQueries.IsStackInUse(componentManager, entityId, stackInstanceId);
+
+    /// <inheritdoc cref="InventoryQueries.StacksInUseBy"/>
+    public StacksInUse StacksInUseBy(int entityId) => InventoryQueries.StacksInUseBy(componentManager, entityId);
+
     /// <inheritdoc cref="InventoryActions.QuantityThatSplits"/>
     public int QuantityThatSplits(int entityId, uint stackInstanceId) =>
         InventoryActions.QuantityThatSplits(componentManager, entityId, stackInstanceId, playerQuery);

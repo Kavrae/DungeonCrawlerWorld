@@ -4237,24 +4237,6 @@ notifications and achievements, and "Ability score buffs name where they come fr
 signal for links. Custom tags come from `RichTextEffect` subclasses (`_process_custom_fx` moves or recolours each
 character per frame), and `visible_characters` gives a typewriter reveal.
 
-#### Investigate one rule set for what can be dragged and where it can drop
-
-The "can't drag this" and "can't drop that here" rules are spread across five places, each deciding part of it:
-- `DragPayload.CanBindToHotbar`: currency never binds to a hotbar slot.
-- `InventoryItemStackCell`: `CanBindToHotbar` (its item passes `ItemHotkeyBindingQueries.CanBind`)
-  and `CanTrade` (`ItemDefinition.CanTrade` -- false for a loot box); `TryBeginContentDrag` refuses a cell that
-  can do neither (a loot box) and a display-only cell (`IsDragSource` false: a loot box reward).
-- `HotbarBindingDropHandler`: also refuses an item from another entity's inventory, and shows the refusal cursor.
-- `InventoryTransferDropHandler.AllowsDragStart`: refuses a cell that can't be staged while a shop is open
-  (`CanStageInTrade`), and a shop's own currency unless that shop is open.
-- The `IDragDropResolver`s and `ShopActions.CanTrade`: what a drop onto a shop or trade column actually does.
-Investigate whether these should become one statement of what a payload *is* allowed to do -- e.g. the payload
-carrying the item's own capabilities (can bind, can trade, can leave its owner) computed once at pickup, and every
-gate (start, refusal cursor, drop) asking the payload rather than re-deriving from the cell, the item definition or
-the handler's own type tests. Weigh it against keeping each rule beside the feature that owns it (the handler split
-from the UIEngine work, `IContentDropHandler`). The outcome may be "no change"; the point is that a new restriction
-(an equipped item, a quest item, a bound-to-owner item) has one obvious place to go.
-
 ### Low Priority
 
 #### Mouse button hotbars

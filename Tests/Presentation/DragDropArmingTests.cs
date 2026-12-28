@@ -27,6 +27,14 @@ public sealed class DragDropArmingTests
     private static readonly Vector3Int AdjacentTile = new(21, 20, 0);
     private static readonly Guid PotionItemId = Guid.NewGuid();
 
+    /// <summary>Refuses whatever its Reason says, wherever it is held.</summary>
+    private sealed class SettableRefusal : IDropRefusalReason
+    {
+        public string? Reason { get; set; }
+
+        public string? DropRefusalReasonAt(object payload, object? dropTarget, Point position) => Reason;
+    }
+
     /// <summary>Arms and checks drops through the real ActionTargetingController, as PlayerItemDrops does; places nothing.</summary>
     private sealed class ControllerArming(ActionTargetingController actionTargeting) : IPlayerItemDrops
     {
@@ -34,14 +42,14 @@ public sealed class DragDropArmingTests
 
         public void ArmDrop(ItemDrop drop, HotkeySlot? slot = null) => actionTargeting.ArmDrop(drop, slot);
 
-        public bool CanPutDown(ItemDrop drop, Vector3Int tile) => true;
+        public string? WhyNotPutDown(ItemDrop drop, Vector3Int tile) => null;
 
         public void PutDown(ItemDrop drop, Vector3Int tile)
         {
         }
     }
 
-    private sealed record Fixture(TestMapWindows.MapWindowHarness Map, DragDropArming Handler, CursorTextContent CursorText, DropCursorText DropCursorText, uint StackInstanceId)
+    private sealed record Fixture(TestMapWindows.MapWindowHarness Map, DragDropArming Handler, CursorTextContent CursorText, DropCursorText DropCursorText, uint StackInstanceId, SettableRefusal FirstRefusal, SettableRefusal SecondRefusal)
     {
         public MapViewState State => Map.MapViewState;
 
@@ -64,8 +72,10 @@ public sealed class DragDropArmingTests
         var stackInstanceId = InventoryActions.AddItem(map.ComponentManager, PlayerEntityId, PotionItemId, quantity: 3);
         var cursorText = new CursorTextContent(new PointerState(), TestFonts.Shared);
         var dropCursorText = new DropCursorText(cursorText, map.ActionTargetingController);
-        var handler = new DragDropArming(map.MapView, map.MapViewState, new ControllerArming(map.ActionTargetingController), map.ActionTargetingController, dropCursorText, new InventoryView(map.ComponentManager, itemCatalog, map.World));
-        return new Fixture(map, handler, cursorText, dropCursorText, stackInstanceId);
+        var firstRefusal = new SettableRefusal();
+        var secondRefusal = new SettableRefusal();
+        var handler = new DragDropArming(map.MapView, map.MapViewState, new ControllerArming(map.ActionTargetingController), map.ActionTargetingController, dropCursorText, new InventoryView(map.ComponentManager, itemCatalog, map.World), [firstRefusal, secondRefusal]);
+        return new Fixture(map, handler, cursorText, dropCursorText, stackInstanceId, firstRefusal, secondRefusal);
     }
 
     private static MapPointerHit EmptyHit(Vector3Int tile) => new(tile, []);
@@ -100,10 +110,10 @@ public sealed class DragDropArmingTests
     }
 
     [TestMethod]
-    public void AnArmedDropOverAContainer_SaysAdd_AndLightsIt_AndOverAShopSaysDropInRed()
+    public void AnArmedDropOverAContainer_SaysAdd_AndLightsIt_AndOverAShopSaysTrade()
     {
         var fixture = Build();
-        _ = new ArmedDropHover(fixture.Map.MapView, fixture.State, new ControllerArming(fixture.Map.ActionTargetingController), fixture.DropCursorText, fixture.Map.ActionTargetingController);
+        _ = new ArmedDropHover(fixture.Map.MapView, fixture.State, fixture.DropCursorText, fixture.Map.ActionTargetingController);
         PlaceChest(fixture, AdjacentTile);
         fixture.Map.ActionTargetingController.ArmDrop(ItemDrop.OneUnitOf(fixture.StackInstanceId));
 
@@ -113,8 +123,8 @@ public sealed class DragDropArmingTests
 
         fixture.Map.ComponentManager.Merge(ChestEntityId, new ShopComponent(acceptedItems: null, buyMultiplier: 1.2f, sellMultiplier: 0.8f));
         HoverOver(fixture, AdjacentTile);
-        Assert.AreEqual(DropCursorText.DropText, fixture.CursorText.ShownText);
-        Assert.AreEqual((ChestEntityId, false), fixture.State.ContainerDropHighlight);
+        Assert.AreEqual(DropCursorText.TradeText, fixture.CursorText.ShownText);
+        Assert.AreEqual((ChestEntityId, true), fixture.State.ContainerDropHighlight);
 
         fixture.Map.ActionTargetingController.CancelArmedOrPendingAction();
         Assert.IsNull(fixture.State.ContainerDropHighlight);
@@ -188,8 +198,82 @@ public sealed class DragDropArmingTests
         fixture.Handler.OnDragOver(fromSlot, overSlot, Point.Zero);
         Assert.AreEqual(DropCursorText.BindText, fixture.CursorText.ShownText, "An action from another slot.");
 
+        fixture.Handler.OnDragOver(new DragPayload(DragPayloadOrigin.ActionCell, ActionId: Guid.NewGuid()), overSlot, Point.Zero);
+        Assert.AreEqual(DropCursorText.BindText, fixture.CursorText.ShownText, "An action from the Actions window.");
+
         fixture.Handler.OnDragOver(currency, overSlot, Point.Zero);
         Assert.AreEqual(string.Empty, fixture.CursorText.ShownText, "Currency never binds.");
+
+        fixture.Handler.OnDragOver(new DragPayload(DragPayloadOrigin.InventoryCell, ItemStackInstanceId: 99, OriginEntityId: ChestEntityId), overSlot, Point.Zero);
+        Assert.AreEqual(DropCursorText.TakeAndBindText, fixture.CursorText.ShownText, "An item out of a chest.");
+        Assert.IsFalse(fixture.DropCursorText.IsDragForHotbar, "How much is taken is still shown.");
+    }
+
+    [TestMethod]
+    public void LeavingAHotbarSlot_StopsSayingBind_WhateverIsDragged()
+    {
+        var fixture = Build();
+        var overSlot = new HotbarSlotDropTarget(null!, HotkeySlot.Slot2);
+        var drags = new[]
+        {
+            (Drag: fixture.FromInventory, TextOffTheSlot: string.Empty),
+            (Drag: new DragPayload(DragPayloadOrigin.ActionCell, ActionId: Guid.NewGuid()), TextOffTheSlot: string.Empty),
+            (Drag: new DragPayload(DragPayloadOrigin.ActionCell, MenuCommandId: Guid.NewGuid()), TextOffTheSlot: string.Empty),
+            (Drag: new DragPayload(DragPayloadOrigin.HotbarSlot, ActionId: Guid.NewGuid(), OriginSlot: HotkeySlot.Slot1), TextOffTheSlot: DropCursorText.UnbindText),
+        };
+
+        foreach (var (drag, textOffTheSlot) in drags)
+        {
+            foreach (var offTheSlot in new object?[] { null, EmptyHit(AdjacentTile) })
+            {
+                fixture.Handler.OnDragOver(drag, overSlot, Point.Zero);
+                Assert.AreEqual(DropCursorText.BindText, fixture.CursorText.ShownText);
+
+                fixture.Handler.OnDragOver(drag, offTheSlot, Point.Zero);
+                Assert.AreEqual(textOffTheSlot, fixture.CursorText.ShownText, $"{drag.Origin}");
+            }
+
+            fixture.Handler.OnDragEnded(drag);
+        }
+    }
+
+    [TestMethod]
+    public void WhateverRefusesFirst_SaysWhy_InPlaceOfAnyOtherText_UntilNothingDoes()
+    {
+        var fixture = Build();
+        var overSlot = new HotbarSlotDropTarget(null!, HotkeySlot.Slot2);
+        var currency = new DragPayload(DragPayloadOrigin.Currency, CurrencyType: Game.Modules.Currency.CurrencyType.Gold, OriginEntityId: 99);
+
+        fixture.SecondRefusal.Reason = "second";
+        fixture.Handler.OnDragOver(fixture.FromInventory, overSlot, Point.Zero);
+        Assert.AreEqual("second", fixture.CursorText.ShownText);
+
+        fixture.FirstRefusal.Reason = "first";
+        fixture.Handler.OnDragOver(fixture.FromInventory, overSlot, Point.Zero);
+        Assert.AreEqual("first", fixture.CursorText.ShownText);
+        fixture.Handler.OnDragOver(currency, null, Point.Zero);
+        Assert.AreEqual("first", fixture.CursorText.ShownText, "A drag with no text of its own.");
+
+        fixture.FirstRefusal.Reason = null;
+        fixture.SecondRefusal.Reason = null;
+        fixture.Handler.OnDragOver(currency, null, Point.Zero);
+        Assert.AreEqual(string.Empty, fixture.CursorText.ShownText);
+        fixture.Handler.OnDragOver(fixture.FromInventory, overSlot, Point.Zero);
+        Assert.AreEqual(DropCursorText.BindText, fixture.CursorText.ShownText);
+    }
+
+    [TestMethod]
+    public void ARefusedDragOverTheMap_StillArmsItsDrop_AndTheEndOfTheDragClearsTheReason()
+    {
+        var fixture = Build();
+        fixture.FirstRefusal.Reason = "refused";
+
+        fixture.HoldOverMap(fixture.FromInventory, GraceFrames + 1, EmptyHit(AdjacentTile));
+        Assert.IsNotNull(fixture.State.ArmedDrop);
+        Assert.AreEqual("refused", fixture.CursorText.ShownText);
+
+        fixture.Handler.OnDragEnded(fixture.FromInventory);
+        Assert.AreEqual(string.Empty, fixture.CursorText.ShownText);
     }
 
     [TestMethod]

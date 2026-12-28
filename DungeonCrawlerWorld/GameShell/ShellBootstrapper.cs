@@ -19,6 +19,7 @@ using Presentation.UI.Content;
 using Presentation.UI.Details;
 using Presentation.UI.Diagnostics;
 using Presentation.UI.Inventory;
+using Presentation.UI.Shops;
 using Presentation.UI.Menus;
 using Presentation.UI.Notifications;
 using UIEngine.Bootstrap;
@@ -88,7 +89,7 @@ public static class ShellBootstrapper
         var playerMovementController = new PlayerMovementController(commands.PlayerCommands, views.PlayerWalk, shellServices.Camera);
         var playerItemDrops = new PlayerItemDrops(actionTargetingController);
         var dropCursorText = new DropCursorText(shellServices.CursorTextContent, actionTargetingController);
-        _ = new ArmedDropHover(views.MapView, mapViewState, playerItemDrops, dropCursorText, actionTargetingController);
+        _ = new ArmedDropHover(views.MapView, mapViewState, dropCursorText, actionTargetingController);
         _ = new ActivationRefusalCursorText(shellServices.CursorTextContent, actionTargetingController);
         _ = new WalkRefusalCursorText(shellServices.CursorTextContent, playerMovementController);
         var actionWindows = new ElementGroup();
@@ -157,18 +158,26 @@ public static class ShellBootstrapper
             new ActivationRefusalInputHandler(),
             new MapClickRefusalInputHandler(mapClickCursorText),
         ];
-        var stackMoves = new StackMoves(catalogs.ItemCatalog, views.InventoryView, commands.InventoryCommands, shopCommands);
+        var stackMoves = new StackMoves(catalogs.ItemCatalog, views.InventoryView, views.ShopView, commands.InventoryCommands, shopCommands);
         var currencyMoves = new CurrencyMoves(views.CurrencyView, commands.CurrencyCommands, shopCommands);
+        actionTargetingController.ShopDrops = new ShopDrops(views.MapView, mapViewState, views.ActionStateView, stackMoves, currencyMoves, mapWindow, playerMovementController);
         var inventoryTransferDropHandler = new InventoryTransferDropHandler(mapViewState, views.ShopView, views.CurrencyView, views.InventoryView, stackMoves, currencyMoves, world, shellServices.AmountPrompt);
-        IContentDropHandler[] contentDropHandlers =
+        var itemPickupRule = new ItemPickupRule(mapViewState, catalogs.ItemCatalog, views.InventoryView, views.ShopView, world);
+        IContentDropHandler[] movingDropHandlers =
         [
+            itemPickupRule,
+            new PickupRefusalCursorText(itemPickupRule, shellServices.CursorTextContent),
             new ItemDragDetailsDismissal(itemWindows, shellServices.ItemHoverDetails),
             new ActionDragDetailsDismissal(actionDetails),
-            new HotbarBindingDropHandler(hotbarContent, world),
+            new HotbarBindingDropHandler(hotbarContent, world, views.ShopView, mapViewState, stackMoves, shellServices.AmountPrompt),
             new ActionCellDropRefusal(),
             inventoryTransferDropHandler,
             new MapDropHandler(views.MapView, views.ShopView, mapViewState, inventoryTransferDropHandler, playerItemDrops, stackMoves, currencyMoves, shellServices.AmountPrompt),
-            new DragDropArming(views.MapView, mapViewState, playerItemDrops, actionTargetingController, dropCursorText, views.InventoryView),
+        ];
+        IContentDropHandler[] contentDropHandlers =
+        [
+            .. movingDropHandlers,
+            new DragDropArming(views.MapView, mapViewState, playerItemDrops, actionTargetingController, dropCursorText, views.InventoryView, [.. movingDropHandlers.OfType<IDropRefusalReason>()]),
         ];
         var inputController = new UiInputController(uiLayers, screenSize, pointerState, inputHandlers, contentDropHandlers, contextMenuController.Dropdowns, tooltipController);
         inputController.SetDefaultFocusElement(mapWindow);

@@ -13,13 +13,14 @@ namespace Presentation.Input.DragDrop;
 /// which closes the inventory -- the drag goes on -- and shows the tiles it can land on, with the hovered one under the cursor.
 /// The release is still MapDropHandler's. When the drag ends, however it ends, the drop it armed is disarmed.
 /// While armed, the cursor reads what the armed drop does (DropCursorText, ArmedDropHover): "Drop", or "Add" over a container.
-/// Over a hotbar slot, anything a slot can hold reads "Bind", from the inventory or another slot; a drag off a hotbar slot reads
+/// Over a hotbar slot, anything a slot can hold reads "Bind", from the inventory, the Actions window or another slot; an item in a pile, a chest or a corpse reads "Take and bind", as it is taken first (HotbarBindingDropHandler); a drag off a hotbar slot reads
 /// "Unbind" anywhere else: it only ever unbinds, never drops.
 /// Over the player's own inventory it reads "Split" or "Combine" where a release would do that (StackRearrangements).
+/// Wherever a release would be refused it reads why instead, in the words of whatever refuses (IDropRefusalReason).
 /// A drag picked up with Shift asks for an amount, so the Shift held no longer means standing still: its drop walks there.
 /// Claims no drop itself.
 /// </remarks>
-public sealed class DragDropArming(IMapViewQuery mapView, MapViewState mapViewState, IPlayerItemDrops playerItemDrops, ActionTargetingController actionTargeting, DropCursorText dropCursorText, InventoryView inventoryView) : IContentDropHandler
+public sealed class DragDropArming(IMapViewQuery mapView, MapViewState mapViewState, IPlayerItemDrops playerItemDrops, ActionTargetingController actionTargeting, DropCursorText dropCursorText, InventoryView inventoryView, IReadOnlyList<IDropRefusalReason> refusalReasons) : IContentDropHandler
 {
     private int _framesOverMap;
     private bool _armedThisDrag;
@@ -39,7 +40,9 @@ public sealed class DragDropArming(IMapViewQuery mapView, MapViewState mapViewSt
             return;
         }
 
-        if (dropTarget is HotbarSlotDropTarget && drag.CanBindToHotbar && (drag.OriginSlot is not null || drag.OriginEntityId == mapView.PlayerEntityId))
+        dropCursorText.SetDragRefusal(FindRefusalReason(payload, dropTarget, position));
+
+        if (dropTarget is HotbarSlotDropTarget && drag.IsBindableBy(mapView.PlayerEntityId))
         {
             if (!_armedThisDrag)
             {
@@ -47,6 +50,12 @@ public sealed class DragDropArming(IMapViewQuery mapView, MapViewState mapViewSt
             }
 
             dropCursorText.SetDragText(DropCursorText.BindText);
+            return;
+        }
+
+        if (dropTarget is HotbarSlotDropTarget && drag.ItemStackInstanceId is not null)
+        {
+            dropCursorText.SetDragText(DropCursorText.TakeAndBindText);
             return;
         }
 
@@ -58,6 +67,7 @@ public sealed class DragDropArming(IMapViewQuery mapView, MapViewState mapViewSt
 
         if (!drag.TryGetGroundDrop(mapView.PlayerEntityId, out var drop))
         {
+            dropCursorText.SetDragText(null);
             return;
         }
 
@@ -96,6 +106,21 @@ public sealed class DragDropArming(IMapViewQuery mapView, MapViewState mapViewSt
         _armedThisDrag = false;
         _framesOverMap = 0;
         dropCursorText.SetDragText(null);
+        dropCursorText.SetDragRefusal(null);
+    }
+
+    /// <summary>What the first handler to refuse the drop says, in the order they are asked for the refusal cursor.</summary>
+    private string? FindRefusalReason(object payload, object? dropTarget, Point position)
+    {
+        foreach (var refusalReason in refusalReasons)
+        {
+            if (refusalReason.DropRefusalReasonAt(payload, dropTarget, position) is { } reason)
+            {
+                return reason;
+            }
+        }
+
+        return null;
     }
 
     public bool TryDrop(object payload, object? dropTarget, Point position) => false;

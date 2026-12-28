@@ -643,15 +643,14 @@ public sealed class MapWindow : Window, IContentDropTarget
         }
     }
 
-    /// <summary>What the cursor says when a container's loot is someone else's for now (ContainerAccessRefusal.LootReserved).</summary>
-    public const string LootReservedText = "Loot reserved";
-
     /// <summary>Opens entityId's items when the player can reach them now; when only distance stands in the way, walks until the footprints touch and opens them then -- the one path a click and the menu's "Open"/"Loot"/"Trade" take. Refused, the cursor says why.</summary>
-    internal bool OpenOrWalkToContainer(int entityId, Vector3Int entityTile)
+    /// <param name="onOpened">Runs once they are open, at once or on arrival; never when they aren't.</param>
+    internal bool OpenOrWalkToContainer(int entityId, Vector3Int entityTile, Action? onOpened = null)
     {
         if (TryOpenContainer(entityId))
         {
             _playerMovement.DropWaitingArrival();
+            onOpened?.Invoke();
             return true;
         }
 
@@ -663,7 +662,7 @@ public sealed class MapWindow : Window, IContentDropTarget
 
         if (interaction.AccessRefusal == ContainerAccessRefusal.OutOfReach)
         {
-            return _playerMovement.WalkToEntity(entityId, entityTile, OpenOptionLabel(interaction), () => OpenContainerOrSayWhy(entityId, entityTile));
+            return _playerMovement.WalkToEntity(entityId, entityTile, OpenOptionLabel(interaction), () => OpenContainerOrSayWhy(entityId, entityTile, onOpened));
         }
 
         SayWhyContainerIsRefused(interaction.AccessRefusal, entityTile);
@@ -671,19 +670,22 @@ public sealed class MapWindow : Window, IContentDropTarget
     }
 
     /// <summary>Opens entityId's items on arrival beside it, or says why not (its loot reserved, which only reach could hide until then).</summary>
-    private void OpenContainerOrSayWhy(int entityId, Vector3Int entityTile)
+    private void OpenContainerOrSayWhy(int entityId, Vector3Int entityTile, Action? onOpened)
     {
-        if (!TryOpenContainer(entityId))
+        if (TryOpenContainer(entityId))
         {
-            SayWhyContainerIsRefused(_mapView.GetInteraction(entityId).AccessRefusal, entityTile);
+            onOpened?.Invoke();
+            return;
         }
+
+        SayWhyContainerIsRefused(_mapView.GetInteraction(entityId).AccessRefusal, entityTile);
     }
 
     private void SayWhyContainerIsRefused(ContainerAccessRefusal refusal, Vector3Int entityTile)
     {
         if (refusal == ContainerAccessRefusal.LootReserved && !AllowsAccess(refusal))
         {
-            _playerMovement.Refuse(entityTile, LootReservedText);
+            _playerMovement.Refuse(entityTile, DropRefusalText.LootReserved);
         }
     }
 

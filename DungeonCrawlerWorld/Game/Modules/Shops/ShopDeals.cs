@@ -35,6 +35,9 @@ public enum ShopDealRefusal : byte
     /// <summary>An item the shop doesn't trade in, or that can't change hands at all.</summary>
     NotAccepted,
 
+    /// <summary>A stack its holder is using (InventoryQueries.IsStackInUse).</summary>
+    StackInUse,
+
     /// <summary>The shop already holds as many of an item the player offers as it will (ItemDefinition.MaximumShopStock).</summary>
     ShopStockFull,
 
@@ -91,7 +94,7 @@ public static class ShopDeals
 
     /// <summary>The player sells the shop every stack they hold marked as junk that it takes now, for what they are worth together.</summary>
     /// <remarks>
-    /// Junk the shop doesn't trade in, or already holds its limit of, is left out. When the shop can't take all the rest -- its
+    /// Junk the shop doesn't trade in, or already holds its limit of, or that the player is using, is left out. When the shop can't take all the rest -- its
     /// Gold runs out, or its room -- it takes the longest-held first: each stack that fits whole, passing over any it can't take one
     /// unit of, up to the first it takes only a part of. Junk staged in the trade column isn't held by the player, so it stays there.
     /// </remarks>
@@ -99,7 +102,7 @@ public static class ShopDeals
     public static JunkSale SaleOfJunk(ComponentManager componentManager, ItemCatalog itemCatalog, int playerEntityId, int shopEntityId, IPlayerQuery playerQuery, int? stagedGoldEntityId = null)
     {
         var junk = JunkOf(componentManager, playerEntityId);
-        junk.RemoveAll(stack => RefusalOf([Whole(stack)]) is ShopDealRefusal.NotAShop or ShopDealRefusal.StackMissing or ShopDealRefusal.NotAccepted or ShopDealRefusal.ShopStockFull);
+        junk.RemoveAll(stack => RefusalOf([Whole(stack)]) is ShopDealRefusal.NotAShop or ShopDealRefusal.StackMissing or ShopDealRefusal.NotAccepted or ShopDealRefusal.StackInUse or ShopDealRefusal.ShopStockFull);
 
         var sold = junk.ConvertAll(Whole);
         if (sold.Count > 0 && RefusalOf(sold) != ShopDealRefusal.None)
@@ -374,9 +377,10 @@ public static class ShopDeals
         }
 
         var total = 0;
-        foreach (var item in items)
+        var stacksInUse = InventoryQueries.StacksInUseBy(componentManager, side.HolderEntityId);
+        for (var index = 0; index < items.Length; index++)
         {
-            if (item is null)
+            if (items[index] is not { } item)
             {
                 RefuseFirst(ref refusal, ShopDealRefusal.StackMissing);
                 continue;
@@ -385,6 +389,11 @@ public static class ShopDeals
             if (!ShopActions.CanTrade(shop, item))
             {
                 RefuseFirst(ref refusal, ShopDealRefusal.NotAccepted);
+            }
+
+            if (stacksInUse.Contains(side.Stacks[index].StackInstanceId))
+            {
+                RefuseFirst(ref refusal, ShopDealRefusal.StackInUse);
             }
 
             if (!unpricedQuantities.Remove(item.Id, out var quantity))

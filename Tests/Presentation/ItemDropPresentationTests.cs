@@ -155,7 +155,7 @@ public sealed class ItemDropPresentationTests
         Hover(isShiftHeld: true);
         Assert.IsFalse(fixture.Targeting.CanPutDown(drop, FarTile));
 
-        var arming = new DragDropArming(fixture.Map.MapView, fixture.State, new TestPlayerItemDrops(), fixture.Targeting, new DropCursorText(new CursorTextContent(new PointerState(), TestFonts.Shared), fixture.Targeting), new InventoryView(fixture.Map.ComponentManager, new ItemCatalog(), fixture.Map.World));
+        var arming = new DragDropArming(fixture.Map.MapView, fixture.State, new TestPlayerItemDrops(), fixture.Targeting, new DropCursorText(new CursorTextContent(new PointerState(), TestFonts.Shared), fixture.Targeting), new InventoryView(fixture.Map.ComponentManager, new ItemCatalog(), fixture.Map.World), []);
         var drag = new DragPayload(DragPayloadOrigin.InventoryCell, ItemStackInstanceId: fixture.StackInstanceId, OriginEntityId: PlayerEntityId);
         arming.OnDragStarted(drag);
         Assert.IsFalse(fixture.Targeting.CanPutDown(drop, FarTile), "A plain drag leaves Shift meaning stand still.");
@@ -170,6 +170,27 @@ public sealed class ItemDropPresentationTests
     }
 
     [TestMethod]
+    public void WhyADropCannotBePutDown_IsWhatStopsItThere()
+    {
+        var fixture = BuildMap();
+        var drop = ItemDrop.OneUnitOf(fixture.StackInstanceId);
+        Assert.IsNull(fixture.Targeting.WhyNotPutDown(drop, AdjacentTile));
+        Assert.IsNull(fixture.Targeting.WhyNotPutDown(drop, FarTile), "It walks there.");
+        Assert.AreEqual(DropRefusalText.UseTheShopWindow, fixture.Targeting.WhyNotPutDown(drop, FarShopTile));
+        Assert.AreEqual(DropRefusalText.WrongLayer, fixture.Targeting.WhyNotPutDown(drop, FarTile with { Z = 1 }));
+
+        fixture.State.IsPausedByPlayer = true;
+        Assert.AreEqual(DropRefusalText.TooFarAway, fixture.Targeting.WhyNotPutDown(drop, FarTile));
+        fixture.State.IsPausedByPlayer = false;
+
+        fixture.State.OpenShopEntityId = 9;
+        fixture.Placement.RefusalInReach = ItemDropRefusal.IntoShop;
+        Assert.AreEqual(DropRefusalText.CloseTheShopFirst, fixture.Targeting.WhyNotPutDown(drop, AdjacentTile));
+        fixture.Placement.RefusalInReach = ItemDropRefusal.CannotTrade;
+        Assert.AreEqual(DropRefusalText.PlayerLocked, fixture.Targeting.WhyNotPutDown(drop, AdjacentTile), "Closing the shop would not help.");
+    }
+
+    [TestMethod]
     public void ADropRefusedOnArrival_SaysWhy_AndArmsNothing()
     {
         var fixture = BuildMap();
@@ -180,7 +201,7 @@ public sealed class ItemDropPresentationTests
         fixture.Placement.RefusalInReach = ItemDropRefusal.LootReserved;
         ArriveAt(fixture, BesideTheFarTile);
 
-        CollectionAssert.AreEqual(new[] { ItemDropRefusalText.Describe(ItemDropRefusal.LootReserved) }, refusals);
+        CollectionAssert.AreEqual(new[] { DropRefusalText.LootReserved }, refusals);
         Assert.IsFalse(fixture.State.IsAnythingArmed);
     }
 

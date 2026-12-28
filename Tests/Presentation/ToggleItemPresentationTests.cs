@@ -179,6 +179,23 @@ public sealed class ToggleItemPresentationTests
     }
 
     [TestMethod]
+    public void AToggleArmedInGroundMode_SaysItIsNotReady_WhileItCantBeLit()
+    {
+        var harness = BuildInput();
+        harness.MapViewState.TargetingMode = TargetingMode.Ground;
+        harness.FrameUntil(() => !harness.IsPlayerLocked);
+        harness.ActionTargeting.HandleHotkeySlotPress(HotkeySlot.Slot6);
+        var besideThePlayer = harness.PlayerPosition + new Vector3Int(1, 0, 0);
+        harness.MapViewState.HoveredTile = besideThePlayer;
+        Assert.IsNull(harness.ActionTargeting.WhyNotPutAimedDropDown(besideThePlayer));
+
+        harness.LockPlayer();
+
+        Assert.IsTrue(harness.ActionTargeting.IsArmedConfirmRefused);
+        Assert.AreEqual(ActionTargetingController.NotReadyText, harness.ActionTargeting.WhyNotPutAimedDropDown(besideThePlayer));
+    }
+
+    [TestMethod]
     public void ArmingAToggleItemInGroundMode_MakesItsOneUnitTheAimedDrop_SoItShowsAsADrop()
     {
         var harness = BuildInput();

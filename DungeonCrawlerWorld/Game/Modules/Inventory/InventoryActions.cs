@@ -160,7 +160,7 @@ public static class InventoryActions
             new(ItemDefinitionId, quantity, OverrideDefinition, CooldownReadyAtFrame) { IsJunk = IsJunk };
     }
 
-    /// <summary>Marks or unmarks as junk each of entityId's stacks that can be: the player's own, of an item that can be traded (ItemDefinition.CanTrade).</summary>
+    /// <summary>Marks or unmarks as junk each of entityId's stacks that can be: the player's own, of an item that can be traded (ItemRestrictions.CanLeaveOwner).</summary>
     /// <returns>How many stacks changed.</returns>
     public static int SetJunk(ComponentManager componentManager, ItemCatalog itemCatalog, int entityId, IReadOnlyList<uint> stackInstanceIds, bool isJunk, IPlayerQuery playerQuery)
     {
@@ -348,11 +348,16 @@ public static class InventoryActions
     /// the moved stack's StackInstanceId when the whole stack was asked for, and is a stack of its own otherwise. Either way
     /// its units keep their item, Override and cooldown, and on the player it reads as freshly acquired (AcquiredSequence).
     /// Their junk mark stays behind: they take the one units arriving there get (StackTemplate.ArrivingAt).
-    /// Moves nothing between an entity and itself, or of an item that can't be traded (ItemDefinition.CanTrade).
+    /// Moves nothing between an entity and itself, of an item that can't be traded (ItemRestrictions.CanLeaveOwner), or of a stack in use (InventoryQueries.IsStackInUse).
     /// </remarks>
     /// <returns>How many units moved.</returns>
     public static int MoveUnits(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, uint stackInstanceId, TransferAmount amount, IPlayerQuery playerQuery) =>
         MoveUnits(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceId, amount, playerQuery, keepsJunkMark: false, out _, out _);
+
+    /// <inheritdoc cref="MoveUnits(ComponentManager, ItemCatalog, int, int, uint, TransferAmount, IPlayerQuery)"/>
+    /// <param name="landedStackInstanceId">The stack at the destination the last unit landed in; null when nothing moved.</param>
+    public static int MoveUnits(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, uint stackInstanceId, TransferAmount amount, IPlayerQuery playerQuery, out uint? landedStackInstanceId) =>
+        MoveUnits(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceId, amount, playerQuery, keepsJunkMark: false, out landedStackInstanceId, out _);
 
     /// <summary>MoveUnits between an owner and their trade column, the units keeping their junk mark and the player's hotkeys following the units they can still use.</summary>
     /// <remarks>A staged stack is still its owner's, so a slot bound to it must still work once the trade is cancelled, whichever stacks it joined on the way out and back: it follows a stack used up by joining another. It also follows a part taken back
@@ -376,7 +381,7 @@ public static class InventoryActions
     }
 
     /// <summary>Moves amount of each of sourceEntityId's stacks to destinationEntityId, in the order given, each as MoveUnits moves it.</summary>
-    /// <remarks>Not all or nothing: a stack that is gone or can't be traded is passed over, and what finds no room stays on the source.</remarks>
+    /// <remarks>Not all or nothing: a stack that is gone, in use or can't be traded is passed over, and what finds no room stays on the source.</remarks>
     /// <returns>How many of the stacks gave up any units.</returns>
     public static int MoveStacks(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, IReadOnlyList<uint> stackInstanceIds, TransferAmount amount, IPlayerQuery playerQuery)
     {
@@ -427,7 +432,7 @@ public static class InventoryActions
         }
 
         var source = stacks.GetReadonlyByDenseIndex(sourceDenseIndex);
-        if (!CanTrade(itemCatalog, in source))
+        if (!CanTrade(itemCatalog, in source) || InventoryQueries.IsStackInUse(componentManager, sourceEntityId, stackInstanceId))
         {
             return 0;
         }
@@ -477,7 +482,8 @@ public static class InventoryActions
         var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
         if (sourceEntityId == destinationEntityId ||
             !InventoryQueries.TryFindByStackInstanceId(stacks, sourceEntityId, stackInstanceId, out var source) ||
-            !CanTrade(itemCatalog, in source))
+            !CanTrade(itemCatalog, in source) ||
+            InventoryQueries.IsStackInUse(componentManager, sourceEntityId, stackInstanceId))
         {
             return 0;
         }
@@ -640,7 +646,7 @@ public static class InventoryActions
         return MoveStacks(componentManager, itemCatalog, sourceEntityId, destinationEntityId, stackInstanceIds, TransferAmount.Whole, playerQuery);
     }
 
-    /// <summary>Whether LootEveryStack from sourceEntityId into destinationEntityId would move anything: some stack sourceEntityId holds can be traded and has room to go -- topping up an interchangeable stack under its cap, or a new stack.</summary>
+    /// <summary>Whether LootEveryStack from sourceEntityId into destinationEntityId would move anything: some stack sourceEntityId holds can be traded, isn't in use and has room to go -- topping up an interchangeable stack under its cap, or a new stack.</summary>
     /// <remarks>Reads only, so a decision can ask it before choosing to loot. Currency isn't asked: it always fits.</remarks>
     public static bool CanLootAny(ComponentManager componentManager, ItemCatalog itemCatalog, int sourceEntityId, int destinationEntityId, IPlayerQuery playerQuery)
     {
@@ -650,12 +656,13 @@ public static class InventoryActions
         }
 
         var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
+        var stacksInUse = InventoryQueries.StacksInUseBy(componentManager, sourceEntityId);
         var hasRoomForNewStack = InventoryCapacity.HasRoomForNewStack(componentManager, destinationEntityId, playerQuery);
         var effectiveCap = GetEffectiveMaxStackSize(componentManager, destinationEntityId);
         for (var sourceIndex = stacks.GetFirstDenseIndex(sourceEntityId); sourceIndex != -1; sourceIndex = stacks.GetNextDenseIndex(sourceIndex))
         {
             ref readonly var looted = ref stacks.GetReadonlyByDenseIndex(sourceIndex);
-            if (!CanTrade(itemCatalog, in looted))
+            if (!CanTrade(itemCatalog, in looted) || stacksInUse.Contains(looted.StackInstanceId))
             {
                 continue;
             }
@@ -713,7 +720,7 @@ public static class InventoryActions
 
     /// <summary>Whether stack's item may leave its owner's inventory; an item the catalog doesn't know carries no restriction.</summary>
     private static bool CanTrade(ItemCatalog itemCatalog, in InventoryItemStackComponent stack) =>
-        !InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out var definition) || definition.CanTrade;
+        !InventoryQueries.TryResolveEffectiveItem(itemCatalog, in stack, out var definition) || ItemRestrictions.CanLeaveOwner(definition);
 
     private readonly struct AddQuantityUpdate(ushort added) : IComponentUpdater<InventoryItemStackComponent>
     {

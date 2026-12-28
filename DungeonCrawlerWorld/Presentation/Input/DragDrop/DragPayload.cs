@@ -27,8 +27,8 @@ public sealed record DraggedStacks(ItemStackInstanceIds StackInstanceIds, uint P
 /// <remarks>
 /// Exactly one of ItemStackInstanceId, SeveralStacks, ActionId, MenuCommandId and CurrencyType is set. OriginEntityId is the inventory
 /// or currency row's entity, null for a hotbar slot (always the player's). OriginSlot is the hotbar slot a bound
-/// item, action or menu command was dragged off, unbound on release wherever the drag ends. CanStageInTrade is the cell's, read only while
-/// a shop is open. Amount is how much of the stack, of each stack or of the currency is dragged, except that AsksForAmount asks the player for it where the drag
+/// item, action or menu command was dragged off, unbound on release wherever the drag ends.
+/// Amount is how much of the stack, of each stack or of the currency is dragged, except that AsksForAmount asks the player for it where the drag
 /// ends; IsPickedUpWithShift is why a drop still walks with Shift held (DragDropArming).
 /// </remarks>
 public sealed record DragPayload(
@@ -37,7 +37,6 @@ public sealed record DragPayload(
     Guid? ActionId = null,
     CurrencyType? CurrencyType = null,
     int? OriginEntityId = null,
-    bool CanStageInTrade = false,
     HotkeySlot? OriginSlot = null,
     Guid? MenuCommandId = null,
     TransferAmount Amount = default,
@@ -72,14 +71,15 @@ public sealed record DragPayload(
         move.Move(Amount);
     }
 
-    /// <summary>Whether Carry would move anything by move now: the amount dragged, or any amount while it is still to be asked.</summary>
-    public bool CanCarry(StackMove move) => AsksForAmount ? move.MostQuantity > 0 : move.CanMove(Amount);
+    /// <summary>Why Carry would move nothing by move now -- the amount dragged, or any amount while it is still to be asked; null when it would.</summary>
+    public string? WhyNotCarry(StackMove move) => AsksForAmount ? move.WhyNothingMoves : move.WhyNot(Amount);
 
     /// <summary>Whether this carries an item stack, or several.</summary>
     public bool IsOfItems => ItemStackInstanceId is not null || SeveralStacks is not null;
 
-    /// <summary>Whether this is anything a hotbar slot could hold: everything but currency and several stacks.</summary>
-    public bool CanBindToHotbar => CurrencyType is null && SeveralStacks is null;
+    /// <summary>Whether this is the kind of thing playerEntityId's hotbar slots hold: not currency, not several stacks, and nothing out of another entity's inventory. Whether one slot can hold it is HotbarContent.WhySlotCannotHold's.</summary>
+    public bool IsBindableBy(int playerEntityId) =>
+        CurrencyType is null && SeveralStacks is null && (OriginEntityId is not { } originEntityId || originEntityId == playerEntityId);
 
     /// <summary>What this drag puts down on the ground: the amount dragged of the player's own stack, stacks or currency, all of it while the amount is still to be asked. False for a drag from a hotbar slot or from any other inventory.</summary>
     public bool TryGetGroundDrop(int playerEntityId, out ItemDrop drop)

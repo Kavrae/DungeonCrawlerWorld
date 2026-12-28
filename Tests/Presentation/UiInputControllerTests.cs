@@ -2304,7 +2304,7 @@ public sealed class UiInputControllerTests
             Layout = new ElementLayoutOptions { RelativePosition = new Vector2(0, 0), Size = new Vector2(24, 24), DisplayMode = ElementDisplayMode.Fixed },
             Chrome = new ElementChromeOptions { ShowBorder = true, CanUserFocus = false },
         });
-        cell.Configure(playerEntityId, itemId, stackInstanceId, null, "t", Color.White, quantity: 1, canTrade: true, canBindToHotbar: true, cellSize: new Vector2(24, 24));
+        cell.Configure(playerEntityId, itemId, stackInstanceId, null, "t", Color.White, quantity: 1, canTrade: true, cellSize: new Vector2(24, 24));
         cell.Initialize();
 
         var hotbar = new HotbarContent(
@@ -2345,7 +2345,7 @@ public sealed class UiInputControllerTests
             Layout = new ElementLayoutOptions { RelativePosition = new Vector2(0, 0), Size = new Vector2(24, 24), DisplayMode = ElementDisplayMode.Fixed },
             Chrome = new ElementChromeOptions { ShowBorder = true, CanUserFocus = false },
         });
-        cell.Configure(corpseEntityId, itemId, stackInstanceId, null, "t", Color.White, quantity: 1, canTrade: true, canBindToHotbar: true, cellSize: new Vector2(24, 24));
+        cell.Configure(corpseEntityId, itemId, stackInstanceId, null, "t", Color.White, quantity: 1, canTrade: true, cellSize: new Vector2(24, 24));
         cell.Initialize();
 
         var hotbar = new HotbarContent(
@@ -2363,7 +2363,7 @@ public sealed class UiInputControllerTests
     }
 
     [TestMethod]
-    public void Drag_FromNonPlayerEntitysInventoryCellToHotbarSlot_DoesNotBindTheItem()
+    public void Drag_FromACorpsesInventoryCellToHotbarSlot_TakesAndBindsTheItem()
     {
         var (cell, hotbarWindow, hotbar, componentManager, world, _) = BuildNonPlayerOriginDragToHotbarHarness();
         var controller = CreateController([cell], [hotbarWindow], [], [], LargeScreenSize, componentManager: componentManager, playerQuery: world);
@@ -2375,11 +2375,12 @@ public sealed class UiInputControllerTests
         var dropPoint = new Point((int)hotbarWindow.ContentAbsolutePosition.X + 1, (int)hotbarWindow.ContentAbsolutePosition.Y + (int)(hotbar.Size.Y / 2f));
         controller.Update(NoKeys, MouseAt(dropPoint.X, dropPoint.Y, ButtonState.Released));
 
-        Assert.IsFalse(ItemHotkeyBindingQueries.TryGet(componentManager.GetMultiPool<ItemHotkeyBindingComponent>(), world.PlayerEntityId, HotkeySlot.Base1, out _));
+        Assert.IsTrue(ItemHotkeyBindingQueries.TryGet(componentManager.GetMultiPool<ItemHotkeyBindingComponent>(), world.PlayerEntityId, HotkeySlot.Base1, out var boundStackInstanceId));
+        Assert.IsTrue(InventoryQueries.TryFindByStackInstanceId(componentManager.GetMultiPool<InventoryItemStackComponent>(), world.PlayerEntityId, boundStackInstanceId, out _));
     }
 
     [TestMethod]
-    public void Drag_FromNonPlayerEntitysInventoryCell_NeverTurnsOnHotbarDragHighlight()
+    public void Drag_FromACorpsesInventoryCell_TurnsOnHotbarDragHighlight_OnceHeld()
     {
         var (cell, hotbarWindow, hotbar, componentManager, world, _) = BuildNonPlayerOriginDragToHotbarHarness();
         var controller = CreateController([cell], [hotbarWindow], [], [], LargeScreenSize, componentManager: componentManager, playerQuery: world);
@@ -2389,13 +2390,20 @@ public sealed class UiInputControllerTests
         controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Pressed));
 
         Assert.IsFalse(hotbar.IsAcceptingDrag);
+
+        for (var frame = 0; frame < 20; frame++)
+        {
+            controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Pressed));
+        }
+
+        Assert.IsTrue(hotbar.IsAcceptingDrag);
     }
 
     [TestMethod]
     public void Drag_FromInventoryCellToHotbarSlot_BindsTheItem()
     {
         var (cell, hotbarWindow, hotbar, componentManager, itemId) = BuildDragAndDropHarness();
-        var controller = CreateController([cell], [hotbarWindow], [], [], LargeScreenSize, playerQuery: new TestPlayerQuery(1));
+        var controller = CreateController([cell], [hotbarWindow], [], [], LargeScreenSize, componentManager: componentManager, playerQuery: new TestPlayerQuery(1));
 
         var pressPoint = cell.ContentRectangle.Center;
         controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Released));
@@ -2416,7 +2424,7 @@ public sealed class UiInputControllerTests
     public void Drag_FromInventoryCellToHotbarSlot_DoesNotRemoveTheItemFromInventory()
     {
         var (cell, hotbarWindow, hotbar, componentManager, itemId) = BuildDragAndDropHarness();
-        var controller = CreateController([cell], [hotbarWindow], [], [], LargeScreenSize, playerQuery: new TestPlayerQuery(1));
+        var controller = CreateController([cell], [hotbarWindow], [], [], LargeScreenSize, componentManager: componentManager, playerQuery: new TestPlayerQuery(1));
 
         var pressPoint = cell.ContentRectangle.Center;
         controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Released));
@@ -2432,7 +2440,7 @@ public sealed class UiInputControllerTests
     public void Drag_FromInventoryCellReleasedAwayFromTheHotbar_BindsNothing()
     {
         var (cell, hotbarWindow, _, componentManager, _) = BuildDragAndDropHarness();
-        var controller = CreateController([cell], [hotbarWindow], [], [], LargeScreenSize);
+        var controller = CreateController([cell], [hotbarWindow], [], [], LargeScreenSize, componentManager: componentManager, playerQuery: new TestPlayerQuery(1));
 
         var pressPoint = cell.ContentRectangle.Center;
         controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Released));
@@ -2523,8 +2531,8 @@ public sealed class UiInputControllerTests
     [TestMethod]
     public void Drag_FromInventoryCell_TurnsOnHotbarDragHighlight_UntilReleased()
     {
-        var (cell, hotbarWindow, hotbar, _, _) = BuildDragAndDropHarness();
-        var controller = CreateController([cell], [hotbarWindow], [], [], LargeScreenSize, playerQuery: new TestPlayerQuery(1));
+        var (cell, hotbarWindow, hotbar, componentManager, _) = BuildDragAndDropHarness();
+        var controller = CreateController([cell], [hotbarWindow], [], [], LargeScreenSize, componentManager: componentManager, playerQuery: new TestPlayerQuery(1));
         Assert.IsFalse(hotbar.IsAcceptingDrag);
 
         var pressPoint = cell.ContentRectangle.Center;
@@ -2879,7 +2887,7 @@ public sealed class UiInputControllerTests
     /// <summary>
     /// Same shape as BuildInventoryToInventoryDragHarness, but sourceEntityId is world.PlayerEntityId
     /// and destinationEntityId carries a ShopComponent -- for exercising the shop-aware branches of
-    /// InventoryTransferDropHandler.AllowsDragStart (refuses to even pick up a cell whose item the shop doesn't trade in) and ResolveContentDrag
+    /// ItemPickupRule.AllowsDragStart (what can be picked up at all) and ResolveContentDrag
     /// (routes through ShopActions.TrySellToShop/TryBuyFromShop instead of a plain transfer).
     /// mapViewState.OpenShopEntityId is set to shopEntityId, mirroring what ShopWindowController.
     /// OpenShop does for real. potionItemId carries GameTags.ItemConsumablePotion (tradeable with an allowedTags:
@@ -2945,24 +2953,51 @@ public sealed class UiInputControllerTests
     }
 
     [TestMethod]
-    public void Drag_IneligibleShopCell_NeverStartsADragAtAll()
+    public void Drag_IneligibleShopCell_IsRefusedByTheShop_ButSplitsAndBindsToTheHotbar()
     {
         var (playerGridWindow, shopGridWindow, componentManager, mapViewState, itemCatalog, _, toolItemId, playerEntityId, shopEntityId) = BuildShopDragHarness();
-        var controller = CreateController([playerGridWindow, shopGridWindow], [], [], [], LargeScreenSize, componentManager: componentManager, playerQuery: null, itemCatalog: itemCatalog, mapViewState: mapViewState);
-
-        var toolCell = playerGridWindow.ChildElements.OfType<InventoryItemStackCell>().Single(c => c.ItemDefinitionId == toolItemId);
-        Assert.AreEqual(0, toolCell.DealableQuantity, "Sanity check: a Tool-tagged item must read shop-ineligible against a Potion-only shop before the drag itself is attempted.");
-
-        var pressPoint = toolCell.ContentRectangle.Center;
-        controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Released));
-        controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Pressed));
-
-        var dropPoint = shopGridWindow.ContentRectangle.Center;
-        controller.Update(NoKeys, MouseAt(dropPoint.X, dropPoint.Y, ButtonState.Released));
-
+        InventoryActions.AddItem(componentManager, playerEntityId, toolItemId, quantity: 3);
+        ((InventoryGridContent)playerGridWindow.DropTarget!).Update(new GameTime());
+        var world = TestWorlds.Create(new Game.World.Map(new Vector3Int(10, 10, 1)), playerEntityId: playerEntityId);
+        var fontService = TestFonts.Shared;
+        var hotbar = new HotbarContent(
+            world, mapViewState, new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog, world), TestActionStateViews.Over(componentManager, itemCatalog: itemCatalog),
+            new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus(), TestActionStateViews.EntityActions(componentManager)), itemCatalog,
+            fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), LargeScreenSize, simulationClock: new Engine.ECS.Systems.SimulationClock(), menuCommands: new MenuCommandCatalog());
+        var hotbarWindow = CreateWindowService().CreateElement<Window>(null, new ElementOptions
+        {
+            Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
+            Layout = new ElementLayoutOptions { RelativePosition = new Vector2(0, 600), Size = hotbar.Size, DisplayMode = ElementDisplayMode.Fixed },
+        });
+        hotbarWindow.SetContent(hotbar);
+        hotbarWindow.Initialize();
+        var controller = CreateController([playerGridWindow, shopGridWindow], [hotbarWindow], [], [], LargeScreenSize, componentManager: componentManager, playerQuery: world, itemCatalog: itemCatalog, mapViewState: mapViewState);
         var stacks = componentManager.GetMultiPool<InventoryItemStackComponent>();
-        Assert.IsTrue(InventoryQueries.TryGetStack(stacks, playerEntityId, toolItemId, out _), "The Tool must never have left the player's own inventory -- the drag should have been refused at press time.");
+
+        InventoryItemStackCell ToolCell() => playerGridWindow.ChildElements.OfType<InventoryItemStackCell>().First(cell => cell.ItemDefinitionId == toolItemId);
+        void DragToolTo(Point dropPoint, KeyboardState keys)
+        {
+            var pressPoint = ToolCell().ContentRectangle.Center;
+            controller.Update(keys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Released));
+            controller.Update(keys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Pressed));
+            controller.Update(keys, MouseAt(dropPoint.X, dropPoint.Y, ButtonState.Pressed));
+            controller.Update(keys, MouseAt(dropPoint.X, dropPoint.Y, ButtonState.Released));
+        }
+
+        Assert.AreEqual(0, ToolCell().DealableQuantity, "Still greyed.");
+        var stackInstanceId = ToolCell().StackInstanceId;
+
+        DragToolTo(shopGridWindow.ContentRectangle.Center, NoKeys);
+        Assert.AreEqual(2, stacks.CountForEntity(playerEntityId));
         Assert.IsFalse(InventoryQueries.TryGetStack(stacks, shopEntityId, toolItemId, out _));
+
+        var slotCentre = hotbar.GetSlotBounds(HotkeySlot.Slot1).Center;
+        DragToolTo(slotCentre, NoKeys);
+        Assert.IsTrue(new HotkeyBindingView(componentManager).TryGetBoundItem(playerEntityId, HotkeySlot.Slot1, out var bound));
+        Assert.AreEqual(stackInstanceId, bound);
+
+        DragToolTo(new Point(playerGridWindow.ContentRectangle.Right - 10, playerGridWindow.ContentRectangle.Bottom - 10), new KeyboardState(Keys.LeftControl));
+        Assert.AreEqual(3, stacks.CountForEntity(playerEntityId), "Half was split off.");
     }
 
     [TestMethod]
@@ -3020,7 +3055,7 @@ public sealed class UiInputControllerTests
     /// sell/direct-buy price assertions (an extra unit already sitting on the shop shifts which
     /// band a sale/purchase prices against). Both the player and the shop start with 1000 Gold --
     /// comfortably affording a sale in either direction, so no direct
-    /// deal is refused for Gold, and InventoryTransferDropHandler.AllowsDragStart's own "can't drag what you
+    /// deal is refused for Gold, and ItemPickupRule.AllowsDragStart's own "can't drag what you
     /// can't trade" gate never spuriously blocks a drag this harness needs to actually start.
     /// world (an IPlayerQuery, PlayerEntityId == playerEntityId) is returned as playerQuery -- the
     /// composed direct-sell/direct-buy branches need a real IPlayerQuery to resolve the trade-
@@ -3586,7 +3621,7 @@ public sealed class UiInputControllerTests
     }
 
     /// <summary>
-    /// A shop's own Gold must still never be directly Takeable by the player -- InventoryTransferDropHandler.AllowsDragStart
+    /// A shop's own Gold must still never be directly Takeable by the player -- ItemPickupRule.AllowsDragStart
     /// now lets a shop-origin currency drag start at all (see its own doc comment), purely so it can
     /// reach the trade-shop column, but dropping it anywhere else (here, straight onto the player's
     /// own currency row, bypassing the trade window entirely) must still fail with no state changed.
@@ -3600,7 +3635,7 @@ public sealed class UiInputControllerTests
 
         DragGoldElement(controller, shopWindow, playerWindow);
 
-        Assert.AreEqual(1000, ReadGold(componentManager, shopEntityId), "A direct Take must never succeed, regardless of InventoryTransferDropHandler.AllowsDragStart now letting the drag itself start.");
+        Assert.AreEqual(1000, ReadGold(componentManager, shopEntityId), "A direct Take must never succeed, regardless of ItemPickupRule.AllowsDragStart now letting the drag itself start.");
         Assert.AreEqual(0, ReadGold(componentManager, playerEntityId));
     }
 

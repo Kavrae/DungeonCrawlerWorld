@@ -29,7 +29,7 @@ Replaced TODO.md "Inventory, loot and shop grids: select several cells".
   - `DragPayload.SeveralStacks` leaves `ItemStackInstanceId` empty, so code that reads one stack can't mistake a set for it.
   - The ghost is the pressed cell's icon with "x4" in the top corner, and the units carried when that is only part of them.
   - A hotbar slot holds one stack and refuses several. Dropped back on the player's own grid, several do nothing.
-- **The refusal cursor asks the move the release would make** (`InventoryTransferDropHandler.AreStacksRefused`, `DragPayload.CanCarry`), so
+- **The refusal cursor asks the move the release would make** (`InventoryTransferDropHandler`, `DragPayload.WhyNotCarry`), so
   a shop that can't afford the stacks, or one stack, now shows it. Valuing a deal is too slow for every frame with a large selection, so
   the answer is kept until something in `RefusalInputs` changes: the drag, its target, their inventories' versions or the open
   shop's `ShopDealInputs`. A new thing a move's refusal depends on that can change during a drag belongs there.

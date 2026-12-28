@@ -15,11 +15,13 @@ internal sealed class TestPlayerItemDrops : IPlayerItemDrops, IItemDropPlacement
     /// <summary>Whether a drop may be armed and put down anywhere; true by default.</summary>
     public bool AcceptsDrops { get; set; } = true;
 
+    public const string RefusalReason = "Test refusal";
+
     public bool CanArmDrop(ItemDrop drop) => AcceptsDrops;
 
     public void ArmDrop(ItemDrop drop, HotkeySlot? slot = null) => ArmedDrops.Add((drop, slot));
 
-    public bool CanPutDown(ItemDrop drop, Vector3Int tile) => AcceptsDrops;
+    public string? WhyNotPutDown(ItemDrop drop, Vector3Int tile) => AcceptsDrops ? null : RefusalReason;
 
     public void PutDown(ItemDrop drop, Vector3Int tile) => TryDropAt(drop, tile);
 

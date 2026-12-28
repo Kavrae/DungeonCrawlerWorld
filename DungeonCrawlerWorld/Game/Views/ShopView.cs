@@ -1,4 +1,5 @@
 using Engine.ECS.Components;
+using Game.Modules.Inventory;
 using Game.Modules.Shops;
 using Game.Modules.Shops.Components;
 
@@ -15,6 +16,10 @@ public sealed class ShopView(ComponentManager componentManager)
 
     /// <inheritdoc cref="TradingShops.TryGetTrading(int, out ShopComponent)"/>
     public bool TryGetTradingShop(int entityId, out ShopComponent shop) => _tradingShops.TryGetTrading(entityId, out shop);
+
+    /// <summary>Whether shopEntityId is a standing shop that trades in item (ShopActions.CanTrade), whatever anyone can afford.</summary>
+    public bool TradesIn(int shopEntityId, ItemDefinition item) =>
+        _tradingShops.TryGetTrading(shopEntityId, out var shop) && ShopActions.CanTrade(shop, item);
 
     /// <inheritdoc cref="ShopMarginPricing.ResolveEffectiveShop"/>
     public ShopComponent ResolveEffectiveShop(ShopComponent shop, int buyerOrSellerEntityId) =>

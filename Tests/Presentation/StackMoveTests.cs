@@ -103,7 +103,7 @@ public sealed class StackMoveTests
     [TestMethod]
     public void AtAPrice_EachAmountShowsWhatItCosts_AndOneThatIsRefusedIsDisabled()
     {
-        var option = (Move("Buy", held: 20, most: 6) with { PriceOf = static amount => amount.UnitsOf(20) * 5, IsAllowed = static amount => amount.UnitsOf(20) <= 6 }).ToOption(_prompt);
+        var option = (Move("Buy", held: 20, most: 6) with { PriceOf = static amount => amount.UnitsOf(20) * 5, RefusalOf = static amount => amount.UnitsOf(20) <= 6 ? null : "refused" }).ToOption(_prompt);
         var amounts = option.Submenu!;
 
         CollectionAssert.AreEqual(new[] { "All - 100G", "Half (10) - 50G", "One - 5G", "Choose" }, Labels(amounts));
@@ -152,7 +152,7 @@ public sealed class StackMoveTests
 
         Assert.AreEqual("Sell 3 stacks - 30G", option.Label.Text);
         Assert.IsNull(option.Submenu);
-        Assert.IsFalse((sale with { IsAllowed = static _ => false }).ToOption(_prompt).Enabled);
+        Assert.IsFalse((sale with { RefusalOf = static _ => "refused" }).ToOption(_prompt).Enabled);
         option.OnSelect();
         CollectionAssert.AreEqual(new[] { TransferAmount.Whole }, _moved);
     }

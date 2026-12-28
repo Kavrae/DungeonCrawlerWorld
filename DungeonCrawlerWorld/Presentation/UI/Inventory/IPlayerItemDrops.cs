@@ -14,8 +14,8 @@ public interface IPlayerItemDrops
     /// <param name="slot">The hotbar slot it came from, if any.</param>
     void ArmDrop(ItemDrop drop, HotkeySlot? slot = null);
 
-    /// <summary>Whether PutDown would put drop on tile: into a container there or onto the ground, at once or after walking there.</summary>
-    bool CanPutDown(ItemDrop drop, Vector3Int tile);
+    /// <summary>Why PutDown wouldn't put drop on tile (DropRefusalText); null when it would: into a container there or onto the ground, at once or after walking there.</summary>
+    string? WhyNotPutDown(ItemDrop drop, Vector3Int tile);
 
     /// <summary>Puts drop down on tile: at once in reach, else by walking until it is and dropping it then. Does nothing where it can't go.</summary>
     void PutDown(ItemDrop drop, Vector3Int tile);

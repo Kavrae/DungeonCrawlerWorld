@@ -68,12 +68,13 @@ internal static class TestUiInputController
 
         List<IContentDropHandler> contentDropHandlers =
         [
-            new InventoryTransferDropHandler(mapViewState ?? new MapViewState(), new ShopView(componentManager), new CurrencyView(componentManager), new InventoryView(componentManager, itemCatalog, playerQuery), new StackMoves(itemCatalog, new InventoryView(componentManager, itemCatalog, playerQuery), new InventoryCommands(componentManager, itemCatalog, playerQuery), new ShopCommands(componentManager, itemCatalog, eventBus, playerQuery)), new CurrencyMoves(new CurrencyView(componentManager), new CurrencyCommands(componentManager), new ShopCommands(componentManager, itemCatalog, eventBus, playerQuery)), playerQuery, amountPrompt ?? new TestAmountPrompt()),
+            new ItemPickupRule(mapViewState ?? new MapViewState(), itemCatalog, new InventoryView(componentManager, itemCatalog, playerQuery), new ShopView(componentManager), playerQuery),
+            new InventoryTransferDropHandler(mapViewState ?? new MapViewState(), new ShopView(componentManager), new CurrencyView(componentManager), new InventoryView(componentManager, itemCatalog, playerQuery), new StackMoves(itemCatalog, new InventoryView(componentManager, itemCatalog, playerQuery), new ShopView(componentManager), new InventoryCommands(componentManager, itemCatalog, playerQuery), new ShopCommands(componentManager, itemCatalog, eventBus, playerQuery)), new CurrencyMoves(new CurrencyView(componentManager), new CurrencyCommands(componentManager), new ShopCommands(componentManager, itemCatalog, eventBus, playerQuery)), playerQuery, amountPrompt ?? new TestAmountPrompt()),
         ];
 
         if (layers[UiLayer.StaticHud].OfType<Window>().Select(window => window.Content).OfType<HotbarContent>().FirstOrDefault() is { } hotbarContent)
         {
-            contentDropHandlers.Insert(0, new HotbarBindingDropHandler(hotbarContent, playerQuery));
+            contentDropHandlers.Insert(0, TestHotbarDropHandlers.For(hotbarContent, componentManager, playerQuery, itemCatalog, mapViewState, amountPrompt));
         }
 
         return new(layers, screenSize, pointerState, inputHandlers, contentDropHandlers, contextMenuController?.Dropdowns);

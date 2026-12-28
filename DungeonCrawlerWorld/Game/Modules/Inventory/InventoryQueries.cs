@@ -4,6 +4,7 @@ using Engine.ECS.Components.Stores;
 using Game.Modules.Actions;
 using Game.Modules.Actions.Components;
 using Game.Modules.Core.Components;
+using Game.Modules.Death.Components;
 using Game.Modules.Inventory.Components;
 using Game.Modules.Movement.Components;
 
@@ -81,8 +82,12 @@ public static class InventoryQueries
 
     /// <summary>Whether entityId is winding up a use of its stack stackInstanceId, or has one queued: its units may not leave it until then.</summary>
     public static bool IsStackInUse(ComponentManager componentManager, int entityId, uint stackInstanceId) =>
-        (componentManager.GetPackedPool<PendingWindupComponent>().TryGetReadonly(entityId, out var windup) && windup.Activatable == ActivatableReference.ItemStack(stackInstanceId)) ||
-        (componentManager.GetPackedPool<PendingItemActivationComponent>().TryGetReadonly(entityId, out var activation) && activation.StackInstanceId == stackInstanceId);
+        StacksInUseBy(componentManager, entityId).Contains(stackInstanceId);
+
+    /// <summary>The stacks entityId is using now (IsStackInUse); none once it is dead, though a windup it died in stays until its deadline.</summary>
+    public static StacksInUse StacksInUseBy(ComponentManager componentManager, int entityId) => componentManager.GetPackedPool<DeadComponent>().Has(entityId) ? default : new(
+        componentManager.GetPackedPool<PendingWindupComponent>().TryGetReadonly(entityId, out var windup) ? windup.Activatable.StackInstanceId : 0,
+        componentManager.GetPackedPool<PendingItemActivationComponent>().TryGetReadonly(entityId, out var activation) ? activation.StackInstanceId : 0);
 
     internal readonly struct ItemDefinitionMatcher(Guid itemDefinitionId) : IComponentMatcher<InventoryItemStackComponent>
     {

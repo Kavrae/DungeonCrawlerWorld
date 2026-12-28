@@ -19,7 +19,7 @@ public enum DropReceiverKind : byte
     /// <summary>A corpse, a container or an item pile takes it.</summary>
     Container,
 
-    /// <summary>A standing shop is there, which takes nothing put down: items reach it only through its window.</summary>
+    /// <summary>A standing shop is there, which takes nothing itself: what the player puts down on it opens its window (Presentation's ShopDrops).</summary>
     Shop,
 }
 

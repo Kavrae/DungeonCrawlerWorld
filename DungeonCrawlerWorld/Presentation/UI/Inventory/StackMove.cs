@@ -40,8 +40,14 @@ public sealed record StackMove(string ItemName, string Verb, IReadOnlyList<int> 
     /// <summary>What an amount costs or earns in Gold, for a shop; null when nothing is paid.</summary>
     public Func<TransferAmount, int>? PriceOf { get; init; }
 
-    /// <summary>Whether exactly an amount can move now, for a move that is all or nothing (a shop's); null for one that moves what fits.</summary>
-    public Func<TransferAmount, bool>? IsAllowed { get; init; }
+    /// <summary>Why exactly an amount can't move now, or null when it can, for a move that is all or nothing (a shop's); null itself for one that moves what fits.</summary>
+    public Func<TransferAmount, string?>? RefusalOf { get; init; }
+
+    /// <summary>Why nothing can move while MostQuantity is 0 (DropRefusalText).</summary>
+    public string NothingMovesReason { get; init; } = DropRefusalText.NoRoom;
+
+    /// <summary>A move that is never allowed, and why.</summary>
+    public static StackMove Refused(string reason) => new(string.Empty, string.Empty, [], 0, static _ => { }) { NothingMovesReason = reason };
 
     private bool IsOfSeveralStacks => HeldQuantities.Count > 1;
 
@@ -117,7 +123,13 @@ public sealed record StackMove(string ItemName, string Verb, IReadOnlyList<int> 
     private int UnitsOf(TransferAmount amount) => HeldQuantities.Sum(amount.UnitsOf);
 
     /// <summary>Whether amount can be asked for now.</summary>
-    public bool CanMove(TransferAmount amount) => MostQuantity > 0 && (IsAllowed is null || IsAllowed(amount));
+    public bool CanMove(TransferAmount amount) => WhyNot(amount) is null;
+
+    /// <summary>Why amount can't be asked for now (DropRefusalText); null when it can.</summary>
+    public string? WhyNot(TransferAmount amount) => RefusalOf?.Invoke(amount) ?? WhyNothingMoves;
+
+    /// <summary>Why no amount can be asked for now; null when some can.</summary>
+    public string? WhyNothingMoves => MostQuantity > 0 ? null : NothingMovesReason;
 
     private DropdownOption AmountOption(string label, TransferAmount amount) =>
         new(PriceOf is { } priceOf ? $"{label} - {priceOf(amount)}G" : label, null, CanMove(amount), () => Move(amount));

@@ -27,7 +27,7 @@ Landed 2026-11-07 to 2026-11-08 (replaced TODO.md "Dropping items on the ground"
   - A corpse or a container on the tile takes the drop, on any of its footprint tiles, as long as its footprint touches the
     dropper's. Preference goes corpse, then container, then pile. A reserved corpse (`LootRights`) and a container with no
     room refuse.
-  - A standing shop refuses (`IntoShop`).
+  - A standing shop takes nothing itself (`IntoShop`): Presentation opens its trade with what was dropped (`ShopDrops`).
   - Any other tile within `ItemDrops.Targeting` (the dropper's own tile and the 8 around it, never a wall) gets a new pile.
   - What moves is the drop's own amount (`ItemDrop`) of a stack, of each of several, or of a currency ("Stack controls").
   - Each unit keeps its `Override` and lit state, so `ToggleItemHolderSync` moves a lit toggle with it, and a pile radiates.
@@ -52,13 +52,13 @@ Landed 2026-11-07 to 2026-11-08 (replaced TODO.md "Dropping items on the ground"
     ask it. The walk ends where the aimed tile is within `ItemDrops.Targeting`, for a container too, and carries the drop
     (`ArmedActivation.Drop`), disarming it. On arrival it goes through `TryDropAt`, and a refusal that only shows from close by
     (loot reserved, no room, a wall seen on the way) is said at the cursor. Never with Shift or a double-tap, and never while
-    paused, where a drop in reach still lands. A standing shop is refused from any distance.
+    paused, where a drop in reach still lands. A standing shop is walked to as a click on it walks (`MapWindow.OpenOrWalkToContainer`), following it if it moves.
   - An armed drop carries the drag ghost (`DragGhostContent`, at hotbar-slot size), and `ArmedDropHover` gives it a drag's
     green/red container wash and "Add". A menu option behaves exactly like its matching gesture.
   - A drag of the player's own goods held over the map for `ItemDetailsWindowController.PointerAwayGraceFrames` arms its
     drop (`DragDropArming`), which closes the inventory while the drag goes on. The drop is disarmed when the drag ends.
-  - Cursor text is `DropCursorText`: "Drop", "Add", "Bind" over a hotbar slot, "Unbind" off one. It hides only what it
-    showed. A drag off a hotbar slot only unbinds: it names no inventory as its origin, so nothing
+  - Cursor text is `DropCursorText`: "Drop", "Add", "Trade" over a shop, "Bind" or "Take and bind" over a hotbar slot, "Unbind" off
+    one, or why the drop is refused (`DropRefusalText`). It hides only what it showed. A drag off a hotbar slot only unbinds: it names no inventory as its origin, so nothing
     moves its item, over a window or a container on the map alike.
 - **Kept through unloading.** `NeighborhoodStreamer` publishes `NeighborhoodUnloadingEvent` as an unload job starts,
   `NeighborhoodUnloadedEvent` once its stores drop, and `NeighborhoodPopulatedEvent` after a load's population. Between the
@@ -69,7 +69,7 @@ Landed 2026-11-07 to 2026-11-08 (replaced TODO.md "Dropping items on the ground"
   or lose what was added. A pile holding nothing is not kept. A pile now on a blocked tile moves up to `RelocationRadius`
   (3) to an open one, or is lost. Regeneration keeps piles.
 - **Which occupant receives.** `DropReceivers` is the one rule (among the occupants the dropper can see, `IEntitySight`:
-  a standing shop anywhere refuses, else a corpse, else a container, else a pile): `ItemDrops` drops through it and
+  a standing shop anywhere, which takes nothing itself, else a corpse, else a container, else a pile): `ItemDrops` drops through it and
   `IMapViewQuery.FindDropReceiverAt(tile)` hands its decision to Presentation's container wash and "Add", so what is lit
   is what is dropped into. Presentation never chooses the occupants it is asked about.
 - **NPCs** (`NpcLooting`): a pile is a candidate with no loot rights and no looted mark. One it can take nothing from is

@@ -53,9 +53,9 @@ internal sealed class TradeDragDropResolver(MapViewState mapViewState, ShopView 
 
     /// <summary>
     /// Implements the trade window's drag-drop eligibility rules, one branch per origin/destination
-    /// pairing; null where nothing may move.
+    /// pairing; a refused move, saying why, where nothing may move.
     /// </summary>
-    private StackMove? StackMoveFor(int originEntityId, int destinationEntityId, ItemStackInstanceIds stackInstanceIds)
+    private StackMove StackMoveFor(int originEntityId, int destinationEntityId, ItemStackInstanceIds stackInstanceIds)
     {
         var originIsShop = shopView.IsTradingShop(originEntityId);
         var destinationIsShop = shopView.IsTradingShop(destinationEntityId);
@@ -68,7 +68,7 @@ internal sealed class TradeDragDropResolver(MapViewState mapViewState, ShopView 
         // columns only ever gain/lose stacks via the real player/shop grids, never each other.
         if ((isOriginTradePlayer && isDestinationTradeShop) || (isOriginTradeShop && isDestinationTradePlayer))
         {
-            return null;
+            return StackMove.Refused(DropRefusalText.WrongTradeColumn);
         }
 
         // Shop grid -> Trade: player column: not allowed -- only the real shop's own stock may
@@ -76,7 +76,7 @@ internal sealed class TradeDragDropResolver(MapViewState mapViewState, ShopView 
         // player's.
         if (originIsShop && isDestinationTradePlayer)
         {
-            return null;
+            return StackMove.Refused(DropRefusalText.WrongTradeColumn);
         }
 
         // Shop grid <-> Trade: shop column, either direction -- a free offer/restock shuffle, not a
@@ -84,7 +84,7 @@ internal sealed class TradeDragDropResolver(MapViewState mapViewState, ShopView 
         if ((originIsShop && isDestinationTradeShop) || (isOriginTradeShop && destinationIsShop))
         {
             return isDestinationTradeShop
-                ? stackMoves.AddToTrade(originEntityId, destinationEntityId, stackInstanceIds)
+                ? stackMoves.AddToTrade(originEntityId, destinationEntityId, mapViewState.OpenShopEntityId, stackInstanceIds)
                 : stackMoves.RemoveFromTrade(originEntityId, destinationEntityId, stackInstanceIds);
         }
 
@@ -101,7 +101,7 @@ internal sealed class TradeDragDropResolver(MapViewState mapViewState, ShopView 
         {
             return mapViewState.OpenShopEntityId is { } realShopEntityId
                 ? stackMoves.Purchase(destinationEntityId, realShopEntityId, holderEntityId: originEntityId, stackInstanceIds)
-                : null;
+                : StackMove.Refused(DropRefusalText.CantGoHere);
         }
 
         // Anything else still touching the shop column at this point (Player Inventory -> Trade:
@@ -109,14 +109,14 @@ internal sealed class TradeDragDropResolver(MapViewState mapViewState, ShopView 
         // column.
         if (isDestinationTradeShop)
         {
-            return null;
+            return StackMove.Refused(DropRefusalText.WrongTradeColumn);
         }
 
         // Whatever's left is a plain stage/unstage between a trade column and an ordinary, non-shop
         // inventory (Player Inventory <-> Trade: player column) -- no transaction, just stacks
         // moving between two entities' own InventoryItemStackComponent pools.
         return isDestinationTradePlayer
-            ? stackMoves.AddToTrade(originEntityId, destinationEntityId, stackInstanceIds)
+            ? stackMoves.AddToTrade(originEntityId, destinationEntityId, mapViewState.OpenShopEntityId, stackInstanceIds)
             : stackMoves.RemoveFromTrade(originEntityId, destinationEntityId, stackInstanceIds);
     }
 
@@ -128,9 +128,9 @@ internal sealed class TradeDragDropResolver(MapViewState mapViewState, ShopView 
     /// direction. Crossing between the trade window's own two columns, or between a trade column and
     /// the *other* real entity, is refused -- the same "no direct drag between the trade window's own
     /// two columns" rule the item eligibility table already established, extended to currency for
-    /// consistency even though no pricing forces it here: null.
+    /// consistency even though no pricing forces it here.
     /// </summary>
-    private StackMove? CurrencyMoveFor(int originEntityId, int destinationEntityId, CurrencyType currencyType)
+    private StackMove CurrencyMoveFor(int originEntityId, int destinationEntityId, CurrencyType currencyType)
     {
         var isOriginTradePlayer = mapViewState.ReservedEntityIds?.TradeOfferPlayerEntityId == originEntityId;
         var isOriginTradeShop = mapViewState.ReservedEntityIds?.TradeOfferShopEntityId == originEntityId;
@@ -147,7 +147,7 @@ internal sealed class TradeDragDropResolver(MapViewState mapViewState, ShopView 
 
         if (!isPlayerStageUnstage && !isShopStageUnstage)
         {
-            return null;
+            return StackMove.Refused(isDestinationTradePlayer || isDestinationTradeShop ? DropRefusalText.WrongTradeColumn : DropRefusalText.CantGoHere);
         }
 
         return isDestinationTradePlayer || isDestinationTradeShop

@@ -68,7 +68,8 @@ public sealed class InventoryGridContent(
     private readonly ShopView _shopView = inventoryServices.ShopView;
     private readonly CurrencyView _currencyView = inventoryServices.CurrencyView;
     private readonly ActionStateView _actionStateView = inventoryServices.ActionStateView;
-    private readonly StackMoves _stackMoves = new(inventoryServices.ItemCatalog, inventoryServices.InventoryView, inventoryServices.InventoryCommands, inventoryServices.ShopCommands);
+    private readonly StackMoves _stackMoves = new(inventoryServices.ItemCatalog, inventoryServices.InventoryView, inventoryServices.ShopView, inventoryServices.InventoryCommands, inventoryServices.ShopCommands);
+    private readonly ItemPickupRule _pickupRule = new(mapViewState, inventoryServices.ItemCatalog, inventoryServices.InventoryView, inventoryServices.ShopView, world);
 
     /// <summary>A 36 pixel icon, a size icons are made at, inside a 1 pixel border. internal, not private -- SecondaryInventoryWindow/ShopWindow both derive their own fixed grid width from this and CellGap rather than hand-duplicating the numbers (see their own doc comments on why that duplication was a landmine).</summary>
     public static readonly Vector2 CellSize = new(38, 38);
@@ -670,10 +671,6 @@ public sealed class InventoryGridContent(
 
     private const KeyModifiers SelectionModifiers = KeyModifiers.Control | KeyModifiers.Shift;
 
-    internal const string CannotLeaveInventoryText = "Can't leave your inventory";
-
-    internal const string ShopDoesNotTradeText = "The shop doesn't trade in this";
-
     /// <summary>A click on the grid beside its cells: selects nothing, unless it was aimed at adding to the selection.</summary>
     private void OnEmptySpaceClicked(Element hostWindow)
     {
@@ -698,25 +695,8 @@ public sealed class InventoryGridContent(
 
     private bool CanJoinOthers(uint stackInstanceId) => ReasonNotToJoinOthers(stackInstanceId) is null;
 
-    /// <summary>Why a stack can't be selected with others, or null when it can: only what could be dragged away can, so an action on several is never refused for one that could never move.</summary>
-    private string? ReasonNotToJoinOthers(uint stackInstanceId)
-    {
-        if (!_inventoryView.TryGetStack(entityId, stackInstanceId, out var stack) ||
-            !InventoryQueries.TryResolveEffectiveItem(_itemCatalog, in stack, out var definition) ||
-            !definition.CanTrade)
-        {
-            return CannotLeaveInventoryText;
-        }
-
-        if (mapViewState.OpenShopEntityId is not { } shopEntityId)
-        {
-            return null;
-        }
-
-        return _shopView.TryGetTradingShop(shopEntityId, out var shop) && ShopActions.CanTrade(_shopView.ResolveEffectiveShop(shop, world.PlayerEntityId), definition)
-            ? null
-            : ShopDoesNotTradeText;
-    }
+    /// <summary>Why a stack can't be selected with others, or null when it can: only what could be dragged away can (ItemPickupRule), so an action on several is never refused for one that could never move.</summary>
+    private string? ReasonNotToJoinOthers(uint stackInstanceId) => DropRefusalText.Of(_pickupRule.MoveAwayRefusalOf(entityId, stackInstanceId));
 
     /// <summary>Lets go of selected stacks that left this inventory, and of several selected together any that can't be now -- a shop opened that doesn't trade in them.</summary>
     private void ReleaseStacksThatCannotStaySelected()
@@ -911,7 +891,7 @@ public sealed class InventoryGridContent(
 
             if (tradeTargetEntityId is { } tradeTarget)
             {
-                options.Add(OptionFor(_stackMoves.AddToTrade(cell.EntityId, tradeTarget, stacks)));
+                options.Add(OptionFor(_stackMoves.AddToTrade(cell.EntityId, tradeTarget, shopEntityId, stacks)));
             }
         }
 
@@ -1095,7 +1075,7 @@ public sealed class InventoryGridContent(
                     ? elementPoolService.CreateElement<ShopItemStackCell>(_hostWindow, options)
                     : elementPoolService.CreateElement<InventoryItemStackCell>(_hostWindow, options);
 
-            cell.Configure(entityId, entry.Definition.Id, entry.StackInstanceId, entry.Definition.SpriteId, entry.Definition.Glyph, entry.Definition.GlyphColor, entry.Quantity, entry.Definition.CanTrade, ItemHotkeyBindingQueries.CanBind(entry.Definition), cellSize, entry.Definition.Rarity);
+            cell.Configure(entityId, entry.Definition.Id, entry.StackInstanceId, entry.Definition.SpriteId, entry.Definition.Glyph, entry.Definition.GlyphColor, entry.Quantity, ItemRestrictions.CanLeaveOwner(entry.Definition), cellSize, entry.Definition.Rarity);
             cell.IsToggledOn = ToggleText.IsLit(entry.Definition);
             cell.IsJunk = entry.IsJunk;
             cell.SeveralStacksToDrag = () => SeveralStacksDraggedFrom(cell);

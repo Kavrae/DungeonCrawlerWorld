@@ -2216,7 +2216,7 @@ public sealed class MapWindowTests
 
         harness.MapWindow.HandlePress(ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, corpsePosition), global::UIEngine.Input.KeyModifiers.None);
 
-        CollectionAssert.AreEqual(new[] { MapWindow.LootReservedText }, refusals);
+        CollectionAssert.AreEqual(new[] { DropRefusalText.LootReserved }, refusals);
     }
 
     [TestMethod]

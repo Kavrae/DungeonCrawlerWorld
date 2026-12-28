@@ -53,6 +53,22 @@ public sealed class JunkSaleTests
     private InventoryItemStackComponent? Held(uint stackInstanceId, int entityId = PlayerEntityId) =>
         InventoryQueries.TryFindByStackInstanceId(_components.GetMultiPool<InventoryItemStackComponent>(), entityId, stackInstanceId, out var stack) ? stack : null;
 
+    [TestMethod]
+    public void AStackInUse_IsNotSold_AloneOrAsJunk()
+    {
+        OpenShop(gold: 1000);
+        var inUse = Give(quantity: 3);
+        var other = Give(quantity: 2);
+        _components.Merge(PlayerEntityId, new PendingItemActivationComponent(inUse, default));
+
+        Assert.AreEqual(ShopDealRefusal.StackInUse, _commands.GetSaleRefusal(PlayerEntityId, ShopEntityId, PlayerEntityId, [inUse], TransferAmount.Exactly(1)));
+        Assert.AreEqual(ShopDealRefusal.StackInUse, _commands.GetSaleRefusal(PlayerEntityId, ShopEntityId, PlayerEntityId, [other, inUse], TransferAmount.Whole));
+        SellAll();
+
+        Assert.IsNotNull(Held(inUse));
+        Assert.IsNull(Held(other));
+    }
+
     private JunkSale SellAll()
     {
         var sale = _commands.GetJunkSale(PlayerEntityId, ShopEntityId);

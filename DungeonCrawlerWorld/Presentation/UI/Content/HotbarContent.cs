@@ -95,34 +95,68 @@ public sealed class HotbarContent(
 
     /// <summary>
     /// Set by HotbarBindingDropHandler while a content drag that could bind here (an inventory item
-    /// cell, or an already-bound hotbar slot) is in progress, so every slot glows to invite the drop -- any slot can accept any item, so
+    /// cell, or an already-bound hotbar slot) is in progress, so every slot that could hold it glows to invite the drop (IsSlotAcceptingDrag) --
     /// there's no single "hovered" target the way a more typical drop zone would highlight.
     /// Cleared the moment the drag ends, drop accepted or not. Drawn as a highlight of
     /// the slot (AddSlotHighlights).
     /// </summary>
     public bool IsAcceptingDrag { get; private set; }
 
-    /// <summary>Whether the DefaultAttack slot, the one slot that refuses what others hold, could take the drag IsAcceptingDrag is about.</summary>
-    private bool _isDefaultAttackAcceptingDrag;
+    /// <summary>The slots that could hold what the drag IsAcceptingDrag is about carries, worked out once as it starts.</summary>
+    private readonly HashSet<HotkeySlot> _slotsAcceptingDrag = [];
 
     /// <summary>Starts inviting drag's drop on every slot that could hold it.</summary>
     internal void BeginAcceptingDrag(DragPayload drag)
     {
         IsAcceptingDrag = true;
-        _isDefaultAttackAcceptingDrag = CanSlotHold(HotkeySlot.DefaultAttack, drag);
+        _slotsAcceptingDrag.Clear();
+        foreach (var entry in HotkeySlotLayout.Entries)
+        {
+            if (WhySlotCannotHold(entry.Slot, drag) is null)
+            {
+                _slotsAcceptingDrag.Add(entry.Slot);
+            }
+        }
     }
 
     internal void EndAcceptingDrag() => IsAcceptingDrag = false;
 
     /// <summary>Whether slot is inviting the drag under way to drop on it.</summary>
-    internal bool IsSlotAcceptingDrag(HotkeySlot slot) => IsAcceptingDrag && !IsSlotLocked(slot) && (slot != HotkeySlot.DefaultAttack || _isDefaultAttackAcceptingDrag);
+    internal bool IsSlotAcceptingDrag(HotkeySlot slot) => IsAcceptingDrag && _slotsAcceptingDrag.Contains(slot);
 
-    /// <summary>Whether slot is unlocked and can hold the kind of thing drag carries, and for an action, that action (HotkeyBindingCommands).</summary>
-    internal bool CanSlotHold(HotkeySlot slot, DragPayload drag) => CanSlotHold(slot, drag.ActionId);
+    /// <summary>Why a drop of drag on slot wouldn't bind there -- slot is locked, or can't hold that action, item or menu command (HotkeyBindingCommands); null when it would.</summary>
+    /// <remarks>An item in another inventory is judged there, before it is taken onto the slot (HotbarBindingDropHandler).</remarks>
+    internal string? WhySlotCannotHold(HotkeySlot slot, DragPayload drag) => WhySlotCannotHold(slot, drag.OriginEntityId ?? world.PlayerEntityId, drag.ActionId, drag.ItemStackInstanceId, drag.MenuCommandId);
 
-    private bool CanSlotHold(HotkeySlot slot, Guid? actionId) => !IsSlotLocked(slot) && (actionId is { } action
-        ? hotkeyBindingCommands.CanBindAction(world.PlayerEntityId, slot, action)
-        : !HotkeyBindingCommands.HoldsOnlyActions(slot));
+    private string? WhySlotCannotHold(HotkeySlot slot, int holderEntityId, Guid? actionId, uint? stackInstanceId, Guid? menuCommandId)
+    {
+        if (IsSlotLocked(slot))
+        {
+            return DropRefusalText.SlotLocked;
+        }
+
+        if (CanBind(slot, holderEntityId, actionId, stackInstanceId, menuCommandId))
+        {
+            return null;
+        }
+
+        return HotkeyBindingCommands.HoldsOnlyActions(slot) ? DropRefusalText.AttacksOnly : DropRefusalText.CantBeBound;
+    }
+
+    private bool CanBind(HotkeySlot slot, int holderEntityId, Guid? actionId, uint? stackInstanceId, Guid? menuCommandId)
+    {
+        if (actionId is { } action)
+        {
+            return hotkeyBindingCommands.CanBindAction(world.PlayerEntityId, slot, action);
+        }
+
+        if (stackInstanceId is { } stack)
+        {
+            return hotkeyBindingCommands.CanBindItem(holderEntityId, slot, stack);
+        }
+
+        return menuCommandId is not null && HotkeyBindingCommands.CanBindMenuCommand(slot);
+    }
 
     private readonly RadialFillRenderer _radialFill = new(spriteSheetService);
 
@@ -623,7 +657,7 @@ public sealed class HotbarContent(
     /// <remarks>An action and a menu command are identified by a Guid and an item stack by a session counter, so the payload arrives as whichever one the drag carried rather than as one shared id type.</remarks>
     internal void ResolveDroppedBinding(HotkeySlot? originSlot, HotkeySlot? destinationSlot, Guid? actionId, uint? stackInstanceId, Guid? menuCommandId)
     {
-        if (destinationSlot is { } refusing && !CanSlotHold(refusing, actionId))
+        if (destinationSlot is { } refusing && WhySlotCannotHold(refusing, world.PlayerEntityId, actionId, stackInstanceId, menuCommandId) is not null)
         {
             return;
         }

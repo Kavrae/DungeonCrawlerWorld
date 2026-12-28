@@ -14,6 +14,9 @@ public interface IContentDropHandler
     /// <summary>False refuses the drag before it starts: nothing is picked up and the press is an ordinary click.</summary>
     bool AllowsDragStart(object payload) => true;
 
+    /// <summary>A press on payload that some handler refused to let start a drag (AllowsDragStart) has moved past the tap threshold: the user is trying to drag it. Announced once per press.</summary>
+    void OnDragStartRefused(object payload) { }
+
     /// <summary>The press holding payload has moved past the tap threshold: it is a drag, not a click. Announced once per drag, before any drop.</summary>
     void OnDragStarted(object payload) { }
 

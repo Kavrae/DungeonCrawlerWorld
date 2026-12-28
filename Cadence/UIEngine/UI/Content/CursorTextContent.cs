@@ -16,6 +16,7 @@ namespace UIEngine.UI.Content;
 /// The message is the cursor's toast: Show(text) fades after a second (TextBox's "Copied"), ShowPersistent holds until its
 /// owner hides it (a drop's "Drop"). The two share one line: a brief message is drawn in place of the held one while it
 /// lasts, then the held one comes back. Showing or hiding a held message never touches a brief one.
+/// It is outlined in black, as it is drawn over whatever is under the cursor; the label has its own background instead.
 /// </para>
 /// <para>
 /// The label is a boxed line above the cursor while its owner keeps it shown -- the name of what's hovered. It is
@@ -125,7 +126,7 @@ public sealed class CursorTextContent(PointerState pointerState, FontService fon
         var alpha = IsBriefMessageShown && _briefMessageRemainingFrames < FadeFrames ? (float)_briefMessageRemainingFrames / FadeFrames : 1f;
         var cursor = pointerState.CursorPosition;
         var position = _hostWindow.ToContentLocal(new Vector2(cursor.X, cursor.Y)) + MessageOffset;
-        DrawText(_messageFontMeasurer, LayOut(_messageLayout, _messageFontMeasurer, text), position, alpha);
+        DrawText(_messageFontMeasurer, LayOut(_messageLayout, _messageFontMeasurer, text), position, alpha, isOutlined: true);
     }
 
     private void DrawLabel()
@@ -144,13 +145,13 @@ public sealed class CursorTextContent(PointerState pointerState, FontService fon
         var position = _hostWindow.ToContentLocal(screenPosition);
         var background = new Rectangle((int)position.X, (int)position.Y, (int)backgroundSize.X, (int)backgroundSize.Y);
         _hostWindow.Render.Batch.FillRectangle(background, WindowPalette.PanelBackgroundColor);
-        DrawText(_labelFontMeasurer, labelLayout, position + LabelTextPadding, alphaMultiplier: 1f);
+        DrawText(_labelFontMeasurer, labelLayout, position + LabelTextPadding, alphaMultiplier: 1f, isOutlined: false);
     }
 
     /// <summary>Lays text out, breaking lines only where it does.</summary>
     private static TextLayout LayOut(TextLayoutCache textLayoutCache, FontStashTextMeasurer fontMeasurer, FormattedText text) =>
         textLayoutCache.Get(fontMeasurer, text, float.PositiveInfinity, TextLayoutMode.WrapHyphenated);
 
-    private void DrawText(FontStashTextMeasurer fontMeasurer, TextLayout textLayout, Vector2 position, float alphaMultiplier) =>
-        TextLayoutRenderer.Draw(_hostWindow.Render.Batch, fontMeasurer, _hostWindow.Services.TextColors, _hostWindow.Services.SpriteSheetService, textLayout, position, TextColor, alphaMultiplier: alphaMultiplier);
+    private void DrawText(FontStashTextMeasurer fontMeasurer, TextLayout textLayout, Vector2 position, float alphaMultiplier, bool isOutlined) =>
+        TextLayoutRenderer.Draw(_hostWindow.Render.Batch, fontMeasurer, _hostWindow.Services.TextColors, _hostWindow.Services.SpriteSheetService, textLayout, position, TextColor, isOutlined, alphaMultiplier);
 }

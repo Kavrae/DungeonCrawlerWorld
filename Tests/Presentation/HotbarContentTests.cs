@@ -142,8 +142,8 @@ public sealed class HotbarContentTests
     [TestMethod]
     public void SeveralStacks_AreRefusedOnEverySlot_WhichInvitesNoDrop()
     {
-        var (hotbar, _) = Build();
-        var handler = new HotbarBindingDropHandler(hotbar, new TestPlayerQuery(PlayerEntityId));
+        var (hotbar, componentManager) = Build();
+        var handler = TestHotbarDropHandlers.For(hotbar, componentManager, new TestPlayerQuery(PlayerEntityId));
         var several = new DragPayload(DragPayloadOrigin.InventoryCell, SeveralStacks: new DraggedStacks(new ItemStackInstanceIds([7u, 8u]), 7u), OriginEntityId: PlayerEntityId);
         var slot = new HotbarSlotDropTarget(hotbar, HotkeySlot.Slot3);
 
@@ -164,7 +164,7 @@ public sealed class HotbarContentTests
         var (hotbar, componentManager) = Build(actionCatalog: actionCatalog);
         componentManager.Merge(PlayerEntityId, new ActionInstanceComponent(BuiltInActionIds.Heal, overrideDefinition: null));
         componentManager.Merge(PlayerEntityId, new ActionInstanceComponent(BuiltInActionIds.PowerAttack, overrideDefinition: null));
-        var handler = new HotbarBindingDropHandler(hotbar, new TestPlayerQuery(PlayerEntityId));
+        var handler = TestHotbarDropHandlers.For(hotbar, componentManager, new TestPlayerQuery(PlayerEntityId));
         var defaultAttackSlot = new HotbarSlotDropTarget(hotbar, HotkeySlot.DefaultAttack);
         var otherSlot = new HotbarSlotDropTarget(hotbar, HotkeySlot.Slot3);
         hotbar.BindAction(HotkeySlot.Slot1, BuiltInActionIds.Heal);

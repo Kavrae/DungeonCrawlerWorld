@@ -40,7 +40,8 @@ internal sealed class ShopDragDropResolver(ShopView shopView, StackMoves stackMo
     /// </remarks>
     public bool TryResolveCurrency(in DragDropContext context, CurrencyType currencyType, out StackMove? move)
     {
-        move = null;
-        return shopView.IsTradingShop(context.OriginEntityId);
+        var isOutOfAShop = shopView.IsTradingShop(context.OriginEntityId);
+        move = isOutOfAShop ? StackMove.Refused(DropRefusalText.NotForSale) : null;
+        return isOutOfAShop;
     }
 }

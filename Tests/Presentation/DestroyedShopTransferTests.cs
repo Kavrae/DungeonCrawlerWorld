@@ -25,7 +25,7 @@ public sealed class DestroyedShopTransferTests
     private const int ShopEntityId = 20;
     private static readonly Guid PotionItemId = Guid.NewGuid();
 
-    private sealed record Harness(ComponentManager ComponentManager, ShopView ShopView, InventoryTransferDropHandler Handler);
+    private sealed record Harness(ComponentManager ComponentManager, ShopView ShopView, InventoryTransferDropHandler Handler, ItemPickupRule PickupRule);
 
     private static Harness Build(bool destroyed)
     {
@@ -34,7 +34,7 @@ public sealed class DestroyedShopTransferTests
         var map = TestMapWindows.Create(300, 300, 1, new Vector3Int(100, 100, 0), itemCatalog: itemCatalog);
         var componentManager = map.ComponentManager;
         var shopView = new ShopView(componentManager);
-        var handler = new InventoryTransferDropHandler(map.MapViewState, shopView, new CurrencyView(componentManager), new InventoryView(componentManager, itemCatalog, map.World), new StackMoves(itemCatalog, new InventoryView(componentManager, itemCatalog, map.World), new InventoryCommands(componentManager, itemCatalog, map.World), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), new CurrencyMoves(new CurrencyView(componentManager), new CurrencyCommands(componentManager), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), map.World, new TestAmountPrompt());
+        var handler = new InventoryTransferDropHandler(map.MapViewState, shopView, new CurrencyView(componentManager), new InventoryView(componentManager, itemCatalog, map.World), new StackMoves(itemCatalog, new InventoryView(componentManager, itemCatalog, map.World), new ShopView(componentManager), new InventoryCommands(componentManager, itemCatalog, map.World), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), new CurrencyMoves(new CurrencyView(componentManager), new CurrencyCommands(componentManager), new ShopCommands(componentManager, itemCatalog, new EventBus(), map.World)), map.World, new TestAmountPrompt());
 
         componentManager.Merge(ShopEntityId, new ContainerComponent());
         componentManager.Merge(ShopEntityId, new ShopComponent(acceptedItems: null, buyMultiplier: 1.2f, sellMultiplier: 0.8f));
@@ -45,7 +45,7 @@ public sealed class DestroyedShopTransferTests
 
         componentManager.Merge(PlayerEntityId, new CurrencyComponent(gold: 50, credits: 5));
         componentManager.Merge(ShopEntityId, new CurrencyComponent(gold: 30, credits: 3));
-        return new Harness(componentManager, shopView, handler);
+        return new Harness(componentManager, shopView, handler, new ItemPickupRule(map.MapViewState, itemCatalog, new InventoryView(componentManager, itemCatalog, map.World), shopView, map.World));
     }
 
     private static bool Holds(Harness harness, int entityId, uint stackInstanceId) =>
@@ -60,7 +60,7 @@ public sealed class DestroyedShopTransferTests
     private static void Drag(Harness harness, DragPayload payload, int destinationEntityId)
     {
         var target = new InventoryDropTarget(destinationEntityId);
-        Assert.IsTrue(harness.Handler.AllowsDragStart(payload));
+        Assert.IsTrue(harness.PickupRule.AllowsDragStart(payload));
         Assert.IsFalse(harness.Handler.IsDropRefusedAt(payload, target, Point.Zero));
         Assert.IsTrue(harness.Handler.TryDrop(payload, target, Point.Zero));
     }
@@ -123,6 +123,6 @@ public sealed class DestroyedShopTransferTests
     {
         var harness = Build(destroyed: false);
 
-        Assert.IsFalse(harness.Handler.AllowsDragStart(new DragPayload(DragPayloadOrigin.Currency, CurrencyType: CurrencyType.Gold, OriginEntityId: ShopEntityId)));
+        Assert.IsFalse(harness.PickupRule.AllowsDragStart(new DragPayload(DragPayloadOrigin.Currency, CurrencyType: CurrencyType.Gold, OriginEntityId: ShopEntityId)));
     }
 }

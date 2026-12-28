@@ -107,7 +107,7 @@ public sealed class LootboxResultsContent(
                     Chrome = new ElementChromeOptions { ShowBorder = true, CanUserFocus = false },
                 });
                 cell.Configure(playerEntityId, definition.Id, reward.StackInstanceId, definition.SpriteId, definition.Glyph, definition.GlyphColor, reward.Quantity,
-                    canTrade: definition.CanTrade, canBindToHotbar: false, cellSize, definition.Rarity);
+                    canTrade: ItemRestrictions.CanLeaveOwner(definition), cellSize, definition.Rarity);
                 cell.IsDragSource = false;
                 cell.Clicked += _ => onRewardClicked(reward);
                 _hostWindow.AddChild(cell);

@@ -65,10 +65,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     /// <summary>The key of the hotbar slot bound to this cell's stack, drawn over the icon as the slot draws it; null when no slot with a key holds it. Set every frame by InventoryGridContent, the player's grid only.</summary>
     public string? KeyLabel { get; set; }
 
-    /// <summary>False for an item that can never be bound to a hotbar slot (ItemHotkeyBindingQueries.CanBind -- a loot box).</summary>
-    public bool CanBindToHotbar { get; private set; }
-
-    /// <summary>False for an item that never leaves its owner's inventory (ItemDefinition.CanTrade) -- no Give, Take, Sell, Buy or trade option is offered for it.</summary>
+    /// <summary>False for an item that never leaves its owner's inventory (ItemRestrictions.CanLeaveOwner) -- no Give, Take, Sell, Buy or trade option is offered for it.</summary>
     public bool CanTrade { get; private set; }
 
     /// <summary>False for a cell that only displays an item and never starts a drag, such as a loot box reward; reset to true by every Configure.</summary>
@@ -96,7 +93,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     /// </remarks>
     public int? DealableQuantity { get; set; }
 
-    /// <summary>Whether the open shop trades in this item (ShopActions.CanTrade), so the stack can be staged in the trade window even when it can't be dealt for Gold; false outside shop mode. Set with DealableQuantity; it gates "Add to trade" and starting a drag (InventoryTransferDropHandler.AllowsDragStart).</summary>
+    /// <summary>Whether the open shop trades in this item (ShopActions.CanTrade), so the stack can be staged in the trade window even when it can't be dealt for Gold; false outside shop mode. Set with DealableQuantity; it gates "Add to trade".</summary>
     public bool CanStageInTrade { get; set; }
 
     /// <summary>True for a lit unit of a toggle item -- draws ToggleActiveMarker. Set after Configure, which resets it, by whatever built the cell; a pooled cell never carries it over.</summary>
@@ -113,11 +110,10 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     /// -- Configure runs immediately after CreateElement, before this cell's own layout has
     /// necessarily settled.
     /// </summary>
-    public void Configure(int entityId, Guid itemDefinitionId, uint stackInstanceId, Guid? spriteId, string glyph, Color glyphColor, int quantity, bool canTrade, bool canBindToHotbar, Vector2 cellSize, ItemRarity? rarity = null)
+    public void Configure(int entityId, Guid itemDefinitionId, uint stackInstanceId, Guid? spriteId, string glyph, Color glyphColor, int quantity, bool canTrade, Vector2 cellSize, ItemRarity? rarity = null)
     {
         _rarity = rarity;
         CanTrade = canTrade;
-        CanBindToHotbar = canBindToHotbar;
         EntityId = entityId;
         ItemDefinitionId = itemDefinitionId;
         StackInstanceId = stackInstanceId;
@@ -217,8 +213,8 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     public object? DropTargetFor(object payload, Point position) => IsDragSource ? _dropTarget ??= new InventoryDropTarget(EntityId, StackInstanceId) : null;
 
     /// <summary>
-    /// Picks up this cell's stack, or every selected one when it is one of several (SeveralStacksToDrag). An item that can neither leave its owner's inventory nor bind to the hotbar (a loot box) has nowhere a drop could send it, and a display-only cell (a
-    /// loot box reward) stands for an item rather than holding it -- neither starts a drag.
+    /// Picks up this cell's stack, or every selected one when it is one of several (SeveralStacksToDrag). A display-only cell (a loot box reward) stands for an item rather
+    /// than holding it, so it starts no drag; whether the item itself can be picked up is ItemPickupRule's.
     /// </summary>
     /// <remarks>
     /// The ghost is the size of the cell's icon whatever the cell's shape -- a ShopItemStackCell is far wider than
@@ -226,13 +222,13 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     /// </remarks>
     public bool TryBeginContentDrag(Point pressPosition, KeyModifiers modifiers, out ContentDragStart start)
     {
-        if (!IsDragSource || (!CanTrade && !CanBindToHotbar))
+        if (!IsDragSource)
         {
             start = default;
             return false;
         }
 
-        var payload = new DragPayload(DragPayloadOrigin.InventoryCell, OriginEntityId: EntityId, CanStageInTrade: CanStageInTrade);
+        var payload = new DragPayload(DragPayloadOrigin.InventoryCell, OriginEntityId: EntityId);
         payload = SeveralStacksToDrag?.Invoke() is { } several
             ? (payload with { SeveralStacks = several.Stacks }).WithAmountFor(modifiers, several.LargestQuantity)
             : (payload with { ItemStackInstanceId = StackInstanceId }).WithAmountFor(modifiers, _quantity);

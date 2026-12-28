@@ -429,7 +429,7 @@ public sealed class HotbarControllerTests
     {
         var (parts, _) = BuildWithMenuCommandOn(HotkeySlot.Slot2, TestMenuCommandId);
         Assert.IsTrue(parts.HotbarContent.TryBeginSlotDrag(HotkeySlot.Slot2, out var start));
-        var dropHandler = new global::Presentation.Input.DragDrop.HotbarBindingDropHandler(parts.HotbarContent, new TestPlayerQuery(PlayerEntityId));
+        var dropHandler = TestHotbarDropHandlers.For(parts.HotbarContent, parts.ComponentManager, new TestPlayerQuery(PlayerEntityId));
 
         Assert.IsTrue(dropHandler.TryDrop(start.Payload, new global::Presentation.Input.DragDrop.HotbarSlotDropTarget(parts.HotbarContent, HotkeySlot.Base1), Point.Zero));
 
@@ -445,7 +445,7 @@ public sealed class HotbarControllerTests
         var (parts, _) = BuildWithMenuCommandOn(HotkeySlot.Slot2, TestMenuCommandId);
         var stackInstanceId = InventoryActions.AddItem(parts.ComponentManager, PlayerEntityId, StackedItemId, quantity: 1);
         parts.ComponentManager.GetMultiPool<ItemHotkeyBindingComponent>().Add(PlayerEntityId, new ItemHotkeyBindingComponent(HotkeySlot.Slot3, stackInstanceId));
-        var dropHandler = new global::Presentation.Input.DragDrop.HotbarBindingDropHandler(parts.HotbarContent, new TestPlayerQuery(PlayerEntityId));
+        var dropHandler = TestHotbarDropHandlers.For(parts.HotbarContent, parts.ComponentManager, new TestPlayerQuery(PlayerEntityId));
         var lockedSlot = new global::Presentation.Input.DragDrop.HotbarSlotDropTarget(parts.HotbarContent, HotkeySlot.Slot6);
 
         foreach (var origin in new[] { HotkeySlot.Slot1, HotkeySlot.Slot2, HotkeySlot.Slot3 })
@@ -530,7 +530,7 @@ public sealed class HotbarControllerTests
     public void AnItemDroppedOnTheSidebar_BindsThere()
     {
         var (parts, _) = BuildWithMenuCommandOn(HotkeySlot.Menu2, TestMenuCommandId);
-        var dropHandler = new global::Presentation.Input.DragDrop.HotbarBindingDropHandler(parts.HotbarContent, new TestPlayerQuery(PlayerEntityId));
+        var dropHandler = TestHotbarDropHandlers.For(parts.HotbarContent, parts.ComponentManager, new TestPlayerQuery(PlayerEntityId));
         var itemDrag = new global::Presentation.Input.DragDrop.DragPayload(global::Presentation.Input.DragDrop.DragPayloadOrigin.InventoryCell, ItemStackInstanceId: 42, OriginEntityId: PlayerEntityId);
 
         Assert.IsTrue(dropHandler.TryDrop(itemDrag, new global::Presentation.Input.DragDrop.HotbarSlotDropTarget(parts.HotbarContent, HotkeySlot.Menu2), Point.Zero));

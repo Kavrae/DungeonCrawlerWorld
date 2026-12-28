@@ -1,5 +1,6 @@
 using Engine.ECS.Components;
 using Game.Modules.Actions;
+using Game.Modules.Death.Components;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
 using Microsoft.Xna.Framework;
@@ -20,8 +21,7 @@ public sealed class MoveUnitsTests
     private static ComponentManager CreateRegisteredManager()
     {
         var manager = new ComponentManager(initialEntityCapacity: 10, initialComponentCapacity: 4);
-        new InventoryModule().RegisterComponents(manager);
-        return manager;
+        return BuiltInTestComponents.RegisterAll(manager);
     }
 
     private static TransferAmount AmountOf(int units) => units == 0 ? TransferAmount.Whole : TransferAmount.Exactly(units);
@@ -48,6 +48,34 @@ public sealed class MoveUnitsTests
         {
             InventoryActions.AddItem(manager, entityId, Guid.NewGuid(), quantity: 1);
         }
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void AStackInUse_GivesUpNoUnits_UntilItsHolderHasUsedItOrDied(bool isHolderDead)
+    {
+        var manager = CreateRegisteredManager();
+        var stackInstanceId = InventoryActions.AddItem(manager, PlayerEntityId, ItemId, quantity: 5);
+        var otherStackInstanceId = InventoryActions.AddItem(manager, PlayerEntityId, Guid.NewGuid(), quantity: 1);
+        manager.Merge(PlayerEntityId, new PendingItemActivationComponent(stackInstanceId, default));
+        Assert.AreEqual(0, InventoryActions.QuantityThatFits(manager, new ItemCatalog(), PlayerEntityId, OtherEntityId, stackInstanceId, PlayerQuery));
+        Assert.AreEqual(0, Move(manager, PlayerEntityId, OtherEntityId, stackInstanceId, TransferAmount.Whole));
+        Assert.AreEqual(0, MoveTradeOffer(manager, PlayerEntityId, TradeColumnEntityId, stackInstanceId, TransferAmount.Exactly(1)));
+        Assert.AreEqual(1, Move(manager, PlayerEntityId, OtherEntityId, otherStackInstanceId, TransferAmount.Whole));
+        Assert.IsFalse(InventoryActions.CanLootAny(manager, new ItemCatalog(), PlayerEntityId, OtherEntityId, PlayerQuery));
+
+        if (isHolderDead)
+        {
+            manager.Merge(PlayerEntityId, new DeadComponent());
+        }
+        else
+        {
+            manager.GetPackedPool<PendingItemActivationComponent>().Remove(PlayerEntityId);
+        }
+
+        Assert.IsTrue(InventoryActions.CanLootAny(manager, new ItemCatalog(), PlayerEntityId, OtherEntityId, PlayerQuery));
+        Assert.AreEqual(5, Move(manager, PlayerEntityId, OtherEntityId, stackInstanceId, TransferAmount.Whole));
     }
 
     private static void Bind(ComponentManager manager, HotkeySlot slot, uint stackInstanceId) =>

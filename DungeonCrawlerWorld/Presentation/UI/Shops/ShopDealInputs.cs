@@ -1,4 +1,5 @@
 using Engine.Tags;
+using Game.Modules.Inventory;
 using Game.Modules.Shops.Components;
 using Game.Views;
 
@@ -21,7 +22,8 @@ public readonly record struct ShopDealInputs(
     uint PlayerOfferVersion,
     uint ShopOfferVersion,
     int PlayerGold,
-    int ShopGold)
+    int ShopGold,
+    StacksInUse PlayerStacksInUse)
 {
     /// <summary>The open shop as this player trades with it; meaningful only while IsTrading.</summary>
     public ShopComponent Shop => new(AcceptedItems, BuyMultiplier, SellMultiplier);
@@ -53,7 +55,8 @@ public readonly record struct ShopDealInputs(
             playerOfferEntityId is { } playerOffer ? inventoryView.GetVersion(playerOffer) : 0,
             shopOfferEntityId is { } shopOffer ? inventoryView.GetVersion(shopOffer) : 0,
             GoldOf(currencyView, playerEntityId) + GoldOf(currencyView, playerOfferEntityId),
-            GoldOf(currencyView, shopEntityId) + GoldOf(currencyView, shopOfferEntityId));
+            GoldOf(currencyView, shopEntityId) + GoldOf(currencyView, shopOfferEntityId),
+            inventoryView.StacksInUseBy(playerEntityId));
     }
 
     private static int GoldOf(CurrencyView currencyView, int? entityId) =>

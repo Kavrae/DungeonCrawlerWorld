@@ -144,7 +144,7 @@ file per rule or feature. Open work is in `TODO.md`, pre-execution design in a `
 - [Layout passes: what a move, a scroll and a close cost (2026-11-11)](ImplementationNotes/layout-passes.md)
 - [UIEngine duplicates folded together (2026-11-11)](ImplementationNotes/uiengine-duplicates-folded.md)
 - [FontService lifetime, and a test-only FreeType finalizer crash](ImplementationNotes/font-service-lifetime.md)
-- [Drag-drop resolution extracted into per-feature resolvers](ImplementationNotes/drag-drop-resolvers.md)
+- [Drag-drop resolution extracted into per-feature resolvers](ImplementationNotes/drag-drop-resolvers.md) -- what can be dragged, where it can drop, where a new restriction goes
 - [One hit test for the pointer (2026-12-27)](ImplementationNotes/one-hit-test-for-the-pointer.md) -- why no picking port, hit only what is drawn, hover follows layout
 - [UI consistency: one path for every input (2026-11-10)](ImplementationNotes/ui-consistency.md) -- one path for every input, menu options as gestures
 - [Pause modality](ImplementationNotes/pause-modality-and-open-windows.md)

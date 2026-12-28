@@ -49,7 +49,8 @@ record in Achievements.
 
 **Untradeable items and the hotbar**
 - `ItemDefinition.CanTrade` (default true), not the tag, is the "can't be traded, looted, sold, bought,
-  dropped or destroyed" rule, so a future quest item can reuse it. Named to match `CanBindToHotbar`.
+  dropped or destroyed" rule, so a future quest item can reuse it. Rules read it through
+  `ItemRestrictions.CanLeaveOwner` ("Drag-drop resolution extracted into per-feature resolvers").
 - `InventoryActions.MoveUnits` takes the `ItemCatalog` and refuses
   an untradeable stack with no state changed -- the one check behind give, take, corpse looting, shop
   buy/sell, trade staging and plain drag-drop. An item the catalog doesn't know carries no restriction.
@@ -58,9 +59,8 @@ record in Achievements.
 - `ShopActions.CanTrade` is false for an untradeable item, so shop and trade UI grey it out. The item
   context menu offers no Give/Take/Sell/Buy/Add to trade for it.
 - Not hotbar-bindable is separate from `CanTrade` (an untradeable quest item may still be usable):
-  `ItemHotkeyBindingQueries.CanBind` is false for `Tag.Lootbox`, read by the cell's `CanBindToHotbar`
-  and `HotbarContent.BindItem`.
-- A cell that can neither be traded nor bound never starts a drag -- no drop could send it anywhere.
+  `ItemRestrictions.CanBindToHotbar` is false for `Tag.Lootbox`, read by `HotkeyBindingCommands.CanBindItem` and the pickup rule.
+- An item that can neither be traded nor bound never starts a drag (`ItemPickupRule`): no drop could send it anywhere.
 
 **Granting and sources**
 - `LootboxActions.Grant` is the one grant path; it publishes `LootboxGrantedEvent`. Admin Mode's map

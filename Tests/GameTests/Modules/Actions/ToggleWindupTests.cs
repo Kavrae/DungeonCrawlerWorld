@@ -218,7 +218,7 @@ public sealed class ToggleWindupTests
     }
 
     [TestMethod]
-    public void TradingTheIdolAwayMidWindup_LightsNothingOnEitherHolder()
+    public void TheIdolCantBeTradedAwayMidWindup_AndLightsWhereItIs()
     {
         var harness = Build();
         var receiver = harness.Session.Internals.ProcessingTierResolver.CreateEntityAt(harness.Ecs.EntityManager, OtherPosition);
@@ -226,12 +226,24 @@ public sealed class ToggleWindupTests
         harness.QueueItem(stackId);
         harness.Frame(3);
 
-        Assert.IsGreaterThan(0, harness.Session.Commands.InventoryCommands.MoveUnits(harness.PlayerEntityId, receiver, stackId, TransferAmount.Whole));
+        Assert.AreEqual(0, harness.Session.Commands.InventoryCommands.MoveUnits(harness.PlayerEntityId, receiver, stackId, TransferAmount.Whole));
+        harness.RunPastAWindup();
+
+        Assert.AreEqual(1, harness.LitCount(harness.PlayerEntityId));
+        Assert.IsEmpty(harness.IdolStacks(receiver));
+    }
+
+    [TestMethod]
+    public void AnIdolGoneMidWindup_LightsNothing()
+    {
+        var harness = Build();
+        harness.QueueItem(harness.IdolStackId);
+        harness.Frame(3);
+
+        InventoryActions.RemoveOneUnit(harness.Components, harness.PlayerEntityId, harness.IdolStackId);
         harness.RunPastAWindup();
 
         Assert.AreEqual(0, harness.LitCount(harness.PlayerEntityId));
-        Assert.AreEqual(0, harness.LitCount(receiver));
-        Assert.AreEqual(1, harness.IdolStacks(receiver).Sum(stack => stack.Quantity));
     }
 
     [TestMethod]

@@ -20,9 +20,9 @@ FontStashSharp; Presentation, the exe and Tests reference it.
   press picks up is the nearest `IContentDragSource`'s from the pressed element or window content up, or that of an
   element given one (`Element.DragSource`: a list row, pressed on its name or icon). What a drop means is a list of
   `IContentDropHandler`s, tried in order until one claims it; any of them may refuse a drag before it starts (`AllowsDragStart`), which is where a rule
-  that needs world state lives (the shop-open stage check, a shop's own Gold) -- a source's own rules stay on the source.
+  that needs world state lives (the game's only one is `ItemPickupRule`) -- a source's own rules stay on the source.
   The game's payload is one record, `DragPayload`; its handlers are `InventoryTransferDropHandler` (the Trade/Shop/Plain
-  resolver chain, unchanged inside) and `HotbarBindingDropHandler`.
+  resolver chain), `HotbarBindingDropHandler` and `MapDropHandler` ("Drag-drop resolution extracted into per-feature resolvers").
 - **Everything else the game does with raw input is an `IUiInputHandler`**, one small handler per concern with only
   required dependencies: a `KeyPressInputHandler` (UIEngine) per hotkey -- U/I/O/F3, and T for the targeting mode --,
   `AdminModeInputHandler` (F12), `ComparisonInputHandler` (items' and actions' compare modes), `HotbarInputHandler` (the hotbar's hover summary) and

@@ -2,12 +2,12 @@ using UIEngine.UI.Content;
 
 namespace Presentation.UI;
 
-/// <summary>The cursor text for putting things down: "Drop" while a drop is armed, "Add" while it is over a container it would go into, or what a held drag would do instead -- "Bind" over a hotbar slot, "Unbind" off one, "Split" or "Combine" over the player's own inventory.</summary>
+/// <summary>The cursor text for putting things down: "Drop" while a drop is armed, "Add" while it is over a container it would go into, or what a held drag would do instead -- "Bind" over a hotbar slot, "Unbind" off one, "Split" or "Combine" over the player's own inventory. Where either is refused, why (DropRefusalText) instead.</summary>
 /// <remarks>
 /// The one owner of these words on the shared CursorTextContent: it shows its own persistent text and hides only what it showed,
 /// so another persistent message (Item Details Comparison's) isn't ended by a drop it never saw. Follows the armed drop through
-/// ActionTargetingController.ArmedDropChanged and what it is over through SetArmedDropOverContainer (ArmedDropHover); a held
-/// drag sets its own text through SetDragText (DragDropArming).
+/// ActionTargetingController.ArmedDropChanged and what it is over through SetArmedDropTarget (ArmedDropHover); a held
+/// drag sets its own text through SetDragText, and why it is refused through SetDragRefusal (DragDropArming).
 /// </remarks>
 public sealed class DropCursorText
 {
@@ -19,14 +19,20 @@ public sealed class DropCursorText
 
     public const string BindText = "Bind";
 
+    public const string TakeAndBindText = "Take and bind";
+
+    public const string TradeText = "Trade";
+
     public const string SplitText = "Split";
 
     public const string CombineText = "Combine";
 
     private readonly CursorTextContent _cursorText;
     private readonly ActionTargetingController _actionTargeting;
+    private string? _dragRefusal;
     private string? _dragText;
-    private bool _armedDropOverContainer;
+    private string _armedDropText = DropText;
+    private string? _armedDropRefusal;
     private string? _shownText;
 
     public DropCursorText(CursorTextContent cursorText, ActionTargetingController actionTargeting)
@@ -46,10 +52,18 @@ public sealed class DropCursorText
         Refresh();
     }
 
-    /// <summary>Whether the armed drop is over a container it would go into, so it reads "Add" rather than "Drop".</summary>
-    public void SetArmedDropOverContainer(bool isOverContainer)
+    /// <summary>Why what a held drag is over refuses it, shown in place of anything else; null while nothing does.</summary>
+    public void SetDragRefusal(string? reason)
     {
-        _armedDropOverContainer = isOverContainer;
+        _dragRefusal = reason;
+        Refresh();
+    }
+
+    /// <summary>What the armed drop would do where it is held -- "Drop", "Add" to a container, "Trade" with a shop -- and why it is refused there, shown instead; null when it isn't.</summary>
+    public void SetArmedDropTarget(string text, string? refusal)
+    {
+        _armedDropRefusal = refusal;
+        _armedDropText = text;
         Refresh();
     }
 
@@ -57,7 +71,8 @@ public sealed class DropCursorText
     {
         if (_actionTargeting.AimedDrop is null)
         {
-            _armedDropOverContainer = false;
+            _armedDropText = DropText;
+            _armedDropRefusal = null;
         }
 
         Refresh();
@@ -65,7 +80,7 @@ public sealed class DropCursorText
 
     private void Refresh()
     {
-        var text = _dragText ?? (_actionTargeting.AimedDrop is null ? null : _armedDropOverContainer ? AddText : DropText);
+        var text = _dragRefusal ?? _dragText ?? (_actionTargeting.AimedDrop is null ? null : _armedDropRefusal ?? _armedDropText);
         if (text == _shownText)
         {
             return;

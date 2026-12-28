@@ -83,7 +83,7 @@ public sealed class ItemDrops(
         return FindReceiver(dropperEntityId, tile, out var containerEntityId) switch
         {
             DropReceiverKind.Shop => ItemDropRefusal.IntoShop,
-            DropReceiverKind.Container => ContainerRefusal(dropperEntityId, containerEntityId),
+            DropReceiverKind.Container => ContainerRefusal(dropperEntityId, containerEntityId, in drop, isPartOfUse),
             _ => GroundRefusal(dropperEntityId, tile, isPartOfUse),
         };
     }
@@ -182,13 +182,40 @@ public sealed class ItemDrops(
     private DropReceiverKind FindReceiver(int dropperEntityId, Vector3Int tile, out int containerEntityId) =>
         _receivers.FindAt(dropperEntityId, mapQuery, tile, out containerEntityId);
 
-    /// <summary>Why containerEntityId can't take a drop from dropperEntityId: the dropper can't reach its items (ContainerAccess).</summary>
-    private ItemDropRefusal ContainerRefusal(int dropperEntityId, int containerEntityId) => _containerAccess.GetRefusal(dropperEntityId, containerEntityId) switch
+    /// <summary>Why containerEntityId can't take a drop from dropperEntityId: the dropper can't reach its items (ContainerAccess), or it has no room for any of them.</summary>
+    /// <remarks>Room isn't asked for a drop that is part of a use: the unit is lit on the way, and may join a stack there that the unlit one held now can't.</remarks>
+    private ItemDropRefusal ContainerRefusal(int dropperEntityId, int containerEntityId, in ItemDrop drop, bool isPartOfUse) => _containerAccess.GetRefusal(dropperEntityId, containerEntityId) switch
     {
         ContainerAccessRefusal.OutOfReach => ItemDropRefusal.OutOfReach,
         ContainerAccessRefusal.LootReserved => ItemDropRefusal.LootReserved,
-        _ => ItemDropRefusal.None,
+        _ => isPartOfUse || HasRoomForAny(dropperEntityId, containerEntityId, in drop) ? ItemDropRefusal.None : ItemDropRefusal.NoRoom,
     };
+
+    private bool HasRoomForAny(int dropperEntityId, int containerEntityId, in ItemDrop drop)
+    {
+        if (drop.Kind == ItemDropKind.Currency)
+        {
+            return true;
+        }
+
+        if (drop.Kind == ItemDropKind.Stack)
+        {
+            return HasRoomFor(dropperEntityId, containerEntityId, drop.StackInstanceId);
+        }
+
+        foreach (var stackInstanceId in drop.StackInstanceIds!)
+        {
+            if (HasRoomFor(dropperEntityId, containerEntityId, stackInstanceId))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool HasRoomFor(int dropperEntityId, int containerEntityId, uint stackInstanceId) =>
+        InventoryActions.QuantityThatFits(componentManager, itemCatalog, dropperEntityId, containerEntityId, stackInstanceId, playerQuery) > 0;
 
     private bool Move(int dropperEntityId, int receiverEntityId, in ItemDrop drop) => drop.Kind switch
     {

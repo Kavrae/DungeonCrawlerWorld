@@ -120,6 +120,9 @@ public sealed class UiInputController
     /// <summary>Whether the current content drag's OnDragStarted has been announced -- reset with the payload.</summary>
     private bool _contentDragStartAnnounced;
 
+    /// <summary>What the held press would have dragged had a handler not refused it, until the press moves far enough to be told so (OnDragStartRefused) or ends.</summary>
+    private object? _refusedContentDragPayload;
+
     private static readonly int ContentDragGhostDelayFrames = GameTiming.FramesForSeconds(0.15f);
 
     /// <summary>The application's own raw-input rules, called in this order at fixed points of every Update -- see IUiInputHandler. An array, so the per-frame loops over it allocate no enumerator.</summary>
@@ -487,6 +490,7 @@ public sealed class UiInputController
             _dropdownController?.HandlePointerUsed();
         }
 
+        AnnounceRefusedContentDragIfPastTapThreshold(mouseState);
         UpdateCursor();
         UpdateElementTooltip(mouseState);
         NotifyInputHandlersOfPointer();
@@ -870,6 +874,7 @@ public sealed class UiInputController
         _contentDrag = null;
         _contentDragHeldFrames = 0;
         _contentDragStartAnnounced = false;
+        _refusedContentDragPayload = null;
 
         if (ActiveInteraction.Element is { Enabled: false })
         {
@@ -885,6 +890,7 @@ public sealed class UiInputController
         {
             if (!handler.AllowsDragStart(start.Payload))
             {
+                _refusedContentDragPayload = start.Payload;
                 return;
             }
         }
@@ -1273,6 +1279,32 @@ public sealed class UiInputController
         foreach (var handler in _contentDropHandlers)
         {
             handler.OnDragStarted(contentDrag.Payload);
+        }
+    }
+
+    /// <summary>Tells the drop handlers, once per press, that the user is trying to drag what one of them refused to let start.</summary>
+    private void AnnounceRefusedContentDragIfPastTapThreshold(MouseState mouseState)
+    {
+        if (_refusedContentDragPayload is not { } payload)
+        {
+            return;
+        }
+
+        if (mouseState.LeftButton == ButtonState.Released)
+        {
+            _refusedContentDragPayload = null;
+            return;
+        }
+
+        if (!_leftGesture.IsDrag)
+        {
+            return;
+        }
+
+        _refusedContentDragPayload = null;
+        foreach (var handler in _contentDropHandlers)
+        {
+            handler.OnDragStartRefused(payload);
         }
     }
 
