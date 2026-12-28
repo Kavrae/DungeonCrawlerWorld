@@ -1,4 +1,5 @@
 using Engine.Text;
+using UIEngine.UI.Trees;
 
 namespace UIEngine.UI.Filtering;
 
@@ -22,6 +23,12 @@ public sealed class ListFilterMenuSource<TItem>(ListFilter<TItem> filter, Func<I
         {
             var group = filter.Groups[groupIndex];
             rows.Add(new ListFilterMenuRow(group.Heading, -1, 0));
+            if (group.Tree is { } tree)
+            {
+                rows.Add(new ListFilterMenuRow(tree.OpenLabel, -1, 0) { Tree = new GroupTree(filter, groupIndex, tree.Nodes, itemsToFilter) });
+                continue;
+            }
+
             var firstChoiceIndex = filter.FirstChoiceIndexOf(groupIndex);
             for (var offset = 0; offset < group.Choices.Count; offset++)
             {
@@ -32,5 +39,16 @@ public sealed class ListFilterMenuSource<TItem>(ListFilter<TItem> filter, Func<I
         }
 
         return rows;
+    }
+
+    private sealed class GroupTree(ListFilter<TItem> filter, int groupIndex, IReadOnlyList<TreeChoiceNode> nodes, Func<IReadOnlyList<TItem>> itemsToFilter) : IListFilterTree
+    {
+        public IReadOnlyList<TreeChoiceNode> Nodes => nodes;
+
+        public IReadOnlyList<int> CheckedChoices() => filter.CheckedIn(groupIndex);
+
+        public void SetChecked(IReadOnlyList<int> checkedChoices) => filter.SetCheckedIn(groupIndex, checkedChoices);
+
+        public int CountIfChecked(IReadOnlyList<int> checkedChoices) => filter.CountMatchingIfGroupChecked(groupIndex, checkedChoices, itemsToFilter());
     }
 }

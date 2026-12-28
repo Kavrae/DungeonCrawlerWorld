@@ -53,6 +53,43 @@ public sealed class ListFilter<TItem>
     /// <summary>How many of items would match were choice choiceIndex flipped, every other choice as it is.</summary>
     public int CountMatchingIfFlipped(int choiceIndex, IReadOnlyList<TItem> items) => CountMatching(items, choiceIndex);
 
+    /// <summary>The checked choices of group groupIndex, each its place in the group.</summary>
+    public IReadOnlyList<int> CheckedIn(int groupIndex) =>
+        [.. Enumerable.Range(0, Groups[groupIndex].Choices.Count).Where(choice => Selection.IsChecked(_groupStartIndices[groupIndex] + choice))];
+
+    /// <summary>Checks exactly checkedChoices of group groupIndex, each its place in the group, as one change.</summary>
+    public void SetCheckedIn(int groupIndex, IReadOnlyList<int> checkedChoices) =>
+        Selection.SetCheckedWithin(_groupStartIndices[groupIndex], Groups[groupIndex].Choices.Count, checkedChoices);
+
+    /// <summary>How many of items would match were exactly checkedChoices checked in group groupIndex, each its place in the group, every other group as it is.</summary>
+    public int CountMatchingIfGroupChecked(int groupIndex, IReadOnlyList<int> checkedChoices, IReadOnlyList<TItem> items)
+    {
+        var count = 0;
+        for (var itemIndex = 0; itemIndex < items.Count; itemIndex++)
+        {
+            if (Matches(items[itemIndex], NoFlippedChoice, groupIndex) && MatchesChoices(Groups[groupIndex], checkedChoices, items[itemIndex]))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private static bool MatchesChoices(ListFilterGroup<TItem> group, IReadOnlyList<int> choices, TItem item)
+    {
+        var isAllOf = group.Match == ListFilterGroupMatch.AllOf;
+        for (var index = 0; index < choices.Count; index++)
+        {
+            if (group.Choices[choices[index]].Matches(item) != isAllOf)
+            {
+                return !isAllOf;
+            }
+        }
+
+        return isAllOf || choices.Count == 0;
+    }
+
     private int CountMatching(IReadOnlyList<TItem> items, int flippedChoiceIndex)
     {
         var count = 0;
@@ -67,11 +104,11 @@ public sealed class ListFilter<TItem>
         return count;
     }
 
-    private bool Matches(TItem item, int flippedChoiceIndex)
+    private bool Matches(TItem item, int flippedChoiceIndex, int skippedGroupIndex = -1)
     {
         for (var groupIndex = 0; groupIndex < Groups.Count; groupIndex++)
         {
-            if (!GroupLetsThrough(groupIndex, item, flippedChoiceIndex))
+            if (groupIndex != skippedGroupIndex && !GroupLetsThrough(groupIndex, item, flippedChoiceIndex))
             {
                 return false;
             }

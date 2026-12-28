@@ -5,6 +5,7 @@ using Builders.References;
 using Engine.Content;
 using Game.Effects;
 using Game.Modules.Auras;
+using Game.Tags;
 using Presentation.UI;
 using Presentation.UI.Details;
 using UIEngine.UI;
@@ -40,12 +41,13 @@ public sealed class AurasTab(ContentEditingTable<AuraDefinition> table, ContentE
     protected override IReadOnlyList<RecordBrowserSection<AuraDefinition>> SectionsOf(IEnumerable<AuraDefinition> definitions, string search) =>
         AuraBrowserSections.Build(definitions, NamingKindsOf, search, Workspace.Session.Catalogs.GameplayTags);
 
-    /// <summary>Magnitude (Scaling, Flat), Falloff (Linear, None) and Effects (has effects, glow only), each any of.</summary>
+    /// <summary>Magnitude (Scaling, Flat), Falloff (Linear, None) and Effects (has effects, glow only), each any of; then Tags, all of them.</summary>
     protected override IReadOnlyList<ListFilterGroup<ContentRecordDocument<AuraDefinition>>> TableFilterGroups =>
     [
         RecordFilterGroups.OneOf<ContentRecordDocument<AuraDefinition>>("magnitude", "Magnitude", AuraBrowserSections.MagnitudesInOrder, static document => document.LastGood.Magnitude.ToString()),
         RecordFilterGroups.OneOf<ContentRecordDocument<AuraDefinition>>("falloff", "Falloff", AuraBrowserSections.FalloffsInOrder, static document => document.LastGood.Falloff.ToString()),
         RecordFilterGroups.OneOf<ContentRecordDocument<AuraDefinition>>("effects", "Effects", AuraBrowserSections.EffectChoicesInOrder, static document => AuraBrowserSections.EffectChoiceOf(document.LastGood)),
+        RecordFilterGroups.Tags<ContentRecordDocument<AuraDefinition>>(Workspace.Types, GameTagDomains.Activation, static document => document.LastGood.Tags),
     ];
 
     protected override RecordRowAppearance LookOf(AuraDefinition aura) => new(aura.Name, null, GlowSwatchGlyph, aura.GlowColor);

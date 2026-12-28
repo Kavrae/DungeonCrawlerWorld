@@ -1842,7 +1842,14 @@ public sealed class UiInputController
     /// without the whole-chain subscription this would never fire at all and focus would be
     /// left dangling on a TextBox whose window is now hidden/pooled.
     /// </summary>
-    private void OnFocusedElementClosed(Element closedElement) => RedirectFocusAwayFrom();
+    /// <remarks>A handler of the same Closed may have moved focus out first (a popup giving it back to its field); then it stays there.</remarks>
+    private void OnFocusedElementClosed(Element closedElement)
+    {
+        if (_focusedElement is { } focused && IsSelfOrAncestor(closedElement, focused))
+        {
+            RedirectFocusAwayFrom();
+        }
+    }
 
     /// <summary>
     /// A minimized element reads as "no longer the active thing", the same as a closed one --

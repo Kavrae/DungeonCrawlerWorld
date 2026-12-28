@@ -13,4 +13,7 @@ public sealed class ListFilterGroup<TItem>(string id, FormattedText heading, Lis
     public ListFilterGroupMatch Match { get; } = match;
 
     public IReadOnlyList<ListFilterChoice<TItem>> Choices { get; } = choices;
+
+    /// <summary>The choices as a tree with a popup of its own; null for a menu row each.</summary>
+    public ListFilterGroupTree? Tree { get; init; }
 }

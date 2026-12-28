@@ -1,12 +1,16 @@
 using Builders.Browsing;
 using Builders.Items;
+using Engine.Content;
+using Engine.Tags;
 using Game.Bootstrap;
 using Game.Modules.Inventory;
+using Game.Tags;
 using UIEngine.UI.Filtering;
+using UIEngine.UI.Trees;
 
 namespace Workshop.Tests.Browsing;
 
-/// <summary>The groups every browser shares: Source (master and each mod that supplied a record) and a group over a fixed set of values, over the built-in items.</summary>
+/// <summary>The groups every browser shares: Source (master and each mod that supplied a record) and a group over a fixed set of values, over the built-in items; and Tags, over records of the test's own.</summary>
 [TestClass]
 public sealed class RecordFilterGroupsTests
 {
@@ -64,5 +68,67 @@ public sealed class RecordFilterGroupsTests
         CollectionAssert.AreEquivalent(expected, Items.Where(filter.Matches).ToList());
         Assert.IsNotEmpty(expected);
         Assert.AreEqual("Type: any of", filter.Groups[0].Heading);
+    }
+
+    private sealed record Tagged(string Name, GameplayTagSet Tags);
+
+    private static readonly Tagged[] TaggedRecords =
+    [
+        new("Fire and blast", GameplayTagSet.Create([GameTags.DamageFire, GameTags.DamageBlast])),
+        new("Fire wand", GameplayTagSet.Create([GameTags.DamageFire, GameTags.ItemWand])),
+        new("Wand", GameplayTagSet.Create([GameTags.ItemWand])),
+        new("Untagged", GameplayTagSet.Empty),
+    ];
+
+    private static ContentTypeRegistry Types => Session.Value.Catalogs.ContentTypes;
+
+    private static ListFilter<Tagged> NewTagFilter() =>
+        new([RecordFilterGroups.Tags<Tagged>(Types, GameTagDomains.Activation, static record => record.Tags)]);
+
+    private static string[] ListedBy(params GameplayTag[] tags)
+    {
+        var filter = NewTagFilter();
+        filter.Selection.SetCheckedIds([.. tags.Select(static tag => RecordFilterGroups.TagChoiceId(tag.Name))]);
+        Assert.AreEqual(tags.Length, filter.Selection.CheckedCount);
+        return [.. TaggedRecords.Where(filter.Matches).Select(static record => record.Name)];
+    }
+
+    [TestMethod]
+    public void ATag_ListsEverythingWithItOrATagUnderIt_AndSeveralListWhatHasAllOfThem()
+    {
+        CollectionAssert.AreEqual(new[] { "Fire and blast", "Fire wand" }, ListedBy(GameTags.Damage));
+        CollectionAssert.AreEqual(new[] { "Fire and blast" }, ListedBy(GameTags.DamageBlast));
+        CollectionAssert.AreEqual(new[] { "Fire wand" }, ListedBy(GameTags.Damage, GameTags.ItemWand));
+    }
+
+    [TestMethod]
+    public void EachTagChoice_IsNamedInFull_AndHasOneRowInTheTree()
+    {
+        var group = RecordFilterGroups.Tags<Tagged>(Types, GameTagDomains.Activation, static record => record.Tags);
+        var tree = group.Tree;
+
+        Assert.IsNotNull(tree);
+        _ = new TreeChoices(tree.Nodes, allowsSeveral: true, []);
+        var rows = tree.Nodes.Where(static node => node.IsChoice).ToList();
+        CollectionAssert.AreEquivalent(Enumerable.Range(0, group.Choices.Count).ToArray(), rows.Select(static node => node.ChoiceIndex).ToArray());
+        foreach (var row in rows)
+        {
+            var choice = group.Choices[row.ChoiceIndex];
+            Assert.AreEqual(row.FullName.Text, choice.Label.Text);
+            Assert.AreEqual(RecordFilterGroups.TagChoiceId(row.FullName.Text), choice.Id);
+        }
+
+        CollectionAssert.DoesNotContain(group.Choices.Select(static choice => choice.Label.Text).ToArray(), GameTags.ItemJunk.Name, "No record can hold it, nor has it any under it.");
+    }
+
+    [TestMethod]
+    public void ASavedTagNoLongerDeclared_IsDropped_AndTheRestKept()
+    {
+        var filter = NewTagFilter();
+        var kept = RecordFilterGroups.TagChoiceId(GameTags.DamageFire.Name);
+
+        filter.Selection.SetCheckedIds([RecordFilterGroups.TagChoiceId("Damage.NoLongerDeclared"), kept]);
+
+        CollectionAssert.AreEqual(new[] { kept }, filter.Selection.CheckedIds().ToArray());
     }
 }

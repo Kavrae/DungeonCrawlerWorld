@@ -138,6 +138,13 @@ internal sealed class ControlTestHarness
         Frame();
     }
 
+    /// <summary>Releases the held button at position, on the same frame as the pointer reaches it.</summary>
+    public void ReleaseAt(Point position)
+    {
+        _mouse = new MouseState(position.X, position.Y, _mouse.ScrollWheelValue, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
+        Frame();
+    }
+
     /// <summary>Presses at from, moves to to, and releases there.</summary>
     public void Drag(Point from, Point to)
     {

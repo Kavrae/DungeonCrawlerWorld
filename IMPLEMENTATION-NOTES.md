@@ -170,6 +170,7 @@ file per rule or feature. Open work is in `TODO.md`, pre-execution design in a `
 - [Selecting several rows of an editable list (2026-12-26)](ImplementationNotes/selecting-several-rows.md)
 - [Folders in lists (2026-12-22)](ImplementationNotes/folders-in-lists.md)
 - [Radio group and slider (2026-12-28)](ImplementationNotes/radio-group-and-slider.md) -- one tab stop, changed against committed, OnClosing
+- [Tree of choices and the tag selector (2026-12-28)](ImplementationNotes/tree-and-tag-selector.md) -- the branch rule, the popup, counts, tag fields
 
 ## Game windows
 

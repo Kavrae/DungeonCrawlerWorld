@@ -5,6 +5,7 @@ using UIEngine.Fonts;
 using UIEngine.Rendering;
 using UIEngine.UI.Chrome;
 using UIEngine.UI.ColorPalettes;
+using UIEngine.UI.Trees;
 
 namespace UIEngine.UI.Fields;
 
@@ -55,6 +56,9 @@ public sealed class FieldRow(ElementServices services)
 
     /// <summary>What a dropdown or picker shows while nothing is chosen -- a required value not given yet.</summary>
     public const string NoSelectionPlaceholder = "Select...";
+
+    /// <summary>What a field that takes several choices shows while it has none.</summary>
+    private const string NoneChosenPlaceholder = "None";
 
     /// <summary>A checkbox's fill while on -- the rows' own, and any editor checkbox beside them.</summary>
     public static Color ToggleOnColor => WindowPalette.ToggleOnColor;
@@ -307,6 +311,9 @@ public sealed class FieldRow(ElementServices services)
             case MultiChoiceField multiChoice:
                 multiChoice.Configure(_description.Choices, value.ChoiceIndices ?? []);
                 break;
+            case TreeChoiceField tree:
+                tree.SetChosen(ChosenIn(value));
+                break;
         }
     }
 
@@ -497,6 +504,7 @@ public sealed class FieldRow(ElementServices services)
         FieldValueKind.Integer or FieldValueKind.Number => CreateNumericField(),
         FieldValueKind.Boolean => CreateToggle(),
         FieldValueKind.Choice => CreateDropdownField(),
+        FieldValueKind.SearchableChoice or FieldValueKind.MultiChoice when _description.ChoiceTree is { } nodes => CreateTreeChoiceField(nodes),
         FieldValueKind.SearchableChoice => CreateSearchableChoiceField(),
         FieldValueKind.MultiChoice => CreateMultiChoiceField(),
         _ => CreateColorField(),
@@ -585,10 +593,23 @@ public sealed class FieldRow(ElementServices services)
     {
         var field = ElementPoolService.CreateElement<MultiChoiceField>(this, EditorOptions());
         field.Configure(_description.Choices, _value.ChoiceIndices ?? []);
-        field.Placeholder = "None";
+        field.Placeholder = NoneChosenPlaceholder;
         field.ChoicesChanged += indices => Committed?.Invoke(FieldValue.OfChoices(indices));
         return field;
     }
+
+    private TreeChoiceField CreateTreeChoiceField(IReadOnlyList<TreeChoiceNode> nodes)
+    {
+        var allowsSeveral = _description.Kind == FieldValueKind.MultiChoice;
+        var field = ElementPoolService.CreateElement<TreeChoiceField>(this, EditorOptions());
+        field.Configure(nodes, allowsSeveral, ChosenIn(_value));
+        field.Placeholder = allowsSeveral ? NoneChosenPlaceholder : NoSelectionPlaceholder;
+        field.ChoicesChanged += indices => Committed?.Invoke(allowsSeveral ? FieldValue.OfChoices(indices) : FieldValue.OfChoice(indices[0], _description.Choices[indices[0]].Text));
+        return field;
+    }
+
+    /// <summary>The indices value chooses, for a kind that takes one choice or several.</summary>
+    private static IReadOnlyList<int> ChosenIn(FieldValue value) => value.ChoiceIndices ?? (value.ChoiceIndex >= 0 ? [value.ChoiceIndex] : []);
 
     private ColorField CreateColorField()
     {

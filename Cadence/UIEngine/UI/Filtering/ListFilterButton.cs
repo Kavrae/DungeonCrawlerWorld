@@ -6,6 +6,7 @@ using Microsoft.Xna.Framework.Input;
 using UIEngine.Fonts;
 using UIEngine.UI.Chrome;
 using UIEngine.UI.ColorPalettes;
+using UIEngine.UI.Trees;
 
 namespace UIEngine.UI.Filtering;
 
@@ -21,6 +22,7 @@ namespace UIEngine.UI.Filtering;
 /// closes it. Choosing a choice flips it and leaves the menu open; the rows are read again after every change to the
 /// selection (and whenever the host calls RefreshMenu, after its items changed), keeping the menu's place, scroll and
 /// highlight. A choice that would leave nothing is disabled unless checked, so a checked one can always be unchecked.
+/// A group chosen in a tree (ListFilterGroup.Tree) has one row under its heading, which closes the menu and opens the tree under the button.
 /// </para>
 /// <para>
 /// Configure before Initialize, the usual contract; the host places it, sizes it and may set its font (ContentFont) to
@@ -35,6 +37,8 @@ public sealed class ListFilterButton(ElementServices services, DropdownControlle
     public const string ClearFiltersLabel = "Clear filters";
 
     private IListFilterMenuSource? _source;
+    private IListFilterTree? _tree;
+    private bool _opensTreeOnUpdate;
     private FormattedText _drawnLabel = DefaultLabel;
     private readonly TextLayoutCache _drawnLabelLayout = new();
 
@@ -49,6 +53,9 @@ public sealed class ListFilterButton(ElementServices services, DropdownControlle
     private FontStashTextMeasurer FontMeasurer => FontService.GetTextMeasurer(ContentFont);
 
     public bool IsMenuOpen => dropdowns.IsOpen && ReferenceEquals(dropdowns.Owner, this);
+
+    /// <summary>The open popup of a group chosen in a tree, or null.</summary>
+    public TreeChoicePopup? TreePopup { get; private set; }
 
     public override bool IsTabStop => Enabled;
 
@@ -72,12 +79,25 @@ public sealed class ListFilterButton(ElementServices services, DropdownControlle
         _drawnLabel = LabelFor(Label, source.Selection.CheckedCount);
     }
 
-    /// <summary>Reads the open menu's rows again -- after the host's items changed; nothing while it is closed.</summary>
+    /// <summary>Reads the open menu's rows, or the open tree's counts, again -- after the host's items changed; nothing while both are closed.</summary>
     public void RefreshMenu()
     {
         if (IsMenuOpen && _source is { } source)
         {
             dropdowns.ReplaceOptions(this, BuildOptions(source));
+        }
+
+        TreePopup?.RefreshCounts();
+    }
+
+    public override void Update(GameTime gameTime)
+    {
+        base.Update(gameTime);
+
+        if (_opensTreeOnUpdate)
+        {
+            _opensTreeOnUpdate = false;
+            OpenTree();
         }
     }
 
@@ -111,6 +131,7 @@ public sealed class ListFilterButton(ElementServices services, DropdownControlle
             dropdowns.Close();
         }
 
+        TreePopup?.CloseWithOwner();
         Release();
         Label = DefaultLabel;
         _drawnLabel = DefaultLabel;
@@ -120,6 +141,9 @@ public sealed class ListFilterButton(ElementServices services, DropdownControlle
 
     private void Release()
     {
+        TreePopup?.Close();
+        _opensTreeOnUpdate = false;
+        _tree = null;
         if (_source is { } source)
         {
             source.Selection.Changed -= OnSelectionChanged;
@@ -130,6 +154,11 @@ public sealed class ListFilterButton(ElementServices services, DropdownControlle
     private void OnSelectionChanged(ListFilterSelection selection)
     {
         _drawnLabel = LabelFor(Label, selection.CheckedCount);
+        if (TreePopup is { } popup && _tree is { } tree && !popup.Tree.Chosen.SequenceEqual(tree.CheckedChoices()))
+        {
+            popup.SetChosen(tree.CheckedChoices());
+        }
+
         RefreshMenu();
     }
 
@@ -143,7 +172,27 @@ public sealed class ListFilterButton(ElementServices services, DropdownControlle
         dropdowns.OpenBelow(this, BuildOptions(source), -1, DropdownField.ListMaximumHeight);
     }
 
-    private static List<DropdownOption> BuildOptions(IListFilterMenuSource source)
+    /// <remarks>On the update after its row was chosen, once the menu has closed.</remarks>
+    private void OpenTree()
+    {
+        if (_tree is not { } tree)
+        {
+            return;
+        }
+
+        var popup = TreeChoicePopup.Show(ElementPoolService, dropdowns.Layers, () => dropdowns.ScreenBounds, this, tree.Nodes, allowsSeveral: true, tree.CheckedChoices(), tree.SetChecked, tree.CountIfChecked);
+        popup.Closed += _ => TreePopup = null;
+        TreePopup = popup;
+        RequestFocus(popup.SearchBox);
+    }
+
+    private void OpenTreeOnUpdate(IListFilterTree tree)
+    {
+        _tree = tree;
+        _opensTreeOnUpdate = true;
+    }
+
+    private List<DropdownOption> BuildOptions(IListFilterMenuSource source)
     {
         var selection = source.Selection;
         var options = new List<DropdownOption>();
@@ -152,6 +201,12 @@ public sealed class ListFilterButton(ElementServices services, DropdownControlle
             if (row.IsHeading)
             {
                 options.Add(DropdownOption.Header(row.Label));
+                continue;
+            }
+
+            if (row.Tree is { } tree)
+            {
+                options.Add(new DropdownOption(row.Label, null, Enabled: true, () => OpenTreeOnUpdate(tree)));
                 continue;
             }
 

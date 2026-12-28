@@ -32,7 +32,7 @@ Still open:
 - **ModalDialog**: keeping Tab inside the dialog while it is open (check whether focus can leave it), and focusing its first control when it opens.
 - **Tooltip**: a setting for how long it stays shown.
 - **MultiChoiceField**: Up/Down while closed have no meaning for several choices -- decide whether Down should still open it (it does today).
-- **Missing controls**: a progress bar and busy indicator (FractionBarElement half covers progress), a tree view (its first user is "Workshop tag selection: a popup with checkboxes", below, which decides what it needs), a tab strip as a control of its own, a date and time picker, a status bar, and a toolbar overflow menu.
+- **Missing controls**: a progress bar and busy indicator (FractionBarElement half covers progress), a tab strip as a control of its own, a date and time picker, a status bar, and a toolbar overflow menu.
 - **Across every control**: an accessibility layer (screen readers -- nothing exists), focus reachable everywhere by keyboard (a window can be finished without the mouse: WCAG 2.1.1), scaling with high-DPI and a user font-size setting (sizes are pixel constants: `RowHeight`, `WindowChrome`), and per-state styles in a theme (colours are static palette fields).
 
 #### Class exceptions: runtime class grants
@@ -202,24 +202,6 @@ settles:
   one to edit. Decide where it lives (a panel beside the inspector, a bottom-panel tab like Used By and Uses) and how
   the layer being edited is chosen.
 
-#### Workshop tag selection: a popup with checkboxes
-
-Today a tag set in the Workshop inspector is a multi-choice dropdown and a single tag a searchable list. Replace both
-with one popup made for picking tags:
-- Standard checkbox controls, one per tag, laid out as the tag tree (children under their parent).
-- Smart selection: a tag whose child is already chosen can't be chosen (the child already is it), and choosing a parent
-  of a chosen tag is refused with the reason, never silently replacing the child.
-- A search box filtering by name, keeping each match's ancestors visible.
-- Each tag's declared description as its tooltip (`GameplayTagRegistry` holds them).
-- Look for other places that pick several things from a long list (sprite names, references, flags enums, the Debug
-  tab's launch options) and, if any would use it, make it a generic UIEngine control rather than a tag picker.
-- **Update the browser filters to use it** (`Cadence/UIEngine/UI/Filtering`, IMPLEMENTATION-NOTES "Workshop browser filters", which left tags out until this popup
-  exists): add a Tags group to every tab whose records have tags, picked through this popup from the filter menu
-  rather than as rows in it, each chosen tag a chip like any other filter and kept per user with them. Parent-aware
-  (`GameplayTagSet.Has`): choosing `Damage` lists everything with any `Damage.*` tag. Decide whether several chosen
-  tags mean any of them or all of them (likely all, as the Show only choices do), and whether the search box stops
-  matching tag display names once tags can be filtered directly.
-
 #### Workshop testing selection: start the game with chosen items and actions
 
 Any item or action in the Workshop can be marked as part of the testing selection (a checkbox on its browser row, and
@@ -260,18 +242,16 @@ and log so every edit is an ordinary one -- checked, previewed, undone, saved an
 Checks: raise every potion's heal by 20% in one step and undo it; paste an effect entry from one item into another;
 a query finds exactly the items the shipped content says it should.
 
-#### Workshop: tags on sprites, sheets, map areas, auras and terrain; filter every tab by tag
+#### Workshop: tags on sprites and sheets, and filtering their tabs by tag
 
-Actions and items carry gameplay tags, but sprites, sheets, map areas, auras and terrain have none to find them by.
-As those tables grow (a sheet per tileset, a sprite per creature and wall), finding one by name stops working.
-- Give each of those records a tag set. Decide per table whether it is a gameplay tag in a domain (`GameplayTagDomain`,
-  as auras and terrain could use: `Area`, a terrain kind) or an authoring-only label the game never reads (sprites and
-  sheets are presentation content, so likely a domain of their own that no rule checks). An authoring label must stay
-  out of anything the game loads by, as a sprite's spans do.
-- Filter any Workshop tab's browser by tag, through the browser filters (`Cadence/UIEngine/UI/Filtering`). Parent-aware,
-  and picked through "Workshop tag selection: a popup with checkboxes" once it lands. That item already plans the Tags
-  group for tabs whose records have tags; this one gives the remaining tabs records with tags.
-- The search box keeps matching a record's tags by name, as the Items tab's does.
+Actions, items, auras, terrain and map areas carry gameplay tags and their tabs filter by them; sprites and sheets have
+none to find them by. As those tables grow (a sheet per tileset, a sprite per creature and wall), finding one by name
+stops working.
+- Give both a tag set. Decide whether it is a gameplay tag in a domain (`GameplayTagDomain`) or an authoring-only label
+  the game never reads (both are presentation content, so likely a domain of their own that no rule checks). An
+  authoring label must stay out of anything the game loads by, as a sprite's spans do.
+- Filter both tabs by tag as the others do (`RecordFilterGroups.Tags`; IMPLEMENTATION-NOTES "Workshop browser filters").
+- The search box matches their tags by name, as the Items tab's does.
 
 Checks: tag a sheet and a sprite, filter each tab to that tag, and the tags survive Publish and a restart; a mod's
 record can add tags of its own.

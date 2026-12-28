@@ -10,6 +10,7 @@ using UIEngine.Rendering;
 using UIEngine.UI;
 using UIEngine.UI.Fields;
 using UIEngine.UI.Selection;
+using UIEngine.UI.Trees;
 using Workshop.Editing;
 using static Workshop.Tests.Editing.EditingTestSchema;
 using UIEngine.TileMaps;
@@ -74,6 +75,10 @@ public sealed class ContentInspectorTests
             Pool.RegisterFactory(() => new DropdownField(services, dropdowns));
             Pool.RegisterFactory(() => new SearchableChoiceField(services, dropdowns));
             Pool.RegisterFactory(() => new MultiChoiceField(services, dropdowns));
+            Pool.RegisterFactory(() => new TreeRow(services));
+            Pool.RegisterFactory(() => new TreeView(services));
+            Pool.RegisterFactory(() => new TreeChoicePopup(services));
+            Pool.RegisterFactory(() => new TreeChoiceField(services, dropdowns));
             Pool.RegisterFactory(() => new FieldRow(services));
             Pool.RegisterFactory(() => new FieldSectionHeader(services));
             Pool.RegisterFactory(() => new RowSelectionHandle(services));
@@ -1477,29 +1482,146 @@ public sealed class ContentInspectorTests
         CollectionAssert.AreEqual(new[] { "Bright", "Plain" }, ChoicesOf(harness, "Shade"));
     }
 
-    [TestMethod]
-    public void UntickingARefusedTag_KeepsTheListOpen_AndTheTagLeavesItOnceClosed()
+    private const string TagsKey = "t";
+
+    private static string AuraWith(string fields) => $"{{\"id\":\"{ContentGuid.Format(BoxId)}\",\"n\":\"Glow\"{fields}}}";
+
+    /// <summary>An aura holding fields, in the inspector as the Workshop shows one, less its previews.</summary>
+    private static (Harness Harness, EditableContentRecord Record) ShowAura(string fields)
     {
         var session = ItemSession.Value;
-        var source = new Builders.Editing.GameInspectorSource(new Builders.Editing.ContentWorkspace(session), new ElementPoolService());
-        var (harness, record) = ShowEdited($"{{\"id\":\"{ContentGuid.Format(BoxId)}\",\"n\":\"Glow\",\"t\":[\"Damage\"]}}", source, session.Catalogs.ContentTypes, GameContent.AurasTable, typeof(Game.Modules.Auras.AuraDefinition));
-        var index = Array.IndexOf(ChoicesOf(harness, "Tags"), "Damage");
-        Assert.IsGreaterThanOrEqualTo(0, index);
+        var source = new WithoutPreviews(new Builders.Editing.GameInspectorSource(new Builders.Editing.ContentWorkspace(session), new ElementPoolService()));
+        return ShowEdited(AuraWith(fields), source, session.Catalogs.ContentTypes, GameContent.AurasTable, typeof(Game.Modules.Auras.AuraDefinition));
+    }
 
-        harness.Click(harness.Row("Tags").Editor.Rectangle.Center);
-        var tag = OpenList(harness).ChildElements.OfType<Toggle>().ElementAt(index);
-        tag.BringIntoView();
+    private static TreeChoiceField TagField(Harness harness, string label) => (TreeChoiceField)harness.Row(label).Editor;
+
+    private static string[] TagsOf(EditableContentRecord record) => [.. record.Root[TagsKey]!.AsArray().Select(static tag => tag!.GetValue<string>())];
+
+    /// <summary>Clicks tagName's row in the tree of the field labelled label, opening it first when it is closed.</summary>
+    private static void ClickTag(Harness harness, string label, string tagName)
+    {
+        var field = TagField(harness, label);
+        if (!field.IsListOpen)
+        {
+            harness.Click(field.Rectangle.Center);
+        }
+
+        var nodes = harness.Row(label).Description.ChoiceTree!;
+        var row = field.Popup!.Tree.RowOf(Enumerable.Range(0, nodes.Count).Single(index => nodes[index].FullName.Text == tagName));
+        row.BringIntoView();
         harness.Frame();
-        harness.Click(tag.Rectangle.Center);
+        harness.Click(row.Rectangle.Center);
+    }
 
-        Assert.IsEmpty(record.Root["t"]!.AsArray());
-        Assert.IsTrue(((MultiChoiceField)harness.Row("Tags").Editor).IsListOpen);
-        CollectionAssert.Contains(ChoicesOf(harness, "Tags"), "Damage");
+    private static TreeChoiceNode? NodeOf(Harness harness, string label, string tagName) =>
+        harness.Row(label).Description.ChoiceTree!.SingleOrDefault(node => node.FullName.Text == tagName);
+
+    [TestMethod]
+    public void UntickingARefusedTag_KeepsTheTreeOpen_AndTheTagOnlyGroupsOnceClosed()
+    {
+        var (harness, record) = ShowAura(",\"t\":[\"Damage\"]");
+        Assert.IsTrue(NodeOf(harness, "Tags", "Damage")!.IsChoice);
+
+        ClickTag(harness, "Tags", "Damage");
+
+        Assert.IsEmpty(TagsOf(record));
+        Assert.IsTrue(TagField(harness, "Tags").IsListOpen);
+        Assert.IsTrue(NodeOf(harness, "Tags", "Damage")!.IsChoice);
 
         harness.Press(Keys.Escape);
         harness.Frame();
 
-        CollectionAssert.DoesNotContain(ChoicesOf(harness, "Tags"), "Damage");
+        Assert.IsFalse(NodeOf(harness, "Tags", "Damage")!.IsChoice);
+        Assert.IsTrue(TagField(harness, "Tags").IsFocused);
+    }
+
+    [TestMethod]
+    public void ATagNoRecordCanHold_HasNoRow()
+    {
+        var (harness, _) = ShowAura(string.Empty);
+
+        Assert.IsNull(NodeOf(harness, "Tags", Game.Tags.GameTags.ItemJunk.Name));
+        Assert.IsNotNull(NodeOf(harness, "Tags", Game.Tags.GameTags.ItemWand.Name));
+    }
+
+    [TestMethod]
+    public void EachTick_IsOneEdit_AndAParentReplacesWhatIsUnderIt()
+    {
+        var (harness, record) = ShowAura(",\"t\":[\"Delivery.Melee.Unarmed\",\"Delivery.Ranged\"]");
+
+        ClickTag(harness, "Tags", "Magic");
+        CollectionAssert.AreEqual(new[] { "Delivery.Melee.Unarmed", "Delivery.Ranged", "Magic" }, TagsOf(record));
+        ClickTag(harness, "Tags", "Delivery");
+        CollectionAssert.AreEqual(new[] { "Delivery", "Magic" }, TagsOf(record));
+
+        Assert.HasCount(2, harness.Edits);
+        Assert.IsTrue(harness.Edits.All(static edit => !edit.ChangesShape));
+    }
+
+    [TestMethod]
+    public void Undo_TakesBackOneTick()
+    {
+        var session = ItemSession.Value;
+        var workspace = new Builders.Editing.ContentWorkspace(session);
+        var auras = new ContentEditingTable<Game.Modules.Auras.AuraDefinition>(workspace, GameContent.AurasTable, "Auras", session.Content.Auras, static aura => aura.Name, static _ => null, static _ => []);
+        var aura = auras.CreateNew(AuraWith(string.Empty), "New aura")!;
+        var harness = new Harness(session.Catalogs.ContentTypes, new WithoutPreviews(new Builders.Editing.GameInspectorSource(workspace, new ElementPoolService())));
+        harness.Inspector.EditRequested += edit =>
+        {
+            auras.Apply(aura, edit);
+            harness.Inspector.Refresh([]);
+        };
+        harness.Inspector.Show(aura.Record, []);
+        harness.Frame();
+        ClickTag(harness, "Tags", "Magic");
+        ClickTag(harness, "Tags", "Spell");
+        CollectionAssert.AreEqual(new[] { "Magic", "Spell" }, TagsOf(aura.Record));
+
+        workspace.Undo();
+
+        CollectionAssert.AreEqual(new[] { "Magic" }, TagsOf(aura.Record));
+    }
+
+    [TestMethod]
+    public void ATagTheFieldDoesNotAccept_StaysShown_ThroughAChangeToTheRest_UntilUnticked()
+    {
+        var (harness, record) = ShowAura(",\"t\":[\"Missing.Mod\"]");
+
+        ClickTag(harness, "Tags", "Magic");
+        CollectionAssert.AreEqual(new[] { "Magic", "Missing.Mod" }, TagsOf(record));
+
+        ClickTag(harness, "Tags", "Missing.Mod");
+        CollectionAssert.AreEqual(new[] { "Magic" }, TagsOf(record));
+
+        harness.Press(Keys.Escape);
+        harness.Frame();
+        Assert.IsNull(NodeOf(harness, "Tags", "Missing"));
+    }
+
+    [TestMethod]
+    [DataRow("StatModifierGrant", "Condition tag", "Magic", DisplayName = "A condition tag")]
+    [DataRow("DirectDamage", "Damage type", "Damage.Fire", DisplayName = "A damage type")]
+    public void AFieldOfOneTag_TakesTheOneChosen_AndCloses(string entryType, string label, string tagName)
+    {
+        var portion = entryType == "DirectDamage" ? ",\"p\":[{\"mn\":3}]" : string.Empty;
+        var (harness, record) = ShowAura($",\"fx\":[{{\"e\":[{{\"$\":\"{entryType}\"{portion}}}]}}]");
+
+        ClickTag(harness, label, tagName);
+        harness.Frame();
+
+        Assert.IsFalse(TagField(harness, label).IsListOpen);
+        Assert.HasCount(1, harness.Edits);
+        StringAssert.Contains(record.Json, $"\"{tagName}\"");
+        Assert.IsFalse(NodeOf(harness, label, "Damage")!.IsChoice);
+    }
+
+    [TestMethod]
+    public void AFieldOfOneTag_HoldingOneItDoesNotAccept_ShowsIt()
+    {
+        var (harness, _) = ShowAura(",\"fx\":[{\"e\":[{\"$\":\"StatModifierGrant\",\"ct\":\"Missing.Mod\"}]}]");
+
+        Assert.AreEqual("Missing.Mod", TagField(harness, "Condition tag").ChildElements.OfType<Label>().Single().Text);
     }
 
     [TestMethod]

@@ -95,6 +95,10 @@ public sealed class ControlsTakeFormattedTextArchitectureTests
         ["TextEntryRequest.ProblemOf"] = TypedText,
         ["TextEntryRequest.constructor(InitialText)"] = TypedText,
         ["TypeAheadSearch.Type(typedText)"] = TypedText,
+        ["TreeChoiceNode.SearchText"] = CharactersAlone,
+        ["TreeChoices.SearchText"] = TypedText,
+        ["TreeChoices.SetSearchText(searchText)"] = TypedText,
+        ["TreeView.SetSearchText(searchText)"] = TypedText,
     };
 
     private const string Glyph = "One symbol, drawn as an icon.";

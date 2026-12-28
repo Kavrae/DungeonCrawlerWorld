@@ -40,8 +40,6 @@ Two UIEngine controls built ahead of the options menu, their first user. Both ar
   raise anything, and a closing control isn't told it lost focus (`UiInputController.RedirectFocusAwayFrom`).
 - **A keyboard tooltip ends once the pointer is used** ("Keyboard and editing basics for UIEngine controls").
 
-No tree view was built. Its one known user is the Workshop's tag popup (TODO "Workshop tag selection: a popup with checkboxes"), whose
-checkboxes, parent and child rules and search decide what it has to do.
-A slider is horizontal with one thumb and no tick marks, and an exact value is typed into a `NumericField` instead.
+The tree view came after them (see "Tree of choices and the tag selector").
 
 Tests: `RadioGroupTests`, `SliderTests`, `SliderScaleTests`, `ElementTooltipTests`.

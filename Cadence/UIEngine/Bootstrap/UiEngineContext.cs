@@ -7,6 +7,7 @@ using UIEngine.UI.Fields;
 using UIEngine.UI.Filtering;
 using UIEngine.UI.Folders;
 using UIEngine.UI.Selection;
+using UIEngine.UI.Trees;
 
 namespace UIEngine.Bootstrap;
 
@@ -75,6 +76,10 @@ public sealed class UiEngineContext(
         pool.RegisterFactory(() => new ToggleList(services));
         pool.RegisterFactory(() => new RadioButton(services));
         pool.RegisterFactory(() => new RadioGroup(services));
+        pool.RegisterFactory(() => new TreeRow(services));
+        pool.RegisterFactory(() => new TreeView(services));
+        pool.RegisterFactory(() => new TreeChoicePopup(services));
+        pool.RegisterFactory(() => new TreeChoiceField(services, contextMenuController.Dropdowns));
         pool.RegisterFactory(() => new Slider(services));
         pool.RegisterFactory(() => new TextDivider(services));
         pool.RegisterFactory(() => new FractionBarElement(services));

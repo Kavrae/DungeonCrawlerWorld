@@ -4,6 +4,7 @@ using Builders.Palettes;
 using Builders.References;
 using Game.Areas;
 using Game.Content;
+using Game.Tags;
 using Microsoft.Xna.Framework;
 using UIEngine.Input;
 using UIEngine.UI;
@@ -80,10 +81,11 @@ public sealed class MapTab : RecordBrowserTab<MapContentRecord, MapPreviewWindow
     protected override IReadOnlyList<RecordBrowserSection<MapContentRecord>> BuildSections(string search) =>
         MapBrowserSections.Build(Records, Areas, search, _workspace.Session.Catalogs.GameplayTags);
 
-    /// <summary>Kind (Area, Palette, Placement: any of), then Source.</summary>
+    /// <summary>Kind (Area, Palette, Placement: any of), an area's Tags (all of), then Source.</summary>
     protected override IReadOnlyList<ListFilterGroup<MapContentRecord>> FilterGroups =>
     [
         RecordFilterGroups.OneOf<MapContentRecord>("kind", "Kind", KindsInOrder, static record => KindOf(record)),
+        RecordFilterGroups.Tags<MapContentRecord>(_workspace.Types, GameTagDomains.Area, static record => record.Tags),
         RecordFilterGroups.Source(Records, record => Origins.ModOf(TableOf(record), record.Id)),
     ];
 

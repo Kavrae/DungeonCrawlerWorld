@@ -15,6 +15,12 @@ Items, Actions, Auras, Map and Sprites -- narrows its list by a filter menu besi
   drafts with errors). A value group (Source, an item's Type, an action's Timing, a map record's Kind, a sprite's Kind)
   is any-of: a record has one value, so any checked one matches. Across groups, and with the search, everything must
   hold. The heading says which ("Show only", "Source: any of").
+- **Tags are chosen in a tree** (2026-12-28; "Tree of choices and the tag selector"). A group with a `ListFilterGroup.Tree` has one row under its
+  heading, "Tags...", which closes the menu and opens `TreeChoicePopup` under the button; the choices are otherwise ordinary ones, so chips,
+  saved ids (`tag:Damage.Fire`) and Clear filters needed nothing new. All-of: a record must have every chosen tag. Parent-aware
+  (`GameplayTagSet.Has`): `Damage` lists whatever has any `Damage.*`. `RecordFilterGroups.Tags` offers every declared tag of a domain, not
+  only those in use, and reads the same tags as the search, so a tag an item's activator implies counts. The search box still matches tag
+  names. On Items, Actions, Auras, Terrain (contact tags) and Map (area tags); sprites and sheets have no tags.
 - **One state rule for markers and filters.** `ContentEditingTable.StateOf` works out a record's `ContentRecordState`
   (Unsaved, Draft, Disabled, Replaced, Deleted, HasErrors, DiffersFromMaster) in one place; the row's markers
   (`ContentRecordMarkers`), the Show only choices (`ContentRecordFilters`) and the To Publish list read it, so a marked
@@ -39,7 +45,7 @@ Items, Actions, Auras, Map and Sprites -- narrows its list by a filter menu besi
 - **Giving a tab a group.** Override `RecordBrowserTab.FilterGroups` (an editing tab: `TableFilterGroups`, between Show
   only and Source). Value groups come from `RecordFilterGroups.OneOf` over the same rule the browser groups by
   (`ItemBrowserSections.HeadingOf`), never a copy; Source from `RecordFilterGroups.Source` with the tab's own way of
-  naming a record's mod. A predicate is built once per group and must not allocate. A tab that lists its records some
+  naming a record's mod; Tags from `RecordFilterGroups.Tags`. A predicate is built once per group and must not allocate. A tab that lists its records some
   other way hosts `ListFilterButton` and `ListFilterChips` itself, and listens to the chips' `Resized` only once
   whatever sits under them exists: checked choices lay the chips out as they are added.
 

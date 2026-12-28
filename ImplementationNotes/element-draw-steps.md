@@ -18,6 +18,8 @@ elements".
 - **The grids share one set of highlights** (`GridCellHighlights`), whatever the cell shows.
 - **A click on a border is a click on the element.** `HandleClick`, `HandlePress` and `HandleDoubleClick` move a point on the border to the
   nearest one inside, so nothing is told of a position outside its own content. A window's resize edge is found first.
+- **Content starts on a whole pixel** (`ContentDrawOrigin`, 2026-12-28), the one its background starts on. A dragged scrollbar scrolls by parts of a
+  pixel, and content drawn there landed a pixel below the focus border around it (a tree row's checkbox).
 - **Still content:** `ToggleActiveMarker` (it marks the icon, not the cell), the rows of `ListView`, `Dropdown` and `Tooltip`, whose
   backgrounds their owner draws, `Toggle`'s checkbox, `ColorField`'s swatch and `SplitPane`'s splitter.
   `GlowsAreDrawnByElementStepsArchitectureTests` names the only callers of `GlowRenderer.Draw`.

@@ -2,6 +2,7 @@ using Builders.Browsing;
 using Builders.Editing;
 using Game.Modules.Actions;
 using Game.Modules.Inventory;
+using Game.Tags;
 using Presentation.UI;
 using Presentation.UI.Details;
 using Presentation.UI.Inventory;
@@ -38,9 +39,12 @@ public sealed class ItemsTab(ContentEditingTable<ItemDefinition> table, ContentE
     protected override IReadOnlyList<RecordBrowserSection<ItemDefinition>> SectionsOf(IEnumerable<ItemDefinition> definitions, string search) =>
         ItemBrowserSections.Build(definitions, search, Workspace.Session.Catalogs.GameplayTags);
 
-    /// <summary>Type: the browser's own headings (ItemBrowserSections.HeadingOf), any of them.</summary>
+    /// <summary>Type: the browser's own headings (ItemBrowserSections.HeadingOf), any of them; then Tags, all of them.</summary>
     protected override IReadOnlyList<ListFilterGroup<ContentRecordDocument<ItemDefinition>>> TableFilterGroups =>
-        [RecordFilterGroups.OneOf<ContentRecordDocument<ItemDefinition>>("type", "Type", ItemBrowserSections.HeadingsInOrder, static document => ItemBrowserSections.HeadingOf(document.LastGood))];
+    [
+        RecordFilterGroups.OneOf<ContentRecordDocument<ItemDefinition>>("type", "Type", ItemBrowserSections.HeadingsInOrder, static document => ItemBrowserSections.HeadingOf(document.LastGood)),
+        RecordFilterGroups.Tags<ContentRecordDocument<ItemDefinition>>(Workspace.Types, GameTagDomains.Activation, static document => document.LastGood.Tags),
+    ];
 
     protected override RecordRowAppearance LookOf(ItemDefinition item) => new(item.Name, item.SpriteId, item.Glyph, item.GlyphColor);
 

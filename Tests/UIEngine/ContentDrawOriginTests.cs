@@ -44,6 +44,29 @@ public sealed class ContentDrawOriginTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void AtAFractionalPosition_ContentStartsOnTheWholePixelTheBackgroundDoes(bool canUserScrollVertical)
+    {
+        var window = CreateTextWindow(canUserScrollVertical);
+
+        window.SetRelativePosition(new Vector2(120.75f, 80.75f));
+
+        Assert.AreEqual(new Vector2(window.ContentRectangle.X, window.ContentRectangle.Y), window.ContentDrawOrigin);
+    }
+
+    [TestMethod]
+    public void ScrolledByPartOfAPixel_ContentStartsOnAWholePixel()
+    {
+        var window = CreateTextWindow(canUserScrollVertical: true, string.Join(' ', Enumerable.Repeat("word", 200)));
+
+        window.ScrollBy(new Vector2(0, 25.25f));
+
+        Assert.AreEqual(25.25f, window.ScrollOffset.Y);
+        Assert.AreEqual(window.ContentRectangle.Y - 26f, window.ContentDrawOrigin.Y);
+    }
+
+    [TestMethod]
     public void AScreenPosition_ConvertsToLocal_AgainstTheDrawOrigin()
     {
         var window = CreateTextWindow(canUserScrollVertical: false);

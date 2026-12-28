@@ -50,7 +50,7 @@ public sealed class ContentFieldValues
     /// <param name="kind">The value's own kind: the field's, or for a list its elements'.</param>
     /// <param name="textChoices">For Text: what a picker offers (free text still allowed); null for plain text.</param>
     /// <param name="references">For Reference: the records of the field's table.</param>
-    /// <param name="tagNames">For Tag and TagSet: the tags the field's domain accepts.</param>
+    /// <param name="tagNames">For Tag and TagSet: the tags the field's domain accepts, and any other the value holds, so that one stays shown and is never dropped by a change to the rest.</param>
     /// <param name="offers">For Enum, Tag and TagSet: whether the row lists a choice; every one when null.</param>
     public static ContentFieldValues For(ContentField field, ContentFieldKind kind, IReadOnlyList<string>? textChoices, IReadOnlyList<ContentReferenceChoice> references, IReadOnlyList<string> tagNames, Func<string, bool>? offers = null) => kind switch
     {

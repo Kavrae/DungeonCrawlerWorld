@@ -130,7 +130,7 @@ public sealed record ContentInspectorPicker(string Title, string? BeforeKey, Fun
 public sealed record ContentInspectorPickerFill(Window Host, JsonElement Json, ContentPath ObjectPath, ContentSchema Schema, float Width, IReadOnlyList<ContentFieldProblem> Problems, Action<ContentPath, JsonNode?> AddTo, Action<string, Action<EditableContentRecord>> Change);
 
 /// <summary>An edit the inspector asks for: what it is called, what it does to the record, and whether it changes which rows there are.</summary>
-/// <param name="MergeKey">The field it edits, so a run of edits to one field undoes in one step; null for a structural edit.</param>
+/// <param name="MergeKey">The field it edits, so a run of edits to one field undoes in one step; null for a structural edit, or a tick in a tree of tags.</param>
 public sealed record ContentInspectorEdit(string Description, Action<EditableContentRecord> Apply, string? MergeKey, bool ChangesShape)
 {
     /// <summary>A question the owner asks before applying the edit (changing an item's activator); null to apply it at once. Declined, nothing changes and the rows are shown again as they were.</summary>
@@ -383,7 +383,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         return false;
     }
 
-    private bool IsAListOpen => _rowsByPath.Values.Any(static row => row is FieldRow { Editor: DropdownField { IsListOpen: true } or SearchableChoiceField { IsListOpen: true } or MultiChoiceField { IsListOpen: true } });
+    private bool IsAListOpen => _rowsByPath.Values.Any(static row => row is FieldRow { Editor: DropdownField { IsListOpen: true } or SearchableChoiceField { IsListOpen: true } or ChosenLabelsField { IsListOpen: true } });
 
     /// <summary>Rebuilds every row on the next Update, with problems on them -- after an edit that changed which rows there are, or undo.</summary>
     public void RequestRebuild(IReadOnlyList<ContentFieldProblem> problems)
@@ -1241,12 +1241,12 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
             return;
         }
 
-        var row = AddFieldRow(path, values.Describe($"[{index}]", depth, isSet: true, values.ChoicesFor(element)), values.ValueOf(element));
+        var row = AddFieldRow(path, WithTagTree(values.Describe($"[{index}]", depth, isSet: true, values.ChoicesFor(element)), elementKind, values), values.ValueOf(element));
         row.Committed += committed =>
         {
             if (values.JsonOf(committed) is { } node)
             {
-                Request(new ContentInspectorEdit($"Change {ContentFieldLabels.LabelOf(field)}[{index}]", record => record.ReplaceElement(objectPath, field.Key, index, node.DeepClone()), path.Text, ChangesShape: false));
+                Request(new ContentInspectorEdit($"Change {ContentFieldLabels.LabelOf(field)}[{index}]", record => record.ReplaceElement(objectPath, field.Key, index, node.DeepClone()), MergeKeyOf(elementKind, path), ChangesShape: false) { FieldPath = path.Text });
             }
         };
     }
@@ -1264,7 +1264,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
 
         var isSet = value is not null;
         var isIdentity = objectPath.IsRoot && field.Key == ContentTable.IdKey && field.Kind == ContentFieldKind.Guid;
-        var description = values.Describe(field.DisplayName, depth, isSet, values.ChoicesFor(value));
+        var description = WithTagTree(values.Describe(field.DisplayName, depth, isSet, values.ChoicesFor(value)), kind, values);
         if (source.HintFor(schema, field) is { } ownHint)
         {
             description = description with { Hint = ownHint };
@@ -1345,9 +1345,18 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
             }
 
             row.MarkSet();
-            Request(new ContentInspectorEdit($"Change {ContentFieldLabels.LabelOf(field)}", record => record.SetField(objectPath, schema, field.Key, node.DeepClone()), path.Text, ChangesShape: false));
+            Request(new ContentInspectorEdit($"Change {ContentFieldLabels.LabelOf(field)}", record => record.SetField(objectPath, schema, field.Key, node.DeepClone()), MergeKeyOf(kind, path), ChangesShape: false) { FieldPath = path.Text });
         };
     }
+
+    /// <summary>What merges a run of edits to a value of kind at path into one undo step; null for tags, where each tick is its own.</summary>
+    private static string? MergeKeyOf(ContentFieldKind kind, ContentPath path) => IsTags(kind) ? null : path.Text;
+
+    private static bool IsTags(ContentFieldKind kind) => kind is ContentFieldKind.Tag or ContentFieldKind.TagSet;
+
+    /// <summary>description choosing in the tags' tree, where kind is one tag or several; unchanged for any other.</summary>
+    private FieldEditorDescription WithTagTree(FieldEditorDescription description, ContentFieldKind kind, ContentFieldValues values) =>
+        IsTags(kind) ? description with { ChoiceTree = TagChoiceTree.Build(values.ChoiceLabels, types.Tags) } : description;
 
     private void ForgetNarrowedRows()
     {
@@ -1408,8 +1417,8 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         IReadOnlyList<ContentReferenceChoice> references = kind == ContentFieldKind.Reference && field.ReferencedTable is { } table
             ? NameableReferences(field, objectPath, table, heldId)
             : [];
-        var tagNames = kind is ContentFieldKind.Tag or ContentFieldKind.TagSet ? ContentSchemas.TagNames(types, field.TagDomain) : [];
         var held = ContentFieldValues.NamesHeld(field, value);
+        IReadOnlyList<string> tagNames = IsTags(kind) ? [.. ContentSchemas.TagNames(types, field.TagDomain).Union(held)] : [];
         return ContentFieldValues.For(field, kind, textChoices, references, tagNames, choice => held.Contains(choice) || IsOffered(field, objectPath, choice));
     }
 

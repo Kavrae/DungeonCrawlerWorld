@@ -111,6 +111,21 @@ public sealed class ListFilterSelection
         }
     }
 
+    /// <summary>Checks exactly checkedOffsets of the count choices from firstChoiceIndex, each counted from it, leaving every other choice as it is.</summary>
+    public void SetCheckedWithin(int firstChoiceIndex, int count, IReadOnlyList<int> checkedOffsets)
+    {
+        var isChanged = false;
+        for (var offset = 0; offset < count; offset++)
+        {
+            isChanged |= WriteChecked(firstChoiceIndex + offset, checkedOffsets.Contains(offset));
+        }
+
+        if (isChanged)
+        {
+            RaiseChanged();
+        }
+    }
+
     private bool WriteChecked(int choiceIndex, bool isChecked)
     {
         if (IsChecked(choiceIndex) == isChecked)

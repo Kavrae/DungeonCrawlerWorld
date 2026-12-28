@@ -94,6 +94,9 @@ public class Element(ElementServices services)
     /// <summary>Events can only be raised from their declaring class, so subclasses (e.g. TextBox) go through this instead of invoking FocusRequested directly.</summary>
     protected void RequestFocus(Element targetElement) => FocusRequested?.Invoke(targetElement);
 
+    /// <summary>RequestFocus, asked by what holds this element rather than by the element itself; nothing unless this element has focus.</summary>
+    internal void PassFocusTo(Element targetElement) => RequestFocus(targetElement);
+
     /*========Hierarchy========*/
     protected Element? _parent;
     public Element? ParentElement => _parent;
@@ -1191,9 +1194,15 @@ public class Element(ElementServices services)
         TextLayoutRenderer.Draw(Render.Batch, fontMeasurer, Services.TextColors, Services.SpriteSheetService, textLayout, position, color, outline, alphaMultiplier, usesTextColors: usesTextColors);
 
     /// <summary>Where DrawContent's (0, 0) is on screen: the content area's top-left, less the scroll for a scrollable element.</summary>
-    public Vector2 ContentDrawOrigin => RequiresContentViewport
-        ? new Vector2(_contentState.Rectangle.X - _scrollOffset.X, _contentState.Rectangle.Y - _scrollOffset.Y)
-        : ContentAbsolutePosition;
+    /// <remarks>Always a whole pixel, rounded as Rectangle is, so content never lands a pixel away from the backgrounds, borders and highlights drawn around it.</remarks>
+    public Vector2 ContentDrawOrigin
+    {
+        get
+        {
+            var origin = new Vector2(_contentState.Rectangle.X, _contentState.Rectangle.Y);
+            return RequiresContentViewport ? new Vector2(MathF.Floor(origin.X - _scrollOffset.X), MathF.Floor(origin.Y - _scrollOffset.Y)) : origin;
+        }
+    }
 
     /// <summary>The content area in DrawContent's local coordinates: at (0, 0), ContentRectangle's size.</summary>
     public Rectangle LocalContentRectangle => new(0, 0, _contentState.Rectangle.Width, _contentState.Rectangle.Height);

@@ -1,5 +1,6 @@
 using Engine.Text;
 using Microsoft.Xna.Framework;
+using UIEngine.UI.Trees;
 
 namespace UIEngine.UI.Fields;
 
@@ -59,6 +60,10 @@ public sealed record FieldEditorDescription(FormattedText Label, FieldValueKind 
 
     /// <summary>For Choice, SearchableChoice and MultiChoice: the labels to choose from.</summary>
     public IReadOnlyList<FormattedText> Choices { get; init; } = [];
+
+    /// <summary>For SearchableChoice and MultiChoice: the choices as a tree, chosen in a popup with a search box (TreeChoiceField) instead of a list; null for a list.</summary>
+    /// <remarks>Each choice needs a node naming it by its index into Choices. A tree takes no free text.</remarks>
+    public IReadOnlyList<TreeChoiceNode>? ChoiceTree { get; init; }
 
     /// <summary>For SearchableChoice: typed text that matches no choice is a value of its own.</summary>
     public bool AllowsFreeText { get; init; }

@@ -6,6 +6,7 @@ using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.UI;
 using UIEngine.TileMaps;
+using UIEngine.UI.Trees;
 
 namespace Workshop.Tests.Shell;
 
@@ -248,6 +249,37 @@ public sealed class ControlGalleryTabTests
         Assert.IsFalse(harness.Layers[UiLayer.User].Any());
     }
 
+    [TestMethod]
+    [DataRow("Tree, several")]
+    [DataRow("Tree, one")]
+    public void ATree_ChoosingANode_NamesItOnTheStatusLine(string caption)
+    {
+        var harness = new Harness();
+        var tree = (TreeView)harness.ControlCaptioned(caption);
+
+        harness.Click(tree.RowOf(2).Rectangle.Center);
+
+        StringAssert.StartsWith(harness.Status.Messages[^1], $"{caption}: ");
+        StringAssert.Contains(harness.Status.Messages[^1], "Animals.Birds.Owl");
+    }
+
+    [TestMethod]
+    [DataRow("Tree field, several")]
+    [DataRow("Tree field, one")]
+    public void ATreeField_ChoosingInItsPopup_NamesItOnTheStatusLine(string caption)
+    {
+        var harness = new Harness();
+        var field = (TreeChoiceField)harness.ControlCaptioned(caption);
+        harness.Click(field.Rectangle.Center);
+
+        var row = field.Popup!.Tree.RowOf(1);
+        row.BringIntoView();
+        harness.Click(row.Rectangle.Center);
+
+        StringAssert.StartsWith(harness.Status.Messages[^1], $"{caption}: ");
+        StringAssert.Contains(harness.Status.Messages[^1], "Animals.Birds");
+    }
+
     private static IEnumerable<Element> DescendantsOf(Element element) =>
         element.ChildElements.SelectMany(child => DescendantsOf(child).Prepend(child));
 
@@ -268,6 +300,7 @@ public sealed class ControlGalleryTabTests
         control is ListEditor { RowCount: > 0 } editor ? editor.RowHandles.First().Rectangle.Center : control.Rectangle.Center;
 
     /// <summary>Every tab stop that a click focuses is clicked in turn: Tab goes to the next one, and Shift+Tab twice from there to the one before.</summary>
+    /// <remarks>A tree field hands focus to its popup, and has it back once Escape closes that.</remarks>
     [TestMethod]
     public void Tab_FromAClickedControl_GoesToTheNextOne_AndShiftTabToTheOneBefore()
     {
@@ -285,6 +318,12 @@ public sealed class ControlGalleryTabTests
 
             clicked.BringIntoView();
             harness.Click(FocusingPointOf(clicked));
+            if (clicked is TreeChoiceField { Popup: { } popup })
+            {
+                Assert.AreSame(popup.SearchBox, harness.Input.FocusedElement);
+                harness.Press(Keys.Escape);
+            }
+
             Assert.AreSame(clicked, harness.Input.FocusedElement, $"Control {index}, a {clicked.GetType().Name}, is focused by a click.");
             clickedCount++;
 

@@ -35,6 +35,9 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
 
     private UiLayerStack _layers = null!;
 
+    /// <summary>The layers its menus open in, for a field that opens a popup of its own.</summary>
+    internal UiLayerStack Layers => _layers;
+
     /// <summary>Where the root was placed.</summary>
     private Rectangle _placementAnchor;
 
@@ -77,7 +80,7 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
     /// </summary>
     internal Rectangle? ScreenBoundsOverrideForTests { get; set; }
 
-    private Rectangle ScreenBounds => ScreenBoundsOverrideForTests ?? renderService.GraphicsDevice.Viewport.Bounds;
+    internal Rectangle ScreenBounds => ScreenBoundsOverrideForTests ?? renderService.GraphicsDevice.Viewport.Bounds;
 
     public void Initialize(UiLayerStack layers)
     {
@@ -204,7 +207,7 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
     }
 
     /// <summary>Left edges aligned under the anchor; above it instead when the screen has no room below and more above.</summary>
-    private static Vector2 PlaceBelow(Rectangle anchor, Vector2 menuSize, Rectangle screenBounds)
+    internal static Vector2 PlaceBelow(Rectangle anchor, Vector2 menuSize, Rectangle screenBounds)
     {
         var fitsBelow = anchor.Bottom + menuSize.Y <= screenBounds.Bottom;
         var roomAbove = anchor.Top - screenBounds.Top;

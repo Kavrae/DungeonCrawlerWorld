@@ -3,6 +3,7 @@ using Builders.Browsing;
 using Builders.Editing;
 using Engine.Content;
 using Game.Effects;
+using Game.Tags;
 using Game.Terrain;
 using Presentation.UI;
 using Presentation.UI.Details;
@@ -59,10 +60,11 @@ public sealed class TerrainTab(ContentEditingTable<TerrainDefinition> table, Con
     protected override IReadOnlyList<RecordBrowserSection<TerrainDefinition>> SectionsOf(IEnumerable<TerrainDefinition> definitions, string search) =>
         RecordBrowserSections.Build(definitions, HeadingsInOrder, HeadingOf, static terrain => terrain.Name, static terrain => terrain.ContactTags, search, Workspace.Session.Catalogs.GameplayTags);
 
-    /// <summary>Effects (contacts and auras, contacts only, auras only, neither), any of.</summary>
+    /// <summary>Effects (contacts and auras, contacts only, auras only, neither), any of; then its contact tags, all of them.</summary>
     protected override IReadOnlyList<ListFilterGroup<ContentRecordDocument<TerrainDefinition>>> TableFilterGroups =>
     [
         RecordFilterGroups.OneOf<ContentRecordDocument<TerrainDefinition>>("effects", "Effects", EffectChoicesInOrder, static document => EffectChoiceOf(document.LastGood)),
+        RecordFilterGroups.Tags<ContentRecordDocument<TerrainDefinition>>(Workspace.Types, GameTagDomains.Activation, static document => document.LastGood.ContactTags),
     ];
 
     protected override RecordRowAppearance LookOf(TerrainDefinition terrain) => new(terrain.Name, terrain.SpriteId, terrain.Glyph, terrain.GlyphColor);

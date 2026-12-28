@@ -41,17 +41,11 @@ public sealed class Toggle(ElementServices services)
     public ToggleCheckboxStyle CheckboxStyle { get; set; }
 
     /// <summary>The flat checkbox's side.</summary>
-    public const float FlatCheckboxSize = 12f;
-
-    /// <summary>The flat checkbox's side and the gap after it.</summary>
-    private const float FlatCheckboxReserve = FlatCheckboxSize + 6f;
-
-    /// <summary>How opaque a flat checkbox is while disabled.</summary>
-    private const float FlatDisabledOpacity = 0.5f;
+    public const float FlatCheckboxSize = FlatCheckboxRenderer.Side;
 
     /// <summary>Tiled children start after the checkbox and its gap, so a menu row's icon and text follow it.</summary>
     protected override float LeadingTileInset =>
-        CheckboxStyle == ToggleCheckboxStyle.Flat ? FlatCheckboxReserve : base.LeadingTileInset;
+        CheckboxStyle == ToggleCheckboxStyle.Flat ? FlatCheckboxRenderer.Reserve : base.LeadingTileInset;
 
     protected override float MarkSide => CheckboxStyle == ToggleCheckboxStyle.Flat ? FlatCheckboxSize : CheckboxSize;
 
@@ -119,17 +113,15 @@ public sealed class Toggle(ElementServices services)
 
         if (CheckboxStyle == ToggleCheckboxStyle.Flat)
         {
-            var flatOpacity = Enabled ? 1f : FlatDisabledOpacity;
-            spriteBatch.FillRectangle(checkboxRectangle, WindowPalette.FlatCheckboxBackground * flatOpacity);
-            BorderRenderer.Draw(spriteBatch, BorderStyle.Flat, WindowPalette.BorderColor * flatOpacity, top, bottom, left, right);
+            FlatCheckboxRenderer.DrawBox(spriteBatch, checkboxRectangle, Enabled);
             DrawHoverHighlight(checkboxRectangle);
             if (IsOn)
             {
-                CrossRenderer.Draw(spriteBatch, checkboxCorner, checkboxSize, CheckMarkInset, CheckMarkThickness, WindowPalette.BodyTextColor * flatOpacity);
+                FlatCheckboxRenderer.DrawMark(spriteBatch, checkboxRectangle, Enabled);
             }
             else if (IsIndeterminate)
             {
-                spriteBatch.FillRectangle(IndeterminateBar(checkboxRectangle), WindowPalette.BodyTextColor * flatOpacity);
+                spriteBatch.FillRectangle(IndeterminateBar(checkboxRectangle), FlatCheckboxRenderer.MarkColor(Enabled));
             }
 
             return;

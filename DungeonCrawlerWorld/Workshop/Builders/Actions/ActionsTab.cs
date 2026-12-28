@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Builders.Browsing;
 using Builders.Editing;
 using Game.Modules.Actions;
+using Game.Tags;
 using Presentation.UI;
 using Presentation.UI.Details;
 using UIEngine.UI;
@@ -53,12 +54,13 @@ public sealed class ActionsTab(ContentEditingTable<ActionDefinition> table, Cont
     protected override IReadOnlyList<RecordBrowserSection<ActionDefinition>> SectionsOf(IEnumerable<ActionDefinition> definitions, string search) =>
         ActionBrowserSections.Build(definitions, search, Workspace.Session.Catalogs.GameplayTags);
 
-    /// <summary>Type (the browser's own headings), Timing (FreeCast, Immediate, Delayed) and Core, each any of.</summary>
+    /// <summary>Type (the browser's own headings), Timing (FreeCast, Immediate, Delayed) and Core, each any of; then Tags, all of them.</summary>
     protected override IReadOnlyList<ListFilterGroup<ContentRecordDocument<ActionDefinition>>> TableFilterGroups =>
     [
         RecordFilterGroups.OneOf<ContentRecordDocument<ActionDefinition>>("type", "Type", ActionBrowserSections.HeadingsInOrder, static document => ActionBrowserSections.HeadingOf(document.LastGood)),
         RecordFilterGroups.OneOf<ContentRecordDocument<ActionDefinition>>("timing", "Timing", ActionBrowserSections.TimingsInOrder, static document => ActionBrowserSections.TimingOf(document.LastGood)),
         RecordFilterGroups.OneOf<ContentRecordDocument<ActionDefinition>>("core", "Core", ActionBrowserSections.CoreChoicesInOrder, static document => ActionBrowserSections.CoreChoiceOf(document.LastGood)),
+        RecordFilterGroups.Tags<ContentRecordDocument<ActionDefinition>>(Workspace.Types, GameTagDomains.Activation, static document => document.LastGood.Tags),
     ];
 
     protected override RecordRowAppearance LookOf(ActionDefinition action) => new(action.Name, action.SpriteId, action.Glyph, action.GlyphColor);

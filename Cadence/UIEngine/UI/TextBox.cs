@@ -415,7 +415,16 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     public void Submit() => TextSubmitted?.Invoke(OriginalText);
 
     /// <summary>A focused text box keeps every key it is pressed with: its own keys (OnHotkeysAction) are the caret's and the text's, and none goes on to what holds it.</summary>
-    protected override bool OnKeyPressAction(Keys key) => true;
+    /// <remarks>Up and Down mean nothing to one line, so there its owner's OnKeyPressed gets them (from a search box down to its results).</remarks>
+    protected override bool OnKeyPressAction(Keys key)
+    {
+        if (!_multiline && key is (Keys.Up or Keys.Down))
+        {
+            base.OnKeyPressAction(key);
+        }
+
+        return true;
+    }
 
     protected override void OnHotkeysAction(KeyboardState keyboardState, KeyboardState previousKeyboardState)
     {

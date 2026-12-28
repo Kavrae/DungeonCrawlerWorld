@@ -6,6 +6,7 @@ using UIEngine.UI.ColorPalettes;
 using UIEngine.UI.Fields;
 using UIEngine.UI.Filtering;
 using UIEngine.UI.Selection;
+using UIEngine.UI.Trees;
 
 namespace Workshop;
 
@@ -53,6 +54,22 @@ public sealed partial class ControlGalleryTab : IIdeTab
         new("List", "Shows each item as a row."),
     ];
     private static readonly RadioOption[] LimitedRadioOptions = [new("Low"), new("Medium", "Disabled, so the arrow keys pass over it.", Enabled: false), new("High")];
+
+    /// <summary>Every branch rule's case: three levels, a node that only groups, end texts, and labels sharing a first letter.</summary>
+    private static readonly TreeChoiceNode[] Creatures =
+    [
+        new("Animals", ChoiceIndex: 0) { Tooltip = "Anything that moves by itself.", EndText = "7" },
+        new("Birds", 0, 1) { FullName = "Animals.Birds", Tooltip = "Feathers and two legs.", EndText = "3" },
+        new("Owl", 1, 2) { FullName = "Animals.Birds.Owl", EndText = "2" },
+        new("Wren", 1, 3) { FullName = "Animals.Birds.Wren", EndText = "1" },
+        new("Fish", 0, 4) { FullName = "Animals.Fish", EndText = "4" },
+        new("Eel", 4, 5) { FullName = "Animals.Fish.Eel", EndText = "4" },
+        new("Plants (a heading, not a choice)"),
+        new("Bush", 6, 6) { FullName = "Plants.Bush" },
+        new("Moss", 6, 7) { FullName = "Plants.Moss" },
+        new("Stone", ChoiceIndex: 8),
+        new("A creature whose name is much too long to fit across the whole of this tree", 9, 9),
+    ];
 
     private static readonly GalleryControlLook EditableLook = new(WindowPalette.EditableControlBackground, WindowPalette.BodyTextColor, ShowsBorder: true);
     private static readonly GalleryControlLook FramedLook = new(ContentColor: null, TextColor: null, ShowsBorder: true);
@@ -271,11 +288,35 @@ public sealed partial class ControlGalleryTab : IIdeTab
         var limitedRadioGroup = Add<RadioGroup>(ref y, "Disabled option", new Vector2(FieldWidth, RadioGroup.HeightFor(LimitedRadioOptions.Length, RowHeight)), BareLook, group => group.Configure(LimitedRadioOptions, 0, WindowPalette.ControlLabelTextColor, FieldRow.ToggleOnColor, WindowPalette.EditableControlBackground, RowHeight));
         limitedRadioGroup.SelectionChanged += index => _context.Status.Show($"Disabled option: {LimitedRadioOptions[index].Label}");
 
+        AddTree(ref y, "Tree, several", allowsSeveral: true, 3);
+        AddTree(ref y, "Tree, one", allowsSeveral: false, 1);
+        AddTreeField(ref y, "Tree field, several", allowsSeveral: true, 2, 7);
+        AddTreeField(ref y, "Tree field, one", allowsSeveral: false);
+
         AddSlider(ref y, "Slider", 0.8, maximum: 1, step: 0.01, static value => $"{value * 100:F0}%");
         AddSlider(ref y, "Slider, five steps", 2, maximum: 5, step: 1, static value => $"{value:F0}");
         AddSlider(ref y, "Slider, no text", 30, maximum: 100, step: 1, formatValue: null);
         AddSlider(ref y, "Disabled slider", 0.4, maximum: 1, step: 0.01, static value => $"{value * 100:F0}%").Enabled = false;
     }
+
+    private void AddTree(ref float y, string caption, bool allowsSeveral, int chosenChoice)
+    {
+        var tree = Add<TreeView>(ref y, caption, new Vector2(FieldWidth + 80, RowHeight * 7), EditableLook, view => view.Configure(Creatures, allowsSeveral, [chosenChoice], WindowPalette.BodyTextColor, RowHeight));
+        tree.ChoicesChanged += chosen => ShowCreatures(caption, chosen);
+    }
+
+    private void AddTreeField(ref float y, string caption, bool allowsSeveral, params int[] chosenChoices)
+    {
+        var field = Add<TreeChoiceField>(ref y, caption, new Vector2(FieldWidth, RowHeight), EditableLook, control =>
+        {
+            control.Configure(Creatures, allowsSeveral, chosenChoices);
+            control.Placeholder = "None";
+        });
+        field.ChoicesChanged += chosen => ShowCreatures(caption, chosen);
+    }
+
+    private void ShowCreatures(string caption, IReadOnlyList<int> chosen) =>
+        _context.Status.Show($"{caption}: {string.Join(", ", Creatures.Where(node => chosen.Contains(node.ChoiceIndex)).Select(static node => node.FullName))}");
 
     private Slider AddSlider(ref float y, string caption, double value, double maximum, double step, Func<double, FormattedText>? formatValue)
     {
@@ -345,6 +386,7 @@ public sealed partial class ControlGalleryTab : IIdeTab
         AddFieldRow(ref y, new FieldEditorDescription("Field row: text", FieldValueKind.Text), FieldValue.OfText("Wand of Fireball"));
         AddFieldRow(ref y, new FieldEditorDescription("Field row: unset", FieldValueKind.Integer) { Depth = 1, Minimum = 0, IsSet = false }, FieldValue.OfNumber(0));
         AddFieldRow(ref y, new FieldEditorDescription("Field row: yes or no", FieldValueKind.Boolean) { Depth = 1 }, FieldValue.OfBoolean(true));
+        AddFieldRow(ref y, new FieldEditorDescription("Field row: tree", FieldValueKind.MultiChoice) { Depth = 1, Choices = [.. Creatures.Where(static node => node.IsChoice).Select(static node => node.FullName)], ChoiceTree = Creatures }, FieldValue.OfChoices([5]));
         var problemRow = AddFieldRow(ref y, new FieldEditorDescription("Field row: problem", FieldValueKind.Choice) { Depth = 2, Choices = [.. Shapes] }, FieldValue.OfChoice(0));
         problemRow.SetProblem("A problem with this value", isWarning: false);
     }
