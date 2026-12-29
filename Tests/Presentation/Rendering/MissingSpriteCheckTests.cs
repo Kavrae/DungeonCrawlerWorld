@@ -92,6 +92,18 @@ public sealed class MissingSpriteCheckTests
     }
 
     [TestMethod]
+    public void Report_AnItemsMapSprite_IsChecked()
+    {
+        var items = new ItemCatalog();
+        var potion = TestContent.Item(BuiltInItemIds.HealthPotion) with { MapSpriteId = NoSuchSprite };
+        items.Register(potion);
+
+        var missing = MissingSpriteCheck.Report(new ContentSpriteIds(new BlueprintRegistry(), new TerrainRegistry(), new ActionCatalog(), items, new LootboxCatalog(items)), TestSprites.Resolver, TextWriter.Null);
+
+        CollectionAssert.AreEqual(new[] { new DeclaredSpriteId(NoSuchSprite, $"item {potion.Name}, on the ground") }, missing.ToArray());
+    }
+
+    [TestMethod]
     public void Report_TerrainSprites_AreChecked()
     {
         var terrain = new TerrainRegistry();

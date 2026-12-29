@@ -64,6 +64,7 @@ public static class ElementFactoryRegistry
         var floatingTextRenderer = new FloatingTextRenderer(floatingTextController, shellServices.FloatingText, camera, uiEngineContext.FontService, uiEngineContext.SpriteSheetService);
         var mapRenderer = new MapRenderer(mapView, views.AuraView, mapViewState.Sight, mapViewState.EntityMotion, camera, uiEngineContext.RenderService, uiEngineContext.FontService, uiEngineContext.SpriteSheetService);
         var mapGameOverlay = new MapGameOverlay(mapView, mapViewState, camera, actionTargetingController, playerMovementController, uiEngineContext.FontService);
+        var mapDebugOverlay = new MapDebugOverlay(camera, new ProcessingTierDebugShapes(views.ProcessingTierView), uiEngineContext.FontService);
         var mapItemLabels = new MapItemLabels(mapView, mapViewState, camera, views.InventoryView, views.CurrencyView, itemCatalog, uiEngineContext.FontService);
         elementPool.RegisterFactory(() => new MapWindow(
             services,
@@ -73,6 +74,7 @@ public static class ElementFactoryRegistry
             camera,
             mapRenderer,
             mapGameOverlay,
+            mapDebugOverlay,
             mapItemLabels,
             actionTargetingController,
             playerMovementController,

@@ -52,6 +52,13 @@ public sealed class MapWindowArchitectureTests
         AssertNoComponentReferences(typeof(MapGameOverlay));
 
     [TestMethod]
+    [DataRow(typeof(MapDebugOverlay))]
+    [DataRow(typeof(MapDebugShapes))]
+    [DataRow(typeof(ProcessingTierDebugShapes))]
+    public void TheDebugOverlay_ReferencesNoGameComponentType(Type type) =>
+        AssertNoComponentReferences(type);
+
+    [TestMethod]
     public void MapCamera_ReferencesNoGameComponentType() =>
         AssertNoComponentReferences(typeof(TileMapCamera));
 

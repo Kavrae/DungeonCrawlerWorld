@@ -3164,21 +3164,6 @@ entities too, with what they are: "Goblin", "Anti-Magic Shrine".
 - To decide: whether an unopened chest reads "Chest" (its contents stay unknown), whether a corpse shows its name as well
   as its loot, whether the player is labelled, and whether creatures and items look different.
 
-#### Research how other games reconcile stylised item icons with realistic items on the map or on a character
-
-Items, actions and interface icons are now drawn in one bold, flat tattoo style ("Crypt ..." sprites), while the map's art
-is painted and closer to realistic. The two meet wherever one item is shown both ways: a dropped item or a single-item pile
-draws its icon on the ground, a charging badge floats over a creature, and equipped items will one day be drawn on a
-character.
-- **Research how other games handle it.** Look at games that use one picture everywhere, a separate world sprite per item, a
-  generic stand-in on the ground (a bag, a beam, a label), the icon in a frame or on a token so it reads as interface, or a
-  shader or palette pass that brings the two closer; and at how equipped items are shown (paper dolls, layers, one look
-  per weapon type, not at all). Note what each costs in art per item and how recognisable the item stays.
-- **Decide for this game:** what a dropped item looks like on the ground; whether an item record gets a second, optional map
-  sprite; how equipment shows on the isometric characters (8 directions and animation multiply every item drawn); and
-  whether the icons, the map art or neither should move toward the other.
-- **Deliverable:** a short comparison with a recommendation, before any more map or equipment art is made.
-
 #### Vertically centred text centres on its body, not its descenders
 
 Text centred in a box sits too high: the Workshop's tab buttons (Auras, Map, Sprites, Controls) show more space below
@@ -3854,31 +3839,6 @@ already goes up to what can be afforded, but takes a menu and a prompt. Taking a
   less than all. The number is the `StackMove`'s `MostQuantity` ("Stack controls" in `IMPLEMENTATION-NOTES.md`).
 - Decide whether a drag or double-click should do it too: buying fewer than was asked for is a surprise, so probably not.
 
-#### Draw neighborhood borders and the Local radius in Admin Mode
-
-The map gives no sign of where one 1024x1024 neighborhood ends and the next begins, or where the
-player's Local bubble ends, so the tier a creature is running at -- and whether a crossing did what it
-should -- can only be inferred from behaviour. Under Admin Mode (F12, `GlobalState.IsAdminModeOn`),
-draw both over the map, **in two different colours**:
-
-- **Neighborhood borders:** a line on each 1024-tile boundary the viewport crosses, ideally with the
-  neighborhood's coordinate (`Neighborhoods.CellOf`) labelled somewhere unobtrusive.
-- **The Local radius:** the square of Chebyshev radius `ProcessingTierResolver.LocalRadiusTiles` (80)
-  around the player, on every MapLayer. Local overrides the neighborhood tier, so where the
-  bubble reaches into another neighborhood *this* line, not the neighborhood border, is the actual
-  simulated/frozen seam -- the place a simulated creature stops attacking a frozen one. Found testing
-  phase 6b: goblins and fairies fighting 75 tiles away in the neighborhood across the border looked
-  wrong until the distance was worked out by hand. Consider a fainter second square at the exit radius
-  (`LocalExitRadiusTiles`, 96), since a creature already Local only leaves past that.
-
-Worth extending to the tier itself once the lines exist -- tinting or outlining the player's own
-neighborhood against the frozen ring would make a crossing, and phase 6's smeared thaw, directly
-visible while testing rather than something to infer.
-
-Draw both through the debug drawing service in "Debug drawing and an AI debugger" (Medium, below)
-rather than as `MapGameOverlay` special cases, so later overlays (paths, flow fields, perception ranges) use
-the same mechanism.
-
 #### AI-generated sprites with a hovered state
 
 Inspired by Dungeon Settlers. Generate a consistent sprite set with AI tools, replacing today's
@@ -4046,16 +4006,15 @@ everywhere else here.
 
 #### Debug drawing and an AI debugger
 
-Admin Mode shows inspection data in windows, but nothing can be drawn on the map for debugging, and
-there's no way to see *why* a creature did something after the fact. Coming work needs both: "Draw
-neighborhood borders and the Local radius in Admin Mode", pathfinding (paths, flow fields),
+Admin Mode shows inspection data in windows, and Presentation can draw lines and labels over the map
+(IMPLEMENTATION-NOTES "Map debug shapes"), but Game can't ask for any, and there's no way to see *why* a
+creature did something after the fact. Coming work needs both: pathfinding (paths, flow fields),
 perception (sight cones, last-known locations), NPC behavior (utility scores per behavior, commitment
 deadlines), and spatial queries (candidate tiles and scores).
-- **Debug draw service:** any code in any layer can request a line, tile outline, filled tile, text
-  label or circle at world coordinates, for one frame or a duration, in a category. An overlay beside `MapGameOverlay` draws
-  the queue over the map in Admin Mode, and a category can be toggled. Requests from Game go through an
-  Engine-level interface, so Game doesn't reference Presentation. Compiled or gated out of release
-  builds.
+- **Debug draw service:** what `MapDebugShapes` and `MapDebugOverlay` lack: requests from any layer, filled
+  tiles, circles and free-standing text, a duration, and categories that can be toggled. Requests from Game go
+  through an Engine-level interface, so Game doesn't reference Presentation, and fill the same `MapDebugShapes`.
+  Compiled or gated out of release builds.
 - **AI debugger:** with a creature selected in Admin Mode, show its current decision (each behavior's
   utility and the winner), its perception (what it sees and remembers), its path and its claimed spots,
   both on the map and in the inspection window.
@@ -4308,6 +4267,19 @@ Rendering/interaction for EndOfLevelStairs. See the matching Game item.
 Needs Digger detection (Game)'s high level first. On the Ground view, a
 digger detected at the high level draws its sprite partially transparent (`TryDrawEntityVisual`'s
 `alphaMultiplier`, already used for Phasing), over the churned ground the low level already draws.
+
+#### Equipment shown on a character
+
+How worn and held items look on the map's characters. Waits for the isometric character pack ("Isometric characters") and
+for Equipment (Game), since a layer must fit the pack's bodies and poses. Decided 2026-12-28, from how other games do it:
+- **One look per weapon type and per armour weight, never one per item, and never the item's icon.** Diablo II mixes light,
+  medium and heavy armour by body part, Fallout 2 swaps the whole body for its armour, and Shattered Pixel Dungeon changes
+  the hero by armour tier only. Every look is drawn again for each direction and frame: 8 directions, 4 animations and 8
+  frames would be 256 drawings.
+- **Rings, amulets and other small items aren't drawn** (Stoneshard found too few pixels for them); the equipment menu shows
+  their icons.
+- **To settle with the pack:** layers over one body or whole bodies per armour weight, and whether creatures show what they
+  hold.
 
 #### Equipment menu
 

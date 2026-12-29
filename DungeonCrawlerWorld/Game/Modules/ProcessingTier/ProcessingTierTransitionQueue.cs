@@ -45,6 +45,9 @@ public sealed class ProcessingTierTransitionQueue
     /// <summary>The band of the neighborhood being drained right now.</summary>
     private ProcessingTierTransitionBand _currentBand;
 
+    /// <summary>The neighborhood being drained right now, or the last one drained.</summary>
+    private (int CellX, int CellY) _currentNeighborhood;
+
     /// <summary>Whether any entity is still waiting to be recomputed.</summary>
     public bool HasPending => _cursor < _currentEntityIds.Count || PendingNeighborhoodCount > 0;
 
@@ -54,6 +57,24 @@ public sealed class ProcessingTierTransitionQueue
 
     /// <summary>How many neighborhoods are queued, not counting the one being drained.</summary>
     public int PendingNeighborhoodCount => _thawing.Count + _freezing.Count + _unsimulated.Count;
+
+    /// <summary>Whether any entity of neighborhood (cellX, cellY), on any layer, may still be waiting to be recomputed.</summary>
+    public bool IsWaiting(int cellX, int cellY) =>
+        (_cursor < _currentEntityIds.Count && _currentNeighborhood == (cellX, cellY)) ||
+        Holds(_thawing, cellX, cellY) || Holds(_freezing, cellX, cellY) || Holds(_unsimulated, cellX, cellY);
+
+    private static bool Holds(Queue<(int CellX, int CellY, int Z)> queuedLayers, int cellX, int cellY)
+    {
+        foreach (var queuedLayer in queuedLayers)
+        {
+            if (queuedLayer.CellX == cellX && queuedLayer.CellY == cellY)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>Queues one neighborhood layer in band.</summary>
     public void Enqueue(int cellX, int cellY, int z, ProcessingTierTransitionBand band) => (band switch
@@ -90,6 +111,7 @@ public sealed class ProcessingTierTransitionQueue
 
             _currentEntityIds.Clear();
             _cursor = 0;
+            _currentNeighborhood = (cell.CellX, cell.CellY);
             membership.CopyCell(cell.CellX, cell.CellY, cell.Z, _currentEntityIds);
         }
 

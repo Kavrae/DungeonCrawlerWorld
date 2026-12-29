@@ -6,6 +6,13 @@ using Game.Modules.Actions.Activators;
 
 namespace Game.Modules.Inventory;
 
+/// <summary>The fields only an ItemDefinition has that are named outside its codec.</summary>
+public static class ItemContent
+{
+    /// <summary>What an item is drawn as on the ground (ItemDefinition.MapSpriteId).</summary>
+    public const string MapSpriteKey = "msp";
+}
+
 /// <summary>Codecs for ItemDefinition and SetItemContents; registered by InventoryModule.</summary>
 internal static class InventoryContentCodecs
 {
@@ -23,6 +30,7 @@ internal static class InventoryContentCodecs
         public override ContentSchema Schema { get; } = new(nameof(ItemDefinition),
         [
             .. ActivatableContent.LeadingFields,
+            ContentField.Reference(ItemContent.MapSpriteKey, "Map sprite (on the ground; none: the sprite)", GameContent.SpritesTable),
             ContentField.Polymorphic<IActionActivator>(ActivatableContent.ActivatorKey, "Activator"),
             ContentField.Integer("gv", "Gold value", 0),
             ContentField.OptionalInteger("ms", "Maximum shop stock (none: the default)", 0),
@@ -34,6 +42,7 @@ internal static class InventoryContentCodecs
         public override void WriteProperties(ContentWriter writer, ItemDefinition value)
         {
             ActivatableContent.WriteLeading(writer, value, writesEffects: value.Activator is not ISpellHoldingActivator);
+            writer.OptionalGuid(ItemContent.MapSpriteKey, value.MapSpriteId);
             writer.Polymorphic(ActivatableContent.ActivatorKey, value.Activator);
             writer.Integer("gv", value.GoldValue);
             writer.OptionalInteger("ms", value.MaximumShopStock);
@@ -70,6 +79,7 @@ internal static class InventoryContentCodecs
                 element.Object<ToggleSpec>(ActivatableContent.ToggleKey))
             {
                 ActivationEffects = element.List<Effect>(ActivatableContent.ActivationEffectsKey),
+                MapSpriteId = element.OptionalGuid(ItemContent.MapSpriteKey),
             };
         }
     }

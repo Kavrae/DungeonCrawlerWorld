@@ -57,6 +57,7 @@ public sealed class ContentSpriteIds(BlueprintRegistry blueprints, TerrainRegist
         foreach (var item in items.Summaries)
         {
             Add(item.SpriteId, $"item {item.Name}");
+            Add(item.MapSpriteId, $"item {item.Name}, on the ground");
         }
 
         foreach (var lootboxType in lootboxes.Definitions)

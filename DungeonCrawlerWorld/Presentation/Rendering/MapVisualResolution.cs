@@ -6,7 +6,7 @@ namespace Presentation.Rendering;
 /// <summary>Game's map views resolved for drawing through the loaded sprite manifest.</summary>
 public static class MapVisualResolution
 {
-    /// <summary>visual resolved for drawing: its sprite name and seed to a cell -- the first one for an item, as its icon is --, keeping its glyph for when there is none.</summary>
+    /// <summary>visual resolved for drawing: its sprite name and seed to a cell -- always the first one for an item --, keeping its glyph for when there is none.</summary>
     public static MapVisual Resolve(this SpriteManifestResolver sprites, EntityVisualView visual)
     {
         SpriteView? sprite = visual.IsItem ? sprites.FirstOrNull(visual.SpriteId)

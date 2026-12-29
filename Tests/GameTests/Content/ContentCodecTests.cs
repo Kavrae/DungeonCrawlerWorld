@@ -144,6 +144,17 @@ public sealed class ContentCodecTests
     }
 
     [TestMethod]
+    public void AnItemsMapSprite_RoundTripsWhenSet_AndIsOmittedOtherwise()
+    {
+        var unset = Build.Value.Context.Items.Get(BuiltInItemIds.HealthPotion) with { MapSpriteId = null };
+        var set = unset with { MapSpriteId = Game.Content.BuiltInSpriteIds.Chest };
+
+        Assert.AreEqual(Game.Content.BuiltInSpriteIds.Chest, ReadBack<ItemDefinition>(ContentWriter.WriteRecord(Types, set)).MapSpriteId);
+        Assert.DoesNotContain("\"msp\"", Encoding.UTF8.GetString(ContentWriter.WriteRecord(Types, unset)));
+        Assert.IsNull(ReadBack<ItemDefinition>(ContentWriter.WriteRecord(Types, unset)).MapSpriteId);
+    }
+
+    [TestMethod]
     public void NeverMarksUser_RoundTripsWhenSet_AndIsOmittedOtherwise()
     {
         var unset = new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 5);

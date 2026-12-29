@@ -9,16 +9,19 @@ Landed 2026-11-07 to 2026-11-08 (replaced TODO.md "Dropping items on the ground"
   looted (`LootCommands.MarkLooted` skips it), and the map draws it as a `MapDrawItemKind.FloorObject`: a living non-blocking
   entity that is neither Tiny nor Phasing, lying at its footprint like a corpse with no corpse marker.
 - **A pile of one item is that item** (2026-12-25). While every stack is of one item and there is no
-  Gold or Credits, the pile has the item's name, description and picture wherever a name or look shows.
+  Gold or Credits, the pile has the item's name and description, and its map sprite, else its icon ("Items drawn with a picture of
+  their own on the map"), wherever a name or look shows.
   - **One question, read each time:** `ItemPileContents.TryGetOnlyItem`, never stored, so it can't fall out of step. Units that
-    differ (a lit idol, a wand's charges) are still one item. Only a blueprint with `AppearanceFacet.ShowsOnlyItemHeld` is asked,
+    differ (a lit idol, a wand's charges) are still one item. A tome, which no
+    catalog holds, is read from its stack's `Override`. Only a blueprint with `AppearanceFacet.ShowsOnlyItemHeld` is asked,
     so a chest holding one item is still a chest, and an entity's own name or sprite component still wins.
   - **What keeps a name on screen compares the item** (`EntityNaming.TryGetOnlyItemShown`): Inspection and an open loot window
     follow the contents.
   - **Size and place:** `MapEntityLayout` fits an item (`EntityVisualView.IsItem`) into `GroundItemTiles` (0.4) of a tile by its
     longer side, whatever its sprite's placement, in the tile's front corner, where it shows below the feet of whoever stands on
     it. The renderer and the pointer picker both ask it. With no sprite it is the glyph in the small map font.
-  - **Any other pile is a small bag,** centred, 0.55 of a tile wide by its sprite's own `PixelsPerTile`.
+  - **Any other pile is painted sacks,** centred and sized by its sprite's own `PixelsPerTile`. The loot badge over corpses and chests stays
+    flat, being interface.
   - **No loot bag badge on any pile,** which would be as big as the item, and no count: the Left Alt labels give both.
   - **Credit:** `ActionSource.FromEntity` takes the build's one `EntityNaming` (`GameModuleContext.EntityNaming`), so a lit idol
     lying alone is credited by name. Credit is fixed when the aura is placed: a second item later doesn't change it, and an idol

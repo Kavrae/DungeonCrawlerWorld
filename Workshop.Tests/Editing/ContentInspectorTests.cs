@@ -1397,6 +1397,25 @@ public sealed class ContentInspectorTests
         Assert.AreEqual("180", values.JsonOf(UIEngine.UI.Fields.FieldValue.OfChoice(2))!.ToJsonString());
     }
 
+    [TestMethod]
+    [DataRow(false, 1)]
+    [DataRow(true, 2)]
+    public void AnItemsAppearancePreview_ShowsItsMapSpriteBesideItsIcon_OnlyWhenItHasOne(bool hasMapSprite, int expectedIcons)
+    {
+        var session = ItemSession.Value;
+        var harness = new Harness(session.Catalogs.ContentTypes, new Builders.Editing.GameInspectorSource(new Builders.Editing.ContentWorkspace(session), new ElementPoolService()));
+        var source = new Builders.Editing.GameInspectorSource(new Builders.Editing.ContentWorkspace(session), harness.Pool);
+        var item = session.Catalogs.ItemCatalog.Get(Game.Modules.Inventory.BuiltInItemIds.HealthPotion) with { MapSpriteId = hasMapSprite ? Game.Content.BuiltInSpriteIds.Chest : null };
+        using var json = JsonDocument.Parse(ContentTable.WriteLine(item, session.Catalogs.ContentTypes));
+        var host = harness.Pool.CreateElement<Window>(null, new ElementOptions { Hierarchy = new ElementHierarchyOptions { CanContainChildren = true, ChildrenTileMode = ChildElementTileMode.Floating }, Layout = new ElementLayoutOptions { Size = new Vector2(200f, 40f), DisplayMode = ElementDisplayMode.Fixed } });
+
+        source.DecorationFor(session.Catalogs.ContentTypes.GetValueCodec(typeof(Game.Modules.Inventory.ItemDefinition)).Schema)!.Fill(host, json.RootElement, 200f);
+
+        var icons = host.ChildElements.OfType<IconElement>().ToList();
+        Assert.HasCount(expectedIcons, icons);
+        Assert.HasCount(expectedIcons, icons.Select(icon => icon.RelativePosition.X).Distinct().ToList());
+    }
+
     private sealed class Refuses(params string[] refused) : IContentInspectorSource
     {
         public IReadOnlyList<ContentReferenceChoice> ReferenceChoices(string tableName) => [];

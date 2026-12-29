@@ -1,7 +1,7 @@
 # Icon art: the look, and how an icon is made (2026-12-26)
 
 Every item, action, modifier, status, menu, currency, container and damage type icon is ours, drawn as an SVG by Claude, 85 in all.
-Creatures and the map's art aren't: they come from the packs, and the two styles differ on purpose (`TODO.md` has the research entry).
+Creatures and the map's art aren't: they come from the packs, and the two styles differ on purpose (IMPLEMENTATION-NOTES "Items drawn with a picture of their own on the map").
 
 **No pack picture is a reference.** The packs' licences allow using and resizing their art, and the user ruled out drawing from it. The
 style comes from this page and from our own icons. Image generators (FLUX.2 in ComfyUI, Recraft, Ludo AI, PixelLab) were looked at and

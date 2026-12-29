@@ -9,7 +9,7 @@ namespace Game.Views;
 /// <remarks>A sprite always wins when the manifest has one by that name; the glyph is drawn otherwise. Which cell the name and seed mean is Presentation's to decide.</remarks>
 /// <param name="SpriteId">The sprite manifest entry, or null for glyph only.</param>
 /// <param name="SpriteSeed">The seed the entry's variant is picked from: the spawn record's, or a per-instance override's own.</param>
-/// <param name="IsItem">Whether it looks like the item it holds (AppearanceFacet.ShowsOnlyItemHeld): drawn as that item's icon is, with no variant picked.</param>
+/// <param name="IsItem">Whether it looks like the item it holds (AppearanceFacet.ShowsOnlyItemHeld): SpriteId is that item's map sprite, else its icon, drawn with no variant picked.</param>
 public readonly record struct EntityVisualView(Guid? SpriteId, uint SpriteSeed, string Glyph, Color GlyphColor, bool IsDead, bool IsItem = false);
 
 /// <summary>Where an occupant sits and how the map draws it relative to the tile's other occupants.</summary>

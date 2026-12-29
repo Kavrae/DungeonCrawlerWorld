@@ -50,6 +50,9 @@ public sealed record ItemDefinition(
         init => base.Effects = value;
     }
 
+    /// <summary>The sprite it is drawn as while it lies on the ground; null draws SpriteId, its icon, there too.</summary>
+    public Guid? MapSpriteId { get; init; }
+
     /// <summary>The rarity its icon is framed for; null for none. Set by the feature that makes the item (only loot boxes today); it isn't in the Items table.</summary>
     public ItemRarity? Rarity { get; init; }
 

@@ -33,6 +33,7 @@ public sealed class GameViews
         AuraView = new AuraView(context.AuraField, context.AuraPulses, context.Auras, context.PlayerQuery, context.EffectServices.DamageImmunities);
         SightView = new SightView(context.PlayerSight, context.Light);
         LayerSenseView = new LayerSenseView(componentManager, context.PlayerQuery, context.LayerSenses, context.Definitions);
+        ProcessingTierView = new ProcessingTierView(context.ProcessingTierResolver, world);
         ActionSourceNaming = new ActionSourceNaming(context.Terrain, context.Auras, context.EntityKeys);
         NpcDecisions = new NpcDecisionView(componentManager, context.NpcDecisions, context.PlayerQuery, context.SimulationClock);
         ComponentInspection = new ComponentInspectionView(componentManager, context.Definitions, Game.ComponentProperties.GameComponentPropertyMeanings.For(context));
@@ -89,6 +90,9 @@ public sealed class GameViews
 
     /// <summary>What the player can tell of the map layers next to their own.</summary>
     public LayerSenseView LayerSenseView { get; }
+
+    /// <summary>Where the processing tiers start and end on the map.</summary>
+    public ProcessingTierView ProcessingTierView { get; }
 
     /// <summary>The name shown for what caused an effect: an entity, a terrain, an aura.</summary>
     public ActionSourceNaming ActionSourceNaming { get; }

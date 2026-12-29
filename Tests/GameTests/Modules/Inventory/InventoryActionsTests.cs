@@ -259,6 +259,18 @@ public sealed class InventoryActionsTests
     }
 
     [TestMethod]
+    public void AddItemWithOverride_OverridesDifferingOnlyInMapSprite_KeepSeparateStacks()
+    {
+        var manager = CreateRegisteredManager();
+        var itemId = Guid.NewGuid();
+
+        InventoryActions.AddItemWithOverride(manager, entityId: 0, CreateDefinition(itemId, charges: 10) with { MapSpriteId = Guid.NewGuid() }, quantity: 4);
+        InventoryActions.AddItemWithOverride(manager, entityId: 0, CreateDefinition(itemId, charges: 10) with { MapSpriteId = Guid.NewGuid() }, quantity: 6);
+
+        Assert.AreEqual(2, manager.GetMultiPool<InventoryItemStackComponent>().CountForEntity(0));
+    }
+
+    [TestMethod]
     public void AddItemWithOverride_OverridesDifferingOnlyInGoldValue_KeepSeparateStacks()
     {
         var manager = CreateRegisteredManager();

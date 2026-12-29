@@ -91,6 +91,27 @@ public sealed class ProcessingTierTransitionQueueTests
     }
 
     [TestMethod]
+    public void IsWaiting_WhileQueuedAndWhilePartDrained_ThenNot()
+    {
+        var (queue, membership) = Build();
+        membership.Set(3, new Vector3Int(20, 20, 0));
+
+        Assert.IsTrue(queue.IsWaiting(0, 0));
+        Assert.IsTrue(queue.IsWaiting(1, 0));
+        Assert.IsFalse(queue.IsWaiting(0, 1));
+
+        Assert.IsTrue(queue.TryDequeue(membership, out _));
+        Assert.IsTrue(queue.IsWaiting(0, 0), "One of its two entities is still waiting.");
+
+        Assert.IsTrue(queue.TryDequeue(membership, out _));
+        Assert.IsFalse(queue.IsWaiting(0, 0));
+        Assert.IsTrue(queue.IsWaiting(1, 0));
+
+        DrainAll(queue, membership, thawingHeld: false);
+        Assert.IsFalse(queue.IsWaiting(1, 0));
+    }
+
+    [TestMethod]
     public void TryDequeue_ThawingHeldMidNeighborhood_FinishesTheOneAlreadyStarted()
     {
         var (queue, membership) = Build();

@@ -1,3 +1,4 @@
+using Engine.Content;
 using Engine.ECS.Components;
 using Engine.Math;
 using Engine.Text;
@@ -5,6 +6,7 @@ using Game.Blueprints.Objects;
 using Game.Bootstrap;
 using Game.Content;
 using Game.Floors;
+using Game.Modules.Actions;
 using Game.Modules.Actions.Activators;
 using Game.Modules.Containers.Components;
 using Game.Modules.Core.Components;
@@ -46,9 +48,9 @@ public sealed class ItemPileContentsTests
         public int Spawn(Guid blueprintId) => Build.Factory.Spawn(SpawnRequest.At(Build.Context.Definitions.GetId(blueprintId), PileTile));
     }
 
-    private static Harness CreateHarness()
+    private static Harness CreateHarness(ContentLayers? content = null)
     {
-        var build = BuiltInTestModules.Build(new Map(new Vector3Int(40, 40, 3)), sessionSeed: 1, initialEntityCapacity: 200, initialComponentCapacity: 100);
+        var build = BuiltInTestModules.Build(new Map(new Vector3Int(40, 40, 3)), sessionSeed: 1, initialEntityCapacity: 200, initialComponentCapacity: 100, content: content);
         build.Context.ProcessingTierResolver.SetReferencePosition(PileTile);
         return new Harness(build, build.Factory.Spawn(SpawnRequest.At(build.Context.Definitions.GetId(ItemPile.Id), PileTile)));
     }
@@ -82,6 +84,37 @@ public sealed class ItemPileContentsTests
 
         InventoryActions.RemoveOneUnit(harness.Components, harness.Pile, otherStackId);
         AssertLooksLikeTheIdol(harness, harness.Pile);
+    }
+
+    [TestMethod]
+    public void AnItemWithAMapSprite_LiesOnTheGroundAsIt_AndKeepsItsIconSprite()
+    {
+        var idol = TestContent.Item(BuiltInItemIds.ToxicIdol) with { MapSpriteId = BuiltInSpriteIds.Chest };
+        var layer = ContentLayer.FromText("Edited", ContentLayerKind.Mod, new Dictionary<string, string> { [GameContent.ItemsFileName] = $"{ContentTable.Header(GameContent.ItemsTable)}\n{ContentTable.WriteLine(idol, TestContent.Types)}\n" });
+        var harness = CreateHarness(TestContent.Layers.With(layer));
+
+        InventoryActions.AddItem(harness.Components, harness.Pile, BuiltInItemIds.ToxicIdol, quantity: 1);
+        Assert.AreEqual(new EntityVisualView(BuiltInSpriteIds.Chest, 0, idol.Glyph, idol.GlyphColor, IsDead: false, IsItem: true), harness.Look(harness.Pile));
+        Assert.AreEqual(idol.SpriteId, harness.Items.Get(BuiltInItemIds.ToxicIdol).SpriteId);
+
+        InventoryActions.AddItem(harness.Components, harness.Pile, BuiltInItemIds.DreadIdol, quantity: 1);
+        AssertLooksLikeAPile(harness);
+    }
+
+    [TestMethod]
+    public void ALoneTome_WhichNoCatalogHolds_LooksLikeItselfAndIsCalledWhatItIs()
+    {
+        var harness = CreateHarness();
+        var spells = harness.Build.Context.Actions;
+        var tome = Tomes.Create(spells.Get(BuiltInActionIds.Heal));
+        InventoryActions.AddItemWithOverride(harness.Components, harness.Pile, tome, quantity: 2);
+
+        Assert.AreEqual(tome.Name, harness.Naming.NameOf(harness.Pile));
+        Assert.AreEqual(FormattedText.Parse(tome.Description), harness.Naming.DescriptionOf(harness.Pile));
+        Assert.AreEqual(new EntityVisualView(BuiltInSpriteIds.TomeOnTheGround, 0, tome.Glyph, tome.GlyphColor, IsDead: false, IsItem: true), harness.Look(harness.Pile));
+
+        Tomes.Grant(harness.Components, harness.Pile, spells.Get(BuiltInActionIds.Torch));
+        AssertLooksLikeAPile(harness);
     }
 
     [TestMethod]

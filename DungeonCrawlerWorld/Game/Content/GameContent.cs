@@ -198,17 +198,23 @@ public sealed class GameContent
     /// <summary>Whether a layer's Sprites table holds id, directly or through a disabled sprite's replacement; read from the index alone, never decoding a sprite.</summary>
     public bool HasSprite(Guid id) => IndexesNow.Sprites.TryResolve(id, out _);
 
-    /// <summary>A failure for every action, item and terrain whose sprite no layer's Sprites table holds, at its file, line and the sprite's column, naming its layer.</summary>
+    /// <summary>A failure for every sprite an action, item (its map sprite too) or terrain names that no layer's Sprites table holds, at its file, line and the sprite's column, naming its layer.</summary>
     /// <remarks>Actions and items are read from their index, so none is decoded for it; terrain is read whole, as it always is, by a build that declares its codec.</remarks>
     public IReadOnlyList<ContentFailure> SpriteReferenceFailures()
     {
         var failures = new List<ContentFailure>();
         foreach (var entry in ActionTable.Entries.Concat(ItemTable.Entries))
         {
-            if (entry.Summary.SpriteId is { } spriteId && !HasSprite(spriteId))
+            AddFailureUnlessHeld(entry.Summary.SpriteId, SpriteKey, SpriteReferenceValidation.SpriteRole);
+            AddFailureUnlessHeld(entry.Summary.MapSpriteId, ItemContent.MapSpriteKey, SpriteReferenceValidation.MapSpriteRole);
+
+            void AddFailureUnlessHeld(Guid? spriteId, string key, string role)
             {
-                var bytes = entry.Layer.ReadBytes(entry.File, entry.Offset, entry.Length);
-                failures.Add(SpriteReferenceFailure(entry.Layer, entry.File, entry.Line, ColumnOfSprite(bytes, entry.File), entry.Id, entry.Summary.Name, spriteId));
+                if (spriteId is { } id && !HasSprite(id))
+                {
+                    var bytes = entry.Layer.ReadBytes(entry.File, entry.Offset, entry.Length);
+                    failures.Add(SpriteReferenceFailure(entry.Layer, entry.File, entry.Line, ColumnOf(key, bytes, entry.File), entry.Id, entry.Summary.Name, id, role));
+                }
             }
         }
 
@@ -217,8 +223,8 @@ public sealed class GameContent
             if (terrain.Value.SpriteId is { } spriteId && !HasSprite(spriteId))
             {
                 var location = terrain.Location;
-                var column = RecordBytesAt(location) is { } recordBytes ? ColumnOfSprite(recordBytes, location.File) : 0;
-                failures.Add(SpriteReferenceFailure(location.Layer, location.File, location.Line, column, terrain.Value.Id, terrain.Value.Name, spriteId));
+                var column = RecordBytesAt(location) is { } recordBytes ? ColumnOf(SpriteKey, recordBytes, location.File) : 0;
+                failures.Add(SpriteReferenceFailure(location.Layer, location.File, location.Line, column, terrain.Value.Id, terrain.Value.Name, spriteId, SpriteReferenceValidation.SpriteRole));
             }
         }
 
@@ -324,12 +330,12 @@ public sealed class GameContent
     private static string SummarizeSprite(JsonElement record) =>
         record.TryGetProperty(NameKey, out var nameElement) && nameElement.ValueKind == JsonValueKind.String ? nameElement.GetString()! : string.Empty;
 
-    private static ContentFailure SpriteReferenceFailure(ContentLayer layer, string file, int line, int column, Guid recordId, string recordName, Guid spriteId) =>
-        new(file, line, recordId, $"'{recordName}' names sprite {ContentGuid.Format(spriteId)}, which no content layer's {SpritesTable} table holds.", column, layer.Name);
+    private static ContentFailure SpriteReferenceFailure(ContentLayer layer, string file, int line, int column, Guid recordId, string recordName, Guid spriteId, string role) =>
+        new(file, line, recordId, $"'{recordName}' names {role} {ContentGuid.Format(spriteId)}, which no content layer's {SpritesTable} table holds.", column, layer.Name);
 
-    /// <summary>The 1-based column a record's own sprite's value ("sp") starts at, in recordBytes, one record's line; 0 when it can't be found.</summary>
-    private static int ColumnOfSprite(byte[] recordBytes, string file) =>
-        Engine.Json.JsonSourceMap.Of(recordBytes, file).TryGetPosition(SpriteKey, out _, out var column) ? column : 0;
+    /// <summary>The 1-based column the value of a record's own field key starts at, in recordBytes, one record's line; 0 when it can't be found.</summary>
+    private static int ColumnOf(string key, byte[] recordBytes, string file) =>
+        Engine.Json.JsonSourceMap.Of(recordBytes, file).TryGetPosition(key, out _, out var column) ? column : 0;
 
     /// <summary>The bytes of the table line a record was read from, or null when the layer no longer holds it.</summary>
     internal static byte[]? RecordBytesAt(ContentRecordLocation location) =>
@@ -359,7 +365,8 @@ public sealed class GameContent
     {
         ContentGuid.TryParse(record.GetProperty(ContentTable.IdKey).GetString()!, out var id);
         var name = record.TryGetProperty(NameKey, out var nameElement) && nameElement.ValueKind == JsonValueKind.String ? nameElement.GetString()! : string.Empty;
-        Guid? spriteId = record.TryGetProperty(SpriteKey, out var spriteElement) && spriteElement.ValueKind == JsonValueKind.String && ContentGuid.TryParse(spriteElement.GetString()!, out var parsedSpriteId) ? parsedSpriteId : null;
+        var spriteId = GuidOf(record, SpriteKey);
+        var mapSpriteId = GuidOf(record, ItemContent.MapSpriteKey);
         var canTrade = !record.TryGetProperty(CanTradeKey, out var tradeElement) || tradeElement.ValueKind != JsonValueKind.False;
         var hasContents = record.TryGetProperty(ContentsKey, out _);
         var isCore = record.TryGetProperty(ActionContentCodecs.CoreKey, out var coreElement) && coreElement.ValueKind == JsonValueKind.True;
@@ -376,8 +383,11 @@ public sealed class GameContent
             }
         }
 
-        return new DefinitionSummary(id, name, spriteId, GameplayTagSet.Create(tags.ToArray()), canTrade, hasContents, isCore);
+        return new DefinitionSummary(id, name, spriteId, mapSpriteId, GameplayTagSet.Create(tags.ToArray()), canTrade, hasContents, isCore);
     }
+
+    private static Guid? GuidOf(JsonElement record, string key) =>
+        record.TryGetProperty(key, out var element) && element.ValueKind == JsonValueKind.String && ContentGuid.TryParse(element.GetString()!, out var id) ? id : null;
 
     private LayeredRecords<T> ReadTable<T>(string fileName, string tableName)
         where T : class =>
@@ -482,6 +492,6 @@ public sealed class GameContent
     }
 }
 
-/// <summary>What a whole-catalog question needs of one action or item, read from its line without decoding it: its Guid, name, sprite, declared tags, whether it trades, whether it holds contents and whether it is a Core action.</summary>
-/// <remarks>Tags are the declared ones (an activator's implied tags aren't in the line). An action trades and holds nothing; an item is never Core.</remarks>
-public sealed record DefinitionSummary(Guid Id, string Name, Guid? SpriteId, GameplayTagSet DeclaredTags, bool CanTrade, bool HasContents, bool IsCore);
+/// <summary>What a whole-catalog question needs of one action or item, read from its line without decoding it: its Guid, name, sprite, map sprite, declared tags, whether it trades, whether it holds contents and whether it is a Core action.</summary>
+/// <remarks>Tags are the declared ones (an activator's implied tags aren't in the line). An action trades, holds nothing and has no map sprite; an item is never Core.</remarks>
+public sealed record DefinitionSummary(Guid Id, string Name, Guid? SpriteId, Guid? MapSpriteId, GameplayTagSet DeclaredTags, bool CanTrade, bool HasContents, bool IsCore);

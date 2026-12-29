@@ -25,6 +25,9 @@ public static class GameFontChrome
     /// <summary>Floating text over the map at the game's tile scale; another scale draws it in proportion.</summary>
     public static int FloatingTextFontSize = 14;
 
+    /// <summary>Admin Mode's debug labels over the map (MapDebugOverlay).</summary>
+    public static int MapDebugLabelFontSize = 14;
+
     /// <summary>The names over item piles and lootable corpses (MapItemLabels).</summary>
     public static int MapItemLabelFontSize = 14;
 

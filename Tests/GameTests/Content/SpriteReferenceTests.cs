@@ -23,6 +23,12 @@ public sealed class SpriteReferenceTests
         return line[..start] + ContentGuid.Format(spriteId) + line[line.IndexOf('"', start)..];
     }
 
+    private static string WithMapSprite(string line, Guid spriteId)
+    {
+        var item = TestContent.Item(ContentTable.TryReadId(line, out var id) ? id : Guid.Empty);
+        return ContentTable.WriteLine(item with { MapSpriteId = spriteId }, TestContent.Types);
+    }
+
     private static ContentLayer LayerOf(string line, ContentLayerKind kind) =>
         ContentLayer.FromText("Edited", kind, new Dictionary<string, string> { [GameContent.ItemsFileName] = $"{ContentTable.Header(GameContent.ItemsTable)}\n{line}\n" });
 
@@ -53,6 +59,40 @@ public sealed class SpriteReferenceTests
     }
 
     [TestMethod]
+    public void AnItemNamingAMapSpriteNoLayerHolds_FailsAtTheMapSpritesColumn()
+    {
+        var line = WithMapSprite(MasterLine(GameContent.ItemsFileName, BuiltInItemIds.HealthPotion), NoSuchSprite);
+
+        var content = GameContent.Open(TestContent.Layers.With(LayerOf(line, ContentLayerKind.Mod)), TestContent.Types);
+
+        var failure = Assert.ContainsSingle(content.SpriteReferenceFailures());
+        Assert.AreEqual(2, failure.Line);
+        Assert.AreEqual(line.IndexOf("\"msp\":", StringComparison.Ordinal) + "\"msp\":".Length + 1, failure.Column);
+        Assert.AreEqual(BuiltInItemIds.HealthPotion, failure.RecordId);
+        StringAssert.Contains(failure.Reason, $"names map sprite {ContentGuid.Format(NoSuchSprite)}");
+    }
+
+    [TestMethod]
+    public void AnItemNamingNeitherSpriteAnyLayerHolds_FailsForEach()
+    {
+        var line = WithSprite(WithMapSprite(MasterLine(GameContent.ItemsFileName, BuiltInItemIds.HealthPotion), NoSuchSprite), NoSuchSprite);
+
+        var content = GameContent.Open(TestContent.Layers.With(LayerOf(line, ContentLayerKind.Mod)), TestContent.Types);
+
+        Assert.HasCount(2, content.SpriteReferenceFailures());
+    }
+
+    [TestMethod]
+    public void AModItemNamingAMapSpriteNoLayerHolds_StopsTheBuild()
+    {
+        var line = WithMapSprite(MasterLine(GameContent.ItemsFileName, BuiltInItemIds.HealthPotion), NoSuchSprite);
+
+        var thrown = Assert.ThrowsExactly<InvalidOperationException>(() => BuiltInTestModules.Build(new Map(new Engine.Math.Vector3Int(5, 5, 3)), content: TestContent.Layers.With(LayerOf(line, ContentLayerKind.Mod))));
+
+        StringAssert.Contains(thrown.Message, "map sprite");
+    }
+
+    [TestMethod]
     public void AModRecordNamingASpriteNoLayerHolds_StopsTheBuild()
     {
         var line = WithSprite(MasterLine(GameContent.ItemsFileName, BuiltInItemIds.HealthPotion), NoSuchSprite);
@@ -72,5 +112,9 @@ public sealed class SpriteReferenceTests
         Assert.IsEmpty(checks.ProblemsOf(potion));
         var problem = Assert.ContainsSingle(checks.ProblemsOf(potion with { SpriteId = NoSuchSprite }));
         StringAssert.Contains(problem, ContentGuid.Format(NoSuchSprite));
+
+        Assert.IsEmpty(checks.ProblemsOf(potion with { MapSpriteId = BuiltInSpriteIds.Chest }));
+        StringAssert.Contains(Assert.ContainsSingle(checks.ProblemsOf(potion with { MapSpriteId = NoSuchSprite })), "map sprite");
+        Assert.HasCount(2, checks.ProblemsOf(potion with { SpriteId = NoSuchSprite, MapSpriteId = NoSuchSprite }));
     }
 }

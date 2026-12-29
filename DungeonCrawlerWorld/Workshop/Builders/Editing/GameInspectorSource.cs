@@ -8,6 +8,7 @@ using Game.Effects.Entries;
 using Game.Modules.Actions;
 using Game.Modules.Actions.Activators;
 using Game.Modules.Auras;
+using Game.Modules.Inventory;
 using Microsoft.Xna.Framework;
 using UIEngine.Rendering;
 using UIEngine.UI;
@@ -30,6 +31,7 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
     private const string HeldSpellKey = ActivatableContent.HeldSpellKey;
     private const string PotionMemberName = "Potion";
     private const float IconSize = 32f;
+    private const float IconGap = 8f;
 
     private static readonly HashSet<string> ActivatableTypeNames = new(StringComparer.Ordinal) { nameof(ActionDefinition), nameof(Game.Modules.Inventory.ItemDefinition) };
 
@@ -177,11 +179,12 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
         return names;
     }
 
-    /// <summary>Each field above those it limits: an action's or item's tags, then its activator; a targeting's path, shape, then anchor; an entry's body part target mode, then its body part.</summary>
+    /// <summary>Each field above those it limits: an action's or item's tags, then its activator (and an item's map sprite below its sprite); a targeting's path, shape, then anchor; an entry's body part target mode, then its body part.</summary>
     public IReadOnlyList<ContentField> FieldsInDisplayOrder(ContentSchema schema) => schema.TypeName switch
     {
         nameof(TargetingSpec) => WithFirst(schema.Fields, TargetingKeys.Path, TargetingKeys.Shape, TargetingKeys.Anchor),
         nameof(DirectDamage) or nameof(DirectHeal) => WithAfter(schema.Fields, BodyPartTargetingContent.Key, BodyPartTargetingContent.ModeKey),
+        nameof(ItemDefinition) => WithAfter(WithAfter(schema.Fields, ActivatorKey, TagsKey), ItemContent.MapSpriteKey, SpriteKey),
         _ when ActivatableTypeNames.Contains(schema.TypeName) => WithAfter(schema.Fields, ActivatorKey, TagsKey),
         _ => schema.Fields,
     };
@@ -226,16 +229,27 @@ public sealed class GameInspectorSource(ContentWorkspace workspace, ElementPoolS
             ? new ContentInspectorDecoration("Appearance", SpriteKey, IconSize, FillAppearancePreview)
             : null;
 
-    /// <summary>The icon the record's sprite, glyph and glyph colour draw.</summary>
+    /// <summary>The icon the record's sprite, glyph and glyph colour draw, and beside it an item's map sprite, when it has one.</summary>
     private void FillAppearancePreview(Window host, JsonElement json, float width)
     {
-        Guid? spriteId = json.TryGetProperty(SpriteKey, out var sprite) && sprite.ValueKind == JsonValueKind.String && ContentGuid.TryParse(sprite.GetString()!, out var parsedSpriteId) ? parsedSpriteId : null;
         var glyph = json.TryGetProperty(GlyphKey, out var glyphJson) && glyphJson.ValueKind == JsonValueKind.String ? glyphJson.GetString()! : string.Empty;
         var color = json.TryGetProperty(GlyphColorKey, out var colorJson) && colorJson.TryGetUInt32(out var packed) ? ContentColors.Unpack(packed) : Color.White;
+        AddPreviewIcon(host, SpriteOf(json, SpriteKey), glyph, color, 0f);
+        if (SpriteOf(json, ItemContent.MapSpriteKey) is { } mapSpriteId)
+        {
+            AddPreviewIcon(host, mapSpriteId, glyph, color, IconSize + IconGap);
+        }
+    }
+
+    private static Guid? SpriteOf(JsonElement json, string key) =>
+        json.TryGetProperty(key, out var sprite) && sprite.ValueKind == JsonValueKind.String && ContentGuid.TryParse(sprite.GetString()!, out var spriteId) ? spriteId : null;
+
+    private void AddPreviewIcon(Window host, Guid? spriteId, string glyph, Color color, float left)
+    {
         var iconSize = new Vector2(IconSize, IconSize);
         var icon = elementPool.CreateElement<IconElement>(host, new ElementOptions
         {
-            Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, Size = iconSize, DisplayMode = ElementDisplayMode.Fixed, IsTransparent = true },
+            Layout = new ElementLayoutOptions { RelativePosition = new Vector2(left, 0f), Size = iconSize, DisplayMode = ElementDisplayMode.Fixed, IsTransparent = true },
             Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
         });
         icon.Configure(spriteId, glyph, color, iconSize);

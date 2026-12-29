@@ -38,6 +38,9 @@ public static class BuiltInSpriteIds
     /// <summary>Every tome, whatever spell it teaches.</summary>
     public static readonly Guid Tome = new("dd563e50-1c53-4346-bbf0-8b6632584992");
 
+    /// <summary>Every tome lying on the ground.</summary>
+    public static readonly Guid TomeOnTheGround = new("e8d6fdaf-a738-8c33-aaa7-a4413606453f");
+
     /// <summary>The sprites blueprints draw: the code users the Workshop lists for each, until blueprints are content.</summary>
     public static readonly IReadOnlyList<Guid> UsedByBlueprints = [Player, Goblin, Shrine, AntiLiteracyShrine, AntiMagicShrine, LootBag, ShopStand, Chest, ChestOpen, WallTorch];
 
@@ -45,5 +48,5 @@ public static class BuiltInSpriteIds
     public static readonly IReadOnlyList<Guid> UsedByLootboxes = [Lootbox];
 
     /// <summary>The sprites tomes draw: the code users the Workshop lists for each.</summary>
-    public static readonly IReadOnlyList<Guid> UsedByTomes = [Tome];
+    public static readonly IReadOnlyList<Guid> UsedByTomes = [Tome, TomeOnTheGround];
 }

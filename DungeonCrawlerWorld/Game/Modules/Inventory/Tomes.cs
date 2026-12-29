@@ -58,7 +58,10 @@ public static class Tomes
             Summary: $"Teaches {spellNameMarkup}.",
             Activator: TomeActivator,
             GoldValue: GoldValue,
-            MaximumShopStock: MaximumShopStock);
+            MaximumShopStock: MaximumShopStock)
+        {
+            MapSpriteId = BuiltInSpriteIds.TomeOnTheGround,
+        };
     }
 
     /// <summary>Adds quantity tomes of spell to entityId's inventory.</summary>

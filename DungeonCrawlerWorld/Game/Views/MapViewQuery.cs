@@ -153,7 +153,7 @@ public sealed class MapViewQuery : IMapViewQuery
         {
             if (appearance.ShowsOnlyItemHeld && _pileContents.TryGetOnlyItem(entityId, out var item))
             {
-                visual = new EntityVisualView(item.SpriteId, 0, item.Glyph, item.GlyphColor, isDead, IsItem: true);
+                visual = new EntityVisualView(item.MapSpriteId ?? item.SpriteId, 0, item.Glyph, item.GlyphColor, isDead, IsItem: true);
                 return true;
             }
 

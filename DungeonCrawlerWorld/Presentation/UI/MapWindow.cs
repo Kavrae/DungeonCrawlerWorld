@@ -46,6 +46,7 @@ public sealed class MapWindow : Window, IContentDropTarget
     private readonly FloatingTextRenderer _floatingTextRenderer;
     private readonly MapRenderer _renderer;
     private readonly MapGameOverlay _overlay;
+    private readonly MapDebugOverlay _debugOverlay;
     private readonly MapItemLabels _itemLabels;
 
     /// <summary>The names over item piles and corpses, shown while Left Alt is held.</summary>
@@ -106,6 +107,7 @@ public sealed class MapWindow : Window, IContentDropTarget
         TileMapCamera camera,
         MapRenderer renderer,
         MapGameOverlay overlay,
+        MapDebugOverlay debugOverlay,
         MapItemLabels itemLabels,
         ActionTargetingController actionTargeting,
         PlayerMovementController playerMovement,
@@ -122,6 +124,7 @@ public sealed class MapWindow : Window, IContentDropTarget
         _cameraFollow = new TileMapCameraFollow(camera, GameMapView.PlayerFollow);
         _renderer = renderer;
         _overlay = overlay;
+        _debugOverlay = debugOverlay;
         _itemLabels = itemLabels;
         mapViewState.EntityPicker = new LabelsFirstEntityPicker(itemLabels, renderer.EntityPicker);
         _actionTargeting = actionTargeting;
@@ -325,7 +328,7 @@ public sealed class MapWindow : Window, IContentDropTarget
         _mapViewState.CurrentMapLayer = System.Math.Clamp(layer, 0, _tileDepth - 1);
     }
 
-    /// <summary>Draws one frame of the map viewport: the world (MapRenderer) with the selection's ring on its ground, then targeting highlights, then floating text.</summary>
+    /// <summary>Draws one frame of the map viewport: the world (MapRenderer) with the selection's ring on its ground, then targeting highlights, then Admin Mode's debug lines, then floating text.</summary>
     /// <remarks>The selection ring lies on the ground, so the renderer draws it under what stands there; targeting highlights come after the world so they land on whatever is on the tile -- terrain, an occupant's sprite or glyph, or glow -- with no depth buffer to sort them.</remarks>
     public override void DrawContent(GameTime gameTime)
     {
@@ -337,6 +340,7 @@ public sealed class MapWindow : Window, IContentDropTarget
         AddHoveredMark(_groundMarks);
         _renderer.Draw(_mapViewState.CurrentMapLayer, _watchedEntityIds, _groundMarks);
         _overlay.Draw(spriteBatch);
+        _debugOverlay.Draw(spriteBatch);
         _floatingTextRenderer.Draw(spriteBatch, _mapViewState.CurrentMapLayer);
         _itemLabels.Draw(spriteBatch, IsPointerOver ? PointInView(_pointerState.CursorPosition) : null);
     }

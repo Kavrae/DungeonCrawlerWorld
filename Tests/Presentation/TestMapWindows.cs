@@ -11,6 +11,8 @@ using Game.Modules.Core.Components;
 using Game.Modules.Inventory;
 using Game.Modules.Inventory.Components;
 using Game.Modules.Movement.Components;
+using Game.Modules.ProcessingTier;
+using Game.Modules.ProcessingTier.Components;
 using Game.Views;
 using Microsoft.Xna.Framework;
 using Presentation.MapRendering;
@@ -115,11 +117,14 @@ internal static class TestMapWindows
         var mapRenderer = new MapRenderer(mapView, auraView, mapViewState.Sight, mapViewState.EntityMotion, camera, services.RenderService, fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver));
         var mapGameOverlay = new MapGameOverlay(mapView, mapViewState, camera, actionTargeting, playerMovement, fontService);
 
+        var processingTierResolver = new ProcessingTierResolver(componentManager.GetDirectPool<ProcessingTierComponent>(), componentManager.GetDirectPool<TransformComponent>(), new ProcessingTierEvents());
+        var mapDebugOverlay = new MapDebugOverlay(camera, new ProcessingTierDebugShapes(new ProcessingTierView(processingTierResolver, world)), fontService);
+
         var mapItemLabels = new MapItemLabels(mapView, mapViewState, camera, new InventoryView(componentManager, resolvedItemCatalog, world), new CurrencyView(componentManager), resolvedItemCatalog, fontService);
 
         windowService.RegisterFactory(() => new MapWindow(
             services, mapView, mapViewState, eventBus,
-            camera, mapRenderer, mapGameOverlay, mapItemLabels, actionTargeting, playerMovement, contextMenuController, floatingTextController, floatingTextRenderer, new AdminContextMenuOptions(TestAdminTools.Create(), static _ => { }), pointerState));
+            camera, mapRenderer, mapGameOverlay, mapDebugOverlay, mapItemLabels, actionTargeting, playerMovement, contextMenuController, floatingTextController, floatingTextRenderer, new AdminContextMenuOptions(TestAdminTools.Create(), static _ => { }), pointerState));
 
         var mapWindow = windowService.CreateElement<MapWindow>(null, new ElementOptions
         {

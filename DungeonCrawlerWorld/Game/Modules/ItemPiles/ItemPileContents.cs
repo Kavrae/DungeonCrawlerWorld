@@ -15,7 +15,7 @@ public sealed class ItemPileContents(ComponentManager componentManager, ItemCata
     private PackedComponentPool<CurrencyComponent>? _currencies;
 
     /// <summary>The one item every stack entityId holds is of; false when it holds none, two different ones, or any Gold or Credits.</summary>
-    /// <remarks>What sets units of one item apart (a lit idol, a wand's charges) doesn't make them different items.</remarks>
+    /// <remarks>What sets units of one item apart (a lit idol, a wand's charges) doesn't make them different items: the answer is the catalog's definition, and a stack's own Override only for an item the catalog never holds (a tome).</remarks>
     public bool TryGetOnlyItem(int entityId, [MaybeNullWhen(false)] out ItemDefinition item)
     {
         item = null;
@@ -27,7 +27,9 @@ public sealed class ItemPileContents(ComponentManager componentManager, ItemCata
             return false;
         }
 
-        var itemId = inventoryStacks.GetReadonlyByDenseIndex(denseIndex).ItemId;
+        ref readonly var firstStack = ref inventoryStacks.GetReadonlyByDenseIndex(denseIndex);
+        var itemId = firstStack.ItemId;
+        var overrideDefinition = firstStack.Override;
         for (denseIndex = inventoryStacks.GetNextDenseIndex(denseIndex); denseIndex != -1; denseIndex = inventoryStacks.GetNextDenseIndex(denseIndex))
         {
             if (inventoryStacks.GetReadonlyByDenseIndex(denseIndex).ItemId != itemId)
@@ -36,6 +38,11 @@ public sealed class ItemPileContents(ComponentManager componentManager, ItemCata
             }
         }
 
-        return items.TryGet(ItemIds.DefinitionIdOf(itemId), out item);
+        if (!items.TryGet(ItemIds.DefinitionIdOf(itemId), out item))
+        {
+            item = overrideDefinition;
+        }
+
+        return item is not null;
     }
 }

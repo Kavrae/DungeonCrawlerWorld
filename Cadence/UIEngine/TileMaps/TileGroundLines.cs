@@ -23,6 +23,38 @@ public static class TileGroundLines
         target.FillRectangle(extendedStart, new Vector2(length + thickness, thickness), MathF.Atan2(direction.Y, direction.X), new Vector2(0f, 0.5f), color, SpriteDrawStyle.Plain);
     }
 
+    /// <summary>Cuts the line from start to end down to its part within margin pixels of a view of viewSize, whose top-left corner is (0, 0); false when none of it is.</summary>
+    public static bool TryCutToView(ref Vector2 start, ref Vector2 end, Vector2 viewSize, float margin)
+    {
+        var span = end - start;
+        var firstFraction = 0f;
+        var lastFraction = 1f;
+        if (!NarrowToRange(start.X, span.X, -margin, viewSize.X + margin, ref firstFraction, ref lastFraction) ||
+            !NarrowToRange(start.Y, span.Y, -margin, viewSize.Y + margin, ref firstFraction, ref lastFraction))
+        {
+            return false;
+        }
+
+        end = start + span * lastFraction;
+        start += span * firstFraction;
+        return true;
+    }
+
+    /// <summary>Narrows the fractions of a line between which its coordinate, starting at start and changing by span along it, is from minimum to maximum; false when it never is.</summary>
+    private static bool NarrowToRange(float start, float span, float minimum, float maximum, ref float firstFraction, ref float lastFraction)
+    {
+        if (span == 0f)
+        {
+            return start >= minimum && start <= maximum;
+        }
+
+        var minimumFraction = (minimum - start) / span;
+        var maximumFraction = (maximum - start) / span;
+        firstFraction = MathF.Max(firstFraction, MathF.Min(minimumFraction, maximumFraction));
+        lastFraction = MathF.Min(lastFraction, MathF.Max(minimumFraction, maximumFraction));
+        return firstFraction <= lastFraction;
+    }
+
     /// <summary>The four edges of the ground from start to end, two opposite corners in tile coordinates (a whole number is a tile's corner), drawn just inside it.</summary>
     public static void DrawOutline<TTarget>(TTarget target, TileScreenTransform transform, Vector2 start, Vector2 end, float thickness, Color color)
         where TTarget : ISpriteDrawTarget

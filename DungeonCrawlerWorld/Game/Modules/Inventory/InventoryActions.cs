@@ -79,6 +79,7 @@ public static class InventoryActions
         a.Name == b.Name &&
         a.Rarity == b.Rarity &&
         a.SpriteId == b.SpriteId &&
+        a.MapSpriteId == b.MapSpriteId &&
         a.Glyph == b.Glyph &&
         a.GlyphColor == b.GlyphColor &&
         a.Description == b.Description &&

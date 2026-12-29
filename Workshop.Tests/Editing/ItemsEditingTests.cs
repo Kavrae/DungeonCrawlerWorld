@@ -370,6 +370,57 @@ public sealed class ItemsEditingTests
         }
     }
 
+    private static ContentInspectorEdit MapSpriteEdit(Guid spriteId) =>
+        new("Change Map sprite", record => record.SetField(ContentPath.Root, SchemaOf(typeof(ItemDefinition)), ItemContent.MapSpriteKey, JsonValue.Create(ContentGuid.Format(spriteId))), ItemContent.MapSpriteKey, ChangesShape: false);
+
+    [TestMethod]
+    public void SettingAMapSprite_IsOneStep_AndClearingItLeavesTheRecordAsItWas()
+    {
+        var (editing, items) = Open();
+        var potion = Named(items, "Health Potion");
+        var original = ContentTable.WriteLine(potion.LastGood, editing.Workspace.Types);
+
+        items.Apply(potion, MapSpriteEdit(BuiltInSpriteIds.Chest));
+        Assert.AreEqual(BuiltInSpriteIds.Chest, potion.LastGood.MapSpriteId);
+        Assert.IsFalse(potion.HasErrors);
+
+        editing.Undo(null);
+        Assert.IsNull(potion.LastGood.MapSpriteId);
+        editing.Redo(null);
+        Assert.AreEqual(BuiltInSpriteIds.Chest, potion.LastGood.MapSpriteId);
+
+        items.Apply(potion, new ContentInspectorEdit("Remove Map sprite", record => record.RemoveField(ContentPath.Root, ItemContent.MapSpriteKey), ItemContent.MapSpriteKey, ChangesShape: true));
+        Assert.IsNull(potion.LastGood.MapSpriteId);
+        Assert.AreEqual(original, ContentTable.WriteLine(potion.LastGood, editing.Workspace.Types));
+    }
+
+    [TestMethod]
+    public void TwoItemsSharingAMapSprite_AreNotWarned_AndBothCountAsItsUsers()
+    {
+        var (editing, items) = Open();
+        var health = Named(items, "Health Potion");
+        var mana = Named(items, "Regular Mana Potion");
+        var warningsBefore = health.AppearanceProblems.Count;
+
+        items.Apply(health, MapSpriteEdit(BuiltInSpriteIds.Chest));
+        items.Apply(mana, MapSpriteEdit(BuiltInSpriteIds.Chest));
+
+        Assert.HasCount(warningsBefore, health.AppearanceProblems);
+        var users = editing.Workspace.UsedByOf(GameContent.SpritesTable, BuiltInSpriteIds.Chest).Select(user => user.Name).ToList();
+        CollectionAssert.IsSubsetOf(new[] { "Health Potion", "Regular Mana Potion" }, users, string.Join(", ", users));
+    }
+
+    [TestMethod]
+    public void AnItemsMapSprite_IsShownRightBelowItsSprite()
+    {
+        var source = new GameInspectorSource(new ContentWorkspace(Session.Value), new UIEngine.UI.ElementPoolService());
+
+        var keys = source.FieldsInDisplayOrder(SchemaOf(typeof(ItemDefinition))).Select(field => field.Key).ToList();
+
+        Assert.AreEqual(keys.IndexOf("sp") + 1, keys.IndexOf(ItemContent.MapSpriteKey));
+        Assert.HasCount(SchemaOf(typeof(ItemDefinition)).Fields.Count, keys.Distinct().ToList());
+    }
+
     [TestMethod]
     public void MakingAWandAPotion_StartsItThrown_AndPassesThePotionRules()
     {

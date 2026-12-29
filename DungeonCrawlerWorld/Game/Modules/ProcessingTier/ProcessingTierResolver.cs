@@ -112,6 +112,18 @@ public sealed class ProcessingTierResolver(DirectComponentPool<ProcessingTierCom
     private (int CellX, int CellY) CenterFor(Vector3Int reference) =>
         WindowCenter ?? (Neighborhoods.CellOf(reference.X), Neighborhoods.CellOf(reference.Y));
 
+    /// <summary>The tier of everything in neighborhood (cellX, cellY) that isn't Local; null before a reference position exists.</summary>
+    public ProcessingTierLevel? NeighborhoodTierOf(int cellX, int cellY)
+    {
+        if (ReferencePosition is not { } reference)
+        {
+            return null;
+        }
+
+        var center = CenterFor(reference);
+        return NeighborhoodTier(System.Math.Max(System.Math.Abs(cellX - center.CellX), System.Math.Abs(cellY - center.CellY)));
+    }
+
     /// <summary>Whether entityId is pinned Local -- see <see cref="PinLocal"/>.</summary>
     public bool IsPinned(int entityId) => _pinnedLocal.Contains(entityId);
 
