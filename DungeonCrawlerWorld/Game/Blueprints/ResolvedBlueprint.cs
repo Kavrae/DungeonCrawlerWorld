@@ -13,7 +13,7 @@ public sealed class ResolvedBlueprint
 {
     private readonly ActionGrant[] _actions;
 
-    internal ResolvedBlueprint(BlueprintDefinition definition, ushort[] buildOrder, ushort[] races, ushort[] classes, ActionGrant[] actions, AuraGrant[] auras, Guid[] immunities, NonBlockingKind[] nonBlocking, EntityAppearance appearance, MapLayer layer, Vector2Byte size, LootboxReward? lootbox, Guid[] contentActionIds, Guid[] contentItemIds, NpcBehaviorGrant[][] behaviorGrantLists, BehaviorModifier[] behaviorModifiers)
+    internal ResolvedBlueprint(BlueprintDefinition definition, ushort[] buildOrder, BlueprintDefinition[] credits, ushort[] races, ushort[] classes, ActionGrant[] actions, AuraGrant[] auras, Guid[] immunities, NonBlockingKind[] nonBlocking, EntityAppearance appearance, MapLayer layer, Vector2Byte size, LootboxReward? lootbox, Guid[] contentActionIds, Guid[] contentItemIds, NpcBehaviorGrant[][] behaviorGrantLists, BehaviorModifier[] behaviorModifiers)
     {
         BehaviorGrantLists = behaviorGrantLists;
         BehaviorModifiers = behaviorModifiers;
@@ -24,6 +24,7 @@ public sealed class ResolvedBlueprint
         Size = size;
         Definition = definition;
         BuildOrder = buildOrder;
+        Credits = credits;
         Races = races;
         Classes = classes;
         _actions = actions;
@@ -43,6 +44,9 @@ public sealed class ResolvedBlueprint
 
     /// <summary>Every definition this one builds, itself last, as registry ids.</summary>
     public IReadOnlyList<ushort> BuildOrder { get; }
+
+    /// <summary>What the grants of each part of BuildOrder are credited to, by the same index: the part itself, or for a class feature the first class that includes it.</summary>
+    public IReadOnlyList<BlueprintDefinition> Credits { get; }
 
     /// <summary>The races it builds, in build order.</summary>
     public IReadOnlyList<ushort> Races { get; }

@@ -176,7 +176,7 @@ public sealed class WorkshopBottomPanel(ElementServices services)
         _usedByTile.IsVisible = isOffered;
         _usesTile.IsVisible = isOffered;
         _changesTile.IsVisible = false;
-        if ((!isOffered && ShownTab != WorkshopBottomPanelTab.ErrorList) || ShownTab == WorkshopBottomPanelTab.Changes)
+        if ((!isOffered && ShownTab is WorkshopBottomPanelTab.UsedBy or WorkshopBottomPanelTab.Uses) || ShownTab == WorkshopBottomPanelTab.Changes)
         {
             ShowTab(WorkshopBottomPanelTab.ErrorList);
         }

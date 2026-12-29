@@ -230,4 +230,18 @@ public sealed class EventBusTests
         Assert.AreEqual(2, firstCount);
         Assert.AreEqual(2, secondCount);
     }
+
+    [TestMethod]
+    public void SubscribeOnce_FiresOnce_ForSeveralBufferedEventsOfOneDispatch()
+    {
+        var bus = new EventBus();
+        var received = new List<int>();
+        bus.SubscribeOnce<BufferedTestEvent>(e => received.Add(e.Value));
+
+        bus.Publish(new BufferedTestEvent(1));
+        bus.Publish(new BufferedTestEvent(2));
+        bus.DispatchBuffered<BufferedTestEvent>();
+
+        CollectionAssert.AreEqual(new[] { 1 }, received);
+    }
 }

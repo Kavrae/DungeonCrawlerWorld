@@ -56,6 +56,7 @@ public sealed class DebugTabView(DebugTabServices services, WorkshopDebugging de
         Reports.Open(sectionBounds);
         ShowSection(Section);
         debugging.GameLaunched += ShowLiveOnLaunch;
+        debugging.CommittingTypedOptions += Launch.CommitTypedText;
     }
 
     /// <summary>A launch from Launch Settings goes on to show what the game reports.</summary>
@@ -113,7 +114,9 @@ public sealed class DebugTabView(DebugTabServices services, WorkshopDebugging de
 
     public void Close()
     {
+        Launch.CommitTypedText();
         debugging.GameLaunched -= ShowLiveOnLaunch;
+        debugging.CommittingTypedOptions -= Launch.CommitTypedText;
         debugging.ShowsReports = false;
         DebugTabElements.Close(services, _switch);
         DebugTabElements.Close(services, Launch.Window);

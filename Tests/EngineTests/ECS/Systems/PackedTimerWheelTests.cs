@@ -438,4 +438,17 @@ public sealed class PackedTimerWheelTests
 
         Assert.AreEqual(0, wheel.PendingCount);
     }
+
+    [TestMethod]
+    public void ATimerCopiedToAnotherEntity_FiresThereToo()
+    {
+        var pool = CreatePool();
+        var wheel = new PackedTimerWheel<Burn>(pool, SimulationScope.Unscoped);
+        pool.Add(3, new Burn { NextTickFrame = 5, Stacks = 1 });
+
+        pool.Add(4, pool.GetReadonly(3));
+        pool.Remove(3);
+
+        CollectionAssert.AreEqual(new[] { (5L, 4) }, Run(wheel, pool, 0, 30));
+    }
 }

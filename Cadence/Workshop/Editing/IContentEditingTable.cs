@@ -73,6 +73,9 @@ public interface IContentEditingTable
     /// <summary>The records taken away (Delete, a New undone) that a publish takes out of master and Drafts.</summary>
     IReadOnlyList<Guid> PendingRemovals { get; }
 
+    /// <summary>Master's line for id, held or taken away, as the Workshop last read or wrote it; null when master didn't hold it.</summary>
+    string? OpenedMasterLineOf(Guid id);
+
     /// <summary>The records taken away that master doesn't hold, which a save to Drafts takes out of Drafts.</summary>
     IReadOnlyList<Guid> PendingDraftRemovals { get; }
 
@@ -103,8 +106,8 @@ public interface IContentEditingTable
     /// <summary>The table file of every record held here that differs from master and would load as it stands -- each written as the codec writes it, disabled ones with their replacement -- and a disabled line for each master record deleted and not yet published, so a build over it leaves that record out; null when none.</summary>
     string? HeldEditsText();
 
-    /// <summary>After a save wrote the files: each record is what it was saved as, each removal is gone from them, and each of removalLines is saved as deleted -- kept out of master by a publish when removalReasons gives why.</summary>
-    void CompleteSave(IReadOnlyList<ContentSaveResult> results, IReadOnlyList<Guid> removed, IReadOnlyList<Guid> removalLines, IReadOnlyDictionary<Guid, IReadOnlyList<string>> removalReasons);
+    /// <summary>After a save wrote the files: each record is what it was saved as, each removal is gone from them, and each of removalLines is saved as deleted -- kept out of master by a publish when removalReasons gives why, and movedRemovals master's line when it was that the line had changed on disk.</summary>
+    void CompleteSave(IReadOnlyList<ContentSaveResult> results, IReadOnlyList<Guid> removed, IReadOnlyList<Guid> removalLines, IReadOnlyDictionary<Guid, IReadOnlyList<string>> removalReasons, IReadOnlyDictionary<Guid, MovedMasterLine> movedRemovals);
 
     /// <summary>Its records that name any of tableName's ids, with the one named and the field naming it; one pass however many ids are asked about.</summary>
     IEnumerable<(Guid NamedId, Guid Id, string Name, string FieldPath)> ReferencesTo(string tableName, IReadOnlySet<Guid> ids);

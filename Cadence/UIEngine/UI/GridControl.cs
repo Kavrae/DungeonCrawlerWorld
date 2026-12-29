@@ -106,6 +106,7 @@ public sealed class GridControl(ElementServices services)
         _searchGhostText = searchGhostText;
         _countsSelection = countsSelection;
         _shownCount = default;
+        _searchFilter.Reset();
     }
 
     /// <summary>

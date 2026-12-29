@@ -10,7 +10,7 @@ most two permanent classes.
 | Way | When | How long | Example |
 |---|---|---|---|
 | At spawn | the entity is built | for good | every NPC class |
-| First class | entering floor 3, player chooses | for good | any starting class |
+| First class | entering floor 2, player chooses | for good | any starting class |
 | Subclass | entering floor 6, player chooses | for good, beside its parent class | a derivative of the first class |
 | Another of a group | floors 6 and 9, player chooses | for good | Four Seasons: a second, then a third element |
 | Automatic | entering floor 12 | for good | Four Seasons: the fourth element |
@@ -30,7 +30,7 @@ of applied parts. These have to change:
    still goes when the floor ends.
 3. **Order numbers repeat after a removal.** `AcquisitionOrder` and `AppliedBlueprintComponent.Order` are both the current count.
    With two of the same number, `ClassQueries.CopyTo` skips a class.
-4. **How a class was gained is lost when it goes into a slot.** An achievement class gained before floor 3 would take slot 1 and
+4. **How a class was gained is lost when it goes into a slot.** An achievement class gained before the first class is chosen would take slot 1 and
    count as the primary, so the floor-6 subclass would derive from the wrong class.
 5. **Inspection shows two classes at most:** `EntityHeritage` never reads memberships.
 6. **An NPC's third class becomes a membership.** It should be refused.
@@ -104,7 +104,7 @@ and publishes `ClassesChangedEvent`.
 |---|---|
 | Default | 6: choose a subclass |
 | Four Seasons elements | 6: choose a subclass or another element. 9: choose an element, if 2 are held. 12: gain the last element, if 3 are held |
-| Former Child Actress | every floor from 4: choose a class for this floor. No floor-6 subclass |
+| Former Child Actress | every floor from 3: choose a class for this floor. No floor-6 subclass |
 
 - **Entering a floor makes an offer**, stored on the player until it is taken. A permanent offer waits across floors; a temporary
   one lapses with its floor. Its choices are read live and never include a class held for good.
@@ -129,7 +129,8 @@ records why it is there, so a new kind would add nothing.
 
 Each ends with the tests passing and an in-game check. Tests use classes of their own, never the shipped ones.
 
-**1. Features, and taking a class back.**
+**1. Features, and taking a class back.** Built 2026-12-28, awaiting the in-game check. Admin's removal goes through `ClassGrants`, which
+Phase 2 extends. The player spawns with no class.
 - `StatModifiers` on `BlueprintDefinition`; a facet marking a feature; the configuration checks.
 - Tank and Engineer split into features.
 - `RemoveParts`, removal by grantor for modifiers and immunities, the reason on applied parts, and both order fixes.
@@ -162,7 +163,7 @@ Each ends with the tests passing and an in-game check. Tests use classes of thei
 
 **6. Achievement classes.**
 - The class reward, and Oak Fell with a provisional trigger.
-- *Check:* earn it before floor 3: the floor-6 subclass still comes from the class chosen on floor 3.
+- *Check:* earn it on floor 1: it arrives on floor 2, and the floor-6 subclass still comes from the class chosen on floor 2.
 
 **7. Measure and write up.**
 - A `phase-performance-testing` A/B. Nothing here runs per frame; the cost to watch is building NPCs, whose class modifiers now
@@ -178,9 +179,9 @@ Each ends with the tests passing and an in-game check. Tests use classes of thei
 ## Questions, with what I'll do unless told otherwise
 1. **How likely is each Former Child Actress effect to be kept?** 25%, the same for every feature, set on her rule.
 2. **Which temporary classes can she pick, and from which floor?** Any starting class she doesn't hold, the player choosing, from
-   floor 4 (the floor after she takes the class).
-3. **Should the player still spawn as a Tank?** Yes, until the selection window exists. It counts as held but not as the first
-   class, so floor 3 still offers one.
+   floor 3 (the floor after she takes the class).
+3. **Should the player still spawn as a Tank?** Answered: no. No crawler has a class before floor 2, the player and NPC crawlers
+   alike, so the player spawns with none and an achievement class earned on floor 1 is granted on entering floor 2.
 4. **Do NPCs with two classes get combinations?** Yes.
 5. **If a Four Seasons player takes a subclass on floor 6, do the later elements stop?** Yes: floors 9 and 12 need two and three
    elements already held.

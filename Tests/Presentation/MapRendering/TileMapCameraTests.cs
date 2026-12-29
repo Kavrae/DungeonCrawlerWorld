@@ -11,6 +11,15 @@ namespace Tests.Presentation.MapRendering;
 [TestClass]
 public sealed class TileMapCameraTests
 {
+    /// <summary>The tiles of each axis that may lie outside the view, which the last scroll position doesn't count.</summary>
+    private const int SpareTiles = 2;
+
+    private static Point TileAtViewCentre(TileMapCamera camera, Vector2 viewSize)
+    {
+        Assert.IsTrue(camera.TryGetHoveredTile(new Point((int)(viewSize.X / 2f), (int)(viewSize.Y / 2f)), Vector2.Zero, out var tile));
+        return tile;
+    }
+
     /// <summary>36-pixel tiles in a 360-pixel view: 12 columns and rows, with the +2 partial-tile margin.</summary>
     private static TileMapCamera CameraOverCentredMap()
     {
@@ -140,7 +149,7 @@ public sealed class TileMapCameraTests
 
         camera.ScrollBy(new Point(-5000, 5000));
 
-        Assert.AreEqual(new Point(-1024, 1024 - camera.TileRows), camera.CurrentScrollPosition);
+        Assert.AreEqual(new Point(-1024, 1024 - (camera.TileRows - SpareTiles)), camera.CurrentScrollPosition);
     }
 
     /// <summary>Half a tile of drag west of a negative scroll position lands one whole tile further west plus half a tile of offset -- the whole-tile part floors rather than truncating toward zero, so the offset never goes negative.</summary>
@@ -168,15 +177,15 @@ public sealed class TileMapCameraTests
 
         map.LoadNeighborhood(1, 0);
         camera.ScrollBy(new Point(5000, 0));
-        Assert.AreEqual(1024 - camera.TileColumns, camera.CurrentScrollPosition.X, "Still the old limits.");
+        Assert.AreEqual(1024 - (camera.TileColumns - SpareTiles), camera.CurrentScrollPosition.X, "Still the old limits.");
 
         Assert.IsTrue(camera.RefreshScrollLimitsIfBoundsChanged());
         camera.ScrollBy(new Point(5000, 0));
-        Assert.AreEqual(2048 - camera.TileColumns, camera.CurrentScrollPosition.X);
+        Assert.AreEqual(2048 - (camera.TileColumns - SpareTiles), camera.CurrentScrollPosition.X);
 
         map.UnloadNeighborhood(1, 0);
         Assert.IsTrue(camera.RefreshScrollLimitsIfBoundsChanged());
-        Assert.AreEqual(1024 - camera.TileColumns, camera.CurrentScrollPosition.X);
+        Assert.AreEqual(1024 - (camera.TileColumns - SpareTiles), camera.CurrentScrollPosition.X);
     }
 
     [TestMethod]
@@ -195,10 +204,10 @@ public sealed class TileMapCameraTests
         camera.Initialize(new Vector2(360, 360));
 
         camera.ScrollBy(new Point(5000, -5000));
-        Assert.AreEqual(new Point(1024 - camera.TileColumns, 0), camera.CurrentScrollPosition);
+        Assert.AreEqual(new Point(1024 - (camera.TileColumns - SpareTiles), 0), camera.CurrentScrollPosition);
 
         Assert.IsTrue(camera.TryGetHoveredTile(new Point(37, 37), Vector2.Zero, out var hovered));
-        Assert.AreEqual(new Point(1024 - camera.TileColumns + 1, 1), hovered);
+        Assert.AreEqual(new Point(1024 - (camera.TileColumns - SpareTiles) + 1, 1), hovered);
     }
 
     [TestMethod]
@@ -243,11 +252,11 @@ public sealed class TileMapCameraTests
         camera.CenterOn(new Point(100, -200));
 
         camera.SetTileScale(18);
-        Assert.AreEqual(new Point(100, -200), camera.CurrentScrollPosition + new Point(camera.TileColumns / 2, camera.TileRows / 2));
+        Assert.AreEqual(new Point(100, -200), TileAtViewCentre(camera, new Vector2(360, 360)));
 
         camera.ScrollBy(new Point(5000, 5000));
         camera.SetTileScale(9);
-        Assert.AreEqual(new Point(1024 - camera.TileColumns, 1024 - camera.TileRows), camera.CurrentScrollPosition);
+        Assert.AreEqual(new Point(1024 - (camera.TileColumns - SpareTiles), 1024 - (camera.TileRows - SpareTiles)), camera.CurrentScrollPosition);
     }
 
     [TestMethod]
@@ -256,7 +265,7 @@ public sealed class TileMapCameraTests
         var camera = TestMapCameras.Over(TestWorlds.Create(new Map(new MapBounds(0, 0, 100, 5, 1))));
         camera.Initialize(new Vector2(1256, 400));
         camera.ScrollBy(new Point(100_000, 0));
-        Assert.AreEqual(new Point(64, 0), camera.CurrentScrollPosition);
+        Assert.AreEqual(new Point(66, 0), camera.CurrentScrollPosition);
 
         camera.SetTileScale(9);
 
@@ -275,6 +284,6 @@ public sealed class TileMapCameraTests
 
         Assert.AreSame(typeof(StretchedThreeQuarterProjection), camera.Projection.GetType());
         Assert.AreEqual(Vector2.Zero, camera.RenderPixelOffset);
-        Assert.AreEqual(new Point(100, -200), camera.CurrentScrollPosition + new Point(camera.TileColumns / 2, camera.TileRows / 2));
+        Assert.AreEqual(new Point(100, -200), TileAtViewCentre(camera, new Vector2(360, 360)));
     }
 }

@@ -71,6 +71,12 @@ public sealed class FieldRow(ElementServices services)
 
     private FieldEditorDescription _description = new(string.Empty, FieldValueKind.Text);
     private FieldValue _value;
+
+    /// <summary>Whether ShowValue gave a value the editor doesn't show yet, since it has focus and may be typed in.</summary>
+    private bool _isValueHeldBack;
+
+    /// <summary>Whether the owner is answering this row (an edit, a revert or an action), so a value it shows now replaces even what is typed.</summary>
+    private bool _isOwnerAnswering;
     private string _committedText = string.Empty;
     private Color _labelColor = WindowPalette.ControlLabelTextColor;
     private Element _editor = null!;
@@ -114,6 +120,8 @@ public sealed class FieldRow(ElementServices services)
         _description = description;
         _value = value;
         _committedText = IsTextKind ? value.Text : string.Empty;
+        _isValueHeldBack = false;
+        _isOwnerAnswering = false;
         _revertRequested = false;
         _actionRequested = null;
         _isChangeMarked = false;
@@ -235,8 +243,8 @@ public sealed class FieldRow(ElementServices services)
     public bool RevertUncommitted() => _editor switch
     {
         SearchableChoiceField searchable => searchable.RevertTypedText(),
-        NumericField numeric when numeric.OriginalText != FormatNumber(numeric.Value) => RevertNumber(numeric),
-        ColorField color when color.OriginalText != ColorField.Format(color.Value) => RevertColor(color),
+        NumericField numeric => numeric.RevertTypedText(),
+        ColorField color => color.RevertTypedText(),
         TextBox textBox when _description.Kind is FieldValueKind.Text or FieldValueKind.MultilineText && textBox.OriginalText != _committedText => RevertText(textBox),
         _ => false,
     };
@@ -248,12 +256,14 @@ public sealed class FieldRow(ElementServices services)
         {
             case SearchableChoiceField searchable:
                 return searchable.CommitTypedText();
-            case NumericField numeric when numeric.OriginalText != FormatNumber(numeric.Value):
+            case NumericField numeric when numeric.HasTypedText:
                 numeric.CommitTypedText();
                 return true;
-            case ColorField color when color.OriginalText != ColorField.Format(color.Value):
+            case ColorField color when color.HasTypedText:
                 color.CommitTypedText();
                 return true;
+            case NumericField or ColorField:
+                return false;
             case TextBox textBox when _description.Kind is FieldValueKind.Text or FieldValueKind.MultilineText && textBox.OriginalText != _committedText:
                 CommitText(textBox);
                 return true;
@@ -274,15 +284,23 @@ public sealed class FieldRow(ElementServices services)
         RefitLabel();
     }
 
-    /// <summary>Shows a new value that came from outside (the owner's data changed), raising nothing; an editor that has focus keeps what is being typed.</summary>
+    /// <summary>Shows a new value that came from outside (the owner's data changed), raising nothing.</summary>
+    /// <remarks>An editor that is typed in and has focus keeps its text and shows the value once focus leaves, except when the owner shows it in answer to this row's own event: an edit refused is put back at once.</remarks>
     public void ShowValue(FieldValue value)
     {
         _value = value;
-        if (_editor.IsFocused)
+        if (_editor is TextBox { IsFocused: true } && !_isOwnerAnswering)
         {
+            _isValueHeldBack = true;
             return;
         }
 
+        ShowInEditor(value);
+    }
+
+    private void ShowInEditor(FieldValue value)
+    {
+        _isValueHeldBack = false;
         switch (_editor)
         {
             case SearchableChoiceField searchable:
@@ -296,7 +314,11 @@ public sealed class FieldRow(ElementServices services)
                 break;
             case TextBox textBox:
                 _committedText = value.Text;
-                textBox.SetTextShowingStart(value.Text);
+                if (textBox.OriginalText != value.Text)
+                {
+                    textBox.SetTextShowingStart(value.Text);
+                }
+
                 break;
             case TextWindow label:
                 label.UpdateText(value.Text);
@@ -309,7 +331,7 @@ public sealed class FieldRow(ElementServices services)
                 dropdown.SetSelectedIndex(value.ChoiceIndex);
                 break;
             case MultiChoiceField multiChoice:
-                multiChoice.Configure(_description.Choices, value.ChoiceIndices ?? []);
+                multiChoice.SetChosen(value.ChoiceIndices ?? []);
                 break;
             case TreeChoiceField tree:
                 tree.SetChosen(ChosenIn(value));
@@ -317,17 +339,26 @@ public sealed class FieldRow(ElementServices services)
         }
     }
 
-    private bool RevertNumber(NumericField numeric)
+    private void Commit(FieldValue value)
     {
-        numeric.SetValue(numeric.Value);
-        return true;
+        _value = value;
+        _isValueHeldBack = false;
+        AskOwner(() => Committed?.Invoke(value));
     }
 
-    private static bool RevertColor(ColorField color)
+    private void AskOwner(Action raise)
     {
-        color.SetValue(color.Value);
-        return true;
+        _isOwnerAnswering = true;
+        try
+        {
+            raise();
+        }
+        finally
+        {
+            _isOwnerAnswering = false;
+        }
     }
+
 
     private bool RevertText(TextBox textBox)
     {
@@ -552,21 +583,21 @@ public sealed class FieldRow(ElementServices services)
         }
 
         _committedText = textBox.OriginalText;
-        Committed?.Invoke(FieldValue.OfText(_committedText));
+        Commit(FieldValue.OfText(_committedText));
     }
 
     private NumericField CreateNumericField()
     {
         var field = ElementPoolService.CreateElement<NumericField>(this, EditorOptions());
         field.Configure(_value.Number, _description.Minimum, _description.Maximum, _description.Step, NumberDecimalPlaces);
-        field.ValueChanged += value => Committed?.Invoke(FieldValue.OfNumber(value));
+        field.ValueChanged += value => Commit(FieldValue.OfNumber(value));
         return field;
     }
 
     private Toggle CreateToggle()
     {
         var toggle = ElementPoolService.CreateElement<Toggle>(this, EditorOptions(showBorder: false, isTransparent: true));
-        toggle.Configure(_value.Boolean, ToggleOnColor, WindowPalette.EditableControlBackground, isOn => Committed?.Invoke(FieldValue.OfBoolean(isOn)));
+        toggle.Configure(_value.Boolean, ToggleOnColor, WindowPalette.EditableControlBackground, isOn => Commit(FieldValue.OfBoolean(isOn)));
         return toggle;
     }
 
@@ -575,7 +606,7 @@ public sealed class FieldRow(ElementServices services)
         var field = ElementPoolService.CreateElement<DropdownField>(this, EditorOptions());
         field.SetOptions(_description.Choices, _value.ChoiceIndex);
         field.Placeholder = NoSelectionPlaceholder;
-        field.SelectionChanged += index => Committed?.Invoke(FieldValue.OfChoice(index, _description.Choices[index].Text));
+        field.SelectionChanged += index => Commit(FieldValue.OfChoice(index, _description.Choices[index].Text));
         return field;
     }
 
@@ -585,7 +616,7 @@ public sealed class FieldRow(ElementServices services)
         field.Configure(_description.Choices, _value.ChoiceIndex, _description.AllowsFreeText, _value.Text);
         field.GhostText = NoSelectionPlaceholder;
         field.GhostTextColor = WindowPalette.GhostTextOnLightColor;
-        field.Chosen += (index, text) => Committed?.Invoke(FieldValue.OfChoice(index, text));
+        field.Chosen += (index, text) => Commit(FieldValue.OfChoice(index, text));
         return field;
     }
 
@@ -594,7 +625,7 @@ public sealed class FieldRow(ElementServices services)
         var field = ElementPoolService.CreateElement<MultiChoiceField>(this, EditorOptions());
         field.Configure(_description.Choices, _value.ChoiceIndices ?? []);
         field.Placeholder = NoneChosenPlaceholder;
-        field.ChoicesChanged += indices => Committed?.Invoke(FieldValue.OfChoices(indices));
+        field.ChoicesChanged += indices => Commit(FieldValue.OfChoices(indices));
         return field;
     }
 
@@ -604,7 +635,7 @@ public sealed class FieldRow(ElementServices services)
         var field = ElementPoolService.CreateElement<TreeChoiceField>(this, EditorOptions());
         field.Configure(nodes, allowsSeveral, ChosenIn(_value));
         field.Placeholder = allowsSeveral ? NoneChosenPlaceholder : NoSelectionPlaceholder;
-        field.ChoicesChanged += indices => Committed?.Invoke(allowsSeveral ? FieldValue.OfChoices(indices) : FieldValue.OfChoice(indices[0], _description.Choices[indices[0]].Text));
+        field.ChoicesChanged += indices => Commit(allowsSeveral ? FieldValue.OfChoices(indices) : FieldValue.OfChoice(indices[0], _description.Choices[indices[0]].Text));
         return field;
     }
 
@@ -615,7 +646,7 @@ public sealed class FieldRow(ElementServices services)
     {
         var field = ElementPoolService.CreateElement<ColorField>(this, EditorOptions());
         field.Configure(_value.Color);
-        field.ValueChanged += color => Committed?.Invoke(FieldValue.OfColor(color));
+        field.ValueChanged += color => Commit(FieldValue.OfColor(color));
         return field;
     }
 
@@ -623,16 +654,21 @@ public sealed class FieldRow(ElementServices services)
     {
         base.Update(gameTime);
 
+        if (_isValueHeldBack && !_editor.IsFocused && _editor is not SearchableChoiceField { HasTypedText: true })
+        {
+            ShowInEditor(_value);
+        }
+
         if (_revertRequested)
         {
             _revertRequested = false;
-            RevertRequested?.Invoke();
+            AskOwner(() => RevertRequested?.Invoke());
         }
 
         if (_actionRequested is { } requested)
         {
             _actionRequested = null;
-            ActionRequested?.Invoke(requested);
+            AskOwner(() => ActionRequested?.Invoke(requested));
         }
     }
 

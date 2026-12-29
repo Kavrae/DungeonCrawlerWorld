@@ -143,6 +143,21 @@ public sealed class NumericField(ElementServices services, CursorTextContent? cu
         return base.OnContentClickAction(mousePosition);
     }
 
+    /// <summary>Whether what is typed isn't yet the value.</summary>
+    public bool HasTypedText => OriginalText != Format(Value);
+
+    /// <summary>Shows the value again in place of anything typed; false when nothing was.</summary>
+    public bool RevertTypedText()
+    {
+        if (!HasTypedText)
+        {
+            return false;
+        }
+
+        SetValue(Value);
+        return true;
+    }
+
     /// <summary>Takes what is typed as the value now (clamped and rounded; text that isn't a number shows the value again), as leaving the field or Enter does -- for an owner that reads Value on a press that doesn't move focus.</summary>
     public void CommitTypedText()
     {
@@ -182,7 +197,8 @@ public sealed class NumericField(ElementServices services, CursorTextContent? cu
         ValueChanged?.Invoke(Value);
     }
 
-    private double Normalize(double value) => System.Math.Clamp(System.Math.Round(value, _decimalPlaces, MidpointRounding.AwayFromZero), _minimum, _maximum);
+    /// <remarks>Adding zero turns a negative zero, which would show as -0, into zero.</remarks>
+    private double Normalize(double value) => System.Math.Clamp(System.Math.Round(value, _decimalPlaces, MidpointRounding.AwayFromZero), _minimum, _maximum) + 0d;
 
     private string Format(double value) => value.ToString("F" + _decimalPlaces.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
 

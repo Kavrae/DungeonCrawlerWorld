@@ -7,15 +7,20 @@ namespace UIEngine.Rendering;
 /// <remarks>The sprite effect samples a texture with more than one level linearly between its mip levels (SpriteEffectBatch); a texture with one level is pixel art, sampled point by point.</remarks>
 public static class SmoothTextures
 {
-    /// <summary>A texture of pixels with mip levels, premultiplied. pixels is premultiplied in place.</summary>
-    public static Texture2D WithMipmaps(GraphicsDevice graphicsDevice, Color[] pixels, int width, int height)
+    /// <summary>Multiplies each pixel's colour by its alpha, in place: what SpriteEffectBatch blends every texture as.</summary>
+    public static void Premultiply(Color[] pixels)
     {
         for (var index = 0; index < pixels.Length; index++)
         {
             var pixel = pixels[index];
             pixels[index] = new Color(pixel.R * pixel.A / 255, pixel.G * pixel.A / 255, pixel.B * pixel.A / 255, pixel.A);
         }
+    }
 
+    /// <summary>A texture of pixels with mip levels, premultiplied. pixels is premultiplied in place.</summary>
+    public static Texture2D WithMipmaps(GraphicsDevice graphicsDevice, Color[] pixels, int width, int height)
+    {
+        Premultiply(pixels);
         var texture = new Texture2D(graphicsDevice, width, height, mipMap: true, SurfaceFormat.Color);
         texture.SetData(0, null, pixels, 0, pixels.Length);
         for (var level = 1; level < texture.LevelCount; level++)

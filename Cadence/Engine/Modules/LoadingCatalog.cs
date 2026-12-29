@@ -70,13 +70,28 @@ public class LoadingCatalog<T, TSummary>(Func<T, Guid> idSelector, Func<T, TSumm
         }
     }
 
+    /// <summary>The definition registered under id, or that a source makes for it, else the same for each Guid its redirects lead to, in order.</summary>
     public override bool TryGet(Guid id, [MaybeNullWhen(false)] out T definition)
     {
-        if (base.TryGet(id, out definition))
+        for (var hops = 0; hops <= RedirectCount; hops++)
         {
-            return true;
+            if (TryGetRegistered(id, out definition) || TryResolveFromSources(id, out definition))
+            {
+                return true;
+            }
+
+            if (!TryGetRedirect(id, out id))
+            {
+                return false;
+            }
         }
 
+        definition = default;
+        return false;
+    }
+
+    private bool TryResolveFromSources(Guid id, [MaybeNullWhen(false)] out T definition)
+    {
         foreach (var definitionSource in _definitionSources)
         {
             if (definitionSource.TryResolve(id, out definition))
@@ -85,6 +100,7 @@ public class LoadingCatalog<T, TSummary>(Func<T, Guid> idSelector, Func<T, TSumm
             }
         }
 
+        definition = default;
         return false;
     }
 

@@ -49,6 +49,15 @@ public class Catalog<T>(Func<T, Guid> idSelector)
     /// <summary>Makes from resolve to whatever to resolves to, whenever nothing is registered under from.</summary>
     public void AddRedirect(Guid from, Guid to) => _redirects[from] = to;
 
+    /// <summary>The definition registered under id itself, following no redirect.</summary>
+    protected bool TryGetRegistered(Guid id, [MaybeNullWhen(false)] out T definition) => _definitionsById.TryGetValue(id, out definition);
+
+    /// <summary>How many redirects there are, so how many hops a chain of them can take before it is a cycle.</summary>
+    protected int RedirectCount => _redirects.Count;
+
+    /// <summary>The Guid id redirects to, one hop.</summary>
+    protected bool TryGetRedirect(Guid id, out Guid target) => _redirects.TryGetValue(id, out target);
+
     /// <summary>Whether any Guid redirects to another: with none, every Guid resolves to itself (ResolveId).</summary>
     public bool HasRedirects => _redirects.Count > 0;
 

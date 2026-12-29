@@ -50,9 +50,10 @@ public readonly record struct SpriteCellSelection(int PartIndex, int CellIndex)
         return index < 0 ? cells[0] : cells[((index + step) % cells.Count + cells.Count) % cells.Count];
     }
 
-    /// <summary>Whether it names a slot of one of view's linked parts, empty or filled.</summary>
+    /// <summary>Whether it names a slot of one of view's linked parts, empty or filled -- up to the end of its last variant set, past the cells listed so far.</summary>
     public bool IsSlotIn(SpriteEntryView view) =>
-        PartIndex >= 0 && PartIndex < view.Parts.Count && view.Parts[PartIndex].Layout is not null && CellIndex >= 0 && CellIndex < view.Parts[PartIndex].Part.Cells.Count;
+        PartIndex >= 0 && PartIndex < view.Parts.Count && view.Parts[PartIndex] is { Layout: { } layout } part
+        && CellIndex >= 0 && CellIndex < SpriteCellPicker.SetsShown(part.Part.Cells.Count, layout) * layout.SlotCount;
 
     /// <summary>The cell it names in view; null when view has no such part or cell, or that slot is empty.</summary>
     public SpriteManifestCell? CellIn(SpriteEntryView view) =>

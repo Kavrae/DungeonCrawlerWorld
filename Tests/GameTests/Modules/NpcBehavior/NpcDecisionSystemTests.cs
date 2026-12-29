@@ -376,7 +376,7 @@ public sealed class NpcDecisionSystemTests
 
         Assert.AreNotEqual(spawnSetId, appliedSetId);
         Assert.AreEqual(appliedSetId, decisions.GetReadonly(goblin).BehaviorSetId);
-        Assert.AreEqual(session.Build.Context.Definitions.Compose(Goblin.Id, Engineer.Id), appliedSetId);
+        Assert.AreEqual(session.Build.Context.Definitions.Compose(Goblin.Id, Engineer.QuickHands.Id, Engineer.Id), appliedSetId);
     }
 
     [TestMethod]

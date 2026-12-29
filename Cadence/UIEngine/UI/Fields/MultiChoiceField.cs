@@ -36,6 +36,21 @@ public sealed class MultiChoiceField(ElementServices services, DropdownControlle
         ShowChosen();
     }
 
+    /// <summary>Shows other chosen choices, in an open list too, without raising ChoicesChanged -- the owner's own data changed.</summary>
+    public void SetChosen(IEnumerable<int> chosenIndices)
+    {
+        var chosen = chosenIndices.Where(index => index >= 0 && index < _choices.Count).ToHashSet();
+        if (_chosen.SetEquals(chosen))
+        {
+            return;
+        }
+
+        _chosen.Clear();
+        _chosen.UnionWith(chosen);
+        ShowChosen();
+        dropdowns.ReplaceOptions(this, BuildOptions());
+    }
+
     protected internal override void OnClosed()
     {
         CloseList();
@@ -57,13 +72,18 @@ public sealed class MultiChoiceField(ElementServices services, DropdownControlle
             return;
         }
 
+        dropdowns.OpenBelow(this, BuildOptions(), -1, DropdownField.ListMaximumHeight, OnChecksChanged);
+    }
+
+    private DropdownOption[] BuildOptions()
+    {
         var options = new DropdownOption[_choices.Count];
         for (var index = 0; index < _choices.Count; index++)
         {
             options[index] = new DropdownOption(_choices[index], null, Enabled: true, static () => { }) { IsChecked = _chosen.Contains(index) };
         }
 
-        dropdowns.OpenBelow(this, options, -1, DropdownField.ListMaximumHeight, OnChecksChanged);
+        return options;
     }
 
     private void OnChecksChanged(IReadOnlyList<int> checkedIndices)

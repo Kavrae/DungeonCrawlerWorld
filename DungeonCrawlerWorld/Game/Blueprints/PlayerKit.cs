@@ -19,16 +19,14 @@ using Microsoft.Xna.Framework;
 namespace Game.Blueprints;
 
 /// <summary>
-/// Everything the player has that its race and class don't give it: its own name, '@'/Player-sprite
+/// Everything the player has that its race doesn't give it: its own name, '@'/Player-sprite
 /// look and PlayerControlled movement, its starting actions, hotkey bindings, inventory and permanent
 /// modifiers.
 /// </summary>
 /// <remarks>
-/// The last part the Player blueprint includes (Human, then Tank, then this), so it runs after both and can
-/// override what they merged -- the overrides-after-parts pattern any part layered on top of a race
-/// and a class uses. Tank runs after Human for the same reason: it sees the body parts Human granted
-/// and takes its Complex-health path rather than its own standalone Simple baseline (see Tank's own
-/// doc comment). The player's CrawlerComponent is its spawn request's (Crawler), not this part's -- see
+/// The last part the Player blueprint includes (Human, then this), so it runs after Human and can
+/// override what it merged -- the overrides-after-parts pattern any part layered on top of a race uses.
+/// The player's CrawlerComponent is its spawn request's (Crawler), not this part's -- see
 /// FloorBuilder.CreatePlayer; a crawler's number belongs to the run, not to what it is made of.
 /// </remarks>
 public static class PlayerKit

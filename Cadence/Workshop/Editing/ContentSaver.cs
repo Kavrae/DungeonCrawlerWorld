@@ -24,10 +24,11 @@ public sealed class ContentSaver(ContentSaveSource source, IReadOnlyList<IConten
     public ContentSaveReport Save(IReadOnlySet<ContentRecordKey>? only, bool publishes)
     {
         var removalReasons = new Dictionary<ContentRecordKey, IReadOnlyList<string>>();
+        var movedRemovals = new Dictionary<ContentRecordKey, MovedMasterLine>();
         var saves = new List<TableSave>();
         try
         {
-            saves.AddRange(Plan(only, publishes, removalReasons));
+            saves.AddRange(Plan(only, publishes, removalReasons, movedRemovals));
             foreach (var save in saves)
             {
                 save.Writes.Stage();
@@ -66,7 +67,8 @@ public sealed class ContentSaver(ContentSaveSource source, IReadOnlyList<IConten
 
             var tableName = save.Table.TableName;
             var tableReasons = removalReasons.Where(reason => reason.Key.TableName == tableName).ToDictionary(reason => reason.Key.Id, reason => reason.Value);
-            save.Table.CompleteSave(save.Results, save.Removals, save.RemovalLines, tableReasons);
+            var tableMoved = movedRemovals.Where(moved => moved.Key.TableName == tableName).ToDictionary(moved => moved.Key.Id, moved => moved.Value);
+            save.Table.CompleteSave(save.Results, save.Removals, save.RemovalLines, tableReasons, tableMoved);
             saved.AddRange(save.Results);
             removedCount += save.Removals.Count + save.RemovalLines.Count(id => !tableReasons.ContainsKey(id));
         }
@@ -74,8 +76,8 @@ public sealed class ContentSaver(ContentSaveSource source, IReadOnlyList<IConten
         return new ContentSaveReport(saved, removedCount, removalReasons, writeFailure);
     }
 
-    /// <summary>Where each record and deletion a save takes goes -- tried in a build of master first when publishes -- as each table's part, with the writes of its files; removalReasons gets why each deletion a publish refused was kept in Drafts.</summary>
-    private List<TableSave> Plan(IReadOnlySet<ContentRecordKey>? only, bool publishes, Dictionary<ContentRecordKey, IReadOnlyList<string>> removalReasons)
+    /// <summary>Where each record and deletion a save takes goes -- tried in a build of master first when publishes -- as each table's part, with the writes of its files; removalReasons gets why each deletion a publish refused was kept in Drafts, movedRemovals master's line for each whose line had changed on disk.</summary>
+    private List<TableSave> Plan(IReadOnlySet<ContentRecordKey>? only, bool publishes, Dictionary<ContentRecordKey, IReadOnlyList<string>> removalReasons, Dictionary<ContentRecordKey, MovedMasterLine> movedRemovals)
     {
         var master = ReadMaster(publishes);
         var entries = tables.SelectMany(table => table.SaveEntries(IdsOf(table, only), publishes)).ToList();
@@ -88,6 +90,7 @@ public sealed class ContentSaver(ContentSaveSource source, IReadOnlyList<IConten
         if (publishes)
         {
             RefuseMovedMaster(master, candidates, reasons, movedMaster);
+            RefuseMovedRemovals(master, removals, removalLines, removalReasons, movedRemovals);
             RefuseDraftReferences(candidates, removals, reasons);
             if (RefuseTrialFailures(master, candidates, removals, reasons) is { } refusal)
             {
@@ -172,6 +175,28 @@ public sealed class ContentSaver(ContentSaveSource source, IReadOnlyList<IConten
             reasons[KeyOf(candidate)].Add(MasterMovedReason);
             movedMaster[KeyOf(candidate)] = lineNow;
             candidates.Remove(candidate);
+        }
+    }
+
+    /// <summary>Takes out of removals each deletion whose master line on disk isn't the one it was deleted from, and records it in Drafts instead, with why and the line found. One master no longer holds has nothing left to lose.</summary>
+    private void RefuseMovedRemovals(MasterReading master, Dictionary<string, List<Guid>> removals, Dictionary<string, List<Guid>> removalLines, Dictionary<ContentRecordKey, IReadOnlyList<string>> removalReasons, Dictionary<ContentRecordKey, MovedMasterLine> movedRemovals)
+    {
+        foreach (var table in tables)
+        {
+            var (_, lines) = master.Tables[table.TableName];
+            foreach (var id in removals[table.TableName].ToList())
+            {
+                if (!lines.TryGetLine(id, out var lineNow) || lineNow == table.OpenedMasterLineOf(id))
+                {
+                    continue;
+                }
+
+                var key = new ContentRecordKey(table.TableName, id);
+                removals[table.TableName].Remove(id);
+                removalLines[table.TableName].Add(id);
+                removalReasons[key] = [MasterMovedReason];
+                movedRemovals[key] = new MovedMasterLine(lineNow);
+            }
         }
     }
 
@@ -284,7 +309,7 @@ public sealed class ContentSaver(ContentSaveSource source, IReadOnlyList<IConten
     /// <summary>
     /// The writes of one table's master and drafts files, from master as read: each published record's line put in master
     /// and its draft removed, each drafted record's line put in Drafts (or its draft removed, when it is master's record as
-    /// it stands), each removal taken out of both, each of removalLines recorded in Drafts as deleted -- every other line
+    /// it stands or as it was opened: nothing is edited, whatever master became since), each removal taken out of both, each of removalLines recorded in Drafts as deleted -- every other line
     /// kept, and a file that wouldn't change left alone.
     /// </summary>
     private static ContentFileWrites PlanWrites((ContentTableFiles Files, ContentTableLines Lines) masterTable, IReadOnlyList<ContentSaveResult> results, Dictionary<ContentRecordKey, ContentSaveEntry> entries, IReadOnlyList<Guid> removals, IReadOnlyList<Guid> removalLines)
@@ -304,7 +329,8 @@ public sealed class ContentSaver(ContentSaveSource source, IReadOnlyList<IConten
             }
 
             var entry = entries[new ContentRecordKey(result.TableName, result.Id)];
-            if (master.TryGetLine(result.Id, out var masterLine) && ContentTableFiles.IsSameRecord(masterLine, entry.DraftJson))
+            if ((master.TryGetLine(result.Id, out var masterLine) && ContentTableFiles.IsSameRecord(masterLine, entry.DraftJson))
+                || (entry.OpenedMasterLine is { } openedLine && ContentTableFiles.IsSameRecord(openedLine, entry.DraftJson)))
             {
                 drafts.Remove(result.Id);
                 continue;

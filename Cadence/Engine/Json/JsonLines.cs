@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
+using System.Text.Unicode;
 
 namespace Engine.Json;
 
@@ -62,9 +63,16 @@ public static class JsonLines
         }
     }
 
-    /// <summary>The document line of bytes holds; false, with the parser's message, when it isn't JSON.</summary>
+    /// <summary>The document line of bytes holds; false, with the parser's message, when it isn't JSON or holds text that can't be read (TextProblemOf).</summary>
     public static bool TryParse(byte[] bytes, JsonLine line, [MaybeNullWhen(false)] out JsonDocument document, out string problem)
     {
+        if (TextProblemOf(bytes.AsSpan(line.Offset, line.Length)) is { } textProblem)
+        {
+            document = null;
+            problem = textProblem;
+            return false;
+        }
+
         try
         {
             document = JsonDocument.Parse(new ReadOnlyMemory<byte>(bytes, line.Offset, line.Length));
@@ -76,6 +84,43 @@ public static class JsonLines
             document = null;
             problem = exception.Message;
             return false;
+        }
+    }
+
+    /// <summary>What makes the text in json unreadable -- bytes that aren't UTF-8, or an escape naming half a character -- or null.</summary>
+    /// <remarks>JsonDocument.Parse accepts both, and reading the string that holds one throws InvalidOperationException later.</remarks>
+    public static string? TextProblemOf(ReadOnlySpan<byte> json)
+    {
+        if (!Utf8.IsValid(json))
+        {
+            return "it holds bytes that aren't UTF-8 text. Save the file as UTF-8.";
+        }
+
+        return json.IndexOf("\\ud"u8) >= 0 || json.IndexOf("\\uD"u8) >= 0 ? SurrogateProblemOf(json) : null;
+    }
+
+    private static string? SurrogateProblemOf(ReadOnlySpan<byte> json)
+    {
+        var reader = new Utf8JsonReader(json);
+        try
+        {
+            while (reader.Read())
+            {
+                if (reader.TokenType is JsonTokenType.String or JsonTokenType.PropertyName)
+                {
+                    reader.GetString();
+                }
+            }
+
+            return null;
+        }
+        catch (InvalidOperationException exception)
+        {
+            return exception.Message;
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 

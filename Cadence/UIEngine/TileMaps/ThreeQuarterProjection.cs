@@ -100,12 +100,14 @@ public sealed class ThreeQuarterProjection(SpriteReachBox? reachBox = null) : IT
     {
         var minimum = new Point(bounds.MinX, bounds.MinY);
         var maximum = new Point(
-            Math.Max(bounds.MinX, bounds.MaxX - TilesAcross(viewSize.X, tileScale)),
-            Math.Max(bounds.MinY, bounds.MaxY - TilesAcross(viewSize.Y, tileScale)));
+            Math.Max(bounds.MinX, bounds.MaxX - WholeTilesAcross(viewSize.X, tileScale)),
+            Math.Max(bounds.MinY, bounds.MaxY - WholeTilesAcross(viewSize.Y, tileScale)));
         return (minimum, maximum);
     }
 
     private static Vector2 TileSizeOf(TileScreenTransform transform) => new(transform.XAxis.X, transform.YAxis.Y);
 
-    private static int TilesAcross(float viewPixels, float tilePixels) => (int)MathF.Floor(viewPixels / tilePixels) + PartialTilesPerAxis;
+    private static int WholeTilesAcross(float viewPixels, float tilePixels) => (int)MathF.Floor(viewPixels / tilePixels);
+
+    private static int TilesAcross(float viewPixels, float tilePixels) => WholeTilesAcross(viewPixels, tilePixels) + PartialTilesPerAxis;
 }

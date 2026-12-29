@@ -106,6 +106,12 @@ public sealed class WorkshopDebugging : IDisposable
     /// <summary>Raised when Play or Build and Play started a launch -- the game, or its build first.</summary>
     public event Action? GameLaunched;
 
+    /// <summary>Raised before the options are read for a launch: what edits them commits what is typed.</summary>
+    public event Action? CommittingTypedOptions;
+
+    /// <summary>Takes any option typed and not yet entered into Options, before a launch reads them.</summary>
+    public void CommitTypedOptions() => CommittingTypedOptions?.Invoke();
+
     /// <summary>The shell started a launch with LaunchArguments.</summary>
     public void NotifyGameLaunched()
     {
@@ -161,7 +167,9 @@ public sealed class WorkshopDebugging : IDisposable
             message = _gameLauncher.Status;
         }
 
-        if (session is not null && (!ReferenceEquals(session, previous.Session) || key.SessionStatusVersion != previous.SessionStatusVersion))
+        var gameHasExited = _gameLauncher.LastExit is not null && !_gameLauncher.IsGameRunning;
+        var saysOnlyThatItEnded = gameHasExited && launchedSession is { State: DiagnosticsConnectionState.Ended };
+        if (session is not null && !saysOnlyThatItEnded && (!ReferenceEquals(session, previous.Session) || key.SessionStatusVersion != previous.SessionStatusVersion))
         {
             message = session.StatusText;
         }
@@ -203,13 +211,18 @@ public sealed class WorkshopDebugging : IDisposable
         _store.Save(_options);
     }
 
-    /// <summary>What a headless run is doing: stopped, complete, ended early, or how far it has got.</summary>
+    /// <summary>What a headless run is doing: stopped, complete, ended early, or how far it has got -- or why the latest launch started nothing.</summary>
     private string HeadlessStatus(DebugLaunchOptions launched, LiveDiagnosticsSession? session)
     {
         var exit = _gameLauncher.LastExit;
         if (exit is { WasStopped: true })
         {
             return GameLauncher.GameStoppedStatus;
+        }
+
+        if (exit is null && !_gameLauncher.IsGameRunning)
+        {
+            return _gameLauncher.Status;
         }
 
         if (session?.LatestBenchmarkCompletion is { } completion)

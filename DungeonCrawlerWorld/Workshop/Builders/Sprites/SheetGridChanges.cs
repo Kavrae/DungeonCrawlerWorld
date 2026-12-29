@@ -67,7 +67,7 @@ public sealed class SheetGridChanges(ContentEditingTable<SpriteSheetRecord> shee
         {
             if (sheet.IsReadOnly
                 || (only is not null && !only.Contains(new ContentRecordKey(sheets.TableName, sheet.Id)))
-                || (sheet.DraftJson ?? sheet.MasterLine) is not { } savedLine
+                || (sheet.DraftJson ?? sheet.MasterJson) is not { } savedLine
                 || JsonNode.Parse(savedLine) is not JsonObject saved)
             {
                 continue;

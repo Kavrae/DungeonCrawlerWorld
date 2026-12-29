@@ -64,7 +64,7 @@ public sealed class ColorField(ElementServices services, CursorTextContent? curs
         var side = LocalContentRectangle.Height - SwatchInset * 2;
         var swatch = new Rectangle(LocalContentRectangle.Right - SwatchInset - side, SwatchInset, side, side);
         spriteBatch.FillRectangle(swatch, WindowPalette.BorderColor);
-        spriteBatch.FillRectangle(new Rectangle(swatch.X + 1, swatch.Y + 1, swatch.Width - 2, swatch.Height - 2), Value);
+        spriteBatch.FillRectangle(new Rectangle(swatch.X + 1, swatch.Y + 1, swatch.Width - 2, swatch.Height - 2), Color.FromNonPremultiplied(Value.R, Value.G, Value.B, Value.A));
     }
 
     /// <summary>Reads RRGGBB or RRGGBBAA, with or without a leading #.</summary>
@@ -91,6 +91,21 @@ public sealed class ColorField(ElementServices services, CursorTextContent? curs
         color.A == byte.MaxValue
             ? $"#{color.R:X2}{color.G:X2}{color.B:X2}"
             : $"#{color.R:X2}{color.G:X2}{color.B:X2}{color.A:X2}";
+
+    /// <summary>Whether what is typed isn't yet the colour.</summary>
+    public bool HasTypedText => OriginalText != Format(Value);
+
+    /// <summary>Shows the colour again in place of anything typed; false when nothing was.</summary>
+    public bool RevertTypedText()
+    {
+        if (!HasTypedText)
+        {
+            return false;
+        }
+
+        SetValue(Value);
+        return true;
+    }
 
     /// <summary>Takes what is typed as the colour now (text that isn't a colour shows the colour again), as leaving the field or Enter does -- for an owner that reads Value on a press that doesn't move focus.</summary>
     public void CommitTypedText()

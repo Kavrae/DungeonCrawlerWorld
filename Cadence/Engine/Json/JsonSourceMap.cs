@@ -22,17 +22,12 @@ public sealed class JsonSourceMap
     /// <exception cref="JsonException">bytes isn't JSON.</exception>
     public static JsonSourceMap Of(byte[] bytes, string file)
     {
-        var lineStarts = new List<int> { 0 };
-        for (var index = 0; index < bytes.Length; index++)
-        {
-            if (bytes[index] == (byte)'\n')
-            {
-                lineStarts.Add(index + 1);
-            }
-        }
 
         var positions = new Dictionary<string, (int Line, int Column)>(StringComparer.Ordinal);
         var containers = new List<PathFrame>();
+        var line = 1;
+        var column = 1;
+        var positionedOffset = 0;
         var reader = new Utf8JsonReader(bytes, new JsonReaderOptions { CommentHandling = JsonCommentHandling.Skip });
         while (reader.Read())
         {
@@ -48,7 +43,10 @@ public sealed class JsonSourceMap
                     continue;
             }
 
-            positions[PathOf(containers)] = PositionOf((int)reader.TokenStartIndex, lineStarts);
+            var offset = (int)reader.TokenStartIndex;
+            Advance(bytes.AsSpan(positionedOffset, offset - positionedOffset), ref line, ref column);
+            positionedOffset = offset;
+            positions[PathOf(containers)] = (line, column);
             if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray)
             {
                 containers.Add(new PathFrame(reader.TokenType == JsonTokenType.StartArray));
@@ -132,11 +130,17 @@ public sealed class JsonSourceMap
         return path.ToString();
     }
 
-    private static (int Line, int Column) PositionOf(int offset, List<int> lineStarts)
+    /// <summary>Moves line and column past bytes, a column being a character, as an editor counts them.</summary>
+    private static void Advance(ReadOnlySpan<byte> bytes, ref int line, ref int column)
     {
-        var index = lineStarts.BinarySearch(offset);
-        var lineIndex = index >= 0 ? index : ~index - 1;
-        return (lineIndex + 1, offset - lineStarts[lineIndex] + 1);
+        for (var lineBreak = bytes.IndexOf((byte)'\n'); lineBreak >= 0; lineBreak = bytes.IndexOf((byte)'\n'))
+        {
+            line++;
+            column = 1;
+            bytes = bytes[(lineBreak + 1)..];
+        }
+
+        column += Encoding.UTF8.GetCharCount(bytes);
     }
 
     private sealed class PathFrame(bool isArray)

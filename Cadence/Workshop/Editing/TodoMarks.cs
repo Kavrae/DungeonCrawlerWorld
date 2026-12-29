@@ -24,8 +24,12 @@ public sealed record TodoMark(string TableName, Guid Id, IReadOnlyList<WorkshopN
 /// <remarks>
 /// <para>
 /// A line is one mark: <c>{"t":"Items","id":"...","n":[{"x":"the note","d":"2026-12-13"}]}</c>, in table then Guid order so a
-/// change moves only its own lines. A line that can't be read is left out and listed in ReadProblems; the next write
-/// drops it.
+/// change moves only its own lines. Two lines for one record, as a merge can leave, are read as one mark with the notes of
+/// both. A line that can't be read is left out and listed in ReadProblems; the next write drops it.
+/// </para>
+/// <para>
+/// The file is checked in, so a pull can change it while the Workshop runs: a write first takes in what the file holds now,
+/// each mark this session changed kept as it is here (with the notes added to it there), each other as it is in the file.
 /// </para>
 /// <para>
 /// Changes are recorded in the undo log as a record's are, under the table name LogTableNameOf gives, with a mark's line
@@ -46,7 +50,11 @@ public sealed class TodoMarks : IKeptBesideContent
     private readonly Dictionary<(string TableName, Guid Id), TodoMark> _forgottenMarks = [];
     private readonly string? _path;
     private readonly List<string> _readProblems = [];
+    private Dictionary<(string TableName, Guid Id), TodoMark> _savedMarks = [];
     private string _savedText = "";
+
+    /// <summary>The file as last read or written, whatever its lines hold.</summary>
+    private string _fileText = "";
 
     /// <summary>The marks kept at path, read now; none, and never written, with no path.</summary>
     public TodoMarks(string? path)
@@ -54,9 +62,16 @@ public sealed class TodoMarks : IKeptBesideContent
         _path = path;
         if (path is not null && File.Exists(path))
         {
-            Read(File.ReadAllText(path));
+            _fileText = File.ReadAllText(path);
+            _marks = Read(_fileText, _readProblems);
         }
 
+        RememberSaved();
+    }
+
+    private void RememberSaved()
+    {
+        _savedMarks = new Dictionary<(string TableName, Guid Id), TodoMark>(_marks);
         _savedText = Text();
     }
 
@@ -144,20 +159,26 @@ public sealed class TodoMarks : IKeptBesideContent
             return null;
         }
 
-        var text = Text();
-        var writes = new ContentFileWrites();
-        writes.Write(_path, text);
         try
         {
+            if (TakeInFile() is { } refusal)
+            {
+                return $"Couldn't save the TODO marks, which stay unsaved: {refusal}";
+            }
+
+            var text = Text();
+            var writes = new ContentFileWrites();
+            writes.Write(_path, text);
             writes.Stage();
             writes.Commit();
+            _fileText = text;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return $"Couldn't save the TODO marks, which stay unsaved: {exception.Message}";
         }
 
-        _savedText = text;
+        RememberSaved();
         if (_readProblems.Count > 0)
         {
             _readProblems.Clear();
@@ -166,6 +187,64 @@ public sealed class TodoMarks : IKeptBesideContent
 
         return null;
     }
+
+    /// <summary>Takes in what something else (git) changed in the file since it was last read or written; returns why it can't be, for a line there that can't be read, else null.</summary>
+    private string? TakeInFile()
+    {
+        var text = File.Exists(_path) ? File.ReadAllText(_path!) : "";
+        if (text == _fileText)
+        {
+            return null;
+        }
+
+        var problems = new List<string>();
+        var inFile = Read(text, problems);
+        if (problems.Count > 0)
+        {
+            return $"the file changed on disk, and can't be read whole: {problems[0]} Correct it, then save again.";
+        }
+
+        foreach (var key in inFile.Keys.Union(_savedMarks.Keys))
+        {
+            var saved = _savedMarks.GetValueOrDefault(key);
+            var there = inFile.GetValueOrDefault(key);
+            var here = _marks.GetValueOrDefault(key);
+            if (IsSame(there, saved) || IsSame(there, here))
+            {
+                continue;
+            }
+
+            if (IsSame(here, saved))
+            {
+                if (there is null)
+                {
+                    _marks.Remove(key);
+                }
+                else
+                {
+                    _marks[key] = there;
+                }
+
+                Version++;
+            }
+            else if (here is not null && there is not null)
+            {
+                _marks[key] = WithNotesOf(here, there.Notes.Where(note => saved?.Notes.Contains(note) != true));
+                Version++;
+            }
+        }
+
+        _fileText = text;
+        _savedMarks = inFile;
+        return null;
+    }
+
+    private static bool IsSame(TodoMark? first, TodoMark? second) =>
+        first is null || second is null ? first is null && second is null : LineOf(first) == LineOf(second);
+
+    /// <summary>mark with each of notes it doesn't have, oldest first.</summary>
+    private static TodoMark WithNotesOf(TodoMark mark, IEnumerable<WorkshopNote> notes) =>
+        mark with { Notes = [.. mark.Notes.Concat(notes.Where(note => !mark.Notes.Contains(note))).OrderBy(static note => note.Written)] };
 
     public static string LineOf(TodoMark mark)
     {
@@ -198,8 +277,10 @@ public sealed class TodoMarks : IKeptBesideContent
         return text.ToString();
     }
 
-    private void Read(string text)
+    /// <summary>The marks text holds; each line that can't be read is added to problems.</summary>
+    private Dictionary<(string TableName, Guid Id), TodoMark> Read(string text, List<string> problems)
     {
+        var marks = new Dictionary<(string TableName, Guid Id), TodoMark>();
         var lineNumber = 0;
         foreach (var line in text.Split('\n'))
         {
@@ -211,13 +292,16 @@ public sealed class TodoMarks : IKeptBesideContent
 
             if (Parse(line.TrimEnd('\r'), out var problem) is { } mark)
             {
-                _marks[(mark.TableName, mark.Id)] = mark;
+                var key = (mark.TableName, mark.Id);
+                marks[key] = marks.TryGetValue(key, out var earlier) ? WithNotesOf(earlier, mark.Notes) : mark;
             }
             else
             {
-                _readProblems.Add($"{Path.GetFileName(_path)} line {lineNumber}: {problem}");
+                problems.Add($"{Path.GetFileName(_path)} line {lineNumber}: {problem}");
             }
         }
+
+        return marks;
     }
 
     private static TodoMark? Parse(string line, out string problem)
@@ -225,7 +309,7 @@ public sealed class TodoMarks : IKeptBesideContent
         problem = "";
         try
         {
-            if (JsonNode.Parse(line) is not JsonObject json
+            if (JsonNode.Parse(line, documentOptions: ContentTableFiles.NoRepeatedKeys) is not JsonObject json
                 || json[TableKey]?.GetValue<string>() is not { Length: > 0 } tableName
                 || json[IdKey]?.GetValue<string>() is not { } idText
                 || !ContentGuid.TryParse(idText, out var id))

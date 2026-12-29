@@ -320,7 +320,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
     {
         var reverting = documents
             .Where(document => !document.IsReadOnly && !Table.IsDeleted(document.Id) && document.MasterLine is not null && (document.DifferencesFromMaster(Workspace.Types)?.Count ?? 0) > 0)
-            .Select(static document => (document.Id, MasterLine: document.MasterLine!))
+            .Select(static document => (document.Id, MasterLine: document.MasterJson!))
             .ToList();
         return reverting.Count == 0
             ? new RecordCommand("Revert All", "Nothing to revert: none of them differs from master.", false, static () => { })
@@ -572,12 +572,9 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         var disableRefusal = Workspace.DisableRefusal(Table, document.Id);
         var enableRefusal = document.IsDisabled ? Workspace.EnableRefusal(Table, document.Id) : null;
         var deleteRefusal = Workspace.DeleteRefusal(Table, document.Id);
-        RecordCommand[] reloadMaster = document.MasterMovedTo is null
-            ? []
-            : [new RecordCommand("Reload Master", "Master changed on disk since this was opened: compare with master as it is now, keeping your edits. Publishing then writes over it.", true, () => ReloadMaster(document))];
         return
         [
-            .. reloadMaster,
+            .. ReloadMasterCommands(document, "Master changed on disk since this was opened: compare with master as it is now, keeping your edits. Publishing then writes over it."),
             new RecordCommand("Publish", isPublishedAsIs ? "Already published." : "Attempt to update the master file. Failures will save as drafts.", !isPublishedAsIs, () => RunSave(Editing.PublishChecked(Table, document.Id))),
             new RecordCommand("Save as Draft", isSavedAsIs ? (document.IsDraft ? "Already saved in drafts." : "Nothing to save: it is as published.") : "Save to a draft file. Master will not be updated.", !isSavedAsIs, () => RunSave(Editing.SaveAsDraftChecked(Table, document.Id))),
             RevertAllCommand(document),
@@ -680,7 +677,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
 
         window.TitleText = $"{ComparePreviewsTitle}: {Table.NameOf(document.Id)}";
 
-        var master = document.MasterLine is { } masterLine ? VersionColumn(MasterBaselineName, masterLine) : (MasterBaselineName, null, "Not in master.");
+        var master = document.MasterJson is { } masterLine ? VersionColumn(MasterBaselineName, masterLine) : (MasterBaselineName, null, "Not in master.");
         var draft = document.DraftJson is not { } draftJson ? ("Draft", null, "No saved draft.")
             : document.MasterLine is { } draftMaster && IsSameRecord(draftMaster, draftJson) ? ("Draft", null, "Same as Master.")
             : VersionColumn("Draft", draftJson);
@@ -723,7 +720,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
     /// <summary>Puts every field back as master has it, as one step -- refused for a record master doesn't hold or one already as master has it.</summary>
     private RecordCommand RevertAllCommand(ContentRecordDocument<T> document)
     {
-        if (document.MasterLine is not { } masterLine)
+        if (document.MasterJson is not { } masterLine)
         {
             return new RecordCommand("Revert All", $"Not in master: there is nothing to revert this {SingularName} to.", false, static () => { });
         }
@@ -733,6 +730,9 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
             ? new RecordCommand("Revert All", "Nothing to revert: it is as master has it.", false, static () => { })
             : new RecordCommand("Revert All", $"Put all {differenceCount} changed values back as master has them.", true, () => RevertAllToMaster(document, masterLine));
     }
+
+    private IReadOnlyList<RecordCommand> ReloadMasterCommands(ContentRecordDocument<T> document, string tooltip) =>
+        document.MasterMovedTo is null ? [] : [new RecordCommand("Reload Master", tooltip, true, () => ReloadMaster(document))];
 
     private void ReloadMaster(ContentRecordDocument<T> document)
     {
@@ -756,6 +756,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         var isDeletionUnsaved = Table.IsDeletionUnsaved(document);
         return
         [
+            .. ReloadMasterCommands(document, "Master changed on disk since this was opened: take master as it is now. Publishing then takes that out; Restore brings the record back to compare."),
             new RecordCommand("Publish", $"Take it out of {where} for good: it can't be restored after.", true, () => RunSave(Editing.PublishChecked(Table, document.Id))),
             new RecordCommand("Save as Draft", !isDeletionUnsaved ? "The deletion is already saved in drafts." : document.IsInMaster ? "Save the deletion to a draft file. Master keeps it until a publish." : $"Take it out of Drafts for good: it can't be restored after.", isDeletionUnsaved, () => RunSave(Editing.SaveAsDraftChecked(Table, document.Id))),
             new RecordCommand("Disable", $"A deleted {SingularName} can't be disabled; restore it first.", false, () => { }),
@@ -987,8 +988,12 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         }
     }
 
+    /// <summary>Text typed in the inspector is part of the record a command acts on.</summary>
+    protected override void OnBeforeCommand() => _inspector.CommitUncommitted();
+
     protected override void OnClosing()
     {
+        _inspector.CommitUncommitted();
         _isClosingWindows = true;
         _compareWindow?.Close();
         _isClosingWindows = false;
@@ -1086,7 +1091,7 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         }
 
         var types = Workspace.Types;
-        var masterRoot = JsonNode.Parse(document.MasterLine!);
+        var masterRoot = JsonNode.Parse(document.MasterJson!);
         var changes = new List<WorkshopFieldChange>(differences.Count);
         foreach (var difference in differences)
         {
@@ -1122,9 +1127,10 @@ public abstract class ContentEditingTab<T, TPreview> : RecordBrowserTab<ContentR
         return lines.Count == 0 ? null : string.Join("\n", lines);
     }
 
+    /// <summary>Applies edit to the record the inspector's rows are of, which is no longer the selected one when choosing another commits what was typed.</summary>
     private void OnEditRequested(ContentInspectorEdit edit)
     {
-        if (SelectedRecord is not { IsReadOnly: false } document || Table.IsDeleted(document.Id))
+        if (_inspector.Record is not { } record || Table.Find(record.Id) is not { IsReadOnly: false } document || !ReferenceEquals(document.Record, record))
         {
             return;
         }

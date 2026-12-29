@@ -62,7 +62,7 @@ public sealed class SpriteCellDrawer(SpriteSheetService spriteSheetService, Func
         }
 
         var source = cell.SourceRectangleOn(sheet);
-        var tint = cell.TintColor is { } cellTint ? new Color(cellTint.R, cellTint.G, cellTint.B, cellTint.A) : Color.White;
+        var tint = cell.TintColor is { } cellTint ? Color.FromNonPremultiplied(cellTint.R, cellTint.G, cellTint.B, cellTint.A) : Color.White;
         SpriteRenderer.Draw(target, texture, new Rectangle(source.X, source.Y, source.Width, source.Height), topLeft, size, SpriteFit.Fill, tint * alphaMultiplier, SpriteCellTransform.Of(cell));
     }
 

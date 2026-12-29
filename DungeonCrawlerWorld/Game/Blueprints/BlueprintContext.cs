@@ -19,7 +19,7 @@ namespace Game.Blueprints;
 /// <cleanupVersion>1</cleanupVersion>
 public readonly record struct BlueprintContext(ComponentManager ComponentManager, int EntityId, MathUtility Rolls, EntityKeys EntityKeys, uint Seed, BlueprintRegistry Definitions, EntityNaming Naming, ActionCatalog Actions, ItemCatalog Items)
 {
-    /// <summary>The part whose Build step is running; null outside one.</summary>
+    /// <summary>What the running Build step's grants are credited to: its own part, or for a class feature the class that brought it; null outside a build.</summary>
     public BlueprintDefinition? Part { get; init; }
 
     /// <summary>The entity as the source of what this part grants it, credited to the part: "Tank" rather than the entity alone.</summary>

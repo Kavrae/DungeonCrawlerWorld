@@ -121,3 +121,19 @@ outside the game build.
   logged. Then its own tab opens with it selected and its name field focused
   (`TabNavigator.RequestOpenRecord`, `ContentNewRecords.NameKey`). It is
   what inline aura definitions would have bought (below), for any reference: a scroll's Spell row has it too.
+
+## Typed text, shortcuts and files changed by git (2026-12-29)
+
+- **Text typed in the inspector belongs to the record its rows show.** It is committed, as Enter would, before anything that
+  takes those rows away or acts on the record: choosing another record, a command, New, an edit that changes the rows, Redo, a
+  session swap, closing the tab, Play and quitting (`IUncommittedFieldText.CommitUncommitted`, `IWorkshopEditing.CommitTypedText`).
+  The Debug tab's number fields do the same before a launch (`WorkshopDebugging.CommitTypedOptions`).
+- **Shell shortcuts wait while a question is open**, and Undo and Redo are left to a text box that isn't an inspector field
+  (`WorkshopCommandInputHandler`, `WorkshopCommand.IsLeftToTextBox`).
+- **A deletion is refused like an edit when master's line changed on disk**: kept in Drafts until Reload Master
+  (`ContentSaver.RefuseMovedRemovals`).
+- **The TODO marks and the folders are merged with their file before each write**: a line changed here is kept, any other is
+  taken from the file, and a file left in conflict is never written over (`TodoMarks.TakeInFile`, `RecordFolders.TakeInFile`).
+- **A line holding a key twice** (a bad merge) opens with its last value and an Error List warning; publishing the record
+  rewrites it (`ContentTableFiles.WithoutRepeatedKeys`).
+- **A save that fails partway puts back the files it had already replaced** (`ContentFileWrites.Commit`).

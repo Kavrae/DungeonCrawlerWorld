@@ -114,7 +114,7 @@ public sealed class DropdownController(ElementPoolService elementPoolService, Ui
         _placementAnchor = new Rectangle((int)point.X, (int)point.Y, 0, 0);
         _placedBelowAnchor = false;
         _minimumWidth = 0f;
-        _maximumHeight = float.MaxValue;
+        _maximumHeight = ScreenBounds.Height - _root.ContentInset.Y;
         _indentsUnderHeadings = indentsUnderHeadings;
         PlaceRoot(options, markedIndex: -1, checksChanged: null);
     }

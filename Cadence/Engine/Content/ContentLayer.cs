@@ -107,7 +107,7 @@ public sealed class ContentLayer
         if (_bytesByPath is not null)
         {
             var found = _bytesByPath.TryGetValue(path, out var held);
-            text = found ? System.Text.Encoding.UTF8.GetString(held!) : string.Empty;
+            text = found ? DecodeText(held!) : string.Empty;
             return found;
         }
 
@@ -120,6 +120,13 @@ public sealed class ContentLayer
 
         text = File.ReadAllText(fullPath, System.Text.Encoding.UTF8);
         return true;
+    }
+
+    /// <summary>bytes as text, less a byte order mark at the start, as File.ReadAllText reads a file.</summary>
+    private static string DecodeText(byte[] bytes)
+    {
+        using var reader = new StreamReader(new MemoryStream(bytes), System.Text.Encoding.UTF8);
+        return reader.ReadToEnd();
     }
 
     /// <summary>The relative path of every file directly in folder whose name ends in extension (".json"), in ordinal order.</summary>

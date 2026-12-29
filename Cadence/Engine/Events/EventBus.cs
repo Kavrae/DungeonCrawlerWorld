@@ -36,13 +36,16 @@ public sealed class EventBus
         ArgumentNullException.ThrowIfNull(handler);
 
         Action<T>? wrapper = null;
+        var hasFired = false;
         wrapper = eventData =>
         {
-            if (condition is not null && !condition(eventData))
+            // A dispatch under way goes on calling the subscribers it started with, this one included.
+            if (hasFired || (condition is not null && !condition(eventData)))
             {
                 return;
             }
 
+            hasFired = true;
             Unsubscribe(wrapper!);
             handler(eventData);
         };

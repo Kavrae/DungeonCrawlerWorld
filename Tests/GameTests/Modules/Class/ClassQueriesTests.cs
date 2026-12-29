@@ -99,6 +99,21 @@ public sealed class ClassQueriesTests
     }
 
     [TestMethod]
+    public void Grant_AfterARemoval_KeepsEveryClassHeld()
+    {
+        var componentManager = CreateManager();
+        foreach (var classId in new[] { Tank, Engineer, IceMage, FireMage })
+        {
+            ClassEffects.Grant(componentManager, EntityId, classId, ClassGrantKind.Advancement);
+        }
+
+        ClassEffects.Remove(componentManager, EntityId, IceMage);
+        ClassEffects.Grant(componentManager, EntityId, IceMage, ClassGrantKind.Advancement);
+
+        CollectionAssert.AreEqual(new List<ushort> { Tank, Engineer, FireMage, IceMage }, ClassesOf(componentManager, EntityId));
+    }
+
+    [TestMethod]
     public void Remove_TakesAClassOutOfASlot_AndClosesTheGap()
     {
         var componentManager = CreateManager();

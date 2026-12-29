@@ -22,7 +22,7 @@ public sealed class SpriteSheetService
     private readonly Dictionary<(string Path, bool Smooth), LoadedSheet> _sheetsByPath = [];
     private readonly HashSet<string> _failedPaths = new(StringComparer.Ordinal);
     private readonly SpriteOpaqueParts _opaqueParts = new();
-    private readonly Dictionary<(string Path, Rectangle Source, int SquareSize), Texture2D?> _smallSprites = [];
+    private readonly Dictionary<(SpriteSheet Sheet, Rectangle Source, int SquareSize), Texture2D?> _smallSprites = [];
     private readonly DecodedSheets _decodedSheets;
     private int _texturesVersion;
 
@@ -51,7 +51,7 @@ public sealed class SpriteSheetService
     /// <summary>The loaded sprite manifest: a sprite's Guid to the cell it draws as.</summary>
     public SpriteManifestResolver Sprites { get; private set; }
 
-    /// <summary>Changes each time ReplaceSprites swaps the manifest, so something that kept what the old one resolved knows to resolve again.</summary>
+    /// <summary>Changes each time ReplaceSprites swaps the manifest or ForgetTextures drops the pictures, so something that kept what either gave it (a resolved sprite, an image drawn from it) knows to make it again.</summary>
     public int SpritesVersion { get; private set; }
 
     /// <summary>Makes sprites the manifest every sprite is looked up in from now on -- between frames, as an editor's held edits change it; textures already loaded are kept by path.</summary>
@@ -86,7 +86,7 @@ public sealed class SpriteSheetService
             return null;
         }
 
-        var key = (sprite.Sheet.RelativePath, sprite.SourceRectangle, squareSize);
+        var key = (sprite.Sheet, sprite.SourceRectangle, squareSize);
         if (!_smallSprites.TryGetValue(key, out var smallSprite))
         {
             var painted = paintMask.PaintedIn(sprite.SourceRectangle);
@@ -124,6 +124,7 @@ public sealed class SpriteSheetService
         _opaqueParts.Clear();
         _decodedSheets.Clear();
         _texturesVersion++;
+        SpritesVersion++;
     }
 
     private LoadedSheet? LoadSheet(string relativePath, bool smooth)
@@ -183,7 +184,7 @@ public sealed class SpriteSheetService
         }
     }
 
-    /// <summary>Takes the paint mask from the pixels before they are uploaded. Smoothing changes decoded's pixels, so it is never one DecodedSheets keeps.</summary>
+    /// <summary>Takes the paint mask from the pixels before they are premultiplied and uploaded. That changes decoded's pixels, so it is never one DecodedSheets keeps.</summary>
     private static LoadedSheet Upload(GraphicsDevice graphicsDevice, DecodedSheet decoded, bool smooth)
     {
         var (pixels, width, height) = decoded;
@@ -193,6 +194,7 @@ public sealed class SpriteSheetService
             return new LoadedSheet(SmoothTextures.WithMipmaps(graphicsDevice, pixels, width, height), paintMask);
         }
 
+        SmoothTextures.Premultiply(pixels);
         var texture = new Texture2D(graphicsDevice, width, height);
         texture.SetData(pixels);
         return new LoadedSheet(texture, paintMask);

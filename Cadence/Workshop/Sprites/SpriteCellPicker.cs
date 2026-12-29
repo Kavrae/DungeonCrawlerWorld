@@ -425,7 +425,7 @@ public static class SpriteCellPicker
         sides.Length <= 1 ? string.Concat(sides) : $"{string.Join(", ", sides[..^1])} {conjunction} {sides[^1]}";
 
     /// <summary>The variant sets a linked part shows: every set it has begun, at least one.</summary>
-    private static int SetsShown(int cellCount, SpriteLinkLayout layout) => Math.Max(1, (cellCount + layout.SlotCount - 1) / layout.SlotCount);
+    internal static int SetsShown(int cellCount, SpriteLinkLayout layout) => Math.Max(1, (cellCount + layout.SlotCount - 1) / layout.SlotCount);
 
     internal static int ColumnsAt(float width) => Math.Max(1, (int)((width + TileGap) / (TileSize + TileGap)));
 

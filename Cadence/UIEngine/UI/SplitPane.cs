@@ -37,6 +37,9 @@ public sealed class SplitPane(ElementServices services)
 
     private SplitOrientation _orientation;
     private SplitSizedPane _sizedPane;
+
+    /// <summary>The size asked for, kept while the split pane is too small for it.</summary>
+    private float _chosenSizedPaneSize;
     private float _sizedPaneSize;
     private float _firstPaneMinimumSize;
     private float _secondPaneMinimumSize;
@@ -58,6 +61,7 @@ public sealed class SplitPane(ElementServices services)
     {
         _orientation = orientation;
         _sizedPane = sizedPane;
+        _chosenSizedPaneSize = sizedPaneSize;
         _sizedPaneSize = sizedPaneSize;
         _firstPaneMinimumSize = firstPaneMinimumSize;
         _secondPaneMinimumSize = secondPaneMinimumSize;
@@ -88,10 +92,10 @@ public sealed class SplitPane(ElementServices services)
         return pane;
     }
 
-    /// <summary>Sets the sized pane's size, held within both minimums.</summary>
+    /// <summary>Sets the sized pane's size, shown held within both minimums; a split pane resized later comes back to it.</summary>
     public void SetSizedPaneSize(float size)
     {
-        _sizedPaneSize = size;
+        _chosenSizedPaneSize = size;
         LayOutPanes();
     }
 
@@ -104,7 +108,7 @@ public sealed class SplitPane(ElementServices services)
         var available = System.Math.Max(0f, Extent - SplitterThickness);
         var sizedMinimum = _sizedPane == SplitSizedPane.First ? _firstPaneMinimumSize : _secondPaneMinimumSize;
         var otherMinimum = _sizedPane == SplitSizedPane.First ? _secondPaneMinimumSize : _firstPaneMinimumSize;
-        _sizedPaneSize = System.Math.Max(0f, System.Math.Min(System.Math.Max(_sizedPaneSize, sizedMinimum), available - otherMinimum));
+        _sizedPaneSize = System.Math.Max(0f, System.Math.Min(System.Math.Max(_chosenSizedPaneSize, sizedMinimum), available - otherMinimum));
 
         var firstExtent = System.Math.Max(0f, FirstPaneExtent);
         var secondExtent = System.Math.Max(0f, available - firstExtent);
@@ -150,8 +154,9 @@ public sealed class SplitPane(ElementServices services)
 
         var delta = _orientation == SplitOrientation.SideBySide ? totalMouseDelta.X : totalMouseDelta.Y;
         var previous = _sizedPaneSize;
-        _sizedPaneSize = _dragStartSizedPaneSize.Value + (_sizedPane == SplitSizedPane.First ? delta : -delta);
+        _chosenSizedPaneSize = _dragStartSizedPaneSize.Value + (_sizedPane == SplitSizedPane.First ? delta : -delta);
         LayOutPanes();
+        _chosenSizedPaneSize = _sizedPaneSize;
         if (_sizedPaneSize != previous)
         {
             SplitChanged?.Invoke(_sizedPaneSize);

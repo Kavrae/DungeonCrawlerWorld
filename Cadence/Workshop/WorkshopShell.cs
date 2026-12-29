@@ -117,7 +117,7 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
 
         BuildTabStrip();
 
-        IUiInputHandler[] commandHotkeys = [.. _commands.Select(command => new KeyPressInputHandler(command.Hotkey, () => command.Run(this), firesWhileTyping: true, command.Modifiers))];
+        IUiInputHandler[] commandHotkeys = [.. _commands.Select(command => new WorkshopCommandInputHandler(command, _layers, this))];
         var pointerState = new PointerState();
         _inputController = new UiInputController(_layers, screenSize, pointerState, commandHotkeys, [], _contextMenuController.Dropdowns, tooltipController);
         _layerHost = new UiLayerHost(_layers, uiEngine.RenderService);
@@ -226,14 +226,15 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
         {
             yield return new WorkshopCommand(SaveAllTitle, Keys.S, KeyModifiers.Control, _ => RunSave(editing.Save, Show));
             yield return new WorkshopCommand(PublishAllTitle, Keys.S, KeyModifiers.Control | KeyModifiers.Shift, _ => RunSave(editing.Publish, Show));
-            yield return new WorkshopCommand(UndoTitle, Keys.Z, KeyModifiers.Control, status => status.Show(editing.Undo(_tabNavigator)), IsShown: () => false);
-            yield return new WorkshopCommand(RedoTitle, Keys.Y, KeyModifiers.Control, status => status.Show(editing.Redo(_tabNavigator)), IsShown: () => false);
+            yield return new WorkshopCommand(UndoTitle, Keys.Z, KeyModifiers.Control, status => status.Show(editing.Undo(_tabNavigator)), IsShown: () => false) { IsLeftToTextBox = () => !editing.IsFieldFocused };
+            yield return new WorkshopCommand(RedoTitle, Keys.Y, KeyModifiers.Control, status => status.Show(editing.Redo(_tabNavigator)), IsShown: () => false) { IsLeftToTextBox = () => !editing.IsFieldFocused };
         }
     }
 
     /// <summary>Exits through exit -- once the user has saved or discarded what is unsaved, when there is any (Save, Discard, Cancel).</summary>
     public void RequestClose(Action exit)
     {
+        _editing?.CommitTypedText();
         if (_editing is not { HasUnsavedChanges: true } editing)
         {
             exit();
@@ -310,6 +311,8 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
     /// <summary>Starts the game, first asking whether to publish what isn't published -- the game reads only what is (Publish and Play, Play Anyway, Cancel).</summary>
     private string Launch(bool buildFirst)
     {
+        _editing?.CommitTypedText();
+        _debugging.CommitTypedOptions();
         if (_editing is not { HasUnpublishedChanges: true } editing)
         {
             return LaunchNow(buildFirst);

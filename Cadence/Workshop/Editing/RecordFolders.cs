@@ -17,6 +17,10 @@ namespace Workshop.Editing;
 /// Each table's folders are apart from every other's. They change only through Restore, which keeps count of what is
 /// unsaved; a view reads For and never changes it.
 /// </para>
+/// <para>
+/// The file is checked in, so a pull can change it while the Workshop runs: a write first takes in what the file holds now,
+/// each line this session changed kept as it is here, each other as it is in the file.
+/// </para>
 /// </remarks>
 public sealed class RecordFolders : IKeptBesideContent
 {
@@ -34,15 +38,25 @@ public sealed class RecordFolders : IKeptBesideContent
     private readonly List<string> _readProblems = [];
     private readonly string? _path;
 
+    /// <summary>The file as last read or written, whatever its lines hold.</summary>
+    private string _fileText = "";
+
     /// <summary>The folders kept at path, read now; none, and never written, with no path.</summary>
     public RecordFolders(string? path)
     {
         _path = path;
         if (path is not null && File.Exists(path))
         {
-            Read(File.ReadAllText(path));
+            _fileText = File.ReadAllText(path);
+            Read(_fileText);
         }
 
+        RememberSaved();
+    }
+
+    private void RememberSaved()
+    {
+        _savedLines.Clear();
         foreach (var (key, line) in Lines())
         {
             _savedLines[key] = line;
@@ -173,37 +187,31 @@ public sealed class RecordFolders : IKeptBesideContent
             return null;
         }
 
-        var text = new StringBuilder();
-        foreach (var (_, line) in Lines())
-        {
-            text.Append(line).Append('\n');
-        }
-
-        var writes = new ContentFileWrites();
-        writes.Write(_path, text.ToString());
         try
         {
+            if (TakeInFile() is { } refusal)
+            {
+                return $"Couldn't save the folders, which stay unsaved: {refusal}";
+            }
+
+            var text = new StringBuilder();
+            foreach (var (_, line) in Lines())
+            {
+                text.Append(line).Append('\n');
+            }
+
+            var writes = new ContentFileWrites();
+            writes.Write(_path, text.ToString());
             writes.Stage();
             writes.Commit();
+            _fileText = text.ToString();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return $"Couldn't save the folders, which stay unsaved: {exception.Message}";
         }
 
-        foreach (var key in _unsaved)
-        {
-            if (LineOf(key.LogTableName, key.Id) is { } line)
-            {
-                _savedLines[key] = line;
-            }
-            else
-            {
-                _savedLines.Remove(key);
-            }
-        }
-
-        _unsaved.Clear();
+        RememberSaved();
         if (_readProblems.Count > 0)
         {
             _readProblems.Clear();
@@ -211,6 +219,80 @@ public sealed class RecordFolders : IKeptBesideContent
         }
 
         return null;
+    }
+
+    /// <summary>Takes in what something else (git) changed in the file since it was last read or written; returns why it can't be, for a line there that can't be read, else null.</summary>
+    /// <remarks>
+    /// A folder made there with the name of another one here gets a number after its name; one deleted there stays while a record
+    /// this session put in it does; a record put there in a folder deleted here stays outside folders.
+    /// </remarks>
+    private string? TakeInFile()
+    {
+        var fileText = File.Exists(_path) ? File.ReadAllText(_path!) : "";
+        if (fileText == _fileText)
+        {
+            return null;
+        }
+
+        var inFile = new RecordFolders(_path);
+        if (inFile._readProblems.Count > 0)
+        {
+            return $"the file changed on disk, and can't be read whole: {inFile._readProblems[0]} Correct it, then save again.";
+        }
+
+        var pulled = inFile._savedLines.Keys.Union(_savedLines.Keys)
+            .Where(key => !_unsaved.Contains(key) && inFile._savedLines.GetValueOrDefault(key) != _savedLines.GetValueOrDefault(key))
+            .Select(key => (key.LogTableName, key.Id, Line: inFile._savedLines.GetValueOrDefault(key)))
+            .ToList();
+        var recordsMovedHere = _unsaved.Where(static key => !IsFolderLog(key.LogTableName)).ToHashSet();
+
+        foreach (var (logTableName, id, line) in pulled.Where(static change => IsFolderLog(change.LogTableName) && change.Line is not null))
+        {
+            var folders = For(FolderedTable(logTableName));
+            folders.Put(new ListFolder(id, UnusedName(folders, ParseHeld(line!).FolderName!, id)));
+        }
+
+        foreach (var (logTableName, id, line) in pulled.Where(static change => !IsFolderLog(change.LogTableName)))
+        {
+            var folders = For(FolderedTable(logTableName));
+            var folderId = line is null ? (Guid?)null : ParseHeld(line).FolderId;
+            folders.Assign(id, folderId is { } inFolder && folders.Find(inFolder) is not null ? folderId : null);
+        }
+
+        foreach (var (logTableName, id, _) in pulled.Where(static change => IsFolderLog(change.LogTableName) && change.Line is null))
+        {
+            var tableName = FolderedTable(logTableName);
+            if (!For(tableName).KeysIn(id).Any(recordId => recordsMovedHere.Contains((RecordLogTableOf(tableName), recordId))))
+            {
+                For(tableName).Remove(id);
+            }
+        }
+
+        _fileText = inFile._fileText;
+        _savedLines.Clear();
+        foreach (var (key, line) in inFile._savedLines)
+        {
+            _savedLines[key] = line;
+        }
+
+        _unsaved.Clear();
+        foreach (var key in Lines().Select(static line => line.Key).Union(_savedLines.Keys).ToList())
+        {
+            NoteChange(key.LogTableName, key.Id);
+        }
+
+        return null;
+    }
+
+    private static string UnusedName(ListFolders<Guid> folders, string name, Guid folderId)
+    {
+        var unusedName = name;
+        for (var number = 2; folders.NameProblem(unusedName, folderId) is not null; number++)
+        {
+            unusedName = $"{name} {number}";
+        }
+
+        return unusedName;
     }
 
     public string CountText(IReadOnlyList<ContentEditChange> changes)
@@ -307,7 +389,7 @@ public sealed class RecordFolders : IKeptBesideContent
         problem = "not a folder or a record in one: it needs a table, and a folder with a name or a record.";
         try
         {
-            if (JsonNode.Parse(line) is not JsonObject json
+            if (JsonNode.Parse(line, documentOptions: ContentTableFiles.NoRepeatedKeys) is not JsonObject json
                 || json[TableKey]?.GetValue<string>() is not { Length: > 0 } tableName
                 || !TryGetGuid(json, FolderKey, out var folderId))
             {

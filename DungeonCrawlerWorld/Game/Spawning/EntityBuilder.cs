@@ -1,9 +1,12 @@
 using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Entities;
+using Engine.ECS.Systems;
+using Engine.Events;
 using Engine.Math;
 using Engine.Utilities;
 using Game.Blueprints;
+using Game.Modules.AbilityScores;
 using Game.Modules.Actions;
 using Game.Modules.Auras;
 using Game.Modules.Auras.Components;
@@ -15,6 +18,8 @@ using Game.Modules.Health;
 using Game.Modules.Core.Components;
 using Game.Modules.Inventory;
 using Game.Modules.Mana;
+using Game.Modules.StatModifiers;
+using Game.Modules.StatModifiers.Components;
 
 namespace Game.Spawning;
 
@@ -117,14 +122,14 @@ public sealed class EntityBuilder
         var buildOrder = resolved.BuildOrder;
         for (var index = 0; index < buildOrder.Count; index++)
         {
-            BuildPart(context, buildOrder[index]);
+            BuildPart(context, buildOrder[index], resolved.Credits[index]);
         }
 
         GrantManaIfAnyActionDrainsIt(componentManager, entityId, resolved.Actions);
         GrantAuras(componentManager, entityId, resolved.Auras);
         for (var index = 0; index < buildOrder.Count; index++)
         {
-            GrantImmunities(componentManager, entityId, _definitions.Get(buildOrder[index]));
+            GrantImmunities(componentManager, entityId, _definitions.Get(buildOrder[index]), resolved.Credits[index]);
         }
 
         var actionLocks = componentManager.GetPackedPool<ActionLockComponent>();
@@ -157,9 +162,12 @@ public sealed class EntityBuilder
         _random.Reseed(SeedMix.Mix(seed, SeedMix.Of(blueprint.Definition.Id)));
         var context = new BlueprintContext(componentManager, entityId, _rolls, _entityKeys, seed, _definitions, NamingIn(componentManager), _actions, _items);
 
-        foreach (var partId in blueprint.BuildOrder)
+        for (var index = 0; index < blueprint.BuildOrder.Count; index++)
         {
-            if (own?.BuildOrder.Contains(partId) == true || IsApplied(appliedParts, entityId, partId))
+            var partId = blueprint.BuildOrder[index];
+            var credit = blueprint.Credits[index];
+            var reason = credit.Class is not null ? AppliedPartReason.Class : AppliedPartReason.Direct;
+            if (own?.BuildOrder.Contains(partId) == true || IsAppliedNow(appliedParts, entityId, partId, reason))
             {
                 continue;
             }
@@ -170,11 +178,11 @@ public sealed class EntityBuilder
                 componentManager.Merge(entityId, new NonBlockingComponent(kind));
             }
 
-            BuildPart(context, partId, classGrantedBy);
-            appliedParts.Add(entityId, new AppliedBlueprintComponent(partId, (ushort)appliedParts.CountForEntity(entityId)));
+            BuildPart(context, partId, credit, classGrantedBy);
+            appliedParts.Add(entityId, new AppliedBlueprintComponent(partId, AppliedBlueprints.NextOrder(appliedParts, entityId), reason));
             GrantManaIfAnyActionDrainsIt(componentManager, entityId, definition.Actions);
             GrantAuras(componentManager, entityId, definition.Auras);
-            GrantImmunities(componentManager, entityId, definition);
+            GrantImmunities(componentManager, entityId, definition, credit);
         }
 
         foreach (var step in _steps)
@@ -183,21 +191,46 @@ public sealed class EntityBuilder
         }
     }
 
-    private static bool IsApplied(MultiComponentPool<AppliedBlueprintComponent> appliedParts, int entityId, ushort partId)
+    /// <summary>Takes parts applied to entityId away: the stat modifiers and immunities they granted, then the parts themselves, and with them the actions, behaviors and names read through them.</summary>
+    /// <remarks>What their Build steps wrote stays. See EntityFactory.RemoveParts.</remarks>
+    public void RemoveParts(ComponentManager componentManager, int entityId, IReadOnlyList<ushort> partIds, EventBus eventBus)
     {
-        for (var denseIndex = appliedParts.GetFirstDenseIndex(entityId); denseIndex != -1; denseIndex = appliedParts.GetNextDenseIndex(denseIndex))
+        var grantorIds = partIds.Select(partId => _definitions.Get(partId).Id).ToList();
+        StatModifierEffects.RemoveGrantedBy(componentManager.GetMultiPool<StatModifierComponent>(), eventBus, entityId, grantorIds);
+        Immunities.RemoveGrantedBy(componentManager.GetMultiPool<ImmunityComponent>(), entityId, grantorIds);
+
+        var appliedParts = componentManager.GetMultiPool<AppliedBlueprintComponent>();
+        foreach (var partId in partIds)
         {
-            if (appliedParts.GetReadonlyByDenseIndex(denseIndex).BlueprintId == partId)
-            {
-                return true;
-            }
+            appliedParts.RemoveFirst(entityId, new PartMatcher(partId));
         }
 
-        return false;
+        foreach (var step in _steps)
+        {
+            step.Applied(componentManager, entityId);
+        }
     }
 
-    /// <summary>Grants partId's race or class, then builds its own blueprint, so a blueprint already sees the race or class it belongs to.</summary>
-    private void BuildPart(BlueprintContext context, ushort partId, ClassGrantKind classGrantedBy = ClassGrantKind.Spawn)
+    /// <summary>Whether partId is applied to entityId already; one a class brought becomes the entity's own when it is applied directly, so losing the class leaves it.</summary>
+    private static bool IsAppliedNow(MultiComponentPool<AppliedBlueprintComponent> appliedParts, int entityId, ushort partId, AppliedPartReason reason)
+    {
+        using var applied = appliedParts.TryWriteFirst(entityId, new PartMatcher(partId));
+        if (applied.Found && reason == AppliedPartReason.Direct && applied.Value.Reason != reason)
+        {
+            applied.Value = applied.Value with { Reason = reason };
+        }
+
+        return applied.Found;
+    }
+
+    private readonly struct PartMatcher(ushort partId) : IComponentMatcher<AppliedBlueprintComponent>
+    {
+        public bool Matches(in AppliedBlueprintComponent applied) => applied.BlueprintId == partId;
+    }
+
+    /// <summary>Grants partId's race or class, then builds its own blueprint, so a blueprint already sees the race or class it belongs to, then grants its stat modifiers.</summary>
+    /// <param name="credit">What the part's grants are credited to (ResolvedBlueprint.Credits).</param>
+    private void BuildPart(BlueprintContext context, ushort partId, BlueprintDefinition credit, ClassGrantKind classGrantedBy = ClassGrantKind.Spawn)
     {
         var definition = _definitions.Get(partId);
         var componentManager = context.ComponentManager;
@@ -212,7 +245,42 @@ public sealed class EntityBuilder
             ClassEffects.Grant(componentManager, context.EntityId, partId, classGrantedBy);
         }
 
-        definition.Build?.Invoke(context with { Part = definition });
+        var creditedContext = context with { Part = credit };
+        definition.Build?.Invoke(creditedContext);
+        GrantStatModifiers(creditedContext, definition);
+    }
+
+    /// <summary>Grants part's declared stat modifiers for good, by part's own Guid, moving current health and ability score totals with them.</summary>
+    private void GrantStatModifiers(BlueprintContext context, BlueprintDefinition part)
+    {
+        if (part.StatModifiers.Count == 0)
+        {
+            return;
+        }
+
+        var componentManager = context.ComponentManager;
+        var entityId = context.EntityId;
+        var source = context.PartSource();
+        for (var index = 0; index < part.StatModifiers.Count; index++)
+        {
+            var modifier = part.StatModifiers[index];
+            var movesHealth = modifier.Target == StatModifierTarget.MaximumHealth;
+            var additiveBefore = 0f;
+            var multiplicativeBefore = 0f;
+            if (movesHealth)
+            {
+                MaximumHealthShift.Capture(componentManager, entityId, out additiveBefore, out multiplicativeBefore);
+            }
+
+            StatModifierEffects.Apply(componentManager, entityId, modifier.Target, modifier.Operation, modifier.Polarity, modifier.CanModify, modifier.Magnitude, FrameDeadline.Never, source, modifier.ConditionTag, part.Id);
+
+            if (movesHealth)
+            {
+                MaximumHealthShift.Apply(componentManager, _definitions, entityId, additiveBefore, multiplicativeBefore);
+            }
+
+            AbilityScoreEffects.RecomputeIfAbilityScore(componentManager, entityId, modifier.Target);
+        }
     }
 
     /// <summary>Gives entityId a source of each granted aura it doesn't already radiate.</summary>
@@ -239,8 +307,8 @@ public sealed class EntityBuilder
         }
     }
 
-    /// <summary>Makes entityId immune for good to each immunity part grants, credited to the entity through that part ("Ghost") and granted by it, so each part's is an instance of its own.</summary>
-    private void GrantImmunities(ComponentManager componentManager, int entityId, BlueprintDefinition part)
+    /// <summary>Makes entityId immune for good to each immunity part grants, credited to the entity through credit ("Ghost") and granted by part, so each part's is an instance of its own.</summary>
+    private void GrantImmunities(ComponentManager componentManager, int entityId, BlueprintDefinition part, BlueprintDefinition credit)
     {
         var immunityIds = part.Immunities;
         if (immunityIds.Count == 0)
@@ -249,7 +317,7 @@ public sealed class EntityBuilder
         }
 
         var immunities = componentManager.GetMultiPool<ImmunityComponent>();
-        var identity = World.ActionSource.IdentityOf(componentManager, NamingIn(componentManager), entityId, World.SourceCause.Of(part));
+        var identity = World.ActionSource.IdentityOf(componentManager, NamingIn(componentManager), entityId, World.SourceCause.Of(credit));
         int identityHandle;
         if (identity.CrawlerNumber is not null)
         {

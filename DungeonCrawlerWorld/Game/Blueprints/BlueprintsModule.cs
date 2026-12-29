@@ -23,7 +23,10 @@ public sealed class BlueprintsModule : IGameModule
         Human.Definition,
         Rat.Definition,
 
+        Engineer.QuickHands,
         Engineer.Definition,
+        Tank.Toughness,
+        Tank.FastRecovery,
         Tank.Definition,
 
         PlayerKit.Definition,
@@ -62,6 +65,9 @@ public sealed class BlueprintsModule : IGameModule
     public static readonly Guid ModuleId = new("d9f6a1c4-8b2e-4f3a-9c1d-000000000021");
 
     public Guid Id => ModuleId;
+
+    /// <summary>Whether definition is one of the game's own, as registered here, rather than a mod's or a mod's replacement for one.</summary>
+    public static bool IsBuiltIn(BlueprintDefinition definition) => Array.Exists(CoreBlueprints, builtIn => ReferenceEquals(builtIn, definition));
 
     public void Configure(GameModuleContext context)
     {

@@ -2,6 +2,7 @@ using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Entities;
 using Engine.ECS.Systems;
+using Engine.Events;
 using Engine.Math;
 using Game.Blueprints;
 using Game.Content;
@@ -263,6 +264,11 @@ public sealed class EntityFactory
         races.TryGetReadonly(entityId, out var racesAfter);
         AverageSizeWithGainedRaces(entityId, racesBefore, racesAfter);
     }
+
+    /// <summary>Takes parts applied to entityId away again, with the stat modifiers and immunities they granted.</summary>
+    /// <remarks>The opposite of Apply for a class's parts, which hold only what can be taken back (ClassDefinitionRules); ClassGrants decides which go.</remarks>
+    public void RemoveParts(int entityId, IReadOnlyList<ushort> partIds, EventBus eventBus) =>
+        _builder.RemoveParts(_componentManager, entityId, partIds, eventBus);
 
     /// <summary>Builds the blueprint's parts onto entityId, and frees the tiles it blocked when one of them makes it non-blocking.</summary>
     private void ApplyParts(int entityId, ushort blueprintId, ClassGrantKind classGrantedBy)

@@ -242,4 +242,60 @@ public sealed class IndexedContentTableTests
             contentTypes.RegisterValue(new RibbonCodec());
         }
     }
+
+    [TestMethod]
+    public void ARecordHoldingAKeyTwice_IsReported()
+    {
+        var twice = $"{{\"id\":\"{ContentGuid.Format(FirstBadgeId)}\",\"n\":\"New name\",\"n\":\"Old name\"}}";
+        var tables = new Tables([Layer(ContentLayerKind.Master, twice)], throwsOnFailure: false);
+
+        Assert.IsFalse(tables.Badges.TryLoad(FirstBadgeId, out _));
+
+        StringAssert.Contains(Assert.ContainsSingle(tables.State.Failures).Reason, "more than once");
+    }
+
+    [TestMethod]
+    [DataRow("\"true\"")]
+    [DataRow("1")]
+    public void AnOffThatIsntTrueOrFalse_IsReported(string value)
+    {
+        var line = $"{{\"id\":\"{ContentGuid.Format(FirstBadgeId)}\",\"n\":\"Badge\",\"off\":{value}}}";
+
+        var tables = new Tables([Layer(ContentLayerKind.Master, line)], throwsOnFailure: false);
+
+        StringAssert.Contains(Assert.ContainsSingle(tables.State.Failures).Reason, "\"off\"");
+    }
+
+    [TestMethod]
+    public void AnOverrideThatDoesntDecode_LeavesTheReplacementTheLowerLayerNamed()
+    {
+        var disabled = $"{{\"id\":\"{ContentGuid.Format(FirstBadgeId)}\",\"off\":true,\"rep\":\"{ContentGuid.Format(SecondBadgeId)}\"}}";
+        var master = Layer(ContentLayerKind.Master, disabled, Record(SecondBadgeId, "Replacement"));
+        var mod = Layer(ContentLayerKind.Mod, Undecodable(FirstBadgeId));
+        var tables = new Tables([master, mod], throwsOnFailure: false);
+
+        Assert.IsTrue(tables.Badges.TryLoad(FirstBadgeId, out var badge));
+
+        Assert.AreEqual("Replacement", badge.Name);
+    }
+
+    [TestMethod]
+    public void AByteOrderMark_IsSkipped_InALayerHeldInMemory_AsInAFolder()
+    {
+        var directory = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(directory, "Area.json"), "{}", new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+
+            Assert.IsTrue(ContentLayer.ReadWhole("Master", ContentLayerKind.Master, directory).TryReadText("Area.json", out var held));
+            Assert.IsTrue(ContentLayer.FromDirectory("Master", ContentLayerKind.Master, directory).TryReadText("Area.json", out var read));
+
+            Assert.AreEqual("{}", held);
+            Assert.AreEqual("{}", read);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
 }

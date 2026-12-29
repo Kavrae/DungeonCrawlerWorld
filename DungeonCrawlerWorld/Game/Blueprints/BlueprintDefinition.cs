@@ -45,6 +45,9 @@ public sealed record BlueprintDefinition(Guid Id, string Name)
     /// <summary>Set when building this definition gives an entity that class.</summary>
     public ClassFacet? Class { get; init; }
 
+    /// <summary>Set when this definition is one thing a class grants, included by the classes that grant it: what can be lost, shared by two classes or kept on its own.</summary>
+    public ClassFeatureFacet? ClassFeature { get; init; }
+
     /// <summary>Set when this definition makes an entity never block its cell, with how the map draws it; held from spawn, since occupancy can't wait for a build.</summary>
     public NonBlockingKind? NonBlocking { get; init; }
 
@@ -65,6 +68,10 @@ public sealed record BlueprintDefinition(Guid Id, string Name)
     /// <summary>The immunities every entity built with this definition holds for good, by Guid in the content's Immunities table.</summary>
     /// <remarks>Declared rather than written by Build, as auras are, so a build that names an immunity no content holds fails when it is configured (ImmunityContentValidation).</remarks>
     public IReadOnlyList<Guid> Immunities { get; init; } = [];
+
+    /// <summary>The permanent stat modifiers every entity built with this definition holds, each granted by this definition's Guid.</summary>
+    /// <remarks>Granted after Build. A class feature declares its modifiers here rather than writing them in Build, so they go when the class does.</remarks>
+    public IReadOnlyList<BlueprintStatModifier> StatModifiers { get; init; } = [];
 
     /// <summary>What every entity built with this definition can decide to do: a later part's grant of a behavior replaces an earlier one's, and Rank 0 takes it away (BehaviorSet).</summary>
     /// <remarks>Declared rather than built, like Actions: every entity of a composition shares one resolved set (NpcBehaviorSets), so an entity stores only which set it decides with.</remarks>
@@ -102,5 +109,12 @@ public sealed record RaceFacet(BodyPartTemplate[] BodyParts)
 }
 
 /// <summary>What makes a definition a class. A class's name follows the entity's own in the name it composes.</summary>
+/// <remarks>
+/// A class grants nothing itself: it includes a class feature (ClassFeatureFacet) for each thing it grants, and what they
+/// grant is credited to it. Its Build, like a feature's, may write only what stays when the class goes (ClassDefinitionRules).
+/// </remarks>
 /// <cleanupVersion>1</cleanupVersion>
 public sealed record ClassFacet;
+
+/// <summary>What makes a definition a class feature (BlueprintDefinition.ClassFeature).</summary>
+public sealed record ClassFeatureFacet;

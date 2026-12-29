@@ -283,11 +283,18 @@ public sealed class ListView(ElementServices services)
 
     private static FormattedText CellOf(ListViewRow row, int columnIndex) => columnIndex < row.Cells.Count ? row.Cells[columnIndex] : FormattedText.Empty;
 
-    private static int CompareCells(string left, string right) =>
-        double.TryParse(left, NumberStyles.Float, CultureInfo.InvariantCulture, out var leftNumber) &&
-        double.TryParse(right, NumberStyles.Float, CultureInfo.InvariantCulture, out var rightNumber)
-            ? leftNumber.CompareTo(rightNumber)
-            : string.Compare(left, right, StringComparison.OrdinalIgnoreCase);
+    /// <summary>Numbers first, by value, then everything else as text.</summary>
+    private static int CompareCells(string left, string right)
+    {
+        var isLeftNumber = double.TryParse(left, NumberStyles.Float, CultureInfo.InvariantCulture, out var leftNumber);
+        var isRightNumber = double.TryParse(right, NumberStyles.Float, CultureInfo.InvariantCulture, out var rightNumber);
+        if (isLeftNumber != isRightNumber)
+        {
+            return isLeftNumber ? -1 : 1;
+        }
+
+        return isLeftNumber ? leftNumber.CompareTo(rightNumber) : string.Compare(left, right, StringComparison.OrdinalIgnoreCase);
+    }
 
     protected override void RecalculateFixedSize()
     {

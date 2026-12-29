@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Reflection.PortableExecutable;
 using System.Runtime.Loader;
 
 namespace Engine.Modules;
@@ -11,9 +12,10 @@ namespace Engine.Modules;
 /// prevent the rest of the folder from loading, or the game from starting at all.
 ///
 /// DLLs load in ordinal file-name order, so when two mods replace the same module the same one wins on
-/// every machine. Each DLL gets its own collectible load context (ModAssemblyLoadContext), which shares
-/// the host's assemblies and resolves the mod's own dependencies beside it. A DLL with no modules (a
-/// mod's dependency) loads and contributes nothing.
+/// every machine. Each mod gets its own collectible load context (ModAssemblyLoadContext) -- all the DLLs of a mod
+/// folder share one, a DLL on its own has one --, which shares the host's assemblies and resolves the mod's own
+/// dependencies beside it. A DLL with no modules (a mod's dependency) loads and contributes nothing, and a native
+/// library is left for the mod's own code to load.
 /// </remarks>
 /// <cleanupVersion>2</cleanupVersion>
 public static class ModuleLoader
@@ -23,24 +25,57 @@ public static class ModuleLoader
     /// <param name="modsDirectory">The directory containing the module DLLs.</param>
     public static ModuleLoadResult<TContext> LoadFromDirectory<TContext>(string modsDirectory)
     {
+        return LoadFromDirectory<TContext>(modsDirectory, isOneMod: false);
+    }
+
+    /// <param name="isOneMod">Whether the DLLs are one mod's, loaded into one context so they share their types; otherwise each has a context of its own.</param>
+    private static ModuleLoadResult<TContext> LoadFromDirectory<TContext>(string directory, bool isOneMod)
+    {
         var moduleFactories = new List<ModuleFactory<TContext>>();
         var failures = new List<ModuleFailure>();
 
-        if (!Directory.Exists(modsDirectory))
+        if (!Directory.Exists(directory))
         {
             return new ModuleLoadResult<TContext>(moduleFactories, failures);
         }
 
-        var dllPaths = Directory.GetFiles(modsDirectory, "*.dll", SearchOption.TopDirectoryOnly);
+        string[] dllPaths;
+        try
+        {
+            dllPaths = [.. Directory.GetFiles(directory, "*.dll", SearchOption.TopDirectoryOnly).Where(static path => !IsNativeLibrary(path))];
+        }
+        catch (Exception exception) when (IsFileProblem(exception))
+        {
+            failures.Add(new ModuleFailure(directory, exception));
+            return new ModuleLoadResult<TContext>(moduleFactories, failures);
+        }
+
         Array.Sort(dllPaths, StringComparer.Ordinal);
 
+        var sharedContext = isOneMod && dllPaths.Length > 0 ? new ModAssemblyLoadContext(Path.GetFileName(directory), dllPaths) : null;
         foreach (var dllPath in dllPaths)
         {
-            LoadModulesFromAssembly(dllPath, moduleFactories, failures);
+            LoadModulesFromAssembly(dllPath, sharedContext, moduleFactories, failures);
         }
 
         return new ModuleLoadResult<TContext>(moduleFactories, failures);
     }
+
+    /// <summary>Whether path is a whole DLL with no .NET metadata: a library a mod calls, which holds no modules. A file that isn't a DLL at all isn't one, so it is reported as it fails to load.</summary>
+    private static bool IsNativeLibrary(string path)
+    {
+        try
+        {
+            using var reader = new PEReader(File.OpenRead(path));
+            return !reader.HasMetadata;
+        }
+        catch (Exception exception) when (exception is BadImageFormatException || IsFileProblem(exception))
+        {
+            return false;
+        }
+    }
+
+    private static bool IsFileProblem(Exception exception) => exception is IOException or UnauthorizedAccessException;
 
     /// <summary>The folder inside a mod's folder that holds its content tables, a Mod content layer.</summary>
     public const string DefinitionsDirectoryName = "Definitions";
@@ -68,12 +103,22 @@ public static class ModuleLoader
         failures.AddRange(looseModules.Failures);
         packages.AddRange(looseModules.ModuleFactories.Select(factory => new ModPackage<TContext>(factory.ModuleType.Name, factory.ModuleType.FullName ?? factory.ModuleType.Name, [factory], Content: null)));
 
-        var folders = Directory.GetDirectories(modsDirectory);
+        string[] folders;
+        try
+        {
+            folders = Directory.GetDirectories(modsDirectory);
+        }
+        catch (Exception exception) when (IsFileProblem(exception))
+        {
+            failures.Add(new ModuleFailure(modsDirectory, exception));
+            return new ModLoadResult<TContext>(packages, failures);
+        }
+
         Array.Sort(folders, StringComparer.Ordinal);
         foreach (var folder in folders)
         {
             var name = Path.GetFileName(folder);
-            var modules = LoadFromDirectory<TContext>(folder);
+            var modules = LoadFromDirectory<TContext>(folder, isOneMod: true);
             failures.AddRange(modules.Failures);
             if (modules.Failures.Count > 0)
             {
@@ -92,12 +137,12 @@ public static class ModuleLoader
         return new ModLoadResult<TContext>(packages, failures);
     }
 
-    private static void LoadModulesFromAssembly<TContext>(string dllPath, List<ModuleFactory<TContext>> moduleFactories, List<ModuleFailure> failures)
+    private static void LoadModulesFromAssembly<TContext>(string dllPath, ModAssemblyLoadContext? sharedContext, List<ModuleFactory<TContext>> moduleFactories, List<ModuleFailure> failures)
     {
         Assembly assembly;
         try
         {
-            assembly = new ModAssemblyLoadContext(dllPath).LoadFromAssemblyPath(dllPath);
+            assembly = (sharedContext ?? new ModAssemblyLoadContext(Path.GetFileNameWithoutExtension(dllPath), [dllPath])).LoadModDll(dllPath);
         }
         catch (Exception exception)
         {
@@ -144,17 +189,25 @@ public static class ModuleLoader
     private static bool IsPublicConcreteModuleType(Type type) =>
         typeof(IModule).IsAssignableFrom(type) && type is { IsClass: true, IsAbstract: false, IsPublic: true };
 
-    /// <summary>One mod DLL's load context: the host's assemblies come from the default context, anything else from the mod's deps.json or its folder.</summary>
+    /// <summary>One mod's load context: the host's assemblies come from the default context, anything else from its DLLs' deps.json files or its folder.</summary>
     /// <remarks>
     /// Collectible: not hot-reload mid-session (the factories and module instances keep the assembly rooted for as long as
     /// anything holds them), but the option to unload between sessions, and isolation of one mod's types from another's.
     /// An assembly the host already has always resolves to the host's copy, so a mod that ships its own Engine.dll still
     /// shares the host's types.
     /// </remarks>
-    private sealed class ModAssemblyLoadContext(string modDllPath) : AssemblyLoadContext(Path.GetFileNameWithoutExtension(modDllPath), isCollectible: true)
+    private sealed class ModAssemblyLoadContext(string name, IReadOnlyList<string> modDllPaths) : AssemblyLoadContext(name, isCollectible: true)
     {
-        private readonly AssemblyDependencyResolver _dependencyResolver = new(modDllPath);
-        private readonly string _modDirectory = Path.GetDirectoryName(modDllPath)!;
+        private readonly Dictionary<string, AssemblyDependencyResolver> _dependencyResolversByDllPath = [];
+        private readonly string _modDirectory = Path.GetDirectoryName(modDllPaths[0])!;
+
+        /// <summary>Loads one of the mod's DLLs, or returns it when another of them already brought it in.</summary>
+        public Assembly LoadModDll(string dllPath)
+        {
+            _dependencyResolversByDllPath.TryAdd(dllPath, new AssemblyDependencyResolver(dllPath));
+            var assemblyName = AssemblyName.GetAssemblyName(dllPath);
+            return Assemblies.FirstOrDefault(assembly => assembly.GetName().Name == assemblyName.Name) ?? LoadFromAssemblyPath(dllPath);
+        }
 
         protected override Assembly? Load(AssemblyName assemblyName)
         {
@@ -163,17 +216,30 @@ public static class ModuleLoader
                 return null;
             }
 
-            if (_dependencyResolver.ResolveAssemblyToPath(assemblyName) is { } resolvedPath)
+            foreach (var dependencyResolver in _dependencyResolversByDllPath.Values)
             {
-                return LoadFromAssemblyPath(resolvedPath);
+                if (dependencyResolver.ResolveAssemblyToPath(assemblyName) is { } resolvedPath)
+                {
+                    return LoadFromAssemblyPath(resolvedPath);
+                }
             }
 
             var besideModPath = Path.Combine(_modDirectory, $"{assemblyName.Name}.dll");
             return File.Exists(besideModPath) ? LoadFromAssemblyPath(besideModPath) : null;
         }
 
-        protected override IntPtr LoadUnmanagedDll(string unmanagedDllName) =>
-            _dependencyResolver.ResolveUnmanagedDllToPath(unmanagedDllName) is { } resolvedPath ? LoadUnmanagedDllFromPath(resolvedPath) : IntPtr.Zero;
+        protected override IntPtr LoadUnmanagedDll(string unmanagedDllName)
+        {
+            foreach (var dependencyResolver in _dependencyResolversByDllPath.Values)
+            {
+                if (dependencyResolver.ResolveUnmanagedDllToPath(unmanagedDllName) is { } resolvedPath)
+                {
+                    return LoadUnmanagedDllFromPath(resolvedPath);
+                }
+            }
+
+            return IntPtr.Zero;
+        }
 
         private static bool IsHostAssembly(AssemblyName assemblyName)
         {

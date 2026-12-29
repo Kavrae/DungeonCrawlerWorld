@@ -43,7 +43,8 @@ public sealed class LayeredRecords<T>
 /// from its Guid; a disabled line ("off") takes the Guid's record out and sets its redirect to its replacement, if any;
 /// a save's removal line ("rm") takes the save's own override away, so the lower layer's record is back. A save may not
 /// disable a record, and only a save may remove one: either is a failure of that line, which is left out. A redirect a lower layer set survives a higher layer's override of its target, which it
-/// then resolves to; redirects that lead back to where they started are each a failure of the line that set them, and are
+/// then resolves to; one an override of its own Guid cleared stands again when neither that override nor any record beneath
+/// it decodes; redirects that lead back to where they started are each a failure of the line that set them, and are
 /// dropped (the records stay disabled, with no replacement). Every failure carries its
 /// layer's name (ContentFailure.Layer); what one costs -- a stopped build, a dropped mod, a skipped record -- is the
 /// caller's to decide by the layer's kind.
@@ -92,8 +93,10 @@ public sealed class ContentLayers
     {
         var index = IndexTable(fileName, tableName, static _ => 0, failures);
         var records = new List<ContentLayerRecord<T>>(index.Count);
+        Dictionary<Guid, Guid>? redirects = null;
         foreach (var entry in index.Entries)
         {
+            var recordCount = records.Count;
             for (ContentIndexEntry<int>? candidate = entry; candidate is not null; candidate = candidate.Beneath)
             {
                 if (Load<T, int>(candidate, types, references, failures) is { } value)
@@ -102,9 +105,15 @@ public sealed class ContentLayers
                     break;
                 }
             }
+
+            if (records.Count == recordCount && entry.ReplacementWhenNoneLoads is { } replacement)
+            {
+                redirects ??= new Dictionary<Guid, Guid>(index.Redirects);
+                redirects[entry.Id] = replacement;
+            }
         }
 
-        return new LayeredRecords<T>(records, index.Redirects, index.ModuleVersionsByLayer);
+        return new LayeredRecords<T>(records, redirects ?? index.Redirects, index.ModuleVersionsByLayer);
     }
 
     /// <summary>Every document of table tableName in each layer's folder whose name ends in extension, in file name order within a layer, resolved across the stack; every record that fails is added to failures and left out.</summary>
@@ -169,7 +178,7 @@ public sealed class ContentLayers
     }
 
     private static ContentIndexEntry<TSummary> IndexEntryOf<TSummary>(MergedLine<IndexedLine<TSummary>> line) =>
-        new(line.Id, line.Layer, line.File, line.Line, line.Payload.Offset, line.Payload.Length, line.Payload.Summary, line.Beneath is null ? null : IndexEntryOf(line.Beneath));
+        new(line.Id, line.Layer, line.File, line.Line, line.Payload.Offset, line.Payload.Length, line.Payload.Summary, line.Beneath is null ? null : IndexEntryOf(line.Beneath), line.ReplacementBeneath);
 
     private static void NameLayer(List<ContentFailure> failures, int from, ContentLayer layer)
     {
@@ -233,7 +242,7 @@ public sealed class ContentLayers
                     continue;
                 }
 
-                redirects.Remove(id);
+                redirects.Remove(id, out var replacementBeneath);
                 if (line.IsDisabled)
                 {
                     current.Remove(id);
@@ -246,7 +255,7 @@ public sealed class ContentLayers
                     continue;
                 }
 
-                current[id] = new MergedLine<TPayload>(id, line.Payload!, layer, line.File, line.Line, line.Source, current.GetValueOrDefault(id));
+                current[id] = new MergedLine<TPayload>(id, line.Payload!, layer, line.File, line.Line, line.Source, current.GetValueOrDefault(id), replacementBeneath == Guid.Empty ? null : replacementBeneath);
                 if (seen.Add(id))
                 {
                     order.Add(id);
@@ -307,7 +316,7 @@ public sealed class ContentLayers
         }
     }
 
-    private sealed record MergedLine<TPayload>(Guid Id, TPayload Payload, ContentLayer Layer, string File, int Line, JsonSourceMap? Source, MergedLine<TPayload>? Beneath);
+    private sealed record MergedLine<TPayload>(Guid Id, TPayload Payload, ContentLayer Layer, string File, int Line, JsonSourceMap? Source, MergedLine<TPayload>? Beneath, Guid? ReplacementBeneath);
 
     private sealed record LayerLine<TPayload>(Guid Id, TPayload? Payload, bool IsDisabled, Guid? Replacement, bool IsRemoval, string File, int Line, JsonSourceMap? Source);
 

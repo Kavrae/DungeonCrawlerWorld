@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Engine.Content;
 
@@ -44,12 +45,51 @@ public sealed class ContentTableFiles(string tableName, string masterPath, strin
         writes.Write(DraftsPath, lines.ToText());
     }
 
-    /// <summary>A drafts line read back: the record's JSON; or, for a removal line (RemovalLine), that a published record was deleted and saved so; false for a line holding no record.</summary>
+    /// <summary>Refuses a line holding a key twice, as a bad merge leaves one, with the JsonException any malformed line gets: a JsonNode would throw only once such an object is read into.</summary>
+    public static readonly JsonDocumentOptions NoRepeatedKeys = new() { AllowDuplicateProperties = false };
+
+    /// <summary>line, JSON, with only the last value of each key an object in it holds twice; line itself when none does.</summary>
+    public static string WithoutRepeatedKeys(string line)
+    {
+        try
+        {
+            using var strict = JsonDocument.Parse(line, NoRepeatedKeys);
+            return line;
+        }
+        catch (JsonException)
+        {
+            using var document = JsonDocument.Parse(line);
+            return NodeOf(document.RootElement)?.ToJsonString() ?? line;
+        }
+    }
+
+    private static JsonNode? NodeOf(JsonElement element)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                var record = new JsonObject();
+                foreach (var property in element.EnumerateObject())
+                {
+                    record[property.Name] = NodeOf(property.Value);
+                }
+
+                return record;
+            case JsonValueKind.Array:
+                return new JsonArray([.. element.EnumerateArray().Select(NodeOf)]);
+            case JsonValueKind.Null:
+                return null;
+            default:
+                return JsonValue.Create(element.Clone());
+        }
+    }
+
+    /// <summary>A drafts line read back: the record's JSON (WithoutRepeatedKeys); or, for a removal line (RemovalLine), that a published record was deleted and saved so; false for a line holding no record.</summary>
     public static bool TryReadDraftLine(string line, out Guid id, out string json, out bool isRemoval)
     {
         json = string.Empty;
         isRemoval = false;
-        if (!ContentTable.TryReadId(line, out id) || JsonNode.Parse(line) is not JsonObject record)
+        if (!ContentTable.TryReadId(line, out id) || JsonNode.Parse(WithoutRepeatedKeys(line)) is not JsonObject record)
         {
             return false;
         }
@@ -66,12 +106,12 @@ public sealed class ContentTableFiles(string tableName, string masterPath, strin
 
     /// <summary>Whether two record lines hold the same JSON, however each escapes its text: a draft of master's record as it stands is no draft.</summary>
     public static bool IsSameRecord(string first, string second) =>
-        first == second || JsonNode.DeepEquals(JsonNode.Parse(first), JsonNode.Parse(second));
+        first == second || JsonNode.DeepEquals(JsonNode.Parse(WithoutRepeatedKeys(first)), JsonNode.Parse(WithoutRepeatedKeys(second)));
 
     /// <summary>The drafts line saying master's record id was deleted: saved, not yet published (the next publish takes it out of master).</summary>
     public static string RemovalLine(Guid id) => ContentTable.WriteRemoval(id);
 
     /// <summary>Whether a master line is a disabled record ("off": true).</summary>
     public static bool IsDisabledLine(string line) =>
-        JsonNode.Parse(line) is JsonObject record && record[ContentTable.DisabledKey] is JsonValue disabled && disabled.TryGetValue<bool>(out var isDisabled) && isDisabled;
+        JsonNode.Parse(WithoutRepeatedKeys(line)) is JsonObject record && record[ContentTable.DisabledKey] is JsonValue disabled && disabled.TryGetValue<bool>(out var isDisabled) && isDisabled;
 }

@@ -57,7 +57,7 @@ public partial struct StatModifierComponent(
     public ActionSource Source { get; init; } = source;
     public GameplayTag ConditionTag { get; init; } = conditionTag;
 
-    /// <summary>The definition whose effect granted this (EffectContext.GrantorId), which a second grant of the same modifier is matched by; Guid.Empty for one added directly, which no grant ever matches.</summary>
+    /// <summary>The definition whose effect granted this (EffectContext.GrantorId), which a second grant of the same modifier is matched by, or the blueprint that declares it, which it is taken back by; Guid.Empty for any other, which no grant ever matches.</summary>
     [ReadOnlyProperty]
     public Guid GrantorId { get; init; } = grantorId;
 }

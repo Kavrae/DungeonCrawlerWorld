@@ -34,7 +34,7 @@ public sealed class RadiantTests
     public void OfferedByAdminApply()
     {
         var build = BuiltInTestModules.Build(new Map(new Vector3Int(20, 20, 3)), sessionSeed: 1, initialEntityCapacity: 50, initialComponentCapacity: 50);
-        var commands = new BlueprintAdminCommands(build.Factory, build.Context.Definitions);
+        var commands = new BlueprintAdminCommands(build.Factory, build.Context.Definitions, build.Context.ClassGrants);
 
         Assert.IsTrue(commands.Applicable().Any(choice => choice.Name == Radiant.Name));
     }

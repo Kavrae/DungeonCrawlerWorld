@@ -157,7 +157,7 @@ public sealed class ContentTableLines
         var temporaryPath = path + ".tmp";
         try
         {
-            File.WriteAllText(temporaryPath, ToText(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            FileReplacement.WriteTemporary(temporaryPath, ToText());
             FileReplacement.Replace(temporaryPath, path);
         }
         catch

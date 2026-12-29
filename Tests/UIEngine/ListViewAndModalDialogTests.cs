@@ -243,4 +243,35 @@ public sealed class ListViewAndModalDialogTests
 
         Assert.AreEqual("Wand\t3\t\trare", ListView.ClipboardTextOf(row));
     }
+
+    [TestMethod]
+    public void TextTyped_WhileADialogIsOpen_DoesntReachTheFocusedBoxBehindIt()
+    {
+        var harness = new ControlTestHarness();
+        var box = harness.AddRoot<TextBox>(new Vector2(20, 20), new Vector2(200, 24));
+        harness.Click(box);
+        harness.Type("a");
+
+        ShowDialog(harness, []);
+        harness.Frame();
+        harness.Type("b");
+
+        Assert.AreEqual("a", box.OriginalText);
+    }
+
+    [TestMethod]
+    public void AColumnOfNumbersAndText_SortsTheSame_WhateverOrderItsRowsCameIn()
+    {
+        string[] cells = ["9", "10", "1a"];
+        var orders = new List<string>();
+        foreach (var rotation in Enumerable.Range(0, cells.Length))
+        {
+            var harness = new ControlTestHarness();
+            var list = AddList(harness, [.. Enumerable.Range(0, cells.Length).Select(index => new ListViewRow([cells[(index + rotation) % cells.Length], "0", ""]))]);
+            harness.Click(HeaderOf(list, 0));
+            orders.Add(string.Join(",", FirstCells(list)));
+        }
+
+        Assert.AreEqual("9,10,1a", Assert.ContainsSingle(orders.Distinct()));
+    }
 }

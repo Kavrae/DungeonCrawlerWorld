@@ -389,6 +389,22 @@ public sealed class DiagnosticsEngine : ISimulationFrameListener, ISimulationSes
 
     private void WriteBenchmarkReports(FrameRangeBenchmark benchmark)
     {
+        try
+        {
+            WriteBenchmarkReportFiles(benchmark);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"[Benchmark] Couldn't write the benchmark's reports: {exception.Message}");
+        }
+        finally
+        {
+            _gaugeSeriesReport = null;
+        }
+    }
+
+    private void WriteBenchmarkReportFiles(FrameRangeBenchmark benchmark)
+    {
         var path = benchmark.WriteReport(_outputDirectory, RandomSeed, _runConditions);
         Console.WriteLine($"[Benchmark] Frames {benchmark.Range.StartFrame}-{benchmark.Range.EndFrame} written to {path}");
 
@@ -406,7 +422,6 @@ public sealed class DiagnosticsEngine : ISimulationFrameListener, ISimulationSes
             Console.WriteLine($"[Gauges] Frames {benchmark.Range.StartFrame}-{benchmark.Range.EndFrame} written to {gaugesPath}");
         }
 
-        _gaugeSeriesReport = null;
         _link?.SendBenchmarkCompleted(new DiagnosticsLinkBenchmarkCompletion(benchmark.Range.StartFrame, benchmark.Range.EndFrame, path, memoryPath, gaugesPath));
     }
 

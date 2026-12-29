@@ -231,7 +231,7 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
                 return;
             }
 
-            if (_glow.Texture is not null || _tileOverlay.Texture is not null)
+            if (_glow.IsPlaced || _tileOverlay.Texture is not null)
             {
                 _placementDrawOffset = value;
                 _placementVersion++;
@@ -268,6 +268,8 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
         _tileOverlay = SpriteEffectTileOverlay.None;
         _placementDrawOffset = Vector2.Zero;
         _placementVersion = 0;
+        _queuedGlowVersion = NothingRead;
+        _queuedTileOverlayVersion = NothingRead;
         _drawOffset = Vector2.Zero;
         ClipRectangle = null;
     }

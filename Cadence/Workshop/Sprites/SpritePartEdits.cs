@@ -358,7 +358,7 @@ public static class SpritePartEdits
     /// <summary>
     /// entry reshaped as kind: options become a linked set's variant sets, one option each in its fallback slot (a wall's face:
     /// its standalone slot), and a linked set or wall becomes its filled pieces as options, each once; a Cardinal linked set
-    /// becomes a wall's top and a wall's top a linked set. Placement and names are kept.
+    /// becomes a wall's top and a wall's top a linked set (an empty top: its face's pieces, one set each). Placement and names are kept.
     /// </summary>
     public static SpriteEditResult ChangeKind(SpriteManifestEntry entry, SpriteEntryKind kind)
     {
@@ -378,7 +378,7 @@ public static class SpritePartEdits
         {
             SpriteEntryKind.Options => WithPart(entry, 0, AsOptions(entry.Top is { } top ? face with { Cells = [.. face.Cells, .. top.Cells] } : face)) with { Top = null },
             SpriteEntryKind.LinkedSet => current == SpriteEntryKind.Wall
-                ? WithPart(entry, 0, entry.Top!) with { Top = null }
+                ? WithPart(entry, 0, entry.Top!.Cells.Any(static cell => cell is not null) ? entry.Top : AsLinked(face, SpriteLinkLayout.Cardinal)) with { Top = null }
                 : WithPart(entry, 0, AsLinked(face, SpriteLinkLayout.Cardinal)),
             _ => current == SpriteEntryKind.LinkedSet && face.Linking == SpriteLinking.Cardinal
                 ? WithPart(entry, 0, new SpriteManifestPart([], face.PixelsPerTile, face.PivotX, face.PivotY, SpriteLinking.Horizontal)) with { Top = face }
@@ -397,7 +397,7 @@ public static class SpritePartEdits
     };
 
     private static SpriteManifestPart AsOptions(SpriteManifestPart part) =>
-        part with { Cells = [.. part.Cells.OfType<SpriteManifestCell>().Distinct()], Linking = SpriteLinking.None, VariantWeights = null };
+        part with { Cells = [.. part.Cells.OfType<SpriteManifestCell>().Distinct()], Linking = SpriteLinking.None, VariantWeights = null, EdgeThicknessPixels = null };
 
     private static SpriteManifestPart AsLinked(SpriteManifestPart part, SpriteLinkLayout layout)
     {
@@ -409,7 +409,7 @@ public static class SpritePartEdits
             cells.AddRange(set);
         }
 
-        return part with { Cells = cells, Linking = layout.Linking, VariantWeights = null };
+        return part with { Cells = cells, Linking = layout.Linking, VariantWeights = null, EdgeThicknessPixels = null };
     }
 
     private static List<SpriteManifestCell?> PaddedTo(IReadOnlyList<SpriteManifestCell?> cells, int count)

@@ -19,7 +19,8 @@ public interface IIndexedContentTable
 /// <remarks>
 /// A whole-table question is answered from the index and its summaries, never from what happens to have been decoded. A
 /// record's references are decoded with it, and the same instance is returned every time after. A record that fails to
-/// decode is left out for the lower layer's it replaced. Every member is safe from any thread: a decoded record is read
+/// decode is left out for the lower layer's it replaced, or, with none, for the replacement a lower layer disabled its Guid
+/// for. Every member is safe from any thread: a decoded record is read
 /// without a lock, and decoding is done under the read's one lock (ContentReadState).
 /// </remarks>
 /// <param name="index">The table's index, waiting for it if it is still being made; it throws when a record that must load couldn't be indexed.</param>
@@ -82,13 +83,22 @@ public sealed class IndexedContentTable<T, TSummary>(ContentReadState state, str
     /// <summary>The record id names -- itself, or what its redirects lead to -- decoded the first time and the same instance after; a record that fails to decode is left out for the lower layer's it replaced; false when no layer holds it enabled or none of those decodes.</summary>
     public bool TryLoad(Guid id, [MaybeNullWhen(false)] out T value)
     {
-        if (!index().TryResolve(id, out var entry))
+        HashSet<Guid>? tried = null;
+        while (index().TryResolve(id, out var entry))
         {
-            value = null;
-            return false;
+            if (TryLoadEntry(entry, out value))
+            {
+                return true;
+            }
+
+            if (!TryFollowReplacementBeneath(entry, ref tried, out id))
+            {
+                break;
+            }
         }
 
-        return TryLoadEntry(entry, out value);
+        value = null;
+        return false;
     }
 
     /// <summary>TryLoad for a record nothing checked whole before play: one from a save that fails problemsOf is reported and left out for the lower layer's it replaced, that one checked in turn.</summary>
@@ -97,22 +107,39 @@ public sealed class IndexedContentTable<T, TSummary>(ContentReadState state, str
     /// <exception cref="InvalidOperationException">A master or mod record fails its checks: those are checked before a game starts, so it can't be left out quietly.</exception>
     public bool TryLoadChecked(Guid id, Func<T, IReadOnlyList<string>> problemsOf, Action<ContentFailure> reportFailure, [MaybeNullWhen(false)] out T value)
     {
-        if (!index().TryResolve(id, out var entry))
+        HashSet<Guid>? tried = null;
+        while (index().TryResolve(id, out var entry))
         {
-            value = null;
-            return false;
-        }
-
-        for (var found = TryLoadEntry(entry, out value); found && value is not null; found = TryLoadBeneath(entry, out value))
-        {
-            if (PassesChecks(entry, problemsOf(value), reportFailure))
+            // One lock over the checks and the replacement: the entry in use is read again after the checks, and another
+            // thread leaving the same record out in between would have this one blame the record beneath it.
+            lock (state.LoadLock)
             {
-                return true;
+                for (var found = TryLoadEntry(entry, out value); found && value is not null; found = TryLoadBeneath(entry, out value))
+                {
+                    if (PassesChecks(entry, problemsOf(value), reportFailure))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            if (!TryFollowReplacementBeneath(entry, ref tried, out id))
+            {
+                break;
             }
         }
 
         value = null;
         return false;
+    }
+
+    /// <summary>What stands for entry's Guid once no layer's record of it loads: the replacement a lower layer disabled it for. False when there is none, or it leads back to a Guid already in tried.</summary>
+    private static bool TryFollowReplacementBeneath(ContentIndexEntry<TSummary> entry, ref HashSet<Guid>? tried, out Guid replacement)
+    {
+        replacement = entry.ReplacementWhenNoneLoads.GetValueOrDefault();
+        tried ??= [];
+        tried.Add(entry.Id);
+        return entry.ReplacementWhenNoneLoads is not null && !tried.Contains(replacement);
     }
 
     /// <summary>Decodes each of ids that isn't yet, so a later TryLoad finds it at once.</summary>

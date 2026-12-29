@@ -26,10 +26,15 @@ public sealed class AdminContextMenuOptions(AdminTools adminTools, Action<Format
         AddRevertLastEditOption(options);
     }
 
-    /// <summary>Appends one occupant's admin entries: "Apply" and "Grant loot box".</summary>
+    /// <summary>Appends one occupant's admin entries: "Apply", "Remove class" when it has one it can lose, and "Grant loot box".</summary>
     public void AddEntityOptions(List<DropdownOption> options, int entityId)
     {
         options.Add(DropdownOption.Opening("Apply", ApplyChoices(entityId)));
+        if (RemoveClassChoices(entityId) is { Count: > 0 } removableClasses)
+        {
+            options.Add(DropdownOption.Opening("Remove class", removableClasses));
+        }
+
         options.Add(DropdownOption.Opening("Grant loot box", LootboxTypeChoices(entityId)));
     }
 
@@ -89,6 +94,13 @@ public sealed class AdminContextMenuOptions(AdminTools adminTools, Action<Format
     {
         var blueprintAdminCommands = adminTools.BlueprintAdminCommands;
         return [.. blueprintAdminCommands.Applicable().Select(choice => new DropdownOption(choice.Name, null, true, () => blueprintAdminCommands.Apply(entityId, choice.BlueprintId)))];
+    }
+
+    /// <summary>Every class entityId can lose, each taken back with everything it brought.</summary>
+    private List<DropdownOption> RemoveClassChoices(int entityId)
+    {
+        var blueprintAdminCommands = adminTools.BlueprintAdminCommands;
+        return [.. blueprintAdminCommands.RemovableClasses(entityId).Select(choice => new DropdownOption(choice.Name, null, true, () => blueprintAdminCommands.RemoveClass(entityId, choice.BlueprintId)))];
     }
 
     /// <summary>Every loot box type, each opening a submenu of rarities that grants one box of it to entityId.</summary>

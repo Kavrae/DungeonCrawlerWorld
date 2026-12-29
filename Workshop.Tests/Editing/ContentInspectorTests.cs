@@ -1866,4 +1866,97 @@ public sealed class ContentInspectorTests
     }
 
     private static bool ShowsHeader(Harness harness, string label) => harness.Headers.Any(header => header.Title == label);
+
+    private static void TypeCount(Harness harness, string text)
+    {
+        harness.Frame();
+        var field = (NumericField)harness.Row("Count").Editor;
+        harness.Input.FocusElement(field);
+        field.SetText(text);
+    }
+
+    [TestMethod]
+    public void TypedText_IsCommittedToItsOwnRecord_WhenAnotherIsShownOrNone()
+    {
+        var harness = new Harness();
+        var first = new EditableContentRecord(TableName, typeof(Box), BoxJson);
+        var second = new EditableContentRecord(TableName, typeof(Box), BoxJson);
+        var committedTo = new List<EditableContentRecord?>();
+        harness.Inspector.EditRequested += _ => committedTo.Add(harness.Inspector.Record);
+        harness.Inspector.Show(first, []);
+        TypeCount(harness, "7");
+
+        harness.Inspector.Show(second, []);
+        Assert.AreSame(first, Assert.ContainsSingle(committedTo));
+
+        TypeCount(harness, "8");
+        harness.Inspector.Clear(null);
+        Assert.AreSame(second, committedTo[^1]);
+        Assert.HasCount(2, committedTo);
+    }
+
+    [TestMethod]
+    public void TypedText_IsCommittedBeforeAnEditThatChangesTheRows()
+    {
+        var harness = new Harness();
+        var record = new EditableContentRecord(TableName, typeof(Box), BoxJson);
+        harness.Inspector.EditRequested += edit =>
+        {
+            edit.Apply(record);
+            if (edit.ChangesShape)
+            {
+                harness.Inspector.RequestRebuild([]);
+            }
+        };
+        harness.Inspector.Show(record, []);
+        TypeCount(harness, "7");
+
+        harness.Click(harness.Headers.First(header => header.Title == "Lid (none)").Buttons[0].Rectangle.Center);
+
+        Assert.AreEqual(7, record.Find(ContentPath.Root.Key("c"))!.GetValue<long>());
+        Assert.IsNotNull(record.Find(ContentPath.Root.Key("lid")));
+        Assert.IsFalse(harness.Edits[0].ChangesShape);
+    }
+
+    [TestMethod]
+    public void AnOptionalTextJustTyped_IsTakenOut_WhenItIsClearedInTheSameRow()
+    {
+        var harness = new Harness(ContentTypeRegistry.ForOwners(new TagTypes()));
+        var record = new EditableContentRecord("Tags", typeof(Tag), $"{{\"id\":\"{ContentGuid.Format(BoxId)}\"}}");
+        harness.Inspector.EditRequested += edit => edit.Apply(record);
+        harness.Inspector.Show(record, []);
+        harness.Frame();
+        var note = (TextBox)harness.Row("Remark").Editor;
+        harness.Input.FocusElement(note);
+        note.SetText("Fragile");
+        harness.Inspector.CommitUncommitted();
+        Assert.IsNotNull(record.Find(ContentPath.Root.Key("o")));
+
+        note.SetText(string.Empty);
+        harness.Inspector.CommitUncommitted();
+
+        Assert.IsNull(record.Find(ContentPath.Root.Key("o")));
+    }
+
+    private sealed record Tag(Guid Id, string? Remark);
+
+    private sealed class TagTypes : IContentTypeOwner
+    {
+        public string Name => "Tags";
+
+        public void DeclareContentTypes(ContentTypeDeclarations contentTypes) => contentTypes.RegisterValue(new TagCodec());
+    }
+
+    private sealed class TagCodec : ContentCodec<Tag>
+    {
+        public override ContentSchema Schema { get; } = new(nameof(Tag),
+        [
+            ContentField.Guid(ContentTable.IdKey, "Id", isRequired: true),
+            ContentField.OptionalText("o", "Remark"),
+        ]);
+
+        public override void WriteProperties(ContentWriter writer, Tag value) => throw new NotSupportedException();
+
+        public override Tag Read(ContentObject element) => throw new NotSupportedException();
+    }
 }

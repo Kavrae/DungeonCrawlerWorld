@@ -127,7 +127,7 @@ public sealed class BlueprintCompositionTests
         var foreman = definitions.Resolve(definitions.GetId(GoblinForeman.Id));
 
         CollectionAssert.AreEqual(
-            new[] { Goblin.Id, Engineer.Id, GoblinEngineer.Id, Boss.Id, GoblinForeman.Id },
+            new[] { Goblin.Id, Engineer.QuickHands.Id, Engineer.Id, GoblinEngineer.Id, Boss.Id, GoblinForeman.Id },
             foreman.BuildOrder.Select(id => definitions.Get(id).Id).ToArray());
         CollectionAssert.AreEqual(new[] { definitions.GetId(Goblin.Id) }, foreman.Races.ToArray());
         StringAssert.EndsWith(foreman.NameFor(seed: 1), $" {Engineer.Name} {Boss.Name}");

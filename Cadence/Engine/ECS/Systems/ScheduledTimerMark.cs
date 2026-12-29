@@ -26,11 +26,17 @@ internal static class ScheduledTimerMark
         timer.NextTickFrame == deadline && timer.TimerWheelMark == For(deadline);
 
     /// <summary>Claims the timer's current deadline for the wheel, or returns false when there is nothing to schedule: a parked timer, or one already marked for that same deadline (a stack top-off, a merge that left the deadline alone).</summary>
-    /// <remarks>The mark write is raw and deliberately unobserved -- no version bump, no re-entrant ComponentChanged. It is wheel bookkeeping, not game state.</remarks>
+    /// <remarks>Parking a timer releases its claim: its old entry may be spent while it rests, so setting it back to the same deadline has to schedule it anew. The mark write is raw and deliberately unobserved -- no version bump, no re-entrant ComponentChanged. It is wheel bookkeeping, not game state.</remarks>
     public static bool TryClaim<T>(ref T timer, out uint deadline) where T : struct, IScheduledTimer
     {
         deadline = timer.NextTickFrame;
-        if (deadline == FrameDeadline.Never || timer.TimerWheelMark == For(deadline))
+        if (deadline == FrameDeadline.Never)
+        {
+            Release(ref timer);
+            return false;
+        }
+
+        if (timer.TimerWheelMark == For(deadline))
         {
             return false;
         }

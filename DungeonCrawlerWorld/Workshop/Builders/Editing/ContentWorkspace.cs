@@ -671,7 +671,7 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
             JsonObject? record;
             try
             {
-                record = JsonNode.Parse(line) as JsonObject;
+                record = JsonNode.Parse(line, documentOptions: ContentTableFiles.NoRepeatedKeys) as JsonObject;
             }
             catch (JsonException)
             {
@@ -728,7 +728,7 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
     {
         try
         {
-            return JsonNode.Parse(line) is JsonObject header && header.ContainsKey(ContentTable.FormatKey) && header[ContentTable.TableKey] is JsonValue table && table.TryGetValue<string>(out var name) ? name : null;
+            return JsonNode.Parse(line, documentOptions: ContentTableFiles.NoRepeatedKeys) is JsonObject header && header.ContainsKey(ContentTable.FormatKey) && header[ContentTable.TableKey] is JsonValue table && table.TryGetValue<string>(out var name) ? name : null;
         }
         catch (JsonException)
         {
@@ -840,6 +840,11 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
             return $"{originTable.NameOf(originId)} is a mod's record, shown and never edited.";
         }
 
+        if (!HoldsPlaceOf(fieldPath, originTable.JsonOf(originId)))
+        {
+            return $"{originTable.NameOf(originId)} no longer has the field that asked for it, so nothing was chosen. Cancel goes back to it.";
+        }
+
         if (SelectRefusal(table, id, refusalOf) is { } refusal)
         {
             return refusal;
@@ -848,6 +853,10 @@ public sealed class ContentWorkspace(GameSession session, ContentSaving? saving 
         ApplyStep($"Select {table.NameOf(id)} for {originTable.NameOf(originId)}", originTable, originId, [(originTable, originId, pointAt)], fieldPath);
         return null;
     }
+
+    /// <summary>Whether the record json is of still holds the object fieldPath is a key of -- an undo can take it away while a Select waits.</summary>
+    private static bool HoldsPlaceOf(string fieldPath, string json) =>
+        !ContentPath.TryParse(fieldPath, out var path) || path.IsRoot || new EditableContentRecord(string.Empty, typeof(object), json).Find(path.Parent) is JsonObject;
 
     /// <summary>Why table's id can't be chosen by a Select -- deleted, disabled, or refused by what asked (refusalOf); null when it can.</summary>
     public static string? SelectRefusal(IContentEditingTable table, Guid id, Func<Guid, string?>? refusalOf = null) =>

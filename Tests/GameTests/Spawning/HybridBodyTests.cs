@@ -96,7 +96,7 @@ public sealed class HybridBodyTests
     {
         var session = Build();
         var definitions = session.Catalogs.Definitions;
-        var offered = new BlueprintAdminCommands(session.Internals.Factory, definitions).Applicable().Select(choice => choice.BlueprintId).ToHashSet();
+        var offered = new BlueprintAdminCommands(session.Internals.Factory, definitions, session.Internals.ClassGrants).Applicable().Select(choice => choice.BlueprintId).ToHashSet();
 
         foreach (var race in new[] { Human.Id, Goblin.Id, Fairy.Id, Ghost.Id, Rat.Id })
         {

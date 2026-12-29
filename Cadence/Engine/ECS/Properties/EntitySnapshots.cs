@@ -292,7 +292,11 @@ public static class EntitySnapshots
                 {
                     if (!poolsByName.TryGetValue(component.Name, out var pool))
                     {
-                        problems.Add($"Entity {index}: {component.Name} isn't registered in this build; left off.");
+                        if (!links)
+                        {
+                            problems.Add($"Entity {index}: {component.Name} isn't registered in this build; left off.");
+                        }
+
                         continue;
                     }
 

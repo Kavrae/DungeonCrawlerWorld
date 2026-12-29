@@ -217,4 +217,53 @@ public sealed class TodoMarksTests
         editing.Workspace.Undo();
         Assert.IsTrue(editing.Workspace.Marks.IsMarked(GameContent.ItemsTable, draft.Id), "Undoing the deletion brings its mark back.");
     }
+
+    private static WorkshopNote NoteOf(string text) => new(text, Today);
+
+    [TestMethod]
+    public void AMarkPulledFromGit_IsKeptByTheNextSave_BesideTheOneMadeHere()
+    {
+        var (editing, items) = Open();
+        var wand = Named(items, "Wand of Fireball");
+        var potion = Named(items, "Health Potion");
+        editing.Workspace.Mark(items, wand.Id, NoteOf("Mine"), "Mark");
+        Directory.CreateDirectory(Path.GetDirectoryName(MarksPath)!);
+        File.WriteAllText(MarksPath, TodoMarks.LineOf(new TodoMark(GameContent.ItemsTable, potion.Id, [NoteOf("Pulled")])) + "\n");
+
+        editing.Save();
+
+        Assert.HasCount(2, File.ReadAllLines(MarksPath));
+        Assert.AreEqual("Pulled", Assert.ContainsSingle(new TodoMarks(MarksPath).Find(GameContent.ItemsTable, potion.Id)!.Notes).Text);
+        Assert.IsNotNull(editing.Workspace.Marks.Find(GameContent.ItemsTable, potion.Id));
+    }
+
+    [TestMethod]
+    public void AMarkChangedHereAndInGit_KeepsBothNotes_AndTwoLinesForOneRecordAreReadAsOne()
+    {
+        var (editing, items) = Open();
+        var wand = Named(items, "Wand of Fireball");
+        editing.Workspace.Mark(items, wand.Id, NoteOf("Mine"), "Mark");
+        Directory.CreateDirectory(Path.GetDirectoryName(MarksPath)!);
+        string LineWith(string text) => TodoMarks.LineOf(new TodoMark(GameContent.ItemsTable, wand.Id, [NoteOf(text)])) + "\n";
+        File.WriteAllText(MarksPath, LineWith("Pulled one") + LineWith("Pulled two"));
+
+        editing.Save();
+
+        CollectionAssert.AreEquivalent(new[] { "Mine", "Pulled one", "Pulled two" }, new TodoMarks(MarksPath).Find(GameContent.ItemsTable, wand.Id)!.Notes.Select(note => note.Text).ToArray());
+    }
+
+    [TestMethod]
+    public void AMarksFileLeftInConflict_IsNotWrittenOver()
+    {
+        var (editing, items) = Open();
+        editing.Workspace.Mark(items, Named(items, "Wand of Fireball").Id, NoteOf("Mine"), "Mark");
+        Directory.CreateDirectory(Path.GetDirectoryName(MarksPath)!);
+        const string conflicted = "<<<<<<< HEAD\n=======\n>>>>>>> other\n";
+        File.WriteAllText(MarksPath, conflicted);
+
+        StringAssert.Contains(editing.Save(), "Couldn't save the TODO marks");
+
+        Assert.AreEqual(conflicted, File.ReadAllText(MarksPath));
+        Assert.IsTrue(editing.Workspace.HasUnsavedChanges);
+    }
 }

@@ -18,6 +18,12 @@ public interface IWorkshopEditing
     /// <summary>Whether a save's question is open and not yet answered: no other save, publish or prompt starts until it is.</summary>
     bool IsAsking { get; }
 
+    /// <summary>Whether a field of the record being edited holds focus: Undo puts back what is typed there, where any other text box undoes its own.</summary>
+    bool IsFieldFocused { get; }
+
+    /// <summary>Commits text typed in the record being edited, so HasUnsavedChanges and HasUnpublishedChanges count it.</summary>
+    void CommitTypedText();
+
     /// <summary>Saves everything unsaved as drafts, or first asks something whose OK does (WorkshopSaveOutcome.Question); a done save says what the status line shows. A file the disk refuses leaves what it held unsaved (HasUnsavedChanges).</summary>
     WorkshopSaveOutcome Save();
 

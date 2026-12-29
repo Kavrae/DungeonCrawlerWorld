@@ -161,4 +161,14 @@ public sealed class SpritesTabTests
         var errors = views.SelectMany(view => view.Problems).Where(problem => problem.Severity == WorkshopProblemSeverity.Error).Select(problem => problem.Description).ToList();
         Assert.IsEmpty(errors, string.Join(Environment.NewLine, errors));
     }
+
+    [TestMethod]
+    public void AnEmptySlot_PastTheCellsListedSoFar_StaysSelected_UpToTheEndOfItsSet()
+    {
+        var view = View(new SpriteManifestEntry("Rug", [Cell()], Linking: SpriteLinking.Cardinal));
+        var lastSlot = new SpriteCellSelection(0, SpriteLinkLayout.Cardinal.SlotCount - 1);
+
+        Assert.AreEqual(lastSlot, SpriteCellSelection.Resolve(view, lastSlot));
+        Assert.AreNotEqual(new SpriteCellSelection(0, SpriteLinkLayout.Cardinal.SlotCount), SpriteCellSelection.Resolve(view, new SpriteCellSelection(0, SpriteLinkLayout.Cardinal.SlotCount)));
+    }
 }

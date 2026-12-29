@@ -187,7 +187,19 @@ public sealed class DebugReportsSection(DebugTabServices services, WorkshopDebug
         }
 
         RefreshComparison();
+        ShowTitles();
         ShowTab(_selectedTab);
+    }
+
+    /// <summary>Titles the right column's two windows with the files open in them.</summary>
+    private void ShowTitles()
+    {
+        if (_openEntry is { } entry)
+        {
+            Viewer.Window.TitleText = $"Report: {entry.FileName}";
+        }
+
+        _compareWindow.TitleText = _comparedSessions is { } sessions ? $"Compare: {sessions.CurrentName} with {sessions.PreviousName}" : "Compare";
     }
 
     public void Resize(Rectangle bounds)
@@ -379,7 +391,7 @@ public sealed class DebugReportsSection(DebugTabServices services, WorkshopDebug
 
             _openSession = DiagnosticsReportFiles.OpenSession(entry);
             _openEntry = entry;
-            Viewer.Window.TitleText = $"Report: {entry.FileName}";
+            ShowTitles();
             _showsComparison = false;
             ShowDetails();
             if (announces)
@@ -469,7 +481,7 @@ public sealed class DebugReportsSection(DebugTabServices services, WorkshopDebug
         _comparison = null;
         _showsComparison = false;
         _list.Select(null, scrollIntoView: false);
-        _compareWindow.TitleText = "Compare";
+        ShowTitles();
         _compareSummary.UpdateText(CompareHint);
         FillComparisonLists();
         ShowMarks();
@@ -512,7 +524,7 @@ public sealed class DebugReportsSection(DebugTabServices services, WorkshopDebug
     {
         _comparedEntry = comparedEntry;
         _comparedSessions = (previousName, previous, currentName, current);
-        _compareWindow.TitleText = $"Compare: {currentName} with {previousName}";
+        ShowTitles();
         _showsComparison = true;
         RefreshComparison();
         ShowMarks();

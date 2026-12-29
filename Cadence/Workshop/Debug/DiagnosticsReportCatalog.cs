@@ -70,7 +70,7 @@ public static class DiagnosticsReportCatalog
             var seed = Number(root, "RandomSeed") ?? Number(root, "Seed");
             return new DiagnosticsReportEntry(kind, filePath, timestamp, seed is { } value ? (int)value : null, Number(root, "StartFrame"), Number(root, "EndFrame"), DetailOf(kind, root), ContentsOf(kind, root));
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {
             return new DiagnosticsReportEntry(kind, filePath, fileTime, null, null, null, $"Unreadable: {exception.Message}", ContentsOf(kind, null));
         }

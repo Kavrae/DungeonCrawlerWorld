@@ -313,7 +313,12 @@ public sealed class EntityFactoryTests
         var applied = new List<AppliedBlueprintComponent>();
         result.EcsContext.ComponentManager.GetMultiPool<AppliedBlueprintComponent>().CopyAll(goblin, applied);
         CollectionAssert.AreEqual(
-            new[] { (result.Catalogs.Definitions.GetId(Engineer.Id), (ushort)0), (result.Catalogs.Definitions.GetId(GoblinEngineer.Id), (ushort)1) },
+            new[]
+            {
+                (result.Catalogs.Definitions.GetId(Engineer.QuickHands.Id), (ushort)0),
+                (result.Catalogs.Definitions.GetId(Engineer.Id), (ushort)1),
+                (result.Catalogs.Definitions.GetId(GoblinEngineer.Id), (ushort)2),
+            },
             applied.OrderBy(static part => part.Order).Select(static part => (part.BlueprintId, part.Order)).ToArray(),
             "Goblin came with the entity; Engineer and GoblinEngineer's own step are what was built.");
     }

@@ -29,6 +29,9 @@ public sealed class SearchableChoiceField(ElementServices services, DropdownCont
     /// <summary>The text the field stands for now: the chosen label, or the free text last committed.</summary>
     public string CommittedText => _committedText;
 
+    /// <summary>Whether something typed is still to be committed or put back.</summary>
+    public bool HasTypedText => _hasTypedText;
+
     /// <summary>Raised when the player chooses or commits a different value: the index chosen (-1 for free text) and the text.</summary>
     public event Action<int, string>? Chosen;
 

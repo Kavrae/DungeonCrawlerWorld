@@ -85,7 +85,11 @@ public sealed class IsometricProjection(SpriteReachBox? reachBox = null) : ITile
 
     public int DrawBandOf(Point tile) => tile.X + tile.Y;
 
-    /// <remarks>x + y of the ground's centre, less the one a single tile's centre adds: right for any footprint against any other it could overlap on the screen.</remarks>
+    /// <remarks>
+    /// x + y of the ground's centre, less the one a single tile's centre adds. It never puts the nearer of two behind the other
+    /// while neither is more than one tile longer one way than the other; it can give both the same depth when one is, and
+    /// IsInFrontOf then tells them apart. A longer, narrower footprint (1x3) can come out behind what it stands in front of.
+    /// </remarks>
     public float DepthOf(TileGround ground) => ground.TopLeft.X + ground.TopLeft.Y + (ground.Size.X + ground.Size.Y) / 2f - 1f;
 
     public bool IsInFrontOf(TileGround front, TileGround behind)

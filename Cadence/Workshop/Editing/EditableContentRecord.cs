@@ -151,7 +151,7 @@ public sealed class EditableContentRecord
     }
 
     /// <summary>Puts value into the list at key of the object at objectPath, at index (the end for -1), making the list when there is none.</summary>
-    public void InsertElement(ContentPath objectPath, ContentSchema schema, string key, int index, JsonNode value)
+    public void InsertElement(ContentPath objectPath, ContentSchema schema, string key, int index, JsonNode? value)
     {
         var obj = ObjectAt(objectPath);
         if (!obj.TryGetPropertyValue(key, out var existing) || existing is not JsonArray array)
@@ -183,7 +183,7 @@ public sealed class EditableContentRecord
     }
 
     /// <summary>Replaces element index of the list at key of the object at objectPath with value.</summary>
-    public void ReplaceElement(ContentPath objectPath, string key, int index, JsonNode value)
+    public void ReplaceElement(ContentPath objectPath, string key, int index, JsonNode? value)
     {
         if (ObjectAt(objectPath)[key] is not JsonArray array || index < 0 || index >= array.Count)
         {

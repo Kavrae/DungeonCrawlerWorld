@@ -164,6 +164,17 @@ public static class Immunities
     public static void GrantPermanent(MultiComponentPool<ImmunityComponent> immunities, ImmunityCatalog catalog, int entityId, byte immunityId, ActionSource source, Guid grantorId) =>
         Grant(immunities, catalog, entityId, immunityId, FrameDeadline.Never, source, grantorId);
 
+    /// <summary>Ends every immunity entityId holds outside a toggle that one of grantorIds granted.</summary>
+    public static void RemoveGrantedBy(MultiComponentPool<ImmunityComponent> immunities, int entityId, IReadOnlyCollection<Guid> grantorIds)
+    {
+        foreach (var grantorId in grantorIds)
+        {
+            while (grantorId != Guid.Empty && immunities.RemoveFirst(entityId, new GrantorMatcher(grantorId)))
+            {
+            }
+        }
+    }
+
     /// <summary>Makes entityId immune under immunityId for as long as the toggle heldGrantKey holds it: an instance of its own, beside any other, which only RevokeHeld under the same key ends.</summary>
     public static void GrantHeld(MultiComponentPool<ImmunityComponent> immunities, ImmunityCatalog catalog, int entityId, byte immunityId, uint heldGrantKey, ActionSource source)
     {
@@ -179,6 +190,11 @@ public static class Immunities
     private readonly struct ImmunityMatcher(byte immunityId, uint heldGrantKey) : IComponentMatcher<ImmunityComponent>
     {
         public bool Matches(in ImmunityComponent immunity) => immunity.ImmunityId == immunityId && immunity.HeldGrantKey == heldGrantKey;
+    }
+
+    private readonly struct GrantorMatcher(Guid grantorId) : IComponentMatcher<ImmunityComponent>
+    {
+        public bool Matches(in ImmunityComponent immunity) => immunity.HeldGrantKey == ImmunityComponent.NoHeldGrantKey && immunity.GrantorId == grantorId;
     }
 
     private readonly struct ExtendFromSourceUpdate(uint expiresAtFrame, ActionSource source) : IComponentUpdater<ImmunityComponent>

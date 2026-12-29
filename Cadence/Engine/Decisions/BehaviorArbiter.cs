@@ -176,6 +176,11 @@ public sealed class BehaviorArbiter<TContext>(BehaviorArbiterOptions options)
             var considerations = ConsiderationsProduct(ref context, entry.Grant);
             var runtime = considerations > 0 ? context.RuntimeWeightMultiplier(entry.Behavior.Tags) : 0f;
             var weight = evaluation.Weight * entry.ResolvedWeight * considerations * runtime;
+            if (float.IsNaN(considerations) || float.IsNaN(weight))
+            {
+                throw new InvalidOperationException($"Behavior '{entry.Behavior.Name}' weighed NaN: its evaluation {evaluation.Weight}, its grant {entry.ResolvedWeight}, its considerations {considerations}, its runtime multiplier {runtime}.");
+            }
+
             trace?.Add(new DecisionTraceEntry(index, entry.Behavior.Name, entry.Rank, evaluation.Rank, evaluation.Weight, entry.ResolvedWeight, considerations, runtime, weight,
                 IsCommitted: false, weight > 0 ? DecisionTraceOutcome.NotDrawn : DecisionTraceOutcome.Vetoed));
             if (weight <= 0)
@@ -259,8 +264,13 @@ public sealed class BehaviorArbiter<TContext>(BehaviorArbiterOptions options)
     private static BehaviorEvaluation Evaluate(ref TContext context, in BehaviorSetEntry<TContext> entry)
     {
         var evaluation = entry.Behavior.Evaluate(ref context, entry.Grant);
-        return evaluation.Rank > entry.Rank
-            ? throw new InvalidOperationException($"Behavior '{entry.Behavior.Name}' evaluated at rank {evaluation.Rank}, above its grant's ceiling of {entry.Rank}.")
+        if (evaluation.Rank > entry.Rank)
+        {
+            throw new InvalidOperationException($"Behavior '{entry.Behavior.Name}' evaluated at rank {evaluation.Rank}, above its grant's ceiling of {entry.Rank}.");
+        }
+
+        return float.IsNaN(evaluation.Weight)
+            ? throw new InvalidOperationException($"Behavior '{entry.Behavior.Name}' evaluated at weight NaN.")
             : evaluation;
     }
 

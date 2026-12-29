@@ -179,4 +179,51 @@ public sealed class NumericAndColorFieldTests
         Assert.AreEqual("#102030", ColorField.Format(opaque));
         Assert.AreEqual("#10203040", ColorField.Format(translucent));
     }
+
+    [TestMethod]
+    public void ASmallNegativeNumberRoundedToZero_ShowsNoSign()
+    {
+        var harness = new ControlTestHarness();
+        var field = AddNumber(harness, value: 5, minimum: -10, maximum: 10, decimalPlaces: 1);
+
+        ReplaceText(harness, field, "-0.01");
+        field.CommitTypedText();
+
+        Assert.AreEqual("0.0", field.OriginalText);
+    }
+
+    [TestMethod]
+    public void RevertingTypedText_ShowsTheValueAgain_AndReportsWhetherAnythingWasTyped()
+    {
+        var harness = new ControlTestHarness();
+        var field = AddNumber(harness, value: 5, minimum: -10, maximum: 10);
+        Assert.IsFalse(field.RevertTypedText());
+
+        ReplaceText(harness, field, "7");
+        Assert.IsTrue(field.HasTypedText);
+
+        Assert.IsTrue(field.RevertTypedText());
+        Assert.AreEqual("5", field.OriginalText);
+        Assert.AreEqual(5d, field.Value);
+    }
+
+    [TestMethod]
+    public void EnterInANumberField_MovesOn_WithoutOpeningTheDropdownItReaches()
+    {
+        var harness = new ControlTestHarness();
+        var panel = harness.AddRoot<Window>(new Vector2(50, 50), new Vector2(400, 200));
+        var number = harness.Pool.CreateElement<NumericField>(panel, new ElementOptions { Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, Size = FieldSize, DisplayMode = ElementDisplayMode.Fixed } });
+        number.Configure(1, 0, 10);
+        panel.AddChild(number);
+        var choice = harness.Pool.CreateElement<DropdownField>(panel, new ElementOptions { Layout = new ElementLayoutOptions { RelativePosition = new Vector2(0, 40), Size = FieldSize, DisplayMode = ElementDisplayMode.Fixed } });
+        choice.SetOptions(["One", "Two"], 0);
+        panel.AddChild(choice);
+
+        ReplaceText(harness, number, "7");
+        harness.Press(Keys.Enter);
+
+        Assert.AreEqual(7d, number.Value);
+        Assert.IsTrue(choice.IsFocused);
+        Assert.IsFalse(harness.Dropdowns.IsOpen);
+    }
 }

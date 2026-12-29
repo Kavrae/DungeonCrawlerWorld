@@ -101,7 +101,7 @@ public sealed class PackedComponentPool<T> : IReadOnlyComponentPool<T>, IDescrib
     }
 
     /// <summary>Fired before a component is removed -- (entityId, denseIndex) -- while it can still be read. Subscribing throws unless the pool is Observed.</summary>
-    /// <remarks>Raised by Remove, including RemoveAllComponents'. A handler may read the component and write other pools, but must not add to or remove from this one.</remarks>
+    /// <remarks>Raised by Remove, including RemoveAllComponents'. A handler may read the component and write other pools. It may remove another entity's component from this one (a relationship's unlink handler destroying an entity), which can move denseIndex, but must not add to it.</remarks>
     public event Action<int, int>? ComponentRemoving
     {
         add
@@ -525,7 +525,16 @@ public sealed class PackedComponentPool<T> : IReadOnlyComponentPool<T>, IDescrib
             return false;
         }
 
-        _componentRemoving?.Invoke(entityId, denseIndex);
+        if (_componentRemoving is { } componentRemoving)
+        {
+            componentRemoving(entityId, denseIndex);
+
+            denseIndex = _denseIndexByEntity.Get(entityId);
+            if (denseIndex < 0)
+            {
+                return true;
+            }
+        }
 
         var lastDenseIndex = _count - 1;
 

@@ -307,9 +307,10 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         _decorations.Clear();
     }
 
-    /// <summary>Shows record, rebuilding every row, with problems on them -- where it was scrolled to, when it is the record shown last.</summary>
+    /// <summary>Shows record, rebuilding every row, with problems on them -- where it was scrolled to, when it is the record shown last. Text typed for the record shown until now is committed to it first.</summary>
     public void Show(EditableContentRecord record, IReadOnlyList<ContentFieldProblem> problems)
     {
+        CommitUncommitted();
         if (!ReferenceEquals(record, _stateRecord))
         {
             _collapsed.Clear();
@@ -392,9 +393,10 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         _rebuildRequested = true;
     }
 
-    /// <summary>Shows no record: every row goes, and message is shown instead when there is one.</summary>
+    /// <summary>Shows no record: every row goes, its typed text committed first, and message is shown instead when there is one.</summary>
     public void Clear(string? message)
     {
+        CommitUncommitted();
         _record = null;
         _rebuildRequested = false;
         _listRows.Clear();
@@ -460,22 +462,63 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
             }
         }
 
-        return false;
+        return PickerElements().Any(static element => element switch
+        {
+            NumericField numeric => numeric.RevertTypedText(),
+            ColorField color => color.RevertTypedText(),
+            _ => false,
+        });
     }
 
-    /// <summary>Commits a field's typed, uncommitted text, as Enter would -- before a save; false when no row had any.</summary>
+    /// <summary>Commits a field's typed, uncommitted text, as Enter would -- before a save, or anything that takes the rows away; false when no row or picker had any.</summary>
     public bool CommitUncommitted()
     {
-        foreach (var row in _rowsByPath.Values)
+        if (_isCommittingTypedText)
         {
-            if (row is FieldRow fieldRow && fieldRow.CommitUncommitted())
-            {
-                return true;
-            }
+            return false;
         }
 
-        return false;
+        _isCommittingTypedText = true;
+        try
+        {
+            foreach (var row in _rowsByPath.Values)
+            {
+                if (row is FieldRow fieldRow && fieldRow.CommitUncommitted())
+                {
+                    return true;
+                }
+            }
+
+            foreach (var element in PickerElements())
+            {
+                switch (element)
+                {
+                    case NumericField { HasTypedText: true } numeric:
+                        numeric.CommitTypedText();
+                        return true;
+                    case ColorField { HasTypedText: true } color:
+                        color.CommitTypedText();
+                        return true;
+                }
+            }
+
+            return false;
+        }
+        finally
+        {
+            _isCommittingTypedText = false;
+        }
     }
+
+    private bool _isCommittingTypedText;
+
+    public bool IsFieldFocused => FocusedPath is not null || PickerElements().Any(static element => element.IsFocused);
+
+    /// <summary>Everything the previews and pickers were filled with, whose fields are no rows of the inspector's own.</summary>
+    private IEnumerable<Element> PickerElements() => _decorations.SelectMany(static decoration => DescendantsOf(decoration.Host));
+
+    private static IEnumerable<Element> DescendantsOf(Element element) =>
+        element.ChildElements.SelectMany(static child => DescendantsOf(child).Prepend(child));
 
     public void Update()
     {
@@ -496,6 +539,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
             return;
         }
 
+        CommitUncommitted();
         _rebuildRequested = false;
         RememberScroll();
         Rebuild();
@@ -787,7 +831,8 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         List<string> labels = [NoneChoice, .. choices.Select(choice => choice.Label)];
         var selected = 0;
         var hasReplacement = root.TryGetProperty(ContentTable.ReplacementKey, out var replacement);
-        if (hasReplacement && replacement.ValueKind == JsonValueKind.String && ContentGuid.TryParse(replacement.GetString()!, out var replacementId))
+        Guid replacementId = default;
+        if (hasReplacement && replacement.ValueKind == JsonValueKind.String && ContentGuid.TryParse(replacement.GetString()!, out replacementId))
         {
             var index = choices.ToList().FindIndex(choice => choice.Id == replacementId);
             if (index < 0)
@@ -799,22 +844,30 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
             selected = index + 1;
         }
 
+        Guid? unlistedId = labels.Count > choices.Count + 1 ? replacementId : null;
         var path = ContentPath.Root.Key(ContentTable.ReplacementKey);
         var row = AddFieldRow(path, new FieldEditorDescription("Replacement", FieldValueKind.SearchableChoice) { Depth = 1, Choices = [.. labels], IsSet = hasReplacement, Hint = ReplacementHint }, FieldValue.OfChoice(selected));
         row.Committed += chosen =>
         {
-            if (chosen.ChoiceIndex == selected || chosen.ChoiceIndex > choices.Count)
+            Guid? chosenReplacement = chosen.ChoiceIndex <= 0 ? null : chosen.ChoiceIndex <= choices.Count ? choices[chosen.ChoiceIndex - 1].Id : unlistedId;
+            var held = record.Root[ContentTable.ReplacementKey]?.ToJsonString();
+            if (chosenReplacement is not { } chosenReplacementId)
             {
-                return;
-            }
+                if (held is null)
+                {
+                    return;
+                }
 
-            if (chosen.ChoiceIndex <= 0)
-            {
                 Request(new ContentInspectorEdit("Remove Replacement", target => target.RemoveField(ContentPath.Root, ContentTable.ReplacementKey), path.Text, ChangesShape: false));
                 return;
             }
 
-            var chosenId = ContentGuid.Format(choices[chosen.ChoiceIndex - 1].Id);
+            var chosenId = ContentGuid.Format(chosenReplacementId);
+            if (held == JsonValue.Create(chosenId).ToJsonString())
+            {
+                return;
+            }
+
             Request(new ContentInspectorEdit("Change Replacement", target => target.SetField(ContentPath.Root, schema, ContentTable.ReplacementKey, JsonValue.Create(chosenId)), path.Text, ChangesShape: false));
         };
     }
@@ -1331,7 +1384,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         {
             if (values.ClearsOptionalText(committed))
             {
-                if (isSet)
+                if (_record?.Find(objectPath) is JsonObject holder && holder.ContainsKey(field.Key))
                 {
                     Request(new ContentInspectorEdit($"Remove {ContentFieldLabels.LabelOf(field)}", record => record.RemoveField(objectPath, field.Key), path.Text, ChangesShape: false));
                 }
@@ -1593,8 +1646,14 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         };
     }
 
+    /// <summary>Asks for edit, committing text typed elsewhere first when it changes the rows: the path of what was typed may mean another element after it.</summary>
     private void Request(ContentInspectorEdit edit)
     {
+        if (edit.ChangesShape)
+        {
+            CommitUncommitted();
+        }
+
         EditRequested?.Invoke(edit);
         if (!edit.ChangesShape && _selectedList is { } path)
         {

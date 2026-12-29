@@ -11,7 +11,8 @@ namespace Engine.ECS.Relationships;
 /// The links (TLink, a Packed pool) are written like any component -- Add, Merge, TrySet, Remove, a blueprint
 /// build step. This observes that pool (ComponentChanged, ComponentRemoving), so every write path keeps the
 /// target side (RelatedSourceComponent, a Multi pool) right and no caller has to remember. Each source has at
-/// most one target; writing a link naming another target moves it (Retargeted).
+/// most one target; writing a link naming another target moves it (Retargeted), and leaves the source unlinked
+/// when a SourceUnlinked handler of the move destroys the new target.
 /// </para>
 /// <para>
 /// A link must name a living entity, not being destroyed, other than its source, and in an acyclic relationship
@@ -197,7 +198,14 @@ public sealed class Relationship<TLink> : IRelationship, IComponentPropertyWrite
 
         if (previousTargetEntityId >= 0)
         {
+            var targetKey = link.TargetKey;
             Detach(sourceEntityId, previousTargetEntityId, in link, UnlinkReason.Retargeted);
+
+            if (!_entityKeys.TryGetEntityId(targetKey, out _) || _destroyingEntityIds.Contains(targetEntityId))
+            {
+                _links.Remove(sourceEntityId);
+                return;
+            }
         }
 
         _targetEntityIdBySourceEntityId.Claim(sourceEntityId) = targetEntityId;

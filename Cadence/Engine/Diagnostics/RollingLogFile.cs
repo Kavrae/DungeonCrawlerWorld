@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 
@@ -9,7 +10,8 @@ namespace Engine.Diagnostics;
 /// ones "player-activity-2026-11-05_001.log", "_002" and on. A line is never split: one that would take a file past its
 /// limit starts the next file, and a line bigger than the limit is a file of its own. Opening continues the day's latest
 /// file while it has room. The day is the local date at each write, so a session running past midnight moves to the next
-/// day's file. Every line is flushed as it is written. One writer: not safe to share between threads. Nothing here
+/// day's file. A file another program is writing is passed over for the day's next one, so two running programs each
+/// have a file of their own. Every line is flushed as it is written. One writer: not safe to share between threads. Nothing here
 /// deletes old files: DeleteExpiredFiles does, at startup (Engine.Persistence.StartupCleanup).
 /// </remarks>
 public sealed class RollingLogFile : IDisposable
@@ -20,6 +22,9 @@ public sealed class RollingLogFile : IDisposable
     private static readonly UTF8Encoding Utf8WithoutMark = new(encoderShouldEmitUTF8Identifier: false);
     private static readonly System.Text.RegularExpressions.Regex DatedFileName = new(@"^(?<stem>.+)-(?<date>\d{4}-\d{2}-\d{2})(_\d{3,})?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     private static readonly int NewLineByteCount = Utf8WithoutMark.GetByteCount(Environment.NewLine);
+
+    private const int SharingViolation = unchecked((int)0x80070020);
+    private const int LockViolation = unchecked((int)0x80070021);
 
     private readonly string _directory;
     private readonly string _stem;
@@ -46,8 +51,7 @@ public sealed class RollingLogFile : IDisposable
 
         _day = Today();
         _sequence = LatestSequenceOn(_day);
-        CurrentPath = PathOf(_day, _sequence);
-        _writer = Open(CurrentPath);
+        _writer = OpenFirstFree();
         MoveToFileWithRoomFor(1);
     }
 
@@ -63,7 +67,7 @@ public sealed class RollingLogFile : IDisposable
         {
             _day = today;
             _sequence = LatestSequenceOn(today);
-            SwitchTo(_sequence);
+            SwitchToCurrentSequence();
         }
 
         MoveToFileWithRoomFor(lineBytes);
@@ -121,15 +125,32 @@ public sealed class RollingLogFile : IDisposable
         while (_writer.BaseStream.Length > 0 && _writer.BaseStream.Length + lineBytes > _maximumFileBytes)
         {
             _sequence++;
-            SwitchTo(_sequence);
+            SwitchToCurrentSequence();
         }
     }
 
-    private void SwitchTo(int sequence)
+    private void SwitchToCurrentSequence()
     {
         _writer.Dispose();
-        CurrentPath = PathOf(_day, sequence);
-        _writer = Open(CurrentPath);
+        _writer = OpenFirstFree();
+    }
+
+    /// <summary>Opens the day's file at the current sequence, or the first after it that no other program is writing, and makes it the current one.</summary>
+    [MemberNotNull(nameof(CurrentPath))]
+    private StreamWriter OpenFirstFree()
+    {
+        while (true)
+        {
+            CurrentPath = PathOf(_day, _sequence);
+            try
+            {
+                return Open(CurrentPath);
+            }
+            catch (IOException exception) when (exception.HResult is SharingViolation or LockViolation)
+            {
+                _sequence++;
+            }
+        }
     }
 
     private static StreamWriter Open(string path) =>

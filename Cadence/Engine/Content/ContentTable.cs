@@ -162,6 +162,12 @@ public static class ContentTable
     public static T? ReadLine<T>(ReadOnlyMemory<byte> line, string fileName, int lineNumber, ContentTypeRegistry types, IContentReferences references, List<ContentFailure> failures)
         where T : class
     {
+        if (JsonLines.TextProblemOf(line.Span) is { } textProblem)
+        {
+            failures.Add(new ContentFailure(fileName, lineNumber, null, $"Not valid JSON: {textProblem}"));
+            return null;
+        }
+
         JsonDocument document;
         try
         {
@@ -210,7 +216,12 @@ public static class ContentTable
             return new ContentTableIndexLine<TSummary>(lineNumber, id, IsDisabled: false, Replacement: null, IsRemoval: true, offset, length, default);
         }
 
-        var isDisabled = element.TryGetProperty(DisabledKey, out var disabled) && disabled.ValueKind == JsonValueKind.True;
+        if (!TryReadDisabled(element, out var isDisabled))
+        {
+            failures.Add(new ContentFailure(fileName, lineNumber, id, MalformedDisabled));
+            return null;
+        }
+
         Guid? replacement = null;
         if (element.TryGetProperty(ReplacementKey, out var replacementElement))
         {
@@ -230,6 +241,21 @@ public static class ContentTable
         }
 
         return new ContentTableIndexLine<TSummary>(lineNumber, id, isDisabled, replacement, IsRemoval: false, offset, length, isDisabled ? default : summarize(element));
+    }
+
+    private const string MalformedDisabled = $"\"{DisabledKey}\" must be true or false.";
+
+    /// <summary>Whether record is disabled; false when its flag is anything but true or false.</summary>
+    private static bool TryReadDisabled(JsonElement record, out bool isDisabled)
+    {
+        isDisabled = false;
+        if (!record.TryGetProperty(DisabledKey, out var disabled))
+        {
+            return true;
+        }
+
+        isDisabled = disabled.ValueKind == JsonValueKind.True;
+        return isDisabled || disabled.ValueKind == JsonValueKind.False;
     }
 
     /// <summary>The header line for table tableName, naming each module of moduleVersions above the default version, in name order.</summary>
@@ -391,7 +417,11 @@ public static class ContentTable
             }
 
             id = parsedId;
-            var isDisabled = element.TryGetProperty(DisabledKey, out var disabled) && disabled.ValueKind == JsonValueKind.True;
+            if (!TryReadDisabled(element, out var isDisabled))
+            {
+                throw new ContentFormatException(MalformedDisabled);
+            }
+
             Guid? replacement = null;
             if (element.TryGetProperty(ReplacementKey, out var replacementElement))
             {

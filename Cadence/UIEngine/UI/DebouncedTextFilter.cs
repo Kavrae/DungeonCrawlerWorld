@@ -15,6 +15,14 @@ public sealed class DebouncedTextFilter(int debounceFrames)
 
     public string AppliedText { get; private set; } = string.Empty;
 
+    /// <summary>Applies no text at once, as a new filter does, for an owner that starts over with an empty box.</summary>
+    public void Reset()
+    {
+        _lastSeenText = string.Empty;
+        _framesUnchanged = 0;
+        AppliedText = string.Empty;
+    }
+
     /// <summary>
     /// Call once per frame with the current live text. Returns true exactly the frame
     /// AppliedText changes as a result -- i.e. the text has now sat unchanged for

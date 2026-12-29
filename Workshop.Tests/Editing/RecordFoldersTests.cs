@@ -306,4 +306,50 @@ public sealed class RecordFoldersTests
             Assert.IsEmpty(recordIds.Except(masterIds), "No line is about a record master doesn't have.");
         }
     }
+
+    [TestMethod]
+    public void AFoldersFilePulledFromGit_IsMergedByTheNextSave_WithWhatChangedHere()
+    {
+        var bench = Open();
+        var magicId = bench.Edits.Create("Magic", [bench.Wand]);
+        bench.Editing.Save();
+        var pulledBench = Open();
+        var suppliesId = pulledBench.Edits.Create("Supplies", [pulledBench.Potion]);
+        pulledBench.Edits.Rename(magicId, "Arcane");
+        pulledBench.Editing.Save();
+        var idol = bench.IdOf("Toxic Idol");
+
+        bench.Edits.Move([idol], magicId);
+        bench.Editing.Save();
+
+        var saved = Open();
+        Assert.AreEqual("Arcane", saved.Folders.Find(magicId)?.Name);
+        Assert.AreEqual(magicId, saved.Folders.FolderOf(bench.Wand)?.Id);
+        Assert.AreEqual(magicId, saved.Folders.FolderOf(idol)?.Id);
+        Assert.AreEqual(suppliesId, saved.Folders.FolderOf(bench.Potion)?.Id);
+        Assert.AreEqual("Arcane", bench.Folders.Find(magicId)?.Name, "The open tab shows what was taken in.");
+        Assert.IsFalse(bench.Workspace.HasUnsavedChanges);
+    }
+
+    [TestMethod]
+    public void APulledFolderNamedAsOneMadeHere_GetsANumber_AndADeletedOneStaysWhileARecordMovedHereIsInIt()
+    {
+        var bench = Open();
+        var keptId = bench.Edits.Create("Kept", [bench.Wand]);
+        bench.Editing.Save();
+        var pulledBench = Open();
+        var pulledId = pulledBench.Edits.Create("Magic", [pulledBench.Wand]);
+        pulledBench.Edits.Delete(keptId);
+        pulledBench.Editing.Save();
+
+        var madeId = bench.Edits.Create("Magic", []);
+        bench.Edits.Move([bench.Potion], keptId);
+        bench.Editing.Save();
+
+        var saved = Open();
+        Assert.AreEqual("Magic", saved.Folders.Find(madeId)?.Name);
+        Assert.AreEqual("Magic 2", saved.Folders.Find(pulledId)?.Name);
+        Assert.AreEqual(keptId, saved.Folders.FolderOf(bench.Potion)?.Id);
+        Assert.AreEqual(pulledId, saved.Folders.FolderOf(bench.Wand)?.Id);
+    }
 }

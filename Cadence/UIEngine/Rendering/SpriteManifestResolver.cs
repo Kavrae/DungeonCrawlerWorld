@@ -126,7 +126,7 @@ public sealed class SpriteManifestResolver
     internal static SpriteView ToSpriteView(SpriteManifestCell cell, SpriteSheetRecord sheetRecord, SpritePlacement? placement, SpriteSheet sheet)
     {
         var source = cell.SourceRectangleOn(sheetRecord);
-        Color? tint = cell.TintColor is { } color ? new Color(color.R, color.G, color.B, color.A) : null;
+        Color? tint = cell.TintColor is { } color ? Color.FromNonPremultiplied(color.R, color.G, color.B, color.A) : null;
         return new SpriteView(sheet, new Rectangle(source.X, source.Y, source.Width, source.Height), placement, SpriteCellTransform.Of(cell), tint);
     }
 

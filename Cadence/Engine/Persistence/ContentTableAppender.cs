@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Text;
+using System.Text.Json;
 using Engine.Content;
+using Engine.Json;
 using Engine.Utilities;
 
 namespace Engine.Persistence;
@@ -10,14 +12,23 @@ namespace Engine.Persistence;
 /// A line is queued the moment it is appended; the writer opens the file, writes, and closes it, so whatever is on disk
 /// is whole up to the last line written. A file that doesn't exist yet gets its header first, and one whose last line was
 /// cut short (a crash mid-write) gets a line break before the next line, so the broken line stays a line of its own that
-/// the reader ignores. Flush waits for everything queued so far; Dispose flushes and stops the writer. A write that fails
-/// is reported on the error output once per failure and the rest still go ahead.
+/// the reader ignores; one whose header was cut short is given its header again, every line after it kept. Flush waits for
+/// everything queued so far; Dispose flushes and stops the writer. A write that fails (another program has the file open)
+/// is tried again for a short while, then reported on the error output and kept, with everything asked of the same file
+/// after it, to be tried again before the next write, at each Flush and at Dispose; other files' writes still go ahead.
 /// </remarks>
 public sealed class ContentTableAppender : IDisposable
 {
     private static readonly UTF8Encoding Utf8WithoutMark = new(encoderShouldEmitUTF8Identifier: false);
 
-    private readonly BlockingCollection<Action> _writes = [];
+    private const int Attempts = 10;
+
+    private const int RetryDelayMilliseconds = 50;
+
+    private readonly BlockingCollection<(string? Path, Action Write)> _writes = [];
+
+    /// <summary>The writes that failed, by file, in the order they were asked for; the writer thread's alone.</summary>
+    private readonly Dictionary<string, Queue<Action>> _failedWritesByPath = new(StringComparer.OrdinalIgnoreCase);
     private readonly Thread _writer;
     private bool _isDisposed;
 
@@ -28,13 +39,13 @@ public sealed class ContentTableAppender : IDisposable
     }
 
     /// <summary>Queues line for the end of path, after header when the file doesn't exist yet.</summary>
-    public void Append(string path, string header, string line) => Enqueue(() => AppendNow(path, header, line));
+    public void Append(string path, string header, string line) => Enqueue(path, () => AppendNow(path, header, line));
 
     /// <summary>Queues taking every record line holding id out of path, keeping the header and every other line as written.</summary>
     /// <remarks>The file is rewritten, so the lines after them move: never for a file a content layer is read from while a session runs, whose index holds where each line is.</remarks>
-    public void RemoveRecords(string path, Guid id) => Enqueue(() => RemoveLinesNow(path, id));
+    public void RemoveRecords(string path, Guid id) => Enqueue(path, () => RemoveLinesNow(path, id));
 
-    /// <summary>Waits until everything queued before this call is on disk.</summary>
+    /// <summary>Waits until everything queued before this call is on disk, or has failed once more.</summary>
     public void Flush()
     {
         if (_isDisposed)
@@ -43,7 +54,7 @@ public sealed class ContentTableAppender : IDisposable
         }
 
         using var written = new ManualResetEventSlim();
-        Enqueue(written.Set);
+        Enqueue(null, written.Set);
         written.Wait();
     }
 
@@ -60,23 +71,80 @@ public sealed class ContentTableAppender : IDisposable
         _writes.Dispose();
     }
 
-    private void Enqueue(Action write)
+    /// <param name="path">The file write is for; null for one that marks a place in the queue.</param>
+    private void Enqueue(string? path, Action write)
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
-        _writes.Add(write);
+        _writes.Add((path, write));
     }
 
     private void WriteQueued()
     {
-        foreach (var write in _writes.GetConsumingEnumerable())
+        foreach (var (path, write) in _writes.GetConsumingEnumerable())
+        {
+            if (path is null)
+            {
+                RetryFailedWrites();
+                write();
+                continue;
+            }
+
+            if (_failedWritesByPath.TryGetValue(path, out var failedWrites))
+            {
+                failedWrites.Enqueue(write);
+                RetryFailedWritesOf(path, failedWrites);
+            }
+            else if (!TryWrite(write))
+            {
+                _failedWritesByPath[path] = new Queue<Action>([write]);
+            }
+        }
+
+        RetryFailedWrites();
+    }
+
+    private void RetryFailedWrites()
+    {
+        foreach (var (path, failedWrites) in _failedWritesByPath.ToList())
+        {
+            RetryFailedWritesOf(path, failedWrites);
+        }
+    }
+
+    /// <summary>Tries path's failed writes in order, stopping at the first that fails again.</summary>
+    private void RetryFailedWritesOf(string path, Queue<Action> failedWrites)
+    {
+        while (failedWrites.TryPeek(out var write))
+        {
+            if (!TryWrite(write))
+            {
+                return;
+            }
+
+            failedWrites.Dequeue();
+        }
+
+        _failedWritesByPath.Remove(path);
+    }
+
+    private static bool TryWrite(Action write)
+    {
+        for (var attempt = 1; ; attempt++)
         {
             try
             {
                 write();
+                return true;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                Console.Error.WriteLine($"[Save] A content write failed: {exception.Message}");
+                if (attempt == Attempts)
+                {
+                    Console.Error.WriteLine($"[Save] A content write failed: {exception.Message}");
+                    return false;
+                }
+
+                Thread.Sleep(RetryDelayMilliseconds);
             }
         }
     }
@@ -84,6 +152,7 @@ public sealed class ContentTableAppender : IDisposable
     private static void AppendNow(string path, string header, string line)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        RestoreBrokenHeader(path, header);
         using var stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
         var text = new StringBuilder();
         if (stream.Length == 0)
@@ -102,6 +171,55 @@ public sealed class ContentTableAppender : IDisposable
         text.Append(line).Append('\n');
         stream.Seek(0, SeekOrigin.End);
         stream.Write(Utf8WithoutMark.GetBytes(text.ToString()));
+    }
+
+    /// <summary>Puts header in place of path's first line when that line isn't JSON -- the first write was cut short --, keeping every line after it.</summary>
+    private static void RestoreBrokenHeader(string path, string header)
+    {
+        if (!File.Exists(path) || StartsWithJsonLine(path))
+        {
+            return;
+        }
+
+        var bytes = File.ReadAllBytes(path);
+        var lines = JsonLines.Split(bytes).ToList();
+        if (lines.Count > 0 && JsonLines.TryParse(bytes, lines[0], out var document, out _))
+        {
+            document.Dispose();
+            return;
+        }
+
+        using var restored = new MemoryStream(bytes.Length + header.Length);
+        restored.Write(Utf8WithoutMark.GetBytes(header));
+        restored.WriteByte((byte)'\n');
+        foreach (var line in lines.Skip(1))
+        {
+            restored.Write(bytes, line.Offset, line.Length);
+            restored.WriteByte((byte)'\n');
+        }
+
+        var replacement = path + ".tmp";
+        FileReplacement.WriteTemporary(replacement, restored.ToArray());
+        FileReplacement.Replace(replacement, path);
+    }
+
+    private static bool StartsWithJsonLine(string path)
+    {
+        var firstLine = File.ReadLines(path, Encoding.UTF8).FirstOrDefault();
+        if (firstLine is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(firstLine);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private static void RemoveLinesNow(string path, Guid id)
@@ -130,7 +248,7 @@ public sealed class ContentTableAppender : IDisposable
         }
 
         var replacement = path + ".tmp";
-        File.WriteAllText(replacement, kept.ToString(), Utf8WithoutMark);
+        FileReplacement.WriteTemporary(replacement, kept.ToString());
         FileReplacement.Replace(replacement, path);
     }
 }

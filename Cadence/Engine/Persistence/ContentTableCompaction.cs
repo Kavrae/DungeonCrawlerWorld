@@ -75,7 +75,7 @@ public static class ContentTableCompaction
         }
 
         var replacement = path + ".tmp";
-        File.WriteAllBytes(replacement, compacted.ToArray());
+        FileReplacement.WriteTemporary(replacement, compacted.ToArray());
         FileReplacement.Replace(replacement, path);
         return dropped;
     }

@@ -15,7 +15,8 @@ namespace Game.Bootstrap;
 /// replaces -- not with other mods, since no mod ecosystem exists yet to justify solving cross-mod
 /// dependency ordering. Each trial is a GameBuildPass over a placeholder map with its own random
 /// sequence, so nothing a mod does during its trial is observable outside it; the build itself refuses
-/// a replacement that drops a component the module it replaces registered.
+/// a replacement that drops a component the module it replaces registered. Each trial then checks that its classes
+/// can be taken back (ClassRemovalValidation): the built-ins' trial the game's own, a mod's the ones it adds or changes.
 ///
 /// A mod's content (its Definitions folder, ModuleLoader.LoadMods) is read whole in its trial, over the content given
 /// and nothing of any other mod's, so a record that fails to load or check fails the trial and drops the whole mod, its
@@ -50,7 +51,7 @@ public static class ModValidation
             if (!collectsContentFailures)
             {
                 using var builtInTrialScope = EngineHooks.DiagnosticScope("Trial", "Built-in content");
-                GameBuildPass.BuildModules(builtInModules, [], GameBuildPass.CreatePlaceholderMap(), content, sessionSeed: 0, settingsSources, initialEntityCapacity: 10, initialComponentCapacity: 10, purpose: EcsBuildPurpose.Trial);
+                ClassRemovalValidation.EnsureEveryClassCanBeTakenBack(GameBuildPass.BuildModules(builtInModules, [], GameBuildPass.CreatePlaceholderMap(), content, sessionSeed: 0, settingsSources, initialEntityCapacity: 10, initialComponentCapacity: 10, purpose: EcsBuildPurpose.Trial));
             }
 
             foreach (var mod in loadResult.Packages)
@@ -59,7 +60,7 @@ public static class ModValidation
                 var trialContent = mod.Content is { } modContent ? content.With(modContent) : content;
                 try
                 {
-                    GameBuildPass.BuildModules(builtInModules, mod.Modules, GameBuildPass.CreatePlaceholderMap(), trialContent, sessionSeed: 0, settingsSources, initialEntityCapacity: 10, initialComponentCapacity: 10, purpose: EcsBuildPurpose.Trial, collectsContentFailures: collectsContentFailures);
+                    ClassRemovalValidation.EnsureEveryClassCanBeTakenBack(GameBuildPass.BuildModules(builtInModules, mod.Modules, GameBuildPass.CreatePlaceholderMap(), trialContent, sessionSeed: 0, settingsSources, initialEntityCapacity: 10, initialComponentCapacity: 10, purpose: EcsBuildPurpose.Trial, collectsContentFailures: collectsContentFailures), checksOnlyModClasses: true);
                     survivors.AddRange(mod.Modules);
                     if (mod.Content is { } survivingContent)
                     {

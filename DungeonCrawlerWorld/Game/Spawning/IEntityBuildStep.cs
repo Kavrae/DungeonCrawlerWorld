@@ -13,6 +13,6 @@ public interface IEntityBuildStep
     /// <summary>Runs once entityId is built (EntityBuilder.BuildComplete).</summary>
     void Built(ComponentManager componentManager, int entityId);
 
-    /// <summary>Runs once a blueprint has been applied to entityId (EntityBuilder.Apply).</summary>
+    /// <summary>Runs once a blueprint has been applied to entityId (EntityBuilder.Apply), or parts applied to it have been taken away (EntityBuilder.RemoveParts).</summary>
     void Applied(ComponentManager componentManager, int entityId);
 }

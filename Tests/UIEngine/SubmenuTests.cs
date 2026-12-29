@@ -278,4 +278,16 @@ public sealed class SubmenuTests
 
         Assert.IsFalse(harness.Layers.IsMenuModeActive);
     }
+
+    [TestMethod]
+    public void AMenuWithMoreOptionsThanTheScreenHolds_StaysOnIt()
+    {
+        var harness = new ControlTestHarness();
+
+        harness.Dropdowns.OpenAt(new Vector2(300, 200), [.. Enumerable.Range(0, 200).Select(index => Plain($"Option {index}"))]);
+
+        var menu = harness.Dropdowns.Menu.Rectangle;
+        Assert.IsGreaterThanOrEqualTo(0, menu.Top);
+        Assert.IsLessThanOrEqualTo((int)ControlTestHarness.ScreenSize.Y, menu.Bottom);
+    }
 }

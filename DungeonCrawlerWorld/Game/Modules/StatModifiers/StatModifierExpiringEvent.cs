@@ -2,7 +2,7 @@ namespace Game.Modules.StatModifiers;
 
 /// <summary>
 /// Published by StatModifierExpirySystem for an entity immediately before it removes any of that
-/// entity's due modifiers -- the counterpart to StatModifierExpiredEvent, which reports each one
+/// entity's due modifiers, and by StatModifierEffects.RemoveGrantedBy before it takes any back -- the counterpart to StatModifierExpiredEvent, which reports each one
 /// after the fact.
 /// </summary>
 /// <remarks>

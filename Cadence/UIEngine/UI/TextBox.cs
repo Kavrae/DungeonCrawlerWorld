@@ -857,10 +857,12 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     }
 
     /// <summary>Extends the selection anchored by BeginSelectionDrag to currentPosition -- called every frame the drag continues, the click-drag equivalent of Shift+click's own anchor-capture/MoveCaretTo/anchor-restore shape.</summary>
+    /// <remarks>Left of a single line scrolled right, it goes one character further back each frame, which scrolls the box.</remarks>
     internal void ExtendSelectionDrag(Point currentPosition)
     {
         var anchor = _selectionAnchor ?? _caretIndex;
-        MoveCaretTo(HitTestCaretIndex(currentPosition, roundToNearest: true));
+        var isLeftOfScrolledText = !_multiline && _visibleStartIndex > 0 && currentPosition.X < ContentAbsolutePosition.X + LinePadding;
+        MoveCaretTo(isLeftOfScrolledText ? _visibleStartIndex - 1 : HitTestCaretIndex(currentPosition, roundToNearest: true));
         _selectionAnchor = anchor;
     }
 

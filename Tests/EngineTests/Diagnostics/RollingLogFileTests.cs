@@ -141,4 +141,20 @@ public sealed class RollingLogFileTests
 
         public override DateTimeOffset GetUtcNow() => new(DateTime.SpecifyKind(Now, DateTimeKind.Utc));
     }
+
+    [TestMethod]
+    public void ASecondLogOfTheSameDay_GoesToTheNextFile_WhileTheFirstIsOpen()
+    {
+        var time = new SettableTime(new DateTime(2026, 11, 5, 9, 0, 0));
+        using (var first = new RollingLogFile(BasePath, time: time))
+        using (var second = new RollingLogFile(BasePath, time: time))
+        {
+            first.WriteLine("first");
+            second.WriteLine("second");
+            Assert.AreNotEqual(first.CurrentPath, second.CurrentPath);
+        }
+
+        CollectionAssert.AreEqual(new[] { "first" }, File.ReadAllLines(DayFile("activity-2026-11-05.log")));
+        CollectionAssert.AreEqual(new[] { "second" }, File.ReadAllLines(DayFile("activity-2026-11-05_001.log")));
+    }
 }

@@ -277,7 +277,7 @@ public sealed class BlueprintTests
 
         ecsContext.BuildBlueprint(entityId, BlueprintTestContext.PlayerBlueprint);
 
-        Assert.AreEqual("Player1", ecsContext.NameOf(entityId), "PlayerKit's explicit name replaces the one Human and Tank would compose.");
+        Assert.AreEqual("Player1", ecsContext.NameOf(entityId), "PlayerKit's explicit name replaces the one Human would compose.");
         var appearance = BlueprintTestContext.Definitions.Resolve(BlueprintTestContext.PlayerBlueprint).Appearance;
         Assert.AreEqual("@", appearance.Glyph);
         Assert.AreEqual(Game.Content.BuiltInSpriteIds.Player, appearance.SpriteId);
@@ -326,14 +326,8 @@ public sealed class BlueprintTests
         Assert.IsTrue(ecsContext.ComponentManager.GetPackedPool<ActionLockComponent>().Has(entityId));
         Assert.IsTrue(ecsContext.ComponentManager.GetDirectPool<TransformComponent>().Has(entityId));
 
-        // Race: Human, class: Tank -- both composed in, each filling its own slot.
         Assert.AreEqual(BlueprintTestContext.Definitions.Races.GetId(Human.Id), ecsContext.ComponentManager.GetPackedPool<RaceSlotsComponent>().GetReadonly(entityId).Primary);
-        Assert.AreEqual(BlueprintTestContext.Definitions.Classes.GetId(Tank.Id), ecsContext.ComponentManager.GetPackedPool<ClassSlotsComponent>().GetReadonly(entityId).Primary);
-        AssertHasHealthRegenBonusModifier(ecsContext.ComponentManager, entityId);
-
-        // Tank took its Complex-health path: a +10% MaximumHealth modifier on top of Human's body
-        // parts, rather than a SimpleHealthComponent that would have taken those parts out of play.
-        Assert.IsTrue(HasMaximumHealthBonusModifier(ecsContext.ComponentManager, entityId, 0.10f));
+        Assert.IsFalse(ecsContext.ComponentManager.GetPackedPool<ClassSlotsComponent>().Has(entityId), "No crawler has a class before floor 2.");
 
         // No per-instance Override -- unlike every other race's QuickAttack grant -- so the
         // player's QuickAttack rolls its catalog DirectDamage's own MinFlatDamage..MaxFlatDamage

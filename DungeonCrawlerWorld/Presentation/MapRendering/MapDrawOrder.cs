@@ -159,7 +159,7 @@ public sealed class MapDrawOrder
             Add(ShadowItemAt(grid, tile), shadowLayer, band, band);
         }
 
-        SortIntoItems();
+        SortIntoItems(projection);
     }
 
     /// <summary>Plans only the entities anchored in region that sight sees, in the order Plan draws them: no walls or shadows, for a reader that picks one (MapEntityPicker).</summary>
@@ -167,7 +167,7 @@ public sealed class MapDrawOrder
     {
         Begin(motion, sight, plansCreaturesBelow: false);
         AddOccupants(map, region, region, projection, mapLayer);
-        SortIntoItems();
+        SortIntoItems(projection);
     }
 
     /// <summary>PlanEntities for the creatures sight makes out on mapLayer from above it (IMapSight.MakesOutBelow).</summary>
@@ -175,7 +175,7 @@ public sealed class MapDrawOrder
     {
         Begin(motion, sight, plansCreaturesBelow: true);
         AddOccupants(map, region, region, projection, mapLayer);
-        SortIntoItems();
+        SortIntoItems(projection);
     }
 
     private void Begin(MapEntityMotion motion, IMapSight sight, bool plansCreaturesBelow)
@@ -245,7 +245,7 @@ public sealed class MapDrawOrder
     /// <summary>Adds what stands at the depth it is drawn at, noting each tile under it that belongs to a later band.</summary>
     private void AddStanding(ITileProjection projection, in MapDrawItem item)
     {
-        var ground = new TileGround(new Vector2(item.MapX, item.MapY) + item.SlideOffset, new Vector2(item.Size.X, item.Size.Y));
+        var ground = MapBandItem.GroundOf(item);
         var depth = projection.DepthOf(ground);
         var band = BandAt(depth);
         Add(item, MapBandLayer.Standing, band, depth);
@@ -303,7 +303,7 @@ public sealed class MapDrawOrder
     }
 
     /// <summary>Counts _bandedItems into a bucket per band, orders each bucket, and appends them all to _items.</summary>
-    private void SortIntoItems()
+    private void SortIntoItems(ITileProjection projection)
     {
         if (_bandedItems.Count == 0)
         {
@@ -360,14 +360,14 @@ public sealed class MapDrawOrder
 
             for (var index = bandStart + 1; index < bandEnd; index++)
             {
-                if (MapBandItem.CompareWithinBand(_sortedItems[index - 1], _sortedItems[index]) <= 0)
+                if (MapBandItem.CompareWithinBand(_sortedItems[index - 1], _sortedItems[index], projection) <= 0)
                 {
                     continue;
                 }
 
                 var moving = _sortedItems[index];
                 var into = index - 1;
-                while (into >= bandStart && MapBandItem.CompareWithinBand(_sortedItems[into], moving) > 0)
+                while (into >= bandStart && MapBandItem.CompareWithinBand(_sortedItems[into], moving, projection) > 0)
                 {
                     _sortedItems[into + 1] = _sortedItems[into];
                     into--;
@@ -537,7 +537,8 @@ internal enum MapBandLayer : byte
 internal readonly record struct MapBandItem(MapDrawItem Item, MapBandLayer Layer, int Band, float Depth, int Sequence)
 {
     /// <summary>By layer, then the nearer the viewer later, then the greater x later, then the order planned.</summary>
-    public static int CompareWithinBand(in MapBandItem first, in MapBandItem second)
+    /// <remarks>Two at the same depth, one of them on ground longer one way than the other, are told apart by which stands in front.</remarks>
+    public static int CompareWithinBand(in MapBandItem first, in MapBandItem second, ITileProjection projection)
     {
         if (first.Layer != second.Layer)
         {
@@ -550,7 +551,25 @@ internal readonly record struct MapBandItem(MapDrawItem Item, MapBandLayer Layer
             return byDepth;
         }
 
+        if (first.Item.Size.X != first.Item.Size.Y || second.Item.Size.X != second.Item.Size.Y)
+        {
+            var firstGround = GroundOf(first.Item);
+            var secondGround = GroundOf(second.Item);
+            if (projection.IsInFrontOf(firstGround, secondGround))
+            {
+                return 1;
+            }
+
+            if (projection.IsInFrontOf(secondGround, firstGround))
+            {
+                return -1;
+            }
+        }
+
         var byX = first.Item.MapX.CompareTo(second.Item.MapX);
         return byX != 0 ? byX : first.Sequence.CompareTo(second.Sequence);
     }
+
+    public static TileGround GroundOf(in MapDrawItem item) =>
+        new(new Vector2(item.MapX, item.MapY) + item.SlideOffset, new Vector2(item.Size.X, item.Size.Y));
 }

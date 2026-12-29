@@ -109,7 +109,7 @@ public static class SpriteContentCodecs
 
     /// <summary>The packed colour tint's text names; white for none.</summary>
     /// <exception cref="InvalidOperationException">tint isn't #RRGGBB or #RRGGBBAA: writing it as white would lose it silently (SpriteManifestValidation refuses it first).</exception>
-    private static uint PackTint(string? tint)
+    public static uint PackTint(string? tint)
     {
         if (tint is null)
         {

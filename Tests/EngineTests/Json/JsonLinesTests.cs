@@ -59,4 +59,29 @@ public sealed class JsonLinesTests
 
         Assert.AreEqual("{\n  \"n\": \"é\",\n  \"rows\": [\n    \"ab\",\n    \"cd\"\n  ],\n  \"ent\": [\n    {\"x\":1,\"y\":2}\n  ],\n  \"none\": []\n}", JsonExpandedLayout.Write(document.RootElement));
     }
+
+    [TestMethod]
+    public void ALineThatIsntUtf8_IsReported_AndTheOthersRead()
+    {
+        byte[] bytes = [.. Bytes("{\"a\":\"Caf"), 0xE9, .. Bytes("\"}\n{\"b\":2}\n")];
+
+        var results = JsonLines.Read(bytes).ToList();
+
+        Assert.HasCount(2, results);
+        Assert.IsNull(results[0].Document);
+        Assert.IsFalse(string.IsNullOrEmpty(results[0].Problem));
+        Assert.AreEqual(2, results[1].Document!.RootElement.GetProperty("b").GetInt32());
+        results[1].Document!.Dispose();
+    }
+
+    [TestMethod]
+    public void TheSourceMap_CountsCharacters_NotBytes_BeforeAValue()
+    {
+        const string text = "{\"n\":\"Café — ok\",\"r\":1}";
+
+        var map = JsonSourceMap.Of(Bytes(text), "file.json");
+
+        Assert.IsTrue(map.TryGetPosition("r", out _, out var column));
+        Assert.AreEqual(text.LastIndexOf('1') + 1, column);
+    }
 }

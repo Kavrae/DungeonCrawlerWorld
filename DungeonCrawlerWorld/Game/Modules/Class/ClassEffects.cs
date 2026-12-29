@@ -10,7 +10,7 @@ namespace Game.Modules.Class;
 /// ClassSlotsComponent directly -- they run before an entity holds anything else, and every class
 /// they grant is permanent.
 /// </summary>
-/// <remarks>Storage ahead of its first consumer: nothing grants a class at runtime yet. See ClassMembershipComponent's own doc comment.</remarks>
+/// <remarks>Storage only: a class gained since spawning is taken back, with everything it brought, through ClassGrants.</remarks>
 public static class ClassEffects
 {
     /// <summary>Grants classId, in a free slot when it is permanent and one is free, as a membership otherwise. No-ops if the entity already holds it.</summary>
@@ -36,7 +36,7 @@ public static class ClassEffects
             return;
         }
 
-        var acquisitionOrder = (byte)System.Math.Min(byte.MaxValue, CountHeld(slots, memberships, entityId));
+        var acquisitionOrder = (byte)System.Math.Min(byte.MaxValue, NextAcquisitionOrder(memberships, entityId));
         memberships.Add(entityId, new ClassMembershipComponent(classId, grantedBy, acquisitionOrder, expiresAfterFloor));
     }
 
@@ -51,6 +51,11 @@ public static class ClassEffects
         if (slots.TryGetReadonly(entityId, out var entitySlots) && entitySlots.Has(classId))
         {
             slots.TryUpdate(entityId, new RemoveClassUpdate(classId));
+            if (slots.GetReadonly(entityId).Primary == ClassSlotsComponent.Empty)
+            {
+                slots.Remove(entityId);
+            }
+
             removed = true;
         }
 
@@ -74,16 +79,16 @@ public static class ClassEffects
     private static bool HasFreeSlot(PackedComponentPool<ClassSlotsComponent> slots, int entityId) =>
         !slots.TryGetReadonly(entityId, out var entitySlots) || entitySlots.Class2 == ClassSlotsComponent.Empty;
 
-    private static int CountHeld(PackedComponentPool<ClassSlotsComponent> slots, MultiComponentPool<ClassMembershipComponent> memberships, int entityId)
+    /// <summary>One past the highest order among entityId's memberships, so no two share one after another was removed.</summary>
+    private static int NextAcquisitionOrder(MultiComponentPool<ClassMembershipComponent> memberships, int entityId)
     {
-        var held = memberships.CountForEntity(entityId);
-        if (slots.TryGetReadonly(entityId, out var entitySlots))
+        var next = 0;
+        for (var denseIndex = memberships.GetFirstDenseIndex(entityId); denseIndex != -1; denseIndex = memberships.GetNextDenseIndex(denseIndex))
         {
-            held += entitySlots.Class1 == ClassSlotsComponent.Empty ? 0 : 1;
-            held += entitySlots.Class2 == ClassSlotsComponent.Empty ? 0 : 1;
+            next = System.Math.Max(next, memberships.GetReadonlyByDenseIndex(denseIndex).AcquisitionOrder + 1);
         }
 
-        return held;
+        return next;
     }
 
     private readonly struct ClassMatcher(ushort classId) : IComponentMatcher<ClassMembershipComponent>

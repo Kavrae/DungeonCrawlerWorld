@@ -240,6 +240,11 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
     {
     }
 
+    /// <summary>Called just before a record's command, or New, runs.</summary>
+    protected virtual void OnBeforeCommand()
+    {
+    }
+
     /// <summary>Called as the tab closes, before its own windows are removed -- where a tab removes windows of its own.</summary>
     protected virtual void OnClosing()
     {
@@ -1060,6 +1065,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         if (_pendingCommand is { } command)
         {
             _pendingCommand = null;
+            OnBeforeCommand();
             command();
         }
 
@@ -1072,6 +1078,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         if (_newRecordRequested)
         {
             _newRecordRequested = false;
+            OnBeforeCommand();
             if (NewRecordRefusal is null && CreateNewRecord() is { } created)
             {
                 RebuildRows();

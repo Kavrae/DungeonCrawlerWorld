@@ -235,6 +235,7 @@ public sealed class BlueprintRegistry
         foreach (var partId in buildOrder)
         {
             var part = Get(partId);
+            ClassDefinitionRules.EnsureValid(part, this);
             lootbox = part.Lootbox ?? lootbox;
 
             if (part.Race is null || races.Count == 0)
@@ -337,7 +338,24 @@ public sealed class BlueprintRegistry
         var resolvedSize = ownSize ?? raceSize ?? new Vector2Byte(1, 1);
         ResolvedBlueprint.RequireFootprintWithinCap(resolvedSize, $"Blueprint '{Get(id).Name}'");
 
-        return new ResolvedBlueprint(Get(id), [.. buildOrder], [.. races], [.. classes], [.. actions], [.. auras], [.. immunities], [.. nonBlocking], appearance.Build(), layer ?? MapLayer.Ground, resolvedSize, lootbox, [.. contentActionIds], [.. contentItemIds], [.. behaviorGrantLists], [.. behaviorModifiers]);
+        return new ResolvedBlueprint(Get(id), [.. buildOrder], CreditsOf(buildOrder, classes), [.. races], [.. classes], [.. actions], [.. auras], [.. immunities], [.. nonBlocking], appearance.Build(), layer ?? MapLayer.Ground, resolvedSize, lootbox, [.. contentActionIds], [.. contentItemIds], [.. behaviorGrantLists], [.. behaviorModifiers]);
+    }
+
+    /// <summary>What each part of buildOrder is credited to: itself, or for a class feature the first of classes that includes it.</summary>
+    private BlueprintDefinition[] CreditsOf(List<ushort> buildOrder, List<ushort> classes)
+    {
+        var credits = buildOrder.Select(Get).ToArray();
+        for (var classIndex = classes.Count - 1; classIndex >= 0; classIndex--)
+        {
+            var broughtByClass = new List<ushort>();
+            Flatten(classes[classIndex], broughtByClass, []);
+            foreach (var partId in broughtByClass)
+            {
+                credits[buildOrder.IndexOf(partId)] = Get(classes[classIndex]);
+            }
+        }
+
+        return credits;
     }
 
     /// <summary>Appends id's includes depth-first, then id itself, skipping any already appended.</summary>

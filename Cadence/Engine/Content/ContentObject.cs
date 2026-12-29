@@ -66,8 +66,14 @@ public readonly struct ContentObject
             throw new ContentFormatException($"A {schema.TypeName} must be an object.");
         }
 
+        var keysRead = new HashSet<string>(StringComparer.Ordinal);
         foreach (var property in element.EnumerateObject())
         {
+            if (!keysRead.Add(property.Name))
+            {
+                throw new ContentFormatException($"{schema.TypeName} has \"{property.Name}\" more than once.");
+            }
+
             var isDiscriminator = discriminatorAllowed && property.Name == ContentWriter.DiscriminatorKey;
             if (!isDiscriminator && !schema.HasKey(property.Name) && envelopeKeys?.Contains(property.Name) != true)
             {
@@ -149,7 +155,7 @@ public readonly struct ContentObject
     {
         CheckNumberDefault(key, defaultValue);
         return TryGet(key, JsonValueKind.Number, out var value)
-            ? value.TryGetSingle(out var result) ? result : throw Malformed(key, "a number")
+            ? value.TryGetSingle(out var result) && float.IsFinite(result) ? result : throw Malformed(key, $"a number between {float.MinValue} and {float.MaxValue}")
             : defaultValue;
     }
 
@@ -178,10 +184,7 @@ public readonly struct ContentObject
             return defaultValue;
         }
 
-        var name = value.GetString()!;
-        return System.Enum.TryParse<TEnum>(name, ignoreCase: false, out var result) && IsDefinedName(result, name)
-            ? result
-            : throw new ContentFormatException($"{TypeName}'s \"{key}\" is \"{name}\", which isn't a {typeof(TEnum).Name}.");
+        return ReadEnum<TEnum>(key, value);
     }
 
     /// <summary>An enum by name whose omission means none at all, rather than its default member.</summary>
@@ -194,8 +197,14 @@ public readonly struct ContentObject
             return null;
         }
 
+        return ReadEnum<TEnum>(key, value);
+    }
+
+    private TEnum ReadEnum<TEnum>(string key, JsonElement value)
+        where TEnum : struct, System.Enum
+    {
         var name = value.GetString()!;
-        return System.Enum.TryParse<TEnum>(name, ignoreCase: false, out var result) && IsDefinedName(result, name)
+        return EnumNames<TEnum>.Names(name) && System.Enum.TryParse<TEnum>(name, ignoreCase: false, out var result)
             ? result
             : throw new ContentFormatException($"{TypeName}'s \"{key}\" is \"{name}\", which isn't a {typeof(TEnum).Name}.");
     }
@@ -480,8 +489,14 @@ public readonly struct ContentObject
     private ContentFormatException Malformed(string key, string expected) =>
         new($"{TypeName}'s \"{key}\" must be {expected}.");
 
-    /// <summary>Enum.TryParse also accepts numbers and undefined names joined by commas; a file names members, so anything else is refused.</summary>
-    private static bool IsDefinedName<TEnum>(TEnum value, string name)
-        where TEnum : struct, System.Enum =>
-        !char.IsDigit(name[0]) && name[0] != '-' && (System.Enum.IsDefined(value) || name.Contains(','));
+    /// <summary>What a file may write for a TEnum: one of its members' names, or for a [Flags] enum several joined by commas. Enum.TryParse alone also accepts numbers, spaces and lists.</summary>
+    private static class EnumNames<TEnum>
+        where TEnum : struct, System.Enum
+    {
+        private static readonly HashSet<string> MemberNames = new(System.Enum.GetNames<TEnum>(), StringComparer.Ordinal);
+        private static readonly bool IsFlags = typeof(TEnum).IsDefined(typeof(FlagsAttribute), inherit: false);
+
+        public static bool Names(string text) =>
+            MemberNames.Contains(text) || (IsFlags && text.Split(',').All(static part => MemberNames.Contains(part.Trim())));
+    }
 }

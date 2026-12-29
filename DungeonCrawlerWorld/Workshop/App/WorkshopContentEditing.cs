@@ -18,6 +18,10 @@ internal sealed class WorkshopContentEditing(ContentEditing editing, Func<GameSe
 
     public bool IsAsking => editing.IsAsking;
 
+    public bool IsFieldFocused => editing.IsFieldFocused;
+
+    public void CommitTypedText() => editing.CommitTypedText();
+
     public WorkshopSaveOutcome Save() => editing.SaveChecked();
 
     public WorkshopSaveOutcome Publish() => editing.PublishAllChecked();

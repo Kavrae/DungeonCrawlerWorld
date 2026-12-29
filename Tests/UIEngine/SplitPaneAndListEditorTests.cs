@@ -222,4 +222,17 @@ public sealed class SplitPaneAndListEditorTests
         Assert.IsTrue(editor.ContentRectangle.Contains(editor.AddButton.Rectangle));
         Assert.IsTrue(editor.RowContents.All(content => content.ParentElement != editor));
     }
+
+    [TestMethod]
+    public void APaneSqueezedByASmallWindow_GetsItsChosenSizeBack()
+    {
+        var harness = new ControlTestHarness();
+        var split = AddSplit(harness, SplitOrientation.SideBySide, SplitSizedPane.First, 400);
+
+        split.SetFixedSize(new Vector2(300, 400));
+        Assert.IsLessThan(400f, split.FirstPane.CurrentSize.X);
+        split.SetFixedSize(new Vector2(600, 400));
+
+        Assert.AreEqual(400f, split.FirstPane.CurrentSize.X);
+    }
 }

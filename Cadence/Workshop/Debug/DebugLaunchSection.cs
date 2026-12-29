@@ -201,6 +201,18 @@ public sealed class DebugLaunchSection(DebugTabServices services, WorkshopDebugg
         _optionsFile.SetSize(new Vector2(width, DebugTabChrome.RowHeight));
     }
 
+    /// <summary>Takes a number typed and not yet entered -- the seed, the tile scale, a frame -- as Enter would.</summary>
+    public void CommitTypedText()
+    {
+        foreach (var field in new[] { SeedField, MapTileScaleField, StartFrameField, EndFrameField })
+        {
+            if (field.HasTypedText)
+            {
+                field.CommitTypedText();
+            }
+        }
+    }
+
     /// <summary>Enables Use last seed while the last connected game reported a seed. UI thread, once per frame while the section is shown.</summary>
     public void Update() => UseLastSeedButton.Enabled = LastReportedSeed is not null;
 

@@ -49,15 +49,33 @@ public sealed class LoadingCatalogTests
     }
 
     [TestMethod]
-    public void ARedirectToARegisteredDefinition_IsFollowedBeforeASourceIsAsked()
+    public void ARedirect_FromAGuidNoSourceMakes_IsFollowedToTheRegisteredDefinition()
     {
-        var source = new RegisteringSource(_catalog, new Badge(FirstId, "From the source"));
-        _catalog.AddDefinitionSource(source);
+        _catalog.AddDefinitionSource(new RegisteringSource(_catalog, new Badge(ThirdId, "Another")));
         _catalog.Register(new Badge(SecondId, "Replacement"));
         _catalog.AddRedirect(FirstId, SecondId);
 
         Assert.AreEqual("Replacement", _catalog.Get(FirstId).Name);
-        Assert.AreEqual(0, source.TimesAsked);
+    }
+
+    [TestMethod]
+    public void ARedirect_ToADefinitionOnlyASourceMakes_IsFollowedBeforeAnythingElseLoadsIt()
+    {
+        _catalog.AddDefinitionSource(new RegisteringSource(_catalog, new Badge(SecondId, "From the source")));
+        _catalog.AddRedirect(FirstId, SecondId);
+
+        Assert.IsTrue(_catalog.TryGet(FirstId, out var badge));
+        Assert.AreEqual("From the source", badge!.Name);
+    }
+
+    [TestMethod]
+    public void ADefinitionASourceMakes_WinsOverARedirectFromItsGuid()
+    {
+        _catalog.AddDefinitionSource(new RegisteringSource(_catalog, new Badge(FirstId, "From the source")));
+        _catalog.Register(new Badge(SecondId, "Replacement"));
+        _catalog.AddRedirect(FirstId, SecondId);
+
+        Assert.AreEqual("From the source", _catalog.Get(FirstId).Name);
     }
 
     [TestMethod]

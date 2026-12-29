@@ -499,4 +499,16 @@ public sealed class BehaviorArbiterTests
         {
         }
     }
+
+    [TestMethod]
+    public void ABehaviorEvaluatingAtNaN_ThrowsNamingIt()
+    {
+        var broken = new FakeBehavior("Broken").Applying(4, float.NaN);
+        var set = Set(FrozenCatalog(broken), Grant(broken, 4));
+        var commitment = default(BehaviorCommitment);
+
+        var exception = Assert.ThrowsExactly<InvalidOperationException>(() => Decide(Arbiter(), set, new DecisionLog(), 0, ref commitment));
+
+        StringAssert.Contains(exception.Message, "Broken");
+    }
 }

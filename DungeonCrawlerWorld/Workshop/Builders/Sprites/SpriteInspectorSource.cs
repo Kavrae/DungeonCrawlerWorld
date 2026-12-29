@@ -385,8 +385,20 @@ public sealed class SpriteInspectorSource(IContentInspectorSource inner, Element
         return worst;
     }
 
-    /// <summary>A new cell for part partIndex: on the sheet of its selected or last cell, just after it and on the sheet's grid (SpritePartEdits.NextCellAfter); else on the sprite's first sheet, else the first sheet held, at its top-left.</summary>
+    /// <summary>A new cell for part partIndex, in the tint of the variant set it joins: on the sheet of its selected or last cell, just after it and on the sheet's grid (SpritePartEdits.NextCellAfter); else on the sprite's first sheet, else the first sheet held, at its top-left.</summary>
     private JsonObject NewCellJson(SpriteEntryView view, int partIndex, SpriteCellSelection? selected)
+    {
+        var json = NewCellPlaceJson(view, partIndex, selected);
+        var part = view.Parts[partIndex];
+        if (json.Count > 0 && part.Layout is { } layout && SpritePartEdits.SetTintOf(part.Part.Cells, layout, part.Part.Cells.Count / layout.SlotCount) is { } tint)
+        {
+            json[SpriteContentCodecs.TintKey] = SpriteContentCodecs.PackTint(tint);
+        }
+
+        return json;
+    }
+
+    private JsonObject NewCellPlaceJson(SpriteEntryView view, int partIndex, SpriteCellSelection? selected)
     {
         var cells = view.Parts[partIndex].Part.Cells;
         var from = selected is { } chosen && chosen.PartIndex == partIndex ? chosen.CellIn(view) : null;

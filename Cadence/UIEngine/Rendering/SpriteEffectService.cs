@@ -79,17 +79,40 @@ public sealed class SpriteEffectService
     private Effect LoadSpriteEffect(TextWriter problems)
     {
         var overridePath = ContentEffectPath(SpriteEffectName);
+        var builtIn = new Effect(_graphicsDevice, ReadEmbedded(SpriteEffectName));
         if (File.Exists(overridePath) && TryLoadOverride(overridePath, problems) is { } candidate)
         {
-            if (AcceptsOverride(overridePath, DeclaredVertexVersion(candidate.Parameters[VertexVersionParameter]), problems))
+            if (AcceptsOverride(overridePath, DeclaredVertexVersion(candidate.Parameters[VertexVersionParameter]), problems) &&
+                AcceptsParameters(overridePath, builtIn.Parameters.Select(ShapeOf), candidate.Parameters.Select(ShapeOf), problems))
             {
+                builtIn.Dispose();
                 return candidate;
             }
 
             candidate.Dispose();
         }
 
-        return new Effect(_graphicsDevice, ReadEmbedded(SpriteEffectName));
+        return builtIn;
+    }
+
+    private static (string Name, EffectParameterClass Class, EffectParameterType Type) ShapeOf(EffectParameter parameter) =>
+        (parameter.Name, parameter.ParameterClass, parameter.ParameterType);
+
+    /// <summary>Whether an override declaring the parameters declared has every one the built-in effect does, of the same kind, since SpriteEffectBatch sets them; a refusal is one line to problems.</summary>
+    internal static bool AcceptsParameters(
+        string overridePath,
+        IEnumerable<(string Name, EffectParameterClass Class, EffectParameterType Type)> builtIn,
+        IEnumerable<(string Name, EffectParameterClass Class, EffectParameterType Type)> declared,
+        TextWriter problems)
+    {
+        var missing = builtIn.Except(declared).Select(static parameter => parameter.Name).ToList();
+        if (missing.Count == 0)
+        {
+            return true;
+        }
+
+        problems.WriteLine($"{overridePath} was not used in place of the built-in sprite effect: it lacks these parameters, or has them as another type: {string.Join(", ", missing)}.");
+        return false;
     }
 
     /// <summary>The override at overridePath, or null with one line to problems when it can't be read or isn't an effect.</summary>

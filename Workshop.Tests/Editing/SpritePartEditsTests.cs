@@ -174,4 +174,23 @@ public sealed class SpritePartEditsTests
         Assert.IsNotNull(SpritePartEdits.CellBetween(offset, (64, 64), (2, 2), (2, 2), (1, 1)));
         Assert.IsNull(SpritePartEdits.CellBetween(offset, (64, 64), (3, 0), (3, 0), (1, 1)), "Eight pixels in, a fourth column would run off a 64-pixel sheet.");
     }
+
+    [TestMethod]
+    public void AWallWithAnEmptyTop_MadeALinkedSet_KeepsItsFace()
+    {
+        var wall = Options(Cell(0, 0)) with { Top = new SpriteManifestPart([.. new SpriteManifestCell?[SpriteLinkLayout.Cardinal.SlotCount]], Linking: SpriteLinking.Cardinal) };
+
+        var linked = SpritePartEdits.ChangeKind(wall, SpriteEntryKind.LinkedSet);
+
+        Assert.Contains(Cell(0, 0), linked.Entry!.Cells);
+        Assert.IsNull(linked.Entry.Top);
+    }
+
+    [TestMethod]
+    public void ChangingKind_DropsTheEdgeThicknessOnlyTheOldKindHas()
+    {
+        var edges = Linked(new SpriteManifestCell?[] { Cell(0, 0) }) with { EdgeThicknessPixels = 3 };
+
+        Assert.IsNull(SpritePartEdits.ChangeKind(edges, SpriteEntryKind.Options).Entry!.EdgeThicknessPixels);
+    }
 }

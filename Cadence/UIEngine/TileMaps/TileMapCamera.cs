@@ -410,9 +410,7 @@ public sealed class TileMapCamera
         _projection.FillVisibleRegion(_unplacedTransform, _viewSize, TileOverscan.None, _viewRegionAtOrigin);
         _tileColumns = _viewRegionAtOrigin.MaxXExclusive - _viewRegionAtOrigin.MinX;
         _tileRows = _viewRegionAtOrigin.RowCount;
-        _centerOffset = new Point(
-            FloorHalf(_viewRegionAtOrigin.MinX + _viewRegionAtOrigin.MaxXExclusive),
-            FloorHalf(_viewRegionAtOrigin.MinY + _viewRegionAtOrigin.MaxYExclusive));
+        _centerOffset = _unplacedTransform.TileAt(_viewSize / 2f);
     }
 
     private void UpdateScrollLimits()
@@ -443,6 +441,4 @@ public sealed class TileMapCamera
             (float)(xAxis.X * tilesX + yAxis.X * tilesY),
             (float)(xAxis.Y * tilesX + yAxis.Y * tilesY));
     }
-
-    private static int FloorHalf(int value) => (int)Math.Floor(value / 2.0);
 }

@@ -517,4 +517,20 @@ public sealed class DebugTabTests
         File.WriteAllText(_optionsPath, "{ not json");
         Assert.AreEqual(DebugLaunchOptions.Default, store.Load());
     }
+
+    [TestMethod]
+    public void ASeedTypedAndNotEntered_IsWhatTheNextLaunchPasses()
+    {
+        using var harness = new DebugTabHarness(_optionsPath);
+        harness.Debugging.Options = harness.Debugging.Options with { UsesRandomSeed = false };
+        harness.View.ShowSection(DebugSection.Launch);
+        harness.Frame();
+        var seed = harness.View.Launch.SeedField;
+        harness.Input.FocusElement(seed);
+        seed.SetText("4321");
+
+        harness.Debugging.CommitTypedOptions();
+
+        StringAssert.Contains(string.Join(" ", harness.Debugging.LaunchArguments), "4321");
+    }
 }

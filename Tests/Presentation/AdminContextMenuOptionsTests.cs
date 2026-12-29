@@ -85,6 +85,31 @@ public sealed class AdminContextMenuOptionsTests
     }
 
     [TestMethod]
+    public void RemoveClass_IsOfferedForAClassThePlayerGained_AndTakesItBack()
+    {
+        var gameSession = BuildSession();
+        var definitions = gameSession.Catalogs.Definitions;
+        var feature = new Game.Blueprints.BlueprintDefinition(Guid.NewGuid(), "Test Feature") { ClassFeature = new Game.Blueprints.ClassFeatureFacet() };
+        definitions.Register(feature);
+        var classId = definitions.Register(new Game.Blueprints.BlueprintDefinition(Guid.NewGuid(), "Test Class") { Class = new Game.Blueprints.ClassFacet(), Includes = [feature.Id] });
+        var player = gameSession.Internals.Factory.Spawn(Game.Blueprints.Races.Goblin.Id, 5, 5);
+        gameSession.World.PlayerEntityId = player;
+        gameSession.Internals.Factory.Apply(player, classId);
+        var adminContextMenuOptions = new AdminContextMenuOptions(TestAdminTools.Create(gameSession), static _ => { });
+        List<DropdownOption> options = [];
+        adminContextMenuOptions.AddEntityOptions(options, player);
+
+        Assert.IsFalse(options.Single(option => option.Label == "Apply").Submenu!.Any(option => option.Label == "Test Feature"), "A feature comes only with its class.");
+        var removeTestClass = Assert.ContainsSingle(options.Single(option => option.Label == "Remove class").Submenu!);
+        Assert.AreEqual("Test Class", removeTestClass.Label);
+        removeTestClass.OnSelect();
+
+        options.Clear();
+        adminContextMenuOptions.AddEntityOptions(options, player);
+        Assert.IsFalse(options.Any(option => option.Label == "Remove class"));
+    }
+
+    [TestMethod]
     public void GrantLootBox_SelectingARarity_GrantsOneBoxToTheEntity()
     {
         var gameSession = BuildSession();

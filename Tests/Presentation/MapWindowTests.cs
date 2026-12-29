@@ -53,10 +53,10 @@ public sealed class MapWindowTests
 
     private const int ViewportRows = 23;
 
-    /// <summary>Column/row the camera centers a followed player on -- ViewportColumns/2 and ViewportRows/2, verified against the real camera's initial CenterCameraOn.</summary>
-    private const int ScreenCenterColumn = 18;
+    /// <summary>Column/row the camera centers a followed player on -- the tile under the middle of the 1256x776 content, verified against the real camera's initial CenterCameraOn.</summary>
+    private const int ScreenCenterColumn = 17;
 
-    private const int ScreenCenterRow = 11;
+    private const int ScreenCenterRow = 10;
 
     private static (Game.World.World World, MapViewState MapViewState, MapWindow MapWindow) BuildMapWindow(int mapSizeX, int mapSizeY, int mapSizeZ)
     {
@@ -228,7 +228,7 @@ public sealed class MapWindowTests
         var (_, mapViewState, mapWindow) = BuildMapWindow(200, 5, 1);
 
         mapWindow.UpdateScrollPosition(new Point(100_000, 0));
-        mapWindow.SelectMapNodes(new Point((ViewportColumns - 1) * TileSizePixels + 1, 1));
+        mapWindow.SelectMapNodes(new Point((ViewportColumns - 3) * TileSizePixels + 1, 1));
 
         Assert.AreEqual(new Point(199, 0), mapViewState.SelectedMapNodePosition);
     }

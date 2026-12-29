@@ -125,6 +125,27 @@ public sealed class ContentRecordDocument<T>(EditableContentRecord record, T ori
     /// <summary>Its line in master as saved; null when master doesn't hold it.</summary>
     public string? MasterLine { get; set; }
 
+    private string? _masterJsonLine;
+    private string? _masterJson;
+
+    /// <summary>MasterLine as the record is compared with it and put back to it: without the keys it holds twice (ContentTableFiles.WithoutRepeatedKeys).</summary>
+    public string? MasterJson
+    {
+        get
+        {
+            if (!ReferenceEquals(_masterJsonLine, MasterLine))
+            {
+                _masterJsonLine = MasterLine;
+                _masterJson = MasterLine is { } line ? ContentTableFiles.WithoutRepeatedKeys(line) : null;
+            }
+
+            return _masterJson;
+        }
+    }
+
+    /// <summary>Whether its line in Drafts, as opened, holds a key twice: only the last value of each was kept.</summary>
+    public bool DraftRepeatsAKey { get; set; }
+
     /// <summary>Master's line as the last publish found it on disk, when that wasn't MasterLine -- changed under the Workshop -- until Reload Master takes it; null otherwise.</summary>
     public MovedMasterLine? MasterMovedTo { get; set; }
 
@@ -152,7 +173,7 @@ public sealed class ContentRecordDocument<T>(EditableContentRecord record, T ori
     /// <summary>Every difference between master's line and the record as it is now -- worked out once per change of either; null when master doesn't hold it.</summary>
     public IReadOnlyList<ContentFieldDifference>? DifferencesFromMaster(ContentTypeRegistry types)
     {
-        if (MasterLine is not { } masterLine)
+        if (MasterJson is not { } masterLine)
         {
             return null;
         }

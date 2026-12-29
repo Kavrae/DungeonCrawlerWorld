@@ -289,6 +289,7 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
         var master = Files?.ReadMaster();
         var drafts = new Dictionary<Guid, string>();
         var removalLines = new HashSet<Guid>();
+        var draftsRepeatingAKey = new List<Guid>();
         foreach (var line in Files?.ReadDrafts().Lines ?? [])
         {
             if (!ContentTableFiles.TryReadDraftLine(line, out var id, out var json, out var isRemoval))
@@ -303,9 +304,21 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
             }
 
             drafts[id] = json;
+            if (!ReferenceEquals(ContentTableFiles.WithoutRepeatedKeys(line), line))
+            {
+                draftsRepeatingAKey.Add(id);
+            }
         }
 
         OpenRecords(definitions, modNameOf, master, drafts);
+        foreach (var id in draftsRepeatingAKey)
+        {
+            if (Find(id) is { } opened)
+            {
+                opened.DraftRepeatsAKey = true;
+            }
+        }
+
         foreach (var id in removalLines)
         {
             if (Find(id) is { IsInMaster: true } removed)
@@ -340,7 +353,7 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
 
             string? masterLine = master is null ? (modName is null ? written : null) : master.TryGetLine(id, out var line) && !ContentTableFiles.IsDisabledLine(line) ? line : null;
             var draft = modName is null && drafts.Remove(id, out var draftJson) ? draftJson : null;
-            var json = draft ?? (modName is null ? masterLine ?? written : written);
+            var json = draft ?? (modName is null && masterLine is not null ? ContentTableFiles.WithoutRepeatedKeys(masterLine) : written);
             Add(new ContentRecordDocument<T>(new EditableContentRecord(TableName, typeof(T), json), definition, modName)
             {
                 MasterLine = masterLine,
@@ -356,7 +369,7 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
             }
 
             var draft = drafts.Remove(id, out var draftJson) ? draftJson : null;
-            OpenUndecoded(draft ?? line, masterLine: line, draft, ModReplacing(replacedInGame, id));
+            OpenUndecoded(draft ?? ContentTableFiles.WithoutRepeatedKeys(line), masterLine: line, draft, ModReplacing(replacedInGame, id));
         }
 
         foreach (var (id, draft) in drafts)
@@ -717,7 +730,9 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
                 document.Record.Json,
                 document.MasterLine))];
 
-    public void CompleteSave(IReadOnlyList<ContentSaveResult> results, IReadOnlyList<Guid> removed, IReadOnlyList<Guid> removalLines, IReadOnlyDictionary<Guid, IReadOnlyList<string>> removalReasons)
+    public string? OpenedMasterLineOf(Guid id) => (Find(id) ?? _removed.GetValueOrDefault(id))?.MasterLine;
+
+    public void CompleteSave(IReadOnlyList<ContentSaveResult> results, IReadOnlyList<Guid> removed, IReadOnlyList<Guid> removalLines, IReadOnlyDictionary<Guid, IReadOnlyList<string>> removalReasons, IReadOnlyDictionary<Guid, MovedMasterLine> movedRemovals)
     {
         foreach (var result in results)
         {
@@ -744,6 +759,7 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
             }
 
             document.IsRemovalSaved = false;
+            document.DraftRepeatsAKey = false;
             document.Record.MarkUnchanged();
             document.ShowEverythingMissing();
             document.SaveProblems = result.Reasons;
@@ -774,7 +790,12 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
             if (_removed.TryGetValue(id, out var document))
             {
                 document.IsRemovalSaved = true;
-                document.DraftJson = null;
+                document.MasterMovedTo = movedRemovals.GetValueOrDefault(id);
+                if (document.IsInMaster)
+                {
+                    document.DraftJson = null;
+                }
+
                 document.SaveProblems = removalReasons.GetValueOrDefault(id) ?? [];
                 DocumentRemoved?.Invoke(document);
             }
@@ -790,7 +811,7 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
     /// </summary>
     public bool ReloadMaster(Guid id)
     {
-        if (Find(id) is not { MasterMovedTo: { } moved } document)
+        if ((Find(id) ?? _removed.GetValueOrDefault(id)) is not { MasterMovedTo: { } moved } document)
         {
             return false;
         }
@@ -799,7 +820,15 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
         document.MasterMovedTo = null;
         document.SaveProblems = [];
         ProblemsVersion++;
-        DocumentChanged?.Invoke(document, true);
+        if (_removed.ContainsKey(id))
+        {
+            DocumentRemoved?.Invoke(document);
+        }
+        else
+        {
+            DocumentChanged?.Invoke(document, true);
+        }
+
         return true;
     }
 
@@ -976,6 +1005,11 @@ public sealed class ContentEditingTable<T> : IContentEditingTable
         foreach (var document in _documents)
         {
             var name = _nameOf(document.LastGood);
+            if (document.DraftRepeatsAKey || !ReferenceEquals(document.MasterJson, document.MasterLine))
+            {
+                yield return new WorkshopProblem(WorkshopProblemSeverity.Warning, $"{name}: its line in {(document.DraftRepeatsAKey ? "Drafts" : "master")} holds a key twice, as a bad merge leaves it. The last value is shown: check it, or correct the file.", TableName) { TabTitle = TabTitle, RecordId = document.Id };
+            }
+
             foreach (var problem in document.FieldProblems)
             {
                 var changedNote = document.IsChangedFromMaster(problem.Path, _workspace.Types) ? ChangedFromMasterNote : string.Empty;

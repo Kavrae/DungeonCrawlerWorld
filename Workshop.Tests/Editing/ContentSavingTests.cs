@@ -899,4 +899,106 @@ public sealed class ContentSavingTests
         Assert.AreEqual("A mod supplies it: enable it in the mod.", editing.Workspace.EnableRefusal(items, modItem.Id));
         Assert.AreEqual(editing.Workspace.EnableRefusal(items, modItem.Id), Assert.ContainsSingle(editing.Workspace.EnableRefusals(items, [modItem.Id])).Reason);
     }
+
+    [TestMethod]
+    public void ADeletion_OfARecordWhoseMasterLineChangedOnDisk_IsKeptInDrafts_UntilMasterIsReloaded()
+    {
+        var (editing, items) = Open();
+        var lone = items.CreateNew(ItemJson(Guid.NewGuid(), "Lone Item"), "New Lone Item")!;
+        editing.PublishAll();
+        var openedLine = lone.MasterLine!;
+        editing.Delete(items, lone.Id);
+        var movedLine = openedLine.Replace("Lone Item", "Lone Item, edited in git", StringComparison.Ordinal);
+        File.WriteAllText(MasterItemsPath, File.ReadAllText(MasterItemsPath).Replace(openedLine, movedLine, StringComparison.Ordinal));
+        var masterOnDisk = File.ReadAllBytes(MasterItemsPath);
+
+        editing.PublishAll();
+
+        CollectionAssert.AreEqual(masterOnDisk, File.ReadAllBytes(MasterItemsPath));
+        Assert.IsTrue(items.IsDeleted(lone.Id));
+        Assert.AreEqual(movedLine, lone.MasterMovedTo!.Line);
+        StringAssert.Contains(Assert.ContainsSingle(lone.SaveProblems), "Master changed on disk");
+
+        Assert.IsTrue(items.ReloadMaster(lone.Id));
+        editing.PublishAll();
+
+        Assert.IsFalse(LinesOf(MasterItemsPath).Any(line => ContentTable.TryReadId(line, out var id) && id == lone.Id));
+        Assert.IsFalse(items.IsDeleted(lone.Id));
+    }
+
+    [TestMethod]
+    public void ARecordPutBackAsItWasOpened_LeavesNoDraft_WhenMasterChangedMeanwhile()
+    {
+        var (editing, items) = Open();
+        var wand = Named(items, "Wand of Fireball");
+        var openedLine = wand.MasterLine!;
+        SetField(items, editing.Workspace, wand, "gv", JsonValue.Create(wand.LastGood.GoldValue + 7));
+        editing.Save();
+        Assert.IsTrue(File.Exists(DraftItemsPath));
+
+        items.Apply(wand, new ContentInspectorEdit("Revert", record => record.Restore(openedLine), null, ChangesShape: true));
+        var movedLine = openedLine.Replace("\"n\":\"Wand of Fireball\"", "\"n\":\"Wand of Fireball, edited in git\"", StringComparison.Ordinal);
+        File.WriteAllText(MasterItemsPath, File.ReadAllText(MasterItemsPath).Replace(openedLine, movedLine, StringComparison.Ordinal));
+        editing.Save();
+
+        Assert.IsFalse(File.Exists(DraftItemsPath));
+        Assert.IsFalse(wand.IsDraft);
+    }
+
+    [TestMethod]
+    public void AMasterLineHoldingAKeyTwice_Opens_WithAWarning_AndItsLastValue()
+    {
+        var before = Named(Open().Items, "Wand of Fireball");
+        var doubled = before.MasterLine!.Replace("\"n\":\"Wand of Fireball\"", "\"n\":\"Wand, merged badly\",\"n\":\"Wand of Fireball\"", StringComparison.Ordinal);
+        File.WriteAllText(MasterItemsPath, File.ReadAllText(MasterItemsPath).Replace(before.MasterLine, doubled, StringComparison.Ordinal));
+
+        var (editing, items) = Open();
+        var wand = items.Find(before.Id)!;
+
+        Assert.AreEqual("Wand of Fireball", wand.LastGood.Name);
+        Assert.IsFalse(wand.IsChanged);
+        Assert.IsEmpty(wand.DifferencesFromMaster(editing.Workspace.Types)!);
+        var problem = items.Problems().Single(line => line.RecordId == wand.Id && line.Description.Contains("holds a key twice", StringComparison.Ordinal));
+        Assert.AreEqual(WorkshopProblemSeverity.Warning, problem.Severity);
+
+        SetField(items, editing.Workspace, wand, "gv", JsonValue.Create(wand.LastGood.GoldValue + 7));
+        StringAssert.StartsWith(editing.PublishAll(), "Saved 1 to master");
+        Assert.IsFalse(items.Problems().Any(line => line.Description.Contains("holds a key twice", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public void AFailedReplace_PutsBackTheFilesReplacedBeforeIt()
+    {
+        var first = Path.Combine(_root, "first.jsonl");
+        var deleted = Path.Combine(_root, "deleted.jsonl");
+        var made = Path.Combine(_root, "made.jsonl");
+        var held = Path.Combine(_root, "held.jsonl");
+        File.WriteAllText(first, "first");
+        File.WriteAllText(deleted, "deleted");
+        File.WriteAllText(held, "held");
+        var writes = new ContentFileWrites();
+        writes.Write(first, "changed");
+        writes.Delete(deleted);
+        writes.Write(made, "made");
+        writes.Write(held, "changed");
+        writes.Stage();
+
+        using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            try
+            {
+                writes.Commit();
+                Assert.Fail("The held file can't be replaced.");
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        Assert.AreEqual("first", File.ReadAllText(first));
+        Assert.AreEqual("deleted", File.ReadAllText(deleted));
+        Assert.IsFalse(File.Exists(made));
+        Assert.AreEqual("held", File.ReadAllText(held));
+        Assert.IsEmpty(Directory.GetFiles(_root, "*.tmp"));
+    }
 }

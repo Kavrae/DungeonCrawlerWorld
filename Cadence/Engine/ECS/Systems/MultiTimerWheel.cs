@@ -39,10 +39,10 @@ public sealed class MultiTimerWheel<T> where T : struct, IKeyedScheduledTimer
 
         for (var denseIndex = 0; denseIndex < componentPool.Count; denseIndex++)
         {
-            Observe(componentPool.GetEntityIdByDenseIndex(denseIndex), denseIndex);
+            OnAdded(componentPool.GetEntityIdByDenseIndex(denseIndex), denseIndex);
         }
 
-        componentPool.ComponentChanged += Observe;
+        componentPool.ComponentChanged += OnComponentChanged;
         simulationScope.EntityResumed += OnEntityResumed;
     }
 
@@ -153,7 +153,26 @@ public sealed class MultiTimerWheel<T> where T : struct, IKeyedScheduledTimer
         }
     }
 
-    /// <summary>ComponentChanged handler -- see PackedTimerWheel.Observe.</summary>
+    /// <inheritdoc cref="PackedTimerWheel{T}.OnComponentChanged"/>
+    private void OnComponentChanged(int entityId, int denseIndex)
+    {
+        if (_pool.GetVersionByDenseIndex(denseIndex) == 1)
+        {
+            OnAdded(entityId, denseIndex);
+            return;
+        }
+
+        Observe(entityId, denseIndex);
+    }
+
+    /// <inheritdoc cref="PackedTimerWheel{T}.OnAdded"/>
+    private void OnAdded(int entityId, int denseIndex)
+    {
+        ScheduledTimerMark.Release(ref _pool.GetByDenseIndexUnobserved(denseIndex));
+        Observe(entityId, denseIndex);
+    }
+
+    /// <summary>See PackedTimerWheel.Observe.</summary>
     private void Observe(int entityId, int denseIndex)
     {
         if (!_draining)
@@ -162,10 +181,13 @@ public sealed class MultiTimerWheel<T> where T : struct, IKeyedScheduledTimer
             return;
         }
 
-        ref readonly var timer = ref _pool.GetReadonlyByDenseIndex(denseIndex);
-        if (timer.NextTickFrame != FrameDeadline.Never)
+        ref var timer = ref _pool.GetByDenseIndexUnobserved(denseIndex);
+        if (timer.NextTickFrame == FrameDeadline.Never)
         {
-            _pendingSchedules.Add((entityId, timer.TimerKey));
+            ScheduledTimerMark.Release(ref timer);
+            return;
         }
+
+        _pendingSchedules.Add((entityId, timer.TimerKey));
     }
 }

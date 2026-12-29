@@ -50,12 +50,17 @@ public sealed class EntityActions(
     }
 
     /// <summary>True when the entity can use actionId at all, whoever granted it.</summary>
-    public bool Has(int entityId, Guid actionId) => TryGetGrant(entityId, actionId, out _);
+    public bool Has(int entityId, Guid actionId) => TryGetGrant(entityId, actionId, withoutParts: [], out _);
 
     /// <summary>The definition the entity would actually use for actionId: its own override if it has one, else its race's or class's, else the catalog's.</summary>
-    public bool TryGetEffectiveAction(int entityId, Guid actionId, [MaybeNullWhen(false)] out ActionDefinition definition)
+    public bool TryGetEffectiveAction(int entityId, Guid actionId, [MaybeNullWhen(false)] out ActionDefinition definition) =>
+        TryGetEffectiveActionWithout(entityId, actionId, withoutParts: [], out definition);
+
+    /// <summary>TryGetEffectiveAction as it would answer were withoutParts not applied to the entity: what is left of an action once they go.</summary>
+    /// <param name="withoutParts">Applied parts to leave out, as BlueprintRegistry ids.</param>
+    public bool TryGetEffectiveActionWithout(int entityId, Guid actionId, IReadOnlyList<ushort> withoutParts, [MaybeNullWhen(false)] out ActionDefinition definition)
     {
-        if (!TryGetGrant(entityId, actionId, out var overrideDefinition))
+        if (!TryGetGrant(entityId, actionId, withoutParts, out var overrideDefinition))
         {
             definition = null;
             return false;
@@ -157,7 +162,7 @@ public sealed class EntityActions(
     }
 
     /// <summary>Whether the entity has actionId, and the override that comes with it (null when there is none).</summary>
-    private bool TryGetGrant(int entityId, Guid actionId, out ActionDefinition? overrideDefinition)
+    private bool TryGetGrant(int entityId, Guid actionId, IReadOnlyList<ushort> withoutParts, out ActionDefinition? overrideDefinition)
     {
         actionId = Resolve(actionId);
         if (TryGetOwnGrant(entityId, actionId, out overrideDefinition))
@@ -165,7 +170,7 @@ public sealed class EntityActions(
             return true;
         }
 
-        if (TryGetAppliedGrant(entityId, actionId, out overrideDefinition))
+        if (TryGetAppliedGrant(entityId, actionId, withoutParts, out overrideDefinition))
         {
             return true;
         }
@@ -264,7 +269,7 @@ public sealed class EntityActions(
     private static bool IsCrawler(in SpawnRecordComponent record) => record.Flags.HasFlag(SpawnFlags.Crawler);
 
     /// <summary>The grant of actionId made by the most recently applied part that makes one.</summary>
-    private bool TryGetAppliedGrant(int entityId, Guid actionId, out ActionDefinition? overrideDefinition)
+    private bool TryGetAppliedGrant(int entityId, Guid actionId, IReadOnlyList<ushort> withoutParts, out ActionDefinition? overrideDefinition)
     {
         overrideDefinition = null;
         if (appliedParts is null)
@@ -276,7 +281,7 @@ public sealed class EntityActions(
         for (var denseIndex = appliedParts.GetFirstDenseIndex(entityId); denseIndex != -1; denseIndex = appliedParts.GetNextDenseIndex(denseIndex))
         {
             var applied = appliedParts.GetReadonlyByDenseIndex(denseIndex);
-            if (applied.Order <= latestOrder || !creatures.TryGet(applied.BlueprintId, out var part))
+            if (applied.Order <= latestOrder || withoutParts.Contains(applied.BlueprintId) || !creatures.TryGet(applied.BlueprintId, out var part))
             {
                 continue;
             }

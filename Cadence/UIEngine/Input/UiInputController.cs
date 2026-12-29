@@ -155,6 +155,9 @@ public sealed class UiInputController
     /// <summary>_focusedElement's PoolReturnCount when it gained focus -- a different count means it went back to its pool since, and may now be another widget.</summary>
     private int _focusedElementPoolReturnCount;
 
+    /// <summary>What had focus as this update began, before any key was routed.</summary>
+    private HeldElement _focusedElementBeforeKeys;
+
     /// <summary>
     /// The container (a parent's ChildElements, or the DynamicHUD tier) the currently focused
     /// element belonged to at the moment it gained focus -- see GetSiblingContainer and
@@ -292,25 +295,26 @@ public sealed class UiInputController
     /// UpdateCursor already performs found, so this costs no second tree walk. Drives the control's IsHovered; every
     /// control gets it rather than each owner polling the mouse itself.
     /// </summary>
-    private PressableElement? _hoveredPressable;
+    private HeldElement _hoveredPressable;
 
     private void SetHoveredPressable(PressableElement? pressable)
     {
-        if (ReferenceEquals(pressable, _hoveredPressable))
+        var previouslyHovered = _hoveredPressable.Current as PressableElement;
+        if (ReferenceEquals(pressable, previouslyHovered))
         {
             return;
         }
 
-        if (_hoveredPressable is not null)
+        if (previouslyHovered is not null)
         {
-            _hoveredPressable.IsHovered = false;
+            previouslyHovered.IsHovered = false;
         }
 
-        _hoveredPressable = pressable;
+        _hoveredPressable = new HeldElement(pressable);
 
-        if (_hoveredPressable is not null)
+        if (pressable is not null)
         {
-            _hoveredPressable.IsHovered = true;
+            pressable.IsHovered = true;
         }
     }
 
@@ -426,6 +430,8 @@ public sealed class UiInputController
 
         _frameCounter++;
         ReleaseFocusIfPooled();
+        ReleaseFocusIfHidden();
+        _focusedElementBeforeKeys = new HeldElement(_focusedElement);
 
         var dropdownTookKey = RouteNavigationKeysToOpenDropdown(keyboardState);
         if (!dropdownTookKey)
@@ -1091,7 +1097,12 @@ public sealed class UiInputController
             ActiveInteraction.Element?.EndPointerDrag();
         }
 
-        if (!isScrollbarInteraction && !isPointerDrag && !IsTextSelectionDrag && !IsContentDragPastTapThreshold)
+        var wasReleasedOffPressable = ActiveInteraction.Pressable is { } pressable && !pressable.Rectangle.Contains(releasePosition);
+        if (wasReleasedOffPressable)
+        {
+            _lastClickHandler = default;
+        }
+        else if (!isScrollbarInteraction && !isPointerDrag && !IsTextSelectionDrag && !IsContentDragPastTapThreshold)
         {
             var opensDoubleClickPair = ActiveInteraction.Pressable is not Button &&
                 !(_leftGesture.IsDrag && ActiveInteraction.Kind is ElementDragInteractionKind.Move or ElementDragInteractionKind.Resize);
@@ -1494,6 +1505,12 @@ public sealed class UiInputController
         }
         else
         {
+            // Focused before its menu opens, so what the menu does to its text is committed when focus leaves, as typing is.
+            if (_rightDragElement.Current is TextBox { CanUserFocus: true, Enabled: true } tappedTextBox)
+            {
+                SetFocus(tappedTextBox);
+            }
+
             _rightDragElement.Current?.FirstSelfOrAncestor(releasePosition, static (candidate, position) => candidate.HandleRightClickTap(position));
         }
 
@@ -1780,12 +1797,12 @@ public sealed class UiInputController
         {
             _focusedElement.SetFocused(true);
             _focusedElement.FocusRequested += OnFocusedElementRequestedFocus;
-            _focusedElement.DisplayModeChanged += OnFocusedElementDisplayModeChanged;
 
             for (var ancestor = _focusedElement; ancestor is not null; ancestor = ancestor.ParentElement)
             {
                 _focusedElementAncestorChain.Add(ancestor);
                 ancestor.Closed += OnFocusedElementClosed;
+                ancestor.DisplayModeChanged += OnFocusedElementDisplayModeChanged;
             }
         }
 
@@ -1835,12 +1852,12 @@ public sealed class UiInputController
         if (_focusedElement is not null)
         {
             _focusedElement.FocusRequested -= OnFocusedElementRequestedFocus;
-            _focusedElement.DisplayModeChanged -= OnFocusedElementDisplayModeChanged;
         }
 
         foreach (var ancestor in _focusedElementAncestorChain)
         {
             ancestor.Closed -= OnFocusedElementClosed;
+            ancestor.DisplayModeChanged -= OnFocusedElementDisplayModeChanged;
         }
         _focusedElementAncestorChain.Clear();
     }
@@ -1876,6 +1893,35 @@ public sealed class UiInputController
         SyncTextInput();
     }
 
+    /// <summary>Moves focus off an element that was hidden, or whose ancestor was: nothing is raised when IsVisible changes, so it is looked at once per update.</summary>
+    /// <remarks>The default focus is left alone, since focus would only come back to it.</remarks>
+    private void ReleaseFocusIfHidden()
+    {
+        if (_focusedElement is { } focused && focused != _defaultFocusElement && !IsShown(focused))
+        {
+            SetFocus(LastFocusableSiblingOf(focused));
+        }
+    }
+
+    /// <summary>Whether element and every ancestor are visible, with no ancestor minimized.</summary>
+    private static bool IsShown(Element element)
+    {
+        if (!element.IsVisible)
+        {
+            return false;
+        }
+
+        for (var ancestor = element.ParentElement; ancestor is not null; ancestor = ancestor.ParentElement)
+        {
+            if (!ancestor.IsVisible || ancestor.DisplayMode == ElementDisplayMode.Minimized)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>
     /// Fires for the focused element itself closing, or any of its ancestors (see
     /// _focusedElementAncestorChain) -- e.g. closing a popup while its TextBox
@@ -1899,17 +1945,18 @@ public sealed class UiInputController
     /// this event), so only the Minimized case is treated as a redirect trigger here. A behavior that
     /// "minimizes" by closing is covered by OnFocusedElementClosed instead.
     /// </summary>
+    /// <remarks>Raised by the focused element or any ancestor of it. Unlike a closed element, a minimized one is told it lost focus, so what was typed in it is committed.</remarks>
     private void OnFocusedElementDisplayModeChanged(Element element)
     {
-        if (element.DisplayMode == ElementDisplayMode.Minimized)
+        if (element.DisplayMode == ElementDisplayMode.Minimized && _focusedElement is { } focused && IsSelfOrAncestor(element, focused))
         {
-            RedirectFocusAwayFrom();
+            SetFocus(LastFocusableSiblingOf(focused));
         }
     }
 
     /// <summary>
     /// Moves focus to a sibling of the currently focused element, rather than leaving focus on
-    /// nothing, once it (or an ancestor of it) has closed or minimized. "Sibling" is scoped to
+    /// nothing, once it (or an ancestor of it) has closed. "Sibling" is scoped to
     /// groups of genuinely interchangeable elements -- other children under the same parent
     /// (a form of several TextBoxes), or other DynamicHUD popups (the next one once the topmost
     /// is dismissed) -- not the Base tier, whose windows are fixed, distinct panels rather than a
@@ -1928,21 +1975,28 @@ public sealed class UiInputController
 
         UnsubscribeFocusTracking();
 
-        Element? nextSibling = null;
+        var nextSibling = LastFocusableSiblingOf(closingElement);
+        _focusedElement = null;
+        _focusedElementSiblings = null;
+        SetFocus(nextSibling);
+    }
+
+    /// <summary>The last of the focused element's siblings that is shown and can take focus; null when none can.</summary>
+    private Element? LastFocusableSiblingOf(Element focusedElement)
+    {
+        Element? lastSibling = null;
         if (_focusedElementSiblings is not null)
         {
             foreach (var candidate in _focusedElementSiblings)
             {
-                if (candidate != closingElement && candidate.IsVisible && candidate.CanUserFocus)
+                if (candidate != focusedElement && candidate.CanUserFocus && IsShown(candidate))
                 {
-                    nextSibling = candidate;
+                    lastSibling = candidate;
                 }
             }
         }
 
-        _focusedElement = null;
-        _focusedElementSiblings = null;
-        SetFocus(nextSibling);
+        return lastSibling;
     }
 
     /// <summary>See RedirectFocusAwayFrom for why this deliberately excludes the Base tier.</summary>
@@ -2038,6 +2092,9 @@ public sealed class UiInputController
     /// While a menu window is open and focus is outside every menu window (nothing focused, or something behind), a key is
     /// offered to the topmost menu window first -- a dialog's Enter presses its default button though nothing in it has
     /// focus yet -- and goes on to the focused element only when the menu window doesn't take it.
+    ///
+    /// An element that got focus during this update is offered nothing: the key that moved focus to it (Enter in a text
+    /// box) was already used.
     /// </remarks>
     private void RouteKeyPressesToFocusedElement(KeyboardState keyboardState)
     {
@@ -2063,6 +2120,11 @@ public sealed class UiInputController
             }
 
             if (unfocusedMenuWindow is not null && unfocusedMenuWindow.HandleKeyPress(key, modifiers))
+            {
+                continue;
+            }
+
+            if (!ReferenceEquals(_focusedElement, _focusedElementBeforeKeys.Current))
             {
                 continue;
             }
@@ -2107,7 +2169,10 @@ public sealed class UiInputController
             return;
         }
 
-        _focusedElement?.HandleTextInput(typedText);
+        if (_focusedElement is { } focused && (!_layers.IsMenuModeActive || IsReachableDuringMenuMode(focused)))
+        {
+            focused.HandleTextInput(typedText);
+        }
     }
 
     /// <summary>Takes the pending text. A surrogate pair's first half at its end waits for one more update, in case its second arrives by then; any other half is dropped.</summary>

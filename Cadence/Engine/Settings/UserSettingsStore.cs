@@ -259,7 +259,7 @@ public sealed class UserSettingsStore
             }
 
             var temporaryPath = _path + TemporaryFileSuffix;
-            File.WriteAllText(temporaryPath, JsonSerializer.Serialize(entries, FileFormat));
+            FileReplacement.WriteTemporary(temporaryPath, JsonSerializer.Serialize(entries, FileFormat));
             FileReplacement.Replace(temporaryPath, _path);
             _entries = entries;
             _unsavedEntries.Clear();

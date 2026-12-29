@@ -6,7 +6,12 @@ namespace Engine.Content;
 /// <param name="Offset">Where the line's bytes start in File.</param>
 /// <param name="Length">How many bytes the line is.</param>
 /// <param name="Beneath">The lower layer's record of the same Guid this one replaced; null when no lower layer holds it enabled.</param>
-public sealed record ContentIndexEntry<TSummary>(Guid Id, ContentLayer Layer, string File, int Line, long Offset, int Length, TSummary Summary, ContentIndexEntry<TSummary>? Beneath = null);
+/// <param name="ReplacementBeneath">What a lower layer that disabled the Guid replaced it by, which stands again when this record doesn't load; null when none did.</param>
+public sealed record ContentIndexEntry<TSummary>(Guid Id, ContentLayer Layer, string File, int Line, long Offset, int Length, TSummary Summary, ContentIndexEntry<TSummary>? Beneath = null, Guid? ReplacementBeneath = null)
+{
+    /// <summary>What the Guid redirects to when neither this record nor any beneath it loads; null for nothing.</summary>
+    internal Guid? ReplacementWhenNoneLoads => Beneath is null ? ReplacementBeneath : Beneath.ReplacementWhenNoneLoads;
+}
 
 /// <summary>Every record of one table across a stack of layers, found without decoding any: the winning line of each enabled Guid, the redirects, and each layer's module versions.</summary>
 /// <remarks>Read by whoever loads records one at a time (ContentLayers.Load), and asked whole-catalog questions through each entry's summary instead of loading every record.</remarks>

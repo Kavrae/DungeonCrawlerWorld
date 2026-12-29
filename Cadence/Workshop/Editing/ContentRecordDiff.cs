@@ -317,7 +317,7 @@ public static class ContentRecordDiff
         }
 
         /// <summary>
-        /// The elements between two matched ones: each moved element where it now is; each other current element paired,
+        /// The elements between two matched ones: each moved element where it now is, unless that is where it was; each other current element paired,
         /// as Changed, with the next unpaired baseline element of the same kind (for a polymorphic list, the same "$"),
         /// keeping both in order; then what is left Added or Removed.
         /// </summary>
@@ -337,6 +337,11 @@ public static class ContentRecordDiff
             {
                 if (movedFrom[currentIndex] is var from and >= 0)
                 {
+                    if (from == currentIndex)
+                    {
+                        continue;
+                    }
+
                     var moved = sides.Element(from, currentIndex);
                     Add(ContentDifferenceKind.Moved, moved, baselineElements[from], currentElements[currentIndex]);
                     continue;

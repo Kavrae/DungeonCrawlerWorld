@@ -77,10 +77,10 @@ public sealed class PackedTimerWheel<T> where T : struct, IScheduledTimer
 
         for (var denseIndex = 0; denseIndex < componentPool.Count; denseIndex++)
         {
-            Observe(componentPool.GetEntityIdByDenseIndex(denseIndex), denseIndex);
+            OnAdded(componentPool.GetEntityIdByDenseIndex(denseIndex), denseIndex);
         }
 
-        componentPool.ComponentChanged += Observe;
+        componentPool.ComponentChanged += OnComponentChanged;
         simulationScope.EntityResumed += OnEntityResumed;
     }
 
@@ -187,7 +187,26 @@ public sealed class PackedTimerWheel<T> where T : struct, IScheduledTimer
         }
     }
 
-    /// <summary>ComponentChanged handler: schedules the timer if its deadline differs from the one already scheduled -- or defers that decision if a firing pass is in flight.</summary>
+    /// <summary>ComponentChanged handler: a component at version 1 was just added.</summary>
+    private void OnComponentChanged(int entityId, int denseIndex)
+    {
+        if (_pool.GetVersionByDenseIndex(denseIndex) == 1)
+        {
+            OnAdded(entityId, denseIndex);
+            return;
+        }
+
+        Observe(entityId, denseIndex);
+    }
+
+    /// <summary>Schedules a timer this wheel holds nothing for yet: a mark it arrives with was copied with its value from another component, and says nothing about this one.</summary>
+    private void OnAdded(int entityId, int denseIndex)
+    {
+        ScheduledTimerMark.Release(ref _pool.GetByDenseIndexUnobserved(denseIndex));
+        Observe(entityId, denseIndex);
+    }
+
+    /// <summary>Schedules the timer if its deadline differs from the one already scheduled -- or defers that decision if a firing pass is in flight.</summary>
     private void Observe(int entityId, int denseIndex)
     {
         if (!_draining)
@@ -200,9 +219,13 @@ public sealed class PackedTimerWheel<T> where T : struct, IScheduledTimer
         // firing pass is still releasing, and claiming one now would make a spent duplicate entry
         // for the same deadline validate again later in this very pass. A parked timer needs
         // nothing either way, so it is the one case worth settling here.
-        if (_pool.GetReadonlyByDenseIndex(denseIndex).NextTickFrame != FrameDeadline.Never)
+        ref var timer = ref _pool.GetByDenseIndexUnobserved(denseIndex);
+        if (timer.NextTickFrame == FrameDeadline.Never)
         {
-            _pendingSchedules.Add(entityId);
+            ScheduledTimerMark.Release(ref timer);
+            return;
         }
+
+        _pendingSchedules.Add(entityId);
     }
 }

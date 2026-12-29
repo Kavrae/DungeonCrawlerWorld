@@ -29,6 +29,8 @@ public sealed class EntityActionsTests
     private static readonly Guid CreatureId = new("22222222-0000-0000-0000-000000000004");
     private static readonly Guid ChampionId = new("22222222-0000-0000-0000-000000000005");
     private static readonly Guid OtherClassId = new("22222222-0000-0000-0000-000000000006");
+    private static readonly Guid ClassFeatureId = new("22222222-0000-0000-0000-000000000007");
+    private static readonly Guid OtherClassFeatureId = new("22222222-0000-0000-0000-000000000008");
 
     private sealed record Fixture(EntityActions Actions, ComponentManager Components, ActionCatalog Catalog, BlueprintRegistry Blueprints)
     {
@@ -71,8 +73,10 @@ public sealed class EntityActionsTests
             Race = TestRaces.OnePart(),
             Actions = [new ActionGrant(RacialActionId, ActionWithDamage(RacialActionId, "Racial Attack", 11, cooldownFrames: 40))],
         });
-        blueprints.Register(new BlueprintDefinition(ClassId, "Test Class") { Class = new ClassFacet(), Actions = [new ActionGrant(ClassActionId)] });
-        blueprints.Register(new BlueprintDefinition(OtherClassId, "Other Class") { Class = new ClassFacet(), Actions = [new ActionGrant(OtherClassActionId)] });
+        blueprints.Register(new BlueprintDefinition(ClassFeatureId, "Test Class Trick") { ClassFeature = new ClassFeatureFacet(), Actions = [new ActionGrant(ClassActionId)] });
+        blueprints.Register(new BlueprintDefinition(ClassId, "Test Class") { Class = new ClassFacet(), Includes = [ClassFeatureId] });
+        blueprints.Register(new BlueprintDefinition(OtherClassFeatureId, "Other Class Trick") { ClassFeature = new ClassFeatureFacet(), Actions = [new ActionGrant(OtherClassActionId)] });
+        blueprints.Register(new BlueprintDefinition(OtherClassId, "Other Class") { Class = new ClassFacet(), Includes = [OtherClassFeatureId] });
         blueprints.Register(new BlueprintDefinition(TraitId, "Test Trait") { Actions = [new ActionGrant(TraitActionId)] });
         blueprints.Register(new BlueprintDefinition(CreatureId, "Test Creature") { Includes = [RaceId, ClassId] });
         blueprints.Register(new BlueprintDefinition(ChampionId, "Test Champion")
@@ -157,6 +161,7 @@ public sealed class EntityActionsTests
         fixture.SpawnedAs(CreatureId);
         Assert.IsFalse(fixture.Actions.Has(EntityId, OtherClassActionId));
 
+        fixture.Applied(OtherClassFeatureId);
         fixture.Applied(OtherClassId);
 
         Assert.IsTrue(fixture.Actions.Has(EntityId, OtherClassActionId));

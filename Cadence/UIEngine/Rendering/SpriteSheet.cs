@@ -9,6 +9,8 @@ namespace UIEngine.Rendering;
 /// </remarks>
 public sealed class SpriteSheet(string relativePath, bool smooth = false) : IEquatable<SpriteSheet>
 {
+    private readonly int _hashCode = HashCode.Combine(StringComparer.Ordinal.GetHashCode(relativePath), smooth);
+
     /// <summary>The sheet's path, relative to the spritesheets folder.</summary>
     public string RelativePath { get; } = relativePath;
 
@@ -28,7 +30,7 @@ public sealed class SpriteSheet(string relativePath, bool smooth = false) : IEqu
 
     public override bool Equals(object? obj) => Equals(obj as SpriteSheet);
 
-    public override int GetHashCode() => HashCode.Combine(StringComparer.Ordinal.GetHashCode(RelativePath), Smooth);
+    public override int GetHashCode() => _hashCode;
 
     public override string ToString() => RelativePath;
 }

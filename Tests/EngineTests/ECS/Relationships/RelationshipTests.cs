@@ -584,4 +584,59 @@ public sealed class RelationshipTests
         Assert.IsFalse(world.ComponentManager.Relationships.IsRelationshipComponentType(typeof(UnrelatedComponent)));
         Assert.AreSame(world.OwnedBy, world.ComponentManager.GetRelationship<OwnedByLink>());
     }
+
+    [TestMethod]
+    public void AnUnlinkHandlerThatDestroysAnotherSource_LeavesTheOtherLinksWhole()
+    {
+        var world = new TestRelationshipWorld();
+        var owner = world.Create();
+        var sources = Enumerable.Range(0, 5).Select(_ => world.Create()).ToList();
+        foreach (var source in sources)
+        {
+            world.OwnedBy.Link(source, new OwnedByLink(world.KeyOf(owner)));
+        }
+
+        var hasDestroyed = false;
+        world.OwnedBy.SourceUnlinked += (int _, int _, in OwnedByLink _, UnlinkReason _) =>
+        {
+            if (!hasDestroyed)
+            {
+                hasDestroyed = true;
+                world.EntityManager.DestroyEntity(sources[0]);
+            }
+        };
+
+        world.OwnedBy.Unlink(sources[4]);
+
+        CollectionAssert.AreEqual(sources[1..4], world.SourcesOf(world.OwnedBy, owner));
+        foreach (var source in sources[1..4])
+        {
+            Assert.IsTrue(world.OwnedBy.TryGetTargetEntityId(source, out var target));
+            Assert.AreEqual(owner, target);
+        }
+    }
+
+    [TestMethod]
+    public void ALinkMovedToATargetItsUnlinkHandlerDestroys_IsLeftUnlinked()
+    {
+        var world = new TestRelationshipWorld();
+        var oldOwner = world.Create();
+        var newOwner = world.Create();
+        var source = world.Create();
+        world.OwnedBy.Link(source, new OwnedByLink(world.KeyOf(oldOwner)));
+        world.OwnedBy.SourceUnlinked += (int _, int targetEntityId, in OwnedByLink _, UnlinkReason _) =>
+        {
+            if (targetEntityId == oldOwner)
+            {
+                world.EntityManager.DestroyEntity(newOwner);
+            }
+        };
+
+        world.OwnedBy.Link(source, new OwnedByLink(world.KeyOf(newOwner)));
+
+        Assert.IsFalse(world.OwnedBy.TryGetTargetEntityId(source, out _));
+        var reused = world.Create();
+        Assert.AreEqual(newOwner, reused, "The test needs the destroyed target's id handed out again.");
+        Assert.AreEqual(0, world.OwnedBy.CountSources(reused));
+    }
 }

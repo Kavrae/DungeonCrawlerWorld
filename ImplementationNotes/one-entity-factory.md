@@ -21,7 +21,7 @@ Now there is one path for all of them.
   slots an entity holds, and an object part is in neither.
 - **`SpawnRecipe` became `SpawnRecipe`**: the same four `ushort` slots, now generic parts in build
   order rather than two races and two classes, so `SpawnRecordComponent` stays 12 bytes for every
-  entity in the world. A shop is one part; the player is Human, Tank, `PlayerKit`; a tiny goblin is
+  entity in the world. A shop is one part; the player is Human, `PlayerKit`; a tiny goblin is
   Goblin plus Tiny. `EntityDefinitions.TryGetAppearance`/`NameFor` scan the slots for the first race
   (or, for a name, the first object) instead of reading fixed positions.
 - **`EntityFactory` became `EntityFactory`** and grew the spawning half: `Spawn` creates the entity
