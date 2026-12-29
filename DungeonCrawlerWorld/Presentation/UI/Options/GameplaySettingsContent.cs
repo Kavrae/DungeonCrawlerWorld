@@ -18,6 +18,8 @@ public sealed class GameplaySettingsContent(UserSettingsStore settings, ElementP
 
     public Slider HoverDelay { get; private set; } = null!;
 
+    public RadioGroup ItemMode { get; private set; } = null!;
+
     protected override void AddRows()
     {
         TargetingMode = AddRadioRow(PlayerSettings.DefaultTargetingMode, "Default Targeting Mode", "T still switches the mode until you close the game.",
@@ -32,5 +34,10 @@ public sealed class GameplaySettingsContent(UserSettingsStore settings, ElementP
         ]);
         HoverDelay = AddSliderRow(PlayerSettings.HoverDelaySeconds, "Hover Delay", "The wait before item, action and hotbar details open.",
             0, PlayerSettings.MaximumHoverDelaySeconds, HoverDelayStepSeconds, static seconds => $"{seconds:F1} s");
+        ItemMode = AddRadioRow(PlayerSettings.DefaultItemMode, "Default Item Mode", "How much item and action details show. Their own button still switches it until you close the game.",
+        [
+            (DetailsMode.Simple, new RadioOption("Simple", "What it does.")),
+            (DetailsMode.Advanced, new RadioOption("Advanced", "Also how it works, and what changes its values.")),
+        ]);
     }
 }

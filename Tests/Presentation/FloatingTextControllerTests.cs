@@ -18,9 +18,10 @@ public sealed class FloatingTextControllerTests
     {
         public EventBus EventBus { get; } = new();
         public SimulationClock Clock { get; } = new();
+        public FloatingTextDisplay Display { get; } = new();
         public FloatingTextController Controller { get; }
 
-        public Harness(IMapSight? sight = null, MapEntityMotion? motion = null) => Controller = new FloatingTextController(EventBus, Clock, sight ?? FullMapSight.Instance, motion ?? MapEntityMotion.None, new Random(7));
+        public Harness(IMapSight? sight = null, MapEntityMotion? motion = null) => Controller = new FloatingTextController(EventBus, Clock, sight ?? FullMapSight.Instance, motion ?? MapEntityMotion.None, Display, new Random(7));
 
         public void Publish(int entityId, FloatingTextKind kind = FloatingTextKind.DamageTaken, ushort amount = 1, int x = 10, int y = 20, int layer = 1, StatusEffectType effectType = default) =>
             EventBus.Publish(new FloatingTextEvent(entityId, kind, amount, new Vector3Int(x, y, layer), new Vector2Byte(1, 1), effectType));
@@ -227,6 +228,46 @@ public sealed class FloatingTextControllerTests
         harness.AdvanceFrames(1);
 
         harness.AdvanceFrames(FloatingTextChrome.LifetimeFrames - 1);
+        Assert.AreEqual(1, harness.Controller.ActiveTextCount);
+
+        harness.AdvanceFrames(1);
+        Assert.AreEqual(0, harness.Controller.ActiveTextCount);
+    }
+
+    [TestMethod]
+    public void EveryKind_IsShownByDefault_AndNoneWhileFloatingTextIsOff()
+    {
+        var display = new FloatingTextDisplay();
+        Assert.IsTrue(Enum.GetValues<FloatingTextKind>().All(display.Shows));
+
+        display.IsOn = false;
+
+        Assert.IsFalse(Enum.GetValues<FloatingTextKind>().Any(display.Shows));
+    }
+
+    [TestMethod]
+    public void AKindTurnedOff_MakesNoText_AndTheOthersStillDo()
+    {
+        var harness = new Harness();
+        harness.Display.ShowsDamageTaken = false;
+        harness.Publish(3, FloatingTextKind.DamageTaken, amount: 5);
+        harness.Publish(3, FloatingTextKind.StatusEffectDamageTaken, amount: 6);
+        harness.Publish(3, FloatingTextKind.Healed, amount: 7);
+        Assert.AreEqual(1, harness.Controller.GetWaitingCount(3));
+
+        harness.AdvanceFrames(1);
+
+        Assert.AreEqual(7, harness.ActiveTexts().Single().Amount);
+    }
+
+    [TestMethod]
+    public void ATextLivesAsLongAsTheDisplaySays()
+    {
+        var harness = new Harness();
+        harness.Display.LifetimeFrames = FloatingTextChrome.LifetimeFrames * 2;
+        harness.Publish(3);
+
+        harness.AdvanceFrames(harness.Display.LifetimeFrames);
         Assert.AreEqual(1, harness.Controller.ActiveTextCount);
 
         harness.AdvanceFrames(1);

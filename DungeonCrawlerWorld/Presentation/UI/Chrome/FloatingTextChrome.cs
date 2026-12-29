@@ -6,8 +6,8 @@ namespace Presentation.UI.Chrome;
 /// <remarks>Plain mutable fields for the same reason as the other *Chrome classes: a future data-driven theme loader can overwrite them at startup.</remarks>
 public static class FloatingTextChrome
 {
-    /// <summary>How long a floating text lives, from appearing to fading out completely.</summary>
-    public static int LifetimeFrames = 2 * GameFrameRate.FramesPerSecond;
+    /// <summary>How long a floating text lives, from appearing to fading out completely, unless the player chose another duration (FloatingTextDisplay).</summary>
+    public static int LifetimeFrames = 3 * GameFrameRate.FramesPerSecond;
 
     /// <summary>The opening rise, during which the text fades in from StartAlpha to fully opaque.</summary>
     public static int RiseFrames = (int)(0.4f * GameFrameRate.FramesPerSecond);

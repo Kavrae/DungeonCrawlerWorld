@@ -58,9 +58,11 @@ public sealed class GeneralSettingsContent(UserSettingsStore settings, PlayerSav
 
     protected override void AddRows()
     {
+        AddHeading("Files");
         var top = NextRowTop;
-        AddName("Save Location", $"The folder your saves, mods and logs are kept in. Press Enter to use a new one, {NextStart}.");
+        var saveLocationName = AddName("Save Location", $"The folder your saves, mods and logs are kept in. Press Enter to use a new one, {NextStart}.");
         SaveLocation = AddPart<TextBox>(0, top, new Vector2(ControlWidth, SettingsChrome.LineHeight), isBox: true);
+        saveLocationName.NamedControl = SaveLocation;
         SaveLocation.TextSubmitted += Submit;
         SaveLocation.TextChanged += _ => ShowTyped();
 

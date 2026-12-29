@@ -40,8 +40,14 @@ public sealed class Label(ElementServices services) : Element(services)
 
     public Color TextColor { get; set; }
 
-    /// <summary>The colour the text is drawn in while the control holding the label is disabled; grey unless set.</summary>
+    /// <summary>The colour the text is drawn in while the control holding the label, or the one it names (NamedControl), is disabled; grey unless set.</summary>
     public Color DisabledTextColor { get; set; }
+
+    /// <summary>The control beside the label that it names, whose being disabled greys the label too; null for none.</summary>
+    public Element? NamedControl { get; set; }
+
+    /// <summary>Whether the text is drawn as a disabled control's.</summary>
+    internal bool IsShownDisabled => PressableElement.HolderOf(this) is { Enabled: false } || NamedControl is { Enabled: false };
 
     /// <summary>Whether the text's ink is centred across the label and its line down it (a button's label filling its space), rather than its line drawn from the left.</summary>
     public bool IsCentered { get; set; }
@@ -109,6 +115,7 @@ public sealed class Label(ElementServices services) : Element(services)
         _text = options.Text?.Text ?? FormattedText.Empty;
         TextColor = options.Text?.TextColor ?? WindowPalette.BodyTextColor;
         DisabledTextColor = WindowPalette.DisabledContentColor;
+        NamedControl = null;
         IsCentered = false;
         VerticalCentering = LabelVerticalCentering.FontInkBand;
         IsOutlined = false;
@@ -182,7 +189,7 @@ public sealed class Label(ElementServices services) : Element(services)
         }
 
         var holder = PressableElement.HolderOf(this);
-        var isDisabled = holder is { Enabled: false };
+        var isDisabled = IsShownDisabled;
         var color = isDisabled && !IsOutlined ? DisabledTextColor : holder is { IsHighlightingItsText: true } ? HoverHighlight.TextColorOver(TextColor) : TextColor;
         var alphaMultiplier = isDisabled && IsOutlined ? DisabledOutlineOpacity : 1f;
         DrawTextLayout(_fontMeasurer, shownLayout, GetTextPosition(shownLayout), color, IsOutlined, alphaMultiplier, usesTextColors: !isDisabled || IsOutlined);

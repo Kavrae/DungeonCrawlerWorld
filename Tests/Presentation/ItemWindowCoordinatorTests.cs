@@ -93,6 +93,7 @@ public sealed class ItemWindowCoordinatorTests
             cursorTextContent,
             new ItemHoverDetails(cursorTextContent),
             new ItemDetailsModeSetting(),
+            new global::Presentation.UI.FloatingText.FloatingTextDisplay(),
             new global::Presentation.UI.Inventory.AmountPrompt(elementPool, layers, new Vector2(1920, 1080)));
 
         var eventBus = new EventBus();

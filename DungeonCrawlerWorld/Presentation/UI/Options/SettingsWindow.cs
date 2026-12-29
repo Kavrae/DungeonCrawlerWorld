@@ -13,6 +13,8 @@ public sealed class SettingsWindow(ElementServices services, UserSettingsStore s
 
     public GameplaySettingsContent Gameplay { get; private set; } = null!;
 
+    public VisualSettingsContent Visual { get; private set; } = null!;
+
     public KeybindsSettingsContent Keybinds { get; private set; } = null!;
 
     /// <summary>Builds the tabs. Called after CreateElement and before Initialize.</summary>
@@ -21,9 +23,10 @@ public sealed class SettingsWindow(ElementServices services, UserSettingsStore s
     {
         General = new GeneralSettingsContent(settings, saveLocation, ask, ElementPoolService, FontService);
         Gameplay = new GameplaySettingsContent(settings, ElementPoolService, FontService);
+        Visual = new VisualSettingsContent(settings, ElementPoolService, FontService);
         Keybinds = new KeybindsSettingsContent(settings, ElementPoolService, FontService);
         SetContent(new TabbedContent(
-            [new TabbedContent.TabDefinition("General", General), new TabbedContent.TabDefinition("Gameplay", Gameplay), new TabbedContent.TabDefinition("Keybinds", Keybinds)],
+            [new TabbedContent.TabDefinition("General", General), new TabbedContent.TabDefinition("Gameplay", Gameplay), new TabbedContent.TabDefinition("Visual", Visual), new TabbedContent.TabDefinition("Keybinds", Keybinds)],
             ElementPoolService, FontService, WindowPalette.PanelBackgroundColor, showsTabSearch: false));
     }
 }

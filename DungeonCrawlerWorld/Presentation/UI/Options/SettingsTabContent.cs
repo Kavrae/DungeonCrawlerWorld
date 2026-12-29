@@ -11,7 +11,7 @@ using UIEngine.UI.ColorPalettes;
 namespace Presentation.UI.Options;
 
 /// <summary>One tab of the Settings window: a row for each setting, then "Reset to defaults".</summary>
-/// <remarks>A change applies and saves as it is made. A setting changes only here while its tab is shown, so the controls are brought up to date after a reset and nowhere else.</remarks>
+/// <remarks>A tab taller than the window scrolls. A setting's name is grey while its control is disabled. A change applies and saves as it is made. A setting changes only here while its tab is shown, so the controls are brought up to date after a reset and nowhere else.</remarks>
 /// <param name="tabSettings">What Reset puts back.</param>
 public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyList<UserSetting> tabSettings, ElementPoolService elementPoolService, FontService fontService) : IElementContent
 {
@@ -20,11 +20,11 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
     private int _showingCount;
     private Label _saveProblem = null!;
     private float _nextRowTop;
+    private float _indent;
+    private bool _isRowAboveOneLine;
 
     public Button ResetButton { get; private set; } = null!;
 
-    /// <summary>Where the last thing on the tab ends, from the top of it.</summary>
-    internal float ContentBottom => _nextRowTop + SettingsChrome.Padding;
 
     /// <summary>Where the next row starts, from the top of the tab.</summary>
     protected float NextRowTop => _nextRowTop;
@@ -39,6 +39,8 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
         _hostWindow.ContentPadding = Vector2.Zero;
         _showValues.Clear();
         _nextRowTop = SettingsChrome.Padding;
+        _indent = 0;
+        _isRowAboveOneLine = false;
         AddRows();
         AddReset();
         ShowSettings();
@@ -54,11 +56,29 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
 
     protected abstract void AddRows();
 
+    /// <summary>Adds a heading over the settings added after it, which are indented under it.</summary>
+    protected void AddHeading(string text)
+    {
+        WidenGapAbove();
+        _indent = SettingsChrome.HeadingIndent;
+        var heading = elementPoolService.CreateElement<TextDivider>(_hostWindow, new ElementOptions
+        {
+            Hierarchy = new ElementHierarchyOptions { CanContainChildren = false },
+            Layout = new ElementLayoutOptions { RelativePosition = new Vector2(SettingsChrome.Padding, _nextRowTop), Size = new Vector2(RowWidth, SettingsChrome.HeadingHeight), DisplayMode = ElementDisplayMode.Fixed },
+            Chrome = new ElementChromeOptions { ShowBorder = false, CanUserFocus = false },
+            Content = new ElementContentOptions { ContentColor = Color.Transparent },
+        });
+        _hostWindow.AddChild(heading);
+        heading.Configure(text, GameWindowPalette.HeaderTextColor, widthFraction: 1f, textPosition: 0f, SettingsChrome.FontSize);
+        _nextRowTop += SettingsChrome.HeadingHeight + SettingsChrome.PartGap;
+    }
+
     /// <summary>Adds a setting chosen from options, one of which is always its value.</summary>
     /// <param name="explanation">The tooltip on the setting's name.</param>
     protected RadioGroup AddRadioRow<T>(UserSetting<T> setting, string name, string explanation, IReadOnlyList<(T Value, RadioOption Option)> options)
         where T : notnull
     {
+        WidenGapAbove();
         var height = RadioGroup.HeightFor(options.Count, SettingsChrome.LineHeight);
         var group = AddControl<RadioGroup>(name, explanation, height, control => control.Configure(
             [.. options.Select(static option => option.Option)], IndexOfValue(), WindowPalette.ControlLabelTextColor, GameWindowPalette.ControlAccent, WindowPalette.ControlBackground, SettingsChrome.LineHeight));
@@ -81,6 +101,28 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
         }
     }
 
+    /// <summary>Adds a setting that is on or off, as a checkbox.</summary>
+    /// <param name="explanation">The tooltip on the setting's name.</param>
+    /// <param name="changed">Called after the player changed it.</param>
+    protected Toggle AddToggleRow(UserSetting<bool> setting, string name, string explanation, Action? changed = null)
+    {
+        var top = _nextRowTop;
+        var nameLabel = AddName(name, explanation);
+        var toggle = AddPart<Toggle>(0, top, new Vector2(SettingsChrome.LineHeight), isBox: false, control =>
+        {
+            control.ContentPadding = Vector2.Zero;
+            control.Configure(settings.Get(setting), GameWindowPalette.ControlAccent, WindowPalette.ControlBackground, isOn =>
+            {
+                Change(setting, isOn);
+                changed?.Invoke();
+            });
+        });
+        nameLabel.NamedControl = toggle;
+        OnShowValues(() => toggle.SetIsOn(settings.Get(setting)));
+        EndOneLineRow(top);
+        return toggle;
+    }
+
     /// <summary>Adds a number chosen on a slider, changed once the player settles on it.</summary>
     /// <param name="explanation">The tooltip on the setting's name.</param>
     protected Slider AddSliderRow(UserSetting<double> setting, string name, string explanation, double minimum, double maximum, double step, Func<double, FormattedText> formatValue)
@@ -89,7 +131,7 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
         {
             control.Configure(settings.Get(setting), minimum, maximum, step, formatValue);
             control.AccentColor = GameWindowPalette.ControlAccent;
-        });
+        }, isOneLine: true);
         slider.ValueCommitted += value => Change(setting, value);
         _showValues.Add(() => slider.SetValue(settings.Get(setting)));
         return slider;
@@ -100,20 +142,25 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
     protected NumericField AddNumberRow(UserSetting<int> setting, string name, string explanation, int minimum, int maximum, string unit)
     {
         var top = _nextRowTop;
-        AddName(name, explanation);
+        var nameLabel = AddName(name, explanation);
         var field = AddPart<NumericField>(0, top, new Vector2(SettingsChrome.NumberWidth, SettingsChrome.LineHeight), isBox: true,
             control => control.Configure(settings.Get(setting), minimum, maximum, showsSpinnerButtons: true));
         field.ValueChanged += value => Change(setting, (int)value);
         OnShowValues(() => field.SetValue(settings.Get(setting)));
-        AddLabel(unit, new Vector2(SettingsChrome.Padding + SettingsChrome.ControlLeft + SettingsChrome.NumberWidth + SettingsChrome.PartGap, top), new Vector2(ControlWidth - SettingsChrome.NumberWidth - SettingsChrome.PartGap, SettingsChrome.LineHeight), SettingsChrome.FontSize);
-        EndRow(top + SettingsChrome.LineHeight);
+        nameLabel.NamedControl = field;
+        var unitLabel = AddLabel(unit, new Vector2(ControlsLeft + SettingsChrome.NumberWidth + SettingsChrome.PartGap, top), new Vector2(ControlWidth - SettingsChrome.NumberWidth - SettingsChrome.PartGap, SettingsChrome.LineHeight), SettingsChrome.FontSize);
+        unitLabel.NamedControl = field;
+        EndOneLineRow(top);
         return field;
     }
+
+    /// <summary>Where the controls start, from the left of the tab.</summary>
+    private float ControlsLeft => SettingsChrome.Padding + _indent + SettingsChrome.ControlLeft;
 
     private float RowWidth => _hostWindow.ContentSize.X - SettingsChrome.Padding * 2;
 
     /// <summary>The width a row has for its control, right of the name.</summary>
-    protected float ControlWidth => RowWidth - SettingsChrome.ControlLeft;
+    protected float ControlWidth => RowWidth - _indent - SettingsChrome.ControlLeft;
 
     /// <summary>Runs show when the tab opens and after a reset, to bring a control up to date with its setting.</summary>
     protected void OnShowValues(Action show) => _showValues.Add(show);
@@ -131,16 +178,36 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
         };
     }
 
-
-    /// <summary>Ends the row begun with AddName at bottom, from the top of the tab.</summary>
-    protected void EndRow(float bottom) => _nextRowTop = bottom + SettingsChrome.RowGap;
-
-    /// <summary>Adds a setting's name at the top of the next row.</summary>
-    protected void AddName(string name, string explanation)
+    /// <summary>Ends the row begun with AddName, of more than one line, at bottom, from the top of the tab.</summary>
+    protected void EndRow(float bottom)
     {
-        var nameLabel = AddLabel(name, new Vector2(SettingsChrome.Padding, _nextRowTop), new Vector2(SettingsChrome.ControlLeft, SettingsChrome.LineHeight), SettingsChrome.FontSize);
+        _nextRowTop = bottom + SettingsChrome.RowGap;
+        _isRowAboveOneLine = false;
+    }
+
+    private void EndOneLineRow(float top)
+    {
+        _nextRowTop = top + SettingsChrome.LineHeight + SettingsChrome.OneLineRowGap;
+        _isRowAboveOneLine = true;
+    }
+
+    /// <summary>Gives what comes next the full RowGap, for anything but another row of one line.</summary>
+    private void WidenGapAbove()
+    {
+        if (_isRowAboveOneLine)
+        {
+            _nextRowTop += SettingsChrome.RowGap - SettingsChrome.OneLineRowGap;
+            _isRowAboveOneLine = false;
+        }
+    }
+
+    /// <summary>Adds a setting's name at the top of the next row; its NamedControl is the caller's to set.</summary>
+    protected Label AddName(string name, string explanation)
+    {
+        var nameLabel = AddLabel(name, new Vector2(SettingsChrome.Padding + _indent, _nextRowTop), new Vector2(SettingsChrome.ControlLeft, SettingsChrome.LineHeight), SettingsChrome.FontSize);
         nameLabel.TooltipText = explanation;
         nameLabel.ShowsTooltipIndicator = true;
+        return nameLabel;
     }
 
     /// <summary>Adds an element right of the names.</summary>
@@ -154,7 +221,7 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
             Layout = new ElementLayoutOptions
             {
-                RelativePosition = new Vector2(SettingsChrome.Padding + SettingsChrome.ControlLeft + left, top),
+                RelativePosition = new Vector2(ControlsLeft + left, top),
                 Size = size,
                 DisplayMode = ElementDisplayMode.Fixed,
                 IsTransparent = !isBox,
@@ -169,17 +236,27 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
         return part;
     }
 
-    private T AddControl<T>(string name, string explanation, float height, Action<T> configure)
+    private T AddControl<T>(string name, string explanation, float height, Action<T> configure, bool isOneLine = false)
         where T : Element
     {
-        AddName(name, explanation);
+        var nameLabel = AddName(name, explanation);
         var control = AddPart(0, _nextRowTop, new Vector2(ControlWidth, height), isBox: false, configure);
-        EndRow(_nextRowTop + height);
+        nameLabel.NamedControl = control;
+        if (isOneLine)
+        {
+            EndOneLineRow(_nextRowTop);
+        }
+        else
+        {
+            EndRow(_nextRowTop + height);
+        }
+
         return control;
     }
 
     private void AddReset()
     {
+        WidenGapAbove();
         ResetButton = elementPoolService.CreateElement<Button>(_hostWindow, new ElementOptions
         {
             Layout = new ElementLayoutOptions { RelativePosition = new Vector2(SettingsChrome.Padding, _nextRowTop), Size = SettingsChrome.ResetButtonSize, DisplayMode = ElementDisplayMode.Fixed },

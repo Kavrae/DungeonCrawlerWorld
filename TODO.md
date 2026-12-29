@@ -4389,23 +4389,10 @@ fullscreen. Vsync is left at the framework's default with no way to change it.
 `ConfirmVideoMode` and `RevertVideoMode` for the confirmation. Godot has `DisplayServer.window_set_mode` and
 `window_set_vsync_mode`, Bevy the `Window` component's `mode` and `present_mode`.
 
-#### Floating text settings on the options menu
-
-Goes in the Settings window. Settings for the Floating Text feature (`IMPLEMENTATION-NOTES.md`, "Floating Text"): a master
-on/off, per-kind toggles (damage taken, healing, regen, status stacks, Dodge/Immune, and later XP/Level
-Up/Skill Up), and possibly text size and duration. Saved as the other settings are (IMPLEMENTATION-NOTES "User settings").
-
-#### Default Item Details mode on the options menu
-
-Goes on the Settings window's Gameplay tab. A setting, **Default Item Mode**: Simple or Advanced (default Simple). It is the mode Item
-Details opens in at the start of a session (IMPLEMENTATION-NOTES "Item Details: simple and advanced modes, values as used"). The mode button beside
-Compare still switches it for the rest of the session without changing the setting. Comparison is always Simple,
-whatever the setting.
-
 #### Keybindings page on the options menu
 
 Goes on the Settings window's Keybinds tab, which holds the map's mouse buttons (IMPLEMENTATION-NOTES "The map's mouse
-buttons") and doesn't scroll, so the list needs its own `ListView` or window. Today's hotkeys are hardcoded in
+buttons") and scrolls when it is taller than the window. Today's hotkeys are hardcoded in
 `MapWindow.OnHotkeysAction`/`UiInputController`. Rebinds are saved in the settings file (IMPLEMENTATION-NOTES "User settings"), each as an `InputBinding`.
 Depends on "Input actions and mapping contexts" (High): the page lists input actions per mapping
 context and edits the user's binding layer, the way Unreal's player-mappable keys
@@ -5021,8 +5008,8 @@ that (Game Accessibility Guidelines), and the name would claim it.
   - **Camera motion and motion blur:** usually a separate motion-sickness setting (Blizzard's Motion
     Sickness, Cult of the Lamb's "Reduce Camera Motion"); keep it apart, but Low and it should share how a
     value is read so an effect checks one place.
-  - **Floating text:** fast-scrolling or flashing numbers slowed or steadied ("Floating text settings on
-    the options menu", Presentation).
+  - **Floating text:** fast-scrolling or flashing numbers slowed or steadied. The Settings window's Visual
+    tab already sets its kinds, size and duration (IMPLEMENTATION-NOTES "Floating Text").
   - **Animation primitives** (tweens, flipbooks; "Animation primitives", Presentation), once they exist:
     a looping or flashing one names its Low form.
 - **The OS setting:** start in Low when Windows' "Show animations in Windows" (reduced motion) is off,

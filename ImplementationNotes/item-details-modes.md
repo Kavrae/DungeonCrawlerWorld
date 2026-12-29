@@ -1,10 +1,10 @@
 # Item Details: simple and advanced modes, values as used
 
 **Modes:**
-- Item Details is **Simple** by default, and the mode button on the name row switches it to **Advanced**. The button
+- Item Details starts each session in the player's Default Item Mode setting, **Simple** unless changed, and the mode button on the name row switches it to **Advanced**. The button
   is labelled with the mode it switches to.
 - The choice is `ShellServices.DetailsMode` (`ItemDetailsModeSetting`), shared by both Item Details popups and Action Details
-  for the session; a user setting is a TODO.
+  for the session. Switching it never changes the setting; changing the setting switches it.
 - The Comparison window has both modes: its own mode button reads and switches the same setting, and both sides follow
   it.
 - The Workshop's details are always advanced.

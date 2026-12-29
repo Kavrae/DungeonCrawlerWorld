@@ -1,22 +1,29 @@
 using Engine.Settings;
+using Game;
 using Presentation.UI;
+using Presentation.UI.FloatingText;
+using Presentation.UI.Inventory;
 using UIEngine.UI;
 
 namespace Presentation.Settings;
 
-/// <summary>Puts the Gameplay and Keybinds settings into effect: all of them when built, and each again as it changes.</summary>
+/// <summary>Puts the Gameplay, Visual and Keybinds settings into effect: all of them when built, and each again as it changes.</summary>
 public sealed class PlayerSettingsApplier
 {
     private readonly UserSettingsStore _settings;
     private readonly MapViewState _mapViewState;
     private readonly ActionTargetingController _actionTargeting;
+    private readonly ItemDetailsModeSetting _detailsMode;
+    private readonly FloatingTextDisplay _floatingText;
 
-    public PlayerSettingsApplier(UserSettingsStore settings, MapViewState mapViewState, ActionTargetingController actionTargeting)
+    public PlayerSettingsApplier(UserSettingsStore settings, MapViewState mapViewState, ActionTargetingController actionTargeting, ItemDetailsModeSetting detailsMode, FloatingTextDisplay floatingText)
     {
         _settings = settings;
         _mapViewState = mapViewState;
         _actionTargeting = actionTargeting;
-        foreach (var setting in PlayerSettings.Gameplay.Concat(PlayerSettings.Keybinds))
+        _detailsMode = detailsMode;
+        _floatingText = floatingText;
+        foreach (var setting in PlayerSettings.Gameplay.Concat(PlayerSettings.Visual).Concat(PlayerSettings.Keybinds))
         {
             Apply(setting);
         }
@@ -37,6 +44,42 @@ public sealed class PlayerSettingsApplier
         else if (setting == PlayerSettings.HoverDelaySeconds)
         {
             HoverDelays.SetDelayedSeconds((float)_settings.Get(PlayerSettings.HoverDelaySeconds));
+        }
+        else if (setting == PlayerSettings.DefaultItemMode)
+        {
+            _detailsMode.Chosen = _settings.Get(PlayerSettings.DefaultItemMode);
+        }
+        else if (setting == PlayerSettings.ShowFloatingText)
+        {
+            _floatingText.IsOn = _settings.Get(PlayerSettings.ShowFloatingText);
+        }
+        else if (setting == PlayerSettings.ShowDamageTakenText)
+        {
+            _floatingText.ShowsDamageTaken = _settings.Get(PlayerSettings.ShowDamageTakenText);
+        }
+        else if (setting == PlayerSettings.ShowHealingText)
+        {
+            _floatingText.ShowsHealing = _settings.Get(PlayerSettings.ShowHealingText);
+        }
+        else if (setting == PlayerSettings.ShowRegenerationText)
+        {
+            _floatingText.ShowsRegeneration = _settings.Get(PlayerSettings.ShowRegenerationText);
+        }
+        else if (setting == PlayerSettings.ShowStatusEffectText)
+        {
+            _floatingText.ShowsStatusEffects = _settings.Get(PlayerSettings.ShowStatusEffectText);
+        }
+        else if (setting == PlayerSettings.ShowDodgeAndImmuneText)
+        {
+            _floatingText.ShowsDodgeAndImmune = _settings.Get(PlayerSettings.ShowDodgeAndImmuneText);
+        }
+        else if (setting == PlayerSettings.FloatingTextScale)
+        {
+            _floatingText.TextScale = (float)_settings.Get(PlayerSettings.FloatingTextScale);
+        }
+        else if (setting == PlayerSettings.FloatingTextSeconds)
+        {
+            _floatingText.LifetimeFrames = (int)Math.Round(_settings.Get(PlayerSettings.FloatingTextSeconds) * GameFrameRate.FramesPerSecond);
         }
         else if (setting == PlayerSettings.MoveWith)
         {

@@ -20,6 +20,7 @@ using Presentation.UI.Chrome;
 using Presentation.UI.Content;
 using Presentation.UI.Details;
 using Presentation.UI.Diagnostics;
+using Presentation.UI.FloatingText;
 using Presentation.UI.Inventory;
 using Presentation.UI.Shops;
 using Presentation.UI.Menus;
@@ -70,6 +71,7 @@ public static class ShellBootstrapper
             cursorTextContent,
             new ItemHoverDetails(cursorTextContent),
             new ItemDetailsModeSetting(),
+            new FloatingTextDisplay(),
             new AmountPrompt(uiEngine.ElementPoolService, uiLayers, screenSize));
         var mapViewState = shellServices.MapViewState;
         var contextMenuController = shellServices.ContextMenuController;
@@ -92,7 +94,7 @@ public static class ShellBootstrapper
             gameSession.SimulationClock,
             itemDropPlacement,
             menuCommands);
-        _ = new PlayerSettingsApplier(settings, mapViewState, actionTargetingController);
+        _ = new PlayerSettingsApplier(settings, mapViewState, actionTargetingController, shellServices.DetailsMode, shellServices.FloatingText);
         var playerMovementController = new PlayerMovementController(commands.PlayerCommands, views.PlayerWalk, shellServices.Camera);
         var playerItemDrops = new PlayerItemDrops(actionTargetingController);
         var dropCursorText = new DropCursorText(shellServices.CursorTextContent, actionTargetingController);

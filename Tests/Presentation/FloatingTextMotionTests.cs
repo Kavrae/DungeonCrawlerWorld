@@ -13,9 +13,9 @@ public sealed class FloatingTextMotionTests
     [TestMethod]
     public void GetAlpha_FadesInOverTheRiseThenOutToNothing()
     {
-        Assert.AreEqual(FloatingTextChrome.StartAlpha, FloatingTextMotion.GetAlpha(0), Tolerance);
-        Assert.AreEqual(1f, FloatingTextMotion.GetAlpha(FloatingTextChrome.RiseFrames), Tolerance);
-        Assert.AreEqual(0f, FloatingTextMotion.GetAlpha(FloatingTextChrome.LifetimeFrames), Tolerance);
+        Assert.AreEqual(FloatingTextChrome.StartAlpha, FloatingTextMotion.GetAlpha(0, FloatingTextChrome.LifetimeFrames), Tolerance);
+        Assert.AreEqual(1f, FloatingTextMotion.GetAlpha(FloatingTextChrome.RiseFrames, FloatingTextChrome.LifetimeFrames), Tolerance);
+        Assert.AreEqual(0f, FloatingTextMotion.GetAlpha(FloatingTextChrome.LifetimeFrames, FloatingTextChrome.LifetimeFrames), Tolerance);
     }
 
     [TestMethod]

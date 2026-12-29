@@ -60,8 +60,8 @@ public static class ElementFactoryRegistry
 
         var services = uiEngineContext.ElementServices;
         var sprites = uiEngineContext.SpriteSheetService;
-        var floatingTextController = new FloatingTextController(ecsContext.EventBus, gameSession.SimulationClock, mapViewState.Sight, mapViewState.EntityMotion);
-        var floatingTextRenderer = new FloatingTextRenderer(floatingTextController, camera, uiEngineContext.FontService, uiEngineContext.SpriteSheetService);
+        var floatingTextController = new FloatingTextController(ecsContext.EventBus, gameSession.SimulationClock, mapViewState.Sight, mapViewState.EntityMotion, shellServices.FloatingText);
+        var floatingTextRenderer = new FloatingTextRenderer(floatingTextController, shellServices.FloatingText, camera, uiEngineContext.FontService, uiEngineContext.SpriteSheetService);
         var mapRenderer = new MapRenderer(mapView, views.AuraView, mapViewState.Sight, mapViewState.EntityMotion, camera, uiEngineContext.RenderService, uiEngineContext.FontService, uiEngineContext.SpriteSheetService);
         var mapGameOverlay = new MapGameOverlay(mapView, mapViewState, camera, actionTargetingController, playerMovementController, uiEngineContext.FontService);
         var mapItemLabels = new MapItemLabels(mapView, mapViewState, camera, views.InventoryView, views.CurrencyView, itemCatalog, uiEngineContext.FontService);

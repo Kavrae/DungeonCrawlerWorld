@@ -54,7 +54,6 @@ public sealed class OptionsMenuControllerTests
 
         var world = TestWorlds.Create(new Game.World.Map(new Vector3Int(20, 20, 1)), playerEntityId: PlayerEntityId);
         var services = TestElementServices.For(_ui.Pool, TestFonts.Shared);
-        _ui.Pool.RegisterFactory(() => new TextDivider(services));
         var settings = UserSettingsStore.Open(Path.Combine(Path.GetTempPath(), $"OptionsMenuControllerTests-{Guid.NewGuid():N}.json"), PlayerSettings.All, static problem => Assert.Fail(problem));
         var folders = new PlayerFolders(Path.Combine(Path.GetTempPath(), $"OptionsMenuControllerTests-{Guid.NewGuid():N}"));
         SettingsWindowTests.RegisterControls(_ui.Pool, settings, new PlayerSaveLocation(settings, folders, folders));

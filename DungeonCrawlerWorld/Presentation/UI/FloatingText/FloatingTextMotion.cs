@@ -7,7 +7,7 @@ namespace Presentation.UI.FloatingText;
 /// <summary>Where a floating text has moved to and how opaque it is at a given age.</summary>
 /// <remarks>
 /// Two phases: a rise of RiseDistanceTiles over RiseFrames, easing out while fading in from StartAlpha, then a slower
-/// drift at DriftTilesPerSecond while fading out, easing in, to nothing at LifetimeFrames. The horizontal drift runs at a
+/// drift at DriftTilesPerSecond while fading out, easing in, to nothing at the end of its lifetime. The horizontal drift runs at a
 /// constant speed for the whole lifetime. Offsets are in tile widths on screen (TileMapCamera.TileScale), straight across
 /// and up or down the screen whatever the projection; negative Y is up the screen.
 /// </remarks>
@@ -35,7 +35,8 @@ public static class FloatingTextMotion
         return new Vector2(horizontalTiles, verticalDirection * verticalTiles);
     }
 
-    public static float GetAlpha(int ageFrames)
+    /// <param name="lifetimeFrames">How long the text lives, longer than FloatingTextChrome.RiseFrames.</param>
+    public static float GetAlpha(int ageFrames, int lifetimeFrames)
     {
         var riseFrames = FloatingTextChrome.RiseFrames;
         if (ageFrames < riseFrames)
@@ -43,7 +44,7 @@ public static class FloatingTextMotion
             return MathHelper.Lerp(FloatingTextChrome.StartAlpha, 1f, (float)ageFrames / riseFrames);
         }
 
-        var fadeFrames = FloatingTextChrome.LifetimeFrames - riseFrames;
+        var fadeFrames = lifetimeFrames - riseFrames;
         var fadeProgress = MathHelper.Clamp((float)(ageFrames - riseFrames) / fadeFrames, 0f, 1f);
         return 1f - fadeProgress * fadeProgress;
     }

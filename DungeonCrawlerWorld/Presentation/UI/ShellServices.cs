@@ -1,5 +1,6 @@
 using UIEngine.TileMaps;
 using Presentation.MapRendering;
+using Presentation.UI.FloatingText;
 using Presentation.UI.Inventory;
 using UIEngine.Input;
 using UIEngine.UI;
@@ -22,4 +23,5 @@ public sealed record ShellServices(
     CursorTextContent CursorTextContent,
     ItemHoverDetails ItemHoverDetails,
     ItemDetailsModeSetting DetailsMode,
+    FloatingTextDisplay FloatingText,
     AmountPrompt AmountPrompt);

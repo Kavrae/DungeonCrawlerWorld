@@ -20,10 +20,11 @@ namespace Presentation.UI.FloatingText;
 /// size and shrinks back over CritPopFrames. A status effect's icon is HeldEffectIcons': its sprite when the
 /// manifest has it, otherwise its glyph in the effect's color. Amount strings are cached up to
 /// MaxCachedAmount so drawing a text allocates nothing. Texts are published for the whole Local tier, far wider than the
-/// viewport, so a text more than ViewportMarginTiles outside the view on screen is skipped before any measuring. The font is sized in proportion to the camera's scale against the game's.
+/// viewport, so a text more than ViewportMarginTiles outside the view on screen is skipped before any measuring. The font is sized in proportion to the camera's scale against the game's, and to the player's Text Size. A kind the player turned off is not drawn.
 /// </remarks>
 public sealed class FloatingTextRenderer(
     FloatingTextController controller,
+    FloatingTextDisplay display,
     TileMapCamera camera,
     FontService fontService,
     SpriteSheetService spriteSheetService)
@@ -36,6 +37,7 @@ public sealed class FloatingTextRenderer(
     private const int ViewportMarginTiles = 2;
 
     private readonly FloatingTextController _controller = controller;
+    private readonly FloatingTextDisplay _display = display;
     private readonly TileMapCamera _camera = camera;
     private readonly FontService _fontService = fontService;
     private readonly SpriteSheetService _spriteSheetService = spriteSheetService;
@@ -46,11 +48,11 @@ public sealed class FloatingTextRenderer(
 
     public void Draw(SpriteEffectBatch spriteBatch, int currentMapLayer)
     {
-        var baseFontSize = Math.Max(1, (int)MathF.Round(GameFontChrome.FloatingTextFontSize * _camera.TileScale / (float)GameMapView.DefaultTileScale));
+        var baseFontSize = Math.Max(1, (int)MathF.Round(GameFontChrome.FloatingTextFontSize * _display.TextScale * _camera.TileScale / (float)GameMapView.DefaultTileScale));
         for (var index = 0; index < _controller.ActiveTextCount; index++)
         {
             ref readonly var text = ref _controller.GetActiveText(index);
-            if (text.MapLayer == currentMapLayer)
+            if (text.MapLayer == currentMapLayer && _display.Shows(text.Kind))
             {
                 DrawText(spriteBatch, text, baseFontSize);
             }
@@ -67,7 +69,7 @@ public sealed class FloatingTextRenderer(
 
         var isCritical = (text.Flags & FloatingTextFlags.Critical) != 0;
         var font = _fontService.GetFont(isCritical ? GetCritPopFontSize(baseFontSize, text.AgeFrames) : baseFontSize);
-        var alpha = FloatingTextMotion.GetAlpha(text.AgeFrames);
+        var alpha = FloatingTextMotion.GetAlpha(text.AgeFrames, _display.LifetimeFrames);
 
         var hasIcon = text.Kind is FloatingTextKind.StatusEffectStacksAdded or FloatingTextKind.Immune;
         var iconSize = hasIcon ? font.LineHeight : 0f;

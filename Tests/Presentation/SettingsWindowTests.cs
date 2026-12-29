@@ -1,12 +1,16 @@
 using Engine.Settings;
+using Game;
 using Game.Bootstrap;
 using Game.Modules.Actions;
+using Game.World;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Presentation.Settings;
 using Presentation.UI;
 using Presentation.UI.Chrome;
 using Presentation.UI.ColorPalettes;
+using Presentation.UI.FloatingText;
+using Presentation.UI.Inventory;
 using Presentation.UI.Options;
 using Tests.UIEngine;
 using UIEngine.Input;
@@ -22,6 +26,8 @@ public sealed class SettingsWindowTests
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), $"SettingsWindowTests-{Guid.NewGuid():N}");
     private readonly ControlTestHarness _ui = new();
+    private readonly ItemDetailsModeSetting _detailsMode = new();
+    private readonly FloatingTextDisplay _floatingText = new();
 
     [TestCleanup]
     public void PutBack()
@@ -37,10 +43,10 @@ public sealed class SettingsWindowTests
 
     private PlayerFolders Home => new(_directory);
 
-    private SettingsWindow OpenGeneral(UserSettingsStore settings, PlayerFolders? inUse = null)
+    private SettingsWindow OpenGeneral(UserSettingsStore settings, PlayerFolders? inUse = null, float? height = null)
     {
         RegisterControls(_ui.Pool, settings, new PlayerSaveLocation(settings, Home, inUse ?? Home));
-        return _ui.AddRoot<SettingsWindow>(new Vector2(100, 100), SettingsChrome.WindowSize,
+        return _ui.AddRoot<SettingsWindow>(new Vector2(100, 100), new Vector2(SettingsChrome.WindowSize.X, height ?? SettingsChrome.WindowSize.Y),
             window => window.Configure(request => ModalDialog.Show(_ui.Pool, _ui.Layers, ControlTestHarness.ScreenBounds, request)),
             new ElementChromeOptions { ShowBorder = true, ShowTitle = true, TitleText = "Settings" });
     }
@@ -225,25 +231,52 @@ public sealed class SettingsWindowTests
         pool.RegisterFactory(() => new RadioGroup(services));
         pool.RegisterFactory(() => new RadioButton(services));
         pool.RegisterFactory(() => new Slider(services));
+        pool.RegisterFactory(() => new TextDivider(services));
         pool.RegisterFactory(() => new SettingsWindow(services, settings, saveLocation));
     }
 
     private static IEnumerable<Element> Descendants(Element element) => element.ChildElements.SelectMany(static child => Descendants(child).Prepend(child));
 
     [TestMethod]
-    public void EveryTabFits_WithNoTextCut()
+    public void EveryTabScrollsToItsEnd_InAWindowTooShortForIt_WithNoTextCut()
     {
-        var window = OpenGeneral(OpenStore());
-        foreach (var (label, content) in new (string, SettingsTabContent)[] { ("General", window.General), ("Gameplay", window.Gameplay), ("Keybinds", window.Keybinds) })
+        var window = OpenGeneral(OpenStore(), height: 160);
+        foreach (var (label, content) in new (string, SettingsTabContent)[] { ("General", window.General), ("Gameplay", window.Gameplay), ("Visual", window.Visual), ("Keybinds", window.Keybinds) })
         {
             ShowTab(window, label);
             var body = Descendants(window).OfType<Window>().Single(candidate => ReferenceEquals(candidate.Content, content));
+            Assert.IsGreaterThan(body.Rectangle.Bottom, content.ResetButton.Rectangle.Bottom, label);
 
-            Assert.IsLessThanOrEqualTo(body.ContentSize.Y, content.ContentBottom, label);
+            body.ScrollBy(new Vector2(0, 10000));
+
+            Assert.IsLessThanOrEqualTo(body.Rectangle.Bottom, content.ResetButton.Rectangle.Bottom, label);
             Assert.IsEmpty(Descendants(window).OfType<Label>().Where(static candidate => candidate.IsCut).Select(static candidate => candidate.Text));
         }
 
         Assert.IsEmpty(Descendants(window).OfType<TextBox>(), "A few tabs need no search.");
+    }
+
+    [TestMethod]
+    public void SettingsUnderAHeading_AreIndentedAlike_AndRowsOfOneLineAreEvenlySpaced()
+    {
+        var window = OpenGeneral(OpenStore());
+        CheckIndent("Files", window.General.SaveLocation, window.General.LogExpiration);
+
+        ShowTab(window, "Visual");
+        var names = CheckIndent("Floating Text", window.Visual.ShowFloatingText, window.Visual.Duration);
+        var steps = names.Zip(names.Skip(1), static (above, below) => below.AbsolutePosition.Y - above.AbsolutePosition.Y).Distinct();
+        Assert.AreEqual(SettingsChrome.LineHeight + SettingsChrome.OneLineRowGap, steps.Single());
+
+        Label[] CheckIndent(string headingText, params Element[] controls)
+        {
+            var heading = Descendants(window).OfType<TextDivider>().Single();
+            Assert.AreEqual(headingText, heading.Text.Text);
+            var tabNames = Descendants(window).OfType<Label>().Where(static label => label.TooltipText is not null).ToArray();
+            var nameLeft = heading.AbsolutePosition.X + SettingsChrome.HeadingIndent;
+            Assert.IsTrue(tabNames.All(name => name.AbsolutePosition.X == nameLeft));
+            Assert.IsTrue(controls.All(control => control.AbsolutePosition.X == nameLeft + SettingsChrome.ControlLeft));
+            return tabNames;
+        }
     }
 
     [TestMethod]
@@ -258,6 +291,8 @@ public sealed class SettingsWindowTests
         CheckTooltips(PlayerStartupSettings.General.Count);
         ShowTab(window, "Gameplay");
         CheckTooltips(PlayerSettings.Gameplay.Count);
+        ShowTab(window, "Visual");
+        CheckTooltips(PlayerSettings.Visual.Count);
         ShowTab(window, "Keybinds");
         CheckTooltips(PlayerSettings.Keybinds.Count);
 
@@ -323,7 +358,7 @@ public sealed class SettingsWindowTests
         var window = OpenGeneral(settings);
         ShowTab(window, "Keybinds");
         var map = TestMapWindows.Create(60, 60, 1, new global::Engine.Math.Vector3Int(20, 20, 0));
-        _ = new PlayerSettingsApplier(settings, map.MapViewState, map.ActionTargetingController);
+        _ = new PlayerSettingsApplier(settings, map.MapViewState, map.ActionTargetingController, _detailsMode, _floatingText);
         var buttons = map.MapViewState.MouseButtons;
         Assert.AreEqual((MapMouseButton.Left, MapMouseButton.Left), (buttons.MoveButton, buttons.ConfirmButton));
 
@@ -337,6 +372,79 @@ public sealed class SettingsWindowTests
         _ui.Click(window.Keybinds.ResetButton);
         Assert.AreEqual((MapMouseButton.Left, MapMouseButton.Left), (buttons.MoveButton, buttons.ConfirmButton));
         Assert.AreEqual(0, window.Keybinds.MoveWith.SelectedIndex);
+    }
+
+    [TestMethod]
+    public void TheDefaultItemMode_SetsTheModeNow_AndTheModeButtonLeavesTheSetting()
+    {
+        var settings = OpenStore();
+        var map = TestMapWindows.Create(60, 60, 1, new global::Engine.Math.Vector3Int(20, 20, 0));
+        _ = new PlayerSettingsApplier(settings, map.MapViewState, map.ActionTargetingController, _detailsMode, _floatingText);
+        var window = OpenWindow(settings);
+        Assert.AreEqual(DetailsMode.Simple, _detailsMode.Chosen);
+
+        _ui.Click(window.Gameplay.ItemMode.OptionButton(1));
+        Assert.AreEqual(DetailsMode.Advanced, _detailsMode.Chosen);
+
+        _detailsMode.Toggle();
+        settings.Set(PlayerSettings.WalkIntoRange, false);
+        Assert.AreEqual(DetailsMode.Simple, _detailsMode.Chosen, "Another setting leaves the mode the button chose.");
+        Assert.AreEqual(DetailsMode.Advanced, OpenStore().Get(PlayerSettings.DefaultItemMode));
+
+        var nextSession = new ItemDetailsModeSetting();
+        _ = new PlayerSettingsApplier(OpenStore(), map.MapViewState, map.ActionTargetingController, nextSession, _floatingText);
+        Assert.AreEqual(DetailsMode.Advanced, nextSession.Chosen);
+    }
+
+    [TestMethod]
+    public void EachFloatingTextCheckbox_TurnsOffItsOwnKinds_AndResetTurnsThemBackOn()
+    {
+        var settings = OpenStore();
+        var window = OpenGeneral(settings);
+        ShowTab(window, "Visual");
+        Assert.AreEqual("Floating Text", Descendants(window).OfType<TextDivider>().Single().Text.Text);
+        var map = TestMapWindows.Create(60, 60, 1, new global::Engine.Math.Vector3Int(20, 20, 0));
+        _ = new PlayerSettingsApplier(settings, map.MapViewState, map.ActionTargetingController, _detailsMode, _floatingText);
+        var tab = window.Visual;
+        (Toggle Toggle, FloatingTextKind[] Kinds)[] rows =
+        [
+            (tab.DamageTaken, [FloatingTextKind.DamageTaken, FloatingTextKind.StatusEffectDamageTaken]),
+            (tab.Healing, [FloatingTextKind.Healed]),
+            (tab.Regeneration, [FloatingTextKind.Regenerated]),
+            (tab.StatusEffects, [FloatingTextKind.StatusEffectStacksAdded]),
+            (tab.DodgeAndImmune, [FloatingTextKind.Dodged, FloatingTextKind.Immune, FloatingTextKind.DamageImmune]),
+        ];
+        var allKinds = Enum.GetValues<FloatingTextKind>();
+        foreach (var (toggle, kinds) in rows)
+        {
+            _ui.Click(toggle);
+            CollectionAssert.AreEquivalent(kinds, allKinds.Where(kind => !_floatingText.Shows(kind)).ToArray());
+            _ui.Click(toggle);
+        }
+
+        _ui.Click(tab.TextSize);
+        _ui.Press(Keys.End);
+        _ui.Click(tab.Duration);
+        _ui.Press(Keys.Home);
+        Assert.AreEqual((float)PlayerSettings.MaximumFloatingTextScale, _floatingText.TextScale);
+        Assert.AreEqual((int)PlayerSettings.MinimumFloatingTextSeconds * GameFrameRate.FramesPerSecond, _floatingText.LifetimeFrames);
+
+        var names = Descendants(window).OfType<Label>().Where(static label => label.TooltipText is not null).ToArray();
+        Assert.IsFalse(names.Any(static name => name.IsShownDisabled));
+
+        _ui.Click(tab.Healing);
+        _ui.Click(tab.ShowFloatingText);
+        Assert.AreEqual("Show Floating Text", names.Single(static name => !name.IsShownDisabled).Text, "Every disabled setting's name is grey.");
+        Assert.IsFalse(allKinds.Any(_floatingText.Shows));
+        Assert.IsFalse(rows.Any(static row => row.Toggle.Enabled) || tab.TextSize.Enabled || tab.Duration.Enabled);
+        Assert.IsTrue(tab.DamageTaken.IsOn, "The kinds keep their own state.");
+        Assert.IsFalse(OpenStore().Get(PlayerSettings.ShowFloatingText));
+
+        _ui.Click(tab.ResetButton);
+        Assert.IsTrue(allKinds.All(_floatingText.Shows));
+        Assert.IsTrue(names.All(static name => !name.IsShownDisabled) && tab.ShowFloatingText.IsOn && tab.Healing.IsOn && rows.All(static row => row.Toggle.Enabled) && tab.TextSize.Enabled && tab.Duration.Enabled);
+        Assert.AreEqual(1f, _floatingText.TextScale);
+        Assert.AreEqual(FloatingTextChrome.LifetimeFrames, _floatingText.LifetimeFrames);
     }
 
     [TestMethod]
@@ -418,7 +526,7 @@ public sealed class SettingsWindowTests
         settings.Set(PlayerSettings.HoverDelaySeconds, 0d);
         var map = TestMapWindows.Create(60, 60, 1, new global::Engine.Math.Vector3Int(20, 20, 0));
 
-        _ = new PlayerSettingsApplier(settings, map.MapViewState, map.ActionTargetingController);
+        _ = new PlayerSettingsApplier(settings, map.MapViewState, map.ActionTargetingController, _detailsMode, _floatingText);
 
         Assert.AreEqual(TargetingMode.Target, map.MapViewState.TargetingMode);
         Assert.IsFalse(map.ActionTargetingController.WalksIntoRange);

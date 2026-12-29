@@ -26,6 +26,14 @@ when the game starts and may size a pool.
 - **The tab is dark with light text, and its accent is the Workshop's violet** (`GameWindowPalette.ControlAccent`): the chosen option, the
   slider's track and the focus border. The rest of the game keeps gold for focus.
 - **Default Targeting Mode** switches the current mode when it changes. T switches the mode for the session and leaves the setting.
+- **Default Item Mode** does the same for the details' mode ("Item Details: simple and advanced modes, values as used"), which
+  their mode button switches for the session.
+- **Settings of one subject are indented under its heading**, names and controls both: Files on the General tab, Floating Text on
+  the Visual tab. Rows of one line (a checkbox, a slider, a number) sit close together; anything taller has more space around it.
+- **The Visual tab's** settings that are on or off are checkboxes, shorter
+  than a radio group. While Show Floating Text is off the rest are disabled and keep their values ("Floating Text"). In the
+  file they are the group `FloatingText`, after the subject, not the tab.
+- **A disabled setting's name is grey with its control** (`Label.NamedControl`, set as a row is added).
 - **Hover delays** (`HoverDelays`, UIEngine): `Immediate` is 0.4 s and not a setting. `Delayed`, for Item Details, Action
   Details and the hotbar slot summary, is the player's, 1 s by default. A delay is at least one update: at 0 the popup opens on
   the first update of a hover, and an update held back by a drag, which counts as 0, still opens nothing. It is process-wide

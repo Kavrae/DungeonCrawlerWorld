@@ -5,8 +5,8 @@ namespace Presentation.UI.Chrome;
 /// <summary>The Settings window's sizes -- see HudChrome's own doc comment for why these are plain mutable fields rather than readonly.</summary>
 public static class SettingsChrome
 {
-    /// <summary>Tall enough for every tab, none of which scrolls.</summary>
-    public static Vector2 WindowSize = new(560, 300);
+    /// <summary>A tab taller than this leaves scrolls.</summary>
+    public static Vector2 WindowSize = new(560, 384);
 
     /// <summary>The space around a tab's rows.</summary>
     public static float Padding = 12f;
@@ -16,8 +16,16 @@ public static class SettingsChrome
 
     public static float LineHeight = 24f;
 
-    /// <summary>The space between two settings.</summary>
+    /// <summary>The space between two settings, unless both are one line.</summary>
     public static float RowGap = 16f;
+
+    public static float HeadingHeight = 20f;
+
+    /// <summary>How far right of a heading the settings under it start.</summary>
+    public static float HeadingIndent = 16f;
+
+    /// <summary>The space between two settings of one line each: a checkbox, a slider, a number.</summary>
+    public static float OneLineRowGap = 4f;
 
     /// <summary>The space between the parts of one setting's row.</summary>
     public static float PartGap = 6f;

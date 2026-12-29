@@ -22,6 +22,9 @@ namespace Presentation.UI.FloatingText;
 /// (IMPLEMENTATION-NOTES "Field of view and darkness"). Sight is asked at release, in Update, after the simulation's frame has
 /// worked the player's sight out again, never as the event is published mid-frame against the frame before's.
 ///
+/// An event of a kind the player turned off (FloatingTextDisplay) is never queued. A text already on its way when its kind is
+/// turned off runs its course undrawn.
+///
 /// A text is anchored where the event happened -- where its entity was drawn when the text appeared, if it was mid-step
 /// there (MapEntityMotion) -- not to its entity, so a queue outliving its entity (or an entity id
 /// being reused) only continues a waterfall at the spot each event recorded.
@@ -31,6 +34,7 @@ public sealed class FloatingTextController
     private readonly SimulationClock _simulationClock;
     private readonly IMapSight _sight;
     private readonly MapEntityMotion _entityMotion;
+    private readonly FloatingTextDisplay _display;
     private readonly Random _random;
     private readonly Dictionary<(int EntityId, FloatingTextLane Lane), FloatingTextEntityQueue> _queuesByEntityLane = [];
     private readonly Stack<FloatingTextEntityQueue> _spareQueues = [];
@@ -40,11 +44,12 @@ public sealed class FloatingTextController
     private int _activeTextCount;
     private long _lastSimulationFrame;
 
-    public FloatingTextController(EventBus eventBus, SimulationClock simulationClock, IMapSight sight, MapEntityMotion entityMotion, Random? random = null)
+    public FloatingTextController(EventBus eventBus, SimulationClock simulationClock, IMapSight sight, MapEntityMotion entityMotion, FloatingTextDisplay display, Random? random = null)
     {
         _simulationClock = simulationClock;
         _sight = sight;
         _entityMotion = entityMotion;
+        _display = display;
         _random = random ?? new Random();
         _activeTexts = new FloatingTextInstance[FloatingTextChrome.MaxActiveTexts];
         _lastSimulationFrame = simulationClock.CurrentFrame;
@@ -78,6 +83,11 @@ public sealed class FloatingTextController
 
     private void Enqueue(FloatingTextEvent text)
     {
+        if (!_display.Shows(text.Kind))
+        {
+            return;
+        }
+
         var entityLane = (text.EntityId, FloatingTextLayout.GetLane(text.Kind));
         if (!_queuesByEntityLane.TryGetValue(entityLane, out var queue))
         {
@@ -95,7 +105,7 @@ public sealed class FloatingTextController
             _activeTexts[(_oldestActiveTextIndex + index) % _activeTexts.Length].AgeFrames += elapsedFrames;
         }
 
-        while (_activeTextCount > 0 && _activeTexts[_oldestActiveTextIndex].AgeFrames >= FloatingTextChrome.LifetimeFrames)
+        while (_activeTextCount > 0 && _activeTexts[_oldestActiveTextIndex].AgeFrames >= _display.LifetimeFrames)
         {
             RetireOldestActiveText();
         }

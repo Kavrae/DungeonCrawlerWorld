@@ -30,7 +30,7 @@ Level Up and Skill Up join later as new `FloatingTextKind` values.
   consecutive numbers ~1.5 px apart. Past 8 waiting, a text of the same kind, effect and flags is added
   into the newest waiting one, so totals stay exact. At most 256 texts at once; the oldest retires early.
 - **Motion.** Rise 1 tile over 0.4 s easing out while fading 50% -> 100%, then drift at 0.4 tile/s while
-  fading out over the remaining 1.6 s. Horizontal drift at 0.3 tile/s, random direction per text. Dodge and
+  fading out over the remaining 2.6 s. Horizontal drift at 0.3 tile/s, random direction per text. Dodge and
   Immune fall and start at the bottom of the footprint; everything else rises from the top. Time is
   simulation frames, so text freezes while the game is paused. Constants in `FloatingTextChrome`.
 - **Look.** Bordered (`ContrastTextRenderer`, fading the outline with the fill). Red damage, orange status
@@ -38,6 +38,11 @@ Level Up and Skill Up join later as new `FloatingTextKind` values.
   1.5x -> 1x pop over 0.1 s. Stacks and Immune show the effect's icon: its `StatusEffect-<Type>` sprite if
   the manifest has one, else its registered glyph. Colours are floating text's own
   (`FloatingTextPalette`): `IStatusEffectDisplay` deliberately leaves colour to each consumer.
+- **The player's settings** (Settings window, Visual tab; "User settings") are held by `FloatingTextDisplay`: all of it
+  on or off, each group of kinds, Text Size (50% to 200% of a 14 px font at the game's own tile scale) and Duration (1 to 4 s, 3 by default; the rise stays 0.4 s and the fade takes the
+  rest). Both kinds of damage share a checkbox, as do Dodge and both Immunes. The controller never queues a kind that is off,
+  and the renderer doesn't draw one, so texts already up vanish at once. A new `FloatingTextKind` needs a place in
+  `FloatingTextDisplay.Shows`, which a test checks for every kind.
 - **Not a particle system.** There is no second consumer; `FloatingTextMotion` and the pooled instance
   array are the pieces one would take over.
 - **Found along the way: multi-tile targets were hit once per covered cell.** A multi-tile entity is in

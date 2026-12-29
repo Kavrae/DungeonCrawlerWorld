@@ -17,8 +17,7 @@ a window can always open it from here.
   (`OptionsMenuLayout`).
 - **Escape closes the window beside the menu first**, even after a click on the menu brought it to the front
   (`OptionsMenuInputHandler`). Closing the menu closes that window too.
-- **Neither the menu nor a Settings tab ever scrolls.** Tests fail when one outgrows its space; the answer is another tab or a
-  submenu.
+- **The menu never scrolls.** A test fails when it outgrows its space; the answer is a submenu. A Settings tab may scroll.
 - **Exit Game closes the game at once**, through the one `exitGame` action `GameLoop` gives `ShellBootstrapper`. A prompt to
   save goes there.
 
