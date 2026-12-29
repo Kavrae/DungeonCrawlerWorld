@@ -20,6 +20,7 @@ namespace Presentation.UI.Inventory;
 /// - A loot window and a shop window are never open together: both cascade off the player's inventory window, so two
 ///   at once would overlap. Opening either closes the other first.
 /// - The trade window opens and closes with the shop.
+/// - The player closing the loot window closes the Inventory window with it, and the other way around (SecondaryInventoryWindowController).
 /// - Hovering an item opens it in Item Details at the cursor (ItemHoverDetails); clicking one selects it until the
 ///   player's Inventory window closes. Compare closes Item Details and opens the Comparison window on the item, and until
 ///   it ends a hover previews the hovered item there instead and a click chooses it (ItemComparisonController).

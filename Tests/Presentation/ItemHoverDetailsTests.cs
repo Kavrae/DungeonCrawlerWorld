@@ -79,7 +79,7 @@ public sealed class ItemHoverDetailsTests
     {
         var (hover, label, popup) = Build();
 
-        hover.Hover(this, Potion, ItemHoverDetails.DetailsDelayFrames - 1, new NoShopPricing());
+        hover.Hover(this, Potion, HoverDelays.FramesFor(HoverActionDelay.Delayed) - 1, new NoShopPricing());
 
         Assert.AreEqual("Test Potion", label.ShownLabelText);
         Assert.IsNull(popup.Shown);
@@ -90,10 +90,32 @@ public sealed class ItemHoverDetailsTests
     {
         var (hover, label, popup) = Build();
 
-        hover.Hover(this, Potion, ItemHoverDetails.DetailsDelayFrames, new NoShopPricing());
+        hover.Hover(this, Potion, HoverDelays.FramesFor(HoverActionDelay.Delayed), new NoShopPricing());
 
         Assert.AreEqual(Potion, popup.Shown);
         Assert.AreEqual(string.Empty, label.ShownLabelText);
+    }
+
+    [TestMethod]
+    public void WithNoDelay_OpensOnTheFirstUpdate_ButNeverDuringADrag()
+    {
+        HoverDelays.SetDelayedSeconds(0);
+        try
+        {
+            var (hover, _, popup) = Build();
+            hover.IsDragHeld = true;
+            hover.Hover(this, Potion, 1, new NoShopPricing());
+            hover.Hover(this, Potion, 2, new NoShopPricing());
+            Assert.IsNull(popup.Shown);
+
+            hover.IsDragHeld = false;
+            hover.Hover(this, Potion, 3, new NoShopPricing());
+            Assert.AreEqual(Potion, popup.Shown);
+        }
+        finally
+        {
+            HoverDelays.SetDelayedSeconds(HoverDelays.DefaultDelayedSeconds);
+        }
     }
 
     [TestMethod]
@@ -102,7 +124,7 @@ public sealed class ItemHoverDetailsTests
         var (hover, label, popup) = Build();
         popup.Opens = false;
 
-        hover.Hover(this, Potion, ItemHoverDetails.DetailsDelayFrames * 2, new NoShopPricing());
+        hover.Hover(this, Potion, HoverDelays.FramesFor(HoverActionDelay.Delayed) * 2, new NoShopPricing());
 
         Assert.IsNull(popup.Shown);
         Assert.AreEqual("Test Potion", label.ShownLabelText);
@@ -112,14 +134,14 @@ public sealed class ItemHoverDetailsTests
     public void ClosedWhileTheCellIsStillHovered_StaysClosedUntilTheHoverEnds()
     {
         var (hover, _, popup) = Build();
-        hover.Hover(this, Potion, ItemHoverDetails.DetailsDelayFrames, new NoShopPricing());
+        hover.Hover(this, Potion, HoverDelays.FramesFor(HoverActionDelay.Delayed), new NoShopPricing());
         popup.Close();
 
-        hover.Hover(this, Potion, ItemHoverDetails.DetailsDelayFrames + 1, new NoShopPricing());
+        hover.Hover(this, Potion, HoverDelays.FramesFor(HoverActionDelay.Delayed) + 1, new NoShopPricing());
         Assert.IsNull(popup.Shown, "Escape closed it with the pointer still on the cell.");
 
         hover.EndHover(this);
-        hover.Hover(this, Potion, ItemHoverDetails.DetailsDelayFrames, new NoShopPricing());
+        hover.Hover(this, Potion, HoverDelays.FramesFor(HoverActionDelay.Delayed), new NoShopPricing());
         Assert.AreEqual(Potion, popup.Shown);
     }
 
@@ -129,7 +151,7 @@ public sealed class ItemHoverDetailsTests
         var (hover, label, popup) = Build();
         hover.IsDragHeld = true;
 
-        hover.Hover(this, Potion, ItemHoverDetails.DetailsDelayFrames * 2, new NoShopPricing());
+        hover.Hover(this, Potion, HoverDelays.FramesFor(HoverActionDelay.Delayed) * 2, new NoShopPricing());
 
         Assert.IsNull(popup.Shown);
         Assert.AreEqual("Test Potion", label.ShownLabelText);
@@ -143,7 +165,7 @@ public sealed class ItemHoverDetailsTests
         hover.IsAmountAsked = true;
         hover.IsDragHeld = false;
 
-        hover.Hover(this, Potion, ItemHoverDetails.DetailsDelayFrames * 2, new NoShopPricing());
+        hover.Hover(this, Potion, HoverDelays.FramesFor(HoverActionDelay.Delayed) * 2, new NoShopPricing());
 
         Assert.IsNull(popup.Shown);
     }
@@ -153,13 +175,13 @@ public sealed class ItemHoverDetailsTests
     {
         var (hover, _, popup) = Build();
         hover.IsDragHeld = true;
-        hover.Hover(this, Potion, ItemHoverDetails.DetailsDelayFrames * 2, new NoShopPricing());
+        hover.Hover(this, Potion, HoverDelays.FramesFor(HoverActionDelay.Delayed) * 2, new NoShopPricing());
         hover.IsDragHeld = false;
 
-        hover.Hover(this, Potion, ItemHoverDetails.DetailsDelayFrames * 3 - 1, new NoShopPricing());
+        hover.Hover(this, Potion, HoverDelays.FramesFor(HoverActionDelay.Delayed) * 3 - 1, new NoShopPricing());
         Assert.IsNull(popup.Shown, "Released with the pointer already past the delay on the cell.");
 
-        hover.Hover(this, Potion, ItemHoverDetails.DetailsDelayFrames * 3, new NoShopPricing());
+        hover.Hover(this, Potion, HoverDelays.FramesFor(HoverActionDelay.Delayed) * 3, new NoShopPricing());
         Assert.AreEqual(Potion, popup.Shown);
     }
 
@@ -168,11 +190,11 @@ public sealed class ItemHoverDetailsTests
     {
         var (hover, _, popup) = Build();
         hover.IsDragHeld = true;
-        hover.Hover(this, Potion, ItemHoverDetails.DetailsDelayFrames * 2, new NoShopPricing());
+        hover.Hover(this, Potion, HoverDelays.FramesFor(HoverActionDelay.Delayed) * 2, new NoShopPricing());
         hover.IsDragHeld = false;
         hover.EndHover(this);
 
-        hover.Hover(this, Potion, ItemHoverDetails.DetailsDelayFrames, new NoShopPricing());
+        hover.Hover(this, Potion, HoverDelays.FramesFor(HoverActionDelay.Delayed), new NoShopPricing());
 
         Assert.AreEqual(Potion, popup.Shown);
     }

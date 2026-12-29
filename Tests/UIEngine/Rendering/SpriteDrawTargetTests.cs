@@ -25,6 +25,8 @@ public sealed class SpriteDrawTargetTests
             TransformedDraws.Add((position, source, color, rotation, origin, scale, effects, style));
 public void FillRectangle(Rectangle destination, Color color, SpriteDrawStyle style) =>            Rectangles.Add((destination, null, color, style));        public void FillRectangle(Vector2 position, Vector2 size, float rotation, Vector2 normalizedOrigin, Color color, SpriteDrawStyle style) =>            TransformedDraws.Add((position, null, color, rotation, normalizedOrigin, size, SpriteEffects.None, style));
 
+        public void FillDisc(Vector2 centre, float radius, Color color, SpriteDrawStyle style) => TransformedDraws.Add((centre, null, color, 0f, Vector2.Zero, new Vector2(radius * 2f), SpriteEffects.None, style));
+
         public void FillDiamond(Vector2 topLeft, Vector2 size, Color color, SpriteDrawStyle style) =>
             TransformedDraws.Add((topLeft, null, color, 0f, Vector2.Zero, size, SpriteEffects.None, style));
 

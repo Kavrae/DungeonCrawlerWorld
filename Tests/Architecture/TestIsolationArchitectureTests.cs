@@ -20,13 +20,13 @@ public sealed partial class TestIsolationArchitectureTests
     private static readonly Dictionary<string, (int Count, string Reason)> AllowedMachinePaths = new()
     {
         ["Tests/Architecture/RepositoryProjects.cs"] = (1, "Skips the Log folder when listing project files."),
-        ["Tests/GameTests/Bootstrap/ModContentTests.cs"] = (3, "Checks where the player folders are, reading nothing in them."),
+        ["Tests/GameTests/Bootstrap/ModContentTests.cs"] = (2, "Checks where the player folders are, reading nothing in them."),
     };
 
     [GeneratedRegex(@"\bThread\.Sleep\b")]
     private static partial Regex ThreadSleep();
 
-    [GeneratedRegex(@"""Log""|""Log[/\\]|\bLocalApplicationData\b|\bPlayerFolders\b")]
+    [GeneratedRegex(@"""Log""|""Log[/\\]|\bLocalApplicationData\b|\bPlayerFolders\.Default\b")]
     private static partial Regex MachinePath();
 
     [GeneratedRegex(@"(?<![:""])//.*$", RegexOptions.Multiline)]

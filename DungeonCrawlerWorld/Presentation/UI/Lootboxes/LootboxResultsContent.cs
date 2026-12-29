@@ -136,7 +136,7 @@ public sealed class LootboxResultsContent(
 
         var hoveredFrames = _hoverTimer.Update(candidate);
 
-        if (candidate is null || hoveredFrames < PopupChrome.HoverTooltipDelayFrames || !itemCatalog.TryGet(candidateReward.ItemDefinitionId, out var definition))
+        if (candidate is null || hoveredFrames < HoverDelays.FramesFor(HoverActionDelay.Immediate) || !itemCatalog.TryGet(candidateReward.ItemDefinitionId, out var definition))
         {
             tooltipController.Hide(this);
             return;

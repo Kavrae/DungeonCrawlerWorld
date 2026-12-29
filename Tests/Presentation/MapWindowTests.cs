@@ -1748,6 +1748,47 @@ public sealed class MapWindowTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void WithWalkIntoRangeOff_AUseOutOfRange_LandsAsFarAsItReaches_AsThePreviewShows(bool isRepress)
+    {
+        var hoveredTile = new Vector3Int(106, 100, 0);
+        var (harness, _, _) = BuildArmedNearWalls();
+        harness.ActionTargetingController.WalksIntoRange = false;
+        var screenPosition = ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, hoveredTile);
+        harness.MapWindow.UpdateHoveredTile(screenPosition);
+        Assert.IsNull(harness.ActionTargetingController.HoveredWalkAimTile);
+
+        if (isRepress)
+        {
+            harness.ActionTargetingController.HandleHotkeySlotPress(HotkeySlot.Slot5);
+        }
+        else
+        {
+            harness.MapWindow.HandleClick(screenPosition, global::UIEngine.Input.KeyModifiers.Alt);
+        }
+
+        Assert.AreEqual(new Vector3Int(103, 100, 0), PendingActionsOf(harness).GetReadonly(PlayerEntityId).Selection.AimedTile);
+        Assert.IsFalse(harness.PlayerMovement.Walk!.IsWalking);
+    }
+
+    [TestMethod]
+    public void WithWalkIntoRangeOff_PressingACorpseOutOfReachWithNothingArmed_StillWalksToIt()
+    {
+        var harness = TestMapWindows.Create(300, 300, 1, new Vector3Int(100, 100, 0));
+        UnlockPlayer(harness.ComponentManager);
+        harness.ActionTargetingController.WalksIntoRange = false;
+        harness.MapWindow.OnOpenContainerRequested = static (_, _) => { };
+        var corpsePosition = new Vector3Int(105, 100, 0);
+        PlaceCorpse(harness.World, harness.ComponentManager, corpsePosition);
+        harness.World.EntityKeys.Issue(CorpseEntityId);
+
+        harness.MapWindow.HandlePress(ComputeScreenPositionForMapPosition(harness.MapWindow, harness.MapViewState, corpsePosition), global::UIEngine.Input.KeyModifiers.None);
+
+        Assert.IsTrue(harness.PlayerMovement.Walk!.IsWalking);
+    }
+
+    [TestMethod]
     public void ARepressAimedDeepInRock_StaysArmed_AndSaysWhy()
     {
         var rockCentre = new Vector3Int(108, 100, 0);
@@ -2063,7 +2104,7 @@ public sealed class MapWindowTests
         componentManager.Merge(PlayerEntityId, new ActionHotkeyBindingComponent(HotkeySlot.Slot4, TestActionId));
         PressKeys(mapWindow, new KeyboardState(Keys.D4), new KeyboardState());
 
-        mapWindow.HandleEscape();
+        Assert.IsTrue(mapWindow.HandleEscape());
 
         Assert.IsNull(mapViewState.ArmedActionId);
         Assert.IsNull(mapViewState.ArmedSlot);
@@ -2102,8 +2143,8 @@ public sealed class MapWindowTests
         var (_, mapViewState, mapWindow, _, _) = BuildMapWindowWithPlayerAndActions(300, 300, 1, new Vector3Int(100, 100, 0));
 
         mapWindow.HandleRightClickTap(new Point(0, 0));
-        mapWindow.HandleEscape();
 
+        Assert.IsFalse(mapWindow.HandleEscape(), "Left for the options menu.");
         Assert.IsNull(mapViewState.ArmedActionId);
     }
 
@@ -2460,7 +2501,7 @@ public sealed class MapWindowTests
         Assert.AreEqual(corpsePosition, movements.GetReadonly(PlayerEntityId).TargetMapPosition);
         Assert.IsEmpty(opened, "It opens once the footprints touch, not before.");
 
-        mapWindow.HandleEscape();
+        Assert.IsTrue(mapWindow.HandleEscape());
         Assert.IsNull(movements.GetReadonly(PlayerEntityId).TargetMapPosition);
 
         mapWindow.TryOpenEntityContextMenuAt(screenPosition);
@@ -2688,7 +2729,7 @@ public sealed class MapWindowTests
         Assert.IsFalse(harness.PlayerMovement.Walk!.IsWalking);
         Assert.AreEqual("Test Ranged", harness.PlayerMovement.ArrivalLabel);
 
-        Assert.IsTrue(isEscape ? harness.PlayerMovement.StopWalking() : harness.PlayerMovement.StopWalkingToUse());
+        Assert.IsTrue(isEscape ? harness.MapWindow.HandleEscape() : harness.PlayerMovement.StopWalkingToUse());
 
         Assert.IsNull(harness.PlayerMovement.ArrivalLabel);
         Assert.IsFalse(harness.PlayerMovement.StopWalkingToUse());

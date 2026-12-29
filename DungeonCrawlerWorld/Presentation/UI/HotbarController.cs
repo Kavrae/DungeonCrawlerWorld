@@ -75,7 +75,7 @@ public sealed class HotbarController
     /// <summary>Called by UiInputController every frame with its own hit-test result -- null if the cursor isn't over a bound hotbar slot, or during an active drag (see UiInputController's own suppression). Also drives the summary popup (see UpdateSummary) every call, not just when candidateSlot itself changes -- MapViewState.ArmedSlot can change from elsewhere (see ActionTargetingController), and this is the only place ticked every frame that knows to check for it.</summary>
     public void UpdateHover(HotkeySlot? candidateSlot)
     {
-        _mapViewState.HoverSlot = _hoverTimer.Update(candidateSlot) >= PopupChrome.HoverTooltipDelayFrames ? candidateSlot : null;
+        _mapViewState.HoverSlot = _hoverTimer.Update(candidateSlot) >= HoverDelays.FramesFor(HoverActionDelay.Delayed) ? candidateSlot : null;
 
         UpdateSummary();
     }

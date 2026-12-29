@@ -29,6 +29,9 @@ public sealed class AbilityScoreWindowController(
     private WindowLifecycle<AbilityScoreWindow> _slot = null!;
     private UiLayerStack _layers = null!;
 
+    /// <summary>The open Ability Scores window, if any.</summary>
+    public AbilityScoreWindow? Window => _slot.Window;
+
     /// <summary>Opens the Ability Scores window, or closes it if it is open -- the Ability Scores menu command.</summary>
     public void ToggleAbilityScoreWindow() => _slot.Toggle();
 

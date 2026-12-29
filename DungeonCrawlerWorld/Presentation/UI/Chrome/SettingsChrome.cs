@@ -1,0 +1,40 @@
+using Microsoft.Xna.Framework;
+
+namespace Presentation.UI.Chrome;
+
+/// <summary>The Settings window's sizes -- see HudChrome's own doc comment for why these are plain mutable fields rather than readonly.</summary>
+public static class SettingsChrome
+{
+    /// <summary>Tall enough for every tab, none of which scrolls.</summary>
+    public static Vector2 WindowSize = new(560, 300);
+
+    /// <summary>The space around a tab's rows.</summary>
+    public static float Padding = 12f;
+
+    /// <summary>How far from a row's left edge its control starts, after the setting's name.</summary>
+    public static float ControlLeft = 200f;
+
+    public static float LineHeight = 24f;
+
+    /// <summary>The space between two settings.</summary>
+    public static float RowGap = 16f;
+
+    /// <summary>The space between the parts of one setting's row.</summary>
+    public static float PartGap = 6f;
+
+    /// <summary>How tall the note under a setting is: three lines of NoteFontSize.</summary>
+    public static float NoteHeight = 54f;
+
+    public static float NumberWidth = 70f;
+
+    /// <summary>The body of the question Move Existing asks.</summary>
+    public static Vector2 MoveQuestionSize = new(520, 260);
+
+    public static Vector2 ResetButtonSize = new(150, 28);
+
+    /// <summary>The space between the Reset button and the text at its right.</summary>
+    public static float ResetTextGap = 12f;
+
+    public static int FontSize = 14;
+    public static int NoteFontSize = 12;
+}

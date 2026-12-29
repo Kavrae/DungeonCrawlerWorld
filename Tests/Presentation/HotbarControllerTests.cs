@@ -121,6 +121,29 @@ public sealed class HotbarControllerTests
         Assert.AreEqual("Test Self Spell", parts.Tooltip.TitleText.Text);
     }
 
+    [TestMethod]
+    public void AHoveredSlotsSummary_WaitsTheDelayThePlayerSet()
+    {
+        HoverDelays.SetDelayedSeconds(2);
+        try
+        {
+            var parts = BuildParts(new MenuCommandCatalog());
+            var delayFrames = HoverDelays.FramesFor(HoverActionDelay.Delayed);
+            for (var frame = 1; frame < delayFrames; frame++)
+            {
+                parts.Controller.UpdateHover(HotkeySlot.Slot1);
+            }
+
+            Assert.IsFalse(parts.Tooltip.IsVisible);
+            parts.Controller.UpdateHover(HotkeySlot.Slot1);
+            Assert.IsTrue(parts.Tooltip.IsVisible);
+        }
+        finally
+        {
+            HoverDelays.SetDelayedSeconds(HoverDelays.DefaultDelayedSeconds);
+        }
+    }
+
     private static Button MenuOption(ContextMenuController contextMenuController, string label) =>
         contextMenuController.Dropdowns.Menu.ChildElements.OfType<Button>().Single(button => MenuRows.LabelOf(button) == label);
 

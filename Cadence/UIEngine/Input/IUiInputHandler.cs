@@ -19,6 +19,10 @@ public interface IUiInputHandler
     /// <summary>A fresh Escape press, after an open context menu takes it and before any window is closed -- true consumes it, so no window closes (a mode the application ends on Escape).</summary>
     bool TryConsumeEscape() => false;
 
+    /// <summary>A fresh Escape press that found nothing to cancel or close -- where an application opens its own menu. The press is spent: holding it on closes nothing.</summary>
+    /// <remarks>Not called while a menu window is open, one that can't be closed included.</remarks>
+    void OnEscapeUnused() { }
+
     /// <summary>A left press at position, before anything is hit-tested or focused -- true consumes it, so nothing else sees the press.</summary>
     bool TryConsumePress(Point position) => false;
 

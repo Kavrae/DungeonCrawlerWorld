@@ -11,7 +11,7 @@ GameLoop code) -- built in a past session, just never reflected back into the TO
   the old `Inventory.IsAnyWindowOpen` still exist but neither is read by `GameLoop` anymore.
 - `OpenMenuWindow(window)`/`CloseMenuWindow(window)` -- any window opts in with one call each way.
   4 consumers: `NotificationCenter` (System notifications), `WindowLifecycle<T>.Open` (Inventory,
-  Ability Score). A future Equipment/Options menu needs zero new modality code.
+  Ability Score, the options menu and its Settings window). A future Equipment window needs zero new modality code.
 - Input blocking, gated by `IsMenuModeActive`: mouse (`TryHitTestInteraction` -- only ContextMenu tier,
   open menu windows, `User`/`Tooltip`, and `MarkMenuModeExempt` elements are reachable), keyboard
   (`RouteHotkeysToFocusedElement` via `IsReachableDuringMenuMode`), Escape (`BroadcastToElements` sweep
@@ -26,7 +26,9 @@ GameLoop code) -- built in a past session, just never reflected back into the TO
    Inventory + Ability Scores) stay independently clickable. Deliberate; a future window needing true
    exclusivity needs its own mechanism.
 2. Escape only dismisses the topmost menu window (`TopmostMenuWindow`, raise-to-front order) -- the one
-   place menu-window exclusivity does apply.
+   place menu-window exclusivity does apply. An Escape that cancelled and closed nothing goes to
+   `IUiInputHandler.OnEscapeUnused` (the options menu), so `Element.OnEscapeAction` must return whether
+   it did something; holding that press closes nothing, or it would close what it opened.
 3. `MapWindow.IsPaused` (Space) stays separate and non-dimming -- a tactical freeze, not "a panel is
    open"; conflating the two would block using the hotbar/inventory while paused.
 4. No `UiLayer` tier that can be hit is needed above `ContextMenu` for menu mode -- every menu window is treated

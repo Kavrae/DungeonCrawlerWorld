@@ -147,14 +147,14 @@ public sealed class RecordRowTests
         var shown = new List<string>();
         foreach (var symbol in SymbolsOf(row))
         {
-            Hover(symbol.Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
+            Hover(symbol.Rectangle.Center, HoverDelays.FramesFor(HoverActionDelay.Immediate));
             Assert.IsTrue(_tooltip.IsVisible);
             shown.Add(_tooltip.OriginalText);
         }
 
         CollectionAssert.AreEqual(new[] { "Replaced by Scroll of Healing", "Has errors" }, shown);
 
-        Hover(NameOf(row).Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
+        Hover(NameOf(row).Rectangle.Center, HoverDelays.FramesFor(HoverActionDelay.Immediate));
         Assert.AreEqual(longName, _tooltip.OriginalText);
     }
 

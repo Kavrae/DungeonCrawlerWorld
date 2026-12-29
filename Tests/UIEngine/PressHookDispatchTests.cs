@@ -32,7 +32,25 @@ public sealed class PressHookDispatchTests
 
         protected override void OnContentPressHeldAction(Point mousePosition, bool isDrag) => Events.Add($"Held ({mousePosition.X}, {mousePosition.Y}){(isDrag ? " drag" : "")}");
 
-        protected override void OnContentPressReleasedAction(Point mousePosition) => Events.Add($"Released ({mousePosition.X}, {mousePosition.Y})");
+        protected override void OnContentPressReleasedAction(Point mousePosition, bool isDrag) => Events.Add($"Released ({mousePosition.X}, {mousePosition.Y})");
+
+        public bool TakesRightPresses { get; set; }
+
+        protected override bool TakesRightPress => TakesRightPresses;
+
+        protected override void OnRightPressAction(Point mousePosition, KeyModifiers modifiers) => Events.Add($"Right press ({mousePosition.X}, {mousePosition.Y}) {modifiers}");
+
+        protected override void OnRightPressHeldAction(Point mousePosition, bool isDrag) => Events.Add($"Right held{(isDrag ? " drag" : "")}");
+
+        protected override void OnRightPressReleasedAction(Point mousePosition, bool isDrag) => Events.Add($"Right released{(isDrag ? " drag" : "")}");
+
+        protected override void OnRightDragStartAction() => Events.Add("Right drag start");
+
+        protected override bool OnRightClickTapAction(Point position)
+        {
+            Events.Add("Right tap");
+            return true;
+        }
 
         protected override bool OnContentClickAction(Point mousePosition)
         {
@@ -94,6 +112,39 @@ public sealed class PressHookDispatchTests
         controller.Update(NoKeys, Mouse(PressPosition, ButtonState.Pressed));
 
         CollectionAssert.AreEqual(new[] { "Press (25, 25) None", "Held (28, 25)", "Held (29, 25) drag", "Held (25, 25) drag" }, element.Events);
+    }
+
+    private static MouseState RightMouse(Point position, ButtonState rightButton) =>
+        new(position.X, position.Y, 0, ButtonState.Released, ButtonState.Released, rightButton, ButtonState.Released, ButtonState.Released);
+
+    [TestMethod]
+    public void ARightPressTaken_IsHeldAndReleased_WithNoTapOrClick()
+    {
+        var (controller, element) = Build(services => new PressRecordingElement(services) { TakesRightPresses = true });
+
+        controller.Update(NoKeys, Mouse(PressPosition));
+        controller.Update(new KeyboardState(Keys.LeftShift), RightMouse(PressPosition, ButtonState.Pressed));
+        controller.Update(NoKeys, RightMouse(PressPosition, ButtonState.Pressed));
+        controller.Update(NoKeys, RightMouse(new Point(40, 25), ButtonState.Released));
+
+        CollectionAssert.AreEqual(new[] { "Right press (25, 25) Shift", "Right held", "Right released drag" }, element.Events);
+        Assert.IsTrue(element.IsFocused);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void ARightPressNotTaken_OrOnADisabledElement_StaysADragOrTap(bool isEnabled)
+    {
+        var (controller, element) = Build(services => new PressRecordingElement(services) { TakesRightPresses = !isEnabled });
+        element.Enabled = isEnabled;
+
+        controller.Update(NoKeys, Mouse(PressPosition));
+        controller.Update(NoKeys, RightMouse(PressPosition, ButtonState.Pressed));
+        controller.Update(NoKeys, RightMouse(PressPosition, ButtonState.Released));
+
+        CollectionAssert.AreEqual(isEnabled ? new[] { "Right drag start", "Right tap" } : ["Right drag start"], element.Events);
+        Assert.IsFalse(element.IsFocused);
     }
 
     [TestMethod]

@@ -1,3 +1,4 @@
+using Engine.Settings;
 using Game.Modules.Shops;
 using Game.Admin;
 using Game.Bootstrap;
@@ -12,6 +13,7 @@ using Presentation.UI.FloatingText;
 using Presentation.UI.Inventory;
 using Presentation.UI.Looting;
 using Presentation.UI.Menus;
+using Presentation.UI.Options;
 using Presentation.UI.Shops;
 using Presentation.UI.Targeting;
 using Presentation.UI.Trade;
@@ -32,7 +34,9 @@ public static class ElementFactoryRegistry
         PlayerItemDrops playerItemDrops,
         ShopCommands shopCommands,
         MenuCommandCatalog menuCommands,
-        ActionHoverDetails actionHoverDetails)
+        ActionHoverDetails actionHoverDetails,
+        UserSettingsStore settings,
+        PlayerSaveLocation saveLocation)
     {
         var elementPool = uiEngineContext.ElementPoolService;
         var mapViewState = shellServices.MapViewState;
@@ -84,6 +88,8 @@ public static class ElementFactoryRegistry
         elementPool.RegisterFactory(() => new RarityFrameElement(services, sprites));
         elementPool.RegisterFactory(() => new HotbarSlotElement(services));
         elementPool.RegisterFactory(() => new ActionsWindow(services, new ActionsWindowServices(views.ActionStateView, views.HotkeyBindingView, views.EntityActions, menuCommands, catalogs.GameplayTags, gameSession.SimulationClock, actionTargetingController, mapViewState, contextMenuController, actionHoverDetails, gridViews.Actions)));
+        elementPool.RegisterFactory(() => new OptionsMenuWindow(services, menuCommands, views.HotkeyBindingView, world));
+        elementPool.RegisterFactory(() => new SettingsWindow(services, settings, saveLocation));
         elementPool.RegisterFactory(() => new ActionDetailsWindow(services, EffectTextNames.Of(catalogs, views.ActionSourceNaming), views.ActivationPreviews, new ActionDetailsUser(views.ActionStateView, world)));
         elementPool.RegisterFactory(() => new ActionCell(services, sprites));
         elementPool.RegisterFactory(() => new ShopItemStackCell(services, sprites));

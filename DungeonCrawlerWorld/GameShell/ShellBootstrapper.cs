@@ -1,6 +1,7 @@
 ﻿using Engine.Diagnostics;
 using Engine.ECS.Context;
 using Engine.Events;
+using Engine.Settings;
 using Game.Bootstrap;
 using Game.Modules.Movement.Components;
 using Game.Notifications;
@@ -11,6 +12,7 @@ using Microsoft.Xna.Framework.Input;
 using Presentation.Input;
 using Presentation.Input.DragDrop;
 using Presentation.MapRendering;
+using Presentation.Settings;
 using Presentation.UI;
 using Presentation.UI.AbilityScores;
 using Presentation.UI.Actions;
@@ -22,6 +24,7 @@ using Presentation.UI.Inventory;
 using Presentation.UI.Shops;
 using Presentation.UI.Menus;
 using Presentation.UI.Notifications;
+using Presentation.UI.Options;
 using UIEngine.Bootstrap;
 using UIEngine.Input;
 using UIEngine.UI;
@@ -38,10 +41,13 @@ public static class ShellBootstrapper
     /// <param name="worldSession">The game session the shell shows, and the app-owned pieces around it.</param>
     /// <param name="screenSize"></param>
     /// <param name="mapTileScale">Pixels a map tile is drawn at (GameMapView.DefaultTileScale unless the game was asked for another).</param>
+    /// <param name="exitGame">Closes the game: the options menu's Exit Game.</param>
+    /// <param name="playerStartup">The player's settings, opened with PlayerSettings.All, where their files are, and what to tell them about that.</param>
     /// <param name="diagnostics">What the Diagnostics window (F3) reads its rates, gauges and leak findings from; null shows only what the window reads from the session itself.</param>
     /// <returns></returns>
-    public static ShellContext Build(UiEngineContext uiEngine, WorldSessionContext worldSession, Vector2 screenSize, int mapTileScale, DiagnosticsEngine? diagnostics = null)
+    public static ShellContext Build(UiEngineContext uiEngine, WorldSessionContext worldSession, Vector2 screenSize, int mapTileScale, Action exitGame, PlayerStartup playerStartup, DiagnosticsEngine? diagnostics = null)
     {
+        var settings = playerStartup.Settings;
         HudChrome.ResolveLayout(screenSize);
 
         var gameSession = worldSession.GameSession;
@@ -86,6 +92,7 @@ public static class ShellBootstrapper
             gameSession.SimulationClock,
             itemDropPlacement,
             menuCommands);
+        _ = new PlayerSettingsApplier(settings, mapViewState, actionTargetingController);
         var playerMovementController = new PlayerMovementController(commands.PlayerCommands, views.PlayerWalk, shellServices.Camera);
         var playerItemDrops = new PlayerItemDrops(actionTargetingController);
         var dropCursorText = new DropCursorText(shellServices.CursorTextContent, actionTargetingController);
@@ -100,7 +107,7 @@ public static class ShellBootstrapper
         var dragGhostContent = new DragGhostContent(pointerState, actionTargetingController, world, views.ActionStateView, catalogs.ItemCatalog, views.InventoryView, views.CurrencyView, uiEngine.FontService, uiEngine.SpriteSheetService, menuCommands, dropCursorText);
 
         var shopCommands = commands.ShopCommands.WithTradeOffers(worldSession.ReservedEntityIds.TradeOfferPlayerEntityId, worldSession.ReservedEntityIds.TradeOfferShopEntityId);
-        ElementFactoryRegistry.RegisterAll(uiEngine, gameSession, worldSession.AdminTools, shellServices, actionTargetingController, playerMovementController, playerItemDrops, shopCommands, menuCommands, actionDetails.HoverDetails);
+        ElementFactoryRegistry.RegisterAll(uiEngine, gameSession, worldSession.AdminTools, shellServices, actionTargetingController, playerMovementController, playerItemDrops, shopCommands, menuCommands, actionDetails.HoverDetails, settings, playerStartup.CreateSaveLocation());
 
         contextMenuController.Dropdowns.Initialize(uiLayers);
         tooltipController.Initialize(uiEngine.ElementPoolService, uiLayers);
@@ -144,6 +151,7 @@ public static class ShellBootstrapper
 
         var targetingModeSwitch = new TargetingModeSwitch(mapViewState, views.ActionStateView, world, shellServices.CursorTextContent);
         BuiltInMenuCommands.Register(menuCommands, healthController, actionsController, itemWindows.Inventory, abilityScoreController, targetingModeSwitch);
+        var optionsMenu = new OptionsMenuController(uiEngine.ElementPoolService, uiLayers, screenSize, menuCommands, exitGame);
         var mapClickCursorText = new MapClickCursorText(shellServices.CursorTextContent, mapWindow, uiLayers);
         IUiInputHandler[] inputHandlers =
         [
@@ -154,6 +162,7 @@ public static class ShellBootstrapper
             new SelectAllItemsInputHandler(pointerState, uiLayers, mapViewState.ItemSelection),
             new ComparisonInputHandler(itemWindows.ItemComparison),
             new ComparisonInputHandler(actionDetails.Comparison),
+            new OptionsMenuInputHandler(optionsMenu),
             new HotbarInputHandler(hotbarController),
             new ActivationRefusalInputHandler(),
             new MapClickRefusalInputHandler(mapClickCursorText),
@@ -182,6 +191,7 @@ public static class ShellBootstrapper
         var inputController = new UiInputController(uiLayers, screenSize, pointerState, inputHandlers, contentDropHandlers, contextMenuController.Dropdowns, tooltipController);
         inputController.SetDefaultFocusElement(mapWindow);
         inputController.FocusElement(mapWindow);
+        optionsMenu.FocusElement = inputController.FocusElement;
 
         // See MapWindow.IsTakingTypedText's own doc comment -- Space must not pause the game
         // while typed characters are going to a text box or an open list's type-ahead search.
@@ -202,6 +212,11 @@ public static class ShellBootstrapper
         // open -- DynamicHUD tier, the same tier NotificationCenter's own popups already use,
         // not Base/StaticHUD.
         questTriggerWindow.Clicked += _ => inputController.FocusElement(OpenQuestComposer(uiEngine.ElementPoolService, notificationCenter, uiLayers));
+
+        foreach (var notice in playerStartup.Notices)
+        {
+            notificationCenter.AddNotification(NotificationCategory.System, notice.Text, title: notice.Title);
+        }
 
         return new ShellContext(mapWindow, notificationCenter, uiLayers, inputController, new UiLayerHost(uiLayers, uiEngine.RenderService), mapClickCursorText);
     }

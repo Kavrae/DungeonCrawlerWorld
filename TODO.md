@@ -3227,7 +3227,7 @@ How:
 
 #### QuickCast mode
 
-A hotbar mode, chosen by the Activation Style setting ("Options menu", Global), where an action is aimed while its key
+A hotbar mode, chosen by "Activation Style setting" (Low), where an action is aimed while its key
 is held and lands when the key is let go:
 - **Holding** a hotbar slot's key arms its action.
 - **Releasing** the key while the cursor is over a valid target activates it there.
@@ -4003,7 +4003,7 @@ so the playback layer is there; what's missing is everything around it:
   camera centre, with a max audible distance. Nothing outside Local plays.
 - **Concurrency limits:** at most N instances of a sound (or of a group like "hits") at once, dropping
   the quietest or oldest -- otherwise a 20-goblin fight is 20 overlapping hit sounds.
-- **Volume categories:** master, music, effects, UI, ambient -- each a `Slider` on the Options menu,
+- **Volume categories:** master, music, effects, UI, ambient -- each a `Slider` in the Settings window,
   persisted with the other settings. Ducking (lowering music during a boss roar) is a later nicety.
 - **Music:** looping tracks with crossfades, chosen by context (exploring, combat, shop, boss).
 - Headless benchmark runs never load or play audio.
@@ -4360,54 +4360,14 @@ message, with the full exception available on demand. The start menu itself is a
 -- start menu, session states, floor transitions" (Game, Medium). Failures should also go to the log
 ("Debug/event logging with levels", Global) rather than only `Console.Error`.
 
-#### Options menu
 
-No settings screen exists -- Escape currently does nothing. Wanted: Escape (global, unconditional, same
-as Tab) opens it, and the game pauses while open -- just `OpenMenuWindow`/`CloseMenuWindow` (see Pause
-modality, `IMPLEMENTATION-NOTES.md`), no new modality code needed. Settings it changes are saved to
-the user layer of "Layered config files" (Global); Unreal's equivalent is `UGameUserSettings`, one
-object holding user-changeable options, loaded from and saved to the user's `GameUserSettings.ini`
-with `ApplySettings`/`SaveSettings`.
+#### Activation Style setting
 
-Settings it holds:
-- **Default Targeting Mode** -- Ground or Target (default Ground). `MapViewState.TargetingMode` is set to the
-  selected value on startup; a tap of T still switches it for the rest of the
-  session without changing the setting.
-- **Walk Into Range** -- On or Off (default On). On is today's: a click with something armed that can't land from where
-  the player stands walks into range and uses it on arrival (`MapWindow.OnContentClickAction`, `PlayerWalk`'s Aim
-  walks). Off makes every armed click behave as a Shift-click does (stand and use: as far as reach goes toward the
-  click, `ActionTargetingController.TryConfirmActivationInPlace`), so a cast never walks the player anywhere -- the MOBA
-  complaint of a cast out of range walking into danger. Low priority.
-- **Mouse buttons** -- rebinding the left and right buttons' map gestures: which button walks (a press, a hold, a click
-  on a container or creature) and which confirms, cancels and opens the context menu, so a player can move on the right
-  button as in League of Legends. Every gesture keeps one path whichever button runs it (`MapWindow`'s press, click and
-  right-click hooks); the modifiers (Shift to stand and use, Alt to Force Move, Ctrl to inspect) go with the gesture,
-  not the button. Low priority.
-- **Activation Style** -- Manual or QuickCast (default Manual), a radio button group. Manual is today's hotbar: a
-  press arms the slot, and a click or a second press confirms it. QuickCast is "QuickCast mode" (Presentation, High):
-  holding the key arms it, and releasing it over a valid target activates it. Hovering over an option's text or its
-  radio button shows a tooltip explaining that option.
-- **Log File Expiration** -- how many days of each log's dated files are kept (default 31,
-  `RollingLogTarget.RetentionDays`, which every host passes today as `DefaultRetentionDays`). Read by `StartupCleanup` at the next start, which is the only
-  place old log files are deleted; writing a log (`RollingLogFile`) never deletes anything.
-- **Save Location** -- the parent folder of the log, mods and saves folders. Today logs live apart from the other two:
-  logs under the repository's `Log/` (`GameLoop.FindProjectRoot`, `RepositoryPaths.LogDirectory`), mods and saves under
-  `%LocalAppData%\DungeonCrawlerWorld` (`PlayerFolders.Mods`, `PlayerFolders.Saves`). All three are read before
-  anything else at startup (logs opened and pruned, mods loaded, the save opened and compacted), so a change takes
-  effect on the next start, and the setting itself has to be read from somewhere that doesn't move with it.
-- **Hover Delay** -- how long the pointer rests before a Delayed hover action opens (default 1.5 seconds). Every hover
-  action declares which kind it is through an enum (e.g. `HoverActionDelay`: `Immediate`, `Delayed`) rather than
-  holding its own delay:
-  - **Immediate** -- short tooltips (resource bars, health rows, ability scores, loot box results, text boxes). Keep the
-    hard-coded 0.4 s (`PopupChrome.HoverTooltipDelayFrames`); not a setting.
-  - **Delayed** -- the larger hover actions: Item Details over an item cell (today its own constant,
-    `ItemHoverDetails.DetailsDelayFrames`, 1.5 s) and the hotbar slot summary (today on the 0.4 s tooltip delay, so it
-    moves to 1.5 s). They read this setting, stored in seconds and converted to frames with
-    `GameTiming.FramesForSeconds`.
-  What shows at once (an item's name above the cursor) is neither kind and is unaffected.
-
-Activation Style and Default Targeting Mode are each a `RadioGroup`, whose options carry their own tooltips
-(IMPLEMENTATION-NOTES "Radio group and slider").
+Goes on the Settings window's Gameplay tab (IMPLEMENTATION-NOTES "User settings"), and needs "QuickCast mode" (High) for its second option. Manual
+or QuickCast (default Manual), a `RadioGroup` (IMPLEMENTATION-NOTES "Radio group and slider"):
+- **Manual** is today's hotbar: a press arms the slot, and a click or a second press confirms it.
+- **QuickCast** is "QuickCast mode": holding the key arms it, and releasing it over a valid target activates it.
+- Hovering over an option's text or its radio button shows a tooltip explaining that option.
 
 #### Display settings: window size, fullscreen and vsync
 
@@ -4422,8 +4382,8 @@ fullscreen. Vsync is left at the framework's default with no way to change it.
   against the 60 fps limit, and decide whether how far the player can see may depend on their monitor.
 - **Vsync:** on or off. The simulation counts fixed steps, so neither may change its speed.
 - **Confirm a mode change,** going back by itself after a few seconds if the player doesn't answer.
-- Needs "Options menu" (above) and "Layered config files" (Global), and is read before the window opens. Goes with "UI
-  scale option" (Accessibility).
+- A tab of its own in the Settings window (IMPLEMENTATION-NOTES "User settings"). It is read before the game's window opens,
+  as `PlayerStartupSettings` already are. Goes with "UI scale option" (Accessibility).
 
 **Engine reference:** Unreal's `UGameUserSettings` holds resolution, fullscreen mode, vsync and frame limit, with
 `ConfirmVideoMode` and `RevertVideoMode` for the confirmation. Godot has `DisplayServer.window_set_mode` and
@@ -4431,23 +4391,22 @@ fullscreen. Vsync is left at the framework's default with no way to change it.
 
 #### Floating text settings on the options menu
 
-Needs Options menu (above). Settings for the Floating Text feature (`IMPLEMENTATION-NOTES.md`, "Floating Text"): a master
+Goes in the Settings window. Settings for the Floating Text feature (`IMPLEMENTATION-NOTES.md`, "Floating Text"): a master
 on/off, per-kind toggles (damage taken, healing, regen, status stacks, Dodge/Immune, and later XP/Level
-Up/Skill Up), and possibly text size and duration. Persisted through Data storage (Global) once it
-covers more than window geometry -- specifically its "Layered config files" user layer.
+Up/Skill Up), and possibly text size and duration. Saved as the other settings are (IMPLEMENTATION-NOTES "User settings").
 
 #### Default Item Details mode on the options menu
 
-Needs Options menu (above). A setting, **Default Item Mode**: Simple or Advanced (default Simple). It is the mode Item
+Goes on the Settings window's Gameplay tab. A setting, **Default Item Mode**: Simple or Advanced (default Simple). It is the mode Item
 Details opens in at the start of a session (IMPLEMENTATION-NOTES "Item Details: simple and advanced modes, values as used"). The mode button beside
 Compare still switches it for the rest of the session without changing the setting. Comparison is always Simple,
 whatever the setting.
 
 #### Keybindings page on the options menu
 
-Needs Options menu (above) to live in; `ListView` can hold the list --
-today's hotkeys are hardcoded in `MapWindow.OnHotkeysAction`/`UiInputController`. Would eventually want
-persisted storage for rebinds (see Data storage under Global, which today only covers window geometry).
+Goes on the Settings window's Keybinds tab, which holds the map's mouse buttons (IMPLEMENTATION-NOTES "The map's mouse
+buttons") and doesn't scroll, so the list needs its own `ListView` or window. Today's hotkeys are hardcoded in
+`MapWindow.OnHotkeysAction`/`UiInputController`. Rebinds are saved in the settings file (IMPLEMENTATION-NOTES "User settings"), each as an `InputBinding`.
 Depends on "Input actions and mapping contexts" (High): the page lists input actions per mapping
 context and edits the user's binding layer, the way Unreal's player-mappable keys
 (`UEnhancedInputUserSettings`) work -- rebinds are stored per named mapping, not as a copy of the whole
@@ -4526,7 +4485,7 @@ A player setting for how a hotbar press uses an aimed action or item:
   marked or hovered target, then the nearest within the search distance; Ground mode: the hovered tile), and stays
   armed only when there is no target -- as GW2's "fast cast" and WoW's cast-at-cursor do.
 - Possibly per slot as well as global. Self and Adjacent activations already skip arming the target choice, so they
-  are unaffected. Saved with the other player settings (see "Options menu").
+  are unaffected. Saved with the other player settings (IMPLEMENTATION-NOTES "User settings").
 
 #### UI edit mode: detach window sections, extra hotbars, per-window layout
 
@@ -4540,7 +4499,7 @@ would clutter the screen in play live in a UI edit mode, as FFXIV's HUD Layout d
 - **Extra hotbars:** create hotbars not bound to any hotkey -- click-only, for emergency items and actions or a
   player's own menu bars (any slot already holds a menu command, as the sidebar does).
 - Layouts are saved with "Data storage, starting with window locations and sizes" (Global, High). Related: "Window
-  docking / splitters" and "Options menu".
+  docking / splitters".
 
 ## Global
 
@@ -4783,8 +4742,8 @@ There is no publish profile or script, and nothing has checked that the game run
 - **One command** that makes a self-contained Release folder (no .NET install needed) for each platform supported,
   starting with Windows, then a zip. Run it from CI once "CI step for the performance-filtered tests" (High) exists.
 - **Paths that assume the repository:** `GameLoop.FindProjectRoot` looks for the `.sln` and otherwise uses the exe's
-  folder, so an installed game would write its logs there, which may not be writable. Logs move beside mods and saves
-  in `%LocalAppData%` ("Save Location", Options menu).
+  folder, so an installed game would write its diagnostics reports there, which may not be writable. The player's own
+  log is already beside their mods and saves (IMPLEMENTATION-NOTES "Save location and moving files").
 - **What goes in:** fonts, the master tables, compiled shaders and the art. The spritesheets are local-only and not in git,
   so a build from a clean checkout has no art, and each pack's license has to allow shipping it
   (`Spritesheets/LICENSES.md`).
@@ -4831,17 +4790,15 @@ the session) is `DynamicScene`, see "Save and load Beyond neighborhoods" above.
 
 #### Layered config files
 
-Settings come only from the command line (`CommandLineSettingsSource`), so nothing the player changes
-survives a restart, and there's nowhere to put project defaults other than code. The Options menu,
-floating text settings, keybindings, audio volumes and window layout all need persistence. Add
+Module settings come only from the command line (`CommandLineSettingsSource`), so there's nowhere to put project or mod
+defaults other than code. What the player changes in the Settings window is saved apart from them, by `UserSettingsStore`
+(IMPLEMENTATION-NOTES "User settings"), whose file is written so that it can become the user layer here. Add
 `ISettingsSource`s for files, applied in layers where each later one overrides an earlier one:
 1. Code defaults (`SettingDefinition`).
 2. Game defaults shipped in `Content/` (one file, or one per module).
 3. Each mod's own defaults, in mod load order.
-4. The user's file (written by the Options menu, in the user's app data folder, not the install).
+4. The user's file: `settings.json`, which already holds only what the user changed.
 5. The command line, last, as today.
-- The Options menu writes only what the user changed, into layer 4, so a later default change still
-  reaches settings the user never touched.
 - A malformed file is reported and skipped, never fatal, the way `MalformedEntries` already works.
 - Console variables ("Console variables and console commands", Engine) record which layer last set
   them, so a console change during play isn't written to the user's file unless asked.
@@ -5042,8 +4999,7 @@ at once. Godot and Unreal ship demo projects and templates that new games start 
 
 #### Effect Intensity setting
 
-A user setting on the Options menu ("Options menu", Presentation; saved in the user layer of "Layered
-config files", Global) that reduces visual effect intensity for photosensitive players: **Normal** and
+A setting in the Settings window (IMPLEMENTATION-NOTES "User settings") that reduces visual effect intensity for photosensitive players: **Normal** and
 **Low**. Name it after what it does -- "Effect Intensity" -- and never "epilepsy safe": no game can promise
 that (Game Accessibility Guidelines), and the name would claim it.
 - **Low removes pulsing from every glow.** Every pulse goes through `GlowAnimation.StrengthAt`, so Low
@@ -5086,8 +5042,8 @@ that (Game Accessibility Guidelines), and the name would claim it.
 
 UI sizes are fixed pixels (`HudMetrics`, per-window Chrome constants, `FontChrome` sizes), so the UI is
 small on a 4K display and large on a small laptop, and there's no player control over it. Add a UI
-scale setting (for example 75%–200%) on the Options menu that scales window geometry, fonts and hit
-areas together, persisted with the other settings ("Layered config files", Global). Font sizes must
+scale setting (for example 75%–200%) in the Settings window that scales window geometry, fonts and hit
+areas together, saved with the other settings (IMPLEMENTATION-NOTES "User settings"). Font sizes must
 scale by re-rasterizing at the new size (FontStash already rasterizes on demand), not by stretching
 glyphs. Saved window positions and sizes need storing in unscaled units so changing the scale doesn't
 push windows off screen. Screen reader support is much larger (every element exposing a role, name

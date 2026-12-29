@@ -88,7 +88,7 @@ public sealed class AbilityScoreWindowTests
         var window = OpenWindow();
         var header = MiddleHeader(window);
         var overHeader = header.Rectangle.Center;
-        HoverFor(window, overHeader, PopupChrome.HoverTooltipDelayFrames);
+        HoverFor(window, overHeader, HoverDelays.FramesFor(HoverActionDelay.Immediate));
         Assert.IsTrue(tooltip.IsVisible);
 
         window.Close();
@@ -96,7 +96,7 @@ public sealed class AbilityScoreWindowTests
         window = OpenWindow();
         Assert.AreSame(header, MiddleHeader(window), "Sanity check: the reopened window hovers the same pooled header.");
 
-        HoverFor(window, overHeader, PopupChrome.HoverTooltipDelayFrames - 1);
+        HoverFor(window, overHeader, HoverDelays.FramesFor(HoverActionDelay.Immediate) - 1);
         Assert.IsFalse(tooltip.IsVisible);
         HoverFor(window, overHeader, 1);
         Assert.IsTrue(tooltip.IsVisible);

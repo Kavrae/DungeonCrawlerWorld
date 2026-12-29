@@ -47,7 +47,7 @@ public sealed class MapViewState
     /// <summary>See ArmedActionId/ArmedItemStackInstanceId/ArmedDrop -- shared regardless of which is armed.</summary>
     public HotkeySlot? ArmedSlot;
 
-    /// <summary>The player's targeting mode for every activation that offers one: Ground (default) aims at the tile, Target marks the entity on the confirmed tile. Switched with T (TargetingModeSwitch), kept for the session and not saved yet.</summary>
+    /// <summary>The player's targeting mode for every activation that offers one: Ground (default) aims at the tile, Target marks the entity on the confirmed tile. Starts as the player's Default Targeting Mode setting, which also switches it when changed; T (TargetingModeSwitch) switches it for the session only.</summary>
     public TargetingMode TargetingMode = TargetingMode.Ground;
 
     /// <summary>How far, as a rounded circle (GridDistance.IsWithinRoundedRadius), Target mode looks for a target when none is under the cursor: around the cursor, or around the player with the cursor off the map.</summary>
@@ -55,7 +55,7 @@ public sealed class MapViewState
     public int TargetSearchDistanceTiles = 2;
 
     /// <summary>The hotbar slot currently under the cursor, once HotbarController's hover tracking
-    /// has held on the same bound slot for at least PopupChrome.HoverTooltipDelayFrames -- null the
+    /// has held on the same bound slot for at least HoverActionDelay.Delayed -- null the
     /// instant the cursor moves off that slot (no delay on hiding, only on showing). Takes priority
     /// over ArmedSlot, since a live hover is the most immediate signal of intent.</summary>
     public HotkeySlot? HoverSlot;
@@ -122,6 +122,9 @@ public sealed class MapViewState
     /// touching one.
     /// </summary>
     public ReservedEntityIds? ReservedEntityIds;
+
+    /// <summary>Which mouse button does what on the map.</summary>
+    public MapMouseButtons MouseButtons { get; } = new();
 
     /// <summary>What the player can see: every map reader that names an entity or what a tile holds asks it, and Target mode marks only what it sees (IMPLEMENTATION-NOTES "Field of view and darkness").</summary>
     /// <remarks>The game sets the player's (PlayerMapSight, which sees everything while Admin Mode is on); left as it is, everything is seen.</remarks>

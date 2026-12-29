@@ -141,6 +141,7 @@ public sealed class RadioGroup(ElementServices services)
             button.Configure(this, index, _onColor, _offColor);
             button.SetLabel(option.Label, font, _labelColor);
             button.TooltipText = option.Tooltip;
+            button.FocusBorderColor = FocusBorderColor;
             button.Enabled = option.Enabled;
             _optionButtons.Add(button);
             AddChild(button);

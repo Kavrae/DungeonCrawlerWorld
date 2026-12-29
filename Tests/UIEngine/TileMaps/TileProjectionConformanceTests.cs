@@ -417,6 +417,8 @@ internal sealed class GroundFillRecording : ISpriteDrawTarget
 
     public void FillRectangle(Rectangle destination, Color color, SpriteDrawStyle style) => Fills.Add(new GroundFillShape(destination, IsDiamond: false));
 
+    public void FillDisc(Vector2 centre, float radius, Color color, SpriteDrawStyle style) => throw new AssertFailedException("No tile's ground is a disc.");
+
     public void FillDiamond(Vector2 topLeft, Vector2 size, Color color, SpriteDrawStyle style)
     {
         Assert.IsTrue(IsWholePixel(topLeft) && IsWholePixel(size), $"A diamond at {topLeft} of {size} is not on whole pixels.");

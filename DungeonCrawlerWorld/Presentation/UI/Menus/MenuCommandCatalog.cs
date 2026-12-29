@@ -10,6 +10,9 @@ public sealed class MenuCommandCatalog
     private readonly Dictionary<Guid, MenuCommand> _commandsById = [];
     private readonly List<MenuCommand> _commandsInOrder = [];
 
+    /// <summary>Raised after a command runs, whatever ran it: a hotkey, a slot, a window or a menu.</summary>
+    public event Action<MenuCommand>? CommandRan;
+
     /// <summary>Every command, in the order registered.</summary>
     public IReadOnlyList<MenuCommand> Commands => _commandsInOrder;
 
@@ -32,6 +35,7 @@ public sealed class MenuCommandCatalog
         if (TryGet(menuCommandId, out var command) && command.CanRun())
         {
             command.Run();
+            CommandRan?.Invoke(command);
         }
     }
 }

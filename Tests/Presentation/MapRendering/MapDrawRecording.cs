@@ -49,6 +49,8 @@ internal sealed class MapDrawRecording : ISpriteDrawTarget
         Add($"Fill {Format(destination)} {Format(color)} {Format(style)}");
     }
 
+    public void FillDisc(Vector2 centre, float radius, Color color, SpriteDrawStyle style) => throw new AssertFailedException("The map draws no disc.");
+
     public void FillDiamond(Vector2 topLeft, Vector2 size, Color color, SpriteDrawStyle style)
     {
         var box = new Rectangle((int)topLeft.X, (int)topLeft.Y, (int)size.X, (int)size.Y);

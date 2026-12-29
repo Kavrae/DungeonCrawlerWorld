@@ -21,6 +21,10 @@ namespace Presentation.UI.Looting;
 /// shared with ShopWindowController -- this controller supplies only the LootedComponent marking
 /// and SecondaryInventoryWindow's own ElementOptions/Configure.
 /// </summary>
+/// <remarks>
+/// The player closing this window closes the Inventory window with it, and the other way around. The Inventory window stays
+/// open when something else takes this window away: another container or a shop replacing it, or the container itself going.
+/// </remarks>
 public sealed class SecondaryInventoryWindowController(
     ElementPoolService elementPoolService,
     LootCommands lootCommands,
@@ -30,6 +34,7 @@ public sealed class SecondaryInventoryWindowController(
     ElementGroup itemWindows)
 {
     private TargetedWindowLifecycle<SecondaryInventoryWindow> _slot = null!;
+    private bool _keepsInventoryOpen;
 
     /// <summary>The currently-open secondary/corpse window's own target entity id, if any -- lets InventoryWindowController's own GetSecondaryTargetEntityId (wired by ItemWindowCoordinator) answer "is a secondary window open, and for whom" for the player's own inventory grid's Give/Take menu, without that grid needing a direct reference to this controller.</summary>
     public int? OpenTargetEntityId => _slot.OpenTargetEntityId;
@@ -37,22 +42,52 @@ public sealed class SecondaryInventoryWindowController(
     /// <summary>The open corpse or container window, if any.</summary>
     public SecondaryInventoryWindow? Window => _slot.Window;
 
-    /// <summary>Closes whichever corpse/container window is currently open, if any -- a no-op otherwise. Lets ItemWindowCoordinator enforce "a corpse/container window and a shop window are never open at once" (both cascade off the same player-inventory-window position, so two open together would overlap) without this controller needing any awareness of ShopWindowController.</summary>
-    public void CloseIfOpen() => _slot.CloseIfOpen();
+    /// <summary>Closes whichever corpse/container window is currently open, if any, leaving the Inventory window open -- a no-op otherwise. Lets ItemWindowCoordinator enforce "a corpse/container window and a shop window are never open at once" (both cascade off the same player-inventory-window position, so two open together would overlap) without this controller needing any awareness of ShopWindowController.</summary>
+    public void CloseIfOpen() => KeepingInventoryOpen(_slot.CloseIfOpen);
 
     public void Initialize(UiLayerStack layers)
     {
-        _slot = new TargetedWindowLifecycle<SecondaryInventoryWindow>(inventoryWindowController, layers, contextMenuController, itemWindows, () => { });
+        _slot = new TargetedWindowLifecycle<SecondaryInventoryWindow>(inventoryWindowController, layers, contextMenuController, itemWindows, () =>
+        {
+            if (!_keepsInventoryOpen)
+            {
+                inventoryWindowController.CloseIfOpen();
+            }
+        });
+        inventoryWindowController.WindowClosed += CloseIfOpen;
+    }
+
+    private void KeepingInventoryOpen(Action closeWindow)
+    {
+        _keepsInventoryOpen = true;
+        try
+        {
+            closeWindow();
+        }
+        finally
+        {
+            _keepsInventoryOpen = false;
+        }
     }
 
     /// <summary>
     /// Invoked from a corpse's right-click context menu "Loot" option (see MapWindow.
     /// TryOpenCorpseContextMenuAt). Toggles closed if targetEntityId is already the open target;
-    /// otherwise opens the player's own inventory window (idempotent) alongside a fresh
+    /// (the Inventory window with it); otherwise opens the player's own inventory window (idempotent) alongside a fresh
     /// SecondaryInventoryWindow for targetEntityId -- replacing whichever target was previously open,
     /// if any -- and marks it looted.
     /// </summary>
-    public void OpenLoot(int targetEntityId) => _slot.OpenOrToggle(targetEntityId, mapWindow.CurrentSize, () =>
+    public void OpenLoot(int targetEntityId)
+    {
+        if (_slot.OpenTargetEntityId != targetEntityId)
+        {
+            CloseIfOpen();
+        }
+
+        OpenOrToggle(targetEntityId);
+    }
+
+    private void OpenOrToggle(int targetEntityId) => _slot.OpenOrToggle(targetEntityId, mapWindow.CurrentSize, () =>
     {
         // Only marked once the player's own Inventory window is confirmed open (TargetedWindowLifecycle's
         // own guard) -- no window, no loot actually shown, so nothing should be marked looted either.

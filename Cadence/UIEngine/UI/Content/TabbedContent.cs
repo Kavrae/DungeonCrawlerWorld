@@ -26,7 +26,7 @@ namespace UIEngine.UI.Content;
 /// against the rest of the strip. The tab list itself is rebuildable at runtime via
 /// SetTabs, for a host whose tabs follow data that changes (one tab per tag present, say).
 ///
-/// A right-aligned search box shares the tab row (see _searchBox), debounce-filtering which tab
+/// A right-aligned search box shares the tab row unless showsTabSearch is false (see _searchBox), debounce-filtering which tab
 /// headers are visible by a case-insensitive Label.Contains match -- the default tab (defaultTabIndex: the one a fresh list opens on, "All" in the inventory) always
 /// stays visible regardless of the filter. Filtering only ever changes which header tiles exist;
 /// _tabs/_bodyWindow/_activeTabIndex are untouched, so the active tab's content keeps showing
@@ -37,7 +37,8 @@ namespace UIEngine.UI.Content;
 /// <param name="defaultTabIndex">The tab shown when the content opens, and when SetTabs no longer holds the tab that was shown.</param>
 /// <param name="toolbar">A row between the tab strip and the body that every tab shares and a tab switch never rebuilds -- a grid's search and sort, which keep their state and focus from tab to tab; none for no row.</param>
 /// <param name="toolbarHeight">The toolbar row's height.</param>
-public sealed class TabbedContent(IReadOnlyList<TabbedContent.TabDefinition> tabs, ElementPoolService elementPoolService, FontService fontService, Color? bodyBackgroundColor = null, int defaultTabIndex = 0, IElementContent? toolbar = null, float toolbarHeight = 0f) : IElementContent
+/// <param name="showsTabSearch">Whether the tab row has its search box; without it the tabs get the whole row.</param>
+public sealed class TabbedContent(IReadOnlyList<TabbedContent.TabDefinition> tabs, ElementPoolService elementPoolService, FontService fontService, Color? bodyBackgroundColor = null, int defaultTabIndex = 0, IElementContent? toolbar = null, float toolbarHeight = 0f, bool showsTabSearch = true) : IElementContent
 {
     /// <summary>One tab: its label and what it shows.</summary>
     /// <param name="StartsGroup">Whether the header leaves TabGroupGap before this tab, marking it the first of a different kind of tab.</param>
@@ -79,7 +80,7 @@ public sealed class TabbedContent(IReadOnlyList<TabbedContent.TabDefinition> tab
 
     /// <summary>Where the body starts: below the tab strip and the toolbar row, if there is one.</summary>
     private float BodyTop => TabHeaderHeight + (toolbar is null ? 0f : toolbarHeight);
-    private TextBox _searchBox = null!;
+    private TextBox? _searchBox;
     private SpriteFontBase _font = null!;
     private int _activeTabIndex = -1;
 
@@ -113,17 +114,20 @@ public sealed class TabbedContent(IReadOnlyList<TabbedContent.TabDefinition> tab
         _tabHeaderWindow.ContentPadding = Vector2.Zero;
         hostWindow.AddChild(_tabHeaderWindow);
 
-        _searchBox = elementPoolService.CreateElement<TextBox>(hostWindow, new ElementOptions
+        if (showsTabSearch)
         {
-            Hierarchy = new ElementHierarchyOptions { CanContainChildren = false },
-            Layout = new ElementLayoutOptions { RelativePosition = SearchBoxPosition(hostWindow.ContentSize.X), Size = new Vector2(SearchBoxWidth, TabHeaderHeight), DisplayMode = ElementDisplayMode.Fixed },
-            Chrome = new ElementChromeOptions { ShowBorder = true, ShowTitle = false },
-            Content = new ElementContentOptions { ContentColor = SearchBoxColor },
-            Text = new TextOptions { TextColor = TabLabelColor },
-        });
-        _searchBox.ContentFont = _font;
-        _searchBox.GhostText = SearchGhostText;
-        hostWindow.AddChild(_searchBox);
+            _searchBox = elementPoolService.CreateElement<TextBox>(hostWindow, new ElementOptions
+            {
+                Hierarchy = new ElementHierarchyOptions { CanContainChildren = false },
+                Layout = new ElementLayoutOptions { RelativePosition = SearchBoxPosition(hostWindow.ContentSize.X), Size = new Vector2(SearchBoxWidth, TabHeaderHeight), DisplayMode = ElementDisplayMode.Fixed },
+                Chrome = new ElementChromeOptions { ShowBorder = true, ShowTitle = false },
+                Content = new ElementContentOptions { ContentColor = SearchBoxColor },
+                Text = new TextOptions { TextColor = TabLabelColor },
+            });
+            _searchBox.ContentFont = _font;
+            _searchBox.GhostText = SearchGhostText;
+            hostWindow.AddChild(_searchBox);
+        }
 
         _bodyWindow = elementPoolService.CreateElement<Window>(hostWindow, new ElementOptions
         {
@@ -245,7 +249,7 @@ public sealed class TabbedContent(IReadOnlyList<TabbedContent.TabDefinition> tab
     /// </summary>
     private void UpdateSearchFilterDebounce()
     {
-        if (_searchFilter.Update(_searchBox.OriginalText))
+        if (_searchBox is { } searchBox && _searchFilter.Update(searchBox.OriginalText))
         {
             ApplySearchFilter();
         }
@@ -260,12 +264,12 @@ public sealed class TabbedContent(IReadOnlyList<TabbedContent.TabDefinition> tab
     private void OnHostWindowResized(Element _)
     {
         _tabHeaderWindow.SetSize(new Vector2(HeaderStripWidth(_hostWindow.ContentSize.X), TabHeaderHeight));
-        _searchBox.SetRelativePosition(SearchBoxPosition(_hostWindow.ContentSize.X));
+        _searchBox?.SetRelativePosition(SearchBoxPosition(_hostWindow.ContentSize.X));
         _toolbarWindow?.SetSize(new Vector2(_hostWindow.ContentSize.X, toolbarHeight));
         _bodyWindow.SetSize(_hostWindow.ContentSize - new Vector2(0, BodyTop));
     }
 
-    private static float HeaderStripWidth(float hostContentWidth) => hostContentWidth - SearchBoxWidth - SearchBoxGap;
+    private float HeaderStripWidth(float hostContentWidth) => showsTabSearch ? hostContentWidth - SearchBoxWidth - SearchBoxGap : hostContentWidth;
 
     private static Vector2 SearchBoxPosition(float hostContentWidth) => new(hostContentWidth - SearchBoxWidth, 0);
 

@@ -444,7 +444,7 @@ public sealed class ActionsWindowTests
         Assert.AreEqual("Fireball", harness.CursorLabel.ShownLabelText);
         Assert.IsNull(harness.ActionDetails.Window);
 
-        Frames(harness, ItemHoverDetails.DetailsDelayFrames);
+        Frames(harness, HoverDelays.FramesFor(HoverActionDelay.Delayed));
 
         Assert.AreEqual("Fireball", harness.ActionDetails.Window?.Definition?.Name);
         Assert.AreEqual(string.Empty, harness.CursorLabel.ShownLabelText);
@@ -455,7 +455,7 @@ public sealed class ActionsWindowTests
     private static void HoverUntilDetailsOpen(Harness harness, ActionCell cell)
     {
         harness.Ui.MoveTo(cell.Rectangle.Center);
-        Frames(harness, ItemHoverDetails.DetailsDelayFrames);
+        Frames(harness, HoverDelays.FramesFor(HoverActionDelay.Delayed));
     }
 
     [TestMethod]

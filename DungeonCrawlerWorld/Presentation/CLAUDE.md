@@ -9,6 +9,14 @@ Drawing the map and picking on it are in `MapRendering/CLAUDE.md`.
   - `PointerState` is what `UiInputController` publishes at the end of each update for content drawn at the cursor. `ItemWindowCoordinator` builds the inventory/loot/shop/trade/Item Details/comparison/loot-box-results controllers and owns the rules between them (loot and shop mutually exclusive, trade follows shop, item clicks go to comparison when armed, `ReleaseEntity` on destroy).
   - The item windows, grid and currency row share one `InventoryServices` record. **The Actions window** (IMPLEMENTATION-NOTES "Actions window, menu commands and the sidebar") is the Inventory window's shape for the player's actions: Menu, Core, a gap, All, then Action category tabs; Core is `ActionDefinition.Core`, every crawler's, resolved last by `EntityActions`.
   - A hotbar slot holds an action, an item or a **menu command** -- Presentation's alone (`MenuCommandCatalog`), Game storing only an opaque binding (`MenuCommandHotkeyBindingComponent`) -- and the sidebar's five slots (Y U I O P) work exactly as the hotbar's, through one key handler (`HotbarKeyInputHandler`); whether a press works while paused is the bound thing's.
+  - **The options menu** (`UI/Options`) opens on an Escape that had nothing to cancel or close, and lists every command in
+    `MenuCommandCatalog`. A command that opens a window gives it as `MenuCommand.OpenWindow`, and runs only through
+    `MenuCommandCatalog.TryRun`: that is how the menu keeps one window beside it, whatever input opened it (IMPLEMENTATION-NOTES "Options menu").
+  - **A keybind is a `UserSetting<InputBinding>`** (UIEngine), whatever it can be bound to, with a check for what its use takes; never an enum of its own.
+  - **The Settings window** has a tab per group of `PlayerSettings`, each a `SettingsTabContent` that lists its rows; no tab
+    scrolls (`SettingsWindowTests`). A setting that applies at once does so in an applier like `PlayerSettingsApplier`, at
+    the start and on `UserSettingsStore.Changed`, never in the tab (IMPLEMENTATION-NOTES "User settings"). A tab that
+    touches a folder does it on a worker, and what comes back later acts on its controls only through `WhileShown`.
   - Both details popups run on one lifecycle (`DetailsPopupController`, `HoverDetails`); item and action compare modes (`ItemComparisonController`, `ActionComparisonController`, ended by `ComparisonInputHandler`) drive one `ComparisonWindowController`, which owns the Comparison window and the grid windows' placement while it is open; `ActionDetailsCoordinator` is `ItemWindowCoordinator`'s Action Details half.
   - Grids show Icon or Card (`GridViewSettings`, per window kind, for the session; the player's inventory follows the shop's while one is open). Admin Mode's commands are `Game.Admin.AdminTools`, offered through `AdminContextMenuOptions`.
 - **Whenever several inputs can do one action, they share one path** (IMPLEMENTATION-NOTES "UI consistency: one path for every input"): a gesture (click, double-click, drag, hotkey) calls exactly what its menu option calls, and the option's Enabled is that path's own "can I" answer, never a copy of it. Reaching a container's items from the map is Game's `ContainerAccess` (which window -- `ContainerWindowKind` -- and `ContainerAccessRefusal`: footprints touching, loot rights), read by `ItemDrops` and through `EntityInteractionView`; the map's "Open"/"Loot"/"Trade" option and a press both go through `MapWindow.TryOpenContainer`. Every trade with a shop -- a direct buy or sale (drag, "Buy"/"Sell", a double-click) and a completed trade -- is a `ShopDeal` (`Game.Modules.Shops.ShopDeals`: valued, refused and completed by one rule, and announced once completed with both sides' values -- `ShopDealCompletedEvent`, which Gold given outright to a shop (`ShopCommands.TryGiveCurrencyToShop`) also publishes as a deal the player got nothing from; "Angel Investor" reads a deal that gave Gold for nothing, "Scammed" one that gave back something worth less). Gold staged in the trade window still counts and pays, after the payer's own (`ShopCommands.WithTradeOffers`), and a shop cell shows how much of its stack the rule takes, worked out again only when `ShopDealInputs` changes (`InventoryGridContent.UpdateShopDeals`). The Inventory window's "Sell junk" button (`SellJunkButton`; IMPLEMENTATION-NOTES "Junk") does the same: its label, Enabled and press are one answer, `ShopCommands.GetJunkSale`, for the whole inventory, never the open tab.
@@ -40,20 +48,23 @@ Drawing the map and picking on it are in `MapRendering/CLAUDE.md`.
 
 ## The map's mouse and camera
 
-- **The map's mouse** (`MapWindow`, through UIEngine's press hooks `OnContentPressAction`/`OnContentPressHeldAction`):
-  - **A left press** walks:
+- **The map's mouse** (`MapWindow`, through UIEngine's press hooks for each button; IMPLEMENTATION-NOTES "The map's mouse buttons"):
+  - **`MapMouseButtons` says what a button does** (Move, Confirm, or cancel else the menu) from the player's two Keybinds
+    settings and whether anything is armed. Ask it; never name a button. Both buttons' hooks go through one `BeginPress`,
+    `HoldPress`, `ReleasePress` and `Click`, and modifier keys go with the action.
+  - **A press of the Move button** walks:
     - Alt is Force Move, refused on a tile known to be blocked (`IPlayerWalkView.IsKnownBlockedAt`: a wall or a fixture, never a creature); Shift stands, so a Shift press walks nowhere, and on a creature attacks from where the player is.
     - A container is opened, or walked to and opened.
     - A creature is attacked with the default attack until it dies or the player does something else (see "The default attack" in `DungeonCrawlerWorld/Game/Modules/Actions/CLAUDE.md`); with none bound, or if it can't be attacked, it is walked up to.
     - Ctrl leaves the press to the click, which selects.
   - **A hold** keeps an entity's target, or follows the cursor once it has moved `TapThresholdPixels`.
-  - **Armed.** A single re-press of the armed slot is a click at the cursor (`TryConfirmActivationAtTile`); a double-tap uses it in place, as Shift does (a potion is drunk). An armed action confirmed out of range walks into range, then confirms; with Alt, as a Force Move. With Shift it stands and uses, never walking: in Target mode on a target in reach near the click, else as far as reach goes toward it (`TryConfirmActivationInPlace`; the hover preview shows it while Shift is held, `PointerState.HeldModifiers`). The walk carries it (`ArmedActivation`) and disarms it, so arming something else on the way only previews its reach; confirming that replaces the walk.
-  - **One decision.** `MapWindow.DecideClick` says what a left click does (`MapClickAction`); the press, the click and the
+  - **Armed.** A single re-press of the armed slot is a click at the cursor (`TryConfirmActivationAtTile`); a double-tap uses it in place, as Shift does (a potion is drunk). An armed action confirmed out of range walks into range, then confirms; with Alt, as a Force Move. With Shift it stands and uses, never walking: in Target mode on a target in reach near the click, else as far as reach goes toward it (the hover preview shows it while Shift is held, `PointerState.HeldModifiers`). The player's Walk Into Range setting, off, does the same without Shift: ask `ActionTargetingController.StandsInPlace`, never Shift itself. The walk carries it (`ArmedActivation`) and disarms it, so arming something else on the way only previews its reach; confirming that replaces the walk.
+  - **One decision.** `MapWindow.DecideClick` says what a click of the Move button does (`MapClickAction`); the press, the click and the
     cursor text (`MapClickCursorText`: Inspect, Force Move, Open, Loot, Trade, the default attack's name) all read it, so a new kind of click is added there. The menu marks the option a
     plain click takes with "*".
   - **The menu.** "Walk here", Open, Loot, Trade and Attack take the press's paths. "Walk here" isn't offered on a tile known to be blocked.
   - **Dodge.** It goes on its key at once, toward held WASD or the cursor (`ActionTargetingController.TryDodgeAtOnce`),
     never armed.
   - **The camera** follows the player, after a pause and then easing (UIEngine's `TileMapCameraFollow`), and stands still while a
-    press that started no walk is held. Right-drag panning and Home exist only in Admin Mode, and leaving Admin Mode
+    press that started no walk is held. Panning, by a drag of the button that doesn't move, and Home exist only in Admin Mode, and leaving Admin Mode
     homes the camera.

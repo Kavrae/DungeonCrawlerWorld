@@ -1,4 +1,5 @@
 using Engine.Utilities;
+using UIEngine.UI;
 using UIEngine.UI.Content;
 
 namespace Presentation.UI.Details;
@@ -35,14 +36,8 @@ public interface IDetailsPopup<TTarget, in TContext>
     void Choose(in TTarget target, TContext context);
 }
 
-/// <summary>The details popups' delay timing.</summary>
-public static class HoverDetailsTiming
-{
-    /// <summary>How long a cell is hovered before its details open.</summary>
-    public static readonly int DetailsDelayFrames = GameTiming.FramesForSeconds(1f);
-}
 
-/// <summary>What hovering a cell shows: its name above the cursor at once, then its details at the cursor after HoverDetailsTiming.DetailsDelayFrames -- Item Details' and Action Details' one rule.</summary>
+/// <summary>What hovering a cell shows: its name above the cursor at once, then its details at the cursor after HoverActionDelay.Delayed -- Item Details' and Action Details' one rule.</summary>
 /// <remarks>
 /// Every grid reports its hovered cell each update, with how long it has been hovered; the label is owner-checked, so
 /// one grid's routine end of hover never hides another's. The popup is wired after construction, since the grids are
@@ -92,7 +87,7 @@ public class HoverDetails<TTarget, TContext, TPopup>(CursorTextContent cursorLab
         }
 
         hoveredFrames = FramesCountingTowardDetails(owner, hoveredFrames);
-        if (hoveredFrames < HoverDetailsTiming.DetailsDelayFrames)
+        if (hoveredFrames < HoverDelays.FramesFor(HoverActionDelay.Delayed))
         {
             ForgetOpenedHover(owner);
         }
@@ -103,7 +98,7 @@ public class HoverDetails<TTarget, TContext, TPopup>(CursorTextContent cursorLab
             return;
         }
 
-        if (hoveredFrames >= HoverDetailsTiming.DetailsDelayFrames && !HasOpened(owner, target) && Popup is { } openingPopup && openingPopup.OpensFor(target))
+        if (hoveredFrames >= HoverDelays.FramesFor(HoverActionDelay.Delayed) && !HasOpened(owner, target) && Popup is { } openingPopup && openingPopup.OpensFor(target))
         {
             cursorLabel.HideLabel(owner);
             _openedHover = (owner, target);

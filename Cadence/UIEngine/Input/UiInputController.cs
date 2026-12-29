@@ -39,7 +39,7 @@ public sealed class UiInputController
     /// <summary>Consecutive frames Escape has been held down, 0 while it's up -- HandleEscape's own edge/hold distinction (1 == a fresh press).</summary>
     private int _escapeHeldFrames;
 
-    /// <summary>Guards UiLayerStack.CloseAllClosableWindows to firing once per hold, not every frame past EscapeHoldCloseAllFrames, and to never firing in a hold whose press cancelled a content drag -- reset the moment Escape is released.</summary>
+    /// <summary>Guards UiLayerStack.CloseAllClosableWindows to firing once per hold, not every frame past EscapeHoldCloseAllFrames, and to never firing in a hold whose press cancelled a content drag or found nothing to do -- reset the moment Escape is released.</summary>
     private bool _escapeHoldCloseAllFired;
 
     /// <summary>Advances once per Update -- the frame clock the double-click window is measured on.</summary>
@@ -89,6 +89,9 @@ public sealed class UiInputController
 
     /// <summary>The element a right-mouse-button drag started over (hit-tested on press), or none while no right-drag is in progress or once it has closed -- see HandleRightDragStart/HandleRightDrag.</summary>
     private HeldElement _rightDragElement;
+
+    /// <summary>The element that took the right press now held (Element.TakesRightPress), or none; while there is one, _rightDragElement is none.</summary>
+    private HeldElement _rightPressHolder;
 
     /// <summary>
     /// The TextBox a left-button press landed on with Kind None, if any -- drives click-drag text
@@ -473,11 +476,16 @@ public sealed class UiInputController
 
         if (mouseState.RightButton == ButtonState.Pressed && _previousMouseState.RightButton == ButtonState.Released)
         {
-            HandleRightDragStart();
+            HandleRightDragStart(keyboardState.HeldModifiers());
         }
         else if (mouseState.RightButton == ButtonState.Released && _previousMouseState.RightButton == ButtonState.Pressed)
         {
             HandleRightDragEnd();
+        }
+        else if (mouseState.RightButton == ButtonState.Pressed && _rightPressHolder.Current is { } rightPressHolder)
+        {
+            _rightGesture.Track(CurrentMousePosition);
+            rightPressHolder.HandleRightPressHeld(CurrentMousePosition, _rightGesture.IsDrag);
         }
         else if (mouseState.RightButton == ButtonState.Pressed && _rightDragElement.Current is not null)
         {
@@ -660,6 +668,10 @@ public sealed class UiInputController
     /// unconditionally across every layer, via UiLayerStack.CloseAllClosableWindows -- the same
     /// sweep a host uses for any other "clear everything" trigger -- so a player buried under several popups can clear them all without repeated
     /// presses.
+    ///
+    /// A fresh press that cancelled and closed nothing is offered to the input handlers
+    /// (IUiInputHandler.OnEscapeUnused), and holding it on then closes nothing either, or it would
+    /// close what they opened.
     /// </summary>
     /// <returns>Whether this press cancelled a content drag, which is then all it does (TryCancelContentDrag).</returns>
     private bool HandleEscape(KeyboardState keyboardState)
@@ -705,6 +717,7 @@ public sealed class UiInputController
             // the input TryHitTestInteraction already refuses to route to those elements while
             // menu mode is active, and broadcasting Escape to them here would be the same leak
             // through a different door.
+            var wasUsed = false;
             if (!_layers.IsMenuModeActive)
             {
                 foreach (var layer in UiLayerStack.LayersAscending())
@@ -716,12 +729,21 @@ public sealed class UiInputController
 
                     foreach (var element in _layers[layer])
                     {
-                        element.HandleEscape();
+                        wasUsed |= element.HandleEscape();
                     }
                 }
             }
 
-            CloseTopmostClosableWindow();
+            wasUsed |= CloseTopmostClosableWindow();
+            if (!wasUsed)
+            {
+                _escapeHoldCloseAllFired = true;
+                foreach (var handler in _inputHandlers)
+                {
+                    handler.OnEscapeUnused();
+                }
+            }
+
             return false;
         }
 
@@ -742,7 +764,8 @@ public sealed class UiInputController
     /// player "closes," they're persistent HUD chrome. A no-op if nothing closeable is currently
     /// open anywhere.
     /// </summary>
-    private void CloseTopmostClosableWindow()
+    /// <returns>Whether Escape was taken: a window closed, or an open menu window that can't be closed kept it.</returns>
+    private bool CloseTopmostClosableWindow()
     {
         // While menu mode is active, Escape can only ever dismiss the frontmost menu window --
         // never reach past it to some other, unrelated closeable window sitting behind it in the
@@ -754,7 +777,7 @@ public sealed class UiInputController
                 closeableMenuWindow.Close();
             }
 
-            return;
+            return true;
         }
 
         foreach (var layer in UiLayerStack.LayersDescending())
@@ -770,10 +793,12 @@ public sealed class UiInputController
                 if (elements[index] is Window { CanUserClose: true } window)
                 {
                     window.Close();
-                    return;
+                    return true;
                 }
             }
         }
+
+        return false;
     }
 
     private void HandleMousePress()
@@ -930,7 +955,7 @@ public sealed class UiInputController
 
     /// <summary>
     /// Shows the TooltipText of the button or element under a resting pointer once it has stayed there for
-    /// PopupChrome.HoverTooltipDelayFrames, below and right of the cursor where it was then (flipped where it wouldn't fit);
+    /// HoverActionDelay.Immediate, below and right of the cursor where it was then (flipped where it wouldn't fit);
     /// any press, drag or window interaction hides it and starts the wait again. The element a key
     /// moved focus to shows its own after the same wait, under the element, until the pointer is used.
     /// </summary>
@@ -958,7 +983,7 @@ public sealed class UiInputController
             _tooltipHoveredFrames = 0;
         }
 
-        if (_tooltipHoveredElement?.TooltipText is not { } tooltipText || ++_tooltipHoveredFrames < PopupChrome.HoverTooltipDelayFrames)
+        if (_tooltipHoveredElement?.TooltipText is not { } tooltipText || ++_tooltipHoveredFrames < HoverDelays.FramesFor(HoverActionDelay.Immediate))
         {
             _tooltipController.Hide(this);
             return;
@@ -970,7 +995,7 @@ public sealed class UiInputController
             return;
         }
 
-        if (_tooltipHoveredFrames == PopupChrome.HoverTooltipDelayFrames)
+        if (_tooltipHoveredFrames == HoverDelays.FramesFor(HoverActionDelay.Immediate))
         {
             _tooltipCursorPosition = CurrentMousePosition;
         }
@@ -1036,15 +1061,15 @@ public sealed class UiInputController
         PressedPressable?.SetPressed(false);
         PressedPressable = null;
 
-        if (_pressHolder.Current is { } pressHolder)
-        {
-            _pressHolder = default;
-            pressHolder.HandlePressReleased(releasePosition);
-        }
-
         if (_leftGesture.Track(releasePosition) && _textSelectionDragBox.Current is not null)
         {
             HandleTextSelectionDrag(becameDrag: true);
+        }
+
+        if (_pressHolder.Current is { } pressHolder)
+        {
+            _pressHolder = default;
+            pressHolder.HandlePressReleased(releasePosition, _leftGesture.IsDrag);
         }
 
         // A text-selection drag or a content drag skips the ordinary content click -- otherwise a
@@ -1405,13 +1430,15 @@ public sealed class UiInputController
     /// <remarks>
     /// An open dropdown closes on every right press and the press goes on, so a right tap elsewhere opens a fresh menu.
     /// With no dropdown open, a press outside the topmost light-dismissable dismisses it and goes no further, as a left
-    /// press does.
+    /// press does. An element that takes the press as its own (Element.TakesRightPress) is raised and focused, as by a left
+    /// press, and gets it instead of a drag or a tap.
     /// </remarks>
-    private void HandleRightDragStart()
+    private void HandleRightDragStart(KeyModifiers modifiers)
     {
         var position = CurrentMousePosition;
         _rightGesture.Press(position);
         _rightDragElement = default;
+        _rightPressHolder = default;
         if (TryCancelContentDrag())
         {
             return;
@@ -1431,6 +1458,15 @@ public sealed class UiInputController
             handler.OnRightPress(pressedElement, position);
         }
 
+        if (!closedDropdown && pressedElement?.FirstSelfOrAncestor(position, static (candidate, pressPosition) => candidate.TakesRightPressAt(pressPosition)) is { } taker)
+        {
+            RaiseToFront(taker);
+            SetFocus(taker is { CanUserFocus: true, Enabled: true } ? taker : null);
+            _rightPressHolder = new HeldElement(taker);
+            taker.HandleRightPress(position, modifiers);
+            return;
+        }
+
         _rightDragElement = new HeldElement(pressedElement);
         pressedElement?.HandleRightDragStart();
     }
@@ -1447,7 +1483,12 @@ public sealed class UiInputController
     {
         var releasePosition = CurrentMousePosition;
         _rightGesture.Track(releasePosition);
-        if (_rightGesture.IsDrag)
+        if (_rightPressHolder.Current is { } rightPressHolder)
+        {
+            _rightPressHolder = default;
+            rightPressHolder.HandleRightPressReleased(releasePosition, _rightGesture.IsDrag);
+        }
+        else if (_rightGesture.IsDrag)
         {
             _rightDragElement.Current?.HandleRightDragEnd();
         }

@@ -1,4 +1,3 @@
-using Engine.Utilities;
 using Microsoft.Xna.Framework;
 
 namespace UIEngine.UI.Chrome;
@@ -25,9 +24,4 @@ public static class PopupChrome
 
     /// <summary>How far below the pointer's hot spot a cursor tooltip starts, so the arrow never covers it.</summary>
     public static float CursorHeight = 18f;
-
-    /// <summary>Standard hover-tooltip wait time before a hover-triggered popup appears -- shared so every such element feels
-    /// consistent. 0.4s, expressed in frames via GameTiming.FramesForSeconds so it stays testable via repeated synthetic
-    /// Update() calls.</summary>
-    public static int HoverTooltipDelayFrames = GameTiming.FramesForSeconds(0.4f);
 }

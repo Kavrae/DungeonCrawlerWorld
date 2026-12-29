@@ -35,7 +35,7 @@ public sealed class ElementTooltipTests
     {
         var button = AddButton("Inventory");
 
-        Hover(button.Rectangle.Center, PopupChrome.HoverTooltipDelayFrames - 1);
+        Hover(button.Rectangle.Center, HoverDelays.FramesFor(HoverActionDelay.Immediate) - 1);
         Assert.IsFalse(_tooltip.IsVisible);
 
         Hover(button.Rectangle.Center, 1);
@@ -57,14 +57,14 @@ public sealed class ElementTooltipTests
         var titled = AddButton("Opens your bag.");
         titled.TooltipTitle = "Inventory";
 
-        Hover(titled.Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
+        Hover(titled.Rectangle.Center, HoverDelays.FramesFor(HoverActionDelay.Immediate));
 
         Assert.AreEqual("Inventory", _tooltip.TitleText.Text);
         Assert.AreEqual("Opens your bag.", _tooltip.OriginalText);
 
         titled.TooltipTitle = null;
         Hover(new Point(1000, 1000), 1);
-        Hover(titled.Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
+        Hover(titled.Rectangle.Center, HoverDelays.FramesFor(HoverActionDelay.Immediate));
 
         Assert.AreEqual(string.Empty, _tooltip.TitleText.Text);
     }
@@ -73,7 +73,7 @@ public sealed class ElementTooltipTests
     public void LeavingTheButton_HidesTheTooltip()
     {
         var button = AddButton("Inventory");
-        Hover(button.Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
+        Hover(button.Rectangle.Center, HoverDelays.FramesFor(HoverActionDelay.Immediate));
 
         Hover(new Point(1000, 1000), 1);
 
@@ -85,7 +85,7 @@ public sealed class ElementTooltipTests
     {
         var button = AddButton("Inventory");
         var center = button.Rectangle.Center;
-        Hover(center, PopupChrome.HoverTooltipDelayFrames);
+        Hover(center, HoverDelays.FramesFor(HoverActionDelay.Immediate));
 
         _input.Update(new KeyboardState(), new MouseState(center.X, center.Y, 0, ButtonState.Pressed, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released));
         Assert.IsFalse(_tooltip.IsVisible);
@@ -99,7 +99,7 @@ public sealed class ElementTooltipTests
     {
         var button = AddButton(null);
 
-        Hover(button.Rectangle.Center, PopupChrome.HoverTooltipDelayFrames * 2);
+        Hover(button.Rectangle.Center, HoverDelays.FramesFor(HoverActionDelay.Immediate) * 2);
 
         Assert.IsFalse(_tooltip.IsVisible);
     }
@@ -116,7 +116,7 @@ public sealed class ElementTooltipTests
         _layers.Add(UiLayer.DynamicHud, window);
         var closeButton = window.TitleButtons[0];
 
-        Hover(closeButton.Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
+        Hover(closeButton.Rectangle.Center, HoverDelays.FramesFor(HoverActionDelay.Immediate));
 
         Assert.IsTrue(_tooltip.IsVisible);
         Assert.AreEqual("Close", _tooltip.OriginalText);
@@ -134,7 +134,7 @@ public sealed class ElementTooltipTests
         _layers.Add(UiLayer.DynamicHud, window);
         var minimizeButton = window.TitleButtons[0];
 
-        Hover(minimizeButton.Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
+        Hover(minimizeButton.Rectangle.Center, HoverDelays.FramesFor(HoverActionDelay.Immediate));
         Assert.AreEqual("Minimize", _tooltip.OriginalText);
 
         window.SetDisplayMode(ElementDisplayMode.Minimized);
@@ -149,10 +149,10 @@ public sealed class ElementTooltipTests
         var keyLabel = button.ShowKeyLabel("I");
         keyLabel.TooltipText = "Key: I";
 
-        Hover(keyLabel.Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
+        Hover(keyLabel.Rectangle.Center, HoverDelays.FramesFor(HoverActionDelay.Immediate));
         Assert.AreEqual("Key: I", _tooltip.OriginalText);
 
-        Hover(new Point(button.Rectangle.Right - 3, button.Rectangle.Bottom - 3), PopupChrome.HoverTooltipDelayFrames + 1);
+        Hover(new Point(button.Rectangle.Right - 3, button.Rectangle.Bottom - 3), HoverDelays.FramesFor(HoverActionDelay.Immediate) + 1);
         Assert.AreEqual("Inventory", _tooltip.OriginalText);
     }
 
@@ -173,15 +173,15 @@ public sealed class ElementTooltipTests
         Hover(new Point(1000, 1000), 1);
 
         _input.Update(new KeyboardState(Keys.Down), new MouseState(1000, 1000, 0, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released));
-        Hover(new Point(1000, 1000), PopupChrome.HoverTooltipDelayFrames);
+        Hover(new Point(1000, 1000), HoverDelays.FramesFor(HoverActionDelay.Immediate));
         Assert.IsTrue(_tooltip.IsVisible);
         Assert.AreEqual("About the second", _tooltip.OriginalText);
 
         var controlWithNoTooltip = AddButton(null, new Vector2(500, 100));
-        Hover(controlWithNoTooltip.Rectangle.Center, PopupChrome.HoverTooltipDelayFrames * 2);
+        Hover(controlWithNoTooltip.Rectangle.Center, HoverDelays.FramesFor(HoverActionDelay.Immediate) * 2);
         Assert.IsFalse(_tooltip.IsVisible);
 
-        Hover(group.OptionButton(0).ChildElements.OfType<Label>().Single().Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
+        Hover(group.OptionButton(0).ChildElements.OfType<Label>().Single().Rectangle.Center, HoverDelays.FramesFor(HoverActionDelay.Immediate));
         Assert.AreEqual("About the first", _tooltip.OriginalText);
     }
 

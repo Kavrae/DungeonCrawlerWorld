@@ -24,6 +24,8 @@ public sealed class StrokeRendererTests
         public void FillRectangle(Vector2 position, Vector2 size, float rotation, Vector2 normalizedOrigin, Color color, SpriteDrawStyle style) =>
             Strips.Add((position, size, rotation, normalizedOrigin, color));
 
+        public void FillDisc(Vector2 centre, float radius, Color color, SpriteDrawStyle style) => throw new AssertFailedException("Nothing here draws a disc.");
+
         public void FillDiamond(Vector2 topLeft, Vector2 size, Color color, SpriteDrawStyle style) => throw new AssertFailedException("A stroke fills no diamond.");
 
         public Vector2 SnapToWholePixel(Vector2 position) => throw new AssertFailedException("A stroke draws no text.");

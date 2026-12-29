@@ -13,8 +13,11 @@ Two UIEngine controls built ahead of the options menu, their first user. Both ar
 - **An option's tooltip is set on its button**, so its circle and its label both show it, and so does an arrow that reaches it.
 - **`MarkedChoiceElement`** is what `Toggle` and `RadioButton` share: the mark at the left, the label after it, the focus border around the
   mark alone, and dimming while disabled.
-- **The circle is drawn in opaque colours only.** `StrokeRenderer.FillCircle` is 48 overlapping slivers, which would show through each other,
-  so a hovered or disabled colour is worked out over its background first.
+- **The circle is three discs, one over the other** (`ISpriteDrawTarget.FillDisc`): the outline, the fill, the dot. Each is in an opaque colour,
+  or the one under it would show through, so a hovered or disabled colour is worked out over its background first.
+- **A disc is one quad of a mip-mapped texture**, so its edge is smooth at 14 pixels. `StrokeRenderer.FillCircle` and `ArcOutline`, which it
+  was first drawn with, are turned rectangles with hard edges and looked blocky that small; they stay for a schematic's larger strokes.
+- **`FocusBorderColor`** (any element) and **`Slider.AccentColor`** let an owner use an accent of its own. A group's focus colour is its options'.
 
 ## Slider
 

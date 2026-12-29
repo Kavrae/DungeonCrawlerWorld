@@ -50,7 +50,7 @@ internal sealed class ResourceBarHoverPopup
     {
         _hoveredFrames = isHovering ? _hoveredFrames + 1 : 0;
 
-        if (!isHovering || _hoveredFrames < PopupChrome.HoverTooltipDelayFrames || _layers.HasOpenMenu)
+        if (!isHovering || _hoveredFrames < HoverDelays.FramesFor(HoverActionDelay.Immediate) || _layers.HasOpenMenu)
         {
             _popupWindow.IsVisible = false;
             return;

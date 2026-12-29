@@ -73,11 +73,18 @@ public sealed class ActionTargetingController(
     /// <summary>What HoveredFootprint was last resolved from, when everything it depends on is in the key; null resolves it again next Update.</summary>
     private HoveredFootprintKey? _hoveredFootprintKey;
 
-    /// <summary>Whether Shift was held at the last UpdateHoveredTile: a click never walks.</summary>
-    private bool _standsInPlace;
+    /// <summary>Whether Shift was held at the last UpdateHoveredTile.</summary>
+    private bool _isShiftHeld;
 
     /// <summary>Whether the Shift held now was spent on something else (SpendShift), so it keeps nobody standing.</summary>
     private bool _isShiftSpent;
+
+    /// <summary>Whether what is armed, or dropped, out of range walks the player into range first: the player's Walk Into Range setting. Walking to attack or open something with nothing armed doesn't ask it.</summary>
+    public bool WalksIntoRange { get; set; } = true;
+
+    /// <summary>Whether a use now is made from where the player stands, never walking: Shift is held, or the player never walks into range.</summary>
+    /// <remarks>What a click, a drop, a trade and the hover preview all read.</remarks>
+    internal bool StandsInPlace => (_isShiftHeld && !_isShiftSpent) || !WalksIntoRange;
 
     /// <summary>The entity whose sprite the cursor was on when MapViewState.HoveredTile was found, null for bare ground: what a hotkey's re-press marks first.</summary>
     private int? _hoveredEntityId;
@@ -93,7 +100,7 @@ public sealed class ActionTargetingController(
     /// <summary>Everything TargetingView.NearestTargetableTile depends on: its arguments, the caster's footprint, and the walls and map edge (TargetingView.SightVersion).</summary>
     private readonly record struct NearestTargetableTileKey(Vector3Int Tile, Vector3Int Position, Vector2Byte Size, int MaximumDistance, int SightVersion);
 
-    /// <summary>The tile a click at the cursor would aim at if it walked into range (WalkAimTileFor), null while nothing is armed or hovered, with Shift held (a click never walks), over a wall no walk would be made for, and, with something being put down armed, wherever it wouldn't walk to put it (TryGetWalkToPutDown).</summary>
+    /// <summary>The tile a click at the cursor would aim at if it walked into range (WalkAimTileFor), null while nothing is armed or hovered, while the player stands in place (StandsInPlace), over a wall no walk would be made for, and, with something being put down armed, wherever it wouldn't walk to put it (TryGetWalkToPutDown).</summary>
     /// <remarks>Brought up to date every Update; MapGameOverlay washes it, so a wall out of reach shows the floor beside it that would be hit.</remarks>
     internal Vector3Int? HoveredWalkAimTile { get; private set; }
 
@@ -276,13 +283,15 @@ public sealed class ActionTargetingController(
     /// itself, so tests can simulate a mouse position without a real OS cursor or a real Window subclass.
     /// While a drop is armed, then tells ArmedDropHovered where the cursor is.
     /// </summary>
-    public void UpdateHoveredTile(Point? mousePosition, Vector2 contentAbsolutePosition, bool standsInPlace = false)
+    public void UpdateHoveredTile(Point? mousePosition, Vector2 contentAbsolutePosition, bool isShiftHeld = false)
     {
         _pointerTile = mousePosition is { } pointer && camera.TryGetHoveredTile(pointer, contentAbsolutePosition, out var pointerColumnRow) && transformView.TryGetTransform(world.PlayerEntityId, out var pointerPlayerTransform)
             ? new Vector3Int(pointerColumnRow.X, pointerColumnRow.Y, pointerPlayerTransform.Position.Z)
             : null;
         _pointerTilePosition = _pointerTile is not null && mousePosition is { } pointerOverMap ? camera.TilePositionAt(pointerOverMap, contentAbsolutePosition) : null;
-        RefreshHoveredTile(mousePosition, contentAbsolutePosition, standsInPlace);
+        _isShiftHeld = isShiftHeld;
+        _isShiftSpent &= isShiftHeld;
+        RefreshHoveredTile(mousePosition, contentAbsolutePosition);
         RaiseIfAimedDropChanged();
         if (AimedDrop is not null)
         {
@@ -310,11 +319,8 @@ public sealed class ActionTargetingController(
         ArmedDropChanged?.Invoke();
     }
 
-    private void RefreshHoveredTile(Point? mousePosition, Vector2 contentAbsolutePosition, bool standsInPlace)
+    private void RefreshHoveredTile(Point? mousePosition, Vector2 contentAbsolutePosition)
     {
-        _isShiftSpent &= standsInPlace;
-        standsInPlace &= !_isShiftSpent;
-        _standsInPlace = standsInPlace;
         RefusedDropEntityId = null;
         if (!TryGetArmedActivator(out var activator) || !transformView.TryGetTransform(world.PlayerEntityId, out var playerTransform))
         {
@@ -338,11 +344,11 @@ public sealed class ActionTargetingController(
         }
 
         mapViewState.HoveredTile = hoveredTile;
-        HoveredWalkAimTile = standsInPlace ? null
+        HoveredWalkAimTile = StandsInPlace ? null
             : !IsPutDown(CurrentArmed) ? WalkAimTileFor(CurrentArmed, spec, hoveredTile)
             : WalksToPutDown(CurrentArmed, hoveredTile) || WalksToTradeAt(hoveredTile) ? hoveredTile : null;
 
-        if (TrySelectActivationTarget(CurrentArmed, activator, hoveredTile, isMapClick: true, fallsBackFromUntargetableTile: true, out _, out var selection, standsInPlace, _hoveredEntityId))
+        if (TrySelectActivationTarget(CurrentArmed, activator, hoveredTile, isMapClick: true, fallsBackFromUntargetableTile: true, out _, out var selection, StandsInPlace, _hoveredEntityId))
         {
             RefreshHoveredFootprint(activator, selection, playerTransform.Position, playerTransform.Size);
             return;
@@ -426,29 +432,29 @@ public sealed class ActionTargetingController(
 
     /// <summary>
     /// A left-click activates the armed action or item against whichever tile was clicked -- see
-    /// TryConfirmActivationAtTile.
+    /// TryConfirmActivationAtTile -- walking into range first, unless the player stands in place (StandsInPlace, or Shift
+    /// pressed since the last update).
     /// </summary>
     /// <param name="isForceMove">Alt held: a walk into range is a Force Move.</param>
-    public void TryConfirmActivation(Point mousePosition, Vector2 contentAbsolutePosition, bool isForceMove = false)
+    public void TryConfirmActivation(Point mousePosition, Vector2 contentAbsolutePosition, bool isForceMove = false, bool isShiftHeld = false)
     {
         if (!TryGetAimedTile(mousePosition, contentAbsolutePosition, out var clickedTile, out var clickedEntityId, out _))
         {
+            return;
+        }
+
+        if (isShiftHeld || StandsInPlace)
+        {
+            ActivateArmedInPlace(clickedTile, clickedEntityId);
             return;
         }
 
         TryConfirmActivationAtTile(clickedTile, clickedEntityId, isForceMove);
     }
 
-    /// <summary>A Shift-click: uses what is armed from where the player stands, never walking -- on the clicked tile when it is in reach, else as far as reach goes toward it (a spell cast at its maximum range toward the target, a swing at the air).</summary>
-    public void TryConfirmActivationInPlace(Point mousePosition, Vector2 contentAbsolutePosition)
-    {
-        if (!TryGetAimedTile(mousePosition, contentAbsolutePosition, out var clickedTile, out var clickedEntityId, out _))
-        {
-            return;
-        }
-
-        TryActivateArmed(clickedTile, isMapClick: true, fallsBackFromUntargetableTile: true, standsInPlace: true, clickedEntityId);
-    }
+    /// <summary>Uses what is armed from where the player stands, never walking -- on tile when it is in reach, else as far as reach goes toward it (a spell cast at its maximum range toward the target, a swing at the air).</summary>
+    private void ActivateArmedInPlace(Vector3Int tile, int? pointedAtEntityId) =>
+        TryActivateArmed(tile, isMapClick: true, fallsBackFromUntargetableTile: true, standsInPlace: true, pointedAtEntityId);
 
     /// <summary>The walk into range a use of what is armed on cursorTile asks for: something is armed that can't be used on that tile from where the player stands, but could be from somewhere (IMPLEMENTATION-NOTES "Pathfinding and click-to-move").</summary>
     /// <remarks>
@@ -523,21 +529,17 @@ public sealed class ActionTargetingController(
         return true;
     }
 
-    /// <summary>Whether a click on tile now would walk there to put activation down: only distance stops it (TryGetWalkToPutDown), the game isn't paused, and Shift isn't held.</summary>
+    /// <summary>Whether a click on tile now would walk there to put activation down: only distance stops it (TryGetWalkToPutDown), the game isn't paused, and the player doesn't stand in place.</summary>
     private bool WalksToPutDown(ArmedActivation activation, Vector3Int tile) =>
-        !_standsInPlace && !mapViewState.IsGamePaused && TryGetWalkToPutDown(activation, tile, out _);
+        !StandsInPlace && !mapViewState.IsGamePaused && TryGetWalkToPutDown(activation, tile, out _);
 
     /// <summary>Shift is held for something other than standing still -- a drag picked up with it, to choose an amount -- so a drop walks as it would without it, until Shift is let go.</summary>
-    internal void SpendShift()
-    {
-        _isShiftSpent = true;
-        _standsInPlace = false;
-    }
+    internal void SpendShift() => _isShiftSpent = true;
 
     /// <summary>Whether drop, armed or not, would be put down on tile by PutDown: at once, or by walking there first.</summary>
     internal bool CanPutDown(ItemDrop drop, Vector3Int tile) =>
         TryFindShopAt(tile, out var shopEntityId)
-            ? WhyNotTradedWith(shopEntityId, drop, tile, _standsInPlace) is null
+            ? WhyNotTradedWith(shopEntityId, drop, tile, StandsInPlace) is null
             : dropPlacement.CanDropAt(drop, tile) || WalksToPutDown(new ArmedActivation(null, null, drop), tile);
 
     /// <summary>Why drop, armed or not, wouldn't be put down on tile by PutDown (DropRefusalText); null when it would.</summary>
@@ -545,7 +547,7 @@ public sealed class ActionTargetingController(
     {
         if (TryFindShopAt(tile, out var shopEntityId))
         {
-            return WhyNotTradedWith(shopEntityId, drop, tile, _standsInPlace);
+            return WhyNotTradedWith(shopEntityId, drop, tile, StandsInPlace);
         }
 
         return CanPutDown(drop, tile) ? null : PutDownRefusalText(tile, dropPlacement.RefusalAt(drop, tile));
@@ -589,7 +591,7 @@ public sealed class ActionTargetingController(
 
     /// <summary>Whether putting down what is armed on tile now would walk to the shop there first.</summary>
     private bool WalksToTradeAt(Vector3Int tile) =>
-        mapViewState.ArmedDrop is { } drop && TryFindShopAt(tile, out var shopEntityId) && !ShopDrops!.IsInReach(shopEntityId) && WhyNotTradedWith(shopEntityId, drop, tile, _standsInPlace) is null;
+        mapViewState.ArmedDrop is { } drop && TryFindShopAt(tile, out var shopEntityId) && !ShopDrops!.IsInReach(shopEntityId) && WhyNotTradedWith(shopEntityId, drop, tile, StandsInPlace) is null;
 
 
     /// <summary>Why what is aimed as a drop (AimedDrop), a toggle being put down included, wouldn't go on tile, or can't be lit now; null when it would, or nothing is.</summary>
@@ -623,7 +625,7 @@ public sealed class ActionTargetingController(
     {
         if (TryFindShopAt(tile, out var shopEntityId))
         {
-            if (WhyNotTradedWith(shopEntityId, drop, tile, _standsInPlace) is null)
+            if (WhyNotTradedWith(shopEntityId, drop, tile, StandsInPlace) is null)
             {
                 ShopDrops!.Trade(drop, shopEntityId, tile);
             }
@@ -1550,7 +1552,7 @@ public sealed class ActionTargetingController(
         mapViewState.TargetableTiles = _targetableTiles;
     }
 
-    /// <summary>Activates whatever is armed on a re-press of its hotbar slot, by key or by clicking the slot: exactly as a map click at the cursor (TryConfirmActivationAtTile), or, on a double-tap, in place.</summary>
+    /// <summary>Activates whatever is armed on a re-press of its hotbar slot, by key or by clicking the slot: exactly as a map click at the cursor without Shift, or, on a double-tap, in place.</summary>
     /// <remarks>
     /// In place never walks: a melee swing swings where the player stands, a GameTags.TargetingSelf action or item is used on
     /// the player (a potion is drunk), and anything else lands as far as reach goes toward the cursor, as a Shift-click does.
@@ -1561,7 +1563,16 @@ public sealed class ActionTargetingController(
     {
         if (!isDoubleTap && mapViewState.HoveredTile is { } hoveredTile)
         {
-            TryConfirmActivationAtTile(hoveredTile, _hoveredEntityId, IsForceMoveHeld);
+            // Never StandsInPlace: Shift may be part of the slot's own key.
+            if (WalksIntoRange)
+            {
+                TryConfirmActivationAtTile(hoveredTile, _hoveredEntityId, IsForceMoveHeld);
+            }
+            else
+            {
+                ActivateArmedInPlace(hoveredTile, _hoveredEntityId);
+            }
+
             return;
         }
 

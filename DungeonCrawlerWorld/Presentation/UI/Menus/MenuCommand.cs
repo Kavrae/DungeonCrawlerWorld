@@ -1,4 +1,5 @@
 using Microsoft.Xna.Framework;
+using UIEngine.UI;
 
 namespace Presentation.UI.Menus;
 
@@ -16,4 +17,8 @@ public sealed record MenuCommand(
     Color GlyphColor,
     string MenuOptionLabel,
     Action Run,
-    Func<bool> CanRun);
+    Func<bool> CanRun)
+{
+    /// <summary>The window the command opens, or null while it is closed; null for a command that opens none.</summary>
+    public Func<Window?>? OpenWindow { get; init; }
+}

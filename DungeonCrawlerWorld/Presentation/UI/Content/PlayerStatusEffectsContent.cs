@@ -35,7 +35,7 @@ namespace Presentation.UI.Content;
 /// Modifiers other than ability-score ones (the Ability Score window's) share an icon by target, operation, condition tag
 /// and polarity from any source; an immunity's icon is inside a shield; a status effect's stacks above one and the potion
 /// cooldown's seconds are a badge in the icon's corner. A row that holds more than fits ends with a "+N" tile listing the
-/// rest. Hovering an icon for PopupChrome.HoverTooltipDelayFrames shows the tooltip its Health window row shows
+/// rest. Hovering an icon for HoverActionDelay.Immediate shows the tooltip its Health window row shows
 /// (HeldEffectTooltip). The rows are regrouped and reordered only when what is held changes (a signature of every held
 /// effect without its time left); badges are refreshed in place every update.
 /// </remarks>
@@ -320,13 +320,13 @@ public sealed class PlayerStatusEffectsContent(
 
     private IReadOnlyList<HudHeldEffect> RowAt(int rowIndex) => rowIndex == 0 ? _topRow : _bottomRow;
 
-    /// <summary>Shows the hovered icon's tooltip once it has been hovered for PopupChrome.HoverTooltipDelayFrames, and hides it as soon as the cursor leaves or the effect is gone.</summary>
+    /// <summary>Shows the hovered icon's tooltip once it has been hovered for HoverActionDelay.Immediate, and hides it as soon as the cursor leaves or the effect is gone.</summary>
     private void UpdateHover(int playerEntityId)
     {
         var hoveredIcon = FindHoveredIcon();
         var hoveredFrames = _hoverTimer.Update(hoveredIcon);
 
-        if (hoveredIcon is not { } icon || hoveredFrames < PopupChrome.HoverTooltipDelayFrames || !TryGetPopup(icon, playerEntityId, out var popup))
+        if (hoveredIcon is not { } icon || hoveredFrames < HoverDelays.FramesFor(HoverActionDelay.Immediate) || !TryGetPopup(icon, playerEntityId, out var popup))
         {
             tooltipController.Hide(this);
             return;

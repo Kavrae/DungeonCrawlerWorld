@@ -9,14 +9,13 @@ namespace UIEngine.UI;
 /// <remarks>
 /// The group holds which option is chosen, so a button only asks it to choose. Tab stops at one button of a group (RadioGroup.TabStopIndex),
 /// but leaves from any of them, since the owner may choose another option while one has focus.
-/// The circle is drawn in opaque colours only: a disc is made of overlapping slivers, which would show through each other.
+/// The circle is discs one over the other, each in an opaque colour, so the ones under it don't show through.
 /// </remarks>
 public sealed class RadioButton(ElementServices services)
     : MarkedChoiceElement(services)
 {
     private const float DotRadius = 3f;
     private const float OutlineThickness = 1f;
-    private const float UpperLeftArcStart = MathHelper.Pi * 0.75f;
 
     private RadioGroup? _group;
     private int _optionIndex;
@@ -76,7 +75,7 @@ public sealed class RadioButton(ElementServices services)
         return true;
     }
 
-    /// <summary>The circle, lit while any part of the control is hovered, raised while not chosen and sunken with a dot while chosen.</summary>
+    /// <summary>The circle in its outline, lit while any part of the control is hovered, with a dot while chosen.</summary>
     public override void DrawContent(GameTime gameTime)
     {
         var target = Render.Batch;
@@ -88,19 +87,14 @@ public sealed class RadioButton(ElementServices services)
         var fill = IsChosen ? _onColor : _offColor;
         fill = Enabled ? fill : WindowPalette.DisabledBackground(fill);
         fill = isLit ? DrawnOver(WindowPalette.HoverDark, fill) : fill;
-        StrokeRenderer.FillCircle(target, centre, radius - OutlineThickness, fill);
-
         var opacity = Enabled ? 1f : DisabledOpacity;
-        var upperLeft = IsChosen ? WindowPalette.BevelDarkColor : WindowPalette.BevelLightColor;
-        var lowerRight = IsChosen ? WindowPalette.BevelLightColor : WindowPalette.BevelDarkColor;
-        var outlineRadius = radius - OutlineThickness / 2f;
-        StrokeRenderer.ArcOutline(target, centre, outlineRadius, UpperLeftArcStart, MathHelper.Pi, OutlineThickness, DrawnOver(upperLeft * opacity, fill));
-        StrokeRenderer.ArcOutline(target, centre, outlineRadius, UpperLeftArcStart + MathHelper.Pi, MathHelper.Pi, OutlineThickness, DrawnOver(lowerRight * opacity, fill));
+        target.FillDisc(centre, radius, DrawnOver(WindowPalette.BevelLightColor * opacity, fill), SpriteDrawStyle.Plain);
+        target.FillDisc(centre, radius - OutlineThickness, fill, SpriteDrawStyle.Plain);
 
         if (IsChosen)
         {
             var dot = isLit ? HoverHighlight.TextColorOver(WindowPalette.CheckMarkColor) : WindowPalette.CheckMarkColor;
-            StrokeRenderer.FillCircle(target, centre, DotRadius, DrawnOver(dot * opacity, fill));
+            target.FillDisc(centre, DotRadius, DrawnOver(dot * opacity, fill), SpriteDrawStyle.Plain);
         }
     }
 

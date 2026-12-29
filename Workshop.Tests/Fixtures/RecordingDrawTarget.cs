@@ -29,6 +29,8 @@ internal sealed class RecordingDrawTarget : ISpriteDrawTarget
     public void FillRectangle(Vector2 position, Vector2 size, float rotation, Vector2 normalizedOrigin, Color color, SpriteDrawStyle style) =>
         Lines.Add((position, position + new Vector2(MathF.Cos(rotation), MathF.Sin(rotation)) * size.X, color));
 
+    public void FillDisc(Vector2 centre, float radius, Color color, SpriteDrawStyle style) => throw new AssertFailedException("Nothing here draws a disc.");
+
     public void FillDiamond(Vector2 topLeft, Vector2 size, Color color, SpriteDrawStyle style) => Diamonds.Add((topLeft, size, color));
 
     public Vector2 SnapToWholePixel(Vector2 position) => position;

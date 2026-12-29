@@ -290,11 +290,14 @@ public class Element(ElementServices services)
     /// <summary>Where the focus border is drawn on screen while this element has focus; null for an element that shows none.</summary>
     protected internal virtual Rectangle? FocusBorderRectangle => null;
 
-    /// <summary>The focused control's mark: a gold border (WindowPalette.FocusAccentColor) around screenRectangle.</summary>
+    /// <summary>The focus border's colour; WindowPalette.FocusAccentColor unless set. A RadioGroup's is its options'.</summary>
+    public Color FocusBorderColor { get; set; }
+
+    /// <summary>The focused control's mark: a border around screenRectangle.</summary>
     private void DrawFocusBorder(Rectangle screenRectangle)
     {
         var (top, bottom, left, right) = BorderThickness.GetEdgeRectangles(screenRectangle, FocusIndicatorThickness);
-        BorderRenderer.Draw(Render.Batch, BorderStyle.Flat, WindowPalette.FocusAccentColor, top, bottom, left, right);
+        BorderRenderer.Draw(Render.Batch, BorderStyle.Flat, FocusBorderColor, top, bottom, left, right);
     }
 
     /// <summary>Scrolls every scrolling ancestor, as little as it takes on each axis, so this element is in view.</summary>
@@ -589,7 +592,7 @@ public class Element(ElementServices services)
     /// <summary>Unlike the other CanUserXxx flags (opt-in, default false), this defaults to true -- every window participates in focus unless explicitly opted out.</summary>
     public bool CanUserFocus { get; set; }
 
-    /// <summary>Shown in the shared tooltip once the pointer has rested on this element for PopupChrome.HoverTooltipDelayFrames (UiInputController); null shows nothing.</summary>
+    /// <summary>Shown in the shared tooltip once the pointer has rested on this element for HoverActionDelay.Immediate (UiInputController); null shows nothing.</summary>
     /// <exception cref="InvalidOperationException">Set while this element is in the Tooltip layer.</exception>
     public FormattedText? TooltipText
     {
@@ -693,6 +696,7 @@ public class Element(ElementServices services)
         TooltipText = null;
         TooltipTitle = null;
         ShowsTooltipIndicator = false;
+        FocusBorderColor = WindowPalette.FocusAccentColor;
 
         /*========Display========*/
         _geometry.DisplayMode = layout?.DisplayMode ?? ElementDisplayMode.Fixed;
@@ -1358,11 +1362,13 @@ public class Element(ElementServices services)
     /// Fires on every root/HUD window when Escape is pressed -- see
     /// UiInputController.HandleEscape for why this is broadcast unconditionally rather than
     /// routed only to whichever window holds focus. No-op by default; a view can cancel
-    /// whatever the player has armed here.
+    /// whatever the player has armed here. Returns whether it did something, so the press isn't
+    /// also offered as an unused one (IUiInputHandler.OnEscapeUnused).
     /// </summary>
-    internal void HandleEscape() => OnEscapeAction();
+    internal bool HandleEscape() => OnEscapeAction();
 
-    protected virtual void OnEscapeAction() { }
+    /// <summary>What a fresh Escape does here, returning whether it did anything.</summary>
+    protected virtual bool OnEscapeAction() => false;
 
     /// <summary>Offers the mouse wheel to this element before any scrollable ancestor scrolls -- notches is positive away from the user. Returns whether it was used.</summary>
     internal bool HandleMouseWheel(int notches) => OnMouseWheelAction(notches);
@@ -1750,7 +1756,8 @@ public class Element(ElementServices services)
     public void HandlePressHeld(Point mousePosition, bool isDrag) => OnContentPressHeldAction(mousePosition, isDrag);
 
     /// <summary>The release of a press this element took (HandlePress), wherever the cursor is; before the click it may make.</summary>
-    public void HandlePressReleased(Point mousePosition) => OnContentPressReleasedAction(mousePosition);
+    /// <param name="isDrag">Whether the press had become a drag (PointerGesture.IsDrag).</param>
+    public void HandlePressReleased(Point mousePosition, bool isDrag) => OnContentPressReleasedAction(mousePosition, isDrag);
 
     /// <summary>What a left press on this element's content does as the button goes down; returns whether this element takes it. Nothing by default.</summary>
     protected virtual bool OnContentPressAction(Point mousePosition, KeyModifiers modifiers) => false;
@@ -1760,7 +1767,41 @@ public class Element(ElementServices services)
     protected virtual void OnContentPressHeldAction(Point mousePosition, bool isDrag) { }
 
     /// <summary>What the release of a press this element took does. Nothing by default.</summary>
-    protected virtual void OnContentPressReleasedAction(Point mousePosition) { }
+    protected virtual void OnContentPressReleasedAction(Point mousePosition, bool isDrag) { }
+
+    /// <summary>Whether a right press on this element's content now is its own, as a left press is, rather than the start of a right drag or tap. No by default.</summary>
+    /// <remarks>
+    /// Asked of the element under the cursor, then each ancestor, as the button goes down. The one that takes it is raised
+    /// and focused, and gets the press, every held frame and the release, and no right drag or tap. A press that closed an
+    /// open dropdown is never offered.
+    /// </remarks>
+    protected virtual bool TakesRightPress => false;
+
+    /// <summary>TakesRightPress, for a press at mousePosition: never on the header, and never while disabled.</summary>
+    internal bool TakesRightPressAt(Point mousePosition)
+    {
+        mousePosition = MovedInsideBorder(mousePosition);
+        return Enabled &&
+            TakesRightPress &&
+            !(_headerState.ShowHeader && _headerState.Rectangle.Contains(mousePosition)) &&
+            _contentState.BackgroundRectangle.Contains(mousePosition);
+    }
+
+    internal void HandleRightPress(Point mousePosition, KeyModifiers modifiers) => OnRightPressAction(MovedInsideBorder(mousePosition), modifiers);
+
+    internal void HandleRightPressHeld(Point mousePosition, bool isDrag) => OnRightPressHeldAction(mousePosition, isDrag);
+
+    internal void HandleRightPressReleased(Point mousePosition, bool isDrag) => OnRightPressReleasedAction(mousePosition, isDrag);
+
+    /// <summary>What a right press this element takes (TakesRightPress) does as the button goes down, with the keys held then. Nothing by default.</summary>
+    protected virtual void OnRightPressAction(Point mousePosition, KeyModifiers modifiers) { }
+
+    /// <summary>What each frame of a right press this element took does while the button stays down, wherever the cursor is. Nothing by default.</summary>
+    /// <param name="isDrag">Whether the cursor has gone a drag's distance from the press (PointerGesture), and stays so once it has.</param>
+    protected virtual void OnRightPressHeldAction(Point mousePosition, bool isDrag) { }
+
+    /// <summary>What the release of a right press this element took does, wherever the cursor is: no click follows it. Nothing by default.</summary>
+    protected virtual void OnRightPressReleasedAction(Point mousePosition, bool isDrag) { }
 
     /// <summary>A double-click at mousePosition on this element's header or content; returns whether this element took it.</summary>
     /// <remarks>

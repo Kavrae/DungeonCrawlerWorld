@@ -154,7 +154,7 @@ public sealed class PlayerStatusEffectsContentTests
         AddModifier(harness, StatModifierTarget.IncomingDamage, -0.25f, StatModifierPolarity.Buff, ActionSource.FromTerrain(holyGroundId), GameTags.DamageFire);
         AddModifier(harness, StatModifierTarget.IncomingDamage, -0.25f, StatModifierPolarity.Buff, ActionSource.Admin, GameTags.DamageToxic);
 
-        HoverFor(harness, IconCentre(harness.HostWindow, 0, 0), PopupChrome.HoverTooltipDelayFrames);
+        HoverFor(harness, IconCentre(harness.HostWindow, 0, 0), HoverDelays.FramesFor(HoverActionDelay.Immediate));
 
         Assert.HasCount(2, harness.Content.TopRow);
         Assert.AreEqual(2, harness.Content.TopRow[0].ModifierCount);
@@ -189,7 +189,7 @@ public sealed class PlayerStatusEffectsContentTests
         harness.ComponentManager.GetMultiPool<ImmunityComponent>().Add(PlayerEntityId, TestImmunities.Permanent(BuiltInImmunityIds.Fire));
         AddModifier(harness, StatModifierTarget.OutgoingDamage, 0.5f, StatModifierPolarity.Buff, ActionSource.Admin);
 
-        HoverFor(harness, IconCentre(harness.HostWindow, 0, 1), PopupChrome.HoverTooltipDelayFrames);
+        HoverFor(harness, IconCentre(harness.HostWindow, 0, 1), HoverDelays.FramesFor(HoverActionDelay.Immediate));
 
         CollectionAssert.AreEqual(new[] { HudHeldEffectKind.Modifier, HudHeldEffectKind.Immunity }, harness.Content.TopRow.Select(static effect => effect.Kind).ToArray());
         Assert.AreEqual(HeldEffectIconMark.InsideShield, harness.Content.TopRow[1].Icon.Mark);
@@ -209,7 +209,7 @@ public sealed class PlayerStatusEffectsContentTests
         }
 
         var iconsPerRow = PlayerStatusEffectsContent.IconsPerRow;
-        HoverFor(harness, IconCentre(harness.HostWindow, 0, iconsPerRow - 1), PopupChrome.HoverTooltipDelayFrames);
+        HoverFor(harness, IconCentre(harness.HostWindow, 0, iconsPerRow - 1), HoverDelays.FramesFor(HoverActionDelay.Immediate));
 
         Assert.HasCount(22, harness.Content.TopRow);
         var hiddenCount = 22 - (iconsPerRow - 1);
@@ -225,7 +225,7 @@ public sealed class PlayerStatusEffectsContentTests
         var harness = Build();
         var tooltip = FindTooltip(harness.Layers);
 
-        HoverFor(harness, IconCentre(harness.HostWindow, 0, 1), PopupChrome.HoverTooltipDelayFrames - 1);
+        HoverFor(harness, IconCentre(harness.HostWindow, 0, 1), HoverDelays.FramesFor(HoverActionDelay.Immediate) - 1);
         Assert.IsFalse(tooltip.IsVisible);
 
         HoverFor(harness, IconCentre(harness.HostWindow, 0, 1), 1);
@@ -240,7 +240,7 @@ public sealed class PlayerStatusEffectsContentTests
         var harness = Build(withPotionCooldown: true);
         var tooltip = FindTooltip(harness.Layers);
 
-        HoverFor(harness, IconCentre(harness.HostWindow, 0, 2), PopupChrome.HoverTooltipDelayFrames);
+        HoverFor(harness, IconCentre(harness.HostWindow, 0, 2), HoverDelays.FramesFor(HoverActionDelay.Immediate));
 
         Assert.AreEqual(HudHeldEffectKind.PotionCooldown, harness.Content.TopRow[2].Kind);
         Assert.AreEqual(10, harness.Content.TopRow[2].Badge);
@@ -254,7 +254,7 @@ public sealed class PlayerStatusEffectsContentTests
     {
         var harness = Build();
         var tooltip = FindTooltip(harness.Layers);
-        HoverFor(harness, IconCentre(harness.HostWindow, 0, 1), PopupChrome.HoverTooltipDelayFrames);
+        HoverFor(harness, IconCentre(harness.HostWindow, 0, 1), HoverDelays.FramesFor(HoverActionDelay.Immediate));
 
         HoverFor(harness, new Point(10, 10), 1);
 
@@ -266,7 +266,7 @@ public sealed class PlayerStatusEffectsContentTests
     {
         var harness = Build();
 
-        HoverFor(harness, IconCentre(harness.HostWindow, 0, 0), PopupChrome.HoverTooltipDelayFrames);
+        HoverFor(harness, IconCentre(harness.HostWindow, 0, 0), HoverDelays.FramesFor(HoverActionDelay.Immediate));
 
         Assert.IsFalse(FindTooltip(harness.Layers).IsVisible);
     }

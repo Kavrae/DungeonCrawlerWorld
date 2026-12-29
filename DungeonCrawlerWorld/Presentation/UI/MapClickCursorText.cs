@@ -3,7 +3,7 @@ using UIEngine.UI.Content;
 
 namespace Presentation.UI;
 
-/// <summary>The cursor text for what a left click on the map would do: "Inspect", "Force Move", "Open", "Loot", "Trade" or the default attack's name, or why it is refused (MapWindow.HoveredClick).</summary>
+/// <summary>The cursor text for what a click of the Move button on the map would do: "Inspect", "Force Move", "Open", "Loot", "Trade" or the default attack's name, or why it is refused (MapWindow.HoveredClick).</summary>
 /// <remarks>
 /// Updated once a frame after the windows, so it reads this frame's word. Shows nothing while a menu or details popup is
 /// open: the next press only closes it and never reaches the map. Also says why Page Up or Page Down showed no other layer.

@@ -7,6 +7,8 @@
   containers landed), both menu-mode windows.
   `SecondaryInventoryWindowController` owns open/close/replace, written generically for chest/shop
   reuse.
+- **The two windows close together** when the player closes either, whatever closes it. The Inventory window stays when
+  something else takes the loot window away: another container or a shop in its place, or the container going (an emptied pile).
 - Items drag both directions. Taking from a corpse or container and giving both join equal stacks
   (`InventoryActions.MoveUnits`: "Stack controls").
   `UiInputController` locates the drop target's grid via `Element.Tag`, not `Window.Content` (some

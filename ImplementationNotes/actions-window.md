@@ -34,8 +34,8 @@ for the player's actions, and the precursor to the Workshop's Actions editor.
 **Action Details and Compare:** one lifecycle for both details popups, extracted from Item Details:
 - `DetailsPopupController<TWindow>` (placement, the pointer-away grace, light dismiss), with
   `ItemDetailsWindowController` and `ActionDetailsWindowController` thin subclasses.
-- `HoverDetails<TTarget, TContext, TPopup>`: the name at once, the popup after `HoverDetailsTiming.DetailsDelayFrames`
-  (1 s), held back during a drag. `ItemHoverDetails` and `ActionHoverDetails` derive from it.
+- `HoverDetails<TTarget, TContext, TPopup>`: the name at once, the popup after `HoverActionDelay.Delayed`
+  (`HoverDelays`, the player's Hover Delay setting), held back during a drag. `ItemHoverDetails` and `ActionHoverDetails` derive from it.
 - `ComparisonLineStyles` numbers and marks the Comparison window's compared lines; `ComparisonInputHandler` over
   `IComparisonMode` ends either compare mode.
 - `ActionComparisonController` mirrors `ItemComparisonController` with its own

@@ -69,6 +69,8 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
 
     private readonly IReadOnlyList<ISettingsSource> _settingsSources;
 
+    private readonly Game.Bootstrap.PlayerStartup _playerStartup;
+
     /// <summary>FNA/SDL's own default window title is empty at the point Initialize() runs (nothing else in this codebase sets one), so the OS title bar is set explicitly here rather than captured. See _lastAdminModeOn.</summary>
     private const string BaseWindowTitle = "Dungeon Crawler World";
 
@@ -76,6 +78,7 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
     private bool _lastAdminModeOn;
 
     /// <param name="settingsSources">Where setting overrides come from, in order -- Program.cs passes the command line.</param>
+    /// <param name="playerStartup">The player's settings, opened with PlayerSettings.All, and the folders their files are in; the caller disposes it after the game.</param>
     /// <param name="diagnosticsFeatures">Which Diagnostics engine features to enable -- opt-in, defaults to None. See DiagnosticsFeaturesParser (Program.cs passes --diagnostics= here).</param>
     /// <param name="randomSeed">The session seed every other seed and random stream is derived from -- see RandomSeed. Defaults to a generated one so a caller that doesn't care (tests constructing a GameLoop directly) still gets a reproducible, reportable session rather than an unseeded one.</param>
     /// <param name="benchmarkFrameRange">Simulation frames to benchmark, or null -- see FrameRangeBenchmark (Program.cs passes --benchmark-frames= here).</param>
@@ -87,7 +90,7 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
     /// <param name="benchmarkPlayerWalk">Walks the player on their own while simulating, or null -- see BenchmarkPlayerWalk (Program.cs passes --benchmark-player-walk here).</param>
     /// <param name="mapTileScale">Pixels a map tile is drawn at, or null for GameMapView.DefaultTileScale -- see MapTileScaleArgument (Program.cs passes --map-tile-scale= here).</param>
     /// <param name="reportsIconSizes">Whether to write the sizes icons are drawn at -- see IconSizeReport (Program.cs passes --icon-sizes here).</param>
-    public GameLoop(IReadOnlyList<ISettingsSource> settingsSources, DiagnosticsFeatures diagnosticsFeatures = DiagnosticsFeatures.None, int? randomSeed = null, BenchmarkFrameRange? benchmarkFrameRange = null, int? mapSizeOverride = null, IPEndPoint? diagnosticsLink = null, string? saveName = null, string? masterContentDirectory = null, BenchmarkCameraPan? benchmarkCameraPan = null, BenchmarkPlayerWalk? benchmarkPlayerWalk = null, int? mapTileScale = null, bool reportsIconSizes = false)
+    public GameLoop(IReadOnlyList<ISettingsSource> settingsSources, Game.Bootstrap.PlayerStartup playerStartup, DiagnosticsFeatures diagnosticsFeatures = DiagnosticsFeatures.None, int? randomSeed = null, BenchmarkFrameRange? benchmarkFrameRange = null, int? mapSizeOverride = null, IPEndPoint? diagnosticsLink = null, string? saveName = null, string? masterContentDirectory = null, BenchmarkCameraPan? benchmarkCameraPan = null, BenchmarkPlayerWalk? benchmarkPlayerWalk = null, int? mapTileScale = null, bool reportsIconSizes = false)
     {
         _reportsIconSizes = reportsIconSizes;
         _mapTileScale = mapTileScale ?? Presentation.MapRendering.GameMapView.DefaultTileScale;
@@ -98,6 +101,7 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
         _saveName = saveName;
         _masterContentDirectory = masterContentDirectory;
         _settingsSources = settingsSources;
+        _playerStartup = playerStartup;
 
         // Constructed and started here, not in Initialize(), so its FrameBudget/Startup trackers'
         // clocks -- and the startup scopes it records, from Initialize's own down to each module's
@@ -120,13 +124,14 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
 
     protected override void Initialize()
     {
-        var modsDirectory = Game.Bootstrap.PlayerFolders.Mods;
+        var playerFolders = _playerStartup.Folders;
+        var modsDirectory = playerFolders.Mods;
         Directory.CreateDirectory(modsDirectory);
         Console.WriteLine($"[Mods] Loading every mod folder in {modsDirectory}");
-        var playerActivityLogTarget = new RollingLogTarget(Path.Combine(FindProjectRoot(), "Log", "player-activity.log"));
+        var playerActivityLogTarget = new RollingLogTarget(playerFolders.PlayerActivityLog, _playerStartup.LogRetentionDays);
         using (EngineHooks.DiagnosticScope("World Session Setup"))
         {
-            _worldSession = WorldSessionBootstrapper.Build(FloorNumber, modsDirectory, InitialEntityCapacity, InitialComponentCapacity, MinCrawlerNumber, CrawlerNumberBits, playerActivityLogTarget, _randomSeed, _settingsSources, _mapSizeOverride, WorldSessionBootstrapper.SaveNameFor(_saveName, _randomSeed), _masterContentDirectory);
+            _worldSession = WorldSessionBootstrapper.Build(FloorNumber, modsDirectory, InitialEntityCapacity, InitialComponentCapacity, MinCrawlerNumber, CrawlerNumberBits, playerActivityLogTarget, _randomSeed, _settingsSources, _mapSizeOverride, new SessionSave(playerFolders.Saves, WorldSessionBootstrapper.SaveNameFor(_saveName, _randomSeed)), _masterContentDirectory);
         }
 
         using (EngineHooks.DiagnosticScope("Presentation Bootstrap"))
@@ -140,7 +145,7 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
         var screenSize = new Vector2(_graphics.PreferredBackBufferWidth, _graphics.PreferredBackBufferHeight);
         using (EngineHooks.DiagnosticScope("Window/Shell Setup"))
         {
-            _shell = ShellBootstrapper.Build(_uiEngine, _worldSession, screenSize, _mapTileScale, _diagnostics);
+            _shell = ShellBootstrapper.Build(_uiEngine, _worldSession, screenSize, _mapTileScale, Exit, _playerStartup, _diagnostics);
         }
 
         Window.Title = TitleWithSeed();

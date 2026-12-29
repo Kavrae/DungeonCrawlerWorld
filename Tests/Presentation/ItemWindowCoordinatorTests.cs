@@ -176,6 +176,94 @@ public sealed class ItemWindowCoordinatorTests
     }
 
     [TestMethod]
+    public void ClosingTheLootWindow_ClosesTheInventoryWithIt()
+    {
+        var harness = Build();
+        var (lootWindow, _) = OpenCorpseLoot(harness);
+
+        lootWindow.Close();
+
+        Assert.IsNull(OpenSecondaryTarget(harness));
+        Assert.IsNull(harness.Coordinator.Inventory.PlayerInventoryWindow);
+        Assert.IsFalse(harness.Layers.IsMenuModeActive);
+    }
+
+    [TestMethod]
+    public void LootingTheOpenContainerAgain_ClosesTheInventoryWithIt()
+    {
+        var harness = Build();
+        OpenCorpseLoot(harness);
+
+        harness.Coordinator.OpenLoot(CorpseEntityId);
+
+        Assert.IsNull(OpenSecondaryTarget(harness));
+        Assert.IsNull(harness.Coordinator.Inventory.PlayerInventoryWindow);
+    }
+
+    [TestMethod]
+    public void ClosingTheInventory_ClosesTheLootWindowWithIt_AndBothOpenAgain()
+    {
+        var harness = Build();
+        OpenCorpseLoot(harness);
+
+        harness.Coordinator.Inventory.PlayerInventoryWindow!.Close();
+
+        Assert.IsNull(OpenSecondaryTarget(harness));
+        Assert.IsNull(harness.Coordinator.Inventory.PlayerInventoryWindow);
+        Assert.IsFalse(harness.Layers.IsMenuModeActive);
+
+        harness.Coordinator.OpenLoot(CorpseEntityId);
+
+        Assert.AreEqual(CorpseEntityId, OpenSecondaryTarget(harness));
+        Assert.IsNotNull(harness.Coordinator.Inventory.PlayerInventoryWindow);
+    }
+
+    [TestMethod]
+    public void ClosingTheLootWindowWhileComparing_ClosesTheInventory_AndEndsTheComparison()
+    {
+        var harness = Build();
+        var anchorStackId = InventoryActions.AddItem(harness.ComponentManager, PlayerEntityId, PotionItemId, quantity: 1);
+        var (lootWindow, _) = OpenCorpseLoot(harness);
+        harness.Coordinator.ItemComparison.Arm(PlayerEntityId, anchorStackId);
+
+        lootWindow.Close();
+
+        Assert.IsFalse(harness.Coordinator.ItemComparison.IsComparing);
+        Assert.IsNull(harness.Coordinator.Inventory.PlayerInventoryWindow);
+        Assert.IsFalse(harness.Layers.IsMenuModeActive);
+    }
+
+    [TestMethod]
+    public void AnotherContainer_OrAShop_ReplacesTheLootWindow_AndTheSameInventoryStays()
+    {
+        var harness = Build();
+        OpenCorpseLoot(harness);
+        var inventory = harness.Coordinator.Inventory.PlayerInventoryWindow!;
+        var closedCount = 0;
+        inventory.Closed += _ => closedCount++;
+
+        harness.Coordinator.OpenLoot(ShopEntityId);
+        Assert.AreEqual(ShopEntityId, OpenSecondaryTarget(harness));
+        Assert.AreEqual(0, closedCount);
+
+        harness.Coordinator.OpenShop(ShopEntityId);
+        Assert.AreEqual(ShopEntityId, harness.MapViewState.OpenShopEntityId);
+        Assert.AreEqual(0, closedCount);
+    }
+
+    [TestMethod]
+    public void ALootedContainerThatIsGone_LeavesTheInventoryOpen()
+    {
+        var harness = Build();
+        OpenCorpseLoot(harness);
+
+        harness.Coordinator.ReleaseEntity(CorpseEntityId);
+
+        Assert.IsNull(OpenSecondaryTarget(harness));
+        Assert.IsNotNull(harness.Coordinator.Inventory.PlayerInventoryWindow);
+    }
+
+    [TestMethod]
     public void ReleaseEntity_ForTheOpenShop_ClosesIt()
     {
         var harness = Build();
@@ -893,7 +981,7 @@ public sealed class ItemWindowCoordinatorTests
         var trinketStackId = InventoryActions.AddItem(harness.ComponentManager, PlayerEntityId, trinket.Id, quantity: 1);
         var target = new ItemHoverTarget(PlayerEntityId, trinketStackId, trinket);
 
-        harness.HoverDetails.Hover(harness.Coordinator.Inventory, target, ItemHoverDetails.DetailsDelayFrames * 2, new NoShopPricing());
+        harness.HoverDetails.Hover(harness.Coordinator.Inventory, target, HoverDelays.FramesFor(HoverActionDelay.Delayed) * 2, new NoShopPricing());
 
         Assert.IsNull(ComparedStackId(harness));
         Assert.IsFalse(harness.Coordinator.ItemDetails.IsOpen);
@@ -1239,11 +1327,11 @@ public sealed class ItemWindowCoordinatorTests
         var dismissal = DragDismissal(harness);
 
         dismissal.OnDragStarted(payload);
-        harness.HoverDetails.Hover(this, target, ItemHoverDetails.DetailsDelayFrames, new NoShopPricing());
+        harness.HoverDetails.Hover(this, target, HoverDelays.FramesFor(HoverActionDelay.Delayed), new NoShopPricing());
         Assert.IsFalse(harness.Coordinator.ItemDetails.IsOpen);
 
         dismissal.OnDragEnded(payload);
-        harness.HoverDetails.Hover(this, target, ItemHoverDetails.DetailsDelayFrames * 2, new NoShopPricing());
+        harness.HoverDetails.Hover(this, target, HoverDelays.FramesFor(HoverActionDelay.Delayed) * 2, new NoShopPricing());
         Assert.IsTrue(harness.Coordinator.ItemDetails.IsOpen);
     }
 
@@ -1281,7 +1369,7 @@ public sealed class ItemWindowCoordinatorTests
         var trinketStackId = InventoryActions.AddItem(harness.ComponentManager, PlayerEntityId, trinket.Id, quantity: 1);
         var target = new ItemHoverTarget(PlayerEntityId, trinketStackId, trinket);
 
-        for (var frame = 1; frame <= ItemHoverDetails.DetailsDelayFrames * 2; frame++)
+        for (var frame = 1; frame <= HoverDelays.FramesFor(HoverActionDelay.Delayed) * 2; frame++)
         {
             harness.HoverDetails.Hover(harness.Coordinator.Inventory, target, frame, new NoShopPricing());
         }

@@ -172,6 +172,20 @@ public sealed class ShopDropTests
     }
 
     [TestMethod]
+    public void WithWalkIntoRangeOff_AShopOutOfReach_IsRefused()
+    {
+        var fixture = Build(FarTile);
+        fixture.Targeting.WalksIntoRange = false;
+        var drop = ItemDrop.WholeStackOf(fixture.Give(TradedItemId));
+
+        Assert.AreEqual(DropRefusalText.TooFarAway, fixture.Targeting.WhyNotPutDown(drop, FarTile));
+        fixture.Targeting.PutDown(drop, FarTile);
+
+        Assert.IsNull(fixture.Map.PlayerMovement.ArrivalLabel);
+        Assert.IsEmpty(fixture.OpenedShops);
+    }
+
+    [TestMethod]
     public void WhatIsGoneOrInUseOnArrival_IsNotStaged_AndTheCursorSaysWhy()
     {
         foreach (var isInUse in new[] { false, true })

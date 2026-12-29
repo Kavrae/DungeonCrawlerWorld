@@ -25,6 +25,10 @@ public interface ISpriteDrawTarget
     /// <remarks>A pixel is filled when its centre is inside, so diamonds sharing an edge never fill the same pixel. The target brings its own diamond, as it does its white texel.</remarks>
     void FillDiamond(Vector2 topLeft, Vector2 size, Color color, SpriteDrawStyle style);
 
+    /// <summary>Fills a disc of radius about centre, its edge blended into what is behind it, so a small one still looks round.</summary>
+    /// <remarks>One quad, so a see-through colour comes out even. The target brings its own disc, as it does its white texel.</remarks>
+    void FillDisc(Vector2 centre, float radius, Color color, SpriteDrawStyle style);
+
     /// <summary>position moved to where its point lands on a whole pixel of the screen.</summary>
     /// <remarks>For what is drawn as several strings: moved once, and each placed whole pixels from there, they keep their places beside each other.</remarks>
     Vector2 SnapToWholePixel(Vector2 position);

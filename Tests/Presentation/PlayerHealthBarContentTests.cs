@@ -119,7 +119,7 @@ public sealed class PlayerHealthBarContentTests
         var (content, hostWindow, input) = Build(complexHealth: true);
         var insidePoint = InsideBar(hostWindow);
 
-        for (var frame = 0; frame < PopupChrome.HoverTooltipDelayFrames - 1; frame++)
+        for (var frame = 0; frame < HoverDelays.FramesFor(HoverActionDelay.Immediate) - 1; frame++)
         {
             Frame(input, content, insidePoint);
             Assert.IsFalse(content.HoverPopup.IsVisible, $"Popup must stay hidden before the delay threshold (frame {frame}).");
@@ -132,7 +132,7 @@ public sealed class PlayerHealthBarContentTests
         var (content, hostWindow, input) = Build(complexHealth: true);
         var insidePoint = InsideBar(hostWindow);
 
-        for (var frame = 0; frame < PopupChrome.HoverTooltipDelayFrames; frame++)
+        for (var frame = 0; frame < HoverDelays.FramesFor(HoverActionDelay.Immediate); frame++)
         {
             Frame(input, content, insidePoint);
         }
@@ -147,7 +147,7 @@ public sealed class PlayerHealthBarContentTests
         var (content, hostWindow, input) = Build(complexHealth: true, layers: layers);
         var dropdowns = TestElementPoolServiceFactory.CreateDropdownController(hostWindow.ElementPoolService, layers);
         var insidePoint = InsideBar(hostWindow);
-        for (var frame = 0; frame < PopupChrome.HoverTooltipDelayFrames; frame++)
+        for (var frame = 0; frame < HoverDelays.FramesFor(HoverActionDelay.Immediate); frame++)
         {
             Frame(input, content, insidePoint);
         }
@@ -167,7 +167,7 @@ public sealed class PlayerHealthBarContentTests
         var (content, hostWindow, input) = Build(complexHealth: true);
         var insidePoint = InsideBar(hostWindow);
 
-        for (var frame = 0; frame < PopupChrome.HoverTooltipDelayFrames; frame++)
+        for (var frame = 0; frame < HoverDelays.FramesFor(HoverActionDelay.Immediate); frame++)
         {
             Frame(input, content, insidePoint);
         }
@@ -184,7 +184,7 @@ public sealed class PlayerHealthBarContentTests
         var (content, hostWindow, input) = Build(complexHealth: true);
         var insidePoint = InsideBar(hostWindow);
 
-        for (var frame = 0; frame < PopupChrome.HoverTooltipDelayFrames; frame++)
+        for (var frame = 0; frame < HoverDelays.FramesFor(HoverActionDelay.Immediate); frame++)
         {
             Frame(input, content, insidePoint);
         }
@@ -294,7 +294,7 @@ public sealed class PlayerHealthBarContentTests
         var (content, hostWindow, input) = Build(complexHealth: true);
         var insidePoint = InsideBar(hostWindow);
 
-        for (var frame = 0; frame < PopupChrome.HoverTooltipDelayFrames; frame++)
+        for (var frame = 0; frame < HoverDelays.FramesFor(HoverActionDelay.Immediate); frame++)
         {
             Frame(input, content, insidePoint);
         }

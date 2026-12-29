@@ -37,8 +37,6 @@ public interface IItemDetailsPopup : IDetailsPopup<ItemHoverTarget, IItemShopPri
 /// <summary>What hovering an item cell shows (HoverDetails): its name above the cursor at once, then Item Details at the cursor after the delay.</summary>
 public sealed class ItemHoverDetails(CursorTextContent cursorLabel) : HoverDetails<ItemHoverTarget, IItemShopPricingSource, IItemDetailsPopup>(cursorLabel)
 {
-    /// <summary>How long an item cell is hovered before Item Details opens (HoverDetailsTiming).</summary>
-    public static int DetailsDelayFrames => HoverDetailsTiming.DetailsDelayFrames;
 
     /// <summary>An item cell's "Compare": starts compare mode on entityId's stack, priced by the grid it was chosen in.</summary>
     public void Compare(int entityId, uint stackInstanceId, IItemShopPricingSource shopPricing) => Popup?.Compare(entityId, stackInstanceId, shopPricing);

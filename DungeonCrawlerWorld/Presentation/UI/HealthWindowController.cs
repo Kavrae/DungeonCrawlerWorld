@@ -14,6 +14,9 @@ public sealed class HealthWindowController(
     private WindowLifecycle<HealthWindow> _slot = null!;
     private UiLayerStack _layers = null!;
 
+    /// <summary>The open Health window, if any.</summary>
+    public HealthWindow? Window => _slot.Window;
+
     /// <summary>Opens the Health window, or closes it if it is open -- the Health menu command.</summary>
     public void ToggleHealthWindow() => _slot.Toggle();
 

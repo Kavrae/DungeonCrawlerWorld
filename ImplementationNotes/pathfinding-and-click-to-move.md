@@ -58,8 +58,8 @@ that is the step rule repeated.
   - **Refusals.** The same target refused from the same tile is answered without searching, so a held button over
     an unreachable tile costs nothing.
 - **The map's mouse** (`MapWindow`'s press hooks, which UIEngine offers through `Element.HandlePress` before the
-  click):
-  - **A left press** walks:
+  click). Which button is which is the player's ("The map's mouse buttons"); below, a press or click is the Move button's:
+  - **A press** walks:
     - Alt is Force Move. A tile the player knows is blocked, by a wall or something that can't move, refuses it
       (`PlayerWalkRefusal.TileBlocked`); a creature or an unseen wall doesn't. A plain walk there still goes as near as it can. Shift stands: a Shift press walks nowhere, and on a creature attacks from where the player stands (Shift-click is "stand and attack", as in Diablo and
       Path of Exile).
@@ -77,12 +77,14 @@ that is the step rule repeated.
     Alt the walk into range is a Force Move. With Shift, or on a double-tap, it never walks: what is armed is used from where the player
     stands, on the clicked tile when it is in reach; else, in Target mode, on a target in reach near it (as a click would
     mark one, `NearestTargetTile`); else on the nearest tile it can be aimed at toward it -- a spell
-    cast at its maximum range toward the target, a swing at the air (`TryConfirmActivationInPlace`, `standsInPlace` on
-    `TrySelectActivationTarget`); the hover preview shows the same while Shift is held (`PointerState.HeldModifiers`,
-    published by `UiInputController`). The walk carries what was armed (`ArmedActivation`, on `ArmedWalk`)
+    cast at its maximum range toward the target, a swing at the air (`standsInPlace` on `TrySelectActivationTarget`); the
+    hover preview shows the same while Shift is held (`PointerState.HeldModifiers`, published by `UiInputController`). The
+    player's Walk Into Range setting, off, does this without Shift: `ActionTargetingController.StandsInPlace` is the one
+    answer the click, a drop, a shop trade and the preview read. A re-press of the slot reads the setting alone
+    (`WalksIntoRange`), since Shift may be part of the slot's key. The walk carries what was armed (`ArmedActivation`, on `ArmedWalk`)
     and disarms it, so arming something else on the way only shows its reach and shape: the walk goes on, and on
     arrival uses what it set out to use (`ActionTargetingController.TryActivateAtTile`), leaving the new arm armed.
-    Confirming the new arm replaces the walk, by a walk of its own or by being used. Escape and a right-click tap
+    Confirming the new arm replaces the walk, by a walk of its own or by being used. Escape and a click of the cancel button
     disarm first, and stop the walk only when nothing was armed or pending. When the use can't happen on arrival --
     blocked, not ready, nothing to land on, the item gone -- the cursor says why (`TryActivateAtTile` returns it) and
     nothing is armed again, since that could replace something armed on the way. A walk with something to do on
@@ -98,7 +100,7 @@ that is the step rule repeated.
     search area covers (`VersionIn`), with no subscription of its own, so creatures coming, going, walking or
     streaming in as skeletons, and fixtures out of its reach, never clear a refusal. A press on a container the player may not loot
     (`ContainerAccessRefusal.LootReserved`) says "Loot reserved" at the cursor, at once or on arrival beside it.
-  - **The word at the cursor** says what a left click would do when that is more than walking:
+  - **The word at the cursor** says what a click of the Move button would do when that is more than walking:
     - One function decides, `MapWindow.DecideClick`. The press and the click carry out its `MapClickAction`, and
       `MapClickCursorText` shows its word, so the two can't disagree.
     - First match wins: something armed, nothing; Ctrl, "Inspect"; Shift, nothing but an attack; Alt off an item label, "Force Move";
@@ -118,7 +120,7 @@ that is the step rule repeated.
     It gets the "*" where a plain click walks to the ground.
   - **Dodge.** It goes on its key toward the held WASD keys or the cursor (see "A dodge goes on its key, never
     armed").
-  - **The camera** always follows the player outside Admin Mode (see "Steps slide and the camera follows"). Right-drag panning and Home exist only in Admin
+  - **The camera** always follows the player outside Admin Mode (see "Steps slide and the camera follows"). Panning and Home exist only in Admin
     Mode, and switching it off homes the camera on the player.
 - **Drawn** (Phase 8, 2026-12-18). The path still ahead is a red line on the ground, not a tile wash, so it never
   competes with the targeting, telegraph and container washes on the same tiles:

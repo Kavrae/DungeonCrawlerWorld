@@ -44,6 +44,9 @@ public sealed class Slider(ElementServices services)
     /// <summary>The value's text; WindowPalette.ControlLabelTextColor unless set.</summary>
     public Color ValueTextColor { get; set; }
 
+    /// <summary>The track up to the thumb; WindowPalette.ToggleOnColor unless set.</summary>
+    public Color AccentColor { get; set; }
+
     /// <summary>The text shown after the track; empty when Configure was given no formatValue.</summary>
     internal string ValueText => _valueLayout?.Text.Text ?? string.Empty;
 
@@ -61,6 +64,7 @@ public sealed class Slider(ElementServices services)
 
         ContentPadding = Vector2.Zero;
         ValueTextColor = WindowPalette.ControlLabelTextColor;
+        AccentColor = WindowPalette.ToggleOnColor;
         _keyRepeat.Clear();
         _isDragging = false;
         _hasUnsettledChange = false;
@@ -297,7 +301,7 @@ public sealed class Slider(ElementServices services)
         var thumb = ThumbRectangle;
         var track = new Rectangle(0, (area.Height - TrackHeight) / 2, area.Width, TrackHeight);
         target.FillRectangle(track, ShownColor(WindowPalette.ScrollbarTrackColor));
-        target.FillRectangle(new Rectangle(track.X, track.Y, thumb.Center.X, TrackHeight), ShownColor(WindowPalette.ToggleOnColor));
+        target.FillRectangle(new Rectangle(track.X, track.Y, thumb.Center.X, TrackHeight), ShownColor(AccentColor));
 
         var thumbColor = _isDragging ? WindowPalette.ScrollbarThumbPressedColor
             : IsPointerOver ? WindowPalette.ScrollbarThumbHoverColor

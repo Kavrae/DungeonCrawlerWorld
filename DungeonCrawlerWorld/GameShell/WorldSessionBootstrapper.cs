@@ -11,6 +11,9 @@ using Game.World;
 
 namespace DungeonCrawlerWorld;
 
+/// <summary>The save a session plays: its name, and the folder of saves it is in (PlayerFolders.Saves).</summary>
+public readonly record struct SessionSave(string SavesDirectory, string Name);
+
 /// <summary>
 /// Builds the world/simulation session -- validates the mods, builds the map, builds every ECS
 /// module and the World over that map via GameBootstrapper, then populates the floor and spawns
@@ -44,7 +47,7 @@ public static class WorldSessionBootstrapper
     /// <param name="randomSeed">The session seed: neighborhood seeds are derived from it (NeighborhoodSeeds) and every gameplay roll draws from a stream derived from it (GameModuleContext.RandomStreams) -- see RandomSeed.</param>
     /// <param name="settingsSources">Where setting overrides come from, in order.</param>
     /// <param name="mapSizeOverride">Square map width and height from "--map-size=", or null for FloorBuilder's default -- see MapSizeArgument.</param>
-    /// <param name="saveName">The save under PlayerFolders.Saves the session reads its definitions from and creates them in, made if it doesn't exist; null for a session with no save.</param>
+    /// <param name="sessionSave">The save the session reads its definitions from and creates them in, made if it doesn't exist; null for a session with no save.</param>
     /// <param name="masterContentDirectory">The master manifest to read -- the Workshop passes the source tree's -- or null for the copy in the game's own output (GameContent.DefaultMasterDirectory).</param>
     public static WorldSessionContext Build(
         int floorNumber,
@@ -57,10 +60,10 @@ public static class WorldSessionBootstrapper
         int randomSeed,
         IReadOnlyList<ISettingsSource> settingsSources,
         int? mapSizeOverride = null,
-        string? saveName = null,
+        SessionSave? sessionSave = null,
         string? masterContentDirectory = null)
     {
-        var save = saveName is null ? null : SaveFolder.OpenOrCreate(PlayerFolders.Saves, saveName);
+        var save = sessionSave is { } played ? SaveFolder.OpenOrCreate(played.SavesDirectory, played.Name) : null;
         try
         {
             return BuildSession(floorNumber, modsDirectory, initialEntityCapacity, initialComponentCapacity, minCrawlerNumber, crawlerNumberBits, playerActivityLogTarget, randomSeed, settingsSources, mapSizeOverride, save, masterContentDirectory ?? GameContent.DefaultMasterDirectory);

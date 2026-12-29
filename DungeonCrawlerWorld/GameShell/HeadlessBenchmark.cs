@@ -2,6 +2,7 @@ using Game;
 using Engine.Diagnostics;
 using Engine.ECS.Components;
 using Engine.ECS.Systems;
+using Game.Bootstrap;
 using Game.Modules.Core.Components;
 using Game.Modules.Health.Components;
 
@@ -40,16 +41,17 @@ internal static class HeadlessBenchmark
 
     /// <param name="diagnosticsFeatures">Memory adds a PoolMemoryReport and Gauges a GaugeSeriesReport over the same frame range; the other features have nothing to report headless.</param>
     /// <param name="diagnosticsLink">Where an IDE listens for this run's frame records and benchmark completion, or null.</param>
-    /// <param name="saveName">The save to read definitions from, or null for none: unlike a windowed game, a run with no "--save=" makes no save of its own, so benchmarks never fill the saves folder.</param>
+    /// <param name="saveName">The save to read definitions from, in the player's folders, or null for none: unlike a windowed game, a run with no "--save=" makes no save of its own, so benchmarks never fill the saves folder.</param>
     /// <param name="masterContentDirectory">The master manifest to read, or null for the copy in the output.</param>
     /// <param name="benchmarkPlayerWalk">Walks the player on their own, or null for a player who stands still -- see BenchmarkPlayerWalk.</param>
     /// <remarks>Loads no mods: a mod installed in PlayerFolders.Mods would change the world a seed builds, so a benchmark measures the game alone.</remarks>
     public static int Run(int randomSeed, BenchmarkFrameRange frameRange, IReadOnlyList<Engine.Settings.ISettingsSource> settingsSources, int? mapSizeOverride = null, DiagnosticsFeatures diagnosticsFeatures = DiagnosticsFeatures.None, System.Net.IPEndPoint? diagnosticsLink = null, string? saveName = null, string? masterContentDirectory = null, BenchmarkPlayerWalk? benchmarkPlayerWalk = null)
     {
+        using var playerStartup = saveName is null ? null : PlayerStartup.ReadOnly(PlayerFolders.Default, Console.Error.WriteLine);
         using var timerResolution = WindowsTimerResolution.Request(milliseconds: 1);
         using var diagnostics = new DiagnosticsEngine(diagnosticsFeatures & (DiagnosticsFeatures.Memory | DiagnosticsFeatures.Gauges), randomSeed, frameRange, writesPeriodicReports: false, diagnosticsLink, isHeadless: true);
         diagnostics.Start();
-        // Its own file, so benchmark runs never append to the real Log/player-activity.log.
+        // Its own file, so benchmark runs never append to the player's log.
         var activityLogTarget = new RollingLogTarget(Path.Combine(GameLoop.FindProjectRoot(), "Log", "diagnostics", "headless-activity.log"));
 
         var session = WorldSessionBootstrapper.Build(
@@ -63,7 +65,7 @@ internal static class HeadlessBenchmark
             randomSeed,
             settingsSources,
             mapSizeOverride,
-            saveName is null ? null : WorldSessionBootstrapper.SaveNameFor(saveName, randomSeed),
+            playerStartup is null ? null : new SessionSave(playerStartup.Folders.Saves, WorldSessionBootstrapper.SaveNameFor(saveName, randomSeed)),
             masterContentDirectory);
 
         try

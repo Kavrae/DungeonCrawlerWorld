@@ -132,7 +132,7 @@ public sealed class HealthWindowControllerTests
         HoverFor(harness, window, row.Rectangle.Center, 1);
         Assert.AreEqual(global::UIEngine.UI.ColorPalettes.WindowPalette.HighlightColor, row.ContentColor);
 
-        HoverFor(harness, window, row.Rectangle.Center, PopupChrome.HoverTooltipDelayFrames - 2);
+        HoverFor(harness, window, row.Rectangle.Center, HoverDelays.FramesFor(HoverActionDelay.Immediate) - 2);
         Assert.IsFalse(tooltip.IsVisible);
 
         HoverFor(harness, window, row.Rectangle.Center, 1);
@@ -154,7 +154,7 @@ public sealed class HealthWindowControllerTests
             canModify: true, magnitude: -0.5f, expiresAtFrame: FrameDeadline.Never, selfSource));
         var window = OpenWindow(harness);
 
-        HoverFor(harness, window, FindRow(window, "Resist").Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
+        HoverFor(harness, window, FindRow(window, "Resist").Rectangle.Center, HoverDelays.FramesFor(HoverActionDelay.Immediate));
 
         var tooltip = FindTooltip(harness.Layers);
         Assert.IsTrue(tooltip.IsVisible);
@@ -174,7 +174,7 @@ public sealed class HealthWindowControllerTests
         var window = OpenWindow(harness);
         var row = FindRow(window, "Immunity");
 
-        HoverFor(harness, window, row.Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
+        HoverFor(harness, window, row.Rectangle.Center, HoverDelays.FramesFor(HoverActionDelay.Immediate));
 
         var tooltip = FindTooltip(harness.Layers);
         Assert.IsTrue(tooltip.IsVisible);
@@ -197,7 +197,7 @@ public sealed class HealthWindowControllerTests
         var bodyPartBurningRow = FindRow(window, "Burning");
         var tooltip = FindTooltip(harness.Layers);
 
-        HoverFor(harness, window, bodyPartBurningRow.Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
+        HoverFor(harness, window, bodyPartBurningRow.Rectangle.Center, HoverDelays.FramesFor(HoverActionDelay.Immediate));
         Assert.IsTrue(tooltip.IsVisible);
         Assert.AreEqual("3 🔥 Burning", tooltip.TitleText.Text);
         StringAssert.StartsWith(tooltip.OriginalText, EffectFormatting.DescribeStatusEffect(StatusEffectType.Burning).Text);
@@ -226,7 +226,7 @@ public sealed class HealthWindowControllerTests
             canModify: true, magnitude: -0.5f, expiresAtFrame: FrameDeadline.Never, ActionSource.Admin));
         var window = OpenWindow(harness);
         var tooltip = FindTooltip(harness.Layers);
-        HoverFor(harness, window, FindRow(window, "Resist").Rectangle.Center, PopupChrome.HoverTooltipDelayFrames);
+        HoverFor(harness, window, FindRow(window, "Resist").Rectangle.Center, HoverDelays.FramesFor(HoverActionDelay.Immediate));
         Assert.IsTrue(tooltip.IsVisible);
 
         harness.Health.ToggleHealthWindow();
@@ -245,13 +245,13 @@ public sealed class HealthWindowControllerTests
         var window = OpenWindow(harness);
         var tooltip = FindTooltip(harness.Layers);
         var overRow = FindRow(window, "Resist").Rectangle.Center;
-        HoverFor(harness, window, overRow, PopupChrome.HoverTooltipDelayFrames);
+        HoverFor(harness, window, overRow, HoverDelays.FramesFor(HoverActionDelay.Immediate));
         Assert.IsTrue(tooltip.IsVisible);
 
         harness.Health.ToggleHealthWindow();
         window = OpenWindow(harness);
 
-        HoverFor(harness, window, overRow, PopupChrome.HoverTooltipDelayFrames - 1);
+        HoverFor(harness, window, overRow, HoverDelays.FramesFor(HoverActionDelay.Immediate) - 1);
         Assert.IsFalse(tooltip.IsVisible);
         HoverFor(harness, window, overRow, 1);
         Assert.IsTrue(tooltip.IsVisible);
@@ -267,7 +267,7 @@ public sealed class HealthWindowControllerTests
         var tooltip = FindTooltip(harness.Layers);
         var row = FindRow(window, "Resist");
         var overRow = row.Rectangle.Center;
-        HoverFor(harness, window, overRow, PopupChrome.HoverTooltipDelayFrames);
+        HoverFor(harness, window, overRow, HoverDelays.FramesFor(HoverActionDelay.Immediate));
         Assert.IsTrue(tooltip.IsVisible);
         var title = tooltip.TitleText.Text;
         var poolReturnsBefore = row.PoolReturnCount;

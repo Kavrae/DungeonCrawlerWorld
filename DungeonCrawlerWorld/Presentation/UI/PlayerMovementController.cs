@@ -20,7 +20,7 @@ namespace Presentation.UI;
 /// A movement key pressed while Ctrl is held is a command (Ctrl+A selects every item), so it moves nothing until it is
 /// released and pressed again. One already held when Ctrl goes down goes on walking.
 ///
-/// A left press on the map walks the player there (WalkTo), holding it follows the cursor (HoldWalkTo), and Shift makes
+/// A press of the Move button on the map walks the player there (WalkTo), holding it follows the cursor (HoldWalkTo), and Shift makes
 /// either a Force Move. A walk may carry an arrival purpose -- opening a container, using an armed action once in range
 /// (WalkToEntity, WalkToUse) -- run only when the walk stops as Arrived, or at once when the player is already there, with
 /// its label drawn over the destination (ArrivalLabel). Arriving beside an entity, the purpose waits for the player's last
@@ -129,7 +129,7 @@ public sealed class PlayerMovementController
     /// <summary>The tile of the last refused click and when it was refused (Stopwatch timestamp): marked red for RefusedMarkDuration.</summary>
     public (Vector3Int Tile, long Timestamp)? RefusedMark { get; private set; }
 
-    /// <summary>Walks the player to tile (PlayerCommands.MoveTo) -- a left press on the map, or the menu's "Walk here" --, Force Move ignoring every path cost; returns whether a walk started, saying why at the cursor when it didn't.</summary>
+    /// <summary>Walks the player to tile (PlayerCommands.MoveTo) -- a press on the map, or the menu's "Walk here" --, Force Move ignoring every path cost; returns whether a walk started, saying why at the cursor when it didn't.</summary>
     /// <remarks>While paused it is queued: the destination and the path are set, and the player follows them once the game runs again.</remarks>
     public bool WalkTo(Vector3Int tile, bool isForceMove = false) =>
         Begin(isPaused: false, tile, () => _playerCommands.MoveTo(tile, isForceMove), arrivalLabel: null, onArrival: null);
@@ -282,7 +282,7 @@ public sealed class PlayerMovementController
         return wasWaiting;
     }
 
-    /// <summary>Stops a walk that would use something on arrival, or the default attack (a right-click tap with nothing armed or pending to cancel); returns whether there was one.</summary>
+    /// <summary>Stops a walk that would use something on arrival, or the default attack (the map's cancel click with nothing armed or pending to cancel); returns whether there was one.</summary>
     public bool StopWalkingToUse()
     {
         if (_playerCommands.AttackName is null && Walk is not { IsWalking: true, Target.Kind: PlayerWalkTargetKind.Aim })

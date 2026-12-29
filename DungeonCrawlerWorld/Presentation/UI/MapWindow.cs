@@ -23,7 +23,7 @@ namespace Presentation.UI;
 /// <summary>Displays a scrollable/zoomable viewport onto a single MapLayer of the game map at a time.</summary>
 /// <remarks>
 /// Hosts the map: MapRenderer draws the world, this window draws the targeting and selection
-/// highlights and floating text over it, and routes its own input hooks (hotkeys, clicks, right-drag)
+/// highlights and floating text over it, and routes its own input hooks (hotkeys, both mouse buttons)
 /// to whichever collaborator actually owns that concern -- TileMapCamera (pan), ActionTargetingController
 /// (arm/target/confirm), PlayerMovementController (WASD movement and a press that walks). MapWindow itself should stay thin glue
 /// over those, not accumulate gameplay logic of its own.
@@ -163,10 +163,10 @@ public sealed class MapWindow : Window, IContentDropTarget
 
     private readonly TileMapCameraFollow _cameraFollow;
 
-    /// <summary>Whether the press now held on the map started no walk (a Ctrl+click, an armed confirm, a right tap, a drag), so the camera waits for its release: what was under the cursor at the press must still be there when the click lands.</summary>
+    /// <summary>Whether the press now held on the map started no walk (a Ctrl+click, an armed confirm, a cancel or menu click, a drag), so the camera waits for its release: what was under the cursor at the press must still be there when the click lands.</summary>
     private bool _pressHoldsCamera;
 
-    /// <summary>Whether the camera follows the player when they move: only Admin Mode's right-drag panning stops it; Home, or Admin Mode switched off, resumes it.</summary>
+    /// <summary>Whether the camera follows the player when they move: only Admin Mode's panning stops it; Home, or Admin Mode switched off, resumes it.</summary>
     private bool _cameraFollowsPlayer = true;
 
     /// <summary>The player's position as last seen by Update, which tells a step from a jump by it.</summary>
@@ -179,7 +179,7 @@ public sealed class MapWindow : Window, IContentDropTarget
     /// <remarks>
     /// The slides (MapEntityMotion) come first: floating text, the camera and the pointer all read where entities are drawn.
     /// The camera follows a step after a pause (TileMapCameraFollow) and snaps to a jump, and only while it follows the
-    /// player -- Admin Mode's right-mouse drag decouples it until Home recouples it.
+    /// player -- Admin Mode's camera drag decouples it until Home recouples it.
     /// Switching Admin Mode off homes the camera too, as Home does.
     /// </remarks>
     public override void Update(GameTime gameTime)
@@ -210,7 +210,7 @@ public sealed class MapWindow : Window, IContentDropTarget
         // Over another window (the hotbar, a menu), the tile beneath it isn't hovered: the cursor isn't on the map. Nor is
         // one while something is dragged: a drop never confirms an armed action, so no preview invites one -- unless the
         // drag armed a drop (DragDropArming), whose preview shows where the release will put it.
-        _actionTargeting.UpdateHoveredTile(IsPointerOver && (!_pointerState.ContentDrag.Visible || _mapViewState.ArmedDrop is not null) ? _pointerState.CursorPosition : null, ContentAbsolutePosition, standsInPlace: (_pointerState.HeldModifiers & KeyModifiers.Shift) != 0);
+        _actionTargeting.UpdateHoveredTile(IsPointerOver && (!_pointerState.ContentDrag.Visible || _mapViewState.ArmedDrop is not null) ? _pointerState.CursorPosition : null, ContentAbsolutePosition, isShiftHeld: (_pointerState.HeldModifiers & KeyModifiers.Shift) != 0);
 
         _lastClickPick = null;
         HoveredClick = DecideHoveredClick();
@@ -410,20 +410,13 @@ public sealed class MapWindow : Window, IContentDropTarget
     }
 
     /// <summary>
-    /// A left press on the map, as the button goes down: on a container, pile, corpse or shop the player can open, open it, or
+    /// A press of the Move button, as it goes down: on a container, pile, corpse or shop the player can open, open it, or
     /// walk to it and then open it; on something that can be attacked, use the default attack on it (TryAttack), or walk up to it with
     /// none bound; on anything else alive, walk up to it; otherwise walk to the tile -- with Alt, Force Move to the
     /// tile, refused when it is blocked, unless the press is on an item label, which goes to what it names. Not while anything is
     /// armed (the click confirms it) nor with Ctrl held (the click inspects). With Shift held (stand) it only ever attacks, from where the player is.
     /// </summary>
-    protected override bool OnContentPressAction(Point mousePosition, KeyModifiers modifiers)
-    {
-        var startedWalk = TryActOnPress(mousePosition, modifiers);
-        _pressHoldsCamera = !startedWalk;
-        return startedWalk;
-    }
-
-    /// <summary>Carries out DecideClick's answer for a press; false when it leaves the press to the click.</summary>
+    /// <returns>False when it leaves the press to the click.</returns>
     private bool TryActOnPress(Point mousePosition, KeyModifiers modifiers)
     {
         var action = DecideClick(mousePosition, modifiers);
@@ -466,7 +459,7 @@ public sealed class MapWindow : Window, IContentDropTarget
         return true;
     }
 
-    /// <summary>What a left click at mousePosition with these modifiers does, without doing it -- the one answer the press, the click and the cursor text read.</summary>
+    /// <summary>What a click of the Move button at mousePosition with these modifiers does, without doing it -- the one answer the press, the click and the cursor text read.</summary>
     /// <remarks>Anything armed takes the click first, then Ctrl (inspect), then Shift (stand). Asked every frame the pointer is over the map.</remarks>
     internal MapClickAction DecideClick(Point mousePosition, KeyModifiers modifiers)
     {
@@ -552,7 +545,7 @@ public sealed class MapWindow : Window, IContentDropTarget
 
     private const string ForceMoveText = "Force Move";
 
-    /// <summary>What a left click under the cursor would do now (DecideClick); nothing with the cursor not on the map, a drag, or a button already down, whose held walk ignores what the cursor passes over.</summary>
+    /// <summary>What a click of the Move button under the cursor would do now (DecideClick); nothing with the cursor not on the map, a drag, or a button already down, whose held walk ignores what the cursor passes over.</summary>
     internal MapClickAction HoveredClick { get; private set; }
 
     private MapClickAction DecideHoveredClick() =>
@@ -572,8 +565,8 @@ public sealed class MapWindow : Window, IContentDropTarget
         return true;
     }
 
-    /// <summary>While the left button stays down after a press on the ground, the walk follows the cursor (PlayerMovementController.HoldWalkTo), searching only at the next step -- once the cursor has moved a drag's distance from where it went down, so a click held still keeps its walk while the camera follows the player. A press on a container or creature keeps it until the button is let go, wherever the cursor goes.</summary>
-    protected override void OnContentPressHeldAction(Point mousePosition, bool isDrag)
+    /// <summary>While the Move button stays down after a press on the ground, the walk follows the cursor (PlayerMovementController.HoldWalkTo), searching only at the next step -- once the cursor has moved a drag's distance from where it went down, so a click held still keeps its walk while the camera follows the player. A press on a container or creature keeps it until the button is let go, wherever the cursor goes.</summary>
+    private void HoldWalk(Point mousePosition, bool isDrag)
     {
         if (!isDrag || _mapViewState.IsAnythingArmed || _isPressOnEntity || IsShowingAnotherLayer(out _) || !TryGetPointerHit(mousePosition, MapPickTarget.AnythingButPlayer, out var hit))
         {
@@ -583,40 +576,155 @@ public sealed class MapWindow : Window, IContentDropTarget
         _playerMovement.HoldWalkTo(hit.GroundTile, _isPressForceMove);
     }
 
-    /// <summary>Whether Alt was held as the left button went down: the held walk is Force Move too.</summary>
+    /// <summary>Whether Alt was held as the Move button went down: the held walk is Force Move too.</summary>
     private bool _isPressForceMove;
 
-    /// <summary>Whether the left button went down on a container or creature: the press's walk to it is held to the end, never steered by the cursor.</summary>
+    /// <summary>Whether the Move button went down on a container or creature: the press's walk to it is held to the end, never steered by the cursor.</summary>
     private bool _isPressOnEntity;
 
-    /// <summary>
-    /// A left-click confirms the armed ability/item's activation if either is armed -- or, when it can't be used there from
-    /// where the player stands but could be from somewhere, walks into range and confirms on arrival -- with Alt, a Force Move into range.
-    /// With Shift (stand and use) it never walks: it lands as far as reach goes toward the clicked tile. Otherwise
-    /// Ctrl+click is the inspector's click-select. A plain click's press already walked.
-    /// </summary>
+    /// <summary>One button's press on the map, from as it goes down until its click is dealt with.</summary>
+    private sealed class MapPress(MapMouseButton button, MapMouseAction action, Point position, KeyModifiers modifiers)
+    {
+        public MapMouseButton Button { get; } = button;
+
+        /// <summary>What the button did as it went down.</summary>
+        public MapMouseAction Action { get; } = action;
+
+        public Point Position { get; } = position;
+
+        public KeyModifiers Modifiers { get; } = modifiers;
+
+        /// <summary>Whether it started the player's walk or attack, so holding it steers.</summary>
+        public bool HasStartedWalk { get; set; }
+
+        /// <summary>Whether it drags the camera.</summary>
+        public bool IsPanning { get; set; }
+
+        public bool IsDrag { get; set; }
+    }
+
+    private MapPress? _leftPress;
+    private MapPress? _rightPress;
+
+    private MapMouseAction ActionOf(MapMouseButton button) => _mapViewState.MouseButtons.ActionOf(button, _mapViewState.IsAnythingArmed);
+
+    /// <remarks>Taken only when something follows it as it is held: a walk, a camera drag, or a cancel or menu click, which a drag calls off.</remarks>
+    protected override bool OnContentPressAction(Point mousePosition, KeyModifiers modifiers)
+    {
+        _leftPress = BeginPress(MapMouseButton.Left, mousePosition, modifiers);
+        return _leftPress.HasStartedWalk || _leftPress.IsPanning || _leftPress.Action == MapMouseAction.CancelOrMenu;
+    }
+
+    protected override void OnContentPressHeldAction(Point mousePosition, bool isDrag) => HoldPress(_leftPress, mousePosition, isDrag);
+
+    protected override void OnContentPressReleasedAction(Point mousePosition, bool isDrag) => ReleasePress(_leftPress, isDrag);
+
     protected override bool OnContentClickAction(Point mousePosition)
     {
-        if (_mapViewState.IsAnythingArmed)
-        {
-            if ((InputModifiers & KeyModifiers.Shift) != 0)
-            {
-                _actionTargeting.TryConfirmActivationInPlace(mousePosition, ContentAbsolutePosition);
-            }
-            else
-            {
-                _actionTargeting.TryConfirmActivation(mousePosition, ContentAbsolutePosition, isForceMove: (InputModifiers & KeyModifiers.Alt) != 0);
-            }
-
-            return true;
-        }
-
-        if (DecideClick(mousePosition, InputModifiers).Kind == MapClickKind.Inspect)
-        {
-            SelectMapNodes(mousePosition);
-        }
-
+        var press = _leftPress;
+        _leftPress = null;
+        Click(MapMouseButton.Left, press, mousePosition, InputModifiers);
         return true;
+    }
+
+    /// <remarks>Only to move or confirm. A right press that cancels or opens the menu stays a right tap, and one that also drags the camera a right drag.</remarks>
+    protected override bool TakesRightPress => ActionOf(MapMouseButton.Right) != MapMouseAction.CancelOrMenu;
+
+    protected override void OnRightPressAction(Point mousePosition, KeyModifiers modifiers) => _rightPress = BeginPress(MapMouseButton.Right, mousePosition, modifiers);
+
+    protected override void OnRightPressHeldAction(Point mousePosition, bool isDrag) => HoldPress(_rightPress, mousePosition, isDrag);
+
+    protected override void OnRightPressReleasedAction(Point mousePosition, bool isDrag)
+    {
+        var press = _rightPress;
+        _rightPress = null;
+        ReleasePress(press, isDrag);
+        if (press is not null && ContentRectangle.Contains(mousePosition))
+        {
+            Click(MapMouseButton.Right, press, mousePosition, press.Modifiers);
+        }
+    }
+
+    private MapPress BeginPress(MapMouseButton button, Point mousePosition, KeyModifiers modifiers)
+    {
+        var press = new MapPress(button, ActionOf(button), mousePosition, modifiers);
+        press.HasStartedWalk = press.Action == MapMouseAction.Move && TryActOnPress(mousePosition, modifiers);
+        press.IsPanning = button == _mapViewState.MouseButtons.PanButton && TryBeginPan();
+        _pressHoldsCamera = !press.HasStartedWalk;
+        return press;
+    }
+
+    private void HoldPress(MapPress? press, Point mousePosition, bool isDrag)
+    {
+        if (press is null)
+        {
+            return;
+        }
+
+        if (press.HasStartedWalk)
+        {
+            HoldWalk(mousePosition, isDrag);
+        }
+
+        if (press.IsPanning)
+        {
+            PanTo(new Vector2(mousePosition.X - press.Position.X, mousePosition.Y - press.Position.Y));
+        }
+    }
+
+    private void ReleasePress(MapPress? press, bool isDrag)
+    {
+        if (press is null)
+        {
+            return;
+        }
+
+        press.IsDrag = isDrag;
+        if (press.IsPanning)
+        {
+            EndPan();
+        }
+    }
+
+    /// <summary>
+    /// What a click of button does, once it is let go. It confirms what is armed -- or, when that can't be used there from
+    /// where the player stands but could be from somewhere, walks into range and confirms on arrival -- with Alt, a Force Move into range.
+    /// With Shift (stand and use), or with the player's Walk Into Range setting off, it never walks: it lands as far as reach goes toward the clicked tile. With nothing
+    /// armed, Ctrl+click of the Move button is the inspector's click-select; a plain one's press already walked. The other button cancels, or opens the menu.
+    /// </summary>
+    /// <remarks>
+    /// Something armed or disarmed while the button was held can change what it does. A press that moved or confirmed then
+    /// never cancels or opens a menu as it ends, nor the other way around: holding the right button to walk and pressing a
+    /// spell's key mustn't cancel the spell as the button is let go.
+    /// </remarks>
+    /// <param name="press">Null for a click whose press the map wasn't told of.</param>
+    private void Click(MapMouseButton button, MapPress? press, Point mousePosition, KeyModifiers modifiers)
+    {
+        var action = ActionOf(button);
+        if (press is not null && (press.Action == MapMouseAction.CancelOrMenu) != (action == MapMouseAction.CancelOrMenu))
+        {
+            return;
+        }
+
+        if (press is { IsDrag: true } && (press.IsPanning || action == MapMouseAction.CancelOrMenu))
+        {
+            return;
+        }
+
+        switch (action)
+        {
+            case MapMouseAction.Confirm:
+                _actionTargeting.TryConfirmActivation(mousePosition, ContentAbsolutePosition, isForceMove: (modifiers & KeyModifiers.Alt) != 0, isShiftHeld: (modifiers & KeyModifiers.Shift) != 0);
+                break;
+
+            case MapMouseAction.CancelOrMenu:
+                CancelOrOpenMenu(mousePosition);
+                break;
+
+            case MapMouseAction.Move when DecideClick(mousePosition, modifiers).Kind == MapClickKind.Inspect:
+                SelectMapNodes(mousePosition);
+                break;
+        }
     }
 
     /// <summary>Walks into range of armedWalk's aim and uses it on arrival, disarming it once the walk has taken it over -- the one path an armed click, a re-press of the armed slot and a drag released out of reach take.</summary>
@@ -858,18 +966,26 @@ public sealed class MapWindow : Window, IContentDropTarget
     public object? DropTargetFor(object payload, Point position) => TryGetPointerHit(position, MapPickTarget.DropReceiver, out var hit) ? hit : null;
 
     /// <summary>
-    /// A right-click-tap first tries to cancel an armed/pending action (see
+    /// The button that neither moves nor confirms first tries to cancel an armed/pending action (see
     /// CancelArmedOrPendingAction's own doc comment); only when that was a no-op -- nothing to
     /// cancel -- does it fall through to opening a corpse's context menu, the same "cancel wins
-    /// if there's anything to cancel" precedence a left-click's own OnContentClickAction already
-    /// gives TryConfirmActivation over SelectMapNodes. A walk into range is pending too, but after what is armed: disarming
+    /// if there's anything to cancel" precedence a confirm has over an inspect. A walk into range is pending too, but after what is armed: disarming
     /// something armed only to see its reach leaves the walk going, and the next tap stops it.
     /// </summary>
-    protected override bool OnRightClickTapAction(Point mousePosition)
+    private void CancelOrOpenMenu(Point mousePosition)
     {
         if (!_actionTargeting.CancelArmedOrPendingAction() && !_playerMovement.StopWalkingToUse())
         {
             TryOpenEntityContextMenuAt(mousePosition);
+        }
+    }
+
+    /// <remarks>Does nothing when the right button moves or confirms: that press was taken (TakesRightPress), so a tap comes only when a menu was closed by it or its spell was disarmed while it was held.</remarks>
+    protected override bool OnRightClickTapAction(Point mousePosition)
+    {
+        if (ActionOf(MapMouseButton.Right) == MapMouseAction.CancelOrMenu)
+        {
+            CancelOrOpenMenu(mousePosition);
         }
 
         return true;
@@ -879,9 +995,9 @@ public sealed class MapWindow : Window, IContentDropTarget
     /// Opens a stacked context menu for what is under mousePosition -- every occupant (Blocking or not) of the picked entity's tile, that entity first, each its own group:
     /// a read-only name header (see DropdownOption.Header -- also the visual separator from the next group, no blank divider
     /// needed), "Open", "Loot" or "Trade" first if that entity's items open in a window (OpenOrWalkToContainer: open now, or walk there
-    /// and open), "Attack" if it can be attacked (TryAttack, the menu twin of a left press on it), then always "Inspect" (Details/Admin inspection -- see MapViewState.InspectionMode's own doc comment on why
+    /// and open), "Attack" if it can be attacked (TryAttack, the menu twin of a press on it), then always "Inspect" (Details/Admin inspection -- see MapViewState.InspectionMode's own doc comment on why
     /// Admin isn't a separate option yet) -- then, for the tile of ground under the cursor, the structure's and the terrain's
-    /// names as headers and "Walk here", the menu twin of a left press on the ground, unless the player knows the tile can't be walked on. Internal, not private, so tests can simulate a right-click-tap at a specific screen position
+    /// names as headers and "Walk here", the menu twin of a press on the ground, unless the player knows the tile can't be walked on. Internal, not private, so tests can simulate a right-click-tap at a specific screen position
     /// directly. Off the map it opens nothing. Each option is disabled rather than omitted when it can't currently be taken
     /// ("Loot (reserved)") so the player sees why, rather than the menu silently missing an option.
     /// </summary>
@@ -931,7 +1047,7 @@ public sealed class MapWindow : Window, IContentDropTarget
     }
 
     /// <summary>Appends one occupant's own group to the tile's stacked menu -- a read-only name header, then whatever options it offers.</summary>
-    /// <param name="isClickTarget">Whether a plain left click there opens or attacks this entity, so that option is marked (DefaultOptionMark).</param>
+    /// <param name="isClickTarget">Whether a plain click of the Move button there opens or attacks this entity, so that option is marked (DefaultOptionMark).</param>
     private void AddEntityGroup(List<DropdownOption> options, int entityId, Vector3Int entityTile, bool isClickTarget)
     {
         var interaction = _mapView.GetInteraction(entityId);
@@ -963,7 +1079,7 @@ public sealed class MapWindow : Window, IContentDropTarget
         }
     }
 
-    /// <summary>Follows the menu option a plain left click takes: the one the cursor text names.</summary>
+    /// <summary>Follows the menu option a plain click of the Move button takes: the one the cursor text names.</summary>
     internal const string DefaultOptionMark = " *";
 
     /// <summary>"Trade" for a standing shop, "Open" for a chest, an item pile or a destroyed shop, "Loot" for a corpse -- "Open (reserved)" or "Loot (reserved)" while its loot is someone else's and Admin Mode doesn't override it. The menu, the cursor and a walk's destination all say this.</summary>
@@ -992,13 +1108,8 @@ public sealed class MapWindow : Window, IContentDropTarget
     }
 
     /// <summary>Escape cancels what is armed or pending first, and only then stops the player's walk: disarming something armed only to see its reach leaves a walk into range going.</summary>
-    protected override void OnEscapeAction()
-    {
-        if (!_actionTargeting.CancelArmedOrPendingAction())
-        {
-            _playerMovement.StopWalking();
-        }
-    }
+    protected override bool OnEscapeAction() =>
+        _actionTargeting.CancelArmedOrPendingAction() || _playerMovement.StopWalking();
 
     /// <summary>The map's own hotkeys -- only invoked while this window holds focus (see UiInputController.RouteHotkeysToFocusedWindow).</summary>
     protected override void OnHotkeysAction(KeyboardState keyboardState, KeyboardState previousKeyboardState)
@@ -1030,21 +1141,47 @@ public sealed class MapWindow : Window, IContentDropTarget
         }
     }
 
-    /// <summary>Whether a right-drag is panning the map: one started in Admin Mode, the only time the camera leaves the player (IMPLEMENTATION-NOTES "Pathfinding and click-to-move").</summary>
+    /// <summary>Whether a drag is panning the map: one started in Admin Mode, the only time the camera leaves the player (IMPLEMENTATION-NOTES "Pathfinding and click-to-move").</summary>
     private bool _isPanning;
 
-    /// <summary>In Admin Mode, snapshots the scroll position the moment a right-mouse-drag starts, so OnRightDragAction always has a fixed anchor to measure the drag against; outside it a right drag moves nothing.</summary>
-    protected override void OnRightDragStartAction()
+    /// <summary>In Admin Mode, snapshots the scroll position as a camera drag starts, so PanTo always has a fixed anchor to measure the drag against; outside it a drag moves nothing.</summary>
+    private bool TryBeginPan()
     {
-        _pressHoldsCamera = true;
         _isPanning = AdminMode.IsOn;
         if (_isPanning)
         {
             _camera.BeginDrag();
         }
+
+        return _isPanning;
+    }
+
+    protected override void OnRightDragStartAction()
+    {
+        _pressHoldsCamera = true;
+        if (_mapViewState.MouseButtons.PanButton == MapMouseButton.Right)
+        {
+            TryBeginPan();
+        }
     }
 
     protected override void OnRightDragAction(Vector2 totalPixelDeltaSinceStart)
+    {
+        if (_mapViewState.MouseButtons.PanButton == MapMouseButton.Right)
+        {
+            PanTo(totalPixelDeltaSinceStart);
+        }
+    }
+
+    protected override void OnRightDragEndAction()
+    {
+        if (_mapViewState.MouseButtons.PanButton == MapMouseButton.Right)
+        {
+            EndPan();
+        }
+    }
+
+    private void PanTo(Vector2 totalPixelDeltaSinceStart)
     {
         if (!_isPanning || totalPixelDeltaSinceStart == Vector2.Zero)
         {
@@ -1060,7 +1197,7 @@ public sealed class MapWindow : Window, IContentDropTarget
         }
     }
 
-    protected override void OnRightDragEndAction()
+    private void EndPan()
     {
         if (!_isPanning)
         {

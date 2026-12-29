@@ -32,6 +32,8 @@ public sealed class SpriteSizesTests
 
         public void FillRectangle(Vector2 position, Vector2 size, float rotation, Vector2 normalizedOrigin, Color color, SpriteDrawStyle style) => throw new AssertFailedException("An icon has no rectangle.");
 
+        public void FillDisc(Vector2 centre, float radius, Color color, SpriteDrawStyle style) => throw new AssertFailedException("Nothing here draws a disc.");
+
         public void FillDiamond(Vector2 topLeft, Vector2 size, Color color, SpriteDrawStyle style) => throw new AssertFailedException("An icon has no diamond.");
 
         public Vector2 SnapToWholePixel(Vector2 position) => position;

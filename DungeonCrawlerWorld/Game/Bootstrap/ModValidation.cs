@@ -30,7 +30,7 @@ public static class ModValidation
 {
     /// <param name="content">The content layers every trial build reads -- the same the session will.</param>
     /// <param name="collectsContentFailures">For a tool (the IDE): each trial leaves out content that fails rather than throwing, so a broken record drops no mod, and the built-ins' own trial is skipped -- the tool's build lists what is wrong instead.</param>
-    /// <param name="modsDirectory">The folder of mods to load (PlayerFolders.Mods), or null to load none -- the built-ins are still trial-built.</param>
+    /// <param name="modsDirectory">The folder of mods to load (a player's PlayerFolders.Mods), or null to load none -- the built-ins are still trial-built.</param>
     public static ValidatedMods Validate(string? modsDirectory, ContentLayers content, IReadOnlyList<ISettingsSource> settingsSources, bool collectsContentFailures = false)
     {
         var builtInModules = GameBootstrapper.BuiltInModules();

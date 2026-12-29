@@ -5,8 +5,7 @@ namespace Engine.Diagnostics;
 /// Walks up from the running assembly's directory to the nearest ancestor containing a .sln
 /// file (the repo root, not wherever the build output happens to sit) and appends
 /// Log/diagnostics -- matching where this codebase's other file-based diagnostics
-/// (PlayerActivityLog's Log/player-activity.log, the phase-performance-testing skill's
-/// Log/phase-benchmarks/) already write. Searches for any .sln rather than a hardcoded name, so
+/// (the phase-performance-testing skill's Log/phase-benchmarks/) already write. Searches for any .sln rather than a hardcoded name, so
 /// this stays generic (no knowledge of which specific solution/game is hosting Engine). Falls
 /// back to the running directory itself if no .sln is found (e.g. a published, non-repo
 /// deployment). Computed once per process -- this doesn't change while running.

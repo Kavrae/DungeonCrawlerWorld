@@ -244,8 +244,9 @@ public sealed class ModContentTests
     {
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
-        Assert.AreEqual(Path.Combine(localAppData, "DungeonCrawlerWorld", "Mods"), PlayerFolders.Mods);
-        Assert.AreEqual(Path.Combine(localAppData, "DungeonCrawlerWorld", "Saves"), PlayerFolders.Saves);
+        var folders = PlayerFolders.Default;
+        Assert.AreEqual(Path.Combine(localAppData, "DungeonCrawlerWorld", "Mods"), folders.Mods);
+        Assert.AreEqual(Path.Combine(localAppData, "DungeonCrawlerWorld", "Saves"), folders.Saves);
 
         var validated = ModValidation.Validate(modsDirectory: null, TestContent.Layers, []);
 

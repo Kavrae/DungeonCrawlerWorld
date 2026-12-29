@@ -2,7 +2,7 @@ using Engine.Math;
 
 namespace Presentation.UI;
 
-/// <summary>What a left click on the map does, decided by MapWindow.DecideClick.</summary>
+/// <summary>What a click of the Move button on the map does, decided by MapWindow.DecideClick.</summary>
 public enum MapClickKind : byte
 {
     /// <summary>Nothing, or something else has the click: an armed action or drop takes it.</summary>
@@ -30,7 +30,7 @@ public enum MapClickKind : byte
     AttackInPlace,
 }
 
-/// <summary>What a left click at one place on the map does, with the modifier keys it was asked for.</summary>
+/// <summary>What a click of the Move button at one place on the map does, with the modifier keys it was asked for.</summary>
 /// <remarks>The press and the click carry it out and the cursor text says it, so the word always matches what happens.</remarks>
 /// <param name="Tile">Where it goes: the entity's tile, else the tile of ground.</param>
 /// <param name="EntityId">What it is about, or -1.</param>

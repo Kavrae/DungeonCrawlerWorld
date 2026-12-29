@@ -11,6 +11,9 @@ internal static class GameWindowPalette
     /// <summary>Generic section-header text color (e.g. TextDivider labels) -- halfway between White and LightBlue so it reads as a header without being mistaken for a focused window's own accent color.</summary>
     public static Color HeaderTextColor = Color.Lerp(Color.White, Color.LightBlue, 0.5f);
 
+    /// <summary>The violet of a chosen or focused control in the Settings window: the Workshop's accent (WorkshopColors.Accent, which the game can't reference).</summary>
+    public static Color ControlAccent = new(0xA3, 0x74, 0xE8);
+
     /// <summary>Map tile selection color -- hotbar/inventory item selection moved to WindowPalette.AttentionGlow (Gold), to read consistently with an armed hotbar slot; this one's left for the map's own selected-tile highlight.</summary>
     public static Color Selected = Color.LightBlue;
 

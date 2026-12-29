@@ -28,8 +28,9 @@
 
   <!--
     dotnet build -p:DeployToGame=true installs the built mod, the DLL and its Definitions folder, as the player would:
-    into %LocalAppData%\DungeonCrawlerWorld\Mods\ExampleMod (Game.Bootstrap.PlayerFolders.Mods), which every build of the
-    game loads at start. The folder is emptied first, so it always holds exactly this build.
+    into %LocalAppData%\DungeonCrawlerWorld\Mods\ExampleMod (Game.Bootstrap.PlayerFolders.Default), which every build of
+    the game loads at start. The folder is emptied first, so it always holds exactly this build. It is always the default
+    folder: with another Save Location set in the game, copy ExampleMod there by hand.
   -->
   <PropertyGroup>
     <InstalledModDirectory>$([System.Environment]::GetFolderPath(SpecialFolder.LocalApplicationData))\DungeonCrawlerWorld\Mods\ExampleMod\</InstalledModDirectory>

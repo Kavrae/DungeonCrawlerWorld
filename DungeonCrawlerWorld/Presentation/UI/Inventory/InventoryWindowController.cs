@@ -47,13 +47,19 @@ public sealed class InventoryWindowController(
     /// <summary>Opens the player's own Inventory window if it isn't already -- idempotent, same as WindowLifecycle.Open itself. Lets something other than the Inventory menu command (clicking a corpse to loot it) open it too.</summary>
     public void OpenInventoryWindow() => _windowLifecycle.Open();
 
+    /// <summary>Raised after the Inventory window closed, however it was closed.</summary>
+    public event Action? WindowClosed;
+
+    /// <summary>Closes the Inventory window if it is open.</summary>
+    public void CloseIfOpen() => _windowLifecycle.CloseIfOpen();
+
     /// <summary>Opens the Inventory window, or closes it if it is open -- the Inventory menu command.</summary>
     public void ToggleInventoryWindow() => _windowLifecycle.Toggle();
 
     public void Initialize(UiLayerStack layers)
     {
         _uiLayers = layers;
-        _windowLifecycle = new WindowLifecycle<InventoryManagementWindow>(CreateInventoryWindow, IsInventoryDisabled, layers, static () => { }, itemWindows);
+        _windowLifecycle = new WindowLifecycle<InventoryManagementWindow>(CreateInventoryWindow, IsInventoryDisabled, layers, () => WindowClosed?.Invoke(), itemWindows);
     }
 
     /// <summary>Whether the player's inventory is disabled (InventoryDisabledComponent): its window won't open, and the Inventory menu command greys.</summary>

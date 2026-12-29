@@ -67,6 +67,7 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
     private const int QuadsPerDrawBuffer = 2048;
     private const int DiamondTextureWidth = 256;
     private const int DiamondTextureHeight = DiamondTextureWidth / 2;
+    private const int DiscTextureSide = 128;
 
     private readonly EffectParameter _matrixTransform;
     private readonly EffectParameter _glowTexture;
@@ -97,6 +98,7 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
     /// <summary>One white texel: what FillRectangle draws, tinted by its colour, and what LitByLight draws read when the batch has no light, so they come out unchanged.</summary>
     private readonly Texture2D _whiteTexture;
     private readonly Texture2D _diamondTexture;
+    private readonly Texture2D _discTexture;
     private readonly DynamicVertexBuffer _vertexBuffer;
     private readonly IndexBuffer _indexBuffer;
 
@@ -173,6 +175,7 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
         _whiteTexture = new Texture2D(graphicsDevice, 1, 1);
         _whiteTexture.SetData([Color.White]);
         _diamondTexture = DiamondTexture(graphicsDevice);
+        _discTexture = DiscTexture(graphicsDevice);
         _vertexBuffer = new DynamicVertexBuffer(graphicsDevice, SpriteEffectVertex.Declaration, QuadsPerDrawBuffer * SpriteEffectQuads.VerticesPerQuad, BufferUsage.WriteOnly);
         _indexBuffer = new IndexBuffer(graphicsDevice, IndexElementSize.SixteenBits, QuadsPerDrawBuffer * SpriteEffectQuads.IndicesPerQuad, BufferUsage.WriteOnly);
         _indexBuffer.SetData(SpriteEffectQuads.Indices(QuadsPerDrawBuffer));
@@ -300,6 +303,9 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
 
     public void FillDiamond(Vector2 topLeft, Vector2 size, Color color, SpriteDrawStyle style) =>
         AddQuad(_diamondTexture, topLeft, size, 0f, Vector2.Zero, SpriteEffectQuads.NormalizedSource(null, new Point(DiamondTextureWidth, DiamondTextureHeight)), color, SpriteEffects.None, style);
+
+    public void FillDisc(Vector2 centre, float radius, Color color, SpriteDrawStyle style) =>
+        AddQuad(_discTexture, centre - new Vector2(radius), new Vector2(radius * 2f), 0f, Vector2.Zero, SpriteEffectQuads.NormalizedSource(null, new Point(DiscTextureSide, DiscTextureSide)), color, SpriteEffects.None, style);
 
     public Vector2 SnapToWholePixel(Vector2 position) => SpriteEffectQuads.OnWholeScreenPixel(position, _drawOffset);
 
@@ -559,6 +565,24 @@ public sealed class SpriteEffectBatch : ISpriteDrawTarget, IFontStashRenderer
         _isWritingSilhouetteMask = writesMask;
         graphicsDevice.BlendState = writesMask ? NoColor : BlendState.AlphaBlend;
         graphicsDevice.DepthStencilState = writesMask ? WriteSilhouetteMask : mode == SpriteDrawMode.Silhouette ? InsideSilhouetteMask : DepthStencilState.None;
+    }
+
+    /// <summary>A white disc filling its square, with mip levels, so it is sampled smoothly at whatever size it is drawn.</summary>
+    private static Texture2D DiscTexture(GraphicsDevice graphicsDevice)
+    {
+        const float Radius = DiscTextureSide / 2f;
+        var texels = new Color[DiscTextureSide * DiscTextureSide];
+        for (var y = 0; y < DiscTextureSide; y++)
+        {
+            for (var x = 0; x < DiscTextureSide; x++)
+            {
+                var distance = new Vector2(x + 0.5f - Radius, y + 0.5f - Radius).Length();
+                var coverage = System.Math.Clamp(Radius - distance + 0.5f, 0f, 1f);
+                texels[y * DiscTextureSide + x] = new Color((byte)255, (byte)255, (byte)255, (byte)MathF.Round(coverage * byte.MaxValue));
+            }
+        }
+
+        return SmoothTextures.WithMipmaps(graphicsDevice, texels, DiscTextureSide, DiscTextureSide);
     }
 
     private static Texture2D DiamondTexture(GraphicsDevice graphicsDevice)

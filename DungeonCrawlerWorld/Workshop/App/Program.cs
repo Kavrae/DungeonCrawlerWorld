@@ -18,8 +18,9 @@ if (tabName is not null && !tabTitles.Contains(tabName, StringComparer.OrdinalIg
     return 2;
 }
 
+using var playerStartup = Game.Bootstrap.PlayerStartup.ReadOnly(Game.Bootstrap.PlayerFolders.Default, Console.Error.WriteLine);
 var gameOutputLogPath = Path.Combine(RepositoryPaths.LogDirectory(), "workshop-game-output.log");
-foreach (var line in Engine.Persistence.StartupCleanup.Run([new Engine.Diagnostics.RollingLogTarget(gameOutputLogPath)], save: null).ReportLines())
+foreach (var line in Engine.Persistence.StartupCleanup.Run([new Engine.Diagnostics.RollingLogTarget(gameOutputLogPath, playerStartup.LogRetentionDays)], save: null).ReportLines())
 {
     Console.WriteLine(line);
 }
@@ -39,14 +40,18 @@ var options = new WorkshopHostOptions(
     GameLaunchTarget: new GameLaunchTarget(RepositoryPaths.GameExecutablePath(), RepositoryPaths.GameLaunchArguments(), gameShellOutputDirectory, RepositoryPaths.GameShellBuildCommand()),
     CreateTabs: uiEngine =>
     {
-        var builds = new WorkshopContentBuilds(Game.Bootstrap.PlayerFolders.Mods, RepositoryPaths.MasterContentDirectory(), RepositoryPaths.DraftsContentDirectory(), settingsSources, Console.Error);
+        var builds = new WorkshopContentBuilds(playerStartup.Folders.Mods, RepositoryPaths.MasterContentDirectory(), RepositoryPaths.DraftsContentDirectory(), settingsSources, Console.Error);
         var gameSession = builds.BuildSession();
         var workspace = new Builders.Editing.ContentWorkspace(gameSession, builds.Saving() with { TodoMarksPath = RepositoryPaths.TodoMarksPath(), RecordFoldersPath = RepositoryPaths.RecordFoldersPath() });
         uiEngine.SpriteSheetService.Sprites.ReportManifestProblems(Console.Error);
         MissingSpriteCheck.Report(gameSession.Views.ContentSpriteIds, uiEngine.SpriteSheetService.Sprites, Console.Error);
         var builderTabs = BuilderTabs.Create(uiEngine, builds.BuildPreview, workspace, spritesheetsDirectory);
         var tabs = TabArgument.Select([.. builderTabs.Tabs, new ControlGalleryTab()], tabName);
-        var editing = new WorkshopContentEditing(builderTabs.Editing, ContentSession.LoadProblems);
+        var editing = new WorkshopContentEditing(builderTabs.Editing, session =>
+        [
+            .. playerStartup.Notices.Select(static notice => new WorkshopProblem(WorkshopProblemSeverity.Warning, notice.Text.ReplaceLineEndings(" "), notice.Title)),
+            .. ContentSession.LoadProblems(session),
+        ]);
         return new WorkshopTabSet(tabs, editing.LoadProblems) { Editing = editing };
     })
 {

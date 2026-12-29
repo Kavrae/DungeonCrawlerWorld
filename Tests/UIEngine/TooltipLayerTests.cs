@@ -57,7 +57,7 @@ public sealed class TooltipLayerTests
         ]);
         var firstRow = _dropdowns.Menu.OptionRows[0]!;
         var thirdRow = _dropdowns.Menu.OptionRows[2]!;
-        for (var frame = 0; frame < PopupChrome.HoverTooltipDelayFrames; frame++)
+        for (var frame = 0; frame < HoverDelays.FramesFor(HoverActionDelay.Immediate); frame++)
         {
             Update(firstRow.Rectangle.Center, ButtonState.Released);
         }
@@ -151,7 +151,7 @@ public sealed class TooltipLayerTests
 
     private void RestAt(Point position)
     {
-        for (var frame = 0; frame < PopupChrome.HoverTooltipDelayFrames; frame++)
+        for (var frame = 0; frame < HoverDelays.FramesFor(HoverActionDelay.Immediate); frame++)
         {
             Update(position, ButtonState.Released);
         }

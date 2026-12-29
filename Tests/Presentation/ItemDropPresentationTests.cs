@@ -151,7 +151,7 @@ public sealed class ItemDropPresentationTests
     {
         var fixture = BuildMap();
         var drop = ItemDrop.OneUnitOf(fixture.StackInstanceId);
-        void Hover(bool isShiftHeld) => fixture.Targeting.UpdateHoveredTile(null, Vector2.Zero, standsInPlace: isShiftHeld);
+        void Hover(bool isShiftHeld) => fixture.Targeting.UpdateHoveredTile(null, Vector2.Zero, isShiftHeld: isShiftHeld);
         Hover(isShiftHeld: true);
         Assert.IsFalse(fixture.Targeting.CanPutDown(drop, FarTile));
 
@@ -239,6 +239,51 @@ public sealed class ItemDropPresentationTests
     }
 
     [TestMethod]
+    [DataRow("click")]
+    [DataRow("re-press")]
+    [DataRow("drag")]
+    public void WithWalkIntoRangeOff_ADropOutOfReach_IsRefusedAndNeverWalks(string gesture)
+    {
+        var fixture = BuildMap();
+        fixture.Targeting.WalksIntoRange = false;
+        var drop = ItemDrop.OneUnitOf(fixture.StackInstanceId);
+        var overFarTile = ScreenPointOver(fixture, FarTile);
+        fixture.Targeting.ArmDrop(drop, HotkeySlot.Slot1);
+        fixture.Targeting.UpdateHoveredTile(overFarTile, Vector2.Zero);
+        Assert.IsNull(fixture.Targeting.HoveredWalkAimTile);
+        Assert.IsTrue(fixture.Targeting.IsArmedConfirmRefused);
+        Assert.IsFalse(fixture.Targeting.CanPutDown(drop, FarTile));
+
+        switch (gesture)
+        {
+            case "click":
+                fixture.Targeting.TryConfirmActivation(overFarTile, Vector2.Zero, isForceMove: true);
+                break;
+            case "re-press":
+                fixture.Targeting.HandleHotkeySlotPress(HotkeySlot.Slot1);
+                break;
+            default:
+                fixture.Targeting.PutDown(drop, FarTile);
+                break;
+        }
+
+        Assert.IsFalse(fixture.Map.PlayerMovement.Walk!.IsWalking);
+        Assert.AreEqual(drop, fixture.State.ArmedDrop);
+    }
+
+    [TestMethod]
+    public void SpendingShift_DoesNotTurnWalkingBackOn()
+    {
+        var fixture = BuildMap();
+        fixture.Targeting.WalksIntoRange = false;
+        fixture.Targeting.UpdateHoveredTile(null, Vector2.Zero, isShiftHeld: true);
+
+        fixture.Targeting.SpendShift();
+
+        Assert.IsFalse(fixture.Targeting.CanPutDown(ItemDrop.OneUnitOf(fixture.StackInstanceId), FarTile));
+    }
+
+    [TestMethod]
     public void AFarTileIsLitUnderAnArmedDrop_OnlyWhereAClickWouldWalk()
     {
         var fixture = BuildMap();
@@ -248,7 +293,7 @@ public sealed class ItemDropPresentationTests
         fixture.Targeting.UpdateHoveredTile(overFarTile, Vector2.Zero);
         Assert.AreEqual(FarTile, fixture.Targeting.HoveredWalkAimTile);
 
-        fixture.Targeting.UpdateHoveredTile(overFarTile, Vector2.Zero, standsInPlace: true);
+        fixture.Targeting.UpdateHoveredTile(overFarTile, Vector2.Zero, isShiftHeld: true);
         Assert.IsNull(fixture.Targeting.HoveredWalkAimTile);
         Assert.IsTrue(fixture.Targeting.IsArmedConfirmRefused, "With Shift held a click never walks.");
 
@@ -307,7 +352,7 @@ public sealed class ItemDropPresentationTests
         var fixture = BuildMap();
         fixture.Targeting.ArmDrop(ItemDrop.OneUnitOf(fixture.StackInstanceId), HotkeySlot.Slot1);
 
-        fixture.Targeting.TryConfirmActivationInPlace(ScreenPointOver(fixture, TwoTilesAway), Vector2.Zero);
+        fixture.Targeting.TryConfirmActivation(ScreenPointOver(fixture, TwoTilesAway), Vector2.Zero, isShiftHeld: true);
 
         CollectionAssert.AreEqual(new[] { (ItemDrop.OneUnitOf(fixture.StackInstanceId), TwoTilesAway) }, fixture.ConfirmedDrops, "Any tile is offered: the drop rule decides.");
         Assert.IsFalse(fixture.Map.PlayerMovement.Walk!.IsWalking);

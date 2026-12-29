@@ -144,7 +144,7 @@ public sealed class AbilityScoreWindow(ElementServices services, AbilityScoreVie
     /// <summary>
     /// Header highlight is immediate (instant visual feedback); the popup itself is delay-gated
     /// the same way HotbarController.UpdateHover gates its own Armed Hotkey Summary popup,
-    /// against the same shared PopupChrome.HoverTooltipDelayFrames -- but hides immediately on candidate change/
+    /// against the same shared HoverActionDelay.Immediate -- but hides immediately on candidate change/
     /// loss (no delay on hiding, only on showing, same convention MapViewState.HoverSlot uses).
     /// </summary>
     private void UpdateHover()
@@ -153,7 +153,7 @@ public sealed class AbilityScoreWindow(ElementServices services, AbilityScoreVie
 
         var hoveredFrames = _hoverTimer.Update(candidate);
 
-        if (candidate is null || hoveredFrames < PopupChrome.HoverTooltipDelayFrames)
+        if (candidate is null || hoveredFrames < HoverDelays.FramesFor(HoverActionDelay.Immediate))
         {
             _tooltipController.Hide(this);
             return;
