@@ -115,8 +115,10 @@ public sealed class GameModuleContext
         _teleporter = new Lazy<EntityTeleporter>(() => new EntityTeleporter(world, transforms, EntityFactory.SpawnMoves, eventBus, EntityFactory.Skeletons, componentManager.GetPackedPool<Modules.Movement.Components.MovementComponent>(), componentManager.GetPackedPool<PendingWindupComponent>()));
         _effectServices = new Lazy<EffectServices>(() => EffectServices.For(componentManager, EntityKeys, eventBus, RandomStreams.Get(EffectServices.RandomStream), PlayerQuery, Definitions, EntityNaming, Actions, StatusEffectAppliers, Auras, Immunities, FloatingTextFeed,
             entityManager, world, Teleporter, EntityFactory.SizeChanges, InventoryStackExpansion, position => EntityFactory.Spawn(SpawnRequest.At(Definitions.GetId(AuraAnchor.Id), position))));
+        FloorProgress = new Floors.FloorProgress(eventBus);
         _toggles = new Lazy<Toggles>(() => new Toggles(componentManager.GetMultiPool<ActiveToggleComponent>(), EffectServices));
-        _classGrants = new Lazy<Modules.Class.ClassGrants>(() => new Modules.Class.ClassGrants(componentManager, eventBus, Definitions, EntityFactory, EffectServices.Actions, Toggles, PlayerQuery, SimulationClock));
+        _classGrants = new Lazy<Modules.Class.ClassGrants>(() => new Modules.Class.ClassGrants(componentManager, eventBus, Definitions, EntityFactory, EffectServices.Actions, Toggles, PlayerQuery, FloorProgress, SimulationClock));
+        _classAdvancement = new Lazy<Modules.Class.ClassAdvancement>(() => new Modules.Class.ClassAdvancement(componentManager, Definitions, ClassGrants, FloorProgress, PlayerQuery, eventBus, RandomStreams.Get(Modules.Class.ClassModule.KeptFeaturesRandomStream)));
         _targetResolution = new Lazy<TargetResolution>(() => TargetResolutionOver(world, pathsMeetOnlyWhatIsSeen: false));
         _playerAimResolution = new Lazy<TargetResolution>(() => TargetResolutionOver(new Modules.Sight.KnownWalls(world, world, PlayerSight, LayerSenses, PlayerQuery, transforms), pathsMeetOnlyWhatIsSeen: true));
 
@@ -131,6 +133,8 @@ public sealed class GameModuleContext
     private readonly Lazy<Toggles> _toggles;
 
     private readonly Lazy<Modules.Class.ClassGrants> _classGrants;
+
+    private readonly Lazy<Modules.Class.ClassAdvancement> _classAdvancement;
 
     private readonly Lazy<TargetResolution> _targetResolution;
 
@@ -293,9 +297,16 @@ public sealed class GameModuleContext
     /// <remarks>Made on first use, like EffectServices, which it applies effects through: a module that reads this lists EffectServices.RequiredModuleIds in Requires.</remarks>
     public Toggles Toggles => _toggles.Value;
 
-    /// <summary>Takes a class back from the player, with everything it brought.</summary>
+    /// <summary>Gives a live entity a class, and takes one back from the player, with everything the class brings.</summary>
     /// <remarks>Made on first use, like Toggles: a module that reads this lists EffectServices.RequiredModuleIds in Requires.</remarks>
     public Modules.Class.ClassGrants ClassGrants => _classGrants.Value;
+
+    /// <summary>Which floor the player is on.</summary>
+    public Floors.FloorProgress FloorProgress { get; }
+
+    /// <summary>The classes the player may choose, and gains, by reaching floors.</summary>
+    /// <remarks>Made on first use, like ClassGrants, which it grants through.</remarks>
+    public Modules.Class.ClassAdvancement ClassAdvancement => _classAdvancement.Value;
 
     /// <summary>Turns a caster's TargetSelection into the tiles an activation lands on, for every activation, windup, NPC choice and preview.</summary>
     /// <remarks>Made on first use, like Toggles: a module that reads this lists EffectServices.RequiredModuleIds in Requires.</remarks>

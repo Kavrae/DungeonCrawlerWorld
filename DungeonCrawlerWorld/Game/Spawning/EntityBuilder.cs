@@ -146,7 +146,7 @@ public sealed class EntityBuilder
 
     /// <summary>Builds blueprintId's parts onto a built entity, skipping any it already has, and records each part it builds as an AppliedBlueprintComponent.</summary>
     /// <remarks>See EntityFactory.Apply, which builds a skeleton before calling this.</remarks>
-    public void Apply(ComponentManager componentManager, int entityId, ushort blueprintId, ClassGrantKind classGrantedBy)
+    public void Apply(ComponentManager componentManager, int entityId, ushort blueprintId, ClassMembershipGrant? classMembership)
     {
         var blueprint = _definitions.Resolve(blueprintId);
         var appliedParts = componentManager.GetMultiPool<AppliedBlueprintComponent>();
@@ -166,7 +166,12 @@ public sealed class EntityBuilder
         {
             var partId = blueprint.BuildOrder[index];
             var credit = blueprint.Credits[index];
-            var reason = credit.Class is not null ? AppliedPartReason.Class : AppliedPartReason.Direct;
+            var reason = credit switch
+            {
+                { Class: not null } => AppliedPartReason.Class,
+                { ClassCombination: not null } => AppliedPartReason.Combination,
+                _ => AppliedPartReason.Direct,
+            };
             if (own?.BuildOrder.Contains(partId) == true || IsAppliedNow(appliedParts, entityId, partId, reason))
             {
                 continue;
@@ -178,7 +183,7 @@ public sealed class EntityBuilder
                 componentManager.Merge(entityId, new NonBlockingComponent(kind));
             }
 
-            BuildPart(context, partId, credit, classGrantedBy);
+            BuildPart(context, partId, credit, classMembership);
             appliedParts.Add(entityId, new AppliedBlueprintComponent(partId, AppliedBlueprints.NextOrder(appliedParts, entityId), reason));
             GrantManaIfAnyActionDrainsIt(componentManager, entityId, definition.Actions);
             GrantAuras(componentManager, entityId, definition.Auras);
@@ -211,6 +216,27 @@ public sealed class EntityBuilder
         }
     }
 
+    /// <inheritdoc cref="EntityFactory.KeepParts"/>
+    public void KeepParts(ComponentManager componentManager, int entityId, IReadOnlyList<ushort> partIds, ushort classId)
+    {
+        var keptFromClass = World.SourceCause.KeptFrom(_definitions.Get(classId));
+        var appliedParts = componentManager.GetMultiPool<AppliedBlueprintComponent>();
+        foreach (var partId in partIds)
+        {
+            using (var applied = appliedParts.TryWriteFirst(entityId, new PartMatcher(partId)))
+            {
+                if (applied.Found)
+                {
+                    applied.Value = applied.Value with { Reason = AppliedPartReason.Kept, KeptFromClassId = classId };
+                }
+            }
+
+            var grantorId = _definitions.Get(partId).Id;
+            StatModifierEffects.CreditGrantedBy(componentManager.GetMultiPool<StatModifierComponent>(), entityId, grantorId, keptFromClass);
+            Immunities.CreditGrantedBy(componentManager.GetMultiPool<ImmunityComponent>(), entityId, grantorId, keptFromClass);
+        }
+    }
+
     /// <summary>Whether partId is applied to entityId already; one a class brought becomes the entity's own when it is applied directly, so losing the class leaves it.</summary>
     private static bool IsAppliedNow(MultiComponentPool<AppliedBlueprintComponent> appliedParts, int entityId, ushort partId, AppliedPartReason reason)
     {
@@ -230,7 +256,8 @@ public sealed class EntityBuilder
 
     /// <summary>Grants partId's race or class, then builds its own blueprint, so a blueprint already sees the race or class it belongs to, then grants its stat modifiers.</summary>
     /// <param name="credit">What the part's grants are credited to (ResolvedBlueprint.Credits).</param>
-    private void BuildPart(BlueprintContext context, ushort partId, BlueprintDefinition credit, ClassGrantKind classGrantedBy = ClassGrantKind.Spawn)
+    /// <param name="classMembership">The membership a class becomes, or null for one that takes a slot.</param>
+    private void BuildPart(BlueprintContext context, ushort partId, BlueprintDefinition credit, ClassMembershipGrant? classMembership = null)
     {
         var definition = _definitions.Get(partId);
         var componentManager = context.ComponentManager;
@@ -242,7 +269,14 @@ public sealed class EntityBuilder
 
         if (definition.Class is not null)
         {
-            ClassEffects.Grant(componentManager, context.EntityId, partId, classGrantedBy);
+            if (classMembership is { } membership)
+            {
+                ClassEffects.GrantMembership(componentManager, context.EntityId, partId, membership.GrantedBy, membership.ExpiresAfterFloor, membership.AdvancementFloor);
+            }
+            else
+            {
+                ClassEffects.GrantSlot(componentManager, context.EntityId, partId);
+            }
         }
 
         var creditedContext = context with { Part = credit };

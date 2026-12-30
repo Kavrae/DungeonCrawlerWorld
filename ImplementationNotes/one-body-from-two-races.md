@@ -19,7 +19,7 @@
   corpse gains none.
 - **Two races at most** (`RaceSlotsComponent.MaximumRaces`); a third is dropped. The merge takes a list so that three could
   each count equally: chained pair by pair, the last race would weigh half.
-- **`EntityHeritage`** (races, classes, applied part count) is what a view compares to know a name or race line has changed. The
+- **`EntityHeritage`** (races, classes, a signature of the applied parts) is what a view compares to know a name or race line has changed. The
   inspector's race line once kept showing the old race.
 - **The Rat** is the first race that isn't upright (four legs, head level with its torso), spawned only from Admin Mode until
   TODO "Janitor Mobs".

@@ -27,8 +27,8 @@ cost more than the values in them.
   built against definitions that never registered it now throws instead of silently producing a
   raceless creature. `TestCombatBehaviorSystem` compares slot ids rather than walking a chain for a
   Guid (-5%), and `InspectionWindowContent` resolves both names through the definitions.
-  The membership pool the player's class exceptions need is not here: nothing grants a class at
-  runtime yet, so two slots hold everything that exists (see `TODO.md`).
+  The membership pool the player's runtime classes need was not here yet: nothing granted a class at
+  runtime then, so two slots held everything that existed (see IMPLEMENTATION-NOTES "Runtime classes").
 - **Actions come from race and class definitions** (2026-09-22). Every Goblin held three
   `ActionInstanceComponent`s naming the same three actions with the same shared overrides: 219,619
   entries, 13 distinct values, 34.3 MB. Those grants moved onto the definition as `ActionGrant`
@@ -42,12 +42,12 @@ cost more than the values in them.
   Two consequences worth remembering: a definition-granted action is not a component, so it does not
   appear in the admin component dump (its race does), and `EntityFactory` grants mana for a
   definition's mana-costing action the way `ActionGrantEffects` does for an explicit one.
-- **Class membership is storage ahead of its consumer** (2026-09-22). `ClassMembershipComponent`
+- **Class membership is storage beside the slots** (2026-09-22). `ClassMembershipComponent`
   (class id, grant kind, acquisition order, expiry floor) sits beside `ClassSlotsComponent` for the
   player's rules that two slots cannot express, with `ClassQueries` reading slots and memberships as
-  one ordered set and `ClassEffects` routing a grant to a slot when it is permanent and one is free.
-  Nothing grants a class at runtime yet; it is unit-tested rather than exercised, at the user's
-  request, so the floor-end event and class-selection UI have something to build on.
+  one ordered set. Since 2026-12-29 every class the player gains at runtime is a membership, even with a
+  slot free: a slot can't say how or when a class was gained, and only the player ever loses one, so slots
+  hold just what is held for good (spawn classes, and an NPC's two).
 - **Body parts are a race's templates plus what a fight changed** (2026-09-22). `BodyPartComponent`
   held a name, type, vertical position, maximum health and vitality per part per creature -- 167,937
   components, 26.4 MB, for 3,439 distinct values. Those fields are the race's body plan, so they moved

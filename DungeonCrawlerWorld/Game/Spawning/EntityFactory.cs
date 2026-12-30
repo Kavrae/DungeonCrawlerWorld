@@ -248,21 +248,55 @@ public sealed class EntityFactory
     /// blueprint to the same entity rolls the same way every time.
     /// </para>
     /// </remarks>
-    public void Apply(int entityId, ushort blueprintId, ClassGrantKind classGrantedBy = ClassGrantKind.Spawn)
+    /// <param name="classGrantedBy">How the player came by a class the blueprint brings.</param>
+    /// <param name="classExpiresAfterFloor">The floor after which the player loses such a class, or ClassMembershipComponent.Permanent.</param>
+    /// <param name="classAdvancementFloor">See ClassMembershipComponent.AdvancementFloor.</param>
+    /// <exception cref="InvalidOperationException">An NPC would hold more classes than it can, or one for a time. No part of the blueprint is built; ClassGrants says so beforehand, and is what grants a class.</exception>
+    public void Apply(int entityId, ushort blueprintId, ClassGrantKind classGrantedBy = ClassGrantKind.Direct, ushort classExpiresAfterFloor = ClassMembershipComponent.Permanent, ushort classAdvancementFloor = 0)
     {
         LoadContentFor(blueprintId);
         Skeletons.EnsureBuilt(entityId);
+        ClassMembershipGrant? classMembership = entityId == _world.PlayerEntityId ? new ClassMembershipGrant(classGrantedBy, classExpiresAfterFloor, classAdvancementFloor) : null;
+        if (classMembership is null)
+        {
+            EnsureClassesFitAnNpc(entityId, blueprintId, classExpiresAfterFloor);
+        }
+
         if (_definitions.Resolve(blueprintId).Races.Count == 0)
         {
-            ApplyParts(entityId, blueprintId, classGrantedBy);
+            ApplyParts(entityId, blueprintId, classMembership);
             return;
         }
 
         var races = _componentManager.GetPackedPool<RaceSlotsComponent>();
         races.TryGetReadonly(entityId, out var racesBefore);
-        ApplyParts(entityId, blueprintId, classGrantedBy);
+        ApplyParts(entityId, blueprintId, classMembership);
         races.TryGetReadonly(entityId, out var racesAfter);
         AverageSizeWithGainedRaces(entityId, racesBefore, racesAfter);
+    }
+
+    private void EnsureClassesFitAnNpc(int entityId, ushort blueprintId, ushort classExpiresAfterFloor)
+    {
+        var brought = _definitions.Resolve(blueprintId).Classes;
+        if (brought.Count == 0)
+        {
+            return;
+        }
+
+        if (classExpiresAfterFloor != ClassMembershipComponent.Permanent)
+        {
+            throw new InvalidOperationException($"'{_definitions.Get(blueprintId).Name}' would give an NPC a class for a time; only the player's classes end.");
+        }
+
+        _componentManager.GetPackedPool<ClassSlotsComponent>().TryGetReadonly(entityId, out var slots);
+        foreach (var classId in brought)
+        {
+            slots.Add(classId);
+            if (!slots.Has(classId))
+            {
+                throw new InvalidOperationException($"'{_definitions.Get(blueprintId).Name}' would give an NPC more than {ClassSlotsComponent.MaximumClasses} classes.");
+            }
+        }
     }
 
     /// <summary>Takes parts applied to entityId away again, with the stat modifiers and immunities they granted.</summary>
@@ -270,11 +304,16 @@ public sealed class EntityFactory
     public void RemoveParts(int entityId, IReadOnlyList<ushort> partIds, EventBus eventBus) =>
         _builder.RemoveParts(_componentManager, entityId, partIds, eventBus);
 
+    /// <summary>Makes parts classId brought entityId's own, in place, so losing the class leaves them.</summary>
+    /// <remarks>Nothing is taken off and put back, so health doesn't move and a toggle stays on. What they granted is credited to the class as kept (SourceCause.KeptFrom).</remarks>
+    public void KeepParts(int entityId, IReadOnlyList<ushort> partIds, ushort classId) =>
+        _builder.KeepParts(_componentManager, entityId, partIds, classId);
+
     /// <summary>Builds the blueprint's parts onto entityId, and frees the tiles it blocked when one of them makes it non-blocking.</summary>
-    private void ApplyParts(int entityId, ushort blueprintId, ClassGrantKind classGrantedBy)
+    private void ApplyParts(int entityId, ushort blueprintId, ClassMembershipGrant? classMembership)
     {
         var wasBlocking = _world.IsBlocking(entityId);
-        _builder.Apply(_componentManager, entityId, blueprintId, classGrantedBy);
+        _builder.Apply(_componentManager, entityId, blueprintId, classMembership);
         if (wasBlocking && !_world.IsBlocking(entityId) && _transforms.Has(entityId))
         {
             using var transform = _transforms.Write(entityId);

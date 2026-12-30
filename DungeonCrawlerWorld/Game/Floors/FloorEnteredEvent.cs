@@ -1,9 +1,4 @@
-﻿namespace Game.Floors;
+namespace Game.Floors;
 
-/// <summary>
-/// Published once by GameLoop right after _playerSpawned flips true, alongside
-/// Game.World.EnteredDungeonEvent. No consumers yet -- floors are strictly sequential today with no
-/// advance trigger (see FloorBuilder's own doc comment), so this is wired ahead of anything
-/// actually needing it.
-/// </summary>
+/// <summary>Published by FloorProgress as the player enters a floor: the first once they are spawned, each later one after its FloorCompletedEvent.</summary>
 public readonly record struct FloorEnteredEvent(int FloorNumber);

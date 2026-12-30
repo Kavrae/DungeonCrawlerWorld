@@ -182,7 +182,7 @@ public static class WorldSessionBootstrapper
             world.PlayerEntityId = playerEntityId;
 
             ecsContext.EventBus.Publish(new EnteredDungeonEvent());
-            ecsContext.EventBus.Publish(new FloorEnteredEvent(floorNumber));
+            gameSession.Internals.FloorProgress.Enter(floorNumber);
         }
 
         // Population grows every pool by doubling, and the GC keeps the heap it grew to long after

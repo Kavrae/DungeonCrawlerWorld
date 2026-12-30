@@ -110,6 +110,10 @@ public readonly record struct ActionSource
     public static readonly ActionSource Admin = new(ActionSourceKind.Admin, EntityKey.None, 0);
     public static readonly ActionSource AI = new(ActionSourceKind.AI, EntityKey.None, 0);
 
+    /// <summary>The same entity, as it was when this source was created, acting through cause instead; any other kind of source is unchanged.</summary>
+    internal ActionSource WithCause(SourceCause cause) =>
+        Kind == ActionSourceKind.Entity ? FromEntityIdentity(Key, EntityIdentities.Intern(Identity with { Cause = cause })) : this;
+
     /// <summary>Whether this is the entity holding key. Never true for None.</summary>
     public bool IsEntity(EntityKey key) => Kind == ActionSourceKind.Entity && !key.IsNone && Key == key;
 

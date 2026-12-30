@@ -8,7 +8,11 @@ namespace Game.Admin;
 /// <remarks>Each tool here is a command set the Admin Mode context menu offers today and a future console can register the same way.</remarks>
 public sealed class AdminTools(GameSession gameSession, NeighborhoodStreamer neighborhoodStreamer)
 {
-    public BlueprintAdminCommands BlueprintAdminCommands { get; } = new(gameSession.Internals.Factory, gameSession.Catalogs.Definitions, gameSession.Internals.ClassGrants);
+    public BlueprintAdminCommands BlueprintAdminCommands { get; } = new(gameSession.Internals.Factory, gameSession.Catalogs.Definitions, gameSession.Internals.ClassGrants, gameSession.Internals.ClassAdvancement, gameSession.World);
+
+    public FloorAdminCommands FloorAdminCommands { get; } = new(gameSession.Internals.FloorProgress);
+
+    public ClassOfferAdminCommands ClassOfferAdminCommands { get; } = new(gameSession.Internals.ClassAdvancement, gameSession.Catalogs.Definitions, gameSession.World);
 
     public LootboxAdminCommands LootboxAdminCommands { get; } = new(gameSession.EcsContext.ComponentManager, gameSession.Catalogs.LootboxCatalog, gameSession.EcsContext.EventBus);
 

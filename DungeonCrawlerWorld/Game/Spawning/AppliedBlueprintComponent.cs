@@ -1,4 +1,5 @@
 using Engine.ECS.Properties;
+using Game.Blueprints;
 
 namespace Game.Spawning;
 
@@ -8,8 +9,14 @@ public enum AppliedPartReason : byte
     /// <summary>Applied for its own sake (a curse, a trait): nothing takes it away.</summary>
     Direct,
 
-    /// <summary>A class, or a feature a class brought: gone once no class the entity holds brings it.</summary>
+    /// <summary>A class, or a feature a class brought: gone once no class the entity holds brings it, nor a combination of them.</summary>
     Class,
+
+    /// <summary>A class combination, or a feature one brought: gone as a class's is.</summary>
+    Combination,
+
+    /// <summary>A class feature kept for good when the class was lost: nothing takes it away. The class itself isn't held.</summary>
+    Kept,
 }
 
 /// <summary>One blueprint part built onto an entity after it spawned (EntityFactory.Apply).</summary>
@@ -23,9 +30,11 @@ public enum AppliedPartReason : byte
 /// <param name="BlueprintId">The applied part, as a BlueprintRegistry id.</param>
 /// <param name="Order">Its place among the entity's applied parts, higher for a later one: a later one wins where parts disagree. Numbers can be missing where a part was taken away, and are never shared.</param>
 /// <param name="Reason">Why the entity has it.</param>
+/// <param name="KeptFromClassId">For Kept, the class it was kept from; BlueprintRegistry.None otherwise.</param>
 /// <cleanupVersion>1</cleanupVersion>
 [DescribedComponent]
 public readonly partial record struct AppliedBlueprintComponent(
     [property: ReadOnlyProperty, PropertyMeaning(GamePropertyMeanings.BlueprintId)] ushort BlueprintId,
     [property: ReadOnlyProperty] ushort Order,
-    [property: ReadOnlyProperty] AppliedPartReason Reason = AppliedPartReason.Direct);
+    [property: ReadOnlyProperty] AppliedPartReason Reason = AppliedPartReason.Direct,
+    [property: ReadOnlyProperty, PropertyMeaning(GamePropertyMeanings.BlueprintId)] ushort KeptFromClassId = BlueprintRegistry.None);

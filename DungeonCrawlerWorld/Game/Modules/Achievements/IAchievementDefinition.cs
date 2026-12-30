@@ -20,8 +20,12 @@ public interface IAchievementDefinition
     string RequirementText { get; }
 
     /// <summary>The loot box this achievement grants, or null for none -- an achievement always comes with 0 or 1, never more.</summary>
-    /// <remarks>Granted when the player closes the achievement's notification, not when it unlocks -- see AchievementLootboxClaims.</remarks>
+    /// <remarks>Granted when the player closes the achievement's notification, not when it unlocks -- see AchievementRewardClaims.</remarks>
     LootboxReward? Lootbox { get; }
+
+    /// <summary>The class this achievement grants for good, by Guid, beside its loot box or instead of one; null for none.</summary>
+    /// <remarks>Granted when the loot box is, or on floor ClassAdvancementRule.FirstClassFloor when that is later. It is held on top of the player's other classes and never counts as the first one they chose.</remarks>
+    Guid? Class => null;
 
     /// <summary>Explains an unusual reward, why a particular reward was given, or why nothing was -- empty for an achievement that just grants its loot box.</summary>
     /// <remarks>The notification shows a Reward line only when this isn't empty or whitespace.</remarks>

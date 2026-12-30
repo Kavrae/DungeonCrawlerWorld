@@ -96,6 +96,7 @@ file per rule or feature. Open work is in `TODO.md`, pre-execution design in a `
 - [One entity factory: every entity is parts plus a seed](ImplementationNotes/one-entity-factory.md)
 - [Blueprint composition: one definition kind, includes, one-id spawn records](ImplementationNotes/blueprint-composition.md)
 - [Skeleton data and applied blueprints](ImplementationNotes/skeleton-data-and-applied-blueprints.md)
+- [Runtime classes: gaining, losing and combining them (2026-12-29)](ImplementationNotes/runtime-classes.md) -- features, storage, offers, temporary classes, achievement classes
 - [Crawler number selection](ImplementationNotes/crawler-numbers.md)
 
 ## Content

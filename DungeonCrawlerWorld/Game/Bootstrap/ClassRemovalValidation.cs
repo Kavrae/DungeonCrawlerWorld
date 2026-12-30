@@ -4,18 +4,19 @@ using System.Text.Json.Nodes;
 using Game.Blueprints;
 using Game.Blueprints.Races;
 using Game.ComponentProperties;
+using Game.Modules.Class.Components;
 
 namespace Game.Bootstrap;
 
-/// <summary>Checks, in a trial build, that every class can be taken back: gaining and losing one a second time leaves an entity as the first time did.</summary>
+/// <summary>Checks, in a trial build, that every class, and every class combination, can be taken back: gaining and losing one a second time leaves an entity as the first time did.</summary>
 /// <remarks>
 /// A class's Build may write what stays for good, once: an action lock, a health baseline. What piles up each time
 /// the class is gained, such as a stat modifier written in Build rather than declared, is what this refuses.
 /// </remarks>
 public static class ClassRemovalValidation
 {
-    /// <param name="checksOnlyModClasses">For a mod's trial: only a class with a part the game didn't register is checked, since a mod answers for its own.</param>
-    /// <exception cref="InvalidOperationException">A class leaves more behind each time it is gained and lost; the message names it and the components.</exception>
+    /// <param name="checksOnlyModClasses">For a mod's trial: only a class or combination with a part the game didn't register is checked, since a mod answers for its own.</param>
+    /// <exception cref="InvalidOperationException">A class or combination leaves more behind each time it is gained and lost; the message names it and the components.</exception>
     public static void EnsureEveryClassCanBeTakenBack(GameModuleBuild build, bool checksOnlyModClasses = false)
     {
         var context = build.Context;
@@ -23,9 +24,9 @@ public static class ClassRemovalValidation
         var playerEntityId = build.World.PlayerEntityId;
         try
         {
-            foreach (var classId in ClassesOf(context.Definitions))
+            foreach (var (subjectId, classIds) in SubjectsOf(context.Definitions))
             {
-                if (checksOnlyModClasses && context.Definitions.Resolve(classId).BuildOrder.All(partId => BlueprintsModule.IsBuiltIn(context.Definitions.Get(partId))))
+                if (checksOnlyModClasses && classIds.Append(subjectId).SelectMany(id => context.Definitions.Resolve(id).BuildOrder).All(partId => BlueprintsModule.IsBuiltIn(context.Definitions.Get(partId))))
                 {
                     continue;
                 }
@@ -36,12 +37,12 @@ public static class ClassRemovalValidation
                 context.EntityFactory.BuildComplete(context.ComponentManager, entityId, humanId, seed: 1, now: 0);
                 build.World.PlayerEntityId = entityId;
 
-                var afterOnce = GainAndLose(entityId, classId);
-                var afterTwice = GainAndLose(entityId, classId);
+                var afterOnce = GainAndLose(entityId, classIds);
+                var afterTwice = GainAndLose(entityId, classIds);
                 var changed = afterTwice.Where(component => afterOnce.GetValueOrDefault(component.Key) != component.Value).Select(static component => component.Key).ToList();
                 if (changed.Count > 0)
                 {
-                    throw new InvalidOperationException($"Class '{context.Definitions.Get(classId).Name}' can't be taken back: each time it is gained and lost it changes {string.Join(", ", changed)}. What a class grants is declared on its class features, not written in Build.");
+                    throw new InvalidOperationException($"{(classIds.Length == 1 ? "Class" : "Class combination")} '{context.Definitions.Get(subjectId).Name}' can't be taken back: each time it is gained and lost it changes {string.Join(", ", changed)}. What it grants is declared, for a class on its class features, not written in Build.");
                 }
 
                 context.EntityManager.DestroyEntity(entityId);
@@ -52,16 +53,32 @@ public static class ClassRemovalValidation
             build.World.PlayerEntityId = playerEntityId;
         }
 
-        Dictionary<string, string> GainAndLose(int entityId, ushort classId)
+        Dictionary<string, string> GainAndLose(int entityId, ushort[] classIds)
         {
-            context.EntityFactory.Apply(entityId, classId);
-            context.ClassGrants.Remove(entityId, classId);
+            foreach (var classId in classIds)
+            {
+                context.ClassGrants.Grant(entityId, classId, ClassGrantKind.Direct);
+            }
+
+            foreach (var classId in classIds)
+            {
+                context.ClassGrants.Remove(entityId, classId);
+            }
+
             return ComponentsOf(snapshots, entityId);
         }
     }
 
-    private static List<ushort> ClassesOf(BlueprintRegistry definitions) =>
-        [.. Enumerable.Range(1, definitions.Count).Select(static id => (ushort)id).Where(id => definitions.Classes.TryGet(id, out _))];
+    /// <summary>Every class with itself, then every combination with the classes it needs.</summary>
+    private static List<(ushort SubjectId, ushort[] ClassIds)> SubjectsOf(BlueprintRegistry definitions)
+    {
+        var classIds = Enumerable.Range(1, definitions.Count).Select(static id => (ushort)id).Where(id => definitions.Classes.TryGet(id, out _)).ToList();
+        return
+        [
+            .. classIds.Select(static id => (id, new[] { id })),
+            .. definitions.CombinationsOf(classIds).Select(id => (id, definitions.Get(id).ClassCombination!.Classes.Select(definitions.GetId).ToArray())),
+        ];
+    }
 
     /// <summary>Each component entityId holds, by type name, as text that doesn't depend on the order a pool keeps an entity's entries in, nor on a fraction's rounding error.</summary>
     public static Dictionary<string, string> ComponentsOf(GameEntitySnapshots snapshots, int entityId)

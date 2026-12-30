@@ -35,37 +35,6 @@ Still open:
 - **Missing controls**: a progress bar and busy indicator (FractionBarElement half covers progress), a tab strip as a control of its own, a date and time picker, a status bar, and a toolbar overflow menu.
 - **Across every control**: an accessibility layer (screen readers -- nothing exists), focus reachable everywhere by keyboard (a window can be finished without the mouse: WCAG 2.1.1), scaling with high-DPI and a user font-size setting (sizes are pixel constants: `RowHeight`, `WindowChrome`), and per-state styles in a theme (colours are static palette fields).
 
-#### Class exceptions: runtime class grants
-
-NPC classes come from spawn rules and fit two fixed class slots. The player's don't: a first class on
-floor 3 and a derivative subclass on floor 6, with exceptions --
-- *Four Seasons* (Ice/Fire/Earth/Wind Mage): the floor-6 choice may be another element instead of a
-  derivative, a third element on floor 9, the fourth automatically on floor 12. Combination spells
-  depend on the **set** of classes held at the time, not the order.
-- *Former Child Actress*: no permanent subclass on floor 6; a temporary subclass every floor. At the
-  end of the floor a seeded roll keeps some of its effects permanently and removes the rest.
-- *Oak Fell* (and similar): granted by an achievement, alongside or instead of a lootbox, in addition
-  to existing classes.
-
-`ClassSlotsComponent` (2 x `ushort`, permanent) and the sparse `ClassMembershipComponent` Multi pool
-(class id, lifetime -- permanent or expires at the end of floor N -- source kind, acquisition order),
-read only through `ClassQueries`, are in place and unit-tested. `EntityFactory.Apply(entity, classBlueprint,
-grantedBy)` is the runtime grant path: it builds the class blueprint onto a live entity, fills a
-slot or adds a membership (`ClassEffects.Grant`) and skips a class already held; the class's actions
-then resolve through `EntityActions` and its name follows the entity's (`EntityNaming`). Admin Mode's
-"Apply >" menu drives it for testing. Nothing in gameplay calls it yet. Class
-content is either **derived** from current membership (shared, never stored per entity; removing a
-membership removes it) or an **explicit** per-instance grant carrying a class-grant `ActionSource` and
-a lifetime.
-
-What is left, once something grants a class at runtime: the class-grant `ActionSource` kind, the
-advancement-rule hook on class definitions, and a combination-rule registry mapping a required class
-**set** to derived grants, evaluated on membership change. Former Child Actress's floor end: roll each
-effect, turn survivors into explicit permanent grants whose source names the residue, remove the
-membership. Dependencies, out of scope here: a floor-end event (see EndOfLevelStairs),
-class-selection UI, the advancement rules themselves, the residue roll. Ends with an in-game test and
-a `phase-performance-testing` A/B.
-
 #### Workshop: edit map areas
 
 The Map tab is read-only (child 6 of the epic, landed; IMPLEMENTATION-NOTES "Map areas, fixed placements and the Workshop Map tab"): areas, palettes and fixed
@@ -2597,11 +2566,18 @@ A one-way teleport from one floor to the next -- never back up, and never betwee
 one interacts with another except the entities carried through. When the player takes them, the carried
 entities are unplaced (`TransformComponent.UnplacedOn`), everything else is destroyed through the normal
 `EntityDestroying` cleanup, and the next floor's map is built and the carried entities placed onto it.
-First real consumer of `FloorEnteredEvent`. Open: modules capture `IMapQuery` at `Configure`, so either
+Taking them calls `FloorProgress.Complete`, as Admin's "Finish floor" does today. Open: modules capture `IMapQuery` at `Configure`, so either
 `World` swaps its `Map` in place or modules are reconfigured per floor; and which MapLayer the stairs sit
 on (likely Ground, so flyers land and diggers surface to use them). See the matching Presentation item
 for visuals. **Requires** "NeighborhoodStreamer and neighborhood records built with the session" (Game):
 the next floor needs its own records and a streamer without the exe building them.
+
+#### Classes: the real list (Game)
+
+The ways of gaining a class are built (IMPLEMENTATION-NOTES "Runtime classes"), on test content marked TEMPORARY. Left to
+design: the starting classes and their subclasses, what the four elements and their combinations grant, what Former Child
+Actress grants herself, the balance of all of them, and Oak Fell's features and real trigger (binding an action to a hotkey
+stands in for it).
 
 #### NPCs avoid EndOfLevelStairs, and are destroyed entering one
 
@@ -4261,6 +4237,12 @@ Let the player choose which stats to display. Follow-on to Player stats v1.
 #### EndOfLevelStairs (Presentation)
 
 Rendering/interaction for EndOfLevelStairs. See the matching Game item.
+
+#### Class selection window (Presentation)
+
+Offers are taken from Admin Mode's "Class offers >" until this exists. A window that shows each open offer
+(`ClassAdvancement.Offers`) with what every choice grants, and takes one through `ClassAdvancement.Take`, the menu's own path.
+Open: whether it opens by itself on entering a floor, and how an offer left for later is found again.
 
 #### Digger detection (Presentation)
 

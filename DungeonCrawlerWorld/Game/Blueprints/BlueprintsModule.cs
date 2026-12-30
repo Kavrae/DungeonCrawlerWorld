@@ -1,4 +1,5 @@
 using Game.Blueprints.Classes;
+using Game.Blueprints.Combinations;
 using Game.Blueprints.Composites;
 using Game.Blueprints.NPCs.Generic;
 using Game.Blueprints.Objects;
@@ -28,6 +29,23 @@ public sealed class BlueprintsModule : IGameModule
         Tank.Toughness,
         Tank.FastRecovery,
         Tank.Definition,
+        IceMage.ColdBlood,
+        IceMage.Definition,
+        FireMage.InnerFlame,
+        FireMage.Definition,
+        EarthMage.StoneSkin,
+        EarthMage.Definition,
+        WindMage.StaticCharge,
+        WindMage.Definition,
+        Cryomancer.DeepFrost,
+        Cryomancer.Definition,
+        Pyromancer.WhiteHeat,
+        Pyromancer.Definition,
+        FormerChildActress.Definition,
+        OakFell.Heartwood,
+        OakFell.DeepRoots,
+        OakFell.Definition,
+        Frostfire.Definition,
 
         PlayerKit.Definition,
         TreasureChest.Definition,

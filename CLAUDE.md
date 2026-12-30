@@ -54,6 +54,7 @@ measurements behind them in `ImplementationNotes/`, one file per rule or feature
 | What creatures do | `DungeonCrawlerWorld/Game/Modules/NpcBehavior` |
 | Which entities are simulated, and how often | `DungeonCrawlerWorld/Game/Modules/ProcessingTier` |
 | Blueprints, races, spawning, skeletons | `DungeonCrawlerWorld/Game/Blueprints` |
+| Classes gained and lost while playing, floor offers | `DungeonCrawlerWorld/Game/Modules/Class` |
 | The map, occupancy, neighborhoods, generation | `DungeonCrawlerWorld/Game/World` |
 | Map areas | `DungeonCrawlerWorld/Game/Areas` |
 | Windows, item grids, details, the map's mouse | `DungeonCrawlerWorld/Presentation` |

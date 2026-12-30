@@ -644,7 +644,7 @@ public sealed class InspectionWindowContent(
         return new SubjectView(
             naming.NameOf(entityId),
             heritage.RaceNames(creatures),
-            heritage.ClassNames(creatures),
+            EntityHeritage.ClassNamesOf(source, entityId, creatures),
             ReadHealthFraction(source, entityId),
             AuthoredText.WithIcons(naming.DescriptionOf(entityId)),
             isUnsimulatedDefaults);

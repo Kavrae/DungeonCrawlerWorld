@@ -28,13 +28,13 @@ public sealed class ClassQueriesTests
     }
 
     [TestMethod]
-    public void Grant_FillsBothSlotsFirst_ThenBecomesAMembership()
+    public void SlotsAndMemberships_ReadAsOneSet_SlotsFirst()
     {
         var componentManager = CreateManager();
 
-        ClassEffects.Grant(componentManager, EntityId, Tank, ClassGrantKind.Spawn);
-        ClassEffects.Grant(componentManager, EntityId, Engineer, ClassGrantKind.Advancement);
-        ClassEffects.Grant(componentManager, EntityId, IceMage, ClassGrantKind.Achievement);
+        ClassEffects.GrantMembership(componentManager, EntityId, IceMage, ClassGrantKind.Achievement);
+        ClassEffects.GrantSlot(componentManager, EntityId, Tank);
+        ClassEffects.GrantSlot(componentManager, EntityId, Engineer);
 
         var slots = componentManager.GetPackedPool<ClassSlotsComponent>().GetReadonly(EntityId);
         Assert.AreEqual(Tank, slots.Class1);
@@ -43,13 +43,13 @@ public sealed class ClassQueriesTests
         CollectionAssert.AreEqual(new List<ushort> { Tank, Engineer, IceMage }, ClassesOf(componentManager, EntityId));
     }
 
-    /// <summary>A class held for one floor never takes a permanent slot, even when one is free.</summary>
+    /// <summary>A membership never takes a slot, even when one is free.</summary>
     [TestMethod]
-    public void Grant_WithAnExpiry_IsAlwaysAMembership()
+    public void AMembershipAlone_IsHeldAndIsThePrimary()
     {
         var componentManager = CreateManager();
 
-        ClassEffects.Grant(componentManager, EntityId, Tank, ClassGrantKind.TemporaryForFloor, expiresAfterFloor: 3);
+        ClassEffects.GrantMembership(componentManager, EntityId, Tank, ClassGrantKind.TemporaryForFloor, expiresAfterFloor: 3);
 
         Assert.IsFalse(componentManager.GetPackedPool<ClassSlotsComponent>().Has(EntityId));
         Assert.IsTrue(ClassQueries.Has(componentManager.GetPackedPool<ClassSlotsComponent>(), componentManager.GetMultiPool<ClassMembershipComponent>(), EntityId, Tank));
@@ -58,44 +58,41 @@ public sealed class ClassQueriesTests
     }
 
     [TestMethod]
-    public void Grant_DoesNotDuplicateAClassAlreadyHeld()
+    public void GrantMembership_DoesNotDuplicateAClassAlreadyHeld()
     {
         var componentManager = CreateManager();
 
-        ClassEffects.Grant(componentManager, EntityId, Tank, ClassGrantKind.Spawn);
-        ClassEffects.Grant(componentManager, EntityId, Tank, ClassGrantKind.Achievement);
+        ClassEffects.GrantSlot(componentManager, EntityId, Tank);
+        ClassEffects.GrantMembership(componentManager, EntityId, Tank, ClassGrantKind.Achievement);
 
         CollectionAssert.AreEqual(new List<ushort> { Tank }, ClassesOf(componentManager, EntityId));
         Assert.IsEmpty(ClassesOf(componentManager, 1), "Another entity holds nothing.");
     }
 
-    /// <summary>Four Seasons' four elements: two in slots, the rest beside them, read back in the order they were acquired.</summary>
+    /// <summary>Four Seasons' four elements, read back in the order they were acquired.</summary>
     [TestMethod]
     public void CopyTo_ReturnsMembershipsInAcquisitionOrder()
     {
         var componentManager = CreateManager();
 
-        ClassEffects.Grant(componentManager, EntityId, IceMage, ClassGrantKind.Advancement);
-        ClassEffects.Grant(componentManager, EntityId, FireMage, ClassGrantKind.Advancement);
-        ClassEffects.Grant(componentManager, EntityId, Tank, ClassGrantKind.Advancement);
-        ClassEffects.Grant(componentManager, EntityId, Engineer, ClassGrantKind.Advancement);
+        ClassEffects.GrantMembership(componentManager, EntityId, IceMage, ClassGrantKind.Advancement);
+        ClassEffects.GrantMembership(componentManager, EntityId, FireMage, ClassGrantKind.Advancement);
+        ClassEffects.GrantMembership(componentManager, EntityId, Tank, ClassGrantKind.Advancement);
+        ClassEffects.GrantMembership(componentManager, EntityId, Engineer, ClassGrantKind.Advancement);
 
         CollectionAssert.AreEqual(new List<ushort> { IceMage, FireMage, Tank, Engineer }, ClassesOf(componentManager, EntityId));
     }
 
     [TestMethod]
-    public void ExpireForFloor_RemovesOnlyMembershipsThatRanOut()
+    public void EndsWith_IsTrueFromTheFloorAMembershipLastsTo_AndNeverForAPermanentOne()
     {
-        var componentManager = CreateManager();
+        var untilFloorThree = new ClassMembershipComponent(IceMage, ClassGrantKind.TemporaryForFloor, acquisitionOrder: 0, expiresAfterFloor: 3);
+        var permanent = new ClassMembershipComponent(Tank, ClassGrantKind.Advancement, acquisitionOrder: 0);
 
-        ClassEffects.Grant(componentManager, EntityId, Tank, ClassGrantKind.Spawn);
-        ClassEffects.Grant(componentManager, EntityId, IceMage, ClassGrantKind.TemporaryForFloor, expiresAfterFloor: 3);
-        ClassEffects.Grant(componentManager, EntityId, FireMage, ClassGrantKind.TemporaryForFloor, expiresAfterFloor: 6);
-
-        var removed = ClassEffects.ExpireForFloor(componentManager, EntityId, floor: 3);
-
-        Assert.AreEqual(1, removed);
-        CollectionAssert.AreEqual(new List<ushort> { Tank, FireMage }, ClassesOf(componentManager, EntityId));
+        Assert.IsFalse(untilFloorThree.EndsWith(2));
+        Assert.IsTrue(untilFloorThree.EndsWith(3));
+        Assert.IsTrue(untilFloorThree.EndsWith(4));
+        Assert.IsFalse(permanent.EndsWith(3));
     }
 
     [TestMethod]
@@ -104,28 +101,27 @@ public sealed class ClassQueriesTests
         var componentManager = CreateManager();
         foreach (var classId in new[] { Tank, Engineer, IceMage, FireMage })
         {
-            ClassEffects.Grant(componentManager, EntityId, classId, ClassGrantKind.Advancement);
+            ClassEffects.GrantMembership(componentManager, EntityId, classId, ClassGrantKind.Advancement);
         }
 
-        ClassEffects.Remove(componentManager, EntityId, IceMage);
-        ClassEffects.Grant(componentManager, EntityId, IceMage, ClassGrantKind.Advancement);
+        ClassEffects.RemoveMembership(componentManager, EntityId, IceMage);
+        ClassEffects.GrantMembership(componentManager, EntityId, IceMage, ClassGrantKind.Advancement);
 
         CollectionAssert.AreEqual(new List<ushort> { Tank, Engineer, FireMage, IceMage }, ClassesOf(componentManager, EntityId));
     }
 
     [TestMethod]
-    public void Remove_TakesAClassOutOfASlot_AndClosesTheGap()
+    public void RemoveMembership_LeavesAClassInASlot()
     {
         var componentManager = CreateManager();
 
-        ClassEffects.Grant(componentManager, EntityId, Tank, ClassGrantKind.Spawn);
-        ClassEffects.Grant(componentManager, EntityId, Engineer, ClassGrantKind.Spawn);
+        ClassEffects.GrantSlot(componentManager, EntityId, Tank);
+        ClassEffects.GrantMembership(componentManager, EntityId, Engineer, ClassGrantKind.Direct);
 
-        Assert.IsTrue(ClassEffects.Remove(componentManager, EntityId, Tank));
+        Assert.IsTrue(ClassEffects.RemoveMembership(componentManager, EntityId, Engineer));
+        Assert.IsFalse(ClassEffects.RemoveMembership(componentManager, EntityId, Engineer), "Removing a class it no longer holds changes nothing.");
+        Assert.IsFalse(ClassEffects.RemoveMembership(componentManager, EntityId, Tank));
 
-        var slots = componentManager.GetPackedPool<ClassSlotsComponent>().GetReadonly(EntityId);
-        Assert.AreEqual(Engineer, slots.Class1);
-        Assert.AreEqual(ClassSlotsComponent.Empty, slots.Class2);
-        Assert.IsFalse(ClassEffects.Remove(componentManager, EntityId, Tank), "Removing a class it no longer holds changes nothing.");
+        CollectionAssert.AreEqual(new List<ushort> { Tank }, ClassesOf(componentManager, EntityId));
     }
 }

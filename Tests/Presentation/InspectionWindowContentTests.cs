@@ -113,6 +113,30 @@ public sealed class InspectionWindowContentTests
     [TestMethod]
     [DataRow(InspectionMode.Basic)]
     [DataRow(InspectionMode.Detail)]
+    public void FourClassesOfThePlayer_AreListedInOrder_AndASwapBetweenTwoLooksShows(InspectionMode mode)
+    {
+        var harness = Inspect(mode);
+        harness.Session.World.PlayerEntityId = harness.EntityId;
+        var definitions = harness.Session.Catalogs.Definitions;
+        var classIds = new[] { "One", "Two", "Three", "Four", "Five" }
+            .Select(name => definitions.Register(new Game.Blueprints.BlueprintDefinition(Guid.NewGuid(), name) { Class = new Game.Blueprints.ClassFacet() })).ToArray();
+        var classGrants = harness.Session.Internals.ClassGrants;
+        foreach (var classId in classIds[..4])
+        {
+            classGrants.Grant(harness.EntityId, classId, Game.Modules.Class.Components.ClassGrantKind.Direct);
+        }
+
+        CollectionAssert.Contains(harness.Lines(), "Class: One, Two, Three, Four");
+
+        classGrants.Remove(harness.EntityId, classIds[3]);
+        classGrants.Grant(harness.EntityId, classIds[4], Game.Modules.Class.Components.ClassGrantKind.Direct);
+
+        CollectionAssert.Contains(harness.Lines(), "Class: One, Two, Three, Five");
+    }
+
+    [TestMethod]
+    [DataRow(InspectionMode.Basic)]
+    [DataRow(InspectionMode.Detail)]
     public void AGrownCreature_ShowsItsNewFootprint(InspectionMode mode)
     {
         var harness = Inspect(mode);

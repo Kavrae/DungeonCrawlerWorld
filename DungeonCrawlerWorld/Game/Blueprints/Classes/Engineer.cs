@@ -21,7 +21,7 @@ public static class Engineer
         StatModifiers = [new(StatModifierTarget.ActionLockFrames, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, ActionLockMultiplier, CanModify: false)],
     };
 
-    public static readonly BlueprintDefinition Definition = new(Id, Name) { Includes = [QuickHands.Id], Build = Build, Class = new ClassFacet() };
+    public static readonly BlueprintDefinition Definition = new(Id, Name) { Includes = [QuickHands.Id], Build = Build, Class = new ClassFacet { IsStartingClass = true } };
 
     private static void Build(BlueprintContext context)
     {

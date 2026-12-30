@@ -48,6 +48,9 @@ public sealed record BlueprintDefinition(Guid Id, string Name)
     /// <summary>Set when this definition is one thing a class grants, included by the classes that grant it: what can be lost, shared by two classes or kept on its own.</summary>
     public ClassFeatureFacet? ClassFeature { get; init; }
 
+    /// <summary>Set when this definition is what holding several classes together gives (ClassCombinationFacet).</summary>
+    public ClassCombinationFacet? ClassCombination { get; init; }
+
     /// <summary>Set when this definition makes an entity never block its cell, with how the map draws it; held from spawn, since occupancy can't wait for a build.</summary>
     public NonBlockingKind? NonBlocking { get; init; }
 
@@ -114,7 +117,26 @@ public sealed record RaceFacet(BodyPartTemplate[] BodyParts)
 /// grant is credited to it. Its Build, like a feature's, may write only what stays when the class goes (ClassDefinitionRules).
 /// </remarks>
 /// <cleanupVersion>1</cleanupVersion>
-public sealed record ClassFacet;
+public sealed record ClassFacet
+{
+    /// <summary>Whether the player can choose it as their first class.</summary>
+    public bool IsStartingClass { get; init; }
+
+    /// <summary>The classes that derive from it, by Guid: what it offers where its rules offer subclasses.</summary>
+    public IReadOnlyList<Guid> Subclasses { get; init; } = [];
+
+    /// <summary>What the player gains on later floors by having chosen it first.</summary>
+    public IReadOnlyList<ClassAdvancementRule> Advancement { get; init; } = ClassAdvancementRule.Default;
+}
 
 /// <summary>What makes a definition a class feature (BlueprintDefinition.ClassFeature).</summary>
 public sealed record ClassFeatureFacet;
+
+/// <summary>What makes a definition a class combination: an entity has it for as long as it holds every one of Classes, in whatever order it gained them.</summary>
+/// <remarks>
+/// Registering one is enough: a blueprint that brings the whole set resolves with it (BlueprintRegistry.Resolve), and ClassGrants
+/// applies and removes it as classes come and go, so nothing includes one. It declares its grants itself, or in class features
+/// it includes, and like a class may hold only what can be taken back (ClassDefinitionRules).
+/// </remarks>
+/// <param name="Classes">The classes it needs, by Guid: two or more, each once.</param>
+public sealed record ClassCombinationFacet(IReadOnlyList<Guid> Classes);

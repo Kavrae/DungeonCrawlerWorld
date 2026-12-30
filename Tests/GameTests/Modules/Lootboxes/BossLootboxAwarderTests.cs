@@ -103,7 +103,7 @@ public sealed class BossLootboxAwarderTests
         var result = setup.Result;
         var componentManager = result.EcsContext.ComponentManager;
         var goblin = result.Internals.Factory.Spawn(new SpawnRequest(result.Catalogs.Definitions.GetId(Goblin.Id), 5, 5) { Crawler = true });
-        new BlueprintAdminCommands(result.Internals.Factory, result.Catalogs.Definitions, result.Internals.ClassGrants).Apply(goblin, result.Catalogs.Definitions.GetId(Boss.Id));
+        new BlueprintAdminCommands(result.Internals.Factory, result.Catalogs.Definitions, result.Internals.ClassGrants, result.Internals.ClassAdvancement, result.World).Apply(goblin, result.Catalogs.Definitions.GetId(Boss.Id));
         var source = ActionSource.FromEntity(componentManager, result.EcsContext.EntityManager.Keys, setup.PlayerEntityId, result.Views.EntityNaming);
         var deadEntities = componentManager.GetPackedPool<Game.Modules.Death.Components.DeadComponent>();
 

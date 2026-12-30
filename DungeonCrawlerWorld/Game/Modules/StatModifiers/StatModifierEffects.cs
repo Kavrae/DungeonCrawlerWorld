@@ -63,6 +63,20 @@ public static class StatModifierEffects
         }
     }
 
+    /// <summary>Credits every modifier grantorId granted entityId to cause; the modifiers are otherwise unchanged.</summary>
+    public static void CreditGrantedBy(MultiComponentPool<StatModifierComponent> statModifiers, int entityId, Guid grantorId, SourceCause cause)
+    {
+        for (var denseIndex = statModifiers.GetFirstDenseIndex(entityId); denseIndex != -1; denseIndex = statModifiers.GetNextDenseIndex(denseIndex))
+        {
+            var modifier = statModifiers.GetReadonlyByDenseIndex(denseIndex);
+            if (modifier.GrantorId == grantorId)
+            {
+                using var write = statModifiers.WriteByDenseIndex(denseIndex);
+                write.Value = modifier with { Source = modifier.Source.WithCause(cause) };
+            }
+        }
+    }
+
     /// <summary>Grants the modifier, or -- if entityId already holds the same modifier from the same definition -- renews or replaces that one instead of adding a second.</summary>
     /// <remarks>
     /// "The same" is the grantor, target, operation, polarity and condition tag, whoever source is: two casters of one

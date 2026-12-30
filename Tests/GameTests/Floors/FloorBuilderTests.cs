@@ -59,6 +59,29 @@ public sealed class FloorBuilderTests
         Assert.IsTrue(ecsContext.ComponentManager.GetPackedPool<CrawlerComponent>().Has(world.PlayerEntityId));
     }
 
+    /// <summary>No crawler, the player or an NPC, has a class before floor 2.</summary>
+    [TestMethod]
+    public void PopulateFloor_TheFirstFloorsCrawlers_HaveNoClass()
+    {
+        var pass = Build(new Map(new Vector3Int(200, 200, 3)));
+        var context = pass.Context;
+        var playerEntityId = FloorBuilder.ReservePlayerEntity(pass.EcsContext);
+        FloorBuilder.PopulateFloor(pass.World, pass.EcsContext, new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber), pass.Factory, context.Terrain, context.Auras, context.Definitions, context.Areas, context.UniqueEntities);
+        FloorBuilder.CreatePlayer(pass.World, pass.EcsContext, sessionSeed: 1, pass.Factory, context.Definitions, context.EntityNaming, playerEntityId, FloorBuilder.PlayerSpawnOrigin(context.Areas));
+
+        var spawnRecords = pass.EcsContext.ComponentManager.GetDirectPool<Game.Spawning.SpawnRecordComponent>();
+        var crawlerBlueprints = Enumerable.Range(0, spawnRecords.Capacity)
+            .Where(entityId => spawnRecords.Has(entityId) && spawnRecords.GetReadonly(entityId).Flags.HasFlag(Game.Spawning.SpawnFlags.Crawler))
+            .Select(entityId => spawnRecords.GetReadonly(entityId).BlueprintId)
+            .ToList();
+
+        Assert.IsGreaterThan(1, crawlerBlueprints.Count, "The player and at least one NPC.");
+        foreach (var blueprintId in crawlerBlueprints.Distinct())
+        {
+            Assert.IsEmpty(context.Definitions.Resolve(blueprintId).Classes, context.Definitions.Get(blueprintId).Name);
+        }
+    }
+
     [TestMethod]
     [DataRow(null, -1024, 2048)]
     [DataRow(3072, -1024, 2048)]

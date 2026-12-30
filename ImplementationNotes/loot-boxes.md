@@ -71,8 +71,9 @@ record in Achievements.
   `NotificationCenter` publishes `AchievementNotificationDismissedEvent` (immediate, not buffered -- the
   simulation doesn't drain while paused or in menu mode) for Close, "Close" and "Close All", never for
   minimize (the Closed handler tells them apart because minimizing re-queues the notification as unread
-  first). `AchievementModule` subscribes and claims for the player; `AchievementLootboxClaims.TryClaim`
-  removes the record then grants, so it can't grant twice.
+  first). `AchievementModule` subscribes and claims for the player; `AchievementRewardClaims.TryClaim`
+  removes the record then grants, so it can't grant twice. An achievement's class is owed and claimed the same way, beside the
+  box, as an `UnclaimedAchievementClassComponent`; one claimed on floor 1 waits for floor 2.
   A minimized or never-opened notification never pays out -- no timeout, no fallback.
   Boxes: AngelInvestor Bronze Investor, Scammed Bronze Investor, Archivist Bronze Librarian, DrinkingProblem Bronze Alchemist
   (set contents: 2 Health Potions, 2 Cure Poison Potions), EarlyAdopter Silver Adventurer, EmptyPockets

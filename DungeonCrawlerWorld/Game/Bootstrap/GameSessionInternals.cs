@@ -1,5 +1,6 @@
 using Engine.ECS.Systems;
 using Game.Areas;
+using Game.Floors;
 using Game.Modules.Auras;
 using Game.Modules.Class;
 using Game.Modules.ProcessingTier;
@@ -23,7 +24,9 @@ public sealed class GameSessionInternals(
     Content.ContentCatalogLoader contentCatalogLoader,
     PlayerSight playerSight,
     LightPreview lightPreview,
-    ClassGrants classGrants)
+    ClassGrants classGrants,
+    FloorProgress floorProgress,
+    ClassAdvancement classAdvancement)
 {
     /// <summary>The session's one spawn path.</summary>
     public EntityFactory Factory { get; } = factory;
@@ -57,6 +60,12 @@ public sealed class GameSessionInternals(
     /// <summary>The session's light worked out over a rectangle a tool names, with no player: for a preview of a layout's light, never a session a player plays (LightPreview).</summary>
     public LightPreview LightPreview { get; } = lightPreview;
 
-    /// <summary>Takes a class back from the player -- see GameModuleContext.ClassGrants.</summary>
+    /// <summary>Gives a live entity a class, and takes one back from the player -- see GameModuleContext.ClassGrants.</summary>
     public ClassGrants ClassGrants { get; } = classGrants;
+
+    /// <summary>Which floor the player is on -- see GameModuleContext.FloorProgress.</summary>
+    public FloorProgress FloorProgress { get; } = floorProgress;
+
+    /// <summary>The classes the player may choose by reaching floors -- see GameModuleContext.ClassAdvancement.</summary>
+    public ClassAdvancement ClassAdvancement { get; } = classAdvancement;
 }

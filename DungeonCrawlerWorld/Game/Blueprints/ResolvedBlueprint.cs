@@ -42,10 +42,10 @@ public sealed class ResolvedBlueprint
     /// <summary>Every item building an entity of it reads from the catalog (BlueprintDefinition.UsesItems), each once.</summary>
     public IReadOnlyList<Guid> ContentItemIds { get; }
 
-    /// <summary>Every definition this one builds, itself last, as registry ids.</summary>
+    /// <summary>Every definition this one builds, itself last, as registry ids: its includes, and the class combinations its classes hold together.</summary>
     public IReadOnlyList<ushort> BuildOrder { get; }
 
-    /// <summary>What the grants of each part of BuildOrder are credited to, by the same index: the part itself, or for a class feature the first class that includes it.</summary>
+    /// <summary>What the grants of each part of BuildOrder are credited to, by the same index: the part itself, or for a class feature the first class, else combination, that includes it.</summary>
     public IReadOnlyList<BlueprintDefinition> Credits { get; }
 
     /// <summary>The races it builds, in build order.</summary>

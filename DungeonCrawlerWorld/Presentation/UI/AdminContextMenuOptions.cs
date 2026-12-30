@@ -12,7 +12,7 @@ namespace Presentation.UI;
 /// <remarks>Adds its entries unconditionally; the caller decides whether Admin Mode is on. showRefusal puts a refused command's reason where the player sees it (the cursor).</remarks>
 public sealed class AdminContextMenuOptions(AdminTools adminTools, Action<FormattedText> showRefusal)
 {
-    /// <summary>Appends the tile's admin entries: the neighborhood under it with "Regenerate", then a heading naming the tile with "Spawn here", "Build stone wall" or "Remove wall", and "Teleport here".</summary>
+    /// <summary>Appends the tile's admin entries: the neighborhood under it with "Regenerate", then a heading naming the tile with "Spawn here", "Build stone wall" or "Remove wall", and "Teleport here", then "Finish floor".</summary>
     public void AddTileOptions(List<DropdownOption> options, Vector3Int tilePosition)
     {
         AddNeighborhoodGroup(options, Neighborhoods.CellOf(tilePosition.X), Neighborhoods.CellOf(tilePosition.Y));
@@ -23,13 +23,20 @@ public sealed class AdminContextMenuOptions(AdminTools adminTools, Action<Format
 
         var teleportAdminCommands = adminTools.TeleportAdminCommands;
         options.Add(new DropdownOption("Teleport here", null, teleportAdminCommands.CanTeleportPlayer(tilePosition), () => teleportAdminCommands.TryTeleportPlayer(tilePosition)));
+        var floorAdminCommands = adminTools.FloorAdminCommands;
+        options.Add(new DropdownOption($"Finish floor {floorAdminCommands.CurrentFloor}", null, true, floorAdminCommands.FinishFloor));
         AddRevertLastEditOption(options);
     }
 
-    /// <summary>Appends one occupant's admin entries: "Apply", "Remove class" when it has one it can lose, and "Grant loot box".</summary>
+    /// <summary>Appends one occupant's admin entries: "Apply", "Class offers" when it has any, "Remove class" when it has one it can lose, and "Grant loot box".</summary>
     public void AddEntityOptions(List<DropdownOption> options, int entityId)
     {
         options.Add(DropdownOption.Opening("Apply", ApplyChoices(entityId)));
+        if (ClassOfferChoices(entityId) is { Count: > 0 } classOffers)
+        {
+            options.Add(DropdownOption.Opening("Class offers", classOffers));
+        }
+
         if (RemoveClassChoices(entityId) is { Count: > 0 } removableClasses)
         {
             options.Add(DropdownOption.Opening("Remove class", removableClasses));
@@ -89,11 +96,23 @@ public sealed class AdminContextMenuOptions(AdminTools adminTools, Action<Format
         return [.. blueprintAdminCommands.Spawnable().Select(choice => new DropdownOption(choice.Name, null, true, () => blueprintAdminCommands.Spawn(choice.BlueprintId, tilePosition)))];
     }
 
-    /// <summary>Every blueprint that can be built onto an existing entity, applied to entityId.</summary>
+    /// <summary>Every blueprint that can be built onto an existing entity, applied to entityId -- a class it can't gain disabled with the reason.</summary>
     private List<DropdownOption> ApplyChoices(int entityId)
     {
         var blueprintAdminCommands = adminTools.BlueprintAdminCommands;
-        return [.. blueprintAdminCommands.Applicable().Select(choice => new DropdownOption(choice.Name, null, true, () => blueprintAdminCommands.Apply(entityId, choice.BlueprintId)))];
+        return [.. blueprintAdminCommands.Applicable().Select(choice =>
+        {
+            var canApply = blueprintAdminCommands.CanApply(entityId, choice.BlueprintId, out var reason);
+            return new DropdownOption(canApply ? choice.Name : $"{choice.Name} ({reason})", null, canApply, () => blueprintAdminCommands.Apply(entityId, choice.BlueprintId));
+        })];
+    }
+
+    /// <summary>Every class offer open to entityId by the floor that made it, each opening a submenu of the classes to choose one of.</summary>
+    private List<DropdownOption> ClassOfferChoices(int entityId)
+    {
+        var classOfferAdminCommands = adminTools.ClassOfferAdminCommands;
+        return [.. classOfferAdminCommands.OffersTo(entityId).Select(offer => DropdownOption.Opening(offer.IsForThisFloorOnly ? $"Floor {offer.Floor} only" : $"Floor {offer.Floor}",
+            [.. offer.Classes.Select(choice => new DropdownOption(choice.Name, null, true, () => classOfferAdminCommands.Take(offer.Floor, choice.BlueprintId)))]))];
     }
 
     /// <summary>Every class entityId can lose, each taken back with everything it brought.</summary>

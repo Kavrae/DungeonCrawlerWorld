@@ -32,7 +32,7 @@ public static class Tank
         StatModifiers = [new(StatModifierTarget.HealthRegen, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, HealthRegenBonusMultiplier)],
     };
 
-    public static readonly BlueprintDefinition Definition = new(Id, Name) { Includes = [Toughness.Id, FastRecovery.Id], Build = Build, Class = new ClassFacet() };
+    public static readonly BlueprintDefinition Definition = new(Id, Name) { Includes = [Toughness.Id, FastRecovery.Id], Build = Build, Class = new ClassFacet { IsStartingClass = true } };
 
     private static void Build(BlueprintContext context)
     {

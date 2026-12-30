@@ -1,5 +1,6 @@
 ﻿using Engine.ECS.Context;
 using Engine.Events;
+using Engine.Math;
 using Game.Modules.Achievements;
 using Game.Modules.Achievements.Components;
 using Game.Modules.Achievements.Definitions;
@@ -15,7 +16,7 @@ public sealed class DrinkingProblemAchievementTests
 
     private static (EcsContext EcsContext, EventBus EventBus, Game.World.World World) Build()
     {
-        var build = BuiltInTestModules.BuildModules([new Game.Modules.Lootboxes.LootboxModule(), new AchievementModule()]);
+        var build = BuiltInTestModules.Build(new Map(new Vector3Int(5, 5, 1)));
 
         return (build.EcsContext, build.Context.EventBus, build.World);
     }

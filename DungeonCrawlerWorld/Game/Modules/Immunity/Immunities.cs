@@ -175,6 +175,20 @@ public static class Immunities
         }
     }
 
+    /// <summary>Credits every immunity grantorId granted entityId outside a toggle to cause; the immunities are otherwise unchanged.</summary>
+    public static void CreditGrantedBy(MultiComponentPool<ImmunityComponent> immunities, int entityId, Guid grantorId, SourceCause cause)
+    {
+        for (var denseIndex = immunities.GetFirstDenseIndex(entityId); denseIndex != -1; denseIndex = immunities.GetNextDenseIndex(denseIndex))
+        {
+            var immunity = immunities.GetReadonlyByDenseIndex(denseIndex);
+            if (immunity.HeldGrantKey == ImmunityComponent.NoHeldGrantKey && immunity.GrantorId == grantorId)
+            {
+                using var write = immunities.WriteByDenseIndex(denseIndex);
+                write.Value = immunity with { Source = immunity.Source.WithCause(cause) };
+            }
+        }
+    }
+
     /// <summary>Makes entityId immune under immunityId for as long as the toggle heldGrantKey holds it: an instance of its own, beside any other, which only RevokeHeld under the same key ends.</summary>
     public static void GrantHeld(MultiComponentPool<ImmunityComponent> immunities, ImmunityCatalog catalog, int entityId, byte immunityId, uint heldGrantKey, ActionSource source)
     {

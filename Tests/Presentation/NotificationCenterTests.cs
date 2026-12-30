@@ -560,6 +560,26 @@ public sealed class NotificationCenterTests
     }
 
     [TestMethod]
+    [DataRow("Test Class, from floor 2", true)]
+    [DataRow(null, false)]
+    public void AddNotification_OfAnAchievement_NamesTheClassOnlyWhenItGrantsOne(string? classLabel, bool isShown)
+    {
+        var (windowService, capturedPopups) = CreateWindowServiceCapturingTextWindows();
+        var notificationCenter = CreateNotificationCenter(windowService, new UiLayerStack());
+
+        notificationCenter.AddNotification(
+            NotificationCategory.Achievement,
+            "Text",
+            showImmediately: true,
+            title: "Title",
+            achievement: new AchievementNotificationDetails(Guid.NewGuid(), "Requirement", LootboxLabel: null, RewardText: "", ClassLabel: classLabel));
+
+        var text = capturedPopups.Single(popup => popup.TitleButtons.Count > 0).OriginalText;
+        Assert.AreEqual(isShown, text.Contains("Class: Test Class, from floor 2.\n\nLootbox: None."));
+        Assert.AreEqual(isShown, text.Contains("Class:"));
+    }
+
+    [TestMethod]
     public void AddNotification_WithAchievementDetailsButNoLootbox_ShowsNoneForLootbox()
     {
         var (windowService, capturedPopups) = CreateWindowServiceCapturingTextWindows();

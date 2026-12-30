@@ -4,7 +4,6 @@ using Engine.Math;
 using Game.Modules.Achievements;
 using Game.Modules.Achievements.Components;
 using Game.Modules.Achievements.Definitions;
-using Game.Modules.Crawler;
 using Game.Modules.Crawler.Components;
 using Game.Modules.Lootboxes;
 using Game.Modules.Rarity;
@@ -27,7 +26,7 @@ public sealed class AchievementModuleTests
 {
     private static (EcsContext EcsContext, EventBus EventBus, Game.World.World World) Build()
     {
-        var build = BuiltInTestModules.BuildModules([new Game.Modules.Lootboxes.LootboxModule(), new AchievementModule(), new CrawlerModule()]);
+        var build = BuiltInTestModules.Build(new Map(new Vector3Int(5, 5, 1)));
 
         return (build.EcsContext, build.Context.EventBus, build.World);
     }
@@ -407,6 +406,41 @@ public sealed class AchievementModuleTests
 
         Assert.AreEqual(AngelInvestorAchievementId, published!.Achievement!.AchievementId);
         Assert.AreEqual("Bronze Investor Box", published.Achievement.LootboxLabel);
+    }
+
+    [TestMethod]
+    [DataRow(1, true)]
+    [DataRow(2, false)]
+    public void AnAchievementWithAClass_OwesIt_AndNamesItInTheNotification(int floor, bool isTooEarly)
+    {
+        var build = BuiltInTestModules.Build(new Map(new Vector3Int(5, 5, 1)));
+        var playerEntityId = build.EcsContext.EntityManager.CreateEntity();
+        build.World.PlayerEntityId = playerEntityId;
+        build.Context.FloorProgress.Enter(floor);
+        NotificationRequestedEvent? published = null;
+        build.Context.EventBus.Subscribe<NotificationRequestedEvent>(requested => published = requested);
+        var achievement = new OakFellAchievement();
+        var classId = build.Context.Definitions.Classes.GetId(((IAchievementDefinition)achievement).Class!.Value);
+
+        build.Context.EventBus.Publish(new ActionHotkeyBoundEvent(playerEntityId, Game.Modules.Actions.HotkeySlot.Slot1, Guid.NewGuid()));
+        build.Context.EventBus.DispatchBuffered<NotificationRequestedEvent>();
+
+        var owed = new List<UnclaimedAchievementClassComponent>();
+        build.EcsContext.ComponentManager.GetMultiPool<UnclaimedAchievementClassComponent>().CopyAll(playerEntityId, owed);
+        Assert.AreEqual(new UnclaimedAchievementClassComponent(achievement.Id, classId), Assert.ContainsSingle(owed));
+        var className = build.Context.Definitions.Get(classId).Name;
+        Assert.AreEqual(isTooEarly ? $"{className}, from floor 2" : className, published!.Achievement!.ClassLabel);
+    }
+
+    [TestMethod]
+    public void EveryAchievementsClass_IsARegisteredClass()
+    {
+        var context = BuiltInTestModules.Build(new Map(new Vector3Int(5, 5, 1))).Context;
+
+        foreach (var definition in context.Achievements.Definitions)
+        {
+            Assert.IsTrue(definition.Class is not { } classId || context.Definitions.Classes.TryGetId(classId, out _), definition.Name);
+        }
     }
 
     private static int PlayerLootboxCount(EcsContext ecsContext, int playerEntityId) =>

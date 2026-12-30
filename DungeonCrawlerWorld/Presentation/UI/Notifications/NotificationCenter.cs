@@ -346,7 +346,7 @@ public sealed class NotificationCenter(ElementPoolService elementPoolService, Ev
         }
     }
 
-    /// <summary>The notification's text; an achievement's is followed by its requirement, its loot box and any reward text, a blank line apart.</summary>
+    /// <summary>The notification's text; an achievement's is followed by its requirement, any class it grants, its loot box and any reward text, a blank line apart.</summary>
     private static string BuildDisplayText(Notification notification)
     {
         if (notification.Achievement is not { } achievement)
@@ -358,13 +358,15 @@ public sealed class NotificationCenter(ElementPoolService elementPoolService, Ev
             ? $"Lootbox: {lootboxLabel}."
             : "Lootbox: None.";
 
+        var classSection = achievement.ClassLabel is { } classLabel ? $"Class: {classLabel}.\n\n" : string.Empty;
+
         // RewardText only explains an unusual reward, why a particular one was given, or why none was --
         // an achievement that just grants its loot box has none, and gets no Reward line at all.
         var rewardSection = string.IsNullOrWhiteSpace(achievement.RewardText)
             ? string.Empty
             : $"\n\nReward: {achievement.RewardText}";
 
-        return $"{notification.Text}\n\nRequirement fulfilled: {achievement.RequirementText}\n\n{lootboxLine}{rewardSection}";
+        return $"{notification.Text}\n\nRequirement fulfilled: {achievement.RequirementText}\n\n{classSection}{lootboxLine}{rewardSection}";
     }
 
     private UnreadCategory UnreadCategoryFor(NotificationCategory category)

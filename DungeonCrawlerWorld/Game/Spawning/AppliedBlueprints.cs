@@ -27,25 +27,12 @@ public static class AppliedBlueprints
         return (ushort)next;
     }
 
-    /// <summary>What entityId loses with the class classId: the class and each of its features that no other class applied to it brings. Empty when the class wasn't applied to it (it spawned with it, or doesn't hold it).</summary>
-    public static IReadOnlyList<ushort> PartsLostWithClass(MultiComponentPool<AppliedBlueprintComponent> appliedParts, BlueprintRegistry definitions, int entityId, ushort classId)
+    /// <summary>What entityId loses when classIds are all the classes it has left: each part a class or a combination brought that none of them, nor a combination of them, brings.</summary>
+    public static IReadOnlyList<ushort> PartsNotBroughtBy(MultiComponentPool<AppliedBlueprintComponent> appliedParts, BlueprintRegistry definitions, int entityId, IReadOnlyCollection<ushort> classIds)
     {
-        var applied = InOrder(appliedParts, entityId);
-        if (!definitions.Classes.TryGet(classId, out _) || !applied.Exists(part => part.BlueprintId == classId))
-        {
-            return [];
-        }
-
-        var broughtByClass = definitions.Resolve(classId).BuildOrder;
-        var otherClasses = applied
-            .Where(part => part.BlueprintId != classId && definitions.Classes.TryGet(part.BlueprintId, out _))
-            .Select(part => definitions.Resolve(part.BlueprintId).BuildOrder)
-            .ToList();
-
-        return [.. applied
-            .Where(part => part.Reason == AppliedPartReason.Class
-                && broughtByClass.Contains(part.BlueprintId)
-                && !otherClasses.Exists(brought => brought.Contains(part.BlueprintId)))
+        var brought = classIds.Concat(definitions.CombinationsOf(classIds)).SelectMany(id => definitions.Resolve(id).BuildOrder).ToHashSet();
+        return [.. InOrder(appliedParts, entityId)
+            .Where(part => part.Reason is AppliedPartReason.Class or AppliedPartReason.Combination && !brought.Contains(part.BlueprintId))
             .Select(static part => part.BlueprintId)];
     }
 }

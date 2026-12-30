@@ -3,6 +3,7 @@ using Engine.Decisions;
 using Engine.Math;
 using Game.Modules.Actions;
 using Game.Modules.Core.Components;
+using Game.Modules.Class.Components;
 using Game.Modules.Race.Components;
 using Game.Modules.Health;
 using Game.Modules.Lootboxes;
@@ -31,6 +32,7 @@ public sealed class BlueprintRegistry
 
     private readonly List<BlueprintDefinition?> _definitions = [null];
     private readonly Dictionary<Guid, ushort> _idsByGuid = [];
+    private readonly SortedSet<ushort> _combinationIds = [];
     private readonly Dictionary<(ushort First, ushort Second), BodyPartTemplate[]> _mergedBodyPlans = [];
     private ResolvedBlueprint?[] _resolved = [null];
 
@@ -57,6 +59,12 @@ public sealed class BlueprintRegistry
         {
             _definitions[existingId] = definition;
             Array.Clear(_resolved);
+            _combinationIds.Remove(existingId);
+            if (definition.ClassCombination is not null)
+            {
+                _combinationIds.Add(existingId);
+            }
+
             _mergedBodyPlans.Clear();
             return existingId;
         }
@@ -69,6 +77,12 @@ public sealed class BlueprintRegistry
         _definitions.Add(definition);
         var id = (ushort)(_definitions.Count - 1);
         _idsByGuid.Add(definition.Id, id);
+        if (definition.ClassCombination is not null)
+        {
+            _combinationIds.Add(id);
+            Array.Clear(_resolved);
+        }
+
         return id;
     }
 
@@ -95,6 +109,21 @@ public sealed class BlueprintRegistry
             : throw new KeyNotFoundException($"No blueprint registered as {definitionId}.");
 
     public bool TryGetId(Guid definitionId, out ushort id) => _idsByGuid.TryGetValue(definitionId, out id);
+
+    /// <summary>Every class combination whose whole set is in classIds, in registration order.</summary>
+    public List<ushort> CombinationsOf(IReadOnlyCollection<ushort> classIds)
+    {
+        var held = new List<ushort>();
+        foreach (var combinationId in _combinationIds)
+        {
+            if (Get(combinationId).ClassCombination!.Classes.All(classGuid => TryGetId(classGuid, out var classId) && classIds.Contains(classId)))
+            {
+                held.Add(combinationId);
+            }
+        }
+
+        return held;
+    }
 
     /// <summary>What the definition under id builds.</summary>
     /// <exception cref="InvalidOperationException">Its includes name an unregistered Guid, include themselves, or nest deeper than <see cref="MaximumIncludeDepth"/>.</exception>
@@ -215,6 +244,7 @@ public sealed class BlueprintRegistry
     {
         var buildOrder = new List<ushort>();
         Flatten(id, buildOrder, []);
+        AddCombinations(id, buildOrder);
 
         var races = new List<ushort>();
         var classes = new List<ushort>();
@@ -338,20 +368,50 @@ public sealed class BlueprintRegistry
         var resolvedSize = ownSize ?? raceSize ?? new Vector2Byte(1, 1);
         ResolvedBlueprint.RequireFootprintWithinCap(resolvedSize, $"Blueprint '{Get(id).Name}'");
 
-        return new ResolvedBlueprint(Get(id), [.. buildOrder], CreditsOf(buildOrder, classes), [.. races], [.. classes], [.. actions], [.. auras], [.. immunities], [.. nonBlocking], appearance.Build(), layer ?? MapLayer.Ground, resolvedSize, lootbox, [.. contentActionIds], [.. contentItemIds], [.. behaviorGrantLists], [.. behaviorModifiers]);
+        // A composed set is every part one entity has gained, and the player gains any number of classes.
+        if (classes.Count > ClassSlotsComponent.MaximumClasses && !IsComposed(Get(id)))
+        {
+            throw new InvalidOperationException($"'{Get(id).Name}' has {classes.Count} classes, more than the {ClassSlotsComponent.MaximumClasses} a blueprint can have.");
+        }
+
+        return new ResolvedBlueprint(Get(id), [.. buildOrder], CreditsOf(buildOrder, classes, CombinationsOf(classes)), [.. races], [.. classes], [.. actions], [.. auras], [.. immunities], [.. nonBlocking], appearance.Build(), layer ?? MapLayer.Ground, resolvedSize, lootbox, [.. contentActionIds], [.. contentItemIds], [.. behaviorGrantLists], [.. behaviorModifiers]);
     }
 
-    /// <summary>What each part of buildOrder is credited to: itself, or for a class feature the first of classes that includes it.</summary>
-    private BlueprintDefinition[] CreditsOf(List<ushort> buildOrder, List<ushort> classes)
+    /// <summary>Puts each combination of the classes in buildOrder right after the last class it needs, so what id declares after its classes still wins.</summary>
+    /// <exception cref="InvalidOperationException">id includes a combination itself.</exception>
+    private void AddCombinations(ushort id, List<ushort> buildOrder)
+    {
+        if (!IsComposed(Get(id)) && buildOrder.Find(partId => partId != id && Get(partId).ClassCombination is not null) is not None and var included)
+        {
+            throw new InvalidOperationException($"'{Get(id).Name}' includes class combination '{Get(included).Name}', which comes only with the classes it needs.");
+        }
+
+        foreach (var combinationId in CombinationsOf(buildOrder))
+        {
+            var lastClassIndex = Get(combinationId).ClassCombination!.Classes.Max(classGuid => buildOrder.IndexOf(GetId(classGuid)));
+            var brought = new List<ushort>();
+            Flatten(combinationId, brought, []);
+            buildOrder.InsertRange(lastClassIndex + 1, brought.Where(partId => !buildOrder.Contains(partId)).ToList());
+        }
+    }
+
+    /// <summary>What each part of buildOrder is credited to: itself, or for a class feature the first of classes that includes it, else the first of combinations.</summary>
+    private BlueprintDefinition[] CreditsOf(List<ushort> buildOrder, List<ushort> classes, List<ushort> combinations)
     {
         var credits = buildOrder.Select(Get).ToArray();
-        for (var classIndex = classes.Count - 1; classIndex >= 0; classIndex--)
+        ushort[] grantors = [.. classes, .. combinations];
+        if (Get(buildOrder[^1]).ClassCombination is not null)
         {
-            var broughtByClass = new List<ushort>();
-            Flatten(classes[classIndex], broughtByClass, []);
-            foreach (var partId in broughtByClass)
+            grantors = [.. grantors, buildOrder[^1]];
+        }
+
+        for (var grantorIndex = grantors.Length - 1; grantorIndex >= 0; grantorIndex--)
+        {
+            var brought = new List<ushort>();
+            Flatten(grantors[grantorIndex], brought, []);
+            foreach (var partId in brought)
             {
-                credits[buildOrder.IndexOf(partId)] = Get(classes[classIndex]);
+                credits[buildOrder.IndexOf(partId)] = Get(grantors[grantorIndex]);
             }
         }
 

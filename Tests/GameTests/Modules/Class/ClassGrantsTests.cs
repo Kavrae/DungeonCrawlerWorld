@@ -12,6 +12,8 @@ using Game.Modules;
 using Game.Modules.Actions;
 using Game.Modules.Actions.Activators;
 using Game.Modules.Actions.Components;
+using Game.Modules.Class;
+using Game.Modules.Class.Components;
 using Game.Modules.Health;
 using Game.Modules.Immunity;
 using Game.Modules.Immunity.Components;
@@ -23,7 +25,7 @@ using Microsoft.Xna.Framework;
 
 namespace Tests.GameTests.Modules.Class;
 
-/// <summary>Taking a class gained since spawning back from the player, with everything it brought (ClassGrants).</summary>
+/// <summary>Giving a live entity a class, and taking one gained since spawning back from the player, with everything it brought (ClassGrants).</summary>
 [TestClass]
 public sealed class ClassGrantsTests
 {
@@ -33,6 +35,9 @@ public sealed class ClassGrantsTests
 
     private static BlueprintDefinition ClassOf(string name, params BlueprintDefinition[] features) =>
         new(Guid.NewGuid(), name) { Class = new ClassFacet(), Includes = [.. features.Select(static feature => feature.Id)] };
+
+    private static BlueprintDefinition CombinationOf(string name, params Guid[] classIds) =>
+        new(Guid.NewGuid(), name) { ClassCombination = new ClassCombinationFacet(classIds) };
 
     private static BlueprintStatModifier Bonus(StatModifierTarget target, float magnitude) =>
         new(target, StatModifierOperation.Multiplicative, StatModifierPolarity.Buff, magnitude);
@@ -87,6 +92,32 @@ public sealed class ClassGrantsTests
         public void Apply(int entityId, ushort blueprintId) => Context.EntityFactory.Apply(entityId, blueprintId);
 
         public void MakePlayer(int entityId) => _build.World.PlayerEntityId = entityId;
+
+        public bool Grant(int entityId, ushort classId, ClassGrantKind grantedBy = ClassGrantKind.Advancement, ushort expiresAfterFloor = ClassMembershipComponent.Permanent) =>
+            Context.ClassGrants.Grant(entityId, classId, grantedBy, expiresAfterFloor);
+
+        /// <summary>A class of one feature, by name.</summary>
+        public ushort PlainClass(string name) => RegisterClass(name, Feature($"{name} Feature"));
+
+        /// <summary>Two plain classes and a combination of them that grants what combination declares.</summary>
+        public (ushort First, ushort Second) ClassesCombining(Func<BlueprintDefinition, BlueprintDefinition> combination)
+        {
+            var first = PlainClass("First");
+            var second = PlainClass("Second");
+            Register(combination(CombinationOf("Combination", GuidOf(first), GuidOf(second))));
+            return (first, second);
+        }
+
+        public Guid GuidOf(ushort blueprintId) => Context.Definitions.Get(blueprintId).Id;
+
+        public string? ClassNamesOf(int entityId) => EntityHeritage.ClassNamesOf(Components, entityId, Context.Definitions);
+
+        public ClassMembershipComponent OnlyMembershipOf(int entityId)
+        {
+            var memberships = new List<ClassMembershipComponent>();
+            Components.GetMultiPool<ClassMembershipComponent>().CopyAll(entityId, memberships);
+            return Assert.ContainsSingle(memberships);
+        }
 
         public bool Remove(ushort classId) => Context.ClassGrants.Remove(Player, classId);
 
@@ -319,6 +350,364 @@ public sealed class ClassGrantsTests
 
         Assert.IsEmpty(scene.Context.ClassGrants.RemovableClasses(bornWithIt));
         Assert.IsFalse(scene.Context.ClassGrants.Remove(bornWithIt, classId));
+    }
+
+    [TestMethod]
+    public void ThePlayer_GainsAnyNumberOfClasses_EachAMembership_NamedInTheOrderGained()
+    {
+        var scene = new Scene();
+        string[] names = ["First", "Second", "Third", "Fourth"];
+        foreach (var name in names)
+        {
+            Assert.IsTrue(scene.Grant(scene.Player, scene.PlainClass(name)));
+        }
+
+        Assert.AreEqual("First, Second, Third, Fourth", scene.ClassNamesOf(scene.Player));
+        Assert.IsFalse(scene.Components.GetPackedPool<ClassSlotsComponent>().Has(scene.Player));
+        Assert.HasCount(names.Length, scene.Context.ClassGrants.RemovableClasses(scene.Player));
+    }
+
+    [TestMethod]
+    public void AnNpc_GainsClassesIntoItsSlots_AndIsRefusedAThird_WithNothingBuilt()
+    {
+        var scene = new Scene();
+        Assert.IsTrue(scene.Grant(scene.Other, scene.PlainClass("First")));
+        Assert.IsTrue(scene.Grant(scene.Other, scene.PlainClass("Second")));
+        var third = scene.PlainClass("Third");
+        var before = scene.ComponentsOf(scene.Other);
+
+        Assert.AreEqual(ClassGrantRefusal.NpcClassLimit, scene.Context.ClassGrants.RefusalOf(scene.Other, third));
+        Assert.IsFalse(scene.Grant(scene.Other, third));
+        Assert.ThrowsExactly<InvalidOperationException>(() => scene.Apply(scene.Other, third));
+
+        AssertSameComponents(before, scene.ComponentsOf(scene.Other));
+        Assert.AreEqual("First, Second", scene.ClassNamesOf(scene.Other));
+        Assert.IsFalse(scene.Components.GetMultiPool<ClassMembershipComponent>().Has(scene.Other));
+    }
+
+    /// <summary>What a blueprint brings is gained together or not at all.</summary>
+    [TestMethod]
+    public void ABlueprintBringingTwoClasses_IsRefusedToAnNpcWithOne_UnlessItHoldsOneOfThem()
+    {
+        var scene = new Scene();
+        var first = scene.PlainClass("First");
+        var second = scene.PlainClass("Second");
+        var third = scene.PlainClass("Third");
+        var definitions = scene.Context.Definitions;
+        var both = scene.Register(new BlueprintDefinition(Guid.NewGuid(), "Both") { Includes = [definitions.Get(first).Id, definitions.Get(second).Id] });
+        var another = scene.Create(definitions.GetId(Human.Id));
+        scene.Grant(scene.Other, third);
+        scene.Grant(another, first);
+
+        Assert.AreEqual(ClassGrantRefusal.NpcClassLimit, scene.Context.ClassGrants.RefusalOf(scene.Other, both));
+        Assert.IsTrue(scene.Grant(another, both));
+
+        Assert.AreEqual("Third", scene.ClassNamesOf(scene.Other));
+        Assert.AreEqual("First, Second", scene.ClassNamesOf(another));
+    }
+
+    [TestMethod]
+    public void AnNpc_IsRefusedATemporaryClass()
+    {
+        var scene = new Scene();
+        var classId = scene.PlainClass("Test Class");
+
+        Assert.AreEqual(ClassGrantRefusal.TemporaryForNpc, scene.Context.ClassGrants.RefusalOf(scene.Other, classId, expiresAfterFloor: 3));
+        Assert.IsFalse(scene.Grant(scene.Other, classId, ClassGrantKind.TemporaryForFloor, expiresAfterFloor: 3));
+        Assert.ThrowsExactly<InvalidOperationException>(() => scene.Context.EntityFactory.Apply(scene.Other, classId, ClassGrantKind.TemporaryForFloor, classExpiresAfterFloor: 3));
+
+        Assert.IsNull(scene.ClassNamesOf(scene.Other));
+    }
+
+    [TestMethod]
+    public void ASkeleton_IsJudgedByTheClassesItWillBeBuiltWith()
+    {
+        var scene = new Scene();
+        var definitions = scene.Context.Definitions;
+        var first = scene.PlainClass("First");
+        var second = scene.PlainClass("Second");
+        var born = scene.Register(new BlueprintDefinition(Guid.NewGuid(), "Born With Two")
+        {
+            Includes = [Goblin.Id, definitions.Get(first).Id, definitions.Get(second).Id],
+        });
+        scene.Context.ProcessingTierResolver.SetReferencePosition(new Vector3Int(10 * Game.World.Neighborhoods.SizeTiles, 0, 0));
+        var skeleton = scene.Context.EntityFactory.Spawn(new SpawnRequest(born, 0, 0) { Seed = 1 });
+        Assert.IsTrue(scene.Context.EntityFactory.Skeletons.IsSkeleton(skeleton));
+
+        Assert.AreEqual(ClassGrantRefusal.NpcClassLimit, scene.Context.ClassGrants.RefusalOf(skeleton, scene.PlainClass("Third")));
+        Assert.AreEqual(ClassGrantRefusal.AlreadyHeld, scene.Context.ClassGrants.RefusalOf(skeleton, first));
+
+        Assert.IsTrue(scene.Context.EntityFactory.Skeletons.IsSkeleton(skeleton), "Asking never builds it.");
+    }
+
+    [TestMethod]
+    [DataRow((ushort)3, ClassMembershipComponent.Permanent, true, DisplayName = "Permanent beats temporary")]
+    [DataRow((ushort)3, (ushort)5, true, DisplayName = "A later floor beats an earlier one")]
+    [DataRow((ushort)5, (ushort)3, false, DisplayName = "An earlier floor changes nothing")]
+    [DataRow((ushort)3, (ushort)3, false, DisplayName = "The same floor changes nothing")]
+    [DataRow(ClassMembershipComponent.Permanent, (ushort)3, false, DisplayName = "Temporary never shortens permanent")]
+    public void GainingAHeldClassAgain_KeepsTheLongerGrant_AndBuildsNothingTwice(ushort firstExpiry, ushort secondExpiry, bool isExtended)
+    {
+        var scene = new Scene();
+        var classId = scene.RegisterClass("Test Class", Feature("Speed") with { StatModifiers = [Bonus(StatModifierTarget.HealthRegen, 0.2f)] });
+        scene.Grant(scene.Player, classId, ClassGrantKind.TemporaryForFloor, firstExpiry);
+
+        Assert.AreEqual(isExtended ? ClassGrantRefusal.None : ClassGrantRefusal.AlreadyHeld, scene.Context.ClassGrants.RefusalOf(scene.Player, classId, secondExpiry));
+        Assert.AreEqual(isExtended, scene.Grant(scene.Player, classId, ClassGrantKind.Achievement, secondExpiry));
+
+        var membership = scene.OnlyMembershipOf(scene.Player);
+        Assert.AreEqual(isExtended ? secondExpiry : firstExpiry, membership.ExpiresAfterFloor);
+        Assert.AreEqual(isExtended ? ClassGrantKind.Achievement : ClassGrantKind.TemporaryForFloor, membership.GrantedBy);
+        Assert.AreEqual(1, scene.Components.GetMultiPool<StatModifierComponent>().CountForEntity(scene.Player));
+    }
+
+    [TestMethod]
+    public void WhatBringsNoClass_IsRefused()
+    {
+        var scene = new Scene();
+        var trait = scene.Register(new BlueprintDefinition(Guid.NewGuid(), "Trait") { Actions = [new ActionGrant(BuiltInActionIds.ToxicStrike)] });
+
+        Assert.AreEqual(ClassGrantRefusal.NotAClass, scene.Context.ClassGrants.RefusalOf(scene.Player, trait));
+        Assert.IsFalse(scene.Grant(scene.Player, trait));
+        Assert.IsFalse(scene.Actions.Has(scene.Player, BuiltInActionIds.ToxicStrike));
+    }
+
+    [TestMethod]
+    public void ClassesChanged_IsPublishedForAGainAndALoss_WithTheChangeInPlace_AndNotForAnExtension()
+    {
+        var scene = new Scene();
+        var classId = scene.PlainClass("Test Class");
+        var seen = new List<string>();
+        scene.Context.EventBus.Subscribe<ClassesChangedEvent>(changed => seen.Add($"{changed.EntityId == scene.Player}: {scene.ClassNamesOf(changed.EntityId)}"));
+
+        scene.Grant(scene.Player, classId, ClassGrantKind.TemporaryForFloor, expiresAfterFloor: 3);
+        scene.Grant(scene.Player, classId);
+        scene.Grant(scene.Player, classId);
+        scene.Remove(classId);
+        scene.Remove(classId);
+
+        CollectionAssert.AreEqual(new[] { "True: Test Class", "True: " }, seen);
+    }
+
+    /// <summary>One class swapped for another between two looks leaves the same number of parts, and must still read as a change.</summary>
+    [TestMethod]
+    public void AClassSwappedForAnother_ChangesTheHeritage()
+    {
+        var scene = new Scene();
+        var first = scene.PlainClass("First");
+        var second = scene.PlainClass("Second");
+        scene.Grant(scene.Player, first);
+        var before = EntityHeritage.Of(scene.Components, scene.Player);
+        Assert.AreEqual(before, EntityHeritage.Of(scene.Components, scene.Player));
+
+        scene.Remove(first);
+        scene.Grant(scene.Player, second);
+
+        Assert.AreNotEqual(before, EntityHeritage.Of(scene.Components, scene.Player));
+    }
+
+    [TestMethod]
+    [DataRow(false, DisplayName = "First, then second")]
+    [DataRow(true, DisplayName = "Second, then first")]
+    public void ACombination_IsHeldWhileEveryClassItNeedsIs_WhateverOrderTheyCameIn(bool isSecondFirst)
+    {
+        var scene = new Scene();
+        var (first, second) = scene.ClassesCombining(static combination => combination with
+        {
+            Actions = [new ActionGrant(BuiltInActionIds.ToxicStrike)],
+            StatModifiers = [Bonus(StatModifierTarget.HealthRegen, 0.2f)],
+            Immunities = [BuiltInImmunityIds.Fire],
+        });
+        ushort[] order = isSecondFirst ? [second, first] : [first, second];
+
+        scene.Grant(scene.Player, order[0]);
+        Assert.IsFalse(scene.Actions.Has(scene.Player, BuiltInActionIds.ToxicStrike));
+        var withOne = scene.ComponentsOf(scene.Player);
+
+        scene.Grant(scene.Player, order[1]);
+        Assert.IsTrue(scene.Actions.Has(scene.Player, BuiltInActionIds.ToxicStrike));
+        Assert.AreEqual(1, scene.Components.GetMultiPool<StatModifierComponent>().CountForEntity(scene.Player));
+        Assert.AreEqual(1, scene.Components.GetMultiPool<ImmunityComponent>().CountForEntity(scene.Player));
+
+        scene.Remove(order[1]);
+        Assert.IsFalse(scene.Actions.Has(scene.Player, BuiltInActionIds.ToxicStrike));
+        AssertSameComponents(withOne, scene.ComponentsOf(scene.Player));
+
+        scene.Grant(scene.Player, order[1]);
+        scene.Remove(order[0]);
+        Assert.IsFalse(scene.Actions.Has(scene.Player, BuiltInActionIds.ToxicStrike));
+        Assert.AreEqual(0, scene.Components.GetMultiPool<StatModifierComponent>().CountForEntity(scene.Player));
+    }
+
+    [TestMethod]
+    public void ACombination_IsInPlaceWhenClassesChangedIsPublished()
+    {
+        var scene = new Scene();
+        var (first, second) = scene.ClassesCombining(static combination => combination with { Actions = [new ActionGrant(BuiltInActionIds.ToxicStrike)] });
+        var seen = new List<bool>();
+        scene.Context.EventBus.Subscribe<ClassesChangedEvent>(changed => seen.Add(scene.Actions.Has(changed.EntityId, BuiltInActionIds.ToxicStrike)));
+
+        scene.Grant(scene.Player, first);
+        scene.Grant(scene.Player, second);
+        scene.Remove(first);
+
+        CollectionAssert.AreEqual(new[] { false, true, false }, seen);
+    }
+
+    [TestMethod]
+    public void LosingAClass_SwitchesOffACombinationsToggle()
+    {
+        var scene = new Scene();
+        var stance = Stance();
+        scene.Context.Actions.Register(stance);
+        var (first, second) = scene.ClassesCombining(combination => combination with { Actions = [new ActionGrant(stance.Id)] });
+        scene.Grant(scene.Player, first);
+        scene.Grant(scene.Player, second);
+        scene.Context.Toggles.TurnOn(scene.Player, ActivatableReference.Action(stance.Id), stance, now: 0);
+        Assert.AreEqual(1, scene.Components.GetMultiPool<ImmunityComponent>().CountForEntity(scene.Player));
+
+        scene.Remove(first);
+
+        Assert.AreEqual(0, scene.Components.GetMultiPool<ActiveToggleComponent>().CountForEntity(scene.Player));
+        Assert.AreEqual(0, scene.Components.GetMultiPool<ImmunityComponent>().CountForEntity(scene.Player));
+    }
+
+    [TestMethod]
+    public void AClassLost_TakesOnlyTheCombinationsThatNeedIt()
+    {
+        var scene = new Scene();
+        var (first, second) = scene.ClassesCombining(static combination => combination with { Actions = [new ActionGrant(BuiltInActionIds.ToxicStrike)] });
+        var third = scene.PlainClass("Third");
+        scene.Register(CombinationOf("All Three", scene.GuidOf(first), scene.GuidOf(second), scene.GuidOf(third)) with { Actions = [new ActionGrant(BuiltInActionIds.Heal)] });
+        foreach (var classId in new[] { third, second, first })
+        {
+            scene.Grant(scene.Player, classId);
+        }
+
+        Assert.IsTrue(scene.Actions.Has(scene.Player, BuiltInActionIds.ToxicStrike));
+        Assert.IsTrue(scene.Actions.Has(scene.Player, BuiltInActionIds.Heal));
+
+        scene.Remove(third);
+
+        Assert.IsTrue(scene.Actions.Has(scene.Player, BuiltInActionIds.ToxicStrike));
+        Assert.IsFalse(scene.Actions.Has(scene.Player, BuiltInActionIds.Heal));
+    }
+
+    [TestMethod]
+    public void AFeatureACombinationShares_StaysWithTheClassThatBringsIt_AndIsBuiltOnce()
+    {
+        var scene = new Scene();
+        var shared = Feature("Shared") with { StatModifiers = [Bonus(StatModifierTarget.HealthRegen, 0.2f)] };
+        var first = scene.RegisterClass("First", shared);
+        var second = scene.PlainClass("Second");
+        scene.Register(CombinationOf("Combination", scene.GuidOf(first), scene.GuidOf(second)) with { Includes = [shared.Id] });
+        scene.Grant(scene.Player, first);
+        scene.Grant(scene.Player, second);
+        Assert.AreEqual(1, scene.Components.GetMultiPool<StatModifierComponent>().CountForEntity(scene.Player));
+
+        scene.Remove(second);
+
+        Assert.AreEqual(1, scene.Components.GetMultiPool<StatModifierComponent>().CountForEntity(scene.Player));
+    }
+
+    [TestMethod]
+    [DataRow(true, DisplayName = "Spawned with both")]
+    [DataRow(false, DisplayName = "Spawned with one, gained the other")]
+    public void AnNpcWithBothClasses_HasTheCombination(bool isSpawnedWithBoth)
+    {
+        var scene = new Scene();
+        var (first, second) = scene.ClassesCombining(static combination => combination with
+        {
+            Actions = [new ActionGrant(BuiltInActionIds.ToxicStrike)],
+            StatModifiers = [Bonus(StatModifierTarget.HealthRegen, 0.2f)],
+        });
+        Guid[] spawnedWith = isSpawnedWithBoth ? [Human.Id, scene.GuidOf(first), scene.GuidOf(second)] : [Human.Id, scene.GuidOf(first)];
+        var npc = scene.Create(scene.Register(new BlueprintDefinition(Guid.NewGuid(), "Npc") { Includes = spawnedWith }));
+        Assert.AreEqual(isSpawnedWithBoth, scene.Actions.Has(npc, BuiltInActionIds.ToxicStrike));
+
+        scene.Grant(npc, second);
+
+        Assert.IsTrue(scene.Actions.Has(npc, BuiltInActionIds.ToxicStrike));
+        var modifiers = new List<StatModifierComponent>();
+        scene.Components.GetMultiPool<StatModifierComponent>().CopyAll(npc, modifiers);
+        Assert.ContainsSingle(modifiers.Where(static modifier => modifier.Source.Cause == new SourceCause(SourceCauseKind.Class, "Combination")));
+    }
+
+    [TestMethod]
+    public void WhatABlueprintDeclaresAfterItsClasses_WinsOverTheirCombination()
+    {
+        var scene = new Scene();
+        var stance = Stance();
+        var own = stance with { Name = "Own" };
+        var (first, second) = scene.ClassesCombining(combination => combination with { Actions = [new ActionGrant(stance.Id, stance)] });
+
+        var blueprintId = scene.Register(new BlueprintDefinition(Guid.NewGuid(), "Npc") { Includes = [Human.Id, scene.GuidOf(first), scene.GuidOf(second)], Actions = [new ActionGrant(stance.Id, own)] });
+
+        Assert.IsTrue(scene.Context.Definitions.Resolve(blueprintId).TryGetAction(stance.Id, out var grant));
+        Assert.AreSame(own, grant.Override);
+    }
+
+    [TestMethod]
+    public void ACombinationThatBreaksARule_FailsToResolve()
+    {
+        var first = ClassOf("First");
+        var second = ClassOf("Second");
+        var valid = CombinationOf("Valid", first.Id, second.Id);
+        (BlueprintDefinition Definition, string Problem)[] refused =
+        [
+            (CombinationOf("Alone", first.Id), "two or more classes"),
+            (CombinationOf("Twice", first.Id, first.Id), "two or more classes"),
+            (CombinationOf("Unknown", first.Id, Guid.NewGuid()), "not a registered class"),
+            (CombinationOf("Sized", first.Id, second.Id) with { Size = new Vector2Byte(2, 2) }, "a size"),
+            (CombinationOf("Classy", first.Id, second.Id) with { Class = new ClassFacet() }, "both a class and a class combination"),
+            (new BlueprintDefinition(Guid.NewGuid(), "Includer") { Includes = [valid.Id] }, "comes only with the classes it needs"),
+        ];
+
+        foreach (var (definition, problem) in refused)
+        {
+            var registry = new BlueprintRegistry();
+            foreach (var registered in new[] { first, second, valid, definition })
+            {
+                registry.Register(registered);
+            }
+
+            var failure = Assert.ThrowsExactly<InvalidOperationException>(registry.ResolveAll);
+
+            Assert.Contains($"'{definition.Name}'", failure.Message);
+            Assert.Contains(problem, failure.Message);
+        }
+    }
+
+    [TestMethod]
+    public void ACombinationWhoseBuildAddsAModifier_IsRefusedByValidation()
+    {
+        var scene = new Scene();
+        scene.ClassesCombining(static combination => combination with
+        {
+            Build = static context => StatModifierEffects.Apply(context.ComponentManager, context.EntityId, StatModifierTarget.HealthRegen, StatModifierOperation.Multiplicative,
+                StatModifierPolarity.Buff, canModify: true, magnitude: 0.1f, Engine.ECS.Systems.FrameDeadline.Never, context.PartSource()),
+        });
+
+        var failure = Assert.ThrowsExactly<InvalidOperationException>(() => ClassRemovalValidation.EnsureEveryClassCanBeTakenBack(scene.ModuleBuild, checksOnlyModClasses: true));
+
+        Assert.Contains("Class combination 'Combination'", failure.Message);
+    }
+
+    [TestMethod]
+    public void ABlueprintOfThreeClasses_FailsToResolve()
+    {
+        var registry = new BlueprintRegistry();
+        BlueprintDefinition[] classes = [ClassOf("First"), ClassOf("Second"), ClassOf("Third")];
+        foreach (var definition in classes)
+        {
+            registry.Register(definition);
+        }
+
+        registry.Register(new BlueprintDefinition(Guid.NewGuid(), "Overqualified") { Includes = [.. classes.Select(static definition => definition.Id)] });
+
+        var failure = Assert.ThrowsExactly<InvalidOperationException>(registry.ResolveAll);
+
+        Assert.Contains("'Overqualified' has 3 classes", failure.Message);
     }
 
     [TestMethod]

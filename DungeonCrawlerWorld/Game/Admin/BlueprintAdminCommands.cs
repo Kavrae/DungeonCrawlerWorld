@@ -1,7 +1,9 @@
 using Engine.Math;
 using Game.Blueprints;
 using Game.Modules.Class;
+using Game.Modules.Class.Components;
 using Game.Spawning;
+using Game.World;
 
 namespace Game.Admin;
 
@@ -15,13 +17,12 @@ public readonly record struct BlueprintChoice(ushort BlueprintId, string Name);
 /// each time they are asked for, so a blueprint composed at runtime appears in them too.
 /// </remarks>
 /// <cleanupVersion>1</cleanupVersion>
-public sealed class BlueprintAdminCommands(EntityFactory factory, BlueprintRegistry definitions, ClassGrants classGrants)
+public sealed class BlueprintAdminCommands(EntityFactory factory, BlueprintRegistry definitions, ClassGrants classGrants, ClassAdvancement classAdvancement, IPlayerQuery playerQuery)
 {
-
     /// <summary>Every blueprint that declares enough to be spawned on its own, by name.</summary>
     public IReadOnlyList<BlueprintChoice> Spawnable() => Choices(static blueprint => blueprint.IsSpawnable);
 
-    /// <summary>Every race, and every other blueprint that can't be spawned alone but does something when built onto an entity -- a class, a trait -- by name. A class feature comes only with its class.</summary>
+    /// <summary>Every race, and every other blueprint that can't be spawned alone but does something when built onto an entity -- a class, a trait -- by name. A class feature comes only with its class, and a combination with its classes.</summary>
     public IReadOnlyList<BlueprintChoice> Applicable() => Choices(IsApplicable);
 
     /// <summary>Spawns blueprintId at position, on position's layer; false when it landed off the map.</summary>
@@ -31,8 +32,52 @@ public sealed class BlueprintAdminCommands(EntityFactory factory, BlueprintRegis
         return factory.Spawn(SpawnRequest.At(blueprintId, position)) != EntityFactory.NoEntity;
     }
 
-    /// <inheritdoc cref="EntityFactory.Apply"/>
-    public void Apply(int entityId, ushort blueprintId) => factory.Apply(entityId, blueprintId);
+    /// <summary>Whether blueprintId can be applied to entityId, and why not: one that brings a class keeps to ClassGrants' rules.</summary>
+    public bool CanApply(int entityId, ushort blueprintId, out string? reason)
+    {
+        reason = BringsClass(blueprintId)
+            ? classGrants.RefusalOf(entityId, blueprintId) switch
+            {
+                ClassGrantRefusal.None => null,
+                ClassGrantRefusal.AlreadyHeld => "already has it",
+                ClassGrantRefusal.NpcClassLimit => $"an NPC can have {ClassSlotsComponent.MaximumClasses} classes",
+                ClassGrantRefusal.BeforeFirstClassFloor => $"from floor {ClassAdvancementRule.FirstClassFloor}",
+                var refusal => throw new System.Diagnostics.UnreachableException($"{refusal} for a permanent class."),
+            }
+            : null;
+        return reason is null;
+    }
+
+    /// <summary>Applies blueprintId to entityId, through ClassGrants when it brings a class, and gives the player any class that makes automatic. False, changing nothing, when CanApply refuses it.</summary>
+    /// <remarks>While the player's first class is still to be chosen, applying one they could choose is choosing it, as taking the offer is: it sets what later floors offer, and closes the offer.</remarks>
+    public bool Apply(int entityId, ushort blueprintId)
+    {
+        if (BringsClass(blueprintId))
+        {
+            var isPlayer = entityId == playerQuery.PlayerEntityId;
+            if (isPlayer && classAdvancement.Take(ClassAdvancementRule.FirstClassFloor, blueprintId))
+            {
+                return true;
+            }
+
+            if (!classGrants.Grant(entityId, blueprintId, ClassGrantKind.Direct))
+            {
+                return false;
+            }
+
+            if (isPlayer)
+            {
+                classAdvancement.GrantAutomatic();
+            }
+
+            return true;
+        }
+
+        factory.Apply(entityId, blueprintId);
+        return true;
+    }
+
+    private bool BringsClass(ushort blueprintId) => definitions.Resolve(blueprintId).Classes.Count > 0;
 
     /// <summary>Every class entityId can lose, in the order it gained them (ClassGrants.RemovableClasses).</summary>
     public IReadOnlyList<BlueprintChoice> RemovableClasses(int entityId) =>
@@ -49,7 +94,7 @@ public sealed class BlueprintAdminCommands(EntityFactory factory, BlueprintRegis
             return true;
         }
 
-        if (blueprint.IsSpawnable || blueprint.Definition.ClassFeature is not null)
+        if (blueprint.IsSpawnable || blueprint.Definition.ClassFeature is not null || blueprint.Definition.ClassCombination is not null)
         {
             return false;
         }
