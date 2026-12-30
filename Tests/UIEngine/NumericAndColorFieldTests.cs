@@ -16,7 +16,7 @@ public sealed class NumericAndColorFieldTests
     private static void ReplaceText(ControlTestHarness harness, TextBox box, string text)
     {
         harness.Click(box);
-        box.HandleHotkeys(new KeyboardState(Keys.LeftControl, Keys.A), new KeyboardState());
+        box.PressKeys(Keys.LeftControl, Keys.A);
         harness.Type(text);
     }
 

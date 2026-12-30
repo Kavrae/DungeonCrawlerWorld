@@ -1,3 +1,4 @@
+using UIEngine.Input;
 using UIEngine.TileMaps;
 using Tests.UIEngine;
 using Engine.ECS.Components;
@@ -116,10 +117,10 @@ public sealed class MapWindowTests
     /// <summary>A key press as the input controller hands it out with the map focused: to the map's own keys and to the hotbar's.</summary>
     private static void PressKeys(MapWindow mapWindow, KeyboardState current, KeyboardState previous)
     {
-        mapWindow.HandleHotkeys(current, previous);
+        var keys = mapWindow.KeyboardFrame(current, previous);
         if (HotbarKeysByMapWindow.TryGetValue(mapWindow, out var hotbarKeys))
         {
-            hotbarKeys.HandleKeys(current, previous, isTakingTypedText: false);
+            hotbarKeys.HandleKeys(keys);
         }
     }
 
@@ -256,13 +257,13 @@ public sealed class MapWindowTests
     }
 
     /// <summary>
-    /// MapWindow's own hotkeys (see OnHotkeysAction) -- UiInputController only ever routes
+    /// MapWindow's own hotkeys (see OnKeyPressAction) -- UiInputController only ever routes
     /// the whole keyboard state to whichever window is focused (see
     /// UiInputControllerTests.HotkeysAreRoutedToTheFocusedWindow), so these are tested
-    /// directly against HandleHotkeys rather than through a real UiInputController.
+    /// directly against the window rather than through a real UiInputController.
     /// </summary>
     [TestMethod]
-    public void HandleHotkeys_PressingSpace_TogglesIsPaused()
+    public void Keys_PressingSpace_TogglesIsPaused()
     {
         var (_, _, mapWindow) = BuildMapWindow(5, 5, 1);
         Assert.IsFalse(mapWindow.IsPaused);
@@ -296,6 +297,26 @@ public sealed class MapWindowTests
         Assert.IsFalse(mapWindow.IsPaused);
     }
 
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void AMovementKeyTypedIntoAMenu_MovesNothing(bool isTyped)
+    {
+        var harness = TestMapWindows.Create(300, 300, 1, new Vector3Int(100, 100, 0));
+        UnlockPlayer(harness.ComponentManager);
+        var keys = new FrameKeys();
+        keys.Begin(new KeyboardState(Keys.D), new KeyboardState());
+        if (isTyped)
+        {
+            keys.MarkUsed(0, KeyPressState.Typing);
+        }
+
+        harness.MapWindow.HandleKeysHeld(keys);
+
+        var nextPosition = harness.ComponentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).NextMapPosition;
+        Assert.AreEqual(isTyped, nextPosition != new Vector3Int(101, 100, 0));
+    }
+
     /// <summary>
     /// WASD moves the player character (through MovementComponent.NextMapPosition, like any
     /// other entity -- see PlayerCommands.Flush), not the camera. A fresh press moves
@@ -304,7 +325,7 @@ public sealed class MapWindowTests
     /// action lock is still counting down from a previous move) -- and then only after its pause.
     /// </summary>
     [TestMethod]
-    public void HandleHotkeys_PressingD_MovesPlayerImmediatelyButCameraWaitsForTheActualMove()
+    public void Keys_PressingD_MovesPlayerImmediatelyButCameraWaitsForTheActualMove()
     {
         var harness = TestMapWindows.Create(300, 300, 1, new Vector3Int(100, 100, 0));
         var (mapViewState, mapWindow, componentManager) = (harness.MapViewState, harness.MapWindow, harness.ComponentManager);
@@ -427,7 +448,7 @@ public sealed class MapWindowTests
 
     /// <summary>Each fresh press replaces a step MovementSystem hasn't taken yet -- the action lock MovementSystem sets on the step itself is what paces movement.</summary>
     [TestMethod]
-    public void HandleHotkeys_AlternatingDirectionsBeforeTheStepLands_NewestPressWins()
+    public void Keys_AlternatingDirectionsBeforeTheStepLands_NewestPressWins()
     {
         var (_, _, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
         UnlockPlayer(componentManager);
@@ -443,7 +464,7 @@ public sealed class MapWindowTests
 
     /// <summary>A held direction steps again as soon as the player is at rest and unlocked, with no repeat delay of its own.</summary>
     [TestMethod]
-    public void HandleHotkeys_HoldingD_StepsAgainOnceTheFirstStepHasLanded()
+    public void Keys_HoldingD_StepsAgainOnceTheFirstStepHasLanded()
     {
         var (_, _, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(100, 100, 0));
         UnlockPlayer(componentManager);
@@ -466,7 +487,7 @@ public sealed class MapWindowTests
 
     /// <summary>MovementSystem's TryMoveToNextMapPosition never re-validates bounds/occupancy for the player -- PlayerCommands must reject an off-map candidate itself before ever writing NextMapPosition.</summary>
     [TestMethod]
-    public void HandleHotkeys_PressingA_AtMapEdge_DoesNotQueueAnOffMapMove()
+    public void Keys_PressingA_AtMapEdge_DoesNotQueueAnOffMapMove()
     {
         var (_, _, mapWindow, componentManager) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(0, 100, 0));
         UnlockPlayer(componentManager);
@@ -668,7 +689,7 @@ public sealed class MapWindowTests
 
     /// <summary>HOME must center on the player, but never scroll past the map's borders even when that means the player isn't exactly centered.</summary>
     [TestMethod]
-    public void HandleHotkeys_PressingHome_ClampsToMapBounds()
+    public void Keys_PressingHome_ClampsToMapBounds()
     {
         var (_, mapViewState, mapWindow, _) = BuildMapWindowWithPlayer(300, 300, 1, new Vector3Int(2, 2, 0));
 
@@ -684,7 +705,7 @@ public sealed class MapWindowTests
     /// startup) must switch the viewed layer back to the player's own, not just recenter X/Y.
     /// </summary>
     [TestMethod]
-    public void Initialize_AndHandleHotkeys_PressingHome_SyncViewedLayerToThePlayers()
+    public void Initialize_AndKeys_PressingHome_SyncViewedLayerToThePlayers()
     {
         InAdminMode(() =>
         {
@@ -702,7 +723,7 @@ public sealed class MapWindowTests
     }
 
     [TestMethod]
-    public void HandleHotkeys_PressingPageUp_ChangesLayer()
+    public void Keys_PressingPageUp_ChangesLayer()
     {
         var (_, mapViewState, mapWindow) = BuildMapWindow(5, 5, 3);
         Assert.AreEqual(1, mapViewState.CurrentMapLayer);
@@ -857,7 +878,7 @@ public sealed class MapWindowTests
     }
 
     [TestMethod]
-    public void HandleHotkeys_PressingBoundSlot_ArmsIt()
+    public void Keys_PressingBoundSlot_ArmsIt()
     {
         var (_, mapViewState, mapWindow, componentManager, actionCatalog) = BuildMapWindowWithPlayerAndActions(300, 300, 1, new Vector3Int(100, 100, 0));
         RegisterTestAdjacentAction(actionCatalog);
@@ -872,7 +893,7 @@ public sealed class MapWindowTests
 
     /// <summary>An Adjacent shape needs no aim: a re-press lands around the caster wherever the cursor is, and disarms.</summary>
     [TestMethod]
-    public void HandleHotkeys_PressingArmedAdjacentSlotAgain_ActivatesAroundTheCaster_AndDisarms()
+    public void Keys_PressingArmedAdjacentSlotAgain_ActivatesAroundTheCaster_AndDisarms()
     {
         var (_, mapViewState, mapWindow, componentManager, actionCatalog) = BuildMapWindowWithPlayerAndActions(300, 300, 1, new Vector3Int(100, 100, 0));
         RegisterTestAdjacentAction(actionCatalog);
@@ -895,7 +916,7 @@ public sealed class MapWindowTests
     }
 
     [TestMethod]
-    public void HandleHotkeys_PressingUnboundSlot_DoesNothing()
+    public void Keys_PressingUnboundSlot_DoesNothing()
     {
         var (_, mapViewState, mapWindow, _, _) = BuildMapWindowWithPlayerAndActions(300, 300, 1, new Vector3Int(100, 100, 0));
 
@@ -928,7 +949,7 @@ public sealed class MapWindowTests
 
     /// <summary>In Target mode with the cursor on the map but no target under it, a re-press picks the target nearest the cursor.</summary>
     [TestMethod]
-    public void HandleHotkeys_PressingArmedSlotAgainInTargetMode_WithNoHoveredTarget_PicksTheTargetNearestTheCursor()
+    public void Keys_PressingArmedSlotAgainInTargetMode_WithNoHoveredTarget_PicksTheTargetNearestTheCursor()
     {
         var (world, mapViewState, mapWindow, componentManager, actionCatalog) = BuildMapWindowWithPlayerAndActions(300, 300, 1, new Vector3Int(100, 100, 0));
         mapViewState.TargetingMode = TargetingMode.Target;
@@ -949,7 +970,7 @@ public sealed class MapWindowTests
 
     /// <summary>A missed aim with two targets equally near the cursor marks the one Target mode prefers on a single tile -- a Blocking one over a Tiny one -- even when the Tiny one is nearer the player.</summary>
     [TestMethod]
-    public void HandleHotkeys_PressingArmedSlotAgainInTargetMode_WithTargetsEquallyNearTheCursor_PrefersTheBlockingOne()
+    public void Keys_PressingArmedSlotAgainInTargetMode_WithTargetsEquallyNearTheCursor_PrefersTheBlockingOne()
     {
         var (world, mapViewState, mapWindow, componentManager, actionCatalog) = BuildMapWindowWithPlayerAndActions(300, 300, 1, new Vector3Int(100, 100, 0));
         mapViewState.TargetingMode = TargetingMode.Target;
@@ -971,7 +992,7 @@ public sealed class MapWindowTests
 
     /// <summary>In Target mode with the cursor off the map (or over another window, such as the hotbar), a re-press picks the target nearest the player.</summary>
     [TestMethod]
-    public void HandleHotkeys_PressingArmedSlotAgainInTargetMode_WithTheCursorOffTheMap_PicksTheTargetNearestThePlayer()
+    public void Keys_PressingArmedSlotAgainInTargetMode_WithTheCursorOffTheMap_PicksTheTargetNearestThePlayer()
     {
         var (world, mapViewState, mapWindow, componentManager, actionCatalog) = BuildMapWindowWithPlayerAndActions(300, 300, 1, new Vector3Int(100, 100, 0));
         mapViewState.TargetingMode = TargetingMode.Target;
@@ -990,7 +1011,7 @@ public sealed class MapWindowTests
 
     /// <summary>The search for a target near the cursor reaches only TargetSearchDistanceTiles (2) from it, even with a target in range of the action.</summary>
     [TestMethod]
-    public void HandleHotkeys_PressingArmedSlotAgainInTargetMode_WithTheOnlyTargetBeyondTheSearchDistanceOfTheCursor_StaysArmed()
+    public void Keys_PressingArmedSlotAgainInTargetMode_WithTheOnlyTargetBeyondTheSearchDistanceOfTheCursor_StaysArmed()
     {
         var (world, mapViewState, mapWindow, componentManager, actionCatalog) = BuildMapWindowWithPlayerAndActions(300, 300, 1, new Vector3Int(100, 100, 0));
         mapViewState.TargetingMode = TargetingMode.Target;
@@ -1006,7 +1027,7 @@ public sealed class MapWindowTests
     }
 
     [TestMethod]
-    public void HandleHotkeys_PressingArmedSlotAgainInTargetMode_WithTheCursorOffTheMap_SearchesOnlyTheDistanceAroundThePlayer()
+    public void Keys_PressingArmedSlotAgainInTargetMode_WithTheCursorOffTheMap_SearchesOnlyTheDistanceAroundThePlayer()
     {
         var (world, mapViewState, mapWindow, componentManager, actionCatalog) = BuildMapWindowWithPlayerAndActions(300, 300, 1, new Vector3Int(100, 100, 0));
         mapViewState.TargetingMode = TargetingMode.Target;
@@ -1101,7 +1122,7 @@ public sealed class MapWindowTests
     [TestMethod]
     [DataRow(102)]
     [DataRow(106)]
-    public void HandleHotkeys_DoubleTappingASelfPotionSlotInGroundMode_DrinksIt(int hoveredX)
+    public void Keys_DoubleTappingASelfPotionSlotInGroundMode_DrinksIt(int hoveredX)
     {
         var (world, mapViewState, mapWindow, componentManager, itemCatalog) = BuildMapWindowWithPlayerAndItems(300, 300, 1, new Vector3Int(100, 100, 0));
         RegisterTestPotion(itemCatalog);
@@ -1118,7 +1139,7 @@ public sealed class MapWindowTests
     }
 
     [TestMethod]
-    public void HandleHotkeys_PressingArmedSlotAgainInTargetMode_PrefersTheHoveredTarget()
+    public void Keys_PressingArmedSlotAgainInTargetMode_PrefersTheHoveredTarget()
     {
         var (world, mapViewState, mapWindow, componentManager, actionCatalog) = BuildMapWindowWithPlayerAndActions(300, 300, 1, new Vector3Int(100, 100, 0));
         mapViewState.TargetingMode = TargetingMode.Target;
@@ -1136,7 +1157,7 @@ public sealed class MapWindowTests
     }
 
     [TestMethod]
-    public void HandleHotkeys_PressingArmedSlotAgainInTargetMode_WithNoTargetInRange_QueuesNothingAndStaysArmed()
+    public void Keys_PressingArmedSlotAgainInTargetMode_WithNoTargetInRange_QueuesNothingAndStaysArmed()
     {
         var (_, mapViewState, mapWindow, componentManager, actionCatalog) = BuildMapWindowWithPlayerAndActions(300, 300, 1, new Vector3Int(100, 100, 0));
         mapViewState.TargetingMode = TargetingMode.Target;
@@ -1152,7 +1173,7 @@ public sealed class MapWindowTests
 
     /// <summary>Ground mode lands on the hovered tile, even an empty one with a target nearby.</summary>
     [TestMethod]
-    public void HandleHotkeys_PressingArmedSlotAgainInGroundMode_ActivatesOnTheHoveredTile()
+    public void Keys_PressingArmedSlotAgainInGroundMode_ActivatesOnTheHoveredTile()
     {
         var (world, mapViewState, mapWindow, componentManager, actionCatalog) = BuildMapWindowWithPlayerAndActions(300, 300, 1, new Vector3Int(100, 100, 0));
         RegisterTestRangedAction(actionCatalog, componentManager, HotkeySlot.Slot5);
@@ -1171,7 +1192,7 @@ public sealed class MapWindowTests
 
     /// <summary>Ground mode has no auto-pick: with the cursor off the map there is no tile to land on, so the action stays armed.</summary>
     [TestMethod]
-    public void HandleHotkeys_PressingArmedSlotAgainInGroundMode_WithNoHoveredTile_QueuesNothingAndStaysArmed()
+    public void Keys_PressingArmedSlotAgainInGroundMode_WithNoHoveredTile_QueuesNothingAndStaysArmed()
     {
         var (world, mapViewState, mapWindow, componentManager, actionCatalog) = BuildMapWindowWithPlayerAndActions(300, 300, 1, new Vector3Int(100, 100, 0));
         RegisterTestRangedAction(actionCatalog, componentManager, HotkeySlot.Slot5);
@@ -1233,7 +1254,7 @@ public sealed class MapWindowTests
     }
 
     [TestMethod]
-    public void HandleHotkeys_ArmingAdjacentAction_SetsTargetableTilesToTheFixedFootprint()
+    public void Keys_ArmingAdjacentAction_SetsTargetableTilesToTheFixedFootprint()
     {
         var (_, mapViewState, mapWindow, componentManager, actionCatalog) = BuildMapWindowWithPlayerAndActions(300, 300, 1, new Vector3Int(100, 100, 0));
         RegisterTestAdjacentAction(actionCatalog);
@@ -1250,7 +1271,7 @@ public sealed class MapWindowTests
     }
 
     [TestMethod]
-    public void HandleHotkeys_ArmingRangedAction_SetsTargetableTilesToTheFullCircleWithinRange()
+    public void Keys_ArmingRangedAction_SetsTargetableTilesToTheFullCircleWithinRange()
     {
         var (_, mapViewState, mapWindow, componentManager, actionCatalog) = BuildMapWindowWithPlayerAndActions(300, 300, 1, new Vector3Int(100, 100, 0));
         var rangedActionId = Guid.NewGuid();
@@ -1275,7 +1296,7 @@ public sealed class MapWindowTests
     /// from the caster's current TransformComponent every frame an ability stays armed.
     /// </summary>
     [TestMethod]
-    public void HandleHotkeys_CasterMovesWhileArmed_RecomputesTargetableTilesFromTheNewPosition()
+    public void Keys_CasterMovesWhileArmed_RecomputesTargetableTilesFromTheNewPosition()
     {
         var (_, mapViewState, mapWindow, componentManager, actionCatalog) = BuildMapWindowWithPlayerAndActions(300, 300, 1, new Vector3Int(100, 100, 0));
         RegisterTestAdjacentAction(actionCatalog);
@@ -3164,7 +3185,7 @@ public sealed class MapWindowTests
     }
 
     [TestMethod]
-    public void HandleHotkeys_PressingBoundItemSlot_ArmsIt()
+    public void Keys_PressingBoundItemSlot_ArmsIt()
     {
         var (_, mapViewState, mapWindow, componentManager, itemCatalog) = BuildMapWindowWithPlayerAndItems(300, 300, 1, new Vector3Int(100, 100, 0));
         RegisterTestPotion(itemCatalog);
@@ -3180,7 +3201,7 @@ public sealed class MapWindowTests
 
     /// <summary>A GameTags.TargetingSelf item is used on the player when its armed slot is pressed again, wherever the cursor is: a potion is drunk, not splashed.</summary>
     [TestMethod]
-    public void HandleHotkeys_PressingArmedSelfPotionSlotAgain_DrinksIt_AndDisarms()
+    public void Keys_PressingArmedSelfPotionSlotAgain_DrinksIt_AndDisarms()
     {
         var (world, mapViewState, mapWindow, componentManager, itemCatalog) = BuildMapWindowWithPlayerAndItems(300, 300, 1, new Vector3Int(100, 100, 0));
         RegisterTestPotion(itemCatalog);
@@ -3204,7 +3225,7 @@ public sealed class MapWindowTests
 
     /// <summary>A non-self item follows the same rule as an action: in Target mode with no target under the cursor, the nearest target.</summary>
     [TestMethod]
-    public void HandleHotkeys_PressingArmedNonSelfItemSlotAgainInTargetMode_PicksTheNearestTarget()
+    public void Keys_PressingArmedNonSelfItemSlotAgainInTargetMode_PicksTheNearestTarget()
     {
         var (world, mapViewState, mapWindow, componentManager, itemCatalog) = BuildMapWindowWithPlayerAndItems(300, 300, 1, new Vector3Int(100, 100, 0));
         mapViewState.TargetingMode = TargetingMode.Target;
@@ -3225,7 +3246,7 @@ public sealed class MapWindowTests
     }
 
     [TestMethod]
-    public void HandleHotkeys_PressingArmedNonSelfItemSlotAgainWithNoTarget_QueuesNothingAndStaysArmed()
+    public void Keys_PressingArmedNonSelfItemSlotAgainWithNoTarget_QueuesNothingAndStaysArmed()
     {
         var (_, mapViewState, mapWindow, componentManager, itemCatalog) = BuildMapWindowWithPlayerAndItems(300, 300, 1, new Vector3Int(100, 100, 0));
         RegisterTestNonSelfPotion(itemCatalog);
@@ -3242,7 +3263,7 @@ public sealed class MapWindowTests
     }
 
     [TestMethod]
-    public void HandleHotkeys_PressingBoundNonConsumableItemSlot_DoesNothing()
+    public void Keys_PressingBoundNonConsumableItemSlot_DoesNothing()
     {
         var (_, mapViewState, mapWindow, componentManager, itemCatalog) = BuildMapWindowWithPlayerAndItems(300, 300, 1, new Vector3Int(100, 100, 0));
         RegisterTestNonConsumableItem(itemCatalog);
@@ -3257,7 +3278,7 @@ public sealed class MapWindowTests
 
     /// <summary>A user-friendly parallel to the inventory grid deleting the item once its last use is consumed -- a bound-but-out-of-stock slot must not arm, the same inert no-op a non-consumable (Hammer) slot already is.</summary>
     [TestMethod]
-    public void HandleHotkeys_PressingBoundPotionSlotWithNoRemainingStock_DoesNothing()
+    public void Keys_PressingBoundPotionSlotWithNoRemainingStock_DoesNothing()
     {
         var (_, mapViewState, mapWindow, componentManager, itemCatalog) = BuildMapWindowWithPlayerAndItems(300, 300, 1, new Vector3Int(100, 100, 0));
         RegisterTestPotion(itemCatalog);
@@ -3294,7 +3315,7 @@ public sealed class MapWindowTests
 
     /// <summary>
     /// Clicking your own tile with a Potion armed must produce the exact same single-tile,
-    /// no-splash result a hotkey re-press does (see HandleHotkeys_PressingArmedSelfPotionSlotAgain_DrinksIt_AndDisarms)
+    /// no-splash result a hotkey re-press does (see Keys_PressingArmedSelfPotionSlotAgain_DrinksIt_AndDisarms)
     /// -- not the real Burst/AreaSize splash the shape would otherwise resolve to when centered
     /// on yourself.
     /// </summary>
@@ -3336,7 +3357,7 @@ public sealed class MapWindowTests
     }
 
     [TestMethod]
-    public void HandleHotkeys_ArmingItemSlot_WhileActionArmed_DisarmsTheActionFirst()
+    public void Keys_ArmingItemSlot_WhileActionArmed_DisarmsTheActionFirst()
     {
         var actionCatalog = new ActionCatalog();
         RegisterTestAdjacentAction(actionCatalog);
@@ -3357,7 +3378,7 @@ public sealed class MapWindowTests
     }
 
     [TestMethod]
-    public void HandleHotkeys_ArmingActionSlot_WhileItemArmed_DisarmsTheItemFirst()
+    public void Keys_ArmingActionSlot_WhileItemArmed_DisarmsTheItemFirst()
     {
         var actionCatalog = new ActionCatalog();
         RegisterTestAdjacentAction(actionCatalog);

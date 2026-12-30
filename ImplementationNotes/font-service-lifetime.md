@@ -20,7 +20,7 @@
   a `[ThreadStatic]`-per-worker instance (tried in between) still crashed intermittently and wasn't
   enough on its own.
 - While chasing this, found (and fixed) an unrelated pre-existing flake:
-  `MapWindowTests.HandleHotkeys_PressingArmedItemSlotAgainWithNoHoveredTile_DoesNothingAndStaysArmed`
+  `MapWindowTests.Keys_PressingArmedItemSlotAgainWithNoHoveredTile_DoesNothingAndStaysArmed`
   (and its Action-side twin, `...PressingArmedSlotAgainWithNoHoveredTile_DoesNothingAndStaysArmed`)
   failed independent of any of the above (reproduced against the file at `HEAD`, before any font
   work). Root cause: `MapWindow.Update` reads the real OS mouse cursor (`Mouse.GetState()`) every
@@ -31,4 +31,4 @@
   Potion Burst/Range-3 footprint -- big enough to often catch a real cursor position, unlike the
   Action test's much smaller Adjacent footprint, explaining why only the Item one flaked
   reliably). Fixed by calling `mapWindow.UpdateHoveredTile(new Point(-1, -1))` (deterministically
-  off-map) right before the final `HandleHotkeys` press in both tests.
+  off-map) right before the final key press in both tests.

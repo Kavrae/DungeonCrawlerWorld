@@ -29,7 +29,7 @@ as WPF's `TextSearch`, Chromium's `<select>` and the WAI-ARIA listbox do.
   field, the list view) or `DropdownController.TakesTypedText` (a type-ahead list is open). `SyncTextInput` starts and
   stops the OS's text input by it, on focus changes and at the end of every update. Typed text goes to an open
   type-ahead list before the focused element, so a context menu over a focused text box takes it, as in Windows.
-- **Hotkeys**: `IUiInputHandler.HandleKeys`'s `isTakingTypedText` holds printable hotkeys back while anything takes
-  typed text (a `firesWhileTyping` one still fires: F12, the Workshop's shell commands), and `MapWindow.IsTakingTypedText`
-  keeps Space from pausing. A field or list view keeps focus after a click, so letters stay typing until focus moves.
+- **Hotkeys**: a key pressed while anything takes typed text, and used by nothing, is Typing, so only a hotkey that works
+  while typing fires on it (F12, the Workshop's shell commands): "One route for every key press". A field or list view
+  keeps focus after a click, so letters stay typing until focus moves.
 - Tests: `TypeAheadSearchTests`, `DropdownTypeAheadTests`, and `ListViewAndModalDialogTests`' typing cases.

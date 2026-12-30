@@ -70,7 +70,7 @@ public sealed class PlayerCommandsTests
         public void DodgeEast(long frame)
         {
             Clock.Advance(frame);
-            ActionTargeting.HandleHotbarHotkeys(new KeyboardState(Keys.F, Keys.D), new KeyboardState());
+            ActionTargeting.HandleHotbarHotkeys(TestFrameKeys.Pressed(Keys.F, Keys.D));
         }
     }
 
@@ -573,7 +573,7 @@ public sealed class PlayerCommandsTests
     {
         var harness = Build();
         harness.Clock.Advance(50);
-        harness.ActionTargeting.HandleHotbarHotkeys(new KeyboardState(Keys.F, Keys.D), new KeyboardState());
+        harness.ActionTargeting.HandleHotbarHotkeys(TestFrameKeys.Pressed(Keys.F, Keys.D));
 
         harness.EventBus.Publish(new EntityInterruptedEvent(PlayerEntityId, ActionSource.AI, InterruptionCause.Stagger));
         harness.ComponentManager.GetPackedPool<PendingActionActivationComponent>().Remove(PlayerEntityId);
@@ -587,7 +587,7 @@ public sealed class PlayerCommandsTests
     {
         var harness = Build();
         harness.Clock.Advance(50);
-        harness.ActionTargeting.HandleHotbarHotkeys(new KeyboardState(Keys.F, Keys.D), new KeyboardState());
+        harness.ActionTargeting.HandleHotbarHotkeys(TestFrameKeys.Pressed(Keys.F, Keys.D));
 
         TestTransforms.Set(harness.ComponentManager, PlayerEntityId, new TransformComponent(North, new Vector2Byte(1, 1)));
         harness.EventBus.Publish(new ActivationUsedEvent(PlayerEntityId, ActivatableKind.Action, BuiltInActionIds.Dodge, TestContent.Action(BuiltInActionIds.Dodge).Tags));
@@ -603,7 +603,7 @@ public sealed class PlayerCommandsTests
         var startedAt = harness.NextMapPosition;
         ActionLockGate.HoldInPlace(harness.ComponentManager.GetPackedPool<ActionLockComponent>(), PlayerEntityId, now: 50, framesToHold: 300);
 
-        harness.ActionTargeting.HandleHotbarHotkeys(new KeyboardState(Keys.F, Keys.D), new KeyboardState());
+        harness.ActionTargeting.HandleHotbarHotkeys(TestFrameKeys.Pressed(Keys.F, Keys.D));
         Assert.IsFalse(harness.Buffer.CanStepToward(new Vector3Int(1, 0, 0)));
 
         harness.EventBus.Publish(new ActivationUsedEvent(PlayerEntityId, ActivatableKind.Action, BuiltInActionIds.Dodge, TestContent.Action(BuiltInActionIds.Dodge).Tags));

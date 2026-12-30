@@ -58,7 +58,7 @@ public sealed class DisabledActionInputTests
             var entry = HotkeySlotLayout.Entries.First(candidate => candidate.Slot == slot);
             var keys = entry.RequiresShift ? new[] { entry.Key!.Value, Keys.LeftShift } : new[] { entry.Key!.Value };
             var previous = entry.RequiresShift ? new KeyboardState(Keys.LeftShift) : new KeyboardState();
-            ActionTargeting.HandleHotbarHotkeys(new KeyboardState(keys), previous);
+            ActionTargeting.HandleHotbarHotkeys(TestFrameKeys.Of(new KeyboardState(keys), previous));
         }
 
         public void Click(HotkeySlot slot)

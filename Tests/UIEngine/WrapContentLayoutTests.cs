@@ -52,8 +52,8 @@ public sealed class WrapContentLayoutTests
         var resizeCount = 0;
         textBox.Resized += _ => resizeCount++;
         var popupHeightBefore = popup.CurrentSize.Y;
-        textBox.HandleHotkeys(new KeyboardState(Keys.Enter, Keys.LeftShift), new KeyboardState());
-        textBox.HandleHotkeys(new KeyboardState(Keys.Enter, Keys.LeftShift), new KeyboardState());
+        textBox.PressKeys(Keys.Enter, Keys.LeftShift);
+        textBox.PressKeys(Keys.Enter, Keys.LeftShift);
 
         Assert.AreEqual(twoLineHeight + lineHeight, textBox.CurrentSize.Y);
         Assert.AreEqual(1, resizeCount, "One resize for the one line that needed room, not a clamped size and then a corrected one.");
@@ -61,7 +61,7 @@ public sealed class WrapContentLayoutTests
 
         for (var index = 0; index < 30; index++)
         {
-            textBox.HandleHotkeys(new KeyboardState(Keys.Enter, Keys.LeftShift), new KeyboardState());
+            textBox.PressKeys(Keys.Enter, Keys.LeftShift);
         }
 
         Assert.AreEqual(new Vector2(400, 190), textBox.CurrentSize);

@@ -179,14 +179,12 @@ public sealed class UiInputControllerTests
     }
 
     /// <summary>
-    /// Records every key routed via IWindowContent.HandleKeyPress and counts calls to
-    /// HandleHotkeys -- used to observe UiInputController's routing (RouteKeyPressesToFocusedWindow/
-    /// RouteHotkeysToFocusedWindow) without needing a real MapWindow or text-input control.
+    /// Records every key routed via IElementContent.HandleKeyPress -- used to observe UiInputController's
+    /// routing without needing a real MapWindow or text-input control.
     /// </summary>
     private sealed class RecordingKeyContent : IElementContent
     {
         public List<Keys> PressedKeys { get; } = [];
-        public int HotkeyCallCount { get; private set; }
         public List<char> TypedCharacters { get; } = [];
 
         public void Initialize(Window hostWindow)
@@ -206,7 +204,6 @@ public sealed class UiInputControllerTests
             PressedKeys.Add(key);
             return true;
         }
-        public void HandleHotkeys(KeyboardState keyboardState, KeyboardState previousKeyboardState) => HotkeyCallCount++;
         public void HandleTextInput(string text) => TypedCharacters.AddRange(text);
     }
 
@@ -1172,7 +1169,7 @@ public sealed class UiInputControllerTests
         // collapses any existing selection) -- matches the real order of events.
         textBox.HandleTextInput("h");
         textBox.HandleTextInput("i");
-        textBox.HandleHotkeys(new KeyboardState(Keys.LeftControl, Keys.A), new KeyboardState());
+        textBox.PressKeys(Keys.LeftControl, Keys.A);
 
         controller.Update(NoKeys, MouseAtWithRightButton(textBoxCenter.X, textBoxCenter.Y, ButtonState.Released));
         controller.Update(NoKeys, MouseAtWithRightButton(textBoxCenter.X, textBoxCenter.Y, ButtonState.Pressed));
@@ -1267,7 +1264,7 @@ public sealed class UiInputControllerTests
 
         textBox.HandleTextInput("h");
         textBox.HandleTextInput("i");
-        textBox.HandleHotkeys(new KeyboardState(Keys.LeftControl, Keys.A), new KeyboardState());
+        textBox.PressKeys(Keys.LeftControl, Keys.A);
 
         controller.Update(NoKeys, MouseAtWithRightButton(textBoxCenter.X, textBoxCenter.Y, ButtonState.Released));
         controller.Update(NoKeys, MouseAtWithRightButton(textBoxCenter.X, textBoxCenter.Y, ButtonState.Pressed));
@@ -1447,68 +1444,6 @@ public sealed class UiInputControllerTests
     }
 
     /// <summary>
-    /// UiInputController knows nothing about what any window's hotkeys actually are -- it
-    /// only routes the whole keyboard state to whichever window is focused, once per Update
-    /// (see RouteHotkeysToFocusedWindow). A plain window stands in for a real MapWindow here;
-    /// MapWindow's own WASD/zoom/PageUp/PageDown/Space are covered at the unit level in
-    /// MapWindowTests.
-    /// </summary>
-    [TestMethod]
-    public void HotkeysAreRoutedToTheFocusedWindow()
-    {
-        var windowService = CreateWindowService();
-        var (focused, focusedContent) = CreateFocusableWindowWithContent(windowService, new Vector2(0, 0));
-        var controller = CreateController([focused], [], [], [], LargeScreenSize);
-
-        var pressPoint = focused.ContentRectangle.Center;
-        controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Released));
-        controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Pressed));
-        Assert.AreSame(focused, controller.FocusedElement);
-
-        controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Released));
-
-        Assert.IsGreaterThan(0, focusedContent.HotkeyCallCount);
-    }
-
-    /// <summary>
-    /// Regression guard for the reported bug: before routing was generic, a window's hotkeys
-    /// fired regardless of what was actually focused, so typing into a focused text window
-    /// could spuriously trigger another window's controls. Now hotkeys only ever reach
-    /// whichever window is actually focused.
-    /// </summary>
-    [TestMethod]
-    public void HotkeysAreNotRoutedToAnUnfocusedWindow()
-    {
-        var windowService = CreateWindowService();
-        var (focused, focusedContent) = CreateFocusableWindowWithContent(windowService, new Vector2(0, 0));
-        var (other, otherContent) = CreateFocusableWindowWithContent(windowService, new Vector2(400, 400));
-        var controller = CreateController([focused, other], [], [], [], LargeScreenSize);
-
-        var pressPoint = focused.ContentRectangle.Center;
-        controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Released));
-        controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Pressed));
-        Assert.AreSame(focused, controller.FocusedElement);
-
-        controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Released));
-
-        Assert.IsGreaterThan(0, focusedContent.HotkeyCallCount);
-        Assert.AreEqual(0, otherContent.HotkeyCallCount);
-    }
-
-    /// <summary>Nothing focused yet (e.g. before the composition root's initial FocusWindow call) means no window's hotkeys fire -- there's no "default owner" once focus is a real concept.</summary>
-    [TestMethod]
-    public void HotkeysAreNotRoutedWhenNothingIsFocused()
-    {
-        var windowService = CreateWindowService();
-        var (window, content) = CreateFocusableWindowWithContent(windowService, new Vector2(0, 0));
-        var controller = CreateController([window], [], [], [], LargeScreenSize);
-
-        controller.Update(NoKeys, MouseAt(0, 0, ButtonState.Released));
-
-        Assert.AreEqual(0, content.HotkeyCallCount);
-    }
-
-    /// <summary>
     /// First mouse-side coverage of UiLayerStack's menu mode (see IMPLEMENTATION-NOTES.md's
     /// "Pause modality" section) -- a plain, non-menu, non-exempt window becomes completely
     /// unreachable while a menu window is open, but the menu window itself stays clickable
@@ -1585,34 +1520,11 @@ public sealed class UiInputControllerTests
         Assert.AreSame(exemptWindow, controller.FocusedElement, "A MarkMenuModeExempt element must stay reachable while menu mode blocks everything else.");
     }
 
-    /// <summary>Keyboard-side counterpart to TryHitTestInteraction_MenuModeActive_BlocksClickOnNonMenuWindow -- RouteHotkeysToFocusedElement must stop routing to a focused window the instant menu mode blocks it, even though it was validly focused a moment before menu mode activated.</summary>
-    [TestMethod]
-    public void RouteHotkeysToFocusedElement_MenuModeActive_SkipsBlockedFocusedWindow()
-    {
-        var windowService = CreateWindowService();
-        var (focused, focusedContent) = CreateFocusableWindowWithContent(windowService, new Vector2(0, 0));
-        var (menuWindow, _) = CreateFocusableWindowWithContent(windowService, new Vector2(400, 400));
-        var layers = new UiLayerStack();
-        layers.Add(UiLayer.Base, focused);
-        layers.Add(UiLayer.DynamicHud, menuWindow);
-        var controller = TestUiInputController.Create(layers, LargeScreenSize, NewComponentManager(), TestPlayerQuery.NoPlayer, new EventBus(), new ItemCatalog());
-
-        var pressPoint = focused.ContentRectangle.Center;
-        controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Released));
-        controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Pressed));
-        Assert.AreSame(focused, controller.FocusedElement, "Sanity check: focus must land on the window before menu mode blocks it.");
-
-        layers.OpenMenuWindow(menuWindow);
-        controller.Update(NoKeys, MouseAt(pressPoint.X, pressPoint.Y, ButtonState.Released));
-
-        Assert.AreEqual(0, focusedContent.HotkeyCallCount, "A focused window that's not a menu window or exempt must not receive hotkeys once menu mode blocks it.");
-    }
-
     /// <summary>
     /// A typed character (simulated via OnTextInput -- the internal seam a real
     /// TextInputEXT.TextInput subscription feeds in production, see the UiInputController
-    /// constructor) reaches only the focused window's content, mirroring HandleKeyPress/
-    /// HandleHotkeys routing.
+    /// constructor) reaches only the focused window's content, mirroring HandleKeyPress
+    /// routing.
     /// </summary>
     [TestMethod]
     public void TypedCharacters_RouteOnlyToTheFocusedWindowsContent()

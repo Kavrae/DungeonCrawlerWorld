@@ -25,9 +25,6 @@ public interface IElementContent
     /// <summary>A key pressed while the host window or something in it holds focus; returns whether it was taken (see Element.OnKeyPressAction). Takes nothing by default.</summary>
     bool HandleKeyPress(Keys key) => false;
 
-    /// <summary>Default-implemented as a no-op so existing content types don't need to change.</summary>
-    void HandleHotkeys(KeyboardState keyboardState, KeyboardState previousKeyboardState) { }
-
     /// <summary>The text typed in a frame while the host window holds focus (see Element.HandleTextInput). Default-implemented as a no-op so existing content types don't need to change.</summary>
     void HandleTextInput(string text) { }
 

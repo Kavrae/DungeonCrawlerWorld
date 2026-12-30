@@ -37,8 +37,8 @@ Two UIEngine controls built ahead of the options menu, their first user. Both ar
 ## What changed around them
 
 - **A press that starts a pointer drag focuses the control**, when it is a tab stop. A `SplitPane` isn't one, so its splitter takes no focus.
-- **`KeyRepeat`** is the held-key timing `TextBox` had to itself. A control that acts on held keys in `OnHotkeysAction` also claims them in
-  `OnKeyPressAction`, or they go on to what holds it: Home and End would move between the Workshop inspector's fields.
+- **Key repeat** is the controller's, for the keys a control names in `RepeatsWhileHeld` ("One route for every key press"). The slider takes
+  its keys even when it can't act on them, or they go on to what holds it: Home and End would move between the Workshop inspector's fields.
 - **`Element.OnClosing`** runs as an element closes, however it is closed, while its events still have subscribers. `OnClosed` is too late to
   raise anything, and a closing control isn't told it lost focus (`UiInputController.RedirectFocusAwayFrom`).
 - **A keyboard tooltip ends once the pointer is used** ("Keyboard and editing basics for UIEngine controls").

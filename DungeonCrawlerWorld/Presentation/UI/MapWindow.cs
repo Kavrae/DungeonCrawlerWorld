@@ -52,7 +52,7 @@ public sealed class MapWindow : Window, IContentDropTarget
     /// <summary>The names over item piles and corpses, shown while Left Alt is held.</summary>
     internal MapItemLabels ItemLabels => _itemLabels;
 
-    /// <summary>This frame's "an earlier hotkey handler already used this key" set -- cleared and repopulated every OnHotkeysAction call, before PlayerMovementController.HandleInput reads it. See that class's own doc comment for why this exists (today: Dodge's directional confirm claiming WASD ahead of plain movement).</summary>
+    /// <summary>This frame's "something else already used this key" set -- cleared and repopulated every OnKeysHeldAction call, before PlayerMovementController.HandleInput reads it. See that class's own doc comment for why this exists (a dodge's directional confirm claiming WASD ahead of plain movement, or a key typed into an open menu).</summary>
     private readonly HashSet<Keys> _claimedKeysThisFrame = [];
 
     /// <summary>The entities whose drawn sprites overhangs fade over this frame (OverhangFade). A field so it isn't reallocated per frame.</summary>
@@ -62,20 +62,8 @@ public sealed class MapWindow : Window, IContentDropTarget
     private readonly int _tileDepth;
 
     /// <summary>Whether the simulation is currently paused.</summary>
-    /// <remarks>The player's own pause, toggled by Space while this window holds focus (see OnHotkeysAction), or the inspector's Edit mode (MapViewState.IsEditingComponents), which holds it while on. GameLoop.Update gates EcsContext.Update on this flag -- see the "Pause modality" TODO item for why this is one of several independent, not-yet-generalized pause sources GameLoop currently OR's together.</remarks>
+    /// <remarks>The player's own pause, toggled by Space while this window holds focus (see OnKeyPressAction), or the inspector's Edit mode (MapViewState.IsEditingComponents), which holds it while on. GameLoop.Update gates EcsContext.Update on this flag -- see the "Pause modality" TODO item for why this is one of several independent, not-yet-generalized pause sources GameLoop currently OR's together.</remarks>
     public bool IsPaused => _mapViewState.IsGamePaused;
-
-    /// <summary>
-    /// Lets Space's pause toggle (see OnHotkeysAction) check whether typed characters are going
-    /// somewhere else (UiInputController.IsTakingTypedText) and skip if so -- e.g. typing a space
-    /// into a search box, or into an open list's type-ahead search, must never also pause the
-    /// game. Settable rather than a constructor dependency
-    /// since UiInputController (the actual source of truth for "what's focused") is built after
-    /// MapWindow -- see ShellBootstrapper.Build's own ordering notes. Null (before that
-    /// wiring runs, and in tests that construct a MapWindow directly) means "assume nothing else
-    /// is focused," matching today's unconditional behavior.
-    /// </summary>
-    public Func<bool>? IsTakingTypedText { get; set; }
 
     /// <summary>Opens an entity's items in the window they open in, once TryOpenContainer has allowed it -- ItemWindowCoordinator.OpenContainer.</summary>
     /// <remarks>Settable because the coordinator is built after MapWindow. Null (in tests that build a MapWindow alone) offers no "Open", "Loot" or "Trade" and opens nothing.</remarks>
@@ -289,7 +277,7 @@ public sealed class MapWindow : Window, IContentDropTarget
     /// <summary>
     /// Delegates to ActionTargetingController.UpdateHoveredTile -- kept as a method on MapWindow
     /// (internal, not private) since MapWindowTests exercises it directly the same way it does
-    /// Window.HandleHotkeys, simulating a mouse position without a real OS cursor.
+    /// Element.HandleKeyPress, simulating a mouse position without a real OS cursor.
     /// </summary>
     internal void UpdateHoveredTile(Point? mousePosition) => _actionTargeting.UpdateHoveredTile(mousePosition, ContentAbsolutePosition);
 
@@ -377,7 +365,7 @@ public sealed class MapWindow : Window, IContentDropTarget
     /// <summary>Switches the single MapLayer this window renders, by delta layers, to one the player may view: their own or one they can sense (IMapSight.CanView), every layer in Admin Mode.</summary>
     /// <remarks>
     /// Stored on MapViewState.CurrentMapLayer, not locally, so SelectionWindowContent can scope
-    /// the inspector to the same layer this window is actually showing. Called from OnHotkeysAction (Page Up/Down).
+    /// the inspector to the same layer this window is actually showing. Called from OnKeyPressAction (Page Up/Down).
     /// </remarks>
     /// <param name="delta">Layers to move by -- positive moves up, negative moves down (clamped to the map's own depth by SetCurrentMapLayer).</param>
     public void ChangeLayer(int delta)
@@ -1115,34 +1103,40 @@ public sealed class MapWindow : Window, IContentDropTarget
     protected override bool OnEscapeAction() =>
         _actionTargeting.CancelArmedOrPendingAction() || _playerMovement.StopWalking();
 
-    /// <summary>The map's own hotkeys -- only invoked while this window holds focus (see UiInputController.RouteHotkeysToFocusedWindow).</summary>
-    protected override void OnHotkeysAction(KeyboardState keyboardState, KeyboardState previousKeyboardState)
+    /// <summary>The map's own hotkeys, while it holds focus: Space pauses, Page Up and Page Down change the layer shown, and Home brings an Admin Mode camera back to the player.</summary>
+    protected override bool OnKeyPressAction(Keys key)
     {
-        if (WasKeyPressed(keyboardState, previousKeyboardState, Keys.Space) && !(IsTakingTypedText?.Invoke() ?? false))
+        switch (key)
         {
-            _mapViewState.IsPausedByPlayer = !_mapViewState.IsPausedByPlayer;
+            case Keys.Space:
+                _mapViewState.IsPausedByPlayer = !_mapViewState.IsPausedByPlayer;
+                return true;
+            case Keys.Home when AdminMode.IsOn:
+                HomeCameraOnPlayer();
+                return true;
+            case Keys.PageUp:
+                ChangeLayer(1);
+                return true;
+            case Keys.PageDown:
+                ChangeLayer(-1);
+                return true;
+            default:
+                return base.OnKeyPressAction(key);
+        }
+    }
+
+    /// <summary>Walks the player by the movement keys held, while the map holds focus. One something else used -- typed into an open menu -- moves nothing until it is released.</summary>
+    protected override void OnKeysHeldAction(FrameKeys keys)
+    {
+        if (IsPaused)
+        {
+            return;
         }
 
-        if (AdminMode.IsOn && WasKeyPressed(keyboardState, previousKeyboardState, Keys.Home))
-        {
-            HomeCameraOnPlayer();
-        }
-
-        if (WasKeyPressed(keyboardState, previousKeyboardState, Keys.PageUp))
-        {
-            ChangeLayer(1);
-        }
-        if (WasKeyPressed(keyboardState, previousKeyboardState, Keys.PageDown))
-        {
-            ChangeLayer(-1);
-        }
-
-        if (!IsPaused)
-        {
-            _claimedKeysThisFrame.Clear();
-            _actionTargeting.ClaimKeysOfThisFramesDodge(keyboardState, _claimedKeysThisFrame);
-            _playerMovement.HandleInput(keyboardState, previousKeyboardState, _claimedKeysThisFrame);
-        }
+        _claimedKeysThisFrame.Clear();
+        _actionTargeting.ClaimKeysOfThisFramesDodge(keys.State, _claimedKeysThisFrame);
+        MovementKeys.AddUsed(keys, _claimedKeysThisFrame);
+        _playerMovement.HandleInput(keys.State, keys.PreviousState, _claimedKeysThisFrame);
     }
 
     /// <summary>Whether a drag is panning the map: one started in Admin Mode, the only time the camera leaves the player (IMPLEMENTATION-NOTES "Pathfinding and click-to-move").</summary>

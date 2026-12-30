@@ -1,6 +1,7 @@
 using Engine.Utilities;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using UIEngine.Geometry;
 using UIEngine.UI;
@@ -26,7 +27,7 @@ public sealed class UiInputController
     /// <summary>Content pixels scrolled per wheel detent -- roughly three lines of the 8pt font most window content uses, matching typical OS scroll-speed defaults.</summary>
     private const float ScrollPixelsPerNotch = 24f;
 
-    /// <summary>How long Escape must be held (not just tapped) before it closes every closeable DynamicHUD window at once instead of just the topmost -- see HandleEscape. Longer than short tap thresholds elsewhere (0.3s), so an ordinary tap can never accidentally read as a hold.</summary>
+    /// <summary>How long Escape must be held (not just tapped) before it closes every closeable DynamicHUD window at once instead of just the topmost -- see CloseEverythingOnHeldEscape. Longer than short tap thresholds elsewhere (0.3s), so an ordinary tap can never accidentally read as a hold.</summary>
     private static readonly int EscapeHoldCloseAllFrames = GameTiming.FramesForSeconds(0.5f);
 
     /// <summary>How soon a second click must follow the first to count as a double-click.</summary>
@@ -36,7 +37,7 @@ public sealed class UiInputController
     /// </remarks>
     public static readonly int DoubleClickWindowFrames = GameTiming.FramesForSeconds(OperatingSystemDoubleClickTime.ReadSecondsOr(0.3f));
 
-    /// <summary>Consecutive frames Escape has been held down, 0 while it's up -- HandleEscape's own edge/hold distinction (1 == a fresh press).</summary>
+    /// <summary>Consecutive frames Escape has been held down, 0 while it's up -- see CloseEverythingOnHeldEscape.</summary>
     private int _escapeHeldFrames;
 
     /// <summary>Guards UiLayerStack.CloseAllClosableWindows to firing once per hold, not every frame past EscapeHoldCloseAllFrames, and to never firing in a hold whose press cancelled a content drag or found nothing to do -- reset the moment Escape is released.</summary>
@@ -58,6 +59,17 @@ public sealed class UiInputController
     private Vector2 _screenSize;
 
     private KeyboardState _previousKeyboardState;
+
+    /// <summary>This frame's key presses and which are used -- see RouteKeysAheadOfFocus.</summary>
+    private readonly FrameKeys _frameKeys = new();
+
+    /// <param name="Element">The element that took the press.</param>
+    /// <param name="HeldFrames">Frames the key has been held since its press.</param>
+    private readonly record struct RepeatingKey(Keys Key, HeldElement Element, int HeldFrames);
+
+    /// <summary>The keys held down whose press repeats -- see RepeatHeldKeys.</summary>
+    private readonly List<RepeatingKey> _repeatingKeys = [];
+
     private MouseState _previousMouseState;
 
     private ElementInteraction _activeInteraction = ElementInteraction.NotHit;
@@ -344,7 +356,7 @@ public sealed class UiInputController
 
     private HeldElement _activeInteractionElement;
 
-    /// <summary>The element currently holding keyboard focus, if any -- see SetFocus/RouteKeyPressesToFocusedElement/CycleFocus.</summary>
+    /// <summary>The element currently holding keyboard focus, if any -- see SetFocus/TryFocusedElementTakesKey/CycleFocus.</summary>
     internal Element? FocusedElement => _focusedElement;
 
     /// <summary>Whether typed characters are going somewhere -- the focused element takes them (Element.TakesTypedText) or an open list searches by them (DropdownController.TakesTypedText) -- so a printable key is typing, not a hotkey.</summary>
@@ -353,7 +365,7 @@ public sealed class UiInputController
     /// <summary>Whether the operating system's text input is started -- see SyncTextInput.</summary>
     private bool _isTextInputStarted;
 
-    /// <summary>Focuses an element from outside -- a host calls this at startup to focus its main view, since an element's own hotkeys (see RouteHotkeysToFocusedElement) only fire while it holds focus.</summary>
+    /// <summary>Focuses an element from outside -- a host calls this at startup to focus its main view, since an element's own hotkeys (see TryFocusedElementTakesKey) only fire while it holds focus.</summary>
     public void FocusElement(Element element) => SetFocus(element);
 
     /// <summary>What a press on element focuses: element itself, unless it can't take focus and sits inside a control (a tab stop) -- content the control shows, such as a dropdown's label -- which is then focused instead.</summary>
@@ -433,19 +445,14 @@ public sealed class UiInputController
         ReleaseFocusIfHidden();
         _focusedElementBeforeKeys = new HeldElement(_focusedElement);
 
-        var dropdownTookKey = RouteNavigationKeysToOpenDropdown(keyboardState);
-        if (!dropdownTookKey)
-        {
-            RouteHotkeysToFocusedElement(keyboardState);
-        }
-
-        HandleFocusCycling(keyboardState);
-        var escapeCancelledDrag = HandleEscape(keyboardState);
-        RouteKeysToInputHandlers(keyboardState);
-        if (!dropdownTookKey && !escapeCancelledDrag)
-        {
-            RouteKeyPressesToFocusedElement(keyboardState);
-        }
+        _frameKeys.Begin(keyboardState, _previousKeyboardState);
+        TrackEscapeHold(keyboardState);
+        RouteKeysAheadOfFocus();
+        RepeatHeldKeys();
+        RouteKeysFromFocus();
+        CloseEverythingOnHeldEscape();
+        RouteHeldKeysToFocusedElement();
+        RouteKeysToInputHandlers();
         RouteTextInputToFocusedElement();
 
         if (keyboardState != _previousKeyboardState)
@@ -538,56 +545,177 @@ public sealed class UiInputController
         SyncTextInput();
     }
 
-    /// <summary>Up, Down and Enter pressed this frame go to an open dropdown before the focused element sees them -- a TextBox under a DropdownField's list must not also move its caret -- Left and Right when they open or close a submenu, and Space and Ctrl+A when they check its options. Returns whether one did.</summary>
-    private bool RouteNavigationKeysToOpenDropdown(KeyboardState keyboardState)
+    /// <summary>
+    /// Offers each key pressed this frame to what has the keyboard whatever is focused: a content drag, the open list, then
+    /// the topmost menu window while focus is outside every menu window.
+    /// </summary>
+    /// <remarks>
+    /// The steps here and in RouteKeysFromFocus are one route: the first that uses a key takes it, and none after it sees the
+    /// key. A key an open list leaves while it takes typed text is Typing: part of what is typed into the list, so neither a
+    /// menu window nor the focused element is offered it.
+    /// </remarks>
+    private void RouteKeysAheadOfFocus()
+    {
+        for (var pressIndex = 0; pressIndex < _frameKeys.PressCount; pressIndex++)
+        {
+            var key = _frameKeys.KeyAt(pressIndex);
+            var isTypedIntoList = _dropdownController is { TakesTypedText: true };
+            if (key == Keys.Escape && TryCancelContentDrag())
+            {
+                _frameKeys.MarkUsed(pressIndex, KeyPressState.Taken);
+                _escapeHoldCloseAllFired = true;
+            }
+            else if (TryOpenListTakesKey(key)
+                || (!isTypedIntoList && TryUnfocusedMenuWindowTakesKey(key)))
+            {
+                _frameKeys.MarkUsed(pressIndex, KeyPressState.Taken);
+            }
+            else if (isTypedIntoList)
+            {
+                _frameKeys.MarkUsed(pressIndex, KeyPressState.Typing);
+            }
+        }
+    }
+
+    /// <summary>Offers each key nothing ahead of focus used to the focused element and its ancestors, then to what Tab and Escape do. One left over is Typing while the focused element takes typed text.</summary>
+    private void RouteKeysFromFocus()
+    {
+        for (var pressIndex = 0; pressIndex < _frameKeys.PressCount; pressIndex++)
+        {
+            var key = _frameKeys.KeyAt(pressIndex);
+            var state = _frameKeys.StateAt(pressIndex);
+            if (state == KeyPressState.Taken)
+            {
+                continue;
+            }
+
+            if (state == KeyPressState.Free && TryFocusedElementTakesKey(key))
+            {
+                _frameKeys.MarkUsed(pressIndex, KeyPressState.Taken);
+            }
+            else if (key == Keys.Tab)
+            {
+                HandleFocusCycling();
+                _frameKeys.MarkUsed(pressIndex, KeyPressState.Taken);
+            }
+            else if (key == Keys.Escape)
+            {
+                HandleEscape();
+                _frameKeys.MarkUsed(pressIndex, KeyPressState.Taken);
+            }
+            else if (state == KeyPressState.Free && _focusedElement is { TakesTypedText: true })
+            {
+                _frameKeys.MarkUsed(pressIndex, KeyPressState.Typing);
+            }
+        }
+    }
+
+    /// <summary>Whether the open list used key: one of its navigation keys, or Escape, which closes its deepest menu and nothing else.</summary>
+    /// <remarks>A TextBox under a DropdownField's list must not also move its caret, and Escape must dismiss a context menu before the menu window it was opened in.</remarks>
+    private bool TryOpenListTakesKey(Keys key)
     {
         if (_dropdownController is not { IsOpen: true } dropdownController)
         {
             return false;
         }
 
-        var tookKey = false;
-        foreach (var key in DropdownNavigationKeys)
+        if (key == Keys.Escape)
         {
-            if (IsKeyPressed(keyboardState, key) && dropdownController.HandleNavigationKey(key, keyboardState.HeldModifiers()))
+            dropdownController.CloseDeepest();
+            return true;
+        }
+
+        return Array.IndexOf(DropdownNavigationKeys, key) >= 0 && dropdownController.HandleNavigationKey(key, _frameKeys.Modifiers);
+    }
+
+    /// <summary>Offers key to the topmost menu window while focus is outside every menu window -- a dialog's Enter presses its default button though nothing in it has focus yet.</summary>
+    private bool TryUnfocusedMenuWindowTakesKey(Keys key) =>
+        key != Keys.Tab
+        && _layers.TopmostMenuWindow is { } menuWindow
+        && (_focusedElement is null || !_layers.IsMenuWindow(_focusedElement.RootElement))
+        && menuWindow.HandleKeyPress(key, _frameKeys.Modifiers);
+
+    /// <summary>Offers key to whichever element holds focus, then, while it isn't taken, to each of its ancestors, nearest first; returns whether one took it.</summary>
+    /// <remarks>
+    /// Nothing goes past an element that keeps its keys (Element.KeepsKeysFromAncestors), or past the focused one while a list
+    /// is open: the list has the keyboard. An element that got focus during this update is offered nothing: the key that moved
+    /// focus to it (Enter in a text box) was already used.
+    /// </remarks>
+    private bool TryFocusedElementTakesKey(Keys key)
+    {
+        if (!TryGetKeyboardElement(out var focused) || !ReferenceEquals(focused, _focusedElementBeforeKeys.Current))
+        {
+            return false;
+        }
+
+        var bubbles = _dropdownController is not { IsOpen: true };
+        for (var element = focused; element is not null; element = bubbles && !element.KeepsKeysFromAncestors ? element.ParentElement : null)
+        {
+            if (element.HandleKeyPress(key, _frameKeys.Modifiers))
             {
-                tookKey = true;
+                if (element == focused && focused.RepeatsWhileHeld(key))
+                {
+                    _repeatingKeys.Add(new RepeatingKey(key, new HeldElement(focused), HeldFrames: 0));
+                }
+
+                return true;
             }
         }
 
-        return tookKey;
+        return false;
+    }
+
+    /// <summary>Presses each held key again, once it is due (KeyRepeat), for the element that took its press.</summary>
+    /// <remarks>
+    /// The repeat ends for good when the key is released, the element loses focus or the keyboard no longer reaches it, or a
+    /// list opens that takes the typing -- so a key held while focus moves never starts acting on what it moved to.
+    /// </remarks>
+    private void RepeatHeldKeys()
+    {
+        for (var index = _repeatingKeys.Count - 1; index >= 0; index--)
+        {
+            var repeating = _repeatingKeys[index];
+            if (_frameKeys.State.IsKeyUp(repeating.Key)
+                || _dropdownController is { TakesTypedText: true }
+                || !TryGetKeyboardElement(out var focused)
+                || !ReferenceEquals(focused, repeating.Element.Current))
+            {
+                _repeatingKeys.RemoveAt(index);
+                continue;
+            }
+
+            var heldFrames = repeating.HeldFrames + 1;
+            _repeatingKeys[index] = repeating with { HeldFrames = heldFrames };
+            if (KeyRepeat.IsDueAt(heldFrames))
+            {
+                focused.HandleKeyPress(repeating.Key, _frameKeys.Modifiers);
+            }
+        }
+    }
+
+    /// <summary>The focused element, when the keyboard reaches it: a view still focused from before a menu window opened must not act behind it.</summary>
+    private bool TryGetKeyboardElement([NotNullWhen(true)] out Element? focused)
+    {
+        focused = _focusedElement;
+        return focused is not null && (!_layers.IsMenuModeActive || IsReachableDuringMenuMode(focused));
     }
 
     private static readonly Keys[] DropdownNavigationKeys = [Keys.Up, Keys.Down, Keys.Home, Keys.End, Keys.Enter, Keys.Left, Keys.Right, Keys.Space, Keys.A];
 
     /// <summary>
-    /// Routes the whole keyboard state to whichever element is focused, once per frame (see
-    /// Window.HandleHotkeys) -- a map view's scroll and zoom keys, or a TextBox's
-    /// arrow-key/Backspace/copy-paste handling (see TextBox.OnHotkeysAction's own doc comment --
-    /// those route through HandleHotkeys, not the discrete key-press path, for held-key repeat).
-    /// UiInputController itself knows nothing about what any element's hotkeys are; it only
-    /// knows which element is focused. While menu mode is active, this is scoped by
-    /// IsReachableDuringMenuMode the same way TryHitTestInteraction already scopes mouse
-    /// hit-testing -- routed if the focused element is actually part of what's currently
-    /// interactive (a TextBox inside an open menu window), skipped otherwise (a view still focused
-    /// from before a menu window opened must not have its hotkeys reach the dimmed world underneath).
+    /// Tells the focused element which keys are down, once per frame (see Element.OnKeysHeldAction) -- a map view
+    /// walking by the keys held. Ahead of the input handlers: the map reads the movement keys before a hotbar key can
+    /// start a dodge along them.
     /// </summary>
-    private void RouteHotkeysToFocusedElement(KeyboardState keyboardState)
+    private void RouteHeldKeysToFocusedElement()
     {
-        if (_focusedElement is not { } focused)
+        if (TryGetKeyboardElement(out var focused) && ReferenceEquals(focused, _focusedElementBeforeKeys.Current))
         {
-            return;
+            focused.HandleKeysHeld(_frameKeys);
         }
-
-        if (_layers.IsMenuModeActive && !IsReachableDuringMenuMode(focused))
-        {
-            return;
-        }
-
-        focused.HandleHotkeys(keyboardState, _previousKeyboardState);
     }
 
-    /// <summary>Whether element -- via its root ancestor, the granularity UiLayerStack's own menu-window/exempt registries track -- is part of what's currently interactive while menu mode is active: an open menu window, a menu-mode-exempt element, or already in the always-reachable User tier. Shared by TryHitTestInteraction (mouse) and RouteHotkeysToFocusedElement (keyboard) so the two can't drift out of sync about what "reachable during menu mode" means.</summary>
+    /// <summary>Whether element -- via its root ancestor, the granularity UiLayerStack's own menu-window/exempt registries track -- is part of what's currently interactive while menu mode is active: an open menu window, a menu-mode-exempt element, or already in the always-reachable User tier. Shared by TryHitTestInteraction (mouse) and TryGetKeyboardElement (keyboard) so the two can't drift out of sync about what "reachable during menu mode" means.</summary>
     private bool IsReachableDuringMenuMode(Element element)
     {
         var root = element.RootElement;
@@ -596,14 +724,9 @@ public sealed class UiInputController
 
     /// <summary>Tab itself must stay unconditional -- it's how focus moves in the first place, so it can never be gated behind already holding focus.</summary>
     /// <remarks>A list the focused control opened (a dropdown, a multi-choice) closes first, choosing nothing: what was already chosen in it stays.</remarks>
-    private void HandleFocusCycling(KeyboardState keyboardState)
+    private void HandleFocusCycling()
     {
-        if (!IsKeyPressed(keyboardState, Keys.Tab))
-        {
-            return;
-        }
-
-        var direction = keyboardState.IsKeyDown(Keys.LeftShift) || keyboardState.IsKeyDown(Keys.RightShift)
+        var direction = (_frameKeys.Modifiers & KeyModifiers.Shift) != 0
             ? -1
             : 1;
         if (_dropdownController is { IsOpen: true } dropdowns && dropdowns.Owner is { } owner && ReferenceEquals(owner, _focusedElement))
@@ -615,12 +738,12 @@ public sealed class UiInputController
         _keyboardFocusedElement = _focusedElement;
     }
 
-    /// <summary>Every input handler's own keys, each frame -- unconditional and edge-triggered like Tab and Escape (no menu-mode gating), told whether a TextBox has focus so typed characters stay typed text.</summary>
-    private void RouteKeysToInputHandlers(KeyboardState keyboardState)
+    /// <summary>Every input handler's own keys, each frame, with no menu-mode gating: the last step of the route, so a handler finds only the presses nothing before it used.</summary>
+    private void RouteKeysToInputHandlers()
     {
         foreach (var handler in _inputHandlers)
         {
-            handler.HandleKeys(keyboardState, _previousKeyboardState, IsTakingTypedText);
+            handler.HandleKeys(_frameKeys);
         }
     }
 
@@ -653,7 +776,7 @@ public sealed class UiInputController
         UiLayer.DynamicHud => EscapeBehavior.CloseableWindows,
         UiLayer.Tooltip => EscapeBehavior.None,
         UiLayer.User => EscapeBehavior.None,
-        // Dismissed by its own dedicated check at the very top of HandleEscape instead, not this
+        // Dismissed ahead of HandleEscape instead (TryOpenListTakesKey), not by this
         // generic per-layer mechanism -- it must take priority over an already-open menu window's
         // own TopmostMenuWindow short-circuit (see HandleEscape), which CloseableWindows here
         // would never actually reach past.
@@ -662,104 +785,91 @@ public sealed class UiInputController
     };
 
     /// <summary>
-    /// Escape must stay unconditional too, the same reasoning as Tab above: broadcast to every
+    /// A fresh Escape that no drag, open list or focused element used. Broadcast to every
     /// BroadcastToElements-layer element (not just whichever holds focus) rather than routed only
     /// to the focused one, since a view with something armed shouldn't have to hold
     /// keyboard focus for Escape to cancel it. No-op by default (Element.OnEscapeAction).
     ///
-    /// A fresh press (the first held frame) also closes the frontmost closeable window across
+    /// It also closes the frontmost closeable window across
     /// every CloseableWindows-layer -- one at a time, same as
-    /// clicking its own close button would (see CloseTopmostClosableWindow). Continuing to hold
-    /// Escape past EscapeHoldCloseAllFrames instead sweeps every closeable window closed at once,
-    /// unconditionally across every layer, via UiLayerStack.CloseAllClosableWindows -- the same
-    /// sweep a host uses for any other "clear everything" trigger -- so a player buried under several popups can clear them all without repeated
-    /// presses.
+    /// clicking its own close button would (see CloseTopmostClosableWindow).
     ///
-    /// A fresh press that cancelled and closed nothing is offered to the input handlers
+    /// One that cancelled and closed nothing is offered to the input handlers
     /// (IUiInputHandler.OnEscapeUnused), and holding it on then closes nothing either, or it would
     /// close what they opened.
     /// </summary>
-    /// <returns>Whether this press cancelled a content drag, which is then all it does (TryCancelContentDrag).</returns>
-    private bool HandleEscape(KeyboardState keyboardState)
+    private void HandleEscape()
     {
-        if (!keyboardState.IsKeyDown(Keys.Escape))
+        foreach (var handler in _inputHandlers)
         {
-            _escapeHeldFrames = 0;
-            _escapeHoldCloseAllFired = false;
-            return false;
+            if (handler.TryConsumeEscape())
+            {
+                return;
+            }
         }
 
-        _escapeHeldFrames++;
-
-        if (_escapeHeldFrames == 1)
+        // While menu mode is active, Escape must not reach through it to Base/StaticHud
+        // elements behind it (a view cancelling whatever is armed) -- that's exactly
+        // the input TryHitTestInteraction already refuses to route to those elements while
+        // menu mode is active, and broadcasting Escape to them here would be the same leak
+        // through a different door.
+        var wasUsed = false;
+        if (!_layers.IsMenuModeActive)
         {
-            if (TryCancelContentDrag())
+            foreach (var layer in UiLayerStack.LayersAscending())
             {
-                _escapeHoldCloseAllFired = true;
-                return true;
-            }
-
-            // An open context menu absorbs Escape entirely, before anything else below -- it
-            // must take priority even over an already-open menu window's own TopmostMenuWindow
-            // short-circuit (CloseTopmostClosableWindow), which would otherwise close the
-            // whole menu window instead of just dismissing a context menu opened from
-            // something inside it. With submenus open, only the deepest closes.
-            if (_dropdownController is { IsOpen: true } dropdownController)
-            {
-                dropdownController.CloseDeepest();
-                return false;
-            }
-
-            foreach (var handler in _inputHandlers)
-            {
-                if (handler.TryConsumeEscape())
+                if ((GetEscapeBehavior(layer) & EscapeBehavior.BroadcastToElements) == 0)
                 {
-                    return false;
+                    continue;
+                }
+
+                foreach (var element in _layers[layer])
+                {
+                    wasUsed |= element.HandleEscape();
                 }
             }
-
-            // While menu mode is active, Escape must not reach through it to Base/StaticHud
-            // elements behind it (a view cancelling whatever is armed) -- that's exactly
-            // the input TryHitTestInteraction already refuses to route to those elements while
-            // menu mode is active, and broadcasting Escape to them here would be the same leak
-            // through a different door.
-            var wasUsed = false;
-            if (!_layers.IsMenuModeActive)
-            {
-                foreach (var layer in UiLayerStack.LayersAscending())
-                {
-                    if ((GetEscapeBehavior(layer) & EscapeBehavior.BroadcastToElements) == 0)
-                    {
-                        continue;
-                    }
-
-                    foreach (var element in _layers[layer])
-                    {
-                        wasUsed |= element.HandleEscape();
-                    }
-                }
-            }
-
-            wasUsed |= CloseTopmostClosableWindow();
-            if (!wasUsed)
-            {
-                _escapeHoldCloseAllFired = true;
-                foreach (var handler in _inputHandlers)
-                {
-                    handler.OnEscapeUnused();
-                }
-            }
-
-            return false;
         }
 
-        if (!_escapeHoldCloseAllFired && _escapeHeldFrames >= EscapeHoldCloseAllFrames)
+        wasUsed |= CloseTopmostClosableWindow();
+        if (wasUsed)
         {
-            _escapeHoldCloseAllFired = true;
-            _layers.CloseAllClosableWindows(ClosableWindowSweep.Everything);
+            return;
         }
 
-        return false;
+        _escapeHoldCloseAllFired = true;
+        foreach (var handler in _inputHandlers)
+        {
+            handler.OnEscapeUnused();
+        }
+    }
+
+    private void TrackEscapeHold(KeyboardState keyboardState)
+    {
+        if (keyboardState.IsKeyDown(Keys.Escape))
+        {
+            _escapeHeldFrames++;
+            return;
+        }
+
+        _escapeHeldFrames = 0;
+        _escapeHoldCloseAllFired = false;
+    }
+
+    /// <summary>
+    /// Holding Escape past EscapeHoldCloseAllFrames sweeps every closeable window closed at once,
+    /// unconditionally across every layer, via UiLayerStack.CloseAllClosableWindows -- the same
+    /// sweep a host uses for any other "clear everything" trigger -- so a player buried under several popups can clear them all without repeated
+    /// presses. Not when the press cancelled a drag or found nothing to do.
+    /// </summary>
+    private void CloseEverythingOnHeldEscape()
+    {
+        if (_escapeHoldCloseAllFired || _escapeHeldFrames < EscapeHoldCloseAllFrames)
+        {
+            return;
+        }
+
+        _escapeHoldCloseAllFired = true;
+        _layers.CloseAllClosableWindows(ClosableWindowSweep.Everything);
     }
 
     /// <summary>
@@ -2083,68 +2193,11 @@ public sealed class UiInputController
         return true;
     }
 
-    /// <summary>Offers every key newly pressed this frame to whichever element holds focus, then, while it isn't taken, to each of its ancestors, nearest first. Tab is excluded since it's already claimed above for focus-cycling.</summary>
-    /// <remarks>
-    /// While a dropdown list is open no key goes past the focused element: the open list has the keyboard, so nothing
-    /// around it acts on a key meant for it. Skipped when the keyboard is unchanged since last frame -- nothing can be
-    /// newly pressed then, and GetPressedKeys allocates an array every call.
-    ///
-    /// While a menu window is open and focus is outside every menu window (nothing focused, or something behind), a key is
-    /// offered to the topmost menu window first -- a dialog's Enter presses its default button though nothing in it has
-    /// focus yet -- and goes on to the focused element only when the menu window doesn't take it.
-    ///
-    /// An element that got focus during this update is offered nothing: the key that moved focus to it (Enter in a text
-    /// box) was already used.
-    /// </remarks>
-    private void RouteKeyPressesToFocusedElement(KeyboardState keyboardState)
-    {
-        if (keyboardState == _previousKeyboardState)
-        {
-            return;
-        }
-
-        var unfocusedMenuWindow = _layers.TopmostMenuWindow is { } menuWindow && (_focusedElement is null || !_layers.IsMenuWindow(_focusedElement.RootElement))
-            ? menuWindow
-            : null;
-        if (_focusedElement is null && unfocusedMenuWindow is null)
-        {
-            return;
-        }
-
-        var modifiers = keyboardState.HeldModifiers();
-        foreach (var key in keyboardState.GetPressedKeys())
-        {
-            if (key == Keys.Tab || _previousKeyboardState.IsKeyDown(key))
-            {
-                continue;
-            }
-
-            if (unfocusedMenuWindow is not null && unfocusedMenuWindow.HandleKeyPress(key, modifiers))
-            {
-                continue;
-            }
-
-            if (!ReferenceEquals(_focusedElement, _focusedElementBeforeKeys.Current))
-            {
-                continue;
-            }
-
-            var bubbles = _dropdownController is not { IsOpen: true };
-            for (var element = _focusedElement; element is not null; element = bubbles ? element.ParentElement : null)
-            {
-                if (element.HandleKeyPress(key, modifiers))
-                {
-                    break;
-                }
-            }
-        }
-    }
-
     /// <summary>
     /// Drains characters buffered by OnTextInput (see the constructor's TextInputEXT
     /// subscription) to an open list searching by them (DropdownController.TakesTypedText), else
     /// to whichever element holds focus. A separate buffer-then-drain step,
-    /// unlike RouteKeyPressesToFocusedElement's direct poll of KeyboardState, because
+    /// unlike the key route's direct poll of KeyboardState, because
     /// TextInputEXT.TextInput is an event, not a per-frame state snapshot -- characters can
     /// arrive between Update calls and need to be collected rather than read live. They go on
     /// as one text: the event raises each half of an emoji's surrogate pair on its own, and a
@@ -2169,7 +2222,7 @@ public sealed class UiInputController
             return;
         }
 
-        if (_focusedElement is { } focused && (!_layers.IsMenuModeActive || IsReachableDuringMenuMode(focused)))
+        if (TryGetKeyboardElement(out var focused))
         {
             focused.HandleTextInput(typedText);
         }
@@ -2517,6 +2570,4 @@ public sealed class UiInputController
 
         return MouseCursor.Arrow;
     }
-
-    private bool IsKeyPressed(KeyboardState current, Keys key) => Window.WasKeyPressed(current, _previousKeyboardState, key);
 }

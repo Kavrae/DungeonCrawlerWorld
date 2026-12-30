@@ -425,15 +425,6 @@ public sealed class ListView(ElementServices services)
     /// <summary>The text Ctrl+C puts on the clipboard for rows: each row's (ClipboardTextOf) on a line of its own, in the order given.</summary>
     public static string ClipboardTextOf(IEnumerable<ListViewRow> rows) => string.Join('\n', rows.Select(ClipboardTextOf));
 
-    protected override void OnHotkeysAction(KeyboardState keyboardState, KeyboardState previousKeyboardState)
-    {
-        var isControlHeld = keyboardState.IsKeyDown(Keys.LeftControl) || keyboardState.IsKeyDown(Keys.RightControl);
-        if (isControlHeld && _selection.Count > 0 && WasKeyPressed(keyboardState, previousKeyboardState, Keys.C))
-        {
-            SystemClipboard.Instance.SetText(ClipboardTextOf(SelectedRows));
-        }
-    }
-
     public override bool IsTabStart => Enabled;
 
     /// <summary>Typed characters search its rows while it is focused and enabled and has some.</summary>
@@ -474,7 +465,7 @@ public sealed class ListView(ElementServices services)
     /// <summary>
     /// The list's moves (ListKeyNavigation), a page being the rows the list shows at once, with Shift and Ctrl as
     /// ListSelection says; Enter activates the focused row; in a Multiple list Ctrl+A selects every row, Ctrl+Space
-    /// toggles the focused one and Escape keeps only it; Space during a type-ahead search is part of it.
+    /// toggles the focused one and Escape keeps only it; Ctrl+C copies the selected rows; Space during a type-ahead search is part of it.
     /// </summary>
     protected override bool OnKeyPressAction(Keys key)
     {
@@ -482,6 +473,12 @@ public sealed class ListView(ElementServices services)
         if (key == Keys.Enter && _selection.Focused is { } activated)
         {
             RowActivated?.Invoke(activated);
+            return true;
+        }
+
+        if (key == Keys.C && control && _selection.Count > 0)
+        {
+            SystemClipboard.Instance.SetText(ClipboardTextOf(SelectedRows));
             return true;
         }
 

@@ -77,9 +77,6 @@ public sealed class ContentEditing(ContentWorkspace workspace, Action<GameSessio
     /// <summary>Commits text typed in the open tab's inspector, so what looks for changes sees it.</summary>
     public void CommitTypedText() => _fieldText?.CommitUncommitted();
 
-    /// <summary>Whether a field of the open tab's inspector holds focus.</summary>
-    public bool IsFieldFocused => _fieldText?.IsFieldFocused == true;
-
     /// <summary>Asks check before every save and publish that goes through the ...Checked methods.</summary>
     public void AddSaveCheck(IContentSaveCheck check) => _saveChecks.Add(check);
 

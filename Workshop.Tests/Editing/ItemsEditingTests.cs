@@ -529,8 +529,6 @@ internal sealed class TypedText : IUncommittedFieldText
     public bool RevertUncommitted() => true;
 
     public bool CommitUncommitted() => true;
-
-    public bool IsFieldFocused => true;
 }
 
 /// <summary>A table's tab, recording which record it was asked to show and which field to focus.</summary>

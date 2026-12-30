@@ -2,8 +2,8 @@
 
 ## Text input + Text Input Enhanced Features
 
-- `TextBox : TextWindow` (reuses wrap/scroll/draw). Three input hooks: `OnTextInputAction` (typed
-  chars, via FNA `TextInputEXT.TextInput`), `OnKeyPressAction` (Backspace), `OnHotkeysAction` (Enter,
+- `TextBox : TextWindow` (reuses wrap/scroll/draw). Two input hooks: `OnTextInputAction` (typed
+  chars, via FNA `TextInputEXT.TextInput`) and `OnKeyPressAction` (every caret and editing key, Enter, and
   Shift+Enter for multiline). `TextSubmitted` event; auto-focus-redirect into a window's first TextBox
   (`Window.NextTextBoxAfter`).
 - Enhanced: cursor-addressable editing, arrow-nav (incl. word/line jump), click/double/triple-click

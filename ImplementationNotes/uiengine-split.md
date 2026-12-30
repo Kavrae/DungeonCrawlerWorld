@@ -56,7 +56,7 @@ FontStashSharp; Presentation, the exe and Tests reference it.
 - **Subclasses outside UIEngine get hooks, not state.** `InspectionWindow` sized its minimized bar by writing `Element`'s
   internal state objects; it now calls `Window.ApplyMinimizedSize(headerWidth, windowWidth)`, which `Window`'s own
   `RecalculateMinimizedSize` uses too. Members Presentation already used became `public` (`Element.FontService`,
-  `ElementPoolService`, `LabelRenderer`, `SetBounds`, `WasKeyPressed`, `Window.BuildTitleButton`,
+  `ElementPoolService`, `LabelRenderer`, `SetBounds`, `Window.BuildTitleButton`,
   `UiInputController.DoubleClickWindowFrames`, `WindowPalette`, `WindowChrome`); `SettleScrollbarsOutsideMeasure` became
   `protected`.
 - **Tests.** Framework tests and their helpers (`TestFonts`, `TestSprites`, `TestElementPoolServiceFactory`) live in

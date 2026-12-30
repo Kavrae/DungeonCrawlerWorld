@@ -52,7 +52,7 @@ public sealed class SliderTests
         _harness.Input.FocusElement(slider);
         for (var frame = 0; frame < frames; frame++)
         {
-            slider.HandleHotkeys(new KeyboardState(key), frame == 0 ? new KeyboardState() : new KeyboardState(key));
+            _harness.Input.Update(new KeyboardState(key), new MouseState());
         }
     }
 

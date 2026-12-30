@@ -195,10 +195,6 @@ public static class ShellBootstrapper
         inputController.FocusElement(mapWindow);
         optionsMenu.FocusElement = inputController.FocusElement;
 
-        // See MapWindow.IsTakingTypedText's own doc comment -- Space must not pause the game
-        // while typed characters are going to a text box or an open list's type-ahead search.
-        mapWindow.IsTakingTypedText = () => inputController.IsTakingTypedText;
-
         // A notification popping up (fresh, or promoted from the unread queue) takes focus --
         // see NotificationCenter.ActiveNotificationOpened.
         notificationCenter.ActiveNotificationOpened += notificationWindow => inputController.FocusElement(notificationWindow);

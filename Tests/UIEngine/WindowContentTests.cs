@@ -20,7 +20,6 @@ public sealed class WindowContentTests
         public int UpdateCount { get; private set; }
         public int DrawContentCount { get; private set; }
         public List<Keys> PressedKeys { get; } = [];
-        public int HandleHotkeysCount { get; private set; }
         public List<char> TypedCharacters { get; } = [];
 
         public void Initialize(Window hostWindow) => InitializedWith = hostWindow;
@@ -31,7 +30,6 @@ public sealed class WindowContentTests
             PressedKeys.Add(key);
             return true;
         }
-        public void HandleHotkeys(KeyboardState keyboardState, KeyboardState previousKeyboardState) => HandleHotkeysCount++;
         public void HandleTextInput(string text) => TypedCharacters.AddRange(text);
     }
 
@@ -101,30 +99,6 @@ public sealed class WindowContentTests
         window.Initialize();
 
         window.HandleKeyPress(Keys.A);
-    }
-
-    [TestMethod]
-    public void HandleHotkeys_ContentAttached_IsForwardedByDefaultVirtualMethod()
-    {
-        var windowService = CreateWindowService();
-        var window = windowService.CreateElement<Window>(null, new ElementOptions());
-        var content = new RecordingContent();
-        window.SetContent(content);
-        window.Initialize();
-
-        window.HandleHotkeys(new KeyboardState(), new KeyboardState());
-
-        Assert.AreEqual(1, content.HandleHotkeysCount);
-    }
-
-    [TestMethod]
-    public void Window_WithNoContentAttached_HandleHotkeysDoesNotThrow()
-    {
-        var windowService = CreateWindowService();
-        var window = windowService.CreateElement<Window>(null, new ElementOptions());
-        window.Initialize();
-
-        window.HandleHotkeys(new KeyboardState(), new KeyboardState());
     }
 
     [TestMethod]

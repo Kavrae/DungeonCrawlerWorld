@@ -27,7 +27,6 @@ public sealed class Slider(ElementServices services)
     private const float DisabledOpacity = 0.45f;
     private const int FocusBorderGap = 2;
 
-    private readonly KeyRepeat _keyRepeat = new();
     private SliderScale _scale = new(0, 1, 1);
     private Func<double, FormattedText>? _formatValue;
     private FontStashTextMeasurer _valueTextMeasurer = null!;
@@ -65,18 +64,13 @@ public sealed class Slider(ElementServices services)
         ContentPadding = Vector2.Zero;
         ValueTextColor = WindowPalette.ControlLabelTextColor;
         AccentColor = WindowPalette.ToggleOnColor;
-        _keyRepeat.Clear();
         _isDragging = false;
         _hasUnsettledChange = false;
         FocusChanged += _ =>
         {
-            if (!IsFocused)
+            if (!IsFocused && !_isDragging)
             {
-                _keyRepeat.Clear();
-                if (!_isDragging)
-                {
-                    Commit();
-                }
+                Commit();
             }
         };
     }
@@ -235,44 +229,42 @@ public sealed class Slider(ElementServices services)
         return true;
     }
 
-    /// <summary>Takes the slider's own keys, which OnHotkeysAction acts on, so nothing around it acts on them too.</summary>
-    protected override bool OnKeyPressAction(Keys key) =>
-        key is Keys.Left or Keys.Right or Keys.Up or Keys.Down or Keys.PageUp or Keys.PageDown or Keys.Home or Keys.End || base.OnKeyPressAction(key);
-
-    protected override void OnHotkeysAction(KeyboardState keyboardState, KeyboardState previousKeyboardState)
+    /// <summary>The arrows step the value, Page Up and Page Down by a page, and Home and End go to its limits. Its keys are taken even when it can't act on them, so nothing around it does.</summary>
+    protected override bool OnKeyPressAction(Keys key)
     {
-        base.OnHotkeysAction(keyboardState, previousKeyboardState);
-
-        if (!Enabled || _isDragging)
+        double? target = key switch
         {
-            return;
+            Keys.Right or Keys.Up => _scale.StepFrom(Value, 1),
+            Keys.Left or Keys.Down => _scale.StepFrom(Value, -1),
+            Keys.PageUp => _scale.StepFrom(Value, _scale.StepsPerPage),
+            Keys.PageDown => _scale.StepFrom(Value, -_scale.StepsPerPage),
+            Keys.Home => _scale.Minimum,
+            Keys.End => _scale.Maximum,
+            _ => null,
+        };
+        if (target is not { } value)
+        {
+            return base.OnKeyPressAction(key);
         }
 
-        var steps = StepsFrom(Keys.Right, 1, keyboardState) + StepsFrom(Keys.Up, 1, keyboardState)
-            + StepsFrom(Keys.Left, -1, keyboardState) + StepsFrom(Keys.Down, -1, keyboardState)
-            + StepsFrom(Keys.PageUp, _scale.StepsPerPage, keyboardState) + StepsFrom(Keys.PageDown, -_scale.StepsPerPage, keyboardState);
-        if (steps != 0)
+        if (Enabled && !_isDragging)
         {
-            ChangeValue(_scale.StepFrom(Value, steps));
+            ChangeValue(value);
         }
 
-        if (WasKeyPressed(keyboardState, previousKeyboardState, Keys.Home))
-        {
-            ChangeValue(_scale.Minimum);
-        }
+        return true;
+    }
 
-        if (WasKeyPressed(keyboardState, previousKeyboardState, Keys.End))
-        {
-            ChangeValue(_scale.Maximum);
-        }
+    protected internal override bool RepeatsWhileHeld(Keys key) => key is Keys.Left or Keys.Right or Keys.Up or Keys.Down or Keys.PageUp or Keys.PageDown;
 
-        if (_hasUnsettledChange && !IsAnySliderKeyDown(keyboardState))
+    /// <summary>Settles on the value once every key that changes it is up.</summary>
+    protected override void OnKeysHeldAction(FrameKeys keys)
+    {
+        if (Enabled && !_isDragging && _hasUnsettledChange && !IsAnySliderKeyDown(keys.State))
         {
             Commit();
         }
     }
-
-    private int StepsFrom(Keys key, int steps, KeyboardState keyboardState) => _keyRepeat.ShouldFire(key, keyboardState) ? steps : 0;
 
     private static bool IsAnySliderKeyDown(KeyboardState keyboardState) =>
         keyboardState.IsKeyDown(Keys.Left) || keyboardState.IsKeyDown(Keys.Right)

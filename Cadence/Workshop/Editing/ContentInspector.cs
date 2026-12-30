@@ -512,8 +512,6 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
 
     private bool _isCommittingTypedText;
 
-    public bool IsFieldFocused => FocusedPath is not null || PickerElements().Any(static element => element.IsFocused);
-
     /// <summary>Everything the previews and pickers were filled with, whose fields are no rows of the inspector's own.</summary>
     private IEnumerable<Element> PickerElements() => _decorations.SelectMany(static decoration => DescendantsOf(decoration.Host));
 
@@ -1512,6 +1510,7 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
         var row = elementPool.CreateElement<FieldRow>(host, RowOptions(FieldRow.HeightOf(description), WindowPalette.PanelBackgroundColor));
         row.Configure(description, value);
         host.AddChild(row);
+        LeaveUndoToTheEditing(row);
         _rowsByPath[path.Text] = row;
         row.RevertRequested += () => RequestRevertOf(row);
         return row;
@@ -1833,7 +1832,17 @@ public sealed class ContentInspector(ElementPoolService elementPool, ContentType
             if (ElementAt(document.RootElement, objectPath) is { ValueKind: JsonValueKind.Object } objectJson)
             {
                 decoration.Fill(host, objectJson, host.ContentSize.X);
+                LeaveUndoToTheEditing(host);
             }
+        }
+    }
+
+    /// <summary>Undo in the text boxes under element is the record's: it puts back what is typed (RevertUncommitted), else takes back the last edit.</summary>
+    private static void LeaveUndoToTheEditing(Element element)
+    {
+        foreach (var textBox in DescendantsOf(element).OfType<TextBox>())
+        {
+            textBox.LeavesUndoToOwner = true;
         }
     }
 

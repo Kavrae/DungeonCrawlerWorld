@@ -6,12 +6,9 @@ using UIEngine.UI.ColorPalettes;
 namespace Tests.UIEngine;
 
 /// <summary>
-/// TextBox's own behavior in isolation, via its internal HandleTextInput/HandleHotkeys hooks
+/// TextBox's own behavior in isolation, via its internal HandleTextInput/HandleKeyPress hooks
 /// directly (see Window's InternalsVisibleTo) -- independent of UiInputController's routing,
-/// which has its own coverage in UiInputControllerTests. Backspace/Delete/Left/Right/Up/Down
-/// all route through HandleHotkeys now, not HandleKeyPress, since they need the full
-/// KeyboardState for held-key repeat (see TextBox.ShouldFire) -- a single HandleHotkeys call
-/// with the key held fires exactly once, the same as the old edge-triggered HandleKeyPress did.
+/// which has its own coverage in KeyRouteTests and UiInputControllerTests.
 /// </summary>
 [TestClass]
 [DoNotParallelize]
@@ -73,7 +70,7 @@ public sealed class TextBoxTests
         textBox.HandleTextInput("h");
         textBox.HandleTextInput("i");
 
-        textBox.HandleHotkeys(new KeyboardState(Keys.Back), new KeyboardState());
+        textBox.PressKeys(Keys.Back);
 
         Assert.AreEqual("h", textBox.OriginalText);
     }
@@ -83,7 +80,7 @@ public sealed class TextBoxTests
     {
         var textBox = CreateTextBox(CreateWindowService());
 
-        textBox.HandleHotkeys(new KeyboardState(Keys.Back), new KeyboardState());
+        textBox.PressKeys(Keys.Back);
 
         Assert.AreEqual(string.Empty, textBox.OriginalText);
     }
@@ -97,7 +94,7 @@ public sealed class TextBoxTests
         string? submitted = null;
         textBox.TextSubmitted += text => submitted = text;
 
-        textBox.HandleHotkeys(new KeyboardState(Keys.Enter), new KeyboardState());
+        textBox.PressKeys(Keys.Enter);
 
         Assert.AreEqual("hi", submitted);
     }
@@ -110,7 +107,7 @@ public sealed class TextBoxTests
         var submitted = false;
         textBox.TextSubmitted += _ => submitted = true;
 
-        textBox.HandleHotkeys(new KeyboardState(Keys.Enter, Keys.LeftShift), new KeyboardState());
+        textBox.PressKeys(Keys.Enter, Keys.LeftShift);
 
         Assert.AreEqual("h\n", textBox.OriginalText);
         Assert.IsFalse(submitted);
@@ -124,7 +121,7 @@ public sealed class TextBoxTests
         string? submitted = null;
         textBox.TextSubmitted += text => submitted = text;
 
-        textBox.HandleHotkeys(new KeyboardState(Keys.Enter, Keys.LeftShift), new KeyboardState());
+        textBox.PressKeys(Keys.Enter, Keys.LeftShift);
 
         Assert.AreEqual("h", submitted);
         Assert.AreEqual("h", textBox.OriginalText);
@@ -139,7 +136,7 @@ public sealed class TextBoxTests
         var textBox = CreateTextBox(CreateWindowService(), multiline: true);
 
         textBox.HandleTextInput("h");
-        textBox.HandleHotkeys(new KeyboardState(Keys.Enter, Keys.LeftShift), new KeyboardState());
+        textBox.PressKeys(Keys.Enter, Keys.LeftShift);
         textBox.HandleTextInput("i");
 
         Assert.AreEqual("h\ni", textBox.TextLayout.ShownText);
@@ -161,7 +158,7 @@ public sealed class TextBoxTests
         var textBox = CreateGrowableMultilineTextBox(CreateWindowService(), maximumHeight: 1000);
         var twoLineHeight = textBox.CurrentSize.Y;
 
-        textBox.HandleHotkeys(new KeyboardState(Keys.Enter, Keys.LeftShift), new KeyboardState());
+        textBox.PressKeys(Keys.Enter, Keys.LeftShift);
 
         Assert.AreEqual(twoLineHeight, textBox.CurrentSize.Y);
     }
@@ -172,8 +169,8 @@ public sealed class TextBoxTests
         var textBox = CreateGrowableMultilineTextBox(CreateWindowService(), maximumHeight: 1000);
         var twoLineHeight = textBox.CurrentSize.Y;
 
-        textBox.HandleHotkeys(new KeyboardState(Keys.Enter, Keys.LeftShift), new KeyboardState());
-        textBox.HandleHotkeys(new KeyboardState(Keys.Enter, Keys.LeftShift), new KeyboardState());
+        textBox.PressKeys(Keys.Enter, Keys.LeftShift);
+        textBox.PressKeys(Keys.Enter, Keys.LeftShift);
 
         Assert.AreEqual(twoLineHeight + textBox.ContentFont.LineHeight, textBox.CurrentSize.Y);
     }
@@ -188,7 +185,7 @@ public sealed class TextBoxTests
 
         for (var index = 0; index < 4; index++)
         {
-            textBox.HandleHotkeys(new KeyboardState(Keys.Enter, Keys.LeftShift), new KeyboardState());
+            textBox.PressKeys(Keys.Enter, Keys.LeftShift);
         }
 
         Assert.AreEqual(threeLineCap, textBox.CurrentSize.Y);
@@ -245,8 +242,8 @@ public sealed class TextBoxTests
 
         Assert.IsLessThan(600, shrunkParentHeight);
 
-        textBox.HandleHotkeys(new KeyboardState(Keys.Enter, Keys.LeftShift), new KeyboardState());
-        textBox.HandleHotkeys(new KeyboardState(Keys.Enter, Keys.LeftShift), new KeyboardState());
+        textBox.PressKeys(Keys.Enter, Keys.LeftShift);
+        textBox.PressKeys(Keys.Enter, Keys.LeftShift);
 
         Assert.IsGreaterThan(shrunkParentHeight, parent.CurrentSize.Y);
     }
@@ -282,9 +279,9 @@ public sealed class TextBoxTests
         textBox.IsReadOnly = true;
 
         textBox.HandleTextInput("x");
-        textBox.HandleHotkeys(new KeyboardState(Keys.Back), new KeyboardState());
-        textBox.HandleHotkeys(new KeyboardState(Keys.Home), new KeyboardState());
-        textBox.HandleHotkeys(new KeyboardState(Keys.Delete), new KeyboardState());
+        textBox.PressKeys(Keys.Back);
+        textBox.PressKeys(Keys.Home);
+        textBox.PressKeys(Keys.Delete);
         Assert.AreEqual("fixed", textBox.OriginalText);
 
         textBox.SetText("replaced");
@@ -299,9 +296,9 @@ public sealed class TextBoxTests
         textBox.Enabled = false;
 
         textBox.HandleTextInput("x");
-        textBox.HandleHotkeys(new KeyboardState(Keys.Back), new KeyboardState());
-        textBox.HandleHotkeys(new KeyboardState(Keys.Home), new KeyboardState());
-        textBox.HandleHotkeys(new KeyboardState(Keys.Delete), new KeyboardState());
+        textBox.PressKeys(Keys.Back);
+        textBox.PressKeys(Keys.Home);
+        textBox.PressKeys(Keys.Delete);
         Assert.AreEqual("fixed", textBox.OriginalText);
 
         var options = textBox.BuildContextMenuOptions();
@@ -323,7 +320,7 @@ public sealed class TextBoxTests
         var textBox = CreateTextBox(CreateWindowService());
         textBox.SetText("copy me");
         textBox.IsReadOnly = true;
-        textBox.HandleHotkeys(new KeyboardState(Keys.LeftControl, Keys.A), new KeyboardState());
+        textBox.PressKeys(Keys.LeftControl, Keys.A);
 
         var options = textBox.BuildContextMenuOptions();
 
@@ -339,7 +336,7 @@ public sealed class TextBoxTests
         var textBox = CreateTextBox(CreateWindowService());
         textBox.HandleTextInput("h");
         textBox.HandleTextInput("i");
-        textBox.HandleHotkeys(new KeyboardState(Keys.LeftControl, Keys.A), new KeyboardState());
+        textBox.PressKeys(Keys.LeftControl, Keys.A);
 
         var options = textBox.BuildContextMenuOptions();
 
@@ -354,7 +351,7 @@ public sealed class TextBoxTests
         var textBox = CreateTextBox(CreateWindowService());
         textBox.HandleTextInput("h");
         textBox.HandleTextInput("i");
-        textBox.HandleHotkeys(new KeyboardState(Keys.LeftControl, Keys.A), new KeyboardState());
+        textBox.PressKeys(Keys.LeftControl, Keys.A);
 
         textBox.BuildContextMenuOptions()[0].OnSelect();
 

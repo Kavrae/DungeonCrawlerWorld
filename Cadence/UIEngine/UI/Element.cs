@@ -1221,7 +1221,7 @@ public class Element(ElementServices services)
         return new Rectangle(screenRectangle.X - (int)origin.X, screenRectangle.Y - (int)origin.Y, screenRectangle.Width, screenRectangle.Height);
     }
 
-    /// <summary>Offers a key newly pressed this frame to this element, while it or a descendant holds focus; returns whether it took it -- see UiInputController.RouteKeyPressesToFocusedElement.</summary>
+    /// <summary>Offers a key newly pressed this frame to this element, while it or a descendant holds focus; returns whether it took it -- see UiInputController.TryFocusedElementTakesKey.</summary>
     internal bool HandleKeyPress(Keys key, KeyModifiers modifiers = KeyModifiers.None)
     {
         InputModifiers = modifiers;
@@ -1234,6 +1234,12 @@ public class Element(ElementServices services)
     /// <summary>A key newly pressed while this element or a descendant holds focus; returns whether it was taken. A key the focused element doesn't take is offered to each ancestor in turn, nearest first.</summary>
     /// <remarks>Runs OnKeyPressed by default; an override that takes nothing calls base, so the owner's handler still runs.</remarks>
     protected virtual bool OnKeyPressAction(Keys key) => OnKeyPressed is { } onKeyPressed && onKeyPressed(key);
+
+    /// <summary>Whether a key this element is offered and doesn't take goes no further, rather than on to its ancestors.</summary>
+    public virtual bool KeepsKeysFromAncestors => false;
+
+    /// <summary>Whether holding key presses it again, after a delay and then at a steady rate (KeyRepeat), for as long as this element keeps focus; only for a key it took.</summary>
+    protected internal virtual bool RepeatsWhileHeld(Keys key) => false;
 
     /// <summary>What the element's owner does with a key pressed while focus is on the element or inside it, returning whether it took the key; null for nothing.</summary>
     /// <remarks>A settable hook like OnRightClicked, cleared when the element closes.</remarks>
@@ -1263,19 +1269,12 @@ public class Element(ElementServices services)
         }
     }
 
-    /// <summary>
-    /// Routes the whole keyboard state to this window once per frame while it holds focus --
-    /// see UiInputController.RouteHotkeysToFocusedWindow. Unlike HandleKeyPress (one discrete
-    /// key-press event at a time), this is for windows whose own hotkeys need continuous or
-    /// combined multi-key state (scrolling by WASD reads all four keys'
-    /// down-state together rather than reacting to one press event).
-    /// </summary>
-    internal void HandleHotkeys(KeyboardState keyboardState, KeyboardState previousKeyboardState) => OnHotkeysAction(keyboardState, previousKeyboardState);
+    /// <summary>Tells this element which keys are down, once per frame while it holds focus -- see UiInputController.RouteHeldKeysToFocusedElement.</summary>
+    internal void HandleKeysHeld(FrameKeys keys) => OnKeysHeldAction(keys);
 
-    protected virtual void OnHotkeysAction(KeyboardState keyboardState, KeyboardState previousKeyboardState) { }
+    /// <summary>Every frame while this element holds focus, after the frame's key presses: for what depends on which keys are down together or for how long, such as walking by WASD. A key that does something when pressed belongs in OnKeyPressAction.</summary>
+    protected virtual void OnKeysHeldAction(FrameKeys keys) { }
 
-    /// <summary>Shared "newly pressed this frame" edge-detection for OnHotkeysAction overrides and UiInputController's own Tab handling.</summary>
-    public static bool WasKeyPressed(KeyboardState current, KeyboardState previous, Keys key) => current.IsKeyDown(key) && previous.IsKeyUp(key);
 
     /// <summary>
     /// Fires once when a right-mouse-button drag starts over this window -- see
@@ -1294,7 +1293,7 @@ public class Element(ElementServices services)
     /// from where the drag started, not since the last frame) to whichever window the drag
     /// started over -- see UiInputController's right-button state machine and
     /// HandleRightDragStart. No-op by default (a map view pans its camera
-    /// here); unlike HandleHotkeys this doesn't depend on focus, since a drag-to-pan gesture
+    /// here); unlike HandleKeysHeld this doesn't depend on focus, since a drag-to-pan gesture
     /// shouldn't require clicking to focus a window first.
     /// </summary>
     internal void HandleRightDrag(Vector2 totalPixelDeltaSinceStart) => OnRightDragAction(totalPixelDeltaSinceStart);
@@ -1401,7 +1400,7 @@ public class Element(ElementServices services)
     /// Routes the text typed in a frame (shifted case, punctuation, OS keyboard layout) to
     /// this element while it holds focus -- see UiInputController.RouteTextInputToFocusedElement.
     /// It all arrives at once and never holds half a surrogate pair, so an emoji is never seen in part.
-    /// Neither HandleKeyPress (raw Keys values) nor HandleHotkeys (modifier-aware combos) can
+    /// HandleKeyPress (raw Keys values) can't
     /// deliver real characters; this is fed from FNA's TextInputEXT.
     /// </summary>
     internal void HandleTextInput(string text) => OnTextInputAction(text);

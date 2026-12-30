@@ -14,7 +14,7 @@ GameLoop code) -- built in a past session, just never reflected back into the TO
   Ability Score, the options menu and its Settings window). A future Equipment window needs zero new modality code.
 - Input blocking, gated by `IsMenuModeActive`: mouse (`TryHitTestInteraction` -- only ContextMenu tier,
   open menu windows, `User`/`Tooltip`, and `MarkMenuModeExempt` elements are reachable), keyboard
-  (`RouteHotkeysToFocusedElement` via `IsReachableDuringMenuMode`), Escape (`BroadcastToElements` sweep
+  (`TryGetKeyboardElement` via `IsReachableDuringMenuMode`: presses and held keys alike), Escape (`BroadcastToElements` sweep
   skipped).
 - Dim: `MenuModeDimRenderer.Draw` -- one `Color.Black * 0.55f` full-viewport quad, drawn by
   `UiLayerHost.Draw` right before `Layers.BottommostMenuWindow`.

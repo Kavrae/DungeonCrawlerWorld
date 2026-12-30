@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
+using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.UI.ColorPalettes;
 using UIEngine.UI.Content;
@@ -102,33 +103,34 @@ public sealed class NumericField(ElementServices services, CursorTextContent? cu
         return true;
     }
 
-    protected override void OnHotkeysAction(KeyboardState keyboardState, KeyboardState previousKeyboardState)
+    protected override bool OnKeyPressAction(Keys key)
     {
-        var shiftHeld = keyboardState.IsKeyDown(Keys.LeftShift) || keyboardState.IsKeyDown(Keys.RightShift);
-        if (AcceptsEdits && !shiftHeld && WasKeyPressed(keyboardState, previousKeyboardState, Keys.Home))
+        if (!AcceptsEdits)
         {
-            SetValueFromKey(_minimum);
-            return;
+            return base.OnKeyPressAction(key);
         }
 
-        if (AcceptsEdits && !shiftHeld && WasKeyPressed(keyboardState, previousKeyboardState, Keys.End))
+        var isShiftHeld = (InputModifiers & KeyModifiers.Shift) != 0;
+        switch (key)
         {
-            SetValueFromKey(_maximum);
-            return;
+            case Keys.Home when !isShiftHeld:
+                SetValueFromKey(_minimum);
+                return true;
+            case Keys.End when !isShiftHeld:
+                SetValueFromKey(_maximum);
+                return true;
+            case Keys.Up:
+                StepBy(1);
+                return true;
+            case Keys.Down:
+                StepBy(-1);
+                return true;
+            default:
+                return base.OnKeyPressAction(key);
         }
-
-        if (ShouldFire(Keys.Up, keyboardState) && AcceptsEdits)
-        {
-            StepBy(1);
-        }
-
-        if (ShouldFire(Keys.Down, keyboardState) && AcceptsEdits)
-        {
-            StepBy(-1);
-        }
-
-        base.OnHotkeysAction(keyboardState, previousKeyboardState);
     }
+
+    protected internal override bool RepeatsWhileHeld(Keys key) => key is Keys.Up or Keys.Down || base.RepeatsWhileHeld(key);
 
     /// <summary>A press on a spinner button steps the value; anywhere else places the caret as in any box.</summary>
     protected override bool OnContentClickAction(Point mousePosition)

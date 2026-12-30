@@ -1,5 +1,4 @@
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Input;
 using UIEngine.UI;
 
 namespace UIEngine.Input;
@@ -13,8 +12,8 @@ namespace UIEngine.Input;
 /// </remarks>
 public interface IUiInputHandler
 {
-    /// <summary>Every frame, after focus cycling and Escape and before the focused element's key presses; isTakingTypedText while a printable key is typing rather than a hotkey (UiInputController.IsTakingTypedText).</summary>
-    void HandleKeys(KeyboardState current, KeyboardState previous, bool isTakingTypedText) { }
+    /// <summary>Every frame, once everything that has the keyboard first -- an open list, a dialog, the focused element, Tab and Escape -- has used what it wants of keys: a hotkey takes its key (FrameKeys.TryTake), and a handler registered later doesn't see it.</summary>
+    void HandleKeys(FrameKeys keys) { }
 
     /// <summary>A fresh Escape press, after an open context menu takes it and before any window is closed -- true consumes it, so no window closes (a mode the application ends on Escape).</summary>
     bool TryConsumeEscape() => false;

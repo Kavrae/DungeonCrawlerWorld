@@ -85,7 +85,7 @@ public sealed class DodgeDuringActionLockTests
 
         public void DirectionalDodge(Keys key)
         {
-            ActionTargeting.HandleHotbarHotkeys(new KeyboardState(Keys.F, key), new KeyboardState());
+            ActionTargeting.HandleHotbarHotkeys(TestFrameKeys.Pressed(Keys.F, key));
         }
     }
 

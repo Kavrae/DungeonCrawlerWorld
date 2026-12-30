@@ -123,7 +123,7 @@ public sealed class ActionTargetingControllerDodgeTests
     }
 
     private static void PressDodgeHolding(ActionTargetingController actionTargeting, params Keys[] heldKeys) =>
-        actionTargeting.HandleHotbarHotkeys(new KeyboardState([Keys.F, .. heldKeys]), new KeyboardState());
+        actionTargeting.HandleHotbarHotkeys(TestFrameKeys.Pressed([Keys.F, .. heldKeys]));
 
     private static void PointAt(ActionTargetingController actionTargeting, global::UIEngine.TileMaps.TileMapCamera camera, Vector3Int tile) =>
         PointAtPosition(actionTargeting, camera, tile.X + 0.5f, tile.Y + 0.5f);
@@ -159,7 +159,7 @@ public sealed class ActionTargetingControllerDodgeTests
         var (actionTargeting, _, componentManager, playerMovement, _, _, _) = Build();
         var keyboardState = new KeyboardState(Keys.F, Keys.D);
 
-        actionTargeting.HandleHotbarHotkeys(keyboardState, new KeyboardState());
+        actionTargeting.HandleHotbarHotkeys(TestFrameKeys.Of(keyboardState, new KeyboardState()));
         var claimedKeys = new HashSet<Keys>();
         actionTargeting.ClaimKeysOfThisFramesDodge(keyboardState, claimedKeys);
         playerMovement.HandleInput(keyboardState, new KeyboardState(), claimedKeys);
@@ -490,7 +490,7 @@ public sealed class ActionTargetingControllerDodgeTests
     public void ADodgeFromTheActionsWindow_GoesAtOnceTowardTheHeldKeys()
     {
         var (actionTargeting, mapViewState, componentManager, _, _, eventBus, _) = Build();
-        actionTargeting.HandleHotbarHotkeys(new KeyboardState(Keys.S), new KeyboardState());
+        actionTargeting.HandleHotbarHotkeys(TestFrameKeys.Pressed(Keys.S));
 
         actionTargeting.ArmActionFromWindow(BuiltInActionIds.Dodge);
 

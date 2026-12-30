@@ -79,7 +79,7 @@ public sealed class MapViewState
     /// <remarks>Turned on and off by the inspector's Edit title button; it ends with the Admin inspection it belongs to (InspectionWindowContent).</remarks>
     public bool IsEditingComponents;
 
-    /// <summary>The player's own pause, toggled by Space while the map holds focus (MapWindow.OnHotkeysAction).</summary>
+    /// <summary>The player's own pause, toggled by Space while the map holds focus (MapWindow.OnKeyPressAction).</summary>
     public bool IsPausedByPlayer;
 
     /// <summary>Whether the simulation is held: the player's own pause or the inspector's Edit mode. Gameplay a hotbar slot holds (an action, an item) waits for it to end; a menu command doesn't.</summary>

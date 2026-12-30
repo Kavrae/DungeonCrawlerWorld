@@ -18,8 +18,8 @@ public sealed class KeyPressInputHandlerTests
         var presses = 0;
         var handler = new KeyPressInputHandler(Keys.F5, () => presses++);
 
-        handler.HandleKeys(new KeyboardState(Keys.F5), NoKeys, isTakingTypedText: false);
-        handler.HandleKeys(new KeyboardState(Keys.F5, Keys.LeftControl), NoKeys, isTakingTypedText: false);
+        handler.HandleKeys(TestFrameKeys.Pressed(Keys.F5));
+        handler.HandleKeys(TestFrameKeys.Pressed(Keys.F5, Keys.LeftControl));
 
         Assert.AreEqual(2, presses);
     }
@@ -34,12 +34,45 @@ public sealed class KeyPressInputHandlerTests
 
         foreach (var pressed in new[] { new KeyboardState(Keys.F5), new KeyboardState(Keys.F5, Keys.RightControl), new KeyboardState(Keys.F5, Keys.LeftControl, Keys.LeftShift) })
         {
-            plain.HandleKeys(pressed, NoKeys, isTakingTypedText: false);
-            control.HandleKeys(pressed, NoKeys, isTakingTypedText: false);
+            plain.HandleKeys(TestFrameKeys.Of(pressed, NoKeys));
+            control.HandleKeys(TestFrameKeys.Of(pressed, NoKeys));
         }
 
         Assert.AreEqual(1, plainPresses);
         Assert.AreEqual(1, controlPresses);
+    }
+
+    [TestMethod]
+    [DataRow(false, false, 1)]
+    [DataRow(false, true, 1)]
+    [DataRow(true, false, 0)]
+    [DataRow(true, true, 1)]
+    public void ATypedKey_FiresOnlyAHotkeyThatWorksWhileTyping(bool isTyped, bool firesWhileTyping, int expectedPresses)
+    {
+        var presses = 0;
+        var handler = new KeyPressInputHandler(Keys.F5, () => presses++, firesWhileTyping);
+
+        handler.HandleKeys(isTyped ? TestFrameKeys.Typed(Keys.F5) : TestFrameKeys.Pressed(Keys.F5));
+
+        Assert.AreEqual(expectedPresses, presses);
+    }
+
+    [TestMethod]
+    public void TwoHandlersOnOneKey_OnlyTheFirstFires_UnlessItsModifiersArentHeld()
+    {
+        var firstPresses = 0;
+        var secondPresses = 0;
+        var first = new KeyPressInputHandler(Keys.F5, () => firstPresses++, modifiers: KeyModifiers.Control);
+        var second = new KeyPressInputHandler(Keys.F5, () => secondPresses++);
+
+        foreach (var keys in new[] { TestFrameKeys.Pressed(Keys.LeftControl, Keys.F5), TestFrameKeys.Pressed(Keys.F5) })
+        {
+            first.HandleKeys(keys);
+            second.HandleKeys(keys);
+        }
+
+        Assert.AreEqual(1, firstPresses);
+        Assert.AreEqual(1, secondPresses);
     }
 
     [TestMethod]

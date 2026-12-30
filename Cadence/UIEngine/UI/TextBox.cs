@@ -84,8 +84,6 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     /// </summary>
     private int? _selectionAnchor;
 
-    private readonly KeyRepeat _keyRepeat = new();
-
     private int _framesSinceLastClick = int.MaxValue;
     private int _consecutiveClickCount;
     private int _lastClickIndex = -1;
@@ -200,7 +198,6 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
         _caretBlinkFrames = 0;
         _caretVisible = true;
         _selectionAnchor = null;
-        _keyRepeat.Clear();
         _framesSinceLastClick = int.MaxValue;
         _consecutiveClickCount = 0;
         _lastClickIndex = -1;
@@ -209,6 +206,7 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
         IsReadOnly = false;
         MaximumLength = null;
         MaskCharacter = null;
+        LeavesUndoToOwner = false;
         Enabled = true;
         ClearUndoHistory();
     }
@@ -234,7 +232,6 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
         {
             _caretBlinkFrames = 0;
             _caretVisible = true;
-            _keyRepeat.Clear();
             return;
         }
 
@@ -414,155 +411,100 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     /// <summary>Raises TextSubmitted with the current text, as Enter does, leaving focus where it is.</summary>
     public void Submit() => TextSubmitted?.Invoke(OriginalText);
 
-    /// <summary>A focused text box keeps every key it is pressed with: its own keys (OnHotkeysAction) are the caret's and the text's, and none goes on to what holds it.</summary>
+    /// <summary>Takes the keys that move the caret or edit the text (EditByKey). None of the rest goes on to what holds the box (KeepsKeysFromAncestors), but a hotkey that works while typing may use one.</summary>
     /// <remarks>Up and Down mean nothing to one line, so there its owner's OnKeyPressed gets them (from a search box down to its results).</remarks>
-    protected override bool OnKeyPressAction(Keys key)
+    protected override bool OnKeyPressAction(Keys key) =>
+        !_multiline && key is (Keys.Up or Keys.Down) ? base.OnKeyPressAction(key) : EditByKey(key);
+
+    protected internal override bool RepeatsWhileHeld(Keys key) =>
+        key is Keys.Back or Keys.Delete or Keys.Left or Keys.Right or Keys.PageUp or Keys.PageDown || _multiline && key is Keys.Up or Keys.Down;
+
+    public override bool KeepsKeysFromAncestors => true;
+
+    /// <summary>Whether undo and redo in this box are its owner's, which undoes what is typed here along with its own edits: the box leaves their keys to it, and its context menu doesn't offer them.</summary>
+    public bool LeavesUndoToOwner { get; set; }
+
+    /// <summary>What key does to the text and the caret, with the modifiers held; false for a key the box has no use for.</summary>
+    private bool EditByKey(Keys key)
     {
-        if (!_multiline && key is (Keys.Up or Keys.Down))
+        var isControlHeld = (InputModifiers & KeyModifiers.Control) != 0;
+        var isShiftHeld = (InputModifiers & KeyModifiers.Shift) != 0;
+        switch (key)
         {
-            base.OnKeyPressAction(key);
-        }
-
-        return true;
-    }
-
-    protected override void OnHotkeysAction(KeyboardState keyboardState, KeyboardState previousKeyboardState)
-    {
-        var ctrlHeld = keyboardState.IsKeyDown(Keys.LeftControl) || keyboardState.IsKeyDown(Keys.RightControl);
-        var shiftHeld = keyboardState.IsKeyDown(Keys.LeftShift) || keyboardState.IsKeyDown(Keys.RightShift);
-
-        if (WasKeyPressed(keyboardState, previousKeyboardState, Keys.Enter))
-        {
-            if (shiftHeld && _multiline)
-            {
+            case Keys.Enter when isShiftHeld && _multiline:
                 InsertText("\n", TextEditKind.Typing);
-            }
-            else
-            {
+                return true;
+            case Keys.Enter:
                 Submit();
-
-                var next = ParentElement?.NextFocusableDescendant(this);
-                if (next is not null)
+                if (ParentElement?.NextFocusableDescendant(this) is { } next)
                 {
                     RequestFocus(next);
                 }
-            }
 
-            return;
-        }
-
-        if (ctrlHeld && WasKeyPressed(keyboardState, previousKeyboardState, Keys.A))
-        {
-            SelectAll();
-            return;
-        }
-
-        if (ctrlHeld && WasKeyPressed(keyboardState, previousKeyboardState, Keys.C))
-        {
-            CopySelectionToClipboard();
-            return;
-        }
-
-        if (ctrlHeld && WasKeyPressed(keyboardState, previousKeyboardState, Keys.X))
-        {
-            CutSelection();
-            return;
-        }
-
-        if (ctrlHeld && WasKeyPressed(keyboardState, previousKeyboardState, Keys.V))
-        {
-            if (AcceptsEdits)
-            {
+                return true;
+            case Keys.A when isControlHeld:
+                SelectAll();
+                return true;
+            case Keys.C when isControlHeld:
+                CopySelectionToClipboard();
+                return true;
+            case Keys.X when isControlHeld:
+                CutSelection();
+                return true;
+            case Keys.V when isControlHeld && AcceptsEdits:
                 PasteFromClipboard();
-            }
-
-            return;
-        }
-
-        if (ctrlHeld && WasKeyPressed(keyboardState, previousKeyboardState, Keys.Z))
-        {
-            if (shiftHeld)
-            {
+                return true;
+            case Keys.Z when isControlHeld && isShiftHeld && !LeavesUndoToOwner:
+            case Keys.Y when isControlHeld && !LeavesUndoToOwner:
                 Redo();
-            }
-            else
-            {
+                return true;
+            case Keys.Z when isControlHeld && !isShiftHeld && !LeavesUndoToOwner:
                 Undo();
-            }
+                return true;
+            case Keys.Back when AcceptsEdits:
+                BeginEdit();
+                if (!TryDeleteSelection())
+                {
+                    DeleteBeforeCaret(wholeWord: isControlHeld);
+                }
 
-            return;
-        }
+                EndEdit(TextEditKind.Deleting);
+                return true;
+            case Keys.Delete when AcceptsEdits:
+                BeginEdit();
+                if (!TryDeleteSelection())
+                {
+                    DeleteAfterCaret(wholeWord: isControlHeld);
+                }
 
-        if (ctrlHeld && WasKeyPressed(keyboardState, previousKeyboardState, Keys.Y))
-        {
-            Redo();
-            return;
-        }
-
-        // Backspace/Delete/Left/Right/Up/Down all repeat while held (ShouldFire), instead of the
-        // edit-hook's own edge-triggered HandleKeyPress -- see KeyRepeat for the timing.
-        // Backspace/Delete moved here alongside the arrows rather than staying split across
-        // two different input hooks with two different repeat behaviors.
-        if (ShouldFire(Keys.Back, keyboardState) && AcceptsEdits)
-        {
-            BeginEdit();
-            if (!TryDeleteSelection())
-            {
-                DeleteBeforeCaret(wholeWord: ctrlHeld);
-            }
-
-            EndEdit(TextEditKind.Deleting);
-        }
-
-        if (ShouldFire(Keys.Delete, keyboardState) && AcceptsEdits)
-        {
-            BeginEdit();
-            if (!TryDeleteSelection())
-            {
-                DeleteAfterCaret(wholeWord: ctrlHeld);
-            }
-
-            EndEdit(TextEditKind.Deleting);
-        }
-
-        if (ShouldFire(Keys.Left, keyboardState))
-        {
-            MoveCaretPossiblyExtendingSelection(ctrlHeld ? FindPreviousWordBoundary(_caretIndex) : TextCharacters.Previous(OriginalText, _caretIndex), shiftHeld);
-        }
-
-        if (ShouldFire(Keys.Right, keyboardState))
-        {
-            MoveCaretPossiblyExtendingSelection(ctrlHeld ? FindNextWordBoundary(_caretIndex) : NextCharacter(_caretIndex), shiftHeld);
-        }
-
-        if (_multiline && ShouldFire(Keys.Up, keyboardState))
-        {
-            MoveCaretPossiblyExtendingSelection(ComputeVerticalCaretMove(-1), shiftHeld, preserveDesiredPixelX: true);
-        }
-
-        if (_multiline && ShouldFire(Keys.Down, keyboardState))
-        {
-            MoveCaretPossiblyExtendingSelection(ComputeVerticalCaretMove(1), shiftHeld, preserveDesiredPixelX: true);
-        }
-
-        if (ShouldFire(Keys.PageUp, keyboardState))
-        {
-            MoveCaretPossiblyExtendingSelection(_multiline ? ComputeVerticalCaretMove(-LinesPerPage) : 0, shiftHeld, preserveDesiredPixelX: _multiline);
-        }
-
-        if (ShouldFire(Keys.PageDown, keyboardState))
-        {
-            MoveCaretPossiblyExtendingSelection(_multiline ? ComputeVerticalCaretMove(LinesPerPage) : OriginalText.Length, shiftHeld, preserveDesiredPixelX: _multiline);
-        }
-
-        if (WasKeyPressed(keyboardState, previousKeyboardState, Keys.Home))
-        {
-            MoveCaretPossiblyExtendingSelection(ctrlHeld ? 0 : CurrentLineStart(), shiftHeld);
-        }
-
-        if (WasKeyPressed(keyboardState, previousKeyboardState, Keys.End))
-        {
-            MoveCaretPossiblyExtendingSelection(ctrlHeld ? OriginalText.Length : CurrentLineEnd(), shiftHeld);
+                EndEdit(TextEditKind.Deleting);
+                return true;
+            case Keys.Left:
+                MoveCaretPossiblyExtendingSelection(isControlHeld ? FindPreviousWordBoundary(_caretIndex) : TextCharacters.Previous(OriginalText, _caretIndex), isShiftHeld);
+                return true;
+            case Keys.Right:
+                MoveCaretPossiblyExtendingSelection(isControlHeld ? FindNextWordBoundary(_caretIndex) : NextCharacter(_caretIndex), isShiftHeld);
+                return true;
+            case Keys.Up when _multiline:
+                MoveCaretPossiblyExtendingSelection(ComputeVerticalCaretMove(-1), isShiftHeld, preserveDesiredPixelX: true);
+                return true;
+            case Keys.Down when _multiline:
+                MoveCaretPossiblyExtendingSelection(ComputeVerticalCaretMove(1), isShiftHeld, preserveDesiredPixelX: true);
+                return true;
+            case Keys.PageUp:
+                MoveCaretPossiblyExtendingSelection(_multiline ? ComputeVerticalCaretMove(-LinesPerPage) : 0, isShiftHeld, preserveDesiredPixelX: _multiline);
+                return true;
+            case Keys.PageDown:
+                MoveCaretPossiblyExtendingSelection(_multiline ? ComputeVerticalCaretMove(LinesPerPage) : OriginalText.Length, isShiftHeld, preserveDesiredPixelX: _multiline);
+                return true;
+            case Keys.Home:
+                MoveCaretPossiblyExtendingSelection(isControlHeld ? 0 : CurrentLineStart(), isShiftHeld);
+                return true;
+            case Keys.End:
+                MoveCaretPossiblyExtendingSelection(isControlHeld ? OriginalText.Length : CurrentLineEnd(), isShiftHeld);
+                return true;
+            default:
+                return false;
         }
     }
 
@@ -692,29 +634,28 @@ public class TextBox(ElementServices services, CursorTextContent? cursorTextCont
     /// Undo/Redo/Cut/Copy/Paste/Select All, with the same standard Windows hotkey text shown alongside
     /// each label -- internal, not private, so tests can inspect the exact option list/enabled
     /// state without a live ContextMenuController. Each OnSelect calls the exact same private
-    /// method its own Ctrl+Z/Y/X/C/V/A handler in OnHotkeysAction already does -- this is a second
+    /// method its own Ctrl+Z/Y/X/C/V/A handler in EditByKey already does -- this is a second
     /// trigger for existing behavior, not a second implementation of it. Undo/Redo are enabled while there is a step to take, Cut/Copy
     /// only with an active selection in an unmasked box (the same check TryDeleteSelection/CopySelectionToClipboard
     /// already gate on), Paste only when the clipboard actually has text, and Select All whenever
-    /// there's anything to select.
+    /// there's anything to select. No Undo or Redo in a box that leaves them to its owner.
     /// </summary>
     internal IReadOnlyList<DropdownOption> BuildContextMenuOptions()
     {
         var hasCopyableSelection = HasSelection && MaskCharacter is null;
 
+        IReadOnlyList<DropdownOption> undoOptions = LeavesUndoToOwner
+            ? []
+            : [new DropdownOption("Undo", "Ctrl+Z", CanUndo, Undo), new DropdownOption("Redo", "Ctrl+Y", CanRedo, Redo)];
         return
         [
-            new DropdownOption("Undo", "Ctrl+Z", CanUndo, Undo),
-            new DropdownOption("Redo", "Ctrl+Y", CanRedo, Redo),
+            .. undoOptions,
             new DropdownOption("Cut", "Ctrl+X", hasCopyableSelection && AcceptsEdits, CutSelection),
             new DropdownOption("Copy", "Ctrl+C", hasCopyableSelection, () => CopySelectionToClipboard()),
             new DropdownOption("Paste", "Ctrl+V", AcceptsEdits && HasClipboardText(), PasteFromClipboard),
             new DropdownOption("Select All", "Ctrl+A", OriginalText.Length > 0, SelectAll),
         ];
     }
-
-    /// <summary>Whether a key that repeats while held acts this frame (KeyRepeat).</summary>
-    protected bool ShouldFire(Keys key, KeyboardState keyboardState) => _keyRepeat.ShouldFire(key, keyboardState);
 
     /// <summary>
     /// Click-to-position-cursor, double-click-selects-word, triple-click-selects-line, and

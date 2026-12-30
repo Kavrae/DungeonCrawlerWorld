@@ -128,8 +128,9 @@ outside the game build.
   takes those rows away or acts on the record: choosing another record, a command, New, an edit that changes the rows, Redo, a
   session swap, closing the tab, Play and quitting (`IUncommittedFieldText.CommitUncommitted`, `IWorkshopEditing.CommitTypedText`).
   The Debug tab's number fields do the same before a launch (`WorkshopDebugging.CommitTypedOptions`).
-- **Shell shortcuts wait while a question is open**, and Undo and Redo are left to a text box that isn't an inspector field
-  (`WorkshopCommandInputHandler`, `WorkshopCommand.IsLeftToTextBox`).
+- **Shell shortcuts wait while a question is open** (`WorkshopCommandInputHandler`). Undo and Redo also wait while an open list or context
+  menu takes typed text (`WorkshopCommand.WaitsForOpenList`): the text box under it isn't offered the key. A text box that isn't an inspector field
+  takes Undo and Redo itself; an inspector field leaves them to the Workshop (`TextBox.LeavesUndoToOwner`).
 - **A deletion is refused like an edit when master's line changed on disk**: kept in Drafts until Reload Master
   (`ContentSaver.RefuseMovedRemovals`).
 - **The TODO marks and the folders are merged with their file before each write**: a line changed here is kept, any other is

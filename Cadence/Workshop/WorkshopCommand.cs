@@ -11,8 +11,8 @@ namespace Workshop;
 /// <param name="IsShown">Whether its tile is on the strip now, asked every frame; null shows it always. The hotkey works either way.</param>
 public sealed record WorkshopCommand(string Title, Keys Hotkey, KeyModifiers Modifiers, Action<IWorkshopStatus> Run, Func<bool>? IsShown = null)
 {
-    /// <summary>Whether its hotkey is left, now, to the text box being typed in; null never leaves it.</summary>
-    public Func<bool>? IsLeftToTextBox { get; init; }
+    /// <summary>Whether its hotkey does nothing while an open list or context menu takes typed text (DropdownController.TakesTypedText).</summary>
+    public bool WaitsForOpenList { get; init; }
 
     /// <summary>Whether its tile is on the strip now.</summary>
     public bool ShowsTile => IsShown?.Invoke() ?? true;

@@ -117,7 +117,7 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
 
         BuildTabStrip();
 
-        IUiInputHandler[] commandHotkeys = [.. _commands.Select(command => new WorkshopCommandInputHandler(command, _layers, this))];
+        IUiInputHandler[] commandHotkeys = [.. _commands.Select(command => new WorkshopCommandInputHandler(command, _layers, _contextMenuController.Dropdowns, this))];
         var pointerState = new PointerState();
         _inputController = new UiInputController(_layers, screenSize, pointerState, commandHotkeys, [], _contextMenuController.Dropdowns, tooltipController);
         _layerHost = new UiLayerHost(_layers, uiEngine.RenderService);
@@ -226,8 +226,8 @@ public sealed class WorkshopShell : IWorkshopStatus, IDisposable
         {
             yield return new WorkshopCommand(SaveAllTitle, Keys.S, KeyModifiers.Control, _ => RunSave(editing.Save, Show));
             yield return new WorkshopCommand(PublishAllTitle, Keys.S, KeyModifiers.Control | KeyModifiers.Shift, _ => RunSave(editing.Publish, Show));
-            yield return new WorkshopCommand(UndoTitle, Keys.Z, KeyModifiers.Control, status => status.Show(editing.Undo(_tabNavigator)), IsShown: () => false) { IsLeftToTextBox = () => !editing.IsFieldFocused };
-            yield return new WorkshopCommand(RedoTitle, Keys.Y, KeyModifiers.Control, status => status.Show(editing.Redo(_tabNavigator)), IsShown: () => false) { IsLeftToTextBox = () => !editing.IsFieldFocused };
+            yield return new WorkshopCommand(UndoTitle, Keys.Z, KeyModifiers.Control, status => status.Show(editing.Undo(_tabNavigator)), IsShown: () => false) { WaitsForOpenList = true };
+            yield return new WorkshopCommand(RedoTitle, Keys.Y, KeyModifiers.Control, status => status.Show(editing.Redo(_tabNavigator)), IsShown: () => false) { WaitsForOpenList = true };
         }
     }
 

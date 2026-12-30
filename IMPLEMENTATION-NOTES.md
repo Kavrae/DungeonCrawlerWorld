@@ -152,6 +152,7 @@ file per rule or feature. Open work is in `TODO.md`, pre-execution design in a `
 - [UI consistency: one path for every input (2026-11-10)](ImplementationNotes/ui-consistency.md) -- one path for every input, menu options as gestures
 - [Pause modality](ImplementationNotes/pause-modality-and-open-windows.md)
 - [Windows that stay open through input](ImplementationNotes/pause-modality-and-open-windows.md)
+- [One route for every key press (2026-12-30)](ImplementationNotes/one-route-for-every-key-press.md) -- who sees a key first, taken and typed keys, key repeat, whose undo
 - [Tab order (2026-12-01)](ImplementationNotes/tab-order.md)
 - [Keyboard and editing basics for UIEngine controls (2026-11-17)](ImplementationNotes/keyboard-and-editing-basics.md)
 

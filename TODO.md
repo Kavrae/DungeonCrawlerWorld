@@ -62,33 +62,6 @@ rows one per line -- so a hand-written area and a saved one look the same.
   and saved unchanged is byte-identical; an area left with an undefined symbol saves to Drafts with its row and column
   in the Error List; undo a flood fill in one step.
 
-#### UiInputController.Update: one key and hotkey routing path
-
-`UiInputController.Update` hands the keyboard out through seven separate steps in a fixed order, each with its own
-rules for who sees a key, whether menu mode gates it and whether anyone else still sees it afterwards:
-- `RouteNavigationKeysToOpenDropdown` (Up/Down/Enter to an open dropdown) -- the only step whose consumption suppresses
-  others, and only two of them: its bool is checked by hand before `RouteHotkeysToFocusedElement` and
-  `RouteKeyPressesToFocusedElement`, but an input handler still sees the same Enter.
-- `RouteHotkeysToFocusedElement` (`Element.OnHotkeysAction`, held and modifier-aware) is gated by
-  `IsReachableDuringMenuMode`; `RouteKeyPressesToFocusedElement` (`Element.OnKeyPressAction`, discrete presses to the
-  same focused element) is not, so a view focused from before a menu window opened still gets its key presses.
-- `HandleFocusCycling` (Tab) and `HandleEscape` (per-layer broadcast/close, the dropdown's dismissal special-cased at
-  its top) are hard-coded steps rather than handlers.
-- `RouteKeysToInputHandlers` runs every `IUiInputHandler.HandleKeys` unconditionally whatever the focused element did
-  with the key; each handler avoids double-firing on its own through `isTextBoxFocused` (`KeyPressInputHandler`'s
-  `firesWhileTyping`), which knows a TextBox and nothing else that takes keys (a `ListView`, a `DropdownField`).
-- Two element hooks for keys (`OnHotkeysAction`, `OnKeyPressAction`) overlap: which one an element uses decides whether
-  menu mode reaches it, not just held-versus-pressed.
-
-Clean-up: one ordered route per key press -- open dropdown/popup, focused element (menu-mode scoped once, for both
-hooks), focus cycling, Escape, then hotkeys/input handlers -- where a step that takes a key marks it taken and later
-steps don't see it, replacing the hand-checked bool and the `isTextBoxFocused` workaround with "the focused element
-took it". Decide whether held-key repeat (`OnHotkeysAction`) and discrete presses stay two hooks or become one with a
-repeat flag. Keep `KeyPressInputHandler`'s exact-modifier rule (F5 vs Ctrl+F5) and the hover invalidation on a keyboard
-change. Tests drive the real `Update` with synthetic `KeyboardState`s (dropdown open over a TextBox, menu mode with a
-stale focused view, a hotkey letter while a ListView has focus, Escape with a context menu open over a menu window),
-then an in-game and in-Workshop check of every hotkey and the TextBox/DropdownField/ListView keys.
-
 #### UIEngine: 9-slice sprites for windows, buttons and frames
 
 A 9-slice sprite is cut into a 3x3 by four borders: the corners draw at their own size, the edges stretch (or repeat)
@@ -1935,6 +1908,73 @@ nearest shop that buys potions" or "a corpse I have rights to loot". Add a small
 - Unreal has no built-in utility AI. The utility arbitration the plan already chose stays; EQS and
   Smart Objects are complements, not replacements.
 
+#### Forgiving Randomization
+
+A player setting, on by default, that bends the player's own chance rolls so they feel fair. True randomness gives long
+runs of failures that players read as a broken or useless item. Off is true randomness. Two rules:
+- **First activation:** a newly obtained action or item with a chance effect has a raised chance until that effect first
+  activates, so the player soon sees what it does. After that it uses its normal chance.
+- **Failure streaks:** each failed roll raises the chance of the next, and an activation resets it to the base chance.
+  It never goes below the base, so the average ends up above the listed chance. That is accepted.
+
+**Where it goes:** `ChainedEffect.Apply` rolls `TriggerChance`, scaled by the proc chance modifiers. That roll is the
+one to change; no shipped record uses a `ChainedEffect` yet, so this matters once some do. The bonus is added after the
+modifiers, to the chance as it is at that roll, so a buff gained mid-streak just works.
+
+**Proposed rules:**
+- **Step size:** a quarter of the current chance per failure, up to 100%. Adding the whole base chance each time is too
+  strong, most of all for rare effects. Calculated long-run rates:
+
+  | Listed | Step = the chance | Step = half | Step = a quarter | Quarter: certain by roll |
+  |---|---|---|---|---|
+  | 5% | 19% | 15% | 12% | 77 |
+  | 10% | 27% | 22% | 18% | 37 |
+  | 25% | 45% | 39% | 34% | 13 |
+  | 50% | 67% | 62% | 57% | 5 |
+
+- **First activation:** at least 50% per roll, rising with failures as usual. A guarantee on the first roll would teach
+  that the effect always happens.
+- **Only the player's rolls, and only where success helps the player** (`ChainedEffect.Bearing` is a start). Creatures'
+  rolls and harmful side effects stay truly random: raising those would punish the player for having the setting on.
+- **One streak per effect, per character,** keyed by the definition (`EffectContext.GrantorId`) and which of its chance
+  effects it is, so two effects on one item don't share a streak. Never per copy: dropping an item and picking it up, or
+  buying another, must not bring the first activation bonus back. A scroll already shares its spell's `GrantorId`.
+- **One activation counts as one failure at most,** however many targets it rolled for, or an area effect fills its
+  streak in one use.
+- **Saved with the character** once saves exist: the streak, and which effects have activated.
+- **The same number of random draws on or off:** only the chance compared against changes, so the setting never shifts
+  `EffectServices.RandomStream`. A replay ("Replay by recording input") has to record the setting and changes to it.
+- **The setting** is a checkbox on the Settings window's Gameplay tab (IMPLEMENTATION-NOTES "User settings"), with a
+  tooltip that says plainly that it favors the player. Game can't read Presentation's settings, so it reaches the
+  simulation through `GameSession.Commands`. Turning it off clears the streaks.
+- **Details show the listed chance,** not the raised one. Consider showing the current chance in advanced mode.
+
+**To decide:**
+- **Critical hits** (`DirectDamage`, 5% base) are also a chance roll, but every attack makes one, so even the quarter step
+  more than doubles them. Leave them out at first, or give them the average-preserving version below.
+- **Banking failures:** hitting something harmless until the next roll is nearly certain, then attacking the real target.
+  Small steps weaken it. If it still pays, count only failures against hostile living targets, or let a streak fade out
+  of combat.
+- **Loot rolls** are generated content, seeded so they don't depend on earlier play (`Cadence/Engine`), so a streak can't
+  apply to them. Protection there belongs in "Lootbox drop tables".
+
+**How other games do it:**
+- **Warcraft III and Dota 2** use a pseudo-random distribution: the first chance is well below the listed one and rises by
+  the same amount per failure, so the average stays at the listed chance (25% starts at about 8.5%, then 17%, 25.5%, and
+  is certain by the 12th). It also makes back-to-back activations rarer. This is the choice if the higher average ever
+  hurts balance, but its low first roll works against the first activation rule. Players there prime an effect on neutral
+  creeps before a fight, which is the banking problem above.
+- **World of Warcraft** (5.2) keeps the normal chance until an effect is overdue, 1.5 times its average interval, then
+  raises it steadily. That is a gentler alternative: ordinary luck is untouched and only real droughts are cut short.
+- **XCOM 2** raises the player's aim after misses on shots over 50%, by an amount that depends on the difficulty
+  (community-reported). The help is hidden and favors the player.
+- **Baldur's Gate 3's** Karmic Dice is the closest setting: optional and on by default. It is criticized for applying to
+  enemies too, who then hit well-armored characters more often. Hence the player-only rule and the plain tooltip.
+- **Diablo III** guaranteed a legendary from a character's first kill of each act boss, then went back to normal chances:
+  the nearest match found for the first activation rule, though for loot. No example of it for effects was found.
+- **Civilization Revolution:** Sid Meier's GDC 2010 talk described testers angry at losing battles at 3 to 1 odds, and the
+  game was adjusted to match what players felt was fair.
+
 #### Gameplay Cues -- presentation feedback raised by gameplay
 
 "User feedback for actions is missing entirely" (Low, below) and every effect that should be seen or
@@ -3558,7 +3598,8 @@ animate in sync). RimWorld's linked atlas, cited in the plan, is the sides-only 
 Keys are hardcoded where they're handled: around 50 `Keys.*` checks across `UiInputController`,
 `PlayerMovementController`, `ActionTargetingController`, `MapWindow` (hotkeys), `HotkeySlotLayout` and
 `TextBox`. What a key means in which situation (typing in a text box, a context menu open, targeting,
-normal play) is decided by the order of those checks. Several items need one input layer: "Keybindings
+normal play) is decided by one ordered route, where the first step to use a key takes it (`FrameKeys.TryTake`,
+IMPLEMENTATION-NOTES "One route for every key press"): named actions would plug in there. Several items need one input layer: "Keybindings
 page on the options menu", "Targeted key-press routing instead of a full-keyboard scan", "Diagonal
 movement input timing", and the input buffer (`PlayerCommands`), which is built by hand for movement
 and activations.
@@ -3604,8 +3645,7 @@ through a fixed chain -- `_input` → GUI (`Control._gui_input`, topmost control
 `_shortcut_input` → `_unhandled_key_input` → `_unhandled_input` -- and any handler calling
 `set_input_as_handled()` stops it. Windows get first refusal, and gameplay reads only what no
 window consumed. That's a simpler way to get what mapping-context priority gives, and it matches how
-`UiInputController` already hands events to UI before gameplay; the missing piece is making "consumed"
-explicit instead of implied by check order. Actions are named in `InputMap` and queried with
+`UiInputController` hands keys to UI before gameplay, with "consumed" explicit (`FrameKeys`). Actions are named in `InputMap` and queried with
 `Input.is_action_just_pressed`, and `Input.get_vector(left, right, up, down, deadzone)` combines four
 actions into the 2D `Move` value. `Input.parse_input_event(InputEventAction)` injects a synthetic action
 as if a key were pressed, a ready shape for "Replay by recording input" and "In-world scenario tests"
@@ -4347,7 +4387,7 @@ fullscreen. Vsync is left at the framework's default with no way to change it.
 
 Goes on the Settings window's Keybinds tab, which holds the map's mouse buttons (IMPLEMENTATION-NOTES "The map's mouse
 buttons") and scrolls when it is taller than the window. Today's hotkeys are hardcoded in
-`MapWindow.OnHotkeysAction`/`UiInputController`. Rebinds are saved in the settings file (IMPLEMENTATION-NOTES "User settings"), each as an `InputBinding`.
+`MapWindow.OnKeyPressAction`, `MovementKeys` and `HotkeySlotLayout`. Rebinds are saved in the settings file (IMPLEMENTATION-NOTES "User settings"), each as an `InputBinding`.
 Depends on "Input actions and mapping contexts" (High): the page lists input actions per mapping
 context and edits the user's binding layer, the way Unreal's player-mappable keys
 (`UEnhancedInputUserSettings`) work -- rebinds are stored per named mapping, not as a copy of the whole
@@ -4355,13 +4395,10 @@ context, so a later default change doesn't wipe them.
 
 #### Targeted key-press routing instead of a full-keyboard scan
 
-`RouteKeyPressesToFocusedWindow` calls `KeyboardState.GetPressedKeys()` every frame a window is focused
-(confirmed via reflection: FNA has no non-allocating variant) -- allocates every frame for the session.
-`HandleKeyPress` has exactly one real consumer (`TextBox`, caring only about Backspace). Let the focused
-content declare the small key set it actually wants checked instead of scanning/diffing the whole
-keyboard. Falls out of "Input actions and mapping contexts" (High): the focused content pushes a
-mapping context, and only keys bound in active contexts are polled (Enhanced Input likewise only
-evaluates the mappings of its active contexts).
+`FrameKeys.Begin` calls `KeyboardState.GetPressedKeys()`, which allocates (FNA has no non-allocating variant), but only on
+a frame the keyboard changed, so little is left to gain. What remains falls out of "Input actions and mapping contexts"
+(High): only keys bound in active contexts are polled (Enhanced Input likewise only evaluates the mappings of its active
+contexts).
 
 #### Chat and speech
 

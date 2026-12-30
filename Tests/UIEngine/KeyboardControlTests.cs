@@ -22,7 +22,7 @@ public sealed class KeyboardControlTests
         return textBox;
     }
 
-    private static void PressInTextBox(TextBox textBox, params Keys[] keys) => textBox.HandleHotkeys(new KeyboardState(keys), new KeyboardState());
+    private static void PressInTextBox(TextBox textBox, params Keys[] keys) => textBox.PressKeys(keys);
 
     private static void Type(TextBox textBox, string text)
     {

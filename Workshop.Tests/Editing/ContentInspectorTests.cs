@@ -185,6 +185,32 @@ public sealed class ContentInspectorTests
     }
 
     [TestMethod]
+    [DataRow("Name")]
+    [DataRow("Count")]
+    public void UndoWhileTypingInAField_IsTheRecords_AndPutsBackWhatWasTyped(string label)
+    {
+        var harness = new Harness();
+        harness.Inspector.Show(new EditableContentRecord(TableName, typeof(Box), BoxJson), []);
+        var undos = 0;
+        harness.Input.AddInputHandler(new KeyPressInputHandler(Keys.Z, () =>
+        {
+            undos++;
+            Assert.IsTrue(harness.Inspector.RevertUncommitted());
+        }, firesWhileTyping: true, KeyModifiers.Control));
+        var textBox = (TextBox)harness.Row(label).Editor;
+        var committedText = textBox.OriginalText;
+        harness.Input.FocusElement(textBox);
+        textBox.HandleTextInput("7");
+        Assert.AreNotEqual(committedText, textBox.OriginalText);
+
+        harness.Press(Keys.LeftControl, Keys.Z);
+
+        Assert.AreEqual(1, undos);
+        Assert.AreEqual(committedText, textBox.OriginalText);
+        Assert.IsEmpty(harness.Edits);
+    }
+
+    [TestMethod]
     public void EveryFieldOfTheSchema_HasARow_InSchemaOrder()
     {
         var harness = new Harness();

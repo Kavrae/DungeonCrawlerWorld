@@ -16,7 +16,7 @@ public sealed class TextOptions
 
     public Color? TextColor { get; init; }
 
-    /// <summary>TextBox only -- whether Shift+Enter inserts a newline (true) or is treated the same as a plain Enter (false, the default). See TextBox.OnHotkeysAction.</summary>
+    /// <summary>TextBox only -- whether Shift+Enter inserts a newline (true) or is treated the same as a plain Enter (false, the default). See TextBox.EditByKey.</summary>
     public bool? Multiline { get; init; }
 
     /// <summary>TextWindow only -- see TextWindow.Bold.</summary>

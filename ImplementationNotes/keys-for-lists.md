@@ -5,9 +5,10 @@ A browser's list and its inspector take keys, as gestures for what a click or a 
 - **A key press bubbles.** `Element.OnKeyPressAction` returns whether it took the key; `UiInputController` offers a newly
   pressed key to the focused element, then to each ancestor, nearest first, until one takes it -- the DOM's and WPF's
   keydown. The default runs `Element.OnKeyPressed` (a settable owner hook, like `OnRightClicked`, cleared on close), so a
-  window takes keys for everything in it without a subclass. A focused `TextBox` takes every key (its own are hotkeys:
-  caret, Delete, Home, End), and while a dropdown list is open no key goes past the focused element, so nothing behind
-  the list or the filter menu acts on a key meant for it. A control takes only its own (Space for a pressable;
+  window takes keys for everything in it without a subclass. A focused `TextBox` passes no key on to its ancestors
+  (`KeepsKeysFromAncestors`), and while a dropdown list is open no key goes past the focused element, so nothing behind
+  the list or the filter menu acts on a key meant for it. What comes before and after the focused element is "One route
+  for every key press". A control takes only its own (Space for a pressable;
   Space/Enter/Down to open a dropdown, multi-choice or filter button) and returns `base` otherwise.
   `IElementContent.HandleKeyPress` returns whether its content took the key.
 - **One rule for a list's moves**: `ListKeyNavigation.TryMove` (UIEngine) -- Up/Down a row, Page Up/Down a page, Home/End

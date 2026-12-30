@@ -235,8 +235,6 @@ public class Window : Element
 
     protected override bool OnKeyPressAction(Keys key) => _content?.HandleKeyPress(key) == true || base.OnKeyPressAction(key);
 
-    protected override void OnHotkeysAction(KeyboardState keyboardState, KeyboardState previousKeyboardState) => _content?.HandleHotkeys(keyboardState, previousKeyboardState);
-
     protected override void OnTextInputAction(string text) => _content?.HandleTextInput(text);
 
     /// <summary>

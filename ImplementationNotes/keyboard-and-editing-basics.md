@@ -3,7 +3,8 @@
 From a comparison with standard toolkits; what is still open is the TODO "UIEngine controls: what standard
 toolkits have that ours don't". `Tests/UIEngine/KeyboardControlTests` covers each.
 
-- **TextBox**: Ctrl+Z undo, Ctrl+Y and Ctrl+Shift+Z redo, and Undo/Redo in its context menu. An edit is kept as
+- **TextBox**: Ctrl+Z undo, Ctrl+Y and Ctrl+Shift+Z redo, and Undo/Redo in its context menu, unless
+  they are its owner's (`LeavesUndoToOwner`, the Workshop inspector's fields). An edit is kept as
   the text, caret and selection before it (`TextEditSnapshot`, 100 steps); typing, or deleting, again where the
   last edit of that kind left the caret continues the same step, so a word undoes at once. Every edit goes
   through `BeginEdit`/`EndEdit`; an edit that changed nothing keeps nothing. `SetText` clears the history (a
@@ -18,7 +19,7 @@ toolkits have that ours don't". `Tests/UIEngine/KeyboardControlTests` covers eac
   through `Element.RaiseClicked`) and it draws the focus mark. `Label` and `IconElement` no longer take focus, so
   focusing a control lands on the control, not its label.
 - **ModalDialog**: `ModalDialogRequest.DefaultButtonIndex`, drawn bold, chosen by Enter. A key goes to the topmost
-  menu window first while focus is outside every menu window (`UiInputController.RouteKeyPressesToFocusedElement`),
+  menu window first while focus is outside every menu window ("One route for every key press"),
   so Enter reaches a dialog nothing in has focus yet; a focused text box keeps Enter (it submits).
 - **Toggle**: `IsIndeterminate` (`SetIndeterminate`, a bar in the checkbox); a click on it turns it on, `SetIsOn`
   ends it. `ToggleList`'s All is on when every item is, off when none is, indeterminate otherwise.

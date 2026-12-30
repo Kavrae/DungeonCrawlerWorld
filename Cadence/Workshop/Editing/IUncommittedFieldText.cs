@@ -8,7 +8,4 @@ public interface IUncommittedFieldText
 
     /// <summary>Commits what was typed, as Enter would; true when there was some.</summary>
     bool CommitUncommitted();
-
-    /// <summary>Whether one of the fields holds focus, so an undo is about what is typed in it.</summary>
-    bool IsFieldFocused { get; }
 }

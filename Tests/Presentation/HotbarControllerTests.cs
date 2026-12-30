@@ -493,13 +493,13 @@ public sealed class HotbarControllerTests
         var (parts, command) = BuildWithMenuCommandOn(HotkeySlot.Menu3, TestMenuCommandId);
         var keys = new HotbarKeyInputHandler(parts.ActionTargeting);
 
-        keys.HandleKeys(new KeyboardState(Keys.I), new KeyboardState(), isTakingTypedText: true);
-        keys.HandleKeys(new KeyboardState(Keys.D1), new KeyboardState(), isTakingTypedText: true);
+        keys.HandleKeys(TestFrameKeys.Typed(Keys.I));
+        keys.HandleKeys(TestFrameKeys.Typed(Keys.D1));
         Assert.AreEqual(0, command.Runs);
         Assert.IsNull(parts.MapViewState.ArmedSlot);
 
-        keys.HandleKeys(new KeyboardState(Keys.I), new KeyboardState(), isTakingTypedText: false);
-        keys.HandleKeys(new KeyboardState(Keys.D1), new KeyboardState(), isTakingTypedText: false);
+        keys.HandleKeys(TestFrameKeys.Pressed(Keys.I));
+        keys.HandleKeys(TestFrameKeys.Pressed(Keys.D1));
         Assert.AreEqual(1, command.Runs);
         Assert.AreEqual(HotkeySlot.Slot1, parts.MapViewState.ArmedSlot);
     }
@@ -515,21 +515,21 @@ public sealed class HotbarControllerTests
         parts.MapViewState.HoveredTile = PlayerPosition;
         parts.MapViewState.IsPausedByPlayer = true;
 
-        keys.HandleKeys(new KeyboardState(Keys.D2), new KeyboardState(), isTakingTypedText: false);
-        keys.HandleKeys(new KeyboardState(Keys.I), new KeyboardState(), isTakingTypedText: false);
+        keys.HandleKeys(TestFrameKeys.Pressed(Keys.D2));
+        keys.HandleKeys(TestFrameKeys.Pressed(Keys.I));
 
         Assert.AreEqual(1, command.Runs);
         Assert.AreEqual(HotkeySlot.Menu3, parts.MapViewState.ArmedSlot, "Arming is allowed while paused.");
         Assert.AreEqual(0, denials);
 
-        keys.HandleKeys(new KeyboardState(Keys.I), new KeyboardState(), isTakingTypedText: false);
+        keys.HandleKeys(TestFrameKeys.Pressed(Keys.I));
 
         Assert.AreEqual(1, denials);
         Assert.AreEqual(HotkeySlot.Menu3, parts.MapViewState.ArmedSlot, "A denied confirm leaves it armed.");
         Assert.IsFalse(parts.ComponentManager.GetPackedPool<PendingActionActivationComponent>().Has(PlayerEntityId));
 
         parts.MapViewState.IsPausedByPlayer = false;
-        keys.HandleKeys(new KeyboardState(Keys.I), new KeyboardState(), isTakingTypedText: false);
+        keys.HandleKeys(TestFrameKeys.Pressed(Keys.I));
 
         Assert.IsTrue(parts.ComponentManager.GetPackedPool<PendingActionActivationComponent>().Has(PlayerEntityId));
         Assert.AreEqual(1, denials);

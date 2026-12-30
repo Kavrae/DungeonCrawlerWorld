@@ -7,17 +7,17 @@ using UIEngine.UI;
 namespace Presentation.Input;
 
 /// <summary>Ctrl+A: selects every listed stack of the item grid under the pointer, else of the one showing the selection.</summary>
-/// <remarks>Held back while something takes typed text, so in the search box it selects the text.</remarks>
+/// <remarks>Held back while something takes typed text, so in the search box it selects the text. The key is taken only when there is such a grid.</remarks>
 public sealed class SelectAllItemsInputHandler(PointerState pointerState, UiLayerStack layers, ItemSelection itemSelection) : IUiInputHandler
 {
-    public void HandleKeys(KeyboardState current, KeyboardState previous, bool isTakingTypedText)
+    public void HandleKeys(FrameKeys keys)
     {
-        if (isTakingTypedText || !Element.WasKeyPressed(current, previous, Keys.A) || current.HeldModifiers() != KeyModifiers.Control)
+        if (keys.CanTake(Keys.A, modifiers: KeyModifiers.Control)
+            && (GridUnderPointer() ?? GridShowingSelection()) is { } grid
+            && keys.TryTake(Keys.A, modifiers: KeyModifiers.Control))
         {
-            return;
+            grid.SelectEveryListedStack();
         }
-
-        (GridUnderPointer() ?? GridShowingSelection())?.SelectEveryListedStack();
     }
 
     private InventoryGridContent? GridUnderPointer()
