@@ -16,6 +16,7 @@ public sealed class PlayerSettingsApplier
     private readonly ItemDetailsModeSetting _detailsMode;
     private readonly FloatingTextDisplay _floatingText;
 
+    /// <param name="settings">The played character's, which holds PlayerSettings.Character.</param>
     public PlayerSettingsApplier(UserSettingsStore settings, MapViewState mapViewState, ActionTargetingController actionTargeting, ItemDetailsModeSetting detailsMode, FloatingTextDisplay floatingText)
     {
         _settings = settings;

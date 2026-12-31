@@ -1,3 +1,5 @@
+using Engine.Settings;
+using Presentation.Settings;
 using Engine.ECS.Components;
 using Game.Modules.Inventory;
 using Microsoft.Xna.Framework;
@@ -48,6 +50,32 @@ public sealed class InventoryGridViewTests
         InventoryActions.AddItem(componentManager, PlayerEntityId, AppleId, quantity: 3);
         grid.Update(new GameTime());
         return new Fixture(grid, hostWindow, mapViewState, inventoryServices.GridViews);
+    }
+
+    [TestMethod]
+    public void EachWindowsView_IsKept_ForTheNextGameOfTheSameCharacter()
+    {
+        var directory = Directory.CreateTempSubdirectory("InventoryGridViewTests-").FullName;
+        try
+        {
+            var path = Path.Combine(directory, "ui.json");
+            var first = OpenViews();
+            Assert.AreEqual((GridView.Icon, GridView.Icon, GridView.Card), (first.Inventory.Chosen, first.Actions.Chosen, first.Shop.Chosen));
+            first.Inventory.Choose(GridView.Card);
+            first.Shop.Choose(GridView.Icon);
+
+            var next = OpenViews();
+            Assert.AreEqual((GridView.Card, GridView.Icon, GridView.Icon), (next.Inventory.Chosen, next.Actions.Chosen, next.Shop.Chosen));
+
+            next.Inventory.Choose(GridView.Icon);
+            Assert.AreEqual(GridView.Icon, OpenViews().Inventory.Chosen);
+
+            GridViewSettings OpenViews() => new(UserSettingsStore.Open(path, UiLayoutSettings.All, static report => Assert.Fail(report)));
+        }
+        finally
+        {
+            TestDirectory.TryDelete(directory);
+        }
     }
 
     private static InventoryItemStackCell AppleCell(Fixture fixture) => fixture.HostWindow.ChildElements.OfType<InventoryItemStackCell>().Single();

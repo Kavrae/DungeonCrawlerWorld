@@ -36,14 +36,14 @@ public sealed class KeybindsSettingsTests
 
     private string FilePath => Path.Combine(_directory, "settings.json");
 
-    private UserSettingsStore OpenStore() => UserSettingsStore.Open(FilePath, PlayerSettings.All, static problem => Assert.Fail(problem));
+    private UserSettingsStore OpenStore() => UserSettingsStore.Open(FilePath, TestPlayerSettings.All, static problem => Assert.Fail(problem));
 
     private ModalDialog? Question => _ui.Layers[UiLayer.DynamicHud].OfType<ModalDialog>().SingleOrDefault();
 
-    private (SettingsWindow Window, KeybindsSettingsContent Tab) Open(UserSettingsStore settings)
+    private (SettingsWindow Window, KeybindsSettingsContent Tab) Open(UserSettingsStore settings, UserSettingsStore? characterSettings = null)
     {
         var home = new PlayerFolders(_directory);
-        SettingsWindowTests.RegisterControls(_ui.Pool, settings, new PlayerSaveLocation(settings, home, home), _ui.Pointer);
+        SettingsWindowTests.RegisterControls(_ui.Pool, settings, new PlayerSaveLocation(settings, home, home), _ui.Pointer, characterSettings);
         var window = _ui.AddRoot<SettingsWindow>(new Vector2(100, 100), SettingsChrome.WindowSize,
             settingsWindow => settingsWindow.Configure(
                 request => _ui.Input.FocusElement(ModalDialog.Show(_ui.Pool, _ui.Layers, ControlTestHarness.ScreenBounds, request)), _ui.Layers),
@@ -309,7 +309,7 @@ public sealed class KeybindsSettingsTests
     {
         Directory.CreateDirectory(_directory);
         File.WriteAllText(Path.Combine(_directory, "file"), string.Empty);
-        var (_, tab) = Open(UserSettingsStore.Open(Path.Combine(_directory, "file", "settings.json"), PlayerSettings.All, static _ => { }));
+        var (_, tab) = Open(UserSettingsStore.Open(Path.Combine(_directory, "file", "settings.json"), TestPlayerSettings.All, static _ => { }));
 
         Choose(tab, GameInputActions.Pause, Keys.K);
         Assert.AreEqual("K", TextOf(tab, GameInputActions.Pause));
@@ -317,6 +317,212 @@ public sealed class KeybindsSettingsTests
 
         Choose(tab, GameInputActions.Pause, Keys.L);
         Assert.IsNull(Question);
+    }
+
+    private (UserSettingsStore Shared, UserSettingsStore Character, KeybindsSettingsContent Tab) OpenBoth()
+    {
+        var shared = UserSettingsStore.Open(FilePath, PlayerSettings.Application, static problem => Assert.Fail(problem));
+        var character = UserSettingsStore.Open(Path.Combine(_directory, "character", "settings.json"), PlayerSettings.Character, static problem => Assert.Fail(problem), below: shared);
+        return (shared, character, Open(shared, character).Tab);
+    }
+
+    private void ShowThisCharacter(KeybindsSettingsContent tab, bool isShown = true)
+    {
+        tab.KeysFor.BringIntoView();
+        _ui.Frame();
+        _ui.Click(tab.KeysFor.OptionButton(isShown ? 1 : 0));
+    }
+
+    private static InputBinding KeyInUse(UserSettingsStore character, InputAction action) => new InputActionMap(GameInputActions.All, character).BindingOf(action);
+
+    [TestMethod]
+    public void TheTabOpensOnAllCharacters_WhoseKeysACharacterFollows_InGrey()
+    {
+        var (shared, character, tab) = OpenBoth();
+        Assert.AreEqual(0, tab.KeysFor.SelectedIndex);
+
+        Choose(tab, GameInputActions.Pause, Keys.K);
+
+        Assert.AreEqual(InputBinding.Of(Keys.K), shared.Get(GameInputActions.Pause.Setting));
+        Assert.IsFalse(character.IsSet(GameInputActions.Pause.Setting));
+        Assert.AreEqual(string.Empty, tab.RowOf(GameInputActions.Pause).Note!.Text);
+        ShowThisCharacter(tab);
+        var row = tab.RowOf(GameInputActions.Pause);
+        Assert.AreEqual("K", row.Field.Text);
+        Assert.IsTrue(row.Field.IsDimmed);
+        Assert.IsFalse(row.Reset!.IsVisible);
+        Assert.IsFalse(tab.ResetButton.Enabled);
+    }
+
+    [TestMethod]
+    public void AnOverride_StaysWhenTheSharedKeyChanges_IsSaidForAllCharacters_AndResetReturnsToTheSharedKey()
+    {
+        var (shared, character, tab) = OpenBoth();
+        ShowThisCharacter(tab);
+        Choose(tab, GameInputActions.Pause, Keys.K);
+        var row = tab.RowOf(GameInputActions.Pause);
+        Assert.IsFalse(row.Field.IsDimmed);
+        Assert.IsTrue(shared.IsDefault(GameInputActions.Pause.Setting));
+
+        ShowThisCharacter(tab, isShown: false);
+        Assert.AreEqual("Space", row.Field.Text);
+        Assert.AreEqual("This character: K", row.Note!.Text);
+        Assert.IsFalse(row.Note.IsCut);
+        Choose(tab, GameInputActions.Pause, Keys.L);
+        Assert.AreEqual(InputBinding.Of(Keys.K), KeyInUse(character, GameInputActions.Pause));
+
+        ShowThisCharacter(tab);
+        Assert.AreEqual(string.Empty, row.Note.Text);
+        Click(row.Reset!);
+        Assert.AreEqual("L", row.Field.Text);
+        Assert.IsTrue(row.Field.IsDimmed);
+        Assert.IsFalse(character.IsSet(GameInputActions.Pause.Setting));
+    }
+
+    [TestMethod]
+    public void TheSharedKeyChosenForACharacter_BecomesTheirs()
+    {
+        var (shared, character, tab) = OpenBoth();
+        ShowThisCharacter(tab);
+
+        Choose(tab, GameInputActions.Pause, Keys.Space);
+        shared.Set(GameInputActions.Pause.Setting, InputBinding.Of(Keys.K));
+
+        Assert.AreEqual(InputBinding.Of(Keys.Space), KeyInUse(character, GameInputActions.Pause));
+    }
+
+    [TestMethod]
+    public void TheSharedMouseButtonClickedForACharacter_BecomesTheirs_ButNotForAllCharacters()
+    {
+        var (shared, character, tab) = OpenBoth();
+        Click(tab.MoveWith.OptionButton(tab.MoveWith.SelectedIndex));
+        Assert.IsFalse(shared.IsSet(PlayerSettings.MoveWith));
+        ShowThisCharacter(tab);
+
+        Click(tab.MoveWith.OptionButton(tab.MoveWith.SelectedIndex));
+
+        Assert.IsTrue(character.IsSet(PlayerSettings.MoveWith));
+        Assert.IsTrue(tab.MoveWithReset.IsVisible);
+        Assert.IsFalse(shared.IsSet(PlayerSettings.MoveWith));
+    }
+
+    [TestMethod]
+    public void AKeyThatTheQueueCouldNotSave_SaysSoOnceItWasTried()
+    {
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(Path.Combine(_directory, "file"), string.Empty);
+        using var queue = new Engine.Persistence.FileWriteQueue();
+        using var isHeld = new ManualResetEventSlim();
+        var (_, tab) = Open(UserSettingsStore.Open(Path.Combine(_directory, "file", "settings.json"), TestPlayerSettings.All, static _ => { }, writes: queue));
+        queue.Enqueue(isHeld.Wait);
+
+        Choose(tab, GameInputActions.Pause, Keys.K);
+        _ui.Frame();
+        Assert.IsNull(Question);
+        Assert.AreEqual(string.Empty, tab.SaveProblemText);
+        isHeld.Set();
+        queue.Flush();
+        _ui.Frame();
+
+        StringAssert.StartsWith(tab.SaveProblemText, "Not saved");
+        Answer(0);
+    }
+
+    [TestMethod]
+    public void AKeyClearedForACharacter_StaysClear_AndIsSaidForAllCharacters()
+    {
+        var (shared, character, tab) = OpenBoth();
+        ShowThisCharacter(tab);
+        Click(tab.RowOf(GameInputActions.Pause).Clear!);
+        shared.Set(GameInputActions.Pause.Setting, InputBinding.Of(Keys.K));
+
+        ShowThisCharacter(tab, isShown: false);
+
+        Assert.IsTrue(KeyInUse(character, GameInputActions.Pause).IsNone);
+        Assert.AreEqual("K", TextOf(tab, GameInputActions.Pause));
+        Assert.AreEqual("This character: No key", tab.RowOf(GameInputActions.Pause).Note!.Text);
+    }
+
+    [TestMethod]
+    public void AKeyTakenForACharacter_ChangesOnlyTheirs()
+    {
+        var (shared, character, tab) = OpenBoth();
+        ShowThisCharacter(tab);
+
+        Choose(tab, GameInputActions.Pause, Keys.E);
+        Answer(0);
+
+        Assert.AreEqual("E", TextOf(tab, GameInputActions.Pause));
+        Assert.AreEqual(KeybindField.NoKeyText, TextOf(tab, BaseSlot2));
+        Assert.IsTrue(PlayerSettings.Keybinds.All(shared.IsDefault));
+        Assert.IsTrue(character.IsSet(BaseSlot2.Setting));
+    }
+
+    [TestMethod]
+    public void ASharedKeyACharacterUsesElsewhere_IsNotTakenFromThem_AndTheRowSaysSo()
+    {
+        var (_, character, tab) = OpenBoth();
+        ShowThisCharacter(tab);
+        Choose(tab, GameInputActions.Pause, Keys.K);
+        ShowThisCharacter(tab, isShown: false);
+
+        Choose(tab, BaseSlot1, Keys.K);
+
+        Assert.IsNull(Question, "No shared key is K.");
+        Assert.AreEqual("K", TextOf(tab, BaseSlot1));
+        Assert.AreEqual("This character: No key", tab.RowOf(BaseSlot1).Note!.Text);
+        Assert.AreEqual(InputBinding.Of(Keys.K), KeyInUse(character, GameInputActions.Pause));
+        ShowThisCharacter(tab);
+        Assert.AreEqual(KeybindField.NoKeyText, TextOf(tab, BaseSlot1));
+        Assert.IsFalse(tab.RowOf(BaseSlot1).Field.IsDimmed);
+
+        Click(tab.RowOf(BaseSlot1).Reset!);
+        Answer(0);
+        Assert.AreEqual("K", TextOf(tab, BaseSlot1));
+        Assert.AreEqual(KeybindField.NoKeyText, TextOf(tab, GameInputActions.Pause));
+    }
+
+    [TestMethod]
+    public void ResetAll_ResetsOnlyWhatTheTabShows()
+    {
+        var (shared, character, tab) = OpenBoth();
+        Choose(tab, GameInputActions.Pause, Keys.K);
+        ShowThisCharacter(tab);
+        Choose(tab, BaseSlot1, Keys.L);
+
+        Click(tab.ResetButton);
+        Answer(0);
+        Assert.IsFalse(PlayerSettings.Keybinds.Any(character.IsSet));
+        Assert.IsTrue(shared.IsSet(GameInputActions.Pause.Setting));
+
+        Choose(tab, BaseSlot1, Keys.L);
+        ShowThisCharacter(tab, isShown: false);
+        Click(tab.ResetButton);
+        Answer(0);
+        Assert.IsFalse(PlayerSettings.Keybinds.Any(shared.IsSet));
+        Assert.IsTrue(character.IsSet(BaseSlot1.Setting));
+    }
+
+    [TestMethod]
+    public void TheMapsButtons_AreSharedAndOverriddenAsKeysAre()
+    {
+        var (shared, character, tab) = OpenBoth();
+        ShowThisCharacter(tab);
+        Assert.IsFalse(tab.MoveWithReset.IsVisible);
+
+        Click(tab.MoveWith.OptionButton(1));
+
+        Assert.AreEqual(InputBinding.Of(MouseButton.Right), character.Get(PlayerSettings.MoveWith));
+        Assert.IsTrue(shared.IsDefault(PlayerSettings.MoveWith));
+        Assert.IsTrue(tab.MoveWithReset.IsVisible);
+        ShowThisCharacter(tab, isShown: false);
+        Assert.AreEqual(0, tab.MoveWith.SelectedIndex);
+        Assert.AreEqual("This character: Right Button", tab.MoveWithNote.Text);
+
+        ShowThisCharacter(tab);
+        Click(tab.MoveWithReset);
+        Assert.AreEqual(0, tab.MoveWith.SelectedIndex);
+        Assert.IsFalse(character.IsSet(PlayerSettings.MoveWith));
     }
 
     [TestMethod]

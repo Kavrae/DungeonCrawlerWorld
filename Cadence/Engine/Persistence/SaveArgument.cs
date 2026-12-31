@@ -1,7 +1,7 @@
 namespace Engine.Persistence;
 
-/// <summary>The save a game continues, from a "--save=name" command-line argument; with none, a new game makes its own.</summary>
-/// <remarks>Parsing mirrors RandomSeed: the first one counts, and the value is taken as written -- whether it can be a save's name is SaveFolder.IsValidName's to say.</remarks>
+/// <summary>The save a game goes on from, from a "--save=name" command-line argument; with none, a new game starts.</summary>
+/// <remarks>Parsing mirrors RandomSeed: the first one counts, and the value is taken as written.</remarks>
 public static class SaveArgument
 {
     public const string ArgumentPrefix = "--save=";

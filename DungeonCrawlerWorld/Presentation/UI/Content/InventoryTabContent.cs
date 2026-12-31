@@ -11,7 +11,7 @@ public sealed class InventoryTabContent(ElementPoolService elementPoolService, I
     /// <summary>The sort labels the toolbar shows, by InventorySortOrder.</summary>
     public static readonly IReadOnlyList<FormattedText> SortOptionLabels = ["A-Z", "Z-A", "Qty Hi", "Qty Lo", "New"];
 
-    /// <summary>The toggle the toolbar shows: "Card view", on when viewSetting -- the window kind's, held for the session -- shows cards. The window keeps it showing the view in effect, the shop's while a shop is open (InventoryManagementWindow.ViewSettingInEffect), which is also what it switches.</summary>
+    /// <summary>The toggle the toolbar shows: "Card view", on when viewSetting -- the window kind's, kept for the character -- shows cards. The window keeps it showing the view in effect, the shop's while a shop is open (InventoryManagementWindow.ViewSettingInEffect), which is also what it switches.</summary>
     public static IReadOnlyList<(FormattedText Label, bool DefaultOn)> TogglesFor(GridViewSetting viewSetting) => [(CardViewToggleLabel, viewSetting.ShowsCards)];
 
     public const string SearchGhostText = "Search Items";

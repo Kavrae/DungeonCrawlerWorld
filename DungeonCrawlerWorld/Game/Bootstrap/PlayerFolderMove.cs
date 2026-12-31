@@ -1,12 +1,13 @@
 using System.Runtime.InteropServices;
 using Engine.Persistence;
+using Engine.Utilities;
 
 namespace Game.Bootstrap;
 
 /// <summary>What a move would do: how much would go, what would stay because its name is taken, and why there can be no move at all.</summary>
 /// <param name="Staying">The items whose name is already in the new folder ("Mods\Example").</param>
 /// <param name="Refusal">Null when the move can be made.</param>
-public sealed record PlayerFolderMovePlan(int SaveCount, int ModCount, int LogFileCount, long ByteCount, IReadOnlyList<string> Staying, string? Refusal);
+public sealed record PlayerFolderMovePlan(int CharacterCount, int ModCount, int LogFileCount, long ByteCount, IReadOnlyList<string> Staying, string? Refusal);
 
 /// <summary>One item a move left where it was, and why.</summary>
 public sealed record PlayerFolderItemLeft(string Item, string Reason);
@@ -14,12 +15,12 @@ public sealed record PlayerFolderItemLeft(string Item, string Reason);
 /// <summary>What a move did: the items now in the new folder, and those that aren't.</summary>
 /// <param name="CleanupProblems">Old copies that couldn't be deleted, of items that did move.</param>
 /// <param name="IsUnfinished">Whether an item in Left is stuck between the folders under a name the game doesn't read, which another run finishes.</param>
-public sealed record PlayerFolderMoveResult(int SaveCount, int ModCount, int LogFileCount, IReadOnlyList<PlayerFolderItemLeft> Left, IReadOnlyList<string> CleanupProblems, bool IsUnfinished)
+public sealed record PlayerFolderMoveResult(int CharacterCount, int ModCount, int LogFileCount, IReadOnlyList<PlayerFolderItemLeft> Left, IReadOnlyList<string> CleanupProblems, bool IsUnfinished)
 {
-    public int MovedCount => SaveCount + ModCount + LogFileCount;
+    public int MovedCount => CharacterCount + ModCount + LogFileCount;
 }
 
-/// <summary>Moves the player's saves, mods and logs from one root to another, an item -- a save, a mod, a log file -- at a time.</summary>
+/// <summary>Moves the player's characters, mods and logs from one root to another, an item -- a whole character, a mod, a log file -- at a time.</summary>
 /// <remarks>
 /// Nothing is overwritten, and no item is ever without a whole copy, so stopping anywhere loses nothing and running again
 /// carries on. On one drive an item is renamed. To another drive it is copied beside its place under CopyingSuffix and
@@ -40,14 +41,18 @@ public sealed class PlayerFolderMove(PlayerFolders from, PlayerFolders to, Func<
 
     private readonly Func<string, string, bool> _isSameDrive = isSameDrive ?? CanRenameBetween;
 
-    /// <summary>Whether folders holds any save, mod or log, one an interrupted move left there included.</summary>
+    /// <summary>Whether path is what an interrupted move left of an item, rather than an item: the same one may be whole beside it, or under the other root.</summary>
+    internal static bool IsUnfinishedItem(string path) =>
+        path.EndsWith(MovedAwaySuffix, StringComparison.OrdinalIgnoreCase) || path.EndsWith(CopyingSuffix, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether folders holds any character, mod or log, one an interrupted move left there included.</summary>
     public static bool HoldsFiles(PlayerFolders folders)
     {
         try
         {
             return PlayerFolders.Names.Select(name => Path.Combine(folders.Root, name)).Any(static folder => ItemsIn(folder).Any() || MovedAwayIn(folder).Any());
         }
-        catch (Exception exception) when (IsFileProblem(exception))
+        catch (Exception exception) when (FileReplacement.IsFileProblem(exception))
         {
             return false;
         }
@@ -98,7 +103,7 @@ public sealed class PlayerFolderMove(PlayerFolders from, PlayerFolders to, Func<
                 }
             }
         }
-        catch (Exception exception) when (IsFileProblem(exception))
+        catch (Exception exception) when (FileReplacement.IsFileProblem(exception))
         {
             return PlanOf($"The files in {from.Root} can't be read: {exception.Message}");
         }
@@ -143,7 +148,7 @@ public sealed class PlayerFolderMove(PlayerFolders from, PlayerFolders to, Func<
 
                 DeleteIfEmpty(oldFolder);
             }
-            catch (Exception exception) when (IsFileProblem(exception))
+            catch (Exception exception) when (FileReplacement.IsFileProblem(exception))
             {
                 left.Add(new PlayerFolderItemLeft(name, exception.Message));
             }
@@ -208,7 +213,7 @@ public sealed class PlayerFolderMove(PlayerFolders from, PlayerFolders to, Func<
                     Rename(movedAway, original);
                 }
             }
-            catch (Exception exception) when (IsFileProblem(exception))
+            catch (Exception exception) when (FileReplacement.IsFileProblem(exception))
             {
                 left.Add(new PlayerFolderItemLeft(Path.Combine(folderName, Path.GetFileName(original)), exception.Message));
             }
@@ -232,7 +237,7 @@ public sealed class PlayerFolderMove(PlayerFolders from, PlayerFolders to, Func<
                 Rename(item, destination);
                 return null;
             }
-            catch (Exception exception) when (IsFileProblem(exception))
+            catch (Exception exception) when (FileReplacement.IsFileProblem(exception))
             {
                 return exception.Message;
             }
@@ -242,7 +247,6 @@ public sealed class PlayerFolderMove(PlayerFolders from, PlayerFolders to, Func<
         var movedAway = item + MovedAwaySuffix;
         try
         {
-            Delete(copy);
             Copy(item, copy);
             if (!HoldsAllOf(copy, item))
             {
@@ -251,7 +255,7 @@ public sealed class PlayerFolderMove(PlayerFolders from, PlayerFolders to, Func<
 
             Rename(item, movedAway);
         }
-        catch (Exception exception) when (IsFileProblem(exception))
+        catch (Exception exception) when (FileReplacement.IsFileProblem(exception))
         {
             TryDelete(copy);
             return exception.Message;
@@ -261,7 +265,7 @@ public sealed class PlayerFolderMove(PlayerFolders from, PlayerFolders to, Func<
         {
             Rename(copy, destination);
         }
-        catch (Exception exception) when (IsFileProblem(exception))
+        catch (Exception exception) when (FileReplacement.IsFileProblem(exception))
         {
             if (TryRename(movedAway, item))
             {
@@ -278,7 +282,7 @@ public sealed class PlayerFolderMove(PlayerFolders from, PlayerFolders to, Func<
     /// <summary>The items of one of the player's folders, leaving out what an interrupted move left behind.</summary>
     private static IEnumerable<string> ItemsIn(string folder) =>
         Directory.Exists(folder)
-            ? Directory.EnumerateFileSystemEntries(folder).Where(static path => !path.EndsWith(MovedAwaySuffix, StringComparison.OrdinalIgnoreCase) && !path.EndsWith(CopyingSuffix, StringComparison.OrdinalIgnoreCase))
+            ? Directory.EnumerateFileSystemEntries(folder).Where(static path => !IsUnfinishedItem(path))
             : [];
 
     /// <summary>The originals in folder an interrupted move had copied in full.</summary>
@@ -301,6 +305,7 @@ public sealed class PlayerFolderMove(PlayerFolders from, PlayerFolders to, Func<
         return IsLink(directory) ? 0 : directory.EnumerateFileSystemInfos().Sum(static entry => BytesIn(entry.FullName));
     }
 
+    /// <summary>Makes destination hold what source does, on the disk itself, keeping each file an earlier run had copied whole.</summary>
     /// <exception cref="IOException">source is or holds a link, which a copy would turn into the files it points at.</exception>
     private static void Copy(string source, string destination)
     {
@@ -312,12 +317,29 @@ public sealed class PlayerFolderMove(PlayerFolders from, PlayerFolders to, Func<
 
         if (entry is not DirectoryInfo directory)
         {
-            File.Copy(source, destination);
+            if (!File.Exists(destination) || !HaveSameBytes(destination, source))
+            {
+                Delete(destination);
+                File.Copy(source, destination);
+            }
+
+            FileReplacement.FlushToDisk(destination);
             return;
         }
 
+        if (File.Exists(destination))
+        {
+            Delete(destination);
+        }
+
         Directory.CreateDirectory(destination);
-        foreach (var child in directory.EnumerateFileSystemInfos())
+        var children = directory.GetFileSystemInfos();
+        foreach (var gone in Directory.GetFileSystemEntries(destination).Where(copied => !children.Any(child => string.Equals(child.Name, Path.GetFileName(copied), StringComparison.OrdinalIgnoreCase))))
+        {
+            Delete(gone);
+        }
+
+        foreach (var child in children)
         {
             Copy(child.FullName, Path.Combine(destination, child.Name));
         }
@@ -380,7 +402,7 @@ public sealed class PlayerFolderMove(PlayerFolders from, PlayerFolders to, Func<
             Rename(path, newPath);
             return true;
         }
-        catch (Exception exception) when (IsFileProblem(exception))
+        catch (Exception exception) when (FileReplacement.IsFileProblem(exception))
         {
             return false;
         }
@@ -392,7 +414,7 @@ public sealed class PlayerFolderMove(PlayerFolders from, PlayerFolders to, Func<
         {
             Delete(movedAway);
         }
-        catch (Exception exception) when (IsFileProblem(exception))
+        catch (Exception exception) when (FileReplacement.IsFileProblem(exception))
         {
             cleanupProblems.Add($"{movedAway} can be deleted; the game couldn't: {exception.Message}");
         }
@@ -404,7 +426,7 @@ public sealed class PlayerFolderMove(PlayerFolders from, PlayerFolders to, Func<
         {
             Delete(path);
         }
-        catch (Exception exception) when (IsFileProblem(exception))
+        catch (Exception exception) when (FileReplacement.IsFileProblem(exception))
         {
         }
     }
@@ -464,7 +486,7 @@ public sealed class PlayerFolderMove(PlayerFolders from, PlayerFolders to, Func<
             Directory.Move(probe, movedProbe);
             return true;
         }
-        catch (Exception exception) when (IsFileProblem(exception))
+        catch (Exception exception) when (FileReplacement.IsFileProblem(exception))
         {
             return false;
         }
@@ -487,7 +509,7 @@ public sealed class PlayerFolderMove(PlayerFolders from, PlayerFolders to, Func<
         {
             return new DriveInfo(root).AvailableFreeSpace;
         }
-        catch (Exception exception) when (exception is ArgumentException || IsFileProblem(exception))
+        catch (Exception exception) when (exception is ArgumentException || FileReplacement.IsFileProblem(exception))
         {
             return null;
         }
@@ -504,6 +526,4 @@ public sealed class PlayerFolderMove(PlayerFolders from, PlayerFolders to, Func<
         >= 1L << 20 => FormattableString.Invariant($"{bytes / (double)(1L << 20):F1} MB"),
         _ => FormattableString.Invariant($"{Math.Ceiling(bytes / 1024d):F0} KB"),
     };
-
-    private static bool IsFileProblem(Exception exception) => exception is IOException or UnauthorizedAccessException;
 }

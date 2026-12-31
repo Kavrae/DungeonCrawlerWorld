@@ -116,6 +116,7 @@ file per rule or feature. Open work is in `TODO.md`, pre-execution design in a `
 - [Pool sizing and the memory report](ImplementationNotes/pool-sizing-and-memory-report.md)
 - [Module dependencies: Requires / RunsAfter / RunsBefore, and no optional built-in pools](ImplementationNotes/module-dependencies.md)
 - [Register-first bootstrap, self-contained build passes, settings](ImplementationNotes/register-first-bootstrap.md)
+- [Module settings come in layers (2026-12-30)](ImplementationNotes/module-settings-layers.md) -- which file wins, what a mod's may set, what is reported
 
 ## Performance and diagnostics
 
@@ -170,9 +171,12 @@ file per rule or feature. Open work is in `TODO.md`, pre-execution design in a `
 - [Type-ahead (2026-12-08)](ImplementationNotes/type-ahead.md)
 - [Keys for lists and the Workshop browser (2026-11-17)](ImplementationNotes/keys-for-lists.md)
 - [Options menu (2026-12-28)](ImplementationNotes/options-menu.md) -- when Escape opens it, one window beside it, nothing scrolls
-- [Save location and moving files (2026-12-28)](ImplementationNotes/save-location.md) -- where saves, mods and logs are, the folder test, how a move survives being stopped
+- [Characters (2026-12-31)](ImplementationNotes/characters.md) -- what is in a character's folder, whose a folder is, who is played
+- [Saves are finished copies (2026-12-31)](ImplementationNotes/saves.md) -- `Current` and `Saves`, crashes, what is kept, `--save=`, benchmarks
+- [Mods per character (2026-12-31)](ImplementationNotes/mods-per-character.md) -- what off means, new, missing and unreadable
+- [Save location and moving files (2026-12-28)](ImplementationNotes/save-location.md) -- where characters, mods and logs are, the folder test, how a move survives being stopped
 - [The map's mouse buttons (2026-12-28)](ImplementationNotes/map-mouse-buttons.md) -- Move With and Confirm With, and what a button changed while it is held does
-- [User settings (2026-12-28)](ImplementationNotes/user-settings.md) -- the settings file, what a change does, the hover delays
+- [User settings (2026-12-28)](ImplementationNotes/user-settings.md) -- which file a setting is in, what a change does, the hover delays
 - [Tooltips are only to be read (2026-12-01)](ImplementationNotes/tooltips-only-read.md)
 - [Tooltip indicators (2026-11-24)](ImplementationNotes/tooltip-indicators.md)
 - [Checking several choices of an open list (2026-12-26)](ImplementationNotes/checking-several-choices.md)

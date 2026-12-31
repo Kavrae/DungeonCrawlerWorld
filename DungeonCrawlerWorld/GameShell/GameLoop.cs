@@ -1,6 +1,7 @@
 using Engine.Diagnostics;
 using Engine.ECS.Systems;
 using Engine.Math;
+using Game.Characters;
 using Presentation.Input;
 using Engine.Settings;
 using Microsoft.Xna.Framework;
@@ -58,11 +59,14 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
 
     private readonly int _mapTileScale;
 
-    /// <summary>The save this game continues, from "--save="; null for a new game, which makes its own (WorldSessionBootstrapper.SaveNameFor).</summary>
-    private readonly string? _saveName;
+    /// <summary>What this game writes to and may have gone on from; null when it saves nothing. The caller finishes and disposes it.</summary>
+    private readonly PlayedGame? _playedGame;
 
     /// <summary>The master manifest this game reads, from "--master-content="; null for the copy in its own output.</summary>
     private readonly string? _masterContentDirectory;
+
+    /// <summary>False for a benchmark, whose frames are only counted while no notice stands open and pauses them.</summary>
+    private readonly bool _opensStartupNotices;
 
     private readonly BenchmarkCameraPan? _benchmarkCameraPan;
     private readonly BenchmarkPlayerWalk? _benchmarkPlayerWalk;
@@ -77,28 +81,29 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
     /// <summary>Mirrors AdminMode.IsOn as of the last frame Window.Title was synced -- Window.Title is only ever written on an actual change, not every frame.</summary>
     private bool _lastAdminModeOn;
 
-    /// <param name="settingsSources">Where setting overrides come from, in order -- Program.cs passes the command line.</param>
-    /// <param name="playerStartup">The player's settings, opened with PlayerSettings.All, and the folders their files are in; the caller disposes it after the game.</param>
+    /// <param name="settingsSources">Where setting overrides come from besides the mods' files: Program.cs passes the game's file, the player's two and the command line.</param>
+    /// <param name="playerStartup">The player's settings, opened with PlayerSettings.Application, PlayerSettings.Character and UiLayoutSettings.All, their folders and their character; the caller disposes it after the game.</param>
     /// <param name="diagnosticsFeatures">Which Diagnostics engine features to enable -- opt-in, defaults to None. See DiagnosticsFeaturesParser (Program.cs passes --diagnostics= here).</param>
     /// <param name="randomSeed">The session seed every other seed and random stream is derived from -- see RandomSeed. Defaults to a generated one so a caller that doesn't care (tests constructing a GameLoop directly) still gets a reproducible, reportable session rather than an unseeded one.</param>
     /// <param name="benchmarkFrameRange">Simulation frames to benchmark, or null -- see FrameRangeBenchmark (Program.cs passes --benchmark-frames= here).</param>
     /// <param name="mapSizeOverride">Square map width and height, or null for the default -- see MapSizeArgument (Program.cs passes --map-size= here).</param>
     /// <param name="diagnosticsLink">Where an IDE listens for this run's diagnostics, or null -- see DiagnosticsLinkArgument (Program.cs passes --diagnostics-link= here).</param>
-    /// <param name="saveName">The save to continue, or null for a new game's own -- see SaveArgument (Program.cs passes --save= here).</param>
+    /// <param name="playedGame">The game begun (PlayerStartup.BeginGame), or null for one that saves nothing; the caller finishes and disposes it.</param>
     /// <param name="masterContentDirectory">The master manifest to read, or null for the copy in the output -- see MasterContentArgument (Program.cs passes --master-content= here).</param>
     /// <param name="benchmarkCameraPan">Moves the camera on its own while simulating, or null -- see BenchmarkCameraPan (Program.cs passes --benchmark-camera-pan here).</param>
     /// <param name="benchmarkPlayerWalk">Walks the player on their own while simulating, or null -- see BenchmarkPlayerWalk (Program.cs passes --benchmark-player-walk here).</param>
     /// <param name="mapTileScale">Pixels a map tile is drawn at, or null for GameMapView.DefaultTileScale -- see MapTileScaleArgument (Program.cs passes --map-tile-scale= here).</param>
     /// <param name="reportsIconSizes">Whether to write the sizes icons are drawn at -- see IconSizeReport (Program.cs passes --icon-sizes here).</param>
-    public GameLoop(IReadOnlyList<ISettingsSource> settingsSources, Game.Bootstrap.PlayerStartup playerStartup, DiagnosticsFeatures diagnosticsFeatures = DiagnosticsFeatures.None, int? randomSeed = null, BenchmarkFrameRange? benchmarkFrameRange = null, int? mapSizeOverride = null, IPEndPoint? diagnosticsLink = null, string? saveName = null, string? masterContentDirectory = null, BenchmarkCameraPan? benchmarkCameraPan = null, BenchmarkPlayerWalk? benchmarkPlayerWalk = null, int? mapTileScale = null, bool reportsIconSizes = false)
+    public GameLoop(IReadOnlyList<ISettingsSource> settingsSources, Game.Bootstrap.PlayerStartup playerStartup, DiagnosticsFeatures diagnosticsFeatures = DiagnosticsFeatures.None, int? randomSeed = null, BenchmarkFrameRange? benchmarkFrameRange = null, int? mapSizeOverride = null, IPEndPoint? diagnosticsLink = null, PlayedGame? playedGame = null, string? masterContentDirectory = null, BenchmarkCameraPan? benchmarkCameraPan = null, BenchmarkPlayerWalk? benchmarkPlayerWalk = null, int? mapTileScale = null, bool reportsIconSizes = false)
     {
         _reportsIconSizes = reportsIconSizes;
         _mapTileScale = mapTileScale ?? Presentation.MapRendering.GameMapView.DefaultTileScale;
+        _opensStartupNotices = benchmarkFrameRange is null;
         _benchmarkCameraPan = benchmarkCameraPan;
         _benchmarkPlayerWalk = benchmarkPlayerWalk;
         _randomSeed = randomSeed ?? RandomSeed.Generate();
         _mapSizeOverride = mapSizeOverride;
-        _saveName = saveName;
+        _playedGame = playedGame;
         _masterContentDirectory = masterContentDirectory;
         _settingsSources = settingsSources;
         _playerStartup = playerStartup;
@@ -122,16 +127,20 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
         IsMouseVisible = true;
     }
 
+    /// <summary>How long the game has been played, once it runs.</summary>
+    public TimeSpan TimePlayed => _worldSession.GameSession.TimePlayed;
+
     protected override void Initialize()
     {
         var playerFolders = _playerStartup.Folders;
         var modsDirectory = playerFolders.Mods;
         Directory.CreateDirectory(modsDirectory);
-        Console.WriteLine($"[Mods] Loading every mod folder in {modsDirectory}");
+        var modsToLoad = _playerStartup.Mods.ModsToLoad;
+        Console.WriteLine($"[Mods] On for this character in {modsDirectory}: {(modsToLoad.Count == 0 ? "none" : string.Join(", ", modsToLoad.Order(StringComparer.OrdinalIgnoreCase)))}");
         var playerActivityLogTarget = new RollingLogTarget(playerFolders.PlayerActivityLog, _playerStartup.LogRetentionDays);
         using (EngineHooks.DiagnosticScope("World Session Setup"))
         {
-            _worldSession = WorldSessionBootstrapper.Build(FloorNumber, modsDirectory, InitialEntityCapacity, InitialComponentCapacity, MinCrawlerNumber, CrawlerNumberBits, playerActivityLogTarget, _randomSeed, _settingsSources, _mapSizeOverride, new SessionSave(playerFolders.Saves, WorldSessionBootstrapper.SaveNameFor(_saveName, _randomSeed)), _masterContentDirectory);
+            _worldSession = WorldSessionBootstrapper.Build(FloorNumber, modsDirectory, modsToLoad, InitialEntityCapacity, InitialComponentCapacity, MinCrawlerNumber, CrawlerNumberBits, playerActivityLogTarget, _randomSeed, _settingsSources, _mapSizeOverride, _playedGame, _masterContentDirectory);
         }
 
         using (EngineHooks.DiagnosticScope("Presentation Bootstrap"))
@@ -145,7 +154,7 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
         var screenSize = new Vector2(_graphics.PreferredBackBufferWidth, _graphics.PreferredBackBufferHeight);
         using (EngineHooks.DiagnosticScope("Window/Shell Setup"))
         {
-            _shell = ShellBootstrapper.Build(_uiEngine, _worldSession, screenSize, _mapTileScale, Exit, _playerStartup, _diagnostics);
+            _shell = ShellBootstrapper.Build(_uiEngine, _worldSession, screenSize, _mapTileScale, Exit, _playerStartup, _opensStartupNotices, _diagnostics);
         }
 
         Window.Title = TitleWithSeed();
@@ -171,6 +180,7 @@ public sealed class GameLoop : Microsoft.Xna.Framework.Game
             _benchmarkPlayerWalk?.BeforeSimulationFrame(_worldSession.GameSession);
             _worldSession.GameSession.EcsContext.Update(new EngineTime(gameTime.TotalGameTime, gameTime.ElapsedGameTime, gameTime.IsRunningSlowly, _frameCount));
             _benchmarkCameraPan?.AfterSimulationFrame(_shell.MapWindow);
+            _playedGame?.RecordTimePlayed(TimePlayed);
         }
 
         EngineHooks.HostFrames.Listener?.HostUpdated(simulates);

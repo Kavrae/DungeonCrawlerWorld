@@ -19,13 +19,23 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
     private Window _hostWindow = null!;
     private int _showingCount;
     private Label _saveProblem = null!;
+    private string? _shownSaveProblem;
     private float _nextRowTop;
     private float _indent;
     private bool _isRowAboveOneLine;
 
     public Button ResetButton { get; private set; } = null!;
 
+    /// <summary>Where the tab reads and changes its settings; after changing it, call ShowSettings.</summary>
+    protected UserSettingsStore Settings { get; set; } = settings;
+
     protected virtual string ResetText => "Reset to defaults";
+
+    /// <summary>Whether the tab has a reset button; ResetButton is null without one.</summary>
+    protected virtual bool HasReset => true;
+
+    /// <summary>Why the last change wasn't saved; null when it was.</summary>
+    protected virtual string? SaveProblem => Settings.SaveProblem;
 
     /// <summary>Where the next row starts, from the top of the tab.</summary>
     protected float NextRowTop => _nextRowTop;
@@ -52,6 +62,10 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
 
     public virtual void Update(GameTime gameTime)
     {
+        if (!ReferenceEquals(SaveProblem, _shownSaveProblem))
+        {
+            ShowSaveProblem();
+        }
     }
 
     public void DrawContent(GameTime gameTime)
@@ -79,20 +93,19 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
 
     /// <summary>Adds a setting chosen from options, one of which is always its value.</summary>
     /// <param name="explanation">The tooltip on the setting's name.</param>
-    protected RadioGroup AddRadioRow<T>(UserSetting<T> setting, string name, string explanation, IReadOnlyList<(T Value, RadioOption Option)> options)
+    /// <param name="width">The options' width; the rest of the row when null.</param>
+    protected RadioGroup AddRadioRow<T>(UserSetting<T> setting, string name, string explanation, IReadOnlyList<(T Value, RadioOption Option)> options, float? width = null)
         where T : notnull
     {
         WidenGapAbove();
-        var height = RadioGroup.HeightFor(options.Count, SettingsChrome.LineHeight);
-        var group = AddControl<RadioGroup>(name, explanation, height, control => control.Configure(
-            [.. options.Select(static option => option.Option)], IndexOfValue(), WindowPalette.ControlLabelTextColor, GameWindowPalette.ControlAccent, WindowPalette.ControlBackground, SettingsChrome.LineHeight));
+        var group = AddRadioGroup(name, explanation, [.. options.Select(static option => option.Option)], IndexOfValue(), width);
         group.SelectionChanged += index => Change(setting, options[index].Value);
         _showValues.Add(() => group.SetSelectedIndex(IndexOfValue()));
         return group;
 
         int IndexOfValue()
         {
-            var value = settings.Get(setting);
+            var value = Settings.Get(setting);
             for (var index = 0; index < options.Count; index++)
             {
                 if (options[index].Value.Equals(value))
@@ -105,24 +118,40 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
         }
     }
 
+    /// <summary>Adds a choice from options that is no setting: what it does is the caller's.</summary>
+    /// <param name="explanation">The tooltip on its name.</param>
+    /// <param name="width">The options' width; the rest of the row when null.</param>
+    protected RadioGroup AddRadioGroup(string name, string explanation, IReadOnlyList<RadioOption> options, int selectedIndex, float? width = null) =>
+        AddControl<RadioGroup>(name, explanation, RadioGroup.HeightFor(options.Count, SettingsChrome.LineHeight), control => control.Configure(
+            options, selectedIndex, WindowPalette.ControlLabelTextColor, GameWindowPalette.ControlAccent, WindowPalette.ControlBackground, SettingsChrome.LineHeight), width: width);
+
     /// <summary>Adds a setting that is on or off, as a checkbox.</summary>
     /// <param name="explanation">The tooltip on the setting's name.</param>
     /// <param name="changed">Called after the player changed it.</param>
-    protected Toggle AddToggleRow(UserSetting<bool> setting, string name, string explanation, Action? changed = null)
+    protected Toggle AddToggleRow(UserSetting<bool> setting, string name, string explanation, Action? changed = null) =>
+        AddToggleRow(name, explanation, () => Settings.Get(setting), isOn =>
+        {
+            Settings.Set(setting, isOn);
+            changed?.Invoke();
+        });
+
+    /// <summary>Adds a checkbox that is no setting: what it shows and changes is the caller's.</summary>
+    /// <param name="explanation">The tooltip on its name; null for a name that says it all.</param>
+    protected Toggle AddToggleRow(string name, string? explanation, Func<bool> isOn, Action<bool> change)
     {
         var top = _nextRowTop;
         var nameLabel = AddName(name, explanation);
         var toggle = AddPart<Toggle>(0, top, new Vector2(SettingsChrome.LineHeight), isBox: false, control =>
         {
             control.ContentPadding = Vector2.Zero;
-            control.Configure(settings.Get(setting), GameWindowPalette.ControlAccent, WindowPalette.ControlBackground, isOn =>
+            control.Configure(isOn(), GameWindowPalette.ControlAccent, WindowPalette.ControlBackground, value =>
             {
-                Change(setting, isOn);
-                changed?.Invoke();
+                change(value);
+                ShowResetAndSaveProblem();
             });
         });
         nameLabel.NamedControl = toggle;
-        OnShowValues(() => toggle.SetIsOn(settings.Get(setting)));
+        OnShowValues(() => toggle.SetIsOn(isOn()));
         EndOneLineRow(top);
         return toggle;
     }
@@ -133,11 +162,11 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
     {
         var slider = AddControl<Slider>(name, explanation, SettingsChrome.LineHeight, control =>
         {
-            control.Configure(settings.Get(setting), minimum, maximum, step, formatValue);
+            control.Configure(Settings.Get(setting), minimum, maximum, step, formatValue);
             control.AccentColor = GameWindowPalette.ControlAccent;
         }, isOneLine: true);
         slider.ValueCommitted += value => Change(setting, value);
-        _showValues.Add(() => slider.SetValue(settings.Get(setting)));
+        _showValues.Add(() => slider.SetValue(Settings.Get(setting)));
         return slider;
     }
 
@@ -148,9 +177,9 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
         var top = _nextRowTop;
         var nameLabel = AddName(name, explanation);
         var field = AddPart<NumericField>(0, top, new Vector2(SettingsChrome.NumberWidth, SettingsChrome.LineHeight), isBox: true,
-            control => control.Configure(settings.Get(setting), minimum, maximum, showsSpinnerButtons: true));
+            control => control.Configure(Settings.Get(setting), minimum, maximum, showsSpinnerButtons: true));
         field.ValueChanged += value => Change(setting, (int)value);
-        OnShowValues(() => field.SetValue(settings.Get(setting)));
+        OnShowValues(() => field.SetValue(Settings.Get(setting)));
         nameLabel.NamedControl = field;
         var unitLabel = AddLabel(unit, new Vector2(ControlsLeft + SettingsChrome.NumberWidth + SettingsChrome.PartGap, top), new Vector2(ControlWidth - SettingsChrome.NumberWidth - SettingsChrome.PartGap, SettingsChrome.LineHeight), SettingsChrome.FontSize);
         unitLabel.NamedControl = field;
@@ -216,6 +245,10 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
             nameLabel.TooltipText = explanation;
             nameLabel.ShowsTooltipIndicator = true;
         }
+        else
+        {
+            nameLabel.ShowsFullTextWhenCut = true;
+        }
 
         return nameLabel;
     }
@@ -246,11 +279,32 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
         return part;
     }
 
-    private T AddControl<T>(string name, string explanation, float height, Action<T> configure, bool isOneLine = false)
+    /// <summary>Adds a line of small grey text right of the names, empty until it is given some, with its whole text in a tooltip when it is cut.</summary>
+    /// <param name="left">From where the controls start; it takes the rest of the row.</param>
+    protected Label AddRowNote(float left, float top)
+    {
+        var note = AddLabel(FormattedText.Empty, new Vector2(ControlsLeft + left, top), new Vector2(ControlWidth - left, SettingsChrome.LineHeight), SettingsChrome.NoteFontSize);
+        note.TextColor = WindowPalette.DimmedLabelTextColor;
+        note.ShowsFullTextWhenCut = true;
+        return note;
+    }
+
+    /// <summary>Adds a line of small grey text across the tab, with its whole text in a tooltip when it is cut.</summary>
+    protected Label AddNoteRow(string text)
+    {
+        WidenGapAbove();
+        var note = AddLabel(text, new Vector2(SettingsChrome.Padding, _nextRowTop), new Vector2(RowWidth, SettingsChrome.LineHeight), SettingsChrome.NoteFontSize);
+        note.TextColor = WindowPalette.DimmedLabelTextColor;
+        note.ShowsFullTextWhenCut = true;
+        _nextRowTop += SettingsChrome.LineHeight + SettingsChrome.PartGap;
+        return note;
+    }
+
+    private T AddControl<T>(string name, string explanation, float height, Action<T> configure, bool isOneLine = false, float? width = null)
         where T : Element
     {
         var nameLabel = AddName(name, explanation);
-        var control = AddPart(0, _nextRowTop, new Vector2(ControlWidth, height), isBox: false, configure);
+        var control = AddPart(0, _nextRowTop, new Vector2(width ?? ControlWidth, height), isBox: false, configure);
         nameLabel.NamedControl = control;
         if (isOneLine)
         {
@@ -267,6 +321,19 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
     private void AddReset()
     {
         WidenGapAbove();
+        if (HasReset)
+        {
+            AddResetButton();
+        }
+
+        var textLeft = HasReset ? SettingsChrome.ResetButtonSize.X + SettingsChrome.ResetTextGap : 0f;
+        _saveProblem = AddLabel(FormattedText.Empty, new Vector2(SettingsChrome.Padding + textLeft, _nextRowTop), new Vector2(RowWidth - textLeft, SettingsChrome.ResetButtonSize.Y), SettingsChrome.NoteFontSize);
+        _saveProblem.ShowsFullTextWhenCut = true;
+        _nextRowTop += SettingsChrome.ResetButtonSize.Y;
+    }
+
+    private void AddResetButton()
+    {
         ResetButton = elementPoolService.CreateElement<Button>(_hostWindow, new ElementOptions
         {
             Layout = new ElementLayoutOptions { RelativePosition = new Vector2(SettingsChrome.Padding, _nextRowTop), Size = SettingsChrome.ResetButtonSize, DisplayMode = ElementDisplayMode.Fixed },
@@ -277,11 +344,6 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
         ResetButton.SetText(ResetText);
         ResetButton.Clicked += _ => OnResetPressed();
         _hostWindow.AddChild(ResetButton);
-
-        var textLeft = SettingsChrome.ResetButtonSize.X + SettingsChrome.ResetTextGap;
-        _saveProblem = AddLabel(FormattedText.Empty, new Vector2(SettingsChrome.Padding + textLeft, _nextRowTop), new Vector2(RowWidth - textLeft, SettingsChrome.ResetButtonSize.Y), SettingsChrome.NoteFontSize);
-        _saveProblem.ShowsFullTextWhenCut = true;
-        _nextRowTop += SettingsChrome.ResetButtonSize.Y;
     }
 
     private Label AddLabel(FormattedText text, Vector2 position, Vector2 size, int fontSize)
@@ -299,7 +361,7 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
     private void Change<T>(UserSetting<T> setting, T value)
         where T : notnull
     {
-        settings.Set(setting, value);
+        Settings.Set(setting, value);
         ShowResetAndSaveProblem();
     }
 
@@ -310,7 +372,7 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
         ShowSettings();
     }
 
-    protected void ResetSettings() => settings.Reset(tabSettings);
+    protected void ResetSettings() => Settings.Reset(tabSettings);
 
     /// <summary>Brings every control up to date with its setting.</summary>
     protected void ShowSettings()
@@ -326,7 +388,18 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
 
     protected void ShowResetAndSaveProblem()
     {
-        ResetButton.Enabled = tabSettings.Any(setting => !settings.IsDefault(setting));
-        _saveProblem.SetText(settings.SaveProblem is { } problem ? $"Not saved: {problem}" : string.Empty);
+        if (HasReset)
+        {
+            ResetButton.Enabled = tabSettings.Any(setting => Settings.IsSet(setting));
+        }
+
+        ShowSaveProblem();
+    }
+
+    /// <summary>A change is saved on another thread, so what this says may be known only some frames after it (Update).</summary>
+    private void ShowSaveProblem()
+    {
+        _shownSaveProblem = SaveProblem;
+        _saveProblem.SetText(_shownSaveProblem is { } problem ? $"Not saved: {problem}" : string.Empty);
     }
 }

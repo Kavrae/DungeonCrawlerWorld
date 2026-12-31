@@ -13,7 +13,7 @@ public sealed class CommandLineSettingsSourceTests
         CollectionAssert.AreEqual(
             new[] { new SettingOverride("Health", "RegenRate", "2"), new SettingOverride("Mana", "Maximum", "40") },
             source.Overrides.ToArray());
-        Assert.IsEmpty(source.MalformedEntries);
+        Assert.IsEmpty(source.Failures);
     }
 
     [TestMethod]
@@ -38,6 +38,6 @@ public sealed class CommandLineSettingsSourceTests
         var source = new CommandLineSettingsSource([argument]);
 
         Assert.IsEmpty(source.Overrides);
-        Assert.AreEqual(argument, Assert.ContainsSingle(source.MalformedEntries));
+        Assert.AreEqual(argument, Assert.ContainsSingle(source.Failures).Setting);
     }
 }

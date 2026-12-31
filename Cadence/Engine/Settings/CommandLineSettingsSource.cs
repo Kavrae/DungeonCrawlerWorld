@@ -10,7 +10,7 @@ public sealed class CommandLineSettingsSource : ISettingsSource
     public CommandLineSettingsSource(IEnumerable<string> arguments)
     {
         var overrides = new List<SettingOverride>();
-        var malformedEntries = new List<string>();
+        var failures = new List<SettingsFailure>();
 
         foreach (var argument in arguments)
         {
@@ -25,38 +25,27 @@ public sealed class CommandLineSettingsSource : ISettingsSource
             }
             else
             {
-                malformedEntries.Add(argument);
+                failures.Add(new SettingsFailure(Name, argument, "Not a setting override; expected ModuleName.SettingName=Value."));
             }
         }
 
         Overrides = overrides;
-        MalformedEntries = malformedEntries;
+        Failures = failures;
     }
 
     public string Name => "command line";
 
+    public SettingsLayer Layer => SettingsLayer.CommandLine;
+
     public IReadOnlyList<SettingOverride> Overrides { get; }
 
-    public IReadOnlyList<string> MalformedEntries { get; }
+    public IReadOnlyList<SettingsFailure> Failures { get; }
 
     private static bool TryParse(string assignment, out SettingOverride settingOverride)
     {
         settingOverride = default;
 
         var equalsIndex = assignment.IndexOf('=');
-        if (equalsIndex <= 0)
-        {
-            return false;
-        }
-
-        var qualifiedName = assignment[..equalsIndex];
-        var dotIndex = qualifiedName.IndexOf('.');
-        if (dotIndex <= 0 || dotIndex == qualifiedName.Length - 1)
-        {
-            return false;
-        }
-
-        settingOverride = new SettingOverride(qualifiedName[..dotIndex], qualifiedName[(dotIndex + 1)..], assignment[(equalsIndex + 1)..]);
-        return true;
+        return equalsIndex > 0 && SettingOverride.TryCreate(assignment[..equalsIndex], assignment[(equalsIndex + 1)..], out settingOverride);
     }
 }

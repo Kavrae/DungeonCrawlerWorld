@@ -34,7 +34,7 @@ internal static class TestInventoryServices
             itemHoverDetails ?? new ItemHoverDetails(new CursorTextContent(new PointerState(), TestFonts.Shared)),
             playerItemDrops ?? new TestPlayerItemDrops(),
             new LootCommands(componentManager, itemCatalog, playerQuery),
-            GridViewSettings.CreateDefault(),
+            new GridViewSettings(TestPlayerSettings.NewUiLayout()),
             amountPrompt ?? new TestAmountPrompt(),
             cursorText ?? new CursorTextContent(new PointerState(), TestFonts.Shared));
 }

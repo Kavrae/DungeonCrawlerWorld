@@ -37,7 +37,10 @@ public sealed class FilesInUseLock : IDisposable
     }
 
     /// <summary>Takes the lock at path alone, so no other program can use the files until it is disposed; null while one does.</summary>
-    public static FilesInUseLock? TryTakeAlone(string path) => TryOpen(path, FileAccess.ReadWrite, FileShare.None, out _);
+    public static FilesInUseLock? TryTakeAlone(string path) => TryTakeAlone(path, out _);
+
+    /// <param name="isHeldByAnother">Whether another program having it is why the lock couldn't be had.</param>
+    public static FilesInUseLock? TryTakeAlone(string path, out bool isHeldByAnother) => TryOpen(path, FileAccess.ReadWrite, FileShare.None, out isHeldByAnother);
 
     public void Dispose() => _file.Dispose();
 

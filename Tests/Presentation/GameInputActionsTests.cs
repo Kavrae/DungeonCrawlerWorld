@@ -34,7 +34,7 @@ public sealed class GameInputActionsTests
             var path = Path.Combine(directory, "settings.json");
             File.WriteAllText(path, """{ "Keybinds.MoveUp": "Key.E" }""");
             var reports = new List<string>();
-            var inputActions = new InputActionMap(GameInputActions.All, UserSettingsStore.Open(path, PlayerSettings.All, static problem => Assert.Fail(problem)), reports.Add);
+            var inputActions = new InputActionMap(GameInputActions.All, UserSettingsStore.Open(path, TestPlayerSettings.All, static problem => Assert.Fail(problem)), reports.Add);
 
             Assert.AreEqual(MovementDirections.Up, MovementKeys.HeldIn(TestFrameKeys.Of(inputActions, new KeyboardState(Keys.E))));
             Assert.AreEqual(MovementDirections.None, MovementKeys.HeldIn(TestFrameKeys.Of(inputActions, new KeyboardState(Keys.W))));

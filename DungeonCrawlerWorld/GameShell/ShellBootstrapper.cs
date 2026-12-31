@@ -42,10 +42,11 @@ public static class ShellBootstrapper
     /// <param name="screenSize"></param>
     /// <param name="mapTileScale">Pixels a map tile is drawn at (GameMapView.DefaultTileScale unless the game was asked for another).</param>
     /// <param name="exitGame">Closes the game: the options menu's Exit Game.</param>
-    /// <param name="playerStartup">The player's settings, opened with PlayerSettings.All, where their files are, and what to tell them about that.</param>
+    /// <param name="playerStartup">The player's settings, opened with PlayerSettings.Application, PlayerSettings.Character and UiLayoutSettings.All, where their files are, and what to tell them about that.</param>
+    /// <param name="opensStartupNotices">Whether playerStartup's notices open at once, which pauses the game until they are read; otherwise they wait among the unread ones.</param>
     /// <param name="diagnostics">What the Diagnostics window (F3) reads its rates, gauges and leak findings from; null shows only what the window reads from the session itself.</param>
     /// <returns></returns>
-    public static ShellContext Build(UiEngineContext uiEngine, WorldSessionContext worldSession, Vector2 screenSize, int mapTileScale, Action exitGame, PlayerStartup playerStartup, DiagnosticsEngine? diagnostics = null)
+    public static ShellContext Build(UiEngineContext uiEngine, WorldSessionContext worldSession, Vector2 screenSize, int mapTileScale, Action exitGame, PlayerStartup playerStartup, bool opensStartupNotices, DiagnosticsEngine? diagnostics = null)
     {
         var settings = playerStartup.Settings;
         HudChrome.ResolveLayout(screenSize);
@@ -72,7 +73,7 @@ public static class ShellBootstrapper
             new ItemDetailsModeSetting(),
             new FloatingTextDisplay(),
             new AmountPrompt(uiEngine.ElementPoolService, uiLayers, screenSize),
-            new InputActionMap(GameInputActions.All, settings, Console.Error.WriteLine));
+            new InputActionMap(GameInputActions.All, playerStartup.CharacterSettings, Console.Error.WriteLine));
         var mapViewState = shellServices.MapViewState;
         var contextMenuController = shellServices.ContextMenuController;
         var tooltipController = shellServices.TooltipController;
@@ -94,7 +95,7 @@ public static class ShellBootstrapper
             gameSession.SimulationClock,
             itemDropPlacement,
             menuCommands);
-        _ = new PlayerSettingsApplier(settings, mapViewState, actionTargetingController, shellServices.DetailsMode, shellServices.FloatingText);
+        _ = new PlayerSettingsApplier(playerStartup.CharacterSettings, mapViewState, actionTargetingController, shellServices.DetailsMode, shellServices.FloatingText);
         var playerMovementController = new PlayerMovementController(commands.PlayerCommands, views.PlayerWalk, shellServices.Camera);
         var playerItemDrops = new PlayerItemDrops(actionTargetingController);
         var dropCursorText = new DropCursorText(shellServices.CursorTextContent, actionTargetingController);
@@ -109,7 +110,7 @@ public static class ShellBootstrapper
         var dragGhostContent = new DragGhostContent(pointerState, actionTargetingController, world, views.ActionStateView, catalogs.ItemCatalog, views.InventoryView, views.CurrencyView, uiEngine.FontService, uiEngine.SpriteSheetService, menuCommands, dropCursorText);
 
         var shopCommands = commands.ShopCommands.WithTradeOffers(worldSession.ReservedEntityIds.TradeOfferPlayerEntityId, worldSession.ReservedEntityIds.TradeOfferShopEntityId);
-        ElementFactoryRegistry.RegisterAll(uiEngine, gameSession, worldSession.AdminTools, shellServices, actionTargetingController, playerMovementController, playerItemDrops, shopCommands, menuCommands, actionDetails.HoverDetails, settings, playerStartup.CreateSaveLocation());
+        ElementFactoryRegistry.RegisterAll(uiEngine, gameSession, worldSession.AdminTools, shellServices, actionTargetingController, playerMovementController, playerItemDrops, shopCommands, menuCommands, actionDetails.HoverDetails, settings, playerStartup.CharacterSettings, playerStartup.UiLayout, playerStartup.Mods, playerStartup.CreateSaveLocation());
 
         contextMenuController.Dropdowns.Initialize(uiLayers);
         tooltipController.Initialize(uiEngine.ElementPoolService, uiLayers);
@@ -211,9 +212,9 @@ public static class ShellBootstrapper
         // not Base/StaticHUD.
         questTriggerWindow.Clicked += _ => inputController.FocusElement(OpenQuestComposer(uiEngine.ElementPoolService, notificationCenter, uiLayers));
 
-        foreach (var notice in playerStartup.Notices)
+        foreach (var notice in worldSession.LoadedSaveNotice is { } loadedSaveNotice ? playerStartup.Notices.Append(loadedSaveNotice) : playerStartup.Notices)
         {
-            notificationCenter.AddNotification(NotificationCategory.System, notice.Text, title: notice.Title);
+            notificationCenter.AddNotification(NotificationCategory.System, notice.Text, showImmediately: opensStartupNotices, title: notice.Title);
         }
 
         return new ShellContext(mapWindow, notificationCenter, uiLayers, inputController, new UiLayerHost(uiLayers, uiEngine.RenderService), mapClickCursorText);

@@ -32,12 +32,14 @@ public sealed class InputActionMapTests
         }
     }
 
-    private UserSettingsStore OpenSettings(params (InputAction Action, string Binding)[] entries)
+    private UserSettingsStore OpenSettings(params (InputAction Action, string Binding)[] entries) => OpenSettingsOver(null, entries);
+
+    private UserSettingsStore OpenSettingsOver(UserSettingsStore? below, params (InputAction Action, string Binding)[] entries)
     {
         Directory.CreateDirectory(_directory);
-        var path = Path.Combine(_directory, "settings.json");
+        var path = Path.Combine(_directory, below is null ? "settings.json" : "over.json");
         File.WriteAllText(path, JsonSerializer.Serialize(entries.ToDictionary(static entry => entry.Action.Setting.QualifiedName, static entry => entry.Binding)));
-        return UserSettingsStore.Open(path, [.. All.Where(static action => !action.IsFixed).Select(static action => action.Setting)], _reports.Add);
+        return UserSettingsStore.Open(path, [.. All.Where(static action => !action.IsFixed).Select(static action => action.Setting)], _reports.Add, below: below);
     }
 
     [TestMethod]
@@ -122,6 +124,33 @@ public sealed class InputActionMapTests
 
         Assert.AreEqual(InputBinding.Of(Keys.K), inputActions.BindingOf(Slot));
         Assert.AreSame(Slot, inputActions.KeyTakenBy(Pause));
+    }
+
+    [TestMethod]
+    [DataRow("Key.K", "Key.K", "Pause")]
+    [DataRow("Key.K", null, "Slot")]
+    [DataRow(null, "Key.D1", "Pause")]
+    public void AKeySetInTheStore_IsTakenFromOneChosenBelow_AndThatFromADefault(string? slotBelow, string? pauseOver, string expectedHolder)
+    {
+        var below = OpenSettings(slotBelow is null ? [] : [(Slot, slotBelow), (Walk, slotBelow)]);
+        var inputActions = new InputActionMap(All, OpenSettingsOver(below, pauseOver is null ? [] : [(Pause, pauseOver)]));
+
+        var holder = expectedHolder == "Pause" ? Pause : slotBelow is null ? Slot : Walk;
+
+        Assert.IsFalse(inputActions.BindingOf(holder).IsNone);
+        Assert.AreSame(holder, inputActions.KeyTakenBy(Slot));
+    }
+
+    [TestMethod]
+    public void AKeySetToTheDefault_KeepsItFromOneChosenBelow()
+    {
+        var below = OpenSettings((Walk, "Key.Space"));
+        Assert.AreSame(Walk, new InputActionMap(All, below).KeyTakenBy(Pause));
+
+        var inputActions = new InputActionMap(All, OpenSettingsOver(below, (Pause, "Key.Space")));
+
+        Assert.AreEqual(InputBinding.Of(Keys.Space), inputActions.BindingOf(Pause));
+        Assert.AreSame(Pause, inputActions.KeyTakenBy(Walk));
     }
 
     [TestMethod]

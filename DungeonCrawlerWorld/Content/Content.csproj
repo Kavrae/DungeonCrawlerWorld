@@ -51,6 +51,11 @@
     <Content Include="Definitions\Master\Areas\*.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+
+    <!-- The game's own values for module settings (GameSettingsFile). -->
+    <Content Include="Settings\settings.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
 </Project>

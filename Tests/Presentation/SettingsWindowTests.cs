@@ -1,6 +1,7 @@
 using Engine.Settings;
 using Game;
 using Game.Bootstrap;
+using Game.Characters;
 using Game.Modules.Actions;
 using Game.World;
 using Microsoft.Xna.Framework;
@@ -40,13 +41,13 @@ public sealed class SettingsWindowTests
         }
     }
 
-    private UserSettingsStore OpenStore() => UserSettingsStore.Open(Path.Combine(_directory, "settings.json"), PlayerSettings.All, static problem => Assert.Fail(problem));
+    private UserSettingsStore OpenStore() => UserSettingsStore.Open(Path.Combine(_directory, "settings.json"), TestPlayerSettings.All, static problem => Assert.Fail(problem));
 
     private PlayerFolders Home => new(_directory);
 
-    private SettingsWindow OpenGeneral(UserSettingsStore settings, PlayerFolders? inUse = null, float? height = null)
+    private SettingsWindow OpenGeneral(UserSettingsStore settings, PlayerFolders? inUse = null, float? height = null, UserSettingsStore? characterSettings = null, CharacterMods? mods = null)
     {
-        RegisterControls(_ui.Pool, settings, new PlayerSaveLocation(settings, Home, inUse ?? Home), _ui.Pointer);
+        RegisterControls(_ui.Pool, settings, new PlayerSaveLocation(settings, Home, inUse ?? Home), _ui.Pointer, characterSettings, mods);
         return _ui.AddRoot<SettingsWindow>(new Vector2(100, 100), new Vector2(SettingsChrome.WindowSize.X, height ?? SettingsChrome.WindowSize.Y),
             window => window.Configure(request => ModalDialog.Show(_ui.Pool, _ui.Layers, ControlTestHarness.ScreenBounds, request), _ui.Layers),
             new ElementChromeOptions { ShowBorder = true, ShowTitle = true, TitleText = "Settings" });
@@ -129,7 +130,7 @@ public sealed class SettingsWindowTests
     [TestMethod]
     public async Task MoveExisting_AsksFirst_AndCanBeCancelled()
     {
-        Write(Path.Combine(Home.Saves, "One", "save.json"));
+        Write(Path.Combine(Home.Characters, "One", "save.json"));
         Write(Path.Combine(Home.Mods, "Taken", "mod.dll"));
         var folder = Path.Combine(_directory, "Chosen");
         Write(Path.Combine(folder, PlayerFolders.ModsName, "Taken", "other.dll"));
@@ -145,7 +146,7 @@ public sealed class SettingsWindowTests
         await Settle(general);
         Assert.IsNotNull(Question);
         var message = Descendants(Question.Body).OfType<TextWindow>().Single();
-        foreach (var expected in new[] { _directory, folder, "1 save, 0 mods and 0 log files", Path.Combine(PlayerFolders.ModsName, "Taken") })
+        foreach (var expected in new[] { _directory, folder, "1 character, 0 mods and 0 log files", Path.Combine(PlayerFolders.ModsName, "Taken") })
         {
             StringAssert.Contains(message.OriginalText, expected);
         }
@@ -160,7 +161,7 @@ public sealed class SettingsWindowTests
         _ui.Click(Question!.Buttons[0]);
         Assert.IsTrue(new PlayerSaveLocation(OpenStore(), Home, Home).IsMovePending);
         StringAssert.StartsWith(general.NoteText, "Files will move the next time the game starts");
-        Assert.IsTrue(File.Exists(Path.Combine(Home.Saves, "One", "save.json")), "Nothing moves while the game runs.");
+        Assert.IsTrue(File.Exists(Path.Combine(Home.Characters, "One", "save.json")), "Nothing moves while the game runs.");
 
         _ui.Click(general.MoveButton);
         Assert.IsFalse(location.IsMovePending);
@@ -170,15 +171,15 @@ public sealed class SettingsWindowTests
     [TestMethod]
     public async Task AMoveThatCannotBeMade_SaysWhy_WithoutAsking()
     {
-        Write(Path.Combine(Home.Saves, "One", "save.json"));
+        Write(Path.Combine(Home.Characters, "One", "save.json"));
         var general = OpenGeneral(OpenStore()).General;
-        await Enter(general, Path.Combine(Home.Saves, "Inside"));
+        await Enter(general, Path.Combine(Home.Characters, "Inside"));
 
         _ui.Click(general.MoveButton);
         await Settle(general);
 
         Assert.IsNull(Question);
-        StringAssert.Contains(general.NoteText, "inside the old Saves folder");
+        StringAssert.Contains(general.NoteText, "inside the old Characters folder");
     }
 
     [TestMethod]
@@ -205,7 +206,7 @@ public sealed class SettingsWindowTests
     [TestMethod]
     public async Task AQuestionAnsweredAfterTheTabClosed_StillCounts_AndTouchesNoControl()
     {
-        Write(Path.Combine(Home.Saves, "One", "save.json"));
+        Write(Path.Combine(Home.Characters, "One", "save.json"));
         var settings = OpenStore();
         settings.Set(PlayerStartupSettings.SaveLocation, Path.Combine(_directory, "Chosen"));
         Directory.CreateDirectory(Path.Combine(_directory, "Chosen"));
@@ -226,7 +227,7 @@ public sealed class SettingsWindowTests
     }
 
     /// <summary>Lets pool make the Settings window over settings, and every control in it.</summary>
-    internal static void RegisterControls(ElementPoolService pool, UserSettingsStore settings, PlayerSaveLocation saveLocation, PointerState pointerState)
+    internal static void RegisterControls(ElementPoolService pool, UserSettingsStore settings, PlayerSaveLocation saveLocation, PointerState pointerState, UserSettingsStore? characterSettings = null, CharacterMods? mods = null)
     {
         var services = TestElementServices.For(pool, TestFonts.Shared);
         pool.RegisterFactory(() => new RadioGroup(services));
@@ -234,8 +235,9 @@ public sealed class SettingsWindowTests
         pool.RegisterFactory(() => new Slider(services));
         pool.RegisterFactory(() => new TextDivider(services));
         pool.RegisterFactory(() => new KeybindField(services));
-        var inputActions = new InputActionMap(GameInputActions.All, settings);
-        pool.RegisterFactory(() => new SettingsWindow(services, settings, saveLocation, inputActions, pointerState));
+        var sharedInputActions = new InputActionMap(GameInputActions.All, settings);
+        var inputActions = new InputActionMap(GameInputActions.All, characterSettings ?? settings);
+        pool.RegisterFactory(() => new SettingsWindow(services, settings, characterSettings ?? settings, mods ?? CharacterMods.None("No mods."), saveLocation, sharedInputActions, inputActions, pointerState));
     }
 
     private static IEnumerable<Element> Descendants(Element element) => element.ChildElements.SelectMany(static child => Descendants(child).Prepend(child));
@@ -257,6 +259,61 @@ public sealed class SettingsWindowTests
         }
 
         Assert.IsEmpty(Descendants(window).OfType<TextBox>(), "A few tabs need no search.");
+    }
+
+    private CharacterMods OpenMods(params string[] installed)
+    {
+        Directory.CreateDirectory(_directory);
+        return CharacterMods.Open(Path.Combine(_directory, CharacterMods.FileName), installed, static problem => Assert.Fail(problem));
+    }
+
+    [TestMethod]
+    public void TheModsTab_ListsEachMod_AndACheckboxSwitchesItForTheNextStart()
+    {
+        OpenMods("Gone", "Example");
+        var mods = OpenMods("Example", "Added");
+        var window = OpenGeneral(OpenStore(), mods: mods);
+        ShowTab(window, "Mods");
+        Assert.IsTrue(window.Mods.ToggleOf("Example").IsOn);
+        Assert.IsFalse(window.Mods.ToggleOf("Added").IsOn);
+        Assert.IsTrue(window.Mods.ToggleOf("Gone").IsOn);
+        Assert.ContainsSingle(Descendants(window).OfType<Label>().Where(static label => label.Text == "Not installed"));
+        Assert.IsFalse(Descendants(window).OfType<Label>().Any(static label => label.IsCut));
+        Assert.IsFalse(Descendants(window).OfType<Button>().Any(static button => button.ChildElements.OfType<Label>().Any(static label => label.Text == "Reset to defaults")));
+
+        _ui.Click(window.Mods.ToggleOf("Added"));
+        _ui.Click(window.Mods.ToggleOf("Example"));
+
+        CollectionAssert.AreEqual(new[] { "Added" }, OpenMods("Example", "Added").ModsToLoad.ToArray());
+        ShowTab(window, "General");
+        ShowTab(window, "Mods");
+        Assert.IsTrue(window.Mods.ToggleOf("Added").IsOn);
+    }
+
+    [TestMethod]
+    public void TheModsTab_ScrollsToItsLastMod()
+    {
+        string[] names = [.. Enumerable.Range(10, 30).Select(static index => $"Mod{index}")];
+        var mods = OpenMods(names);
+        var window = OpenGeneral(OpenStore(), mods: mods);
+        ShowTab(window, "Mods");
+
+        window.Mods.ToggleOf(names[^1]).BringIntoView();
+        _ui.Frame();
+        _ui.Click(window.Mods.ToggleOf(names[^1]));
+
+        Assert.IsFalse(mods.IsOn(names[^1]));
+    }
+
+    [TestMethod]
+    [DataRow(false, "No mods are installed.")]
+    [DataRow(true, "They can't be read.")]
+    public void TheModsTab_WithNoMods_SaysWhy(bool isUnreadable, string expected)
+    {
+        var window = OpenGeneral(OpenStore(), mods: isUnreadable ? CharacterMods.None("They can't be read.") : OpenMods());
+        ShowTab(window, "Mods");
+
+        Assert.AreEqual(expected, window.Mods.Note.Text);
     }
 
     [TestMethod]
@@ -297,7 +354,7 @@ public sealed class SettingsWindowTests
         ShowTab(window, "Visual");
         CheckTooltips(PlayerSettings.Visual.Count);
         ShowTab(window, "Keybinds");
-        CheckTooltips(PlayerSettings.Keybinds.Count - GameInputActions.Settings.Count);
+        CheckTooltips(PlayerSettings.Keybinds.Count - GameInputActions.Settings.Count + 1);
 
         void CheckTooltips(int settingCount)
         {
@@ -465,10 +522,35 @@ public sealed class SettingsWindowTests
         File.WriteAllText(path, $$"""{ "Keybinds.MoveWith": "{{text}}" }""");
         var reports = new List<string>();
 
-        var settings = UserSettingsStore.Open(path, PlayerSettings.All, reports.Add);
+        var settings = UserSettingsStore.Open(path, TestPlayerSettings.All, reports.Add);
 
         Assert.AreEqual(InputBinding.Of(MouseButton.Left), settings.Get(PlayerSettings.MoveWith));
         Assert.HasCount(1, reports);
+    }
+
+    [TestMethod]
+    public void EachTab_ChangesItsOwnStore_AndBothTakeEffect()
+    {
+        var settings = UserSettingsStore.Open(Path.Combine(_directory, "settings.json"), PlayerSettings.Application, static problem => Assert.Fail(problem));
+        var characterSettings = UserSettingsStore.Open(Path.Combine(_directory, "character", "settings.json"), PlayerSettings.Character, static problem => Assert.Fail(problem), below: settings);
+        var map = TestMapWindows.Create(60, 60, 1, new global::Engine.Math.Vector3Int(20, 20, 0));
+        _ = new PlayerSettingsApplier(characterSettings, map.MapViewState, map.ActionTargetingController, _detailsMode, _floatingText);
+        var window = OpenGeneral(settings, characterSettings: characterSettings);
+
+        ShowTab(window, "Gameplay");
+        _ui.Click(window.Gameplay.WalkIntoRange.OptionButton(1));
+        ShowTab(window, "Visual");
+        _ui.Click(window.Visual.ShowFloatingText);
+        ShowTab(window, "Keybinds");
+        _ui.Click(window.Keybinds.MoveWith.OptionButton(1));
+
+        Assert.IsFalse(map.ActionTargetingController.WalksIntoRange);
+        Assert.IsFalse(_floatingText.IsOn);
+        Assert.AreEqual(MapMouseButton.Right, map.MapViewState.MouseButtons.MoveButton);
+        Assert.IsFalse(characterSettings.IsDefault(PlayerSettings.WalkIntoRange));
+        Assert.IsFalse(characterSettings.IsDefault(PlayerSettings.ShowFloatingText));
+        Assert.IsTrue(settings.IsSet(PlayerSettings.MoveWith));
+        Assert.IsFalse(characterSettings.IsSet(PlayerSettings.MoveWith));
     }
 
     [TestMethod]
@@ -502,7 +584,7 @@ public sealed class SettingsWindowTests
 
         _ui.Click(gameplay.ResetButton);
 
-        Assert.IsTrue(PlayerSettings.All.All(settings.IsDefault));
+        Assert.IsTrue(TestPlayerSettings.All.All(settings.IsDefault));
         Assert.AreEqual(0, gameplay.TargetingMode.SelectedIndex);
         Assert.AreEqual(0, gameplay.WalkIntoRange.SelectedIndex);
         Assert.AreEqual(PlayerSettings.HoverDelaySeconds.DefaultValue, gameplay.HoverDelay.Value);
@@ -514,7 +596,7 @@ public sealed class SettingsWindowTests
     {
         Directory.CreateDirectory(_directory);
         File.WriteAllText(Path.Combine(_directory, "file"), string.Empty);
-        var settings = UserSettingsStore.Open(Path.Combine(_directory, "file", "settings.json"), PlayerSettings.All, static _ => { });
+        var settings = UserSettingsStore.Open(Path.Combine(_directory, "file", "settings.json"), TestPlayerSettings.All, static _ => { });
         var gameplay = OpenWindow(settings).Gameplay;
         Assert.AreEqual(string.Empty, gameplay.SaveProblemText);
 
@@ -539,7 +621,7 @@ public sealed class SettingsWindowTests
         Assert.IsFalse(map.ActionTargetingController.WalksIntoRange);
         Assert.AreEqual(1, HoverDelays.FramesFor(HoverActionDelay.Delayed));
 
-        settings.Reset(PlayerSettings.All);
+        settings.Reset(TestPlayerSettings.All);
         Assert.AreEqual(TargetingMode.Ground, map.MapViewState.TargetingMode);
         Assert.IsTrue(map.ActionTargetingController.WalksIntoRange);
 

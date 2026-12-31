@@ -4,15 +4,13 @@ using Engine.Math;
 using Engine.Persistence;
 using Engine.Settings;
 using Game.Bootstrap;
+using Game.Characters;
 using Game.Content;
 using Game.Diagnostics;
 using Game.Floors;
 using Game.World;
 
 namespace DungeonCrawlerWorld;
-
-/// <summary>The save a session plays: its name, and the folder of saves it is in (PlayerFolders.Saves).</summary>
-public readonly record struct SessionSave(string SavesDirectory, string Name);
 
 /// <summary>
 /// Builds the world/simulation session -- validates the mods, builds the map, builds every ECS
@@ -26,32 +24,18 @@ public readonly record struct SessionSave(string SavesDirectory, string Name);
 /// </summary>
 public static class WorldSessionBootstrapper
 {
-    /// <summary>The save a game uses: requested, the one "--save=" named, or a new game's own (SaveFolder.NewGameName) when it named none or a name a folder can't have, which is reported.</summary>
-    public static string SaveNameFor(string? requested, int randomSeed)
-    {
-        if (requested is not null && SaveFolder.IsValidName(requested))
-        {
-            return requested;
-        }
-
-        if (requested is not null)
-        {
-            Console.Error.WriteLine($"[Save] '{requested}' can't be a save's name, so this game makes a new save.");
-        }
-
-        return SaveFolder.NewGameName(DateTime.Now, randomSeed);
-    }
-
     /// <param name="playerActivityLogTarget">Where PlayerActivityLog writes, and how long StartupCleanup keeps its files before anything is built.</param>
-    /// <param name="modsDirectory">The mods to load -- PlayerFolders.Mods for a game -- or null for none.</param>
+    /// <param name="modsDirectory">The folder of mods -- PlayerFolders.Mods for a game -- or null to load none.</param>
+    /// <param name="modsToLoad">Which of them to load -- the character's (CharacterMods.ModsToLoad) -- or null for every one.</param>
     /// <param name="randomSeed">The session seed: neighborhood seeds are derived from it (NeighborhoodSeeds) and every gameplay roll draws from a stream derived from it (GameModuleContext.RandomStreams) -- see RandomSeed.</param>
-    /// <param name="settingsSources">Where setting overrides come from, in order.</param>
+    /// <param name="settingsSources">Where setting overrides come from besides the mods' files; each applies by its layer.</param>
     /// <param name="mapSizeOverride">Square map width and height from "--map-size=", or null for FloorBuilder's default -- see MapSizeArgument.</param>
-    /// <param name="sessionSave">The save the session reads its definitions from and creates them in, made if it doesn't exist; null for a session with no save.</param>
+    /// <param name="playedGame">The game whose folder the session reads its definitions from and creates them in; null for a session that saves nothing.</param>
     /// <param name="masterContentDirectory">The master manifest to read -- the Workshop passes the source tree's -- or null for the copy in the game's own output (GameContent.DefaultMasterDirectory).</param>
     public static WorldSessionContext Build(
         int floorNumber,
         string? modsDirectory,
+        IReadOnlySet<string>? modsToLoad,
         int initialEntityCapacity,
         int initialComponentCapacity,
         int minCrawlerNumber,
@@ -60,36 +44,10 @@ public static class WorldSessionBootstrapper
         int randomSeed,
         IReadOnlyList<ISettingsSource> settingsSources,
         int? mapSizeOverride = null,
-        SessionSave? sessionSave = null,
+        PlayedGame? playedGame = null,
         string? masterContentDirectory = null)
     {
-        var save = sessionSave is { } played ? SaveFolder.OpenOrCreate(played.SavesDirectory, played.Name) : null;
-        try
-        {
-            return BuildSession(floorNumber, modsDirectory, initialEntityCapacity, initialComponentCapacity, minCrawlerNumber, crawlerNumberBits, playerActivityLogTarget, randomSeed, settingsSources, mapSizeOverride, save, masterContentDirectory ?? GameContent.DefaultMasterDirectory);
-        }
-        catch
-        {
-            save?.Dispose();
-            throw;
-        }
-    }
-
-    /// <summary>Build, over save once it is open: the caller disposes save when this throws.</summary>
-    private static WorldSessionContext BuildSession(
-        int floorNumber,
-        string? modsDirectory,
-        int initialEntityCapacity,
-        int initialComponentCapacity,
-        int minCrawlerNumber,
-        int crawlerNumberBits,
-        RollingLogTarget playerActivityLogTarget,
-        int randomSeed,
-        IReadOnlyList<ISettingsSource> settingsSources,
-        int? mapSizeOverride,
-        SaveFolder? save,
-        string masterContentDirectory)
-    {
+        var save = playedGame?.Folder;
         using (EngineHooks.DiagnosticScope("Startup Cleanup"))
         {
             foreach (var line in StartupCleanup.Run([playerActivityLogTarget], save).ReportLines())
@@ -100,12 +58,12 @@ public static class WorldSessionBootstrapper
 
         var crawlerNumberAllocator = new UniqueNumberAllocator(RandomStreams.SeedFor(randomSeed, Game.Spawning.EntityFactory.CrawlerNumberStream), minCrawlerNumber, crawlerNumberBits);
         var neighborhoodRecords = new NeighborhoodRecords(randomSeed, floorNumber);
-        var content = GameContent.MasterOnly(masterContentDirectory);
+        var content = GameContent.MasterOnly(masterContentDirectory ?? GameContent.DefaultMasterDirectory);
 
         ValidatedMods validatedMods;
         using (EngineHooks.DiagnosticScope("Mod Validation"))
         {
-            validatedMods = ModValidation.Validate(modsDirectory, content, settingsSources);
+            validatedMods = ModValidation.Validate(modsDirectory, content, settingsSources, modsToLoad: modsToLoad);
         }
 
         Map map;
@@ -132,15 +90,17 @@ public static class WorldSessionBootstrapper
             Console.Error.WriteLine($"[ModuleLoad] {failure.Source}: {failure.Exception}");
         }
 
+        foreach (var settingOverride in gameSession.SettingsOverrides)
+        {
+            Console.WriteLine($"[Settings] {settingOverride.Setting} = {settingOverride.Value} ({settingOverride.Layer}: {settingOverride.Source})");
+        }
+
         foreach (var failure in gameSession.SettingsFailures)
         {
             Console.Error.WriteLine($"[Settings] {failure.Source}: {failure.Setting}: {failure.Message}");
         }
 
-        if (save is not null)
-        {
-            CheckSaveHeader(save, gameSession, content.Layers[0], randomSeed);
-        }
+        var loadedSaveNotice = playedGame is null ? null : BeginPlayedGame(playedGame, gameSession, content.Layers[0], modsToLoad ?? new HashSet<string>(), randomSeed);
 
         ReportContentLayers(gameSession, save);
         foreach (var failure in gameSession.ContentFailures)
@@ -232,31 +192,41 @@ public static class WorldSessionBootstrapper
 
         ecsContext.BeginSession();
 
-        return new WorldSessionContext(gameSession, playerActivityLog, new Game.Admin.AdminTools(gameSession, neighborhoodStreamer), reservedEntityIds, save);
+        return new WorldSessionContext(gameSession, playerActivityLog, new Game.Admin.AdminTools(gameSession, neighborhoodStreamer), reservedEntityIds, loadedSaveNotice);
     }
 
-    /// <summary>Writes a new save's save.json; for one that has it, reports each way this game differs from the one that made it (another master, a module at another content version), and nothing more.</summary>
-    private static void CheckSaveHeader(SaveFolder save, GameSession gameSession, ContentLayer masterLayer, int randomSeed)
+    /// <summary>Records what the game is played with; for one that went on from a save, reports each way it differs from the game that made it.</summary>
+    /// <returns>What of that the player should know (LoadedSaveNotice); null for nothing.</returns>
+    private static PlayerStartupNotice? BeginPlayedGame(PlayedGame playedGame, GameSession gameSession, ContentLayer masterLayer, IReadOnlySet<string> modsToLoad, int randomSeed)
     {
-        var current = new SaveHeader(SaveHeader.CurrentFormatVersion, DateTimeOffset.UtcNow, randomSeed, masterLayer.ComputeContentHash(), gameSession.Catalogs.ContentTypes.ModuleContentVersions);
-        if (save.HeaderProblem is { } problem)
+        var facts = new GameFacts(
+            randomSeed,
+            masterLayer.ComputeContentHash(),
+            gameSession.Catalogs.ContentTypes.ModuleContentVersions,
+            [.. modsToLoad.Order(StringComparer.OrdinalIgnoreCase)],
+            gameSession.SettingsOverrides.ToDictionary(static applied => applied.Setting, static applied => applied.Value, StringComparer.Ordinal));
+        try
         {
-            Console.Error.WriteLine($"[Save] {save.HeaderPath} can't be read, so it is left as it is: {problem}");
-            return;
+            playedGame.Begin(facts);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"[Save] What this game is played with isn't recorded, so it is only saved if it closes normally. {exception.Message}");
         }
 
-        if (save.Header is not { } saved)
+        if (playedGame.Loaded is not { } loaded)
         {
-            save.WriteHeader(current);
-            Console.WriteLine($"[Save] New save {save.Name} at {save.Directory}");
-            return;
+            Console.WriteLine($"[Save] New game at {playedGame.Folder.Directory}");
+            return null;
         }
 
-        Console.WriteLine($"[Save] Continuing save {save.Name} at {save.Directory}");
-        foreach (var difference in saved.DifferencesFrom(current))
+        Console.WriteLine($"[Save] Going on from the save {playedGame.LoadedName} at {playedGame.Folder.Directory}");
+        foreach (var difference in loaded.DifferencesFrom(facts))
         {
-            Console.Error.WriteLine($"[Save] {save.Name} differs from this game: {difference}");
+            Console.Error.WriteLine($"[Save] {playedGame.LoadedName} differs from this game: {difference}");
         }
+
+        return LoadedSaveNotice.For(playedGame.LoadedName!, loaded.Mods, facts.Mods, [.. gameSession.ContentFailures.Where(failure => failure.Layer == playedGame.Folder.DefinitionsLayer.Name)]);
     }
 
     /// <summary>One line per content layer: its kind and path, then for each table how many records it won and how many of those are loaded yet, left out, and -- for the save -- holds as drafts.</summary>

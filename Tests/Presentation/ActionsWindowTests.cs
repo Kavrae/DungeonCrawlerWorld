@@ -105,7 +105,7 @@ public sealed class ActionsWindowTests
         var detailsContents = new DetailsContentFactory(TestElementServices.For(pool, fontService), effectTextNames, actionStateView, TestActionStateViews.Previews(componentManager), world);
         var actionDetails = new ActionDetailsCoordinator(pool, ControlTestHarness.ScreenSize, ui.Pointer, cursorLabel, actionWindows, detailsMode, mapViewState, actionStateView, new HotkeyBindingView(componentManager), inputActions ?? TestFrameKeys.DefaultGameActions, menuCommands, world, comparisonWindow, detailsContents, () => actionsWindow);
         actionDetails.Initialize(ui.Layers);
-        var gridView = new GridViewSetting(GridView.Icon);
+        var gridView = new GridViewSettings(TestPlayerSettings.NewUiLayout()).Actions;
         var services = new ActionsWindowServices(actionStateView, new HotkeyBindingView(componentManager), inputActions ?? TestFrameKeys.DefaultGameActions, TestActionStateViews.EntityActions(componentManager, actionCatalog), menuCommands, TestGameplayTags.BuiltIn, new SimulationClock(), actionTargeting, mapViewState, contextMenus, actionDetails.HoverDetails, gridView);
         pool.RegisterFactory(() => new TextDivider(TestElementServices.For(pool, fontService)));
         pool.RegisterFactory(() => new global::Presentation.UI.Targeting.TargetSchematicElement(TestElementServices.For(pool, fontService)));

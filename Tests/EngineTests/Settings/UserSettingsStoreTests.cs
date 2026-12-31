@@ -55,6 +55,130 @@ public sealed class UserSettingsStoreTests
     }
 
     [TestMethod]
+    public void AModulesSetting_InTheFile_IsGivenToTheBuild_AndKeptByASave()
+    {
+        WriteFile("""{ "SomeModule.Capacity": "32" }""");
+        var store = Open();
+
+        var source = store.ModuleSettings(SettingsLayer.Application);
+        store.Set(Count, 7);
+
+        Assert.AreEqual(SettingsLayer.Application, source.Layer);
+        Assert.AreEqual(new SettingOverride("SomeModule", "Capacity", "32"), Assert.ContainsSingle(source.Overrides));
+        Assert.AreEqual("32", ReadFile()["SomeModule.Capacity"]);
+        Assert.IsEmpty(_reports);
+    }
+
+    [TestMethod]
+    public void AStoreWithNoFile_AppliesChanges_AndSaysWhyTheyAreNotSaved()
+    {
+        var store = UserSettingsStore.Unsaved([Count], "There is no file.", _reports.Add);
+
+        store.Set(Count, 7);
+
+        Assert.AreEqual(7, store.Get(Count));
+        Assert.AreEqual("There is no file.", store.SaveProblem);
+        Assert.HasCount(1, _reports);
+        Assert.IsEmpty(store.ModuleSettings(SettingsLayer.Profile).Overrides);
+    }
+
+    private string OverFilePath => Path.Combine(_directory, "over.json");
+
+    private UserSettingsStore OpenOver(UserSettingsStore below) => UserSettingsStore.Open(OverFilePath, [Count, Delay], _reports.Add, below: below);
+
+    [TestMethod]
+    public void OverAnotherStore_ASettingNotSet_IsTheOneBelows_AndFollowsIt()
+    {
+        var below = UserSettingsStore.Open(FilePath, [Count], _reports.Add);
+        below.Set(Count, 7);
+        var store = OpenOver(below);
+        var changed = new List<UserSetting>();
+        store.Changed += changed.Add;
+        Assert.AreEqual(7, store.Get(Count));
+        Assert.IsFalse(store.IsSet(Count));
+
+        below.Set(Count, 8);
+
+        Assert.AreEqual(8, store.Get(Count));
+        CollectionAssert.AreEqual(new UserSetting[] { Count }, changed);
+        Assert.IsFalse(File.Exists(OverFilePath));
+    }
+
+    [TestMethod]
+    [DataRow(7)]
+    [DataRow(5)]
+    public void OverAnotherStore_AValueEqualToTheOneBelowsOrTheDefault_IsKept_AndStopsFollowing(int value)
+    {
+        var below = UserSettingsStore.Open(FilePath, [Count], _reports.Add);
+        below.Set(Count, 7);
+        var store = OpenOver(below);
+        store.Set(Count, value);
+        var changed = new List<UserSetting>();
+        store.Changed += changed.Add;
+
+        below.Set(Count, 8);
+
+        Assert.AreEqual(value, store.Get(Count));
+        Assert.IsTrue(store.IsSet(Count));
+        Assert.IsEmpty(changed);
+        Assert.AreEqual(value, OpenOver(below).Get(Count));
+        Assert.AreEqual(8, below.Get(Count));
+    }
+
+    [TestMethod]
+    public void OverAnotherStore_AReset_RemovesTheEntry_AndFollowsAgain()
+    {
+        var below = UserSettingsStore.Open(FilePath, [Count], _reports.Add);
+        below.Set(Count, 7);
+        var store = OpenOver(below);
+        store.Set(Count, 2);
+
+        store.Reset([Count]);
+
+        Assert.AreEqual(7, store.Get(Count));
+        Assert.IsFalse(OpenOver(below).IsSet(Count));
+        Assert.AreEqual(7, UserSettingsStore.Open(FilePath, [Count], _reports.Add).Get(Count));
+    }
+
+    [TestMethod]
+    public void OverAnotherStore_ASettingItDoesNotHold_IsAsWithNone()
+    {
+        var store = OpenOver(UserSettingsStore.Open(FilePath, [Count], _reports.Add));
+
+        store.Set(Delay, 2d);
+        Assert.IsTrue(store.IsSet(Delay));
+        store.Set(Delay, Delay.DefaultValue);
+
+        Assert.IsFalse(store.IsSet(Delay));
+        Assert.IsTrue(store.IsDefault(Delay));
+    }
+
+    [TestMethod]
+    public void OverAnotherStore_AnEntryThatCannotBeRead_IsReported_AndTheOneBelowsUsed()
+    {
+        var below = UserSettingsStore.Open(FilePath, [Count], _reports.Add);
+        below.Set(Count, 7);
+        File.WriteAllText(OverFilePath, """{ "Test.Count": "many" }""");
+
+        Assert.AreEqual(7, OpenOver(below).Get(Count));
+        Assert.HasCount(1, _reports);
+    }
+
+    [TestMethod]
+    public void ChangesAndResets_AreOneSave()
+    {
+        var below = UserSettingsStore.Open(FilePath, [Count, Delay], _reports.Add);
+        var store = OpenOver(below);
+        store.Set(Count, 2);
+
+        store.Set([(Delay, 3d)], resets: [Count]);
+
+        Assert.AreEqual(5, store.Get(Count));
+        Assert.AreEqual(3d, OpenOver(below).Get(Delay));
+        Assert.IsFalse(OpenOver(below).IsSet(Count));
+    }
+
+    [TestMethod]
     public void EveryChangeIsSavedAtOnce_AndReadBack()
     {
         var store = Open();

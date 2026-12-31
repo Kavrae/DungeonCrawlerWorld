@@ -32,6 +32,9 @@ public sealed class RadioGroup(ElementServices services)
     /// <summary>Raised with the option's index after the player chose another one.</summary>
     public event Action<int>? SelectionChanged;
 
+    /// <summary>The player clicked the option already chosen, or pressed Enter or Space on it, for a group where that says something: that it is wanted for itself, not only shown.</summary>
+    public event Action<int>? ChosenAgain;
+
     /// <summary>The option Tab stops at: the chosen one, or the first enabled one while the chosen one is disabled; -1 when none is enabled.</summary>
     internal int TabStopIndex
     {
@@ -97,11 +100,21 @@ public sealed class RadioGroup(ElementServices services)
         SelectedIndex = index;
     }
 
-    /// <summary>The player chose option index: raises SelectionChanged unless it was chosen already.</summary>
+    public void SetLabelColor(Color color)
+    {
+        _labelColor = color;
+        for (var index = 0; index < _optionButtons.Count; index++)
+        {
+            _optionButtons[index].SetLabel(_options[index].Label, FontService.GetFont(FontChrome.DefaultFontSize), color);
+        }
+    }
+
+    /// <summary>The player chose option index: raises SelectionChanged, or ChosenAgain when it was chosen already.</summary>
     internal void Choose(int index)
     {
         if (index == SelectedIndex)
         {
+            ChosenAgain?.Invoke(index);
             return;
         }
 

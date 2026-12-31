@@ -6,7 +6,7 @@ namespace Presentation.UI.Chrome;
 public static class SettingsChrome
 {
     /// <summary>A tab taller than this leaves scrolls.</summary>
-    public static Vector2 WindowSize = new(560, 384);
+    public static Vector2 WindowSize = new(680, 384);
 
     /// <summary>The space around a tab's rows.</summary>
     public static float Padding = 12f;

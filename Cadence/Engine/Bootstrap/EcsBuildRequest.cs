@@ -17,7 +17,7 @@ public sealed record EcsBuildRequest<TContext>
     /// <summary>Mod modules: each replaces the module sharing its Id, or is added after the others.</summary>
     public IReadOnlyList<ModuleFactory<TContext>> Mods { get; init; } = [];
 
-    /// <summary>Where setting overrides come from, in order.</summary>
+    /// <summary>Where setting overrides come from; each applies by its layer, and within one in this order.</summary>
     public IReadOnlyList<ISettingsSource> SettingsSources { get; init; } = [];
 
     /// <summary>The host's fixed update rate, applied to GameTiming before any module runs.</summary>

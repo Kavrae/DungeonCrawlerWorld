@@ -32,6 +32,9 @@ public sealed class KeybindField(ElementServices services) : PressableElement(se
     /// <summary>What the field shows while it isn't waiting.</summary>
     public InputBinding Binding { get; private set; } = InputBinding.None;
 
+    /// <summary>Whether the key is shown in grey, as one the owner gets from elsewhere.</summary>
+    public bool IsDimmed { get; private set; }
+
     public bool IsWaiting { get; private set; }
 
     /// <summary>What the field says now: its key, that it has none, that it waits, or why the last key was refused.</summary>
@@ -46,6 +49,7 @@ public sealed class KeybindField(ElementServices services) : PressableElement(se
         base.Build(parent, options);
 
         Binding = InputBinding.None;
+        IsDimmed = false;
         IsWaiting = false;
         BorderStyle = BorderStyle.Outset;
         FocusChanged += _ =>
@@ -75,9 +79,11 @@ public sealed class KeybindField(ElementServices services) : PressableElement(se
         ShowBinding();
     }
 
-    public void SetBinding(InputBinding binding)
+    /// <param name="isDimmed">IsDimmed from now on.</param>
+    public void SetBinding(InputBinding binding, bool isDimmed = false)
     {
         Binding = binding;
+        IsDimmed = isDimmed;
         if (!IsWaiting)
         {
             ShowBinding();
@@ -183,14 +189,8 @@ public sealed class KeybindField(ElementServices services) : PressableElement(se
 
     private void ShowBinding()
     {
-        if (Binding.IsNone)
-        {
-            ShowText(NoKeyText, WindowPalette.WarningTextColor);
-        }
-        else
-        {
-            ShowText(InputBindingText.LongNameOf(Binding), WindowPalette.ControlLabelTextColor);
-        }
+        var color = Binding.IsNone ? WindowPalette.WarningTextColor : WindowPalette.ControlLabelTextColor;
+        ShowText(Binding.IsNone ? NoKeyText : InputBindingText.LongNameOf(Binding), IsDimmed ? WindowPalette.DimmedLabelTextColor : color);
     }
 
     private void ShowText(FormattedText text, Color color)

@@ -41,6 +41,7 @@ public sealed class GeneralSettingsContent(UserSettingsStore settings, PlayerSav
 
     public override void Update(GameTime gameTime)
     {
+        base.Update(gameTime);
         if (_moveSourceSearch is { IsCompleted: true } search)
         {
             _moveSourceSearch = null;
@@ -60,7 +61,7 @@ public sealed class GeneralSettingsContent(UserSettingsStore settings, PlayerSav
     {
         AddHeading("Files");
         var top = NextRowTop;
-        var saveLocationName = AddName("Save Location", $"The folder your saves, mods and logs are kept in. Press Enter to use a new one, {NextStart}.");
+        var saveLocationName = AddName("Save Location", $"The folder your characters, mods and logs are kept in. Press Enter to use a new one, {NextStart}.");
         SaveLocation = AddPart<TextBox>(0, top, new Vector2(ControlWidth, SettingsChrome.LineHeight), isBox: true);
         saveLocationName.NamedControl = SaveLocation;
         SaveLocation.TextSubmitted += Submit;
@@ -193,7 +194,7 @@ public sealed class GeneralSettingsContent(UserSettingsStore settings, PlayerSav
 
     private static string QuestionText(string from, string to, PlayerFolderMovePlan plan)
     {
-        var text = $"From: {from}\nTo: {to}\n\n{PlayerStartup.CountsText(plan.SaveCount, plan.ModCount, plan.LogFileCount)} ({PlayerFolderMove.FormatBytes(plan.ByteCount)}) will move {NextStart}, along with anything added before then.";
+        var text = $"From: {from}\nTo: {to}\n\n{PlayerStartup.CountsText(plan.CharacterCount, plan.ModCount, plan.LogFileCount)} ({PlayerFolderMove.FormatBytes(plan.ByteCount)}) will move {NextStart}, along with anything added before then.";
         return plan.Staying.Count == 0
             ? text
             : $"{text}\n\nThese stay where they are, because the new folder has something with the same name:\n{PlayerStartup.Listed(plan.Staying)}";

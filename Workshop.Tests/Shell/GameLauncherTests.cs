@@ -142,6 +142,33 @@ public sealed class GameLauncherTests
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public async Task Stop_AsksAGameWithAWindowToClose_AndIsDoneOnceItHas()
+    {
+        const string script = "Add-Type -AssemblyName System.Windows.Forms; $form = New-Object System.Windows.Forms.Form; $form.StartPosition = 'Manual'; $form.Location = '-5000,-5000'; $form.Add_Shown({ [Console]::Out.WriteLine('shown') }); [void]$form.ShowDialog(); [Console]::Out.WriteLine('saved')";
+        var powerShell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+        var launcher = new GameLauncher(new GameLaunchTarget(powerShell, $"-NoProfile -Command \"{script}\"", Environment.SystemDirectory));
+        Assert.IsTrue(launcher.TryLaunch(out _));
+        var output = new List<GameOutputLine>();
+        await TestWait.UntilAsync(
+            () =>
+            {
+                launcher.DrainOutput(output);
+                return output.Any(static line => line.Text == "shown");
+            },
+            "the window opened");
+
+        Assert.IsTrue(launcher.Stop(out var status));
+        Assert.AreEqual(GameLauncher.StoppingStatus, status);
+        await WaitUntilNotRunningAsync(launcher);
+
+        launcher.DrainOutput(output);
+        Assert.IsTrue(output.Any(static line => line.Text == "saved"), "It closed itself.");
+        Assert.AreEqual(GameLauncher.GameStoppedStatus, launcher.Status);
+        Assert.IsTrue(launcher.LastExit!.WasStopped);
+    }
+
+    [TestMethod]
     public async Task Stop_DuringTheBuild_StartsNoGame_AndPlayStartsAgain()
     {
         var cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");

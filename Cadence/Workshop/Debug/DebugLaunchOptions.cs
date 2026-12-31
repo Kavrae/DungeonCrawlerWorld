@@ -48,7 +48,7 @@ public sealed record DebugLaunchOptions
     /// <summary>The pixels a map tile is drawn at, or 0 for the game's own scale.</summary>
     public int MapTileScale { get; init; }
 
-    /// <summary>The save the game continues; empty for a new game, which makes its own.</summary>
+    /// <summary>The save the game goes on from; empty for a new game.</summary>
     public string SaveName { get; init; } = string.Empty;
 
     /// <summary>Whether the game measures BenchmarkFrames.</summary>
@@ -145,7 +145,7 @@ public sealed record DebugLaunchOptions
 
         if (SaveName.Trim().Length > 0 && !SaveFolder.IsValidName(SaveName.Trim()))
         {
-            problems.Add(new DebugLaunchProblem(SaveOption, $"'{SaveName.Trim()}' can't be a save's name, so the game will make a new save instead.", RefusesLaunch: false));
+            problems.Add(new DebugLaunchProblem(SaveOption, $"'{SaveName.Trim()}' can't be a save's name, so the game would refuse to start.", RefusesLaunch: true));
         }
 
         if (HeadlessArgument.IsRefused([.. targetArguments, .. optionArguments, .. extraArguments]))

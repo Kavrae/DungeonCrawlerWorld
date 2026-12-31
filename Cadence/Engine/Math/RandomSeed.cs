@@ -26,7 +26,13 @@ public static class RandomSeed
     /// <summary>Reads the seed from args, or generates one when absent or unparseable.</summary>
     /// <param name="args">The process's own command-line arguments.</param>
     /// <returns>The session seed.</returns>
-    public static int Parse(IEnumerable<string> args)
+    public static int Parse(IEnumerable<string> args) => Choose(ParseGiven(args), saved: null);
+
+    /// <summary>The seed a session runs on: the one given, or the one its save was made with, or a new one.</summary>
+    public static int Choose(int? given, int? saved) => given ?? saved ?? Generate();
+
+    /// <summary>The seed args give, or null when they give none that can be read.</summary>
+    public static int? ParseGiven(IEnumerable<string> args)
     {
         foreach (var arg in args)
         {
@@ -37,7 +43,7 @@ public static class RandomSeed
             }
         }
 
-        return Generate();
+        return null;
     }
 
     /// <summary>The argument Parse reads back as seed.</summary>

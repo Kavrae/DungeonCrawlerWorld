@@ -18,8 +18,9 @@ public sealed record GameExit(int ExitCode, int ErrorLineCount, string? LastErro
 
 /// <summary>Starts the game as a process of its own, so playing never depends on the IDE and a crash in one doesn't take the other.</summary>
 /// <remarks>
-/// One game at a time: a launch while the last one is still building or running starts nothing, and Stop ends either at
-/// once, with every process it started, so the next launch can start. The game's and its build's
+/// One game at a time: a launch while the last one is still building or running starts nothing. Stop ends a build, or a game
+/// with no window, at once, with every process it started, so the next launch can start. A game with a window is asked to close, as
+/// its close button does, so it can save; it is ended after StopPatience, or by a second Stop. The game's and its build's
 /// output is captured line by line (both are windowed programs with no console of their own) and handed out by DrainOutput.
 /// Status says what happened last, and StatusVersion changes with it, so a shell reads it once per change rather than
 /// polling the process. Building and exiting happen on other threads; everything here is safe to read from the UI thread.
@@ -31,6 +32,12 @@ public sealed class GameLauncher(GameLaunchTarget target) : IDisposable
 
     /// <summary>What the status line says once Stop has ended a build or a game.</summary>
     public const string GameStoppedStatus = "Game stopped.";
+
+    /// <summary>What the status line says while a game asked to close still runs.</summary>
+    public const string StoppingStatus = "Stopping game...";
+
+    /// <summary>How long a game asked to close has before it is ended.</summary>
+    private static readonly TimeSpan StopPatience = TimeSpan.FromSeconds(10);
 
     /// <summary>What the status line says while a launch's build runs.</summary>
     public const string BuildingStatus = "Building...";
@@ -44,6 +51,7 @@ public sealed class GameLauncher(GameLaunchTarget target) : IDisposable
     private Process? _runningBuild;
     private bool _isBusy;
     private bool _isBuilding;
+    private bool _isStopping;
     private string _status = string.Empty;
     private int _statusVersion;
     private int _errorLineCount;
@@ -147,7 +155,7 @@ public sealed class GameLauncher(GameLaunchTarget target) : IDisposable
         }
     }
 
-    /// <summary>Ends the build or the game the last launch started, with every process it started, and frees the launcher for the next launch; false when nothing is running.</summary>
+    /// <summary>Ends the build or the game the last launch started, and frees the launcher for the next launch: at once, or for a game asked to close, once it has; false when nothing is running.</summary>
     /// <param name="status">What happened -- the same text Status now holds when something was stopped.</param>
     public bool Stop(out string status)
     {
@@ -161,8 +169,17 @@ public sealed class GameLauncher(GameLaunchTarget target) : IDisposable
                 return false;
             }
 
+            if (_runningGame is { } running && !_isStopping && TryAskToClose(running))
+            {
+                _isStopping = true;
+                _ = EndIfStillStoppingAsync(running);
+                status = SetStatus(StoppingStatus);
+                return true;
+            }
+
             build = _runningBuild;
             game = _runningGame;
+            _isStopping = false;
             _runningBuild = null;
             _runningGame = null;
             _isBusy = false;
@@ -204,6 +221,33 @@ public sealed class GameLauncher(GameLaunchTarget target) : IDisposable
             _runningGame?.Dispose();
             _runningGame = null;
         }
+    }
+
+    /// <summary>False when game has no window to close.</summary>
+    private static bool TryAskToClose(Process game)
+    {
+        try
+        {
+            return game.CloseMainWindow();
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    private async Task EndIfStillStoppingAsync(Process game)
+    {
+        await Task.Delay(StopPatience).ConfigureAwait(false);
+        lock (_stateLock)
+        {
+            if (!_isStopping || !ReferenceEquals(game, _runningGame))
+            {
+                return;
+            }
+        }
+
+        Kill(game);
     }
 
     /// <summary>Kills process and everything it started; one that has already exited is left alone.</summary>
@@ -303,6 +347,7 @@ public sealed class GameLauncher(GameLaunchTarget target) : IDisposable
         }
 
         _runningGame?.Dispose();
+        _isStopping = false;
         _errorLineCount = 0;
         _lastErrorLine = null;
         try
@@ -399,7 +444,14 @@ public sealed class GameLauncher(GameLaunchTarget target) : IDisposable
 
             _isBusy = false;
             var errorLines = Volatile.Read(ref _errorLineCount);
-            _lastExit = new GameExit(game.ExitCode, errorLines, Volatile.Read(ref _lastErrorLine), WasStopped: false);
+            _lastExit = new GameExit(game.ExitCode, errorLines, Volatile.Read(ref _lastErrorLine), WasStopped: _isStopping);
+            if (_isStopping)
+            {
+                _isStopping = false;
+                SetStatus(GameStoppedStatus);
+                return;
+            }
+
             SetStatus(game.ExitCode == 0 && errorLines == 0
                 ? GameClosedStatus
                 : $"Game closed (exit code {game.ExitCode}, {errorLines} error line{(errorLines == 1 ? "" : "s")}).");

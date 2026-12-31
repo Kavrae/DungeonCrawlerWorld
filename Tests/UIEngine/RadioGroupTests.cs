@@ -75,6 +75,20 @@ public sealed class RadioGroupTests
     }
 
     [TestMethod]
+    public void Click_OnTheChosenOption_RaisesChosenAgain_AndOnAnotherDoesNot()
+    {
+        var (harness, group, _) = BuildGroup(selectedIndex: 0, true, true);
+        var chosenAgain = new List<int>();
+        group.ChosenAgain += chosenAgain.Add;
+
+        harness.Click(group.OptionButton(1));
+        Assert.IsEmpty(chosenAgain);
+        harness.Click(group.OptionButton(1));
+
+        CollectionAssert.AreEqual(new[] { 1 }, chosenAgain);
+    }
+
+    [TestMethod]
     public void Click_OnADisabledOption_DoesNothing()
     {
         var (harness, group, choices) = BuildGroup(0, true, false, true);

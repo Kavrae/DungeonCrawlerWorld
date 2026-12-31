@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Engine.Persistence;
 using Engine.Utilities;
 
 namespace Engine.Settings;
@@ -11,32 +12,47 @@ namespace Engine.Settings;
 /// renamed with ".bad" added, and each is reported. A change that can't be saved still applies, and SaveProblem says why.
 /// Several programs can have the file open: a save reads it again and changes only the entries set here, so it keeps
 /// what the others saved, though each goes on with the values it started with.
+/// A store can be opened over another. A setting both hold then has the one below's value until it is set here, and
+/// is set by having an entry, whatever its value: setting it to what it was already keeps it from following the one below.
+/// Given a FileWriteQueue, a change is saved on its thread, so SaveProblem may come a moment after the change (IsSaving).
 /// </remarks>
 public sealed class UserSettingsStore
 {
-    private const string UnreadableFileSuffix = ".bad";
-    private const string TemporaryFileSuffix = ".tmp";
-
     private static readonly JsonSerializerOptions FileFormat = new() { WriteIndented = true };
 
     private readonly string _path;
     private readonly Action<string> _report;
-    private readonly Dictionary<string, string?> _unsavedEntries = new(StringComparer.Ordinal);
-    private readonly Dictionary<UserSetting, object> _values = [];
-    private SortedDictionary<string, string> _entries = new(StringComparer.Ordinal);
-    private string? _whyNotSaved;
+    private readonly UserSettingsStore? _below;
 
-    private UserSettingsStore(string path, Action<string> report)
+    /// <summary>Each entry's new text; null for one to take out of the file.</summary>
+    private readonly UnsavedChanges<string?> _unsavedEntries;
+
+    /// <summary>Each setting's value here; null for one of _below's that isn't set here.</summary>
+    private readonly Dictionary<UserSetting, object?> _values = [];
+
+    /// <summary>What the file held when last read or written; replaced whole, never changed.</summary>
+    private volatile SortedDictionary<string, string> _entries = new(StringComparer.Ordinal);
+
+    private UserSettingsStore(string path, Action<string> report, UserSettingsStore? below, FileWriteQueue? writes)
     {
+        _unsavedEntries = new UnsavedChanges<string?>(TryWriteFile, problem => report($"Settings weren't saved. {problem}"), StringComparer.Ordinal, writes);
         _path = path;
         _report = report;
+        _below = below;
+        if (below is not null)
+        {
+            below.Changed += OnChangedBelow;
+        }
     }
 
-    /// <summary>Raised after a setting's value changed.</summary>
+    /// <summary>Raised after a setting's value changed, or whether it is set here did.</summary>
     public event Action<UserSetting>? Changed;
 
     /// <summary>Why the last change wasn't saved; null when it was, or nothing has changed.</summary>
-    public string? SaveProblem { get; private set; }
+    public string? SaveProblem => _unsavedEntries.Problem;
+
+    /// <summary>Whether a change is still being saved, so SaveProblem may change.</summary>
+    public bool IsSaving => _unsavedEntries.IsSaving;
 
     /// <summary>Why the whole file couldn't be read when the store was opened, so every setting has its default; null when it could.</summary>
     public string? OpenProblem { get; private set; }
@@ -44,9 +60,11 @@ public sealed class UserSettingsStore
     /// <summary>Reads path, which need not exist.</summary>
     /// <param name="report">Told each problem with the file, a line of text at a time.</param>
     /// <param name="setsUnreadableFileAside">Whether a file that isn't settings is renamed; when it isn't, changes aren't saved.</param>
-    public static UserSettingsStore Open(string path, IReadOnlyList<UserSetting> settings, Action<string> report, bool setsUnreadableFileAside = true)
+    /// <param name="below">The store this one is over, for the settings both hold.</param>
+    /// <param name="writes">Saves each change on its own thread, which also calls report; null to save before Set returns.</param>
+    public static UserSettingsStore Open(string path, IReadOnlyList<UserSetting> settings, Action<string> report, bool setsUnreadableFileAside = true, UserSettingsStore? below = null, FileWriteQueue? writes = null)
     {
-        var store = new UserSettingsStore(path, report);
+        var store = new UserSettingsStore(path, report, below, writes);
         store.OpenFile(setsUnreadableFileAside);
         foreach (var setting in settings)
         {
@@ -56,22 +74,49 @@ public sealed class UserSettingsStore
         return store;
     }
 
+    /// <summary>A store with no file, every setting at its default: changes apply, and none is saved.</summary>
+    /// <param name="whyNotSaved">What SaveProblem says after a change.</param>
+    /// <param name="below">As for Open.</param>
+    public static UserSettingsStore Unsaved(IReadOnlyList<UserSetting> settings, string whyNotSaved, Action<string> report, UserSettingsStore? below = null)
+    {
+        var store = new UserSettingsStore(string.Empty, report, below, writes: null);
+        store._unsavedEntries.WhyNeverSaved = whyNotSaved;
+        foreach (var setting in settings)
+        {
+            store._values.Add(setting, store.UnsetValueOf(setting));
+        }
+
+        return store;
+    }
+
+    /// <summary>What the file holds now for modules' settings (SettingDefinition), as a source a build resolves them against.</summary>
+    public ISettingsSource ModuleSettings(SettingsLayer layer) => new FileSettingsSource(_path, layer, _entries);
+
     /// <exception cref="KeyNotFoundException">The store wasn't opened with setting.</exception>
     public T Get<T>(UserSetting<T> setting)
         where T : notnull =>
-        (T)_values[setting];
+        (T)ValueOf(setting);
 
-    public bool IsDefault(UserSetting setting) => _values[setting].Equals(setting.DefaultValueObject);
+    /// <summary>What setting would be with no value of its own here: the store below's value, or its default.</summary>
+    public T GetIfReset<T>(UserSetting<T> setting)
+        where T : notnull =>
+        IsBelow(setting) ? _below!.Get(setting) : setting.DefaultValue;
 
-    /// <summary>Changes setting to value and saves it; nothing when it has that value already.</summary>
+    public bool IsDefault(UserSetting setting) => ValueOf(setting).Equals(setting.DefaultValueObject);
+
+    /// <summary>Whether setting has a value of its own here, which Reset takes away: over another store, any it was given; otherwise one that isn't its default.</summary>
+    public bool IsSet(UserSetting setting) => _values[setting] is { } value && (IsBelow(setting) || !value.Equals(setting.DefaultValueObject));
+
+    /// <summary>Changes setting to value and saves it; nothing when it has that value here already.</summary>
     /// <exception cref="ArgumentException">setting doesn't allow value.</exception>
     public void Set<T>(UserSetting<T> setting, T value)
         where T : notnull =>
         Set([(setting, value)]);
 
     /// <summary>Makes every change and saves once, so the file never holds only some of them; Changed is raised after all are made.</summary>
+    /// <param name="resets">Settings to reset in the same save.</param>
     /// <exception cref="ArgumentException">A setting doesn't allow its value; nothing is changed.</exception>
-    public void Set<T>(IReadOnlyList<(UserSetting<T> Setting, T Value)> changes)
+    public void Set<T>(IReadOnlyList<(UserSetting<T> Setting, T Value)> changes, IReadOnlyList<UserSetting>? resets = null)
         where T : notnull
     {
         foreach (var (setting, value) in changes)
@@ -91,29 +136,48 @@ public sealed class UserSettingsStore
             }
 
             changed.Add(setting);
-            if (!IsDefault(setting))
+            if (IsSet(setting))
             {
-                _unsavedEntries[setting.QualifiedName] = UserSetting<T>.Format(value);
+                _unsavedEntries.Set(setting.QualifiedName, UserSetting<T>.Format(value));
             }
         }
 
+        ApplyResets(resets ?? [], changed);
         SaveAndTell(changed);
     }
 
-    /// <summary>Puts every one of settings back to its default, saving once.</summary>
+    /// <summary>Puts every one of settings back to what it is with no entry here, the store below's value or its default, saving once.</summary>
     public void Reset(IReadOnlyList<UserSetting> settings)
     {
         var changed = new List<UserSetting>();
+        ApplyResets(settings, changed);
+        SaveAndTell(changed);
+    }
+
+    private void ApplyResets(IReadOnlyList<UserSetting> settings, List<UserSetting> changed)
+    {
         foreach (var setting in settings)
         {
-            if (Apply(setting, setting.DefaultValueObject))
+            if (Apply(setting, UnsetValueOf(setting)))
             {
                 changed.Add(setting);
             }
         }
-
-        SaveAndTell(changed);
     }
+
+    private void OnChangedBelow(UserSetting setting)
+    {
+        if (_values.TryGetValue(setting, out var value) && value is null)
+        {
+            Changed?.Invoke(setting);
+        }
+    }
+
+    private bool IsBelow(UserSetting setting) => _below?._values.ContainsKey(setting) == true;
+
+    private object ValueOf(UserSetting setting) => _values[setting] ?? _below!.ValueOf(setting);
+
+    private object? UnsetValueOf(UserSetting setting) => IsBelow(setting) ? null : setting.DefaultValueObject;
 
     private void SaveAndTell(List<UserSetting> changed)
     {
@@ -122,7 +186,7 @@ public sealed class UserSettingsStore
             return;
         }
 
-        Save();
+        _unsavedEntries.Save();
         foreach (var setting in changed)
         {
             Changed?.Invoke(setting);
@@ -130,29 +194,29 @@ public sealed class UserSettingsStore
     }
 
     /// <summary>Holds value as setting's, dropping its entry in the file at the next save; false when it was its value already.</summary>
-    private bool Apply(UserSetting setting, object value)
+    private bool Apply(UserSetting setting, object? value)
     {
-        if (_values[setting].Equals(value))
+        if (Equals(_values[setting], value))
         {
             return false;
         }
 
         _values[setting] = value;
-        _unsavedEntries[setting.QualifiedName] = null;
+        _unsavedEntries.Set(setting.QualifiedName, null);
         return true;
     }
 
-    private object ReadValue(UserSetting setting)
+    private object? ReadValue(UserSetting setting)
     {
         if (!_entries.TryGetValue(setting.QualifiedName, out var text))
         {
-            return setting.DefaultValueObject;
+            return UnsetValueOf(setting);
         }
 
         if (setting.TryParse(text, out var value) is { } rejection)
         {
-            _report($"{_path}: {setting.QualifiedName} uses its default. {rejection}");
-            return setting.DefaultValueObject;
+            _report($"{_path}: {setting.QualifiedName} {(IsBelow(setting) ? "isn't used" : "uses its default")}. {rejection}");
+            return UnsetValueOf(setting);
         }
 
         return value!;
@@ -160,33 +224,38 @@ public sealed class UserSettingsStore
 
     private void OpenFile(bool setsUnreadableFileAside)
     {
+        string? whyNeverSaved = null;
         try
         {
-            _entries = ReadEntries();
+            _entries = SettingsFile.ReadEntries(_path);
         }
-        catch (Exception exception) when (IsUnreadable(exception))
+        catch (Exception exception) when (SettingsFile.IsUnreadable(exception))
         {
             if (!setsUnreadableFileAside)
             {
-                _whyNotSaved = $"{_path} can't be read: {exception.Message}";
-            }
-            else if (TrySetFileAside() is { } renameProblem)
-            {
-                _whyNotSaved = $"{_path} can't be read, and couldn't be renamed: {renameProblem}";
+                whyNeverSaved = $"{_path} can't be read: {exception.Message}";
             }
             else
             {
-                OpenProblem = $"{_path} can't be read, so every setting uses its default. It is kept as {_path}{UnreadableFileSuffix}. {exception.Message}";
+                try
+                {
+                    OpenProblem = $"{_path} can't be read, so every setting uses its default. It is kept as {FileReplacement.SetAside(_path)}. {exception.Message}";
+                }
+                catch (Exception renameException) when (FileReplacement.IsFileProblem(renameException))
+                {
+                    whyNeverSaved = $"{_path} can't be read, and couldn't be renamed: {renameException.Message}";
+                }
             }
         }
-        catch (Exception exception) when (IsFileProblem(exception))
+        catch (Exception exception) when (FileReplacement.IsFileProblem(exception))
         {
-            _whyNotSaved = $"{_path} couldn't be read when the program started: {exception.Message}";
+            whyNeverSaved = $"{_path} couldn't be read when the program started: {exception.Message}";
         }
 
-        if (_whyNotSaved is not null)
+        if (whyNeverSaved is not null)
         {
-            OpenProblem = $"{_whyNotSaved} Every setting uses its default, and changes aren't saved.";
+            _unsavedEntries.WhyNeverSaved = whyNeverSaved;
+            OpenProblem = $"{whyNeverSaved} Every setting uses its default, and changes aren't saved.";
         }
 
         if (OpenProblem is { } problem)
@@ -195,66 +264,22 @@ public sealed class UserSettingsStore
         }
     }
 
-    /// <summary>What the file holds now; nothing when there is none.</summary>
-    private SortedDictionary<string, string> ReadEntries()
-    {
-        var entries = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        if (!File.Exists(_path))
-        {
-            return entries;
-        }
-
-        using var document = JsonDocument.Parse(File.ReadAllText(_path));
-        foreach (var entry in document.RootElement.EnumerateObject())
-        {
-            entries[entry.Name] = entry.Value.ValueKind == JsonValueKind.String ? entry.Value.GetString()! : entry.Value.GetRawText();
-        }
-
-        return entries;
-    }
-
-    /// <summary>Null when the file was renamed, otherwise why it wasn't.</summary>
-    private string? TrySetFileAside()
-    {
-        try
-        {
-            File.Move(_path, _path + UnreadableFileSuffix, overwrite: true);
-            return null;
-        }
-        catch (Exception exception) when (IsFileProblem(exception))
-        {
-            return exception.Message;
-        }
-    }
-
     /// <summary>What the file holds now, or, when something has made it unreadable since, what it held when last read.</summary>
     private SortedDictionary<string, string> ReadEntriesToSave()
     {
         try
         {
-            return ReadEntries();
+            return SettingsFile.ReadEntries(_path);
         }
-        catch (Exception exception) when (IsUnreadable(exception))
+        catch (Exception exception) when (SettingsFile.IsUnreadable(exception))
         {
-            return TrySetFileAside() is { } problem ? throw new IOException(problem, exception) : _entries;
-        }
-    }
-
-    private static bool IsUnreadable(Exception exception) => exception is JsonException or InvalidOperationException;
-
-    private static bool IsFileProblem(Exception exception) => exception is IOException or UnauthorizedAccessException;
-
-    private void Save()
-    {
-        SaveProblem = _whyNotSaved ?? TryWriteFile();
-        if (SaveProblem is { } problem)
-        {
-            _report($"Settings weren't saved. {problem}");
+            FileReplacement.SetAside(_path);
+            return new SortedDictionary<string, string>(_entries, StringComparer.Ordinal);
         }
     }
 
     /// <summary>Null when the file was written, otherwise why it wasn't.</summary>
-    private string? TryWriteFile()
+    private string? TryWriteFile(IReadOnlyDictionary<string, string?> changes)
     {
         try
         {
@@ -264,7 +289,7 @@ public sealed class UserSettingsStore
             }
 
             var entries = ReadEntriesToSave();
-            foreach (var (name, text) in _unsavedEntries)
+            foreach (var (name, text) in changes)
             {
                 if (text is null)
                 {
@@ -276,14 +301,11 @@ public sealed class UserSettingsStore
                 }
             }
 
-            var temporaryPath = _path + TemporaryFileSuffix;
-            FileReplacement.WriteTemporary(temporaryPath, JsonSerializer.Serialize(entries, FileFormat));
-            FileReplacement.Replace(temporaryPath, _path);
+            FileReplacement.Write(_path, JsonSerializer.Serialize(entries, FileFormat));
             _entries = entries;
-            _unsavedEntries.Clear();
             return null;
         }
-        catch (Exception exception) when (IsFileProblem(exception))
+        catch (Exception exception) when (FileReplacement.IsFileProblem(exception))
         {
             return exception.Message;
         }

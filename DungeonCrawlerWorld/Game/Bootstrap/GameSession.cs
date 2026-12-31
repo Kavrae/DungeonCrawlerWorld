@@ -32,6 +32,7 @@ public sealed class GameSession
         Internals = new GameSessionInternals(buildPass.Factory, spawnRecordRebuilder, teleporter, context.ProcessingTierResolver, buildPass.LocalTierRoster, context.MovedEntities, context.AuraField, context.UniqueEntities, context.ContentCatalogLoader, context.PlayerSight, new Modules.Sight.LightPreview(context.Light, buildPass.World), context.ClassGrants, context.FloorProgress, context.ClassAdvancement);
         ModuleFailures = moduleFailures;
         Settings = buildPass.Declarations.Settings;
+        SettingsOverrides = buildPass.Declarations.SettingsOverrides;
         SettingsFailures = buildPass.Declarations.SettingsFailures;
         ContentStore = contentStore;
         Content = context.Content;
@@ -49,6 +50,9 @@ public sealed class GameSession
 
     /// <summary>The simulation's "now" -- the clock the session's SystemManager advances.</summary>
     public SimulationClock SimulationClock { get; }
+
+    /// <summary>How long the session has been simulated: paused time isn't counted.</summary>
+    public TimeSpan TimePlayed => TimeSpan.FromSeconds((double)SimulationClock.CurrentFrame / GameFrameRate.FramesPerSecond);
 
     public GameViews Views { get; }
 
@@ -70,6 +74,9 @@ public sealed class GameSession
 
     /// <summary>What the session's content left out, and why: every failing record of a build made with collectsContentFailures, and otherwise a save's failing records, which never stop a game.</summary>
     public IReadOnlyList<Engine.Content.ContentFailure> ContentFailures => _context.ContentFailures;
+
+    /// <summary>The override each setting that has one took, and the layer it came from.</summary>
+    public IReadOnlyList<AppliedSettingOverride> SettingsOverrides { get; }
 
     /// <summary>Every setting override that was rejected.</summary>
     public IReadOnlyList<SettingsFailure> SettingsFailures { get; }

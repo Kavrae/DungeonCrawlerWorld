@@ -76,8 +76,11 @@ public static class PlayerSettings
     /// <summary>The Keybinds tab's.</summary>
     public static readonly IReadOnlyList<UserSetting> Keybinds = [MoveWith, ConfirmWith, .. GameInputActions.Settings];
 
-    /// <summary>Every setting, for UserSettingsStore.Open; the General tab's are PlayerStartupSettings.General.</summary>
-    public static readonly IReadOnlyList<UserSetting> All = [.. PlayerStartupSettings.All, .. Gameplay, .. Visual, .. Keybinds];
+    /// <summary>The application's, the same for every character; the General tab's are PlayerStartupSettings.General.</summary>
+    public static readonly IReadOnlyList<UserSetting> Application = [.. PlayerStartupSettings.All, .. Keybinds];
+
+    /// <summary>Each character's own; a keybind only when they override the application's.</summary>
+    public static readonly IReadOnlyList<UserSetting> Character = [.. Gameplay, .. Visual, .. Keybinds];
 
     private static UserSetting<InputBinding> MapButton(string name) => UserSetting.Of(
         KeybindsGroup, name, InputBinding.Of(MouseButton.Left),

@@ -15,7 +15,7 @@ internal static class TestInputActions
         File.WriteAllText(path, $"{{ {string.Join(", ", choices.Select(static choice => $"\"{choice.Action.Setting.QualifiedName}\": \"{choice.Binding}\""))} }}");
         try
         {
-            return new InputActionMap(GameInputActions.All, UserSettingsStore.Open(path, PlayerSettings.All, static problem => Assert.Fail(problem)));
+            return new InputActionMap(GameInputActions.All, UserSettingsStore.Open(path, TestPlayerSettings.All, static problem => Assert.Fail(problem)));
         }
         finally
         {

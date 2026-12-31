@@ -26,32 +26,38 @@ public sealed class SettingsCatalog
         return new SettingsCatalog(definitionsByKey);
     }
 
-    /// <summary>Every setting's default, replaced by each source's overrides in order.</summary>
+    /// <summary>Every setting's default, replaced by the sources' overrides: lowest layer first, and within a layer in the order given.</summary>
     /// <remarks>
     /// An override naming no declared setting, one whose value doesn't parse or validate, and an entry a
     /// source couldn't read are each reported as a failure and change nothing. Setting names match
-    /// case-insensitively.
+    /// case-insensitively. In the user's own files (IsUsersFile) a name nothing declares is passed over in silence:
+    /// they also hold what a UserSettingsStore reads, and may hold what a newer version or a missing mod does.
     /// </remarks>
     public SettingsResolution Resolve(IEnumerable<ISettingsSource> sources)
     {
         var values = _definitionsByKey.ToDictionary(entry => entry.Key, entry => entry.Value.DefaultValue);
         var definitionsByQualifiedName = _definitionsByKey.Values.ToDictionary(definition => definition.QualifiedName, StringComparer.OrdinalIgnoreCase);
+        var applied = new Dictionary<(Guid ModuleId, string Name), AppliedSettingOverride>();
         var failures = new List<SettingsFailure>();
 
-        foreach (var source in sources)
+        foreach (var source in sources.OrderBy(static source => source.Layer))
         {
-            foreach (var malformedEntry in source.MalformedEntries)
+            if (!IsUsersFile(source.Layer))
             {
-                failures.Add(new SettingsFailure(source.Name, malformedEntry, "Not a setting override; expected ModuleName.SettingName=Value."));
+                failures.AddRange(source.Failures);
             }
 
             foreach (var settingOverride in source.Overrides)
             {
-                var qualifiedName = $"{settingOverride.ModuleName}.{settingOverride.SettingName}";
+                var qualifiedName = settingOverride.QualifiedName;
 
                 if (!definitionsByQualifiedName.TryGetValue(qualifiedName, out var definition))
                 {
-                    failures.Add(new SettingsFailure(source.Name, qualifiedName, "No module in this build declares this setting."));
+                    if (!IsUsersFile(source.Layer))
+                    {
+                        failures.Add(new SettingsFailure(source.Name, qualifiedName, "No module in this build declares this setting."));
+                    }
+
                     continue;
                 }
 
@@ -62,16 +68,23 @@ public sealed class SettingsCatalog
                 }
 
                 values[(definition.ModuleId, definition.Name)] = value!;
+                applied[(definition.ModuleId, definition.Name)] = new AppliedSettingOverride(definition.QualifiedName, settingOverride.Value, source.Layer, source.Name);
             }
         }
 
-        return new SettingsResolution(new SettingValues(values), failures);
+        return new SettingsResolution(new SettingValues(values), [.. applied.Values.OrderBy(static entry => entry.Setting, StringComparer.Ordinal)], failures);
     }
+
+    private static bool IsUsersFile(SettingsLayer layer) => layer is SettingsLayer.Application or SettingsLayer.Profile;
 }
 
-/// <summary>The resolved values, and every override that was rejected along the way.</summary>
+/// <summary>The resolved values, the override each setting that has one took, and every override that was rejected along the way.</summary>
 /// <cleanupVersion>1</cleanupVersion>
-public sealed record SettingsResolution(SettingValues Values, IReadOnlyList<SettingsFailure> Failures);
+public sealed record SettingsResolution(SettingValues Values, IReadOnlyList<AppliedSettingOverride> Overrides, IReadOnlyList<SettingsFailure> Failures);
+
+/// <summary>The override a setting's value came from, the highest layer's that was accepted.</summary>
+/// <param name="Setting">"ModuleName.SettingName", as declared.</param>
+public readonly record struct AppliedSettingOverride(string Setting, string Value, SettingsLayer Layer, string Source);
 
 /// <summary>An override that was rejected, where it came from, and why.</summary>
 /// <cleanupVersion>1</cleanupVersion>

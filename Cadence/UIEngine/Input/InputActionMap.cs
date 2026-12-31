@@ -5,9 +5,9 @@ namespace UIEngine.Input;
 
 /// <summary>Which key or mouse button each input action has now: the user's choices over the defaults.</summary>
 /// <remarks>
-/// No two actions have the same binding. When the settings give one to several, a fixed action keeps it, then one the user chose
-/// it for, then one whose default it is, the first listed among equals; the others have none until the settings change. So a
-/// default added later never takes a key from the user.
+/// No two actions have the same binding. When the settings give one to several, a fixed action keeps it, then one it is set for in
+/// the store given, then one it is chosen for in the store below that, then one whose default it is, the first listed among equals;
+/// the others have none until the settings change. So a default added later never takes a key from the user.
 /// </remarks>
 public sealed class InputActionMap
 {
@@ -121,7 +121,12 @@ public sealed class InputActionMap
             return 0;
         }
 
-        return WantedBindingOf(action).Equals(action.Setting.DefaultValue) ? 2 : 1;
+        if (_settings?.IsSet(action.Setting) == true)
+        {
+            return 1;
+        }
+
+        return WantedBindingOf(action).Equals(action.Setting.DefaultValue) ? 3 : 2;
     }
 
     private InputBinding WantedBindingOf(InputAction action) =>

@@ -366,10 +366,10 @@ summing every effect at each read.
 
 #### Main Menu and Mod menu: mods loaded per session, never locked
 
-The game starts into a Main Menu instead of loading everything at startup; a Mod menu views, adds, deletes, enables and
-disables the mods in `%LocalAppData%\DungeonCrawlerWorld\Mods\`, and starting a game from the menu loads everything that
-loads at startup today, with the enabled mods. Recommended 2026-11-05, not yet
-decided:
+The game starts into a Main Menu instead of loading everything at startup; a Mod menu views, adds and deletes the mods in the
+Save Location's `Mods`, and chooses which are on for a character, also as one is made. Starting a game from the menu loads
+everything that loads at startup today, with that character's mods. Switching mods on and off is built, on the Mods tab in
+Settings, for the next start (IMPLEMENTATION-NOTES "Mods per character"). Recommended 2026-11-05, not yet decided:
 - Load each mod DLL from its bytes (`LoadFromStream`), so the player's files are never locked.
   Copy only what can't load from memory (a native library), into a per-session folder under
   `%LocalAppData%\DungeonCrawlerWorld\`, never `bin`.
@@ -386,8 +386,8 @@ decided:
 - Let mods require other mods, with a trial including them, and check the whole enabled set once before the session, for what
   one-mod trials can't see: two mods replacing one module, overlapping placements, conflicting records.
 - Widen aura ids (bytes, 256 a session; nothing persists one). Blueprints, tags and terrain are 16-bit.
-- Keep enabled state and load order in a mod-list file, as Factorio's `mod-list.json` and RimWorld's `ModsConfig.xml` do; a
-  disabled mod stays in its folder.
+- Keep load order beside what is on, in the character's `mods.json`, as Factorio's `mod-list.json` and RimWorld's
+  `ModsConfig.xml` do. Mods load in name order today.
 - Unload the mods' collectible load contexts when the session ends, with a test that they are collected (a static, cache
   or event handler holding a mod's type keeps them loaded).
 - Others: RimWorld, Minecraft and Stardew restart to change mods; Factorio reloads its mod state before the next game; Mod
@@ -438,12 +438,13 @@ queue for structural changes was decided against (`PLAN-multithreading.md`, deci
 
 #### Console variables and console commands
 
-Settings come only from the command line (`CommandLineSettingsSource`, the one `ISettingsSource`), are
+Settings come from files and the command line, in layers (IMPLEMENTATION-NOTES "Module settings come in layers"), are
 read once at startup, and can't be changed while the game runs. Admin/debug tools are the command sets in
 `Game.Admin.AdminTools`, offered only through the map's context menu (`AdminContextMenuOptions`). Add:
 - **Console variables:** a `SettingDefinition` that opts in can be read and changed at runtime, with a
   change notification for the code that caches it. Every change records who set it, so a lower-priority
-  source never overwrites a higher one (a config file never overwrites something typed at the console).
+  source never overwrites a higher one (a config file never overwrites something typed at the console). Each value
+  already remembers its layer (`AppliedSettingOverride`). A change during play isn't written to the user's file unless asked.
 - **Console commands:** named commands with arguments and help text, registered by modules the way
   settings are (`SettingsDeclarations`), so a mod can add its own. Admin Mode's tools ("Spawn here",
   "Apply", "Teleport here", "Regenerate") become commands, with the context menu one way to call them.
@@ -2087,6 +2088,20 @@ modalities (see Pause modality, `IMPLEMENTATION-NOTES.md`) cover pausing within 
   run-level object that outlives any `EcsContext`, not to a session. The multi-floor seam
   (`FloorBuilder.CreateMap`'s `floorNumber`) and "Save and load Beyond neighborhoods" (Global) both
   need this split.
+- **Characters and saves:** the start menu chooses, makes, renames and deletes characters, and loads their saves; a menu during
+  play makes a manual save. The files, the listing, loading and making manual saves are built (IMPLEMENTATION-NOTES
+  "Characters", "Saves are finished copies"), but a Load menu promises more than it gives until the world is saved ("Data
+  storage", Global). It can also ask first when a save was made with other mods.
+- **A character is exactly one game** (decided 2026-12-31; IMPLEMENTATION-NOTES "Characters"). Built once the world is saved,
+  since going on from a save brings back no progress before that:
+  - A new game always makes a new character, and an existing one is only ever continued: `PlayerStartup.BeginGame` starts a
+    new game only for a character with no saves.
+  - Until there is a menu, a start goes on from the character's newest save, a game just recovered included, instead of
+    beginning another dungeon. `CharacterSaves.Load` already goes back past a damaged one; pass it `List`'s first save of the character's.
+  - Loading an older save and playing on is the same game, so the ten auto-saves stay counted per character.
+  - Making a character offers to copy settings, keybinds, window layout and mods from another: `settings.json`, `ui.json` and
+    `mods.json`, each a file of its own already.
+  - Decide what a benchmark without `--save=` plays; today it is a new game that saves nothing.
 - **Transitions:** tearing down a session and building the next one is one operation with a loading
   state in between, also used by "Reload mods without restarting" (Engine) and a future "load game".
 - **Loading icon:** the loading state shows one; starting the game leaves an empty window for several seconds today
@@ -4317,7 +4332,7 @@ fullscreen. Vsync is left at the framework's default with no way to change it.
   against the 60 fps limit, and decide whether how far the player can see may depend on their monitor.
 - **Vsync:** on or off. The simulation counts fixed steps, so neither may change its speed.
 - **Confirm a mode change,** going back by itself after a few seconds if the player doesn't answer.
-- A tab of its own in the Settings window (IMPLEMENTATION-NOTES "User settings"). It is read before the game's window opens,
+- A tab of its own in the Settings window, kept in the application's file, not a character's (IMPLEMENTATION-NOTES "User settings"). It is read before the game's window opens,
   as `PlayerStartupSettings` already are. Goes with "UI scale option" (Accessibility).
 
 **Engine reference:** Unreal's `UGameUserSettings` holds resolution, fullscreen mode, vsync and frame limit, with
@@ -4480,9 +4495,12 @@ in one place. Today `Game.csproj` and `Presentation.csproj` both reference the `
 
 #### Data storage, starting with window locations and sizes
 
-No serialization/save-and-load system exists anywhere. Window layout
-(`WindowRelativePosition`/`WindowCurrentSize`/`WindowDisplay`) is the first concrete use case -- every
-launch starts from whatever `ShellBootstrapper` hardcodes. Once real per-window saved positions exist, a
+A save exists, but holds only the seed, the definitions the game created and drafts (IMPLEMENTATION-NOTES "Saves are finished
+copies"); nothing writes the world. World state goes in the same `Current` folder, so it is copied, checked and recovered with
+the rest, and auto-saves during play, and how often, are decided once it is there. A start then goes on from the character's
+newest save ("Game flow", Game: a character is exactly one game). Window layout
+(`WindowRelativePosition`/`WindowCurrentSize`/`WindowDisplay`) is the first concrete use case, and goes in the character's
+`ui.json` beside the grids' views (`UiLayoutSettings`; IMPLEMENTATION-NOTES "User settings") -- every launch starts from whatever `ShellBootstrapper` hardcodes. Once real per-window saved positions exist, a
 manually-dragged window's saved position must always win over `WindowCascadePlacement`'s
 always-cascade-and-clamp default (today's default exists *because* saved positions don't yet) -- keyed
 per logical window/slot, not globally (3 customized comparison columns keep their spots; a 4th still
@@ -4516,7 +4534,7 @@ content id it defines.
   That's tier (1) of the fallback hierarchy above -- a mod-supplied redirect from an old content Guid
   to its replacement.
 - *Slots and user index:* saves are named slots per user, with a small header (version, timestamp,
-  floor, playtime) readable without loading the whole save, for a load menu.
+  floor, playtime) readable without loading the whole save, for a load menu. Ours is `save.json` (`SaveHeader`), without a floor.
 
 **Bevy reference:** reflection is the generic half. `#[derive(Reflect)]` plus `#[reflect(Component)]`
 registers a component's fields in the `TypeRegistry`, and from then on any code can read, write,
@@ -4543,6 +4561,9 @@ population. Instead, write the neighborhood to disk on unload and read it back o
 plus its contents (entities with their full component sets, and any terrain or structure changes
 since generation), so a revisited neighborhood holds the same creatures, corpses and loot.
 
+- **Where it goes:** the character's `Current` folder, so a neighborhood unloaded during play never changes a finished save, and
+  every save gets its own copy (IMPLEMENTATION-NOTES "Saves are finished copies"). Copying every neighborhood into each save
+  may need sharing unchanged files.
 - **Depends on** "Data storage" above (the serialize-to-disk mechanism) and "Entity storage" below
   (snapshot and rehydrate an entity's exact component set).
 - **Requires** "NeighborhoodStreamer and neighborhood records built with the session" (Game): the
@@ -4705,29 +4726,6 @@ treat like removal (drop the entity from their buckets when the marker is added,
 marker goes), with `SkeletonAccessGuard`-style Debug checks for anything that reads a disabled entity.
 That gives the freeze/thaw half without serializing anything; the snapshot half (for saves and leaving
 the session) is `DynamicScene`, see "Save and load Beyond neighborhoods" above.
-
-#### Layered config files
-
-Module settings come only from the command line (`CommandLineSettingsSource`), so there's nowhere to put project or mod
-defaults other than code. What the player changes in the Settings window is saved apart from them, by `UserSettingsStore`
-(IMPLEMENTATION-NOTES "User settings"), whose file is written so that it can become the user layer here. Add
-`ISettingsSource`s for files, applied in layers where each later one overrides an earlier one:
-1. Code defaults (`SettingDefinition`).
-2. Game defaults shipped in `Content/` (one file, or one per module).
-3. Each mod's own defaults, in mod load order.
-4. The user's file: `settings.json`, which already holds only what the user changed.
-5. The command line, last, as today.
-- A malformed file is reported and skipped, never fatal, the way `MalformedEntries` already works.
-- Console variables ("Console variables and console commands", Engine) record which layer last set
-  them, so a console change during play isn't written to the user's file unless asked.
-
-**Unreal Engine reference:** Unreal's config system is layered `.ini` files: engine `Base*.ini`, the
-project's `Config/Default*.ini`, platform folders (`Config/Windows/WindowsGame.ini`), then the user's
-`Saved/Config/<Platform>/*.ini`, each overriding the last, with command-line overrides on top
-(`-ini:Game:[/Script/Module.Class]:Key=Value`). Classes marked `UCLASS(config=Game)` read their
-`UPROPERTY(config)` fields from the matching section automatically, and `SaveConfig()` writes only
-values that differ from the layers below. Array edits use `+`/`-` prefixes so a lower layer's list can
-be extended or trimmed rather than replaced -- useful for mods adding to a list setting.
 
 #### Replay by recording input
 

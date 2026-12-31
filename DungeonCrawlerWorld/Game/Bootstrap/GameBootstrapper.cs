@@ -98,6 +98,7 @@ public static class GameBootstrapper
     /// <param name="buildsStagingWorldOnFirstRebuild">True for a host that may never rebuild a record (the IDE): the staging world waits for the first rebuild instead of being built now.</param>
     /// <param name="loadsContentById">Loads actions and items as they are asked for (GameModuleContext.LoadsContentById), as a game does; false to register them all up front, as a tool's build (collectsContentFailures) must.</param>
     /// <param name="drafts">A tool's unpublished edits, on top of everything else (ContentLayerKind.Drafts); null for every game.</param>
+    /// <param name="settingsSources">Where setting overrides come from besides the mods' own files, which are added; each applies by its layer (SettingsLayer).</param>
     /// <param name="save">The save the session reads its Definitions from, on top of content, and creates and overrides definitions in (GameSession.ContentStore); null for a session with none (the IDE, a trial, a test). A host compacts it first, at startup (Engine.Persistence.StartupCleanup).</param>
     public static GameSession Build(
         ValidatedMods validatedMods,
@@ -114,7 +115,7 @@ public static class GameBootstrapper
         bool loadsContentById = true,
         ContentLayer? drafts = null)
     {
-        settingsSources ??= [];
+        settingsSources = [.. settingsSources ?? [], .. validatedMods.SettingsSources];
         var builtInModules = BuiltInModules();
         foreach (var modLayer in validatedMods.ContentLayers)
         {

@@ -3,7 +3,7 @@ using Engine.Persistence;
 
 namespace Tests.EngineTests.Persistence;
 
-/// <summary>A save folder: its header, its layer, and the appender everything it holds is written through.</summary>
+/// <summary>The folder a game writes to: its layer, and the appender everything it holds is written through.</summary>
 [TestClass]
 public sealed class SaveFolderTests
 {
@@ -21,49 +21,14 @@ public sealed class SaveFolderTests
     private static string Line(Guid id, string name) => $"{{\"id\":\"{ContentGuid.Format(id)}\",\"n\":\"{name}\"}}";
 
     [TestMethod]
-    public void ANewSave_HasItsFoldersAndNoHeader_AndItsDefinitionsAreASaveLayer()
+    public void ANewFolder_HasItsOwnFolders_AndItsDefinitionsAreASaveLayer()
     {
         using var save = SaveFolder.OpenOrCreate(_directory, "First");
 
         Assert.IsTrue(Directory.Exists(save.DefinitionsDirectory));
         Assert.IsTrue(Directory.Exists(save.DraftsDirectory));
-        Assert.IsNull(save.Header);
-        Assert.IsNull(save.HeaderProblem);
         Assert.AreEqual(ContentLayerKind.Save, save.DefinitionsLayer.Kind);
         Assert.AreEqual(save.DefinitionsDirectory, save.DefinitionsLayer.Directory);
-    }
-
-    [TestMethod]
-    public void AHeader_IsReadBackWhenTheSaveIsOpenedAgain_AndOnlyContentDifferencesCount()
-    {
-        var header = new SaveHeader(SaveHeader.CurrentFormatVersion, new DateTimeOffset(2026, 11, 3, 12, 0, 0, TimeSpan.Zero), 42, "abc", new Dictionary<string, int> { ["Core"] = 1, ["Inventory"] = 2 });
-        using (var save = SaveFolder.OpenOrCreate(_directory, "First"))
-        {
-            save.WriteHeader(header);
-        }
-
-        using var reopened = SaveFolder.OpenOrCreate(_directory, "First");
-
-        var read = reopened.Header!;
-        Assert.AreEqual(header.CreatedUtc, read.CreatedUtc);
-        Assert.AreEqual(42, read.Seed);
-        CollectionAssert.AreEquivalent(header.ModuleContentVersions.ToArray(), read.ModuleContentVersions.ToArray());
-        Assert.IsEmpty(read.DifferencesFrom(header with { Seed = 7, CreatedUtc = DateTimeOffset.UtcNow }));
-
-        var differences = read.DifferencesFrom(header with { MasterContentHash = "def", ModuleContentVersions = new Dictionary<string, int> { ["Core"] = 1, ["Inventory"] = 3, ["Mod"] = 1 } });
-        Assert.HasCount(3, differences);
-    }
-
-    [TestMethod]
-    public void AnUnreadableHeader_IsReported_NotThrown()
-    {
-        Directory.CreateDirectory(Path.Combine(_directory, "Broken"));
-        File.WriteAllText(Path.Combine(_directory, "Broken", SaveFolder.HeaderFileName), "{ not json");
-
-        using var save = SaveFolder.OpenOrCreate(_directory, "Broken");
-
-        Assert.IsNull(save.Header);
-        Assert.IsNotNull(save.HeaderProblem);
     }
 
     [TestMethod]
@@ -123,6 +88,40 @@ public sealed class SaveFolderTests
         }
 
         CollectionAssert.AreEqual(new[] { "{\"fmt\":1,\"table\":\"Named\"}", brokenLine, Line(SecondId, "Second") }, File.ReadAllLines(path));
+    }
+
+    [TestMethod]
+    public async Task WhatRunsWhenWritten_SeesEveryLineBeforeIt_AndNoneAfter_AndGivesItsFailureBack()
+    {
+        var path = Path.Combine(_directory, "Named.jsonl");
+        using var appender = new ContentTableAppender();
+        appender.Append(path, "{\"fmt\":1,\"table\":\"Named\"}", Line(FirstId, "First"));
+        var lineCount = appender.RunWhenWritten(() => File.ReadAllLines(path).Length);
+        appender.Append(path, "unused", Line(SecondId, "Second"));
+
+        Assert.AreEqual(2, await lineCount);
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => appender.RunWhenWritten<int>(static () => throw new InvalidOperationException()));
+        appender.Flush();
+        Assert.HasCount(3, File.ReadAllLines(path));
+    }
+
+    [TestMethod]
+    public async Task WhatRunsWhenWritten_DoesNotRun_WhileALineBeforeItIsUnwritten()
+    {
+        var path = Path.Combine(_directory, "Named.jsonl");
+        const string header = "{\"fmt\":1,\"table\":\"Named\"}";
+        File.WriteAllText(path, header + "\n");
+        using var appender = new ContentTableAppender();
+        var hasRun = false;
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            appender.Append(path, header, Line(FirstId, "First"));
+            await Assert.ThrowsExactlyAsync<IOException>(() => appender.RunWhenWritten(() => hasRun = true));
+        }
+
+        Assert.IsFalse(hasRun);
+        Assert.IsTrue(await appender.RunWhenWritten(() => hasRun = true));
+        Assert.HasCount(2, File.ReadAllLines(path));
     }
 
     [TestMethod]

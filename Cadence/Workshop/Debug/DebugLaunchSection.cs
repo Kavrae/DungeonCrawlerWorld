@@ -139,7 +139,7 @@ public sealed class DebugLaunchSection(DebugTabServices services, WorkshopDebugg
             Content = new ElementContentOptions { ContentColor = DebugTabPalette.FieldBackground },
             Text = new TextOptions { TextColor = WindowPalette.BodyTextColor },
         });
-        _saveName.GhostText = "A new save named for its start time and seed";
+        _saveName.GhostText = "A new game";
         Window.AddChild(_saveName);
         _saveName.SetText(options.SaveName);
         _saveName.TextChanged += _ => CommitSaveName();

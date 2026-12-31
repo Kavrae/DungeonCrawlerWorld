@@ -38,13 +38,20 @@ public sealed class SettingsCatalogTests
 
     private static DeclaringModule Beta() => new("Beta", BetaId, settings => settings.Declare(BetaCapacity, defaultValue: 4));
 
-    private sealed class ListSource(string name, params SettingOverride[] overrides) : ISettingsSource
+    private sealed class ListSource(string name, SettingsLayer layer, params SettingOverride[] overrides) : ISettingsSource
     {
+        public ListSource(string name, params SettingOverride[] overrides)
+            : this(name, SettingsLayer.Game, overrides)
+        {
+        }
+
         public string Name => name;
+
+        public SettingsLayer Layer => layer;
 
         public IReadOnlyList<SettingOverride> Overrides => overrides;
 
-        public IReadOnlyList<string> MalformedEntries => [];
+        public IReadOnlyList<SettingsFailure> Failures => [];
     }
 
     [TestMethod]
@@ -87,6 +94,46 @@ public sealed class SettingsCatalogTests
         var resolution = SettingsCatalog.Declare([Alpha()]).Resolve([first, second]);
 
         Assert.AreEqual(64, resolution.Values.Get(AlphaCapacity));
+    }
+
+    [TestMethod]
+    public void Resolve_AppliesTheHighestLayer_WhateverOrderTheSourcesAreIn_AndTellsWhichItWas()
+    {
+        ISettingsSource[] sources = [.. new[] { SettingsLayer.CommandLine, SettingsLayer.Profile, SettingsLayer.Application, SettingsLayer.Mod, SettingsLayer.Game }.Select(static layer => new ListSource($"the {layer}", layer, new SettingOverride("alpha", "capacity", $"{100 + (int)layer}")))];
+
+        for (var skipped = 0; skipped < sources.Length; skipped++)
+        {
+            var resolution = SettingsCatalog.Declare([Alpha()]).Resolve(sources[skipped..]);
+
+            var highest = sources[skipped];
+            Assert.AreEqual(100 + (int)highest.Layer, resolution.Values.Get(AlphaCapacity));
+            Assert.AreEqual(new AppliedSettingOverride("Alpha.Capacity", $"{100 + (int)highest.Layer}", highest.Layer, highest.Name), Assert.ContainsSingle(resolution.Overrides));
+        }
+    }
+
+    [TestMethod]
+    public void Resolve_ARejectedValue_LeavesTheLayerBelowItsOwn()
+    {
+        var resolution = SettingsCatalog.Declare([Alpha()]).Resolve([
+            new ListSource("game", SettingsLayer.Game, new SettingOverride("Alpha", "Capacity", "32")),
+            new ListSource("player", SettingsLayer.Application, new SettingOverride("Alpha", "Capacity", "-1"))]);
+
+        Assert.AreEqual("player", Assert.ContainsSingle(resolution.Failures).Source);
+        Assert.AreEqual(32, resolution.Values.Get(AlphaCapacity));
+        Assert.AreEqual("game", Assert.ContainsSingle(resolution.Overrides).Source);
+    }
+
+    [TestMethod]
+    [DataRow(SettingsLayer.Game, true)]
+    [DataRow(SettingsLayer.Mod, true)]
+    [DataRow(SettingsLayer.Application, false)]
+    [DataRow(SettingsLayer.Profile, false)]
+    [DataRow(SettingsLayer.CommandLine, true)]
+    public void Resolve_AnUndeclaredSetting_IsReported_ExceptInTheUsersOwnFiles(SettingsLayer layer, bool isReported)
+    {
+        var resolution = SettingsCatalog.Declare([Alpha()]).Resolve([new ListSource("test", layer, new SettingOverride("Gameplay", "Missing", "1"))]);
+
+        Assert.HasCount(isReported ? 1 : 0, resolution.Failures);
     }
 
     [TestMethod]

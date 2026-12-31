@@ -51,14 +51,14 @@ public sealed class DebugLaunchOptionsTests
     }
 
     [TestMethod]
-    public void ASaveNameNoFolderCanHave_IsWarnedAbout_AndAnEmptyOnePassesNothing()
+    public void ASaveNameNoFolderCanHave_RefusesTheLaunch_AndAnEmptyOnePassesNothing()
     {
         var options = DebugLaunchOptions.Default with { SaveName = "a/b" };
 
         var problem = options.ProblemsWith([], TileScaleStep).Single();
 
         Assert.AreEqual(DebugLaunchOptions.SaveOption, problem.Option);
-        Assert.IsFalse(problem.RefusesLaunch);
+        Assert.IsTrue(problem.RefusesLaunch);
         Assert.AreEqual("--diagnostics=frame,gauges", (DebugLaunchOptions.Default with { SaveName = "  " }).Arguments);
     }
 

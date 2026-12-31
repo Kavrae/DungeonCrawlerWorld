@@ -25,7 +25,7 @@ The game's code asks for a named action ("Pause", "Quickslot 1"), never a key. W
 - A hold is judged by the modifiers its key was pressed with, so Ctrl+A never walks once Ctrl is let go.
 - `WorksWhileTyping` counts only while the key types nothing (a function key, or one with Ctrl): Admin Mode moved to K doesn't toggle
   from a search box.
-- Two actions with one binding in the settings file: a fixed action keeps it, then the player's own choice, then a default, the first
+- Two actions with one binding in the settings file: a fixed action keeps it, then the character's own choice, then the shared choice, then a default, the first
   listed among equals. The others have no key, which is reported to the error log, and the file is left alone. So a default added later
   never takes a key from the player.
 
@@ -37,6 +37,12 @@ The game's code asks for a named action ("Pause", "Quickslot 1"), never a key. W
   waiting `KeybindField` use it.
 
 ## The Keybinds tab
+
+- **Keys are shared by every character, and a character can override any of them.** Change Keys For opens on All Characters, which
+  changes the shared keys and says beside a row what the played character has instead. This Character changes only theirs, with the
+  shared keys in grey.
+  - A key chosen for a character is kept even when it is the shared one, so changing the shared one later doesn't move it.
+  - Reset takes the character's key away, back to the shared one. Reset All does only what is shown.
 
 - **What can be bound:** movement takes no modifiers, since Shift and Alt are held while walking. The rest may have Ctrl or Shift, never
   Alt. Escape, Tab and a modifier alone are refused. Ctrl+A is a fixed action, listed so that choosing it elsewhere says what it does.

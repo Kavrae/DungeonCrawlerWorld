@@ -2,6 +2,7 @@ using Engine.Settings;
 using Game.Modules.Shops;
 using Game.Admin;
 using Game.Bootstrap;
+using Presentation.Input;
 using Presentation.MapRendering;
 using Presentation.UI;
 using Presentation.UI.AbilityScores;
@@ -18,6 +19,7 @@ using Presentation.UI.Shops;
 using Presentation.UI.Targeting;
 using Presentation.UI.Trade;
 using UIEngine.Bootstrap;
+using UIEngine.Input;
 
 namespace DungeonCrawlerWorld;
 
@@ -36,6 +38,9 @@ public static class ElementFactoryRegistry
         MenuCommandCatalog menuCommands,
         ActionHoverDetails actionHoverDetails,
         UserSettingsStore settings,
+        UserSettingsStore characterSettings,
+        UserSettingsStore uiLayout,
+        Game.Characters.CharacterMods mods,
         PlayerSaveLocation saveLocation)
     {
         var elementPool = uiEngineContext.ElementPoolService;
@@ -53,7 +58,7 @@ public static class ElementFactoryRegistry
         var views = gameSession.Views;
         var mapView = views.MapView;
         var commands = gameSession.Commands;
-        var gridViews = GridViewSettings.CreateDefault();
+        var gridViews = new GridViewSettings(uiLayout);
         var inventoryServices = new InventoryServices(itemCatalog, views.InventoryView, views.ShopView, views.CurrencyView, views.ActionStateView, views.HotkeyBindingView, shellServices.InputActions, commands.InventoryCommands, shopCommands, commands.CurrencyCommands, catalogs.GameplayTags, shellServices.ItemHoverDetails, playerItemDrops, commands.LootCommands, gridViews, shellServices.AmountPrompt, cursorTextContent);
 
         uiEngineContext.RegisterFrameworkElementFactories(contextMenuController, cursorTextContent);
@@ -92,7 +97,8 @@ public static class ElementFactoryRegistry
         elementPool.RegisterFactory(() => new HotbarSlotElement(services));
         elementPool.RegisterFactory(() => new ActionsWindow(services, new ActionsWindowServices(views.ActionStateView, views.HotkeyBindingView, shellServices.InputActions, views.EntityActions, menuCommands, catalogs.GameplayTags, gameSession.SimulationClock, actionTargetingController, mapViewState, contextMenuController, actionHoverDetails, gridViews.Actions)));
         elementPool.RegisterFactory(() => new OptionsMenuWindow(services, menuCommands, views.HotkeyBindingView, shellServices.InputActions, world));
-        elementPool.RegisterFactory(() => new SettingsWindow(services, settings, saveLocation, shellServices.InputActions, shellServices.PointerState));
+        var sharedInputActions = new InputActionMap(GameInputActions.All, settings);
+        elementPool.RegisterFactory(() => new SettingsWindow(services, settings, characterSettings, mods, saveLocation, sharedInputActions, shellServices.InputActions, shellServices.PointerState));
         elementPool.RegisterFactory(() => new ActionDetailsWindow(services, EffectTextNames.Of(catalogs, views.ActionSourceNaming, shellServices.InputActions), views.ActivationPreviews, new ActionDetailsUser(views.ActionStateView, world)));
         elementPool.RegisterFactory(() => new ActionCell(services, sprites));
         elementPool.RegisterFactory(() => new ShopItemStackCell(services, sprites));

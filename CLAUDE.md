@@ -21,6 +21,7 @@ dotnet test Analyzers.Tests/Analyzers.Tests.csproj
 - Tests: MSTest (`Microsoft.VisualStudio.TestTools.UnitTesting` global using). `TestCategory=Performance` tests (wall-clock ratio checks) are excluded from an unfiltered run by Tests.csproj's default `VSTestTestCaseFilter` — pass any `--filter` and that default is replaced, not ANDed.
 - **The performance limit is a steady 60 fps, 16.67 ms a frame** (IMPLEMENTATION-NOTES "Performance cleanup and the 60 fps limit"): getting gradually slower within it is accepted, and periodic cleanups take the drift back.
 - `--icon-sizes` writes the sizes icons are drawn at to `Log/diagnostics/icon-sizes.txt` (IMPLEMENTATION-NOTES "Sprite fit outside the map").
+- `--save=NAME` goes on from a save and `--character=ID` picks who plays (IMPLEMENTATION-NOTES "Saves are finished copies").
 - Benchmarks: `--seed=N` (deterministic world), `--benchmark-frames=START-END` (one-shot per-system report, frames START to END-1), `--benchmark-camera-pan` (the map camera moves on its own while simulating, so the map's images rebuild: `BenchmarkCameraPan`), `--benchmark-player-walk` (the player walks a fixed tour of destinations, re-pathing as a click does: `BenchmarkPlayerWalk`), `--headless` (simulation only, no window, exits when done), `--diagnostics=frame,memory,startup,leak` (or `all`; opt-in, off by default; reports land in `Log/diagnostics/`), `--diagnostics-link=127.0.0.1:PORT` (stream them to a listening IDE: `DiagnosticsLink`, inside `DiagnosticsEngine`; a ring the simulation writes and a sender thread drains, never waiting, allocating nothing per frame; any failure closes it with one error line). Drive them through the `phase-performance-testing` skill, which also does before/after A/B runs.
 
 ## Where the rules are
@@ -43,8 +44,8 @@ measurements behind them in `ImplementationNotes/`, one file per rule or feature
 | The IDE's shell, Play, the Debug tab | `Cadence/Workshop` |
 | The IDE's tabs, content editing, publishing | `DungeonCrawlerWorld/Workshop` |
 | Reading or writing Game from outside it (views, commands) | `DungeonCrawlerWorld/Game` |
-| The game's build, mod validation, content checks | `DungeonCrawlerWorld/Game/Bootstrap` |
-| Content records, codecs, layers, saves | `DungeonCrawlerWorld/Game/Content` |
+| The game's build, mod validation, content checks; the player's folders, characters, saves and mods | `DungeonCrawlerWorld/Game/Bootstrap` |
+| Content records, codecs, layers | `DungeonCrawlerWorld/Game/Content` |
 | Effects, costs, stat modifiers, buffs, immunities, scrolls | `DungeonCrawlerWorld/Game/Effects` |
 | Targeting, activation, windups, toggles, cooldowns, the default attack | `DungeonCrawlerWorld/Game/Modules/Actions` |
 | Auras, terrain contact | `DungeonCrawlerWorld/Game/Modules/Auras` |

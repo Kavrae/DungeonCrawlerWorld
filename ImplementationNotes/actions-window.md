@@ -51,8 +51,8 @@ best. Costs are one line per entry, as the player would pay them (`ItemCompariso
 Delayed activation's lock reads "Windup: 3s" and compares only with windups. A cooldown paid in movement
 time (Dodge) shows the user's step in seconds, with its reason in Advanced mode's tooltip.
 
-**Icon and Card views** (`GridView`, `GridViewSetting`, one per window kind in `GridViewSettings`, held for the
-session): the "Card view" checkbox on the Inventory and Actions toolbars. While a shop is open the player's Inventory
+**Icon and Card views** (`GridView`, `GridViewSetting`, one per window kind in `GridViewSettings`, kept for the
+character): the "Card view" checkbox on the Inventory and Actions toolbars. While a shop is open the player's Inventory
 window's checkbox switches the shop's view (`InventoryManagementWindow.ViewSettingInEffect`), which both sides show;
 the shop window has no checkbox of its own. A card outside a shop shows no price (`ShopItemStackCell.ShowsPrice`). The
 loot window and the trade columns don't change. The Inventory and Actions windows are `InventoryChrome.WindowWidth`

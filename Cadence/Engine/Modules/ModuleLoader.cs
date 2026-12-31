@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Reflection.PortableExecutable;
 using System.Runtime.Loader;
+using Engine.Utilities;
 
 namespace Engine.Modules;
 
@@ -29,7 +30,8 @@ public static class ModuleLoader
     }
 
     /// <param name="isOneMod">Whether the DLLs are one mod's, loaded into one context so they share their types; otherwise each has a context of its own.</param>
-    private static ModuleLoadResult<TContext> LoadFromDirectory<TContext>(string directory, bool isOneMod)
+    /// <param name="onlyFiles">The names of the DLLs to load; every one when null.</param>
+    private static ModuleLoadResult<TContext> LoadFromDirectory<TContext>(string directory, bool isOneMod, IReadOnlySet<string>? onlyFiles = null)
     {
         var moduleFactories = new List<ModuleFactory<TContext>>();
         var failures = new List<ModuleFailure>();
@@ -42,9 +44,9 @@ public static class ModuleLoader
         string[] dllPaths;
         try
         {
-            dllPaths = [.. Directory.GetFiles(directory, "*.dll", SearchOption.TopDirectoryOnly).Where(static path => !IsNativeLibrary(path))];
+            dllPaths = [.. Directory.GetFiles(directory, "*.dll", SearchOption.TopDirectoryOnly).Where(path => onlyFiles?.Contains(Path.GetFileName(path)) != false && !IsNativeLibrary(path))];
         }
-        catch (Exception exception) when (IsFileProblem(exception))
+        catch (Exception exception) when (FileReplacement.IsFileProblem(exception))
         {
             failures.Add(new ModuleFailure(directory, exception));
             return new ModuleLoadResult<TContext>(moduleFactories, failures);
@@ -69,13 +71,11 @@ public static class ModuleLoader
             using var reader = new PEReader(File.OpenRead(path));
             return !reader.HasMetadata;
         }
-        catch (Exception exception) when (exception is BadImageFormatException || IsFileProblem(exception))
+        catch (Exception exception) when (exception is BadImageFormatException || FileReplacement.IsFileProblem(exception))
         {
             return false;
         }
     }
-
-    private static bool IsFileProblem(Exception exception) => exception is IOException or UnauthorizedAccessException;
 
     /// <summary>The folder inside a mod's folder that holds its content tables, a Mod content layer.</summary>
     public const string DefinitionsDirectoryName = "Definitions";
@@ -83,14 +83,31 @@ public static class ModuleLoader
     /// <summary>What a mod's content layer is named before the mod's own name ("Mod ExampleMod").</summary>
     public const string ContentLayerNamePrefix = "Mod ";
 
+    /// <summary>The name of every mod in modsDirectory, which need not exist: a mod's folder, or the file of a DLL directly in it. None is loaded.</summary>
+    /// <exception cref="IOException">modsDirectory can't be read; UnauthorizedAccessException likewise.</exception>
+    public static IReadOnlyList<string> InstalledMods(string modsDirectory)
+    {
+        if (!Directory.Exists(modsDirectory))
+        {
+            return [];
+        }
+
+        var looseDlls = Directory.GetFiles(modsDirectory, "*.dll", SearchOption.TopDirectoryOnly).Where(static path => !IsNativeLibrary(path));
+        var folders = Directory.GetDirectories(modsDirectory)
+            .Where(static folder => Directory.Exists(Path.Combine(folder, DefinitionsDirectoryName)) || Directory.EnumerateFiles(folder, "*.dll", SearchOption.TopDirectoryOnly).Any());
+        return [.. looseDlls.Concat(folders).Select(static path => Path.GetFileName(path)).Order(StringComparer.Ordinal)];
+    }
+
     /// <summary>Every mod in modsDirectory, in name order: each subfolder is one mod -- the modules of every DLL directly in it, and its Definitions folder as a content layer named "Mod " and the folder's name -- and each module in a DLL directly in modsDirectory is a mod of its own with no content.</summary>
     /// <remarks>
     /// A mod's modules and content are kept and dropped together, so content that needs its own mod's codecs is never
     /// read without them: a folder in which any DLL or module fails to load or construct is left out whole, its failures
     /// reported as LoadFromDirectory reports them and one more naming the mod. A folder with neither a DLL nor a
-    /// Definitions folder isn't a mod.
+    /// Definitions folder isn't a mod. A mod's settings.json that can't be read costs it its settings only.
+    /// A DLL left out of onlyMods is still loaded, its modules unused, when a DLL beside it that is loaded depends on it.
     /// </remarks>
-    public static ModLoadResult<TContext> LoadMods<TContext>(string modsDirectory)
+    /// <param name="onlyMods">Which mods to load, named as InstalledMods does; every one when null. Nothing of the others is loaded or read.</param>
+    public static ModLoadResult<TContext> LoadMods<TContext>(string modsDirectory, IReadOnlySet<string>? onlyMods = null)
     {
         var packages = new List<ModPackage<TContext>>();
         var failures = new List<ModuleFailure>();
@@ -99,16 +116,16 @@ public static class ModuleLoader
             return new ModLoadResult<TContext>(packages, failures);
         }
 
-        var looseModules = LoadFromDirectory<TContext>(modsDirectory);
+        var looseModules = LoadFromDirectory<TContext>(modsDirectory, isOneMod: false, onlyMods);
         failures.AddRange(looseModules.Failures);
-        packages.AddRange(looseModules.ModuleFactories.Select(factory => new ModPackage<TContext>(factory.ModuleType.Name, factory.ModuleType.FullName ?? factory.ModuleType.Name, [factory], Content: null)));
+        packages.AddRange(looseModules.ModuleFactories.Select(factory => new ModPackage<TContext>(factory.ModuleType.Name, factory.ModuleType.FullName ?? factory.ModuleType.Name, [factory], Content: null, Settings: null)));
 
         string[] folders;
         try
         {
-            folders = Directory.GetDirectories(modsDirectory);
+            folders = [.. Directory.GetDirectories(modsDirectory).Where(folder => onlyMods?.Contains(Path.GetFileName(folder)) != false)];
         }
-        catch (Exception exception) when (IsFileProblem(exception))
+        catch (Exception exception) when (FileReplacement.IsFileProblem(exception))
         {
             failures.Add(new ModuleFailure(modsDirectory, exception));
             return new ModLoadResult<TContext>(packages, failures);
@@ -130,7 +147,9 @@ public static class ModuleLoader
             var content = Directory.Exists(definitions) ? Content.ContentLayer.FromDirectory(ContentLayerNamePrefix + name, Content.ContentLayerKind.Mod, definitions) : null;
             if (modules.ModuleFactories.Count > 0 || content is not null)
             {
-                packages.Add(new ModPackage<TContext>(name, folder, modules.ModuleFactories, content));
+                var settingsPath = Path.Combine(folder, Settings.FileSettingsSource.FileName);
+                var settings = File.Exists(settingsPath) ? Settings.FileSettingsSource.Read(settingsPath, Settings.SettingsLayer.Mod) : null;
+                packages.Add(new ModPackage<TContext>(name, folder, modules.ModuleFactories, content, settings));
             }
         }
 

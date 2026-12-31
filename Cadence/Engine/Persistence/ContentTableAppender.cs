@@ -32,6 +32,9 @@ public sealed class ContentTableAppender : IDisposable
     private readonly Thread _writer;
     private bool _isDisposed;
 
+    /// <summary>The files a line asked for never got into, however often it was tried; known once disposed, empty until then.</summary>
+    public IReadOnlyList<string> UnwrittenPaths { get; private set; } = [];
+
     public ContentTableAppender()
     {
         _writer = new Thread(WriteQueued) { IsBackground = true, Name = nameof(ContentTableAppender) };
@@ -56,6 +59,31 @@ public sealed class ContentTableAppender : IDisposable
         using var written = new ManualResetEventSlim();
         Enqueue(null, written.Set);
         written.Wait();
+    }
+
+    /// <summary>Queues action to run on the writer's thread, once everything queued before it is on disk and before anything after it, so it reads files nothing is writing.</summary>
+    /// <returns>What action returns; faulted, action not run, when a write before it failed, and with whatever action throws.</returns>
+    public Task<T> RunWhenWritten<T>(Func<T> action)
+    {
+        var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Enqueue(null, () =>
+        {
+            if (_failedWritesByPath.Count > 0)
+            {
+                completion.SetException(new IOException($"{string.Join(", ", _failedWritesByPath.Keys)} couldn't be written."));
+                return;
+            }
+
+            try
+            {
+                completion.SetResult(action());
+            }
+            catch (Exception exception)
+            {
+                completion.SetException(exception);
+            }
+        });
+        return completion.Task;
     }
 
     public void Dispose()
@@ -101,6 +129,7 @@ public sealed class ContentTableAppender : IDisposable
         }
 
         RetryFailedWrites();
+        UnwrittenPaths = [.. _failedWritesByPath.Keys];
     }
 
     private void RetryFailedWrites()

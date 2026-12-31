@@ -23,6 +23,8 @@ namespace Game.Bootstrap;
 /// modules with it; the failure names the mod's layer, file and line. The survivors' layers go on the stack in load order
 /// (ValidatedMods.ContentLayers).
 ///
+/// A mod's trial resolves settings over the sources given and its own file, never another mod's.
+///
 /// First of all, the built-ins alone are trial-built over every record of the content: a game loads its actions and items
 /// as they are needed, so this is where a broken master record fails before play (it throws -- there is no game without
 /// the master). Each trial reads every record, as every build that isn't a game's session does.
@@ -32,19 +34,21 @@ public static class ModValidation
     /// <param name="content">The content layers every trial build reads -- the same the session will.</param>
     /// <param name="collectsContentFailures">For a tool (the IDE): each trial leaves out content that fails rather than throwing, so a broken record drops no mod, and the built-ins' own trial is skipped -- the tool's build lists what is wrong instead.</param>
     /// <param name="modsDirectory">The folder of mods to load (a player's PlayerFolders.Mods), or null to load none -- the built-ins are still trial-built.</param>
-    public static ValidatedMods Validate(string? modsDirectory, ContentLayers content, IReadOnlyList<ISettingsSource> settingsSources, bool collectsContentFailures = false)
+    /// <param name="modsToLoad">Which mods to load, named as ModuleLoader.InstalledMods does; every one when null.</param>
+    public static ValidatedMods Validate(string? modsDirectory, ContentLayers content, IReadOnlyList<ISettingsSource> settingsSources, bool collectsContentFailures = false, IReadOnlySet<string>? modsToLoad = null)
     {
         var builtInModules = GameBootstrapper.BuiltInModules();
 
         ModLoadResult<GameModuleContext> loadResult;
         using (EngineHooks.DiagnosticScope("ModuleLoader.LoadMods"))
         {
-            loadResult = modsDirectory is null ? new ModLoadResult<GameModuleContext>([], []) : ModuleLoader.LoadMods<GameModuleContext>(modsDirectory);
+            loadResult = modsDirectory is null ? new ModLoadResult<GameModuleContext>([], []) : ModuleLoader.LoadMods<GameModuleContext>(modsDirectory, modsToLoad);
         }
 
         var failures = new List<ModuleFailure>(loadResult.Failures);
         var survivors = new List<ModuleFactory<GameModuleContext>>();
         var survivingLayers = new List<ContentLayer>();
+        var survivingSettings = new List<ISettingsSource>();
 
         using (EngineHooks.DiagnosticScope("DryRunValidateMods"))
         {
@@ -58,13 +62,19 @@ public static class ModValidation
             {
                 using var trialScope = EngineHooks.DiagnosticScope("Trial", mod.Name);
                 var trialContent = mod.Content is { } modContent ? content.With(modContent) : content;
+                IReadOnlyList<ISettingsSource> trialSettings = mod.Settings is { } modSettings ? [.. settingsSources, modSettings] : settingsSources;
                 try
                 {
-                    ClassRemovalValidation.EnsureEveryClassCanBeTakenBack(GameBuildPass.BuildModules(builtInModules, mod.Modules, GameBuildPass.CreatePlaceholderMap(), trialContent, sessionSeed: 0, settingsSources, initialEntityCapacity: 10, initialComponentCapacity: 10, purpose: EcsBuildPurpose.Trial, collectsContentFailures: collectsContentFailures), checksOnlyModClasses: true);
+                    ClassRemovalValidation.EnsureEveryClassCanBeTakenBack(GameBuildPass.BuildModules(builtInModules, mod.Modules, GameBuildPass.CreatePlaceholderMap(), trialContent, sessionSeed: 0, trialSettings, initialEntityCapacity: 10, initialComponentCapacity: 10, purpose: EcsBuildPurpose.Trial, collectsContentFailures: collectsContentFailures), checksOnlyModClasses: true);
                     survivors.AddRange(mod.Modules);
                     if (mod.Content is { } survivingContent)
                     {
                         survivingLayers.Add(survivingContent);
+                    }
+
+                    if (mod.Settings is { } validatedSettings)
+                    {
+                        survivingSettings.Add(validatedSettings);
                     }
                 }
                 catch (Exception exception)
@@ -74,15 +84,16 @@ public static class ModValidation
             }
         }
 
-        return new ValidatedMods(survivors, failures, survivingLayers);
+        return new ValidatedMods(survivors, failures, survivingLayers, survivingSettings);
     }
 }
 
 /// <summary>The mods that built, and every load or build failure.</summary>
 /// <param name="Mods">A factory for each module of a mod that survived validation, in load order.</param>
 /// <param name="ContentLayers">The content of each mod that survived validation, in load order: the Mod layers a session reads between master and its save.</param>
-public sealed record ValidatedMods(IReadOnlyList<ModuleFactory<GameModuleContext>> Mods, IReadOnlyList<ModuleFailure> Failures, IReadOnlyList<ContentLayer> ContentLayers)
+/// <param name="SettingsSources">The settings file of each mod that survived validation and has one, in load order.</param>
+public sealed record ValidatedMods(IReadOnlyList<ModuleFactory<GameModuleContext>> Mods, IReadOnlyList<ModuleFailure> Failures, IReadOnlyList<ContentLayer> ContentLayers, IReadOnlyList<ISettingsSource> SettingsSources)
 {
     /// <summary>No mods, and nothing failed.</summary>
-    public static ValidatedMods None { get; } = new([], [], []);
+    public static ValidatedMods None { get; } = new([], [], [], []);
 }

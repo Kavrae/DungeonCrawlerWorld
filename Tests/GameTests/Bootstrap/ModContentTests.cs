@@ -67,6 +67,49 @@ public sealed class ModContentTests
     }
 
     [TestMethod]
+    public void InstalledMods_AreEachFolderWithADllOrDefinitions_AndEachLooseDll()
+    {
+        CopyModFolder("Mods.ExampleMod", "ExampleMod");
+        GameBootstrapperTests.CopyModTo(_modsDirectory, "Mods.TestFixtures");
+        Directory.CreateDirectory(Path.Combine(_modsDirectory, "ContentOnly", ModuleLoader.DefinitionsDirectoryName));
+        Directory.CreateDirectory(Path.Combine(_modsDirectory, "NotAMod"));
+        File.WriteAllText(Path.Combine(_modsDirectory, "readme.txt"), "text");
+
+        CollectionAssert.AreEqual(new[] { "ContentOnly", "ExampleMod", "Mods.TestFixtures.dll" }, ModuleLoader.InstalledMods(_modsDirectory).ToArray());
+        Assert.IsEmpty(ModuleLoader.InstalledMods(Path.Combine(_modsDirectory, "NoSuchFolder")));
+    }
+
+    [TestMethod]
+    public void AModThatIsOff_IsNeverLoaded_AFolderOrALooseDll()
+    {
+        CopyModFolder("Mods.ExampleMod", "SwitchedOffMod");
+        CopyModFolder("Mods.ExampleMod", "ExampleMod");
+        var looseDll = Path.Combine(_modsDirectory, "SwitchedOffLoose.dll");
+        File.Copy(GameBootstrapperTests.FindAssemblyPath("Mods.TestFixtures"), looseDll);
+        File.WriteAllText(Path.Combine(_modsDirectory, "SwitchedOffMod", "settings.json"), "{ not json");
+
+        var validated = ModValidation.Validate(_modsDirectory, TestContent.Layers, [], modsToLoad: new HashSet<string> { "ExampleMod" });
+
+        Assert.IsEmpty(validated.Failures);
+        Assert.ContainsSingle(validated.Mods);
+        Assert.AreEqual("Mod ExampleMod", Assert.ContainsSingle(validated.ContentLayers).Name);
+        Assert.IsEmpty(validated.SettingsSources);
+        Assert.IsFalse(System.Runtime.Loader.AssemblyLoadContext.All.Any(static context => context.Name is "SwitchedOffMod" or "SwitchedOffLoose"));
+    }
+
+    [TestMethod]
+    public void ALooseDllThatIsOn_IsLoadedAlone()
+    {
+        CopyModFolder("Mods.ExampleMod", "ExampleMod");
+        GameBootstrapperTests.CopyModTo(_modsDirectory, "Mods.TestFixtures");
+
+        var loaded = ModuleLoader.LoadMods<GameModuleContext>(_modsDirectory, new HashSet<string> { "Mods.TestFixtures.dll" });
+
+        Assert.IsNotEmpty(loaded.Packages);
+        Assert.IsFalse(loaded.Packages.Any(static package => package.Name == "ExampleMod"));
+    }
+
+    [TestMethod]
     public void AModsContent_AddsAndReplacesRecords_AndEachKnowsItCameFromTheMod()
     {
         CopyModFolder("Mods.ExampleMod", "ExampleMod");
@@ -246,7 +289,7 @@ public sealed class ModContentTests
 
         var folders = PlayerFolders.Default;
         Assert.AreEqual(Path.Combine(localAppData, "DungeonCrawlerWorld", "Mods"), folders.Mods);
-        Assert.AreEqual(Path.Combine(localAppData, "DungeonCrawlerWorld", "Saves"), folders.Saves);
+        Assert.AreEqual(Path.Combine(localAppData, "DungeonCrawlerWorld", "Characters"), folders.Characters);
 
         var validated = ModValidation.Validate(modsDirectory: null, TestContent.Layers, []);
 

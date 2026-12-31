@@ -9,7 +9,7 @@ using Workshop.Debug;
 
 Game.GameFrameRate.Apply();
 
-IReadOnlyList<ISettingsSource> settingsSources = [new CommandLineSettingsSource(args)];
+IReadOnlyList<ISettingsSource> settingsSources = [Game.Bootstrap.GameSettingsFile.Read(), new CommandLineSettingsSource(args)];
 var tabName = TabArgument.Parse(args);
 IReadOnlyList<string> tabTitles = [.. BuilderTabs.Titles, ControlGalleryTab.TabTitle, DebugTab.TabTitle];
 if (tabName is not null && !tabTitles.Contains(tabName, StringComparer.OrdinalIgnoreCase))
