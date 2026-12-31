@@ -10,7 +10,7 @@ using UIEngine.UI.ColorPalettes;
 
 namespace Presentation.UI.Options;
 
-/// <summary>One tab of the Settings window: a row for each setting, then "Reset to defaults".</summary>
+/// <summary>One tab of the Settings window: a row for each setting, then a button that resets them all.</summary>
 /// <remarks>A tab taller than the window scrolls. A setting's name is grey while its control is disabled. A change applies and saves as it is made. A setting changes only here while its tab is shown, so the controls are brought up to date after a reset and nowhere else.</remarks>
 /// <param name="tabSettings">What Reset puts back.</param>
 public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyList<UserSetting> tabSettings, ElementPoolService elementPoolService, FontService fontService) : IElementContent
@@ -25,6 +25,7 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
 
     public Button ResetButton { get; private set; } = null!;
 
+    protected virtual string ResetText => "Reset to defaults";
 
     /// <summary>Where the next row starts, from the top of the tab.</summary>
     protected float NextRowTop => _nextRowTop;
@@ -41,9 +42,12 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
         _nextRowTop = SettingsChrome.Padding;
         _indent = 0;
         _isRowAboveOneLine = false;
-        AddRows();
-        AddReset();
-        ShowSettings();
+        using (_hostWindow.BeginLayoutBatch())
+        {
+            AddRows();
+            AddReset();
+            ShowSettings();
+        }
     }
 
     public virtual void Update(GameTime gameTime)
@@ -185,7 +189,8 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
         _isRowAboveOneLine = false;
     }
 
-    private void EndOneLineRow(float top)
+    /// <summary>Ends the row of one line begun with AddName at top, from the top of the tab.</summary>
+    protected void EndOneLineRow(float top)
     {
         _nextRowTop = top + SettingsChrome.LineHeight + SettingsChrome.OneLineRowGap;
         _isRowAboveOneLine = true;
@@ -202,11 +207,16 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
     }
 
     /// <summary>Adds a setting's name at the top of the next row; its NamedControl is the caller's to set.</summary>
-    protected Label AddName(string name, string explanation)
+    /// <param name="explanation">Its tooltip; null for a name that says it all.</param>
+    protected Label AddName(string name, string? explanation = null)
     {
         var nameLabel = AddLabel(name, new Vector2(SettingsChrome.Padding + _indent, _nextRowTop), new Vector2(SettingsChrome.ControlLeft, SettingsChrome.LineHeight), SettingsChrome.FontSize);
-        nameLabel.TooltipText = explanation;
-        nameLabel.ShowsTooltipIndicator = true;
+        if (explanation is not null)
+        {
+            nameLabel.TooltipText = explanation;
+            nameLabel.ShowsTooltipIndicator = true;
+        }
+
         return nameLabel;
     }
 
@@ -264,12 +274,8 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
             Text = new TextOptions { TextColor = WindowPalette.ControlLabelTextColor },
         });
         ResetButton.FocusBorderColor = GameWindowPalette.ControlAccent;
-        ResetButton.SetText("Reset to defaults");
-        ResetButton.Clicked += _ =>
-        {
-            settings.Reset(tabSettings);
-            ShowSettings();
-        };
+        ResetButton.SetText(ResetText);
+        ResetButton.Clicked += _ => OnResetPressed();
         _hostWindow.AddChild(ResetButton);
 
         var textLeft = SettingsChrome.ResetButtonSize.X + SettingsChrome.ResetTextGap;
@@ -297,8 +303,19 @@ public abstract class SettingsTabContent(UserSettingsStore settings, IReadOnlyLi
         ShowResetAndSaveProblem();
     }
 
-    private void ShowSettings()
+    /// <summary>What the reset button does: puts every setting of the tab back, unless the tab has something to ask first.</summary>
+    protected virtual void OnResetPressed()
     {
+        ResetSettings();
+        ShowSettings();
+    }
+
+    protected void ResetSettings() => settings.Reset(tabSettings);
+
+    /// <summary>Brings every control up to date with its setting.</summary>
+    protected void ShowSettings()
+    {
+        using var layoutBatch = _hostWindow.BeginLayoutBatch();
         foreach (var showValue in _showValues)
         {
             showValue();

@@ -46,8 +46,16 @@ internal static class TestUiInputController
         AddKeyPress(inputHandlers, Keys.U, healthWindowController is null ? null : healthWindowController.ToggleHealthWindow);
         AddKeyPress(inputHandlers, Keys.I, inventoryWindowController is null ? null : inventoryWindowController.ToggleInventoryWindow);
         AddKeyPress(inputHandlers, Keys.O, abilityScoreWindowController is null ? null : abilityScoreWindowController.ToggleAbilityScoreWindow);
-        AddKeyPress(inputHandlers, Keys.F3, diagnosticsWindowController is null ? null : diagnosticsWindowController.ToggleDiagnosticsWindow);
-        AddKeyPress(inputHandlers, Keys.T, targetingModeSwitch is null ? null : targetingModeSwitch.Switch);
+        if (diagnosticsWindowController is not null)
+        {
+            inputHandlers.Add(new InputActionHandler(GameInputActions.ToggleDiagnostics, diagnosticsWindowController.ToggleDiagnosticsWindow));
+        }
+
+        if (targetingModeSwitch is not null)
+        {
+            inputHandlers.Add(new InputActionHandler(GameInputActions.SwitchTargetingMode, targetingModeSwitch.Switch));
+        }
+
         pointerState ??= new PointerState();
         if (mapViewState is not null)
         {
@@ -77,7 +85,7 @@ internal static class TestUiInputController
             contentDropHandlers.Insert(0, TestHotbarDropHandlers.For(hotbarContent, componentManager, playerQuery, itemCatalog, mapViewState, amountPrompt));
         }
 
-        return new(layers, screenSize, pointerState, inputHandlers, contentDropHandlers, contextMenuController?.Dropdowns);
+        return new(layers, screenSize, pointerState, inputHandlers, contentDropHandlers, contextMenuController?.Dropdowns, inputActions: TestFrameKeys.DefaultGameActions);
     }
 
     private static void AddKeyPress(List<IUiInputHandler> inputHandlers, Keys key, Action? onPressed)

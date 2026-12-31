@@ -58,7 +58,7 @@ public sealed class MapMouseButtonsTests
             components.Merge(TestMapWindows.PlayerEntityId, new ActionInstanceComponent(AttackId, overrideDefinition: null));
             components.Merge(TestMapWindows.PlayerEntityId, new ActionHotkeyBindingComponent(attackSlot, AttackId));
             Layers.Add(UiLayer.Base, Map.MapWindow);
-            _input = new UiInputController(Layers, new Vector2(1256, 776), Map.PointerState, [new HotbarKeyInputHandler(Map.ActionTargetingController)], [], Map.MapWindow.ContextMenuController.Dropdowns)
+            _input = new UiInputController(Layers, new Vector2(1256, 776), Map.PointerState, [new HotbarKeyInputHandler(Map.ActionTargetingController)], [], Map.MapWindow.ContextMenuController.Dropdowns, inputActions: TestFrameKeys.DefaultGameActions)
             {
                 StartTextInput = static () => { },
                 StopTextInput = static () => { },

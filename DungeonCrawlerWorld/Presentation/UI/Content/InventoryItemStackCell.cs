@@ -45,7 +45,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     protected FontStashTextMeasurer _iconGlyphFontMeasurer = null!;
     protected SpriteFontBase _quantityFont = null!;
     protected SpriteFontBase _nameFont = null!;
-    private SpriteFontBase _keyLabelFont = null!;
+    private HotkeyKeyLabel _keyLabelDrawer = null!;
 
     /// <summary>The quantity badge's text, rebuilt only when the quantity changes.</summary>
     private readonly KeyedCache<int, string> _quantityBadgeText = new();
@@ -133,7 +133,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
         _iconGlyphFontMeasurer = FontService.GetTextMeasurer(FontService.GetFont((int)(cellSize.Y * GameFontChrome.InventoryStackIconGlyphFontFraction)));
         _quantityFont = ItemIconRenderer.QuantityFontFor(FontService, cellSize);
         _nameFont = FontService.GetFont((int)(cellSize.Y * GameFontChrome.InventoryStackBadgeFontFraction));
-        _keyLabelFont = HotkeyKeyLabel.FontFrom(FontService);
+        _keyLabelDrawer = new HotkeyKeyLabel(FontService);
     }
 
     /// <summary>The count's colour: grey while the open shop's deal rule doesn't take the whole stack.</summary>
@@ -160,7 +160,7 @@ public class InventoryItemStackCell(ElementServices services, SpriteSheetService
     {
         if (KeyLabel is { } keyLabel)
         {
-            HotkeyKeyLabel.Draw(spriteBatch, _keyLabelFont, keyLabel, iconBounds);
+            _keyLabelDrawer.Draw(spriteBatch, keyLabel, iconBounds);
         }
     }
 

@@ -1,3 +1,5 @@
+using Presentation.Input;
+using UIEngine.Input;
 using Engine.Settings;
 using Game.Modules.Actions;
 using Presentation.Settings;
@@ -7,7 +9,7 @@ using UIEngine.UI;
 namespace Presentation.UI.Options;
 
 /// <summary>The Settings window's Gameplay tab.</summary>
-public sealed class GameplaySettingsContent(UserSettingsStore settings, ElementPoolService elementPoolService, FontService fontService)
+public sealed class GameplaySettingsContent(UserSettingsStore settings, InputActionMap inputActions, ElementPoolService elementPoolService, FontService fontService)
     : SettingsTabContent(settings, PlayerSettings.Gameplay, elementPoolService, fontService)
 {
     private const double HoverDelayStepSeconds = 0.1;
@@ -20,9 +22,14 @@ public sealed class GameplaySettingsContent(UserSettingsStore settings, ElementP
 
     public RadioGroup ItemMode { get; private set; } = null!;
 
+    private string TargetingModeExplanation() =>
+        inputActions.LongNameOf(GameInputActions.SwitchTargetingMode) is { Length: > 0 } key
+            ? $"{key} still switches the mode until you close the game."
+            : "The Switch targeting mode command still switches it until you close the game.";
+
     protected override void AddRows()
     {
-        TargetingMode = AddRadioRow(PlayerSettings.DefaultTargetingMode, "Default Targeting Mode", "T still switches the mode until you close the game.",
+        TargetingMode = AddRadioRow(PlayerSettings.DefaultTargetingMode, "Default Targeting Mode", TargetingModeExplanation(),
         [
             (Game.Modules.Actions.TargetingMode.Ground, new RadioOption("Ground", "Aim at the tile under the cursor.")),
             (Game.Modules.Actions.TargetingMode.Target, new RadioOption("Target", "Mark the creature under the cursor, and follow it.")),

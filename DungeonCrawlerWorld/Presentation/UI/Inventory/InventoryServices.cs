@@ -1,3 +1,4 @@
+using UIEngine.Input;
 using Engine.Tags;
 using Game.Modules.Currency;
 using Game.Modules.Death;
@@ -19,6 +20,7 @@ public sealed record InventoryServices(
     CurrencyView CurrencyView,
     ActionStateView ActionStateView,
     HotkeyBindingView HotkeyBindingView,
+    InputActionMap InputActions,
     InventoryCommands InventoryCommands,
     ShopCommands ShopCommands,
     CurrencyCommands CurrencyCommands,

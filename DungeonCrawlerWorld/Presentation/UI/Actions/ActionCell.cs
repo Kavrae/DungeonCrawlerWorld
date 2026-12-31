@@ -44,7 +44,7 @@ public sealed class ActionCell(ElementServices services, SpriteSheetService spri
     private Color _glyphColor;
     private FontStashTextMeasurer _glyphFontMeasurer = null!;
     private SpriteFontBase _costFont = null!;
-    private SpriteFontBase _keyLabelFont = null!;
+    private HotkeyKeyLabel _keyLabelDrawer = null!;
     private SpriteFontBase _nameFont = null!;
 
     /// <summary>The name as drawn in Card view, shortened to the cell.</summary>
@@ -100,7 +100,7 @@ public sealed class ActionCell(ElementServices services, SpriteSheetService spri
         CompareState = CellCompareState.None;
         _glyphFontMeasurer = FontService.GetTextMeasurer(FontService.GetFont((int)(cellSize.Y * GameFontChrome.InventoryStackIconGlyphFontFraction)));
         _costFont = FontService.GetFont((int)(cellSize.Y * GameFontChrome.HotbarOverlayFontFraction));
-        _keyLabelFont = HotkeyKeyLabel.FontFrom(FontService);
+        _keyLabelDrawer = new HotkeyKeyLabel(FontService);
         _nameFont = FontService.GetFont((int)(cellSize.Y * GameFontChrome.InventoryStackBadgeFontFraction));
         IsCard = cellSize.X > cellSize.Y;
     }
@@ -132,7 +132,7 @@ public sealed class ActionCell(ElementServices services, SpriteSheetService spri
 
         if (KeyLabel is { } keyLabel)
         {
-            HotkeyKeyLabel.Draw(spriteBatch, _keyLabelFont, keyLabel, iconBounds);
+            _keyLabelDrawer.Draw(spriteBatch, keyLabel, iconBounds);
         }
 
         var costsLeft = bounds.X + BadgePadding;

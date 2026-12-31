@@ -5,6 +5,7 @@ using Game.Modules.Actions;
 using Game.World;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
+using Presentation.Input;
 using Presentation.Settings;
 using Presentation.UI;
 using Presentation.UI.Chrome;
@@ -45,9 +46,9 @@ public sealed class SettingsWindowTests
 
     private SettingsWindow OpenGeneral(UserSettingsStore settings, PlayerFolders? inUse = null, float? height = null)
     {
-        RegisterControls(_ui.Pool, settings, new PlayerSaveLocation(settings, Home, inUse ?? Home));
+        RegisterControls(_ui.Pool, settings, new PlayerSaveLocation(settings, Home, inUse ?? Home), _ui.Pointer);
         return _ui.AddRoot<SettingsWindow>(new Vector2(100, 100), new Vector2(SettingsChrome.WindowSize.X, height ?? SettingsChrome.WindowSize.Y),
-            window => window.Configure(request => ModalDialog.Show(_ui.Pool, _ui.Layers, ControlTestHarness.ScreenBounds, request)),
+            window => window.Configure(request => ModalDialog.Show(_ui.Pool, _ui.Layers, ControlTestHarness.ScreenBounds, request), _ui.Layers),
             new ElementChromeOptions { ShowBorder = true, ShowTitle = true, TitleText = "Settings" });
     }
 
@@ -225,14 +226,16 @@ public sealed class SettingsWindowTests
     }
 
     /// <summary>Lets pool make the Settings window over settings, and every control in it.</summary>
-    internal static void RegisterControls(ElementPoolService pool, UserSettingsStore settings, PlayerSaveLocation saveLocation)
+    internal static void RegisterControls(ElementPoolService pool, UserSettingsStore settings, PlayerSaveLocation saveLocation, PointerState pointerState)
     {
         var services = TestElementServices.For(pool, TestFonts.Shared);
         pool.RegisterFactory(() => new RadioGroup(services));
         pool.RegisterFactory(() => new RadioButton(services));
         pool.RegisterFactory(() => new Slider(services));
         pool.RegisterFactory(() => new TextDivider(services));
-        pool.RegisterFactory(() => new SettingsWindow(services, settings, saveLocation));
+        pool.RegisterFactory(() => new KeybindField(services));
+        var inputActions = new InputActionMap(GameInputActions.All, settings);
+        pool.RegisterFactory(() => new SettingsWindow(services, settings, saveLocation, inputActions, pointerState));
     }
 
     private static IEnumerable<Element> Descendants(Element element) => element.ChildElements.SelectMany(static child => Descendants(child).Prepend(child));
@@ -294,7 +297,7 @@ public sealed class SettingsWindowTests
         ShowTab(window, "Visual");
         CheckTooltips(PlayerSettings.Visual.Count);
         ShowTab(window, "Keybinds");
-        CheckTooltips(PlayerSettings.Keybinds.Count);
+        CheckTooltips(PlayerSettings.Keybinds.Count - GameInputActions.Settings.Count);
 
         void CheckTooltips(int settingCount)
         {
@@ -308,6 +311,7 @@ public sealed class SettingsWindowTests
 
         void CheckTooltip(Label name)
         {
+            name.BringIntoView();
             var pointer = name.Rectangle.Center;
             for (var frame = 0; frame < HoverDelays.FramesFor(HoverActionDelay.Immediate); frame++)
             {
@@ -369,7 +373,10 @@ public sealed class SettingsWindowTests
         _ui.Click(window.Keybinds.ConfirmWith.OptionButton(1));
         Assert.AreEqual((MapMouseButton.Right, MapMouseButton.Right), (buttons.MoveButton, buttons.ConfirmButton));
 
+        window.Keybinds.ResetButton.BringIntoView();
         _ui.Click(window.Keybinds.ResetButton);
+        _ui.Click(Question!.Buttons[0]);
+        _ui.Frame();
         Assert.AreEqual((MapMouseButton.Left, MapMouseButton.Left), (buttons.MoveButton, buttons.ConfirmButton));
         Assert.AreEqual(0, window.Keybinds.MoveWith.SelectedIndex);
     }

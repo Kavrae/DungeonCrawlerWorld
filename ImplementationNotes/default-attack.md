@@ -4,7 +4,7 @@ One left click on a creature attacks it until it dies or the player does
 something else. Decisions, so they aren't re-asked:
 
 - **The slot** is `HotkeySlot.DefaultAttack`, above F in the hotbar's Utility column. It has no key
-  (`HotkeySlotLayoutEntry.Key` is null) and shows the cursor arrow `⬉` where the key goes. F is `Utility1` and still holds
+  (`GameInputActions.ForSlot` is null) and shows the cursor arrow `⬉` where the key goes. F is `Utility1` and still holds
   Dodge. The bar is always two rows tall; a single row of number slots is centred.
 - **What it holds is Game's rule** (`DefaultAttacks.CanBe`, enforced by `HotkeyBindingCommands`): an action that can be aimed
   at someone else. Items, menu commands, toggles, dodges and self-only actions are refused, with the refusal cursor and no

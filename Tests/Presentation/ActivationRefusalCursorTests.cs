@@ -70,7 +70,7 @@ public sealed class ActivationRefusalCursorTests
         var windowService = TestElementPoolServiceFactory.Create(fontService);
         var hotbar = new HotbarContent(
             world, new MapViewState(), new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog, world), TestActionStateViews.Over(componentManager, actionCatalog, itemCatalog), new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus(), TestActionStateViews.EntityActions(componentManager)), itemCatalog,
-            fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), ScreenSize, simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog());
+            fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), ScreenSize, simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog(), inputActions: TestFrameKeys.DefaultGameActions);
         var hotbarWindow = windowService.CreateElement<Window>(null, new ElementOptions
         {
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
@@ -137,7 +137,7 @@ public sealed class ActivationRefusalCursorTests
         var itemCatalog = new ItemCatalog();
         var hotbar = new HotbarContent(
             world, new MapViewState(), new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog, world), TestActionStateViews.Over(componentManager, actionCatalog, itemCatalog), new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus(), TestActionStateViews.EntityActions(componentManager)), itemCatalog,
-            TestFonts.Shared, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), ScreenSize, simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog());
+            TestFonts.Shared, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), ScreenSize, simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog(), inputActions: TestFrameKeys.DefaultGameActions);
 
         Assert.IsTrue(hotbar.TryGetSlotSummary(HotkeySlot.Slot1, out _, out _, out var usableBlocker));
         Assert.AreEqual(ActivationBlocker.None, usableBlocker);

@@ -1,3 +1,4 @@
+using Presentation.Input;
 using Presentation.Rendering;
 using Game.Modules.Actions;
 using Presentation.UI.AbilityScores;
@@ -46,8 +47,8 @@ public static class BuiltInMenuCommands
             abilityScores.ToggleAbilityScoreWindow, () => !abilityScores.IsInventoryDisabled()) { OpenWindow = () => abilityScores.Window });
 
         catalog.Register(new MenuCommand(
-            BuiltInMenuCommandIds.SwitchTargetingMode, "Switch targeting mode", "Switches between Target and Ground targeting (also T).",
+            BuiltInMenuCommandIds.SwitchTargetingMode, "Switch targeting mode", "Switches between Target and Ground targeting.",
             PresentationSpriteIds.TargetingMode, TargetingModeGlyph, GameWindowPalette.SlotGlyphColor, "Switch",
-            targetingModeSwitch.Switch, static () => true));
+            targetingModeSwitch.Switch, static () => true) { OwnKey = GameInputActions.SwitchTargetingMode });
     }
 }

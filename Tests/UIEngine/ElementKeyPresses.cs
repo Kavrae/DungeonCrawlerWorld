@@ -23,7 +23,7 @@ internal static class ElementKeyPresses
         var keys = TestFrameKeys.Of(current, previous);
         for (var pressIndex = 0; pressIndex < keys.PressCount; pressIndex++)
         {
-            if (element.HandleKeyPress(keys.KeyAt(pressIndex), keys.Modifiers))
+            if (keys.PressAt(pressIndex).Key is { } key && element.HandleKeyPress(key, keys.Modifiers))
             {
                 keys.MarkUsed(pressIndex, KeyPressState.Taken);
             }

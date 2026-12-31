@@ -153,6 +153,7 @@ file per rule or feature. Open work is in `TODO.md`, pre-execution design in a `
 - [Pause modality](ImplementationNotes/pause-modality-and-open-windows.md)
 - [Windows that stay open through input](ImplementationNotes/pause-modality-and-open-windows.md)
 - [One route for every key press (2026-12-30)](ImplementationNotes/one-route-for-every-key-press.md) -- who sees a key first, taken and typed keys, key repeat, whose undo
+- [Input actions and keybinds (2026-12-30)](ImplementationNotes/input-actions-and-keybinds.md) -- actions instead of keys, which action a press is, the Keybinds tab, no contexts or triggers
 - [Tab order (2026-12-01)](ImplementationNotes/tab-order.md)
 - [Keyboard and editing basics for UIEngine controls (2026-11-17)](ImplementationNotes/keyboard-and-editing-basics.md)
 

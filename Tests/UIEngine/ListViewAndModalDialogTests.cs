@@ -224,6 +224,36 @@ public sealed class ListViewAndModalDialogTests
     }
 
     [TestMethod]
+    [DataRow("Go?", "Short", 1)]
+    [DataRow("Go?", "A title a good deal longer than its message", 1)]
+    [DataRow("E is used by Quickslot 2. Move it?", "E Is in Use", 1)]
+    [DataRow("This question is long enough that it has to go onto a second line of the dialog, even at the widest it may be.", "Long", 2)]
+    public void AMessageDialog_IsOnlyAsLargeAsItNeeds(string message, string title, int expectedLineCount)
+    {
+        var harness = new ControlTestHarness();
+        var maximumBodySize = new Vector2(420, 200);
+        var dialog = ModalDialog.Show(harness.Pool, harness.Layers, ControlTestHarness.ScreenBounds, new ModalDialogRequest(
+            title,
+            [new DialogButton("Yes", static () => { }), new DialogButton("Cancel", static () => { })],
+            CancelButtonIndex: 1)
+        {
+            Message = message,
+            BodySize = maximumBodySize,
+        });
+
+        var text = dialog.Body.ChildElements.OfType<TextWindow>().Single();
+        Assert.AreEqual(expectedLineCount, text.TextLayout.LineCount);
+        Assert.AreEqual(Vector2.Zero, text.MaxScrollOffset);
+        Assert.IsLessThan(maximumBodySize.Y / 2, dialog.Body.CurrentSize.Y);
+        Assert.IsLessThanOrEqualTo(maximumBodySize.X, dialog.Body.CurrentSize.X);
+        Assert.IsGreaterThanOrEqualTo(dialog.Body.CurrentSize.Y, dialog.Buttons[0].RelativePosition.Y);
+        if (expectedLineCount == 1)
+        {
+            Assert.IsLessThan(maximumBodySize.X, dialog.Body.CurrentSize.X);
+        }
+    }
+
+    [TestMethod]
     public void Escape_ClosesTheDialog_AsItsCancelButton()
     {
         var harness = new ControlTestHarness();

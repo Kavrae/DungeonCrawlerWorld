@@ -1,3 +1,4 @@
+using UIEngine.Input;
 using Engine.ECS.Systems;
 using Engine.Tags;
 using Game.Modules.Actions;
@@ -12,6 +13,7 @@ namespace Presentation.UI.Actions;
 public sealed record ActionsWindowServices(
     ActionStateView ActionStateView,
     HotkeyBindingView HotkeyBindingView,
+    InputActionMap InputActions,
     EntityActions EntityActions,
     MenuCommandCatalog MenuCommands,
     GameplayTagRegistry GameplayTags,

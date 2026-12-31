@@ -11,6 +11,7 @@ using Game.Modules.Actions.Effects;
 using Game.Modules.Auras;
 using Game.Modules.StatModifiers;
 using Game.Views;
+using Presentation.Input;
 using Presentation.UI.Details;
 using Presentation.UI.Targeting;
 
@@ -311,7 +312,7 @@ public static class ItemComparisonStatExtraction
 
         if (MapLayerText.Reaches(activator.Targeting) is { } reaches)
         {
-            stats.Add(new ItemComparisonStat("activator:reaches", reaches, null, HigherIsBetter: true, MapLayerText.ReachesTooltip, TooltipTitle: reaches));
+            stats.Add(new ItemComparisonStat("activator:reaches", reaches, null, HigherIsBetter: true, MapLayerText.ReachesTooltip(names?.InputActions ?? GameInputActions.DefaultMap), TooltipTitle: reaches));
         }
 
         if (activator.Timing.CancelsWindup)

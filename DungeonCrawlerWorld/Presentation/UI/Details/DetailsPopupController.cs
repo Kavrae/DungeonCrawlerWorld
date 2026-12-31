@@ -42,6 +42,8 @@ public abstract class DetailsPopupController<TWindow>(
     /// <summary>The widest a popup is, however wide its width source window: room for its text, and no wider.</summary>
     private const float MaximumWidth = 920f;
 
+    private const float BorderWidth = 1f;
+
     private UiLayerStack _layers = null!;
     private TWindow? _window;
     private int _pointerAwayFrames;
@@ -67,14 +69,18 @@ public abstract class DetailsPopupController<TWindow>(
     public void Close() => _window?.Close();
 
     /// <summary>Shows what configure puts in the window, at the cursor, its width widthSourceWindow's: the open window updated in place, else a new one, which wire hooks up before it initializes.</summary>
-    protected TWindow Show(Window widthSourceWindow, Action<TWindow> configure, Action<TWindow> wire)
+    /// <param name="configure">Given the width inside the popup's border to build its rows for.</param>
+    protected TWindow Show(Window widthSourceWindow, Action<TWindow, float> configure, Action<TWindow> wire)
     {
+        var maximumSize = new Vector2(MathF.Min(widthSourceWindow.CurrentSize.X, MaximumWidth), screenSize().Y);
+        var contentWidth = MathF.Min(widthSourceWindow.ContentSize.X, maximumSize.X - BorderWidth * 2);
         var openPosition = new Vector2(pointerState.CursorPosition.X, pointerState.CursorPosition.Y) + CursorOffset;
         _pointerAwayFrames = 0;
 
         if (_window is { } existing)
         {
-            configure(existing);
+            existing.SetMaximumSize(maximumSize);
+            configure(existing, contentWidth);
             PlaceAt(existing, openPosition);
             return existing;
         }
@@ -85,13 +91,14 @@ public abstract class DetailsPopupController<TWindow>(
             Layout = new ElementLayoutOptions
             {
                 RelativePosition = openPosition,
-                MaximumSize = new Vector2(MathF.Min(widthSourceWindow.CurrentSize.X, MaximumWidth), screenSize().Y),
+                MaximumSize = maximumSize,
                 DisplayMode = ElementDisplayMode.WrapContent,
             },
             Chrome = new ElementChromeOptions
             {
                 ShowTitle = false,
                 ShowBorder = true,
+                BorderSize = new Vector2(BorderWidth),
                 CanUserClose = true,
                 CanUserMinimize = false,
                 CanUserMove = false,
@@ -101,7 +108,7 @@ public abstract class DetailsPopupController<TWindow>(
             },
             Content = new ElementContentOptions { ContentColor = WindowPalette.PanelBackgroundColor },
         });
-        configure(window);
+        configure(window, contentWidth);
         window.Closed += HandleClosed;
         window.OnUpdated = HandleWindowUpdated;
         wire(window);

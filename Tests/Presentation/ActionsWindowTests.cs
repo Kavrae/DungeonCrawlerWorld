@@ -41,6 +41,7 @@ public sealed class ActionsWindowTests
     private static readonly Vector3Int PlayerPosition = new(5, 5, 0);
 
     private static readonly Guid TestMenuCommandId = new("77777777-8888-9999-aaaa-bbbbbbbbbbbb");
+    private static readonly Guid OwnKeyMenuCommandId = new("77777777-8888-9999-aaaa-cccccccccccc");
 
     private sealed record Harness(ActionsWindow Window, ComponentManager ComponentManager, ActionCatalog Actions, ControlTestHarness Ui, MapViewState MapViewState, ContextMenuController ContextMenus, ActionTargetingController ActionTargeting, Func<int> MenuCommandRuns, ActionDetailsCoordinator Details, ItemDetailsModeSetting DetailsMode, CursorTextContent CursorLabel)
     {
@@ -48,7 +49,9 @@ public sealed class ActionsWindowTests
     }
 
     /// <summary>A crawler (so it has the Core actions) on the map, granted actionIds, with mana to spend, in an Actions window open in a real layer stack.</summary>
-    private static Harness Build(params Guid[] actionIds)
+    private static Harness Build(params Guid[] actionIds) => Build(inputActions: null, actionIds);
+
+    private static Harness Build(InputActionMap? inputActions, params Guid[] actionIds)
     {
         var componentManager = BuiltInTestComponents.RegisterAll(new ComponentManager(initialEntityCapacity: 20, initialComponentCapacity: 10));
         var actionCatalog = new ActionCatalog();
@@ -75,6 +78,7 @@ public sealed class ActionsWindowTests
         var menuCommandRuns = 0;
         var menuCommands = new MenuCommandCatalog();
         menuCommands.Register(new MenuCommand(TestMenuCommandId, "Test Window", "Opens a test window.", SpriteId: null, "W", Color.White, "Open", () => menuCommandRuns++, static () => true));
+        menuCommands.Register(new MenuCommand(OwnKeyMenuCommandId, "Own Key", "Has a key of its own.", SpriteId: null, "K", Color.White, "Run", static () => { }, static () => true) { OwnKey = GameInputActions.SwitchTargetingMode });
 
         var ui = new ControlTestHarness();
         var fontService = TestFonts.Shared;
@@ -99,10 +103,10 @@ public sealed class ActionsWindowTests
         var comparisonWindow = new ComparisonWindowController(pool, () => ControlTestHarness.ScreenSize, detailsMode);
         comparisonWindow.Initialize(ui.Layers);
         var detailsContents = new DetailsContentFactory(TestElementServices.For(pool, fontService), effectTextNames, actionStateView, TestActionStateViews.Previews(componentManager), world);
-        var actionDetails = new ActionDetailsCoordinator(pool, ControlTestHarness.ScreenSize, ui.Pointer, cursorLabel, actionWindows, detailsMode, mapViewState, actionStateView, new HotkeyBindingView(componentManager), menuCommands, world, comparisonWindow, detailsContents, () => actionsWindow);
+        var actionDetails = new ActionDetailsCoordinator(pool, ControlTestHarness.ScreenSize, ui.Pointer, cursorLabel, actionWindows, detailsMode, mapViewState, actionStateView, new HotkeyBindingView(componentManager), inputActions ?? TestFrameKeys.DefaultGameActions, menuCommands, world, comparisonWindow, detailsContents, () => actionsWindow);
         actionDetails.Initialize(ui.Layers);
         var gridView = new GridViewSetting(GridView.Icon);
-        var services = new ActionsWindowServices(actionStateView, new HotkeyBindingView(componentManager), TestActionStateViews.EntityActions(componentManager, actionCatalog), menuCommands, TestGameplayTags.BuiltIn, new SimulationClock(), actionTargeting, mapViewState, contextMenus, actionDetails.HoverDetails, gridView);
+        var services = new ActionsWindowServices(actionStateView, new HotkeyBindingView(componentManager), inputActions ?? TestFrameKeys.DefaultGameActions, TestActionStateViews.EntityActions(componentManager, actionCatalog), menuCommands, TestGameplayTags.BuiltIn, new SimulationClock(), actionTargeting, mapViewState, contextMenus, actionDetails.HoverDetails, gridView);
         pool.RegisterFactory(() => new TextDivider(TestElementServices.For(pool, fontService)));
         pool.RegisterFactory(() => new global::Presentation.UI.Targeting.TargetSchematicElement(TestElementServices.For(pool, fontService)));
         pool.RegisterFactory(() => new ActionDetailsWindow(TestElementServices.For(pool, fontService), new EffectTextNames(TestGameplayTags.BuiltIn), user: new ActionDetailsUser(actionStateView, world)));
@@ -186,7 +190,7 @@ public sealed class ActionsWindowTests
         CollectionAssert.AreEquivalent(new[] { "Power Attack", "Quick Attack", "Dodge" }, CellNames(harness.Window));
 
         OpenTab(harness.Window, "Menu");
-        CollectionAssert.AreEqual(new[] { "Test Window" }, CellNames(harness.Window));
+        CollectionAssert.AreEqual(new[] { "Own Key", "Test Window" }, CellNames(harness.Window));
     }
 
     [TestMethod]
@@ -282,7 +286,7 @@ public sealed class ActionsWindowTests
         new(TestWorlds.Create(new Game.World.Map(new Vector3Int(20, 20, 1)), playerEntityId: PlayerEntityId), harness.MapViewState,
             new HotkeyBindingView(harness.ComponentManager), new InventoryView(harness.ComponentManager, new ItemCatalog(), new TestPlayerQuery(PlayerEntityId)), TestActionStateViews.Over(harness.ComponentManager, harness.Actions),
             new HotkeyBindingCommands(harness.ComponentManager, new ItemCatalog(), new EventBus(), TestActionStateViews.EntityActions(harness.ComponentManager)), new ItemCatalog(), TestFonts.Shared, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver),
-            new Vector2(1920, 1080), simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog());
+            new Vector2(1920, 1080), simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog(), inputActions: TestFrameKeys.DefaultGameActions);
 
     [TestMethod]
     public void DoubleClickingAnActionCell_ArmsItWithNoSlot_AndClosesTheWindow()
@@ -700,6 +704,44 @@ public sealed class ActionsWindowTests
         stop.HandleClick(stop.Rectangle.Center);
         Assert.IsFalse(harness.Details.Comparison.IsComparing);
         Assert.IsNull(OpenComparisonWindow(harness));
+    }
+
+    [TestMethod]
+    [DataRow("Shift+Key.PageUp", "Key.P", "⬆PgUp", "Bound to Shift+Page Up, P")]
+    [DataRow("None", "Key.P", "P", "Bound to P")]
+    [DataRow("None", "None", null, "Bound to a slot without a key")]
+    public void AMenuCommand_ShowsThePlayersKeys_PassingOverASlotWithoutOne(string firstSlotKey, string lastSlotKey, string? expectedLabel, string expectedLine)
+    {
+        var harness = Build(TestInputActions.With((GameInputActions.ForSlot(HotkeySlot.Menu1)!, firstSlotKey), (GameInputActions.ForSlot(HotkeySlot.Menu5)!, lastSlotKey)));
+        harness.ComponentManager.GetMultiPool<MenuCommandHotkeyBindingComponent>().Add(PlayerEntityId, new MenuCommandHotkeyBindingComponent(HotkeySlot.Menu1, TestMenuCommandId));
+        harness.ComponentManager.GetMultiPool<MenuCommandHotkeyBindingComponent>().Add(PlayerEntityId, new MenuCommandHotkeyBindingComponent(HotkeySlot.Menu5, TestMenuCommandId));
+        OpenTab(harness.Window, "Menu");
+        harness.Window.Update(new GameTime());
+        var command = CellNamed(harness.Window, "Test Window");
+
+        Assert.AreEqual(expectedLabel, command.KeyLabel);
+
+        HoverUntilDetailsOpen(harness, command);
+        CollectionAssert.Contains(DetailsLines(harness), expectedLine);
+    }
+
+    [TestMethod]
+    [DataRow(true, "Key.J", "Bound to P (also J)")]
+    [DataRow(true, "None", "Bound to P")]
+    [DataRow(false, "Key.J", "Not bound to a slot (use J)")]
+    [DataRow(false, "None", "Not bound to a slot")]
+    public void AMenuCommandWithItsOwnKey_NamesItAfterTheSlotsKeys(bool isBound, string ownKey, string expectedLine)
+    {
+        var harness = Build(TestInputActions.With((GameInputActions.SwitchTargetingMode, ownKey)));
+        if (isBound)
+        {
+            harness.ComponentManager.GetMultiPool<MenuCommandHotkeyBindingComponent>().Add(PlayerEntityId, new MenuCommandHotkeyBindingComponent(HotkeySlot.Menu5, OwnKeyMenuCommandId));
+        }
+
+        OpenTab(harness.Window, "Menu");
+        HoverUntilDetailsOpen(harness, CellNamed(harness.Window, "Own Key"));
+
+        CollectionAssert.Contains(DetailsLines(harness), expectedLine);
     }
 
     [TestMethod]

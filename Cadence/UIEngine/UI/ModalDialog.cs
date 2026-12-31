@@ -23,8 +23,11 @@ public sealed record ModalDialogRequest(FormattedText Title, IReadOnlyList<Dialo
     /// <summary>Text shown as the body when FillBody is null.</summary>
     public FormattedText? Message { get; init; }
 
-    /// <summary>The size of the body above the buttons.</summary>
+    /// <summary>The size of the body above the buttons; for a Message, the most it takes, the dialog being only as large as its message, title and buttons need.</summary>
     public Vector2 BodySize { get; init; } = new(360, 80);
+
+    /// <summary>The screen rectangle the dialog opens under, or over where there is no room; null for the middle of the screen.</summary>
+    public Rectangle? Anchor { get; init; }
 
     /// <summary>Fills the body window with content of the caller's own -- a list to pick a replacement from.</summary>
     public Action<Window>? FillBody { get; init; }
@@ -63,7 +66,7 @@ public sealed class ModalDialog(ElementServices services)
 
     private readonly List<Button> _buttons = [];
 
-    /// <summary>Opens request as a dialog centred in screenBounds, in front of every other window.</summary>
+    /// <summary>Opens request as a dialog in screenBounds, centred or at its Anchor, in front of every other window.</summary>
     public static ModalDialog Show(ElementPoolService elementPoolService, UiLayerStack layers, Rectangle screenBounds, ModalDialogRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -92,7 +95,7 @@ public sealed class ModalDialog(ElementServices services)
             dialog.AnswerOnce(request.CancelButtonIndex);
         };
         dialog.Initialize();
-        dialog.Centre(screenBounds);
+        dialog.Place(screenBounds);
         layers.Add(UiLayer.DynamicHud, dialog);
         layers.OpenMenuWindow(dialog);
         return dialog;
@@ -110,13 +113,20 @@ public sealed class ModalDialog(ElementServices services)
             return System.Math.Max(ButtonMinimumWidth, fontMeasurer.MeasureLineWidth(button.Label, labelStyle) + ButtonTextPadding);
         }).ToArray();
         var buttonRowWidth = buttonWidths.Sum() + ButtonGap * (buttonWidths.Length - 1);
-        var contentSize = new Vector2(System.Math.Max(_request.BodySize.X, buttonRowWidth), _request.BodySize.Y + BodyGap + ButtonHeight);
+        var bodySize = _request.BodySize;
+        if (_request is { FillBody: null, Message: { } fittedMessage })
+        {
+            bodySize = TextWindow.SizeFitting(fontMeasurer, fittedMessage, bodySize);
+            bodySize.X = System.Math.Max(bodySize.X, System.MathF.Ceiling(MinimumHeaderWidth()));
+        }
+
+        var contentSize = new Vector2(System.Math.Max(bodySize.X, buttonRowWidth), bodySize.Y + BodyGap + ButtonHeight);
         SetSize(contentSize + (CurrentSize - ContentSize));
 
         Body = ElementPoolService.CreateElement<Window>(this, new ElementOptions
         {
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
-            Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, Size = new Vector2(contentSize.X, _request.BodySize.Y), DisplayMode = ElementDisplayMode.Fixed, IsTransparent = true },
+            Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, Size = new Vector2(contentSize.X, bodySize.Y), DisplayMode = ElementDisplayMode.Fixed, IsTransparent = true },
             Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
         });
         Body.ContentPadding = Vector2.Zero;
@@ -128,7 +138,7 @@ public sealed class ModalDialog(ElementServices services)
         }
         else if (_request.Message is { } message)
         {
-            AddMessage(message, contentSize.X);
+            AddMessage(message, new Vector2(contentSize.X, bodySize.Y));
         }
 
         var x = contentSize.X - buttonRowWidth;
@@ -137,7 +147,7 @@ public sealed class ModalDialog(ElementServices services)
             var capturedIndex = buttonIndex;
             var button = ElementPoolService.CreateElement<Button>(this, new ElementOptions
             {
-                Layout = new ElementLayoutOptions { RelativePosition = new Vector2(x, _request.BodySize.Y + BodyGap), Size = new Vector2(buttonWidths[buttonIndex], ButtonHeight), DisplayMode = ElementDisplayMode.Fixed },
+                Layout = new ElementLayoutOptions { RelativePosition = new Vector2(x, bodySize.Y + BodyGap), Size = new Vector2(buttonWidths[buttonIndex], ButtonHeight), DisplayMode = ElementDisplayMode.Fixed },
             });
             var buttonLabel = button.SetText(_request.Buttons[buttonIndex].Label);
             buttonLabel.IsBold = buttonIndex == _request.DefaultButtonIndex;
@@ -165,11 +175,11 @@ public sealed class ModalDialog(ElementServices services)
         }
     }
 
-    private void AddMessage(FormattedText message, float width)
+    private void AddMessage(FormattedText message, Vector2 size)
     {
         var text = ElementPoolService.CreateElement<TextWindow>(Body, new ElementOptions
         {
-            Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, Size = new Vector2(width, _request.BodySize.Y), DisplayMode = ElementDisplayMode.Fixed, IsTransparent = true },
+            Layout = new ElementLayoutOptions { RelativePosition = Vector2.Zero, Size = size, DisplayMode = ElementDisplayMode.Fixed, IsTransparent = true },
             Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
             Text = new TextOptions { Text = message, TextColor = WindowPalette.BodyTextColor },
         });
@@ -177,8 +187,10 @@ public sealed class ModalDialog(ElementServices services)
         Body.AddChild(text);
     }
 
-    private void Centre(Rectangle screenBounds) =>
-        SetRelativePosition(new Vector2(screenBounds.Center.X - CurrentSize.X / 2f, screenBounds.Center.Y - CurrentSize.Y / 2f));
+    private void Place(Rectangle screenBounds) =>
+        SetRelativePosition(_request.Anchor is { } anchor
+            ? PopupPositioning.GetPositionWithinBounds(anchor, CurrentSize, PopupAnchor.South, Vector2.Zero, screenBounds)
+            : new Vector2(screenBounds.Center.X - CurrentSize.X / 2f, screenBounds.Center.Y - CurrentSize.Y / 2f));
 
     /// <summary>Enter chooses the default button, when the request names one.</summary>
     protected override bool OnKeyPressAction(Keys key)

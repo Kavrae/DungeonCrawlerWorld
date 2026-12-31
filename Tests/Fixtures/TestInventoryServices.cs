@@ -26,6 +26,7 @@ internal static class TestInventoryServices
             new CurrencyView(componentManager),
             TestActionStateViews.Over(componentManager, itemCatalog: itemCatalog),
             new HotkeyBindingView(componentManager),
+            TestFrameKeys.DefaultGameActions,
             new InventoryCommands(componentManager, itemCatalog, playerQuery),
             new ShopCommands(componentManager, itemCatalog, eventBus ?? new EventBus(), playerQuery),
             new CurrencyCommands(componentManager),

@@ -12,6 +12,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Presentation.UI;
 using SpriteFormat;
+using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.TileMaps;
 
@@ -26,8 +27,6 @@ public sealed class PlayerMovementControllerTests
     private static readonly Vector3Int North = new(5, 4, 0);
     private static readonly Vector3Int East = new(6, 5, 0);
 
-    private static readonly HashSet<Keys> NoClaimedKeys = [];
-
     private sealed class Harness
     {
         public required PlayerMovementController Controller { get; init; }
@@ -35,6 +34,7 @@ public sealed class PlayerMovementControllerTests
         public required ComponentManager ComponentManager { get; init; }
         public required TileMapCamera Camera { get; init; }
 
+        private readonly FrameKeys _frameKeys = new(TestFrameKeys.DefaultGameActions);
         private KeyboardState _previous;
 
         public Vector3Int? NextMapPosition => ComponentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).NextMapPosition;
@@ -43,7 +43,8 @@ public sealed class PlayerMovementControllerTests
         {
             Clock.Advance(frame);
             var current = new KeyboardState(held);
-            Controller.HandleInput(current, _previous, NoClaimedKeys);
+            _frameKeys.Begin(current, _previous);
+            Controller.HandleInput(_frameKeys, MovementDirections.None);
             _previous = current;
         }
 

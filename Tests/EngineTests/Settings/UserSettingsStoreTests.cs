@@ -103,6 +103,22 @@ public sealed class UserSettingsStoreTests
     }
 
     [TestMethod]
+    public void SeveralChanges_AreAllMadeBeforeAnyIsTold_AndNoneWhenOneIsRefused()
+    {
+        var other = UserSetting.Of("Test", "Other", 1);
+        var store = UserSettingsStore.Open(FilePath, [Count, other], _reports.Add);
+        var seen = new List<(int, int)>();
+        store.Changed += _ => seen.Add((store.Get(Count), store.Get(other)));
+
+        Assert.ThrowsExactly<ArgumentException>(() => store.Set([(other, 9), (Count, 99)]));
+        Assert.AreEqual(1, store.Get(other));
+
+        store.Set([(Count, 7), (other, 2)]);
+        CollectionAssert.AreEqual(new[] { (7, 2), (7, 2) }, seen);
+        CollectionAssert.AreEquivalent(new[] { "Test.Count", "Test.Other" }, ReadFile().Keys);
+    }
+
+    [TestMethod]
     public void Changed_IsRaisedOnceTheValueIsHeld_AndNotForTheSameValue()
     {
         var store = Open();

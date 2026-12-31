@@ -94,7 +94,8 @@ public sealed class ItemWindowCoordinatorTests
             new ItemHoverDetails(cursorTextContent),
             new ItemDetailsModeSetting(),
             new global::Presentation.UI.FloatingText.FloatingTextDisplay(),
-            new global::Presentation.UI.Inventory.AmountPrompt(elementPool, layers, new Vector2(1920, 1080)));
+            new global::Presentation.UI.Inventory.AmountPrompt(elementPool, layers, new Vector2(1920, 1080)),
+            TestFrameKeys.DefaultGameActions);
 
         var eventBus = new EventBus();
         var inventoryServices = TestInventoryServices.Over(componentManager, itemCatalog, world, eventBus, shellServices.ItemHoverDetails);
@@ -1225,6 +1226,19 @@ public sealed class ItemWindowCoordinatorTests
             var row = button.ParentElement!;
             var nameLine = row.ChildElements.OfType<TextWindow>().Single(line => line.OriginalText == name);
             Assert.IsGreaterThanOrEqualTo(nameLine.Rectangle.Right, button.Rectangle.Left, $"{ButtonContent.TextOf(button)} overlaps the name.");
+        }
+    }
+
+    [TestMethod]
+    public void TheButtons_AreInsideTheWindow_WhenTheInventoryIsWiderThanItCanBe()
+    {
+        var harness = Build();
+        var window = OpenItemDetailsOnAPlayerPotion(harness, out _);
+        Assert.IsGreaterThan(window.CurrentSize.X, harness.Coordinator.Inventory.PlayerInventoryWindow!.CurrentSize.X);
+
+        foreach (var button in DescendantsOf(window).OfType<Button>())
+        {
+            Assert.IsLessThan(window.Rectangle.Right, button.Rectangle.Right, ButtonContent.TextOf(button));
         }
     }
 

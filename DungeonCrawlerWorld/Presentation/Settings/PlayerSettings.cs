@@ -2,6 +2,7 @@ using Engine.Settings;
 using Game;
 using Game.Bootstrap;
 using Game.Modules.Actions;
+using Presentation.Input;
 using Presentation.UI;
 using Presentation.UI.Chrome;
 using UIEngine.Input;
@@ -20,7 +21,7 @@ public static class PlayerSettings
 
     private const string GameplayGroup = "Gameplay";
     private const string FloatingTextGroup = "FloatingText";
-    private const string KeybindsGroup = "Keybinds";
+    internal const string KeybindsGroup = "Keybinds";
 
     /// <summary>The targeting mode a game starts in; T switches the mode without changing this.</summary>
     public static readonly UserSetting<TargetingMode> DefaultTargetingMode = UserSetting.OfEnum(GameplayGroup, "DefaultTargetingMode", TargetingMode.Ground);
@@ -73,7 +74,7 @@ public static class PlayerSettings
     public static readonly UserSetting<InputBinding> ConfirmWith = MapButton("ConfirmWith");
 
     /// <summary>The Keybinds tab's.</summary>
-    public static readonly IReadOnlyList<UserSetting> Keybinds = [MoveWith, ConfirmWith];
+    public static readonly IReadOnlyList<UserSetting> Keybinds = [MoveWith, ConfirmWith, .. GameInputActions.Settings];
 
     /// <summary>Every setting, for UserSettingsStore.Open; the General tab's are PlayerStartupSettings.General.</summary>
     public static readonly IReadOnlyList<UserSetting> All = [.. PlayerStartupSettings.All, .. Gameplay, .. Visual, .. Keybinds];

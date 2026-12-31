@@ -12,6 +12,9 @@ Drawing the map and picking on it are in `MapRendering/CLAUDE.md`.
   - **The options menu** (`UI/Options`) opens on an Escape that had nothing to cancel or close, and lists every command in
     `MenuCommandCatalog`. A command that opens a window gives it as `MenuCommand.OpenWindow`, and runs only through
     `MenuCommandCatalog.TryRun`: that is how the menu keeps one window beside it, whatever input opened it (IMPLEMENTATION-NOTES "Options menu").
+  - **A new key is an entry in `GameInputActions`**, the only place Presentation or GameShell names a key (`GameKeysArchitectureTests`;
+    IMPLEMENTATION-NOTES "Input actions and keybinds"); the Keybinds tab lists it by itself. Text that names a key reads the `InputActionMap`, and
+    must read well when the action has none.
   - **A keybind is a `UserSetting<InputBinding>`** (UIEngine), whatever it can be bound to, with a check for what its use takes; never an enum of its own.
   - **The Settings window** has a tab per group of `PlayerSettings`, each a `SettingsTabContent` that lists its rows, those
     of one subject indented under a heading (`AddHeading`); a tab may scroll, the options menu never does. A setting's name is grey while

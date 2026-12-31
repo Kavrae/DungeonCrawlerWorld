@@ -74,7 +74,7 @@ public sealed class HotbarContentTests
 
         var hotbar = new HotbarContent(
             world, new MapViewState(), new HotkeyBindingView(componentManager), new InventoryView(componentManager, new ItemCatalog(), world), TestActionStateViews.Over(componentManager), new HotkeyBindingCommands(componentManager, new ItemCatalog(), new EventBus(), TestActionStateViews.EntityActions(componentManager, actionCatalog)), new ItemCatalog(),
-            fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), ScreenSize, simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog());
+            fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), ScreenSize, simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog(), inputActions: TestFrameKeys.DefaultGameActions);
 
         var hostWindow = windowService.CreateElement<Window>(null, new ElementOptions
         {
@@ -133,9 +133,9 @@ public sealed class HotbarContentTests
     [TestMethod]
     public void OnlyTheDefaultAttackSlot_HasNoKey_AndShowsACursor()
     {
-        Assert.AreEqual(HotkeySlot.DefaultAttack, HotkeySlotLayout.Entries.Single(entry => entry.Key is null).Slot);
-        Assert.AreEqual("⬉", HotkeySlotLayout.GetKeyLabel(HotkeySlot.DefaultAttack));
-        Assert.AreEqual("F", HotkeySlotLayout.GetKeyLabel(HotkeySlot.Utility1));
+        Assert.AreEqual(HotkeySlot.DefaultAttack, HotkeySlotLayout.Entries.Single(entry => GameInputActions.ForSlot(entry.Slot) is null).Slot);
+        Assert.AreEqual("⬉", HotkeySlotLayout.GetKeyLabel(HotkeySlot.DefaultAttack, TestFrameKeys.DefaultGameActions));
+        Assert.AreEqual("F", HotkeySlotLayout.GetKeyLabel(HotkeySlot.Utility1, TestFrameKeys.DefaultGameActions));
         CollectionAssert.AreEquivalent(Enum.GetValues<HotkeySlot>(), HotkeySlotLayout.Entries.Select(entry => entry.Slot).ToArray());
     }
 

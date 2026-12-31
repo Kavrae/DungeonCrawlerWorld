@@ -47,7 +47,7 @@ public sealed class HotbarSlotHighlightsTests
         var pool = TestElementPoolServiceFactory.Create(fontService);
         var contextMenus = TestElementPoolServiceFactory.CreateContextMenuController(pool, new UiLayerStack());
         var mapViewState = new MapViewState();
-        var hotbar = new HotbarContent(world, mapViewState, new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog, world), TestActionStateViews.Over(componentManager, new ActionCatalog(), itemCatalog), new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus(), TestActionStateViews.EntityActions(componentManager)), itemCatalog, fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), new Vector2(1920, 1080), simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog(), contextMenus: contextMenus);
+        var hotbar = new HotbarContent(world, mapViewState, new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog, world), TestActionStateViews.Over(componentManager, new ActionCatalog(), itemCatalog), new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus(), TestActionStateViews.EntityActions(componentManager)), itemCatalog, fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), new Vector2(1920, 1080), simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog(), inputActions: TestFrameKeys.DefaultGameActions, contextMenus: contextMenus);
 
         var hostWindow = pool.CreateElement<Window>(null, new ElementOptions
         {

@@ -18,14 +18,5 @@ public sealed record WorkshopCommand(string Title, Keys Hotkey, KeyModifiers Mod
     public bool ShowsTile => IsShown?.Invoke() ?? true;
 
     /// <summary>"Ctrl+F5"-style text for the hotkey.</summary>
-    public string HotkeyText
-    {
-        get
-        {
-            var prefix = (Modifiers.HasFlag(KeyModifiers.Control) ? "Ctrl+" : "")
-                + (Modifiers.HasFlag(KeyModifiers.Alt) ? "Alt+" : "")
-                + (Modifiers.HasFlag(KeyModifiers.Shift) ? "Shift+" : "");
-            return prefix + Hotkey;
-        }
-    }
+    public string HotkeyText => InputBindingText.LongNameOf(Hotkey, Modifiers);
 }

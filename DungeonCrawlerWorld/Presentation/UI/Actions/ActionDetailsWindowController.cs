@@ -25,6 +25,7 @@ public sealed class ActionDetailsWindowController(
     ItemDetailsModeSetting modeSetting,
     ActionStateView actionStateView,
     HotkeyBindingView hotkeyBindingView,
+    InputActionMap inputActions,
     MenuCommandCatalog menuCommands,
     IPlayerQuery playerQuery)
     : DetailsPopupController<ActionDetailsWindow>(elementPoolService, pointerState, actionWindows, () => screenSize)
@@ -53,7 +54,7 @@ public sealed class ActionDetailsWindowController(
 
         _widthSourceWindow = widthSourceWindow;
         Shown = subject;
-        Show(widthSourceWindow, window => Configure(window, subject, widthSourceWindow.ContentSize.X), Wire);
+        Show(widthSourceWindow, (window, contentWidth) => Configure(window, subject, contentWidth), Wire);
     }
 
     protected override bool IsPointerOverShown(Element element) => element is ActionCell cell && cell.Subject == Shown;
@@ -72,7 +73,7 @@ public sealed class ActionDetailsWindowController(
     {
         if (subject.MenuCommandId is { } menuCommandId && menuCommands.TryGet(menuCommandId, out var command))
         {
-            window.ConfigureCommand(command, BoundSlotsText(menuCommandId), width);
+            window.ConfigureCommand(command, BoundKeysText(command), width);
             return;
         }
 
@@ -89,18 +90,30 @@ public sealed class ActionDetailsWindowController(
         window.OnModeToggleRequested = modeSetting.Toggle;
     }
 
-    /// <summary>"Bound to Y, P" -- the keys of every slot holding the command -- or that no slot holds it.</summary>
-    private string BoundSlotsText(Guid menuCommandId)
+    /// <summary>"Bound to Y, P (also T)" -- the keys of every slot holding command, then its own key -- or that no slot holding it has a key, or none holds it.</summary>
+    private string BoundKeysText(MenuCommand command)
     {
+        var ownKey = command.OwnKey is { } ownAction ? inputActions.LongNameOf(ownAction) : string.Empty;
+        var isBound = false;
         var keys = new List<string>();
         foreach (var entry in HotkeySlotLayout.Entries)
         {
-            if (hotkeyBindingView.TryGetBoundMenuCommand(playerQuery.PlayerEntityId, entry.Slot, out var boundCommandId) && boundCommandId == menuCommandId)
+            if (hotkeyBindingView.TryGetBoundMenuCommand(playerQuery.PlayerEntityId, entry.Slot, out var boundCommandId) && boundCommandId == command.Id)
             {
-                keys.Add(HotkeySlotLayout.GetKeyLabel(entry.Slot));
+                isBound = true;
+                if (GameInputActions.ForSlot(entry.Slot) is { } action && inputActions.LongNameOf(action) is { Length: > 0 } keyName)
+                {
+                    keys.Add(keyName);
+                }
             }
         }
 
-        return keys.Count == 0 ? "Not bound to a slot" : $"Bound to {string.Join(", ", keys)}";
+        if (keys.Count > 0)
+        {
+            return $"Bound to {string.Join(", ", keys)}{(ownKey.Length == 0 ? string.Empty : $" (also {ownKey})")}";
+        }
+
+        var slots = isBound ? "Bound to a slot without a key" : "Not bound to a slot";
+        return ownKey.Length == 0 ? slots : $"{slots} (use {ownKey})";
     }
 }

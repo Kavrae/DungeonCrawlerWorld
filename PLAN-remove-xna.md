@@ -114,7 +114,7 @@ several zooms, right-drag panning, the isometric view; the Workshop's sprite she
 
 1. `UIEngine.Input.Keys` and `KeyboardState`, with XNA's `params Keys[]` constructor and `IsKeyDown`, so the tests that
    build states change only by alias. `UiInputController.Update()` converts once a frame, at `Keyboard.GetState()`. Mouse
-   state never leaves the controller, so it stays XNA's.
+   state never leaves the controller but for `FrameKeys.Begin`, which reads its middle and side buttons, so it stays XNA's.
    - The conversion asks FNA about each key, which allocates nothing. Our `KeyboardState` can also list its pressed keys
      without an array, removing the per-frame allocation in TODO.md "Targeted key-press routing instead of a full-keyboard
      scan". Update that entry if so.

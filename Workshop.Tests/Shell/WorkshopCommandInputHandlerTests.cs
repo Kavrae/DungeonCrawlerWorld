@@ -13,7 +13,7 @@ public sealed class WorkshopCommandInputHandlerTests
 {
     private static FrameKeys PressUndoKeys(bool isTyped = false)
     {
-        var keys = new FrameKeys();
+        var keys = new FrameKeys(InputActionMap.Empty);
         keys.Begin(new KeyboardState(Keys.LeftControl, Keys.Z), new KeyboardState());
         for (var pressIndex = 0; isTyped && pressIndex < keys.PressCount; pressIndex++)
         {

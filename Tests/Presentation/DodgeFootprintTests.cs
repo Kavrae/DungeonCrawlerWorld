@@ -49,7 +49,7 @@ public sealed class DodgeFootprintTests
     {
         foreach (var footprint in new[] { new Vector2Byte(1, 1), LargeFootprint, HugeFootprint })
         {
-            foreach (var (_, screenDirection) in MovementKeys.All)
+            foreach (var (_, _, screenDirection) in MovementKeys.All)
             {
                 var direction = ThreeQuarterTestView.Projection.StepOf(screenDirection);
                 var sideTile = DodgeFootprint.SideTile(direction, FootprintPosition, footprint);

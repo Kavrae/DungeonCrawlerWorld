@@ -16,7 +16,9 @@ after sees it.
 
 Typed characters follow. An element that got focus during the update is offered nothing: the key that moved focus was already used.
 Held keys stay ahead of the handlers because the map must read the movement keys before a hotbar key can start a dodge along them
-(`ClaimKeysOfThisFramesDodge`).
+(`DirectionsOfThisFramesDodge`).
+
+The middle and side mouse buttons join at step 4 and are otherwise only an action's ("Input actions and keybinds").
 
 ## What a key can be
 

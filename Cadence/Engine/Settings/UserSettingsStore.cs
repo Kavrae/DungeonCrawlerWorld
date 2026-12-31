@@ -66,25 +66,38 @@ public sealed class UserSettingsStore
     /// <summary>Changes setting to value and saves it; nothing when it has that value already.</summary>
     /// <exception cref="ArgumentException">setting doesn't allow value.</exception>
     public void Set<T>(UserSetting<T> setting, T value)
+        where T : notnull =>
+        Set([(setting, value)]);
+
+    /// <summary>Makes every change and saves once, so the file never holds only some of them; Changed is raised after all are made.</summary>
+    /// <exception cref="ArgumentException">A setting doesn't allow its value; nothing is changed.</exception>
+    public void Set<T>(IReadOnlyList<(UserSetting<T> Setting, T Value)> changes)
         where T : notnull
     {
-        if (setting.Validate(value) is { } rejection)
+        foreach (var (setting, value) in changes)
         {
-            throw new ArgumentException(rejection, nameof(value));
+            if (setting.Validate(value) is { } rejection)
+            {
+                throw new ArgumentException(rejection, nameof(changes));
+            }
         }
 
-        if (!Apply(setting, value))
+        var changed = new List<UserSetting>();
+        foreach (var (setting, value) in changes)
         {
-            return;
+            if (!Apply(setting, value))
+            {
+                continue;
+            }
+
+            changed.Add(setting);
+            if (!IsDefault(setting))
+            {
+                _unsavedEntries[setting.QualifiedName] = UserSetting<T>.Format(value);
+            }
         }
 
-        if (!IsDefault(setting))
-        {
-            _unsavedEntries[setting.QualifiedName] = UserSetting<T>.Format(value);
-        }
-
-        Save();
-        Changed?.Invoke(setting);
+        SaveAndTell(changed);
     }
 
     /// <summary>Puts every one of settings back to its default, saving once.</summary>
@@ -99,6 +112,11 @@ public sealed class UserSettingsStore
             }
         }
 
+        SaveAndTell(changed);
+    }
+
+    private void SaveAndTell(List<UserSetting> changed)
+    {
         if (changed.Count == 0)
         {
             return;

@@ -165,6 +165,16 @@ internal sealed class ControlTestHarness
         Frame();
     }
 
+    /// <summary>Presses the middle button or a side button where the pointer is, with heldKeys down, then releases them.</summary>
+    public void PressButton(MouseButton button, params Keys[] heldKeys)
+    {
+        _keyboard = new KeyboardState(heldKeys);
+        _mouse = TestMouse.Holding(button, _mouse);
+        Frame();
+        _keyboard = new KeyboardState();
+        Release();
+    }
+
     /// <summary>Presses keys together for a frame, then releases them.</summary>
     public void Press(params Keys[] keys)
     {

@@ -76,6 +76,7 @@ public sealed class UiEngineContext(
         pool.RegisterFactory(() => new ToggleList(services));
         pool.RegisterFactory(() => new RadioButton(services));
         pool.RegisterFactory(() => new RadioGroup(services));
+        pool.RegisterFactory(() => new KeybindField(services));
         pool.RegisterFactory(() => new TreeRow(services));
         pool.RegisterFactory(() => new TreeView(services));
         pool.RegisterFactory(() => new TreeChoicePopup(services));

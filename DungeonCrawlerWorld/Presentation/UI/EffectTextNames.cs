@@ -5,17 +5,18 @@ using Game.Modules.Inventory;
 using Game.Modules.StatusEffects;
 using Game.Terrain;
 using Game.Views;
+using UIEngine.Input;
 
 namespace Presentation.UI;
 
-/// <summary>Where effect text finds the names it shows: gameplay tags, terrain, immunities, how long a status effect's duration tick lasts, what caused a modifier, and items.</summary>
-/// <remarks>Each is optional: without one, a line falls back to the raw name (a tag's name, a terrain's key), counts in ticks, or calls a modifier's cause "Modifier".</remarks>
-public sealed record EffectTextNames(GameplayTagRegistry? Tags = null, TerrainRegistry? Terrain = null, StatusEffectDisplayRegistry? StatusEffects = null, ActionSourceNaming? Sources = null, ItemCatalog? Items = null, ImmunityCatalog? Immunities = null)
+/// <summary>Where effect text finds the names it shows: gameplay tags, terrain, immunities, how long a status effect's duration tick lasts, what caused a modifier, items, and the player's keys.</summary>
+/// <remarks>Each is optional: without one, a line falls back to the raw name (a tag's name, a terrain's key), counts in ticks, calls a modifier's cause "Modifier", or names a default key.</remarks>
+public sealed record EffectTextNames(GameplayTagRegistry? Tags = null, TerrainRegistry? Terrain = null, StatusEffectDisplayRegistry? StatusEffects = null, ActionSourceNaming? Sources = null, ItemCatalog? Items = null, ImmunityCatalog? Immunities = null, InputActionMap? InputActions = null)
 {
     public static readonly EffectTextNames None = new();
 
     /// <summary>Every name a session's catalogs hold, and its views' names for what caused an effect.</summary>
-    public static EffectTextNames Of(GameCatalogs catalogs, ActionSourceNaming? sources = null) => new(catalogs.GameplayTags, catalogs.Terrain, catalogs.StatusEffectDisplays, sources, catalogs.ItemCatalog, catalogs.Immunities);
+    public static EffectTextNames Of(GameCatalogs catalogs, ActionSourceNaming? sources = null, InputActionMap? inputActions = null) => new(catalogs.GameplayTags, catalogs.Terrain, catalogs.StatusEffectDisplays, sources, catalogs.ItemCatalog, catalogs.Immunities, inputActions);
 
     /// <summary>tag's display name, or its name without a registry.</summary>
     public string DisplayNameOf(GameplayTag tag) => Tags?.GetDisplayName(tag) ?? tag.LastSegment;

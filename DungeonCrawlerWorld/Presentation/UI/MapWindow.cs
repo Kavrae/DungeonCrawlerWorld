@@ -42,6 +42,7 @@ public sealed class MapWindow : Window, IContentDropTarget
     private readonly ContextMenuController _contextMenuController;
     private readonly AdminContextMenuOptions _adminContextMenuOptions;
     private readonly PointerState _pointerState;
+    private readonly InputActionMap _inputActions;
     private readonly FloatingTextController _floatingTextController;
     private readonly FloatingTextRenderer _floatingTextRenderer;
     private readonly MapRenderer _renderer;
@@ -51,9 +52,6 @@ public sealed class MapWindow : Window, IContentDropTarget
 
     /// <summary>The names over item piles and corpses, shown while Left Alt is held.</summary>
     internal MapItemLabels ItemLabels => _itemLabels;
-
-    /// <summary>This frame's "something else already used this key" set -- cleared and repopulated every OnKeysHeldAction call, before PlayerMovementController.HandleInput reads it. See that class's own doc comment for why this exists (a dodge's directional confirm claiming WASD ahead of plain movement, or a key typed into an open menu).</summary>
-    private readonly HashSet<Keys> _claimedKeysThisFrame = [];
 
     /// <summary>The entities whose drawn sprites overhangs fade over this frame (OverhangFade). A field so it isn't reallocated per frame.</summary>
     private readonly List<int> _watchedEntityIds = [];
@@ -103,8 +101,10 @@ public sealed class MapWindow : Window, IContentDropTarget
         FloatingTextController floatingTextController,
         FloatingTextRenderer floatingTextRenderer,
         AdminContextMenuOptions adminContextMenuOptions,
-        PointerState pointerState) : base(services)
+        PointerState pointerState,
+        InputActionMap inputActions) : base(services)
     {
+        _inputActions = inputActions;
         _mapView = mapView;
         _mapViewState = mapViewState;
 
@@ -1103,26 +1103,38 @@ public sealed class MapWindow : Window, IContentDropTarget
     protected override bool OnEscapeAction() =>
         _actionTargeting.CancelArmedOrPendingAction() || _playerMovement.StopWalking();
 
-    /// <summary>The map's own hotkeys, while it holds focus: Space pauses, Page Up and Page Down change the layer shown, and Home brings an Admin Mode camera back to the player.</summary>
-    protected override bool OnKeyPressAction(Keys key)
+    protected override bool OnKeyPressAction(Keys key) => TryRunMapAction(key) || base.OnKeyPressAction(key);
+
+    protected override bool OnActionButtonPressAction(MouseButton button) => TryRunMapAction(button) || base.OnActionButtonPressAction(button);
+
+    /// <summary>The map's own actions, while it holds focus: pausing, changing the layer shown, and bringing an Admin Mode camera back to the player.</summary>
+    private bool TryRunMapAction(InputPress press)
     {
-        switch (key)
+        if (_inputActions.Matches(GameInputActions.Pause, press, InputModifiers))
         {
-            case Keys.Space:
-                _mapViewState.IsPausedByPlayer = !_mapViewState.IsPausedByPlayer;
-                return true;
-            case Keys.Home when AdminMode.IsOn:
-                HomeCameraOnPlayer();
-                return true;
-            case Keys.PageUp:
-                ChangeLayer(1);
-                return true;
-            case Keys.PageDown:
-                ChangeLayer(-1);
-                return true;
-            default:
-                return base.OnKeyPressAction(key);
+            _mapViewState.IsPausedByPlayer = !_mapViewState.IsPausedByPlayer;
+            return true;
         }
+
+        if (AdminMode.IsOn && _inputActions.Matches(GameInputActions.CenterCamera, press, InputModifiers))
+        {
+            HomeCameraOnPlayer();
+            return true;
+        }
+
+        if (_inputActions.Matches(GameInputActions.LayerUp, press, InputModifiers))
+        {
+            ChangeLayer(1);
+            return true;
+        }
+
+        if (_inputActions.Matches(GameInputActions.LayerDown, press, InputModifiers))
+        {
+            ChangeLayer(-1);
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>Walks the player by the movement keys held, while the map holds focus. One something else used -- typed into an open menu -- moves nothing until it is released.</summary>
@@ -1133,10 +1145,7 @@ public sealed class MapWindow : Window, IContentDropTarget
             return;
         }
 
-        _claimedKeysThisFrame.Clear();
-        _actionTargeting.ClaimKeysOfThisFramesDodge(keys.State, _claimedKeysThisFrame);
-        MovementKeys.AddUsed(keys, _claimedKeysThisFrame);
-        _playerMovement.HandleInput(keys.State, keys.PreviousState, _claimedKeysThisFrame);
+        _playerMovement.HandleInput(keys, _actionTargeting.DirectionsOfThisFramesDodge);
     }
 
     /// <summary>Whether a drag is panning the map: one started in Admin Mode, the only time the camera leaves the player (IMPLEMENTATION-NOTES "Pathfinding and click-to-move").</summary>

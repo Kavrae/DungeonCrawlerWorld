@@ -58,6 +58,7 @@ public sealed class HotbarContent(
     Vector2 screenSize,
     SimulationClock simulationClock,
     MenuCommandCatalog menuCommands,
+    InputActionMap inputActions,
     EntityActions? actions = null,
     EffectTextNames? effectTextNames = null,
     ContextMenuController? contextMenus = null) : IElementContent
@@ -159,6 +160,7 @@ public sealed class HotbarContent(
     }
 
     private readonly RadialFillRenderer _radialFill = new(spriteSheetService);
+    private readonly HotkeyKeyLabel _keyLabel = new(fontService);
 
     private Window _hostWindow = null!;
     private FontStashTextMeasurer _glyphFontMeasurer = null!;
@@ -927,9 +929,17 @@ public sealed class HotbarContent(
         ContrastTextRenderer.Draw(spriteBatch, _countdownFont, text, textPosition);
     }
 
-    /// <summary>Top-left of every slot -- the bind key from HotkeySlotLayout (e.g. "Q", "1", "⬆1" for a Shift-page Expansion slot). Drawn even on a locked slot (dimmed like everything else there), a preview of what the key will do once unlocked.</summary>
-    private void DrawKeyLabel(SpriteEffectBatch spriteBatch, Rectangle bounds, HotkeySlot slot, float alpha) =>
-        HotkeyKeyLabel.Draw(spriteBatch, _overlayFont, HotkeySlotLayout.GetKeyLabel(slot), bounds, alpha);
+    /// <summary>What the corner of slot says it is used with (HotkeySlotLayout.GetKeyLabel); null for a slot without a key.</summary>
+    internal string? KeyLabelOf(HotkeySlot slot) => HotkeySlotLayout.GetKeyLabel(slot, inputActions);
+
+    /// <summary>Top-left of every slot with a key -- e.g. "Q", "1", "⬆1". Drawn even on a locked slot (dimmed like everything else there), a preview of what the key will do once unlocked.</summary>
+    private void DrawKeyLabel(SpriteEffectBatch spriteBatch, Rectangle bounds, HotkeySlot slot, float alpha)
+    {
+        if (KeyLabelOf(slot) is { } keyLabel)
+        {
+            _keyLabel.Draw(spriteBatch, keyLabel, bounds, alpha);
+        }
+    }
 
     /// <summary>Along the bottom -- what using the slot takes, from the left for an action and against the right for an item, whose count is on the left; nothing when it is free.</summary>
     private void DrawCosts(SpriteEffectBatch spriteBatch, HotkeySlot slot, Rectangle bounds, ActivationCostTotals costs, bool alignRight, float alpha)

@@ -304,14 +304,8 @@ public sealed class MapWindowTests
     {
         var harness = TestMapWindows.Create(300, 300, 1, new Vector3Int(100, 100, 0));
         UnlockPlayer(harness.ComponentManager);
-        var keys = new FrameKeys();
-        keys.Begin(new KeyboardState(Keys.D), new KeyboardState());
-        if (isTyped)
-        {
-            keys.MarkUsed(0, KeyPressState.Typing);
-        }
 
-        harness.MapWindow.HandleKeysHeld(keys);
+        harness.MapWindow.HandleKeysHeld(isTyped ? TestFrameKeys.Typed(Keys.D) : TestFrameKeys.Pressed(Keys.D));
 
         var nextPosition = harness.ComponentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).NextMapPosition;
         Assert.AreEqual(isTyped, nextPosition != new Vector3Int(101, 100, 0));
@@ -2423,7 +2417,7 @@ public sealed class MapWindowTests
                 harness.MapWindow.HandleEscape();
                 break;
             case "W":
-                harness.PlayerMovement.HandleInput(new KeyboardState(Keys.W), new KeyboardState(), new HashSet<Keys>());
+                harness.PlayerMovement.HandleInput(TestFrameKeys.Pressed(Keys.W), MovementDirections.None);
                 break;
             default:
                 Assert.IsTrue(harness.PlayerMovement.WalkTo(new Vector3Int(95, 100, 0)));

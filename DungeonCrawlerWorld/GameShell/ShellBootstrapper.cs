@@ -8,7 +8,6 @@ using Game.Notifications;
 using Game.Views;
 using Game.World;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Input;
 using Presentation.Input;
 using Presentation.Input.DragDrop;
 using Presentation.MapRendering;
@@ -72,7 +71,8 @@ public static class ShellBootstrapper
             new ItemHoverDetails(cursorTextContent),
             new ItemDetailsModeSetting(),
             new FloatingTextDisplay(),
-            new AmountPrompt(uiEngine.ElementPoolService, uiLayers, screenSize));
+            new AmountPrompt(uiEngine.ElementPoolService, uiLayers, screenSize),
+            new InputActionMap(GameInputActions.All, settings, Console.Error.WriteLine));
         var mapViewState = shellServices.MapViewState;
         var contextMenuController = shellServices.ContextMenuController;
         var tooltipController = shellServices.TooltipController;
@@ -103,9 +103,9 @@ public static class ShellBootstrapper
         _ = new WalkRefusalCursorText(shellServices.CursorTextContent, playerMovementController);
         var actionWindows = new ElementGroup();
         ActionsWindowController? actionsController = null;
-        var detailsContents = new DetailsContentFactory(uiEngine.ElementServices, EffectTextNames.Of(catalogs, views.ActionSourceNaming), views.ActionStateView, views.ActivationPreviews, world);
+        var detailsContents = new DetailsContentFactory(uiEngine.ElementServices, EffectTextNames.Of(catalogs, views.ActionSourceNaming, shellServices.InputActions), views.ActionStateView, views.ActivationPreviews, world);
         var comparisonWindow = new ComparisonWindowController(uiEngine.ElementPoolService, () => screenSize, shellServices.DetailsMode);
-        var actionDetails = new ActionDetailsCoordinator(uiEngine.ElementPoolService, screenSize, pointerState, shellServices.CursorTextContent, actionWindows, shellServices.DetailsMode, mapViewState, views.ActionStateView, views.HotkeyBindingView, menuCommands, world, comparisonWindow, detailsContents, () => actionsController?.Window);
+        var actionDetails = new ActionDetailsCoordinator(uiEngine.ElementPoolService, screenSize, pointerState, shellServices.CursorTextContent, actionWindows, shellServices.DetailsMode, mapViewState, views.ActionStateView, views.HotkeyBindingView, shellServices.InputActions, menuCommands, world, comparisonWindow, detailsContents, () => actionsController?.Window);
         var dragGhostContent = new DragGhostContent(pointerState, actionTargetingController, world, views.ActionStateView, catalogs.ItemCatalog, views.InventoryView, views.CurrencyView, uiEngine.FontService, uiEngine.SpriteSheetService, menuCommands, dropCursorText);
 
         var shopCommands = commands.ShopCommands.WithTradeOffers(worldSession.ReservedEntityIds.TradeOfferPlayerEntityId, worldSession.ReservedEntityIds.TradeOfferShopEntityId);
@@ -117,7 +117,7 @@ public static class ShellBootstrapper
         comparisonWindow.Initialize(uiLayers);
 
         var mapWindow = BuildBaseWindows(uiEngine, uiLayers);
-        var (questTriggerWindow, hotbarContent, inspectionWindow) = BuildStaticHudWindows(uiEngine, gameSession, screenSize, mapViewState, uiLayers, tooltipController, contextMenuController, pointerState, worldSession.AdminTools.ComponentPropertyEdits, menuCommands);
+        var (questTriggerWindow, hotbarContent, inspectionWindow) = BuildStaticHudWindows(uiEngine, gameSession, screenSize, mapViewState, uiLayers, tooltipController, contextMenuController, pointerState, worldSession.AdminTools.ComponentPropertyEdits, menuCommands, shellServices.InputActions);
         mapWindow.OnInspectionOpened = () => inspectionWindow.SetDisplayMode(ElementDisplayMode.Fixed);
         var (notificationCenter, healthController) = BuildDynamicHudWindows(uiEngine, world, ecsContext.EventBus, contextMenuController, uiLayers);
         var itemWindows = new ItemWindowCoordinator(uiEngine.ElementPoolService, shellServices, world, mapWindow, actionTargetingController, views.InventoryView, catalogs.ItemCatalog, catalogs.LootboxCatalog, commands.LootCommands, commands.LootboxCommands, worldSession.ReservedEntityIds, comparisonWindow, detailsContents);
@@ -159,8 +159,8 @@ public static class ShellBootstrapper
         [
             new AdminModeInputHandler(),
             new HotbarKeyInputHandler(actionTargetingController),
-            new KeyPressInputHandler(Keys.F3, diagnosticsController.ToggleDiagnosticsWindow),
-            new KeyPressInputHandler(Keys.T, targetingModeSwitch.Switch),
+            new InputActionHandler(GameInputActions.ToggleDiagnostics, diagnosticsController.ToggleDiagnosticsWindow),
+            new InputActionHandler(GameInputActions.SwitchTargetingMode, targetingModeSwitch.Switch),
             new SelectAllItemsInputHandler(pointerState, uiLayers, mapViewState.ItemSelection),
             new ComparisonInputHandler(itemWindows.ItemComparison),
             new ComparisonInputHandler(actionDetails.Comparison),
@@ -190,7 +190,7 @@ public static class ShellBootstrapper
             .. movingDropHandlers,
             new DragDropArming(views.MapView, mapViewState, playerItemDrops, actionTargetingController, dropCursorText, views.InventoryView, [.. movingDropHandlers.OfType<IDropRefusalReason>()]),
         ];
-        var inputController = new UiInputController(uiLayers, screenSize, pointerState, inputHandlers, contentDropHandlers, contextMenuController.Dropdowns, tooltipController);
+        var inputController = new UiInputController(uiLayers, screenSize, pointerState, inputHandlers, contentDropHandlers, contextMenuController.Dropdowns, tooltipController, shellServices.InputActions);
         inputController.SetDefaultFocusElement(mapWindow);
         inputController.FocusElement(mapWindow);
         optionsMenu.FocusElement = inputController.FocusElement;
@@ -248,7 +248,7 @@ public static class ShellBootstrapper
 
     /// <summary>StaticHUD tier: the player health bar, action lock, status effects, InspectionWindow, the hotbar and its menu sidebar, and the quest trigger -- see UiInputController's own doc comment for what each of the four tiers means. questTriggerWindow is returned for Build, which wires its Clicked event once the DynamicHUD tier (needed by OpenQuestComposer) also exists. hotbarContent and inspectionWindow are returned too, for BuildHotbarController and Build's own OnInspectionOpened wiring respectively.</summary>
     private static (TextWindow QuestTriggerWindow, HotbarContent HotbarContent, InspectionWindow InspectionWindow) BuildStaticHudWindows(
-        UiEngineContext uiEngine, GameSession gameSession, Vector2 screenSize, MapViewState mapViewState, UiLayerStack layers, TooltipController tooltipController, ContextMenuController contextMenuController, PointerState pointerState, Engine.ECS.Properties.ComponentPropertyEdits componentPropertyEdits, MenuCommandCatalog menuCommands)
+        UiEngineContext uiEngine, GameSession gameSession, Vector2 screenSize, MapViewState mapViewState, UiLayerStack layers, TooltipController tooltipController, ContextMenuController contextMenuController, PointerState pointerState, Engine.ECS.Properties.ComponentPropertyEdits componentPropertyEdits, MenuCommandCatalog menuCommands, InputActionMap inputActions)
     {
         var world = gameSession.World;
         var ecsContext = gameSession.EcsContext;
@@ -347,7 +347,7 @@ public static class ShellBootstrapper
         // player's currently-unlocked Expansion slot count, so it's constructed first and its own
         // Size read to size/position this window -- see HotbarContent.RefreshLayoutIfChanged for
         // how it keeps itself bottom-anchored/horizontally-centered as that Size changes later.
-        var hotbarContent = new HotbarContent(world, mapViewState, gameSession.Views.HotkeyBindingView, gameSession.Views.InventoryView, gameSession.Views.ActionStateView, gameSession.Commands.HotkeyBindingCommands, catalogs.ItemCatalog, uiEngine.FontService, uiEngine.SpriteSheetService, screenSize, simulationClock, menuCommands, gameSession.Views.EntityActions, EffectTextNames.Of(catalogs), contextMenuController);
+        var hotbarContent = new HotbarContent(world, mapViewState, gameSession.Views.HotkeyBindingView, gameSession.Views.InventoryView, gameSession.Views.ActionStateView, gameSession.Commands.HotkeyBindingCommands, catalogs.ItemCatalog, uiEngine.FontService, uiEngine.SpriteSheetService, screenSize, simulationClock, menuCommands, inputActions, gameSession.Views.EntityActions, EffectTextNames.Of(catalogs), contextMenuController);
         var hotbarSize = hotbarContent.Size;
         var hotbarWindow = uiEngine.ElementPoolService.CreateElement<Window>(null, new ElementOptions
         {

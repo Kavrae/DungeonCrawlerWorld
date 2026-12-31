@@ -78,10 +78,10 @@ public sealed class DodgeDuringActionLockTests
         }
 
         /// <summary>One frame with key held down since before it.</summary>
-        public void Hold(Keys key) => Frame(() => Movement.HandleInput(new KeyboardState(key), new KeyboardState(key), new HashSet<Keys>()));
+        public void Hold(Keys key) => Frame(() => Movement.HandleInput(TestFrameKeys.Of(new KeyboardState(key), new KeyboardState(key)), MovementDirections.None));
 
         public void Move(Keys key) =>
-            Movement.HandleInput(new KeyboardState(key), new KeyboardState(), new HashSet<Keys>());
+            Movement.HandleInput(TestFrameKeys.Pressed(key), MovementDirections.None);
 
         public void DirectionalDodge(Keys key)
         {

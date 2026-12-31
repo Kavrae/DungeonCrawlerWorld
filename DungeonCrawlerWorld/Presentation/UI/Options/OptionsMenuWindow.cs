@@ -1,3 +1,4 @@
+using UIEngine.Input;
 using Engine.Text;
 using Game.Views;
 using Game.World;
@@ -17,14 +18,14 @@ namespace Presentation.UI.Options;
 /// slot holds it. As tall as its rows, and never scrolls. Up and Down move the focus between the entries that can be
 /// chosen; Enter or a click chooses one.
 /// </remarks>
-public sealed class OptionsMenuWindow(ElementServices services, MenuCommandCatalog menuCommands, HotkeyBindingView hotkeyBindingView, World world)
+public sealed class OptionsMenuWindow(ElementServices services, MenuCommandCatalog menuCommands, HotkeyBindingView hotkeyBindingView, InputActionMap inputActions, World world)
     : Window(services)
 {
     private const string GearGlyph = "⚙";
     private const float HeadingWidthFraction = 1f;
     private const float HeadingTextPosition = 0.05f;
 
-    private readonly BoundHotkeyLabels _keyLabels = new(hotkeyBindingView);
+    private readonly BoundHotkeyLabels _keyLabels = new(hotkeyBindingView, inputActions);
     private readonly List<Button> _entries = [];
     private readonly List<(MenuCommand Command, Button Entry, Label KeyLabel)> _commandRows = [];
     private Action _exitGame = static () => { };

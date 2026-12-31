@@ -24,4 +24,5 @@ public sealed record ShellServices(
     ItemHoverDetails ItemHoverDetails,
     ItemDetailsModeSetting DetailsMode,
     FloatingTextDisplay FloatingText,
-    AmountPrompt AmountPrompt);
+    AmountPrompt AmountPrompt,
+    InputActionMap InputActions);

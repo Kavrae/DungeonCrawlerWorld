@@ -22,7 +22,8 @@ when the game starts and may size a pool.
   the values it started with.
 - **A change applies and saves at once**; there is no Apply button. A slider changes its setting when the player settles on a
   value (`ValueCommitted`), not at every step of a drag.
-- **What a setting does is a tooltip on its name**, marked with the "*", not a line under its control.
+- **What a setting does is a tooltip on its name**, marked with the "*", not a line under its control. An action's key has none
+  ("Input actions and keybinds").
 - **The tab is dark with light text, and its accent is the Workshop's violet** (`GameWindowPalette.ControlAccent`): the chosen option, the
   slider's track and the focus border. The rest of the game keeps gold for focus.
 - **Default Targeting Mode** switches the current mode when it changes. T switches the mode for the session and leaves the setting.

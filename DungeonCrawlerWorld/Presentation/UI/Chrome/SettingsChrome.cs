@@ -35,8 +35,17 @@ public static class SettingsChrome
 
     public static float NumberWidth = 70f;
 
-    /// <summary>The body of the question Move Existing asks.</summary>
+    /// <summary>The largest body of the question Move Existing asks.</summary>
     public static Vector2 MoveQuestionSize = new(520, 260);
+
+    /// <summary>A key's field; while it waits for a key it takes the whole row.</summary>
+    public static float KeybindWidth = 150f;
+
+    /// <summary>The Clear and Reset buttons after a key's field.</summary>
+    public static float KeybindButtonWidth = 54f;
+
+    /// <summary>The largest body of a question the Keybinds tab asks.</summary>
+    public static Vector2 KeybindQuestionSize = new(420, 60);
 
     public static Vector2 ResetButtonSize = new(150, 28);
 

@@ -21,6 +21,9 @@ toolkits have that ours don't". `Tests/UIEngine/KeyboardControlTests` covers eac
 - **ModalDialog**: `ModalDialogRequest.DefaultButtonIndex`, drawn bold, chosen by Enter. A key goes to the topmost
   menu window first while focus is outside every menu window ("One route for every key press"),
   so Enter reaches a dialog nothing in has focus yet; a focused text box keeps Enter (it submits).
+  A dialog with a `Message` is only as large as its message, title and buttons need, and `BodySize` is the most the
+  message takes; with `FillBody`, `BodySize` is the size. It opens in the middle of the screen, or under the
+  request's `Anchor` (over it where there is no room), as the Keybinds tab's "is in use" question does at the cursor.
 - **Toggle**: `IsIndeterminate` (`SetIndeterminate`, a bar in the checkbox); a click on it turns it on, `SetIsOn`
   ends it. `ToggleList`'s All is on when every item is, off when none is, indeterminate otherwise.
 - **DropdownField**: closed, Space or Enter opens it and Up/Down choose the previous or next option (clamped,

@@ -14,7 +14,6 @@ using Game.Tags;
 using Game.Views;
 using Game.World;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Input;
 using Presentation.Input;
 using Presentation.MapRendering;
 using Presentation.UI.Inventory;
@@ -876,41 +875,23 @@ public sealed class ActionTargetingController(
         return playerCommands.TryCancelWindup(simulationClock.CurrentFrame);
     }
 
-    /// <summary>Claims the movement keys a dodge stepped along this frame (TryDodgeAtOnce), so PlayerMovementController doesn't also take a fresh press of one as a move that replaces the dodge.</summary>
-    /// <remarks>Called by MapWindow.OnKeysHeldAction before PlayerMovementController.HandleInput, every frame -- a no-op unless a dodge went toward held keys this frame.</remarks>
-    public void ClaimKeysOfThisFramesDodge(KeyboardState keyboardState, HashSet<Keys> claimedKeys)
-    {
-        if (_keysDodgedAtFrame != simulationClock.CurrentFrame)
-        {
-            return;
-        }
-
-        foreach (var (key, _) in MovementKeys.All)
-        {
-            if (keyboardState.IsKeyDown(key))
-            {
-                claimedKeys.Add(key);
-            }
-        }
-    }
+    /// <summary>The movement directions that are a dodge's this frame (TryDodgeAtOnce), so PlayerMovementController doesn't also take a fresh press of one as a move that replaces the dodge: every one once a dodge went toward held keys, otherwise none.</summary>
+    public MovementDirections DirectionsOfThisFramesDodge =>
+        _keysDodgedAtFrame == simulationClock.CurrentFrame ? MovementDirections.All : MovementDirections.None;
 
     /// <summary>
-    /// Presses the slot of every HotkeySlotLayout.Entries key pressed this frame, the bar's and the menu sidebar's alike --
-    /// an unbound slot's press is silently a no-op (see HandleHotkeySlotPress), so no separate "is this slot enabled"
-    /// check is needed here. A Shift-page Expansion slot (RequiresShift) only fires while Shift is actually held -- e.g.
-    /// plain "1" and Shift+"1" are two different slots (Slot1 and Slot11) sharing the same physical key. HotbarKeyInputHandler
-    /// calls this every frame, wherever focus is.
+    /// Presses every slot whose input action (GameInputActions.ForSlot) was pressed this frame, the bar's and the menu sidebar's
+    /// alike -- an unbound slot's press is silently a no-op (see HandleHotkeySlotPress), so no separate "is this slot enabled"
+    /// check is needed here. HotbarKeyInputHandler calls this every frame, wherever focus is.
     /// </summary>
     public void HandleHotbarHotkeys(FrameKeys keys)
     {
-        _heldKeys = keys.State;
-        _usedMovementKeys.Clear();
-        MovementKeys.AddUsed(keys, _usedMovementKeys);
-        var shiftHeld = (keys.Modifiers & KeyModifiers.Shift) != 0;
+        _heldModifiers = keys.Modifiers;
+        _heldDirections = MovementKeys.HeldIn(keys);
 
         foreach (var entry in HotkeySlotLayout.Entries)
         {
-            if (entry.Key is { } key && entry.RequiresShift == shiftHeld && keys.TryTake(key))
+            if (GameInputActions.ForSlot(entry.Slot) is { } action && keys.TryTake(action))
             {
                 HandleHotkeySlotPress(entry.Slot);
             }
@@ -1160,16 +1141,16 @@ public sealed class ActionTargetingController(
     /// <summary>Where the pointer is within _pointerTile, in tiles -- null whenever that is. Which side a blocked dodge turns to first.</summary>
     private Vector2? _pointerTilePosition;
 
-    /// <summary>The keys held when this update's hotbar keys were read: a dodge steps the way the held movement keys point.</summary>
-    private KeyboardState _heldKeys;
+    /// <summary>The movement keys' directions held when this update's hotbar keys were read, as walking reads them: a dodge steps the way they point.</summary>
+    private MovementDirections _heldDirections;
 
-    /// <summary>The movement keys among _heldKeys that something else used, such as one typed into an open menu: a dodge doesn't step along them, as walking doesn't.</summary>
-    private readonly HashSet<Keys> _usedMovementKeys = [];
+    /// <summary>The modifiers held when this update's hotbar keys were read.</summary>
+    private KeyModifiers _heldModifiers;
 
     /// <summary>Whether Alt is held: a walk started now is a Force Move.</summary>
-    private bool IsForceMoveHeld => (_heldKeys.HeldModifiers() & KeyModifiers.Alt) != 0;
+    private bool IsForceMoveHeld => (_heldModifiers & KeyModifiers.Alt) != 0;
 
-    /// <summary>The frame a dodge last stepped along the held movement keys: those keys are the dodge's that frame, never a move (ClaimKeysOfThisFramesDodge).</summary>
+    /// <summary>The frame a dodge last stepped along the held movement keys: those keys are the dodge's that frame, never a move (DirectionsOfThisFramesDodge).</summary>
     private long? _keysDodgedAtFrame;
 
     /// <summary>Dodges at once if actionId is a dodge (Dodges.IsDodge, so an enhanced dodge too) -- true when it is, whether or not it went (IMPLEMENTATION-NOTES "Pathfinding and click-to-move").</summary>
@@ -1224,10 +1205,10 @@ public sealed class ActionTargetingController(
     private bool TurnsClockwiseFirst(Vector3Int direction, in TransformComponent transform) =>
         _pointerTilePosition is not { } pointerTilePosition || DodgeFootprint.LeansClockwise(pointerTilePosition, direction, transform.Position, transform.Size);
 
-    /// <summary>The one-tile step the held movement keys point, as walking reads them (MovementKeys.HeldStep); null with none held or opposite keys cancelling.</summary>
+    /// <summary>The one-tile step the held movement keys point, as walking reads them (MovementKeys.StepOf); null with none held or opposite keys cancelling.</summary>
     private Vector3Int? HeldMovementKeysDirection()
     {
-        var step = MovementKeys.HeldStep(camera.Projection, _heldKeys, _usedMovementKeys);
+        var step = MovementKeys.StepOf(camera.Projection, _heldDirections);
         return step == new Vector3Int() ? null : step;
     }
 

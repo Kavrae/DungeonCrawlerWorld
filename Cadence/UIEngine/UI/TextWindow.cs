@@ -1,6 +1,7 @@
 using Engine.Text;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
+using UIEngine.Fonts;
 using UIEngine.UI.Chrome;
 using UIEngine.UI.ColorPalettes;
 using TextStyle = Engine.Text.TextStyle;
@@ -167,6 +168,14 @@ public class TextWindow(ElementServices services) : Window(services)
 
     /// <summary>The height a TextWindow needs to show one line in font, its padding included -- what a fixed-size one-line TextWindow is given.</summary>
     public static float SingleLineHeight(SpriteFontBase font) => font.LineHeight + LinePadding * 2;
+
+    /// <summary>The size a borderless TextWindow with the default padding needs to show text, wrapped within maximumSize and never larger than it.</summary>
+    public static Vector2 SizeFitting(FontStashTextMeasurer fontMeasurer, FormattedText text, Vector2 maximumSize)
+    {
+        var layout = fontMeasurer.LayOut(text, maximumSize.X - WindowChrome.Padding * 2, TextLayoutMode.WrapHyphenated, TextStyle.Plain);
+        var fittedSize = new Vector2(System.MathF.Ceiling(layout.DrawnWidth) + WindowChrome.Padding * 2, layout.Height + LinePadding * 2);
+        return Vector2.Min(fittedSize, maximumSize);
+    }
 
     /// <summary>Lays out FormattedText at the content width, hyphenating words too long for a line (or on one line cut with "...", SingleLine); TextBox lays out what it edits its own way.</summary>
     public virtual void UpdateTextLayout()

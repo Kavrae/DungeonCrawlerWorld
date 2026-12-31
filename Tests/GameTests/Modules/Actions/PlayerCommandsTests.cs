@@ -1,3 +1,4 @@
+using UIEngine.Input;
 using Engine.ECS.Components;
 using Engine.ECS.Components.Stores;
 using Engine.ECS.Systems;
@@ -45,6 +46,7 @@ public sealed class PlayerCommandsTests
         public required EntityActions Actions { get; init; }
         public required uint PotionStackInstanceId { get; init; }
 
+        private readonly FrameKeys _frameKeys = new(TestFrameKeys.DefaultGameActions);
         private KeyboardState _previous;
 
         public Vector3Int? NextMapPosition => ComponentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).NextMapPosition;
@@ -56,7 +58,8 @@ public sealed class PlayerCommandsTests
         {
             Clock.Advance(frame);
             var current = new KeyboardState(held);
-            Movement.HandleInput(current, _previous, new HashSet<Keys>());
+            _frameKeys.Begin(current, _previous);
+            Movement.HandleInput(_frameKeys, MovementDirections.None);
             _previous = current;
         }
 

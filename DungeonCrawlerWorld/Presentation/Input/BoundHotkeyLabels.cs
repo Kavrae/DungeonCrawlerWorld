@@ -1,13 +1,14 @@
 using Game.Views;
+using UIEngine.Input;
 
 namespace Presentation.Input;
 
 /// <summary>For one entity, the key of the hotbar slot each of its actions, item stacks and menu commands is bound to -- what an Actions or Inventory cell shows over its icon.</summary>
 /// <remarks>
 /// Refresh reads every slot once (HotkeySlotLayout's order); something bound to several slots shows the first one's key.
-/// A slot with no key would show nothing, so a hotbar without keys never labels anything.
+/// A slot with no key is passed over, so a hotbar without keys never labels anything.
 /// </remarks>
-public sealed class BoundHotkeyLabels(HotkeyBindingView hotkeyBindingView)
+public sealed class BoundHotkeyLabels(HotkeyBindingView hotkeyBindingView, InputActionMap inputActions)
 {
     private readonly Dictionary<Guid, string> _actionKeyLabels = [];
     private readonly Dictionary<uint, string> _itemStackKeyLabels = [];
@@ -22,7 +23,11 @@ public sealed class BoundHotkeyLabels(HotkeyBindingView hotkeyBindingView)
 
         foreach (var entry in HotkeySlotLayout.Entries)
         {
-            var keyLabel = HotkeySlotLayout.GetKeyLabel(entry.Slot);
+            if (HotkeySlotLayout.GetKeyLabel(entry.Slot, inputActions) is not { } keyLabel)
+            {
+                continue;
+            }
+
             if (hotkeyBindingView.TryGetBoundAction(entityId, entry.Slot, out var actionId))
             {
                 _actionKeyLabels.TryAdd(actionId, keyLabel);

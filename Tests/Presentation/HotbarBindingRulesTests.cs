@@ -69,7 +69,7 @@ public sealed class HotbarBindingRulesTests
         var prompt = new TestAmountPrompt();
         var hotbar = new HotbarContent(
             world, mapViewState, bindings, new InventoryView(componentManager, itemCatalog, world), TestActionStateViews.Over(componentManager, itemCatalog: itemCatalog), commands, itemCatalog,
-            fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), new Vector2(1920, 1080), simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog());
+            fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), new Vector2(1920, 1080), simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog(), inputActions: TestFrameKeys.DefaultGameActions);
         var hostWindow = elementPoolService.CreateElement<Window>(null, new ElementOptions
         {
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },

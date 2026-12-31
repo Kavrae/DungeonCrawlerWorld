@@ -590,21 +590,7 @@ public abstract class RecordBrowserTab<TRecord, TPreview> : IIdeTab
         _context.FocusElement(TextEntryDialog.Show(_context.UiEngine.ElementPoolService, _context.Layers, new Rectangle(0, 0, (int)screen.X, (int)screen.Y), request, saved));
     }
 
-    private static string? KeyLabelOf(RecordCommand command) => command.Key switch
-    {
-        null => null,
-        { } key => ModifiersLabelOf(command.KeyModifiers) + key switch
-        {
-            Keys.Delete => "Del",
-            Keys.Insert => "Ins",
-            var other => other.ToString(),
-        },
-    };
-
-    private static string ModifiersLabelOf(KeyModifiers modifiers) =>
-        ((modifiers & KeyModifiers.Control) != 0 ? "Ctrl+" : string.Empty)
-        + ((modifiers & KeyModifiers.Shift) != 0 ? "Shift+" : string.Empty)
-        + ((modifiers & KeyModifiers.Alt) != 0 ? "Alt+" : string.Empty);
+    private static string? KeyLabelOf(RecordCommand command) => command.Key is { } key ? InputBindingText.LongNameOf(key, command.KeyModifiers) : null;
 
     /// <summary>
     /// A key pressed while the browser (its list, or anything in it but the search box) has focus: the list's moves

@@ -95,7 +95,7 @@ public sealed class ItemDetailsWindowController(
         var stackInstanceId = target.StackInstanceId ?? ItemDetailsWindow.NoStackInstanceId;
         Show(
             widthSourceWindow,
-            window => window.Configure(target.EntityId, stackInstanceId, target.Definition, widthSourceWindow.ContentSize.X, shopPricing: shopPricing),
+            (window, contentWidth) => window.Configure(target.EntityId, stackInstanceId, target.Definition, contentWidth, shopPricing: shopPricing),
             Wire);
     }
 

@@ -165,9 +165,9 @@ public sealed class ThreeQuarterProjectionMatchesTodayTests
             [Keys.D] = new(1, 0),
         };
 
-        foreach (var (key, direction) in MovementKeys.All)
+        foreach (var (action, _, direction) in MovementKeys.All)
         {
-            Assert.AreEqual(stepOfKey[key], Projection.GridStepFor(direction), key.ToString());
+            Assert.AreEqual(stepOfKey[action.Setting.DefaultValue.Key!.Value], Projection.GridStepFor(direction), action.Name);
         }
     }
 

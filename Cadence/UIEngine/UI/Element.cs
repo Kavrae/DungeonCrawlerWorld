@@ -95,7 +95,7 @@ public class Element(ElementServices services)
     protected void RequestFocus(Element targetElement) => FocusRequested?.Invoke(targetElement);
 
     /// <summary>RequestFocus, asked by what holds this element rather than by the element itself; nothing unless this element has focus.</summary>
-    internal void PassFocusTo(Element targetElement) => RequestFocus(targetElement);
+    public void PassFocusTo(Element targetElement) => RequestFocus(targetElement);
 
     /*========Hierarchy========*/
     protected Element? _parent;
@@ -1227,6 +1227,17 @@ public class Element(ElementServices services)
         InputModifiers = modifiers;
         return OnKeyPressAction(key);
     }
+
+    /// <summary>Offers a middle or side mouse button newly pressed this frame to this element, while it or a descendant holds focus and wherever the cursor is; returns whether it took it.</summary>
+    internal bool HandleActionButtonPress(MouseButton button, KeyModifiers modifiers)
+    {
+        InputModifiers = modifiers;
+        return OnActionButtonPressAction(button);
+    }
+
+    /// <summary>A middle or side mouse button newly pressed while this element or a descendant holds focus, as OnKeyPressAction is for a key; returns whether it was taken.</summary>
+    /// <remarks>These buttons do only what the user binds them to: for an element with input actions of its own, or one that asks which button to bind.</remarks>
+    protected virtual bool OnActionButtonPressAction(MouseButton button) => false;
 
     /// <summary>The modifier keys held with the click or key press this element is handling -- held at the press, for a click; read by OnContentClickAction, OnKeyPressAction and Clicked handlers.</summary>
     public KeyModifiers InputModifiers { get; private set; }

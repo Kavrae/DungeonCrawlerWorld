@@ -57,7 +57,7 @@ internal static class TestMapWindows
     /// <param name="sight">What the player can see; null for everything.</param>
     /// <param name="playerSize">The player's footprint; null for one tile.</param>
     /// <param name="unexploredTiles">Tiles whose walls the player hasn't seen, read live; null for none.</param>
-    public static MapWindowHarness Create(int mapSizeX, int mapSizeY, int mapSizeZ, Vector3Int? playerPosition, ActionCatalog? actionCatalog = null, ItemCatalog? itemCatalog = null, IItemDropPlacement? dropPlacement = null, IMapSight? sight = null, Vector2Byte? playerSize = null, ITileProjection? projection = null, HashSet<Vector3Int>? unexploredTiles = null)
+    public static MapWindowHarness Create(int mapSizeX, int mapSizeY, int mapSizeZ, Vector3Int? playerPosition, ActionCatalog? actionCatalog = null, ItemCatalog? itemCatalog = null, IItemDropPlacement? dropPlacement = null, IMapSight? sight = null, Vector2Byte? playerSize = null, ITileProjection? projection = null, HashSet<Vector3Int>? unexploredTiles = null, InputActionMap? inputActions = null)
     {
         var world = TestWorlds.Create(new Game.World.Map(new Vector3Int(mapSizeX, mapSizeY, mapSizeZ)));
         var steps = new TestEntitySteps();
@@ -124,7 +124,7 @@ internal static class TestMapWindows
 
         windowService.RegisterFactory(() => new MapWindow(
             services, mapView, mapViewState, eventBus,
-            camera, mapRenderer, mapGameOverlay, mapDebugOverlay, mapItemLabels, actionTargeting, playerMovement, contextMenuController, floatingTextController, floatingTextRenderer, new AdminContextMenuOptions(TestAdminTools.Create(), static _ => { }), pointerState));
+            camera, mapRenderer, mapGameOverlay, mapDebugOverlay, mapItemLabels, actionTargeting, playerMovement, contextMenuController, floatingTextController, floatingTextRenderer, new AdminContextMenuOptions(TestAdminTools.Create(), static _ => { }), pointerState, inputActions ?? TestFrameKeys.DefaultGameActions));
 
         var mapWindow = windowService.CreateElement<MapWindow>(null, new ElementOptions
         {

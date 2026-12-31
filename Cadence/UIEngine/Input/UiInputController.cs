@@ -61,7 +61,7 @@ public sealed class UiInputController
     private KeyboardState _previousKeyboardState;
 
     /// <summary>This frame's key presses and which are used -- see RouteKeysAheadOfFocus.</summary>
-    private readonly FrameKeys _frameKeys = new();
+    private readonly FrameKeys _frameKeys;
 
     /// <param name="Element">The element that took the press.</param>
     /// <param name="HeldFrames">Frames the key has been held since its press.</param>
@@ -227,8 +227,10 @@ public sealed class UiInputController
 
     /// <param name="inputHandlers">The application's raw-input rules, called in this order -- see IUiInputHandler.</param>
     /// <param name="contentDropHandlers">What a content drop means, tried in this order until one claims it -- see IContentDropHandler.</param>
-    public UiInputController(UiLayerStack layers, Vector2 screenSize, PointerState pointerState, IReadOnlyList<IUiInputHandler> inputHandlers, IReadOnlyList<IContentDropHandler> contentDropHandlers, DropdownController? dropdownController = null, TooltipController? tooltipController = null)
+    /// <param name="inputActions">The actions a handler or element can ask FrameKeys for; null for an application with none.</param>
+    public UiInputController(UiLayerStack layers, Vector2 screenSize, PointerState pointerState, IReadOnlyList<IUiInputHandler> inputHandlers, IReadOnlyList<IContentDropHandler> contentDropHandlers, DropdownController? dropdownController = null, TooltipController? tooltipController = null, InputActionMap? inputActions = null)
     {
+        _frameKeys = new FrameKeys(inputActions ?? InputActionMap.Empty);
         _layers = layers;
         _screenSize = screenSize;
         _pointerState = pointerState;
@@ -445,7 +447,7 @@ public sealed class UiInputController
         ReleaseFocusIfHidden();
         _focusedElementBeforeKeys = new HeldElement(_focusedElement);
 
-        _frameKeys.Begin(keyboardState, _previousKeyboardState);
+        _frameKeys.Begin(keyboardState, _previousKeyboardState, mouseState, _previousMouseState);
         TrackEscapeHold(keyboardState);
         RouteKeysAheadOfFocus();
         RepeatHeldKeys();
@@ -552,13 +554,17 @@ public sealed class UiInputController
     /// <remarks>
     /// The steps here and in RouteKeysFromFocus are one route: the first that uses a key takes it, and none after it sees the
     /// key. A key an open list leaves while it takes typed text is Typing: part of what is typed into the list, so neither a
-    /// menu window nor the focused element is offered it.
+    /// menu window nor the focused element is offered it. A mouse button is none of these's.
     /// </remarks>
     private void RouteKeysAheadOfFocus()
     {
         for (var pressIndex = 0; pressIndex < _frameKeys.PressCount; pressIndex++)
         {
-            var key = _frameKeys.KeyAt(pressIndex);
+            if (_frameKeys.PressAt(pressIndex).Key is not { } key)
+            {
+                continue;
+            }
+
             var isTypedIntoList = _dropdownController is { TakesTypedText: true };
             if (key == Keys.Escape && TryCancelContentDrag())
             {
@@ -577,15 +583,25 @@ public sealed class UiInputController
         }
     }
 
-    /// <summary>Offers each key nothing ahead of focus used to the focused element and its ancestors, then to what Tab and Escape do. One left over is Typing while the focused element takes typed text.</summary>
+    /// <summary>Offers each key nothing ahead of focus used, and each mouse button an action can have, to the focused element and its ancestors, then a key to what Tab and Escape do. A key left over is Typing while the focused element takes typed text.</summary>
     private void RouteKeysFromFocus()
     {
         for (var pressIndex = 0; pressIndex < _frameKeys.PressCount; pressIndex++)
         {
-            var key = _frameKeys.KeyAt(pressIndex);
+            var press = _frameKeys.PressAt(pressIndex);
             var state = _frameKeys.StateAt(pressIndex);
             if (state == KeyPressState.Taken)
             {
+                continue;
+            }
+
+            if (press.Key is not { } key)
+            {
+                if (press.Button is { } button && OfferToFocused(button, static (element, offeredButton, modifiers) => element.HandleActionButtonPress(offeredButton, modifiers)) is not null)
+                {
+                    _frameKeys.MarkUsed(pressIndex, KeyPressState.Taken);
+                }
+
                 continue;
             }
 
@@ -635,34 +651,45 @@ public sealed class UiInputController
         && (_focusedElement is null || !_layers.IsMenuWindow(_focusedElement.RootElement))
         && menuWindow.HandleKeyPress(key, _frameKeys.Modifiers);
 
-    /// <summary>Offers key to whichever element holds focus, then, while it isn't taken, to each of its ancestors, nearest first; returns whether one took it.</summary>
+    /// <summary>Whether the focused element or one of its ancestors took key (OfferToFocused); one the focused element took repeats while held, if it says so.</summary>
+    private bool TryFocusedElementTakesKey(Keys key)
+    {
+        if (OfferToFocused(key, static (element, offeredKey, modifiers) => element.HandleKeyPress(offeredKey, modifiers)) is not { } taker)
+        {
+            return false;
+        }
+
+        if (ReferenceEquals(taker, _focusedElementBeforeKeys.Current) && taker.RepeatsWhileHeld(key))
+        {
+            _repeatingKeys.Add(new RepeatingKey(key, new HeldElement(taker), HeldFrames: 0));
+        }
+
+        return true;
+    }
+
+    /// <summary>Offers a press to whichever element holds focus, then, while it isn't taken, to each of its ancestors, nearest first; returns the one that took it, null when none did.</summary>
     /// <remarks>
     /// Nothing goes past an element that keeps its keys (Element.KeepsKeysFromAncestors), or past the focused one while a list
     /// is open: the list has the keyboard. An element that got focus during this update is offered nothing: the key that moved
     /// focus to it (Enter in a text box) was already used.
     /// </remarks>
-    private bool TryFocusedElementTakesKey(Keys key)
+    private Element? OfferToFocused<TPress>(TPress press, Func<Element, TPress, KeyModifiers, bool> offer)
     {
         if (!TryGetKeyboardElement(out var focused) || !ReferenceEquals(focused, _focusedElementBeforeKeys.Current))
         {
-            return false;
+            return null;
         }
 
         var bubbles = _dropdownController is not { IsOpen: true };
         for (var element = focused; element is not null; element = bubbles && !element.KeepsKeysFromAncestors ? element.ParentElement : null)
         {
-            if (element.HandleKeyPress(key, _frameKeys.Modifiers))
+            if (offer(element, press, _frameKeys.Modifiers))
             {
-                if (element == focused && focused.RepeatsWhileHeld(key))
-                {
-                    _repeatingKeys.Add(new RepeatingKey(key, new HeldElement(focused), HeldFrames: 0));
-                }
-
-                return true;
+                return element;
             }
         }
 
-        return false;
+        return null;
     }
 
     /// <summary>Presses each held key again, once it is due (KeyRepeat), for the element that took its press.</summary>

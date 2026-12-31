@@ -111,7 +111,7 @@ public sealed class InventoryGridContent(
 
     private Window _hostWindow = null!;
 
-    private readonly BoundHotkeyLabels _keyLabels = new(inventoryServices.HotkeyBindingView);
+    private readonly BoundHotkeyLabels _keyLabels = new(inventoryServices.HotkeyBindingView, inventoryServices.InputActions);
     private readonly HoverTimer<InventoryItemStackCell?> _hoverTimer = new();
 
     /// <summary>The shop pricing rows each cell's Item Details last asked for, rebuilt only when what they're built from changes -- one cache per cell, since Item Details and the Comparison window can ask for different cells of this grid.</summary>

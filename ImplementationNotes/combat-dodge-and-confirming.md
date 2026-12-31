@@ -76,7 +76,7 @@ games' own dodge timings -- the numbers used are TODO.md's own, not independentl
   clicked, or its Actions window double-click -- it dodges where the player stands, as it does held in place. The pointer
   over the player's own footprint, or a dodge with no way open, dodges in place and says "Can't dodge that way" at the
   cursor (`ActivationRefusalCursorText`). The keys it
-  stepped along are claimed that frame (`ClaimKeysOfThisFramesDodge`, `MapWindow._claimedKeysThisFrame`) so a fresh
+  stepped along are claimed that frame (`ActionTargetingController.DirectionsOfThisFramesDodge`) so a fresh
   press of one isn't also a move that replaces it. The Actions window's double-click does the same.
 - **A blocked dodge turns one direction to either side, never further** (2026-12-23): aimed south
   it may go south-east or south-west. The rule is Game's (`Dodges.TryChooseStep`; the player's is

@@ -54,7 +54,7 @@ public static class ElementFactoryRegistry
         var mapView = views.MapView;
         var commands = gameSession.Commands;
         var gridViews = GridViewSettings.CreateDefault();
-        var inventoryServices = new InventoryServices(itemCatalog, views.InventoryView, views.ShopView, views.CurrencyView, views.ActionStateView, views.HotkeyBindingView, commands.InventoryCommands, shopCommands, commands.CurrencyCommands, catalogs.GameplayTags, shellServices.ItemHoverDetails, playerItemDrops, commands.LootCommands, gridViews, shellServices.AmountPrompt, cursorTextContent);
+        var inventoryServices = new InventoryServices(itemCatalog, views.InventoryView, views.ShopView, views.CurrencyView, views.ActionStateView, views.HotkeyBindingView, shellServices.InputActions, commands.InventoryCommands, shopCommands, commands.CurrencyCommands, catalogs.GameplayTags, shellServices.ItemHoverDetails, playerItemDrops, commands.LootCommands, gridViews, shellServices.AmountPrompt, cursorTextContent);
 
         uiEngineContext.RegisterFrameworkElementFactories(contextMenuController, cursorTextContent);
 
@@ -82,17 +82,18 @@ public static class ElementFactoryRegistry
             floatingTextController,
             floatingTextRenderer,
             new AdminContextMenuOptions(adminTools, shellServices.CursorTextContent.Show),
-            shellServices.PointerState));
+            shellServices.PointerState,
+            shellServices.InputActions));
 
         elementPool.RegisterFactory(() => new InventoryManagementWindow(
             services, inventoryServices, world, contextMenuController, mapViewState));
         elementPool.RegisterFactory(() => new InventoryItemStackCell(services, sprites));
         elementPool.RegisterFactory(() => new RarityFrameElement(services, sprites));
         elementPool.RegisterFactory(() => new HotbarSlotElement(services));
-        elementPool.RegisterFactory(() => new ActionsWindow(services, new ActionsWindowServices(views.ActionStateView, views.HotkeyBindingView, views.EntityActions, menuCommands, catalogs.GameplayTags, gameSession.SimulationClock, actionTargetingController, mapViewState, contextMenuController, actionHoverDetails, gridViews.Actions)));
-        elementPool.RegisterFactory(() => new OptionsMenuWindow(services, menuCommands, views.HotkeyBindingView, world));
-        elementPool.RegisterFactory(() => new SettingsWindow(services, settings, saveLocation));
-        elementPool.RegisterFactory(() => new ActionDetailsWindow(services, EffectTextNames.Of(catalogs, views.ActionSourceNaming), views.ActivationPreviews, new ActionDetailsUser(views.ActionStateView, world)));
+        elementPool.RegisterFactory(() => new ActionsWindow(services, new ActionsWindowServices(views.ActionStateView, views.HotkeyBindingView, shellServices.InputActions, views.EntityActions, menuCommands, catalogs.GameplayTags, gameSession.SimulationClock, actionTargetingController, mapViewState, contextMenuController, actionHoverDetails, gridViews.Actions)));
+        elementPool.RegisterFactory(() => new OptionsMenuWindow(services, menuCommands, views.HotkeyBindingView, shellServices.InputActions, world));
+        elementPool.RegisterFactory(() => new SettingsWindow(services, settings, saveLocation, shellServices.InputActions, shellServices.PointerState));
+        elementPool.RegisterFactory(() => new ActionDetailsWindow(services, EffectTextNames.Of(catalogs, views.ActionSourceNaming, shellServices.InputActions), views.ActivationPreviews, new ActionDetailsUser(views.ActionStateView, world)));
         elementPool.RegisterFactory(() => new ActionCell(services, sprites));
         elementPool.RegisterFactory(() => new ShopItemStackCell(services, sprites));
         elementPool.RegisterFactory(() => new TradeItemStackCell(services, sprites));
@@ -118,8 +119,8 @@ public static class ElementFactoryRegistry
         elementPool.RegisterFactory(() => new FootprintIconElement(services));
 
         elementPool.RegisterFactory(() => new InspectionWindow(services));
-        elementPool.RegisterFactory(() => new ItemDetailsWindow(services, EffectTextNames.Of(catalogs, views.ActionSourceNaming), views.ActionStateView, views.ActivationPreviews, world));
-        elementPool.RegisterFactory(() => new ComparisonWindow(services, EffectTextNames.Of(catalogs, views.ActionSourceNaming)));
+        elementPool.RegisterFactory(() => new ItemDetailsWindow(services, EffectTextNames.Of(catalogs, views.ActionSourceNaming, shellServices.InputActions), views.ActionStateView, views.ActivationPreviews, world));
+        elementPool.RegisterFactory(() => new ComparisonWindow(services, EffectTextNames.Of(catalogs, views.ActionSourceNaming, shellServices.InputActions)));
         elementPool.RegisterFactory(() => new CurrencyElement(services, sprites));
         elementPool.RegisterFactory(() => new TargetSchematicElement(services));
     }

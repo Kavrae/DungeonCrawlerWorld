@@ -1,4 +1,5 @@
 using Microsoft.Xna.Framework;
+using UIEngine.Input;
 using UIEngine.UI;
 
 namespace Presentation.UI.Menus;
@@ -19,6 +20,9 @@ public sealed record MenuCommand(
     Action Run,
     Func<bool> CanRun)
 {
+    /// <summary>The input action that runs it whatever slot it is on; null for a command only slots and menus run.</summary>
+    public InputAction? OwnKey { get; init; }
+
     /// <summary>The window the command opens, or null while it is closed; null for a command that opens none.</summary>
     public Func<Window?>? OpenWindow { get; init; }
 }

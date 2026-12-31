@@ -60,7 +60,7 @@ public sealed class ActionGridContent(ActionsWindowServices services, ElementPoo
     private readonly List<Guid> _reusableActionIds = [];
     private readonly List<(string Name, ActionCellSubject Subject, Guid? SpriteId, string Glyph, Color GlyphColor)> _reusableEntries = [];
     private readonly VersionWatcher _versionWatcher = new();
-    private readonly BoundHotkeyLabels _keyLabels = new(services.HotkeyBindingView);
+    private readonly BoundHotkeyLabels _keyLabels = new(services.HotkeyBindingView, services.InputActions);
 
     private Window? _hostWindow;
     private ContentRebuild? _cellsRebuild;

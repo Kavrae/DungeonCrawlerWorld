@@ -3362,9 +3362,9 @@ glance:
 
 Let the player mark entities as targets, so auto-targeting remembers who they are fighting instead of picking
 whatever is nearest. Marks are numbered; the first is the Primary Target.
-- **Mark Target command**, default key **T** (free today, beside Q/E/R; remappable with the other bindings once
-  "Input actions and mapping contexts" lands). Pressing it arms Mark Target like an aimed action; it is confirmed by
-  pressing T again while hovering an entity, clicking an entity, or pressing a number key while hovering one. It
+- **Mark Target command**, a new entry in `GameInputActions` (IMPLEMENTATION-NOTES "Input actions and keybinds"). Decide its
+  default key: **T**, beside Q/E/R, switches the targeting mode today. Pressing it arms Mark Target like an aimed action; it is
+  confirmed by pressing its key again while hovering an entity, clicking an entity, or pressing a number key while hovering one. It
   marks only an entity (Target mode's choice on the tile: `TargetingView.Select(...).HasMarkedEntity`), never an
   empty tile, and with nothing under the cursor it stays armed. Escape or right-click cancels, as for any armed
   activation.
@@ -3593,64 +3593,6 @@ fields read with `TileData.get_custom_data`), *physics, navigation and occlusion
 *animated tiles* (frame columns, per-frame durations, and a random-start mode so neighbours don't
 animate in sync). RimWorld's linked atlas, cited in the plan, is the sides-only case of the same idea.
 
-#### Input actions and mapping contexts
-
-Keys are hardcoded where they're handled: around 50 `Keys.*` checks across `UiInputController`,
-`PlayerMovementController`, `ActionTargetingController`, `MapWindow` (hotkeys), `HotkeySlotLayout` and
-`TextBox`. What a key means in which situation (typing in a text box, a context menu open, targeting,
-normal play) is decided by one ordered route, where the first step to use a key takes it (`FrameKeys.TryTake`,
-IMPLEMENTATION-NOTES "One route for every key press"): named actions would plug in there. Several items need one input layer: "Keybindings
-page on the options menu", "Targeted key-press routing instead of a full-keyboard scan", "Diagonal
-movement input timing", and the input buffer (`PlayerCommands`), which is built by hand for movement
-and activations.
-- **Input actions:** named, typed actions (`Move` as a 2D vector, `Hotkey3`, `Dodge`, `ToggleInventory`,
-  `Cancel`, `ToggleAdminMode`) that code binds to. Code never names a key.
-- **Mapping contexts:** sets of key → action bindings with a priority, pushed and popped as the
-  situation changes (Gameplay, Targeting, Menu, TextEntry, Admin). A higher-priority context that
-  maps a key consumes it, so a focused text box swallows `I` without every window checking focus. The
-  focused element or controller pushes its context instead of scanning the keyboard.
-- **Triggers:** when an action fires -- pressed, released, held for N frames, tapped (released within
-  N frames), double-tapped, a chord (Shift+click) -- declared on the binding, not reimplemented per
-  handler. Today's re-press-activates rule becomes a trigger.
-- **Buffering:** `PlayerCommands`'s newest-wins 0.25 s window becomes a property of an action,
-  applying to any action that opts in, not just movement and activations.
-- **Rebinding:** bindings are data (defaults in `Content/`, user overrides persisted through "Data
-  storage" and "Layered config files", Global). The keybindings page edits the user's layer, and
-  conflicts are reported per context (the same key in Gameplay and Targeting is fine; twice in
-  Gameplay isn't).
-- **Mouse and later gamepad** go through the same actions, so a gamepad needs bindings, not new code.
-
-**Unreal Engine reference:** Enhanced Input. `UInputAction` assets have a value type (bool, 1D, 2D,
-3D axis). `UInputMappingContext` assets map keys to actions, and are added to or removed from the local
-player (`UEnhancedInputLocalPlayerSubsystem::AddMappingContext`) with a priority; a higher-priority
-mapping of the same key consumes it by default. Each mapping has *modifiers*, which transform the raw
-value (`Negate`, `Swizzle` -- how WASD becomes one 2D `Move` vector -- dead zones, scaling), and
-*triggers*, which decide when it fires (`Pressed`, `Released`, `Hold`, `HoldAndRelease`, `Tap`, `Pulse`,
-`ChordedAction`, `Combo` with per-step time windows). Handlers bind to trigger events (`Started`,
-`Ongoing`, `Triggered`, `Completed`, `Canceled`). Rebinding is `UEnhancedInputUserSettings` with
-player-mappable key profiles (UE 5.1+), saved per user, each mapping named so a rebind survives changes
-to the default contexts. Unreal has no built-in input buffer; Souls-like Unreal games add one on top of
-the `Triggered` events, which is where `PlayerCommands` would sit.
-
-**Bevy reference:** core Bevy input is key-level only (`ButtonInput<KeyCode>` with `pressed` /
-`just_pressed` / `just_released`), like FNA's today. The action layer is the third-party
-`leafwing-input-manager`: an `Actionlike` enum of actions, an `InputMap` binding keys, chords and
-virtual D-pads (four keys → one 2D value) to them, and an `ActionState` component queried for
-`just_pressed(Action::Dodge)` and hold durations. Several `InputMap`s can be active on different
-entities, and clashes between a chord and its parts (Shift+S vs S) are resolved by a clash strategy.
-It's closer in size to what's needed here than Enhanced Input, and a smaller model to copy.
-
-**Godot reference:** Godot's contribution is event routing rather than binding. Every input event goes
-through a fixed chain -- `_input` → GUI (`Control._gui_input`, topmost control first) →
-`_shortcut_input` → `_unhandled_key_input` → `_unhandled_input` -- and any handler calling
-`set_input_as_handled()` stops it. Windows get first refusal, and gameplay reads only what no
-window consumed. That's a simpler way to get what mapping-context priority gives, and it matches how
-`UiInputController` hands keys to UI before gameplay, with "consumed" explicit (`FrameKeys`). Actions are named in `InputMap` and queried with
-`Input.is_action_just_pressed`, and `Input.get_vector(left, right, up, down, deadzone)` combines four
-actions into the 2D `Move` value. `Input.parse_input_event(InputEventAction)` injects a synthetic action
-as if a key were pressed, a ready shape for "Replay by recording input" and "In-world scenario tests"
-(Global).
-
 ### Medium Priority
 
 #### Target schematic: what's left
@@ -3875,10 +3817,9 @@ below). Check it against the stack controls (`IMPLEMENTATION-NOTES.md`). A party
 #### Diagonal movement input timing
 
 `PlayerMovementController.HandleInput` only treats a move as diagonal if both keys are down in the
-exact same poll -- a few-frame gap between W and D lands as cardinal. Needs a short input-buffering
-window before committing to a cardinal move. Part of "Input actions and mapping contexts" (High,
-above): movement becomes one 2D-vector action built from the four keys, and a trigger holds a lone
-cardinal for a few frames to see if the second key arrives.
+exact same poll -- a few-frame gap between W and D lands as cardinal. Needs a wait of a few frames in
+`PlayerMovementController` before committing to a lone cardinal move, to see if the second key arrives. It delays the
+first step of every walk, so its length has to be judged by feel.
 
 #### Minimap + Fog of War at Neighborhood/Borough scale
 
@@ -4383,22 +4324,21 @@ fullscreen. Vsync is left at the framework's default with no way to change it.
 `ConfirmVideoMode` and `RevertVideoMode` for the confirmation. Godot has `DisplayServer.window_set_mode` and
 `window_set_vsync_mode`, Bevy the `Window` component's `mode` and `present_mode`.
 
-#### Keybindings page on the options menu
-
-Goes on the Settings window's Keybinds tab, which holds the map's mouse buttons (IMPLEMENTATION-NOTES "The map's mouse
-buttons") and scrolls when it is taller than the window. Today's hotkeys are hardcoded in
-`MapWindow.OnKeyPressAction`, `MovementKeys` and `HotkeySlotLayout`. Rebinds are saved in the settings file (IMPLEMENTATION-NOTES "User settings"), each as an `InputBinding`.
-Depends on "Input actions and mapping contexts" (High): the page lists input actions per mapping
-context and edits the user's binding layer, the way Unreal's player-mappable keys
-(`UEnhancedInputUserSettings`) work -- rebinds are stored per named mapping, not as a copy of the whole
-context, so a later default change doesn't wipe them.
-
 #### Targeted key-press routing instead of a full-keyboard scan
 
 `FrameKeys.Begin` calls `KeyboardState.GetPressedKeys()`, which allocates (FNA has no non-allocating variant), but only on
-a frame the keyboard changed, so little is left to gain. What remains falls out of "Input actions and mapping contexts"
-(High): only keys bound in active contexts are polled (Enhanced Input likewise only evaluates the mappings of its active
-contexts).
+a frame the keyboard changed, so little is left to gain. What remains is in `PLAN-remove-xna.md`, phase 3: a `KeyboardState`
+of our own that lists its keys without an array.
+
+#### Gamepad
+
+Play with a gamepad. Its buttons would be another kind of `InputBinding`, so the input actions bound to them need no new code
+(IMPLEMENTATION-NOTES "Input actions and keybinds"). What does need building: movement as one 2D value from a stick, with a
+dead zone; aiming and picking on the map without a cursor; moving between windows and controls without a pointer; a second
+binding per action, so the keyboard keeps its own; and button names or icons where keys are shown.
+
+**Engine reference:** Unreal's Enhanced Input gives an action a value type (bool, 1D, 2D) and its mappings modifiers (dead
+zone, scale), so a stick and four keys feed the same `Move` action.
 
 #### Chat and speech
 

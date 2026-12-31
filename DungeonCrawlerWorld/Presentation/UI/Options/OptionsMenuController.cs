@@ -171,7 +171,7 @@ public sealed class OptionsMenuController
             },
             Content = new ElementContentOptions { ContentColor = WindowPalette.PanelBackgroundColor },
         });
-        window.Configure(Ask);
+        window.Configure(Ask, _layers);
         return window;
     }
 

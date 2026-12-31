@@ -49,7 +49,7 @@ public sealed class EffectiveActionPresentationTests
         var itemCatalog = new ItemCatalog();
         var hotbar = new HotbarContent(
             world, new MapViewState(), new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog, world), TestActionStateViews.Over(componentManager, Catalog(), itemCatalog), new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus(), TestActionStateViews.EntityActions(componentManager)), itemCatalog,
-            TestFonts.Shared, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), new Vector2(2000, 2000), simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog());
+            TestFonts.Shared, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), new Vector2(2000, 2000), simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog(), inputActions: TestFrameKeys.DefaultGameActions);
 
         Assert.IsTrue(hotbar.TryGetSlotSummary(HotkeySlot.Slot1, out var title, out _, out _));
         Assert.AreEqual("Overridden Spell", title);
@@ -65,7 +65,7 @@ public sealed class EffectiveActionPresentationTests
         var itemCatalog = new ItemCatalog();
         var hotbar = new HotbarContent(
             world, new MapViewState(), new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog, world), TestActionStateViews.Over(componentManager, Catalog(), itemCatalog), new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus(), TestActionStateViews.EntityActions(componentManager)), itemCatalog,
-            TestFonts.Shared, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), new Vector2(2000, 2000), simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog());
+            TestFonts.Shared, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), new Vector2(2000, 2000), simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog(), inputActions: TestFrameKeys.DefaultGameActions);
 
         Assert.IsFalse(hotbar.TryGetSlotSummary(HotkeySlot.Slot1, out _, out _, out _));
     }

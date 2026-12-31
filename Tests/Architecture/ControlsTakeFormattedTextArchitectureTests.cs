@@ -67,6 +67,7 @@ public sealed class ControlsTakeFormattedTextArchitectureTests
         ["FieldValue.OfText(text)"] = Value,
         ["FieldValue.Text"] = Value,
         ["FieldValue.constructor(Text)"] = Value,
+        ["KeybindField.Text"] = CharactersAlone,
         ["SearchableChoiceField.Chosen"] = Value,
         ["SearchableChoiceField.CommittedText"] = Value,
         ["SearchableChoiceField.Configure(freeText)"] = Value,

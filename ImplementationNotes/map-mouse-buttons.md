@@ -11,7 +11,7 @@ default; Right to move and Left to confirm is League of Legends.
 - **`MapMouseButtons` is the only place a button is turned into an action.** `MapWindow`'s left and right hooks both lead to one
   `BeginPress`, `HoldPress`, `ReleasePress` and `Click`, so the buttons can't drift apart. Shift, Alt and Ctrl go with the action.
 - **The settings hold an `InputBinding`** (UIEngine: a key or a mouse button, with modifiers), written `Mouse.Left` or
-  `Control+Shift+Key.Q`, so later keybinds use the same type and format. The map takes only a plain left or right button.
+  `Control+Shift+Key.Q`, the type and format every keybind uses. The map takes only a plain left or right button.
 - **Only the map changes.** Windows, the hotbar and drags always use the left button.
 - **A right press that acts is taken** (`Element.TakesRightPress`): the map is raised and focused, or its keys would go on
   going to a text box the player had just left. One that cancels or opens the menu stays UIEngine's right tap.

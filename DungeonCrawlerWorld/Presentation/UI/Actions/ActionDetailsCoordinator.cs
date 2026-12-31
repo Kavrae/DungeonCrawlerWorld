@@ -28,6 +28,7 @@ public sealed class ActionDetailsCoordinator
         MapViewState mapViewState,
         ActionStateView actionStateView,
         HotkeyBindingView hotkeyBindingView,
+        InputActionMap inputActions,
         MenuCommandCatalog menuCommands,
         IPlayerQuery playerQuery,
         ComparisonWindowController comparisonWindow,
@@ -35,7 +36,7 @@ public sealed class ActionDetailsCoordinator
         Func<Window?> actionsWindow)
     {
         HoverDetails = new ActionHoverDetails(cursorTextContent);
-        ActionDetails = new ActionDetailsWindowController(elementPoolService, screenSize, pointerState, actionWindows, modeSetting, actionStateView, hotkeyBindingView, menuCommands, playerQuery);
+        ActionDetails = new ActionDetailsWindowController(elementPoolService, screenSize, pointerState, actionWindows, modeSetting, actionStateView, hotkeyBindingView, inputActions, menuCommands, playerQuery);
         Comparison = new ActionComparisonController(mapViewState, ActionDetails, comparisonWindow, contents, actionStateView, playerQuery, actionsWindow);
 
         HoverDetails.Popup = Comparison;

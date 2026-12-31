@@ -56,8 +56,8 @@ public sealed class OptionsMenuControllerTests
         var services = TestElementServices.For(_ui.Pool, TestFonts.Shared);
         var settings = UserSettingsStore.Open(Path.Combine(Path.GetTempPath(), $"OptionsMenuControllerTests-{Guid.NewGuid():N}.json"), PlayerSettings.All, static problem => Assert.Fail(problem));
         var folders = new PlayerFolders(Path.Combine(Path.GetTempPath(), $"OptionsMenuControllerTests-{Guid.NewGuid():N}"));
-        SettingsWindowTests.RegisterControls(_ui.Pool, settings, new PlayerSaveLocation(settings, folders, folders));
-        _ui.Pool.RegisterFactory(() => new OptionsMenuWindow(services, _commands, new HotkeyBindingView(_components), world));
+        SettingsWindowTests.RegisterControls(_ui.Pool, settings, new PlayerSaveLocation(settings, folders, folders), _ui.Pointer);
+        _ui.Pool.RegisterFactory(() => new OptionsMenuWindow(services, _commands, new HotkeyBindingView(_components), TestFrameKeys.DefaultGameActions, world));
 
         _options = new OptionsMenuController(_ui.Pool, _ui.Layers, ScreenSize, _commands, () => _exits++);
         IUiInputHandler[] handlers =
@@ -374,7 +374,7 @@ public sealed class OptionsMenuControllerTests
         _components.Merge(PlayerEntityId, new MenuCommandHotkeyBindingComponent(HotkeySlot.Menu2, NarrowCommandId));
         Frame(new MouseState());
 
-        Assert.AreEqual(HotkeySlotLayout.GetKeyLabel(HotkeySlot.Menu2), menu.KeyTextOf(NarrowCommandId));
+        Assert.AreEqual(HotkeySlotLayout.GetKeyLabel(HotkeySlot.Menu2, TestFrameKeys.DefaultGameActions), menu.KeyTextOf(NarrowCommandId));
     }
 
     [TestMethod]

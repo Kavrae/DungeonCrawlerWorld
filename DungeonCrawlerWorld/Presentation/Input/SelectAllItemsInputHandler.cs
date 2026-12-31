@@ -1,4 +1,3 @@
-using Microsoft.Xna.Framework.Input;
 using Presentation.UI.Content;
 using Presentation.UI.Inventory;
 using UIEngine.Input;
@@ -6,15 +5,15 @@ using UIEngine.UI;
 
 namespace Presentation.Input;
 
-/// <summary>Ctrl+A: selects every listed stack of the item grid under the pointer, else of the one showing the selection.</summary>
+/// <summary>GameInputActions.SelectAllItems: selects every listed stack of the item grid under the pointer, else of the one showing the selection.</summary>
 /// <remarks>Held back while something takes typed text, so in the search box it selects the text. The key is taken only when there is such a grid.</remarks>
 public sealed class SelectAllItemsInputHandler(PointerState pointerState, UiLayerStack layers, ItemSelection itemSelection) : IUiInputHandler
 {
     public void HandleKeys(FrameKeys keys)
     {
-        if (keys.CanTake(Keys.A, modifiers: KeyModifiers.Control)
+        if (keys.CanTake(GameInputActions.SelectAllItems)
             && (GridUnderPointer() ?? GridShowingSelection()) is { } grid
-            && keys.TryTake(Keys.A, modifiers: KeyModifiers.Control))
+            && keys.TryTake(GameInputActions.SelectAllItems))
         {
             grid.SelectEveryListedStack();
         }

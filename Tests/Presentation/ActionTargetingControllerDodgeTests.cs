@@ -157,14 +157,12 @@ public sealed class ActionTargetingControllerDodgeTests
     public void ADodge_ClaimsTheMovementKeysItSteppedAlong_SoAFreshPressOfOneMovesNothing()
     {
         var (actionTargeting, _, componentManager, playerMovement, _, _, _) = Build();
-        var keyboardState = new KeyboardState(Keys.F, Keys.D);
 
-        actionTargeting.HandleHotbarHotkeys(TestFrameKeys.Of(keyboardState, new KeyboardState()));
-        var claimedKeys = new HashSet<Keys>();
-        actionTargeting.ClaimKeysOfThisFramesDodge(keyboardState, claimedKeys);
-        playerMovement.HandleInput(keyboardState, new KeyboardState(), claimedKeys);
+        PressDodgeHolding(actionTargeting, Keys.D);
+        var claimedDirections = actionTargeting.DirectionsOfThisFramesDodge;
+        playerMovement.HandleInput(TestFrameKeys.Pressed(Keys.F, Keys.D), claimedDirections);
 
-        Assert.Contains(Keys.D, claimedKeys);
+        Assert.AreEqual(MovementDirections.Right, claimedDirections & MovementDirections.Right);
         Assert.IsTrue(componentManager.GetPackedPool<PendingActionActivationComponent>().Has(PlayerEntityId), "The dodge stays queued; D was its direction, not a move.");
     }
 
@@ -175,10 +173,8 @@ public sealed class ActionTargetingControllerDodgeTests
         PointAt(actionTargeting, camera, new Vector3Int(8, 5, 0));
 
         PressDodgeHolding(actionTargeting);
-        var claimedKeys = new HashSet<Keys>();
-        actionTargeting.ClaimKeysOfThisFramesDodge(new KeyboardState(Keys.D), claimedKeys);
 
-        Assert.IsEmpty(claimedKeys);
+        Assert.AreEqual(MovementDirections.None, actionTargeting.DirectionsOfThisFramesDodge);
     }
 
     [TestMethod]
@@ -204,7 +200,7 @@ public sealed class ActionTargetingControllerDodgeTests
         PressDodgeHolding(actionTargeting, Keys.D);
         componentManager.GetPackedPool<PendingActionActivationComponent>().Remove(PlayerEntityId);
         clock.Advance(1);
-        playerMovement.HandleInput(new KeyboardState(), new KeyboardState(), new HashSet<Keys>());
+        playerMovement.HandleInput(TestFrameKeys.None, MovementDirections.None);
         eventBus.Publish(new Game.World.ActivationUsedEvent(PlayerEntityId, Game.Modules.Actions.ActivatableKind.Action, BuiltInActionIds.Dodge, TestContent.Action(BuiltInActionIds.Dodge).Tags));
 
         Assert.IsNull(componentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).NextMapPosition);
@@ -479,11 +475,9 @@ public sealed class ActionTargetingControllerDodgeTests
         var (actionTargeting, mapViewState, _, _, _, _, _) = BuildWithDodge(notADodge, new Vector2Byte(1, 1));
 
         PressDodgeHolding(actionTargeting, Keys.D);
-        var claimedKeys = new HashSet<Keys>();
-        actionTargeting.ClaimKeysOfThisFramesDodge(new KeyboardState(Keys.D), claimedKeys);
 
         Assert.AreEqual(notADodge.Id, mapViewState.ArmedActionId);
-        Assert.IsEmpty(claimedKeys);
+        Assert.AreEqual(MovementDirections.None, actionTargeting.DirectionsOfThisFramesDodge);
     }
 
     [TestMethod]
@@ -533,17 +527,17 @@ public sealed class ActionTargetingControllerDodgeTests
         ActionLockGate.Lock(actionLocks, PlayerEntityId, now: 0, framesToWait: 60);
 
         clock.Advance(50);
-        playerMovement.HandleInput(new KeyboardState(Keys.W), new KeyboardState(), new HashSet<Keys>());
+        playerMovement.HandleInput(TestFrameKeys.Pressed(Keys.W), MovementDirections.None);
         PressDodgeHolding(actionTargeting, Keys.D);
 
         clock.Advance(51);
         ActivateDodge(componentManager, eventBus);
         ActionLockGate.Release(actionLocks, PlayerEntityId, now: 51);
-        playerMovement.HandleInput(new KeyboardState(), new KeyboardState(), new HashSet<Keys>());
+        playerMovement.HandleInput(TestFrameKeys.None, MovementDirections.None);
         Assert.AreEqual(new Vector3Int(6, 5, 0), componentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).NextMapPosition);
 
         clock.Advance(60);
-        playerMovement.HandleInput(new KeyboardState(), new KeyboardState(), new HashSet<Keys>());
+        playerMovement.HandleInput(TestFrameKeys.None, MovementDirections.None);
 
         Assert.AreEqual(new Vector3Int(6, 5, 0), componentManager.GetPackedPool<MovementComponent>().GetReadonly(PlayerEntityId).NextMapPosition);
     }
